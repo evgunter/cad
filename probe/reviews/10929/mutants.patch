@@ -1,0 +1,39 @@
+diff --git a/crates/topo/src/chord_join.rs b/crates/topo/src/chord_join.rs
+index 849dbf32b0..6e4a0b8596 100644
+--- a/crates/topo/src/chord_join.rs
++++ b/crates/topo/src/chord_join.rs
+@@ -3932,6 +3932,8 @@ fn runs_as_paired<T: Decide>(
+     leave: &Leave<T>,
+     band: Band,
+ ) -> Result<bool, JoinError> {
++    let mutant = std::env::var("R10929_MUT").unwrap_or_default();
++    if mutant == "any" { return Ok(true); }
+     let he = body
+         .get_half_edge(between)
+         .ok_or_else(|| corrupt_he(between))?;
+@@ -3946,7 +3948,7 @@ fn runs_as_paired<T: Decide>(
+         .get_half_edge(he.next)
+         .ok_or_else(|| corrupt_he(he.next))?
+         .start;
+-    if same_site(body, face, (he.start, end))? {
++    if mutant != "nosite" && same_site(body, face, (he.start, end))? {
+         return Ok(true);
+     }
+     let view = body.face(face).ok_or_else(|| corrupt_face(face))?;
+@@ -3956,9 +3958,14 @@ fn runs_as_paired<T: Decide>(
+         &SectionCurve::Conic(conic),
+         view.expect_described(),
+         body.resolve_vertex_point(he.start, Proven),
+-        leave.from(he.prev, face)?,
++        if mutant == "other" { let o = leave.at.iter().find(|(h, _)| *h != he.prev).unwrap().0; leave.from(o, face)? } else { leave.from(he.prev, face)? },
+     )?;
+-    Ok(ccw == (between == edge.record().he_plus))
++    let plus = between == edge.record().he_plus;
++    let answer = ccw == plus;
++    if std::env::var("R10929_ASK").is_ok() { eprintln!("ASK {:?} plus {plus} sense {:?} answer {answer}", view.expect_described().kind(), view.sense()); }
++    if mutant == "never" { return Ok(false); }
++    if mutant == "noplus" { return Ok(ccw); }
++    Ok(answer != (mutant == "flip"))
+ }
+ 
+ /// Whether the (real) edge under `he` IS the section segment over its

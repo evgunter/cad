@@ -1,0 +1,798 @@
+pocket/drum/one -y | z=0.7 up +1 | ok above 3.9656802 below 2.1991149 
+pocket/drum/one -y | z=0.7 up -1 | ok above 2.1991149 below 3.9656802 
+pocket/drum/one -y | z=1.3 up +1 | ok above 2.1991149 below 3.9656802 
+pocket/drum/one -y | z=1.3 up -1 | ok above 3.9656802 below 2.1991149 
+pocket/cone out/one -y | NO-BODY
+pocket/cone in/one -y | NO-BODY
+pocket/bore/one -y | z=0.7 up +1 | ok above 84.8943198 below 57.4408851 
+pocket/bore/one -y | z=0.7 up -1 | ok above 57.4408851 below 84.8943198 
+pocket/bore/one -y | z=1.3 up +1 | ok above 57.4408851 below 84.8943198 
+pocket/bore/one -y | z=1.3 up -1 | ok above 84.8943198 below 57.4408851 
+pocket/drum/one +y | z=0.7 up +1 | ok above 3.9656802 below 2.1991149 
+pocket/drum/one +y | z=0.7 up -1 | ok above 2.1991149 below 3.9656802 
+pocket/drum/one +y | z=1.3 up +1 | ok above 2.1991149 below 3.9656802 
+pocket/drum/one +y | z=1.3 up -1 | ok above 3.9656802 below 2.1991149 
+pocket/cone out/one +y | NO-BODY
+pocket/cone in/one +y | NO-BODY
+pocket/bore/one +y | z=0.7 up +1 | ok above 84.8943198 below 57.4408851 
+pocket/bore/one +y | z=0.7 up -1 | ok above 57.4408851 below 84.8943198 
+pocket/bore/one +y | z=1.3 up +1 | ok above 57.4408851 below 84.8943198 
+pocket/bore/one +y | z=1.3 up -1 | ok above 84.8943198 below 57.4408851 
+pocket/drum/one -x | z=0.7 up +1 | ok above 3.9656802 below 2.1991149 
+pocket/drum/one -x | z=0.7 up -1 | ok above 2.1991149 below 3.9656802 
+pocket/drum/one -x | z=1.3 up +1 | ok above 2.1991149 below 3.9656802 
+pocket/drum/one -x | z=1.3 up -1 | ok above 3.9656802 below 2.1991149 
+pocket/cone out/one -x | NO-BODY
+pocket/cone in/one -x | NO-BODY
+pocket/bore/one -x | z=0.7 up +1 | ok above 84.8943198 below 57.4408851 
+pocket/bore/one -x | z=0.7 up -1 | ok above 57.4408851 below 84.8943198 
+pocket/bore/one -x | z=1.3 up +1 | ok above 57.4408851 below 84.8943198 
+pocket/bore/one -x | z=1.3 up -1 | ok above 84.8943198 below 57.4408851 
+pocket/drum/one +x | z=0.7 up +1 | ok above 3.9656802 below 2.1991149 
+pocket/drum/one +x | z=0.7 up -1 | ok above 2.1991149 below 3.9656802 
+pocket/drum/one +x | z=1.3 up +1 | ok above 2.1991149 below 3.9656802 
+pocket/drum/one +x | z=1.3 up -1 | ok above 3.9656802 below 2.1991149 
+pocket/cone out/one +x | NO-BODY
+pocket/cone in/one +x | NO-BODY
+pocket/bore/one +x | z=0.7 up +1 | ok above 84.8943198 below 57.4408851 
+pocket/bore/one +x | z=0.7 up -1 | ok above 57.4408851 below 84.8943198 
+pocket/bore/one +x | z=1.3 up +1 | ok above 57.4408851 below 84.8943198 
+pocket/bore/one +x | z=1.3 up -1 | ok above 84.8943198 below 57.4408851 
+pocket/drum/wide past half | z=0.7 up +1 | ok above 2.2972155 below 2.1991149 
+pocket/drum/wide past half | z=0.7 up -1 | ok above 2.1991149 below 2.2972155 
+pocket/drum/wide past half | z=1.3 up +1 | ok above 2.1991149 below 2.2972155 
+pocket/drum/wide past half | z=1.3 up -1 | ok above 2.2972155 below 2.1991149 
+pocket/cone out/wide past half | NO-BODY
+pocket/cone in/wide past half | NO-BODY
+pocket/bore/wide past half | z=0.7 up +1 | ok above 73.4827845 below 57.4408851 
+pocket/bore/wide past half | z=0.7 up -1 | ok above 57.4408851 below 73.4827845 
+pocket/bore/wide past half | z=1.3 up +1 | ok above 57.4408851 below 73.4827845 
+pocket/bore/wide past half | z=1.3 up -1 | ok above 73.4827845 below 57.4408851 
+pocket/drum/floors level | z=0.7 up +1 | ok above 3.8867533 below 2.1991149 
+pocket/drum/floors level | z=0.7 up -1 | ok above 2.1991149 below 3.8867533 
+pocket/drum/floors level | z=1.1 up +1 | ok above 2.7879700 below 3.2978982 
+pocket/drum/floors level | z=1.1 up -1 | ok above 3.2978982 below 2.7879700 
+pocket/cone out/floors level | NO-BODY
+pocket/cone in/floors level | NO-BODY
+pocket/bore/floors level | z=0.7 up +1 | ok above 84.5732467 below 57.4408851 
+pocket/bore/floors level | z=0.7 up -1 | ok above 57.4408851 below 84.5732467 
+pocket/bore/floors level | z=1.1 up +1 | ok above 66.5920300 below 75.4221018 
+pocket/bore/floors level | z=1.1 up -1 | ok above 75.4221018 below 66.5920300 
+pocket/drum/floor at roof | z=0.7 up +1 | ok above 3.9064851 below 2.1991149 
+pocket/drum/floor at roof | z=0.7 up -1 | ok above 2.1991149 below 3.9064851 
+pocket/drum/floor at roof | z=1.3 up +1 | ok above 2.1399197 below 3.9656802 
+pocket/drum/floor at roof | z=1.3 up -1 | ok above 3.9656802 below 2.1399197 
+pocket/cone out/floor at roof | NO-BODY
+pocket/cone in/floor at roof | NO-BODY
+pocket/bore/floor at roof | z=0.7 up +1 | ok above 84.6535149 below 57.4408851 
+pocket/bore/floor at roof | z=0.7 up -1 | ok above 57.4408851 below 84.6535149 
+pocket/bore/floor at roof | z=1.3 up +1 | ok above 57.2000803 below 84.8943198 
+pocket/bore/floor at roof | z=1.3 up -1 | ok above 84.8943198 below 57.2000803 
+pocket/drum/four level | z=0.7 up +1 | ok above 3.7880948 below 2.1399197 
+pocket/drum/four level | z=0.7 up -1 | ok above 2.1399197 below 3.7880948 
+pocket/drum/four level | z=1.1 up +1 | ok above 2.7682383 below 3.1597763 
+pocket/drum/four level | z=1.1 up -1 | ok above 3.1597763 below 2.7682383 
+pocket/drum/four level | z=0.4 up +1 | ok above 4.6713775 below 1.2566371 
+pocket/drum/four level | z=0.4 up -1 | ok above 1.2566371 below 4.6713775 
+pocket/cone out/four level | NO-BODY
+pocket/cone in/four level | NO-BODY
+pocket/bore/four level | z=0.7 up +1 | ok above 84.1719052 below 57.2000803 
+pocket/bore/four level | z=0.7 up -1 | ok above 57.2000803 below 84.1719052 
+pocket/bore/four level | z=1.1 up +1 | ok above 66.5117617 below 74.8602237 
+pocket/bore/four level | z=1.1 up -1 | ok above 74.8602237 below 66.5117617 
+pocket/bore/four level | z=0.4 up +1 | ok above 97.8986225 below 43.4733629 
+pocket/bore/four level | z=0.4 up -1 | ok above 43.4733629 below 97.8986225 
+pocket/drum/step pocket | z=0.7 up +1 | ok above 3.9267860 below 2.1991149 
+pocket/drum/step pocket | z=0.7 up -1 | ok above 2.1991149 below 3.9267860 
+pocket/drum/step pocket | z=1 up +1 | ok above 3.0435034 below 3.0823975 
+pocket/drum/step pocket | z=1 up -1 | ok above 3.0823975 below 3.0435034 
+pocket/drum/step pocket | z=1.3 up +1 | ok above 2.1991149 below 3.9267860 
+pocket/drum/step pocket | z=1.3 up -1 | ok above 3.9267860 below 2.1991149 
+pocket/cone out/step pocket | NO-BODY
+pocket/cone in/step pocket | NO-BODY
+pocket/bore/step pocket | z=0.7 up +1 | ok above 84.7082140 below 57.4408851 
+pocket/bore/step pocket | z=0.7 up -1 | ok above 57.4408851 below 84.7082140 
+pocket/bore/step pocket | z=1 up +1 | ok above 70.9814966 below 71.1676025 
+pocket/bore/step pocket | z=1 up -1 | ok above 71.1676025 below 70.9814966 
+pocket/bore/step pocket | z=1.3 up +1 | ok above 57.4408851 below 84.7082140 
+pocket/bore/step pocket | z=1.3 up -1 | ok above 84.7082140 below 57.4408851 
+pocket/drum/open at the top | z=0.7 up +1 | ok above 3.8275582 below 2.1991149 
+pocket/drum/open at the top | z=0.7 up -1 | ok above 2.1991149 below 3.8275582 
+pocket/cone out/open at the top | NO-BODY
+pocket/cone in/open at the top | NO-BODY
+pocket/bore/open at the top | z=0.7 up +1 | ok above 83.8324418 below 57.4408851 
+pocket/bore/open at the top | z=0.7 up -1 | ok above 57.4408851 below 83.8324418 
+sector/out/one | z=0.7 up +1 | ok above 9.0181001 below 2.4774678 
+sector/out/one | z=0.7 up -1 | ok above 2.4774678 below 9.0181001 
+sector/out/one | z=1.1 up +1 | ok above 7.1105254 below 4.3850426 
+sector/out/one | z=1.1 up -1 | ok above 4.3850426 below 7.1105254 
+sector/out/one | z=1.3 up +1 | ok above 5.9509697 below 5.5445982 
+sector/out/one | z=1.3 up -1 | ok above 5.5445982 below 5.9509697 
+sector/out/behind | z=0.7 up +1 | ok above 9.0181001 below 2.4774678 
+sector/out/behind | z=0.7 up -1 | ok above 2.4774678 below 9.0181001 
+sector/out/behind | z=1.1 up +1 | ok above 7.1105254 below 4.3850426 
+sector/out/behind | z=1.1 up -1 | ok above 4.3850426 below 7.1105254 
+sector/out/behind | z=1.3 up +1 | ok above 5.9509697 below 5.5445982 
+sector/out/behind | z=1.3 up -1 | ok above 5.5445982 below 5.9509697 
+sector/out/past half | z=0.7 up +1 | ok above 7.9194915 below 2.4774678 
+sector/out/past half | z=0.7 up -1 | ok above 2.4774678 below 7.9194915 
+sector/out/past half | z=1.1 up +1 | ok above 6.6951825 below 3.7017768 
+sector/out/past half | z=1.1 up -1 | ok above 3.7017768 below 6.6951825 
+sector/out/past half | z=1.3 up +1 | ok above 5.9509697 below 4.4459896 
+sector/out/past half | z=1.3 up -1 | ok above 4.4459896 below 5.9509697 
+sector/out/two level | z=0.7 up +1 | ok above 8.8159540 below 2.4774678 
+sector/out/two level | z=0.7 up -1 | ok above 2.4774678 below 8.8159540 
+sector/out/two level | z=1.1 up +1 | ok above 7.1105254 below 4.1828964 
+sector/out/two level | z=1.1 up -1 | ok above 4.1828964 below 7.1105254 
+sector/out/two level | z=1.3 up +1 | ok above 5.9509697 below 5.3424521 
+sector/out/two level | z=1.3 up -1 | ok above 5.3424521 below 5.9509697 
+sector/out/floor at roof | z=0.7 up +1 | ok above 8.8029460 below 2.4774678 
+sector/out/floor at roof | z=0.7 up -1 | ok above 2.4774678 below 8.8029460 
+sector/out/floor at roof | z=1.1 up +1 | ok above 6.8953713 below 4.3850426 
+sector/out/floor at roof | z=1.1 up -1 | ok above 4.3850426 below 6.8953713 
+sector/out/floor at roof | z=1.3 up +1 | ok above 5.7358157 below 5.5445982 
+sector/out/floor at roof | z=1.3 up -1 | ok above 5.5445982 below 5.7358157 
+sector/in/one | z=0.7 up +1 | ok above 2.4118836 below 2.3727533 
+sector/in/one | z=0.7 up -1 | ok above 2.3727533 below 2.4118836 
+sector/in/one | z=1.1 up +1 | ok above 1.5035781 below 3.2810588 
+sector/in/one | z=1.1 up -1 | ok above 3.2810588 below 1.5035781 
+sector/in/one | z=1.3 up +1 | ok above 1.1220067 below 3.6626302 
+sector/in/one | z=1.3 up -1 | ok above 3.6626302 below 1.1220067 
+sector/in/behind | z=0.7 up +1 | ok above 2.4118836 below 2.3727533 
+sector/in/behind | z=0.7 up -1 | ok above 2.3727533 below 2.4118836 
+sector/in/behind | z=1.1 up +1 | ok above 1.5035781 below 3.2810588 
+sector/in/behind | z=1.1 up -1 | ok above 3.2810588 below 1.5035781 
+sector/in/behind | z=1.3 up +1 | ok above 1.1220067 below 3.6626302 
+sector/in/behind | z=1.3 up -1 | ok above 3.6626302 below 1.1220067 
+sector/in/past half | z=0.7 up +1 | ok above 1.9499200 below 2.3727533 
+sector/in/past half | z=0.7 up -1 | ok above 2.3727533 below 1.9499200 
+sector/in/past half | z=1.1 up +1 | ok above 1.3669235 below 2.9557497 
+sector/in/past half | z=1.1 up -1 | ok above 2.9557497 below 1.3669235 
+sector/in/past half | z=1.3 up +1 | ok above 1.1220067 below 3.2006665 
+sector/in/past half | z=1.3 up -1 | ok above 3.2006665 below 1.1220067 
+sector/in/two level | z=0.7 up +1 | ok above 2.3171245 below 2.3727533 
+sector/in/two level | z=0.7 up -1 | ok above 2.3727533 below 2.3171245 
+sector/in/two level | z=1.1 up +1 | ok above 1.5035781 below 3.1862997 
+sector/in/two level | z=1.1 up -1 | ok above 3.1862997 below 1.5035781 
+sector/in/two level | z=1.3 up +1 | ok above 1.1220067 below 3.5678711 
+sector/in/two level | z=1.3 up -1 | ok above 3.5678711 below 1.1220067 
+sector/in/floor at roof | z=0.7 up +1 | ok above 2.3614205 below 2.3727533 
+sector/in/floor at roof | z=0.7 up -1 | ok above 2.3727533 below 2.3614205 
+sector/in/floor at roof | z=1.1 up +1 | ok above 1.4531150 below 3.2810588 
+sector/in/floor at roof | z=1.1 up -1 | ok above 3.2810588 below 1.4531150 
+sector/in/floor at roof | z=1.3 up +1 | ok above 1.0715436 below 3.6626302 
+sector/in/floor at roof | z=1.3 up -1 | ok above 3.6626302 below 1.0715436 
+sector/steep/one | z=0.7 up +1 | ok above 22.6808666 below 1.6988162 
+sector/steep/one | z=0.7 up -1 | ok above 1.6988162 below 22.6808666 
+sector/steep/one | z=1.1 up +1 | ok above 19.6044241 below 4.7752587 
+sector/steep/one | z=1.1 up -1 | ok above 4.7752587 below 19.6044241 
+sector/steep/one | z=1.3 up +1 | ok above 17.1366025 below 7.2430803 
+sector/steep/one | z=1.3 up -1 | ok above 7.2430803 below 17.1366025 
+sector/steep/behind | z=0.7 up +1 | ok above 22.6808666 below 1.6988162 
+sector/steep/behind | z=0.7 up -1 | ok above 1.6988162 below 22.6808666 
+sector/steep/behind | z=1.1 up +1 | ok above 19.6044241 below 4.7752587 
+sector/steep/behind | z=1.1 up -1 | ok above 4.7752587 below 19.6044241 
+sector/steep/behind | z=1.3 up +1 | ok above 17.1366025 below 7.2430803 
+sector/steep/behind | z=1.3 up -1 | ok above 7.2430803 below 17.1366025 
+sector/steep/past half | z=0.7 up +1 | ok above 20.6949030 below 1.6988162 
+sector/steep/past half | z=0.7 up -1 | ok above 1.6988162 below 20.6949030 
+sector/steep/past half | z=1.1 up +1 | ok above 18.7204362 below 3.6732829 
+sector/steep/past half | z=1.1 up -1 | ok above 3.6732829 below 18.7204362 
+sector/steep/past half | z=1.3 up +1 | ok above 17.1366025 below 5.2571167 
+sector/steep/past half | z=1.3 up -1 | ok above 5.2571167 below 17.1366025 
+sector/steep/two level | z=0.7 up +1 | ok above 22.3531075 below 1.6988162 
+sector/steep/two level | z=0.7 up -1 | ok above 1.6988162 below 22.3531075 
+sector/steep/two level | z=1.1 up +1 | ok above 19.6044241 below 4.4474996 
+sector/steep/two level | z=1.1 up -1 | ok above 4.4474996 below 19.6044241 
+sector/steep/two level | z=1.3 up +1 | ok above 17.1366025 below 6.9153212 
+sector/steep/two level | z=1.3 up -1 | ok above 6.9153212 below 17.1366025 
+sector/steep/floor at roof | z=0.7 up +1 | ok above 22.1299473 below 1.6988162 
+sector/steep/floor at roof | z=0.7 up -1 | ok above 1.6988162 below 22.1299473 
+sector/steep/floor at roof | z=1.1 up +1 | ok above 19.0535048 below 4.7752587 
+sector/steep/floor at roof | z=1.1 up -1 | ok above 4.7752587 below 19.0535048 
+sector/steep/floor at roof | z=1.3 up +1 | ok above 16.5856832 below 7.2430803 
+sector/steep/floor at roof | z=1.3 up -1 | ok above 7.2430803 below 16.5856832 
+boss/one | z=0.7 up +1 | ok above 4.2296802 below 2.1991149 
+boss/one | z=0.7 up -1 | ok above 2.1991149 below 4.2296802 
+boss/one | z=1 up +1 | ok above 3.2143975 below 3.2143975 
+boss/one | z=1 up -1 | ok above 3.2143975 below 3.2143975 
+boss/one | z=1.3 up +1 | ok above 2.1991149 below 4.2296802 
+boss/one | z=1.3 up -1 | ok above 4.2296802 below 2.1991149 
+boss/two level | z=0.7 up +1 | ok above 4.3144851 below 2.1991149 
+boss/two level | z=0.7 up -1 | ok above 2.1991149 below 4.3144851 
+boss/two level | z=1 up +1 | ok above 3.2143975 below 3.2992024 
+boss/two level | z=1 up -1 | ok above 3.2992024 below 3.2143975 
+boss/two level | z=1.3 up +1 | ok above 2.1991149 below 4.3144851 
+boss/two level | z=1.3 up -1 | ok above 4.3144851 below 2.1991149 
+tilted/drum s=0.1 | h=0.8 up +1 | ok above 3.6407880 below 2.5132741 
+tilted/drum s=0.1 | h=0.8 up -1 | ok above 2.5132741 below 3.6407880 
+tilted/drum s=0.1 | h=1.2 up +1 | ok above 2.5132741 below 3.6407880 
+tilted/drum s=0.1 | h=1.2 up -1 | ok above 3.6407880 below 2.5132741 
+tilted/cone s=0.1 | NO-BODY
+tilted/seamed rod s=0.1 | h=0.8 up +1 | ok above 3.6407879 below 2.5132741 
+tilted/seamed rod s=0.1 | h=0.8 up -1 | ok above 2.5132741 below 3.6407879 
+tilted/seamed rod s=0.1 | h=1.2 up +1 | ok above 2.5132741 below 3.6407880 
+tilted/seamed rod s=0.1 | h=1.2 up -1 | ok above 3.6407880 below 2.5132741 
+tilted/drum s=-0.25 | h=0.8 up +1 | ok above 3.6407880 below 2.5132741 
+tilted/drum s=-0.25 | h=0.8 up -1 | ok above 2.5132741 below 3.6407880 
+tilted/drum s=-0.25 | h=1.2 up +1 | ok above 2.5132741 below 3.6407880 
+tilted/drum s=-0.25 | h=1.2 up -1 | ok above 3.6407880 below 2.5132741 
+tilted/cone s=-0.25 | NO-BODY
+tilted/seamed rod s=-0.25 | h=0.8 up +1 | ok above 3.6407880 below 2.5132741 
+tilted/seamed rod s=-0.25 | h=0.8 up -1 | ok above 2.5132741 below 3.6407880 
+tilted/seamed rod s=-0.25 | h=1.2 up +1 | ok above 2.5132742 below 3.6407879 
+tilted/seamed rod s=-0.25 | h=1.2 up -1 | ok above 3.6407879 below 2.5132742 
+tilted/drum s=0.4 | h=0.8 up +1 | ok above 3.6407880 below 2.5132741 
+tilted/drum s=0.4 | h=0.8 up -1 | ok above 2.5132741 below 3.6407880 
+tilted/drum s=0.4 | h=1.2 up +1 | ok above 2.5132741 below 3.6407880 
+tilted/drum s=0.4 | h=1.2 up -1 | ok above 3.6407880 below 2.5132741 
+tilted/cone s=0.4 | NO-BODY
+tilted/seamed rod s=0.4 | h=0.8 up +1 | ok above 3.6407879 below 2.5132741 
+tilted/seamed rod s=0.4 | h=0.8 up -1 | ok above 2.5132741 below 3.6407879 
+tilted/seamed rod s=0.4 | h=1.2 up +1 | ok above 2.5132741 below 3.6407880 
+tilted/seamed rod s=0.4 | h=1.2 up -1 | ok above 3.6407880 below 2.5132741 
+tilted/boss s=0.1 seamed false | h=0.8 up +1 | ok above 3.9047880 below 2.5132741 
+tilted/boss s=0.1 seamed false | h=0.8 up -1 | ok above 2.5132741 below 3.9047880 
+tilted/boss s=0.1 seamed false | h=1.2 up +1 | ok above 2.5132741 below 3.9047880 
+tilted/boss s=0.1 seamed false | h=1.2 up -1 | ok above 3.9047880 below 2.5132741 
+tilted/boss s=0.1 seamed true | h=0.8 up +1 | ok above 3.9047879 below 2.5132741 
+tilted/boss s=0.1 seamed true | h=0.8 up -1 | ok above 2.5132741 below 3.9047879 
+tilted/boss s=0.1 seamed true | h=1.2 up +1 | ok above 2.5132741 below 3.9047880 
+tilted/boss s=0.1 seamed true | h=1.2 up -1 | ok above 3.9047880 below 2.5132741 
+tilted/boss s=-0.25 seamed false | h=0.8 up +1 | ok above 3.9047880 below 2.5132741 
+tilted/boss s=-0.25 seamed false | h=0.8 up -1 | ok above 2.5132741 below 3.9047880 
+tilted/boss s=-0.25 seamed false | h=1.2 up +1 | ok above 2.5132741 below 3.9047880 
+tilted/boss s=-0.25 seamed false | h=1.2 up -1 | ok above 3.9047880 below 2.5132741 
+tilted/boss s=-0.25 seamed true | h=0.8 up +1 | ok above 3.9047880 below 2.5132741 
+tilted/boss s=-0.25 seamed true | h=0.8 up -1 | ok above 2.5132741 below 3.9047880 
+tilted/boss s=-0.25 seamed true | h=1.2 up +1 | ok above 2.5132742 below 3.9047879 
+tilted/boss s=-0.25 seamed true | h=1.2 up -1 | ok above 3.9047879 below 2.5132742 
+tilted/boss s=0.4 seamed false | h=0.8 up +1 | ok above 3.9047880 below 2.5132741 
+tilted/boss s=0.4 seamed false | h=0.8 up -1 | ok above 2.5132741 below 3.9047880 
+tilted/boss s=0.4 seamed false | h=1.2 up +1 | ok above 2.5132741 below 3.9047880 
+tilted/boss s=0.4 seamed false | h=1.2 up -1 | ok above 3.9047880 below 2.5132741 
+tilted/boss s=0.4 seamed true | h=0.8 up +1 | ok above 3.9047879 below 2.5132741 
+tilted/boss s=0.4 seamed true | h=0.8 up -1 | ok above 2.5132741 below 3.9047879 
+tilted/boss s=0.4 seamed true | h=1.2 up +1 | ok above 2.5132741 below 3.9047880 
+tilted/boss s=0.4 seamed true | h=1.2 up -1 | ok above 3.9047880 below 2.5132741 
+tilted/steinmetz + | t=1 up +1 | ok above 6.7581113 below 6.7581113 
+tilted/steinmetz + | t=1 up -1 | ok above 6.7581113 below 6.7581113 
+tilted/steinmetz + | t=-1 up +1 | ok above 6.7581113 below 6.7581113 
+tilted/steinmetz + | t=-1 up -1 | ok above 6.7581113 below 6.7581113 
+tilted/steinmetz - | t=1 up +1 | REFUSED Join(UnpairedCrossings { face: FaceKey(5v3), crossings: 1, unpaired: 1 })
+tilted/steinmetz - | t=1 up -1 | REFUSED Join(UnpairedCrossings { face: FaceKey(5v3), crossings: 1, unpaired: 1 })
+tilted/steinmetz - | t=-1 up +1 | REFUSED Join(UnpairedCrossings { face: FaceKey(5v3), crossings: 1, unpaired: 1 })
+tilted/steinmetz - | t=-1 up -1 | REFUSED Join(UnpairedCrossings { face: FaceKey(5v3), crossings: 1, unpaired: 1 })
+tilted/steinmetz * | t=1 up +1 | ok above 2.6666667 below 2.6666667 
+tilted/steinmetz * | t=1 up -1 | ok above 2.6666667 below 2.6666667 
+tilted/steinmetz * | t=-1 up +1 | ok above 2.6666667 below 2.6666667 
+tilted/steinmetz * | t=-1 up -1 | ok above 2.6666667 below 2.6666667 
+shallow/chord 1e0 bulge 1e-9 | y=1 up +1 | ok above 1.0000000 below 2.0000000 
+shallow/chord 1e0 bulge 1e-9 | y=1 up -1 | ok above 2.0000000 below 1.0000000 
+shallow/chord 1e0 bulge -1e-9 | y=1 up +1 | ok above 1.0000000 below 2.0000000 
+shallow/chord 1e0 bulge -1e-9 | y=1 up -1 | ok above 2.0000000 below 1.0000000 
+shallow/chord 1e0 bulge 1e-10 | y=1 up +1 | ok above 1.0000000 below 2.0000000 
+shallow/chord 1e0 bulge 1e-10 | y=1 up -1 | ok above 2.0000000 below 1.0000000 
+shallow/chord 1e-1 bulge 1e-8 | y=1 up +1 | ok above 1.0000000 below 1.1000000 
+shallow/chord 1e-1 bulge 1e-8 | y=1 up -1 | ok above 1.1000000 below 1.0000000 
+shallow/chord 1e-2 bulge 1e-7 | y=1 up +1 | ok above 1.0000000 below 1.0100000 
+shallow/chord 1e-2 bulge 1e-7 | y=1 up -1 | ok above 1.0100000 below 1.0000000 
+shallow/chord 1e-2 bulge -1e-7 | y=1 up +1 | ok above 1.0000000 below 1.0100000 
+shallow/chord 1e-2 bulge -1e-7 | y=1 up -1 | ok above 1.0100000 below 1.0000000 
+shallow/chord 1e-3 bulge 1e-6 | y=1 up +1 | ok above 1.0000000 below 1.0010000 
+shallow/chord 1e-3 bulge 1e-6 | y=1 up -1 | ok above 1.0010000 below 1.0000000 
+shallow/chord 1e-3 bulge -1e-6 | y=1 up +1 | ok above 1.0000000 below 1.0010000 
+shallow/chord 1e-3 bulge -1e-6 | y=1 up -1 | ok above 1.0010000 below 1.0000000 
+shallow/chord 1e-4 bulge 1e-5 | y=1 up +1 | ok above 1.0000000 below 1.0001000 
+shallow/chord 1e-4 bulge 1e-5 | y=1 up -1 | ok above 1.0001000 below 1.0000000 
+shallow/chord 1e-4 bulge -1e-5 | y=1 up +1 | ok above 1.0000000 below 1.0001000 
+shallow/chord 1e-4 bulge -1e-5 | y=1 up -1 | ok above 1.0001000 below 1.0000000 
+shallow/chord 1e-4 bulge 1e-6 | y=1 up +1 | ok above 1.0000000 below 1.0001000 
+shallow/chord 1e-4 bulge 1e-6 | y=1 up -1 | ok above 1.0001000 below 1.0000000 
+turned/cyl+cone/half | y=0.5 up +1 | ok above 1.7016960 below 0.7853982 
+turned/cyl+cone/half | y=0.5 up -1 | ok above 0.7853982 below 1.7016960 
+turned/cyl+cone/half | y=1 up +1 | ok above 0.9162979 below 1.5707963 
+turned/cyl+cone/half | y=1 up -1 | ok above 1.5707963 below 0.9162979 
+turned/cyl+cone/half | y=1.5 up +1 | ok above 0.3108868 below 2.1762074 
+turned/cyl+cone/half | y=1.5 up -1 | ok above 2.1762074 below 0.3108868 
+turned/cyl+cone/quarter | y=0.5 up +1 | ok above 0.8508480 below 0.3926991 
+turned/cyl+cone/quarter | y=0.5 up -1 | ok above 0.3926991 below 0.8508480 
+turned/cyl+cone/quarter | y=1 up +1 | ok above 0.4581489 below 0.7853982 
+turned/cyl+cone/quarter | y=1 up -1 | ok above 0.7853982 below 0.4581489 
+turned/cyl+cone/quarter | y=1.5 up +1 | ok above 0.1554434 below 1.0881037 
+turned/cyl+cone/quarter | y=1.5 up -1 | ok above 1.0881037 below 0.1554434 
+turned/cyl+cone/270 | y=0.5 up +1 | ok above 2.5525440 below 1.1780972 
+turned/cyl+cone/270 | y=0.5 up -1 | ok above 1.1780972 below 2.5525440 
+turned/cyl+cone/270 | y=1 up +1 | ok above 1.3744468 below 2.3561945 
+turned/cyl+cone/270 | y=1 up -1 | ok above 2.3561945 below 1.3744468 
+turned/cyl+cone/270 | y=1.5 up +1 | ok above 0.4663302 below 3.2643111 
+turned/cyl+cone/270 | y=1.5 up -1 | ok above 3.2643111 below 0.4663302 
+turned/cyl+cone/full | y=0.5 up +1 | ok above 3.4033920 below 1.5707963 
+turned/cyl+cone/full | y=0.5 up -1 | ok above 1.5707963 below 3.4033920 
+turned/cyl+cone/full | y=1 up +1 | ok above 1.8325957 below 3.1415927 
+turned/cyl+cone/full | y=1 up -1 | ok above 3.1415927 below 1.8325957 
+turned/cyl+cone/full | y=1.5 up +1 | ok above 0.6217735 below 4.3524148 
+turned/cyl+cone/full | y=1.5 up -1 | ok above 4.3524148 below 0.6217735 
+turned/cone+cone waist/half | y=1 up +1 | ok above 0.9162979 below 0.9162979 
+turned/cone+cone waist/half | y=1 up -1 | ok above 0.9162979 below 0.9162979 
+turned/cone+cone waist/quarter | y=1 up +1 | ok above 0.4581489 below 0.4581489 
+turned/cone+cone waist/quarter | y=1 up -1 | ok above 0.4581489 below 0.4581489 
+turned/cone+cone waist/270 | y=1 up +1 | ok above 1.3744468 below 1.3744468 
+turned/cone+cone waist/270 | y=1 up -1 | ok above 1.3744468 below 1.3744468 
+turned/cone+cone waist/full | y=1 up +1 | ok above 1.8325957 below 1.8325957 
+turned/cone+cone waist/full | y=1 up -1 | ok above 1.8325957 below 1.8325957 
+turned/cone+cone belly/half | y=1 up +1 | ok above 0.9162979 below 0.9162979 
+turned/cone+cone belly/half | y=1 up -1 | ok above 0.9162979 below 0.9162979 
+turned/cone+cone belly/quarter | y=1 up +1 | ok above 0.4581489 below 0.4581489 
+turned/cone+cone belly/quarter | y=1 up -1 | ok above 0.4581489 below 0.4581489 
+turned/cone+cone belly/270 | y=1 up +1 | ok above 1.3744468 below 1.3744468 
+turned/cone+cone belly/270 | y=1 up -1 | ok above 1.3744468 below 1.3744468 
+turned/cone+cone belly/full | y=1 up +1 | ok above 1.8325957 below 1.8325957 
+turned/cone+cone belly/full | y=1 up -1 | ok above 1.8325957 below 1.8325957 
+turned/shoulder/half | y=1 up +1 | ok above 0.3926991 below 1.5707963 
+turned/shoulder/half | y=1 up -1 | ok above 1.5707963 below 0.3926991 
+turned/shoulder/quarter | y=1 up +1 | ok above 0.1963495 below 0.7853982 
+turned/shoulder/quarter | y=1 up -1 | ok above 0.7853982 below 0.1963495 
+turned/shoulder/270 | y=1 up +1 | ok above 0.5890486 below 2.3561945 
+turned/shoulder/270 | y=1 up -1 | ok above 2.3561945 below 0.5890486 
+turned/shoulder/full | y=1 up +1 | ok above 0.7853982 below 3.1415927 
+turned/shoulder/full | y=1 up -1 | ok above 3.1415927 below 0.7853982 
+turned/shoulder+chamfer/half | y=0.8 up +1 | ok above 0.6482153 below 1.2566371 
+turned/shoulder+chamfer/half | y=0.8 up -1 | ok above 1.2566371 below 0.6482153 
+turned/shoulder+chamfer/half | y=1 up +1 | ok above 0.3926991 below 1.5121533 
+turned/shoulder+chamfer/half | y=1 up -1 | ok above 1.5121533 below 0.3926991 
+turned/shoulder+chamfer/quarter | y=0.8 up +1 | ok above 0.3241076 below 0.6283185 
+turned/shoulder+chamfer/quarter | y=0.8 up -1 | ok above 0.6283185 below 0.3241076 
+turned/shoulder+chamfer/quarter | y=1 up +1 | ok above 0.1963495 below 0.7560766 
+turned/shoulder+chamfer/quarter | y=1 up -1 | ok above 0.7560766 below 0.1963495 
+turned/shoulder+chamfer/270 | y=0.8 up +1 | ok above 0.9723229 below 1.8849556 
+turned/shoulder+chamfer/270 | y=0.8 up -1 | ok above 1.8849556 below 0.9723229 
+turned/shoulder+chamfer/270 | y=1 up +1 | ok above 0.5890486 below 2.2682299 
+turned/shoulder+chamfer/270 | y=1 up -1 | ok above 2.2682299 below 0.5890486 
+turned/shoulder+chamfer/full | y=0.8 up +1 | ok above 1.2964306 below 2.5132741 
+turned/shoulder+chamfer/full | y=0.8 up -1 | ok above 2.5132741 below 1.2964306 
+turned/shoulder+chamfer/full | y=1 up +1 | ok above 0.7853982 below 3.0243065 
+turned/shoulder+chamfer/full | y=1 up -1 | ok above 3.0243065 below 0.7853982 
+turned/fillet/half | y=0.5 up +1 | ok above 1.1523343 below 0.7853982 
+turned/fillet/half | y=0.5 up -1 | ok above 0.7853982 below 1.1523343 
+turned/fillet/half | y=0.8 up +1 | REFUSED Reduce(CurvedBooleanUnsupported { face: FaceKey(6v1), kind: Torus })
+turned/fillet/half | y=0.8 up -1 | REFUSED Reduce(CurvedBooleanUnsupported { face: FaceKey(6v1), kind: Torus })
+turned/fillet/half | y=1 up +1 | REFUSED Reduce(CurvedBooleanUnsupported { face: FaceKey(6v1), kind: Torus })
+turned/fillet/half | y=1 up -1 | REFUSED Reduce(CurvedBooleanUnsupported { face: FaceKey(6v1), kind: Torus })
+turned/fillet/quarter | y=0.5 up +1 | ok above 0.5761672 below 0.3926991 
+turned/fillet/quarter | y=0.5 up -1 | ok above 0.3926991 below 0.5761672 
+turned/fillet/quarter | y=0.8 up +1 | REFUSED Reduce(CurvedBooleanUnsupported { face: FaceKey(6v1), kind: Torus })
+turned/fillet/quarter | y=0.8 up -1 | REFUSED Reduce(CurvedBooleanUnsupported { face: FaceKey(6v1), kind: Torus })
+turned/fillet/quarter | y=1 up +1 | REFUSED Reduce(CurvedBooleanUnsupported { face: FaceKey(6v1), kind: Torus })
+turned/fillet/quarter | y=1 up -1 | REFUSED Reduce(CurvedBooleanUnsupported { face: FaceKey(6v1), kind: Torus })
+turned/fillet/270 | y=0.5 up +1 | ok above 1.7285015 below 1.1780972 
+turned/fillet/270 | y=0.5 up -1 | ok above 1.1780972 below 1.7285015 
+turned/fillet/270 | y=0.8 up +1 | REFUSED Reduce(CurvedBooleanUnsupported { face: FaceKey(6v1), kind: Torus })
+turned/fillet/270 | y=0.8 up -1 | REFUSED Reduce(CurvedBooleanUnsupported { face: FaceKey(6v1), kind: Torus })
+turned/fillet/270 | y=1 up +1 | REFUSED Reduce(CurvedBooleanUnsupported { face: FaceKey(6v1), kind: Torus })
+turned/fillet/270 | y=1 up -1 | REFUSED Reduce(CurvedBooleanUnsupported { face: FaceKey(6v1), kind: Torus })
+turned/fillet/full | y=0.5 up +1 | ok above 2.3046687 below 1.5707963 
+turned/fillet/full | y=0.5 up -1 | ok above 1.5707963 below 2.3046687 
+turned/fillet/full | y=0.8 up +1 | REFUSED Reduce(CurvedBooleanUnsupported { face: FaceKey(5v1), kind: Torus })
+turned/fillet/full | y=0.8 up -1 | REFUSED Reduce(CurvedBooleanUnsupported { face: FaceKey(5v1), kind: Torus })
+turned/fillet/full | y=1 up +1 | REFUSED Reduce(CurvedBooleanUnsupported { face: FaceKey(5v1), kind: Torus })
+turned/fillet/full | y=1 up -1 | REFUSED Reduce(CurvedBooleanUnsupported { face: FaceKey(5v1), kind: Torus })
+turned/tube cyl+cone/half | y=1 up +1 | ok above 1.0053096 below 1.4294247 
+turned/tube cyl+cone/half | y=1 up -1 | ok above 1.4294247 below 1.0053096 
+turned/tube cyl+cone/quarter | y=1 up +1 | ok above 0.5026548 below 0.7147123 
+turned/tube cyl+cone/quarter | y=1 up -1 | ok above 0.7147123 below 0.5026548 
+turned/tube cyl+cone/270 | y=1 up +1 | ok above 1.5079645 below 2.1441370 
+turned/tube cyl+cone/270 | y=1 up -1 | ok above 2.1441370 below 1.5079645 
+turned/tube cyl+cone/full | y=1 up +1 | ok above 2.0106193 below 2.8588493 
+turned/tube cyl+cone/full | y=1 up -1 | ok above 2.8588493 below 2.0106193 
+turned/tube bore step/half | y=1 up +1 | ok above 1.0053096 below 1.4294247 
+turned/tube bore step/half | y=1 up -1 | ok above 1.4294247 below 1.0053096 
+turned/tube bore step/quarter | y=1 up +1 | ok above 0.5026548 below 0.7147123 
+turned/tube bore step/quarter | y=1 up -1 | ok above 0.7147123 below 0.5026548 
+turned/tube bore step/270 | y=1 up +1 | ok above 1.5079645 below 2.1441370 
+turned/tube bore step/270 | y=1 up -1 | ok above 2.1441370 below 1.5079645 
+turned/tube bore step/full | y=1 up +1 | ok above 2.0106193 below 2.8588493 
+turned/tube bore step/full | y=1 up -1 | ok above 2.8588493 below 2.0106193 
+turned/groove/half | y=0.7 up +1 | ok above 1.4388494 below 1.0995574 
+turned/groove/half | y=0.7 up -1 | ok above 1.0995574 below 1.4388494 
+turned/groove/half | y=1 up +1 | ok above 1.2692034 below 1.2692034 
+turned/groove/half | y=1 up -1 | ok above 1.2692034 below 1.2692034 
+turned/groove/half | y=1.3 up +1 | ok above 1.0995574 below 1.4388494 
+turned/groove/half | y=1.3 up -1 | ok above 1.4388494 below 1.0995574 
+turned/groove/quarter | y=0.7 up +1 | ok above 0.7194247 below 0.5497787 
+turned/groove/quarter | y=0.7 up -1 | ok above 0.5497787 below 0.7194247 
+turned/groove/quarter | y=1 up +1 | ok above 0.6346017 below 0.6346017 
+turned/groove/quarter | y=1 up -1 | ok above 0.6346017 below 0.6346017 
+turned/groove/quarter | y=1.3 up +1 | ok above 0.5497787 below 0.7194247 
+turned/groove/quarter | y=1.3 up -1 | ok above 0.7194247 below 0.5497787 
+turned/groove/270 | y=0.7 up +1 | ok above 2.1582742 below 1.6493361 
+turned/groove/270 | y=0.7 up -1 | ok above 1.6493361 below 2.1582742 
+turned/groove/270 | y=1 up +1 | ok above 1.9038051 below 1.9038051 
+turned/groove/270 | y=1 up -1 | ok above 1.9038051 below 1.9038051 
+turned/groove/270 | y=1.3 up +1 | ok above 1.6493361 below 2.1582742 
+turned/groove/270 | y=1.3 up -1 | ok above 2.1582742 below 1.6493361 
+turned/groove/full | y=0.7 up +1 | ok above 2.8776989 below 2.1991149 
+turned/groove/full | y=0.7 up -1 | ok above 2.1991149 below 2.8776989 
+turned/groove/full | y=1 up +1 | ok above 2.5384069 below 2.5384069 
+turned/groove/full | y=1 up -1 | ok above 2.5384069 below 2.5384069 
+turned/groove/full | y=1.3 up +1 | ok above 2.1991149 below 2.8776989 
+turned/groove/full | y=1.3 up -1 | ok above 2.8776989 below 2.1991149 
+flat/h=1e-2/3.14 | y=1 up +1 | ok above 0.3979351 below 1.5707963 
+flat/h=1e-2/3.14 | y=1 up -1 | ok above 1.5707963 below 0.3979351 
+flat/h=1e-2/3.14 | y=1.01 up +1 | ok above 0.3887721 below 1.5799593 
+flat/h=1e-2/3.14 | y=1.01 up -1 | ok above 1.5799593 below 0.3887721 
+flat/h=1e-2/4.71 | y=1 up +1 | ok above 0.5969026 below 2.3561945 
+flat/h=1e-2/4.71 | y=1 up -1 | ok above 2.3561945 below 0.5969026 
+flat/h=1e-2/4.71 | y=1.01 up +1 | ok above 0.5831581 below 2.3699390 
+flat/h=1e-2/4.71 | y=1.01 up -1 | ok above 2.3699390 below 0.5831581 
+flat/h=1e-4/3.14 | y=1 up +1 | ok above 0.3927514 below 1.5707963 
+flat/h=1e-4/3.14 | y=1 up -1 | ok above 1.5707963 below 0.3927514 
+flat/h=1e-4/3.14 | y=1.0001 up +1 | ok above 0.3926598 below 1.5708880 
+flat/h=1e-4/3.14 | y=1.0001 up -1 | ok above 1.5708880 below 0.3926598 
+flat/h=1e-4/4.71 | y=1 up +1 | ok above 0.5891272 below 2.3561945 
+flat/h=1e-4/4.71 | y=1 up -1 | ok above 2.3561945 below 0.5891272 
+flat/h=1e-4/4.71 | y=1.0001 up +1 | ok above 0.5889897 below 2.3563319 
+flat/h=1e-4/4.71 | y=1.0001 up -1 | ok above 2.3563319 below 0.5889897 
+flat/h=1e-6/3.14 | y=1 up +1 | ok above 0.3926996 below 1.5707963 
+flat/h=1e-6/3.14 | y=1 up -1 | ok above 1.5707963 below 0.3926996 
+flat/h=1e-6/3.14 | y=1.000001 up +1 | ok above 0.3926987 below 1.5707972 
+flat/h=1e-6/3.14 | y=1.000001 up -1 | ok above 1.5707972 below 0.3926987 
+flat/h=1e-6/4.71 | y=1 up +1 | ok above 0.5890494 below 2.3561945 
+flat/h=1e-6/4.71 | y=1 up -1 | ok above 2.3561945 below 0.5890494 
+flat/h=1e-6/4.71 | y=1.000001 up +1 | ok above 0.5890480 below 2.3561959 
+flat/h=1e-6/4.71 | y=1.000001 up -1 | ok above 2.3561959 below 0.5890480 
+flat/h=1e-7/3.14 | y=1 up +1 | ok above 0.3926991 below 1.5707963 
+flat/h=1e-7/3.14 | y=1 up -1 | ok above 1.5707963 below 0.3926991 
+flat/h=1e-7/3.14 | y=1.0000001 up +1 | ok above 0.3926990 below 1.5707964 
+flat/h=1e-7/3.14 | y=1.0000001 up -1 | ok above 1.5707964 below 0.3926990 
+flat/h=1e-7/4.71 | y=1 up +1 | ok above 0.5890487 below 2.3561945 
+flat/h=1e-7/4.71 | y=1 up -1 | ok above 2.3561945 below 0.5890487 
+flat/h=1e-7/4.71 | y=1.0000001 up +1 | ok above 0.5890486 below 2.3561946 
+flat/h=1e-7/4.71 | y=1.0000001 up -1 | ok above 2.3561946 below 0.5890486 
+flat/h=3e-8/3.14 | y=1 up +1 | REFUSED Join(SectionUnresolved { face: FaceKey(5v1), miss: Undecided { check: EndpointStart, diag: Indeterminate { margin: MarginDiag(Value(1.0205402078966586e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e
+flat/h=3e-8/3.14 | y=1 up -1 | ok above 1.5707963 below 0.3926991 
+flat/h=3e-8/3.14 | y=1.00000003 up +1 | ok above 0.3926991 below 1.5707964 
+flat/h=3e-8/3.14 | y=1.00000003 up -1 | ok above 1.5707964 below 0.3926991 
+flat/h=3e-8/4.71 | y=1 up +1 | REFUSED Join(SectionUnresolved { face: FaceKey(5v1), miss: Undecided { check: EndpointStart, diag: Indeterminate { margin: MarginDiag(Value(1.0205402078966586e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e
+flat/h=3e-8/4.71 | y=1 up -1 | ok above 2.3561945 below 0.5890486 
+flat/h=3e-8/4.71 | y=1.00000003 up +1 | ok above 0.5890486 below 2.3561945 
+flat/h=3e-8/4.71 | y=1.00000003 up -1 | ok above 2.3561945 below 0.5890486 
+flat/h=1e-8/3.14 | NO-BODY
+flat/h=1e-8/4.71 | NO-BODY
+flat/h=5e-9/3.14 | NO-BODY
+flat/h=5e-9/4.71 | NO-BODY
+flat/h=3e-9/3.14 | NO-BODY
+flat/h=3e-9/4.71 | NO-BODY
+flat/h=2e-9/3.14 | NO-BODY
+flat/h=2e-9/4.71 | NO-BODY
+small/r=1e-3 | y=1 up +1 | ok above 0.1311620 below 0.0000016 
+small/r=1e-3 | y=1 up -1 | ok above 0.0000016 below 0.1311620 
+small/r=1e-5 | y=1 up +1 | ok above 0.1309023 below 0.0000000 
+small/r=1e-5 | y=1 up -1 | ok above 0.0000000 below 0.1309023 
+small/r=1e-6 | y=1 up +1 | ok above 0.1309000 below 0.0000000 
+small/r=1e-6 | y=1 up -1 | ok above 0.0000000 below 0.1309000 
+small/r=1e-7 | y=1 up +1 | ok above 0.1308997 below 0.0000000 
+small/r=1e-7 | y=1 up -1 | ok above 0.0000000 below 0.1308997 
+small/r=3e-8 | y=1 up +1 | ok above 0.1308997 below 0.0000000 
+small/r=3e-8 | y=1 up -1 | ok above 0.0000000 below 0.1308997 
+seamed/rod on -y | z=0.7 up +1 | ok above 3.9656802 below 2.1991149 
+seamed/rod on -y | z=0.7 up -1 | ok above 2.1991149 below 3.9656802 
+seamed/rod on -y | z=1.3 up +1 | ok above 2.1991149 below 3.9656802 
+seamed/rod on -y | z=1.3 up -1 | ok above 3.9656802 below 2.1991149 
+seamed/rod on +y | z=0.7 up +1 | ok above 3.9656802 below 2.1991149 
+seamed/rod on +y | z=0.7 up -1 | ok above 2.1991149 below 3.9656802 
+seamed/rod on +y | z=1.3 up +1 | ok above 2.1991149 below 3.9656802 
+seamed/rod on +y | z=1.3 up -1 | ok above 3.9656802 below 2.1991149 
+seamed/rod on +x | z=0.7 up +1 | ok above 3.9656802 below 2.1991149 
+seamed/rod on +x | z=0.7 up -1 | ok above 2.1991149 below 3.9656802 
+seamed/rod on +x | z=1.3 up +1 | ok above 2.1991149 below 3.9656802 
+seamed/rod on +x | z=1.3 up -1 | ok above 3.9656802 below 2.1991149 
+seamed/rod on -x | z=0.7 up +1 | ok above 3.9656802 below 2.1991149 
+seamed/rod on -x | z=0.7 up -1 | ok above 2.1991149 below 3.9656802 
+seamed/rod on -x | z=1.3 up +1 | ok above 2.1991149 below 3.9656802 
+seamed/rod on -x | z=1.3 up -1 | ok above 3.9656802 below 2.1991149 
+seamed/rod wide | z=0.7 up +1 | ok above 2.2972155 below 2.1991149 
+seamed/rod wide | z=0.7 up -1 | ok above 2.1991149 below 2.2972155 
+seamed/rod wide | z=1.3 up +1 | ok above 2.1991149 below 2.2972155 
+seamed/rod wide | z=1.3 up -1 | ok above 2.2972155 below 2.1991149 
+spline/shaved belly half | up +1 | REFUSED Reduce(SliverSector { vertex: VertexKey(10v1), face: FaceKey(8v3), reading: Escalated(Indeterminate { margin: MarginDiag(Value(4.349320415020487e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9
+spline/shaved belly half | up -1 | REFUSED Reduce(SliverSector { vertex: VertexKey(10v1), face: FaceKey(8v3), reading: Escalated(Indeterminate { margin: MarginDiag(Value(-4.349320415020487e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-
+spline/shaved belly part | up +1 | REFUSED Reduce(SliverSector { vertex: VertexKey(10v1), face: FaceKey(8v3), reading: Escalated(Indeterminate { margin: MarginDiag(Value(-4.698809983332768e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-
+spline/shaved belly part | up -1 | REFUSED Reduce(SliverSector { vertex: VertexKey(10v1), face: FaceKey(8v3), reading: Escalated(Indeterminate { margin: MarginDiag(Value(4.698809983332768e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9
+spline/shaved belly middle | up +1 | REFUSED Reduce(SliverSector { vertex: VertexKey(10v1), face: FaceKey(3v1), reading: Escalated(Indeterminate { margin: MarginDiag(Value(-8.504324133591902e-10, Some(Rejection { sign: Some(Zero), passes: Positive }), ZeroWord
+spline/shaved belly middle | up -1 | REFUSED Reduce(SliverSector { vertex: VertexKey(10v1), face: FaceKey(3v1), reading: Escalated(Indeterminate { margin: MarginDiag(Value(-8.504324133591902e-10, Some(Rejection { sign: Some(Zero), passes: Positive }), ZeroWord
+random/0 k=4 kind=0 | NO-BODY
+random/1 k=2 kind=1 | NO-BODY
+random/2 k=3 kind=0 | z=0.849436090198828 up +1 | ok above 3.5130512 below 2.5931014 
+random/2 k=3 kind=0 | z=0.849436090198828 up -1 | ok above 2.5931014 below 3.5130512 
+random/3 k=4 kind=1 | NO-BODY
+random/4 k=1 kind=0 | z=1.1393768579296144 up +1 | ok above 2.6327814 below 3.5794580 
+random/4 k=1 kind=0 | z=1.1393768579296144 up -1 | ok above 3.5794580 below 2.6327814 
+random/5 k=4 kind=1 | NO-BODY
+random/6 k=1 kind=0 | z=0.5198376907368039 up +1 | ok above 4.4901875 below 1.6331183 
+random/6 k=1 kind=0 | z=0.5198376907368039 up -1 | ok above 1.6331183 below 4.4901875 
+random/7 k=1 kind=1 | NO-BODY
+random/8 k=3 kind=0 | z=0.44224001667978946 up +1 | ok above 4.7384853 below 1.3893380 
+random/8 k=3 kind=0 | z=0.44224001667978946 up -1 | ok above 1.3893380 below 4.7384853 
+random/9 k=4 kind=1 | NO-BODY
+random/10 k=2 kind=0 | z=1.1809278405818526 up +1 | ok above 2.4873583 below 3.7099942 
+random/10 k=2 kind=0 | z=1.1809278405818526 up -1 | ok above 3.7099942 below 2.4873583 
+random/11 k=1 kind=1 | NO-BODY
+random/12 k=2 kind=0 | z=1.420312585794 up +1 | ok above 1.6897437 below 4.2917697 
+random/12 k=2 kind=0 | z=1.420312585794 up -1 | ok above 4.2917697 below 1.6897437 
+random/13 k=2 kind=1 | NO-BODY
+random/14 k=1 kind=0 | z=0.7237460730634618 up +1 | ok above 4.0094700 below 2.1876091 
+random/14 k=1 kind=0 | z=0.7237460730634618 up -1 | ok above 2.1876091 below 4.0094700 
+random/15 k=4 kind=1 | NO-BODY
+random/16 k=4 kind=0 | z=0.6088223442153569 up +1 | ok above 4.2270362 below 1.8806625 
+random/16 k=4 kind=0 | z=0.6088223442153569 up -1 | ok above 1.8806625 below 4.2270362 
+random/17 k=4 kind=1 | NO-BODY
+random/18 k=4 kind=0 | z=1.574866829601727 up +1 | ok above 1.1986092 below 4.8893890 
+random/18 k=4 kind=0 | z=1.574866829601727 up -1 | ok above 4.8893890 below 1.1986092 
+random/19 k=1 kind=1 | NO-BODY
+random/20 k=4 kind=0 | z=1.2976134708327978 up +1 | ok above 2.0834716 below 3.7783323 
+random/20 k=4 kind=0 | z=1.2976134708327978 up -1 | ok above 3.7783323 below 2.0834716 
+random/21 k=3 kind=1 | NO-BODY
+random/22 k=3 kind=0 | z=0.9423289847831694 up +1 | ok above 3.2634273 below 2.9398729 
+random/22 k=3 kind=0 | z=0.9423289847831694 up -1 | ok above 2.9398729 below 3.2634273 
+random/23 k=2 kind=1 | NO-BODY
+random/24 k=4 kind=0 | z=0.5054701207808205 up +1 | ok above 4.4379160 below 1.5879812 
+random/24 k=4 kind=0 | z=0.5054701207808205 up -1 | ok above 1.5879812 below 4.4379160 
+random/25 k=3 kind=1 | NO-BODY
+random/26 k=4 kind=0 | z=1.5837030635936324 up +1 | ok above 1.2089402 below 4.8459492 
+random/26 k=4 kind=0 | z=1.5837030635936324 up -1 | ok above 4.8459492 below 1.2089402 
+random/27 k=1 kind=1 | NO-BODY
+random/28 k=3 kind=0 | z=1.110283094527046 up +1 | ok above 2.7951281 below 3.3530130 
+random/28 k=3 kind=0 | z=1.110283094527046 up -1 | ok above 3.3530130 below 2.7951281 
+random/29 k=2 kind=1 | NO-BODY
+random/30 k=2 kind=0 | z=1.3271161832888394 up +1 | ok above 1.9594060 below 4.0971402 
+random/30 k=2 kind=0 | z=1.3271161832888394 up -1 | ok above 4.0971402 below 1.9594060 
+random/31 k=1 kind=1 | NO-BODY
+random/32 k=1 kind=0 | z=0.8208049727080668 up +1 | ok above 3.5789215 below 2.5786349 
+random/32 k=1 kind=0 | z=0.8208049727080668 up -1 | ok above 2.5786349 below 3.5789215 
+random/33 k=1 kind=1 | NO-BODY
+random/34 k=4 kind=0 | z=1.252989701678326 up +1 | ok above 2.3468021 below 3.6008823 
+random/34 k=4 kind=0 | z=1.252989701678326 up -1 | ok above 3.6008823 below 2.3468021 
+random/35 k=1 kind=1 | NO-BODY
+random/36 k=4 kind=0 | z=1.0505904676814195 up +1 | ok above 2.7617385 below 3.3005273 
+random/36 k=4 kind=0 | z=1.0505904676814195 up -1 | ok above 3.3005273 below 2.7617385 
+random/37 k=1 kind=1 | NO-BODY
+random/38 k=4 kind=0 | z=1.4273344280232658 up +1 | ok above 1.7990820 below 4.0404443 
+random/38 k=4 kind=0 | z=1.4273344280232658 up -1 | ok above 4.0404443 below 1.7990820 
+random/39 k=4 kind=1 | NO-BODY
+random/40 k=1 kind=0 | z=1.3039230327315345 up +1 | ok above 2.1867903 below 3.9497993 
+random/40 k=1 kind=0 | z=1.3039230327315345 up -1 | ok above 3.9497993 below 2.1867903 
+random/41 k=2 kind=1 | NO-BODY
+random/42 k=2 kind=0 | z=0.4107457611008749 up +1 | ok above 4.8466983 below 1.2903959 
+random/42 k=2 kind=0 | z=0.4107457611008749 up -1 | ok above 1.2903959 below 4.8466983 
+random/43 k=2 kind=1 | NO-BODY
+random/44 k=3 kind=0 | z=0.7143396726738271 up +1 | ok above 3.9673647 below 2.1512773 
+random/44 k=3 kind=0 | z=0.7143396726738271 up -1 | ok above 2.1512773 below 3.9673647 
+random/45 k=4 kind=1 | NO-BODY
+random/46 k=4 kind=0 | z=1.1868894573307625 up +1 | ok above 2.5249645 below 3.4264801 
+random/46 k=4 kind=0 | z=1.1868894573307625 up -1 | ok above 3.4264801 below 2.5249645 
+random/47 k=4 kind=1 | NO-BODY
+random/48 k=4 kind=0 | NO-BODY
+random/49 k=4 kind=1 | NO-BODY
+random/50 k=2 kind=0 | z=1.533619163212053 up +1 | ok above 1.4651786 below 4.6726948 
+random/50 k=2 kind=0 | z=1.533619163212053 up -1 | ok above 4.6726948 below 1.4651786 
+random/51 k=1 kind=1 | NO-BODY
+random/52 k=2 kind=0 | z=1.527762467824601 up +1 | ok above 1.3998201 below 4.7392476 
+random/52 k=2 kind=0 | z=1.527762467824601 up -1 | ok above 4.7392476 below 1.3998201 
+random/53 k=1 kind=1 | NO-BODY
+random/54 k=4 kind=0 | z=1.5487278894889855 up +1 | ok above 1.3087715 below 4.6774450 
+random/54 k=4 kind=0 | z=1.5487278894889855 up -1 | ok above 4.6774450 below 1.3087715 
+random/55 k=4 kind=1 | NO-BODY
+random/56 k=3 kind=0 | z=0.42463470296471995 up +1 | ok above 4.5491982 below 1.3340293 
+random/56 k=3 kind=0 | z=0.42463470296471995 up -1 | ok above 1.3340293 below 4.5491982 
+random/57 k=2 kind=1 | NO-BODY
+random/58 k=1 kind=0 | z=1.0736386345311675 up +1 | ok above 2.9102501 below 3.3453485 
+random/58 k=1 kind=0 | z=1.0736386345311675 up -1 | ok above 3.3453485 below 2.9102501 
+random/59 k=1 kind=1 | NO-BODY
+random/60 k=1 kind=0 | z=0.9171301658493054 up +1 | ok above 3.3598993 below 2.8812494 
+random/60 k=1 kind=0 | z=0.9171301658493054 up -1 | ok above 2.8812494 below 3.3598993 
+random/61 k=3 kind=1 | NO-BODY
+random/62 k=2 kind=0 | z=1.4816567741735396 up +1 | ok above 1.5464642 below 4.5819693 
+random/62 k=2 kind=0 | z=1.4816567741735396 up -1 | ok above 4.5819693 below 1.5464642 
+random/63 k=1 kind=1 | NO-BODY
+random/64 k=3 kind=0 | z=1.2960594018250653 up +1 | ok above 2.1714136 below 3.8560233 
+random/64 k=3 kind=0 | z=1.2960594018250653 up -1 | ok above 3.8560233 below 2.1714136 
+random/65 k=3 kind=1 | NO-BODY
+random/66 k=2 kind=0 | z=1.0527163750964816 up +1 | ok above 2.8768751 below 3.3072060 
+random/66 k=2 kind=0 | z=1.0527163750964816 up -1 | ok above 3.3072060 below 2.8768751 
+random/67 k=2 kind=1 | NO-BODY
+random/68 k=4 kind=0 | z=0.9290471002304704 up +1 | ok above 3.3644978 below 2.8192976 
+random/68 k=4 kind=0 | z=0.9290471002304704 up -1 | ok above 2.8192976 below 3.3644978 
+random/69 k=1 kind=1 | NO-BODY
+random/70 k=1 kind=0 | z=0.8549975221093687 up +1 | ok above 3.5341281 below 2.6860539 
+random/70 k=1 kind=0 | z=0.8549975221093687 up -1 | ok above 2.6860539 below 3.5341281 
+random/71 k=4 kind=1 | NO-BODY
+random/72 k=1 kind=0 | z=1.071886533558387 up +1 | ok above 2.9157544 below 3.2367923 
+random/72 k=1 kind=0 | z=1.071886533558387 up -1 | ok above 3.2367923 below 2.9157544 
+random/73 k=3 kind=1 | NO-BODY
+random/74 k=3 kind=0 | z=1.4000126960405357 up +1 | ok above 1.7666220 below 4.3292670 
+random/74 k=3 kind=0 | z=1.4000126960405357 up -1 | ok above 4.3292670 below 1.7666220 
+random/75 k=1 kind=1 | NO-BODY
+random/76 k=1 kind=0 | z=1.5340424279811038 up +1 | ok above 1.3654191 below 4.8193364 
+random/76 k=1 kind=0 | z=1.5340424279811038 up -1 | ok above 4.8193364 below 1.3654191 
+random/77 k=4 kind=1 | NO-BODY
+random/78 k=4 kind=0 | z=0.6620647119706569 up +1 | ok above 4.0764531 below 1.9289088 
+random/78 k=4 kind=0 | z=0.6620647119706569 up -1 | ok above 1.9289088 below 4.0764531 
+random/79 k=3 kind=1 | NO-BODY
+random/80 k=4 kind=0 | z=1.5082255477161342 up +1 | ok above 1.4340036 below 4.5120551 
+random/80 k=4 kind=0 | z=1.5082255477161342 up -1 | ok above 4.5120551 below 1.4340036 
+random/81 k=2 kind=1 | NO-BODY
+random/82 k=4 kind=0 | z=1.1548923450339292 up +1 | ok above 2.3885055 below 3.5709621 
+random/82 k=4 kind=0 | z=1.1548923450339292 up -1 | ok above 3.5709621 below 2.3885055 
+random/83 k=4 kind=1 | NO-BODY
+random/84 k=2 kind=0 | z=1.3881199270864164 up +1 | ok above 1.7305282 below 4.3589744 
+random/84 k=2 kind=0 | z=1.3881199270864164 up -1 | ok above 4.3589744 below 1.7305282 
+random/85 k=1 kind=1 | NO-BODY
+random/86 k=4 kind=0 | z=0.694351094451263 up +1 | ok above 3.9205469 below 2.1362915 
+random/86 k=4 kind=0 | z=0.694351094451263 up -1 | ok above 2.1362915 below 3.9205469 
+random/87 k=2 kind=1 | NO-BODY
+random/88 k=4 kind=0 | z=0.9143173984986681 up +1 | ok above 3.2891690 below 2.6503241 
+random/88 k=4 kind=0 | z=0.9143173984986681 up -1 | ok above 2.6503241 below 3.2891690 
+random/89 k=4 kind=1 | NO-BODY
+random/90 k=1 kind=0 | z=0.895580660340576 up +1 | ok above 3.4009327 below 2.8135496 
+random/90 k=1 kind=0 | z=0.895580660340576 up -1 | ok above 2.8135496 below 3.4009327 
+random/91 k=4 kind=1 | NO-BODY
+random/92 k=2 kind=0 | z=0.6224807388061157 up +1 | ok above 4.2557777 below 1.8910510 
+random/92 k=2 kind=0 | z=0.6224807388061157 up -1 | ok above 1.8910510 below 4.2557777 
+random/93 k=1 kind=1 | NO-BODY
+random/94 k=3 kind=0 | z=1.5775836710163391 up +1 | ok above 1.2776891 below 4.7997598 
+random/94 k=3 kind=0 | z=1.5775836710163391 up -1 | ok above 4.7997598 below 1.2776891 
+random/95 k=1 kind=1 | NO-BODY
+random/96 k=3 kind=0 | z=0.9492480481612643 up +1 | ok above 3.2763000 below 2.8114684 
+random/96 k=3 kind=0 | z=0.9492480481612643 up -1 | ok above 2.8114684 below 3.2763000 
+random/97 k=2 kind=1 | NO-BODY
+random/98 k=3 kind=0 | z=0.4538297287942231 up +1 | ok above 4.7622565 below 1.2799707 
+random/98 k=3 kind=0 | z=0.4538297287942231 up -1 | ok above 1.2799707 below 4.7622565 
+random/99 k=3 kind=1 | NO-BODY
+random/100 k=1 kind=0 | z=0.9465980969418347 up +1 | ok above 3.2458042 below 2.9738256 
+random/100 k=1 kind=0 | z=0.9465980969418347 up -1 | ok above 2.9738256 below 3.2458042 
+random/101 k=1 kind=1 | NO-BODY
+random/102 k=3 kind=0 | z=1.2385983344467388 up +1 | ok above 2.3920139 below 3.7603642 
+random/102 k=3 kind=0 | z=1.2385983344467388 up -1 | ok above 3.7603642 below 2.3920139 
+random/103 k=3 kind=1 | NO-BODY
+random/104 k=2 kind=0 | z=0.4174425795185715 up +1 | ok above 4.8989591 below 1.2642849 
+random/104 k=2 kind=0 | z=0.4174425795185715 up -1 | ok above 1.2642849 below 4.8989591 
+random/105 k=3 kind=1 | NO-BODY
+random/106 k=1 kind=0 | z=1.0713871397580257 up +1 | ok above 2.8978154 below 3.3658620 
+random/106 k=1 kind=0 | z=1.0713871397580257 up -1 | ok above 3.3658620 below 2.8978154 
+random/107 k=4 kind=1 | NO-BODY
+random/108 k=3 kind=0 | NO-BODY
+random/109 k=2 kind=1 | NO-BODY
+random/110 k=2 kind=0 | z=0.9484830949356443 up +1 | ok above 3.3034378 below 2.7641392 
+random/110 k=2 kind=0 | z=0.9484830949356443 up -1 | ok above 2.7641392 below 3.3034378 
+random/111 k=4 kind=1 | NO-BODY
+random/112 k=1 kind=0 | z=0.6800275399329088 up +1 | ok above 4.1468158 below 2.0688696 
+random/112 k=1 kind=0 | z=0.6800275399329088 up -1 | ok above 2.0688696 below 4.1468158 
+random/113 k=1 kind=1 | NO-BODY
+random/114 k=3 kind=0 | z=0.8336470782824219 up +1 | ok above 3.5095166 below 2.5571637 
+random/114 k=3 kind=0 | z=0.8336470782824219 up -1 | ok above 2.5571637 below 3.5095166 
+random/115 k=4 kind=1 | NO-BODY
+random/116 k=3 kind=0 | z=1.4953297679244737 up +1 | ok above 1.5398960 below 4.5494482 
+random/116 k=3 kind=0 | z=1.4953297679244737 up -1 | ok above 4.5494482 below 1.5398960 
+random/117 k=4 kind=1 | NO-BODY
+random/118 k=2 kind=0 | z=0.7992785878794422 up +1 | ok above 3.4845703 below 2.5110077 
+random/118 k=2 kind=0 | z=0.7992785878794422 up -1 | ok above 2.5110077 below 3.4845703 
+random/119 k=1 kind=1 | NO-BODY
+random/120 k=4 kind=0 | z=0.9257787026075053 up +1 | ok above 3.3440354 below 2.7041216 
+random/120 k=4 kind=0 | z=0.9257787026075053 up -1 | ok above 2.7041216 below 3.3440354 
+random/121 k=4 kind=1 | NO-BODY
+random/122 k=1 kind=0 | z=0.6729745237763183 up +1 | ok above 4.1689735 below 1.9949961 
+random/122 k=1 kind=0 | z=0.6729745237763183 up -1 | ok above 1.9949961 below 4.1689735 
+random/123 k=2 kind=1 | NO-BODY
+random/124 k=4 kind=0 | z=0.987084655379298 up +1 | ok above 3.0840124 below 3.0172056 
+random/124 k=4 kind=0 | z=0.987084655379298 up -1 | ok above 3.0172056 below 3.0840124 
+random/125 k=1 kind=1 | NO-BODY
+random/126 k=4 kind=0 | z=0.5865606847072574 up +1 | ok above 4.1482264 below 1.8427347 
+random/126 k=4 kind=0 | z=0.5865606847072574 up -1 | ok above 1.8427347 below 4.1482264 
+random/127 k=2 kind=1 | NO-BODY
+random/128 k=4 kind=0 | z=0.7042981658954027 up +1 | ok above 3.8698904 below 2.1252223 
+random/128 k=4 kind=0 | z=0.7042981658954027 up -1 | ok above 2.1252223 below 3.8698904 
+random/129 k=2 kind=1 | NO-BODY
+random/130 k=2 kind=0 | z=1.3707061112260073 up +1 | ok above 1.9769851 below 4.2637393 
+random/130 k=2 kind=0 | z=1.3707061112260073 up -1 | ok above 4.2637393 below 1.9769851 
+random/131 k=2 kind=1 | NO-BODY
+random/132 k=2 kind=0 | z=0.6702567909231012 up +1 | ok above 4.1575785 below 2.0440312 
+random/132 k=2 kind=0 | z=0.6702567909231012 up -1 | ok above 2.0440312 below 4.1575785 
+random/133 k=1 kind=1 | NO-BODY
+random/134 k=3 kind=0 | z=0.5268016725789788 up +1 | ok above 4.4951218 below 1.6097320 
+random/134 k=3 kind=0 | z=0.5268016725789788 up -1 | ok above 1.6097320 below 4.4951218 
+random/135 k=3 kind=1 | NO-BODY
+random/136 k=3 kind=0 | z=0.8859665987781888 up +1 | ok above 3.3575641 below 2.7423679 
+random/136 k=3 kind=0 | z=0.8859665987781888 up -1 | ok above 2.7423679 below 3.3575641 
+random/137 k=4 kind=1 | NO-BODY
+random/138 k=2 kind=0 | z=0.8379544686584924 up +1 | ok above 3.4856691 below 2.6018133 
+random/138 k=2 kind=0 | z=0.8379544686584924 up -1 | ok above 2.6018133 below 3.4856691 
+random/139 k=3 kind=1 | NO-BODY
+random/140 k=4 kind=0 | z=1.294071339766306 up +1 | ok above 2.1352170 below 3.8931650 
+random/140 k=4 kind=0 | z=1.294071339766306 up -1 | ok above 3.8931650 below 2.1352170 
+random/141 k=1 kind=1 | NO-BODY
+random/142 k=3 kind=0 | z=0.6225851681354972 up +1 | ok above 4.2850220 below 1.7284427 
+random/142 k=3 kind=0 | z=0.6225851681354972 up -1 | ok above 1.7284427 below 4.2850220 
+random/143 k=4 kind=1 | NO-BODY
+random/144 k=2 kind=0 | z=0.9873126961603024 up +1 | ok above 3.1814510 below 2.9648318 
+random/144 k=2 kind=0 | z=0.9873126961603024 up -1 | ok above 2.9648318 below 3.1814510 
+random/145 k=3 kind=1 | NO-BODY
+random/146 k=3 kind=0 | z=0.4091461829583667 up +1 | ok above 4.8987797 below 1.2486938 
+random/146 k=3 kind=0 | z=0.4091461829583667 up -1 | ok above 1.2486938 below 4.8987797 
+random/147 k=2 kind=1 | NO-BODY
+random/148 k=3 kind=0 | z=1.2027864281444787 up +1 | ok above 2.3841247 below 3.5197314 
+random/148 k=3 kind=0 | z=1.2027864281444787 up -1 | ok above 3.5197314 below 2.3841247 
+random/149 k=2 kind=1 | NO-BODY
+random/150 k=4 kind=0 | z=1.4285928603205282 up +1 | ok above 1.5061789 below 4.4875210 
+random/150 k=4 kind=0 | z=1.4285928603205282 up -1 | ok above 4.4875210 below 1.5061789 
+random/151 k=3 kind=1 | NO-BODY
+random/152 k=1 kind=0 | z=0.46201451348017525 up +1 | ok above 4.7702801 below 1.4514614 
+random/152 k=1 kind=0 | z=0.46201451348017525 up -1 | ok above 1.4514614 below 4.7702801 
+random/153 k=3 kind=1 | NO-BODY
+random/154 k=4 kind=0 | z=0.5603577766262294 up +1 | ok above 4.4566891 below 1.5566586 
+random/154 k=4 kind=0 | z=0.5603577766262294 up -1 | ok above 1.5566586 below 4.4566891 
+random/155 k=3 kind=1 | NO-BODY
+random/156 k=4 kind=0 | z=1.4572646396315592 up +1 | ok above 1.5698749 below 4.4685718 
+random/156 k=4 kind=0 | z=1.4572646396315592 up -1 | ok above 4.4685718 below 1.5698749 
+random/157 k=2 kind=1 | NO-BODY
+random/158 k=1 kind=0 | z=1.519120232388795 up +1 | ok above 1.4525889 below 4.7724570 
+random/158 k=1 kind=0 | z=1.519120232388795 up -1 | ok above 4.7724570 below 1.4525889 
+random/159 k=2 kind=1 | NO-BODY
+random/160 k=2 kind=0 | z=1.2858174894915295 up +1 | ok above 2.1212803 below 4.0395148 
+random/160 k=2 kind=0 | z=1.2858174894915295 up -1 | ok above 4.0395148 below 2.1212803 
+random/161 k=1 kind=1 | NO-BODY
+random/162 k=1 kind=0 | z=1.185836359542351 up +1 | ok above 2.5443804 below 3.7254148 
+random/162 k=1 kind=0 | z=1.185836359542351 up -1 | ok above 3.7254148 below 2.5443804 
+random/163 k=2 kind=1 | NO-BODY
+random/164 k=4 kind=0 | z=0.7405611370745625 up +1 | ok above 3.5397445 below 2.2927056 
+random/164 k=4 kind=0 | z=0.7405611370745625 up -1 | ok above 2.2927056 below 3.5397445 
+random/165 k=1 kind=1 | NO-BODY
+random/166 k=1 kind=0 | z=0.8295528670263157 up +1 | ok above 3.6535687 below 2.6061172 
+random/166 k=1 kind=0 | z=0.8295528670263157 up -1 | ok above 2.6061172 below 3.6535687 
+random/167 k=4 kind=1 | NO-BODY
+random/168 k=4 kind=0 | NO-BODY
+random/169 k=4 kind=1 | NO-BODY
+random/170 k=1 kind=0 | z=0.40639019887172595 up +1 | ok above 5.0064728 below 1.2149224 
+random/170 k=1 kind=0 | z=0.40639019887172595 up -1 | ok above 1.2149224 below 5.0064728 
+random/171 k=2 kind=1 | NO-BODY
+random/172 k=2 kind=0 | z=0.8316947352963645 up +1 | ok above 3.6367690 below 2.5875802 
+random/172 k=2 kind=0 | z=0.8316947352963645 up -1 | ok above 2.5875802 below 3.6367690 
+random/173 k=1 kind=1 | NO-BODY
+random/174 k=4 kind=0 | z=0.49469182232491266 up +1 | ok above 4.6074401 below 1.4807564 
+random/174 k=4 kind=0 | z=0.49469182232491266 up -1 | ok above 1.4807564 below 4.6074401 
+random/175 k=4 kind=1 | NO-BODY
+random/176 k=3 kind=0 | z=1.1942797837430077 up +1 | ok above 2.4372842 below 3.5587596 
+random/176 k=3 kind=0 | z=1.1942797837430077 up -1 | ok above 3.5587596 below 2.4372842 
+random/177 k=2 kind=1 | NO-BODY
+random/178 k=2 kind=0 | z=0.5636183175229977 up +1 | ok above 4.3164128 below 1.7472902 
+random/178 k=2 kind=0 | z=0.5636183175229977 up -1 | ok above 1.7472902 below 4.3164128 
+random/179 k=4 kind=1 | NO-BODY
+random/180 k=4 kind=0 | z=0.9979889198711166 up +1 | ok above 3.0749801 below 3.0495694 
+random/180 k=4 kind=0 | z=0.9979889198711166 up -1 | ok above 3.0495694 below 3.0749801 
+random/181 k=2 kind=1 | NO-BODY
+random/182 k=4 kind=0 | z=1.5357053714807822 up +1 | ok above 1.4310113 below 4.6460904 
+random/182 k=4 kind=0 | z=1.5357053714807822 up -1 | ok above 4.6460904 below 1.4310113 
+random/183 k=4 kind=1 | NO-BODY
+random/184 k=3 kind=0 | z=1.1715317770603682 up +1 | ok above 2.4484411 below 3.5721516 
+random/184 k=3 kind=0 | z=1.1715317770603682 up -1 | ok above 3.5721516 below 2.4484411 
+random/185 k=4 kind=1 | NO-BODY
+random/186 k=4 kind=0 | z=1.0910397605511872 up +1 | ok above 2.7022727 below 3.3069512 
+random/186 k=4 kind=0 | z=1.0910397605511872 up -1 | ok above 3.3069512 below 2.7022727 
+random/187 k=3 kind=1 | NO-BODY
+random/188 k=4 kind=0 | z=0.6200397315794601 up +1 | ok above 4.2238175 below 1.7445608 
+random/188 k=4 kind=0 | z=0.6200397315794601 up -1 | ok above 1.7445608 below 4.2238175 
+random/189 k=4 kind=1 | NO-BODY
+random/190 k=4 kind=0 | z=1.567507014060499 up +1 | ok above 1.1635173 below 4.9071483 
+random/190 k=4 kind=0 | z=1.567507014060499 up -1 | ok above 4.9071483 below 1.1635173 
+random/191 k=3 kind=1 | NO-BODY
+random/192 k=3 kind=0 | z=1.4980198471670985 up +1 | ok above 1.5529731 below 4.6127821 
+random/192 k=3 kind=0 | z=1.4980198471670985 up -1 | ok above 4.6127821 below 1.5529731 
+random/193 k=2 kind=1 | NO-BODY
+random/194 k=3 kind=0 | z=0.4012303555490523 up +1 | ok above 4.8386277 below 1.1843607 
+random/194 k=3 kind=0 | z=0.4012303555490523 up -1 | ok above 1.1843607 below 4.8386277 
+random/195 k=4 kind=1 | NO-BODY
+random/196 k=4 kind=0 | NO-BODY
+random/197 k=4 kind=1 | NO-BODY
+random/198 k=3 kind=0 | z=1.0559765213813692 up +1 | ok above 2.9657372 below 3.0509759 
+random/198 k=3 kind=0 | z=1.0559765213813692 up -1 | ok above 3.0509759 below 2.9657372 
+random/199 k=4 kind=1 | NO-BODY
