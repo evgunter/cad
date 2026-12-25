@@ -10,7 +10,8 @@
 //! 1 to 5, a whole circle for a hole), every edge off the plane by up to a
 //! micrometre and every vertex off its edges, at home and turned 1.3 rad
 //! about `(1, 2, 3)` and moved 600 m, with the record's origin at the face
-//! and 10 km and 200 km off along the plane. The references are 50-digit
+//! and 10 km and 200 km off along the plane; and a square with a shallow
+//! arc of a kilometre's radius for an edge. The references are 50-digit
 //! quadratures of the definition over the stored records
 //! (`scripts/oracles/plane_face_mpmath.py`).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -64,6 +65,9 @@ struct Face {
     normal: Vec3<f64>,
     loops: Loops,
     about: Point3<f64>,
+    /// What its `f64` reading may miss by, over its area: a rounding of the
+    /// largest length its carriers are evaluated at.
+    rounding: f64,
 }
 
 impl Face {
@@ -269,6 +273,35 @@ fn splined(pose: Pose) -> Loops {
     ]
 }
 
+/// A unit square whose bottom edge is an arc of a circle of a kilometre's
+/// radius, stored a micrometre high and leaning by `1e-5` about its chord.
+fn shallow(pose: Pose) -> Loops {
+    let (r, lean) = (1e3_f64, 1e-5_f64);
+    let (s, c) = lean.sin_cos();
+    let rise = (r * r - 0.25).sqrt();
+    let half = (0.5 / r).asin();
+    let arc = Curve3::circle(
+        pose.at(0.5, rise * c, 1e-6 + rise * s),
+        pose.dir(v3(0.0, -s, c)),
+        geom_core::Size::fixture(r),
+        pose.dir(v3(1.0, 0.0, 0.0)),
+    );
+    let corner = |x, y| pose.at(x, y, 0.0);
+    let points = vec![
+        corner(0.0, 0.0),
+        corner(1.0, 0.0),
+        corner(1.0, 1.0),
+        corner(0.0, 1.0),
+    ];
+    let bottom = -0.25 * TAU;
+    let mut edges = vec![edge(arc, bottom - half, bottom + half, 0, 1)];
+    edges.extend((1..4u32).map(|i| {
+        let j = (i + 1) % 4;
+        line(points[i as usize], points[j as usize], (i, j))
+    }));
+    vec![state_vertex_points(edges, points).unwrap()]
+}
+
 fn faces() -> Vec<Face> {
     let mut out = Vec::new();
     for placed in [false, true] {
@@ -292,16 +325,28 @@ fn faces() -> Vec<Face> {
                     normal,
                     loops: loops.clone(),
                     about,
+                    rounding: 2e-15,
                 });
             }
         }
+        out.push(Face {
+            name: format!(
+                "shallow, {}",
+                if placed { "turned, 600 m out" } else { "home" }
+            ),
+            origin: pose.at(0.0, 0.0, 0.0),
+            normal,
+            loops: shallow(pose),
+            about,
+            rounding: 1e-13,
+        });
     }
     out
 }
 
 /// The 50-digit flux about each record's `about` and its area, in
 /// [`faces`]' order.
-const REFERENCES: [[f64; 2]; 18] = [
+const REFERENCES: [[f64; 2]; 20] = [
     // leaning square, home, origin at the face
     [-0.9999985, 1.0],
     // leaning square, home, origin 10 km off
@@ -320,6 +365,8 @@ const REFERENCES: [[f64; 2]; 18] = [
     [-4.672206472015917, 4.672204444444445],
     // splined, home, origin 200 km off
     [-4.672206472015917, 4.672204444444445],
+    // shallow, home
+    [-1.000081335172773, 1.0000833333395647],
     // leaning square, turned, 600 m out, origin at the face
     [-0.9999984999999388, 1.000000000000003],
     // leaning square, turned, 600 m out, origin 10 km off
@@ -338,6 +385,8 @@ const REFERENCES: [[f64; 2]; 18] = [
     [-4.672206472016553, 4.6722044444443975],
     // splined, turned, 600 m out, origin 200 km off
     [-4.672206472073427, 4.6722044444443975],
+    // shallow, turned, 600 m out
+    [-1.000081335172532, 1.000083333339564],
 ];
 
 /// **Every record reads its strip**, at `f64` within a rounding of its own
@@ -350,7 +399,7 @@ fn every_plane_face_reads_its_strip() {
         let (name, got) = (&face.name, face.read());
         for (what, got, want) in [("flux", got.flux, flux), ("area", got.area, area)] {
             assert!(
-                (got - want).abs() <= 2e-15 * area,
+                (got - want).abs() <= face.rounding * area,
                 "{name}: the {what} reads {got:e} against {want:e}, off by {:e} of the area",
                 (got - want).abs() / area
             );
@@ -359,7 +408,7 @@ fn every_plane_face_reads_its_strip() {
         for (what, got, want) in [("flux", got.flux, flux), ("area", got.area, area)] {
             let (lo, hi) = (got.lo(), got.hi());
             assert!(
-                lo <= want && want <= hi && hi - lo <= 2e-12 * area,
+                lo <= want && want <= hi && hi - lo <= 1e3 * face.rounding * area,
                 "{name}: the {what} [{lo:e}, {hi:e}] must hold {want:e}, {:e} of the area wide",
                 (hi - lo) / area
             );
@@ -467,7 +516,7 @@ fn a_vertex_added_on_any_carrier_moves_nothing() {
                 ("area", cut.area, whole.area),
             ] {
                 assert!(
-                    (cut - whole).abs() <= 2e-15 * face.read().area,
+                    (cut - whole).abs() <= face.rounding * face.read().area,
                     "{}: edge {j} of loop {i} cut moves the {what} from {whole:e} to {cut:e}",
                     face.name
                 );

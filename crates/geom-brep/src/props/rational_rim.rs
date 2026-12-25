@@ -723,7 +723,7 @@ mod tests {
                 let (p, d) = f.ders1(t);
                 (offset + n.dot(p - r)) * n.dot((p - r).cross(d))
             };
-            let panels = 1 << 16;
+            let panels = 1 << 12;
             let h = (hi - lo) / f64::from(panels);
             let sum: f64 = (1..panels)
                 .map(|i| if i % 2 == 1 { 4.0 } else { 2.0 } * g(lo + f64::from(i) * h))
@@ -733,15 +733,24 @@ mod tests {
                 let e = rational_edge_q(&c, iv(lo), iv(hi), forward, c.control()[0]).unwrap();
                 rational_strip(&e, (&normal, iv(offset)), pieces).0
             };
-            for pieces in [16, 128] {
-                let got = read(true, pieces);
+            let (mut last, mut got) = (f64::INFINITY, iv(0.0));
+            for pieces in [16, 32, 64, 128, 256] {
+                got = read(true, pieces);
                 assert!(
                     got.lo() - 1e-11 <= want && want <= got.hi() + 1e-11,
                     "{name} at {pieces} pieces: {got:?} must hold {want:e}"
                 );
+                assert!(
+                    got.width() < last,
+                    "{name}: the enclosure tightens as the pieces double"
+                );
+                last = got.width();
             }
-            let (got, back) = (read(true, 128), read(false, 128));
-            assert!(got.width() < 1e-8, "{name}: {:e} wide", got.width());
+            let back = read(false, 256);
+            assert!(
+                last < 1e-9,
+                "{name}: at 256 pieces the enclosure is {last:e} wide"
+            );
             assert_eq!((back.lo(), back.hi()), (-got.hi(), -got.lo()), "{name}");
         }
     }

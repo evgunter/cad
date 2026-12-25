@@ -191,6 +191,7 @@ pub(super) type Rule = (&'static [f64], &'static [f64]);
 /// The greatest spline degree the exact rules here integrate a face's
 /// boundary sums over: the exportable degrees with headroom. Past it the
 /// caller refuses typed rather than truncating.
+// work-bound: unspendable — no loop: a degree, past which there is no rule and the face is refused
 const SPLINE_DEGREE_MAX: usize = 5;
 
 /// The fixed Gauss–Legendre rules on `[−1, 1]`, by node count `n`

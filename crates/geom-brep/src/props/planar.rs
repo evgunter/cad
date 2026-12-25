@@ -21,7 +21,7 @@
 //! depends on no point: `l` and `c` are where it is computed, and a vertex
 //! added on an edge's carrier adds nothing to either sum.
 
-use geom::{Curve3, NurbsCurve3};
+use geom::{Conic, Curve3, NurbsCurve3};
 use geom_core::spline::SpanLocate;
 use geom_core::{Point3, Real, Vec3};
 
@@ -206,21 +206,8 @@ impl<T: SpanLocate> PlaneRecord<T> {
         let [a, b] = [e.t0, e.t1].map(|t| self.on(&carrier, t));
         let sums = match &carrier {
             Curve3::Line(_) => self.swept(a.0.cross(b.0), a.1 + b.1),
-            Curve3::Circle(_) | Curve3::Ellipse(_) => {
-                let Some(conic) = carrier.conic() else {
-                    unreachable!("a circle or an ellipse is a conic")
-                };
-                let (semi_a, semi_b) = conic.semi_axes();
-                let (first, second) = conic.semi_diameters();
-                let arc = Arc {
-                    along: (first.dot(self.normal), second.dot(self.normal)),
-                    axis: conic.axis(),
-                    areal: semi_a * semi_b,
-                    from: e.t0,
-                    span: e.t1 - e.t0,
-                };
-                self.arc(a, b.0 - a.0, arc)
-            }
+            Curve3::Circle(arc) => self.arc(arc, e, a, b),
+            Curve3::Ellipse(arc) => self.arc(arc, e, a, b),
             Curve3::Nurbs(curve) => self.spline(curve, e.t0, e.t1)?,
             // No closed form ([`super::loop_vector_area`]): the quadrature
             // lane reads a spiric, and a periodic cubic on its clamped view.
@@ -230,7 +217,7 @@ impl<T: SpanLocate> PlaneRecord<T> {
         Ok((sums, [a, b]))
     }
 
-    /// **A conic arc from `a` along its parameter, its chord `y1`.** With
+    /// **The conic arc of `e` from `a` to `b`, along its parameter.** With
     /// `y = x − p₀` the arc's offset from its start, `h = h₀ + N·y` and
     /// `dω = g·dy + N·(y × dy)`, `g = N × a`, so `∮ h dω` is
     ///
@@ -245,36 +232,47 @@ impl<T: SpanLocate> PlaneRecord<T> {
     /// - about the centre `y = (cos φ − 1)·f + sin φ·f′`, `f` and `f′` the
     ///   start's offset and the rate there, and `y × dy = ab·n̂·(1 − cos φ)dφ`,
     ///   so the third is `ab·(N·n̂)·[(N·f′)(1 − cos Δ)²/2 − (N·f)·∫(1 − cos φ)²]`,
-    ///   `∫(1 − cos φ)² = 2(Δ − sin Δ) − (Δ − sin Δ·cos Δ)/2`.
+    ///   `∫(1 − cos φ)² = 2(Δ − sin Δ) − (2Δ − sin 2Δ)/4`, no term of which
+    ///   rounds at more than a short arc's own size.
     ///
     /// The last two vanish with the arc's tilt off the plane.
-    fn arc(&self, (a, h_a): Placed<T>, y1: Vec3<T>, arc: Arc<T>) -> BoundarySums<T> {
+    fn arc(
+        &self,
+        conic: &dyn Conic<T>,
+        e: &LoopEdge<T>,
+        (a, h_a): Placed<T>,
+        (b, _): Placed<T>,
+    ) -> BoundarySums<T> {
         let n = self.normal;
+        let (axis, span, y1) = (conic.axis(), e.t1 - e.t0, b - a);
+        let (semi_a, semi_b) = conic.semi_axes();
+        let areal = semi_a * semi_b;
         let half = T::from_f64(0.5);
-        let bulge = arc_segment_term(arc.axis, arc.areal, arc.span);
+        let bulge = arc_segment_term(axis, areal, span);
         let chord = a.cross(y1);
         let twice_area = chord + bulge;
         // `N × g = N(N·a) − a(N·N)`.
         let across = n * n.dot(a) - a * n.dot(n);
         let turned = (n.dot(y1) * n.dot(chord) + across.dot(bulge)) * half;
-        // `N·f` and `N·f′`.
-        let ((s0, c0), (big_a, big_b)) = (arc.from.sin_cos(), arc.along);
-        let (out, ahead) = (big_a * c0 + big_b * s0, big_b * c0 - big_a * s0);
-        let (sin, cos) = arc.span.sin_cos();
-        let less_cos = T::one() - cos;
-        let squared = arc.span.less_sin() * T::from_f64(2.0) - (arc.span - sin * cos) * half;
-        let curved =
-            arc.areal * n.dot(arc.axis) * (ahead * less_cos.powi(2) * half - out * squared);
+        // `N·f` and `N·f′`: zero for an arc in the plane.
+        let (first, second) = conic.semi_diameters();
+        let (first, second) = (first.dot(n), second.dot(n));
+        let (s0, c0) = e.t0.sin_cos();
+        let (out, ahead) = (first * c0 + second * s0, second * c0 - first * s0);
+        let two = T::from_f64(2.0);
+        let less_cos = (span * half).sin().powi(2) * two;
+        let squared = span.less_sin() * two - (span * two).less_sin() * T::from_f64(0.25);
+        let curved = areal * n.dot(axis) * (ahead * less_cos.powi(2) * half - out * squared);
         BoundarySums {
             twice_area,
             strip: h_a * n.dot(twice_area) + turned + curved,
         }
     }
 
-    /// A non-rational spline carried to the lever, over `[t0, t1]`: `h dω` is a polynomial of
-    /// degree `3k − 1` on each knot span, which the fixed rule
-    /// integrates exactly ([`planar_spline_rule`]), and the vector area's
-    /// integrand with it.
+    /// A non-rational spline carried to the lever, over `[t0, t1]`: `h dω`
+    /// is a polynomial of degree `3k − 1` on each knot span, which the fixed
+    /// rule integrates exactly ([`planar_spline_rule`]), and the vector
+    /// area's integrand with it.
     fn spline(&self, curve: &NurbsCurve3<T>, t0: T, t1: T) -> Result<BoundarySums<T>, PropsError> {
         let rule = planar_spline_rule(curve)?;
         nurbs_gauss(
@@ -300,19 +298,6 @@ impl<T: SpanLocate> PlaneRecord<T> {
             Ok,
         )
     }
-}
-
-/// A conic arc as [`PlaneRecord::arc`] reads it, along its parameter.
-struct Arc<T: Real> {
-    /// `N` along the conjugate semi-diameters at the parameter's zero and
-    /// a quarter turn on ([`geom::Conic::semi_diameters`]): zero for an arc
-    /// in the plane.
-    along: (T, T),
-    axis: Vec3<T>,
-    /// The semi-axes' product.
-    areal: T,
-    from: T,
-    span: T,
 }
 
 /// [`planar_face_about`] about the world origin.
