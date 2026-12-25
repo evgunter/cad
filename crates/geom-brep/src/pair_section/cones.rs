@@ -280,7 +280,7 @@ pub const CONES_PARALLEL: &str = "two cones of one aperture on parallel axes mee
                                   plane's conic, which the section value lists through the \
                                   pair's door, and no closed form restates an edge on it";
 
-/// A cone's carrier read once: apex, unit axis, `(sin α, cos α)`.
+/// A cone's carrier read once: apex, unit axis, slope, `(sin α, cos α)`.
 #[derive(Clone, Copy)]
 struct Carrier<T: Real> {
     apex: Point3<T>,
@@ -289,6 +289,7 @@ struct Carrier<T: Real> {
     axis_unit: geom_core::UnitVec3<T>,
     /// The cone's own seam, square to its axis by its frame.
     seam: Vec3<T>,
+    slope: geom::ConeSlope<T>,
     sc: (T, T),
 }
 
@@ -321,13 +322,13 @@ fn carrier<T: Decide>(
     region: ExtentBall<T>,
     band: Band,
 ) -> Result<Option<Carrier<T>>, SectionError> {
-    let &Surface::Cone { frame, half_angle } = s else {
+    let &Surface::Cone { frame, slope } = s else {
         return Ok(None);
     };
     let apex = frame.origin();
     let sc = decided_open(
         [ConeDecision::ApertureSin, ConeDecision::ApertureCos],
-        half_angle,
+        slope,
         region.lever_from(apex),
         band,
     )?;
@@ -336,6 +337,7 @@ fn carrier<T: Decide>(
         axis: frame.axis(),
         axis_unit: frame.axis_unit(),
         seam: frame.u_ref(),
+        slope,
         sc,
     }))
 }
@@ -363,7 +365,7 @@ fn normal_at<T: Real>(ruled: &RuledCone<T>) -> Vec3<T> {
     match ruled.partner.kind {
         FormKind::Sphere(_) => w.normalize(),
         FormKind::Cylinder(_) => (w - d * w.dot(d)).normalize(),
-        FormKind::Cone(cos) => (w * cos.powi(2) - d * d.dot(w)).normalize(),
+        FormKind::Cone(slope) => (w * slope.squares().1 - d * d.dot(w)).normalize(),
     }
 }
 
@@ -417,7 +419,7 @@ pub(super) fn parallel_plane<T: Decide>(
         });
     };
     let delta = one.apex - two.apex;
-    let (axis, cos2) = (one.axis, one.sc.1.powi(2));
+    let (axis, cos2) = (one.axis, one.slope.squares().1);
     let n = delta * cos2 - axis * axis.dot(delta);
     let (normal, length) = n.direction_and_length();
     let mid = two.apex + delta * T::from_f64(0.5);
@@ -755,7 +757,7 @@ impl<T: Decide> ConeRuledPose<T> {
         .sign
             == Sign::Zero
         {
-            let gap = one.sc.1.powi(2) - two.sc.1.powi(2);
+            let gap = one.slope.cosine_squares_less(two.slope);
             if read(
                 ConeDecision::ApertureEquality,
                 Margin::levered(gap, lever),
@@ -774,7 +776,7 @@ impl<T: Decide> ConeRuledPose<T> {
                     // The cone's frame axis, its witness.
                     dir: c.axis_unit,
                 },
-                c.sc.1,
+                c.slope,
             )
         };
         let (on_two, on_one) = (ruled(one, form(two), region), ruled(two, form(one), region));
@@ -960,10 +962,12 @@ impl<T: Real> RuledCone<T> {
                 .distance(p)
                     - r
             }
-            FormKind::Cone(cos) => {
-                let sin = (T::one() - cos.powi(2)).max(T::zero()).sqrt();
-                let (h, rho) = ((p - at).dot(d), ((p - at) - d * (p - at).dot(d)).norm());
-                crate::implicit::cone_offset(rho, h.abs(), sin, cos)
+            FormKind::Cone(slope) => {
+                let axis = geom::Line {
+                    origin: at,
+                    dir: geom_core::UnitVec3::checked(d),
+                };
+                crate::cone_elevation(axis, slope, None, p)
             }
         }
     }
@@ -1768,7 +1772,7 @@ mod chosen_rows {
     fn cone(o: [f64; 3], axis: Vec3<f64>, alpha: f64) -> Surface<f64> {
         Surface::Cone {
             frame: frame(o, axis),
-            half_angle: geom::HalfAngle::fixture(alpha),
+            slope: geom::ConeSlope::fixture_half_angle(alpha),
         }
     }
 

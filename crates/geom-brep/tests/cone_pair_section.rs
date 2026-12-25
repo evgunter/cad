@@ -41,7 +41,7 @@ fn cone_about(apex: Point3<f64>, axis: Vec3<f64>, alpha: f64) -> Surface<f64> {
     let axis = axis.normalize();
     Surface::Cone {
         frame: geom::Frame::new(apex, axis, axis.orthonormal_basis().0),
-        half_angle: geom::HalfAngle::fixture(alpha),
+        slope: geom::ConeSlope::fixture_half_angle(alpha),
     }
 }
 
@@ -103,9 +103,9 @@ fn roots_along(partner: &Surface<f64>, b: Point3<f64>, v: Vec3<f64>) -> Vec<f64>
                 w.dot(w) - radius.get() * radius.get(),
             )
         }
-        Surface::Cone { frame, half_angle } => {
+        Surface::Cone { frame, slope } => {
             let d = frame.axis().normalize();
-            let c2 = half_angle.cos().powi(2);
+            let c2 = slope.cos().powi(2);
             let w = b - frame.origin();
             let (dw, dv) = (d.dot(w), d.dot(v));
             (
@@ -225,12 +225,12 @@ fn traced(
     region: ExtentBall<f64>,
     link: f64,
 ) -> Trace {
-    let Surface::Cone { frame, half_angle } = *cone else {
+    let Surface::Cone { frame, slope } = *cone else {
         panic!("the oracle rules a cone")
     };
     let (apex, axis) = (frame.origin(), frame.axis().normalize());
     let (n, m) = axis.orthonormal_basis();
-    let (s, c) = half_angle.sin_cos();
+    let (s, c) = slope.sin_cos();
     let (centre, radius) = (region.center(), region.radius());
     let mut points = Vec::new();
     let mut ruling_of = Vec::new();
@@ -1167,7 +1167,7 @@ fn a_crossing_reads_the_same_wherever_the_cones_seam_stands() {
                 Vec3::unit_z(),
                 Vec3::new(seam.cos(), seam.sin(), 0.0),
             ),
-            half_angle: geom::HalfAngle::fixture(FRAC_PI_4),
+            slope: geom::ConeSlope::fixture_half_angle(FRAC_PI_4),
         };
         let section = built(&cone, &rod, region());
         assert_eq!(section.nodes().len(), 1, "seam {seam:.3}: one crossing");

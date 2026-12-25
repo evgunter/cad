@@ -139,6 +139,8 @@ mod a_closed_box_reads_as_its_members;
 mod a_column_in_band_of_a_side;
 #[path = "a_cone_face_reads_no_datum_at_a_lever.rs"]
 mod a_cone_face_reads_no_datum_at_a_lever;
+#[path = "a_conics_form_on_a_cone_is_a_number_at_every_slope_held.rs"]
+mod a_conics_form_on_a_cone_is_a_number_at_every_slope_held;
 #[path = "a_cylinder_face_reads_no_datum_at_a_lever.rs"]
 mod a_cylinder_face_reads_no_datum_at_a_lever;
 #[path = "a_torus_face_reads_no_datum_at_a_lever.rs"]
