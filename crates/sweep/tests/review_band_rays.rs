@@ -269,10 +269,6 @@ fn curved_at<T: Decide + topo::AtRestPolicy>(which: usize, tol: Tol) -> Option<B
 
 /// [`review_a_box_that_answers_holds_its_members`] for curved bodies, and
 /// for straight ones at the symbolic scalar: the aim alone moves.
-///
-/// One difference of record is allowed, a decided `SpanRead::On` that says
-/// the ray is off an edge's carrier
-/// (`work/attempts/a-ray-clear-of-a-curved-edge-leaves-which-reading-cleared-it-on-the-record.md`).
 #[test]
 fn review_a_box_that_answers_holds_its_members_curved_and_symbolic() {
     use geom_core::{ParamSymbol, Sym, SymBudget, SymRules};

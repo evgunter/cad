@@ -2,10 +2,13 @@
 id: a-ray-clear-of-a-curved-edge-leaves-which-reading-cleared-it-on-the-record
 kind: issue
 title: a ray clear of a curved edge leaves which reading cleared it on the record, so a box and its members part
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-25
 priority: P2
 cost: M
+pr: 11018
+branch: attempts/curved-edge-sign
 ---
 
 
@@ -44,3 +47,9 @@ What a `Clear` answer keeps has to be the same whichever reading gave it.
 Settle it with
 `a-curved-edge-met-in-band-keeps-its-carriers-escalation-beside-the-answer`,
 which is about the record of the same call where the edge is met.
+
+## Closed (2026-12-25, PR 11018)
+
+A clear answer leaves nothing whichever reading showed it, unless a
+reading was left undecided beside it. The review row's allowance is gone,
+and it compares whole records.

@@ -122,12 +122,8 @@ crates/topo/src/replace_face.rs 1
 crates/topo/src/rim_wedge.rs 3
 crates/topo/src/ring_path.rs 5
 crates/topo/src/separating.rs 2
-<<<<<<< HEAD
-crates/topo/src/solid_contain.rs 2
-crates/topo/src/solid_contain/curved_edges.rs 1
-=======
 crates/topo/src/solid_contain.rs 3
->>>>>>> origin/attempts/band-reading
+crates/topo/src/solid_contain/curved_edges.rs 1
 crates/topo/src/solid_contain/edge_gap.rs 1
 crates/topo/src/spline_stops.rs 2
 crates/topo/src/splitting/section.rs 1
