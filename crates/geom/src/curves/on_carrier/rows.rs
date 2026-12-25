@@ -168,7 +168,7 @@ fn a_foot_searched_from_its_ends_records_no_admission() {
         let q = c.eval(start) + normal(&c, start) * (10.0 * ZERO);
         let (foot, verdicts, escalations) =
             recorded(|| c.foot_within(q, span, start + 1.0, band()));
-        let admitted = matches!(foot.held, super::Held::Admitted);
+        let admitted = matches!(foot.held, super::Standing::Admitted);
         assert!(verdicts.is_empty(), "{start}: {verdicts:?}");
         assert!(escalations.is_empty(), "{start}: {escalations:?}");
         held += usize::from(admitted);
@@ -699,7 +699,7 @@ fn a_search_left_open_stays_open_in_every_order() {
         ci.foot_within(q, (at(lo), at(hi)), at(0.5 * (lo + hi)), band())
     };
     let open = super::Foot {
-        held: super::Held::Seed(Some(FootUnsettled::Unproved { last: 0.4 })),
+        held: super::Standing::Seed(Some(FootUnsettled::Unproved { last: 0.4 })),
         own: None,
         ..ci.foot_at(q, at(0.4))
     };
@@ -735,7 +735,7 @@ fn holds(
     if !within(under, None) || !within(gap - ends(own.most).hi(), None) {
         return Err(format!("a member's gap {gap:e} is outside {own:?}"));
     }
-    let placed = !matches!(of.held, super::Held::Seed(_));
+    let placed = !matches!(of.held, super::Standing::Seed(_));
     let chords = 40;
     let at = |k: u32| {
         let part = f64::from(k) / f64::from(chords);
@@ -876,7 +876,7 @@ fn an_end_that_some_members_search_from_holds_the_others() {
 /// **A seed that a member may keep is within the reach**: over a box that
 /// leaves open whether the admitted foot is farther than the seed by the zero,
 /// the foot stands for both places, and the seed's gap can be the less. Red where
-/// the admitted foot is taken alone, or its gap alone.
+/// the admitted foot is taken alone, or either of the two gaps alone.
 #[test]
 fn a_foot_found_over_a_box_holds_the_seed_that_a_member_may_keep() {
     use geom_core::{Interval, Real};
@@ -912,8 +912,13 @@ fn a_foot_found_over_a_box_holds_the_seed_that_a_member_may_keep() {
         .settle(q, near, None, band())
         .own
         .expect("the search settles");
-    let least = own.least.ends().expect("a gap over a box has ends").lo();
+    let ends = |held: geom_core::Held<_>| held.ends().expect("a gap over a box has ends");
+    let (least, most) = (ends(own.least).lo(), ends(own.most).hi());
     assert!(least <= 1.5e-9, "a member's gap is the seed's: {least:e}");
+    assert!(
+        most >= 3e-9,
+        "a member's gap is its admitted foot's: {most:e}"
+    );
 }
 
 /// **Two gaps nearer than an admission's reach leave both feet**: the kept
@@ -926,7 +931,7 @@ fn a_gap_admitted_within_a_reach_drops_no_foot_inside_it() {
     let (c, _) = zigzag(&[0.0, 4e-10]);
     let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
     let foot = |t: f64, gap: f64, reach: f64| super::Foot {
-        held: super::Held::Admitted,
+        held: super::Standing::Admitted,
         gap: at(gap),
         own: Some(super::Own::lone(at(gap), Some(Reach::metres(reach)))),
         ..ci.foot_at(Point3::new(at(0.5), at(1e-10), at(0.0)), at(t))
@@ -952,7 +957,7 @@ fn a_tie_that_some_members_read_keeps_the_greater_gap() {
     let foot = |t: f64, lo: f64, hi: f64| {
         let gap = Interval::from_bounds(lo, hi);
         super::Foot {
-            held: super::Held::Admitted,
+            held: super::Standing::Admitted,
             gap,
             own: Some(super::Own::lone(gap, None)),
             ..ci.foot_at(Point3::new(at(0.5), at(0.0), at(0.0)), at(t))
@@ -963,6 +968,35 @@ fn a_tie_that_some_members_read_keeps_the_greater_gap() {
         let own = kept.own.expect("both are known");
         let hi = own.most.ends().expect("a gap over a box has ends").hi();
         assert_eq!(hi, most, "read by {read:?}");
+    }
+}
+
+/// **An end that some members read is dropped where every member keeps the
+/// foot in hand**, as one that all read is: whether a member reads it or not, it
+/// has the nearer. Red where only an end that all read is dropped.
+#[test]
+fn an_end_that_some_members_read_is_dropped_past_the_foot_in_hand() {
+    use super::ReadBy;
+    use geom_core::{Interval, Real, SpanLocate as _};
+    let at = Interval::from_f64;
+    let (c, _) = zigzag(&[0.0]);
+    let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
+    let foot = |t: f64, gap: f64| super::Foot {
+        held: super::Standing::Admitted,
+        gap: at(gap),
+        own: Some(super::Own::lone(at(gap), None)),
+        ..ci.foot_at(Point3::new(at(0.5), at(0.0), at(0.0)), at(t))
+    };
+    let (near, far) = (foot(0.5, 1e-10), foot(0.6, 5e-10));
+    for (read, first, other, dropped) in [
+        (ReadBy::Every, near, far, true),
+        (ReadBy::Some, near, far, true),
+        (ReadBy::Every, far, near, true),
+        (ReadBy::Some, far, near, false),
+    ] {
+        let kept = first.nearer(other, read);
+        assert_eq!(kept.gap.point_value(), Some(1e-10), "the nearer is kept");
+        assert_eq!(kept.reach().is_none(), dropped, "{read:?}: {kept:?}");
     }
 }
 
@@ -1144,7 +1178,7 @@ fn the_upper_ends_of_two_pieces_are_two_places() {
     assert!(
         ends.iter().all(|f| matches!(
             f.held,
-            super::Held::End(crate::curves::one_foot::HeldEnd::Hi)
+            super::Standing::End(crate::curves::one_foot::HeldEnd::Hi)
         )),
         "each piece's foot is its upper end: {ends:?}"
     );
@@ -1172,7 +1206,11 @@ fn an_end_found_twice_is_one_foot() {
     let hi = Interval::from_bounds(0.5 - 1e-3, 0.5 + 1e-3);
     let q = Point3::new(at(0.6), at(0.0), at(0.0));
     let foot = ci.foot_within(q, (at(0.1), hi), at(0.3), band());
-    assert!(matches!(foot.held, super::Held::End(_)), "{:?}", foot.held);
+    assert!(
+        matches!(foot.held, super::Standing::End(_)),
+        "{:?}",
+        foot.held
+    );
     assert_eq!(foot.reach(), None);
 }
 
@@ -1201,7 +1239,7 @@ fn a_point_scalars_foot_beside_no_number_keeps_its_reach() {
     let found = c.foot_within(q, (0.7, 1.5), 1.0, band());
     let lost = super::Foot {
         gap: f64::NAN,
-        held: super::Held::Seed(None),
+        held: super::Standing::Seed(None),
         ..c.foot_at(q, 1.3)
     };
     let kept = found.least(lost);
@@ -1234,7 +1272,7 @@ fn a_tie_at_one_place_stays_on() {
     for start in [0.3, 1.1, 2.0, 4.5] {
         let q = boxed(c.eval(start), 1e-12);
         let end = |end, t: f64| super::Foot {
-            held: super::Held::End(end),
+            held: super::Standing::End(end),
             ..ci.foot_at(q, at(t))
         };
         let piece =
@@ -2358,7 +2396,11 @@ fn a_point_at_a_held_spline_end_reads_on_over_a_box() {
                 // Beyond the start, against the end's tangent.
                 let q = Point3::new(r - f(off), f(0.0), f(0.0));
                 let foot = c.foot_within(q, (f(0.0), f(1.0)), f(0.0), band());
-                assert!(matches!(foot.held, super::Held::End(_)), "{:?}", foot.held);
+                assert!(
+                    matches!(foot.held, super::Standing::End(_)),
+                    "{:?}",
+                    foot.held
+                );
                 name(foot.on_carrier(band()))
             })
             .0;

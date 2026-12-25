@@ -147,7 +147,7 @@ use geom_core::k_stats::{
 use geom_core::solved::{Reach, decide_lengthened};
 use geom_core::spline::SpanLocate as _;
 use geom_core::{
-    Arithmetic, Band, Decide, Decided, Indeterminate, Margin, MarginDiag, Point3, Real, Sign,
+    Arithmetic, Band, Decide, Decided, Held, Indeterminate, Margin, MarginDiag, Point3, Real, Sign,
     SupSpeed,
 };
 
@@ -206,7 +206,7 @@ pub struct Foot<'c, T: Real> {
     q: Point3<T>,
     t: T,
     gap: T,
-    held: Held,
+    held: Standing,
     /// **What the foot says of every member of a box**, or `None` where
     /// nothing is known of a member's: a search that did not settle over the
     /// box, whose member may settle anywhere, and whatever is kept beside one.
@@ -250,7 +250,7 @@ impl<T: Copy> Sought<T> {
 /// **What a foot says of every member of a box**: the gap of the foot that a
 /// member keeps lies between `least` and `most`, in metres, and that foot's
 /// place within `reach` along the carrier of this one's. The foot's own `t`,
-/// `gap` and [`Held`] are the kept foot's, and say nothing of a member that
+/// `gap` and [`Standing`] are the kept foot's, and say nothing of a member that
 /// keeps another.
 ///
 /// *Not yet* of a member whose own search starts elsewhere than the box's and
@@ -265,8 +265,8 @@ impl<T: Copy> Sought<T> {
 /// stood for, never fewer.
 #[derive(Clone, Copy, Debug)]
 struct Own<T: Real> {
-    least: geom_core::Held<T>,
-    most: geom_core::Held<T>,
+    least: Held<T>,
+    most: Held<T>,
     /// `None` where every member has the one stated parameter.
     reach: Option<Reach>,
 }
@@ -275,7 +275,7 @@ impl<T: Decide> Own<T> {
     /// One foot's, read at `gap` and admitted within `reach`: a distance to a
     /// point moves by no more than the point does.
     fn lone(gap: T, reach: Option<Reach>) -> Self {
-        let gap = geom_core::Held::read(gap);
+        let gap = Held::read(gap);
         let (least, most) =
             reach.map_or((gap, gap), |reach| (gap - reach.held(), gap + reach.held()));
         Self { least, most, reach }
@@ -292,7 +292,7 @@ enum ReadBy {
 
 /// What holds a foot's parameter.
 #[derive(Clone, Copy, Debug)]
-enum Held {
+enum Standing {
     /// The model: a closed form.
     Model,
     /// The model too: an end of the interval the foot is held to, at `T`.
@@ -372,16 +372,16 @@ impl<'c, T: Decide> Foot<'c, T> {
         let (Some(own), Some(lost)) = (kept.own, left.own) else {
             return kept.unknown();
         };
-        // Whether every member has the kept foot, and what bounds its gap at
-        // one that has only `self`.
-        let (every, most) = match (read, pick) {
-            (ReadBy::Every, _) => (true, Arithmetic::min(own.most, lost.most)),
-            (ReadBy::Some, Pick::Negative | Pick::Tie) => (true, own.most),
-            (ReadBy::Some, Pick::Positive) => (false, lost.most),
-        };
-        if every && under(own.most, lost.least) {
+        // Members that do not read `other` have none but what `self` stands for.
+        let every_has_kept = read == ReadBy::Every || pick != Pick::Positive;
+        if every_has_kept && under(own.most, lost.least) {
             return kept;
         }
+        let most = match read {
+            ReadBy::Every => Arithmetic::min(own.most, lost.most),
+            ReadBy::Some if every_has_kept => own.most,
+            ReadBy::Some => lost.most,
+        };
         kept.standing_for(Own {
             least: Arithmetic::min(own.least, lost.least),
             most,
@@ -398,7 +398,7 @@ impl<'c, T: Decide> Foot<'c, T> {
     /// admitted certifies no parameter, and so holds no other place.
     fn standing_for(self, own: Own<T>) -> Self {
         Self {
-            own: (!matches!(self.held, Held::Seed(_))).then_some(own),
+            own: (!matches!(self.held, Standing::Seed(_))).then_some(own),
             ..self
         }
     }
@@ -410,8 +410,8 @@ impl<'c, T: Decide> Foot<'c, T> {
     fn reach(&self) -> Option<Reach> {
         match (self.own, self.held) {
             (Some(own), _) => own.reach,
-            (None, Held::Seed(_)) => None,
-            (None, Held::Model | Held::End(_) | Held::Admitted) => {
+            (None, Standing::Seed(_)) => None,
+            (None, Standing::Model | Standing::End(_) | Standing::Admitted) => {
                 Some(Reach::metres(f64::INFINITY))
             }
         }
@@ -431,7 +431,7 @@ impl<'c, T: Decide> Foot<'c, T> {
     /// known of a member's gap, and at a scalar that is a point, the two feet's
     /// own gaps are asked.
     fn not_passed_by(&self, at: &Self, band: Band) -> Option<ReadBy> {
-        let zero = geom_core::Held::bound(band.zero());
+        let zero = Held::bound(band.zero());
         match (self.own, at.own) {
             (Some(own), Some(at)) if !one_member::<T>() => {
                 if under(own.most + zero, at.least) {
@@ -456,8 +456,8 @@ impl<'c, T: Decide> Foot<'c, T> {
     /// admitted foot, or a seed no search read.
     pub fn unsettled(&self) -> Option<FootUnsettled> {
         match self.held {
-            Held::Seed(why) => why,
-            Held::Model | Held::End(_) | Held::Admitted => None,
+            Standing::Seed(why) => why,
+            Standing::Model | Standing::End(_) | Standing::Admitted => None,
         }
     }
 
@@ -720,7 +720,7 @@ struct FootReach(Option<Reach>);
 
 impl Value for FootReach {}
 
-impl Held {
+impl Standing {
     /// Whether a gap read in the zero certifies the parameter: it is the
     /// model's, or a check admitted it.
     fn certifies(self) -> bool {
@@ -1281,7 +1281,8 @@ impl<T: Decide> Curve3<T> {
                 // This interval's one end found twice is one foot, however
                 // wide its parameter is. Only here are two ends of one name
                 // one end: another interval's is another place.
-                if !matches!((best.held, next.held), (Held::End(a), Held::End(b)) if a == b) {
+                if !matches!((best.held, next.held), (Standing::End(a), Standing::End(b)) if a == b)
+                {
                     best = best.nearer(next, read);
                 }
             }
@@ -1300,9 +1301,9 @@ impl<T: Decide> Curve3<T> {
             gap,
             own: Some(Own::lone(gap, None)),
             held: if self.foot_is_nearest() {
-                Held::Model
+                Standing::Model
             } else {
-                Held::Seed(None)
+                Standing::Seed(None)
             },
             chosen: false,
         }
@@ -1314,7 +1315,7 @@ impl<T: Decide> Curve3<T> {
     /// why the search or the door refused. Nothing it decides is on the
     /// record ([`Foot`]): what a foot certifies, it holds. **An admission
     /// left undecided is dropped with the rest, and no answer is built past
-    /// it**: the foot is then `from` with that refusal ([`Held::Seed`]), and
+    /// it**: the foot is then `from` with that refusal ([`Standing::Seed`]), and
     /// what a reader can take from such a foot holds of any parameter
     /// ([`Self::foot`]'s gap, a place to read) or ends undecided on the
     /// refusal ([`Foot::on_carrier`]).
@@ -1347,7 +1348,7 @@ impl<T: Decide> Curve3<T> {
             Ok(Settled::Admitted { t, along }) => {
                 let at = self.foot_at(q, t);
                 let at = Foot {
-                    held: Held::Admitted,
+                    held: Standing::Admitted,
                     own: Some(Own::lone(at.gap, along)),
                     ..at
                 };
@@ -1368,7 +1369,7 @@ impl<T: Decide> Curve3<T> {
                     unreachable!("an end is found only where an interval is held")
                 };
                 Foot {
-                    held: Held::End(end),
+                    held: Standing::End(end),
                     ..self.foot_at(
                         q,
                         match end {
@@ -1381,7 +1382,7 @@ impl<T: Decide> Curve3<T> {
             // A member's search may settle, at a place that nothing here
             // says, and an end that it finds is not compared with the seed.
             Err(why) => Foot {
-                held: Held::Seed(Some(why)),
+                held: Standing::Seed(Some(why)),
                 own: None,
                 ..from
             },
@@ -2108,7 +2109,7 @@ fn at_a_point<T: Decide>(t: T) -> T {
 }
 
 /// Whether `a` is decided under `b`, off the log as [`Foot::least`] is.
-fn under<T: Decide>(a: geom_core::Held<T>, b: geom_core::Held<T>) -> bool {
+fn under<T: Decide>(a: Held<T>, b: Held<T>) -> bool {
     steer(FootRead::Nearer, Margin::held(b - a), "F32") == Pick::Positive
 }
 
