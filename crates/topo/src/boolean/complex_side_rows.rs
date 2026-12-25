@@ -13,7 +13,7 @@ use crate::euler::FaceSurface;
 use crate::face_boxes::Indexed;
 use crate::test_support_fixtures::{brick, plant_disc_face, prism_ops, prism_z};
 use geom_core::test_support::members::{Draw, Off, Tally, off, trial};
-use geom_core::{Band, Point3, Real, Tol, Vec3};
+use geom_core::{Band, Point3, Tol, Vec3};
 
 fn band() -> Band {
     Band::linear(Tol::witness()).unwrap()
