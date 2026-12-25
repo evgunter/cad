@@ -1919,6 +1919,7 @@ pub fn path_sweep_refusal_tag(err: &PathSweepRefusal) -> &'static str {
         PathSweepRefusal::Cusp { .. } => "cusp",
         PathSweepRefusal::EllipseLeg { .. } => "ellipse_leg",
         PathSweepRefusal::Corner { .. } => "corner",
+        PathSweepRefusal::Bend { .. } => "bend",
         PathSweepRefusal::Build { source, .. } => path_sweep_error_tag(source),
     }
 }
