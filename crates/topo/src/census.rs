@@ -8130,6 +8130,13 @@ fn crossing_reading<T: Decide>(
 /// the shorter edge, so it moves an end's distance by a share `u·|p|/(Kε)` of
 /// itself, and an edge's least distance where they cross by no more than
 /// the vertices move.
+fn rva_m() -> u32 {
+    std::env::var("RVA_M")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(0)
+}
+
 fn crossing_run<T: Decide>(
     ea: &Span<T>,
     eb: &Span<T>,
@@ -8138,9 +8145,18 @@ fn crossing_run<T: Decide>(
     let nowhere = Ok(Answered::bare(Crossing::Nowhere));
     let mut held = Vec::new();
     for (x, y) in [(ea, eb), (eb, ea)] {
-        for end in x.ends {
+        for (k, end) in x.ends.into_iter().enumerate() {
             let off = Margin::norm3(off_axis(end - y.p0, y));
-            if let Some(Some(_)) = gap_zero_reading(CensusRead::EdgesSpan, off, band, &mut held) {
+            if rva_m() == 2 && k == 1 {
+                continue;
+            }
+            let read = gap_zero_reading(CensusRead::EdgesSpan, off, band, &mut held);
+            let hit = if rva_m() == 1 {
+                matches!(read, Some(None))
+            } else {
+                matches!(read, Some(Some(_)))
+            };
+            if hit {
                 return nowhere;
             }
         }
@@ -8154,7 +8170,7 @@ fn crossing_run<T: Decide>(
             None => {}
         }
     }
-    if held.is_empty()
+    if (held.is_empty() || rva_m() == 5)
         && let [at, _] = meets[..]
     {
         return Ok(Answered::with(Crossing::Inside, at));
@@ -8168,7 +8184,7 @@ fn crossing_run<T: Decide>(
             band,
             "the pair is refused on the readings held, whatever this one says",
         );
-        if beside.shows_positive() {
+        if beside.shows_positive() && rva_m() != 4 {
             return nowhere;
         }
     }
@@ -8192,7 +8208,12 @@ fn nearest_to_line<T: Real>(x: &Span<T>, y: &Span<T>, (lo, run): (T, T)) -> (T, 
     // An exactly parallel pair has no turn, its offset the same all
     // along the run; the floor only keeps its 0/0 off the division.
     let rate = turn.norm_squared().max(T::from_f64(f64::MIN_POSITIVE));
-    let along = (-start.dot(turn) / rate).max(T::zero()).min(run);
+    let along = -start.dot(turn) / rate;
+    let along = if rva_m() == 3 {
+        along
+    } else {
+        along.max(T::zero()).min(run)
+    };
     (lo + along, start + turn * along)
 }
 

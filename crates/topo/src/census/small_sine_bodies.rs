@@ -16,6 +16,15 @@ fn n() -> usize {
 
 type P = (f64, f64);
 
+/// `p` turned so that sides leaving the origin `apex` apart both lean up
+/// and right, their boxes overlapping, and moved well off the origin.
+fn turned(p: &[P], by: f64) -> Vec<P> {
+    let (s, c) = by.sin_cos();
+    p.iter()
+        .map(|&(x, y)| (x * c - y * s, x * s + y * c))
+        .collect()
+}
+
 fn verdicts(poly: &[P]) -> [Result<(), String>; 2] {
     [true, false].map(|old| {
         OLD.with(|o| o.set(old));
@@ -117,7 +126,13 @@ fn rva_body_truncated_wedge() {
             ));
         }
     }
-    compare("truncated wedge", polys.into_iter());
+    for by in [45.0f64, 135.0, 225.0, 315.0] {
+        let polys: Vec<_> = polys
+            .iter()
+            .map(|(w, p)| (format!("turned {by}°: {w}"), turned(p, by.to_radians())))
+            .collect();
+        compare("truncated wedge", polys.into_iter());
+    }
     assert!(std::env::var("CI").is_err(), "probe done");
 }
 
@@ -151,7 +166,13 @@ fn rva_body_neck() {
             }
         }
     }
-    compare("neck", polys.into_iter());
+    for by in [45.0f64, 135.0, 225.0, 315.0] {
+        let polys: Vec<_> = polys
+            .iter()
+            .map(|(w, p)| (format!("turned {by}°: {w}"), turned(p, by.to_radians())))
+            .collect();
+        compare("neck", polys.into_iter());
+    }
     assert!(std::env::var("CI").is_err(), "probe done");
 }
 

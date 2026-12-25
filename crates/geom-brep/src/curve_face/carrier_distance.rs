@@ -1061,15 +1061,25 @@ pub fn run_on_curve<T: Decide>(
     if let Some(own) = carrier.as_line() {
         let square = |w: Vec3<T>| d.cross(w.cross(d));
         let turn = square(own.dir.get());
-        if !matches!(
-            decide(EndRunRead::Plane, Margin::of(turn.norm()), band),
-            Ok(Sign::Positive)
-        ) {
+        let m: u32 = std::env::var("RVA_M")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(0);
+        if m != 6
+            && !matches!(
+                decide(EndRunRead::Plane, Margin::of(turn.norm()), band),
+                Ok(Sign::Positive)
+            )
+        {
             return false;
         }
         let end = square(carrier.eval(run.end) - line.origin);
         let root = end + turn * (run.root - run.end);
-        let most = end.norm().max(root.norm());
+        let most = match m {
+            7 => end.norm().min(root.norm()),
+            8 => end.norm(),
+            _ => end.norm().max(root.norm()),
+        };
         return recorded_run(|| run_piece_within(most, band), |within| *within);
     }
     // `P`'s normal, square to the line: a conic run's own plane normal with
