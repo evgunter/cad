@@ -242,3 +242,6 @@ mod curves_n3r2_c24_meter;
 mod curves_n3r2_probes;
 #[path = "n3r1_probes.rs"]
 mod n3r1_probes;
+
+#[path = "rev11017_probe.rs"]
+mod rev11017_probe;

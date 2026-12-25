@@ -1286,6 +1286,8 @@ impl<T: Real> LoopWalk<T> {
 /// samples, and the depth past which a step is not bisected.
 // work-bound: unspendable — every sample is read, and the steps that are bisected turn on how many
 const WALK_SAMPLES: u32 = 16;
+/// Review mutant: which copy a tie takes, `0` main's.
+pub static REV_BIAS: core::sync::atomic::AtomicI32 = core::sync::atomic::AtomicI32::new(0);
 // work-bound: cap — the loop is left unread, which import refuses, and so does a sheet's apex at rest
 const WALK_BUDGET: usize = 1 << 15;
 // work-bound: cap — the loop is left unread, which import refuses, and so does a sheet's apex at rest
@@ -1787,7 +1789,7 @@ fn sum_walk<T: Decide>(
         // can be half a turn long, and stands for a detour round that point
         // on one side or the other: either way round is right, so the one
         // copy that a tie takes is true of every member.
-        let step = geom_core::period::Period::angle().near(next.x - uv.x, T::zero());
+        let step = geom_core::period::Period::angle().near(next.x - uv.x, T::from_f64(f64::from(REV_BIAS.load(core::sync::atomic::Ordering::Relaxed)) * 0.1));
         total = total + step;
         let term = -(shape.g(uv.y) + shape.g(next.y)) * T::from_f64(0.5) * step;
         area = area + term;
