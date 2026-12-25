@@ -5001,3 +5001,46 @@ its fixes read by the orchestrator).
 - **"In step" is a claim about the shapes that were timed.** The review timed one
   family of thousands, which nobody had, and it was still a square. The title's
   claim was narrowed and the rest has a row.
+
+**2026-12-25 06:04Z. A union's counting is in every reader's symbolic record** (PR 10874,
+one full review and a second read by a fresh reviewer, its fixes read by the
+orchestrator).
+
+- **A kept result has one door that gives a reader both halves of what it
+  left**, the log and the symbolic record, so no caller has the second to
+  remember. A door that serves, and one that only reads, are two names.
+- **The first reader is a reader like any other.** Whatever a result leaves is
+  made in a scope that leaves its asker nothing, and then entered. Comparing the
+  readers with one another cannot see a door that enters nothing in any of
+  them, so the counts are pinned as well.
+- **A table against the branch's own earlier state hid that the counts rose.**
+  The review held it against main. A before-and-after is of main.
+- **Work kept behind a lock can wait for itself.** A gate's run maps over a
+  thread pool, and the pool can hand the waiting thread a reader of the same
+  gate. The second reviewer hung it by the schedule, where the comment said that
+  it could not happen. Derive outside the lock, and let two first readers each
+  run it.
+
+**2026-12-25 07:12Z. An operation belongs to what it reads, and not to the run that asked
+for it** (PR 10917, two full reviews, the fixes read by the orchestrator).
+
+- **What to keep was first a weight, and is now a count of states.** Both
+  reviews broke the weight: a copy shares its body and weighs nothing, and most
+  of a boolean's result is its decision log. A rule that counts what a person
+  can go back to (the last three committed states, and one version more of each
+  node) needs no scale to be right.
+- **A stop has two meanings.** A run given up for a newer one still places the
+  body that it was working out, since the window draws it. A run that a person
+  cancels works out nothing more. One token said both, and Cancel did not cancel
+  in the commonest document.
+- **What needs no work goes before what does**, a stop or a budget
+  notwithstanding, so an edit never makes an untouched body wait.
+- **An equal key is not the whole question.** The build of a part, a refusal's
+  allowance, the members of a family and a part that was not found are held
+  beside the result. Main had two bugs of that kind: a panic, and an assembly
+  built for good without the part that its folder had since gained.
+- **What a caller is told under a lock, it answers under that lock.** A cancel
+  from inside the telling hung the run. The next lane's test double found it.
+- **A private gate chased main for four hours.** Ten merges an hour outrun it.
+  From now on a lane pushes what compiles, and the full check runs once, on the
+  head that lands.
