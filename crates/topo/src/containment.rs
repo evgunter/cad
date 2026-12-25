@@ -723,10 +723,7 @@ impl PointInLoopError {
 ///
 /// **The one table**, and no consumer owns it: this module's in-plane
 /// ray parity (which projects each triple into the loop plane and
-/// skips the near-parallel members), `splitting::order`'s
-/// point ordering (whose frame takes the three axes for an axis plane
-/// and the members after them for any other, so the axes stay first),
-/// [`crate::solid_contain`]'s containment sweep (which
+/// skips the near-parallel members), [`crate::solid_contain`]'s containment sweep (which
 /// normalizes the raw triple), and [`crate::sphere_region`]'s
 /// ray directions. They do not
 /// sweep the same directions. What each needs is only that its own
@@ -736,13 +733,8 @@ impl PointInLoopError {
 ///
 /// **Editing an entry is not free, and what catches you is
 /// incidental.** `tests/review_m3_pr3_pil.rs` hand-copies the fifteen
-/// non-degenerate `+z` in-plane projections of this table (values),
-/// and `splitting::order`'s sort tests pin the iteration order. Both
-/// pin it as a side effect of testing something else. What is pinned
-/// on purpose is the split `splitting::order` reads: the first three
-/// entries are the axes and no later one is
-/// (`the_schedule_opens_with_the_three_axes_and_only_them`), and no two
-/// later ones lie near one line.
+/// non-degenerate `+z` in-plane projections of this table (values), a side
+/// effect of testing something else.
 ///
 /// `pub(crate)` is the minimum visibility that reaches `boolean`, a
 /// sibling of `splitting` rather than a descendant. `chart_region`'s
@@ -1001,10 +993,7 @@ impl<T: Decide> ConicArc<T> {
                 ends: [carrier.eval(span.0), carrier.eval(span.1)],
                 span,
             })),
-            Err(k_stats::Refused {
-                refusal: TurnUndecided { diag, on, .. },
-                ..
-            }) => Err(ConicArcError::Escalated(ReadEscalation {
+            Err(TurnUndecided { diag, on, .. }) => Err(ConicArcError::Escalated(ReadEscalation {
                 escalation: match on {
                     TurnRow::Turn => Escalation::Margin,
                     TurnRow::Straddle => Escalation::Straddle,
@@ -1085,7 +1074,9 @@ impl<T: Decide> ConicArc<T> {
             Ok(Reading::Off) => ConicHit::Off,
             Ok(Reading::On { margin, .. }) => ConicHit::On(margin),
             Ok(Reading::End(_)) => ConicHit::End,
-            Err(geom::CarrierRefusal::Escalated(geom::CarrierEscalation::InBand(diag))) => {
+            Err(geom::CarrierRefusal::Escalated(
+                geom::CarrierEscalation::Gap(diag) | geom::CarrierEscalation::InBand(diag),
+            )) => {
                 return Err(diag.into());
             }
             // The ellipse's two bounds on its distance, which no margin
@@ -2128,7 +2119,7 @@ pub(crate) fn arc_crossings<T: geom_brep::ScalarLanes>(
         // Tangent to the carrier where a root can reach the arc, or the
         // arc wholly in the ray's square plane (an arc stood on edge, only
         // on the projected read): a graze.
-        Ok(CoSurface::Touch | CoSurface::InPlane) => return Ok(None),
+        Ok(CoSurface::Touch(_) | CoSurface::InPlane) => return Ok(None),
         // A count needs every root: a stretch of the arc the reading
         // could not read sets the ray aside, on its margin where it was
         // read in band, else as a graze. A fault among the windows is a

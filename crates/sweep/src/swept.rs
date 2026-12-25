@@ -152,9 +152,8 @@ impl<T: Real> Placing<T> {
     /// A sketch direction carried by the station's frame: the `u` of
     /// the station's frame turned onto `d` ([`RigidMotion::spun_onto`],
     /// then carried by the turn), so it is [`Self::frame_onto`]'s `u`
-    /// by one rule: within its rounding `(d, 0)` through the
-    /// placement's linear part, then turned, bit for bit; past it,
-    /// squared with its frame. The placement and the turn are rigid, so
+    /// by one rule, each move taken to its nearest rotation with its
+    /// frame. The placement and the turn are rigid, so
     /// a unit direction comes out unit, and the result carries that as
     /// its type ([`Unit3`]); nothing is re-derived from placed points.
     pub(crate) fn direction(self, d: UnitVec2<T>) -> Unit3<T> {
@@ -164,8 +163,7 @@ impl<T: Real> Placing<T> {
     /// **The station's frame**: the rigid frame this placing's
     /// placement is ([`RigidMotion::to_affine`] of it), carried by the
     /// turn where there is one ([`RigidMotion::carried_by`]). A rigid
-    /// image of a rigid frame, so nothing is decided; the image is
-    /// measured, and re-squared only past its rounding.
+    /// image of a rigid frame, so nothing is decided.
     pub(crate) fn frame(self) -> RigidMotion<T> {
         self.carry_frame(self.motion)
     }
@@ -350,7 +348,13 @@ pub(crate) fn sliver_text(
     write!(
         f,
         "{}",
-        source.undecided(question, source.ending(geom_core::COINCIDENCE_RECOURSE))
+        source.undecided(
+            question,
+            match escalation.ran_out() {
+                Some(_) => geom_core::KERNEL_LIMIT_RECOURSE.to_owned(),
+                None => source.ending(geom_core::COINCIDENCE_RECOURSE).to_string(),
+            }
+        )
     )
 }
 
@@ -703,9 +707,8 @@ impl<T: Real> SweptSeg<T> {
     }
 
     /// Segment `j` of the FORWARD traversal of `lp` — canonical segment
-    /// `j` as itself, which is what the loft's stacking door reads
-    /// outside a swept loop, and what
-    /// [`swept_segments`] builds for every `j` when it does not reverse.
+    /// `j` as itself, which is what [`swept_segments`] builds for every
+    /// `j` when it does not reverse.
     ///
     /// # Errors
     ///
@@ -723,6 +726,61 @@ impl<T: Real> SweptSeg<T> {
             canonical_segment: j,
         })
     }
+}
+
+/// **A segment cut at `parts` of its length**, ascending and each
+/// strictly inside it: one traversal per stretch, the first from the
+/// segment's own start and the last to its own end, every stretch between
+/// on the points and radials the two beside it hold. With no cut it is
+/// the segment itself.
+///
+/// A line's point is its stride's part, and an arc's its start turned by
+/// the part of its sweep (`Arc2::point_from`), its radial there the start
+/// radial turned the same way, so nothing divides.
+pub(crate) fn cut_at<T: Real>(seg: SweptSeg<T>, parts: &[T]) -> Vec<SweptSeg<T>> {
+    if parts.is_empty() {
+        return vec![seg];
+    }
+    let bounds: Vec<T> = core::iter::once(T::zero())
+        .chain(parts.iter().copied())
+        .chain(core::iter::once(T::one()))
+        .collect();
+    let last = bounds.len() - 2;
+    bounds
+        .windows(2)
+        .enumerate()
+        .map(|(i, f)| {
+            let part = f[1] - f[0];
+            let (a, b, kind) = match seg.kind.get() {
+                SweptKind::Line { stride } => {
+                    let at = |u: T| stride.part(u).end_from(seg.a);
+                    (at(f[0]), at(f[1]), seg.kind.line_part(part))
+                }
+                SweptKind::Arc {
+                    arc,
+                    radials: [start, end],
+                    ..
+                } => {
+                    let radial = |u: T| arc.radial_from(start, u);
+                    let radials = [
+                        if i == 0 { start } else { radial(f[0]) },
+                        if i == last { end } else { radial(f[1]) },
+                    ];
+                    (
+                        arc.point_from(seg.a, f[0]),
+                        arc.point_from(seg.a, f[1]),
+                        seg.kind.part(arc.sweep * part, radials),
+                    )
+                }
+            };
+            SweptSeg {
+                a: if i == 0 { seg.a } else { a },
+                b: if i == last { seg.b } else { b },
+                kind,
+                ..seg
+            }
+        })
+        .collect()
 }
 
 /// Builds the swept traversal of one canonical loop: forward, or
@@ -3267,6 +3325,11 @@ pub(crate) mod must_carry_fixtures {
                 terminal_sliver: false,
             },
         )
+    }
+
+    /// [`span`], where the walk's halvings ran out.
+    pub(crate) fn spent_span() -> geom_brep::WedgeEscalation {
+        geom_brep::WedgeEscalation::spent(span().diag(), geom_brep::SpanCap::Halvings)
     }
 
     fn z_axis() -> Curve3<f64> {

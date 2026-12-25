@@ -2,10 +2,11 @@
 id: a-boolean-of-a-body-whose-solids-overlap-refuses
 kind: issue
 title: The kernel Boolean of a body whose two solids overlap (a split side of an overlapping assembly) refuses JoinDesync or SectionLoopMixed, even with the tool clear of the overlap
-status: open
+status: dispatched
 opened: 2026-12-06
 priority: P1
 cost: H
+branch: bypiece/boolean-per-solid
 ---
 
 

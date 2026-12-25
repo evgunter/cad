@@ -61,7 +61,7 @@ by what it is:
 
 | The `f64` is | What the code does with it |
 |---|---|
-| **a bound** to decide against: a floor, a lever arm, a hull bound | decides at `f64`, or carries it as an allowance of the margin. It never becomes a `T` |
+| **a bound** to decide against: a floor, a lever arm, a hull bound | decides at `f64`, or keeps it a bound to the decision. It never becomes a `T`. It answers only on the side that it bounds: an upper bound past the band shows nothing. *Today's means:* a margin carries it as its allowance, or in `Held<T>` where it meets several readings. A decision on a bound by itself holds the two ends of the quantity (`Margin::at_most`, `at_least`, `between`, `between_with_identity`, `less_between`, and `levered_between` for an arm over a box), answers the sign on which both agree, and is otherwise undecided over the ends, for good where both lie in one sliver of the band. A floor asked only for a miss is `Margin::floor` (`k_stats::decide_miss`), and a bound beside a distance that can be measured at one place is one decision of the two (`k_stats::decide_measured`). A bound still held in `T` is `Margin::upper_bound`. *Not yet* for a reading less one bound (`Margin::less`, [row](../../work/scalar/a-margin-less-a-bound-answers-the-side-the-bound-does-not-show.md)) |
 | **a place** the code chose to evaluate at: a sample, a station, a point to subdivide at | hands it to the evaluator as an `f64`, and gets the point back on the value channel |
 | **data** the model determines, built whole: a wall skinned through its sections, a profile's arcs | builds it at `T`. The construction defines the data, so a copy lifted from `f64` would have nothing to be checked against |
 | **a proposal**: a number searched for because nothing else will do | enters by the door that checks it, below |
@@ -103,6 +103,9 @@ formula must agree with exactly is computed at `T` from its integers. A
 count of the selected structure is a constant, and an integer that
 encodes a value is that value. A door names the source and cannot check
 it, so the name is what review reads.
+
+The run's rounding reach is a constant, a setting read off its tolerance,
+and no bound: it is a `RoundingReach`, and enters by `RoundingReach::at`.
 
 #### A proposed value
 
@@ -278,6 +281,11 @@ numbers with it (`Decide::resting_on`), only in a deferring session:
   which the lint reads.
 - `sym::deferred::rests_or_why` discharges a value's marks, or names one
   that is no identity.
+
+A `Sym` carries a second mark, on which real its number is a reading of
+(`NumberOf`, `sym/scalar.rs`). A `Decide::free_identity` margin's number
+bounds another real than its node, and a value computed from one is read by
+its number alone.
 
 ## Choosing among spellings of one quantity (W1)
 
@@ -496,23 +504,25 @@ somewhere by a map, of the body where the map puts it.
 that rotation, and nothing measures how far off they are. At `Interval`
 the frame is the enclosure of it.
 
-An operation that can add stretch, as a product of two motions, takes
-one step back towards that rotation, `M − ½·M·(MᵀM − I)`. One that
+The one place that stores a frame's axes is `held::Axes`
+(`src/linalg/rigid_motion.rs`), whose doc lists every way in. An
+operation that can add stretch, as a product of two motions, takes one
+step back towards that rotation, `M − ½·M·(MᵀM − I)`. One that
 rounds nothing, a translation or a product with a factor whose entries
 are all 0 or ±1, stores what it computed, as does every product at an
 enclosure scalar. No axis is truer than another. So two frames that
 stored one direction bit for bit need not after a move, and that they
-share it is held by their construction, or decided at the band.
+share it is held by their construction, or decided at the band. A frame
+read from two stated directions, as a file's, is corrected only while that
+brings it nearer square. So its first reading can move it by rounding, and
+written and read again it does not move.
 
 **No door takes twelve numbers.** A motion is made by a construction, as
 an axis and an angle, so a mirror, a scale and a shear cannot be
 spelled.
 
-*Not yet:* a product is still kept or squared by how far a measured
-defect stands from a rounding charge
-(`work/oneround/a-stored-frame-is-read-as-its-rotation-and-nothing-measures-its-defect.md`),
-takes no step, and `RigidMotion::check_rigid` still takes twelve numbers
-(`work/oneround/a-rigid-motion-is-made-by-a-construction-and-a-product-steps-to-its-nearest-rotation.md`).
+*Not yet:* `RigidMotion::check_rigid` still takes twelve numbers
+(`work/oneround/no-door-takes-twelve-numbers-as-a-rigid-motion.md`).
 
 ## A stored direction
 

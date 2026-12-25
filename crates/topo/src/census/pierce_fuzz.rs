@@ -127,7 +127,7 @@ impl<'b, T: crate::props::AtRestPolicy> Pair<'b, T> {
         let declared = Declared::index(&self.geo, &ContactRecords::default());
         let mut errors = Vec::new();
         let (e, f) = (&self.e, self.f());
-        pair_edge_face(self.body, &self.geo, &declared, band, e, f, &mut errors);
+        let _ = pair_edge_face(self.body, &self.geo, &declared, band, e, f, &mut errors);
         errors
     }
 
@@ -136,7 +136,7 @@ impl<'b, T: crate::props::AtRestPolicy> Pair<'b, T> {
     fn span(&self, band: Band) -> Option<T> {
         let f = self.f();
         let r = [self.e.p0, self.e.p1].map(|p| (p - f.origin).dot(f.normal));
-        pierce_span(&self.e, f, r, band, &mut Vec::new())
+        pierce_span(&self.e, f, r, band, &mut Vec::new())?
     }
 }
 
@@ -187,7 +187,7 @@ fn the_crossing_is_placed_only_on_the_levers_definite_arm() {
         let f = pair.f();
         let r = [pair.e.p0, pair.e.p1].map(|p| (p - f.origin).dot(f.normal));
         let mut errors = Vec::new();
-        let t = pierce_span(&pair.e, f, r, band, &mut errors);
+        let t = pierce_span(&pair.e, f, r, band, &mut errors).flatten();
         (t, escalated(&errors))
     };
     let place = |h: f64| through((h, -h));
@@ -524,7 +524,7 @@ fn the_pierces_readings_fit_under_the_admission_floor() {
                     bad.push(format!("ε {eps:e} {pose:?}: {what} off by {got:e}"));
                 }
             }
-            let Some(t) = pierce_span(&e, &f, read, band, &mut Vec::new()) else {
+            let Some(Some(t)) = pierce_span(&e, &f, read, band, &mut Vec::new()) else {
                 continue;
             };
             placed += 1;

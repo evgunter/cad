@@ -325,7 +325,11 @@ fn reading(finding: &ValidationError) -> Reading {
         | ValidationError::LaminaWedge { .. }
         | ValidationError::NoDihedralArm { .. }
         | ValidationError::LoopRoleInverted { .. }
+        | ValidationError::LoopTurnUndecided { .. }
+        | ValidationError::LoopTurnUncertified { .. }
+        | ValidationError::LoopEnclosesNothing { .. }
         | ValidationError::CurvedSenseInverted { .. }
+        | ValidationError::SplineSideUnread { .. }
         | ValidationError::SeamRegionOvercovered { .. }
         | ValidationError::SeamRegionCoverUnresolved { .. }
         | ValidationError::ChartSingularityNotAVertex { .. }

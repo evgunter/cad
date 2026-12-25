@@ -160,7 +160,7 @@ pub use curved::SphereFaceRead;
 pub use curved::TorusFaceRead;
 use geom::Curve3;
 use geom_core::spline::SpanLocate;
-use geom_core::{Band, Decide, Indeterminate, Point3, Real, Sign, SizedPass, Vec3};
+use geom_core::{Decide, Indeterminate, Margin, Point3, Real, Sign, SizedPass, Vec3, k_stats};
 pub use quad::QuadRead;
 
 use crate::recourse::{RefusedArm, RefusedSide, SizedDecision, Unsized};
@@ -730,10 +730,10 @@ pub enum PropsError {
     /// Standing ([`Self::refusal`]): row 1(a), an invalid input: aborts.
     RingWoundWithFace,
     /// **A loop does not close on its periodic chart**
-    /// (`ChartLoopRead::JunctionOpen`): at one junction the edge after
-    /// starts definitely farther from where the edge before ends than
-    /// the junction's stated slack allows, once whole periods are taken
-    /// off. Stored data that is wrong: consecutive edges of a loop meet
+    /// (`ChartLoopRead::JunctionClosed`, decided positive): at one junction
+    /// the edge after starts definitely farther from where the edge before
+    /// ends than the junction's stated slack allows, once whole periods are
+    /// taken off. Stored data that is wrong: consecutive edges of a loop meet
     /// at their shared vertex. Every lane on a cylinder or torus chart
     /// decides it the one way (`closure::require_junction_closed`).
     ///
@@ -851,6 +851,12 @@ pub enum PropsError {
         /// Which structural expectation failed, with its blocker.
         what: &'static str,
     },
+    /// A rational spline face whose degrees and knot spans ask more time
+    /// than the quadrature spends ([`crate::patch_bound::TooCostly`]). No
+    /// table ends here and no bound fails: the lane would answer, late.
+    ///
+    /// Standing ([`Self::refusal`]): row 2, valid input the kernel has not built: a limit.
+    WallCostly(crate::patch_bound::TooCostly),
 }
 
 /// **What a props decision was deciding** — the closed type a refusal's
@@ -964,7 +970,8 @@ impl PropsError {
             Self::Unimplemented
             | Self::NotIsoRectangle { .. }
             | Self::NotOneChartBranch { .. }
-            | Self::QuadratureUnsupported { .. } => Ok(geom_core::ladder::Refusal::Limit),
+            | Self::QuadratureUnsupported { .. }
+            | Self::WallCostly(_) => Ok(geom_core::ladder::Refusal::Limit),
             Self::NappeSpanning
             | Self::HolesExceedFace
             | Self::SenseContradicted
@@ -1112,6 +1119,9 @@ impl PropsError {
                     at.map(|at| check.ending(RefusedArm::Undecided(cause), at)),
                 )
             ),
+            Self::WallCostly(costly) => {
+                write!(f, "{costly} to measure. Recourse: {}", costly.recourse())
+            }
             Self::QuadratureUnsupported { what } => write!(
                 f,
                 "a quadrature input is outside the certified inventory ({what}). Recourse: \
@@ -1221,24 +1231,40 @@ pub fn anchor_points<T: SpanLocate>(edges: &[LoopEdge<T>]) -> Vec<Point3<T>> {
         .collect()
 }
 
+geom_core::decisions! {
+    /// How two stored points are put in order.
+    pub enum PointOrder {
+        /// By their coordinates in turn ([`first_by_coordinates`]).
+        Coordinate,
+    }
+}
+
 /// **Whether `p` comes before `q` by its coordinates in turn**: the
 /// lesser x, or, at equal x, the lesser y, or, at equal y, the lesser z;
 /// `false` where the two are one point, and `None` where an enclosure
 /// leaves a coordinate's order open. Decided on the least band
-/// ([`Band::least`]), the home of an exact order, so at `f64` it is the
+/// ([`geom_core::Band::least`]), the home of an exact order, so at `f64` it is the
 /// exact order and answers for every pair; it asks the same question of
-/// `q` and `p` whichever is passed first.
+/// `q` and `p` whichever is passed first. It picks which of two stored
+/// points to read about, each as sound, so it is read off the log (ledger
+/// row F73 in `docs/predicate-dimension-audit.md`).
 #[must_use]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped (ledger row F73): which of two stored points to read about, each as sound, and an open order is handed back as `None`"
+)]
 pub fn first_by_coordinates<T: Decide>(p: Point3<T>, q: Point3<T>) -> Option<bool> {
-    for d in [p.x - q.x, p.y - q.y, p.z - q.z] {
-        // NO-DECISION: which of two stored points to read about, each as sound.
-        match d.sign_within(Band::least()).ok()?.sign {
-            Sign::Negative => return Some(true),
-            Sign::Positive => return Some(false),
-            Sign::Zero => {}
+    k_stats::unlogged("F73", || {
+        for d in [p.x - q.x, p.y - q.y, p.z - q.z] {
+            match k_stats::prove(PointOrder::Coordinate, Margin::sign_of(d))? {
+                Sign::Negative => return Ok(true),
+                Sign::Positive => return Ok(false),
+                Sign::Zero => {}
+            }
         }
-    }
-    Some(false)
+        Ok::<_, geom_core::Escalation<PointOrder>>(false)
+    })
+    .ok()
 }
 
 /// The flux and area of a **planar** face from its loops (outer +

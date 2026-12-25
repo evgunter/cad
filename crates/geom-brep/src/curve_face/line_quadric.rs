@@ -137,7 +137,7 @@ pub fn line_quadric_roots<T: crate::ScalarLanes>(
                 ..
             },
         ) => return Ok(Some(Err(Unsettled::AtApex))),
-        Err(PoseRefusal::InBand { rung, diag }) => return Err(arm(diag, rung)),
+        Err(PoseRefusal::InBand { rung, diag }) => return Err(arm(diag.reading(), rung)),
         Err(PoseRefusal::Meter { row, .. }) => return Ok(Some(Err(Unsettled::Meter { row }))),
         // The reader's kernel limit: nothing decides whether the span
         // lies on the surface.
@@ -190,10 +190,10 @@ pub(super) fn line_method<T: Decide>(
     form: super::pose::Formed<T>,
     band: Band,
 ) -> Result<super::cross::Walked<T>, &'static str> {
-    use super::cross::Walked;
+    use super::cross::{Walked, WindowOf};
     use super::pose::Formed;
     match (form, surface.clone()) {
-        (Formed::LineQuadratic { roots }, _) => Ok(Walked::found(roots.to_vec())),
+        (Formed::LineQuadratic { roots }, _) => Ok(Walked::closed(roots.to_vec())),
         (Formed::LineCone { parallel: true }, _) => Ok(Walked::whole(
             (t0, t1),
             MeetFault::Unsettled(Unsettled::Degenerate),
@@ -211,7 +211,7 @@ pub(super) fn line_method<T: Decide>(
                 origin: apex,
                 dir: axis,
             };
-            let mut walked = Walked::found(Vec::new());
+            let mut walked = Walked::closed(Vec::new());
             for (t, slack, held) in cone_roots_read(line, (cone, half_angle.get()), (t0, t1), band)
             {
                 if held {
@@ -219,10 +219,9 @@ pub(super) fn line_method<T: Decide>(
                 } else {
                     walked.windows.push((
                         (t - slack, t + slack),
-                        MeetFault::Unsettled(Unsettled::Meter {
+                        WindowOf::Stretch(MeetFault::Unsettled(Unsettled::Meter {
                             row: LineQuadricRead::ConeRootSlack.erased(),
-                        }),
-                        None,
+                        })),
                     ));
                 }
             }
@@ -1031,7 +1030,7 @@ pub fn line_cone_roots<T: crate::ScalarLanes>(
         Ok(ConeRead::ApexUndecided {
             why: PoseRefusal::InBand { diag, .. },
             ..
-        }) => Err(diag),
+        }) => Err(diag.reading()),
         Ok(ConeRead::ApexUndecided { .. }) => Ok(Err(Unsettled::AtApex)),
         Ok(ConeRead::Apart) => Ok(Ok(ConeRoots::Miss)),
         Ok(ConeRead::Graze { .. }) => Ok(Err(Unsettled::Tangency)),
@@ -1052,7 +1051,7 @@ pub fn line_cone_roots<T: crate::ScalarLanes>(
             },
         ) => Ok(Err(Unsettled::AtApex)),
         Err(refusal) if let Some(why) = refusal.unsettled() => Ok(Err(why)),
-        Err(PoseRefusal::InBand { diag, .. }) => Err(diag),
+        Err(PoseRefusal::InBand { diag, .. }) => Err(diag.reading()),
         // The reader's kernel limit: nothing decides whether the run lies
         // on the cone.
         Err(PoseRefusal::KernelLimit(_)) => Ok(Err(Unsettled::KernelLimit)),

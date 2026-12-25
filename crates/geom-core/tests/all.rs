@@ -61,6 +61,8 @@ mod a_circle_reads_its_standing_off_a_torus_to_its_own_digits;
 mod a_claim_reads_alike_at_every_scalar;
 #[path = "a_drives_table_and_what_is_outside_it.rs"]
 mod a_drives_table_and_what_is_outside_it;
+#[path = "a_length_is_past_the_band_alike_at_every_scalar.rs"]
+mod a_length_is_past_the_band_alike_at_every_scalar;
 #[path = "a_nodes_answer_at_the_symbolic_scalar_is_its_own.rs"]
 mod a_nodes_answer_at_the_symbolic_scalar_is_its_own;
 #[path = "a_plane_direction_crosses_a_records_map_as_lifted_does.rs"]
@@ -143,6 +145,10 @@ mod m5_pr1_refusal_conservation;
 mod m5_pr7b_tensor_compose;
 #[path = "normalize_prescale_review_rows.rs"]
 mod normalize_prescale_review_rows;
+#[path = "review_band_door.rs"]
+mod review_band_door;
+#[path = "review_bound_side.rs"]
+mod review_bound_side;
 #[path = "review_m0_pr2.rs"]
 mod review_m0_pr2;
 #[path = "review_m0_pr3.rs"]
@@ -218,6 +224,9 @@ test_utils::every_suite_file_is_aggregated!();
 
 #[path = "cert4r2_probes.rs"]
 mod cert4r2_probes;
+
+#[path = "one_axis_weight_oracle.rs"]
+mod one_axis_weight_oracle;
 
 #[path = "period_fold_centred.rs"]
 mod period_fold_centred;

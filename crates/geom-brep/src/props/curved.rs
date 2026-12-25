@@ -100,6 +100,10 @@ geom_core::decisions! {
         PoleOnArc,
         /// The side of a loop a pole lies on.
         PoleWinding,
+        /// Where a pole stands to a loop, asked of the loop's arcs and
+        /// winding together: Positive on its right, Negative on its left,
+        /// Zero on it.
+        PoleSide,
         /// A pole's turning about a loop is past a half turn.
         PoleTurning,
         /// An arc is a whole circle.
@@ -1017,12 +1021,14 @@ fn off_surface_or<T: Decide>(
     class: PropsError,
     band: Band,
 ) -> PropsError {
-    // Nine points of the span, `t0` and eight steps of an eighth of it,
-    // stepped in `T`.
-    let step = (e.t1 - e.t0) / T::from_f64(8.0);
+    // Nine points of the span, `t0` and eight equal steps from it, stepped
+    // in `T`.
+    // work-bound: unspendable — every point is read, and whether a miss is said as the refusal turns on how many
+    const STEPS: u32 = 8;
+    let step = (e.t1 - e.t0) / T::integer(STEPS);
     let mut t = e.t0;
     let mut miss = T::zero();
-    for _ in 0..=8 {
+    for _ in 0..=STEPS {
         miss = miss.max(distance(e.carrier.eval(t)));
         t = t + step;
     }
@@ -6311,11 +6317,11 @@ pub fn sphere_region_cover<T: Decide>(
     }
     let census = census / radius.powi(2);
     // Above the threshold `c` spheres, below it, or in its band.
-    // from_computed: owed(constants-spelled-through-from-computed) — sphere_region_cover: a census
-    //   threshold (a count and a half), a constant spelled as computed
-    let above = |c: f64| match classify_as(
+    // `c` is a count and a half, given as the integer of half spheres it is.
+    let half = T::lit(geom_core::lit!(0.5));
+    let above = |halves: i64| match classify_as(
         SphereFaceRead::RegionCover,
-        Margin::levered(census - T::from_computed(c) * sphere, region.arm),
+        Margin::levered(census - T::integer(halves) * half * sphere, region.arm),
         band,
         PropsCheck::Inventory,
     ) {
@@ -6323,15 +6329,15 @@ pub fn sphere_region_cover<T: Decide>(
         Ok(Sign::Negative) => Some(false),
         Ok(Sign::Zero) | Err(_) => None,
     };
-    match above(-0.5) {
+    match above(-1) {
         Some(true) => {}
         Some(false) => return Err(untiled),
         None => return Ok(SeamCover::Unresolved),
     }
     // Each member's claim is at most the whole sphere, so the members
     // claim the region at most `members + 1` times.
-    for c in 0..=claims.len() {
-        match above(c as f64 + 0.5) {
+    for (c, halves) in (0..=claims.len()).zip((1_i64..).step_by(2)) {
+        match above(halves) {
             Some(false) if c == 0 => return Ok(SeamCover::Once),
             Some(false) => return Ok(SeamCover::Over { times: c + 1 }),
             Some(true) => {}
@@ -6371,6 +6377,14 @@ enum AgainstArc {
 ///   in band, since the arc stands from the point as its circle does.
 ///   Each escalation reported is the decision that was in band.
 ///
+/// [`AgainstArc::Clear`] leaves nothing on the record: the arc is a part of
+/// its circle, and where it does not hold the circle's nearest point to `p`,
+/// decided, it is clear of `p` however near the circle runs. What the
+/// distance would have added, the circulation, `Clear` says is unread. No
+/// other answer looks the same there: an arc that holds `p` leaves its
+/// span's reading or its refusal, and one that circulates its distance's
+/// sign.
+///
 /// The distance is `R·(∠(ρ, h) − ∠(|â × w|, â·w))`, the cap's angular
 /// radius less the point's angle from the axis (`w = p − c`,
 /// `h = (C − c)·â`), each angle read from two lengths with nothing
@@ -6379,6 +6393,22 @@ enum AgainstArc {
 /// the height reads a point many bands off a small circle as in its
 /// plane.
 fn pole_against_arc<T: Decide>(
+    center: Point3<T>,
+    radius: T,
+    arc: &SphereArc<T>,
+    p: Point3<T>,
+    band: Band,
+) -> Result<AgainstArc, PropsError> {
+    geom_core::k_stats::step(
+        "an arc whose span is decided not to hold the nearest point of its circle is clear of the \
+         pole, whatever the pole's distance from the circle",
+        || read_against_arc(center, radius, arc, p, band),
+        |read| matches!(read, Ok(AgainstArc::Clear)),
+    )
+}
+
+/// [`pole_against_arc`]'s readings.
+fn read_against_arc<T: Decide>(
     center: Point3<T>,
     radius: T,
     arc: &SphereArc<T>,
@@ -6460,7 +6490,26 @@ fn pole_against_arc<T: Decide>(
 /// point, which side of the loop the pole is on, and not a loop's turns
 /// about a periodic direction: [`closure`]'s face-boundary facts have no
 /// sphere analogue to check.
+///
+/// The whole is one question (`SphereFaceRead::PoleSide`,
+/// [`geom_core::k_stats::asked`]): the arcs' circulations are read on the
+/// way to it and go nowhere else, so its record is the side alone.
 fn pole_side<T: Decide>(
+    center: Point3<T>,
+    radius: T,
+    arm: Lever<T>,
+    pole: Vec3<T>,
+    lp: &SphereLoop<T>,
+    band: Band,
+) -> Result<Option<Sign>, PropsError> {
+    let side = geom_core::k_stats::asked_bare(SphereFaceRead::PoleSide, || {
+        read_pole_side(center, radius, arm, pole, lp, band).map(|side| side.unwrap_or(Sign::Zero))
+    })?;
+    Ok((side != Sign::Zero).then_some(side))
+}
+
+/// [`pole_side`]'s readings: the side, or `None` for a pole on the loop.
+fn read_pole_side<T: Decide>(
     center: Point3<T>,
     radius: T,
     arm: Lever<T>,
@@ -9823,5 +9872,192 @@ mod ruling_on_wall_rows {
             }
         }
         assert_eq!(read, 3 * 4 * 6, "every row of the table read");
+    }
+}
+
+/// **A box that reads a pole's side leaves every member's answer and
+/// record** ([`pole_side`]): loops about
+/// the north pole, their circles moving past it with one parameter.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod pole_side_rows {
+    use super::*;
+    use core::f64::consts::{PI, TAU};
+    use geom_core::Interval;
+    use geom_core::k_stats::Bracket;
+
+    /// An arc of the circle of angular radius `beta` whose rim passes
+    /// `off + slope p` rad from the pole, tipped toward azimuth `about`,
+    /// from `from` over `extent` of its turn, whose parameter zero is the
+    /// pole's foot.
+    #[derive(Clone, Copy, Debug)]
+    struct Pose {
+        beta: f64,
+        off: f64,
+        slope: f64,
+        about: f64,
+        from: f64,
+        extent: f64,
+    }
+
+    fn arc<T: Decide>(p: T, pose: Pose) -> SphereArc<T> {
+        let lit = T::from_f64;
+        let o = Point3::new(T::zero(), T::zero(), T::zero());
+        let alpha = lit(pose.beta - pose.off) - lit(pose.slope) * p;
+        let (sin, cos) = (alpha.sin(), alpha.cos());
+        let (ca, sa) = (lit(pose.about.cos()), lit(pose.about.sin()));
+        let axis = Vec3::new(sin * ca, sin * sa, cos);
+        let toward = Vec3::new(-(cos * ca), -(cos * sa), sin);
+        let side = axis.cross(toward);
+        let centre = o + axis * lit(pose.beta.cos());
+        let rho = lit(pose.beta.sin());
+        let spoke = |t: f64| toward * lit(t.cos()) + side * lit(t.sin());
+        let tangent = |t: f64| side * lit(t.cos()) - toward * lit(t.sin());
+        let (start, end) = (pose.from, pose.from + pose.extent);
+        let one = geom_core::test_support::fixture_lever(T::one());
+        let circle = geom::Circle::new(
+            geom::Frame::new(centre, axis, spoke(start)),
+            geom_core::Size::fixture(rho),
+        );
+        SphereArc {
+            centre,
+            axis,
+            radius: rho,
+            arm: one,
+            start: centre + spoke(start) * rho,
+            extent: Extent::between(T::zero(), lit(pose.extent)),
+            forward: true,
+            from: centre + spoke(start) * rho,
+            depart: tangent(start),
+            at: centre + spoke(end) * rho,
+            arrive: tangent(end),
+            reach_from: one,
+            reach_at: one,
+            carrier: geom::Curve3::Circle(circle),
+            span: (T::zero(), lit(pose.extent)),
+            vertices: None,
+        }
+    }
+
+    fn read<T: Decide>(p: T, poses: &[Pose]) -> Option<Option<Sign>> {
+        let arcs: Vec<_> = poses.iter().map(|&pose| arc(p, pose)).collect();
+        let zero = Vec3::new(T::zero(), T::zero(), T::zero());
+        let lp = SphereLoop {
+            anchor: FaceAnchor {
+                lever: arcs[0].from,
+                offset: zero,
+            },
+            arcs,
+            curvature: T::zero(),
+            corners: T::zero(),
+            vector_area: zero,
+        };
+        let o = Point3::new(T::zero(), T::zero(), T::zero());
+        let z = Vec3::new(T::zero(), T::zero(), T::one());
+        let one = geom_core::test_support::fixture_lever(T::one());
+        pole_side(o, T::one(), one, z, &lp, Band::new(1e-9, 1e-8).unwrap()).ok()
+    }
+
+    #[test]
+    fn pole_side_records_what_every_member_records() {
+        let mut state = 0x1050_1005_u64;
+        let mut next = || {
+            state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);
+            let mut z = state;
+            z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+            z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+            z ^ (z >> 31)
+        };
+        let mut pick = |of: &[f64]| of[usize::try_from(next() % of.len() as u64).unwrap()];
+        let offs = [
+            0.0, 0.0, 3e-10, -3e-10, 3e-9, -3e-9, 3e-8, -3e-8, 1e-3, -1e-3, 0.2, -0.2,
+        ];
+        let (mut answered, mut parted, mut wrong) = (0, 0, 0);
+        let mut said = std::collections::BTreeMap::new();
+        let mut shown = Vec::new();
+        for k in 0..6000 {
+            let beta = pick(&[0.3, 1.0, 1.4]);
+            let pose = |pick: &mut dyn FnMut(&[f64]) -> f64, from: f64, extent: f64| Pose {
+                beta,
+                off: pick(&offs),
+                slope: pick(&[0.0, 1.0, -1.0]),
+                about: pick(&[0.0, 1.0, 2.5]),
+                from,
+                extent,
+            };
+            let poses: Vec<Pose> = if k % 2 == 0 {
+                // One circle in one to four arcs, closed: a true loop.
+                let n = pick(&[1.0, 2.0, 3.0, 4.0]);
+                let whole = pose(&mut pick, pick_start(k), TAU);
+                (0..n as usize)
+                    .map(|i| Pose {
+                        from: whole.from + TAU / n * i as f64,
+                        extent: TAU / n,
+                        ..whole
+                    })
+                    .collect()
+            } else {
+                // Arcs of circles that pass the pole apart, one of which
+                // may hold it.
+                (0..2 + k % 3)
+                    .map(|_| {
+                        let from = pick(&[-1.0, 0.5, -2.0]);
+                        pose(&mut pick, from, 2.0)
+                    })
+                    .collect()
+            };
+            let half = pick(&[1e-10, 1e-9, 1e-8, 1e-6]);
+            let bracket = Bracket::open();
+            let got = read(Interval::from_bounds(-half, half), &poses);
+            let log = bracket.finish();
+            let (Some(got), true) = (got, log.escalations.is_empty()) else {
+                continue;
+            };
+            answered += 1;
+            *said.entry(format!("{got:?}")).or_insert(0) += 1;
+            let (mut apart, mut other) = (false, false);
+            for m in -4..=4 {
+                let bracket = Bracket::open();
+                let one = read(half * f64::from(m) / 4.0, &poses);
+                let own = bracket.finish();
+                other |= one != Some(got);
+                apart |= own.verdicts != log.verdicts;
+                if (other || apart) && shown.len() < 2 {
+                    shown.push(format!("{poses:?} ±{half:e} at {m}: {got:?} {one:?}"));
+                }
+            }
+            parted += usize::from(apart);
+            wrong += usize::from(other);
+        }
+        eprintln!("pole_side: answered {answered} {said:?}, parted {parted}, wrong {wrong}");
+        assert!(answered > 500, "answered {answered}");
+        assert_eq!((wrong, parted), (0, 0), "{shown:?}");
+    }
+
+    /// **Which side `SphereFaceRead::PoleSide` records**: a forward circle
+    /// whose left cap holds the pole records Negative, and its right one
+    /// Positive ([`pole_side`]).
+    #[test]
+    fn a_pole_left_of_a_loop_records_negative() {
+        for (off, want) in [(0.5, Sign::Negative), (-0.5, Sign::Positive)] {
+            let pose = Pose {
+                beta: 1.0,
+                off,
+                slope: 0.0,
+                about: 0.0,
+                from: 0.0,
+                extent: TAU,
+            };
+            let axis = arc(0.0_f64, pose).axis;
+            // The cap left of a forward circle is the one its axis points
+            // into: the points within `beta` of the axis.
+            let left = axis.z.acos() < pose.beta;
+            assert_eq!(left, want == Sign::Negative);
+            assert_eq!(read(0.0, &[pose]), Some(Some(want)), "left of it: {left}");
+        }
+    }
+
+    fn pick_start(k: i32) -> f64 {
+        [0.0, PI / 4.0, 1.0][usize::try_from(k / 2 % 3).unwrap()]
     }
 }

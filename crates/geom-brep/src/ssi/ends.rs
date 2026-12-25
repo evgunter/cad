@@ -58,11 +58,18 @@ use super::{
 use crate::locus_certificate::LocusCertificate;
 
 /// The most knots [`Ends::graded`] inserts toward one node end (D9).
+///
+/// A grading that spends it stops short of the node, and the carrier is
+/// built on it as it stands.
+// work-bound: construction — the carrier is built on the grading as it stands, short of the node
 pub(crate) const NODE_GRADES: usize = 512;
 
 /// The most samples [`Ends::enter`] settles inside a node's box, each
 /// half the last one's distance from the node (D9): from a box a
 /// sixteenth of a unit chart wide, past `√(εR)` at ε = 1e-12.
+///
+/// The samples it reached are the ones that the carrier is fitted to.
+// work-bound: construction — the carrier is fitted to the samples reached
 pub(crate) const NODE_SETTLES: usize = 48;
 
 /// How many times the march's tolerance the section's reach across a
@@ -80,6 +87,7 @@ pub(crate) const NODE_SETTLE_FLOOR: f64 = 64.0;
 /// its own toward the node, sees the node across an angle well inside a
 /// sector between the node's rays, which is the ray the arc's end names
 /// (C5).
+// work-bound: unspendable — no loop: the grades added near a node
 pub(crate) const NODE_GRADE_FINE: u32 = 2;
 
 /// How many of an arc's last chords to its node, the reach of its node
@@ -92,6 +100,13 @@ pub(crate) const NODE_FINE_CHORDS: f64 =
 /// The grades [`Ends::finish`] climbs at a node end while limb 3's tube
 /// straddles (D9), and the ℝ³ lane's `finish_r3` while its tube refuses:
 /// at the last, a span is about a fiftieth of its distance from the node.
+///
+/// It is part of the construction, and no factor may reach it
+/// (`docs/DESIGN.md` `[failure]`):
+/// an arc between nodes that spends them gives way to a later seed on it
+/// (`super::handle::Banked::closed_loops`), whose carrier is the one stored.
+/// Everywhere else spending them refuses.
+// work-bound: construction — a later seed on the same arc gives the carrier; everywhere else it refuses
 pub const NODE_GRADE_LEVELS: u32 = 5;
 
 /// Where a march from a crossing ended ([`Ends::march_from`]).
@@ -151,8 +166,7 @@ impl<'a> Operands<'a> {
     /// # Errors
     ///
     /// The image's refusal ([`crate::carrier_image::ImageRefusal::into_lane`]);
-    /// against an analytic partner, a miss past the cap after the
-    /// partner's own limbs ([`certify::partner_before_image_miss`]).
+    /// against an analytic partner, a miss after the partner's own limbs ([`certify::partner_before_image_miss`]).
     fn images(&self, carrier: &NurbsCurve3<f64>, band: Band) -> Result<Pcurves, certify::Located> {
         let params = carrier.knot_values().domain();
         let fitted = carrier;
@@ -162,8 +176,8 @@ impl<'a> Operands<'a> {
                 let SsiOperand::Nurbs(wall) = wall else {
                     return Ok((None, None));
                 };
-                // An image that misses past its cap reads the partner's
-                // limbs first, by the one rule.
+                // An image that misses reads the partner's limbs first, by
+                // the one rule.
                 let image =
                     crate::carrier_image::carrier_image(&carrier, params, wall.surface(), band)
                         .map_err(|e| {
@@ -303,6 +317,7 @@ pub(crate) fn close_at<const M: usize, const N: usize, S: LocalSystem<M, N>>(
 /// Hermite's length to read as short: the fewest odd count that gives
 /// the cubic fit its samples without the two ends. Odd, so no step lands
 /// on an end.
+// work-bound: unspendable — no loop: divides a length into steps
 pub(crate) const SHORT_BRANCH_STEPS: usize = (super::SSI_FIT_DEGREE + 1) | 1;
 
 /// The refusal of a branch neither candidate certified, its ends
@@ -839,7 +854,7 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
                     let carrier = on_grid(self.sys, &carrier)?;
                     // question-mark: not-a-search — a grade inserts knots into the carrier,
                     //   evaluation-invariant in ℝ, so every grade's carrier is one curve and a
-                    //   refusal of its image (a foot path not followed, an image past its cap) is
+                    //   refusal of its image (a foot path not followed, an image that misses) is
                     //   that curve's, not the grade's; the grades climb for limb 3's
                     //   transversality alone, and every other refusal stands at once, as main's
                     //   `graded` did.

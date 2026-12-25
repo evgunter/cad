@@ -37,10 +37,7 @@ fn extruded_loops(loops: Vec<profile::ProfileLoop<f64>>) -> Body<f64> {
         .unwrap();
     extrude(
         &vp,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap()
@@ -434,10 +431,7 @@ fn a_convex_graze_of_a_cylinder_lands_it_whole_at_interval() {
         .unwrap();
     let body = extrude(
         &vp,
-        Extrusion::Distance {
-            depth: iv(1.0),
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(iv(1.0), ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap()
@@ -466,7 +460,7 @@ fn a_convex_graze_of_a_cylinder_lands_it_whole_at_interval() {
         .unwrap()
         .met()
         .expect("the pinned resolution is met")
-        .volume;
+        .volume_bracket();
         assert!(
             v.lo() - 1e-12 <= pi4 && pi4 <= v.hi() + 1e-12,
             "{label}: [{}, {}]",

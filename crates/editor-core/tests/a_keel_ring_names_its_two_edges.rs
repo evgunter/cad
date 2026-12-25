@@ -30,6 +30,7 @@ fn a_keel_ring_names_its_two_edges_apart() {
             Node::Extrude {
                 profile: p.into(),
                 distance: len(d),
+                slide: editor_core::straight(),
             },
         )
     };

@@ -80,10 +80,7 @@ fn slab(x0: f64, y0: f64, side: f64, z0: f64, height: f64) -> Body<f64> {
         .unwrap();
     extrude(
         &validated,
-        Extrusion::Distance {
-            depth: height,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(height, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap()
@@ -106,10 +103,7 @@ fn arc_prism() -> Body<f64> {
         .unwrap();
     extrude(
         &validated,
-        Extrusion::Distance {
-            depth: 0.7,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(0.7, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap()

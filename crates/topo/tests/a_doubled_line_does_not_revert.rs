@@ -1052,3 +1052,70 @@ fn a_sliver_corner_refuses_unrecorded_on_one_line_and_undecided_at_an_in_band_an
         );
     }
 }
+
+/// **A run two solids share at a shallow angle is one line to the boolean's
+/// own check**, as it is to pass 5. A brick balanced on an edge of a block
+/// touches it along that edge alone, no face of the one in a plane of the
+/// other. Turned by `1e-4` about the middle of the 3,000 zeros they share,
+/// it stays within the zero of the edge, and tilts out of the band past
+/// them. The union builds, its two wedges on opposite sides of the line.
+/// Cut from a box round both, its reversal is refused before it is made, as
+/// the brick's that is not turned is. Red where the check reads the turned
+/// pair as no line: the box is then cut, and the result refused.
+#[test]
+fn a_brick_balanced_on_an_edge_at_a_shallow_angle_is_refused_its_revert() {
+    use geom_core::{RigidMotion, UnitVec3};
+    let tol = t();
+    let turn = 1e-4;
+    let run = 0.3 * tol.eps() / turn;
+    let block = posed_box(
+        "the block",
+        [(-1.0, 1.0), (-1.0, 0.0), (0.0, 1.0)],
+        &Pose::rest(),
+        tol,
+    );
+    let round = posed_box(
+        "the box round both",
+        [(-4.0, 5.0), (-4.0, 4.0), (-4.0, 5.0)],
+        &Pose::rest(),
+        tol,
+    );
+    let start = 1.0 - run;
+    let brick = posed_box(
+        "the brick",
+        [(start, start + 2.0), (0.0, 0.5), (1.0, 1.5)],
+        &Pose::rest(),
+        tol,
+    );
+    let turned = |body: &AtRestBody<f64>, at: f64, axis: Vec3<f64>, by: f64| {
+        let motion = RigidMotion::rotation_about_axis(
+            Point3::new(at, 0.0, 1.0),
+            UnitVec3::squared(axis),
+            by,
+        )
+        .unwrap();
+        body.moved_by(&topo::Isometry::Proper(motion), tol).unwrap()
+    };
+    let balanced = turned(&brick, start, Vec3::unit_x(), core::f64::consts::FRAC_PI_4);
+    let shallow = turned(&balanced, 1.0 - run / 2.0, Vec3::unit_z(), turn);
+    for (what, brick) in [("along the edge", balanced), ("turned", shallow)] {
+        let both = topo::union(&brick, &block, tol)
+            .unwrap_or_else(|e| panic!("{what}: the union refused: {e:?}"));
+        let BooleanResult::Body(both) = both else {
+            panic!("{what}: the union is empty");
+        };
+        assert_eq!(both.body.solids().count(), 2, "{what}: they touch");
+        let cut = subtract(&round, &both.body, tol);
+        assert!(
+            matches!(
+                cut,
+                Err(BooleanError::Revert {
+                    operand: Operand::B,
+                    source: RevertError::CoincidentEdges { .. },
+                })
+            ),
+            "{what}: {:?}",
+            cut.map(|_| "built")
+        );
+    }
+}

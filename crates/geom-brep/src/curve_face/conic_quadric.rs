@@ -162,7 +162,7 @@
 use geom_core::{Band, Decide, Margin, Rounded, Sign};
 
 use super::circle_roots::{CircleRoots, DoorRefusal};
-use super::cross::Walked;
+use super::cross::{Walked, WindowOf};
 use crate::curve_pair::MeetFault;
 use crate::half_angle::half_angle_roots_past;
 use crate::half_angle::{HalfAngleFrame, HalfAngleRows, RootSlack, SubdivisionFrame};
@@ -327,7 +327,7 @@ pub fn conic_quadric_roots<T: crate::ScalarLanes>(
                 ..
             },
         ) => return Ok(Err(Unsettled::AtApex)),
-        Err(PoseRefusal::InBand { diag, .. }) => return Err(arm(diag)),
+        Err(PoseRefusal::InBand { diag, .. }) => return Err(arm(diag.reading())),
         Err(PoseRefusal::Meter { row, .. }) => return Ok(Err(Unsettled::Meter { row })),
         Err(PoseRefusal::Fault(what)) => return Err(ConicQuadricRefusal::Invariant(what)),
         // The reader's kernel limit: nothing decides whether the span
@@ -398,7 +398,7 @@ pub(super) fn conic_quadric_method<T: Decide>(
             ConicQuadricRead::FirstRootSlack,
             band,
         ) {
-            Ok(found) => Walked::found(match found {
+            Ok(found) => Walked::closed(match found {
                 Roots::Certified(found) => found.roots().to_vec(),
                 Roots::Miss | Roots::On(_) => Vec::new(),
             }),
@@ -411,7 +411,7 @@ pub(super) fn conic_quadric_method<T: Decide>(
                     windows: refused
                         .roots
                         .iter()
-                        .map(|&t| ((t - slack, t + slack), fault, None))
+                        .map(|&t| ((t - slack, t + slack), WindowOf::Stretch(fault)))
                         .collect(),
                 }
             }
@@ -654,7 +654,7 @@ pub(super) fn through_the_apex<T: Decide>(
             apex,
             band,
         ) {
-            Ok(found) => Walked::found(match found {
+            Ok(found) => Walked::closed(match found {
                 Roots::Certified(found) => found.roots().to_vec(),
                 Roots::Miss | Roots::On(_) => Vec::new(),
             }),

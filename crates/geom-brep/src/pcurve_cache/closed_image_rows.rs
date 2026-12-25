@@ -205,7 +205,11 @@ fn ended(got: &Result<(), CertifyError>) -> Ended {
     match got {
         Ok(()) => Ended::Certified,
         Err(CertifyError::StatedImageMissed { .. }) => Ended::Missed,
-        Err(CertifyError::StatedImageUnsettled) => Ended::Unsettled,
+        Err(CertifyError::Escalated {
+            check: CertCheck::StatedImage,
+            cause,
+            ..
+        }) if cause.edge_reach().above => Ended::Unsettled,
         Err(CertifyError::Escalated {
             check: CertCheck::StatedImage,
             ..
@@ -321,7 +325,7 @@ fn a_harmonic_bump_narrowed_toward_the_band_ends_by_its_height_interval() {
 /// line by at most `k·(1 − cos 0.05) ≈ k/800`, but its coefficients'
 /// bound reads `2k`. With `2k` past the band and `k/800` inside the zero,
 /// the reading shows neither a miss nor none
-/// ([`CertifyError::StatedImageUnsettled`]), and ends in the lever.
+/// (undecided from zero to the bound), and ends in the lever.
 #[test]
 fn a_bound_past_the_band_with_no_miss_located_is_the_lever() {
     let k = 100.0 * band().zero();
@@ -2021,12 +2025,17 @@ fn patch_holds(
     (u, v): ((f64, f64), (f64, f64)),
     b: geom_core::Band,
 ) -> usize {
+    use geom_core::spline::basis::basis_funs_in;
     use geom_core::test_support::RawEnds as _;
     let lifted = chart.fixture_at(geom_core::lift::Certified);
     let (ku, kv, _, coords) =
         super::patch::patch(super::patch::PatchClass::Enclosed, &lifted, (u, v), b)
             .unwrap_or_else(|e| panic!("{:?} over {u:?} {v:?}: {e:?}", chart.kind()));
     let nv = kv.control_count();
+    let held = |k: &geom_core::spline::KnotVector| {
+        geom_core::spline::Knots::from(k.clone()).fixture_at(geom_core::test_support::fixture)
+    };
+    let (hu, hv) = (held(&ku), held(&kv));
     let mut g = fuzz::start("enclosing_patch_holds");
     let mut outside = 0;
     let n = 400;
@@ -2038,8 +2047,8 @@ fn patch_holds(
             (u.0 + (u.1 - u.0) * f, v.1 - (v.1 - v.0) * f)
         };
         let (su, sv) = (ku.span_at(uu).unwrap(), kv.span_at(vv).unwrap());
-        let bu = geom_core::spline::basis::basis_funs(su, Interval::from_bounds(uu, uu));
-        let bv = geom_core::spline::basis::basis_funs(sv, Interval::from_bounds(vv, vv));
+        let bu = basis_funs_in(hu.span(su.index()).unwrap(), Interval::from_bounds(uu, uu));
+        let bv = basis_funs_in(hv.span(sv.index()).unwrap(), Interval::from_bounds(vv, vv));
         let (fu, fv) = (su.first_control(), sv.first_control());
         let mut at = [Interval::from_bounds(0.0, 0.0); 3];
         for (a, &nu) in bu.iter().enumerate() {
@@ -2538,4 +2547,27 @@ fn a_derived_circle_image_is_on_its_circle_where_its_azimuth_shows_most() {
         missed.is_empty(),
         "derived images off their circles: {missed:#?}"
     );
+}
+
+/// **A miss that the grid measured is the answer**, and no escalation of
+/// the bound stands on the record ahead of it: a drive reads a node's
+/// first escalation before its refusal, so one would split a leaf that the
+/// miss settles.
+#[test]
+fn a_measured_miss_leaves_no_escalation_ahead_of_it() {
+    let mut left = Vec::new();
+    for door in [F64, INTERVAL] {
+        let (got, run) = geom_core::k_stats::detached(|| door.harmonic(1e-3));
+        assert_eq!(ended(&got), Ended::Missed, "{}: {got:?}", door.name);
+        let r = run.recorded();
+        if !r.escalations.is_empty() {
+            let told: Vec<_> = r
+                .escalations
+                .iter()
+                .map(|e| (e.source.predicate, e.source.margin))
+                .collect();
+            left.push((door.name, told));
+        }
+    }
+    assert!(left.is_empty(), "a measured miss, behind {left:#?}");
 }

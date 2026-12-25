@@ -12,6 +12,7 @@
 
 use geom_core::bisect::{Budget, Exhausted, Step, bisect_within};
 use geom_core::k_stats::check_unlogged;
+use geom_core::work::{Allowed, Cap, Counted};
 use geom_core::{Band, Interval, Sign};
 
 use super::sweep::{CellRead, certified_metres, in_band};
@@ -22,6 +23,16 @@ use crate::ssi::exhaust::{SIDE_ENCLOSURE_REFUSED, SSI_MAX_CELLS};
 use crate::ssi::one_arc::side_readers;
 use crate::ssi::residual::ImplicitForm;
 use crate::ssi::{ChartAxis, SsiError};
+
+/// The most stretches the four sides are read in.
+// work-bound: cap — the section refuses as `SsiError::SectionSpent`
+const SIDE_STRETCHES: Cap = Cap::new(
+    &Counted {
+        name: "wall_side_stretches",
+        unit: "stretches of a wall's sides",
+    },
+    SSI_MAX_CELLS,
+);
 
 /// **The wall's four sides are past the band of the partner's `form`**,
 /// or the section is no certified empty. A side is cut into stretches
@@ -41,7 +52,7 @@ pub(super) fn past_the_band(
     let read = stretches(boxes, form, band).map_err(super::super::whole_reading_refused)?;
     read.into_iter()
         .find_map(|metres| in_band(metres, band))
-        .map_or(Ok(()), |why| Err(SectionError::Escalated(why)))
+        .map_or(Ok(()), |why| Err(SectionError::undecided_on(why)))
 }
 
 /// **What decides the sides**, each a floor in metres on the distance
@@ -59,8 +70,8 @@ pub(super) fn past_the_band(
 /// # Errors
 ///
 /// [`SsiError::UnsupportedCertificate`] where a side's composite or a
-/// reading of it does not certify, and [`SsiError::CellBudget`] past
-/// [`SSI_MAX_CELLS`] stretches.
+/// reading of it does not certify, and [`SsiError::SectionSpent`] past
+/// [`SIDE_STRETCHES`].
 fn stretches(
     boxes: &NurbsBoxes<'_, f64>,
     form: &ImplicitForm,
@@ -68,7 +79,7 @@ fn stretches(
 ) -> Result<Vec<Interval>, SsiError> {
     let wall = boxes.surface();
     let (ud, vd) = (wall.knot_values_u().domain(), wall.knot_values_v().domain());
-    let mut budget = Budget::new(SSI_MAX_CELLS);
+    let mut budget = Budget::new(Allowed::fixed(SIDE_STRETCHES).limit());
     let mut kept = Vec::new();
     for (side, reader) in SIDES.into_iter().zip(side_readers(boxes, form)) {
         let reader = reader.ok_or(SsiError::UnsupportedCertificate {
@@ -111,9 +122,9 @@ fn stretches(
             Ok(None) => {}
             Ok(Some(near)) => return near.map(|near| vec![near]),
             Err(Exhausted) => {
-                return Err(SsiError::CellBudget {
-                    budget: SSI_MAX_CELLS,
-                });
+                return Err(SsiError::SectionSpent(
+                    Allowed::fixed(SIDE_STRETCHES).ran_out(SIDE_STRETCHES.size()),
+                ));
             }
         }
     }

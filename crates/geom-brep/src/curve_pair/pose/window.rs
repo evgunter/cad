@@ -108,7 +108,7 @@ mod oracle;
 
 use crate::curve_pair::pose::EdgePairPose;
 use geom::PieceStep;
-use geom_core::bisect::Step;
+use geom_core::bisect::{Budget, Step, bisect_within};
 use geom_core::k_stats::decide;
 use geom_core::{Band, Decide, Margin, Point3, Rounded, Sign};
 
@@ -131,11 +131,24 @@ geom_core::decisions! {
         Width,
         /// A window's gap leaves it an arc.
         Ring,
+        /// The window holds no meeting but the found ones.
+        HoldsOnly,
     }
 }
 
 /// The most turns of a window or a ring a span is read over.
+///
+/// A window that spends it is not certified, and its root is polished as
+/// one with no meeting found.
+// work-bound: construction — the window is not certified, and its root is polished as one with no meeting found
 const MAX_TURNS: usize = 64;
+
+/// The most pieces one walk of a window reads: an arc's ([`Window::pieces`]),
+/// a piece's against `b`'s span, and a point's against it.
+///
+/// Spent, it picks the route that [`MAX_TURNS`] does.
+// work-bound: construction — as `MAX_TURNS`: the root is polished as one with no meeting found
+const WINDOW_PIECES: usize = 4096;
 
 /// What one window reads: the two conics, `a`'s span, `b`'s span,
 /// and `a`'s height along `b`'s axis ([`Conic::height_along`], read for
@@ -396,9 +409,12 @@ impl<T: Decide> Window<'_, T> {
     fn off_span(&self, q: Point3<T>, reach: T, z: T, band: Band) -> SpanRead {
         let row = PairWindowRead::OffSpan;
         let span = self.span_b;
-        let walked = span
-            .carrier()
-            .point_walk(q, span.params(), span.speed_sup(), |p| {
+        let walked = span.carrier().point_walk_within(
+            q,
+            span.params(),
+            span.speed_sup(),
+            WINDOW_PIECES,
+            |p| {
                 if positive(row, p.gap - p.reach - reach - z) {
                     return PieceStep::Settled;
                 }
@@ -411,7 +427,8 @@ impl<T: Decide> Window<'_, T> {
                     });
                 }
                 PieceStep::Halve
-            });
+            },
+        );
         match walked {
             Ok(None) => SpanRead::Off,
             Ok(Some(read)) => read,
@@ -491,7 +508,7 @@ impl<T: Decide> Window<'_, T> {
     fn piece_off_span(&self, (l, r): (T, T), z: T, band: Band) -> bool {
         let two = T::from_f64(2.0);
         let speed = self.a.speed_hi();
-        let walked = geom_core::bisect::bisect([(l, r)], |(pl, pr)| {
+        let walked = bisect_within([(l, r)], &mut Budget::new(WINDOW_PIECES), |(pl, pr)| {
             let mid = (pl + pr) / two;
             match self.off_span(self.a.point_at(mid), speed * (pr - pl) / two, z, band) {
                 SpanRead::Off => return Step::Settled,
@@ -521,7 +538,7 @@ impl<T: Decide> Window<'_, T> {
     {
         let speed = self.a.speed_hi();
         let mut out = Vec::new();
-        let walked = geom_core::bisect::bisect([(l, r)], |(pl, pr)| {
+        let walked = bisect_within([(l, r)], &mut Budget::new(WINDOW_PIECES), |(pl, pr)| {
             if let Some(read) = self.read((pl, pr), away, level, band) {
                 out.push(((pl, pr), read));
                 return Step::Settled;
@@ -550,6 +567,26 @@ impl<T: Decide> Window<'_, T> {
         positive(PairWindowRead::Ring, radius).then_some(radius)
     }
 
+    /// **[`Self::holds_only`], one answer on the record**
+    /// (`PairWindowRead::HoldsOnly`). It holds by what its pieces are shown to
+    /// be, so a piece that a longer reading settled, and how the arcs were
+    /// halved, are its route and leave nothing. Where it does not hold, the
+    /// root is polished instead, which a member it holds of does without: what
+    /// was left open stays.
+    pub(super) fn answers(&self, window: (T, T), joints: &[Joint<T>], band: Band) -> bool
+    where
+        T: geom::StoresFoot,
+    {
+        let holds = geom_core::k_stats::step(
+            "every piece of the window is shown clear or leaving a found meeting",
+            || self.holds_only(window, joints, band),
+            |holds| *holds,
+        );
+        let sign = if holds { Sign::Positive } else { Sign::Zero };
+        geom_core::k_stats::answered(PairWindowRead::HoldsOnly, sign);
+        holds
+    }
+
     /// **Whether the window `(lo, hi)` holds no meeting but the found
     /// `joints`**, none among them included (module docs). `false` where a
     /// reading cannot certify it: the root is then polished as with no
@@ -563,7 +600,7 @@ impl<T: Decide> Window<'_, T> {
     /// window's centre reduced there, up to the span's end: one or two on a
     /// span of at most a turn, wherever its parameters lie. A span longer
     /// than `MAX_TURNS` turns is not read (`false`).
-    pub(super) fn holds_only(&self, (lo, hi): (T, T), joints: &[Joint<T>], band: Band) -> bool
+    fn holds_only(&self, (lo, hi): (T, T), joints: &[Joint<T>], band: Band) -> bool
     where
         T: geom::StoresFoot,
     {
