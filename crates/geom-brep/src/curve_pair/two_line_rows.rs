@@ -326,24 +326,38 @@ fn two_long_edges_meet_at_their_corner_alone() {
 }
 
 /// **Two edges that leave one corner the same way run along the shorter**:
-/// the second folded back on the first, over a box of the corner. Red where
-/// the ends' meeting alone says there is no run.
+/// the second folded back on the first, over a box of the corner. A metre of
+/// fold is past the band on sight. One of `30 ε` over `± 12 ε` of the corner is
+/// left to its length: a run where the longer edge starts at the corner, and
+/// from its far end the box can hide the length, which refuses. Red where a corner says that there is no run whichever
+/// way the two leave it.
 #[test]
 fn an_edge_folded_back_at_a_corner_runs_along_the_other() {
     let band = Band::new(1e-9, 1e-8).unwrap();
-    fn fold<T: StoresFoot>(s: T, (one, two): (bool, bool)) -> [(T, T); 2] {
+    fn fold<T: StoresFoot>(s: T, back: f64, (one, two): (bool, bool)) -> [(T, T); 2] {
         let k = T::from_f64;
         let corner = k(2.0) + s;
         let turned = |(p, q): (T, T), back: bool| if back { (q, p) } else { (p, q) };
-        [turned((k(0.0), corner), one), turned((corner, k(1.0)), two)]
+        [
+            turned((k(0.0), corner), one),
+            turned((corner, k(2.0 - back)), two),
+        ]
     }
     for ways in WAYS {
-        for (angle, w) in [(0.0, 1e-7), (0.7, 1e-4), (2.1, 0.1)] {
-            let member = edges_told(angle, fold(0.3 * w, ways), band);
-            let boxed = edges_boxed(angle, |s| fold(s, ways), w, band);
-            for (told, ..) in member.into_iter().chain(boxed) {
+        for (angle, w, back) in [(0.7, 1e-4, 1.0), (0.0, 12e-9, 30e-9), (2.1, 12e-9, 30e-9)] {
+            for s in [-w, 0.3 * w] {
+                for (told, ..) in edges_told(angle, fold(s, back, ways), band) {
+                    let run = told.map(|(run, _)| run);
+                    assert_eq!(run, Some(true), "{s} at {angle}, {ways:?}");
+                }
+            }
+            let boxed = edges_boxed(angle, |s| fold(s, back, ways), w, band);
+            for (told, ..) in boxed {
                 let run = told.map(|(run, _)| run);
-                assert_eq!(run, Some(true), "± {w} at {angle}, {ways:?}");
+                assert_ne!(run, Some(false), "± {w} at {angle}, {ways:?}");
+                if back > 0.5 || ways.0 {
+                    assert_eq!(run, Some(true), "± {w} at {angle}, {ways:?}");
+                }
             }
         }
     }
@@ -373,8 +387,9 @@ fn two_edges_a_little_past_each_other_are_no_corner() {
 /// **No box says that two tilted lines share no run where a member says that
 /// they do**: a span `10.01 ε` long, tilted by `0.12` across another and within
 /// the zero of it, over a box of its end. Along itself it is past the
-/// escalation at some members, and along the other at none. Red where the
-/// length from above is not charged for how far the two lengths can part.
+/// escalation at some members, and along the other at none. Its length alone
+/// would say no run; the overlap's two ends, further apart than one meeting may
+/// hold, do not let it. Red where they are not asked.
 #[test]
 fn a_tilted_spans_two_lengths_part_no_box_from_its_members() {
     for band in bands() {

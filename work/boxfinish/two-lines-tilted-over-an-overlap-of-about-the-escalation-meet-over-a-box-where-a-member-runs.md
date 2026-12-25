@@ -94,5 +94,4 @@ alone on `Laid::length`, a box can be past the escalation along the second
 line at every member while `beside` left the first undecided. Nothing is then
 open, the pose is a crossing, and the caller reads "no run" with no doubt
 beside it. And `beside` has to leave a record where it passes over a reading
-that is open. The length from above is already charged for how far the two can
-part (`Laid::length`), which is what keeps a box's "no run" true there.
+that is open.

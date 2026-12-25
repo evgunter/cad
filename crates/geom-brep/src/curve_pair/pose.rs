@@ -2499,24 +2499,19 @@ impl<T: Decide> Laid<T> {
     /// line, and both are true of every member: over a box each measures from
     /// its own span's start, and a start that moves widens the one alone.
     ///
-    /// **Of two lines that tilt, one length is the longer**, and a member runs
-    /// by either. So the length from above is charged for how far the two can
-    /// part, or a box could say that no member runs by the shorter where one
-    /// does by the longer. Each end of the overlap is within the zero `ε` of
-    /// the other line ([`one_line`]). So where `s` is the sine between them, an
-    /// end put on the other line and back moves by `s·ε` at most, and a length
-    /// `x` along the one is `x·√(1 − s²)` along the other to within `2·s·ε`. The
-    /// two ends' distances differ by `s·x`, so that is `2·ε` at most, and the
-    /// lengths part by `4·s·ε` at most in all.
-    fn length(&self, band: Band) -> Length<T> {
+    /// **Of two lines that tilt, one length is the longer**, by up to 0.07 of
+    /// the zero over an overlap of the escalation, and a member can run by the
+    /// longer where the shorter is short of it. No box says "no run" there: that
+    /// stands only where one meeting holds both ends of the overlap at every
+    /// member ([`super::one_meeting_holds_one_end`], and `stretches` where two
+    /// do), and neither length is more than those ends' distance.
+    fn length(&self) -> Length<T> {
         let turned = self.turned();
-        let [u, v] = self.units.map(UnitVec3::get);
-        let parts = u.cross(v).norm() * T::from_f64(4.0 * band.zero());
         let [(x, m), (y, n)] = [(self.at, self.noise), (turned.at, turned.noise)]
             .map(|(at, noise)| (at.extent(), noise));
         Length {
             below: (x - m).max(y - n),
-            above: (x + m).min(y + n) + parts,
+            above: (x + m).min(y + n),
             reach: None,
         }
     }
@@ -2634,7 +2629,7 @@ fn line_line<T: Decide>(
             sense: sense(u1.get().dot(u2.get()), arm, band)?,
             overlap: Some(Overlap {
                 middle: middle(),
-                length: laid.length(band),
+                length: laid.length(),
             }),
         })
     };
