@@ -62,8 +62,8 @@ pub enum OnSpan<V> {
     /// face's trim. So this is the end's meeting with the *surface*. A
     /// reader that places meetings in a trimmed face owes the trim's
     /// reading over `run` before the meeting is the end vertex's there: a
-    /// face's boundary crossing the run leaves the end off the face and a
-    /// root in it.
+    /// face's boundary crossing the run parts the end from a root, one of
+    /// them in the face and the other off it.
     Joined {
         /// The end.
         end: SpanEnd,
@@ -185,11 +185,8 @@ pub(crate) enum Held<T> {
     /// The slack a conic's root was located to and not settled within
     /// the band ([`crate::half_angle::Located`]), held only where the root
     /// and both ends of its slack are one span end's meeting by their runs
-    /// ([`place_past`]). The storing door takes no slack: a reader that
-    /// stores a joined meeting's root (a face's trim reading the run's root
-    /// inside the face) is refused `StoreRefusal::Desync`, whose words name
-    /// another cause
-    /// (`work/splice/a-joined-meetings-searched-root-stored-by-a-face-reading-refuses-in-anothers-words.md`).
+    /// ([`place_past`]). The storing door takes no slack, and is asked for
+    /// none: such a root is its end's, and no reader stores it.
     Located(crate::half_angle::Located<T>),
 }
 
@@ -841,8 +838,7 @@ pub enum Each<R> {
     /// this is a crossing's usual reading (its bracket's ends are proved
     /// apart); at `f64`, a ring composite's shallow crossing (its band
     /// bracket, [`super::composite::Closing`]) and a line's cell the
-    /// search could not close on. A reader that reads the bracket whole
-    /// does so through [`Place::decide_bracket`].
+    /// search could not close on.
     Stretch,
 }
 
@@ -921,68 +917,6 @@ impl<T: Decide> Place<T> {
                 .map_or(Each::Stretch, |scalars| {
                     Each::Every(scalars.into_iter().map(read).collect())
                 }),
-        }
-    }
-
-    /// **A searched root's whole bracket, read at once**, for a reader
-    /// whose one reading holds every candidate between the bracket's two
-    /// ends (a reading of the stretch they bound, at `T`): `read` of the
-    /// ends, ascending. `None` for a solved root, which has no bracket.
-    pub fn decide_bracket<R: Selection>(&self, read: impl Fn((T, T)) -> R) -> Option<R> {
-        match self {
-            Self::Solved { .. } => None,
-            Self::Proposed(found) => Some(read(found.held.ends())),
-        }
-    }
-}
-
-/// **What every candidate of a place reads**, folded
-/// ([`Each::shared`]).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Shared<A, E> {
-    /// Every candidate read this one answer.
-    Agreed(A),
-    /// A candidate's reading refused: the first refusal, in the order the
-    /// scalars were read, whatever the others read.
-    Refused(E),
-    /// Every candidate read an answer, and they are not all one: each
-    /// distinct answer once, in the order first read.
-    Differ(Vec<A>),
-    /// No few scalars cover the candidates ([`Each::Stretch`]), or there
-    /// were none: no reading is every candidate's.
-    Stretch,
-}
-
-impl<R> Each<R> {
-    /// **The answer every candidate shares**, `answer` telling a reading
-    /// that answers (`Ok`) from one that refuses (`Err`): a root in
-    /// closed form answers at its one parameter, and a searched one
-    /// where every scalar of its bracket answers alike. A refusal at any
-    /// scalar is the place's; answers that differ, and a stretch, are
-    /// no answer, which the reader refuses over the candidates or reads
-    /// as its own class of reading
-    /// ([`crate::roots::Unsettled::Reach`]).
-    pub fn shared<A: PartialEq, E>(self, answer: impl Fn(R) -> Result<A, E>) -> Shared<A, E> {
-        let readings = match self {
-            Self::One(read) => vec![read],
-            Self::Every(reads) => reads,
-            Self::Stretch => return Shared::Stretch,
-        };
-        let mut answers: Vec<A> = Vec::new();
-        for read in readings {
-            match answer(read) {
-                Ok(a) => {
-                    if !answers.contains(&a) {
-                        answers.push(a);
-                    }
-                }
-                Err(refused) => return Shared::Refused(refused),
-            }
-        }
-        match answers.len() {
-            0 => Shared::Stretch,
-            1 => answers.pop().map_or(Shared::Stretch, Shared::Agreed),
-            _ => Shared::Differ(answers),
         }
     }
 }
