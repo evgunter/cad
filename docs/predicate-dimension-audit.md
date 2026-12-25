@@ -1991,7 +1991,8 @@ Flagged, NOT fixed here (dispositions):
   rounding, on a clamped spline within its domain, which `gone` lies in.
   Pinned by
   `edge_join::carry::the_carried_far_parameter_is_the_one_the_carrier_reads`
-  on a line, circle, ellipse, spiric and spline, forward and backward. F31's shape: a renaming between spellings of one value.
+  on a line, circle, ellipse, spiric and spline, forward and backward.
+  F31's shape: a renaming between spellings of one value.
   A closed join on a spline that does not carry ends in
   `JoinCarrierUnsupported` by its own arm.
 

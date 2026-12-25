@@ -83,9 +83,8 @@
 //! vertex or, as a section's chord does, runs on through it: the joined
 //! edge is the curve that is exact and that runs on to any far end. Where
 //! both carriers crease there, as two spline pieces meeting at a knot of
-//! full multiplicity do, the vertex
-//! is never joined, whatever arm their faces take: every face chart and
-//! edge carrier is C¹ by its knot structure strictly inside its cell
+//! full multiplicity do, the vertex is never joined, whatever arm their
+//! faces take: every face chart and edge carrier is C¹ by its knot structure strictly inside its cell
 //! (Ev's PR 5913 ruling), so it is the vertex the knot structure puts
 //! there. Whether an end lies on a crease is two parameters compared
 //! exactly ([`crease_read`]). It is decided as a crease or as none, which
