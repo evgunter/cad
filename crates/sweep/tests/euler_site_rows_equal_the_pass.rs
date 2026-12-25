@@ -318,7 +318,7 @@ fn meridian(
         let circle = Curve3::circle(c, axis, geom_core::Size::fixture(r), a / r);
         let end = circle.eval(theta);
         (
-            EdgeCurveSpec::arc_of_circle(circle, 0.0, theta).unwrap(),
+            EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(circle), 0.0, theta).unwrap(),
             end,
         )
     };

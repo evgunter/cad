@@ -10,7 +10,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::Tol;
-use topo::test_support::{CylFrame, cyl_wall_sheet};
+use topo::test_support::{CylFrame, cyl_wall_sheet, set_sheet_sense};
 use topo::{Body, FaceKey};
 
 /// These suites' spelling of the shared door: the frame and the two
@@ -31,6 +31,9 @@ pub(crate) fn wall_sheet(
 ) -> (Body<f64>, FaceKey) {
     let mut body = Body::<f64>::new();
     let face = cyl_wall_sheet(&mut body, frame, (u0, u1), (v0, v1), Tol::witness());
+    // The sense its loop is wound to: the wall is read in its chart.
+    let sense = geom_brep::FaceSense::AGAINST;
+    set_sheet_sense(&mut body, face, sense, Tol::witness());
     (body, face)
 }
 

@@ -296,9 +296,13 @@ fn split_collar() -> Body<f64> {
         .expect("the bore's lower rim");
     let pw = *c.get_point(c.get_vertex(w).unwrap().point).unwrap();
     let t0 = rim.param_near(pw, 0.0).unwrap();
-    let spec = geom_brep::EdgeCurveSpec::arc_of_circle(rim, t0, t0 + core::f64::consts::TAU)
-        .unwrap()
-        .at_rest_in_chart(skey, false);
+    let spec = geom_brep::EdgeCurveSpec::arc_of_circle(
+        geom_brep::StatedCurve::new(rim),
+        t0,
+        t0 + core::f64::consts::TAU,
+    )
+    .unwrap()
+    .at_rest_in_chart(skey, false);
     // `w`'s two visits in the bore's loop, one per side of the seam.
     let visits: Vec<_> = c
         .half_edges()
