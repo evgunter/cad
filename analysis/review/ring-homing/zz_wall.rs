@@ -29,7 +29,8 @@ fn wall(k: &str) -> Solid {
         _ => panic!("wall {k}"),
     }
 }
-fn tool(t: &str) -> Solid {
+fn tool(t: &str) -> Solid { let mut p = t.split('+'); let mut a = tool1(p.next().unwrap()); for q in p { a = op(BooleanOp::Union, &a, &tool1(q)).unwrap(); } a }
+fn tool1(t: &str) -> Solid {
     if let Some(v) = t.strip_prefix("w:") { let v: Vec<f64> = v.split(',').map(|x| x.parse().unwrap()).collect(); let at = |a: f64| { let (s, c) = a.to_radians().sin_cos(); (Point2::new(-3.0 * s, 3.0 * c), 0.0) };
         // sketch axes z, x: a point at azimuth a is (cos a, -sin a) in (x, z)
         return at_rest(&extruded(sketch_from_axes(Point3::new(0., v[2], 0.), Vec3::new(0., 0., 1.), Vec3::new(1., 0., 0.), tol()), vec![bulge_loop(vec![(Point2::new(0., 0.), 0.), at(v[1]), at(v[0])])], v[3] - v[2], tol()), tol()); }
@@ -82,5 +83,5 @@ fn sweep_walls() {
         let r = std::panic::catch_unwind(|| one(ls[i])).unwrap_or_else(|e| format!("holes=PANIC {}", e.downcast_ref::<String>().cloned().unwrap_or_default().chars().take(200).collect::<String>().replace('\n', " ")));
         use std::io::Write as _; writeln!(out.lock().unwrap(), "{} {r}", ls[i].split(';').next().unwrap()).unwrap();
     }).unwrap(); });
-    //ZZ
+    eprintln!("ZZ counts asked/agree/DIFFER/old silent/new silent/conflict/votes/thin/thin but in {:?}", topo::zz_counts());
 }

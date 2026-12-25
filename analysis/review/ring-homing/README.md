@@ -20,3 +20,11 @@ the tolerance of the seam, `pn` round pins (minutes each).
 For `5085f689f`: `bl` drilled balls less a short wedge with a side on the seam
 (built on main, refused there), `po` wedges over both poles, `pl` balls, tori and
 rods cut through (`genpole.py`), `k2` more splits; `instrument-5085f689f.patch`.
+
+For `745bbaeab`: `th` (`genth.py`) two slivers in one tool, a seam cut twice,
+hairs off the seam, slim wedges and poles; `mi` mirrored; `in` wedges over the
+poles with the seam in what is taken. `instrument-745bbaeab.patch` adds to `ZZ`
+the counts of the three thin arms (Out, In, both), and `NOTHIN`, `NOIN` and
+`FLIP`, which switch off the width reading, its In arm, and turn every path's
+answer round. In `cmpw.py` each scene counts its drilled wall as a result too;
+in `th` the expected volume of the 170 degree wedges is wrong.
