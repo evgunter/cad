@@ -2,23 +2,21 @@
 id: a-split-of-each-member-is-not-drawn
 kind: issue
 title: A split of each member of a family is drawn nowhere in the viewport, though its halves are bodies
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-25
 priority: P1
 cost: M
 ---
 
 Found by the review of PR 10530 in the app. A family `P` is split member by member (`SessionOp::EachMember`). Its halves evaluate and have the right volume, and the viewport says "Split is not drawn: … evaluated once per member". Main does the same. There the uncut family stays in the product, so something is still in view.
 
-**Cause.** A drawn body is addressed as a node and one body index. The kernel's `names::interrogate::family_output_body` answers a family of bodies by member, and refuses a family of splits: "a split's two halves are two ports, which one `(node, index)` address does not tell apart". The picks, the marks and the tessellation all use that address.
+**Settled.** A body of a family of splits is addressed `2·member + port`: the members in order, each its two halves in turn. The kernel holds that order in one place (`SplitHalf::member_body` and `of_member_body`, `crates/editor-core/src/names/role.rs`), and `FamilyResult::read_at` turns an index into a port and a place. The picks, the picture, the marks, the clearances and `Doc::read_of_body` ask it, and so does `viewer::world::half_body`.
 
-**What is there to build on.** `viewer::world` numbers such a body `2·member + port` (`world::half_body`), and `Covers`, `body_count`, `seat_read` and `seat_member` read it so. The kernel needs the same order in `family_output_body`, in the names' `EntityRef::body`, and wherever a body index is turned back into a member.
+- Each half is drawn, and is picked by its own index and in its own names (`picture_draws_bodies::a_split_of_each_member_is_drawn_and_picked_half_by_half`, through the viewport's index and its rays; `binder_split_halves::a_family_of_splits_draws_and_picks_each_half`).
+- The split takes each member's place in every list, as a cut does (`lists_keep_their_entries::each_member_cut_takes_the_familys_place`).
+- The two readers that the review named, `world::copy_source` and `nodes::spelled_body`, read a half by its member.
+- Two more read one so now: a group no longer lists a half that a feature took (`product_group::halves_of_a_family_with_one_taken_join_as_what_is_drawn`), and a picked half's face resolves in the panel, which the app showed and no row did.
+- A boolean seat reads a half picked on one member as that member's, `split.above[i]`, as it does any family's member (`combine_ops::a_pick_on_a_members_half_reads_that_half_of_that_member`).
 
-**Held back until then:** a split of each member takes no list entry over (`DocSession::each_member`, `crates/viewer/src/session.rs`), so that it does not take what is drawn out of the picture.
-
-**Closes when** the halves are drawn and picked, with a row that reads the viewport and not `Picture`, and the split takes each member's place as a cut does.
-
-**Two more readers of the body index**, for whoever draws it (the review of PR 10530):
-
-- `world::copy_source` answers a member's place in its family as `Source::body`, which `crates/viewer/src/marks.rs` then reads as `2·member + port`.
-- `nodes::spelled_body` names a half for bodies 0 and 1 alone. `world::half_at` is the inverse to ask.
+**Left**: a fillet, a chamfer or a shell of a picked half is refused, as it is for a split of one body (`a-blend-or-a-shell-of-one-half-of-a-split-is-refused`).

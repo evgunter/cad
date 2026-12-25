@@ -949,7 +949,6 @@ impl LoftRim {
 #[derive(
     Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
 )]
-#[serde(deny_unknown_fields)]
 pub enum PartEnd {
     /// Where the pieces do, at a vertex of every section it lies on.
     Vertex,
@@ -967,7 +966,6 @@ pub enum PartEnd {
 #[derive(
     Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
 )]
-#[serde(deny_unknown_fields)]
 pub enum LoftFacing {
     /// A straight side.
     Side(ProfileEdgeRef),
@@ -1023,7 +1021,8 @@ impl ProfileVertexRef {
     }
 
     /// The piece that starts here.
-    pub(crate) fn piece(&self) -> ProfileEdgeRef {
+    #[must_use]
+    pub fn piece(&self) -> ProfileEdgeRef {
         match self.clone() {
             Self::Piece { step, role, member } => ProfileEdgeRef::Piece { step, role, member },
             Self::Section { circle, role } => ProfileEdgeRef::Section { circle, role },
@@ -1127,6 +1126,25 @@ impl SplitHalf {
         SplitHalf::ALL
             .into_iter()
             .find(|half| half.output_body() == index)
+    }
+
+    /// **The output-body index of this half of member `member`** of a
+    /// split evaluated once per member (D10 `[repetition]`): the members
+    /// in index order, each its two halves in turn, so a split evaluated
+    /// once reads as its member 0 ([`Self::output_body`]). The one
+    /// definition of the order; [`Self::of_member_body`] is its inverse.
+    #[must_use]
+    pub fn member_body(self, member: u32) -> u32 {
+        member * 2 + self.output_body()
+    }
+
+    /// **Which member output body `index` of a split is a half of, and
+    /// which half**: the inverse of [`Self::member_body`].
+    #[must_use]
+    pub fn of_member_body(index: u32) -> (u32, SplitHalf) {
+        let half = SplitHalf::of_output_body(index % 2)
+            .unwrap_or_else(|| unreachable!("a remainder of two is a half"));
+        (index / 2, half)
     }
 }
 
