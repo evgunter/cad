@@ -128,6 +128,12 @@ The lists above are left too, on plain margins.
   tighten ε below the gap between the faces. Two equal nets with one vertex
   slid along them have no gap.
 
+## What is left, 2026-12-25
+
+PR 11066 took the plain margins at the top of this row. Left are the seven
+`Held` sites and `link`'s slack (the second PR), then `bound_or_identity`,
+`projected.rs`'s sectors and levers, and the sup stretch's table.
+
 ## Done when
 
 No caller takes a definite answer from the side that its bound does not
