@@ -61,7 +61,8 @@ fn passing(off: f64, s: f64) -> Curve3<f64> {
 /// own closed form, `s²t²/2r` off a wall and `t²/2r` off a sphere: a wall
 /// and a sphere of 1 cm, 1 m and 100 m, the line at slopes of `1e-3` to
 /// `0.7` off the wall's axis, each end `0.001ε` to `1000ε` off. A touch
-/// within `ε` of the surface all the way to both ends is neither's. An end
+/// within `ε` of the surface all the way to both ends is no meeting of its own:
+/// the span lies on the surface. An end
 /// in the band's gap (`1.1ε` and `9ε` off) owns no meeting (C5): the
 /// touch's run to it joins neither way, its place turns on that run, and
 /// the pose refuses.
@@ -77,7 +78,8 @@ fn passing(off: f64, s: f64) -> Curve3<f64> {
 fn a_touch_beside_an_end_on_the_surface_is_the_ends() {
     let eps = band().zero();
     let offs = [1e-3, 0.3, 0.9, 1.1, 9.0, 11.0, 1e3];
-    let (mut joined, mut inside, mut open, mut gapped, mut walked) = (0, 0, 0, 0, 0);
+    let (mut joined, mut inside, mut lying) = (0, 0, 0);
+    let (mut open, mut gapped, mut walked) = (0, 0, 0);
     let in_gap = |off: f64| off > 1.0 && off * eps <= band().escalate();
     for r in [0.01, 1.0, 100.0] {
         let walls = [1e-3, 1e-2, 1.75e-2, 3e-2, 5e-2, 0.1, 0.7].map(|s| (wall(r), s));
@@ -92,6 +94,15 @@ fn a_touch_beside_an_end_on_the_surface_is_the_ends() {
                     let label = format!("r {r}, slope {s}, ends {start}ε and {stop}ε off");
                     let gap_end = in_gap(start) || in_gap(stop);
                     walked += 1;
+                    if start < 1.0 && stop < 1.0 {
+                        let got = cross(&Span::new(&c, (-before, after)), &surface, band());
+                        assert!(
+                            matches!(&got, Ok(found) if matches!(found.pose, Pose::Lies(_))),
+                            "{label}: {got:?}"
+                        );
+                        lying += 1;
+                        continue;
+                    }
                     open += usize::from(!definite);
                     gapped += usize::from(definite && gap_end);
                     let found = match cross(&Span::new(&c, (-before, after)), &surface, band()) {
@@ -126,7 +137,7 @@ fn a_touch_beside_an_end_on_the_surface_is_the_ends() {
                     let owed = match (start < 1.0, stop < 1.0) {
                         (true, false) => Some(SpanEnd::Start),
                         (false, true) => Some(SpanEnd::Stop),
-                        (true, true) | (false, false) => None,
+                        _ => None,
                     };
                     match (owed, meeting.on_span) {
                         (Some(end), OnSpan::Joined { end: at, .. }) if at == end => joined += 1,
@@ -137,9 +148,9 @@ fn a_touch_beside_an_end_on_the_surface_is_the_ends() {
             }
         }
     }
-    assert_eq!(joined + inside + open + gapped, walked);
+    assert_eq!(joined + inside + lying + open + gapped, walked);
     assert!(4 * open < walked, "{open} of {walked} spans not looked at");
-    let each = walked / 6;
+    let each = walked / 20;
     assert!(
         joined > each && inside > each && gapped > each,
         "{joined} joined, {inside} inside, {gapped} refused at a gap end of {walked}"
@@ -406,62 +417,104 @@ fn a_lines_run_on_a_plane_is_off_at_either_end() {
     assert!(on(0.0, 0.5 * eps / rise));
 }
 
-/// **A crossing whose span hugs the surface to both its ends belongs to
-/// neither**, C5's rule: both its runs are on, so its chord to the near end
-/// places it.
+/// **A span that hugs the wall to both its ends lies on it, wherever its
+/// crossing stands** (C5):
 ///
-/// - A line `11ε` inside a unit wall at a slope of `1e-4`, its span from
-///   just before the crossing to `0.9ε` off: inside, the crossing standing
-///   past the escalation from its end.
-/// - A line crossing a unit wall at just under a hundredth of a radian, its span from
-///   `3ε` before the crossing to `0.9ε` off: the chord stands in the band's
-///   gap, and the reading refuses (and the stop, owed a meeting, with
-///   it). From `0.5ε` before it: the start's.
+/// - a line `11ε` inside a unit wall at a slope of `1e-4`, its span from
+///   just before the crossing to `0.9ε` off;
+/// - a line crossing a unit wall at just under a hundredth of a radian, its
+///   span from `0.5ε` and from `3ε` before the crossing to `0.9ε` off, whose
+///   chord to the near end is within `ε` and in the band's gap.
+///
+/// Red where the line's crossing of the whole wall excludes it.
 #[test]
-fn a_crossing_that_hugs_the_wall_to_both_ends_is_placed_by_its_chord() {
+fn a_span_that_hugs_the_wall_to_both_its_ends_lies_on_it() {
     let (eps, far) = (band().zero(), band().escalate());
-    let surface = wall(1.0);
-    let read = |depth: f64, s: f64, before: f64| {
+    let near = [(1e-3, 0.2, 0.5 * eps), (1e-3, 0.2, 3.0 * eps)];
+    for (depth, s, before) in [(11.0 * eps, 1e-4, (100.0 * far).max(1e-6))]
+        .into_iter()
+        .chain(near)
+    {
         let at = |h: f64| ((h + depth) * (2.0 + h - depth)).sqrt() / s;
         let c = passing(1.0 - depth, s);
-        cross(
-            &Span::new(&c, (at(0.0) - before, at(0.9 * eps))),
-            &surface,
-            band(),
-        )
+        let span = Span::new(&c, (at(0.0) - before, at(0.9 * eps)));
+        let got = cross(&span, &wall(1.0), band());
+        assert!(
+            matches!(&got, Ok(found) if matches!(found.pose, Pose::Lies(_)) && found.meetings.is_empty()),
+            "{depth:e} deep at {s}, from {before:e} before: {got:?}"
+        );
+    }
+}
+
+/// **A span on the surface from end to end lies in it on every pair of
+/// kinds** (C5): a line and a unit circle through a point of a plane, a wall,
+/// a sphere, a cone and a torus, at slopes of `1e-4` to `0.5` to it, over a
+/// span that stands `0.9ε` off at most, with the crossing in its middle, by
+/// its start, and just before it. The carrier crosses the surface there at
+/// that slope, and as soon as the span runs on to `30ε` off it does not lie.
+#[test]
+fn a_span_on_the_surface_from_end_to_end_lies_in_it_on_every_pair() {
+    let eps = band().zero();
+    let (o, n, u) = (frame().origin(), frame().axis(), frame().u_ref());
+    let v = n.cross(u);
+    let half = core::f64::consts::FRAC_1_SQRT_2;
+    let cone = Surface::Cone {
+        frame: frame(),
+        slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
     };
-    let place = |found: Result<super::Crossings<f64>, _>, label: &str| {
-        let found = found.unwrap_or_else(|refused: super::CrossRefusal<f64>| {
-            panic!("{label} refused: {:?}", refused.windows)
-        });
-        let [meeting] = found.meetings.as_slice() else {
-            panic!("{label}: one meeting, got {:?}", found.meetings);
-        };
-        meeting.on_span
+    let torus = Surface::Torus {
+        frame: frame(),
+        ring: geom::RingTorus::fixture(2.0, 0.7, Tol::witness()),
     };
-    let shallow = place(read(11.0 * eps, 1e-4, (100.0 * far).max(1e-6)), "shallow");
-    assert!(matches!(shallow, OnSpan::Inside), "{shallow:?}");
-    let near = place(read(1e-3, 0.2, 0.5 * eps), "near");
-    assert_eq!(near.end(), Some(SpanEnd::Start), "{near:?}");
-    let Err(refused) = read(1e-3, 0.2, 3.0 * eps) else {
-        panic!("a chord in the gap refuses");
-    };
-    // The crossing on its chord; the stop, decided on and held by no
-    // meeting, by `cross`'s end pass.
-    let on_chord = |why: &CrossWhy| format!("{why:?}").contains(crate::SpanRead::EndSide.key());
-    let owed = |why: &CrossWhy| {
-        matches!(why, CrossWhy::Method {
-            fault: crate::curve_pair::MeetFault::Unsettled(crate::roots::Unsettled::Meter { row }),
-            ..
-        } if *row == super::cross::CrossRead::EndOwed.erased())
-    };
-    assert!(
-        refused.windows.iter().any(|w| on_chord(&w.why))
-            && refused
-                .windows
-                .iter()
-                .all(|w| on_chord(&w.why) || owed(&w.why)),
-        "{:?}",
-        refused.windows
-    );
+    // A point of each, its normal there and a direction in it.
+    let on = [
+        (Surface::Plane { frame: frame() }, o + u * 0.3, n, u),
+        (wall(1.0), o + u + n * 0.4, u, (v + n * 0.5).normalize()),
+        (ball(1.0), o + u, u, (v + n * 0.5).normalize()),
+        (
+            cone,
+            o + (u + n) * 1.3,
+            (u - n) * half,
+            (v + u + n).normalize(),
+        ),
+        (torus, o + u * 2.7, u, (v + n).normalize()),
+    ];
+    let mut read = 0;
+    for (surface, p, normal, along) in on {
+        for slope in [0.5, 1e-1, 1e-2, 1e-3, 1e-4_f64] {
+            let dir = along * (1.0 - slope * slope).sqrt() + normal * slope;
+            let line = Curve3::line(p, UnitVec3::squared(dir));
+            let aside = dir.cross(normal).normalize();
+            let circle = Curve3::circle(
+                p + aside,
+                aside.cross(dir),
+                geom_core::Size::fixture(1.0),
+                -aside,
+            );
+            // `slope·s` off, and less than `3s²/2` more by what the two bend.
+            let reach = (0.4 * eps / slope).min((eps / 3.0).sqrt());
+            for c in [line, circle] {
+                for (from, to) in [(-1.0, 1.0), (-0.02, 1.0), (0.02, 1.0)] {
+                    let label = format!("{:?} at {slope}, {from} to {to}", surface.kind());
+                    let span = Span::new(&c, (from * reach, to * reach));
+                    let got = cross(&span, &surface, band());
+                    assert!(
+                        matches!(&got, Ok(found) if matches!(found.pose, Pose::Lies(_))),
+                        "{label}: {got:?}"
+                    );
+                    let past = 30.0 * eps / slope;
+                    if past < 0.05 * slope {
+                        let on = Span::new(&c, (from * reach, past));
+                        let got = cross(&on, &surface, band());
+                        assert!(
+                            !matches!(&got, Ok(found) if matches!(found.pose, Pose::Lies(_))),
+                            "{label}, on to {past:e}: {got:?}"
+                        );
+                    }
+                    read += 1;
+                }
+            }
+        }
+    }
+    assert_eq!(read, 150);
 }
