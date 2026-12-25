@@ -885,6 +885,7 @@ pub mod ellipse_torus;
 #[cfg(test)]
 mod end_gap_edge_rows;
 pub mod end_root;
+pub mod end_root_base;
 #[cfg(test)]
 mod end_rule_rows;
 #[cfg(test)]

@@ -92,6 +92,39 @@ geom_core::decisions! {
     }
 }
 
+/// REVIEW ONLY: 0 the head, 100 the merge base's door, else a mutant; env `REV_MUT`.
+pub static REV: std::sync::LazyLock<std::sync::atomic::AtomicU32> = std::sync::LazyLock::new(|| {
+    std::sync::atomic::AtomicU32::new(
+        std::env::var("REV_MUT").ok().and_then(|v| v.parse().ok()).unwrap_or(0),
+    )
+});
+fn rev(n: u32) -> bool {
+    REV.load(std::sync::atomic::Ordering::Relaxed) == n
+}
+
+fn by_base<T: Decide>(
+    carrier: &Curve3<T>,
+    span: (T, T),
+    end: SpanEnd,
+    surface: &Surface<T>,
+    band: Band,
+) -> Result<EndWindow<T>, EndRootRefusal> {
+    use super::end_root_base as b;
+    let e = match end {
+        SpanEnd::Start => b::SpanEnd::Start,
+        SpanEnd::End => b::SpanEnd::End,
+    };
+    b::end_window(carrier, span, e, surface, band)
+        .map(|w| EndWindow { at: w.at, whole: w.whole, order: w.order, pivot: w.pivot, spread: w.spread })
+        .map_err(|e| match e {
+            b::EndRootRefusal::NoLane => EndRootRefusal::NoLane,
+            b::EndRootRefusal::Order(d) => EndRootRefusal::Order(d),
+            b::EndRootRefusal::Spread(d) => EndRootRefusal::Spread(d),
+            b::EndRootRefusal::LiesOn => EndRootRefusal::LiesOn,
+            b::EndRootRefusal::Window(d) => EndRootRefusal::Window(d),
+        })
+}
+
 /// Which end of the span the root sits at.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SpanEnd {
@@ -350,7 +383,20 @@ pub fn end_window<T: Decide>(
     surface: &Surface<T>,
     band: Band,
 ) -> Result<EndWindow<T>, EndRootRefusal> {
-    let local = local(carrier, span, end).ok_or(EndRootRefusal::NoLane)?;
+    if rev(100) {
+        return by_base(carrier, span, end, surface, band);
+    }
+    let mut local = local(carrier, span, end).ok_or(EndRootRefusal::NoLane)?;
+    if rev(1) {
+        local.ran_to = match end {
+            SpanEnd::Start => span.1,
+            SpanEnd::End => span.0,
+        };
+    }
+    if rev(2) {
+        local.beyond = T::zero();
+    }
+    let local = local;
     let speed = local.speed(carrier).ok_or(EndRootRefusal::NoLane)?;
     let (n, g) = composite(surface, &local).ok_or(EndRootRefusal::NoLane)?;
     let n = n.0;
@@ -392,27 +438,39 @@ pub fn end_window<T: Decide>(
     };
     let (p, found) = match read(m) {
         Ok(found) => found,
-        Err(unfound) => (m + 1..n.len())
-            .find_map(|p| read(p).ok())
-            .ok_or_else(|| unfound.refused())?,
+        Err(unfound) => {
+            let next = (m + 1..n.len()).find_map(|p| read(p).ok());
+            match next {
+                Some(found) => {
+                    if rev(4) {
+                        let _ = unfound.refused();
+                    }
+                    found
+                }
+                None => return Err(unfound.refused()),
+            }
+        }
     };
-    let _ = found.clear.rests();
+    if !rev(3) {
+        let _ = found.clear.rests();
+    }
     let (far, t_other) = match end {
         SpanEnd::Start => (crate::curve_pair::SpanEnd::Stop, span.1),
         SpanEnd::End => (crate::curve_pair::SpanEnd::Start, span.0),
     };
     let whole_span = crate::curve_pair::Span::new(carrier, span);
-    let left = if found.halved {
-        whole_span.end_gap(found.at, far, crate::curve_pair::GapMeter::Within)
+    let left = if found.halved || rev(5) {
+        whole_span.end_gap(found.at, far, if rev(7) { crate::curve_pair::GapMeter::Clear } else { crate::curve_pair::GapMeter::Within })
     } else {
         Margin::metered_sup(local.beyond, whole_span.speed_sup())
     };
     let whole = match decide(EndRootRead::Whole, left, band) {
         Ok(sign) => sign != Sign::Positive,
+        Err(_) if rev(6) => false,
         Err(diag) => return Err(EndRootRefusal::Window(Some(diag.erased()))),
     };
     Ok(EndWindow {
-        at: if whole { t_other } else { found.at },
+        at: if whole && !rev(8) { t_other } else { found.at },
         whole,
         order: u32::try_from(m).unwrap_or(u32::MAX),
         pivot: u32::try_from(p).unwrap_or(u32::MAX),
