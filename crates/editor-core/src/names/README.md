@@ -320,10 +320,10 @@ lines.
   *sense*: where the crossed edge lies, on each side, against the closed
   body the face belongs to (`Enters`, `Leaves`, `Outside`, `Inside`). A
   side lying on the face counts as inside. The split's `CrossingVertex`
-  says the same against its half. Where a half is pinched at a touch, each
-  of its vertices there reads the edge against the material at that vertex.
-  So a bore's rim that the plane touches crosses the half's two cusps, in at
-  one and out at the other, as it would two points a hair apart.
+  says the same against its half. **A sense is read at the vertex**: where a
+  body holds one point as several vertices, each reads its own part of the
+  material. So a bore's rim that a split's plane touches enters the half at
+  one cusp and leaves it at the other.
 - **Where two or more lines meet, it is an `EdgeCrossing`** over all of
   them, each with its sense. Edges flush on one line are one line, their
   `Merged` set. At a union, a seam through the vertex is a line where

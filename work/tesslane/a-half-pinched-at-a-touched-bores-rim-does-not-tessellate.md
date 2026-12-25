@@ -33,7 +33,9 @@ its mesh is refused the same way.
 
 ## Why
 
-Not traced. At the touch, the plane's section of the bore's wall is tangent to
+The mesh refuses, and the body reads as sound: it validates, and the volumes of
+the two halves add up to the block's to 1e-4 at every pose of a through bore
+(3 bores, 5 leans, 3 azimuths). Which face refuses is not traced. At the touch, the plane's section of the bore's wall is tangent to
 the plane's line along the block's bottom. So the section face comes to two
 cusps at one vertex, between that line and the curve.
 

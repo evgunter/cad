@@ -278,9 +278,10 @@ fn at_the_foot(ev: &Evaluation<f64>, split: RecipeNodeId, side: SplitHalf) -> Ve
 /// at two cusps of the half that holds it**: the half is pinched there, and
 /// the rim runs whole from one cusp round to the other, so each holds one
 /// side of the touch and the two names differ. The other half touches the
-/// rim from outside, at one vertex. *Breaks if* a rim joined back whole from
-/// cusp to cusp is not read at its ends, or the touch is confirmed by one
-/// vertex alone.
+/// rim from outside, at one vertex. The cusps' names are those of the two
+/// crossings where the plane stands a little further in. *Breaks if* a rim
+/// joined back whole from cusp to cusp is not read at its ends, or against
+/// the rim's way, or the touch is confirmed by one vertex alone.
 #[test]
 fn a_touch_on_a_bores_rim_is_two_cusps_with_a_name_each() {
     for rim in RIMS {
@@ -304,6 +305,15 @@ fn a_touch_on_a_bores_rim_is_two_cusps_with_a_name_each() {
             assert_ne!(one, other, "{at}: the rim enters by one face at each");
             let outside = at_the_foot(&ev, split, SplitHalf::Above);
             assert_eq!(outside, [(Sense::Outside, 1)], "{at}");
+            if lean != 0.7 {
+                continue;
+            }
+            let doc = ProfileDoc::empty_derived("a_bore_touched", Tol::witness());
+            let (doc, block) = bored(doc, rim);
+            let (doc, further_in) = split_at_the_touch(doc, block, 0.95, [lean, azimuth]);
+            let ev = run(&doc, further_in);
+            let crossings = at_the_foot(&ev, further_in, SplitHalf::Below);
+            assert_eq!(cusps, crossings, "{at}, beside a plane further in");
         }
     }
 }
