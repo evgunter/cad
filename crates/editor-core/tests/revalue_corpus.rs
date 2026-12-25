@@ -1003,17 +1003,19 @@ fn holds_until_parting(
 /// loop's turn: one for each loop tier 3 asks it of, and a second for each
 /// that runs clockwise (`topo`'s `loop_winding::turn`). One decision is
 /// whether the plate, whose holes are arcs, leans
-/// (`sweep::ExtrusionRead::Obliquity`).
+/// (`sweep::ExtrusionRead::Obliquity`). Of a crease between two analytic
+/// faces, two are whether the faces close at each of its ends, read aside
+/// (`geom_brep::ContactRead::Touch`; `geom_brep::CreaseCloses`).
 #[test]
 fn revalue_plate_param_apart_to_its_parting() {
     holds_until_parting(
         "plate_param",
-        [3986, 7298, 2522, 2648],
+        [4138, 7578, 2522, 2648],
         (
             PerRow {
-                at_1e6: 2796,
-                at_1e9: 2814,
-                at_least: 2803,
+                at_1e6: 2948,
+                at_1e9: 2966,
+                at_least: 2955,
             },
             &[(
                 "F73",
@@ -1047,17 +1049,18 @@ fn revalue_plate_param_apart_to_its_parting() {
 /// merge is off the record, which goes on in step past it to where one build
 /// asks for a chart incidence and the other does not. One of the decisions
 /// in step is whether the boss, whose profile is a circle, leans
-/// (`sweep::ExtrusionRead::Obliquity`).
+/// (`sweep::ExtrusionRead::Obliquity`), and two of each crease are whether
+/// its faces close at its ends ([`revalue_plate_param_apart_to_its_parting`]).
 #[test]
 fn revalue_boss_union_apart_to_its_parting() {
     holds_until_parting(
         "boss_union",
-        [2524, 3926, 2970, 4696],
+        [2596, 4070, 2970, 4696],
         (
             PerRow {
-                at_1e6: 1699,
-                at_1e9: 1694,
-                at_least: 1726,
+                at_1e6: 1771,
+                at_1e9: 1766,
+                at_least: 1798,
             },
             &[(
                 "F54",
