@@ -5383,8 +5383,8 @@ mod seam_rows {
             frame: geom::Frame::new(ORIGIN - out * radius, Vec3::new(1.0, 0.0, 0.0), out),
             radius: geom::Radius::fixture(radius, Tol::witness()),
         }
-        .fixture_at(boxed);
-        let ground = plane(Vec3::new(0.0, 0.0, 1.0)).fixture_at(boxed);
+        .fixture_at(geom_core::lift::Stated(boxed));
+        let ground = plane(Vec3::new(0.0, 0.0, 1.0)).fixture_at(geom_core::lift::Stated(boxed));
         assert_eq!(
             refused([SeamFace::Analytic(&tube), SeamFace::Analytic(&ground)]),
             (crate::LeverRung::Reading, true, true),
