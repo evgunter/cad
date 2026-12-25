@@ -321,3 +321,7 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 - **PR 10891's review: APPROVE-WITH-FIXES.** Fourteen of the fifteen sites held against every draw, and `f64` answers were the same as the base's over 120,000 points and 1,200 Booleans. The fifteenth is `group_nappe`, cured apart. The one MAJOR is about the rows: at four sites (the solid pre-pass, a region's boundary, `off_face`, `crescent`) a planted fault that drops an undecided reading stays green, because the row reads the site through a larger question or never draws the undecided case. Rows and faults: `attempts/review-ladder-sites`.
 - **The class, for the later groups of this unit: a site's row must be red under a fault planted at that site**, and not only under a broken door.
 - PR 10525's pocket count is stale and no loss: 15 leaves over 0.161 of the box, against main's 18 over 0.113.
+
+2026-12-25, 01:05Z
+
+- **PR 10503 frozen at f0b9040738, and its fix pass under a single full review** beside its last slow rows. Fast sets green there: geom-core and topo 8,239, sweep 3,124, editor-core 3,627, and every tilted-cut row. The orchestrator's four points are in it.
