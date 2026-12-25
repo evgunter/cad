@@ -624,7 +624,7 @@ fn the_pairs_that_make_a_finer_pose_are_these() {
     let mut made = Vec::new();
     for &held in poses {
         for &by in poses {
-            let reads = [held, by].map(|kind| RoleRead::<K>::plain(kind));
+            let reads = [held, by].map(RoleRead::<K>::plain);
             let finer: Option<PoseDef<K, ()>> =
                 finer_pose(&reads[0], &reads[1], |read| Some(read.read));
             if let Some(def) = finer {

@@ -812,7 +812,6 @@ pub fn finer_mate<P>(
     let side = |held: &RoleRead<Operand>, by: &RoleRead<Operand>| {
         let made = Operand::Pose(Box::new(finer_pose(held, by, kind)?));
         let of = super::pin::operand_kind(doc, &made);
-        // A frame through an axis and a point states its kind.
         Some((RoleRead::plain(made), of?))
     };
     let (on, of) = side(&held.on, &by.on)?;
