@@ -34,8 +34,8 @@
 //!
 //! **A trial is beside the document's runs, and none of them**
 //! ([`RunOf::Trial`]). It takes what they made and they take what it made.
-//! But it is never the newest, so it moves nothing of the states above; and
-//! it has a place of its own among a node's versions, so that no run of the
+//! But it is no state, and its end is none, so it moves nothing of the above;
+//! and it has a place of its own among a node's versions, so that no run of the
 //! document waits for one. What the last trials used stays ([`TRIED`] of
 //! them) until a run that began after them has come to its own end: until
 //! then the act can be pressed.
@@ -47,7 +47,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 /// runs: the newest, and one that it replaced. A trial's may be one more.
 const AT_ONCE: usize = 2;
 
-/// How many committed states are held beside the newest run's. A state can
+/// How many committed states are held before the last one's. A state can
 /// be the whole document over, where an edit moves everything. So fewer in a
 /// browser's page, which has 4 GB of addresses at the most and ends where
 /// the browser gives it no more.
@@ -113,8 +113,7 @@ struct Store<N, K, V> {
     made: u64,
     /// How many runs there were, trials too: each has the next number.
     runs: u64,
-    /// The document's newest run, and its newest that came to its own end.
-    newest: u64,
+    /// The document's newest that came to its own end.
     ended: u64,
     /// The versions that each run has used that still goes, and each
     /// committed one that came to its own end and stays.
@@ -140,7 +139,6 @@ impl<N, K, V> Default for Versions<N, K, V> {
             nodes: BTreeMap::new(),
             made: 0,
             runs: 0,
-            newest: 0,
             ended: 0,
             going: BTreeMap::new(),
             states: BTreeMap::new(),
@@ -194,14 +192,11 @@ impl<N: Ord + Clone, K: Eq, V> Versions<N, K, V> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Begins a run, which is from now on the newest, but for a trial.
+    /// Begins a run, of `state`.
     pub(crate) fn run(&self, state: RunOf) -> Run<N, K, V> {
         let mut store = self.lock();
         store.runs += 1;
         let at = store.runs;
-        if state != RunOf::Trial {
-            store.newest = at;
-        }
         store.going.insert(at, BTreeSet::new());
         Run {
             versions: self.clone(),
@@ -238,11 +233,7 @@ impl<N: Ord, K: Eq, V> Store<N, K, V> {
             self.states.retain(|_, theirs| *theirs != used);
             self.states.insert(at, used);
         }
-        // The state of the newest run is beside those before it.
-        let of_newest = usize::from(self.states.contains_key(&self.newest));
-        // Those before a newest run that still goes stay until it ends.
-        let to_come = usize::from(of_newest == 0 && self.ended < self.newest);
-        while self.states.len() > BEFORE + of_newest + to_come {
+        while self.states.len() > BEFORE + 1 {
             self.states.pop_first();
         }
     }
@@ -692,20 +683,24 @@ mod kept_tests {
         }
     }
 
-    /// **A run that changed nothing takes its own state's place**: a folder
-    /// read again twice, or a gesture begun and let go, and then an undo runs
-    /// nothing. Red if the shown state again counts as one more.
+    /// **A run that changed nothing takes its own state's place**, and a
+    /// gesture that is let go takes none: a folder is read again twice, a drag
+    /// begins and is given up, and then the undos run nothing. Red if the shown
+    /// state again, or a preview, pushes a state out.
     #[test]
     fn a_run_that_changed_nothing_pushes_no_state_out() {
-        for again in [RunOf::Committed, RunOf::Preview] {
-            let kept = Results::default();
-            for key in 0..=1 {
-                assert!(whole(&kept, RunOf::Committed, key));
-            }
-            for _ in 0..3 {
-                assert!(!whole(&kept, again, 1), "the same again");
-            }
-            assert!(!whole(&kept, RunOf::Committed, 0), "undone");
+        let kept = Results::default();
+        let last = u32::try_from(BEFORE).unwrap();
+        for key in 0..=last {
+            assert!(whole(&kept, RunOf::Committed, key));
+        }
+        for again in [RunOf::Committed, RunOf::Committed, RunOf::Preview] {
+            assert!(!whole(&kept, again, last), "the same again");
+        }
+        assert!(whole(&kept, RunOf::Preview, 100), "a drag");
+        assert!(!whole(&kept, RunOf::Committed, last), "let go");
+        for key in (0..last).rev() {
+            assert!(!whole(&kept, RunOf::Committed, key), "undone to {key}");
         }
     }
 
@@ -777,7 +772,7 @@ mod kept_tests {
 
     /// **What a trial made serves the press, and until then moves nothing**:
     /// with several acts tried, any is pressed for nothing, and an undo after
-    /// them makes nothing. Red if a trial is the newest run or a state, or if
+    /// them makes nothing. Red if a trial is a state, or its end one, or if
     /// what it made goes with it.
     #[test]
     fn a_tried_act_is_pressed_for_nothing_and_a_trial_moves_nothing() {
@@ -956,8 +951,7 @@ mod kept_tests {
                         states.retain(|_, used| *used != one.used);
                         states.insert(at, one.used.clone());
                     }
-                    let beside = usize::from(states.contains_key(&newest) || ended < newest);
-                    while states.len() > BEFORE + beside {
+                    while states.len() > BEFORE + 1 {
                         states.pop_first();
                     }
                     one.run.finish();
