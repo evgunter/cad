@@ -293,18 +293,46 @@ not a re-baseline to a pass.
 
 **2026-12-24 (tracker clean-up):** Of the rows this one cites, `a-stand-in-plan-refusal-is-unreachable` is now in `the-f64-appliers-poison-where-the-projective-arm-refuses-typed`, `a-miss-in-clip-to-answers-its-input-rather-than-poison` in `sym-interval-takes-clip-to-as-the-identity`, and `the-three-span-row-is-blind-to-an-unsound-end-clip` in `the-fit-rows-check-an-f64-chain-inside-an-enclosure-with-slack`.
 
+## 2026-12-25: what it stops, and today's counts (from LATHE)
+
+**No drive over a loft with an arc section runs at all**, whether or not its
+box touches the arc. The weight `cos(Δ/2)` is an enclosure at `Interval` by
+rounding alone, so `Net`'s door refuses it (`SplineError::CarrierWeightNotAPoint`,
+`weight_channel` in `crates/geom/src/net.rs`; the weight is made in
+`crates/sweep/src/skin.rs`). `an_arc_loft_refuses_the_root_under_a_box_elsewhere`
+(`crates/editor-core/tests/e6_drive_over_a_loft_at_interval.rs`) pins it.
+
+`scripts/gates/knots-f64-interim.counts` at `86366678bd`, knots and weights
+together, tests included: 673 (726 in October) in 43 holders (44).
+
+**Readers of the weights alone are few in `src`**, by grep and not studied:
+
+- geom-brep: `pcurve_cache.rs` (twin net, image and chart weights, the
+  shared-row test), `nurbs_iso.rs`, `carrier_net.rs`, `patch_carrier.rs`,
+  `ssi/boundary.rs`, `ssi/certify.rs`;
+- topo: `offset_derive.rs`, `props/quad_lane.rs`; sweep: `skin.rs`;
+- geom: `curves/nurbs.rs`, `surfaces/nurbs.rs`; geom-core:
+  `spline/plan_inputs.rs`.
+
+So a slice that lifts the door for the weights and leaves the knots points
+may be all that a loft of arcs needs, where its walls' knots are points. Not
+checked: whether the door can be lifted for one without the other. LATHE
+looks into that.
+
+
 ## What a loft's walls will ask of it (2026-12-25, from LATHE)
 
 `sweep::skin::one_weight` writes a wall's sections over one weight, the
 product of their distinct weights. A section finds its own weights by being
 the one that has them (`firsts_with`), so a wide weight takes the form a point
 has. Two sections of one angle are one weight only where the two are known to
-be one number, which two equal brackets are not. Over a box they count as two:
+be one number. At `Sym` they are where they are one symbol, however wide. At
+plain `Interval` two equal brackets are not, and count as two:
 
 - Under the degree limit the surface is the same, at a degree two higher.
 - **At the limit (`EXACT_WALL_DEGREE`) it is not.** A loft whose equal angles
-  keep it under the limit at a point can pass it over a box, and past it a
-  wall is another surface. Then the box does not enclose the point's loft.
-  Whoever lets a carrier hold wide weights has to settle this first: the
-  limit counted off which angles the author wrote as one, or no exact form at
-  a box past it.
+  keep it under the limit at a point can pass it at plain `Interval`, and past
+  it a wall is another surface. Then the box does not enclose the point's
+  loft. The same where two symbols that differ meet at one value: at that
+  value alone the point's loft has one angle fewer. Whoever lets a carrier
+  hold wide weights has to settle this first.

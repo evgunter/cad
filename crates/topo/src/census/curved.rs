@@ -25,6 +25,7 @@
 //! takes its whole stretch, so the in-band points about a vertex event
 //! are no meeting of their own.
 
+use crate::straight_edge::CarrierRead;
 use geom::Curve3;
 use geom_brep::curve_pair::{
     Hit, MeetFault, MeetKind, MeetRefusal, MeetUnread, Meeting, MeetingKind, Meetings, Span,
@@ -135,7 +136,10 @@ fn read<T: Decide>(
         refuse(edge, crate::validate::EdgeTangentUnread::NoCurve, errors);
         return None;
     };
-    let (carrier, span) = crate::straight_edge::carrier_read(body, edge, curve);
+    let CarrierRead {
+        curve: carrier,
+        params: span,
+    } = crate::straight_edge::carrier_read(body, edge, curve);
     let hi = geom::carrier_speed::speed_sup(&carrier);
     // The floor over the span itself: a conic's speed about the span,
     // never below its global floor, so a short arc on a steep ellipse's
@@ -176,9 +180,10 @@ pub(super) fn may_rest_on<T: geom::StoresFoot>(
     let Some(curve) = body.edge(e).and_then(crate::live::EdgeView::certified) else {
         return true;
     };
-    let (carrier, (t0, t1)) = crate::straight_edge::carrier_read(body, e, curve);
+    let read = crate::straight_edge::carrier_read(body, e, curve);
+    let (t0, t1) = read.params;
     !matches!(
-        Span::new(&carrier, (t0, t1)).contact(q, geom::mid_param(t0, t1), band),
+        read.span().contact(q, geom::mid_param(t0, t1), band),
         Ok(None)
     )
 }
@@ -255,7 +260,10 @@ pub(super) fn tangent_on_interior<T: geom::StoresFoot>(
         .edge(e)
         .and_then(crate::live::EdgeView::certified)
         .and_then(|curve| {
-            let (carrier, span) = crate::straight_edge::carrier_read(body, e, curve);
+            let CarrierRead {
+                curve: carrier,
+                params: span,
+            } = crate::straight_edge::carrier_read(body, e, curve);
             super::edge_halves(body, e, (&carrier, span), t, q)
         });
     Some(halves.map(|halves| (geom_core::UnitVec3::squared(dir), halves)))
@@ -1078,7 +1086,7 @@ fn meetings_of<T: geom::StoresFoot>(
     band: Band,
     errors: &mut Vec<ValidationError>,
 ) -> Option<(Vec<Interior<T>>, bool)> {
-    // A shared run's witness first, then the meetings beside it, which
+    // A shared run's points first, then the meetings beside it, which
     // are points and no overlap.
     let all = |points: &[Meeting<T>], beside: &[Meeting<T>], shared: Option<_>| {
         let run = points.iter().map(|m| (m, shared.is_some()));

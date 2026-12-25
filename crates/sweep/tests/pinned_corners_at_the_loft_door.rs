@@ -442,13 +442,12 @@ fn a_tilted_d_whose_arc_rows_step_back_builds_with_its_rim_ended_where_its_wall_
 
 /// **A tilted D whose crease turns between a vertex and its first
 /// station ends that edge there.** The D of the row above at θ 0.7,
-/// h 0.1, arc side down. The quarter of its base arc leaving the D's
-/// corner at `(0, −1)` reads one crease at every one of its stations and
-/// the other turn at the corner, so no station sees where it turns; the
-/// other quarter, from the crown to `(0, 1)`, hides the turn by the D's
-/// other corner. The contact reader reads each quarter whole (its row
-/// against the base plane, C7), so each is parted at the turn the
-/// stations miss, into a convex piece at the corner and a concave one.
+/// h 0.1, arc side down. Its base arc, one edge of one wall, reads one
+/// crease at every one of its stations and the other turn at both its
+/// corners, so no station sees where it turns. The contact reader reads the
+/// arc whole (its row against the base plane, C7), so it is parted at the
+/// two turns the stations miss, into a convex piece at each corner and a
+/// concave one between them.
 #[test]
 fn a_tilted_d_with_a_crease_hidden_between_stations_ends_that_edge_there() {
     let tol = Tol::witness();
@@ -477,8 +476,8 @@ fn a_tilted_d_with_a_crease_hidden_between_stations_ends_that_edge_there() {
         .collect();
     assert_eq!(
         ways,
-        [vec![Concave], vec![Convex], vec![]],
-        "each quarter as the loop is walked, and the straight side"
+        [vec![Concave, Convex], vec![]],
+        "the arc as the loop is walked, and the straight side"
     );
 }
 

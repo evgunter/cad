@@ -361,8 +361,9 @@ pub trait SpanLocate: sealed::Sealed + Real {
     }
 
     /// **Whether `other` is this value in every channel**: one point on
-    /// the value channel ([`SpanLocate::same_structure`]) and, at a
-    /// wrapper, one derivative or one symbol beside it. An exact form that
+    /// the value channel ([`SpanLocate::same_structure`]) and, at a dual,
+    /// one derivative beside it. At `Sym` it is one symbol, which is one real
+    /// whatever its bracket's width. An exact form that
     /// two values share only while they are equal is read here: where they
     /// agree at a point and part as a parameter moves, the shared form
     /// holds the value and not the derivative, so `false` sends its caller

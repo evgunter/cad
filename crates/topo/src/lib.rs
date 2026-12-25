@@ -277,6 +277,7 @@ pub mod instance;
 #[cfg(test)]
 pub(crate) mod iso;
 pub mod joint;
+pub(crate) mod kept_reading;
 mod lean;
 pub(crate) mod line_runs;
 pub(crate) mod lineage;
@@ -864,6 +865,7 @@ pub mod test_support {
     };
     #[cfg(feature = "test-support")]
     pub use crate::test_support_fixtures::restate_geometry;
+    pub use crate::test_support_fixtures::seamless_cone_band_on;
     pub use crate::test_support_fixtures::{
         CubeOps, CylFrame, CylKey, FaceGeometry, HINGED_ALONG_B, NullStrutListing, Prism, PrismOps,
         RingFaceOps, StraddleSeat, arc_chain_over_the_jump, assert_every_chord_named_by_the_fence,
@@ -1958,8 +1960,8 @@ pub use sweep_trace::SweepPairs;
 pub use chart::{Chart, ChartKind};
 pub use chart_iso::{TravKind, iso_side_starts, mid_azimuth, traversal_kind};
 pub use chart_region::{
-    CarrierPremise, ChartOverlap, ChartRegionError, RegionLane, RegionLaneOf, WITNESS_CELL_CAP,
-    WITNESS_SEGMENT_CAP, chart_region_overlap, glued_pair_overlap,
+    CarrierPremise, ChartOverlap, ChartRegionError, RegionLane, RegionLaneOf, SeamChannel,
+    WITNESS_CELL_CAP, WITNESS_SEGMENT_CAP, chart_region_overlap, glued_pair_overlap,
 };
 pub use clearance::{ClearanceLane, ClearanceLaneOf};
 pub use coincidence::{

@@ -23,6 +23,10 @@ Both pass at f2a51e8cb0 (the merge's first parent) and fail at f243c72b6e. Both 
 
 PR 9677 states each strut and interior line rim as a shared row. Its edge certificate, or the pcurve mint's new shared-row schedule (`nurbs_iso_derive`, `crates/topo/src/pcurves/mint.rs`), plausibly reads a neighbouring arc rim's image checks a second time. Which read is new is not traced.
 
+## The first row stops elsewhere since PR 11061
+
+At main bd8aaf0daa the pinned row `a_lofted_arc_wall_is_a_function_of_the_sections_bulge` fails its pin: it stops at the assertion before the pinned one, every bulge-dependent rim theorem read `(build 1, winding 0)`. The loop-winding walk's iso-boundary margins are now a gap times the wall's stretch as a bound (`stretch_ends`), one number with no bulge in it, so the row's filter (`revalue` with no parameter is `None`) keeps none of them. What the row counts is no longer in the walk, so it needs another count rather than another pin. (Found by LATHE's loft-exact-wall lane, 2026-12-25, on main and on its branch alike.)
+
 ## Fix
 
 Find the new reads. If a shared row's certificate re-derives a check that another reader of the same rim already certified, read it once, as the sheath's history asks ("the rim is certified once, in the reader"). Then lift the two pins, whose counts are still 1 extra and 52. If the reads are the shared row's own and cannot be shared, say so on the two rows and close this.

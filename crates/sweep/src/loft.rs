@@ -1644,8 +1644,8 @@ impl crate::swept::TurnKept for SlabEnds {
 }
 
 /// What that sweep minted between its ends, in stacking order: each slab's
-/// wall, its strut (`None` where the slab pins the loop's vertex) and each
-/// interior section's rim.
+/// wall, its strut (`None` where the slab pins the loop's vertex) and the
+/// rim on each section slabs meet at, the two caps' the first and the last.
 struct SlabTurn {
     walls: Vec<FaceKey>,
     struts: Vec<Option<EdgeKey>>,
@@ -1856,7 +1856,7 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
         let mut stack = SlabTurn {
             walls: Vec::with_capacity(slabs),
             struts: Vec::with_capacity(slabs),
-            rims: Vec::with_capacity(slabs),
+            rims: vec![top.edge],
         };
         let (mut wall, mut minus) = (top.face, top.he_minus);
         let mut in_wall = top.he_plus;
@@ -1888,9 +1888,7 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
                 below(s),
                 tol,
             )?;
-            if s > 0 {
-                stack.rims.push(rim.edge);
-            }
+            stack.rims.push(rim.edge);
             (wall, minus, in_wall) = (rim.face, rim.he_minus, rim.he_plus);
         }
         stack.walls.reverse();
@@ -1933,8 +1931,10 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
     let mut rims: Vec<Vec<Vec<Option<EdgeKey>>>> = Vec::with_capacity(bases.len());
     for (li, base) in bases.iter().enumerate() {
         if let Some(turn) = early[li].take() {
-            let below = |(s, rim)| (rim, li, 0, s);
-            section_rims.extend(turn.rims.into_iter().enumerate().map(below));
+            let below = |(s, &rim)| (rim, li, 0, s);
+            let interior = &turn.rims[1..slabs];
+            section_rims.extend(interior.iter().enumerate().map(below));
+            rims.push(vec![turn.rims.into_iter().map(Some).collect()]);
             side_faces.push(vec![turn.walls.into_iter().map(Some).collect()]);
             seam_edges.push(vec![turn.struts]);
             continue;

@@ -225,6 +225,31 @@ fn loft_of<T: geom_core::Decide + topo::AtRestPolicy>(bulges: &[T], degree: usiz
     .expect("the arc-sided prisms loft")
 }
 
+/// **A wall's certificates write its stretch out nowhere.** Two wide arcs of
+/// unlike bulges, the lower one's a symbol at the budget an analysis ships
+/// with: each wall's rows meter slacks of zero by the wall's sup stretch, and
+/// a bound is one number there. So is the miss of the wall's own rows from
+/// their arcs, and the miss at each station along them: the wall holds both
+/// arcs over one weight, and as expressions those are roots of squares that no
+/// budget proves zero. The work is counted in operations on rationals, which
+/// no machine moves: 3.3 million, and past the limit within a minute where
+/// either is an expression.
+#[test]
+fn a_wide_arcs_walls_certify_without_writing_out_their_stretch() {
+    let budget = SymBudget {
+        max_terms: 4096,
+        max_degree: 128,
+    };
+    geom_core::sym::profile::start_profile();
+    let (walls, _) = with_session(budget, || {
+        let below = S::param(ParamSymbol::new(0xb22), 3.0);
+        loft_of::<S>(&[below, S::from_f64(2.9)], 1).side_faces[0][1].len()
+    });
+    let work = geom_core::sym::profile::take_profile().rat_ops;
+    assert_eq!(walls, 1, "the arc's wall");
+    assert!(work < 10_000_000, "{work} operations on rationals");
+}
+
 /// At `Sym`, with the sections' bulges a parameter less `less`, the build lays
 /// the arc on `pieces` walls, as at `f64`, and each wall's weights and poles
 /// re-value with the bulge to the `f64` build's at the other bulge. (One

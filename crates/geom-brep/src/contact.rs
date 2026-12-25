@@ -2621,10 +2621,8 @@ fn gradient<T: Decide>(surface: &Surface<T>, h: &Homogeneous<T>) -> Option<BVec<
         Surface::Plane { frame, .. } => bvec_const(frame.axis()),
         Surface::Sphere { frame, .. } => rel(frame.origin()),
         Surface::Cylinder { frame, .. } => radial(&rel(frame.origin()), frame.axis()).0,
-        Surface::Cone {
-            frame, half_angle, ..
-        } => {
-            let (s_a, c_a) = half_angle.sin_cos();
+        Surface::Cone { frame, slope, .. } => {
+            let (s_a, c_a) = slope.sin_cos();
             let axis = frame.axis();
             let (w, height) = radial(&rel(frame.origin()), axis);
             bvec_minus(
@@ -4119,10 +4117,8 @@ fn off_curved<T: Decide>(surface: &Surface<T>, h: &Homogeneous<T>) -> Option<(Be
         Surface::Cylinder { frame, radius, .. } => {
             round(&radial(&rel(frame.origin()), frame.axis()).0, radius.get())
         }
-        Surface::Cone {
-            frame, half_angle, ..
-        } => {
-            let (s_a, c_a) = half_angle.sin_cos();
+        Surface::Cone { frame, slope } => {
+            let (s_a, c_a) = slope.sin_cos();
             let (w, height) = radial(&rel(frame.origin()), frame.axis());
             let ww = bvec_dot(&w, &w)?;
             let form = ww
@@ -4591,7 +4587,7 @@ mod tests {
     fn cone<T: Decide>(apex: [f64; 3], half: f64) -> Surface<T> {
         Surface::Cone {
             frame: frame(apex, [0.0, 0.0, 1.0]),
-            half_angle: geom::HalfAngle::fixture(c(half)),
+            slope: geom::ConeSlope::fixture_half_angle(c(half)),
         }
     }
 
@@ -6394,14 +6390,14 @@ mod tests {
     type Boxed = geom_core::Sym<Interval>;
 
     /// A torus on a cone along their contact circle, as a fillet of tube
-    /// radius `r` meets the cone, its place moving with the radius; `slope`
+    /// radius `r` meets the cone, its place moving with the radius; `read`
     /// the cone's sine and cosine as the torus is placed by.
     fn fillet(
         r: Boxed,
-        slope: impl Fn(geom::HalfAngle<Boxed>) -> (Boxed, Boxed),
+        read: impl Fn(geom::ConeSlope<Boxed>) -> (Boxed, Boxed),
     ) -> ([Surface<Boxed>; 2], Curve3<Boxed>) {
-        let half_angle = geom::HalfAngle::fixture(c::<Boxed>(0.75).atan());
-        let (sin, cos) = slope(half_angle);
+        let slope = geom::ConeSlope::fixture(c::<Boxed>(0.75));
+        let (sin, cos) = read(slope);
         let along = r * c(0.3);
         let (x, z) = (
             c::<Boxed>(0.75) + along * sin,
@@ -6417,7 +6413,7 @@ mod tests {
         };
         let cone = Surface::Cone {
             frame: up(c(0.0)),
-            half_angle,
+            slope,
         };
         let rim = Curve3::circle(
             Point3::new(c(0.0), c(0.0), z),
@@ -6443,7 +6439,7 @@ mod tests {
     fn a_fillets_touch_on_a_cone_is_proved_over_a_box_of_any_width() {
         for (width, proven) in [(0.0, false), (1e-5, false), (1e-4, true), (1e-2, true)] {
             over_box(0.1, width, |radius| {
-                let ([torus, cone], rim) = fillet(radius, |half| half.sin_cos());
+                let ([torus, cone], rim) = fillet(radius, |slope| slope.sin_cos());
                 let ((got, decisions), asked) = asks(|| {
                     geom_core::sym::revalue::record(|| read([&torus, &cone], &rim, (0.1, 6.2)))
                 });
@@ -6717,7 +6713,7 @@ mod tests {
                     cylinder(o, u, 0.4),
                     Surface::Cone {
                         frame: frame(o, u),
-                        half_angle: geom::HalfAngle::fixture(0.6),
+                        slope: geom::ConeSlope::fixture_half_angle(0.6),
                     },
                     Surface::Torus {
                         frame: frame(o, u),

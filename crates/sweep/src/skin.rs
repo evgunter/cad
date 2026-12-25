@@ -1079,9 +1079,10 @@ impl<T: SpanLocate> Spans<T> {
 /// A section's weights are its own by being its own, and no value is asked:
 /// a weight held over a box is not known to be one number, so compared with
 /// itself it is not known to be itself. Only another section's are compared.
-/// So over a box, where two equal brackets are not known to hold one value,
-/// two sections of one angle count as two: the surface is the same, at a
-/// degree two higher than at a point.
+/// So where two equal brackets are not known to hold one value (at plain
+/// `Interval`; at `Sym` one symbol is one value), two sections of one angle
+/// count as two: the surface is the same, at a degree two higher than at a
+/// point.
 fn firsts_with<T: SpanLocate>(
     sections: &[Spans<T>],
     same: &dyn Fn(T, T) -> bool,
@@ -1215,7 +1216,10 @@ fn one_weight<T: SpanLocate>(
         .map(|s| s.coords[0][0].len() - 1)
         .max()
         .unwrap_or(0);
-    let count = distinct(&first_with(&|a, b| a.same_structure(b))).len();
+    let count = distinct(&first_with(&|a, b| {
+        a.same_structure(b) || a.same_in_every_channel(b)
+    }))
+    .len();
     let firsts = first_with(&|a, b| a.same_in_every_channel(b));
     let own = distinct(&firsts);
     if own.is_empty() || (own.len() == 1 && spans == 1 && still == 0) {

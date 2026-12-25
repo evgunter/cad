@@ -28,7 +28,7 @@ use geom::NurbsCurve3;
 use geom_core::spline::SpanLocate;
 use geom_core::spline::derivative::row_product;
 use geom_core::spline::pieces::span_row;
-use geom_core::{Point3, Real, Vec3};
+use geom_core::{Ends, Held, Point3, Real, Vec3};
 
 /// A rational curve over one span as Bernstein rows: the weighted
 /// coordinates relative to the row's origin, and the weight.
@@ -117,10 +117,13 @@ impl<T: SpanLocate> RowSpans<T> {
     }
 
     /// **The largest distance between the row and the curve whose form over
-    /// span `i` is `own(i)`**, bounded as the module docs derive. Poison
-    /// where a product's degree passes the exact binomials.
-    pub(super) fn distance(&self, own: impl Fn(usize) -> Form<T>) -> T {
-        let poison = || T::from_f64(f64::NAN);
+    /// span `i` is `own(i)`**, bounded as the module docs derive, at its
+    /// number over the box. As an expression in the sections' variables it is
+    /// a root of squares that no budget proves zero, and trying to is minutes
+    /// for a wide arc. Poison where a product's degree passes the exact
+    /// binomials.
+    pub(super) fn distance(&self, own: impl Fn(usize) -> Form<T>) -> Held<T> {
+        let poison = || Held::bound(f64::NAN);
         let mut worst = T::zero();
         for (i, row) in self.forms.iter().enumerate() {
             let own = own(i);
@@ -142,6 +145,6 @@ impl<T: SpanLocate> RowSpans<T> {
                 worst = worst.max(d.norm() / e);
             }
         }
-        worst
+        Held::bound(worst.structure_ends().map_or(f64::NAN, Ends::hi))
     }
 }

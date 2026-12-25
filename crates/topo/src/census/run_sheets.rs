@@ -35,7 +35,6 @@
 
 use geom::{Curve3, Surface};
 use geom_brep::{FaceSense, OutwardNormal};
-use geom_core::interval::certification::Certification as _;
 use geom_core::scalar_map::Reads as _;
 use geom_core::{Band, Bounds as _, CertifiedBounds, Interval, Point3, Real, Vec3};
 
@@ -207,15 +206,22 @@ fn chart_normal(chart: &geom::NurbsSurface<Interval>, u: Interval, v: Interval) 
     let (Some(ue), Some(ve)) = (u.ends(), v.ends()) else {
         return whole;
     };
-    let point = |e: geom_core::Ends| Interval::point(geom::mid_param(e.lo(), e.hi()));
+    let point = |e: geom_core::Ends| {
+        let middle = geom::mid_param(e.lo(), e.hi());
+        Interval::from_bounds(middle, middle)
+    };
     let (um, vm) = (point(ue), point(ve));
     let middle = chart.ders(um, vm);
     let by_u = jet.duu.cross(jet.dv) + jet.du.cross(jet.duv);
     let by_v = jet.duv.cross(jet.dv) + jet.du.cross(jet.dvv);
     let about = middle.du.cross(middle.dv) + by_u * (u - um) + by_v * (v - vm);
-    let both = |a: Interval, b: Interval| match b.ends() {
-        Some(b) => a.clamped_to(b.lo(), b.hi()),
-        None => a,
+    // What both enclosures hold, each certified; the box's own where the two
+    // share nothing, which two enclosures of one number never do.
+    let both = |a: Interval, b: Interval| match (a.ends(), b.ends()) {
+        (Some(x), Some(y)) if x.lo().max(y.lo()) <= x.hi().min(y.hi()) => {
+            Interval::from_bounds(x.lo().max(y.lo()), x.hi().min(y.hi()))
+        }
+        _ => a,
     };
     Vec3::new(
         both(whole.x, about.x),
