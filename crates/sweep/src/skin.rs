@@ -1073,6 +1073,35 @@ impl<T: SpanLocate> Spans<T> {
     }
 }
 
+/// **Per section, the first whose weights are its own under `same`**, `None`
+/// for a section of one constant weight.
+///
+/// A section's weights are its own by being its own, and no value is asked:
+/// a weight held over a box is not known to be one number, so compared with
+/// itself it is not known to be itself. Only another section's are compared.
+/// So over a box, where two equal brackets are not known to hold one value,
+/// two sections of one angle count as two: the surface is the same, at a
+/// degree two higher than at a point.
+fn firsts_with<T: SpanLocate>(
+    sections: &[Spans<T>],
+    same: &dyn Fn(T, T) -> bool,
+) -> Vec<Option<usize>> {
+    sections
+        .iter()
+        .enumerate()
+        .map(|(k, section)| {
+            let own = section.weights.as_ref()?;
+            let one = |other: &Spans<T>| {
+                other.weights.as_ref().is_some_and(|theirs| {
+                    let mut both = theirs.iter().flatten().zip(own.iter().flatten());
+                    both.all(|(&p, &q)| same(p, q))
+                })
+            };
+            Some(sections[..k].iter().position(one).unwrap_or(k))
+        })
+        .collect()
+}
+
 /// The Bernstein product, at degrees far below the ceiling its door has.
 fn times<T: Real>(x: &[T], y: &[T]) -> Vec<T> {
     geom_core::spline::derivative::row_product(x, y).unwrap_or_else(|| {
@@ -1170,24 +1199,7 @@ fn one_weight<T: SpanLocate>(
         .zip(degrees)
         .map(|(c, &d)| Spans::of(c, d))
         .collect();
-    let one = |a: usize, b: usize, same: &dyn Fn(T, T) -> bool| match (
-        &sections[a].weights,
-        &sections[b].weights,
-    ) {
-        (Some(x), Some(y)) => x
-            .iter()
-            .flatten()
-            .zip(y.iter().flatten())
-            .all(|(&p, &q)| same(p, q)),
-        _ => false,
-    };
-    // Per section, the first whose weights are its own under `same`: `None`
-    // for a section of one constant weight.
-    let first_with = |same: &dyn Fn(T, T) -> bool| -> Vec<Option<usize>> {
-        (0..sections.len())
-            .map(|k| (0..=k).find(|&d| one(d, k, same)))
-            .collect()
-    };
+    let first_with = |same: &dyn Fn(T, T) -> bool| firsts_with(&sections, same);
     let distinct = |firsts: &[Option<usize>]| -> Vec<usize> {
         let own = firsts.iter().enumerate();
         own.filter(|&(k, &d)| d == Some(k))
@@ -3528,6 +3540,31 @@ mod one_weight_tests {
                 held[1].control()
             );
         }
+    }
+
+    /// **A wall over a box has the form it has at a point**: two arcs whose
+    /// angles differ are two weights whether each is a number or a bracket,
+    /// and a line is none. No net holds a wide weight yet
+    /// (`work/inlane/an-enclosure-carrier-holds-point-weights-and-knots.md`),
+    /// so the choice is asked alone. Red where a section's own weights are
+    /// found by comparing them: over a box every section then has none, and
+    /// the strip comes back as it was written.
+    #[test]
+    fn a_section_over_a_box_holds_its_own_weights() {
+        fn firsts<T: SpanLocate>(at: impl Fn(f64) -> T) -> Vec<Option<usize>> {
+            let section = |middle: Option<f64>| Spans {
+                coords: vec![core::array::from_fn(|_| vec![T::zero(); 3])],
+                weights: middle.map(|w| vec![vec![T::one(), at(w), T::one()]]),
+            };
+            let sections = [Some(0.8), None, Some(0.6), Some(0.9)].map(section);
+            let exact = firsts_with(&sections, &|a, b| a.same_in_every_channel(b));
+            assert_eq!(exact, firsts_with(&sections, &|a, b| a.same_structure(b)));
+            exact
+        }
+        let point = firsts::<f64>(|w| w);
+        assert_eq!(point, [Some(0), None, Some(2), Some(3)]);
+        let wide = |w: f64| geom_core::Interval::from_bounds(w - 1e-3, w + 1e-3);
+        assert_eq!(firsts(wide), point);
     }
 
     /// **How a section is written moves no point of a wall**, at given

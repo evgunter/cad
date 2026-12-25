@@ -292,3 +292,19 @@ red together; they then need another node that fails at `Interval`,
 not a re-baseline to a pass.
 
 **2026-12-24 (tracker clean-up):** Of the rows this one cites, `a-stand-in-plan-refusal-is-unreachable` is now in `the-f64-appliers-poison-where-the-projective-arm-refuses-typed`, `a-miss-in-clip-to-answers-its-input-rather-than-poison` in `sym-interval-takes-clip-to-as-the-identity`, and `the-three-span-row-is-blind-to-an-unsound-end-clip` in `the-fit-rows-check-an-f64-chain-inside-an-enclosure-with-slack`.
+
+## What a loft's walls will ask of it (2026-12-25, from LATHE)
+
+`sweep::skin::one_weight` writes a wall's sections over one weight, the
+product of their distinct weights. A section finds its own weights by being
+the one that has them (`firsts_with`), so a wide weight takes the form a point
+has. Two sections of one angle are one weight only where the two are known to
+be one number, which two equal brackets are not. Over a box they count as two:
+
+- Under the degree limit the surface is the same, at a degree two higher.
+- **At the limit (`EXACT_WALL_DEGREE`) it is not.** A loft whose equal angles
+  keep it under the limit at a point can pass it over a box, and past it a
+  wall is another surface. Then the box does not enclose the point's loft.
+  Whoever lets a carrier hold wide weights has to settle this first: the
+  limit counted off which angles the author wrote as one, or no exact form at
+  a box past it.
