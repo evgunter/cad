@@ -198,9 +198,8 @@ fn an_overlap_at_the_escalation_refuses() {
 /// meeting with nothing open**: each stated from its own start, the corner by
 /// one symbol for both, moved by `± 1e-4` to `± 1`, the far end still or moved
 /// along with it, either way round. The overlap's length is nothing at every
-/// member and is read so, though its enclosure is as wide as the box. Red
-/// where a bound is taken off it, even one of zero, since no length is then
-/// proven nothing.
+/// member and is read so off its form: over an interval, which has none, every
+/// such pair refuses.
 #[test]
 fn two_edges_split_at_a_corner_the_box_moves_meet_there_alone() {
     /// The question of the length, and what either order says and logs.
