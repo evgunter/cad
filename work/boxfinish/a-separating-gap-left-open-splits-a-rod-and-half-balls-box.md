@@ -2,10 +2,12 @@
 id: a-separating-gap-left-open-splits-a-rod-and-half-balls-box
 kind: issue
 title: One separating reading splits the box of a rod joined with a half ball, from a half-width between 1e-5 and 1e-4
-status: open
+status: closed
 priority: P2
 cost: E
 opened: 2026-12-24
+closed: 2026-12-25
+pr: 11247
 ---
 
 **Measured** at ε 1e-9 on `boxfinish/a-half-ball-on-a-rod-certifies`: a rod of
