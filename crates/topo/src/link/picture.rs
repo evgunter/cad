@@ -136,6 +136,19 @@ pub(crate) trait Picture<T: Decide>: Pictured<T> + Copy + core::fmt::Debug {
     /// rays' bisector's.
     fn references(self, b: Self, p: Point3<T>, q: Self, arc: ArcReach) -> [Option<Self>; 2];
 
+    /// **A parity arc's reference `self`, on sheet `on`, as the arc's
+    /// crossing of sheet `s` reads it**: no farther out than the least any
+    /// bound of either runs. Two sheets a corner ties lie within the band of
+    /// each other as far as both run, and part past it farther out, where
+    /// neither is. A reference read there, at the probe's distance, would
+    /// find between them a wedge of material, or a gap, that no solid holds.
+    /// Which way the arc leaves is one at every extent, so where it crosses
+    /// `s` does not move.
+    ///
+    /// A link of points is read in its ball, inside every sheet's reach
+    /// ([`PointBall`]), so its reference stays where it is.
+    fn as_far_as(self, on: &Sector<T, Self>, s: &Sector<T, Self>) -> Self;
+
     /// The probe `w` carried as a parity arc's end for the probe `q`.
     fn carried(self, p: Point3<T>, q: Self, arc: ArcReach) -> Self;
 
@@ -255,6 +268,10 @@ impl<T: Decide> Picture<T> for Point3<T> {
             (self - p).normalize() + (b - p).normalize(),
         ]
         .map(|c| Some(arc.reference(p, q, c, ray)))
+    }
+
+    fn as_far_as(self, _: &Sector<T, Self>, _: &Sector<T, Self>) -> Self {
+        self
     }
 
     fn carried(self, p: Point3<T>, q: Self, arc: ArcReach) -> Self {
@@ -391,8 +408,9 @@ impl<T: Decide> Picture<T> for Dir<T> {
     /// unit `r̂ = α·â + β·b̂` in the wedge's plane, the wedge's own rays
     /// weighted so; the cutting ray's reach does not enter. Its caller
     /// (`Link::pieces`) has decided the ray strictly inside the wedge, so
-    /// `α` and `β` are positive; where rounding leaves one of no single
-    /// sign the cut has no extent and the piece refuses ([`Dir::drawn`]).
+    /// `α` and `β` are positive; where rounding leaves one about zero, the
+    /// other carries the sum and the cut has its extent still
+    /// ([`Dir::drawn`]).
     fn cut(self, _: Point3<T>, m: Vec3<T>, (a, b): (Self, Self)) -> Option<Self> {
         let (r, ua, ub) = (self.unit().get(), a.unit().get(), b.unit().get());
         let d = ua.cross(ub).dot(m);
@@ -445,6 +463,16 @@ impl<T: Decide> Picture<T> for Dir<T> {
         let bisector = Dir::drawn(self, T::one() / self.sum_norm(), b, T::one() / b.sum_norm());
         let ray = self.arm().min(b.arm());
         [centroid, bisector].map(|c| c.map(|c| c.at_extent(arc_extent(arc, q.extent_at(c), ray))))
+    }
+
+    fn as_far_as(self, on: &Sector<T, Self>, s: &Sector<T, Self>) -> Self {
+        let reach = [on, s]
+            .into_iter()
+            .flat_map(|sheet| &sheet.wedges)
+            .flat_map(|&(a, b)| [a, b])
+            .map(|ray| ray.extent_at(self))
+            .fold(self.arm(), geom_brep::LeverBounds::min);
+        self.at_extent(reach)
     }
 
     /// The end `self` at the probe's extent ([`ArcReach::Near`]) or out at

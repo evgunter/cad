@@ -28,10 +28,7 @@ fn rod(z0: f64, z1: f64, turn: f64) -> Body<f64> {
     let section = profile::Profile::new(plane, vec![rim.into()])
         .validate(tol)
         .unwrap();
-    let along = Extrusion::Distance {
-        depth: z1 - z0,
-        side: ExtrudeSide::Along,
-    };
+    let along = Extrusion::straight(z1 - z0, ExtrudeSide::Along);
     let body = extrude(&section, along, tol).unwrap().body;
     spin(&body, Vec3::new(0.0, 0.0, 1.0), turn)
 }

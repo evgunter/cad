@@ -6,9 +6,8 @@
 //! wind the chart's closed channel, built through public Euler doors
 //! alone, as `a_seamless_pipe_cut_by_an_oblique_plane_measures` builds
 //! its cylinder (no constructor states a seamless band). Its loops bound
-//! no chart polygon, so check 6 reads the wall's side by the strip form
-//! over the two rims (`−Σ∮ v du`, or `Σ∮ u dv` round in `v`;
-//! `topo::spline_trim::chart_side`).
+//! no chart polygon, so check 6 reads the wall's side at a point
+//! between the two rims (`topo::spline_trim::chart_side`).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -186,8 +185,8 @@ fn tube<T: Decide + AtRestPolicy>(h: f64, round: Round) -> (Body<T>, FaceKey) {
 /// **The honest wall reads `Positive` and passes check 6; its bit
 /// flipped, it is refused there by name**, with its net round the tube
 /// in `u` and in `v`. The tube's two rims each wind the wall's closed
-/// channel, so its loops bound no chart polygon: the strip form reads
-/// the band between them.
+/// channel, so its loops bound no chart polygon: the side is read
+/// at a point of the band between them.
 ///
 /// The honest tube is refused today at check 7, and only there: each of
 /// its rims winds the closed channel, and the spline flux lane reads only
@@ -197,7 +196,7 @@ fn tube<T: Decide + AtRestPolicy>(h: f64, round: Round) -> (Body<T>, FaceKey) {
 /// `Ok`, when that lane reads one.
 ///
 /// *Breaks if* a closed-channel spline wall goes unread at check 6
-/// again (the flip passes it), the strip form reads the honest wall
+/// again (the flip passes it), the reading takes the honest wall
 /// against its bit on either channel, or a winding chain is closed onto
 /// its start moved the wrong way.
 #[test]

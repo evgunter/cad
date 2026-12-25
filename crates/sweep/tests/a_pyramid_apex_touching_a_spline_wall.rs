@@ -39,10 +39,16 @@ fn loft(dx: f64) -> AtRestBody<f64> {
             )]
         })
         .collect();
-    let body = sweep::loft_body::<f64>(&sections, &stacked_at(&[0.0, 1.0, 2.0]), 2, tol())
-        .expect("the loft skins")
-        .body
-        .into_body();
+    let body = sweep::loft_body::<f64>(
+        &sections,
+        &stacked_at(&[0.0, 1.0, 2.0]),
+        &sweep::LoftMatch::InOrder,
+        2,
+        tol(),
+    )
+    .expect("the loft skins")
+    .body
+    .into_body();
     finished("the loft", body, tol())
 }
 

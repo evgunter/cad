@@ -46,3 +46,33 @@ pub struct RingAngles<T: Real> {
     /// Round the tube.
     pub tube: (T, T),
 }
+
+/// **The rectangle of an implicit surface's chart that holds a face on
+/// it.** A channel held less than a whole turn has the face inside its two
+/// sides, so no loop inside the face reaches them; a whole turn starts
+/// anywhere on the face, and a loop may run across its sides.
+///
+/// **The caller owes that the angles hold the face**, with the band's
+/// allowance taken: they are read as handed, about the axis and round a
+/// torus's tube, and an angle that leaves out a sliver of the face leaves a
+/// loop there unseen. A cylinder's, cone's or sphere's heights may be the
+/// face's own as computed: the reading takes the band's outer width more at
+/// each end.
+#[derive(Clone, Copy, Debug)]
+pub struct FaceChart<T: Real> {
+    /// The angles about the axis that hold the face.
+    pub turn: (T, T),
+    /// Along the meridian: a torus's angles round the tube; any other's
+    /// heights along the axis.
+    pub along: (T, T),
+}
+
+/// **What is read of a face on an implicit surface**, as the wall and as
+/// the partner.
+#[derive(Clone, Copy, Debug)]
+pub struct ImplicitFace<T: Real> {
+    /// Where it ends along its surface's own coordinates.
+    pub ends: FaceEnds<T>,
+    /// The rectangle of its surface's chart that holds it.
+    pub chart: FaceChart<T>,
+}
