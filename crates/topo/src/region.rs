@@ -786,10 +786,19 @@ fn decided_clear(clear: impl FnOnce() -> bool) -> bool {
     clear
 }
 
-/// Whether `value` is decided to be `sign` on `row`, an undecided reading
-/// superseded ([`decided_clear`]).
-fn decided_as<N: geom_core::Names, V: Decide>(value: V, sign: Sign, row: N, band: Band) -> bool {
-    decided_clear(|| matches!(decide(row, Margin::of(value), band), Ok(read) if read == sign))
+/// Whether `bound`, how far one thing stands from another, is decided to be
+/// `sign` on `row`, an undecided reading superseded ([`decided_clear`]).
+///
+/// `bound` holds on the side that `sign` says: from below for
+/// [`Sign::Positive`], from above for [`Sign::Zero`]. It is read as a bound
+/// ([`Margin::hull_bound`]), so at `Sym` no reading of it asks for a proof.
+/// One that does not say `sign` costs the crossing it would have saved and
+/// no more, where the proof of a floor's zero expands a hull's maxima and
+/// roots, to show only that the floor says nothing.
+fn decided_as<N: geom_core::Names, V: Decide>(bound: V, sign: Sign, row: N, band: Band) -> bool {
+    decided_clear(
+        || matches!(decide(row, Margin::of(bound).hull_bound(), band), Ok(read) if read == sign),
+    )
 }
 
 /// **Whether an edge `apart` metres or farther from a leg is decided clear of
@@ -2633,6 +2642,121 @@ mod tests {
                 assert!((said - least).abs() < 1e-12, "{what:?}: {said}, {least}");
             }
         }
+    }
+
+    /// **A clearance builds no normal form at a symbolic scalar**, whatever
+    /// it reads: a parallel and a ruling of a cylinder whose radius and
+    /// station are parameters, beside circles and splines that lie on the
+    /// leg, in the band, and clear of it, and the point a joined path asks
+    /// its parallel for. Each answers as at `f64`. What a cover's distance
+    /// costs to prove zero grows with the cover, and the answer is a crossing
+    /// spared at most.
+    ///
+    /// Mutant: the clearance decided as a value, whose zeros and undecided
+    /// readings each ask the identity test.
+    #[test]
+    fn a_clearance_builds_no_normal_form_at_a_symbolic_scalar() {
+        use geom_core::sym::{ParamSymbol, SymBudget, profile, with_session};
+        use geom_core::{Interval, Real, Sym};
+
+        /// What each question answers, on a cylinder of `radius` about `z`
+        /// from a point at height `z`, over rims at heights `k` of the
+        /// band's tops over it.
+        fn asked<T: geom_brep::ScalarLanes + geom::StoresFoot>(
+            radius: T,
+            z: T,
+        ) -> Vec<(&'static str, f64, bool)> {
+            let c = geom_core::test_support::fixture::<T>;
+            let up = Vec3::new(c(0.0), c(0.0), c(1.0));
+            let aside = Vec3::new(c(1.0), c(0.0), c(0.0));
+            let cylinder = geom::Surface::Cylinder {
+                frame: geom::Frame::new(Point3::new(c(0.0), c(0.0), c(0.0)), up, aside),
+                radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
+            };
+            let charted = Charted::record(Default::default(), &cylinder);
+            let foot = Point2::new(c(0.0), z);
+            let round = Round::on(built(SurfaceCurve::parallel(&charted, foot, true)).unwrap());
+            let line = Line::on(built(SurfaceCurve::ruling(&charted, foot, true, true)).unwrap());
+            let knots = geom_core::spline::KnotVector::bezier(2, (0.0, 1.0)).unwrap();
+            let knots = geom_core::spline::Knots::from(knots);
+            let mut answers = Vec::new();
+            for k in [0.0, 0.5, 1.5, 4.0, 1e6] {
+                let height = z + c(k * b().escalate());
+                let on = |carrier, (t0, t1): (f64, f64)| RegionEdge {
+                    edge: EdgeKey::from(KeyData::from_ffi(1)),
+                    r#loop: LoopKey::default(),
+                    cycle: 0,
+                    carrier,
+                    t0: c(t0),
+                    t1: c(t1),
+                    turn: None,
+                    forward: true,
+                    slit: false,
+                    covered: Default::default(),
+                };
+                let rim = geom::Curve3::circle(
+                    Point3::new(c(0.0), c(0.0), height),
+                    up,
+                    geom_core::Size::fixture(radius),
+                    aside,
+                );
+                // Tangent to the rim at its middle.
+                let spline = geom::Curve3::Nurbs(std::sync::Arc::new(
+                    geom::NurbsCurve3::new(
+                        knots.fixture_at(c),
+                        [-0.5, 0.0, 0.5]
+                            .map(|y| Point3::new(radius, c(y), height))
+                            .to_vec(),
+                        vec![c(1.0); 3],
+                    )
+                    .unwrap(),
+                ));
+                for (what, edge) in [
+                    ("rim", on(rim, (-0.5, 0.5))),
+                    ("spline", on(spline, (0.0, 1.0))),
+                ] {
+                    let round = leg_of(round).clear_of(&edge, AT, b());
+                    answers.push((what, k, round));
+                    let line = leg_of(line).clear_of(&edge, AT, b());
+                    answers.push((what, k, line));
+                }
+                let there = Point3::new(radius, c(0.0), height).map(T::without_tangent);
+                answers.push(("passes", k, round.values().passes(there, AT, b())));
+            }
+            answers
+        }
+        /// The leg that runs its whole course.
+        fn leg_of<T: geom_core::Real, C>(course: C) -> Leg<T, C> {
+            Leg { course, end: None }
+        }
+
+        let plain = asked(1.25_f64, 0.5);
+        for clear in [true, false] {
+            for what in ["rim", "spline", "passes"] {
+                let mut of = plain.iter().filter(|(of, ..)| *of == what);
+                assert!(of.any(|(.., got)| *got == clear), "{what}: none is {clear}");
+            }
+        }
+        let budget = SymBudget {
+            max_terms: 64,
+            max_degree: 16,
+        };
+        let ((symbolic, profile), _) = with_session(budget, || {
+            let over = |name, x: f64| {
+                let symbol = ParamSymbol::new(test_utils::symbol_id(name));
+                Sym::param_over(symbol, Interval::from_f64(x), x, x)
+            };
+            let (radius, z) = (over("clearance_radius", 1.25), over("clearance_z", 0.5));
+            profile::start_profile();
+            let got = asked::<Sym<Interval>>(radius, z);
+            (got, profile::take_profile())
+        });
+        assert_eq!(symbolic, plain);
+        assert_eq!(
+            profile.walk_ledger(),
+            "",
+            "a clearance asked for a normal form"
+        );
     }
 
     /// A leg ending at `end`, or running its whole course.
