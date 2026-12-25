@@ -3564,7 +3564,7 @@ Notes (verified honest, kept for the design conversation):
   `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.
 
 - **F79** (added by LOFTMATCH's `wrap`)
-  `sweep/src/wrap.rs` `steer`: the order in which the sections' directions
+  `sweep/src/wrap.rs` `picks`: the order in which the sections' directions
   and the points along an arc or a straight run are met (`WrapRead::First`),
   whether two directions are within a quarter turn, or within a step of a
   walk, whose cosine is past 0.7 (`WrapRead::Near`), and whether two things
