@@ -139,7 +139,7 @@ fn cost() {
     let top_only = { let at: BTreeMap<_, _> = plain.vertex_points().collect(); let e = plain.edges().map(|(k, _)| k).filter(|&e| { let (p, q) = plain.edge_vertices(e).unwrap(); at[&p].z + at[&q].z < 0.05 }).collect(); round(&plain, e, 4.0) };
     let all = round(&plain, plain.edges().map(|(k, _)| k).collect(), 4.0);
     let lean = |b: &AtRestBody<f64>| drafted(b, &sides(b), 5.0, 0.0).unwrap();
-    let rows = [("plain box", plain.clone()), ("upright cup, r4 corners", cup.clone()), ("box, floor and corners r4", top_only), ("box, all r4", all), ("drafted 5, sharp", lean(&plain)), ("drafted 5, r4 corners", lean(&cup))];
+    let rows = [("plain box", plain.clone()), ("upright cup, r4 corners", cup.clone()), ("box, floor and corners r4", top_only), ("box, all r4", all), ("drafted 5, sharp", lean(&plain)), ("drafted 5, r4 corners", { let l = lean(&plain); let e = climbing(&l, 1e-3); round(&l, e, 4.0) })];
     for (what, b) in rows {
         let top = level(&b, 2, 30.0);
         let mut best = f64::INFINITY;
@@ -152,5 +152,85 @@ fn cost() {
             if start.elapsed().as_secs_f64() > 10.0 { break; }
         }
         println!("COST\t{what}\t{:.4} s\t{how}", best);
+    }
+}
+
+/// A round bar cut on a slant, made two ways and cut at every azimuth.
+#[test]
+fn bars() {
+    let tol = Tol::witness();
+    for (made, b) in [
+        ("two arcs", rest(prism(mm(&[(-15., 0., 1.0), (15., 0., 1.0)], 1.0), 0.08, tol)).unwrap()),
+        ("three arcs", rest(prism(mm(&[(15., 0., f64::tan(std::f64::consts::PI / 6.0)), (-7.5, 12.990381056766578, f64::tan(std::f64::consts::PI / 6.0)), (-7.5, -12.990381056766578, f64::tan(std::f64::consts::PI / 6.0))], 1.0), 0.08, tol)).unwrap()),
+        ("turned", frustum(15.0, 15.0, 80.0, [0.; 3], 1.0).unwrap()),
+    ] {
+        for deg in [2.0, 20.0, 45.0] {
+            for az in [0.0, 30.0, 90.0, 210.0f64] {
+                let k = f64::tan(f64::to_radians(deg));
+                let n = [k * az.to_radians().cos(), k * az.to_radians().sin(), 1.0];
+                let c = match below(&b, [0., 0., 0.035], n) { Ok(c) => c, Err(e) => { println!("T\tbar {made} {deg} {az}\tNOBODY {e}"); continue; } };
+                let nn = unit(n);
+                let mouth: Vec<FaceKey> = c.faces().map(|(f, _)| f).filter(|&f| matches!(c.face_surface(f), Ok(Surface::Plane { frame }) if norm(cross(v3(frame.axis()), nn)) < 1e-9)).collect();
+                for t in [0.5, 2.0] {
+                    let s = match open(&c, t * 1e-3, &mouth) { Ok(s) => { let v = vol(&s.body).unwrap(); format!("opens {:.4} faces {}", v.0 * 1e9, s.body.faces().count()) } Err(e) => format!("REFUSED {}", e.to_string().chars().take(200).collect::<String>()) };
+                    println!("T\tbar {made} edges {} slant {deg} az {az} t{t}\t{s}", c.edges().count());
+                }
+            }
+        }
+    }
+}
+
+fn boxed(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> AtRestBody<f64> {
+    rest(prism_at(mm(&[(x.0, y.0, 0.), (x.1, y.0, 0.), (x.1, y.1, 0.), (x.0, y.1, 0.)], 1.0), z.0 * 1e-3, (z.1 - z.0) * 1e-3, Tol::witness())).unwrap()
+}
+fn joined(a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> Result<AtRestBody<f64>, String> {
+    Ok(topo::union(a, b, Tol::witness()).map_err(|e| format!("{e}"))?.body().ok_or("empty")?.body.clone())
+}
+
+/// [`arm`] at a lean of 45 degrees and a 3 mm wall: the wall's end stops
+/// short of the arm's tip and its inner side runs on through it.
+#[test]
+fn arm_steep() {
+    let tol = Tol::witness();
+    for (x, y) in [(-7.7, 10.2), (-7.0, 10.2), (-6.5, 10.5), (-5.0, 10.2), (-8.5, 10.2)] {
+        let ps: Vec<_> = [(-10., 10.), (8., -8.), (40., -8.), (40., 40.), (x, 40.), (x, y), (25., 14.), (25., 5.), (20., 5.), (20., 10.)].iter().map(|&(x, y)| (x, y, 0.0)).collect();
+        let mut c = rest(prism(mm(&ps, 1.0), 0.06, tol)).unwrap();
+        for z0 in [-10.0, 40.0] {
+            let cut = rest(prism_at(mm(&[(-20., 10.0, 0.), (24., 10.0, 0.), (24., 50., 0.), (-20., 50., 0.)], 1.0), z0 * 1e-3, 0.03, tol)).unwrap();
+            c = match topo::subtract(&c, &cut, tol) { Ok(b) => b.body().unwrap().body.clone(), Err(e) => { println!("T\tarm_steep {x}\tno body {e}"); return; } };
+        }
+        if let Some(s) = report(&format!("arm_steep tip ({x},{y})"), &c, &level(&c, 1, 10.0), 3.0) {
+            // A point just inside the tip's corner.
+            let sk = skin(&s.body, 1e-5).unwrap();
+            for d in [0.1, 0.3] { println!("T\t  winding at ({:.1},{:.1},30): {:?}", x + d, y + 2.0 * d, sk.read([(x + d) * 1e-3, (y + 2.0 * d) * 1e-3, 0.03])); }
+            println!("T\t  union with a far block: {:?}", topo::union(&s.body, &boxed((60., 70.), (0., 10.), (0., 10.)), tol).map(|_| ()).map_err(|e| e.to_string()));
+        }
+    }
+}
+
+/// A block that hangs over the high side of a slanted round mouth, so the
+/// rational end there runs up into it.
+#[test]
+fn overhang() {
+    let tol = Tol::witness();
+    for (reach, gap) in [(13.0, 0.2), (12.2, 0.2), (13.0, 1.0), (11.0, 0.2)] {
+        let bar = below(&frustum(15.0, 15.0, 80.0, [0.; 3], 1.0).unwrap(), [0., 0., 0.035], [-1., 0., 1.]).unwrap();
+        // z >= 35 + x + gap, x in 0..reach
+        let peg = rest(prism(mm(&[(0., 0., 0.), (reach, 0., 0.), (reach, 60., 0.), (0., 60., 0.)], 1.0), 0.012, tol)).unwrap();
+        let m = RigidMotion::squared(Point3::new(0.0, 0.006, 0.02), Vec3::new(0.0, -1.0, 0.0), Vec3::new(1.0, 0.0, 0.0));
+        let peg = peg.moved_by(&topo::Isometry::Proper(m), tol).unwrap();
+        let s = skin(&peg, 1e-5).unwrap();
+        let peg = { let p = topo::split(&peg, &topo::SplitPlane { origin: Point3::new(reach * 1e-3, 0., (35.0 + reach + gap) * 1e-3), normal: UnitVec3::squared(Vec3::new(0.9, 0., -1.)) }, tol).unwrap(); match p.below { topo::SplitPart::Body(b) => b, _ => panic!() } };
+        let gantry = joined(&boxed((-0.0, 32.), (-8., 8.), (70., 82.)), &boxed((20., 32.), (-8., 8.), (2., 75.))).unwrap();
+        let foot = boxed((5., 30.), (-7., 7.), (3., 14.));
+        let made = joined(&peg, &gantry).and_then(|b| joined(&b, &foot)).and_then(|b| joined(&b, &bar));
+        let b = match made { Ok(b) => b, Err(e) => { println!("T\toverhang {reach} {gap}\tNOBODY {e} {:?}", (s.lo, s.hi)); continue; } };
+        let nn = unit([-1., 0., 1.]);
+        let mouth: Vec<FaceKey> = b.faces().map(|(f, _)| f).filter(|&f| matches!(b.face_surface(f), Ok(Surface::Plane { frame }) if norm(cross(v3(frame.axis()), nn)) < 1e-9 && dot(sub(p3(frame.origin()), [0., 0., 0.035]), nn).abs() < 1e-8)).collect();
+        println!("T\toverhang mouths {}", mouth.len());
+        if let Some(s) = report(&format!("overhang reach {reach} gap {gap}"), &b, &mouth, 3.0) {
+            let sk = skin(&s.body, 1e-5).unwrap();
+            println!("T\t  winding at the end {:?}", sk.read([0.0125, 0.0, 0.0499]));
+        }
     }
 }

@@ -215,7 +215,7 @@ impl Oracle {
         let on = |i: usize, foot: V| -> bool {
             self.walls[i].tris.iter().any(|tr| norm(sub(near_tri(foot, *tr), foot)) < self.fuzz)
         };
-        let mut skip = false;
+        let (mut skip, mut unsure) = (false, false);
         for (i, r) in read.iter().enumerate() {
             let Some((d, foot)) = r else { return Say::Skip };
             if *d < 0.0 || *d > t || !on(i, *foot) { continue; }
@@ -223,8 +223,13 @@ impl Oracle {
             let mut owned = true;
             for j in self.joints.iter().filter(|j| (j.a == i || j.b == i) && j.convex && !j.flat) {
                 let o = if j.a == i { j.b } else { j.a };
-                let dd = read[o].unwrap().0;
-                if dd < *d && dist_line(p, &j.line) < 4.0 * t { owned = false; }
+                let (dd, of) = read[o].unwrap();
+                if dd < *d && dist_line(p, &j.line) < 4.0 * t {
+                    owned = false;
+                    // A curved neighbour's distance says nothing past its face,
+                    // nor does a plane's from outside it.
+                    if (dd < 0.0 || !matches!(self.walls[o].surface, Surface::Plane { .. })) && !on(o, of) { unsure = true; }
+                }
             }
             if owned { return Say::In; }
         }
@@ -243,7 +248,7 @@ impl Oracle {
                 // past both faces' feet
                 return Say::In; }
         }
-        if skip { Say::Skip } else { Say::Out }
+        if skip || unsure { Say::Skip } else { Say::Out }
     }
 }
 fn area([a, b, c]: &[V; 3]) -> f64 { norm(cross(sub(*b, *a), sub(*c, *a))) }
