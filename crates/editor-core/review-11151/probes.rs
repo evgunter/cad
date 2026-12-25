@@ -602,6 +602,37 @@ fn review_random_blocks_against_sampled_points() {
             wrong.push(format!("REFUSED {scene_said}"));
             continue;
         }
+        if std::env::var("REVIEW_INTERVAL").is_ok() {
+            let product = doc
+                .apply(
+                    &editor_core::DocEdit::SetProduct {
+                        product: Some(Operand::Output { node: f, port: 0 }),
+                    },
+                    Tol::witness(),
+                )
+                .unwrap()
+                .doc;
+            let subject = editor_core::FindingSubject::Census {
+                read: product.output(f, 0).expect("an output"),
+            };
+            let evi = crate::corpus::eval::<Interval>(&product);
+            let refused_i = refusal(&evi, f);
+            let (mut own_i, mut unread_i) = (0, 0);
+            if refused_i.is_none() {
+                for c in fixture::at_rest(&product, &evi).unwrap_or_else(|e| panic!("the check runs at Interval: {e}")) {
+                    match &c.evidence {
+                        editor_core::CheckEvidence::Interference { .. } if c.subject == subject => own_i += 1,
+                        editor_core::CheckEvidence::AtRest { .. } if c.to_string().contains("the blend adds") => unread_i += 1,
+                        _ => {}
+                    }
+                }
+            }
+            if refused_i.is_some() || own_i != own || unread_i != unread {
+                wrong.push(format!(
+                    "INTERVAL DIFFERS (refused {refused_i:?} own {own_i} unread {unread_i}) {scene_said}"
+                ));
+            }
+        }
         if deep {
             sure_in += 1;
             if own > 0 {
