@@ -1289,7 +1289,8 @@ fn a_wedge_resting_beside_a_sunk_foot_is_a_contact_of_its_own() {
             continue;
         }
         let contacts = rests_beside(&label, &doc);
-        assert_eq!(contacts, [], "{label}: the wedge rests on the top");
+        // Its edge, and the edge's two ends.
+        assert_eq!(contacts, [topo::Relation::OnCarrier; 3], "{label}");
     }
 }
 
@@ -1382,7 +1383,7 @@ fn a_corner_resting_beside_a_sunk_block_is_a_contact_of_its_own() {
             continue;
         }
         let contacts = rests_beside(&label, &doc);
-        assert_eq!(contacts, [], "{label}: the corner rests on the top");
+        assert_eq!(contacts, [topo::Relation::OnCarrier], "{label}");
     }
 }
 
