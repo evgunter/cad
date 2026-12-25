@@ -1223,8 +1223,8 @@ fn a_press_on_one_member_moves_that_one_alone() {
         let mut session = making(&doc, list.into());
         let mut made: Vec<RecipeNodeId> = Vec::new();
         for step in 0..6 {
-            let body = Some(u32::try_from(below(3)).expect("small"));
-            let at = body.expect("a member");
+            let at = u32::try_from(below(3)).expect("small");
+            let body = Some(at);
             let was = members_in(&session, family, 3);
             let before = session.committed_doc().clone();
             let what = format!("seed {seed}, step {step}, member {at}, of {was:?}");
