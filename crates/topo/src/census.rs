@@ -8979,6 +8979,71 @@ enum DoorOne {
 /// holds.
 fn door_one<T: geom_brep::ScalarLanes>(
     balls: &mut FaceBalls<'_, T>,
+    geo: &Geo<T>,
+    fa: FaceKey,
+    fb: FaceKey,
+) -> DoorOne {
+    k_stats::step(
+        "two faces that stand clear hold no contact, whatever their carriers are",
+        || {
+            let one = door_one_read(balls, fa, fb);
+            let open = matches!(one, DoorOne::Undecided(_) | DoorOne::Unread);
+            if open && stand_clear(balls.body(), geo, (fa, fb), balls.band()) {
+                (DoorOne::Neither, true)
+            } else {
+                (one, false)
+            }
+        },
+        |&(_, clear)| clear,
+    )
+    .0
+}
+
+/// PROTOTYPE: whether two faces stand clear of each other.
+fn stand_clear<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    geo: &Geo<T>,
+    (fa, fb): (FaceKey, FaceKey),
+    band: Band,
+) -> bool {
+    k_stats::step(
+        "a reading that shows two faces clear is route, and one that does not is no answer",
+        || {
+            if std::env::var_os("NOCLEAR").is_some() { return false; }
+            let planar = planar_face(geo, fa).zip(planar_face(geo, fb));
+            let off = planar.is_some_and(|(a, b)| {
+                [(a, b), (b, a)].into_iter().any(|(x, y)| {
+                    let sides: Option<Vec<Sign>> = x
+                        .polygon
+                        .then(|| {
+                            x.boundary
+                                .iter()
+                                .map(|v| {
+                                    let h = geom::plane_offset(y.origin, y.normal, *geo.vmap.get(v)?);
+                                    decide(CensusRead::OpposedSinkCorner, Margin::of(h), band).ok()
+                                })
+                                .collect()
+                        })
+                        .flatten();
+                    sides.is_some_and(|s| {
+                        !s.is_empty()
+                            && (s.iter().all(|&s| s == Sign::Positive)
+                                || s.iter().all(|&s| s == Sign::Negative))
+                    })
+                })
+            });
+            let apart = off || faces_apart((body, fa), (body, fb), &[], sweep_pad(band), band);
+            if std::env::var_os("CLEARLOG").is_some() {
+                eprintln!("CLEAR off {off} apart {apart} {} ", std::any::type_name::<T>());
+            }
+            apart
+        },
+        |_| true,
+    )
+}
+
+fn door_one_read<T: geom_brep::ScalarLanes>(
+    balls: &mut FaceBalls<'_, T>,
     fa: FaceKey,
     fb: FaceKey,
 ) -> DoorOne {
@@ -9007,10 +9072,11 @@ fn door_one<T: geom_brep::ScalarLanes>(
 /// decide or has no reading.
 fn one_side<T: geom_brep::ScalarLanes>(
     balls: &mut FaceBalls<'_, T>,
+    geo: &Geo<T>,
     fa: FaceKey,
     fb: FaceKey,
 ) -> Result<MarginDiag, CandidateRead> {
-    match door_one(balls, fa, fb) {
+    match door_one(balls, geo, fa, fb) {
         DoorOne::One {
             aligned: true,
             margin,
@@ -9113,7 +9179,7 @@ fn planar_face_pairs<T: crate::props::AtRestPolicy>(
             // Clear where the two carriers are decided two, or the faces are
             // decided to share no area.
             let mut read = || {
-                let (aligned, margin) = match door_one(&mut balls, fa.key, fb.key) {
+                let (aligned, margin) = match door_one(&mut balls, geo, fa.key, fb.key) {
                     DoorOne::One { aligned, margin } => (aligned, margin),
                     DoorOne::Undecided(err) => {
                         let unread = |reason, read| UnreadPair {
@@ -9283,7 +9349,7 @@ fn curved_same_side_pairs<T: geom_brep::ScalarLanes>(
                     Some(Ok(_)) => true,
                     Some(Err(_)) => return CandidateRead::Unread,
                 };
-                let margin = match one_side(&mut balls, fa, fb) {
+                let margin = match one_side(&mut balls, geo, fa, fb) {
                     Ok(margin) => margin,
                     Err(read) => return read,
                 };
@@ -16294,7 +16360,7 @@ fn flush_pairs<T: crate::props::AtRestPolicy>(
                 continue;
             }
             let mut read = || {
-                let margin = match one_side(&mut balls, fa, fb) {
+                let margin = match one_side(&mut balls, geo, fa, fb) {
                     Ok(margin) => margin,
                     Err(read) => return read,
                 };
