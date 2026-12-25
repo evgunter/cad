@@ -14,16 +14,15 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom::Surface;
-use geom_core::{Band, Point2, Tol};
-use sweep::Revolution;
-use sweep::test_support::{brick, finished, revolved_about_y};
-use topo::construction::{Construct, Rechart, Redescription};
+use geom_core::{Arc2, Band, Point2, Point3, RigidMotion, Tol, Vec2, Vec3};
+use profile::{Profile, RawLoop, Segment, SketchPlane};
+use sweep::test_support::{brick, finished};
+use sweep::{Revolution, RevolveAxis};
 use topo::test_support::{seamless_cone_band_on, seamless_drum};
 use topo::validate::CensusUnsupportedCause;
 use topo::{
     AtRestBody, Body, BooleanResult, Built, CarrierPremise, Cell, ChartOverlap, ChartRegionError,
-    Cited, Cites, Contact, ContactRecords, FaceKey, ValidationError, chart_region_overlap,
-    glued_pair_overlap, subtract,
+    Cited, Cites, Contact, ContactRecords, FaceKey, ValidationError, glued_pair_overlap, subtract,
 };
 
 use crate::common::cavity::rod;
@@ -168,73 +167,72 @@ fn a_true_record_on_that_wall_is_unread_and_not_stale() {
     );
 }
 
-/// A ring about `y` (radii 2 and 0.5), its tube in two walls that meet at
-/// the angle `split` of the tube and opposite it, in turns.
-fn ring(split: f64) -> AtRestBody<f64> {
-    // period: fixture — a test oracle or fixture compiled for test support
-    let tau = core::f64::consts::TAU;
-    let verts = [split, split + 0.5].map(|turns| {
-        let (sin, cos) = (tau * turns).sin_cos();
-        // The bulge of a half circle.
-        (Point2::new(2.0 + 0.5 * cos, 0.5 * sin), 1.0)
-    });
-    let ring = revolved_about_y(verts.to_vec(), Revolution::Full, tol());
-    finished("a ring", ring, tol())
+/// A donut about `z` (radii 2 and 0.5), its tube one face: a full circle
+/// revolved.
+fn donut() -> AtRestBody<f64> {
+    use core::f64::consts::{FRAC_PI_2, TAU};
+    let circle = RawLoop::new([(
+        Point2::new(2.5, 0.0),
+        Segment::Arc(Arc2 {
+            centre: Point2::new(2.0, 0.0),
+            radius: 0.5,
+            sweep: TAU,
+        }),
+    )]);
+    let section = Profile::new(SketchPlane::xy(), vec![circle])
+        .validate(tol())
+        .unwrap();
+    let about_y = RevolveAxis {
+        origin: Point2::new(0.0, 0.0),
+        dir: Vec2::new(0.0, 1.0),
+    };
+    let ring = sweep::revolve(&section, about_y, Revolution::Full, tol()).unwrap();
+    let up =
+        RigidMotion::rotation_about_normalized_axis(Point3::origin(), Vec3::unit_x(), FRAC_PI_2)
+            .unwrap();
+    finished(
+        "a donut",
+        topo::transform_rigid(&ring.body, &up).unwrap(),
+        tol(),
+    )
 }
 
-/// **A true record of two walls of a ring in its own cavity is not called
-/// stale.** The ring fills the cavity a block has for it, every wall of
-/// both on one surface record, so the chart region alone reads the pair.
-/// The tube's walls are split a quarter turn apart, so the two walls
-/// recorded share half of each. One is drawn from the seam and the other
-/// across it, more than a period of the tube's angle between them.
+/// **A true record of a pad on a donut is not called stale.** The donut
+/// has a notch cut from its top over `x > 0`, `y > 0`, and the pad, a block
+/// less the donut, stands on its top over the quadrant opposite. The
+/// donut's face is drawn over a whole period of the chart each way and the
+/// pad's on another branch, so the two are more than a period apart.
 ///
-/// Red if the seam gate does not ask the tube's angle: the pair reads
+/// Red if the seam gate does not ask a torus's channels: the pair reads
 /// `Empty`, and the finish refuses the record as a contact that is not
 /// there.
 #[test]
-fn a_true_record_of_a_ring_in_its_cavity_is_unread_and_not_stale() {
-    let plug = ring(0.0);
-    let cavity = less(&block((-6.0, 6.0), (-4.0, 4.0), (-6.0, 6.0)), &ring(0.25));
-    let mut both: Body<f64> = (*plug).clone();
-    topo::graft_disjoint(&mut both, &cavity).unwrap();
-    let on = walls(&both);
-    let key = both.get_face(on[0]).unwrap().surface;
-    let charts: Vec<_> = on[1..]
-        .iter()
-        .map(|&f| Rechart::shared(key, f, both.get_face(f).unwrap().sense))
-        .collect();
-    let specs = Redescription::keeping_curves(both.carried_redescriptions(&charts).unwrap());
-    both.set_face_surfaces_describing(charts, &specs, tol())
-        .unwrap();
-    topo::mint_pcurves(&mut both, tol()).unwrap();
-
-    let band = Band::linear(tol()).unwrap();
-    let (mine, theirs) = on.split_at(2);
-    let mut unread = 0;
-    // Every wall of the plug shares half a wall with each of the cavity's.
-    for (&a, &b) in mine.iter().flat_map(|a| theirs.iter().map(move |b| (a, b))) {
-        let read = chart_region_overlap(&both, a, &both, b, band);
-        assert_ne!(read, Ok(ChartOverlap::Empty), "{a:?} {b:?}");
-        if read != Err(ChartRegionError::SeamBranch) {
-            continue;
-        }
-        unread += 1;
-        let contact = Contact::new(&both, Cell::Face(a), Cell::Face(b)).unwrap();
-        let record = ContactRecords::from_iter(vec![Cited::new(contact, Cites::decided(0))]);
-        let findings = topo::finish(Built::of(both.clone()).recording(record), tol()).unwrap_err();
-        assert!(
-            findings.iter().any(|finding| matches!(
-                finding,
-                ValidationError::CensusUnsupported {
-                    cause: CensusUnsupportedCause::ChartRegion(ChartRegionError::SeamBranch),
-                    ..
-                }
-            )) && !findings
-                .iter()
-                .any(|finding| matches!(finding, ValidationError::StaleContactDeclaration { .. })),
-            "{findings:?}"
-        );
-    }
-    assert!(unread > 0, "no pair of this pose is drawn over a period");
+fn a_true_record_of_a_pad_on_a_notched_donut_is_unread_and_not_stale() {
+    let whole = donut();
+    let notched = less(&whole, &block((0.0, 4.0), (0.0, 4.0), (0.4, 2.0)));
+    let pad = less(&block((-4.0, 0.0), (-4.0, 0.0), (0.3, 0.8)), &whole);
+    let mut both: Body<f64> = (*notched).clone();
+    topo::graft_disjoint(&mut both, &pad).unwrap();
+    let [tube, hollow] = walls(&both)[..] else {
+        panic!("the donut's tube and the pad's hollow");
+    };
+    let read = {
+        let [(of_donut, a), (of_pad, b)] = [&notched, &pad].map(|of| (of, walls(of)[0]));
+        let band = Band::linear(tol()).unwrap();
+        glued_pair_overlap(of_donut, a, of_pad, b, CarrierPremise::Decided, band)
+    };
+    assert_eq!(read, Err(ChartRegionError::SeamBranch));
+    let contact = Contact::new(&both, Cell::Face(tube), Cell::Face(hollow)).unwrap();
+    let record = ContactRecords::from_iter(vec![Cited::new(contact, Cites::decided(0))]);
+    let findings = topo::finish(Built::of(both).recording(record), tol()).unwrap_err();
+    assert!(
+        matches!(
+            findings[..],
+            [ValidationError::CensusUnsupported {
+                cause: CensusUnsupportedCause::ChartRegion(ChartRegionError::SeamBranch),
+                ..
+            }]
+        ),
+        "{findings:?}"
+    );
 }
