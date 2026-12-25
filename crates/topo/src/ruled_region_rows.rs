@@ -2593,8 +2593,8 @@ fn a_spline_edge_is_clear_of_a_leg_only_past_twice_the_band() {
 }
 
 /// **What a cover clears of a leg, the crossing reading meets nothing of,
-/// and the door answers what it does with every edge crossed**: a cylinder
-/// wall and a cone face, each with four holes bounded by splines, two of them
+/// and the door answers and records what it does with every edge crossed**:
+/// a cylinder wall and a cone face, each with four holes bounded by splines, two of them
 /// across the chart's seam and its antipode. Asked at a lattice, and at `k`
 /// tops of the band from the height where a hole starts.
 ///
@@ -2676,15 +2676,29 @@ fn an_edge_cleared_by_its_cover_is_one_the_leg_does_not_meet() {
             edges: region.edges.iter().map(crate::region::uncovered).collect(),
             ..region.clone()
         };
-        let (mut cleared, mut crossed, mut grazed, mut gained) = (0, 0, 0, 0);
+        let (mut cleared, mut crossed, mut grazed) = (0, 0, 0);
+        let (mut gained, mut dropped) = (0, 0);
         for p in points {
             let here = format!("{what} at {p:?}");
             // Crossing every edge refuses where those grazes set aside
             // every path, and the cleared reading may answer there: with the
             // side the chart has.
-            let (got, plain) = (region.contains(p, band), every.contains(p, band));
+            let read = |region: &RuledFaceRegion<f64>| {
+                let bracket = geom_core::k_stats::Bracket::open();
+                (region.contains(p, band), bracket.finish())
+            };
+            let ((got, record), (plain, plainly)) = (read(&region), read(&every));
             if plain.is_ok() {
                 assert_eq!(class(got), class(plain), "{here}");
+                assert_eq!(record.verdicts, plainly.verdicts, "{here}");
+                // What a path's answer went past in reading an edge off it is
+                // no longer on the record beside that answer, and nothing
+                // new is.
+                let mut left = plainly.escalations.iter();
+                let mut kept = record.escalations.iter();
+                assert!(kept.all(|e| left.any(|plain| plain == e)), "{here}");
+                dropped += plainly.escalations.len() - record.escalations.len();
+                assert!(!record.verdicts.is_empty(), "{here}");
             } else if let Ok(Some(side)) = got {
                 gained += 1;
                 assert_eq!(side, inside(p), "{here}: crossing every edge {plain:?}");
@@ -2729,6 +2743,10 @@ fn an_edge_cleared_by_its_cover_is_one_the_leg_does_not_meet() {
             "{what}: {cleared} cleared, {crossed} crossed, {grazed} grazed"
         );
         assert_eq!(gained > 0, what == "cone", "{what}: {gained} gained");
+        assert!(
+            dropped > 0,
+            "{what}: no undecided reading of an edge off a leg"
+        );
     }
 }
 
