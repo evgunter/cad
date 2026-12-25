@@ -26,7 +26,7 @@ use geom_core::{
 };
 use test_utils::fuzz;
 
-use super::{AtRestRead, RingOuterVerdict, ring_outer_contact_about_as};
+use super::{AtRestRead, EdgePair, RingOuterVerdict, lines_meet, ring_outer_contact_about_as};
 use crate::Body;
 use crate::entity::LoopKey;
 use crate::euler::{MefSite, MevSite};
@@ -231,6 +231,51 @@ fn a_corner_two_legs_of_the_band_inside_a_walls_end_is_refused_at_its_place() {
         Some(AtRestRead::RingSegmentSide.erased()),
         "{source:?}"
     );
+}
+
+/// **Two corners in band from each other are refused at their gap**: the
+/// hole's corner stands 5ε from the L's inner one, along the diagonal that
+/// parts the two walls there, so each wall's end is the nearest thing to it.
+///
+/// Red with arm 1's undecided gap let pass: then another arm speaks, if any
+/// does.
+#[test]
+fn two_corners_in_band_from_each_other_are_refused_at_their_gap() {
+    let eps = Band::linear(Tol::witness()).unwrap().zero();
+    let off = 5.0 * eps * core::f64::consts::FRAC_1_SQRT_2;
+    let corner = (k(4.0 - off), k(2.0 - off));
+    let hole = Hole::Polygon(vec![corner, (k(3.0), k(1.5)), (k(3.5), k(1.0))]);
+    let (said, _) = read(&holed::<f64>(&an_l(), &hole, 0.0), true);
+    let RingOuterVerdict::Escalated(source) = said else {
+        panic!("{said:?}");
+    };
+    assert_eq!(
+        source.predicate,
+        Some(AtRestRead::RingVertexGap.erased()),
+        "{source:?}"
+    );
+}
+
+/// **An end whose side of the other's line is undecided leaves the segment
+/// pair undecided** ([`lines_meet`]), asked of the pair alone: a segment that
+/// ends 5ε short of the middle of another, square to it. The arms before it
+/// read that end against the other edge too, and refuse this body first.
+///
+/// Red with an undecided side taken as apart.
+#[test]
+fn an_end_in_band_of_a_segments_line_leaves_the_pair_undecided() {
+    let band = Band::linear(Tol::witness()).unwrap();
+    let at = |x: f64, y: f64| Point3::new(x, y, 0.0);
+    let side = |a: Point3<f64>, b| (a, b, geom_core::UnitVec3::squared(b - a));
+    let floor = side(at(0.0, 0.0), at(1.0, 0.0));
+    let post = side(at(0.5, 5.0 * band.zero()), at(0.5, 1.0));
+    let normal = Vec3::new(0.0, 0.0, 1.0);
+    for (first, second) in [(floor, post), (post, floor)] {
+        let EdgePair::Unsure(source) = lines_meet(first, second, normal, band) else {
+            panic!("the pair is decided");
+        };
+        assert_eq!(source.predicate, Some(AtRestRead::RingMeetSide.erased()));
+    }
 }
 
 /// **A hole that reaches the outline over part of a box is refused there, and
