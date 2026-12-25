@@ -6945,7 +6945,7 @@ fn path_refusal<T: Decide>(
             PathSweepRefusal::Bend {
                 leg,
                 radius: Told::about(&centre.norm(), Dimension::Length, 3),
-                reach: Told::about(&section_reach(section, centre), Dimension::Length, 3),
+                reach: Told::at_least(&section_reach(section, centre), Dimension::Length),
                 source: Arc::new(e),
             }
         }

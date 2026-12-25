@@ -419,7 +419,13 @@ fn a_bend_too_tight_for_the_section_names_its_radius_and_the_reach() {
         let path = drawn_path(&mut session, &tight);
         let profile = common::rectangle_in(&mut session, SECTION[0], SECTION[1]);
         let sweep = swept(&mut session, profile, path);
-        for (heading, reach) in [(0.0, "0.005 m"), (FRAC_PI_2, "0.01 m")] {
+        // The eighth turn's reach is 10.60660171… mm, told rounded up: a radius
+        // typed above what the sentence says is above the reach.
+        for (heading, reach) in [
+            (0.0, "0.005 m"),
+            (FRAC_PI_2, "0.01 m"),
+            (FRAC_PI_2 / 2.0, "0.0106066018 m"),
+        ] {
             set(&mut session, sweep, SlotId::Heading, heading);
             let kind = &failure(&session, sweep).kind;
             assert!(
