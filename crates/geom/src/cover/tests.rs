@@ -2936,6 +2936,7 @@ fn a_curves_pieces_read_as_each_pieces_cover_does() {
 /// view's end is a number: the piece then ends still.
 #[test]
 fn a_loops_cover_ends_with_its_windows_motion() {
+    use crate::cover::{Node, Piece, SPLINE_PIECES};
     let points: Vec<Point3<f64>> = (0..11)
         .map(|i| {
             let a = core::f64::consts::TAU * f64::from(i) / 11.0;

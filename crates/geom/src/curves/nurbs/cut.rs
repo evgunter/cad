@@ -40,7 +40,7 @@ enum End {
 }
 
 /// A clamped net between cuts: its knot runs, poles and weights.
-struct Net<T> {
+struct Net<T: Real> {
     degree: usize,
     runs: Vec<(T, usize)>,
     control: Vec<Point3<T>>,
