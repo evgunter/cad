@@ -1044,7 +1044,7 @@ jobs:
       # the suite step rebuilds nothing; `nextest run --no-run` would also
       # list every binary, and a listing that blocks would read as the build.
       # Its memory is capped (scripts/capped-build.sh): bare, it lost the
-      # runner every night from 2026-12-15 on, before any test ran.
+      # runner every night from 2026-12-14 to 12-25, before any test ran.
       - name: build
         timeout-minutes: 60
         run: |

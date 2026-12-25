@@ -149,4 +149,4 @@ ended in 80 and 83 minutes. Closed.
 `full suite coverage` was red that night for two reasons that are not legs: the
 least-eps artifacts had a new name that the list it was told did not carry
 (mended on main since), and nextest's setup script, new on 12-24, is a
-`testcase` in every leg's report. PR 11190 passes over it.
+`testcase` in every leg's report. PR 11196 passes over it.
