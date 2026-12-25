@@ -1740,19 +1740,46 @@ fn one_meeting_holds_one_end<T: Decide>(
 /// `points` are all that were found, each with the one that stands for it
 /// ([`joined_to_ends`]). Two that one stands for are in one stretch, and the
 /// halfway point is asked between the stretches' own edges.
+///
+/// Only neighbours are asked, so every two meetings of different stretches
+/// are put in a decided order: one that a box leaves open escalates
+/// (`MeetRead::Order`). Two of one stretch may stay in an open order, but not
+/// listed against a meeting of another that is decided to lie between them.
 fn stretches<T: geom::StoresFoot>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
     (points, of): (&[Meeting<T>], &[usize]),
     band: Band,
 ) -> Result<(), MeetFault> {
+    let decided = |s: T, t: T| {
+        geom_core::k_stats::param_order(MeetRead::Order, s, t)
+            .map_err(|open| MeetFault::Escalated(open.erased()))
+    };
     let mut order: Vec<(&Meeting<T>, usize)> = Vec::with_capacity(points.len());
     for (m, &of) in points.iter().zip(of) {
         let t = a.at(m.on_a);
-        let at = order
-            .iter()
-            .position(|(o, _)| before(t, a.at(o.on_a)))
-            .unwrap_or(order.len());
+        let mut at = order.len();
+        for (k, &(o, stands)) in order.iter().enumerate() {
+            let s = a.at(o.on_a);
+            let read = if stands == of {
+                compare(MeetRead::Order, t, s)
+            } else {
+                Some(decided(t, s)?)
+            };
+            match read {
+                Some(geom_core::Sign::Negative) => at = at.min(k),
+                // `t` lies past this one and before the one at `at`, which is
+                // listed first.
+                Some(_) if at < k => {
+                    decided(a.at(order[at].0.on_a), s)?;
+                    return Err(MeetFault::Contradiction {
+                        readings: "three meetings read in no one order",
+                    });
+                }
+                // An open order is of two of one stretch.
+                Some(_) | None => {}
+            }
+        }
         order.insert(at, (m, of));
     }
     let mut between: Vec<_> = order
