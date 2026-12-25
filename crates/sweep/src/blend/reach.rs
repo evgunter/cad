@@ -1821,9 +1821,14 @@ struct ArcWindow<'a> {
     past: &'a [VertexKey],
 }
 
-/// **The plane face a circular link's band is cut off at** at the vertex
-/// `v` of `cut`, and its half-space bound on the side of `mid`; `None`
-/// where the band is not cut off there.
+/// The face a circular link's band runs into at an end, and its side where
+/// it bounds the band's material.
+type ArcCap<T> = (FaceKey, Option<Bound<T>>);
+
+/// **The face a circular link's band runs into** at the vertex `v` of
+/// `cut`, on the side of `mid`: the plane it is cut off at, or at a turn the
+/// other band's support, which bounds nothing where the two run on past one
+/// another. `None` where the band ends at no such face.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
 // meter, deciding only the meter's own question
 fn arc_cap<T: Decide + Bounds>(
@@ -1832,7 +1837,7 @@ fn arc_cap<T: Decide + Bounds>(
     arc: ArcWindow<'_>,
     v: VertexKey,
     mid: Point3<T>,
-) -> Result<Option<(FaceKey, Option<Bound<T>>)>, BlendError> {
+) -> Result<Option<ArcCap<T>>, BlendError> {
     if !arc.cut.contains(&v) {
         return Ok(None);
     }
