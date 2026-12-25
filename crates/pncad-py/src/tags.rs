@@ -3207,7 +3207,8 @@ pub fn hit_test_error_tag(err: &HitTestError) -> &'static str {
 }
 
 /// The stable tag for a node's standing, under the ladder's own words:
-/// `node_not_evaluated`, `node_failed`, `node_poisoned`.
+/// `node_not_evaluated`, `node_failed`, `node_poisoned`,
+/// `node_members`.
 ///
 /// The one spelling the hit test, the pick index, the name lookup and
 /// the read-back doors answer with, so a caller that branches on a
@@ -3244,7 +3245,7 @@ pub fn name_lookup_error_tag(err: &NameLookupError) -> &'static str {
 
 /// The stable tag for a pick-index build refusal.
 ///
-/// Three arms FORWARD rather than wrap, the
+/// Two arms FORWARD rather than wrap, the
 /// [`interrogate_error_tag`] convention: the
 /// standing arrives under [`node_standing_tag`]'s words, and a
 /// tessellation refusal arrives under the tessellator's own tag,
