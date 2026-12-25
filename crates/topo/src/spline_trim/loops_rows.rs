@@ -50,7 +50,7 @@ fn read_on(chart: NurbsSurface<f64>, loops: &[Vec<Piece<f64>>]) -> Result<(), Lo
     let surface = Surface::Nurbs(Arc::new(chart.clone()));
     let sheet = TrimChart::of(&surface, &chart, band).unwrap();
     let chains: Vec<_> = loops.iter().cloned().map(Chain::stated).collect();
-    chains_bound_a_region(&sheet, &cells, &chains, band)
+    chains_bound_a_region(&sheet, (&chart, &cells), &chains, &[], band)
 }
 
 /// The curve through `net`, unweighted.
