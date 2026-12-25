@@ -233,16 +233,16 @@ fn a_whole_disc_and_a_half_disc_give_the_section_names_of_one_shape() {
 }
 
 /// **A touch at the rim's own vertex is that vertex on the plane**, and no
-/// crossing of the rim. A closed rim's vertex is a convention, so there the
-/// touch is the rim's.
+/// crossing of the rim: where two arcs meet, and where a revolve's seam
+/// ends.
 #[test]
-fn a_touch_at_the_rims_own_vertex_is_that_vertex_where_it_is_a_corner() {
-    for (rim, below) in [(Rim::TwoArcs, [0, 0, 1]), (Rim::Closed(0.0), [1, 0, 0])] {
+fn a_touch_at_the_rims_own_vertex_is_that_vertex() {
+    for rim in [Rim::TwoArcs, Rim::Closed(0.0)] {
         let (doc, split) = touched(rim, [0.3, 0.0]);
         let ev = run(&doc, split);
         let found =
             [SplitHalf::Below, SplitHalf::Above].map(|side| on_the_plane(&names(&ev, split, side)));
-        assert_eq!(found, [below, [0; 3]], "{rim:?}");
+        assert_eq!(found, [[0, 0, 1], [0; 3]], "{rim:?}");
     }
 }
 
