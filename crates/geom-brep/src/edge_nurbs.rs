@@ -1542,10 +1542,10 @@ fn plane_partner<T: Real>(plane: &Surface<T>) -> Result<(), PlaneNurbsRefusal> {
 impl geom_core::solved::net_certificate_roster::Listed for PlaneNurbsIncidence {}
 
 /// A row image's limbs 1 and 2 ([`crate::PcurveCertificate::limbs`]) at
-/// their brackets' upper ends, NaN where one does not certify.
+/// their upper ends, limb 1's NaN where it does not certify.
 fn limb_ends<T: geom_core::CertifiedEnclosure>(c: &crate::PcurveCertificate<T>) -> (f64, f64) {
     let (on_locus, hull) = c.limbs();
-    (certified_ends(on_locus).1, certified_ends(hull).1)
+    (certified_ends(on_locus).1, hull)
 }
 
 /// What [`plane_nurbs_incidence`] certified: limbs 1 and 2 over both
@@ -2456,7 +2456,10 @@ pub(crate) fn row_transversality<T: Decide>(
     let (t0, t1) = params;
     let held = |wall: &NurbsSurface<T>, image: &Pcurve<T>, t: T| {
         let foot = image.eval(t);
-        let jet = wall.ders(foot.x, foot.y);
+        // An image may run on past a closed wall's seam; the wall there is its
+        // copy a period back, and not the last span's extension.
+        let (u, v) = crate::chart_cover::named_in_domain(wall, (foot.x, foot.y), band);
+        let jet = wall.ders(u, v);
         crate::contact::EdgeOnRow::at(image, carrier, t).map_or(jet, |row| row.held(&jet))
     };
     let mut min_sin = T::from_f64(f64::MAX);
@@ -3957,6 +3960,73 @@ mod tests {
     use crate::recourse::Reading;
 
     use super::*;
+
+    /// **A shared row past two closed walls' seam reads each wall's copy
+    /// a period back**: a row of a square ring that starts and ends at the
+    /// seam, one wall rising straight and one leaning out. The least sine is
+    /// the one read with each station taken home by hand, over a span past the
+    /// seam, one a whole turn on, and one across it. The last span's extension
+    /// read there gives another sine.
+    #[test]
+    fn a_shared_row_past_the_seam_reads_the_walls_in_the_domain() {
+        use geom::NurbsCurve3;
+        let ring = [
+            (1.0, 0.0),
+            (1.0, 1.0),
+            (-1.0, 1.0),
+            (-1.0, -1.0),
+            (1.0, -1.0),
+            (1.0, 0.0),
+        ];
+        let kv =
+            || KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.25, 0.5, 0.75, 1.0, 1.0, 1.0], 2).unwrap();
+        let wall = |lean: f64| {
+            let control = ring
+                .iter()
+                .flat_map(|&(x, y)| {
+                    let out = 1.0 + lean;
+                    [Point3::new(x, y, 0.0), Point3::new(x * out, y * out, 1.0)]
+                })
+                .collect();
+            let rise = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+            NurbsSurface::new(kv(), rise, control, vec![1.0; 12]).unwrap()
+        };
+        let (straight, leaning) = (wall(0.0), wall(0.4));
+        // The row's carrier, walked round twice.
+        let twice = vec![
+            0.0, 0.0, 0.0, 0.25, 0.5, 0.75, 1.0, 1.0, 1.25, 1.5, 1.75, 2.0, 2.0, 2.0,
+        ];
+        let round = ring.iter().chain(&ring[1..]);
+        let round = round.map(|&(x, y)| Point3::new(x, y, 0.0)).collect();
+        let row = Curve3::Nurbs(std::sync::Arc::new(
+            NurbsCurve3::new(KnotVector::clamped(twice, 2).unwrap(), round, vec![1.0; 11]).unwrap(),
+        ));
+        let band = Band::linear(geom_core::Tol::witness()).unwrap();
+        for (lo, hi) in [(0.6, 0.9), (1.6, 1.9), (0.8, 1.3)] {
+            let image = Pcurve::iso_row(0.0, (lo, hi), (lo, hi));
+            let got = row_transversality(
+                &row,
+                (lo, hi),
+                (&straight, &image),
+                (&leaning, &image),
+                geom_core::test_support::fixture_lever(1.0),
+                band,
+            )
+            .unwrap_or_else(|_| panic!("({lo}, {hi}) reads no sine"));
+            let want = (1..crate::certify::CERT_SAMPLES - 1)
+                .map(|i| {
+                    let t = crate::certify::sample_param(lo, hi, i);
+                    let home = if t > 1.0 { t - 1.0 } else { t };
+                    let [a, b] = [&straight, &leaning].map(|w| {
+                        let jet = w.ders(home, 0.0);
+                        jet.du.cross(jet.dv).normalize()
+                    });
+                    a.cross(b).norm()
+                })
+                .fold(f64::MAX, f64::min);
+            assert!((got - want).abs() < 1e-12, "({lo}, {hi}): {got} for {want}");
+        }
+    }
 
     /// **The sub-arc locator reads every joint exactly.** For `m` from 1
     /// to 12 uniform sub-arcs: each joint `k/m` ([`sub_arc_joint`]) reads

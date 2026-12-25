@@ -47,3 +47,8 @@ Rule 10's lines for single-reviewed units.
   was asked for at the final commit. The review had asked for that change,
   and had noted by reading that the mint "refuses there and does not fall
   through to the general lane"; it named no row that would show it.
+- **2026-12-25, PRs 10934 and 10940** (SCALAR, M each). The first added two
+  rows and the second one that were red off the default ε, at 1e-6, at the
+  least ε or at both, until PR 11082: a length written once stood beside ε,
+  and the kernel was right in all three. The first review listed every ε but
+  1e-9 as not run. The second did not say which it had run.

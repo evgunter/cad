@@ -399,7 +399,7 @@ pub(super) fn proposed<T: Decide>(
 /// face proposes, the offset from it to the other face's nearest
 /// boundary segment point, off the axis or from the centre. This only
 /// proposes. Arm 1 reads both faces' reaches along each direction
-/// ([`crate::separating::apart_by`]), and the gap there is
+/// ([`crate::separating::parted_by`]), and the gap there is
 /// the certificate, whatever aimed it. A core depth or a boundary with
 /// no segment proposes nothing, and neither does an offset the band cannot
 /// read as a unit direction.

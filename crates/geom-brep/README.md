@@ -563,6 +563,15 @@ The fourth has one question and one answer, for every reader:
   each with its reason. So a problem in one place does not hide an
   answer in another. A window refuses the reading unless it is certified
   to lie outside the face.
+- **How a span was cut is no fact about it** (`[verdicts.consumers]`), so
+  an answer leaves nothing on the record of the cuts that found it. A
+  window holds what was left undecided on the way to it, and an answer
+  that rests on the window puts that on the record. A refusal does. So
+  does a side read past the window, since a member of the box may turn
+  inside it, unless the window shows that the curve keeps to that side
+  there. An answer from short of the window does not. *Not
+  yet* in the ring composite's walk
+  (`work/boxfinish/a-ring-composites-walk-leaves-its-cuts-on-the-record.md`).
 - **The end rule: an end owns what is joined to it.** A root that is
   linked to one end of the span by a run that is certainly on the
   surface all along is that end's meeting, however far off it was found.
@@ -1107,11 +1116,12 @@ span, and each vertex's one stored point.
   as a pad. A form may carry the boundary to the surface other than by
   its feet if it reads the strip of its own carrying and that carrying
   is never more oblique than 45° to the normal: the two then differ only
-  at second order. *Not yet* (the sphere's row joins when PR 10193 lands): the
+  at second order. *Not yet*: the
   plane (`work/nearpoint/a-planar-face-off-its-plane-reads-no-strip.md`),
   the cylinder (`work/nearpoint/a-cylinder-face-off-its-surface-reads-no-strip.md`),
-  the cone (`work/nearpoint/a-cone-face-off-its-surface-reads-its-slant-without-a-strip.md`)
-  and the torus (`work/nearpoint/a-torus-face-off-its-surface-reads-each-loop-without-a-strip.md`).
+  the cone (`work/nearpoint/a-cone-face-off-its-surface-reads-its-slant-without-a-strip.md`),
+  the torus (`work/nearpoint/a-torus-face-off-its-surface-reads-each-loop-without-a-strip.md`)
+  and the sphere (`work/nearpoint/a-sphere-face-whose-boundary-stands-off-its-sphere-has-two-readings.md`).
 - **`[geom-brep.face-anchored.datum]` Coincidence moves the datum to the
   face.** Two records of one cylinder can have origins far apart on the
   axis. `extent::anchored_at` slides a datum, along the freedom that its
@@ -1366,8 +1376,8 @@ tight as the tighter of the two (`line_through`; `topo::straight_edge` holds
 the planes' side). Neither is chosen over the other, no carrier is built from
 it, and at a point scalar the line is the chord alone.
 
-*Not yet*: some readers still draw the bare chord or read the stored carrier
-(`work/boxfinish/a-straight-edge-is-read-on-its-bare-chord-outside-its-door.md`).
+*Not yet*: three readers still take the stored line
+(`work/boxfinish/three-readers-take-a-straight-edges-stored-line-beside-its-course.md`).
 
 **The margin of a crossing is the angle** between the normals. Where
 they are independent, the implicit function theorem makes the section
