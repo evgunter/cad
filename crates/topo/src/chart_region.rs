@@ -3563,14 +3563,10 @@ fn matched_area<T: Decide>(
     let mut unsettled = None;
     for i in 0..n {
         let apart = (a.outer[i] - b.outer[(i + shift) % n]).norm();
-        let (read, recording) = geom_core::k_stats::detached(|| {
+        let read = geom_core::k_stats::sealed(|| {
             decide_magnitude(ChartRegionRead::Match, Margin::of(apart), band)
-        });
-        if read.is_ok() {
-            geom_core::k_stats::splice(recording);
-        } else {
-            geom_core::k_stats::splice_superseded(recording);
-        }
+        })
+        .splice_where(Result::is_ok);
         match read {
             Ok(Magnitude::Zero) => gap = gap.max(apart),
             Ok(Magnitude::Positive) => {

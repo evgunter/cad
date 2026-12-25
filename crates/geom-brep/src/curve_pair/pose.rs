@@ -2816,14 +2816,15 @@ pub(super) fn first_road<R: PartialEq>(
     answer: R,
     read: impl FnOnce() -> Result<R, geom_core::Indeterminate>,
 ) -> bool {
-    let (got, record) = apart_from_the_log(read);
+    let got = geom_core::k_stats::sealed(read);
     // An undecided `got` is read as no answer here, a comparison of a bound
     // name that `scripts/gates/reader-door-catches.sh` does not see.
-    let answers = got == Ok(answer);
-    if answers {
-        geom_core::k_stats::splice(record);
+    if *got.look() == Ok(answer) {
+        let _answer = got.splice();
+        return true;
     }
-    answers
+    let _abandoned = got.dropped("F84");
+    false
 }
 
 /// **Whether a root past an end of either span leaves what the spans hold of

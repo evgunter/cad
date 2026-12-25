@@ -291,7 +291,7 @@ pub(super) fn touch_of<T: geom_brep::ScalarLanes>(
     };
     // Each reading that does not decide leaves the pair to the stage
     // that meets it, so what it asked is not the outcome's.
-    let (margin, asked) = geom_core::k_stats::detached(|| {
+    let margin = geom_core::k_stats::sealed(|| {
         if let Form::OnPlane { height, .. } = &read.form
             && !matches!(
                 decide(PairTouchRead::Side, Margin::of(*height), band),
@@ -315,12 +315,11 @@ pub(super) fn touch_of<T: geom_brep::ScalarLanes>(
             Ok(Sign::Positive)
         )
         .then_some(gap.margin)
-    });
+    })
+    .splice_where(Option::is_some);
     let Some(margin) = margin else {
-        geom_core::k_stats::splice_superseded(asked);
         return Ok(None);
     };
-    geom_core::k_stats::splice(asked);
     let point = (read.form.at(), read.form.sphere_on_plane());
     let at = placed(
         (a, fa),

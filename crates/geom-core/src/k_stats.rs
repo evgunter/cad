@@ -3254,33 +3254,33 @@ pub fn detached<R>(work: impl FnOnce() -> R) -> (R, Detached) {
     )
 }
 
-/// **A run's answer, sealed with its recording** ([`held`]): the answer
+/// **A run's answer, sealed with its recording** ([`sealed`]): the answer
 /// comes out by the way the recording goes, so no caller takes the one and
 /// forgets the other. A caller that has to see the answer before it chooses
 /// looks at it ([`Self::look`]).
 ///
 /// It does not hold a caller that looks, copies what it saw, and lets the
 /// rest go.
-#[must_use = "a held run's recording reaches no channel, and its answer no caller, until it is spliced or dropped"]
+#[must_use = "a sealed run's recording reaches no channel, and its answer no caller, until it is spliced or dropped"]
 #[derive(Debug)]
-pub struct Held<R> {
+pub struct Sealed<R> {
     out: R,
     recording: Detached,
 }
 
-/// [`detached`], its answer and its recording sealed together ([`Held`]).
+/// [`detached`], its answer and its recording sealed together ([`Sealed`]).
 /// Where the answer goes on before its recording is settled, [`detached`]
 /// hands the two apart.
 #[expect(
     clippy::disallowed_methods,
     reason = "reader door, home: the run is sealed with its answer, and leaves by a way that says where its recording goes"
 )]
-pub fn held<R>(work: impl FnOnce() -> R) -> Held<R> {
+pub fn sealed<R>(work: impl FnOnce() -> R) -> Sealed<R> {
     let (out, recording) = detached(work);
-    Held { out, recording }
+    Sealed { out, recording }
 }
 
-impl<R> Held<R> {
+impl<R> Sealed<R> {
     /// The answer, before the choice of where its recording goes.
     pub fn look(&self) -> &R {
         &self.out
@@ -3302,6 +3302,16 @@ impl<R> Held<R> {
     pub fn superseded(self) -> R {
         splice_superseded(self.recording);
         self.out
+    }
+
+    /// [`Self::splice`] where the answer `rests` on what the run recorded,
+    /// and [`Self::superseded`] where it does not.
+    pub fn splice_where(self, rests: impl FnOnce(&R) -> bool) -> R {
+        if rests(&self.out) {
+            self.splice()
+        } else {
+            self.superseded()
+        }
     }
 
     /// The answer, its recording dropped, samples and all: the ledger row

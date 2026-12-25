@@ -4872,9 +4872,7 @@ impl<T: Decide> CarriedComponent<T> {
     {
         use geom::carrier_speed::{curvature_hi, curvature_hi_over, param_reach};
         use geom_core::SizedPass;
-        use geom_core::k_stats::{
-            decide_reported, detached, gate_rejection, splice, splice_superseded,
-        };
+        use geom_core::k_stats::{decide_reported, gate_rejection, sealed};
         let (at, d1) = self.carrier.ders1(t);
         let off = p - at;
         let along = d1.dot(off) / d1.norm();
@@ -4892,7 +4890,7 @@ impl<T: Decide> CarriedComponent<T> {
         // refused bound stays refused.
         let kappa = run.max(T::from_f64(f64::MIN_POSITIVE));
         let r = off.norm() + arc;
-        let (decided, record) = detached(|| {
+        let decided = sealed(|| {
             // The curvature radius less the site's reach, a length.
             let bend = decide_reported(
                 SectionSiteRead::SiteFootBend,
@@ -4931,19 +4929,20 @@ impl<T: Decide> CarriedComponent<T> {
                 SizedPass::Zero,
             ))
         });
-        if decided.is_ok() {
-            splice(record);
-            return Ok(t);
+        if decided.look().is_ok() {
+            return decided
+                .splice()
+                .map(|()| t)
+                .map_err(|e| SiteRefusal::undecided(e.erased()));
         }
-        let (end, end_record) = detached(|| self.past_its_end(t, along, band));
-        if let Some(end) = end {
-            splice_superseded(record);
-            splice(end_record);
-            return Ok(end);
+        let end = sealed(|| self.past_its_end(t, along, band));
+        if let Some(at) = *end.look() {
+            let (_foot, _end) = (decided.superseded(), end.splice());
+            return Ok(at);
         }
-        splice_superseded(end_record);
-        splice(record);
+        let _no_end = end.superseded();
         decided
+            .splice()
             .map(|()| t)
             .map_err(|e| SiteRefusal::undecided(e.erased()))
     }

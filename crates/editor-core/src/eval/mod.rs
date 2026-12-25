@@ -7103,7 +7103,7 @@ where
             prior: Prior::run(rebuilt.as_ref()),
             ..Request::default()
         };
-        geom_core::k_stats::held(|| {
+        geom_core::k_stats::sealed(|| {
             evaluate_at_descent::<f64>(doc, request, cancel, &nominal_opts, tol)
         })
         .dropped("F83")
@@ -7131,7 +7131,7 @@ where
                 scope,
                 ..Request::default()
             };
-            let ev = geom_core::k_stats::held(|| {
+            let ev = geom_core::k_stats::sealed(|| {
                 evaluate_at_descent::<f64>(doc, request, cancel, &midpoint_opts, tol)
             })
             .dropped("F83");
@@ -8473,7 +8473,7 @@ where
     let unresolved = |program: &crate::ProfileProgram,
                       traces: Option<&crate::trace::Traces<'_, f64>>,
                       kind: &NodeErrorKind| {
-        let loops = geom_core::k_stats::held(|| {
+        let loops = geom_core::k_stats::sealed(|| {
             program.resolve_each_loop_with(op_env.lane.nominal, traces, doc)
         })
         .dropped("F83");

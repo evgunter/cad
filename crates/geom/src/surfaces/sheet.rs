@@ -248,7 +248,7 @@ impl<T: Decide> SpindleSheet<T> {
             Ok(band) => band,
             Err(e) => panic!("the run's tolerance has no linear band: {e:?}"),
         };
-        match geom_core::k_stats::held(|| Self::given(major, minor, band)).dropped("F83") {
+        match geom_core::k_stats::sealed(|| Self::given(major, minor, band)).dropped("F83") {
             Ok(minted) => minted,
             Err(e) => panic!("a fixture's sheet: {e}"),
         }

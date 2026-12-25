@@ -888,7 +888,7 @@ pub(crate) fn lies_within(
     surface: &geom::Surface<Interval>,
     band: Band,
 ) -> Option<f64> {
-    let read = geom_core::k_stats::held(|| {
+    let read = geom_core::k_stats::sealed(|| {
         geom_brep::edge_operand(arc.carrier(), arc.span(), surface, band)
     })
     .dropped("F80");
