@@ -105,10 +105,12 @@ fn the_unit_ball_and_the_rod_read_what_their_doors_keep() {
 
 /// No span cut twice at a scalar that proves, and at `f64` under twice as
 /// many again as first. Those cut again are a share of the loop's spans
-/// and about 170 more, the windows at the views' ends, however few its
-/// spans: 0.54 times as many as first for the rod and 0.57 for the stub at
-/// ε 1e-6, near a third at 1e-9 and under it, and 2.8 to 3.9 where a view
-/// shares none of its loop's (local, ε 1e-6 and 1e-9).
+/// and about 170 more however few its spans, so a shorter net reads a
+/// higher ratio. The 170 is fitted to the counts at three ε and not
+/// traced; the windows at the views' ends would account for it. The ratio
+/// is 0.54 for the rod and 0.57 for the stub at ε 1e-6, near a third at
+/// 1e-9 and under it, and 2.8 to 3.9 where a view shares none of its
+/// loop's (local, ε 1e-6 and 1e-9).
 fn assert_cut_once(
     geom::test_support::SpeedCuts { certified, read }: geom::test_support::SpeedCuts,
 ) {
