@@ -134,6 +134,8 @@ fn add(doc: ProfileDoc, root: Option<RecipeNodeId>, m: &Mem) -> (ProfileDoc, Rec
             (
                 extrude(doc, p, *dz),
                 axes_at([0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
+            )
+        }
         Mem::Along(pts, x0, dx) => {
             let (doc, p) = on_frame(doc, identity.0, identity.1, identity.2, vec![pts.clone()]);
             (
