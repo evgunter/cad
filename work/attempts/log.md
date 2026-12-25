@@ -495,3 +495,10 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 - **PR 10525** took main at a4b166084d; the orchestrator read the resolutions and accepted them. The document rows, the fast sets and the hosted run are owed.
 - **PR 10991**: the least of three lengths over a box is held by value as an enclosure, and nothing is recorded for it. Accepted.
 - **The pair-walk follow-up** (88d30ddd69): no question ended unanswered over an unread name in what was run (the fast sets of topo, sweep and editor-core, 16 driven rows, 27 corpus documents). In the row `a-question-unanswered-over-an-unread-candidate-counts-as-final`, which stays P2. The lane now audits the one-sided door.
+
+2026-12-25, 13:49Z
+
+- **The one-sided door's audit is back** (`attempts/one-sided-audit`, b520ddabe0): 28 call sites, and 11 of a second door of the same kind (`first_road`, in the pair poses). Unsafe: `curved_edges::passes` (on main too, for an edge met within ε), `is_whole`, `walk_kept`'s reach, `EndOff`; four are not settled. `is_whole` was followed to a body: 48 aimed Booleans all refuse on some other reading, and 56 certifying boxes at random hold no member that builds otherwise. P1.
+- **The cure, agreed**: `OneSided` is asked by `prunes(why)`, where the longer road finds the same, or by `answers(shown_by)`, where a shown test answers or stops of itself: a reading that could reach such a sign goes back on the record. `first_road` goes. `attempts/one-sided-door`, a PR of its own; PR 11018 is built on it.
+- **PR 11018 has two causes**, not one: the seed's forgotten test (the door), and over a box a search that runs away from the closest point on thin ellipses and splines (674 of 6,088 boxes at a 10:1 ellipse; none of them certifies, since the witness parts). The second is cured in the PR: the place is found on the values' middles.
+- **PR 10525**: the tilted cut's leaves come down to 1 and 2 (main 2 and 5, or 6 at 1e-6), all of it from the order of the questions. Accepted. The last checks run.
