@@ -2875,3 +2875,7 @@ To PR 10892's lane, in two PRs: the cone pair's crossing by its closed form, the
 ## 2026-12-25 00:04Z: PR 10833's last runs are in, and the volume's unit starts
 
 PR 10833: no red is its own (clippy, gates, doc gate, demos under clippy, `geom-brep` 4021, `topo` 6534, `step-import` 493, five new mutants red); the two `editor-core` reds are main's, which GREEN has. Lane archived. The fourth unit of the bound decision, the volume, is dispatched ahead of the doors that it stands on: it reads every reader first, and the first unit's lane was asked to push.
+
+## 2026-12-25 00:08Z: a found value has one door back to its scalar
+
+Ruled for `a-search-hands-out-what-it-found`: the search runs on `T::Value`, and `StoresFoot::found` takes its pair to a `T` together with the step of the equations that it solves. It stands inside DL5.3 as written (the search returns no `T`; the tangent is built by "a trait with a body on each side"), so nothing goes to Ev. Condition: `found` replaces `carried` where its callers allow, so there is one such door. `sweep`'s fast set at PR 10894's code: 3,114 of 3,114.
