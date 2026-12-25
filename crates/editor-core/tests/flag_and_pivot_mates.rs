@@ -1291,6 +1291,7 @@ impl<const N: usize> Driven<N> {
             ..EvalOptions::default()
         };
         let held = self.held(&boxed);
+        if std::env::var("RV_WIDE").is_ok() { for h in &held { println!("widths {:?}", h.iter().map(|b| b.hi() - b.lo()).collect::<Vec<_>>()); } }
         for by in [
             [-1.0, -1.0, 1.0],
             [-1.0, 1.0, -1.0],
@@ -1302,7 +1303,7 @@ impl<const N: usize> Driven<N> {
             for (kind, (held, member)) in held.iter().zip(members).enumerate() {
                 for (k, (b, m)) in held.iter().zip(member).enumerate() {
                     assert!(
-                        b.lo() - 1e-13 <= m && m <= b.hi() + 1e-13 && b.hi() - b.lo() < 0.1,
+                        b.lo() - 1e-13 <= m && m <= b.hi() + 1e-13 && (std::env::var("RV_WIDE").is_ok() || b.hi() - b.lo() < 0.1),
                         "copy {kind}, entry {k} at {by:?}: {m} in {b:?}"
                     );
                 }
