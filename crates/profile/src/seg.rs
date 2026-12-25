@@ -2879,7 +2879,7 @@ fn line_arc_carriers<T: Decide>(
 /// past `Kε` on the centre's side, so at least about `√(2rKε)` of the arc
 /// lies between P and either, and the span's margin, compressed near a
 /// full turn ([`arc_span`]), still reads that as about `Kε` or more.
-fn arc_clear_of_carrier<T: Decide>(
+pub(crate) fn arc_clear_of_carrier<T: Decide>(
     line: &Seg<T>,
     arc: &Seg<T>,
     g: &ArcGeom<T>,
@@ -2915,7 +2915,7 @@ fn arc_clear_of_carrier<T: Decide>(
 /// dot product at `|c − a|`) and of the span margin's own arithmetic
 /// (`L`). At `Interval` the readings hold of the real points and the
 /// charge only widens them.
-fn segment_clear_of_circle<T: Decide>(line: &Seg<T>, g: &ArcGeom<T>, tc: T, band: Band) -> bool {
+pub(crate) fn segment_clear_of_circle<T: Decide>(line: &Seg<T>, g: &ArcGeom<T>, tc: T, band: Band) -> bool {
     let made = (g.arc.centre - line.a).norm() + reach(line.a) + reach(g.arc.centre) + line.len;
     // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
     let miss = circle_foot_miss(line, tc) + geom_core::rounding_charge(made);
