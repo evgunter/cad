@@ -242,7 +242,7 @@ fn clearance(radius: f64, band: Band) -> Option<Band> {
 fn placed<T: geom_brep::ScalarLanes>(
     (a, fa): (&Body<T>, FaceKey),
     (b, fb): (&Body<T>, FaceKey),
-    (at, sphere): (Point3<T>, Option<Operand>),
+    (at, sphere): (Point3<T::Value>, Option<Operand>),
     radius: f64,
     band: Band,
 ) -> Result<Option<Where>, BooleanError> {
@@ -297,7 +297,7 @@ pub(super) fn touch_of<T: geom_brep::ScalarLanes>(
     };
     // Each reading that does not decide leaves the pair to the stage
     // that meets it, so what it asked is not the outcome's.
-    let (margin, asked) = geom_core::k_stats::detached(|| {
+    let asked = geom_core::k_stats::sealed(|| {
         if let Form::OnPlane { height, .. } = &read.form
             && !matches!(
                 decide(PairTouchRead::Side, Margin::of(*height), band),
@@ -322,17 +322,19 @@ pub(super) fn touch_of<T: geom_brep::ScalarLanes>(
         )
         .then_some(gap.margin)
     });
-    let Some(margin) = margin else {
-        let read = if asked.recorded().escalations.is_empty() {
+    let quiet = asked.recorded().escalations.is_empty();
+    let Some(margin) = asked.splice_where(Option::is_some) else {
+        let read = if quiet {
             CandidateRead::Clear
         } else {
             CandidateRead::Unread
         };
-        geom_core::k_stats::splice_superseded(asked);
         return Ok((read, None));
     };
-    geom_core::k_stats::splice(asked);
-    let point = (read.form.at(), read.form.sphere_on_plane());
+    let point = (
+        read.form.at().map(T::without_tangent),
+        read.form.sphere_on_plane(),
+    );
     let at = placed(
         (a, fa),
         (b, fb),
@@ -367,7 +369,10 @@ pub(super) fn given<T: geom_brep::ScalarLanes>(
     let (sb, sense_b) = super::glued_face(b, fb, Operand::B)?;
     match read((&sa, sense_a), (&sb, sense_b)) {
         Some(read) => {
-            let point = (read.form.at(), read.form.sphere_on_plane());
+            let point = (
+                read.form.at().map(T::without_tangent),
+                read.form.sphere_on_plane(),
+            );
             placed(
                 (a, fa),
                 (b, fb),

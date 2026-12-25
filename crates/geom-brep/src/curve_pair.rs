@@ -67,6 +67,7 @@ pub mod pose;
 pub mod span;
 pub(crate) mod tangent;
 mod walk;
+mod whole;
 
 pub use beside::{BesideRead, apart_past_ends};
 pub use kind::{Flank, MeetingKind, Parting};
@@ -85,6 +86,7 @@ pub use span::{
 };
 pub use tangent::placed;
 pub use walk::PairWalkRead;
+pub use whole::{at_an_angle, carriers_meet};
 
 use geom::CurveKind;
 use geom_core::decision::Escalation;
@@ -1942,6 +1944,8 @@ mod end_rule_rows;
 #[cfg(test)]
 pub(crate) mod far_graze_rows;
 #[cfg(test)]
+mod far_pass_rows;
+#[cfg(test)]
 mod found_meeting_rows;
 #[cfg(test)]
 mod in_one_plane_rows;
@@ -1979,6 +1983,8 @@ mod plane_rows;
 mod ringed_question_rows;
 #[cfg(test)]
 mod router_question_rows;
+#[cfg(test)]
+mod seam_rows;
 #[cfg(test)]
 mod section_side_oracle_rows;
 #[cfg(test)]
