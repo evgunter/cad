@@ -1787,4 +1787,54 @@ mod end_window_rows {
         at_the_end.window = windows[1].window;
         assert!(read(&[at_the_end]).is_ok());
     }
+
+    /// **A closed edge's meeting is its vertex's from the end that does not hold
+    /// it, a window elsewhere on it or not.** The whole turn of a circle from one
+    /// of its two crossings of a wall, and a stretch of it unread. Red where the
+    /// far end is taken to have no meeting, and is refused on that stretch.
+    #[test]
+    fn a_closed_edges_far_end_is_met_beside_a_window() {
+        use super::Leaves;
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let circle = Curve3::circle(
+            Point3::new(1.0, 0.0, 0.0),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(1.0),
+            Vec3::unit_x(),
+        );
+        let wall = Surface::Cylinder {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(1.0, Tol::witness()),
+        };
+        // It crosses at `±2π/3`, and is inside the wall between them about `π`.
+        let from = 2.0 * core::f64::consts::FRAC_PI_3;
+        let span = Span::new(&circle, (from, from + core::f64::consts::TAU));
+        let found = crate::curve_face::cross(&span, &wall, band).unwrap();
+        assert_eq!(found.meetings.len(), 2);
+        let window = Undecided {
+            window: (from + 4.0, from + 4.1),
+            why: CrossWhy::Method {
+                door: Door::ConicQuadric,
+                fault: MeetFault::Unsettled(Unsettled::Tangency),
+            },
+        };
+        for (end, side) in [
+            (SpanEnd::Start, Leaves::Below),
+            (SpanEnd::Stop, Leaves::Above),
+        ] {
+            let read = departed(
+                CrossRead::Apart,
+                &span,
+                end,
+                &wall,
+                found.meetings.clone(),
+                &[window],
+                band,
+            );
+            let Ok(super::super::cross::Past::Short(got)) = read else {
+                unreachable!("{end:?} is met, and stops short of the window");
+            };
+            assert_eq!(got, side, "from {end:?}");
+        }
+    }
 }
