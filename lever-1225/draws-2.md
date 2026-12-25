@@ -12,3 +12,8 @@ C, first report: by message, cumulative: {'claude-opus-5-6'} {'input_tokens': 20
 C, first report: harness 211,238 tokens, 370 s.
 
 B, first report: by message, cumulative: {'claude-opus-5-6'} {'input_tokens': 18, 'cache_creation_input_tokens': 207051, 'cache_read_input_tokens': 1017171, 'output_tokens': 36641} 2026-12-25T23:33:35.521Z 2026-12-25T23:42:45.858Z
+B, first report: harness 214,127 tokens, 466 s.
+
+A, first report: by message, cumulative: {'claude-fable-5-2'} {'input_tokens': 48, 'cache_creation_input_tokens': 163466, 'cache_read_input_tokens': 2632454, 'output_tokens': 43193} 2026-12-25T23:33:35.521Z 2026-12-25T23:43:33.719Z
+
+Round 2 sent with all three first reports and `measured-distance/round-2-prompt.md`. All agree on one number or a refusal, and on a gap read over its inner face; they differ on what a distance speaks for, the test, the derivative and crossing axes.
