@@ -436,3 +436,4 @@ The slate's P0 and P1 rows, with each unit's branch, letter and review tier:
 - `a-parts-loose-spaces-and-member-reads-drop-its-census-rows` (P1, M): `atrest/every-space-is-checked`. Single, full. ASSEMBLY.md marks it *Not yet*, so what to build is ratified.
 - `a-product-whose-copies-overlap-may-double-count-its-mass` (P1): a design fork, what a measurement of such a body answers. With the designers.
 - `the-in-arrival-census-check-retires` stays parked.
+- 2026-12-25 — **From LATHE** (PR 10976): `crates/topo/src/census/elliptic_gap.rs` is new beside `depth_gap.rs`, a proof that a face stands apart from an elliptic cylinder's wall, with one call in `faces_parted` (`census/face_pair.rs`) that no pair without such a wall reaches. Every reader of `faces_apart` has it. `the-rest-gate-reads-a-wall-back-through-a-bore-past-a-leaned-cap` (P2, E) moved here by `git mv`, its id kept: `wall_comes_back` is yours, and the row says what the cause is.

@@ -36,3 +36,14 @@ a row of its own says why it does not; and a round hole drilled through a
 leaned post holds its volume against a quadrature of its sections.
 The shear that straightens the post makes the hole elliptic, so the round
 lanes are no oracle here.
+
+**What the operand gate hides until then.** A pair of an elliptic wall and a
+curved face is let in only where the two are proved apart, so no Boolean has a
+round edge that touches or crosses the wall. Three faults planted in the readers
+of such an edge turn no Boolean row red for that reason, though each reds a row
+of its own reader: the greater length of `elliptic_wall::nearest` for the
+lesser, a floor in `conic_elliptic` that is not in metres, and a piece of a span
+cleared by its middle. With the gate forced open, over 549 poses of the review's
+probe, the first and the last change 850 results between them, and the gate as it
+stands refuses every one. An arm that lets such a pair in owes a Boolean row that
+each of them turns red.

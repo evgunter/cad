@@ -28,6 +28,16 @@ apart, and that reads as an overlap past the band.
 On an upright body the cap is square to the lines and the two crossings fall
 together. A round bore cut by a leaning plane has the same reading.
 
+**The union is right.** With this one reading answering that the wall does not
+come back, its volume holds to 5e-14, its area adds up, and the gate finds
+nothing else (the delta review of PR 10976).
+
+**What to change, and what not to.** The overlap has to exceed what the
+distance between the two lines makes of a boundary that both cross: that
+distance times the slope of the boundary to the lines. The same allowance can
+turn a true "comes back" into "does not", which lets a body through that enters
+itself, so the short stretch beside a leaning cap needs its own row.
+
 ## Done when
 
 An overlap is asked past what the distance between the two lines can make of a
