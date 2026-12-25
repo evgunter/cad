@@ -18,8 +18,8 @@
 # keep in view, reached here without `register_equal`. So the method
 # stays, and the files that may call it are a list a reviewer can read.
 #
-# THE SITE. `crates/geom-brep/src/edge_nurbs.rs` — `identity_bracket`,
-# the one call, fed by `free_residual` for its two users:
+# THE SITES. `crates/geom-brep/src/edge_nurbs.rs`, through the margin
+# door `Margin::free_identity`, fed by `free_residual`:
 # `limb2_enclosure_as`, whose margin is the composite's enclosure of the
 # carrier's distance from the operand, and `tangent_touch_limb`, whose
 # margin is the enclosure of the pair's signed separation along the
@@ -33,7 +33,8 @@
 #
 # WHAT IT MATCHES: the method called (`m.free_identity(f)`) and the path
 # named, which is how a call is spelt in UFCS (`Decide::free_identity(m,
-# f)`, `<T as Decide>::free_identity(m, f)`, `T::free_identity`) and how
+# f)`, `<T as Decide>::free_identity(m, f)`, `T::free_identity`), how the
+# margin door is spelt (`Margin::free_identity(lo, hi, f)`), and how
 # it is handed on as a function value (`.map(Decide::free_identity)`).
 # A definition (`fn free_identity`) names it after neither.
 #

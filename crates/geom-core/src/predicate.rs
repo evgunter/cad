@@ -1181,8 +1181,8 @@ enum Term {
 }
 
 /// **A margin's bound, on its way into the decision that reads it**
-/// ([`crate::Real::from_bound`]). Minted only here, by [`Allowance::apply`]
-/// and [`TwoEnds`], so a scalar's `from_bound` has no other caller.
+/// ([`crate::Real::from_bound`]). Minted only here, by [`Allowance::apply`],
+/// [`TwoEnds`] and [`Margin::free_identity`], so a scalar's `from_bound` has no other caller.
 #[derive(Debug, Clone, Copy)]
 pub struct HeldBound(f64);
 
@@ -1279,6 +1279,9 @@ enum EndTerm {
     Bare { lo: f64, hi: f64 },
     /// The reading less a quantity between two `f64` bounds.
     Less { lo: f64, hi: f64 },
+    /// [`EndTerm::Bare`]'s quantity with an identity attached: the reading
+    /// is the ends' hull, whose node is the identity.
+    Identity { lo: f64, hi: f64 },
 }
 
 impl TwoEnds {
@@ -1468,6 +1471,11 @@ mod sealed {
             match self.0 {
                 EndTerm::Bare { lo, hi } => Self::bare::<T>((lo, hi), against),
                 EndTerm::Less { lo, hi } => Self::less(reading, (lo, hi), against),
+                // A point scalar holds no hull, and no identity with it.
+                EndTerm::Identity { lo, hi } => match T::WITNESS {
+                    Witness::Exact => reading.sign_within(against),
+                    Witness::Inexact => Self::bare::<T>((lo, hi), against),
+                },
             }
         }
     }
@@ -1746,6 +1754,27 @@ impl<T: crate::real::Real> Margin<T> {
         Margin {
             reading: T::zero(),
             terms: TwoEnds(EndTerm::Bare { lo, hi }),
+        }
+    }
+
+    /// Door: [`Margin::between`] **carrying a free identity**
+    /// ([`Decide::free_identity`], whose claim is the caller's to make).
+    /// At an enclosure scalar the two ends' hull is decided as one number,
+    /// and where that number does not decide, a zero that the identity
+    /// proves does. Its diagnostic is that number's own, so two ends that
+    /// both lie in the sliver are final.
+    pub fn free_identity(
+        lo: f64,
+        hi: f64,
+        identity: impl FnOnce(&dyn Fn(T) -> T) -> T,
+    ) -> Margin<T, TwoEnds>
+    where
+        T: Decide,
+    {
+        let end = |b: f64| T::from_bound(HeldBound(b));
+        Margin {
+            reading: end(lo).enclosure_hull(end(hi)).free_identity(identity),
+            terms: TwoEnds(EndTerm::Identity { lo, hi }),
         }
     }
 
@@ -4573,10 +4602,9 @@ pub trait Decide: SpanLocate {
     /// number alone, as the node's zero is no zero of it.
     ///
     /// The identity is a claim about the margin, so it is minted only
-    /// where both are formed: one site, limb 2's and the touch's bracket
-    /// (`geom_brep::edge_nurbs::identity_bracket`), in the one file
-    /// `scripts/gates/free-identity-allowlist.sh` admits. Who decides the
-    /// scalar it returns is free.
+    /// where both are formed: through [`Margin::free_identity`], by limb 2
+    /// and the touch (`geom_brep::edge_nurbs`), the one file
+    /// `scripts/gates/free-identity-allowlist.sh` admits.
     fn free_identity<F>(self, identity: F) -> Self
     where
         F: FnOnce(&dyn Fn(Self) -> Self) -> Self,
