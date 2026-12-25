@@ -21,5 +21,4 @@ They are named here so that whoever meets the refusal finds the rule. How
 many parts have one is to be counted on the random extruded parts of
 `shell/side-opening`'s survey. If the first kind is common at re-entrant
 edges, the simpler end there is a flat one in the plane square to the edge:
-always buildable, and with a rim that stands twice as high in that corner
-(`analysis/design-fork/shell-opening-corner`).
+always buildable, and with a rim that stands twice as high in that corner.
