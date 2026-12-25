@@ -256,8 +256,10 @@ nothing. So an edge that bounds a face glued to F as one surface lies on
 F's surface, at every later step, and so does a direction drawn inside
 that face to divide its corner. Where either lies in F is still read. So
 what its tangent measures off F is an error of the tangent, and not a
-side. The reader of faces about a shared line allows each reading of it
-the same error, and refuses where the answer turns on it. Two
+side. The reader of faces about a shared line reads it in its own face's
+plane, and refuses where it stands no clearer of the line than that error.
+*Not yet* at a corner
+(`work/sectarms/a-fitted-edges-tangent-is-ordered-against-other-faces-with-no-charge-for-its-error.md`). Two
 faces that no glue decided are never read as one surface. A
 corner that meets such a pair refuses on its own reading. No node of a
 document can declare a contact, a mate included, so no glue lacks its

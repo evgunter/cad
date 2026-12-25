@@ -236,6 +236,20 @@ pub(crate) struct BoolSector<T: geom_core::Real> {
     pub carried: Option<std::sync::Arc<BoundCarriers<T, PartnerFace>>>,
 }
 
+impl<T: Decide> BoolSector<T> {
+    /// Whether the glue's record puts this bound on a face of the other
+    /// solid ([`BoundCarriers::start_on`]).
+    pub(super) fn recorded(&self, which: Which) -> bool {
+        self.carried.as_deref().is_some_and(|c| {
+            let on = match which {
+                Which::Start => &c.start_on,
+                Which::End => &c.end_on,
+            };
+            !on.is_empty()
+        })
+    }
+}
+
 impl<T: crate::props::AtRestPolicy> BoolSector<T> {
     /// **The star's sectors, as the pair algebra reads them**: sector `k`
     /// between bound `k`, its end, and bound `k + 1`, its start. Each bound
@@ -3768,11 +3782,7 @@ pub(super) fn side_read<T: geom_brep::ScalarLanes>(
 /// at its pole, where the carrier has one tangent plane: a spindle's face,
 /// and a spline's where it has no normal, are refused before they have a
 /// sector ([`crate::sector_face::resolve`]).
-pub(super) fn recorded_on<T: Decide>(
-    s: &BoolSector<T>,
-    which: Which,
-    other: &BoolSector<T>,
-) -> bool {
+fn recorded_on<T: Decide>(s: &BoolSector<T>, which: Which, other: &BoolSector<T>) -> bool {
     let (Some(own), Some(face)) = (s.carried.as_deref(), other.carried.as_deref()) else {
         return false;
     };

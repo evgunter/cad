@@ -422,11 +422,6 @@ pub(crate) mod metric {
         /// where they leave one point known exactly, and up to the point's
         /// own width where it is known to a box, which over-charges.
         ByApexes(Band),
-        /// [`ConeReading::ByApexes`], the probe's direction known only to a
-        /// distance off, at its reach ([`super::Cone::recorded_off`]):
-        /// every decision's slack with that distance added, the ones that
-        /// do not read the probe included, which over-charges.
-        ByApexesOff(Band, T),
     }
 
     impl<T: Real> ConeReading<T> {
@@ -435,7 +430,6 @@ pub(crate) mod metric {
             match self {
                 Self::Every(rd) => rd,
                 Self::ByApexes(band) => Reading::apart(band, gap),
-                Self::ByApexesOff(band, off) => Reading::apart(band, gap + off),
             }
         }
     }
@@ -2444,37 +2438,7 @@ impl<T: Decide> Cone<T, Dir<T>> {
     /// at the point, so its distance is nothing, but for the width of a
     /// point known to a box, which over-charges.
     pub(crate) fn given_reading(&self, k: usize, band: Band) -> Reading<T> {
-        self.charged_reading(k, T::zero(), band)
-    }
-
-    /// [`Cone::given_reading`] for a bound whose direction stands `off`
-    /// metres off the sheets it is recorded on ([`Cone::recorded_off`]).
-    pub(crate) fn charged_reading(&self, k: usize, off: T, band: Band) -> Reading<T> {
-        Reading::apart(band, (self.sectors[k].apex - self.p).norm() + off)
-    }
-
-    /// **How far the direction `q` stands off the sheets its bound is
-    /// recorded on**: the farthest, at its reach, from the planes of the
-    /// sectors `recorded`; nothing where there are none.
-    ///
-    /// The glue's record puts the bound's edge on those sheets, so this
-    /// distance is an error of the direction, and not a side: a curve
-    /// fitted within ε of a sheet may leave it at a slope of ε over one
-    /// span of the fit, and the reach is many spans long. Every reading of
-    /// `q` is charged it ([`Cone::charged_reading`] by its caller,
-    /// the cone's in [`Cone::reads_tied_departed`]). So the cone cannot
-    /// decide `q` off a sheet the record puts it on, and decides where `q`
-    /// lies in that sheet, or on which side of a sheet beside it, only
-    /// where the answer holds for a direction on the recorded sheets.
-    ///
-    /// Where the reach is known to bounds, this is the distance at the
-    /// lower one: a sign is taken only where it holds at both
-    /// ([`Dir::side`]), and at the lower one it holds with this moved
-    /// against it.
-    pub(crate) fn recorded_off(&self, q: Dir<T>, recorded: &[usize]) -> T {
-        recorded.iter().fold(T::zero(), |most, &k| {
-            most.max(q.off_reach(self.p, self.sectors[k].outward, T::zero()))
-        })
+        Reading::apart(band, (self.sectors[k].apex - self.p).norm())
     }
 
     /// **Where the direction to `q` lies against a gathered cone's
@@ -2497,25 +2461,22 @@ impl<T: Decide> Cone<T, Dir<T>> {
         given: &[(usize, Sign)],
         band: Band,
     ) -> Result<Material, Unread<T>> {
-        self.reads_tied_departed(q, given, (&[], &[]), T::zero(), band)
+        self.reads_tied_departed(q, given, (&[], &[]), band)
     }
 
     /// [`Cone::reads_tied`], the sides of the sectors `departed` given
-    /// by their bounds' departures ([`Cone::reads_given`]), the
-    /// sectors `unreferenced` no parity arc's reference sector, and every
-    /// reading charged `off`, how far `q` stands off the sheets its bound
-    /// is recorded on ([`Cone::recorded_off`]).
+    /// by their bounds' departures ([`Cone::reads_given`]), and the
+    /// sectors `unreferenced` no parity arc's reference sector.
     pub(crate) fn reads_tied_departed(
         &self,
         q: Dir<T>,
         given: &[(usize, Sign)],
         (departed, unreferenced): (&[usize], &[usize]),
-        off: T,
         band: Band,
     ) -> Result<Material, Unread<T>> {
-        let rd = ConeReading::ByApexesOff(band, off);
+        let rd = ConeReading::ByApexes(band);
         debug_assert_ne!(
-            self.closes(ConeReading::ByApexes(band)),
+            self.closes(rd),
             Some(false),
             "a gathered cone closes by construction"
         );
@@ -7169,62 +7130,6 @@ mod tests {
             .ok(),
             Some(0),
             "given behind the plane, the stretch to w misses the sector"
-        );
-    }
-
-    /// **What a recorded direction stands off its sheet is charged to
-    /// where it lies in the sheet** ([`Cone::recorded_off`]): a quarter of
-    /// space behind a floor (`z = 0`) and a wall (`x = 0`), the direction
-    /// recorded on the floor and `29 ε` off it. Given on the floor and not
-    /// charged, it is contradicted. Charged, it is on the floor where it
-    /// lies well inside the floor's sector, and nothing is read where it
-    /// lies `20 ε` inside the sector's bound, which `20 ε` inside with no
-    /// error reads as inside.
-    #[test]
-    fn a_recorded_directions_error_is_charged_to_its_place_in_the_sheet() {
-        let band = band();
-        let r = 0.25;
-        let cone = Cone::gathered(
-            O,
-            [
-                Fan {
-                    outward: v(0.0, 0.0, 1.0),
-                    apex: O,
-                    rays: point_rays(O, vec![p(0.0, r, 0.0), p(-r, 0.0, 0.0), p(0.0, -r, 0.0)]),
-                },
-                Fan {
-                    outward: v(1.0, 0.0, 0.0),
-                    apex: O,
-                    rays: point_rays(O, vec![p(0.0, -r, 0.0), p(0.0, 0.0, -r), p(0.0, r, 0.0)]),
-                },
-            ],
-            Vec::new(),
-        )
-        .expect("a cone");
-        let (tilt, inside) = (2.9 * band.escalate(), 2.0 * band.escalate());
-        let read = |at: Point3<f64>, charged: bool| {
-            let q = point_ray(O, at);
-            let off = if charged {
-                cone.recorded_off(q, &[0])
-            } else {
-                0.0
-            };
-            cone.reads_tied_departed(q, &[(0, Sign::Zero)], (&[], &[]), off, band)
-        };
-        for h in [tilt, -tilt] {
-            let deep = p(-0.2, 0.1, h);
-            assert!(
-                read(deep, false).is_err_and(|why| why.contradicted()),
-                "{h:e} off and not charged"
-            );
-            assert_eq!(read(deep, true).ok(), Some(Material::On(0)), "{h:e} off");
-            let near = read(p(-inside, 0.2, h), true);
-            assert!(near.is_err(), "{h:e} off, by the bound: {near:?}");
-        }
-        assert_eq!(
-            read(p(-inside, 0.2, 0.0), true).ok(),
-            Some(Material::On(0)),
-            "on the floor, by the bound"
         );
     }
 
