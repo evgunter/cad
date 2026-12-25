@@ -63,8 +63,8 @@ use crate::decision::{Decision, Escalation, Names};
 use crate::descent::Capped;
 use crate::k_stats::{
     Answered, AttemptEnd, CandidateRead, Detached, Magnitude, SearchSite, ask,
-    decide_magnitude_reported, decide_reported, detached, mark_search, note_unsettled,
-    read_candidate, splice, splice_superseded,
+    decide_magnitude_reported, decide_reported, detached, note_unsettled, read_candidate, splice,
+    splice_superseded,
 };
 use crate::predicate::{Decided, Indeterminate};
 use crate::{Band, Decide, Margin, MarginDiag, MarginKind, Sign};
@@ -1007,6 +1007,8 @@ impl<E> Held<E> {
 
 /// The search an agreeing ladder is ([`climb_agreeing`]): its candidates are
 /// its rungs, by their place, and one it leaves open on no margin is unread.
+/// It opens with no mark of its own, so that a ladder with no such rung leaves
+/// its readings alone.
 const AGREEING_RUNGS: SearchSite = SearchSite::new(
     "agreeing_rungs",
     "the readings whose answers are checked against each other",
@@ -1067,7 +1069,6 @@ pub fn climb_agreeing<T: Decide, I, A, E>(
     let mut first: Option<(usize, A)> = None;
     let mut rungs = rungs.into_iter();
     let mut next_at = 0;
-    mark_search(AGREEING_RUNGS);
     while let Some((got, log)) = next_rung(&mut rungs, &mut read) {
         let at = next_at;
         next_at += 1;

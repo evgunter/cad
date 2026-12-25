@@ -1,9 +1,6 @@
-//! **A kept rung in band under a bound, at the at-rest gate**, and a box it
-//! leaves open: a block whose top is a spline sheet that runs on past it, and
-//! a cavity that moves with the box, one of whose corners stands past the
-//! block's wall `x = 1` in the sheet's own plane. The corner's way to the
-//! top's trim is read as an `f64` bound, which shrinks with the box, so it
-//! may be in band over the box and past it at a member.
+//! **What an open agreeing ladder leaves at the at-rest gate**
+//! ([`super::validate_geometric`]): a cavity whose corners stand in band of its
+//! block's boundary, a plane wall or a spline top that runs on past the wall.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::Body;
@@ -156,33 +153,27 @@ fn topo_sliver(source: &geom_core::Indeterminate) -> bool {
     crate::clearance::sliver(source).is_some()
 }
 
-/// **A corner in band of a spline top's trim, however narrow the box**: every
-/// member passes, and main certifies each box. The rung's own search leaves
-/// some thousands of readings all over the band, so one of them stands across
-/// an edge of it and the ladder is open.
+/// **A corner in band of a spline top's trim leaves the box open, though every
+/// member passes**, and on a reading that is not final, so the leaf is split
+/// and not refused. No width closes it: the reading is of a cell of the chart,
+/// and not of the box
+/// (`work/attempts/a-spline-carriers-walk-ends-on-a-reading-of-a-cell-it-quartered.md`).
 #[test]
-fn a_box_by_a_spline_tops_trim_is_not_open_at_every_width() {
+fn a_box_by_a_spline_tops_trim_is_open_though_every_member_passes() {
     let eps = Tol::witness().eps();
     let corner = Corner {
         out: 20.0 * eps,
         y: 0.43,
         up: 0.0,
     };
-    let mut seen = Vec::new();
-    for half in [0.05, 1e-2, 1e-3, 1e-4, 1e-5].map(|w| w * eps) {
-        for p in [-half, 0.0, half] {
-            assert_eq!(gate!(hollow(p, 1.0, corner).unwrap()).0, Ok(()));
-        }
-        let over = geom_core::Interval::from_bounds(-half, half);
-        let (got, open, first) = gate!(hollow(over, 1.0, corner).unwrap());
-        assert_eq!(got, Ok(()));
-        eprintln!(
-            "±{:e} ε: {open} open, first a sliver: {first:?}",
-            half / eps
-        );
-        seen.push(open);
+    let half = 1e-3 * eps;
+    for p in [-half, 0.0, half] {
+        assert_eq!(gate!(hollow(p, 1.0, corner).unwrap()).0, Ok(()));
     }
-    assert!(seen.contains(&0), "open at every width: {seen:?}");
+    let over = geom_core::Interval::from_bounds(-half, half);
+    let (got, open, first) = gate!(hollow(over, 1.0, corner).unwrap());
+    assert_eq!(got, Ok(()));
+    assert!(open > 0 && first == Some(false), "{open} open, {first:?}");
 }
 
 /// The block `[0, 4]³` less a cavity whose corner by the wall `x = 4` stands

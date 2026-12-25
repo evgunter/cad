@@ -4030,6 +4030,8 @@ mod tests {
             At(f64, f64),
             /// A limit over a box, which a point reads.
             LimitOver,
+            /// A limit at a point too, which answers past it.
+            Limit,
         }
         let tol = Tol::witness();
         let band = geom_core::Band::linear(tol).expect("a band");
@@ -4049,6 +4051,7 @@ mod tests {
                         Read::LimitOver if T::WITNESS == geom_core::Witness::Exact => {
                             return Rung::Blocked(None);
                         }
+                        Read::Limit => return Rung::Blocked(None),
                         Read::LimitOver => (1.0, 1.0),
                     };
                     let read = geom_core::test_support::StandIn::Reading;
@@ -4066,6 +4069,8 @@ mod tests {
             vec![throughout, far, across],
             vec![across, far],
             vec![far, Read::LimitOver],
+            vec![far, Read::Limit],
+            vec![Read::Limit, far],
             vec![throughout, Read::LimitOver, far],
         ] {
             let (over, open) = ladder(&rungs, band, Interval::from_bounds);

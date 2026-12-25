@@ -10066,13 +10066,13 @@ mod pole_side_rows {
 #[allow(clippy::unwrap_used)]
 mod rim_member_rows {
     use super::{LengthLevel, LinearBoundary, Rim, RimArms, unanimous_rim_side};
-    use geom_core::test_support::members::{Draw, Tally, trial};
+    use geom_core::test_support::members::{Draw, Off, Tally, off, trial};
     use geom_core::{Band, Decide, NonzeroSign, Tol};
 
     /// Two rims at a face's two levels, the upper about the band from the
     /// lower, each run either way.
-    fn read<T: Decide>(p: T, ups: [bool; 2], (c, k): (f64, f64), near: f64) -> Option<String> {
-        let at = T::from_f64(c) + T::from_f64(k) * p;
+    fn read<T: Decide>(p: T, ups: [bool; 2], level: Off, near: f64) -> Option<String> {
+        let at = off(p, level);
         let edges = [T::zero(), at + T::from_f64(near)];
         let rims = [T::zero(), at]
             .into_iter()
@@ -10101,8 +10101,8 @@ mod rim_member_rows {
     }
 
     /// **A box whose rims answer holds no member that answers otherwise or
-    /// refuses.** 53 of 4,446 did while a rim undecided at some members alone
-    /// was passed over ([`geom_core::ladder::climb_agreeing`]).
+    /// refuses**, as one did while a rim undecided at some members alone was
+    /// passed over ([`geom_core::ladder::climb_agreeing`]).
     #[test]
     fn rims_read_over_a_box_are_read_so_at_every_member() {
         let eps = Tol::witness().eps();
@@ -10111,6 +10111,7 @@ mod rim_member_rows {
         for _ in 0..20_000 {
             let ups = [(); 2].map(|()| draw.pick(&[true, false]));
             let level = (
+                0.0,
                 draw.pick(&[0.5, 5.0, 9.0, 9.9, 10.1, 11.0, 30.0]) * eps,
                 draw.pick(&[0.0, 1.0]),
             );
@@ -10125,8 +10126,6 @@ mod rim_member_rows {
             );
         }
         eprintln!("unanimous rims: {tally:?}");
-        assert!(tally.answered > 1000, "{tally:?}");
-        // The verdicts are the reading's own, which no question asks yet.
-        assert_eq!((tally.wrong, tally.refused), (0, 0), "{:?}", tally.shown);
+        tally.answers_alike("unanimous_rim_side", 1000);
     }
 }

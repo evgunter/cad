@@ -851,8 +851,7 @@ mod tests {
             );
         }
         eprintln!("a cycle about a rim: {tally:?}");
-        assert!(tally.answered > 30, "{tally:?}");
-        assert_eq!((tally.wrong, tally.refused), (0, 0), "{:?}", tally.shown);
+        tally.answers_alike("read_cycle", 30);
     }
 
     /// Every (cycle, cut) reads one verdict in every walk order, and some

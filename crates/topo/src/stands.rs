@@ -406,10 +406,12 @@ pub(crate) fn ladder_agreeing<T: geom_brep::ScalarLanes, S, E: From<LadderRefusa
     // disagreement within it, and a crossing it cannot — a face poking
     // across between vertices all on one side — is a higher cell's,
     // whose own check reads it (the census's, as a loop's edge crossing
-    // between agreeing vertices is in [`crate::one_region`]). Reading the
-    // next rung only where this one placed nothing is what keeps a valid
-    // body from probing every edge midpoint and face interior once its
-    // vertices agree.
+    // between agreeing vertices is in [`crate::one_region`]). At a point the
+    // next rung is read only where this one placed nothing, which keeps a
+    // valid body from probing every edge midpoint and face interior once its
+    // vertices agree. Over a box it is read too where one witness left this
+    // rung open: that is on the record, so no leaf certifies on the next one's
+    // answer, and the cost is that of a box about to be split.
     let mut by_rung: [Vec<Cell>; 3] = [Vec::new(), Vec::new(), Vec::new()];
     for cell in cells {
         by_rung[cell.rung()].push(cell);

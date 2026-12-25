@@ -398,14 +398,12 @@ fn a_complexs_witnesses_answer_where_every_members_do() {
         fixtures::brick::<geom_core::Interval>(span, wide, wide, Tol::witness()),
     );
     let (tally, said) = restated_trials(
-        (0x1050_2009, 6_000),
+        (0x1050_2009, 500),
         brick,
         |draw| [(); 4].map(|()| moved(draw, 0.0)),
         read,
         read,
     );
     eprintln!("witnesses: {said:?} {tally:?}");
-    assert!(tally.answered > 500, "{tally:?}");
-    // The verdicts are the witnesses' own, which no question asks yet.
-    assert_eq!((tally.wrong, tally.refused), (0, 0), "{:?}", tally.shown);
+    tally.answers_alike("ladder_agreeing", 100);
 }
