@@ -628,6 +628,25 @@ impl PoseRole {
         }
     }
 
+    /// **Whether a flip of the pose reverses what this role reads of it**;
+    /// `None` for a point, which has no sense ([`RoleRead::flip_reverses`]).
+    #[must_use]
+    pub fn flip_reverses(self) -> Option<bool> {
+        match self {
+            Self::Normal
+            | Self::Direction
+            | Self::Y
+            | Self::Z
+            | Self::Xy
+            | Self::Zx
+            | Self::Axis
+            | Self::Plane
+            | Self::Line => Some(true),
+            Self::X | Self::Yz => Some(false),
+            Self::Origin | Self::Point => None,
+        }
+    }
+
     /// The role as a reader says it: `x axis`, `xy plane`.
     #[must_use]
     pub fn label(self) -> &'static str {
@@ -790,22 +809,7 @@ impl<R> RoleRead<R> {
     /// ([`crate::mate::reversed_side`]) and the mate's equated poses read.
     #[must_use]
     pub fn flip_reverses(&self) -> Option<bool> {
-        match self.role {
-            None
-            | Some(
-                PoseRole::Normal
-                | PoseRole::Direction
-                | PoseRole::Y
-                | PoseRole::Z
-                | PoseRole::Xy
-                | PoseRole::Zx
-                | PoseRole::Axis
-                | PoseRole::Plane
-                | PoseRole::Line,
-            ) => Some(true),
-            Some(PoseRole::X | PoseRole::Yz) => Some(false),
-            Some(PoseRole::Origin | PoseRole::Point) => None,
-        }
+        self.role.map_or(Some(true), PoseRole::flip_reverses)
     }
 
     /// **The read of a kept pose seen through this one** (D10
@@ -1493,7 +1497,8 @@ impl Carrier {
     /// carrier**: a plane off a planar face; an axis off a carrier of
     /// revolution other than a sphere, or off a line's or a centred
     /// curve's; a point off a carrier with one centre or apex; a pivot
-    /// off one whose symmetry is the spin about its axis alone. The one
+    /// off one whose symmetry is the spin about its axis alone; a flag off
+    /// a planar face beside another or beside a straight edge. The one
     /// table a pose's read refuses by ([`PoseReadFault`]).
     #[must_use]
     pub fn has(self, kind: crate::VarKind) -> bool {
@@ -1515,6 +1520,7 @@ impl Carrier {
                 self,
                 Self::Surface(S::Cone | S::Torus | S::Spindle) | Self::Curve(C::Circle)
             ),
+            K::Flag => matches!(self, Self::Surface(S::Plane) | Self::Curve(C::Line)),
             _ => false,
         }
     }

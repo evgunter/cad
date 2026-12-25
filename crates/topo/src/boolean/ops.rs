@@ -262,6 +262,12 @@ pub struct BooleanBody<T: AtRestPolicy> {
     /// row ([`super::LostRegions::of`]). An n-ary run's pairwise judgement
     /// keeps none ([`super::NaryJudgement`]).
     pub lost: super::LostRegions<T>,
+    /// The point of each vertex the output stage took out, result keys:
+    /// one a glue left inside a face, or a join inside an edge
+    /// ([`BooleanNaming::substitutions`]). An operand edge crossed the
+    /// other operand there all the same, so its
+    /// [`BooleanNaming::edge_classes`] rows hold at the point.
+    pub dissolved: BTreeMap<VertexKey, Point3<T>>,
 }
 
 impl<T: AtRestPolicy> BooleanBody<T> {
@@ -404,6 +410,15 @@ pub struct BooleanNaming {
     /// clone keys, as `reduction_contacts`. Read off the classification,
     /// so a path that never classifies has none.
     pub edge_classes: Vec<super::EdgePieceClass>,
+    /// The pairs of operand edges along one line ([`super::SharedRim`]),
+    /// sorted. A path that never classifies has none.
+    pub shared_rims: Vec<super::SharedRim>,
+    /// The section edges along an operand's edge ([`super::RimChord`]), A's
+    /// then B's, each in the order minted. A path with no join has none.
+    pub rim_chords: Vec<super::RimChord>,
+    /// The section edges the zip fused, `(dead, kept)` in the order fused, in
+    /// result keys: `kept` lies along what each lay along.
+    pub zipped_edges: Vec<(EdgeKey, EdgeKey)>,
     /// Every vertex in one pair whose partner the classification read
     /// nothing of, so it holds no [`Self::edge_classes`] row, with why
     /// ([`UnreadPartner`](super::UnreadPartner)), sorted: the vertex in
@@ -478,6 +493,9 @@ impl Default for BooleanNaming {
             substituted: Default::default(),
             uncut: Default::default(),
             edge_classes: Default::default(),
+            shared_rims: Default::default(),
+            rim_chords: Default::default(),
+            zipped_edges: Default::default(),
             unread_partners: Default::default(),
             null_copies: Default::default(),
             cone_splits: crate::lineage::ConeCopies::new(crate::lineage::LineageRows::ConeCopies),
@@ -1381,6 +1399,19 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
     let decls = &*glued;
     let reduction_contacts = red.contacts.clone();
     let edge_classes = red.edge_classes.clone();
+    let shared_rims = red.shared_rims.clone();
+    let rim_chords = Operand::BOTH
+        .into_iter()
+        .flat_map(|operand| {
+            let mints = &red.mints;
+            let along = &connected.along[operand.index()];
+            along.iter().map(move |&(edge, chord)| super::RimChord {
+                operand,
+                edge: mints.root(operand, edge),
+                chord,
+            })
+        })
+        .collect();
     let unread_partners = red.unread_partners.clone();
     let null_copies = super::null_copy_rows(&red.null_edges);
     let copies = Descendants::null_copies(&red.null_edges);
@@ -1408,6 +1439,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
     let mut finished = fin.body;
     let mut body = finished.begin_surgery();
     let mut seam_edges = SeamEdges::default();
+    let mut zipped_edges = Vec::new();
     let mut struts = Vec::new();
     let mut desc = Descendants::default()
         .with_copies(copies)
@@ -1433,6 +1465,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
         };
         desc.absorb_zip(&rep)?;
         seam_edges.extend(rep.seam_edges);
+        zipped_edges.extend(rep.edge_merges);
         struts.extend(rep.struts);
         vertex_map = fused_through(&vertex_map, &rep.vertex_merges);
     }
@@ -1469,6 +1502,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
         band,
     )?;
     let OutputStage {
+        points,
         closed,
         merged,
         slivers,
@@ -1571,6 +1605,9 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
         substituted,
         uncut: Vec::new(),
         edge_classes,
+        shared_rims,
+        rim_chords,
+        zipped_edges,
         unread_partners,
         null_copies,
         cone_splits,
@@ -1580,6 +1617,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
     Ok(BooleanResult::Body(BooleanBody {
         holdings: Holdings::unread(),
         lost,
+        dissolved: dissolved(points, &body),
         body,
         kind: BooleanResultKind::Seamed,
         naming,
@@ -2057,6 +2095,8 @@ pub(super) fn through_the_join<T: Decide + Bounds + crate::props::AtRestPolicy>(
         }
     }
 
+    // `shell_witness::complex_side` rests on this refusal: the join and the
+    // finish read the side of a complex that such a loop may cross.
     let interior_loops = pairs.and_then(|pairs| match first_refusing(&pairs) {
         None => Ok(()),
         Some(i) => Err(guard_refusal(op, &pairs[i])),
@@ -2575,7 +2615,7 @@ fn has_lone_vertex<T: Real>(body: &Body<T>, face: FaceKey) -> bool {
 /// its two carriers to within the band (a near-tangent pair's witness
 /// lies in band of a sphere's), so it is held in band
 /// ([`crate::held::Held::in_band`]) and placed with no on-plane decision
-/// ([`crate::contain::placement_on_carrier`]). `None` is no verdict: a
+/// ([`crate::contain::on_carrier_by_value`]). `None` is no verdict: a
 /// curved trim the door does not read, or the door's own refusal.
 ///
 /// # Errors
@@ -2587,11 +2627,11 @@ fn has_lone_vertex<T: Real>(body: &Body<T>, face: FaceKey) -> bool {
 pub(crate) fn place_witness<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
-    p: Point3<T>,
+    p: Point3<T::Value>,
     band: Band,
 ) -> Result<Option<FaceContainment>, BooleanError> {
     let held = crate::held::Held::in_band(p);
-    witness_reads(crate::contain::placement_on_carrier(body, face, held, band).map(|(at, ..)| at))
+    witness_reads(crate::contain::on_carrier_by_value(body, face, held, band).map(|(at, ..)| at))
 }
 
 /// [`place_witness`]'s reading of the door: a trim's verdict, or none; a
@@ -2744,16 +2784,15 @@ fn pair_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
     }
     let asked = core::cell::OnceCell::new();
     let clears = || *asked.get_or_init(clears);
-    let (read, log) = geom_core::k_stats::detached(|| {
+    let read = geom_core::k_stats::sealed(|| {
         surfaces_verdict((a, fa), (b, fb), held, band, evented, charts, &clears)
     });
     // A certified loop is one the two faces hold, so they are not asked.
-    if matches!(read, Ok(Err(why)) if why != SectionRefusal::Loop) && clears() {
-        geom_core::k_stats::splice_superseded(log);
+    if matches!(read.look(), Ok(Err(why)) if *why != SectionRefusal::Loop) && clears() {
+        let _refused = read.superseded();
         return faces();
     }
-    geom_core::k_stats::splice(log);
-    read
+    read.splice()
 }
 
 /// [`pair_verdict`] by the two surfaces' section, `clears` whether the two
@@ -2869,6 +2908,8 @@ fn surfaces_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 })
         },
         |p, band| {
+            #[cfg(any(test, feature = "test-support"))]
+            crate::contain::witnesses::note();
             witness_pair(
                 [
                     place_witness(a, fa.face, p, band),
@@ -3823,7 +3864,9 @@ pub(super) fn output_substitutions(
 }
 
 /// What [`finish_output`] made.
-pub(super) struct OutputStage {
+pub(super) struct OutputStage<T: Real> {
+    /// Each vertex's point as the stage found it.
+    points: BTreeMap<VertexKey, Point3<T>>,
     /// The struts closed away ([`super::slit::close_struts`]).
     pub(super) closed: Vec<super::slit::ClosedStrut>,
     /// The merge of coplanar faces.
@@ -3869,7 +3912,11 @@ pub(super) fn finish_output<T: Decide + crate::props::AtRestPolicy>(
     recorded: &BTreeSet<VertexKey>,
     band: Band,
     tol: Tol,
-) -> Result<OutputStage, BooleanError> {
+) -> Result<OutputStage<T>, BooleanError> {
+    let points = body
+        .vertices()
+        .map(|(v, data)| (v, body.point_of(v, data)))
+        .collect();
     #[cfg(feature = "sweep-testing")]
     OUTPUT_STAGE_POINTS.with(|s| {
         if let Some(stages) = s.borrow_mut().as_mut() {
@@ -3965,6 +4012,7 @@ pub(super) fn finish_output<T: Decide + crate::props::AtRestPolicy>(
         tol,
     )?;
     Ok(OutputStage {
+        points,
         closed,
         merged,
         slivers,
@@ -3972,6 +4020,16 @@ pub(super) fn finish_output<T: Decide + crate::props::AtRestPolicy>(
         killed_lineage,
         class_zeros,
     })
+}
+
+/// The vertices of `points` that `body` no longer holds
+/// ([`BooleanBody::dissolved`]).
+fn dissolved<T: Real>(
+    mut points: BTreeMap<VertexKey, Point3<T>>,
+    body: &Body<T>,
+) -> BTreeMap<VertexKey, Point3<T>> {
+    points.retain(|&v, _| body.get_vertex(v).is_none());
+    points
 }
 
 /// One output stage's vertices, each with its point rendered
@@ -9362,7 +9420,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                     pair: geom_brep::SurfacePair::new(sphere, plane),
                     selector: geom_brep::CurveSelector::Witness(carrier.mid_point(T::zero(), span)),
                 },
-                carrier,
+                carrier: geom_brep::StatedCurve::new(carrier),
                 param_start: T::zero(),
                 param_end: span,
             },
@@ -9663,6 +9721,7 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 band,
             )?;
             let OutputStage {
+                points,
                 closed,
                 merged,
                 slivers,
@@ -9772,6 +9831,7 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 substituted,
                 uncut,
                 edge_classes: red.edge_classes.clone(),
+                shared_rims: red.shared_rims.clone(),
                 unread_partners: red.unread_partners.clone(),
                 null_copies: super::null_copy_rows(&red.null_edges),
                 edge_joins,
@@ -9787,6 +9847,7 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
             Ok(BooleanResult::Body(BooleanBody {
                 holdings: Holdings::unread(),
                 lost,
+                dissolved: dissolved(points, &body),
                 body,
                 kind,
                 naming,
@@ -10048,6 +10109,7 @@ fn finish_fallback<T: Decide + Bounds + AtRestPolicy>(
         band,
     )?;
     let OutputStage {
+        points,
         closed,
         merged,
         slivers,
@@ -10116,6 +10178,7 @@ fn finish_fallback<T: Decide + Bounds + AtRestPolicy>(
             substituted,
             uncut,
             edge_classes: red.edge_classes.clone(),
+            shared_rims: red.shared_rims.clone(),
             unread_partners: red.unread_partners.clone(),
             null_copies: super::null_copy_rows(&red.null_edges),
             edge_joins,
@@ -10136,6 +10199,7 @@ fn finish_fallback<T: Decide + Bounds + AtRestPolicy>(
             substituted,
             uncut,
             edge_classes: red.edge_classes.clone(),
+            shared_rims: red.shared_rims.clone(),
             unread_partners: red.unread_partners.clone(),
             null_copies: super::null_copy_rows(&red.null_edges),
             edge_joins,
@@ -10150,6 +10214,7 @@ fn finish_fallback<T: Decide + Bounds + AtRestPolicy>(
     Ok(BooleanResult::Body(BooleanBody {
         holdings: Holdings::unread(),
         lost,
+        dissolved: dissolved(points, &body),
         body,
         kind,
         naming,

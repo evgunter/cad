@@ -73,7 +73,7 @@ geom_core::decisions! {
 
 /// Which way a search goes on, by whether `margin` is above zero: nothing
 /// rests on the answer that is not decided besides (ledger row F79).
-fn steer<T: Decide>(what: WrapRead, margin: T) -> bool {
+fn picks<T: Decide>(what: WrapRead, margin: T) -> bool {
     geom_core::k_stats::steer(what, Margin::of(margin), "F79") == Pick::Positive
 }
 
@@ -392,7 +392,7 @@ impl<T: Decide> Wrap<'_, T> {
         // In order along it, by insertion.
         for i in 1..marks.len() {
             let mut at = i;
-            while at > 0 && steer(WrapRead::First, marks[at - 1].0 - marks[at].0) {
+            while at > 0 && picks(WrapRead::First, marks[at - 1].0 - marks[at].0) {
                 marks.swap(at - 1, at);
                 at -= 1;
             }
@@ -633,7 +633,7 @@ impl<T: Decide> Wrap<'_, T> {
         }
         for i in 1..all.len() {
             let mut at = i;
-            while at > 0 && steer(WrapRead::First, all[at - 1].part - all[at].part) {
+            while at > 0 && picks(WrapRead::First, all[at - 1].part - all[at].part) {
                 all.swap(at - 1, at);
                 at -= 1;
             }

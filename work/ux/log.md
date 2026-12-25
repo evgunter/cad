@@ -4971,6 +4971,11 @@ shows only under some orders).
   the whole profile in each frame. The row counts the comparisons over the app's
   own frames: none at rest, one for a run.
 
+**2026-12-25. LOFTMATCH is in `crates/viewer`**: the Loft tool gets a Match row
+(`work/loftmatch/the-loft-tool-has-no-row-for-the-match.md`, branch
+`loftmatch/match-row`). It touches `combine.rs` (the loft tool), `tools.rs`,
+`pane/create.rs`, `pane/properties.rs` (a loft's row), `pane/viewport.rs` (the
+picks and the struts) and `session/product.rs` (a loft tried before it is made).
 **2026-12-25 03:38Z. The coincidence check proves again only what an edit changed** (PR
 10773, two full reviews, a reading of the fixes and a third review of the last
 cure).
@@ -5085,3 +5090,68 @@ tests and comments, read by the orchestrator).
   had a row on it, and three landings answered for it, before anyone ran a
   recorded seed with one option changed. **A red at a random seed is given to
   whoever knows the code at its second sighting.**
+
+**2026-12-25 17:08Z. Each result is drawn as it is worked out** (PR 10950, two
+full reviews and a third on the reworked head, the fixes read by the
+orchestrator: every reader of a run meets one that is not whole, so it is the
+broadest change of the track). It is the last part of what PR 10449 settled.
+
+- **How far a run got is one value, and each reader matches on it.** The first
+  version asked five booleans, and each review found a reader that had asked the
+  wrong one: a cancel that took finished bodies away, a check that waited for
+  ever, a new node that flashed a failure.
+- **A cost is measured on the window's thread, at a size where it shows.** Every
+  figure up to the third review was of a few bodies and of the evaluator. With
+  200, a frame of a drag cost half as much again. Three of the four causes were
+  not in the new code: the freeing of a replaced run, a document copied for each
+  request, and what is hidden, asked again in every frame.
+- **The bar was ten percent, and the landing passes it by more**: about 40% over
+  main on that one drag, of which main draws nothing at all. `ux/graph-kept` has
+  the cure, measured, and is reviewed as a PR of its own, since a graph that is
+  kept is where a stale picture would come from.
+- **A drag whose run takes longer than about 45 ms still draws nothing new**,
+  which the design did not foresee, though its two designers had written the rule
+  that cures it into a P3 row. That row's rule goes to `ux/a-drags-run-ends`.
+  **A parked row is searched before a unit on its ground is specified.**
+- **A merge of main is read for new readers, and not for conflicts alone.** The
+  loft tool's match row (PR 11021) came in an hour before this landed. It reads
+  a run as whole: part-way it lost the match that it had found, and said of a
+  section that was only owed that it cannot be drawn.
+
+**2026-12-25 17:08Z. Three reds of main cured on the way**, each a line or two:
+two attributes that deny nothing (PR 11136), a function that only tests call,
+which the browser clippy refused (PR 11158), and the held value that "differed"
+from its derivation (PR 11163). In the last no value differed: the check
+compared texts, and a text gave a number that is new at each derivation. **Print
+the two values before calling a differing one a wrong answer**: the row, and I,
+had it as one for three hours.
+
+**2026-12-25 19:42Z. The recipe graph is built once for each landing** (PR 11133,
+one full review, its eight points read by the orchestrator). It is most of what
+the landing before it cost a frame.
+
+- **What was timed was not what a person waits for.** The first figures timed the
+  frame and left out the edit that comes before it, and nothing in the PR said
+  so. The review timed both, and found half the gain in a drag. The body now has
+  both, and says what each counts. **A figure in a PR says what is inside it.**
+- **What is kept in a document does not go with a copy of it.** The copies' index
+  was worked out on the evaluator's thread and then again on the window's, since
+  each request took a copy of the document. The session and its request hold one
+  document now, and no frame works the index out.
+- **A quicker frame can draw a body less often.** With 200 blocks and an edit in
+  every frame, the dragged block has 11 pictures a second where it had 14: the
+  next edit comes sooner, and gives the run up. `ux/a-drags-run-ends` is asked to
+  measure that drag, since its rule should cure it.
+
+**2026-12-25 20:00Z. A mate's row keeps what it knew of a body that is
+worked out again** (PR 11216, read by the orchestrator; about thirty lines).
+
+- **Two features that merge within the hour are read together afterwards.**
+  PR 11086 (a flag and a pivot) and PR 10950 (a run lands as far as it has got)
+  passed every test together, on the merge of the two. Reading the one for reads
+  of a run found that corners of other bodies were offered for a pivot; the lane,
+  looking through the rest in the same way, found a worse one.
+- **PR 10950 had missed a reader, and three reviews with it**: a pick made while
+  a body is worked out read the whole row again, and forgot which way that body's
+  face looks (`MateRow::read_carriers`). It needs no pivot; any kind of mate had
+  it.

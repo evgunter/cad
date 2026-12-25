@@ -122,6 +122,11 @@ tells apart only what that variable holds.
   - A family's names carry `Member { at, of }`, keyed by the ids of its
     index variables, where the family is read whole or an operation carries
     an entity on from a member (REFERENCES DM3).
+    A list's entry reads members, and leaves them out, by the same index
+    values. An entry's key may be shorter than the family's: it is then a
+    prefix, outermost index first, and names every member under it
+    (`Spell`, `operand.rs`). The names carry each member's whole `at`
+    however the entry was written.
   - An assemble (`⊔`) keeps its members apart, so which piece an entity is
     in is a fact about the result. It marks a piece by an id that the member
     gets when it is listed. Re-pointing the member keeps the id.
@@ -347,6 +352,10 @@ order:
   it**: `Merged` of them. No member is chosen over another.
 - **Along member edges for part and a seam for the rest**: named from
   its two faces, as a seam is.
+- *Not yet*: an edge on a spline that runs along several member edges is
+  named from its two faces too, and the vertices at its ends as seams
+  meeting
+  (`work/splice/a-unions-flush-reading-cannot-follow-a-nurbs-carrier.md`).
 
 A member edge that such a set lists keeps its own name, qualified by its
 ends, for any stretch outside the set: they are different cells.
@@ -383,10 +392,15 @@ and mostly in some member orders only. It happens
   fold's steps left in common, and not, as on a plane, by whether the
   regions themselves meet
   (`work/borders/off-a-plane-lost-regions-are-linked-by-the-cells-they-share.md`);
-- on any carrier, where a piece's edge lies along one operand's rim and the
-  region lost across it was the other operand's, so that no step saw the two
-  side by side. The wall there is missed, and in some poses in every order
-  (`work/borders/a-piece-that-arrives-after-the-region-beside-it-was-lost-misses-its-wall.md`);
+- where a region was lost from several members' tops that had merged, and the
+  parts of it that this face's members held stand apart. They are taken for
+  one obstacle, and a wall of the one that divides nothing is cited
+  (`work/borders/two-parts-of-one-lost-region-that-stand-apart-are-one-divider.md`);
+- where a piece's edge lies along one operand's *curved* rim and the region
+  lost across it was the other operand's, so that no step saw the two side by
+  side. On straight edges the kernel says which edges share a line, and the
+  wall is found
+  (`work/borders/a-wall-along-a-curved-rim-is-missed-from-the-other-operands-side.md`);
 - where several tools together divide a face along a line, each touching the
   face there without taking area from it. Only the cut that completes the
   division records the line, so the pieces cite that tool's walls alone, and
