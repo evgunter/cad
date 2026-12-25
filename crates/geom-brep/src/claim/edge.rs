@@ -1677,7 +1677,7 @@ fn about_the_point<V: StoresFoot<Value = V>>(
     n: Vec3<V>,
     band: Band,
 ) -> Option<Found<V>> {
-    let two = V::integer(2);
+    let (two, four) = (V::integer(2), V::integer(4));
     let zero = band.zero_width().at::<V>();
     let at = against.start();
     // The share of an edge that is no longer than `length`.
@@ -1690,7 +1690,7 @@ fn about_the_point<V: StoresFoot<Value = V>>(
     };
     let mut length = part.length();
     let (near, other, upto, lifts) = (0..HALVINGS).find_map(|_| {
-        let upto = short(against, length * two * two);
+        let upto = short(against, length * four);
         let (near, other) = (part.cut(short(part, length)), against.cut(upto));
         length = length / two;
         let lifts = [
@@ -1723,7 +1723,7 @@ fn about_the_point<V: StoresFoot<Value = V>>(
     // is a bound on the distance from the cut, so it holds there too.
     let from = near.start();
     let run = ascending((near.outward().0, found.at));
-    let keeps = two * two * half_length(&near.carrier, run) + zero;
+    let keeps = four * half_length(&near.carrier, run) + zero;
     let rest = ascending((other.outward().1, against.outward().1));
     let speed = geom::carrier_speed::speed_between(&against.carrier, rest.0, rest.1).1;
     let clear = against.carrier.point_walk(from, rest, speed, |piece| {
