@@ -3,8 +3,9 @@
 //! plane face, a cylinder along a line and a torus along an arc, or two
 //! tori, touch where their trims cross on the face, and the section
 //! crosses itself there. A carrier fitted through the seam's own closed
-//! form, starting at that point, certifies; the same surfaces read along
-//! anything that is not one arc from the node refuse.
+//! form, starting at that point, certifies. The same surfaces read along a
+//! carrier that runs on through the node, or that starts further than ε
+//! from it, refuse.
 //!
 //! The points are the oracle: at the ball's angle `θ` from the face both
 //! bands stand `w = r·sin θ` out from their spines at the depth
@@ -21,7 +22,7 @@ use core::f64::consts::FRAC_PI_2;
 
 use crate::shared::tol::band;
 use geom::{NurbsCurve3, Surface};
-use geom_brep::{AnalyticRung3Refusal, analytic_rung3};
+use geom_brep::{AnalyticRung3Refusal, Rung3Limb, SectionLimbRead, analytic_rung3};
 use geom_core::{Interval, Point3, Real as _, Tol, Vec3};
 
 /// The seam's frame: the face's plane directions, its outward normal and
@@ -203,8 +204,25 @@ fn a_carrier_through_the_node_refuses() {
             .map(|i| c.eval(f64::from(i) / 64.0))
             .all(|p| bands.iter().all(|s| distance(s, p) < 0.5 * band().zero()));
         assert!(onto, "FIXTURE: {what}'s carrier lies on both bands");
-        assert!(seam.certify(&c).is_err(), "{what}");
+        let refused = seam.certify(&c).expect_err(what);
+        assert!(tube_straddles(&refused), "{what}: {refused:?}");
     }
+}
+
+/// Whether the tube refused where the two gradients are parallel: its box
+/// there reads the angle between them on both sides of zero.
+fn tube_straddles(e: &AnalyticRung3Refusal) -> bool {
+    matches!(
+        e,
+        AnalyticRung3Refusal::Escalated { limb: Rung3Limb::Tube, cause, .. }
+            if matches!(
+                cause.decided(),
+                Some(
+                    SectionLimbRead::TubeTransversalityStraddle
+                        | SectionLimbRead::TubeTransversalityStraddleEnd
+                )
+            )
+    )
 }
 
 /// The exact distance of `p` from a cylinder or a torus.
@@ -244,13 +262,66 @@ fn a_seam_ends_at_its_node_only_within_eps() {
             // at `dw = r·dθ` across each.
             let near = seam.point(1e-4).distance(seam.point(0.0)) / 1e-4;
             let c = seam.carrier(off * eps / near, FRAC_PI_2);
-            assert_eq!(
-                seam.certify(&c).is_ok(),
-                holds,
-                "{what}, r {}: {off} eps from the node: {:?}",
-                seam.r,
-                seam.certify(&c).map_err(|e| e.to_string())
-            );
+            match seam.certify(&c) {
+                Ok(()) => assert!(holds, "{what}, r {}: {off} eps from the node", seam.r),
+                Err(e) => assert!(
+                    !holds && tube_straddles(&e),
+                    "{what}, r {}: {off} eps from the node: {e:?}",
+                    seam.r
+                ),
+            }
+        }
+    }
+}
+
+/// **A circle that a coaxial rod cuts in a ring certifies from its end**,
+/// however finely the carrier's spans shrink toward it: the end is an arc's,
+/// and the tangency system of a coaxial pair is singular all along it, so
+/// nothing but the system's own value says that no node is there. Red at the
+/// finest `ε` where that is not read.
+#[test]
+fn a_coaxial_circle_certifies_from_its_end() {
+    use geom_core::spline::KnotVector;
+    const ARCS: u32 = 8;
+    let half = 1.2 / f64::from(2 * ARCS);
+    for (r, rho, z) in [
+        (
+            0.375_857_713_341_469_2,
+            0.670_832_723_638_363_4,
+            -0.181_432_976_194_902_4,
+        ),
+        (0.2, 1.0, 0.2),
+    ] {
+        let at = |angle: f64, out: f64| Point3::new(out * angle.cos(), out * angle.sin(), z);
+        let (mut points, mut weights, mut knots) = (vec![at(0.0, rho)], vec![1.0], vec![0.0; 3]);
+        for i in 0..ARCS {
+            let from = 2.0 * half * f64::from(i);
+            points.extend([
+                at(from + half, rho / half.cos()),
+                at(from + 2.0 * half, rho),
+            ]);
+            weights.extend([half.cos(), 1.0]);
+            knots.extend([f64::from(i + 1) / f64::from(ARCS); 2]);
+        }
+        knots.push(1.0);
+        let fine: Vec<f64> = (3..24).map(|k| 0.3 * 0.5_f64.powi(k)).rev().collect();
+        let c = NurbsCurve3::new(KnotVector::clamped(knots, 2).unwrap(), points, weights)
+            .unwrap()
+            .refine_knots(&fine)
+            .unwrap();
+        let place = Place::flat();
+        let ring = Surface::Torus {
+            frame: geom::Frame::new(place.c, place.n, place.u),
+            ring: geom::RingTorus::fixture(1.0, r, Tol::witness()),
+        };
+        let rod = Surface::Cylinder {
+            frame: geom::Frame::new(place.c, place.n, place.u),
+            radius: geom::Radius::fixture(rho, Tol::witness()),
+        };
+        for (a, b) in [(&ring, &rod), (&rod, &ring)] {
+            if let Err(e) = analytic_rung3(&c, c.domain(), a, b, band()) {
+                panic!("r {r}, rod {rho}: {e}");
+            }
         }
     }
 }

@@ -354,7 +354,7 @@ fn krawczyk(sys: &System, z: [Interval; 4]) -> Option<Step> {
 
 /// **What the operator proves of `Φ`'s zeros in a box.**
 enum Isolated {
-    /// None: `K ∩ X` empty.
+    /// None: `Φ` off zero over the box, or `K ∩ X` empty.
     NoZero,
     /// No zero proved alone.
     Unproved,
@@ -366,9 +366,18 @@ enum Isolated {
 /// `∇φ`'s): `K` is cut to `K ∩ z` and read again, at most
 /// [`KRAWCZYK_ROUNDS`] times, each cut keeping every zero of `z`, so a
 /// zero proved alone in a cut box is `z`'s only one.
+///
+/// **A component of `Φ` off zero over the box is no zero in it**, whatever
+/// the Jacobian does, so that is read first. Two surfaces that cross at an
+/// angle over the whole box are read there, and the Jacobian of coaxial ones
+/// is singular along their circle, so the operator says nothing of them.
 fn isolate(sys: &System, mut z: [Interval; 4]) -> Isolated {
+    let off = |i: &Interval| certified_lo(*i) > 0.0 || certified_hi(*i) < 0.0;
     let mut proved = false;
     for _ in 0..KRAWCZYK_ROUNDS {
+        if sys.residual(&z).iter().any(off) {
+            return Isolated::NoZero;
+        }
         let (next, inside) = match krawczyk(sys, z) {
             None => break,
             Some(Step::Empty) => return Isolated::NoZero,
@@ -819,9 +828,16 @@ mod tests {
         const STEP: f64 = 1e-3;
         const SLACK: f64 = 1e-4;
         let mid = |i: Interval| 0.5 * (i.lo() + i.hi());
-        for s in &surfaces {
+        // A place of its own for each, and for the ring its inner equator and
+        // its top circle too, where a term of its derivatives vanishes.
+        let anywhere = origin + Vec3::new(0.7, 0.6, -0.4);
+        let out = axis.orthonormal_basis().0;
+        let mut places: Vec<(&Surface<f64>, Point3<f64>)> =
+            surfaces.iter().map(|s| (s, anywhere)).collect();
+        places.push((&surfaces[3], origin + out * (0.9 - 0.35)));
+        places.push((&surfaces[3], origin + out * 0.9 + axis * 0.35));
+        for (s, center) in places {
             let form = Form::of(s).unwrap();
-            let center = origin + Vec3::new(0.7, 0.6, -0.4);
             let whole = cube(center, HALF);
             let whole = [whole.x, whole.y, whole.z];
             let (gradient, hessian) = (form.half_gradient(&whole), form.half_hessian(&whole));
@@ -917,6 +933,122 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// **The torus's gradient here is the one the tube reads**
+    /// ([`super::super::enclose::implicit_gradient_enclosure`], of
+    /// `g = F/(4rA)`): `½∇F = 2rA·∇g + (F/A)·q`, at points on the ring, in
+    /// its tube and outside it.
+    #[test]
+    fn a_torus_gradient_is_the_tubes_own() {
+        use geom_core::Interval;
+        use geom_core::interval::certification::Certification as _;
+        use geom_core::test_support::RawEnds as _;
+        let (big, small) = (0.9, 0.35);
+        let axis = Vec3::new(1.0, -2.0, 0.5).normalize();
+        let origin = Point3::new(0.3, -0.2, 0.7);
+        let ring = donut(origin, axis, big, small);
+        let form = Form::of(&ring).unwrap();
+        let (u, v) = axis.orthonormal_basis();
+        for (azimuth, tube, share) in [
+            (0.3, 0.4, 1.0),
+            (2.0, 3.0, 1.0),
+            (4.0, 1.6, 0.5),
+            (5.5, 5.0, 1.7),
+        ] {
+            let (s, c) = f64::sin_cos(azimuth);
+            let (st, ct) = f64::sin_cos(tube);
+            let r = share * small;
+            let q = (u * c + v * s) * (big + r * ct) + axis * (r * st);
+            let p = origin + q;
+            let a = q.dot(q) + big * big - small * small;
+            let w = q.dot(q) - q.dot(axis).powi(2);
+            let f = a * a - 4.0 * big * big * w;
+            let here = form.half_gradient(&[p.x, p.y, p.z].map(Interval::point));
+            let theirs =
+                super::super::enclose::implicit_gradient_enclosure(&ring, Box3::between(p, p));
+            for ((here, theirs), q) in here.iter().zip(&theirs).zip([q.x, q.y, q.z]) {
+                let there = 2.0 * small * a * 0.5 * (theirs.lo() + theirs.hi()) + f / a * q;
+                let here = 0.5 * (here.lo() + here.hi());
+                assert!(
+                    (here - there).abs() < 1e-12,
+                    "at {p:?}: {here} against {there}"
+                );
+            }
+        }
+    }
+
+    /// **Coaxial surfaces that cross at an angle hold no tangency**, though
+    /// the system's Jacobian is singular along their circle, so the operator
+    /// itself says nothing there. Red where the system's own value over the
+    /// box is not read first.
+    #[test]
+    fn a_coaxial_crossing_at_an_angle_holds_no_tangency() {
+        for (r, rho, z) in [
+            (
+                0.375_857_713_341_469_2,
+                0.670_832_723_638_363_4,
+                -0.181_432_976_194_902_4,
+            ),
+            (0.2, 1.0, 0.2),
+            (0.6, 1.4, 0.6 * (1.0_f64 - 4.0 / 9.0).sqrt()),
+        ] {
+            let ring = donut(Point3::origin(), Vec3::unit_z(), 1.0, r);
+            let through = rod(Point3::origin(), Vec3::unit_z(), rho);
+            for azimuth in [0.0_f64, 1.1] {
+                let at = Point3::new(rho * azimuth.cos(), rho * azimuth.sin(), z);
+                for half in [1e-11, 1e-7, 1e-3] {
+                    for (a, b) in [(&ring, &through), (&through, &ring)] {
+                        let read = tangency_in(a, b, cube(at, half), band());
+                        assert!(
+                            matches!(read, Reading::Refused(CrossingRefusal::NoTangency)),
+                            "r {r}, rod {rho}, half {half:e}: {read:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /// **A cube that holds two of a torus pair's nodes claims neither**: a
+    /// rod and a ring, their tops in one plane, that cross at `x = ±s`, and
+    /// two rings alike. Red under the torus's second derivatives read at the
+    /// cube's middle alone, which certifies a carrier that runs through both.
+    #[test]
+    fn a_cube_of_two_torus_nodes_claims_neither() {
+        let mut held = 0;
+        for r in [0.1, 0.3] {
+            for s in [8.31e-3_f64, 1e-3, 3e-2] {
+                let y = -(1.0 - s * s).sqrt();
+                let ring = donut(Point3::origin(), Vec3::unit_z(), 1.0, r);
+                let band_rod = rod(Point3::new(0.0, y, 0.0), Vec3::unit_x(), r);
+                let other = donut(Point3::new(0.0, 2.0 * y, 0.0), Vec3::unit_z(), 1.0, r);
+                for partner in [&band_rod, &other] {
+                    for share in [2.01, 2.5, 3.33, 5.0] {
+                        let both = cube(Point3::new(s, y, r), share * s);
+                        for (a, b) in [(&ring, partner), (partner, &ring)] {
+                            let read = tangency_in(a, b, both, band());
+                            assert!(
+                                !matches!(read, Reading::Node(_) | Reading::Touch),
+                                "r {r}, s {s:e}, {share} s across half: {read:?}"
+                            );
+                            held += 1;
+                        }
+                    }
+                    // The pose is what it says: each node alone is a node.
+                    for x in [s, -s] {
+                        let read = tangency_in(
+                            &ring,
+                            partner,
+                            cube(Point3::new(x, y, r), 1e-3 * s),
+                            band(),
+                        );
+                        assert!(matches!(read, Reading::Node(_)), "FIXTURE: {read:?}");
+                    }
+                }
+            }
+        }
+        assert_eq!(held, 96);
     }
 
     /// **A tangency along a curve is claimed neither a node nor a touch**
