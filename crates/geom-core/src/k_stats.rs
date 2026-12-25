@@ -4816,6 +4816,7 @@ mod tests {
                 SampleOutcome::Definite(Sign::Negative)
                 | SampleOutcome::Definite(Sign::Zero)
                 | SampleOutcome::Definite(Sign::Positive)
+                | SampleOutcome::Within
                 | SampleOutcome::Indeterminate
                 | SampleOutcome::Invalid
                 | SampleOutcome::Symbolic => true,

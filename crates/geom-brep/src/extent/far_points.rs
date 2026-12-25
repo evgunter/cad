@@ -24,10 +24,12 @@ use super::near_run::{key_hi, key_lo};
 use super::*;
 
 /// The points a block holds.
+// work-bound: unspendable — no loop: the points that a block holds
 const BLOCK: usize = 8;
 
 /// The most points read whole, in no blocks: a brick's side has twenty
 /// stations.
+// work-bound: unspendable — no loop: past it the same points are read in blocks, and the farthest is the same
 const WHOLE: usize = 32;
 
 /// **Points in blocks**, in the order they were placed.

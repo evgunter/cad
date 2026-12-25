@@ -139,6 +139,7 @@ impl Q {
 /// grow as `|x|ᵏ/k!` before they fall, so a large `x` would run long and
 /// lose that bound; it is refused instead. The rows hand it half-angles.
 pub(crate) fn sin_cos(x: f64) -> (Q, Q) {
+    // work-bound: unspendable — no loop: the fractional bits of a fixed-point number
     const FIX: usize = 160;
     assert!(
         x.abs() <= 4.0,
