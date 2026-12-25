@@ -233,6 +233,8 @@ mod ops;
 mod overlap;
 #[cfg(test)]
 mod overlap_touch_rows;
+#[cfg(test)]
+mod review_10814_r2_door;
 mod point_touch;
 pub(crate) mod section_cert;
 mod section_table;
