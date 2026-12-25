@@ -70,14 +70,17 @@ fn asserted(doc: &ProfileDoc) -> Vec<RecipeNodeId> {
         .collect()
 }
 
-/// The clearances as the whole document's own run from nothing has them.
-fn whole(
+/// The clearances as the whole document's own run from nothing has them. It
+/// asks what the door asks: no size that builds in a refused blend's place
+/// ([`Stop::options`]).
+pub(crate) fn whole(
     doc: &ProfileDoc,
     resolver: Option<Arc<dyn PartResolver>>,
     tol: Tol,
 ) -> Vec<ClearanceAnswer> {
     let opts = EvalOptions {
         resolver,
+        remedies: false,
         ..EvalOptions::default()
     };
     let ev: Evaluation<Interval> =
@@ -169,6 +172,7 @@ fn block(
         Node::Extrude {
             profile: profile.into(),
             distance: h,
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -711,6 +715,7 @@ fn an_unread_edit_costs_a_failed_cone_its_failed_node() {
     let stray = Node::Extrude {
         profile: profile.into(),
         distance: len(0.01),
+        slide: pncad::document::straight(),
     };
     let (mut doc, stray) = inserted(&doc, stray, tol);
     for x in [b, bad] {

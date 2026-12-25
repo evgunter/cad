@@ -82,8 +82,9 @@ node ids.
 
 - `Place { source, target, constraints }` copies the body it reads into
   a space. `InstantiatePart` does the same with a pinned document's
-  product. A copy keeps its source's names, so a selection names a
-  part's face by the part's own name, read at the instance.
+  product. A copy marks its source's names as its own (names README,
+  N1), so a selection names a part's face by the part's own name under
+  the instance's mark.
 - The world's space is minted with every document, and `Node::Space`
   mints others. Only a placement's target reads a space.
 - A reader of one piece of a copy reads a pick (`VarDef::Pick {
@@ -95,14 +96,24 @@ node ids.
 
 **A mate equates two poses of one kind**, and the kind is the primitive:
 frames coincide, axes are coaxial, planes rest, points are a ball,
-directions are parallel.
+directions are parallel, pivots seat a rim on a rim, and flags lay two
+faces in one plane with an edge of each on one line.
 
 - `on` is read off the body being copied, `to` off geometry in the space
   the copy joins. There is no world frame and no part frame to read.
-- A mate holds no number. A plane, axis or direction mate holds a sense,
-  `Same` or `Opposed`, beside its orientation; two faces stacked are
-  `Opposed`. A point or frame mate has none, and turning a frame over is
-  a `Flip` on its side.
+- A mate holds no number. A plane, axis, pivot or direction mate holds a
+  sense, `Same` or `Opposed`, beside its orientation; two faces stacked
+  are `Opposed`. A point, flag or frame mate has none, and turning a
+  flag or a frame over is a `Flip` on its side. A flag's keeps its side:
+  the half-turn about the line in its plane perpendicular to its own.
+- Two flags mated as read look the same way, as two faces laid flush do.
+  Two faces are stacked by a flip on one side: `flag(block.bottom,
+  its front edge) ≡ flip(flag(plate.top, its front edge))` stands the
+  block on the plate, and without the flip it stands inside it. No
+  refusal says so, since a mate declares no contact.
+- A flag cut from two planes (`PoseDef::Cut`) holds the first whole, so a
+  flip of that plane is a flip of the flag. A flip of the second says
+  which side of the line is kept, and is no flip of the flag.
 - A mate declares no contact. Whether two copies touch is the census's
   to find (A5).
 
@@ -115,6 +126,9 @@ directions are parallel.
 | axis | one slide, a spin | along the mated direction, or either of those |
 | direction | three slides, a spin | the same |
 | point | a rotation | as a chain of at most three spins |
+| pivot | a spin | about the target's own axis |
+| flag | one slide | along the target's own line (`Slide` with no axis), or a direction or axis read in the target space that runs along it |
+| frame | nothing | |
 | none | everything | as slides, and a chain of spins |
 
 A spin is about the target's own direction where a mate fixes one. In a
@@ -134,6 +148,13 @@ row about one, applied in the order written.
   exactly its value, along a unit direction in what the mates leave: the
   mated direction, or the shadow there of a target axis carried by `S`,
   or of a read direction.
+- **A flag mate** fixes every turn, so it writes no orientation and has no
+  chart to carry a target axis: a slide along one refuses
+  (`NoCarriedAxis`). Its slide is the copy's origin measured from the
+  target's along the target's own line, which runs with the face on its
+  left as seen from outside. A flip on either side leaves that way
+  unchanged. A pivot mate's spin is read through the chart, as an axis
+  mate's is.
 - **What is admitted.** The slides must be independent and span what the
   mates leave (`SlidesDoNotSpan`, naming the ones to write). A read
   direction must also lie there within the band, measured by the length
@@ -342,8 +363,9 @@ that there is a product, so a document can solve whole and have none.
 ## At rest
 
 **A5 — The at-rest check reports what the census found.** The census
-runs once, in the gather of each `⊔` (`product::Census`), and decides
-every pair of arrivals its pre-filter cannot prove apart. The check
+runs once, in the gather of each `⊔` (`product::Census`), in the world
+or in any other space, and decides every pair of arrivals its pre-filter
+cannot prove apart. Copies that no `⊔` joins are compared with nothing. The check
 (`checks::at_rest`) reads those findings, and runs no predicate of its
 own. It reports and refuses nothing (CHECKS DS6).
 
@@ -382,22 +404,27 @@ as one copy, and its own censuses decided its insides.
 
 - Its records ride with its product and cite the part. Nothing is
   verified again, and what a host census finds inside one arrival is
-  discarded.
+  discarded. Every finding about a pair names its two cells, an
+  escalation included, so the discard places it by them.
 - Its interferences, could-not-look findings and unproven rows ride too,
-  each with its route, and are reported once per part however often it
-  is placed.
+  from its product and from every other `⊔` it holds, in whatever space.
+  Each has its route. An interference and a could-not-look finding have
+  the read of the `⊔` they are of too.
+- Each is reported once per part, against the first instance it came
+  through, however often the part is placed. An instance that no `⊔`,
+  boolean or product reads reports them all the same
+  (`carried_findings`).
+- What a cap kept a part from looking at is not known, and the host says
+  so (DESIGN `[failure]`). Today: one could-not-look finding for each node
+  that a cap refused, `AtRestEvidence::CapReached`.
 - They are quiet only as the part's own assertions quiet them. A host's
   `Gap` quiets none, since a finding belongs to the door that decided
   it. A loud unproven row still takes the host's severity.
 
-*Not yet:*
-
-- a finding that names no pair of solids cannot be placed inside an
-  arrival, so the host reports it beside the part's
-  (`work/censusread/an-escalated-census-finding-names-no-pair.md`);
-- a part's other spaces, and a part read one member at a time, drop
-  their rows
-  (`work/atrest/a-parts-loose-spaces-and-member-reads-drop-its-census-rows.md`).
+*Not yet:* a cut or a union of an instance's copy censuses the part's
+pieces again, and reports what it finds between them beside the part's own
+row
+(`work/atrest/a-cut-of-an-instances-copy-reports-its-census-row-in-the-parts-reads.md`).
 
 ## The document store (AQ1)
 

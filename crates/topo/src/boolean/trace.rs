@@ -180,6 +180,7 @@ fn refused<T: Real>(surface: &Surface<T>, refusal: &CrossRefusal<T>) -> TraceFau
         CrossWhy::Pose(PoseRefusal::Fault(what)) => {
             unreachable!("the curve × face pose faulted: {what}")
         }
+        CrossWhy::End { diag, .. } => TraceFault::Escalated(diag),
         CrossWhy::Method { fault, .. } => match (fault, fault.kind()) {
             (_, MeetKind::Escalated(diag)) => TraceFault::Escalated(diag),
             (_, MeetKind::Touch(_)) | (MeetFault::Unsettled(Unsettled::Tangency), _) => {
@@ -445,6 +446,10 @@ pub fn ray_crossings<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCr
 /// The halvings of a run a piece's taken crossing is searched past a
 /// refusal over ([`taken_over`]): enough to close a run of the session
 /// box to well under the band.
+///
+/// All of them run, and the longest prefix they reach a reading at is the
+/// one the crossing is taken from.
+// work-bound: unspendable — every halving is made, and the prefix that the crossing is taken from turns on how many
 const TAKEN_HALVINGS: u32 = 64;
 
 /// **The crossings a piece reads up to the one it takes, and no
@@ -851,7 +856,7 @@ mod nappe_rows {
                 Vec3::new(0.0, 1.0, 0.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
         }
     }
 

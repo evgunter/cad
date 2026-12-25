@@ -14,9 +14,9 @@ use super::cells::{
     HULL_BLOCKS_PER_SPAN, MeasureCells, cell_locator, cell_spread, knot_aligned_cuts, span_cells,
 };
 use super::net::{
-    Collapse, PatchGrid, PatchNet, PatchRect, RVec3, certified_box, grid_slice, grid_slice_at,
-    grid_vec, knots_inside, newton_cotes_weights, norm, norm_hi, normal_partials, range_spans,
-    refused_vec, rv_add, widen,
+    Collapse, PatchGrid, PatchNet, PatchRect, RVec3, certified_box, grid_column, grid_slice,
+    grid_slice_at, grid_vec, knots_inside, newton_cotes_weights, norm, norm_hi, normal_partial,
+    normal_partials, range_spans, refused_vec, rv_add, widen,
 };
 use super::run::{
     Accept, AreaRounds, FaceCutBounds, HeldArea, LaneRun, RoundWindow, Run, face_extent,
@@ -259,6 +259,11 @@ const fn w_trimmed_rational_inner(p_u: usize, p_v: usize) -> usize {
     }
 }
 
+/// How far past a side of the chart a polygon's end may stand beyond its own
+/// bracket and still be held to that side ([`TrimCell::held_to`]), as a share
+/// of the domain across it: a few roundings.
+const OFF_CHART: f64 = 1.0 / (1u64 << 48) as f64;
+
 /// The exact inner rule's closed Newton–Cotes weights on a chart of
 /// `v`-degree `p_v`, whose chord integrand has `v`-degree `3p_v − 1`;
 /// `None` past their window ([`TRIM_NC_WINDOW`]).
@@ -268,10 +273,12 @@ fn exact_inner(p_v: usize) -> Option<Vec<Interval>> {
 
 /// Pieces per `General` image at round 0, doubling per round — the
 /// lever of the lune pad, which is `O(h²)` in the piece length.
+// work-bound: unspendable — every piece is read, and where the rounds start from turns on how many
 const IMAGE_INIT_PIECES: usize = 8;
 /// Cells per leg of the composite inner `v` rule at round 0, doubling
 /// per round with the outer pieces, so that the inner remainder narrows
 /// at the outer one's order ([`column_midpoint`]).
+// work-bound: unspendable — every cell is read, and where the rounds start from turns on how many
 const INNER_INIT_PIECES: usize = 2;
 /// Cells per axis of the trimmed lane's AREA rule: up each column in
 /// `v`, and in `u` under each chord at most: its share of them across the
@@ -287,12 +294,14 @@ const INNER_INIT_PIECES: usize = 2;
 /// ordinary bidegree-(2,2) chart is the size of the face's own area,
 /// `area.lo()` goes negative and the extent gate cannot pass the face
 /// (it escalates the straddle).
+// work-bound: unspendable — every cell is read, and how wide the area is turns on how many
 const CHORD_AREA_CELLS: usize = 64;
 
 /// The bands a region's density is read over, each on its own range
 /// ([`AreaRule::by_density`]): enough that an ordinary chart's density
 /// spreads little over a band of a thin region, and few beside the
 /// reading they stand in for.
+// work-bound: unspendable — every band is read, and how wide the area is turns on how many
 const DENSITY_BANDS: usize = 64;
 
 /// **The share's area is enough**: `area`, the face's enclosure read at
@@ -524,27 +533,114 @@ enum PieceRefusal {
     Malformed,
 }
 
-/// **The round's cuts of an image**: the `m − 1` interior `m`ths of its
-/// domain, a cut within [`algebra::grid_clearance`] of an interior knot
-/// moved onto the nearest one, so no sliver span carries the insertion's
-/// rounding. The image's own knots are no cuts: the same curve stored
-/// with more of them has the same pieces, but for a cut moved within that
-/// clearance (`docs/DESIGN.md` `[tolerance.measure]`: what a measurement
-/// spends never follows how finely a trim curve was fitted).
-fn image_cuts(kv: &KnotVector, m: usize) -> Vec<f64> {
+/// **The round's cuts of an image**: `m − 1` of them, one in each cell
+/// about an interior `m`th of its domain, placed by how the image runs
+/// there. A cut stands on the `m`th itself, or on an interior knot within
+/// [`algebra::grid_clearance`] of it, so no sliver span carries the
+/// insertion's rounding; and it moves onto a corner in its cell that turns
+/// the image at least as much as the rest of the cell does
+/// ([`leading_corners`]). A piece that runs through a corner has a lune as
+/// large as the corner is sharp, and one that ends there has none for it.
+///
+/// Any cuts are sound, and the count is the round's alone, so what a
+/// measurement spends never follows how finely a trim curve was fitted
+/// (`docs/DESIGN.md` `[tolerance.measure]`). The image's own knots are no
+/// cuts: where the curve turns smoothly, storing it with more of them moves
+/// a cut within that clearance and no further. A fine fit by chords turns a
+/// little at each of its knots, and none of them leads a cell that holds
+/// three alike; once the cells are as short as the chords one may, and the
+/// cuts stand on the fit's own corners.
+fn image_cuts(img: &TrimPiece, m: usize) -> Vec<f64> {
+    let kv = &img.knots;
     let (lo, hi) = kv.domain();
     let knots: Vec<f64> = kv.interior_knots().map(|(k, _)| k).collect();
     let clearance = algebra::grid_clearance(lo, hi, m);
-    algebra::range_grid_points(lo, hi, m, &[])
+    let grid = algebra::range_grid_points(lo, hi, m, &[]);
+    let corners = leading_corners(img, &grid, clearance);
+    grid.into_iter()
+        .zip(corners)
+        .map(|(t, corner)| {
+            corner.unwrap_or_else(|| {
+                let after = knots.partition_point(|k| *k < t);
+                knots[after.saturating_sub(1)..(after + 1).min(knots.len())]
+                    .iter()
+                    .copied()
+                    .min_by(|a, b| (a - t).abs().total_cmp(&(b - t).abs()))
+                    .filter(|k| (k - t).abs() <= clearance)
+                    .unwrap_or(t)
+            })
+        })
+        .collect()
+}
+
+/// How far the direction turns from `s` to `t`, `0` straight on, `1` at a
+/// right angle and `2` straight back: `1 − cos/(|sin| + |cos|)`, which
+/// rises with the angle and is the angle itself to first order. `0` where
+/// a leg has no length.
+fn turning(s: (f64, f64), t: (f64, f64)) -> f64 {
+    let sin = (s.0 * t.1 - s.1 * t.0).abs();
+    let cos = s.0 * t.0 + s.1 * t.1;
+    let whole = sin + cos.abs();
+    if whole == 0.0 {
+        0.0
+    } else if cos > 0.0 {
+        sin / whole
+    } else {
+        1.0 - cos / whole
+    }
+}
+
+/// For each of the ascending cuts `grid`, **the corner that leads its
+/// cell**: the interior knot of multiplicity `degree` whose control point
+/// turns the polygon at least as much as the image turns in the rest of
+/// the cell. `None` where no knot does, and the first of two alike.
+///
+/// A cell runs halfway to the cuts beside it, and the first and the last
+/// to the domain's ends, less `clearance` there. A corner turns the image
+/// at its knot. Any other control point's turn is spread evenly over the
+/// knots under it, as a quadratic's is, so a knot that joins two smooth
+/// arcs has their turning beside its own, which is rounding. On a straight
+/// run nothing else turns, and a corner of rounding's size may lead: the
+/// pieces either side of it are as straight. The turns are read off the
+/// brackets' middles in chart coordinates: they choose where to cut, and
+/// prove nothing.
+fn leading_corners(img: &TrimPiece, grid: &[f64], clearance: f64) -> Vec<Option<f64>> {
+    let kv = &img.knots;
+    let (p, knots) = (kv.degree(), kv.knots());
+    let (lo, hi) = kv.domain();
+    let walls: Vec<f64> = grid
+        .windows(2)
+        .map(|w| geom::mid_param(w[0], w[1]))
+        .collect();
+    let cell_of = |at: f64| walls.partition_point(|w| *w <= at);
+    // Per cell: the turning in it, and its sharpest corner's (turn, knot).
+    let mut cells = vec![(0.0f64, None::<(f64, f64)>); grid.len()];
+    for (i, w) in img.control.windows(3).enumerate() {
+        let [a, b, c] = [vertex(w[0]), vertex(w[1]), vertex(w[2])];
+        let turn = turning((b.0 - a.0, b.1 - a.1), (c.0 - b.0, c.1 - b.1));
+        // The knots under the control point `i + 1`: all one where it
+        // stands at a corner.
+        let (from, to) = (knots[i + 2], knots[i + 1 + p]);
+        if to > from {
+            for k in cell_of(from)..(cell_of(to) + 1).min(grid.len()) {
+                let start = if k == 0 { from } else { from.max(walls[k - 1]) };
+                let end = walls.get(k).map_or(to, |w| to.min(*w));
+                cells[k].0 += turn * ((end - start) / (to - from));
+            }
+        } else if let Some(cell) = cells.get_mut(cell_of(from)) {
+            cell.0 += turn;
+            let inside = from - lo > clearance && hi - from > clearance;
+            if inside && cell.1.is_none_or(|(sharpest, _)| turn > sharpest) {
+                cell.1 = Some((turn, from));
+            }
+        }
+    }
+    cells
         .into_iter()
-        .map(|t| {
-            let after = knots.partition_point(|k| *k < t);
-            knots[after.saturating_sub(1)..(after + 1).min(knots.len())]
-                .iter()
-                .copied()
-                .min_by(|a, b| (a - t).abs().total_cmp(&(b - t).abs()))
-                .filter(|k| (k - t).abs() <= clearance)
-                .unwrap_or(t)
+        .map(|(turning, sharpest)| {
+            sharpest
+                .filter(|(turn, _)| *turn > 0.0 && 2.0 * turn >= turning)
+                .map(|(_, at)| at)
         })
         .collect()
 }
@@ -572,7 +668,7 @@ fn image_pieces(img: &TrimPiece, m: usize) -> Result<Vec<ImagePiece>, PieceRefus
     if constant_weight(&img.weights).is_none() {
         return Err(PieceRefusal::Rational);
     }
-    let cuts = image_cuts(kv, m);
+    let cuts = image_cuts(img, m);
     // A constant weight makes the chart net its own polynomial form, so
     // each axis refines as a channel in the certification ring.
     //
@@ -798,6 +894,45 @@ struct TrimCell {
     /// Whether the cell is an iso edge's one exact chord, which no level
     /// of the area splits ([`climb_area`]).
     iso: bool,
+}
+
+impl TrimCell {
+    /// **The cell with its ends held to the chart** `du × dv`, where an end
+    /// stands off a side by no more than its own bracket and a rounding of the
+    /// domain ([`OFF_CHART`]): a fitted image ends at `−1e-17` on a chart that
+    /// starts at zero, and nothing is read off the chart. How far an end moved
+    /// joins the cell's slack, so what the move sweeps is paid with the
+    /// connectors from the brackets' middles to the true ends
+    /// ([`Polygon::vertex_pad`]), in the flux and in the area. An end that
+    /// stands further off is left there, and what is read there refuses.
+    fn held_to(self, du: (f64, f64), dv: (f64, f64)) -> Self {
+        let held = |x: f64, (lo, hi): (f64, f64)| {
+            let at = x.clamp(lo, hi);
+            let off = (pt(x) - pt(at)).mag();
+            if off <= self.slack + OFF_CHART * (hi - lo) {
+                (at, off)
+            } else {
+                (x, 0.0)
+            }
+        };
+        let end = |(u, v): (f64, f64)| {
+            let ((u, off_u), (v, off_v)) = (held(u, du), held(v, dv));
+            ((u, v), certified_hi(pt(off_u) + pt(off_v)))
+        };
+        let ((a, off_a), (b, off_b)) = (end(self.a), end(self.b));
+        let off = off_a.max(off_b);
+        let slack = if off > 0.0 {
+            certified_hi(pt(self.slack) + pt(off))
+        } else {
+            self.slack
+        };
+        Self {
+            a,
+            b,
+            slack,
+            ..self
+        }
+    }
 }
 
 /// The total variation of a bracketed control polygon per axis, taken
@@ -1068,6 +1203,8 @@ enum Chart {
 /// A polynomial chart's position grid and its derivative ladder to the
 /// second order.
 pub(super) struct PolyChart {
+    /// The domains of `u` and of `v`.
+    domain: [(f64, f64); 2],
     s: PatchGrid,
     su: Option<PatchGrid>,
     sv: Option<PatchGrid>,
@@ -1099,6 +1236,7 @@ impl PolyChart {
         let suv = su.as_ref().and_then(PatchGrid::deriv_v);
         let svv = sv.as_ref().and_then(PatchGrid::deriv_v);
         Self {
+            domain: [net.knots_u().domain(), net.knots_v().domain()],
             s,
             su,
             sv,
@@ -1146,6 +1284,8 @@ pub(super) struct Quotient {
     /// the legs of a column, at most.
     column_spans: usize,
     breaks: (Vec<f64>, Vec<f64>),
+    /// The domains of `u` and of `v`.
+    domain: [(f64, f64); 2],
     blocks: QuotientBlocks,
 }
 
@@ -1208,6 +1348,7 @@ impl Quotient {
             column_spans: column_spans(net.knots_v(), tb_v),
             a,
             w,
+            domain: [du, dv],
             breaks: (
                 net.knots_u().breakpoints().collect(),
                 net.knots_v().breakpoints().collect(),
@@ -1232,10 +1373,9 @@ impl Quotient {
             self.wu.as_ref(),
             self.wv.as_ref(),
         ];
-        let slices = grids.map(|g| grid_slice(g, Collapse::At(u)));
+        let at = grid_column(grids, Collapse::At(u));
         move |v| {
-            let [a, au, av, w, wu, wv] =
-                core::array::from_fn(|k| grid_slice_at(slices[k].as_ref(), Collapse::At(v)));
+            let [a, au, av, w, wu, wv] = at(Collapse::At(v));
             let (w, wu, wv) = (w[0], wu[0], wv[0]);
             let (base, ta, tb) = (cross(&au, &av), cross(&au, &a), cross(&a, &av));
             let w3 = w.powi(3);
@@ -1386,6 +1526,14 @@ impl Chart {
         }
     }
 
+    /// The chart's two domains, `u`'s and `v`'s.
+    fn domain(&self) -> [(f64, f64); 2] {
+        match self {
+            Self::Polynomial(c) => c.domain,
+            Self::Rational(q) => q.domain,
+        }
+    }
+
     fn point(&self, u: Collapse<'_>, v: Collapse<'_>) -> RVec3 {
         match self {
             Self::Polynomial(c) => c.s.vec(u, v),
@@ -1463,10 +1611,7 @@ impl QuotientBlocks {
         let edges_u = knot_aligned_cuts(u0, u1, HULL_BLOCKS_PER_SPAN, kv_u.knots());
         let edges_v = knot_aligned_cuts(v0, v1, HULL_BLOCKS_PER_SPAN, kv_v.knots());
         let (cells_u, cells_v) = (span_cells(kv_u, &edges_u)?, span_cells(kv_v, &edges_v)?);
-        let area = cells_u
-            .iter()
-            .flat_map(|u| cells_v.iter().map(|v| measure.area_bounds(u, v)))
-            .collect::<Result<Vec<_>, _>>()?;
+        let area = measure.area_bounds(&cells_u, &cells_v)?;
         Ok(Self {
             edges_u,
             edges_v,
@@ -1928,55 +2073,11 @@ impl OuterRule<'_> {
     }
 }
 
-/// Enclosures of the chord integrand's first partials at one collapse
-/// pair: `f_u = ⟨S, ∂_u(S_u×S_v)⟩` and `f_v = ⟨S, ∂_v(S_u×S_v)⟩` (the
-/// `⟨S_u, S_u×S_v⟩` and `⟨S_v, S_u×S_v⟩` terms vanish).
-fn flux_slopes(
-    s: &PatchGrid,
-    su: Option<&PatchGrid>,
-    sv: Option<&PatchGrid>,
-    k: &Curvature<'_>,
-    u: Collapse<'_>,
-    v: Collapse<'_>,
-) -> (Interval, Interval) {
-    let hs = s.vec(u, v);
-    let (d_u, d_v) = normal_partials(
-        &grid_vec(su, u, v),
-        &grid_vec(sv, u, v),
-        &grid_vec(k.suu, u, v),
-        &grid_vec(k.suv, u, v),
-        &grid_vec(k.svv, u, v),
-    );
-    (dot(&hs, &d_u), dot(&hs, &d_v))
-}
-
 /// Enclosure of `f_uu = ⟨S_u, S_uu×S_v⟩ + ⟨S, S_uuu×S_v + 2·S_uu×S_uv +
-/// S_u×S_uuv⟩` at one collapse pair (`⟨S_u, S_u×S_uv⟩` vanishes).
-fn flux_uu(
-    s: &PatchGrid,
-    su: Option<&PatchGrid>,
-    sv: Option<&PatchGrid>,
-    k: &Curvature<'_>,
-    u: Collapse<'_>,
-    v: Collapse<'_>,
-) -> Interval {
-    flux_uu_of(
-        [
-            Some(s),
-            su,
-            sv,
-            k.suu,
-            k.suv,
-            k.suuu.as_ref(),
-            k.suuv.as_ref(),
-        ]
-        .map(|g| grid_vec(g, u, v)),
-    )
-}
-
-/// [`flux_uu`] from the chart's vectors `[S, S_u, S_v, S_uu, S_uv, S_uuu,
-/// S_uuv]` at a point; with `u` and `v` exchanged in both the vectors and
-/// the result's sign, `f_vv` (the exchange negates `S_u×S_v`).
+/// S_u×S_uuv⟩` (`⟨S_u, S_u×S_uv⟩` vanishes) from the chart's vectors `[S,
+/// S_u, S_v, S_uu, S_uv, S_uuu, S_uuv]` at a point; with `u` and `v`
+/// exchanged in both the vectors and the result's sign, `f_vv` (the
+/// exchange negates `S_u×S_v`).
 fn flux_uu_of([s, su, sv, suu, suv, suuu, suuv]: [RVec3; 7]) -> Interval {
     let twice = cross(&suu, &suv).map(|c| c + c);
     dot(&su, &cross(&suu, &sv))
@@ -2049,12 +2150,12 @@ fn chord_polygon_flux(
     let vbreaks: Vec<f64> = kv_v.breakpoints().collect();
     let mut total = Interval::zero();
     let mut removable = 0.0f64;
-    // The composite rule's first-order bounds. **No row can go red on
-    // this term's absence**: it pays for a piece an ulp wide, or for a
-    // strip an ulp tall between `ℓ` and the knot it runs along, so
-    // dropping it moves no enclosure past its own rounding. It is the
-    // composite twin of the exact rule's SLIVER, unguarded for the same
-    // reason.
+    // The composite rule's first-order bounds: for a piece an ulp wide, and
+    // for the strip between `ℓ` and the knot it runs along, which is as
+    // tall as the chord is off the knot. What a piece is charged has a row
+    // (`a_piece_past_a_knot_is_charged_for_the_whole_strip`); that this sum
+    // is widened by it has none, since on a face the strips are a rounding
+    // tall.
     let mut column_pad = 0.0f64;
     for c in cells {
         let Some(chord) = Chord::of(c) else {
@@ -2125,13 +2226,26 @@ fn exact_piece(
             mid: mid_u,
             t: &u_j,
         };
-        acc = acc
-            + *wu_j
-                * column_integral(wv, &column, chord.ell(u_j), &|cv| {
-                    flux_at(s, su, sv, cu, cv)
-                });
+        acc = acc + *wu_j * flux_column([Some(s), su, sv], cu, wv, &column, chord.ell(u_j));
     }
     scale_u * acc
+}
+
+/// `∫_{v₀}^{top} f` at `u` by the inner rule `wv` ([`column_integral`]),
+/// `f = ⟨S, S_u×S_v⟩` over the grids `[S, S_u, S_v]`, each collapsed in
+/// `u` once for the column ([`grid_column`]).
+fn flux_column(
+    grids: [Option<&PatchGrid>; 3],
+    u: Collapse<'_>,
+    wv: &[Interval],
+    column: &Column,
+    top: Interval,
+) -> Interval {
+    let at = grid_column(grids, u);
+    column_integral(wv, column, top, &|cv| {
+        let [s, su, sv] = at(cv);
+        dot(&s, &cross(&su, &sv))
+    })
 }
 
 /// A composite piece's reading.
@@ -2193,6 +2307,62 @@ impl<'a> PolyIntegrand<'a> {
             k: Curvature::of(suu, suv, svv),
         }
     }
+
+    /// `(∫ f, ∫ f_u, ∫ f_uu)` over `[v₀, top]` at `u` by the inner rule
+    /// `wv`, each grid read once at a node ([`Self::uu_vectors`]).
+    fn column_partials(
+        &self,
+        u: Collapse<'_>,
+        wv: &[Interval],
+        column: &Column,
+        top: Interval,
+    ) -> [Interval; 3] {
+        column_integrals(wv, column, top, &|cv| {
+            let vecs = self.uu_vectors(u, cv);
+            let [s, su, sv, suu, suv, ..] = vecs;
+            [
+                dot(&s, &cross(&su, &sv)),
+                dot(&s, &normal_partial([&su, &sv], [&suu, &suv])),
+                flux_uu_of(vecs),
+            ]
+        })
+    }
+
+    /// `(f, (f_u, f_v))` at one collapse pair, each grid read once:
+    /// `f_u = ⟨S, ∂_u(S_u×S_v)⟩` and `f_v = ⟨S, ∂_v(S_u×S_v)⟩` (the
+    /// `⟨S_u, S_u×S_v⟩` and `⟨S_v, S_u×S_v⟩` terms vanish).
+    fn flux_and_slopes(
+        &self,
+        u: Collapse<'_>,
+        v: Collapse<'_>,
+    ) -> (Interval, (Interval, Interval)) {
+        let k = &self.k;
+        let s = self.s.vec(u, v);
+        let [su, sv, suu, suv, svv] =
+            [self.su, self.sv, k.suu, k.suv, k.svv].map(|g| grid_vec(g, u, v));
+        let (d_u, d_v) = normal_partials(&su, &sv, &suu, &suv, &svv);
+        (dot(&s, &cross(&su, &sv)), (dot(&s, &d_u), dot(&s, &d_v)))
+    }
+
+    /// What [`flux_uu_of`] reads, `[S, S_u, S_v, S_uu, S_uv, S_uuu,
+    /// S_uuv]`, at one collapse pair, `v` first: a remainder reads it with
+    /// `u` a piece's box, and a box collapsed in `u` first
+    /// ([`grid_column`]) gives each column of the net a width of its own,
+    /// which the `v` collapse adds up, where the rows collapsed in `v`
+    /// first meet the box once.
+    fn uu_vectors(&self, u: Collapse<'_>, v: Collapse<'_>) -> [RVec3; 7] {
+        let k = &self.k;
+        [
+            Some(self.s),
+            self.su,
+            self.sv,
+            k.suu,
+            k.suv,
+            k.suuu.as_ref(),
+            k.suuv.as_ref(),
+        ]
+        .map(|g| grid_vec(g, u, v))
+    }
 }
 
 impl PieceIntegrand for PolyIntegrand<'_> {
@@ -2207,8 +2377,9 @@ impl PieceIntegrand for PolyIntegrand<'_> {
         u: Collapse<'_>,
         top: Interval,
     ) -> (Interval, Interval) {
+        let grids = [Some(self.s), self.su, self.sv];
         (
-            column_integral(inner.nc, column, top, &|cv| self.f(u, cv)),
+            flux_column(grids, u, inner.nc, column, top),
             Interval::zero(),
         )
     }
@@ -2220,20 +2391,19 @@ impl PieceIntegrand for PolyIntegrand<'_> {
         u: Collapse<'_>,
         top: Interval,
     ) -> Interval {
-        let (s, su, sv) = (self.s, self.su, self.sv);
         column_integral(inner.nc, column, top, &|cv| {
-            flux_uu(s, su, sv, &self.k, u, cv)
+            flux_uu_of(self.uu_vectors(u, cv))
         })
     }
 
     fn slopes(&self, u: Collapse<'_>, v: Collapse<'_>) -> (Interval, Interval) {
-        flux_slopes(self.s, self.su, self.sv, &self.k, u, v)
+        self.flux_and_slopes(u, v).1
     }
 }
 
 /// A rational chart's integrand `f = N/w³` ([`Quotient`]): the
 /// numerator `N = ⟨A, A_u×A_v⟩` and its partials are the polynomial
-/// integrand's reads on the homogeneous net ([`Self::n`]), and the
+/// integrand's reads on the homogeneous net, and the
 /// quotient rule carries them through `w`,
 ///
 /// ```text
@@ -2269,22 +2439,6 @@ impl QuotientIntegrand<'_> {
             grid_vec(self.q.wu.as_ref(), u, v)[0],
             grid_vec(self.q.wuu.as_ref(), u, v)[0],
         ]
-    }
-
-    /// `N`, the flux numerator.
-    fn n(&self, u: Collapse<'_>, v: Collapse<'_>) -> Interval {
-        self.homogeneous.f(u, v)
-    }
-
-    /// `(N_u, N_v)`.
-    fn n_slopes(&self, u: Collapse<'_>, v: Collapse<'_>) -> (Interval, Interval) {
-        self.homogeneous.slopes(u, v)
-    }
-
-    /// `N_uu`.
-    fn n_uu(&self, u: Collapse<'_>, v: Collapse<'_>) -> Interval {
-        let h = &self.homogeneous;
-        flux_uu(h.s, h.su, h.sv, &h.k, u, v)
     }
 
     /// `(N_dd·w² − 6N_d·w_d·w − 3N·w_dd·w + 12N·w_d²)/w⁵`, the quotient
@@ -2329,7 +2483,7 @@ impl QuotientIntegrand<'_> {
             &|v| {
                 let [a, au, av, auv, avv, auvv, avvv] = core::array::from_fn(|k| at(k, v));
                 let n = dot(&a, &cross(&au, &av));
-                let nv = dot(&a, &rv_add(cross(&auv, &av), cross(&au, &avv)));
+                let nv = dot(&a, &normal_partial([&au, &av], [&auv, &avv]));
                 let nvv = -flux_uu_of([a, av, au, avv, auv, avvv, auvv]);
                 Self::second(n, [nv, nvv], [at(7, v)[0], at(8, v)[0], at(9, v)[0]])
             },
@@ -2365,7 +2519,7 @@ impl QuotientIntegrand<'_> {
             let vecs: [RVec3; 7] = core::array::from_fn(|k| at(k, v));
             let [a, au, av, auu, auv, ..] = vecs;
             let n = dot(&a, &cross(&au, &av));
-            let nu = dot(&a, &rv_add(cross(&auu, &av), cross(&au, &auv)));
+            let nu = dot(&a, &normal_partial([&au, &av], [&auu, &auv]));
             Self::second(
                 n,
                 [nu, flux_uu_of(vecs)],
@@ -2389,10 +2543,8 @@ impl PieceIntegrand for QuotientIntegrand<'_> {
     ) -> (Interval, Interval) {
         if self.q.exact_v {
             let [w, _, _] = self.weight(u);
-            return (
-                column_integral(inner.nc, column, top, &|cv| self.n(u, cv)) / w.powi(3),
-                Interval::zero(),
-            );
+            let (g, _) = self.homogeneous.column(inner, column, u, top);
+            return (g / w.powi(3), Interval::zero());
         }
         self.column_composite(inner.pieces, column, u, top)
     }
@@ -2408,15 +2560,12 @@ impl PieceIntegrand for QuotientIntegrand<'_> {
             return self.column_uu_composite(inner.pieces, column, u, top);
         }
         let [w, wu, wuu] = self.weight(u);
-        let [g, gu, guu] = column_integrals(inner.nc, column, top, &|cv| {
-            [self.n(u, cv), self.n_slopes(u, cv).0, self.n_uu(u, cv)]
-        });
+        let [g, gu, guu] = self.homogeneous.column_partials(u, inner.nc, column, top);
         Self::second(g, [gu, guu], [w, wu, wuu])
     }
 
     fn slopes(&self, u: Collapse<'_>, v: Collapse<'_>) -> (Interval, Interval) {
-        let (nu, nv) = self.n_slopes(u, v);
-        let n = self.n(u, v);
+        let (n, (nu, nv)) = self.homogeneous.flux_and_slopes(u, v);
         if self.q.exact_v {
             let [w, wu, _] = self.weight(u);
             return ((nu * w - pt(3.0) * n * wu) / w.powi(4), nv / w.powi(3));
@@ -3182,19 +3331,33 @@ impl Polygon {
         // that survives INSIDE them is real (two pcurves read one
         // shared vertex) and is paid at `|Δu|·sup|G_f|`, which is
         // exactly what the closing segment would contribute.
-        let (mut gap_u, mut gap_v) = (0.0f64, 0.0f64);
-        let steps = (loops.iter()).flat_map(|l| l.iter().zip(l.iter().cycle().skip(1)));
-        for (cell, next) in steps {
-            let (gu, gv) = (cell.b.0 - next.a.0, cell.b.1 - next.a.1);
+        let closing = |cells: &[TrimCell]| -> Vec<((f64, f64), f64)> {
+            (trim.runs(cells).iter())
+                .flat_map(|l| l.iter().zip(l.iter().cycle().skip(1)))
+                .map(|(cell, next)| {
+                    let gap = (cell.b.0 - next.a.0, cell.b.1 - next.a.1);
+                    (gap, cell.slack + next.slack)
+                })
+                .collect()
+        };
+        for ((gu, gv), slack) in closing(&cells) {
             let d = (gu.powi(2) + gv.powi(2)).sqrt();
-            if d.is_nan() || d > cell.slack + next.slack {
+            if d.is_nan() || d > slack {
                 return Err(PropsError::QuadratureUnsupported {
                     what: TRIM_OPEN_WALK,
                 });
             }
-            gap_u += gu.abs();
-            gap_v += gv.abs();
         }
+        // The walk closes as the caller gave it; what is summed below is read
+        // on the ends as they are held to the chart, so a corner whose two
+        // brackets hold it differently is paid as any other gap.
+        let [du, dv] = chart.domain();
+        let cells: Vec<TrimCell> = (cells.into_iter()).map(|c| c.held_to(du, dv)).collect();
+        let (gap_u, gap_v) = closing(&cells)
+            .iter()
+            .fold((0.0, 0.0), |(u, v), ((gu, gv), _)| {
+                (u + gu.abs(), v + gv.abs())
+            });
         let mut edge_len = vec![0.0f64; chords.len()];
         for c in &cells {
             edge_len[c.edge] += c.var.0 * rate_u + c.var.1 * rate_v;
@@ -3757,6 +3920,8 @@ fn climb_area(
     }
 }
 
+#[cfg(test)]
+mod corner_rows;
 #[cfg(test)]
 mod lune_winding_fuzz;
 
@@ -5745,7 +5910,7 @@ mod tests {
     }
 
     /// A clamped knot vector of degree `p` on `[0, 1]` with `interior`.
-    fn clamped(p: usize, interior: &[f64]) -> Vec<f64> {
+    pub(super) fn clamped(p: usize, interior: &[f64]) -> Vec<f64> {
         let mut k = vec![0.0; p + 1];
         k.extend_from_slice(interior);
         k.extend(std::iter::repeat_n(1.0, p + 1));
@@ -6246,7 +6411,7 @@ mod tests {
     /// The Bézier arc through `points` stored on `interior` more knots,
     /// evenly spaced: the same curve, its control points the arc's
     /// blossom at each run of `p` knots, bracketed.
-    fn stored_with_knots(points: &[(f64, f64)], interior: usize) -> TrimChord {
+    pub(super) fn stored_with_knots(points: &[(f64, f64)], interior: usize) -> TrimChord {
         let p = points.len() - 1;
         let knots = clamped(
             p,
@@ -6530,7 +6695,7 @@ mod tests {
                 .collect();
             let img = TrimPiece::new(kv.clone(), control.clone(), vec![1.0; n]).unwrap();
             let pieces = image_pieces(&img, m).unwrap();
-            let add: Vec<f64> = image_cuts(&kv, m)
+            let add: Vec<f64> = image_cuts(&img, m)
                 .iter()
                 .flat_map(|b| {
                     let have = kv.multiplicity_of(*b).map_or(0, |(m, _)| m);
@@ -6604,7 +6769,6 @@ mod tests {
         let near = 0.25 + 0.5 * step;
         let interior = [0.25 - 0.75 * step, near, 0.6];
         let kv = KnotVector::clamped(clamped(1, &interior), 1).unwrap();
-        assert_eq!(image_cuts(&kv, 4), [near, 0.5, 0.75]);
         let img = TrimPiece::new(
             kv.clone(),
             kv.knots()[1..=5]
@@ -6614,6 +6778,7 @@ mod tests {
             vec![1.0; 5],
         )
         .unwrap();
+        assert_eq!(image_cuts(&img, 4), [near, 0.5, 0.75]);
         let pieces = image_pieces(&img, 4).unwrap();
         assert_eq!(
             pieces.iter().map(|p| p.len()).collect::<Vec<_>>(),
@@ -7101,6 +7266,131 @@ mod tests {
             let mut cells = 0;
             let (bracket, _) = rule.by_density(&polygon, &mut cells).unwrap();
             encloses(bracket, area, "a hairline across the crease");
+        }
+    }
+
+    /// **A corner that a rounding takes off the chart is held to it and paid
+    /// for.** A face over the whole of a curved chart, polynomial and rational,
+    /// one corner off each of the four sides in turn, by `1e-17` or an ulp:
+    /// the flux and the area are certified, meet the ones with the corner on
+    /// the side, and are wider by a rounding and no less. A corner `1e-9` off
+    /// is no rounding, and the face refuses or answers as it did.
+    ///
+    /// Red where the corner is left off the chart (the rational area is NaN
+    /// there), where the move is not charged, and where any distance is held.
+    #[test]
+    fn a_corner_a_rounding_off_the_chart_is_held_to_it() {
+        let charts = [
+            (
+                "polynomial",
+                curved_rational((3, 2), (&[], &[0.5]), &|_, _| 1.0),
+            ),
+            (
+                "rational",
+                curved_rational((2, 1), (&[], &[]), &|i, _| [1.0, 0.7, 1.0][i]),
+            ),
+        ];
+        for (name, chart) in &charts {
+            let (ku, kvv, control) = net_of(chart);
+            let net = patch(&ku, &kvv, &control, &chart.weights);
+            let whole = Interval::hull(pt(0.0), pt(1.0));
+            let read = Chart::of(&net, whole, whole).unwrap();
+            let polygon = |corners: [(f64, f64); 4]| {
+                let chords: Vec<TrimChord> = (0..4)
+                    .map(|i| iso(corners[i], corners[(i + 1) % 4]))
+                    .collect();
+                Polygon::at(
+                    &Trim::of(&[&chords]),
+                    1,
+                    &read,
+                    (1.0, 1.0),
+                    &[0.0, 1.0],
+                    CrossingCut::Bracket,
+                )
+                .unwrap()
+            };
+            let face = |corners: [(f64, f64); 4]| {
+                let chords: Vec<TrimChord> = (0..4)
+                    .map(|i| iso(corners[i], corners[(i + 1) % 4]))
+                    .collect();
+                let mut seen = None;
+                let run = trimmed_patch_face_rounds::<f64>(
+                    &net,
+                    &[&chords],
+                    Band::linear(Tol::witness()).unwrap(),
+                    RoundWindow::at(0),
+                    None,
+                    &mut |b, _| {
+                        seen = Some((b.flux, b.area));
+                        Ok(true)
+                    },
+                );
+                (seen, run.is_ok())
+            };
+            let square = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
+            let (on, true) = face(square) else {
+                panic!("{name}: the whole chart measures")
+            };
+            let (flux, area) = on.unwrap();
+            let past = 1.0f64.next_up();
+            for (side, corner, by, moved) in [
+                ("v below", 1, 1e-17, (1.0, -1e-17)),
+                ("u below", 3, 1e-17, (-1e-17, 1.0)),
+                ("v above", 2, past - 1.0, (1.0, past)),
+                ("u above", 2, past - 1.0, (past, 1.0)),
+                ("both below", 0, 2e-17, (-1e-17, -1e-17)),
+            ] {
+                let mut corners = square;
+                corners[corner] = moved;
+                let at = format!("{name}, {side}");
+                let (seen, ok) = face(corners);
+                let (f, a) = seen.unwrap_or_else(|| panic!("{at}: a round is read"));
+                assert!(
+                    ok && f.is_certified() && a.is_certified(),
+                    "{at}: {f:?}, {a:?}"
+                );
+                for (x, y) in [(f, flux), (a, area)] {
+                    assert!(
+                        x.lo() <= y.hi() && y.lo() <= x.hi(),
+                        "{at}: {x:?} meets {y:?}"
+                    );
+                    assert!(x.width() <= y.width() + 1e-13, "{at}: {x:?} against {y:?}");
+                }
+                let (held, level) = (polygon(corners), polygon(square));
+                assert_eq!(held.winding, level.winding, "{at}: it winds as it did");
+                assert_eq!(
+                    (held.gap_u, held.gap_v),
+                    (0.0, 0.0),
+                    "{at}: its walk closes"
+                );
+                assert!(
+                    held.cells.iter().all(|c| [c.a, c.b]
+                        .iter()
+                        .all(|q| (0.0..=1.0).contains(&q.0) && (0.0..=1.0).contains(&q.1))),
+                    "{at}: every end is on the chart"
+                );
+                // The corner's two chords, each a unit long, moved by `by`.
+                assert!(
+                    held.vertex_pad - level.vertex_pad >= 2.0 * by,
+                    "{at}: {:e} is charged for a move of {by:e}",
+                    held.vertex_pad
+                );
+                let far = match side {
+                    "v below" => (1.0, -1e-9),
+                    "u below" => (-1e-9, 1.0),
+                    "v above" => (1.0, 1.0 + 1e-9),
+                    "u above" => (1.0 + 1e-9, 1.0),
+                    _ => (-1e-9, -1e-9),
+                };
+                corners[corner] = far;
+                assert!(
+                    polygon(corners).cells.iter().any(|c| c.a == far),
+                    "{at}: a corner a nanometre off stays where it is"
+                );
+                if *name == "rational" && side == "v below" {
+                    assert!(!face(corners).1, "{at}: and its area refuses");
+                }
+            }
         }
     }
 
@@ -8016,6 +8306,173 @@ mod tests {
             KnotVector::clamped(chart.kv.clone(), chart.pv).unwrap(),
             chart.net(),
         )
+    }
+
+    /// **The remainder's column and the slopes are the bits of the reads
+    /// they gather**, and the value's two orders of collapse meet: on drawn
+    /// polynomial and rational charts, at a piece's box in `u` from wide to
+    /// thin, `∫ f`, `∫ f_u` and `∫ f_uu` are what the same nodes read one
+    /// integrand at a time through [`flux_at`] and [`grid_vec`], `v` first.
+    /// Red where a held read is another grid's or another order's.
+    #[test]
+    fn a_columns_gathered_reads_are_the_bits_of_each_read_alone() {
+        let mut rng = test_utils::fuzz::start("column-reads");
+        for round in 0..test_utils::fuzz::scaled(24) {
+            let (p, q) = (1 + rng.below(3), 1 + rng.below(3));
+            let ws: Vec<f64> = (0..12).map(|_| rng.range(0.4, 2.5)).collect();
+            let rational = round % 2 == 1;
+            let chart = curved_rational((p, q), (&[0.5], &[0.3, 0.6]), &|i, _| {
+                if rational { ws[i] } else { 1.0 }
+            });
+            let (ku, kv, control) = net_of(&chart);
+            let net = patch(&ku, &kv, &control, &chart.weights);
+            let whole = Interval::hull(pt(0.0), pt(1.0));
+            let read = Chart::of(&net, whole, whole).unwrap();
+            let poly = match &read {
+                Chart::Polynomial(c) => c.integrand(),
+                Chart::Rational(q) => q.integrand().homogeneous,
+            };
+            let nc = exact_inner(q).unwrap();
+            let vbreaks: Vec<f64> = kv.breakpoints().collect();
+            let mid = rng.range(0.05, 0.45);
+            let half = rng.log_uniform(1e-9, 0.04);
+            for wide in [0.0, half] {
+                let bu = Interval::from_bounds(mid - wide, mid + wide);
+                let u = Collapse::AtSpan { mid, t: &bu };
+                let column = Column::under(&vbreaks, (vbreaks[1], vbreaks[2]));
+                let top = pt(rng.range(0.31, 0.59));
+                let (s, su, sv, k) = (poly.s, poly.su, poly.sv, &poly.k);
+                let alone =
+                    |f: &dyn Fn(Collapse<'_>) -> Interval| column_integral(&nc, &column, top, f);
+                let want = [
+                    alone(&|v| flux_at(s, su, sv, u, v)),
+                    alone(&|v| {
+                        let (d, _) = normal_partials(
+                            &grid_vec(su, u, v),
+                            &grid_vec(sv, u, v),
+                            &grid_vec(k.suu, u, v),
+                            &grid_vec(k.suv, u, v),
+                            &grid_vec(k.svv, u, v),
+                        );
+                        dot(&s.vec(u, v), &d)
+                    }),
+                    alone(&|v| {
+                        flux_uu_of(
+                            [
+                                Some(s),
+                                su,
+                                sv,
+                                k.suu,
+                                k.suv,
+                                k.suuu.as_ref(),
+                                k.suuv.as_ref(),
+                            ]
+                            .map(|g| grid_vec(g, u, v)),
+                        )
+                    }),
+                ];
+                let got = poly.column_partials(u, &nc, &column, top);
+                let bits = |x: Interval| x.ends().map(|e| (e.lo().to_bits(), e.hi().to_bits()));
+                assert_eq!(
+                    got.map(bits),
+                    want.map(bits),
+                    "{}",
+                    test_utils::fuzz::replay()
+                );
+                let v = Collapse::At(rng.range(0.31, 0.59));
+                let [h_su, h_sv, suu, suv, svv] =
+                    [su, sv, k.suu, k.suv, k.svv].map(|g| grid_vec(g, u, v));
+                let (d_u, d_v) = normal_partials(&h_su, &h_sv, &suu, &suv, &svv);
+                let (f, (f_u, f_v)) = poly.flux_and_slopes(u, v);
+                let h = s.vec(u, v);
+                assert_eq!(
+                    [f, f_u, f_v].map(bits),
+                    [flux_at(s, su, sv, u, v), dot(&h, &d_u), dot(&h, &d_v)].map(bits),
+                    "{}",
+                    test_utils::fuzz::replay()
+                );
+                let value = flux_column([Some(s), su, sv], u, &nc, &column, top);
+                assert!(
+                    value.lo() <= want[0].hi() && want[0].lo() <= value.hi(),
+                    "two enclosures of one integral meet"
+                );
+            }
+        }
+    }
+
+    /// **A column's nodes read each grid once, and `∫ f`'s share one `u`
+    /// collapse**, counted in lines collapsed and no clock, by what two
+    /// legs more cost, on a polynomial chart and on a rational one whose
+    /// weights are constant along `v`. Red where `∫ f`'s nodes collapse the
+    /// span's `u` rows again, and where a node of `∫ f_uu`, or the slopes,
+    /// read a grid twice.
+    #[test]
+    fn a_columns_nodes_read_each_grid_once() {
+        let interior = [0.3, 0.55];
+        for (what, weights) in [("polynomial", [1.0; 3]), ("rational", [1.0, 3.0, 1.0])] {
+            let chart = curved_rational((2, 2), (&[], &interior), &|i, _| weights[i]);
+            let (ku, kv, control) = net_of(&chart);
+            let net = patch(&ku, &kv, &control, &chart.weights);
+            let whole = Interval::hull(pt(0.0), pt(1.0));
+            let read = Chart::of(&net, whole, whole).unwrap();
+            let integrand: Box<dyn PieceIntegrand + '_> = match &read {
+                Chart::Polynomial(c) => Box::new(c.integrand()),
+                Chart::Rational(q) => {
+                    assert!(q.exact_v, "the exact inner rule");
+                    Box::new(q.integrand())
+                }
+            };
+            let nc = exact_inner(2).unwrap();
+            let inner = InnerRule { nc: &nc, pieces: 1 };
+            let vbreaks: Vec<f64> = kv.breakpoints().collect();
+            let mid_u = pt(0.4);
+            let u = Collapse::AtSpan {
+                mid: 0.4,
+                t: &mid_u,
+            };
+            let lines = |leg: usize, second: bool| {
+                let column = Column::under(&vbreaks, (vbreaks[leg], vbreaks[leg + 1]));
+                let top = pt(vbreaks[leg] + 0.1);
+                super::super::net::lines_collapsed_by(|| {
+                    let value = if second {
+                        integrand.column_uu(&inner, &column, u, top)
+                    } else {
+                        integrand.column(&inner, &column, u, top).0
+                    };
+                    assert!(value.is_certified(), "{what}: {value:?}");
+                })
+            };
+            // `∫ f` reads `[S, S_u, S_v]`: a `v` collapse of each a node,
+            // and the `u` collapse of each leg's new column of the net.
+            // `∫ f_uu` reads `v` first, each of `[S, S_u, S_v, S_uu, S_uv,
+            // S_uuv]` once a node: its `u` rows, and one collapse of those
+            // (`S_uuu` is zero on a biquadratic).
+            let node = 3 * (4 + 3 + 4 + 2 + 3 + 2);
+            for (second, legs) in [
+                (false, 2 * (nc.len() + 1) * 3 * 3),
+                (true, 2 * nc.len() * node),
+            ] {
+                assert_eq!(
+                    lines(2, second) - lines(0, second),
+                    legs,
+                    "{what}, f_uu {second}: two legs more"
+                );
+            }
+            // The slopes read `S` and its five partials once each at their
+            // point: a collapse for each `u` row of the grid's degree, and
+            // one of those.
+            let v = Collapse::At(0.6);
+            let weight = match &read {
+                Chart::Polynomial(_) => 0,
+                Chart::Rational(q) => super::super::net::lines_collapsed_by(|| {
+                    q.integrand().weight(u);
+                }),
+            };
+            let slopes = super::super::net::lines_collapsed_by(|| {
+                integrand.slopes(u, v);
+            });
+            assert_eq!(slopes - weight, 3 * (4 + 3 + 4 + 2 + 3 + 4), "{what}");
+        }
     }
 
     /// **Every read of a creased chart holds it on both sides.** Random
@@ -9291,5 +9748,164 @@ mod tests {
         let mut weighted = parabola();
         weighted.weights[1] = 2.0;
         refused(weighted, (0.1, 0.7), "with varying weights");
+    }
+
+    /// The integrand `f = 1 + 100·max(v − ½, 0)`, whose column up to `½` is
+    /// its own height.
+    struct Ramp;
+
+    impl PieceIntegrand for Ramp {
+        fn f(&self, _: Collapse<'_>, v: Collapse<'_>) -> Interval {
+            let (lo, hi) = match v {
+                Collapse::Over(r) => (r.start(), r.end()),
+                _ => unreachable!("a strip is read over its range"),
+            };
+            let at = |v: f64| 1.0 + 100.0 * (v - 0.5).max(0.0);
+            Interval::from_bounds(at(lo), at(hi))
+        }
+        fn column(
+            &self,
+            _: &InnerRule<'_>,
+            _: &Column,
+            _: Collapse<'_>,
+            top: Interval,
+        ) -> (Interval, Interval) {
+            (top, pt(0.0))
+        }
+        fn column_uu(
+            &self,
+            _: &InnerRule<'_>,
+            _: &Column,
+            _: Collapse<'_>,
+            _: Interval,
+        ) -> Interval {
+            pt(0.0)
+        }
+        fn slopes(&self, _: Collapse<'_>, _: Collapse<'_>) -> (Interval, Interval) {
+            (pt(0.0), pt(0.0))
+        }
+    }
+
+    /// **A piece read to a knot is charged for the whole strip past it**:
+    /// over the chord's whole band there, at the integrand's largest in the
+    /// strip, and over nothing below the knot. On `f = 1 + 100·max(v − ½, 0)`
+    /// up to the knot `½`: a level chord at `0.56`, whose strip holds `0.24`
+    /// and is charged `0.06 · 7`, and a chord from `0.4` to `0.6` that
+    /// crosses the knot at its middle, whose integral is `½ + 1/12`.
+    ///
+    /// Red against no charge, against half of it, against the strip read at
+    /// the chord's middle, and against `f` read on the knot.
+    #[test]
+    fn a_piece_past_a_knot_is_charged_for_the_whole_strip() {
+        let read = |a: f64, b: f64| {
+            let chord = Chord {
+                a: (0.0, a),
+                b: (1.0, b),
+                slope: pt(b) - pt(a),
+            };
+            let inner = InnerRule { nc: &[], pieces: 1 };
+            let piece = composite_piece(&Ramp, &inner, &[0.0, 0.5], &chord, &[], 0.0, 1.0);
+            let Piece {
+                value,
+                remainder,
+                pad,
+            } = piece.unwrap();
+            value + remainder + Interval::from_bounds(-pad, pad)
+        };
+        let level = read(0.56, 0.56);
+        encloses(level, 0.74, "a level chord past the knot");
+        assert!(
+            level.width() <= 2.0 * 0.42 + 1e-9,
+            "the strip alone: {level:?}"
+        );
+        encloses(
+            read(0.4, 0.600_000_01),
+            0.5 + 1.0 / 12.0,
+            "a chord across the knot",
+        );
+    }
+
+    /// **A side along a knot, its end an ulp off, is read as a side on it.** A
+    /// quadrilateral of [`piecewise_chart`] with one side on a knot of either
+    /// direction, inside the chart or at its end, the region
+    /// on either side of it. The side's end is an ulp off three ways: the
+    /// part of a stored image that starts inside it
+    /// ([`TrimPiece::over`]), whose end box holds the knot off its middle,
+    /// as a chord that keeps its whole curve hands over; and two exact
+    /// ends, an ulp to each side, which no such image makes. The flux holds
+    /// [`reference::flux`] and is under `1e-2` wide at round 0, as with the
+    /// end on the knot, where the column under a side is wide by more than
+    /// a tenth.
+    #[test]
+    fn a_side_an_ulp_off_a_knot_is_read_as_a_side_on_it() {
+        let chart = piecewise_chart(3, 2);
+        let ku = KnotVector::clamped(chart.ku.clone(), 3).unwrap();
+        let kvv = KnotVector::clamped(chart.kv.clone(), 2).unwrap();
+        let (net, w) = (chart.net(), vec![1.0; chart.weights.len()]);
+        let flux = |chords: &[TrimChord]| {
+            trimmed(&patch(&ku, &kvv, &net, &w), chords, RoundWindow::at(0))
+                .unwrap_or_else(|e| panic!("the composite arm answers: {e:?}"))
+                .bounds
+                .flux
+        };
+        for along_v in [false, true] {
+            for (knot, other) in [(1.0, 0.3), (0.5, 0.2), (0.5, 0.8)] {
+                // The side lies on `knot` from `0.1` to `0.9`. The walk
+                // in this order is counter-clockwise, or runs back.
+                let at = |s: f64, t: f64| if along_v { (t, s) } else { (s, t) };
+                let [a, b, c, d] = [
+                    at(0.1, knot),
+                    at(0.9, knot),
+                    at(0.73, other),
+                    at(0.1, other),
+                ];
+                let walk = |mut chords: Vec<TrimChord>| {
+                    if along_v != (other < knot) {
+                        chords.reverse();
+                        for c in &mut chords {
+                            core::mem::swap(&mut c.a, &mut c.b);
+                            c.forward = !c.forward;
+                        }
+                    }
+                    flux(&chords)
+                };
+                let exact = |b: (f64, f64)| walk(vec![iso(a, b), iso(b, c), iso(c, d), iso(d, a)]);
+                let stored = |image: TrimChord| {
+                    let mut side = iso(a, b);
+                    side.b = image.a;
+                    walk(vec![side, image, iso(c, d), iso(d, a)])
+                };
+                let image = general(&[b, c], 0.0);
+                let part = image.piece.clone().unwrap().over((5.0e-16, 1.0)).unwrap();
+                let (u, v) = part.control()[0];
+                let end = (Interval::hull(u, pt(b.0)), Interval::hull(v, pt(b.1)));
+                let met = if along_v {
+                    vertex(end).0
+                } else {
+                    vertex(end).1
+                };
+                assert!(met != knot, "the part's end is off the knot: {met}");
+                let part = TrimChord {
+                    a: end,
+                    piece: Some(first_point_at(&part, end)),
+                    ..image
+                };
+
+                let mut corners = vec![a, b, c, d];
+                if along_v != (other < knot) {
+                    corners.reverse();
+                }
+                let truth = reference::flux(&chart, &corners);
+                for (name, flux) in [
+                    ("a part's end", stored(part)),
+                    ("an ulp under", exact(at(0.9, knot.next_down()))),
+                    ("an ulp over", exact(at(0.9, knot.next_up()))),
+                ] {
+                    let label = format!("{name}, on {knot} from {other}, along v {along_v}");
+                    encloses(flux, truth, &label);
+                    assert!(flux.width() < 1e-2, "{label}: {:e} wide", flux.width());
+                }
+            }
+        }
     }
 }

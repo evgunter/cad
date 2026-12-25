@@ -64,6 +64,8 @@ mod dual_copies;
 mod fixture;
 mod probe_support;
 
+#[path = "a_band_cut_at_its_hole_alone.rs"]
+mod a_band_cut_at_its_hole_alone;
 #[path = "a_bending_carrier_on_a_spline_wall_takes_the_general_lane.rs"]
 mod a_bending_carrier_on_a_spline_wall_takes_the_general_lane;
 #[path = "a_block_flush_on_one_whose_side_moves_certifies.rs"]
@@ -118,8 +120,12 @@ mod a_slit_tip_at_a_cone_apex_reads_its_full_turn;
 mod a_sliver_whose_wall_closes_a_lens_at_one_vertex;
 #[path = "a_spline_faces_stated_image_ends_by_its_carriers_incidence.rs"]
 mod a_spline_faces_stated_image_ends_by_its_carriers_incidence;
+#[path = "a_spline_walls_volume_holds_at_every_degree.rs"]
+mod a_spline_walls_volume_holds_at_every_degree;
 #[path = "a_split_along_an_edge_copies_it_onto_both_sides.rs"]
 mod a_split_along_an_edge_copies_it_onto_both_sides;
+#[path = "a_split_past_a_cut_certifies_over_the_height_of_its_plane.rs"]
+mod a_split_past_a_cut_certifies_over_the_height_of_its_plane;
 #[path = "a_thin_faces_middle_is_read_as_its_strip.rs"]
 mod a_thin_faces_middle_is_read_as_its_strip;
 #[path = "a_trace_reads_a_piece_against_its_carrier.rs"]
@@ -479,6 +485,8 @@ mod a_corner_flat_at_its_short_bounds;
 mod a_face_across_its_walls_seam_at_rest;
 #[path = "a_fused_tip_rests_on_a_face_its_seam_leaves_alone.rs"]
 mod a_fused_tip_rests_on_a_face_its_seam_leaves_alone;
+#[path = "a_gap_in_band_is_not_shown_apart.rs"]
+mod a_gap_in_band_is_not_shown_apart;
 #[path = "a_gather_carries_its_finished_members_verdicts.rs"]
 mod a_gather_carries_its_finished_members_verdicts;
 #[path = "a_leafs_take_relogs_what_its_finish_records.rs"]
@@ -521,6 +529,8 @@ mod check_12_is_what_the_merge_leaves;
 mod cleave_mint_doors;
 #[path = "divided_cell_carry.rs"]
 mod divided_cell_carry;
+#[path = "glue_where_faces_meet.rs"]
+mod glue_where_faces_meet;
 #[path = "holes_meeting_at_a_vertex.rs"]
 mod holes_meeting_at_a_vertex;
 #[path = "offer_keys_read_a_results_findings.rs"]
@@ -563,3 +573,6 @@ mod the_placed_boolean_door_is_the_pair_door;
 mod three_solids_on_one_line;
 #[path = "two_copies_filling_one_volume.rs"]
 mod two_copies_filling_one_volume;
+
+#[path = "review_pair_walk.rs"]
+mod review_pair_walk;

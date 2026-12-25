@@ -280,32 +280,19 @@ impl<T: Decide> RingTorus<T> {
     /// the ring positive, or the run's tolerance has no band.
     #[cfg(any(test, feature = "test-support"))]
     #[must_use]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, dropped: a fixture states its surface, so the mint's run is no kernel decision"
+    )]
     #[allow(clippy::panic)]
     pub fn fixture(major: T, minor: T, tol: geom_core::Tol) -> Self {
         let band = match Band::linear(tol) {
             Ok(band) => band,
             Err(e) => panic!("the run's tolerance has no linear band: {e:?}"),
         };
-        let size = |x: T| match Size::given(x) {
-            Ok(size) => size,
-            Err(e) => panic!("a fixture's torus radius is no size: {e}"),
-        };
-        for (what, margin) in [("tube", minor), ("ring", major - minor)] {
-            // NO-DECISION: a fixture states its surface; no reader decides on this reading.
-            match margin.sign_within(band) {
-                Ok(Decided {
-                    sign: Sign::Positive,
-                    ..
-                }) => {}
-                verdict => panic!(
-                    "a fixture torus's {what} is not decided positive on the run's band: \
-                     {verdict:?}"
-                ),
-            }
-        }
-        Self {
-            major: size(major),
-            minor: size(minor),
+        match geom_core::k_stats::sealed(|| Self::given(major, minor, band)).dropped_under("F83") {
+            Ok(minted) => minted,
+            Err(e) => panic!("a fixture's torus: {e}"),
         }
     }
 }

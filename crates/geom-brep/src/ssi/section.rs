@@ -460,6 +460,7 @@ fn ratio_hull<'a>(
 /// How many halvings one read of a side's sign may spend
 /// ([`refined_sign`]): a named resource wall (D9), the size of the cell
 /// budget.
+// work-bound: cap — the section refuses as `SsiError::SideSignBudget`
 pub(crate) const SIDE_SIGN_HALVINGS: usize = 200_000;
 
 /// A side's sign was not resolved within its halvings
@@ -1033,8 +1034,13 @@ fn settle_by(
     Some(best)
 }
 
-/// The fixed iteration count of [`settle_by`] (D9): enough bisections
-/// to cut any `f64` bracket to adjacent floats.
+/// The most steps [`settle_by`] and [`place_implicit_root`] take, a fixed
+/// count (D9): enough bisections to cut any `f64` bracket to adjacent
+/// floats. Each ends by itself where it stalls.
+///
+/// The root it had come to is the one that goes on, and can be the end that
+/// is stored.
+// work-bound: construction — the root reached is the one that goes on
 const SECTION_SETTLE_ITERS: usize = 128;
 
 #[cfg(test)]

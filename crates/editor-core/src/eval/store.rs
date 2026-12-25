@@ -66,6 +66,17 @@
 //! A result is held behind an `Arc`, so the lock covers a pointer copy;
 //! the copy a leaf owns is made after the lock is released.
 //!
+//! # What is asked after a result is served
+//!
+//! A door's census (`product::Census`) and a `⊔`'s gate at a box scalar
+//! (`topo::Replay`) run where a reader first asks, which can be in
+//! another leaf than the one that built the door. Each runs in a scope
+//! named where the value was made, over that node's record, and is kept
+//! with what it left, which every reader of the census enters as its own,
+//! and every taker of the gate. So a leaf served the door holds what a
+//! leaf that built it holds. No leaf waits for another's run: two that
+//! ask first at once each run it, to one answer.
+//!
 //! # What is not served
 //!
 //! - A node that instantiates a part: its keys name the part by
@@ -76,7 +87,6 @@
 //!   it is always on a table of its own.
 //! - Any leaf replayed while the shape report records decisions: a
 //!   served node pushes no row (`geom_core::sym::reports_decisions`).
-//! - A door's census and its readers ([`bars_the_store`]).
 //! - A failure before the node's keys: there is nothing to look it up
 //!   by, and nothing ran that a store would save.
 
@@ -88,23 +98,6 @@ use crate::analysis::ParamBox;
 use crate::doc::Doc;
 use crate::{ProfileProgram, RecipeNodeId, VarId};
 use geom_core::predicate::Decide;
-
-/// **Whether the store may hold or serve a result reached through
-/// `carries`** (what a node's inputs carry, a family's as its members',
-/// or what its own value carries): not where any carries
-/// a door's census or pieces (`Carry::touches_census`). A census runs
-/// once, where its first reader asks for it, and logs and counts in
-/// that reader (`product::Census`), so a door served to one leaf with
-/// its census run by another's reader would hand this leaf's reader a
-/// verdict it did not decide
-/// (`work/borders/a-doors-census-logs-its-decisions-in-whichever-reader-runs-it-first`).
-/// So the door and every reader of it are built in every leaf, as with
-/// no store.
-pub(crate) fn bars_the_store<'a, T: topo::AtRestPolicy + Decide + 'a>(
-    mut carries: impl Iterator<Item = &'a super::Carry<T>>,
-) -> bool {
-    carries.any(super::Carry::touches_census)
-}
 
 /// **What a drive reads of each node of its document**: the free
 /// variables it reads (the split's currency, [`Doc::free_reads`]), and
@@ -359,12 +352,10 @@ impl<T: topo::AtRestPolicy + Decide> NodeStore<T> {
 
 impl<T: topo::AtRestPolicy + Decide> Pending<'_, T> {
     /// **Hands the result this leaf computed to the store**: published
-    /// under a claim, compared under a duplicate; neither where the
-    /// result carries a door's census ([`bars_the_store`]).
+    /// under a claim, compared under a duplicate.
     pub(in crate::eval) fn settle(self, result: &NodeResult<T>) {
         let barred = match result {
-            NodeResult::Ok(v) => bars_the_store(core::iter::once(&v.carry)),
-            NodeResult::Failed(_) => false,
+            NodeResult::Ok(_) | NodeResult::Failed(_) => false,
             // A family is built in each leaf from its members, each an
             // entry of its own, and is never an entry whole.
             NodeResult::Members(_) | NodeResult::Poisoned { .. } => true,
@@ -391,9 +382,10 @@ impl<T: topo::AtRestPolicy + Decide> Duplicate<'_, T> {
     /// debug build and where the claim holder has published by now: the
     /// kernel-bug check for "the key is the proof", run where the
     /// schedule could have shown a difference. Compared: the keys, the
-    /// verdict rows, escalations and marks a value logged, a refusal's
-    /// kind and escalations, and the record (`geom_core::sym::NodeRecord`'s
-    /// equality, by content). A refusal's kind is compared as it prints:
+    /// verdict rows, escalations and marks a value logged and the work
+    /// factor it needed, a refusal's kind and escalations, and the record
+    /// (`geom_core::sym::NodeRecord`'s equality, by content). A refusal's
+    /// kind is compared as it prints:
     /// `NodeErrorKind` carries the kernel's error types unaltered, and
     /// none of them is `PartialEq`. The geometry is the keys' to vouch
     /// for and is not compared.
@@ -412,6 +404,7 @@ impl<T: topo::AtRestPolicy + Decide> Duplicate<'_, T> {
                     && a.escalations == b.escalations
                     && a.marks == b.marks
                     && a.sym == b.sym
+                    && a.need == b.need
             }
             (NodeResult::Failed(a), NodeResult::Failed(b)) => {
                 a.keys == b.keys

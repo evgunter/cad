@@ -138,10 +138,7 @@ fn filleted_block(h: f64) -> Result<Body<f64>, ExtrudeError> {
         .expect("the filleted block is a valid profile");
     extrude(
         &profile,
-        Extrusion::Distance {
-            depth: h,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(h, ExtrudeSide::Along),
         Tol::witness(),
     )
     .map(|e| e.body.into_body())
@@ -168,10 +165,7 @@ fn tangent_strut_prism(free: f64) -> Body<f64> {
     let profile = tangent_strut_profile(free).expect("the tangent-strut prism is a valid profile");
     extrude(
         &profile,
-        Extrusion::Distance {
-            depth: free / 4.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(free / 4.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("the tangent-strut prism extrudes")
@@ -496,7 +490,7 @@ fn out_of_lane_triple() -> (Surface<f64>, Surface<f64>, Curve3<f64>) {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        half_angle: geom::HalfAngle::fixture(half),
+        slope: geom::ConeSlope::fixture_half_angle(half),
     };
     // The ruling in the x = z half-plane, and the plane containing it
     // and the cone's tangent plane's other direction (ŷ).
@@ -992,10 +986,7 @@ fn a_filleted_block_spends_the_rules_stations_once_per_smooth_strut() {
     k_stats::start_recording();
     let body = extrude(
         &profile,
-        Extrusion::Distance {
-            depth: Probe(q),
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(Probe(q), ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("the block extrudes")
@@ -1047,7 +1038,7 @@ fn probe_surface(s: &Surface<f64>) -> Surface<geom_core::k_stats::Probe> {
         }
         Surface::Cone {
             frame: carrier_frame,
-            half_angle,
+            slope,
         } => {
             let (apex, axis, u_ref) = (
                 carrier_frame.origin(),
@@ -1056,7 +1047,7 @@ fn probe_surface(s: &Surface<f64>) -> Surface<geom_core::k_stats::Probe> {
             );
             Surface::Cone {
                 frame: geom::Frame::new(apex.map(Probe), axis.map(Probe), u_ref.map(Probe)),
-                half_angle: geom::HalfAngle::fixture(Probe(half_angle.get())),
+                slope: geom::ConeSlope::fixture(Probe(slope.get())),
             }
         }
         _ => panic!("only the out-of-lane triple's kinds are lifted here"),

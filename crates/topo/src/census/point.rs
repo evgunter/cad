@@ -29,7 +29,7 @@
 use geom_core::{Band, Decide, Margin, Point3, Real, Sign, Vec3};
 
 use super::curved::{self, decided_as};
-use super::{CensusSubject, CensusUnsupportedCause, FaceContainment, ValidationError};
+use super::{CensusUnsupportedCause, FaceContainment, PairFindings, TakesUndecided};
 use crate::body::Body;
 use crate::entity::{EdgeKey, EntityId, FaceKey};
 
@@ -211,14 +211,12 @@ fn separates<T: Decide>(
     kappa: T,
     arm: geom_core::Lever<T>,
     band: Band,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut impl TakesUndecided,
 ) -> Option<bool> {
     match geom_core::k_stats::decide_nonzero(read, Margin::sagitta(kappa, arm), band) {
         Ok(sign) => Some(sign == geom_core::NonzeroSign::Positive),
         Err(cause) => {
-            errors.push(ValidationError::CensusEscalated {
-                cause: cause.erased(),
-            });
+            errors.undecided(cause.erased());
             None
         }
     }
@@ -231,7 +229,7 @@ fn nondegenerate<T: Decide>(
     kappa: T,
     arm: geom_core::Lever<T>,
     band: Band,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut impl TakesUndecided,
 ) -> Option<Touch<T>> {
     match touch {
         Touch::At(_) if !separates(PointTouchRead::Kappa, kappa, arm, band, errors)? => {
@@ -249,7 +247,7 @@ fn coincident<T: Decide>(
     reach: T,
     at: Point3<T>,
     band: Band,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut impl TakesUndecided,
 ) -> Option<Touch<T>> {
     Some(
         match decided_as(PointTouchRead::Gap, Margin::of(gap - reach), band, errors)? {
@@ -265,7 +263,7 @@ fn on_sphere<T: Decide>(
     (c, r, arm): (Point3<T>, T, geom_core::Lever<T>),
     foot: Point3<T>,
     band: Band,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut impl TakesUndecided,
 ) -> Option<Touch<T>> {
     let toward = Toward::of(c, r, foot);
     // The touch point is on the sphere along `c → foot`, so a foot at
@@ -284,7 +282,7 @@ fn sphere_sphere<T: Decide>(
     (c1, r1, arm1): (Point3<T>, T, geom_core::Lever<T>),
     (c2, r2, arm2): (Point3<T>, T, geom_core::Lever<T>),
     band: Band,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut impl TakesUndecided,
 ) -> Option<Touch<T>> {
     let outside = Outside::of((c1, r1), (c2, r2));
     let (u, dist) = (outside.u, outside.dist);
@@ -350,7 +348,8 @@ fn unread_point_touch(
                 | PoseRefusal::InBand { .. }
                 | PoseRefusal::KernelLimit(_),
             )
-            | CrossWhy::Method { .. },
+            | CrossWhy::Method { .. }
+            | CrossWhy::End { .. },
         )
         | None => (
             "an edge–face point touch the curve × face reading ran on and did not read: a \
@@ -361,17 +360,11 @@ fn unread_point_touch(
     }
 }
 
-fn refused(
-    subject: CensusSubject,
-    what: &'static str,
-    reach: crate::contact::ContactReach,
-) -> ValidationError {
-    ValidationError::CensusUnsupported {
-        subject,
-        cause: CensusUnsupportedCause::ContactLane(
-            crate::contact::ContactRefusal::NotCertifiable { what, reach },
-        ),
-    }
+fn refused(what: &'static str, reach: crate::contact::ContactReach) -> CensusUnsupportedCause {
+    CensusUnsupportedCause::ContactLane(crate::contact::ContactRefusal::NotCertifiable {
+        what,
+        reach,
+    })
 }
 
 /// Whether `face` holds `p`, a touch point on its carrier, strictly
@@ -384,16 +377,18 @@ fn in_face<T: geom_brep::ScalarLanes>(
     face: FaceKey,
     p: Point3<T>,
     band: Band,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut PairFindings,
 ) -> Option<bool> {
     match super::placed(body, face, p, band, errors)? {
         Some(at) => Some(at == FaceContainment::In),
         None => {
-            errors.push(refused(
-                CensusSubject::Entity(EntityId::Face(face)),
-                "a point-touch record on a face whose trim the containment door does not read",
-                super::TRIM_OUTSIDE_THE_CONTAINMENT_DOOR,
-            ));
+            errors.unread(
+                EntityId::Face(face),
+                refused(
+                    "a point-touch record on a face whose trim the containment door does not read",
+                    super::TRIM_OUTSIDE_THE_CONTAINMENT_DOOR,
+                ),
+            );
             None
         }
     }
@@ -401,8 +396,8 @@ fn in_face<T: geom_brep::ScalarLanes>(
 
 fn read<T: Real>(
     touch: Option<Touch<T>>,
-    inside: impl FnOnce(Point3<T>, &mut Vec<ValidationError>) -> Option<bool>,
-    errors: &mut Vec<ValidationError>,
+    inside: impl FnOnce(Point3<T>, &mut PairFindings) -> Option<bool>,
+    errors: &mut PairFindings,
 ) -> Read {
     match touch {
         None => Read::Pushed,
@@ -427,20 +422,26 @@ pub(super) fn edge_face<T: geom_brep::ScalarLanes>(
     edge: EdgeKey,
     face: FaceKey,
     band: Band,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut PairFindings,
 ) -> Read {
     use geom_brep::curve_face::{CrossWhy, OnSpan, Pose, PoseRefusal, cross};
     use geom_brep::curve_pair::MeetKind;
-    let subject = CensusSubject::Entity(EntityId::Edge(edge));
-    let Some(span) = curved::span_of(body, edge, band, errors) else {
-        return Read::Pushed;
+    let cell = EntityId::Edge(edge);
+    let span = match curved::span_of(body, edge, band) {
+        Ok(span) => span,
+        Err(why) => {
+            why.report(errors);
+            return Read::Pushed;
+        }
     };
     let Some(surface) = body.face(face).and_then(|f| f.surface().ok().cloned()) else {
-        errors.push(refused(
-            CensusSubject::Entity(EntityId::Face(face)),
-            "a point-touch record on a face with no surface",
-            crate::contact::ContactReach::Unread,
-        ));
+        errors.unread(
+            EntityId::Face(face),
+            refused(
+                "a point-touch record on a face with no surface",
+                crate::contact::ContactReach::Unread,
+            ),
+        );
         return Read::Pushed;
     };
     let touch = match cross(&span.span(), &surface, band) {
@@ -469,7 +470,7 @@ pub(super) fn edge_face<T: geom_brep::ScalarLanes>(
                         Ok(geom_brep::curve_pair::Place::Inside) => Touch::At(touch.point),
                         Ok(_) => Touch::Apart,
                         Err(cause) => {
-                            errors.push(ValidationError::CensusEscalated { cause });
+                            errors.undecided(cause);
                             return Read::Pushed;
                         }
                     }
@@ -479,12 +480,14 @@ pub(super) fn edge_face<T: geom_brep::ScalarLanes>(
             Pose::Apart | Pose::Isolated(_) => Touch::Apart,
             Pose::Lies(_) => return Read::Lies,
             Pose::Through(_) => {
-                errors.push(refused(
-                    subject,
-                    "an edge through a cone face's apex: a point the cone has no tangent \
-                     plane at, read by the apex vertex's records",
-                    crate::contact::ContactReach::Unread,
-                ));
+                errors.unread(
+                    cell,
+                    refused(
+                        "an edge through a cone face's apex: a point the cone has no tangent \
+                         plane at, read by the apex vertex's records",
+                        crate::contact::ContactReach::Unread,
+                    ),
+                );
                 return Read::Pushed;
             }
         },
@@ -499,16 +502,16 @@ pub(super) fn edge_face<T: geom_brep::ScalarLanes>(
                     MeetKind::Escalated(diag) | MeetKind::Touch(diag) => Some(diag),
                     MeetKind::Unread(_) | MeetKind::Fault { .. } => None,
                 },
+                CrossWhy::End { diag, .. } => Some(diag),
                 CrossWhy::Pose(_) => None,
             };
-            let why = Some(leading.why);
-            errors.push(cause.map_or_else(
-                || {
-                    let (what, reach) = unread_point_touch(why);
-                    refused(subject, what, reach)
-                },
-                |cause| ValidationError::CensusEscalated { cause },
-            ));
+            match cause {
+                Some(cause) => errors.undecided(cause),
+                None => {
+                    let (what, reach) = unread_point_touch(Some(leading.why));
+                    errors.unread(cell, refused(what, reach));
+                }
+            }
             return Read::Pushed;
         }
     };
@@ -516,7 +519,11 @@ pub(super) fn edge_face<T: geom_brep::ScalarLanes>(
         Some(touch),
         |p, errors| {
             super::in_both(
-                |errors| curved::on_curved_interior(body, edge, p, band, errors),
+                |errors| {
+                    curved::on_curved_interior(body, edge, p, band)
+                        .map_err(|why| why.report(errors))
+                        .ok()
+                },
                 |errors| in_face(body, face, p, band, errors),
                 errors,
             )
@@ -551,23 +558,23 @@ pub(super) fn edge_on_tangent_line<T: geom_brep::ScalarLanes>(
     edge: EdgeKey,
     (wall, face): (FaceKey, FaceKey),
     band: Band,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut PairFindings,
 ) -> Option<Read> {
-    use crate::tangent_line::{LocusMeetings, span_on_locus};
+    use crate::tangent_line::{LocusMeetings, span_on_locus, window};
     let line = crate::tangent_line::at_rest(body, [wall, face], band)?;
     let surface = body.face(face)?.surface().ok()?;
-    let span = curved::span_of(body, edge, band, &mut Vec::new())?;
-    let at = (body, body.proven_edge(edge));
-    let met = span_on_locus(&span.span(), at, &line, band).unwrap_or_else(|fault| {
+    let span = curved::edge_span(body, edge, band)?;
+    let on = (&line, window(&line, body, body.proven_edge(edge)));
+    let met = span_on_locus(&span.span(), on, band).unwrap_or_else(|fault| {
         super::census_fault(
             format_args!("{edge:?} against the line {wall:?} and {face:?} are tangent along"),
             fault.what,
         )
     });
-    let LocusMeetings::Points { inside, at_an_end } = met else {
+    let LocusMeetings::Points { inside, ends } = met else {
         return None;
     };
-    let mut unread = Vec::new();
+    let mut unread = errors.again();
     let reads: Vec<_> = inside
         .into_iter()
         .map(|(t, p)| match in_face(body, face, p, band, &mut unread) {
@@ -576,7 +583,7 @@ pub(super) fn edge_on_tangent_line<T: geom_brep::ScalarLanes>(
         })
         .collect();
     if reads.is_empty() {
-        return at_an_end.then_some(Read::Stale);
+        return (!ends.is_empty()).then_some(Read::Stale);
     }
     if reads.contains(&Some(true)) {
         return Some(Read::Met);
@@ -601,7 +608,7 @@ fn leaves<T: geom_brep::ScalarLanes>(
     (t, p): (T, Point3<T>),
     surface: &geom::Surface<T>,
     band: Band,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut impl TakesUndecided,
 ) -> Option<bool> {
     let carrier = span.carrier();
     let (t0, t1) = span.span().params();
@@ -627,7 +634,7 @@ pub(super) fn lies_in_face<T: geom_brep::ScalarLanes>(
     edge: EdgeKey,
     face: FaceKey,
     band: Band,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut PairFindings,
 ) -> Read {
     use crate::separating::{Item, apart, face_axes, world_axes};
     let mut axes = face_axes([(body, face)], band);
@@ -660,12 +667,14 @@ pub(super) fn lies_in_face<T: geom_brep::ScalarLanes>(
             Some(_) => {}
         }
     }
-    errors.push(refused(
-        CensusSubject::Entity(EntityId::Edge(edge)),
-        "a curved edge lying on a face's carrier, not read outside the face: the census builds \
-         no curve-touch lane along a curved edge's carrier",
-        crate::contact::ContactReach::NoLane,
-    ));
+    errors.unread(
+        EntityId::Edge(edge),
+        refused(
+            "a curved edge lying on a face's carrier, not read outside the face: the census \
+             builds no curve-touch lane along a curved edge's carrier",
+            crate::contact::ContactReach::NoLane,
+        ),
+    );
     Read::Pushed
 }
 
@@ -678,13 +687,13 @@ pub(crate) fn edge_face_reads_stale<T: geom_brep::ScalarLanes>(
     edge: EdgeKey,
     face: FaceKey,
     band: Band,
-) -> (bool, Vec<ValidationError>) {
-    let mut errors = Vec::new();
+) -> (bool, Vec<crate::validate::ValidationError>) {
+    let mut errors = PairFindings::of(EntityId::Edge(edge), EntityId::Face(face));
     let read = match edge_face(body, edge, face, band, &mut errors) {
         Read::Lies => lies_in_face(body, edge, face, band, &mut errors),
         read => read,
     };
-    (read == Read::Stale, errors)
+    (read == Read::Stale, errors.into_iter().collect())
 }
 
 /// One face–face record read as a point touch, where its two carriers
@@ -694,7 +703,7 @@ pub(super) fn face_face<T: geom_brep::ScalarLanes>(
     a: FaceKey,
     b: FaceKey,
     band: Band,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut PairFindings,
 ) -> Option<Read> {
     use Surface::{Plane, Sphere};
     let touch = match surface(body, a).zip(surface(body, b))? {
@@ -836,7 +845,7 @@ pub(super) fn skew_cylinders<T: geom_brep::ScalarLanes>(
     a: FaceKey,
     b: FaceKey,
     band: Band,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut PairFindings,
 ) -> SkewRead {
     let cylinder = |f: FaceKey| match body.face(f).and_then(|face| face.surface().ok()) {
         Some(carrier @ &geom::Surface::Cylinder { frame, radius, .. }) => Some((
@@ -867,9 +876,7 @@ pub(super) fn skew_cylinders<T: geom_brep::ScalarLanes>(
     ) {
         Ok(gap) => gap,
         Err(cause) => {
-            errors.push(ValidationError::CensusEscalated {
-                cause: cause.erased(),
-            });
+            errors.undecided(cause.erased());
             return SkewRead::Point(Read::Pushed);
         }
     };

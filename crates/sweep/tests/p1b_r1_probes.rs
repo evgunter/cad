@@ -105,10 +105,7 @@ fn validated(loops: Vec<ProfileLoop<f64>>) -> profile::ValidatedProfile<f64> {
 fn extruded(loops: Vec<ProfileLoop<f64>>, h: f64) -> Body<f64> {
     extrude(
         &validated(loops),
-        Extrusion::Distance {
-            depth: h,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(h, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("the probe profile extrudes")
@@ -288,6 +285,7 @@ fn loft_products_carry_no_scaffold_at_rest() {
     let lofted = loft_body::<f64>(
         &loft_prism_sections(),
         &stacked_at(&PRISM_Z),
+        &sweep::LoftMatch::InOrder,
         PRISM_V_DEGREE,
         Tol::witness(),
     )

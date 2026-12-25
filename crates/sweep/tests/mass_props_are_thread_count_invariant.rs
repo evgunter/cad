@@ -63,6 +63,7 @@ fn arc_loft(s: f64) -> Body<f64> {
     loft_body::<f64>(
         &[arc_section(s), arc_section(s), arc_section(s)],
         &stacked(&[0.0, 1.0, 2.0], s),
+        &sweep::LoftMatch::InOrder,
         2,
         Tol::witness(),
     )
@@ -83,6 +84,7 @@ fn strip_loft(s: f64, delta: f64) -> Body<f64> {
             strip_section(s, delta, false),
         ],
         &stacked(&[0.0, 1.0], s),
+        &sweep::LoftMatch::InOrder,
         1,
         Tol::witness(),
     )
@@ -230,6 +232,7 @@ fn sym_arc_loft() -> Body<Sym<f64>> {
             &stacked(&[0.0, 1.0, 2.0], s),
             geom_core::Tol::witness(),
         ),
+        &sweep::LoftMatch::InOrder,
         2,
         Tol::witness(),
     )
@@ -250,6 +253,7 @@ fn sym_thin_strip() -> Body<Sym<f64>> {
             &stacked(&[0.0, 1.0], 1.0e12 * unit),
             geom_core::Tol::witness(),
         ),
+        &sweep::LoftMatch::InOrder,
         1,
         Tol::witness(),
     )

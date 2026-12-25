@@ -55,14 +55,25 @@ use crate::live::FaceView;
 
 /// How many equal pieces of its parameter a boundary edge is read over
 /// for the greatest sine on it.
+// work-bound: unspendable — every piece is read, and how loose the greatest sine is turns on how many
 const PIECES: u32 = 8;
 
 /// About how many points of the boundary the points inside a face are
-/// sought from. More of them only bring the bound from below nearer the
-/// run.
+/// sought from.
+///
+/// The points at one count are not among those at another, so more of them can
+/// lower the bound from below, and a face told to lean at one count can be
+/// left in the band at another.
+// work-bound: construction — the points inside the face are others, and the bound read at them can be lower as well as higher
 const RIM: usize = 16;
 
 /// How many balls of clearance a ruling is followed through each way.
+///
+/// The farthest that any of them reached is kept, and the bound from below is
+/// read at that length. On a cone it can fall as the length grows, so more
+/// balls can lower it, and a face told to lean at one count can be left in
+/// the band at another.
+// work-bound: construction — the length that the bound is read at is another, and the bound can be lower there as well as higher
 const BALLS: u32 = 8;
 
 /// **A face's run one way** (the module's "The run"), in metres, bounded
@@ -246,8 +257,8 @@ impl<T: geom_brep::ScalarLanes> Shape<T> {
                 cos: T::one(),
                 cone: false,
             }),
-            Surface::Cone { frame, half_angle } => {
-                let (sin, cos) = half_angle.sin_cos();
+            Surface::Cone { frame, slope } => {
+                let (sin, cos) = slope.sin_cos();
                 Self::Ruled(Ruled {
                     base: frame.origin(),
                     axis: frame.axis(),
@@ -518,9 +529,10 @@ impl<'a, T: geom_brep::ScalarLanes> Below<'a, T> {
 
     /// **Where points inside the face are sought for the lean along `e`**:
     /// halfway across the face between points round its boundary, at a
-    /// sphere's crest, and in from each corner and off each edge halfway to
-    /// where the sine has bent to zero, since what leans may be a sliver at
-    /// the corner or a strip along the edge.
+    /// sphere's crest, on the ruling of a cylinder or a cone that leans the
+    /// most, abreast of the face's middle, and in from each corner and off each
+    /// edge halfway to where the sine has bent to zero, since what leans may be
+    /// a sliver at the corner or a strip along the edge.
     fn sought(&self, e: Vec3<T>) -> impl Iterator<Item = Point3<T>> {
         let half = T::from_f64(0.5);
         let count = self.rim.len();
@@ -532,7 +544,12 @@ impl<'a, T: geom_brep::ScalarLanes> Below<'a, T> {
         });
         let crest = match self.shape {
             Shape::Sphere { centre, radius } => Some(*centre + e * *radius),
-            Shape::Flat { .. } | Shape::Ruled(_) | Shape::Ring { .. } => None,
+            Shape::Ruled(ruled) => direction(off_axis(ruled.axis, e)).map(|out| {
+                let height = (self.middle - ruled.base).dot(ruled.axis);
+                let (_, off) = ruled.off_between((height, height));
+                ruled.base + ruled.axis * height + out * off
+            }),
+            Shape::Flat { .. } | Shape::Ring { .. } => None,
         };
         let leaning = move |spot: &Spot<T>| {
             let sine = spot.normal.dot(e);

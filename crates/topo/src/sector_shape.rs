@@ -53,6 +53,8 @@ geom_core::decisions! {
         PartnerTiltStraddle,
         /// A direction is within the corner.
         Within,
+        /// A ray lies within every one of the corners it is read against.
+        RayWithin,
         /// That reading's two readings disagree.
         WithinStraddle,
     }
@@ -186,7 +188,7 @@ fn ruling_chord<T: Decide>(
     arm: CornerArm<T>,
     band: Band,
 ) -> Result<Decided, geom_core::Escalation<ApexSectorRead>> {
-    let x = (angle * T::from_f64(0.5)).sin() * apex.half_angle.sin() * T::from_f64(2.0);
+    let x = (angle * T::from_f64(0.5)).sin() * apex.slope.sin() * T::from_f64(2.0);
     arm.decide_levered_reading(
         (ApexSectorRead::Window, ApexSectorRead::WindowStraddle),
         x,
@@ -320,7 +322,7 @@ pub(crate) fn apex_extrema_inside<T: Decide>(
     if arm
         .decide_levered(
             (ApexSectorRead::Tilt, ApexSectorRead::TiltStraddle),
-            n_r.norm() * apex.half_angle.sin(),
+            n_r.norm() * apex.slope.sin(),
             band,
         )
         .map_err(rung)?

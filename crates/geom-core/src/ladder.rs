@@ -37,26 +37,33 @@
 //!   the answer an abort stops the ladder with ([`rung_or_abort`]). The
 //!   return type is the type's claim about whether it can abort.
 //!
-//! The ladders own the recording, through one private discipline (`Held`)
-//! that [`climb_evidence`] (and so [`climb`]), [`climb_agreeing`] and
-//! [`climb_differing`] share: each rung's run is held until the outcome
-//! is known, and a pass ahead of every kept rung is spliced at once. The
-//! caller declares what an answer may do with the kept readings ahead of
-//! it ([`Answering`]):
-//! where every answering rung gives one answer, a kept reading's run is
-//! spliced superseded ([`crate::k_stats::splice_superseded`]), since
-//! the answer does not rest on it; where which rung answers chooses the
-//! answer, it stays live, since a kept rung ahead may truly have answered
-//! first. An agreeing ladder's answer supersedes its kept rungs as `Any`
-//! does; its disagreement and an abort keep every run live. A differing
-//! ladder's difference supersedes its kept rungs the same way. Every run
-//! is spliced in rung order.
+//! **A ladder that answers past a kept rung is a question of the reader
+//! door** (ERROR-DESIGN E6): a box keeps a rung that its member decides, so
+//! rungs left on the record would part two runs that answer alike.
+//! [`climb_any`] and [`climb_every`] ask whether any item holds, or every
+//! one, and record that answer alone. A ladder whose caller makes more of
+//! it (which side, a count the rungs kept beside it) is climbed inside
+//! [`crate::k_stats::asked`], under an answer that says it whole. *Not yet*
+//! every such ladder
+//! (`work/attempts/a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node.md`).
+//!
+//! **Inside a question, a climb's splicing decides which escalations the
+//! answer rests on**, through one private discipline (`Held`) that every
+//! climb shares: each rung's run is held until the outcome is known, and
+//! spliced in rung order. The caller declares what an answer may do with
+//! the kept readings ahead of it ([`Answering`]). Where every answering
+//! rung gives one answer, a kept rung's escalation goes
+//! ([`crate::k_stats::splice_superseded`]); where which rung answers
+//! chooses the answer, it stays, since a kept rung ahead may truly have
+//! answered first. An agreeing ladder's answer and a differing ladder's
+//! difference supersede as `Any` does; a disagreement of the first, an
+//! abort, and an outcome that is no answer keep every escalation.
 
 use crate::decision::{Decision, Escalation, Names};
 use crate::descent::Capped;
 use crate::k_stats::{
-    Detached, Magnitude, decide_magnitude_reported, decide_reported, detached, splice,
-    splice_superseded,
+    Answered, AttemptEnd, Detached, Magnitude, ask, decide_magnitude_reported, decide_reported,
+    detached, note_unsettled, splice, splice_superseded,
 };
 use crate::predicate::{Decided, Indeterminate};
 use crate::{Band, Decide, Margin, MarginDiag, Sign};
@@ -110,6 +117,11 @@ pub enum Kept<E> {
 impl Kept<Indeterminate> {
     /// `cause` kept as what it is: a limit where its margin cannot be
     /// read (poisoned), in band otherwise.
+    ///
+    /// A limit is what no *tolerance* moves, which ranks the refusal. It is
+    /// not what no smaller *box* moves: a box's poison can be its width's (a
+    /// division by an enclosure that holds zero), so a drive may split on
+    /// one ([`crate::k_stats::read_in_turn`], what is terminal).
     #[must_use]
     pub fn of(cause: Indeterminate) -> Self {
         if cause.margin.is_invalid() {
@@ -272,8 +284,10 @@ impl Refusal {
 
     /// **A crease reading's standing**, stated once for every reader of
     /// one (a spline chart's normal at a point within the band of a line
-    /// its normal is not continuous across, or of a pole): a distance in
-    /// band is ranked by its margin, and one decided zero is a limit no
+    /// its normal is not continuous across, or of a pole): a reading in
+    /// band, the point's distance or the turn of the normal across the line
+    /// over the reach, is ranked by its margin, and a decided one (the point
+    /// on a line the normal turns across, or on a pole) is a limit no
     /// tolerance moves, the pose not read (`[failure.taxonomy]` row 2).
     /// The reading is `geom_brep::dihedral_side::CreaseReading`, spelled
     /// out here, whose crate this one does not see.
@@ -650,10 +664,20 @@ pub fn climb<I, A, E>(
 pub fn climb_evidence<I, A, E>(
     answering: Answering,
     rungs: impl IntoIterator<Item = I>,
+    read: impl FnMut(I) -> Rung<A, E>,
+) -> Result<(usize, A), Evidence<E>> {
+    climb_from(std::panic::Location::caller(), answering, rungs, read)
+}
+
+/// [`climb_evidence`]'s body, for the ladder `caller` climbs: where the
+/// first-refusal mutant asks whether it fires.
+#[cfg_attr(not(any_first_mutant), allow(unused_variables))]
+fn climb_from<I, A, E>(
+    caller: &'static std::panic::Location<'static>,
+    answering: Answering,
+    rungs: impl IntoIterator<Item = I>,
     mut read: impl FnMut(I) -> Rung<A, E>,
 ) -> Result<(usize, A), Evidence<E>> {
-    #[cfg(any_first_mutant)]
-    let caller = std::panic::Location::caller();
     let mut held = Held::default();
     let mut rungs = rungs.into_iter();
     let mut at = 0;
@@ -673,6 +697,76 @@ pub fn climb_evidence<I, A, E>(
         return Ok((at, answer));
     }
     Err(held.splice_all(false))
+}
+
+/// [`climb_any`]'s and [`climb_every`]'s question, whose items are used up
+/// as they are read.
+fn yes_or_no<E>(name: impl Names, readings: impl FnOnce() -> Result<bool, E>) -> Result<bool, E> {
+    ask(
+        name,
+        || readings().map(Answered::<bool, ()>::bare),
+        |_| AttemptEnd::Unread,
+    )
+    .map(|answered| answered.answer)
+}
+
+/// **Whether any of `items` holds**, asked as one question of the reader
+/// door: an item that holds answers yes, past any item kept undecided
+/// ahead of it ([`Answering::Any`]), and all of them read as not holding
+/// answers no. The record holds that answer under `name`
+/// ([`crate::k_stats::asked`]) and no item's reading.
+///
+/// The caller goes on from yes or no alone: what an item's reading wrote
+/// elsewhere, or which item held, is on no record, so it may name a
+/// refusal and decide nothing.
+///
+/// # Errors
+///
+/// No item holds and one was kept: the refusal [`Evidence`] ranks first,
+/// by the `standing` its type states. Or an item whose standing aborts.
+#[cfg_attr(any_first_mutant, track_caller)]
+pub fn climb_any<I, E>(
+    name: impl Names,
+    items: impl IntoIterator<Item = I>,
+    mut holds: impl FnMut(I) -> Result<bool, E>,
+    standing: impl Fn(&E) -> Result<Refusal, Aborts>,
+) -> Result<bool, E> {
+    let caller = std::panic::Location::caller();
+    yes_or_no(name, || {
+        let climbed = climb_from(caller, Answering::Any, items, |item| {
+            Rung::holds(holds(item), (), &standing)
+        });
+        match climbed {
+            Ok((_, held)) => held.map(|()| true),
+            Err(kept) => kept.refusal().map_or(Ok(false), Err),
+        }
+    })
+}
+
+/// **Whether every one of `items` holds**: [`climb_any`]'s dual. An item
+/// that does not hold answers no, past any item kept undecided ahead of
+/// it, and all of them holding answers yes.
+///
+/// # Errors
+///
+/// As [`climb_any`]: every item decided holds, and one was kept.
+#[cfg_attr(any_first_mutant, track_caller)]
+pub fn climb_every<I, E>(
+    name: impl Names,
+    items: impl IntoIterator<Item = I>,
+    mut holds: impl FnMut(I) -> Result<bool, E>,
+    standing: impl Fn(&E) -> Result<Refusal, Aborts>,
+) -> Result<bool, E> {
+    let caller = std::panic::Location::caller();
+    yes_or_no(name, || {
+        let climbed = climb_from(caller, Answering::Any, items, |item| {
+            Rung::holds(holds(item).map(|held| !held), (), &standing)
+        });
+        match climbed {
+            Ok((_, fails)) => fails.map(|()| false),
+            Err(kept) => kept.refusal().map_or(Ok(true), Err),
+        }
+    })
 }
 
 /// **The next rung, read**: the iterator's step and the reading under one
@@ -794,6 +888,9 @@ impl<E> Held<E> {
     /// `supersede` (the answer does not rest on it), and hands back what
     /// was kept.
     fn splice_all(self, supersede: bool) -> Evidence<E> {
+        if !supersede && self.kept.unsettled.is_some() {
+            note_unsettled();
+        }
         for (run, kept) in self.runs {
             if kept && supersede {
                 splice_superseded(run);
@@ -824,6 +921,13 @@ pub struct Disagree<A> {
 /// and the kept rung's own answer is unread, so the record says the
 /// answer does not rest on it, not that it agreed. Where none answers,
 /// the kept readings ranked ([`Evidence`]) or [`Climb::Passed`].
+///
+/// **Over a box, a rung left undecided may be one that a member reads
+/// otherwise.** Where the answers are readings of one fact no member can
+/// disagree but by a fault. Where a disagreement is a refusal of its own
+/// (`topo::group_nappe`, a chart across its apex), a leaf would certify past
+/// a member that refuses, so there the reader keeps only a rung shown in
+/// band ([`Indeterminate::in_band`]) and aborts on any other.
 ///
 /// # Errors
 ///
@@ -1540,6 +1644,7 @@ mod tests {
             LazyA,
             LazyB,
             LazyC,
+            Question,
         }
     }
 
@@ -1889,6 +1994,165 @@ mod tests {
             [LadderAsked::LazyA.erased(), LadderAsked::LazyC.erased()],
             "undecided: both stand, in order"
         );
+    }
+
+    /// **A ladder asked as one question records its answer and no rung**
+    /// ([`super::climb_any`], [`super::climb_every`]): a box that keeps the
+    /// first item and answers on the second leaves the record of its
+    /// member, which answers on the first. Refused, the one escalation is
+    /// the question's, and it is final only where every item kept is: a
+    /// split may decide either.
+    #[test]
+    fn a_ladder_asked_as_one_question_records_its_answer_and_no_rung() {
+        use super::{Refusal, climb_any, climb_every};
+        use crate::Interval;
+        let over = Interval::from_bounds;
+        let run = |every: bool, items: [Interval; 2]| {
+            let bracket = Bracket::open();
+            let holds = |m: Interval| {
+                crate::k_stats::decide(LadderAsked::A, Margin::of(m), band())
+                    .map(|s| s == Sign::Positive)
+                    .map_err(crate::Escalation::erased)
+            };
+            let standing = |e: &Indeterminate| Ok(Refusal::Margin(*e));
+            let got = if every {
+                climb_every(LadderAsked::Question, items, holds, standing)
+            } else {
+                climb_any(LadderAsked::Question, items, holds, standing)
+            };
+            let log = bracket.finish();
+            let said: Vec<_> = log.verdicts.iter().map(|v| (v.predicate, v.sign)).collect();
+            let left: Vec<_> = log
+                .escalations
+                .iter()
+                .map(|e| (e.predicate(), e.source.terminal_sliver))
+                .collect();
+            (got.ok(), said, left)
+        };
+        let (yes, no) = (over(1.0, 2.0), over(-2.0, -1.0));
+        let (straddles_up, straddles_down) = (over(0.0, 1.0), over(-1.0, 0.0));
+        let question = LadderAsked::Question.erased();
+        for (every, member, boxed, sign) in [
+            (false, [yes, yes], [straddles_up, yes], Sign::Positive),
+            (true, [no, no], [straddles_down, no], Sign::Negative),
+        ] {
+            let answer = Some(sign == Sign::Positive);
+            let want = (answer, vec![(question, sign)], vec![]);
+            assert_eq!(run(every, member), want, "every {every}: the member");
+            assert_eq!(run(every, boxed), want, "every {every}: the box");
+        }
+        // No item answers: the other outcome, recorded alike.
+        assert_eq!(
+            run(false, [no, no]),
+            (Some(false), vec![(question, Sign::Negative)], vec![])
+        );
+        assert_eq!(
+            run(true, [yes, yes]),
+            (Some(true), vec![(question, Sign::Positive)], vec![])
+        );
+        let sliver = over(2e-9, 5e-9);
+        for (items, last) in [
+            ([sliver, sliver], true),
+            ([sliver, straddles_up], false),
+            ([straddles_up, sliver], false),
+        ] {
+            assert_eq!(
+                run(false, items),
+                (None, vec![], vec![(question, last)]),
+                "{items:?}"
+            );
+        }
+    }
+
+    /// Asks `items` as one question under `Question`, each a margin or a
+    /// refusal of the given standing with no margin, and hands back the
+    /// answer with whether each escalation left is final.
+    fn asked_over(items: &[Result<crate::Interval, super::Refusal>]) -> (Option<bool>, Vec<bool>) {
+        let bracket = Bracket::open();
+        let got = super::climb_any(
+            LadderAsked::Question,
+            items.iter().copied(),
+            |item| {
+                let margin = item?;
+                crate::k_stats::decide(LadderAsked::A, Margin::of(margin), band())
+                    .map(|s| s == Sign::Positive)
+                    .map_err(|e| super::Refusal::Margin(e.erased()))
+            },
+            |standing| Ok(*standing),
+        );
+        let log = bracket.finish();
+        let left = log.escalations.iter().map(|e| e.source.terminal_sliver);
+        (got.ok(), left.collect())
+    }
+
+    /// **A question is final only where every reading it left undecided
+    /// is**, one with no margin among them: an item that did not settle
+    /// (its standing `Unsettled`) beside one final in the band leaves the
+    /// question to a split, which may settle it. A limit does not.
+    #[test]
+    fn an_item_that_did_not_settle_keeps_the_question_from_being_final() {
+        let sliver = Ok(crate::Interval::from_bounds(2e-9, 5e-9));
+        assert_eq!(
+            asked_over(&[sliver, Err(super::Refusal::Limit)]),
+            (None, vec![true])
+        );
+        for items in [
+            [sliver, Err(super::Refusal::Unsettled)],
+            [Err(super::Refusal::Unsettled), sliver],
+        ] {
+            assert_eq!(asked_over(&items), (None, vec![false]), "{items:?}");
+        }
+    }
+
+    /// **A poisoned margin beside a final one leaves the question to a
+    /// split**, though the ladder ranks it a limit ([`super::Kept::of`]).
+    #[test]
+    fn a_poisoned_margin_beside_a_final_one_is_not_final() {
+        let sliver = crate::Interval::from_bounds(2e-9, 5e-9);
+        let zero = crate::Interval::from_bounds(0.0, 0.0);
+        assert_eq!(
+            asked_over(&[Ok(sliver), Ok(zero / zero)]),
+            (None, vec![false])
+        );
+        assert_eq!(asked_over(&[Ok(sliver)]), (None, vec![true]));
+    }
+
+    /// **A record says which of two questions had no answer**: the first
+    /// refused on no margin and the second answered is not the record of the
+    /// first answered and the second refused, though both ask under one
+    /// name.
+    #[test]
+    fn a_record_says_which_of_two_questions_had_no_answer() {
+        let yes = [Ok(crate::Interval::from_bounds(1.0, 2.0))];
+        let limit = [Err(super::Refusal::Limit)];
+        let run = |first: &[_], second: &[_]| recorded(|| (asked_out(first), asked_out(second)));
+        let (question, none) = (
+            LadderAsked::Question.erased(),
+            crate::k_stats::DoorRead::Unanswered.erased(),
+        );
+        assert_eq!(
+            run(&limit, &yes),
+            ((None, Some(true)), vec![none, question], vec![])
+        );
+        assert_eq!(
+            run(&yes, &limit),
+            ((Some(true), None), vec![question, none], vec![])
+        );
+    }
+
+    fn asked_out(items: &[Result<crate::Interval, super::Refusal>]) -> Option<bool> {
+        super::climb_any(
+            LadderAsked::Question,
+            items.iter().copied(),
+            |item| {
+                let margin = item?;
+                crate::k_stats::decide(LadderAsked::A, Margin::of(margin), band())
+                    .map(|s| s == Sign::Positive)
+                    .map_err(|e| super::Refusal::Margin(e.erased()))
+            },
+            |standing| Ok(*standing),
+        )
+        .ok()
     }
 
     /// **A differing ladder answers on two decided answers that differ**,
@@ -2578,6 +2842,74 @@ mod tests {
                 subdivision,
                 "{label}: in band for subdivision"
             );
+        }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::panic)]
+mod question_rows {
+    use super::{Aborts, Answering, Climb, Refusal, Rung, climb, climb_any, climb_every};
+    use crate::test_support::StandIn;
+
+    /// What an item reads: whether it holds, or a refusal of a standing.
+    type Read = Result<bool, (usize, &'static str)>;
+
+    fn standing(e: &(usize, &'static str)) -> Result<Refusal, Aborts> {
+        match e.1 {
+            "in band" => Ok(Refusal::InBand),
+            "limit" => Ok(Refusal::Limit),
+            "unsettled" => Ok(Refusal::Unsettled),
+            _ => Err(Aborts),
+        }
+    }
+
+    /// **Over every run of up to five items, the two ladders give the
+    /// outcome and the refusal of the climbs they stand for**, and read
+    /// as many items: which refusal is told by where it was read.
+    #[test]
+    fn the_questions_answer_as_the_climbs_they_replaced() {
+        let kinds = [
+            Ok(true),
+            Ok(false),
+            Err("in band"),
+            Err("limit"),
+            Err("unsettled"),
+            Err("abort"),
+        ];
+        for n in 0..=5_u32 {
+            for run in 0..6_usize.pow(n) {
+                let items: Vec<Read> = (0..n)
+                    .map(|k| kinds[run / 6_usize.pow(k) % 6].map_err(|e| (k as usize, e)))
+                    .collect();
+                for every in [false, true] {
+                    let (mut old_read, mut new_read) = (0, 0);
+                    let climbed = climb(Answering::Any, items.iter().copied(), |item| {
+                        old_read += 1;
+                        Rung::holds(item.map(|held| held != every), (), standing)
+                    });
+                    let old = match climbed {
+                        Climb::Answered { answer, .. } => answer.map(|()| !every),
+                        Climb::Passed => Ok(every),
+                        Climb::Undecided(e) => Err(e),
+                    };
+                    let reading = |item: Read| {
+                        new_read += 1;
+                        item
+                    };
+                    let items = items.iter().copied();
+                    let new = if every {
+                        climb_every(StandIn::Reading, items, reading, standing)
+                    } else {
+                        climb_any(StandIn::Reading, items, reading, standing)
+                    };
+                    assert_eq!(
+                        (new, new_read),
+                        (old, old_read),
+                        "run {run} of {n}, every {every}"
+                    );
+                }
+            }
         }
     }
 }

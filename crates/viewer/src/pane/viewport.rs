@@ -53,18 +53,26 @@ fn push_segment(
 /// wider than a profile's own line, so it reads over it.
 const LIT_STEP_WIDTH: f32 = 3.0;
 
-/// **What an open axis tool draws and says for one frame**
-/// (`ViewerBehavior::axis_pick`), its lanes two positions per segment.
+/// **What an open tool that measures its own picks draws and says for one
+/// frame** (`ViewerBehavior::axis_pick`, `ViewerBehavior::loft_pick`), its
+/// lanes two positions per segment.
 #[derive(Debug, Default)]
-pub(crate) struct AxisLines {
-    /// The lines a click takes, the one the pointer is on left out.
-    offered: Vec<[f32; 3]>,
-    /// The axes the profile cannot turn about, or is still to be asked of.
-    refused: Vec<[f32; 3]>,
-    /// The line the pointer is on, where a click takes it.
-    lit: Vec<[f32; 3]>,
+pub(crate) struct PickLines {
+    /// The lines a click takes, the one the pointer is on left out; and
+    /// the corners no strut of a loft reaches.
+    pub(super) offered: Vec<[f32; 3]>,
+    /// The axes the profile cannot turn about, or is still to be asked of;
+    /// and the sections of a loft where they stand.
+    pub(super) refused: Vec<[f32; 3]>,
+    /// What the tool holds: a loft's struts.
+    pub(super) held: Vec<[f32; 3]>,
+    /// The line the pointer is on, where a click takes it; and a loft's
+    /// strut whose next point is picked, with the point the pointer is on.
+    pub(super) lit: Vec<[f32; 3]>,
     /// What the pointer's hover says: the line, or why it is refused.
-    said: Option<String>,
+    pub(super) said: Option<String>,
+    /// Whether every click in the picture is this tool's.
+    pub(super) takes_clicks: bool,
 }
 
 /// **A label of the edited profile's drawing**: the step numbers `said`
@@ -159,7 +167,7 @@ fn push_loop(
 
 /// A world polyline appended to a lane: its legs, or its point when it
 /// has one ([`push_loop`]).
-fn push_points(lane: &mut marks::LegLane, points: &[pncad::geom_core::Point3<f64>]) {
+pub(super) fn push_points(lane: &mut marks::LegLane, points: &[pncad::geom_core::Point3<f64>]) {
     match points {
         [point] => lane.point(*point),
         points => {
@@ -418,7 +426,9 @@ fn push_step_marks(
         let points = &polyline.points;
         let refused_tip = match &polyline.end {
             sketch::LoopEnd::Refused(cut) => polyline.cut_tip(cut.closes),
-            sketch::LoopEnd::Closed | sketch::LoopEnd::Unfinished(_) => None,
+            sketch::LoopEnd::Closed | sketch::LoopEnd::Open | sketch::LoopEnd::Unfinished(_) => {
+                None
+            }
         };
         for &at in &polyline.vertices {
             let here = points[at];
@@ -504,7 +514,7 @@ pub(crate) fn push_committed(
                 }
                 continue;
             }
-            sketch::OutlineDrawing::Profile => None,
+            sketch::OutlineDrawing::Whole(_) => None,
             sketch::OutlineDrawing::StandIn(mark) | sketch::OutlineDrawing::Unfinished(mark) => {
                 Some(mark)
             }
@@ -1769,19 +1779,20 @@ mod composed {
             self
         }
 
-        /// Add the lines an axis pick offers, over the lanes
-        /// ([`Self::with_lanes`]): those a click takes as an offer, the
+        /// Add the lines of a tool that measures its own picks, over the
+        /// lanes ([`Self::with_lanes`]): those a click takes as an offer, the
         /// axes it does not in the profile's own colour, as the pieces it
         /// does not take are, and the one the pointer is on lit, shown
         /// through whatever is in front of it since a click there takes it
         /// all the same.
-        pub(crate) fn with_axis(mut self, axis: Option<&super::AxisLines>) -> Self {
-            if let Some(axis) = axis {
+        pub(crate) fn with_picks(mut self, picks: Option<&super::PickLines>) -> Self {
+            if let Some(picks) = picks {
                 let first = marks::PairRole::First as usize;
-                self.edges.offered[first].extend(&axis.offered);
-                self.edges.profiles.extend(&axis.refused);
-                self.edges.given[first].extend(&axis.lit);
-                self.edges.hovered.extend(&axis.lit);
+                self.edges.offered[first].extend(&picks.offered);
+                self.edges.profiles.extend(&picks.refused);
+                self.edges.given[first].extend(&picks.held);
+                self.edges.given[first].extend(&picks.lit);
+                self.edges.hovered.extend(&picks.lit);
             }
             self
         }
@@ -1911,6 +1922,11 @@ mod composed {
             crate::session::Selection::Node(node) => Some(*node),
             _ => None,
         };
+        if let Some(node) = selected {
+            edges
+                .selected_outline
+                .extend(planes.slant.of(index, display, session, node));
+        }
         let rows = [
             (selected, marks::WitnessLit::Selected),
             (
@@ -1970,12 +1986,44 @@ mod composed {
 }
 
 /// **The planes drawn for a split or a mirror**, the held one and the one
-/// that a click would give, each kept while nothing that it is drawn by
-/// changes: drawing one maps every vertex of the bodies it is drawn across.
+/// that a click would give, and the line of a selected leaning extrude,
+/// each kept while nothing that it is drawn by changes: drawing one maps
+/// every vertex of the bodies it is drawn across.
 #[derive(Default)]
 pub(crate) struct PlanesDrawn {
     held: PlaneDrawn,
     hovered: PlaneDrawn,
+    slant: SlantDrawn,
+}
+
+/// A selected extrude's line ([`marks::slant_line`]), by the landed run
+/// and what it is drawn by: the picture's meshes, where the view draws
+/// them, and the extrude.
+#[derive(Default)]
+struct SlantDrawn(
+    crate::generation::GenerationMemo<
+        (PictureKey, crate::display::BodiesView, RecipeNodeId),
+        Vec<[f32; 3]>,
+    >,
+);
+
+impl SlantDrawn {
+    /// The line `node` runs along, where it is a leaning extrude.
+    fn of(
+        &self,
+        index: &PickIndex,
+        display: &DisplayView,
+        session: &crate::session::DocSession,
+        node: RecipeNodeId,
+    ) -> Vec<[f32; 3]> {
+        let (Some(landed), Some(run)) = (session.landed_pair(), session.landed_generation()) else {
+            return Vec::new();
+        };
+        let key = (index.key(), display.of_bodies(), node);
+        self.0.get_or(run, &key, || {
+            marks::slant_line(index, display, landed, node)
+        })
+    }
 }
 
 /// One such plane's legs, by the landed run and [`PlaneKey`].
@@ -2636,10 +2684,12 @@ impl ViewerBehavior<'_> {
         // below asks the ray at this frame's cursor, and so words its
         // refusal itself ([`cursor_news`] reads it).
         let ray_asked = cursor_px.is_some_and(|cursor| ray_asked_at(&actions, step, cursor));
-        let axis = self.axis_pick(&actions, cursor_px, viewport, &display);
-        if axis.is_some() {
-            // The axis tool measures its own lines, and nothing else on
-            // screen is a pick while it is open.
+        let picked = self
+            .axis_pick(&actions, cursor_px, viewport, &display)
+            .or_else(|| self.loft_pick(&actions, cursor_px, viewport, &display));
+        if picked.as_ref().is_some_and(|picked| picked.takes_clicks) {
+            // The tool measures its own lines, and nothing else on screen
+            // is a pick while it does.
             if self.session.hover().is_some() {
                 self.ops.push(SessionOp::Hover(None));
             }
@@ -2731,7 +2781,7 @@ impl ViewerBehavior<'_> {
                 .map(|index| self.site.segments(index, &display))
                 .unwrap_or_default(),
         );
-        if let Some(said) = axis.as_ref().and_then(|axis| axis.said.as_ref()) {
+        if let Some(said) = picked.as_ref().and_then(|picked| picked.said.as_ref()) {
             response.clone().on_hover_text_at_pointer(said);
         }
         let landed = self.session.landed_pair().map(|(doc, _)| doc);
@@ -2792,7 +2842,7 @@ impl ViewerBehavior<'_> {
         let marks = composed
             .with_lanes(framed.profiles, framed.preview, construction)
             .with_stand_ins(framed.stand_ins, framed.lit)
-            .with_axis(axis.as_ref());
+            .with_picks(picked.as_ref());
 
         // **Held, not said.** A view matrix that cannot be formed is
         // true of this camera on every frame until it moves somewhere
@@ -2995,7 +3045,7 @@ impl ViewerBehavior<'_> {
         &self,
         node: pncad::document::RecipeNodeId,
     ) -> Option<(&sketch::ProfilePreview, Vec<Vec<pncad::profile::Step<f64>>>)> {
-        if self.drafts.profile_edit.as_ref().map(|edit| edit.node) != Some(node)
+        if self.drafts.steps_edit.as_ref().map(|edit| edit.node) != Some(node)
             || !self.profile_was_drawn.edit
         {
             return None;
@@ -3034,7 +3084,7 @@ impl ViewerBehavior<'_> {
         pixels_per_point: f64,
     ) -> Vec<egui::Rect> {
         let mut written = Vec::new();
-        let Some(node) = self.drafts.profile_edit.as_ref().map(|edit| edit.node) else {
+        let Some(node) = self.drafts.steps_edit.as_ref().map(|edit| edit.node) else {
             return written;
         };
         let Some((drawn, loops)) = self.edited_drawing(node) else {
@@ -3393,12 +3443,15 @@ impl ViewerBehavior<'_> {
         cursor: Option<[f64; 2]>,
         viewport: ViewportSize,
         display: &DisplayView,
-    ) -> Option<AxisLines> {
+    ) -> Option<PickLines> {
         let tool = self.tools.axis()?.clone();
         let profile = tool.profile();
         let lines = self.session.axis_lines(profile, tool.revolve());
         let Some((doc, evaluation)) = self.session.landed_pair() else {
-            return Some(AxisLines::default());
+            return Some(PickLines {
+                takes_clicks: true,
+                ..PickLines::default()
+            });
         };
         let places = sketch::profile_lines(doc, evaluation, profile, display, self.delta.get());
         let under = |at| crate::axispick::under(&places, self.camera, viewport, at);
@@ -3452,11 +3505,13 @@ impl ViewerBehavior<'_> {
         } else if let Some(line) = clicked.flatten().and_then(line) {
             self.axis_clicked(&line.line);
         }
-        Some(AxisLines {
+        Some(PickLines {
             offered: offered.into_segments(),
             refused: refused.into_segments(),
             lit: lit.into_segments(),
             said,
+            takes_clicks: true,
+            ..PickLines::default()
         })
     }
 
@@ -3516,7 +3571,7 @@ impl ViewerBehavior<'_> {
         let mut profiles = CommittedLanes::default();
         let mut datums = Vec::new();
         if let Some((doc, evaluation)) = self.session.landed_pair() {
-            (self.viewport_reads.profiles_undrawn, datums) = push_committed(
+            (self.viewport_reads.outlines_undrawn, datums) = push_committed(
                 &mut profiles,
                 doc,
                 evaluation,
@@ -5540,7 +5595,7 @@ mod tests {
     /// frame takes them.
     fn door(loops: &[Vec<pncad::profile::Step<f64>>]) -> (super::Previews, super::Constructions) {
         let (preview, built) = sketch::drawn(
-            pncad::profile::SketchPlane::xy(),
+            (pncad::profile::SketchPlane::xy(), sketch::ReadAs::Loops),
             loops,
             Tol::witness(),
             1.0e-4,
@@ -5659,6 +5714,7 @@ mod tests {
         use pncad::geom_core::Point2;
         use pncad::profile::{ArcData, ArcSweep, Step, Target};
         let mut steps = crate::test_support::two_legs(0.0, 0.0);
+        steps.push(Step::Tangent);
         steps.push(Step::FilletArc {
             radius: 1.0,
             spec: ArcData::Center {
@@ -5955,9 +6011,9 @@ mod tests {
     }
 
     /// **A chain with an unclosable tip is painted as the legs before
-    /// it, going on** — at every state no `line_to` leaves, as the
-    /// lattice table lists them. The steps that put the tip there are
-    /// not a leg anybody can draw yet, so what is painted is the two
+    /// it, going on** — at every state no straight close is aimed from
+    /// ([`crate::test_support::tips_no_close_is_aimed_from`]). The steps
+    /// that put the tip there are not a leg anybody can draw yet, so what is painted is the two
     /// legs, not a leg back to the start, and the tip keeps its
     /// arrowhead: the chain is unfinished, not refused.
     ///
@@ -5966,7 +6022,7 @@ mod tests {
     #[test]
     fn an_unclosable_tip_is_painted_as_the_legs_before_it_going_on() {
         let mut walked = Vec::new();
-        for state in crate::test_support::unclosable_tips() {
+        for state in crate::test_support::tips_no_close_is_aimed_from() {
             let Some(way_in) = ::profile::test_support::way_in(state) else {
                 assert_eq!(
                     state,
@@ -5995,10 +6051,13 @@ mod tests {
             assert_eq!(arrow, 2, "{state:?}: an arrowhead ahead of it");
             walked.push(state);
         }
-        assert!(
-            walked.contains(&pncad::profile::TipState::RadiusArrival),
-            "the census reads the table: {walked:?}"
-        );
+        for state in [
+            pncad::profile::TipState::RadiusArrival,
+            pncad::profile::TipState::DirectedPlain,
+            pncad::profile::TipState::DirectedIncoming,
+        ] {
+            assert!(walked.contains(&state), "{state:?} is walked: {walked:?}");
+        }
     }
 
     /// **A chain cut at an unclosable tip whose last leg lands on its
@@ -6186,7 +6245,7 @@ mod tests {
         );
         let mut drafts = Drafts::default();
         drafts
-            .profile_edit(&doc, profile)
+            .steps_edit(&doc, profile)
             .expect("the square is held");
         assert!(
             drafts.door_loops(&doc, tol).is_some(),
@@ -6202,7 +6261,7 @@ mod tests {
         // One frame with `loops` held by the edit door: its preview,
         // the committed lane, the preview lane.
         let mut frame_with = |loops: Vec<Step<f64>>| {
-            let edit = drafts.profile_edit.as_mut().expect("held");
+            let edit = drafts.steps_edit.as_mut().expect("held");
             let notation = crate::props::Notation::CANONICAL;
             edit.edit_row(0, RowEdit::Clear, notation)
                 .expect("a clear makes no row");
@@ -6620,7 +6679,7 @@ mod tests {
             );
             assert_eq!(
                 hovered_at(&bench.session, &index, &shown, &lone),
-                Some(Hovered::Profile(bench.lone)),
+                Some(Hovered::Outline(bench.lone)),
                 "the premise: the lone profile is picked on its outline"
             );
             let toggle = bench.session.toggles();
@@ -6654,7 +6713,7 @@ mod tests {
             );
             assert_ne!(
                 hovered_at(&bench.session, &index, &hidden, &lone),
-                Some(Hovered::Profile(bench.lone)),
+                Some(Hovered::Outline(bench.lone)),
                 "a hidden profile is not picked"
             );
 
@@ -6690,7 +6749,7 @@ mod tests {
             );
             assert_ne!(
                 hovered_at(&bench.session, &index, &hidden, &drawn),
-                Some(Hovered::Profile(bench.drawn)),
+                Some(Hovered::Outline(bench.drawn)),
                 "a profile in a hidden space is not picked"
             );
         }
@@ -6726,7 +6785,7 @@ mod tests {
             );
             assert_ne!(
                 hovered_at(&bench.session, &index, &unmoved, &there),
-                Some(Hovered::Profile(bench.drawn)),
+                Some(Hovered::Outline(bench.drawn)),
                 "the premise: nothing is picked where the move will put it"
             );
 
@@ -6748,12 +6807,12 @@ mod tests {
             assert!(!draws_any(&legs, &here), "and not where it was");
             assert_eq!(
                 hovered_at(&bench.session, &index, &moved, &there),
-                Some(Hovered::Profile(bench.drawn)),
+                Some(Hovered::Outline(bench.drawn)),
                 "picked where it is drawn"
             );
             assert_ne!(
                 hovered_at(&bench.session, &index, &moved, &here),
-                Some(Hovered::Profile(bench.drawn)),
+                Some(Hovered::Outline(bench.drawn)),
                 "and not where it is no longer drawn"
             );
         }
@@ -6783,7 +6842,7 @@ mod tests {
             let index = index(&bench.session);
             let doc = bench.session.committed_doc();
             assert!(
-                crate::world::is_free_profile(doc, bench.base),
+                crate::world::is_free_outline(doc, bench.base),
                 "the premise: the base is drawn on no frame"
             );
             let cube_space = doc.node_space(bench.cube).expect("the extrude's own space");
@@ -6798,7 +6857,7 @@ mod tests {
             let display = bench.session.display();
             assert!(
                 display
-                    .free_move_of(FrameKey::Profile(bench.base))
+                    .free_move_of(FrameKey::Outline(bench.base))
                     .is_some(),
                 "the profile holds a frame of its own"
             );
@@ -6813,12 +6872,12 @@ mod tests {
             assert!(!draws_any(&legs, &here), "and not where it was");
             assert_eq!(
                 hovered_at(&bench.session, &index, &moved, &there),
-                Some(Hovered::Profile(bench.base)),
+                Some(Hovered::Outline(bench.base)),
                 "picked where it is drawn"
             );
             assert_ne!(
                 hovered_at(&bench.session, &index, &moved, &here),
-                Some(Hovered::Profile(bench.base)),
+                Some(Hovered::Outline(bench.base)),
                 "and not where it is no longer drawn"
             );
 
@@ -6867,7 +6926,7 @@ mod tests {
         #[test]
         fn a_free_profiles_frame_goes_with_the_profile() {
             let mut bench = bench();
-            let key = FrameKey::Profile(bench.lone);
+            let key = FrameKey::Outline(bench.lone);
             free_move(
                 &mut bench.session,
                 bench.lone,
@@ -6933,7 +6992,7 @@ mod tests {
                     crate::display::frame_check(
                         doc,
                         &standing,
-                        FrameKey::Profile(bench.drawn),
+                        FrameKey::Outline(bench.drawn),
                         bench.drawn
                     ),
                     Err(AdmissionFault::DrawnOnAFrame { node, into })
@@ -6946,7 +7005,7 @@ mod tests {
                 crate::display::frame_check(
                     doc,
                     &standing,
-                    FrameKey::Profile(bench.lone),
+                    FrameKey::Outline(bench.lone),
                     bench.lone
                 ),
                 Ok(()),
@@ -6955,7 +7014,7 @@ mod tests {
 
             // A saved layout is asked the same rule at an open.
             let saved = |node: RecipeNodeId| crate::layout::SavedFrame {
-                key: crate::layout::SavedKey::Profile(node),
+                key: crate::layout::SavedKey::Outline(node),
                 frame: Frame::translation([0.0, SHIFT, 0.0]),
                 said: format!("{node:?}"),
                 by: crate::display::MovedBy::Person,
@@ -6971,15 +7030,15 @@ mod tests {
                 matches!(
                     &why[..],
                     [
-                        (FrameKey::Profile(drawn), crate::display::Unheld::Framed { .. }),
-                        (FrameKey::Profile(cube), crate::display::Unheld::NotAProfile),
+                        (FrameKey::Outline(drawn), crate::display::Unheld::Framed { .. }),
+                        (FrameKey::Outline(cube), crate::display::Unheld::NotAnOutline),
                     ] if *drawn == bench.drawn && *cube == bench.cube
                 ),
                 "{why:?}"
             );
             assert!(
                 display
-                    .free_move_of(FrameKey::Profile(bench.lone))
+                    .free_move_of(FrameKey::Outline(bench.lone))
                     .is_some(),
                 "the free one is restored"
             );
@@ -7148,12 +7207,12 @@ mod tests {
             assert!(!draws_any(&legs, &here), "and not where the copy stood");
             assert_eq!(
                 hovered_at(&bench.session, &index, &carried, &there),
-                Some(Hovered::Profile(bench.drawn)),
+                Some(Hovered::Outline(bench.drawn)),
                 "picked where it is drawn"
             );
             assert_ne!(
                 hovered_at(&bench.session, &index, &carried, &here),
-                Some(Hovered::Profile(bench.drawn)),
+                Some(Hovered::Outline(bench.drawn)),
                 "and not where it is no longer drawn"
             );
         }
