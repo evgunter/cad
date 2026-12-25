@@ -2243,8 +2243,13 @@ pub fn choose_at<T: Decide, A: MarginTerms>(
 }
 
 /// **A margin quoted and not decided**: `margin` as `name`'s decision on
-/// `band` would have read it, for a report about a question something else
-/// has already answered. Outside the log under its ledger row, as
+/// `band` would have read it, to stand in a report beside a fact.
+///
+/// **Use it only where something else has already decided that fact**, and
+/// name what did at the site. A question that is still open is
+/// [`decide_reported`]'s.
+///
+/// Outside the log under its ledger row, as
 /// [`choose`] is. The reading's sign, or that it did not decide, is not
 /// handed out, so nothing can turn on it; an undecided one is quoted like
 /// any other. What the margin does carry is whether the symbolic tier

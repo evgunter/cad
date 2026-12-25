@@ -11,7 +11,7 @@
 //! a text type beside `name` (`&str`, `String`, an alias the home gives
 //! one) or a name holding `row`, is a door, its row at
 //! that parameter's index, unless [`NON_ROW_DOORS`] names it
-//! ([`home_doors`]): `unlogged`, `check_unlogged`, `choose`,
+//! ([`home_doors`]): `unlogged`, `check_unlogged`, `choose`, `quote`,
 //! `decide_flagged` and its reporting form today, and a door added there
 //! tomorrow with no list here to update. A door of the home is that
 //! module's fn, not its verb: a call counts when it goes through
