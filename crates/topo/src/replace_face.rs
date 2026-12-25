@@ -6277,9 +6277,6 @@ fn on_its_turn<T: geom::StoresFoot>(
     band: Band,
 ) -> Result<(), ReplaceFaceError<T>> {
     let carrier = &plan.spec.carrier;
-    let Curve3::Periodic(net) = carrier else {
-        return Ok(());
-    };
     let Some(turn) = carrier.period() else {
         return Ok(());
     };
@@ -6302,7 +6299,8 @@ fn on_its_turn<T: geom::StoresFoot>(
     let middle = t0 + turn.half();
     let end = turn.near(t1, middle);
     let holds = |p| {
-        let (foot, _) = crate::offset_derive::passes_nearest(carrier, net.base_span_in(), p, band);
+        let (foot, _) =
+            crate::offset_derive::passes_nearest(carrier, (t0, t0 + turn.length()), p, band);
         let foot = turn.near(foot, middle);
         Ok::<_, ReplaceFaceError<T>>(ahead(t0, foot)? && ahead(foot, end)?)
     };

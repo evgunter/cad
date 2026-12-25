@@ -3313,7 +3313,7 @@ mod rational_carriers {
 /// **A corner's graze is levered at the edge's reach from where its sine
 /// is read** ([`analytic_root`]), never at the edge's diameter.
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::panic)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod graze_reach {
     use super::{CornerVerdict, analytic_root};
     use geom::{Curve3, Surface};
