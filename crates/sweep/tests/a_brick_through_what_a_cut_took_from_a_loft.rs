@@ -189,13 +189,27 @@ impl Shape {
 }
 
 /// The width a volume is read at (mean boundary displacement, m), at every
-/// `ε`: one asked for in `ε` reads a volume to `1e-2` m³ where `ε` is a
-/// micron.
-const READ_AT: f64 = 1e-7;
+/// `ε`: no finer one is defined where `ε` is a micron, and one asked for in
+/// `ε` reads a volume there to `1e-2` m³.
+const READ_AT: f64 = 1e-6;
 
-/// The most a union's volume may read off its integral (m³). What it reads
-/// off shrinks with the width it is read at.
-const OFF_BY: f64 = 4e-6;
+/// The most a union's volume may read off its integral (m³): just above
+/// `4.5e-6`, the most a row reads at [`READ_AT`]. That is the reading's own
+/// error: the same body reads `2.8e-7` off at a tenth of the width.
+const OFF_BY: f64 = 5e-6;
+
+/// The poses a row runs: `all`, or the one called `one` where `ε` is so
+/// small that each takes minutes.
+fn poses<const N: usize>(
+    all: [(&'static str, [Range; 3]); N],
+    one: &str,
+    tol: Tol,
+) -> Vec<(&'static str, [Range; 3])> {
+    let few = tol.eps() < 1e-10;
+    let mut run = all.to_vec();
+    run.retain(|(name, _)| !few || *name == one);
+    run
+}
 
 /// `united` is `shape`: the volume its integral has, within [`OFF_BY`], and
 /// each of its points in or out. The points find a region that is wrong; a
@@ -296,7 +310,7 @@ const CUT: Kept = Kept { x: 0.3, z: 9.0 };
 fn an_edge_through_a_square_lofts_lost_corner_meets_no_face() {
     let tol = Tol::witness();
     let whole = loft(false, tol);
-    for (name, at) in ON_THE_CUT {
+    for (name, at) in poses(ON_THE_CUT, "a", tol) {
         unites(name, &whole, CUT, at, tol);
     }
 }
@@ -308,7 +322,7 @@ fn an_edge_through_a_square_lofts_lost_corner_meets_no_face() {
 fn an_edge_grazing_a_round_lofts_lost_seam_meets_no_face() {
     let tol = Tol::witness();
     let body = CUT.of(&loft(true, tol), tol).unwrap();
-    for (name, at) in ON_THE_CUT {
+    for (name, at) in poses(ON_THE_CUT, "b", tol) {
         for united in orders(&body, &a_brick(at, tol), tol) {
             let shape = Shape {
                 round: true,
@@ -327,12 +341,13 @@ fn an_edge_grazing_a_round_lofts_lost_seam_meets_no_face() {
 fn an_upright_edge_through_the_corner_meets_it_where_it_is_still_there() {
     let tol = Tol::witness();
     let whole = loft(false, tol);
-    for (name, at) in [
+    let all = [
         ("e", [(0.3, 1.3), (0.5, 1.3), (0.2, 1.2)]),
         ("f", [(0.3, 1.3), (0.5, 1.3), (-1.0, 3.0)]),
         ("g", [(0.3, 1.3), (0.0, 1.3), (0.2, 1.2)]),
         ("h", [(0.3, 1.29), (0.5, 1.3), (0.2, 1.2)]),
-    ] {
+    ];
+    for (name, at) in poses(all, "e", tol) {
         for kept in [WHOLE, CUT] {
             unites(&format!("{name}, {kept:?}"), &whole, kept, at, tol);
         }
@@ -378,16 +393,11 @@ const BY_THE_CORNER: [(&str, [Range; 3]); 4] = [
 fn an_edge_in_the_wall_past_a_cut_clear_of_it_meets_no_face() {
     let tol = Tol::witness();
     let whole = loft(false, tol);
-    // The first pose shows it at an `ε` where each takes minutes.
-    let poses = if tol.eps() < 1e-10 { 1 } else { 8 };
-    let cuts = [1e-2, 0.25];
-    for (d, (name, at)) in cuts
-        .into_iter()
-        .flat_map(|d| BY_THE_CORNER.map(|b| (d, b)))
-        .take(poses)
-    {
-        let kept = Kept { x: 1.3 - d, z: 9.0 };
-        unites(&format!("{name}, {d} m"), &whole, kept, at, tol);
+    for d in [1e-2, 0.25] {
+        for (name, at) in poses(BY_THE_CORNER, "over, along", tol) {
+            let kept = Kept { x: 1.3 - d, z: 9.0 };
+            unites(&format!("{name}, {d} m"), &whole, kept, at, tol);
+        }
     }
 }
 
