@@ -31491,16 +31491,23 @@ mod decided_meeting_rows {
         );
     }
 
+    /// The curved pair that arm 1 clears at a pose for its seat: the wall
+    /// of the standing post, which rises from the block's top off its foot.
+    fn stands(pose: &str, body: &Body<f64>, pair: (FaceKey, FaceKey)) -> bool {
+        let (wall, top) = wall_and_top(body);
+        pose == "standing" && (pair == (wall, top) || pair == (top, wall))
+    }
+
     /// **The region door loses no refusal**: arm 1 leaves the same pairs
     /// undecided through it as without it, but for the seat, which the
-    /// door decides is a rest.
+    /// door decides is a rest, and the wall that [`stands`] on it.
     #[test]
     fn the_region_door_leaves_the_same_pairs_undecided() {
         for (pose, at) in POSES {
             let body = block_and_post(at);
             let through = census(&body);
             let mut without = undecided(&census_through(&body, None));
-            without.retain(|pair| !rests(&through).contains(pair));
+            without.retain(|&pair| !rests(&through).contains(&pair) && !stands(pose, &body, pair));
             assert_eq!(undecided(&through), without, "{pose}");
         }
     }
@@ -31581,15 +31588,16 @@ mod decided_meeting_rows {
     }
 
     /// **No refusal is lost**: the pairs arm 1 leaves undecided at each
-    /// pose are the pairs, less a seat found at rest, whose boxes meet and
-    /// which the search does not part, whether or not an earlier arm decided that they meet. Red
-    /// where a decided meeting drops its pair, or where the pairs arm 1
-    /// examines move.
+    /// pose are the pairs, less a seat found at rest and the wall that
+    /// [`stands`] on it, whose boxes meet and which the search does not part,
+    /// whether or not an earlier arm decided that they meet. Red where a
+    /// decided meeting drops its pair, or where the pairs arm 1 examines
+    /// move.
     ///
     /// The pairs are chosen by a copy of arm 1's skips. It leaves out the
-    /// four that no pose needs: a surface shared by two curved faces, a
-    /// recorded pair, an aligned pair decided to overlap or to stand
-    /// apart, and a vertex recorded on a face.
+    /// three that no pose needs: a surface shared by two curved faces, a
+    /// recorded pair, and an aligned pair decided to overlap or to stand
+    /// apart.
     #[test]
     fn every_pair_the_search_would_leave_is_refused() {
         let pad = crate::boxes::sweep_pad(band());
@@ -31615,6 +31623,7 @@ mod decided_meeting_rows {
                     if a.solid != b.solid
                         && !(a.line_bounded && b.line_bounded)
                         && !decided.contains(&(a.face, b.face))
+                        && !stands(pose, &body, (a.face, b.face))
                         && boxes_meet(a.boxed, b.boxed)
                         && !super::faces_apart((&body, a.face), (&body, b.face), &[], pad, band())
                     {

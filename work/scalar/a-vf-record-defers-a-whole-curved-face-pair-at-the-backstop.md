@@ -92,3 +92,23 @@ take the curved arm's verdict.
 Moved from `work/contacthold/` to `work/censusread/` on 2026-11-25, when CONTACTHOLD closed (`docs/doc-ledger/contacthold-leaves-the-tracker.md`); id unchanged. The cleanup re-read the row against main at `6003877ad` and found it live.
 
 Moved from `work/censusread/` to `work/scalar/` on 2026-12-25, with its band raised from P3 to P0: SCALAR builds it on top of PR 11106, which changes the same lines.
+
+## What the height reading does, and what it leaves (2026-12-25)
+
+A corner on record clears nothing but its own touch now. Arm 1 reads each
+face against the plane of the other, and clears the pair where every least
+height is above it or on record (`crates/topo/src/census/stands_on.rs`, which
+has the argument). The sunk ring and the bent tube above are refused with
+every set of contacts on record, and a round seat with its pair of faces on
+record is `Ok` without a corner beside it.
+
+**Not read yet: where on the plane the face ends.** The height is taken over
+the whole plane, so these stay `MayOverlap`:
+
+- a wall that goes below the plane beside the face (a post at a step whose
+  wall runs down past it);
+- a post half over a plate's edge, its walls against the plate's side: they
+  touch it at the one point where the rim crosses the edge, and on both sides
+  of that point the wall is off the face.
+
+Both want the section of the wall with the plane, read against the face.

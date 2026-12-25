@@ -2233,10 +2233,10 @@ pub(crate) fn curve_cells<T: Decide<Value = T>>(
                 return None;
             }
             // An end of the span is an end of the curve read.
-            let side = |own: f64, at: f64, side| if own == at { side } else { Side::End };
+            let side = |own: f64, span: f64, side| if own == span { Side::End } else { side };
             let sides = [
-                side(whole.rect.u.0, part.0, first),
-                side(whole.rect.u.1, part.1, last),
+                side(part.0, a, first),
+                side(part.1, b, last),
                 Side::End,
                 Side::End,
             ];

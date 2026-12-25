@@ -74,58 +74,62 @@ const SEATS: [(&str, Outline, Outline); 3] = [
     ),
 ];
 
-/// The face pairs that `done` reports at rest and leaves unrecorded, having
-/// checked that it records nothing and calls no such pair undecided.
-fn reported(done: &topo::Censused<f64>) -> usize {
-    assert_eq!(done.body.records().rows().len(), 0);
-    assert_eq!(done.body.bar(), topo::Bar::Tier3);
-    let pairs: Vec<_> = (done.findings.iter())
-        .filter_map(|e| match e {
-            topo::ValidationError::UnrecordedContact {
-                contact: topo::CensusContact::ConformalPatch { finding },
-                ..
-            } => Some((finding.pair.a, finding.pair.b)),
-            _ => None,
-        })
+/// `done` reports nothing, and records the pair of faces at its seat alone.
+fn records_its_seat(what: &str, done: &topo::Censused<f64>) {
+    assert_eq!(done.findings, vec![], "{what}");
+    assert_eq!(done.body.bar(), topo::Bar::Tier3Prime, "{what}");
+    let [x, y] = at_the_seat(&done.body)[..] else {
+        panic!("{what}: two faces at the seat")
+    };
+    let (x, y) = (topo::Cell::Face(x), topo::Cell::Face(y));
+    let held: Vec<_> = (done.body.records().rows().iter())
+        .map(|row| row.cells())
         .collect();
-    for &(x, y) in &pairs {
-        assert!(
-            !(done.findings.iter()).any(|e| matches!(
-                e,
-                topo::ValidationError::CensusUndecidable {
-                    a: topo::EntityId::Face(a),
-                    b: topo::EntityId::Face(b),
-                    ..
-                } if (*a, *b) == (x, y) || (*a, *b) == (y, x)
-            )),
-            "a decided rest is not undecided too: {:?}",
-            done.findings
-        );
-    }
-    pairs.len()
+    assert!(
+        matches!(held[..], [cells] if cells == [x, y] || cells == [y, x]),
+        "{what}: {held:?}"
+    );
 }
 
-/// The seat is reported and not recorded: a record between two solids waits
-/// on the walls about the seat, which no reading clears.
+/// Two bars that rest across each other hold the pair of faces. Where a round
+/// end of each runs through the other's side the seat is still the one pair
+/// found, and nothing is recorded: each end meets that side at a point of its
+/// rim, which no reading clears.
 #[test]
-fn two_bodies_at_rest_over_an_arc_are_one_pair() {
+fn two_bodies_at_rest_over_an_arc_hold_one_pair() {
     for (what, a, b) in SEATS {
         let mut tool = prism(a, 0.0);
         topo::graft_disjoint_all_keyed(&mut tool, &prism(b, 1.0)).unwrap();
         let done = topo::finish_assembled(Assembled::of_solids(tool), tol()).unwrap();
-        assert_eq!(reported(&done), 1, "{what}");
+        if !what.ends_with("crossing") {
+            records_its_seat(what, &done);
+            continue;
+        }
+        assert_eq!(done.body.records().rows().len(), 0, "{what}");
+        let seats = (done.findings.iter())
+            .filter(|e| matches!(e, topo::ValidationError::UnrecordedContact { .. }))
+            .count();
+        assert_eq!(seats, 1, "{what}: {:?}", done.findings);
     }
 }
 
-/// A `⊔` of a round boss and the plate it stands on reports the pair of
+/// A `⊔` of a round boss and the plate it stands on records the pair of
 /// faces.
 #[test]
-fn a_join_of_a_round_boss_and_its_plate_reports_the_pair_of_faces() {
+fn a_join_of_a_round_boss_and_its_plate_records_the_pair_of_faces() {
     let boss = three_arc_cylinder(Point2::new(2.0, 2.0), 0.5, 1.0, 0.6, 0.0);
     let mut body = plate();
     topo::graft_disjoint(&mut body, &boss).unwrap();
     let done = topo::finish_assembled(Assembled::of_solids(body), tol()).unwrap();
-    assert_eq!(reported(&done), 1);
+    records_its_seat("a round boss", &done);
+    // The two solids whole, and nothing of either in the other.
+    assert_eq!(done.body.solids().count(), 2);
+    let volume = topo::test_support::pinned_volume("the join", &done.body, tol()).volume;
+    let want = 16.0 + core::f64::consts::PI * 0.25 * 0.6;
+    assert!(
+        (volume - want).abs() < 1e-9 * want,
+        "{volume} against {want}"
+    );
 }
 
 /// A recorded pair whose area does not read is refused with the region
