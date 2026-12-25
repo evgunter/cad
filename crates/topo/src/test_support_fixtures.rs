@@ -446,7 +446,7 @@ pub fn sphere_cap_framed<T: geom_core::Decide + crate::props::AtRestPolicy>(
     .unwrap();
     let carrier = body.add_surface(Surface::Sphere {
         frame,
-        radius: geom::Radius::fixture(1.0, tol),
+        radius: geom::Radius::fixture(T::one(), tol),
     });
     let half = |u0: f64| EdgeCurveSpec {
         description: EdgeDescriptionSpec::Intersection {
@@ -456,7 +456,7 @@ pub fn sphere_cap_framed<T: geom_core::Decide + crate::props::AtRestPolicy>(
         carrier: geom_brep::StatedCurve::new(Curve3::circle(
             at(0.0, 0.0, z),
             Vec3::unit_z(),
-            geom_core::Size::fixture(r),
+            geom_core::Size::fixture(T::from_f64(r)),
             Vec3::unit_x(),
         )),
         param_start: T::from_f64(u0),

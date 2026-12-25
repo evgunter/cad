@@ -3166,15 +3166,25 @@ fn touch_inside<T: Decide + Bounds + crate::props::AtRestPolicy>(
 /// `face`'s carrier it is on is not asked: a face that comes near the rim has
 /// none that is read ([`super::CoverSide::Unread`]), and no end needs it.
 ///
-/// **One parent that answers is enough** ([`geom_core::ladder::Answering::Any`]).
-/// The edge is on both, and each is glued to meet the one carrier of `face` at
-/// its rim alone, so both say where the edge meets that carrier, which is one
-/// fact: a member of a box that decides the parent left open beside the answer
-/// reads the same.
+/// **Both parents are asked, and an end on either's rim is on the rim**
+/// ([`geom_core::ladder::climb_agreeing`]). The edge is on both, and each meets
+/// the carrier of `face` at its rim alone, so the two rims meet the edge at the
+/// same points, exactly. The tolerance does not carry that over: beside a rim
+/// the carriers part to second order, so a vertex within the zero of all three
+/// may be on one rim and `√ε` off the other. So neither parent speaks for the
+/// other, which end is on is asked of both, and no order of them matters. At a
+/// point one that answers is enough past one left in band. Over a box the other
+/// has to be in band at every member too, or neither answers.
+///
+/// *Not yet* where neither answers: the crossing reading then does, with what
+/// they left open on the record, and may answer as no member's rim does
+/// (`work/boxfinish/an-open-rim-reading-beside-a-decided-one-sends-an-edge-to-its-departure.md`).
 ///
 /// # Errors
 ///
-/// [`covered_ends`]'s, and the curve reading's fault.
+/// [`covered_ends`]'s, the curve reading's fault, and
+/// [`BooleanError::ClassificationInvariant`] where the parents answer with
+/// opposite sides, since the edge is on both.
 #[allow(clippy::too_many_arguments)]
 fn off_the_rim<T: Decide + crate::props::AtRestPolicy>(
     (x, x_is, edge_key, edge): (&Body<T>, Operand, EdgeKey, &crate::entity::Edge),
@@ -3186,30 +3196,47 @@ fn off_the_rim<T: Decide + crate::props::AtRestPolicy>(
     frontier: impl Fn() -> BooleanError,
 ) -> Result<Option<CurvedEvent<T>>, BooleanError> {
     use geom_brep::curve_pair::SpanEnd;
-    use geom_core::ladder::{Answering, Climb, Rung, climb};
+    use geom_core::ladder::{Climb, Rung, climb_agreeing};
     let curve = certified(x.proven_edge(edge_key))?;
     let span = geom_brep::curve_pair::Span::new(curve.carrier(), curve.params());
     let rims = covering_parents(x, x_is, edge, face, declared).filter_map(|(f, cover)| {
         let rim = declared.junction(x_is, f, x_is.other(), face)?.alone()?;
         Some((rim.circle(), cover))
     });
+    // What the parents that answer say: the ends on a rim, and the side, where
+    // one is read.
+    let (mut on_the_rim, mut side) = (Vec::new(), super::CoverSide::Unread);
     let clear_of = |(rim, cover): (geom::Curve3<T>, super::CoverSide)| match span_on_locus(
         &span,
         (&rim, whole_turn(&rim)),
         band,
     ) {
         Ok(LocusMeetings::Points { inside, ends }) if inside.is_empty() => {
-            Rung::Answers(Ok((ends, cover)))
+            on_the_rim.extend(ends);
+            if cover != super::CoverSide::Unread {
+                side = cover;
+            }
+            Rung::Answers(Ok(cover))
         }
         Ok(LocusMeetings::Points { .. } | LocusMeetings::Along) => Rung::Passes,
         Ok(LocusMeetings::Unread) => Rung::InBand(()),
         Err(fault) => Rung::Aborts(Err(fault)),
     };
+    let unread = super::CoverSide::Unread;
     // any-climb: pin — a_face_whose_rim_is_in_band_leaves_the_edge_to_the_other
-    let (on_the_rim, side) = match climb(Answering::Any, rims, clear_of) {
-        Climb::Answered { answer, .. } => answer?,
-        Climb::Passed | Climb::Undecided(()) => return Ok(None),
-    };
+    match climb_agreeing::<T, _, _, _>(rims, clear_of, |one, other| match (one, other) {
+        (Ok(one), Ok(other)) => one == other || *one == unread || *other == unread,
+        (Ok(_), Err(_)) | (Err(_), _) => false,
+    }) {
+        Ok(Climb::Answered { answer, .. }) => answer.map(drop)?,
+        Ok(Climb::Passed | Climb::Undecided(())) => return Ok(None),
+        Err(_) => {
+            return Err(BooleanError::ClassificationInvariant {
+                what: "an edge's two faces, each on one side of one face but at a rim, are on \
+                       opposite sides of it",
+            });
+        }
+    }
     let [start, stop] = ends;
     let on_it = |at, end| on_the_rim.contains(&at).then_some(end);
     covered_ends(
@@ -12641,11 +12668,15 @@ mod junction_end_rows {
     /// Its foot is recorded and its top is no event. Red where the face whose
     /// rim is in band refuses the edge, and where the first face alone is asked.
     ///
-    /// **Over a box too**: one face's rim known to `20ε`, so that a member has
-    /// the foot on it, in its band or off it. The other face answers, and the
-    /// foot is all that the record holds. With neither rim decided the edge is
-    /// left to its crossing reading, and what is open stays on the record, for a
-    /// smaller box to decide.
+    /// **An end on either's rim is on the rim**: the foot on one face's rim, and
+    /// far past the band off the other's, either way round. It is recorded. Red
+    /// where the first face that answers speaks for the other.
+    ///
+    /// Two faces on opposite sides are a broken invariant.
+    ///
+    /// **Over a box** in which one face's rim is known to `20ε`, a member has the
+    /// foot on it, in its band or off it: the edge is left to its crossing
+    /// reading, and what is open stays on the record, for a smaller box to decide.
     #[test]
     fn a_face_whose_rim_is_in_band_leaves_the_edge_to_the_other() {
         let unit = (0.0, 1.0);
@@ -12763,9 +12794,10 @@ mod junction_end_rows {
         );
         let mut poses = vec![[out, unread], [unread, out], [out, out], [unread, unread]];
         let open = known.map(|raised| (CoverSide::Unread, raised));
-        for other in [Some(astride), open].into_iter().flatten() {
-            poses.extend([[out, other], [other, out], [unread, other]]);
-        }
+        poses.extend([[out, astride], [astride, out], [unread, astride]]);
+        // Below the foot, where the upright does not run.
+        let clear = (CoverSide::Unread, T::from_f64(-1e3 * band().zero()));
+        poses.extend([[out, clear], [clear, out]]);
         for covers in poses {
             let (event, contacts, open) = read(covers);
             let event = event.unwrap_or_else(|e| panic!("{covers:?}: {e:?}"));
@@ -12773,9 +12805,12 @@ mod junction_end_rows {
             assert_eq!(contacts.seen.len(), 1, "{covers:?}: the foot");
             assert!(open.is_empty(), "{covers:?}: {open:?}");
         }
-        for (other, a_split_may) in [(Some(astride), false), (open, true)] {
-            let Some(other) = other else { continue };
-            let (event, contacts, open) = read([other, other]);
+        let mut undecided = vec![([astride, astride], false)];
+        if let Some(open) = open {
+            undecided.extend([[open, open], [out, open], [open, out]].map(|pose| (pose, true)));
+        }
+        for (pose, a_split_may) in undecided {
+            let (event, contacts, open) = read(pose);
             assert!(matches!(event, Ok(None)), "neither answers: {event:?}");
             assert!(contacts.seen.is_empty(), "and nothing is recorded");
             assert!(!open.is_empty(), "what is open stays");
@@ -12783,6 +12818,11 @@ mod junction_end_rows {
             let live = open.iter().any(|e| !e.source.terminal_sliver);
             assert!(live || !a_split_may, "{open:?}");
         }
+        let within = (CoverSide::Off(Sign::Negative), T::zero());
+        assert!(matches!(
+            read([out, within]).0,
+            Err(BooleanError::ClassificationInvariant { .. })
+        ));
     }
 
     /// **An end is read at its own point**: the drum's seam ruling, whose
