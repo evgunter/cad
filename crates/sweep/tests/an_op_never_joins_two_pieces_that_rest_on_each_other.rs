@@ -1,0 +1,336 @@
+//! Two solids of one operand may lie on each other over an area with no
+//! record to say so: the at-rest census reports two bars whose seat holds
+//! an arc, and records nothing. An op that makes one solid of the two asks
+//! of their faces itself, and refuses rather than build the seat in as a
+//! crack. One that leaves them two solids, or takes the seat away, answers
+//! as before.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use crate::common::arc_seats::{Outline, SEATS, at_height, bars, prism};
+use geom_core::{Bounds, Decide, Dual64, Point2, Tol, Vec3};
+use sweep::test_support::{ball_poled_y, bored_block_of_arcs, brick, cylinder_of_arcs_at};
+use topo::{
+    Assembled, AtRestBody, AtRestPolicy, Body, BooleanError, BooleanErrorKind, BooleanOp,
+    BooleanResult, Built, RestUnread, SweepStrategy,
+};
+
+fn tol() -> Tol {
+    Tol::witness()
+}
+
+fn finished<T: Decide + AtRestPolicy>(body: Body<T>) -> T::Finished {
+    topo::finish(Built::of(body), tol()).unwrap()
+}
+
+/// `solids` as one operand: each stands as it is, whatever the census says
+/// of how they meet.
+fn assembled(solids: impl IntoIterator<Item = Body<f64>>) -> AtRestBody<f64> {
+    let mut solids = solids.into_iter();
+    let mut all = solids.next().unwrap();
+    for s in solids {
+        topo::graft_disjoint_all_keyed(&mut all, &s).unwrap();
+    }
+    topo::finish_assembled(Assembled::of_solids(all), tol())
+        .unwrap()
+        .body
+}
+
+fn op(
+    op: BooleanOp,
+    a: &AtRestBody<f64>,
+    b: &AtRestBody<f64>,
+) -> Result<BooleanResult<f64>, BooleanError> {
+    topo::boolean_op_with(op, a, b, SweepStrategy::Realized, tol())
+}
+
+fn volume(body: &AtRestBody<f64>) -> f64 {
+    topo::props::mass_properties_structural(body, tol())
+        .unwrap()
+        .volume
+}
+
+/// A U over the two bars, meeting each away from the seat.
+const U: Outline = &[
+    (4.5, -0.5, 0.0),
+    (5.5, -0.5, 0.0),
+    (5.5, 5.5, 0.0),
+    (-0.5, 5.5, 0.0),
+    (-0.5, 4.5, 0.0),
+    (4.5, 4.5, 0.0),
+];
+
+/// A block the two bars lie well inside, seen from above.
+const BLOCK: Outline = &[
+    (-1.0, -1.0, 0.0),
+    (12.0, -1.0, 0.0),
+    (12.0, 11.0, 0.0),
+    (-1.0, 11.0, 0.0),
+];
+
+/// An L from the brick `[0, 1]²` round to the brick `[1, 2]²`, clear of the
+/// line they share.
+const L: Outline = &[
+    (0.3, -1.0, 0.0),
+    (3.0, -1.0, 0.0),
+    (3.0, 1.7, 0.0),
+    (1.7, 1.7, 0.0),
+    (1.7, 1.3, 0.0),
+    (2.6, 1.3, 0.0),
+    (2.6, -0.6, 0.0),
+    (0.7, -0.6, 0.0),
+    (0.7, 0.3, 0.0),
+    (0.3, 0.3, 0.0),
+];
+
+/// The body `result` built.
+fn built(what: &str, result: Result<BooleanResult<f64>, BooleanError>) -> AtRestBody<f64> {
+    match result {
+        Ok(BooleanResult::Body(out)) => out.body,
+        Ok(BooleanResult::Empty) => panic!("{what}: empty"),
+        Err(e) => panic!("{what}: {e}"),
+    }
+}
+
+/// `result` refuses the seat of the operand `side`: the pair of faces at
+/// `z = 1` of it, by no record.
+fn refuses_the_seat(
+    what: &str,
+    side: topo::Operand,
+    of: &AtRestBody<f64>,
+    result: Result<BooleanResult<f64>, BooleanError>,
+) {
+    let refused = result.map(|_| ()).unwrap_err();
+    let BooleanError::TouchesItself {
+        operand,
+        record,
+        faces,
+    } = refused
+    else {
+        panic!("{what}: {refused}")
+    };
+    assert_eq!((operand, record), (side, None), "{what}");
+    let seat = at_height(of, 1.0);
+    assert!(
+        faces[0] != faces[1] && faces.iter().all(|f| seat.contains(f)),
+        "{what}: {faces:?} of {seat:?}"
+    );
+}
+
+/// What a cut by one of the arc tools answers.
+enum Cut {
+    /// Refuses the tool's seat.
+    Seat,
+    /// Refuses before the gate.
+    Before(BooleanErrorKind),
+    /// One solid of this volume, clear of the seat.
+    Builds(f64),
+}
+
+/// **A cut by two bars at rest over an arc never leaves their seat in the
+/// target as a crack**, for the three seats in three poses: the seat inside
+/// the target with the tool through it, the tool wholly inside, whose crack
+/// parts two cavities of one solid, and the seat outside.
+#[test]
+fn a_cut_by_two_bars_at_rest_leaves_no_crack_at_their_seat() {
+    use Cut::{Before, Builds, Seat};
+    let revert = || Before(BooleanErrorKind::Revert);
+    let half_disc = core::f64::consts::PI / 8.0;
+    // The block of 13 × 12 × 1 less the bar below the seat, half its height.
+    let outside = |foot: f64| Builds(156.0 - 0.5 * foot);
+    let cuts = [
+        [Seat, revert(), outside(10.0 + half_disc)],
+        [Seat, Seat, outside(10.0 + half_disc)],
+        [Seat, revert(), outside(10.0)],
+    ];
+    for ((what, a, b), cuts) in SEATS.into_iter().zip(cuts) {
+        let tool = bars::<f64>(a, b).body;
+        let poses = [
+            ("through", 0.5, 1.0),
+            ("inside", -0.5, 3.0),
+            ("outside", -0.5, 1.0),
+        ];
+        for ((pose, z0, height), want) in poses.into_iter().zip(cuts) {
+            let what = format!("{what}, {pose}");
+            let target = finished(prism::<f64>(BLOCK, z0, height));
+            let cut = op(BooleanOp::Subtract, &target, &tool);
+            match want {
+                Seat => refuses_the_seat(&what, topo::Operand::B, &tool, cut),
+                Before(kind) => {
+                    assert_eq!(cut.map(|_| ()).map_err(|e| e.kind()), Err(kind), "{what}");
+                }
+                Builds(want) => {
+                    let out = built(&what, cut);
+                    assert_eq!(out.solids().count(), 1, "{what}");
+                    let v = volume(&out);
+                    assert!((v - want).abs() < 1e-9, "{what}: {v} for {want}");
+                    topo::validate_pseudomanifold(&out, out.records(), tol()).unwrap();
+                }
+            }
+        }
+    }
+}
+
+/// A U that joins the two bars away from their seat, whichever operand they
+/// are.
+#[test]
+fn a_union_that_joins_two_bars_at_rest_refuses_their_seat() {
+    let u = finished(prism::<f64>(U, 0.5, 1.0));
+    for (what, a, b) in SEATS {
+        let two = bars::<f64>(a, b).body;
+        let last = op(BooleanOp::Union, &u, &two);
+        refuses_the_seat(what, topo::Operand::B, &two, last);
+        let first = op(BooleanOp::Union, &two, &u);
+        refuses_the_seat(what, topo::Operand::A, &two, first);
+    }
+}
+
+/// **The pieces are known through a cut-in**: a ball of the tool pokes out
+/// of the block with no edge crossing it, so the op re-enters on operands
+/// whose faces it cut, and still tells the two bars apart.
+#[test]
+fn an_op_that_cuts_a_ball_in_still_refuses_the_seat() {
+    let block = finished(prism::<f64>(BLOCK, -0.5, 3.0));
+    for (what, a, b) in SEATS {
+        let ball = ball_poled_y(0.4, Vec3::new(8.0, 8.0, 2.7), tol());
+        let three = assembled([prism(a, 0.0, 1.0), prism(b, 1.0, 1.0), ball]);
+        topo::test_support::take_cut_ins();
+        let cut = op(BooleanOp::Subtract, &block, &three);
+        assert!(
+            (topo::test_support::take_cut_ins().iter()).any(|&[_, tool]| tool > 0),
+            "{what}: the ball's face is cut in"
+        );
+        refuses_the_seat(what, topo::Operand::B, &three, cut);
+    }
+}
+
+fn wholly_inside<T: Decide + Bounds + AtRestPolicy>(
+    a: Outline,
+    b: Outline,
+) -> Option<BooleanErrorKind> {
+    topo::boolean_op_with(
+        BooleanOp::Subtract,
+        &finished(prism::<T>(BLOCK, -0.5, 3.0)),
+        &bars::<T>(a, b).body,
+        SweepStrategy::Realized,
+        tol(),
+    )
+    .err()
+    .map(|e| e.kind())
+}
+
+/// A scalar that carries a tangent has no region door of its own, and
+/// refuses the seat its base refuses.
+#[test]
+fn a_dual_refuses_the_seat_its_base_refuses() {
+    let [_, (_, a, b), _] = SEATS;
+    let refused = Some(BooleanErrorKind::TouchesItself);
+    assert_eq!(wholly_inside::<f64>(a, b), refused);
+    assert_eq!(wholly_inside::<Dual64>(a, b), refused);
+}
+
+/// Two bars at rest that stay two solids are not asked about: a knob on the
+/// end of one builds.
+#[test]
+fn two_bars_at_rest_that_stay_two_solids_build() {
+    let knob = finished(brick::<f64>((9.0, 9.5), (-1.0, 2.0), (0.25, 0.75), tol()));
+    for (what, a, b) in SEATS {
+        let out = built(what, op(BooleanOp::Union, &bars::<f64>(a, b).body, &knob));
+        assert_eq!(out.solids().count(), 2, "{what}");
+        assert_eq!(at_height(&out, 1.0).len(), 2, "{what}");
+    }
+}
+
+/// Two bricks that share a line, or a point, and are joined elsewhere are
+/// sound: no two of their faces rest on each other, though two lie in one
+/// plane and face each other.
+#[test]
+fn two_bricks_that_share_a_line_or_a_point_are_joined() {
+    let brick = |x, y, z| brick::<f64>(x, y, z, tol());
+    let low = || brick((0.0, 1.0), (0.0, 1.0), (0.0, 1.0));
+    for (what, z, l_at, l_height) in [
+        ("a line", (0.0, 1.0), 0.25, 0.5),
+        ("a point", (1.0, 2.0), 0.5, 1.0),
+    ] {
+        let two = assembled([low(), brick((1.0, 2.0), (1.0, 2.0), z)]);
+        let out = built(
+            what,
+            op(
+                BooleanOp::Union,
+                &two,
+                &finished(prism::<f64>(L, l_at, l_height)),
+            ),
+        );
+        assert_eq!(out.solids().count(), 1, "{what}");
+        topo::validate_pseudomanifold(&out, out.records(), tol()).unwrap();
+    }
+}
+
+/// **A pair whose rest is not read is refused as unread, not built and not
+/// called a rest**: a round boss whose foot overlaps the plate's top by a
+/// sliver 5e-9 deep, too thin for a point certified
+/// inside both.
+#[test]
+fn a_joined_pair_that_is_not_read_refuses_as_unread() {
+    const PLATE: Outline = &[
+        (0.0, 0.0, 0.0),
+        (4.0, 0.0, 0.0),
+        (4.0, 4.0, 0.0),
+        (0.0, 4.0, 0.0),
+    ];
+    const ROUND: Outline = &[(4.5 - 5e-9, 1.5, 1.0), (4.5 - 5e-9, 2.5, 1.0)];
+    /// From the plate's side round to the boss's.
+    const HOOK: Outline = &[
+        (0.3, -1.0, 0.0),
+        (6.0, -1.0, 0.0),
+        (6.0, 2.2, 0.0),
+        (4.7, 2.2, 0.0),
+        (4.7, 1.8, 0.0),
+        (5.6, 1.8, 0.0),
+        (5.6, -0.6, 0.0),
+        (0.7, -0.6, 0.0),
+        (0.7, 0.3, 0.0),
+        (0.3, 0.3, 0.0),
+    ];
+    let two = assembled([prism(PLATE, 0.0, 1.0), prism(ROUND, 1.0, 1.0)]);
+    let hook = finished(prism::<f64>(HOOK, 0.5, 1.0));
+    let refused = op(BooleanOp::Union, &two, &hook).map(|_| ()).unwrap_err();
+    assert!(
+        matches!(
+            refused,
+            BooleanError::JoinedRestUnread {
+                operand: topo::Operand::A,
+                why: RestUnread::Area(_),
+                ..
+            }
+        ),
+        "{refused:?}"
+    );
+}
+
+/// **A curved pair is not asked about, nor refused as unread**: a pin
+/// through a bored block, joined to it by a clamp round the outside. A
+/// loose pin is sound. One of the bore's own radius rests on its wall, and
+/// that seat is not seen yet
+/// (`work/seal/a-cut-by-a-curved-seat-keeps-its-two-faces-held-apart-by-the-record.md`).
+#[test]
+fn a_pin_clamped_to_its_bored_block_is_not_refused_for_its_curved_pair() {
+    let bar = |x, z| finished(brick::<f64>(x, (0.9, 1.1), z, tol()));
+    let [arm, leg, foot] = [
+        bar((1.0, 3.0), (0.7, 0.9)),
+        bar((2.6, 3.0), (0.1, 0.9)),
+        bar((1.8, 3.0), (0.1, 0.3)),
+    ];
+    let clamp = built("the clamp", op(BooleanOp::Union, &arm, &leg));
+    let clamp = built("the clamp", op(BooleanOp::Union, &clamp, &foot));
+    for (what, radius) in [("loose", 0.3), ("seated", 0.4)] {
+        let pin = cylinder_of_arcs_at(3, radius, Point2::new(1.0, 1.0), -0.5, 1.5, tol());
+        let both = assembled([bored_block_of_arcs(2, 2.0, 0.5, 0.4, tol()), pin]);
+        let out = built(what, op(BooleanOp::Union, &both, &clamp));
+        assert_eq!(out.solids().count(), 1, "{what}");
+        assert_eq!(
+            topo::validate_pseudomanifold(&out, out.records(), tol()).is_ok(),
+            radius < 0.4,
+            "{what}"
+        );
+    }
+}

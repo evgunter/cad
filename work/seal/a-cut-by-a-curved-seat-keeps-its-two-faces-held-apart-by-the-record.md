@@ -99,5 +99,11 @@ not record is not seen by an op that joins its two pieces elsewhere, and neither
 a recorded one. The reading this row's design question asks for (option 2) answers
 both.
 
-*Checked:* a pin in a bush of its own radius, three poses, each joined to a slab,
-refuses `Escalated` before the gate. No wrong body was built.
+**It is live with no hand-made record.** A pin of the bore's own radius stands in a
+bored block, one operand of two solids by the at-rest census. A clamp round the
+outside, clear of the bore, unites the two. The union returns one solid of one shell,
+and `validate_pseudomanifold` refuses it with 9 findings. The row that pins it is
+`a_pin_clamped_to_its_bored_block_is_not_refused_for_its_curved_pair` in
+`crates/sweep/tests/an_op_never_joins_two_pieces_that_rest_on_each_other.rs`, and it
+turns red when the seat is seen. A joiner that crosses the bore's wall refuses
+`Escalated` before the gate.
