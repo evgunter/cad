@@ -819,10 +819,12 @@ fn wide_enough_to_read(width: f64) -> bool {
 /// says**, near the arc's ends, at and beside the joints the skin cuts it
 /// at itself, and anywhere between: the seam starts there on both
 /// sections, both rims stay on the circles, and the body is the uncut
-/// one. Every cut has such walls. The body of one that leaves a wall too
-/// narrow for this tolerance ([`wide_enough_to_read`]) is either the
-/// uncut one or refused at the finish, for how that wall meets its
-/// neighbour and for nothing else.
+/// one. Two kinds of cut may refuse, for what they are too near to. One
+/// within ten times the tolerance of the arc's own end is not told from
+/// it, and has no walls. One whose wall is too narrow for this tolerance
+/// ([`wide_enough_to_read`]) has its walls, and either the uncut body or
+/// a refusal at the finish, for how that wall meets its neighbour and for
+/// nothing else.
 #[test]
 fn a_wide_arc_is_cut_where_the_fraction_says() {
     let sections = [vec![keyhole(5.0)], vec![keyhole(3.0)]];
@@ -859,7 +861,18 @@ fn a_wide_arc_is_cut_where_the_fraction_says() {
             &[0.0, 1.0],
             Tol::witness(),
         );
-        let geometry = geometry.unwrap_or_else(|e| panic!("{f}: {e}"));
+        // The shorter rim of the narrower wall.
+        let width = 3.0 * 270.0f64.to_radians() * f.min(1.0 - f);
+        let geometry = match geometry {
+            Ok(g) => g,
+            Err(SkinError::Match(
+                e @ (MatchError::EndUndecided { .. } | MatchError::EndNotWithin { .. }),
+            )) => {
+                assert!(width < 10.0 * Tol::witness().eps(), "{f}: {e}");
+                continue;
+            }
+            Err(e) => panic!("{f}: {e}"),
+        };
         let angle = (-45.0f64).to_radians() + f * 270.0f64.to_radians();
         for (v, r) in [(0.0, 5.0), (1.0, 3.0)] {
             let p = geometry.walls[0][1].eval(0.0, v);
@@ -881,7 +894,6 @@ fn a_wide_arc_is_cut_where_the_fraction_says() {
                 "{f}: {got} and not {uncut}"
             ),
             Err(LoftError::NotFinished { findings }) => {
-                let width = 3.0 * 270.0f64.to_radians() * f.min(1.0 - f);
                 assert!(!wide_enough_to_read(width), "{f}: {findings:?}");
                 // Past ten times the tolerance the rounding reads as a
                 // crease that turns over between samples.
