@@ -15356,8 +15356,8 @@ fn confirm_edge_face<T: crate::props::AtRestPolicy>(
                 }
                 cells.iter().map(|c| (c.lo.s, c.hi.s)).collect()
             }
-            Ok(OnPlane::Run { on, near }) => {
-                match run_in_plane_face(body, (e, on, near), f, geo, band, errors) {
+            Ok(OnPlane::Run { on, near, rise }) => {
+                match run_in_plane_face(body, (e, on, near, rise), f, geo, band, errors) {
                     Ok(run) => run.into_iter().collect(),
                     Err(refused) => {
                         errors.extend(refused);
@@ -15420,6 +15420,31 @@ fn in_band(errors: &PairFindings, cause: Indeterminate) -> PairFindings {
     refused
 }
 
+/// **Whether a stretch of a line edge on a face's plane, `long`, is shown a
+/// touch at a point**: shorter than the length the band escalates below, no
+/// length that can be told from none. A box's upright edge that stands on the
+/// face has such a stretch, and so has a slant that leaves it at more than a
+/// slight angle. The stretch is read against that length over the edge's whole
+/// `rise` off the plane, and not as a length in band of its own. Where nothing
+/// is shown, the edge is read on.
+///
+/// The answer is "no run" and not a refusal for two reasons. A record so read is
+/// stale, which its reader refuses, and the place where the edge does touch, its
+/// foot or its crossing of a side, is a contact of its own, which the census
+/// reports where no record names it. And the carry asks this of every edge that
+/// may hold a record's image, most of which only touch the face, and refuses
+/// its operation where one is unread.
+fn touch<T: Decide>(rise: T, long: T, band: Band) -> bool {
+    let shortest = band.escalate_width().at::<T>();
+    let short = k_stats::one_sided(
+        CensusRead::RunShort,
+        Margin::of(rise - rise * (long / shortest)),
+        band,
+        "a stretch not shown a touch is read for its length and its place",
+    );
+    short.shows_positive()
+}
+
 /// Where a line edge lies on a plane ([`on_plane`]).
 enum OnPlane<T> {
     /// From end to end.
@@ -15431,6 +15456,8 @@ enum OnPlane<T> {
         /// The lengths it goes on to, either way: to where it is decided off
         /// the plane, or to its end.
         near: (T, T),
+        /// How far it rises along its whole length.
+        rise: T,
     },
     /// At no length of it.
     Nowhere,
@@ -15442,20 +15469,8 @@ enum OnPlane<T> {
 /// run whose offsets the zero holds. An end in band refuses, so past such a
 /// run the edge goes on until it is decided off the plane.
 ///
-/// **An edge whose stretch on the plane is shown shorter than the length the
-/// band escalates below lies on it at no length that can be told from none**,
-/// a touch at a point: a box's upright edge standing on the face, or a slant
-/// that leaves it at more than a slight angle. The stretch rises by what the
-/// edge has within the zero, and that rise is read against the whole edge's,
-/// over the whole edge's length. In band of this the edge is read on.
-///
-/// Such a stretch is a length in band, and it answers "nowhere" and not a
-/// refusal for two reasons. A record so read is stale, which its reader
-/// refuses, and the place where the edge does touch, its foot or its crossing
-/// of a side, is a contact of its own, which the census reports where no
-/// record names it. And the carry asks this of every edge
-/// that may hold a record's image, most of which only touch the face, and
-/// refuses its operation where one is unread.
+/// An edge whose stretch on the plane is a touch at a point ([`touch`]) lies on
+/// it nowhere.
 ///
 /// # Errors
 ///
@@ -15467,17 +15482,12 @@ fn on_plane<T: Decide>(
 ) -> Result<OnPlane<T>, Indeterminate> {
     let off = [e.p0, e.p1].map(|p| geom::plane_offset(f.origin, f.normal, p));
     let zero: T = band.zero_width().at();
-    let escalate = band.escalate_width().at::<T>();
     // How much of the edge's rise is within the zero.
     let [low, high] = [off[0].min(off[1]), off[0].max(off[1])];
     let within = (high.min(zero) - low.max(-zero)).max(T::zero());
-    let touch = k_stats::one_sided(
-        CensusRead::RunShort,
-        Margin::of((high - low) - e.len * (within / escalate)),
-        band,
-        "an edge not shown to touch at a point is read at its ends and over its run",
-    );
-    if touch.shows_positive() {
+    let rise = high - low;
+    // Of an edge along the plane this is no number, and it shows nothing.
+    if touch(rise, e.len * (within / rise), band) {
         return Ok(OnPlane::Nowhere);
     }
     let mut sides = [Sign::Zero; 2];
@@ -15487,7 +15497,7 @@ fn on_plane<T: Decide>(
             .map_err(|cause| cause.erased())?;
     }
     // A zero past the band, so that the offset there is decided.
-    let clear = escalate + zero;
+    let clear = band.escalate_width().at::<T>() + zero;
     // Where the offset reaches `width` on `side`.
     let at = |side, width: T| {
         let level = if side == Sign::Negative {
@@ -15516,6 +15526,7 @@ fn on_plane<T: Decide>(
     Ok(OnPlane::Run {
         on: (start(zero), stop(zero)),
         near: (start(clear), stop(clear)),
+        rise,
     })
 }
 
@@ -15557,7 +15568,7 @@ impl Answer for HeldRun {
 /// whether the edge goes in.
 fn run_in_plane_face<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
-    (e, on, near): (&EdgeGeo<T>, (T, T), (T, T)),
+    (e, on, near, rise): (&EdgeGeo<T>, (T, T), (T, T), T),
     f: &FaceGeo<T>,
     geo: &Geo<T>,
     band: Band,
@@ -15583,6 +15594,9 @@ fn run_in_plane_face<T: geom_brep::ScalarLanes>(
     let read = k_stats::read_in_turn_with(CensusRead::HeldRun, cuts.windows(2), |pair, _| {
         let run = (pair[0].s.max(on.0), pair[1].s.min(on.1));
         let held = || {
+            if touch(rise, run.1 - run.0, band) {
+                return Ok(false);
+            }
             let length = decide(CensusRead::SpanGap, Margin::of(run.1 - run.0), band)
                 .map_err(|cause| in_band(errors, cause.erased()))?;
             if length == Sign::Positive {
