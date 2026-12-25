@@ -283,6 +283,7 @@ fn zz_probe_glue() {
     let tol = Tol::witness();
     let band = Band::linear(tol).unwrap();
     let chart = looped_chart();
+    let none = crate::boolean::Glue::none();
     let rect = crate::spline_region::rows::rect;
     let mk = |u, v| {
         let mut b = crate::Body::<f64>::new();
@@ -302,7 +303,7 @@ fn zz_probe_glue() {
         ("away", &away),
     ] {
         let s = crate::census::one_carrier::stand((&a, fa), (b, *fb), band);
-        let g = crate::boolean::glue::decided_glue(&a, b, &crate::boolean::Glue::none(), band);
+        let g = crate::boolean::glue::decided_glue(&a, b, &none, band);
         println!(
             "ZZ {what}: {s:?} glued {:?}",
             g.map(|g| g
