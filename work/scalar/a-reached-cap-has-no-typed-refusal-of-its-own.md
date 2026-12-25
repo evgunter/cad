@@ -507,7 +507,10 @@ Not settled:
 - `spline_trim`'s `CHART_RUNGS`, `AREA_PIECES`, `TILE_READS` and the
   `take(COPIES + 3)` of `Tiling::of`: a larger cap can turn an answer into a
   refusal (`validate.rs` check 6 reads `if let Ok(side)`, so a spent ladder
-  exempts the face), and a tile is dropped with no word.
+  exempts the face), and a tile is dropped with no word. (Gone, 2026-12-25:
+  the side is read at a point, by none of the four, and the one cap of that
+  reading, `spline_trim::side`'s `PIECES`, refuses as
+  `SplineSideWhy::RanOut`.)
 - **`ALIAS_DEPTH` and `ENCLOSE_DEPTH` of the symbolic tier**, marked
   `unsettled`: whether more can lose a proof of the drive's is not known. The
   symbolic question (`sym/question.rs`) reads neither, since the rules that they

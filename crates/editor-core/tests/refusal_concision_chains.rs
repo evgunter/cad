@@ -712,7 +712,7 @@ test_utils::f6_variants! {
         Expr, Profile, RepeatedProfile, ProfileReplay, ProfileLaneReplay, Trace, Extrude, Revolve, Tube, Split, ContactCarry, Blend,
         Boolean, Transform, Mirror, Motion, Skin, Loft, PathSweep, MissingInput, UnresolvedRead, AxisPiece, LoftStrut, SelectResolve,
         ToleranceConflict, ParamBox, Seed, RecordRefused, RecordMispaired, WrongOperand, EmptyOperand,
-        NotFinished, PastSessionBox, UnfinishedLeaf, MemberOutOfRange, MemberRefused, TwoBinders,
+        NotFinished, PastSessionBox, UnfinishedLeaf, MemberOutOfRange, MemberLeftOut, MemberRefused, TwoBinders,
         YieldsNothing,
         IndexCount, IndexCountOutOfRange, NoSuchPiece, PieceShape,
         DegenerateDirection, NonFiniteDirection, UnderflowedDirection, Band, MissingSlot,
@@ -876,7 +876,7 @@ mod kernel {
             UnderflowedDirection, ArcViaCollinear, DegenerateArcChord,
             ArcCenterNotEquidistant, DegenerateArcCenter,
             NonpositiveStretchFactor, DegenerateStretch, StretchEndOffEllipse, StretchNearCircle,
-            DegenerateEllipseChord, ArcMissesAuthoredPoint,
+            DegenerateEllipseChord, ClosesWithNothingDrawn, ArcMissesAuthoredPoint,
             ArcMissBelowSceneResolution, FarEndAnchorWithoutFillet,
             Escalated, Band, Structure, UnderdeterminedLeg, OverdeterminedJunction, ScheduleDisagrees, Deferred,
         ];
@@ -1308,6 +1308,7 @@ fn forward(kind: &NodeErrorKind) -> Forward {
         | NodeErrorKind::EmptyOperand { .. }
         | NodeErrorKind::ContactCarry { .. }
         | NodeErrorKind::MemberOutOfRange { .. }
+        | NodeErrorKind::MemberLeftOut { .. }
         | NodeErrorKind::TwoBinders { .. }
         | NodeErrorKind::YieldsNothing { .. }
         | NodeErrorKind::NoSuchPiece { .. }
@@ -1981,6 +1982,14 @@ fn own_arms() -> Vec<(String, NodeErrorKind)> {
             NodeErrorKind::MemberOutOfRange {
                 input: RecipeNodeId::new(0, tagged(3)),
                 at: vec![7, 2],
+            },
+        ),
+        row(
+            "MemberLeftOut",
+            NodeErrorKind::MemberLeftOut {
+                input: RecipeNodeId::new(0, tagged(3)),
+                at: vec![7, 2],
+                fault: editor_core::LeftOutFault::NoSuchMember,
             },
         ),
         row(
@@ -5391,6 +5400,7 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
             "DegenerateEllipseChord",
             P::DegenerateEllipseChord { chord: l(1e-12) },
         ),
+        ("ClosesWithNothingDrawn", P::ClosesWithNothingDrawn),
         (
             "ArcMissesAuthoredPoint",
             P::ArcMissesAuthoredPoint {
@@ -5398,7 +5408,7 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
                     step: 1,
                     role: profile::PieceRole::Leg,
                 },
-                verb: profile::Verb::TangentArcTo,
+                verb: profile::Verb::ArcTo,
                 read: profile::ArcRead::Landing,
                 point: Point2::new(-2.7, 2.7e-4),
                 miss: l(3.4e-8),
@@ -6160,6 +6170,10 @@ fn editor_payloads() -> Vec<(String, NodeErrorKind)> {
                     face: topo::FaceKey::default(),
                 },
             },
+        ),
+        (
+            "LostRegionsUnread",
+            NamingError::LostRegionsUnread(topo::OverlapRefusal::OppositeSenses),
         ),
         (
             "WayInZeroBand",
