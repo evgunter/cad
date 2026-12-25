@@ -2110,8 +2110,9 @@ impl OuterRule<'_> {
     /// own; on weights that vary along `v`; on a chord that rises by more;
     /// and where the series refuses or a box of `f` does. Beside the answer,
     /// the work that finding it took, spent either way: a span's rows at a
-    /// piece of the round's rule, which they take less than (measured in
-    /// release, bidegrees (1, 1) to (9, 3)), and the panels of its series.
+    /// piece of the round's rule, near which they come (a third to 1.6 of
+    /// it, measured in release, bidegrees (1, 1) to (9, 3)), and the panels of
+    /// its series.
     fn along(
         &self,
         (kv_u, kv_v): (&KnotVector, &KnotVector),
