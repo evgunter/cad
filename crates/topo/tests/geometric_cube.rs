@@ -544,6 +544,7 @@ fn every_structural_door_judges_orientation_at_any_scalar() {
         // Raw door: the measured body is an inside-out cube at a dual, read beside tier 3's refusal of it (NegativeVolume).
         topo::test_support::measure_unvalidated_structural(&d_inverted, tol)
             .expect("the closed form computes a volume at a dual")
+            .closed
             .volume
             .value
             < 0.0,
