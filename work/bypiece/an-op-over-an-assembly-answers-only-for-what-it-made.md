@@ -5,7 +5,7 @@ title: After an op over an assembly, cells carried unchanged between two pieces 
 status: open
 opened: 2026-11-18
 priority: P1
-cost: H
+cost: M
 refs: [the-at-rest-gate-certifies-embedding, a-cut-distributed-over-a-seat-re-decides-the-seat-and-reports-its-split-tool, the-editors-distribution-over-a-seat-retires-for-the-kernels-whole-body-boolean, a-cut-of-a-nested-assemble-piece-reads-its-own-records-not-its-census]
 ---
 
