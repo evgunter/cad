@@ -555,18 +555,18 @@ pub(super) fn edge_on_tangent_line<T: geom_brep::ScalarLanes>(
     band: Band,
     errors: &mut Vec<ValidationError>,
 ) -> Option<Read> {
-    use crate::tangent_line::{LocusMeetings, span_on_locus};
+    use crate::tangent_line::{LocusMeetings, span_on_locus, window};
     let line = crate::tangent_line::at_rest(body, [wall, face], band)?;
     let surface = body.face(face)?.surface().ok()?;
     let span = curved::span_of(body, edge, band, &mut Vec::new())?;
-    let at = (body, body.proven_edge(edge));
-    let met = span_on_locus(&span.span(), at, &line, band).unwrap_or_else(|fault| {
+    let on = (&line, window(&line, body, body.proven_edge(edge)));
+    let met = span_on_locus(&span.span(), on, band).unwrap_or_else(|fault| {
         super::census_fault(
             format_args!("{edge:?} against the line {wall:?} and {face:?} are tangent along"),
             fault.what,
         )
     });
-    let LocusMeetings::Points { inside, at_an_end } = met else {
+    let LocusMeetings::Points { inside, ends } = met else {
         return None;
     };
     let mut unread = Vec::new();
@@ -578,7 +578,7 @@ pub(super) fn edge_on_tangent_line<T: geom_brep::ScalarLanes>(
         })
         .collect();
     if reads.is_empty() {
-        return at_an_end.then_some(Read::Stale);
+        return (!ends.is_empty()).then_some(Read::Stale);
     }
     if reads.contains(&Some(true)) {
         return Some(Read::Met);

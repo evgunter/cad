@@ -5001,3 +5001,22 @@ its fixes read by the orchestrator).
 - **"In step" is a claim about the shapes that were timed.** The review timed one
   family of thousands, which nobody had, and it was still a square. The title's
   claim was narrowed and the rest has a row.
+
+**2026-12-25 06:04Z. A union's counting is in every reader's symbolic record** (PR 10874,
+one full review and a second read by a fresh reviewer, its fixes read by the
+orchestrator).
+
+- **A kept result has one door that gives a reader both halves of what it
+  left**, the log and the symbolic record, so no caller has the second to
+  remember. A door that serves, and one that only reads, are two names.
+- **The first reader is a reader like any other.** Whatever a result leaves is
+  made in a scope that leaves its asker nothing, and then entered. Comparing the
+  readers with one another cannot see a door that enters nothing in any of
+  them, so the counts are pinned as well.
+- **A table against the branch's own earlier state hid that the counts rose.**
+  The review held it against main. A before-and-after is of main.
+- **Work kept behind a lock can wait for itself.** A gate's run maps over a
+  thread pool, and the pool can hand the waiting thread a reader of the same
+  gate. The second reviewer hung it by the schedule, where the comment said that
+  it could not happen. Derive outside the lock, and let two first readers each
+  run it.
