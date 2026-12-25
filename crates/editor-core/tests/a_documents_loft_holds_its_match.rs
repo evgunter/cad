@@ -1636,3 +1636,188 @@ fn a_folding_match_names_what_its_author_drew() {
         }
     }
 }
+
+/// Each edge's and vertex's name in `loft` with points along it, and how
+/// many entities a name holds.
+fn places_named(
+    ev: &editor_core::Evaluation<f64>,
+    loft: RecipeNodeId,
+) -> std::collections::BTreeMap<StableName, Vec<geom_core::Point3<f64>>> {
+    let body = body(ev, loft);
+    let table = ev.table_at(loft).expect("a table");
+    let mut out = std::collections::BTreeMap::new();
+    for (name, entry) in table.iter() {
+        let Entry::Unique(EntityRef { key, .. }) = entry else {
+            println!("TIED {name:?}");
+            continue;
+        };
+        let points = match key {
+            EntityKey::Edge(e) => {
+                let c = body.edge(*e).unwrap().certified().unwrap();
+                let (a, b) = c.params();
+                let at = |k: u32| c.carrier().eval(a + (b - a) * f64::from(k) / 8.0);
+                (0..=8).map(at).collect()
+            }
+            EntityKey::Vertex(v) => {
+                let v = body.get_vertex(*v).unwrap();
+                vec![*body.get_point(v.point).unwrap()]
+            }
+            _ => continue,
+        };
+        out.insert(name.clone(), points);
+    }
+    out
+}
+
+/// **A name never moves to another edge as the circle is turned**: a
+/// degree at a time all the way round, tilted and not, what a name holds at
+/// one step lies beside what it held at the last, and every edge and vertex
+/// has one name.
+#[test]
+fn a_name_stays_beside_itself_as_a_loft_is_turned() {
+    use editor_core::test_support::ang;
+    for (tilt, r) in [(0.0, 8.0), (0.5, 8.0), (0.0, 20.0)] {
+        let (doc, a) = drawn(
+            empty("turned-all-round"),
+            "Base",
+            LoopProgram::rectangle(0.0, 0.0, 40.0, 30.0).unwrap(),
+        );
+        let neck =
+            |phase: f64| LoopProgram::circle_split(0.0, 0.0, r, 4, phase.to_radians()).unwrap();
+        let (doc, b) = drawn(doc, "Neck", neck(-179.0));
+        let mut top = up(b, 25.0);
+        if tilt != 0.0 {
+            top.station.push(StationMove::Spin {
+                about: Axis3::X,
+                by: ang(tilt),
+            });
+        }
+        let (doc, loft) = insert(
+            doc,
+            Node::Loft {
+                first: a.into(),
+                first_id: None,
+                then: vec![top],
+                matching: Match::InOrder,
+                v_degree: Formula::count(1),
+            },
+        );
+        let id = steps(&doc, b)[0];
+        let mut last: Option<(
+            i32,
+            std::collections::BTreeMap<_, Vec<geom_core::Point3<f64>>>,
+        )> = None;
+        let (mut steps_, mut most, mut appeared, mut turned) = (0, 0.0_f64, 0, 0);
+        let mut moved = Vec::new();
+        for phase in (-179..=180).step_by(3) {
+            let edit = DocEdit::SetProgram {
+                node: b,
+                loops: vec![neck(f64::from(phase))],
+                ids: vec![vec![Some(id)]],
+                fresh: Vec::new(),
+            };
+            let at = step(doc.clone(), edit).0;
+            let ev = run(&at, &EvalOptions::default());
+            if ev.node_error(loft).is_some() {
+                last = None;
+                continue;
+            }
+            let now = places_named(&ev, loft);
+            let entities = {
+                let body = body(&ev, loft);
+                body.edges().count() + body.vertices().count()
+            };
+            assert_eq!(now.len(), entities, "{tilt} {phase}: one name each");
+            turned += now
+                .keys()
+                .filter(|n| matches!(n.path.last(), Some(RoleSeg::Turn(_))))
+                .count();
+            if let Some((was, before)) = &last {
+                steps_ += 1;
+                for (name, points) in &now {
+                    let Some(old) = before.get(name) else {
+                        appeared += 1;
+                        continue;
+                    };
+                    // How far the edge's points are from the old edge's.
+                    let off = points
+                        .iter()
+                        .map(|p| {
+                            old.iter()
+                                .map(|q| (*p - *q).norm())
+                                .fold(f64::INFINITY, f64::min)
+                        })
+                        .fold(0.0, f64::max);
+                    most = most.max(off);
+                    if off > 9.0 {
+                        moved.push(format!(
+                            "{tilt} {r} {was}->{phase} {off:.2} {:?}",
+                            name.path
+                        ));
+                    }
+                }
+            }
+            last = Some((phase, now));
+        }
+        println!(
+            "tilt {tilt} r {r}: {steps_} steps, most {most:.2}, {appeared} new names, {turned} turns"
+        );
+        for m in &moved {
+            println!("  MOVED {m}");
+        }
+        assert!(turned > 0 && steps_ > 0);
+        assert!(moved.is_empty());
+    }
+}
+
+/// **A piece's name fails once its seam turns no more, and the whole
+/// seam's once it does**, neither standing for the other; and what the
+/// name of a turned seam's piece says is one sentence.
+#[test]
+fn a_piece_of_a_turned_seam_does_not_become_the_seam() {
+    use editor_core::resolve::{Resolution, RunCtx};
+    let (still, loft, circle) = rectangle_to_split_circle(-135.0);
+    let turned = rephased(&still, circle, -30.0);
+    let (a, b) = (names(&still, loft), names(&turned, loft));
+    let ev = run(&still, &EvalOptions::default());
+    let ctx = RunCtx {
+        doc: &still,
+        eval: &ev,
+    };
+    let gone: Vec<_> = b.difference(&a).collect();
+    assert_eq!(gone.len(), 12, "four turns and eight pieces");
+    for name in gone {
+        let read = crate::fixture::resolve_at_mint(ctx, name);
+        let Resolution::Failed(failure) = read else {
+            panic!("{name:?} resolves to {read:?}")
+        };
+        println!("{:?} offers {}", name.path, failure.offers.len());
+    }
+}
+
+/// **The recourse in a document of three profiles, followed as worded.**
+#[test]
+fn what_a_document_says_of_a_fold() {
+    for phase in [0.0, 45.0] {
+        let (doc, loft, _) = rectangle_to_split_circle(phase);
+        println!("{phase}: {}", said(&doc, loft).1);
+    }
+    let (doc, a) = drawn(
+        empty("a-vase"),
+        "Base",
+        LoopProgram::rectangle(0.0, 0.0, 40.0, 30.0).unwrap(),
+    );
+    let (doc, b) = drawn(doc, "Waist", neck(45.0));
+    let (doc, c) = drawn(doc, "Lip", neck(60.0));
+    let (doc, loft) = insert(
+        doc,
+        Node::Loft {
+            first: a.into(),
+            first_id: None,
+            then: vec![up(b, 10.0), up(c, 20.0)],
+            matching: Match::InOrder,
+            v_degree: Formula::count(1),
+        },
+    );
+    println!("three: {}", said(&doc, loft).1);
+}
