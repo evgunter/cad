@@ -438,8 +438,6 @@ geom_core::decisions! {
         VolumeExact,
         /// A lone ring's vertex stands off the outer loop's.
         RingVertexGap,
-        /// A lone ring stands off the outer loop's edges.
-        RingLocusGap,
         /// Which side of a segment a ring's point is on.
         RingSegmentSide,
         /// Two circles stand apart.
@@ -12046,6 +12044,16 @@ pub(crate) enum RingOuterVerdict {
 }
 
 impl RingOuterVerdict {
+    /// Whether a point is on an edge's carrier, refused: the band's
+    /// escalation, or a reading that did not run.
+    fn of_carrier(refusal: geom::CarrierRefusal) -> Self {
+        let on = format_args!("a point against the carrier of an edge");
+        match crate::census::meeting_unread(refusal.into(), on) {
+            Ok(why) => Self::Unread(why),
+            Err(source) => Self::Escalated(source),
+        }
+    }
+
     /// Check 9's refusal of `ring` against `face`'s outer loop; `None` on
     /// disjoint loops alone.
     fn against_outer(self, face: FaceKey, ring: LoopKey) -> Option<ValidationError> {
@@ -12306,7 +12314,7 @@ fn strokes_contact<T: geom::StoresFoot>(
                             }
                         }));
                     }
-                    Err(source) => return Some(RingOuterVerdict::Escalated(source)),
+                    Err(unsure) => return Some(unsure),
                 }
             }
         }
@@ -12359,17 +12367,16 @@ fn strokes_contact<T: geom::StoresFoot>(
             let mut locus_unsure = None;
             let mut off_locus = false;
             for &p in &samples {
-                let Some(gap) = locus_gap(ogeom.carrier(), p) else {
-                    off_locus = true;
-                    break;
-                };
-                match decide(AtRestRead::RingLocusGap, Margin::of(gap), band) {
-                    Ok(Sign::Zero) => {}
-                    Ok(Sign::Positive | Sign::Negative) => {
+                match ogeom.carrier().on_carrier(p, ogeom.sample_param(4), band) {
+                    Ok(geom::OnCarrier::On { .. }) => {}
+                    Ok(geom::OnCarrier::Off) => {
                         off_locus = true;
                         break;
                     }
-                    Err(source) => locus_unsure = locus_unsure.or(Some(source.erased())),
+                    Err(refusal) => {
+                        locus_unsure =
+                            locus_unsure.or_else(|| Some(RingOuterVerdict::of_carrier(refusal)));
+                    }
                 }
             }
             if off_locus {
@@ -12387,8 +12394,11 @@ fn strokes_contact<T: geom::StoresFoot>(
             if !inside && trim_unsure.is_none() {
                 continue;
             }
-            if let Some(source) = locus_unsure.or(if inside { None } else { trim_unsure }) {
-                return Some(RingOuterVerdict::Escalated(source));
+            let trim_unsure = trim_unsure.filter(|_| !inside);
+            if let Some(unsure) =
+                locus_unsure.or_else(|| trim_unsure.map(RingOuterVerdict::Escalated))
+            {
+                return Some(unsure);
             }
             return Some(RingOuterVerdict::Contact(RingContact::Edge {
                 ring_edge: redge,
@@ -12403,7 +12413,8 @@ fn strokes_contact<T: geom::StoresFoot>(
 /// point `p` of the OTHER loop stands on that edge's interior, `None`
 /// if it does not — or if the edge is on a carrier with no closed form
 /// here, arm 6's or the residue. Two gates, decided together:
-/// `p`'s gap to the edge's locus, and the trim ([`edge_trim`]:
+/// whether `p` is on the edge's carrier ([`geom::Curve3::on_carrier`]),
+/// and the trim ([`edge_trim`]:
 /// strictly between a line's ends, or inside an arc's [`window`]). An
 /// end of the edge counts as inside
 /// an arc's trim because arm 1 has already reported a vertex standing
@@ -12413,11 +12424,11 @@ fn vertex_on_edge_interior<T: geom::StoresFoot>(
     he: HalfEdgeKey,
     p: geom_core::Point3<T>,
     band: Band,
-) -> Result<Option<EdgeKey>, Indeterminate> {
+) -> Result<Option<EdgeKey>, RingOuterVerdict> {
     let Some((edge, segment)) = meet_segment(body, he) else {
         return Ok(None);
     };
-    let Some(gap) = certified_carrier(body, edge).and_then(|g| locus_gap(g.carrier(), p)) else {
+    let Some(geom) = certified_carrier(body, edge) else {
         return Ok(None);
     };
     // Two gates, and a definite miss on EITHER clears the pair: a
@@ -12425,12 +12436,12 @@ fn vertex_on_edge_interior<T: geom::StoresFoot>(
     // definitely past the trim is nowhere on it either, however close
     // it stands to the circle or the line the edge is cut from. Only a
     // pair neither gate clears can escalate.
-    match decide(AtRestRead::RingLocusGap, Margin::of(gap), band) {
-        Ok(Sign::Positive | Sign::Negative) => Ok(None),
+    match geom.carrier().on_carrier(p, geom.sample_param(4), band) {
+        Ok(geom::OnCarrier::Off) => Ok(None),
         on_locus => match (on_locus, edge_trim(segment, p, band)) {
             (_, Window::Out) => Ok(None),
-            (Err(source), _) => Err(source.erased()),
-            (_, Window::Unsure(source)) => Err(source),
+            (Err(refusal), _) => Err(RingOuterVerdict::of_carrier(refusal)),
+            (_, Window::Unsure(source)) => Err(RingOuterVerdict::Escalated(source)),
             (Ok(_), Window::In) => Ok(Some(edge)),
         },
     }
@@ -12448,7 +12459,7 @@ fn edge_trim<T: geom::StoresFoot>(
     band: Band,
 ) -> Window {
     match segment {
-        MeetSegment::Line { a, b } => match decide(
+        MeetSegment::Line { a, b, .. } => match decide(
             AtRestRead::RingSegmentSide,
             Margin::of((p - a).dot(p - b) / (b - a).norm()),
             band,
@@ -12774,7 +12785,7 @@ fn circle_pair<T: Decide>(
 }
 
 /// One edge as check 9's arm 5 reads it: a `Line` by its two end
-/// points, a `Circle` by its carrier and parameter window.
+/// points and its direction, a `Circle` by its carrier and parameter window.
 #[derive(Clone, Copy)]
 enum MeetSegment<T: Real> {
     /// A straight edge from `a` to `b`.
@@ -12783,6 +12794,8 @@ enum MeetSegment<T: Real> {
         a: geom_core::Point3<T>,
         /// The other end.
         b: geom_core::Point3<T>,
+        /// The way it runs from `a` to `b` ([`crate::straight_edge`]).
+        dir: UnitVec3<T>,
     },
     /// An arc of a circle, over `[t0, t1]` of its carrier.
     Arc {
@@ -12804,7 +12817,8 @@ fn meet_segment<T: Real>(body: &Body<T>, he: HalfEdgeKey) -> Option<(EdgeKey, Me
     let segment = match *geom.carrier() {
         geom::Curve3::Line(_) => {
             let (a, b) = edge_endpoints(body, he)?;
-            MeetSegment::Line { a, b }
+            let dir = crate::straight_edge::heading(body, he)?;
+            MeetSegment::Line { a, b, dir }
         }
         geom::Curve3::Circle(circle) => {
             let (t0, t1) = geom.params();
@@ -12857,13 +12871,21 @@ fn segments_meet<T: geom::StoresFoot>(
     band: Band,
 ) -> EdgePair {
     match (first, second) {
-        (MeetSegment::Line { a: a0, b: a1 }, MeetSegment::Line { a: b0, b: b1 }) => {
-            lines_meet(a0, a1, b0, b1, normal, band)
-        }
-        (MeetSegment::Line { a, b }, arc @ MeetSegment::Arc { circle, .. })
-        | (arc @ MeetSegment::Arc { circle, .. }, MeetSegment::Line { a, b }) => {
+        (
+            MeetSegment::Line {
+                a: a0,
+                b: a1,
+                dir: ea,
+            },
+            MeetSegment::Line {
+                a: b0,
+                b: b1,
+                dir: eb,
+            },
+        ) => lines_meet((a0, a1, ea), (b0, b1, eb), normal, band),
+        (MeetSegment::Line { a, b, dir: e }, arc @ MeetSegment::Arc { circle, .. })
+        | (arc @ MeetSegment::Arc { circle, .. }, MeetSegment::Line { a, b, dir: e }) => {
             let (center, radius) = (arc_centre(&circle), circle.radius_size());
-            let e = UnitVec3::squared(b - a);
             // The foot of the centre on the line, and the half-chord
             // either side of it.
             let foot = geom::Line { origin: a, dir: e }.foot(center);
@@ -12902,7 +12924,7 @@ fn segments_meet<T: geom::StoresFoot>(
             meet_at(
                 existence,
                 &candidates,
-                MeetSegment::Line { a, b },
+                MeetSegment::Line { a, b, dir: e },
                 arc,
                 band,
             )
@@ -12986,9 +13008,12 @@ fn gaps_apart<T: Decide>(
     apart(ea, a, b) || apart(eb, b, a)
 }
 
-/// Two straight edges `[a0, a1]` and `[b0, b1]` in one plane. First the
-/// gap between their projections on either one's axis ([`gaps_apart`],
-/// [`geom_core::one_line`]): projections apart past the band hold every
+/// A straight edge's two ends and the way it runs from the first.
+type Side<T> = (geom_core::Point3<T>, geom_core::Point3<T>, UnitVec3<T>);
+
+/// Two straight edges `[a0, a1]` and `[b0, b1]` in one plane, along `ea` and
+/// `eb`. First the gap between their projections on either one's axis
+/// ([`gaps_apart`], [`geom_core::one_line`]): projections apart past the band hold every
 /// pair of points apart by as much, whatever the ends' sides would read.
 /// The four points are the body's stored vertex positions
 /// ([`edge_endpoints`]). Then the four
@@ -13003,15 +13028,12 @@ fn gaps_apart<T: Decide>(
 /// the other segment, by its side or by its span, and two segments
 /// that do not cross are as far apart as their nearest end: apart.
 fn lines_meet<T: Decide>(
-    a0: geom_core::Point3<T>,
-    a1: geom_core::Point3<T>,
-    b0: geom_core::Point3<T>,
-    b1: geom_core::Point3<T>,
+    (a0, a1, ea): Side<T>,
+    (b0, b1, eb): Side<T>,
     normal: geom_core::Vec3<T>,
     band: Band,
 ) -> EdgePair {
-    let ea = (a1 - a0).normalize();
-    let eb = (b1 - b0).normalize();
+    let (ea, eb) = (ea.get(), eb.get());
     if gaps_apart((ea, (a0, a1)), (eb, (b0, b1)), band) {
         return EdgePair::Apart;
     }
@@ -13144,13 +13166,9 @@ fn window<T: geom::StoresFoot>(
     band: Band,
 ) -> Window {
     match segment {
-        MeetSegment::Line { a, b } => {
+        MeetSegment::Line { a, b, dir } => {
             let len = (b - a).norm();
-            let s0 = geom::Line {
-                origin: a,
-                dir: UnitVec3::squared(b - a),
-            }
-            .param(p);
+            let s0 = geom::Line { origin: a, dir }.param(p);
             let spans = [
                 decide(AtRestRead::RingMeetSpan, Margin::of(s0), band),
                 decide(AtRestRead::RingMeetSpan, Margin::of(len - s0), band),
@@ -13381,33 +13399,6 @@ fn certified_carrier<T: Real>(body: &Body<T>, edge: EdgeKey) -> Option<&geom_bre
     body.get_edge(edge)
         .and_then(|e| body.get_curve_geom(e.curve))
         .and_then(CurveGeom::certified)
-}
-
-/// The distance from `p` to a carrier's INFINITE locus, in closed
-/// form and without a single comparison. `None` for a kind this
-/// inversion does not implement: arm 6's ([`spans_meet`]) or the residue.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-)]
-fn locus_gap<T: Real>(carrier: &geom::Curve3<T>, p: geom_core::Point3<T>) -> Option<T> {
-    match carrier {
-        geom::Curve3::Line(line) => Some(line.distance(p)),
-        // The distance from a point to a full circle: the in-plane
-        // radial defect and the out-of-plane offset, in quadrature.
-        geom::Curve3::Circle(circle) => {
-            let (center, axis) = (circle.frame().origin(), circle.axis_unit());
-            let radius = circle.radius();
-            let (along, rho) = geom::Line {
-                origin: center,
-                dir: axis,
-            }
-            .height_and_distance(p);
-            let radial = rho - radius;
-            Some((radial.powi(2) + along.powi(2)).sqrt())
-        }
-        _ => None,
-    }
 }
 
 /// A loop's half-edge cycle, or `None` for an empty loop (which bounds
@@ -15247,6 +15238,17 @@ mod tests {
     use crate::seqgen;
     use crate::test_support_fixtures::{declined_cube, plane_every_face, plant_ring_face};
 
+    /// The straight edge from `a` to `b`, along its chord.
+    fn segment(a: Point3<f64>, b: Point3<f64>) -> Side<f64> {
+        (a, b, UnitVec3::squared(b - a))
+    }
+
+    /// The same, as arm 5 reads it.
+    fn straight(a: Point3<f64>, b: Point3<f64>) -> MeetSegment<f64> {
+        let (a, b, dir) = segment(a, b);
+        MeetSegment::Line { a, b, dir }
+    }
+
     /// **Collinear spans read their gap as it is, across the box.** Two
     /// collinear spans 900 m long on `x̂` at ε = 10⁻¹², the second starting
     /// past the first's end by `gap`, every point exact: the overlap
@@ -15259,7 +15261,12 @@ mod tests {
         let at = |t: f64| Point3::new(t - 900.0, 450.0, 0.0);
         let n = geom_core::Vec3::new(0.0, 0.0, 1.0);
         for (gap, want) in [(1.2e-11, "apart"), (5e-12, "unsure"), (0.0, "meeting")] {
-            let got = lines_meet(at(0.0), at(900.0), at(900.0 + gap), at(1800.0), n, band);
+            let got = lines_meet(
+                segment(at(0.0), at(900.0)),
+                segment(at(900.0 + gap), at(1800.0)),
+                n,
+                band,
+            );
             let read = match got {
                 EdgePair::Apart => "apart",
                 EdgePair::Meet => "meeting",
@@ -15289,8 +15296,14 @@ mod tests {
             Point3::new(9.0 + g, 1.0, 0.0),
         );
         for (order, got) in [
-            ("a first", lines_meet(a0, a1, b0, b1, n, band)),
-            ("b first", lines_meet(b0, b1, a0, a1, n, band)),
+            (
+                "a first",
+                lines_meet(segment(a0, a1), segment(b0, b1), n, band),
+            ),
+            (
+                "b first",
+                lines_meet(segment(b0, b1), segment(a0, a1), n, band),
+            ),
         ] {
             assert!(
                 matches!(got, EdgePair::Unsure(_)),
@@ -20234,6 +20247,67 @@ mod tests {
         loop_own_contact(&body, r#loop, &|e| moved.contains(&e), band)
     }
 
+    /// **An edge in band of running along another is no contact and no
+    /// clearance**: a notch whose floor runs beside the opposite side, well
+    /// inside its trim, `gap` zeros off. The two are one locus within the
+    /// zero, apart past the band, and between them refuse on whether a
+    /// point is on the edge's carrier. Arm 3 is asked alone, of the two
+    /// edges and none of their vertices, which arm 2 would refuse first.
+    #[test]
+    fn an_edge_in_band_of_running_along_another_refuses_on_its_carrier() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let read = |gap: f64| {
+            let d = gap * band.zero();
+            let corners = [
+                (0.0, 0.0),
+                (3.0, 0.0),
+                (3.0, 1.0),
+                (2.0, 1.0),
+                (2.0, d),
+                (1.0, d),
+                (1.0, 1.0),
+                (0.0, 1.0),
+            ]
+            .map(|(x, y)| Point3::new(x, y, 0.0));
+            let (mut body, he) = lamina(&corners, tol);
+            plane_every_face(&mut body, tol);
+            let r#loop = body.get_half_edge(he).unwrap().parent_loop;
+            let side = |i: usize| {
+                let cycle = loop_cycle_of(&body, r#loop).unwrap();
+                let ends = [corners[i], corners[i + 1]];
+                let at = |&he: &HalfEdgeKey| {
+                    let (a, b) = edge_endpoints(&body, he).unwrap();
+                    [[a, b], [b, a]]
+                        .iter()
+                        .any(|run| run.iter().zip(&ends).all(|(p, q)| p.equals_exactly(*q)))
+                };
+                cycle.into_iter().find(at).expect("the side is in the loop")
+            };
+            strokes_contact(&body, (&[], &[side(4)]), (&[], &[side(0)]), band)
+        };
+        for gap in [0.0, 0.5] {
+            let got = read(gap);
+            assert!(
+                matches!(
+                    got,
+                    Some(RingOuterVerdict::Contact(RingContact::Edge { .. }))
+                ),
+                "{gap} zeros off: {got:?}"
+            );
+        }
+        for gap in [2.0, 5.0] {
+            let got = read(gap);
+            assert!(
+                matches!(&got, Some(RingOuterVerdict::Escalated(why))
+                    if why.predicate == Some(geom::CarrierRead::Gap.erased())),
+                "{gap} zeros off: {got:?}"
+            );
+        }
+        let clear = read(20.0);
+        assert!(clear.is_none(), "past the band: {clear:?}");
+    }
+
     /// **A loop that crosses itself is read where either side of the
     /// crossing moved**, and not where neither did.
     #[test]
@@ -21713,9 +21787,8 @@ mod tests {
     fn arm_5_decides_the_branches_the_loop_rows_cannot_reach() {
         let band = Band::linear(Tol::witness()).unwrap();
         let n = geom_core::Vec3::new(0.0, 0.0, 1.0);
-        let line = |a: (f64, f64), b: (f64, f64)| MeetSegment::Line {
-            a: Point3::new(a.0, a.1, 0.0),
-            b: Point3::new(b.0, b.1, 0.0),
+        let line = |a: (f64, f64), b: (f64, f64)| {
+            straight(Point3::new(a.0, a.1, 0.0), Point3::new(b.0, b.1, 0.0))
         };
         for (name, second, meets) in [
             ("collinear overlap", line((2.0, 0.0), (5.0, 0.0)), true),
@@ -21781,14 +21854,8 @@ mod tests {
     fn two_segments_on_one_line_far_apart_along_it_are_apart() {
         let band = Band::new(1e-12, 1e-11).unwrap();
         let n = geom_core::Vec3::new(0.0, 0.0, 1.0);
-        let a = MeetSegment::Line {
-            a: Point3::new(0.0, 0.0, 0.0),
-            b: Point3::new(1.0, 0.0, 0.0),
-        };
-        let b = MeetSegment::Line {
-            a: Point3::new(3.0, 5e-12, 0.0),
-            b: Point3::new(4.0, 5e-12, 0.0),
-        };
+        let a = straight(Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0));
+        let b = straight(Point3::new(3.0, 5e-12, 0.0), Point3::new(4.0, 5e-12, 0.0));
         for (order, got) in [
             ("a first", segments_meet(a, b, n, band)),
             ("b first", segments_meet(b, a, n, band)),
@@ -21818,14 +21885,8 @@ mod tests {
             at(x + s, y - t),
             at(x - s, y + t),
         ];
-        let a = MeetSegment::Line {
-            a: points[0],
-            b: points[1],
-        };
-        let b = MeetSegment::Line {
-            a: points[2],
-            b: points[3],
-        };
+        let a = straight(points[0], points[1]);
+        let b = straight(points[2], points[3]);
         let apart = [segments_meet(a, b, n, band), segments_meet(b, a, n, band)]
             .iter()
             .any(|got| matches!(got, EdgePair::Apart));
