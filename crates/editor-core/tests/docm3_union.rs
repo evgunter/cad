@@ -1013,8 +1013,10 @@ fn a_later_fold_step_glues_a_flush_member_as_the_pair_does() {
     assert_eq!(failure(&ev, pair), None, "the pair spelling builds");
     assert_eq!(failure(&ev, u), None, "the fold builds through step 2");
     let table = format!("{:?}", ev.table_at(u).expect("the union built"));
+    // The fold's two sides are reads no document mints, ordinal zero.
     assert!(
-        !table.contains("FromA(") && !table.contains("FromB("),
+        table.contains("From { read: VarId(MintId { ordinal: ")
+            && !table.contains("From { read: VarId(MintId { ordinal: 0, "),
         "the union publishes an uncollapsed fold row: {table}"
     );
 }

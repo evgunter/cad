@@ -55,7 +55,7 @@
 //! that the caller says it solves.
 
 use geom_core::k_stats::{detached, prove, splice, splice_superseded};
-use geom_core::solved::{Checked, Reach, Unadmitted, decide_admit};
+use geom_core::solved::{CandidateBound, Checked, Unadmitted, decide_admit};
 use geom_core::{Band, Decide, Dual, Indeterminate, Margin, Point3, Real, Sign, Vec3};
 
 geom_core::decisions! {
@@ -231,8 +231,8 @@ impl geom_core::solved::Encloses for Enclosed {
         self.bracket
     }
 
-    fn length(&self) -> f64 {
-        self.reach
+    fn length(&self) -> Option<f64> {
+        Some(self.reach)
     }
 }
 
@@ -855,14 +855,16 @@ impl FootUnsettled {
 /// [`crate::Curve3::seek_foot`]): the admitted foot with how far along
 /// another candidate could lie, or the held end the residual does not
 /// point into.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug)]
+#[cfg_attr(any(test, feature = "test-support"), derive(PartialEq))]
 pub enum Settled<T> {
     /// The admitted parameter and its reach along the carrier, metres.
     Admitted {
         /// The parameter.
         t: T,
-        /// How far along another admissible candidate's point could lie.
-        along: f64,
+        /// How far along another admissible candidate's point could lie,
+        /// `None` where the check admits no other.
+        along: Option<geom_core::solved::Reach>,
     },
     /// The held interval's end.
     End(HeldEnd),
@@ -980,7 +982,7 @@ pub trait StoresFoot: Decide + sealed::Sealed {
         jet: Jet<'_, Self>,
         base: Jet<'_, Self::Value>,
         band: Band,
-    ) -> Result<(Self, Reach), FootRefusal>;
+    ) -> Result<(Self, CandidateBound), FootRefusal>;
 
     /// **`found`, a root on the value channel, at `Self` with the tangents
     /// of the equations it solves**: `step` reads a step to the solution
@@ -992,9 +994,12 @@ pub trait StoresFoot: Decide + sealed::Sealed {
     ///
     /// **What the caller owes** is that `step` is that of the equations
     /// `found` solves or, for a number that is a function of such a root,
-    /// that number read at the root's own tangent. A step that hands back
-    /// what it was given claims that the root stands still, and nothing
-    /// here can tell, so `scripts/gates/from-computed-sites.sh` lists the
+    /// that number read at the root's own tangent. Where that number is
+    /// the least over the root, it may be read with the root held fixed: its
+    /// slope along the root is zero there, or the root is an end of its
+    /// range, so the root's motion adds nothing (the envelope theorem). A
+    /// step that hands back what it was given claims that the root stands
+    /// still, and nothing here can tell, so `scripts/gates/from-computed-sites.sh` lists the
     /// functions that call this.
     ///
     /// Nothing refuses: a step with no bound, over a divisor that is zero or
@@ -1021,7 +1026,7 @@ pub fn admit<T: geom_core::Certifies>(
     q: Point3<T>,
     jet: Jet<'_, T>,
     band: Band,
-) -> Result<(T, Reach), FootRefusal> {
+) -> Result<(T, CandidateBound), FootRefusal> {
     decide_admit(FootRead::On, found.candidate, found, band, |t: T| {
         let (c, d1, _) = jet(t);
         let (g, speed) = along(q, (c, d1));
@@ -1046,7 +1051,7 @@ impl StoresFoot for f64 {
         jet: Jet<'_, Self>,
         _base: Jet<'_, Self>,
         band: Band,
-    ) -> Result<(Self, Reach), FootRefusal> {
+    ) -> Result<(Self, CandidateBound), FootRefusal> {
         admit(found, q, jet, band)
     }
 
@@ -1067,7 +1072,7 @@ impl StoresFoot for geom_core::Interval {
         jet: Jet<'_, Self>,
         _base: Jet<'_, Self>,
         band: Band,
-    ) -> Result<(Self, Reach), FootRefusal> {
+    ) -> Result<(Self, CandidateBound), FootRefusal> {
         admit(found, q, jet, band)
     }
 
@@ -1090,7 +1095,7 @@ impl StoresFoot for geom_core::Probe {
         jet: Jet<'_, Self>,
         _base: Jet<'_, Self>,
         band: Band,
-    ) -> Result<(Self, Reach), FootRefusal> {
+    ) -> Result<(Self, CandidateBound), FootRefusal> {
         admit(found, q, jet, band)
     }
 
@@ -1114,7 +1119,7 @@ where
         jet: Jet<'_, Self>,
         _base: Jet<'_, Self>,
         band: Band,
-    ) -> Result<(Self, Reach), FootRefusal> {
+    ) -> Result<(Self, CandidateBound), FootRefusal> {
         admit(found, q, jet, band)
     }
 
@@ -1140,7 +1145,7 @@ where
         jet: Jet<'_, Self>,
         base: Jet<'_, B>,
         band: Band,
-    ) -> Result<(Self, Reach), FootRefusal> {
+    ) -> Result<(Self, CandidateBound), FootRefusal> {
         let qv = Point3::new(q.x.value, q.y.value, q.z.value);
         let (value, reach) = B::store_foot(found, qv, base, base, band)?;
         // `g` at the value held fixed: its tangent is `∂g/∂p`, per slot.

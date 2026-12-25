@@ -67,8 +67,56 @@ are answers.
   `crates/geom/src/curves/on_carrier.rs:1842` (`farther`): a heuristic's
   choice between sound candidates.
 
-The scaled doors (`levered_at`, `bound_levered`, `metered_bound`) carry a
-bound as well. They were not read here.
+**The scaled doors** (`levered_at`, `bound_levered`, `metered_bound`), by
+reading: each caller claims the side that its arm or gap shows. An arm over
+a box that decides both ways takes its two ends (`Margin::levered_between`).
+
+## A margin made from `Held` numbers
+
+`Margin::held` and `Margin::held_levered` take one bound of each quantity
+too, and answer a definite sign on both sides. The sites, by reading. Each
+takes the side that its bound does not show for an answer:
+
+| Function | Shown | Not shown, and taken as |
+|---|---|---|
+| `dihedral::classify_seam`, arm gate | past the band | a definite rejection at the arm |
+| `edge_wedge::WedgeWalk::carry` | past the band | a cut finer (open) until the cap; then `spent`, or a refusal at the span |
+| `contact::factor_crosses`, `end_read_factor` | either sign past the band | Zero, as "does not cross" |
+| `contact::crossing_sign` | as above | both signs decided against, quoted as a rejection |
+| `bound_side::read` | clear of the charge | Zero, as a tie, which refuses as uncertified on a spline face; Negative, as a definite charge refusal |
+| `vtxfac::faces_holding_pierce` | clear of the charge | `CurvedSectorSideUnsupported` |
+| `sectors::cut_ray` | off the line | Zero or past it, as "along the line": **this one goes on**, and names the ray |
+
+## A computed floor answers one side, 2026-12-25
+
+The same fault stood in check 4's floors and levers, which are readings
+less a bound held in `Held<T>`: `Positivity::positive_held` refused one
+below zero as a definite miss. `Margin::lower_bound` decides them now
+(`crates/geom-core/src/predicate/held.rs`): positive, or undecided. The
+Lipschitz floors (`Reach`) are so for a net, a circle and a line, whose
+bounds are formed at `T` (`Held::bound_read`), and the apex parts' floor
+(`ApexFloor`) and a net's levers are.
+
+**Left in `projected.rs`:** the sectors and levers of a closed form
+(`piece_sector`, `closed_form_meters`),
+floors over a piece's box at `T` that are entered as readings. One not
+positive is `SectorRefused`, told at rest as an image that "runs into its
+chart's singular set", which is more than such a floor shows, and at a mint
+as `LaneGap::Pose`. Leaving it undecided moves what a mint answers, so it
+needs its own look and is not taken here.
+
+The lists above are left too, on plain margins. None of the three sites
+that take a definite sign from the wrong side is a one-line move:
+
+- `CellOnRecord`: the gap it adds the bound to is itself "at most"
+  (`spline_gap`), so two ends of the limb alone would still show a miss
+  that is not there. The whole sum is an upper bound, and its refusal names
+  a cell and a reading (`ClassReading::Definite`) that has to become an
+  open one.
+- `bound_within_eps`: its negative sign picks
+  `ReplaceFaceError::ReanchorPastCarrierEnd` over an escalation.
+- `decide_lengthened`: its `Positive` is `CarrierRead::Gap`'s "off the
+  carrier", and one door for the exact candidate and the reached one.
 
 ## Done when
 

@@ -892,6 +892,12 @@ fn a_band_only_documents_budget_reads_forced_and_a_uniform_ones_priced() {
 /// 9538 renamed geom-core's rows, so the neck's keys moved, its
 /// placement being checked rigid; `plain_distance` decides none of them.
 ///
+/// All four keys moved, and not the filter (`dropped=1` held on both),
+/// when searches came to name the candidates that stand and to leave
+/// nothing of a clear one (`geom_core::k_stats::read_candidate`), a
+/// Boolean's with them: the key hashes the names, and a clear pair's rows
+/// left the vector.
+///
 /// All four keys hold the asks of each stored carrier's extent against
 /// the rounding reach (`geom_brep::SessionBoxRead::StoredReach`), 122
 /// rows on the neck and 24 on `plain_distance`, every one of them kept by

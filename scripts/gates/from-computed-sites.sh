@@ -290,7 +290,7 @@ FROM_PLACE_STEPS=(
   crates/geom-brep/src/curve_pair/plane.rs:stood
   crates/geom-brep/src/extent.rs:anchor_step
   crates/geom-brep/src/pair_section.rs:run_window
-  crates/geom-brep/src/pair_section/ruling.rs:half_width
+  crates/geom-brep/src/pair_section/ruling.rs:cell_end
   crates/geom-brep/src/pcurve_cache/spline_incidence.rs:read_about
   crates/geom-brep/src/pcurve_cache/spline_incidence.rs:split_at
   crates/sweep/src/blend/reach.rs:box_corner
@@ -335,6 +335,7 @@ FOUND_CALLERS=(
   crates/geom-brep/src/curve_pair/tangent.rs:placed
   crates/geom-brep/src/curve_pair/tangent.rs:at_an_angle
   crates/geom-brep/src/pair_section.rs:polished
+  crates/topo/src/link.rs:lowest_on
 )
 
 # The self-test's fixture tree holds none of the files above: it reads

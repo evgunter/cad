@@ -715,15 +715,16 @@ impl<T: geom_brep::ScalarLanes> geom_core::CertifyHalf<T> for SplineCells<'_, T>
                 } else if named.keys().any(|k| k == record) {
                     (gap, certified)
                 } else if let Some(row) = body.pcurve(he) {
-                    let (sampled, between) = row.certificate().limbs();
-                    (gap, (sampled.max(between), 0.0))
+                    (gap, row.certificate().limbs())
                 } else {
                     return unread(EntityId::Edge(edge), ClassUnread::EdgeUnread);
                 };
                 let mut within = |cell, more: T| {
                     let margin = geom_core::Margin::of(gap + more + was);
                     worst.read(OneRecordRead::CellOnRecord, cell, margin, gap + more + was);
-                    let margin = geom_core::Margin::of(gap + more).less(-limb);
+                    // The leaf's own certificate drew it, and a smaller
+                    // leaf's may draw a larger one.
+                    let margin = geom_core::Margin::of(gap + more).less_unsettled(-limb);
                     worst.read(OneRecordRead::CellOnRecord, cell, margin, gap + more);
                 };
                 within(EntityId::Edge(edge), T::zero());

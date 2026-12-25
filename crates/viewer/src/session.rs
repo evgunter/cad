@@ -61,9 +61,9 @@ use pncad::document::pose::{PoseRole, RoleRead};
 use pncad::document::{
     CheckId, ChecksError, ChecksReport, ContentPin, Dimension, DimensionError, Doc, DocEdit,
     DocRef, DocumentId, EditError, EvalOptions, Evaluation, Formula, Frame, FreeValue, FreeVar,
-    Halted, HeldNodes, HeldVersion, Label, LoopProgram, Maintenance, Node, Operand, OperandSlot,
-    PartResolver, ProductError, ProfileProgram, RecipeNodeId, Recorded, Recording, SlotId, StepId,
-    VarId, VarName, apply, parse_formula,
+    Halted, HeldNodes, HeldVersion, KeptResults, Label, LoopProgram, Maintenance, Node, Operand,
+    OperandSlot, PartResolver, ProductError, ProfileProgram, RecipeNodeId, Recorded, Recording,
+    RunOf, SlotId, StepId, VarId, VarName, apply, parse_formula,
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::StableName;
@@ -636,6 +636,18 @@ pub struct DocSession {
     /// it — one value, so that replacing that document is one
     /// assignment ([`DocSession::clear_for_new_document`]).
     derived: Derived,
+    /// **The results of the document's runs, kept for its next**
+    /// ([`EvalRequest::kept`]): the seam's, a takeover's, and those of an act
+    /// tried before it is pressed.
+    kept: KeptResults<f64>,
+    /// The same, holding on to what the acts tried on the landed state used
+    /// ([`KeptResults::trying`]), so that each is pressed for nothing: until
+    /// another state lands ([`Self::let_go_of_trials`]). A draft that the
+    /// window judges has a hold of its own, beside the judgement ([`Stood`],
+    /// [`Self::relating`]).
+    trying: KeptResults<f64>,
+    /// The document they are of.
+    kept_of: DocumentId,
     /// What the document is called and where it lives.
     backing: Backing,
     /// Layer-3 display state — hide and free-move — with its one home
@@ -827,9 +839,9 @@ pub struct DocSession {
     >,
     /// **What would relate the bodies of a draft held between two spaces**
     /// ([`DocSession::relating`]), kept per landed generation and draft:
-    /// the panel draws it every frame, and each act is a scratch solve.
-    relating:
-        crate::generation::GenerationMemo<crate::placement::ProposalInputs, Option<Arc<Relating>>>,
+    /// the panel draws it every frame, and each act is a scratch solve. What
+    /// they used is held beside it, for the press.
+    relating: crate::generation::GenerationMemo<crate::placement::ProposalInputs, Option<Related>>,
     /// **The last `SetBundle` committed**, with where the door's scratch
     /// solve of it stands each copy ([`DocSession::bundle_landing`]).
     landing: Option<BundleLanding>,
@@ -867,13 +879,27 @@ pub struct Stood {
     pub copies: std::collections::BTreeMap<RecipeNodeId, (VarId, Frame)>,
     /// The scratch evaluation the poses were read off.
     pub evaluation: Arc<Evaluation<f64>>,
+    /// Holds on to what that used, for the press.
+    _tried: KeptResults<f64>,
 }
 
 impl PartialEq for Stood {
     fn eq(&self, other: &Self) -> bool {
-        let Self { copies, evaluation } = self;
+        let Self {
+            copies,
+            evaluation,
+            _tried: _,
+        } = self;
         *copies == other.copies && Arc::ptr_eq(evaluation, &other.evaluation)
     }
+}
+
+/// A draft's [`Relating`], and a hold on what trying its acts used, for the
+/// press.
+#[derive(Clone)]
+struct Related {
+    acts: Arc<Relating>,
+    _tried: KeptResults<f64>,
 }
 
 /// **The acts that would relate the two spaces a draft is held between**
@@ -1686,9 +1712,11 @@ impl DocSession {
     /// nobody asked.
     pub fn new(doc: Doc<ProfileProgram>, tol: Tol, eval: Box<dyn EvalService>) -> Self {
         let folders = crate::platform::folders();
+        let kept = KeptResults::default();
         let mut session = Self {
             // The `request_eval` below writes it before anything reads it.
             requested_resolver: None,
+            kept_of: doc.id(),
             history: History::new(doc, tol).unwrap_or_else(|error| {
                 unreachable!("a session opens on a document the validator takes: {error}")
             }),
@@ -1704,6 +1732,8 @@ impl DocSession {
             generation: Generation::FIRST,
             exhausted: None,
             derived: Derived::none(),
+            trying: kept.trying(),
+            kept,
             backing: Backing::Untitled,
             display: DisplayState::new(),
             landed_withdrawals: Vec::new(),
@@ -1801,6 +1831,18 @@ impl DocSession {
     #[must_use]
     pub fn with_ranger(mut self, ranger: Box<dyn RangeService>) -> Self {
         self.ranger = ranger;
+        self
+    }
+
+    /// This session with its runs over `kept`, for a test that holds what
+    /// they work out. Taken before the first pump.
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub fn with_kept(mut self, kept: KeptResults<f64>) -> Self {
+        self.kept_of = self.committed_doc().id();
+        self.kept = kept;
+        self.let_go_of_trials();
+        self.request_eval();
         self
     }
 
@@ -2783,9 +2825,9 @@ impl DocSession {
     /// this function**: [`DocSession::request_eval`] bumps the
     /// generation on EVERY submit, so `!busy()` means the newest
     /// generation submitted is the one that landed; and both seams
-    /// keep at most one request outstanding
-    /// (`crates/viewer/src/evalseam.rs`, the module header), so a
-    /// landed newest generation leaves the seam nothing to be doing.
+    /// answer [`EvalService::busy`] for the run submitted last alone, so
+    /// that one's landing leaves neither busy, though a run that it
+    /// replaced may still be finishing an operation.
     /// The second is a property of the two implementations rather than
     /// of [`EvalService`], which is why the arm is executed by a row
     /// holding a seam that reports work anyway
@@ -3397,6 +3439,7 @@ impl DocSession {
             door: None,
             settled: 0,
         }));
+        self.let_go_of_trials();
         // **The second prune** (DI5): whether a free-move gesture's copy
         // still evaluates is asked here, of the evaluation and the
         // document it answers, rather than when the edit committed. A
@@ -4637,7 +4680,8 @@ impl DocSession {
             } => {
                 self.bundle_fresh(*placement, base)?;
                 bundle_run(&mut run, *placement, target, constraints.clone()).map_err(refused)?;
-                self.stood(run.doc(), *placement, self.landed_evaluation())?;
+                let prior = self.landed_evaluation();
+                self.stood(run.doc(), *placement, prior, &self.trying)?;
             }
         }
         run.finish().map_err(refused)
@@ -4837,8 +4881,19 @@ impl DocSession {
                 self.request_eval_back();
                 OpOutcome::default()
             }
-            Ok(edit) => self.commit(edit),
-            Err(error) => OpOutcome::refused(Refusal::Dimension(error)),
+            Ok(edit) => {
+                let outcome = self.commit(edit);
+                // A refused landing recorded nothing, and the picture is
+                // still the scratch document's.
+                if outcome.refusal.is_some() {
+                    self.request_eval_back();
+                }
+                outcome
+            }
+            Err(error) => {
+                self.request_eval_back();
+                OpOutcome::refused(Refusal::Dimension(error))
+            }
         }
     }
 
@@ -4855,6 +4910,7 @@ impl DocSession {
     /// the history, and this one is the one that acts.
     fn step(&mut self, direction: Step) -> OpOutcome {
         let left = self.history.current();
+        let pinned = parts::pinned(self.history.doc());
         let moved = match direction {
             Step::Undo => self.history.undo(),
             Step::Redo => self.history.redo(),
@@ -4895,6 +4951,11 @@ impl DocSession {
         let pruned = self
             .display
             .prune(self.history.doc(), &self.run_standing(), None);
+        // A part's version that comes back may have moved on in its file,
+        // and its build be held still, so that no run asks for it.
+        if !parts::pinned(self.history.doc()).is_subset(&pinned) {
+            self.reread_store(None);
+        }
         self.request_eval_back();
         OpOutcome {
             selects: self.selection_stepped(direction, left),
@@ -5429,6 +5490,7 @@ impl DocSession {
         self.inserts.clear();
         self.presses.clear();
         self.stepped = None;
+        self.trial_bench = None;
         self.forget_priced_delete();
         // A bundle's scratch solve names a placement of the outgoing
         // document, which the incoming one may hold by the same id.
@@ -6718,7 +6780,7 @@ impl DocSession {
         let doc = self.committed_doc();
         let (onto, onto_node) = repoint_refusal(doc, source, onto, self.tol)?;
         let resolver = self.run_resolver();
-        let prior = self.memo();
+        let kept = self.trying.clone();
         // A split's halves carry the body's entities as themselves: the
         // takeover looks for a name's successor in them too.
         let intact = split_halves_read(doc, onto_node);
@@ -6731,13 +6793,13 @@ impl DocSession {
                     &crate::evalseam::options(&resolver),
                     &pncad::document::CancelToken::new(),
                 ),
-                prior.as_deref(),
+                Some(&kept),
                 held,
             )?;
             Ok(Made {
                 node: onto_node,
                 moved: taken.moved,
-                seed: taken.evaluation.take().map(crate::evalseam::Seed::of),
+                seed: taken.evaluation.take(),
             })
         }))
     }
@@ -6774,7 +6836,7 @@ impl DocSession {
         let doc = self.committed_doc();
         let takeover = Takeover {
             reads: TakeoverReads {
-                prior: self.memo(),
+                kept: Some(self.trying.clone()),
                 resolver: self.run_resolver(),
             },
             ..Takeover::of(doc, reads, makes)
@@ -7892,7 +7954,7 @@ impl DocSession {
         if tool.landing().is_some() {
             return None;
         }
-        self.relating.get_or(landed, &tool.proposal_inputs(), || {
+        let related = self.relating.get_or(landed, &tool.proposal_inputs(), || {
             let (doc, ev) = self.landed_pair()?;
             let spaces: std::collections::BTreeSet<VarId> = tool
                 .off_target(doc, ev)
@@ -7901,13 +7963,18 @@ impl DocSession {
                 .collect();
             (!spaces.is_empty()).then(|| {
                 let mut relating = Relating::default();
+                let kept = self.kept.trying();
                 for space in spaces {
-                    self.try_into(tool, space, &mut relating);
+                    self.try_into(tool, space, &kept, &mut relating);
                 }
-                self.try_here(tool, &mut relating);
-                Arc::new(relating)
+                self.try_here(tool, &kept, &mut relating);
+                Related {
+                    acts: Arc::new(relating),
+                    _tried: kept,
+                }
             })
-        })
+        });
+        related.map(|related| related.acts)
     }
 
     /// **[`Self::relating`] as the panel shows it**: the answer, and
@@ -7921,7 +7988,7 @@ impl DocSession {
         if self.busy() || tool.landing().is_some() {
             let placement = tool.proposal_inputs().placement();
             let last = self.relating.last(|of| of.placement() == placement)?;
-            return Some((last?, false));
+            return Some((last?.acts, false));
         }
         Some((self.relating(tool)?, true))
     }
@@ -7932,6 +7999,7 @@ impl DocSession {
         &self,
         tool: &crate::placement::PlacementEditor,
         space: VarId,
+        kept: &KeptResults<f64>,
         relating: &mut Relating,
     ) {
         let Some((doc, ev)) = self.landed_pair() else {
@@ -7942,7 +8010,8 @@ impl DocSession {
         };
         let mut moved = tool.clone();
         moved.set_target(PlaceTarget::space(space));
-        match self.tried(moved, Recording::start(doc, self.tol), (doc, ev), from) {
+        let run = Recording::start(doc, self.tol);
+        match self.tried(moved, run, (doc, ev), from, kept) {
             Ok((_, Tried::Lands(leaves))) => {
                 relating.into.insert(space, leaves);
             }
@@ -7962,7 +8031,12 @@ impl DocSession {
     /// such act: a copy picked, a new space for a target, a body whose
     /// source is still to be named or chosen
     /// ([`crate::world::place_asks`]).
-    fn try_here(&self, tool: &crate::placement::PlacementEditor, relating: &mut Relating) {
+    fn try_here(
+        &self,
+        tool: &crate::placement::PlacementEditor,
+        kept: &KeptResults<f64>,
+        relating: &mut Relating,
+    ) {
         let Some((doc, ev)) = self.landed_pair() else {
             return;
         };
@@ -7983,11 +8057,12 @@ impl DocSession {
             let copy = place_in(&mut run, &body.read, into)
                 .map_err(|error| Refusal::Edit(Box::new(error.respoken(doc))))?;
             let placed = run.doc().clone();
-            let stood = self.scratch_run(&placed, Some(ev)).map_err(stopped)?;
+            // Whether or not a history could hold it.
+            let stood = self.try_out(&placed, kept).map_err(stopped)?;
             let seated = tool
                 .clone()
                 .seated_on_copy((&placed, &stood), body.node, copy);
-            let (proposal, tried) = self.tried(seated, run, (&placed, &stood), body.space)?;
+            let (proposal, tried) = self.tried(seated, run, (&placed, &stood), body.space, kept)?;
             Ok((copy, proposal, tried))
         });
         match tried {
@@ -8033,6 +8108,7 @@ impl DocSession {
         mut run: Recording<'_, ProfileProgram>,
         over: (&Doc<ProfileProgram>, &Evaluation<f64>),
         from: VarId,
+        kept: &KeptResults<f64>,
     ) -> Result<(crate::placement::PlacementProposal, Tried), Refusal> {
         let drafted = |error| Refusal::Draft(Box::new(error));
         let (doc, ev) = over;
@@ -8047,13 +8123,9 @@ impl DocSession {
         )
         .map_err(refused)?;
         let after = run.finish().map_err(refused)?;
-        let ran = run_as_committed(
-            &after.doc,
-            Some(ev),
-            (&self.eval_options(), &pncad::document::CancelToken::new()),
-            self.tol,
-        )?;
-        let stood = Self::standing_at(&after.doc, placement, ran.map_err(stopped)?)?.evaluation;
+        savable(&after.doc, self.tol)?;
+        let ran = self.try_out(&after.doc, kept).map_err(stopped)?;
+        let stood = Self::standing_at(&after.doc, placement, ran, kept)?.evaluation;
         draft.land(proposal.op());
         let _ = draft.landed(&after.doc);
         let then = draft
@@ -8101,30 +8173,22 @@ impl DocSession {
         product::Faults::of(doc, ev, self.tol).raised_since(&was)
     }
 
+    /// The acts tried on the state before this one are offered no more: what
+    /// their trials used goes, but for what a run of the document used too.
+    fn let_go_of_trials(&mut self) {
+        self.trial_bench = None;
+        self.trying = self.kept.trying();
+    }
+
     /// The landed evaluation, what a scratch run starts from.
     fn landed_evaluation(&self) -> Option<&Evaluation<f64>> {
         self.landed_pair().map(|(_, ev)| ev)
     }
 
-    /// **A scratch document evaluated**, only what differs from the
-    /// document `prior` answers run again; all of it with none.
-    ///
-    /// # Errors
-    ///
-    /// How far it got: it holds no cancel, so it stopped at its member
-    /// budget.
-    fn scratch_run(
-        &self,
-        doc: &Doc<ProfileProgram>,
-        prior: Option<&Evaluation<f64>>,
-    ) -> Result<Evaluation<f64>, pncad::document::Underway<f64>> {
-        pncad::document::evaluate(
-            doc,
-            prior.map(|ev| ev as _),
-            &pncad::document::CancelToken::new(),
-            &self.eval_options(),
-            self.tol,
-        )
+    /// [`try_out`] on this thread, which waits for it.
+    fn try_out(&self, doc: &Doc<ProfileProgram>, kept: &KeptResults<f64>) -> Ran {
+        let nobody = pncad::document::CancelToken::new();
+        try_out(doc, kept, (&self.eval_options(), &nobody), self.tol)
     }
 
     /// **`nodes` of a scratch document, and what they read, evaluated**
@@ -8209,12 +8273,14 @@ impl DocSession {
         }
         bundle_run(&mut run, *placement, target, constraints.clone()).map_err(refused)?;
         let staged = run.finish().map_err(refused)?;
-        let stood = self.stood(&staged.doc, *placement, self.landed_evaluation())?;
+        let (prior, kept) = (self.landed_evaluation(), self.kept.trying());
+        let stood = self.stood(&staged.doc, *placement, prior, &kept)?;
         Ok((staged, stood))
     }
 
-    /// [`Self::bundle_judgement`] of a `SetBundle`'s parts, solved from
-    /// the landed run, so only what the bundle moves is worked out again.
+    /// [`Self::bundle_judgement`] of a `SetBundle`'s parts, solved over the
+    /// document's kept results, so only what the bundle moves is worked out
+    /// again.
     fn bundle_judged(
         &self,
         placement: RecipeNodeId,
@@ -8230,33 +8296,30 @@ impl DocSession {
         let mut run = Recording::start(doc, self.tol);
         bundle_run(&mut run, placement, target, constraints.to_vec())
             .map_err(|error| BundleRefusal::Edit(Box::new(error.respoken(doc))))?;
-        self.stood(run.doc(), placement, self.landed_evaluation())
-            .map(Some)
+        let (prior, kept) = (self.landed_evaluation(), self.kept.trying());
+        self.stood(run.doc(), placement, prior, &kept).map(Some)
     }
 
     /// **Where `doc`, a scratch document, stands every copy**, solved
-    /// over the run `prior`; refused as its commit would be, where the
-    /// history cannot hold it, and where `placement`'s does not stand. Of
-    /// a run that stopped it is every copy that settled, and `placement`'s
-    /// in any case, run by itself where that run had not reached it.
+    /// over the document's kept results; refused as its commit would be,
+    /// where the history cannot hold it, and where `placement`'s does not
+    /// stand. Of a run that stopped it is every copy that settled, and
+    /// `placement`'s in any case, run by itself, over the run `prior`, where
+    /// that run had not reached it.
     fn stood(
         &self,
         doc: &Doc<ProfileProgram>,
         placement: RecipeNodeId,
         prior: Option<&Evaluation<f64>>,
+        kept: &KeptResults<f64>,
     ) -> Result<Stood, BundleRefusal> {
-        let ran = run_as_committed(
-            doc,
-            prior,
-            (&self.eval_options(), &pncad::document::CancelToken::new()),
-            self.tol,
-        )?;
-        let evaluation = match ran {
+        savable(doc, self.tol)?;
+        let evaluation = match self.try_out(doc, kept) {
             Ok(whole) => whole,
             Err(run) if run.owed(placement).is_none() => run.reads_settled().into_evaluation(),
             Err(_) => (self.read_run(doc, prior, &[placement])).map_err(BundleRefusal::Stopped)?,
         };
-        Self::standing_at(doc, placement, evaluation)
+        Self::standing_at(doc, placement, evaluation, kept)
     }
 
     /// Where `evaluation`, a run of `doc`, stands every copy it holds;
@@ -8265,6 +8328,7 @@ impl DocSession {
         doc: &Doc<ProfileProgram>,
         placement: RecipeNodeId,
         evaluation: Evaluation<f64>,
+        kept: &KeptResults<f64>,
     ) -> Result<Stood, BundleRefusal> {
         let solved = pncad::document::SolvedPoses::of(doc, &evaluation);
         match (solved.fault(placement), solved.relative(placement)) {
@@ -8278,6 +8342,7 @@ impl DocSession {
                     .filter_map(|copy| Some((copy, (solved.space(copy)?, solved.relative(copy)?))))
                     .collect(),
                 evaluation: Arc::new(evaluation),
+                _tried: kept.clone(),
             }),
             (None, None) => Err(BundleRefusal::Fails { fault: None }),
         }
@@ -8376,12 +8441,11 @@ impl DocSession {
     /// **A staged run, recorded**: the whole run is one history state,
     /// so one user action is one undo.
     ///
-    /// `seed` is an evaluation the run of the recorded document may
-    /// start from ([`crate::evalseam::EvalRequest::seed`]).
+    /// `seed` is what the action evaluated of the document on the way.
     fn record_run(
         &mut self,
         staged: Recorded<ProfileProgram>,
-        seed: Option<crate::evalseam::Seed>,
+        seed: Option<pncad::document::Answered>,
     ) -> OpOutcome {
         let Recorded {
             doc,
@@ -8424,9 +8488,9 @@ impl DocSession {
         self.forward_from = self.generation;
     }
 
-    /// [`Self::request_eval`], the run starting from `seed` where one is
-    /// given ([`EvalRequest::seed`]).
-    fn request_eval_from(&mut self, seed: Option<crate::evalseam::Seed>) {
+    /// [`Self::request_eval`], where `seed` is what the action that made
+    /// the document evaluated of it.
+    fn request_eval_from(&mut self, seed: Option<pncad::document::Answered>) {
         // **Every route that changes the shown document passes here**,
         // which is why the range run is stopped and its reading dropped
         // here: a commit, a gesture preview, an undo, an open, a new
@@ -8449,6 +8513,14 @@ impl DocSession {
         // ONE clone of the shown document per request, which the session
         // and the request share.
         let requested = Arc::new(self.doc().clone());
+        // Another document's results serve this one nothing.
+        if self.kept_of != requested.id() {
+            self.kept_of = requested.id();
+            self.kept = KeptResults::default();
+            self.let_go_of_trials();
+            self.bundles = crate::generation::GenerationMemo::default();
+            self.relating = crate::generation::GenerationMemo::default();
+        }
         // A door's evaluation of this document answers the names that
         // followed its takeover until this run lands
         // ([`Self::name_run`]).
@@ -8456,9 +8528,8 @@ impl DocSession {
             // The door's run answers names of the shown document only
             // where it is a run of that document: a door whose last
             // round wrote rebinds, or a run the action went on past (a
-            // label, a combine's deletes), ran on an earlier one, which
-            // the run of this one only starts from.
-            Some(seed) if **seed.answers() == *requested => {
+            // label, a combine's deletes), ran on an earlier one.
+            Some(seed) if **seed.doc() == *requested => {
                 self.derived.seeded = Some(SeededRun {
                     generation: self.generation,
                     doc: Arc::clone(&requested),
@@ -8497,7 +8568,13 @@ impl DocSession {
             doc: Arc::clone(&requested),
             tol: self.tol,
             resolver: self.requested_resolver.clone(),
-            seed,
+            kept: (
+                self.kept.clone(),
+                match self.derived.scratch {
+                    Some(_) => RunOf::Preview,
+                    None => RunOf::Committed,
+                },
+            ),
         });
     }
 }
@@ -8641,7 +8718,7 @@ type Creating = Box<
 struct Made {
     node: RecipeNodeId,
     moved: pncad::document::Moved,
-    seed: Option<crate::evalseam::Seed>,
+    seed: Option<pncad::document::Answered>,
 }
 
 /// **What a creating door's action wrote** ([`taking_over`]): the node
@@ -8967,13 +9044,10 @@ impl Takeover {
                 &crate::evalseam::options(&self.reads.resolver),
                 &pncad::document::CancelToken::new(),
             ),
-            self.reads.prior.as_deref(),
+            self.reads.kept.as_ref(),
             held,
         )?;
-        // The door's run, which carries the document it ran on and the
-        // resolver it ran under: the seed the run of the recorded document
-        // starts from.
-        let seed = taken.evaluation.take().map(crate::evalseam::Seed::of);
+        let seed = taken.evaluation.take();
         Ok(Made {
             node: made,
             moved: taken.moved,
@@ -9026,16 +9100,15 @@ fn spliced(
 }
 
 /// **What a takeover reads the result's table under**: the session's
-/// evaluation options, and its landed run as the memo
-/// ([`DocSession::takeover`]). The default (no resolver, no memo) is a
+/// evaluation options, over the document's kept results
+/// ([`DocSession::takeover`]). The default (no resolver, no results) is a
 /// [`Takeover`]'s until the session gives it its own.
 #[derive(Default, Clone)]
 struct TakeoverReads {
     /// The resolver the door's evaluation runs under: its options are
-    /// this resolver's ([`crate::evalseam::options`]), and its seed
-    /// carries it ([`crate::evalseam::Seed`]).
+    /// this resolver's ([`crate::evalseam::options`]).
     resolver: Option<Arc<dyn PartResolver>>,
-    prior: Option<Arc<Evaluation<f64>>>,
+    kept: Option<KeptResults<f64>>,
 }
 
 /// **The body `node` defines, as a read**: its first `Body` output (a
@@ -9685,29 +9758,32 @@ pub(crate) fn retarget(
     Ok(())
 }
 
-/// **A scratch document evaluated as its commit would be**, over the run
-/// `prior`: what every act tried before it is offered is judged by.
+/// Whether the history could hold `doc`, a scratch document, as the commit of
+/// what is tried on it asks.
 ///
 /// # Errors
 ///
-/// The history's refusal, where it cannot hold `doc`. The run is handed
-/// on as it ended, whole or stopped: whether a stop refuses the act is
-/// for what the act reads to say.
-fn run_as_committed(
+/// The history's refusal.
+fn savable(doc: &Doc<ProfileProgram>, tol: Tol) -> Result<(), BundleRefusal> {
+    pncad::workspace::history::Version::of(doc, tol)
+        .map(drop)
+        .map_err(|error| BundleRefusal::Unsaved(Arc::new(error)))
+}
+
+/// **A scratch document run whole**, over the results that the document's runs
+/// keep ([`RunOf::Trial`]): what every act tried before it is offered is judged
+/// by. What it makes serves the act once it is pressed, for as long as `kept`
+/// is held ([`KeptResults::trying`]). The run is handed on as it ended, whole
+/// or stopped: whether a stop refuses the act is for what the act reads to
+/// say.
+fn try_out(
     doc: &Doc<ProfileProgram>,
-    prior: Option<&Evaluation<f64>>,
+    kept: &KeptResults<f64>,
     (options, cancel): (&EvalOptions, &pncad::document::CancelToken),
     tol: Tol,
-) -> Result<Ran, BundleRefusal> {
-    pncad::workspace::history::Version::of(doc, tol)
-        .map_err(|error| BundleRefusal::Unsaved(Arc::new(error)))?;
-    Ok(pncad::document::evaluate(
-        doc,
-        prior.map(|ev| ev as _),
-        cancel,
-        options,
-        tol,
-    ))
+) -> Ran {
+    let watch = pncad::document::RunWatch::new();
+    pncad::document::evaluate_kept(doc, (kept, RunOf::Trial), cancel, options, &watch, tol)
 }
 
 /// A scratch document's run, as it ended.
@@ -10314,6 +10390,9 @@ impl core::fmt::Debug for DocSession {
             exhausted,
             requested_resolver: _,
             derived,
+            kept,
+            trying: _,
+            kept_of: _,
             backing,
             display: _,
             landed_withdrawals: _,
@@ -10366,6 +10445,7 @@ impl core::fmt::Debug for DocSession {
                 "gesture",
                 &gesture.held().map(|_| format_args!("<Gesture>")),
             )
+            .field("kept", kept)
             .field("backing", backing)
             .field(
                 "resolver",

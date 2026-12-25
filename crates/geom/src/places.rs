@@ -121,7 +121,7 @@ use geom_core::scalar_map::MapScalar;
 use geom_core::spline::SpanLocate;
 use geom_core::{CertifiedBounds, Point2, Point3, Real, Vec2, Vec3};
 
-use crate::curves::{Curve3, CurveWindow2, CurveWindow3, NurbsCurve2, NurbsCurve3};
+use crate::curves::{Curve3, CurveWindow2, CurveWindow3, NurbsCurve2, NurbsCurve3, PeriodicNurbs3};
 use crate::surfaces::{NurbsSurface, Surface, SurfaceJet, SurfaceProjectionRun, SurfaceWindow};
 
 /// **The step from a place to the scalar**, at a scalar that carries no
@@ -332,6 +332,18 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
     #[must_use]
     pub fn project_at(&self, p: Point3<f64>) -> SurfaceProjectionRun<T> {
         self.project(p.map(at_place))
+    }
+}
+
+impl<T: CertifiedBounds> PeriodicNurbs3<T> {
+    /// **The whole turn from the place `start`** on, as its clamped view
+    /// ([`PeriodicNurbs3::clamped_view`]): `None` where the period is no
+    /// single number, and where the loop has no view there. The turn is
+    /// the period on from its start, which is what a view admits.
+    pub(crate) fn turn_from(&self, start: f64) -> Option<NurbsCurve3<T>> {
+        let period = self.period().point_value()?;
+        let ends = (at_place(start), at_place(start + period));
+        self.clamped_view(ends).ok()
     }
 }
 

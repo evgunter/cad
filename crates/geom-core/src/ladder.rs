@@ -284,8 +284,10 @@ impl Refusal {
 
     /// **A crease reading's standing**, stated once for every reader of
     /// one (a spline chart's normal at a point within the band of a line
-    /// its normal is not continuous across, or of a pole): a distance in
-    /// band is ranked by its margin, and one decided zero is a limit no
+    /// its normal is not continuous across, or of a pole): a reading in
+    /// band, the point's distance or the turn of the normal across the line
+    /// over the reach, is ranked by its margin, and a decided one (the point
+    /// on a line the normal turns across, or on a pole) is a limit no
     /// tolerance moves, the pose not read (`[failure.taxonomy]` row 2).
     /// The reading is `geom_brep::dihedral_side::CreaseReading`, spelled
     /// out here, whose crate this one does not see.
@@ -919,6 +921,13 @@ pub struct Disagree<A> {
 /// and the kept rung's own answer is unread, so the record says the
 /// answer does not rest on it, not that it agreed. Where none answers,
 /// the kept readings ranked ([`Evidence`]) or [`Climb::Passed`].
+///
+/// **Over a box, a rung left undecided may be one that a member reads
+/// otherwise.** Where the answers are readings of one fact no member can
+/// disagree but by a fault. Where a disagreement is a refusal of its own
+/// (`topo::group_nappe`, a chart across its apex), a leaf would certify past
+/// a member that refuses, so there the reader keeps only a rung shown in
+/// band ([`Indeterminate::in_band`]) and aborts on any other.
 ///
 /// # Errors
 ///

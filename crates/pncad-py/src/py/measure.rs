@@ -252,45 +252,43 @@ impl MeasurePrimitive {
         self.inner == other.inner
     }
 
-    /// A hash of what equal primitives share: the verb, and each
-    /// reference's kind and, for a cell, the node it is read at, or for
-    /// a member's cell the family's read. Coarser
-    /// than `==`, never finer, so equal primitives hash alike.
+    /// A hash of the verb and each reference's [`hash_read`]: read off
+    /// `inner`, the operands `==` compares, and never off `refs`, which
+    /// keeps the spelling. `(op, name)` and `(op[()], name)` are one
+    /// read written twice.
     fn __hash__(&self) -> u64 {
         use std::hash::{Hash, Hasher};
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
         self.inner.verb().hash(&mut hasher);
-        let refs = match &self.refs {
-            Refs::Two(refs) => refs.as_slice(),
-            Refs::Body(of) => {
-                use super::doc::{AtArg, MemberOr};
-                match of {
-                    MemberOr::Plain(AtArg::Node(node)) => (0u8, node.0).hash(&mut hasher),
-                    MemberOr::Plain(AtArg::Var(var)) => (2u8, var.0).hash(&mut hasher),
-                    MemberOr::Member(read) => match read.family() {
-                        AtArg::Node(node) => (3u8, 0u8, node.0).hash(&mut hasher),
-                        AtArg::Var(var) => (3u8, 1u8, var.0).hash(&mut hasher),
-                    },
-                }
-                &[]
-            }
-        };
-        for r in refs {
-            match r {
-                MeasureRef::Cell((CellAt::Plain(node), _)) => (0u8, node.0).hash(&mut hasher),
-                MeasureRef::Cell((CellAt::Member(read), _)) => match read.family() {
-                    super::doc::AtArg::Node(node) => (3u8, 0u8, node.0).hash(&mut hasher),
-                    super::doc::AtArg::Var(var) => (3u8, 1u8, var.0).hash(&mut hasher),
-                },
-                MeasureRef::Pose(_) => 1u8.hash(&mut hasher),
-                MeasureRef::Var(var) => (2u8, var.0).hash(&mut hasher),
-            }
+        for read in self.inner.refs() {
+            hash_read(read, &mut hasher);
         }
         hasher.finish()
     }
 
     fn __repr__(&self) -> String {
         format!("MeasurePrimitive.{}(…)", self.inner.verb())
+    }
+}
+
+/// Hashes the node or variable `read` reads at. Coarser than `==`,
+/// never finer: a formula in a read (a member's index, a pose's
+/// distance) is left out, since formulas written differently can be
+/// equal.
+fn hash_read(read: &d::Operand, hasher: &mut std::collections::hash_map::DefaultHasher) {
+    use std::hash::Hash;
+    match read {
+        d::Operand::Node(node) => (0u8, node).hash(hasher),
+        d::Operand::Var(var) => (1u8, var).hash(hasher),
+        d::Operand::Select { body, .. } => {
+            2u8.hash(hasher);
+            hash_read(&body.read, hasher);
+        }
+        d::Operand::Source(body) => {
+            3u8.hash(hasher);
+            hash_read(&body.read, hasher);
+        }
+        _ => 4u8.hash(hasher),
     }
 }
 
