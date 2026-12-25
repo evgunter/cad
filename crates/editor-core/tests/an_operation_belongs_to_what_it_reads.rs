@@ -452,7 +452,8 @@ fn a_given_up_run_places_what_it_had_running() {
         ..
     } = doc();
     let (doc, _, row) = fixture::linear(doc, slow, [0.0, 1.0, 0.0], 2.0, 3);
-    let stops: [(&[fn(&CancelToken)], bool); 3] = [
+    type Stop = fn(&CancelToken);
+    let stops: [(&[Stop], bool); 3] = [
         (&[CancelToken::give_up], true),
         (&[CancelToken::cancel], false),
         (&[CancelToken::give_up, CancelToken::cancel], false),
