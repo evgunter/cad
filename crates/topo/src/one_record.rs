@@ -199,8 +199,10 @@ pub(crate) struct Wearer {
 /// and the disposition row with it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum ClassReading {
-    /// The cell stands in the band of the record: neither on it nor
-    /// definitely off.
+    /// The cell is neither shown on the record nor shown off it: it
+    /// stands in the band of it, or its only reading is a bound from above
+    /// that passes the band ([`Indeterminate::in_band`] tells the two
+    /// apart).
     InBand(Indeterminate),
     /// The cell stands definitely off the record, though every link of
     /// the class read Zero.
