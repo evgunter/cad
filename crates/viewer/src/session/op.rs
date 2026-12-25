@@ -1193,6 +1193,11 @@ pub enum SessionOp {
     /// zero refuses at evaluation on the family's own badge — the same
     /// division of labour a degenerate profile takes, one rule for
     /// authored and hand-written documents.
+    ///
+    /// A pattern of a pattern is a grid, a family of its own keyed by the
+    /// repeated one's keys and its own index; the repeated one keeps its
+    /// keys, and both read one variable for its count
+    /// ([`crate::combine::KeyBinder`]).
     AddPattern {
         /// The body replicated.
         input: Operand,

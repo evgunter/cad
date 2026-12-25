@@ -473,7 +473,7 @@ fn a_walk_with_a_window_skips_its_parity_check() {
     assert_eq!(got.roots.len(), 1, "one root decided: {:?}", got.roots);
     assert!((got.roots[0] + FRAC_PI_3).abs() < 1e-9, "{:?}", got.roots);
     assert_eq!(got.refused.len(), 1, "one window: {:?}", got.refused);
-    let (lo, hi) = got.refused[0].0;
+    let (lo, hi) = got.refused[0].window;
     assert!(
         lo <= FRAC_PI_3 && FRAC_PI_3 <= hi,
         "the window {:?} holds π/3",
@@ -528,7 +528,8 @@ fn a_refused_root_slack_is_a_window_over_the_slack() {
         .unwrap_or_else(|r| panic!("the walk read past its refusals: {r:?}"));
     assert!(got.roots.is_empty(), "no root certified: {:?}", got.roots);
     assert_eq!(got.refused.len(), 2, "two windows: {:?}", got.refused);
-    for (want, &((lo, hi), _, _)) in [-FRAC_PI_3, FRAC_PI_3].iter().zip(&got.refused) {
+    for (want, refused) in [-FRAC_PI_3, FRAC_PI_3].iter().zip(&got.refused) {
+        let (lo, hi) = refused.window;
         assert!(
             lo <= *want - 1e-6 && *want + 1e-6 <= hi,
             "the window {:?} holds {want} and its slack",
@@ -1042,7 +1043,8 @@ fn a_meeting_inside_a_window_is_taken_into_it() {
         vec![meeting(0.5), meeting(edge), meeting(0.9)],
         vec![window],
         b,
-    );
+    )
+    .map_err(super::cross::Unrested::rests);
     let Err(r) = got else {
         panic!("a window stands: {got:?}")
     };
