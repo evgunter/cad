@@ -8278,12 +8278,10 @@ impl fmt::Display for ShellClassifyPayload<'_> {
 impl crate::ray_walk::AttemptRefusal for ShellClassifyError {
     fn ending(&self) -> geom_core::k_stats::AttemptEnd {
         use geom_core::k_stats::AttemptEnd;
-        match self {
-            other => match other.arm() {
-                Some(RefusedArm::Undecided(source)) => AttemptEnd::Undecided(*source),
-                Some(RefusedArm::Straddle) => AttemptEnd::Unsettled,
-                _ => AttemptEnd::Unread,
-            },
+        match self.arm() {
+            Some(RefusedArm::Undecided(source)) => AttemptEnd::Undecided(*source),
+            Some(RefusedArm::Straddle) => AttemptEnd::Unsettled,
+            _ => AttemptEnd::Unread,
         }
     }
 }
