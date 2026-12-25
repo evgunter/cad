@@ -15139,7 +15139,6 @@ fn dives_in<T: geom_brep::ScalarLanes>(
         // question-mark: not-a-search — a cell the face may hold decides whatever another says.
         if cell_held(body, e, f, [lo, hi], (lo.s, hi.s), band)? {
             let [lo, hi] = sides;
-            // question-mark: not-a-search — the cell goes in or not by its two ends.
             return Ok(lo? != hi?);
         }
     }
