@@ -384,13 +384,20 @@ fn a_prism_leaning_into_a_brick_refuses_the_axis_beside_its_caps() {
 /// The pinwheel at `pose`: prism A over `z ∈ [0, 1]`, B over `zb`,
 /// each its own solid.
 fn pinwheel(pose: &Pose, zb: (f64, f64)) -> Body<f64> {
+    pinwheel_past(pose, zb, 0.0)
+}
+
+/// [`pinwheel`], one arm of A run `past` farther along the wall the two
+/// share there.
+fn pinwheel_past(pose: &Pose, zb: (f64, f64), past: f64) -> Body<f64> {
+    let s = past * core::f64::consts::FRAC_1_SQRT_2;
     let a = [
         (-2.0, -2.0),
         (3.0, -2.0),
         (1.0, 0.0),
         (1.0, 1.0),
         (3.0, 3.0),
-        (-2.0, 3.0),
+        (-2.0 - s, 3.0 + s),
         (0.0, 1.0),
         (0.0, 0.0),
     ];
@@ -449,27 +456,22 @@ fn a_pinwheel_resting_on_confirmed_face_pairs_refuses_its_doubled_core() {
 }
 
 /// **A pair its wedges decide leaves nothing undecided beside them,
-/// whatever else stands.** The pinwheel, and far off a box sunk on an
-/// edge into a cube's top over the dips that escalate there
-/// (`ESCALATING_DIPS`), at the dips and poses where the sweep does. An
-/// escalation names no
-/// entity, so it leaves every pair uncleared, the pinwheel's included;
-/// none of the pinwheel's touches reads as a crossing, so only its four
-/// wedge overlaps decide it. Red, a `CensusUndecidable` on the
-/// pinwheel's pair, where arm 2 reads a decided pair's other findings.
+/// whatever else stands.** The pinwheel, one arm of A run a sliver-band's
+/// length past the end of B's along the wall they share, so readings of
+/// the two there escalate; none of the pinwheel's touches reads as a
+/// crossing, so only its four wedge overlaps decide the pair. Red, a
+/// `CensusUndecidable` on the pair, where arm 2 reads a decided pair's
+/// other findings.
 #[test]
-fn a_pinwheel_beside_an_escalation_refuses_nothing_undecidable() {
-    use common::meeting::{ESCALATING_DIPS, sunk_on_an_edge};
+fn a_pinwheel_beside_its_own_escalation_refuses_nothing_undecidable() {
     let mut read = 0;
-    for (k, pose) in ESCALATING_DIPS
+    for (k, pose) in [3.0, 5.0]
         .into_iter()
         .flat_map(|k| poses().into_iter().map(move |p| (k, p)))
     {
-        let what = pose.label;
-        let mut body = pinwheel(&pose, (0.25, 1.5));
-        let far = Pose::turn(what, [0.0, 0.0, 1.0], 0.0, [20.0, 0.0, 0.0]).after(&pose);
-        topo::graft_disjoint_all(&mut body, &sunk_on_an_edge(&far, k * t().eps(), t())).unwrap();
-        let errs = recorded_verdict(what, &body).expect_err("the doubled core refuses");
+        let what = format!("{k} ε, {}", pose.label);
+        let body = pinwheel_past(&pose, (0.25, 1.5), k * t().eps());
+        let errs = recorded_verdict(&what, &body).expect_err("the doubled core refuses");
         if !errs
             .iter()
             .any(|e| matches!(e, ValidationError::CensusEscalated { .. }))
@@ -477,14 +479,10 @@ fn a_pinwheel_beside_an_escalation_refuses_nothing_undecidable() {
             continue;
         }
         read += 1;
-        let pinwheel: Vec<_> = body.solids().map(|(s, _)| s).take(2).collect();
-        assert!(
-            !errs.iter().any(|e| {
-                matches!(e, ValidationError::CensusUndecidable { .. })
-                    && topo::census_uncleared_solids(&body, e)
-                        .is_some_and(|(x, y)| pinwheel.contains(&x) && pinwheel.contains(&y))
-            }),
-            "{what}: nothing undecidable on the pinwheel's pair: {errs:?}"
+        assert_eq!(
+            arm_2(&errs),
+            [] as [&str; 0],
+            "{what}: nothing undecidable on the pair: {errs:?}"
         );
         assert_eq!(
             wedge_findings(&errs).len(),
@@ -494,6 +492,6 @@ fn a_pinwheel_beside_an_escalation_refuses_nothing_undecidable() {
     }
     assert!(
         read > 0,
-        "the witness: an escalation stands at some dip and pose"
+        "the witness: the pair escalates at some length and pose"
     );
 }

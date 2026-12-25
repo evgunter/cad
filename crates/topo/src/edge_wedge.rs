@@ -47,9 +47,19 @@ pub(crate) fn spline_image<T: crate::props::AtRestPolicy>(
     half_edge: crate::HalfEdgeKey,
     band: Band,
 ) -> Option<geom_brep::Pcurve<T>> {
+    held_image(body, half_edge, band).map(geom_brep::ChartImage::into_pcurve)
+}
+
+/// [`spline_image`] with its certificate, where the stored row or the
+/// derivation has one.
+fn held_image<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    half_edge: crate::HalfEdgeKey,
+    band: Band,
+) -> Option<geom_brep::ChartImage<T>> {
     body.pcurve(half_edge)
-        .map(|row| row.pcurve().clone())
-        .or_else(|| crate::pcurve_of(body, half_edge, band).ok())
+        .map(|row| geom_brep::ChartImage::Certified(row.clone()))
+        .or_else(|| crate::pcurves::derived_pcurve_of(body, half_edge, band).ok())
 }
 
 /// An edge's walk with the sides it was built from.
@@ -78,13 +88,32 @@ fn walk_of<T: crate::props::AtRestPolicy>(
     let (t0, t1) = curve.params();
     let image = |face: geom_brep::SideFace<'_, T>, side: crate::readback::EdgeSide| {
         face.surface.spline_chart()?;
-        if let Some(row) = body.pcurve(side.half_edge) {
-            return Some(geom_brep::SideImage::of_edge(row.clone()));
-        }
         // The contact reader reads a row along an image a certificate
-        // holds, which is a stored one. A body whose row is missing has its
-        // class at the stations and from the chart's turn bound alone.
-        spline_image(body, side.half_edge, band).map(geom_brep::SideImage::derived)
+        // holds. An arc rim's is derived with its certificate, or stated by
+        // the edge's description and certified here, so a rim with no
+        // stored row is read whole as one with it is. Without a certificate
+        // the class is read at the stations and carried by the chart's turn
+        // bound alone.
+        let image = held_image(body, side.half_edge, band)?;
+        let held = match &image {
+            geom_brep::ChartImage::Certified(held) => Some(held.clone()),
+            stated if matches!(stated.pcurve(), geom_brep::Pcurve::IsoArc { .. }) => {
+                geom_brep::PcurveCache::certify(
+                    stated.pcurve().clone(),
+                    t0,
+                    t1,
+                    curve.carrier(),
+                    face.surface,
+                    band,
+                )
+                .ok()
+            }
+            _ => None,
+        };
+        Some(held.map_or_else(
+            || geom_brep::SideImage::derived(image.into_pcurve()),
+            geom_brep::SideImage::of_edge,
+        ))
     };
     let images = (image(plus, sides.plus), image(minus, sides.minus));
     Some(EdgeRead {
@@ -326,7 +355,10 @@ mod tests {
                         wrap: true,
                         declared: None,
                     },
-                    carrier: geom::Curve3::line(p0, geom_core::UnitVec3::exact_z()),
+                    carrier: geom_brep::StatedCurve::new(geom::Curve3::line(
+                        p0,
+                        geom_core::UnitVec3::exact_z(),
+                    )),
                     param_start: 0.0,
                     param_end: 1.0,
                 },

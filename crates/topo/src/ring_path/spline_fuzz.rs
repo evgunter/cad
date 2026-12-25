@@ -395,7 +395,7 @@ fn random_torus_sections() {
         if components.is_empty()
             || components
                 .iter()
-                .any(|c| !matches!(c.carrier(), geom::Curve3::Periodic(_)) || !c.closed())
+                .any(|c| !matches!(**c.carrier(), geom::Curve3::Periodic(_)) || !c.closed())
         {
             continue;
         }
@@ -722,9 +722,9 @@ fn a_ball_path_reads_a_crossing_near_its_end() {
     let carried = match section.carry(Some(geom_brep::SsiLane::marched()), band()) {
         Ok(carried) => carried,
         Err(why) => {
-            eprintln!(
-                "STOOD DOWN at {:?}: the section does not carry ({why:?})",
-                band()
+            test_utils::vacuity::stood_down(
+                "a ball path's crossing near its end",
+                &format!("the section does not carry at {:?} ({why:?})", band()),
             );
             return;
         }

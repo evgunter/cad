@@ -75,7 +75,7 @@ impl Steep {
                 pair: self.pair,
                 selector: geom_brep::CurveSelector::Witness(e.eval(0.5 * (t0 + t1))),
             },
-            carrier: e.clone(),
+            carrier: geom_brep::StatedCurve::new(e.clone()),
             param_start: t0,
             param_end: t1,
         };
@@ -286,7 +286,7 @@ fn r1_spiric_whole_ovals_certify_whole() {
                     pair: SurfacePair::new(plane, torus),
                     selector: geom_brep::CurveSelector::Witness(carrier.eval(0.5 * (t0 + t1))),
                 },
-                carrier: carrier.clone(),
+                carrier: geom_brep::StatedCurve::new(carrier.clone()),
                 param_start: t0,
                 param_end: t1,
             };

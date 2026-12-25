@@ -47,7 +47,8 @@
 //!   near band ends in the far strip's plane instead ([`MixedCut`]).
 //! - A circular link is taken over the whole turn, or, where its arc
 //!   runs between two ends, over the arc's own window ([`ArcWindow`]),
-//!   closed at a cut-off by the end face's plane. Every other bound is
+//!   closed at a cut-off by the end face's plane, and at a turn also by
+//!   the other band's support. Every other bound is
 //!   a function of its meridian sheet; a support off the band's axis is
 //!   read about it with its departure as slack.
 //! - A fillet corner patch at a trivalent vertex `v` of three requested
@@ -109,7 +110,7 @@ use std::collections::{BTreeMap, VecDeque};
 use geom::cover::{BoxAxes, Cover};
 use geom::{Curve3, Frame, Nearest, Surface};
 use geom_brep::Convexity;
-use geom_core::k_stats::TestSite;
+use geom_core::k_stats::{CandidateRead, SearchSite, TestSite, mark_search, try_candidate};
 use geom_core::{Band, Bounds, Decide, Margin, Point3, Real, RigidMotion, Sign, Size, Vec3};
 use topo::{Body, EdgeKey, EntityId, FaceBoxes, FaceKey, LoopKey, SurfaceKey, VertexKey};
 
@@ -121,6 +122,7 @@ use super::battery::{
 use super::build::corner_missed;
 use super::chain::{Chain, ChainClosure, ContactLink, Link, LinkSite, Meet};
 use super::open::planar::{MixedGeometry, MixedLink, mixed_corner_geometry};
+use super::seam::SeamRim;
 use super::surgery::{disagrees, loop_walk, surface_missed, unresolved, unwalked};
 use super::{BlendDecision, BlendError, BlendKind, BlendSite, carrier_frame_refused, classify};
 
@@ -401,9 +403,14 @@ const METERED: TestSite = TestSite::new(
     "a metered face bound reads surely clear",
 );
 /// The reach's face-box query ([`topo::FaceBoxes::meeting`]).
-const STRIP_FACES: geom_core::k_stats::QuerySite = geom_core::k_stats::QuerySite::new(
+const STRIP_FACES: SearchSite = SearchSite::new(
     "blend_reach_strip_faces",
     "the faces whose boxes meet a strip's reach",
+);
+/// The reach's search of the request's other bands, clear as a face is.
+const STRIP_BANDS: SearchSite = SearchSite::new(
+    "blend_reach_strip_bands",
+    "the other bands whose reaches meet a strip's",
 );
 /// The edge refinement's settled-piece test.
 const SETTLED: TestSite = TestSite::new(
@@ -815,9 +822,9 @@ fn surface_distance<T: Real>(s: &Surface<T>, x: Point3<T>) -> Option<T> {
             let center = frame.origin();
             Some((x - center).norm() - radius.get())
         }
-        Surface::Cone { half_angle, .. } => {
+        Surface::Cone { slope, .. } => {
             let (rho, z) = sheet_of(s.axis_line()?, x);
-            Some(rho * half_angle.cos() - z.abs() * half_angle.sin())
+            Some(rho * slope.cos() - z.abs() * slope.sin())
         }
         Surface::Torus { ring, .. } => {
             let major_radius = ring.major_radius();
@@ -867,10 +874,10 @@ fn sheet_fn_own<T: Real>(s: &Surface<T>) -> Option<(SheetFn<T>, geom::Line<T>)> 
             beta: T::zero(),
             gamma: -radius.get(),
         },
-        Surface::Cone { half_angle, .. } => SheetFn::Cone {
+        Surface::Cone { slope, .. } => SheetFn::Cone {
             q: T::zero(),
-            cos: half_angle.cos(),
-            sin: half_angle.sin(),
+            cos: slope.cos(),
+            sin: slope.sin(),
             sigma: one,
         },
         Surface::Torus { ring, .. } => {
@@ -961,16 +968,14 @@ fn sheet_fn<T: Decide + Bounds>(
                 rho,
             )
         }
-        Surface::Cone {
-            frame, half_angle, ..
-        } => {
+        Surface::Cone { frame, slope, .. } => {
             let (apex, axis) = (frame.origin(), frame.axis());
             let (rho, z) = off_axis(apex);
             (
                 SheetFn::Cone {
                     q: z,
-                    cos: half_angle.cos(),
-                    sin: half_angle.sin(),
+                    cos: slope.cos(),
+                    sin: slope.sin(),
                     sigma: one,
                 },
                 rho + T::from_f64(1.5) * tilt(axis) * lever(apex),
@@ -1384,12 +1389,15 @@ enum WindowEnd<T: Real> {
 
 /// What a straight link's two ends may be besides a corner patch: the
 /// request's chain ends, the rings it takes, the junctions onto a link
-/// on other supports, and the mixed turns.
+/// on other supports, the mixed turns, the turns, and the vertices of those
+/// where the bands run on past one another ([`runs_past`]).
 type LinkEnds<'a, T> = (
     &'a [VertexKey],
     &'a [LoopKey],
     &'a [VertexKey],
     &'a [MixedCut<T>],
+    &'a [Turn<T>],
+    &'a [VertexKey],
 );
 
 /// **The reach of one straight link** (module docs): the cross-section
@@ -1403,7 +1411,7 @@ fn straight_reach<T: Decide + Bounds, S: LinkSite>(
     ends_at: [WindowEnd<T>; 2],
     st: &Station<T>,
     corners: &[(VertexKey, Vec<PatchEnd<T>>)],
-    (request, taken, sections, cut): LinkEnds<'_, T>,
+    (request, taken, sections, cut, turns, past): LinkEnds<'_, T>,
     chain: usize,
     band: Band,
 ) -> Result<Stretch<T>, BlendError> {
@@ -1558,6 +1566,39 @@ fn straight_reach<T: Decide + Bounds, S: LinkSite>(
             })?),
             None => None,
         };
+        // At a turn onto a band about a circular rim, or where this band
+        // meets one: the material ends at the other band's support, and its
+        // trims cross no farther than the seam's two ends. Where the bands
+        // run on past one another's supports, this window ends at the
+        // edge's own end, and [`past_turn_reach`] takes it from there.
+        if let Some((v, edge)) = vertex
+            && let Some(t) = turns
+                .iter()
+                .find(|t| t.vertex == v && t.meet.seam.is_some())
+            && let Some(other) = t.meet.trihedron.other_of(edge)
+        {
+            exact = false;
+            let wall = t
+                .meet
+                .trihedron
+                .others
+                .into_iter()
+                .find(|f| *f != other)
+                .ok_or_else(|| disagrees(at, "a turn's two other faces"))?;
+            skip.push(wall);
+            let station = |x: Point3<T>| geom::plane_offset(start, tau.get(), x);
+            let sv = station(pv);
+            if past.contains(&v) {
+                ends.push((sv, sv, sv, sv));
+                continue;
+            }
+            if let Some(b) = side(&surface_of(body, wall)?, q) {
+                caps.push((Role::Other, b));
+            }
+            let sx = station(t.meet.crossing);
+            ends.push((sv, sv, sv.min(sx), sv.max(sx)));
+            continue;
+        }
         let mut pad = T::zero();
         for &f in &faces_here {
             if f == link.face_a || f == link.face_b {
@@ -1773,35 +1814,53 @@ fn straight_reach<T: Decide + Bounds, S: LinkSite>(
 struct ArcWindow<'a> {
     windowed: bool,
     cut: &'a [VertexKey],
+    /// The vertices of `cut` where it turns onto another band.
+    turns: &'a [VertexKey],
+    /// Those of `turns` where the two run on past one another
+    /// ([`runs_past`]).
+    past: &'a [VertexKey],
 }
 
-/// **The plane face a circular link's band is cut off at** at the vertex
-/// `v` of `cut`, and its half-space bound on the side of `mid`; `None`
-/// where the band is not cut off there.
+/// The face a circular link's band runs into at an end, and its side where
+/// it bounds the band's material.
+type ArcCap<T> = (FaceKey, Option<Bound<T>>);
+
+/// **The face a circular link's band runs into** at the vertex `v` of
+/// `cut`, on the side of `mid`: the plane it is cut off at, or at a turn the
+/// other band's support, which bounds nothing where the two run on past one
+/// another. `None` where the band ends at no such face.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
 // meter, deciding only the meter's own question
 fn arc_cap<T: Decide + Bounds>(
     body: &Body<T>,
     link: &Link<T>,
-    cut: &[VertexKey],
+    arc: ArcWindow<'_>,
     v: VertexKey,
     mid: Point3<T>,
-) -> Result<Option<(FaceKey, Bound<T>)>, BlendError> {
-    if !cut.contains(&v) {
+) -> Result<Option<ArcCap<T>>, BlendError> {
+    if !arc.cut.contains(&v) {
         return Ok(None);
     }
     let cap = faces_at(body, v)?
         .into_iter()
         .find(|&f| f != link.face_a && f != link.face_b)
         .ok_or_else(|| disagrees(EntityId::Vertex(v), "a cut-off's end face"))?;
-    let Surface::Plane { frame, .. } = surface_of(body, cap)? else {
+    let surface = surface_of(body, cap)?;
+    // The other band's support, which bounds the material on its own side
+    // where the bands do not run on past it.
+    if arc.turns.contains(&v) {
+        let ends = !arc.past.contains(&v);
+        return Ok(Some((cap, side(&surface, mid).filter(|_| ends))));
+    }
+    let Surface::Plane { frame, .. } = surface else {
         return Err(BlendError::SurgeryInvariant {
             at: EntityId::Face(cap),
             detail: "a band about a circular rim is cut off at a curved face, which the \
                      battery refuses (END_FACE_CURVED) before the reach is read",
         });
     };
-    Ok(Some((cap, half_space(frame.origin(), frame.axis(), mid))))
+    let plane = half_space(frame.origin(), frame.axis(), mid);
+    Ok(Some((cap, Some(plane))))
 }
 
 /// **The reach of one link about a circular spine**, over the whole
@@ -1954,21 +2013,25 @@ fn circular_reach<T: Decide + Bounds>(
         if let Some(pieces) = super::surgery::arc_wedges(&c, (t0, t1)) {
             let last = pieces.len().saturating_sub(1);
             for (k, piece) in pieces.into_iter().enumerate() {
-                let mut wedge = Vec::with_capacity(2);
+                let mut wedge = Vec::with_capacity(4);
                 let mut caps = Vec::new();
                 let ends = [(k == 0).then_some(from), (k == last).then_some(to)];
                 for ((o, into), end) in piece.sides.into_iter().zip(ends) {
                     let cap = match end {
-                        Some(v) => arc_cap(body, link, arc.cut, v, piece.mid)?,
+                        Some(v) => arc_cap(body, link, arc, v, piece.mid)?,
                         None => None,
                     };
-                    wedge.push(match cap {
-                        Some((face, bound)) => {
-                            caps.push(face);
-                            bound
-                        }
-                        None => half_space(o, into, piece.mid),
-                    });
+                    // The wall it turns onto bounds nothing round the far
+                    // side of the circle, so the arc's own end is kept
+                    // beside it: ahead of that the band's material is the
+                    // other band's, or past the turn (`past_turn_reach`).
+                    if cap.is_none() || end.is_some_and(|v| arc.turns.contains(&v)) {
+                        wedge.push(half_space(o, into, piece.mid));
+                    }
+                    if let Some((face, bound)) = cap {
+                        caps.push(face);
+                        wedge.extend(bound);
+                    }
                 }
                 wedges.push((wedge, caps));
             }
@@ -2032,6 +2095,119 @@ fn circular_reach<T: Decide + Bounds>(
         });
     }
     Ok(stretches)
+}
+
+/// **Whether a turn's bands run on past the other's support** (`links`, the
+/// two that end there): the trims' crossing lies past the walls where a
+/// point of the third edge's faces between it and the vertex lies on neither
+/// band's side. An answer that is not certain is that they do, which a reach
+/// over-covers.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
+// meter, deciding only the meter's own question
+fn runs_past<T: Decide + Bounds>(
+    body: &Body<T>,
+    turn: &Turn<T>,
+    links: [&Link<T>; 2],
+) -> Result<bool, BlendError> {
+    let shared = turn.meet.trihedron.shared;
+    let mut past = false;
+    for (near, other) in [(links[0], links[1]), (links[1], links[0])] {
+        let (carrier, t0, t1) = carrier_of(body, near.edge())?;
+        let st = station(near, carrier.eval(geom::mid_param(t0, t1)))?;
+        let wall = surface_of(body, other.across(shared))?;
+        let ahead = side(&wall, st.inside()).map(|b| b.at(turn.meet.crossing));
+        past |= ahead.is_none_or(|g| certified_hi(g) >= 0.0);
+    }
+    Ok(past)
+}
+
+/// **What two bands take past the vertex of a turn between a band about a
+/// circular rim and another** where they run on past one another's supports
+/// ([`runs_past`]): each goes on past its own end to the seam. One reach per
+/// band, the same region for both: under the shared face, no deeper than the
+/// bands end, short of both trims and outside both bands.
+///
+/// Each point of it in the solid goes, since on its own side of the seam it
+/// lies between a band and its rim. And it is all that goes past the two
+/// links' own ends: at one depth a band's points there stand off its rim by
+/// at most one offset, on curves that leave the vertex behind all the way to
+/// the seam, so none is farther from the vertex than the seam goes
+/// ([`Seam::past`](super::seam::Seam::past)).
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
+// meter, deciding only the meter's own question
+fn past_turn_reach<T: Decide + Bounds>(
+    body: &Body<T>,
+    turn: &Turn<T>,
+    [(ca, a), (cb, b)]: [(usize, &Link<T>); 2],
+) -> Result<Vec<Stretch<T>>, BlendError> {
+    let Some(seam) = turn.meet.seam else {
+        return Ok(Vec::new());
+    };
+    let (shared, others) = (turn.meet.trihedron.shared, turn.meet.trihedron.others);
+    let pv = point_of(body, turn.vertex)?;
+    let deep = seam.ends[0].depth.max(seam.ends[1].depth);
+    let radius = (seam.past().powi(2) + deep.powi(2)).sqrt();
+    let shared_surface = surface_of(body, shared)?;
+    let mut kept = vec![
+        (Role::Other, Bound::InsideBall { o: pv, r: radius }),
+        (Role::Other, half_space(turn.foot, seam.down, pv)),
+    ];
+    for l in [a, b] {
+        kept.extend(side(&l.blend.surface, pv).map(|b| (Role::Band, b)));
+    }
+    // Short of both trims: past its trim, a band's surface comes round on the
+    // material's other side.
+    let down = UnitVec3::squared(seam.down);
+    for rim in seam.rims {
+        let short = match rim {
+            SeamRim::Line { origin, out, .. } => half_space(origin, out, pv),
+            SeamRim::Circle {
+                center,
+                radius,
+                out,
+            } => Bound::Tube {
+                axis: geom::Line {
+                    origin: center,
+                    dir: down,
+                },
+                r: radius,
+                inside: certified_hi(out) < 0.0,
+            },
+        };
+        kept.push((Role::Other, short));
+    }
+    let mut chains = vec![ca, cb];
+    chains.sort_unstable();
+    chains.dedup();
+    let e = Vec3::new(radius, radius, radius);
+    let mut skip = vec![shared, others[0], others[1]];
+    skip.sort_unstable();
+    let mut bounds = kept.clone();
+    bounds.extend(side(&shared_surface, turn.foot).map(|b| (Role::Side(shared), b)));
+    let kept: Vec<Bound<T>> = kept.into_iter().map(|(_, b)| b).collect();
+    Ok([(ca, a), (cb, b)]
+        .into_iter()
+        .map(|(chain, l)| Stretch {
+            bounds: bounds.clone(),
+            core: Vec::new(),
+            lo: pv - e,
+            hi: pv + e,
+            chain,
+            sheet: None,
+            sides: Vec::new(),
+            surface: l.blend.surface.clone(),
+            replaces: [shared, others[0], others[1]]
+                .into_iter()
+                .map(|f| (f, kept.clone()))
+                .collect(),
+            confine: None,
+            chains: chains.clone(),
+            skip: skip.clone(),
+            width: radius,
+            spine: None,
+            strips: Vec::new(),
+        })
+        .collect())
 }
 
 /// **An axis's canonical frame**: the same line through the point of it
@@ -3782,6 +3958,11 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
         }
     }
     let cut = mixed_cuts(turns, &all)?;
+    let round: Vec<VertexKey> = turns
+        .iter()
+        .filter(|t| t.meet.seam.is_some())
+        .map(|t| t.vertex)
+        .collect();
     let taken: Vec<LoopKey> = unclear
         .taken()
         .iter()
@@ -3792,6 +3973,19 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
         .iter()
         .map(|c| c.links().flat_map(|l| [l.face_a, l.face_b]).collect())
         .collect();
+    let mut past: Vec<VertexKey> = Vec::new();
+    for t in turns.iter().filter(|t| t.meet.seam.is_some()) {
+        let &[a, b] = &at(t.vertex)[..] else {
+            return Err(disagrees(
+                EntityId::Vertex(t.vertex),
+                "a turn's vertex does not end two links",
+            ));
+        };
+        if runs_past(body, t, [a.1, b.1])? {
+            past.push(t.vertex);
+            reaches.extend(past_turn_reach(body, t, [a, b])?);
+        }
+    }
     let sections = section_vertices(body, chains)?;
     for (ci, link) in &all {
         let (carrier, t0, t1) = carrier_of(body, link.edge())?;
@@ -3804,10 +3998,14 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
                 ChainClosure::Open { head, tail } => ArcWindow {
                     windowed: true,
                     cut: &[head, tail],
+                    turns: &round,
+                    past: &past,
                 },
                 ChainClosure::Closed => ArcWindow {
                     windowed: sections.contains(&link.start()) && sections.contains(&link.end()),
                     cut: &[],
+                    turns: &[],
+                    past: &[],
                 },
             };
             circular_reach(body, link, &st, (&ends_all, arc), *ci, band)?
@@ -3822,7 +4020,7 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
                 ends_at,
                 &st,
                 &corners,
-                (&ends_all, &taken, &sections, &cut),
+                (&ends_all, &taken, &sections, &cut, turns, &past),
                 *ci,
                 band,
             )?]
@@ -3853,7 +4051,7 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
                 ends_at,
                 &st,
                 &corners,
-                (&ends_all, &taken, &sections, &cut),
+                (&ends_all, &taken, &sections, &cut, turns, &past),
                 ci,
                 band,
             )?;
@@ -3939,10 +4137,7 @@ where
         .chain(contacts.iter().map(|_| Vec::new()))
         .collect();
     let meet = |a: usize, b: usize| ends[a].iter().any(|v| ends[b].contains(v));
-    let decision = BlendDecision::FaceClearance;
-    let classify_bound =
-        |bound: T::Value| classify(BlendSite::Chain, decision, Margin::of(bound), band);
-    for (reach, &sheet) in reaches.iter().zip(&sheets) {
+    for (at_reach, (reach, &sheet)) in reaches.iter().zip(&sheets).enumerate() {
         if unclear.settled() {
             break;
         }
@@ -3958,7 +4153,7 @@ where
             let hi: [f64; 3] = core::array::from_fn(|k| clip(fhi[k], rhi[k], f64::min));
             (lo, hi)
         };
-        for (face, fbox) in boxes.meeting(STRIP_FACES, rlo, rhi) {
+        for (at_face, face, fbox) in boxes.meeting(STRIP_FACES, rlo, rhi) {
             if unclear.settled() {
                 break;
             }
@@ -3967,246 +4162,19 @@ where
             {
                 continue;
             }
-            let surface = surface_of(body, face)?.projected();
-            // A support of another chain of the request is replaced
-            // between that chain's edge and its trimline by that chain's
-            // band (whose own surface is metered below): what survives is
-            // the face outside that band's reach, so a cell that lies in it
-            // whole is clear.
-            let others: Vec<&[Bound<T::Value>]> = reaches
-                .iter()
-                .filter(|r| r.chains.iter().all(|c| !reach.chains.contains(c)))
-                .flat_map(|r| r.replaces.iter())
-                .filter(|(f, _)| *f == face)
-                .map(|(_, b)| b.as_slice())
-                .collect();
-            let replaced = |cell: &Cell<T::Value>| {
-                others
-                    .iter()
-                    .filter_map(|b| b.iter().map(|b| b.high(cell)).reduce(|m, g| m.max(g)))
-                    .map(|h| -h)
-                    .reduce(|m, g| m.max(g))
-            };
-            let replaced_in_sheet = |rect: Rect<T::Value>| {
-                reach.sheet?;
-                others
-                    .iter()
-                    .filter_map(|b| {
-                        b.iter()
-                            .map(|b| {
-                                let mine = same_frame(b.frame()?, reach.sheet?);
-                                if mine { b.high_in_sheet(rect) } else { None }
-                            })
-                            .collect::<Option<Vec<T::Value>>>()?
-                            .into_iter()
-                            .reduce(|m, g| m.max(g))
-                    })
-                    .map(|h| -h)
-                    .reduce(|m, g| m.max(g))
-            };
             let bounds = clipped(fbox);
-            let clear = metered(
-                &|| {
-                    sheet_clip(body, face, sheet?, band).map(|clip| clip.map(Real::without_tangent))
-                },
-                reach,
-                &surface,
-                bounds,
-                &replaced,
-                &replaced_in_sheet,
-                band,
-            );
-            let bound = clear.bound;
-            // question-mark: not-a-search — every face and band must read clear, and the loop
-            // ends early only on a request already refused.
-            let (sign, open) =
-                clearance_sign(clear, EntityId::Face(face), convexity_of(reach.chain), band)?;
-            if sign == Sign::Positive {
-                continue;
-            }
-            // What left each of the readings open that may still certify
-            // the face.
-            let mut open = vec![open];
-            // Not clear: read against each reach whose bounds are its band's
-            // material exactly, unless the face is a chain's support (whose
-            // boundary the request may itself be carving away) or one that
-            // reach skips. CROSSING, a measurement, where a point of the
-            // face's boundary is certainly in that material and another
-            // certainly out of it; WHOLLY INSIDE where every point of the
-            // face is certainly in it; otherwise a bound.
-            let supports_a_band = reaches
-                .iter()
-                .any(|r| r.replaces.iter().any(|(f, _)| *f == face));
-            let exacts: Vec<&Stretch<T::Value>> = if supports_a_band {
-                Vec::new()
-            } else {
-                reaches
-                    .iter()
-                    .filter(|r| !r.core.is_empty() && r.skip.binary_search(&face).is_err())
-                    .collect()
-            };
-            for exact in &exacts {
-                let Some((depth, out)) = boundary_reading(body, face, &exact.core)? else {
-                    continue;
-                };
-                // question-mark: not-a-search — every face must read clear, and the loop ends
-                // early only on a request already refused.
-                if classify_bound(depth)? == Sign::Negative && sure(BOUNDARY_OUT, out, band) {
-                    return Err(BlendError::FaceClearance {
-                        at: EntityId::Face(face),
-                        chain: convexity_of(exact.chain),
-                        margin: classified(decision, depth, band, Sign::Negative),
-                        bounded: false,
-                    });
-                }
-            }
-            let inside = exacts.iter().find_map(|exact| {
-                let cells = Allowed::fixed(CELL_BUDGET);
-                match inside_bound(Cell::new, &exact.core, &surface, fbox, cells, band) {
-                    Ok(deep) => Some((exact, deep)),
-                    Err(cap) => {
-                        open.push(cap);
-                        None
-                    }
-                }
-            });
-            if let Some((exact, deep)) = inside {
-                let sign = classify_bound(deep)?;
-                let refusal = BlendError::WhollyInside {
-                    at: EntityId::Face(face),
-                    chain: convexity_of(exact.chain),
-                    margin: classified(decision, deep, band, sign),
-                };
-                // A straight band's exact core lies in its prism.
-                match exact.spine {
-                    Some((crease, _)) => unclear.prism_face(face, crease, deep, refusal),
-                    None => unclear.unconsumed_inside(deep, refusal),
-                }
-                continue;
-            }
-            // Inside the prism a straight band removes or fills, read through
-            // the cycles its caps' meter read inside the sliver, or through
-            // those the strip meter read inside one support's strip.
-            if let Some((edge, tau)) = reach.spine.filter(|_| !supports_a_band) {
-                let mine = |on: &dyn Fn(RingOn) -> bool| -> Vec<(TakenRing, T::Value)> {
-                    unclear
-                        .taken()
-                        .iter()
-                        .filter(|(r, _)| r.crease == edge && on(r.on))
-                        .copied()
-                        .collect()
-                };
-                let caps = mine(&|on| matches!(on, RingOn::Cap { .. }));
-                // The prism's slice in a cap's plane is an affine image
-                // of `S⊥` (projection along `τ`), so `S⊥` is convex
-                // exactly when that slice is; a ring read through the
-                // exact triangle certifies it for its cap.
-                let convex = caps
-                    .iter()
-                    .all(|(r, _)| r.on == RingOn::Cap { convex: true });
-                let depth_in = |core: &[Bound<T::Value>], c: &Curve3<T::Value>, span| {
-                    let speed = geom::carrier_speed::speed_sup(c).get();
-                    let pieces = Allowed::fixed(EDGE_PIECES);
-                    curve_in_core(Cell::new, speed, &|t| c.eval(t), span, core, pieces, band)
-                };
-                let in_core = |c: &Curve3<T::Value>, span| depth_in(&reach.core, c, span);
-                let by_boundary = match &surface {
-                    Surface::Plane { frame, .. } => {
-                        let normal = frame.axis();
-                        sure(PLANE_OFF_TANGENT, normal.normalize().dot(tau).abs(), band)
-                    }
-                    _ => false,
-                };
-                let mut readings = vec![inside_or_stop(prism_inside(
+            try_candidate(STRIP_FACES, [at_reach, at_face], || {
+                strip_face(
                     body,
-                    face,
-                    &surface,
-                    fbox,
-                    &Prism {
-                        tau,
-                        rings: &caps,
-                        convex,
-                        in_core: &in_core,
-                        strip: None,
-                    },
-                    by_boundary,
-                ))?];
-                for strip in &reach.strips {
-                    let rings = mine(&|on| on == RingOn::Strip);
-                    let rings: Vec<_> = rings
-                        .into_iter()
-                        .filter(|(r, _)| r.face == strip.support)
-                        .collect();
-                    let in_beside = |c: &Curve3<T::Value>, span| depth_in(&strip.bounds, c, span);
-                    let (lo, hi) = (box_corner(fbox.0), box_corner(fbox.1));
-                    let nu = strip
-                        .along
-                        .as_ref()
-                        .filter(|h| {
-                            sure(
-                                STRIP_CORNER,
-                                T::Value::zero() - corner_max(lo, hi, |x| h.at(x)),
-                                band,
-                            )
-                        })
-                        .map(|_| strip.normal);
-                    readings.push(inside_or_stop(prism_inside(
-                        body,
-                        face,
-                        &surface,
-                        fbox,
-                        &Prism {
-                            tau,
-                            rings: &rings,
-                            convex: strip.convex,
-                            in_core: &in_core,
-                            strip: Some((&in_beside, nu)),
-                        },
-                        by_boundary,
-                    ))?);
-                }
-                let deepest = readings
-                    .into_iter()
-                    .filter_map(|reading| match reading {
-                        Ok(depth) if sure(DEEPEST, depth.deep, band) => Some(depth.deep),
-                        Ok(depth) => {
-                            open.push(Box::new(move || depth.ran_out(band)));
-                            None
-                        }
-                        Err(stop) => {
-                            open.push(Box::new(move || stop.ran_out()));
-                            None
-                        }
-                    })
-                    .reduce(|m, x| {
-                        if certified_hi(x) > certified_hi(m) {
-                            x
-                        } else {
-                            m
-                        }
-                    });
-                if let Some(excess) = deepest {
-                    let deep = T::Value::zero() - excess;
-                    let sign = classify_bound(deep)?;
-                    unclear.prism_face(
-                        face,
-                        edge,
-                        deep,
-                        BlendError::WhollyInside {
-                            at: EntityId::Face(face),
-                            chain: convexity_of(reach.chain),
-                            margin: classified(decision, deep, band, sign),
-                        },
-                    );
-                    continue;
-                }
-            }
-            let out = unclear.told(|| open.into_iter().find_map(|open| open()));
-            let chain = convexity_of(reach.chain);
-            unclear.bound(
-                bound,
-                uncertified(bound, sign, out, (EntityId::Face(face), chain), band),
-            );
+                    (face, fbox, bounds),
+                    sheet,
+                    (reach, &reaches),
+                    &convexity_of,
+                    &mut unclear,
+                    band,
+                )
+                .map(|read| (read, ()))
+            })?;
         }
         // The bands of the request's other chains: each mints its blend
         // surface over its own reach, a face this reach must clear too —
@@ -4222,9 +4190,11 @@ where
                 .iter()
                 .all(|x| reach.chains.iter().all(|y| x != y && !meet(*x, *y)))
         };
-        for other in reaches
+        mark_search(STRIP_BANDS);
+        for (at_other, other) in reaches
             .iter()
-            .filter(|r| apart(r) && !(removes && convexity_of(r.chain) == Convexity::Concave))
+            .enumerate()
+            .filter(|(_, r)| apart(r) && !(removes && convexity_of(r.chain) == Convexity::Concave))
         {
             if unclear.settled() {
                 break;
@@ -4261,28 +4231,298 @@ where
                     .into_iter()
                     .reduce(|m, g| m.max(g))
             };
-            let clear = metered(
-                &|| None,
-                reach,
-                &other.surface,
-                clipped((olo, ohi)),
-                &off_patch,
-                &off_patch_in_sheet,
-                band,
-            );
-            // The other band has no face yet: name its chain.
-            let (at, chain) = (meet_of(other.chain).entity(), convexity_of(reach.chain));
-            let bound = clear.bound;
-            // question-mark: not-a-search — every face and band must read clear, and the loop
-            // ends early only on a request already refused.
-            let (sign, open) = clearance_sign(clear, at, chain, band)?;
-            if sign != Sign::Positive {
+            let mut examine = || -> Result<CandidateRead, BlendError> {
+                let clear = metered(
+                    &|| None,
+                    reach,
+                    &other.surface,
+                    clipped((olo, ohi)),
+                    &off_patch,
+                    &off_patch_in_sheet,
+                    band,
+                );
+                // The other band has no face yet: name its chain.
+                let (at, chain) = (meet_of(other.chain).entity(), convexity_of(reach.chain));
+                let bound = clear.bound;
+                // question-mark: not-a-search — every band must read clear, and the loop ends
+                // early only on a request already refused.
+                let (sign, open) = clearance_sign(clear, at, chain, band)?;
+                if sign == Sign::Positive {
+                    return Ok(CandidateRead::Clear);
+                }
                 let out = unclear.told(open);
                 unclear.bound(bound, uncertified(bound, sign, out, (at, chain), band));
-            }
+                Ok(CandidateRead::Unread)
+            };
+            try_candidate(STRIP_BANDS, [at_reach, at_other], || {
+                examine().map(|read| (read, ()))
+            })?;
         }
     }
     unclear.verdict()
+}
+
+/// **One face against one chain's reach** ([`read_cells`]): clear where its
+/// bound reads definitely positive, and standing where the face is read
+/// wholly inside the reach. One that is neither is unread, since a bound that
+/// does not clear a face says nothing of where it lies, and leaves that bound
+/// in `unclear`. The face comes with its box, and with that box clipped to the
+/// reach's.
+///
+/// # Errors
+///
+/// As [`read_cells`], of this face.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
+// meter, deciding only the meter's own question; the body of its loop
+fn strip_face<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    (face, fbox, bounds): (FaceKey, Corners, Corners),
+    sheet: Option<geom::Line<T>>,
+    (reach, reaches): (&Stretch<T::Value>, &[Stretch<T::Value>]),
+    convexity_of: &dyn Fn(usize) -> Convexity,
+    unclear: &mut Unclear<T::Value>,
+    band: Band,
+) -> Result<CandidateRead, BlendError>
+where
+    T::Value: Bounds,
+{
+    let decision = BlendDecision::FaceClearance;
+    let classify_bound =
+        |bound: T::Value| classify(BlendSite::Chain, decision, Margin::of(bound), band);
+    let surface = surface_of(body, face)?.projected();
+    // A support of another chain of the request is replaced
+    // between that chain's edge and its trimline by that chain's
+    // band (whose own surface is metered below): what survives is
+    // the face outside that band's reach, so a cell that lies in it
+    // whole is clear.
+    let others: Vec<&[Bound<T::Value>]> = reaches
+        .iter()
+        .filter(|r| r.chains.iter().all(|c| !reach.chains.contains(c)))
+        .flat_map(|r| r.replaces.iter())
+        .filter(|(f, _)| *f == face)
+        .map(|(_, b)| b.as_slice())
+        .collect();
+    let replaced = |cell: &Cell<T::Value>| {
+        others
+            .iter()
+            .filter_map(|b| b.iter().map(|b| b.high(cell)).reduce(|m, g| m.max(g)))
+            .map(|h| -h)
+            .reduce(|m, g| m.max(g))
+    };
+    let replaced_in_sheet = |rect: Rect<T::Value>| {
+        reach.sheet?;
+        others
+            .iter()
+            .filter_map(|b| {
+                b.iter()
+                    .map(|b| {
+                        let mine = same_frame(b.frame()?, reach.sheet?);
+                        if mine { b.high_in_sheet(rect) } else { None }
+                    })
+                    .collect::<Option<Vec<T::Value>>>()?
+                    .into_iter()
+                    .reduce(|m, g| m.max(g))
+            })
+            .map(|h| -h)
+            .reduce(|m, g| m.max(g))
+    };
+    let clear = metered(
+        &|| sheet_clip(body, face, sheet?, band).map(|clip| clip.map(Real::without_tangent)),
+        reach,
+        &surface,
+        bounds,
+        &replaced,
+        &replaced_in_sheet,
+        band,
+    );
+    let bound = clear.bound;
+    let (sign, open) =
+        clearance_sign(clear, EntityId::Face(face), convexity_of(reach.chain), band)?;
+    if sign == Sign::Positive {
+        return Ok(CandidateRead::Clear);
+    }
+    // What left each of the readings open that may still certify
+    // the face.
+    let mut open = vec![open];
+    // Not clear: read against each reach whose bounds are its band's
+    // material exactly, unless the face is a chain's support (whose
+    // boundary the request may itself be carving away) or one that
+    // reach skips. CROSSING, a measurement, where a point of the
+    // face's boundary is certainly in that material and another
+    // certainly out of it; WHOLLY INSIDE where every point of the
+    // face is certainly in it; otherwise a bound.
+    let supports_a_band = reaches
+        .iter()
+        .any(|r| r.replaces.iter().any(|(f, _)| *f == face));
+    let exacts: Vec<&Stretch<T::Value>> = if supports_a_band {
+        Vec::new()
+    } else {
+        reaches
+            .iter()
+            .filter(|r| !r.core.is_empty() && r.skip.binary_search(&face).is_err())
+            .collect()
+    };
+    for exact in &exacts {
+        let Some((depth, out)) = boundary_reading(body, face, &exact.core)? else {
+            continue;
+        };
+        if classify_bound(depth)? == Sign::Negative && sure(BOUNDARY_OUT, out, band) {
+            return Err(BlendError::FaceClearance {
+                at: EntityId::Face(face),
+                chain: convexity_of(exact.chain),
+                margin: classified(decision, depth, band, Sign::Negative),
+                bounded: false,
+            });
+        }
+    }
+    let inside = exacts.iter().find_map(|exact| {
+        let cells = Allowed::fixed(CELL_BUDGET);
+        match inside_bound(Cell::new, &exact.core, &surface, fbox, cells, band) {
+            Ok(deep) => Some((exact, deep)),
+            Err(cap) => {
+                open.push(cap);
+                None
+            }
+        }
+    });
+    if let Some((exact, deep)) = inside {
+        let sign = classify_bound(deep)?;
+        let refusal = BlendError::WhollyInside {
+            at: EntityId::Face(face),
+            chain: convexity_of(exact.chain),
+            margin: classified(decision, deep, band, sign),
+        };
+        // A straight band's exact core lies in its prism.
+        match exact.spine {
+            Some((crease, _)) => unclear.prism_face(face, crease, deep, refusal),
+            None => unclear.unconsumed_inside(deep, refusal),
+        }
+        return Ok(CandidateRead::Stands);
+    }
+    // Inside the prism a straight band removes or fills, read through
+    // the cycles its caps' meter read inside the sliver, or through
+    // those the strip meter read inside one support's strip.
+    if let Some((edge, tau)) = reach.spine.filter(|_| !supports_a_band) {
+        let mine = |on: &dyn Fn(RingOn) -> bool| -> Vec<(TakenRing, T::Value)> {
+            unclear
+                .taken()
+                .iter()
+                .filter(|(r, _)| r.crease == edge && on(r.on))
+                .copied()
+                .collect()
+        };
+        let caps = mine(&|on| matches!(on, RingOn::Cap { .. }));
+        // The prism's slice in a cap's plane is an affine image
+        // of `S⊥` (projection along `τ`), so `S⊥` is convex
+        // exactly when that slice is; a ring read through the
+        // exact triangle certifies it for its cap.
+        let convex = caps
+            .iter()
+            .all(|(r, _)| r.on == RingOn::Cap { convex: true });
+        let depth_in = |core: &[Bound<T::Value>], c: &Curve3<T::Value>, span| {
+            let speed = geom::carrier_speed::speed_sup(c).get();
+            let pieces = Allowed::fixed(EDGE_PIECES);
+            curve_in_core(Cell::new, speed, &|t| c.eval(t), span, core, pieces, band)
+        };
+        let in_core = |c: &Curve3<T::Value>, span| depth_in(&reach.core, c, span);
+        let by_boundary = match &surface {
+            Surface::Plane { frame, .. } => {
+                let normal = frame.axis();
+                sure(PLANE_OFF_TANGENT, normal.normalize().dot(tau).abs(), band)
+            }
+            _ => false,
+        };
+        let mut readings = vec![inside_or_stop(prism_inside(
+            body,
+            face,
+            &surface,
+            fbox,
+            &Prism {
+                tau,
+                rings: &caps,
+                convex,
+                in_core: &in_core,
+                strip: None,
+            },
+            by_boundary,
+        ))?];
+        for strip in &reach.strips {
+            let rings = mine(&|on| on == RingOn::Strip);
+            let rings: Vec<_> = rings
+                .into_iter()
+                .filter(|(r, _)| r.face == strip.support)
+                .collect();
+            let in_beside = |c: &Curve3<T::Value>, span| depth_in(&strip.bounds, c, span);
+            let (lo, hi) = (box_corner(fbox.0), box_corner(fbox.1));
+            let nu = strip
+                .along
+                .as_ref()
+                .filter(|h| {
+                    sure(
+                        STRIP_CORNER,
+                        T::Value::zero() - corner_max(lo, hi, |x| h.at(x)),
+                        band,
+                    )
+                })
+                .map(|_| strip.normal);
+            readings.push(inside_or_stop(prism_inside(
+                body,
+                face,
+                &surface,
+                fbox,
+                &Prism {
+                    tau,
+                    rings: &rings,
+                    convex: strip.convex,
+                    in_core: &in_core,
+                    strip: Some((&in_beside, nu)),
+                },
+                by_boundary,
+            ))?);
+        }
+        let deepest = readings
+            .into_iter()
+            .filter_map(|reading| match reading {
+                Ok(depth) if sure(DEEPEST, depth.deep, band) => Some(depth.deep),
+                Ok(depth) => {
+                    open.push(Box::new(move || depth.ran_out(band)));
+                    None
+                }
+                Err(stop) => {
+                    open.push(Box::new(move || stop.ran_out()));
+                    None
+                }
+            })
+            .reduce(|m, x| {
+                if certified_hi(x) > certified_hi(m) {
+                    x
+                } else {
+                    m
+                }
+            });
+        if let Some(excess) = deepest {
+            let deep = T::Value::zero() - excess;
+            let sign = classify_bound(deep)?;
+            unclear.prism_face(
+                face,
+                edge,
+                deep,
+                BlendError::WhollyInside {
+                    at: EntityId::Face(face),
+                    chain: convexity_of(reach.chain),
+                    margin: classified(decision, deep, band, sign),
+                },
+            );
+            return Ok(CandidateRead::Stands);
+        }
+    }
+    let out = unclear.told(|| open.into_iter().find_map(|open| open()));
+    let chain = convexity_of(reach.chain);
+    unclear.bound(
+        bound,
+        uncertified(bound, sign, out, (EntityId::Face(face), chain), band),
+    );
+    Ok(CandidateRead::Unread)
 }
 
 /// **A clearance's sign**, its refusal in band told by how the walk

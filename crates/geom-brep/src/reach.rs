@@ -234,16 +234,16 @@ impl<T: Decide> ReachBounds<'_, T> {
         // An undecided reading reads the cover, and the nearer of the two
         // bounds from above stands: it decides nothing, so its escalation
         // is not logged as a cause; its verdicts are.
-        let (binds, log) = geom_core::k_stats::detached(|| {
+        let binds = geom_core::k_stats::sealed(|| {
             geom_core::k_stats::decide_reported(
                 ReachRead::FoldBinds,
                 Margin::of(self.points.length() - cap.length()),
                 band,
             )
-        });
+        })
         // This verdict is the answer's only record: a splice that dropped
         // it would let two runs answer differently unseen.
-        geom_core::k_stats::splice_superseded(log);
+        .superseded();
         if matches!(
             binds,
             Ok(Decided {
@@ -320,15 +320,24 @@ impl<T: Real> Levered<T> {
 
     /// The margin at `lever`, not yet marked a bound where it is one
     /// ([`Levered::decide`] marks it).
-    fn at(self, lever: Lever<T>) -> Margin<T> {
+    pub(crate) fn at(self, lever: Lever<T>) -> Margin<T> {
         match self.order {
             Order::First => Margin::levered(self.coefficient, lever),
             Order::Second => Margin::sagitta(self.coefficient, lever),
         }
     }
 
-    /// The reading decided at `lever` under `name`.
-    fn decide<N: Names>(
+    /// The reading decided at the one length `lever`, under `name`. It is
+    /// the whole answer where the lever is known exactly. Where the lever
+    /// is one end of an enclosure it answers for that end alone, and its
+    /// caller decides at both ends and serves only their agreement, as
+    /// `topo`'s contact table does over the faces' run. A reach is
+    /// neither, and is decided through [`decide_at_reach`].
+    ///
+    /// # Errors
+    ///
+    /// The reading's escalation.
+    pub fn decide<N: Names>(
         self,
         name: N,
         lever: Lever<T>,

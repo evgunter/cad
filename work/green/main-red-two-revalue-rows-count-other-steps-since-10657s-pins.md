@@ -30,8 +30,7 @@ The other two ε rows were not run.
   at `02968f610bd` (01:29Z) when it did. So the move is by a merge between
   `02968f610bd` and `ffc5ed4fc12`, or by two of them together. About forty touch
   `crates/`. The 10 of `cut_cylinder` is older (`a04d913923a`), and PR 10657
-  kept it. **Not bisected**, and that PR's own run of the two rows was not
-  looked for.
+  kept it. Bisected below.
 
 **To settle it.** Find the merge, and compare the steps on its two sides: the
 rows print totals, and a step more unread is where a laundering would show
@@ -42,3 +41,46 @@ choice asked for there is asked here too: whether an exact count that moves
 with merges that touch neither document is the right pin.
 
 `RUST_MIN_STACK=8388608 cargo nextest run --profile ci -p editor-core --ignore-default-filter -E 'test(=revalue_corpus::revalue_boss_union_apart_to_its_parting) + test(=revalue_corpus::revalue_cut_cylinder)'`
+
+## Bisected (2026-12-25): PR 10902
+
+Both rows pass on every merge tried up to `bdf3800aa91` (PR 10857), PR 10657's
+own among them, and both fail, on the readings above, at `ffa9908e8bf`: PR
+10902, SECT's ("A path past a curved face's edges crosses only those it is not
+shown clear of"). It changes which edges a region walk crosses, so other steps
+in these two counts are to be expected. Whether a step went unread that should
+be read is what the pins ask, and it is not looked into. One ε, the default.
+
+The row is SECT's to settle: compare the steps on the two sides of the merge,
+then set the pins with that sentence. The other two `revalue` rows that
+`main-red-three-tilted-cut-rows-and-two-revalue-rows-moved-on-12-24` names were
+pinned again since, and this is the later move of one of them.
+
+## `boss_union` no longer parts, since PR 10503 (2026-12-25, SCALAR)
+
+Bisected over main's first-parent merges, `-p editor-core`, the default ε. The
+counts are [choices in step before the parting, checks paired, steps before it,
+steps past it]:
+
+| main at | `revalue_boss_union` | `…_apart_to_its_parting` | `revalue_plate_param_apart_to_its_parting` |
+|---|---|---|---|
+| `aff0a06fae8` (PR 11028) | green | [2524, 3926, 2982, 3940] | [3986, 7298, 2546, 2507] |
+| `dc204bac288` (PR 11011) | green | [2524, 3924, 2982, 3969] | [3986, 7290, 2550, 2580] |
+| `2453a5c3d31` (PR 11082) | green | the same | the same |
+| `a2fb4141477` (**PR 10503**, the next) | red: it compares under `Apart` | [6058, 3924, 7000, 0] | the same |
+| `63afd60f145` (PR 11044) | red, the same | [6058, 3888, 7113, 0] | [3986, 7098, 2838, 2868] |
+
+**What PR 10503 did is the better answer.** The two builds of the apart move
+now run in step to their end: 6,058 choices compared where 2,524 were, no step
+past a parting, and none laundered, drifted, escalated or turned. (By that PR's
+rule a pair of faces read clear leaves nothing on the record, so they would have
+parted at such a pair. That is by reading. The step that they parted at was not
+looked at.) So `revalue_boss_union` is to be pinned under
+`Move::Apart`, and the row that holds the document up to its parting has no
+parting left to hold.
+
+**The counts move at other merges too**, by tens: twice in the table above, not
+bisected. The pins of both rows that were taken in PR 11024 are from a branch
+and not from any main in the table. Not run at main's tip, nor at another ε.
+
+ATTEMPTS has the note on its log. It re-pins them on main's tip, at the three ε.

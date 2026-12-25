@@ -66,6 +66,7 @@ use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Sign};
 /// approach to an edge's carrier. Each foot is never farther than the one
 /// before it, so the count is work, not soundness: a point short of the
 /// closest approach reads an upper bound on the ray's distance.
+// work-bound: unspendable — every foot is taken, and how near the closest approach the point comes turns on how many
 const FEET: usize = 8;
 
 /// What the ray reads against an edge from one crossing's point.
@@ -121,7 +122,7 @@ fn fold<N: geom_core::decision::Names, T: Decide>(
         .iter()
         .fold((first, first), |(lo, hi), &(s, _)| (lo.min(s), hi.max(s)));
     let start = super::edge_gap::start(ray, (lo, hi), rows, band);
-    if start == Start::Behind {
+    if matches!(start, Start::Behind) {
         return Folded::Nothing;
     }
     if found.len() > 1 {
@@ -136,7 +137,7 @@ fn fold<N: geom_core::decision::Names, T: Decide>(
         }
     }
     let at = geom::mid_param(lo, hi);
-    if start == Start::Straddles {
+    if matches!(start, Start::Straddles) {
         return Folded::AtStart;
     }
     let mut met: Option<Gap> = None;

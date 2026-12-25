@@ -58,6 +58,7 @@
 //! lies on another surface reads nothing.
 
 use geom_core::UnitVec3;
+use geom_core::k_stats::{CandidateRead, SearchSite, mark_search, read_candidate};
 use geom_core::{Band, Decide, Point3, Tol, Vec3};
 use slotmap::SecondaryMap;
 
@@ -803,6 +804,10 @@ pub(crate) fn witness_insides_everywhere<T: Decide + crate::props::AtRestPolicy>
     }
 }
 
+/// [`insides_at`]'s search.
+const SHELL_ENCLOSERS: SearchSite =
+    SearchSite::new("shell_enclosers", "the shells that may enclose another");
+
 /// One witness `q` of shell `reads[i]` probed against every other shell
 /// `may_enclose` admits (module docs): per shell, whether `q` lies
 /// inside its closed surface.
@@ -815,6 +820,7 @@ fn insides_at<T: Decide + crate::props::AtRestPolicy>(
     tol: Tol,
 ) -> Result<Witness<Vec<bool>>, PointInSolidError> {
     let mut inside = vec![false; reads.len()];
+    mark_search(SHELL_ENCLOSERS);
     // On any shell probed, the witness says nothing about nesting,
     // whatever another shell read ([`climb_evidence`],
     // [`Answering::Any`]: a theorem). A shell read in band or at a limit
@@ -828,7 +834,20 @@ fn insides_at<T: Decide + crate::props::AtRestPolicy>(
     // (`witness_rung`): here `On` answers and a side passes.
     // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
     let on = climb_evidence(Answering::Any, probed, |(t, other)| {
-        match Witness::of(point_in_solid_faces(&other.sel, q, band, tol)) {
+        let probed = read_candidate(SHELL_ENCLOSERS, [i, t], || {
+            let probed = Witness::of(point_in_solid_faces(&other.sel, q, band, tol));
+            let outside = match other.role {
+                ShellRole::Outer => Strict::Out,
+                ShellRole::Void => Strict::In,
+            };
+            let read = match &probed {
+                Ok(Witness::Side(side)) if *side == outside => CandidateRead::Clear,
+                Ok(Witness::Side(_) | Witness::On) => CandidateRead::Stands,
+                Ok(Witness::Blocked(_) | Witness::InBand(_)) | Err(_) => CandidateRead::Unread,
+            };
+            (read, probed)
+        });
+        match probed {
             Ok(Witness::Side(side)) => {
                 inside[t] = match side {
                     Strict::In => other.role == ShellRole::Outer,
@@ -888,9 +907,13 @@ mod rung_three_rows {
             geom_core::Size::fixture(0.2),
             Vec3::new(1.0, 0.0, 0.0),
         );
-        let spec = geom_brep::EdgeCurveSpec::arc_of_circle(circle, 0.0, core::f64::consts::TAU)
-            .unwrap()
-            .at_rest_in_chart(chart, false);
+        let spec = geom_brep::EdgeCurveSpec::arc_of_circle(
+            geom_brep::StatedCurve::new(circle),
+            0.0,
+            core::f64::consts::TAU,
+        )
+        .unwrap()
+        .at_rest_in_chart(chart, false);
         body.set_edge_curve(planted.edge, spec, tol).unwrap();
         // The planted disc's loop winds clockwise about the host's
         // normal; its sense turned, it winds counter-clockwise about its

@@ -24,9 +24,9 @@ use profile::{
 const QUARTER: f64 = core::f64::consts::FRAC_PI_2;
 
 /// The step the fillet below is bound at.
-const FILLET: usize = 3;
+const FILLET: usize = 4;
 /// The step that fixes its arrival, and resolves it.
-const ARRIVAL: usize = 5;
+const ARRIVAL: usize = 6;
 
 fn p(x: f64, y: f64) -> Point2<f64> {
     Point2::new(x, y)
@@ -40,6 +40,7 @@ fn outrun() -> Vec<Step<f64>> {
         Step::At(p(0.0, 0.0)),
         Step::Angle(0.0),
         Step::Line(1.0),
+        Step::Tangent,
         Step::Fillet { radius: 5.0 },
         Step::Angle(QUARTER),
         Step::At(p(2.0, 0.5)),
@@ -110,7 +111,7 @@ fn a_fillet_refused_at_its_arrival_is_filed_against_its_own_step() {
     // Whole on its own: it names the fillet's step and the arrival's.
     assert_eq!(
         source.to_string(),
-        format!("step 3's fillet, not resolved at step 5: {refusal}"),
+        format!("step 4's fillet, not resolved at step 6: {refusal}"),
     );
     assert_eq!(err.to_string(), source.to_string(), "not named twice");
 
@@ -127,7 +128,7 @@ fn a_fillet_refused_at_its_arrival_is_filed_against_its_own_step() {
         .at(p(0.0, 0.0))
         .angle(0.0, t)
         .and_then(|x| x.line(1.0, t))
-        .and_then(|x| x.fillet(5.0, t))
+        .and_then(|x| x.tangent().fillet(5.0, t))
         .and_then(|x| x.angle(QUARTER, t))
         .and_then(|x| x.at(p(2.0, 0.5), t))
         .expect_err("the same fit refuses on the typed surface");
@@ -243,6 +244,7 @@ fn an_arc_leg_on_an_open_fillet_is_the_legs_refusal() {
         Step::At(p(0.0, 0.0)),
         Step::Angle(0.0),
         Step::Line(4.0),
+        Step::Tangent,
         Step::Fillet { radius: 0.5 },
         Step::At(p(6.0, 2.0)),
         Step::ArcTo(ArcData::Bulge {
@@ -251,7 +253,7 @@ fn an_arc_leg_on_an_open_fillet_is_the_legs_refusal() {
         }),
         Step::LineTo(Target::Start),
     ];
-    let source = own_refusal(&steps, 5, "an arc leg while the fillet is open");
+    let source = own_refusal(&steps, 6, "an arc leg while the fillet is open");
     assert_eq!(source.kind(), PathErrorKind::ArcLegOnOpenFillet, "{source}");
 }
 
@@ -264,17 +266,19 @@ fn the_second_of_two_fillets_is_named_when_it_refuses() {
         Step::At(p(0.0, 0.0)),
         Step::Angle(0.0),
         Step::Line(4.0),
+        Step::Tangent,
         Step::Fillet { radius: 0.5 },
         Step::Angle(QUARTER),
         Step::At(p(5.0, 1.0)),
         Step::Line(3.0),
+        Step::Tangent,
         Step::Fillet { radius: 9.0 },
         Step::Angle(2.0 * QUARTER),
         Step::At(p(0.0, 6.0)),
         Step::LineTo(Target::Start),
     ];
     let err = replay(&steps, Tol::witness()).expect_err("radius 9 outruns legs of 2 and 5");
-    assert_eq!((err.step(), err.raised_at()), (7, 9), "{err}");
+    assert_eq!((err.step(), err.raised_at()), (9, 11), "{err}");
     let (_, _, deferral, refusal) = deferred(path_refusal(&err));
     assert_eq!(deferral, Deferral::FilletResolution, "{err}");
     assert_eq!(refusal.kind(), PathErrorKind::NoCornerOfPair, "{err}");
@@ -290,16 +294,17 @@ fn a_seam_fillet_refused_by_the_close_says_the_close() {
         Step::Line(4.0),
         Step::LineTo(Target::Point(p(4.0, 4.0))),
         Step::LineTo(Target::Point(p(2.0, 3.0))),
+        Step::Tangent,
         Step::Fillet { radius: 50.0 },
         Step::CloseTo,
     ];
     let err = replay(&steps, Tol::witness()).expect_err("radius 50 outruns the seam's legs");
-    assert_eq!((err.step(), err.raised_at()), (5, 6), "{err}");
+    assert_eq!((err.step(), err.raised_at()), (6, 7), "{err}");
     let (_, _, deferral, refusal) = deferred(path_refusal(&err));
     assert_eq!(deferral, Deferral::FilletResolvedAtClose, "{err}");
     assert_eq!(
         err.to_string(),
-        format!("step 5's fillet, not resolved at the close: {refusal}")
+        format!("step 6's fillet, not resolved at the close: {refusal}")
     );
 }
 
@@ -311,6 +316,7 @@ fn a_cusp_just_after_a_resolution_is_not_the_fillets() {
         Step::At(p(0.0, 0.0)),
         Step::Angle(0.0),
         Step::Line(4.0),
+        Step::Tangent,
         Step::Fillet { radius: 0.5 },
         Step::Angle(QUARTER),
         Step::At(p(5.0, 2.0)),

@@ -1552,6 +1552,24 @@ pub(crate) struct BoundCurve<T: geom_core::Real, W> {
     /// where nothing is glued, where the sectors were built against no
     /// partner vertex, and on a divider, which is no edge.
     pub recorded: Vec<W>,
+    /// The rims it stands beside: one for each junction of a face it lies on
+    /// with a face of the partner vertex. An edge lies on two faces, and either
+    /// may hold one; a divider lies on its sector's own. Empty where nothing is
+    /// glued, and where the sectors were built against no partner vertex.
+    pub rims: Vec<BesideRim<T, W>>,
+}
+
+/// **A junction of a face a curve lies on**, as the curve's departure reads
+/// it: the partner's `face`, the `rim`, and the `side` of `face`'s carrier
+/// the curve's own face is on, everywhere but at the rim.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct BesideRim<T: geom_core::Real, W> {
+    /// The partner's face.
+    pub face: W,
+    /// The rim both faces end on.
+    pub rim: crate::rim_wedge::Rim<T>,
+    /// The sign of `face`'s residual on the curve's own face.
+    pub side: geom_core::Sign,
 }
 
 impl<T: geom_core::Real, W: PartialEq> BoundCurve<T, W> {
@@ -1762,7 +1780,7 @@ mod tests {
         );
         let cone = geom::Surface::Cone {
             frame: geom::Frame::new(o, z, x),
-            half_angle: geom::HalfAngle::fixture(0.5),
+            slope: geom::ConeSlope::fixture_half_angle(0.5),
         };
         let apex = FaceDatum::of_face(
             OutwardNormal::from_chart(
@@ -2043,7 +2061,7 @@ mod tests {
                 "cone",
                 geom::Surface::Cone {
                     frame: geom::Frame::new(o, a, u),
-                    half_angle: geom::HalfAngle::fixture(0.5),
+                    slope: geom::ConeSlope::fixture_half_angle(0.5),
                 },
             ),
             (
@@ -2358,7 +2376,7 @@ mod tests {
         );
         let cone = geom::Surface::Cone {
             frame: geom::Frame::new(o, z, x),
-            half_angle: geom::HalfAngle::fixture(q),
+            slope: geom::ConeSlope::fixture_half_angle(q),
         };
         let p = pt(1.0, 0.0, 1.0);
         let n = v(1.0, 0.0, -1.0).normalize();

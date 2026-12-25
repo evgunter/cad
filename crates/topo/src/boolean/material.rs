@@ -1186,6 +1186,7 @@ mod tests {
                     .unwrap_or_default()
             },
             &|s| groups.get(&s).copied(),
+            geom_core::Band::linear(geom_core::Tol::witness()).expect("the witness band"),
         )
         .records;
         let (fused, _, through) = crate::boolean::nary::tool_material::<f64>(
