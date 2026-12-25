@@ -178,9 +178,11 @@ So a block goes into a corner by three pairs of faces, which need share
 no edge. The first pair seats exactly, the second only along the line,
 and the third only at a point of it:
 
-    foot = PoseDef.cut(PoseDef.cut(bottom, side), front)
-    seat = PoseDef.cut(PoseDef.cut(PoseDef.flip(top), plate_side), plate_front)
-    Mate(foot, seat)
+```text
+foot = PoseDef.cut(PoseDef.cut(bottom, side), front)
+seat = PoseDef.cut(PoseDef.cut(PoseDef.flip(top), plate_side), plate_front)
+Mate(foot, seat)
+```
 
 Flip a plane of the plate's inside the cut where its face looks at the
 block's, as `top` does here. If a side is later drafted, the block stays
