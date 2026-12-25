@@ -25,6 +25,20 @@ Two everyday poses, for which this is P1 (verb breadth past the everyday shapes)
 
 A torus's tube seam and a closed spline's do not move when the part is turned about its axis, so there the caller has no way round it.
 
+What comparing the copies a period apart would win back, in the tables of
+PR 11058's review (pairs of trims of one wall; each wall has more than 5,000
+pairs that share an area). These read `PositiveArea`, rightly, where the pair
+was compared as it was drawn, and refuse as `SeamBranch` since the gate asks
+every kind:
+
+| wall | right answers lost |
+| --- | --- |
+| sphere zone with a seam | 229 |
+| torus, one belly wall | 221 |
+| cone with a seam | 195 |
+| ball with its poles | 20 |
+| cone to its apex | 20 |
+
 ## What closing it takes
 
 - For `SeamBranch`: read the one face against each copy of the other, moved by the whole periods at which their hulls meet. The pair shares an area where one copy does, and is `Empty` only where every copy is.

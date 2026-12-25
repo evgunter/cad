@@ -233,7 +233,8 @@ question ([one-way.places]):
   ring torus, a spindle's sheet) is decided on the run's band where the
   surface comes to exist, and held as a witness that hands out `Size`s.
   No later reader decides it again.
-- **A cone's half-angle** is an exact type, strictly inside `(0, π/2)`.
+- **A cone's opening** is held as its slope `tan α`, an exact type,
+  positive and short of the slope whose half-angle rounds to a right one.
   Where its band fact lives, and at which lever, is open
   (`work/germ/a-cones-half-angle-band-has-no-lever-where-the-surface-is-minted.md`).
 - **A builder that computes a size returns `Result`**, and poison flows
@@ -1612,9 +1613,10 @@ finding of its own.
 **Repetition is written.** A document repeats only inside a **binder**
 `{k in D: …}`, a scope in the recipe. Its domain `D` is a range `0..N`,
 `N` any `Count` expression, or a family's own keys (`k in holes`), and
-its index `k` is a `Count` over that domain. A binder may bind several
-indices, `{i in 0..R, j in 0..C(i): …}`. It **yields** names, each a
-**family** of its kind (a `Bodies` is the family of `Body`), flat and
+its index `k` is a `Count` over that domain. *Not yet*: a domain of a
+family's keys (`work/refs/a-binder-cannot-range-over-a-familys-keys.md`).
+A binder may bind several indices, `{i in 0..R, j in 0..C(i): …}`. It
+**yields** names, each a **family** of its kind (a `Bodies` is the family of `Body`), flat and
 keyed by the tuple of indices, outermost first. Inside a binder a step
 repeats exactly when it reads `k`, directly or through another
 definition. No node holds a template, and there is no pattern operation.
@@ -1770,10 +1772,10 @@ built in the target space defines and that does not read this placement.
 
 - **A mate places and never checks**, and holds no number of its own. A
   standoff along a plane's normal is a construction on the target.
-- **A plane, axis or direction mate holds its sense**, same or opposed,
-  so there is one place to say it: a side flipped an odd number of times
-  in this document is refused, naming the variable and the sense to
-  write. A flip inside a copied source is that pose's own. A point mate
+- **A plane, axis, pivot or direction mate holds its sense**, same or
+  opposed, so there is one place to say it: a side flipped an odd number
+  of times in this document is refused, naming the variable and the sense
+  to write. A flip inside a copied source is that pose's own. A point mate
   has no sense to hold, and a frame turned over is a `Flip`, which is
   another pose. (A flag's `Flip` keeps its side: the half-turn about the
   line in its plane perpendicular to its own.)
@@ -1784,14 +1786,16 @@ measured so that no reference axis is chosen on either side, and so that
 zero says the two spaces agree, up to the orientation, as far as the
 mates allow.
 
-- **Where the mates fix a direction**, the placement writes an
-  **orientation**: one of the 24 ways the source's axes lie along the
-  target's, saying where the copy's mated direction should point. The
-  **least turn** carries that onto the mated direction, and every value
-  beside the mate is read through it. The **spin** is about the target's
-  own direction, whatever the contact's sense. A **slide** runs along
-  the mated direction, along a target axis as the least turn carries it,
-  or along a direction read off a body in the target space.
+- **Where the mates fix one direction and leave the turn about it**, the
+  placement writes an **orientation**: one of the 24 ways the source's
+  axes lie along the target's, saying where the copy's mated direction
+  should point. The **least turn** carries that onto the mated direction,
+  and every value beside the mate is read through it. The **spin** is
+  about the target's own direction, whatever the contact's sense. A
+  **slide** runs along the mated direction, along a target axis as the
+  least turn carries it, or along a direction read off a body in the
+  target space. A flag mate fixes every turn, and its slide runs along
+  the target's line.
 - **Where none is fixed**, the rotation is a written chain of at most
   three spins, no two in a row about one axis. Turns do not commute, so
   the author writes the order.
@@ -1843,7 +1847,7 @@ A plate with a pocket, a rib and a hole, held by a bolt and a nut:
                                 x = hx, y = hy}
     part   = fillet((base − pocket) ∪ rib, edges, r) − hole
     p      = place part     {target world; zeros}
-    bolt   = place bolt_doc {target world; pivot ≡ p.From{hole}.rim (flip);
+    bolt   = place bolt_doc {target world; pivot ≡ p.From{hole}.rim (opposed);
                              spin = 0}
     nut    = place nut_doc  {target world; axis ≡ bolt.axis;
                              face ≡ p.bottom (opposed); spin = 0}
@@ -1908,6 +1912,9 @@ document's constructions and statements generate:
   part builds through the edge of a mated flag, at one angle to it by
   construction, is one construction read over both. A pose a value moves off the mate's target (a standoff) is
   not one with it.
+
+  *Not yet:* the walls and seats that a flag or a pivot mate makes one
+  (`work/msolve/a-flag-or-pivot-mate-is-structural-for-the-walls-and-seats-it-makes.md`).
 - **A traced profile** states a tangency: a piece drawn along a face's
   trace and swept by a motion in the symmetry that face's construction
   states is tangent to the face along the swept curve. One whose frame's
@@ -2410,9 +2417,10 @@ otherwise.
 - **Incremental recompute**: evaluation is memoized per node on content
   and naming keys, so an edit recomputes only what is downstream of it.
   Tessellation is memoized per face the same way
-  (`crates/mesh/src/memo.rs`). *Not yet:*
-  a resident cache (the memo is the prior `Evaluation` the caller hands
-  back; `work/doctail/evaluation-has-no-resident-cache.md`).
+  (`crates/mesh/src/memo.rs`). The results outlive the run that made
+  them, in a store of bounded size that the caller holds for the document
+  (`KeptResults`), and an operation that one run is working out no other
+  starts again.
 - **A cheap result does not wait for a slow one**, and no result, record
   or refusal depends on what finished first. Today a node starts once
   everything it reads has its result, and is handed out as it settles

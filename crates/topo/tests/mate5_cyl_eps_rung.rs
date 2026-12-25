@@ -268,14 +268,14 @@ fn one_axis_tilt_two_levers_two_answers() {
         band(),
     );
     if fixture_minted_outside_inventory(&short) {
-        println!("peg fixture minted outside the inventory at this ε — standing down");
-        return;
+        println!("peg fixture minted outside the inventory at this ε — the peg arm stands down");
+    } else {
+        assert_eq!(
+            short.unwrap(),
+            ChartOverlap::PositiveArea,
+            "a peg absorbs the tilt and the seat certifies",
+        );
     }
-    assert_eq!(
-        short.unwrap(),
-        ChartOverlap::PositiveArea,
-        "a peg absorbs the tilt and the seat certifies",
-    );
     // The TABLE: the same tilt at radius 1 m — hyp ≈ 1 m regardless
     // of wall height, the transfer error is ~4e-7 m, and the arm
     // refuses typed. (This is exactly the pre-fix defect fixture: a
@@ -527,13 +527,13 @@ fn recharted(s: &Surface<f64>) -> Surface<f64> {
         }
         Surface::Cone {
             frame: carrier_frame,
-            half_angle,
+            slope,
             ..
         } => {
             let (apex, axis) = (carrier_frame.origin(), carrier_frame.axis());
             Surface::Cone {
                 frame: geom::Frame::new(apex, axis, y),
-                half_angle,
+                slope,
             }
         }
         Surface::Torus {
@@ -576,7 +576,7 @@ fn sphere_cone_and_torus_cross_instance_pairs_stay_refused() {
             "cone",
             Surface::Cone {
                 frame: geom::Frame::new(Point3::new(0.0, 0.0, 1.0), Vec3::unit_z(), Vec3::unit_x()),
-                half_angle: geom::HalfAngle::fixture(0.5),
+                slope: geom::ConeSlope::fixture_half_angle(0.5),
             },
         ),
         (

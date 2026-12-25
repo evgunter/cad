@@ -2117,7 +2117,7 @@ FAMILIES: dict[str, str] = {
 #:   pair to name. `PartialPath` is the Rust lattice's one type where
 #:   Python has one CLASS PER STATE (`PathOpen`, `PathPoint`,
 #:   `PathDirectedPoint`, …), which is §L4's typestate translation.
-#:   `LineTarget`, `ContinueTarget` and `OntoTarget`
+#:   `LineTarget` and `OntoTarget`
 #:   are absorbed into the verbs that take them, and
 #:   `bulge_from_center`/`bulge_from_via` into the
 #:   `Center`/`Via` spec modes that are bound. `Dimension` is what
@@ -2838,6 +2838,12 @@ NOT_BOUND = {
     # `evaluate` answers at the run's end, and every answer is there.
     "evaluate_seen": SHAPE,
     "RunWatch": SHAPE,
+    # Runs that overlap, and are served from one another's results: what a
+    # window does between edits. Python hands `evaluate` the run before as
+    # `prior=`, and waits for each.
+    "evaluate_kept": SHAPE,
+    "KeptResults": SHAPE,
+    "RunOf": SHAPE,
     "Underway": SHAPE,
     "Halted": SHAPE,
     "Owed": SHAPE,
@@ -2851,11 +2857,6 @@ NOT_BOUND = {
     "LeanSet": SHAPE,
     "LeanUnread": SHAPE,
     "LineTarget": SHAPE,
-    # `continue_to`'s target trait, absorbed into the verb exactly as
-    # `LineTarget` is — and the verb itself is
-    # not bound in Python yet either (the Rust-side roster records
-    # that, `surface_census.rs`).
-    "ContinueTarget": SHAPE,
     # The fourth arena key, joining the three above it in the same
     # bullet and for their reason: a validation refusal names a ring
     # beside its face, and Python holds neither.
@@ -2875,6 +2876,10 @@ NOT_BOUND = {
     "GeomRef": SHAPE,
     "Mat3": SHAPE,
     "MassPropsError": SHAPE,
+    # A volume and an area at one scalar, the type of the two sums that a
+    # `MassProperties` holds (`MassProperties::closed` in
+    # `MEMBERS_NOT_BOUND`): Python reads their report.
+    "Mass": SHAPE,
     # A certificate's bracket, which a Python caller never holds: the
     # certificate crosses only as the door that measures through it.
     "VolumeEnclosure": SHAPE,
@@ -3835,14 +3840,12 @@ NOT_BOUND = {
     # The token that DECLARES the seam's tangent joint (PATHS-DESIGN §6;
     # ruled 2026-09-02 — every zero-turn joint is a declared tangent
     # joint, so there is one token rather than two). Not absorbed into
-    # the verbs the way `LineTarget`/`ContinueTarget`
-    # are: those are traits naming what a parameter accepts, while this
+    # the verbs the way `LineTarget`
+    # is: that is a trait naming what a parameter accepts, while this
     # is a VALUE a caller writes — `line_to(Start.arrives_tangent())` —
     # so a Python author who cannot name it cannot author a loop whose
     # seam is a declared tangent joint. Same family as the profile
-    # lattice itself, and it rides beside `continue_to`, which the
-    # Rust-side surface census records as unbound for the same reason
-    # (`surface_census.rs`'s `Spelling::NotBound`).
+    # lattice itself.
     "ArrivesTangent": f"{GAP}: G1 the seam's declared tangent joint",
     # B-EXPR-READ IS GONE FROM THIS ROSTER, closed at
     # LIB-B-EXPR-READ, and the id is gone from `FAMILIES` with it.
@@ -4461,6 +4464,12 @@ MEMBERS_NOT_BOUND = {
     # through `ValidationFinding` where a body is validated; the finding
     # names its copies and site, which is what a caller acts on.
     "InterferenceFinding::evidence": SHAPE,
+    # A volume is a sum of closed forms at the scalar beside an enclosure
+    # of the rest, kept apart so that the first holds its tangent and its
+    # expression. Python's scalar is a float, which has neither: it reads
+    # the two together, as `volume` and `surface_area` with their pads.
+    "MassProperties::closed": SHAPE,
+    "MassProperties::quadrature": SHAPE,
     # The replay structure is the lattice's own bookkeeping; no Python
     # value is ever one.
     "ClosedLoop::structure": INTERIOR,

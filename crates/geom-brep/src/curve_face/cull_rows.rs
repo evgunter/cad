@@ -55,7 +55,7 @@ fn surface(
         },
         Kind::Cone => geom::Surface::Cone {
             frame,
-            half_angle: geom::HalfAngle::fixture(draw(0.2, 1.3)),
+            slope: geom::ConeSlope::fixture_half_angle(draw(0.2, 1.3)),
         },
         Kind::Torus => {
             let big = draw(1.2, 3.0);
@@ -222,7 +222,7 @@ fn a_definite_clearance_answers_apart_where_the_closed_rungs_refuse() {
 fn a_circle_far_from_its_spheres_centre_reads_its_stored_gap() {
     let b = band();
     let far = 1e6;
-    if Tol::witness().rounding_reach() < 2.0 * far {
+    if Tol::witness().rounding_reach().get() < 2.0 * far {
         test_utils::vacuity::stood_down(
             "the 1e6 m lever",
             "the band's rounding reach does not cover a 1e6 m lever at this ε",
@@ -440,7 +440,7 @@ fn at_the_boxs_scale_the_cull_never_decides_apart_within_k_eps() {
                 let alpha = rng.range(0.2, 1.3);
                 let s = geom::Surface::Cone {
                     frame: frame(o, axis),
-                    half_angle: geom::HalfAngle::fixture(alpha),
+                    slope: geom::ConeSlope::fixture_half_angle(alpha),
                 };
                 // Along a generator, a distance past the circle's radius
                 // from the apex, then off it outward in the meridian

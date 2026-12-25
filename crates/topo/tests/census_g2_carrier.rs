@@ -503,6 +503,7 @@ fn verdict_class(r: Result<ChartOverlap, ChartRegionError>) -> String {
                 ChartRegionError::ArmUnbounded { .. } => "ArmUnbounded",
                 ChartRegionError::SeamBranch { .. } => "SeamBranch",
                 ChartRegionError::LoopWinds { .. } => "LoopWinds",
+                ChartRegionError::RestOfSurface { .. } => "RestOfSurface",
                 ChartRegionError::PeriodFold => "PeriodFold",
                 ChartRegionError::CarrierTilt => "CarrierTilt",
                 ChartRegionError::TouchingBoundary => "TouchingBoundary",

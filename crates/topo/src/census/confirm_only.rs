@@ -254,6 +254,7 @@ fn reading(finding: &ValidationError) -> Reading {
                 | Region::ArmUnbounded { .. }
                 | Region::SeamBranch { .. }
                 | Region::LoopWinds { .. }
+                | Region::RestOfSurface { .. }
                 | Region::PeriodFold
                 // A face with no outline is a skeleton, not a body at
                 // rest: nothing a record can stand on.
