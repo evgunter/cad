@@ -2,14 +2,8 @@
 //! A loft whose sections read no boxed parameter certifies in one leaf
 //! when its sections are polygons, standing at its own frame (every
 //! value a point) or placed on a rotated one (the copy's frame a few
-//! ulps wide, which the placement moves at the lane scalar). An arc
-//! section is a few ulps wide with no box at all, and an arc's weight
-//! is no point at `Interval`: its sweep is certified (a full turn, four
-//! sub-arcs) and the carrier's door refuses the weight
-//! (`SplineError::CarrierWeightNotAPoint`, C6's interim until S4/S5) at
-//! every leaf, which a smaller box cannot lift: the loft reads no
-//! variable of the box, so the drive refuses the root for it
-//! (`work/inlane/an-enclosure-carrier-holds-point-weights-and-knots.md`).
+//! ulps wide, which the placement moves at the lane scalar), and when they
+//! are arcs, whose weights are a few ulps wide with no box at all.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::fixture;
@@ -127,39 +121,6 @@ fn drive_loft(
     (verdict.receipt(), reasons)
 }
 
-/// The root refuses for `node`, which reads no variable of the box.
-fn assert_refused_at_the_root_for(
-    label: &str,
-    node: editor_core::RecipeNodeId,
-    (receipt, reasons): (Receipt, Vec<RefusalReason>),
-) {
-    assert_eq!(
-        receipt,
-        Receipt {
-            certified: 0,
-            refused: 1,
-            splits: 0
-        },
-        "{label}"
-    );
-    // The loft fails (`with_no_box_an_arc_section_refuses_and_a_rotated_copy_places`
-    // names the failure); the refusal says so and does not call it
-    // undecided.
-    assert!(
-        matches!(
-            reasons.as_slice(),
-            [RefusalReason::ReadsNoVariable(editor_core::Deciding {
-                node: named,
-                unsettled: editor_core::drive::Unsettled::Failed {
-                    class: editor_core::NodeErrorClass::Skin,
-                    ..
-                },
-            })] if *named == node
-        ),
-        "{label}: {reasons:?}"
-    );
-}
-
 /// One leaf certifies, nothing splits.
 fn assert_certified_in_one_leaf(label: &str, (receipt, reasons): (Receipt, Vec<RefusalReason>)) {
     assert_eq!(
@@ -180,9 +141,8 @@ fn a_point_polygon_loft_certifies_under_a_box_elsewhere() {
 }
 
 #[test]
-fn an_arc_loft_refuses_the_root_under_a_box_elsewhere() {
-    let (_, loft) = loft_doc(circle, [1.0, 0.0, 0.0]);
-    assert_refused_at_the_root_for("arc", loft, drive_loft(circle, [1.0, 0.0, 0.0]));
+fn an_arc_loft_certifies_under_a_box_elsewhere() {
+    assert_certified_in_one_leaf("arc", drive_loft(circle, [1.0, 0.0, 0.0]));
 }
 
 #[test]
@@ -191,43 +151,26 @@ fn a_loft_placed_on_a_rotated_frame_certifies_under_a_box_elsewhere() {
 }
 
 /// What each row's loft does, one evaluation at `Interval` with no
-/// box: the profile is elaborated at the lane, so the arc section and
-/// the rotated placement are a few ulps wide. The arc's weight is no
-/// point and refuses by name; the rotated copy places in `T`.
+/// box: the profile is elaborated at the lane, so the arc section's
+/// weights and the rotated placement are a few ulps wide, and both build.
 #[test]
-fn with_no_box_an_arc_section_refuses_and_a_rotated_copy_places() {
-    use editor_core::NodeErrorKind;
+fn with_no_box_an_arc_section_and_a_rotated_copy_build() {
     use geom_core::Interval;
-    use sweep::SkinError;
-    let run = |doc: &editor_core::ProfileDoc| {
-        editor_core::test_support::evaluate::<Interval>(
-            doc,
+    for (label, (doc, loft)) in [
+        ("arc", loft_doc(circle, [1.0, 0.0, 0.0])),
+        ("rotated", loft_doc(|| rect(len(1.0)), [0.6, 0.8, 0.0])),
+    ] {
+        let run = editor_core::test_support::evaluate::<Interval>(
+            &doc,
             None,
             &editor_core::CancelToken::new(),
             &editor_core::EvalOptions::default(),
             Tol::witness(),
-        )
-    };
-    let (arc, arc_loft) = loft_doc(circle, [1.0, 0.0, 0.0]);
-    let (rotated, rotated_loft) = loft_doc(|| rect(len(1.0)), [0.6, 0.8, 0.0]);
-    match run(&arc).node_error(arc_loft).map(|e| &e.kind) {
-        Some(NodeErrorKind::Skin { error, .. })
-            if matches!(
-                &**error,
-                SkinError::Section {
-                    section: 0,
-                    source: sweep::ProfileRefusal::Segment(sweep::SegmentError::Structure(e)),
-                } if matches!(
-                    e.refusal(),
-                    geom_core::spline::SplineError::CarrierWeightNotAPoint { .. }
-                )
-            ) => {}
-        other => panic!("the arc's weight is no point at Interval, got {other:?}"),
+        );
+        assert!(
+            run.node_error(loft).is_none(),
+            "{label}: {:?}",
+            run.node_error(loft)
+        );
     }
-    let rotated_run = run(&rotated);
-    assert!(
-        rotated_run.node_error(rotated_loft).is_none(),
-        "the rotated copy places in T: {:?}",
-        rotated_run.node_error(rotated_loft)
-    );
 }
