@@ -2749,7 +2749,9 @@ pub fn curved_face_about<T: Decide>(
     }
 }
 
-/// The whole ring torus as a face of this sense ([`whole_surface`]).
+/// The whole ring torus as a face of this sense ([`whole_surface`]). The
+/// quadrature lane's is `torus_whole`: at `Interval` alone, where `π` is a
+/// bracket and the two slopes that it is the whole turn of are the lane's.
 fn whole_torus<T: Decide>(major: T, minor: T, sense: crate::FaceSense) -> FaceContribution<T> {
     let ring = T::pi().powi(2) * major * minor;
     FaceContribution {
@@ -7255,12 +7257,19 @@ fn torus_ends<T: Real>(
 /// **Whether a face of a ring torus is what is left outside its loops**,
 /// by the bit `sense`: all of the torus less what they bound in the chart.
 /// Its measure ([`curved_face_holding`]) is the whole torus's less theirs,
-/// by the same decision. `Ok(false)` for any other surface, and for a face
+/// by the same decision, and refuses where that leaves next to nothing,
+/// which this does not ask. `Ok(false)` for any other surface, and for a face
 /// with no loop that bounds area, which is the whole torus.
 ///
 /// What the loops bound is a disc of the torus, or a band that a seam cuts
 /// open. These loops hold the seam and do not say which: the windings of the
 /// face's boundary without it do.
+///
+/// Two others ask a face the same of what they hold, and no one of the three
+/// can hand its question to another. The cover census
+/// ([`super::quad::torus_region_cover`]) reads trims that no closed form
+/// does. `topo::cover`'s `is_bounded_side` reads one loop of any closed
+/// chart, and an unread sign there costs a tighter window and no more.
 ///
 /// # Errors
 ///
@@ -7321,6 +7330,20 @@ impl<T: Real> TorusChart<T> {
             Sign::Positive => Ok(false),
             Sign::Zero => Err(PropsError::DegenerateFace),
             Sign::Negative => Ok(true),
+        }
+    }
+
+    /// Refuses where next to nothing of the torus, `whole` its area, is left
+    /// outside the loops: the rest read by its own mean width, as what they
+    /// bound is.
+    fn require_a_rest(&self, whole: T, band: Band) -> Result<(), PropsError>
+    where
+        T: Decide,
+    {
+        let left = (whole - self.area.abs(), self.length);
+        match mean_width_side(FaceRead::AreaSide, left, band)? {
+            Sign::Positive => Ok(()),
+            Sign::Zero | Sign::Negative => Err(PropsError::DegenerateFace),
         }
     }
 }
@@ -8255,7 +8278,9 @@ fn torus_face<T: Decide>(
     )?;
     let rest = match tube {
         Tube::Ring(sense) if chart.is_the_rest(sense, band)? => {
-            Some(whole_torus(major, minor, sense))
+            let whole = whole_torus(major, minor, sense);
+            chart.require_a_rest(whole.area, band)?;
+            Some(whole)
         }
         Tube::Ring(_) | Tube::Sheet(_) => None,
     };

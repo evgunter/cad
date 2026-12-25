@@ -1551,7 +1551,7 @@ and would do as a pin.
 
 A ring torus's loops say no side, so a face with its bit wrong is all of the
 torus less its patch, and only a check of the whole face sees where it runs
-(`crates/geom-brep/README.md`, C12). Two cases, at ε 1e-9:
+(`crates/geom-brep/README.md`, C12). Three cases, at ε 1e-9:
 
 - **Loops of arcs** (a fillet on part of a turn): tier 3 refuses these by name
   until this gate lands
@@ -1573,3 +1573,20 @@ torus less its patch, and only a check of the whole face sees where it runs
   A round on a post, one on a thin disc and a bead are `NegativeVolume`. A donut
   with a flat is such a face and is sound, so tier 3 does not refuse one by its
   shape.
+- **A band between two rims with no seam**, `same_sense` turned in the STEP file,
+  imports and passes tiers 3 and 3′ on main and after PR 11230 alike (its
+  review, ε 1e-9). With its seam such a band is refused as `CurvedSenseInverted`.
+  Without one the bit is the file's only statement of which of the two bands is
+  meant, so what is wrong with the other is where it runs:
+
+  | profile, whole turn | volume, right → turned |
+  |---|---|
+  | a round | 3.0901 → 2.4584 |
+  | a fillet | 18.9059 → 19.8534 |
+  | a fillet and a round | 18.8544 → 18.2227 |
+  | a groove | 3.0751 → 10.9746 |
+  | a deep groove | 2.7803 → 3.5699 |
+  | a bead | 3.3671 → 2.4611 |
+
+  Whether each crosses itself was not checked: the groove's may be a sound body,
+  as on part of a turn.

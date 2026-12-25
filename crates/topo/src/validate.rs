@@ -1812,7 +1812,9 @@ pub enum ValidationError {
     ///   holds a pole that is no vertex of it or bounds another valid
     ///   body (check 7 reads an inside-out one);
     /// * a face of a ring torus: its loops encode no side, since the rest of
-    ///   the torus is as good a face. What its bit can get wrong
+    ///   the torus is as good a face. One whose loop runs a seam is the
+    ///   exception, and is read: both sides of the seam are inside the loop,
+    ///   so the rest has no such edge. What else its bit can get wrong
     ///   is that it overlaps its neighbours, which the cover census refuses
     ///   ([`Self::SeamRegionOvercovered`]). Two regions of one torus that
     ///   share no edge are not counted together
@@ -1891,7 +1893,7 @@ pub enum ValidationError {
     /// Tier 3, check 6 — **a torus face is what is left outside its
     /// loops**: each of them bounds a disc of the torus, and by its bit the
     /// face is all of the torus less those discs
-    /// (`crate::one_region::outside_its_loops`). A limit, refused until the
+    /// (`crate::one_region::torus_rest_finding`). A limit, refused until the
     /// at-rest gate certifies that a face stays clear of the rest of its
     /// body (`work/scalar/a-torus-face-outside-its-loops-is-refused-until-the-at-rest-gate.md`).
     ///
@@ -1900,7 +1902,11 @@ pub enum ValidationError {
     /// wrong (a fillet's, whose other side runs through the solid or the
     /// air), or the face is meant (a donut with a notch). Its measure is
     /// right either way. A band between two rims is not one: both sides of
-    /// its loops are bands. Nor is a face that the closed form does not read,
+    /// its loops are bands. Nor is the torus less a disc where its loop runs
+    /// round the seams as well as the disc's rim: that face is inside its
+    /// loop, and passes. With its bit turned either is
+    /// [`Self::CurvedSenseInverted`], as its loop then runs a seam that the
+    /// face has no side of. Nor is a face that the closed form does not read,
     /// one with a plane's section for an edge among them, which passes.
     TorusFaceOutsideItsLoops {
         /// The face.
@@ -8582,17 +8588,10 @@ fn plus_v_by_sign<'b, T: crate::props::AtRestPolicy>(
 /// **Check 6's finding from a seam region's cover census**, named by the
 /// member `face` the region was read from: an over-cover
 /// ([`ValidationError::SeamRegionOvercovered`]), or a census read in the
-/// band ([`ValidationError::SeamRegionCoverUnresolved`]), which nothing
-/// else reads. Covered once, nothing; members whose bits disagree,
-/// nothing, as that is check 4's lamina.
-///
-/// A census that refuses is check 7's to report
-/// ([`crate::props::EnteredFaces::unread_census`]), as the refusal the
-/// mass-property doors give of the same region, where nothing else is wrong.
-/// A torus's refuses where the lane refuses a member's loops, which the
-/// closed form may read. A sphere's parses no loop of its own (its loops are
-/// the pole read's, `crate::props::RegionRead::Sphere`'s), so its one refusal
-/// is an untiled count, an internal error no seam region of a body reaches.
+/// band ([`ValidationError::SeamRegionCoverUnresolved`]). Covered once,
+/// nothing; members whose bits disagree, nothing, as that is check 4's
+/// lamina. A census that refuses is check 7's to report
+/// ([`crate::props::EnteredFaces::unread_census`]).
 fn census_finding(face: FaceKey, cover: geom_brep::props::SeamCover) -> Option<ValidationError> {
     use geom_brep::props::SeamCover;
     match cover {
@@ -10084,10 +10083,9 @@ pub(crate) fn tier3_local_checks_marked<
     // Every seam region of a sphere or a torus, read once: the cover
     // census here, and on a sphere the pole read below for a member whose
     // own boundary encodes no side. No loop of a torus's face encodes one
-    // (the arcs read below for one all the same are a defect), so the census
-    // is what reads its bits (what a census that refuses
-    // leaves: [`census_finding`]). A torus face outside its loops is a
-    // limit of its own ([`ValidationError::TorusFaceOutsideItsLoops`]).
+    // but by a seam that it runs, so the census is what reads its bits. A
+    // torus face outside its loops is read below by itself
+    // ([`crate::one_region::torus_rest_finding`]).
     let lane = <T as crate::props::AtRestPolicy>::quad_lane();
     let mut regions = crate::props::read_seam_regions(body, body.faces.keys(), band, lane, None);
     // Each sphere, cone and spindle face's loops as this arm flattens
@@ -10186,9 +10184,9 @@ pub(crate) fn tier3_local_checks_marked<
         let loops: Vec<&[geom_brep::props::LoopEdge<T>]> =
             flat.iter().map(|(edges, _)| edges.as_slice()).collect();
         let side = geom_brep::props::boundary_material_sign_holding(surface, &loops, &held, band);
-        if crate::one_region::outside_its_loops(body, face_key, surface, &loops, face.sense, band) {
-            errors.push(ValidationError::TorusFaceOutsideItsLoops { face: face_key });
-        }
+        errors.extend(crate::one_region::torus_rest_finding(
+            body, face_key, surface, &loops, face.sense, band,
+        ));
         // A cylinder or sphere face whose trims no closed form reads is
         // read through the rotational lane, over the same chart images
         // and wrap tips (`quad_lane::material_sign`). A sphere face none

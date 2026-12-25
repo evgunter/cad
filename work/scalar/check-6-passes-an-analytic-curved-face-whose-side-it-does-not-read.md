@@ -56,7 +56,9 @@ the measurement count it (`geom_brep::props::quad::torus_region_cover`,
 less the half space `x ≥ 0.5`, its two torus faces turned, passed
 `topo::finish` at volume 10.3009, twice the torus's 7.4022 less the piece's
 4.5035; so did a donut with a round rod's hole through its tube. No kernel
-door is known to make one, and no STEP file that was tried does.
+door is known to make one, and no STEP file that was tried does. A file can
+state a band with no seam by the wrong bit, which overlaps nothing and passes at
+a wrong volume (`the-at-rest-gate-certifies-embedding`).
 
 Two regions of one torus that share no edge are not counted together:
 `two-regions-of-one-surface-that-share-no-edge-are-not-counted-together`.

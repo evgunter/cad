@@ -552,14 +552,11 @@ fn the_rim_routing_reads_the_second_faces_sense_and_not_the_firsts() {
     let mut inverted: Vec<_> = errors
         .iter()
         .map(|e| match e {
-            topo::ValidationError::PinchCornerCrossed { face, .. } => *face,
+            topo::ValidationError::CurvedSenseInverted { face, .. } => *face,
             other => panic!("a finding other than the reversed walls': {other:?}"),
         })
         .collect();
-    // A torus's loops say no side, so a reversed wall is refused where it
-    // crosses its neighbours, at each of its rims.
     inverted.sort();
-    inverted.dedup();
     walls.sort();
-    assert_eq!(inverted, walls, "the gate names each reversed wall");
+    assert_eq!(inverted, walls, "the gate names each reversed wall once");
 }
