@@ -5,10 +5,13 @@
 
 use geom::{Curve3, StoresFoot};
 use geom_core::sym::{ParamSymbol, with_session_retry};
-use geom_core::{Band, Interval, Point3, Sym, SymBudget, SymRetry, SymRules, UnitVec3, Vec3};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{
+    Band, Bounds, Interval, Point3, Sym, SymBudget, SymRetry, SymRules, UnitVec3, Vec3,
+};
 use test_utils::fuzz;
 
-use super::{Span, meet};
+use super::{Meetings, Sense, Span, meet};
 
 fn bands() -> [Band; 3] {
     [1e-6, 1e-9, 1.37e-12].map(|z| Band::new(z, 10.0 * z).unwrap())
@@ -41,8 +44,8 @@ enum Moves {
 
 impl Pair {
     /// Whether the two share a run, `None` where they are refused, in each
-    /// order.
-    fn read<T: StoresFoot>(&self, moves: Moves, s: T, band: Band) -> [Option<bool>; 2] {
+    /// order. A run is read the way the two run, its point where they overlap.
+    fn read<T: StoresFoot + Bounds>(&self, moves: Moves, s: T, band: Band) -> [Option<bool>; 2] {
         let (k, zero) = (T::from_f64, T::zero());
         let (start, stop, both) = match moves {
             Moves::Second => (s, s, zero),
@@ -77,7 +80,24 @@ impl Pair {
             Span::new(&first, (zero, k(self.long))),
             Span::new(&other, own),
         );
-        [(&a, &b), (&b, &a)].map(|(p, q)| meet(p, q, band).ok().map(|m| m.shares_a_run()))
+        let sense = if self.flip {
+            Sense::Opposite
+        } else {
+            Sense::Same
+        };
+        let runs = |met: Meetings<T>| {
+            if let Some(said) = met.shared.filter(|_| met.shares_a_run()) {
+                assert_eq!(said, sense, "{self:?}");
+                let over = (lo.max(zero), hi.min(k(self.long)));
+                let inside = met.points.iter().any(|m| {
+                    let t = (m.point - from).dot(along.get());
+                    t.hi() > over.0.lo() && t.lo() < over.1.hi()
+                });
+                assert!(inside, "{self:?}: {:?} off {over:?}", met.points);
+            }
+            met.shares_a_run()
+        };
+        [(&a, &b), (&b, &a)].map(|(p, q)| meet(p, q, band).ok().map(runs))
     }
 
     fn boxed(&self, moves: Moves, w: f64, sym: bool, band: Band) -> [Option<bool>; 2] {
@@ -198,67 +218,183 @@ fn an_overlap_at_the_escalation_refuses() {
     }
 }
 
-/// **Two edges of one line, end to end at a corner that the box moves, are one
-/// meeting with nothing open**: each stated from its own start, the corner by
-/// one symbol for both, moved by `± 1e-4` to `± 1`, the far end still or moved
-/// along with it, either way round. The overlap's length is nothing at every
-/// member and is read so off its form: over an interval, which has none, every
-/// such pair refuses.
-#[test]
-fn two_edges_split_at_a_corner_the_box_moves_meet_there_alone() {
-    /// The question of the length, and what either order says and logs.
-    type Told = [(Option<(bool, usize)>, Vec<geom_core::Sign>, usize); 2];
-    fn told<T: StoresFoot>(s: T, (one, two): (bool, bool), moves_on: bool) -> Told {
-        let (k, zero) = (T::from_f64, T::zero());
-        let (sin, cos) = 0.7_f64.sin_cos();
-        let at = |x: T| Point3::new(k(3.0) + k(cos) * x, k(sin) * x, zero);
-        // From `p` to `q`, on a line of its own from its own start.
-        let edge = |p: T, q: T, back: bool| {
-            let (from, sign) = if back { (q, -1.0) } else { (p, 1.0) };
-            let unit = UnitVec3::new(
-                Vec3::new(k(sign * cos), k(sign * sin), zero),
-                geom_core::test_support::StandIn::Reading,
-                Band::new(1e-9, 1e-8).unwrap(),
-            );
-            (Curve3::line(at(from), unit.unwrap()), (zero, q - p))
-        };
-        let corner = k(2.0) + s;
-        let far = if moves_on { corner + k(3.0) } else { k(5.0) };
-        let (c, own) = edge(zero, corner, one);
-        let (d, other) = edge(corner, far, two);
-        let (a, b) = (Span::new(&c, own), Span::new(&d, other));
-        [(&a, &b), (&b, &a)].map(|(p, q)| {
-            let bracket = geom_core::k_stats::Bracket::open();
-            let met = meet(p, q, Band::new(1e-9, 1e-8).unwrap());
-            let log = bracket.finish();
-            let length = super::EdgePairPose::RunsAlong.erased();
-            let signs = log.verdicts.iter().filter(|v| v.predicate == length);
-            (
-                met.ok().map(|m| (m.shares_a_run(), m.points.len())),
-                signs.map(|v| v.sign).collect(),
-                log.escalations.len(),
-            )
-        })
-    }
-    let meeting = (Some((false, 1)), vec![geom_core::Sign::Zero], 0);
+/// What `meet` says in either order: whether they run and how many points,
+/// the length's own verdicts, and how much is left open.
+type Told = [(Option<(bool, usize)>, Vec<geom_core::Sign>, usize); 2];
+
+/// Two edges between points of the line through `(3, 0)` at `angle`, given by
+/// where they stand along it, each edge as a body states it
+/// ([`crate::line_through`]): its direction and its length off its two
+/// vertices, with the direction that its caller holds.
+fn edges_told<T: StoresFoot>(angle: f64, ends: [(T, T); 2], band: Band) -> Told {
+    let (k, zero) = (T::from_f64, T::zero());
+    let (sin, cos) = angle.sin_cos();
+    let at = |x: T| Point3::new(k(3.0) + k(cos) * x, k(sin) * x, zero);
+    let held = UnitVec3::new(
+        Vec3::new(k(cos), k(sin), zero),
+        geom_core::test_support::StandIn::Reading,
+        Band::new(1e-9, 1e-8).unwrap(),
+    )
+    .unwrap();
+    let [one, two] = ends.map(|(p, q)| crate::line_through(Some(held), (at(p), at(q))));
+    let [c, d] = [one, two].map(|edge| (Curve3::Line(edge.line), edge.length));
+    let (a, b) = (Span::new(&c.0, (zero, c.1)), Span::new(&d.0, (zero, d.1)));
+    [(&a, &b), (&b, &a)].map(|(p, q)| {
+        let bracket = geom_core::k_stats::Bracket::open();
+        let met = meet(p, q, band);
+        let log = bracket.finish();
+        let length = super::EdgePairPose::RunsAlong.erased();
+        let signs = log.verdicts.iter().filter(|v| v.predicate == length);
+        (
+            met.ok().map(|m| (m.shares_a_run(), m.points.len())),
+            signs.map(|v| v.sign).collect(),
+            log.escalations.len(),
+        )
+    })
+}
+
+/// [`edges_told`] with the parameter over `± w`, over forms.
+fn edges_boxed(
+    angle: f64,
+    ends: impl Fn(Sym<Interval>) -> [(Sym<Interval>, Sym<Interval>); 2],
+    w: f64,
+    band: Band,
+) -> Told {
     let budget = SymBudget {
         max_terms: 4096,
         max_degree: 128,
     };
-    for ways in [(false, false), (false, true), (true, false), (true, true)] {
-        let moves_on = ways.0 != ways.1;
-        for w in [1e-4, 1.0] {
-            for told in told::<f64>(0.3 * w, ways, moves_on) {
-                assert_eq!(told, meeting, "a member, {ways:?}");
+    let run = || {
+        let s = Interval::from_bounds(-w, w);
+        let s = Sym::param_over(ParamSymbol::new(1), s, -w, w);
+        edges_told(angle, ends(s), band)
+    };
+    with_session_retry(budget, SymRules::shipped(), SymRetry::kept_atom(), run).0
+}
+
+/// Whether each of two edges is turned round.
+const WAYS: [(bool, bool); 4] = [(false, false), (false, true), (true, false), (true, true)];
+
+/// `0`, `2 + s` and `5` along a line: the two edges that meet at the middle
+/// one, each turned round where its flag says.
+fn split<T: StoresFoot>(s: T, (one, two): (bool, bool)) -> [(T, T); 2] {
+    let k = T::from_f64;
+    let (from, corner, to) = (k(0.0), k(2.0) + s, k(5.0));
+    let turned = |(p, q): (T, T), back: bool| if back { (q, p) } else { (p, q) };
+    [turned((from, corner), one), turned((corner, to), two)]
+}
+
+/// **Two edges of one line that meet at a corner the box moves, and leave it
+/// opposite ways, are one meeting with nothing open**: moved by `± 1e-7` to
+/// `± 0.1`, each edge's direction and length read off its two vertices, either
+/// way round, on a line at three angles. Red where the overlap's length is
+/// asked there: it is nothing at every member, and over the box it need not
+/// cancel.
+#[test]
+fn two_edges_split_at_a_corner_the_box_moves_meet_there_alone() {
+    let band = Band::new(1e-9, 1e-8).unwrap();
+    let meeting = (Some((false, 1)), vec![geom_core::Sign::Zero], 0);
+    for ways in WAYS {
+        for (angle, w) in [(0.0, 1e-7), (0.7, 1e-4), (2.1, 0.1)] {
+            for told in edges_told(angle, split(0.3 * w, ways), band) {
+                assert_eq!(told, meeting, "a member at {angle}, {ways:?}");
             }
-            let run = || {
-                let s = Interval::from_bounds(-w, w);
-                let s = Sym::param_over(ParamSymbol::new(1), s, -w, w);
-                told(s, ways, moves_on)
-            };
-            let boxed = with_session_retry(budget, SymRules::shipped(), SymRetry::kept_atom(), run);
-            for told in boxed.0 {
-                assert_eq!(told, meeting, "± {w}, {ways:?}");
+            for told in edges_boxed(angle, |s| split(s, ways), w, band) {
+                assert_eq!(told, meeting, "± {w} at {angle}, {ways:?}");
+            }
+        }
+    }
+}
+
+/// **A corner a kilometre out is a corner at the least zero**: two edges of a
+/// kilometre each that meet at one stored vertex are one meeting, though the
+/// rounding of their lengths is wider than the band. Red where the overlap's
+/// length is asked there.
+#[test]
+fn two_long_edges_meet_at_their_corner_alone() {
+    let band = Band::new(1.37e-12, 1.37e-11).unwrap();
+    for angle in [0.3, 0.7, 1.1, 2.1, 4.0] {
+        for (one, two) in WAYS {
+            let turned = |(p, q): (f64, f64), back: bool| if back { (q, p) } else { (p, q) };
+            let ends = [turned((1e3, 2e3), one), turned((2e3, 3e3), two)];
+            for told in edges_told(angle, ends, band) {
+                let meeting = (Some((false, 1)), vec![geom_core::Sign::Zero], 0);
+                assert_eq!(told, meeting, "at {angle}, {:?}", (one, two));
+            }
+        }
+    }
+}
+
+/// **Two edges that leave one corner the same way run along the shorter**:
+/// the second folded back on the first, over a box of the corner. Red where
+/// the ends' meeting alone says there is no run.
+#[test]
+fn an_edge_folded_back_at_a_corner_runs_along_the_other() {
+    let band = Band::new(1e-9, 1e-8).unwrap();
+    fn fold<T: StoresFoot>(s: T, (one, two): (bool, bool)) -> [(T, T); 2] {
+        let k = T::from_f64;
+        let corner = k(2.0) + s;
+        let turned = |(p, q): (T, T), back: bool| if back { (q, p) } else { (p, q) };
+        [turned((k(0.0), corner), one), turned((corner, k(1.0)), two)]
+    }
+    for ways in WAYS {
+        for (angle, w) in [(0.0, 1e-7), (0.7, 1e-4), (2.1, 0.1)] {
+            let member = edges_told(angle, fold(0.3 * w, ways), band);
+            let boxed = edges_boxed(angle, |s| fold(s, ways), w, band);
+            for (told, ..) in member.into_iter().chain(boxed) {
+                let run = told.map(|(run, _)| run);
+                assert_eq!(run, Some(true), "± {w} at {angle}, {ways:?}");
+            }
+        }
+    }
+}
+
+/// **Two edges whose ends stand `5 ε` past each other and are not one corner
+/// are never said to run, nor to stand clear**: the ends are in the gap of
+/// each other, at a point and over a box of both.
+#[test]
+fn two_edges_a_little_past_each_other_are_no_corner() {
+    let band = Band::new(1e-9, 1e-8).unwrap();
+    fn past<T: StoresFoot>(s: T) -> [(T, T); 2] {
+        let k = T::from_f64;
+        let corner = k(2.0) + s;
+        [(k(0.0), corner + k(5e-9)), (corner, k(5.0))]
+    }
+    for (told, ..) in edges_told(0.7, past(0.0), band) {
+        assert_eq!(told, None, "a member");
+    }
+    for w in [1e-7, 1e-4] {
+        for (told, ..) in edges_boxed(0.7, past, w, band) {
+            assert_eq!(told, None, "± {w}");
+        }
+    }
+}
+
+/// **No box says that two tilted lines share no run where a member says that
+/// they do**: a span `10.01 ε` long, tilted by `0.12` across another and within
+/// the zero of it, over a box of its end. Along itself it is past the
+/// escalation at some members, and along the other at none. Red where the
+/// length from above is not charged for how far the two lengths can part.
+#[test]
+fn a_tilted_spans_two_lengths_part_no_box_from_its_members() {
+    for band in bands() {
+        let z = band.zero();
+        for lean in [0.06, -0.12] {
+            for flip in [false, true] {
+                let pair = Pair {
+                    long: 12.5 * z,
+                    second: (z, 11.01 * z),
+                    off: -6.0 * z * lean,
+                    lean,
+                    turned: 0.0,
+                    flip,
+                };
+                for sym in [false, true] {
+                    let said = pair.boxed(Moves::Stop, 0.02 * z, sym, band);
+                    let runs = pair.read(Moves::Stop, 0.02 * z, band);
+                    assert_eq!(runs[1], Some(true), "{pair:?}, {band:?}");
+                    assert_ne!(said[1], Some(false), "{pair:?}, {band:?}, sym {sym}");
+                }
             }
         }
     }
@@ -266,8 +402,9 @@ fn two_edges_split_at_a_corner_the_box_moves_meet_there_alone() {
 
 /// **What a box says of two lines is every member's answer**, however wide:
 /// spans drawn with their ends within a few bands of each other, their lines
-/// a part of the zero off each other, over boxes from a hundredth of the zero
-/// to `± 0.7`. Red where a length is claimed off the larger or the smaller of
+/// a part of the zero off each other, a third of them as short as the
+/// escalation and tilted as far as that lets them, over boxes from a hundredth
+/// of the zero to `± 0.7`. Red where a length is claimed off the larger or the smaller of
 /// its two readings the wrong way round.
 #[test]
 fn what_a_box_says_of_two_lines_is_every_members_answer() {
@@ -275,13 +412,18 @@ fn what_a_box_says_of_two_lines_is_every_members_answer() {
     let band = Band::new(1e-9, 1e-8).unwrap();
     let z = band.zero();
     for draw in 0..fuzz::scaled(300) {
-        let long = [0.02, 1.0, 5.0, 33.0][rng.below(4)];
-        let length = if rng.below(2) == 0 {
-            rng.range(0.5, 40.0) * z
+        let tilted = draw % 3 == 0;
+        let long = if tilted {
+            rng.range(9.5, 12.5) * z
         } else {
-            rng.log_uniform(1e-3, 50.0)
+            [0.02, 1.0, 5.0, 33.0][rng.below(4)]
         };
-        let gap = rng.range(-30.0, 30.0) * z;
+        let length = match rng.below(2) {
+            _ if tilted => rng.range(9.5, 12.5) * z,
+            0 => rng.range(0.5, 40.0) * z,
+            _ => rng.log_uniform(1e-3, 50.0),
+        };
+        let gap = rng.range(-30.0, 30.0) * z * if tilted { 0.05 } else { 1.0 };
         let lo = [long - length + gap, gap, long + gap, gap - length][rng.below(4)];
         let across = [0.0, 0.0, 0.5, -0.5, 0.9];
         let (off, end) = (across[rng.below(5)] * z, across[rng.below(5)] * z);
@@ -289,13 +431,14 @@ fn what_a_box_says_of_two_lines_is_every_members_answer() {
             long,
             second: (lo, lo + length),
             off,
-            lean: (end - off) / long.max(length).max(1.0),
+            lean: (end - off) / long.max(length),
             turned: [0.0, 0.7, 2.1][rng.below(3)],
             flip: rng.below(2) == 0,
         };
         let moves = [Moves::Second, Moves::Start, Moves::Stop, Moves::Both][rng.below(4)];
         let w = match rng.below(3) {
             0 => rng.range(0.1, 0.7),
+            _ if tilted => rng.log_uniform(0.001 * z, 0.3 * z),
             _ => rng.log_uniform(0.01 * z, 1e-2),
         };
         // A span keeps its ends in order.

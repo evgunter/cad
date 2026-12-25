@@ -132,8 +132,9 @@
 //!   zero of the other's line. Else an end of one is past the band of the
 //!   other's line, which it is within the zero of at the overlap's middle:
 //!   the two part, a crossing, whatever the farther span's tilt reads.
-//!   Two that are one can still share a run, or only their ends: which is
-//!   asked of the overlap's length, along both lines (`super::runs_along`),
+//!   Two that are one can still share a run, or only their ends. Where an
+//!   end of each has met and they run on from it opposite ways, it is that
+//!   end alone; else it is asked of the overlap's length, along both lines (`super::runs_along`),
 //!   and one that a box or the rounding leaves on either side of the
 //!   escalation refuses.
 //! - **A line and a conic.** Crossing, the line crosses the plane once,
@@ -1352,16 +1353,15 @@ pub enum WindowSpans {
     MayPass,
 }
 
-/// Whose run is read by its length where the pose reads one curve
-/// ([`Pose::Coincident`], [`super::runs_along`]).
-#[derive(Clone, Debug)]
-pub enum RunRead<T: geom_core::Real> {
-    /// Two arcs': read after their ends, since the length across a joint
-    /// rests on which of them have met.
-    Arcs,
-    /// Two lines' whose overlap the pose did not decide past the band. They
-    /// overlap once: the overlap's middle, and its length.
-    Lines(Candidate<T>, Length<T>),
+/// **The one overlap of two lines read as one curve**, as the pose measured
+/// it ([`Pose::Coincident`]): whether it is a run is its length's to say
+/// ([`super::runs_along`]).
+#[derive(Clone, Copy, Debug)]
+pub struct Overlap<T: geom_core::Real> {
+    /// Its middle.
+    pub(super) middle: Candidate<T>,
+    /// Its length, from below and from above.
+    pub(super) length: Length<T>,
 }
 
 /// The pose of two spans' carriers (module docs).
@@ -1384,8 +1384,10 @@ pub enum Pose<T: geom_core::Real> {
     Coincident {
         /// How the two parameters run.
         sense: Sense,
-        /// Whose run it can be.
-        run: RunRead<T>,
+        /// The overlap, where the pose has measured it: two lines', which
+        /// overlap once. Two arcs can overlap on several copies, which
+        /// [`super::runs_along`] lays, and have `None`.
+        overlap: Option<Overlap<T>>,
     },
     /// Definitely apart, no point meeting: a line from the other over every
     /// place they can meet (the router's), two lines all along their overlap,
@@ -1549,20 +1551,20 @@ fn flip<T: geom_core::Real>(c: Candidate<T>) -> Candidate<T> {
     }
 }
 
-/// A pose read with the spans' roles swapped, given back in their order.
+/// The pose of a pair with a conic, read with the spans' roles swapped, given
+/// back in their order.
 fn swapped<T: geom_core::Real>(pose: Pose<T>) -> Pose<T> {
     match pose {
-        Pose::Run { sense, at, margin } => Pose::Run {
+        Pose::Run { .. }
+        | Pose::Coincident {
+            overlap: Some(_), ..
+        } => unreachable!("two lines are read in their own order"),
+        Pose::Coincident {
             sense,
-            at: flip(at),
-            margin,
-        },
-        Pose::Coincident { sense, run } => Pose::Coincident {
+            overlap: None,
+        } => Pose::Coincident {
             sense,
-            run: match run {
-                RunRead::Arcs => RunRead::Arcs,
-                RunRead::Lines(at, length) => RunRead::Lines(flip(at), length),
-            },
+            overlap: None,
         },
         Pose::Tangent(c) => Pose::Tangent(flip(c)),
         Pose::Generic(cs) => Pose::Generic(cs.into_iter().map(flip).collect()),
@@ -2496,13 +2498,25 @@ impl<T: Decide> Laid<T> {
     /// The overlap's length from below and from above. It is read along either
     /// line, and both are true of every member: over a box each measures from
     /// its own span's start, and a start that moves widens the one alone.
-    fn length(&self) -> Length<T> {
+    ///
+    /// **Of two lines that tilt, one length is the longer**, and a member runs
+    /// by either. So the length from above is charged for how far the two can
+    /// part, or a box could say that no member runs by the shorter where one
+    /// does by the longer. Each end of the overlap is within the zero `ε` of
+    /// the other line ([`one_line`]). So where `s` is the sine between them, an
+    /// end put on the other line and back moves by `s·ε` at most, and a length
+    /// `x` along the one is `x·√(1 − s²)` along the other to within `2·s·ε`. The
+    /// two ends' distances differ by `s·x`, so that is `2·ε` at most, and the
+    /// lengths part by `4·s·ε` at most in all.
+    fn length(&self, band: Band) -> Length<T> {
         let turned = self.turned();
+        let [u, v] = self.units.map(UnitVec3::get);
+        let parts = u.cross(v).norm() * T::from_f64(4.0 * band.zero());
         let [(x, m), (y, n)] = [(self.at, self.noise), (turned.at, turned.noise)]
             .map(|(at, noise)| (at.extent(), noise));
         Length {
             below: (x - m).max(y - n),
-            above: (x + m).min(y + n),
+            above: (x + m).min(y + n) + parts,
             reach: None,
         }
     }
@@ -2618,7 +2632,10 @@ fn line_line<T: Decide>(
     let one_curve = || {
         Ok(Pose::Coincident {
             sense: sense(u1.get().dot(u2.get()), arm, band)?,
-            run: RunRead::Lines(middle(), laid.length()),
+            overlap: Some(Overlap {
+                middle: middle(),
+                length: laid.length(band),
+            }),
         })
     };
     // Asked beside an answer that stands without it, so only a yes is kept.
@@ -3478,7 +3495,7 @@ fn conics_in_one_plane<T: geom::StoresFoot>(
             // Which way each runs is its axis alone: a semi-axis is a `Size`,
             // positive at every member, so it turns nothing.
             sense: sense(ka.axis_unit().get().dot(kb.axis_unit().get()), arm, band)?,
-            run: RunRead::Arcs,
+            overlap: None,
         });
     }
     // Two circles' or ellipses' roots, crossings or touches in one plane.

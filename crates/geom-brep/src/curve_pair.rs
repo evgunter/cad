@@ -79,9 +79,7 @@ pub use plane::{InOnePlane, PlanePairRefusal, SketchSpan, SketchSpanRefusal};
 pub use polish::PolishRead;
 pub use pose::EdgePairPose;
 pub use pose::PairWindowRead;
-pub use pose::{
-    Candidate, Pose, PoseRefusal, Root, RunRead, Sense, WindowBound, WindowSpans, pose,
-};
+pub use pose::{Candidate, Pose, PoseRefusal, Root, Sense, WindowBound, WindowSpans, pose};
 pub use span::SpanRead;
 pub use span::{
     EndRun, GapMeter, Hit, Joins, PastBy, Place, Reading, RootGap, RootPlace, RootUnplaced, Span,
@@ -880,7 +878,7 @@ fn posed_meetings<T: geom::StoresFoot>(
                 undecided: first_unanswered(&found.held, &found.points, band),
             })
         }
-        Pose::Coincident { sense, run } => {
+        Pose::Coincident { sense, overlap } => {
             // An end left undecided refuses where no run is found, and is
             // said beside one ([`Meetings::undecided`]).
             let ends = core::mem::take(&mut found.held);
@@ -890,13 +888,7 @@ fn posed_meetings<T: geom::StoresFoot>(
                 points: found.points,
                 beside: Box::default(),
             };
-            let run = match run {
-                RunRead::Arcs => runs_along::read((a, b), sense, &found.points, band),
-                RunRead::Lines(at, length) => runs_along::run_of(&[length], band)
-                    .map(|run| run.map(|(_, margin)| (at, margin)))
-                    .map_err(MeetFault::Escalated),
-            };
-            match run {
+            match runs_along::read((a, b), sense, overlap, &found.points, band) {
                 Ok(Some((at, length))) => {
                     found.points.push(inside((a, b), at, length, band));
                     return Ok(along(found));
@@ -1719,7 +1711,8 @@ impl<T: Decide> Found<T> {
     /// Two lines and two conics are read by the length of their overlap
     /// ([`Pose::Run`], [`runs_along`]).
     ///
-    /// **On one spline that is what reads a short overlap** (C5). No longer
+    /// **On one spline the meetings are what reads a short overlap** (C5), by
+    /// that one stretch's rule. No longer
     /// than the escalation, its two ends are one meeting. Where its middle
     /// reads inside both spans, which takes about twice that, it is a run.
     /// Between, it is two meetings, the point halfway in the gap of both. A
