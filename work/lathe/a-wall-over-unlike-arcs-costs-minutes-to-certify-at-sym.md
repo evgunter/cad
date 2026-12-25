@@ -4,7 +4,7 @@ kind: issue
 title: A lofted wall over arcs of unlike angles, one of them wide, takes minutes to certify where an angle is a symbol
 status: open
 opened: 2026-12-25
-priority: P1
+priority: P2
 cost: M
 ---
 
@@ -46,3 +46,30 @@ certificate multiplies it back.
 
 It matters to an analysis over a box (`crates/editor-core/src/drive.rs`),
 which replays the document at a symbol for every dimension that varies.
+
+## The bound is read by its number now (2026-12-25)
+
+The second way above, for the rims: `weighted_row::RowSpans::distance` hands
+back its supremum as one number over the box, as PR 11061 does for a wall's
+stretch, and so is the miss at each station along such a row
+(`pcurve_cache::schedule_residuals`). Neither was ever proved zero. In a debug
+build at the budget above, `loft_of(&[b, b'], 1)` with `b` a symbol:
+
+| Bulges | Main `bd8aaf0daa` | Before | After |
+|---|---|---|---|
+| 0.4, 0.3 | – | 7.0 s | 5.7 s |
+| 0.9, 0.8 | – | 32 s | 10.5 s |
+| 3.0, 2.9 | 14 s | stopped past 6 minutes | 33 s |
+
+(The bulges are not those of the first table, whose rows were not timed
+again.) `a_loft_computes_its_walls_in_t::a_wide_arcs_walls_certify_without_writing_out_their_stretch`
+holds the last to 10 million operations on rationals. It takes 3.3 million,
+and 2.9 million on main.
+
+**Left**: 24 s of the 33 is one read, the probe that picks which boundary row
+a rim lies on (`edge_nurbs::probe_miss`, `IsoImageRead::ArcRowDirection`). It
+asks the symbolic tier for the largest of three misses.
+
+It does not reach an analysis over a box today: a loft with an arc is refused
+at `Sym<Interval>` before its walls are made, on main as here
+(`CarrierWeightNotAPoint`: the arc's weight is wider than a point).
