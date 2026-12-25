@@ -1751,8 +1751,6 @@ where
     Err(DepartureRefusal::InBand(in_band))
 }
 
-/// **The window at the end says whether it may be stepped over, and no other**
-/// ([`departed`]): an end in the band's gap, on a span that also holds a touch.
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod run_on_curve_rows {
@@ -1827,6 +1825,8 @@ mod run_on_curve_rows {
     }
 }
 
+/// **The window at the end says whether it may be stepped over, and no other**
+/// ([`departed`]): an end in the band's gap, on a span that also holds a touch.
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod end_window_rows {
