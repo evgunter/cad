@@ -422,6 +422,11 @@ one.
   it**, a merged face's whole set, and never a retired constituent. So a
   seam along a merged face is named the same wherever the cut crosses
   it. Which operand a side came from is in the side's own name.
+  *Not yet:* where the merged face is divided, one piece of the seam can keep
+  that side and another lie along a constituent alone. Each then has a name
+  of its own, and a selection of the whole seam resolves to the first in
+  silence, where N1 has it refuse
+  (`work/borders/a-seam-along-a-merged-wall-that-is-divided-keeps-its-name-on-one-piece.md`).
 - **Merges change only at a re-evaluation.** Nothing rebinds itself. A
   coincidence glues at the current values whether or not it was
   intended, and the lint reports one the document does not establish
