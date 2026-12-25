@@ -2,10 +2,12 @@
 id: a-joined-meetings-searched-root-stored-by-a-face-reading-refuses-in-anothers-words
 kind: issue
 title: a joined meeting's searched root, read inside a face, is stored and refused in another refusal's words
-status: open
+status: closed
 opened: 2026-12-17
+closed: 2026-12-25
 priority: P3
 cost: E
+pr: 10816
 ---
 
 
@@ -24,3 +26,7 @@ Either way the answer refuses, which is sound. But the face reading's refusal na
 ## What would close it
 
 The face reading refuses a joined root it reads inside the face in its own words before it reaches the store (a `FaceCrossings` refusal naming the joined end and the run). Or the store gains an arm for `Held::Located` that says what it is.
+
+## 2026-12-24: no joined root is stored (branch `splice/joined-run-boundary`)
+
+`joined_on_face` and `JoinedRead` are gone, and the face reading stores no joined root: it reads the run from the end (`face_reading::on_the_run`), and splits only where that meets the face's boundary, at the boundary pass's parameter. So `Held::Located` no longer reaches the storing door from here.
