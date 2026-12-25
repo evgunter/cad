@@ -409,7 +409,9 @@ pub(crate) fn slope_limit(k: f64) -> (f64, f64) {
 #[must_use]
 pub fn plain_sphere_offset<T: Real>(at: [T; 3], o: [T; 3], r: T) -> T {
     let w: [T; 3] = core::array::from_fn(|i| at[i] - o[i]);
-    radius_gap((w[0] * w[0] + w[1] * w[1] + w[2] * w[2]).sqrt(), r)
+    // Squares, not products: an enclosure of the centre itself has a
+    // length, never a negative one's root.
+    radius_gap((w[0].powi(2) + w[1].powi(2) + w[2].powi(2)).sqrt(), r)
 }
 
 /// **The plain formula for [`Real::tube_stand`]**: `√((ρ − R)² + h²) − r`
@@ -426,7 +428,9 @@ pub fn plain_tube_stand<T: Real>(
 ) -> T {
     let height = plain_difference_dot(at, o, k) / (k[0] * k[0] + k[1] * k[1] + k[2] * k[2]).sqrt();
     let out = rho - major;
-    radius_gap((out * out + height * height).sqrt(), minor)
+    // Squares, not products: an enclosure of the core circle itself has a
+    // length, never a negative one's root.
+    radius_gap((out.powi(2) + height.powi(2)).sqrt(), minor)
 }
 
 /// **A first harmonic's curve as it is stored**: the point `at` it
