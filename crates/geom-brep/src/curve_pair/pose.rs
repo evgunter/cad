@@ -1447,9 +1447,9 @@ pub(super) enum Coplanarity {
 pub(super) struct Way {
     by: By,
     reached: core::cell::Cell<bool>,
-    /// The tests passed ([`Self::passes`]), `None` where no question waits
-    /// for them.
-    passed: Option<core::cell::RefCell<Vec<geom_core::k_stats::Detached>>>,
+    /// The tests passed ([`Self::passes`]), each with why no answer rests on
+    /// it; `None` where no question waits for them.
+    passed: Option<core::cell::RefCell<Vec<(geom_core::k_stats::Detached, &'static str)>>>,
 }
 
 /// Which conic a [`Way`] reads across.
@@ -1501,9 +1501,8 @@ impl Way {
     /// the question is refused it could have answered, and its doubt stands
     /// ([`Self::settle`]).
     fn passes(&self, record: geom_core::k_stats::Detached, why: &'static str) {
-        let _ = why;
         match &self.passed {
-            Some(passed) => passed.borrow_mut().push(record),
+            Some(passed) => passed.borrow_mut().push((record, why)),
             None => geom_core::k_stats::splice(record),
         }
     }
@@ -1511,13 +1510,13 @@ impl Way {
     /// The tests passed, settled with the question: superseded where the
     /// reading `answers`, and on the record where it does not.
     pub(super) fn settle(self, answers: bool) {
-        for record in self
+        for (record, why) in self
             .passed
             .into_iter()
             .flat_map(|passed| passed.into_inner())
         {
             if answers {
-                geom_core::k_stats::supersede(record, "each test's own, where it was passed");
+                geom_core::k_stats::supersede(record, why);
             } else {
                 geom_core::k_stats::splice(record);
             }
