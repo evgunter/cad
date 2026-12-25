@@ -1325,25 +1325,7 @@ impl<T: Real> ReplaceFaceError<T> {
                     None => String::new(),
                 }
             ),
-            Self::CutNotLaid { why, .. } => {
-                use crate::cuts::CutTrouble as W;
-                f.write_str("the move carries a straight cut of a round wall, a seam or an edge that parts two of its faces, onto other edges than it met, and ")?;
-                match why {
-                    W::Touches => f.write_str(
-                        "there it touches one without crossing it. Recourse: turn the cut to \
-                         another angle, or use another distance",
-                    ),
-                    W::OtherFaces => f.write_str(
-                        "there it would part the wall into other faces than it had. Recourse: \
-                         turn the cut to another angle, or use a smaller distance",
-                    ),
-                    W::Unread(what) => write!(
-                        f,
-                        "this kernel does not read {what}. Recourse: turn the cut to another \
-                         angle"
-                    ),
-                }
-            }
+            Self::CutNotLaid { why, .. } => why.write(f, "smaller or larger offset"),
             Self::MovedCornersPass { .. } => f.write_str(
                 "the move carries two corners of a face past each other along the edge between \
                  them. Recourse: use a smaller offset, or turn a round wall so that its seam \
@@ -2593,21 +2575,31 @@ fn round_a_cut<T: Decide + crate::props::AtRestPolicy>(
             face: trace.face(face),
             why,
         },
+        ReplaceFaceError::MovedEdgesUnread { edge, other, why } => {
+            ReplaceFaceError::MovedEdgesUnread {
+                edge: trace.edge(edge),
+                other: trace.edge(other),
+                why,
+            }
+        }
+        ReplaceFaceError::Op { edge, error } => ReplaceFaceError::Op {
+            edge: edge.map(|e| trace.edge(e)),
+            error,
+        },
         error => error,
     })?;
     work.close_gated("offset_charts_staged")
         .map_err(|errors| ReplaceFaceError::ResultNotClosed { errors })?;
     let moved = trace.cells(body, &staged);
-    let was = |edge| moved.edge(edge).edges()[0];
     moved_edges_apart(&staged, &laid, band).map_err(|error| match error {
         ReplaceFaceError::MovedEdgesMeet { edge, other } => ReplaceFaceError::MovedEdgesMeet {
-            edge: was(edge),
-            other: was(other),
+            edge: trace.edge(edge),
+            other: trace.edge(other),
         },
         ReplaceFaceError::MovedEdgesUnread { edge, other, why } => {
             ReplaceFaceError::MovedEdgesUnread {
-                edge: was(edge),
-                other: was(other),
+                edge: trace.edge(edge),
+                other: trace.edge(other),
                 why,
             }
         }

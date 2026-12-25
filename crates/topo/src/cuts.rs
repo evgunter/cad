@@ -21,6 +21,7 @@ use geom_core::k_stats::decide;
 use geom_core::{Band, Decide, Margin, Point3, Sign, Tol, Vec3};
 
 use crate::body::Body;
+use crate::boolean::EdgeJoin;
 use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, LoopKey, VertexKey};
 use crate::euler::{FaceSurface, MefSite};
 use crate::euler_ring::MekrSite;
@@ -58,6 +59,32 @@ pub enum CutTrouble {
     OtherFaces,
     /// The kernel does not read what the cut does there: a case not built.
     Unread(&'static str),
+}
+
+impl CutTrouble {
+    /// The refusal as a person reads it, `other` the other size to try.
+    pub(crate) fn write(self, f: &mut core::fmt::Formatter<'_>, other: &str) -> core::fmt::Result {
+        let turned = "turn that wall so that its cut stands elsewhere";
+        match self {
+            Self::Touches => write!(
+                f,
+                "a straight cut of a round wall, a seam or an edge between two of its faces, \
+                 touches another edge of the moved wall without crossing it. Recourse: {turned}, \
+                 or use a {other}"
+            ),
+            Self::OtherFaces => write!(
+                f,
+                "a straight cut of a round wall would part the moved wall into other faces than \
+                 it had. Recourse: {turned}, or use a {other}"
+            ),
+            Self::Unread(what) => write!(
+                f,
+                "a straight cut of a round wall meets other edges once the wall has moved, and \
+                 the kernel does not read {what}. {}",
+                geom_core::predicate::NOT_YET_ENDING
+            ),
+        }
+    }
 }
 
 /// One cut of a line, as it was.
@@ -412,6 +439,20 @@ pub(crate) struct TakenOff<T: geom_core::Real> {
     dead: Vec<(FaceKey, FaceKey)>,
     /// The corners the cuts ended at, along the line.
     freed: Vec<VertexKey>,
+    /// The joins made where they went.
+    joined: Vec<EdgeJoin>,
+}
+
+/// Joins the edges that meet at the corners `freed` alone.
+fn join_freed<T: Decide + crate::props::AtRestPolicy>(
+    body: &mut Body<T>,
+    freed: &[VertexKey],
+    (band, tol): (Band, Tol),
+) -> Result<Vec<EdgeJoin>, ReplaceFaceError<T>> {
+    body.join_edges_within(band, tol, &|v| freed.contains(&v))
+        .map_err(|refusal| ReplaceFaceError::Join {
+            refusal: crate::boolean::JoinRefusal::of(&refusal),
+        })
 }
 
 /// Where the moved line meets a loop of its faces.
@@ -507,11 +548,15 @@ impl<T: Decide + crate::props::AtRestPolicy> TakenOff<T> {
             let killed = body.kemr_minting(p, m, tol).map_err(op(edge))?;
             designate(body, fp, killed.ring, (band, tol))?;
         }
+        // A corner that only the cuts made is on no wall of its own, and the
+        // move would have nothing to place it by.
+        let joined = join_freed(body, &freed, (band, tol))?;
         Ok(Self {
             line,
             delta,
             dead,
             freed,
+            joined,
         })
     }
 
@@ -531,6 +576,7 @@ impl<T: Decide + crate::props::AtRestPolicy> TakenOff<T> {
         band: Band,
         tol: Tol,
     ) -> Result<Vec<EdgeKey>, ReplaceFaceError<T>> {
+        trace.joined_before(&self.joined);
         let line = Line {
             origin: self.line.line.origin + self.delta,
             ..self.line.line
@@ -575,12 +621,7 @@ impl<T: Decide + crate::props::AtRestPolicy> TakenOff<T> {
             return Err(refused(face, CutTrouble::OtherFaces));
         }
         let edges = laid.iter().map(|l| l.edge).collect();
-        let freed = &self.freed;
-        let joins = body
-            .join_edges_within(band, tol, &|v| freed.contains(&v))
-            .map_err(|refusal| ReplaceFaceError::Join {
-                refusal: crate::boolean::JoinRefusal::of(&refusal),
-            })?;
+        let joins = join_freed(body, &self.freed, (band, tol))?;
         for join in &joins {
             trace.joined(join);
         }
@@ -930,7 +971,7 @@ fn departs<T: Decide + crate::props::AtRestPolicy>(body: &Body<T>, he: HalfEdgeK
 }
 
 /// Whether `d` points into the wedge that opens anticlockwise from `out` to
-/// `back` about `normal`.
+/// `back` about `normal`, whose length is the arm a turn is measured at.
 fn in_wedge<T: Decide>(
     normal: Vec3<T>,
     (out, back): (Vec3<T>, Vec3<T>),
@@ -950,6 +991,7 @@ fn in_wedge<T: Decide>(
     })
 }
 
+/// The way `face` faces at `p`, as long as `p` stands off the axis.
 fn outward<T: Decide + crate::props::AtRestPolicy>(
     body: &Body<T>,
     face: FaceKey,
@@ -957,7 +999,9 @@ fn outward<T: Decide + crate::props::AtRestPolicy>(
 ) -> Vec3<T> {
     let view = body.proven_face(face);
     let n = geom_brep::implicit_gradient(view.expect_described(), p).normalize();
-    if view.sense().same_sense() { n } else { -n }
+    let n = if view.sense().same_sense() { n } else { -n };
+    let arm = |axis: Line<T>| (p - axis.origin).reject_from(axis.dir.get()).norm();
+    axis_of(view.expect_described()).map_or(n, |axis| n * arm(axis))
 }
 
 /// The half-edges of `face` that start at `v`.
@@ -1045,6 +1089,9 @@ fn landings<T: Decide + crate::props::AtRestPolicy>(
                         Err(source) => ReplaceFaceError::Escalated { source },
                     }
                 })?;
+        if met.shares_a_run() {
+            return Err(refused(face, CutTrouble::Touches));
+        }
         for m in met.points {
             let Hit::On { t, .. } = m.on_a else {
                 continue;

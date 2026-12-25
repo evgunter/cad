@@ -147,8 +147,9 @@ fn the_seam_vertex_moves_concentrically_at_its_old_azimuth() {
     }
     assert_eq!(out.naming.inner_edges.len(), 4);
     let (mut meridians, mut equators) = (0, 0);
-    for (e, _) in &out.naming.inner_edges {
-        let (c, (t0, t1)) = carrier(cavity, *e);
+    for row in &out.naming.inner_edges {
+        let e = row.0;
+        let (c, (t0, t1)) = carrier(cavity, e);
         let Curve3::Circle(conic_k) = c else {
             panic!("{e:?}: a torus seam is a circle, got {c:?}");
         };

@@ -248,6 +248,17 @@ impl Trace {
         self.faces.get(&face).copied().unwrap_or(face)
     }
 
+    /// An old edge that `edge` lies along.
+    pub(crate) fn edge(&self, edge: EdgeKey) -> EdgeKey {
+        let laid = self.lines.iter().flat_map(|l| &l.laid);
+        let cut = laid
+            .filter(|l| l.edge == edge)
+            .find_map(|l| l.pieces.first());
+        cut.map(|p| p.0)
+            .or_else(|| self.run(edge).first().copied())
+            .unwrap_or(edge)
+    }
+
     /// `edge` was split, its second part `second`.
     pub(crate) fn split(&mut self, edge: EdgeKey, second: EdgeKey) {
         let run = self.run(edge);
@@ -260,6 +271,20 @@ impl Trace {
         run.extend(self.run(join.gone));
         self.runs.remove(&join.gone);
         self.runs.insert(join.kept, run);
+    }
+
+    /// `joins` were made on the body before everything written so far.
+    pub(crate) fn joined_before(&mut self, joins: &[EdgeJoin]) {
+        let mut before = Self::default();
+        for join in joins {
+            before.joined(join);
+        }
+        for run in self.runs.values_mut() {
+            *run = run.iter().flat_map(|&e| before.run(e)).collect();
+        }
+        for (edge, run) in before.runs {
+            self.runs.entry(edge).or_insert(run);
+        }
     }
 
     /// The map from `after`, the moved body, to `before`.
@@ -318,6 +343,7 @@ impl Trace {
         for (edge, old) in laid
             .map(|l| (l.edge, l.pieces.iter().map(|p| p.0).collect()))
             .chain(self.runs.iter().map(|(&e, run)| (e, run.clone())))
+            .filter(|(e, _)| after.get_edge(*e).is_some())
         {
             let (mut run, mut new): (BTreeSet<EdgeKey>, _) = (old, vec![edge]);
             along.retain(|(r, n)| {

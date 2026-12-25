@@ -80,11 +80,11 @@ use super::table::{EntityKey, NameTable};
 use crate::node::RecipeNodeId;
 
 /// The one segment of a twin's name, or of a set of twins'.
-fn sole_seg(name: StableName) -> RoleSeg {
-    let Ok([seg]) = <[RoleSeg; 1]>::try_from(name.path) else {
+fn sole_seg(name: &StableName) -> RoleSeg {
+    let [seg] = name.path.as_slice() else {
         unreachable!("a twin's name is one `Inner`, and a run's one `Merged` set of them")
     };
-    seg
+    seg.clone()
 }
 
 /// Names one shell result.
@@ -215,7 +215,7 @@ pub(crate) fn name_shell<T: geom_core::Real>(
             continue;
         }
         let (name, tied) = twin_run(origin.edges())?;
-        put(EntityKey::Edge(*twin), sole_seg(name), tied)?;
+        put(EntityKey::Edge(*twin), sole_seg(&name), tied)?;
     }
     for (twin, origin) in &rec.inner_vertices {
         let (seg, tied) = match *origin {

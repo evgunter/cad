@@ -1113,6 +1113,7 @@ impl<T: Real> AsShelled<'_, T> {
                  between them. Recourse: {THINNER_WALL}, or turn a round wall so that its seam \
                  stands farther from the other corner"
             ),
+            R::CutNotLaid { why, .. } => why.write(f, "thinner or thicker wall"),
             R::CornerSection {
                 verdict: verdict @ crate::offset_derive::CornerVerdict::NoRoot,
                 ..
