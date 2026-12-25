@@ -9360,7 +9360,7 @@ mod properties_pane_tests {
             self.inner.cancel();
         }
 
-        fn poll(&mut self) -> Option<crate::evalseam::EvalDone> {
+        fn poll(&mut self) -> Option<crate::evalseam::EvalSeen> {
             if self.holds() {
                 None
             } else {
@@ -21536,7 +21536,7 @@ mod properties_pane_tests {
             self.inner.cancel();
         }
 
-        fn poll(&mut self) -> Option<crate::evalseam::EvalDone> {
+        fn poll(&mut self) -> Option<crate::evalseam::EvalSeen> {
             if self.open.load(std::sync::atomic::Ordering::SeqCst) {
                 self.inner.poll()
             } else {

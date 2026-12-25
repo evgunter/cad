@@ -36,10 +36,11 @@ for record in sys.stdin:
 found = collections.defaultdict(list)
 total = 0
 for path, lines in code.items():
-    text, starts = "", []
+    starts, length = [], 0
     for number, t in lines:
-        starts.append((len(text), number))
-        text += t + "\n"
+        starts.append((length, number))
+        length += len(t) + 1
+    text = "\n".join([t for _, t in lines] + [""])
     for m in OPEN.finditer(text):
         total += 1
         at = max(n for s, n in starts if s <= m.start(1))
@@ -53,9 +54,9 @@ for (crate, name), sites in sorted(found.items()):
 gate() {
   gate_require_crate_sources
   GATE_SCAN_FILES=${#GATE_SOURCE_FILES[@]}
-  local view out total repeats
-  view=$(gate_rust_code "${GATE_SOURCE_FILES[@]}")
-  if ! out=$(printf '%s\n' "$view" | sed '/^$/d' | python3 -c "$REPEATS"); then
+  local out total repeats named=()
+  mapfile -t named < <(gate_files_spelling decisions "${GATE_SOURCE_FILES[@]}")
+  if ! out=$(gate_rust_code ${named[@]+"${named[@]}"} | python3 -c "$REPEATS"); then
     gate_error "$(gate_name): the reader failed under $PWD (its own message is above, if it had one), so no declaration was compared, which is not a pass"
     exit 1
   fi

@@ -66,3 +66,9 @@ fixed. Then the pin comes out.
 
 P2: a one-ulp move in a bit-for-bit pin, with nothing in the scene seen to
 change shape.
+
+**Moved again, 2026-12-24.** Clean main at `eb050a33d21` reads
+`(4614309978810060332, 8480486460173044205, 108)` at ε 1e-9: the volume is
+back at the wanted bits, and the points' digest is a third value. The pinned
+row is therefore red, in hosted `demos (tour + wild)` too. It passed on a
+merge with main at `259ccde7793` the same day. Not bisected.
