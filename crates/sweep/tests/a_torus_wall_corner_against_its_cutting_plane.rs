@@ -78,10 +78,10 @@ fn ring<T: Scalar>(big_r: f64, r: f64) -> AtRestBody<T> {
         origin: a.origin.map(T::from_f64),
         dir: a.dir.map(T::from_f64),
     };
-    let ring = revolve(&profile, axis, Revolution::Full, tol())
+
+    revolve(&profile, axis, Revolution::Full, tol())
         .unwrap()
-        .body;
-    ring
+        .body
 }
 
 /// The one-face ring torus `(big_r, r)` about `y`: the one-segment
@@ -104,10 +104,10 @@ fn one_face_ring<T: Scalar>(big_r: f64, r: f64, phase: f64) -> AtRestBody<T> {
         origin: a.origin.map(T::from_f64),
         dir: a.dir.map(T::from_f64),
     };
-    let ring = revolve(&profile, axis, Revolution::Full, tol())
+
+    revolve(&profile, axis, Revolution::Full, tol())
         .unwrap()
-        .body;
-    ring
+        .body
 }
 
 /// A box, at rest.

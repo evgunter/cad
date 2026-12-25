@@ -368,10 +368,13 @@ fn two_cuts_of_one_assembly_hold_their_logs_in_a_pool_of_two() {
 fn a_kept_gather_is_logged_at_every_landing() {
     fn lands_alike<T: editor_core::eval::OwnRecord>(lane: &str) {
         let tol = Tol::witness();
-        let doc = ProfileDoc::empty(editor_core::DocumentId::derive("landed-twice"), tol);
-        let (doc, body) = block(doc, (0.0, 1.0), (0.0, 1.0), 1.0);
+        // A body holding a contact record: the gather confirms it again,
+        // and decides nothing of a finished body that holds none.
+        let mut r = crate::fixture::Recorder::new();
+        let (body, _) =
+            crate::a_gather_records_its_gate_at_its_door::touching_and_its_cutter(&mut r);
         let (doc, copy) = insert(
-            doc,
+            r.doc,
             crate::fixture::stood(editor_core::BodyRead::plain(body)),
         );
         let doc = crate::fixture::step(

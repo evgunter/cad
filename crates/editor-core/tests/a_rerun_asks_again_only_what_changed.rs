@@ -95,10 +95,13 @@ fn counting() -> ChecksConfig {
 /// decisions: the second log is then empty.
 #[test]
 fn a_landing_over_an_unchanged_product_gathers_nothing_again() {
-    let doc = ProfileDoc::empty_derived("rerun-one-body", Tol::witness());
-    let (doc, body) = block(doc, (0.0, 0.5), (0.0, 0.5), 0.5);
+    // A body holding a contact record: the gather confirms it again, and
+    // decides nothing of a finished body that holds none.
+    let mut r = fixture::Recorder::new();
+    let (body, cutter) =
+        crate::a_gather_records_its_gate_at_its_door::touching_and_its_cutter(&mut r);
     let (doc, copy) = fixture::insert(
-        doc,
+        r.doc,
         Node::place(body, VarId::WORLD, editor_core::stand().bundle()),
     );
     let doc = fixture::step(
@@ -133,7 +136,8 @@ fn a_landing_over_an_unchanged_product_gathers_nothing_again() {
     assert_eq!(again, at_first, "and logs what the first did");
     assert_eq!(said, landed(&edited, &run(&edited, None), &counting()));
 
-    let thicker = deepened(&edited, body, 0.75);
+    // The cut deepens and the touch stays.
+    let thicker = deepened(&edited, cutter, 0.011);
     let ev = run(&thicker, Some(&ev));
     let (changed, said) = decided(&thicker, &ev);
     assert_eq!(

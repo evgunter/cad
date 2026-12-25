@@ -1,6 +1,6 @@
 //! **A loft's wall rims hold their chart lines as their mints placed
 //! them**, so an `Interval` loft's walls take check 7's rectangle
-//! certificate and the body finishes at its taker. A rim's span is a
+//! certificate and the body finishes at its door. A rim's span is a
 //! computed length, an enclosure some ulps wide at `Interval`, and its
 //! image's map read there only encloses the chart's `1`.
 //! Check 7's rectangle is the chart lines the rows hold, each a value the
@@ -65,12 +65,12 @@ fn finished_volume(middle: Interval) -> (f64, f64) {
     )
 }
 
-/// **A point-interval loft finishes at its taker**, and the volume check
+/// **A point-interval loft finishes at its door**, and the volume check
 /// 7 certifies holds the prism's: three equal sections are the straight
 /// prism of area `4.2` and height `2`. A wall certified over the wrong
 /// part of its chart misses `8.4`.
 #[test]
-fn a_point_interval_loft_finishes_at_its_taker_and_holds_its_volume() {
+fn a_point_interval_loft_finishes_at_its_door_and_holds_its_volume() {
     let (lo, hi) = finished_volume(Interval::from_f64(1.2));
     assert!(
         lo <= 8.4 && 8.4 <= hi && hi - lo < 1e-6,
@@ -78,14 +78,14 @@ fn a_point_interval_loft_finishes_at_its_taker_and_holds_its_volume() {
     );
 }
 
-/// **A loft over a box finishes at its taker**: the middle section's
+/// **A loft over a box finishes at its door**: the middle section's
 /// moving corner over [`box_about`]`(1.2)`, so the middle rims' spans are
 /// the box's width and their images' maps read the box there. The volume
 /// holds the point loft's, which is a member of the family, and stays as
 /// narrow as the point loft's bound: the box moves the volume by
 /// about its own width.
 #[test]
-fn a_loft_over_a_box_finishes_at_its_taker() {
+fn a_loft_over_a_box_finishes_at_its_door() {
     let (lo, hi) = box_about(1.2);
     let (vlo, vhi) = finished_volume(Interval::from_bounds(lo, hi));
     assert!(

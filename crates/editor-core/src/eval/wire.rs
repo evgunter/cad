@@ -3233,7 +3233,7 @@ fn wire_draft<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
                         point: None,
                     });
                     let site = super::site::read(cited.collect(), |()| {
-                        super::site::Side::of_input(target_read, 0, &table, &body)
+                        super::site::Side::of_input(target_read, 0, &table, body)
                     });
                     NodeErrorKind::Draft {
                         error: Box::new(crate::verbs::draft::fold_draft_error_at(error)),
@@ -4895,12 +4895,11 @@ fn projected<T: topo::AtRestPolicy + Decide>(
     ))
 }
 
-/// **One member of an n-ary boolean, as read and not yet finished** —
-/// a union's or an intersect's member, or a subtract's body kept or
-/// tool: the read it came through (its names' key), its body in
-/// its own frame and its own table. The fold finishes it in its own
-/// frame, once ([`MemberRead::taken`]), and places it in the frame it
-/// computes in, where the n-ary door moves it (`topo::nary_placed`).
+/// **One member of an n-ary boolean, as read** — a union's or an
+/// intersect's member, or a subtract's body kept or tool: the read it
+/// came through (its names' key), its finished body in its own frame and
+/// its own table. The fold places it in the frame it computes in, where
+/// the n-ary door moves it (`topo::nary_placed`).
 #[derive(Clone)]
 struct MemberRead<T: topo::AtRestPolicy + Decide> {
     read: crate::VarId,
@@ -4908,7 +4907,7 @@ struct MemberRead<T: topo::AtRestPolicy + Decide> {
     /// counted though it holds no body to read (a subtract's kept body
     /// 0, its tools after): the place a row, a step or a refusal names.
     place: u32,
-    /// The node it is read from: the operand a refusing take names.
+    /// The node it is read from: the operand a refusal names.
     node: RecipeNodeId,
     /// Where it stands: its body in its own frame.
     framed: super::Framed<T>,

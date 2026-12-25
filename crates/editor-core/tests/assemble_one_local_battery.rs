@@ -92,7 +92,7 @@ fn the_census_at_the_gather_and_the_members_own_tier_3_pay_tier_3_prime_once() {
         .expect("the union holds one body")
         .finished();
     let (again, member_pass) =
-        recorded(|| topo::finish(topo::Built::of(topo::Body::clone(&member)), tol));
+        recorded(|| topo::finish(topo::Built::of(topo::Body::clone(member)), tol));
     again.expect("the member's body finishes from values");
     assert!(
         !member_pass.is_empty() && !gather.is_empty(),

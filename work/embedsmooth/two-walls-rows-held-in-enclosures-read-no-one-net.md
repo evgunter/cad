@@ -33,8 +33,8 @@ reader.
 **Rows red under the refusal** (local census at the merge of
 `origin/main` that brought PR 9677's shared rows, which is where these
 turned; `crates/sweep/tests/`):
-- `a_lofts_chart_ends_read_as_placed`: `a_loft_over_a_box_finishes_at_its_taker`,
-  `a_point_interval_loft_finishes_at_its_taker_and_holds_its_volume`,
+- `a_lofts_chart_ends_read_as_placed`: `a_loft_over_a_box_finishes_at_its_door`,
+  `a_point_interval_loft_finishes_at_its_door_and_holds_its_volume`,
   `a_split_rims_cut_is_never_read_as_a_chart_end`
 - `check_seven_over_a_box_review::a_body_and_its_interval_lift_record_check_seven_alike`
 - `self_intersection_proves_injectivity`: `a_370_degree_flat_ribbon_reads_violated`,

@@ -158,8 +158,8 @@ fn revolved_by<T: Scalar>(lp: profile::ProfileLoop<T>, by: Revolution<T>) -> AtR
         origin: Point2::new(T::zero(), T::zero()),
         dir: geom_core::Vec2::new(T::zero(), T::one()),
     };
-    let body = revolve(&profile, axis, by, tol()).unwrap().body;
-    body
+
+    revolve(&profile, axis, by, tol()).unwrap().body
 }
 
 /// The ring torus `(big_r, r)` about `y`, its profile two half circles,

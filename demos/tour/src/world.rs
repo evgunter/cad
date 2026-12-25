@@ -280,9 +280,7 @@ fn written(
 /// **A body where it stands in its space**, as the evaluation holds it:
 /// the façade's read-out door ([`pncad::export::body_in_space`]), which
 /// composes the value's body into its space's coordinates. A body
-/// computed in its space's coordinates is itself. The value reads as its
-/// body, and at `f64` it is the finished body
-/// ([`pncad::document::Held::at_f64`]) a door that takes one is handed.
+/// computed in its space's coordinates is itself.
 pub fn in_its_space<S: crate::scalar::Scalar>(
     body: &pncad::document::Framed<S>,
     tol: Tol,

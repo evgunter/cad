@@ -109,14 +109,14 @@ fn a_prism<T: Decide + topo::AtRestPolicy<Finished = topo::AtRestBody<T>>>(
         T::from_f64(0.0),
         T::from_f64(-0.0625),
     )));
-    let a = extrude(
+
+    extrude(
         &validated(plane, loops),
         Extrusion::straight(T::from_f64(2.125), ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("extrude A")
-    .body;
-    a
+    .body
 }
 
 /// The Z prism: profile in (u, v) = (y, z) — bars z ∈ [0, 0.4375] and
@@ -141,14 +141,14 @@ fn z_prism<T: Decide + topo::AtRestPolicy<Finished = topo::AtRestBody<T>>>() -> 
         T::from_f64(0.0),
         T::from_f64(0.0),
     )));
-    let z = extrude(
+
+    extrude(
         &validated(plane, vec![lp(&z_poly)]),
         Extrusion::straight(T::from_f64(2.125), ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("extrude Z")
-    .body;
-    z
+    .body
 }
 
 /// Tiers 1/2/3′ + exact-oracle volume (1e-12: the oracles are exact

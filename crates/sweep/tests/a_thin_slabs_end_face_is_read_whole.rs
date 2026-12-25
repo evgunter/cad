@@ -286,7 +286,7 @@ impl Row {
 
 /// A slab as its doors leave it.
 enum Placed<T: topo::AtRestPolicy> {
-    Finished(AtRestBody<T>),
+    Finished(Box<AtRestBody<T>>),
     /// The extrude door's finish refuses, with these findings, and hands on
     /// no body.
     Refused(Vec<ValidationError>),
@@ -375,13 +375,13 @@ macro_rules! placed {
         match extrude(&profile, Extrusion::Vector(along), tol) {
             Err(ExtrudeError::NotFinished { findings }) => Ok(refused(findings)),
             Err(refusal) => Err(refusal),
-            Ok(built) => Ok(Placed::Finished(match motion {
+            Ok(built) => Ok(Placed::Finished(Box::new(match motion {
                 Some(to) => built
                     .body
                     .moved_by(&to, tol)
                     .expect("a move keeps it finished"),
                 None => built.body,
-            })),
+            }))),
         }
     }};
 }

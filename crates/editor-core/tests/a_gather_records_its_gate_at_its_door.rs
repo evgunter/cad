@@ -52,23 +52,30 @@ fn united(r: &mut Recorder) -> RecipeNodeId {
 /// records at its gate, so that gate's record holds census verdicts
 /// however far apart the copies stand; copies of a body holding no record
 /// leave it none.
-fn touching(r: &mut Recorder) -> RecipeNodeId {
+/// The body, and the block that cuts it.
+pub(crate) fn touching_and_its_cutter(r: &mut Recorder) -> (RecipeNodeId, RecipeNodeId) {
     let a = block(r, 0.0);
     let b = block(r, 0.0);
     let b = r.against(a, b, &editor_core::Frame::translation([0.01, 0.002, 0.01]));
     let touching = r.insert(Node::Assemble {
         members: Bodies::spelled(vec![a.into(), b.into()]),
     });
-    let corner = block(r, 0.0);
+    let cutter = block(r, 0.0);
     let corner = r.against(
         a,
-        corner,
+        cutter,
         &editor_core::Frame::translation([-0.008, -0.008, 0.002]),
     );
-    r.insert(Node::Subtract {
+    let cut = r.insert(Node::Subtract {
         from: touching.into(),
         tool: Bodies::spelled(vec![corner.into()]),
-    })
+    });
+    (cut, cutter)
+}
+
+/// [`touching_and_its_cutter`]'s body.
+fn touching(r: &mut Recorder) -> RecipeNodeId {
+    touching_and_its_cutter(r).0
 }
 
 /// Two blocks assembled that touch along part of an edge of each: a `⊔`
