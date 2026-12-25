@@ -83,3 +83,4 @@ Append-only. Newest last. Times are `date -u`.
   - The needle channel is a gain: 75 poses build and hold tier 3′.
   - `sweep` is half through, with one red of its own, a pinned count.
 - 2026-12-25 06:40Z — **PR 10639's fix is confirmed by its second reviewer** (308,616 more cuts at 1e-9 and 1e-6, none lost, no half through a wedge). It merges once its slow rows and demos are in. `[topo.split-face]`'s sentence on a leaning plane was false for a long bore and is corrected; the decision stands, and Ev was told in the session.
+- 2026-12-25 07:30Z — **All the slow rows on PR 7948's branch are through at 1e-9** (`sweep`'s 1,911 last). `sweep` adds one real loss: a ball of radius 0.5 sunk 1e-4 into a donut is refused by the same one-sided check as the pipe and its elbow, and main builds it. Traced first, since it is an ordinary body, and the cure for the pipe may not reach it. One pin of a refusal's margin moved as well.
