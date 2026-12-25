@@ -24,5 +24,5 @@ The split's half of piece (A) is closed (PR 9739). Its residues at P3:
 `a-splits-island-naming-reads-rings-across-operand-solids`.
 
 **Elsewhere:** `work/shell/a-shell-of-an-overlapping-assemble-refuses-cavity-crosses-at-interval.md`
-and `work/band/a-fillet-reaching-a-neighbouring-piece-refuses-its-face-clearance.md`
+and `work/bypiece/a-fillet-reaching-a-neighbouring-piece-refuses-its-face-clearance.md`
 (P1 each), found by the probes; the first is fixed (PR 8511).
