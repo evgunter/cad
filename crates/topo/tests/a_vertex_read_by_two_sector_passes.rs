@@ -683,7 +683,6 @@ fn builds_where(
     held
 }
 
-/// A refusal's site as `(operand, key)`, its points checked absent.
 /// The site `VertexReadTwice` owes: the vertex, its two reads on the
 /// other solid, then the in-band edge on its own and the face that
 /// refused it on the other, each entity once.
@@ -713,6 +712,7 @@ fn read_twice_site(
     once
 }
 
+/// A refusal's site as `(operand, key)`, its points checked absent.
 fn site_of(err: &BooleanError) -> Vec<(Operand, EntityId)> {
     let site = err.site();
     assert!(

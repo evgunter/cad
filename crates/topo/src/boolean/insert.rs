@@ -1448,6 +1448,7 @@ pub(super) fn reconcile_shared<T: Decide>(
 
 /// The most pairs one vertex's choice of starts reads
 /// ([`choose_starts`]): `2^CHOICE_PAIRS` choices at most.
+// work-bound: cap — refuses as `BooleanError::SharedVertexCrossings`
 const CHOICE_PAIRS: usize = 12;
 
 /// **The starts of the pairs at one shared vertex**, chosen together:
