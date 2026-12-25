@@ -4131,9 +4131,9 @@ fn of_attachment(
 /// over the edge ([`must_carry_reading`]) — the intrinsic
 /// `TangentIntersection` where the surfaces determine the locus, else
 /// the conventional description (D2's split), which two faces on one
-/// surface record take by that key ([`one_record_reading`]); an undecided reading,
-/// or a seam a corner at one station and smooth at another, refuses
-/// typed. `skipped` is the merge stage's record of the groups
+/// surface record take by that key ([`one_record_reading`]); an undecided
+/// reading, or a seam a corner at one station and smooth at another,
+/// refuses typed. `skipped` is the merge stage's record of the groups
 /// it left unglued. The boolean's minted edges and the merge door's
 /// kept boundaries are both described here, and each door words the
 /// refusal as its own.
