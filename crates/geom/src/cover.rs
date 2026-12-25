@@ -45,7 +45,7 @@ use bvh::Aabb;
 use geom_core::{Bounds, Ends, Point3, Real, RigidMotion, UnitVec3, Vec3};
 
 use crate::curves::boxes::ArcWindow;
-use crate::{Conic, CurveKind, Ellipse, Frame, Line, SurfaceKind};
+use crate::{ConeSlope, Conic, CurveKind, Ellipse, Frame, Line, Position, SurfaceKind};
 
 mod carrier;
 #[cfg(test)]
@@ -215,9 +215,9 @@ impl<T: Real> Around<T> {
     /// **The site read through a rigid motion**: a point, a line's
     /// origin and a core's centre mapped, a line's, a core's and a meridian
     /// line's axis turned ([`RigidMotion::turn`]), a core's radius and a
-    /// meridian line's slope kept. A rigid motion keeps every distance, so a region's range about the image
-    /// is its preimage's range about the site; at `Interval` the image
-    /// encloses each enclosed motion's.
+    /// meridian line's slope kept. A rigid motion keeps every distance, so
+    /// a region's range about the image is its preimage's range about the
+    /// site; at `Interval` the image encloses each enclosed motion's.
     #[must_use]
     pub fn moved(self, motion: &RigidMotion<T>) -> Self {
         let line = |Line { origin, dir }: Line<T>| Line {
@@ -279,7 +279,7 @@ impl<T: Real> MeridianLine<T> {
     /// The line that climbs `slope` off the axis per unit along it, of
     /// either sign.
     fn of_slope(axis: Line<T>, slope: T) -> Self {
-        let (sin, cos) = sin_cos_of(slope);
+        let (sin, cos) = slope.slope_sin_cos();
         Self { axis, sin, cos }
     }
 
@@ -323,13 +323,6 @@ impl<T: Real> MeridianLine<T> {
     }
 }
 
-/// The sine and cosine of the angle whose tangent is `slope`, the cosine
-/// not negative.
-fn sin_cos_of<T: Real>(slope: T) -> (T, T) {
-    let cos = T::one() / (T::one() + slope.powi(2)).sqrt();
-    (slope * cos, cos)
-}
-
 /// **A [`MeridianLine`]'s measure bounded over the rings of a piece of
 /// revolution about an axis of its own.** The ring about the point `f` of
 /// that axis, whose unit direction is `a`, is its points `f + w`, `w` square
@@ -370,31 +363,57 @@ impl<'c, T: Real> Rings<'c, T> {
 }
 
 /// **The rulings of a cone on a frame**: the least and the greatest slope
-/// off the unit axis its generators climb at (Gram bounds: both `|tan α|`
-/// for a unit orthogonal frame, and apart by its rounding for a built one).
+/// off the unit axis its generators climb at (Gram bounds: both the cone's
+/// own for a unit orthogonal frame, and apart by its rounding for a built
+/// one). A sine or a cosine is read off a slope and never off an angle
+/// ([`Real::slope_sin_cos`]), so each keeps its own digits on a cone near a
+/// line and on one near a plane.
 struct Rulings<T: Real> {
     axis: Line<T>,
     slope: (T, T),
 }
 
 impl<T: Real> Rulings<T> {
-    /// A generator `cos α·axis + sin α·ρ(u)` climbs
-    /// `cos α·|axis| + sin α·ρ(u)·â` and goes `|sin α|·|ρ(u)|` off the axis.
-    /// The greatest slope is poison where the climb is not decided positive.
-    fn of(frame: &Frame<T>, half_angle: T) -> Self {
+    /// A generator `axis + k·ρ(u)` climbs `|axis| + k·ρ(u)·â` and goes
+    /// `k·|ρ(u)|` off the axis. The greatest slope is poison where the
+    /// climb is not decided positive.
+    fn of(frame: &Frame<T>, slope: ConeSlope<T>) -> Self {
         let dir = UnitVec3::squared(frame.axis());
         let radial = OffAxis::of(frame, dir.get());
-        let (sin, cos) = half_angle.sin_cos();
-        let (up, tilt) = (cos * frame.axis().norm(), sin.abs() * radial.tilt);
+        let k = slope.get();
+        let (up, tilt) = (frame.axis().norm(), k * radial.tilt);
         let climb = up - tilt;
-        let greatest = climb.select_le_zero(geom_core::poison(), sin.abs() * radial.off.1 / climb);
+        let greatest = climb.select_le_zero(geom_core::poison(), k * radial.off.1 / climb);
         Self {
             axis: Line {
                 origin: frame.origin(),
                 dir,
             },
-            slope: (sin.abs() * radial.off.0 / (up + tilt), greatest),
+            slope: (k * radial.off.0 / (up + tilt), greatest),
         }
+    }
+
+    /// **A lower bound on how far off the axis an arc of a conic comes**,
+    /// tight where the arc lies on the cone, however it is cut. `heights` is
+    /// the arc's range along the axis.
+    ///
+    /// `ρ² = (k·h)² + E` for any `k`, where `E = ρ² − (k·h)²` is a polynomial
+    /// along the conic ([`crate::ConicPoly`]). `|h|` is at least the heights' least,
+    /// and `E` at least its own least over the arc, which is zero to
+    /// rounding on a conic of the cone of slope `k`. So the bound holds
+    /// wherever the arc lies, and it only loosens as the arc leaves the
+    /// cone.
+    fn least_off(&self, at: &Position<T>, span: CoverSpan<T>, (low, high): (T, T)) -> T {
+        let (Line { origin, dir }, k) = (self.axis, self.slope.0);
+        let excess = at
+            .squared_distance(origin, Some(dir))
+            .difference(&at.height(origin, dir.get()).square().scaled(k.powi(2)));
+        let least = excess
+            .range_over(span.ends())
+            .0
+            .max(excess.range_over_turn().0);
+        let height = low.max(-high).max(T::zero());
+        ((k * height).powi(2) + least).max(T::zero()).sqrt()
     }
 
     /// **A lower bound on the length along its ruling of the foot of any
@@ -409,7 +428,7 @@ impl<T: Real> Rulings<T> {
     /// may be on either.
     fn least_foot(&self, low: T, near: T, far: T) -> T {
         let ((sin_low, cos_top), (sin_top, cos_low)) =
-            (sin_cos_of(self.slope.0), sin_cos_of(self.slope.1));
+            (self.slope.0.slope_sin_cos(), self.slope.1.slope_sin_cos());
         low.select_le_zero(
             low * cos_top - far * sin_top,
             low * cos_low + near * sin_low,
@@ -1167,18 +1186,18 @@ impl<T: Real> Cover<T> {
     /// `boundary` is the region itself and not its convex hull, which comes
     /// nearer the axis. `None` as [`Cover::cone_between`], and where a foot
     /// is not a finite number.
-    pub fn cone(frame: &Frame<T>, half_angle: T, boundary: &Self) -> Option<Self> {
-        let rulings = Rulings::of(frame, half_angle);
+    pub fn cone(frame: &Frame<T>, slope: ConeSlope<T>, boundary: &Self) -> Option<Self> {
+        let rulings = Rulings::of(frame, slope);
         let (lo, hi) = boundary.0.feet(&rulings);
-        Self::cone_between(frame, half_angle, ParamWindow::new(lo, hi))
+        Self::cone_between(frame, slope, ParamWindow::new(lo, hi))
     }
 
     /// **A cone's surface over a stretch of its rulings**: the points
     /// `apex + s·g(u)` of the cone on `frame` (`apex` its origin), `g(u)` the
-    /// unit direction of `cos α·axis + sin α·ρ(u)`, for either sign of `α`,
+    /// unit direction of `cos α·axis + sin α·ρ(u)`, `tan α` the `slope`,
     /// whose length `s` along the ruling lies in `along`, signed by the
     /// nappe. A point stands `s·cos` high and `|s|·sin` off the axis at its
-    /// ruling's slope, which is `|tan α|` on a frame that is unit and
+    /// ruling's slope, which is the cone's on a frame that is unit and
     /// orthogonal. A frame squares what states it, so it is one to its
     /// rounding (at `Interval`, over its enclosure), and the slope is held
     /// between two Gram bounds that say how far it is not. So the surface
@@ -1191,9 +1210,13 @@ impl<T: Real> Cover<T> {
     /// ([`Cover::about`]); it lies at no level about the axis. `None` for a
     /// datum or a window that is not a finite number, an axis of zero length
     /// among them, or where the generators are not decided to climb.
-    pub fn cone_between(frame: &Frame<T>, half_angle: T, along: ParamWindow<T>) -> Option<Self> {
-        let Rulings { axis, slope } = Rulings::of(frame, half_angle);
-        let (one, other) = (sin_cos_of(slope.0).1, sin_cos_of(slope.1).1);
+    pub fn cone_between(
+        frame: &Frame<T>,
+        slope: ConeSlope<T>,
+        along: ParamWindow<T>,
+    ) -> Option<Self> {
+        let Rulings { axis, slope } = Rulings::of(frame, slope);
+        let (one, other) = (slope.0.slope_sin_cos().1, slope.1.slope_sin_cos().1);
         let (lo, hi) = along.ordered();
         let window = ParamWindow::new((lo * one).min(lo * other), (hi * one).max(hi * other));
         (finite_frame(frame)
@@ -1211,25 +1234,21 @@ impl<T: Real> Cover<T> {
     }
 
     /// The cone frustum: every point `apex + t·axis + w` with `w ⊥ axis`,
-    /// `|w| ≤ |t·tan_half_angle|` and `t` in `window`. `None` for a datum
-    /// that is not a finite number.
+    /// `|w| ≤ |t|·tan α` for the opening `slope`, and `t` in `window`.
+    /// `None` for a datum that is not a finite number.
     pub fn frustum(
         apex: Point3<T>,
         axis: UnitVec3<T>,
-        tan_half_angle: T,
+        slope: ConeSlope<T>,
         window: ParamWindow<T>,
     ) -> Option<Self> {
-        (finite_point(apex)
-            && finite_vec(axis.get())
-            && finite(&[tan_half_angle])
-            && window.finite())
-        .then(|| {
+        (finite_point(apex) && finite_vec(axis.get()) && window.finite()).then(|| {
             Self::piece(Piece::Frustum(Frustum {
                 axis: Line {
                     origin: apex,
                     dir: axis,
                 },
-                tan: tan_half_angle.abs(),
+                tan: slope.get().abs(),
                 window,
                 wall: None,
             }))
@@ -2189,8 +2208,9 @@ impl<T: Real> Slab<T> {
         (fh.powi(2) + (rho + self.radius).powi(2)).sqrt()
     }
 
-    /// **The slab's range off a meridian line** ([`Rings`]). `|w|` is the same all along the axis, `D` is convex
-    /// and `H` affine there, so each extreme is at an end.
+    /// **The slab's range off a meridian line** ([`Rings`]). `|w|` is the
+    /// same all along the axis, `D` is convex and `H` affine there, so each
+    /// extreme is at an end.
     fn meridian_range(&self, line: &MeridianLine<T>) -> (T, T) {
         let (rings, [f, g]) = (Rings::about(&self.axis, line), self.ends());
         let w = (self.inner(), self.radius);
@@ -2262,10 +2282,10 @@ impl<T: Real> Frustum<T> {
         }
     }
 
-    /// **The frustum's range off a meridian line** ([`Rings`]). `|w|` lies in `|t|·[wall, tan]`. The greatest is convex
-    /// in `t`, so it is at an end; the least is concave on each side of the
-    /// apex, so it is at an end or at the apex, read at the window's point
-    /// nearest it.
+    /// **The frustum's range off a meridian line** ([`Rings`]). `|w|` lies
+    /// in `|t|·[wall, tan]`. The greatest is convex in `t`, so it is at an
+    /// end; the least is concave on each side of the apex, so it is at an
+    /// end or at the apex, read at the window's point nearest it.
     fn meridian_range(&self, line: &MeridianLine<T>) -> (T, T) {
         let rings = Rings::about(&self.axis, line);
         let (lo, hi) = self.window.ordered();
@@ -2291,6 +2311,11 @@ impl<T: Real> Frustum<T> {
 }
 
 impl<T: Real> Arc<T> {
+    /// Where the arc's conic is, about its centre.
+    fn position(&self) -> Position<T> {
+        Position::centred(&self.frame, (self.semi_u, self.semi_v))
+    }
+
     fn support(&self, from: Point3<T>, e: Vec3<T>) -> T {
         Self::support_over(&self.span.arc_window(), self.harmonic_along(from, e))
     }
@@ -2724,6 +2749,21 @@ impl<T: Real> Piece<T> {
             let (h, rho) = axis.height_and_distance(p);
             rulings.feet((h, h), rho, (rho, rho))
         };
+        let whole = || {
+            let site = Site::Line(axis);
+            (
+                heights_on(&axis, |from, e| self.support(from, e)),
+                self.nearest_from(&site),
+                self.farthest_from(&site),
+            )
+        };
+        // A circle about the axis is read by its distance alone, and a cut
+        // askew by where it lies on the cone.
+        let conic = |at: &Position<T>, span: CoverSpan<T>| {
+            let (heights, near, far) = whole();
+            let near = near.max(rulings.least_off(at, span, heights));
+            rulings.feet(heights, near, (far, far))
+        };
         match self {
             Piece::Points(ps) => ps[1..].iter().fold(at(ps[0]), |(lo, hi), &p| {
                 let (l, h) = at(p);
@@ -2751,14 +2791,15 @@ impl<T: Real> Piece<T> {
                     (below.min(far), above.min(far)),
                 )
             }
-            _ => {
-                let site = Site::Line(axis);
-                let far = self.farthest_from(&site);
-                rulings.feet(
-                    heights_on(&axis, |from, e| self.support(from, e)),
-                    self.nearest_from(&site),
-                    (far, far),
-                )
+            Piece::Arc(arc) => conic(&arc.position(), arc.span),
+            Piece::HeldArc(arc) => conic(&arc.ellipse.position(), arc.span),
+            Piece::Slab(_)
+            | Piece::Frustum(_)
+            | Piece::Patch(_)
+            | Piece::Tube(_)
+            | Piece::Net(_) => {
+                let (heights, near, far) = whole();
+                rulings.feet(heights, near, (far, far))
             }
         }
     }

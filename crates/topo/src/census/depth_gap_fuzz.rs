@@ -78,7 +78,7 @@ enum Piece<T: Real> {
     },
     Cone {
         frame: geom::Frame<T>,
-        half_angle: T,
+        slope: geom::ConeSlope<T>,
         along: (T, T),
     },
     Wall {
@@ -131,9 +131,9 @@ fn cover_of<T: Real>(piece: Piece<T>) -> Cover<T> {
         ),
         Piece::Cone {
             frame,
-            half_angle,
+            slope,
             along: (lo, hi),
-        } => Cover::cone_between(&frame, half_angle, ParamWindow::new(lo, hi)),
+        } => Cover::cone_between(&frame, slope, ParamWindow::new(lo, hi)),
         Piece::Wall {
             frame,
             radius,
@@ -181,9 +181,13 @@ fn exact<T: geom_core::Decide>(depth: Around<T>, x: Point3<T>) -> T {
 
 /// The three sites a solid frustum of slope `tan` from `origin` about `axis`
 /// proposes: its axis line and its cone's two lines.
-fn cone_sites<T: Real>(origin: Point3<T>, axis: geom_core::UnitVec3<T>, tan: T) -> Vec<Around<T>> {
+fn cone_sites<T: Real>(
+    origin: Point3<T>,
+    axis: geom_core::UnitVec3<T>,
+    slope: geom::ConeSlope<T>,
+) -> Vec<Around<T>> {
     let window = ParamWindow::new(T::zero(), T::one());
-    Cover::frustum(origin, axis, tan, window).unwrap().about()
+    Cover::frustum(origin, axis, slope, window).unwrap().about()
 }
 
 fn p(x: f64, y: f64, z: f64) -> Point3<f64> {
@@ -376,11 +380,11 @@ fn lift_piece(piece: Piece<f64>) -> Piece<Interval> {
         },
         Piece::Cone {
             frame,
-            half_angle,
+            slope,
             along: (lo, hi),
         } => Piece::Cone {
             frame: lift_frame(frame),
-            half_angle: iv(half_angle),
+            slope: slope.lifted(&geom_core::lift::Embed),
             along: (iv(lo), iv(hi)),
         },
         Piece::Wall {
@@ -492,8 +496,8 @@ fn carrier(
             };
             (piece, samples)
         } else if i.is_multiple_of(3) {
-            let half_angle = r.range(0.1, 1.2) * sign(r);
-            let (s_a, c_a) = half_angle.sin_cos();
+            let slope = geom::ConeSlope::fixture_half_angle(r.range(0.1, 1.2));
+            let (s_a, c_a) = slope.sin_cos();
             let (v0, v1) = (r.range(-2.0, 0.0), r.range(0.0, 2.0));
             let samples = (0..128)
                 .map(|k| {
@@ -515,7 +519,7 @@ fn carrier(
             (
                 Piece::Cone {
                     frame,
-                    half_angle,
+                    slope,
                     along,
                 },
                 samples,
@@ -578,9 +582,13 @@ fn no_sampled_depth_off_a_cone_lies_past_its_bounds() {
             },
             Around::Meridian(_) => unreachable!("no draw's depth"),
         };
-        let slope = r.range(0.0, 3.0);
+        let slope = geom::ConeSlope::fixture(r.range(1e-9, 3.0));
         let of_cones = cone_sites(axis.origin, axis.dir, slope).into_iter();
-        let of_icones = cone_sites(ip(axis.origin), axis.dir.fixture_at(iv), iv(slope));
+        let of_icones = cone_sites(
+            ip(axis.origin),
+            axis.dir.fixture_at(iv),
+            slope.lifted(&geom_core::lift::Embed),
+        );
         let own = cover_of(piece).about().into_iter();
         of_cones
             .zip(of_icones)

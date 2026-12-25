@@ -123,8 +123,8 @@ impl<T: Real> Meridian<T> {
             Surface::Cylinder { radius, .. } => Some(Self::Wall {
                 radius: radius.get(),
             }),
-            Surface::Cone { half_angle, .. } => {
-                let (sin, cos) = half_angle.sin_cos();
+            Surface::Cone { slope, .. } => {
+                let (sin, cos) = slope.sin_cos();
                 Some(Self::Lines { sin, cos })
             }
             Surface::Sphere { .. }

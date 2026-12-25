@@ -892,7 +892,8 @@ mod tests {
             // The rulings' lengths from the apex at the two heights.
             let length = |z: f64| (z - apex) * axis * (1.0 + slope * slope).sqrt();
             let along = ParamWindow::new(length(heights.0), length(heights.1));
-            let cover = Cover::cone_between(&frame, slope.atan(), along).unwrap();
+            let cover =
+                Cover::cone_between(&frame, geom::ConeSlope::fixture(slope), along).unwrap();
             let depths = cover.about().into_iter().map(cover_site).collect();
             Read {
                 cover,
@@ -1000,6 +1001,43 @@ mod tests {
         }
     }
 
+    /// **A pin in a bore cut askew is read apart from it.** A conical bore
+    /// between two planes that lean by up to 0.7 of what its rulings do, so
+    /// its rims are ellipses centred off the axis; a pin at 0.5 to 0.99 of
+    /// the bore's least radius stands clear of it, and one between its least and its greatest does
+    /// not.
+    ///
+    /// *Breaks if* a rim's distance off the axis is bounded with no regard to
+    /// the cone it lies on: at slope 3 a rim whose least is 0.59 reads 0.08.
+    #[test]
+    fn a_pin_in_a_bore_cut_askew_is_apart_from_it() {
+        use crate::test_support_fixtures::{CylFrame, cone_band_cut_askew, cyl_wall_sheet};
+        let tol = Tol::witness();
+        for slope in [0.3f64, 1.0, 3.0] {
+            for lean in [0.0, 0.1, 0.3, 0.5, 0.7] {
+                let cuts = [1.0 / slope, 2.0 / slope];
+                let (bore, f) = cone_band_cut_askew(slope, lean / slope, cuts, tol);
+                let read = face_read(&bore, f, band()).unwrap();
+                let (least, most) = (1.0 / (1.0 + lean), 2.0 / (1.0 - lean));
+                for (radius, apart) in [
+                    (0.5 * least, true),
+                    (0.8 * least, true),
+                    (0.9 * least, true),
+                    (0.99 * least, true),
+                    (1.01 * least, false),
+                    (0.95 * most, false),
+                ] {
+                    let mut pin = Body::<f64>::new();
+                    let frame = CylFrame::canonical(radius);
+                    let w = cyl_wall_sheet(&mut pin, frame, (0.2, 1.4), (-30.0, 30.0), tol);
+                    let wall = face_read(&pin, w, band()).unwrap();
+                    let read = apart_in_depth((&bore, f, &read), (&pin, w, &wall), band());
+                    assert_eq!(read, apart, "slope {slope}, lean {lean}, a pin of {radius}");
+                }
+            }
+        }
+    }
+
     /// **An ellipse's cover holds the ellipse**: about its own axis an
     /// ellipse of semi-axes 2 and 1 spans depths `[1, 2]`, and its cover
     /// bounds both ends. Red where the arc is read as its major circle,
@@ -1033,7 +1071,7 @@ mod tests {
         let key = body.get_face(top).unwrap().surface;
         *body.surface_mut(key).expect("its surface") = Surface::Cone {
             frame: geom::Frame::new(apex, axis, v(1.0, 0.0, 0.0)),
-            half_angle: geom::HalfAngle::fixture(0.3),
+            slope: geom::ConeSlope::fixture_half_angle(0.3),
         };
         (body, top)
     }
