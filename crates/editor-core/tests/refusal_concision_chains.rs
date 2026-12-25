@@ -7621,7 +7621,13 @@ fn every_check_evidence_arm_has_a_row() {
     for (_, finding) in &rows {
         evidence.push(variant_identifier(&finding.evidence));
         match &finding.evidence {
-            CheckEvidence::AtRest { evidence } => at_rest.push(variant_identifier(evidence)),
+            CheckEvidence::AtRest { evidence } => {
+                at_rest.push(variant_identifier(evidence));
+                // Some arms arrive only across a seam.
+                if let AtRestEvidence::Carried(row) = evidence {
+                    at_rest.push(variant_identifier(&row.finding));
+                }
+            }
             CheckEvidence::UnprovenCoincidence { recourse, .. } => {
                 recourses.push(variant_identifier(recourse));
             }

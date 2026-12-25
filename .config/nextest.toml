@@ -3621,7 +3621,7 @@ failure-output = "immediate-final"
 #   55.9 s   editor-core::all an_evaluation_reports_the_factor_it_needed::an_instance_needs_what_its_parts_product_needed
 #   97.2 s   editor-core::all an_evaluation_reports_the_factor_it_needed::a_shell_of_two_solids_needs_the_larger
 #  113 s     editor-core::all an_evaluation_reports_the_factor_it_needed::an_instance_at_its_need_carries_the_findings_that_it_carried
-#  slow, not timed yet  editor-core::all an_evaluation_reports_the_factor_it_needed::what_a_cap_refused_beside_a_parts_product_is_said_through_every_host
+#   84.2 s   editor-core::all an_evaluation_reports_the_factor_it_needed::what_a_cap_refused_beside_a_parts_product_is_said_through_every_host
 #   44.9 s   editor-core::all an_evaluation_reports_the_factor_it_needed::a_store_serves_a_familys_need
 # Rows of a cut that states no coincidence with itself (local, fastest of
 # three or more, alone, not scaled); a topo row reads the slot's crossings

@@ -384,7 +384,7 @@ fn what_a_cap_refused_beside_a_parts_product_is_said_through_every_host() {
             }
         }
         let world = editor_core::Operand::Var(editor_core::VarId::WORLD);
-        let instance = Node::instantiate_part(inner.clone(), world, placed.bundle());
+        let instance = Node::instantiate_part(inner, world, placed.bundle());
         insert(outer, instance).0
     });
     let outer = crate::fixture::assemble_world_copies(outer);
