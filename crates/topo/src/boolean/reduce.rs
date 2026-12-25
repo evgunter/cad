@@ -3162,11 +3162,11 @@ fn touch_inside<T: Decide + Bounds + crate::props::AtRestPolicy>(
 /// own distance from `face`'s would be read in band, and says nothing. One on
 /// the rim is read against `face` as any end on its carrier is.
 ///
-/// **A parent answers where the edge is read clear of its rim and the side of
-/// `face`'s carrier it is on is read** ([`super::CoverSide::Off`]). One whose
-/// side no reading gave could place no end off the carrier, so it is not asked.
-/// Both parents are ([`geom_core::ladder::climb_agreeing`]): one that answers
-/// is enough, and what the other left open beside it is superseded.
+/// **A parent answers where the edge is read clear of its rim.** Which side of
+/// `face`'s carrier it is on is not asked: a face that comes near the rim has
+/// none that is read ([`super::CoverSide::Unread`]), and no end needs it.
+/// Both parents are asked ([`geom_core::ladder::climb_agreeing`]): one that
+/// answers is enough, and what the other left open beside it is superseded.
 ///
 /// # Errors
 ///
@@ -3188,15 +3188,13 @@ fn off_the_rim<T: Decide + crate::props::AtRestPolicy>(
     let curve = certified(x.proven_edge(edge_key))?;
     let span = geom_brep::curve_pair::Span::new(curve.carrier(), curve.params());
     let rims = covering_parents(x, x_is, edge, face, declared).filter_map(|(f, cover)| {
-        let super::CoverSide::Off(side) = cover else {
-            return None;
-        };
         let rim = declared.junction(x_is, f, x_is.other(), face)?.alone()?;
-        Some((rim.circle(), side))
+        Some((rim.circle(), cover))
     });
-    // The ends a parent that answers finds on its rim.
-    let mut on_the_rim = [false; 2];
-    let clear_of = |(rim, side): (geom::Curve3<T>, Sign)| match span_on_locus(
+    // What the parents that answer say: the ends on a rim, and the side, where
+    // one is read.
+    let (mut on_the_rim, mut side) = ([false; 2], super::CoverSide::Unread);
+    let clear_of = |(rim, cover): (geom::Curve3<T>, super::CoverSide)| match span_on_locus(
         &span,
         (&rim, whole_turn(&rim)),
         band,
@@ -3205,19 +3203,22 @@ fn off_the_rim<T: Decide + crate::props::AtRestPolicy>(
             for end in ends {
                 on_the_rim[usize::from(end == SpanEnd::Stop)] = true;
             }
-            Rung::Answers(Ok(side))
+            if cover != super::CoverSide::Unread {
+                side = cover;
+            }
+            Rung::Answers(Ok(cover))
         }
         Ok(LocusMeetings::Points { .. } | LocusMeetings::Along) => Rung::Passes,
         Ok(LocusMeetings::Unread) => Rung::InBand(()),
         Err(fault) => Rung::Aborts(Err(fault)),
     };
-    // any-climb: pin — a_face_whose_side_is_unread_leaves_the_edge_to_the_other
-    let side = match climb_agreeing(
-        rims,
-        clear_of,
-        |one, other| matches!((one, other), (Ok(one), Ok(other)) if one == other),
-    ) {
-        Ok(Climb::Answered { answer, .. }) => answer?,
+    let unread = super::CoverSide::Unread;
+    // any-climb: pin — a_face_whose_rim_is_in_band_leaves_the_edge_to_the_other
+    match climb_agreeing(rims, clear_of, |one, other| match (one, other) {
+        (Ok(one), Ok(other)) => one == other || *one == unread || *other == unread,
+        (Ok(_), Err(_)) | (Err(_), _) => false,
+    }) {
+        Ok(Climb::Answered { answer, .. }) => answer.map(drop)?,
         Ok(Climb::Passed | Climb::Undecided(())) => return Ok(None),
         Err(_) => {
             return Err(BooleanError::ClassificationInvariant {
@@ -3225,14 +3226,14 @@ fn off_the_rim<T: Decide + crate::props::AtRestPolicy>(
                        opposite sides of it",
             });
         }
-    };
+    }
     let [start, stop] = ends;
     let on_it = |k: usize, end| on_the_rim[k].then_some(end);
     covered_ends(
         x_is,
         (y, face, surface),
         [on_it(0, start), on_it(1, stop)],
-        |sign| super::CoverSide::Off(side).admits(sign),
+        |sign| side.admits(sign),
         |which| edge_face_read(x, x_is, edge, face, declared, which),
         (true, |_, _| Ok(None)),
         contacts,
@@ -12568,9 +12569,8 @@ mod junction_end_rows {
     /// a drum stands on a half ball's flat side, the wall and the ball meeting at the rim
     /// they share alone, and the wall's seam runs up from it. Its foot is
     /// recorded against the ball, and its top is off the rim and no event,
-    /// whichever side the cover is on. Red where the ends are not read. With its
-    /// side unread the reading answers nothing, and the edge is left to its
-    /// crossing reading.
+    /// whichever side the cover is on, and where none is read. Red where the
+    /// ends are not read.
     ///
     /// **An end is off the ball where it is off the rim, however near**: the same
     /// drum so low that the top of its seam is `3ε` from the ball, and far past
@@ -12639,8 +12639,9 @@ mod junction_end_rows {
             );
             (event, contacts)
         };
-        for side in [Sign::Positive, Sign::Negative] {
-            let (event, contacts) = read(CoverSide::Off(side));
+        let sides = [Sign::Positive, Sign::Negative].map(CoverSide::Off);
+        for cover in sides.into_iter().chain([CoverSide::Unread]) {
+            let (event, contacts) = read(cover);
             let event = event.unwrap().expect("the two meet at the rim alone");
             assert!(
                 !matches!(event, CurvedEvent::None),
@@ -12648,20 +12649,17 @@ mod junction_end_rows {
             );
             assert_eq!(contacts.seen.len(), 1, "{high}: one contact, at the foot");
         }
-        let (event, contacts) = read(CoverSide::Unread);
-        assert!(matches!(event, Ok(None)), "a side unread answers nothing");
-        assert!(contacts.seen.is_empty(), "and records nothing");
     }
 
     /// **Either of an edge's two faces says that it meets the rim alone**: a
-    /// brick's upright that stands on a half ball's rim, one of its faces on a
-    /// side of the ball that is read and the other's unread, or with a rim in
-    /// band of the foot, either way round.
+    /// brick's upright that stands on a half ball's rim, one of its faces with a
+    /// rim that reads and the other's in band of the foot, either way round, and
+    /// a side of the ball read of both, of one or of neither.
     /// Its foot is recorded and its top is no event. Two faces on opposite
-    /// sides are a broken invariant. Red where the face that is unread refuses
-    /// the edge, and where the first face alone is asked.
+    /// sides are a broken invariant. Red where the face whose rim is in band
+    /// refuses the edge, and where the first face alone is asked.
     #[test]
-    fn a_face_whose_side_is_unread_leaves_the_edge_to_the_other() {
+    fn a_face_whose_rim_is_in_band_leaves_the_edge_to_the_other() {
         let unit = (0.0, 1.0);
         let tol = geom_core::Tol::witness();
         let brick = crate::test_support_fixtures::brick::<f64>(unit, unit, unit, tol);
@@ -12709,7 +12707,7 @@ mod junction_end_rows {
         found.map(|(k, e)| (k, e.clone())).expect("the upright")
     }
 
-    /// [`a_face_whose_side_is_unread_leaves_the_edge_to_the_other`], of
+    /// [`a_face_whose_rim_is_in_band_leaves_the_edge_to_the_other`], of
     /// `brick`'s upright.
     fn either_face_answers(brick: &Body<f64>) {
         let tol = geom_core::Tol::witness();
@@ -12761,6 +12759,8 @@ mod junction_end_rows {
             [out, astride],
             [astride, out],
             [out, out],
+            [unread, unread],
+            [unread, astride],
         ] {
             let (event, contacts) = read(covers);
             let event = event.unwrap_or_else(|e| panic!("{covers:?}: {e:?}"));
