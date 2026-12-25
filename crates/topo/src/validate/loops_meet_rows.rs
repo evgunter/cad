@@ -19,7 +19,10 @@ test_utils::gated_to![
 ];
 
 use geom_core::k_stats::{Bracket, Recorded};
-use geom_core::{Band, Decide, Interval, Point3, Sign, Tol, Vec3};
+use geom_core::sym::with_session_rules;
+use geom_core::{
+    Band, Decide, Interval, ParamSymbol, Point3, Sign, Sym, SymBudget, SymRules, Tol, Vec3,
+};
 use test_utils::fuzz;
 
 use super::{AtRestRead, RingOuterVerdict, ring_outer_contact_about_as};
@@ -40,7 +43,7 @@ enum Hole {
 }
 
 /// The lamina over `outline` with `hole` planted in it, at the parameter `s`,
-/// and its outer loop and its hole; `None` where a step refuses to build.
+/// and its outer loop and its hole.
 fn holed<T: Decide + crate::props::AtRestPolicy>(
     outline: &[(At, At)],
     hole: &Hole,
@@ -76,8 +79,12 @@ fn holed<T: Decide + crate::props::AtRestPolicy>(
             Vec3::new(T::one(), T::zero(), T::zero()),
         ),
     });
+    let mut held = Vec::new();
     for (_, f) in &mut body.faces {
-        f.surface = plane;
+        held.push(core::mem::replace(&mut f.surface, plane));
+    }
+    for old in held {
+        body.surfaces.remove(old);
     }
     match hole {
         Hole::Polygon(rim) => {
@@ -104,6 +111,24 @@ fn read<T: geom::StoresFoot>(
     let bracket = Bracket::open();
     let got = ring_outer_contact_about_as(body, *outer, *ring, normal, band);
     (got, bracket.finish())
+}
+
+/// The scalar a box replays in, where two points that are one expression are
+/// one point.
+type Lane = Sym<Interval>;
+
+/// [`read`] over the box `s = 0 ± half`.
+fn over(outline: &[(At, At)], hole: &Hole, half: f64) -> (RingOuterVerdict, Recorded) {
+    let budget = SymBudget {
+        max_terms: 4096,
+        max_degree: 128,
+    };
+    let (got, _) = with_session_rules(budget, SymRules::shipped(), || {
+        let s = ParamSymbol::new(test_utils::symbol_id("s"));
+        let s = Lane::param(s, Interval::from_bounds(-half, half));
+        read(&holed(outline, hole, s), true)
+    });
+    got
 }
 
 /// The record's verdicts, each under its name.
@@ -151,8 +176,7 @@ fn a_hole_level_with_a_wall_leaves_the_answer_alone() {
         Hole::Polygon(square.map(|(x, y)| (m(x), k(y))).to_vec()),
     ] {
         for half in [1e-9, 1e-6, 1e-3] {
-            let over = Interval::from_bounds(-half, half);
-            let (said, record) = read(&holed(&an_l(), &hole, over), true);
+            let (said, record) = over(&an_l(), &hole, half);
             assert!(
                 matches!(said, RingOuterVerdict::Disjoint) && record.escalations.is_empty(),
                 "{hole:?} ±{half:e}: {said:?} {record:?}"
@@ -192,8 +216,7 @@ fn a_hole_that_reaches_the_outline_at_one_end_is_undecided() {
     let half = 1e-3;
     let square = [(m(half), 1.0), (m(1.0), 1.0), (m(1.0), 2.0), (m(half), 2.0)];
     let hole = Hole::Polygon(square.map(|(x, y)| (x, k(y))).to_vec());
-    let over = Interval::from_bounds(-half, half);
-    let (said, record) = read(&holed(&an_l(), &hole, over), true);
+    let (said, record) = over(&an_l(), &hole, half);
     let RingOuterVerdict::Escalated(source) = said else {
         panic!("{said:?}");
     };
@@ -275,8 +298,7 @@ fn a_box_answers_two_loops_as_every_member_does() {
             rim.truncate(3 + rng.below(2));
             Hole::Polygon(rim)
         };
-        let over = holed(&outline, &hole, Interval::from_bounds(-half, half));
-        let (said, record) = read(&over, true);
+        let (said, record) = over(&outline, &hole, half);
         let answer = |v: &RingOuterVerdict| match v {
             RingOuterVerdict::Disjoint => Some(false),
             RingOuterVerdict::Contact(_) => Some(true),
