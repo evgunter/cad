@@ -107,3 +107,13 @@ relative curvature is about 0.15 to 0.50 per metre at the sector's rims and
 zero along the ruling alone, which is outside the sector at every tilt. The
 same bodies hold a second pair at that vertex whose corners do not overlap,
 which is not this contact.
+
+## Note (EMBEDSMOOTH, 2026-12-25)
+
+The shape with neither rim shared has a body, through the public API: a loft
+of a lune cut by a leaning plane through its middle section
+(`two-faces-at-a-vertex-tangent-along-a-sector-are-read-by-no-tier-3-fact`,
+its last note). Both faces are spline walls, so the fact's reading has to take
+a spline's jet, and `injective` needs a separator between two carriers that
+have no closed form. The quadric midway between them (`injective/quadric.rs`)
+is one, read today across a shared edge alone.

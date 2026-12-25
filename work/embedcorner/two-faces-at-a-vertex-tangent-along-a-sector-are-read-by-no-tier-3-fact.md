@@ -4,7 +4,7 @@ kind: issue
 title: Two faces at a vertex whose corners overlap in one tangent plane are the body's tangency, and nothing reads them
 status: open
 opened: 2026-12-13
-priority: P3
+priority: P1
 cost: M
 ---
 
@@ -49,3 +49,33 @@ cylinders (PR 9909, Ev). Its unit,
 `tier-3-keeps-no-tie-at-a-lens-node`, builds one reading over the sector
 that covers this row too. What stays open here is a body that reaches it
 with no shared edge.
+
+## Note (EMBEDSMOOTH, 2026-12-25): a body that reaches it with no shared edge
+
+It builds through the public API. The loft of
+`crates/sweep/tests/self_intersection_proves_injectivity.rs`'s `lune()` through
+three equal sections at heights 0, 0.5 and 1, cut by a plane through
+`(0, 0, 0.5)` leaning 0.2 rad about `y`. The lune's two arcs, of radius 1 and
+2, leave its corner `(0, 0)` along `+x`, and the plane passes through the
+middle section's corners. In the part above, each lower wall keeps a sliver
+between the section and the cut, and the two slivers meet at the vertex
+`(0, 0, 0.5)` alone. Both are upright on the plane `y = 0` there, on one side
+of the section, and their corners are one sector, `x > 0` and
+`-x·tan 0.2 < z < 0` (z from the vertex).
+
+**What parts them.** One wall is `y = x²/2` and the other `y = x²/4` to second
+order, both free of `z`. So their relative second form is `x²/4`, positive on
+every direction of the sector: at its two rims it is `1/2` and `1/2·cos² 0.2`
+per metre. That is the one sign over the shared sector that
+`tier-3-keeps-no-tie-at-a-lens-node` makes tier 3 read and keep, in the
+shape where neither rim is shared. Tier 3 keeps the tie of the two arcs today,
+which is the section's rim of the sector alone, and that does not decide the
+sheets: with a term `x·z` in one of them the same tie holds and the two cross
+inside the sector
+(`spline_quadrant_rows::two_walls_tangent_over_a_sector_are_refused_whether_or_not_they_cross`).
+
+The embedding question refuses the pair at the vertex, by the second order and
+with nothing spent (`injective.rs`, `tangent_sheets`), as it does with no fact.
+The four other pairs of the same body that meet at a vertex alone hold
+(`a_leaning_cut_through_a_lofts_section_parts_the_walls_at_its_corners`). When
+tier 3 keeps the side, that test's one refused pair is the row to turn.

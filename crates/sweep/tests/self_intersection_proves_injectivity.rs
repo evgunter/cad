@@ -13455,6 +13455,70 @@ fn a_lofted_kiss_cut_across_holds_by_the_quadric_at_its_end() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
+/// **Two lofted walls that meet at a vertex alone are parted there where a
+/// leaning cut makes the vertex**: the loft of three equal [`lune`]s, cut by a
+/// plane through the middle one's three corners. Each lower wall is left with a
+/// sliver under the middle section, whose corner at the vertex is a coordinate
+/// line of its chart and the cut's row. Every pair of walls that shares a vertex
+/// and no edge is asked alone, in the part that keeps the slivers, leaning
+/// either way, as built and turned.
+///
+/// All but one hold. The two slivers at the corner where the lune's arcs leave
+/// along one ray are tangent there over the whole sector between the section
+/// and the cut, on one side of it. Nothing reads how such sheets part
+/// (`work/embedcorner/two-faces-at-a-vertex-tangent-along-a-sector-are-read-by-no-tier-3-fact.md`),
+/// so the pair refuses at the vertex by the second order, with nothing spent.
+///
+/// Red if a spline chart has no quadrant (`injective.rs`,
+/// `line_quadrant_chart`): five pairs refuse `Departure`. Red if a quadrant's
+/// side along the section is not read off the section's own net (`chart_side`):
+/// the two that meet along the arcs' ray split to the depth. Red if the
+/// tangent slivers are not told (`tangent_sheets`): they spend the pairs.
+#[test]
+fn a_leaning_cut_through_a_lofts_section_parts_the_walls_at_its_corners() {
+    let sections = [vec![lune()], vec![lune()], vec![lune()]];
+    let turn = geom_core::test_support::rigid(
+        &geom_core::Affine3::rotation_about_axis(
+            Point3::origin(),
+            geom_core::Vec3::new(1.0, 2.0, 3.0),
+            0.7,
+        ),
+        tol(),
+    );
+    for (lean, part) in [(0.2, "above"), (-0.2, "below")] {
+        let (_, body) = cut_loft(&sections, &[0.0, 0.5, 1.0], 1, (0.5, lean))
+            .into_iter()
+            .find(|(name, _)| *name == part)
+            .expect("the part is built");
+        let turned = topo::transform_rigid(&body, &turn).expect("it turns");
+        for (pose, posed) in [("as built", &*body), ("turned", &turned)] {
+            let apart =
+                |&(a, b): &(FaceKey, FaceKey)| edges_of(posed, a).is_disjoint(&edges_of(posed, b));
+            let alone: Vec<_> = adjacent(posed, false).into_iter().filter(apart).collect();
+            let (mut held, mut tangent, mut wrong) = (0, 0, Vec::new());
+            for (a, b) in alone {
+                let report = pair_report(posed, a, b, BUDGET);
+                println!(
+                    "[section cut] {lean} {pose}: {a:?} {b:?} {:?} {:?}",
+                    report.verdict, report.receipt
+                );
+                match &report.verdict {
+                    BoundVerdict::Holds => held += 1,
+                    BoundVerdict::Refused(EngineRefusal::Uncertified {
+                        shared: SharedCell::Vertex(_),
+                        arm: CertificateArm::SecondOrder,
+                        spent: None,
+                        ..
+                    }) => tangent += 1,
+                    other => wrong.push(format!("{a:?} {b:?}: {other:?}")),
+                }
+            }
+            assert!(wrong.is_empty(), "leaning {lean}, {pose}: {wrong:#?}");
+            assert_eq!((held, tangent), (8, 1), "leaning {lean}, {pose}");
+        }
+    }
+}
+
 /// Each of `bodies` is embedded, as built and moved half a metre.
 fn cut_lofts_are_embedded(bodies: impl IntoIterator<Item = (String, topo::AtRestBody<f64>)>) {
     let half_metre = geom_core::test_support::rigid(
