@@ -1,0 +1,44 @@
+
+running 1 test
+[fuzz] crossing unread: seed=0x0000000000000005 effort=1 — replay with CAD_FUZZ_SEED=0x0000000000000005
+
+thread 'ruled_region::ruled_region_rows::probe_ruled::probe_crossing_unread_smooth' (11014) panicked at crates/topo/src/one_region.rs:427:23:
+internal error: entered unreachable code: the curved doors answer no Curved(SplineCrossingUnread { face: FaceKey(null), loop: LoopKey(null), edge: EdgeKey(2v1) })
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+w 1.4315958527780737e-7 l 5.900118543971739e-2 m 1 at (1.9600287684930282e-8, -1.0337581935873572e-3): door_side PANIC Some("internal error: entered unreachable code: the curved doors answer no Curved(SplineCrossingUnread { face: FaceKey(null), loop: LoopKey(null), edge: EdgeKey(2v1) })")
+  edges ["[Point3 { x: 1.0, y: 0.0, z: 0.0 }, Point3 { x: 0.9999999999999934, y: -1.1401964202256023e-7, z: 0.02406976192711872 }, Point3 { x: 1.0, y: 0.0, z: 0.05900118543971739 }]", "[Point3 { x: 1.0, y: 0.0, z: 0.05900118543971739 }, Point3 { x: 0.999999999999992, y: 1.267835149868154e-7, z: 0.03702483976204841 }, Point3 { x: 1.0, y: 0.0, z: 0.0 }]"]
+{"crossing-unread": 1, "esc:Some(\"geom_brep::CompositeRead::BracketBand\")": 7, "esc:Some(\"geom_brep::CompositeRead::PastTheBand\")": 109, "esc:Some(\"geom_brep::CompositeRead::RootOn\")": 18, "esc:Some(\"topo::RuledRegionRead::At\")": 1, "esc:Some(\"topo::RuledRegionRead::Order\")": 6, "esc:Some(\"topo::RuledRegionRead::SplineClear\")": 18, "esc:Some(\"topo::RuledRegionRead::SplineOn\")": 12, "in": 977, "on": 8, "out": 43}
+test ruled_region::ruled_region_rows::probe_ruled::probe_crossing_unread_smooth ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 6111 filtered out; finished in 6.38s
+
+
+running 1 test
+[fuzz] crossing unread: seed=0xc11a269eff8b73bb effort=1 — replay with CAD_FUZZ_SEED=0xc11a269eff8b73bb
+
+thread 'ruled_region::ruled_region_rows::probe_ruled::probe_crossing_unread' (6321) panicked at crates/topo/src/one_region.rs:427:23:
+internal error: entered unreachable code: the curved doors answer no Curved(SplineCrossingUnread { face: FaceKey(null), loop: LoopKey(null), edge: EdgeKey(1v1) })
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+w 2.4103740860748553e-8 l 9.82787210197947e-2 m 2 at (-1.0432728677166023e-8, -2.6739997614177634e-2): door_side PANIC Some("internal error: entered unreachable code: the curved doors answer no Curved(SplineCrossingUnread { face: FaceKey(null), loop: LoopKey(null), edge: EdgeKey(1v1) })")
+  edges ["[Point3 { x: 1.0, y: 0.0, z: 0.0 }, Point3 { x: 0.9999999999999998, y: -2.131601961450331e-8, z: 0.03511656904224129 }, Point3 { x: 1.0, y: -1.0467817558550823e-8, z: 0.075232575983657 }, Point3 { x: 1.0, y: 0.0, z: 0.0982787210197947 }]", "[Point3 { x: 1.0, y: 0.0, z: 0.0982787210197947 }, Point3 { x: 1.0, y: 7.526492403844483e-9, z: 0.05916025760819007 }, Point3 { x: 0.9999999999999999, y: 1.81480072804111e-8, z: 0.033417665856384365 }, Point3 { x: 1.0, y: 0.0, z: 0.0 }]"]
+
+thread 'ruled_region::ruled_region_rows::probe_ruled::probe_crossing_unread' (6321) panicked at crates/topo/src/one_region.rs:427:23:
+internal error: entered unreachable code: the curved doors answer no Curved(SplineCrossingUnread { face: FaceKey(null), loop: LoopKey(null), edge: EdgeKey(1v1) })
+w 4.29924248240205e-8 l 4.775272760626141e-4 m 2 at (1.087359859843462e-8, -3.703431261149072e-6): door_side PANIC Some("internal error: entered unreachable code: the curved doors answer no Curved(SplineCrossingUnread { face: FaceKey(null), loop: LoopKey(null), edge: EdgeKey(1v1) })")
+  edges ["[Point3 { x: 1.0, y: 0.0, z: 0.0 }, Point3 { x: 0.9999999999999991, y: -4.231995425007173e-8, z: 0.00014234898451265528 }, Point3 { x: 0.9999999999999999, y: -1.1409284183651962e-8, z: 0.0002740324901385207 }, Point3 { x: 1.0, y: 0.0, z: 0.0004775272760626141 }]", "[Point3 { x: 1.0, y: 0.0, z: 0.0004775272760626141 }, Point3 { x: 0.9999999999999999, y: 1.1831558404443718e-8, z: 0.0003192333030474505 }, Point3 { x: 0.9999999999999999, y: 1.403729826239895e-8, z: 0.00016007838178713616 }, Point3 { x: 1.0, y: 0.0, z: 0.0 }]"]
+
+thread 'ruled_region::ruled_region_rows::probe_ruled::probe_crossing_unread' (6321) panicked at crates/topo/src/one_region.rs:427:23:
+internal error: entered unreachable code: the curved doors answer no Curved(SplineCrossingUnread { face: FaceKey(null), loop: LoopKey(null), edge: EdgeKey(1v1) })
+w 3.2088657006455924e-4 l 2.717125799708701e-1 m 3 at (-3.154787567267147e-4, -1.2769148469620603e-1): door_side PANIC Some("internal error: entered unreachable code: the curved doors answer no Curved(SplineCrossingUnread { face: FaceKey(null), loop: LoopKey(null), edge: EdgeKey(1v1) })")
+  edges ["[Point3 { x: 1.0, y: 0.0, z: 0.0 }, Point3 { x: 0.9999999837125736, y: -0.00018048504783036952, z: 0.08437819102180458 }, Point3 { x: 0.999999969349863, y: -0.0002475889192997022, z: 0.12076787108310894 }, Point3 { x: 0.999999955557498, y: -0.0002981358786039787, z: 0.20849083474412522 }, Point3 { x: 1.0, y: 0.0, z: 0.2717125799708701 }]", "[Point3 { x: 1.0, y: 0.0, z: 0.2717125799708701 }, Point3 { x: 0.9999999973354009, y: 7.300135688573151e-5, z: 0.2063601136704747 }, Point3 { x: 0.9999999887104519, y: 0.00015026342200224641, z: 0.1388694952969524 }, Point3 { x: 0.9999999900270755, y: 0.00014122977353980086, z: 0.07252440700128543 }, Point3 { x: 1.0, y: 0.0, z: 0.0 }]"]
+
+thread 'ruled_region::ruled_region_rows::probe_ruled::probe_crossing_unread' (6321) panicked at crates/topo/src/one_region.rs:427:23:
+internal error: entered unreachable code: the curved doors answer no Curved(SplineCrossingUnread { face: FaceKey(null), loop: LoopKey(null), edge: EdgeKey(1v1) })
+w 3.388302919639387e-7 l 1.2268304360166687e-2 m 3 at (-4.210156792755098e-7, -2.4030579458279776e-5): door_side PANIC Some("internal error: entered unreachable code: the curved doors answer no Curved(SplineCrossingUnread { face: FaceKey(null), loop: LoopKey(null), edge: EdgeKey(1v1) })")
+  edges ["[Point3 { x: 1.0, y: 0.0, z: 0.0 }, Point3 { x: 0.9999999999999621, y: -2.752299464240615e-7, z: 0.0033439047533883265 }, Point3 { x: 0.9999999999999508, y: -3.1355634032177857e-7, z: 0.006372811702555988 }, Point3 { x: 0.9999999999999948, y: -1.0267506123224457e-7, z: 0.009158992420947412 }, Point3 { x: 1.0, y: 0.0, z: 0.012268304360166687 }]", "[Point3 { x: 1.0, y: 0.0, z: 0.012268304360166687 }, Point3 { x: 0.9999999999999473, y: 3.2487916200202596e-7, z: 0.008949472079137665 }, Point3 { x: 0.9999999999999494, y: 3.1831469084847096e-7, z: 0.0064890637503243415 }, Point3 { x: 0.9999999999999599, y: 2.8295674611438803e-7, z: 0.0034334261853652234 }, Point3 { x: 1.0, y: 0.0, z: 0.0 }]"]
+
+thread 'ruled_region::ruled_region_rows::probe_ruled::probe_crossing_unread' (6321) panicked at crates/topo/src/one_region.rs:427:23:
+internal error: entered unreachable code: the curved doors answer no Curved(SplineCrossingUnread { face: FaceKey(null), loop: LoopKey(null), edge: EdgeKey(1v1) })
+w 3.388302919639387e-7 l 1.2268304360166687e-2 m 3 at (4.3093940170487516e-7, -1.3764536421325625e-4): door_side PANIC Some("internal error: entered unreachable code: the curved doors answer no Curved(SplineCrossingUnread { face: FaceKey(null), loop: LoopKey(null), edge: EdgeKey(1v1) })")
+  edges ["[Point3 { x: 1.0, y: 0.0, z: 0.0 }, Point3 { x: 0.9999999999999621, y: -2.752299464240615e-7, z: 0.0033439047533883265 }, Point3 { x: 0.9999999999999508, y: -3.1355634032177857e-7, z: 0.006372811702555988 }, Point3 { x: 0.9999999999999948, y: -1.0267506123224457e-7, z: 0.009158992420947412 }, Point3 { x: 1.0, y: 0.0, z: 0.012268304360166687 }]", "[Point3 { x: 1.0, y: 0.0, z: 0.012268304360166687 }, Point3 { x: 0.9999999999999473, y: 3.2487916200202596e-7, z: 0.008949472079137665 }, Point3 { x: 0.9999999999999494, y: 3.1831469084847096e-7, z: 0.0064890637503243415 }, Point3 { x: 0.9999999999999599, y: 2.8295674611438803e-7, z: 0.0034334261853652234 }, Point3 { x: 1.0, y: 0.0, z: 0.0 }]"]
+test ruled_region::ruled_region_rows::probe_ruled::probe_crossing_unread has been running for over 60 seconds

@@ -1,0 +1,160 @@
+diff --git a/crates/topo/src/contain.rs b/crates/topo/src/contain.rs
+index 57127454b..685f0e467 100644
+--- a/crates/topo/src/contain.rs
++++ b/crates/topo/src/contain.rs
+@@ -1495,6 +1495,18 @@ enum FaceRegion<T: geom_core::Real> {
+     Ruled(crate::ruled_region::RuledFaceRegion<T>),
+ }
+ 
++#[cfg(test)]
++impl CycleSides<f64> {
++    /// A ruled region built by hand, no point placed.
++    pub(crate) fn fixture(region: crate::ruled_region::RuledFaceRegion<f64>) -> Self {
++        Self {
++            face: FaceKey::default(),
++            region: FaceRegion::Ruled(region),
++            placed: Vec::new(),
++        }
++    }
++}
++
+ impl<T: geom_brep::ScalarLanes> CycleSides<T> {
+     /// `face`'s region, every surface cycle of it kept. `None` where no door
+     /// reads one: a plane, a spline chart, or an edge of a kind the face's
+diff --git a/crates/topo/src/ruled_region_rows.rs b/crates/topo/src/ruled_region_rows.rs
+index f5efc5e81..3e4468ec9 100644
+--- a/crates/topo/src/ruled_region_rows.rs
++++ b/crates/topo/src/ruled_region_rows.rs
+@@ -2800,3 +2800,132 @@ fn a_point_joined_to_a_placed_one_reads_its_own_side() {
+         }
+     }
+ }
++
++/// A straight run of `points`, creased at each inner one.
++fn creased_run(k: u64, points: Vec<Point3<f64>>) -> Edge<f64> {
++    let last = points.len() - 1;
++    let mut knots = vec![0.0, 0.0];
++    knots.extend((1..last).map(|i| i as f64 / last as f64));
++    knots.extend([1.0, 1.0]);
++    let kv = geom_core::spline::KnotVector::clamped(knots, 1).unwrap();
++    let net = geom::NurbsCurve3::new(kv, points, vec![1.0; last + 1]).unwrap();
++    edge(
++        k,
++        geom::Curve3::Nurbs(std::sync::Arc::new(net)),
++        (0.0, 1.0),
++        true,
++    )
++}
++
++/// What a vertex already placed leaves on the record of the next one: a wide
++/// cone's hole read alone, the placed vertex by the apex or by the chart's cut,
++/// at `-1` radian, where its azimuth is in band.
++#[test]
++fn a_placed_vertex_leaves_nothing_on_the_next_ones_record() {
++    let mut edges = splined_window((2.0, 2.3), (1.0, 1.5), false, true);
++    edges.reverse();
++    for e in &mut edges {
++        e.forward = !e.forward;
++    }
++    let region = cone(edges.clone(), 3.0);
++    let (_, lift) = crate::stand_rows::enclosed(&region.charted, &edges);
++    let surface = region.charted.surface().fixture_at(geom_core::lift::Embed);
++    let on = Ruled::of(&surface).unwrap();
++    let Ruled::Cone { apex, .. } = on else {
++        unreachable!("the fixture is a cone")
++    };
++    let scale = <geom_core::Interval as geom_core::Real>::from_f64(3.0);
++    let boxed = RuledFaceRegion {
++        charted: Charted::record(Default::default(), &surface),
++        surface: on,
++        sense: region.sense,
++        reach: RuledReach::Apex(geom_brep::ExtentBall::fixture(apex, scale)),
++        edges: lift,
++    };
++    fn read<T: geom_brep::ScalarLanes + geom::StoresFoot>(
++        region: &RuledFaceRegion<T>,
++        at: impl Fn(f64, f64) -> Point3<T>,
++        (u, v): (f64, f64),
++    ) -> [(Result<Option<bool>, RegionRefusal>, usize); 2] {
++        assert!(
++            matches!(region.contains(at(u, v), b()), Ok(Some(true))),
++            "the first vertex is placed"
++        );
++        [
++            vec![],
++            vec![crate::region::Placed {
++                at: at(u, v),
++                side: crate::stands::Strict::In,
++            }],
++        ]
++        .map(|placed| {
++            let bracket = geom_core::k_stats::Bracket::open();
++            let got = region.contains_beside(at(0.7, 1.6), &placed, b());
++            (got, bracket.finish().escalations.len())
++        })
++    }
++    use geom_core::Real as _;
++    let i = geom_core::Interval::from_f64;
++    let mut red = Vec::new();
++    for (what, first) in [
++        ("by the cut", (-1.0 + 4e-9 / (1.8 * ALPHA.sin()), 1.8)),
++        ("by the apex", (0.7 + 0.5, 1.2e-8 / ALPHA.sin())),
++    ] {
++        for (scalar, [alone, beside]) in [
++            ("f64", read(&region, on_cone, first)),
++            (
++                "Interval",
++                read(
++                    &boxed,
++                    |u, v| boxed.charted.surface().eval(i(u), i(v)),
++                    first,
++                ),
++            ),
++        ] {
++            println!("{what}, {scalar}: alone {alone:?}, beside {beside:?}");
++            if alone.0 != beside.0 || beside.1 > alone.1 {
++                red.push((what, scalar));
++            }
++        }
++    }
++    assert!(
++        red.is_empty(),
++        "the placed vertex's azimuth is on the next one's record: {red:?}"
++    );
++}
++
++/// A creased hole under half a millimetre across on the unit cylinder, and a point under it that
++/// no path reads: `door_side` answers it and does not panic.
++#[test]
++fn a_crossing_no_path_could_place_is_answered_by_door_side() {
++    let at = |y: f64, z: f64| wall(y, z);
++    let (top, lo) = (at(0.0, 0.2717), at(0.0, 0.0));
++    let left = vec![
++        lo,
++        at(-1.805e-4, 0.08438),
++        at(-2.476e-4, 0.12077),
++        at(-2.981e-4, 0.20849),
++        top,
++    ];
++    let right = vec![
++        top,
++        at(7.3e-5, 0.20636),
++        at(1.503e-4, 0.13887),
++        at(1.412e-4, 0.07252),
++        lo,
++    ];
++    let region = cylinder(vec![creased_run(1, left), creased_run(2, right)]);
++    let mut refused = 0;
++    for i in 0..200 {
++        let q = wall(-4e-4 + 4e-6 * f64::from(i), -0.1277);
++        if matches!(
++            region.contains(q, b()),
++            Err(RegionRefusal::CrossingUnread { .. })
++        ) {
++            refused += 1;
++            let mut sides = crate::contain::CycleSides::fixture(region.clone());
++            let _ = crate::one_region::door_side(&mut sides, q, b());
++        }
++    }
++    assert!(refused > 0, "no point of the scan is refused that way");
++}

@@ -1,0 +1,14 @@
+CAD_FAULT (probes/instrument.patch), rows that went red:
+ 1 margin taken as one band                       a_spline_edge_is_clear_of_a_leg_only_past_twice_the_band
+ 2 margin's sign alone                            that row, an_edge_cleared_by_its_cover_is_one_the_leg_does_not_meet
+ 3 nearest place along a ruling for the farthest  an_edge_cleared_by_its_cover_..., a_point_joined_to_a_placed_one_... (ruled)
+ 4 clearance not asked in Joined                  a_point_joined_to_a_placed_one_... on all three doors
+ 5 the placed point not asked on the parallel     a_point_joined_to_a_placed_one_... (ruled)
+ 6 first leg's clearance not asked (reviewer's)   a_point_joined_to_a_placed_one_... on all three doors
+ 7 second leg's clearance not asked (reviewer's)  a_point_joined_to_a_placed_one_... on all three doors
+ 8 CycleSides keeps the wrong side (reviewer's)   none of the PR's five rows; tier3_tests::tier_3_keeps_the_ends_a_crease_closes_at,
+                                                  tier3_tests::the_ends_a_crease_closes_at_go_with_the_body (both green at fault 0)
+ 9 margin at 1.5 bands (reviewer's)               a_spline_edge_is_clear_of_a_leg_only_past_twice_the_band
+10 cover past the leg's end read by its far place none of the PR's five rows; cone_stand_rows::a_station_by_an_edges_foot_reads_no_wrong_side
+   (reviewer's)
+20 no cover, no joined path: the merge base's reading

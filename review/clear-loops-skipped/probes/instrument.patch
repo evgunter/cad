@@ -1,0 +1,286 @@
+diff --git a/crates/topo/src/contain.rs b/crates/topo/src/contain.rs
+index 57127454b..6b49902fe 100644
+--- a/crates/topo/src/contain.rs
++++ b/crates/topo/src/contain.rs
+@@ -1572,7 +1572,7 @@ impl<T: geom_brep::ScalarLanes> CycleSides<T> {
+             if self.placed.len() == PLACED {
+                 self.placed.remove(0);
+             }
+-            let side = Strict::of_inside(inside);
++            let side = Strict::of_inside(inside != (crate::region::fault() == 8));
+             self.placed.push(Placed { at: q, side });
+         }
+         region_placement(self.face, reading)
+@@ -2228,3 +2228,8 @@ mod tests {
+         }
+     }
+ }
++
++#[cfg(test)]
++pub(crate) fn review_sides(region: crate::ruled_region::RuledFaceRegion<f64>) -> CycleSides<f64> {
++    CycleSides { face: FaceKey::default(), region: FaceRegion::Ruled(region), placed: Vec::new() }
++}
+diff --git a/crates/topo/src/lib.rs b/crates/topo/src/lib.rs
+index 46fd81144..55e9220cd 100644
+--- a/crates/topo/src/lib.rs
++++ b/crates/topo/src/lib.rs
+@@ -2100,3 +2100,10 @@ mod revolved_notch_bodies;
+ mod share_nothing_rows;
+ #[cfg(test)]
+ mod stand_rows;
++
++/// Review counts since the last call: door readings, edges crossed, nanoseconds in the readings.
++#[doc(hidden)]
++pub fn review_counts() -> [u64; 3] {
++    use std::sync::atomic::Ordering::Relaxed;
++    [one_region::ASKED.swap(0, Relaxed), region::CROSSED.swap(0, Relaxed), one_region::NANOS.swap(0, Relaxed)]
++}
+diff --git a/crates/topo/src/one_region.rs b/crates/topo/src/one_region.rs
+index 4c39e3bc1..aec7cbafe 100644
+--- a/crates/topo/src/one_region.rs
++++ b/crates/topo/src/one_region.rs
+@@ -406,7 +406,11 @@ pub(crate) fn door_side<T: geom_brep::ScalarLanes>(
+     q: geom_core::Point3<T>,
+     band: Band,
+ ) -> Result<Option<bool>, geom_core::Indeterminate> {
+-    match region.side(q, band) {
++    ASKED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
++    let from = std::time::Instant::now();
++    let side = region.side(q, band);
++    NANOS.fetch_add(u64::try_from(from.elapsed().as_nanos()).unwrap_or(0), std::sync::atomic::Ordering::Relaxed);
++    match side {
+         Ok(CurvedPlacement::Trim(Some(FaceContainment::In))) => Ok(Some(true)),
+         Ok(CurvedPlacement::Trim(Some(FaceContainment::Out))) => Ok(Some(false)),
+         Ok(CurvedPlacement::Trim(None)) => Ok(None),
+@@ -1372,3 +1376,6 @@ mod tests {
+         assert_eq!(loops_finding(&body, face, &keys, why, &[]), None);
+     }
+ }
++
++pub(crate) static ASKED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
++pub(crate) static NANOS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+diff --git a/crates/topo/src/region.rs b/crates/topo/src/region.rs
+index 8baac5690..5a681a27b 100644
+--- a/crates/topo/src/region.rs
++++ b/crates/topo/src/region.rs
+@@ -463,6 +463,7 @@ pub(crate) fn meetings<T: geom_brep::ScalarLanes, D: Legs<T>>(
+     if leg.clear_of(edge, D::COMPONENT, band) {
+         return Ok((Vec::new(), Vec::new()));
+     }
++    CROSSED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+     let curve = leg.course.curve();
+     let on_leg = |section, y: Point3<T>, reach: Option<T>| -> Result<bool, Fault> {
+         on_section(
+@@ -755,6 +756,9 @@ fn decided_clear(clear: impl FnOnce() -> bool) -> bool {
+ /// the surface: less than twice the band from the leg, and whatever bounds
+ /// its distance from below says so. No such edge is called clear.
+ fn past_twice_the_band<N: geom_core::Names, V: Decide>(apart: V, row: N, band: Band) -> bool {
++    if fault() == 1 { return decided_clear(|| matches!(decide(row, Margin::of(apart), band), Ok(Sign::Positive))); }
++    if fault() == 2 { let tiny = Band::new(1e-300, 2e-300).unwrap(); return decided_clear(|| matches!(decide(row, Margin::of(apart), tiny), Ok(Sign::Positive))); }
++    if fault() == 9 { let half = Band::new(band.zero(), band.escalate() * 1.5).unwrap(); return decided_clear(|| matches!(decide(row, Margin::of(apart), half), Ok(Sign::Positive))); }
+     let Ok(padded) = band.padded(band.escalate()) else {
+         return false;
+     };
+@@ -1239,7 +1243,7 @@ impl<T: Decide, C: Course<T>> Leg<T, C> {
+     ) -> bool {
+         let end = self.end.map(|end| end.place);
+         self.course.clear_of(edge, end, row, band)
+-            || edge.cover().is_some_and(|cover| {
++            || fault() != 20 && edge.cover().is_some_and(|cover| {
+                 let end = end.map(T::without_tangent);
+                 past_twice_the_band(self.course.values().apart(cover, end), row, band)
+             })
+@@ -1535,7 +1539,7 @@ pub(crate) fn walk<T: geom_brep::ScalarLanes, D: Paths<T>>(
+ 
+ /// The paths to the points already `placed`, the latest first.
+ pub(crate) fn joined<T: Decide>(placed: &[Placed<T>]) -> impl Iterator<Item = Path<T>> + '_ {
+-    placed.iter().rev().copied().map(Path::Joined)
++    placed.iter().rev().copied().filter(|_| fault() != 20).map(Path::Joined)
+ }
+ 
+ /// The paths [`walk`] tries past those, in order.
+@@ -1585,7 +1589,7 @@ pub(crate) fn read_path<T: geom_brep::ScalarLanes, D: Paths<T>>(
+             };
+             let then = then()?;
+             let there = at.map(T::without_tangent);
+-            if then.course.values().passes(there, D::AT, band) && clear(&first) && clear(&then) {
++            if (fault() == 5 || then.course.values().passes(there, D::AT, band)) && (matches!(fault(), 4 | 6) || clear(&first)) && (matches!(fault(), 4 | 7) || clear(&then)) {
+                 Ok(side == Strict::In)
+             } else {
+                 Err(RayFault::Unread)
+@@ -1919,8 +1923,8 @@ impl<T: Decide> Places<T> {
+             Self::Line(line) => {
+                 let (from, to) = cover.range_along(line.origin, line.dir.get());
+                 let beside = cover.nearest_about(&Around::Line(*line));
+-                let past = beside.max(T::zero() - to);
+-                end.map_or(past, |end| past.max(from - end))
++                let past = beside.max(T::zero() - if fault() == 3 { from } else { to });
++                end.map_or(past, |end| past.max(if fault() == 10 { to } else { from } - end))
+             }
+         }
+     }
+@@ -3053,3 +3057,51 @@ mod standing_rows {
+         }
+     }
+ }
++#[cfg(test)]
++#[allow(clippy::all, clippy::pedantic, clippy::disallowed_methods, dead_code)]
++#[path = "REPO/review/clear-loops-skipped/probes/clear_probe.rs"]
++pub(crate) mod clear_probe;
++
++/// Review faults, one binary for all of them: `CAD_FAULT`.
++pub(crate) fn fault() -> u8 {
++    static F: OnceLock<u8> = OnceLock::new();
++    *F.get_or_init(|| std::env::var("CAD_FAULT").ok().and_then(|v| v.parse().ok()).unwrap_or(0))
++}
++
++/// Review shadow: `REVIEW_SHADOW` names a file that takes one line for each
++/// reading whose answer or refusal is not the merge base's.
++pub(crate) fn shadow<T: Decide>(
++    edges: &[RegionEdge<T>],
++    what: &str,
++    p: Point3<T>,
++    placed: usize,
++    head: impl FnOnce() -> Result<Option<bool>, RegionRefusal>,
++    base: impl FnOnce(Vec<RegionEdge<T>>) -> Result<Option<bool>, RegionRefusal>,
++) -> Result<Option<bool>, RegionRefusal> {
++    use std::io::Write as _;
++    let Ok(path) = std::env::var("REVIEW_SHADOW") else { return head() };
++    let bracket = geom_core::k_stats::Bracket::open();
++    let bare = edges.iter().map(|e| RegionEdge { covered: None.into(), ..e.clone() }).collect();
++    let b = base(bare);
++    let br = bracket.finish();
++    let (h, log) = geom_core::k_stats::detached(head);
++    let (he, be) = (log.recorded().escalations.len(), br.escalations.len());
++    geom_core::k_stats::splice(log);
++    let say = |r: &Result<Option<bool>, RegionRefusal>| match r {
++        Ok(x) => format!("{x:?}"),
++        Err(RegionRefusal::Escalated(d)) => format!("escalated {:?}", d.predicate),
++        Err(RegionRefusal::RayExhausted) => "exhausted".into(),
++        Err(RegionRefusal::CrossingUnread { .. }) => "crossing unread".into(),
++        Err(_) => "other".into(),
++    };
++    let (hs, bs) = (say(&h), say(&b));
++    let tag = if hs != bs { "DIFF" } else if he > be { "MORE" } else if he < be { "FEWER" } else { "same" };
++    let line = if tag == "same" { format!("same {what}\n") } else {
++        format!("{tag} {what} edges {} placed {placed}: base {bs} ({be}) head {hs} ({he}) at {p:?} test {:?}\n", edges.len(), std::thread::current().name())
++    };
++    if let Ok(mut f) = std::fs::OpenOptions::new().append(true).create(true).open(path) { let _ = f.write_all(line.as_bytes()); }
++    h
++}
++
++/// Review count: edges crossed.
++pub(crate) static CROSSED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+diff --git a/crates/topo/src/ruled_region.rs b/crates/topo/src/ruled_region.rs
+index 1a79d017f..1a4e27d88 100644
+--- a/crates/topo/src/ruled_region.rs
++++ b/crates/topo/src/ruled_region.rs
+@@ -531,6 +531,22 @@ impl<T: Decide> RuledFaceRegion<T> {
+         placed: &[region::Placed<T>],
+         band: Band,
+     ) -> Result<Option<bool>, RegionRefusal>
++    where
++        T: geom_brep::ScalarLanes,
++    {
++        region::shadow(
++            &self.edges, "ruled", p, placed.len(),
++            || self.contains_inner(p, placed, band),
++            |edges| Self { edges, ..self.clone() }.contains_inner(p, &[], band),
++        )
++    }
++
++    fn contains_inner(
++        &self,
++        p: Point3<T>,
++        placed: &[region::Placed<T>],
++        band: Band,
++    ) -> Result<Option<bool>, RegionRefusal>
+     where
+         T: geom_brep::ScalarLanes,
+     {
+diff --git a/crates/topo/src/ruled_region_rows.rs b/crates/topo/src/ruled_region_rows.rs
+index f5efc5e81..f8083ec6e 100644
+--- a/crates/topo/src/ruled_region_rows.rs
++++ b/crates/topo/src/ruled_region_rows.rs
+@@ -2800,3 +2800,7 @@ fn a_point_joined_to_a_placed_one_reads_its_own_side() {
+         }
+     }
+ }
++#[cfg(test)]
++#[allow(clippy::all, clippy::pedantic, clippy::disallowed_methods, dead_code)]
++#[path = "REPO/review/clear-loops-skipped/probes/probe_ruled.rs"]
++mod probe_ruled;
+diff --git a/crates/topo/src/sphere_region.rs b/crates/topo/src/sphere_region.rs
+index 35255a747..5d7bf1a88 100644
+--- a/crates/topo/src/sphere_region.rs
++++ b/crates/topo/src/sphere_region.rs
+@@ -341,6 +341,22 @@ impl<T: Decide> SphereFaceRegion<T> {
+         placed: &[region::Placed<T>],
+         band: Band,
+     ) -> Result<Option<bool>, RegionRefusal>
++    where
++        T: geom_brep::ScalarLanes,
++    {
++        region::shadow(
++            &self.edges, "sphere", p, placed.len(),
++            || self.contains_inner(p, placed, band),
++            |edges| Self { edges, ..self.clone() }.contains_inner(p, &[], band),
++        )
++    }
++
++    fn contains_inner(
++        &self,
++        p: Point3<T>,
++        placed: &[region::Placed<T>],
++        band: Band,
++    ) -> Result<Option<bool>, RegionRefusal>
+     where
+         T: geom_brep::ScalarLanes,
+     {
+@@ -2341,6 +2357,10 @@ mod tests {
+         }
+         assert!(lost.is_empty(), "crossings lost: {lost:#?}");
+     }
++#[cfg(test)]
++#[allow(clippy::all, clippy::pedantic, clippy::disallowed_methods, dead_code)]
++#[path = "REPO/review/clear-loops-skipped/probes/probe_sphere.rs"]
++mod probe_sphere;
+ }
+ 
+ #[cfg(test)]
+diff --git a/crates/topo/src/torus_region.rs b/crates/topo/src/torus_region.rs
+index 02c0bfce6..6c1b521c9 100644
+--- a/crates/topo/src/torus_region.rs
++++ b/crates/topo/src/torus_region.rs
+@@ -362,6 +362,22 @@ impl<T: Decide> TorusFaceRegion<T> {
+         placed: &[region::Placed<T>],
+         band: Band,
+     ) -> Result<Option<bool>, RegionRefusal>
++    where
++        T: geom_brep::ScalarLanes,
++    {
++        region::shadow(
++            &self.edges, "torus", p, placed.len(),
++            || self.contains_inner(p, placed, band),
++            |edges| Self { edges, ..self.clone() }.contains_inner(p, &[], band),
++        )
++    }
++
++    fn contains_inner(
++        &self,
++        p: Point3<T>,
++        placed: &[region::Placed<T>],
++        band: Band,
++    ) -> Result<Option<bool>, RegionRefusal>
+     where
+         T: geom_brep::ScalarLanes,
+     {
+@@ -2183,4 +2199,8 @@ mod tests {
+         }
+         assert!(lost.is_empty(), "crossings lost: {lost:#?}");
+     }
++#[cfg(test)]
++#[allow(clippy::all, clippy::pedantic, clippy::disallowed_methods, dead_code)]
++#[path = "REPO/review/clear-loops-skipped/probes/probe_torus.rs"]
++mod probe_torus;
+ }

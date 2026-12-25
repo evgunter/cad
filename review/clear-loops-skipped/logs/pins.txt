@@ -1,0 +1,7 @@
+fault 0: pins 1: 15 faces, readings 24, edges crossed 252, in the readings 0.281 s of 5.359 s
+fault 0: pins 3: 25 faces, readings 120, edges crossed 668, in the readings 1.636 s of 17.122 s
+fault 0: pins 6: 40 faces, readings 384, edges crossed 1376, in the readings 5.040 s of 33.184 s
+fault 20: pins 1: 15 faces, readings 24, edges crossed 1132, in the readings 1.853 s of 6.999 s
+fault 20: pins 3: 25 faces, readings 120, edges crossed 4204, in the readings 14.555 s of 23.844 s
+fault 0: pins 10: 60 faces, readings 960, edges crossed 2320, in the readings 4.821 s of 32.721 s
+fault 20: pins 10: 60 faces, readings 960, edges crossed 34304, in the readings 125.669 s of 95.666 s
