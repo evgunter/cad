@@ -45,7 +45,8 @@ node, though the operation succeeds. A leaf certifies only where it has none, so
 undecided. In a draw of boxes about where the `f64` answer turns (4,288 boxes, four seeds), 205 boxes answered
 with one of those two open and no `PastTheBand`, and a member refused in 80 of them: near a tangency `f64`
 closes a shallow crossing by the band, and may refuse, where an enclosure closes it steep. So a box with a
-crossing is not certified by this walk yet.
+crossing is not certified by this walk yet:
+`a-spline-spans-crossing-over-a-box-leaves-its-slope-and-bracket-open`.
 
 **What a leaf over a moving loft does at the sweep**: nothing. The sweep reads an `f64` net alone, and over a
 box a plane against a spline wall refuses `NoMarch` before it
