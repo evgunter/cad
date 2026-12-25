@@ -3730,8 +3730,9 @@ class NotDecided:
     def reason(self) -> str:
         """Why the side is undecided at its frontier: `"unfinished"`
         (the search still had work here when it stopped), `"stalled"`
-        (halvings past the proof's last move decided nothing), or the
-        driver's own reason for the frontier interval: `"budget"`,
+        (halvings past the proof's last move decided nothing), `"budget"`
+        (the search's own bound on halving a side, `max_depth`), or the
+        driver's own reason for the frontier interval:
         `"resolution"` (the interval has no midpoint on the float grid,
         so no budget moves it), `"sliver_terminal"`,
         `"reads_no_variable"` (the deciding node does not read the
@@ -3758,7 +3759,7 @@ class NotDecided:
     def more_time_helps(self) -> bool:
         """Whether more replays can change this side's answer: only
         `"unfinished"` answers yes. A larger `max_depth` can move a
-        `"depth"` floor; more replays cannot."""
+        `"depth"` budget; more replays cannot."""
 
 class RangeSide:
     """One side of a certified range.
@@ -6052,6 +6053,10 @@ class Body:
     def mass_properties(self, question: Question) -> MassMeasurement:
         """Volume and area enclosures of a FINISHED body under
         `question`, and why the measurement stopped.
+
+        Both are sums over the body's solids: material or a wall that two
+        solids share counts in both, and `run_checks` reports an overlap.
+        The measure of the merged material is the union's.
 
         The measurement reads a body that passes tier 3, so this IS
         `validate_geometric_measured(question)`: the gate runs, and its

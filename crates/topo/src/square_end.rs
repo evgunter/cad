@@ -587,7 +587,7 @@ fn quartic_share<T: Real>(i: usize, j: usize) -> T {
 /// arc has a higher one. Equal pieces run into each other at one speed.
 ///
 /// `radius` is the arc's size, which the parts are read at. How many there
-/// are is a choice ([`geom_core::k_stats::choose_at`], ledger row F72): any
+/// are is a choice ([`geom_core::k_stats::choose_at`], ledger row F74): any
 /// count draws the same arc.
 fn unit_arc<T: Decide>(turn: T, parts: u8, radius: T, band: Band) -> Vec<[(T, T, T); 3]> {
     use geom_core::k_stats::{Pick, choose_at};
@@ -595,7 +595,7 @@ fn unit_arc<T: Decide>(turn: T, parts: u8, radius: T, band: Band) -> Vec<[(T, T,
     let part = T::pi() * T::integer(2) / T::integer(parts);
     let short = |count: u8| {
         let room = Margin::of((part * T::integer(count) - turn) * radius);
-        choose_at(SquareEndRead::ShortArc, room, "F72", band) == Pick::Positive
+        choose_at(SquareEndRead::ShortArc, room, "F74", band) == Pick::Positive
     };
     let count = (1..=parts).find(|&count| short(count)).unwrap_or(parts + 1);
     let each = turn / T::integer(count);
