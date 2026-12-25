@@ -19,7 +19,7 @@ it too. ERROR-DESIGN E6 refuses as final only what no smaller leaf could
 decide.
 
 It costs certified mass, and no wrong answer. It is no case of
-`geom_core::solved::at_both_ends`, whose two ends are of one value: the two
+`Margin::either_way`, whose two ends are of one value: the two
 here are different numbers, at the least and the greatest speed over the
 stretch.
 

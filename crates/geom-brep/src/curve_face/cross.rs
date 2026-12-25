@@ -264,6 +264,11 @@ impl<T: Decide> Along<T> {
     /// and within its zero where `chord + r` is decided so. With no reach
     /// the chord is read once.
     ///
+    /// It is two decisions, and not [`Margin::within`]'s one: candidates
+    /// decided on both sides are an answer here, [`EveryCandidate::Neither`],
+    /// on which a root's place is refused for its reach, with nothing left
+    /// undecided on the record.
+    ///
     /// # Errors
     ///
     /// The band's escalation of the reading that would have answered.

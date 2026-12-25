@@ -45,28 +45,34 @@ Found by PR 11007's review.
 
 ## Closed
 
-`geom_core::solved::at_both_ends` is the one reader. It takes the value, the
-reach, the band, and which signs the question tells apart, and hands back the
-end that answers for every candidate, or that the two part. Its doc states the
-one rule for finality.
+The one reading is a margin over both ends of a reach, `Margin::within` for a
+distance and `either_way` for a signed length
+(`crates/geom-core/src/predicate.rs`), which PR 11066 made. It is one decision
+with one record, and final by the reading alone. That PR put `decide_reaching`
+and `edge_join::past` on it. `decide_reaching_signed` and `within_eps_along`
+are on it now.
 
-Five of the six ask it, `decide_reaching_signed` by its parts, since that one
-also tells the two kinds of refusal apart. `topo::link::metric::settle_held`
-does not. It decides the value alone first, and asks whether a slack hides that
-answer, so a value that lies in the band is refused before any end is read.
-Here the value alone is no decision, and a reading of it would put one on the
-record that nothing rests on. Its slack is no reach either: nothing says that
-it goes to none, so nothing under it is final.
+It takes which signs the question answers alike (`Tells`), since two of these
+readings are no one sign over both ends: whether a gap is past ε, and whether a
+place is short of a leg's open end.
+
+**"Final where the reading alone lies in the band" is too wide for those.** A
+landing 3 nm past a leg's open end, within 4.5 nm, may be on the leg or off it,
+and within 3 nm it is off. So the side of the band that the reading lies in has
+to part two of the question's answers.
+
+**Two of the six ask something else.**
+
+- `Along::decide_every` answers three ways. Candidates decided on both sides
+  are its `Neither`, on which a root's place is refused for its reach, and
+  nothing is left undecided on the record.
+- `link::metric::settle_held` decides the value alone first, and asks whether a
+  slack hides that answer. Its slack is no reach that goes to none, so nothing
+  under it is final.
 
 `within_span` and `clear_of` read two meters, and `curve_pair::arcs_run`
 `run_of` two lengths, one from below and one from above. None is one value at
 both its ends.
-
-**One rule was wider than it is true.** With "final where the value alone lies
-in the band", a question that answers two signs alike could be ended for good
-where a smaller leaf answers it: a landing 5 nm past a leg's open end, within
-30 nm, may be on the leg or off it, and within 5 nm it is off. So the sliver
-has to part two of the question's answers.
 
 The two margin doors have [their own
 row](two-margin-doors-for-a-bound-are-told-apart-by-prose-alone.md).
