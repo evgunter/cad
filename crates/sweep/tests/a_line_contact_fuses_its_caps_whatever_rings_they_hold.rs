@@ -230,7 +230,8 @@ fn a_rod_in_a_channel_builds_its_contacts_in_every_order() {
 /// then the other, each builds, the second on caps the first band already
 /// ringed. The kiss, on the body as the union left it, builds too: the
 /// housing is a solid of its own, whose caps are in the planes the fill ends
-/// in, and nothing is said of it.
+/// in, so nothing is said of an overlap, and the rods' touches on its bore stay
+/// recorded.
 #[test]
 fn two_rods_in_one_bore_build_their_bore_contacts_in_either_order() {
     let mut fails = Vec::new();
@@ -266,6 +267,15 @@ fn two_rods_in_one_bore_build_their_bore_contacts_in_either_order() {
             Said::Clear,
             "sr={sr} sb={sb}: the kiss's fill ends short of the bore: {:?}",
             filled.made
+        );
+        // The kiss is filled away. Each rod still rests on the bore, which is
+        // another solid, and those two touches stay on record.
+        let left: Vec<String> = (line_contacts(&filled.body).iter())
+            .map(|c| describe(&filled.body, *c))
+            .collect();
+        assert!(
+            left.len() == 2 && left.iter().all(|c| c.contains("r1.00")),
+            "sr={sr} sb={sb}: the two bore touches stay: {left:?}"
         );
         for (first, &bore) in bores.iter().enumerate() {
             let what = format!("two rods sr={sr:.3} sb={sb:.3} bore {first} first");
