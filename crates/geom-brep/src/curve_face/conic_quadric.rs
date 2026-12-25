@@ -162,7 +162,7 @@
 use geom_core::{Band, Decide, Margin, Rounded, Sign};
 
 use super::circle_roots::{CircleRoots, DoorRefusal};
-use super::cross::Walked;
+use super::cross::{Walked, WindowOf};
 use crate::curve_pair::MeetFault;
 use crate::half_angle::half_angle_roots_past;
 use crate::half_angle::{HalfAngleFrame, HalfAngleRows, RootSlack, SubdivisionFrame};
@@ -407,7 +407,7 @@ pub(super) fn conic_quadric_method<T: Decide>(
                 let fault = MeetFault::Unsettled(Unsettled::Meter { row: refused.row });
                 let mut walked = Walked::closed(Vec::new());
                 for &t in refused.roots.iter() {
-                    walked.push_window(((t - slack, t + slack), fault));
+                    walked.push_window(((t - slack, t + slack), WindowOf::Stretch(fault)));
                 }
                 walked
             }

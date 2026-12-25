@@ -94,10 +94,10 @@ fn a_start_short_of_its_crossing_answers_it_by_bracket_arc_or_window() {
         for t0 in (-40..40).map(|k| stepped(0.37, k)) {
             assert!(t0 < ROOT.0, "the span from {t0} holds the root");
             let walked = walk(&fx, (t0, 1.0), band);
-            for (window, fault, ..) in &walked.windows {
+            for (window, of, _) in &walked.windows {
                 assert!(
                     holds(*window, ROOT),
-                    "ε {zero:e}, start {t0}: the window {window:?} ({fault:?}) misses the root \
+                    "ε {zero:e}, start {t0}: the window {window:?} ({of:?}) misses the root \
                      {ROOT:?}"
                 );
             }
@@ -176,10 +176,10 @@ fn a_refused_starts_window_holds_the_root_at_each_refusing_reading() {
             !walked.windows.is_empty(),
             "{site}: the start refuses, the row's mode"
         );
-        for (window, fault, ..) in &walked.windows {
+        for (window, of, _) in &walked.windows {
             assert!(
                 holds(*window, root),
-                "{site}: the window {window:?} ({fault:?}) misses the root {root:?}"
+                "{site}: the window {window:?} ({of:?}) misses the root {root:?}"
             );
         }
     }

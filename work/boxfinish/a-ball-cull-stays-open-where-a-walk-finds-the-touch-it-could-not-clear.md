@@ -5,7 +5,7 @@ title: The ball cull stays open beside a walk that refuses a window about a touc
 status: open
 opened: 2026-12-25
 priority: P1
-cost: S
+cost: E
 ---
 
 **The document.** A rod of radius 1 and length `L = 2 ± h`, unioned with a 60° flare of tube radius
