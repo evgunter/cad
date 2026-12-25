@@ -6441,3 +6441,22 @@ distance measured from an end that slides counts the box twice.
 - 2026-12-25 01:38Z — **Three units at review or close to it.** PR 10922 (a pair whose height is undecided is read under every sign it can take, and one that is clear under all leaves nothing) and PR 10924 (an end root's window is a search, and "whole" is asked once against the band) are frozen for single full reviews. PR 10925 (an arc rim is read about the edge's own circle, and two walls' copies of it are never compared) waits for main's wide touch to be merged in.
 - 2026-12-25 01:38Z — **Next units agreed.** A face pair that stands clear leaves nothing (`a-face-pair-that-stands-apart-leaves-its-planes-undecided-tilt-on-the-record`): one reader, asked beside the first door where that does not decide; prototype first, on whether a member may read "one plane" where the box is clear. A ruling's end is read at its vertex (`a-rulings-end-is-read-off-its-carrier-and-has-no-order-over-a-boxed-length`), to be seen red on a document first.
 - 2026-12-25 01:38Z — **Class: a length read as the difference of two ends is as wide as the box over a box**, though the thing measured is zero at every member. Where the kernel knows that nothing was cut off, it says so and measures nothing (`curve_face::end_root`).
+
+## 2026-12-25 01:59Z: the stand-in at review; the switch deletion's counts explained
+
+- **PR 10929** (an edge of the body stands in for a cut's chord only where
+  it is the arc that the pairing chose) is frozen at 065fd10ecc2 for its
+  single full review. The boolean asks the same thing by the edge's key,
+  so it does not have the fault. Its author looks at a neighbour:
+  `germ_locus` takes an open edge to run along its partner where the edge
+  is on it at one end and its far end records a touch. Against a plane that
+  is sound for a conic, and against a curved partner it does not follow.
+- **The switch deletion.** The 54 extra checks in the count rows are PR
+  9580's stored extents, asked by the finish too. In `cut_cylinder` no
+  value that should move is held constant: the unread steps name another
+  copy of a turn, or a foot found by a search. Of sweep's 5,123 default
+  tests 19 are red, and are being compared with main by name. One may
+  block: the plate whose hole has a radius in [0.01, 0.49], which the
+  extrude's finish refuses.
+- The deletion re-pins its counts once PRs 10884, 10922 and 10924 are in,
+  and not for each.
