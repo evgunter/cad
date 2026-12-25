@@ -1,13 +1,16 @@
 ---
 id: a-turn-between-the-stations-of-a-long-rim-stands-unmarked
 kind: issue
-title: A rim's crease that turns between two of its stations stands unmarked, and a longer rim has them farther apart
+title: Main passes an elbow whose rim turns from convex to concave between two stations, and a longer rim has them farther apart
 status: open
 opened: 2026-12-25
-priority: P2
+priority: P1
 cost: M
 ---
 
+
+**Main has this hole today**, at tilt 0.3 in the table below: a body that
+should be refused passes at rest.
 
 Found on `lathe/loft-exact-wall`, where a lofted arc became one wall and so
 its rim one edge.
@@ -37,3 +40,8 @@ Pinned by
 (`crates/sweep/tests/pinned_corners_at_the_loft_door.rs`).
 
 **Not looked at:** why the contact reader does not settle these three.
+
+**With PR 10888** (`loftmatch/turning-seam-build`) merged into that branch,
+in a scratch merge on 2026-12-25, all three end the rim where the crease
+turns and build, with ten edges in place of six. That is the loft's door. A
+rim that another door lays is still read at its stations alone.
