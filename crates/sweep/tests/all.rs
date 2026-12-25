@@ -410,6 +410,8 @@ mod a_wall_against_itself_at_its_collapsed_side;
 mod a_wall_beside_a_pinched_cap;
 #[path = "a_wall_row_read_in_band_takes_the_lane_a_miss_takes.rs"]
 mod a_wall_row_read_in_band_takes_the_lane_a_miss_takes;
+#[path = "a_wall_a_band_wider_than_its_face.rs"]
+mod a_wall_a_band_wider_than_its_face;
 #[path = "a_wall_seam_takes_the_column_it_lies_on.rs"]
 mod a_wall_seam_takes_the_column_it_lies_on;
 #[path = "a_wrap_tip_reads_its_full_turn_in_the_boolean.rs"]
