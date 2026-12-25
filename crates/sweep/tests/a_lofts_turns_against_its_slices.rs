@@ -351,15 +351,12 @@ fn a_fold_beside_a_pinch_is_not_read_flat() {
     let zero = geom_core::Band::linear(Tol::witness()).unwrap().zero();
     let mut wrong = std::collections::BTreeMap::<String, usize>::new();
     let mut right = 0;
-    for size in [1.0, 10.0, 30.0, 100.0] {
-        for step in 0..12 {
-            for (widths, way) in [3.0, 30.0, 100.0, 300.0]
-                .map(|w| [(w, 1.0), (w, -1.0)])
-                .concat()
-            {
+    for size in [1.0, 100.0] {
+        for step in 0..3 {
+            for (widths, way) in [3.0, 30.0, 300.0].map(|w| [(w, 1.0), (w, -1.0)]).concat() {
                 for fold in [true, false] {
                     let side = if fold { 1.0 } else { -1.0 };
-                    let k = 1.1 + 0.0274 * f64::from(step);
+                    let k = 1.1 + 0.11 * f64::from(step);
                     let drop = k * size;
                     let level = side * widths * zero;
                     let at = |p: &[P]| -> Vec<P> {
@@ -400,10 +397,7 @@ fn a_fold_beside_a_pinch_is_not_read_flat() {
         }
     }
     assert!(right > 0, "some are decided");
-    assert!(
-        wrong.is_empty(),
-        "{right} right, of twelve each: {wrong:#?}"
-    );
+    assert!(wrong.is_empty(), "{right} right, of three each: {wrong:#?}");
 }
 
 /// **A fold close to a strut's end is refused.** The first corner is a

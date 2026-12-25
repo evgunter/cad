@@ -146,6 +146,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         loop {
             let next = run.pieces().nth(at);
             let Some(piece) = next else { break };
+            // question-mark: not-a-search — every piece has to stand, so one refused refuses the edge.
             let finer = self.cut_at_changes(piece, band, tol)?;
             if !finer.is_parted() {
                 at += 1;
@@ -161,8 +162,6 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     }
 
     /// `edge` cut at every change that one reading of it shows.
-    // pcurve-posture: Transfers — as `part_at_changes`
-    // tier1: survives — as `part_at_changes`
     fn cut_at_changes(
         &mut self,
         edge: EdgeKey,

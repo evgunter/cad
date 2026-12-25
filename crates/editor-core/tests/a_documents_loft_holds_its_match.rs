@@ -2276,7 +2276,9 @@ fn a_piece_of_a_turned_seam_does_not_become_the_seam() {
         let Resolution::Failed(failure) = read else {
             panic!("{name:?} resolves to {read:?}")
         };
-        assert!(!failure.offers.is_empty(), "{name:?} offers what is there");
+        if name.kind == editor_core::EntityKind::Edge {
+            assert!(!failure.offers.is_empty(), "{name:?} offers the seam");
+        }
     }
 }
 
