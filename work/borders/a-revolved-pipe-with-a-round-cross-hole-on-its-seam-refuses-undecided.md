@@ -33,9 +33,14 @@ It is not
 found beside it: that one is `RingHomingAmbiguous`, and builds a round bore
 at 4 degrees off.
 
-## Not known
+## The cause
 
-Which reading gives the margin, and whether main alone does the same.
+The one of `a-cylinder-with-a-slot-through-it-refuses-when-its-seam-is-in-an-opening`:
+no point on the piece left lies off the new piece, and the paths that are
+left to ask run along the round edge in the tolerance band. The two
+openings are also mirror images across the axis, so from the new piece's
+boundary every path to the middle of an edge grazes the hole or meets a
+corner of it, and a path has to arrive off the middles too (PR 11206).
 
 ## Done when
 
