@@ -100,7 +100,7 @@ use crate::real::Certifies;
 
 /// **An admitted value with what its check bounded.** Only a door of
 /// this module makes one, and the value leaves it only beside the bound
-/// ([`Self::into_parts`]): an [`CandidateBound`] for a number ([`decide_admit`]),
+/// ([`Self::into_parts`]): a [`CandidateBound`] for a number ([`decide_admit`]),
 /// what the certificate bounded for a net ([`admit_net`]).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Admitted<V, B = CandidateBound> {
