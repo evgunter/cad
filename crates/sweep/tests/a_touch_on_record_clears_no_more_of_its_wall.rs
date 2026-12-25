@@ -57,8 +57,8 @@ fn standing(loops: &[Outline]) -> Body<f64> {
 fn lying(outline: &Outline) -> Body<f64> {
     let plane = SketchPlane::from_frame(RigidMotion::squared(
         Point3::new(0.0, 0.5, 0.0),
+        Vec3::new(0.0, -1.0, 0.0),
         Vec3::new(1.0, 0.0, 0.0),
-        Vec3::new(0.0, 0.0, 1.0),
     ));
     let verts = outline
         .iter()
@@ -392,6 +392,11 @@ fn a_spline_wall_back_through_the_plate_is_never_sound() {
 
 #[test]
 fn a_second_touch_is_not_sound_for_the_corner_on_record() {
+    // No corner of a bar is below the plate: none decides the answer by itself.
+    let least = |body: &Body<f64>| (body.vertex_points()).fold(f64::MAX, |z, (_, p)| z.min(p.z));
+    for bar in [corner_and_tangent(), sunk_bar()] {
+        assert!((least(&bar) - 1.0).abs() < 1e-12);
+    }
     never_sound("a corner and a tangency", &corner_and_tangent());
 }
 
@@ -482,4 +487,24 @@ fn a_skinned_post_on_its_foot_is_sound() {
     let up = Affine3::translation(Vec3::new(0.0, 0.0, 1.0));
     sound("a skinned post", &moved(&lofted_cylinder(1.0, tol()), &up));
     sound("a bent tube that stays clear", &bent_tube(1.5));
+}
+
+/// A ball about height 1.3 less a wedge whose upright edge is 0.4 out: a
+/// corner of its wall is on the plate's top, and the wall goes 0.2 below it
+/// inside itself, with no edge there. Every other vertex is above the top.
+#[test]
+fn a_ball_that_dips_beside_its_corner_is_never_sound() {
+    let (centre, pole) = (Vec3::new(0.0, 0.0, 1.3), Vec3::new(0.0, 1.0, 0.0));
+    let ball = finished("the ball", ball_poled(0.5, centre, pole, tol()), tol());
+    let wedge = brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 3.0), tol());
+    let wedge = moved(&wedge, &turn_about([0.0; 3], [0.0, 0.0, 1.0], -PI / 4.0));
+    let wedge = moved(&wedge, &Affine3::translation(Vec3::new(0.4, 0.0, 0.0)));
+    let wedge = finished("the wedge", wedge, tol());
+    let post = match topo::subtract(&ball, &wedge, tol()) {
+        Ok(topo::BooleanResult::Body(b)) => b.body.into_body(),
+        other => panic!("the notched ball: {:?}", other.map(|_| "empty")),
+    };
+    let least = (post.vertex_points()).fold(f64::MAX, |z, (_, p)| z.min(p.z));
+    assert!((least - 1.0).abs() < 1e-9, "no vertex is below the top");
+    never_sound("a ball 0.2 below its corner", &post);
 }

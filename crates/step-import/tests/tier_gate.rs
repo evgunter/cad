@@ -752,6 +752,12 @@ const CORPUS: &[(&str, Disposition)] = &[
         "tests/fixtures/doubling/doubled_back.step",
         Refused("whose printed curve runs back along it at its middle"),
     ),
+    // -- tests/fixtures/uneven-weights/ ------------------------------
+    // A prism whose rim dips (`a_rim_on_uneven_weights_that_dips_is_never_sound`).
+    (
+        "tests/fixtures/uneven-weights/rim_below_its_corner.step",
+        Pass(1, 1, 6, 12, 8),
+    ),
     // -- tests/fixtures/retimed-seam/ --------------------------------
     // The nonuniform loft with one seam straight on a re-timed column
     // (`a_straight_seam_on_a_retimed_column_imports`).
