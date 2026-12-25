@@ -617,6 +617,8 @@ fn on_the_trim<T: geom_brep::ScalarLanes + StoresCrossing + Bounds>(
     });
     if unread.is_some() {
         for member in &boundary.edges {
+            // On the line the edge stores: the body keeps what is solved from
+            // the parameter found here ([`super::carrier_cross::stored_at`]).
             let edge = Span::new(member.curve.carrier(), member.curve.params());
             let pair = part.beside(&edge, stored.at(), band);
             let [t, u] = geom_brep::curve_pair::placed(pair);

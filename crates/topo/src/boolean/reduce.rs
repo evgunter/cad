@@ -2642,26 +2642,22 @@ fn held_at_corners<T: Decide>(
     };
     let edges = y.proven_face(face).edges();
     let point = |v| y.resolve_vertex_point(v, crate::live::Proven);
-    // The chord of a line edge of the face from its end `from` to its
-    // other end; `None` for a curved edge.
-    let chord = |e: &crate::live::FaceEdge, from: VertexKey| -> Result<_, BooleanError> {
+    // How far a line edge of the face reaches from its end `from`, and
+    // which way it leaves it; `None` for a curved edge.
+    let leaves = |e: &crate::live::FaceEdge, from: VertexKey| -> Result<_, BooleanError> {
         let edge = y
             .edge(e.edge)
             .ok_or(BooleanError::ClassificationInvariant {
                 what: "an edge bounding a face does not resolve",
             })?;
-        let to = if e.ends[0] == from {
-            e.ends[1]
-        } else {
-            e.ends[0]
-        };
+        let out = if e.ends[0] == from { e.half } else { e.mate };
         let line = matches!(certified(edge)?.carrier(), geom::Curve3::Line(_));
         let base = point(from);
         // cover-reader: two-sided — a line edge's reach from a face's corner is the arm of the corner's convexity (geom_brep::sector_shape), read once on a line, where the cover is the reach itself: a looser cover lengthens the arm and reads the corner's turn definite sooner
         Ok(line
             .then(|| crate::cover::departure_reach(y, edge, base))
             .flatten()
-            .map(|reach| (geom_core::UnitVec3::chord(point(to) - base).0, reach)))
+            .zip(crate::straight_edge::heading(y, out)))
     };
     let mut read = None;
     for (corner, at, to) in ends {
@@ -2676,8 +2672,8 @@ fn held_at_corners<T: Decide>(
         // The interior sweeps counter-clockwise about the outward normal
         // from the chord out (CCW-first) to the chord back along the
         // edge in (CCW-last).
-        let (Some((own, own_reach)), Some((next, next_reach))) =
-            (chord(e_in, corner)?, chord(e_out, corner)?)
+        let (Some((own_reach, own)), Some((next_reach, next))) =
+            (leaves(e_in, corner)?, leaves(e_out, corner)?)
         else {
             continue;
         };
