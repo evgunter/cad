@@ -373,3 +373,28 @@ fn a_descent_shared_among_cells_is_no_clear() {
         .collect();
     assert!(!clears_from(cells, 0.0), "{least:e}");
 }
+
+/// A coefficient that the band takes for nought is not nought: a cell whose
+/// two sides are high and whose middle is on the plane touches it there.
+#[test]
+fn a_flat_foot_between_two_high_ends_is_no_clear() {
+    let z = band().zero();
+    for (p, high) in [(5_usize, 11.5), (7, 30.0), (9, 100.0)] {
+        let heights: Vec<f64> = (0..=p)
+            .map(|i| if i == 0 || i == p { high } else { -0.95 })
+            .collect();
+        let control = (heights.iter().enumerate())
+            .map(|(i, &h)| Point3::new(i as f64, 0.0, h * z))
+            .collect();
+        let knots = [vec![0.0; p + 1], vec![1.0; p + 1]].concat();
+        let c = NurbsCurve3::new(
+            KnotVector::clamped(knots, p).unwrap(),
+            control,
+            vec![1.0; p + 1],
+        )
+        .unwrap();
+        let low = sampled(&c);
+        assert!(low < 0.0 && low > -z, "the premise: {:e}", low / z);
+        assert!(!clears(&c, (0.0, 1.0)), "degree {p}: {:e} zeros", low / z);
+    }
+}
