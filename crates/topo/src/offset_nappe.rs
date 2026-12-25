@@ -342,3 +342,7 @@ mod torn_hop_rows {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "group_nappe_rows.rs"]
+mod group_nappe_rows;
