@@ -309,7 +309,7 @@ fn a_prism_starting_in_band_beside_a_side_breaks_a_germ_invariant() {
         crate::subtract(&b, &a, tol),
         crate::intersect(&a, &b, tol),
     ] {
-        let why = got.err().expect("refused");
+        let why = got.expect_err("refused");
         assert!(
             matches!(
                 why,
