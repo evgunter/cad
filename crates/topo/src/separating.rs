@@ -287,6 +287,10 @@ pub(crate) fn screened<T: Decide>(
     test: impl FnOnce(&[UnitVec3<T>]) -> bool,
 ) -> Option<Screen> {
     let axes = axes.of(x, y, band);
+    #[cfg(any(test, feature = "test-support"))]
+    if crate::screen_probe::as_main() {
+        return (!test(axes)).then_some(Screen(Wanting::default()));
+    }
     screened_by(|| test(axes))
 }
 
@@ -316,8 +320,13 @@ impl Screen {
     /// `answers` says `false` of a pair that it reads clear and holds for a
     /// later question: a member that the test clears holds nothing.
     pub(crate) fn read<R>(self, read: impl FnOnce() -> R, answers: impl FnOnce(&R) -> bool) -> R {
+        #[cfg(any(test, feature = "test-support"))]
+        crate::screen_probe::begins();
         let (out, open) = rests_undecided(read);
-        if open || !answers(&out) {
+        let kept = open || !answers(&out);
+        #[cfg(any(test, feature = "test-support"))]
+        crate::screen_probe::row(self.0.undecided().is_some(), kept);
+        if kept {
             let _ = self.0.rests();
         }
         out
@@ -714,6 +723,15 @@ mod tests {
             let (_, open) = candidate(-1e-3, behind);
             assert!(!open.contains(&apart), "a member: {open:?}");
         }
+    }
+
+    /// **A test that stays is the first undecided reading**, as it was the
+    /// first read: the drive goes by the first alone, and refuses the leaf
+    /// where that is a sliver. Red where it is put after the pair's own.
+    #[test]
+    fn a_test_that_stays_stands_ahead_of_the_reading_behind_it() {
+        let (_, open) = over(-1e-3, 1e-3, Behind::ClearOverAnOpenOne);
+        assert_eq!(open[0], "topo::SeparatingRead::Apart", "{open:?}");
     }
 
     /// **A reading that two pairs share is left once**, though each pair reads

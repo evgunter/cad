@@ -1479,7 +1479,7 @@ fn examine_pair<T: Decide + Bounds + crate::props::AtRestPolicy>(
         let Some(screen) = screen else {
             return Ok(Examined::Clear);
         };
-        let arm = || {
+        let mut arm = || {
             let event = curved_face_arm(
                 x,
                 y,
@@ -1493,7 +1493,25 @@ fn examine_pair<T: Decide + Bounds + crate::props::AtRestPolicy>(
             )?;
             settled_on_locus(event, (x, x_is, edge_key), (y, face), declared, band)
         };
+        let arm = || {
+            let event = arm();
+            #[cfg(any(test, feature = "test-support"))]
+            crate::screen_probe::answer(match &event {
+                Ok(CurvedEvent::Pierce { at, .. }) => format!("edge Pierce {at:?}"),
+                Ok(event) => format!("edge {event:?}"),
+                Err(_) => "edge Err".into(),
+            }.chars().take(60).collect());
+            event
+        };
         let event = screen.read(arm, |event| {
+            #[cfg(any(test, feature = "test-support"))]
+            if crate::screen_probe::mutant("edge-err") && event.is_err() {
+                return true;
+            }
+            #[cfg(any(test, feature = "test-support"))]
+            if crate::screen_probe::mutant("edge-always") {
+                return true;
+            }
             event.as_ref().is_ok_and(CurvedEvent::answers_for_the_pair)
         })?;
         let recorded = !matches!(
@@ -8257,6 +8275,8 @@ fn vertex_on_curved_face_at<T: Decide + crate::props::AtRestPolicy>(
     // has no incidence", a `None` says "no verdict at all" — and the
     // caller decides what each licenses.
     if let Some((vy, on)) = super::vertex_at(y, px, band)? {
+        #[cfg(any(test, feature = "test-support"))]
+        crate::screen_probe::off_face();
         push_vv(contacts, x_is, vx, vy, Some(on));
         return Ok((Placement::Recorded, Some(vy)));
     }

@@ -1688,6 +1688,10 @@ pub fn rests_undecided<R>(work: impl FnOnce() -> R) -> (R, bool) {
         let frames = f.borrow();
         let (top, since) = frames.last().zip(since.as_ref())?;
         let rests = top.rests_since(since);
+        #[cfg(any(test, feature = "test-support"))]
+        if std::env::var("RSP_MUTANT").is_ok_and(|m| m == "no-unread") {
+            return Some(rests.escalated);
+        }
         Some(rests.escalated || rests.unread)
     });
     (out, rests.unwrap_or(false))

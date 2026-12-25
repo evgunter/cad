@@ -3092,9 +3092,21 @@ fn walk_pairs<'r, T: Decide + Bounds + crate::props::AtRestPolicy + 'r>(
                         // The certificate stopped short of an answer.
                         Ok(Err(_)) | Err(_) => CandidateRead::Unread,
                     };
+                    #[cfg(any(test, feature = "test-support"))]
+                    crate::screen_probe::answer(match &verdict {
+                        Ok(Ok(c)) => format!("faces {c:?} evented {}", evented(fa.face, fb.face)),
+                        Ok(Err(r)) => format!("faces refuse {r:?}"),
+                        Err(_) => "faces Err".into(),
+                    });
                     (read, verdict.map(Some))
                 };
-                screen.read(certify, |(read, _)| read.answered())
+                screen.read(certify, |(read, _)| {
+                    #[cfg(any(test, feature = "test-support"))]
+                    if crate::screen_probe::mutant("walk-always") {
+                        return true;
+                    }
+                    read.answered()
+                })
             })?;
             let Some(verdict) = verdict else { continue };
             let refused = verdict.is_err();

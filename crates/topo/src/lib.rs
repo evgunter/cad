@@ -468,6 +468,9 @@ mod test_support_volume;
 // saying the same thing. It hides nothing from a test — `doc(hidden)` is
 // a rustdoc directive, not a visibility one.
 #[doc(hidden)]
+pub mod screen_probe;
+#[cfg(any(test, feature = "test-support"))]
+#[doc(hidden)]
 pub mod test_support {
     //! The public door onto this crate's test vocabulary, open exactly
     //! when a test needs to name it from another crate. Two modules
