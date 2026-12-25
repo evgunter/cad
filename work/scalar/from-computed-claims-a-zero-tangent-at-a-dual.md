@@ -69,14 +69,15 @@ admission for a candidate line, with the probe as its check.
 
 ## `mint::computed_foot`, admitted (2026-12-24, `scalar/the-last-numbers-with-no-tangent`)
 
-The admission for a line is `geom_core::solved::decide_admit_line`: the
-line is built at `T` from its `f64` points inside the door, its probe is
-decided there, and the first line whose probe reads zero leaves, with what
-the probe bounded. The pcurve mint's measured rows and columns
-(`geom_brep::MeasuredLine`) go through it by the fitted lane's
-`admit_line`, so the feet stay `f64` until then and `computed_foot` is
-gone. The door is bounded `Certifies`, with a compile-fail row at a dual,
-and a dual has no fitted lane.
+A line through measured feet is a proposal, as a fitted image is, and it
+enters by the same door: `PcurveCache::admit_line` (geom-brep) builds it
+at `T` inside `geom_core::solved::admit_net`, whose check is the row's own
+certificate over the whole span, with the three-point probe in front. The
+pcurve mint's measured rows and columns (`geom_brep::MeasuredLine`) stay
+`f64` until then, and come out as `ChartImage::Certified`. A line whose
+certificate refuses passes to the next, and in the end to the general
+image. `computed_foot` is gone. The door is bounded `Certifies`, and a
+dual has no fitted lane.
 
 ## What is left, by mark (2026-12-24, `scalar/the-last-numbers-with-no-tangent`)
 
@@ -104,6 +105,23 @@ workspace's libraries. **38 source lines failed, and each one carries an
 `owed` marker.** No door and no `found` step fails: each is already closed
 to a dual by its own bound. So the marks hide no call that a dual can
 reach, and once those lines go `from_computed` can leave the dual by type.
+
+Two kinds of line stand beside those 38, unmarked, and each needs its own
+answer before the method can go:
+
+- **`Sym`'s own impl** (`crates/geom-core/src/sym.rs`,
+  `Sym::from_computed`): it is generic over `T: Real` and asks
+  `T::from_computed`, so it reaches the dual through `Sym<Dual>`. The gate
+  files it as a scalar's own impl. If the method moves to a trait that
+  only a scalar with no tangent has, `Sym<T>` has it where `T` does.
+- **Ten test lines** behind a bound a dual meets:
+  `crates/editor-core/src/mate/value.rs` 3119, 3120, 3121, 3137 and 3166
+  (`T: SolveScalar`), `crates/geom-core/src/predicate/allowance_rows.rs`
+  105 (`T: Decide`, and run at `Dual<f64>`), and
+  `crates/geom-core/src/spline/plan_inputs.rs` 1043 (`T: SpanLocate`, and
+  run at two duals), 1217, 1224 and 1230 (`Sym<T>` over `T: Real`). A row
+  that runs at a dual needs another entry, such as `from_f64` for a
+  fixture's own number. The others need the bound.
 
 What the draft did not see: a call spelled at a concrete scalar, the
 `viewer` crate and the demos (neither spells `from_computed`), and

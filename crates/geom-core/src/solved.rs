@@ -91,11 +91,6 @@
 //! entry runs the caller's check on what was built, the certificate that
 //! admits the net, and hands back the net with what that check bounded.
 //!
-//! A line a search's points place (a chart's row or column through the
-//! measured feet of an edge's ends) enters by [`decide_admit_line`]:
-//! built at `T` with the same lift, and admitted by a probe of the whole
-//! line, its largest miss at the points that fix it.
-//!
 //! [`decide_admit`] is the entry of a number, and a value is never
 //! admitted with no bound on its other candidates.
 
@@ -106,8 +101,7 @@ use crate::real::Certifies;
 /// **An admitted value with what its check bounded.** Only a door of
 /// this module makes one, and the value leaves it only beside the bound
 /// ([`Self::into_parts`]): a [`Reach`] for a number ([`decide_admit`]),
-/// what the certificate bounded for a net ([`admit_net`]), a [`Probed`]
-/// for a line ([`decide_admit_line`]).
+/// what the certificate bounded for a net ([`admit_net`]).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Admitted<V, B = Reach> {
     value: V,
@@ -470,11 +464,10 @@ pub mod net_certificate_roster {
     pub trait Listed {}
 }
 
-/// **The lift a proposal of several numbers is built at `T` with**,
-/// handed to the builder by [`admit_net`] and [`decide_admit_line`] and
-/// constructed nowhere else: its field is private, so a net or a line is
-/// built at `T` from its `f64` candidate only inside its entry, where its
-/// check runs.
+/// **The lift a fitted net is built at `T` with**, handed to the builder
+/// by [`admit_net`] and constructed nowhere else: its field is private,
+/// so a net is built at `T` from its `f64` candidate only inside the
+/// entry, where its certificate runs.
 ///
 /// ```compile_fail,E0451
 /// let _ = geom_core::solved::NetLift::<f64> { enter: &|x| x };
@@ -484,8 +477,8 @@ pub struct NetLift<'a, T> {
 }
 
 impl<T> NetLift<'_, T> {
-    /// A computed number of the proposal (a fit's knot or pole, a foot's
-    /// coordinate), entered at `T`: at `Sym` an opaque unknown.
+    /// A computed number of the net (a fit's knot or pole), entered at
+    /// `T`: at `Sym` an opaque unknown.
     pub fn enter(&self, x: f64) -> T {
         (self.enter)(x)
     }
@@ -595,87 +588,6 @@ where
     let value = T::admit_entered(enter(candidate, &lift)?, crate::real::door::NET_ENTRY);
     let bound = check(&value)?;
     Ok(Admitted { value, bound })
-}
-
-/// **What a line's probe bounded** ([`decide_admit_line`]), in metres:
-/// each point the probe read stands within `across` of what it was read
-/// against. The probe reads the points that fix the line, so another line
-/// it admits passes within twice that of this one there; between them it
-/// bounds nothing, which the row's certificate does over the whole span.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Probed {
-    across: f64,
-}
-
-impl Probed {
-    /// How far a probed point lies from what it was read against: the
-    /// zero of the band the probe was decided in.
-    #[must_use]
-    pub const fn across(self) -> f64 {
-        self.across
-    }
-}
-
-/// **The entry a line placed by measured points enters `T` by** (the
-/// crate README, DL5.2): the first of `candidates` whose probe decides
-/// zero. `enter` builds each at `T` from its `f64` points through the
-/// [`NetLift`] it is handed, and `probe` reads what was built, its
-/// largest miss at the points that fix the line. A candidate decided off
-/// passes to the next, one in band is kept and refuses only where no
-/// later one is admitted ([`crate::ladder::Answering::First`]).
-/// `Ok(None)` where every candidate is off.
-///
-/// What it does not hold, and is the caller's: that `probe` reads the
-/// line it is handed, at points that fix it.
-///
-/// A dual is not admitted ([`Certifies`]):
-///
-/// ```compile_fail,E0277
-/// use geom_core::{Band, Dual64, Margin, Tol};
-/// let band = Band::linear(Tol::witness()).unwrap();
-/// geom_core::decisions! { enum Read { Row } }
-/// let _ = geom_core::solved::decide_admit_line(
-///     Read::Row, [0.0], band, |c, lift| lift.enter(*c), |t: &Dual64| Margin::of(*t),
-/// );
-/// ```
-///
-/// ```
-/// use geom_core::{Band, Interval, Margin, Tol};
-/// let band = Band::linear(Tol::witness()).unwrap();
-/// geom_core::decisions! { enum Read { Row } }
-/// let admitted = geom_core::solved::decide_admit_line(
-///     Read::Row, [1.0, 0.0], band, |c, lift| lift.enter(*c), |t: &Interval| Margin::of(*t),
-/// );
-/// assert_eq!(admitted.unwrap().unwrap().bound().across(), band.zero());
-/// ```
-///
-/// # Errors
-///
-/// The ladder's ranked [`Indeterminate`], where none decides zero and one
-/// did not decide.
-pub fn decide_admit_line<T: Certifies, C, L>(
-    row: impl Names,
-    candidates: impl IntoIterator<Item = C>,
-    band: Band,
-    enter: impl Fn(&C, &NetLift<'_, T>) -> L,
-    probe: impl Fn(&L) -> Margin<T>,
-) -> Result<Option<Admitted<L, Probed>>, Indeterminate> {
-    use crate::ladder::{Answering, Rung, climb};
-    let lift = NetLift {
-        // from_computed: door — geom_core::solved::decide_admit_line: a line is built at T inside
-        //   it, and its probe is decided there
-        enter: &|x: f64| T::from_computed(x),
-    };
-    let bound = Probed {
-        across: band.zero(),
-    };
-    climb(Answering::First, candidates, |candidate| {
-        let value = enter(&candidate, &lift);
-        Rung::decide(row, probe(&value), band, |d| {
-            (d.sign == Sign::Zero).then_some(Admitted { value, bound })
-        })
-    })
-    .into_reading()
 }
 
 #[cfg(test)]

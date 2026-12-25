@@ -62,7 +62,7 @@ use geom::{Curve3, NurbsCurve2};
 use geom_core::interval::Interval;
 use geom_core::scalar_map::Included;
 use geom_core::spline::{KnotVector, SpanLocate};
-use geom_core::{Bounds, CertifiedBounds, Decide, Ends, Point2, Point3, Real, Vec3};
+use geom_core::{Bounds, CertifiedBounds, Ends, Point2, Point3, Real, Vec3};
 
 /// The Taylor degree of each span's polynomial in the net limb 2's
 /// rounds read; the remainder is the next coefficient.
@@ -871,13 +871,13 @@ pub(crate) fn carrier_span<T: CertifiedBounds>(
         let (t0, t1) = net.knot_values().domain();
         return CarrierSpan {
             domain: net.domain(),
-            ends: [Station::Held(t0), Station::Held(t1)],
+            ends: [SpanParam::InT(t0), SpanParam::InT(t1)],
         };
     }
     let (lo, hi) = outer_ends(params);
     CarrierSpan {
         domain: (lo, hi),
-        ends: [Station::Place(lo), Station::Place(hi)],
+        ends: [SpanParam::Place(lo), SpanParam::Place(hi)],
     }
 }
 
@@ -887,39 +887,38 @@ pub(crate) struct CarrierSpan<T> {
     /// The span, on the value channel.
     pub(crate) domain: (f64, f64),
     /// Where its start and its end are read.
-    pub(crate) ends: [Station<T>; 2],
+    pub(crate) ends: [SpanParam<T>; 2],
 }
 
 impl<T: Real> CarrierSpan<T> {
-    /// Station `i` of a uniform `samples`-point schedule over the span:
-    /// the ends themselves, and every other the point the schedule chose
-    /// ([`crate::certify::chosen_station`]).
-    pub(crate) fn station(&self, i: u32, samples: u32) -> Station<T> {
-        match i {
-            0 => self.ends[0],
-            _ if i == samples - 1 => self.ends[1],
-            _ => Station::Held(crate::certify::chosen_station(self.domain, i, samples)),
-        }
+    /// Station `i` of a uniform `samples`-point schedule over the span
+    /// ([`crate::certify::station_between`]).
+    pub(crate) fn station(&self, i: u32, samples: u32) -> SpanParam<T> {
+        crate::certify::station_between(self.ends, i, samples, || {
+            SpanParam::InT(crate::certify::chosen_station(self.domain, i, samples))
+        })
     }
 }
 
-/// **A parameter a certificate evaluates at**: one the carrier or the
-/// schedule holds in `T`, or a place (`geom-core` README, DL5.2). A
-/// place never leaves as a `T`: what is evaluated there does, at a scalar
-/// that carries no tangent.
+/// **A parameter a certificate evaluates at**, by how it is held: as a
+/// value of `T`, or as the `f64` place it is (`geom-core` README, DL5.2).
+/// A place never leaves as a `T`: what is evaluated there does, at a
+/// scalar that carries no tangent.
 #[derive(Clone, Copy, Debug)]
-pub(crate) enum Station<T> {
-    /// A value held in `T`.
-    Held(T),
+pub(crate) enum SpanParam<T> {
+    /// Held in `T`: the carrier's own end, or a point a schedule chose
+    /// that still enters `T` as a constant
+    /// ([`crate::certify::chosen_station`]'s owed marker).
+    InT(T),
     /// A place.
     Place(f64),
 }
 
-impl<T: SpanLocate<Value = T>> Station<T> {
+impl<T: SpanLocate<Value = T>> SpanParam<T> {
     /// The carrier's point here.
     pub(crate) fn on(self, carrier: &Curve3<T>) -> Point3<T> {
         match self {
-            Self::Held(t) => carrier.eval(t),
+            Self::InT(t) => carrier.eval(t),
             Self::Place(t) => carrier.eval_at(t),
         }
     }
@@ -927,19 +926,8 @@ impl<T: SpanLocate<Value = T>> Station<T> {
     /// The image's chart point here.
     pub(crate) fn on_image(self, image: &NurbsCurve2<T>) -> Point2<T> {
         match self {
-            Self::Held(t) => image.eval(t),
+            Self::InT(t) => image.eval(t),
             Self::Place(t) => image.eval_at(t),
-        }
-    }
-}
-
-impl<T: Decide> Station<T> {
-    /// The number a reader on the value channel takes here: a held
-    /// value's middle, NaN where it has none.
-    pub(crate) fn middle(self) -> f64 {
-        match self {
-            Self::Held(t) => t.middle().unwrap_or(f64::NAN),
-            Self::Place(t) => t,
         }
     }
 }

@@ -1,6 +1,8 @@
-//! What a line placed by measured feet claims once the pick admits it
-//! (`geom_core::solved::decide_admit_line`), and that picking in three
-//! ladders answers and records as one ladder over the same candidates.
+//! A line placed by measured feet leaves its door only with its row's
+//! certificate (`geom_brep::FittedLaneOf::admit_line`): one that holds at
+//! the probe's three points and not between them passes to the next
+//! candidate, and in the end to the general image. And picking in three
+//! ladders answers, and probes, as one ladder over the same candidates.
 //!
 //! The fixture is the triangle lamina `(0, 0) → (1, 0) → (1, 1)` on a flat
 //! chart `S(u, v) = (2u, g(v), 0)`, whose moving map
@@ -13,7 +15,8 @@ use std::sync::Arc;
 
 use geom::{Curve3, NurbsSurface, Surface};
 use geom_brep::{ChartImage, ChartLine, Pcurve};
-use geom_core::k_stats::{Recorded, detached, splice};
+use geom_core::Names as _;
+use geom_core::k_stats::{Verdict, detached, splice};
 use geom_core::spline::{KnotVector, Knots};
 use geom_core::{Band, Interval, Point3, Real, Tol, UnitVec3};
 
@@ -23,88 +26,178 @@ use crate::construction::{FaceSurface, MefSite, MevSite};
 use crate::entity::HalfEdgeKey;
 use crate::props::AtRestPolicy;
 
-/// The lamina, and the half of its edge on the column `u = 1/2`.
-fn on_a_bent_column<T: AtRestPolicy>() -> (Body<T>, HalfEdgeKey) {
+/// The triangle lamina `(0, 0) → corners[0] → corners[1]`, both its faces
+/// on the spline chart `chart`, and the half of its second edge on the
+/// seed face.
+fn triangle_on<T: AtRestPolicy>(
+    chart: Surface<T>,
+    corners: [(f64, f64); 2],
+) -> (Body<T>, HalfEdgeKey) {
     let tol = Tol::witness();
-    let pt = |(x, y): (f64, f64)| Point3::new(T::from_f64(x), T::from_f64(y), T::zero());
     let mut body = Body::<T>::new();
     let seed = body
-        .mvfs(pt((0.0, 0.0)), geom_brep::FaceSense::ALONG)
+        .mvfs(flat((0.0, 0.0)), geom_brep::FaceSense::ALONG)
         .unwrap();
-    let line = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
-    let cubic = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3).unwrap();
-    let bent = [0.0, 5.0 / 12.0, 5.0 / 12.0, 1.0];
-    let net = NurbsSurface::new(
-        Knots::from(line).fixture_at(Real::from_f64),
-        Knots::from(cubic).fixture_at(Real::from_f64),
-        [0.0, 2.0]
-            .into_iter()
-            .flat_map(|x| bent.map(|y| pt((x, y))))
-            .collect(),
-        vec![Real::one(); 8],
-    )
-    .unwrap();
     body.set_face_surface(
         seed.face,
         FaceSurface::New {
-            surface: Surface::Nurbs(Arc::new(net)),
+            surface: chart,
             sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
-    let row = body
+    let first = body
         .mev_line(
             MevSite::Lone {
                 r#loop: seed.r#loop,
             },
-            pt((1.0, 0.0)),
+            flat(corners[0]),
             tol,
         )
         .unwrap();
-    let column = body
+    let second = body
         .mev_line(
             MevSite::Fan {
-                he1: row.he_minus,
-                he2: row.he_minus,
+                he1: first.he_minus,
+                he2: first.he_minus,
             },
-            pt((1.0, 1.0)),
+            flat(corners[1]),
             tol,
         )
         .unwrap();
     let back = body
-        .find_half_edge(seed.face, column.vertex, row.vertex)
+        .find_half_edge(seed.face, second.vertex, first.vertex)
         .unwrap();
     body.mef_chord(
         MefSite::Chords {
             he1: back,
-            he2: row.he_plus,
+            he2: first.he_plus,
         },
         tol,
     )
     .unwrap();
-    let half = body.get_edge(column.edge).unwrap().he_plus;
+    let half = body.get_edge(second.edge).unwrap().he_plus;
     (body, half)
 }
 
-/// **An admitted line is on its carrier where it was probed, and nowhere
-/// else until its certificate runs.** The derivation hands the line out
-/// not yet certified ([`ChartImage::Image`]); at the edge's middle it is
-/// 1/16 m off the edge, and the row's certificate refuses it, though the
-/// carrier has a general image that certifies.
-fn an_admitted_line_is_off_its_carrier_between_the_probed_points<T: AtRestPolicy>() {
+/// A point of the plane `z = 0`.
+fn flat<T: Real>((x, y): (f64, f64)) -> Point3<T> {
+    Point3::new(T::from_f64(x), T::from_f64(y), T::zero())
+}
+
+/// The polynomial Bézier chart over the unit square with these poles in
+/// the plane `z = 0`, by rows of constant `u`.
+fn bezier_chart<T: AtRestPolicy>((du, dv): (usize, usize), poles: &[(f64, f64)]) -> Surface<T> {
+    let knots = |degree: usize| {
+        let ends = [vec![0.0; degree + 1], vec![1.0; degree + 1]].concat();
+        Knots::from(KnotVector::clamped(ends, degree).unwrap()).fixture_at(Real::from_f64)
+    };
+    Surface::Nurbs(Arc::new(
+        NurbsSurface::new(
+            knots(du),
+            knots(dv),
+            poles.iter().map(|&p| flat(p)).collect(),
+            vec![Real::one(); poles.len()],
+        )
+        .unwrap(),
+    ))
+}
+
+/// The lamina, and the half of its edge on the column `u = 1/2`.
+fn on_a_bent_column<T: AtRestPolicy>() -> (Body<T>, HalfEdgeKey) {
+    let bent = [0.0, 5.0 / 12.0, 5.0 / 12.0, 1.0];
+    let poles: Vec<_> = [0.0, 2.0]
+        .into_iter()
+        .flat_map(|x| bent.map(|y| (x, y)))
+        .collect();
+    triangle_on(bezier_chart((1, 3), &poles), [(1.0, 0.0), (1.0, 1.0)])
+}
+
+/// **A stated map at a measured foot is read before the closed form's
+/// columns.** The chart `S(u, v) = (u(2u − 1), v(1 + 2u), 0)` folds the
+/// edge `x = 0`, `0 ≤ y ≤ 1` onto two of its columns: `u = 0` over the
+/// whole `v` domain, which the closed form offers, and `u = 1/2` over its
+/// lower half, which only the start's foot places and whose `v` map,
+/// `t/2`, the edge's description states on its other face's chart. Either
+/// holds the edge, so the order of the two picks is the answer: the
+/// column the description's map names.
+#[test]
+fn a_stated_map_at_a_foot_leads_the_closed_form() {
+    let tol = Tol::witness();
+    let band = Band::linear(tol).unwrap();
+    let folded = bezier_chart::<f64>(
+        (2, 1),
+        &[
+            (0.0, 0.0),
+            (0.0, 1.0),
+            (-0.5, 0.0),
+            (-0.5, 2.0),
+            (1.0, 0.0),
+            (1.0, 3.0),
+        ],
+    );
+    let (mut body, half) = triangle_on(folded.clone(), [(0.0, 1.0), (0.5, 0.0)]);
+    // The first edge is the one on the fold.
+    let half = body.get_half_edge(half).unwrap().prev;
+    let edge = body.get_half_edge(half).unwrap().edge;
+    let other = body.get_edge(edge).unwrap().he_minus;
+    let other = body.face_of_half_edge(other).unwrap();
+    let double = bezier_chart((1, 1), &[(0.0, 0.0), (0.0, 2.0), (2.0, 0.0), (2.0, 2.0)]);
+    let key = body
+        .set_face_surface(
+            other,
+            FaceSurface::New {
+                surface: double,
+                sense: geom_brep::FaceSense::ALONG,
+            },
+        )
+        .unwrap();
+    let (carrier, t0, t1) = super::half_edge_carrier(&body, half).unwrap();
+    body.set_edge_curve(
+        edge,
+        geom_brep::EdgeCurveSpec {
+            description: geom_brep::EdgeDescriptionSpec::Chart {
+                surface: key,
+                image: Some(Box::new(Pcurve::iso_column(0.0, (0.0, 0.5), (t0, t1)))),
+                wrap: false,
+                declared: None,
+            },
+            carrier: carrier.clone(),
+            param_start: t0,
+            param_end: t1,
+        },
+        tol,
+    )
+    .unwrap();
+
+    for (u, v) in [(0.0, (0.0, 1.0)), (0.5, (0.0, 0.5))] {
+        let column = Pcurve::iso_column(u, v, (t0, t1));
+        geom_brep::PcurveCache::certify(column, t0, t1, &carrier, &folded, band)
+            .unwrap_or_else(|e| panic!("the column u = {u} holds the edge: {e:?}"));
+    }
+    let got = super::derived_pcurve_of(&body, half, band);
+    let Ok(ChartImage::Certified(row)) = &got else {
+        panic!("the stated map's column comes certified: {got:?}");
+    };
+    let &Pcurve::IsoLine { line, rate, .. } = row.pcurve() else {
+        panic!("a column: {row:?}");
+    };
+    assert!((line.value - 0.5).abs() < 1e-9, "{line:?}");
+    assert!((rate - 0.5).abs() < 1e-12, "{rate}");
+}
+
+/// **A line on its carrier only where it is probed is not the edge's
+/// image.** The measured column passes the probe and is 1/16 m off the
+/// edge at its middle, so its certificate refuses it and the derivation
+/// goes on to the general image, certified, which is on the edge there.
+/// The seam's dihedral then reads its witness on that image, and charges
+/// it as the fit it is.
+fn a_line_off_its_carrier_between_the_probed_points_gives_way<T: AtRestPolicy>() {
     let (body, half) = on_a_bent_column::<T>();
     let band = Band::linear(Tol::witness()).unwrap();
-    let got = super::derived_pcurve_of(&body, half, band);
-    let Ok(ChartImage::Image { pcurve, t0, t1 }) = got else {
-        panic!("the pick admits the measured column, uncertified: {got:?}");
-    };
-    assert!(
-        matches!(&pcurve, Pcurve::IsoLine { line, .. } if line.axis == geom_brep::ChartAxis::U),
-        "{pcurve:?}"
-    );
-    let (carrier, ..) = super::half_edge_carrier(&body, half).unwrap();
+    let (carrier, t0, t1) = super::half_edge_carrier(&body, half).unwrap();
     let surface = super::half_edge_surface(&body, half).unwrap();
-    let off = |share: f64| {
+    let off = |pcurve: &Pcurve<T>, share: f64| {
         let t = t0 + (t1 - t0) * T::from_f64(share);
         let uv = pcurve.eval(t);
         carrier
@@ -113,49 +206,62 @@ fn an_admitted_line_is_off_its_carrier_between_the_probed_points<T: AtRestPolicy
             .middle()
             .unwrap()
     };
+    // The column the two ends' feet measure, held in `T` here to read it.
+    let column = Pcurve::iso_column(T::from_f64(0.5), (T::zero(), T::one()), (t0, t1));
     for probed in [0.0, 0.25, 1.0] {
-        assert!(off(probed) <= band.zero(), "at {probed}: {}", off(probed));
+        let miss = off(&column, probed);
+        assert!(miss <= band.zero(), "the column at {probed}: {miss}");
     }
-    assert!((off(0.5) - 0.0625).abs() < 1e-6, "{}", off(0.5));
-    // The seam's dihedral reads its witness on that image, at the middle,
-    // with no allowance and before any certificate.
+    assert!(
+        (off(&column, 0.5) - 0.0625).abs() < 1e-6,
+        "{}",
+        off(&column, 0.5)
+    );
+
+    let got = super::derived_pcurve_of(&body, half, band);
+    let Ok(ChartImage::Certified(row)) = &got else {
+        panic!("the edge's image comes with its certificate: {got:?}");
+    };
+    assert!(matches!(row.pcurve(), Pcurve::Fitted(_)), "{row:?}");
+    assert!(
+        off(row.pcurve(), 0.5) <= band.zero(),
+        "{}",
+        off(row.pcurve(), 0.5)
+    );
+
     let edge = body.get_half_edge(half).unwrap().edge;
     let curve = body.proven_edge(edge).certified().cloned().unwrap();
     let side = super::seam_face(&body, half, &surface, Some(&curve), band);
     let Some(geom_brep::SeamFace::Spline {
         chart,
         uv: (u, v),
-        allowance: None,
+        allowance: Some(_),
         ..
     }) = side.as_ref().map(|side| side.face())
     else {
-        panic!("the seam's face is placed with no allowance: {side:?}");
+        panic!("the seam's face is placed on the fit, with its allowance: {side:?}");
     };
     let read = chart
         .eval(*u, *v)
         .distance(carrier.eval(geom::mid_param(t0, t1)))
         .middle()
         .unwrap();
-    assert!((read - 0.0625).abs() < 1e-6, "{read}");
-    let certified = geom_brep::PcurveCache::certify(pcurve, t0, t1, &carrier, &surface, band);
-    assert!(certified.is_err(), "{certified:?}");
-    let general = super::admit_general_image(&carrier, (t0, t1), &surface, band);
-    assert!(general.is_ok(), "{general:?}");
+    assert!(read <= band.zero(), "{read}");
 }
 
 #[test]
-fn an_admitted_line_is_off_its_carrier_between_the_probed_points_at_f64() {
-    an_admitted_line_is_off_its_carrier_between_the_probed_points::<f64>();
+fn a_line_off_its_carrier_between_the_probed_points_gives_way_at_f64() {
+    a_line_off_its_carrier_between_the_probed_points_gives_way::<f64>();
 }
 
 #[test]
-fn an_admitted_line_is_off_its_carrier_between_the_probed_points_at_interval() {
-    an_admitted_line_is_off_its_carrier_between_the_probed_points::<Interval>();
+fn a_line_off_its_carrier_between_the_probed_points_gives_way_at_interval() {
+    a_line_off_its_carrier_between_the_probed_points_gives_way::<Interval>();
 }
 
 /// The iso column at `x` on a unit flat chart under the line `x = 0`,
 /// whose probe reads `|x|`; NaN poisons it.
-fn answers_and_records_as_one_ladder<T: AtRestPolicy>() {
+fn answers_and_probes_as_one_ladder<T: AtRestPolicy>() {
     let band = Band::linear(Tol::witness()).unwrap();
     let unit = || KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
     let chart = Surface::Nurbs(Arc::new(
@@ -188,11 +294,22 @@ fn answers_and_records_as_one_ladder<T: AtRestPolicy>() {
         rate: T::one(),
     };
     let what = PcurveMintRead::SeamColumn;
-    let read = |work: &dyn Fn() -> Option<Pcurve<T>>| -> (String, Recorded) {
+    // The answer, and what the probe recorded: a measured line's record
+    // holds its certificate's verdicts too.
+    let read = |work: &dyn Fn() -> Option<Pcurve<T>>| -> (String, Vec<Verdict>, usize) {
         let (got, log) = detached(work);
         let recorded = log.recorded().clone();
         splice(log);
-        (format!("{got:?}"), recorded)
+        let what = what.predicate();
+        let probed = recorded
+            .verdicts
+            .into_iter()
+            .filter(|v| v.predicate == what);
+        (
+            format!("{got:?}"),
+            probed.collect(),
+            recorded.escalations.len(),
+        )
     };
     let mut cases = 0;
     // Every run of up to four kinds, cut into three groups every way.
@@ -239,6 +356,7 @@ fn answers_and_records_as_one_ladder<T: AtRestPolicy>() {
                             )
                             .ok()
                             .flatten()
+                            .map(|row| row.pcurve().clone())
                     };
                     let three = read(&|| {
                         pick(&all[..a])
@@ -255,11 +373,11 @@ fn answers_and_records_as_one_ladder<T: AtRestPolicy>() {
 }
 
 #[test]
-fn three_picks_answer_and_record_as_one_ladder_at_f64() {
-    answers_and_records_as_one_ladder::<f64>();
+fn three_picks_answer_and_probe_as_one_ladder_at_f64() {
+    answers_and_probes_as_one_ladder::<f64>();
 }
 
 #[test]
-fn three_picks_answer_and_record_as_one_ladder_at_interval() {
-    answers_and_records_as_one_ladder::<Interval>();
+fn three_picks_answer_and_probe_as_one_ladder_at_interval() {
+    answers_and_probes_as_one_ladder::<Interval>();
 }

@@ -147,7 +147,7 @@ use geom_core::{
     Interval, Margin, Real, Sign, SpanLocate as _, Vec3,
 };
 
-use crate::carrier_net::Station;
+use crate::carrier_net::SpanParam;
 use crate::certify::CertCheck;
 use crate::certify::{CERT_SAMPLES, sample_param};
 use crate::dihedral::{decide_positive, decide_reported};
@@ -866,7 +866,7 @@ fn nurbs_limbs<T: Decide + Bounds + CertifiedEnclosure>(
             // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
             //   place: the image-miss tell's break: an interior point limb 2's subdivision chose,
             //   where the carrier's foot is read (the ends are the span's own)
-            Station::Held(T::from_f64(tb))
+            SpanParam::InT(T::from_f64(tb))
         };
         let [u, v] = escape.seed(
             station

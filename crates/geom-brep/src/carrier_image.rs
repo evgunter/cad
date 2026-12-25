@@ -120,7 +120,7 @@ use geom_core::spline::{KnotVector, SpanLocate};
 use geom_core::work::{Allowed, Cap, Counted, Counter, RanOut};
 use geom_core::{Band, Bounds, Decide, Point2, Point3};
 
-use crate::carrier_net::{CarrierSpan, Station};
+use crate::carrier_net::{CarrierSpan, SpanParam};
 use crate::chart_cover::laps::{Laps, laps};
 use crate::edge_nurbs::CarrierDomainRefusal;
 use crate::ssi::ChartAxis;
@@ -474,7 +474,7 @@ impl<T: SpanLocate<Value = T>> Read<'_, T> {
         } else if at == 1.0 {
             self.span.ends[1]
         } else {
-            Station::Place(self.param(at))
+            SpanParam::Place(self.param(at))
         };
         station.on(self.carrier)
     }

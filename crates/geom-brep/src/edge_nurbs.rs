@@ -1924,7 +1924,7 @@ pub fn probe_pick<T: Decide>(
 
 /// [`probe_pick`]'s reading of a candidate: the largest of its three
 /// misses.
-fn probe_miss<T: Decide>(
+pub(crate) fn probe_miss<T: Decide>(
     carrier: &Curve3<T>,
     (t0, span): (T, T),
     surface: &Surface<T>,
@@ -1940,11 +1940,11 @@ fn probe_miss<T: Decide>(
     }
 }
 
-/// **An iso line that measured chart feet place**: a proposal, its feet
-/// the `f64` the inversion found ([`crate::FittedLane::chart_foot`]) until
-/// the lane's door admits the line by [`probe_pick`]'s probe
-/// ([`crate::FittedLane::admit_line`]). What the description or the chart
-/// states of it is in `T`.
+/// **An iso line that measured chart feet place**: a proposal, as a
+/// fitted image is, its feet the `f64` the inversion found
+/// ([`crate::FittedLane::chart_foot`]) until its row's certificate admits
+/// it ([`crate::FittedLaneOf::admit_line`]). What the description or the
+/// chart states of it is in `T`.
 #[derive(Clone, Copy, Debug)]
 pub enum MeasuredLine<T> {
     /// The column at the start's foot, under a stated moving map.
@@ -1969,9 +1969,13 @@ pub enum MeasuredLine<T> {
 }
 
 impl<T: Real> MeasuredLine<T> {
-    /// The iso image over the edge's interval `(t0, span)`, the feet
-    /// through the door's `lift`.
-    fn entered(&self, (t0, span): (T, T), lift: &geom_core::solved::NetLift<'_, T>) -> Pcurve<T> {
+    /// The iso image over the edge's interval `params`, the feet through
+    /// the net entry's `lift`.
+    pub(crate) fn entered(
+        &self,
+        params: (T, T),
+        lift: &geom_core::solved::NetLift<'_, T>,
+    ) -> Pcurve<T> {
         match *self {
             Self::Column { foot, at0, rate } => Pcurve::IsoLine {
                 line: ChartLine::column(lift.enter(foot.x)),
@@ -1979,49 +1983,19 @@ impl<T: Real> MeasuredLine<T> {
                 rate,
             },
             Self::Through { feet, axis, held } => {
-                let [from, to] = feet.map(|foot| {
-                    let (fixed, moving) = match axis {
-                        ChartAxis::U => (foot.x, foot.y),
-                        ChartAxis::V => (foot.y, foot.x),
-                    };
-                    (fixed, lift.enter(moving))
+                let [from, to] = feet.map(|foot| match axis {
+                    ChartAxis::U => (foot.x, foot.y),
+                    ChartAxis::V => (foot.y, foot.x),
                 });
-                let rate = (to.1 - from.1) / span;
-                Pcurve::IsoLine {
-                    line: ChartLine {
-                        axis,
-                        value: held.unwrap_or_else(|| lift.enter(from.0)),
-                    },
-                    at0: from.1 - rate * t0,
-                    rate,
+                let map = (lift.enter(from.1), lift.enter(to.1));
+                let at = held.unwrap_or_else(|| lift.enter(from.0));
+                match axis {
+                    ChartAxis::U => Pcurve::iso_column(at, map, params),
+                    ChartAxis::V => Pcurve::iso_row(at, map, params),
                 }
             }
         }
     }
-}
-
-/// [`crate::FittedLane::admit_line`]'s body: [`probe_pick`] over lines
-/// that measured feet place, each entered inside the solved-value door
-/// ([`geom_core::solved::decide_admit_line`]). The admitted line is a
-/// plain value of the body, as a crossing's parameter is: the carrier's
-/// place on the chart determines it, and the row's certificate checks it
-/// over the whole span.
-pub(crate) fn admit_line<T: geom_core::Certifies>(
-    what: impl geom_core::Names,
-    carrier: &Curve3<T>,
-    (t0, span): (T, T),
-    surface: &Surface<T>,
-    band: Band,
-    candidates: impl IntoIterator<Item = MeasuredLine<T>>,
-) -> Result<Option<Pcurve<T>>, Indeterminate> {
-    Ok(geom_core::solved::decide_admit_line(
-        what,
-        candidates,
-        band,
-        |line: &MeasuredLine<T>, lift| line.entered((t0, span), lift),
-        probe_miss(carrier, (t0, span), surface),
-    )?
-    .map(|admitted| admitted.into_parts().0))
 }
 
 /// **The first candidate whose margin decides Zero**, in order: the

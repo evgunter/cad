@@ -5203,10 +5203,23 @@ pub fn sample_param<T: Real>(t0: T, t1: T, i: u32) -> T {
 /// by inclusion isotonicity its read's enclosure lies in that read's,
 /// and a decision can only move out of the band, never across it.
 pub(crate) fn held_station<T: Real>(domain: (f64, f64), held: (T, T), i: u32, samples: u32) -> T {
+    station_between([held.0, held.1], i, samples, || {
+        chosen_station(domain, i, samples)
+    })
+}
+
+/// Station `i` of a uniform `samples`-point schedule: the span's own
+/// `ends` at the ends, and `between` at every other.
+pub(crate) fn station_between<S>(
+    [start, end]: [S; 2],
+    i: u32,
+    samples: u32,
+    between: impl FnOnce() -> S,
+) -> S {
     match schedule_fraction(i, samples).get() {
-        0.0 => held.0,
-        1.0 => held.1,
-        _ => chosen_station(domain, i, samples),
+        0.0 => start,
+        1.0 => end,
+        _ => between(),
     }
 }
 

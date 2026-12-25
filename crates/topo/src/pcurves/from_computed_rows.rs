@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use geom::Line;
 use geom::{Curve3, NurbsSurface, Surface};
-use geom_brep::{ChartAxis, MeasuredLine, Pcurve};
+use geom_brep::{ChartAxis, FittedLaneOf as _, MeasuredLine, Pcurve};
 use geom_core::spline::KnotVector;
 use geom_core::{Point3, Real, UnitVec3};
 
@@ -14,7 +14,7 @@ use crate::revalue_pin::{Revalued, S, revalued};
 /// A line through measured chart feet enters as computed values: the
 /// column under an edge the parameter moves, on a flat spline chart at
 /// `Sym<f64>`, re-values to nothing `p0` measured: the value it holds,
-/// its map's two numbers, and the probe that admitted it.
+/// its map's two numbers, and the probe and certificate that admitted it.
 #[test]
 fn a_line_through_measured_feet_enters_as_computed() {
     let found = revalued([0.25, 0.25 + 1.0e-3], |_, x| {
@@ -36,8 +36,8 @@ fn a_line_through_measured_feet_enters_as_computed() {
             dir: UnitVec3::exact_y(),
         });
         let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
-        let interval = (S::from_f64(0.25), S::from_f64(0.5));
-        let feet = [interval.0, interval.0 + interval.1].map(|t| {
+        let params = (S::from_f64(0.25), S::from_f64(0.75));
+        let feet = [params.0, params.1].map(|t| {
             let feet = derive_chart_foot(carrier.eval(t), &chart, band)
                 .unwrap()
                 .expect("a spline chart at a certifying scalar measures a foot");
@@ -58,13 +58,14 @@ fn a_line_through_measured_feet_enters_as_computed() {
             .admit_line(
                 PcurveMintRead::SeamColumn,
                 &carrier,
-                interval,
+                params,
                 &chart,
                 band,
                 vec![through],
             )
             .unwrap();
-        let Some(Pcurve::IsoLine { line, at0, rate }) = admitted else {
+        let Some(&Pcurve::IsoLine { line, at0, rate }) = admitted.as_ref().map(|row| row.pcurve())
+        else {
             panic!("the column holds the edge: {admitted:?}");
         };
         vec![line.value, at0, rate]
@@ -72,8 +73,9 @@ fn a_line_through_measured_feet_enters_as_computed() {
     assert_eq!(
         found,
         Revalued {
-            kept: 0,
-            opaque: 4,
+            // The certificate's decisions that read no foot.
+            kept: 5,
+            opaque: 19,
             laundered: 0,
         }
     );

@@ -1200,14 +1200,23 @@ fn nurbs_iso_derive<T: AtRestPolicy>(
             .ok()
             .flatten()
     };
-    // The same pick over lines that measured feet place, which enter `T`
-    // by the fitted lane's door. No lane measures no foot, so there is
-    // then none to judge.
+    // The same pick over lines that measured feet place: proposals, so
+    // what comes back is the first whose row's certificate admits it, with
+    // that certificate.
     let measured_pick = |what: PcurveMintRead, candidates: Vec<MeasuredLine<T>>| {
-        T::fitted_lane()?
-            .admit_line(what, &carrier, (t0, span), surface, band, candidates)
+        if candidates.is_empty() {
+            return None;
+        }
+        let Some(lane) = T::fitted_lane() else {
+            unreachable!(
+                "a measured line at {}, whose feet only a lane measures",
+                T::NAME
+            )
+        };
+        lane.admit_line(what, &carrier, (t0, t1), surface, band, candidates)
             .ok()
             .flatten()
+            .map(ChartImage::Certified)
     };
     let iso_schedule =
         |what: PcurveMintRead, stated: SeamColumns<T>| -> Result<ChartImage<T>, PcurveMintError> {
@@ -1257,11 +1266,12 @@ fn nurbs_iso_derive<T: AtRestPolicy>(
             // Each pick is a lane choice (D3): a candidate the probe shows
             // is taken, and one it does not, in band or decided off, passes
             // to the next step and in the end to the general image.
-            if let Some(cand) = pick(what, stated.held)
+            if let Some(found) = pick(what, stated.held)
+                .map(image)
                 .or_else(|| measured_pick(what, stated.at_feet))
-                .or_else(|| pick(what, columns.chain(rows).collect()))
+                .or_else(|| pick(what, columns.chain(rows).collect()).map(image))
             {
-                return Ok(image(cand));
+                return Ok(found);
             }
             // ---- The fixed schedule found nothing: MEASURE the map. ----
             // The candidates above assume the carrier traverses the chart's
@@ -1318,8 +1328,8 @@ fn nurbs_iso_derive<T: AtRestPolicy>(
                         measured.extend(rows.chain(columns));
                     }
                 }
-                if let Some(cand) = measured_pick(what, measured) {
-                    return Ok(image(cand));
+                if let Some(found) = measured_pick(what, measured) {
+                    return Ok(found);
                 }
             }
             // ---- Nothing exact holds: the general image, admitted. ----

@@ -304,6 +304,7 @@ NET_ENTRY_CALLERS=(
   crates/geom-brep/src/edge_nurbs.rs:plane_nurbs_incidence
   crates/geom-brep/src/edge_nurbs.rs:pair_limbs
   crates/geom-brep/src/pcurve_cache.rs:admit_fit
+  crates/geom-brep/src/pcurve_cache.rs:admit_line
 )
 NET_CERTIFICATES=(
   crates/geom-brep/src/edge_nurbs.rs:PlaneNurbsIncidence
