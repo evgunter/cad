@@ -775,9 +775,12 @@ how a touch is kept.
   gate asks each pair of them itself, flat or curved (`boolean/ops.rs`,
   `Held::joined`), and only a pair certified to share no area passes. A
   pair found to rest refuses `TouchesItself`, and any other
-  `JoinedRestUnread`. Pieces that share a point or a line are joined, and
-  pieces that stay two solids are not asked about. *Not yet*: two pieces
-  that overlap
+  `JoinedRestUnread`. That two faces lie on two surfaces is no answer by
+  itself, since the two may stay within the band of each other over all of
+  one face: it parts them only where a known point of each face is past the
+  band from the other's surface (`census/off_surface.rs`). Pieces that share
+  a point or a line are joined, and pieces that stay two solids are not
+  asked about. *Not yet*: two pieces that overlap
   (`work/bypiece/a-cut-by-a-tool-whose-pieces-overlap-is-cut-as-it-stands.md`).
 - **A verdict of zero that only places topology is derived. One that
   makes two pieces of the result touch is a coincidence**, and is

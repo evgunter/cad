@@ -9,7 +9,11 @@ use topo::{Assembled, AtRestPolicy, Body, FaceKey};
 pub type Outline = &'static [(f64, f64, f64)];
 
 /// `outline` extruded `height` up from `z0`.
-pub fn prism<T: Decide + AtRestPolicy>(outline: Outline, z0: f64, height: f64) -> Body<T> {
+pub fn prism<T: Decide + AtRestPolicy>(
+    outline: &[(f64, f64, f64)],
+    z0: f64,
+    height: f64,
+) -> Body<T> {
     let at = T::from_f64;
     let corners = (outline.iter())
         .map(|&(x, y, bulge)| (Point2::new(at(x), at(y)), at(bulge)))

@@ -291,8 +291,7 @@ fn two_bricks_that_share_a_line_or_a_point_are_joined() {
 
 /// **A pair whose rest is not read is refused as unread, not built and not
 /// called a rest**: a round boss whose foot overlaps the plate's top by a
-/// sliver 5e-9 deep, too thin for a point certified
-/// inside both.
+/// sliver five tolerances deep, too thin for a point certified inside both.
 #[test]
 fn a_joined_pair_that_is_not_read_refuses_as_unread() {
     const PLATE: Outline = &[
@@ -301,7 +300,6 @@ fn a_joined_pair_that_is_not_read_refuses_as_unread() {
         (4.0, 4.0, 0.0),
         (0.0, 4.0, 0.0),
     ];
-    const ROUND: Outline = &[(4.5 - 5e-9, 1.5, 1.0), (4.5 - 5e-9, 2.5, 1.0)];
     /// From the plate's side round to the boss's.
     const HOOK: Outline = &[
         (0.3, -1.0, 0.0),
@@ -315,7 +313,9 @@ fn a_joined_pair_that_is_not_read_refuses_as_unread() {
         (0.7, 0.3, 0.0),
         (0.3, 0.3, 0.0),
     ];
-    let two = assembled([prism(PLATE, 0.0, 1.0), prism(ROUND, 1.0, 1.0)]);
+    let x = 4.5 - 5.0 * tol().eps();
+    let boss = prism(&[(x, 1.5, 1.0), (x, 2.5, 1.0)], 1.0, 1.0);
+    let two = assembled([prism(PLATE, 0.0, 1.0), boss]);
     let hook = finished(prism::<f64>(HOOK, 0.5, 1.0));
     let refused = op(BooleanOp::Union, &two, &hook).map(|_| ()).unwrap_err();
     assert!(
@@ -717,12 +717,13 @@ fn builds_in_turn(what: &str, kind: BooleanOp, other: &AtRestBody<f64>, pieces: 
 #[test]
 fn an_op_that_refuses_two_resting_pieces_builds_with_one_at_a_time() {
     use BooleanOp::{Subtract, Union};
-    let (_, a, b) = SEATS[1];
-    let flat = || [prism::<f64>(a, 0.0, 1.0), prism::<f64>(b, 1.0, 1.0)];
     let u = finished(prism::<f64>(U, 0.5, 1.0));
-    let block = finished(prism::<f64>(BLOCK, -0.5, 3.0));
-    builds_in_turn("a flat seat", Union, &u, flat());
-    builds_in_turn("a flat seat, cut", Subtract, &block, flat());
+    let block = finished(prism::<f64>(BLOCK, 0.5, 1.0));
+    for (what, a, b) in SEATS {
+        let flat = || [prism::<f64>(a, 0.0, 1.0), prism::<f64>(b, 1.0, 1.0)];
+        builds_in_turn(what, Union, &u, flat());
+        builds_in_turn(what, Subtract, &block, flat());
+    }
     let seated = [bored(), pin(0.4, 1.0, -0.5, 1.5)];
     builds_in_turn("a seated pin", Union, &clamp(), seated);
 }
@@ -782,5 +783,203 @@ fn a_spline_peg_joined_to_its_bored_block_refuses_as_unread() {
             ),
             "{r}: {refused:?}"
         );
+    }
+}
+
+/// A block standing on a plate 80 long, the plate turned by `turn` about the
+/// line on its top at `x = pivot`; the block's foot is `x` 0 to 1.
+fn block_on_a_turned_plate(turn: f64, pivot: f64) -> [Body<f64>; 2] {
+    let plate = brick((-40.0, 40.0), (-1.0, 0.0), (-1.0, 1.0), tol());
+    let about =
+        Affine3::rotation_about_axis(Point3::new(pivot, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0), turn);
+    let plate = topo::transform_rigid(&plate, &rigid(&about, tol())).unwrap();
+    [plate, brick((0.0, 1.0), (0.0, 1.0), (-0.5, 0.5), tol())]
+}
+
+/// From the block's side round to the plate's top, clear of the seat.
+const ELBOW: Outline = &[
+    (0.5, 0.3, 0.0),
+    (2.0, 0.3, 0.0),
+    (2.0, -0.5, 0.0),
+    (3.0, -0.5, 0.0),
+    (3.0, 0.8, 0.0),
+    (0.5, 0.8, 0.0),
+];
+
+/// **A small face that never leaves a long one's plane rests on it, however
+/// far the long one's ends stand off**: Door 1 reads the two planes apart by
+/// the plate's ends, 20 tolerances and more off the block's foot, and the
+/// block's whole foot is within one of the plate.
+#[test]
+fn a_block_on_a_long_plate_a_few_tolerances_out_of_true_refuses() {
+    let elbow = finished(prism::<f64>(ELBOW, -0.2, 0.4));
+    for k in [1.0, -1.0, 0.5] {
+        let two = assembled(block_on_a_turned_plate(k * tol().eps(), 0.5));
+        let refused = op(BooleanOp::Union, &two, &elbow).map(|_| ()).unwrap_err();
+        assert!(
+            matches!(
+                refused,
+                BooleanError::JoinedRestUnread {
+                    why: RestUnread::Unparted,
+                    ..
+                }
+            ),
+            "{k} tolerances: {refused:?}"
+        );
+    }
+}
+
+/// **Two long bars turned about their length are a seat, however far off a
+/// ball round both would put their planes**: no point of either's face is
+/// past one tolerance of the other.
+#[test]
+fn a_long_bar_turned_a_few_tolerances_on_another_refuses() {
+    let low = brick::<f64>((-4.0, 4.0), (-0.05, 0.05), (-1.0, 0.0), tol());
+    let top = brick::<f64>((-3.9, 3.9), (-0.04, 0.04), (0.0, 1.0), tol());
+    let wide = (-9.0, 9.0);
+    let target = finished(brick::<f64>(wide, wide, wide, tol()));
+    for k in [15.0, 20.0] {
+        let about = Affine3::rotation_about_axis(
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::new(1.0, 0.0, 0.0),
+            k * tol().eps(),
+        );
+        let top = topo::transform_rigid(&top, &rigid(&about, tol())).unwrap();
+        let two = assembled([low.clone(), top]);
+        let refused = op(BooleanOp::Subtract, &target, &two)
+            .map(|_| ())
+            .unwrap_err();
+        assert!(
+            matches!(
+                refused.kind(),
+                BooleanErrorKind::JoinedRestUnread | BooleanErrorKind::TouchesItself
+            ),
+            "{k} tolerances: {refused}"
+        );
+    }
+}
+
+/// **A wedge of a gap is no rest**: the block touches the plate along one
+/// edge of its foot, and the foot's other edge stands off it.
+#[test]
+fn a_block_that_touches_a_plate_along_one_edge_is_joined() {
+    let elbow = finished(prism::<f64>(ELBOW, -0.2, 0.4));
+    for turn in [1e-3, 1e3 * tol().eps()] {
+        let two = assembled(block_on_a_turned_plate(-turn, 0.0));
+        let out = built(
+            &format!("turned {turn}"),
+            op(BooleanOp::Union, &two, &elbow),
+        );
+        assert_eq!(out.solids().count(), 1, "{turn}");
+    }
+}
+
+/// A cut by `pieces` of a brick that holds both whole, which leaves one solid
+/// with a cavity for the two.
+fn cut_out(pieces: [Body<f64>; 2]) -> Result<BooleanResult<f64>, BooleanError> {
+    let wide = (-9.0, 9.0);
+    let target = finished(brick::<f64>(wide, wide, wide, tol()));
+    op(BooleanOp::Subtract, &target, &assembled(pieces))
+}
+
+/// A round block, `z` 0 to 1, about a hole of radius `r(z)`, and a coin of
+/// radius `q(z)` in it, `h` high about `z = 0.37`, its seam turned off the
+/// block's.
+fn coin_in_hole(r: impl Fn(f64) -> f64, q: impl Fn(f64) -> f64, h: f64) -> [Body<f64>; 2] {
+    let block = turned(&[
+        (r(0.0), 0.0, 0.0),
+        (3.0, 0.0, 0.0),
+        (3.0, 1.0, 0.0),
+        (r(1.0), 1.0, 0.0),
+    ]);
+    let (lo, hi) = (0.37 - h / 2.0, 0.37 + h / 2.0);
+    let coin = turned(&[
+        (0.0, lo, 0.0),
+        (q(lo), lo, 0.0),
+        (q(hi), hi, 0.0),
+        (0.0, hi, 0.0),
+    ]);
+    [block, about(&coin, Vec3::new(0.0, 0.0, 1.0), 0.4)]
+}
+
+/// `body` turned by `turn` about the axis `axis` through `z = 0.37`.
+fn about(body: &Body<f64>, axis: Vec3<f64>, turn: f64) -> Body<f64> {
+    let by = Affine3::rotation_about_axis(Point3::new(0.0, 0.0, 0.37), axis, turn);
+    topo::transform_rigid(body, &rigid(&by, tol())).unwrap()
+}
+
+/// **Two carriers that Door 1 reads apart hold a seat all the same**, where
+/// the two faces stay within the band of each other over all of one: a coin
+/// turned a few tolerances in its bore, a coin in a taper so slow that the
+/// rounding of its radii moves its apex past the band, and a coin whose wall
+/// is a cone and its bore's a cylinder.
+#[test]
+fn a_seat_on_two_carriers_that_the_faces_never_leave_refuses() {
+    let e = tol().eps();
+    let refuses = |what: &str, pieces| {
+        let refused = cut_out(pieces).map(|_| ()).unwrap_err();
+        assert!(
+            matches!(
+                refused.kind(),
+                BooleanErrorKind::JoinedRestUnread | BooleanErrorKind::TouchesItself
+            ),
+            "{what}: {refused}"
+        );
+    };
+    for k in [10.0, 20.0, 40.0] {
+        let [block, coin] = coin_in_hole(|_| 1.0, |_| 1.0, 0.02);
+        let coin = about(&coin, Vec3::new(1.0, 0.0, 0.0), k * e);
+        refuses(&format!("a coin turned {k} tolerances"), [block, coin]);
+    }
+    for s in [3e-3, 1e-3, 3e-4, 1e-4] {
+        let r = |z: f64| 1.0 + s * z;
+        refuses(&format!("a taper of {s}"), coin_in_hole(r, r, 0.1));
+    }
+    // A cone of slope 1e-5 and a cylinder, half a tolerance off each other
+    // at the ends of what they share.
+    let (s, h) = (1e-5, e / 1e-5);
+    let [hole, coin] = coin_in_hole(|z| 1.0 + s * (z - 0.37), |_| 1.0, h);
+    refuses("a round coin in a cone's hole", [hole, coin]);
+    let [bore, long] = coin_in_hole(|_| 1.0, |z| 1.0 + s * (z - 0.37), 0.5);
+    let slab = brick::<f64>(
+        (-3.0, 3.0),
+        (-3.0, 3.0),
+        (0.37 - h / 2.0, 0.37 + h / 2.0),
+        tol(),
+    );
+    let washer = built(
+        "a slice of the cone",
+        op(BooleanOp::Intersect, &finished(long), &finished(slab)),
+    );
+    refuses(
+        "a slice of a cone in a round bore",
+        [bore, washer.into_body()],
+    );
+}
+
+/// **Two near walls that part are no seat**, on one kind of surface and on
+/// two: each stands a hundred tolerances and more off the other.
+#[test]
+fn two_near_walls_that_part_are_joined() {
+    let e = tol().eps();
+    let taper = |z: f64| 1.0 + 1e-2 * z;
+    let scenes = [
+        (
+            "two cylinders",
+            coin_in_hole(|_| 1.0, |_| 1.0 - 1e2 * e, 0.1),
+        ),
+        (
+            "two cones",
+            coin_in_hole(taper, |z| taper(z) - 1e2 * e, 0.1),
+        ),
+        (
+            "a cone in a cylinder",
+            coin_in_hole(|_| 1.0, |z| 1.0 - e * (1e2 + 1e3 * z), 0.1),
+        ),
+    ];
+    for (what, pieces) in scenes {
+        let out = built(what, cut_out(pieces));
+        assert_eq!(out.solids().count(), 1, "{what}");
+        topo::validate_pseudomanifold(&out, out.records(), tol()).unwrap();
     }
 }

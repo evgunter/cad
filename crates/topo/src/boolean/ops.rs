@@ -7701,6 +7701,12 @@ fn lowered_faces<T: Real>(
 /// with the solid it lay in. A face merged from several holds them all.
 /// Empty where each operand holds one solid ([`Glue::solids`]), since the
 /// question it serves is of two solids of one operand ([`Held::joined`]).
+///
+/// No row needs the faces the join merged back ([`Descendants::holding`]) or
+/// those the merge after the partings took in: no scene was found that loses
+/// a seat without them. They are read all the same, since each names a face
+/// of the result by another key, and a face left out is a seat not asked
+/// about.
 #[derive(Default)]
 pub(super) struct CameFrom {
     from: BTreeMap<FaceKey, Vec<(Operand, crate::entity::SolidKey, FaceKey)>>,

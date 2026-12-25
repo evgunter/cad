@@ -421,6 +421,10 @@ geom_core::decisions! {
         SharesInterior,
         /// A recorded pair of faces rests over an area.
         RestsOverArea,
+        /// A point of a face is off another face's carrier.
+        OffSurface,
+        /// A face along another's carrier faces the same way as it.
+        OneWay,
         /// Two crossing edges' lines meet.
         EdgesGap,
         /// That gap's two readings disagree.
@@ -9267,7 +9271,8 @@ fn planar_face_pairs<T: crate::props::AtRestPolicy>(
                 lane.declared_overlap(body, x.key, body, y.key, premise, band)
             };
             if !aligned {
-                match opposed_area(body, geo, lane, (fa.key, fb.key), band) {
+                let premise = crate::chart_region::CarrierPremise::Decided;
+                match opposed_area(body, geo, lane, (fa.key, fb.key), premise, band) {
                     OpposedArea::Shared => found.opposed.push(FoundPair {
                         a: fa.key,
                         b: fb.key,
@@ -9433,15 +9438,21 @@ impl RestAsked<'_> {
 /// from the faces alone, whatever solids they lie in: `None` only where they
 /// are certified to share none, or face the same way, which is no rest.
 ///
-/// - **Two carriers** share a point or a line at most.
+/// - **Two carriers** part the two only where each face's own points leave the
+///   other's ([`off_surface::carriers_part`]): Door 1's answer of two is not
+///   shown of the faces. Two planes that no such point parts are read as a
+///   pair in band.
 /// - **One carrier, facing each other**: [`opposed_area`]. On a surface that
 ///   closes, that reading takes a face that is the rest of the surface for the
 ///   patch its loop bounds, so only the faces' own reading
 ///   ([`face_interiors_meet`]) parts the two there. *Not yet* read by region:
 ///   `work/scalar/the-region-door-reads-the-rest-of-a-torus-as-its-hole.md`.
 /// - **Neither decided** (in band, two splines on no one record, a kind Door 1
-///   does not read): the region door's "no area" on its in-band premise, or a
-///   proof that the two faces stand apart ([`faces_apart`]).
+///   does not read): "no area" on the in-band premise, on a surface that does
+///   not close.
+///
+/// Whatever is left open, a proof that the two faces stand apart parts them
+/// ([`faces_apart`]).
 fn opposed_rest<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     geo: &Geo<T>,
@@ -9451,19 +9462,16 @@ fn opposed_rest<T: crate::props::AtRestPolicy>(
     band: Band,
 ) -> Option<JoinedRest> {
     use crate::boolean::RestUnread;
-    use crate::chart_region::{CarrierPremise, ChartOverlap};
+    use crate::chart_region::CarrierPremise;
+    use geom::SurfaceKind::{Cone, Cylinder, Plane};
     use geom_brep::{CarrierEqError, CarrierRelation};
-    let closes = || {
-        body.proven_face(fa).surface().is_ok_and(|s| {
-            !matches!(
-                s.kind(),
-                geom::SurfaceKind::Plane | geom::SurfaceKind::Cylinder | geom::SurfaceKind::Cone
-            )
-        })
-    };
+    use off_surface::Parting;
+    let kind = |f| body.proven_face(f).surface().ok().map(geom::Surface::kind);
+    let flat = [fa, fb].into_iter().all(|f| kind(f) == Some(Plane));
+    let closes = || !matches!(kind(fa), Some(Plane | Cylinder | Cone));
+    let area = |premise| opposed_area(body, geo, lane, (fa, fb), premise, band);
     let why = match door_one(balls, fa, fb) {
         DoorOne::One { aligned: true, .. }
-        | DoorOne::Neither
         | DoorOne::Undecided(CarrierEqError::Undecided {
             relation: CarrierRelation::SameOriented,
             ..
@@ -9474,19 +9482,27 @@ fn opposed_rest<T: crate::props::AtRestPolicy>(
             {
                 return None;
             }
-            match opposed_area(body, geo, lane, (fa, fb), band) {
+            match area(CarrierPremise::Decided) {
                 OpposedArea::Shared => return Some(JoinedRest::Rests),
                 OpposedArea::NoArea if !closes => return None,
                 OpposedArea::NoArea => RestUnread::Unparted,
                 OpposedArea::Unread(why) => RestUnread::Area(Box::new(why)),
             }
         }
-        DoorOne::Undecided(why) => {
-            match lane.declared_overlap(body, fa, body, fb, CarrierPremise::InBand, band) {
-                Ok(ChartOverlap::Empty) => return None,
-                Ok(ChartOverlap::PositiveArea) | Err(_) => RestUnread::Carriers(why),
+        DoorOne::Neither => match off_surface::carriers_part(balls, (fa, fb), band) {
+            Parting::Each | Parting::OneWay => return None,
+            Parting::Neither if flat => match area(CarrierPremise::InBand) {
+                OpposedArea::NoArea => return None,
+                OpposedArea::Shared | OpposedArea::Unread(_) => RestUnread::Unparted,
+            },
+            Parting::Neither => RestUnread::Unparted,
+        },
+        DoorOne::Undecided(why) => match area(CarrierPremise::InBand) {
+            OpposedArea::NoArea if !closes() => return None,
+            OpposedArea::NoArea | OpposedArea::Shared | OpposedArea::Unread(_) => {
+                RestUnread::Carriers(why)
             }
-        }
+        },
         DoorOne::Unparted => RestUnread::Unparted,
         DoorOne::Unread(why) => RestUnread::Pair(why),
     };
@@ -9917,9 +9933,10 @@ enum OpposedArea {
     Unread(ChartRegionError),
 }
 
-/// **Whether two planar faces on a carrier Door 1 decided, facing opposite
-/// ways, share an area**: [`same_side_overlap`]'s question of an opposed
-/// pair. [`rests_over_area`] answers. Where it does not, the faces' own
+/// **Whether two planar faces facing opposite ways, on a carrier Door 1 read
+/// as `premise` says, share an area**: [`same_side_overlap`]'s question of an
+/// opposed pair. On a decided carrier [`rests_over_area`] answers, and on one
+/// in band the region door on that premise. Where it does not, the faces' own
 /// reading may certify the two apart ([`face_interiors_meet`]); its meeting
 /// is no area, since it holds inside the band too, so it leaves the pair
 /// unread with the region door's refusal.
@@ -9928,10 +9945,15 @@ fn opposed_area<T: crate::props::AtRestPolicy>(
     geo: &Geo<T>,
     lane: T::RegionLane,
     (fa, fb): (FaceKey, FaceKey),
+    premise: crate::chart_region::CarrierPremise,
     band: Band,
 ) -> OpposedArea {
-    use crate::chart_region::ChartOverlap;
-    match rests_over_area(body, geo, lane, (fa, fb), band) {
+    use crate::chart_region::{CarrierPremise, ChartOverlap};
+    let area = match premise {
+        CarrierPremise::Decided => rests_over_area(body, geo, lane, (fa, fb), band),
+        CarrierPremise::InBand => lane.declared_overlap(body, fa, body, fb, premise, band),
+    };
+    match area {
         Ok(ChartOverlap::PositiveArea) => OpposedArea::Shared,
         Ok(ChartOverlap::Empty) => OpposedArea::NoArea,
         Err(why) => match face_interiors_meet(body, geo, fa, fb, Facing::Opposite, band) {
@@ -11418,6 +11440,7 @@ mod depth_gap_fuzz;
 mod in_plane;
 #[cfg(test)]
 mod link_fuzz;
+mod off_surface;
 pub(crate) mod one_carrier;
 mod pair_reads;
 #[cfg(test)]

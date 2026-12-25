@@ -1034,6 +1034,8 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             }
             R::SharesInterior => "whether two faces on one carrier share interior",
             R::RestsOverArea => "whether two faces on one plane rest on each other over an area",
+            R::OffSurface => "whether a point of one face lies off another face's surface",
+            R::OneWay => "whether two faces near one surface face the same way",
             // The census's other readings, which a finish's tier 3′ takes of
             // the whole body.
             R::VertexVertex => "whether two vertices of the body lie at one point",
@@ -4344,8 +4346,9 @@ pub enum RestUnread {
     /// area there was not read. The refusal's cells are the result's.
     Area(Box<crate::ChartRegionError>),
     /// No reading says that they share an area, and none proves that they do
-    /// not: two spline faces not decided on one surface, or two faces of one
-    /// surface that closes.
+    /// not: two faces on two surfaces, one of which stays within the band of
+    /// the other's over every point of it read, two spline faces, or two faces
+    /// of one surface that closes.
     Unparted,
 }
 
