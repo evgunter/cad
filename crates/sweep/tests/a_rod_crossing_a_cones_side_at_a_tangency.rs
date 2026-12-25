@@ -611,10 +611,11 @@ fn every_order(what: &str, pose: &Pose, want: &dyn Fn(&str, &str) -> Want, tol: 
     in_orders(what, pose, &["K first", "K second"], want, tol);
 }
 
-/// Whether a result is more than one solid: a partner that the cone cuts in
-/// two at the node, each part touching the other there.
-fn parts_touch_at_the_node(body: &topo::Body<f64>) -> bool {
-    body.solids().count() > 1
+/// Whether a result is several solids with a touch on record: a partner that
+/// the cone cuts in two at the node. (A ball that cuts `K` in two leaves its
+/// parts apart, and no record.)
+fn parts_touch_at_the_node(body: &topo::Body<f64>, contacts: &topo::ContactRecords) -> bool {
+    body.solids().count() > 1 && !contacts.is_empty()
 }
 
 /// [`every_order`] over the orders `orders` names alone (`"K first"`,
@@ -684,7 +685,7 @@ fn in_orders(
                         .unwrap_or_else(|e| panic!("{label}: tier 3: {e:?}"));
                     let contacts = res.body().expect("material").contacts();
                     let rest = topo::validate_pseudomanifold(body, contacts, tol);
-                    if parts_touch_at_the_node(body) {
+                    if parts_touch_at_the_node(body, contacts) {
                         // Two solids that touch at a curved face, which the
                         // census does not read
                         // (`work/atrest/the-census-cannot-record-a-curved-seat-between-two-solids.md`).
