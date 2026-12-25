@@ -148,7 +148,8 @@ tells apart only what that variable holds.
     instance's copy writes the instance's mark, `Copy(of)`
     (`names::PlacedPart`), so an operation put in after the part renames
     nothing above that one. A selection read at the instance itself breaks,
-    and an edit that moves a selection between the two spellings respells it
+    and an edit that moves a selection between the two spellings respells it.
+    A split of the copy names what it divides by the part's bare name
     (`work/perf/an-instance-marks-the-names-of-its-own-copy.md`).
   - A member read alone answers without `Member`, so an operation put
     between it and its reader renames what the reader selected
