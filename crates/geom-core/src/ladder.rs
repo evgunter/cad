@@ -1905,7 +1905,7 @@ mod tests {
         // Kept on no margin: passed at a point, open over a box.
         fn limit<T: Decide>() -> Climb<u8, &'static str> {
             let rungs = [Rung::Blocked("limit"), Rung::Answers(1)];
-            climb_agreeing::<T, _, _, _>(rungs, |rung| rung, |a, b| a == b).unwrap()
+            climb_agreeing::<T, _, _, _>(rungs, |rung| rung, |a, b| a == b).expect("one answer")
         }
         let (at_a_point, said, _) = recorded(limit::<f64>);
         assert!(matches!(at_a_point, Climb::Answered { answer: 1, .. }) && said.is_empty());
