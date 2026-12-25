@@ -3779,7 +3779,8 @@ pub enum OneArcRefusal {
         half: f64,
         /// The node the end is at: a cone's apex, or a crossing tangency,
         /// whose cube's claim is the Krawczyk operator's on the pair's
-        /// tangency system (`super::crossing`).
+        /// tangency system (`super::crossing`), or one that it could not
+        /// say was there.
         node: CubeNode,
     },
 }
@@ -3818,13 +3819,18 @@ impl core::fmt::Display for OneArcRefusal {
                 );
             }
             Self::NodeUnclaimed { end, half, node } => {
-                let (end, node) = (
-                    if *end == 0 { "start" } else { "end" },
-                    match node {
-                        CubeNode::Apex => "a cone's apex on the partner",
-                        CubeNode::Crossing => "a crossing tangency of the pair",
-                    },
-                );
+                let end = if *end == 0 { "start" } else { "end" };
+                let node = match node {
+                    CubeNode::Apex => "a cone's apex on the partner",
+                    CubeNode::Crossing => "a crossing tangency of the pair",
+                    CubeNode::CrossingUnread => {
+                        return write!(
+                            f,
+                            "whether the pair has a crossing tangency at the chain's {end} is not \
+                             read, so no cube about it, up to {half:e} m across half, ends the tube"
+                        );
+                    }
+                };
                 return write!(
                     f,
                     "the chain's {end} is at {node}, and no cube about it up to {half:e} m \
@@ -5159,6 +5165,9 @@ pub enum CubeNode {
     /// A crossing tangency: the two surfaces tangent at a point where the
     /// section's arcs cross.
     Crossing,
+    /// Where the pair may have a crossing tangency: the reading of the box
+    /// about the end neither proves one nor excludes it.
+    CrossingUnread,
 }
 
 /// **What an ℝ³ chain's end reads at a node** ([`cube_ends`]).
@@ -5209,7 +5218,7 @@ impl CubeEnd {
 ///   that near the apex is not told apart from it. Where that cube's
 ///   reading is not made (no zero isolated, or one whose partner value or
 ///   kind is not decided) the end may be at a crossing the reading cannot
-///   claim, and it is [`CubeEnd::Unclaimed`], naming the crossing; where it
+///   claim, and it is [`CubeEnd::Unclaimed`], naming a crossing unread; where it
 ///   is decided no node (no tangency, a critical point decided off the
 ///   partner, a touch) or a gradient vanishes there, the end is an arc's.
 /// - **The cube is the node's:** the cube about the end holds the end
@@ -5333,7 +5342,7 @@ fn cube_ends<T: Decide + Bounds + CertifiedEnclosure>(
                         (CubeNode::Crossing, Some(zero))
                     }
                     Reading::Refused(R::NotIsolated | R::PartnerUndecided | R::KindUndecided) => {
-                        (CubeNode::Crossing, None)
+                        (CubeNode::CrossingUnread, None)
                     }
                     Reading::Node(_)
                     | Reading::Touch
@@ -10065,7 +10074,7 @@ mod node_cube_rows {
             cube_ends(&base, (&cone, &near), (band, 1.0)),
             [
                 CubeEnd::Arc,
-                CubeEnd::Unclaimed(super::CubeNode::Crossing, widest)
+                CubeEnd::Unclaimed(super::CubeNode::CrossingUnread, widest)
             ],
             "against a rod whose crossing stands in the band off the cone"
         );
