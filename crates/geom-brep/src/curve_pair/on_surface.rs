@@ -1979,7 +1979,7 @@ impl<'a, T: Decide> OnSurface<'a, T> {
             return Ok(Sign::Zero);
         };
         match decide(OnSurfaceRead::LegClear, Margin::of(off), band) {
-            Ok(Sign::Zero) => own.of_its_own(point, Some(reach + off), row, band),
+            Ok(Sign::Zero) => own.of_its_own(point, Some(Reach::of(reach + off)), row, band),
             Ok(Sign::Positive | Sign::Negative) => Ok(Sign::Zero),
             Err(why) => Err(Unreached::InBand(why.erased())),
         }
@@ -2185,7 +2185,8 @@ impl<'a, T: Decide> OnSurface<'a, T> {
                     geom::carrier_speed::length_hi(read_carrier, touch.reach.0, touch.reach.1);
                 let side = match &square {
                     Some(square) => {
-                        curve.section_side_as(square.section, touch.point, Some(reach), row, band)
+                        let reach = Some(Reach::of(reach));
+                        curve.section_side_as(square.section, touch.point, reach, row, band)
                     }
                     None => self.touch_side(curve, (touch.point, reach), row, band),
                 };
