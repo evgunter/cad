@@ -264,10 +264,11 @@ pub fn plain_difference_dot<T: Real>(q: [T; 3], o: [T; 3], n: [T; 3]) -> T {
     (q[0] - o[0]) * n[0] + (q[1] - o[1]) * n[1] + (q[2] - o[2]) * n[2]
 }
 
-/// Whether every nonzero input to [`Real::axis_foot`] or
-/// [`Real::tube_stand`] is within `2^±100` and finite: their exact
-/// expansions' products, of four inputs at most, then neither overflow
-/// nor lose a residual below the normal range.
+/// Whether every nonzero input to [`Real::axis_foot`],
+/// [`Real::sphere_offset`] or [`Real::tube_stand`] is within `2^±100` and
+/// finite: their exact expansions' products, of four inputs at most (the
+/// sphere's of two), then neither overflow nor lose a residual below the
+/// normal range.
 #[must_use]
 pub(crate) fn axis_foot_in_range<const N: usize>(points: [[f64; 3]; N], r: f64) -> bool {
     let ok = |x: f64| x == 0.0 || (2f64.powi(-100)..=2f64.powi(100)).contains(&x.abs());
@@ -400,6 +401,15 @@ pub(crate) fn slope_limit(k: f64) -> (f64, f64) {
     } else {
         (k, 1.0)
     }
+}
+
+/// **The plain formula for [`Real::sphere_offset`]**: the length of
+/// `at − o` rounded, less the radius ([`radius_gap`]): the reading a
+/// scalar falls back to where its posed one does not apply.
+#[must_use]
+pub fn plain_sphere_offset<T: Real>(at: [T; 3], o: [T; 3], r: T) -> T {
+    let w: [T; 3] = core::array::from_fn(|i| at[i] - o[i]);
+    radius_gap((w[0] * w[0] + w[1] * w[1] + w[2] * w[2]).sqrt(), r)
 }
 
 /// **The plain formula for [`Real::tube_stand`]**: `√((ρ − R)² + h²) − r`
@@ -1099,6 +1109,24 @@ pub trait Real:
     /// a default, as [`Real::axis_foot`].
     #[must_use]
     fn slope_sin_cos(self) -> (Self, Self);
+
+    /// **The standing of the point `at` off the sphere of radius `r` about
+    /// `o`, `|at − o| − r`, posed so its digits are its own**: positive
+    /// outside. Formed as written it subtracts `r` from a length of the
+    /// sphere's size and keeps a rounding of that size, however near the
+    /// sphere `at` stands.
+    ///
+    /// **At a value scalar** it is `(|at − o|² − r²)/(|at − o| + r)`, the
+    /// numerator an exact expansion ([`crate::exact::sphere_offset`])
+    /// rounded once, so it is within a few `u` of itself where every
+    /// nonzero input is within `2^±100`; outside that range the plain
+    /// formula ([`plain_sphere_offset`]). **At an enclosure** stated at
+    /// points the same expansion is enclosed; anywhere else, the plain
+    /// enclosure, which is sound. A scalar that carries `T`'s value
+    /// channel computes it through `T`'s own. There is no default, as for
+    /// [`Real::difference_dot`].
+    #[must_use]
+    fn sphere_offset(at: [Self; 3], o: [Self; 3], r: Self) -> Self;
 
     /// **How far a circle about an axis stands off a torus about it, posed
     /// so its digits are its own**: the circle at distance `rho` from the
@@ -3571,6 +3599,21 @@ impl Real for f64 {
     fn slope_sin_cos(self) -> (Self, Self) {
         crate::exact::slope_sin_cos(self)
             .map_or_else(|| slope_limit(self), |(sin, cos)| (sin.hi(), cos.hi()))
+    }
+
+    /// The exact expansion rounded once, where every nonzero input is
+    /// within `2^±100`; the plain formula elsewhere (the trait's docs).
+    fn sphere_offset(at: [Self; 3], o: [Self; 3], r: Self) -> Self {
+        let plain = || plain_sphere_offset(at, o, r);
+        if !axis_foot_in_range([at, o, [0.0; 3], [0.0; 3]], r) {
+            return plain();
+        }
+        let Some(stand) = crate::exact::sphere_offset(at, o, r) else {
+            return plain();
+        };
+        let w: [Self; 3] = core::array::from_fn(|i| at[i] - o[i]);
+        let rho = (w[0] * w[0] + w[1] * w[1] + w[2] * w[2]).sqrt();
+        stand.estimate() / (rho + r)
     }
 
     /// The exact expansions, each rounded once, where every nonzero input

@@ -731,6 +731,24 @@ pub fn slope_sin_cos(k: f64) -> Option<(Dd, Dd)> {
 /// `20u²` and the terms of higher order.
 pub const SLOPE_ERROR: f64 = crate::pow2(-101);
 
+/// **The exact standing of `at` off the sphere of radius `r` about
+/// `o`, squared**: `|at − o|² − r²`, nothing rounded, so `o` may stand
+/// anywhere from `at` ([`crate::Real::sphere_offset`] reads it). `None`
+/// where the expansion is not finite; a caller keeps every nonzero input
+/// within `2^±100`, so no product leaves the normal range.
+#[must_use]
+pub fn sphere_offset(at: [f64; 3], o: [f64; 3], r: f64) -> Option<Expansion> {
+    let mut stand = Expansion::product(r, r).negated();
+    for i in 0..3 {
+        let (w, e) = two_sum(at[i], -o[i]);
+        let mut wi = Expansion::default();
+        wi.add(e);
+        wi.add(w);
+        stand.add_expansion(&wi.times(&wi));
+    }
+    stand.is_finite().then_some(stand)
+}
+
 /// **What a circle about an axis stands off a torus about it by, exactly**:
 /// the circle at distance `rho` from the line through `o` along `k` and at
 /// the height of `at`, against the tube of radius `minor` about the core

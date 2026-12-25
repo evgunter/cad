@@ -4270,6 +4270,11 @@ mod tests {
                 half: 5.06e-5,
                 node: crate::ssi::CubeNode::Crossing,
             },
+            OneArcRefusal::NodeUnclaimed {
+                end: 0,
+                half: 5.06e-5,
+                node: crate::ssi::CubeNode::CrossingUnread,
+            },
         ] {
             let refusal = PlaneNurbsRefusal::TubeNotOneArc { rungs: 20, cause };
             for reading in [Reading::Build, Reading::AtRest] {

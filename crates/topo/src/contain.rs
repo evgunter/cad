@@ -32,6 +32,8 @@ geom_core::decisions! {
     /// Where a point lies against a face, on the carriers a plane's
     /// containment does not read.
     pub enum ContainRead {
+        /// A loop's edges all lie on one circle, asked of them together.
+        OneCircle,
         /// A disc's boundary is one circle.
         DiscCarrier,
         /// A curved edge's carrier ends at its vertex.
@@ -683,7 +685,7 @@ pub(crate) fn loop_circle<T: Decide>(
     r#loop: CycleLoop<'_, T>,
     band: Band,
 ) -> Result<Option<geom::Circle<T>>, ContainError> {
-    use geom_core::ladder::{Answering, Climb, Refusal, Rung, climb};
+    use geom_core::ladder::{Refusal, climb_every};
     // Each edge's carrier, in cycle order; the first circle is the one
     // every other edge is read against.
     let body = r#loop.body();
@@ -706,23 +708,18 @@ pub(crate) fn loop_circle<T: Decide>(
     };
     let (c0, a0, r0) = (c.frame().origin(), c.axis(), c.radius());
     // Any edge decided off the reference circle answers "not one circle",
-    // whatever another edge read ([`climb`], [`Answering::Any`]: an
-    // identity). An edge read in band is kept, and refuses only where
+    // whatever another edge read. An edge read in band is kept, and refuses only where
     // every other edge is on the circle.
     // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
-    let off = climb(
-        Answering::Any,
+    let one = climb_every(
+        ContainRead::OneCircle,
         carriers.iter().enumerate().filter(|&(k, _)| k != at),
         |(_, carrier)| match carrier {
             Some(geom::Curve3::Circle(arc)) => {
                 let d = (arc.frame().origin() - c0).norm()
                     + (arc.radius() - r0).abs()
                     + arc.axis().cross(a0).norm() * r0;
-                match decide(ContainRead::DiscCarrier, Margin::of(d), band) {
-                    Ok(Sign::Zero) => Rung::Passes,
-                    Ok(Sign::Positive | Sign::Negative) => Rung::Answers(()),
-                    Err(diag) => Refusal::Margin(diag.erased()).rung(diag),
-                }
+                decide(ContainRead::DiscCarrier, Margin::of(d), band).map(|sign| sign == Sign::Zero)
             }
             // A line, a non-circular conic, a spiric or a spline, or null
             // scaffolding (which tier 2 refuses upstream): not one
@@ -734,14 +731,12 @@ pub(crate) fn loop_circle<T: Decide>(
                 | geom::Curve3::Nurbs(_)
                 | geom::Curve3::Periodic(_),
             )
-            | None => Rung::Answers(()),
+            | None => Ok(false),
         },
-    );
-    match off {
-        Climb::Answered { .. } => Ok(None),
-        Climb::Passed => Ok(Some(c)),
-        Climb::Undecided(diag) => Err(ContainError::on(ContainDecision::OneCircle, diag.erased())),
-    }
+        |diag| Ok(Refusal::Margin(diag.erased())),
+    )
+    .map_err(|diag| ContainError::on(ContainDecision::OneCircle, diag.erased()))?;
+    Ok(one.then_some(c))
 }
 
 /// **Boundary containment** for an on-carrier point against a CURVED
@@ -1482,6 +1477,7 @@ pub(crate) struct CycleSides<T: geom_core::Real> {
 /// come cycle by cycle, one feature's beside the next, so the latest are
 /// near; each kept costs a point that none of them joins one more path of
 /// clearances.
+// work-bound: construction — a point that none kept joins is placed by the edges it crosses, another route to its side, which can refuse
 const PLACED: usize = 4;
 
 /// The region of a face on each kind of surface that has one.

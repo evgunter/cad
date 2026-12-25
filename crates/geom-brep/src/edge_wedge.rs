@@ -15,7 +15,7 @@
 //! second-order decision the walk reads its tangency's material pairing
 //! ([`crate::Tangency::pairing`]); after a positive one, which end of the
 //! wedge the faces make, the jet's κ_rel signed into the plus face's
-//! outward frame ([`crate::material_kappa_rel`]). The flags those reads
+//! outward frame ([`crate::TangentJet::material_bend`]). The flags those reads
 //! leave are folded into the material verdict (D1's tier-3 table): the
 //! π seam, the cusp and the slit where the tangency is jet-determinate,
 //! the lamina where the opposed faces' jets osculate, and a split where
@@ -39,8 +39,7 @@ use crate::contact::{CreaseCloses, Crossed};
 use crate::dihedral::{
     Convexity, Dihedral, FaceJet, JetStation, MaterialPairing, MixedStations, SecondOrderWalk,
     SpanCap, Station, StationHook, Tangency, WalkSpan, WedgeEnd, WedgeEscalation, WedgeRung,
-    classify_faces, decide_nonzero_reported, interior_stations, material_kappa_rel,
-    second_order_walk,
+    classify_faces, decide_nonzero_reported, interior_stations, second_order_walk,
 };
 
 /// Whether two faces that meet smoothly along an edge separate at second
@@ -1620,13 +1619,9 @@ impl<T: Decide> StationHook<T> for MaterialReads {
         station: &JetStation<T>,
         &(i, _): &(u32, Tangency<T>),
     ) -> ControlFlow<WedgeEscalation> {
-        let signed = material_kappa_rel(station.jet.kappa_rel, self.sense_plus);
+        let bend = station.jet.material_bend(self.sense_plus);
         let (end, margin) = match recorded_as(self.end, || {
-            decide_nonzero_reported(
-                WedgeRead::CuspSide,
-                Margin::sagitta(signed, station.arm),
-                self.band,
-            )
+            decide_nonzero_reported(WedgeRead::CuspSide, bend.at(station.arm), self.band)
         }) {
             Ok((NonzeroSign::Positive, margin)) => (WedgeEnd::Cusp, margin),
             Ok((NonzeroSign::Negative, margin)) => (WedgeEnd::Slit, margin),

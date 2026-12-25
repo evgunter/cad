@@ -204,7 +204,7 @@ fn an_end_the_object_stands_off_owns_no_root_in_its_chords_gap() {
     let placed = place(&span, &[(k() - 0.5) * eps()], &[], &on, band());
     assert!(placed.meetings.is_empty(), "{:?}", placed.meetings);
     assert!(
-        matches!(placed.refused[..], [(_, PlaceWhy::End(d))]
+        matches!(placed.refused[..], [(_, PlaceWhy::End(d), _)]
             if d.diag().predicate == Some(SpanRead::EndChord.erased())),
         "{:?}",
         placed.refused

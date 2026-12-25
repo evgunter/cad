@@ -2514,7 +2514,7 @@ fn check_4_and_the_rim_read_the_wedge_through_the_one_fold() {
         "gradient_alignment(",
         "normals_alignment(",
         "Station::on(",
-        "material_kappa_rel(",
+        "material_bend(",
     ];
     let material = [
         "\"geom_brep::WedgeRead::CuspSide\"",
@@ -2726,12 +2726,15 @@ fn material_end(body: &Body<f64>, edge: crate::entity::EdgeKey) -> WedgeEnd {
         point,
         tau,
     );
-    let signed = geom_brep::material_kappa_rel(jet.kappa_rel, plus.sense);
-    assert!(signed != 0.0, "a definite κ_rel is the fixture's premise");
-    if signed > 0.0 {
-        WedgeEnd::Cusp
-    } else {
-        WedgeEnd::Slit
+    let bend = jet.material_bend(plus.sense).decide(
+        geom_brep::WedgeRead::CuspSide,
+        geom_core::test_support::fixture_lever(1.0),
+        geom_core::Band::linear(Tol::witness()).unwrap(),
+    );
+    match bend.map(|decided| decided.sign) {
+        Ok(geom_core::Sign::Positive) => WedgeEnd::Cusp,
+        Ok(geom_core::Sign::Negative) => WedgeEnd::Slit,
+        other => panic!("a definite κ_rel is the fixture's premise: {other:?}"),
     }
 }
 

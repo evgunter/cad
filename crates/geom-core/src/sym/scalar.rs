@@ -113,6 +113,8 @@ pub(super) enum Posed {
     AxisRadialZ = 8,
     /// [`Real::axis_foot`]'s standing off the cylinder.
     AxisOffset = 9,
+    /// [`Real::sphere_offset`] over `at`, `o` and `r` (seven operands).
+    SphereOffset = 10,
     /// [`Real::cone_foot`]'s offset along the first axis, over `at`,
     /// `by`, `apex`, `k` and `slope` (thirteen operands).
     ConeRadialX = 14,
@@ -142,7 +144,7 @@ pub(super) enum Posed {
 
 impl Posed {
     /// Every reading, in the order of their payloads.
-    const ALL: [Self; 19] = [
+    const ALL: [Self; 20] = [
         Self::DifferenceDot,
         Self::HarmonicBelly,
         Self::QuarticDisc,
@@ -152,6 +154,7 @@ impl Posed {
         Self::AxisRadialY,
         Self::AxisRadialZ,
         Self::AxisOffset,
+        Self::SphereOffset,
         Self::ConeRadialX,
         Self::ConeRadialY,
         Self::ConeRadialZ,
@@ -186,6 +189,7 @@ impl Posed {
             | Self::AxisRadialY
             | Self::AxisRadialZ
             | Self::AxisOffset
+            | Self::SphereOffset
             | Self::ConeRadialX
             | Self::ConeRadialY
             | Self::ConeRadialZ
@@ -294,6 +298,9 @@ pub(super) fn number<T: Real>(op: SymOp, payload: u64, x: &[T]) -> Option<T> {
             (Posed::AxisRadialY, _) => foot(x).radial[1],
             (Posed::AxisRadialZ, _) => foot(x).radial[2],
             (Posed::AxisOffset, _) => foot(x).offset,
+            (Posed::SphereOffset, _) => {
+                T::sphere_offset([x[0], x[1], x[2]], [x[3], x[4], x[5]], x[6])
+            }
             (Posed::ConeRadialX, _) => cone_foot(x).radial[0],
             (Posed::ConeRadialY, _) => cone_foot(x).radial[1],
             (Posed::ConeRadialZ, _) => cone_foot(x).radial[2],
@@ -804,6 +811,16 @@ impl<T: Real> Sym<T> {
         (
             read(Posed::SlopeSin, plain.0, values.0),
             read(Posed::SlopeCos, plain.1, values.1),
+        )
+    }
+
+    /// [`Real::sphere_offset`], a posed reading.
+    pub(super) fn posed_sphere_offset(at: [Self; 3], o: [Self; 3], r: Self) -> Self {
+        let plain = crate::real::plain_sphere_offset(at, o, r);
+        Self::reading(
+            Posed::SphereOffset,
+            plain,
+            &[at[0], at[1], at[2], o[0], o[1], o[2], r],
         )
     }
 
