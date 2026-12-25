@@ -8712,8 +8712,8 @@ impl FidelityLegs {
 /// Check 4's envelope on a periodic chart, one running sum per
 /// [`EnvelopeTerm`] and how the two channel fidelities combine; the
 /// certified bound is [`EnvelopeTerms::total`]. A closed form's terms are
-/// readings and a net's are computed from its hull's bounds; each sum
-/// records which it holds ([`Held`]). Beside them, the row's placement
+/// formed at `T` and a net's are computed from its hull's `f64` bounds;
+/// each sum records whether one of those went in ([`Held`]). Beside them, the row's placement
 /// pair ([`past_half_a_period`]), a measured offset and no bound
 /// ([`envelope_verdict`]).
 #[derive(Clone, Copy)]
@@ -10067,9 +10067,10 @@ fn run_focal_section_checks<T: Decide>(
     // The 3-D envelope cannot see a whole period of either channel, so
     // the row's placement is its own pair of terms (`placement_terms`).
     let placement = placement_terms(pcurve, ImageName::Derived, (t0, t1), carrier, surface, band)?;
-    // A closed form of the image's fields, the chart's data and the
-    // carrier, each at `T`: no `f64` bound is in it.
-    let envelope = Held::read(
+    // A bound formed at `T`: a closed form whose cone arm is the image's
+    // height reach over its chart box, and whose placement terms are metered
+    // by the chart's sup arms over that box.
+    let envelope = Held::bound_read(
         focal_section_envelope(&image, carrier, surface, v_sup, (t0, t1))
             + placement.0
             + placement.1,
@@ -10774,9 +10775,10 @@ fn run_spiric_checks_as<T: Decide>(
     // so the row's placement is its own pair of terms
     // (`placement_terms`); the cap's plane has none to read.
     let placement = placement_terms(pcurve, ImageName::Derived, (t0, t1), carrier, surface, band)?;
-    // A closed form of the chart torus and the carrier, its arm a cover's
-    // radius computed from them at `T`: no `f64` bound is in it.
-    let envelope = Held::read(envelope + placement.0 + placement.1);
+    // A bound formed at `T`: a closed form whose wall arm is the lever of the
+    // chart torus's extent ball, and whose placement terms are metered by the
+    // chart's sup arms.
+    let envelope = Held::bound_read(envelope + placement.0 + placement.1);
     let sampled = || largest_sampled_miss(pcurve, (t0, t1), carrier, surface, band);
     let envelope = envelope_verdict(envelope, (placement, sampled), band, || {
         placement_named(placement, band)
@@ -11798,9 +11800,10 @@ fn run_iso_arc_checks<T: Decide>(
         slack_span,
         band,
     )?;
-    // The hull is of a control net held at `T`, and each slack a reading of
-    // the chart's: no `f64` bound is in the envelope.
-    let envelope = hull_verdict(Held::read(envelope), (T::zero(), T::zero()), band)?;
+    // A bound formed at `T`: the hull of a control net held there, and the
+    // slacks, each metered by the wall's stretch
+    // ([`geom::NurbsSurface::stretch_sup`]), an upper bound over the chart.
+    let envelope = hull_verdict(Held::bound_read(envelope), (T::zero(), T::zero()), band)?;
 
     Ok(PcurveVerdict::closed(
         CERT_SAMPLES,
@@ -12282,9 +12285,10 @@ fn run_iso_checks<T: Decide>(
 
     // ---- Check 4: the control-difference hull envelope, by class. ----
     let envelope = iso_envelope(payload, (line, at0, rate), (t0, t1), carrier, band)?;
-    // The hull is of a control net held at `T`, and each slack a reading of
-    // the chart's: no `f64` bound is in the envelope.
-    let envelope = hull_verdict(Held::read(envelope), (T::zero(), T::zero()), band)?;
+    // A bound formed at `T`: the hull of a control net held there, and the
+    // slacks, each metered by the wall's stretch
+    // ([`geom::NurbsSurface::stretch_sup`]), an upper bound over the chart.
+    let envelope = hull_verdict(Held::bound_read(envelope), (T::zero(), T::zero()), band)?;
 
     Ok(PcurveVerdict::closed(
         CERT_SAMPLES,
