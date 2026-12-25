@@ -169,10 +169,10 @@ mod leaning_extrude;
 mod leaving;
 #[path = "leaving_review.rs"]
 mod leaving_review;
-#[path = "loft_match_places.rs"]
-mod loft_match_places;
 #[path = "lists_keep_their_entries.rs"]
 mod lists_keep_their_entries;
+#[path = "loft_match_places.rs"]
+mod loft_match_places;
 #[path = "mate_door_and_badge.rs"]
 mod mate_door_and_badge;
 #[path = "mate_kinds.rs"]

@@ -3813,7 +3813,13 @@ mod loft_match {
     fn five_struts_reopened() -> Driver {
         let (mut driver, _) = picking(&[rectangle(0.04, 0.03), rectangle(0.02, 0.02)]);
         click(&mut driver, "Match points");
-        for [x, y] in [[-1.0, -1.0], [0.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]] {
+        for [x, y] in [
+            [-1.0, -1.0],
+            [0.0, -1.0],
+            [1.0, -1.0],
+            [1.0, 1.0],
+            [-1.0, 1.0],
+        ] {
             point(&mut driver, [0.02 * x, 0.015 * y], 0.0);
             point(&mut driver, [0.01 * x, 0.01 * y], UP);
         }
@@ -3994,13 +4000,11 @@ mod loft_match {
             section: 1,
         };
         let node = loft(&driver);
-        driver
-            .app
-            .perform_batch(vec![SessionOp::SetSlotExpression {
-                node,
-                slot,
-                text: "0.2 + 0.3".to_owned(),
-            }]);
+        driver.app.perform_batch(vec![SessionOp::SetSlotExpression {
+            node,
+            slot,
+            text: "0.2 + 0.3".to_owned(),
+        }]);
         driver.settle().expect("settles");
         let reads = |driver: &Driver| {
             let doc = driver.session().doc();
