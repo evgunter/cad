@@ -16,7 +16,7 @@
 //! describes what its op acts on. A document-editing offer is read off
 //! a landed run only through a [`Ran`], which only [`Current`] hands
 //! out, and only while that run is the committed document's
-//! ([`crate::session::DocSession::current`]); words answer the failure
+//! ([`crate::session::DocSession::whole_run`]); words answer the failure
 //! and are read off any run ([`node_words`]); a refusal's acts answer
 //! the batch that was refused; re-evaluating is always current. No
 //! offer carries a generation to its door: each door keeps its own
@@ -39,7 +39,7 @@ use pncad::document::{
 };
 use pncad::workspace::WorkspaceError;
 
-use crate::generation::{Settled, Waits};
+use crate::nodes::{Settled, Waits};
 use crate::parts::Standing;
 use crate::session::{AnywayChoice, Current, HeadChoice, Refusal, SaveChoice, SessionOp};
 
