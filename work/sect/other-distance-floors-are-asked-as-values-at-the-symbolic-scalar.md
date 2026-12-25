@@ -4,7 +4,7 @@ kind: issue
 title: Other distance floors, asked only whether they clear, are decided as values and can ask the symbolic tier for a proof
 status: open
 opened: 2026-12-25
-priority: P3
+priority: P1
 cost: M
 refs: [other-hull-bounds-still-ask-the-symbolic-tier-to-mark-a-zero]
 ---
@@ -18,7 +18,8 @@ test, which expands the floor's maxima, minima and roots into a normal form
 to show that it is zero, and the caller asked only whether it is positive.
 In `region.rs` one such question took 33 s, and another was still running
 minutes later when it was stopped.
-`region::decided_as` decides it as a bound (`Margin::hull_bound`).
+`region.rs` now decides its three as bounds (`Margin::hull_bound`):
+`past_twice_the_band`, `one_side_along` and `Places::passes`.
 
 **These ask the same kind of question at the caller's scalar, as a value:**
 
@@ -30,15 +31,25 @@ minutes later when it was stopped.
   another;
 - `ReachRead::FoldBinds` (`crates/geom-brep/src/reach.rs:225`), which asks
   only whether a difference of two lengths is positive;
-- `region::one_side_along` (`crates/topo/src/region.rs`), which reads an
-  edge's offsets from a leg and gives up on a zero;
 - `validate::definitely_positive` (`crates/topo/src/validate.rs:525`), the
   door through which `depth_gap.rs` and others ask for a positive alone.
 
-**None was timed**, and no slow row is known to be theirs. Each has to be
-read before it moves: over a box, a floor that only the normal form's
-enclosure could sign becomes undecided, and `holds_points` takes anything
-not positive as held, so there it could change an answer.
+**Two were timed, by the review of PR 11078**, at zero width in a debug
+build (the probes are on branch `sect/review-11078`, at `3ac13bbd02`):
+
+| site | as a value | as a bound |
+|---|---|---|
+| `spans_apart`: `curve_pair::meet` on two crossing arcs, in a frame that two angle parameters turn | 100.6 s | 35.4 s |
+| `spans_apart`, one gap | 18 to 36 s | 20 to 30 µs |
+| `holds_points`, one vertex | 0.2 to 0.8 s | under 0.3 ms |
+
+So `spans_apart` runs away as `region.rs` did. The other 35 s of the two
+arcs were not traced. The other sites were not timed, and no slow row is
+known to be theirs.
+
+Each has to be read before it moves: over a box, a floor that only the normal
+form's enclosure could sign becomes undecided, and `holds_points` takes
+anything not positive as held, so there it could change an answer.
 
 Closes when each is read, and is decided as a bound or says at its site why
 it asks.

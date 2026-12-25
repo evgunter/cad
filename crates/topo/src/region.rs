@@ -742,6 +742,10 @@ pub(crate) fn uncovered<T: Decide>(edge: &RegionEdge<T>) -> RegionEdge<T> {
 /// leg, so either answer is true. At `Interval` each cut is an enclosure,
 /// and the offset is read over all of it, so the stretch is taken from
 /// outside.
+///
+/// An offset is exact, so it bounds itself, and a zero of it says nothing
+/// here: it is decided as a bound ([`Margin::hull_bound`]), and at `Sym` no
+/// proof of the zero is asked.
 fn one_side_along<N: geom_core::Names, T: Decide>(
     offset: [T; 2],
     place: [T; 2],
@@ -753,9 +757,10 @@ fn one_side_along<N: geom_core::Names, T: Decide>(
     // length the reading allows past each end of the leg
     let past = T::from_f64(band.escalate());
     let far = end.unwrap_or(place[0].max(place[1])) + past;
+    let side = |offset| decide(row, Margin::of(offset).hull_bound(), band);
     let one_side = |[a, b]: [T; 2]| {
-        let first = decide(row, Margin::of(a), band)?;
-        Ok::<_, N::Escalation>(first != Sign::Zero && decide(row, Margin::of(b), band)? == first)
+        let first = side(a)?;
+        Ok::<_, N::Escalation>(first != Sign::Zero && side(b)? == first)
     };
     // The offset where the edge is at `place`, or at its end nearer there.
     let at = |s: T| {
@@ -786,21 +791,6 @@ fn decided_clear(clear: impl FnOnce() -> bool) -> bool {
     clear
 }
 
-/// Whether `bound`, how far one thing stands from another, is decided to be
-/// `sign` on `row`, an undecided reading superseded ([`decided_clear`]).
-///
-/// `bound` holds on the side that `sign` says: from below for
-/// [`Sign::Positive`], from above for [`Sign::Zero`]. It is read as a bound
-/// ([`Margin::hull_bound`]), so at `Sym` no reading of it asks for a proof.
-/// One that does not say `sign` costs the crossing it would have saved and
-/// no more, where the proof of a floor's zero expands a hull's maxima and
-/// roots, to show only that the floor says nothing.
-fn decided_as<N: geom_core::Names, V: Decide>(bound: V, sign: Sign, row: N, band: Band) -> bool {
-    decided_clear(
-        || matches!(decide(row, Margin::of(bound).hull_bound(), band), Ok(read) if read == sign),
-    )
-}
-
 /// **Whether an edge `apart` metres or farther from a leg is decided clear of
 /// it**: past twice the band. The distance is the margin, and the band is
 /// padded by its own top ([`Band::padded`]), so the margin scales with the
@@ -825,11 +815,18 @@ fn decided_as<N: geom_core::Names, V: Decide>(bound: V, sign: Sign, row: N, band
 /// the face can be cleared of a leg that crosses its foot, and the side read
 /// is wrong
 /// (`work/inside/the-solid-doors-take-a-band-beside-the-tolerance-it-comes-from.md`).
+///
+/// **`apart` bounds the distance from below**, and its positive sign alone is
+/// used, so it is decided as a bound ([`Margin::hull_bound`]): at `Sym` no
+/// reading of it asks for a proof. A floor that reads zero says nothing, and
+/// costs the crossing it would have saved and no more, where the proof of
+/// that zero expands a hull's maxima and roots to show only that.
 fn past_twice_the_band<N: geom_core::Names, V: Decide>(apart: V, row: N, band: Band) -> bool {
     let Ok(padded) = band.padded(band.escalate()) else {
         return false;
     };
-    decided_as(apart, Sign::Positive, row, padded)
+    let apart = Margin::of(apart).hull_bound();
+    decided_clear(|| matches!(decide(row, apart, padded), Ok(Sign::Positive)))
 }
 
 /// **Whether a point, every point within `reach` of it alike, is decided
@@ -1969,6 +1966,12 @@ impl<T: Decide> Places<T> {
     /// **Whether the whole circle or line is decided to pass `y`**, on the
     /// row `at`: `y` is within the band's zero of it. `false` where that is
     /// not decided.
+    ///
+    /// The distance is exact, so it bounds itself, and it is decided as a
+    /// bound ([`Margin::hull_bound`]): its `Zero` is its own enclosure's,
+    /// within the band's zero over the whole box, and at `Sym` no proof is
+    /// asked that it vanishes. Undecided, the joined path is not taken, and
+    /// the next one is read.
     fn passes<N: geom_core::Names>(&self, y: Point3<T>, at: N, band: Band) -> bool {
         let off = match self {
             Self::Round(circle) => {
@@ -1978,7 +1981,8 @@ impl<T: Decide> Places<T> {
             }
             Self::Line(line) => line.distance(y),
         };
-        decided_as(off, Sign::Zero, at, band)
+        let off = Margin::of(off).hull_bound();
+        decided_clear(|| matches!(decide(at, off, band), Ok(Sign::Zero)))
     }
 
     /// **How far the region `cover` stands from the leg along this course**,
@@ -2648,14 +2652,15 @@ mod tests {
 
     /// **A clearance builds no normal form at a symbolic scalar**, whatever
     /// it reads: a parallel and a ruling of a cylinder whose radius and
-    /// station are parameters, beside circles and splines that lie on the
-    /// leg, in the band, and clear of it, and the point a joined path asks
+    /// station are parameters, beside circles, splines and rulings that lie on
+    /// the leg, in the band, and clear of it, and the point a joined path asks
     /// its parallel for. Each answers as at `f64`. What a cover's distance
     /// costs to prove zero grows with the cover, and the answer is a crossing
     /// spared at most.
     ///
-    /// Mutant: the clearance decided as a value, whose zeros and undecided
-    /// readings each ask the identity test.
+    /// Mutants, each red alone: the cover's clearance, a ruling's side of the
+    /// leg, and a joined path's point, decided as a value, whose zeros and
+    /// undecided readings each ask the identity test.
     #[test]
     fn a_clearance_builds_no_normal_form_at_a_symbolic_scalar() {
         use geom_core::sym::{ParamSymbol, SymBudget, profile, with_session};
@@ -2702,6 +2707,9 @@ mod tests {
                     geom_core::Size::fixture(radius),
                     aside,
                 );
+                // Beside the ruling, as far as the rim is over the parallel.
+                let beside = Point3::new(radius, c(k * b().escalate()), z);
+                let ruling = geom::Curve3::line(beside, geom_core::UnitVec3::exact_z());
                 // Tangent to the rim at its middle.
                 let spline = geom::Curve3::Nurbs(std::sync::Arc::new(
                     geom::NurbsCurve3::new(
@@ -2716,6 +2724,7 @@ mod tests {
                 for (what, edge) in [
                     ("rim", on(rim, (-0.5, 0.5))),
                     ("spline", on(spline, (0.0, 1.0))),
+                    ("ruling", on(ruling, (-1.0, 2.0))),
                 ] {
                     let round = leg_of(round).clear_of(&edge, AT, b());
                     answers.push((what, k, round));
@@ -2734,7 +2743,7 @@ mod tests {
 
         let plain = asked(1.25_f64, 0.5);
         for clear in [true, false] {
-            for what in ["rim", "spline", "passes"] {
+            for what in ["rim", "spline", "ruling", "passes"] {
                 let mut of = plain.iter().filter(|(of, ..)| *of == what);
                 assert!(of.any(|(.., got)| *got == clear), "{what}: none is {clear}");
             }

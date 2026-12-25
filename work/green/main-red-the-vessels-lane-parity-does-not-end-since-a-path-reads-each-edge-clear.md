@@ -43,8 +43,8 @@ By PR 11078. The clearance is a floor on a distance, clamped at zero, and
 was decided as a value: where it read 0, which says nothing, the symbolic
 tier was asked to prove the zero, through the normal form of a hull's maxima
 and roots. A few such questions did not end; the rest took microseconds.
-`region::decided_as` decides it as a bound (`Margin::hull_bound`), which asks
-for no proof, and `a_clearance_builds_no_normal_form_at_a_symbolic_scalar`
+`region::past_twice_the_band` decides it as a bound (`Margin::hull_bound`),
+which asks for no proof, and `a_clearance_builds_no_normal_form_at_a_symbolic_scalar`
 (`topo`, fast) holds that no normal form is walked. The timings are in the
 PR. The same kind of question elsewhere is
 `other-distance-floors-are-asked-as-values-at-the-symbolic-scalar`.

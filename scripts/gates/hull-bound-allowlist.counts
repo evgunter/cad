@@ -19,10 +19,14 @@ crates/geom-brep/src/contact.rs 5
 # reach.rs: a `Levered` its caller made with `first_hull_bound`, at the
 # lever; the bound is the caller's, registered there.
 crates/geom-brep/src/reach.rs 1
-# region.rs, a clearance that only ever spares a path a crossing:
-#   an edge apart from a leg: the least distance of the edge's cover, or of
-#     its whole circle, from the leg, so bounded from below; a positive sign
-#     past twice the band. A zero says nothing.
-#   a parallel through a point placed: the point's distance from the whole
-#     circle, a stretch of one point; a zero.
-crates/topo/src/region.rs 1
+# region.rs, each only ever sparing a path a crossing, or offering one path
+# before the next:
+#   an edge apart from a leg (`past_twice_the_band`): the least distance of
+#     the edge's cover, or of its whole circle, from the leg, so bounded from
+#     below; a positive sign past twice the band. A zero says nothing.
+#   an edge's side of a ruling (`one_side_along`): its offset from the
+#     ruling's plane at one place, exact; a definite sign, the same at two
+#     places. A zero says nothing.
+#   a point on a whole circle or line (`Places::passes`): its distance from
+#     it, exact; a zero, which its own enclosure shows is within the band.
+crates/topo/src/region.rs 3

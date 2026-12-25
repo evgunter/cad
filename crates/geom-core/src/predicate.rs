@@ -1321,10 +1321,11 @@ impl Allowance {
     }
 }
 
-/// **The mark of a margin whose reading is a bound over a stretch**, and
-/// not a quantity a construction makes: an end of the hull of a form's
-/// coefficients, that no point of the stretch passes
-/// ([`Margin::hull_bound`]).
+/// **The mark of a margin decided as a bound, by no proof**
+/// ([`Margin::hull_bound`]). Its reading is an end of a hull that no point of
+/// the stretch passes, such as the hull of a form's coefficients, and not a
+/// quantity a construction makes. An exact value may be marked too, where
+/// the proof of its zero is not wanted: it bounds itself, on both sides.
 #[derive(Debug, Clone, Copy)]
 pub struct HullBound(());
 
@@ -1840,7 +1841,8 @@ impl<T: crate::real::Real> Margin<T> {
     /// first-order enclosure and by no proof.
     ///
     /// **What the caller owes**: that the reading is a bound of its form
-    /// over the whole stretch, on the side its verdict uses. The mark
+    /// over the whole stretch, on the side its verdict uses. An exact
+    /// value is one on both sides. The mark
     /// gives up the proof of a `Zero` and the contradiction instrument's
     /// question, so its sites are a list
     /// (`scripts/gates/hull-bound-allowlist.sh`).
