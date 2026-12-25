@@ -602,3 +602,8 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 
 - **PR 11182 merged** (1af34a5644a), ahead of the nightly of 12-26: a test build checks a held reading once, and not at every ask. `every_reachable_crossing_pose_…` takes 413 s on the lane's machine, where it was stopped at 4,800 s before; it took 216 s there before PR 10503. Merged on the hosted run; the lane's own fast sets of topo and sweep had not ended.
 - **PR 11030**'s lane is told to time its slow row on a merge with this main.
+
+2026-12-25, 18:29Z
+
+- **The one-sided door comes in two PRs**: first the door with every `one_sided` site, then `first_road` and its callers. One site alone turns to `answers`, `walk_kept`'s reach. Owed before the first freezes: a draw at `edge_gap::start`, the leaves on documents, the audit table as it stands now. Then one full review.
+- Its search found `census.rs`'s `wall_comes_back`, where an undecided reading comes back as an answer with nothing on the record: a P1 row, by reading; a draw follows.
