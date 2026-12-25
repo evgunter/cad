@@ -2,10 +2,11 @@
 id: a-lofts-walls-meeting-at-a-vertex-a-leaning-cut-makes-on-a-section-refuse-departure
 kind: issue
 title: Walls of a three-section loft that share only a vertex refuse Departure where a leaning cut meets the middle section
-status: open
+status: dispatched
 opened: 2026-12-25
 priority: P1
 cost: M
+branch: embedsmooth/loft-vertex
 ---
 
 ## Finding
