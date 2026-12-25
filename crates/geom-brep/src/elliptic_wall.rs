@@ -154,11 +154,14 @@ pub enum PlaneEllipticSection<T: Real> {
 /// wall's chart angle, with `A` and `B` the wall's own semi-axes carried
 /// along its rulings into the plane: conjugate, and turned by
 /// `θ = ½·atan2(2A·B, |A|² − |B|²)` onto the principal pair
-/// `A·cos θ + B·sin θ` and `B·cos θ − A·sin θ`. Where the section is nearly
-/// round `θ` means little, and any `θ` gives the same curve to the pair's
-/// own rounding, since turning a conjugate pair only moves the parameter;
-/// at an enclosure scalar its width there widens the ellipse's, whose
-/// certificate then refuses.
+/// `A·cos θ + B·sin θ` and `B·cos θ − A·sin θ`. Whether the section is
+/// round is read before `θ` is, off the semi-axes' sum and difference
+/// alone, and a round one takes its frame along `A`: its `θ` is the angle
+/// of a zero vector, which an enclosure scalar cannot read. Where the
+/// section is nearly round `θ` means little, and any `θ` gives the same
+/// curve to the pair's own rounding, since turning a conjugate pair only
+/// moves the parameter; at an enclosure scalar its width there widens the
+/// ellipse's, whose certificate then refuses.
 ///
 /// # Errors
 ///
@@ -253,31 +256,41 @@ pub(crate) fn plane_elliptic_classified<T: Decide>(
     );
     let two = T::from_f64(2.0);
     let (aa, bb) = (semi_a.norm_squared(), semi_b.norm_squared());
-    // `|θ| ≤ π/4`: the principal pair nearest the wall's own.
-    let apart = aa - bb;
-    // copysign-mint: asked — the lesser of the two turns to the principal pair
-    // atan2: turn — twice the first principal direction's angle from `semi_a`
-    let theta = (two * semi_a.dot(semi_b) * apart.unit_sign()).atan2(apart.abs()) / two;
-    let (sin, cos) = theta.sin_cos();
-    let first = semi_a * cos + semi_b * sin;
-    let second = semi_b * cos - semi_a * sin;
-    let (x, y) = (first.norm(), second.norm());
-    let round = closed_form_shown(SectionPoseRead::PlaneEllipticRound, Margin::of(x - y), band)
-        .map_err(SectionError::undecided)?;
-    let seat = section_frame(centre, n, first);
+    let (apart, skew) = (aa - bb, two * semi_a.dot(semi_b));
+    // The section's semi-axes `x ≥ y` by their sum and their difference,
+    // `(x ± y)² = |A|² + |B|² ± 2|A × B|`, the difference off
+    // `x² − y² = √((|A|² − |B|²)² + (2A·B)²)`: neither asks a direction,
+    // which a round section has none of.
+    let sum = (aa + bb + two * semi_a.cross(semi_b).norm()).sqrt();
+    let difference = (apart.powi(2) + skew.powi(2)).sqrt() / sum;
+    let round = closed_form_shown(
+        SectionPoseRead::PlaneEllipticRound,
+        Margin::of(difference),
+        band,
+    )
+    .map_err(SectionError::undecided)?;
     let section = match round {
         Some(margin) => PlaneEllipticSection::Circle(geom_core::scalar_map::resting_on(
             &Curve3::Circle(geom::Circle::new(
-                seat,
-                section_size((x + y) / two, "nearly round section's radius")?,
+                section_frame(centre, n, semi_a),
+                section_size(sum / two, "nearly round section's radius")?,
             )),
             margin,
         )),
-        None => PlaneEllipticSection::Ellipse(Curve3::Ellipse(geom::Ellipse::new(
-            seat,
-            section_size(x, "elliptic section's first semi-axis")?,
-            section_size(y, "elliptic section's second semi-axis")?,
-        ))),
+        None => {
+            // `|θ| ≤ π/4`: the principal pair nearest the wall's own.
+            // copysign-mint: asked — the lesser of the two turns to the principal pair
+            // atan2: turn — twice the first principal direction's angle from `semi_a`
+            let theta = (skew * apart.unit_sign()).atan2(apart.abs()) / two;
+            let (sin, cos) = theta.sin_cos();
+            let first = semi_a * cos + semi_b * sin;
+            let second = semi_b * cos - semi_a * sin;
+            PlaneEllipticSection::Ellipse(Curve3::Ellipse(geom::Ellipse::new(
+                section_frame(centre, n, first),
+                section_size(first.norm(), "elliptic section's first semi-axis")?,
+                section_size(second.norm(), "elliptic section's second semi-axis")?,
+            )))
+        }
     };
     Ok((section, None))
 }
