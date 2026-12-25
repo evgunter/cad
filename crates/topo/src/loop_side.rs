@@ -16,7 +16,7 @@
 //!   cross: the operation's division (a cut, a chord run) is the
 //!   premise, so every vertex that places reads the loop alike and a
 //!   touch switches no side. [`side_of_an_uncrossed_ring`]
-//!   takes the first vertex that places, and asks the edges where none does.
+//!   asks every vertex, and the edges where none places.
 //!
 //! Ordering two loops already known nested (the inner of a concentric
 //! pair, a hole whose outline is disjoint from it by proof) is not
@@ -28,8 +28,10 @@
 //! [`VertexPlaced`] both readings climb; [`sided`] is that rung for a
 //! reading that takes no boundary for an answer.
 
-use geom_core::Indeterminate;
+use geom_core::k_stats::{AttemptEnd, Ended, read_in_turn};
 use geom_core::ladder::{self, Aborts, Climb, Disagree, Refusal, Rung};
+
+use geom_core::{Indeterminate, Sign};
 
 use crate::entity::VertexKey;
 
@@ -165,6 +167,14 @@ pub(crate) fn inside_at_every_vertex<B, E>(
     }
 }
 
+geom_core::decisions! {
+    /// What the points of a ring say of it ([`side_of_an_uncrossed_ring`]).
+    pub enum RingSideRead {
+        /// Which piece of a divided face the ring stands in.
+        Stands,
+    }
+}
+
 /// What the points of a ring said ([`side_of_an_uncrossed_ring`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum RingSaid<E> {
@@ -172,9 +182,11 @@ pub(crate) enum RingSaid<E> {
     Side(bool),
     /// Every point asked lies on the division.
     OnDivision,
+    /// Two vertices say two sides: the division crosses the ring.
+    Crossed,
     /// Two middles say two sides.
     Apart,
-    /// No point placed it, and this is the reading left open.
+    /// No point placed it, and this is the first reading left open.
     Open(E),
     /// A refusal of the whole question.
     Refused(E),
@@ -182,11 +194,9 @@ pub(crate) enum RingSaid<E> {
 
 /// **The side of a ring that the operation's division does not cross**, the
 /// one home of "which piece does this ring stand in": `place` gives one
-/// point's rung, and the ring is read
-///
-/// 1. at its `vertices`, up to the first that decides;
-/// 2. where none does, at its `middles`, a point inside each edge that
-///    stands for it.
+/// point's rung, and the ring is read at its `vertices`, and where none of
+/// them says anything at its `middles`, a point inside each edge that stands
+/// for it.
 ///
 /// The premise is the caller's: its own division (the cut that made the
 /// region, the chord run it joined) did not cross the ring, so the ring
@@ -194,69 +204,107 @@ pub(crate) enum RingSaid<E> {
 /// point speaks for all of it. It may touch the division, a vertex at a
 /// pinch or a whole edge along it, and such a point passes.
 ///
-/// So a vertex left open is passed over where a later point decides
-/// ([`ladder::Answering::Any`]'s rule). **Every middle is asked, and they must
-/// agree**: a middle may stand for an edge that the ring only waits for,
-/// and two of those can lie on two sides. A disagreement is a refusal of
-/// its own, so a middle left open beside one that decides is passed over
-/// only where it is in band at every member ([`Indeterminate::in_band`]),
-/// for over a box a member could read any other on the other side.
-/// `refusal` is how one refused reading stands.
+/// **Every vertex is asked, and they must agree**, so no answer hangs on the
+/// vertex a walk starts at. Two that part contradict the premise, a fault at
+/// every member, so a vertex left open is passed over beside one that
+/// decides. **The middles must agree too, and there it is no fault**: a
+/// middle may stand for an edge that the ring only waits for, and two of
+/// those can lie on two sides. A member may refuse for that, so a middle left
+/// open is passed over beside one that decides only where it is in band at
+/// every member ([`Indeterminate::in_band`]).
+///
+/// The record holds the answer once, under **`RingSideRead::Stands`**
+/// ([`read_in_turn`]): which point gave it is no part of the question.
+/// `margin` is the margin of a refused reading, where it has one.
 pub(crate) fn side_of_an_uncrossed_ring<P, E>(
     vertices: impl IntoIterator<Item = P>,
     middles: impl FnOnce() -> Vec<P>,
     place: impl Fn(P) -> Rung<Result<bool, E>, E>,
-    refusal: impl Fn(&E) -> Option<Indeterminate>,
+    margin: impl Fn(&E) -> Option<Indeterminate>,
 ) -> RingSaid<E> {
-    enum Stop<E> {
-        Open(E),
-        Refused(E),
+    enum Asked<V, M> {
+        Vertices(V),
+        Middles(M),
     }
-    let decided = core::cell::Cell::new(false);
-    let vertices = vertices
-        .into_iter()
-        .take_while(|_| !decided.get())
-        .map(|p| (p, false));
-    let middles = core::iter::once_with(|| if decided.get() { Vec::new() } else { middles() })
-        .flatten()
-        .map(|p| (p, true));
-    let read = |(p, middle): (P, bool)| match place(p) {
-        Rung::Answers(side) => {
-            decided.set(decided.get() || !middle);
-            Rung::Answers(side.map_err(Stop::Refused))
-        }
-        Rung::Aborts(side) => Rung::Aborts(side.map_err(Stop::Refused)),
-        Rung::Passes => Rung::Passes,
-        Rung::InBand(e) if !middle || refusal(&e).is_some_and(|d| d.in_band()) => {
-            Rung::InBand(Stop::Open(e))
-        }
-        Rung::Blocked(e) if !middle => Rung::Blocked(Stop::Open(e)),
-        Rung::Unsettled(e) if !middle => Rung::Unsettled(Stop::Open(e)),
-        Rung::Capped(e) if !middle => Rung::Capped(Stop::Open(e)),
-        Rung::InBand(e) | Rung::Blocked(e) | Rung::Unsettled(e) | Rung::Capped(e) => {
-            Rung::Aborts(Err(Stop::Open(e)))
-        }
-    };
-    let agree = |a: &Result<bool, Stop<E>>, b: &Result<bool, Stop<E>>| match (a, b) {
-        (Ok(a), Ok(b)) => a == b,
-        _ => false,
-    };
-    // any-climb: pin — a_planar_ring_vertex_escalating_hands_re_homing_to_the_next
-    match ladder::climb_agreeing(vertices.chain(middles), read, agree) {
-        Ok(Climb::Answered {
-            answer: Ok(side), ..
-        }) => RingSaid::Side(side),
-        Ok(
-            Climb::Answered {
-                answer: Err(stop), ..
-            }
-            | Climb::Undecided(stop),
-        ) => match stop {
-            Stop::Open(e) => RingSaid::Open(e),
-            Stop::Refused(e) => RingSaid::Refused(e),
+    // `Err` is a reading left open that ends the attempt.
+    type Said<E> = Result<bool, Result<E, RingSaid<E>>>;
+    let agree = |a: &Said<E>, b: &Said<E>| matches!((a, b), (Ok(a), Ok(b)) if a == b);
+    let refused = |e| Err(Err(RingSaid::Refused(e)));
+    let ended = |e: Option<E>| Ended {
+        ending: match &e {
+            None => AttemptEnd::Unread,
+            Some(e) => margin(e).map_or(AttemptEnd::Unsettled, AttemptEnd::Undecided),
         },
-        Ok(Climb::Passed) => RingSaid::OnDivision,
-        Err(_) => RingSaid::Apart,
+        report: e,
+    };
+    let sign = |inside| {
+        if inside {
+            Sign::Positive
+        } else {
+            Sign::Negative
+        }
+    };
+    let said = |read: Result<Climb<Said<E>, E>, Disagree<Said<E>>>, parted| match read {
+        Ok(Climb::Answered { answer, .. }) => match answer {
+            Ok(inside) => Ok(Ok(sign(inside))),
+            Err(Ok(open)) => Ok(Err(ended(Some(open)))),
+            Err(Err(fault)) => Err(fault),
+        },
+        Ok(Climb::Undecided(open)) => Ok(Err(ended(Some(open)))),
+        Ok(Climb::Passed) => Ok(Err(ended(None))),
+        Err(_) => Err(parted),
+    };
+    let read = read_in_turn(
+        RingSideRead::Stands,
+        [Asked::Vertices(vertices), Asked::Middles(middles)],
+        |asked| match asked {
+            Asked::Vertices(points) => {
+                let rung = |p| match place(p) {
+                    Rung::Answers(side) => {
+                        Rung::Answers(side.map_err(|e| Err(RingSaid::Refused(e))))
+                    }
+                    Rung::Aborts(side) => Rung::Aborts(side.or_else(refused)),
+                    Rung::Passes => Rung::Passes,
+                    Rung::InBand(e) => Rung::InBand(e),
+                    Rung::Blocked(e) => Rung::Blocked(e),
+                    Rung::Unsettled(e) => Rung::Unsettled(e),
+                    Rung::Capped(e) => Rung::Capped(e),
+                };
+                // any-climb: pin — a_planar_ring_vertex_escalating_hands_re_homing_to_the_next
+                said(
+                    ladder::climb_agreeing(points, rung, agree),
+                    RingSaid::Crossed,
+                )
+            }
+            Asked::Middles(points) => {
+                let rung = |p| match place(p) {
+                    Rung::Answers(side) => {
+                        Rung::Answers(side.map_err(|e| Err(RingSaid::Refused(e))))
+                    }
+                    Rung::Aborts(side) => Rung::Aborts(side.or_else(refused)),
+                    Rung::Passes => Rung::Passes,
+                    Rung::InBand(e) if margin(&e).is_some_and(|d| d.in_band()) => Rung::InBand(e),
+                    Rung::InBand(e) | Rung::Blocked(e) | Rung::Unsettled(e) | Rung::Capped(e) => {
+                        Rung::Aborts(Err(Ok(e)))
+                    }
+                };
+                // any-climb: pin — a_rings_middles_must_agree_and_are_passed_over_only_in_band
+                said(
+                    ladder::climb_agreeing(points(), rung, agree),
+                    RingSaid::Apart,
+                )
+            }
+        },
+    );
+    match read {
+        Err(fault) => fault,
+        Ok(Ok(sign)) => RingSaid::Side(sign == Sign::Positive),
+        // reader_door: door — the first point left open refuses, where none answers
+        Ok(Err(unanswered)) => unanswered
+            .into_attempts()
+            .into_iter()
+            .find_map(|(_, open)| open)
+            .map_or(RingSaid::OnDivision, RingSaid::Open),
     }
 }
 
@@ -270,8 +318,10 @@ mod tests {
     /// that lies in the band. A vertex left open is passed over either way,
     /// and the middles are asked where no vertex decides, and only there.
     ///
-    /// Red where every open middle is passed over, where one middle is taken
-    /// for the ring, or where a vertex in band ends the reading.
+    /// Two vertices on two sides are a division that crosses the ring.
+    ///
+    /// Red where every open middle is passed over, where one middle or one
+    /// vertex is taken for the ring, or where a vertex in band ends the reading.
     #[test]
     fn a_rings_middles_must_agree_and_are_passed_over_only_in_band() {
         use crate::ring_path::RingPathRead;
@@ -313,6 +363,13 @@ mod tests {
             assert_eq!(said(&[On], &[Side(side), Side(!side)]), RingSaid::Apart);
         }
         assert_eq!(said(&[On], &[On]), RingSaid::OnDivision);
+        for sides in [[Side(true), Side(false)], [Side(false), Side(true)]] {
+            assert_eq!(
+                said(&sides, &[]),
+                RingSaid::Crossed,
+                "a planted wrong vertex"
+            );
+        }
         let read = |diag| said(&[On], &[Left(diag), Side(true)]);
         let past = 1.5 * band.zero();
         let over = |lo, hi| left(Interval::from_bounds(lo, hi), band);

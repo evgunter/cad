@@ -1382,6 +1382,9 @@ fn rehome<T: geom_brep::ScalarLanes>(
         let inside = match side_of_an_uncrossed_ring(points, || middles, side, margin) {
             RingSaid::Side(inside) => inside,
             RingSaid::OnDivision | RingSaid::Apart => return Err(Limit::RingUnplaced.into()),
+            RingSaid::Crossed => {
+                return Err(desync("a fate cut crosses a ring of the face it divides").into());
+            }
             RingSaid::Open(e) => return Err(CutError::Open(Limit::RingUnplaced, e)),
             RingSaid::Refused(e) => return Err(e.into()),
         };

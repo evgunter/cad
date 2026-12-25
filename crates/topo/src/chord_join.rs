@@ -6625,7 +6625,7 @@ fn ring_in_face<T: geom_brep::ScalarLanes>(
     match loop_side::side_of_an_uncrossed_ring(vertices, || middles, read, margin) {
         RingSaid::Side(side) => Ok(Some(side)),
         RingSaid::OnDivision => Ok(None),
-        RingSaid::Apart => Err(invariant(RING_CROSSED)),
+        RingSaid::Crossed | RingSaid::Apart => Err(invariant(RING_CROSSED)),
         RingSaid::Open(e) | RingSaid::Refused(e) => Err(e),
     }
 }
@@ -6738,7 +6738,7 @@ fn ring_side<T: geom_brep::ScalarLanes>(
         RingSaid::Side(true) => Ok(RingSide::In),
         RingSaid::Side(false) => Ok(RingSide::Out),
         RingSaid::OnDivision => Ok(RingSide::OnRun),
-        RingSaid::Apart => Err(JoinError::SectionInvariant {
+        RingSaid::Crossed | RingSaid::Apart => Err(JoinError::SectionInvariant {
             face: body.get_loop(run).ok_or_else(|| corrupt_loop(run))?.face,
             what: RING_CROSSED,
         }),
@@ -6748,7 +6748,7 @@ fn ring_side<T: geom_brep::ScalarLanes>(
 
 /// A ring whose own points stand on two sides of the run that divides its
 /// face.
-const RING_CROSSED: &str = "a ring's edges read on two sides of a run that does not cross it";
+const RING_CROSSED: &str = "a ring's points read on two sides of a run that does not cross it";
 
 /// The middles of `ring`'s edges, each edge once ([`edge_midpoints`]).
 fn ring_middles<T: Decide>(body: &Body<T>, ring: LoopKey) -> Result<Vec<Point3<T>>, JoinError> {
@@ -8497,14 +8497,15 @@ mod pending_ring_tests {
         );
     }
 
-    /// **A ring on a curved face is read at each of its points in the new face
-    /// until one decides** ([`super::ring_in_face`]), on the sheet of the row
-    /// above. A vertex on the sheet's edge says nothing, and one in band of it
-    /// is passed over, whichever is asked first. In band alone it escalates.
+    /// **A ring on a curved face is read at every one of its vertices in the
+    /// new face** ([`super::ring_in_face`]), on the sheet of the row above. A
+    /// vertex on the sheet's edge says nothing, and one in band of it is
+    /// passed over, whichever is asked first. In band alone it escalates. Two
+    /// on two sides are a defect.
     ///
-    /// Red where one point is asked for the ring.
+    /// Red where one vertex is asked for the ring.
     #[test]
-    fn a_ring_on_a_curved_face_is_read_at_each_point_until_one_decides() {
+    fn a_ring_on_a_curved_face_is_read_at_every_vertex_in_the_new_face() {
         let band = Band::linear(tol()).unwrap();
         let fixtures = crate::test_support_fixtures::CylFrame::canonical(1.0);
         let mut body = Body::<f64>::new();
@@ -8542,6 +8543,12 @@ mod pending_ring_tests {
             matches!(alone, Err(JoinError::Escalated { .. })),
             "{alone:?}"
         );
+        for across in [read(0.8, 2.5), read(2.5, 0.8)] {
+            assert!(
+                matches!(across, Err(JoinError::SectionInvariant { what, .. }) if what == super::RING_CROSSED),
+                "{across:?}"
+            );
+        }
     }
 
     /// **A pierce point half a band past the zero band off its carrier is
