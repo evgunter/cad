@@ -709,8 +709,8 @@ mod refusal_side {
     /// strips whose cells all lie on the unit cylinder. The second record
     /// restated as that cylinder holds; with its radius 1.6ε larger,
     /// every cell still reads Zero against the first record and only the
-    /// region reading refuses, in band, naming the face; 20ε larger,
-    /// definite; a plane reads nothing, saying the two are two kinds and
+    /// region reading refuses, naming the face, and 20ε larger the same,
+    /// since a bound shows no cell off; a plane reads nothing, saying the two are two kinds and
     /// offering no tolerance. Red where the region reading is dropped,
     /// reads zero, or where an unread class acts.
     #[test]
@@ -735,15 +735,12 @@ mod refusal_side {
             matches!(in_band.cell, crate::EntityId::Face(_)),
             "{in_band}"
         );
-        let definite = curved(cylinder(o, z, 1.0 + 20.0 * eps())).unwrap_err();
-        println!("curved definite: {definite}");
+        let past = curved(cylinder(o, z, 1.0 + 20.0 * eps())).unwrap_err();
+        println!("curved past the band: {past}");
         assert!(
-            matches!(definite.reading, ClassReading::Definite(_))
-                && matches!(
-                    definite.cell,
-                    crate::EntityId::Vertex(_) | crate::EntityId::Edge(_)
-                ),
-            "a cell measured off it, and not the face's bound: {definite}"
+            matches!(past.reading, ClassReading::InBand(diag) if !diag.in_band())
+                && matches!(past.cell, crate::EntityId::Face(_)),
+            "the bound alone refuses, and shows no cell off: {past}"
         );
         let unread = curved(plane_y(-1.0, -1.0)).unwrap_err();
         println!("two kinds: {unread}");
@@ -759,7 +756,7 @@ mod refusal_side {
             !said.contains("tighten ε") && !said.contains("has no bound"),
             "an unread class offers no tolerance: {said}"
         );
-        let text = said + &in_band.to_string() + &definite.to_string();
+        let text = said + &in_band.to_string() + &past.to_string();
         assert!(
             !text.contains("kernel defect")
                 && !text.contains(geom_core::KERNEL_DEFECT_ENDING)
@@ -901,8 +898,8 @@ mod refusal_side {
     }
 
     /// **Two splines: the face by the nets' gap.** A wall whose edges lie
-    /// on its own net, offered a record `d` off it: held within ε, in band
-    /// past it, and past the band not shown to be on it, the face named:
+    /// on its own net, offered a record `d` off it: held within ε, and
+    /// past it, in the band or beyond, not shown to be on it, the face named:
     /// the gap is the most that the two part, so it never shows them apart.
     /// Red where the nets' gap is dropped, read at the wrong band, or
     /// answered on its far side.
@@ -911,7 +908,7 @@ mod refusal_side {
         for (d, want) in [
             (0.0, "held"),
             (0.99, "held"),
-            (1.01, "in band"),
+            (1.01, "not shown"),
             (10.1, "not shown"),
         ] {
             let (body, wall, kept) = wall_on_nets(0.0, d * eps());
@@ -924,8 +921,8 @@ mod refusal_side {
                     assert!((off(&refusal) - d).abs() < 1e-6, "{refusal}");
                     assert_eq!(refusal.cell, crate::EntityId::Face(wall), "{refusal}");
                     match refusal.reading {
-                        ClassReading::InBand(diag) if diag.in_band() => "in band",
-                        ClassReading::InBand(_) => "not shown",
+                        ClassReading::InBand(diag) if !diag.in_band() => "not shown",
+                        ClassReading::InBand(_) => "in band",
                         ClassReading::Definite(_) => "off",
                         ClassReading::Unread(why) => panic!("{why:?}"),
                     }

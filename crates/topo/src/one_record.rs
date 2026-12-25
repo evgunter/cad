@@ -201,7 +201,7 @@ pub(crate) struct Wearer {
 pub enum ClassReading {
     /// The cell is neither shown on the record nor shown off it: it
     /// stands in the band of it, or its only reading is a bound from above
-    /// that passes the band ([`Indeterminate::in_band`] tells the two
+    /// that is past ε ([`Indeterminate::in_band`] tells the two
     /// apart).
     InBand(Indeterminate),
     /// The cell stands definitely off the record, though every link of
