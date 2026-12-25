@@ -49,6 +49,7 @@ fn corner(
     inside: bool,
     keys: &[EdgeKey],
     lean: f64,
+    exact_planes: bool,
 ) -> Option<Vec<FaceSector<f64, Dir<f64>>>> {
     let n = ring.len();
     let axis = ring.iter().fold(V::zero(), |s, &v| s + v.normalize());
@@ -57,6 +58,9 @@ fn corner(
             let m = ring[k].cross(ring[(k + 1) % n]).normalize();
             (m + r.unit() * (lean * r.u())).normalize()
         })
+        .collect();
+    let bare: Vec<V> = (0..n)
+        .map(|k| ring[k].cross(ring[(k + 1) % n]).normalize())
         .collect();
     let edge = |i: usize| {
         let (a, b) = (normals[(i + n - 1) % n], normals[i]);
@@ -68,7 +72,7 @@ fn corner(
     let mut out = vec![];
     for k in 0..n {
         let (a, b) = (k, (k + 1) % n);
-        let m = normals[k];
+        let m = if exact_planes { bare[k] } else { normals[k] };
         let (m, i, j) = if (m.dot(axis) < 0.0) == inside {
             (m, a, b)
         } else {
@@ -131,7 +135,7 @@ fn astray_against_exact() {
     let keys: Vec<EdgeKey> = (0..8).map(|_| keys.insert(())).collect();
     let mut tally = std::collections::BTreeMap::new();
     let mut shown = 0;
-    for _ in 0..200_000 {
+    for _ in 0..120_000 {
         let lean = eps * (1e6_f64).powf(r.u()) * 0.1;
         let n = 3 + (r.u() * 2.0) as usize;
         let ring_of = |r: &mut Rng, n: usize| -> Vec<V> {
@@ -163,21 +167,22 @@ fn astray_against_exact() {
             b[i] = (on + r.unit() * near).normalize() * l;
         }
         let (ia, ib) = (r.u() < 0.6, r.u() < 0.6);
-        let read = |r: &mut Rng, lean: f64, lean_b: f64| {
+        let read = |r: &mut Rng, lean: f64, lean_b: f64, pl: bool| {
             let (Some(x), Some(y)) = (
-                corner(r, &a, ia, &keys[..n], lean),
-                corner(r, &b, ib, &keys[n..n + 3], lean_b),
+                corner(r, &a, ia, &keys[..n], lean, pl),
+                corner(r, &b, ib, &keys[n..n + 3], lean_b, pl),
             ) else {
                 return None;
             };
             let link = Link::of(Point3::origin(), x.into_iter().chain(y).collect()).ok()?;
             Some(rest::one_material_tangent(&link, band()))
         };
-        let Some(exact) = read(&mut r, 0.0, 0.0) else {
+        let Some(exact) = read(&mut r, 0.0, 0.0, true) else {
             continue;
         };
+        let planes = r.u() < 0.5;
         let lb = if r.u() < 0.5 { 0.0 } else { lean };
-        let Some(got) = read(&mut r, lean, lb) else {
+        let Some(got) = read(&mut r, lean, lb, planes) else {
             continue;
         };
         let kind = |v: &TouchVerdict| match v {
@@ -186,16 +191,17 @@ fn astray_against_exact() {
             TouchVerdict::Unread(_) => "unread",
         };
         let pair = (kind(&exact), kind(&got));
-        *tally.entry(pair).or_insert(0) += 1;
-        if (pair == ("rest", "cross") || pair == ("cross", "rest")) && shown < 6 {
+        let key = (planes, lb > 0.0, pair);
+        *tally.entry(key).or_insert(0) += 1;
+        if (pair == ("rest", "cross") || pair == ("cross", "rest")) && shown < 400 {
             shown += 1;
             println!(
-                "FLIP {pair:?} lean {:.2}eps near {:.2}eps lb {lb:e} in {ia} {ib} a {a:?} b {b:?}",
+                "FLIP {key:?} lean {:.2}eps near {:.2}eps lb {lb:e}",
                 lean / eps,
                 near / eps
             );
         }
     }
-    println!("eps {eps:e}: (exact, read) {tally:?}");
+    println!("eps {eps:e}: (planes exact, both astray, (exact, read)) {tally:?}");
     panic!("report");
 }

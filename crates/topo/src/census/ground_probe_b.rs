@@ -122,7 +122,11 @@ fn crossing_pairs() {
     let (mut read, mut unread, mut over, mut wrong_way, mut worst) = (0, 0, 0, 0, 0.0_f64);
     let mut within = 0;
     let mut bins = [[0usize; 2]; 8];
-    for i in 0..60_000 {
+    for i in 0..(std::env::var("N")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(4000))
+    {
         let far = if i % 3 == 0 { 400.0 } else { 0.3 };
         let q = P::new(r.s() * far, r.s() * far, r.s() * far);
         let n1 = r.unit();
@@ -240,7 +244,12 @@ fn tangent_pairs() {
     let mut r = Rng(seed);
     let (mut read, mut unread, mut wrong, mut worst) = (0, 0, 0, 0.0_f64);
     let mut worst_at = String::new();
-    for i in 0..40_000 {
+    for i in 0..(std::env::var("N")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(4000)
+        / 4)
+    {
         let far = if i % 3 == 0 { 100.0 } else { 0.3 };
         let q = P::new(r.s() * far, r.s() * far, r.s() * far);
         let n = r.unit();
@@ -373,6 +382,29 @@ fn tangent_pairs() {
     }
     println!(
         "eps {eps:e} tangent read {read} unread {unread} wrong {wrong} worst {worst:e} {worst_at}"
+    );
+    panic!("report");
+}
+
+/// A spline seam: both faces one surface.
+#[test]
+fn seam_of_one_surface() {
+    let s = Surface::Cylinder {
+        frame: Frame::new(P::origin(), V::unit_z(), V::unit_x()),
+        radius: Radius::fixture(1.0, Tol::witness()),
+    };
+    let a = P::new(1.0, 0.0, 0.0);
+    let c = poly(vec![a, a + V::unit_z() * 0.5, a + V::unit_z()]);
+    let lever = geom_core::test_support::fixture_lever(1.0);
+    println!(
+        "seam eps: {:?}",
+        along_faces(
+            [&s, &s],
+            &c,
+            a,
+            (0.0, 1.0),
+            (lever, Band::linear(Tol::witness()).unwrap())
+        )
     );
     panic!("report");
 }

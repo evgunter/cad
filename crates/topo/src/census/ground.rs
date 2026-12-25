@@ -217,7 +217,11 @@ fn along_faces<T: Decide>(
             continue;
         };
         let lean = (a + b) * here;
-        let turn = lean * T::from_f64(2.0) / sin;
+        let turn = if crate::link::mutant(9) {
+            lean * T::from_f64(2.0)
+        } else {
+            lean * T::from_f64(2.0) / sin
+        };
         return Some(Grounded {
             dir,
             error: Error::Across { turn, lean },
@@ -247,6 +251,9 @@ fn along_tangency<T: Decide>(
     (t, far): (T, T),
     (extent, band): (Lever<T>, Band),
 ) -> Option<Grounded<T>> {
+    if crate::link::mutant(10) {
+        return None;
+    }
     let m = sheets[0].normal;
     let tilt = m.cross(sheets[1].normal).norm();
     let (half, two) = (T::from_f64(0.5), T::from_f64(2.0));
@@ -285,7 +292,7 @@ fn along_tangency<T: Decide>(
         let holds = if let [Some(x), Some(y)] = turning {
             let third = (x.powi(2) + y.powi(2)) * stretch.powi(3) * half;
             let past = here + strays + tilt * stretch * two + third;
-            structure_ascends(past * two, bulge * run.powi(2) * half)
+            (crate::link::mutant(11) || structure_ascends(past * two, bulge * run.powi(2) * half))
                 && structure_ascends(a.abs() * two, bulge)
                 && structure_ascends(stretch, run * two)
         } else {

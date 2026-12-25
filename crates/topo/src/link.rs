@@ -128,6 +128,17 @@ use crate::live::UncheckedLoop;
 /// passes a normalized direction or a face's outward normal, and a
 /// normal scaled by a length would be a lever spelled as a plane; the
 /// source row states that blind spot.
+/// Review probe b: whether mutant `n` is asked for (`PROBE_MUT`).
+pub(crate) fn mutant(n: u32) -> bool {
+    static ON: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        std::env::var("PROBE_MUT")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(0)
+    }) == n
+}
+
 pub(crate) mod metric {
     use super::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, UnitVec3, Vec3};
     use geom_core::{Decided, Held};
@@ -683,6 +694,11 @@ pub(crate) mod metric {
         d: Held<T>,
         r: Reading<T>,
     ) -> Result<Decided, Refusal<N::Escalation>> {
+        let r = if super::mutant(1) {
+            Reading { drift: None, ..r }
+        } else {
+            r
+        };
         let got = decided_as(name, d, r.band).map_err(Refusal::InBand)?;
         // The two may shrink with the box, so they go in as bounds: a
         // distance that they move into the band was decided, and a smaller
@@ -697,6 +713,9 @@ pub(crate) mod metric {
         };
         let (moved, away) = match got.sign {
             Sign::Zero => {
+                if super::mutant(2) {
+                    return Ok(got);
+                }
                 let Some(drift) = r.drift.map(Held::bound_read) else {
                     return Ok(got);
                 };

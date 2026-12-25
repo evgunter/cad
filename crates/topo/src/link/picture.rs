@@ -328,7 +328,7 @@ impl<T: Decide> Picture<T> for Dir<T> {
         let bounds = [s.wedges.first().map(|w| w.0), s.wedges.last().map(|w| w.1)];
         let own =
             |b: Self| b.edge().is_some() && b.edge().map(|e| e.edge) == self.edge().map(|e| e.edge);
-        if !s.closed && bounds.into_iter().flatten().any(own) {
+        if !super::mutant(7) && !s.closed && bounds.into_iter().flatten().any(own) {
             return Ok(Sign::Zero);
         }
         let rd = self.against_plane(p, s, rd);
@@ -422,8 +422,13 @@ impl<T: Decide> Picture<T> for Dir<T> {
         let alpha = r.cross(ub).dot(m) / d;
         let beta = ua.cross(r).dot(m) / d;
         // The cut lies along the cutting ray, and is known as well as it is.
-        Dir::drawn(a, alpha / a.sum_norm(), b, beta / b.sum_norm())
-            .map(|cut| cut.as_astray_as(self))
+        Dir::drawn(a, alpha / a.sum_norm(), b, beta / b.sum_norm()).map(|cut| {
+            if super::mutant(16) {
+                cut
+            } else {
+                cut.as_astray_as(self)
+            }
+        })
     }
 
     /// The probe on the chord between the two ends' far points from
@@ -444,7 +449,7 @@ impl<T: Decide> Picture<T> for Dir<T> {
 
     fn meet(self, w: Self, (ox, sx): (T, Sign), (oy, sy): (T, Sign)) -> Option<Self> {
         if opposite(sx, sy) {
-            if !self.is_astray() && !w.is_astray() {
+            if super::mutant(13) || !self.is_astray() && !w.is_astray() {
                 return self.meet_to_clear(w, ox, oy);
             }
             // The two ends' offsets are off by their drifts, so the chord's
@@ -473,7 +478,7 @@ impl<T: Decide> Picture<T> for Dir<T> {
     /// and `None` keeps the note ([`Dir::drawn`]). So does an end known
     /// only within an error, whose offset may be none of the true one's.
     fn meet_to_clear(self, w: Self, ox: T, oy: T) -> Option<Self> {
-        if self.is_astray() || w.is_astray() {
+        if !super::mutant(13) && (self.is_astray() || w.is_astray()) {
             return None;
         }
         self.between(w, ox / (ox - oy))
@@ -532,7 +537,10 @@ impl<T: Decide> Picture<T> for Dir<T> {
                     (Some(a), Some(b)) => Some(a.max(b)),
                     (a, b) => a.or(b),
                 };
-                (Distance::of_chord(self, w, side), rd.drifted(drift))
+                (
+                    Distance::of_chord(self, w, side),
+                    rd.drifted(if super::mutant(12) { None } else { drift }),
+                )
             },
         )?;
         match d.sign {

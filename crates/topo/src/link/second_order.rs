@@ -98,7 +98,7 @@ fn second<T: Decide>(
 /// known only within an error is a spline edge's, whose bend is no
 /// evidence (module docs).
 fn known<T: Decide>(dirs: impl IntoIterator<Item = Dir<T>>) -> Result<(), TouchUnread> {
-    if dirs.into_iter().any(|d| d.is_astray()) {
+    if !super::mutant(3) && dirs.into_iter().any(|d| d.is_astray()) {
         return Err(TouchUnread::Curved(CurvedUnread::Unreadable));
     }
     Ok(())
@@ -1239,7 +1239,11 @@ fn kind<T: Decide>(
                     .charged(Distance::departure(Departure::Rise(u), t.outward, l)),
                 None => Reading::plain(rd.band),
             };
-            rd.drifted(off(l.length()))
+            rd.drifted(if super::mutant(6) {
+                None
+            } else {
+                off(l.length())
+            })
         })
     };
     let half = |l: T| l.powi(2) * T::from_f64(0.5);
@@ -1271,7 +1275,7 @@ fn kind<T: Decide>(
                 straight &= matches!(close, Close::Lying | Close::Pinch { straight: true });
                 // The one edge of the two sheets, whose direction is where
                 // this gap is zero.
-                if q.runs_in_a_tangency() {
+                if q.runs_in_a_tangency() && !super::mutant(5) {
                     continue;
                 }
                 match gap(b, None, &off).ok() {
@@ -1307,6 +1311,9 @@ fn kind<T: Decide>(
         (rise(u0 + u1)? - rise(u0)? - rise(u1)?) * T::from_f64(0.5) / (T::one() + u0.dot(u1));
     // `b₁` by both ends' errors, and `1 + cos φ`, which it is read over.
     let off = |l: T| {
+        if super::mutant(14) {
+            return None;
+        }
         let [e0, e1] = ends.map(|(q, _)| q.error_over(l));
         let both = match (e0, e1) {
             (Some(a), Some(b)) => a + b + a * b,

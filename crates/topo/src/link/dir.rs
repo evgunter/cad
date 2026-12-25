@@ -314,7 +314,7 @@ impl<T: Decide> Dir<T> {
 
     /// Whether the two run along one edge, one way ([`EdgeWay`]).
     pub(super) fn same_edge(self, x: Self) -> bool {
-        self.edge.is_some() && self.edge == x.edge
+        !super::mutant(8) && self.edge.is_some() && self.edge == x.edge
     }
 
     /// Whether it is an edge's whose two faces are tangent at the point: the
@@ -353,7 +353,11 @@ impl<T: Decide> Dir<T> {
             let shorter = (self.extent.above().length() / arm).max(T::one());
             let unit = s.weighted(T::one() / self.v.norm());
             Stray {
-                slip: unit.slip * shorter.powi(2),
+                slip: if super::mutant(18) {
+                    unit.slip
+                } else {
+                    unit.slip * shorter.powi(2)
+                },
                 within: s.within,
                 ..unit
             }
