@@ -624,6 +624,10 @@ mod rays_near_the_bands_edges_read_what_their_members_read;
 mod rehome_rings_lune;
 #[path = "review_10503_searches.rs"]
 mod review_10503_searches;
+#[path = "review_11095_join_nets.rs"]
+mod review_11095_join_nets;
+#[path = "review_11095_short_chords.rs"]
+mod review_11095_short_chords;
 #[path = "review_4704_flush_round_oracle.rs"]
 mod review_4704_flush_round_oracle;
 #[path = "review_4996_blend_cap.rs"]
