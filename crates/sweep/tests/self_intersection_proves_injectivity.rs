@@ -71,7 +71,7 @@ use geom_core::test_support::RawEnds as _;
 use geom_core::{
     Band, Bounds, CertifiedBounds, Decide, Interval, Margin, Point2, Point3, Real, Sign, Tol,
 };
-use profile::{Open, Profile, ProfileLoop, RawLoop, SketchPlane, Start, ValidatedProfile};
+use profile::{End, Open, Profile, ProfileLoop, RawLoop, SketchPlane, Start, ValidatedProfile};
 use std::collections::BTreeSet;
 use sweep::test_support::revolved_about_y_at;
 use sweep::{Extrusion, Revolution, RevolveAxis, extrude, revolve, sweep_body};
@@ -1057,10 +1057,15 @@ fn lune() -> ProfileLoop<f64> {
         .unwrap()
         .turn(core::f64::consts::FRAC_PI_2, tol())
         .unwrap()
-        .tangent_arc_to(Point2::new(0.0, 0.0), tol())
+        .arc_to(
+            End {
+                p: Point2::new(0.0, 0.0),
+            },
+            tol(),
+        )
         .unwrap()
         .cusp()
-        .tangent_arc_to(Start, tol())
+        .arc_to(End { p: Start }, tol())
         .unwrap()
         .into()
 }
