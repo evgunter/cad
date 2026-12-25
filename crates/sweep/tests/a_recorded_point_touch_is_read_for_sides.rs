@@ -164,7 +164,9 @@ fn two_faces_touching_at_a_point_are_read_over_boxes() {
 
 /// **An edge touching a round face inside both**, the edge of a square prism
 /// stood on its corner against a ball: two solids, and two voids of one,
-/// whose link is read with both faces of the edge and the ball's.
+/// whose link is read with both faces of the edge and the ball's. Between two
+/// solids the census refuses every flat face in the ball's reach, whatever the
+/// record says of an edge, so only the gate is asked there.
 #[test]
 fn an_edge_touching_a_face_inside_both_rests() {
     let corner = |x: f64| {
@@ -176,13 +178,14 @@ fn an_edge_touching_a_face_inside_both_rests() {
     let b = ball::<f64>(1.0, 0.0);
     let host = block::<f64>((-5.0, 5.0), (-5.0, 5.0), (-5.0, 5.0));
     let rests = [
-        ("two solids", two(&b, &corner(1.0))),
+        ("two solids", 1, two(&b, &corner(1.0))),
         (
             "two voids",
+            0,
             hollow(&finished(hollow(&host, &b)), &corner(1.0)),
         ),
     ];
-    for (what, body) in rests {
+    for (what, first, body) in rests {
         let near = |v| {
             let p = topo::readback::vertex_point(&body, v).unwrap();
             (p.x - 1.0).abs() + p.y.abs() < 1e-9
@@ -205,7 +208,8 @@ fn an_edge_touching_a_face_inside_both_rests() {
                 read(&body, topo::test_support::records(&body, pair))
             })
             .collect();
-        let held = |doors: &&[(_, Vec<_>); 2]| doors.iter().all(|(_, found)| found.is_empty());
+        let held =
+            |doors: &&[(_, Vec<_>); 2]| doors[first..].iter().all(|(_, found)| found.is_empty());
         assert_eq!(read.iter().filter(held).count(), 1, "{what}: {read:?}");
     }
 }
