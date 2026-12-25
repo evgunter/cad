@@ -110,3 +110,38 @@ fn a_trace_is_marked_wherever_its_plane_stores_its_origin() {
         );
     }
 }
+
+/// **A trace is marked in the window it crosses, past the session box
+/// too**: a plane leant `1/met` from one the sketch stands 1 over is met
+/// `met` along, and a window there holds its marks; `NoTrace` is said only
+/// where no ray crosses it.
+///
+/// *Breaks if* the miss is asked before the rays are read.
+#[test]
+fn a_trace_past_the_box_is_marked_in_the_window_it_crosses() {
+    let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
+    for met in [1500.0_f64, 2000.0, 5000.0] {
+        let (s, c) = met.recip().atan().sin_cos();
+        let face = editor_core::trace::TracedFace {
+            surface: Ok(geom::Surface::Plane {
+                frame: geom::Frame::new(
+                    Point3::new(0.0, 0.0, 1.0),
+                    Vec3::new(s, 0.0, c),
+                    Vec3::new(c, 0.0, -s),
+                ),
+            }),
+            sense: true,
+            nappe: Ok(None),
+            cover: Ok(geom::cover::Cover::points(vec![
+                Point3::new(-1.0, -1.0, 1.0),
+                Point3::new(1.0, 1.0, 1.0),
+            ])
+            .unwrap()),
+            sketch_to_body: RigidMotion::identity(),
+            body_to_sketch: RigidMotion::identity(),
+        };
+        let marks =
+            editor_core::trace::trace_marks(&face, Point2::new(met, 0.0), 1.0, 4, band).unwrap();
+        assert_eq!((marks.marks.len(), marks.refused), (4, 0), "met {met}");
+    }
+}

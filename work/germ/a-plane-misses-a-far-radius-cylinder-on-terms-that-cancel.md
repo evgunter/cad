@@ -34,5 +34,5 @@ The miss is read to its own digits: the offset through `plane_offset`, and `|d| 
 
 Rows, in `topo`, at ε 1e-9, 1e-6 and 1.37e-12:
 
-- `boolean::trace::stand_off_rows::the_stand_off_family_holds_its_reading_within_the_floor_at_the_diagonal`: the `f64` value within the floor of both ends of its `Interval` enclosure, for random carriers up to the longest admitted.
+- `boolean::trace::past_meeting_rows::the_past_meeting_family_holds_its_reading_within_the_floor_at_the_diagonal`: the `f64` value within the floor of both ends of its `Interval` enclosure, for random carriers up to the longest admitted.
 - `a_plane_grazing_a_far_cylinder_is_read_by_its_gap`: radii up to half the longest admitted (about 3.6e5 at ε 1e-9), gaps from −2Kε to 3Kε. A gap within ε is never shown to be a miss, and one of 2Kε or more always is.

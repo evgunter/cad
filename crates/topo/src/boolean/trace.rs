@@ -712,81 +712,87 @@ fn crossing<T: Decide>(
     })
 }
 
-/// **The least a plane's or a cylinder's carrier stands off the plane
-/// through `point` with unit `normal`, over the session box**, from
-/// below: a length, positive only where no point of the carrier in the
-/// box is on the plane. `None` for any other carrier.
+/// **By how much a plane is past any meeting with a plane carrier in the
+/// session box**: the carrier through `frame`'s origin `o` with normal `n`,
+/// against the plane through `point` with unit `normal`.
 ///
-/// With `D` no less than the distance from `point` to any point of the
-/// box ([`Lever::session_box_from`](geom_core::Lever::session_box_from)),
-/// and `h(x) = (x − point)·normal` the height of `x` over the plane:
+/// If the two meet at `x`, then `(o − point)·n = (x − point)·n`, and
+/// `x − point` is square to `normal`, so only the part of `n` square to
+/// `normal`, `|n × normal|` long, counts in it:
+/// `|(o − point)·n| ≤ |n × normal|·|x − point|`. For an `x` in the box
+/// `|x − point|` is at most [`swing`]'s arm, so past that the two do not
+/// meet there. Positive is past it.
 ///
-/// - **A plane** through `o` with normal `n`. A point `x` of it is
-///   `point + ((o − point)·n) n + w` with `w` square to `n`, and `w` is a
-///   part of `x − point`, so `|w| ≤ D`. The part of `normal` square to `n`
-///   is `|n × normal|` long, so
-///   `|h(x)| ≥ |(o − point)·n|·|n·normal| − |n × normal|·D`.
-/// - **A cylinder** of radius `r` about the line through `o` along `a`. A
-///   point `x` of it is `point + q + t a + r u`, where `q` runs from
-///   `point` to the axis square to it and `u` is a unit vector square to
-///   `a`. Both are square to `a`, so `t = (x − point)·a` and `|t| ≤ D`, and
-///   `|u·normal| ≤ 1`, so `|h(x)| ≥ |q·normal| − r − |a·normal|·D`.
+/// It does not move with where the carrier stores `o` along itself, for
+/// `(o − point)·n` does not.
+fn past_plane<T: Decide>(frame: &geom::Frame<T>, point: Point3<T>, normal: Vec3<T>) -> T {
+    let n = frame.axis();
+    geom::plane_offset(frame.origin(), n, point).abs() - swing(n.cross(normal).norm(), point)
+}
+
+/// **[`past_plane`], of a cylinder** of radius `r` about the line through
+/// `frame`'s origin along its axis `a`.
 ///
-/// Neither moves with where the carrier stores its origin along itself:
-/// `(o − point)·n` and `q` do not.
-fn stand_off<T: Decide>(surface: &Surface<T>, point: Point3<T>, normal: Vec3<T>) -> Option<T> {
-    let (stand, lean) = match surface {
-        Surface::Plane { frame } => {
-            let n = frame.axis();
-            let off = geom::plane_offset(frame.origin(), n, point);
-            ((off * n.dot(normal)).abs(), n.cross(normal).norm())
-        }
-        Surface::Cylinder { frame, radius } => {
-            let (origin, axis) = (frame.origin(), frame.axis());
-            let lean = axis.dot(normal);
-            let foot =
-                geom::plane_offset(point, normal, origin) - (origin - point).dot(axis) * lean;
-            (foot.abs() - radius.get(), lean.abs())
-        }
-        _ => return None,
-    };
-    let swing = Margin::levered(lean, geom_core::Lever::session_box_from(point)).value();
-    Some(stand - swing)
+/// A point of it is `x = point + q + t a + r u`, where `q` runs from
+/// `point` to the axis square to it and `u` is a unit vector square to
+/// `a`. Both are square to `a`, so `t = (x − point)·a` and
+/// `|t| ≤ |x − point|`. If the plane holds `x`, then
+/// `q·normal = −t(a·normal) − r(u·normal)`, so
+/// `|q·normal| ≤ |a·normal|·|x − point| + r`.
+fn past_cylinder<T: Decide>(
+    frame: &geom::Frame<T>,
+    radius: geom::Radius<T>,
+    point: Point3<T>,
+    normal: Vec3<T>,
+) -> T {
+    let (origin, axis) = (frame.origin(), frame.axis());
+    let lean = axis.dot(normal);
+    let foot = geom::plane_offset(point, normal, origin) - (origin - point).dot(axis) * lean;
+    foot.abs() - radius.get() - swing(lean.abs(), point)
+}
+
+/// What a lean of sine `lean` about `point` covers over the session box:
+/// it, over the farthest any point of the box is from `point`
+/// ([`geom_core::Lever::session_box_from`]).
+fn swing<T: Decide>(lean: T, point: Point3<T>) -> T {
+    Margin::levered(lean, geom_core::Lever::session_box_from(point)).value()
 }
 
 /// **Whether the plane through `point` with unit `normal` is shown to
-/// miss `surface`**: `true` grants that its trace is empty in the session
-/// box, and `false` grants nothing (the crossings a caller computes next
-/// decide for themselves).
+/// miss `surface`**: `true` grants that they do not meet in the session
+/// box, and `false` grants nothing.
 ///
-/// It is shown to miss a plane or a cylinder that stands off it past the
-/// band over the whole session box ([`stand_off`]). One it leans toward
-/// is met somewhere, and the question is whether that is in the box. A
-/// miss that is not shown is no refusal, so the claim is read off the log
-/// ([`geom_core::k_stats::steer_at`], ledger row F79). It is shown to miss
-/// a sphere or a torus it passes beyond (past the support
-/// of the carrier's cover along the normal on the plane's side,
-/// [`Surface::cover`]), and never a cone, whose carrier is double
-/// whichever nappe the face holds: a plane that misses a face's nappe
-/// reads no crossing on it.
+/// It is asked for the reason of a refusal, once a piece is read to take no
+/// crossing of the carrier, and never in place of that reading. So it is
+/// read off the log ([`geom_core::k_stats::steer_at`], ledger row F80).
+///
+/// A plane or a cylinder is missed past every meeting the box could hold
+/// ([`past_plane`], [`past_cylinder`]), and a sphere or a torus where the
+/// plane stands past the carrier's cover ([`Surface::cover`]) along the
+/// normal. A cone is never shown to be missed: its carrier is double
+/// whichever nappe the face holds.
+///
+/// **The box is the one of the coordinates `surface` and `point` are
+/// written in**, a body's own, which a map may carry elsewhere in its
+/// space. That is enough for what it words: a piece is certified in its
+/// sketch's own coordinates, inside the box there, so it ends within `√2`
+/// of the box's half side of the sketch's origin, which is `point`. The
+/// arm here is at least `√3` of it, wherever `point` is.
 ///
 /// # Errors
 ///
-/// [`TraceFault::Unsupported`] for a carrier with no closed form; for a
-/// sphere or a torus, [`TraceFault::Unbounded`] where its data bounds no
-/// region and [`TraceFault::Escalated`] where the band cannot call the
-/// miss.
+/// [`TraceFault::Unsupported`] for a carrier with no closed form, and
+/// [`TraceFault::Unbounded`] for a sphere or a torus whose data bounds no
+/// region.
 pub fn plane_misses<T: Decide>(
     surface: &Surface<T>,
     point: Point3<T>,
     normal: Vec3<T>,
     band: Band,
 ) -> Result<bool, TraceFault> {
-    match surface {
-        Surface::Plane { .. } | Surface::Cylinder { .. } => Ok(stand_off(surface, point, normal)
-            .is_some_and(|off| {
-                steer_at(TraceRead::PlaneMisses, Margin::of(off), "F79", band) == Pick::Positive
-            })),
+    let past = match surface {
+        Surface::Plane { frame } => past_plane(frame, point, normal),
+        Surface::Cylinder { frame, radius } => past_cylinder(frame, *radius, point, normal),
         Surface::Sphere { .. } | Surface::Torus { .. } => {
             let cover = surface.cover().map_err(|refusal| {
                 let (_, what) = refusal.unknowns()[0];
@@ -796,25 +802,25 @@ pub fn plane_misses<T: Decide>(
                 }
             })?;
             let (lo, hi) = cover.range_along(point, normal);
-            let gap = Margin::of((T::zero() - hi).max(lo));
-            sign_as(TraceRead::PlaneMisses, gap, band).map(|s| s == Sign::Positive)
+            (T::zero() - hi).max(lo)
         }
-        Surface::Cone { .. } => Ok(false),
+        Surface::Cone { .. } => return Ok(false),
         Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => {
-            Err(TraceFault::Unsupported {
+            return Err(TraceFault::Unsupported {
                 carrier: surface.kind(),
-            })
+            });
         }
-    }
+    };
+    Ok(steer_at(TraceRead::PlaneMisses, Margin::of(past), "F80", band) == Pick::Positive)
 }
 
 #[cfg(test)]
-#[allow(clippy::expect_used)]
-mod stand_off_rows {
-    //! The admission floor's family at the stand-off (the geom-core
+mod past_meeting_rows {
+    //! The admission floor's family at a plane's distance past a
+    //! meeting (the geom-core
     //! README, "Float rounding"), on the harness and draws of
     //! [`crate::admission_family_rows`].
-    use super::stand_off;
+    use super::{past_cylinder, past_plane};
     use crate::admission_family_rows::{admits, floor, point, vector};
     use geom::Surface;
     use geom_core::test_support::RawEnds;
@@ -823,41 +829,41 @@ mod stand_off_rows {
         Draw, Held, Reading, at_corners, family, in_the_box, up_to_the_box,
     };
 
-    /// **How far a plane or a cylinder stands off a sketch's plane over the
-    /// session box** ([`stand_off`]): the carrier through `q`
-    /// along `b` (the cylinder of radius `l0`), the plane through `p` with
-    /// normal `a`.
-    fn stand_offs<T: Decide>(d: &Draw) -> Vec<T> {
+    /// **By how much a sketch's plane is past any meeting with a plane and
+    /// with a cylinder** ([`past_plane`], [`past_cylinder`]): the carrier
+    /// through `q` along `b` (the cylinder of radius `l0`), the plane
+    /// through `p` with normal `a`.
+    fn past_meetings<T: Decide>(d: &Draw) -> Vec<T> {
         let axis = Vec3::new(d.b[0], d.b[1], d.b[2]);
         let frame = geom::Frame::new(point::<f64>(d.q), axis, axis.orthonormal_basis().0);
-        [
-            Surface::Plane { frame },
-            Surface::Cylinder {
-                frame,
-                radius: geom::Radius::fixture(d.lengths[0], geom_core::Tol::witness()),
-            },
+        let wall: Surface<T> = Surface::Cylinder {
+            frame,
+            radius: geom::Radius::fixture(d.lengths[0], geom_core::Tol::witness()),
+        }
+        .fixture_at(geom_core::lift::Stated(T::from_f64));
+        let Surface::Cylinder { frame, radius } = &wall else {
+            unreachable!("a cylinder restated is one")
+        };
+        let (at, normal) = (point(d.p), vector(d.a));
+        vec![
+            past_plane(frame, at, normal),
+            past_cylinder(frame, *radius, at, normal),
         ]
-        .into_iter()
-        .map(|carrier| {
-            let carrier: Surface<T> = carrier.fixture_at(geom_core::lift::Stated(T::from_f64));
-            stand_off(&carrier, point(d.p), vector(d.a)).expect("a plane or a cylinder")
-        })
-        .collect()
     }
 
-    /// **The stand-off family holds the floor at the diagonal**, so a far
-    /// cylinder's distance less its radius, two lengths of the carrier's own
-    /// size that cancel where the plane grazes the wall, is read on the right
-    /// side of the band for every carrier the session-box door admits.
+    /// **The family holds the floor at the diagonal**, so a far cylinder's
+    /// distance less its radius, two lengths of the carrier's own size that
+    /// cancel where the plane grazes the wall, is read on the right side of
+    /// the band for every carrier the session-box door admits.
     #[test]
-    fn the_stand_off_family_holds_its_reading_within_the_floor_at_the_diagonal() {
+    fn the_past_meeting_family_holds_its_reading_within_the_floor_at_the_diagonal() {
         let f = floor();
         let lengths = |rng: &mut test_utils::fuzz::Rng| [rng.log_uniform(1e-3, 1e3), 0.0, 0.0];
         let radii = |[radius, _, _]: [f64; 3]| [0.0, radius];
         let held = |d: &Draw| -> Vec<Reading> {
-            stand_offs::<f64>(d)
+            past_meetings::<f64>(d)
                 .into_iter()
-                .zip(stand_offs::<Interval>(d))
+                .zip(past_meetings::<Interval>(d))
                 .map(|(value, e)| Reading {
                     value,
                     lo: e.lo(),
@@ -867,7 +873,7 @@ mod stand_off_rows {
         };
         family(
             &f,
-            "stand-off over the box",
+            "past a meeting in the box",
             Held::ToTheBudget,
             lengths,
             |rng, l| at_corners(&f, &admits, rng, l, radii(l)),
@@ -875,7 +881,7 @@ mod stand_off_rows {
         );
         family(
             &f,
-            "stand-off over the box, in the box",
+            "past a meeting in the box, in the box",
             Held::ToTheBudget,
             up_to_the_box(lengths),
             |rng, l| in_the_box(&f, &admits, rng, l, radii(l)),

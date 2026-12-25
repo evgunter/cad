@@ -3532,19 +3532,21 @@ Notes (verified honest, kept for the design conversation):
   in the session box allows it (`past_plane`, `past_cylinder`); for a
   sphere or a torus, how far the plane stands past the carrier's cover.
   A length, so `Margin::of` fits it.
-  - It is asked **after the crossings, and only where there are none**: by
-    a step (`editor-core`'s `ray_to` and `arc_to`) where its piece makes no
-    crossing of the carrier, and by `trace_marks` where no ray made one and
-    none was refused. A trace that is read asks nothing here.
+  - **It is asked only for the reason of a refusal**, after the crossings:
+    a step (`editor-core`'s `ray_to` and `arc_to`) that would refuse over
+    where its piece meets the carrier (no crossing, a graze, a reading in
+    the band) asks it, and a shown miss is the reason given. A refusal about
+    anything else stands, and no step that builds asks. A display
+    (`trace_marks`) asks where no ray read a crossing.
   - What keeps it off the logged doors is that **a miss not shown is no
     reading that failed**: a plane that leans toward the carrier reads in
-    band or under it, and the refusal then says what the piece did.
+    band or under it, and the refusal then says what the piece read.
 
-  **Kind: search.** It words a refusal that is made either way. A step
-  whose piece makes no crossing is refused, `NoTrace` where the miss is
-  shown and `NoSuchCrossing` where it is not. A display with no crossing to
-  mark draws none, and says `NoTrace` or gives an empty set of marks. Both
-  wordings are true of what they are said of.
+  **Kind: search.** It words a refusal that is made either way: the step
+  refuses, and gives `NoTrace` where the miss is shown and what its piece
+  read where it is not. A display with no crossing to mark draws none, and
+  says `NoTrace` or gives an empty set of marks. A shown miss holds at every
+  member of the box, so it is true wherever it is said.
 
   **Carried as `k_stats::steer_at(.., "F80", band)`**, the linear band.
   Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Rows:

@@ -1116,6 +1116,9 @@ impl<T: crate::real::Real> Lever<T> {
     /// the two together. The arm of a tilt whose datum is read at `at` and
     /// whose verdict is used over the whole box; [`Self::session_box`] is
     /// the half side, short of the corners.
+    ///
+    /// [`crate::tolerance::session_box_reach_from`] is the same length as a
+    /// stated `f64` bound, rounded up, from a distance.
     #[must_use]
     pub fn session_box_from(at: crate::Point3<T>) -> Self {
         let corner = Self::session_box().0 * T::integer(3).sqrt();

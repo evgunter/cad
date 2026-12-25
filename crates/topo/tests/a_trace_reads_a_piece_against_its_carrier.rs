@@ -804,8 +804,11 @@ fn a_grid_of_leant_planes_is_shown_to_miss_only_past_the_box() {
 /// **A plane grazing a far cylinder's wall is read by its gap, not by
 /// what its radius rounds**: a cylinder about a line parallel to the
 /// plane, its radius up to the longest the session-box door admits, its
-/// wall `k·ε` past the plane. A gap within the band is never shown to be
-/// a miss, and one twice the escalation out is.
+/// wall `k·ε` past the plane, at `f64` and at `Interval`. A gap within ε
+/// is never shown to be a miss, and one twice the escalation out always is.
+/// The row asks nothing of a gap between ε and twice `Kε`: there the band's
+/// answer is no miss up to `Kε`, and rounding at a far radius may move the
+/// reading across that edge.
 ///
 /// *Breaks if* the distance less the radius loses more than the headroom
 /// at a far radius.
@@ -831,10 +834,11 @@ fn a_plane_grazing_a_far_cylinder_is_read_by_its_gap() {
                     frame: frame_at(axis, Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0)),
                     radius: geom::Radius::fixture(r, Tol::witness()),
                 };
+                let what = format!("radius {r}, turn {turn}, gap {gap}ε");
                 assert_eq!(
-                    misses_at::<f64>(&wall, Point3::origin(), normal),
+                    misses(&wall, Point3::origin(), normal, &what),
                     want,
-                    "radius {r}, turn {turn}, gap {gap}ε"
+                    "{what}"
                 );
             }
         }
