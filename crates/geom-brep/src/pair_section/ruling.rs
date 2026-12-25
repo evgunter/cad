@@ -87,7 +87,7 @@ use geom_core::{
 
 use geom_core::work::{Allowed, Cap, Counted, Counter, RanOut};
 
-use crate::ExtentBall;
+use crate::{ExtentBall, SectionError};
 
 /// The cells the first cut makes of the turn: an eighth of a radian
 /// each, fine enough that a branch point's cell is cut in a few halvings
@@ -175,6 +175,9 @@ geom_core::decisions! {
         /// Which way a crossing's second line turns from its first: their
         /// sine (`crossing_turn`).
         CrossingTurn,
+        /// Which of a crossing's two closed-form rulings the sweep found
+        /// ([`RuledCone::crossing_azimuth`]).
+        CrossingRuling,
         /// Which side of a crossing's sector the section bends to: its
         /// sagitta (`crossing_side`).
         CrossingSide,
@@ -1313,40 +1316,110 @@ impl<T: Real> RuledCone<T> {
         let mid = self.quadratic(&Cell::at(cell.mid()));
         mid.e.size() + q.de.size() * cell.half_width()
     }
+}
 
-    /// **The chart of a crossing tangency at the ruling angle `phi`**
-    /// ([`Crossing`]), read at the angle's own scalars.
-    pub(crate) fn crossing(&self, phi: f64) -> Crossing<T> {
+impl<T: Decide> RuledCone<T> {
+    /// **The ruling a crossing tangency lies on**, its azimuth `e` (unit,
+    /// square to the axis) in closed form. The two surfaces share a tangent
+    /// plane there, which holds a direction `w` the partner states: a
+    /// cylinder's axis direction, or the line through the two apexes of a
+    /// cone pair. The plane's normal is `n = cos α·e − sin α·a`, so
+    /// `n·w = 0` gives `e·ŵ⊥ = k = tan α·(a·w)/|w⊥|`, `w⊥` the part of `w`
+    /// square to the axis, and `e = k·ŵ⊥ ± √(1 − k²)·(a × ŵ⊥)`.
+    ///
+    /// - **It keeps its digits where the axes are nearly parallel**: every
+    ///   direction in the plane stands `α` or more off the axis, so `w⊥`
+    ///   does not vanish. The partner's own condition on `n·b` would divide
+    ///   by the square of the sine between the two axes.
+    /// - **Off tangency, within the band**, the plane is still the ruled
+    ///   cone's own, so the crossing stands on that cone and misses the
+    ///   partner by their gap. Against a cylinder it is the ruling whose
+    ///   distance from the axis is critical, tangent or not: the common
+    ///   perpendicular is then square to the ruling, to its turn and to the
+    ///   cylinder's axis.
+    ///
+    /// `phi`, the angle the sweep found, picks the sign and nothing else,
+    /// decided at the rulings' lever (`RulingRead::CrossingRuling`), since
+    /// the crossing's point rests on it. The two azimuths meet only where
+    /// `w` is itself a ruling: a cylinder along it has no crossing, and a
+    /// partner's apex on it is decided before the sweep
+    /// (`ConeDecision::PartnerApexOnCone`).
+    ///
+    /// # Errors
+    ///
+    /// [`SectionError::Escalated`] where the sign is in band, and
+    /// [`SectionError::Unordered`] where it is decided `Zero`: the found
+    /// ruling tells neither from the other.
+    fn crossing_azimuth(&self, phi: f64, band: Band) -> Result<Vec3<T>, SectionError> {
+        let ((sin, cos), a) = (self.sc, self.axis);
+        // A sphere's tangencies are decided by its pose, and none is swept
+        // to a crossing ([`Ruled::ceiling`]).
+        let w = if self.partner.cos.is_some() {
+            self.u()
+        } else {
+            self.partner.d
+        };
+        let (perp, across) = super::square_part(w, a);
+        let along = perp / across;
+        let side = a.cross(along);
+        let k = sin * a.dot(w) / (cos * across);
+        let off = ((T::one() - k) * (T::one() + k)).max(T::zero()).sqrt();
+        let found = self.dir(&Cell::at(phi)).mid() - Point3::origin();
+        let picks = Margin::levered(side.dot(found), self.lever);
+        let off = match decide(RulingRead::CrossingRuling, picks, band)
+            .map_err(SectionError::undecided)?
+        {
+            Sign::Positive => off,
+            Sign::Negative => T::zero() - off,
+            Sign::Zero => {
+                return Err(SectionError::Unordered {
+                    predicate: RulingRead::CrossingRuling.erased(),
+                });
+            }
+        };
+        Ok(along * k + side * off)
+    }
+
+    /// **The chart of a crossing tangency** ([`Crossing`]) the sweep found
+    /// at the ruling angle `phi`, read on the crossing's own ruling
+    /// ([`Self::crossing_azimuth`]). The point is where that ruling meets
+    /// the partner's in the shared tangent plane, `n` its normal:
+    /// `t = −n·(u × d)/n·(v × d)`, which loses digits as the reciprocal of
+    /// the angle between the two rulings, where the double root `−p₁/2p₂`
+    /// loses them as its square.
+    ///
+    /// # Errors
+    ///
+    /// [`Self::crossing_azimuth`]'s.
+    pub(crate) fn crossing(&self, phi: f64, band: Band) -> Result<Crossing<T>, SectionError> {
         let Form {
             at, d, kappa, beta, ..
         } = self.partner;
-        let cell = Cell::at(phi);
-        let mid = |v: V3<T>| v.mid() - Point3::origin();
-        let (v, dv) = (mid(self.dir(&cell)), mid(self.turn(&cell)));
-        let ddv = self.axis * self.sc.1 - v;
+        let ((sin, cos), axis) = (self.sc, self.axis);
+        let e = self.crossing_azimuth(phi, band)?;
+        let v = axis * cos + e * sin;
+        let dv = axis.cross(e) * sin;
+        let ddv = axis * cos - v;
+        let plane = e * cos - axis * sin;
         let u = self.u();
         let two = T::from_f64(2.0);
-        let (du, dvv, dvd, dvdd) = (d.dot(u), d.dot(v), d.dot(dv), d.dot(ddv));
-        // The quadratic and its slopes as the sweep reads them, at the
-        // angle; its curvatures, which nothing else reads, here.
-        let q = self.quadratic(&cell);
-        let at_angle = |i: Iv<T>| geom::mid_param(i.lo, i.hi);
-        let (p2, p1, dp2, dp1) = (
-            at_angle(q.p2),
-            at_angle(q.p1),
-            at_angle(q.dp2),
-            at_angle(q.dp1),
-        );
+        let (du, dvv) = (d.dot(u), d.dot(v));
+        let (dvd, dvdd) = (d.dot(dv), d.dot(ddv));
+        // The quadratic's leading coefficient and the two slopes, and the
+        // two curvatures.
+        let p2 = kappa + beta * dvv.powi(2);
+        let dp2 = two * beta * dvv * dvd;
+        let dp1 = two * (kappa * u.dot(dv) + beta * du * dvd);
         let ddp2 = two * beta * (dvd.powi(2) + dvv * dvdd);
         let ddp1 = two * (kappa * u.dot(ddv) + beta * du * dvdd);
-        let t = T::zero() - p1 / (two * p2);
+        let t = T::zero() - plane.dot(u.cross(d)) / plane.dot(v.cross(d));
         let (a, b, c) = (ddp2 * t.powi(2) + ddp1 * t, two * dp2 * t + dp1, two * p2);
         let root = (b.powi(2) - a * c).max(T::zero()).sqrt();
         let slopes = [(root - b) / c, (T::zero() - root - b) / c];
         let point = self.apex + v * t;
         let w = point - at;
         let gradient = (w * kappa + d * (beta * d.dot(w))) * two;
-        Crossing {
+        Ok(Crossing {
             point,
             // copysign-mint: owed — the crossing's normal turned by the sign of κ; the nominal
             // census not re-asked since it arrived;
@@ -1361,7 +1434,7 @@ impl<T: Real> RuledCone<T> {
             // not re-asked since it arrived;
             // work/green/main-red-the-copysign-census-since-sectcones-pair-section-cones-and-ruling.md
             outward: kappa.unit_sign(),
-        }
+        })
     }
 }
 
@@ -3381,6 +3454,9 @@ pub(crate) fn coverage(
         Err(Exhausted) => unreachable!("a coverage walk spends its cells before its reads"),
     }
 }
+
+#[cfg(test)]
+mod crossing_rows;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]

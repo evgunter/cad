@@ -1002,8 +1002,8 @@ enum SphereTangency<T: Real> {
 /// # Errors
 ///
 /// [`SectionError::Escalated`] where the sweep escalates, or a
-/// crossing's turn or side is in band ([`crossing_turn`],
-/// [`crossing_side`]); [`SectionError::Unordered`] where either is
+/// crossing's ruling, turn or side is in band
+/// ([`RulingRead::CrossingRuling`], [`crossing_turn`], [`crossing_side`]); [`SectionError::Unordered`] where either is
 /// decided `Zero`; and [`SectionError::Unaccounted`] where its readings
 /// disagree or the passes through the apex are not the stance's.
 pub(crate) fn cone_ruled<T: Decide>(
@@ -1244,7 +1244,7 @@ impl<T: Decide> Nodes<T> {
                     if out.keys.iter().any(|k| k.0 == Some(phi)) {
                         continue;
                     }
-                    let x = pose.ruled.crossing(phi);
+                    let x = pose.ruled.crossing(phi, band)?;
                     let [a, b, c] = x.form;
                     let (flip, l1) = crossing_turn(x.lines, x.normal, lever, band)?;
                     // The sector from `lines[0]` to `lines[1]` holds the
