@@ -8945,10 +8945,10 @@ mod reading_rows {
                 ),
                 (
                     "harmonic_belly",
-                    proven_zero(
-                        Sym::harmonic_belly(curve, o, n)
-                            - crate::real::plain_harmonic_belly(curve, o, n),
-                    ),
+                    proven_zero({
+                        let (swing, d) = crate::real::swing_and_offset(curve, o, n);
+                        Sym::harmonic_belly(curve, o, n) - (swing - d).min(swing + d)
+                    }),
                 ),
                 (
                     "sphere_offset",

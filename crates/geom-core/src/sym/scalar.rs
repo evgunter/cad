@@ -672,13 +672,18 @@ impl<T: Real> Sym<T> {
         Self::reading(Posed::DifferenceDot, plain, &dot_operands(q, o, n))
     }
 
-    /// [`Real::harmonic_belly`]: a reading over the plain formula.
+    /// [`Real::harmonic_belly`]: a reading over the plain formula, its
+    /// `R − |D|` written as the lesser of `R − D` and `R + D`. They are one
+    /// real, and the tier reads which of two is the lesser over a box
+    /// ([`SymRules::decision_read`](super::SymRules::decision_read)), where
+    /// `|D|` stays an atom.
     pub(super) fn posed_harmonic_belly(
         curve: StoredHarmonic<Self>,
         o: [Self; 3],
         n: [Self; 3],
     ) -> Self {
-        let plain = crate::real::plain_harmonic_belly(curve, o, n);
+        let (swing, d) = crate::real::swing_and_offset(curve, o, n);
+        let plain = (swing - d).min(swing + d);
         Self::reading(Posed::HarmonicBelly, plain, &belly_operands(curve, o, n))
     }
 

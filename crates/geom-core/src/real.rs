@@ -468,6 +468,18 @@ impl<T: Copy> StoredHarmonic<T> {
 /// back to where its posed one does not apply.
 #[must_use]
 pub fn plain_harmonic_belly<T: Real>(curve: StoredHarmonic<T>, o: [T; 3], n: [T; 3]) -> T {
+    let (swing, d) = swing_and_offset(curve, o, n);
+    swing - d.abs()
+}
+
+/// `√(A² + B²)` and `D` of a stored curve's height `D + A cos θ + B sin θ`
+/// over the plane through `o` with normal `n`, every term rounded as it is
+/// formed.
+pub(crate) fn swing_and_offset<T: Real>(
+    curve: StoredHarmonic<T>,
+    o: [T; 3],
+    n: [T; 3],
+) -> (T, T) {
     let StoredHarmonic {
         at,
         axis: w,
@@ -483,7 +495,7 @@ pub fn plain_harmonic_belly<T: Real>(curve: StoredHarmonic<T>, o: [T; 3], n: [T;
     let dot = |p: [T; 3]| p[0] * n[0] + p[1] * n[1] + p[2] * n[2];
     let (big_a, big_b) = (a * dot(u), b * dot(v));
     let d = plain_difference_dot(at, o, n) - c0 * big_a - s0 * big_b;
-    (big_a.powi(2) + big_b.powi(2)).sqrt() - d.abs()
+    ((big_a.powi(2) + big_b.powi(2)).sqrt(), d)
 }
 
 /// The scalar type the geometry evaluation layer is generic over.
