@@ -2,8 +2,8 @@
 //! number a decision reads where a bound meets more than one reading.
 
 use super::{
-    Against, Decide, Decided, HeldBound, HullBound, Indeterminate, Lever, Margin, MarginDiag,
-    MarginTerms, Sign, UpperBound, sealed,
+    Against, Decide, Decided, HeldBound, HullBound, Indeterminate, Lever, Margin, MarginTerms,
+    Sign, UpperBound, sealed,
 };
 use crate::real::Real;
 use core::ops::{Add, Div, Mul, Neg, Sub};
@@ -340,10 +340,7 @@ impl sealed::Sealed for HeldLowerBound {
             Ok(d) => d.margin,
             Err(e) => e.margin,
         };
-        let ends = floor
-            .hull(MarginDiag::value(f64::INFINITY))
-            .unwrap_or(MarginDiag::INVALID);
-        Err(Indeterminate::over_ends(ends, against))
+        Err(Indeterminate::over_ends(floor.open_above(), against))
     }
 }
 

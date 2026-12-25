@@ -3077,6 +3077,13 @@ impl MarginDiag {
         Some(Self::enclosure(lo0.min(lo1), hi0.max(hi1)))
     }
 
+    /// **The ends of a number that this reading is a lower bound on**: from
+    /// the reading's lower end up without end, poisoned where it was.
+    pub(crate) fn open_above(self) -> Self {
+        self.hull(Self::value(f64::INFINITY))
+            .unwrap_or(Self::INVALID)
+    }
+
     /// Whether `sign` is a verdict classification can have reached on this
     /// reading against `band`: a definite sign on a reading past the band
     /// on that side, and `Zero` on one not past it — within the zero band;
