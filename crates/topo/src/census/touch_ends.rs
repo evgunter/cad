@@ -17,6 +17,10 @@ use crate::validate::ValidationError;
 /// state a meeting of the two faces at it ([`Beside::state`]). One where they
 /// state none is an unrecorded [`CensusContact::FaceFaceTangentEnd`].
 ///
+/// Where a stretch of the locus is unread, the touch may run along it, and
+/// have an end at either side. The records may state both, and nothing turns
+/// on it; where they do not, what left it unread is the finding.
+///
 /// The two faces' own record is not asked: it is the touch whose ends these
 /// are. `closed` is a locus that ends where it starts.
 pub(super) fn confirm_touch_ends<T: crate::props::AtRestPolicy>(
@@ -30,8 +34,8 @@ pub(super) fn confirm_touch_ends<T: crate::props::AtRestPolicy>(
 ) {
     let faces = [(body, a), (body, b)];
     let unread = line_unread(a, b);
-    let ends = match crate::line_runs::touch_ends(faces, locus, band, &unread) {
-        Ok(ends) => ends,
+    let read = match crate::line_runs::touch_ends(faces, locus, band, &unread) {
+        Ok(read) => read,
         Err(held) => {
             errors.extend(held);
             return;
@@ -44,20 +48,25 @@ pub(super) fn confirm_touch_ends<T: crate::props::AtRestPolicy>(
         declared,
         band,
     };
-    for end in ends {
-        match beside.state(&end.cells) {
-            Ok(true) => {}
-            Ok(false) => errors.push(ValidationError::UnrecordedContact {
+    let mut turns_on = vec![false; read.unread.len()];
+    for end in read.ends {
+        match (beside.state(&end.cells), end.unread) {
+            (Ok(true), _) => {}
+            (Ok(false), Some(run)) => turns_on[run] = true,
+            (Ok(false), None) => errors.push(ValidationError::UnrecordedContact {
                 contact: CensusContact::FaceFaceTangentEnd { a, b },
                 witness: witness(end.point),
                 margin: None,
             }),
-            Err((i, why)) => {
+            (Err((i, why)), _) => {
                 let mut held = Vec::new();
                 unread(i, why, &mut held);
                 errors.extend(held);
             }
         }
+    }
+    for (held, _) in read.unread.into_iter().zip(turns_on).filter(|&(_, on)| on) {
+        errors.extend(held);
     }
 }
 

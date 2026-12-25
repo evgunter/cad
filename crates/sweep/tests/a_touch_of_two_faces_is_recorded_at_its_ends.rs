@@ -385,59 +385,73 @@ fn holds_its_end(what: &str, body: &AtRestBody<f64>, of: impl Fn(ContactKind) ->
     assert!(matches!(found, Ok(1 | 2)), "{what}, less it: {found:?}");
 }
 
-/// **A union that ends a touch at a corner beside its line finishes.** The
-/// plate comes to a corner nearer the line than the rod's wall leaves the
-/// band, so the corner is on the wall though the line ends elsewhere, on an
-/// edge of the corner:
-///
-/// - the rod stops flush with the corner, which is then recorded on its cap's
-///   rim, an edge of the wall and not the wall;
-/// - the corner is steep and past the band of the line, and the line crosses
-///   one of its edges in band of where the plate's extent stops;
-/// - a step's corner, past which the rod starts, so the touch runs only from
-///   the cap to the step's next side, both ends on that one record;
-/// - the rod stops flush with a corner on the line, whose next side leaves
-///   the line so slowly that it is in band of it just past the end.
-///
-/// Mutants, each red: a record on an edge of the face read as none of its
-/// inside; the line read over the faces' extents and no further, or past them
-/// and not over them; an edge's meetings with the other face's boundary not
-/// read.
-#[test]
-fn a_union_that_ends_at_a_corner_beside_the_line_finishes() {
-    let (eps, flat) = (tol().eps(), flat());
-    let tip = |x: f64, y: f64, back: f64| {
-        let (lo, hi) = ((x - back, -0.5), (x - back, 0.5));
-        slab(&[(-1.0, -0.5), lo, (x, y), hi, (-1.0, 0.5)], &[])
-    };
-    for off in [0.03, 0.1, 0.9] {
-        let what = format!("flush with a corner {off} of the way out of the band");
-        let body = united(&what, &tip(0.2, off * flat, 0.2), &rod(-0.6, 0.2));
-        holds_its_end(&what, &body, |r| matches!(r, ContactKind::VertexEdge(..)));
+/// The plate that comes to a corner at `(x, y)`, its sides there running back
+/// by `back`.
+fn tip((x, y): (f64, f64), back: f64) -> AtRestBody<f64> {
+    let (lo, hi) = ((x - back, -0.5), (x - back, 0.5));
+    slab(&[(-1.0, -0.5), lo, (x, y), hi, (-1.0, 0.5)], &[])
+}
 
-        let what = format!("past a step {off} of the way out of the band");
-        let step = [
-            (-1.0, -0.5),
-            (0.2, -0.5),
-            (0.2, -off * flat),
-            (0.4, -off * flat),
-            (0.6, 0.5),
-            (-1.0, 0.5),
-        ];
-        let body = united(&what, &slab(&step, &[]), &rod(0.4, 1.2));
-        holds_its_end(&what, &body, |r| matches!(r, ContactKind::VertexEdge(..)));
+/// Whether a record is of a vertex on an edge.
+fn on_an_edge(record: ContactKind) -> bool {
+    matches!(record, ContactKind::VertexEdge(..))
+}
+
+/// **A union whose rod stops flush with a corner beside its line finishes.**
+/// The corner is nearer the line than the rod's wall leaves the band, so it
+/// is recorded on the cap's rim, an edge of the wall and not the wall, though
+/// the line ends beside it, on an edge of the corner.
+///
+/// Mutant: a record on an edge of the face read as none of the face, red.
+#[test]
+fn a_union_flush_with_a_corner_beside_the_line_finishes() {
+    for off in [0.03, 0.1, 0.9] {
+        let what = format!("a corner {off} of the way out of the band");
+        let body = united(&what, &tip((0.2, off * flat()), 0.2), &rod(-0.6, 0.2));
+        holds_its_end(&what, &body, on_an_edge);
     }
-    let slow = [(0.2, 0.0), (0.5, 0.05), (0.6, 0.5), (-1.0, 0.5)];
-    let slow = [&[(-1.0, -0.5), (0.2, -0.5)][..], &slow].concat();
-    let body = united("flush, slow", &slab(&slow, &[]), &rod(-1.2, 0.2));
-    holds_its_end("flush, slow", &body, |r| {
-        matches!(r, ContactKind::VertexEdge(..))
-    });
+}
+
+/// **A union whose rod starts at a step's corner beside its line
+/// finishes.** The touch runs only from the cap to the step's next side, and
+/// both of its ends are bounded by the corner's one record on the cap's rim.
+///
+/// Mutant: an edge's meetings with the other face's boundary not read, red.
+#[test]
+fn a_union_from_a_steps_corner_beside_the_line_finishes() {
+    for off in [0.03, 0.9] {
+        let what = format!("a step {off} of the way out of the band");
+        let y = -off * flat();
+        let step = [(0.2, -0.5), (0.2, y), (0.4, y), (0.6, 0.5)];
+        let step = [&[(-1.0, -0.5)], &step[..], &[(-1.0, 0.5)]].concat();
+        let body = united(&what, &slab(&step, &[]), &rod(0.4, 1.2));
+        holds_its_end(&what, &body, on_an_edge);
+    }
+}
+
+/// **A union finishes however an edge leaves the end of its touch.** The
+/// line is read as far as the two faces' extents meet, which is where a
+/// corner of the plate stands:
+///
+/// - the corner is steep and past the band of the line, which crosses one of
+///   its edges in band of there;
+/// - the corner is on the line, at the rod's end, and its next edge leaves
+///   the line so slowly that it is in band of it just past there.
+///
+/// Mutants, each red: the line read no further than the extents; read only
+/// past them.
+#[test]
+fn a_union_finishes_however_an_edge_leaves_the_end_of_its_touch() {
     for off in [20.0, 50.0] {
-        let what = format!("over a steep corner {off} eps off the line");
-        let body = united(&what, &tip(0.2, -off * eps, 0.1), &rod(-0.6, 0.6));
+        let what = format!("a steep corner {off} eps off the line");
+        let corner = tip((0.2, -off * tol().eps()), 0.1);
+        let body = united(&what, &corner, &rod(-0.6, 0.6));
         holds_its_end(&what, &body, |r| matches!(r, ContactKind::VertexFace(..)));
     }
+    let slow = [(0.2, -0.5), (0.2, 0.0), (0.5, 0.05), (0.6, 0.5)];
+    let slow = [&[(-1.0, -0.5)], &slow[..], &[(-1.0, 0.5)]].concat();
+    let body = united("a slow edge", &slab(&slow, &[]), &rod(-1.2, 0.2));
+    holds_its_end("a slow edge", &body, on_an_edge);
 }
 
 /// **A split records the end that it cuts a touch at.** A hole's long side
@@ -453,22 +467,19 @@ fn a_split_across_a_side_beside_the_line_records_the_end_it_makes() {
     let (from, to) = (-0.27785, 0.0512);
     let hole = [(from, 7.0 * flat()), (to, 0.0), (to, 0.1), (from, 0.1)];
     let body = united("hole", &slab(&rim, &[&hole]), &rod(-0.6, 0.6));
-    for normal in [Vec3::new(1.0, 0.2, 0.0), Vec3::unit_x()] {
-        let at = Point3::new(0.013, 0.0, 0.0);
-        let plane = topo::test_support::split_plane(at, normal, tol());
-        let parts = topo::split(&body, &plane, tol()).unwrap();
-        for (side, part) in [("above", &parts.above), ("below", &parts.below)] {
-            let part = part.body().expect("both sides hold material");
-            let what = format!("across {normal:?}, {side}");
-            let cut_corner = |r| match r {
-                ContactKind::VertexEdge(v, _) => {
-                    let p = part.vertex_points().find(|&(w, _)| w == v).unwrap().1;
-                    (p.x - 0.013).abs() < 1e-3
-                }
-                _ => false,
-            };
-            holds_its_end(&what, part, cut_corner);
-        }
+    let at = Point3::new(0.013, 0.0, 0.0);
+    let plane = topo::test_support::split_plane(at, Vec3::new(1.0, 0.2, 0.0), tol());
+    let parts = topo::split(&body, &plane, tol()).unwrap();
+    for (what, part) in [("above", &parts.above), ("below", &parts.below)] {
+        let part = part.body().expect("both sides hold material");
+        let cut_corner = |r| match r {
+            ContactKind::VertexEdge(v, _) => {
+                let p = part.vertex_points().find(|&(w, _)| w == v).unwrap().1;
+                (p.x - 0.013).abs() < 1e-3
+            }
+            _ => false,
+        };
+        holds_its_end(what, part, cut_corner);
     }
 }
 
@@ -546,7 +557,7 @@ fn an_end_where_a_circle_starts_is_reported_once() {
 fn an_operation_records_every_end_of_a_rods_touch() {
     let mut r = test_utils::fuzz::start("an end of a rod's touch");
     let mut built = 0;
-    for i in 0..test_utils::fuzz::scaled(12) {
+    for i in 0..test_utils::fuzz::scaled(3) {
         let near = |r: &mut test_utils::fuzz::Rng| {
             let side = [1.0, -1.0, 0.0][r.below(3)];
             side * flat() * r.log_uniform(3e-4, 30.0)

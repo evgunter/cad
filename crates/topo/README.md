@@ -250,8 +250,9 @@ of touch it is follows from the two cells.
   way is certified in that face's zero band. No point between the two is
   off the face, so they are one meeting. A record names cells and not
   places: an edge that crosses the curve twice has one record with the
-  other face, which bounds both ends. An end whose place or whose cells
-  read in the band refuses undecided.
+  other face, which bounds both ends. An end whose cells read in the band
+  refuses undecided. So does an end that is there only if a piece too
+  short to read is inside both faces, unless the records state it.
 
   A straight edge in a plane, a cylinder or a cone is read in closed
   form: the whole edge is on the surface, and a piece of it is inside

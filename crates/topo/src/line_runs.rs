@@ -168,12 +168,24 @@ pub(crate) fn line_runs_through_faces<T: geom_brep::ScalarLanes, E, const N: usi
     (band, all): (Band, bool),
     unread: impl Fn(usize, FaceUnread, &mut Vec<E>),
 ) -> Result<Vec<LineRun<T>>, Vec<E>> {
-    read_runs(faces, locus, overlap, (band, all), unread).map(|(runs, _)| runs)
+    let read = read_runs(faces, locus, overlap, (band, all), unread)?;
+    let answered = !all && read.runs.iter().any(|run| run.interior);
+    match read.unread.into_iter().next() {
+        Some((_, why)) if !answered => Err(why),
+        _ => Ok(read.runs),
+    }
 }
 
-/// The runs [`line_runs_through_faces`] answers, beside each face's
-/// boundary against the locus, or why its cuts are unknown.
-type RunsRead<'b, T, const N: usize> = (Vec<LineRun<T>>, [Result<Met<'b, T>, FaceUnread>; N]);
+/// The runs of a locus as [`read_runs`] reads them.
+struct RunsRead<'b, T: geom_core::Real, E, const N: usize> {
+    /// Those that lie in every face, inside or along a boundary.
+    runs: Vec<LineRun<T>>,
+    /// Those whose middle no face decides out and one leaves unread, each
+    /// with the refusals there.
+    unread: Vec<((T, T), Vec<E>)>,
+    /// Each face's boundary against the locus, or why its cuts are unknown.
+    met: [Result<Met<'b, T>, FaceUnread>; N],
+}
 
 /// [`line_runs_through_faces`]' one body.
 fn read_runs<'b, T: geom_brep::ScalarLanes, E, const N: usize>(
@@ -182,7 +194,7 @@ fn read_runs<'b, T: geom_brep::ScalarLanes, E, const N: usize>(
     overlap: (T, T),
     (band, all): (Band, bool),
     unread: impl Fn(usize, FaceUnread, &mut Vec<E>),
-) -> Result<RunsRead<'b, T, N>, Vec<E>> {
+) -> Result<RunsRead<'b, T, E, N>, Vec<E>> {
     let place = |i: usize, p, held: &mut Vec<E>| {
         let (body, face) = faces[i];
         let station = crate::held::Held::in_band(p);
@@ -214,14 +226,7 @@ fn read_runs<'b, T: geom_brep::ScalarLanes, E, const N: usize>(
         .filter(|t| !t.is_poison())
         .map(|t| t.max(overlap.0).min(overlap.1))
         .collect();
-    // A compare-exchange sort: `min`/`max` order any scalar.
-    for i in 0..cuts.len() {
-        for j in (i + 1)..cuts.len() {
-            let (lo, hi) = (cuts[i].min(cuts[j]), cuts[i].max(cuts[j]));
-            cuts[i] = lo;
-            cuts[j] = hi;
-        }
-    }
+    sort(&mut cuts);
     let swept = geom_brep::curve_pair::Span::new(locus, overlap);
     // The first of face `i`'s undecided windows the run reaches into.
     let undecided_over = |i: usize, run: &[T]| {
@@ -236,7 +241,7 @@ fn read_runs<'b, T: geom_brep::ScalarLanes, E, const N: usize>(
     let settles = |i: usize, at: Option<bool>, run: &[T]| {
         at == Some(false) && read[i].is_ok() && undecided_over(i, run).is_none()
     };
-    let mut held = None;
+    let mut held = Vec::new();
     let mut runs: Vec<LineRun<T>> = Vec::new();
     // With `all`, a run held by one face on its boundary whose other
     // face's placement does not read.
@@ -294,12 +299,15 @@ fn read_runs<'b, T: geom_brep::ScalarLanes, E, const N: usize>(
                 }
             }
         } else {
-            held.get_or_insert(station);
+            held.push(((run[0], run[1]), station));
         }
     }
-    let interior = runs.iter().any(|r| r.interior);
-    if interior && !all {
-        return Ok((runs, read));
+    if !all && runs.iter().any(|r| r.interior) {
+        return Ok(RunsRead {
+            runs,
+            unread: held,
+            met: read,
+        });
     }
     if open_unknown || !open.is_empty() || unknown {
         let mut why = Vec::new();
@@ -313,9 +321,22 @@ fn read_runs<'b, T: geom_brep::ScalarLanes, E, const N: usize>(
         }
         return Err(why);
     }
-    match held {
-        Some(why) if all || !interior => Err(why),
-        _ => Ok((runs, read)),
+    Ok(RunsRead {
+        runs,
+        unread: held,
+        met: read,
+    })
+}
+
+/// `params` in order, by compare and exchange: `min` and `max` order any
+/// scalar.
+fn sort<T: geom_core::Real>(params: &mut [T]) {
+    for i in 0..params.len() {
+        for j in (i + 1)..params.len() {
+            let (lo, hi) = (params[i].min(params[j]), params[i].max(params[j]));
+            params[i] = lo;
+            params[j] = hi;
+        }
     }
 }
 
@@ -344,6 +365,16 @@ pub(crate) struct RunEnd<T: geom_core::Real> {
     /// where no boundary of it is there. A seam of the face, both of whose
     /// sides are the face, stands beside it.
     pub(crate) cells: [Vec<EndCell<T>>; 2],
+    /// Where only a run that is unread stands beside it, that run's place in
+    /// [`TouchEnds::unread`]: an end if the run is inside both faces.
+    pub(crate) unread: Option<usize>,
+}
+
+/// The ends of a touch ([`touch_ends`]).
+pub(crate) struct TouchEnds<T: geom_core::Real, E> {
+    pub(crate) ends: Vec<RunEnd<T>>,
+    /// The refusals at the middle of each run that is unread.
+    pub(crate) unread: Vec<Vec<E>>,
 }
 
 /// A cell at an end of a run ([`RunEnd`]).
@@ -357,8 +388,10 @@ pub(crate) struct EndCell<T> {
 }
 
 /// **The ends of the touch of two faces along `locus`** (C3): each bound of
-/// each run of it inside both faces ([`line_runs_through_faces`], every run
-/// read), with the cells of each face there. A bound where only a face's own
+/// each run of it inside both faces ([`line_runs_through_faces`]), with the
+/// cells of each face there. A run whose middle is unread, a web or a slot
+/// too thin for it to stand clear of the sides, may be inside both, and its
+/// bounds are handed on as that ([`RunEnd::unread`]). A bound where only a face's own
 /// seam crosses is no end, nor is where a closed locus starts (`closed`), so
 /// a touch round a whole circle has none. Two runs that meet at a bound have
 /// one end there.
@@ -377,15 +410,15 @@ pub(crate) struct EndCell<T> {
 ///
 /// # Errors
 ///
-/// As [`line_runs_through_faces`] with every run asked for. Also where a
-/// member of a face's boundary is unread over a run, which may end there.
+/// Where a face's boundary is unread, or a member of it over a run, which may
+/// end there; where a cell's place is in band of an end ([`end_at`]).
 /// All of `overlap` itself, where no stretch past it reads either.
 pub(crate) fn touch_ends<T: geom_brep::ScalarLanes, E>(
     faces: [(&Body<T>, FaceKey); 2],
     (locus, overlap, closed): (&geom::Curve3<T>, (T, T), bool),
     band: Band,
     unread: impl Fn(usize, FaceUnread, &mut Vec<E>),
-) -> Result<Vec<RunEnd<T>>, Vec<E>> {
+) -> Result<TouchEnds<T, E>, Vec<E>> {
     let read = |over| ends_over(faces, (locus, over, closed), band, &unread);
     read(overlap).or_else(|why| {
         let (lo, hi) = past_extents(overlap, band);
@@ -401,15 +434,18 @@ fn ends_over<T: geom_brep::ScalarLanes, E>(
     (locus, over, closed): (&geom::Curve3<T>, (T, T), bool),
     band: Band,
     unread: &impl Fn(usize, FaceUnread, &mut Vec<E>),
-) -> Result<Vec<RunEnd<T>>, Vec<E>> {
-    let (runs, read) = read_runs(faces, locus, over, (band, true), unread)?;
-    let runs: Vec<_> = runs.iter().filter(|run| run.interior).collect();
+) -> Result<TouchEnds<T, E>, Vec<E>> {
+    let read = read_runs(faces, locus, over, (band, true), unread)?;
+    let inside = read.runs.iter().filter(|run| run.interior);
+    let inside: Vec<_> = inside.map(|run| run.span).collect();
+    let (perhaps, held): (Vec<_>, Vec<_>) = read.unread.into_iter().unzip();
+    let spans = || inside.iter().chain(&perhaps).copied();
     let swept = geom_brep::curve_pair::Span::new(locus, over);
     let mut along = Vec::with_capacity(2);
-    for (i, (read, (body, face))) in read.into_iter().zip(faces).enumerate() {
+    for (i, (read, (body, face))) in read.met.into_iter().zip(faces).enumerate() {
         let reaches = |met: &Met<'_, T>| {
-            runs.iter()
-                .find_map(|run| met.located.undecided_over(&swept, run.span, band))
+            spans()
+                .find_map(|run| met.located.undecided_over(&swept, run, band))
                 .map(|u| FaceUnread::Boundary(u.why))
         };
         let read = read.and_then(|met| reaches(&met).map_or(Ok(met), Err));
@@ -427,8 +463,10 @@ fn ends_over<T: geom_brep::ScalarLanes, E>(
         }
     }
     let one = |t, at| matches!(cuts_apart(&swept, (t, at), band), Ok(Sign::Zero));
+    let mut at: Vec<T> = spans().flat_map(|(lo, hi)| [lo, hi]).collect();
+    sort(&mut at);
     let mut bounds: Vec<T> = Vec::new();
-    for t in runs.iter().flat_map(|run| [run.span.0, run.span.1]) {
+    for t in at {
         if !bounds.last().is_some_and(|&last| one(t, last)) {
             bounds.push(t);
         }
@@ -450,7 +488,14 @@ fn ends_over<T: geom_brep::ScalarLanes, E>(
         let at = |at| cuts_apart(&swept, (t, at), band);
         let point = locus.eval(t);
         match end_at(point, faces.map(|(_, f)| f), [x, y], at, turns(t)) {
-            Ok(end) => ends.extend(end),
+            Ok(Some(mut end)) => {
+                let bounds = |&(lo, hi): &(T, T)| one(t, lo) || one(t, hi);
+                if !inside.iter().any(bounds) {
+                    end.unread = perhaps.iter().position(bounds);
+                }
+                ends.push(end);
+            }
+            Ok(None) => {}
             Err((i, diag)) => {
                 let why = geom_brep::curve_face::BoundaryRefusal::Escalated(diag);
                 let mut held = Vec::new();
@@ -459,7 +504,7 @@ fn ends_over<T: geom_brep::ScalarLanes, E>(
             }
         }
     }
-    Ok(ends)
+    Ok(TouchEnds { ends, unread: held })
 }
 
 /// `overlap`, a stretch of a line, widened either way past anything in band
@@ -478,9 +523,7 @@ fn past_extents<T: geom_core::Real>(overlap: (T, T), band: Band) -> (T, T) {
 /// # Errors
 ///
 /// The face, by index, a cell of which has its place in band of the end: it
-/// may stand there. A run beside the end is read first, and a stretch that
-/// short is in band of what stands at either side of it, so the reading of
-/// the runs refuses such a place before this does.
+/// may stand there.
 fn end_at<T: geom_core::Real>(
     point: Point3<T>,
     faces: [FaceKey; 2],
@@ -512,7 +555,11 @@ fn end_at<T: geom_core::Real>(
         }
     }
     let ends = edge_there || !(turns || seam_there);
-    Ok(ends.then_some(RunEnd { point, cells }))
+    Ok(ends.then_some(RunEnd {
+        point,
+        cells,
+        unread: None,
+    }))
 }
 
 /// Whether `cell` is an edge both of whose sides are `face`.
@@ -691,13 +738,17 @@ mod rows {
                 band,
                 |_, _, out: &mut Vec<()>| out.push(()),
             );
-            assert_eq!(read.map(|ends| ends.len()), Ok(ends), "closed: {closed}");
+            assert_eq!(
+                read.map(|read| read.ends.len()),
+                Ok(ends),
+                "closed: {closed}"
+            );
         }
     }
 
     /// The ends of the touch of two faces along `y = 0`, or for each refusal
     /// whether it is of a face's boundary.
-    type Ends = Result<Vec<super::RunEnd<f64>>, Vec<bool>>;
+    type Ends = Result<super::TouchEnds<f64, bool>, Vec<bool>>;
 
     /// The tops of two plates `z < 0`, read along `y = 0` over `over`: by
     /// [`super::touch_ends`], and by [`super::ends_over`] that stretch alone.
@@ -726,8 +777,6 @@ mod rows {
 
     /// **Every piece of a touch has its ends**: a notch through the line
     /// leaves two pieces of it.
-    ///
-    /// Mutant: the runs read as far as the first inside both, red.
     #[test]
     fn a_touch_in_two_pieces_ends_four_times() {
         let notched = [
@@ -741,8 +790,9 @@ mod rows {
             (-1.0, 1.0),
         ];
         let [ends, _] = ends_on([&notched, &WIDE], (-1.0, 1.0));
-        let ends = ends.expect("read");
-        let at: Vec<f64> = ends.iter().map(|end| end.point.x).collect();
+        let read = ends.expect("read");
+        assert!(read.unread.is_empty());
+        let at: Vec<f64> = read.ends.iter().map(|end| end.point.x).collect();
         assert_eq!(at, [-1.0, -0.25, 0.25, 1.0]);
     }
 
@@ -766,8 +816,65 @@ mod rows {
             (-1.0, 0.5),
         ];
         let [ends, short] = ends_on([&pointed, &WIDE], (-1.0, 0.2));
-        assert_eq!(short.map(|ends| ends.len()), Err(vec![true]));
-        assert_eq!(ends.expect("read past the corner").len(), 2);
+        assert_eq!(short.map(|read| read.ends.len()), Err(vec![true]));
+        assert_eq!(ends.expect("read past the corner").ends.len(), 2);
+    }
+
+    /// **A boundary left undecided along a stretch outside a face may bring
+    /// the line into it**: past a notch the plate comes to a steep corner,
+    /// where the stretch read stops. The middle of the notch is outside the
+    /// plate, and does not answer for the rest.
+    ///
+    /// Mutant: only one run asked for, red.
+    #[test]
+    fn a_side_undecided_along_a_notch_refuses() {
+        let tip = 20.0 * Tol::witness().eps();
+        let notched = [
+            (-1.0, -1.0),
+            (1.0, -1.0),
+            (1.0, 1.0),
+            (0.3, 1.0),
+            (0.2, -tip),
+            (0.3, -0.5),
+            (-0.5, -0.5),
+            (-0.5, 1.0),
+            (-1.0, 1.0),
+        ];
+        let [_, short] = ends_on([&notched, &WIDE], (-1.0, 0.2));
+        assert_eq!(short.map(|read| read.ends.len()), Err(vec![true]));
+    }
+
+    /// **A web too thin to be read has its ends all the same**, each handed
+    /// on with the run that is unread: two holes leave 15 eps of a plate
+    /// between them, whose middle is in band of both.
+    ///
+    /// Mutant: a run whose middle is unread left out, red.
+    #[test]
+    fn a_web_too_thin_to_read_hands_on_its_ends_as_unread() {
+        let web = 15.0 * Tol::witness().eps();
+        let holed = [
+            (-1.0, -1.0),
+            (1.0, -1.0),
+            (1.0, 1.0),
+            (web + 0.5, 1.0),
+            (web + 0.5, -0.5),
+            (web, -0.5),
+            (web, 1.0),
+            (0.0, 1.0),
+            (0.0, -0.5),
+            (-0.5, -0.5),
+            (-0.5, 1.0),
+            (-1.0, 1.0),
+        ];
+        let [read, _] = ends_on([&holed, &WIDE], (-1.0, 1.0));
+        let read = read.expect("read");
+        assert_eq!(read.unread.len(), 1);
+        let unread: Vec<_> = read.ends.iter().map(|end| end.unread).collect();
+        assert_eq!(unread, [None, None, Some(0), Some(0), None, None]);
+        let want = [-1.0, -0.5, 0.0, web, web + 0.5, 1.0];
+        for (end, want) in read.ends.iter().zip(want) {
+            assert!((end.point.x - want).abs() < 0.1 * web, "{:?}", end.point);
+        }
     }
 
     /// **A cell whose place is in band of an end is refused there**, whichever
