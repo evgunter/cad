@@ -4879,11 +4879,7 @@ fn pair_under_signs<R>(
         },
         |&(speaks, _)| k_stats::AttemptEnd::Undecided(speaks),
     );
-    let Err(k_stats::Refused {
-        refusal: (_, found),
-        ..
-    }) = read
-    else {
+    let Err((_, found)) = read else {
         return CandidateRead::Clear;
     };
     if found.iter().any(Branch::finds) {
