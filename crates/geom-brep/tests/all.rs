@@ -137,6 +137,8 @@ mod a_closed_box_reads_as_its_members;
 mod a_column_in_band_of_a_side;
 #[path = "a_cone_face_reads_no_datum_at_a_lever.rs"]
 mod a_cone_face_reads_no_datum_at_a_lever;
+#[path = "a_conics_form_on_a_cone_is_a_number_at_every_slope_held.rs"]
+mod a_conics_form_on_a_cone_is_a_number_at_every_slope_held;
 #[path = "a_cylinder_face_reads_no_datum_at_a_lever.rs"]
 mod a_cylinder_face_reads_no_datum_at_a_lever;
 #[path = "a_torus_face_reads_no_datum_at_a_lever.rs"]
@@ -441,6 +443,8 @@ mod tangent_gap_hull_reads_the_signed_separation;
 mod tangent_witness_reads_limb_2;
 #[path = "the_cone_poses_read_elsewhere_are_listed_through_their_door.rs"]
 mod the_cone_poses_read_elsewhere_are_listed_through_their_door;
+#[path = "the_reading_of_an_edge_on_a_loop_ends_at_its_vertices.rs"]
+mod the_reading_of_an_edge_on_a_loop_ends_at_its_vertices;
 #[path = "tori_coincide.rs"]
 mod tori_coincide;
 #[path = "torus_chart_guards.rs"]

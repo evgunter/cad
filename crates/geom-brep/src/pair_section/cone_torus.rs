@@ -219,9 +219,9 @@ impl<T: Decide> ConeTorusPose<T> {
         b: &Surface<T>,
         band: Band,
     ) -> Option<Result<Self, ConeTorusRefusal>> {
-        let (cone, torus, cone_first, half_angle) = match (a, b) {
-            (&Surface::Cone { half_angle, .. }, Surface::Torus { .. }) => (a, b, true, half_angle),
-            (Surface::Torus { .. }, &Surface::Cone { half_angle, .. }) => (b, a, false, half_angle),
+        let (cone, torus, cone_first, slope) = match (a, b) {
+            (&Surface::Cone { slope, .. }, Surface::Torus { .. }) => (a, b, true, slope),
+            (Surface::Torus { .. }, &Surface::Cone { slope, .. }) => (b, a, false, slope),
             _ => return None,
         };
         let cone_axis = cone.axis_line()?;
@@ -231,7 +231,7 @@ impl<T: Decide> ConeTorusPose<T> {
             let ball = ring.ball();
             let (sin, cos) = decided_open(
                 [ConeTorusRead::ApertureSin, ConeTorusRead::ApertureCos],
-                half_angle,
+                slope,
                 lever(apex, ball),
                 band,
             )?;

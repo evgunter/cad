@@ -5,15 +5,15 @@
 //! topology attached: the part of the carrier an edge covers.
 //!
 //! **Two readings, one composition.** Whether a point is on a span is two
-//! questions, each read at the point's foot over the span
-//! ([`Span::foot`], [`geom::Curve3::foot_within`], found from the point
-//! and a seed as a step of the question, so a foot is never another
-//! point's). Whether the point lies on the carrier is the carrier's own
-//! reading ([`geom::Foot::on_carrier`]): on by the
-//! foot's gap, off only by a lower bound on the distance from the whole
-//! carrier. Where the foot sits against the span's ends is this module's
-//! reading, [`Span::place`], which asks nothing of the whole carrier.
-//! [`Span::read`] composes the two, once, and decides nothing of its
+//! questions, each read at the point's foot over the span ([`Span::foot`],
+//! [`geom::Curve3::foot_within`], found from the point and a seed as a step
+//! of the question, so a foot is never another point's). Whether the point
+//! lies on the carrier is the carrier's own reading
+//! ([`geom::Foot::on_carrier`]): on by the foot's gap, or on a line and a
+//! circle by the exact distance, off only by a lower bound on the distance
+//! from the whole carrier. Where the foot sits against the span's ends is
+//! this module's reading, [`Span::place`], which asks nothing of the whole
+//! carrier. [`Span::read`] composes the two, once, and decides nothing of its
 //! own; [`Span::contact`] is its answer as a side of a meeting (C5,
 //! `crates/geom-brep/README.md`).
 //!

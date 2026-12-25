@@ -31,7 +31,8 @@ use geom_core::k_stats::{
     Answer, Answered, AttemptEnd, Says, Value, ask, decide_reported, step, straddle,
 };
 use geom_core::period::Period;
-use geom_core::{Allowance, Band, Decided, Indeterminate, Margin, MarginDiag, Point3, Real, Sign};
+use geom_core::solved::{Reach, decide_lengthened};
+use geom_core::{Band, Decided, Indeterminate, Margin, MarginDiag, Point3, Real, Sign};
 
 use super::pose::{Candidate, EdgePairPose, Root, Sense, conic_of, speeds_within};
 use super::{BandEdge, Hit, MeetFault, Meeting, Span, SpanEnd};
@@ -84,20 +85,21 @@ struct Common<T> {
     off: Off<T>,
 }
 
-/// **How far along, in metres, a place could be off**: a charge formed at `T`
-/// and a foot's own reach, an `f64` bound. One of them is zero at each place.
+/// **How far along, in metres, a place could be off**: a charge formed at `T`,
+/// which can be proven zero, and a foot's own reach, `None` where the place has
+/// no other candidate.
 #[derive(Clone, Copy, Debug)]
 struct Off<T> {
     charge: T,
-    reach: f64,
+    reach: Option<Reach>,
 }
 
 impl<T: StoresFoot> Off<T> {
     fn none() -> Self {
-        Self::by_reach(0.0)
+        Self::by(None)
     }
 
-    fn by_reach(reach: f64) -> Self {
+    fn by(reach: Option<Reach>) -> Self {
         let charge = T::zero();
         Self { charge, reach }
     }
@@ -105,13 +107,19 @@ impl<T: StoresFoot> Off<T> {
     fn and(self, other: Self) -> Self {
         Self {
             charge: self.charge + other.charge,
-            reach: self.reach + other.reach,
+            reach: Reach::both(self.reach, other.reach),
         }
     }
 }
 
-/// A length from below and from above, each with what its ends could be off.
-type Length<T> = (Margin<T, Allowance>, Margin<T, Allowance>);
+/// A length from below and from above, and how far off its ends' feet could
+/// put either.
+#[derive(Clone, Copy)]
+struct Length<T> {
+    below: T,
+    above: T,
+    reach: Option<Reach>,
+}
 
 impl<T: StoresFoot> Common<T> {
     /// The whole of an arc, on its own carrier.
@@ -132,10 +140,11 @@ impl<T: StoresFoot> Common<T> {
         let (slow, fast) = speeds_within(k, self.middle(), half);
         let (x, y) = (over * slow, over * fast);
         let Off { charge, reach } = self.off;
-        (
-            Margin::of(x.min(y) - charge).less(reach),
-            Margin::of(x.max(y) + charge).less(-reach),
-        )
+        Length {
+            below: x.min(y) - charge,
+            above: x.max(y) + charge,
+            reach,
+        }
     }
 }
 
@@ -145,27 +154,36 @@ fn run_of<T: StoresFoot>(
     lengths: &[Length<T>],
     band: Band,
 ) -> Result<Option<(usize, MarginDiag)>, Indeterminate> {
-    let read =
-        |over| decide_reported(EdgePairPose::Overlap, over, band).map_err(Escalation::erased);
+    let row = EdgePairPose::Overlap;
+    let below = |length: &Length<T>| {
+        let over = Margin::of(length.below);
+        match length.reach {
+            None => decide_reported(row, over, band),
+            Some(reach) => decide_reported(row, over.less_reach(reach), band),
+        }
+        .map_err(Escalation::erased)
+    };
+    let above = |length: &Length<T>| {
+        decide_lengthened(row, Margin::of(length.above), length.reach, band)
+            .map_err(Escalation::erased)
+    };
     let past = |read: Result<Decided, Indeterminate>| BandEdge::Far.parts(read.map(|r| r.sign));
     let readings = || {
-        for (which, &(below, _)) in lengths.iter().enumerate() {
-            if let Ok(length) = read(below)
+        for (which, length) in lengths.iter().enumerate() {
+            if let Ok(length) = below(length)
                 && length.sign == Sign::Positive
             {
                 return Ok(Answered::with(Shares::Run, Named(which, length.margin)));
             }
         }
-        for &(below, above) in lengths {
-            let above = read(above);
+        for length in lengths {
+            let above = above(length);
             if past(above) == Ok(false) {
                 continue;
             }
-            return Err(match (read(below), above) {
+            return Err(match (below(length), above) {
                 (Err(open), _) | (_, Err(open)) => open,
-                (Ok(below), Ok(above)) => {
-                    straddle(EdgePairPose::Overlap, below, above, band).erased()
-                }
+                (Ok(below), Ok(above)) => straddle(row, below, above, band).erased(),
             });
         }
         Ok(Answered::bare(Shares::Ends))
@@ -212,14 +230,17 @@ fn end_along<T: StoresFoot>(
     let reach = geom_core::tolerance::SESSION_BOX_EXTENT;
     Ok(
         match on.carrier().seek_foot(q, azimuth, None, band, reach) {
-            Ok(foot) => foot.read_by(|t, along| {
-                let off = Off::by_reach(along.unwrap_or(0.0));
-                (beside(on.carrier(), t, near), off)
-            }),
+            Ok(foot) => foot.read_by(|t, along| (beside(on.carrier(), t, near), Off::by(along))),
             Err(_) => {
                 let gap = k.pairing_gap(conic_of(of.carrier())?);
                 let charge = T::pi() * gap / k.speed_lo() * k.speed_hi();
-                (azimuth, Off { charge, reach: 0.0 })
+                (
+                    azimuth,
+                    Off {
+                        charge,
+                        reach: None,
+                    },
+                )
             }
         },
     )
@@ -338,8 +359,9 @@ fn copies<T: StoresFoot>(
 #[allow(clippy::unwrap_used)]
 mod rows {
     use super::{Common, Off, Span, end_along, run_of};
+    use geom_core::solved::Reach;
     use geom_core::test_support::RawEnds as _;
-    use geom_core::{Band, Interval, Point3, Size, Vec3};
+    use geom_core::{Band, Interval, Margin, Point3, Size, Vec3};
 
     /// Where the point at `t` of an ellipse moved `off` along its minor axis
     /// lies on the one not moved.
@@ -407,7 +429,8 @@ mod rows {
                 let foot = read(member).0;
                 let apart = speed * (foot - t.hi()).max(t.lo() - foot);
                 assert!(apart > 0.8 * eps, "{apart:e} at {eps:e}");
-                assert!(apart < off.reach, "{apart:e} against {off:?}");
+                let left = Margin::<f64>::of(apart).less_reach(off.reach.unwrap());
+                assert!(left.at_f64() < 0.0, "{apart:e} against {off:?}");
             }
         }
     }
@@ -428,7 +451,7 @@ mod rows {
             "{place:?}"
         );
         assert!(place.hi() - place.lo() < 2.0 * pi + 1e-9, "{place:?}");
-        assert!(off.charge.hi() == 0.0 && off.reach == 0.0, "{off:?}");
+        assert!(off.charge.hi() == 0.0 && off.reach.is_none(), "{off:?}");
     }
 
     /// The unit circle, or the ellipse `1.5` by `0.5`, over intervals.
@@ -517,9 +540,18 @@ mod rows {
         };
         for (length, run) in [(12e-9, true), (8e-9, false)] {
             assert_eq!(read(length, Off::none()), Ok(run));
-            let (charge, reach) = (3e-9, 0.0);
-            assert!(read(length, Off { charge, reach }).is_err());
-            assert!(read(length, Off::by_reach(3e-9)).is_err());
+            let (charge, reach) = (3e-9, Some(Reach::metres(3e-9)));
+            assert!(
+                read(
+                    length,
+                    Off {
+                        charge,
+                        reach: None
+                    }
+                )
+                .is_err()
+            );
+            assert!(read(length, Off::by(reach)).is_err());
         }
     }
 }

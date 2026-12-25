@@ -1805,8 +1805,8 @@ mod period_rows {
         for _ in 0..20_000 {
             let from = rng.range(-7.0, 7.0);
             let way = if rng.below(2) == 0 { pi } else { -pi };
-            let turns = f64::from(u32::try_from(rng.below(3)).unwrap()) * f64::tau();
-            let ulps = i64::try_from(rng.below(7)).unwrap() - 3;
+            let turns = [0.0, 1.0, 2.0][rng.below(3)] * f64::tau();
+            let ulps = [-3, -2, -1, 0, 1, 2, 3][rng.below(7)];
             let mark = from + way + turns;
             let t = f64::from_bits(mark.to_bits().wrapping_add_signed(ulps));
             assert_eq!(

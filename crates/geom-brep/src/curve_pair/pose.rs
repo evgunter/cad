@@ -2336,18 +2336,21 @@ enum Beside {
 fn beside<T: Decide>(rate: T, laid: &Laid<T>, end_to_end: bool, band: Band) -> Beside {
     let past = |length: T| {
         let read = || decide(EdgePairPose::Overlap, Margin::of(length), band);
-        let (read, record) = geom_core::k_stats::detached(read);
-        (read == Ok(Sign::Positive), record)
+        let (read, kept) = geom_core::k_stats::detached(read);
+        (read == Ok(Sign::Positive), kept)
     };
     let (read, record) = geom_core::k_stats::detached(|| {
-        // A no needs no charge ([`past_less`]), so the bare length is asked
-        // first, and an overlap is claimed on the charged one. The record keeps
-        // the one that answered: its order is the same at every member.
-        let (mut positive, mut record) = past(laid.at.extent());
+        // A no needs no charge, as for [`past_less`], and an overlap is
+        // claimed on the charged length. The record keeps the reading that
+        // answered, with its sign, so here the bare one is asked first: a box
+        // that it answers and every member then keep the same one of the two.
+        // That door's caller records its answer alone, and asks the charged
+        // one first, which most pairs need no other after.
+        let (mut positive, mut kept) = past(laid.at.extent());
         if positive {
-            (positive, record) = past(laid.at.extent() - laid.noise);
+            (positive, kept) = past(laid.at.extent() - laid.noise);
         }
-        geom_core::k_stats::splice(record);
+        geom_core::k_stats::splice(kept);
         if !positive {
             return Ok(if end_to_end {
                 Beside::Ends
@@ -2516,23 +2519,19 @@ pub fn run_left_open<T: Decide>(
     band: Band,
 ) -> Option<Indeterminate> {
     let laid = Laid::of(a, b).unwrap_or_else(|why| unreachable!("two lines, got {why:?}"));
-    let ends = [laid.at.lo(), laid.at.hi()].map(|t| Margin::norm3(laid.offset(t)));
+    // Whether no member runs: by the overlap, and by the offset at each end.
+    let short =
+        || past_less(EdgePairPose::Overlap, laid.at.extent(), laid.noise, band).map(|past| !past);
+    let off = |t: T| {
+        let offset = Margin::norm3(laid.offset(t));
+        stands(EdgePairPose::Offset, offset, BandEdge::Zero, band)
+    };
+    let asked: [&dyn Fn() -> Result<bool, Indeterminate>; 3] =
+        [&short, &|| off(laid.at.lo()), &|| off(laid.at.hi())];
     // any-climb: pin — an_offset_no_member_meets_leaves_no_run_open
-    let refuted = climb(
-        Answering::Any,
-        [None, Some(ends[0]), Some(ends[1])],
-        |end| {
-            // Whether no member runs, by the overlap or by the offset at an end.
-            let none = match end {
-                None => {
-                    let (length, noise) = (laid.at.extent(), laid.noise);
-                    past_less(EdgePairPose::Overlap, length, noise, band).map(|past| !past)
-                }
-                Some(offset) => stands(EdgePairPose::Offset, offset, BandEdge::Zero, band),
-            };
-            Rung::of_reading(none.map(|none| none.then_some(())))
-        },
-    );
+    let refuted = climb(Answering::Any, asked, |none| {
+        Rung::of_reading(none().map(|none| none.then_some(())))
+    });
     refuted.into_reading().err()
 }
 

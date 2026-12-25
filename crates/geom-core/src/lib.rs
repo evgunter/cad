@@ -114,8 +114,8 @@ pub use real::{
     Admission, AxisFoot, Bounds, CertifiedBounds, CertifiedEnclosure, Certifies, ConeFoot,
     Expression, NoExpression, NoLane, ProvedZero, Real, StoredHarmonic, TangentTransport,
     Unadmitted, Uncertified, Witness, fold_signed_zero, is_exact_zero, is_finite_length,
-    is_underflowed_length, is_zero_length, plain_axis_foot, plain_cone_foot, plain_sphere_offset,
-    plain_tube_stand, poison, pow2, radius_gap, width,
+    is_underflowed_length, is_zero_length, plain_axis_foot, plain_cone_foot, plain_slope_sin_cos,
+    plain_sphere_offset, plain_tube_stand, poison, pow2, radius_gap, width,
 };
 pub use running::{Rounded, SHORT_CHAIN_ULPS, UNIT_ROUNDOFF, rounding_charge};
 pub use scalar_map_derive::MapScalar;

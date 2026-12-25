@@ -1991,10 +1991,7 @@ impl<T: SpanLocate> Curve3<T> {
     ) -> Option<Result<Arc<NurbsCurve3<T>>, PeriodicViewError>> {
         match self {
             Curve3::Nurbs(net) => Some(Ok(Arc::clone(net))),
-            Curve3::Periodic(p) => Some(
-                p.clamped_view((t0.value_channel(), t1.value_channel()))
-                    .map(Arc::new),
-            ),
+            Curve3::Periodic(p) => Some(p.clamped_view((t0, t1)).map(Arc::new)),
             Curve3::Line(_) | Curve3::Circle(_) | Curve3::Ellipse(_) | Curve3::Spiric { .. } => {
                 None
             }
@@ -3570,7 +3567,7 @@ mod tests {
             for _ in 0..20_000 {
                 let v = rng.range(-7.0, 7.0);
                 let way = if rng.below(2) == 0 { PI } else { -PI };
-                let ulps = i64::try_from(rng.below(7)).unwrap() - 3;
+                let ulps = [-3, -2, -1, 0, 1, 2, 3][rng.below(7)];
                 let p = c.eval(v);
                 let from = f64::from_bits((v + way).to_bits().wrapping_add_signed(ulps));
                 let near = c.param_near(p, from).unwrap();
