@@ -82,9 +82,10 @@
 //! geometry is held at `T::Value`, which code generic over `T` cannot
 //! turn back into a `T`: `Real` has no function from one to the other
 //! (a solved root's door, [`crate::StoresFoot::found`], takes the root's
-//! tangent with it), and an `f64` read off it re-enters only through `from_computed` or
-//! `from_f64`, each of which a gate lists site by site
-//! (`scripts/gates/from-computed-sites.sh`, `from-f64-allowlist.sh`). So
+//! tangent with it). An `f64` read off it comes back as a `T` through
+//! `from_f64` or `from_place`, with a zero tangent, and a gate lists each
+//! site (`scripts/gates/from-f64-allowlist.sh`, `from-computed-sites.sh`);
+//! `from_computed` answers at `T::Value`. So
 //! a point read there cannot be returned as the build's own, and a
 //! reader takes it at `T::Value` or takes a selection from it:
 //!
