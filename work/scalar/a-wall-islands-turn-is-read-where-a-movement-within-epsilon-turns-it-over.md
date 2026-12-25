@@ -52,3 +52,8 @@ island is a case of its own,
 **How often**: of 10 000 seeds at effort 1, the old wall row would have failed at 6,
 each time in the sample alone, and the planar one at none. Neither row fails now
 at any of them, half with ε = 1.37e-12 in the place of 1e-12.
+
+**The rows still catch a reader that is wrong**, at 200 seeds each: with the
+closing laid through the run's end the wall row is red at all 200, with the area
+held against its sign alone both rows are at all 200, and with a point believed a
+tenth farther off than it stands the wall row is at 77 and the planar one at 193.
