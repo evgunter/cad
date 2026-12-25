@@ -1788,7 +1788,7 @@ mod chosen_rows {
 
     /// **A chosen meeting read again on its ruled side is the point the
     /// sweep chose**, bit for bit, on each kind of ruled side: two walls, a
-    /// wall and a sphere, a cone against a wall, a cone and a sphere, and a
+    /// wall and a sphere, a cone against a wall and against a cone, and a
     /// cone whose apex lies on its partner. Red where the second reading
     /// takes the other sheet, or another angle.
     #[test]
