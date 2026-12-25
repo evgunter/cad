@@ -50,9 +50,13 @@ pub(crate) use wire::Arrivals;
 pub(crate) use wire::DECISION_WORDS;
 pub use wire::EvalRead;
 pub(crate) use wire::no_body;
-pub(crate) use wire::pose::{entity_pose, read_directly_off, read_off_cell, read_pose};
+pub(crate) use wire::pose::{
+    entity_pose, entity_pose_beside, read_directly_off, read_off_cell, read_pose,
+};
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) use wire::projected_table;
+#[doc(hidden)]
+pub use wire::{loft_section_planes, loft_struts};
 
 pub(crate) use wire::unit as unit_direction;
 pub(crate) use wire::{View, measure_between, reference_body_in, resolve_name};
@@ -2497,13 +2501,13 @@ impl PathSweepRefusal {
                 f,
                 "the section is not wholly outside the bend of {}: a corner pivots the \
                  section about the axis through the path there, and the section reaches to \
-                 or across it. Recourse: go on there by \"{}\" and \"{}\", or round \
-                 the corner by \"{}\", at a radius past the section's reach inside the \
+                 or across it. Recourse: go on there by {} and {}, or round \
+                 the corner by {}, at a radius past the section's reach inside the \
                  bend",
                 PathPlace::CornerAfter { after: *after }.spelled(source.leg().unwrap_or(*after)),
-                profile::Verb::Tangent.phrase(),
-                profile::Verb::ArcTo.phrase(),
-                profile::Verb::Fillet.phrase(),
+                profile::Verb::Tangent.noun(),
+                profile::Verb::ArcTo.noun(),
+                profile::Verb::Fillet.noun(),
             ),
             Self::Bend { .. } => self.write_bend(f, geom_core::Notation::CANONICAL),
             Self::Build { place, source } => match place {
@@ -7303,10 +7307,10 @@ where
             prior: Prior::run(rebuilt.as_ref()),
             ..Request::default()
         };
-        geom_core::k_stats::detached(|| {
+        geom_core::k_stats::sealed(|| {
             evaluate_at_descent::<f64>(doc, request, cancel, &nominal_opts, tol)
         })
-        .0
+        .dropped_under("F83")
     })
     .map(Arc::new);
     // Over a box, a clearance's pairs are verified at the box's
@@ -7331,10 +7335,10 @@ where
                 scope,
                 ..Request::default()
             };
-            let ev = geom_core::k_stats::detached(|| {
+            let ev = geom_core::k_stats::sealed(|| {
                 evaluate_at_descent::<f64>(doc, request, cancel, &midpoint_opts, tol)
             })
-            .0;
+            .dropped_under("F83");
             (ev, crate::clearance::witness_point(leaf))
         });
     let witness = match (&midpoint_ev, &nominal_ev) {
@@ -8852,9 +8856,10 @@ where
     let unresolved = |program: &crate::ProfileProgram,
                       traces: Option<&crate::trace::Traces<'_, f64>>,
                       kind: &NodeErrorKind| {
-        let (loops, _aside) = geom_core::k_stats::detached(|| {
+        let loops = geom_core::k_stats::sealed(|| {
             program.resolve_each_loop_with(op_env.lane.nominal, traces, doc)
-        });
+        })
+        .dropped_under("F83");
         wire::StepsRefused::unresolved(kind.clone(), loops, tol)
     };
     // What a refused path wrote, drawn in its place: it stands on no
