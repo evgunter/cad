@@ -2809,9 +2809,6 @@ fn line_arc<T: Decide>(
     let screen = Screen::of(|| {
         arc_clear_of_carrier(line, arc, g, foot, band) || segment_clear_of_circle(line, g, tc, band)
     });
-    if decide(Gate::CarrierLineCircle, Margin::of(clearance), band).is_ok() {
-        return line_arc_carriers(line, arc, g, (tc, foot, clearance), band);
-    }
     screen.before(|| line_arc_carriers(line, arc, g, (tc, foot, clearance), band))
 }
 
@@ -3126,25 +3123,6 @@ fn arc_arc<T: Decide>(
                 arc_clear_of_circle(s1, g1, u, g2, band)
                     || arc_clear_of_circle(s2, g2, -u, g1, band)
             });
-            let internal = || {
-                decide(
-                    Gate::CarrierCirclesInternal,
-                    Margin::of(pair.internal()),
-                    band,
-                )
-            };
-            let open = match decide(
-                Gate::CarrierCirclesExternal,
-                Margin::of(pair.external()),
-                band,
-            ) {
-                Err(_) => true,
-                Ok(Sign::Negative) => internal().is_err(),
-                Ok(Sign::Zero | Sign::Positive) => false,
-            };
-            if !open {
-                return arc_arc_carriers((s1, g1), (s2, g2), &circles, band);
-            }
             screen.before(|| arc_arc_carriers((s1, g1), (s2, g2), &circles, band))
         }
     }
