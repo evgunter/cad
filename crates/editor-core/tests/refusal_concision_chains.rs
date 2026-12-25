@@ -4447,6 +4447,17 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
             E::UnbuiltEnd(UnbuiltEnd::CurvedEndFace { vertex }),
         ),
         (
+            "UnbuiltEnd(ObliqueEndFace)",
+            E::UnbuiltEnd(UnbuiltEnd::ObliqueEndFace {
+                vertex,
+                margin: decided(
+                    sweep::blend::BlendDecision::CapTransverse.erased(),
+                    1e-3,
+                    Sign::Positive,
+                ),
+            }),
+        ),
+        (
             "UnbuiltEnd(FootInsideAFace)",
             E::UnbuiltEnd(UnbuiltEnd::FootInsideAFace { vertex }),
         ),
