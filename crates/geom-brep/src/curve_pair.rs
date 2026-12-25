@@ -1292,16 +1292,15 @@ impl<T: Decide> Found<T> {
     /// every member**, `point` a polished pair's in it and `strays` how far from
     /// it a member's can lie ([`WindowBound::strays`]). A box's search ends at
     /// one place, and its member's at another as far off as the gap over the
-    /// sine; where nothing bounds that, the ring is open. A distance that is one
-    /// value is every member's, whose pair this is.
+    /// sine; where nothing bounds that, the ring is open. **A point scalar is its
+    /// own one member, whose pair this is**, however far off the curves' free
+    /// crossing lies: past an end that the pair is held at, it is no pair of the
+    /// spans.
     fn answers_for(&self, at: usize, point: Point3<T>, strays: T, band: Band) -> FarEdge {
         let own = (self.points[at].point - point).norm();
-        let distance = if own.point_value().is_none() {
-            own.enclosure_hull(own + strays)
-        } else if geom_core::is_finite_length(strays) {
-            own + strays
-        } else {
-            own
+        let distance = match own.point_value() {
+            Some(_) => own,
+            None => own.enclosure_hull(own + strays),
         };
         geom_core::k_stats::step(
             "the ring's own reading is on the record, and one left open is held apart",
