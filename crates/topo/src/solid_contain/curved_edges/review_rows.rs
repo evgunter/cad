@@ -1,6 +1,6 @@
 //! Boxes of one ray beside one edge against their members, over every
 //! kind of carrier: what [`passes`] answers and the whole of what it leaves.
-#![allow(clippy::unwrap_used, clippy::panic, clippy::print_stdout)]
+#![allow(clippy::unwrap_used, clippy::panic)]
 
 use super::{Passes, passes};
 use crate::census::EdgeSpan;
@@ -8,7 +8,6 @@ use core::f64::consts::TAU;
 use geom::{Curve3, Frame, NurbsCurve3};
 use geom_core::k_stats::{Bracket, Recorded};
 use geom_core::{Band, Interval, Point3, Vec3};
-use std::collections::BTreeMap;
 
 const ZERO: f64 = 1e-9;
 
@@ -22,7 +21,7 @@ enum Said {
     Clear,
 }
 
-const KINDS: [&str; 12] = [
+pub(super) const KINDS: [&str; 12] = [
     "line",
     "arc",
     "circle endless",
@@ -37,7 +36,7 @@ const KINDS: [&str; 12] = [
     "tiny arc",
 ];
 
-fn edge<T: geom::StoresFoot>(kind: usize) -> EdgeSpan<T> {
+pub(super) fn edge<T: geom::StoresFoot>(kind: usize) -> EdgeSpan<T> {
     let c = T::from_f64;
     let frame = || Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
     let size = |x: f64| geom_core::Size::fixture(c(x));
@@ -91,7 +90,7 @@ fn edge<T: geom::StoresFoot>(kind: usize) -> EdgeSpan<T> {
     }
 }
 
-fn span_of(kind: usize) -> (f64, f64) {
+pub(super) fn span_of(kind: usize) -> (f64, f64) {
     match kind {
         0 | 1 => (-1.0, 1.0),
         2 | 6 => (0.3, 0.3 + TAU),
@@ -104,11 +103,24 @@ fn span_of(kind: usize) -> (f64, f64) {
 }
 
 /// `base + u·off + d·adv + τ·along`, the seed; the ray along `d`.
-struct Pose {
-    base: Point3<f64>,
-    u: Vec3<f64>,
-    d: Vec3<f64>,
-    tau: Vec3<f64>,
+pub(super) struct Pose {
+    pub(super) base: Point3<f64>,
+    pub(super) u: Vec3<f64>,
+    pub(super) d: Vec3<f64>,
+    pub(super) tau: Vec3<f64>,
+}
+
+/// The ray of `pose` and its seed, at an aim `off`, `adv` and `along` it.
+pub(super) fn posed<T: geom::StoresFoot>(
+    pose: &Pose,
+    [off, adv, along]: [T; 3],
+) -> (geom::Ray<T>, Point3<T>) {
+    let v = |v: Vec3<f64>| Vec3::new(T::from_f64(v.x), T::from_f64(v.y), T::from_f64(v.z));
+    let b = pose.base;
+    let b = Point3::new(T::from_f64(b.x), T::from_f64(b.y), T::from_f64(b.z));
+    let on = b + v(pose.u) * off + v(pose.tau) * along;
+    let ray = geom::Ray::new(on, geom::stated_direction(pose.d).fixture_at(T::from_f64));
+    (ray, on + v(pose.d) * adv)
 }
 
 fn read<T: geom::StoresFoot>(
@@ -117,15 +129,7 @@ fn read<T: geom::StoresFoot>(
     [off, adv, along]: [T; 3],
     band: Band,
 ) -> (Said, Recorded) {
-    let v = |v: Vec3<f64>| Vec3::new(T::from_f64(v.x), T::from_f64(v.y), T::from_f64(v.z));
-    let b = Point3::new(
-        T::from_f64(pose.base.x),
-        T::from_f64(pose.base.y),
-        T::from_f64(pose.base.z),
-    );
-    let on = b + v(pose.u) * off + v(pose.tau) * along;
-    let ray = geom::Ray::new(on, geom::stated_direction(pose.d).fixture_at(T::from_f64));
-    let seed = on + v(pose.d) * adv;
+    let (ray, seed) = posed(pose, [off, adv, along]);
     let frame = Bracket::open();
     let said = match passes(span, &ray, seed, band) {
         Passes::Inside(_, Ok(gap)) if gap.is_zero() => Said::MetZero,
@@ -142,20 +146,18 @@ fn fold(s: Said) -> Said {
     if s == Said::MetZero { Said::Met } else { s }
 }
 
+/// **A box of rays that certifies reads as each member does**, answer and
+/// record, on every kind of carrier: boxes of the aim off the edge, of the
+/// seed along the ray and of the aim along the edge, about ε, K·ε and past
+/// it, well inside the span and about its ends, at any angle down to a few
+/// thousandths of the edge. A member that refuses counts against its box.
 #[test]
 fn boxes_of_every_kind_against_their_members() {
     let band = Band::new(ZERO, 10.0 * ZERO).unwrap();
-    let draws: usize = std::env::var("REVIEW_DRAWS")
-        .ok()
-        .and_then(|s| s.parse().ok())
-        .unwrap_or(4000);
-    let seed: u64 = std::env::var("REVIEW_SEED")
-        .ok()
-        .and_then(|s| s.parse().ok())
-        .unwrap_or(1);
-    let mut guard = 0;
+    let draws = test_utils::fuzz::scaled(600) as usize;
+    let (mut certified, mut bad) = (0, Vec::new());
     for (kind, name) in KINDS.iter().enumerate() {
-        let mut x = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ (kind as u64 * 7919 + 13);
+        let mut x = 0x9E37_79B9_7F4A_7C15 ^ (kind as u64 * 7919 + 13);
         let mut rnd = || {
             x ^= x << 13;
             x ^= x >> 7;
@@ -165,8 +167,6 @@ fn boxes_of_every_kind_against_their_members() {
         let at = edge::<f64>(kind);
         let boxed = edge::<Interval>(kind);
         let (t0, t1) = span_of(kind);
-        type Row = (usize, Option<String>);
-        let mut tally: BTreeMap<(Said, String), Row> = BTreeMap::new();
         for _ in 0..if matches!(kind, 9 | 10) {
             draws / 10
         } else {
@@ -212,76 +212,36 @@ fn boxes_of_every_kind_against_their_members() {
             let mut args = mid.map(iv);
             args[which] = Interval::from_bounds(mid[which] - half, mid[which] + half);
             let of_box = read(&boxed, &pose, args, band);
-            if of_box.0 == Said::Clear && !of_box.1.escalations.is_empty() {
-                guard += 1;
-                println!(
-                    "GUARD {name} {mid:?} {which} {half:e} lean {lean} {:?}",
-                    of_box.1
-                );
-            }
-            let clean = of_box.1.escalations.is_empty();
-            if !clean {
-                tally
-                    .entry((fold(of_box.0), "box refused".into()))
-                    .or_insert((0, None))
-                    .0 += 1;
+            let one = |r: &(Said, Recorded)| (fold(r.0), r.1.clone());
+            if !of_box.1.escalations.is_empty() || one(&read(&at, &pose, mid, band)) != one(&of_box)
+            {
                 continue;
             }
-            let witness = read(&at, &pose, mid, band);
-            if fold(witness.0) != fold(of_box.0) || witness.1 != of_box.1 {
-                tally
-                    .entry((fold(of_box.0), "parts from its witness".into()))
-                    .or_insert((0, None))
-                    .0 += 1;
-                continue;
-            }
-            tally
-                .entry((fold(of_box.0), "CERTIFIES".into()))
-                .or_insert((0, None))
-                .0 += 1;
-            let mut apart = std::collections::BTreeSet::new();
+            certified += 1;
             for g in [0.0, 1.0, 0.07, 0.31, 0.77, 0.93] {
                 let mut m = mid;
                 m[which] = mid[which] - half + g * 2.0 * half;
                 let member = read(&at, &pose, m, band);
-                if member.0 == Said::Clear && !member.1.escalations.is_empty() {
-                    guard += 1;
-                    println!("GUARD f64 {name} {m:?} lean {lean} {:?}", member.1);
-                }
-                if fold(member.0) == fold(of_box.0) && member.1 == of_box.1 {
-                    continue;
-                }
-                let steep = if lean < 0.99 {
-                    ""
-                } else {
-                    " (within 8 degrees of the edge)"
-                };
-                let key = format!("certified and a member reads {:?}{steep}", fold(member.0));
-                if !apart.insert(key.clone()) {
-                    continue;
-                }
-                let row = tally.entry((fold(of_box.0), key)).or_insert((0, None));
-                row.0 += 1;
-                if row.1.is_none() {
-                    row.1 = Some(format!(
-                        "t {t} lean {lean} mid/ε {:?} which {which} half/ε {:.3} g {g} member {} verdicts {} open",
+                if one(&member) != one(&of_box) {
+                    bad.push(format!(
+                        "{name} t {t} lean {lean} mid/ε {:?} which {which} half/ε {:.3} g {g}: {:?} for {:?}, {} open",
                         mid.map(|x| x / ZERO),
                         half / ZERO,
-                        member.1.verdicts.len(),
+                        member.0,
+                        of_box.0,
                         member.1.escalations.len()
                     ));
                 }
             }
         }
-        println!("== {name}");
-        for ((of_box, member), (n, example)) in &tally {
-            println!("   box {of_box:?} / {member}: {n}");
-            if let Some(example) = example {
-                println!("        {example}");
-            }
-        }
     }
-    println!("guards tripped {guard}");
+    assert!(certified >= 2000, "{certified} certified");
+    assert!(
+        bad.is_empty(),
+        "{} of {certified}: {:#?}",
+        bad.len(),
+        &bad[..bad.len().min(6)]
+    );
 }
 
 /// The members of the box about `mid` whose `which` spreads by `half`, that
@@ -314,13 +274,12 @@ fn apart(
     )
 }
 
-/// **A box met on the gap at the foot holds a member that is read clear at
-/// its seed.** A ray passes 5 ε from a line edge, square to it, read from a
-/// seed 2 ε to 14 ε along the ray: every member's ray is the same and
-/// passes the edge at 5 ε. The box is carried to the closest approach and
-/// meets the edge; a member seeded past `√75` ε is clear of the carrier at
-/// its seed, and is not carried on. Before PR 11018 the box kept the
-/// carrier's escalation, and no leaf certified on it.
+/// **A box met on the gap at the foot holds no member read clear at its
+/// seed.** A ray passes 5 ε from a line edge, square to it, read from a seed
+/// 2 ε to 14 ε along the ray: every member's ray is the same and passes the
+/// edge at 5 ε, and one seeded past `√75` ε is clear of the carrier at its
+/// seed. So the box keeps the reading of its seed, undecided. Red where the
+/// seed's test prunes and leaves nothing.
 #[test]
 fn a_box_met_in_band_holds_no_member_read_clear_at_its_seed() {
     let band = Band::new(ZERO, 10.0 * ZERO).unwrap();
@@ -336,12 +295,12 @@ fn a_box_met_in_band_holds_no_member_read_clear_at_its_seed() {
     assert_eq!(read.unwrap_or_default(), Vec::new());
 }
 
-/// **A box read clear of an ellipse holds a member that meets it.** Rays
+/// **A box read clear of an ellipse holds no member that meets it.** Rays
 /// that pass a 10:1 ellipse's edge at 0.7 ε, 53° off the square to it, read
-/// from boxes of seeds ±1.3 ε about 17.1 ε to 17.9 ε along the ray. The middle
-/// is clear and leaves nothing; the box is read clear and leaves nothing
-/// since PR 11018 (the span's verdicts before); a member seeded nearer
-/// meets the edge.
+/// from boxes of seeds ±1.3 ε about 17.1 ε to 17.9 ε along the ray, whose
+/// nearer members meet the edge and whose farther are clear at the seed.
+/// Red with alternating feet taken over the box, which run away from the
+/// edge, where the seed's test leaves nothing.
 #[test]
 fn a_box_read_clear_of_an_ellipse_holds_no_member_that_meets_it() {
     let band = Band::new(ZERO, 10.0 * ZERO).unwrap();
@@ -381,9 +340,6 @@ fn a_box_read_clear_of_an_ellipse_holds_no_member_that_meets_it() {
             }
         }
     }
-    println!(
-        "{certified} certified, {} read clear and a member meets",
-        bad.len()
-    );
+    assert!(certified > 0, "no box certified");
     assert!(bad.is_empty(), "{:#?}", &bad[..bad.len().min(6)]);
 }

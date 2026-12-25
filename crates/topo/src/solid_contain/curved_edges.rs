@@ -535,6 +535,15 @@ fn approach<T: geom::StoresFoot>(
     let value = |x: T| x.middle().unwrap_or(f64::NAN);
     let there = |p: Point3<T>| Some(Point3::new(place(p.x)?, place(p.y)?, place(p.z)?));
     let foot = |on: Point3<T>, near: T| place(span.span().foot(there(on)?, near, band).seed());
+    // The tangent runs on past the edge's ends, and the edge does not.
+    let held = |t: T| {
+        if span.span().ended() {
+            let (t0, t1) = span.span().params();
+            t.max(t0).min(t1)
+        } else {
+            t
+        }
+    };
     // The ray's nearest point to the edge's place `t`.
     let on = |t: T| ray.foot(carrier.eval(t));
     // From `t` to where the edge's tangent there comes nearest the ray, and
@@ -562,7 +571,7 @@ fn approach<T: geom::StoresFoot>(
     let mut near = foot(seed, span.middle()).ok_or(unsettled)?;
     for _ in 0..PLACES {
         let (s, gap) = stands(near);
-        let next = place(near + tangent(near).0).and_then(|t| foot(on(t), t));
+        let next = place(held(near + tangent(near).0));
         if let Some(next) = next {
             let (at, nearer) = stands(next);
             if (at - s).abs() <= SETTLED * band.zero() {
@@ -1243,5 +1252,7 @@ mod nearest_rows {
     }
 }
 
+#[cfg(test)]
+mod approach_rows;
 #[cfg(test)]
 mod review_rows;

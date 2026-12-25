@@ -1,23 +1,15 @@
-//! **Rays beside curved edges, turned any way, over boxes and their
-//! members** (PR 11018's review): where a box's ray answers with nothing
-//! undecided on its record, each member answers the same side with the same
-//! record, and a member that refuses counts against it. The box is of the
-//! aim, across the edge or along it, or of the body's height or radius.
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::print_stdout
-)]
-
-use std::collections::BTreeMap;
+//! **Rays beside curved edges, turned any way**: against the truth, and
+//! boxes of them against their members. Where a box's ray answers with
+//! nothing undecided on its record, each member answers the same side with
+//! the same record, and a member that refuses counts against it.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::k_stats::Bracket;
 use geom_core::{Band, Interval, Point2, Point3, Real, Sign, Tol, Vec3};
 use sweep::test_support::{finished, prism, prism_on, revolved_about_y_at, sketch_from_axes};
 use topo::Body;
 
-const BODIES: [&str; 10] = [
+const BODIES: [&str; 15] = [
     "cylinder",
     "rounded block",
     "concave wall",
@@ -28,6 +20,11 @@ const BODIES: [&str; 10] = [
     "half disc",
     "cylinder cut at 70°",
     "cylinder cut at 40°",
+    "bore",
+    "tube 25ε",
+    "tube 12ε",
+    "thin lens",
+    "lens to a point",
 ];
 
 /// The body `which`, its height and its radius scaled by `h` and `r`.
@@ -104,6 +101,31 @@ where
             let cut = topo::subtract(&rod, &tool, tol).expect("the cut");
             topo::FinishedBody::into_body(cut.body().expect("a body").body.clone())
         }
+        10 => revolved_about_y_at(
+            vec![
+                v(c(0.3), z, 0.0),
+                v(r, z, 0.0),
+                v(r, h, 0.0),
+                v(c(0.3), h, 0.0),
+            ],
+            full,
+            tol,
+        ),
+        11 | 12 => {
+            let wall = c(if which == 11 { 25.0 } else { 12.0 } * tol.eps());
+            revolved_about_y_at(
+                vec![
+                    v(r, z, 0.0),
+                    v(r + wall, z, 0.0),
+                    v(r + wall, h, 0.0),
+                    v(r, h, 0.0),
+                ],
+                full,
+                tol,
+            )
+        }
+        13 => prism(vec![v(z, z, 0.02), v(r, z, 0.02)], h, tol),
+        14 => prism(vec![v(z, z, 0.5), v(r, z, -0.49)], h, tol),
         5 => revolved_about_y_at(vec![v(z, z, 0.0), v(r, z, 0.3), v(z, h, 0.0)], full, tol),
         _ => revolved_about_y_at(
             vec![
@@ -154,155 +176,371 @@ fn read<T: geom_brep::ScalarLanes>(
     }
 }
 
-fn env(name: &str, or: usize) -> usize {
-    std::env::var(name)
-        .ok()
-        .and_then(|s| s.parse().ok())
-        .unwrap_or(or)
+/// How the boxes of a draw are aimed about an edge's frame `f`.
+#[derive(Clone, Copy)]
+enum Aims {
+    /// Up to 18 ε off, at any angle, and boxes as wide.
+    Any,
+    /// Within ε of the edge, its faces' crossings 8 to 13 ε along the ray
+    /// from there: shallow to both.
+    Shallow,
 }
 
-#[test]
-fn a_box_of_rays_beside_a_curved_edge_holds_its_members() {
+/// A box of an aim: where, along what, which way the ray runs, and whether
+/// the box moves the aim into the face or off it.
+struct Aimed {
+    at: Point3<f64>,
+    span: (f64, f64),
+    along: Vec3<f64>,
+    ray: Vec3<f64>,
+}
+
+fn aimed(
+    aims: Aims,
+    f: &topo::test_support::EdgeFrame,
+    rnd: &mut impl FnMut() -> f64,
+    eps: f64,
+) -> Aimed {
+    let tau = f.normal.cross(f.into);
+    let along = if rnd() < 0.5 { f.into } else { f.normal };
+    match aims {
+        Aims::Any => {
+            let mut end = || {
+                let e =
+                    [0.0, 1.0, 5.0, 10.0, 13.0, 18.0][(rnd() * 6.0) as usize] + (rnd() - 0.5) * 2.0;
+                (if rnd() < 0.5 { -e } else { e }) * eps
+            };
+            let (a, b, fixed) = (end(), end(), end());
+            let ray = match (rnd() * 4.0) as usize {
+                0 => f.normal,
+                1 => Vec3::new(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5),
+                2 => f.normal + tau * (4.0 * (rnd() - 0.5)),
+                _ => f.into + f.normal * (0.2 * (rnd() - 0.5)) + tau * (rnd() - 0.5),
+            };
+            Aimed {
+                at: f.point + f.normal * (if rnd() < 0.5 { fixed } else { 0.0 }),
+                span: (a.min(b), a.max(b)),
+                along,
+                ray: ray.normalize(),
+            }
+        }
+        Aims::Shallow => {
+            let mut sign = |x: f64| if rnd() < 0.5 { -x } else { x };
+            let (sa, sb, sc, sd) = (sign(1.0), sign(1.0), sign(1.0), sign(1.0));
+            let (a, b) = (
+                sa * (0.15 + 0.65 * rnd()) * eps,
+                sb * (0.15 + 0.65 * rnd()) * eps,
+            );
+            let (from, to) = (
+                sc * (8.0 + 5.0 * rnd()) * eps,
+                sd * (8.0 + 5.0 * rnd()) * eps,
+            );
+            let half = eps * 10f64.powf(-0.5 - 1.7 * rnd());
+            Aimed {
+                at: f.point + f.normal * a + f.into * b,
+                span: (-half, half),
+                along,
+                ray: (tau + f.normal * (a / from) + f.into * (b / to)).normalize(),
+            }
+        }
+    }
+}
+
+/// A seeded generator of numbers in `[0, 1)`.
+fn numbers(seed: u64) -> impl FnMut() -> f64 {
+    let mut x = 0x9E37_79B9_7F4A_7C15 ^ seed;
+    move || {
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        (x >> 11) as f64 / (1u64 << 53) as f64
+    }
+}
+
+/// `draws` boxes about each body's edges: how many certify, answering with
+/// nothing open and with their middle's record, and each member of those
+/// that answers another side, refuses, or leaves another record.
+fn boxes_against_members(aims: Aims, draws: usize) -> (usize, Vec<String>) {
     let tol = Tol::witness();
     let band = Band::linear(tol).unwrap();
     let eps = tol.eps();
-    let (draws, seed) = (env("REVIEW_DRAWS", 1200), env("REVIEW_SEED", 5) as u64);
-    let lines: Vec<(String, BTreeMap<String, usize>, Vec<String>)> = std::thread::scope(|s| {
+    let iv = <Interval as Real>::from_f64;
+    let of_body = move |which: usize| {
+        let mut rnd = numbers(which as u64 * 7919 + 13);
+        let (mut certified, mut bad) = (0, Vec::new());
+        let at = body::<f64>(which, 1.0, 1.0, tol).expect("the f64 body");
+        let Some(boxed) = body::<Interval>(which, iv(1.0), iv(1.0), tol) else {
+            return (certified, bad);
+        };
+        for _ in 0..draws {
+            let near_end = rnd() < 0.4;
+            let fraction = if near_end {
+                0.03 * rnd() * rnd()
+            } else {
+                rnd()
+            };
+            let frames = topo::test_support::edge_frames(&at, &[fraction], band);
+            let f = &frames[(rnd() * frames.len() as f64) as usize];
+            let Aimed {
+                at: q,
+                span: (lo, hi),
+                along,
+                ray,
+            } = aimed(aims, f, &mut rnd, eps);
+            let k = |v: Vec3<f64>| Vec3::new(iv(v.x), iv(v.y), iv(v.z));
+            let aim =
+                Point3::new(iv(q.x), iv(q.y), iv(q.z)) + k(along) * Interval::from_bounds(lo, hi);
+            let of_box = read(&boxed, f.face, aim, ray, band);
+            let member = |o: f64| read(&at, f.face, q + along * o, ray, band);
+            let same = |m: &Read| {
+                (m.side, &m.verdicts, &m.open) == (of_box.side, &of_box.verdicts, &of_box.open)
+            };
+            if of_box.side.is_none() || !of_box.open.is_empty() || !same(&member(0.5 * (lo + hi))) {
+                continue;
+            }
+            certified += 1;
+            for g in [0.0, 1.0, 0.07, 0.31, 0.77, 0.93] {
+                let m = member(lo + g * (hi - lo));
+                if !same(&m) {
+                    bad.push(format!(
+                        "{} {} [{:.3}, {:.3}] ε at {g}, along {ray:?} by {along:?} from {q:?}: {:?} for {:?}, {}",
+                        BODIES[which], f.label, lo / eps, hi / eps, m.side, of_box.side,
+                        m.says.chars().take(200).collect::<String>()
+                    ));
+                }
+            }
+        }
+        (certified, bad)
+    };
+    std::thread::scope(|s| {
         let jobs: Vec<_> = (0..BODIES.len())
-            .map(|which| {
-                s.spawn(move || {
-                    let mut x =
-                        seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ (which as u64 * 7919 + 13);
-                    let mut rnd = move || {
-                        x ^= x << 13;
-                        x ^= x >> 7;
-                        x ^= x << 17;
-                        (x >> 11) as f64 / (1u64 << 53) as f64
-                    };
-                    let iv = <Interval as Real>::from_f64;
-                    let (mut tally, mut bad) = (BTreeMap::new(), Vec::new());
-                    let name = BODIES[which].to_owned();
-                    let at = body::<f64>(which, 1.0, 1.0, tol).expect("the f64 body");
-                    let Some(boxed) = body::<Interval>(which, iv(1.0), iv(1.0), tol) else {
-                        return (format!("{name} refused at Interval"), tally, bad);
-                    };
-                    for _ in 0..draws {
-                        let fraction = if rnd() < 0.4 { 0.03 * rnd() * rnd() } else { rnd() };
-                        let frames = topo::test_support::edge_frames(&at, &[fraction], band);
-                        let f = &frames[(rnd() * frames.len() as f64) as usize];
-                        let mut end = || {
-                            let e = [0.0, 1.0, 5.0, 10.0, 13.0, 18.0][(rnd() * 6.0) as usize]
-                                + (rnd() - 0.5) * 2.0;
-                            (if rnd() < 0.5 { -e } else { e }) * eps
-                        };
-                        let (a, b, fixed) = (end(), end(), end());
-                        let (lo, hi) = (a.min(b), a.max(b));
-                        let tau = f.normal.cross(f.into);
-                        let n = match (rnd() * 4.0) as usize {
-                            0 => f.normal,
-                            1 => Vec3::new(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5),
-                            2 => f.normal + tau * (4.0 * (rnd() - 0.5)),
-                            _ => f.into + f.normal * (0.2 * (rnd() - 0.5)) + tau * (rnd() - 0.5),
-                        }
-                        .normalize();
-                        let k = |v: Vec3<f64>| Vec3::new(iv(v.x), iv(v.y), iv(v.z));
-                        let q = f.point + f.normal * (if rnd() < 0.5 { fixed } else { 0.0 });
-                        let qi = Point3::new(iv(q.x), iv(q.y), iv(q.z));
-                        let w = Interval::from_bounds(lo, hi);
-                        let how = (rnd() * 2.0) as usize;
-                        let moved;
-                        let (b, aim) = match how {
-                            0 => (&boxed, qi + k(f.into) * w),
-                            1 => (&boxed, qi + k(f.normal) * w),
-                            _ => {
-                                let (h, r) = if how == 2 {
-                                    (iv(1.0) + w, iv(1.0))
-                                } else {
-                                    (iv(1.0), iv(1.0) + w)
-                                };
-                                let Some(b) = body::<Interval>(which, h, r, tol) else {
-                                    *tally.entry(format!("no body {how}")).or_insert(0) += 1;
-                                    continue;
-                                };
-                                moved = b;
-                                (&moved, qi)
-                            }
-                        };
-                        let of_box = read(b, f.face, aim, n, band);
-                        *tally.entry("boxes".into()).or_insert(0) += 1;
-                        let Some(said) = of_box.side else { continue };
-                        *tally.entry("answered".into()).or_insert(0) += 1;
-                        if !of_box.open.is_empty() {
-                            *tally
-                                .entry(format!("answered beside {}", of_box.open[0]))
-                                .or_insert(0) += 1;
-                        }
-                        let clean = of_box.open.is_empty();
-                        let witness = {
-                            let o = 0.5 * (lo + hi);
-                            let d = if how == 0 { f.into } else { f.normal };
-                            read(&at, f.face, q + d * o, n, band)
-                        };
-                        if !clean
-                            || witness.side != Some(said)
-                            || witness.verdicts != of_box.verdicts
-                            || !witness.open.is_empty()
-                        {
-                            *tally.entry("  refused or parts from its witness".into()).or_insert(0) += 1;
-                            continue;
-                        }
-                        *tally.entry("  CERTIFIES".into()).or_insert(0) += 1;
-                        for g in [0.0, 1.0, 0.07, 0.31, 0.77, 0.93] {
-                            let o = lo + g * (hi - lo);
-                            let member = match how {
-                                0 => read(&at, f.face, q + f.into * o, n, band),
-                                1 => read(&at, f.face, q + f.normal * o, n, band),
-                                _ => {
-                                    let (h, r) =
-                                        if how == 2 { (1.0 + o, 1.0) } else { (1.0, 1.0 + o) };
-                                    let b = body::<f64>(which, h, r, tol).expect("a member");
-                                    read(&b, f.face, q, n, band)
-                                }
-                            };
-                            let verdict = if member.side == Some(!said) {
-                                "WRONG SIDE"
-                            } else if member.side.is_none() && clean {
-                                "REFUSES beside a clean box"
-                            } else if member.side.is_none() {
-                                "refuses beside an open box"
-                            } else if clean
-                                && (member.verdicts != of_box.verdicts || !member.open.is_empty())
-                            {
-                                "PARTS on record"
-                            } else {
-                                continue;
-                            };
-                            let verdict = verdict.to_owned();
-                            *tally.entry(verdict.clone()).or_insert(0) += 1;
-                            if clean || verdict.starts_with("WRONG") {
-                                bad.push(format!(
-                                    "{verdict} {} how {how} [{:.3},{:.3}]ε at {:.3}ε fixed {:.3} n {n:?} p {q:?}: box {said} {} verdicts, member {} {} verdicts open {:?} first apart {:?}",
-                                    f.label, lo / eps, hi / eps, o / eps, fixed / eps,
-                                    of_box.verdicts.len(), member.says.chars().take(400).collect::<String>(),
-                                    member.verdicts.len(), member.open,
-                                    member.verdicts.iter().zip(&of_box.verdicts).find(|(a, b)| a != b)
-                                ));
-                            }
-                        }
-                    }
-                    (name, tally, bad)
-                })
-            })
+            .map(|which| s.spawn(move || of_body(which)))
+            .collect();
+        jobs.into_iter().map(|j| j.join().unwrap()).fold(
+            (0, Vec::new()),
+            |(n, mut all), (m, bad)| {
+                all.extend(bad);
+                (n + m, all)
+            },
+        )
+    })
+}
+
+#[track_caller]
+fn agrees((certified, bad): (usize, Vec<String>), least: usize) {
+    assert!(certified >= least, "{certified} boxes certified");
+    assert!(
+        bad.is_empty(),
+        "{} beside {certified}: {:#?}",
+        bad.len(),
+        &bad[..bad.len().min(4)]
+    );
+}
+
+/// **A ray's box holds its members, wherever it is aimed about an edge.**
+#[test]
+fn a_box_of_rays_beside_a_curved_edge_holds_its_members() {
+    let draws = test_utils::fuzz::scaled(1200) as usize;
+    agrees(boxes_against_members(Aims::Any, draws), 2000);
+}
+
+/// **The same where the ray is shallow to both faces and within ε of their
+/// edge**, so that its crossings of them lie about K·ε along it. Red where
+/// the nearest place is sought by alternating feet, which stop short, and
+/// where the box takes its middle's advance alone.
+#[test]
+fn a_box_of_rays_shallow_to_a_curved_edge_holds_its_members() {
+    let draws = test_utils::fuzz::scaled(800) as usize;
+    agrees(boxes_against_members(Aims::Shallow, draws), 3000);
+}
+
+/// The crossings of the ray from `q` along `ray`, started at advance
+/// `start`, each its span and its count: `None` where the ray refuses or
+/// meets a place it reads nothing at.
+fn counted(
+    at: &Body<f64>,
+    face: topo::FaceKey,
+    (q, ray, start): (Point3<f64>, Vec3<f64>, f64),
+    band: Band,
+) -> Option<Vec<(f64, f64, i32)>> {
+    let ray = geom::Ray::starting(q, geom::stated_direction(ray), start);
+    let hits = topo::test_support::ray_counts(at, face, &ray, band, (0, false)).ok()?;
+    let mut hits = hits
+        .into_iter()
+        .map(|(from, to, count, unread)| (!unread).then_some((from, to, count)))
+        .collect::<Option<Vec<_>>>()?;
+    hits.sort_by(|a, b| a.0.total_cmp(&b.0));
+    Some(hits)
+}
+
+/// **A ray about a curved edge is outside a solid or inside it, and nothing
+/// else, all along**: from far outside, its running count is 0 or −1 at every
+/// gap between its crossings and ends at 0; and started within 60 ε of the
+/// edge, between where it passes the edge and where it crosses the faces, its
+/// count is what the side of its start asks, read by the point's own rays.
+///
+/// Aims about ε, about K·ε and to 40 ε from the edge both ways, at slopes to
+/// its two faces from 1e-6 to 1, a third of them about its ends. The tubes
+/// and lenses have a second edge a few bands off, or thin to nothing at one.
+/// It says nothing of the ball, whose every ray refuses.
+///
+/// Red where an edge counts one face's share, and where it is given every
+/// crossing of its faces, those that another met edge claims and the farther
+/// of two among them. Given every crossing but those, it stays green: beside
+/// an edge the mean of the two signs is the count whichever side of it the
+/// ray passes.
+#[test]
+fn a_ray_about_a_curved_edge_counts_as_a_solids_does() {
+    let tol = Tol::witness();
+    let band = Band::linear(tol).unwrap();
+    let eps = tol.eps();
+    let draws = test_utils::fuzz::scaled(1500);
+    let of_body = |which: usize| {
+        let mut rnd = numbers(which as u64 * 104_729 + 7);
+        let at = body::<f64>(which, 1.0, 1.0, tol).expect("the f64 body");
+        let (mut whole, mut begun, mut bad) = (0, 0, Vec::new());
+        for _ in 0..draws {
+            let fraction = if rnd() < 0.3 { 1e-6 * rnd() } else { rnd() };
+            let frames = topo::test_support::edge_frames(&at, &[fraction], band);
+            let f = &frames[(rnd() * frames.len() as f64) as usize];
+            let mut far = || {
+                let k = match (rnd() * 4.0) as usize {
+                    0 => 1.0 + 0.4 * (rnd() - 0.5),
+                    1 => 10.0 + 2.0 * (rnd() - 0.5),
+                    2 => 14.0 * rnd(),
+                    _ => 40.0 * rnd(),
+                };
+                (if rnd() < 0.5 { -k } else { k }) * eps
+            };
+            let (a, b) = (far(), far());
+            let mut slope = || {
+                let s = 10f64.powf(-6.0 * rnd());
+                if rnd() < 0.5 { -s } else { s }
+            };
+            let (sa, sb) = (slope(), slope());
+            let tau = f.normal.cross(f.into);
+            let ray = (tau + f.normal * sa + f.into * sb).normalize();
+            let q = f.point + f.normal * a + f.into * b;
+            let start = (120.0 * rnd() - 60.0) * eps;
+            if let Some(hits) = counted(&at, f.face, (q, ray, -50.0), band) {
+                whole += 1;
+                let (mut run, mut end, mut solid) = (0, f64::NEG_INFINITY, true);
+                for &(from, to, count) in &hits {
+                    solid &= from <= end + 10.0 * eps || matches!(run, 0 | -1);
+                    run += count;
+                    end = end.max(to);
+                }
+                if !solid || run != 0 {
+                    bad.push(format!("{} from {q:?} along {ray:?}: {hits:?}", f.label));
+                }
+            }
+            let side = match topo::point_in_solid(&at, q + ray * start, band, tol) {
+                Ok(topo::SolidContainment::In) => 1,
+                Ok(topo::SolidContainment::Out) => 0,
+                _ => continue,
+            };
+            if let Some(hits) = counted(&at, f.face, (q, ray, start), band) {
+                begun += 1;
+                if hits.iter().map(|h| h.2).sum::<i32>() != side {
+                    bad.push(format!(
+                        "{} from {q:?} along {ray:?}, started {start:e} at side {side}: {hits:?}",
+                        f.label
+                    ));
+                }
+            }
+        }
+        (whole, begun, bad)
+    };
+    let all: Vec<_> = std::thread::scope(|s| {
+        let of_body = &of_body;
+        let jobs: Vec<_> = (0..BODIES.len())
+            .map(|which| s.spawn(move || of_body(which)))
             .collect();
         jobs.into_iter().map(|j| j.join().unwrap()).collect()
     });
-    let mut wrong = 0;
-    for (name, tally, bad) in &lines {
-        println!("{name}: {tally:?}");
-        for b in bad.iter().take(4) {
-            println!("   {b}");
-        }
-        wrong += bad.len();
+    for ((whole, begun, bad), name) in all.iter().zip(BODIES) {
+        assert!(
+            bad.is_empty(),
+            "{name}, {}: {:#?}",
+            bad.len(),
+            &bad[..bad.len().min(4)]
+        );
+        assert!(
+            (*whole >= 200 && *begun >= 100) || name == "cap of a ball",
+            "{name}: {whole} rays read, {begun} from the stretch"
+        );
     }
-    assert_eq!(wrong, 0, "a member of an answering box answers otherwise");
+}
+
+/// **A ray 7° from a cut cylinder's edge reads one side over its box**
+/// (`work/attempts/a-ray-beside-a-curved-edge-reads-it-from-a-place-that-depends-on-where-it-started.md`):
+/// a member read the edge at two places 10.02 ε apart, and grazed, where the
+/// box read them 9.97 ε apart and answered.
+#[test]
+fn a_shallow_ray_reads_a_cut_cylinders_edge_at_one_place() {
+    let tol = Tol::witness();
+    let band = Band::linear(tol).unwrap();
+    let at = body::<f64>(9, 1.0, 1.0, tol).unwrap();
+    let q = Point3::new(
+        -0.114_225_075_775_570_63,
+        0.486_777_805_926_726_65,
+        2.095_846_218_264_23,
+    );
+    let ray = Vec3::new(
+        0.714_515_484_265_352_9,
+        0.157_635_523_754_524_64,
+        -0.681_629_418_669_473_8,
+    );
+    let into = Vec3::new(
+        0.135_778_137_451_614_77,
+        -0.984_166_620_491_179_9,
+        -0.113_931_385_057_587_99,
+    );
+    let frames = topo::test_support::edge_frames(&at, &[0.5], band);
+    let near = |f: &&topo::test_support::EdgeFrame| {
+        f.label.contains("EdgeKey(11v1)") && f.label.contains("[Plane")
+    };
+    let face = frames.iter().find(near).expect("the cut's edge").face;
+    for k in -10..=10 {
+        let by = f64::from(k) * 7e-4 * tol.eps();
+        let r = read(&at, face, q + into * by, ray, band);
+        assert_eq!(
+            (r.side, r.open.len()),
+            (Some(false), 0),
+            "at {k}: {}",
+            r.says
+        );
+    }
+}
+
+/// **A point in the stretch of a ray that an edge speaks for is never given
+/// a side it is not on**: points about a cylinder's rim, to 60 ε from it both
+/// ways, so between where a shallow ray passes the rim and where it crosses
+/// the faces. One past ε from the solid is not inside it, and one deeper than
+/// ε is not outside.
+#[test]
+fn a_point_about_a_rim_is_on_the_side_it_is_on() {
+    let tol = Tol::witness();
+    let band = Band::linear(tol).unwrap();
+    let eps = tol.eps();
+    let at = body::<f64>(0, 1.0, 1.0, tol).unwrap();
+    let mut rnd = numbers(77);
+    let mut sided = 0;
+    for _ in 0..test_utils::fuzz::scaled(4000) {
+        let turn = rnd() * core::f64::consts::TAU;
+        let mut off = || (120.0 * rnd() - 60.0) * eps;
+        let (out, up) = (off(), off());
+        let r = 0.5 + out;
+        let q = Point3::new(r * turn.cos(), r * turn.sin(), 1.0 + up);
+        let deep = out.max(up);
+        match topo::point_in_solid(&at, q, band, tol) {
+            Ok(topo::SolidContainment::In) => assert!(deep <= eps, "in at {:.2} ε out", deep / eps),
+            Ok(topo::SolidContainment::Out) => {
+                assert!(deep >= -eps, "out at {:.2} ε deep", -deep / eps)
+            }
+            _ => continue,
+        }
+        sided += 1;
+    }
+    assert!(sided >= 1000, "{sided} given a side");
 }
