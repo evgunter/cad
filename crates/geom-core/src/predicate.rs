@@ -1627,7 +1627,7 @@ mod sealed {
         -> Result<Decided, Indeterminate>;
 
         /// Whether a reading under these terms over a box holds what each of
-        /// its members reads ([`Margin::holds_its_members`]).
+        /// its members reads ([`super::Margin::holds_its_members`]).
         fn holds_members(self) -> bool {
             true
         }
