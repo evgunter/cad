@@ -69,7 +69,50 @@ fn uneven(r: &mut Rng, n: usize, d: usize, full: bool) -> Vec<f64> {
     k.into_iter().map(|x| x / last).collect()
 }
 
+/// A curve of families 0 to 3 and 8, and a line (or a straight spline) whose
+/// middle, a witness, stands beside one of its crossings, within the zero.
+fn beside(n: u64, z: f64) -> Case {
+    for more in 0..200u64 {
+        let k = n.wrapping_mul(1_000_003).wrapping_add(more);
+        let mut r = seeded(k, 77);
+        let fam = [0, 1, 2, 3, 8][r.below(5)];
+        let c = draw(k, fam, z);
+        // The curve before it was placed, against the whole axis.
+        let mut c = Case { a: c.a, b: (c.flat.clone(), c.b.1), q: 0.0, x: (-10.0, 10.0), flat: c.flat, kind_a: 0, endless: false };
+        let roots = c.roots(0.0);
+        if roots.is_empty() {
+            continue;
+        }
+        let t = roots[r.below(roots.len())];
+        let d = c.flat.ders1(t).1.normalize();
+        let sine = d.y.abs();
+        if !(sine > 1e-6) {
+            continue;
+        }
+        let shift = z / sine * r.range(-1.2, 1.2);
+        let at = c.flat.eval(t).x + shift;
+        let half = r.log_uniform(1e-3, 1.0);
+        c.x = (at - half, at + half);
+        let from = Point3::new(c.x.0, 0.0, 0.0);
+        c.a = if r.below(2) == 0 {
+            (Curve3::line(from, UnitVec3::squared(Vec3::new(1.0, 0.0, 0.0))), (0.0, 2.0 * half))
+        } else {
+            // Even about its middle, at whatever pace.
+            c.kind_a = 2;
+            let u = r.range(0.01, 0.49);
+            let net = [0.0, u, 1.0 - u, 1.0].map(|u| Point3::new(c.x.0 + 2.0 * half * u, 0.0, 0.0));
+            let k = vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0];
+            (nurbs(k, 3, net.to_vec(), vec![1.0; 4]), (0.0, 1.0))
+        };
+        return c;
+    }
+    draw(n, 0, z)
+}
+
 fn draw(n: u64, fam: usize, z: f64) -> Case {
+    if fam == 9 {
+        return beside(n, z);
+    }
     let mut r = seeded(n, fam as u64);
     let r = &mut r;
     let p = |x: f64, y: f64| Point3::new(x, y, 0.0);
@@ -411,7 +454,7 @@ fn second_draws() {
             println!("stopped before {n}");
             break;
         }
-        for fam in (0..9).filter(|&f| only < 0.0 || f as f64 == only) {
+        for fam in (0..10).filter(|&f| only < 0.0 || f as f64 == only) {
             let c = draw(n, fam, z);
             let a = Span::new(&c.a.0, c.a.1);
             let b = Span::new(&c.b.0, c.b.1);
@@ -525,6 +568,15 @@ fn second_draws() {
                                 *tally.entry(format!("fam {fam} at a listed point, another strand")).or_default() += 1;
                             }
                         }
+                        // One crossing listed twice: two joined all the way.
+                        for (i, x) in listed.iter().enumerate() {
+                            for y in &listed[..i] {
+                                if m.shared.is_none() && c.joined(x.1, y.1, 0.98 * e) {
+                                    *tally.entry(format!("fam {fam} LISTED TWICE")).or_default() += 1;
+                                    println!("TWICE {id} {x:?} {y:?} roots {roots:?}");
+                                }
+                            }
+                        }
                         let mut s = format!("{id} OK {}", m.points.len());
                         let mut sorted: Vec<_> = m.points.iter().collect();
                         sorted.sort_by(|m, n| st(m).1.total_cmp(&st(n).1));
@@ -549,6 +601,7 @@ fn second_draws() {
                                     .map(|&r| (c.b.0.eval(r) - m.point).norm())
                                     .fold(f64::INFINITY, f64::min);
                                 if near > z && near.is_finite() {
+                                    println!("OFF {id} {near:e} at {:?}", st(m));
                                     *tally.entry(format!("fam {fam} crossing past the zero from a root")).or_default() += 1;
                                 }
                             }
