@@ -17200,7 +17200,7 @@ impl<'b, T: geom_brep::ScalarLanes> ContactPlaces<'b, T> {
     /// a finding that is no contact.
     #[must_use]
     pub fn of(&self, finding: &ValidationError) -> Option<Vec<ContactPlace<T>>> {
-        use crate::Cell::{Edge, Face, Vertex};
+        use crate::cell::Cell::{Edge, Face, Vertex};
         let ValidationError::UnrecordedContact { contact, .. } = finding else {
             return None;
         };
@@ -17300,7 +17300,7 @@ impl<'b, T: geom_brep::ScalarLanes> ContactPlaces<'b, T> {
     /// The faces `cell` bounds, where it is the one edge or vertex of its
     /// solid at `q` and its faces are one fan there ([`Self::of`]).
     fn one_fan(&self, cell: crate::Cell, q: Point3<T>) -> Option<Vec<FaceKey>> {
-        use crate::Cell::{Edge, Face, Vertex};
+        use crate::cell::Cell::{Edge, Face, Vertex};
         let (body, band) = (self.body, self.band);
         let there = boundary_cells_at(body, census_cell_solid(body, cell)?, q, band)?;
         let own = match cell {
