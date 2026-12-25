@@ -2,11 +2,12 @@
 id: sphere-chart-trim-steps-over-a-parted-null-edge
 kind: issue
 title: sphere_chart_trim steps over every null edge, a parted one included, where the region gather skips only a placeholder
-status: open
+status: closed
 opened: 2026-11-20
 priority: P3
 cost: E
 refs: [sphere-region-refuses-null-scaffolding-the-torus-and-ruled-doors-step-over]
+closed: 2026-12-23
 ---
 
 
@@ -48,3 +49,10 @@ the same edge with its far end parted answers `None` (the pattern of
 `torus_region.rs`'s `a_walls_null_edge_bounds_nothing`).
 
 Found by the sweep of `charttail/sphere-scaffolding`.
+
+## Closed (`boxes/one-chart-window`, 2026-12-23)
+
+`sphere_chart_trim` is deleted with its last reader. The cover's window
+reads the loop's stored lift (`pcurves/lift.rs` `Lift::read`), in which a
+half with no row is a gap: a face with a null edge, parted or not, reads
+no window.

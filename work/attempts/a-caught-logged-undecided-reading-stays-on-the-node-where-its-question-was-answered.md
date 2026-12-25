@@ -55,3 +55,19 @@ register's per-file counts lower as they go. (BOXFINISH reader-door
 lane)
 
 - 2026-12-20 — moved from BOXFINISH to ATTEMPTS by the track split (BOXFINISH log, 2026-12-20).
+- 2026-12-23 — one more caller of a counted catch, which the per-file count
+  does not show: `topo/src/spline_arc.rs`'s `all_as` is also what
+  `SplineArc::short_of_as` reads a net by (PR 9891). An undecided net there
+  is halved, or answers "not short" and the paths decide, so its
+  escalation stays beside an answer, as `clear`'s and `cross`'s do.
+
+- 2026-12-24 — **A form for one kind of these exists** (`k_stats::one_sided`,
+  PR 10499): a one-sided test inside a search, where what follows "not
+  shown" holds either way. 313 catches are left on that branch. Read as
+  walks of that shape and left alone, since each has its own argument to
+  make: `carrier_touch.rs`'s bisection (`CarrierTouchRead::PieceClear`,
+  `PieceOffAxis`), `pieced_arc.rs`'s ball cover, `curve_face/composite/walk.rs`'s
+  piece reading, and `solid_contain/edge_gap.rs`'s `start`. **Read where "not
+  shown" ends**: at five of the sites that PR converted it ended in a refusal
+  that claims to have read nothing, and the reading had to be put back there
+  (`OneSided::rests`).

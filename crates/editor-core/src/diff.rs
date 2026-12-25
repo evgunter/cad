@@ -64,7 +64,7 @@ impl<P: PartialEq + crate::program::ProfilePayload> Doc<P> {
     /// Node-granular structural diff, `self` → `other` (spec D7).
     pub fn diff(&self, other: &Doc<P>) -> DocDiff {
         let mut nodes = Vec::new();
-        for (&id, node) in &self.nodes {
+        for (&id, node) in self.nodes.iter() {
             match other.nodes.get(&id) {
                 None => nodes.push(NodeChange::Removed(id)),
                 // BIT comparison (review non-blocker): diff is the

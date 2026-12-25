@@ -2,8 +2,9 @@
 id: nightly-all-features-build-hung-once-with-a-test-binary-running
 kind: issue
 title: The nightly all-features row's build step hung once for two hours with an all-* test binary running under nextest --no-run
-status: open
+status: closed
 opened: 2026-10-28
+closed: 2026-12-24
 priority: P3
 cost: E
 parent: nightly-jobs-that-do-not-finish-or-read-nothing
@@ -73,3 +74,7 @@ nightlies pass without one to call it gone.
 
 The 11-13 overrun of the same step (no log) is
 `the-all-features-build-overran-its-hour-on-11-13-for-an-unread-reason`.
+
+## Closed (2026-12-24, tracker clean-up): merged into `the-all-features-build-overran-its-hour-on-11-13-for-an-unread-reason`
+
+The same work: one lane would do both in one change. Its text is carried there.

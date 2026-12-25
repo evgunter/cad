@@ -41,9 +41,13 @@ test_utils::gated_to![
 
 use crate::common::oracles::chamfered_cube_volume;
 use geom::Surface;
+#[cfg(feature = "probe")]
+use geom_core::decision::Decision as _;
 use geom_core::{Point2, Point3, Tol};
 use profile::{Profile, SketchPlane, test_support::bulge_loop};
 use sweep::ExtrudeSide;
+#[cfg(feature = "probe")]
+use sweep::blend::BlendDecision;
 use sweep::blend::BlendError;
 use sweep::chamfer::chamfer_edges;
 use sweep::{Extrusion, extrude};
@@ -171,11 +175,7 @@ fn a_general_box_matches_an_independent_closed_form() {
         // can fail to is the detection value of this row.
         let want = a * b * c - 2.0 * d * d * (a + b + c) + 16.0 / 3.0 * d.powi(3);
         let props = topo::mass_properties(
-            &topo::test_support::finished(
-                "the measured body",
-                topo::Body::clone(&out.body),
-                Tol::witness(),
-            ),
+            &out.body,
             Tol::witness(),
             topo::test_support::pinned_resolution(Tol::witness()),
         )
@@ -246,11 +246,7 @@ fn a_skewed_wedge_chamfers_with_every_face_outward() {
         assert_chamfer_shape(&out.body, (18, 36, 20));
         assert_every_face_outward(&out.body);
         let props = topo::mass_properties(
-            &topo::test_support::finished(
-                "the measured body",
-                topo::Body::clone(&out.body),
-                Tol::witness(),
-            ),
+            &out.body,
             Tol::witness(),
             topo::test_support::pinned_resolution(Tol::witness()),
         )
@@ -269,22 +265,22 @@ fn a_skewed_wedge_chamfers_with_every_face_outward() {
 /// **C4, re-taken at the recording scalar.** Chamfer a box end to end
 /// at `Probe` and read the funnel: the predicate NAMES that recorded
 /// must be exactly the chamfer's — the two rolling-ball facts
-/// (`fillet3_radius_headroom`, `fillet3_spine_regularity`) absent, and
+/// (`sweep::blend::BlendDecision::RadiusHeadroom`, `sweep::blend::BlendDecision::SpineRegularity`) absent, and
 /// nothing new minted. Asserted as set equality, so a vacuous
 /// predicate ENTERING the corpus reddens this row exactly as a real
 /// one vanishing does.
 ///
-/// Note what the set does NOT contain: `fillet3_chain_g1`. A
+/// Note what the set does NOT contain: `sweep::blend::BlendDecision::ChainG1`. A
 /// fully-chamfered box has no two-link junctions (every vertex is a
 /// trivalent corner), so chain G1 never fires — on this scene OR on
 /// the tour's `spacer` scene, whose K-row registration names it as one
-/// of the four the scene delivers. Nor `fillet3_chain_arm`: it gates the
+/// of the four the scene delivers. Nor `sweep::blend::BlendDecision::ChainArm`: it gates the
 /// chain's junction readings, and an edge's wedge is read through the
-/// whole-edge fold, its sign under the fold's own `dihedral_sign`, with
+/// whole-edge fold, its sign under the fold's own `geom_brep::WedgeRead::Sign`, with
 /// no arm gate of its own. The two battery rows that reach the funnel
 /// from such a scene are face-clearance and corner-independence, beside
-/// the door's own size decision (`fillet3_size`), which both verbs ask,
-/// and the surgery's band-surface frame (`fillet3_carrier_frame`).
+/// the door's own size decision (`sweep::blend::BlendDecision::Size`), which both verbs ask,
+/// and the surgery's band-surface frame (`sweep::blend::BlendDecision::CarrierFrame`).
 #[cfg(feature = "probe")]
 #[test]
 fn the_chamfers_probe_rows_are_exactly_its_own_questions() {
@@ -322,20 +318,20 @@ fn the_chamfers_probe_rows_are_exactly_its_own_questions() {
     // (carrier_*, witness_*, dihedral_*) — real questions of the
     // carve, not battery rows. The C4 claim is about the BATTERY
     // roster, so restrict to its family.
-    let mut names: Vec<&str> = samples
+    let mut names: Vec<geom_core::Predicate> = samples
         .iter()
         .map(|s| s.predicate)
-        .filter(|n| n.starts_with("fillet3_"))
+        .filter(|&n| BlendDecision::of(n).is_some())
         .collect();
     names.sort_unstable();
     names.dedup();
     assert_eq!(
         names,
         vec![
-            "fillet3_carrier_frame",
-            "fillet3_corner_independence",
-            "fillet3_face_clearance",
-            "fillet3_size"
+            sweep::blend::BlendDecision::CarrierFrame.erased(),
+            sweep::blend::BlendDecision::CornerIndependence.erased(),
+            sweep::blend::BlendDecision::FaceClearance.erased(),
+            sweep::blend::BlendDecision::Size.erased()
         ],
         "the chamfer's battery rows: ball facts absent, nothing new minted, \
          and no junction ever asks chain G1 or its arm on an all-corners request"
@@ -423,11 +419,7 @@ fn a_dimpled_spacer_carries_its_ring_through_the_chamfer() {
     assert_eq!(out.blend_faces.len(), 12, "a strip per box edge");
     assert_eq!(out.corner_faces.len(), 8, "a patch per corner");
     let props = topo::mass_properties(
-        &topo::test_support::finished(
-            "the measured body",
-            topo::Body::clone(&out.body),
-            Tol::witness(),
-        ),
+        &out.body,
         Tol::witness(),
         topo::test_support::pinned_resolution(Tol::witness()),
     )
@@ -495,11 +487,7 @@ fn an_overrunning_sliver_corner_refuses_or_stays_valid() {
                 "tier 3"
             );
             let props = topo::mass_properties(
-                &topo::test_support::finished(
-                    "the measured body",
-                    topo::Body::clone(&out.body),
-                    Tol::witness(),
-                ),
+                &out.body,
                 Tol::witness(),
                 topo::test_support::pinned_resolution(Tol::witness()),
             )

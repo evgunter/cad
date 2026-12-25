@@ -2,8 +2,9 @@
 id: main-red-three-source-census-rows-trail-main-at-5f7f0ff4c
 kind: issue
 title: Main red at 5f7f0ff4c: three slow-set source censuses trail main (the foot-seed scan, the joint-element scan, the face-sense fold census)
-status: open
+status: closed
 opened: 2026-12-01
+closed: 2026-12-24
 priority: P2
 ---
 
@@ -84,3 +85,7 @@ holds. Both showed in PR 9413's slow set; that PR touches neither file.
 `a_foots_seed_is_read_only_where_it_seeds_a_search_or_a_bound` finds one
 `seed()` read in `crates/topo/src/clearance/part_distance.rs` that
 `READERS` does not list. That PR touches neither that file nor the list.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+The foot-seed census's readers list holds the sites that this row names, the `JointElement` scan is now `scripts/gates/chart-branch-pins.sh`, and the hand-fold census is deleted.

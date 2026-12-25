@@ -2,12 +2,11 @@
 id: census-and-digest-pins-cost-a-fix-a-day-and-caught-eight-real-defects-in-a-month
 kind: issue
 title: Censuses, hand-kept rosters and digest/count pins went red 81 times in a month and caught 8 real defects; restructure each to its claim, or delete it
-status: parked
+status: open
 opened: 2026-11-22
 priority: P1
 cost: H
 refs: [a-stored-data-change-runs-none-of-the-slow-rows-that-read-it, dependents-slow-sets-skip-a-kernel-pr]
-blocked_on: [an-interval-endpoint-can-be-read-without-asking-whether-it-certified]
 ---
 
 Filed by the CIW orchestrator, 2026-11-22, on Ev's question in chat:
@@ -112,6 +111,8 @@ counted against this one's 81.
 Three families are done (PRs 7494, 7496, 7501): the text censuses and refusal-text pins, the hand-kept lists, and the digest and count goldens. Each test now asserts its claim, with counts as ceilings, lists derived, and digests fed by geometry with certificate residuals read only as finite. Witness pins stay only where an open defect row needs one.
 
 What remains is `geom-core/tests/certified_endpoint_census.rs` (15 reds, 3 real). It waits on SCALAR's `an-interval-endpoint-can-be-read-without-asking-whether-it-certified` (P1, design), which makes the census unnecessary. If that design is still far off, the cheap restructure in this row (red only on an unasked, undispositioned read) can go first.
+
+**2026-12-22**: `certified_endpoint_census` is deleted (branch `certread/ends-final`): `Bounds::ends` asks at every read. The count below is what is left.
 
 Count the next month's census and pin reds against this row's 81.
 
@@ -220,7 +221,7 @@ Effort is days from opened to closed, a proxy (most fixes are same-day or next-d
 | 84 | `main-red-recourse-roster-misses-chain-parity-and-spline-trim-decide-sites` | 2026-11-21→open | 7193? | open | TEST | census/roster | topo recourse_roster | two indirect sites unlisted |
 | 85 | `main-red-recourse-roster-misses-intersect-rs-closed-form-shown-and-shown` | 2026-11-20→open | 7171 | open | TEST | census/roster | geom-brep recourse_roster | two indirect sites unlisted |
 | 86 | `main-red-recourse-roster-misses-two-ring-path-indirect-sites` | 2026-11-13→2026-11-14 | 6891 | 6921 (roster) | TEST | census/roster | topo recourse_roster | three .travel() calls listed |
-| 87 | `main-red-revalue-boss-union-answers-two-period-near-mark-decisions-on-either-side-since-6482` | 2026-11-14→open | 6482 | 6934 (pin), open | AMB | non-default-eps behaviour | revalue_boss_union @1e-6/1e-12 | two decisions flip on a margin of exactly 0; undecided |
+| 87 | `main-red-revalue-boss-union-answers-two-period-near-mark-decisions-on-either-side-since-6482` | 2026-11-14→2026-12-24 | 6482 | 6934 (pin), 10358 | AMB | non-default-eps behaviour | revalue_boss_union @1e-6/1e-12 | two decisions flip on a margin of exactly 0; owed, by F31 |
 | 88 | `main-red-revalue-boss-union-reads-two-period-near-mark-flips-at-1e-6` | 2026-11-11→2026-11-14 | 6482 | 6934 | DUP | non-default-eps behaviour | revalue_boss_union | duplicate of #87 |
 | 89 | `main-red-ringed-curved-doors-reds-four-sweep-rows` | 2026-10-26→2026-11-20 | 5664 | triage (rows elsewhere) | AMB | non-default-eps behaviour | bisector_nodes, review_4781_r1, germarms2, ray-wall twins @1e-12 | umbrella; scattered to owners |
 | 90 | `main-red-rows-two-lanes-found-red-on-their-merge-base-are-held-by-closed-rows-or-none` | 2026-11-22→open | - | - | - | excluded | meta | excluded: meta row about rows |

@@ -1,9 +1,64 @@
 //! Test vocabulary over this crate's types, for the suites downstream.
 
+use crate::k_stats::Kept;
 use crate::{
     Affine3, Band, Decide, ErrorTextReading, Indeterminate, MarginDiag, Real, RigidMotion, Tol,
     Told,
 };
+
+/// **A value's two ends as a row reads them**, whether or not the value
+/// certifies, `NaN` at poison. For assertions alone: production reads
+/// [`Bounds::ends`](crate::Bounds::ends), which answers the refusal.
+pub trait RawEnds: crate::SpanLocate {
+    /// The lower end.
+    fn lo(self) -> f64 {
+        raw_ends(self).0
+    }
+
+    /// The upper end.
+    fn hi(self) -> f64 {
+        raw_ends(self).1
+    }
+}
+
+impl<T: crate::SpanLocate> RawEnds for T {}
+
+fn raw_ends<T: crate::SpanLocate>(x: T) -> (f64, f64) {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "place: a row states what it reads, a clamped value's ends among them"
+    )]
+    let ends = x.unasked_ends();
+    ends.unwrap_or((f64::NAN, f64::NAN))
+}
+
+/// Every cap times `factor`, for a row that states a factor.
+///
+/// # Panics
+///
+/// At a factor of 0, which is no factor.
+#[must_use]
+pub fn work_factor(factor: u32) -> crate::WorkAllowance {
+    assert!(factor > 0, "a work factor is at least 1");
+    crate::WorkAllowance::times(
+        core::num::NonZeroU32::new(factor).unwrap_or(core::num::NonZeroU32::MIN),
+    )
+}
+
+/// **A reached cap that no loop reached**, for a row that reads or prints
+/// a refusal carrying one: `cap` at `factor`, with `spent` of it used. A
+/// loop's own comes out of its [`Descent`](crate::descent::Descent).
+#[must_use]
+pub fn sample_capped_for_a_refusals_text(
+    cap: crate::work::Cap,
+    factor: u32,
+    spent: usize,
+) -> crate::descent::Capped {
+    match crate::descent::Capped::of(work_factor(factor).of(cap).ran_out(spent)) {
+        Some(capped) => capped,
+        None => unreachable!("a call's allowance states a factor"),
+    }
+}
 
 /// The upper end of a reporting margin: the point margin, or the
 /// enclosure's upper end; `NaN` for a poisoned reading, which no bound
@@ -20,8 +75,8 @@ pub fn upper(margin: MarginDiag) -> f64 {
 /// **Whether the witness band is the one the carrier-frame cost rows
 /// pin**, ε ≤ 1e-12 (PR 7131, Ev approved 2026-11-20): there each cost
 /// row pins the refusal it gives, and at ε 1e-9 and 1e-6, where the
-/// suites run it too, it builds. The one home of the rows' causes, each
-/// named by the row that pins it:
+/// suites run it too, it builds. The causes such a refusal can have,
+/// where its row names one:
 ///
 /// - **polar**: a stored frame read as its polar enclosure (decision 1).
 ///   A frame stored at `f64` a rounding off rigid reads at `Interval`
@@ -30,7 +85,9 @@ pub fn upper(margin: MarginDiag) -> f64 {
 ///   the stored entries as points) removes it.
 /// - **bracket**: a frame built at `Interval` from bracket inputs, a
 ///   rigid-motion claim (fork 274). Squaring the brackets carries the
-///   squaring's width, which main's raw, unsquared frame did not.
+///   squaring's width, which main's raw, unsquared frame did not. The
+///   width is the build's alone: check 4 reads the stored enclosure and
+///   does not square it again (`geom_brep`'s `orthonormal_chart`).
 ///   Mutant **F1X** (that squaring, at an `Exact` kind off the
 ///   stated-point path, stores the stated vectors raw) removes it.
 /// - **f64 squaring**: a frame squared at `f64` from stated directions,
@@ -40,20 +97,53 @@ pub fn upper(margin: MarginDiag) -> f64 {
 /// - **both, jointly**: polar and bracket, each alone under the band, so
 ///   A alone and F1X alone each remove it.
 ///
-/// The mutants are a patch in PR 7131's body; each row names its cause
-/// and the mutants that turn its pin red.
+/// The mutants are a patch in PR 7131's body.
 #[must_use]
 pub fn at_the_frame_cost_band(tol: Tol) -> bool {
-    tol.eps() <= 1e-12
+    tol.eps() <= least_eps()
+}
+
+/// **The least ε the tree's rows run at**, read from
+/// `.config/least-eps`, the one place it is named (test-utils'
+/// `least_eps` reads the same file). Read here rather than through
+/// test-utils, which this module's normal edge would put in the wheel's
+/// build graph.
+///
+/// # Panics
+///
+/// Where `.config/least-eps` does not hold one number.
+#[must_use]
+#[allow(clippy::panic)]
+fn least_eps() -> f64 {
+    const TEXT: &str = include_str!("../../../.config/least-eps");
+    TEXT.trim()
+        .parse()
+        .unwrap_or_else(|e| panic!(".config/least-eps holds {TEXT:?}, not a number: {e}"))
+}
+
+crate::decisions! {
+    /// **A fixture's stand-in decision**: what a row hands a door, or
+    /// writes in a hand-built cause, where which decision it is does not
+    /// matter. No production site decides under it.
+    pub enum StandIn {
+        /// A reading.
+        Reading,
+        /// A second reading, told from the first.
+        Another,
+    }
 }
 
 /// **Whether `cause` escalated `predicate` with its margin's upper end in
 /// `(lo, hi]`**: the window a frame-cost row
 /// ([`at_the_frame_cost_band`]) pins its refusal to.
 #[must_use]
-pub fn escalated(cause: &Indeterminate, predicate: &str, (lo, hi): (f64, f64)) -> bool {
+pub fn escalated(
+    cause: &Indeterminate,
+    predicate: impl crate::decision::Names,
+    (lo, hi): (f64, f64),
+) -> bool {
     let m = upper(cause.margin);
-    cause.predicate == Some(predicate) && m > lo && m <= hi
+    cause.predicate == Some(predicate.predicate()) && m > lo && m <= hi
 }
 
 /// The lower end of a reporting margin: the point margin, or the
@@ -100,6 +190,22 @@ pub fn default_k_band(eps: f64) -> Band {
     match Band::new(eps, crate::tolerance::DEFAULT_K * eps) {
         Ok(band) => band,
         Err(e) => panic!("the default-K band at {eps:e}: {e:?}"),
+    }
+}
+
+/// **What a claim on a bound answers** (DESIGN `[verdicts.bound]`),
+/// written out over the two ends of how far inside its bound the value
+/// is, in metres and negative past it; `None` where it is undecided. The
+/// rule the rows of [`decide_bound`](crate::k_stats::decide_bound) and of
+/// its readers are held to.
+#[must_use]
+pub fn claim_on_a_bound((lo, hi): (f64, f64), band: Band) -> Option<Kept> {
+    if lo >= -band.zero() {
+        Some(Kept::Holds)
+    } else if hi <= -band.escalate() {
+        Some(Kept::Fails)
+    } else {
+        None
     }
 }
 
@@ -215,7 +321,7 @@ pub fn bernstein_restriction_as_retired(
 /// than trusting ordinary ends.
 #[must_use]
 pub fn refused_point(x: f64) -> crate::Interval {
-    use crate::{Bounds as _, Real as _};
+    use crate::Real as _;
     let p = crate::Interval::from_bounds(-1.0, 1.0).sqrt() * crate::Interval::from_bounds(0.0, 0.0)
         + crate::Interval::from_bounds(x, x);
     assert!(
@@ -247,11 +353,12 @@ pub fn least_turn_band_edge(tol: Tol, arm: f64) -> f64 {
 #[cfg(feature = "probe")]
 pub mod twins {
     use crate::Sign;
+    use crate::decision::Predicate;
     use crate::k_stats::{MarginSample, SampleOutcome};
     use std::collections::BTreeMap;
 
     /// One run's samples by predicate, each list in recording order.
-    pub type Streams = BTreeMap<&'static str, Vec<MarginSample>>;
+    pub type Streams = BTreeMap<Predicate, Vec<MarginSample>>;
 
     /// `samples` grouped by predicate, in recording order.
     #[must_use]
@@ -279,7 +386,7 @@ pub mod twins {
     #[derive(Clone, Copy, Debug)]
     pub struct Twins<'a> {
         /// The predicate both streams are of, for the messages.
-        pub predicate: &'a str,
+        pub predicate: Predicate,
         /// The smaller twin's samples, in recording order.
         pub small: &'a [MarginSample],
         /// The larger twin's samples, in recording order.
@@ -290,8 +397,8 @@ pub mod twins {
         /// `predicate`'s streams in both runs; an empty stream where a run
         /// did not fire it.
         #[must_use]
-        pub fn of(predicate: &'a str, small: &'a Streams, large: &'a Streams) -> Self {
-            let read = |s: &'a Streams| s.get(predicate).map_or(&[][..], Vec::as_slice);
+        pub fn of(predicate: Predicate, small: &'a Streams, large: &'a Streams) -> Self {
+            let read = |s: &'a Streams| s.get(&predicate).map_or(&[][..], Vec::as_slice);
             Twins {
                 predicate,
                 small: read(small),
@@ -369,9 +476,16 @@ pub mod twins {
         use super::*;
         use crate::Band;
 
+        crate::decisions! {
+            /// What these samples were taken under.
+            enum SupportAsked {
+                P,
+            }
+        }
+
         fn sample(margin: f64, band: (f64, f64), outcome: SampleOutcome) -> MarginSample {
             MarginSample {
-                predicate: "p",
+                predicate: SupportAsked::P.erased(),
                 margin,
                 band_zero: band.0,
                 band_escalate: band.1,
@@ -401,7 +515,7 @@ pub mod twins {
                 sample(0.0, linear, SampleOutcome::Definite(Sign::Zero)),
             ];
             let twins = Twins {
-                predicate: "p",
+                predicate: SupportAsked::P.erased(),
                 small: &small,
                 large: &large,
             };
@@ -420,7 +534,7 @@ pub mod twins {
             let small = [sample(1e-3, linear, POS), sample(2e-3, linear, POS)];
             let large = [sample(2.0, linear, POS), sample(1.0, linear, POS)];
             let twins = Twins {
-                predicate: "p",
+                predicate: SupportAsked::P.erased(),
                 small: &small,
                 large: &large,
             };
@@ -443,7 +557,7 @@ pub mod twins {
             let small = [sample(1e-3, linear, POS), sample(5e-7, least(), POS)];
             let large = [sample(1.0, linear, POS), sample(9.0, linear, POS)];
             let _ = Twins {
-                predicate: "p",
+                predicate: SupportAsked::P.erased(),
                 small: &small,
                 large: &large,
             }
@@ -457,7 +571,7 @@ pub mod twins {
             let small = [sample(1e-3, linear, POS), sample(2e-3, linear, POS)];
             let large = [sample(1.0, linear, POS), sample(2.0, linear, POS)];
             let _ = Twins {
-                predicate: "p",
+                predicate: SupportAsked::P.erased(),
                 small: &small,
                 large: &large,
             }
@@ -479,10 +593,14 @@ pub fn exact(x: f64) -> crate::exact::Dyadic {
 }
 
 /// **The belly of a stored first harmonic across a plane, decided
-/// exactly** ([`crate::Real::harmonic_belly`]'s oracle). The arithmetic is
+/// exactly** ([`crate::Real::harmonic_belly`]'s oracle). The terms are
+/// formed here from the stored data alone, and not by the body that both
+/// exact readings share (`exact::ring::harmonic_terms`). The arithmetic is
 /// exact dyadic values ([`crate::exact::Dyadic`]), not the expansions
-/// [`crate::exact::harmonic_belly`] sums, and the terms come from the
-/// stored data alone. The
+/// [`crate::exact::harmonic_belly`] sums; the reading past their range
+/// ([`crate::exact::harmonic_belly_dyadic`]) is made of the same dyadics,
+/// so a defect in their arithmetic is in both, and what checks it is
+/// `Dyadic`'s own rows, against `i128`. The
 /// across-seam direction is `axis × u_ref` crossed exactly, never a
 /// rounded `v_ref`. The curve is `x + u·a·(cos θ − c₀) + (w × u)·b·(sin θ − s₀)`,
 /// so its height over the plane through `o` with normal `n` is
@@ -609,7 +727,6 @@ pub fn unit_gram_sign(x: f64, y: f64) -> f64 {
 /// not, each read exactly ([`unit_gram_sign`]).
 #[must_use]
 pub fn box_holds_a_unit(x: crate::Interval, y: crate::Interval) -> bool {
-    use crate::Bounds;
     let near = |i: crate::Interval| {
         if i.lo() <= 0.0 && 0.0 <= i.hi() {
             0.0

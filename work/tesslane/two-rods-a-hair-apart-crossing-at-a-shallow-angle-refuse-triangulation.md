@@ -5,6 +5,7 @@ title: Two rods of radius 1 and 0.999 crossing at 0.5 to 0.9, A minus B, refuse 
 status: open
 opened: 2026-11-23
 priority: P3
+cost: M
 ---
 
 

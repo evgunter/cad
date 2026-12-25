@@ -13,9 +13,9 @@ fn tol() -> Tol {
     Tol::witness()
 }
 
-fn volume(body: &Body<f64>) -> f64 {
+fn volume(body: &(impl topo::test_support::Finishing<Scalar = f64> + Clone)) -> f64 {
     let p = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(body), tol()),
+        &topo::test_support::finished("the measured body", body.clone(), tol()),
         tol(),
         topo::test_support::pinned_resolution(tol()),
     )

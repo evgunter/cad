@@ -4,6 +4,8 @@ kind: issue
 title: a 1 km sphere zone's pcurve envelope escalates its Radius term at ε 1e-12 (pcurve_envelope, 3.4e-12) once its rim certifies
 status: open
 opened: 2026-11-30
+priority: P3
+cost: M
 ---
 
 Filed by SPLICE's `the-curve-face-poses-lies-and-c2-limb-2-certify-one-claim-twice` (2026-11-30, measured on hosted CI at that unit's head).

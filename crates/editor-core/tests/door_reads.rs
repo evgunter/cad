@@ -1,7 +1,9 @@
 //! **The coincidence door replays what its rows read**: the bodies each
 //! asking row's cells were read off, the profile its heading names, the
-//! node that decided it where it is not at rest, and what those read. A node beside them costs it
-//! nothing and changes no answer.
+//! node that decided it where it is not at rest, and what those read.
+//! Where a row is left unproven the door also tries the mate its finding
+//! would name, on the same copies. A node beside them costs it nothing
+//! and changes no answer.
 //!
 //! Counted in nodes evaluated ([`EvalCounters::nodes_run`]), so every
 //! bound is exact and no row reads a clock.
@@ -56,18 +58,30 @@ fn flush(doc: ProfileDoc) -> (ProfileDoc, RecipeNodeId, RecipeNodeId, NamedCoinc
 /// reads nothing of the second's.
 const FLUSH: u64 = 6;
 
-/// Asserts the row was read off both copies and left unproven: two
-/// placements typed to touch are no identity.
+/// What trying the one mate [`flush`]'s row is offered runs, at `f64`: the
+/// same six nodes once, where the copies stand, which the seat is read
+/// off; then the mated placement alone, twice, everything else served
+/// from those six: solved with the mate added, and again at the values
+/// the gesture writes, for where the copy then stands.
+const ONE_MATE: u64 = FLUSH + 2;
+
+/// Asserts the row was read off both copies and left unproven, two
+/// placements typed to touch being no identity, and that its finding
+/// names the mate tried.
 fn read_and_no_identity(proofs: &[Proof]) {
-    let [Proof::Unproven { residual, .. }] = proofs else {
+    let [Proof::Unproven { residual, recourse }] = proofs else {
         panic!("one row, unproven: {proofs:?}");
     };
     assert_eq!(residual.replay, coincide::Unreplayed::Numeric);
+    assert!(
+        matches!(recourse, coincide::Recourse::Mate(_)),
+        "{recourse:?}"
+    );
 }
 
 /// **A row costs the door both its copies and nothing beside them**: the
 /// blocks alone, and with a fillet, a chamfer and a shell of the first
-/// beside them. The door runs the same six nodes and answers the same.
+/// beside them. The door runs the same nodes and answers the same.
 ///
 /// Red where the door runs the node the row stands under alone (three
 /// nodes, and a second face nothing asked for), or the whole document.
@@ -78,7 +92,7 @@ fn a_row_costs_the_door_what_it_reads_and_nothing_beside_it() {
     let rows = core::slice::from_ref(&row);
     let (alone, ran) = door(&doc, node, rows);
     read_and_no_identity(&alone);
-    assert_eq!(ran, FLUSH, "both copies");
+    assert_eq!(ran, FLUSH + ONE_MATE, "both copies, and the mate tried");
 
     let mut edges = fixture::prism_edges(&doc, body, 4);
     edges.sort();
@@ -104,7 +118,11 @@ fn a_row_costs_the_door_what_it_reads_and_nothing_beside_it() {
         },
     );
     let (beside, ran) = door(&doc, node, rows);
-    assert_eq!(ran, FLUSH, "and not the fillet, the chamfer or the shell");
+    assert_eq!(
+        ran,
+        FLUSH + ONE_MATE,
+        "and not the fillet, the chamfer or the shell"
+    );
     assert_eq!(beside, alone, "the answer stands");
 }
 
@@ -123,5 +141,5 @@ fn a_ring_no_row_reads_does_not_exhaust_the_door() {
     let doc = fixture::recount(doc, k, editor_core::Formula::count(i64::from(u32::MAX)));
     let (proofs, ran) = door(&doc, node, core::slice::from_ref(&row));
     read_and_no_identity(&proofs);
-    assert_eq!(ran, FLUSH, "both copies");
+    assert_eq!(ran, FLUSH + ONE_MATE, "both copies, and the mate tried");
 }

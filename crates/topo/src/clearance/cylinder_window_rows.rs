@@ -74,13 +74,14 @@ fn walls(eps: f64) -> Vec<Wall> {
 }
 
 /// Thin walls far up the axis, where the loop's area is small beside
-/// its corners' distance from the chart's origin: radius 50, 100 and 990
-/// up, a span of `30·ε` rad (an arc of `1500·ε`) and a height of `100·ε`,
+/// its corners' distance from the chart's origin: radius 50, 100 and 940
+/// up (a rim's centre with its radius inside the session box, as the
+/// session-box door reads it at the least ε), a span of `30·ε` rad (an arc of `1500·ε`) and a height of `100·ε`,
 /// the rim straight or tilted `0.3`. At ε 1e-9 that is the second
 /// review's wall, `3e-8` rad by `1e-7` m.
 fn far_thin_walls(eps: f64) -> Vec<Wall> {
     let mut out = Vec::new();
-    for far in [100.0, 990.0] {
+    for far in [100.0, 940.0] {
         for tilt in [0.0, 0.3] {
             out.push(Wall {
                 frame: CylFrame::canonical(50.0),
@@ -126,7 +127,8 @@ macro_rules! case {
         let tol = Tol::witness();
         let mid = |x: T| {
             let (lo, hi) = geom_core::CertifiedEnclosure::certified_bracket(x)
-                .expect("a certified coordinate");
+                .expect("a certified coordinate")
+                .pair();
             0.5 * (lo + hi)
         };
         let what = format!(

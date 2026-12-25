@@ -115,9 +115,6 @@ NOT_DOORS = {
     'sweep_pad',
     # The same pad as the width a scalar enters it by.
     'sweep_pad_width',
-    # A direction's three brackets, the narrow phase's key for telling
-    # two axes apart: no region.
-    'axis_key',
     # An edge's end vertex's point, which the edge's cover hulls: a
     # point of the region, not a bound on it.
     'edge_end_point',

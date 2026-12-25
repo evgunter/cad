@@ -51,6 +51,7 @@ all_classes! {
     PathSweep,
     MissingInput,
     UnresolvedRead,
+    AxisPiece,
     SelectResolve,
     ToleranceConflict,
     ParamBox,
@@ -89,6 +90,8 @@ all_classes! {
     FoldStep,
     Shell,
     ShellLaneUnsupported,
+    Draft,
+    DraftLaneUnsupported,
     WitnessBifurcation,
     PartNoResolver,
     PartNotHeld,
@@ -138,8 +141,7 @@ fn diag(tol: Tol) -> Indeterminate {
     Indeterminate {
         margin: MarginDiag::value(3.0e-10),
         band: band(tol),
-        // UNDECIDED-NAME: the in-band cause diag() hands each class row to render
-        predicate: Some("side_of_plane"),
+        predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
         terminal_sliver: false,
     }
 }
@@ -280,6 +282,13 @@ fn witness(class: C, tol: Tol) -> K {
             slot: crate::OperandSlot::Target,
             var: crate::VarId::new(3, 3),
         },
+        C::AxisPiece => K::AxisPiece {
+            piece: crate::DrawnPiece {
+                step: crate::StepId::new(3, 3),
+                role: crate::names::PieceRole::Leg,
+                member: Vec::new(),
+            },
+        },
         C::SelectResolve => K::SelectResolve {
             slot: crate::OperandSlot::Selection,
             var: crate::VarId::new(3, 3),
@@ -409,6 +418,11 @@ fn witness(class: C, tol: Tol) -> K {
             refusal: topo::ThicknessRefusal::Band(topo::ThicknessVerdict::Zero),
         })),
         C::ShellLaneUnsupported => K::ShellLaneUnsupported { scalar: "interval" },
+        C::Draft => K::Draft {
+            error: Box::new(topo::DraftError::NoWalls),
+            site: super::super::Site::of(Vec::new()),
+        },
+        C::DraftLaneUnsupported => K::DraftLaneUnsupported { scalar: "dual" },
         C::WitnessBifurcation => K::WitnessBifurcation(crate::witness::WitnessBifurcation {
             kind: crate::witness::BifurcationKind::FoldProximity,
             margin: crate::witness::BranchMarginEvidence {
@@ -532,7 +546,7 @@ fn witness(class: C, tol: Tol) -> K {
             verb: "distance",
             a: "plane",
             b: "plane",
-            predicate: "measure_parallel",
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
         },
         C::MeasureUnsupported => K::MeasureUnsupported(crate::eval::measure::MeasureUnsupported {
             verb: "distance",
@@ -540,8 +554,7 @@ fn witness(class: C, tol: Tol) -> K {
             b: "torus",
         }),
         C::PayloadExpr => K::PayloadExpr {
-            what: "placement",
-            index: 2,
+            what: "the assertion's value",
             source: EvalError::NonFiniteResult,
         },
         C::AssertionDimension => K::AssertionDimension {

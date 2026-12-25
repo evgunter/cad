@@ -11,7 +11,7 @@ duals (its units are infra and prose).
 The instruments the tracker is made of: `scripts/work.py` and its
 `lint`, `status` and `territory` commands, `scripts/ci-pin.py`,
 `work/README.md`'s contract, and `docs/doc-ledger/`'s convention. It
-also custodies the two cross-program registers no fence owns. A
+also custodies the one cross-program register no fence owns. A
 tracker-vocabulary ruling made anywhere lands its build here.
 
 Two neighbours were cut out of it on 2026-10-26, when it carried 38
@@ -43,58 +43,31 @@ a stale citation on another slate is routed to its owner.
 
 ## The slate
 
-**19 budget points** of dispatchable work against 30 (one row unpriced,
-charged 2.5), and one deferred row.
-
 **The tracker's own checks** (`scripts/work.py`, `work/README.md`):
 
 | pri | item | cost | what |
 |---|---|---|---|
-| P3 | `a-plan-whose-table-orders-the-work-has-no-check-that-it-lists-the-work` | D | a plan's slate table drifts from its item files with lint green |
-| P3 | `an-announced-seam-is-recorded-only-on-the-crossing-programs-side` | D | a crossing announced in one `keep_out` leaves no record on the owner |
-| P3 | `d321-row-number-reissued` | D | nothing checks that an id is never reissued |
-| P3 | `keep-out-prose-can-name-a-program-that-no-longer-exists` | E | `keep_out` can name a closed program |
 | P3 | `territory-base-main-is-stale-in-every-agent-checkout` | E | `territory --base main` reads a stale local ref |
-| — | `a-row-in-review-whose-pr-has-merged-is-lintable` | — | a `review` row whose PR merged is invisible to lint |
-| P4 | `the-2026-09-11-cuts-class-estimates-are-untested-and-both-tested-ones-were-wrong` | E | 38 rows carry a class sentence the tree does not back |
+| P4 | `a-row-in-review-whose-pr-has-merged-is-lintable` | E | a `review` row whose PR merged is invisible to lint |
 
-**The A/B ledger's rules.** `docs/MODEL-AB-LOG.md` has left the tree, so
-re-check whether these rows still have a subject before taking one:
+**One register, custodied not executed**:
 
 | pri | item | cost | what |
 |---|---|---|---|
-| P3 | `ab-log-rows-do-not-match-their-tables-declared-width` | E | 32 rows carry the wrong cell count for their table |
-| P4 | `ab-log-v6-stream-is-past-its-stopping-rule-unadjudicated` | E | v7 answered part 2; the tally readout is still owed |
-| P3 | `ab-log-sample-numbers-collide-under-branch-side-block-records` | E | deferred while the protocol suspension stands |
-
-**The doc-ledger convention**:
-
-| pri | item | cost | what |
-|---|---|---|---|
-| P4 | `ledger-recovery-recipe-fails-in-a-shallow-clone` | E | the recovery recipe's shallow-clone failure reads like a wrong recipe |
-
-**Two registers, custodied not executed**:
-
-| pri | item | cost | what |
-|---|---|---|---|
-| P4 | `m6-carried-items-register` | E | every carried item from the M6 exit walk, rows owned elsewhere |
 | P4 | `decide-flagged-dimensional-debt-inventory` | E | the remaining `decide_flagged` families, each retiring as a rider |
 
-Custody means keeping a register accurate and routing its rows to their
-owners, never executing one. Each is re-surveyed when a named owner's
-program closes, and each closes when its last row is closed or has
+Custody means keeping the register accurate and routing its rows to their
+owners, never executing one. It is re-surveyed when a named owner's
+program closes, and it closes when its last row is closed or has
 moved onto a program's slate.
 
 ## Order
 
-The cheap `scripts/work.py` checks first, as one PR where they share a
-reader: `keep-out-prose-can-name-a-program-that-no-longer-exists` and
-`territory-base-main-is-stale-in-every-agent-checkout`, each with a
-`--selftest` mutation. Then the three `D` rows, each of which states the
-decision it opens on, and `a-row-in-review-whose-pr-has-merged-is-lintable`,
-which needs a band, a cost and its forge-or-proxy decision first. The
-A/B rows and the registers go as the protocol and the owning programs
-move; the class-estimates row is a routing announcement, not a build.
+`territory-base-main-is-stale-in-every-agent-checkout` first, with a
+`--selftest` mutation. Then
+`a-row-in-review-whose-pr-has-merged-is-lintable`, which needs its
+forge-or-proxy decision first. The register goes as the owning programs
+move.
 
 ## Review posture
 

@@ -1,9 +1,11 @@
 ---
 id: main-red-seven-slow-and-1e-12-rows-no-row-holds-on-454c3e54
 kind: issue
-title: Seven rows are red on main 454c3e54 (one at the default eps, six at 1e-12) and no work row names them
+title: Two ellipse-seam rows are red at 1e-12: planes nearly along the axis, and a slab face nearly along a ruling
 status: open
 opened: 2026-11-22
+priority: P2
+cost: M
 ---
 
 
@@ -44,3 +46,5 @@ CAD_TOLERANCE_EPS=1e-12 cargo nextest run --release -p sweep --ignore-default-fi
 ## The five band rows are green (2026-12-22, GREEN lane D)
 
 They pinned the section's `shared_row_touch` escalation at `Interval` at ε 1e-12, re-pinned since the readings above, and went red again when PR 9514 (`cee484d9fd`) made those rims build. They are re-blessed: each builds and holds its closed form there, but for the barrel and the pentagon, pinned to EMBEDSMOOTH's `a-contact-edges-touch-encloses-microns-at-interval-at-eps-1e-12`. The other rows of this item are not re-read.
+
+2026-12-24 (tracker clean-up): two rows are left, `section_ellipse_seam_poses::planes_through_the_axis_nearly_along_it_split` and `::a_slab_face_nearly_along_a_ruling_builds`; neither was re-run here. The five band rows are green (above), and the kite moat's pin was the `Debug` respelling of `a-fixture-digest-pin-moves-on-a-debug-respelling`.

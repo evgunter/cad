@@ -145,8 +145,8 @@ pub(crate) fn ceiling_with(
 /// discharged and the wrong shape for a claim about what BLOCKED:
 /// [`blocked`] is that table, and the two are siblings over the same
 /// `shapes` rather than one table with a column nobody reads.
-pub(crate) fn split(shapes: &[DecisionShape]) -> BTreeMap<&'static str, [u64; 2]> {
-    let mut table: BTreeMap<&'static str, [u64; 2]> = BTreeMap::new();
+pub(crate) fn split(shapes: &[DecisionShape]) -> BTreeMap<geom_core::Predicate, [u64; 2]> {
+    let mut table: BTreeMap<geom_core::Predicate, [u64; 2]> = BTreeMap::new();
     for s in shapes {
         let row = table.entry(s.predicate).or_default();
         row[match s.outcome {
@@ -167,8 +167,10 @@ pub(crate) fn split(shapes: &[DecisionShape]) -> BTreeMap<&'static str, [u64; 2]
 /// The `all` column is what keeps a zero honest: a replay escalates at
 /// its first blocked predicate and STOPS, so an `invalid` of zero is
 /// zero over the decisions that were seen, not over the document.
-pub(crate) fn blocked(shapes: &[DecisionShape]) -> BTreeMap<&'static str, (usize, usize, usize)> {
-    let mut table: BTreeMap<&'static str, (usize, usize, usize)> = BTreeMap::new();
+pub(crate) fn blocked(
+    shapes: &[DecisionShape],
+) -> BTreeMap<geom_core::Predicate, (usize, usize, usize)> {
+    let mut table: BTreeMap<geom_core::Predicate, (usize, usize, usize)> = BTreeMap::new();
     for s in shapes {
         let row = table.entry(s.predicate).or_default();
         row.2 += 1;
@@ -207,7 +209,7 @@ pub(crate) fn split_at_the_nominal(
     doc: &ProfileDoc,
     rules: SymRules,
     tol: Tol,
-) -> BTreeMap<&'static str, [u64; 2]> {
+) -> BTreeMap<geom_core::Predicate, [u64; 2]> {
     split_at_the_nominal_retried(doc, rules, geom_core::SymRetry::none(), tol)
 }
 
@@ -218,7 +220,7 @@ pub(crate) fn split_at_the_nominal_retried(
     rules: SymRules,
     retry: geom_core::SymRetry,
     tol: Tol,
-) -> BTreeMap<&'static str, [u64; 2]> {
+) -> BTreeMap<geom_core::Predicate, [u64; 2]> {
     let analyzed = analyzed_box(doc, &AnalysisPolicy::default());
     let (shapes, _, _) = crate::m10_8_arc_family_interval::replay_retried(
         doc,
@@ -238,8 +240,8 @@ pub(crate) fn split_at_the_nominal_retried(
 #[allow(clippy::panic)]
 pub(crate) fn assert_split(
     name: &str,
-    table: &BTreeMap<&'static str, [u64; 2]>,
-    expected: &[(&str, [u64; 2])],
+    table: &BTreeMap<geom_core::Predicate, [u64; 2]>,
+    expected: &[(geom_core::Predicate, [u64; 2])],
 ) {
     // EVERY row that moved, in one panic. A per-row `assert_eq!` stops
     // at the first, so re-pinning a table that moved on six rows cost
@@ -255,7 +257,7 @@ pub(crate) fn assert_split(
     }
     let unlisted: Vec<String> = table
         .iter()
-        .filter(|(p, _)| !expected.iter().any(|(e, _)| e == *p))
+        .filter(|&(p, _)| !expected.iter().any(|(e, _)| e == p))
         .map(|(p, row)| format!("{p} {row:?}"))
         .collect();
     assert!(
@@ -271,7 +273,7 @@ pub(crate) fn assert_split(
 /// were over the band, and how many it made in all.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct OverBand {
-    pub(crate) predicate: &'static str,
+    pub(crate) predicate: geom_core::Predicate,
     pub(crate) enclosure: (f64, f64),
     pub(crate) over: usize,
     pub(crate) all: usize,
@@ -291,7 +293,7 @@ pub(crate) struct OverBand {
 /// the document. The set, read at the refusing end of the bisection
 /// bracket ([`bound`]), is a fact about the document.
 pub(crate) fn over_band_set(shapes: &[DecisionShape]) -> Vec<OverBand> {
-    let mut out: BTreeMap<&'static str, OverBand> = BTreeMap::new();
+    let mut out: BTreeMap<geom_core::Predicate, OverBand> = BTreeMap::new();
     for s in shapes {
         let e = out.entry(s.predicate).or_insert(OverBand {
             predicate: s.predicate,

@@ -2,8 +2,9 @@
 id: describe-maps-every-chart-pcurve-escalation-to-chart-image
 kind: issue
 title: certify's describe re-wraps every chart_pcurve escalation as CertCheck::ChartImage, so an azimuth-headroom escalation ends as a defect rather than by ParamWinding
-status: open
+status: closed
 opened: 2026-10-12
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -25,3 +26,7 @@ cost: E
 Carry the `PcurveCheck` through, as `CertifyError::PlaneNurbs` carries its refusal whole, and end through `PcurveCertifyError::ending`. Or state why `ChartImage`'s ending is the one the user acts on there.
 
 Moved from `work/issues/` to `work/pcert/` on 2026-11-03, when the `work/issues/` bucket was retired (Ev's direction, in chat); id and body unchanged.
+
+## Closed (2026-12-24, tracker clean-up): merged into `wrappers-that-flatten-a-pcurve-certify-error-end-it-by-their-own-decision`
+
+`mint_refusal` is that row's first wrapper. `ChartClass` and `GeneralLane` keep their checks now; the others still become `ChartImage`.

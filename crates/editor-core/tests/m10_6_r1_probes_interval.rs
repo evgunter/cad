@@ -238,10 +238,11 @@ fn the_notch_clearance_records_none_of_the_engines_region_readings() {
     let Ok(v) = ev.usable(n.assertion) else {
         panic!("the clearance node evaluated");
     };
-    let region = |name: &str| {
-        ["cell_region_", "bool_contact_", "point_in_loop_"]
-            .iter()
-            .any(|door| name.starts_with(door))
+    let region = |name: geom_core::Predicate| {
+        use geom_core::Decision as _;
+        topo::CellRegionRead::of(name).is_some()
+            || topo::ContainRead::of(name).is_some()
+            || topo::LoopRead::of(name).is_some()
     };
     let leaked: Vec<_> = v.verdicts.iter().filter(|x| region(x.predicate)).collect();
     assert!(

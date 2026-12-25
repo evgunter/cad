@@ -154,7 +154,7 @@ fn probe_needles_point_in_solid() {
             let got = topo::point_in_solid(&body, q, band, tol);
             let log = bracket.finish();
             let answered = watch.finish();
-            let mut in_band: Vec<&str> = log
+            let mut in_band: Vec<geom_core::Predicate> = log
                 .escalations
                 .iter()
                 .filter_map(|x| x.source.predicate)

@@ -35,7 +35,9 @@ The two circles lie on opposite sides of the axis, so which one a point of
 both the surface and the plane lies on is the side of the axis it is on:
 `(y − o)·(c − o)/R`, at least `R − r` in size, which a ring torus is
 minted with past the band (`geom_brep::curve_pair::on_surface`,
-`Section::AxisSide`, the form a spiric oval already had). The crossing is
+the form a spiric oval already had; since PR 10052 `Section::Circle` reads
+how much nearer the point is to the edge than to its mirror, twice that
+margin at least). The crossing is
 a point of a leg on the surface, at its root on the edge's plane, so it is
 on one of the two before the side is asked. A Villarceau circle, a
 parallel and a spindle sheet's meridian keep the distance from their own

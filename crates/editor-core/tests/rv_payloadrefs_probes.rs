@@ -107,12 +107,9 @@ fn rv_the_f1_checker_refuses_arithmetic_and_the_param_table_refuses_the_reading(
     }
 }
 
-/// **PROBE 4 — the payload refusals' noun covers BOTH payload
-/// expressions.** One sentence serves a measure's expression and an
-/// assertion's bound alike, so the noun it uses has to be true of
-/// both: `Node::Assertion`'s bound is a bound, not a measurement, and
-/// "measurement payload" — the wording this probe first measured —
-/// was the measure's noun applied to both.
+/// **PROBE 4 — the payload refusals' noun is true of the one payload
+/// expression**, an assertion's value: any scalar, and not only a
+/// measurement.
 ///
 /// The repaired sentence says "payload expression", at the load door
 /// here and at the edit door's twins (`EditError::PayloadUnknownVarName`
@@ -122,7 +119,7 @@ fn rv_the_f1_checker_refuses_arithmetic_and_the_param_table_refuses_the_reading(
 /// reach an assertion fixture, so a regression to the measure's noun
 /// reds here and nowhere else.
 #[test]
-fn rv_the_payload_refusal_names_a_noun_that_covers_an_assertion_bound() {
+fn rv_the_payload_refusal_names_a_noun_that_covers_an_assertion_value() {
     let rendered = format!(
         "{}",
         SnapshotError::PayloadVarKind {
@@ -137,12 +134,11 @@ fn rv_the_payload_refusal_names_a_noun_that_covers_an_assertion_bound() {
     );
     assert!(
         rendered.contains("its payload expression reads"),
-        "the noun has to be true of an assertion's bound as well as a measure's expression: \
-         {rendered}"
+        "the noun has to be true of any value an assertion is about: {rendered}"
     );
     assert!(
         !rendered.contains("measurement"),
-        "an assertion's bound is not a measurement: {rendered}"
+        "an assertion's value need not be a measurement: {rendered}"
     );
 
     // The edit door's twin, the same noun.

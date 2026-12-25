@@ -113,13 +113,8 @@ fn is_cylinder(body: &Body<f64>, f: topo::FaceKey) -> bool {
     matches!(body.face_surface(f), Ok(geom::Surface::Cylinder { .. }))
 }
 
-fn volume(body: &Body<f64>) -> f64 {
-    topo::test_support::pinned_volume(
-        "the measured body",
-        &topo::test_support::finished("the measured body", topo::Body::clone(body), tol()),
-        tol(),
-    )
-    .volume
+fn volume(body: &topo::AtRestBody<f64>) -> f64 {
+    topo::test_support::pinned_volume("the measured body", body, tol()).volume
 }
 
 /// The union, which must build, be additive and valid at tier 3 and 3′.

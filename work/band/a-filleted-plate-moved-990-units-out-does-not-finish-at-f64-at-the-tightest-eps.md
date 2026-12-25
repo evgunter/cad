@@ -1,11 +1,11 @@
 ---
 id: a-filleted-plate-moved-990-units-out-does-not-finish-at-f64-at-the-tightest-eps
 kind: issue
-title: A filleted rounded plate moved 990 units out on each axis is not a finished body at f64 at eps 1e-12: four edges' shared_row_touch reads 1.4e-12, inside the band
+title: "The injectivity row still skips a moved filleted plate under a predicate that no longer exists (shared_row_touch)"
 status: open
 opened: 2026-11-23
-priority: P3
-cost: E
+priority: P4
+cost: C
 ---
 
 
@@ -33,3 +33,12 @@ skips that one pose at the tightest ε and says so.
 Beside it: `work/band/every-mixed-rims-section-escalates-its-touch-reading-at-interval-at-eps-1e-12.md`
 is the same predicate at `Interval`; whether this is that row at `f64`
 with a thousand-unit lever is not known.
+
+**2026-12-24: the skip in `sweep` looks dead.**
+`one_uneven_plate_is_embedded_in_every_rigid_pose_and_its_axis_mirror` passes over
+this refusal by the name `shared_row_touch`, which `3e51e13fec` retired. The test
+still passed at ε = 1e-12 in the nightly of 2026-12-23 (run 51255719130, main
+`d35fffba5b`), which it could not do through that skip, so the moved plate
+finished there. If that holds, the arm comes out and this row closes.
+
+**2026-12-24, tracker clean-up.** P3 to P4, E to C. The refusal is gone: no predicate is named `shared_row_touch` any more, and the plate finishes in the nightly. What is left is to take the dead skip and its docs out of `crates/sweep/tests/self_intersection_proves_injectivity.rs` and see the row pass at ε = 1e-12.

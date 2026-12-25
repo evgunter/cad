@@ -15,12 +15,10 @@ Path(ProfileProgram { loops: [Chain([At([#0, #1]), Angle(#2), Line(#3)])], ids: 
 Extrude { profile: @0, distance: #0 }
   #0 Distance
   @0 Operand(Profile)
-Revolve { profile: @0, axis_through: [#0, #1], axis_heading: #2, angle: #3 }
-  #0 Origin(X)
-  #1 Origin(Y)
-  #2 AxisHeading
-  #3 RevolveAngle
+Revolve { profile: @0, axis: @1, angle: #0 }
+  #0 RevolveAngle
   @0 Operand(Profile)
+  @1 Operand(AxisLine)
 Tube { major_radius: #0, window: Full, minor_radius: #1 }
   #0 TubeMajorRadius
   #1 TubeMinorRadius
@@ -53,6 +51,11 @@ Chamfer { distance: #0, selection: @0 }
 Shell { thickness: #0, open: @0 }
   #0 ShellThickness
   @0 Operand(Open)
+Draft { walls: @0, neutral: @1, pull: @2, angle: #0 }
+  #0 DraftAngle
+  @0 Operand(Walls)
+  @1 Operand(Neutral)
+  @2 Operand(Pull)
 Split { target: @0, tool: @1 }
   @0 Operand(Target)
   @1 Operand(Tool)
@@ -101,4 +104,5 @@ Place { source: @0, target: @1, constraints: [Constraint { id: ConstraintId(Mint
 Measure { primitive: Distance { a: @0, b: @1 } }
   @0 Operand(Measured(Distance, 0))
   @1 Operand(Measured(Distance, 1))
-Assertion(Value { value: VarId(MintId { ordinal: 1, digest: 11183020936580787592 }), bound: VarId(MintId { ordinal: 2, digest: 2287397637766653602 }), relation: AtLeast })
+Assertion(Value { value: VarId(MintId { ordinal: 1, digest: 11183020936580787592 }), bound: #0, relation: AtLeast })
+  #0 Bound

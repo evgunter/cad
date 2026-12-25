@@ -46,3 +46,10 @@ reading (whether `unmated_boundary`'s `None` becomes "definitely not
 closed" is the one to check first). A sphere or torus face trimmed by a cylinder or cone holds a
 quartic edge, which is how each is reached. Sibling:
 `a-sphere-cut-in-refuses-a-sphere-face-with-a-boundary-edge-that-is-not-a-circle`.
+
+## Update (2026-12-23, `boxes/one-chart-window`)
+
+The first two sites are gone: `sphere_chart_trim` and `unmated_boundary`
+no longer exist. A sphere face's cover reads its loops' stored chart
+images, of any kind, so a boundary edge that is not a circle no longer
+takes the face to another answer there. The other three sites stand.

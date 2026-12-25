@@ -123,4 +123,4 @@ filed when found:
 `work/trim/the-pcurves-module-header-restates-the-posture-table-below-it`,
 and evidence on
 `work/pcert/validate-pcurves-cannot-tell-a-never-minted-face-from-an-emptied-one`
-and `work/origin/two-provenance-free-keys-holding-one-surface-read-as-two-charts`.
+and ORIGIN's closed `two-provenance-free-keys-holding-one-surface-read-as-two-charts`.

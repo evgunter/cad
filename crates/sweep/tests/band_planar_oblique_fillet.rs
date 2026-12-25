@@ -11,6 +11,7 @@
 use crate::common::interval::iv;
 use core::f64::consts::PI;
 use geom::Curve3;
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Band, Bounds, Interval, Point2, Point3, Sign, Vec3};
 use profile::SketchPlane;
 use sweep::blend::BlendError;
@@ -312,7 +313,7 @@ fn the_oblique_fillet_carves_at_the_certified_scalar() {
         topo::mass_properties(&body, tol(), topo::test_support::pinned_resolution(tol()))
             .expect("interval props"),
         topo::mass_properties(
-            &topo::test_support::finished("the measured body", topo::Body::clone(&out.body), tol()),
+            &out.body,
             tol(),
             topo::test_support::pinned_resolution(tol()),
         )

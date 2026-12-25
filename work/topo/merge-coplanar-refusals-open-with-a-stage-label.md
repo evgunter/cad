@@ -1,10 +1,10 @@
 ---
 id: merge-coplanar-refusals-open-with-a-stage-label
 kind: issue
-title: topo: twelve MergeCoplanarError arms still open with the merge_coplanar_faces: stage label
+title: topo: MergeCoplanarError arms still open with the merge_coplanar_faces: stage label
 status: open
 opened: 2026-09-30
-priority: P3
+priority: P4
 cost: M
 ---
 
@@ -53,3 +53,5 @@ Moved from TOPO to TOPOTAIL when TOPO dropped to P2 and split on its priority se
 ## Eight arms done (2026-12-09, PR 8269)
 
 PR 8269 (EMBEDCORNER gate-standing) dropped the label from, and gave a recourse or ending to, `InputNotClosed`, `ResultNotClosed`, `GroupNotClosed`, `PoisonedSurfaceDescription`, `UnsupportedConfiguration`, `PeriodClosure`, `Band` and `Pcurve` (and the label and keys from `KeptBoundaryMixed` and `KeptBoundaryOffFace`), because its samples of `ValidationError::MergeUndecidedAtRest` render them at rest under editor-core's concision row. Still open here: `GroupKindSplit`, `Op`, `InvalidDeclaration` and `DeclaredCarrierUnsupported`.
+
+**2026-12-24, tracker clean-up:** P3 to P4, prose. `InvalidDeclaration` and `DeclaredCarrierUnsupported` are gone. The label is still on `GroupKindSplit`, `Op`, `OneRecordUncertified`, `ClassUnheld`, `PairExtentUnread` and `KeptBoundaryUndecided`.

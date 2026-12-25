@@ -2,9 +2,10 @@
 id: a-trimmed-faces-round-cost-does-not-count-its-images-own-knots
 kind: issue
 title: A trimmed face's round cost does not count its image's own knots
-status: open
+status: closed
 opened: 2026-12-10
 priority: P0
+closed: 2026-12-23
 ---
 
 
@@ -150,3 +151,27 @@ The build, after the trim-pad change of PR 9765 lands:
 - it closes this row,
   `work/quad/a-faces-round-zero-is-not-priced-before-it-runs.md` and
   `work/quad/the-trimmed-lanes-image-pieces-are-laid-per-image-not-per-span.md`.
+
+## Closed (2026-12-23, `sectarms/first-reading-unbudgeted`)
+
+Built as answered above. An image is cut at the round's uniform cuts
+(`image_cuts`, `crates/geom-brep/src/props/quad/trimmed.rs`), a piece
+may span any number of the image's knots, and its lune is charged at
+`ImagePiece::lune_winding`. A round's cost is its cells, whatever knots
+store the images. `TRIM_IMAGE_SPANS` and its refusal are gone, and a
+question's constant pays only for refining past its reading
+(`topo::props::Budget`). The rows that stopped on the limit build and
+hold their volumes at ε 1e-12.
+
+A dense image had also bought its face's area free, inside the first
+reading. With that gone a thin plate off a lofted wall spent the constant
+on its area and lost its sign, so a thin region's area is read off its
+density, band by band (`AreaRule::by_density`); the row is
+`a_thin_plate_off_a_lofted_wall_settles_its_questions`.
+
+Left open, each its own row:
+
+- `work/quad/each-question-re-derives-a-trimmed-faces-setup-and-first-round.md`;
+- `work/quad/a-resolutions-walk-refines-every-face-before-it-reads-one-with-no-width.md`;
+- `work/quad/a-met-resolution-can-rest-on-an-area-whose-lever-is-unmet.md`;
+- `work/topo/a-thin-body-wound-against-its-faces-senses-can-pass-check-7-with-its-sign-undecided.md`.

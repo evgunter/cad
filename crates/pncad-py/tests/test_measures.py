@@ -58,6 +58,7 @@ from pncad import (
     Selector,
     SurfaceKind,
     circle,
+    deg,
     evaluate,
     load,
     m,
@@ -589,6 +590,30 @@ class TestTheAssertion(unittest.TestCase):
             )
         )
         self.assertEqual(verdict(doc, assertion).status, "Violated")
+
+    def test_the_bound_is_a_slot_set_param_rewrites(self):
+        """The bound is the node's `bound` slot, at its value's
+        dimension: a length, a formula and a variable each take it, and
+        an angle is refused in the insert's own words. Red if the word
+        does not reach the bound, or an angle bounds a length."""
+        doc, measure = self.web_document(700.0)
+        assertion = doc.insert(
+            Node.assertion(doc.output(measure), AssertionRelation.AtLeast, doc.parse_formula("0 mm"))
+        )
+        for value, wanted in (
+            (doc.parse_formula("25 cm"), 0.25),
+            (doc.parse_formula("bound / 2"), 0.35),
+            (doc.var(VarName("bound")), 0.7),
+        ):
+            doc.apply(DocEdit.set_param(assertion, "bound", value))
+            self.assertAlmostEqual(verdict(doc, assertion).bound, wanted, places=12)
+        doc.apply(DocEdit.declare_var(VarName("tilt"), FreeVar.angle(1 * deg)))
+        for angle in (doc.parse_formula("1 deg"), doc.var(VarName("tilt"))):
+            with self.assertRaises(EditError) as caught:
+                doc.apply(DocEdit.set_param(assertion, "bound", angle))
+            self.assertEqual(caught.exception.variant, "assertion_dimension")
+            self.assertEqual(caught.exception.slot, "bound")
+        self.assertAlmostEqual(verdict(doc, assertion).bound, 0.7, places=12)
 
     def test_equal_holds_only_at_the_bound(self):
         """`relation=AssertionRelation.Equal`: the 0.6 m web equals a

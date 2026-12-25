@@ -2,8 +2,9 @@
 id: tie-refused-is-a-rung-under-tied-vertex-unread
 kind: issue
 title: pncad: topo::TieRefused, TiedVertexUnread's cause, is a payload rung on no curated list and has no Python word
-status: open
+status: closed
 opened: 2026-12-03
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -28,3 +29,7 @@ which one out of the sentence.
 As `WedgeCheck`'s row says for its rung: add `TieRefused` to the
 prelude's validation `pub use`, extend the carried-payloads row, and
 give `ValidationError.findings` a word for the cause.
+
+## Closed (2026-12-24, tracker clean-up): merged into `payload-rungs-behind-struct-payloads`
+
+The finding is carried in `payload-rungs-behind-struct-payloads` under "Merged from"; one lane would do both.

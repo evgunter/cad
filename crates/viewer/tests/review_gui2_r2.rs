@@ -1047,7 +1047,7 @@ fn the_event_stream_drives_selection_and_hover_through_typed_ops() {
         session.hover().expect("the hover landed too").name(),
         Some(&first.name)
     );
-    assert_eq!(session.selection().node(), Some(extrude));
+    assert_eq!(session.selection().node(session.doc()), Some(extrude));
 
     // Hovering elsewhere moves the hover and leaves the selection.
     let op = index
@@ -1185,7 +1185,7 @@ fn the_viewport_and_the_tree_read_one_selection() {
         .expect("no refusal")
         .expect("a hit");
     session.perform(SessionOp::Select(Selection::Face(face)));
-    assert_eq!(session.selection().node(), Some(extrude));
+    assert_eq!(session.selection().node(session.doc()), Some(extrude));
     let rows = session.node_rows();
     assert!(
         rows.iter().any(|row| row.id == extrude),
@@ -1197,7 +1197,7 @@ fn the_viewport_and_the_tree_read_one_selection() {
     );
     // The other direction needs no viewport at all.
     session.perform(SessionOp::Select(Selection::Node(extrude)));
-    assert_eq!(session.selection().node(), Some(extrude));
+    assert_eq!(session.selection().node(session.doc()), Some(extrude));
     assert!(!session.slot_rows().is_empty());
 }
 
@@ -1575,7 +1575,10 @@ fn a_gallery_document_selects_survives_and_recovers_end_to_end() {
     );
 
     // 4. Tree ↔ viewport unity, off the ONE value.
-    let owner = session.selection().node().expect("a face owns a node");
+    let owner = session
+        .selection()
+        .node(session.doc())
+        .expect("a face owns a node");
     assert_eq!(
         owner,
         viewer::world::original_of(session.committed_doc(), face.node),

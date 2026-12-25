@@ -2,10 +2,11 @@
 id: a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node
 kind: issue
 title: A ladder that answers past a kept rung, and a run held by hand and spliced superseded, leave the kept readings' verdicts on the node's record
-status: open
+status: dispatched
 opened: 2026-12-05
 priority: P1
 cost: H
+branch: attempts/ladders
 ---
 
 
@@ -82,3 +83,76 @@ register lowers as each goes. (BOXFINISH reader-door lane)
 - 2026-12-20 — moved from BOXFINISH to ATTEMPTS by the track split (BOXFINISH log, 2026-12-20).
 - 2026-12-23 — `ray_walk::walk` left the list (PR 9850): its rays are attempts of the reader door. The boundary pre-passes ahead of them (`ray_walk::on_boundary`, `region`'s `on_boundary`, `solid_contain::point_in_faces`) are still ladders here. (BOXFINISH solid-rays lane)
 - 2026-12-23 — **a parting measured, outside `topo`** (PR 9850's review, `review/solid-rays-1` at `447288c86d`, `editor-core` `review_profile_rays_probe`): `profile::validate::point_in_loop` tries its 16 rays in turn and leaves a set-aside ray's steps on the node. A plate with a triangular hole whose corner slides ±1e-4 certifies in 1 leaf where the plate's corner stands 0.1 clear of the first ray's line, and in 4 leaves with 4 refused where it stands 3e-5 from it. (BOXFINISH solid-rays lane)
+
+## Findings from the point-on-span reader's move (BOXFINISH, 2026-12-23)
+
+- **`splice_superseded` keeping nothing does not cure this.** The door
+  sees the run that lost. The parting comes from the other lane, where
+  the same reading decided and was spliced whole. Measured on
+  `kitchen_sink`'s variable 163: with every superseded verdict dropped,
+  the two records still part, by the ten decided gaps `f64` keeps.
+- **At some sites a superseded run's verdict is the answer's only
+  trace**, so keeping nothing there would let a box answer differently
+  from its witness and still certify. Every caller of
+  `splice_superseded` in the crates' `src` was read (2026-12-23, none of
+  these reproduced):
+  - whichever way it answers: `topo` `cover::holds_points`,
+    `boolean/reduce.rs`'s read at the corners, `contact_verify`'s
+    `contact_tangent_second_order_at`; `geom-brep` `locus`'s section
+    reading, `certify`'s `named_by_parallelism`, `reach`'s
+    `REACH_FOLD_BINDS`. Each says so at its site;
+  - on one arm: the Zero arm of `boolean/join.rs`'s nearest-sign check
+    (which says so); `cover`'s `constraint` and `sphere_window` where
+    they answer `None`; `boolean/point_touch.rs` where nothing touches;
+    `boolean/mod.rs` where a table is not built;
+    `curve_face::carrier_distance`'s run that is not on;
+    `curve_pair::span`'s `clear_by` where it does not clear;
+    `geom::one_foot`'s held end that is not one, and its farthest foot;
+    `period`'s `not_over` and `containment`'s arc turn, decided at the
+    sup.
+
+  They need an answer recorded under a name of their own before that
+  door can change.
+- **What that search could not match**: a run whose record is dropped
+  whole (`detached` with its recording let go, `trial`, `unlogged`),
+  which leaves its answer no trace at all; a caller that hands the
+  record on for another function to splice (`curve_pair.rs`'s
+  `PlaceRead`, `contact_verify`'s `sag_logs`, both read by following
+  them); and the ladders' kept rungs, spliced inside `ladder` for the 56
+  sites counted above.
+- **The ladders' fix is `ladder`'s `Held`**, which holds every rung's
+  run, the answering one's included. It could drop them all and record
+  the ladder's answer once, given a question's name and an answer that
+  states its verdicts (`k_stats::Answer`, which
+  `k_stats::read_in_turn_with` records). The held runs move site by
+  site.
+- Moved: `curve_pair::span`'s `read` and `place`, `Foot::on_carrier`,
+  and `containment`'s `hit`. Left in that module: `place_root` and
+  `clear_by`, and `curve_pair.rs`'s `PlaceRead`.
+
+- 2026-12-24 — **Dispatched (ATTEMPTS), letter H, dual**: one change in
+  `ladder`'s `Held` reaches 58 sites, and dropping a verdict that is an
+  answer's only trace is a wrong certificate. In two parts, each its own
+  PR: first every ladder and held run sorted by what its record is for,
+  with `ladder`'s own door; then the sites, moved in groups.
+- 2026-12-24 — **a parting measured in `topo`, where neither build used what
+  they part on**: `stands::ladder`, the witnesses of a shell's side (PR 10137's
+  lane, traced on one draw of a build of its `c911669b1b`). A `subtract` asks for
+  it in `join::resolve_roles_geometric`, through `shell_witness::complex_side`.
+
+  | | the witness on the boundary | then |
+  |---|---|---|
+  | the nominal | the first face that holds it reads it on an edge: `Witness::On`, `Rung::Passes` | the next witness |
+  | the box | undecided at that edge, and again from the face across it: `Rung::InBand` | the same next witness |
+
+  Both take the side from one later witness. The nominal's `On` is a definite
+  answer that the ladder passes over, since it asks for a side. So the question
+  is which witness it rests on, and the records part on one that neither
+  build rested on, with nothing open: the leaf is refused and never split. 18
+  of 400 random pairs of blocks parted with nothing open there. In the eight
+  looked at, the first difference is
+  `LoopRead::PolygonBoundary` Zero at `f64` against
+  `SolidPointRead::OnPlane` over the box, and ten more on another family have
+  `LoopRead::PolygonSegment` in its place. That build read an edge wider than
+  main does. PR 10137 as it landed reads it narrower, and none of the 400 parts
+  so. PR 10267 cures the same shape at another reader. (BOXFINISH)

@@ -21,10 +21,11 @@ use editor_core::range::{
     CertifiedRange, DifferenceKind, RangeBudget, RangeField, RangeRefusal, RangeSearch, RangeSeed,
     Step, Unproven, admit, certified_range, derive,
 };
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, Dimension, Distribution, DocEdit, EvalOptions, Evaluation, Formula, FreeVar,
     LoopProgram, Node, NodeStanding, ProfileDoc, ProfileProgram, RecipeNodeId, SlotId, SpokenNode,
-    StableName, VarName, evaluate,
+    StableName, VarName,
 };
 
 use fixture::{Recorder, len, scl, tol};
@@ -115,7 +116,7 @@ fn notch(height: f64) -> ProfileDoc {
 const THROUGH: f64 = 0.0;
 
 /// The heights below [`THROUGH`] at which two of [`notch`]'s lines
-/// stop or start lying apart along one's axis, each a `segment_gap`
+/// stop or start lying apart along one's axis, each a `profile::Gate::SegmentGap`
 /// decision that changes sign (`profile::seg`'s `line_line` reads that
 /// gap before any side): `(1 − √2)/2`, where `(0.5, h)–(1, 0)`'s axis
 /// reads the left wall's top at its own start, and `−1/2`, where
@@ -383,9 +384,11 @@ fn a_boundary_past_undecided_ground_is_proven_different() {
         })
         .collect();
     assert!(
-        named.iter().any(|(p, from, to)| *p == "path_junction_turn"
-            && *from == geom_core::Sign::Positive
-            && *to == geom_core::Sign::Negative),
+        named.iter().any(
+            |(p, from, to)| *p == profile::Gate::PathJunctionTurn.erased()
+                && *from == geom_core::Sign::Positive
+                && *to == geom_core::Sign::Negative
+        ),
         "the flip was not named: {named:?}"
     );
 }
@@ -429,7 +432,7 @@ fn a_depth_too_small_is_not_decided_and_never_a_bound() {
 
 /// **A line pair's gap is a boundary of its own.** From a nominal below
 /// the first of the [`GAP_ZEROS`], the upward side is proven different
-/// just past it, short of the crossing, and names `segment_gap` leaving
+/// just past it, short of the crossing, and names `profile::Gate::SegmentGap` leaving
 /// Negative: the two lines' projections go from overlapping to apart
 /// there (through the zero band, which a coarse ε reaches first).
 #[test]
@@ -462,9 +465,11 @@ fn a_gap_between_two_lines_is_proven_different_below_the_crossing() {
         })
         .collect();
     assert!(
-        named.iter().any(|(p, from, to)| *p == "segment_gap"
-            && *from == geom_core::Sign::Negative
-            && *to != geom_core::Sign::Negative),
+        named
+            .iter()
+            .any(|(p, from, to)| *p == profile::Gate::SegmentGap.erased()
+                && *from == geom_core::Sign::Negative
+                && *to != geom_core::Sign::Negative),
         "the gap's flip was not named: {named:?}"
     );
 }
@@ -554,9 +559,13 @@ fn decisions_at(doc: &ProfileDoc, value: f64) -> editor_core::resolve::VerdictVe
     );
     let mut vector = editor_core::drive::certifying_vector(&derived.doc, &built)
         .expect("the evaluation is of the document");
+    let representation = [
+        profile::Gate::CanonicalOrderX.erased(),
+        profile::Gate::CanonicalOrderY.erased(),
+    ];
     for row in &mut vector.rows {
         row.verdicts
-            .retain(|v| !v.predicate.starts_with("canonical_order_"));
+            .retain(|v| !representation.contains(&v.predicate));
     }
     vector
 }
@@ -1255,7 +1264,7 @@ fn a_slot_the_rewrite_cannot_name_refuses_typed() {
             seed,
             tol()
         ),
-        Err(RangeRefusal::StructuralSlot {
+        Err(RangeRefusal::CountSlot {
             node: doc.spoken(pattern),
             slot: INDEX
         })
@@ -1322,6 +1331,18 @@ fn a_slot_the_rewrite_cannot_name_refuses_typed() {
             param: editor_core::SpokenVar::new(editor_core::VarId::new(0, 0), None)
         })
     );
+    // The defined variable itself, asked for by name, is told from an
+    // absent one: it has a recourse.
+    let defined = *driven
+        .node(extrude)
+        .and_then(|n| n.expr(SlotId::Distance))
+        .expect("the extrude reads its distance");
+    assert_eq!(
+        derive(&driven, &RangeField::Param(defined), seed, tol()),
+        Err(RangeRefusal::ParamIsDefined {
+            param: driven.spoken_var(defined)
+        })
+    );
 }
 
 /// **The door's read order**: whether THIS node carries the slot is
@@ -1369,7 +1390,7 @@ fn a_structural_slot_on_a_node_that_has_none_is_an_unknown_slot() {
             RangeSeed::symmetric(0.25),
             tol()
         ),
-        Err(RangeRefusal::StructuralSlot {
+        Err(RangeRefusal::CountSlot {
             node: patterned_doc.spoken(pattern),
             slot: INDEX
         })
@@ -1394,7 +1415,7 @@ fn a_profile_step_argument_widens() {
     let doc = r.doc;
     let profile = doc.node(p).expect("the profile");
     let slot = profile
-        .slots()
+        .own_slots()
         .into_iter()
         .find(|s| matches!(s, SlotId::Profile { .. }) && doc.slot_value(p, *s).is_some())
         .expect("the square carries a literal step argument");

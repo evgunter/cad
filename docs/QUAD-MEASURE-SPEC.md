@@ -41,7 +41,7 @@ Line numbers cite main at `9f7f131` and drift. Each unit's lane re-greps.
   why it would stop:
   - `Refinable`: the next round is affordable and can narrow;
   - `Floor`: what remains is the part no round removes, or two rounds that
-    did not narrow (`crate::descent`'s stall, on the lowest bound);
+    did not narrow (`geom_core::descent`'s stall, on the lowest bound);
   - `Wall`: the next round's weighted work passes the bound.
 
   The convergence test (`props_quad_converged`) and the last-round test
@@ -59,7 +59,7 @@ Line numbers cite main at `9f7f131` and drift. Each unit's lane re-greps.
     removable, which main certifies one round later.
 - **R3. The work unit.**
   - One constant, `FACE_WORK_WALL`, in weighted cell-evaluations,
-    **cumulative** over a face's rounds (`crate::descent::Work`), not per
+    **cumulative** over a face's rounds (`geom_core::work::Counter`), not per
     round. A per-round wall would let the 1-D lanes spend up to 2W.
   - Each lane states its own fixed per-cell weight. The weights are
     calibrated once, measured on this box and recorded with the
@@ -96,8 +96,8 @@ Line numbers cite main at `9f7f131` and drift. Each unit's lane re-greps.
   - A relation's bound is a value of the body's scalar, not a measured
     enclosure: a relation between two measured quantities is the
     multi-body door (R7).
-  - Each deciding variant carries the funnel predicate names its call site
-    gives (as `RoleNames` do today).
+  - Each deciding variant carries the funnel predicate name its call site
+    gives.
 - **R7. One multi-body walk.** The boolean volume backstop decides a
   relation between enclosures of three bodies. `SignCertificate::assembled`
   and `PastTarget::refine` become one walk over a set of certificates,

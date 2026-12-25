@@ -55,7 +55,7 @@
 //!
 //! Every vertex's signed distance to the constructed plane is
 //! classified against the run's linear band: |dᵢ| ≤ ε required
-//! (`newell_plane_residual`). A definite excess is
+//! (`NewellRead::PlaneResidual`). A definite excess is
 //! [`NewellError::NotPlanar`]; an in-band or poisoned residual (e.g. a
 //! degenerate loop whose normal normalizes to poison) escalates
 //! (D4 ¶3) — total, never a panic.
@@ -82,6 +82,14 @@ use geom::Surface;
 use geom_core::{Band, COINCIDENCE_RECOURSE, Decide, Indeterminate, Margin, Point3, Sign, Vec3};
 
 use crate::dihedral::decide;
+
+geom_core::decisions! {
+    /// Whether a loop's points lie on one plane.
+    pub enum NewellRead {
+        /// Every vertex lies on the loop's plane.
+        PlaneResidual,
+    }
+}
 
 /// Typed failure of [`newell_plane`] (closed enum, D4 ¶3).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -184,12 +192,17 @@ pub fn newell_plane<T: Decide>(
     // Certification: every vertex within ε of the plane.
     for (i, p) in points.iter().enumerate() {
         let residual = (*p - centroid).dot(normal);
-        match decide("newell_plane_residual", Margin::of(residual), band) {
+        match decide(NewellRead::PlaneResidual, Margin::of(residual), band) {
             Ok(Sign::Zero) => {}
             Ok(Sign::Positive | Sign::Negative) => {
                 return Err(NewellError::NotPlanar { vertex: i });
             }
-            Err(cause) => return Err(NewellError::Escalated { vertex: i, cause }),
+            Err(cause) => {
+                return Err(NewellError::Escalated {
+                    vertex: i,
+                    cause: cause.erased(),
+                });
+            }
         }
     }
     Ok(plane)

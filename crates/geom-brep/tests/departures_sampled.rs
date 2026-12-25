@@ -12,10 +12,18 @@ use std::f64::consts::{FRAC_PI_2, TAU};
 use std::sync::Arc;
 
 use geom::{Curve3, Surface};
-use geom_brep::curve_face::carrier_distance::{DepartureRefusal, Leaves, departure};
+use geom_brep::curve_face::carrier_distance::{
+    DepartureNames, DepartureRefusal, Leaves, WallRead, departure,
+};
 use geom_brep::curve_pair::{Span, SpanEnd};
 use geom_core::{Band, Point3, Size, Tol, UnitVec3, Vec3};
 use test_utils::fuzz;
+
+/// The rows read a departure's side, not the name it is decided under.
+const NAMES: DepartureNames<WallRead> = DepartureNames {
+    side: WallRead::Kind,
+    one_sided: WallRead::Kind,
+};
 
 /// The signed distance from `s`, positive outward, written from each
 /// kind's own geometry.
@@ -189,7 +197,13 @@ fn search(mut run: fuzz::Rng, zero: f64, cases: usize) -> usize {
         };
         let lift = [0.0, run.range(-0.9, 0.9) * zero][run.below(2)];
         let (carrier, params) = edge(&mut run, p + n * lift, t, across);
-        let left = departure(&Span::new(&carrier, params), SpanEnd::Start, &s, band);
+        let left = departure(
+            NAMES,
+            &Span::new(&carrier, params),
+            SpanEnd::Start,
+            &s,
+            band,
+        );
         let key = |what: &str| format!("{kind} {what}");
         let up = match left {
             Ok(Leaves::Above) => true,
@@ -308,7 +322,13 @@ fn dips(mut run: fuzz::Rng, cases: usize) -> usize {
                     frame: geom::Frame::new(Point3::origin(), n, Vec3::unit_x()),
                 }
             };
-            let left = departure(&Span::new(&circle, (0.0, turn)), SpanEnd::Start, &s, band);
+            let left = departure(
+                NAMES,
+                &Span::new(&circle, (0.0, turn)),
+                SpanEnd::Start,
+                &s,
+                band,
+            );
             let what = format!("{left:?}");
             *tally
                 .entry(format!(

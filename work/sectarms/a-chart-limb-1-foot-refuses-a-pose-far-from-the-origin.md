@@ -2,10 +2,11 @@
 id: a-chart-limb-1-foot-refuses-a-pose-far-from-the-origin
 kind: issue
 title: limb 1's foot on a NURBS chart refuses a pose a thousand metres from the origin, its projector's acceptance an absolute 1e-13 m
-status: open
+status: closed
 priority: P2
 cost: M
 opened: 2026-11-03
+closed: 2026-12-24
 ---
 
 Found by PR 6412's dual review (R2), on the 1×2 lane that PR built.
@@ -153,3 +154,7 @@ and the frontier row
 (`plane_nurbs_readings::the_plane_reads_the_kilometre_poses_through_its_foots_own_stop`,
 1000 to 4000 m) pass, and the sphere-and-strip seed a micron off the
 strip reads a branch at 300 and 1000 m. Left open for its program.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`PROJECT_EPS_POINT` is gone, and PR 9446 settles the foot on the projection's own progress, read at the caller's band. Both poses have green rows: `a_sphere_cuts_the_strip_a_kilometre_out_in_the_same_two_arcs` (`crates/geom-brep/tests/implicit_chart_section.rs`) and `the_plane_reads_the_kilometre_poses_through_its_foots_own_stop` (`crates/geom-brep/tests/plane_nurbs_readings.rs`). Whether the sphere pose also carries at a kilometre is `a-sphere-against-a-spline-wall-a-kilometre-across-settles-no-foot`.

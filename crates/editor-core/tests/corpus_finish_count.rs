@@ -97,5 +97,14 @@ fn the_corpus_runs_its_pinned_count_of_finishes() {
 /// Then a `⊔` whose arrivals all came finished carries their tier 3
 /// (`topo::Assembled::carries_its_arrivals`): 394 -> 372, one finish
 /// fewer in each document whose product's census gathers finished copies.
+/// Then the coincidence door replays what its asking rows read, and not
+/// the whole document (PR 9873): 372 -> 365, the finishes its replay ran
+/// on bodies no such row reads (die_composed_tour 73 -> 69, kiss_carry
+/// 10 -> 8, die_composed 8 -> 7).
+/// Then a finding names an edit only once it is checked: the edit is made
+/// on a copy of the document, whose asked bodies are evaluated again at
+/// `f64` and so finished again: 365 -> 417, in the three documents whose
+/// checks offer one (die 71 -> 114, kitchen_sink 13 -> 20,
+/// revolves_on_one_axis 6 -> 8).
 #[cfg(debug_assertions)]
-const PINNED: u64 = 372;
+const PINNED: u64 = 417;

@@ -87,9 +87,9 @@ fn faces_of(body: &Body<f64>, e: EdgeKey) -> (FaceKey, FaceKey) {
     (f(ed.he_plus), f(ed.he_minus))
 }
 
-fn volume(body: &Body<f64>) -> f64 {
+fn volume(body: &(impl topo::test_support::Finishing<Scalar = f64> + Clone)) -> f64 {
     let props = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(body), tol()),
+        &topo::test_support::finished("the measured body", body.clone(), tol()),
         tol(),
         topo::test_support::pinned_resolution(tol()),
     )
@@ -166,7 +166,7 @@ fn p2_the_lip_rim_removal_matches_a_hand_pappus_closed_form() {
         tol(),
     )
     .unwrap_or_else(|e| panic!("the lip fillets whole, got {e:?}"));
-    let removed = volume(&source) - volume(&out.body);
+    let removed = volume(&*source) - volume(&out.body);
 
     // The hand form. Corner K, ball centre c (r below the top plane,
     // r inside the 45° cone through the shoulder), feet on each
@@ -283,7 +283,7 @@ fn p3_a_petrie_hexagon_cycle_never_assembles_into_a_closed_chain() {
     let removed = 6.0 * (1.0 - core::f64::consts::PI / 4.0) * r * r
         - 6.0 * (5.0 / 3.0 - core::f64::consts::FRAC_PI_2) * r.powi(3);
     let props = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(&out.body), tol()),
+        &out.body,
         tol(),
         topo::test_support::pinned_resolution(tol()),
     )
@@ -337,7 +337,7 @@ fn p4_the_lantern_neck_rim_carves() {
     validate_geometric(&out.body, tol()).expect("the neck carve is tier-3 valid");
     assert_eq!(out.band_faces.len(), 1, "ONE band over the rim");
     let props = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(&out.body), tol()),
+        &out.body,
         tol(),
         topo::test_support::pinned_resolution(tol()),
     )

@@ -2,8 +2,9 @@
 id: a-zero-width-replay-of-the-die-over-every-variable-at-the-symbolic-tier-passes-fourteen-gigabytes
 kind: issue
 title: A replay of the corpus die on a zero-width box over every continuous variable, at the drive's symbolic tier, passes 14 GB and is killed
-status: open
+status: closed
 opened: 2026-12-06
+closed: 2026-12-24
 priority: P2
 cost: M
 ---
@@ -46,3 +47,7 @@ cannot replay one leaf on this box. The term and degree budgets
 form; what grows past them here is not measured (the session's tables,
 the drive memo, or the forms' count). First step: replay it under a
 memory cap and read which table grows. (BOXFINISH parted-gate lane)
+
+## Closed (2026-12-24, tracker clean-up): merged into `a-sym-session-bounds-what-it-holds-by-cache-and-ceiling-not-reach`
+
+One change would do both; what this row asks for is carried under its own heading in `a-sym-session-bounds-what-it-holds-by-cache-and-ceiling-not-reach`.

@@ -2,11 +2,13 @@
 id: a-fitted-rows-first-projected-certificate-costs-a-quarter-of-a-ball-cylinder-boolean
 kind: issue
 title: A fitted chord's first projected pcurve certificate (check 4 at the mint) costs about a quarter of a ball × cylinder boolean, and no row owns its cost
-status: dispatched
+status: closed
 branch: sect/projected-certificate-cost
 opened: 2026-11-21
 priority: P1
 cost: H
+pr: 10138
+closed: 2026-12-23
 ---
 
 
@@ -40,3 +42,46 @@ method: the 2026-12-23 section of
 Letter H, tier single FULL: a certificate is made cheaper and may not
 become weaker, which takes more than reading to believe, and nothing
 about it is hard to change later. `work/nurbs/a-curve-cloned-before-its-speed-meters-first-read-computes-them-again.md` rides with it.
+
+## 2026-12-23: the certificate at two fifths of its cost
+
+Main-thread instructions (callgrind, opt-level 3, default ε, one process
+an operation), 8 certificates each. "9707 in" is main with PR 9707 merged.
+
+| | ball ∪ rod | ball ∪ rod, 9707 in | ball ∖ stub | ball ∖ stub, 9707 in |
+|---|---|---|---|---|
+| the 8 certificates before (10⁶) | 3 716 | 4 085 | 2 062 | 2 272 |
+| after | 1 491 | 1 864 | 838 | 1 048 |
+| the whole operation before (10⁹) | 78.10 | 36.80 | 58.02 | 27.42 |
+| after | 70.98 | 30.47 | 53.58 | 23.50 |
+
+Nothing takes these counts again. The rows that count restrictions
+(`a_part_is_restricted_once_for_all_that_reads_it`,
+`the_swept_box_is_every_parts_hull_from_a_few_of_them`) guard the
+mechanism, and not the two fifths.
+
+The operation gains more than the certificate because limb 2 reads its
+nets through the same `spans_of`: 34 calls, 7 089 → 2 763 on ball ∪ rod.
+
+What was dear was cutting the net, not reading it. Every span of these
+chords reads in one part, and that part was restricted three times: for
+the by-turn schedule, for the composite (its four channels one at a time,
+each forming the same ratios), and for the floors. It is restricted once
+now (`ComposedCurve`), the ratios are formed once for the channels
+(`LevelRatios`), and a span no cut falls in keeps its
+composite when others are cut. The swept box of check 2 read every piece
+in sixteen parts (1 157) and reads in parts only the pieces whose own box
+reaches past the hull (97).
+
+**No bound moved** in the composite, the floors or the schedule: the same
+bits. The swept box is a hull of some of the parts it read before, so no
+side is wider, and it holds every piece.
+
+**Left, and not built.** Check 4 and limb 2 read the same carrier against
+the same surface and never share a reading: check 4 frames the net on the
+chart's `u_ref` in the working scalar and limb 2 on a reference taken from
+the axis at `Interval`, so the span memo's keys differ. One frame for both
+would save at most check 4's own 8 of the 34 readings, about 650 on
+ball ∪ rod (2 % with 9707 in). It moves bits, since the box floors depend
+on the frame's turn, and so may loosen a stated envelope on some rows. It
+is a choice of whose frame stands, not a cost fix.

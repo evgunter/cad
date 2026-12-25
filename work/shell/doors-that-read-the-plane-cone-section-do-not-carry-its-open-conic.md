@@ -2,10 +2,11 @@
 id: doors-that-read-the-plane-cone-section-do-not-carry-its-open-conic
 kind: issue
 title: the Boolean germ, the split chord and the per-chart and general offset doors refuse the plane×cone parabola or hyperbola the axial door now rests
-status: open
+status: dispatched
 opened: 2026-10-28
 priority: P1
 cost: H
+branch: shell/open-conic
 ---
 
 

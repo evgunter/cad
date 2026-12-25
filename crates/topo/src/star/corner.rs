@@ -13,14 +13,16 @@ use geom_core::{Band, Decide, Point3, Real, UnitVec3, Vec3};
 use crate::body::Body;
 use crate::entity::{FaceKey, HalfEdgeKey};
 
-/// **`he`'s edge as it leaves `he`'s start**; `None` where a key does not
-/// resolve or the edge's carrier is not certified.
+/// **`he`'s edge as it leaves `he`'s start**, on the carrier a reader of
+/// its course takes ([`crate::straight_edge::carrier_read`]); `None` where a
+/// key does not resolve or the edge's carrier is not certified.
 pub(crate) fn edge_run<T: Real>(body: &Body<T>, he: HalfEdgeKey) -> Option<EdgeRun<T>> {
-    let view = body.edge(body.get_half_edge(he)?.edge)?;
-    let curve = view.certified()?;
+    let key = body.get_half_edge(he)?.edge;
+    let view = body.edge(key)?;
+    let (carrier, params) = crate::straight_edge::carrier_read(body, key, view.certified()?);
     Some(EdgeRun {
-        carrier: curve.carrier().clone(),
-        params: curve.params(),
+        carrier,
+        params,
         from: if view.record().he_plus == he {
             SpanEnd::Start
         } else {

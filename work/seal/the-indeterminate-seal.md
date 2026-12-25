@@ -6,7 +6,6 @@ status: parked
 opened: 2026-10-10
 priority: P1
 cost: M
-parent: topo-mints-indeterminates-outside-the-funnel
 blocked_on: [cone-nappe-is-decided-in-five-places]
 ---
 
@@ -78,3 +77,11 @@ it. The bullet above that deletes the file is met.
 ## TOPO's blocker closed (2026-12-06, PR 8526)
 
 `boolean-unreadable-norm-ends-as-a-kernel-defect` closed and is pruned from `blocked_on`. `unreadable_norm` had already stopped hand-minting on 2026-11-13 (`7d7d933ec3`: the funnel's `gate_rejection` mints it), so that bullet above is met. The row stays parked on `cone-nappe-is-decided-in-five-places`.
+
+## Merged from topo-mints-indeterminates-outside-the-funnel (2026-12-24)
+
+That umbrella row (the census of hand mints, the designer pair's six steps and the re-scope into seven units) holds the history. Its units 1–5 are closed, and unit 7, the ratchet gate that holds the count until the seal, is `work/cleavetail/hand-minted-indeterminate-ratchet-gate.md`. Still owed here:
+- Re-run the re-scope's two passes before sealing: one for `MarginDiag::INVALID`, `invalid(` and `Indeterminate {`, one for every `terminal_sliver:` field.
+- Every arm that moves keeps its ending by type, pinned before and after.
+- A definite contradiction or a decided sign is not an escalation: it does not go on the log as one, since the driver bisects a logged non-sliver until its budget runs out.
+- `crates/topo/src/bound_side.rs` builds two `Indeterminate` literals in production, which the lists above do not name: an unwitnessed reach (`MarginDiag::INVALID`) and `ReadFault::Charge`. Each names its predicate. Whether either should go through the funnel is not judged.

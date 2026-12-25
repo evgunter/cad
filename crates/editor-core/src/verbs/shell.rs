@@ -81,8 +81,8 @@ pub(crate) enum BracketEnd {
 // bracket end it declares and becomes an error field, displayed and tagged, never compared
 pub(crate) fn fold_shell_error_at<T: geom_core::Bounds>(error: ShellError<T>) -> ShellError<f64> {
     fold_shell_error(error, |x, end| match end {
-        BracketEnd::Infimum => x.lo(),
-        BracketEnd::Supremum => x.hi(),
+        BracketEnd::Infimum => geom_core::interval::certified_lo(x),
+        BracketEnd::Supremum => geom_core::interval::certified_hi(x),
     })
 }
 
@@ -171,7 +171,7 @@ pub(crate) fn fold_shell_error<T: Real>(
 }
 
 /// The face-replacement door's refusal, folded arm by arm.
-fn fold_replace_face_error<T: Real>(
+pub(super) fn fold_replace_face_error<T: Real>(
     error: ReplaceFaceError<T>,
     end: fn(T, BracketEnd) -> f64,
 ) -> ReplaceFaceError<f64> {
@@ -296,7 +296,10 @@ fn fold_replace_face_error<T: Real>(
         R::MixedEdge { edge, stations } => R::MixedEdge { edge, stations },
         R::ReanchorPastCarrierEnd { edge, gap } => R::ReanchorPastCarrierEnd {
             edge,
-            gap: end(gap, Supremum),
+            gap: match gap {
+                topo::EndGap::Measured(gap) => topo::EndGap::Measured(end(gap, Supremum)),
+                topo::EndGap::Bound(gap) => topo::EndGap::Bound(gap),
+            },
         },
         // The move at its longest, either sign: the reading under which
         // it reaches the edge's far end.

@@ -5,8 +5,10 @@
 //! arc pair the curve-pair reader cannot settle is left to the embedding
 //! certificate (`work/lathe/self-overlapping-spines-build-and-validate.md`).
 
+use super::LoftRead;
 use geom::Curve3;
 use geom_brep::curve_pair::{self, Hit, MeetKind, Span, SpanEnd};
+use geom_core::decision::Escalation;
 use geom_core::ladder::read_identity;
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Sign, Tol, Vec3};
 use profile::{SketchPlane, ValidatedProfile};
@@ -94,7 +96,9 @@ impl Pinned {
 ///
 /// The escalation, where the band cannot call the distance.
 fn corner_pinned<T: Decide>(a: Point3<T>, b: Point3<T>, band: Band) -> Result<bool, Indeterminate> {
-    Ok(decide("loft_corner_pinned", Margin::norm3(b - a), band)? == Sign::Zero)
+    let decided =
+        decide(LoftRead::CornerPinned, Margin::norm3(b - a), band).map_err(Escalation::erased)?;
+    Ok(decided == Sign::Zero)
 }
 
 /// Whether every control row of a segment's two section curves decides
@@ -109,15 +113,12 @@ fn rim_pinned<T: Decide>(
     read_identity(
         a.iter()
             .zip(b)
-            .map(|(p, q)| (LOFT_RIM_PINNED, Margin::norm3(*q - *p))),
+            .map(|(p, q)| (LoftRead::RimPinned, Margin::norm3(*q - *p))),
         band,
     )
     .holds()
+    .map_err(Escalation::erased)
 }
-
-/// [`rim_pinned`]'s predicate name, carried to the funnel by
-/// [`read_identity`].
-const LOFT_RIM_PINNED: &str = "loft_rim_pinned";
 
 /// **The stacking door**, at the site the skin follows ([`fn@super::build`]):
 /// slab `s` is the pair of sections `(s, s + 1)`, read on their
@@ -388,13 +389,18 @@ impl<T: Decide> Piece<T> {
 }
 
 /// Section `i`'s segments as [`clearance`] reads them.
+///
+/// # Errors
+///
+/// [`LoftError::Skin`] of an ellipse arc, whose section curve the skin
+/// refuses first.
 fn pieces<T: Decide>(
     strips: &Strips<T>,
     canonical: &ValidatedProfile<T>,
     place: &SketchPlane<T>,
     i: usize,
     tol: Tol,
-) -> Vec<Piece<T>> {
+) -> Result<Vec<Piece<T>>, LoftError> {
     strips
         .iter()
         .zip(canonical.loops())
@@ -403,9 +409,10 @@ fn pieces<T: Decide>(
             lp.iter().enumerate().map(move |(j, strip)| {
                 let c = &strip[i];
                 let ends = (c[0], c[c.len() - 1]);
-                let seg = SweptSeg::forward(profile_loop, j);
+                let seg = SweptSeg::forward(profile_loop, j)
+                    .map_err(|unbuilt| LoftError::Skin(crate::skin::section_ellipse(i, unbuilt)))?;
                 let spec = placed_segment_spec(&seg, place.frame(), ends.0, tol);
-                Piece {
+                Ok(Piece {
                     at: LoopSegment {
                         loop_index: l,
                         segment: j,
@@ -413,7 +420,7 @@ fn pieces<T: Decide>(
                     ends,
                     carrier: spec.carrier,
                     span: (spec.param_start, spec.param_end),
-                }
+                })
             })
         })
         .collect()
@@ -472,14 +479,14 @@ fn clearance<T: geom::StoresFoot>(
     tol: Tol,
 ) -> Result<(), LoftError> {
     let (base, far) = (
-        pieces(strips, &canonical[slab], &places[slab], slab, tol),
+        pieces(strips, &canonical[slab], &places[slab], slab, tol)?,
         pieces(
             strips,
             &canonical[slab + 1],
             &places[slab + 1],
             slab + 1,
             tol,
-        ),
+        )?,
     );
     for x in &base {
         for y in &far {
@@ -533,7 +540,8 @@ fn clearance<T: geom::StoresFoot>(
 /// Whether the curve-pair reader verified a meeting of two segments, one
 /// an arc, that is not a pinned corner they share (`shared`) read at an
 /// end of both. A refusal of the reader verifies only the meetings it
-/// decided before it ([`curve_pair::MeetRefusal::found`]).
+/// decided before it, one whose place it does not hold among them
+/// ([`curve_pair::MeetRefusal::meets`]).
 ///
 /// # Errors
 ///
@@ -561,7 +569,7 @@ fn arc_pair_meets<T: geom::StoresFoot>(
         Err(refusal) => match refusal.fault.kind() {
             MeetKind::Fault { what } => Err(what),
             MeetKind::Escalated(_) | MeetKind::Touch(_) | MeetKind::Unread(_) => {
-                Ok(refusal.found.iter().any(off_shared))
+                Ok(refusal.meets(off_shared))
             }
         },
     }
@@ -640,10 +648,11 @@ fn facing_both<T: Decide>(
     let count = T::integer(count.max(1));
     let facing = |place: &SketchPlane<T>| {
         decide(
-            "loft_stacking",
+            LoftRead::Stacking,
             Margin::of(d.dot(place.normal().get()) / count),
             band,
         )
+        .map_err(Escalation::erased)
     };
     match facing(&places[slab]).map_err(|source| LoftError::StackingEscalated { slab, source })? {
         Sign::Positive => {}

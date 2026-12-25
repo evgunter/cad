@@ -57,11 +57,11 @@
 //! certified positive, a lever not certified positive on a torus).
 
 use geom::{NurbsSurface, Surface};
+use geom_core::Interval;
 use geom_core::interval::certification::Certification as _;
-use geom_core::interval::max_bound;
+use geom_core::interval::{certified_hi, certified_lo, max_bound};
 use geom_core::spline::compose::patch::{PatchSpans, canonical_patch_composite};
 use geom_core::spline::compose::tensor::SurfaceCertData;
-use geom_core::{Bounds, Interval};
 
 use crate::curve_face::composite::framed_form;
 use crate::pcurve_cache::projected::{Locus, Meters, part_reach};
@@ -98,8 +98,6 @@ fn distance_sup_on(patch: &NurbsSurface<f64>, surface: &Surface<f64>, locus: Loc
     if nu == 0 || nv == 0 {
         return f64::NAN;
     }
-    let upper = |x: Interval| if x.is_certified() { x.hi() } else { f64::NAN };
-    let lower = |x: Interval| if x.is_certified() { x.lo() } else { f64::NAN };
     let mut worst = 0.0_f64;
     // Fixed ascending cell order (D9).
     for su in 0..nu {
@@ -120,10 +118,10 @@ fn distance_sup_on(patch: &NurbsSurface<f64>, surface: &Surface<f64>, locus: Loc
             let (rho, far, z) = part_reach(&controls);
             let bound = meters.part_bound(
                 f_sup,
-                (lower(rho), upper(far)),
-                (lower(z.0), upper(z.1)),
-                lower,
-                upper,
+                (certified_lo(rho), certified_hi(far)),
+                (certified_lo(z.0), certified_hi(z.1)),
+                certified_lo,
+                certified_hi,
             );
             worst = max_bound(worst, bound);
             if worst.is_nan() {
@@ -450,14 +448,16 @@ mod tests {
         assert!(exact < 1e-14, "the exact twin: {exact:e}");
     }
 
-    /// **The double cone's reading beats the nappe's where the lever is
-    /// small**: a flat patch just above the apex of a cone of half-angle
-    /// 80°, so its cells' generator lever `ρ cos α + z sin α` is small
-    /// against `|f|`, and the apex root `√|f|` is the tighter bound. Both
-    /// hold against the true distance; the door's is strictly the lesser.
+    /// **The double cone's reading beats the nappe's behind the apex**: a
+    /// flat patch just below the apex of a cone of half-angle 80°, so its
+    /// cells' generator lever `ρ cos α + z sin α` is small against `|f|`,
+    /// and `√|f|` is the tighter bound on the double cone's distance,
+    /// where the nappe's adds the patch's depth behind the apex's plane.
+    /// The door's holds against the true distance and is strictly the
+    /// lesser.
     #[test]
-    fn the_double_cones_reading_beats_the_nappes_near_the_apex() {
-        let patch = flat((0.1, 0.2), (0.0, 0.1), -0.999);
+    fn the_double_cones_reading_beats_the_nappes_behind_the_apex() {
+        let patch = flat((0.1, 0.2), (0.0, 0.1), -1.001);
         let surface = cone(80.0_f64.to_radians(), Point3::new(0.0, -1.0, 0.0));
         let double = distance_sup_on(&patch, &surface, Locus::Carrier);
         let nappe = distance_sup_on(

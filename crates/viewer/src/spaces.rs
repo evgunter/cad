@@ -8,7 +8,11 @@
 //! Module kind: **vocabulary** — it names no driver type and no
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
 
-use pncad::document::{Doc, ProfileProgram, RecipeNodeId, Said, Sentence, Speaker, VarId};
+use std::collections::BTreeMap;
+
+use pncad::document::{
+    Doc, Node, ProfileProgram, RecipeNodeId, Said, Sentence, SpaceIndex, SpaceOf, Speaker, VarId,
+};
 
 use crate::display::SpaceToggles;
 
@@ -23,20 +27,106 @@ pub(crate) const IN_THE_WORLD: &str = "in the world";
 /// What follows a space that is not the world.
 const NOT_IN_THE_WORLD: &str = ", not in the world";
 
-/// **Where a body stands**: a space, as its document says it.
+/// **Where a body stands**: a space, as its document says it. Its
+/// `Display` is its name.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Stands {
     space: VarId,
     name: Sentence,
+    /// `name` as text over the document.
+    said: String,
+    /// Whether the name is a person's own.
+    own: bool,
+}
+
+/// **A space's name, in its one home**: what a person called it, else
+/// what stands in it ([`by_body`]). Two spaces that differ are said
+/// differently, so an own name that another space reads as is followed
+/// by what stands in it: `bay, the space of copy 1 of Tube 1`.
+pub(crate) fn name_of(doc: &Doc<ProfileProgram>, space: VarId) -> Sentence {
+    let by = Speaker::of(doc);
+    let index = index_of(doc);
+    let Some(of) = index.get(space) else {
+        return Said(&doc.spoken_space(space), by).sentence();
+    };
+    // A label is its node's, so it links to it.
+    let labelled = doc.operation_of(space).filter(|&node| {
+        doc.node(node).is_some_and(Node::is_new_space) && doc.label(node).is_some()
+    });
+    let own = match labelled {
+        Some(node) => Some(pncad::document::sentence!(by.node(node))),
+        None => of.own.clone().map(Sentence::from),
+    };
+    whole(doc, own, of)
+}
+
+/// The name of the space `of`, which a person called `own`.
+fn whole(doc: &Doc<ProfileProgram>, own: Option<Sentence>, of: &SpaceOf) -> Sentence {
+    let Some(mut said) = own else {
+        return by_body(doc, of);
+    };
+    if of.told {
+        said.append(", ".into());
+        said.append(by_body(doc, of));
+    }
+    said
+}
+
+/// **A space by what stands in it**: `the space of Extrude 1`, and an
+/// empty one by its kind, `Space`. One of several that read alike is
+/// numbered in the document's order, `space 2 of pin` and `Space 2`, as
+/// two copies of one body are ([`crate::nodes::called`]).
+fn by_body(doc: &Doc<ProfileProgram>, of: &SpaceOf) -> Sentence {
+    let by = Speaker::of(doc);
+    match (of.node, of.nth) {
+        (Some(of), None) => pncad::document::sentence!("the space of ", by.node(of)),
+        (Some(of), Some(nth)) => {
+            pncad::document::sentence!(format!("space {nth} of "), by.node(of))
+        }
+        (None, None) => EMPTY.into(),
+        (None, Some(nth)) => format!("{EMPTY} {nth}").into(),
+    }
+}
+
+/// [`whole`] as text, which the document tells its spaces apart by.
+fn whole_text(doc: &Doc<ProfileProgram>, of: &SpaceOf) -> String {
+    crate::nodes::said_in(doc, &whole(doc, of.own.clone().map(Sentence::from), of))
+}
+
+/// Every space, told from the others in the viewer's words.
+fn index_of(doc: &Doc<ProfileProgram>) -> std::sync::Arc<SpaceIndex> {
+    doc.space_index(whole_text)
+}
+
+/// **The label of the placement editor's one button for the rows a
+/// target change leaves behind**: how many read `space`, which it leaves.
+pub(crate) fn remove_readers(doc: &Doc<ProfileProgram>, reading: usize, space: VarId) -> String {
+    let read = if reading == 1 { "reads" } else { "read" };
+    format!(
+        "remove the {reading} that {read} {}",
+        Stands::at(doc, space).name()
+    )
+}
+
+/// An empty space's kind, said.
+const EMPTY: &str = "Space";
+
+impl core::fmt::Display for Stands {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str(&self.said)
+    }
 }
 
 impl Stands {
     /// The space `space` of `doc`.
     #[must_use]
     pub fn at(doc: &Doc<ProfileProgram>, space: VarId) -> Self {
+        let name = name_of(doc, space);
         Self {
             space,
-            name: Said(&doc.spoken_space(space), Speaker::of(doc)).sentence(),
+            said: crate::nodes::said_in(doc, &name),
+            own: index_of(doc).get(space).is_some_and(|of| of.own.is_some()),
+            name,
         }
     }
 
@@ -51,7 +141,30 @@ impl Stands {
     /// others: `the world`, `the space of Extrude 1`.
     #[must_use]
     pub fn name(&self) -> String {
-        crate::nodes::said(&self.name)
+        self.said.clone()
+    }
+
+    /// [`Self::name`] as it opens a line: a person's own name as they
+    /// typed it, and any other capitalised.
+    #[must_use]
+    pub fn heading(&self) -> String {
+        if self.own {
+            self.name()
+        } else {
+            crate::tools::capitalised(&self.said)
+        }
+    }
+
+    /// The space.
+    #[must_use]
+    pub fn id(&self) -> VarId {
+        self.space
+    }
+
+    /// [`Self::name`], what it mentions as mentions.
+    #[must_use]
+    pub fn sentence(&self) -> &Sentence {
+        &self.name
     }
 
     /// **The space as a target**: `the world`, or `the space of Extrude
@@ -80,10 +193,9 @@ impl Stands {
 
     /// **Where the selected body stands and what stands there with it**:
     /// `in the world`; `in its own space, not in the world`; or `in the
-    /// space of Extrude 1, not in the world, with Extrude 2`. What the
-    /// space is said by is not listed again; a space with a name of its
-    /// own says nothing of its owner, which is listed. The world's others are not
-    /// listed: every product body is there.
+    /// space of Extrude 1, not in the world, with Extrude 2`. The list
+    /// leaves out a body that the space's name already says. The world's
+    /// others are not listed: every product body is there.
     #[must_use]
     pub fn line(
         &self,
@@ -94,7 +206,9 @@ impl Stands {
         if self.space == VarId::WORLD {
             return self.within();
         }
-        let owner = doc.operation_of(self.space);
+        let index = index_of(doc);
+        let of = index.get(self.space);
+        let owner = of.and_then(|of| of.node).or(doc.operation_of(self.space));
         let mut said = if owner == Some(node) {
             let mut said = Sentence::from("in its own space");
             said.append(NOT_IN_THE_WORLD.into());
@@ -103,7 +217,7 @@ impl Stands {
             self.within()
         };
         let mut others = self.others(doc, toggles, node);
-        if doc.var_name(self.space).is_none() {
+        if of.is_none_or(|of| of.told) {
             others.retain(|&other| Some(other) != owner);
         }
         let by = Speaker::of(doc);
@@ -148,11 +262,19 @@ impl Stands {
 #[must_use]
 pub fn copies(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> Vec<(RecipeNodeId, Sentence)> {
     let by = Speaker::of(doc);
-    doc.placements_of(node)
-        .into_iter()
-        .filter_map(|copy| {
+    // A space's name is told from every other's, so each space is named
+    // once, however many of the copies stand in it.
+    let mut within: BTreeMap<VarId, Sentence> = BTreeMap::new();
+    doc.read_index()
+        .placements_of(node)
+        .iter()
+        .filter_map(|&copy| {
+            let space = doc.node_space(copy)?;
+            let stands = within
+                .entry(space)
+                .or_insert_with(|| Stands::at(doc, space).within());
             let mut said = pncad::document::sentence!(by.node(copy), " is ");
-            said.append(Stands::of(doc, copy)?.within());
+            said.append(stands.clone());
             Some((copy, said))
         })
         .collect()

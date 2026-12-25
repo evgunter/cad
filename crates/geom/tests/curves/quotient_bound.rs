@@ -16,7 +16,8 @@ test_utils::gated_to!["crates/geom/src/curves/", "crates/geom-core/src/spline/",
 use geom::NurbsCurve3;
 use geom_core::scalar_map::Included as _;
 use geom_core::spline::KnotVector;
-use geom_core::{Bounds, Interval, Point3, Real};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, Point3, Real};
 
 /// The Bézier curve of degree `pts.len() − 1` on `[0, 1]`.
 fn bezier(pts: &[(f64, f64)], w: &[f64]) -> NurbsCurve3<f64> {

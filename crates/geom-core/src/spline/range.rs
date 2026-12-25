@@ -52,9 +52,8 @@ pub(crate) fn last_at_or_below(sorted: &[f64], t: Param) -> Option<usize> {
 /// [`ParamRange::spanning`] from numbers.
 ///
 /// Its ends are `start` and `end`, not `lo` and `hi`: a parameter range
-/// is a region of a domain, not an enclosure, and `lo`/`hi` are the
-/// bracket accessors ([`crate::Bounds`]) whose reads the certified
-/// endpoint census counts.
+/// is a region of a domain, not an enclosure, and `lo`/`hi` are an
+/// enclosure's ends ([`crate::Ends`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ParamRange {
     start: Param,
@@ -89,8 +88,8 @@ impl ParamRange {
     /// ([`CertifiedEnclosure::certified_bracket`]): a NaI, an empty
     /// enclosure and a `Trv` one all refuse.
     pub fn certified(x: Interval) -> Option<Self> {
-        let (lo, hi) = x.certified_bracket()?;
-        Self::new(lo, hi)
+        let x = x.certified_bracket()?;
+        Self::new(x.lo(), x.hi())
     }
 
     /// The lower end.

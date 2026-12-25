@@ -2,8 +2,10 @@
 id: limb-2s-band-decided-sheet-reading-omits-the-height-reading-beside-a-horns-cusp
 kind: issue
 title: Limb 2's band-decided sheet reading takes |f| over the lever beside a horn's cusp where the hull's reading takes the height reading
-status: open
+status: closed
 opened: 2026-11-11
+closed: 2026-12-23
+pr: 10086
 priority: P4
 cost: E
 ---
@@ -20,3 +22,10 @@ No build was shown to fail on it: the horn lunes of `the_football_revolves` buil
 ## Done when
 
 `net_incidence` on a sheet reads the least of its band-decided `over` and the hull's reading. Alternatively, a row shows that no part reaches the band through `over` where the height reading is the tighter one, and this row closes as no defect.
+
+## Closed, 2026-12-23 (PR 10086)
+
+Met. Limb 2 has no band-decided reading of a sheet any more: its bound is
+the hull's (`SpanHull::meters`, `Meters::certified`), the least of `over`,
+the height reading and the apex reach. `net_incidence` is check 4's alone,
+and check 4 refuses a sheet before it.

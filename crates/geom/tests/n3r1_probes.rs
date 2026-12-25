@@ -37,8 +37,9 @@
 use bvh::Aabb;
 use geom::Curve3;
 use geom::curves::boxes::{circle_arc_aabb, conic_arc_aabb, ellipse_arc_aabb};
-use geom_core::{Bounds, Interval, Real};
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Dual64, Point3, Vec3};
+use geom_core::{Interval, Real};
 
 const PI: f64 = core::f64::consts::PI;
 const TAU: f64 = core::f64::consts::TAU;

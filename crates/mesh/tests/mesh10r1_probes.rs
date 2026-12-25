@@ -42,6 +42,21 @@ type Receipt = (
     Result<(u64, u64), String>,
     Result<String, String>,
 );
+/// Whether two bodies' receipts are one: every answer bitwise but a
+/// flux, which is held to four ulps ([`r1_every_donut_split_is_the_donut`]).
+fn same_receipts(a: &[Receipt], b: &[Receipt]) -> bool {
+    a.len() == b.len()
+        && a.iter().zip(b).all(|(a, b)| {
+            let props = match (&a.2, &b.2) {
+                (Ok((fa, aa)), Ok((fb, ab))) => {
+                    let (fa, fb) = (f64::from_bits(*fa), f64::from_bits(*fb));
+                    aa == ab && (fa - fb).abs() <= 4.0 * f64::EPSILON * fb.abs()
+                }
+                (a, b) => a == b,
+            };
+            props && (&a.0, &a.1, &a.3) == (&b.0, &b.1, &b.3)
+        })
+}
 fn receipts(body: &Body<f64>) -> Vec<Receipt> {
     body.faces()
         .map(|(fk, f)| {
@@ -82,12 +97,15 @@ fn split_donut(i: usize, fracs: &[f64]) -> Body<f64> {
 }
 
 /// **The matrix, re-measured.** Every edge of the tour donut at both
-/// of the issue-653 sweep's patterns: the door, the flux lane, the
+/// of the issue-653 sweep's patterns: the door, each face's area, the
 /// side and `mass_properties`' area, each compared BITWISE against the
-/// unsplit donut, and its volume within `f64::EPSILON` of the unsplit
-/// donut's relative, about an ulp. Independent of the unit's own row.
+/// unsplit donut, each face's flux within four ulps of its own, and the
+/// volume within `f64::EPSILON` of the unsplit donut's relative, about an
+/// ulp. Independent of the unit's own row.
 ///
-/// The volume is not held bitwise because each face is read closed
+/// A face's flux is not held bitwise because its vector area sums each
+/// piece's arc apart, so a split rounds it once more. The volume is not
+/// because each face is read closed
 /// through its carriers and its vertices' stored points
 /// (`[geom-brep.face-anchored.closed]`): the donut's seam meridian ends
 /// about 4.9e-16 off its vertices, the segments that join them are summed
@@ -99,12 +117,8 @@ fn r1_every_donut_split_is_the_donut() {
     let tol = Tol::witness();
     let base = donut();
     let r0 = receipts(&base);
-    let mp0 = topo::mass_properties(
-        &topo::test_support::finished("the measured body", base.clone(), tol),
-        tol,
-        topo::test_support::pinned_resolution(tol),
-    )
-    .unwrap();
+    let mp0 =
+        topo::mass_properties(&base, tol, topo::test_support::pinned_resolution(tol)).unwrap();
     let n = base.edges().count();
     println!("donut edges: {n}");
     let mut bad = Vec::new();
@@ -143,9 +157,9 @@ fn r1_every_donut_split_is_the_donut() {
                             == mp0.enclosure.surface_area.to_bits()
                 })
                 .unwrap_or(false);
-            let faces_ok = r == r0;
+            let faces_ok = same_receipts(&r, &r0);
             println!(
-                "edge {i} @{fracs:?}: faces_bitwise={faces_ok} mp_held={vol_ok} mp={:?}",
+                "edge {i} @{fracs:?}: faces_held={faces_ok} mp_held={vol_ok} mp={:?}",
                 mp.as_ref().map(|m| m.enclosure.volume)
             );
             if !(vol_ok && faces_ok) {
@@ -215,18 +229,14 @@ fn r1_the_class_sweep_measured_over_the_curved_corpus() {
     for (name, make) in corpus {
         let base = make();
         let r0 = receipts(&base);
-        let mp0 = topo::mass_properties(
-            &topo::test_support::finished("the measured body", base.clone(), tol),
-            tol,
-            topo::test_support::pinned_resolution(tol),
-        )
-        .map(|m| {
-            (
-                m.enclosure.volume.to_bits(),
-                m.enclosure.surface_area.to_bits(),
-            )
-        })
-        .map_err(|e| format!("{e:?}"));
+        let mp0 = topo::mass_properties(&base, tol, topo::test_support::pinned_resolution(tol))
+            .map(|m| {
+                (
+                    m.enclosure.volume.to_bits(),
+                    m.enclosure.surface_area.to_bits(),
+                )
+            })
+            .map_err(|e| format!("{e:?}"));
         let n = base.edges().count();
         for i in 0..n {
             for fracs in [&[0.5][..], &[0.3129, 0.15645][..]] {

@@ -2,8 +2,9 @@
 id: clearance-and-tube-decisions-are-rungs-under-revolve-and-tube-errors
 kind: issue
 title: ClearanceDecision and TubeDecision are payload rungs under RevolveError and TubeError that the prelude does not carry
-status: open
+status: closed
 opened: 2026-10-12
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -36,3 +37,7 @@ the Python tags: `pncad-py`'s `revolve_error_tag` and `tube_error_tag`
 Python word. Both are the façade crate's to write.
 
 - 2026-11-03 — moved from LIB to BIND by `git mv` when LIB closed, id and body unchanged (LIB had three P1 rows left behind 124 closed ones; its library-door rows went to PYDOOR, opened for them, and its tag, stub, census and projection rows to BIND; Ev, in chat).
+
+## Closed (2026-12-24, tracker clean-up): merged into `payload-rungs-behind-struct-payloads`
+
+The finding is carried in `payload-rungs-behind-struct-payloads` under "Merged from"; one lane would do both.

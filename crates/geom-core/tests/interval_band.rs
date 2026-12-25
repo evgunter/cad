@@ -20,7 +20,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::Tol;
-use geom_core::{Band, Bounds, Decide, Indeterminate, Interval, MarginDiag, Real, Sign};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Band, Decide, Indeterminate, Interval, MarginDiag, Real, Sign};
 
 #[test]
 fn interval_classification_tracks_the_global_tolerance() {

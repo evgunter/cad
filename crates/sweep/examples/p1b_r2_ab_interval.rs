@@ -23,7 +23,7 @@ fn main() {
     use sweep::{ExtrudeSide, Extrusion, extrude};
     use topo::{Body, EdgeKey};
 
-    let _ = <Interval as Bounds>::lo;
+    let _ = <Interval as Bounds>::ends;
     let i = Interval::from_f64;
     let (l, r) = (1.0_f64, 0.15_f64);
 
