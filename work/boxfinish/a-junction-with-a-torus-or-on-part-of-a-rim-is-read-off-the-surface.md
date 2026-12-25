@@ -2,11 +2,12 @@
 id: a-junction-with-a-torus-or-on-part-of-a-rim-is-read-off-the-surface
 kind: issue
 title: An edge at a junction with a torus, or on part of a rim, is still read against the other surface
-status: dispatched
+status: closed
 opened: 2026-12-25
 priority: P1
 cost: M
-branch: boxfinish/a-second-cuts-ties-are-ties
+closed: 2026-12-25
+pr: 11116
 ---
 
 
@@ -60,9 +61,7 @@ A cone's two halves and a spindle torus are left out, and read as before.
 
 **The documents do not certify yet**, for other reasons, each with its row:
 
-- the bell: `which-conic-is-read-across-the-other-parts-a-box-from-its-members` at a half-width
-  of 1e-6, and `a-separating-gap-left-open-splits-a-rod-and-half-balls-box` at 1e-4 and 1e-3;
-- a quarter of the bell, and the quarter ball: a reading of the naming
-  (`NameRead::OnMemberEdge`, `a-closed-member-edges-stretch-is-read-before-it-is-seen-to-be-closed`);
-- the quarter ball also:
-  `a-quarter-ball-on-a-rod-leaves-one-belly-open-where-its-faces-are-settled`.
+- the bell, and a quarter of it: `which-conic-is-read-across-the-other-parts-a-box-from-its-members`
+  at a half-width of 1e-6, and `a-separating-gap-left-open-splits-a-rod-and-half-balls-box` wider;
+- the quarter ball:
+  `a-quarter-ball-on-a-rod-leaves-one-belly-open-where-its-faces-are-settled`, and the gap at 1e-3.
