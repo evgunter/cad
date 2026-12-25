@@ -12723,7 +12723,17 @@ fn read_self_touches<T: geom_brep::ScalarLanes>(
             points.push(touch);
         }
     }
-    errors.extend(points.iter().filter_map(|p| p.finding(body, geo, band)));
+    // A curved touch that no reading reaches is held on what vouches for it.
+    // The gate hears of it, and lowers the body's bar; the census has no bar
+    // to say it with (*Not yet*:
+    // `work/atrest/declared-only-meetings-clear-at-the-census-gate-unread.md`).
+    let held = |finding: &ValidationError| {
+        which == SelfTouches::Every
+            && matches!(finding, ValidationError::BoundaryCrossesItselfUndecided { why, .. }
+                if why.curved_unread())
+    };
+    let found = points.iter().filter_map(|p| p.finding(body, geo, band));
+    errors.extend(found.filter(|finding| !held(finding)));
 }
 
 /// [`self_link_verdict`] of solid `s` at the touch point of `keys`, its
@@ -15093,9 +15103,10 @@ fn conventional_vertices<T: Real>(geo: &Geo<T>, edge: EdgeKey) -> Vec<VertexKey>
 ///   refused typed: the census builds no lane for it.
 ///
 /// Off the carrier or outside the face, the record is stale. Where
-/// `reading` asks ([`Reading::Sides`]), a line edge the face holds has its
-/// material read against the face's ([`run_sides`]): the record answers
-/// for the overlap, never for its sides (D1).
+/// `reading` asks ([`Reading::Sides`]), and in the census where the face is
+/// another solid's, a line edge the face holds has its material read against
+/// the face's ([`run_sides`]): the record answers for the overlap, never for
+/// its sides (D1).
 fn confirm_edge_face<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     geo: &Geo<T>,
@@ -15110,6 +15121,11 @@ fn confirm_edge_face<T: crate::props::AtRestPolicy>(
         errors.push(stale);
         return;
     }
+    // The census reads an edge in a face of its own solid for sides itself
+    // ([`edge_in_own_face`], [`sweep_edge_in_curved_face`]). In another's it
+    // leaves them to arm 2, which holds a curved wall that it cannot read on
+    // its record, so they are read here as well, as the gate reads them.
+    let across = !in_one_solid(body, edge, face);
     let line = geo.line_edge(edge);
     let plane = planar_face(geo, face);
     if let (Some(e), Some(f)) = (line, plane) {
@@ -15133,7 +15149,7 @@ fn confirm_edge_face<T: crate::props::AtRestPolicy>(
         if cells.is_empty() && errors.len() == before {
             errors.push(stale);
         }
-        if reading == Reading::Sides {
+        if reading == Reading::Sides || beside.records().is_some() && across {
             let runs: Vec<_> = cells.iter().map(|c| (c.lo.s, c.hi.s)).collect();
             errors.extend(run_sides(body, geo, e, face, &runs, band));
         }
@@ -15222,8 +15238,7 @@ fn confirm_line_in_curved_face<T: crate::props::AtRestPolicy>(
             }));
         }
     }
-    // The census reads an edge in a curved face of its own solid for sides
-    // itself ([`sweep_edge_in_curved_face`]), and none of another's.
+    // As in a planar face ([`confirm_edge_face`]).
     let across = || !in_one_solid(body, e.key, face);
     if reading == Reading::Sides || beside.is_some() && across() {
         errors.extend(run_sides(body, geo, e, face, &runs, band));
@@ -15364,9 +15379,9 @@ impl<'r> Among<'r> {
 /// whether the touch is there.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Reading {
-    /// The record: the touch and the class it claims, and the sides of two
-    /// faces touching at a point inside both, which no sweep reads. The
-    /// census's own
+    /// The record: the touch and the class it claims, and the sides that no
+    /// sweep reads: of two faces touching at a point inside both, and of a
+    /// line edge in another solid's face. The census's own
     /// confirm, after its passes 5 and 5′ read the sides of every
     /// certified overlap, a recorded one included, but one an aligned
     /// face pair holds, which refuses as that pair's interference; and a
@@ -15618,10 +15633,9 @@ fn a_face_between<T: geom_brep::ScalarLanes>(
         matches!(here, Ok((Magnitude::Zero, _))).then_some(sides.clear_of_first())
     };
     beside
-        .range((a, FaceKey::default())..)
-        .take_while(|&&(x, _)| x == a)
+        .iter()
+        .filter(|&&(x, z)| x == a && z != b && beside.contains(&(b, z)))
         .map(|&(_, z)| z)
-        .filter(|&z| z != b && beside.contains(&(b, z)))
         .any(|z| {
             clear_of(z, a)
                 .zip(clear_of(z, b))
@@ -18743,12 +18757,10 @@ mod tests {
 
     /// **A `(vertex, edge)` record on a circle edge is witnessed by the
     /// curved lane**: a vertex off the rim's carrier reads stale, as it
-    /// would against a line. The record ties the vertex to the rim for the
-    /// self-touch sweep too, where the sheet's corner face there is still
-    /// pending, so it has no surface to read: the point refuses undecided,
-    /// naming that. Red when the
-    /// arm skips the record or still refuses the circle as unsupported, or
-    /// when the self-touch point passes unread.
+    /// would against a line. A stale record is no tie, so the self-touch
+    /// sweep reads no point for it. Red when the arm skips the record or
+    /// still refuses the circle as unsupported, or when the sweep reads the
+    /// vertex with an edge that is not at it.
     #[test]
     fn a_vertex_on_edge_record_off_a_circle_edge_reads_stale() {
         let mut body = Body::<f64>::new();
@@ -18801,14 +18813,10 @@ mod tests {
             "{errors:?}"
         );
         assert!(
-            errors.iter().any(|e| matches!(
-                e,
-                ValidationError::BoundaryCrossesItselfUndecided {
-                    why: TouchUnread::PendingFace,
-                    ..
-                }
-            )),
-            "the self-touch point refuses, naming the pending face: {errors:?}"
+            !errors
+                .iter()
+                .any(|e| matches!(e, ValidationError::BoundaryCrossesItselfUndecided { .. })),
+            "a stale record ties nothing for the self-touch sweep: {errors:?}"
         );
     }
 

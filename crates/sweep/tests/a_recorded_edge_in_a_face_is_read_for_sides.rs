@@ -156,6 +156,35 @@ fn probe() {
         for (z, h) in [(-0.5, 2.0), (0.25, 0.5)] {
             let body = two(&prism(b, z, h), &prism(a, 0.0, 1.0));
             show(&format!("dip {i}, block from {z}"), &body);
+            let f = |b: Body<f64>| topo::finish(topo::Built::of(b), tol()).unwrap();
+            let (x, y) = (f(prism(b, z, h)), f(prism(a, 0.0, 1.0)));
+            let ops = [
+                ("x u y", topo::union(&x, &y, tol())),
+                ("x - y", topo::subtract(&x, &y, tol())),
+                ("y - x", topo::subtract(&y, &x, tol())),
+            ];
+            for (what, r) in ops {
+                let said = match r {
+                    Ok(topo::BooleanResult::Body(r)) => format!(
+                        "{} solids, records {:?}",
+                        r.body.solids().count(),
+                        r.contacts().kinds().collect::<Vec<_>>()
+                    ),
+                    Ok(topo::BooleanResult::Empty) => "empty".into(),
+                    Err(e) => format!("{e:?}").chars().take(300).collect(),
+                };
+                println!("  op {what}: {said}");
+            }
+            let mut j = topo::Assembled::<f64>::new();
+            j.graft_finished(&x, None, tol()).unwrap();
+            j.graft_finished(&y, None, tol()).unwrap();
+            let j = topo::finish_assembled(j, tol()).unwrap();
+            println!(
+                "  joined: {:?}, {} findings, records {:?}",
+                j.body.bar(),
+                j.findings.len(),
+                j.body.records().rows().len()
+            );
         }
     }
     for turn in [
