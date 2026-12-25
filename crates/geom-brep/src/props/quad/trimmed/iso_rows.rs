@@ -423,3 +423,42 @@ fn a_short_chords_reading_is_as_narrow_as_the_rounds() {
         );
     }
 }
+
+/// **A chord that starts or ends one float from a knot is read**, each part
+/// on the span it lies in. Red where a part is given its span by its middle:
+/// that of the last float below a knot is the knot.
+#[test]
+fn a_chord_that_ends_a_float_from_a_knot_is_read() {
+    let wall = Wall::of((2, 2), [&[0.5], &[]], |i| [1.0, 0.7, 1.3][i % 3]);
+    let [ku, kv] = &wall.knots();
+    let (control, ws): (Vec<RVec3>, Vec<f64>) = wall.points.iter().copied().unzip();
+    let net = patch(ku, kv, &control, &ws);
+    let whole = Interval::from_bounds(0.0, 1.0);
+    let Chart::Rational(q) = Chart::of(&net, whole, whole).unwrap() else {
+        panic!("weights that move are a rational chart");
+    };
+    let rule = OuterRule::Rational(Box::new(q.integrand()));
+    let read = |a: f64, b: f64| {
+        let chord = TrimChord {
+            a: (pt(a), pt(0.6)),
+            b: (pt(b), pt(0.6)),
+            piece: None,
+            forward: true,
+            env: Interval::zero(),
+        };
+        let along = Along::of_trim(&rule, (ku, kv), &[chord]);
+        assert_eq!(along.left, 0, "[{a}, {b}]");
+        along.whole.unwrap()
+    };
+    let knot = 0.5_f64;
+    let (below, above) = (knot.next_down(), knot.next_up());
+    for (on, off) in [
+        (read(knot, 0.9), read(below, 0.9)),
+        (read(knot, 0.9), read(above, 0.9)),
+        (read(0.1, knot), read(0.1, below)),
+        (read(0.1, knot), read(0.1, above)),
+    ] {
+        // One float of the chord is worth less than the reading's rounding.
+        assert!((on - off).mag() <= 1e-12, "{on:?} and {off:?}");
+    }
+}

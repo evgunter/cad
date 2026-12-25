@@ -2171,8 +2171,10 @@ impl OuterRule<'_> {
         let ubreaks: Vec<f64> = kv_u.breakpoints().collect();
         let spans: Vec<SpanPart> = range_spans(kv_u.knots(), ends.0, ends.1)
             .into_iter()
+            // By its low end: a part one float long has no middle, and the
+            // one that ends on a knot would be given the span above it.
             .map(|part| SpanPart {
-                span: cell_of(&ubreaks, geom::mid_param(part.0, part.1)),
+                span: cell_of(&ubreaks, part.0),
                 part,
             })
             .collect();

@@ -38,8 +38,11 @@ In a body the part off the chart is paid for by its row: the certificate's
 envelope is how far the image stands from the edge, in metres through the map,
 and the lane charges it along the edge's length (`TrimChord::env`). So this is
 the door trusting its caller, and no body is known to be measured wrong.
-Not read: how the certificate evaluates a wall at an image past its domain,
-which that argument rests on.
+The certificate reads the same extension: it takes the wall's own
+polynomials past the domain, measures how far the image leaves the rectangle
+in metres, refuses past the tolerance, and adds the rest to the envelope
+(`chart_domain_limb`, `ssi/certify.rs`, and `carrier_chart_round`'s caller in
+`pcurve_cache.rs`). So the two agree on what stands past the side.
 
 ## Owed
 
