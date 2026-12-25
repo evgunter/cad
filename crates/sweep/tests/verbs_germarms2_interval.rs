@@ -58,10 +58,7 @@ fn cyl(r: f64, h: f64) -> Body<Interval> {
     let vp = Profile::new(plane, vec![lp.into()]).validate(tol).unwrap();
     extrude(
         &vp,
-        Extrusion::Distance {
-            depth: iv(2.0 * h),
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(iv(2.0 * h), ExtrudeSide::Along),
         tol,
     )
     .unwrap()

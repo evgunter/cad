@@ -38,10 +38,7 @@ fn plate(h: f64, tol: Tol) -> AtRestBody<f64> {
     )
     .validate(tol)
     .expect("the square validates");
-    let along = sweep::Extrusion::Distance {
-        depth: h,
-        side: sweep::ExtrudeSide::Along,
-    };
+    let along = sweep::Extrusion::straight(h, sweep::ExtrudeSide::Along);
     let slab = sweep::extrude::<f64>(&square, along, tol)
         .expect("the slab extrudes")
         .body;

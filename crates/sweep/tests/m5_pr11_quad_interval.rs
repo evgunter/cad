@@ -26,10 +26,7 @@ fn halves() -> (Body<Interval>, Body<Interval>) {
         .unwrap();
     let cylinder = extrude(
         &profile,
-        Extrusion::Distance {
-            depth: iv(H),
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(iv(H), ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap()

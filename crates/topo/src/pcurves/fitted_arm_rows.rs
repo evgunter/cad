@@ -344,7 +344,7 @@ fn a_stored_fits_refusal_is_the_lanes_gap_under_either_label() {
                 ..
             }
         ),
-        "the lane's gap: {as_stated:?}"
+        "undecided at the lane: {as_stated:?}"
     );
 }
 

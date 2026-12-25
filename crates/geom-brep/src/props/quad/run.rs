@@ -280,7 +280,12 @@ pub(in crate::props) fn face_extent<T: Decide>(
     // A refused enclosure is read as it is, so its poison reaches the
     // decision rather than a clamp's zero.
     let least = if lo < 0.0 { 0.0 } else { lo };
-    let most = hi_or_refuse(Interval::point(hi) / Interval::point(perimeter));
+    // An area with no upper end is wide, and no refused one.
+    let most = if hi == f64::INFINITY {
+        hi
+    } else {
+        hi_or_refuse(Interval::point(hi) / Interval::point(perimeter))
+    };
     match geom_core::k_stats::decide(
         QuadRead::FaceExtent,
         Margin::<T>::between(least / perimeter, most),
@@ -1321,5 +1326,45 @@ mod tests {
             (accepted.end, accepted.round),
             (LaneEnd::Accepted(LaneStop::Floor), 2)
         );
+    }
+}
+
+#[cfg(test)]
+mod extent_in_the_sliver {
+    #![allow(clippy::unwrap_used, clippy::panic)]
+    use super::{face_extent, refinable};
+    use crate::props::PropsError;
+    use geom_core::{Band, Interval, Tol};
+
+    /// **An extent wholly in the band's sliver is sent back to no later
+    /// round**: every later enclosure of the area holds the one true area,
+    /// so none decides it ([`refinable`]'s doc). One that straddles the
+    /// band's edge is.
+    #[test]
+    fn an_extent_wholly_in_the_sliver_is_not_refined() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let (zero, escalate) = (band.zero(), band.escalate());
+        let mid = 0.5 * (zero + escalate);
+        let sent_back =
+            |lo: f64, hi: f64| match face_extent::<f64>(Interval::from_bounds(lo, hi), 1.0, band) {
+                Err(PropsError::Escalated { cause, .. }) => refinable(&cause),
+                other => panic!("[{lo:e}, {hi:e}]: {other:?}"),
+            };
+        assert!(sent_back(0.5 * zero, mid), "a straddle is refined");
+        assert!(!sent_back(mid, 1.1 * mid), "a sliver is not");
+    }
+
+    /// **An area with no upper end is decided by its lower one**: past the
+    /// band the face measures, and short of it a later round is asked.
+    #[test]
+    fn an_extent_with_no_upper_end_is_decided_by_its_lower_one() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let read =
+            |lo: f64| face_extent::<f64>(Interval::from_bounds(lo, f64::INFINITY), 1.0, band);
+        assert!(read(1.0).is_ok(), "{:?}", read(1.0));
+        let Err(PropsError::Escalated { cause, .. }) = read(0.0) else {
+            panic!("{:?}", read(0.0))
+        };
+        assert!(!cause.margin.is_invalid() && refinable(&cause), "{cause:?}");
     }
 }

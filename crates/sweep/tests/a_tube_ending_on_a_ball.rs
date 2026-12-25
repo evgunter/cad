@@ -39,7 +39,7 @@ fn tube_at<T: geom_core::Decide + topo::AtRestPolicy>(a: T, z0: T, len: T) -> to
         .validate(tol)
         .unwrap();
     let side = ExtrudeSide::Along;
-    extrude(&p, Extrusion::Distance { depth: len, side }, tol)
+    extrude(&p, Extrusion::straight(len, side), tol)
         .unwrap()
         .body
         .into_body()

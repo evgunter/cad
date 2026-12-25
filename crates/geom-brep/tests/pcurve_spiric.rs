@@ -482,7 +482,7 @@ fn a_wall_image_lifted_a_whole_period_is_no_row_and_a_half_one_moves() {
         assert!(
             matches!(
                 e,
-                PcurveCertifyError::Escalated {
+                PcurveCertifyError::ResidualExceeded {
                     check: geom_brep::PcurveCheck::EnvelopeTerm(geom_brep::EnvelopeTerm::FidelityV),
                     ..
                 }

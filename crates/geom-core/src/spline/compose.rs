@@ -573,11 +573,13 @@ fn build_bern_weights(da: usize, db: usize) -> BernWeights {
 /// The greatest degree of either factor whose weights [`bern_weights`]
 /// keeps for the life of the process: more than any composite of a
 /// kernel-sized spline reaches.
+// work-bound: unspendable — no loop: the size of a memo, past which the same table is held in another
 const MEMO_DEGREE_MAX: usize = 56;
 
 /// The most weights [`bern_weights`] keeps at once over the pairs past
 /// [`MEMO_DEGREE_MAX`]: 64 MiB of them. A table that would pass it empties
 /// the store first.
+// work-bound: unspendable — no loop: the size of a memo, past which the same table is built again
 const LARGE_WEIGHTS_MAX: usize = 1 << 22;
 
 /// A degree pair's weights as [`bern_weights`] hands them out.
@@ -611,6 +613,7 @@ impl core::ops::Deref for HeldWeights {
 /// total — never freed; and at most [`LARGE_WEIGHTS_MAX`] values past the
 /// slots. A structural memo of a pure function.
 fn bern_weights(da: usize, db: usize) -> HeldWeights {
+    // work-bound: unspendable — no loop: the size of a table
     const N: usize = MEMO_DEGREE_MAX + 1;
     if da >= N || db >= N {
         return HeldWeights::Shared(large_weights(da, db));

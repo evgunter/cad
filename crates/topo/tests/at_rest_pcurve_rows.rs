@@ -94,7 +94,7 @@ fn a_loop_moved_a_whole_period_is_no_rows() {
         assert!(
             matches!(
                 row,
-                Err(geom_brep::PcurveCertifyError::Escalated {
+                Err(geom_brep::PcurveCertifyError::ResidualExceeded {
                     check: geom_brep::PcurveCheck::EnvelopeTerm(geom_brep::EnvelopeTerm::FidelityU),
                     ..
                 })

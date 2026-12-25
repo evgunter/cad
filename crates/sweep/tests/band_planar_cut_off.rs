@@ -109,6 +109,12 @@ pub(crate) fn arc_residual(out: &Blended<f64>) -> (usize, f64) {
                         let center = frame.origin();
                         ((p - center).norm() - radius.get()).abs()
                     }
+                    Surface::Torus { frame, ring } => {
+                        let d = p - frame.origin();
+                        let up = d.dot(frame.axis());
+                        let out = (d - frame.axis() * up).norm() - ring.major_radius();
+                        (out.hypot(up) - ring.minor_radius()).abs()
+                    }
                     ref other => panic!("an end arc joins a {other:?}"),
                 };
                 worst = worst.max(d);

@@ -26,10 +26,7 @@ fn prism(pts: &[(f64, f64)], h: f64) -> Body<Interval> {
         .expect("a polygon is a valid profile");
     extrude(
         &profile,
-        Extrusion::Distance {
-            depth: Interval::from_f64(h),
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(Interval::from_f64(h), ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("a polygon extrudes")

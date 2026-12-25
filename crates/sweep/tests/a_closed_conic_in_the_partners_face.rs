@@ -100,10 +100,7 @@ fn extruded<T: Decide + AtRestPolicy<Finished = topo::AtRestBody<T>>>(
     let profile = Profile::new(SketchPlane::<T>::xy(), loops)
         .validate(tol())
         .unwrap();
-    let depth = Extrusion::Distance {
-        depth: f(h),
-        side: ExtrudeSide::Along,
-    };
+    let depth = Extrusion::straight(f(h), ExtrudeSide::Along);
     let body = extrude(&profile, depth, tol()).unwrap().body;
     let up = Affine3::translation(Vec3::new(f(0.0), f(0.0), f(z0)));
     moved(&body, &up)

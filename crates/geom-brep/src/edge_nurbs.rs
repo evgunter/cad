@@ -1459,8 +1459,8 @@ pub(crate) fn spline_crossing<T: Decide + Bounds + geom_core::CertifiedEnclosure
         .collect();
     let mut min_sin = T::from_f64(f64::MAX);
     for i in 1..PXN_FIT_SAMPLES - 1 {
-        let at = |side: usize| measured_foot(feet[side][i as usize]);
-        let jet = |wall: &NurbsSurface<T>, (u, v): (T, T)| wall.ders(u, v);
+        let at = |side: usize| feet[side][i as usize];
+        let jet = |wall: &NurbsSurface<T>, foot: Point2<f64>| wall.ders_at(foot.x, foot.y);
         let sin_theta = match pair {
             SplinePair::Residual { partner, wall } => {
                 let Some(read) = Partner::of(partner) else {
@@ -1499,18 +1499,18 @@ pub(crate) fn spline_crossing<T: Decide + Bounds + geom_core::CertifiedEnclosure
 
 /// **A partner and a wall definitely transverse at sample `i`'s foot**:
 /// the sine of the angle between the partner's normal and the wall's at
-/// `(u, v)`, levered over the larger curvature at an edge of `extent`,
+/// `foot`, levered over the larger curvature at an edge of `extent`,
 /// decided. The sine where it is definite.
 // bounds: edge-lane — M7-8, the declare-and-check edge lane: one sample's angle, its refusal's lever
 // read at its low end, at plane_nurbs_limbs' bound
 fn foot_transversality<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
     read: Partner<'_, T>,
-    (wall, (u, v)): (&NurbsSurface<T>, (T, T)),
+    (wall, foot): (&NurbsSurface<T>, Point2<f64>),
     extent: geom_core::Lever<T>,
     i: u32,
     band: Band,
 ) -> Result<T, PlaneNurbsRefusal> {
-    let jet = wall.ders(u, v);
+    let jet = wall.ders_at(foot.x, foot.y);
     let ((partner_normal, wall_normal), kappa) = read.at_foot(&jet);
     let sin_theta = normal_angle_sine(partner_normal, wall_normal);
     let (arm, reach) = crate::ssi::point_arm(kappa, extent);
@@ -2683,10 +2683,10 @@ pub(crate) fn tangent_witness_limb<T: Decide + Bounds + geom_core::CertifiedEncl
 /// both operands share ([`crate::pcurve_cache::touch_enclosure`]). Its
 /// caller decides it at ε.
 ///
-/// At an enclosure scalar the enclosure is hulled into `T` and carries,
+/// At an enclosure scalar the margin is the enclosure's two ends and carries,
 /// as its symbolic identity, the carrier's residual against both
 /// operands with its parameter free ([`free_residual`],
-/// [`identity_bracket`]): at `Sym` a carrier that lies on both surfaces
+/// [`geom_core::Margin::between_with_identity`]): at `Sym` a carrier that lies on both surfaces
 /// for every member of the box decides `Zero` there, as limb 2 decides
 /// each distance, where the enclosure reads each operand's data through
 /// its bracket alone. At a point scalar the enclosure is the margin.
@@ -2715,7 +2715,7 @@ pub(crate) fn tangent_touch_limb<T: Decide + Bounds + geom_core::CertifiedEnclos
         geom_core::Witness::Exact => {
             let surfaces = [operands[0].0, operands[1].0];
             let (lo, hi) = touch.ends().map_or((f64::NAN, f64::NAN), Ends::pair);
-            TouchMargin::Scalar(identity_bracket(lo, hi, |free| {
+            TouchMargin::Scalar(geom_core::Margin::between_with_identity(lo, hi, |free| {
                 free_residual(carrier, params, &surfaces, free)
             }))
         }
@@ -2730,13 +2730,11 @@ pub(crate) fn tangent_touch_limb<T: Decide + Bounds + geom_core::CertifiedEnclos
 pub enum TouchMargin<T> {
     /// A point scalar's: the certified enclosure, decided as itself.
     Enclosure(geom_core::Interval),
-    /// An enclosure scalar's: the enclosure hulled into `T`. Its number
-    /// is that enclosure, not its node's value: at `Sym` its node is an
-    /// identity about the operands (the carrier on both of them, its
+    /// An enclosure scalar's: the enclosure's two ends, carrying at `Sym`
+    /// an identity about the operands (the carrier on both of them, its
     /// parameter free, [`free_residual`]), which the tier may decide
-    /// `Zero` where the number does not. A consumer decides it
-    /// ([`TouchMargin::decide`]) and reads nothing else off it.
-    Scalar(T),
+    /// `Zero` where the ends do not.
+    Scalar(geom_core::Margin<T, geom_core::TwoEnds>),
 }
 
 impl<T: Decide> TouchMargin<T> {
@@ -2756,9 +2754,7 @@ impl<T: Decide> TouchMargin<T> {
             Self::Enclosure(i) => {
                 geom_core::k_stats::decide_reported(name, geom_core::Margin::of(i), band)
             }
-            Self::Scalar(t) => {
-                geom_core::k_stats::decide_reported(name, geom_core::Margin::of(t), band)
-            }
+            Self::Scalar(t) => geom_core::k_stats::decide_reported(name, t, band),
         }
     }
 }
@@ -2842,8 +2838,8 @@ fn limb2_enclosure_as<T: Decide>(
     } else {
         (SectionLimbRead::HullSup, Rung3Limb::HullSup)
     };
-    let enclosure = identity_bracket(floor, upper, identity);
-    match crate::dihedral::decide_reported(predicate, geom_core::Margin::of(enclosure), band) {
+    let distance = geom_core::Margin::between_with_identity(floor, upper, identity);
+    match crate::dihedral::decide_reported(predicate, distance, band) {
         Ok(Decided {
             sign: Sign::Zero,
             margin,
@@ -2859,19 +2855,6 @@ fn limb2_enclosure_as<T: Decide>(
             cause: cause.erased(),
         }),
     }
-}
-
-/// **A bracket of two bounds carrying a free identity**: `[lo, hi]` in
-/// `T`, its node at `Sym` the identity `identity` builds over a free
-/// parameter ([`Decide::free_identity`]). The one spelling of limb 2's
-/// and the touch's margin ([`limb2_enclosure_as`],
-/// [`tangent_touch_limb`]), and the door's one call.
-fn identity_bracket<T: Decide>(lo: f64, hi: f64, identity: impl FnOnce(&dyn Fn(T) -> T) -> T) -> T {
-    // from_computed: owed(a-bound-a-sym-identity-is-proved-over-has-no-allowance-spelling) — identity_bracket:
-    //   a bound hulled into T
-    T::from_computed(lo)
-        .enclosure_hull(T::from_computed(hi))
-        .free_identity(identity)
 }
 
 /// **Limb 2's and the touch's symbolic identity** ([`limb2_enclosure_as`],
@@ -3784,15 +3767,6 @@ pub(crate) fn wall_grid<T: geom_core::CertifiedBounds>(wall: &NurbsSurface<T>) -
 /// every certificate sample and more.
 pub const PXN_FIT_SAMPLES: u32 = 33;
 
-/// A chart foot the projection measured, at the caller's scalar: two
-/// computed values, so at `Sym` two unknowns.
-fn measured_foot<T: Real>(foot: Point2<f64>) -> (T, T) {
-    // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — measured_foot: a chart
-    //   foot evaluated at (a normal's sine) and the plane x NURBS image's nodes; it stores nothing,
-    //   so a place
-    (T::from_computed(foot.x), T::from_computed(foot.y))
-}
-
 /// `|n̂ × m̂|` — the sine of the angle between the plane's exact unit
 /// normal and the wall's normal `S_u × S_v`.
 ///
@@ -4052,12 +4026,12 @@ mod tests {
                     origin: Point3::new(k(0.0), at_line.0, at_line.1),
                     dir: geom_core::UnitVec3::exact_x(),
                 });
-                let bare = identity_bracket(-2.0, 2.0, |free| {
+                let bare = geom_core::Margin::between_with_identity(-2.0, 2.0, |free| {
                     free_residual(&line, (k(0.0), k(1.0)), &[&y0, &z0], free)
                 });
                 let bare = crate::dihedral::decide_reported(
                     geom_core::test_support::StandIn::Reading,
-                    geom_core::Margin::of(bare),
+                    bare,
                     band,
                 )
                 .map(|d| d.sign);
@@ -4069,7 +4043,7 @@ mod tests {
                     |touch| match touch {
                         TouchMargin::Scalar(margin) => crate::dihedral::decide_reported(
                             geom_core::test_support::StandIn::Reading,
-                            geom_core::Margin::of(margin),
+                            margin,
                             band,
                         )
                         .map(|d| d.sign),
@@ -4085,6 +4059,42 @@ mod tests {
                 if roots_in_the_line { "line" } else { "planes" }
             );
         }
+    }
+
+    /// **An identity is told apart from two ends that are zero**
+    /// ([`geom_core::Margin::between_with_identity`]): the identity's `Zero` is
+    /// proved and stands over ends that decide nothing, and ends that are
+    /// zero prove none where the identity is no zero.
+    #[test]
+    fn an_identity_is_told_apart_from_a_bare_zero_of_the_ends() {
+        use geom_core::{Interval, Sym, SymBudget, SymRules};
+        type S = Sym<Interval>;
+        let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
+        let budget = SymBudget {
+            max_terms: 64,
+            max_degree: 8,
+        };
+        let (told, _) = geom_core::sym::with_session_rules(budget, SymRules::shipped(), || {
+            let x = S::from_f64(0.3);
+            let decide = |(lo, hi): (f64, f64), identity: S| {
+                crate::dihedral::decide_reported(
+                    geom_core::test_support::StandIn::Reading,
+                    geom_core::Margin::between_with_identity(lo, hi, |_| identity),
+                    band,
+                )
+                .ok()
+                .map(|d| (d.sign, d.margin.proven()))
+            };
+            [
+                decide((-1.0, 1.0), x - x),
+                decide((-1.0, 1.0), x),
+                decide((0.0, 0.0), x),
+            ]
+        });
+        assert_eq!(
+            told,
+            [Some((Sign::Zero, true)), None, Some((Sign::Zero, false))]
+        );
     }
 
     /// **A silent tube is carried whole and ends as the SSI door ends
@@ -4257,11 +4267,11 @@ mod tests {
             .map(|a| T::admitted(&a.into_parts().0).clone())
     }
 
-    /// The fit's computed values enter as unknowns at `Sym`: a measured
-    /// foot's two coordinates, and every coordinate of the fitted
-    /// image's control net. A constant would re-value to its own bits.
+    /// The fit's computed values enter as unknowns at `Sym`: every
+    /// coordinate of the fitted image's control net. A constant would
+    /// re-value to its own bits.
     #[test]
-    fn the_fit_enters_its_feet_and_its_net_as_computed_values() {
+    fn the_fit_enters_its_net_as_computed_values() {
         use geom_core::sym::revalue::revalue;
         use geom_core::sym::with_session;
         use geom_core::{Sym, SymBudget};
@@ -4271,18 +4281,15 @@ mod tests {
             max_degree: 8,
         };
         let none = |_| None;
-        let ((foot, net), _) = with_session(budget, || {
-            let (u, v) = measured_foot::<S>(Point2::new(0.25, 0.75));
+        let (net, _) = with_session(budget, || {
             let (t0, t1) = CARRIER;
             let lifted = on_carrier::<S>(&image(), t0, t1).unwrap();
-            let net: Vec<_> = lifted
+            lifted
                 .control()
                 .iter()
                 .flat_map(|p| [revalue(p.x.node(), &none), revalue(p.y.node(), &none)])
-                .collect();
-            ((revalue(u.node(), &none), revalue(v.node(), &none)), net)
+                .collect::<Vec<_>>()
         });
-        assert_eq!(foot, (None, None), "a measured foot's u and v are unknowns");
         assert!(
             net.iter().all(Option::is_none),
             "the fitted net's coordinates are unknowns: {net:?}"

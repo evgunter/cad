@@ -36,10 +36,7 @@ fn ext<T: geom_core::Decide + AtRestPolicy>(loops: Vec<Loop>, z0: f64, h: f64) -
         .unwrap();
     let b = extrude(
         &vp,
-        Extrusion::Distance {
-            depth: T::from_f64(h),
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(T::from_f64(h), ExtrudeSide::Along),
         tol,
     )
     .unwrap()

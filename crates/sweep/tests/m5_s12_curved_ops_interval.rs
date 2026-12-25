@@ -62,10 +62,7 @@ mod certified {
         ]);
         extrude(
             &validated(vec![lp]),
-            Extrusion::Distance {
-                depth: iv(1.0),
-                side: ExtrudeSide::Along,
-            },
+            Extrusion::straight(iv(1.0), ExtrudeSide::Along),
             Tol::witness(),
         )
         .unwrap()
@@ -185,10 +182,7 @@ mod certified {
             .unwrap();
         let b = extrude(
             &vp,
-            Extrusion::Distance {
-                depth: iv(0.4),
-                side: ExtrudeSide::Along,
-            },
+            Extrusion::straight(iv(0.4), ExtrudeSide::Along),
             Tol::witness(),
         )
         .unwrap()
