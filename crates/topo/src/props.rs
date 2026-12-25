@@ -13530,7 +13530,7 @@ mod shell_reference_rows {
         let walked = |body: &Body<f64>| -> Vec<FaceRun<f64>> {
             let hook = round_hook(Some(lane));
             let faces = crate::query::all_faces(body);
-            let refs = References::of(body, faces.iter().copied(), band, Some(lane));
+            let refs = References::of(body, faces.iter().copied(), band, Some(lane), None);
             decide_faces_serially(&faces, |&f| {
                 face_flux(
                     body,
