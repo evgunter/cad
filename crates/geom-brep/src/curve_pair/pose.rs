@@ -1330,7 +1330,10 @@ pub enum WindowSpans {
     MayPass,
 }
 
-/// How a run of two spans of one curve is shown ([`Pose::Coincident`]).
+/// How a run of two spans of one curve is shown ([`Pose::Coincident`]). Two
+/// lines' length is read in the pose ([`Pose::Run`]) and two arcs' after it,
+/// because lines overlap once and the arcs' length across a joint rests on
+/// which of their ends have met.
 #[derive(Clone, Debug)]
 pub enum RunShown<T: geom_core::Real> {
     /// Two conics: by the length they lie along each other

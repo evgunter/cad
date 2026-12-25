@@ -199,8 +199,8 @@ pub fn method(a: CurveKind, b: CurveKind) -> Method {
 /// from how it was found. At a touch it is the tangent with the touch held,
 /// and where the equations have none it is not real; nothing refuses for it
 /// (`tangent`'s module docs). An end met names no parameter: where one end
-/// meets the other's the point is that end's, and moves with it. A witness
-/// of a shared run solves nothing, and its place moves as the spans' ends it
+/// meets the other's the point is that end's, and moves with it. The point
+/// named in a shared run solves nothing, and its place moves as the spans' ends it
 /// was taken between do.
 #[derive(Clone, Copy, Debug)]
 pub struct Meeting<T: geom_core::Real> {
@@ -245,7 +245,7 @@ pub struct Meetings<T: geom_core::Real> {
     /// other all along their overlap ([`Pose::Run`]) or the walk read two
     /// spans of one spline sharing parameters. The spans' meeting is then
     /// the shared run of that curve. `points` are the ends that meet, where
-    /// the whole spans are one curve, and then one witness of the run, inside
+    /// the whole spans are one curve, and then one point of the run, inside
     /// both spans: a place the reader picked, which says that there is a
     /// run and not where. Two arcs that together pass a full turn share two
     /// runs, and one is named. Where the spans share no run of the curve
@@ -525,7 +525,7 @@ pub struct MeetRefusal<T: geom_core::Real> {
     pub unplaced: bool,
     /// As [`Meetings::shared`]: `Some` where the pose read one curve over
     /// both spans, or the walk two spans of one spline, whose run's
-    /// witnesses `found` then holds. A run of a closed form that is found
+    /// points `found` then holds. A run of a closed form that is found
     /// never refuses.
     pub shared: Option<Sense>,
     /// As [`Meetings::beside`]: the meetings beside the run decided before
@@ -589,7 +589,7 @@ pub fn meet<T: geom::StoresFoot>(
 ///
 /// Where the pair's one plane is `Given` ([`plane`]), each root is settled
 /// by its place on each span ([`Found::read_placed`]). An end and a run's
-/// witness are roots of nothing, and are read as points either way.
+/// point are roots of nothing, and are read as points either way.
 fn closed<T: geom::StoresFoot>(
     arm: Arm,
     (a, b): (&Span<'_, T>, &Span<'_, T>),

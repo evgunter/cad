@@ -15653,7 +15653,7 @@ fn edges_meet<T: geom::StoresFoot>(
         None => Err(first_finding(errors)),
         Some((mut all, settled)) => match all.first() {
             None => read(EdgesMeeting::Nowhere),
-            // The run is listed first, by its witness, and what lies
+            // The run is listed first, by a point in it, and what lies
             // beside it after.
             Some(m) if m.overlap => {
                 let only_runs = settled && all.iter().all(|m| m.overlap);
@@ -16640,7 +16640,7 @@ fn shared_interior_witness<T: geom_brep::ScalarLanes>(
 }
 
 /// The parameters `met`, the meetings of `x` and `y`, cuts each at: every
-/// meeting's, a shared run's witness and those beside the run included. A
+/// meeting's, a shared run's point and those beside the run included. A
 /// cut inside a run only parts it in two, and one left out would leave a
 /// piece whose middle does not speak for it.
 fn cuts_of<T: Decide>(

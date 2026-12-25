@@ -562,9 +562,14 @@ fn a_length_on_an_ellipse_is_bounded_all_along_it() {
         );
         let long = Span::new(&c, (at - 1.5, at + 1.5));
         let short = Span::new(&c, (at - h, at + h));
-        for (met, _) in both_ways(&long, &short, band) {
+        for (met, log) in both_ways(&long, &short, band) {
             let run = met.as_ref().ok().map(Meetings::shares_a_run);
             assert_ne!(run, Some(!past), "{length} long at {at}: {met:?}");
+            // The length itself says nothing false either: a pair that it
+            // reads as no run can still be refused on its ends.
+            let false_of_it = if past { Sign::Zero } else { Sign::Positive };
+            let said = (EdgePairPose::ArcsRun.erased(), false_of_it);
+            assert!(!log.0.contains(&said), "{length} long at {at}: {log:?}");
         }
     }
 }
@@ -611,4 +616,157 @@ fn arcs_across_each_others_plane_leave_nothing_open() {
     }
     hold::<f64>("f64");
     hold::<Interval>("Interval");
+}
+
+/// **A length is read where it is, on two carriers that are one only within
+/// the band.** The second arc's centre stands `δ` along the first ellipse's
+/// minor axis, and the two arcs come to one place, the fast vertex or an
+/// oblique one, where they stop `apart` bands from each other. The run is
+/// there past the escalation, and not where the ends stand apart, in both
+/// orders. Red where the length is read off the second's middle, whose angle
+/// `δ` moves by `δ/b` at the slow vertex and by the metre of the fast one, and
+/// where an end's place is its azimuth, which at an oblique place is off by
+/// several `δ`.
+#[test]
+fn a_length_is_read_where_it_is_on_carriers_apart_within_the_band() {
+    for band in bands() {
+        let z = band.zero();
+        for (long, short) in [(1.0, 1.0), (15.0, 0.5), (30.0, 0.5)] {
+            for (at, off) in [0.5 * PI, 1.0, 2.0]
+                .into_iter()
+                .flat_map(|at| [-0.9, -0.7, 0.0, 0.7, 0.9].map(|off| (at, off)))
+            {
+                let on = |y: f64| ellipse_at(y, (long, short));
+                let (one, other) = (on(0.0), on(off * z));
+                let speed = one.ders1(at).1.norm();
+                for (apart, want) in [(15.0, false), (40.0, false), (-25.0, true), (-40.0, true)] {
+                    let gap = apart * z / speed;
+                    for stop in [at + PI - gap, at + 1.0] {
+                        let a = Span::new(&one, (at - 2.5, at));
+                        let b = Span::new(&other, (at + gap, stop));
+                        for (met, _) in both_ways(&a, &b, band) {
+                            assert_eq!(
+                                met.as_ref().ok().map(Meetings::shares_a_run),
+                                Some(want),
+                                "{long} by {short} at {at}, {off} off, {apart} of {z:e} \
+                                 apart, to {stop}: {met:?}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// **An arc on the whole of another's curve is metered on its own carrier**:
+/// the second names the ellipse by its minor axis first, so its slow vertex is
+/// a quarter turn along. An arc there is a run past the escalation and none
+/// short of it. Red where its parameters are metered on the first's carrier,
+/// thirty times as fast there.
+#[test]
+fn an_arc_on_a_whole_ellipse_is_metered_on_its_own_carrier() {
+    let (up, along) = (Vec3::new(0.0, 0.0, 1.0), Vec3::new(0.0, 1.0, 0.0));
+    let frame = geom::Frame::new(Point3::new(0.0, 0.0, 0.0), up, along);
+    let sizes = [0.5, 15.0].map(Size::fixture);
+    let named_across = Curve3::Ellipse(geom::Ellipse::new(frame, sizes[0], sizes[1]));
+    let whole = ellipse_at(0.0, (15.0, 0.5));
+    for band in bands() {
+        let whole = Span::new(&whole, (0.0, TAU)).endless();
+        for (length, run) in [(3.0, false), (12.5, true)] {
+            let half = length * band.zero();
+            let arc = Span::new(&named_across, (0.5 * PI - half, 0.5 * PI + half));
+            for (met, log) in both_ways(&whole, &arc, band) {
+                let sign = if run { Sign::Positive } else { Sign::Zero };
+                let own = (EdgePairPose::ArcsRun.erased(), sign);
+                assert!(log.0.contains(&own), "{length}: {met:?}, {log:?}");
+            }
+        }
+    }
+}
+
+/// The ellipse `long` by `short`, or the circle, its centre at `y`: slow at 0
+/// and fast at a quarter turn.
+fn ellipse_at(y: f64, (long, short): (f64, f64)) -> Curve3<f64> {
+    let (up, along) = (Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0));
+    let (at, sizes) = (Point3::new(0.0, y, 0.0), [long, short].map(Size::fixture));
+    if long > short {
+        let frame = geom::Frame::new(at, up, along);
+        Curve3::Ellipse(geom::Ellipse::new(frame, sizes[0], sizes[1]))
+    } else {
+        Curve3::circle(at, up, sizes[0], along)
+    }
+}
+
+/// Whether the quarter from the slow vertex to the fast one and the rest of
+/// the ellipse share a run, the two overlapping by `slow` bands at the one and
+/// by `fast` at the other, in both orders.
+fn overlapping_twice(
+    (long, short): (f64, f64),
+    (slow, fast): (f64, f64),
+    band: Band,
+) -> [Option<bool>; 2] {
+    let (c, z) = (ellipse_at(0.0, (long, short)), band.zero());
+    let a = Span::new(&c, (0.0, 0.5 * PI));
+    let b = Span::new(&c, (0.5 * PI - fast * z / long, TAU + slow * z / short));
+    both_ways(&a, &b, band).map(|(met, _)| met.ok().map(|met| met.shares_a_run()))
+}
+
+/// **Each of two overlaps is metered where it lies, and one past the
+/// escalation is a run whatever the other is**: the overlap at the slow vertex
+/// is the longer of the two by its parameter, and the one at the fast vertex
+/// by its length. Red where the run is asked of the longer by parameter alone.
+#[test]
+fn each_of_two_overlaps_is_metered_where_it_lies() {
+    for band in bands() {
+        for (sizes, at) in [
+            ((1.5, 0.5), (9.0, 25.0)),
+            ((15.0, 0.5), (0.9, 25.0)),
+            ((10.0, 1.0), (9.0, 80.0)),
+            ((1.5, 0.5), (25.0, 9.0)),
+        ] {
+            let met = overlapping_twice(sizes, at, band);
+            assert_eq!(met, [Some(true); 2], "{sizes:?}, {at:?}, {band:?}");
+        }
+    }
+}
+
+/// **A short arc beside the gap of one that nearly closes, at an ellipse's
+/// slow vertex, is metered there on whichever copy it lies**: `3 ε` is one
+/// meeting, and `12.5 ε` a run, on either side of the gap. Red where a copy is
+/// metered at the curve's greatest speed, which is thirty times the one there.
+#[test]
+fn a_short_arc_beside_a_gap_is_metered_where_it_lies() {
+    for band in bands() {
+        let (c, z) = (ellipse_at(0.0, (15.0, 0.5)), 2.0 * band.zero());
+        let long = Span::new(&c, (0.0, TAU - 6.0 * z));
+        for (length, run) in [(3.0, false), (6.8, false), (12.5, true)] {
+            for from in [TAU - (19.9 + length) * z, 13.9 * z] {
+                let short = Span::new(&c, (from, from + length * z));
+                for (met, _) in both_ways(&long, &short, band) {
+                    let met = met.unwrap_or_else(|r| panic!("{length} at {from}: {r:?}"));
+                    assert_eq!(met.shares_a_run(), run, "{length} at {from}: {met:?}");
+                }
+            }
+        }
+    }
+}
+
+/// **A joint's own gap is no part of the overlap across the turn from it**:
+/// the ends stand `0.9` bands apart at the slow vertex, which is one meeting,
+/// and overlap past the escalation at the fast one. Red where that length is
+/// what the two widths make past a turn, which takes the gap off at the fast
+/// vertex's speed.
+#[test]
+fn a_joints_gap_is_not_taken_off_the_overlap_across_from_it() {
+    for band in bands() {
+        for (sizes, fast) in [
+            ((15.0, 0.5), 25.0),
+            ((15.0, 0.5), 36.0),
+            ((10.0, 1.0), 12.0),
+        ] {
+            let met = overlapping_twice(sizes, (-0.9, fast), band);
+            assert_eq!(met, [Some(true); 2], "{sizes:?}, {fast}, {band:?}");
+        }
+    }
 }

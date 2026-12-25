@@ -367,7 +367,7 @@ pub struct WithEdge<T: geom_core::Real> {
 /// it). Each vertex is read on the
 /// span ([`Span::contact`]); each edge's start vertex before the edge's
 /// span, which is read through [`crate::curve_pair::meet`]. A shared run
-/// is read through its witnesses, of which one strictly inside the span
+/// is read through the points named in it, of which one strictly inside the span
 /// is a run of positive length, and leaves the run's ends to the vertex
 /// readings, since every end of a run strictly inside the span is a
 /// vertex of the boundary.
@@ -718,7 +718,7 @@ fn pass<T: geom::StoresFoot>(
             pass.reading.shared.push((i, met.shares_a_run()));
         }
         // Along a run the points are the ends that meet, read as the walk's
-        // vertices, and the run's witness; the meetings are those beside it.
+        // vertices, and a point in the run; the meetings are those beside it.
         // An edge ends at its vertex, up to a zero from its carrier's end, so
         // the vertex's reading decides there, and an end left undecided
         // beside the run opens no window.

@@ -1140,18 +1140,12 @@ impl<'a, T: Decide> Span<'a, T> {
     /// **A foot's place is a choice of which points to read**, so its
     /// verdicts are off the record. The list rests on it: one left
     /// undecided, or poisoned, gives none, and hands its escalation on.
-    ///
-    /// An endless span has its middle alone, since an ended one's overlap
-    /// with it is that span.
     #[expect(
         clippy::disallowed_methods,
         reason = "reader door, dropped (ledger row F67): which points a shared run is read at, no verdict a reading; an undecided place hands on its escalation"
     )]
     pub fn witness_params(&self, feet: impl IntoIterator<Item = T>, band: Band) -> Vec<T> {
         let mut ts = vec![geom::mid_param(self.t0, self.t1)];
-        if !self.ended {
-            return ts;
-        }
         for t in feet {
             let place = k_stats::unlogged_but_escalations(
                 "F67",
