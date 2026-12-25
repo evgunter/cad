@@ -1169,3 +1169,335 @@ fn a_list_written_out_member_by_member_stays_so() {
     let got = product_volume(&session, "written out");
     assert!(near(got, 8.0), "{got}");
 }
+
+// Review probes of PR 11186: they print, and assert little.
+pub mod fxprobe {
+    use super::*;
+    use std::panic::{catch_unwind, AssertUnwindSafe};
+
+    pub fn vol(s: &DocSession) -> String {
+        let tol = Tol::witness();
+        let Some((doc, ev)) = s.landed_pair() else { return "not landed".into() };
+        let body = match pncad::document::product(doc, ev, tol) {
+            Ok(b) => b,
+            Err(f) => return format!("NO PRODUCT {f:?}").chars().take(160).collect(),
+        };
+        let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+        for (_, p) in body.vertex_points() {
+            for (i, c) in [p.x, p.y, p.z].into_iter().enumerate() { lo[i] = lo[i].min(c); hi[i] = hi[i].max(c); }
+        }
+        let body = topo::Built::of(pncad::topo::Body::clone(&body));
+        let v = match pncad::topo::finish(body, tol) {
+            Ok(b) => format!("{:.3}", 1e6 * pncad::topo::test_support::pinned_volume("p", &b, tol).volume),
+            Err(e) => format!("NOT AT REST {e:?}").chars().take(120).collect(),
+        };
+        format!("{v} cm3, x {:.3}..{:.3} y {:.3}..{:.3}", lo[0], hi[0], lo[1], hi[1])
+    }
+    fn outside(s: &DocSession) -> Vec<RecipeNodeId> {
+        let doc = s.committed_doc();
+        let picture = viewer::world::Picture::of(doc, &s.run_standing());
+        picture.drawn.iter().filter(|d| {
+            let several = viewer::world::members_of(doc, d.node).map(|all| all.len()).unwrap_or(doc.outputs(d.node).len());
+            (0u32..).take(several).any(|b| d.covers.covers(b) && picture.is_outside(d.node, b))
+        }).map(|d| d.node).filter(|&n| doc.node_space(n) == Some(VarId::WORLD)).collect()
+    }
+    fn lists(s: &DocSession) -> String {
+        let doc = s.committed_doc();
+        let one = |es: Vec<viewer::lists::Entry>, l| es.iter().map(|e| match viewer::lists::shows(doc, l, &e.reads) {
+            Some(r) => format!("{}:{:?}", r.node.0, r.covers), None => "-".into() }).collect::<Vec<_>>().join(" ; ");
+        let mut out = one(viewer::lists::of_the_product(doc), RecipeNodeId::WORLD);
+        for id in doc.ids() { if matches!(doc.node(id), Some(Node::Assemble { .. })) { out += &format!(" || list {}: {}", id.0, one(viewer::lists::entries(doc, id), id)); } }
+        out
+    }
+    pub fn say(s: &DocSession, what: &str) { println!("  {what}: {} | {} | outside {:?}", vol(s), lists(s), outside(s).iter().map(|n| n.0).collect::<Vec<_>>()); }
+    pub fn act(s: &mut DocSession, op: SessionOp, what: &str) -> Option<RecipeNodeId> {
+        let before = s.committed_doc().clone();
+        let label = match &op { SessionOp::AddToProduct { node, body } => {
+            let a = s.tried_out(|s| s.product_act(*node, *body));
+            a.answer.map(|a| format!(" [{} held {:?}]", a.label, a.held)).unwrap_or_default() }, _ => String::new() };
+        let out = s.perform(op);
+        if let Some(r) = &out.refusal { println!("  {what}{label}: REFUSED {}", format!("{r:?}").chars().take(230).collect::<String>()); return None; }
+        s.pump();
+        say(s, &format!("{what}{label}"));
+        let after = s.committed_doc().clone();
+        assert!(s.perform(SessionOp::Undo).refusal.is_none());
+        if !s.committed_doc().bit_eq(&before) { println!("  !! UNDO DIFFERS"); }
+        assert!(s.perform(SessionOp::Redo).refusal.is_none());
+        if !s.committed_doc().bit_eq(&after) { println!("  !! REDO DIFFERS"); }
+        s.pump();
+        out.made
+    }
+    pub fn reopened(s: &DocSession) {
+        let text = match pncad::document::save(s.committed_doc(), Tol::witness()) { Ok(t) => t, Err(e) => { println!("  !! SAVE {e:?}"); return } };
+        let doc = pncad::document::load(&text, Tol::witness()).expect("load");
+        if !doc.bit_eq(s.committed_doc()) { println!("  !! RELOAD DIFFERS"); }
+        let mut t = common::inline_without_door(doc, Tol::witness()); t.pump();
+        println!("  reopened: {}", vol(&t));
+    }
+    fn fresh(doc: &Doc<ProfileProgram>) -> DocSession { let mut s = common::inline_without_door(doc.clone(), Tol::witness()); s.pump(); s }
+    fn each_made(doc: &Doc<ProfileProgram>, family: RecipeNodeId, node: impl Fn(BodyRead<Formula>) -> pncad::document::AuthoredNode) -> (Doc<ProfileProgram>, RecipeNodeId) {
+        let reach = doc.node_reach(family);
+        let keys: Vec<VarId> = reach.chain().expect("keys").to_vec();
+        let read = BodyRead::indexed(Operand::from(family), keys.iter().map(|&k| Formula::var(k, pncad::document::Dimension::Count)).collect());
+        let (doc, made) = common::inserted(doc, node(read), Tol::witness());
+        let edit = pncad::document::DocEdit::yielding_more(&doc, keys[0], &doc.outputs(made));
+        (pncad::document::apply(&doc, &edit, Tol::witness()).expect("yields").doc, made)
+    }
+    fn tried(what: &str, f: impl FnOnce()) { println!("== {what}"); if catch_unwind(AssertUnwindSafe(f)).is_err() { println!("  !! PANIC in {what}"); } }
+
+    pub fn patterned(mut s: DocSession, read: Operand) {
+        say(&s, "before");
+        match s.step_clear_of(&read) { Ok(c) => println!("  clears {c:.4}"), Err(e) => println!("  clears REFUSED {e:?}") }
+        let Some(p) = act(&mut s, row(read.clone(), TargetAxis::Y, 2, 0.5), "patterned x2 y .5") else { return };
+        reopened(&s);
+        let v = super::own_index(&s, p);
+        super::count_set(&mut s, v, 3); say(&s, "outer 3");
+        super::count_set(&mut s, v, 1); say(&s, "outer 1");
+        super::count_set(&mut s, v, 2);
+        act(&mut s, SessionOp::TakeFromProduct { node: p, body: Some(1) }, "copy body 1 out");
+        act(&mut s, SessionOp::AddToProduct { node: p, body: Some(1) }, "copy body 1 back");
+    }
+
+    fn ring(changed_gone: Option<usize>) -> (DocSession, Operand) {
+        let tol = Tol::witness();
+        let (s, body, _) = super::a_row();
+        let doc = common::drawn::pinned(s.committed_doc().clone(), body, &common::drawn::translated([0.1, 0.0, 0.0]));
+        let mut s = fresh(&doc);
+        let ring = session_insert(&mut s, SessionOp::AddPattern { input: body.into(), count: 5, rule: PatternRuleSpec::Circular {
+            axis: PatternDirection::Axis(TargetAxis::Z), step: common::ang(std::f64::consts::PI / 5.0) } });
+        s.pump();
+        let plate = common::xy_box_in(&mut s, [0.05, 0.05, 0.05]);
+        let (doc, plate) = common::world_copy(s.committed_doc(), plate, tol);
+        let at = changed_gone.map_or([9.0, 0.0, 0.0], |g| { let a = std::f64::consts::PI / 5.0 * g as f64; [0.1 * a.cos(), 0.1 * a.sin(), -0.02] });
+        let doc = common::drawn::pinned(doc, plate, &common::drawn::translated(at));
+        let mut s = fresh(&doc);
+        let cut = super::each_cut(&mut s, ring, plate);
+        (super::showing(s.committed_doc(), cut), cut.into())
+    }
+
+    #[test]
+    fn fx_families() {
+        let tol = Tol::witness();
+        for how in super::EACH { tried(&format!("{how:?}"), || { let (s, _, read, _) = super::each_changed(how); patterned(s, read); }); }
+        tried("each cut, only member 2", || {
+            let (mut s, f, p) = super::a_row_and_a_plate([0.03, 0.01, 0.04], [0.1, 0.01, -0.01]);
+            let c = super::each_cut(&mut s, f, p); patterned(super::showing(s.committed_doc(), c), c.into()); });
+        tried("each shelled by hand", || { let (s, _, f) = super::a_row();
+            let (doc, m) = each_made(s.committed_doc(), f, |r| Node::shell(r, len(0.002), Vec::new()));
+            patterned(super::showing(&doc, m), m.into()); });
+        tried("each united with one box", || { let (s, f, p) = super::a_row_and_a_plate([0.01, 0.1, 0.005], [0.0, 0.3, 0.0]);
+            let (doc, m) = each_made(s.committed_doc(), f, |r| Node::Union { members: Bodies::Spelled(vec![Spell::One(r), Spell::One(BodyRead::plain(Operand::from(p)))]) });
+            patterned(super::showing(&doc, m), m.into()); });
+        tried("grid each cut less [1,0]", || { let (mut s, f, p) = super::a_row_and_a_plate([0.6, 0.01, 0.04], [0.0, 0.01, -0.01]);
+            let g = session_insert(&mut s, row(f, TargetAxis::Y, 2, 0.06)); s.pump();
+            let c = super::each_cut(&mut s, g, p);
+            let keys = viewer::world::members_of(s.committed_doc(), c).expect("keys");
+            println!("  keys {keys:?}");
+            let less = Spell::less(BodyRead::plain(Operand::from(c)), vec![vec![Formula::count(1), Formula::count(0)]]);
+            let (doc, l) = common::inserted(s.committed_doc(), Node::Assemble { members: Bodies::Spelled(vec![less]) }, tol);
+            patterned(super::showing(&doc, l), c.into()); });
+        tried("each cut, patterned, each mirrored, patterned", || { let (mut s, _, read, _) = super::each_changed(super::Each::Cut);
+            let g = session_insert(&mut s, row(read, TargetAxis::Y, 2, 0.06)); s.pump();
+            let (doc, m) = each_made(s.committed_doc(), g, |r| Node::shell(r, len(0.001), Vec::new()));
+            patterned(super::showing(&doc, m), m.into()); });
+        for gone in [None, Some(0), Some(2), Some(4)] { tried(&format!("ring, gone {gone:?}"), || { let (s, r) = ring(gone); patterned(s, r); }); }
+    }
+
+    #[test]
+    fn fx_the_gone_comes_back() {
+        for gone in 0..3 { tried(&format!("gone {gone}"), || {
+            let (mut s, f, p) = super::a_row_and_a_plate([0.03, 0.03, 0.04], [f64::from(gone) * ALONG_X, 0.0, -0.01]);
+            let c = super::each_cut(&mut s, f, p);
+            let mut s = super::showing(s.committed_doc(), c);
+            let clears = s.step_clear_of(&c.into()).expect("a step");
+            println!("  clears {clears}");
+            act(&mut s, row(c, TargetAxis::X, 2, clears), "along x by it");
+            let doc = common::drawn::pinned(s.committed_doc().clone(), p, &common::drawn::translated([0.0, 5.0, 0.0]));
+            let s = fresh(&doc);
+            println!("  back: {} | clears now {:?}", vol(&s), s.step_clear_of(&c.into()).ok());
+        }); }
+    }
+
+    fn place(body: impl Into<Operand>, target: VarId, name: Option<&str>) -> SessionOp {
+        SessionOp::Place { body: body.into(), target: Operand::Var(target), name: name.map(|n| VarName::new(n).expect("a name")) }
+    }
+    /// A source of `member` minted by a placement nothing lists.
+    fn sourced(doc: &Doc<ProfileProgram>, member: BodyRead<Formula>, at: [f64; 3]) -> (Doc<ProfileProgram>, RecipeNodeId, VarId) {
+        let node = Node::place(BodyRead::plain(Operand::source(member)), Operand::Var(VarId::WORLD), pncad::document::stand().bundle());
+        let (doc, c) = common::inserted(doc, node, Tol::witness());
+        let doc = common::drawn::pinned(doc, c, &common::drawn::translated(at));
+        let m = doc.copied_read(c).expect("a source");
+        (doc, c, m)
+    }
+
+    #[test]
+    fn fx_place() {
+        let tol = Tol::witness();
+        let (s, body, f) = super::a_row();
+        let at = |i: i64| viewer::combine::member_read(f, &[i]);
+        let (doc, c0, m) = sourced(s.committed_doc(), at(1), [0.0, 0.3, 0.0]);
+        let plain = |r: Operand| Spell::One(BodyRead::plain(r));
+        let whole = || Spell::all(BodyRead::plain(Operand::from(f)));
+        let less = |i: i64| Spell::less(BodyRead::plain(Operand::from(f)), vec![vec![Formula::count(i)]]);
+        let src = || plain(Operand::Var(m));
+        let forms: Vec<(&str, Vec<Spell<Formula>>)> = vec![
+            ("whole", vec![whole()]), ("less 0", vec![less(0)]), ("less 1", vec![less(1)]), ("less 1 and its copy", vec![less(1), plain(c0.into())]),
+            ("whole and its copy", vec![whole(), plain(c0.into())]),
+            ("written out", vec![Spell::One(at(0)), Spell::One(at(1)), Spell::One(at(2))]), ("m1 alone", vec![Spell::One(at(1))]),
+            ("less 1 and the source", vec![less(1), src()]), ("source alone", vec![src()]), ("m1's copy alone", vec![plain(c0.into())]),
+        ];
+        for (what, es) in forms { for place_copy in [false, true] { tried(&format!("{what}, in a placed group {place_copy}"), || {
+            let (doc, l) = common::inserted(&doc, Node::Assemble { members: Bodies::Spelled(es.clone()) }, tol);
+            let (doc, slot) = if place_copy { common::inserted(&doc, common::world_place(l.into()), tol) } else { (doc, l) };
+            let mut s = super::showing(&doc, slot);
+            say(&s, "before");
+            act(&mut s, place(Operand::Var(m), VarId::WORLD, Some("m")), "place m");
+            reopened(&s);
+            act(&mut s, place(Operand::Var(m), VarId::WORLD, None), "place m again");
+        }); } }
+        tried("whole, a shell of m1", || {
+            let (doc, sh) = common::inserted(&doc, Node::shell(at(1), len(0.002), Vec::new()), tol);
+            let (doc, l) = common::inserted(&doc, Node::Assemble { members: Bodies::Spelled(vec![less(1), plain(sh.into())]) }, tol);
+            let mut s = super::showing(&doc, l); say(&s, "before");
+            act(&mut s, place(Operand::Var(m), VarId::WORLD, Some("m")), "place m"); });
+        tried("two sources of m1", || {
+            let (doc, _, n) = sourced(&doc, at(1), [0.0, 0.5, 0.0]);
+            let mut s = super::showing(&doc, f); say(&s, "before");
+            act(&mut s, place(Operand::Var(n), VarId::WORLD, Some("n")), "place n");
+            act(&mut s, place(Operand::Var(m), VarId::WORLD, Some("m")), "place m");
+            act(&mut s, place(f, VarId::WORLD, None), "place the family"); });
+        tried("the inline source of m1", || {
+            let mut s = super::showing(&doc, f);
+            act(&mut s, place(Operand::source(at(1)), VarId::WORLD, None), "place source(m1)"); });
+        tried("a grid; m reads the row, and a grid's member", || {
+            let mut s = super::showing(&doc, f);
+            let g = act(&mut s, row(f, TargetAxis::Y, 2, 0.06), "a grid").expect("made");
+            let mut t = fresh(s.committed_doc());
+            act(&mut t, place(Operand::Var(m), VarId::WORLD, Some("m")), "place m of the row");
+            let (doc, _, n) = sourced(s.committed_doc(), viewer::combine::member_read(g, &[1, 1]), [0.0, 0.5, 0.0]);
+            let mut t = fresh(&doc);
+            act(&mut t, place(Operand::Var(n), VarId::WORLD, Some("n")), "place n=g[1,1]");
+            act(&mut t, SessionOp::TakeFromProduct { node: g, body: Some(0) }, "g body 0 out"); 
+            let v = super::own_index(&t, g); super::count_set(&mut t, v, 3); say(&t, "outer 3"); });
+        tried("a half's member", || {
+            let (s, made, read, _) = super::each_changed(super::Each::Half(1));
+            let half = BodyRead::indexed(read.clone(), vec![Formula::count(1)]);
+            let (doc, _, n) = sourced(s.committed_doc(), half, [0.0, 0.5, 0.0]);
+            let (doc, l) = common::inserted(&doc, Node::Assemble { members: Bodies::Spelled(vec![Spell::all(BodyRead::plain(Operand::output(made, 0))), Spell::all(BodyRead::plain(read))]) }, tol);
+            let mut s = super::showing(&doc, l); say(&s, "before");
+            act(&mut s, place(Operand::Var(n), VarId::WORLD, Some("n")), "place n");
+            act(&mut s, place(made, VarId::WORLD, None), "place the split"); });
+        tried("a plain body, already placed twice", || {
+            let raw = viewer::world::original_of(&doc, f);
+            let mut s = super::showing(&doc, body);
+            act(&mut s, place(raw, VarId::WORLD, Some("raw")), "place raw");
+            act(&mut s, place(body, VarId::WORLD, None), "place a copy"); });
+    }
+
+    #[test]
+    fn fx_halves_back() {
+        let tol = Tol::witness();
+        for how in super::EACH { for grouped in [false, true] { tried(&format!("{how:?} group {grouped}"), || {
+            let mut s = common::inline_without_door(Doc::empty_derived("own", tol), tol);
+            let raw = common::xy_box_in(&mut s, SIZE);
+            let f = session_insert(&mut s, row(raw, TargetAxis::X, 3, ALONG_X)); s.pump();
+            if grouped {
+                let (doc, l) = common::inserted(s.committed_doc(), Node::Assemble { members: Bodies::Spelled(vec![Spell::all(BodyRead::plain(Operand::from(f)))]) }, tol);
+                let (doc, c) = common::inserted(&doc, common::world_place(l.into()), tol);
+                s = super::showing(&doc, c);
+            }
+            let plane = common::cut_across(&s, raw, 0.75 * SIZE[2]);
+            let op = match how { super::Each::Half(_) => viewer::session::EachMember::Split { target: f.into(), plane }, super::Each::Mirrored => viewer::session::EachMember::Mirror { body: f.into(), plane: common::cut_across(&s, raw, 1.5 * SIZE[2]) },
+                super::Each::Cut => { let sp = s.committed_doc().node_space(f).expect("space"); let t = common::xy_box_in(&mut s, [0.6, 0.01, 0.04]);
+                    let (doc, t) = common::inserted(s.committed_doc(), Node::place(BodyRead::plain(Operand::from(t)), Operand::Var(sp), pncad::document::stand().bundle()), tol);
+                    let doc = common::drawn::pinned(doc, t, &common::drawn::translated([0.0, 0.01, -0.01])); s = fresh(&doc);
+                    viewer::session::EachMember::Subtract { from: f.into(), tool: vec![BodyRead::plain(Operand::from(t))], relates: Vec::new() } } };
+            let Some(m) = act(&mut s, SessionOp::EachMember(op), "each") else { return };
+            let (step, off) = match how { super::Each::Half(p) => (2, u32::from(p)), _ => (1, 0) };
+            let doc = s.committed_doc().clone();
+            let mut t = fresh(&doc);
+            for b in 0..3 { act(&mut t, SessionOp::TakeFromProduct { node: m, body: Some(b * step + off) }, "out"); }
+            act(&mut t, SessionOp::AddToProduct { node: m, body: Some(step + off) }, "one back");
+            act(&mut t, SessionOp::AddToProduct { node: m, body: Some(off) }, "another back");
+            act(&mut t, SessionOp::AddToProduct { node: m, body: None }, "all back");
+            reopened(&t);
+        }); } }
+    }
+
+    #[test]
+    fn fx_more() {
+        let tol = Tol::witness();
+        let (s, _, f) = super::a_row();
+        let at = |i: i64| viewer::combine::member_read(f, &[i]);
+        let (doc, c0, m) = sourced(s.committed_doc(), at(1), [0.0, 0.3, 0.0]);
+        let named = pncad::document::DocEdit::RenameVar { var: m.into(), name: Some(VarName::new("m").expect("a name")) };
+        let doc = pncad::document::apply(&doc, &named, tol).expect("named").doc;
+        let less = |i: i64| Spell::less(BodyRead::plain(Operand::from(f)), vec![vec![Formula::count(i)]]);
+        let src = || Spell::One(BodyRead::plain(Operand::Var(m)));
+        for (what, es) in [("less 1 and the named source", vec![less(1), src()]), ("the named source alone", vec![src()]), ("whole", vec![Spell::all(BodyRead::plain(Operand::from(f)))])] {
+            tried(what, || {
+                let (doc, l) = common::inserted(&doc, Node::Assemble { members: Bodies::Spelled(es.clone()) }, tol);
+                let mut s = super::showing(&doc, l); say(&s, "before");
+                act(&mut s, place(Operand::Var(m), VarId::WORLD, None), "place m");
+                super::count_set(&mut s, common::family_index(&doc, f), 4); say(&s, "count 4");
+                super::count_set(&mut s, common::family_index(&doc, f), 1); say(&s, "count 1"); }); }
+        let _ = c0;
+        // One member, or one body, mirrored in a placed group, then added.
+        for each in [false, true] { for grouped in [true, false] { for body in [None, Some(1u32)] { tried(&format!("mirror each {each}, grouped {grouped}, add {body:?}"), || {
+            let mut s = common::inline_without_door(Doc::empty_derived("own", tol), tol);
+            let raw = common::xy_box_in(&mut s, SIZE);
+            let f = session_insert(&mut s, row(raw, TargetAxis::X, 3, ALONG_X)); s.pump();
+            let space = s.committed_doc().node_space(f).expect("space");
+            let (doc, one) = common::inserted(s.committed_doc(), Node::place(BodyRead::plain(Operand::from(raw)), Operand::Var(space), pncad::document::stand().bundle()), tol);
+            let base = if each { f } else { one };
+            let doc = if grouped {
+                let (doc, l) = common::inserted(&doc, Node::Assemble { members: Bodies::Spelled(vec![if each { Spell::all(BodyRead::plain(Operand::from(f))) } else { Spell::One(BodyRead::plain(Operand::from(one))) }]) }, tol);
+                let (doc, c) = common::inserted(&doc, common::world_place(l.into()), tol);
+                super::showing(&doc, c).committed_doc().clone()
+            } else { doc };
+            let mut s = fresh(&doc);
+            let plane = common::cut_across(&s, raw, 1.5 * SIZE[2]);
+            let mut made = session_insert(&mut s, SessionOp::EachMember(viewer::session::EachMember::Mirror { body: f.into(), plane }));
+            if !each {
+                let Some(Node::Mirror { plane, .. }) = s.committed_doc().node(made).cloned() else { return };
+                let (doc, n) = common::inserted(s.committed_doc(), Node::mirror(Operand::from(base), plane.map(|&v| Operand::Var(v))), tol);
+                s = fresh(&doc); made = n;
+            }
+            s.pump(); say(&s, "mirrored");
+            if !each && body.is_some() { return }
+            act(&mut s, SessionOp::AddToProduct { node: made, body }, "add"); }); } } }
+    }
+
+    /// A row's measured spacing, once the row's own count is raised.
+    #[test]
+    fn fy_raised_count() {
+        let (s, _, f) = super::a_row();
+        let mut s = super::showing(s.committed_doc(), f);
+        let clears = s.step_clear_of(&f.into()).expect("a step");
+        println!("== raised count: clears {clears}");
+        act(&mut s, row(f, TargetAxis::X, 2, clears), "along x by it");
+        let inner = s.committed_doc().var_named("copies").expect("the row's count");
+        super::count_set(&mut s, inner, 4);
+        say(&s, "the row is four");
+        println!("  clears now {:?}", s.step_clear_of(&f.into()).ok());
+    }
+
+    /// Place of a source of `g[1, 1]` where a list has rows of the grid `g`.
+    #[test]
+    fn fy_place_beside_rows() {
+        let tol = Tol::witness();
+        let (s, _, f) = super::a_row();
+        let mut s = super::showing(s.committed_doc(), f);
+        let g = act(&mut s, row(f, TargetAxis::Y, 2, 0.06), "a grid").expect("made");
+        let (doc, _, n) = sourced(s.committed_doc(), viewer::combine::member_read(g, &[1, 1]), [0.0, 0.5, 0.0]);
+        let one = |at: &[i64]| Spell::One(viewer::combine::member_read(g, at));
+        let less = |keys: &[&[i64]]| Spell::less(BodyRead::plain(Operand::from(g)), keys.iter().map(|k| k.iter().map(|&i| Formula::count(i)).collect()).collect());
+        for (what, es) in [("the row 1", vec![one(&[1])]), ("rows 0 and 1", vec![one(&[0]), one(&[1])]), ("less row 0", vec![less(&[&[0]])]), ("less row 1", vec![less(&[&[1]])]), ("less row 0 and [2,1]", vec![less(&[&[0], &[2, 1]])])] {
+            for placed in [false, true] { tried(&format!("{what}, placed group {placed}"), || {
+                let (doc, l) = common::inserted(&doc, Node::Assemble { members: Bodies::Spelled(es.clone()) }, tol);
+                let (doc, slot) = if placed { common::inserted(&doc, common::world_place(l.into()), tol) } else { (doc, l) };
+                let mut s = super::showing(&doc, slot); say(&s, "before");
+                act(&mut s, place(Operand::Var(n), VarId::WORLD, Some("n")), "place n");
+                let v = super::own_index(&s, g); super::count_set(&mut s, v, 3); say(&s, "outer 3"); super::count_set(&mut s, v, 1); say(&s, "outer 1"); }); } }
+    }
+}

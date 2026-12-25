@@ -1863,3 +1863,23 @@ fn a_save_reads_only_the_referenced_parts_and_the_chooser_reads_the_folder() {
         "a save after it reaches the references alone again"
     );
 }
+
+mod fxpart {
+    use super::*;
+    use crate::pattern_of_a_pattern::fxprobe::{act, patterned};
+    #[test]
+    fn fx_of_a_part() {
+        let tol = Tol::witness();
+        let bench = asm::bench("fxpart", tol);
+        let (mut s, _) = authored_session(&bench, "fxpart-asm", tol);
+        let post = common::instance_in(&mut s, bench.post.id);
+        add_to_product(&mut s, post);
+        let f = act(&mut s, SessionOp::AddPattern { input: post.into(), count: 3, rule: viewer::session::PatternRuleSpec::Linear {
+            direction: viewer::session::PatternDirection::Axis(pncad::document::TargetAxis::X), spacing: common::len(0.3) } }, "row of posts").expect("row");
+        let t = common::xy_box_in(&mut s, [1.0, 0.004, 0.004]);
+        let r = common::placed_by(&mut s, SessionOp::Place { body: t.into(), target: pncad::document::Operand::Var(pncad::document::VarId::WORLD), name: None });
+        let cut = viewer::session::EachMember::Subtract { from: f.into(), tool: vec![pncad::document::BodyRead::plain(pncad::document::Operand::from(r))], relates: Vec::new() };
+        let m = act(&mut s, SessionOp::EachMember(cut), "each cut").expect("cut");
+        patterned(s, m.into());
+    }
+}
