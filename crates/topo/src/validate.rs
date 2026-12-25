@@ -20975,9 +20975,9 @@ mod tests {
     }
 
     /// A circle of radius 10 about the origin split at −0.01, 0.01 and
-    /// π, carried as three arcs of it (one circle to `loop_circle`, asserted), on
+    /// π, carried as three arcs of it, on
     /// a lamina: the body, its outer loop, the chart, the radius.
-    fn split_circle(band: Band) -> (Body<f64>, LoopKey, geom::Frame<f64>, f64) {
+    fn split_circle() -> (Body<f64>, LoopKey, geom::Frame<f64>, f64) {
         let tol = Tol::witness();
         let r = 10.0;
         let outer: Vec<Point3<f64>> = [-0.01_f64, 0.01, core::f64::consts::PI]
@@ -20993,13 +20993,6 @@ mod tests {
         let (mut body, face) = lamina_with_ring(&outer, &ring, tol);
         let outer_loop = body.get_face(face).unwrap().outer;
         recarry_loop(&mut body, outer_loop, Point3::new(0.0, 0.0, 0.0), tol);
-        assert!(
-            matches!(
-                crate::contain::loop_circle(body.cycle_loop(outer_loop).expect("a cycle"), band),
-                Ok(Some(_))
-            ),
-            "three arcs of one circle are the disc class"
-        );
         let normal = plane_gate(&body, body.get_face(face).unwrap().surface).unwrap();
         (body, outer_loop, normal, r)
     }
@@ -21014,7 +21007,7 @@ mod tests {
     #[test]
     fn a_ray_level_margin_retries_the_ray() {
         let band = Band::new(1e-9, 1e-8).expect("ε = 1e-9, K = 10");
-        let (body, outer_loop, normal, r) = split_circle(band);
+        let (body, outer_loop, normal, r) = split_circle();
         for delta in [2e-9, 5e-9, 9e-9] {
             let q = Point3::new(0.0, r * 0.01_f64.sin() - delta, 0.0);
             let got = crate::containment::point_in_loop(&body, outer_loop, normal, q, band);
@@ -21026,8 +21019,7 @@ mod tests {
     }
 
     /// **Near an arc's end the walk decides what the radial row does.**
-    /// A circle of radius 10 split at −0.01, 0.01 and π — one circle,
-    /// so `boolean::loop_circle` reads one circle — and a query
+    /// A circle of radius 10 split at −0.01, 0.01 and π, and a query
     /// just below the short arc's end at angle 0.01, at 20ε to 80ε
     /// from the ray line through it (ε = 1e-9, K = 10). The radial
     /// margin is ten metres; only the rays are ever near anything. The
@@ -21037,7 +21029,7 @@ mod tests {
     #[test]
     fn a_query_near_a_short_arcs_end_is_placed_not_escalated() {
         let band = Band::new(1e-9, 1e-8).expect("ε = 1e-9, K = 10");
-        let (body, outer_loop, normal, r) = split_circle(band);
+        let (body, outer_loop, normal, r) = split_circle();
         for delta in [2e-7, 5e-7, 8e-7] {
             let q = Point3::new(0.0, r * 0.01_f64.sin() - delta, 0.0);
             let got = crate::containment::point_in_loop(&body, outer_loop, normal, q, band);
@@ -21054,8 +21046,7 @@ mod tests {
     /// refuses an empty loop at rest (`ScaffoldingEmptyLoop`), so this
     /// is the arm's own contract on a ring the arm is written to read.
     /// The outer loop is four quarter arcs of one circle (centre (5, 5),
-    /// radius 1), which `boolean::loop_circle` reads as one circle;
-    /// inside is `Inside`, outside names the lone vertex, and a margin
+    /// radius 1); inside is `Inside`, outside names the lone vertex, and a margin
     /// strictly between the band's coincidence and escalation
     /// thresholds is `Undecided` — never read as nested. On a CYCLE
     /// ring that third outcome is shadowed: the contact arms decide the
@@ -21081,13 +21072,6 @@ mod tests {
         let outer_loop = body.get_face(face).unwrap().outer;
         recarry_loop(&mut body, outer_loop, Point3::new(5.0, 5.0, 0.0), tol);
         let f = body.get_face(face).unwrap();
-        assert!(
-            matches!(
-                crate::contain::loop_circle(body.cycle_loop(f.outer).expect("a cycle"), band),
-                Ok(Some(_))
-            ),
-            "one circle on every outer edge is the disc class"
-        );
         let normal = plane_gate(&body, f.surface).expect("the gate opens");
         // Strictly between ε and K·ε for any K > 1.
         let in_band = tol.eps() * tol.k().sqrt();

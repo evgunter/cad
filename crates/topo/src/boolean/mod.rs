@@ -413,10 +413,6 @@ const QUESTIONS: &[(geom_core::Predicate, &str)] = &[
         "whether a point lies on a cylinder or cone face's boundary",
     ),
     (
-        crate::contain::ContainRead::OneCircle.erased(),
-        "whether a loop's edges all lie on one circle",
-    ),
-    (
         crate::rim_wedge::RimWedgeRead::RimExists.erased(),
         "whether two faces end on one circle",
     ),
@@ -1185,9 +1181,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
         use crate::contain::ContainRead as R;
         return Some(match read {
-            R::DiscCarrier | R::ArcEndVertex | R::CurvedCarrier => {
-                BooleanDecision::CONTAINMENT_UNNAMED.subject()
-            }
+            R::ArcEndVertex | R::CurvedCarrier => BooleanDecision::CONTAINMENT_UNNAMED.subject(),
             R::PlaneCarrier
             | R::Vertex
             | R::EdgeLength
@@ -1204,8 +1198,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::SplineEnd
             | R::SplineClear
             | R::SplineOn
-            | R::SplineLeaf
-            | R::OneCircle => return None,
+            | R::SplineLeaf => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
