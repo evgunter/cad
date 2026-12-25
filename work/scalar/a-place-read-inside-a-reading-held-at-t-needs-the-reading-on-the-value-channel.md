@@ -46,6 +46,5 @@ sign must not depend on which place was chosen.
   (`CertifiedBounds`, which no dual meets), and stage 2's points are
   places (`witness_place`).
 
-Left: `pair_section/ruling.rs` `Cell::new` (2) and `sweep`'s
-`blend/reach.rs` (3), which wait for PR 10797 and PR 10835, open on the
-same lines.
+`sweep`'s `blend/reach.rs` (3) followed in PR 10894. What is left is
+`pair_section/ruling.rs` `Cell::new` (2), in the two rows named above.
