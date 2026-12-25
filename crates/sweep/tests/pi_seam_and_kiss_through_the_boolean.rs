@@ -416,10 +416,10 @@ fn the_sphere_capped_tube_builds_with_its_hemisphere_turned() {
 /// order there, under every op and in both operand orders. Where the
 /// sphere face's reach stands in band of the tube's seam ruling
 /// (`apart = ±√(R·escalate)`, the reach `escalate/2` off), the union
-/// reads the ruling's side at the rim by its departure, which no band
-/// verdict settles, and refuses typed in both orders (cap first, at the
-/// stretch's middle, its far end standing in the band's gap), while ∖ and ∩
-/// part the two. Further apart it builds: the hemisphere is one sphere
+/// refuses typed in both orders, on one reading: the sphere is tangent to
+/// the wall there, so its corner has no cut clear of the wall, and the one
+/// it is given, half way from the rim to the ruling, departs from the wall
+/// by half the reach. ∖ and ∩ part the two. Further apart it builds: the hemisphere is one sphere
 /// face, so the tube's seam ruling ends on that face's own rim rather
 /// than just outside a half-face beside it. Wherever ∪ builds, ∖ and ∩
 /// part the two at the rim ([`tube_and_cap_part`]).
@@ -429,8 +429,10 @@ fn the_sphere_capped_tube_turned_within_a_hair_of_aligned() {
         Builds((usize, usize, usize, usize)),
         /// The glue door's rim routing escalates.
         RimDoor,
-        /// ∪ refuses the seam ruling's side at the rim, read by its
-        /// departure `apart²/2R` off the sphere face's reach.
+        /// ∪ refuses the side of the wall that the cut of the sphere's
+        /// corner leaves to, `apart²/4R` off it: over a length `s` a great
+        /// circle at 45° falls `s²/2R` inside its tangent, and the wall
+        /// half that.
         Departure,
     }
     let tol = Tol::witness();
@@ -475,19 +477,7 @@ fn the_sphere_capped_tube_turned_within_a_hair_of_aligned() {
                     );
                 }
                 Expect::Departure => {
-                    // Tube first, the departure reads the stretch's free far
-                    // end, the reach. Cap first, that end stands in the
-                    // band's gap and owes a meeting (C5's end rule), so
-                    // its window stops the stretch the escalation short of
-                    // it, and the stretch's middle is read: on the parabola
-                    // the ruling leaves by, `(1 − escalate/apart)²` of a
-                    // quarter of the reach.
-                    let reach = apart * apart / (2.0 * R);
-                    let reach = if order == "tube ∪ cap" {
-                        reach
-                    } else {
-                        reach / 4.0 * (1.0 - escalate / apart.abs()).powi(2)
-                    };
+                    let off = apart * apart / (4.0 * R);
                     assert!(
                         matches!(
                             r.as_ref().err().and_then(BooleanError::escalated),
@@ -501,11 +491,11 @@ fn the_sphere_capped_tube_turned_within_a_hair_of_aligned() {
                                 && matches!(
                                     diag.margin.diagnostic_f64_for_error_text(),
                                     geom_core::ErrorTextReading::Value(m)
-                                        if (m.abs() - reach).abs() <= 1e-3 * zero
+                                        if (m.abs() - off).abs() <= 1e-3 * zero
                                 )
                         ),
-                        "{label}: the ruling's side at the rim, by its departure \
-                         {reach:e}: {r:?}"
+                        "{label}: the wall's side at the rim, by the cut's departure \
+                         {off:e}: {r:?}"
                     );
                 }
             }

@@ -40,21 +40,23 @@ use core::f64::consts::{FRAC_PI_2, PI, TAU};
 use geom_core::{Band, Decide, Real, Vec3};
 
 /// **What the corners at one point are read against**: the edges leaving
-/// it, and the plane faces and tangent planes through it. It is the
-/// point's and not a pair's: two readings of one vertex must cut its
-/// corners at one place, their cuts being ordered by the pieces they lie
-/// in, and two corners in one plane are read against each other's
-/// dividers, which one set puts at one place or well apart. Each is held
-/// by its value, so a dual or a symbolic build divides a corner where its
-/// base does.
+/// it, the plane faces and tangent planes through it, and the dividers
+/// its corners have. It is the point's and not a pair's: two readings of
+/// one vertex must cut its corners at one place, their cuts being ordered
+/// by the pieces they lie in, and two corners in one plane are read against
+/// each other's dividers, which one set puts at one place or well apart.
+/// Each is held by its value, so a dual or a symbolic build divides a
+/// corner where its base does.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Around {
     /// The edges, by the unit directions they leave along.
     edges: Vec<Beside>,
     /// The planes, by their unit normals.
     planes: Vec<Beside>,
-    /// The dividers the walk cut the corners there at, which a coplanar
-    /// corner's own is read against.
+    /// The dividers the walk cut the corners there at. A coplanar corner's
+    /// own is read against them, so they put it in doubt; none is a place
+    /// that a new one keeps clear of, since the corners in one plane are cut
+    /// again together.
     dividers: Vec<Beside>,
 }
 
@@ -111,15 +113,17 @@ impl Beside {
 }
 
 /// **The corners of `stars`, the solids' at one point, divided clear of
-/// what they are read against**: `around`, and all the stars' edges,
-/// faces and dividers. Which dividers are in doubt is read first, over
-/// every star ([`Around::doubts`]). Their corners, and every divided corner
-/// in the plane of one of them, are cut again against one set, with the
-/// dividers that stay in it. So two corners in one plane, one of each solid, are
-/// cut at one place or well apart, whichever solid is read first. A reader
-/// calls it before it refines a star, whose own dividers are the datums'.
+/// what they are read against**: `around`, and all the stars' edges and
+/// faces. Which dividers are in doubt is read first, over every star and
+/// against every other divider too ([`Around::doubts`]). Their corners, and
+/// every divided corner in the plane of one of them, are then cut again
+/// against that one set. So two corners in one plane, one of each solid, are
+/// cut at one place or well apart, whichever solid is read first; and a
+/// divider that stays lies in another plane, which the new ones are clear
+/// of. A reader calls it before it refines a star, whose own dividers are
+/// the datums'.
 pub(crate) fn place<T: Decide>(stars: &mut [&mut super::Star<T>], around: Around, band: Band) {
-    let mut around = stars.iter().fold(around, |around, star| around.with(star));
+    let around = stars.iter().fold(around, |around, star| around.with(star));
     let doubted: Vec<Vec<usize>> = stars.iter().map(|s| s.doubted(&around, band)).collect();
     let planes: Vec<Beside> = (stars.iter().zip(&doubted))
         .flat_map(|(star, doubted)| doubted.iter().filter_map(|&k| plane(&star.sectors[k])))
@@ -127,12 +131,6 @@ pub(crate) fn place<T: Decide>(stars: &mut [&mut super::Star<T>], around: Around
     let again: Vec<Vec<usize>> = (stars.iter().zip(&doubted))
         .map(|(star, doubted)| star.cut_again(doubted, &planes, band))
         .collect();
-    for (star, again) in stars.iter().zip(&again) {
-        let kept = star
-            .dividers()
-            .filter(|(corner, _)| !again.contains(corner));
-        around.edges.extend(kept.filter_map(|(_, kept)| line(kept)));
-    }
     for (star, again) in stars.iter_mut().zip(&again) {
         star.recut(&around, again, band);
     }
@@ -301,7 +299,10 @@ fn wave<T: Decide>(ray: impl Fn(f64) -> Vec3<T>) -> Option<impl Fn(&Vec3<f64>) -
 /// the end back to the start, the orbit's order. One divider, or three
 /// where a corner near a whole turn leaves one no room: whichever stand
 /// clearer. The corner is read out to `reach`. `None` where a divider would
-/// not read clear of the band, or a component reads no value.
+/// not read clear of the band, or a component reads no value. Clear is at
+/// first order: a face tangent to the corner's own turns no divider, so one
+/// placed beside it stands as far off it as the two bend apart, which may
+/// be in band.
 pub(super) fn dividers<T: Decide>(
     around: &Around,
     ray: impl Fn(f64) -> Vec3<T>,

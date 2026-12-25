@@ -117,8 +117,8 @@ fn run(
     let mut vols = BTreeMap::new();
     for (op, r, want) in ops {
         let inv = matches!(&r, Err(e) if format!("{e:?}").contains("Invariant"));
-        // What a result's tier 3′ census says, for a known failure to be
-        // pinned by it and not by its line alone.
+        // What a result's tier 3′ census says, each finding once, for a
+        // known failure to be pinned by it and not by its line alone.
         let census = r
             .as_ref()
             .ok()
@@ -165,7 +165,7 @@ fn run(
     bad
 }
 
-/// What a tier 3′ finding says, each of a body's once: the predicate it refuses on where it holds
+/// What a tier 3′ finding says: the predicate it refuses on where it holds
 /// one, else its kind and its `why` or `reason`.
 fn finding(e: &topo::ValidationError) -> String {
     let e = format!("{e:?}");

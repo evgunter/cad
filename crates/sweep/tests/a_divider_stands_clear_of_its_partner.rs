@@ -496,8 +496,9 @@ fn undecided_loop(e: &topo::BooleanError) -> bool {
 /// union's top has an edge `k` ε long beside the L's straight corner.
 ///
 /// Mutant: as [`two_beams_a_few_eps_apart_in_turn_build`]'s, which refuses
-/// from 34 ε, and cutting a doubted corner without the others in its plane,
-/// which refuses about 30 ε.
+/// from 34 ε; cutting a doubted corner without the others in its plane,
+/// which refuses about 30 ε; and doubting no cut for standing beside
+/// another corner's, which refuses from −28 to −22 ε.
 #[test]
 fn the_union_of_an_l_and_a_brick_meets_the_l_in_the_l() {
     let ell = prism(&ELL, (0.0, 1.0));
