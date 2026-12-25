@@ -74,8 +74,10 @@ then compares the names of the post across the seam too.
 
 The merge settles the cuts on a curved wall at the fold's last step, and
 asks a whole run whether it winds (`crates/topo/README.md`, `[topo.seams]`).
-The four posts, the one clear of the seam and the slab give one result with
-one set of names in both orders, with the ring's seam at 0. The posts with the
-block's top at z = -0.1 and the round post were not run again. The cap itself is its two bands and a flat
+Every witness above gives one result with one set of names in both orders:
+the four posts, the one clear of the seam, the slab, the posts with the
+block's top at z = -0.1, and a round post, with the cap as a tool and as the
+body. With the ring's seam at 0, 30 and 90 the names are the same too.
+The cap itself is its two bands and a flat
 wherever the ring's seam stood. The door test is
 `a_block_less_a_ring_cap_and_a_post_names_alike_in_both_tool_orders`.
