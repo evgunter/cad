@@ -408,7 +408,7 @@ pub(super) fn proposed<T: Decide>(
 /// that does not say which of two is nearer, the hull of their offsets
 /// aims at neither, and can hold zero and aim nowhere. So the pick is off
 /// the record and on the run's band, and segments as near as each other
-/// keep the first at every scalar (ledger row F79). An aim that some
+/// keep the first at every scalar (ledger row F80). An aim that some
 /// member would not make proposes as well as any: the gap along it is
 /// decided for every member.
 ///
@@ -431,7 +431,7 @@ pub(super) fn toward<T: Decide>(
                     .filter(|o| is_finite_length(o.norm()))
                     .reduce(|m, o| {
                         let nearer = Margin::of(m.norm() - o.norm());
-                        match steer_at(DepthGapRead::Nearer, nearer, "F79", band) {
+                        match steer_at(DepthGapRead::Nearer, nearer, "F80", band) {
                             Pick::Positive => o,
                             Pick::Negative | Pick::Tie => m,
                         }

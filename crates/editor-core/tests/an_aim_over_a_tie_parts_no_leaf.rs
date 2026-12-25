@@ -98,10 +98,6 @@ fn a_stack_of_discs_under_a_union_certifies_over_a_box() {
             drive(&doc, &analyzed, &config, &stop, Tol::witness()).expect("the witness builds");
         let receipt = verdict.receipt();
         let refused = verdict.refused().first().map(|l| &l.reason);
-        println!(
-            "AIM off {off} ±{half}: {receipt:?} {:?} {refused:?}",
-            verdict.accounting()
-        );
         assert_eq!(
             (receipt.certified, receipt.refused),
             (1, 0),

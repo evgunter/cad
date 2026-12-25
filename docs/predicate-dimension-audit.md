@@ -3319,7 +3319,7 @@ Flagged, NOT fixed here (dispositions):
   `a_box_that_reaches_a_faces_box_records_as_its_point` and
   `a_boundary_answer_is_recorded_and_a_refused_pass_keeps_its_escalations`.
 
-- **F79** (added by BOXFINISH's aim unit)
+- **F80** (added by BOXFINISH's aim unit)
   `topo::DepthGapRead::Nearer` — `topo/src/census/depth_gap.rs` `toward`:
   which of two boundary segments of a face is nearer an axis or a centre
   that the other face proposes, a difference of two distances (metres).
@@ -3334,7 +3334,7 @@ Flagged, NOT fixed here (dispositions):
   where a box is tied, and the two would read along two directions.
   Logged, a tie over a box would leave an escalation beside a pair that is
   read along the other directions. **Carried as
-  `k_stats::steer_at(.., "F79", band)`**. Not a `decide_flagged` site;
+  `k_stats::steer_at(.., "F80", band)`**. Not a `decide_flagged` site;
   `LEDGER_FLAGGED_SITES` does not move. Row: `topo`
   `census::depth_gap::tests::a_tie_between_segments_aims_at_the_first_at_every_scalar`.
 
