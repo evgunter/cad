@@ -54,8 +54,8 @@ construction (the review's tables):
 | whole torus | 4193 | 144 |
 | ball with its poles | 5116 | 88 |
 | cone to its apex | 5116 | 96 |
-| cone band with no seam | not kept | 114 |
-| drum with no seam | not kept | 0 |
+| cone band with no seam | 3913 | 114 |
+| drum with no seam | 3913 | 0 |
 
 No pair of either cause that shares nothing read `PositiveArea`.
 
