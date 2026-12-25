@@ -92,6 +92,7 @@ use super::chain::{
 };
 use super::junction::JUNCTION_NO_HOST;
 use super::open::end_face::CycleReading;
+use super::seam::{Seam, SeamProfile, SeamRim};
 use super::surgery::{
     certified_curve, disagrees, invariant_broken, scaffolding, strip_frame, strip_reading,
     strip_ring, surface_missed, unbuilt_chain, unbuilt_end, unbuilt_geometry, unresolved, unwalked,
@@ -2034,9 +2035,7 @@ fn chain_turns<T: Decide + Bounds, B: Banded<T>>(
                 topo::DecisionSite::BatteryJoint,
                 margin,
             )),
-            Err(BlendError::ChainNotG1 { .. })
-                if a.arm.is_plane_plane() && b.arm.is_plane_plane() =>
-            {
+            Err(BlendError::ChainNotG1 { .. }) if turns_built(body, a, b)? => {
                 turns.push(at);
             }
             Err(e) => return Err(e),
@@ -2431,7 +2430,15 @@ pub fn run_battery_for<T: topo::AtRestPolicy + Bounds>(
     // the link's spine and tube: from here the battery holds each link
     // as predicate 3 decided it (`Regulated`), and the post-battery mint
     // makes its ring from nothing else.
-    let chains = regulated(chains, kind, band).map_err(NotRegulated::refusal)?;
+    let chains = match regulated(chains.clone(), kind, band) {
+        Ok(chains) => chains,
+        Err(folded) => {
+            return Err(match apart_before_it_folds(body, &chains, r, kind, band)? {
+                Some(apart) => apart,
+                None => folded.refusal(),
+            });
+        }
+    };
     let contacts = contacts
         .into_iter()
         .map(|[first, second]| {
@@ -2717,6 +2724,246 @@ fn turn_at<T: Decide + Bounds, B: Banded<T>>(
     })
 }
 
+/// **Whether a definite turn between two links is one the plans build**:
+/// both between planes; or both rounding one way, their one shared face a
+/// plane, and each link between planes or about a circular rim, whose
+/// axis its arm has decided square to that plane ([`round_turn_at`]).
+///
+/// # Errors
+///
+/// [`BlendError::BodyNotIntact`] when the shared face's surface does not
+/// resolve.
+fn turns_built<T: Decide, B>(
+    body: &Body<T>,
+    a: &Link<T, B>,
+    b: &Link<T, B>,
+) -> Result<bool, BlendError> {
+    let straight = |l: &Link<T, B>| l.arm.is_plane_plane();
+    if straight(a) && straight(b) {
+        return Ok(true);
+    }
+    if a.convexity != b.convexity || ![a, b].iter().all(|l| straight(l) || l.arm.is_coaxial()) {
+        return Ok(false);
+    }
+    let Ok(shared) = shared_face(a.supports(), b.supports()) else {
+        return Ok(false);
+    };
+    let surface = body
+        .face_surface(shared)
+        .map_err(|miss| surface_missed(shared, "a turn's shared face", miss))?;
+    Ok(matches!(surface, Surface::Plane { .. }))
+}
+
+/// **The corner whose bands come apart no later than the ball's centre
+/// circle folds**, where a fillet's spine has folded (predicate 3): that
+/// refusal names the size to go below, and the fold's does not. `None`
+/// where no turn onto a round link has come apart, or only past a size at
+/// which the spine folds already, so that no size is named that refuses.
+///
+/// # Errors
+///
+/// [`chain_turns`]' and [`round_turn_at`]'s but [`UnbuiltEnd::BandsApart`],
+/// which is the answer: a turn in band says nothing of the fold.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: decides only
+// through classify; a bracket read only to report a refusal or to pick
+fn apart_before_it_folds<T: Decide + Bounds>(
+    body: &Body<T>,
+    chains: &[Chain<T, ArmRecord<T>>],
+    size: T,
+    kind: BlendKind,
+    band: Band,
+) -> Result<Option<BlendError>, BlendError> {
+    // The size at which a round link's spine folds: the ball's radius grows
+    // with it and the circle's shrinks, so where the two meet.
+    let folds = chains
+        .iter()
+        .flat_map(Chain::links)
+        .filter_map(|l| match l.band() {
+            BandRecord::Torus { spine, tube, .. } => {
+                Some(certified_hi((spine + tube.get()) / T::from_f64(2.0)))
+            }
+            _ => None,
+        })
+        .fold(f64::INFINITY, f64::min);
+    let mut first: Option<(f64, BlendError)> = None;
+    for chain in chains {
+        let Ok((turns, _)) = chain_turns(body, chain, band) else {
+            return Ok(None);
+        };
+        let ring: Vec<_> = chain.links().collect();
+        for j in turns.iter().map(|&at| &chain.junctions[at]) {
+            let links = [ring[j.arriving], ring[j.leaving]];
+            if !links.iter().any(|l| l.arm.is_coaxial()) {
+                continue;
+            }
+            match round_turn_at(body, j.vertex, links, size, band, kind) {
+                Err(e @ BlendError::UnbuiltEnd(UnbuiltEnd::BandsApart { below, .. }))
+                    if below <= folds * (1.0 + 1e-12)
+                        && first.as_ref().is_none_or(|(least, _)| below < *least) =>
+                {
+                    first = Some((below, e));
+                }
+                _ => {}
+            }
+        }
+    }
+    Ok(first.map(|(_, e)| e))
+}
+
+/// **The trihedron of a turn between two requested links.**
+///
+/// # Errors
+///
+/// [`BlendError::BodyNotIntact`] when the vertex makes none of them.
+fn turn_trihedron<T: Decide, B>(
+    body: &Body<T>,
+    vertex: VertexKey,
+    links: [&Link<T, B>; 2],
+) -> Result<Trihedron, BlendError> {
+    let at = EntityId::Vertex(vertex);
+    Trihedron::read(body, vertex, links)?.map_err(|m| match m {
+        Misread::NoShared => disagrees(at, "a turn's two requested edges share no face"),
+        Misread::BothShared => {
+            disagrees(at, "a turn's two requested edges lie on one pair of faces")
+        }
+        Misread::Valence => disagrees(at, VALENCE),
+        Misread::Astray => disagrees(
+            at,
+            "a turn's third edge does not bound its two requested edges' other faces",
+        ),
+    })
+}
+
+/// **A turn onto a band about a circular rim**, on a plane face both links
+/// share ([`turns_built`]): the two bands meet along their seam
+/// ([`super::seam`]), from their trims' crossing on that face to where the
+/// bands end, on the third edge.
+///
+/// - **The trims have to cross** (`BlendDecision::TurnTrims`), read on each
+///   length that says so ([`Seam::overlaps`]). Each is affine in the size,
+///   the trims standing off their rims in proportion to it, so where one
+///   does not pass, the size at which it would is known, and the refusal
+///   names it. The rims have to cross by the same lengths first, or the
+///   corner is as good as tangent, which no size changes
+///   ([`UnbuiltEnd::NearlyTangent`]).
+/// - **The bands have to end at one point** (`BlendDecision::TurnWallsLean`),
+///   which walls at one angle to the shared face give: the same section
+///   under both rims. Then the point lies on both walls, so on the third
+///   edge, and the coincidence is recorded.
+///
+/// # Errors
+///
+/// [`BlendError::UnbuiltEnd`] ([`UnbuiltEnd::BandsApart`],
+/// [`UnbuiltEnd::NearlyTangent`], [`UnbuiltEnd::WallsLeanApart`]);
+/// [`BlendError::Escalated`] in band;
+/// [`BlendError::BodyNotIntact`] when the vertex makes no trihedron of the
+/// links or a face does not read.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: decides only
+// through classify; a bracket read only to report a refusal or to pick
+fn round_turn_at<T: Decide + Bounds, B: Banded<T>>(
+    body: &Body<T>,
+    vertex: VertexKey,
+    links: [&Link<T, B>; 2],
+    size: T,
+    band: Band,
+    kind: BlendKind,
+) -> Result<Turn<T>, BlendError> {
+    let site = BlendSite::Joint { vertex };
+    let trihedron = turn_trihedron(body, vertex, links)?;
+    let p = point_at(body, vertex)?;
+    let shared = trihedron.shared;
+    let normal = outward(body, shared, p)
+        .map_err(|miss| surface_missed(shared, "a turn's shared face", miss))?;
+    // A convex band stands under the shared face, a concave one over it.
+    let down = match links[0].convexity {
+        Convexity::Convex => -normal,
+        Convexity::Concave => normal,
+    };
+    let read = |l: &Link<T, B>| {
+        let (Some(on), Some(off)) = (l.trim_record(shared), l.trim_record(l.across(shared))) else {
+            return Err(disagrees(
+                EntityId::Edge(l.edge()),
+                "a turning band's trims do not stand on its two supports",
+            ));
+        };
+        let (rim, end) = SeamRim::of(&on.curve, &off.curve, down).ok_or_else(|| {
+            invariant_broken(
+                EntityId::Edge(l.edge()),
+                "a turning band's two trims are a line and a circle",
+            )
+        })?;
+        Ok((rim, end, on.setback))
+    };
+    let ((r1, e1, setback), (r2, e2, _)) = (read(links[0])?, read(links[1])?);
+    let profile = match kind {
+        BlendKind::Fillet => SeamProfile::Ball(size),
+        BlendKind::Chamfer => SeamProfile::Straight,
+    };
+    let seam = Seam::new([r1, r2], [e1, e2], profile, down, p);
+    // Each length at the trims and at the rims, and the size that it closes at,
+    // where it shrinks as the trims move in.
+    let overlaps: Vec<(T, T, Option<f64>)> = seam
+        .overlaps(T::zero())
+        .into_iter()
+        .zip(seam.overlaps(setback))
+        .map(|((trim, rate), (rim, _))| {
+            let closes =
+                (certified_lo(rate) > 0.0).then(|| certified_lo(size * rim / (rate * setback)));
+            (trim, rim, closes)
+        })
+        .collect();
+    let decision = BlendDecision::TurnTrims;
+    // Rims that do not cross definitely are as good as tangent, at every size.
+    for &(_, rim, _) in &overlaps {
+        if !classify_reported(site, decision, Margin::of(rim), band)
+            .is_ok_and(|decided| decided.sign == Sign::Positive)
+        {
+            return Err(unbuilt_end(UnbuiltEnd::NearlyTangent { vertex }));
+        }
+    }
+    for &(trim, ..) in &overlaps {
+        let decided = classify_reported(site, decision, Margin::of(trim), band)?;
+        if decided.sign != Sign::Positive {
+            let below = overlaps
+                .iter()
+                .filter_map(|(_, _, closes)| *closes)
+                .fold(f64::INFINITY, f64::min);
+            return Err(unbuilt_end(UnbuiltEnd::BandsApart {
+                vertex,
+                below,
+                margin: ClassifiedMargin::of(decision.predicate(), decided, band),
+            }));
+        }
+    }
+    let ends = [seam.end(e1), seam.end(e2)];
+    let decision = BlendDecision::TurnWallsLean;
+    let decided = classify_reported(site, decision, Margin::of(ends[0].distance(ends[1])), band)?;
+    if decided.sign != Sign::Zero {
+        return Err(unbuilt_end(UnbuiltEnd::WallsLeanApart {
+            vertex,
+            margin: ClassifiedMargin::of(decision.predicate(), decided, band),
+        }));
+    }
+    Ok(Turn {
+        vertex,
+        meet: TurnMeet {
+            trihedron,
+            out: [r1, r2].map(|r| r.tangent(p, down)),
+            crossing: seam.start(),
+            seam: Some(seam),
+        },
+        foot: ends[0].mid(ends[1]),
+        run_out: TurnRunOut::Mitre(row(
+            trihedron
+                .edges
+                .map(|e| topo::RowCell::edge(topo::Operand::A, e)),
+            topo::Relation::CommonFoot,
+            topo::DecisionSite::BatteryTurn,
+            decided.margin,
+        )),
+    })
+}
+
 /// **The turn's verdict on its two readings** ([`turn_at`]): the mitre,
 /// its coincidence between the `requested` edges recorded on the two
 /// readings' joint margin, where both decide Zero; the overrun `overrun`
@@ -2816,18 +3063,7 @@ pub(crate) fn turn_reading<T: Decide, B: Banded<T>>(
     links: [&Link<T, B>; 2],
 ) -> Result<TurnReading<T>, BlendError> {
     let [l1, l2] = links;
-    let at = EntityId::Vertex(vertex);
-    let trihedron = Trihedron::read(body, vertex, links)?.map_err(|m| match m {
-        Misread::NoShared => disagrees(at, "a turn's two requested edges share no face"),
-        Misread::BothShared => {
-            disagrees(at, "a turn's two requested edges lie on one pair of faces")
-        }
-        Misread::Valence => disagrees(at, VALENCE),
-        Misread::Astray => disagrees(
-            at,
-            "a turn's third edge does not bound its two requested edges' other faces",
-        ),
-    })?;
+    let trihedron = turn_trihedron(body, vertex, links)?;
     let Trihedron {
         shared,
         others,
@@ -2935,6 +3171,7 @@ pub(crate) fn turn_reading<T: Decide, B: Banded<T>>(
             trihedron,
             out: dirs,
             crossing,
+            seam: None,
         },
         feet,
         gap: (y1 - y2).dot(along),
@@ -3440,6 +3677,31 @@ fn corner_at<T: topo::AtRestPolicy + Bounds, B: Banded<T>>(
                     odd: None,
                 });
             }
+        }
+    }
+    // Two of the three, one of them a band about a circular rim: the turn,
+    // read before the neighbours are resolved, since the third edge is not
+    // blended and need not have an arm.
+    let two: Vec<EdgeKey> = edges
+        .iter()
+        .copied()
+        .filter(|e| requested.contains(e))
+        .collect();
+    if let [e1, e2] = two[..] {
+        let resolve = |e: EdgeKey| match resolve_link(body, e, size, band, kind)? {
+            Resolved::Link(l) => Ok(l),
+            Resolved::Smooth(..) => Err(invariant_broken(
+                EntityId::Edge(e),
+                "a smooth edge stayed in the request",
+            )),
+        };
+        let (l1, l2) = (resolve(e1)?, resolve(e2)?);
+        if (l1.arm.is_coaxial() || l2.arm.is_coaxial()) && turns_built(body, &l1, &l2)? {
+            let turn = match turns.iter().find(|t| t.vertex == vertex) {
+                Some(decided) => decided.clone(),
+                None => round_turn_at(body, vertex, [&l1, &l2], radius, band, kind)?,
+            };
+            return Ok(Some(BandEnd::Turn(Box::new(turn))));
         }
     }
     // Between planes, how many of the three edges the request names

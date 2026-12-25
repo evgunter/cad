@@ -2589,7 +2589,8 @@ impl core::fmt::Display for Refused {
 ///
 /// A verb the state HAS a row for was refused on its arc spec, so the
 /// clause names the arc-spec modes that row admits ([`arc_specs_at`]),
-/// each with its target forms; otherwise it names the verbs the state
+/// each with its target forms, after what a mode that takes a direction
+/// needs first ([`super::words::Heading`]); otherwise it names the verbs the state
 /// takes in the refusal's [`Vocabulary`], and a closed loop takes none.
 #[derive(Clone, Copy, Debug)]
 pub struct Takes(Refused);
@@ -2619,6 +2620,9 @@ impl core::fmt::Display for Takes {
         } = self.0;
         let specs = verb.map_or(&[][..], |verb| arc_specs_at(verb, state));
         if let (Some(verb), false) = (verb, specs.is_empty()) {
+            if let Some(heading) = super::words::Heading::first(verb, state) {
+                write!(f, "{heading}; otherwise ")?;
+            }
             write!(f, "write the {} step's arc spec as ", verb.identifier())?;
             for (slot, forms) in specs.iter().enumerate() {
                 if slot > 0 {

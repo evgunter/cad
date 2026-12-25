@@ -351,6 +351,100 @@ fn crossed_bars_assembled_keep_both_bars_with_one_finding() {
     assert_eq!(interference(&doc, asm, 0), 1, "the overlap, once");
 }
 
+/// The records of `id`'s body as a reader takes it, finished: at Interval a
+/// `⊔`'s census runs there and not at the `⊔`.
+fn records_taken<T: geom_core::Decide + topo::AtRestPolicy>(
+    ev: &Evaluation<T>,
+    id: RecipeNodeId,
+) -> usize {
+    let taken = framed(ev, id, 0)
+        .holding()
+        .finished(Tol::witness())
+        .unwrap_or_else(|e| panic!("{id:?}'s body finishes: {e:?}"));
+    topo::FinishedBody::records(&*taken).rows().len()
+}
+
+/// The at-rest rows the checks report of the product `id`, and its records
+/// at f64 and at Interval.
+fn touches(doc: &ProfileDoc, id: RecipeNodeId) -> (Vec<topo::Relation>, usize, usize) {
+    let doc = doc
+        .apply(
+            &editor_core::DocEdit::SetProduct {
+                product: Some(id.into()),
+            },
+            Tol::witness(),
+        )
+        .expect("the product is set")
+        .doc;
+    let ev = crate::blocks::run(&doc);
+    let report = editor_core::run_checks(
+        &doc,
+        &ev,
+        &editor_core::ChecksConfig::default(),
+        &editor_core::Stop::default(),
+        Tol::witness(),
+    )
+    .unwrap_or_else(|e| panic!("the checks run: {e}"));
+    let rows = fixture::rests_said(&report)
+        .into_iter()
+        .map(|(_, row)| row.relation)
+        .collect();
+    let interval = crate::corpus::eval::<Interval>(&doc);
+    (rows, records_taken(&ev, id), records_taken(&interval, id))
+}
+
+/// **A touch beside an overlap is said, and so is the overlap**
+/// (`[assertions]`: no outcome of the census is silence). A bridge over a
+/// slab, one foot sunk into it and the other resting on it: one
+/// interference finding, and one contact with its record, at f64 and at
+/// Interval. The crossed bars overlap and touch nowhere, so they report no
+/// contact and hold no record. Red if the overlap silences the rest. A
+/// touch that is the overlap's own shadow is
+/// `census_records_what_it_decides::a_corner_line_inside_an_overlap_is_not_recorded`'s.
+#[test]
+fn a_foot_at_rest_beside_a_foot_that_sank_is_one_contact_and_one_interference() {
+    let doc = ProfileDoc::empty_derived("a-foot-beside-an-overlap", Tol::witness());
+    let (doc, slab) = block(doc, (0.0, 3.0), (0.0, 1.0), 1.0);
+    let (doc, slab) = stand(doc, slab);
+    // The bridge stands across y, between z 0.25 and 0.75: its feet reach
+    // down to the slab's wall at y = 1, one 0.2 past it.
+    let outline = vec![
+        (0.25, 0.8),
+        (0.75, 0.8),
+        (0.75, 1.5),
+        (2.25, 1.5),
+        (2.25, 1.0),
+        (2.75, 1.0),
+        (2.75, 2.0),
+        (0.25, 2.0),
+    ];
+    let (doc, outline) = insert(doc, Node::Profile(fixture::desc(vec![outline])));
+    let (doc, bridge) = insert(
+        doc,
+        Node::Extrude {
+            profile: outline.into(),
+            distance: len(0.5),
+            slide: editor_core::straight(),
+        },
+    );
+    let (doc, bridge) = fixture::slid(doc, slab, bridge, [0.0, 0.0, 0.25]);
+    let (doc, asm) = insert(
+        doc,
+        Node::Assemble {
+            members: Bodies::spelled(vec![slab.into(), bridge.into()]),
+        },
+    );
+    assert_eq!(interference(&doc, asm, 0), 1);
+    assert_eq!(
+        touches(&doc, asm),
+        (vec![topo::Relation::SameOpposite], 1, 1)
+    );
+
+    let (doc, _, _, crossed) = crossed("crossed-bars-touch-nowhere");
+    assert_eq!(interference(&doc, crossed, 0), 1);
+    assert_eq!(touches(&doc, crossed), (vec![], 0, 0));
+}
+
 /// **A split of the crossed bars keeps each bar's pieces apart, and
 /// the `⊔`'s one finding** (the rule's point 1): split across x at 0.25
 /// and across z at 0.5, each side holds one piece of each bar at their
@@ -803,4 +897,27 @@ fn a_split_through_a_pockets_floor_edge_inside_a_rod_keeps_the_slit_its_own() {
             );
         }
     }
+}
+
+/// **A block cut by a bolt standing on its plate refuses its names by name**,
+/// where the block dips into the plate and its wall crosses the bolt's foot:
+/// the cut fuses the two pieces of its tool along the foot's outline, and no
+/// table names an edge of that outline. *Breaks if* the edge pass reads a
+/// fused seam that died before the graft: the vertex pass then meets it and
+/// panics.
+#[test]
+fn a_block_cut_by_a_bolt_on_its_plate_refuses_by_name() {
+    let doc = ProfileDoc::empty_derived("a_bolt_on_its_plate", Tol::witness());
+    let (doc, plate) = block(doc, (-1.0, 1.0), (-1.0, 1.0), 0.2);
+    let (doc, plate) = stand(doc, plate);
+    let (doc, bolt) = block_on(doc, plate, (-0.2, 0.2), (-0.2, 0.2), 0.2, 0.2);
+    let (doc, asm) = insert(
+        doc,
+        Node::Assemble {
+            members: Bodies::spelled(vec![plate.into(), bolt.into()]),
+        },
+    );
+    let (doc, cut) = block_in(doc, plate, ((-0.07, 0.73), (-0.4, 0.4), 0.1, 0.4));
+    let (doc, less) = boolean(doc, '−', cut.into(), asm);
+    assert_refused("a bolt on its plate", &doc, less, "SharedRim");
 }

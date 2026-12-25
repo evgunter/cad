@@ -969,7 +969,11 @@ const NEST_STEP: f64 = 0.04;
 /// Returns the session and `(post instance, shelf instance, inner,
 /// part, outer, loose part, outer member 1's read)`; the loose read is
 /// authored but not placed.
-fn nested_session(bench: &asm::Bench, tag: &str, tol: Tol) -> (DocSession, [RecipeNodeId; 7]) {
+pub(crate) fn nested_session(
+    bench: &asm::Bench,
+    tag: &str,
+    tol: Tol,
+) -> (DocSession, [RecipeNodeId; 7]) {
     use pncad::document::{
         BodyRead, Doc, DocumentId, Formula, Node, Operand, Placed, ProfileProgram, VarId, stand,
     };
