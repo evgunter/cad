@@ -43,13 +43,22 @@ pub(crate) struct Shape {
     contacts: usize,
 }
 
+<<<<<<< HEAD
 pub(crate) fn shape(result: &topo::BooleanBody<f64>) -> Shape {
+=======
+/// Where a point stands, finer than the least length any of these bodies
+/// holds.
+fn place(p: Point3<f64>) -> String {
+    let on = |x: f64| (x * 4.0 / tol().eps()).round() + 0.0;
+    format!("{} {} {}", on(p.x), on(p.y), on(p.z))
+}
+
+fn shape(result: &topo::BooleanBody<f64>) -> Shape {
+>>>>>>> boxfinish/a-round-hole-that-grows-certifies-once-cut
     let body = &result.body;
     let at = |v: VertexKey| {
         let p = body.get_point(body.get_vertex(v).unwrap().point).unwrap();
-        // Finer than the least length any of these bodies holds.
-        let on = |x: f64| (x * 4.0 / tol().eps()).round() + 0.0;
-        format!("{} {} {}", on(p.x), on(p.y), on(p.z))
+        place(*p)
     };
     let around = |l: LoopKey| {
         let points: Vec<String> = body.loop_vertices(l).unwrap().into_iter().map(at).collect();
@@ -128,8 +137,7 @@ fn edges_as_made(body: &Body<f64>) -> Vec<String> {
         .map(|(e, _)| {
             let curve = body.edge(e).unwrap().certified().unwrap();
             let (t0, t1) = curve.params();
-            let p = curve.carrier().mid_point(t0, t1);
-            format!("{:.6} {:.6} {:.6}", p.x, p.y, p.z)
+            place(curve.carrier().mid_point(t0, t1))
         })
         .collect()
 }
