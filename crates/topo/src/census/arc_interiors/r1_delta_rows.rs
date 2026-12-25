@@ -219,7 +219,7 @@ fn read_off(x: Shape, y: Shape, o: [f64; 2], angles: Angles) -> [Result<bool, Co
     let geo = snapshot(&body);
     [[fx, fy], [fy, fx]].map(|pair| {
         let axis = crate::face_normal::face_outward_normal(&body, pair[0].0).unwrap().vec();
-        cones_meet(&body, &geo, pair, (q, angles), axis, Facing::Same, band(), &mut Vec::new())
+        cones_meet(&body, &geo, pair, (q, angles), axis, Facing::Same, band(), &mut PairFindings::stand_in())
     })
 }
 
@@ -240,7 +240,7 @@ fn r1_first_rounds_poses() {
         let FaceContainment::OnVertex(tip) = at_h else { unreachable!() };
         for pair in [(fh, fl), (fl, fh)] {
             let cells = (EntityId::Vertex(tip), EntityId::Face(fl));
-            let closure = in_overlap_closure(&body, &geo, pair, cells, Spot::Corner(q), band(), &mut Vec::new());
+            let closure = in_overlap_closure(&body, &geo, pair, cells, Spot::Corner(q), band(), &mut PairFindings::stand_in());
             let pass = super::arc_end_rows::vertex_pass_answers(&body, pair, tip, at_l);
             let faces = face_interiors_meet(&body, &geo, pair.0, pair.1, Facing::Same, band());
             println!("F1 m {m}: want false; cones {:?} closure {closure:?} pass {pass:?} faces {faces:?}", read(horn, line, Angles::Asked));
@@ -371,7 +371,7 @@ fn r1_boxed_lines_answer_as_their_members() {
             escalated: core::cell::Cell::default(),
         };
         let [a, b, c, d] = ds.map(ray);
-        leaving.corners_meet(Corner { from: a, to: b }, Corner { from: c, to: d }, &mut Vec::new())
+        leaving.corners_meet(Corner { from: a, to: b }, Corner { from: c, to: d }, &mut Vec::<Indeterminate>::new())
     }
     let mut rng = Rng(4242);
     let mut table = BTreeMap::<(String, &str), usize>::new();
@@ -681,7 +681,7 @@ fn r1_boxed_lines_near_the_bounds() {
         };
         let leaving = RayReader { body: &body, geo: &geo, axis: Vec3::new(zero, zero, T::one()), angles: Angles::Asked, band: Band::linear(Tol::witness()).unwrap(), escalated: core::cell::Cell::default() };
         let [a, b, c, d] = ds.map(ray);
-        leaving.corners_meet(Corner { from: a, to: b }, Corner { from: c, to: d }, &mut Vec::new())
+        leaving.corners_meet(Corner { from: a, to: b }, Corner { from: c, to: d }, &mut Vec::<Indeterminate>::new())
     }
     let get = |name: &str, or: f64| std::env::var(name).map_or(or, |s| s.parse().unwrap());
     let mut rng = Rng(0x7777_1234 ^ (get("R1_SEED", 1.0) as u64 * 99_991));
@@ -819,12 +819,12 @@ fn r1_a_closed_edge_with_a_corner() {
         let truth = turn.min(off + sweep) - off > 0.01 || turn.min(off + sweep - tau) > 0.01;
         let axis = crate::face_normal::face_outward_normal(&body, fx).unwrap().vec();
         let pair = [(fx, FaceContainment::OnVertex(vx)), (fy, at_y)];
-        let got = cones_meet(&body, &geo, pair, (q, Angles::Asked), axis, Facing::Same, band(), &mut Vec::new());
+        let got = cones_meet(&body, &geo, pair, (q, Angles::Asked), axis, Facing::Same, band(), &mut PairFindings::stand_in());
         let word = match got { Ok(g) if g == truth => "right", Ok(_) => "WRONG", Err(_) => "unread" };
         if word == "WRONG" && shown < 5 || k == 0 {
             shown += 1;
             let cells = (EntityId::Vertex(vx), EntityId::Face(fy));
-            let closure = in_overlap_closure(&body, &geo, (fx, fy), cells, Spot::Corner(q), band(), &mut Vec::new());
+            let closure = in_overlap_closure(&body, &geo, (fx, fy), cells, Spot::Corner(q), band(), &mut PairFindings::stand_in());
             println!("{word}: want {truth} cones {got:?} closure {closure:?}; closed edge {:.1} to {:.1}, wedge {:.1} to {:.1} from it", 0.0, turn.to_degrees(), off.to_degrees(), (off + sweep).to_degrees());
         }
         let size = if turn.to_degrees() > 180.0 { "reflex" } else { "corner" };
