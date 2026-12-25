@@ -78,3 +78,8 @@ Append-only. Newest last. Times are `date -u`.
   - `a_plane_sliver_is_refused_by_its_far_part_by_name` (two rows): tier 3 refuses the wedge itself, as its two faces are not told apart. That is PR 10863's question 1, so the rows wait for the answer.
   - `a_seat_divided_along_a_ring_or_met_with_a_seat_refuses_at_the_carry`: an orientation is read at margin 0 between faces read as one plane. Being traced.
   - `a_needle_cavity_builds_at_every_definite_width_and_holds_it_as_a_void`: the branch builds a pose that the row pins as refused. A gain if the body holds; being checked.
+- 2026-12-25 06:40Z — **The slow reds, further.**
+  - The seat's red is a pair of faces with no width, on two square planes: every point of each is on the line where the planes cross, so each reads as on the other's plane. No body that main builds meets it, in 900 operations. Held by PR 10863, like the two wedge rows.
+  - The needle channel is a gain: 75 poses build and hold tier 3′.
+  - `sweep` is half through, with one red of its own, a pinned count.
+- 2026-12-25 06:40Z — **PR 10639's fix is confirmed by its second reviewer** (308,616 more cuts at 1e-9 and 1e-6, none lost, no half through a wedge). It merges once its slow rows and demos are in. `[topo.split-face]`'s sentence on a leaning plane was false for a long bore and is corrected; the decision stands, and Ev was told in the session.
