@@ -821,3 +821,25 @@ review's: what counts as short followed the knots and not the curve. It is
 fixed before the merge, with noise legs at a cut beside it. Accepted as it
 stands: at `Interval`, control points held 1e-10 wide leave a near-double knot
 undecided.
+
+## 2026-12-25, 03:05Z: PR 10868 is under review
+
+Steps 1 to 4 of `a-joint-a-hair-off-tangent-refuses-the-body` are built, and
+two reviewers read the frozen head 87fa98712bf at the same time. Main has
+moved since and conflicts in five files; that merge goes with the fix pass.
+
+- **`one_plane_along` is out**: caution and two unit pins had driven it, no
+  body. Two exact copies of one plane certify at their edge, and check 12
+  refuses them (`MergeableFacesAtRest`).
+- **For PR 10099's thread, once it lands**: how a definite sign is levered
+  did not change. The class is still read on an unfinished boundary for a
+  stored `TangentIntersection`, a witness of a pair that is not two planes,
+  `OnPair` and spline rows, so those answers may still depend on the order
+  of the operands.
+- **An import takes a printed line that lies on both walls to the run's ε,
+  even well off the tangent ruling** (45 µm for a 1 nm bite at 1e-6). That
+  follows from `[edges]`, and it bears on IMPORTGATE's
+  `a-tangent-edge-printed-as-a-crossing-line-refuses-at-the-build`, whose
+  open question is the file's own wider band. Tell IMPORTGATE at the merge.
+- Red on main at 06016897caa by the lane's runs, with rows not looked for:
+  five slow at 1e-9 and two at 1e-6 (the PR body names them).
