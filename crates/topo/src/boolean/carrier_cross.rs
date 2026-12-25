@@ -128,8 +128,8 @@ pub(super) fn boundary_crossing<T: geom::StoresFoot>(
     band: Band,
 ) -> Result<BoundaryCrossing<T>, BooleanError> {
     let swept = Span::new(carrier, (t0, t1));
-    let (t, met) = match read_boundary(y, face, &swept, band)? {
-        Some(Ok(HeldBoundary::Meets { t, met })) => (t, met),
+    let (t, held) = match read_boundary(y, face, &swept, band)? {
+        Some(Ok(HeldBoundary::Meets { t, held })) => (t, held),
         Some(Ok(HeldBoundary::Along | HeldBoundary::Clear)) => {
             return Ok(BoundaryCrossing::Clear);
         }
@@ -152,7 +152,7 @@ pub(super) fn boundary_crossing<T: geom::StoresFoot>(
                 p,
                 at,
                 margin,
-                on_edge: held_on(at, met),
+                on_edge: held_on(at, held),
             },
             None => BoundaryCrossing::Unread,
         },
@@ -228,7 +228,9 @@ impl<T: Decide> Held<T> {
             OnBoundary::Edge(_, Hit::End(_)) | OnBoundary::Vertex(_) | OnBoundary::Lone(_) => None,
         }
     }
+}
 
+impl<T: Copy> Held<T> {
     /// The parameter, where `edge` is the edge it was read on.
     pub(super) fn on(self, edge: EdgeKey) -> Option<T> {
         (self.edge == edge).then_some(self.t)
