@@ -122,9 +122,9 @@ impl Partner {
 }
 
 /// `with` on the walk of the edge between `wall` and `partner` at `tilt`.
-fn walked<T: Decide, R>(
+fn walked<T: Decide + geom_core::Certifies, R>(
     (wall, partner, tilt): (&Wall, Partner, T),
-    lane: impl crate::NurbsLaneOf<T>,
+    lane: crate::NurbsLane<T>,
     with: impl FnOnce(&WedgeWalk<'_, T>) -> R,
 ) -> R {
     let t = T::from_f64;
@@ -178,10 +178,10 @@ impl Read {
     }
 }
 
-fn read<T: Decide>(
+fn read<T: Decide + geom_core::Certifies>(
     pose: (&Wall, Partner, T),
     length: f64,
-    lane: impl crate::NurbsLaneOf<T>,
+    lane: crate::NurbsLane<T>,
 ) -> Read {
     walked(pose, lane, |walk| {
         let before = crate::offset_meters::cells_bounded();
