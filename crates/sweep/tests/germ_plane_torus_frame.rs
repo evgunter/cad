@@ -431,13 +431,19 @@ pub(crate) fn torus_past((big, small): (f64, f64), o: Point3<f64>, n: Vec3<f64>)
 /// to tier 3 and holding the torus's part past the plane (half the
 /// torus, `π²·R·r²`, the torus being symmetric about its centre), the
 /// bar's closed form beside it, to the run's ε ([`at_45_degrees`]).
-#[test]
-fn a_plane_at_45_degrees_to_the_axis_builds_every_op_to_its_volume() {
-    for (pose, radii) in [
-        ("the donut through its centre", (2.0, 0.5)),
-        ("the (1, 0.6) torus through its centre", (1.0, 0.6)),
-    ] {
-        at_45_degrees(pose, radii, Point3::origin(), 0.0);
+mod a_plane_at_45_degrees_to_the_axis_builds_every_op_to_its_volume {
+    use super::{Point3, at_45_degrees};
+
+    #[test]
+    fn the_donut() {
+        let pose = "the donut through its centre";
+        at_45_degrees(pose, (2.0, 0.5), Point3::origin(), 0.0);
+    }
+
+    #[test]
+    fn the_wider_tube() {
+        let pose = "the (1, 0.6) torus through its centre";
+        at_45_degrees(pose, (1.0, 0.6), Point3::origin(), 0.0);
     }
 }
 
@@ -446,34 +452,44 @@ fn a_plane_at_45_degrees_to_the_axis_builds_every_op_to_its_volume() {
 /// [`a_plane_at_45_degrees_to_the_axis_builds_every_op_to_its_volume`]
 /// moved off the centre, where the torus's part past the plane is no
 /// half and `T ∩ P` and `T ∖ P` differ, so a body holding the wrong
-/// side reads wrong. Against [`torus_past`], whose midpoint rule reads
+/// side reads wrong. A row a pose, since at main's least ε the four together
+/// outlast the nightly's 30 minutes for one test. Against [`torus_past`], whose midpoint rule reads
 /// these poses to within `6·10⁻⁹` of the torus's volume (against four
 /// times its grid).
-#[test]
-fn a_plane_at_45_degrees_off_the_centre_builds_every_op_to_its_volume() {
-    for (pose, radii, o) in [
-        (
-            "the donut through (0, 0.1, 0)",
-            (2.0, 0.5),
-            Point3::new(0.0, 0.1, 0.0),
-        ),
-        (
+mod a_plane_at_45_degrees_off_the_centre_builds_every_op_to_its_volume {
+    use super::{Point3, at_45_degrees};
+
+    #[test]
+    fn the_donut_a_tenth_up_the_axis() {
+        let (pose, o) = ("the donut through (0, 0.1, 0)", Point3::new(0.0, 0.1, 0.0));
+        at_45_degrees(pose, (2.0, 0.5), o, 1e-8);
+    }
+
+    #[test]
+    fn the_donut_a_twentieth_up_the_axis() {
+        let (pose, o) = (
             "the donut through (0, 0.05, 0)",
-            (2.0, 0.5),
             Point3::new(0.0, 0.05, 0.0),
-        ),
-        (
+        );
+        at_45_degrees(pose, (2.0, 0.5), o, 1e-8);
+    }
+
+    #[test]
+    fn the_donut_a_twentieth_across() {
+        let (pose, o) = (
             "the donut through (0.05, 0, 0)",
-            (2.0, 0.5),
             Point3::new(0.05, 0.0, 0.0),
-        ),
-        (
+        );
+        at_45_degrees(pose, (2.0, 0.5), o, 1e-8);
+    }
+
+    #[test]
+    fn the_wider_tube_a_tenth_up_the_axis() {
+        let (pose, o) = (
             "the (1, 0.6) torus through (0, 0.1, 0)",
-            (1.0, 0.6),
             Point3::new(0.0, 0.1, 0.0),
-        ),
-    ] {
-        at_45_degrees(pose, radii, o, 1e-8);
+        );
+        at_45_degrees(pose, (1.0, 0.6), o, 1e-8);
     }
 }
 

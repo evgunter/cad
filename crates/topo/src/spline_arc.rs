@@ -348,11 +348,11 @@ mod tests {
     }
 
     /// **The halving still ends**: an arc run to and fro over one segment a
-    /// thousand times, ten times the band's top from the point and over a third of the
-    /// segment, where no halving cuts it. Every span has to be halved some
-    /// way before it clears, more pieces in all than the
-    /// budget, so the walk refuses by its limit and says so; the same arc run
-    /// ten times is read off.
+    /// thousand times, ten times the band's top from the point and over a
+    /// third of the segment, where no halving cuts it. Every span has to be
+    /// halved some way before it clears, more pieces in all than the budget,
+    /// so the walk refuses by its limit; the same arc run ten times is read
+    /// off.
     #[test]
     fn an_arc_whose_halving_outruns_the_budget_refuses() {
         let band = Band::linear(Tol::witness()).unwrap();
