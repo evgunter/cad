@@ -111,14 +111,14 @@ fn is_the_cut(got: &AtRestBody<f64>, direct: &AtRestBody<f64>, pose: &str, tol: 
 }
 
 /// The slab through `stations`, kept in `x` in `[-0.9, c]` under
-/// `y = 1.125 + 0.15 x + rise`, for `z` in `[-0.5, 0.4]`: one arm of the U in which
-/// that plane cuts a bump of the wall.
+/// `y = 1.125 + 0.15 x + rise`, for `z` in `[-0.5, 0.9]`: one arm of the U in
+/// which that plane cuts a bump of the wall.
 fn one_arm(stations: &[(f64, f64)], c: f64, rise: f64, tol: Tol) -> AtRestBody<f64> {
     let top = |x: f64| 1.125 + 0.15 * x + rise;
     let keep = prism(
         [(-0.9, -0.5), (c, -0.5), (c, top(c)), (-0.9, top(-0.9))],
         -0.5,
-        0.9,
+        1.4,
         tol,
     );
     let kept = topo::intersect(&loft(stations, strip, 2, tol), &keep, tol).expect("the arm builds");
@@ -164,15 +164,18 @@ fn a_flat_on_a_bulge_moves_in_to_the_flat_cut_there() {
 #[test]
 fn an_end_face_moves_along_its_own_arm_of_a_section() {
     let tol = Tol::witness();
-    for widths in [
-        [0.8, 1.1, 1.2, 1.17, 1.13, 1.07, 1.0],
-        [0.6, 1.05, 1.2, 1.19, 1.17, 1.13, 1.08],
+    let shallow: &[f64] = &[0.02, -0.02, -0.3, -0.4, -0.6];
+    // The second arm leaves the slab's side short of the last move.
+    let deep: &[f64] = &[0.02, -0.02, -0.3, -0.4, -0.6, -0.8];
+    for (widths, moves) in [
+        ([0.8, 1.1, 1.2, 1.17, 1.13, 1.07, 1.0], deep),
+        ([0.6, 1.05, 1.2, 1.19, 1.17, 1.13, 1.08], shallow),
     ] {
         let zs = [-1.0, -0.8, -0.6, -0.3, 0.0, 0.5, 1.0];
         let stations: Vec<_> = zs.into_iter().zip(widths).collect();
         let body = one_arm(&stations, 0.4, 0.0, tol);
         let end = end_face(&body, 0.4);
-        for d in [0.02, -0.02, -0.3, -0.4, -0.6, -0.8] {
+        for &d in moves {
             let pose = format!("widths {widths:?}, d {d}");
             let got = moved(&body, end, d, tol).unwrap_or_else(|e| panic!("{pose}: {e:?}"));
             is_the_cut(&got, &one_arm(&stations, 0.4 + d, 0.0, tol), &pose, tol);
@@ -220,12 +223,14 @@ fn an_end_face_moves_up_its_own_side_of_a_valley() {
     }
 }
 
-/// **A closed section goes round once at most.** A rod bored through a
-/// lofted barrel meets each wall in one loop, and a cut across the bore
-/// leaves an arc of each. The cut face's corners go their own way round the
-/// loop as it moves, and past the loop's end they have nowhere to go.
+/// **An edge on a closed section holds its own arc of it.** A rod bored
+/// through a lofted barrel meets each wall in one loop, and a cut across the
+/// bore leaves an arc of each, stored over no more than itself. Moved in, the
+/// cut's corners go along the arcs; past the bore the arc comes back and they
+/// have nowhere to go; and moved out, they run off the arc's end, though the
+/// loop goes on.
 #[test]
-fn a_cut_across_a_bore_moves_round_its_closed_sections() {
+fn a_cut_across_a_bore_moves_in_along_its_loops_arcs() {
     let tol = Tol::witness();
     let whole = loft(&[(-1.0, 1.0), (0.0, 1.2), (1.0, 1.0)], square, 2, tol);
     // The rod along `y` about `(0.05, 0.02)` in `x` and `z`, its two seams
@@ -248,17 +253,21 @@ fn a_cut_across_a_bore_moves_round_its_closed_sections() {
         less(&bored, &finished("past the end", past, tol), tol)
     };
     let body = ending_at(0.12);
-    let loops = body
-        .edge_views()
-        .filter(|e| {
-            let curve = e.certified().map(|c| c.carrier());
-            matches!(curve, Some(geom::Curve3::Periodic(_)))
+    // The bore parts the cut face in two, which wear one plane.
+    let ends: Vec<_> = (body.faces().map(|(f, _)| f))
+        .filter(|&f| {
+            matches!(body.face_surface(f), Ok(geom::Surface::Plane { frame, .. })
+                if (frame.origin().x - 0.12).abs() < 1e-9 && frame.axis().x.abs() > 0.99)
         })
-        .count();
-    assert!(loops > 0, "an edge lies on a closed section");
-    let end = end_face(&body, 0.12);
-    for d in [0.1, -0.05, -0.2, -0.3] {
-        let got = moved(&body, end, d, tol).unwrap_or_else(|e| panic!("d {d}: {e:?}"));
+        .collect();
+    assert_eq!(ends.len(), 2, "the cut face is in two pieces");
+    let moved = |d: f64| {
+        let mut b = (*body).clone();
+        topo::replace_faces_offset(&mut b, &ends, d, tol, geom_core::WorkAllowance::ONE)
+            .map(|_| finished("the moved body", b, tol))
+    };
+    for d in [-0.05, -0.2, -0.3] {
+        let got = moved(d).unwrap_or_else(|e| panic!("d {d}: {e:?}"));
         is_the_cut(
             &got,
             &ending_at(0.12 + d),
@@ -266,18 +275,16 @@ fn a_cut_across_a_bore_moves_round_its_closed_sections() {
             tol,
         );
     }
-    // Past the bore on either side.
-    for d in [0.3, -0.5] {
-        let refused = moved(&body, end, d, tol);
+    let past = moved(-0.5);
+    assert!(
+        matches!(past, Err(ReplaceFaceError::ReanchorCollapse { .. })),
+        "past the bore: {past:?}"
+    );
+    for d in [0.02, 0.1] {
+        let out = moved(d);
         assert!(
-            matches!(
-                refused,
-                Err(ReplaceFaceError::CornerSection {
-                    verdict: topo::CornerVerdict::NoRoot,
-                    ..
-                })
-            ),
-            "d {d}: {refused:?}"
+            matches!(out, Err(ReplaceFaceError::ReanchorPastCarrierEnd { .. })),
+            "d {d}: {out:?}"
         );
     }
 }

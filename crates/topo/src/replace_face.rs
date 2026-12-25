@@ -6032,11 +6032,11 @@ fn net_about<T: Decide>(
 /// An edge's parameters, read where its two corners landed. A derived
 /// section (`seeds` `None`) reads a closed form's own inverse — the end
 /// from the start across the old span, so a closed edge keeps its turn
-/// — and a spline's foot from the ends of the span it was derived over,
+/// — and a spline's foot from where the section passes the corner nearest,
 /// a marched loop with one vertex taking its whole turn; a transported edge
 /// reads each end from its own parameter. Each must name its corner
 /// within ε, or the corner and the edge disagree.
-fn read_ends<T: Decide>(
+fn read_ends<T: Decide + geom::StoresFoot>(
     plan: &mut EdgePlan<T>,
     moved: &BTreeMap<VertexKey, Point3<T>>,
     seeds: Option<(T, T)>,
@@ -6065,7 +6065,16 @@ fn read_ends<T: Decide>(
                 edge,
                 scalar: T::NAME,
             })?;
-            let (lo, hi) = seeds.unwrap_or((plan.spec.param_start, plan.spec.param_end));
+            let over = (plan.spec.param_start, plan.spec.param_end);
+            // A derived section can pass its end nearer another branch's
+            // place than the corner's, so its feet are sought from where it
+            // passes the corners, on a loop in the turn it was derived over.
+            let beside = |p, end| {
+                let at = crate::offset_derive::passes_nearest(carrier, over, p, band).0;
+                carrier.period().map_or(at, |turn| turn.near(at, end))
+            };
+            let (lo, hi) =
+                seeds.unwrap_or_else(|| (beside(p_start, over.0), beside(p_end, over.1)));
             let foot = |p, seed| {
                 let Some(net) = net_about(edge, carrier, Sought::Near(seed))? else {
                     unreachable!("a spline has a net")
@@ -6291,7 +6300,7 @@ fn turned_over<T: Decide>(plan: &EdgePlan<T>, band: Band) -> Result<bool, Replac
 /// edge's own span, a line pair through a cone's apex is read again
 /// ([`pair_over_its_span`]) and the edge is held inside the ball its
 /// section was read across ([`inside_its_reading`]).
-fn end_derived<T: Decide>(
+fn end_derived<T: Decide + geom::StoresFoot>(
     plan: &mut EdgePlan<T>,
     moved: &BTreeMap<VertexKey, Point3<T>>,
     band: Band,
