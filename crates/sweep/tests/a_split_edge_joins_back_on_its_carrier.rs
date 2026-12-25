@@ -560,6 +560,80 @@ fn of_two_nets_through_a_vertex_the_one_that_reaches_is_kept() {
     }
 }
 
+/// **A crease decides before reach**: of two nets, one creased at the vertex
+/// and running on over both edges, the other smooth there and short of the
+/// far end, the smooth one is still the one to keep, so the join refuses
+/// typed and names it; where the smooth one reaches too, it is kept. Either
+/// may be the edge the arena lists first. Red where reach is asked of a
+/// creased edge.
+#[test]
+fn a_net_creased_at_the_vertex_is_not_kept_for_its_reach() {
+    let tol = Tol::witness();
+    let band = Band::linear(tol).unwrap();
+    for creased in [0, 1] {
+        for short in [true, false] {
+            let (mut body, top) = spline_rimmed_disc(4, |ends, _| rational_quarter(ends));
+            let split = body.split_edge(top[0], 0.37, tol).unwrap();
+            let geom::Curve3::Nurbs(net) = certified(&body, top[0]).carrier().clone() else {
+                panic!("a spline child");
+            };
+            let children = [top[0], split.new_edge];
+            let over = [(0.0, 0.37), (0.37, 1.0)];
+            restated(
+                &mut body,
+                children[creased],
+                Arc::new(creased_at(&net, 0.37)),
+                over[creased],
+            );
+            let smooth = 1 - creased;
+            if short {
+                let cut = if smooth == 0 {
+                    net.split_at(0.6).unwrap().0
+                } else {
+                    net.split_at(0.2).unwrap().1
+                };
+                restated(&mut body, children[smooth], Arc::new(cut), over[smooth]);
+            }
+            let joined = body.join_edges(band, tol);
+            if short {
+                assert!(
+                    matches!(
+                        joined,
+                        Err(topo::BooleanError::JoinCarrierUnsupported {
+                            edge,
+                            carrier: geom::CurveKind::Nurbs,
+                            closed: false,
+                        }) if edge == children[smooth]
+                    ),
+                    "child {creased} creased: {joined:?}"
+                );
+                continue;
+            }
+            let joins = joined.unwrap_or_else(|e| panic!("child {creased} creased: {e:?}"));
+            assert_eq!((joins.len(), joins[0].kept), (1, children[smooth]));
+        }
+    }
+}
+
+/// `net`, a quadratic with no interior knot, with its knot at `t` doubled:
+/// the same curve, creased there by its knot structure.
+fn creased_at(net: &geom::NurbsCurve3<f64>, t: f64) -> geom::NurbsCurve3<f64> {
+    let (lo, hi) = net.knot_values().domain();
+    let (left, right) = net.split_at(t).unwrap();
+    let knots = vec![lo, lo, lo, t, t, hi, hi, hi];
+    let scale = left.weights()[2] / right.weights()[0];
+    let weights = [
+        left.weights().to_vec(),
+        right.weights()[1..].iter().map(|w| w * scale).collect(),
+    ];
+    geom::NurbsCurve3::new(
+        geom_core::spline::KnotVector::clamped(knots, 2).unwrap(),
+        [left.control(), &right.control()[1..]].concat(),
+        weights.concat(),
+    )
+    .unwrap()
+}
+
 /// Restates `e` on `net` over `(a, b)`, as its two faces' intersection.
 fn restated(
     body: &mut Body<f64>,

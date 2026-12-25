@@ -825,7 +825,10 @@ fn joinable<T: crate::props::AtRestPolicy>(
         {
             None => return Ok(None),
             Some(Kept::First) => (h2, h1, e2, e1),
-            Some(Kept::Second) if only_the_first_reaches(body, (e1, e2), w, band) => {
+            // A crease decides first: a creased edge is never kept.
+            Some(Kept::Second)
+                if *c1 == Crease::No && only_the_first_reaches(body, (e1, e2), w, band) =>
+            {
                 (h2, h1, e2, e1)
             }
             Some(Kept::Second) => (h1, h2, e1, e2),
@@ -5244,6 +5247,86 @@ mod far {
                     let off = (spec.param_start - t0).abs() + (spec.param_end - t1).abs();
                     assert!(off < 1e-9, "{kind} [{t0}, {tw}, {t1}] {back}: {off}");
                 }
+            }
+        }
+    }
+
+    /// The unit circle of `ring(1.0, 0.0)` as one clamped span of degree 6
+    /// over `[0, 1]`, opened at angle zero and closing there.
+    fn clamped_ring() -> ([Surface<f64>; 2], Curve3<f64>) {
+        let at = |x: f64, y: f64| Point3::new(-x, -y, 0.0);
+        let knots = [vec![0.0; 7], vec![1.0; 7]].concat();
+        let net = geom::NurbsCurve3::new(
+            geom_core::spline::KnotVector::clamped(knots, 6).unwrap(),
+            vec![
+                at(-1.0, 0.0),
+                at(-1.0, -2.0),
+                at(1.0, -1.5),
+                at(21.0 / 11.0, 0.0),
+                at(1.0, 1.5),
+                at(-1.0, 2.0),
+                at(-1.0, 0.0),
+            ],
+            vec![
+                1.0,
+                2.0 / 3.0,
+                16.0 / 15.0,
+                1.1,
+                16.0 / 15.0,
+                2.0 / 3.0,
+                1.0,
+            ],
+        )
+        .unwrap();
+        (ring(1.0, 0.0).0, Curve3::Nurbs(std::sync::Arc::new(net)))
+    }
+
+    /// **A clamped spline that closes has an end to run past all the same**:
+    /// an edge on it beside an arc that runs on over its opening refuses
+    /// typed, up it and down it, though every station of the arc lies on the
+    /// spline; beside an arc that stops short of the opening it joins at the
+    /// arc's own far point. Red where a station footed past the spline's
+    /// other end is taken as run on to.
+    #[test]
+    fn a_clamped_loop_is_not_run_on_over_its_opening() {
+        let (net, circle) = (clamped_ring(), ring(1.0, 0.0));
+        let angle = |s: f64| {
+            let p = net.1.eval(s);
+            p.y.atan2(p.x).rem_euclid(TAU)
+        };
+        for over in [false, true] {
+            // Kept over `[0.4, 0.8]`, and run on up or down it.
+            let (up, down) = if over {
+                (TAU + 0.4, -0.4)
+            } else {
+                (angle(0.95), angle(0.05))
+            };
+            for back in [false, true] {
+                let kept = leg(&net, (0.4, 0.8));
+                let (body, w, join) = if back {
+                    wire(&leg(&circle, (down, angle(0.4))), &kept, true)
+                } else {
+                    wire(&kept, &leg(&circle, (angle(0.8), up)), false)
+                };
+                let got = joined_spec(&body, w, &join, band());
+                if over {
+                    assert!(
+                        matches!(
+                            got,
+                            Err(crate::BooleanError::JoinCarrierUnsupported {
+                                carrier: geom::CurveKind::Nurbs,
+                                closed: false,
+                                ..
+                            })
+                        ),
+                        "{back}: {got:?}"
+                    );
+                    continue;
+                }
+                let spec = got.unwrap_or_else(|e| panic!("{back}: {e:?}"));
+                let want = if back { (0.05, 0.8) } else { (0.4, 0.95) };
+                let off = (spec.param_start - want.0).abs() + (spec.param_end - want.1).abs();
+                assert!(off < 1e-9, "{back}: {off}");
             }
         }
     }

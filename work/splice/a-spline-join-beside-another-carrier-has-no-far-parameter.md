@@ -70,7 +70,10 @@ What is left refuses typed, and no public boolean was seen to reach it:
 
 - neither spline runs on over the whole of the other. Where one does it is
   the one kept, whichever the arena lists first
-  (`edge_join::only_the_first_reaches`);
+  (`edge_join::only_the_first_reaches`). Where neither does, which typed
+  refusal comes back can turn on that order: a net short by an amount in the
+  band reads undecided, and one short past it reads unsupported, and the join
+  reports the edge it would have kept;
 - a closed join of two splines whose nets differ;
 - an `OnPair` edge beside another with a spline between them
   (`edge_join::one_carrier`), whose readings would have to tell a station
