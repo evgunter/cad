@@ -15,6 +15,8 @@
 //! - **What a clearance read of the `f64` rebuild** (`rebuild_read`).
 //! - **For a refusal, the work it was allowed and whether it looked for what
 //!   builds in its place.** An answer serves a run at any.
+//! - **The members that a family gathers.** It is served where they are the
+//!   very ones that the run was handed ([`KeptRun::family`]).
 //!
 //! A run whose steps cannot run at once (a symbolic session, a shape report)
 //! takes and leaves nothing: what it decides is written where it decides.
@@ -65,7 +67,14 @@ struct Store<T: topo::AtRestPolicy + Decide> {
     results: Results<T>,
     /// What each part charges a run ([`super::parts::PartStore`]).
     charges: Mutex<Carried<T>>,
+    /// [`KeptResults::rehearsing`].
+    #[cfg(any(test, feature = "test-support"))]
+    before: Option<Before>,
 }
+
+/// [`super::Rehearsal::before`].
+#[cfg(any(test, feature = "test-support"))]
+type Before = Arc<dyn Fn(RecipeNodeId) + Send + Sync>;
 
 /// **The results of one document's runs**, held past the run that made
 /// each and handed to those after it ([`super::evaluate_kept`]). A clone is
@@ -88,6 +97,23 @@ impl<T: topo::AtRestPolicy + Decide> Default for KeptResults<T> {
             seat: OnceLock::new(),
             results: Versions::default(),
             charges: Mutex::new(Carried::none()),
+            #[cfg(any(test, feature = "test-support"))]
+            before: None,
+        }))
+    }
+}
+
+#[cfg(any(test, feature = "test-support"))]
+impl<T: topo::AtRestPolicy + Decide> KeptResults<T> {
+    /// An empty store whose runs call `before` as
+    /// [`super::Rehearsal::before`] says, where a caller has no hand on
+    /// their options.
+    pub fn rehearsing(before: impl Fn(RecipeNodeId) + Send + Sync + 'static) -> Self {
+        Self(Arc::new(Store {
+            seat: OnceLock::new(),
+            results: Versions::default(),
+            charges: Mutex::new(Carried::none()),
+            before: Some(Arc::new(before)),
         }))
     }
 }
@@ -135,7 +161,9 @@ impl<T: topo::AtRestPolicy + Decide> KeptResults<T> {
             allowance: opts.allowance,
             remedies: opts.remedies,
             #[cfg(any(test, feature = "test-support"))]
-            before: (opts.rehearsal.as_ref()).and_then(|rehearsal| rehearsal.before.clone()),
+            before: (opts.rehearsal.as_ref())
+                .and_then(|rehearsal| rehearsal.before.clone())
+                .or_else(|| self.0.before.clone()),
         })
     }
 }
@@ -148,7 +176,7 @@ pub(crate) struct KeptRun<T: topo::AtRestPolicy + Decide> {
     allowance: WorkAllowance,
     remedies: bool,
     #[cfg(any(test, feature = "test-support"))]
-    before: Option<Arc<dyn Fn(RecipeNodeId) + Send + Sync>>,
+    before: Option<Before>,
 }
 
 /// **A step whose result is kept once it is made.** Dropped without one,
@@ -225,6 +253,8 @@ impl<T: topo::AtRestPolicy + Decide> KeptRun<T> {
                 Made::Node(NodeResult::Ok(value), theirs) => {
                     terms.copies_as(theirs) && serves(value)
                 }
+                // Nothing else is read before an operation refuses: what a
+                // clearance reads of the rebuild, it says in its value.
                 Made::Node(_, theirs) => {
                     terms.copies_as(theirs)
                         && (terms.allowance, terms.remedies) == (theirs.allowance, theirs.remedies)
@@ -258,9 +288,10 @@ impl<T: topo::AtRestPolicy + Decide> KeptRun<T> {
         made: Arc<FamilyResult<T>>,
     ) -> Arc<FamilyResult<T>> {
         let keys = Some((made.content_key, made.naming_key));
-        // Equal keys do not say that a member served each run alike: one of a
-        // clearance is held to the rebuild that it read. So the family kept
-        // is the one of these very members.
+        // Equal keys do not say that a member served each run alike: an
+        // instance is held to the build of its part, and a clearance to the
+        // rebuild that it read. So the family kept is the one of these very
+        // members.
         let of_these = |held: &Made<T>| match held {
             Made::Node(NodeResult::Members(family), _) => family.members.are(&made.members),
             _ => false,

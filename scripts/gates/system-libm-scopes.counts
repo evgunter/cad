@@ -7,7 +7,8 @@ crates/editor-core/src/eval/wire.rs 4
 crates/editor-core/src/mate/reach.rs 1
 crates/editor-core/src/mate/solve.rs 1
 crates/geom-brep/src/certify.rs 4
-crates/geom-brep/src/contact.rs 3
+crates/geom-brep/src/chart_singularity.rs 1
+crates/geom-brep/src/contact.rs 5
 crates/geom-brep/src/curve_face.rs 1
 crates/geom-brep/src/curve_face/carrier_distance.rs 1
 crates/geom-brep/src/curve_face/circle_torus.rs 2
@@ -83,8 +84,7 @@ crates/sweep/src/blend/arms.rs 1
 crates/sweep/src/blend/battery.rs 2
 crates/sweep/src/blend/junction.rs 1
 crates/sweep/src/blend/open/end_face.rs 2
-crates/sweep/src/blend/reach.rs 1
-crates/sweep/src/blend/surgery.rs 6
+crates/sweep/src/blend/surgery.rs 7
 crates/sweep/src/lib.rs 1
 crates/sweep/src/skin.rs 1
 crates/topo/src/boolean/contact_verify.rs 3

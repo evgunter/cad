@@ -121,6 +121,7 @@ fn dumbbell(bounds: &[ClearanceBounds<f64>]) -> Dumbbell {
     let solid = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: len(2.0),
+        slide: editor_core::straight(),
     });
     // A rigid translation by the document parameter: identity rotation,
     // so every stored direction passes through the interval lane
@@ -916,6 +917,7 @@ fn pin(asked: &[(PinSeat, PinSeat, ClearanceBounds<f64>)]) -> Dumbbell {
     let solid = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     let seat = |r: &Recorder, s: PinSeat| {
         let role = match s {
@@ -1051,14 +1053,8 @@ fn scopes_that_meet_are_within_any_upper_bound_over_a_box() {
 /// the document, its assertion and `idle`.
 fn idle_doc(bound: ClearanceBounds<f64>) -> (ProfileDoc, RecipeNodeId, editor_core::VarId) {
     let f = dumbbell(&[bound]);
-    let (doc, idle) = beside_idle(f.doc);
-    (doc, f.assertions[0], idle)
-}
-
-/// `doc` with a free length `idle` that nothing reads, and `idle`.
-fn beside_idle(doc: ProfileDoc) -> (ProfileDoc, editor_core::VarId) {
     let (doc, _) = fixture::step(
-        doc,
+        f.doc,
         DocEdit::DeclareVar {
             name: name("idle"),
             def: editor_core::VarDecl::Free(FreeVar::Continuous {
@@ -1070,7 +1066,7 @@ fn beside_idle(doc: ProfileDoc) -> (ProfileDoc, editor_core::VarId) {
         },
     );
     let idle = doc.var_named("idle").expect("declared");
-    (doc, idle)
+    (doc, f.assertions[0], idle)
 }
 
 /// The dumbbell under `bound` beside `idle`, and its evaluation over a
@@ -1241,58 +1237,6 @@ fn kept_results_serve_a_clearance_only_at_its_own_box() {
     assert_eq!(run(&kept, 0.1).recomputed, 0);
 }
 
-/// **A family of clearances is the family of the members that its run was
-/// handed**: one clearance for each `k`, `≥ 0.5 + k/100`, over kept results at
-/// two boxes. The keys of the second run's family are the first's, and its
-/// members were decided again. Red if a family is held to its keys alone: the
-/// second run then says the first box's verdicts.
-#[test]
-fn a_family_of_clearances_is_of_its_own_runs_members() {
-    let f = facing(&[]);
-    let (doc, idle) = beside_idle(f.doc);
-    let (doc, k) = fixture::index(doc, "k", 2);
-    let step = Formula::mul(fixture::scalar_of(k), len(0.01)).expect("a length");
-    let bound = Formula::add(len(0.5), step).expect("a length");
-    let [first, second] = [0, 1].map(|at: usize| {
-        let editor_core::clearance::FaceScope::Named(names) = &f.walls[at].faces else {
-            panic!("a wall is named")
-        };
-        SitedRef::new(f.walls[at].at, names[0].clone())
-    });
-    let (doc, assertion) = fixture::insert(
-        doc,
-        Node::clearance(first, second, ClearanceBounds::AtLeast(bound)),
-    );
-    let run = |kept: &editor_core::KeptResults<geom_core::Interval>, at| {
-        let opts = EvalOptions {
-            param_box: Some(std::sync::Arc::new(axis_box(idle, (at, at)))),
-            ..EvalOptions::default()
-        };
-        let ran = editor_core::evaluate_kept(
-            &doc,
-            (kept, editor_core::RunOf::Committed),
-            &CancelToken::new(),
-            &opts,
-            &editor_core::RunWatch::new(),
-            Tol::witness(),
-        )
-        .expect("nothing stops the run");
-        let Ok(editor_core::Stand::Family(family)) = ran.stand(assertion) else {
-            panic!("a family: {:?}", ran.stand(assertion));
-        };
-        let said: Vec<_> = (family.members.members.iter())
-            .map(|(_, member)| format!("{:?}", member.payload))
-            .collect();
-        said
-    };
-    let (kept, alone) = Default::default();
-    let first = run(&kept, 0.1);
-    let fresh = run(&alone, 0.3);
-    assert_ne!(first, fresh, "each says where the rebuild stood");
-    assert_eq!(run(&kept, 0.3), fresh);
-    assert_eq!(run(&kept, 0.1), first);
-}
-
 /// **A clearance that holds is served across boxes of a variable no
 /// body reads**: `≥ 0.3` over a 0.4 gap holds, citing no pair, so its
 /// verdict reads nothing of where the rebuild stood. Over
@@ -1369,6 +1313,7 @@ fn an_undecided_clearance_is_not_split_on_a_variable_beside_it() {
         Node::Extrude {
             profile: square.into(),
             distance: Formula::named(name("other"), Dimension::Length),
+            slide: editor_core::straight(),
         },
     );
     let (other, gap) = (
