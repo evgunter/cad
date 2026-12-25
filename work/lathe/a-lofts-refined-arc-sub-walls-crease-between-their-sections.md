@@ -251,3 +251,35 @@ answers under "The design question" are superseded. In order of building:
 An ordinary loft's Boolean takes about twice as long on the exact wall as on
 today's (circ2, 9.7 s against 4.9) without the savings in the readers, so
 those land first (PR of `lathe/spline-repeats`, and SECT's PR 10717).
+
+## Built (2026-12-25)
+
+Item 1 of the above. The rule and its *Not yet* are in
+`crates/sweep/README.md`, "What a loft's wall is" and "Where a loft's walls
+are cut"; the form is `skin::one_weight`, and the limit is
+`skin::EXACT_WALL_DEGREE`. 60°, 170° and 110° builds at ε 1e-6, 1e-9 and
+1e-12 with the volume of the definition, worked out from the outlines.
+
+**The cost**, CPU milliseconds in release at ε 1e-9, main and then the
+branch, medians of three interleaved runs on one machine, without the
+readers' savings of `lathe/spline-repeats` and PR 10717:
+
+| Body | Finish | Mass | Mesh 1e-2 | Pocket | Mass after | Cut across a rim | Mass after |
+|---|---|---|---|---|---|---|---|
+| circ2: a circle of two half turns, three radii | 481, 591 | 1190, 1508 | 256, 462 | 4832, 9307 | 5280, 7794 | 3218, 5920 | 2098, 6532 |
+| arc200: arcs of 200° | 380, 501 | 839, 828 | 267, 277 | 3269, 6723 | 1828, 5271 | 2241, 4564 | 1732, 2529 |
+| full: circles of one arc | 449, 619 | 1279, 1586 | 249, 474 | 3124, 8392 | 2101, 8493 | 2357, 5662 | 2428, 8348 |
+| row: 60°, 170°, 110° | refused, 781 | –, 1934 | –, 385 | –, 14128 | –, 15270 | –, 9498 | –, 8542 |
+| same30: arcs of 30°, no raise | 145, 141 | 135, 131 | 72, 67 | 2864, 2962 | 412, 420 | 2201, 2162 | 216, 222 |
+| the lily's leaf, past the limit | 9269, 8529 | 12808, 13992 | 5167, 4669 | 4340, 5678 | 12953, 13974 | 4287, 4763 | 13699, 13769 |
+
+The lily's union with its stem: 111784, 111729. Runs of the lily's shorter
+steps vary by a third, and its walls are main's. Where an angle is a symbol a wide wall
+costs far more: `a-wall-over-unlike-arcs-costs-minutes-to-certify-at-sym`.
+
+**Left, each with its row:** the fit past the limit
+(`the-fitted-wall-of-a-loft-past-the-readers-degree`), a loft pinned at a
+joint inside an arc
+(`a-loft-whose-sections-touch-inside-an-arc-is-cut-at-its-writing`), and the
+spacing of the sections, which still reads control points
+(`a-lofts-spacing-reads-its-sections-control-points`).
