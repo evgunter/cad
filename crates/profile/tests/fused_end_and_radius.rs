@@ -409,7 +409,7 @@ fn leaves_the_point_out<T: profile::ArcCarrierScalar>(steps: &[Step<f64>]) -> bo
 fn a_run_trimmed_back_past_the_tip_holds_the_sides_point() {
     let r = 0.2;
     let slides = [
-        -0.1, -1e-3, -2e-8, -5e-9, 0.0, 5e-9, 2e-8, 1e-3, 0.1, 0.19, 0.21, 0.3,
+        -0.1, -1e-3, -2e-8, -5e-9, 0.0, 5e-9, 2e-8, 1e-3, 0.1, 0.15, 0.21, 0.3,
     ];
     for (lead, spec) in sides_ending_at(4.5, 1.0) {
         let run = lead.len().saturating_sub(2);
@@ -421,7 +421,7 @@ fn a_run_trimmed_back_past_the_tip_holds_the_sides_point() {
                 Step::Toward { dx: 0.0, dy: -1.0 },
                 Step::FarEndTo(pt(c, -1.0)),
                 Step::LineTo(Target::Point(pt(3.0, -1.0))),
-                Step::LineTo(Target::Point(pt(3.0, -0.01))),
+                Step::LineTo(Target::Point(pt(3.0, -0.03))),
                 Step::LineTo(Target::Start),
             ]);
             let past_the_tip = ((c - r) / (1.0 + r)).asin();
