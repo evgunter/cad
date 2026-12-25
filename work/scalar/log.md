@@ -2889,3 +2889,9 @@ The review found two slow reds outside its PR. `pncad`'s `the_topo_layer_is_whol
 ## 2026-12-25 00:32Z: PR 10901 merged; PR 10899 in review
 
 **PR 10901** (merged 00:31Z at `5a586bb6c42`) mends `pncad`'s guard: the walk's type is `topo::ChartWinding`, and the guard asks no shadow over a module that is private to `topo`. PR 10797's last runs are in and no red is its own; its lane is on `Link::lowest_on`, by the one door `StoresFoot::found`. Unit 7 of the reached cap opened as **PR 10899**, frozen at `6790c4bcc`: an evaluation reports the least work factor that its answers needed; single full review.
+
+## 2026-12-25 00:47Z: PR 10875's review is in; the bound's doors are pushed
+
+PR 10875: no wrong answer that the change brings in; two reds, both mended at the branch head before the review came. One verdict at a dual moves for the better (a segment sliding through a ball's centre answers with rate 0 where main refused, and main read wrong rates beside it), which the body had not said. Fix brief `briefs/fix-a-place-enters-as-a-place.md`; reviewer archived. PR 10894's reach reads the same as main's at `f64`, `Interval`, `Sym<f64>` and `Dual64`, 225 readings.
+
+The first bound unit pushed its doors (`955268649ac`): `at_most`, `at_least`, `between`, `less_between`, `floor` with `decide_miss`, and `upper_bound` for a bound that is still held in `T`, which goes when check 4's envelope is an `f64`. The volume's lane and check 4's were told. PR 10892's three unexplained slow reds are main's: the counts on GREEN's row.
