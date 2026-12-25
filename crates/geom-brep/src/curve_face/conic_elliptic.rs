@@ -122,7 +122,7 @@ impl<T: Decide> Form<T> {
 ///
 /// # Errors
 ///
-/// The within-band reader's refusals ([`super::pose`]'s `within`);
+/// The within-band reader's refusals (`pose::within`);
 /// [`PoseRefusal::Fault`] for another pair of kinds.
 pub fn rides<T: ScalarLanes>(
     span: &Span<'_, T>,
