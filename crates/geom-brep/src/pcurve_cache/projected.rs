@@ -2103,6 +2103,7 @@ impl<T: SpanLocate> ProjectedImage<T> {
 /// at p99, and at most 17.5% over it (the census on
 /// `work/pcert/projected-check4-incidence-can-falsely-refuse-in-the-sliver-below-the-band.md`).
 /// Limb 2's rounds start at as many.
+// work-bound: unspendable — every part is read, and how wide the envelope is turns on how many
 pub(crate) const INCIDENCE_CUTS: usize = 8;
 
 /// A side of a [`ChartWindow`].
@@ -2133,10 +2134,12 @@ impl Side {
 }
 
 /// How many equal parts [`ProjectedImage::sweep_box`] cuts a piece into.
+// work-bound: unspendable — every part is read, and how wide the box is turns on how many
 const SWEEP_CUTS: usize = 16;
 
 /// How many halvings [`ProjectedImage::sweep_box`] grades the
 /// partition's first and last part by.
+// work-bound: unspendable — every halving is made, and how wide the box is at the ends turns on how many
 const SWEEP_GRADE: u8 = 40;
 
 // ---------------------------------------------------------------------
@@ -2146,6 +2149,7 @@ const SWEEP_GRADE: u8 = 40;
 /// The deepest halving of a top-level piece the derivation tries before
 /// refusing: a piece `2⁻²⁰` of its span long, which a carrier the band
 /// clears of the singular set does not need.
+// work-bound: cap — the image's certificate refuses, and a face's rows that ask it are left unminted
 const MAX_REFINE: u32 = 20;
 
 /// The chart's frame: origin and `(e₁, e₂, e₃)` (`u_ref`, `axis × u_ref`,
@@ -3325,27 +3329,23 @@ impl Positivity {
         }
     }
 
-    /// [`Self::positive`] of an `f64` bound off the hull walk (a piece's
-    /// `x′` lower end), the same rule: in metres against the run's band
-    /// ([`Margin::bound`], a length's door), or by its sign alone against
-    /// [`Band::enclosure_sign`]. The sign reading enters the bound through
-    /// [`Margin::bound`] too, because a bound decides at its own scalar
-    /// and does not re-enter `T` as an operand (`geom-core`'s DL5.2), and
-    /// it is [`Margin::sign_of`]'s decision of the bound: that door's
-    /// lift is the bound's own point at `Interval` and its value at `f64`,
-    /// and under the sign band no tolerance, and so no length, is held
-    /// against it. Its dimension is not read.
+    /// [`Self::positive`] of an `f64` lower bound off the hull walk (a
+    /// piece's `x′` lower end), the same rule: in metres against the run's
+    /// band, or by its sign alone against [`Band::enclosure_sign`], under
+    /// which no tolerance, and so no length, is held against it. It holds
+    /// or is undecided ([`Margin::at_least`]): a lower bound that is not
+    /// positive does not show that the piece reaches the axis.
     fn positive_bound<N: geom_core::decision::Names, T: Decide>(
         self,
         name: N,
         x: f64,
         band: Band,
-    ) -> Result<bool, N::Escalation> {
+    ) -> Result<(), N::Escalation> {
         let band = match self {
             Self::Metres => band,
             Self::Sign => Band::enclosure_sign(),
         };
-        positive_as(name, Margin::<T>::bound(x), band)
+        geom_core::k_stats::decide_positive(name, Margin::<T>::at_least(x), band)
     }
 }
 
@@ -3433,8 +3433,9 @@ fn holds<T: Decide, A: geom_core::MarginTerms>(
 /// Piece `k`'s sector condition off the hull: its azimuth channel,
 /// decided positive under the image's reading (`reading`,
 /// [`ProjectedImage::positivity`], through [`Positivity::positive_bound`]),
-/// and on a torus its tube channel, in metres. A bound the hull could not
-/// certify is NaN, which escalates.
+/// and on a torus its tube channel, in metres. A bound that is not
+/// positive leaves the sector undecided, and so does one that the hull
+/// could not certify, which is NaN.
 pub(super) fn hull_sector<T: Decide>(
     piece: &PieceHull,
     k: usize,
@@ -3442,22 +3443,18 @@ pub(super) fn hull_sector<T: Decide>(
     reading: Positivity,
     band: Band,
 ) -> Result<(), PcurveCertifyError> {
-    checked(
+    let shown = |reading: Positivity, x_lo| {
         reading
-            .positive_bound::<_, T>(ProjectedRead::Sector, piece.x_lo, band)
-            .map_err(Escalation::erased),
-        PcurveCheck::Sector,
-        k,
-        sector_refused(k, SectorChannel::Azimuth),
-        (),
-    )?;
+            .positive_bound::<_, T>(ProjectedRead::Sector, x_lo, band)
+            .map_err(|cause| PcurveCertifyError::Escalated {
+                check: super::general(PcurveCheck::Sector),
+                sample: u32::try_from(k).unwrap_or(u32::MAX),
+                cause: cause.erased(),
+            })
+    };
+    shown(reading, piece.x_lo)?;
     if matches!(chart, ProjectedChart::Torus { .. }) {
-        holds(
-            Margin::<T>::bound(piece.tube_lo),
-            band,
-            k,
-            SectorChannel::Tube,
-        )?;
+        shown(Positivity::Metres, piece.tube_lo)?;
     }
     Ok(())
 }
@@ -3805,6 +3802,7 @@ pub(crate) fn window_of<T: Decide>(
 }
 
 /// The halvings of an apex end span [`apex_cuts`] spends at most.
+// work-bound: cap — the envelope at the apex is wider than more would leave it, and one past the band refuses
 const APEX_GRADE: u32 = 60;
 
 /// The share of the band's zero an apex part's reach is cut down to by
@@ -4740,6 +4738,7 @@ const LEVER_SPREAD: f64 = 1.125;
 
 /// The halvings [`line_off_cone_sup`] spends on a part before the part
 /// is read as reaching the apex: `2⁻²⁴` of an [`INCIDENCE_CUTS`] part.
+// work-bound: cap — the part is read as reaching the apex, and the image's certificate refuses as `SectorChannel::Lever`
 const LEVER_DEPTH: u32 = 24;
 
 /// Check 4 of a projected row (module docs): the envelope's terms, with
@@ -5150,6 +5149,7 @@ pub(super) fn check_4_terms<T: Decide>(
     let (fu, fv) = super::placement_terms(pcurve, name, (t0, t1), carrier, surface, band)?;
     terms.add(EnvelopeTerm::FidelityU, fu);
     terms.add(EnvelopeTerm::FidelityV, fv);
+    terms.2 = (fu, fv);
     Ok(terms)
 }
 
@@ -5342,11 +5342,8 @@ pub(super) fn run_projected_checks<T: Decide>(
             parts,
         )?;
         let envelope = terms.total();
-        super::envelope_verdict(envelope, band, || {
-            terms
-                .first_over(band)
-                .map_or(PcurveCheck::Envelope, PcurveCheck::EnvelopeTerm)
-        })?;
+        let sampled = || super::largest_sampled_miss(pcurve, (t0, t1), carrier, surface, band);
+        super::envelope_verdict(envelope, (terms.2, sampled), band, || terms.named(band))?;
         Ok(envelope)
     };
     // A curved chart's net, with a fitted door to read it through, is

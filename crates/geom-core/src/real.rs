@@ -765,9 +765,8 @@ pub trait Real:
     /// here would read as a constant of the box.
     fn from_place(x: f64) -> Self;
 
-    /// Embeds **a margin's bound** for the decision that reads it, which
-    /// forms the margin in `T` and drops it
-    /// ([`HeldBound`](crate::predicate::HeldBound), DL5.2). It is one
+    /// Embeds **a margin's bound** in what only its decision reads, which
+    /// drops it ([`HeldBound`](crate::predicate::HeldBound), DL5.2). It is one
     /// number for the whole box. Its value is [`Real::from_f64`]'s; at a
     /// dual it is a constant, and at [`crate::Sym`] a node of its own
     /// carrying the number: a read over the box takes it at that number,
@@ -775,8 +774,9 @@ pub trait Real:
     /// over it. It is no place ([`Real::from_place`]): the code did not
     /// choose where to evaluate, and no other choice was open.
     ///
-    /// Only a margin's decision holds a [`HeldBound`](crate::predicate::HeldBound),
-    /// so nothing else can call it. Declared, never defaulted, like
+    /// Only a margin's decision and [`Held`](crate::Held), which leaves as a
+    /// margin, make a [`HeldBound`](crate::predicate::HeldBound), so nothing
+    /// else can call it. Declared, never defaulted, like
     /// [`Real::from_computed`].
     fn from_bound(b: crate::predicate::HeldBound) -> Self;
 

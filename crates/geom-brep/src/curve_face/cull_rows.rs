@@ -222,7 +222,7 @@ fn a_definite_clearance_answers_apart_where_the_closed_rungs_refuse() {
 fn a_circle_far_from_its_spheres_centre_reads_its_stored_gap() {
     let b = band();
     let far = 1e6;
-    if Tol::witness().rounding_reach() < 2.0 * far {
+    if Tol::witness().rounding_reach().get() < 2.0 * far {
         test_utils::vacuity::stood_down(
             "the 1e6 m lever",
             "the band's rounding reach does not cover a 1e6 m lever at this ε",

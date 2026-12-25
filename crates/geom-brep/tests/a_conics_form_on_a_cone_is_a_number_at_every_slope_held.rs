@@ -28,7 +28,7 @@ fn a_conics_form_on_a_cone_is_a_number_at_every_slope_held() {
         let form = conic_cone_form(&circle, frame.axis_line(), ConeSlope::fixture(k));
         let sup = form.f.sup();
         let reach = form.per;
-        if !(sup <= reach * (1.0 + 1e-12)) {
+        if sup.is_nan() || sup > reach * (1.0 + 1e-12) {
             wrong.push(format!("k = {k:e}: the form's bound reads {sup:e}"));
         }
     }

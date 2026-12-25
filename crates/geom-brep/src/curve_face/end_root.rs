@@ -173,14 +173,15 @@ const HALVED: &str = "the search halves on, and hands on only an end that was sh
 /// tail, and for a clear far end): a double's mantissa, past which a
 /// halving moves the window's length by less than the start's own rounding.
 ///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
-/// a pivot that spends them gives way to the next, which reads another
+/// A pivot that spends them gives way to the next, which reads another
 /// window.
+// work-bound: construction — the next pivot reads another window
 const HALVINGS: u32 = 52;
 
 /// The halvings that close on a window's spread, as many as [`HALVINGS`].
-/// A cap: the spread stands at the bracket's upper end, so a search cut
-/// short leaves it wider and moves neither window nor pivot.
+/// The spread is the bracket's upper end, so fewer of them would leave it
+/// wider, and move neither window nor pivot.
+// work-bound: unspendable — every halving is made, and how near the least spread the bracket's end stands turns on how many
 const SPREAD_HALVINGS: Cap = Cap::new(
     &Counted {
         name: "end_root_spread",

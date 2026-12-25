@@ -5794,7 +5794,6 @@ mod curved_carrier_rows {
         let s = spiric(0.5);
         let hub = s.eval(0.0);
         assert!((hub.x - 0.5).abs() < 1e-15, "the hub lies in the plane");
-        let tan = 0.3_f64.atan();
         for (what, surface) in [
             (
                 "a cylinder",

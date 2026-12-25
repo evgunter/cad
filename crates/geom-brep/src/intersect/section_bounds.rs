@@ -652,6 +652,7 @@ fn finish(sin: Interval, m: [Interval; 2]) -> Result<Floors, Unstated> {
 /// sagitta), and its box is what the floors are read over, so cutting
 /// buys floors that read the carrier rather than its net: the rows of
 /// `tests/section_bounds.rs` pin how close they come.
+// work-bound: unspendable — every piece is read, and how near the carrier the floors come turns on how many
 const PIECES: u8 = 8;
 
 /// One span's Bernstein rows: the homogeneous points `w·P` and the

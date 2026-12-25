@@ -2068,10 +2068,7 @@ mod review_probes {
             "a cone indistinguishable from its cylinder"
         );
         assert!(
-            matches!(
-                estimate_cone(&frustum(1e-3, 1.0, 2.0, Vec3::zero()), band),
-                Some(_)
-            ),
+            estimate_cone(&frustum(1e-3, 1.0, 2.0, Vec3::zero()), band).is_some(),
             "a cone"
         );
         let arc = |radius: f64, angle: f64| {

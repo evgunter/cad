@@ -205,7 +205,11 @@ fn ended(got: &Result<(), CertifyError>) -> Ended {
     match got {
         Ok(()) => Ended::Certified,
         Err(CertifyError::StatedImageMissed { .. }) => Ended::Missed,
-        Err(CertifyError::StatedImageUnsettled) => Ended::Unsettled,
+        Err(CertifyError::Escalated {
+            check: CertCheck::StatedImage,
+            cause,
+            ..
+        }) if cause.edge_reach().above => Ended::Unsettled,
         Err(CertifyError::Escalated {
             check: CertCheck::StatedImage,
             ..
@@ -321,7 +325,7 @@ fn a_harmonic_bump_narrowed_toward_the_band_ends_by_its_height_interval() {
 /// line by at most `k·(1 − cos 0.05) ≈ k/800`, but its coefficients'
 /// bound reads `2k`. With `2k` past the band and `k/800` inside the zero,
 /// the reading shows neither a miss nor none
-/// ([`CertifyError::StatedImageUnsettled`]), and ends in the lever.
+/// (undecided from zero to the bound), and ends in the lever.
 #[test]
 fn a_bound_past_the_band_with_no_miss_located_is_the_lever() {
     let k = 100.0 * band().zero();
@@ -2543,4 +2547,27 @@ fn a_derived_circle_image_is_on_its_circle_where_its_azimuth_shows_most() {
         missed.is_empty(),
         "derived images off their circles: {missed:#?}"
     );
+}
+
+/// **A miss that the grid measured is the answer**, and no escalation of
+/// the bound stands on the record ahead of it: a drive reads a node's
+/// first escalation before its refusal, so one would split a leaf that the
+/// miss settles.
+#[test]
+fn a_measured_miss_leaves_no_escalation_ahead_of_it() {
+    let mut left = Vec::new();
+    for door in [F64, INTERVAL] {
+        let (got, run) = geom_core::k_stats::detached(|| door.harmonic(1e-3));
+        assert_eq!(ended(&got), Ended::Missed, "{}: {got:?}", door.name);
+        let r = run.recorded();
+        if !r.escalations.is_empty() {
+            let told: Vec<_> = r
+                .escalations
+                .iter()
+                .map(|e| (e.source.predicate, e.source.margin))
+                .collect();
+            left.push((door.name, told));
+        }
+    }
+    assert!(left.is_empty(), "a measured miss, behind {left:#?}");
 }
