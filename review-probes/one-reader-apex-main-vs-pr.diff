@@ -1,0 +1,126 @@
+39c39
+< APEX d +0.5 u +0.2 v -1: paths ["false", "in-band", "false", "false"] whole Some(Some(false))
+---
+> APEX d +0.5 u +0.2 v -1: paths ["false", "unread", "false", "false"] whole Some(Some(false))
+42c42
+< APEX d +0.5 u +0.3 v -1: paths ["false", "in-band", "false", "false"] whole Some(Some(false))
+---
+> APEX d +0.5 u +0.3 v -1: paths ["false", "unread", "false", "false"] whole Some(Some(false))
+45c45
+< APEX d +0.5 u +0.45 v -1: paths ["false", "in-band", "false", "false"] whole Some(Some(false))
+---
+> APEX d +0.5 u +0.45 v -1: paths ["false", "unread", "false", "false"] whole Some(Some(false))
+48c48
+< APEX d +0.5 u +0.55 v -1: paths ["false", "in-band", "false", "false"] whole Some(Some(false))
+---
+> APEX d +0.5 u +0.55 v -1: paths ["false", "unread", "false", "false"] whole Some(Some(false))
+52,53c52,53
+< APEX d +0.5 u -0.3 v +0.5: paths ["unread", "in-band", "true", "true"] whole Some(Some(true))
+< APEX d +0.5 u -0.3 v +1: paths ["unread", "in-band", "true", "true"] whole Some(Some(true))
+---
+> APEX d +0.5 u -0.3 v +0.5: paths ["unread", "unread", "true", "true"] whole Some(Some(true))
+> APEX d +0.5 u -0.3 v +1: paths ["unread", "unread", "true", "true"] whole Some(Some(true))
+57c57
+< APEX d +0.5 u +0.7 v -1: paths ["unread", "in-band", "true", "true"] whole Some(Some(true))
+---
+> APEX d +0.5 u +0.7 v -1: paths ["unread", "unread", "true", "true"] whole Some(Some(true))
+69c69
+< APEX d +0.9 u +0.2 v -1: paths ["false", "in-band", "false", "false"] whole Some(Some(false))
+---
+> APEX d +0.9 u +0.2 v -1: paths ["false", "unread", "false", "false"] whole Some(Some(false))
+72c72
+< APEX d +0.9 u +0.3 v -1: paths ["false", "in-band", "false", "false"] whole Some(Some(false))
+---
+> APEX d +0.9 u +0.3 v -1: paths ["false", "unread", "false", "false"] whole Some(Some(false))
+75c75
+< APEX d +0.9 u +0.45 v -1: paths ["false", "in-band", "false", "false"] whole Some(Some(false))
+---
+> APEX d +0.9 u +0.45 v -1: paths ["false", "unread", "false", "false"] whole Some(Some(false))
+78c78
+< APEX d +0.9 u +0.55 v -1: paths ["false", "in-band", "false", "false"] whole Some(Some(false))
+---
+> APEX d +0.9 u +0.55 v -1: paths ["false", "unread", "false", "false"] whole Some(Some(false))
+82,83c82,83
+< APEX d +0.9 u -0.3 v +0.5: paths ["unread", "in-band", "true", "true"] whole Some(Some(true))
+< APEX d +0.9 u -0.3 v +1: paths ["unread", "in-band", "true", "true"] whole Some(Some(true))
+---
+> APEX d +0.9 u -0.3 v +0.5: paths ["unread", "unread", "true", "true"] whole Some(Some(true))
+> APEX d +0.9 u -0.3 v +1: paths ["unread", "unread", "true", "true"] whole Some(Some(true))
+87c87
+< APEX d +0.9 u +0.7 v -1: paths ["unread", "in-band", "true", "true"] whole Some(Some(true))
+---
+> APEX d +0.9 u +0.7 v -1: paths ["unread", "unread", "true", "true"] whole Some(Some(true))
+90c90
+< APEX d +0.9 u +0.9 v -1: paths ["unread", "in-band", "true", "true"] whole Some(Some(true))
+---
+> APEX d +0.9 u +0.9 v -1: paths ["unread", "unread", "true", "true"] whole Some(Some(true))
+97,98c97,98
+< APEX d -0.5 u +0.2 v +0.5: paths ["false", "in-band", "false", "false"] whole Some(Some(false))
+< APEX d -0.5 u +0.2 v +1: paths ["false", "in-band", "false", "false"] whole Some(Some(false))
+---
+> APEX d -0.5 u +0.2 v +0.5: paths ["false", "unread", "false", "false"] whole Some(Some(false))
+> APEX d -0.5 u +0.2 v +1: paths ["false", "unread", "false", "false"] whole Some(Some(false))
+100,101c100,101
+< APEX d -0.5 u +0.3 v +0.5: paths ["false", "in-band", "false", "false"] whole Some(Some(false))
+< APEX d -0.5 u +0.3 v +1: paths ["false", "in-band", "false", "false"] whole Some(Some(false))
+---
+> APEX d -0.5 u +0.3 v +0.5: paths ["false", "unread", "false", "false"] whole Some(Some(false))
+> APEX d -0.5 u +0.3 v +1: paths ["false", "unread", "false", "false"] whole Some(Some(false))
+103,104c103,104
+< APEX d -0.5 u +0.45 v +0.5: paths ["false", "in-band", "false", "false"] whole Some(Some(false))
+< APEX d -0.5 u +0.45 v +1: paths ["false", "in-band", "false", "false"] whole Some(Some(false))
+---
+> APEX d -0.5 u +0.45 v +0.5: paths ["false", "unread", "false", "false"] whole Some(Some(false))
+> APEX d -0.5 u +0.45 v +1: paths ["false", "unread", "false", "false"] whole Some(Some(false))
+106,107c106,107
+< APEX d -0.5 u +0.55 v +0.5: paths ["false", "in-band", "false", "false"] whole Some(Some(false))
+< APEX d -0.5 u +0.55 v +1: paths ["false", "in-band", "false", "false"] whole Some(Some(false))
+---
+> APEX d -0.5 u +0.55 v +0.5: paths ["false", "unread", "false", "false"] whole Some(Some(false))
+> APEX d -0.5 u +0.55 v +1: paths ["false", "unread", "false", "false"] whole Some(Some(false))
+114,116c114,116
+< APEX d -0.5 u -0.3 v -1: paths ["unread", "in-band", "true", "true"] whole Some(Some(true))
+< APEX d -0.5 u +0.7 v +0.5: paths ["unread", "in-band", "true", "true"] whole Some(Some(true))
+< APEX d -0.5 u +0.7 v +1: paths ["unread", "in-band", "true", "true"] whole Some(Some(true))
+---
+> APEX d -0.5 u -0.3 v -1: paths ["unread", "unread", "true", "true"] whole Some(Some(true))
+> APEX d -0.5 u +0.7 v +0.5: paths ["unread", "unread", "true", "true"] whole Some(Some(true))
+> APEX d -0.5 u +0.7 v +1: paths ["unread", "unread", "true", "true"] whole Some(Some(true))
+127,128c127,128
+< APEX d -0.9 u +0.2 v +0.5: paths ["false", "in-band", "false", "false"] whole Some(Some(false))
+< APEX d -0.9 u +0.2 v +1: paths ["false", "in-band", "false", "false"] whole Some(Some(false))
+---
+> APEX d -0.9 u +0.2 v +0.5: paths ["false", "unread", "false", "false"] whole Some(Some(false))
+> APEX d -0.9 u +0.2 v +1: paths ["false", "unread", "false", "false"] whole Some(Some(false))
+130,131c130,131
+< APEX d -0.9 u +0.3 v +0.5: paths ["false", "in-band", "false", "false"] whole Some(Some(false))
+< APEX d -0.9 u +0.3 v +1: paths ["false", "in-band", "false", "false"] whole Some(Some(false))
+---
+> APEX d -0.9 u +0.3 v +0.5: paths ["false", "unread", "false", "false"] whole Some(Some(false))
+> APEX d -0.9 u +0.3 v +1: paths ["false", "unread", "false", "false"] whole Some(Some(false))
+133,134c133,134
+< APEX d -0.9 u +0.45 v +0.5: paths ["false", "in-band", "false", "false"] whole Some(Some(false))
+< APEX d -0.9 u +0.45 v +1: paths ["false", "in-band", "false", "false"] whole Some(Some(false))
+---
+> APEX d -0.9 u +0.45 v +0.5: paths ["false", "unread", "false", "false"] whole Some(Some(false))
+> APEX d -0.9 u +0.45 v +1: paths ["false", "unread", "false", "false"] whole Some(Some(false))
+136,137c136,137
+< APEX d -0.9 u +0.55 v +0.5: paths ["false", "in-band", "false", "false"] whole Some(Some(false))
+< APEX d -0.9 u +0.55 v +1: paths ["false", "in-band", "false", "false"] whole Some(Some(false))
+---
+> APEX d -0.9 u +0.55 v +0.5: paths ["false", "unread", "false", "false"] whole Some(Some(false))
+> APEX d -0.9 u +0.55 v +1: paths ["false", "unread", "false", "false"] whole Some(Some(false))
+144,146c144,146
+< APEX d -0.9 u -0.3 v -1: paths ["unread", "in-band", "true", "true"] whole Some(Some(true))
+< APEX d -0.9 u +0.7 v +0.5: paths ["unread", "in-band", "true", "true"] whole Some(Some(true))
+< APEX d -0.9 u +0.7 v +1: paths ["unread", "in-band", "true", "true"] whole Some(Some(true))
+---
+> APEX d -0.9 u -0.3 v -1: paths ["unread", "unread", "true", "true"] whole Some(Some(true))
+> APEX d -0.9 u +0.7 v +0.5: paths ["unread", "unread", "true", "true"] whole Some(Some(true))
+> APEX d -0.9 u +0.7 v +1: paths ["unread", "unread", "true", "true"] whole Some(Some(true))
+148,149c148,149
+< APEX d -0.9 u +0.9 v +0.5: paths ["unread", "in-band", "true", "true"] whole Some(Some(true))
+< APEX d -0.9 u +0.9 v +1: paths ["unread", "in-band", "true", "true"] whole Some(Some(true))
+---
+> APEX d -0.9 u +0.9 v +0.5: paths ["unread", "unread", "true", "true"] whole Some(Some(true))
+> APEX d -0.9 u +0.9 v +1: paths ["unread", "unread", "true", "true"] whole Some(Some(true))

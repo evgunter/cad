@@ -3004,7 +3004,17 @@ fn probe_a_landing_past_the_apex() {
                 segment(1, q0, p0),
                 cone_rim(2, 2.0, (0.0, spread), true),
                 segment(3, p1, q1),
-                cone_rim(4, -2.0, (0.0, spread), false),
+                edge(
+                    4,
+                    geom::Curve3::circle(
+                        Point3::new(0.0, 0.0, on_cone(0.0, -2.0).z),
+                        z_axis(),
+                        geom_core::Size::fixture(2.0 * sin_cos(ALPHA).0),
+                        -x_axis(),
+                    ),
+                    (0.0, spread),
+                    false,
+                ),
             ],
             2.0,
         );

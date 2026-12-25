@@ -1,0 +1,124 @@
+diff --git a/crates/geom-core/src/lib.rs b/crates/geom-core/src/lib.rs
+index 05e605e65ba..84547751839 100644
+--- a/crates/geom-core/src/lib.rs
++++ b/crates/geom-core/src/lib.rs
+@@ -47,6 +47,7 @@ pub mod real;
+ pub mod running;
+ pub mod scalar_map;
+ pub mod size;
++pub use predicate::review_mutant;
+ pub mod solved;
+ pub mod spline;
+ pub mod structure;
+diff --git a/crates/geom-core/src/predicate.rs b/crates/geom-core/src/predicate.rs
+index 2928f100e35..a23cf6499ff 100644
+--- a/crates/geom-core/src/predicate.rs
++++ b/crates/geom-core/src/predicate.rs
+@@ -1509,6 +1509,13 @@ pub(crate) enum OneSign {
+     Positive,
+ }
+ 
++/// Review mutants, by environment.
++#[doc(hidden)]
++pub fn review_mutant(name: &str) -> bool {
++    static M: std::sync::OnceLock<String> = std::sync::OnceLock::new();
++    M.get_or_init(|| std::env::var("ONE_MUT").unwrap_or_default()) == name
++}
++
+ impl OneSign {
+     /// The sign.
+     pub(crate) const fn sign(self) -> Sign {
+@@ -1530,6 +1537,9 @@ impl OneSign {
+                     Self::Negative => lo >= -band.zero,
+                     Self::Positive => hi <= band.zero,
+                 };
++                let rest = rest && (!review_mutant("D3") || open.margin.in_one_sliver(band));
++                // D4: up to the far edge of the asked side
++                let rest = rest || (review_mutant("D4") && match self { Self::Negative => lo > -band.escalate, Self::Positive => hi < band.escalate });
+                 rest.then_some(false)
+             }
+         }
+@@ -1561,6 +1571,9 @@ impl<T: Decide> Margin<T> {
+         };
+         let Some(reach) = reach else {
+             let read = self.reading.sign_within(against);
++            if review_mutant("D2") && read.is_err() {
++                return read;
++            }
+             return match asked.answered(&read, band) {
+                 Some(yes) => Ok(said(yes, &read)),
+                 None => read,
+@@ -1582,6 +1595,9 @@ impl<T: Decide> Margin<T> {
+             if asked.answered(&some, band) == Some(false) {
+                 return (0, Ok(said(false, &some)));
+             }
++            if review_mutant("D1") && asked.answered(&some, band) == Some(true) {
++                return (0, Ok(said(true, &some)));
++            }
+             let each = end(each);
+             if asked.answered(&each, band) == Some(true) {
+                 return (1, Ok(said(true, &each)));
+@@ -1592,6 +1608,7 @@ impl<T: Decide> Margin<T> {
+                 let side = (lo > 0.0) == (asked == OneSign::Positive);
+                 Some(side && alone.in_one_sliver(band))
+             });
++            let ends = if review_mutant("D5") { seen(&some) } else { ends };
+             let refused = Indeterminate {
+                 terminal_sliver: alone == Some(true),
+                 ..Indeterminate::over_ends(ends, against, T::WITNESS)
+diff --git a/crates/geom-core/src/solved.rs b/crates/geom-core/src/solved.rs
+index 729128c7be7..61ed040e295 100644
+--- a/crates/geom-core/src/solved.rs
++++ b/crates/geom-core/src/solved.rs
+@@ -290,7 +290,7 @@ pub fn decide_reaching_signed<T: Decide, N: Names>(
+     let value = Margin::of(value);
+     match reach {
+         None => crate::k_stats::decide(row, value, band),
+-        Some(reach) => crate::k_stats::decide(row, value.either_way(reach), band),
++        Some(reach) => crate::k_stats::decide(row, if crate::review_mutant("D6") { value.within(reach) } else { value.either_way(reach) }, band),
+     }
+     .map_err(N::erase)
+ }
+diff --git a/crates/topo/src/ray_walk.rs b/crates/topo/src/ray_walk.rs
+index 5a2dee25076..d56e1f3c77a 100644
+--- a/crates/topo/src/ray_walk.rs
++++ b/crates/topo/src/ray_walk.rs
+@@ -443,7 +443,7 @@ impl<T: Decide, H> Crossings<T, H> {
+         use geom_core::solved::{Reach, decide_reaching_signed};
+         let gap_as = |k: usize, b: usize| {
+             let [of_k, of_b] = [k, b].map(|i| self.reach(i).map(Reach::of));
+-            let reach = Reach::both(of_k, of_b);
++            let reach = if geom_core::review_mutant("S4") { of_k } else { Reach::both(of_k, of_b) };
+             let gap = self.ahead[k].0 - self.ahead[b].0;
+             decide_reaching_signed(order, gap, reach, band)
+         };
+diff --git a/crates/topo/src/region.rs b/crates/topo/src/region.rs
+index b1f995e9bcb..b863cebb341 100644
+--- a/crates/topo/src/region.rs
++++ b/crates/topo/src/region.rs
+@@ -1339,6 +1339,11 @@ impl<T: Decide, C: Placing<T>> Leg<T, C> {
+         let short = end.place - s;
+         // At an open end `Zero` and `Negative` answer alike, off the leg.
+         if end.open {
++            if geom_core::review_mutant("S2") {
++                return geom_core::k_stats::decide_whether_negative(row, Margin::of(short), image, band)
++                    .map(|past| !past).map_err(in_band);
++            }
++            let image = if geom_core::review_mutant("S1") { None } else { image };
+             return decide_whether_positive(row, Margin::of(short), image, band).map_err(in_band);
+         }
+         match decide_reaching_signed(row, short, image, band).map_err(in_band)? {
+diff --git a/crates/topo/src/replace_face.rs b/crates/topo/src/replace_face.rs
+index f1037a6f55f..ac606808adc 100644
+--- a/crates/topo/src/replace_face.rs
++++ b/crates/topo/src/replace_face.rs
+@@ -5010,7 +5010,8 @@ fn within_eps_along<T: Decide>(
+     };
+     // `ε − gap` is negative where the gap is past ε, and the question is only
+     // whether it is.
+-    decide_whether_negative(ReplaceFaceRead::VertexAgreement, margin, Some(along), band)
++    let along = if geom_core::review_mutant("S3") { None } else { Some(along) };
++    decide_whether_negative(ReplaceFaceRead::VertexAgreement, margin, along, band)
+         .map(|past| !past)
+         .map_err(Escalation::erased)
+ }
