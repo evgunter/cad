@@ -3221,7 +3221,7 @@ fn conic_conic<T: geom::StoresFoot>(
     // The one reading of a conic's height against the other's plane:
     // clear of it all round is apart, whatever the swing reads.
     for h in sides {
-        if one_side_as(EdgePairPose::PlaneApart, (h.lo, h.hi), band) == Ok(true) {
+        if all_on_one_side(EdgePairPose::PlaneApart, (h.lo, h.hi), band) == Ok(true) {
             return Ok(Pose::Apart);
         }
     }
@@ -3500,7 +3500,7 @@ fn extremes_as<N: geom_core::decision::Names, T: Decide>(
 /// # Errors
 ///
 /// An end in the band's gap.
-fn one_side_as<N: geom_core::decision::Names, T: Decide>(
+fn all_on_one_side<N: geom_core::decision::Names, T: Decide>(
     row: N,
     (lo, hi): (T, T),
     band: Band,

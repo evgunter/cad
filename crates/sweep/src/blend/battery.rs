@@ -222,6 +222,7 @@ pub(crate) fn classified<T: Bounds>(
 /// The number of samples, ends included, the chain predicates take
 /// along each link: the certification schedule's, so the battery and
 /// the certificate look at the same places.
+// work-bound: unspendable — every sample is read, and which chains the predicates refuse turns on how many
 pub const CHAIN_SAMPLES: u32 = geom_brep::CERT_SAMPLES;
 
 /// The sense bit a blend face on a chain of this convexity mints with —

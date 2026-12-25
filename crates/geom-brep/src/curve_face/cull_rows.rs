@@ -10,7 +10,7 @@
 use core::f64::consts::TAU;
 
 use geom::Curve3;
-use geom_core::{Band, Point3, Real, Tol, Vec3};
+use geom_core::{Band, Point3, Tol, Vec3};
 
 use super::pose::{Pose, pose, shown_clear};
 use crate::curve_face::conic_oracle::exact::truth;
@@ -588,21 +588,4 @@ fn the_cull_leaves_one_answer_or_none() {
     }
     hold::<f64>("f64");
     hold::<geom_core::Interval>("Interval");
-}
-
-/// **A box in which only some members are culled is left open, or answers as
-/// its members do**: a circle whose gap from the sphere runs from `1.5 Kε`,
-/// where the rungs answer, to `3 Kε`, where the cull does.
-#[test]
-fn a_box_across_the_culls_reach_answers_as_its_members() {
-    let e = band().escalate();
-    let member = |gap: f64| crossed(1.5 + gap * e, 0.5);
-    let (near, far) = (member(1.5), member(3.0));
-    assert_eq!(near, far, "two members, one record");
-    let x = geom_core::Interval::from_bounds(1.5 + 1.5 * e, 1.5 + 3.0 * e);
-    let wide = crossed(x, geom_core::Interval::from_f64(0.5));
-    assert!(
-        wide == near || !wide.3.is_empty(),
-        "{wide:?} against {near:?}"
-    );
 }

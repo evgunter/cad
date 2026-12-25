@@ -1789,6 +1789,10 @@ Flagged, NOT fixed here (dispositions):
   (`curve_pair::order_rows::conics_tangent_at_a_shared_end_meet_once_in_either_order`).
   Logged, every undecided pick at `Interval` would hand the driver an
   escalation for a choice that decides nothing.
+  *Not yet*: the two readings do not leave one record. Where the two
+  conics cross alike, `f64` picks by rounding and a box reads the first, so
+  a box may part from its members with nothing open
+  (`work/boxfinish/which-conic-is-read-across-the-other-parts-a-box-from-its-members.md`).
 
   **Carried as `k_stats::choose(.., "F33")`**, its tie reading the
   first conic. Its K samples still reach the sink under
@@ -1845,7 +1849,7 @@ Flagged, NOT fixed here (dispositions):
     could carry a pair from one meeting into another's ring and lose the
     first. The bound keeps the place near the pieces it came from; nothing
     reads that it did
-    (`work/cpair/a-polished-pair-in-a-found-meetings-ring-is-dropped-unread.md`).
+    (`work/shell/a-polished-pair-in-a-found-meetings-ring-is-dropped-unread.md`).
   - **A dropped step loses no meeting.** The pair it ends at is read with
     the window its pieces make, the polish's run included, and an Off
     there prunes only where the window's bound says the pieces hold no
