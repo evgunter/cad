@@ -243,19 +243,19 @@ served from it and adds to it (`src/eval/resident.rs`, over the slots of
   to end; those asked for between are never started. An operation cannot
   be stopped part-way, so ten edits to what a slow one reads start it
   three times at most.
-- **A run that is given up finishes what it has running and places it**
-  (`Place`, `InstantiatePart`), so that a window has a body to draw, and
-  begins nothing else. What it finished is kept.
-- **What is kept has a bound**, in bytes (`MOST`): the logs of its
-  decisions as they are, and its bodies by their cells. The logs weigh most
-  in a boolean, since they go by the pairs that it compared. The bound is
-  about 1 GB, and 128 MB in a browser's page, which has 4 GB of addresses at
-  the most and ends where the browser gives it no more.
-- **What stands is outside the bound, whatever it weighs**: what the newest
-  run used, and what the last run of a committed state before it used, so
-  that an undo to the state before is served whole. Past the bound the
-  results of previews go first, then those of committed states, the oldest
-  first. Results are dropped when a run ends and never during one.
+- **A run that is given up for a newer one finishes what it has running and
+  places it** (`Place`, `InstantiatePart`), so that a window has a body to
+  draw, and begins nothing else. It places one body, never a family of
+  copies, which may cost any amount. **A run that is canceled places
+  nothing**, and says that it was canceled (`CancelToken::give_up`,
+  `CancelToken::cancel`). What either finished is kept.
+- **What is kept is a fixed number of states**, and nothing is weighed: what
+  the newest run used, what the last few committed runs before it did, and
+  one version more of each node, so that a drag leaves nothing behind it. So
+  an undo runs nothing, nor does the one after it. The rule, and how many, is
+  written once (`src/eval/kept.rs`).
+- **A refusal is kept as an answer is**, but for a family's own: its members
+  are kept each, and what refuses the family is asked again.
 - **A run over kept results has threads of its own** for every seat, the
   first included, since a slow step of the run it replaced may still be
   going.
@@ -264,7 +264,7 @@ served from it and adds to it (`src/eval/resident.rs`, over the slots of
 
 **A drive's store is a different thing** (`src/eval/store.rs`). It holds
 the results of one document over many boxes, so its key holds the box; it
-keeps every box's result until the drive ends, where this one keeps two
+keeps every box's result until the drive ends, where this one keeps a few
 states; and its leaves never wait for each other, since they share one
 pool, where a run here has threads of its own and may. *Kept apart from
 both*: a part's own nodes, which are worked out inside the part's build

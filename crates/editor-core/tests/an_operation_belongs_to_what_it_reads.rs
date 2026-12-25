@@ -165,7 +165,7 @@ fn an_edit_beside_an_operation_does_not_start_it_again() {
             run(&doc, of, &cancel, &starts.opts, &|_| ())
         });
         starts.began.recv_timeout(LONG).unwrap();
-        cancel.cancel();
+        cancel.give_up();
         let next = run(
             &edited,
             (&kept, RunOf::Committed),
@@ -216,7 +216,7 @@ fn ten_edits_to_what_an_operation_reads_start_it_three_times() {
                 waiting.recv_timeout(LONG).unwrap();
             }
             if edit < 9 {
-                cancel.cancel();
+                cancel.give_up();
             }
             // One that waited ends at its cancel, with both still held.
             if (2..9).contains(&edit) {
@@ -379,10 +379,11 @@ fn a_part_that_is_being_built_holds_only_its_instances() {
     assert_eq!(held.asked.load(Ordering::SeqCst), 2);
 }
 
-/// **A run that is given up places what it had running, and begins nothing
-/// else**: the copy of the held block stands in it, and the `⊔` over the copy
-/// does not. Red if the copy is owed, which leaves a window
-/// that draws copies nothing of a body that finished.
+/// **A run given up for a newer one places the body that it had running**,
+/// and begins nothing else: not the family of its copies, which could be any
+/// number. Canceled, it places nothing, given up before or not. Red if a
+/// window that draws copies is shown nothing of a body that finished; and if
+/// a person's Cancel ends in the canceled edit.
 #[test]
 fn a_given_up_run_places_what_it_had_running() {
     let Doc {
@@ -392,22 +393,65 @@ fn a_given_up_run_places_what_it_had_running() {
         over,
         ..
     } = doc();
-    let starts = Starts::holding(slow);
-    let kept = KeptResults::default();
-    let cancel = CancelToken::new();
-    let opts = EvalOptions {
-        parallel: false,
-        ..starts.opts.clone()
-    };
-    let ran = std::thread::scope(|scope| {
-        let going = scope.spawn(|| run(&doc, (&kept, RunOf::Preview), &cancel, &opts, &|_| ()));
-        starts.began.recv_timeout(LONG).unwrap();
-        cancel.cancel();
-        starts.let_go.send(()).unwrap();
-        going.join().unwrap().expect_err("it was canceled")
-    });
-    assert!(ran.stand(copy).is_ok());
-    assert_eq!(ran.owed(over), Some(Owed::Stopped));
+    let (doc, _, row) = fixture::linear(doc, slow, [0.0, 1.0, 0.0], 2.0, 3);
+    let stops: [(&[fn(&CancelToken)], bool); 3] = [
+        (&[CancelToken::give_up], true),
+        (&[CancelToken::cancel], false),
+        (&[CancelToken::give_up, CancelToken::cancel], false),
+    ];
+    for (stops, places) in stops {
+        let starts = Starts::holding(slow);
+        let kept = KeptResults::default();
+        let cancel = CancelToken::new();
+        let opts = EvalOptions {
+            parallel: false,
+            ..starts.opts.clone()
+        };
+        let ran = std::thread::scope(|scope| {
+            let going = scope.spawn(|| run(&doc, (&kept, RunOf::Preview), &cancel, &opts, &|_| ()));
+            starts.began.recv_timeout(LONG).unwrap();
+            stops.iter().for_each(|stop| stop(&cancel));
+            starts.let_go.send(()).unwrap();
+            going.join().unwrap().expect_err("it was stopped")
+        });
+        assert!(ran.stand(slow).is_ok(), "what ran, finished");
+        assert_eq!(ran.stand(copy).is_ok(), places);
+        for id in [over, row] {
+            assert_eq!(ran.owed(id), Some(Owed::Stopped));
+        }
+    }
+}
+
+/// **A run canceled before its last copy was placed says that it was
+/// canceled**, over the kept results as over none: a block and its copy in
+/// the world, as a window's documents end, canceled while the block runs.
+/// Red if what is left are placements and the canceled run ends whole.
+#[test]
+fn a_canceled_run_says_so() {
+    let doc = ProfileDoc::empty_derived("a-canceled-run", Tol::witness());
+    let (doc, slow) = block(doc, (0.0, 1.0), (0.0, 1.0), 0.5);
+    let (doc, _) = fixture::insert(doc, fixture::stood(slow));
+    for kept in [None, Some(KeptResults::default())] {
+        let cancel = CancelToken::new();
+        let stop = cancel.clone();
+        let opts = EvalOptions {
+            rehearsal: Some(Rehearsal {
+                draw: None,
+                before: Some(Arc::new(move |id| {
+                    if id == slow {
+                        stop.cancel();
+                    }
+                })),
+            }),
+            ..EvalOptions::default()
+        };
+        let ran = match &kept {
+            Some(kept) => run(&doc, (kept, RunOf::Committed), &cancel, &opts, &|_| ()),
+            None => editor_core::evaluate(&doc, None, &cancel, &opts, Tol::witness()),
+        };
+        let halted = ran.expect_err("it was canceled").halted();
+        assert_eq!(halted, Some(Halted::Canceled), "kept: {}", kept.is_some());
+    }
 }
 
 /// **An undo after a drag runs nothing**, and neither does the redo.
@@ -424,6 +468,53 @@ fn an_undo_after_a_drag_runs_nothing() {
     }
     for doc in [&dragged, &doc, &dragged] {
         assert_eq!(whole(doc, &kept, RunOf::Committed).recomputed, 0);
+    }
+}
+
+/// **A run that its member budget halted is a state to go back to, and one
+/// that was canceled is not**: another run comes to its end, and then an
+/// undo. Red if a halted run is taken for a stopped one.
+#[test]
+fn an_undo_to_a_run_over_its_budget_runs_nothing() {
+    let Doc {
+        doc, slow, beside, ..
+    } = doc();
+    let (doc, _, _) = fixture::linear(doc, beside, [1.0, 0.0, 0.0], 2.0, 50);
+    let tight = EvalOptions {
+        member_budget: 10,
+        ..EvalOptions::default()
+    };
+    for canceled in [false, true] {
+        let kept = KeptResults::default();
+        let halts = |depth, cancel: &CancelToken, opts: &EvalOptions| {
+            let doc = deep(&doc, slow, depth);
+            let ran = run(&doc, (&kept, RunOf::Committed), cancel, opts, &|_| ());
+            let ran = ran.expect_err("it halts");
+            (ran.halted(), ran.recomputed())
+        };
+        let shown = if canceled {
+            let cancel = CancelToken::new();
+            let stop = cancel.clone();
+            let opts = EvalOptions {
+                rehearsal: Some(Rehearsal {
+                    draw: None,
+                    before: Some(Arc::new(move |id| {
+                        if id == slow {
+                            stop.cancel();
+                        }
+                    })),
+                }),
+                ..EvalOptions::default()
+            };
+            halts(0.75, &cancel, &opts)
+        } else {
+            halts(0.75, &CancelToken::new(), &tight)
+        };
+        assert_eq!(shown.0 == Some(Halted::Canceled), canceled);
+        assert!(shown.1 > 0);
+        assert!(halts(0.875, &CancelToken::new(), &tight).1 > 0);
+        let undone = halts(0.75, &CancelToken::new(), &tight).1;
+        assert_eq!(undone > 0, canceled, "{undone} run again");
     }
 }
 

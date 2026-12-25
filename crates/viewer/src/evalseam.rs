@@ -218,12 +218,12 @@ impl EvalSeen {
     }
 }
 
-/// The seam's vocabulary.
-///
+/// **Where a session's documents are evaluated.**
 pub trait EvalService {
     /// Ask for `request`, in place of what was asked before it. A run in
     /// flight begins nothing more: it finishes the operations it is in, and
-    /// places what they make.
+    /// places each body that they make, where `request` is of the same
+    /// document.
     fn submit(&mut self, request: EvalRequest);
 
     /// Cancel whatever is in flight. A cancelation is not a failure:
@@ -1932,16 +1932,20 @@ mod threaded {
 
     impl EvalService for ThreadEvaluator {
         fn submit(&mut self, request: EvalRequest) {
-            if let Some(run) = self.newest.take() {
-                run.cancel.cancel();
-                self.given_up.push(run);
+            self.given_up.extend(self.newest.take());
+            for run in &self.given_up {
+                if run.doc.id() == request.doc.id() {
+                    run.cancel.give_up();
+                } else {
+                    run.cancel.cancel();
+                }
             }
             self.unstarted = None;
             self.begin(request);
         }
 
         fn cancel(&mut self) {
-            if let Some(run) = &self.newest {
+            for run in self.newest.iter().chain(&self.given_up) {
                 run.cancel.cancel();
             }
         }

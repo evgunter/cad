@@ -557,6 +557,12 @@ struct TwoParts {
 
 #[cfg(not(target_family = "wasm"))]
 fn two_parts(tol: Tol) -> TwoParts {
+    two_parts_in("seam-two-parts", tol)
+}
+
+/// [`two_parts`], in the document that `name` identifies.
+#[cfg(not(target_family = "wasm"))]
+fn two_parts_in(name: &str, tol: Tol) -> TwoParts {
     use pncad::document::ProfileDoc;
 
     let part = |of: &str| {
@@ -572,7 +578,7 @@ fn two_parts(tol: Tol) -> TwoParts {
         (pncad::document::DocRef { id: doc.id(), pin }, doc)
     };
     let parts = [part("seam-part-first"), part("seam-part-second")];
-    let mut host = ProfileDoc::empty(pncad::document::DocumentId::derive("seam-two-parts"), tol);
+    let mut host = ProfileDoc::empty(pncad::document::DocumentId::derive(name), tol);
     let placing = [0, 1].map(|at: usize| {
         common::insert_into(&mut host, crate::fixture::mated_instance(parts[at].0), tol)
     });
@@ -713,6 +719,75 @@ fn an_edit_that_cancels_a_run_reuses_the_part_it_had_built() {
         first_read,
         "and the first is not read again"
     );
+}
+
+/// **A run given up for an edit places the part that it was building, and
+/// one that is canceled does not**, by a person or because another document
+/// is open: canceled, it says so, though nothing but that placement was left
+/// of it. Red if a canceled edit lands as the picture.
+#[cfg(not(target_family = "wasm"))]
+#[test]
+fn a_canceled_run_does_not_place_what_it_was_building() {
+    #[derive(Debug, PartialEq)]
+    enum By {
+        Edit,
+        Person,
+        PersonAfterAnEdit,
+        AnotherDocument,
+    }
+    let tol = Tol::witness();
+    for by in [
+        By::Edit,
+        By::Person,
+        By::PersonAfterAnEdit,
+        By::AnotherDocument,
+    ] {
+        // Dropped after the parts, which let go of a run still held.
+        let mut seam = viewer::evalseam::ThreadEvaluator::new();
+        let name = |name| match by {
+            By::AnotherDocument => name,
+            _ => "seam-one",
+        };
+        let (first, next) = (
+            two_parts_in("seam-one", tol),
+            two_parts_in(name("seam-other"), tol),
+        );
+        let mut submit = |generation, parts: &TwoParts| {
+            seam.submit(EvalRequest {
+                generation,
+                doc: Arc::new(parts.host.clone()),
+                tol,
+                resolver: Some(parts.store.clone()),
+                kept: unkept(),
+            });
+            let reached = parts.at_the_second.recv();
+            reached.expect("the run comes to build the second part");
+        };
+        submit(Generation::FIRST, &first);
+        if by != By::Person {
+            submit(Generation::FIRST.next(), &next);
+        }
+        if matches!(by, By::Person | By::PersonAfterAnEdit) {
+            seam.cancel();
+        }
+        first.let_go.send(()).expect("the run waits");
+        let last = std::iter::repeat_with(|| {
+            std::thread::sleep(std::time::Duration::from_millis(1));
+            seam.poll()
+        })
+        .take(10_000)
+        .flatten()
+        .find(|seen| seen.generation == Generation::FIRST && seen.is_last())
+        .expect("it ends, and what it made is handed out");
+        let ran = last.ended().expect("its last word");
+        if by == By::Edit {
+            assert!(ran.is_ok(), "{by:?}: it placed the part, its last step");
+        } else {
+            let ran = ran.expect_err("it was canceled");
+            assert_eq!(ran.halted(), Some(Halted::Canceled), "{by:?}");
+            assert!(ran.owed(first.placing[1]).is_some(), "{by:?}");
+        }
+    }
 }
 
 #[test]
