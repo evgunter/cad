@@ -348,6 +348,47 @@ blended = (
 assert blended.vertex_count == 4
 ```
 
+Once a direction is bound, `End { p }` gives the arc that leaves along it
+through `p`, as `arc_to(End { p })` draws it. **`p` is a point of the arc
+and not the corner**: the arc runs on past `p` to the fillet, and a
+fillet that would trim back past `p` refuses. Here the arc is a quarter
+turn at `(3, 1)`, and it meets the line `y = 1.5` a little farther on,
+which is the corner that is rounded:
+
+```
+use pncad::prelude::*;
+
+let tol = Tol::witness();
+let swept: ConstructedLoop<f64> = Open
+    .at(p2(0.0, 0.0))
+    .line_to(p2(2.0, 0.0), tol)?
+    .tangent()
+    .arc_fillet(End { p: p2(3.0, 1.0) }, 0.1, tol)?
+    .toward(-1.0, 0.0, tol)?
+    .to(p2(0.0, 1.5), tol)?
+    .line_to(Start, tol)?
+    .into();
+// The two ends of the first edge, the fillet's two ends, and (0, 1.5).
+// (3, 1) is on the arc, and is no vertex.
+assert_eq!(swept.vertices().len(), 5);
+# Ok::<(), pncad::profile::PathError<f64>>(())
+```
+
+```python
+from pncad import End, Open, Start, m
+
+swept = (
+    Open.at((0 * m, 0 * m))
+    .line_to((2 * m, 0 * m))
+    .tangent()
+    .arc_fillet(End((3 * m, 1 * m)), 0.1 * m)
+    .toward(-1.0, 0.0)
+    .to((0 * m, 1.5 * m))
+    .line_to(Start)
+)
+assert swept.vertex_count == 5
+```
+
 **A profile is 2-D, and a body has no location.** A profile is drawn on
 its own xy plane, and an extrude runs up its own +z. *Where* it stands
 is a placement: `doc.place(body, doc.world, bundle)` stands it in the
@@ -1282,7 +1323,8 @@ fillet does. **`distance` is a setback**, measured along each face from
 the edge. So at the same number a chamfer removes more than a fillet.
 
 It takes an edge between two planes, a full circle where a cylinder
-meets a plane square to its axis, or a rounded outline of lines and arcs
+meets a plane square to its axis, part of such a circle between flat
+faces through its axis, or a rounded outline of lines and arcs
 chamfered together. Any other edge of a curved face refuses at
 `evaluate`.
 

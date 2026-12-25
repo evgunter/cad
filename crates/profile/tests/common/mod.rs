@@ -690,7 +690,15 @@ pub fn assert_runs_ride_their_carriers(closed: &ClosedLoop<f64>) {
         };
         let what = format!("segment {k} is {p}");
         match (carrier, segs[k]) {
-            (None, Segment::Line) => {
+            // An `End` whose target is on the heading's line authors
+            // that ray.
+            (
+                None
+                | Some(ArcData::End {
+                    target: Target::Point(_),
+                }),
+                Segment::Line,
+            ) => {
                 let across = tx * (other.y - s.y) - ty * (other.x - s.x);
                 assert!(
                     across.abs() <= reach,

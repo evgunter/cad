@@ -1932,6 +1932,19 @@ fn an_arc_leg_cannot_leave_a_bound_arrival() {
             spec: sweep,
             radius: 0.2,
         },
+        Step::ArcFillet {
+            spec: ArcData::End {
+                target: Target::Point(Point2::new(0.0, 3.0)),
+            },
+            radius: 0.2,
+        },
+        Step::ArcFillet {
+            spec: ArcData::Radius {
+                r: 0.8,
+                side: ArcSide::Left,
+            },
+            radius: 0.2,
+        },
     ];
     for y in [1.0, 1.5] {
         for arc in arcs {
