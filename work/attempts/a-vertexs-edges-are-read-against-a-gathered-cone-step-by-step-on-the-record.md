@@ -62,10 +62,12 @@ The whole reading is one question of the reader door
 boundary lies on, since the flank's reader goes on by it. Two things go with
 it:
 
-- **Which reference answers changes no answer** is what the record now rests
-  on, where a parting used to stand in for it. It is argued at
-  `Cone::reads_tied`, and `boolean::cone_fuzz` holds every reference of each
-  drawn cone against its exact oracle.
+- **Which reference answers changes no answer** is what the record of a cone
+  at one vertex now rests on, where a parting used to stand in for it. It is
+  argued at `Cone::reads_tied`, and `boolean::cone_fuzz` holds every
+  reference of each drawn cone against its exact oracle. A cone gathered of
+  several vertices keeps its steps on the record (`Cone::of_several`): the
+  solids of a `⊔` may share material by any depth.
 - **A question that no reference answers always leaves an escalation**, on a
   margin or on none. Ten of the 18 documents looked at one by one hold a leaf
   where `cone_classes` reads nothing and the build goes on with the vertex
@@ -73,11 +75,26 @@ it:
   now split. `k_stats::unanswered` would not do: it is a verdict, so a leaf
   and a witness that both left it would certify over a member that reads.
 
-**What the first rests on**: that no two corners of an operand share
-material. The rule is `[topology.tiers]`'s, and the gate does not ask it yet
-(`the-at-rest-gate-certifies-embedding`). Up to 3 ε of overlap every reference
-was found to read one class. At 9 ε along a shared face they disagree, and the
-`f64` reading is wrong there too, with or without this.
+**What the first rests on**: that no two corners of one solid share material
+past the band. The rule is `[topology.tiers]`'s, and the gate does not ask it
+yet (`the-at-rest-gate-certifies-embedding`). Corners within the band read one
+class by every reference since a tied sheet is read at the corner's reach
+(`a-long-edge-over-a-tied-seam-is-named-by-a-wedge-that-no-solid-holds`).
+Before that, a probe much longer than the corner read past them.
+
+## On main after that cure (2026-12-25)
+
+The same draw, and 4:18 with it, on the merge of main at `bdf3800aa91`:
+
+| | Without this | With it |
+|---|---|---|
+| the 28 documents above and 4:18: certified leaves | 20 | 44 |
+| their parted leaves | 39 | 3 |
+| 257 documents of the draw: certified leaves | 274 | 293 |
+| leaves of these parted at this reading | 22 | 0 |
+
+No leaf parted at a cone of several vertices, so keeping its steps cost
+nothing here.
 
 ## Left out
 
