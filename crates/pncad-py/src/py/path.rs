@@ -129,10 +129,10 @@ impl StartToken {
 /// joint declared tangent.
 ///
 /// A target of every closer: `line_to`, `arc_onto`, `arc_to` in every
-/// mode that names its endpoint, `End` among them, and the closing `Center` and `Via` arrivals. Where the leg's data fix its
-/// end direction the kernel checks it; on `arc_onto` and the `Via`
-/// arrival it supplies `Start`'s direction and the close completes at
-/// the verb.
+/// mode that names its endpoint, `End` among them, and the closing
+/// `Center` and `Via` arrivals. Where the leg's data fix its end direction
+/// the kernel checks it; on `arc_onto` and the `Via` arrival it supplies
+/// `Start`'s direction and the close completes at the verb.
 #[pyclass(frozen, module = "pncad", from_py_object, name = "ArrivesTangentToken")]
 #[derive(Clone, Copy)]
 pub(crate) struct ArrivesTangentToken;

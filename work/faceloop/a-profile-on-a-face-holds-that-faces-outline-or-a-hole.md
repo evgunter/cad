@@ -167,10 +167,9 @@ chart's map into sketch coordinates (`eval/wire/trace.rs`'s
 `names/README.md` (BORDERS, REFS); `coincide/stated.rs` (COINCIDE);
 `viewer/src/*` (CHROME, VSEAM); `pncad-py` (PYDOOR). Coupled, so owed
 an announcement while live: **SELFREF**, which adds document reads to
-the same resolve hop (`resolve_with`, `Traces`); **PROFILE**, whose
-PR 7251 build deletes `Step::ContinueTo` and `Step::TangentArcTo`,
-which this lowering writes (whichever lands second re-spells the other's
-sites; the lowering adds about four); **REFS** and **DOCTAIL** for the
+the same resolve hop (`resolve_with`, `Traces`); **PROFILE**
+(its PR 7251 build is done: at a smooth joint this lowering writes
+`Step::Tangent`, then `Step::LineTo` or `Step::ArcTo(End)`); **REFS** and **DOCTAIL** for the
 locator variant; the away channel for the persist schema.
 
 ## Rows it closes or changes

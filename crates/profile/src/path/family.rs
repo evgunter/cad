@@ -68,13 +68,13 @@
 //! # }
 //! ```
 //!
-//! **Arc extension.** An interior `Center` arrival emits its run to
-//! the authored anchor and lands on an ordinary directed point there —
-//! position plus incoming tangent, uniform with every leg end. A
+//! **Arc extension.** An interior `Center` arrival emits its run to the
+//! authored anchor and lands on an ordinary directed point there — position
+//! plus incoming tangent, uniform with every leg end. A
 //! `Radius { r, side }` fused incoming after `.tangent()` DERIVES its
-//! carrier from those two bits, so tangency at the tip holds by
-//! construction: its run is a segment of its own, with a constructed
-//! joint at the tip, for every `r` — the same `r` puts a second arc on the arrival circle.
+//! carrier from those two bits, so tangency at the tip holds by construction: its run is a segment
+//! of its own, with a constructed joint at the tip, for every `r` — the
+//! same `r` puts a second arc on the arrival circle.
 //!
 //! ```
 //! use geom_core::Point2;

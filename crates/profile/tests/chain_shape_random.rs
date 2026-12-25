@@ -1084,14 +1084,14 @@ fn prefixes_stand(r: &mut Rng, chains: usize) -> [usize; 2] {
     held
 }
 
-/// **Every construction that continues a carrier, at random values**:
-/// a counterexample search over chains built to close with one
-/// continuation in them — a box whose bottom side is a leg and a
-/// continuation of it (`.tangent()`, then a `line`, a `line_to` or a
-/// fillet's run in into the right side), or a circle cut at stations —
-/// each joint held against the replay's construction ([`joint_agrees`]). The random chains above reach the straight
-/// continuations a few times a run; this reaches each a few hundred
-/// times, and asserts it did.
+/// **Every construction that continues a carrier, at random values**: a
+/// counterexample search over chains built to close with one continuation
+/// in them — a box whose bottom side is a leg and a continuation of it
+/// (`.tangent()`, then a `line`, a `line_to` or a fillet's run in into the
+/// right side), or a circle cut at stations — each joint held against the
+/// replay's construction ([`joint_agrees`]). The random chains above reach
+/// the straight continuations a few times a run; this reaches each a few
+/// hundred times, and asserts it did.
 #[test]
 fn every_continuing_construction_is_the_replays_at_random_values() {
     let mut r = test_utils::fuzz::start("chain-shape-continuations");
@@ -1309,17 +1309,16 @@ fn each_order_refusal_refuses_at_the_replay_and_the_shape_alike() {
     }
 }
 
-/// **Each joint a chain constructs onto one carrier, by name**: the
-/// shape's `continues` on chains that reach each row of it, held
-/// against the replay's own construction ([`joint_agrees`]). A
-/// straight piece departing along a straight piece's own ray continues
-/// it (after `.tangent()`, a line to a length or a point and a
-/// fillet's run in off its leg), and so does a
-/// straight close declared to arrive tangent, onto a straight first
-/// piece; a direction bound by a `turn`, a director or a `line_to`'s target is
-/// a corner, as is a line leaving an arc; every station of a circle
-/// continues it, as both joints of a lone arc closed by a tangent arc
-/// off its own tangent do.
+/// **Each joint a chain constructs onto one carrier, by name**: the shape's
+/// `continues` on chains that reach each row of it, held against the
+/// replay's own construction ([`joint_agrees`]). A straight piece departing
+/// along a straight piece's own ray continues it (after `.tangent()`, a
+/// line to a length or a point and a fillet's run in off its leg), and so
+/// does a straight close declared to arrive tangent, onto a straight first
+/// piece; a direction bound by a `turn`, a director or a `line_to`'s target
+/// is a corner, as is a line leaving an arc; every station of a circle
+/// continues it, as both joints of a lone arc closed by a tangent arc off
+/// its own tangent do.
 #[test]
 fn each_continuation_the_shape_reads_is_the_replays_construction() {
     let p = Point2::new;

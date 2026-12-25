@@ -950,12 +950,37 @@ pub fn bend(
     notation: Notation,
     tol: Tol,
 ) -> [Step<f64>; 2] {
+    smoothly(Verb::ArcTo, steps, within, notation, tol)
+}
+
+/// **The two steps that take a path straight on after `steps`**, which
+/// end at the end of a leg: on along that leg's heading, and a leg by a
+/// length, as long as the last straight one.
+#[must_use]
+pub fn straight_on(
+    steps: &[Step<f64>],
+    within: Option<[[f64; 2]; 2]>,
+    notation: Notation,
+    tol: Tol,
+) -> [Step<f64>; 2] {
+    smoothly(Verb::Line, steps, within, notation, tol)
+}
+
+/// The step that goes on smoothly from the leg `steps` end at, and one of
+/// `verb` placed after it.
+fn smoothly(
+    verb: Verb,
+    steps: &[Step<f64>],
+    within: Option<[[f64; 2]; 2]>,
+    notation: Notation,
+    tol: Tol,
+) -> [Step<f64>; 2] {
     let smooth = [steps, &[Step::Tangent]].concat();
-    let arc = (Verb::ArcTo, Some(TipState::DirectedIncoming), ReadAs::Path);
+    let after = (verb, Some(TipState::DirectedIncoming), ReadAs::Path);
     let around: (&[_], &[_]) = (&smooth, &[]);
     [
         Step::Tangent,
-        placed_step(arc, None, around, within, notation, tol),
+        placed_step(after, None, around, within, notation, tol),
     ]
 }
 
@@ -4388,13 +4413,15 @@ impl Site {
                 pncad::geom::mid_param(lo[1], hi[1]),
             ]
         });
-        // The chain's last leg, from the leg end before the pen's.
-        let last_leg = (1..before.len())
-            .rev()
-            .find_map(|k| pen(&before[..k]))
-            .zip(here)
-            .map(|((from, _), (to, _))| libm::hypot(to[0] - from[0], to[1] - from[1]))
-            .filter(|length| length.is_finite() && *length > 0.0);
+        // The chain's last leg, from the leg end before the pen's: a turn,
+        // a direction or a declaration after it leaves the pen where it was.
+        let last_leg = here.and_then(|(to, _)| {
+            (1..before.len())
+                .rev()
+                .filter_map(|k| pen(&before[..k]))
+                .map(|(from, _)| libm::hypot(to[0] - from[0], to[1] - from[1]))
+                .find(|length| length.is_finite() && *length > 0.0)
+        });
         let last_straight = (1..before.len())
             .rev()
             .filter(|&k| matches!(before[k], Step::Line(_) | Step::LineTo(_)))
@@ -5861,8 +5888,17 @@ mod tests {
             radius: 0.005,
         };
         let chain = [Step::At(Point2::new(0.0, 0.0)), line_to(0.013, 0.0)];
+        // A verb that takes a bearing is picked where the tip has one.
+        let headed = [chain[0], chain[1], Step::Tangent];
+        let at = |verb| -> &[Step<f64>] {
+            match verb {
+                Verb::Fillet | Verb::FilletArc => &headed,
+                _ => &chain,
+            }
+        };
         let picked = |was: Step<f64>, verb, before: &[Step<f64>]| {
             let state = super::tip_state_at(before, before.len(), tol);
+            assert!(super::admits_at(state, verb).is_ok(), "{verb} at {state:?}");
             super::placed_step(
                 (verb, state, super::ReadAs::Loops),
                 Some(&was),
@@ -5898,7 +5934,7 @@ mod tests {
             (Step::ArcTo(bend(end)), Verb::LineTo),
             (Step::ArcTo(bend(end)), Verb::FilletArc),
         ] {
-            let now = picked(was, verb, &chain);
+            let now = picked(was, verb, at(verb));
             assert_eq!(now.verb(), verb);
             assert_eq!(
                 format!("{:?}", ends(&now)),
@@ -5906,19 +5942,19 @@ mod tests {
                 "{was:?} as {now:?}"
             );
         }
-        let onto = picked(Step::ArcTo(bend(end)), Verb::FilletArc, &chain);
+        let onto = picked(Step::ArcTo(bend(end)), Verb::FilletArc, &headed);
         assert!(
             matches!(onto, Step::FilletArc { spec: ArcData::Center { c, .. }, .. }
                 if c.equals_exactly(Point2::new(0.004, 0.009))),
             "{onto:?}"
         );
-        let filleted = picked(Step::Fillet { radius: 0.0007 }, Verb::FilletArc, &chain);
+        let filleted = picked(Step::Fillet { radius: 0.0007 }, Verb::FilletArc, &headed);
         assert!(
             matches!(filleted, Step::FilletArc { radius, .. } if radius == 0.0007),
             "{filleted:?}"
         );
         // A circle's radius is not a corner's.
-        let corner = picked(circle, Verb::Fillet, &chain);
+        let corner = picked(circle, Verb::Fillet, &headed);
         assert!(
             matches!(corner, Step::Fillet { radius } if radius != 0.005),
             "{corner:?}"
@@ -5937,7 +5973,7 @@ mod tests {
             (Verb::FilletArc, end),
             (Verb::ArcFillet, p(0.02, 0.01)),
         ] {
-            let now = picked(both, verb, &chain);
+            let now = picked(both, verb, at(verb));
             assert_eq!(said(&now), format!("{:?}", [Some(kept), None]), "{now:?}");
         }
         let now = picked(Step::LineTo(end), Verb::ArcFilletArc, &chain);
@@ -5955,6 +5991,31 @@ mod tests {
         )
         .expect("the form moved");
         assert_eq!(format!("{:?}", ends(&moded)), format!("{:?}", ends(&was)));
+    }
+
+    /// **The last leg is the last one drawn**, whatever has been declared or
+    /// bound since: a step that leaves the pen where it was draws none.
+    ///
+    /// Red where the step before the row is taken for the leg's.
+    #[test]
+    fn a_declaration_after_a_leg_keeps_the_legs_length() {
+        let tol = Tol::witness();
+        let chain = [
+            Step::At(Point2::new(0.0, 0.0)),
+            line_to(0.03, 0.0),
+            line_to(0.03, 0.002),
+        ];
+        let afters = [
+            &[][..],
+            &[Step::Tangent],
+            &[Step::Turn(1.0)],
+            &[Step::Toward { dx: 1.0, dy: 1.0 }],
+        ];
+        for after in afters {
+            let site = super::Site::of(&[&chain[..], after].concat(), &[], None, tol);
+            assert_eq!(site.last_leg, Some(0.002), "{after:?}");
+            assert_eq!(site.last_straight, Some(0.002), "{after:?}");
+        }
     }
 
     /// **A fresh arc's end is placed off what is drawn**, in every mode
@@ -7203,15 +7264,13 @@ mod tests {
         }
     }
 
-    /// **A last leg the close would run tangent to is kept, and no
-    /// close is drawn** ([`test_support::tangent_closes`]): straight on
-    /// from the last leg, the close is `.tangent()` and `line_to
-    /// Start`; continuing
-    /// the entry's first side, it is `line_to` the start declared
-    /// tangent; doing both, `.tangent()` before that. Unfinished, the chain is
-    /// merely open, a vertex per leg;
-    /// refused at an ill-typed step after it, the drawn tip is the last
-    /// leg's end.
+    /// **A last leg the close would run tangent to is kept, and no close is
+    /// drawn** ([`test_support::tangent_closes`]): straight on from the
+    /// last leg, the close is `.tangent()` and `line_to Start`; continuing
+    /// the entry's first side, it is `line_to` the start declared tangent;
+    /// doing both, `.tangent()` before that. Unfinished, the chain is
+    /// merely open, a vertex per leg; refused at an ill-typed step after
+    /// it, the drawn tip is the last leg's end.
     ///
     /// Red if a last leg is dropped, or the chain says a refusal it does
     /// not have.

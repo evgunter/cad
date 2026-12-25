@@ -2779,9 +2779,9 @@ fn corner_cw(filleted: bool) -> LoopProgram<Formula> {
 }
 
 /// A unit-high box whose bottom side is two legs, `1` then `2` long,
-/// with the second carrying on from the first by `tangent`, or turned off it by a
-/// director (`bent`): one bottom wall over a run, or two walls with a
-/// corner between them.
+/// with the second carrying on from the first by `tangent`, or turned off
+/// it by a director (`bent`): one bottom wall over a run, or two walls with
+/// a corner between them.
 fn stationed(bent: bool) -> LoopProgram<Formula> {
     let toward = |dx: f64, dy: f64| ProgramStep::Toward {
         dx: scl(dx),
@@ -2792,9 +2792,10 @@ fn stationed(bent: bool) -> LoopProgram<Formula> {
         toward(1.0, 0.0),
         ProgramStep::Line(len(1.0)),
     ];
-    steps.push(match bent {
-        true => toward(1.0, 0.2),
-        false => ProgramStep::Tangent,
+    steps.push(if bent {
+        toward(1.0, 0.2)
+    } else {
+        ProgramStep::Tangent
     });
     steps.extend([
         ProgramStep::Line(len(2.0)),
@@ -2819,8 +2820,8 @@ fn but_the_joint(old: &[StepId]) -> Vec<Option<StepId>> {
 /// **A reshaping that joins two walls into a run, or breaks a run in
 /// two, reports what it took, whole** (DM7): every piece stays drawn,
 /// so only the partition's runs and corners move. Breaking the
-/// bottom's run (a director for the `tangent` between its legs) takes the run's
-/// wall and rims; joining it (the `tangent` back) takes each leg's
+/// bottom's run (a director for the `tangent` between its legs) takes the
+/// run's wall and rims; joining it (the `tangent` back) takes each leg's
 /// own wall and rims, `Took::Run`, and the strut and cap vertices at
 /// the corner that became a station, `Took::Corner`. The struts a break
 /// adds and the corners either keeps are not reported. Through an

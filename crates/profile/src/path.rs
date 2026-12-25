@@ -26,11 +26,11 @@
 //! - **Directed** = `PartialPath<T, HasPos<F>, HasAng>` — the state
 //!   [`fillet`](PartialPath::fillet) and every DIRECTED leg consume.
 //!
-//! The OUTGOING angle is a binding slot, set at most once per side
-//! (a second director on a Directed tip is ill-typed); the INCOMING
-//! direction is never a slot — it is intrinsic data on a leg end,
-//! consultable by [`tangent`](PartialPath::tangent) /
-//! [`turn`](PartialPath::turn), the junction check and `lands_on_ray` (a directed straight leg's on-ray
+//! The OUTGOING angle is a binding slot, set at most once per side (a
+//! second director on a Directed tip is ill-typed); the INCOMING direction
+//! is never a slot — it is intrinsic data on a leg end, consultable by
+//! [`tangent`](PartialPath::tangent) / [`turn`](PartialPath::turn), the
+//! junction check and `lands_on_ray` (a directed straight leg's on-ray
 //! reading, PATHS-DESIGN §2c), settable by nothing.
 //!
 //! # Closure
@@ -91,13 +91,12 @@
 //! # Refusals
 //!
 //! Compile-time, from the lattice: double director; `fillet` and the
-//! DIRECTED legs from non-Directed tips, a leg end among them;
-//! `.tangent()` on a plain point; leading
-//! `.fillet`/`.tangent()`; use after close (closing verbs consume the
-//! path and return the loop). Typed runtime errors, from geometry —
-//! the lattice guarantees the authoring, never the geometry: see
-//! [`PathError`]. Never a panic (evaluation code is total; every
-//! decision goes through the reified-predicate funnel).
+//! DIRECTED legs from non-Directed tips, a leg end among them; `.tangent()`
+//! on a plain point; leading `.fillet`/`.tangent()`; use after close
+//! (closing verbs consume the path and return the loop). Typed runtime
+//! errors, from geometry — the lattice guarantees the authoring, never the
+//! geometry: see [`PathError`]. Never a panic (evaluation code is total;
+//! every decision goes through the reified-predicate funnel).
 //!
 //! The run-global tolerance (D4 ¶1's one ε per run) supplies ε_input
 //! for every junction classification, reached through the [`Tol`]
@@ -617,11 +616,11 @@ impl Start {
     ///
     /// **Every zero-turn joint is a tangent joint** (Ev, in-chat,
     /// 2026-09-02; D1), so there is nothing else to construct and no
-    /// sibling token. Every closing verb takes it — `line_to`,
-    /// `arc_onto`, `arc_to` in every mode that names its endpoint, and the closing `Center` and `Via` arrivals —
-    /// because what it classifies is the JOINT, not the shape of the
-    /// leg reaching it. The lowered loop constructs joint 0, which
-    /// validation verifies.
+    /// sibling token. Every closing verb takes it — `line_to`, `arc_onto`,
+    /// `arc_to` in every mode that names its endpoint, and the closing
+    /// `Center` and `Via` arrivals — because what it classifies is the
+    /// JOINT, not the shape of the leg reaching it. The lowered loop
+    /// constructs joint 0, which validation verifies.
     ///
     /// Where the leg's data fix its end direction, the kernel CHECKS
     /// the arriving direction against `Start`'s own direction, banded
@@ -3944,19 +3943,19 @@ pub struct Core<T: Real> {
     /// Where a step was recorded over one that left something it was
     /// due ([`Core::record`]): a disagreement every later door reports.
     skipped: Option<&'static str>,
-    /// **The run out of a fillet whose straight arrival continues past
-    /// its resolution, with nothing drawn since**: its fit, from the
-    /// fillet arc's end (the chain's head) to the point that resolved
-    /// it. Set by every [`ArrivalKind::Continues`] resolution — a binder
-    /// pair (`.at(p).angle(θ)`, `.at(p).toward(..)`), `line_to(p)`,
-    /// `line_to(Start)` — and cleared by every
-    /// emission ([`Core::set_leaving`]), so after the `line_to` family,
-    /// which draws its own leg at once, it never outlives the step. A
-    /// `Positive` fit means the head trails the point, so the next
-    /// segment leaves from the head and draws that run: a straight leg
-    /// runs on through the point, and a next fillet's run in is drawn
-    /// even where its own fit is `Zero`. An arc leg cannot leave from
-    /// here ([`order::arc_leg_leaves_no_bound_arrival`]).
+    /// **The run out of a fillet whose straight arrival continues past its
+    /// resolution, with nothing drawn since**: its fit, from the fillet
+    /// arc's end (the chain's head) to the point that resolved it. Set by
+    /// every [`ArrivalKind::Continues`] resolution — a binder pair
+    /// (`.at(p).angle(θ)`, `.at(p).toward(..)`), `line_to(p)`,
+    /// `line_to(Start)` — and cleared by every emission
+    /// ([`Core::set_leaving`]), so after the `line_to` family, which draws
+    /// its own leg at once, it never outlives the step. A `Positive` fit
+    /// means the head trails the point, so the next segment leaves from the
+    /// head and draws that run: a straight leg runs on through the point,
+    /// and a next fillet's run in is drawn even where its own fit is
+    /// `Zero`. An arc leg cannot leave from here
+    /// ([`order::arc_leg_leaves_no_bound_arrival`]).
     bound_run_out: Option<Sign>,
     /// A junction whose departure is bound and whose departing leg is
     /// not stored yet: its turn is read when that leg is, at the
@@ -5211,15 +5210,15 @@ fn leg_arm<T: Real>(carrier: Option<ArcData<T>>, chord: T) -> T {
 /// leg is drawn along `ang`, so it records `ang` as its director.
 ///
 /// `end` is `at + û·len` for `line(len)`, and the AUTHORED target for
-/// `line_to`. Landing the authored point rather than its projection onto the ray
-/// is what §4 item 3 asks for (every authored point lies on the final
-/// path, authored once), and it is what makes the closer close: `Start`
-/// as the target reaches the entry vertex exactly, not to within a
-/// band. The RAY is still what the tip carries out, because the ray is
-/// the carrier the declaration names. The difference between the leg
-/// and the line is the two vertices' accepted misses, one at each end and
-/// possibly on opposite sides of it, so at most `2ε` across the leg, each
-/// bounded by the check that let its target through.
+/// `line_to`. Landing the authored point rather than its projection onto
+/// the ray is what §4 item 3 asks for (every authored point lies on the
+/// final path, authored once), and it is what makes the closer close:
+/// `Start` as the target reaches the entry vertex exactly, not to within a
+/// band. The RAY is still what the tip carries out, because the ray is the
+/// carrier the declaration names. The difference between the leg and the
+/// line is the two vertices' accepted misses, one at each end and possibly
+/// on opposite sides of it, so at most `2ε` across the leg, each bounded by
+/// the check that let its target through.
 ///
 /// **That bound is PER RUN, because the line does not move.** The
 /// vertex sits up to one accepted miss off the declared line, so the end

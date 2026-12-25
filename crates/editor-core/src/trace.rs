@@ -199,7 +199,7 @@ impl core::fmt::Display for TraceStepFault {
             }
             TraceStepFault::NoHeading => {
                 f.write_str("the piece has no heading to run along")?;
-                "bind a heading before `line_to`, `.tangent()` to run on off a piece's end"
+                "bind a heading before `line_to`, or `.tangent()` to run on off a piece's end"
             }
             TraceStepFault::NotARun => {
                 f.write_str("this verb does not run along a heading to a point it finds")?;

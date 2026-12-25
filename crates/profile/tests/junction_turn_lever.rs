@@ -306,12 +306,74 @@ fn an_arcs_arm_is_its_radius_when_the_radius_is_the_shorter() {
     half_turn(2000.0 * eps).expect("the grown radius builds");
 }
 
-/// A genuinely smooth joint on metre-long legs is refused the same way,
-/// and its recourse fits it: the declaration it offers is the one the
-/// joint takes, and followed, it builds.
+/// **A near-zero turn is refused with a recourse of which every part
+/// builds**, on a straight leg and on an arc, zero at tolerance and in
+/// band. The in-band row is the one that a target checked against the ray
+/// would refuse again: 1e-9 rad after a leg of 2 m, on a leg of 5 m, puts
+/// the end 5e-9 off the line.
 #[test]
 fn a_near_zero_turn_on_a_long_leg_is_refused_with_a_recourse_that_fits() {
     let tol = Tol::witness();
+    for (first, second, k, in_band) in [(1.0, 1.0, 0.1, false), (2.0, 5.0, 1.0, true)] {
+        let phi: f64 = k * tol.eps();
+        let (c, s) = (phi.cos(), phi.sin());
+        let after = |first: f64| {
+            Open.at(Point2::new(0.0, 0.0))
+                .line_to(Point2::new(first, 0.0), tol)
+                .expect("a leg east")
+        };
+        let leg = after(first);
+        let target = |first: f64, second: f64| Point2::new(first + second * c, second * s);
+        // A quarter turn left of radius `second`, leaving at `phi`.
+        let centre = Point2::new(first - second * s, second * c);
+        let arc_end = Point2::new(first + second * (c - s), second * (s + c));
+        let arc = Center {
+            c: centre,
+            winding: ArcSweep::Ccw,
+            p: arc_end,
+        };
+        for (spelling, outcome) in [
+            ("toward", leg.clone().toward(c, s, tol).map(|_| ())),
+            (
+                "line_to",
+                leg.clone().line_to(target(first, second), tol).map(|_| ()),
+            ),
+            ("arc_to", leg.clone().arc_to(arc, tol).map(|_| ())),
+        ] {
+            let err = outcome.expect_err(spelling);
+            match &err {
+                PathError::Escalated { gate, .. } if in_band => {
+                    assert_eq!(*gate, Gate::PathJunctionTurn, "{spelling}");
+                }
+                PathError::JunctionTurnWithinTolerance { .. } if !in_band => {}
+                _ => panic!("{spelling} at {phi:e}: {err:?}"),
+            }
+            let shown = err.to_string();
+            for offered in [
+                "lengthen the shorter leg",
+                "declare .tangent() in place of the director",
+                ".tangent().line(len)",
+                ".tangent().arc_to(End { p })",
+            ] {
+                assert!(
+                    shown.contains(offered),
+                    "{spelling}: {offered:?} in {shown}"
+                );
+            }
+        }
+        // Each part, followed: the declaration for a director, a straight
+        // leg by its length and an arc by its end.
+        let declared = leg.clone().tangent();
+        declared.line(second, tol).expect("the straight leg");
+        leg.tangent()
+            .arc_to(End { p: arc_end }, tol)
+            .expect("the arc by its end");
+        // The same angle, taken for real, on legs long enough to say it.
+        let long = 1e3 / k;
+        after(long)
+            .line_to(target(long, long), tol)
+            .expect("the longer legs turn");
+    }
     let sin_turn = 0.1 * tol.eps();
     let leg = Open
         .at(Point2::new(0.0, 0.0))

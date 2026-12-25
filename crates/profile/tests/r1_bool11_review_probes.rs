@@ -6,9 +6,8 @@ use geom_core::{Point2, Tol};
 use profile::{Open, PathError, Profile, SketchPlane, Start};
 
 /// Author `line(1)` from the origin along +x, then
-/// `.tangent().line_to((2, dy))`.
-/// `at = (1,0)`, `û = (1,0)`, so `across == dy` EXACTLY (perp_dot of a
-/// unit +x ray with `(1, dy)`), which is what makes ulp probing sound.
+/// `.tangent().line_to((2, dy))`. `at = (1,0)`, `û = (1,0)`, so `across == dy` EXACTLY (perp_dot of
+/// a unit +x ray with `(1, dy)`), which is what makes ulp probing sound.
 fn attempt(dy: f64) -> Result<(), PathError<f64>> {
     let t = Tol::witness();
     Open.at(Point2::new(0.0, 0.0))

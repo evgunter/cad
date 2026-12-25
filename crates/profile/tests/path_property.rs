@@ -2056,7 +2056,7 @@ fn authored_collinear_target_refuses_naming_the_structural_spelling() {
     assert!(matches!(err, PathError::JunctionTurnWithinTolerance { .. }));
     let text = err.to_string();
     assert!(
-        text.contains(".tangent().line_to(p)"),
+        text.contains(".tangent().line(len)"),
         "the tangent refusal must name the straight continuation: {text}"
     );
     assert!(

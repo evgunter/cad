@@ -55,10 +55,10 @@ fn straight(len: f64, r: f64, x_arr: f64) -> Result<ClosedLoop<f64>, PathError<f
 }
 
 /// **A run below the band is no run.** `line(2).tangent().fillet(0.5)`
-/// arriving at x = 2.5 + d leaves a run of d: for |d| up to 0.99ε, either side (the
-/// margin carries the setback's rounding, so d = ε itself reads just
-/// past ε), it is a Zero fit, the arc springs off the leg's end (2, 0), and the loop holds
-/// four vertices and validates.
+/// arriving at x = 2.5 + d leaves a run of d: for |d| up to 0.99ε, either
+/// side (the margin carries the setback's rounding, so d = ε itself reads
+/// just past ε), it is a Zero fit, the arc springs off the leg's end
+/// (2, 0), and the loop holds four vertices and validates.
 #[test]
 fn a_run_below_the_band_is_a_zero_fit() {
     for d in [0.0, -1e-6, 1e-6, 1e-3, 0.1, 0.5, 0.9, 0.99, -0.5, -0.99].map(|k| k * eps()) {
@@ -277,12 +277,13 @@ fn k() -> f64 {
 /// Pinned red on
 /// `work/profile/a-fillet-run-just-past-the-band-builds-and-then-escalates-a-span.md`:
 /// at d = 1.05·Kε the fit decides the run Positive and builds it, and
-/// validation's `profile::Gate::ArcSpan` on the leg and the fillet arc, which meet
-/// across that short run, escalates, at every ε row. The arc-tip extension's window moves with the row: at
-/// `rf = 1 − 14ε` it stops on `profile::Gate::LineSpan` at 1e-6 and on
-/// `profile::Gate::CarrierLineCircle` at 1e-12 (on main), and validates at 1e-9 and
-/// at the least ε (1.37e-12), where the
-/// fillet's straight leg runs along its authored direction.
+/// validation's `profile::Gate::ArcSpan` on the leg and the fillet arc,
+/// which meet across that short run, escalates, at every ε row. The arc-tip
+/// extension's window moves with the row: at `rf = 1 − 14ε` it stops on
+/// `profile::Gate::LineSpan` at 1e-6 and on
+/// `profile::Gate::CarrierLineCircle` at 1e-12 (on main), and validates at
+/// 1e-9 and at the least ε (1.37e-12), where the fillet's straight leg runs
+/// along its authored direction.
 #[test]
 fn a_run_just_past_the_band_builds_and_then_escalates_a_span() {
     let what = "d = 1.05Kε";

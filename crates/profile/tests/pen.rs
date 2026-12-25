@@ -1,7 +1,6 @@
-//! **Where a prefix leaves the pen** ([`profile::path::program::pen`]): the tip's
-//! position and the way it heads, read off the
-//! replay driver — what a document step reading a face's trace runs
-//! from (`editor_core::trace`).
+//! **Where a prefix leaves the pen** ([`profile::path::program::pen`]): the
+//! tip's position and the way it heads, read off the replay driver — what a
+//! document step reading a face's trace runs from (`editor_core::trace`).
 #![allow(clippy::expect_used, clippy::float_cmp)]
 
 use geom_core::{Point2, Tol};
