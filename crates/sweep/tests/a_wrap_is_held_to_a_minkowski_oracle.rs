@@ -397,13 +397,15 @@ fn a_big_arc_tells_two_short_sides_apart_by_its_bulge() {
         // the angle from their mean.
         let short = 0.5 * (r * eps / (8.0 * q)).sqrt();
         let theta = 0.5 * eps / short;
-        let (a, b) = (leaning(short, 0.0, 0.0), leaning(short, theta, 0.05));
+        // The other sides lean far enough to be apart by this short length
+        // at every tolerance.
+        let (a, b) = (leaning(short, 0.0, 0.0), leaning(short, theta, 0.5));
         let got: Vec<String> = [[&a, &b, &disc], [&b, &a, &disc], [&disc, &a, &b]]
             .iter()
             .map(|order| match walls(order) {
                 Ok(_) => "built".to_owned(),
                 Err(SkinError::Match(MatchError::FacingUndecided { source, .. })) => {
-                    format!("refused, undecided {}", source.is_some())
+                    format!("refused by {:?}", source.map(|s| s.predicate))
                 }
                 Err(e) => format!("{e:?}"),
             })
@@ -412,8 +414,11 @@ fn a_big_arc_tells_two_short_sides_apart_by_its_bulge() {
         got[0].clone()
     };
     assert_eq!(refusal(0.3), "built");
-    assert_eq!(refusal(3.0), "refused, undecided true");
-    assert_eq!(refusal(40.0), "refused, undecided false");
+    assert_eq!(
+        refusal(3.0),
+        r#"refused by Some(Some("sweep::WrapRead::Bulge"))"#
+    );
+    assert_eq!(refusal(40.0), "refused by None");
 }
 
 /// **A long side is not turned by a short one that faces as it does**: the
