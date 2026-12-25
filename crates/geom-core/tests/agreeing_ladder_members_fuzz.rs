@@ -7,6 +7,8 @@
 //! leaf certifies on (an answer, no escalation, and the record of its middle
 //! member) holds no member that answers otherwise or refuses.
 
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
 use geom_core::k_stats::{
     Answered, AttemptEnd, Bracket, CandidateRead, Ended, MarkItem, Recorded, Unanswered, ask,
     read_in_turn_with,
