@@ -424,6 +424,14 @@ pub enum ChartRegionError {
         /// The face.
         face: FaceKey,
     },
+    /// On a closed surface, where both sides of a loop are regions, the
+    /// area a face's outer loop bounds in the chart does not show which way
+    /// the loop runs, so nor whether the face is the sliver inside it or all
+    /// but that sliver. In band: a tighter ε may show it.
+    DegenerateLoop {
+        /// The face.
+        face: FaceKey,
+    },
     /// A face is the rest of a closed surface, round what its outer loop
     /// bounds in the chart: the loop runs against the face's
     /// sense, so its polygon is what the face leaves out. A limit: no
@@ -568,6 +576,7 @@ impl ray_walk::AttemptRefusal for ChartRegionError {
             | Self::TouchingBoundary
             | Self::PeriodFold
             | Self::SenseInverted { .. }
+            | Self::DegenerateLoop { .. }
             | Self::TrimOffFace { .. }
             | Self::ChartDivergence { .. }
             | Self::NonPlanarTrim { .. }
@@ -597,8 +606,8 @@ impl ChartRegionError {
     ///   decide it): [`Self::RayExhausted`] (every ray grazed),
     ///   [`Self::TouchingBoundary`] (no area certified at this ε),
     ///   [`Self::PeriodFold`] (a gap decided on a half-period mark, the
-    ///   branches astride it disagreeing), [`Self::DegenerateLoop`] (an
-    ///   orientation the band decides zero) and [`Self::TrimOffFace`]
+    ///   branches astride it disagreeing), [`Self::DegenerateLoop`] (a
+    ///   turn within what a movement by ε can turn over) and [`Self::TrimOffFace`]
     ///   where its read is at a pose (a band-decided zero).
     /// - A limit (row 2: a reading not built, or a bound on the work):
     ///   [`Self::ChartDivergence`], [`Self::NonPlanarTrim`],
@@ -626,7 +635,10 @@ impl ChartRegionError {
         use geom_core::ladder::{Aborts, Refusal};
         match self {
             Self::Escalated(diag) => Ok(Refusal::Margin(*diag)),
-            Self::RayExhausted | Self::TouchingBoundary | Self::PeriodFold => Ok(Refusal::InBand),
+            Self::RayExhausted
+            | Self::TouchingBoundary
+            | Self::PeriodFold
+            | Self::DegenerateLoop { .. } => Ok(Refusal::InBand),
             // A plane trim's incidence read, by its class.
             Self::TrimOffFace { read, .. } => match read {
                 geom_brep::IncidenceRead::Undecided(diag) => Ok(Refusal::Margin(*diag)),
@@ -770,6 +782,13 @@ impl ChartRegionError {
                  chart segment(s), too few to bound a polygon the area test reads. Repair \
                  the loop so its chart image is three or more straight segments, or \
                  drop its rows for the finish to derive again"
+            ),
+            Self::DegenerateLoop { face } => write!(
+                f,
+                "chart-region: the outer loop of face {face} has no definite chart \
+                 orientation (degenerate polygon at this ε). Repair the loop so its \
+                 chart image encloses area — collapsed or collinear runs are the \
+                 usual cause — or drop its rows for the finish to derive again"
             ),
             Self::SenseInverted { face } => write!(
                 f,
@@ -3638,15 +3657,16 @@ impl<T: Decide + Bounds> ScaledFace<T> {
     ///
     /// **Not so on a closed surface**, where both sides of a loop are regions:
     /// the face whose loop runs against its sense is the rest
-    /// ([`ChartRegionError::RestOfSurface`]), and is sound. A loop whose turn
-    /// does not decide there may be a sliver's or all but a sliver's, so it
+    /// ([`ChartRegionError::RestOfSurface`]), and is sound. A loop whose area
+    /// shows no order there may be a sliver's or all but a sliver's, so it
     /// refuses too: read on, the second would be called apart from a face
     /// that lies in it.
     ///
     /// # Errors
     ///
     /// [`ChartRegionError::SenseInverted`], and on a closed surface
-    /// [`ChartRegionError::RestOfSurface`].
+    /// [`ChartRegionError::RestOfSurface`], [`ChartRegionError::DegenerateLoop`]
+    /// and the turn's own escalation.
     #[expect(
         clippy::disallowed_methods,
         reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: an area that shows no order leaves the walk to refuse on the pair's own area, and the escalation is that one's"
@@ -3671,16 +3691,20 @@ impl<T: Decide + Bounds> ScaledFace<T> {
         let (turn, recording) = geom_core::k_stats::detached(|| {
             crate::loop_winding::turn::turn_of_polygon(outer_2a, outer_p, band)
         });
-        if turn.is_ok() {
+        if turn.is_ok() || closed_surface {
             geom_core::k_stats::splice(recording);
         } else {
             geom_core::k_stats::splice_superseded(recording);
         }
         let ccw = match turn {
-            // Not settled: the turn that does not decide has no refusal that
-            // says so (the unit's row, "What is not").
-            Ok(Some(NonzeroSign::Negative) | None) | Err(_) if closed_surface => {
+            Ok(Some(NonzeroSign::Negative)) if closed_surface => {
                 return Err(ChartRegionError::RestOfSurface { face });
+            }
+            Ok(None) if closed_surface => {
+                return Err(ChartRegionError::DegenerateLoop { face });
+            }
+            Err(diag) if closed_surface => {
+                return Err(ChartRegionError::Escalated(diag));
             }
             Ok(Some(NonzeroSign::Negative)) => {
                 return Err(ChartRegionError::SenseInverted { face });
@@ -4853,6 +4877,9 @@ mod tests {
             ChartRegionErrorKind::PeriodFold => ChartRegionError::PeriodFold,
             ChartRegionErrorKind::CarrierTilt => ChartRegionError::CarrierTilt,
             ChartRegionErrorKind::TouchingBoundary => ChartRegionError::TouchingBoundary,
+            ChartRegionErrorKind::DegenerateLoop => ChartRegionError::DegenerateLoop {
+                face: FaceKey::default(),
+            },
             ChartRegionErrorKind::SenseInverted => ChartRegionError::SenseInverted {
                 face: FaceKey::default(),
             },
@@ -4911,6 +4938,7 @@ mod tests {
                 ChartRegionErrorKind::RayExhausted
                 | ChartRegionErrorKind::TouchingBoundary
                 | ChartRegionErrorKind::PeriodFold
+                | ChartRegionErrorKind::DegenerateLoop
                 | ChartRegionErrorKind::TrimOffFace => Ok(Refusal::InBand),
                 ChartRegionErrorKind::ChartDivergence
                 | ChartRegionErrorKind::NonPlanarTrim

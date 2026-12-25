@@ -488,7 +488,8 @@ findings gained this one, three of them slow.
 
 ## A chart region is ordered by its face's sense (2026-12-25)
 
-Unit 5. `ChartRegionRead::Orientation` and `DegenerateLoop` are gone.
+Unit 5. `ChartRegionRead::Orientation` is gone, and `DegenerateLoop` is a
+closed surface's alone.
 `ScaledFace::build` (`crates/topo/src/chart_region.rs`) turns an outline by
 the face's sense, which for the second of two planes is told by how Door 1
 read the two to face each other (`CarrierPremise` holds it). The area checks
@@ -525,23 +526,20 @@ brief is `briefs/chart-regions-are-ordered-by-the-faces-sense.md` on
 - `ChartRegionRead::Area` and `CylinderBandArea` do not change, and no refusal
   becomes a claimed `Empty`.
 
-**Built.** `SenseInverted` in place of `DegenerateLoop`;
+**Built.** `SenseInverted`; `DegenerateLoop` on a closed surface alone;
 `ChartRegionRead::Orientation` gone; `turn_of_polygon`
-(`loop_winding/turn.rs`); `Facing`; `FaceUv.sense`; five rows in
+(`loop_winding/turn.rs`); `Facing`; `FaceUv.sense`; six rows in
 `crates/topo/src/chart_region_order_rows.rs`; the fixtures whose senses were
 wrong; the docs.
 
-**Open: one choice.** On a closed surface a turn that does not decide may be a
-sliver's or all but a sliver's. Read on, the second could be called `Empty`
-against a face that lies in it, so it has to refuse. The branch refuses
-`RestOfSurface` for now, whose sentence says that the face *is* the rest, which
-is not known there. It wants a refusal that says that the turn is undecided:
-main's `DegenerateLoop`, kept for this one case, says it. A row goes with it (a
-strip a few ε wide on a torus, under both senses).
+- On a closed surface a turn that does not decide may be a sliver's or all but
+  a sliver's. Read on, the second could be called `Empty` against a face that
+  lies in it, so it refuses: `DegenerateLoop`, kept from main for this one
+  case. On an open surface nothing asks it.
 
 **Not done.**
 
-- The five rows, the mutants and the suites on the merged branch.
+- The six rows, the mutants and the suites on the merged branch.
 - The census's verdicts over the fast suites of `topo`, `sweep` and
   `editor-core`, before and after, at ε 1e-9 and 1e-6, each mover named.
 - The table of doors (door, what has held the sense by then, what a wrong

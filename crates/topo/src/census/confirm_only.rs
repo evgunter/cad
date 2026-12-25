@@ -256,6 +256,7 @@ fn reading(finding: &ValidationError) -> Reading {
                 | Region::LoopWinds { .. }
                 | Region::RestOfSurface { .. }
                 | Region::PeriodFold
+                | Region::DegenerateLoop { .. }
                 // A face with no outline is a skeleton, not a body at
                 // rest: nothing a record can stand on.
                 | Region::NoOutline(_)

@@ -507,6 +507,7 @@ fn verdict_class(r: Result<ChartOverlap, ChartRegionError>) -> String {
                 ChartRegionError::PeriodFold => "PeriodFold",
                 ChartRegionError::CarrierTilt => "CarrierTilt",
                 ChartRegionError::TouchingBoundary => "TouchingBoundary",
+                ChartRegionError::DegenerateLoop { .. } => "DegenerateLoop",
                 ChartRegionError::SenseInverted { .. } => "SenseInverted",
                 ChartRegionError::ShortLoop { .. } => "ShortLoop",
                 ChartRegionError::NoOutline(_) => "NoOutline",

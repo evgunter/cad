@@ -2431,6 +2431,7 @@ impl CensusEscalation {
                     | Region::CarrierTilt
                     | Region::TouchingBoundary
                     | Region::SenseInverted { .. }
+                    | Region::DegenerateLoop { .. }
                     | Region::NoOutline(_)
                     | Region::ShortLoop { .. }
                     | Region::RayExhausted

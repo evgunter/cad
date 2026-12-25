@@ -181,7 +181,7 @@ fn an_outline_whose_area_shows_no_order_certifies_no_area() {
             sense,
             ..super::tests::uv(outer, Vec::new())
         };
-        ScaledFace::build(FaceKey::default(), &uv, metre(), band()).unwrap()
+        ScaledFace::build(FaceKey::default(), &uv, metre(), false, band()).unwrap()
     };
     let block = face(rect((0.0, 1.0), (0.0, 1.0)), FaceSense::ALONG);
     assert!(block.ccw);
@@ -205,6 +205,46 @@ fn an_outline_whose_area_shows_no_order_certifies_no_area() {
                 }
             }
         }
+    }
+}
+
+/// **On a closed surface an outline is told from the rest round it, or
+/// refused**: both sides of it are regions, so a strip whose area shows no
+/// order may be the sliver or all but the sliver, under either sense. Red
+/// where it goes on, as it does on an open surface, or is called the rest.
+#[test]
+fn on_a_closed_surface_an_outline_that_shows_no_order_is_refused() {
+    let face = FaceKey::default();
+    let build = |corners: Vec<(f64, f64)>, sense, closed| {
+        let outer = corners
+            .into_iter()
+            .map(|(x, y)| Point2::new(x, y))
+            .collect();
+        let uv = super::FaceUv {
+            sense,
+            ..super::tests::uv(outer, Vec::new())
+        };
+        let metre = || InfSpeed::new(1.0);
+        ScaledFace::build(face, &uv, (metre(), metre()), closed, band()).map(|built| built.ccw)
+    };
+    for sense in [FaceSense::ALONG, FaceSense::AGAINST] {
+        for height in [1.0, 3.0] {
+            let strip = |closed| build(sliver(height * band().zero(), (0.0, 0.0)), sense, closed);
+            assert_eq!(strip(false), Ok(false), "{height} ε, {sense:?}");
+            assert_eq!(
+                strip(true),
+                Err(ChartRegionError::DegenerateLoop { face }),
+                "{height} ε, {sense:?}"
+            );
+        }
+    }
+    let block = |sense, closed| build(rect((0.0, 1.0), (0.0, 1.0)), sense, closed);
+    for (closed, against) in [
+        (true, ChartRegionError::RestOfSurface { face }),
+        (false, ChartRegionError::SenseInverted { face }),
+    ] {
+        assert_eq!(block(FaceSense::ALONG, closed), Ok(true));
+        assert_eq!(block(FaceSense::AGAINST, closed), Err(against));
     }
 }
 
