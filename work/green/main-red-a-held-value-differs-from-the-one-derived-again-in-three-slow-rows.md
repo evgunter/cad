@@ -52,6 +52,21 @@ derived one agree, and the three rows are green.
   `band_open_mixed_chain_shapes::a_curved_mate_with_a_ring_below_the_strip_blends`.
   That PR touches no held value. Not run on main itself.
 
+## Seven viewer rows, and not one, and main has them (2026-12-25, SMOOTH)
+
+Run locally at main's `7a17dacb64a` with `--features app`, in the worker thread
+`viewer-door`, at the same line:
+
+- `drive::pattern_member_pick::a_row_of_holes_is_no_part_in_pieces`
+- `keyboard_menu::driven::an_offer_taken_by_a_key_leads_to_the_commit`
+- `open_on_selection::driven::a_boss_is_joined_to_the_plate_it_stands_on_without_picking_either`
+- `open_on_selection::driven::the_strip_waits_for_the_pointer_to_leave_before_it_pans`
+- `open_on_selection_review::driven::review_a_pan_by_hand_outlives_the_pan_that_waited`
+- `open_on_selection_review::driven::review_an_open_tool_joins_a_boss_by_the_keyboard`
+- `open_on_selection_review::driven::review_the_strip_around_the_selection_waits_for_the_pointer_too`
+
+The whole viewer suite, run on `smooth/recourses`, found no other.
+
 ## More sightings (2026-12-25)
 
 Two `editor-core` slow rows take the same panic in PR 11067's gate:
