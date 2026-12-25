@@ -126,10 +126,42 @@ pub fn cone_elevation<T: Real>(
     let (h, w) = axial_radial(p, apex, axis.get());
     let s = match nappe {
         None => h.abs(),
-        Some(crate::Nappe::Opening) => h,
-        Some(crate::Nappe::Mirror) => T::zero() - h,
+        Some(nappe) => nappe.turn(h),
     };
     cone_offset(w.norm(), s, s_a, c_a)
+}
+
+/// **The gradient of [`cone_elevation`] at a point, unit off the axis**:
+/// `ŵ cos α − â s′ sin α`, with `ŵ` the point's direction off the axis and
+/// `s′` the sign `s` takes the height at:
+///
+/// - `None` — the nearer nappe's, by the sign of the point's own height.
+///   This is [`implicit_gradient`]'s cone arm. A point within the band of
+///   the apex plane may stand on either side of it, and the two nappes'
+///   gradients there are `2α` apart.
+/// - `Some(nappe)` — that nappe's, wherever the point stands: the normal
+///   of a face known to lie on it.
+///
+/// Poison on the axis (`0/0`), including the apex, where no tangent plane
+/// exists.
+pub fn cone_gradient<T: Real>(
+    axis: geom::Line<T>,
+    half_angle: T,
+    nappe: Option<crate::Nappe>,
+    p: Point3<T>,
+) -> Vec3<T> {
+    let geom::Line {
+        origin: apex,
+        dir: axis,
+    } = axis;
+    let (s_a, c_a) = half_angle.sin_cos();
+    let (h, w) = axial_radial(p, apex, axis.get());
+    let rise = match nappe {
+        // copysign-mint: asked — the nearer nappe's gradient, the sign of the axial offset h
+        None => s_a.copysign(h),
+        Some(nappe) => nappe.turn(s_a),
+    };
+    w.normalize() * c_a - axis.get() * rise
 }
 
 /// The cone residual itself, from a point's distance `rho` from the axis
@@ -233,16 +265,7 @@ pub fn implicit_gradient<T: Real>(s: &Surface<T>, p: Point3<T>) -> Vec3<T> {
         }
         Surface::Cone {
             frame, half_angle, ..
-        } => {
-            let (apex, axis) = (frame.origin(), frame.axis());
-            let (s_a, c_a) = half_angle.sin_cos();
-            let (h, w) = axial_radial(p, apex, axis);
-            // w/ρ poisons on the axis (0/0) — including the apex, where
-            // no tangent plane exists (honest, per the module docs).
-            let w_hat = w.normalize();
-            // copysign-mint: asked — the cone gradient's nappe, the sign of the axial offset h
-            w_hat * c_a - axis * s_a.copysign(h)
-        }
+        } => cone_gradient(frame.axis_line(), half_angle.get(), None, p),
         Surface::Torus { frame, .. } | Surface::Spindle { frame, .. } => {
             let (major_radius, minor_radius) = s.revolved_radii();
             let (center, axis) = (frame.origin(), frame.axis());
