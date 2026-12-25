@@ -632,3 +632,8 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 2026-12-25, 18:52Z
 
 - **SCALAR's two notes are taken up** and their rows claimed here, on main, before the work. The held-reading check panics at `Sym` where a section's witness is a place, whose name is minted again (P1, a test build alone). And PR 10503 moved the revalue pins of `boss_union`, for the better: they are taken again at main's tip. Both go to the lane of the check, after the one-sided door's freeze.
+
+2026-12-25, 19:17Z
+
+- **PR 11030** at 342e06b371: hosted run green. Its slow Boolean row was slow by the check on held readings: with PR 11182 its six operations take 26 s together. Topo's slow composite and spline-section rows are the last condition.
+- **PR 11053** at d91aca733bb: every test passes but the three torus counts of main; one row lies on the time bar (0.254 s against 0.25 s), and the lane mends it. Its own suites and drives are still out.
