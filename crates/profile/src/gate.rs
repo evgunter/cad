@@ -272,6 +272,10 @@ gates! {
     SegmentDirectionSign => Lever(COINCIDENCE_RECOURSE), "whether the quantity that signs a direction is positive or negative";
     /// How far apart two straight segments' projections lie along the first one's line.
     SegmentGap => Sized(COINCIDENCE_RECOURSE), "whether two straight segments lie apart along one of them";
+    /// The question a pair of segments is asked: Negative clear of each other but at a corner they share, Positive meeting at a point, Zero along a length.
+    SegmentsMeet => Lever(COINCIDENCE_RECOURSE), "whether two segments meet anywhere but at a corner they share";
+    /// How two segments that meet at a point meet there: Positive crossing, Zero tangent, Negative at an end of one.
+    SegmentsMeetHow => Lever(COINCIDENCE_RECOURSE), "whether two segments cross, touch along a tangent, or meet at an end";
     /// A segment's bow: its quarter-angle tangent, levered by its length.
     SegmentStraightness => Lever(COINCIDENCE_RECOURSE), "whether a segment is straight or an arc";
     /// A segment's length.

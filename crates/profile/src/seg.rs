@@ -28,7 +28,7 @@
 //! `work/ovoid/profile-validation-reads-an-ellipse-arcs-pairs-on-the-planar-reader.md`).
 
 use crate::gate::{Escalation, Gate, check_unlogged};
-use geom_core::k_stats::{decide, decide_reported, straddle};
+use geom_core::k_stats::{Wanting, decide, decide_reported, one_sided, straddle};
 use geom_core::ladder::{Answering, Climb, Refusal, Rung, climb};
 use geom_core::one_line::{OnOneLine, on_one_line_2d};
 use geom_core::period::{Bounded, Exact, Extent, Period, TurnRate, TurnRows};
@@ -2452,18 +2452,68 @@ fn on_one_line_charged<T: Decide>(host: &Seg<T>, other: &Seg<T>) -> (OnOneLine<T
     (along, noise)
 }
 
+/// **What a pair's screen found**: whether it shows the two segments
+/// clear of each other, and what it left undecided where it does not.
+///
+/// Not shown, the pair takes its general reading, which holds whichever
+/// way the screen would have gone, so a screen leaves nothing on the
+/// record. A refusal of the pair rests on it too ([`Self::before`]): a
+/// smaller box may show the pair clear.
+struct Screen {
+    clear: bool,
+    unshown: Wanting,
+}
+
+impl Screen {
+    /// A screen of several readings, `clear` its answer.
+    fn of(clear: impl FnOnce() -> bool) -> Self {
+        let (clear, unshown) = Wanting::reading(
+            "not shown clear, the pair's general reading holds either way",
+            clear,
+        );
+        Self { clear, unshown }
+    }
+
+    /// The pair's outcome: no contact where the screen shows it clear,
+    /// `general`'s otherwise.
+    fn before<T: Real>(
+        self,
+        general: impl FnOnce() -> Result<PairOutcome<T>, Escalation>,
+    ) -> Result<PairOutcome<T>, Escalation> {
+        if self.clear {
+            return Ok(PairOutcome::Contacts(Vec::new()));
+        }
+        general().inspect_err(|_| {
+            let _ = self.unshown.rests();
+        })
+    }
+}
+
 /// Whether two straight segments' projections lie apart past the band
 /// on either one's axis (the **`Gate::SegmentGap`** predicate, [`line_line`]):
 /// on `s1`'s axis first, then on `s2`'s where `s1`'s did not decide.
 /// Either axis apart holds every pair of points apart, so the reading is
 /// the pair's, whichever segment is named first, as check 9's
 /// (`topo::validate`'s `gaps_apart`) is.
-fn gaps_apart<T: Decide>(s1: &Seg<T>, s2: &Seg<T>, band: Band) -> bool {
-    let apart = |a: &Seg<T>, b: &Seg<T>| {
+///
+/// It is a [`Screen`]. Two spans that end level read a gap of zero
+/// however far apart they lie across the axis, and one that slides past
+/// the other's end turns the gap's sign while the two stay clear.
+fn gaps_apart<T: Decide>(s1: &Seg<T>, s2: &Seg<T>, band: Band) -> Screen {
+    let mut unshown = Wanting::default();
+    let mut apart = |a: &Seg<T>, b: &Seg<T>| {
         let (along, noise) = on_one_line_charged(a, b);
-        decide(Gate::SegmentGap, Margin::of(along.apart() - noise), band) == Ok(Sign::Positive)
+        let read = one_sided(
+            Gate::SegmentGap,
+            Margin::of(along.apart() - noise),
+            band,
+            "not shown apart, the pair's sides are read, which hold either way",
+        );
+        unshown.note(&read);
+        read.shows_positive()
     };
-    apart(s1, s2) || apart(s2, s1)
+    let clear = apart(s1, s2) || apart(s2, s1);
+    Screen { clear, unshown }
 }
 
 /// Whether two straight segments that share a stored vertex, an end of
@@ -2601,9 +2651,19 @@ fn line_line<T: Decide>(
     shared: Option<SharedEnds>,
     band: Band,
 ) -> Result<PairOutcome<T>, Escalation> {
-    if shared.is_none() && gaps_apart(s1, s2, band) {
-        return Ok(PairOutcome::Contacts(Vec::new()));
+    if shared.is_none() {
+        return gaps_apart(s1, s2, band).before(|| line_sides(s1, s2, None, band));
     }
+    line_sides(s1, s2, shared, band)
+}
+
+/// [`line_line`], past its gap: read by the four sides.
+fn line_sides<T: Decide>(
+    s1: &Seg<T>,
+    s2: &Seg<T>,
+    shared: Option<SharedEnds>,
+    band: Band,
+) -> Result<PairOutcome<T>, Escalation> {
     use PairEnd::{FirstEnd, FirstStart, SecondEnd, SecondStart};
     let is_shared = |end: PairEnd| shared.is_some_and(|ends| ends.holds(end));
     let side = |end: PairEnd| {
@@ -2614,8 +2674,17 @@ fn line_line<T: Decide>(
         }
     };
     let shared_point = shared.map(|ends| ends.point(s1));
-    let on_1 = [side(SecondStart), side(SecondEnd)];
-    let on_2 = [side(FirstStart), side(FirstEnd)];
+    // One segment's two sides may settle the pair whatever the other's
+    // read, so an undecided side is on the record only past that.
+    let ((on_1, on_2), undecided) = Wanting::reading(
+        "a pair settled by one segment's two sides rests on neither of the other's",
+        || {
+            (
+                [side(SecondStart), side(SecondEnd)],
+                [side(FirstStart), side(FirstEnd)],
+            )
+        },
+    );
     let separated = |pair: &[Result<Sign, Escalation>; 2]| {
         matches!(
             pair,
@@ -2636,6 +2705,7 @@ fn line_line<T: Decide>(
     if collinear(&on_2) {
         return collinear_overlap(s2, s1, shared_point, band);
     }
+    let _ = undecided.rests();
     let sides = (|| Ok([on_1[0]?, on_1[1]?, on_2[0]?, on_2[1]?]))();
     let [o_c, o_d, o_a, o_b] = match sides {
         Ok(sides) => sides,
@@ -2711,12 +2781,12 @@ fn line_line<T: Decide>(
 /// radicand is a product of two definitely-positive factors
 /// (r − |h|)(r + |h|), so it cannot poison in this branch).
 ///
-/// An in-band clearance is a carrier question the segments need not
-/// ask: where [`arc_clear_of_carrier`] certifies the arc away from the
-/// whole line, or [`segment_clear_of_circle`] the segment away from the
-/// whole circle, there is no contact; otherwise it escalates. The
-/// latter reads **`Gate::CircleFootPastSegment`** and
-/// **`Gate::CircleEndClear`**, in that order, only on that `Err`.
+/// Before it, the [`Screen`]: where [`arc_clear_of_carrier`] certifies
+/// the arc away from the whole line, or [`segment_clear_of_circle`] the
+/// segment away from the whole circle, there is no contact, and where the
+/// carriers meet is not asked. The latter reads
+/// **`Gate::CircleFootPastSegment`** and **`Gate::CircleEndClear`**, in
+/// that order.
 fn line_arc<T: Decide>(
     line: &Seg<T>,
     arc: &Seg<T>,
@@ -2727,19 +2797,25 @@ fn line_arc<T: Decide>(
     let tc = chord_line.height(g.arc.centre);
     let foot = chord_line.at(tc);
     let (clearance, _) = carrier_line_circle_margin(chord_line, g);
+    let screen = Screen::of(|| {
+        arc_clear_of_carrier(line, arc, g, foot, band) || segment_clear_of_circle(line, g, tc, band)
+    });
+    screen.before(|| line_arc_carriers(line, arc, g, (tc, foot, clearance), band))
+}
+
+/// [`line_arc`], past its screens: read by where the carriers meet. `tc`
+/// is the centre's height along the line, `foot` the point there.
+fn line_arc_carriers<T: Decide>(
+    line: &Seg<T>,
+    arc: &Seg<T>,
+    g: &ArcGeom<T>,
+    (tc, foot, clearance): (T, Point2<T>, T),
+    band: Band,
+) -> Result<PairOutcome<T>, Escalation> {
+    let chord_line = line.chord_line();
     let mut contacts = Vec::new();
-    let carriers = match decide(Gate::CarrierLineCircle, Margin::of(clearance), band) {
-        Ok(sign) => sign,
-        Err(_)
-            if arc_clear_of_carrier(line, arc, g, foot, band)
-                || segment_clear_of_circle(line, g, tc, band) =>
-        {
-            return Ok(PairOutcome::Contacts(contacts));
-        }
-        Err(source) => return Err(source),
-    };
     let spans = |q| (line_span(line, q, band), arc_span(g, q, band));
-    match carriers {
+    match decide(Gate::CarrierLineCircle, Margin::of(clearance), band)? {
         Sign::Negative => {}
         Sign::Zero => {
             candidates(
@@ -2789,9 +2865,11 @@ fn line_arc<T: Decide>(
 /// crossing points lie in the disc of radius `span_chord` about the
 /// apex, and so does `foot`, their midpoint; `arc_span` would not read
 /// it a definite miss. That carries to `Interval`, whose definite
-/// readings hold of the real points. At `f64` the clearance is in
-/// band, so |`foot` − P| < Kε, and the margin, 1-Lipschitz in the
-/// point, moves by less than the Kε a definite miss clears.
+/// readings hold of the real points. At `f64` a wrong miss would need
+/// `foot`'s rounding to outrun its depth inside that span. Ends past the
+/// band on the centre's side put them at least `Kε` above the line and P
+/// some `d ≥ 0` below it, `d` less than the radius `r`, so the depth is at
+/// least `√(2r(d + Kε)) − d`, which is of the order of `√(rKε)` or more.
 fn arc_clear_of_carrier<T: Decide>(
     line: &Seg<T>,
     arc: &Seg<T>,
@@ -2954,13 +3032,12 @@ fn arc_clear_of_circle<T: Decide>(
 /// The margins and the crossings read one [`Circles2`], so the factors
 /// the crossings take are the margins decided, bit for bit.
 ///
-/// An in-band external or internal reading is a carrier question
-/// the arcs need not ask: where [`arc_clear_of_circle`] certifies either
-/// arc away from the other's whole circle, there is no contact; otherwise
-/// it escalates. That certificate reads **`Gate::CircleExtremePastArc`**
-/// and **`Gate::CircleEndClear`**, in that order, only on such an `Err`.
-/// It is not asked where the identity margin is in band:
-/// arcs on nearly one circle stand within about ε of each other's circle
+/// Past the identity, the [`Screen`]: where [`arc_clear_of_circle`]
+/// certifies either arc away from the other's whole circle, there is no
+/// contact, and how the circles meet is not asked. It reads
+/// **`Gate::CircleExtremePastArc`** and **`Gate::CircleEndClear`**, in
+/// that order. It is not asked where the identity margin is in band: arcs
+/// on nearly one circle stand within about ε of each other's circle
 /// everywhere, so no radial margin separates them.
 ///
 /// A tangency's candidate is the midpoint of the circles' nearest
@@ -3030,140 +3107,133 @@ fn arc_arc<T: Decide>(
             Ok(PairOutcome::Contacts(contacts))
         }
         Sign::Positive => {
-            let mut contacts = Vec::new();
-            let spans = |q| (arc_span(g1, q, band), arc_span(g2, q, band));
-            // A tangency's candidate: the midpoint of the circles'
-            // nearest points c₁ + û·s₁ and c₂ + û·s₂, where each arm has
-            // bounded d away from zero.
-            let tangency = |s1: T, s2: T| {
-                let u = circles.direction();
-                let (p1, p2) = (g1.arc.centre + u * s1, g2.arc.centre + u * s2);
-                p1.mid(p2)
-            };
-            // Either arc certainly off the other's circle is no contact,
-            // however the carriers' clearances read; the identity margin
-            // was definite, so `d` is bounded away from zero.
-            let clear = || {
-                let u = circles.direction();
+            // The identity margin was definite, so `d`, which the
+            // direction divides by, is bounded away from zero.
+            let u = circles.direction();
+            let screen = Screen::of(|| {
                 arc_clear_of_circle(s1, g1, u, g2, band)
                     || arc_clear_of_circle(s2, g2, -u, g1, band)
-            };
-            let no_contact = || Ok(PairOutcome::Contacts(Vec::new()));
-            let external = match decide(
-                Gate::CarrierCirclesExternal,
-                Margin::of(pair.external()),
+            });
+            screen.before(|| arc_arc_carriers((s1, g1), (s2, g2), &circles, band))
+        }
+    }
+}
+
+/// [`arc_arc`] on two circles decided distinct, past its screens: read
+/// by where the carriers meet.
+fn arc_arc_carriers<T: Decide>(
+    (s1, g1): (&Seg<T>, &ArcGeom<T>),
+    (s2, g2): (&Seg<T>, &ArcGeom<T>),
+    circles: &Circles2<T>,
+    band: Band,
+) -> Result<PairOutcome<T>, Escalation> {
+    let pair = circles.pair();
+    let mut contacts = Vec::new();
+    let spans = |q| (arc_span(g1, q, band), arc_span(g2, q, band));
+    // A tangency's candidate: the midpoint of the circles'
+    // nearest points c₁ + û·s₁ and c₂ + û·s₂, where each arm has
+    // bounded d away from zero.
+    let tangency = |s1: T, s2: T| {
+        let u = circles.direction();
+        let (p1, p2) = (g1.arc.centre + u * s1, g2.arc.centre + u * s2);
+        p1.mid(p2)
+    };
+    match decide(
+        Gate::CarrierCirclesExternal,
+        Margin::of(pair.external()),
+        band,
+    )? {
+        Sign::Positive => {}
+        Sign::Zero => {
+            // Externally tangent; d = r₁ + r₂ ≥ the definite
+            // identity margin, so the division is safe.
+            let q = tangency(g1.arc.radius, -g2.arc.radius);
+            candidates(
+                &mut contacts,
+                (s1, s2),
+                &[q],
+                CKind::Tangency,
+                spans,
+                Settle::InStretch,
                 band,
-            ) {
-                Err(_) if clear() => return no_contact(),
-                reading => reading?,
-            };
-            match external {
-                Sign::Positive => {}
+            )?;
+        }
+        Sign::Negative => {
+            match decide(
+                Gate::CarrierCirclesInternal,
+                Margin::of(pair.internal()),
+                band,
+            )? {
+                Sign::Negative => {}
                 Sign::Zero => {
-                    // Externally tangent; d = r₁ + r₂ ≥ the definite
-                    // identity margin, so the division is safe.
-                    let q = tangency(g1.arc.radius, -g2.arc.radius);
+                    // Internally tangent: d = |Δr| and the
+                    // identity margin d + |Δr| = 2d is definite,
+                    // so d is bounded away from zero. The foot
+                    // lies beyond the smaller circle's centre,
+                    // and `radical` is its signed distance
+                    // from c₁, about ±r₁.
+                    let foot = circles.foot();
+                    let depth = (g1.arc.radius - g1.arc.rim(foot) + g2.arc.radius
+                        - g2.arc.rim(foot))
+                        * T::from_f64(0.5);
+                    let read = |points: &[Point2<T>], kind, settle| {
+                        let mut found = Vec::new();
+                        candidates(&mut found, (s1, s2), points, kind, spans, settle, band)
+                            .map(|()| found)
+                    };
+                    let tangent = || {
+                        let side = |r: T| pair.radical().select_le_zero(-r, r);
+                        let q = tangency(side(g1.arc.radius), side(g2.arc.radius));
+                        read(&[q], CKind::Tangency, Settle::InStretch)
+                    };
+                    // The carriers stay within ε between the
+                    // crossings, so an end there is on both.
+                    let secant =
+                        || read(&circles.crossings(), CKind::Crossing, Settle::ApartFromEnds);
+                    // Only a chord definitely deeper than the
+                    // band changes the reading, so a foot outside
+                    // the circles reads as the tangency it is.
+                    let chord = decide(
+                        Gate::CarrierCirclesChord,
+                        Margin::of(depth.max(T::zero())),
+                        band,
+                    );
+                    contacts = match chord {
+                        Ok(Sign::Positive) => secant()?,
+                        Ok(Sign::Zero | Sign::Negative) => tangent()?,
+                        Err(undecided) => {
+                            let interior = |found: &[Contact<T>]| {
+                                found
+                                    .iter()
+                                    .any(|c| matches!(c.kind, CKind::Crossing | CKind::Tangency))
+                            };
+                            match (tangent(), secant()) {
+                                (Ok(t), Ok(x)) if interior(&t) == interior(&x) => {
+                                    t.into_iter().chain(x).collect()
+                                }
+                                _ => return Err(undecided),
+                            }
+                        }
+                    };
+                }
+                Sign::Positive => {
+                    // Proper secant: d > |Δr| definitely, so
+                    // d > 0.
+                    let crossings = circles.crossings();
                     candidates(
                         &mut contacts,
                         (s1, s2),
-                        &[q],
-                        CKind::Tangency,
+                        &crossings,
+                        CKind::Crossing,
                         spans,
                         Settle::InStretch,
                         band,
                     )?;
                 }
-                Sign::Negative => {
-                    let internal = match decide(
-                        Gate::CarrierCirclesInternal,
-                        Margin::of(pair.internal()),
-                        band,
-                    ) {
-                        Err(_) if clear() => return no_contact(),
-                        reading => reading?,
-                    };
-                    match internal {
-                        Sign::Negative => {}
-                        Sign::Zero => {
-                            // Internally tangent: d = |Δr| and the
-                            // identity margin d + |Δr| = 2d is definite,
-                            // so d is bounded away from zero. The foot
-                            // lies beyond the smaller circle's centre,
-                            // and `radical` is its signed distance
-                            // from c₁, about ±r₁.
-                            let foot = circles.foot();
-                            let depth = (g1.arc.radius - g1.arc.rim(foot) + g2.arc.radius
-                                - g2.arc.rim(foot))
-                                * T::from_f64(0.5);
-                            let read = |points: &[Point2<T>], kind, settle| {
-                                let mut found = Vec::new();
-                                candidates(&mut found, (s1, s2), points, kind, spans, settle, band)
-                                    .map(|()| found)
-                            };
-                            let tangent = || {
-                                let side = |r: T| pair.radical().select_le_zero(-r, r);
-                                let q = tangency(side(g1.arc.radius), side(g2.arc.radius));
-                                read(&[q], CKind::Tangency, Settle::InStretch)
-                            };
-                            // The carriers stay within ε between the
-                            // crossings, so an end there is on both.
-                            let secant = || {
-                                read(&circles.crossings(), CKind::Crossing, Settle::ApartFromEnds)
-                            };
-                            // Only a chord definitely deeper than the
-                            // band changes the reading, so a foot outside
-                            // the circles reads as the tangency it is.
-                            let chord = decide(
-                                Gate::CarrierCirclesChord,
-                                Margin::of(depth.max(T::zero())),
-                                band,
-                            );
-                            contacts = match chord {
-                                Ok(Sign::Positive) => secant()?,
-                                Ok(Sign::Zero | Sign::Negative) => tangent()?,
-                                Err(undecided) => {
-                                    let interior = |found: &[Contact<T>]| {
-                                        found.iter().any(|c| {
-                                            matches!(c.kind, CKind::Crossing | CKind::Tangency)
-                                        })
-                                    };
-                                    // No certificate is asked here: an arc
-                                    // clear of the other's circle keeps every
-                                    // candidate, a point on or within ε of
-                                    // that circle, definitely off its span, so
-                                    // both readings already agree on no
-                                    // contact. Two million near-concentric
-                                    // draws reached no disagreement with an
-                                    // arc clear (PR 5552's review fold).
-                                    match (tangent(), secant()) {
-                                        (Ok(t), Ok(x)) if interior(&t) == interior(&x) => {
-                                            t.into_iter().chain(x).collect()
-                                        }
-                                        _ => return Err(undecided),
-                                    }
-                                }
-                            };
-                        }
-                        Sign::Positive => {
-                            // Proper secant: d > |Δr| definitely, so
-                            // d > 0.
-                            let crossings = circles.crossings();
-                            candidates(
-                                &mut contacts,
-                                (s1, s2),
-                                &crossings,
-                                CKind::Crossing,
-                                spans,
-                                Settle::InStretch,
-                                band,
-                            )?;
-                        }
-                    }
-                }
             }
-            Ok(PairOutcome::Contacts(contacts))
         }
     }
+    Ok(PairOutcome::Contacts(contacts))
 }
 
 /// Whether the two segments of a two-vertex loop lie along each other:

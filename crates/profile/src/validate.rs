@@ -151,6 +151,7 @@
 //! | `Gate::CarrierCirclesChord` | the radical foot's mean depth inside both circles, or zero outside them | direct |
 //! | `Gate::ArcApexIdentity` | apex distance | direct |
 //! | `Gate::SegmentGap` | gap between two segments' projections on either one's axis, less their rounding (`geom_core::one_line`) | direct |
+//! | `Gate::SegmentsMeet` / `Gate::SegmentsMeetHow` | none: the pair's question, and how it meets where it does ([`Meeting`]) | — |
 //! | `Gate::CollinearOverlap` | overlap length along the host's axis, less and plus its rounding (`geom_core::one_line`) | direct |
 //! | `Gate::ContactAtSharedVertex` | contact-to-vertex distance | direct |
 //! | `Gate::PointInLoop` | none: the rays' question, a yes inside | — |
@@ -201,7 +202,9 @@
 use core::fmt;
 
 use crate::gate::{Escalation, Gate};
-use geom_core::k_stats::{Answered, AttemptEnd, Ended, decide, prove, read_in_turn_with};
+use geom_core::k_stats::{
+    Answer, Answered, AttemptEnd, Ended, Says, ask, decide, prove, read_in_turn_with,
+};
 use geom_core::{
     Arc2, ArcSweep, Band, BandError, COINCIDENCE_RECOURSE, Decide, Ellipse2, Indeterminate,
     KERNEL_DEFECT_ENDING, Margin, MarginDiag, Point2, Real, Sign, Tell, Tol, Told, UnitVec2, Vec2,
@@ -2583,9 +2586,50 @@ fn shared_ends(n: usize, si: usize, sj: usize) -> &'static [seg::SharedEnds] {
     }
 }
 
+/// **What one pair of segments answers**: whether they meet anywhere but
+/// at a corner they share, and how.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Meeting {
+    /// Nowhere.
+    Clear,
+    /// At a point, as [`ContactKind::Crossing`].
+    Crossing,
+    /// At a point, as [`ContactKind::Touch`].
+    Touch,
+    /// At a point, their carriers tangent there
+    /// ([`ProfileError::TangentialContact`]).
+    Tangency,
+    /// Along a length, as [`ContactKind::Overlap`].
+    Overlap,
+}
+
+impl Answer for Meeting {
+    /// `Gate::SegmentsMeet`, and `Gate::SegmentsMeetHow` beside it for a
+    /// meeting at a point.
+    fn says(self) -> Says {
+        let (sign, how) = match self {
+            Self::Clear => (Sign::Negative, None),
+            Self::Overlap => (Sign::Zero, None),
+            Self::Crossing => (Sign::Positive, Some(Sign::Positive)),
+            Self::Tangency => (Sign::Positive, Some(Sign::Zero)),
+            Self::Touch => (Sign::Positive, Some(Sign::Negative)),
+        };
+        Says {
+            sign,
+            beside: [how.map(|how| (Gate::SegmentsMeetHow.erased(), how)), None],
+        }
+    }
+}
+
 /// Judges one segment pair: classifies contacts and applies the
 /// adjacency discount (adjacent segments may touch exactly at their
 /// shared vertex/vertices; everything else is an error).
+///
+/// **One question a pair** (`Gate::SegmentsMeet`), and the record holds its
+/// answer alone ([`Meeting`]). Which reading settles a pair follows from
+/// where its spans and carriers lie: it turns over a box as two walls draw
+/// level, with nothing meeting, and `f64` stops at a screen that a box
+/// reads past.
 pub(crate) fn judge_pair<T: Decide>(
     loop_segs: &[Vec<Seg<T>>],
     (li, si): (usize, usize),
@@ -2600,52 +2644,69 @@ pub(crate) fn judge_pair<T: Decide>(
         loop_index: lj,
         segment_index: sj,
     };
-    let site = EscalationSite::SegmentPair(first, second);
-
     let ends = if li == lj {
         shared_ends(loop_segs[li].len(), si, sj)
     } else {
         &[]
     };
-    let shared: Vec<Point2<T>> = ends.iter().map(|e| e.point(&loop_segs[li][si])).collect();
+    let pair = (&loop_segs[li][si], &loop_segs[lj][sj]);
+    let read = ask(
+        Gate::SegmentsMeet,
+        || meeting(pair, ends, band).map(Answered::<Meeting, ()>::bare),
+        |refusal| match refusal {
+            PairRefusal::Escalated(source) => AttemptEnd::Undecided(*source.source()),
+            PairRefusal::EllipseUnbuilt => AttemptEnd::Unread,
+        },
+    );
+    let non_simple = |kind| {
+        Err(ProfileError::NonSimple {
+            first,
+            second,
+            kind,
+        })
+    };
+    match read {
+        Ok(read) => match read.answer {
+            Meeting::Clear => Ok(()),
+            Meeting::Crossing => non_simple(ContactKind::Crossing),
+            Meeting::Touch => non_simple(ContactKind::Touch),
+            Meeting::Overlap => non_simple(ContactKind::Overlap),
+            Meeting::Tangency => Err(ProfileError::TangentialContact { first, second }),
+        },
+        Err(PairRefusal::Escalated(source)) => Err(ProfileError::escalated(
+            EscalationSite::SegmentPair(first, second),
+            source,
+        )),
+        Err(PairRefusal::EllipseUnbuilt) => Err(ProfileError::EllipsePairUnbuilt { first, second }),
+    }
+}
+
+/// [`judge_pair`]'s readings: the first contact of the pair that is not a
+/// corner they share (`ends`).
+fn meeting<T: Decide>(
+    (s1, s2): (&Seg<T>, &Seg<T>),
+    ends: &[seg::SharedEnds],
+    band: Band,
+) -> Result<Meeting, PairRefusal> {
     let shared_end = match ends {
         [e] => Some(*e),
         _ => None,
     };
-    let outcome = seg::pair_contacts(&loop_segs[li][si], &loop_segs[lj][sj], shared_end, band)
-        .map_err(|refusal| match refusal {
-            PairRefusal::Escalated(source) => ProfileError::escalated(site, source),
-            PairRefusal::EllipseUnbuilt => ProfileError::EllipsePairUnbuilt { first, second },
-        })?;
-    let contacts = match outcome {
-        PairOutcome::Overlap => {
-            return Err(ProfileError::NonSimple {
-                first,
-                second,
-                kind: ContactKind::Overlap,
-            });
-        }
+    let contacts = match seg::pair_contacts(s1, s2, shared_end, band)? {
+        PairOutcome::Overlap => return Ok(Meeting::Overlap),
         PairOutcome::Contacts(contacts) => contacts,
     };
     for contact in contacts {
         match contact.kind {
-            CKind::Crossing => {
-                return Err(ProfileError::NonSimple {
-                    first,
-                    second,
-                    kind: ContactKind::Crossing,
-                });
-            }
-            CKind::Tangency => {
-                return Err(ProfileError::TangentialContact { first, second });
-            }
+            CKind::Crossing => return Ok(Meeting::Crossing),
+            CKind::Tangency => return Ok(Meeting::Tangency),
             CKind::SharedVertex => {}
             CKind::Touch => {
                 let mut discounted = false;
-                for &v in &shared {
+                for v in ends.iter().map(|e| e.point(s1)) {
                     // question-mark: hand-rolled — work/standing/two-searches-return-a-band-refusal-ahead-of-a-later-answer
                     match seg::coincident(Gate::ContactAtSharedVertex, contact.point, v, band)
-                        .map_err(|source| ProfileError::escalated(site, source))?
+                        .map_err(PairRefusal::Escalated)?
                     {
                         Sign::Zero => {
                             discounted = true;
@@ -2655,16 +2716,12 @@ pub(crate) fn judge_pair<T: Decide>(
                     }
                 }
                 if !discounted {
-                    return Err(ProfileError::NonSimple {
-                        first,
-                        second,
-                        kind: ContactKind::Touch,
-                    });
+                    return Ok(Meeting::Touch);
                 }
             }
         }
     }
-    Ok(())
+    Ok(Meeting::Clear)
 }
 
 /// **The place opposite each segment of a loop of two or three**, read

@@ -639,6 +639,15 @@ const NOT_DRIVEN: &[(Gate, &str)] = &[
          it never refuses (audit row F43)",
     ),
     (Gate::SegmentGap, NO_FIXTURE),
+    (
+        Gate::SegmentsMeet,
+        "the question a pair of segments is asked: its refusal carries the gate of the reading \
+         that was left undecided",
+    ),
+    (
+        Gate::SegmentsMeetHow,
+        "said beside the pair's answer, never read against a margin",
+    ),
 ];
 
 const EXACT: &str = "classified against the exact-order band, which no f64 margin lies inside";
