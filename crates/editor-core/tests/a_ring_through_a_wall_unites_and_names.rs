@@ -877,20 +877,6 @@ fn a_rings_cap_and_a_block_name_alike_in_both_orders() {
             let ev = run(&doc, union);
             (names(&ev, union), volume(&ev, union))
         });
-        for n in cap_first
-            .0
-            .keys()
-            .filter(|n| !block_first.0.contains_key(*n))
-        {
-            eprintln!("DBG only cap-first {n}");
-        }
-        for n in block_first
-            .0
-            .keys()
-            .filter(|n| !cap_first.0.contains_key(*n))
-        {
-            eprintln!("DBG only block-first {n}");
-        }
         assert_eq!(cap_first.0, block_first.0, "seam at {seam}");
         close(cap_first.1, block_first.1, "the two orders");
     }
@@ -916,4 +902,35 @@ fn a_wall_keeps_its_own_seam_where_a_strip_of_it_is_glued_back() {
     assert_eq!(across.0, (9, 0), "the seam under the cuts");
     assert_eq!(across.0, clear.0, "wherever the seam stood");
     close(across.1, clear.1, "wherever the seam stood");
+}
+
+/// **A block less a ring's cap and a post across its seam builds in both tool
+/// orders**, one solid. Beside the block alone the cap glues over its seam,
+/// and the post's hole keeps the seam in the solid, so a crossing on it is
+/// read at a vertex that the pair's own result has lost. *Breaks if* a
+/// judgement's crossing goes with the vertex it was read at. *Not yet* the
+/// same faces and names in both orders:
+/// `work/borders/a-post-across-a-ring-caps-seam-gives-other-faces-by-tool-order.md`.
+#[test]
+fn a_block_less_a_ring_cap_and_a_post_builds_in_both_tool_orders() {
+    let [cap_first, post_first] = [false, true].map(|flip| {
+        let doc = ProfileDoc::empty_derived("two_tools", Tol::witness());
+        let (doc, ring) = ring(doc, 0.0);
+        let (doc, cap) = less(doc, ring, [-3.0, -3.0, -1.0], [0.8, 3.0, 1.0]);
+        let (doc, slab) = block(doc, [0.5, -2.0, -1.0], [3.0, 2.0, 0.05]);
+        let (doc, post) = block(doc, [0.9, -0.2, -2.0], [1.0, 0.2, 2.0]);
+        let mut tools = vec![Operand::Node(cap).into(), post.into()];
+        if flip {
+            tools.reverse();
+        }
+        let (doc, cut) = insert(
+            doc,
+            Node::Subtract {
+                from: BodyRead::plain(slab),
+                tool: Bodies::spelled(tools),
+            },
+        );
+        volume(&run(&doc, cut), cut)
+    });
+    close(cap_first, post_first, "the two orders");
 }

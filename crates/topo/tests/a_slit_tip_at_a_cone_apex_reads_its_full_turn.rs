@@ -157,7 +157,12 @@ fn notched_cone_tipped(past: f64) -> Result<Body<f64>, topo::EulerOpError> {
     let base = b
         .mef(
             MefSite::Chords { he1: h, he2: h },
-            EdgeCurveSpec::arc_of_circle(rim, 0.0, core::f64::consts::TAU).unwrap(),
+            EdgeCurveSpec::arc_of_circle(
+                geom_brep::StatedCurve::new(rim),
+                0.0,
+                core::f64::consts::TAU,
+            )
+            .unwrap(),
             FaceSurface::Inherit,
             t,
         )
@@ -176,7 +181,7 @@ fn notched_cone_tipped(past: f64) -> Result<Body<f64>, topo::EulerOpError> {
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+                slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
             },
             sense: geom_brep::FaceSense::ALONG,
         },
@@ -216,7 +221,12 @@ fn notched_cone_tipped(past: f64) -> Result<Body<f64>, topo::EulerOpError> {
             geom_core::Size::fixture(1.0),
             Vec3::new(0.0, 1.0, 0.0),
         );
-        let mut spec = EdgeCurveSpec::arc_of_circle(carrier, 0.0, core::f64::consts::TAU).unwrap();
+        let mut spec = EdgeCurveSpec::arc_of_circle(
+            geom_brep::StatedCurve::new(carrier),
+            0.0,
+            core::f64::consts::TAU,
+        )
+        .unwrap();
         spec.description = geom_brep::EdgeDescriptionSpec::Intersection {
             pair: geom_brep::SurfacePair::new(s1, s2),
             selector: geom_brep::CurveSelector::Witness(Point3::new(0.0, -1.0, 1.0)),

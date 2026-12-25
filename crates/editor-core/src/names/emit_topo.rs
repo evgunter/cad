@@ -826,9 +826,13 @@ impl Joined {
     ///
     /// An edge that closes starts and ends at its one vertex whichever way
     /// it runs, so no way is read: the plane touches the operand edge there,
-    /// or the vertex is no crossing. One that lies along whole operand edges
-    /// and does not close ends at the operand's own vertices, and holds no
-    /// crossing.
+    /// or the vertex is no crossing.
+    ///
+    /// One that lies along whole operand edges and does not close is read as
+    /// holding no crossing. *Not yet* true of a bore's rim that the plane
+    /// touches: its material side is pinched to two cusps there, so the rim
+    /// runs whole from one vertex of the touch to the other
+    /// (`work/borders/a-cut-that-touches-a-bores-rim-refuses-its-names-as-a-kernel-bug.md`).
     ///
     /// # Errors
     ///
@@ -1530,6 +1534,9 @@ fn runs_at<T: geom_core::Real>(
 ///
 /// A half that holds no piece there says `Outside` only where the other is
 /// seen to hold both: a piece whose record is lost reads as none too.
+/// *Not yet* right for a bore's rim, whose half holds the touch as two
+/// vertices of one piece each
+/// (`work/borders/a-cut-that-touches-a-bores-rim-refuses-its-names-as-a-kernel-bug.md`).
 ///
 /// # Errors
 ///
@@ -1692,8 +1699,8 @@ fn operand_key<K: Copy + Ord>(
 pub(crate) struct GraftInverse {
     /// Every edge key a grafted record can name: the grafted edges, and
     /// the dead-on-arrival keys standing for B edges that died before the
-    /// graft. A lineage can lead to either, so no reader asks the grafted
-    /// ones alone, where a dead key would read as A's.
+    /// graft. A lineage can lead to either, and a dead key looked up among
+    /// the grafted ones alone would read as A's.
     pub(crate) edges: BTreeMap<EdgeKey, EdgeKey>,
     /// The grafted vertices.
     pub(crate) vertices: BTreeMap<VertexKey, VertexKey>,
@@ -1741,7 +1748,7 @@ pub(crate) fn name_boolean<T: geom_brep::ScalarLanes>(
     let inv_faces: BTreeMap<FaceKey, FaceKey> =
         naming.graft_faces.iter().map(|&(s, d)| (d, s)).collect();
     let inv = GraftInverse::of(naming);
-    let (inv_edges, inv_vertices) = (&inv.edges, &inv.vertices);
+    let inv_vertices = &inv.vertices;
     let (a_rows, b_rows) = (&naming.face_fragments_a, &naming.face_fragments_b);
     let seam_set: BTreeSet<EdgeKey> = naming.seam_edges.iter().copied().collect();
     let inc = Incidence::of(body);
@@ -1868,8 +1875,7 @@ pub(crate) fn name_boolean<T: geom_brep::ScalarLanes>(
         naming,
         a,
         b,
-        inv_edges,
-        inv_vertices,
+        &inv,
         &seam_set,
         &inc,
         &descend_face,
@@ -2151,8 +2157,7 @@ fn name_boolean_edges<T: Decide>(
     naming: &topo::BooleanNaming,
     a: &OperandCtx<'_, T>,
     b: &OperandCtx<'_, T>,
-    inv_edges: &BTreeMap<EdgeKey, EdgeKey>,
-    inv_vertices: &BTreeMap<VertexKey, VertexKey>,
+    inv: &GraftInverse,
     seam_set: &BTreeSet<EdgeKey>,
     inc: &Incidence,
     descend_face: &impl Fn(FaceKey) -> Result<OpSide<FaceKey>, NamingError>,
@@ -2161,6 +2166,7 @@ fn name_boolean_edges<T: Decide>(
     bnd: geom_core::Band,
 ) -> Result<(Vec<EdgeGroup>, SideHolds), NamingError> {
     let bug = |what| NamingError::Emission { what };
+    let (inv_edges, inv_vertices) = (&inv.edges, &inv.vertices);
     let fused = Fused::of(naming);
 
     // ---- Seam edges (zip-listed AND derived — see below), grouped
@@ -4656,21 +4662,26 @@ impl<T: Decide> Track<T> {
     /// The stretches of offsets `arc` holds ([`Track::span_as`]): one on
     /// an open carrier; on a periodic one the arc and that arc a period
     /// back, so a stretch through the start reads whole on one side or
-    /// the other, and a closed arc's whole period. `None` where the arc
-    /// is off the carrier.
+    /// the other. A closed arc on the carrier holds its whole period,
+    /// whichever way it runs, so its way is not read: its two ends are one
+    /// point, and over a box the turn between them is none or a whole one.
+    /// `None` where the arc is off the carrier.
     fn stretches_as(
         &self,
         arc: &CarrierArc<T>,
         read: NameRead,
         bnd: geom_core::Band,
     ) -> Result<Option<Vec<(T, T)>>, NamingError> {
-        let Some((lo, hi, _)) = self.span_as(arc, read, bnd)? else {
-            return Ok(None);
-        };
-        Ok(Some(match self.period {
-            Some(per) if arc.closed => self.each_turn((T::zero(), per)),
-            _ => self.each_turn((lo, hi)),
-        }))
+        if let Some(per) = self.period.filter(|_| arc.closed) {
+            for p in [arc.p0, arc.mid, arc.p1] {
+                if self.offset_as(p, read, bnd)?.is_none() {
+                    return Ok(None);
+                }
+            }
+            return Ok(Some(self.each_turn((T::zero(), per))));
+        }
+        let span = self.span_as(arc, read, bnd)?;
+        Ok(span.map(|(lo, hi, _)| self.each_turn((lo, hi))))
     }
 
     /// Whether `p` lies on this edge: on its carrier at an offset within
@@ -5993,7 +6004,9 @@ mod tests {
 
     /// **A touch is said where a half is seen to hold both pieces**, and a
     /// half that holds none says it on the other's word alone. *Breaks if* a
-    /// lost piece reads as a touch from outside.
+    /// lost piece reads as a touch from outside. Two copies of one piece each
+    /// refuse with the lost records, though a bore's touched rim is held so
+    /// (`work/borders/a-cut-that-touches-a-bores-rim-refuses-its-names-as-a-kernel-bug.md`).
     #[test]
     fn a_split_touch_is_said_only_where_one_half_holds_both_pieces() {
         use Sense::{Enters, Leaves};
@@ -6018,6 +6031,27 @@ mod tests {
         let [here, there] = [1, 2].map(|i| slotmap::KeyData::from_ffi((1 << 32) | i).into());
         let at = |src, runs| super::CrossedAt { v, src, runs };
         assert!(super::crossing_sense(&at(here, vec![]), &[at(there, both)]).is_err());
+    }
+
+    /// **A B edge that died before the graft is read back to B**, as one
+    /// that crossed is. *Breaks if* the dead key
+    /// is on no row: it then reads as A's, and a rim joined from pieces of
+    /// B's is no edge of B's.
+    #[test]
+    fn a_key_dead_on_arrival_is_the_grafted_operands() {
+        let [cut, crossed, dead, live, a] =
+            [1, 2, 3, 4, 5].map(|i| EdgeKey::from(slotmap::KeyData::from_ffi((1 << 32) | i)));
+        let naming = topo::BooleanNaming {
+            b_keys: topo::OperandKeys::Grafted,
+            graft_edges: vec![(crossed, live)],
+            graft_dead_edges: vec![(cut, dead)],
+            ..topo::BooleanNaming::default()
+        };
+        let inv = super::GraftInverse::of(&naming);
+        let side = |k| super::operand_key(&naming, &inv.edges, k).0;
+        assert_eq!(side(live), super::OpSide::B(crossed));
+        assert_eq!(side(dead), super::OpSide::B(cut));
+        assert_eq!(side(a), super::OpSide::A(a));
     }
 
     /// `chord_on_rim` for a chord `p`–`q` against the rim (0,0,0)–(1,0,0).
@@ -8090,7 +8124,9 @@ mod track_cover {
         let c = circle();
         let mut body = Body::<f64>::new();
         let born = body.mvfs(c.eval(t0), geom_brep::FaceSense::ALONG).unwrap();
-        let spec = geom_brep::EdgeCurveSpec::arc_of_circle(c.clone(), t0, t1).unwrap();
+        let spec =
+            geom_brep::EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(c.clone()), t0, t1)
+                .unwrap();
         let e = if (t1 - t0 - TAU).abs() < 1e-12 {
             let made = body
                 .mef(
@@ -8192,6 +8228,84 @@ mod track_cover {
             (vec![], vec![0, 1], true)
         );
         assert_eq!(read(&t, vec![(0, arc(2.0, 3.0))]), (vec![], vec![], false));
+    }
+
+    /// `arcs` along the unit circle from `t0` to `t1`, at `Interval`, each
+    /// point known to within `half`: the cover, and the readings left open.
+    fn read_over_a_box(
+        (t0, t1): (f64, f64),
+        arcs: Vec<(u8, CarrierArc<f64>)>,
+        half: f64,
+    ) -> (Vec<u8>, Vec<u8>, bool, usize) {
+        use geom_core::Interval;
+        let k = |x: f64| Interval::from_bounds(x, x);
+        let wide = |p: Point3<f64>| {
+            let w = |x: f64| Interval::from_bounds(x - half, x + half);
+            Point3::new(w(p.x), w(p.y), w(p.z))
+        };
+        let carrier = geom::Curve3::circle(
+            Point3::new(k(0.0), k(0.0), k(0.0)),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(k(1.0)),
+            Vec3::unit_x(),
+        );
+        let t = Track {
+            edge: topo::EdgeKey::default(),
+            rate: geom::carrier_speed::speed_sup(&carrier),
+            carrier,
+            t0: k(t0),
+            mid: k(0.5 * (t0 + t1)),
+            len: k(t1 - t0),
+            period: Some(k(TAU)),
+            closed: false,
+        };
+        let arcs = arcs.into_iter().map(|(name, a)| {
+            let arc = CarrierArc {
+                p0: wide(a.p0),
+                mid: wide(a.mid),
+                p1: wide(a.p1),
+                closed: a.closed,
+            };
+            (name, arc)
+        });
+        let band = Band::linear(Tol::witness()).unwrap();
+        let record = geom_core::k_stats::Bracket::open();
+        let got = t.cover_as(arcs, NameRead::OnMemberEdge, band);
+        let open = record.finish().escalations.len();
+        let cover = got.expect("every reading decides");
+        (cover.within, cover.along, cover.covered, open)
+    }
+
+    /// **A closed edge's way is not read over a box**: an arc lies within
+    /// the whole circle it is on, with nothing left open, wherever the
+    /// circle's vertex sits. A whole circle that is not the arc's own holds
+    /// none of it, and an open arc is read as before.
+    #[test]
+    fn a_closed_edge_over_a_box_leaves_its_way_unasked() {
+        let half = 0.1 * Tol::witness().eps();
+        for vertex in [2.0, 0.3, 5.5] {
+            assert_eq!(
+                read_over_a_box((1.0, 2.5), vec![(0, arc(vertex, vertex + TAU))], half),
+                (vec![0], vec![], true, 0),
+                "vertex at {vertex}"
+            );
+        }
+        let off = CarrierArc {
+            p0: Point3::new(2.0, 0.0, 0.0),
+            mid: Point3::new(-2.0, 0.0, 0.0),
+            p1: Point3::new(2.0, 0.0, 0.0),
+            closed: true,
+        };
+        let open = vec![
+            (0, off),
+            (1, arc(0.5, 3.0)),
+            (2, arc(3.5, 2.0)),
+            (3, arc(4.0, 5.0)),
+        ];
+        assert_eq!(
+            read_over_a_box((1.0, 2.5), open, half),
+            (vec![1], vec![2], true, 0)
+        );
     }
 }
 
@@ -9024,7 +9138,9 @@ mod rim_holding_rows {
     fn arc_on(c: &geom::Curve3<f64>, t0: f64, t1: f64) -> (Body<f64>, EdgeKey) {
         let mut body = Body::<f64>::new();
         let born = body.mvfs(c.eval(t0), geom_brep::FaceSense::ALONG).unwrap();
-        let spec = geom_brep::EdgeCurveSpec::arc_of_circle(c.clone(), t0, t1).unwrap();
+        let spec =
+            geom_brep::EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(c.clone()), t0, t1)
+                .unwrap();
         let e = body
             .mev(
                 topo::construction::MevSite::Lone {

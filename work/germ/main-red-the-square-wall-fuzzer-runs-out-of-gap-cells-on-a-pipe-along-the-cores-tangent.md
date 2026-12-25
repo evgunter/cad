@@ -26,5 +26,14 @@ pipe's radius is the tube's to a few 1e-9 and its axis lies as near the core's
 tangent, and the answer is a typed refusal for the budget, in both orders. Not
 replayed on main alone.
 
+Main fails so itself: nightly 51731502766, at `977a256b55`, with
+`CAD_FUZZ_SEED=0xfa7643d1e504c41b`. PR 11006's slow set found a third seed,
+`0xc0e2d0455846fd9b` (job 160056649133): `R` 1.48, `r` 0.998, untilted, both orders.
+
 **Done** when such a pose is classified, or the row takes the typed refusal
 there as an answer and says why.
+
+Two more seeds, 2026-12-25 (SCALAR, PR 11121's run of `topo`'s fast set):
+`CAD_FUZZ_SEED=0x47cd54cda726f771` on main alone at `1669d975848`, 6 mismatches,
+and `0x5204923f53a7446a` on that PR's branch, 12, both at `CAD_FUZZ_EFFORT=1`.
+Neither was replayed on the other.

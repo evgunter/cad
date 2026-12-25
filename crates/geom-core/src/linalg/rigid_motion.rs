@@ -4860,15 +4860,17 @@ mod crossing_and_turn_rows {
     /// longest member's**: the tilt is one number at every member, and a
     /// member at the least arm is opposed where the longest is clear. The
     /// box is undecided, and not finally; at the longest arm alone it turns.
+    /// The longest is [`ARM`], which the conditioning admits at every ε row:
+    /// a turn past the pole at a longer one may still refuse for its lever.
     #[test]
     fn a_pole_over_a_box_is_not_passed_at_the_longest_members_arm() {
         use crate::sym::{ParamSymbol, Sym, SymBudget, with_session};
         let b = band();
-        let (long, short) = (100.0 * ARM, ARM);
-        let tilt = 3.0 * b.escalate() / long;
+        let (long, short) = (ARM, ARM / 100.0);
+        let tilted = at_chord(3.0 * b.escalate() / long);
         let member = RigidMotion::least_turn(
             UnitVec3::exact_x(),
-            at_chord(tilt),
+            tilted,
             Point3::origin(),
             crate::test_support::fixture_lever(short),
             SITE,
@@ -4889,12 +4891,12 @@ mod crossing_and_turn_rows {
                 1.0,
             );
             let zero = S::from_f64(0.0);
-            let across = (x + S::from_f64(tilt)) - x;
-            let along = S::from_f64(tilt * tilt / 2.0 - 1.0);
+            let to = tilted.get().map(S::from_f64);
+            let to = Vec3::new(to.x, (x + to.y) - x, zero);
             let turned = |arm: ArmEnds| {
                 RigidMotion::least_turn(
                     UnitVec3::by_construction(Vec3::new(S::from_f64(1.0), zero, zero)),
-                    UnitVec3::by_construction(Vec3::new(along, across, zero)),
+                    UnitVec3::by_construction(to),
                     Point3::new(zero, zero, zero),
                     arm,
                     SITE,
