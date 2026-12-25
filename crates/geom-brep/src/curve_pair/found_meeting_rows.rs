@@ -1410,7 +1410,8 @@ fn a_box_that_takes_another_road_leaves_its_middles_record() {
 /// ring of the meeting found there. Boxed far narrower, every member's
 /// crossing is in that ring, and the box answers. Red where the ring is asked
 /// about the place that the box's polish lands on alone: the wide box answers
-/// with the end and leaves nothing open.
+/// with the end and leaves nothing open. Red too where a point scalar's pair is
+/// charged for lying elsewhere: a line that ends short of the crossing refuses.
 #[test]
 fn a_ring_is_open_where_a_members_pair_may_leave_it() {
     fn read<T: StoresFoot>(p: T, flip: bool) -> (Option<usize>, usize) {
@@ -1435,6 +1436,7 @@ fn a_ring_is_open_where_a_members_pair_may_leave_it() {
         for (half, answers) in [(0.8 * Z, false), (0.005 * Z, true)] {
             let members = [-1.0, -0.5, 0.0, 0.5, 1.0].map(|x| read(x * half, flip));
             let all = members.iter().all(|&m| m == (Some(1), 0));
+            assert_eq!(members[0], (Some(1), 0), "a crossing past the line's end");
             assert_eq!(all, answers, "{half:e}: {members:?}");
             let (met, open) = over_a_box(0.0, half, |p| read(p, flip));
             assert_eq!(
