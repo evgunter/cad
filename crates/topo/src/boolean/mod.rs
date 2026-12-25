@@ -7731,8 +7731,8 @@ impl BooleanError {
             } => write!(
                 f,
                 "the operation joins pieces of the {} solid that may rest on each other \
-                 elsewhere over an area, and the Boolean cannot yet hold one solid touching \
-                 itself; whether two of their faces lie on one surface is too close to call: {}",
+                 elsewhere, which the Boolean cannot yet hold; whether two of their faces lie on \
+                 one surface is too close to call: {}",
                 operand_word(*operand),
                 why.reported(),
             ),
