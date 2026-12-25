@@ -2602,6 +2602,13 @@ pub fn carried_plane(
     SketchPlane::from_frame(crate::display::rigid_of(&(map * plane.frame().to_affine())))
 }
 
+/// One place the picture shows a space ([`shown_placings`]).
+pub(crate) type ShownAt = (
+    Option<pncad::document::VarId>,
+    Option<RecipeNodeId>,
+    pncad::geom_core::RigidMotion<f64>,
+);
+
 /// **Where the picture shows the space `space`**
 /// ([`crate::world::showings`]), each with the outermost copy carrying
 /// a drawing there and the motion it is carried by: the copies' motions
@@ -2611,11 +2618,7 @@ fn shown_placings(
     evaluation: &Evaluation<f64>,
     shown: &std::collections::BTreeSet<pncad::document::VarId>,
     space: Option<pncad::document::VarId>,
-) -> Vec<(
-    Option<pncad::document::VarId>,
-    Option<RecipeNodeId>,
-    pncad::geom_core::RigidMotion<f64>,
-)> {
+) -> Vec<ShownAt> {
     let identity = pncad::geom_core::RigidMotion::identity;
     crate::world::showings(doc, shown, space)
         .into_iter()
@@ -3040,6 +3043,100 @@ pub fn profile_lines(
                 .iter()
                 .map(|line| line.iter().map(|&p| carry(p)).collect())
                 .collect()
+        })
+        .collect()
+}
+
+/// **The first place the picture shows the profile `first`**
+/// ([`shown_placings`]), where a loft that starts at it is drawn to be
+/// matched; `None` where the picture shows it nowhere.
+pub(crate) fn first_shown(
+    doc: &Doc<ProfileProgram>,
+    evaluation: &Evaluation<f64>,
+    first: RecipeNodeId,
+) -> Option<ShownAt> {
+    let shown = crate::world::shown_spaces(doc, &crate::world::RunStanding::of(evaluation));
+    shown_placings(doc, evaluation, &shown, doc.node_space(first))
+        .into_iter()
+        .next()
+}
+
+/// **How the picture carries a loft that starts at the profile `first`**:
+/// from the first section's own coordinates, which the loft is built in,
+/// to where the first place that shows that section draws them
+/// ([`first_shown`]), a display move included. `None` where the profile has
+/// no value, or the picture shows it nowhere.
+#[must_use]
+pub fn loft_carry(
+    doc: &Doc<ProfileProgram>,
+    evaluation: &Evaluation<f64>,
+    first: RecipeNodeId,
+    display: &crate::display::DisplayView,
+) -> Option<impl Fn(Point3<f64>) -> Point3<f64> + use<>> {
+    let ValuePayload::Profile(value) = &evaluation.value(first)?.payload else {
+        return None;
+    };
+    let onto = value.drawn_frame().copied();
+    let (space, copy, placing) = first_shown(doc, evaluation, first)?;
+    let map = display.outline_map(crate::display::FrameKey::drawn(space, first), copy);
+    Some(move |p| {
+        let p = placing.transform_point(onto.map_or(p, |onto| onto.transform_point(p)));
+        map.map_or(p, |map| map.transform_point(p))
+    })
+}
+
+/// **The sections of a loft where it stands them**, a section a list of
+/// sides, loop by loop ([`crate::loftmatch::Side`]): `planes` are theirs in
+/// the first section's own coordinates ([`crate::loftmatch::Tried`]), and
+/// [`loft_carry`] takes them into the picture.
+/// `None` until every one of `profiles` has a value to draw and a plane,
+/// and where the picture shows the first nowhere.
+///
+/// Drawn at the first place the picture shows the first section
+/// ([`first_shown`]): a point picked there is the same point of the loft
+/// wherever a copy shows it.
+#[must_use]
+pub fn loft_sections(
+    doc: &Doc<ProfileProgram>,
+    evaluation: &Evaluation<f64>,
+    profiles: &[RecipeNodeId],
+    planes: &[pncad::geom_core::RigidMotion<f64>],
+    display: &crate::display::DisplayView,
+    chord: f64,
+) -> Option<Vec<Vec<crate::loftmatch::Side>>> {
+    if planes.len() != profiles.len() {
+        return None;
+    }
+    let value_of = |profile| match &evaluation.value(profile)?.payload {
+        ValuePayload::Profile(value) => Some(value),
+        _ => None,
+    };
+    let into = loft_carry(doc, evaluation, *profiles.first()?, display)?;
+    profiles
+        .iter()
+        .zip(planes)
+        .map(|(&profile, &plane)| {
+            let pieces = &value_of(profile)?.pieces;
+            let drawn = drawing(doc, evaluation, chord, profile)?.ok()?;
+            let plane = SketchPlane::from_frame(plane);
+            let carry = |[x, y]: [f64; 2]| into(plane.to_world(Point2::new(x, y)));
+            Some(
+                drawn
+                    .loops
+                    .iter()
+                    .enumerate()
+                    .flat_map(|(loop_, lp)| (0..lp.vertices.len()).map(move |leg| (loop_, lp, leg)))
+                    .map(|(loop_, lp, leg)| crate::loftmatch::Side {
+                        loop_,
+                        vertex: pieces
+                            .vertex(loop_, leg)
+                            .and_then(|vertex| vertex.piece().drawn()),
+                        piece: pieces.edge(loop_, leg).and_then(|edge| edge.drawn()),
+                        reversed: pieces.reversed.get(loop_).copied().unwrap_or_default(),
+                        points: leg_points(lp, leg).into_iter().map(carry).collect(),
+                    })
+                    .collect(),
+            )
         })
         .collect()
 }

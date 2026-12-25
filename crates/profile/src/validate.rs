@@ -247,7 +247,8 @@ pub(crate) mod scene {
 
 /// The recourse of an ellipse whose semi-axes the tolerance cannot tell
 /// apart: a circle is a carrier of its own, and `arc_to` or `circle` writes it.
-pub(crate) const ELLIPSE_NEAR_CIRCLE_RECOURSE: &str = "write `arc_to` for a circular arc or `circle` for a whole one, or make the semi-axes differ by more";
+pub(crate) const ELLIPSE_NEAR_CIRCLE_RECOURSE: &str = "write an arc (`arc_to`) for a circular one or a circle (`circle`) for a whole one, or make the \
+     semi-axes differ by more";
 
 /// The recourse of an undecided read in the path door's read-back of a
 /// constructed arc (`seg::read_back_arc`): the read sits inside the
@@ -1077,7 +1078,7 @@ impl fmt::Display for ProfileError {
                 f,
                 "joint {joint} between {first} and {second} was constructed tangent, but \
                  the carriers definitely meet transversally — author the corner sharp or \
-                 make the tangency exact (the PATHS .fillet(r) door computes it); a \
+                 make the tangency exact (a path's \"fillet corner\" (`fillet`) computes it); a \
                  constructed tangency is verified, never trusted"
             ),
             Self::SliverLoop { loop_index } => write!(
@@ -1126,7 +1127,7 @@ impl fmt::Display for ProfileError {
                     );
                 if near_tangency {
                     f.write_str(
-                        " — near-tangency: the PATHS .fillet(r) door computes and \
+                        " — near-tangency: a path's \"fillet corner\" (`fillet`) computes and \
                          constructs an exact tangency (a constructed tangency is verified)",
                     )?;
                 }
