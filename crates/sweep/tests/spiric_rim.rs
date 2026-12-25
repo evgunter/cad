@@ -1181,20 +1181,17 @@ mod interval_rows {
                 // so check 1's admitted-drift term reads the bracket's
                 // own width instead of a bit-zero difference
                 // (`EnvelopeStatement::SpiricIdentity`'s per-scalar
-                // paragraph). The f64 twin's row pins the exact zero;
-                // what this row pins is that the bracket's price stays
-                // at rounding level rather than growing into a claim.
-                // The gate is at ROUNDING LEVEL, not at ε: the measured
-                // bracket is `[-1.5e-323, 2.84e-15]` and ε is 1e-9, so a gate at ε could not see the price
-                // growing by four orders. The lower end is only required
-                // to straddle zero — outward rounding may put it a
-                // denormal below.
+                // paragraph), and the record holds its upper end. The
+                // f64 twin's row pins the exact zero; what this row pins
+                // is that the bracket's price stays at rounding level
+                // rather than growing into a claim. The gate is at
+                // ROUNDING LEVEL, not at ε: the upper end has measured
+                // `1.5e-16` to `2.84e-15` and ε is 1e-9, so a gate at ε
+                // could not see the price growing by four orders.
                 assert!(
-                    cert.envelope.lo() <= 0.0
-                        && cert.envelope.lo() >= -1e-300
-                        && cert.envelope.hi() <= 1e-13,
+                    (0.0..=1e-13).contains(&cert.envelope),
                     "the bracket's own width, metered, is at rounding level \
-                     (measured [-1.5e-323, 2.84e-15]): {:?}",
+                     (measured at most 2.84e-15): {:?}",
                     cert.envelope
                 );
             }
