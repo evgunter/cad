@@ -168,6 +168,23 @@ say, and a default cannot know it.
   With the second row at `x = 0` a gap of `1e-6` is `1e-12` m, and answers
   the same.
 
+- **`projected.rs`'s sectors: yes, at the default ε.** `refine` stops at
+  `MAX_REFINE` halvings, a piece `2⁻²⁰` of its span, and reads the last
+  piece's hull. A great-circle arc of 1.77 rad on the unit sphere that
+  passes the pole on a diagonal of the frame, `1e-7` m clear of the axis
+  at ε `1e-9`, is refused as `Pose { channel: Azimuth }`: its last piece
+  is longer than its clearance, so the hull reaches the axis and the arc
+  does not. The same at `2e-8`, and at ε `1e-12` from `2e-11` to `1e-8`;
+  along a frame axis the same arcs have an image. The constant's doc, "a
+  carrier the band clears of the singular set does not need" more, is
+  false there, and a tighter ε does not help. In band of the pole
+  (`3e-9` at ε `1e-9`) it answers the same `Pose`, where along the axis
+  it escalates.
+- **The levers: none built.** A ruling from the apex's band outward is
+  read as a `Harmonic` image and certifies, so it never meets the walk of
+  `line_off_cone_sup`. That walk has a cap of the same kind
+  (`LEVER_DEPTH`), so its refusal is a cap's too.
+
 ## Done when
 
 No caller takes a definite answer from the side that its bound does not
