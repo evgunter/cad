@@ -227,3 +227,104 @@ fn at_interval_a_degree_13_and_a_degree_21_walls_solids_hold_their_volume() {
 fn a_volume_beside_a_wide_area_is_measured_to_its_resolution() {
     holds::<f64>("f64, steep weights", (5, 1), [1.0, 200.0, 0.01]);
 }
+
+/// **A claim reads the whole volume, the wall's part with the closed
+/// forms'**: on a solid that has both, a bound either side of the volume is
+/// decided the way the volume lies. Red where the claim reads the closed
+/// sum alone.
+fn claims<T>(scalar: &str)
+where
+    T: Decide + CertifiedPolicy<Finished = AtRestBody<T>> + CertifiedBounds,
+{
+    use topo::{Settle, SettleVerdict, Stop};
+    let body = segment::<T>(&wall((2, 1), UNEVEN)).finished(scalar, tol());
+    let volume = (core::f64::consts::FRAC_PI_4 - 0.5) * H;
+    let name = geom_core::test_support::StandIn::Reading.erased();
+    let tolerance = T::from_f64(1e-3 * volume);
+    for (share, most) in [(0.9, false), (1.1, true)] {
+        let bound = T::from_f64(share * volume);
+        for (settle, holds) in [
+            (
+                Settle::AtMost {
+                    bound,
+                    tolerance,
+                    name,
+                },
+                most,
+            ),
+            (
+                Settle::AtLeast {
+                    bound,
+                    tolerance,
+                    name,
+                },
+                !most,
+            ),
+        ] {
+            let read = topo::mass_properties(
+                &body,
+                tol(),
+                settle.within(topo::test_support::pinned_budget()),
+            )
+            .unwrap_or_else(|e| panic!("{scalar}: {e}"));
+            assert!(
+                read.enclosure.quadrature.is_some(),
+                "{scalar}: the wall is a quadrature's"
+            );
+            assert_eq!(
+                read.stop,
+                Stop::Settled(SettleVerdict::Holds(holds)),
+                "{scalar}: {share} of the volume, asked at most: {}",
+                holds == most
+            );
+        }
+    }
+}
+
+/// **A claim at the volume itself is not settled by a wide enclosure**:
+/// the volume lies between its two ends, whichever way it is asked. The
+/// budget is one reading, so the ends are apart by more than a move of the
+/// boundary changes. Red where the claim reads the enclosure's ends swapped.
+fn is_undetermined_at_its_volume<T>(scalar: &str)
+where
+    T: Decide + CertifiedPolicy<Finished = AtRestBody<T>> + CertifiedBounds,
+{
+    use topo::{Settle, Stop};
+    let body = segment::<T>(&wall((2, 1), UNEVEN)).finished(scalar, tol());
+    let bound = T::from_f64((core::f64::consts::FRAC_PI_4 - 0.5) * H);
+    let (tolerance, name) = (
+        T::from_f64(0.0),
+        geom_core::test_support::StandIn::Reading.erased(),
+    );
+    for settle in [
+        Settle::AtMost {
+            bound,
+            tolerance,
+            name,
+        },
+        Settle::AtLeast {
+            bound,
+            tolerance,
+            name,
+        },
+    ] {
+        let read = topo::mass_properties(&body, tol(), settle.within(topo::Budget::readings(1.0)));
+        assert!(
+            !matches!(&read, Ok(m) if matches!(m.stop, Stop::Settled(_))),
+            "{scalar}: {:?}",
+            read.map(|m| m.stop)
+        );
+    }
+}
+
+#[test]
+fn a_claim_beside_a_spline_wall_is_undetermined_at_its_volume() {
+    is_undetermined_at_its_volume::<f64>("f64");
+    is_undetermined_at_its_volume::<Interval>("Interval");
+}
+
+#[test]
+fn a_claim_beside_a_spline_wall_reads_the_whole_volume() {
+    claims::<f64>("f64");
+    claims::<Interval>("Interval");
+}
