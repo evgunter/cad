@@ -35,6 +35,7 @@ use topo::splitting::SplitPart;
 use super::anchor::{self, PieceLines, ProfilePre, ProfileValue};
 use super::slots::{self, SlotValues};
 use super::{BooleanValue, NodeErrorKind, PoseValue, SplitSide, Stand, ValuePayload};
+use crate::mate::reach::Reached;
 use crate::mate::solve::distance_from;
 use crate::names::{self, NameTable, SplitHalf};
 use crate::node::{Axis3, Node, RecipeNodeId, SlotId};
@@ -963,7 +964,7 @@ fn carries_datums<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     doc: &crate::doc::Doc<ProfileProgram>,
     results: &View<'_, T>,
     read: crate::pose::RoleRead<crate::VarId>,
-    reach: impl Fn(geom_core::linalg::Point3<T>) -> Result<f64, crate::mate::LeverRefusal>,
+    reach: impl Fn(geom_core::linalg::Point3<T>) -> Result<Reached, crate::mate::LeverRefusal>,
     twice: bool,
     tol: Tol,
 ) -> Result<(), NodeErrorKind> {
@@ -1027,7 +1028,7 @@ fn copy_reach<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     at: RecipeNodeId,
     about: geom_core::linalg::Point3<T>,
     band: Band,
-) -> Result<f64, crate::mate::LeverRefusal> {
+) -> Result<Reached, crate::mate::LeverRefusal> {
     match stands {
         Stand::Value(value) => payload_reach(&value.payload, at, about, band),
         // A family reaches as far as its farthest member.
@@ -1036,7 +1037,7 @@ fn copy_reach<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
             .members
             .iter()
             .map(|(_, member)| payload_reach(&member.payload, at, about, band))
-            .try_fold(0.0_f64, |held, r| r.map(|r| held.max(r))),
+            .try_fold(Reached::NOWHERE, |held, r| r.map(|r| held.max(r))),
     }
 }
 
@@ -1064,14 +1065,16 @@ fn payload_reach<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     at: RecipeNodeId,
     about: geom_core::linalg::Point3<T>,
     band: Band,
-) -> Result<f64, crate::mate::LeverRefusal> {
+) -> Result<Reached, crate::mate::LeverRefusal> {
     let farthest = |bodies: &mut dyn Iterator<Item = &super::Framed<T>>| {
         bodies
             .map(|body| body_reach(body, at, about, band))
-            .try_fold(0.0_f64, |held, r| r.map(|r| held.max(r)))
+            .try_fold(Reached::NOWHERE, |held, r| r.map(|r| held.max(r)))
     };
     if let Some(body) = payload.one_body() {
-        return body.map_or(Ok(0.0), |body| body_reach(body, at, about, band));
+        return body.map_or(Ok(Reached::NOWHERE), |body| {
+            body_reach(body, at, about, band)
+        });
     }
     match payload {
         ValuePayload::Split { above, below } => farthest(
@@ -1080,7 +1083,7 @@ fn payload_reach<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
                 SplitSide::Empty => None,
             }),
         ),
-        _ => Ok(0.0),
+        _ => Ok(Reached::NOWHERE),
     }
 }
 
@@ -1091,7 +1094,7 @@ fn body_reach<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     at: RecipeNodeId,
     about: geom_core::linalg::Point3<T>,
     band: Band,
-) -> Result<f64, crate::mate::LeverRefusal> {
+) -> Result<Reached, crate::mate::LeverRefusal> {
     body.point_in_body(about)
         .map_err(|_| crate::mate::ReachRefusal::NoFiniteBound)
         .and_then(|about| {
@@ -1279,7 +1282,7 @@ where
             .iter()
             .filter_map(|v| v.line)
             .map(|line| distance_from(&PoseValue::Axis(line), about))
-            .fold(0.0_f64, f64::max)
+            .fold(Reached::NOWHERE, Reached::max)
     };
     // The chart of the one mate fixing a direction, read only where a
     // value is charted on it: a copy's decided over its reach; a datum's
@@ -1370,7 +1373,7 @@ enum FoldAs {
     /// decided over its fold's arm, and those of the datums its reads
     /// hold over its reach about each datum's origin, where its motion
     /// stands it.
-    Carries(Result<f64, crate::mate::LeverRefusal>),
+    Carries(Result<Reached, crate::mate::LeverRefusal>),
     /// A datum, which carries nothing: its turn minted over the session
     /// box, its chart and those of the datums it reads passed on.
     Datum,
@@ -2357,7 +2360,9 @@ impl StepsRefused {
         let (frame, _aside) = geom_core::k_stats::detached(|| match on {
             None => Some(None),
             Some(on) => {
-                let carried = on.carrying(Ok(written_reach(&loops)), tol).ok()?;
+                let carried = on
+                    .carrying(Ok(Reached::exactly(written_reach(&loops))), tol)
+                    .ok()?;
                 Some(Some(at_f64(carried.map())?))
             }
         });
@@ -3807,7 +3812,7 @@ fn wire_measure<'r, T: Decide + topo::AtRestPolicy + crate::mate::SolveScalar>(
             poses
                 .into_iter()
                 .map(|pose| distance_from(pose, about))
-                .fold(0.0_f64, f64::max)
+                .fold(Reached::NOWHERE, Reached::max)
         };
         let point = cell_stands
             .iter()
