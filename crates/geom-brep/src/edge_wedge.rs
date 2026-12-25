@@ -1042,6 +1042,16 @@ impl<T: Decide> WedgeWalk<'_, T> {
             (read, cell.get().is_some())
         };
         let stands = |(read, armed): &(Option<Result<Contact<T>, _>>, bool)| {
+            #[cfg(test)]
+            match review_draws::mutant() {
+                // The first reading kept whatever it says.
+                2 => return true,
+                // Kept only where it is a crossing.
+                6 => return matches!(read, Some(Ok(Contact::Crossing(_)))),
+                // Kept wherever it decides a class.
+                7 => return matches!(read, Some(Ok(_))),
+                _ => {}
+            }
             !armed || matches!(read, Some(Ok(Contact::Crossing(_))))
         };
         // An integral chart has one cut.
@@ -1049,11 +1059,25 @@ impl<T: Decide> WedgeWalk<'_, T> {
             face.spline_chart()
                 .is_some_and(|c| c.constant_weight().is_none())
         });
+        #[cfg(test)]
+        let cuts_part = cuts_part && !review_draws::MAIN.get();
         if cuts_part {
             let first = geom_core::k_stats::step(
                 "a reading at the short arm that is no crossing is read again at the longest",
-                || read_at(EdgeArmCut::SpanCells),
-                |read| !stands(read),
+                || {
+                    #[cfg(test)]
+                    if review_draws::mutant() == 1 {
+                        return read_at(EdgeArmCut::Finest);
+                    }
+                    read_at(EdgeArmCut::SpanCells)
+                },
+                |read| {
+                    #[cfg(test)]
+                    if review_draws::mutant() == 3 {
+                        return false;
+                    }
+                    !stands(read)
+                },
             );
             if stands(&first) {
                 return first.0;
@@ -1075,6 +1099,13 @@ impl<T: Decide> WedgeWalk<'_, T> {
         cut: crate::EdgeArmCut,
     ) -> Option<geom_core::Lever<T>> {
         let points = reach.below();
+        // The arm not folded from the reach.
+        #[cfg(test)]
+        let points = if review_draws::mutant() == 4 {
+            geom_core::Lever::curvature_radius(T::from_f64(1e9))
+        } else {
+            points
+        };
         [self.plus.surface, self.minus.surface]
             .into_iter()
             .try_fold(points, |arm, surface| match surface.spline_chart() {
@@ -4551,3 +4582,6 @@ mod a_crease_within_a_bracketed_reach {
 
 #[cfg(test)]
 mod rational_arm_rows;
+
+#[cfg(test)]
+pub(crate) mod review_draws;

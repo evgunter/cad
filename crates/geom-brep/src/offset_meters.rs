@@ -989,7 +989,13 @@ impl ChartArmCells {
                         .collect()
                 });
         let cells = held.ok_or(ChartArmRefusal::PatchBound)?;
-        let cells = cells.iter().flat_map(|c| c.iter().cloned()).collect();
+        let cells: Vec<PatchCell> = cells.iter().flat_map(|c| c.iter().cloned()).collect();
+        #[cfg(test)]
+        let cells = match crate::edge_wedge::review_draws::mutant() {
+            5 => cells[..cells.len().div_ceil(2)].to_vec(),
+            8 => cells[cells.len() / 2..].to_vec(),
+            _ => cells,
+        };
         Ok(Self::on(net, std::rc::Rc::new(cells)))
     }
 
