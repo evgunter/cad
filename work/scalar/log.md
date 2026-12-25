@@ -3062,3 +3062,9 @@ Two reviews ended, so two sessions were free. `geom-brep`'s part of the gate (PR
 ## 2026-12-25 03:18Z: geom-brep's part of the bounds' gate is a draft, in review
 
 PR 10959, frozen at `0d2888ab584` (base `27f4a1af8cc`): 210 constants, of which 48 are `cap`, 54 `construction`, 102 `unspendable`, 5 `unsettled` and 1 `floor`. The code in the diff is one constant split at its own value and eight loops whose count got a name. Single full review, by an agent in the orchestrator's session, since it is mostly reading; brief `briefs/review-a-bound-on-a-loop-says-what-it-is-geom-brep.md` @ `927f75b660f`. It reads all 48 caps through to their callers. The lane counts meanwhile how often a body reaches the arm of check 4 that passes in silence.
+
+## 2026-12-25 03:19Z: check-in; PR 10820 has been merged since yesterday
+
+- **PR 10820** was merged by Ev at 21:26Z on 2026-12-24, two minutes after its last change. The orchestrator went on asking whether to merge it until now, from its own notes. The lesson: a check-in reads the state of each PR on the list, and first of the one that a question is about.
+- Main is merged in: 25 merges, none of them in `work/scalar`, and no change to the protocols, the prompts, DESIGN or the memories beyond what was read.
+- Open: PRs 10892, 10940 and 10959 in review; 10905 waits for its tests; 10933 has its fix pass going, and 10934, 10923 and 10920 follow it.
