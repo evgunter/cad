@@ -93,6 +93,8 @@ pub mod rules;
 mod section;
 mod section_cones;
 mod section_loops;
+#[cfg(test)]
+mod still_edge_rows;
 mod wall_runs;
 pub use section_loops::UnplacedHole;
 pub use wall_runs::WallSectionFault;
@@ -1884,13 +1886,20 @@ mod gate_reads_carried_records {
                         && crate::CensusEscalation::of(&findings[0]) == Some(escalation),
                     "every finding an in-band reading, the first carried: {findings:?}"
                 );
-                assert_eq!(
-                    (escalation.decision, escalation.cause.predicate),
-                    (
-                        crate::CensusDecision::Touch,
-                        Some(geom_brep::PlaneEqRead::Offset.erased())
+                assert!(
+                    matches!(
+                        escalation.decision,
+                        crate::CensusDecision::Touch {
+                            a: crate::EntityId::Face(a),
+                            b: crate::EntityId::Face(b),
+                        } if a != b
                     ),
-                    "the decision and predicate: {err:?}"
+                    "the decision, of two faces: {err:?}"
+                );
+                assert_eq!(
+                    escalation.cause.predicate,
+                    Some(geom_brep::PlaneEqRead::Offset.erased()),
+                    "the predicate: {err:?}"
                 );
                 let text =
                     SplitError::Finish(err.clone()).render(geom_brep::recourse::Reading::Build);
@@ -1899,7 +1908,7 @@ mod gate_reads_carried_records {
                 assert!(
                     own.ends_with(recourse.as_ref())
                         && text.ends_with(recourse.as_ref())
-                        && text.contains("whether two parts of the body touch")
+                        && text.contains("how two faces of the body lie against each other")
                         && !text.contains(super::SPLIT_COINCIDENCE_RECOURSE),
                     "the decision's subject, ending in the finding's own recourse \
                      {recourse:?}, not the plane's: {text}"

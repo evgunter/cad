@@ -184,8 +184,8 @@ pub use certify::{
     ArmCells, ArmReader, CERT_SAMPLES, CertCheck, Certificate, CertifyError, DraftedIntersection,
     EdgeCurve, EdgeCurveSpec, ForwardReading, IntersectionDraft, Kept, NurbsLane, NurbsLaneOf,
     RowRefusal, SpanTurn, SplineFoot, SplineFootAt, SplineFootOf, StatedImage, StatedSpan,
-    StraightEdge, WindingReading, WindowReader, certify_side_row, folded_parallelism, is_side_row,
-    line_through, sample_param, schedule_param, side_row,
+    StraightEdge, WindingReading, WindowReader, certify_side_row, is_side_row, line_through,
+    sample_param, schedule_param, side_row,
 };
 pub use certify::{CertifyRead, IntervalSpan, SharedRowRead, StoredRootRead};
 pub use chart_cover::repeated::{ChartOver, chart_over};
@@ -220,9 +220,9 @@ pub use dihedral::{
     MustCarryDescription, MustCarryEscalation, MustCarryRefusal, MustCarryRung, MustCarryVerdict,
     PairRefusal, RestLocus, SeamEscalation, SeamFace, SecondOrder, SmoothJoin, SpanCap, Station,
     Tangency, WedgeEnd, WedgeEscalation, WedgeRung, classify_dihedral, classify_dihedral_reported,
-    classify_seam, folded_lever, folded_lever_arm, gradient_alignment, material_kappa_rel,
-    must_carry_description, must_carry_over_edge, must_carry_reads, reask_chart, reask_pair,
-    rest_locus, tangent_second_order,
+    classify_seam, folded_lever, folded_lever_arm, gradient_alignment, must_carry_description,
+    must_carry_over_edge, must_carry_reads, reask_chart, reask_pair, rest_locus,
+    tangent_second_order,
 };
 pub use dihedral_side::{
     ChartPointRefusal, CreaseReading, EdgeHalf, EdgeWalk, FaceSide, SideEscalation, SideFace,
@@ -257,10 +257,10 @@ pub use extent::{
     AnchorPlace, BoundaryStations, Bounded, EdgeLocus, EdgeReach, ExtentBall, Forgets, LeverBounds,
     LeverSide, NearRun, PlacedReach, Reach, RunEdge, RunFrom, RunPart, SideLength, SpanGap,
     SpanPiece, Spread, anchored_at, centre_line, cover_diameter, decide_at_lever,
-    decide_at_lever_off, decide_at_levers, edge_coordinate_along_below, edge_extent_inf,
-    edge_extent_sup, edge_reach_bounds, edges_extent_inf, oval_clearance, points_diameter,
-    points_lever_from, settle_at_bounds, settle_at_sides, span_gap_from_below, span_pieced,
-    span_pieces, span_reach_bounds, surface_anchored_at,
+    decide_at_lever_off, edge_coordinate_along_below, edge_extent_inf, edge_extent_sup,
+    edge_reach_bounds, edges_extent_inf, oval_clearance, points_diameter, points_lever_from,
+    settle_at_bounds, settle_at_sides, span_gap_from_below, span_pieced, span_pieces,
+    span_reach_bounds, surface_anchored_at,
 };
 pub use face_sense::FaceSense;
 pub use fitted_lane::{FITTED_DOOR_HOLDERS, FittedLane, FittedLaneOf};
@@ -366,6 +366,7 @@ pub use pcurve_cache::{
     incidence_ended_unwitnessed, iso_arc_skew, iso_arc_spans, minted_refusal, read_edge_incidence,
     read_edge_incidence_held, read_incidence, read_point_incidence, read_point_incidence_held,
     reads_singular_ends, ruling_miss, span_piece, spline_net_closes, spline_net_opens,
+    stretch_ends,
 };
 pub use pcurve_cache::{
     ChartClass, ChartClosure, ChartIncidence, ClosedBoundRead, EnvelopeRead, FocalSectionRead,
@@ -419,8 +420,8 @@ pub use ssi::{BoundaryRead, MarchRead, PairTangency, PartnerZeroRead, SectionLim
 pub use ssi::{charted_nurbs_mints, implicit_pair_marches};
 pub use tangent::TangentRead;
 pub use tangent::{
-    TangentJet, TangentSpanBounds, curve_touch_kappa, tangent_certificate_lane, tangent_jet,
-    tangent_span_bounds,
+    SampledSeparation, TangentJet, TangentSpanBounds, curve_touch_kappa, tangent_certificate_lane,
+    tangent_jet, tangent_span_bounds,
 };
 pub use within_band::WithinBandRead;
 pub use within_band::{

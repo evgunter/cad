@@ -369,16 +369,6 @@ pub fn holds(text: &str, needle: &str) -> bool {
     text.contains(needle)
 }
 
-/// Every `.rs` file under `dir`, **recursively**, sorted.
-///
-/// Here rather than at each caller because a flat `read_dir` is the
-/// other half of the copied walk: sharing the *predicate*
-/// ([`keeping`]) and re-forking the *traversal* leaves each guard free
-/// to miss a subdirectory, silently and in the green direction.
-///
-/// **Panics** if the walk finds nothing: a guard built on an empty
-/// traversal passes by finding no sites, which is the vacuity this
-/// crate exists to forbid. A caller wanting a stronger floor (a
 /// **The text a pair of sentinel comments guards**, as a byte range
 /// into `text`: from the end of `begin` to the start of `end`.
 ///
