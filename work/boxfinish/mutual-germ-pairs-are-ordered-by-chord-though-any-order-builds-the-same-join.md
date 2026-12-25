@@ -2,7 +2,8 @@
 id: mutual-germ-pairs-are-ordered-by-chord-though-any-order-builds-the-same-join
 kind: issue
 title: A join's mutual germ pairs are ordered by their chords though any order builds the same join, so an L whose filleted corner's wall moves never certifies once cut
-status: open
+status: parked
+blocked_on: [a-ring-that-any-but-its-longest-segment-closes-is-refused-by-readings-of-the-closing-chord]
 opened: 2026-12-25
 priority: P1
 cost: M
@@ -44,13 +45,11 @@ leaf at ±1e-5. **Three bodies that build on main then refuse** at the default �
 | `sweep` `an_island_face_pinched_to_its_holes_ring_stays_its_own_face`, union | `JoinDesync`, "derived ring role order separates a loose scaffolding pair" |
 | `sweep` `a_thin_plug_met_with_its_pipe_is_the_plug`, bar ∩ pipe | `Escalated`, `RingPathRead::InSpan` at 7.68e-9 |
 
-A fourth row, `a_corrupt_body_does_not_finish_and_the_raw_door_panics_only_where_it_did`, fails its list of panicking keys. That moved
-keys are all of it is inferred.
+A fourth row, `a_corrupt_body_does_not_finish_and_the_raw_door_panics_only_where_it_did`, fails on moved keys alone (below).
 
 **The matching is free of the order, as proved.** Over topo's fast set, 686 joins at `f64` were matched both ways: every matching is
 equal, none refuses under one order only, and 329 commit in another order. All of their 4,479 rounds are mutual; 3,795 hold more than one pair.
 
-**So the order reaches the surgery**, which joins the segments as they were committed. The first row's body, by the order of its pairs:
-nearest first builds, met last first builds, met first refuses as above, and farthest first refuses `JoinDesync` as the second row
-does. Main's order by chord is therefore no more than an order that happens to serve these poses, and a body may be refused because
-two of its edges changed places in length. Which join must precede which is not traced.
+**So the order reaches the surgery**, which joins the segments as they were committed and refuses some orders. That is
+`a-ring-that-any-but-its-longest-segment-closes-is-refused-by-readings-of-the-closing-chord`, and this row waits on it. The fourth row only
+pins keys: it panics on nine removals of the kinds it lists (four faces, a loop, two half-edges, two vertices), under other keys.
