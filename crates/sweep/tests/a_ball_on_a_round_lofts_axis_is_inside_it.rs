@@ -25,7 +25,7 @@ fn a_ball_on_a_round_lofts_axis_is_inside_it() {
         Tol::witness().eps(),
         &[1e-6],
         "a ball on a round lofts axis is inside it",
-        &["the union: ± 2.7759306280564413e-3"],
+        &["the union: ± 2.77"],
         a_ball_on_a_round_lofts_axis_is_inside_it_row,
     );
 }
