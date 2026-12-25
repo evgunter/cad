@@ -369,7 +369,8 @@ pub(crate) enum Route {
 /// none answers. No witness was refused there, so it is in no [`Tally`]: its
 /// escalation says it, or, where the search ran out on no margin, a candidate
 /// left unread ([`CandidateRead::Unread`]), which the reader door keeps beside
-/// its answer.
+/// its answer. A drive splits a leaf that leaves one unread where its witness
+/// did not. Where both do the two records are alike, and the leaf certifies.
 ///
 /// # Errors
 ///

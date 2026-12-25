@@ -22,12 +22,20 @@
 //!   section pass defers it to the shells' verdicts
 //!   (`ops::OnDeferred::answered` states when they answer it).
 //!   `setopfinish` classifies a component that carries no section face,
-//!   so its ground is the join's: every crossing of the two boundaries
-//!   was found and cut, and this component met none.
+//!   on the crossings path below.
 //! - **section-loop role resolution** (`join::resolve_roles_geometric`):
 //!   the region faces flanking each loop of a completed section
-//!   polygon, read once every polygon is cut, so no crossing runs
-//!   through them. Only the side applies: a region is not a shell.
+//!   polygon, read once every polygon is cut, on the crossings path.
+//!   Only the side applies: a region is not a shell.
+//!
+//! **On the crossings path the complex may be crossed when it is read.**
+//! The join cuts every crossing the reduction found, and a section loop
+//! that lies inside a face of each operand is not one of those: the
+//! interior-loop guard finds or excludes it, before the join, and its
+//! refusal is raised only once the body is built and gated
+//! (`ops::Joined::Connected`'s `interior_loops`). So a side read here of a
+//! complex that such a loop crosses may be wrong, and the operation then
+//! refuses: no result rests on it.
 //!
 //! # The side: the witness ladder
 //!
@@ -102,7 +110,7 @@ geom_core::decisions! {
     /// Where a cell complex of one operand stands against the other.
     pub enum ShellWitnessRead {
         /// Which side of the other operand's boundary the complex lies on,
-        /// or that it lies on it.
+        /// or that no witness read one ([`Against::NoSide`]).
         Side,
     }
 }
@@ -116,8 +124,8 @@ pub(super) enum Against {
     /// No witness found a side, and none was refused. Each point the
     /// complex offers lies on the boundary; it may offer none (a closed
     /// curved face), or a face of it none (a curved one, or a flat one where
-    /// no point tried is certified in it, a limit of the walk among them:
-    /// [`crate::stands`]). So it is no claim that the complex lies on the
+    /// no point tried is certified in it: [`crate::stands`]). A point tried
+    /// and left undecided is said beside the answer ([`complex_side`]). So it is no claim that the complex lies on the
     /// boundary: a caller that needs that asks it
     /// ([`on_verdict`]).
     NoSide,
@@ -149,9 +157,9 @@ impl From<LadderRefusal> for BooleanError {
 /// off its first decisive witness ([`crate::stands::ladder`]).
 ///
 /// **The premise is the caller's**: the complex crosses no part of the
-/// boundary. Each caller says at its call what proved it; nothing here
-/// checks it, and what the witnesses read is not on the record to show it
-/// broken.
+/// boundary. Each caller says at its call what proves it, or what refuses
+/// the operation where it does not hold; nothing here checks it, and what
+/// the witnesses read is not on the record to show it broken.
 ///
 /// **It is one question** ([`k_stats::asked`]), and the record holds its
 /// answer and none of the witnesses read on the way. By the premise every
@@ -161,7 +169,8 @@ impl From<LadderRefusal> for BooleanError {
 /// which a member may decide, the question stands unanswered with its
 /// escalation; and where the search for a face's point left something
 /// undecided, the answer is given with that beside it, an escalation or a
-/// candidate left unread ([`crate::stands::Route::Dropped`]).
+/// candidate left unread ([`crate::stands::ladder`], which says what a
+/// drive makes of the second).
 ///
 /// `other` is the operand `other_operand` as its caller handed it in,
 /// read as given ([`crate::solid_contain::operand_faces`]) and selected
@@ -312,9 +321,10 @@ pub(super) fn shell_verdict<T: Decide + crate::props::AtRestPolicy>(
             what: "uncut shell no longer resolves",
         })?
         .faces;
-    // No crossing: the containment fallback runs only where the operands'
-    // boundaries were found to have none, and a component `setopfinish` asks
-    // about met none of those that the join cut (module docs).
+    // The premise: the containment fallback runs only where the operands'
+    // boundaries were found to have no crossing. `setopfinish` asks of a
+    // component that met none of those the join cut, and a loop that crosses
+    // it inside a face refuses the operation after (module docs).
     let t = match complex_side(body, faces, (other, operand.other()), band, tol)? {
         Against::Off(Strict::In) => return Ok(ShellVerdict::Side(SideCode::In)),
         Against::Off(Strict::Out) => return Ok(ShellVerdict::Side(SideCode::Out)),

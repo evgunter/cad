@@ -5455,8 +5455,11 @@ fn resolve_roles_geometric<T: Decide + crate::props::AtRestPolicy>(
         Operand::A => &red.a,
         Operand::B => &red.b,
     };
-    // No crossing runs through a region: they are read once every polygon is
-    // cut (above).
+    // The premise: the regions are read once every polygon is cut, so no
+    // crossing that the join cut runs through one. A section loop inside a
+    // region's face is not among those, and where the guard did not exclude
+    // one the operation refuses after the join, whatever is read here
+    // ([`super::shell_witness`], "On the crossings path").
     let read = |l: LoopKey| -> Result<Against, BooleanError> {
         complex_side(
             body,
