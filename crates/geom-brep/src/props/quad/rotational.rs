@@ -881,10 +881,11 @@ impl UnplacedFaceQ {
     }
 }
 
-/// **A face with its edges entered** ([`edge_entry`]), which is most of
-/// what a reading of it costs, as [`rotational_material_sign`] leaves
-/// it, or entered for a cover census ([`torus_region_cover`]). An entry reads the edge and the chart's radii alone, so it holds
-/// for the face on either side of its loops and about any point.
+/// **A face with its edges entered** ([`edge_entry`]), which is most of what a
+/// reading of it costs, as [`rotational_material_sign`] leaves it, or entered
+/// for a cover census ([`torus_region_cover`]). An entry reads the edge and the
+/// chart's radii alone, so it holds for the face on either side of its loops
+/// and about any point.
 #[derive(Clone, Debug)]
 pub struct EnteredFaceQ {
     face: UnplacedFaceQ,
@@ -2998,7 +2999,7 @@ fn require_holes_wound_against(
 }
 
 mod torus_cover;
-pub use torus_cover::{torus_cover_by_count, torus_region_cover};
+pub use torus_cover::{TorusMemberQ, torus_cover_by_count, torus_region_cover};
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]

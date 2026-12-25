@@ -6210,6 +6210,18 @@ pub enum SeamCover {
     MixedSense,
 }
 
+impl SeamCover {
+    /// The cover of a region claimed `times` times, at least once.
+    #[must_use]
+    pub(super) fn claimed(times: usize) -> Self {
+        if times < 2 {
+            Self::Once
+        } else {
+            Self::Over { times }
+        }
+    }
+}
+
 /// **The cover census of a seam region**: how many times its members
 /// claim it under their sense bits. `claims` pairs each member's sense
 /// bit with the run of `region`'s member loops that are its own.
@@ -6319,8 +6331,7 @@ pub fn sphere_region_cover<T: Decide>(
     // claim the region at most `members + 1` times.
     for (c, halves) in (0..=claims.len()).zip((1_i64..).step_by(2)) {
         match above(halves) {
-            Some(false) if c == 0 => return Ok(SeamCover::Once),
-            Some(false) => return Ok(SeamCover::Over { times: c + 1 }),
+            Some(false) => return Ok(SeamCover::claimed(c + 1)),
             Some(true) => {}
             None => return Ok(SeamCover::Unresolved),
         }

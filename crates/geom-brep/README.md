@@ -484,13 +484,16 @@ it, and answers where they meet.
   runs, is decided once, with the meeting. A question that the arc could
   straddle is answered by that, and never by the directions at the point.
   The curves stand clear at the arc's ends, so those say whether a point
-  is within it. Where no reading decides whether they cross, the meeting
-  says so. *Not yet*: of two conics the second's ends are the feet of the
-  first's, and can fall short of clear
+  is within it. An edge can stop anywhere in the arc, and the touch is
+  then the two curves' and no meeting of the edges. So a reader at an
+  edge's end asks the two carriers, past the ends of the edges. Where no
+  reading decides whether they cross, the meeting says so. *Not yet*:
+  only the census and the overlap ask it at an edge's end. The cut's fate,
+  the slit, the split's cones and the link read the directions there
+  ([row](../../work/lever/a-corner-in-a-touchs-arc-is-read-by-tangents-outside-the-census.md)).
+  *Not yet*: of two conics the second's ends are the feet of the first's,
+  and can fall short of clear
   ([row](../../work/ovoid/of-two-conics-the-seconds-arc-about-a-touch-is-the-feet-of-the-firsts.md)).
-  *Not yet*: where a span ends within the arc, the meeting is one at that
-  end, and gives neither the arc nor whether the two are tangent there
-  ([row](../../work/atrest/an-edge-that-stops-inside-a-kisss-arc-reads-shared-material.md)).
 - **The ends come first**, each read against the other span.
 - **The table is given points and no topology.** Two edges that share a
   vertex are found to meet there because their ends do. A caller that
@@ -628,16 +631,9 @@ The fourth has one question and one answer, for every reader:
 - a line's crossing of a spline chart, stored at a dual
   (`StoreRefusal::NotBuilt`;
   `work/germ/a-spline-crossing-at-a-dual-is-not-built.md`);
-- a boundary meeting on the run that joins a root to its end is not yet
-  read as the span's meeting with that member: with the root on the
-  face the reading refuses, and with the end on it the meeting is not
-  seen
-  (`work/splice/a-joined-runs-boundary-meeting-is-not-read-as-its-event.md`);
 - a conic's or a spline's run on a cone, whose end is read by its chord
   alone
   (`work/oneround/a-conics-run-on-a-cone-is-read-by-its-chord-alone.md`);
-- a run that joins several roots
-  (`work/germ/a-joined-run-to-several-roots-is-not-walked-by-the-stretch-reading.md`);
 - two readers that still place such roots by a rule of their own
   (`work/censusread/census-point-touch-re-places-a-joined-touch-by-its-chord.md`,
   `work/splice/the-junction-window-gives-an-ends-root-to-a-declared-junction-ahead-of-cross.md`).
@@ -1047,14 +1043,23 @@ are with the code (`topo/src/props/curved.rs`, `chart_singularity.rs`).
 
 **No loop of a torus's face says its side.** A ring torus is closed both
 ways and has no singular point, so whatever its loops, the rest of the
-torus is as good a face as the one that they bound, and a sense bit turned
-round names it. Such a face is not refused for a side that is not read.
-What a body can have wrong is an overlap, so the rule is the sphere's: a
-region of faces joined across shared edges is claimed exactly once. Each
-face claims its own area, between nothing and the whole torus, and faces
-that lie beside each other claim no more than the whole of it between them.
-The count, and what a face too thin to have a side does to it, are with the
-code (`src/props/quad/rotational/torus_cover.rs`).
+torus is as good a face as the one that they bound, and the sense bit alone
+says which it is. From this:
+
+- **The face's area and flux are read by its bit**, up to whole tori,
+  in the closed form and by quadrature alike.
+- **A torus face is not refused for a side that its loops do not say.**
+  *Not yet* reported: a face too thin for its area to say how much of the
+  torus it claims, which the count below leaves out
+  (`work/scalar/check-6-passes-an-analytic-curved-face-whose-side-it-does-not-read.md`).
+- **A region has to be claimed exactly once**, by the sphere's rule: the
+  members' areas, less the area that the region's boundary claims, are a
+  whole number of tori, and tier 3 and the measurement refuse any number
+  but zero. *Not yet* across two regions of one surface that share no edge
+  (`work/scalar/two-regions-of-one-surface-that-share-no-edge-are-not-counted-together.md`).
+
+The arithmetic of the count is with the code
+(`src/props/quad/rotational/torus_cover.rs`).
 
 ### A face's measure, read at the face `[geom-brep.face-anchored]`
 

@@ -286,17 +286,6 @@ pub enum MovedEdgeCause {
     OffItsReading,
 }
 
-/// How far past a carrier's end a corner lies
-/// ([`ReplaceFaceError::ReanchorPastCarrierEnd`]), by what read it.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum EndGap<T> {
-    /// The walking re-anchor's distance from the moved point to the end,
-    /// at the body's scalar.
-    Measured(T),
-    /// The spline lane's, an `f64` bound at every scalar.
-    Bound(f64),
-}
-
 /// Typed refusal of the face-replacement door. Scalar payloads echo the
 /// classified quantity's ingredients — data, not a decision (the offset
 /// door's echo convention, one layer up).
@@ -713,7 +702,7 @@ pub enum ReplaceFaceError<T: Real> {
         edge: EdgeKey,
         /// The distance from the moved point to the carrier's end, in
         /// meters.
-        gap: EndGap<T>,
+        gap: T,
     },
     /// **The offset collapses an edge.** An edge beside the moved face
     /// ends at a moved vertex, and the re-anchored end reaches or passes
@@ -1415,12 +1404,7 @@ impl<T: Real> ReplaceFaceError<T> {
                 f,
                 "a corner of the face moves {gap} past the end of the curve of an edge \
                  beside it, and the offset does not lengthen that curve. {NOT_YET_ENDING}",
-                gap = match gap {
-                    EndGap::Measured(gap) =>
-                        geom_core::prose::computed(gap, geom_core::Dimension::Length).to_string(),
-                    EndGap::Bound(gap) =>
-                        geom_core::prose::computed(gap, geom_core::Dimension::Length).to_string(),
-                }
+                gap = geom_core::prose::computed(gap, geom_core::Dimension::Length)
             ),
             Self::ReanchorCollapse { offset, .. } => write!(
                 f,
@@ -4673,10 +4657,7 @@ fn plan_reanchors<T: geom_brep::ScalarLanes>(
                         return Err(if (end - far).abs() < (end - own).abs() {
                             ReplaceFaceError::ReanchorCollapse { edge, offset: d }
                         } else {
-                            ReplaceFaceError::ReanchorPastCarrierEnd {
-                                edge,
-                                gap: EndGap::Measured(gap),
-                            }
+                            ReplaceFaceError::ReanchorPastCarrierEnd { edge, gap }
                         });
                     }
                     t_new
@@ -4887,26 +4868,6 @@ pub(crate) fn corner_arm<T: Decide>(carrier: &Curve3<T>, t0: T, t1: T) -> geom_c
     geom_brep::edge_extent_inf(carrier, t0, t1)
 }
 
-/// [`gap_within_eps_along`] of a gap read as an `f64` bound: `ε − gap`, the
-/// gap the margin's subtracted bound. A gap that is no number reads no
-/// sign, as [`decided`] keeps a margin that is not finite. The gap is one a
-/// certificate drew, and which way it goes on a smaller box is not known, so
-/// no refusal under it is final ([`Margin::less_unsettled`]).
-fn bound_within_eps<T: Decide>(
-    gap: f64,
-    tol: Tol,
-    band: Band,
-) -> Result<bool, ReplaceFaceError<T>> {
-    let gap = if gap.is_finite() { gap } else { f64::NAN };
-    let margin = Margin::of(eps_of::<T>(tol)).less_unsettled(gap);
-    geom_core::k_stats::decide_reported(ReplaceFaceRead::VertexAgreement, margin, band)
-        .map(|d| !past_eps(&d))
-        .map_err(|cause| {
-            let (Kept::InBand(source) | Kept::Blocked(source)) = Kept::of(cause.erased());
-            ReplaceFaceError::Escalated { source }
-        })
-}
-
 /// [`gap_within_eps_along`]'s sign test, the file's one spelling of it: the
 /// margin `ε − gap` decided negative is a gap past ε.
 fn past_eps(d: &Decided) -> bool {
@@ -5051,6 +5012,8 @@ fn within_eps_along<T: Decide>(
         geom_core::k_stats::decide_reported(ReplaceFaceRead::VertexAgreement, margin, band)
             .map_err(|cause| source(Kept::of(cause.erased())))
     };
+    // `ε − gap` at the farthest candidate, then at the nearest: its lower
+    // bound and its upper one.
     let far = read(margin.less_reach(along))?;
     if !past_eps(&far) {
         return Ok(true);
@@ -5059,7 +5022,6 @@ fn within_eps_along<T: Decide>(
     if past_eps(&near) {
         return Ok(false);
     }
-    // `ε − gap` is least at the farthest candidate, so `far` is the lower end.
     Err(geom_core::k_stats::straddle(ReplaceFaceRead::VertexAgreement, far, near, band).erased())
 }
 
@@ -5172,9 +5134,9 @@ struct CarrierFoot<T> {
 /// The root is the crossing the storing door admitted, and a short
 /// root's end the carrier's own end knot
 /// ([`crate::offset_derive::SplineRoot`]); whether either is the corner
-/// is decided at it, by the corner's pairwise agreement within ε. The
-/// lane measures a short root's gap as an `f64` bound, which is decided
-/// and reported as one.
+/// is decided at it, by the corner's pairwise agreement within ε. A
+/// short root's gap is measured at that end, one stated number with no
+/// other candidate, and is held to ε as every gap is.
 #[allow(clippy::type_complexity)]
 fn corner_of_root<T: Decide>(
     root: Result<
@@ -5206,7 +5168,7 @@ fn corner_of_root<T: Decide>(
             end,
             near_gap,
             near: true,
-        }) if bound_within_eps::<T>(near_gap, tol, band)? => Ok(Ok((end, None))),
+        }) if gap_within_eps_along(near_gap, None, tol, band)? => Ok(Ok((end, None))),
         Ok(SplineRoot::Short { .. }) if made == Made::Marched => Ok(Err(CornerVerdict::NoRoot)),
         Ok(SplineRoot::Short {
             near_gap,
@@ -5214,7 +5176,7 @@ fn corner_of_root<T: Decide>(
             ..
         }) => Err(ReplaceFaceError::ReanchorPastCarrierEnd {
             edge,
-            gap: EndGap::Bound(near_gap),
+            gap: near_gap,
         }),
         Ok(SplineRoot::Short { near: false, .. }) => {
             Err(ReplaceFaceError::ReanchorCollapse { edge, offset: d })
@@ -8357,7 +8319,7 @@ mod spline_corner {
     use geom_core::spline::KnotVector;
     use geom_core::{Band, Point3, Tol, Vec3};
 
-    use super::{EndGap, Made, ReplaceFaceError, corner_of_root, gap_within_eps_along};
+    use super::{Made, ReplaceFaceError, corner_of_root, gap_within_eps_along};
     use crate::entity::{EdgeKey, VertexKey};
     use crate::offset_derive::{CornerVerdict, SectionLane, SectionLaneOf};
     use geom_core::test_support::metres_of;
@@ -8498,7 +8460,7 @@ mod spline_corner {
         for derived in [true, false] {
             let got = root(&across(gap), derived);
             assert!(
-                matches!(got, Err(ReplaceFaceError::ReanchorPastCarrierEnd { gap: EndGap::Bound(g), .. }) if g == gap),
+                matches!(got, Err(ReplaceFaceError::ReanchorPastCarrierEnd { gap: g, .. }) if g == gap),
                 "derived {derived}: a gap of {gap:e} refuses, got {got:?}"
             );
         }

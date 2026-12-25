@@ -22,5 +22,5 @@ volume is the closed form's, `point_in_solid` reads four points right, and
 **It refuses and answers nothing wrong**, and no kernel door is known to build
 such a face: the Booleans keep a donut's seams, and those faces mesh. So P2.
 
-The chart-region door had the same reading
-(`the-region-door-reads-the-rest-of-a-torus-as-its-hole`).
+The chart-region door had the same reading, and refuses such a face by name
+since PR 11121 (`the-region-door-reads-the-rest-of-a-torus-as-its-hole`).

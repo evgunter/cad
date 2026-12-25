@@ -41,8 +41,10 @@ A torus face's loops encode no side: the chart is closed both ways and has
 no singular point, so the rest of the torus is as good a face. A small piece
 off a donut with one torus face, turned, *is* the rest of the donut, to the
 last digits of its volume. So there is nothing to refuse for a torus face
-whose side is not read, and what is left of this row is the cylinder, the
-cone and the sphere.
+whose side is not read. What is left of this row is the cylinder, the cone and
+the sphere, and the thin torus face of the last section. A loop of *arcs* is
+still read for a side, and wrongly:
+`a-loop-of-arcs-on-a-torus-is-read-for-a-side`.
 
 What a turned pair of torus faces has wrong is an overlap, and check 6 and
 the measurement count it (`geom_brep::props::quad::torus_region_cover`,
@@ -99,5 +101,14 @@ the face by its bit, as the lane does (`torus_face`). The notched donut is a
 row of `a_torus_is_claimed_once.rs`. The mesher still refuses such a face
 (`the-mesher-refuses-a-torus-face-that-is-the-rest-round-a-loop`).
 
-`the-region-door-reads-the-rest-of-a-torus-as-its-hole` goes first, since such a
-face then reaches that door.
+Such a face then reaches the chart-region door, which refuses it by name
+(`RestOfSurface`, PR 11121).
+
+## A torus face too thin to have a side is left out of the count
+
+`torus_region_cover` leaves out a face whose area lies within a mean width's band
+of a whole number of tori. It claims next to nothing, or all but a sliver of the
+torus, and its area does not say which. Beside two faces that read, the first is
+a sound body's sliver, and the second an overlap that nothing reports. Refusing
+the one would refuse the other. No body of the second kind is known. The sliver's
+bit is then read by nothing but its edges (check 4).

@@ -28,9 +28,11 @@ use super::{
     select,
 };
 use crate::evalseam::{Trial, TrialRequest, TrialService};
-use crate::generation::{Moment, RunMemo, Settled, Waits};
+use crate::generation::{Moment, RunMemo};
 use crate::group::{self, Group, InWorld, NoOnePress, Replaced, Rewrite};
 use crate::lists::{self, Entry};
+use crate::loftmatch::{self, Blames, Refused};
+use crate::nodes::{Settled, Waits};
 use crate::recourse::{
     Answered, Answers, Bend, BendAsked, BendLeaves, BodyAsked, Found, ProductAct, Question,
     bend_label,
@@ -700,6 +702,16 @@ impl Bench {
                 let does = self.does(&asked.0, asked.1, press);
                 Answered::Act(asked, does)
             }
+            Question::Loft(op) => {
+                let tried = self
+                    .loft(&op, press)
+                    .unwrap_or_else(|refusal| loftmatch::Tried {
+                        planes: Vec::new(),
+                        struts: Vec::new(),
+                        refused: Some(Refused::Unreached(self.words(&refusal).into())),
+                    });
+                Answered::Loft(op, tried)
+            }
             Question::Bend(asked) => Answered::Bend(asked, self.bend(asked, press)),
         }
     }
@@ -731,6 +743,73 @@ impl Bench {
             named,
             joins,
             held,
+        })
+    }
+
+    /// **The loft `op` makes, or matches again, tried**: written on a
+    /// scratch document and run as every act tried is ([`super::try_out`]),
+    /// so that what the run makes serves the commit. A run that stopped is
+    /// read for the loft alone.
+    ///
+    /// # Errors
+    ///
+    /// Why it could not be: the edit door's refusal, a document the
+    /// history cannot hold, or a run that stopped before the loft.
+    fn loft(&self, op: &SessionOp, press: Press<'_>) -> Result<loftmatch::Tried, Refusal> {
+        let mut run = Recording::start(&self.doc, self.tol);
+        let node = match op {
+            SessionOp::AddLoft {
+                first,
+                then,
+                matching,
+                v_degree,
+            } => {
+                let node =
+                    super::loft_node(*first, then.clone(), matching.clone(), v_degree.clone());
+                run.insert(node).map_err(refused)?
+            }
+            SessionOp::SetLoftMatch { node, matching } => {
+                let edit = super::loft_match_edit(&self.doc, *node, matching.clone())?;
+                apply(&mut run, edit)?;
+                *node
+            }
+            _ => unreachable!("no loft is tried by this act: {op:?}"),
+        };
+        let doc = run.finish().map_err(refused)?.doc;
+        super::savable(&doc, self.tol)?;
+        let judged = (&self.options, press.cancel);
+        let ran = match super::try_out(&doc, &self.kept, judged, self.tol) {
+            Ok(whole) => whole,
+            Err(run) if run.owed(node).is_none() => run.reads_settled().into_evaluation(),
+            // It stopped before the loft: that is tried with what it reads
+            // alone.
+            Err(_) => editor_core::eval::evaluate_reads(
+                &doc,
+                &[node],
+                self.evaluation.as_deref().map(|ran| ran as _),
+                press.cancel,
+                &self.options,
+                self.tol,
+            )
+            .map_err(super::stopped)?
+            .into_evaluation(),
+        };
+        // failure-read: admitted — a loft tried and drawn nowhere: its own failure, said by the
+        // match row that offers it.
+        let failed = ran.node_error(node);
+        // standing-read: admitted — what the run just tried says of the loft, which no tree draws.
+        let refused = match (failed, ran.usable(node)) {
+            (Some(error), _) => Some(Refused::Failed(
+                Box::new(error.failure(&doc, Speaker::of(&doc).within(&ran))),
+                Blames::of(node, error),
+            )),
+            (None, Err(standing)) => Some(Refused::Unreached(standing.spoken(&doc))),
+            (None, Ok(_)) => None,
+        };
+        Ok(loftmatch::Tried {
+            planes: editor_core::eval::loft_section_planes(&doc, node).unwrap_or_default(),
+            struts: editor_core::eval::loft_struts(&doc, &ran, node),
+            refused,
         })
     }
 
@@ -1115,7 +1194,7 @@ impl DocSession {
         self.keep_answers();
         // An act is judged by the failures it adds to the landed ones,
         // the product's among them, so it is tried once those are in.
-        if self.trials.busy() || self.current().is_none() || self.checking() {
+        if self.trials.busy() || self.whole_run().is_none() || self.checking() {
             return;
         }
         let moment = self.moment();
@@ -1173,6 +1252,7 @@ impl DocSession {
                     Answered::OwnSpace(copy, held) => self.own_spaces.keep(moment, copy, held),
                     Answered::IntoWorld(said) => self.into_world.keep(moment, (), said),
                     Answered::Act(asked, does) => self.asked.keep(moment, asked, does),
+                    Answered::Loft(op, tried) => self.lofts.keep(moment, op, tried),
                     Answered::Bend(asked, bend) => self.bends.keep(moment, asked, bend),
                 }
             }
@@ -1189,7 +1269,7 @@ impl DocSession {
     /// **Whether an act is being tried**, or waits to be: its controls
     /// are greyed until [`DocSession::pump`] takes the answer.
     pub fn trying(&self) -> bool {
-        self.current().is_some() && {
+        self.whole_run().is_some() && {
             let moment = self.moment();
             let mut unanswered = self.unanswered();
             let held = unanswered.since(moment);
@@ -1208,8 +1288,8 @@ impl DocSession {
         question: impl FnOnce() -> Question,
         selected: bool,
     ) -> Settled<Option<V>> {
-        let waits = if self.current().is_none() {
-            Waits::Run
+        let waits = if let Some(waits) = self.whole_waits() {
+            waits
         } else if let Some(answer) = memo.at(self.moment(), key) {
             return Settled {
                 answer: Some(answer),
@@ -1291,7 +1371,7 @@ impl DocSession {
     /// uses. Tried once per moment, and it does not while the run is not
     /// the committed document's.
     pub fn clears(&self, answers: Answers, op: &SessionOp) -> Found {
-        if self.current().is_none() {
+        if self.whole_run().is_none() {
             return Found::DoesNot;
         }
         self.found(op, Some(answers))
@@ -1310,6 +1390,15 @@ impl DocSession {
             Settled { waits: Some(_), .. } => Found::Checking,
             Settled { waits: None, .. } => Found::Does,
         }
+    }
+
+    /// **What trying the loft of `op` said**, a [`SessionOp::AddLoft`] or
+    /// a [`SessionOp::SetLoftMatch`]: tried once per moment, as an act a
+    /// failure offers is ([`Self::clears`]), and the last answer while
+    /// this moment's is on its way.
+    pub fn loft_tried(&self, op: &SessionOp) -> Settled<Option<loftmatch::Tried>> {
+        let op = Box::new(op.clone());
+        self.trial_of(&self.lofts, &op, || Question::Loft(op.clone()), true)
     }
 
     /// **Why a copy in the world has no "Into a space of its own"**, and

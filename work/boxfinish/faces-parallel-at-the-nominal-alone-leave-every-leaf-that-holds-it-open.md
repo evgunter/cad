@@ -2,12 +2,11 @@
 id: faces-parallel-at-the-nominal-alone-leave-every-leaf-that-holds-it-open
 kind: issue
 title: Two faces parallel at the nominal alone leave every leaf that holds it open: a boolean asks whether they are parallel before it asks anything they need it for
-status: dispatched
+status: parked
 opened: 2026-12-24
 priority: P1
 blocked_on: [7948]
 refs: [a-line-clear-of-a-plane-is-asked-whether-it-is-parallel-to-it, two-edges-parallel-at-the-nominal-alone-leave-the-leaf-open-in-the-census]
-branch: boxfinish/an-end-read-keeps-one-orders-record
 ---
 
 Found by the certification draws (`probe/leaf-draws` on
