@@ -1,0 +1,129 @@
+//! Review probe: a joined edge's carried touch record.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::print_stdout)]
+use core::sync::atomic::Ordering::Relaxed;
+use geom_core::{Band, Point2, Point3, Tol, Vec3};
+use profile::test_support::bulge_loop;
+use sweep::test_support::{extruded, finished, sketch_from_axes};
+use topo::boolean::BooleanResult;
+use topo::AtRestBody;
+
+use crate::line_contact_support::circle;
+
+fn tol() -> Tol {
+    Tol::witness()
+}
+
+/// Unit rod about the y axis, its top line at z = 0.
+fn rod(half: f64) -> AtRestBody<f64> {
+    let plane = sketch_from_axes(
+        Point3::new(0.0, -half, -1.0),
+        Vec3::unit_z(),
+        Vec3::unit_x(),
+        tol(),
+    );
+    let c = circle((0.0, 0.0), 1.0, core::f64::consts::FRAC_PI_2);
+    finished("rod", extruded(plane, vec![c], 2.0 * half, tol()), tol())
+}
+
+/// A square bar along x on its lowest edge, y = z = 0.
+fn bar(x0: f64, x1: f64) -> AtRestBody<f64> {
+    let plane = sketch_from_axes(Point3::new(x0, 0.0, 0.0), Vec3::unit_y(), Vec3::unit_z(), tol());
+    let p = |y, z| (Point2::new(y, z), 0.0);
+    let l = bulge_loop(vec![p(0.0, 0.0), p(1.0, 1.0), p(0.0, 2.0), p(-1.0, 1.0)]);
+    finished("bar", extruded(plane, vec![l], x1 - x0, tol()), tol())
+}
+
+type Got = Result<topo::BooleanBody<f64>, String>;
+
+fn show(r: Result<BooleanResult<f64>, topo::BooleanError>) -> Got {
+    match r {
+        Ok(BooleanResult::Body(b)) => Ok(b),
+        Ok(_) => Err("no body".into()),
+        Err(e) => Err(format!("{e:?}").chars().take(900).collect()),
+    }
+}
+
+fn tell(what: &str, r: &Got) {
+    match r {
+        Err(e) => println!("  {what}: REFUSED {e}"),
+        Ok(b) => {
+            let kinds: Vec<_> = b.contacts().kinds().collect();
+            println!("  {what}: ok, records {kinds:?}");
+            for k in b.contacts().edge_face() {
+                let ends = <[_; 2]>::from(b.body.edge_vertices(k.0).unwrap()).map(|v| {
+                    let (_, p) = b.body.vertex_points().find(|(w, _)| *w == v).unwrap();
+                    (p.x, p.y, p.z)
+                });
+                println!("     ef {ends:?}");
+            }
+        }
+    }
+}
+
+fn both(f: impl Fn()) {
+    for old in [true, false] {
+        topo::PROBE_OLD_ARM.store(old, Relaxed);
+        println!("== {}", if old { "main's arm" } else { "the PR's" });
+        f();
+    }
+}
+
+/// A run's scale: a point `s` off the touch stands `0.1·zero` off the rod.
+fn unit() -> f64 {
+    (0.2 * Band::linear(tol()).unwrap().zero()).sqrt()
+}
+
+#[test]
+fn joined_probe_union() {
+    let s = unit();
+    println!("eps {:e}, s {s:e}", tol().eps());
+    both(|| {
+        for (v, w) in [(0.5 * s, s), (-0.5 * s, s), (0.5 * s, 1.5), (-0.5 * s, 1.5)] {
+            println!(" bars meet at {:.1}s, end at {:.3e}", v / s, w);
+            let (left, right) = (bar(-1.5, v), bar(v, w));
+            for (what, first, second) in [("left", &left, &right), ("right", &right, &left)] {
+                let one = show(topo::union(&rod(2.0), first, tol()));
+                tell(&format!("rod+{what}"), &one);
+                if let Ok(one) = one {
+                    let two = show(topo::union(&one.body, second, tol()));
+                    tell(&format!("rod+{what}+other"), &two);
+                }
+            }
+        }
+        let whole = show(topo::union(&rod(2.0), &bar(-1.5, s), tol()));
+        tell("rod+one bar ending at s", &whole);
+    });
+    panic!("red to show its output");
+}
+
+#[test]
+fn joined_probe_cut() {
+    let s = unit();
+    both(|| {
+        let whole = show(topo::union(&rod(2.0), &bar(-1.5, 1.5), tol()));
+        tell("rod+bar", &whole);
+        let Ok(whole) = whole else { return };
+        let plane = topo::test_support::split_plane(
+            Point3::new(s, 0.0, 0.0),
+            Vec3::unit_x(),
+            tol(),
+        );
+        match topo::split(&whole.body, &plane, tol()) {
+            Ok(r) => println!("  split ok: {}", format!("{r:?}").len()),
+            Err(e) => println!("  split REFUSED {}", format!("{e:?}").chars().take(900).collect::<String>()),
+        }
+        let block = |x: (f64, f64), z| {
+            finished(
+                "block",
+                sweep::test_support::brick::<f64>(x, (-3.0, 3.0), z, tol()),
+                tol(),
+            )
+        };
+        let r = show(topo::subtract(&whole.body, &block((s, 4.0), (-4.0, 4.0)), tol()));
+        tell("whole - block past s", &r);
+        let r = show(topo::intersect(&whole.body, &block((-4.0, s), (-4.0, 4.0)), tol()));
+        tell("whole * block to s", &r);
+    });
+    panic!("red to show its output");
+}
+

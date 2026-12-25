@@ -52,6 +52,10 @@ geom_core::decisions! {
     }
 }
 
+/// Probe only: the arm as on main.
+pub static PROBE_OLD_ARM: core::sync::atomic::AtomicBool =
+    core::sync::atomic::AtomicBool::new(false);
+
 /// A face carrier these lanes read.
 #[derive(Clone, Copy)]
 pub(crate) enum Surface<T: Real> {
@@ -463,6 +467,21 @@ pub(super) fn edge_face<T: geom_brep::ScalarLanes>(
                 // An end's, by its chord or by a run on the surface (C5's
                 // end rule): the vertex's, or, where the run passes over
                 // the face's boundary, that boundary's.
+                Some((OnSpan::Joined { .. }, _))
+                    if PROBE_OLD_ARM.load(core::sync::atomic::Ordering::Relaxed) =>
+                {
+                    let Pose::Tangent(touch) = found.pose else {
+                        unreachable!()
+                    };
+                    match span.span().place_param(touch.at, band) {
+                        Ok(geom_brep::curve_pair::Place::Inside) => Touch::At(touch.point),
+                        Ok(_) => Touch::Apart,
+                        Err(cause) => {
+                            errors.push(ValidationError::CensusEscalated { cause });
+                            return Read::Pushed;
+                        }
+                    }
+                }
                 Some((OnSpan::End(_) | OnSpan::Joined { .. }, _)) | None => Touch::Apart,
             },
             Pose::Apart | Pose::Isolated(_) => Touch::Apart,
