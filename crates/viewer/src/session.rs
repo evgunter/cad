@@ -7056,10 +7056,10 @@ impl DocSession {
         output: PatternOutputChoice,
     ) -> Result<Creating, Refusal> {
         let input = as_body(self.committed_doc(), input);
-        self.require_placeable(&input)?;
+        repeatable(self.committed_doc(), &input)?;
         let doc = self.committed_doc();
         let target = self.home_space(&input)?;
-        // A pattern of a pattern places each member of it, `{i in 0..N, k
+        // A pattern of a family places each member of it, `{i in 0..N, k
         // in 0..M: place(xs[i])}`, in a binder of its own
         // ([`combine::KeyBinder`]).
         let combine::KeyBinder {
@@ -7390,13 +7390,13 @@ impl DocSession {
     /// # Errors
     ///
     /// [`Refusal::WrongNodeKind`] for a read that is no body,
-    /// [`Refusal::SeveralBodies`] for a family that is no pattern's copies,
-    /// and [`Refusal::StepClear`] where the run landed is not the committed
+    /// [`Refusal::SeveralBodies`] for a family that no binder yields, and
+    /// [`Refusal::StepClear`] where the run landed is not the committed
     /// document's ([`Self::whole_run`]) or the body has no width to
     /// measure.
     pub fn step_clear_of(&self, input: &Operand) -> Result<f64, Arc<Refusal>> {
         let input = as_body(self.committed_doc(), input.clone());
-        self.require_placeable(&input).map_err(Arc::new)?;
+        repeatable(self.committed_doc(), &input).map_err(Arc::new)?;
         let read = crate::world::read_output(self.committed_doc(), &input);
         let (doc, eval) = self
             .run_for(read.map(|(node, _)| node))
@@ -7941,13 +7941,16 @@ impl DocSession {
         }
     }
 
-    /// **The gate a placer's input asks**: a body, or a placement's
-    /// copies ([`moves_copies`]) — a pattern of an instance places its
-    /// copies, which the kernel's placer seat admits
-    /// (`SlotKind::Placeable`). Anything else is refused as a body seat
+    /// **The gate one placement's input asks**: one body, which is what a
+    /// `Place` reads. A family is refused as several
+    /// ([`Refusal::SeveralBodies`]), and anything else as a body seat
     /// refuses, naming the body it wanted.
     fn require_placeable(&self, read: &Operand) -> Result<(), Refusal> {
-        placeable(self.committed_doc(), read)
+        let doc = self.committed_doc();
+        match several_bodies(doc, read) {
+            Some(refusal) => Err(refusal),
+            None => required_read(doc, read, NodeKindWanted::Body),
+        }
     }
 
     /// The node-kind gate every creation seat shares: the named node
@@ -11062,17 +11065,27 @@ fn space_evaluation<'a>(derived: &'a Derived, history: &History) -> Option<&'a E
     (*run.doc == *committed || *run.doc == *shown).then(|| run.evaluation.as_ref())
 }
 
-/// [`DocSession::require_placeable`], in `doc`.
-fn placeable(doc: &Doc<ProfileProgram>, read: &Operand) -> Result<(), Refusal> {
-    let copies =
-        crate::world::read_output(doc, read).is_some_and(|(node, _)| moves_copies(doc, node));
-    let family = admits_read(doc, read, NodeKindWanted::Instances);
-    match crate::world::read_output(doc, read) {
-        _ if copies && family => Ok(()),
-        Some((node, _)) if family => Err(Refusal::SeveralBodies {
-            node: doc.spoken(node),
-        }),
-        _ => required_read(doc, read, NodeKindWanted::Body),
+/// The refusal of a family where one body is read; `None` where `read` reads
+/// none.
+fn several_bodies(doc: &Doc<ProfileProgram>, read: &Operand) -> Option<Refusal> {
+    let (node, _) = crate::world::read_output(doc, read)?;
+    admits_read(doc, read, NodeKindWanted::Instances).then(|| Refusal::SeveralBodies {
+        node: doc.spoken(node),
+    })
+}
+
+/// **The gate of what reads a family member by member**, as a pattern of it
+/// and the product's door do: one body, or any family that a binder yields
+/// ([`family_binder`]), whatever made its members, since its keys are what
+/// each is read by. A family that none yields has no keys to read, and is
+/// refused as several bodies.
+fn repeatable(doc: &Doc<ProfileProgram>, read: &Operand) -> Result<(), Refusal> {
+    if family_binder(doc, read).is_some() {
+        return Ok(());
+    }
+    match several_bodies(doc, read) {
+        Some(refusal) => Err(refusal),
+        None => required_read(doc, read, NodeKindWanted::Body),
     }
 }
 
