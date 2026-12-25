@@ -644,7 +644,11 @@ fn cones<T: Decide + CertifiedPolicy + CertifiedBounds>(seed: u64, n: usize) {
             let (mut near, mut whole) = (f64::MIN, f64::MIN);
             let rho = p.x.hypot(p.z);
             let to_end = p.y.min(1.0 - p.y);
-            let own = 0.5 * rho.min(to_end);
+            // A part's other edge of the wall is nearer.
+            let other = part.map_or(f64::MAX, |th| {
+                2.0 * rho * (th.min(2.0 * PI - th) / 2.0).sin()
+            }) * al.y;
+            let own = 0.5 * rho.min(to_end).min(other);
             let mut at = |q: Point3<f64>| {
                 let x = da(q).min(db(q));
                 whole = whole.max(x);
@@ -677,6 +681,25 @@ fn cones<T: Decide + CertifiedPolicy + CertifiedBounds>(seed: u64, n: usize) {
                             let d2 = 10f64.powf(-9.5 + 0.5 * k2 as f64);
                             at(w - up * d2);
                             at(w + up * d2);
+                        }
+                    }
+                }
+            }
+            // The flat caps of a part, near the edge.
+            if let Some(th) = part {
+                for az in [0.0, th] {
+                    for k in 0..200 {
+                        let q = 10f64.powf(-8.0 * (1.0 - k as f64 / 199.0));
+                        for sg in [-1.0, 1.0] {
+                            let r = rho + sg * q;
+                            if r <= 0.0 {
+                                continue;
+                            }
+                            let w = Point3::new(r * f64::cos(az), p.y, -r * f64::sin(az));
+                            let v = (w - pa).dot(up);
+                            for f in [0.02, 0.1, 0.5, 0.9, 0.98] {
+                                at(w - up * (v * (1.0 - f)));
+                            }
                         }
                     }
                 }
@@ -1201,5 +1224,232 @@ fn a_recorded_rest_beside_a_riser() {
                 ),
             }
         }
+    }
+}
+
+/// Poses the census finishes with the touch's records though the two overlap
+/// past the band.
+#[test]
+fn recorded_overlaps_that_pass() {
+    let rows: [(Sec, Sec); 3] = [
+        (
+            vec![
+                (0.0, 0.0, 0.0),
+                (-0.005481702755766581, 0.01890988466250788, -0.0),
+                (-1.6630930583063055, 0.9430468350931784, 0.2647744967338014),
+            ],
+            vec![
+                (-0.05989068668566425, 0.0, 0.0),
+                (-0.052979726328140284, -0.02150992211606963, 0.0),
+                (0.30721192486883814, -0.02150992211606963, 0.0),
+                (0.30721192486883814, 0.06790539426136624, 0.0),
+                (0.05957219682032908, 0.06790539426136624, 0.0),
+                (0.000458912319711936, 0.0, 0.0),
+            ],
+        ),
+        (
+            vec![
+                (0.0, 0.0, 0.06045583664629101),
+                (0.06699197342147839, 0.09537497405920692, -0.0),
+                (
+                    -0.027759417726279975,
+                    0.0008610102476207405,
+                    0.016307218878286695,
+                ),
+            ],
+            vec![
+                (-0.1563068775446596, 0.0, 0.0),
+                (-0.1798744584883863, -0.8264555419111551, 0.0),
+                (-0.04724342648940792, -0.8264555419111551, 0.0),
+                (0.057543026485245646, 0.0, 0.0),
+            ],
+        ),
+        (
+            vec![
+                (0.0, 0.0, 0.0),
+                (-0.013473793949367274, 0.13105927467339804, -0.0),
+                (
+                    -0.07883428203269344,
+                    0.0014922402997720194,
+                    0.009974592784591757,
+                ),
+            ],
+            vec![
+                (-0.07212576294768253, 0.0, 0.0),
+                (-0.06460107524086688, -0.03418707000394932, 0.0),
+                (0.3316002526495987, -0.03418707000394932, 0.0),
+                (0.2981322124994566, 0.0, 0.0),
+            ],
+        ),
+    ];
+    let plane = |z: f64| {
+        sketch_from_axes(
+            Point3::new(0.0, 0.0, z),
+            Vec3::new(1.0, 0.0, 0.0),
+            Vec3::new(0.0, 1.0, 0.0),
+            tol(),
+        )
+    };
+    for (a, b) in &rows {
+        for (z0, h) in [(-0.5, 2.0), (0.25, 0.5)] {
+            let n = a.len();
+            let walls = [
+                along((0.0, 0.0), (a[1].0, a[1].1), a[0].2, true),
+                along((a[n - 1].0, a[n - 1].1), (0.0, 0.0), a[n - 1].2, false),
+            ];
+            let deep = walls
+                .iter()
+                .flatten()
+                .filter(|q| depth(b, **q) > 0.0)
+                .map(|q| (depth(b, *q), q.0))
+                .fold((0.0, 0.0), |x: P2, y| if y.0 > x.0 { y } else { x });
+            let m = graft(
+                &prism_on(plane(z0), verts::<f64>(b), h, tol()),
+                &prism_on(plane(0.0), verts::<f64>(a), 1.0, tol()),
+            );
+            let read = topo::test_support::review_touches(&m, tol());
+            let f = found(&m);
+            let pairs: Vec<_> = f
+                .iter()
+                .filter_map(|e| match e {
+                    ValidationError::UnrecordedContact {
+                        contact: CensusContact::EdgeFaceOverlap { edge, face },
+                        ..
+                    } => Some((Cell::Edge(*edge), Cell::Face(*face))),
+                    ValidationError::UnrecordedContact {
+                        contact: CensusContact::VertexOnFace { vertex, face },
+                        ..
+                    } => Some((Cell::Vertex(*vertex), Cell::Face(*face))),
+                    ValidationError::UnrecordedContact {
+                        contact: CensusContact::EdgeEdgeCross { a, b, .. },
+                        ..
+                    } => Some((Cell::Edge(*a), Cell::Edge(*b))),
+                    _ => None,
+                })
+                .collect();
+            let k = pairs.len();
+            let records = topo::test_support::records(&m, pairs);
+            let v = topo::validate_pseudomanifold(&m, &records, tol());
+            println!(
+                "z0 {z0} the wall's deepest in the block {:e} at x {:e}; {:?}; {} findings bare; with {k} records {:?}",
+                deep.0,
+                deep.1,
+                read.iter().map(|r| (&r.1, &r.2)).collect::<Vec<_>>(),
+                f.len(),
+                v.map_err(|e| e
+                    .iter()
+                    .map(|x| format!("{x:?}").chars().take(200).collect::<String>())
+                    .collect::<Vec<_>>())
+            );
+        }
+    }
+}
+
+/// A rod sunk in a longer block by its seam, the touch recorded: the census
+/// over the records, and the gate.
+#[test]
+fn a_recorded_sunk_rod() {
+    let rod = revolved_about_y_at(
+        corners::<f64>(&[(0.0, 0.0), (0.2, 0.0), (0.2, 1.0), (0.0, 1.0)]),
+        Revolution::Full,
+        tol(),
+    );
+    for turn in [0.0, 1e-2, 0.3, PI / 2.0, PI] {
+        let radial = Vec3::new(1.0, 0.0, 0.0);
+        let round = Vec3::new(0.0, 0.0, -1.0);
+        let up = round * f64::sin(turn) - radial * f64::cos(turn);
+        let b = prism_on(
+            sketch_from_axes(
+                Point3::new(0.2, -0.5, 0.0),
+                up.cross(Vec3::new(0.0, 1.0, 0.0)),
+                up,
+                tol(),
+            ),
+            corners::<f64>(&[(-1.0, -0.5), (1.0, -0.5), (1.0, 0.0), (-1.0, 0.0)]),
+            2.0,
+            tol(),
+        );
+        let m = graft(&b, &rod);
+        let bare = found(&m);
+        let pairs: Vec<_> = bare
+            .iter()
+            .filter_map(|e| match e {
+                ValidationError::UnrecordedContact {
+                    contact: CensusContact::EdgeFaceOverlap { edge, face },
+                    ..
+                } => Some((Cell::Edge(*edge), Cell::Face(*face))),
+                ValidationError::UnrecordedContact {
+                    contact: CensusContact::VertexOnFace { vertex, face },
+                    ..
+                } => Some((Cell::Vertex(*vertex), Cell::Face(*face))),
+                _ => None,
+            })
+            .collect();
+        let k = pairs.len();
+        let records = topo::test_support::records(&m, pairs);
+        let say = |v: Vec<ValidationError>| {
+            v.iter()
+                .map(|x| format!("{x:?}").chars().take(170).collect::<String>())
+                .collect::<Vec<_>>()
+        };
+        let v = topo::validate_pseudomanifold(&m, &records, tol()).map_err(say);
+        println!(
+            "turn {turn}: bare {:?}\n  census with {k} records {v:?}\n  gate {}",
+            say(bare).last(),
+            topo::finish(Built::of(m).recording(records), tol()).map_or_else(
+                |e| format!("{e:?}").chars().take(200).collect::<String>(),
+                |_| "FINISHED".into()
+            )
+        );
+    }
+}
+
+/// The same poses at both scalars read alike.
+#[test]
+fn both_scalars_read_alike() {
+    std::panic::set_hook(Box::new(|_| {}));
+    let mut g = Rng(99);
+    let (mut n, mut apart) = (0, vec![]);
+    for _ in 0..count(700) {
+        let a = section(&mut g);
+        let (w1, w2) = (g.log(1e-4, 1.0), g.log(1e-4, 1.0));
+        let b: Sec = vec![
+            (-w1, 0.0, 0.0),
+            (-w1, -0.5, 0.0),
+            (w2, -0.5, 0.0),
+            (w2, 0.0, 0.0),
+        ];
+        fn read<T: Decide + AtRestPolicy>(a: &Sec, b: &Sec) -> Option<Vec<(String, Vec<String>)>> {
+            caught(|| {
+                let plane = |z0: f64| {
+                    sketch_from_axes(
+                        Point3::new(T::zero(), T::zero(), T::from_f64(z0)),
+                        Vec3::new(T::one(), T::zero(), T::zero()),
+                        Vec3::new(T::zero(), T::one(), T::zero()),
+                        tol(),
+                    )
+                };
+                let m = graft(
+                    &prism_on(plane(0.25), verts::<T>(b), T::from_f64(0.5), tol()),
+                    &prism_on(plane(0.0), verts::<T>(a), T::one(), tol()),
+                );
+                topo::test_support::review_touches(&m, tol())
+                    .into_iter()
+                    .map(|t| (t.1, t.2))
+                    .collect()
+            })
+        }
+        let (f, i) = (read::<f64>(&a, &b), read::<Interval>(&a, &b));
+        if let (Some(f), Some(i)) = (f, i) {
+            n += 1;
+            if f != i {
+                apart.push(format!("{f:?} at f64, {i:?} at Interval"));
+            }
+        }
+    }
+    let _ = std::panic::take_hook();
+    println!("{n} poses, {} read apart", apart.len());
+    for a in apart.iter().take(8) {
+        println!("  {a}");
     }
 }
