@@ -284,9 +284,7 @@ impl<T: Decide> Dir<T> {
         let made_unit = (m.dot(self.v) / self.v.norm()).powi(2);
         let (turn, slip, ball, within) = match error {
             Error::Across { turn, lean } => (turn + made_unit, zero, lean, false),
-            Error::Within { area, length } => {
-                (made_unit, (area / far + length) / far, zero, true)
-            }
+            Error::Within { area, length } => (made_unit, (area / far + length) / far, zero, true),
         };
         Self {
             v: (self.v - m * m.dot(self.v)).normalize(),

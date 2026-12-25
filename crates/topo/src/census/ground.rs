@@ -248,8 +248,7 @@ fn along_tangency<T: Decide>(
         )
     });
     let gap = |u: Vec3<T>, w: Vec3<T>| {
-        let [first, second] =
-            jets.map(|(g, h)| geom_brep::graph_acceleration(u.dot(h * w), g, m));
+        let [first, second] = jets.map(|(g, h)| geom_brep::graph_acceleration(u.dot(h * w), g, m));
         second - first
     };
     let here = sheets[0].off(p) + sheets[1].off(p);
@@ -282,7 +281,9 @@ fn along_tangency<T: Decide>(
             false
         };
         #[cfg(test)]
-        eprintln!("DBG run {run:?} stretch {stretch:?} a {a:?} b {b:?} c {c:?} bulge {bulge:?} here {here:?} strays {strays:?} tilt {tilt:?} turn {turning:?} holds {holds}");
+        eprintln!(
+            "DBG run {run:?} stretch {stretch:?} a {a:?} b {b:?} c {c:?} bulge {bulge:?} here {here:?} strays {strays:?} tilt {tilt:?} turn {turning:?} holds {holds}"
+        );
         if holds {
             read = Some((along, across, (a, b, c), bulge));
         } else if read.is_some() {

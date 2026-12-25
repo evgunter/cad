@@ -554,7 +554,10 @@ fn a_lens_between_fitted_edges_is_read_as_one_between_its_curves<T: Decide>() {
             let sign = |i: usize| if ways >> i & 1 == 0 { 1.0 } else { -1.0 };
             let e = 0.4 * error;
             let how = |i: usize| Fitted {
-                off: [[sign(i) * e, sign(i + 1) * e], [sign(i + 1) * e, -sign(i) * e]],
+                off: [
+                    [sign(i) * e, sign(i + 1) * e],
+                    [sign(i + 1) * e, -sign(i) * e],
+                ],
                 error,
                 named: true,
             };
@@ -576,7 +579,10 @@ fn a_lens_between_fitted_edges_is_read_as_one_between_its_curves<T: Decide>() {
                 ("two voids", two(on(up, 0, false), on(down, 2, false))),
                 (
                     "two slivers",
-                    two(on([0.0, 1.0, 0.0], 0, false), on([0.0, -1.0, 0.0], 2, false)),
+                    two(
+                        on([0.0, 1.0, 0.0], 0, false),
+                        on([0.0, -1.0, 0.0], 2, false),
+                    ),
                 ),
                 ("a void in material", against(on(up, 0, false), -z)),
                 ("a sliver outside it", against(on(up, 0, true), z)),

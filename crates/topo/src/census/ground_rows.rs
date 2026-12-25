@@ -236,8 +236,8 @@ fn tangent_walls(phi: f64, r: f64) -> ([Surface<f64>; 2], [V; 2]) {
         radius: Radius::fixture(r, tol()),
     };
     // `y·cos φ − z·sin φ = ±√r·y`.
-    let lines = [1.0, -1.0]
-        .map(|way| V::new(0.0, phi.sin(), phi.cos() - way * r.sqrt()).normalize());
+    let lines =
+        [1.0, -1.0].map(|way| V::new(0.0, phi.sin(), phi.cos() - way * r.sqrt()).normalize());
     ([cylinder(), other], lines)
 }
 
@@ -262,7 +262,10 @@ fn between_tangent_faces_an_edge_runs_where_their_gap_is_zero() {
                 let got = along_faces([&a, &b], &edge, at, (0.0, 1.0))
                     .unwrap_or_else(|| panic!("φ {phi}, r {r}, {u:?}, slope {slope}: not read"));
                 let off = (got.dir.get() - u).norm();
-                assert!(off < 1e-13, "φ {phi}, r {r}, slope {slope}: {off:e} off {u:?}");
+                assert!(
+                    off < 1e-13,
+                    "φ {phi}, r {r}, slope {slope}: {off:e} off {u:?}"
+                );
             }
         }
         let between = (lines[0] + lines[1]).normalize();

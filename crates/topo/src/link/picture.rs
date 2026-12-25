@@ -326,7 +326,8 @@ impl<T: Decide> Picture<T> for Dir<T> {
         rd: ConeReading<T>,
     ) -> Result<Sign, Unsettled<T>> {
         let bounds = [s.wedges.first().map(|w| w.0), s.wedges.last().map(|w| w.1)];
-        let own = |b: Self| b.edge().is_some() && b.edge().map(|e| e.edge) == self.edge().map(|e| e.edge);
+        let own =
+            |b: Self| b.edge().is_some() && b.edge().map(|e| e.edge) == self.edge().map(|e| e.edge);
         if !s.closed && bounds.into_iter().flatten().any(own) {
             return Ok(Sign::Zero);
         }
