@@ -768,12 +768,12 @@ fn a_leaned_arc_builds_at_the_enclosure_scalars() {
     }
 }
 
-/// **A Boolean across an elliptic wall refuses typed** and hands on no
-/// body; one clear of the wall builds. *Not yet*: the cut itself
-/// (`work/lathe/a-boolean-cuts-no-elliptic-cylinder-wall.md`), which this
-/// row then holds to its closed form.
+/// **A plate combines with a leaned pin through its elliptic walls** at the
+/// closed forms: what they share is the pin's section by the plate's
+/// height, wherever the pin's lean stands it. A plate clear of the walls
+/// adds.
 #[test]
-fn a_boolean_across_a_leaned_pin_refuses_as_not_built() {
+fn a_boolean_across_a_leaned_pin_holds_its_closed_forms() {
     let pin = along(&[OBROUND], Vec3::new(0.5, 0.2, 2.0)).unwrap().body;
     let plate = |z: (f64, f64)| {
         topo::test_support::finished(
@@ -782,21 +782,34 @@ fn a_boolean_across_a_leaned_pin_refuses_as_not_built() {
             tol(),
         )
     };
-    let across = plate((0.5, 1.0));
-    for (what, made) in [
-        ("union", topo::union(&across, &pin, tol())),
-        ("cut", topo::subtract(&across, &pin, tol())),
-        ("meet", topo::intersect(&across, &pin, tol())),
+    let section = 2.0 + PI / 4.0;
+    let (across, clear) = (plate((0.5, 1.0)), plate((2.5, 3.0)));
+    for (what, made, volume) in [
+        (
+            "union",
+            topo::union(&across, &pin, tol()),
+            18.0 + 1.5 * section,
+        ),
+        (
+            "cut",
+            topo::subtract(&across, &pin, tol()),
+            18.0 - 0.5 * section,
+        ),
+        ("meet", topo::intersect(&across, &pin, tol()), 0.5 * section),
+        (
+            "clear",
+            topo::union(&clear, &pin, tol()),
+            18.0 + 2.0 * section,
+        ),
     ] {
-        let err = made
-            .err()
-            .unwrap_or_else(|| panic!("{what}: a body"))
-            .to_string();
-        assert!(err.contains("elliptic cylinder"), "{what}: {err}");
+        let topo::BooleanResult::Body(made) = made.unwrap_or_else(|e| panic!("{what}: {e}")) else {
+            panic!("{what}: nothing");
+        };
+        let got = topo::test_support::pinned_volume(what, &made.body, tol());
+        assert!(
+            (got.volume - volume).abs() <= got.volume_pad + 1e-10,
+            "{what}: {} against {volume}",
+            got.volume
+        );
     }
-    let clear = plate((2.5, 3.0));
-    assert!(
-        topo::union(&clear, &pin, tol()).is_ok(),
-        "clear of the wall"
-    );
 }

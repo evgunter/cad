@@ -268,7 +268,7 @@ it.
 
 ## The chord reading: a curved face as its chord (`FaceSector::chord`)
 
-A cylinder or cone face lies along a line edge, and that edge lies in a
+A cylinder face, round or elliptic, or a cone face lies along a line edge, and that edge lies in a
 planar face `F`. Cut at `p`, the middle of the piece of edge being read,
 square to the axis. The face is an arc of radius `ρ` from `p` to a real
 point `q` of it, a distance `ℓ` away. Reading the side at `p` by the
@@ -282,6 +282,14 @@ starts the wrong way dips by at most `ρτ²/(2β)`, with `β` the slope of
 the radius. `q` is decided at `K·z`, which gives `β ≥ 2ρKz/ℓ²`, and so a
 dip of at most `z/(4K)`: inside the band. No other sheet of the edge may
 be between the arc and its chord (`chords_clear`).
+
+*An elliptic cylinder* is cut in an ellipse, which is convex, and no more
+of the circle is needed. Between `p` and `q` the arc is on one side of its
+tangent at `p`. So where the tangent reads zero, `|τ|·ℓ ≤ z`, the arc dips
+by at most `z`, inside the band. `ρ` is there the section's sharpest radius
+of curvature, so an arc no longer than half of it turns by half a radian at
+most and does not come back, and `q` is a point of the wall about `ℓ` away
+(`geom_brep::round_section`).
 
 A cylinder is the same all along its ruling. A cone's sections scale
 about its apex, which `F` holds. So the reading holds where the apex is

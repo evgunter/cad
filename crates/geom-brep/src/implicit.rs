@@ -361,9 +361,18 @@ pub fn implicit_residual<T: Real>(s: &Surface<T>, p: Point3<T>) -> T {
         Surface::EllipticCylinder { frame, section } => {
             let form = StretchedForm::elliptic(frame, section, p);
             let w = p - frame.origin();
-            form.residual()
-                .max(w.dot(frame.u_ref()).abs() - section.semi_u())
-                .max(w.dot(frame.v_ref()).abs() - section.semi_v())
+            let (x, y) = (w.dot(frame.u_ref()), w.dot(frame.v_ref()));
+            let flat = (x.abs() - section.semi_u()).max(y.abs() - section.semi_v());
+            let steep = form.grad.norm();
+            if (T::one() / steep).is_bounded() {
+                form.residual().max(flat)
+            } else {
+                // The gradient is zero on the axis, where `flat` is the
+                // greater. Inside the wall both are negative, and the
+                // greater is `G` over the greater of `|∇G|` and `G/flat`,
+                // which no enclosure about the axis holds zero in.
+                form.g / steep.max(form.g / flat)
+            }
         }
         // STAYS poison after M5 PR 3 gave the variant a payload: a NURBS
         // carrier has no implicit form — foot-point machinery (C2.1,

@@ -575,7 +575,10 @@ The fourth has one question and one answer, for every reader:
   equation that it solves.
 - **A surface with no signed distance is given none.** A point is on a
   spline by a certified foot, and off it by a lower bound on its
-  distance.
+  distance. An elliptic cylinder's is the root of a quartic, which is not
+  solved for: a reader that stays within the wall's reach takes a wall
+  point that a few moves bring to the foot (`foot`), and one that does not
+  is refused a distance (`distance`).
 
 *Not yet*:
 
@@ -586,7 +589,8 @@ The fourth has one question and one answer, for every reader:
   spheroid face
   (`work/ovoid/a-plane-cuts-a-spheroid-by-pulling-the-plane-back-through-the-stretch.md`),
   and any span but a line's against an elliptic cylinder's face
-  (`work/lathe/a-boolean-cuts-no-elliptic-cylinder-wall.md`);
+  (`work/lathe/a-round-edge-has-no-lane-against-an-elliptic-cylinder.md`,
+  `work/lathe/a-general-curve-on-an-elliptic-cylinder-has-no-lane.md`);
 - a span on the surface from end to end is read as lying in it for a line
   on a plane and a circle on a torus. For the other pairs it still comes
   back as a crossing or a refusal, and a boundary meeting past the root is

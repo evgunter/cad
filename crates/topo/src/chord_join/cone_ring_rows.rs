@@ -548,7 +548,7 @@ fn a_path_escalating_by_a_corner_hands_the_winding_to_the_next() {
         let mut arcs = run_loop_arcs(
             &body,
             face,
-            (&surface, &crate::ring_path::Carrier::Quadric(quadric)),
+            (&surface, &RingWall::of(&surface).unwrap()),
             &cycle[..=end],
             band(),
         )
@@ -638,7 +638,7 @@ fn a_path_escalating_by_a_corner_hands_re_homing_to_the_next() {
         let arcs = run_loop_arcs(
             &body,
             newf,
-            (&surface, &crate::ring_path::Carrier::Quadric(quadric)),
+            (&surface, &RingWall::of(&surface).unwrap()),
             &cycle,
             band(),
         )
@@ -653,7 +653,7 @@ fn a_path_escalating_by_a_corner_hands_re_homing_to_the_next() {
         // first path errs (PR 6675's review).
         match path_ring_side(
             &body,
-            (&surface, &crate::ring_path::Carrier::Quadric(quadric)),
+            (&surface, &RingWall::of(&surface).unwrap()),
             (face, newf),
             ring,
             band(),
@@ -774,7 +774,7 @@ fn a_cone_ring_vertex_aligned_with_run_vertices_reads_its_side() {
     for f in frames() {
         for mirror in [false, true] {
             let surface = cone(f, mirror);
-            let carrier = crate::ring_path::Carrier::Quadric(Quadric::of(&surface).unwrap());
+            let wall = RingWall::of(&surface).unwrap();
             let island = aligned_island(f);
             let (mut body, face, key) = aligned_sheet(f, surface.clone());
             let (run, closing) = run_from(&mut body, (face, key), (&island, false), 0);
@@ -792,8 +792,7 @@ fn a_cone_ring_vertex_aligned_with_run_vertices_reads_its_side() {
             ] {
                 let ring = empty_ring(&mut body, face, on_nappe(f, h, t));
                 assert_eq!(
-                    path_ring_side(&body, (&surface, &carrier), (face, newf), ring, band())
-                        .unwrap(),
+                    path_ring_side(&body, (&surface, &wall), (face, newf), ring, band()).unwrap(),
                     want,
                     "mirror {mirror}: the ring vertex at azimuth {t}, height {h}"
                 );
@@ -832,7 +831,7 @@ fn the_arrival_arc_reads_its_second_meeting_with_the_closing_chord() {
         let mut arcs = run_loop_arcs(
             &body,
             face,
-            (&surface, &crate::ring_path::Carrier::Quadric(quadric)),
+            (&surface, &RingWall::of(&surface).unwrap()),
             &cycle[..=end],
             band(),
         )

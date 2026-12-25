@@ -951,8 +951,8 @@ escalates. A yes or no would lose the difference.
 **Who reads sides at a touch:**
 
 - **Along a line**, one reading of the two wedges, for two edges at one
-  place or an edge in a face. A cylinder or cone face beside its own
-  ruling is read as its chord, at the face's own reach, because at the
+  place or an edge in a face. A face of a cylinder, round or elliptic, or
+  of a cone, beside its own ruling, is read as its chord, at the face's own reach, because at the
   edge's length the arc may have bent back.
 - **At a point between two solids**, the touch analysis (`rest::judge`).
 - **At a point where one solid touches itself**, all its faces there

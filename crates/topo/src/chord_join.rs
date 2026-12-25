@@ -4904,7 +4904,11 @@ impl<T: Decide> IslandReading<T> {
     where
         T: geom_brep::ScalarLanes,
     {
-        let lean = path.lean(&self.wall.surface, (self.sense.same_sense(), self.travel), band)?;
+        let lean = path.lean(
+            &self.wall.surface,
+            (self.sense.same_sense(), self.travel),
+            band,
+        )?;
         if lean == Sign::Zero {
             return Ok(None);
         }
@@ -6340,9 +6344,11 @@ impl ChordJoiner {
         }
         let homing = match &surface {
             geom::Surface::Plane { frame } => Homing::Plane(*frame),
-            other => {
-                Homing::Path(RingWall::of(other).ok_or_else(|| ring_island_unread(newf, other))?.into_owned())
-            }
+            other => Homing::Path(
+                RingWall::of(other)
+                    .ok_or_else(|| ring_island_unread(newf, other))?
+                    .into_owned(),
+            ),
         };
         for ring in rings {
             if ring == remainder {

@@ -18,9 +18,10 @@ use crate::a_plane_splits_a_leaned_wall::{
 };
 use crate::an_arc_extrudes_along_any_lean::{BORE, Bulges, CONCAVE, OBROUND, ROUNDED};
 use geom_core::test_support::RawEnds as _;
-use geom_core::{Bounds, Decide, Interval};
+use geom_core::{Arc2, Bounds, Decide, Interval, Point2};
+use profile::{Profile, RawLoop, Segment, SketchPlane};
 use sweep::test_support::brick;
-use sweep::test_support::shear::{HalfSpace, Shear, body_of_planes};
+use sweep::test_support::shear::{HalfSpace, Shear, body_of_planes, twins};
 use topo::{
     AtRestBody, AtRestPolicy, BooleanDecision, BooleanError, BooleanResult, ValidationError,
 };
@@ -338,6 +339,30 @@ fn a_leaned_post_combines_as_its_twin() {
     compared(every_tool("the disc", &[DISC], LEAN), 0);
 }
 
+/// **A post whose wall is one face with one seam combines as its twin**: a
+/// level cut goes round the wall and closes at the one site where it meets
+/// the seam. The other posts' walls are two faces.
+///
+/// Mutant: the kind left off `join::one_site_segments`' list of walls.
+#[test]
+fn a_leaned_post_of_one_wall_combines_as_its_twin() {
+    let round = RawLoop::new([(
+        Point2::new(1.0, 0.0),
+        Segment::Arc(Arc2 {
+            centre: Point2::new(0.0, 0.0),
+            radius: 1.0,
+            sweep: 2.0 * PI,
+        }),
+    )]);
+    let disc = Profile::new(SketchPlane::xy(), vec![round])
+        .validate(tol())
+        .unwrap();
+    let bodies = twins(&disc, LEAN, tol());
+    assert_eq!(elliptic_walls(&bodies[0]), 1);
+    let tools = tools(LEAN, (1.0, 0.0));
+    compared(as_their_twins("the seamed disc", &bodies, LEAN, tools), 0);
+}
+
 /// An edge through the obround's first vertex runs along one of its sides,
 /// which the round twin refuses as well.
 #[test]
@@ -602,7 +627,9 @@ fn a_block_beside_a_leaned_wall_is_read_by_the_wall() {
 /// **A block that fills a bore up to one of its rulings combines with the
 /// plate as its twin.** *Not yet*, and at the round bore alike, which this
 /// row holds: what the two share, whose two sides close on the ruling
-/// (`work/tang/a-material-crescent-tangent-line-builds-two-coincident-cusp-edges.md`).
+/// (`work/tang/a-material-crescent-tangent-line-builds-two-coincident-cusp-edges.md`),
+/// and any of the four at the bore's seam ruling
+/// (`work/tang/a-face-touching-a-bore-along-its-seam-ruling-refuses-an-invariant-where-its-ends-slant.md`).
 #[test]
 fn a_block_that_touches_a_leaned_bore_combines_as_its_twin() {
     let [plate, upright] = both::<f64>(&[ROUNDED, BORE], LEAN);
@@ -728,74 +755,95 @@ fn an_edge_grazing_the_wall_is_undecided_as_a_walls_roots() {
     compared(as_their_twins("the disc", &bodies, LEAN, let_in), 0);
 }
 
-/// **At `Interval` a box combines with a leaned disc and encloses what the
+/// **At `Interval` a box combines with a leaned post and encloses what the
 /// `f64` op holds.** *Not yet*: a tool with a side along the wall
 /// (`work/lathe/a-plane-nearly-along-a-leaned-wall-refuses-where-a-round-one-builds.md`),
-/// and at the least ε six of the ten boxes, whose sections are enclosed about
+/// and at the least ε eight of the twelve boxes, whose sections are enclosed about
 /// as wide as the band
 /// (`work/lathe/a-leaning-cut-of-an-elliptic-wall-refuses-at-interval-near-a-round-section.md`).
 #[test]
 fn a_leaned_post_combines_at_the_enclosure_scalar() {
-    let [wide_post, _] = both::<Interval>(&[DISC], LEAN);
-    let [post, _] = both::<f64>(&[DISC], LEAN);
+    let posts = [DISC, OBROUND].map(|section| {
+        let [wide, _] = both::<Interval>(&[section], LEAN);
+        let [post, _] = both::<f64>(&[section], LEAN);
+        (wide, post)
+    });
     let [x, y, z] = LEAN.map(|c| 0.5 * c);
     let level = (z - 0.42, z + 0.34);
     let least = tol().eps() < 1e-10;
     let mut undecided = Vec::new();
-    for (name, across, up, over) in [
+    let far = (-8.0, 8.0);
+    for (post, name, across, up, over) in [
+        (0, "right through, along x", far, (y - 0.3, y + 0.25), level),
         (
-            "right through, along x",
-            (-8.0, 8.0),
-            (y - 0.3, y + 0.25),
-            level,
-        ),
-        (
+            0,
             "right through the caps",
             (x - 0.13, x + 0.21),
             (y - 0.11, y + 0.12),
-            (-8.0, 8.0),
+            far,
         ),
         (
+            0,
             "a corner inside",
             (x + 0.2, 8.0),
             (y + 0.1, 8.0),
             (level.0, 8.0),
         ),
         (
+            0,
             "a pocket along y",
             (x - 0.33, x + 0.21),
             (y + 0.2, 8.0),
             level,
         ),
-        ("half a slab", (-8.0, 8.0), (y + 0.13, 8.0), level),
-        ("flush with a cap", (-8.0, 8.0), (-8.0, 8.0), (0.0, z)),
+        (0, "half a slab", far, (y + 0.13, 8.0), level),
+        (0, "flush with a cap", far, far, (0.0, z)),
         (
+            0,
             "a notch flush with a cap",
             (x + 0.1, 8.0),
-            (-8.0, 8.0),
+            far,
             (z, LEAN[2]),
         ),
         (
+            0,
             "a face through a seam vertex",
             (1.0, 8.0),
             (-0.4, 0.5),
-            (-8.0, 8.0),
+            far,
         ),
         (
+            0,
             "inside the body",
             (x - 0.05, x + 0.05),
             (y - 0.05, y + 0.05),
             level,
         ),
-        ("round the body", (-8.0, 8.0), (-8.0, 8.0), (-8.0, 8.0)),
+        (0, "round the body", far, far, far),
+        (
+            1,
+            "right through the obround",
+            far,
+            (y - 0.3, y + 0.25),
+            level,
+        ),
+        // An edge through the centre of the obround's rounded end.
+        (
+            1,
+            "a corner on the wall's axis",
+            (-1.0, 8.0),
+            (-0.9, 0.0),
+            far,
+        ),
     ] {
+        let (wide_post, post) = &posts[post];
         let wide_box =
             topo::test_support::finished(name, brick::<Interval>(across, up, over, tol()), tol());
         let t = topo::test_support::finished(name, brick::<f64>(across, up, over, tol()), tol());
         for (op, op_name) in OPS.iter().enumerate() {
             let what = format!("{name}, {op_name}");
-            let got = combine(op, &post, &t).unwrap_or_else(|e| panic!("{what}: {e}"));
-            let wide = combine(op, &wide_post, &wide_box);
+            let got = combine(op, post, &t).unwrap_or_else(|e| panic!("{what}: {e}"));
+            let wide = combine(op, wide_post, &wide_box);
             if let (true, Err(why)) = (least, &wide) {
                 undecided.push(format!("{what}: {why}"));
                 continue;
@@ -823,5 +871,5 @@ fn a_leaned_post_combines_at_the_enclosure_scalar() {
             );
         }
     }
-    assert!(undecided.len() <= 24, "undecided: {undecided:#?}");
+    assert!(undecided.len() <= 32, "undecided: {undecided:#?}");
 }

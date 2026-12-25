@@ -32,10 +32,9 @@ pub(super) fn wall_side(
     ring: LoopKey,
 ) -> Result<RingSide, JoinError> {
     let surface = body.proven_face(oldf).surface().unwrap().clone();
-    let quadric = Quadric::of(&surface).unwrap();
     path_ring_side(
         body,
-        (&surface, &crate::ring_path::Carrier::Quadric(quadric)),
+        (&surface, &RingWall::of(&surface).unwrap()),
         (oldf, newf),
         ring,
         band(),

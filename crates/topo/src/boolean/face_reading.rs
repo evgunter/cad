@@ -54,9 +54,7 @@ use geom_core::interval::certified_hi;
 use geom_core::ladder::{Answering, Climb, Rung, climb};
 use geom_core::{Band, Bounds, Decide, Indeterminate, Margin, Point3, Real, Sign};
 
-pub(super) use geom_brep::curve_face::carrier_distance::{
-    MedialDistance, foot, reach, reach_over,
-};
+pub(super) use geom_brep::curve_face::carrier_distance::{MedialDistance, foot, reach, reach_over};
 
 use super::BooleanDecision;
 use super::BooleanError;
