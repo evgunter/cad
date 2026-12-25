@@ -750,11 +750,7 @@ pub struct DocSession {
     /// ([`DocSession::copies_settled`]): the panel, the picture and the
     /// op's own landing ask it of one change, and a scratch solve is a whole
     /// evaluation.
-    bundles: crate::generation::GenerationMemo<
-        SessionOp,
-        BundleJudgement,
-        (Generation, Option<(Generation, usize)>),
-    >,
+    bundles: crate::generation::GenerationMemo<SessionOp, BundleJudgement, JudgedAt>,
     /// **The generation the committed document was last submitted at**:
     /// what an answer read off that document is kept by. A gesture's
     /// previews mint generations and leave it.
@@ -881,6 +877,10 @@ struct BundleLanding {
 /// stands each copy, `None` for an op that writes what the placement
 /// holds, or the refusal it would land with.
 pub type BundleJudgement = Result<Option<Arc<Stood>>, BundleRefusal>;
+
+/// When a bundle was judged: the generation, and the landed run with how
+/// many of its copies had settled ([`DocSession::copies_settled`]).
+type JudgedAt = (Generation, Option<(Generation, usize)>);
 
 /// **Where a scratch solve stands each copy**: each placement that
 /// evaluated, the space it stands in and its pose there, beside the

@@ -561,6 +561,9 @@ changes the rule above.
 | `app::drawn` | what is drawn, as one value: the index, the run it is of, and what that run's checks said |
 | `app::drive` | the scripted driver: the whole app with no window, driven by label (behind `test-support`) |
 | `app::drive::as_it_settles` | tests of what the window shows while a run goes on, one operation of it held back |
+| `app::drive::as_it_settles::around_a_landing` | tests of the frames around a landing: an opening, a deletion, a cancel, a resting pointer |
+| `app::drive::as_it_settles::every_frame` | the test that holds every frame of drawn sequences of acts to what the picture owes |
+| `app::drive::as_it_settles::which_run` | tests of which run a pick, a tool and a mark are read against |
 | `app::dropped` | a file dropped on the window, which is **Open…** by another door |
 | `app::keys` | the toolbar's controls by keyboard: the table of the keys, and their reader |
 | `app::leave` | the one way in which anything takes the document away, and the question before it loses work |

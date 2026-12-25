@@ -1444,7 +1444,6 @@ impl ViewerBehavior<'_> {
         let waits = (offers.waits).map(|waits| waits.said(doc));
         for offer in offers.answer {
             // A way to a node reads the document alone, and changes nothing.
-            // select-pick: admitted — reads which node an offer leads to
             let leads = matches!(&offer.op, SessionOp::Follow(Selection::Node(to))
                 if doc.node(*to).is_some());
             let waits = waits.as_deref().filter(|_| !leads);

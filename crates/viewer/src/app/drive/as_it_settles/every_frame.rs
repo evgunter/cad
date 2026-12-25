@@ -4,31 +4,28 @@
 use super::*;
 use pncad::document::Evaluation;
 
-/// What a person does.
-#[derive(Clone, Copy, Debug)]
-enum Act {
-    /// The next step of a drag of the block's and the plate's heights.
-    Drag,
-    /// The block's alone.
-    Beside,
-    Create,
-    Delete,
-    Undo,
-    Redo,
-    Cancel,
-    Open,
-}
+crate::vocab::vocabulary! {
+    /// What a person does.
+    #[derive(Clone, Copy, Debug)]
+    enum Act {
+        /// The next step of a drag of the block's and the plate's heights.
+        Drag,
+        /// The block's alone.
+        Beside,
+        /// A shell of the cut.
+        Create,
+        /// The cut goes.
+        Delete,
+        Undo,
+        Redo,
+        Cancel,
+        /// The document is saved, and opened again.
+        Open,
+    }
 
-const ACTS: [Act; 8] = [
-    Act::Drag,
-    Act::Beside,
-    Act::Create,
-    Act::Delete,
-    Act::Undo,
-    Act::Redo,
-    Act::Cancel,
-    Act::Open,
-];
+    /// Every act.
+    const ALL;
+}
 
 /// A document as it stands, worked out whole.
 struct Truth {
@@ -214,7 +211,7 @@ fn every_frame_of_drawn_acts_says_what_is_not_up_to_date() {
             log: Vec::new(),
         };
         for _ in 0..6 {
-            let act = ACTS[draw(ACTS.len())];
+            let act = Act::ALL[draw(Act::ALL.len())];
             let slow = [
                 None,
                 Some(acted.bench.cut),
