@@ -833,8 +833,8 @@ fn an_undecided_pair_beside_the_press_fit_keeps_it_loud() {
 /// `Gap ≤ −0.01` over the tab, which bounds the overlap, does not speak
 /// for them.
 ///
-/// Red if a touch between the pair counts as covered by the overlap's
-/// assertion.
+/// Red if a touch whose cells bound no overlap of the pair counts as
+/// covered by the overlap's assertion.
 #[test]
 fn a_touch_beside_a_quieted_overlap_keeps_it_loud() {
     let doc = ProfileDoc::empty_derived("intent-s5-b-slab-touch", Tol::witness());

@@ -113,8 +113,9 @@ fn volume<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
         topo::test_support::pinned_resolution(tol()),
     )
     .expect("certified props");
-    let (lo, hi) = (p.enclosure.volume.lo(), p.enclosure.volume.hi());
-    (0.5 * (lo + hi), 0.5 * (hi - lo) + p.enclosure.volume_pad)
+    let held = p.enclosure.volume_bracket();
+    let (lo, hi) = (held.lo(), held.hi());
+    (0.5 * (lo + hi), 0.5 * (hi - lo))
 }
 
 /// Fillet every edge of the plate at `r` and check the carve: tier 3,

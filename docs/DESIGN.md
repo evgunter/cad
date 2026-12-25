@@ -1543,8 +1543,9 @@ the whole body. The means:
   the change;
 - a name is passed on (`crates/editor-core/src/names/README.md`, N1).
 
-*Not yet:* there is no such index, and most stages of an operation still
-walk the whole body
+*Not yet:* the index is made whole for each result, and only the
+boolean's crossing sweep and its point-in-solid questions start at it.
+Most stages of an operation still walk the whole body
 (`work/perf/a-chain-of-cuts-re-checks-the-whole-body-at-every-cut.md`
 lists them).
 
@@ -1611,9 +1612,10 @@ finding of its own.
 **Repetition is written.** A document repeats only inside a **binder**
 `{k in D: …}`, a scope in the recipe. Its domain `D` is a range `0..N`,
 `N` any `Count` expression, or a family's own keys (`k in holes`), and
-its index `k` is a `Count` over that domain. A binder may bind several
-indices, `{i in 0..R, j in 0..C(i): …}`. It **yields** names, each a
-**family** of its kind (a `Bodies` is the family of `Body`), flat and
+its index `k` is a `Count` over that domain. *Not yet*: a domain of a
+family's keys (`work/refs/a-binder-cannot-range-over-a-familys-keys.md`).
+A binder may bind several indices, `{i in 0..R, j in 0..C(i): …}`. It
+**yields** names, each a **family** of its kind (a `Bodies` is the family of `Body`), flat and
 keyed by the tuple of indices, outermost first. Inside a binder a step
 repeats exactly when it reads `k`, directly or through another
 definition. No node holds a template, and there is no pattern operation.
@@ -1635,9 +1637,7 @@ kind says what is meant:
   members spelled as reads. (`[A, …holes]` splices a family, and
   `[A, …holes less holes[k]]` all of it but one.) So a list that shows a
   family can go on showing the rest of it, whatever its count becomes,
-  once one member has been used elsewhere. *Not yet*: a family less a
-  member cannot be written
-  (`work/doors/a-combine-of-a-world-copied-familys-member-leaves-the-copy-drawing-it.md`).
+  once one member has been used elsewhere.
 - A **one-body seat** handed a family is refused by kind, with the
   recourse `{k in xs: op(xs[k])}`, so "each member" is always written as
   a binder: `subtract(plate, holes)` is one plate with every member cut

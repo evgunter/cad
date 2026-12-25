@@ -1129,7 +1129,7 @@ fn an_index_no_yield_reads_remakes_the_family_and_its_readers() {
     );
     let members = Bodies::Spelled(vec![
         editor_core::Spell::One(read(below)),
-        editor_core::Spell::All(read(copies)),
+        editor_core::Spell::all(read(copies)),
     ]);
     let (doc, union) = insert(doc, Node::Union { members });
     let twice = fixture::recount(doc.clone(), j, Formula::count(2));

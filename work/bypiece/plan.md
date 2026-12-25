@@ -7,8 +7,8 @@ stands on them:
    `a-cut-by-a-body-whose-solids-overlap-keeps-what-one-of-them-holds`
    (P0) is the tool's side of it, and
    `a-boolean-of-a-body-whose-solids-overlap-refuses` (P1) the target's.
-   SEAL's `a-cut-by-a-tool-whose-pieces-overlap-is-cut-as-it-stands`
-   (P2) is the tool's side again, read in the code: `[topo.cut-material]`
+   `a-cut-by-a-tool-whose-pieces-overlap-is-cut-as-it-stands`
+   (P2, from SEAL) is the tool's side again, read in the code: `[topo.cut-material]`
    unites a tool's solids only where they rest on each other. The result
    says which operand solid each of its solids came from.
 2. **The made-cell read at shell, split and blend** (pieces B and D):
@@ -24,5 +24,5 @@ The split's half of piece (A) is closed (PR 9739). Its residues at P3:
 `a-splits-island-naming-reads-rings-across-operand-solids`.
 
 **Elsewhere:** `work/shell/a-shell-of-an-overlapping-assemble-refuses-cavity-crosses-at-interval.md`
-and `work/band/a-fillet-reaching-a-neighbouring-piece-refuses-its-face-clearance.md`
+and `work/bypiece/a-fillet-reaching-a-neighbouring-piece-refuses-its-face-clearance.md`
 (P1 each), found by the probes; the first is fixed (PR 8511).
