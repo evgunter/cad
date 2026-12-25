@@ -207,6 +207,7 @@ fn refused(why: geom_brep::curve_face::CrossWhy) -> CoveredPosture {
     covered_posture::<f64>(
         &Err(geom_brep::curve_face::CrossRefusal {
             beside_ends: Vec::new(),
+            open_end: false,
             found: Vec::new(),
             windows: vec![geom_brep::curve_face::Undecided {
                 window: (0.0, 0.1),
@@ -371,6 +372,7 @@ fn a_refusal_is_read_by_every_window_and_its_found_crossing() {
         covered_posture::<f64>(
             &Err(CrossRefusal {
                 beside_ends: Vec::new(),
+                open_end: false,
                 found,
                 windows: whys
                     .iter()

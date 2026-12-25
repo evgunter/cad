@@ -2,10 +2,11 @@
 id: a-seam-region-holding-a-minted-wrap-tip-leaves-the-cover-census-unread
 kind: issue
 title: check 6's cover census leaves a sphere's seam region unread where a face holds a wrap tip import minted: an over-cover there is never named
-status: open
+status: dispatched
 opened: 2026-11-25
 priority: P2
 cost: M
+branch: boxfinish/a-seam-region-reads-its-members-as-chart-images
 ---
 
 
@@ -61,3 +62,9 @@ Where the read stops: `topo::props::read_seam_regions` parses each member's whol
 What a fix owes besides: read a member's loop as its chart image, and keep the tips it drops as points the region holds, the datum the face reader already takes, so that the "pole on an interior edge" arm sees a held pole through the datum and not through the spur's arc.
 
 2026-12-24 (tracker clean-up): P1 to P2. No wrong body ships: each flipped face is still refused under its own name, by the body's own account above, so this is one reader blind behind others and not architecture that entrenches. Priced M.
+
+## It costs time too (BOXFINISH, 2026-12-25)
+
+A die with pips has such regions. Before the read refuses, the symbolic tier tries to prove that the wrap edge lies on
+itself (`SphereFaceRead::LoopCusp`, four asks, none proven). By one measurement that is about 3.2 s of the 3.9 s that one
+leaf of the die takes over a box. BOXFINISH takes the row from MEASUREDOOR, which has no orchestrator.
