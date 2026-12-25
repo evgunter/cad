@@ -476,10 +476,15 @@ fn a_cancelled_run_leaves_no_clearance_pending() {
     bench.driver.settle().expect("settles");
     bench.paced.hold(Some(late));
     bench.heights(15.0);
+    bench.ops(vec![SessionOp::SetSlot {
+        node: late,
+        slot: SlotId::Distance,
+        value: crate::props::SlotValue::Continuous(0.015),
+    }]);
     bench.until_held();
     bench.ops(vec![SessionOp::CancelEvaluation]);
     bench.frames(40);
-    let row = bench.driver.session().node_row(asked).expect("a row");
+    let row = (bench.driver.session().node_row(asked)).expect("a row");
     let judged = row.requirement().map(|r| r.judged());
     assert_ne!(
         judged,

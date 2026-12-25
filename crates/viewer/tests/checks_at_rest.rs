@@ -260,10 +260,20 @@ fn review_checks_settle_after_the_edit_that_overtook_them_is_cancelled() {
         DocSession::new(doc, tol, Box::new(InlineEvaluator::new())).with_checker(checks.shared());
     session.pump();
     let landed = session.landed_generation();
-    let outcome = session.perform(SessionOp::Reevaluate);
-    assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
-    let outcome = session.perform(SessionOp::CancelEvaluation);
-    assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+    // An edit: a request that finds every result kept is whole, canceled or
+    // not.
+    let extrude = (session.committed_doc().ids().into_iter())
+        .find(|&id| matches!(session.committed_doc().node(id), Some(Node::Extrude { .. })))
+        .expect("a boss on a disc");
+    let deeper = SessionOp::SetSlotExpression {
+        node: extrude,
+        slot: SlotId::Distance,
+        text: "7 mm".to_owned(),
+    };
+    for op in [deeper, SessionOp::CancelEvaluation] {
+        let outcome = session.perform(op);
+        assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+    }
     let first = checks.kept().requests.pop().expect("the landing's");
     checks.kept().answers.push(checked(first));
     for _ in 0..4 {

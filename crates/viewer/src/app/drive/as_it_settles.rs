@@ -835,20 +835,29 @@ fn a_node_made_on_a_drawn_body_is_waited_for_and_is_no_failure() {
     }
 }
 
-/// **A cut that an undo brings back is waited for as one that is made**: the
-/// picture has no last body of it.
+/// **A cut that an undo brings back is there at once**: its result is kept,
+/// so nothing is worked out, and it is not marked.
 ///
-/// *Red if* its inputs are marked as standing in for a failed cut.
+/// *Red if* the undo has the cut worked out again, or says of a node that
+/// is back that something stands in for it.
 #[test]
-fn a_cut_that_an_undo_brings_back_is_waited_for_and_is_no_failure() {
+fn a_cut_that_an_undo_brings_back_is_there_at_once() {
     let mut bench = Bench::at_rest();
+    let (at_rest, shades) = (bench.drawn(), bench.shades());
     let delete = SessionOp::DeleteNode { node: bench.cut };
     bench.driver.app.perform_batch(vec![delete]);
     bench.driver.settle().expect("settles");
     let stands = &BTreeSet::from(bench.inputs) | &[bench.block].into();
     assert_eq!(bench.drawn()[0], stands, "the premise");
+    bench.paced.hold(Some(bench.cut));
     bench.driver.app.perform_batch(vec![SessionOp::Undo]);
-    bench.a_first_body(bench.cut, 2 * A_GLANCE, &stands);
+    for frame in 0..PAST_A_GLANCE {
+        bench.frames(1);
+        assert!(!bench.paced.stands(), "frame {frame}: it is worked out");
+        assert!(!bench.says("in place of"), "frame {frame}");
+        assert_eq!(bench.shades(), shades, "frame {frame}");
+    }
+    assert_eq!(bench.drawn(), at_rest);
 }
 
 /// **What the product holds keeps its shade while the product is worked

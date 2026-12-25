@@ -33,8 +33,9 @@ impl crate::evalseam::CertifyService for Shuttable {
     }
 }
 
-/// The bench with a clearance between the cutter and the block, which holds.
-fn with_clearance() -> (Bench, Shuttable, RecipeNodeId) {
+/// The bench with a clearance of `least` metres or more stated between the
+/// cutter and the block, which are 0.005 and more apart.
+fn with_clearance(least: f64) -> (Bench, Shuttable, RecipeNodeId) {
     let mut bench = Bench::at_rest();
     let certifier = Shuttable::default();
     let doc = bench.driver.session().doc().clone();
@@ -45,13 +46,18 @@ fn with_clearance() -> (Bench, Shuttable, RecipeNodeId) {
         a: crate::session::AssertedSeat::Body(bench.inputs[1].into()),
         b: crate::session::AssertedSeat::Body(bench.block.into()),
         claim: crate::session::AssertedClaim::Clearance(pncad::document::ClearanceBounds::AtLeast(
-            len(0.005),
+            len(least),
         )),
     });
     assert!(made.refusal.is_none(), "{:?}", made.refusal);
     bench.driver.settle().expect("settles");
     let node = made.made.expect("a node");
-    assert_eq!(judged(&bench, node), Some(Judged::Holds), "the premise");
+    let stands = if least <= 0.005 {
+        Judged::Holds
+    } else {
+        Judged::Broken
+    };
+    assert_eq!(judged(&bench, node), Some(stands), "the premise");
     (bench, certifier, node)
 }
 
@@ -137,7 +143,7 @@ fn a_canceled_run_comes_to_rest() {
 /// *Red if* a part-way landing drops the answers it has no row for yet.
 #[test]
 fn a_requirement_the_edit_leaves_alone_keeps_its_answer() {
-    let (mut bench, certifier, requirement) = with_clearance();
+    let (mut bench, certifier, requirement) = with_clearance(0.005);
     certifier.0.lock().unwrap().shut = true;
     let node = bench.plate;
     bench.driver.app.perform_batch(vec![SessionOp::SetSlot {
@@ -154,6 +160,28 @@ fn a_requirement_the_edit_leaves_alone_keeps_its_answer() {
             "frame {frame}"
         );
     }
+}
+
+/// **A canceled run says that its checks were not run, and still counts the
+/// requirement that the edit leaves alone.**
+///
+/// *Red if* a stopped run's requirements go with its checks, or are
+/// pending.
+#[test]
+fn a_canceled_run_still_counts_the_requirement_it_knows() {
+    let (mut bench, ..) = with_clearance(0.5);
+    let node = bench.plate;
+    bench.paced.hold(Some(bench.cut));
+    bench.driver.app.perform_batch(vec![SessionOp::SetSlot {
+        node,
+        slot: SlotId::Distance,
+        value: crate::props::SlotValue::Continuous(0.009),
+    }]);
+    bench.until_held();
+    (bench.driver.app).perform_batch(vec![SessionOp::CancelEvaluation]);
+    bench.frames(PAST_A_GLANCE);
+    let said = "checks: 1 requirement broken, others not run";
+    assert!(bench.says(said), "{}", bench.driver.dump());
 }
 
 /// **All of a document that opens part by part is in the view it opens
