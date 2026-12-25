@@ -162,7 +162,7 @@ fn a_random_lofts_turns_are_the_blends() {
     let (mut offered, mut multi) = (0, 0);
     let mut bad: Vec<String> = Vec::new();
     let mut tail: std::collections::BTreeMap<String, usize> = Default::default();
-    for case in 0..test_utils::fuzz::scaled(300) {
+    for case in 0..test_utils::fuzz::scaled(2500) {
         let n = 3 + rng.below(4);
         let count = 2 + rng.below(2);
         let degree = if count == 3 && rng.unit() < 0.6 { 2 } else { 1 };
@@ -335,6 +335,7 @@ fn a_random_lofts_turns_are_the_blends() {
     for b in bad.iter().take(15) {
         println!("BAD {b}");
     }
+    assert!(built_n == 0, "printed");
     assert!(
         bad.is_empty(),
         "{} against: {}",
@@ -416,10 +417,12 @@ fn a_fold_beside_a_pinch_is_not_read_flat() {
             }
         }
     }
+    let print = true;
     println!("ε {zero:e}; [flat, fold] by [built, fold, pinch, undecided, not finished]: {seen:?}");
     for (size, k, run, read) in wrong.iter().take(12) {
         println!("WRONG size {size:e} k {k} level at {run:e} read {read}");
     }
+    assert!(!print, "printed");
     assert!(wrong.is_empty(), "{} wrong", wrong.len());
 }
 
