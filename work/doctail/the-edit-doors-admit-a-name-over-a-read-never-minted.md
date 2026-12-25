@@ -17,7 +17,7 @@ spells, and the reads that its `From` segments carry
 hold both to the mint log: `NameReadNotMinted` for a read and
 `NameStepNotMinted` for a step
 (`crates/editor-core/src/persist/check.rs`, the pass over
-`name_carriers`, `:2612` and `:2631`).
+`name_carriers`, `:2616` and `:2632`).
 
 The edit doors hold only the steps. `check_written_name`
 (`crates/editor-core/src/edit.rs:8380`) asks that the name's node is
