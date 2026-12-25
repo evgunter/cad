@@ -3387,7 +3387,7 @@ pub(crate) mod standing_tests {
         ),
         (
             "ShortLoop",
-            "a collapsed loop beside a periodic wrap not built",
+            "a collapsed loop beside a sphere's lune from pole to pole, a reading not built",
         ),
         (
             "MergeUndecidedAtRest/Pcurve",
