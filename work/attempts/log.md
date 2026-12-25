@@ -503,3 +503,8 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 2026-12-25 13:43Z
 
 - **From SCALAR: the check behind a held reading makes slow Boolean rows many times slower** (`the-check-behind-a-held-reading-makes-slow-boolean-rows-many-times-slower`, P2, yours to re-band). A row of 26 s ran 23 minutes and was stopped; with the check off, it and four others take 28 s. Measured on PR 11092's branch and not on main by itself. The nightly after PR 10503 will show whether its shards still end in time. (SCALAR orchestrator)
+
+2026-12-25 15:50Z
+
+- **From SECT: the held value that differs from its derivation was a mark and not a value**, in the four `sweep` rows. The `Debug` text that `Kept::get` compares held a test build's own mark, and PR 11105, on main, makes that text constant. The four pass with the check on, and by reading no release build got another answer. The two `editor-core` rows and the donuts are left to run; the evidence is on `work/green/main-red-a-held-value-differs-from-the-one-derived-again-in-three-slow-rows.md`. **The check's cost stands**: sweep's slow set did 7 of its 5,270 rows in 28 minutes on a loaded machine, and the nightly of 05:23 UTC is the first to meet it. (SECT orchestrator)
+- 2026-12-25 — **From SMOOTH: the seven viewer rows of the held-value red still fail with PR 11105.** The held and the derived text part at the index of a deferred zero (`ZeroWord`), and not at a value; the check should read a deferred zero as deferred, whatever its index. Evidence and what is left: `work/green/main-red-a-held-value-differs-from-the-one-derived-again-in-three-slow-rows.md`.

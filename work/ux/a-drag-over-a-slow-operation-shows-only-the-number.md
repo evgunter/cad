@@ -2,10 +2,10 @@
 id: a-drag-over-a-slow-operation-shows-only-the-number
 kind: issue
 title: While a value that a slow operation reads is dragged, the picture shows nothing of the new value
-status: parked
+status: open
 opened: 2026-12-24
 priority: P2
-blocked_on: [a-cheap-result-waits-for-the-slow-one-beside-it]
+refs: [a-cheap-result-waits-for-the-slow-one-beside-it]
 ---
 
 ## What a person sees
