@@ -22,6 +22,8 @@ Found by the unit `doors/lists-keep-their-entries`. The product lists `P[1]` and
 
 *Built (the implementer):* `lists::members_shown` answers which members of a family a list shows, and the button, the pane and a group's list ask it. `lists::with_members` and `lists::without_member` write the entry back. `group::body_picked` answers the member of a listed family that a name is of.
 
+An add of the family leaves out a member that a feature still reads. An add of that member by itself puts it in beside the feature's result, as an add of a whole body that a feature has read does; the at-rest check reports what they share.
+
 **In a group too.** A member taken out of a family that a group lists is drawn outside the product, in the group's own space, and one press puts it back in the group's list.
 
 **A family taken out a member at a time keeps its entry**, less them all, while the list shows another body, as one used up by features does, so the order of the two does not matter. A list that would show nothing goes.
