@@ -1912,10 +1912,9 @@ fn touches_about<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> bool {
     use geom_brep::curve_face::Pose;
-    let half = match carrier {
-        Curve3::Line(_) => reach,
-        _ => T::pi(),
-    };
+    let half = carrier
+        .period()
+        .map_or(reach, geom_core::period::Period::half);
     let about = geom_brep::curve_pair::Span::new(carrier, (at - half, at + half));
     let touch = |read: &Result<Pose<T>, _>| matches!(read, Ok(Pose::Tangent(_)));
     let read = geom_core::k_stats::step(
