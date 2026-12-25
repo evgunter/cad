@@ -3671,10 +3671,11 @@ pub(super) fn bound_code<T: geom_brep::ScalarLanes>(
 /// bound's direction against the face's tangent plane, charged for the
 /// face's curvature ([`charged_read`]). A face at a cone's apex reads
 /// its fan ([`super::fan::face_side_code`]). Against a face the bound's
-/// own face is glued `Tangent` to (`touch`), a bound tied at first order
-/// reads the touch's second order ([`touch_side`]) before its curve's
-/// departure; where the touch reads none, a departure in band holds
-/// rather than refuses.
+/// own face is glued to (`touch`), a bound tied at first order reads the glue
+/// before its curve's departure ([`touch_or_departure`]): a tangency by its
+/// second order ([`touch_side`]), and where that reads none, a departure in
+/// band holds rather than refuses; a junction by the side its carrier is on
+/// ([`leaves_the_rim`]).
 ///
 /// **An edge that bounds a face glued one carrier with `other`'s is on
 /// `other`'s carrier**, and reads [`SideCode::On`] from that record
@@ -3890,9 +3891,10 @@ pub(super) enum Departed {
 /// their locus. Any other bound, across a glued touch (`touch`) and tied
 /// at first order, reads the touch's second order ([`touch_side`]); where
 /// that reads the bound on the locus, its curve's departure, which then
-/// holds in band rather than refusing ([`InBandDeparture::Holds`]). The
-/// rest read their departure. Where the touch abstains it says so
-/// ([`Departed::Abstains`]).
+/// holds in band rather than refusing ([`InBandDeparture::Holds`]). Where the
+/// touch abstains it says so ([`Departed::Abstains`]). Across a junction, a
+/// bound whose edge leaves the rim at this vertex leaves to the side the glue
+/// holds ([`leaves_the_rim`]). The rest read their departure.
 ///
 /// # Errors
 ///
@@ -3940,6 +3942,38 @@ pub(super) enum GluedBeside<T: geom_core::Real> {
         /// The side.
         side: Sign,
     },
+}
+
+/// **What the glue says of an A face and a B face, both ways round**
+/// ([`super::GluedPairs::glued_faces`]). A junction's side is one way's: that
+/// A's carrier is outside B's says nothing of B's against A's. So it is read
+/// by whose bound asks, and there is no other way to it.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct GluedFaces<T: geom_core::Real> {
+    of_a: Option<GluedBeside<T>>,
+    of_b: Option<GluedBeside<T>>,
+}
+
+impl<T: geom_core::Real> GluedFaces<T> {
+    /// Of A's bounds against B's face, and of B's against A's.
+    pub(super) const fn of(of_a: Option<GluedBeside<T>>, of_b: Option<GluedBeside<T>>) -> Self {
+        Self { of_a, of_b }
+    }
+
+    /// What it says of a bound of `whose`, against the other's face.
+    pub(super) const fn beside(self, whose: Operand) -> Option<GluedBeside<T>> {
+        match whose {
+            Operand::A => self.of_a,
+            Operand::B => self.of_b,
+        }
+    }
+}
+
+/// Two faces no glue holds.
+impl<T: geom_core::Real> Default for GluedFaces<T> {
+    fn default() -> Self {
+        Self::of(None, None)
+    }
 }
 
 /// **The side a bound at a junction leaves the rim to**: its edge lies on its
@@ -4224,14 +4258,14 @@ fn carrier_side_code<T: geom_brep::ScalarLanes>(
 pub(super) fn pair_codes<T: geom_brep::ScalarLanes>(
     sa: &BoolSector<T>,
     sb: &BoolSector<T>,
-    touch: Option<GluedBeside<T>>,
+    glued: GluedFaces<T>,
     band: Band,
 ) -> Result<(SidePair, SidePair), BooleanError> {
-    let code = |s, which, other| bound_code(s, which, other, touch, band);
-    Ok((
-        (code(sa, Which::Start, sb)?, code(sa, Which::End, sb)?),
-        (code(sb, Which::Start, sa)?, code(sb, Which::End, sa)?),
-    ))
+    let codes = |whose, s, other| {
+        let code = |which| bound_code(s, which, other, glued.beside(whose), band);
+        Ok::<_, BooleanError>((code(Which::Start)?, code(Which::End)?))
+    };
+    Ok((codes(Operand::A, sa, sb)?, codes(Operand::B, sb, sa)?))
 }
 
 /// The bodies and vertices of a vertex pair, A's first: what a fan
@@ -4254,14 +4288,14 @@ pub(super) type PairSites<'a, T> = ([&'a Body<T>; 2], [VertexKey; 2]);
 /// planes' line ([`cut_ray`]); a fan's sector crosses where a meeting ray
 /// lies within both sectors ([`rays_within`]); a coincident pair overlaps
 /// or only touches ([`sector_overlap`], [`super::fan::fans_overlap`]).
-/// A pair's codes read each bound across `touch(a face, b face)`, the
-/// glued tangency between them where there is one ([`side_read`]).
+/// A pair's codes read each bound by `beside(a face, b face)`, what the
+/// glue says of the two, from the bound's own side ([`side_read`]).
 pub(super) fn pair_search<T: geom_brep::ScalarLanes>(
     (bodies, vertices): PairSites<'_, T>,
     sectors: [&[BoolSector<T>]; 2],
     contacts: &super::ReductionContacts,
     glued: impl Fn(FaceKey, FaceKey) -> Option<super::CarrierUse>,
-    touch: impl Fn(FaceKey, FaceKey) -> Option<GluedBeside<T>>,
+    beside: impl Fn(FaceKey, FaceKey) -> GluedFaces<T>,
     band: Band,
 ) -> Result<Vec<PairRecord>, BooleanError> {
     let mut records = Vec::new();
@@ -4324,7 +4358,7 @@ pub(super) fn pair_search<T: geom_brep::ScalarLanes>(
                     continue;
                 }
             }
-            let (sa_codes, sb_codes) = pair_codes(sa, sb, touch(sa.face, sb.face), band)?;
+            let (sa_codes, sb_codes) = pair_codes(sa, sb, beside(sa.face, sb.face), band)?;
             // A curved bound's code reads the edge, which can lie
             // wholly off the plane where its tangent holds the line.
             if one_side(sa_codes) || one_side(sb_codes) {
@@ -4818,7 +4852,7 @@ mod tests {
                     [fa, fb],
                 ))
             },
-            |_, _| None,
+            |_, _| GluedFaces::default(),
             band,
         )
     }
@@ -4855,7 +4889,7 @@ mod tests {
                 [&a, b],
                 &contacts,
                 |_, _| None,
-                |_, _| None,
+                |_, _| GluedFaces::default(),
                 band(),
             )
         };
@@ -5350,7 +5384,7 @@ mod tests {
             Sign::Zero,
             "at the arm"
         );
-        let (codes, _) = pair_codes(&floor, &wall, None, b).unwrap();
+        let (codes, _) = pair_codes(&floor, &wall, GluedFaces::default(), b).unwrap();
         assert_eq!(codes, (SideCode::Out, SideCode::Out), "the floor's codes");
         let found = search(&[floor], &[wall], b).unwrap();
         assert!(found.is_empty(), "records: {found:?}");
@@ -8279,6 +8313,117 @@ mod edge_on_carrier_rows {
         );
     }
 
+    /// The rim about the `x` axis through the origin, `x` along it: a rod runs
+    /// back from it and a half ball bulges on, both of radius 1 about
+    /// `(0, 0, −1)` and outward `+z` at the origin.
+    fn rim_at(x: f64) -> crate::rim_wedge::Rim<f64> {
+        crate::rim_wedge::Rim::of_circle(&geom::Circle::new(
+            geom::Frame::new(Point3::new(x, 0.0, -1.0), Vec3::unit_x(), Vec3::unit_z()),
+            geom_core::Size::fixture(1.0),
+        ))
+    }
+
+    /// `operand`'s sector at the origin on `surface`, its start bound the edge
+    /// along `carrier` over `[0, t1]` and its end a chord into the material.
+    fn on_the_rim(
+        operand: Operand,
+        surface: geom::Surface<f64>,
+        carrier: &Curve3<f64>,
+        t1: f64,
+    ) -> BoolSector<f64> {
+        let own = face(surface, FaceBend::Fitted);
+        let s = leaving(carrier, t1, Which::Start, NOTHING);
+        let (edge, held) = (
+            s.carried.as_deref().unwrap(),
+            own.carried.as_deref().unwrap(),
+        );
+        let carried = BoundCarriers {
+            start: edge.start.clone(),
+            end: None,
+            face: held.face.clone(),
+            at: held.at,
+            arm: held.arm.clone(),
+            who: (operand, own.face),
+        };
+        BoolSector {
+            at_vertex: own.at_vertex,
+            carried: Some(std::sync::Arc::new(carried)),
+            ..s
+        }
+    }
+
+    /// The rod's sector and the half ball's at a point of their rim, each with
+    /// the edge that leaves the rim: a ruling back, and a meridian on.
+    fn rod_and_ball() -> [BoolSector<f64>; 2] {
+        let axis = geom::Frame::new(Point3::new(0.0, 0.0, -1.0), Vec3::unit_x(), Vec3::unit_z());
+        let radius = || geom::Radius::fixture(1.0, Tol::witness());
+        let ruling = Curve3::line(
+            Point3::origin(),
+            geom_core::UnitVec3::squared(-Vec3::unit_x()),
+        );
+        let meridian = Curve3::circle(
+            Point3::new(0.0, 0.0, -1.0),
+            Vec3::unit_y(),
+            geom_core::Size::fixture(1.0),
+            Vec3::unit_z(),
+        );
+        let wall = geom::Surface::Cylinder {
+            frame: axis,
+            radius: radius(),
+        };
+        let ball = geom::Surface::Sphere {
+            frame: axis,
+            radius: radius(),
+        };
+        [
+            on_the_rim(Operand::A, wall, &ruling, 1.0),
+            on_the_rim(Operand::B, ball, &meridian, core::f64::consts::FRAC_PI_2),
+        ]
+    }
+
+    /// **At a junction each bound leaves to its own carrier's side of the
+    /// other's**: the rod's ruling is outside the ball, and the ball's meridian
+    /// inside the rod's cylinder. The pair's codes hand each the side that is
+    /// its own. Red where the side is turned, and where one way's side answers
+    /// for both.
+    #[test]
+    fn each_bound_at_a_junction_leaves_to_its_own_side() {
+        let b = band();
+        let [rod, ball] = rod_and_ball();
+        let rim = rim_at(0.0);
+        let read = |s, other, side| leaves_the_rim(s, Which::Start, other, (rim, side), b);
+        assert_eq!(
+            read(&rod, &ball, Sign::Positive).unwrap(),
+            Some(SideCode::Out)
+        );
+        assert_eq!(
+            read(&ball, &rod, Sign::Negative).unwrap(),
+            Some(SideCode::In)
+        );
+        let beside = |side| Some(GluedBeside::Rim { rim, side });
+        let glued = GluedFaces::of(beside(Sign::Positive), beside(Sign::Negative));
+        let (rods, balls) = pair_codes(&rod, &ball, glued, b).unwrap();
+        assert_eq!((rods.0, balls.0), (SideCode::Out, SideCode::In));
+    }
+
+    /// **Only an edge whose end at this vertex is on the rim leaves it here**:
+    /// a ruling that runs to the rim at its far end, and one that is nowhere on
+    /// it, are not read. Red where either end answers, or none is asked.
+    #[test]
+    fn an_edge_on_the_rim_at_its_other_end_does_not_leave_it_here() {
+        let [rod, ball] = rod_and_ball();
+        for x in [-1.0, 5.0] {
+            let read = leaves_the_rim(
+                &rod,
+                Which::Start,
+                &ball,
+                (rim_at(x), Sign::Positive),
+                band(),
+            );
+            assert_eq!(read.unwrap(), None, "a rim at {x}");
+        }
+    }
+
     /// **An unglued corner on a recorded edge refuses by the record**, and
     /// quotes no margin: the edge was put on the face by a glue, so there
     /// is no distance to report and no tolerance to offer.
@@ -8415,7 +8560,7 @@ mod edge_on_carrier_rows {
                 [&[own], core::slice::from_ref(&floor)],
                 &super::super::ReductionContacts::default(),
                 |_, _| None,
-                |_, _| None,
+                |_, _| GluedFaces::default(),
                 b,
             )
         };

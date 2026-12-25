@@ -2819,9 +2819,9 @@ fn locus_meetings<T: Decide + crate::props::AtRestPolicy>(
 /// edge comes near the curve once for each meeting, and once at most where
 /// it has none ([`one_approach_a_meeting`]): every approach the edge holds
 /// is then at a meeting inside it, or runs out through an end, which is on
-/// the carrier. Elsewhere, and with no meetings read (the glue keeps no
-/// curve of a junction, nor of two faces tangent along a rim they both end
-/// on), every stretch has to be off the face.
+/// the carrier. Elsewhere, and with no meetings read (of two faces tangent
+/// along a rim they both end on, and of a junction whose rim does not part
+/// them, [`off_the_rim`]), every stretch has to be off the face.
 ///
 /// # Errors
 ///
@@ -2912,23 +2912,17 @@ fn touch_inside<T: Decide + Bounds + crate::props::AtRestPolicy>(
 }
 
 /// **What a covered arc of `x` meets of `face` where a rim parts its parent
-/// from it** ([`super::GluedPairs::parting_rim`]): the two faces have the rim
-/// in common and nothing else, so the arc meets `face` where it meets the
-/// rim, and its crossings of `face`'s carrier are not asked for. `None` where
-/// no such rim is there, the arc runs along it, or its meetings with it are
-/// not read: the arc's crossing reading then answers.
-///
-/// A meeting strictly inside the arc is a touch, split there as any landing
-/// is ([`first_landing`]). With none on `face`, the arc's ends are its whole
-/// incidence. Each is read by its own side, as every covered arc's is
-/// (`VertexFaceRead::Covered`): on the carrier it is placed in the trim, off
-/// it on the cover's side it is no event.
+/// from it** ([`super::JunctionCert::parting_rim`]): the two faces have the rim
+/// in common and nothing else, so the arc meets `face` where it meets the rim,
+/// and its crossings of `face`'s carrier are not asked for. The rim bounds the
+/// parent all the way round, so the arc meets it at its own ends alone, and
+/// they are its whole incidence ([`covered_ends`]). `None` where no such rim is
+/// there, or the arc is not read clear of it between its ends: the arc's
+/// crossing reading then answers.
 ///
 /// # Errors
 ///
-/// `frontier`'s, where an end is off on the side the cover rules out, or a
-/// landing is not placed; an end's side in band, as the covered rung refuses
-/// it; a placement's; the curve reading's fault.
+/// [`covered_ends`]'s, and the curve reading's fault.
 #[allow(clippy::too_many_arguments)]
 fn off_the_rim<T: Decide + crate::props::AtRestPolicy>(
     (x, x_is, edge_key, edge): (&Body<T>, Operand, EdgeKey, &crate::entity::Edge),
@@ -2939,62 +2933,99 @@ fn off_the_rim<T: Decide + crate::props::AtRestPolicy>(
     (band, tol): (Band, Tol),
     frontier: impl Fn() -> BooleanError,
 ) -> Result<Option<CurvedEvent<T>>, BooleanError> {
-    let parted = covering_parents(x, x_is, edge, face, declared)
-        .find_map(|(f, side)| Some((declared.parting_rim(x_is, f, x_is.other(), face)?, side)));
+    let parted = covering_parents(x, x_is, edge, face, declared).find_map(|(f, side)| {
+        let rim = declared
+            .junction(x_is, f, x_is.other(), face)?
+            .parting_rim()?;
+        Some((rim.circle(), side))
+    });
     let Some((rim, cover)) = parted else {
         return Ok(None);
     };
     let curve = certified(x.proven_edge(edge_key))?;
     let span = geom_brep::curve_pair::Span::new(curve.carrier(), curve.params());
-    let rim = rim.circle();
-    let LocusMeetings::Points { inside, .. } =
-        span_on_locus(&span, (&rim, whole_turn(&rim)), band)?
-    else {
-        return Ok(None);
-    };
-    match first_landing((y, face), inside, band)? {
-        Some(CurvedEvent::None) => {}
-        Some(touch) => return Ok(Some(touch)),
-        None => return Err(frontier()),
+    match span_on_locus(&span, (&rim, whole_turn(&rim)), band)? {
+        LocusMeetings::Points { inside, .. } if inside.is_empty() => {}
+        LocusMeetings::Points { .. } | LocusMeetings::Along | LocusMeetings::Unread => {
+            return Ok(None);
+        }
     }
-    let mut placed = [None, None];
-    for (slot, (w, p)) in placed.iter_mut().zip(ends) {
+    covered_ends(
+        x_is,
+        (y, face, surface),
+        ends,
+        |sign| cover.admits(sign),
+        |which| edge_face_read(x, x_is, edge, face, declared, which),
+        (true, |_, _| Ok(None)),
+        contacts,
+        (band, tol),
+        frontier,
+    )
+    .map(Some)
+}
+
+/// **A covered arc's ends, each read by its own side** of `face`'s carrier
+/// (`VertexFaceRead::Covered`): on it, the end is placed in the trim; off it on
+/// a side a cover certifies (`admitted`), it is no event; off it on the other
+/// is a crossing the cover rules out, the frontier's. Between the two, once
+/// which ends are on the carrier is known and before either is placed, what the
+/// arc touches strictly `inside` itself is asked, and answers where it finds
+/// something. `clear` says that the arc is certified clear of the face's
+/// boundary between its ends ([`Placement::declared`]).
+///
+/// # Errors
+///
+/// `frontier`'s, for an end off on the other side or placed nowhere; an end's
+/// side in band, as the declaration (`read`) has it; `inside`'s and a
+/// placement's.
+#[allow(clippy::too_many_arguments)]
+fn covered_ends<T: Decide + crate::props::AtRestPolicy>(
+    x_is: Operand,
+    (y, face, surface): (&mut Body<T>, FaceKey, &geom::Surface<T>),
+    ends: [End<T>; 2],
+    admitted: impl Fn(Sign) -> bool,
+    read: impl Fn(Coincide) -> DeclarationRead,
+    (clear, inside): (
+        bool,
+        impl FnOnce(&Body<T>, [bool; 2]) -> Result<Option<CurvedEvent<T>>, BooleanError>,
+    ),
+    contacts: &mut ContactAcc,
+    (band, tol): (Band, Tol),
+    frontier: impl Fn() -> BooleanError,
+) -> Result<CurvedEvent<T>, BooleanError> {
+    let mut on = [None, None];
+    for (slot, (_, p)) in on.iter_mut().zip(ends) {
         let side = geom_core::k_stats::decide_reported(
             VertexFaceRead::Covered,
             Margin::of(geom_brep::implicit_residual(surface, p)),
             band,
         )
-        .map_err(|undecided| {
-            BooleanError::reading(undecided, |which| {
-                edge_face_read(x, x_is, edge, face, declared, which)
-            })
-        })?;
+        .map_err(|undecided| BooleanError::reading(undecided, &read))?;
         match side.sign {
-            Sign::Zero => {
-                *slot = Some(vertex_on_curved_face(
-                    x_is,
-                    y,
-                    w,
-                    p,
-                    face,
-                    side.margin,
-                    contacts,
-                    band,
-                    tol,
-                )?);
-            }
-            sign if cover.admits(sign) => {}
+            Sign::Zero => *slot = Some(side.margin),
+            sign if admitted(sign) => {}
             Sign::Positive | Sign::Negative => return Err(frontier()),
+        }
+    }
+    if let Some(event) = inside(y, on.map(|end| end.is_some()))? {
+        return Ok(event);
+    }
+    let mut placed = [None, None];
+    for (slot, ((w, p), on)) in placed.iter_mut().zip(ends.into_iter().zip(on)) {
+        if let Some(margin) = on {
+            *slot = Some(vertex_on_curved_face(
+                x_is, y, w, p, face, margin, contacts, band, tol,
+            )?);
         }
     }
     let on = OnCurved {
         rule: MintedRule::Declared {
-            interior_clear: true,
+            interior_clear: clear,
         },
         side: VertexFaceRead::Covered,
     };
-    Placement::declared(placed, true)
-        .map(|event| Some(event.lying(on)))
+    Placement::declared(placed, clear)
+        .map(|event| event.lying(on))
         .ok_or_else(frontier)
 }
 
@@ -3174,7 +3205,10 @@ fn junction_window<T: Decide + crate::props::AtRestPolicy>(
     .into_iter()
     .flatten()
     {
-        let Some((rim, touch)) = declared.junction_rim(x_is, parent, x_is.other(), face) else {
+        let Some((rim, touch)) = declared
+            .junction(x_is, parent, x_is.other(), face)
+            .and_then(|glued| Some((glued.rim?, &glued.touch)))
+        else {
             continue;
         };
         let on = junction_end_held(rim, touch, p, band).map_err(refused)?;
@@ -4205,33 +4239,8 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                     if let Interior::Crossing(event) = inside {
                         return Ok(event);
                     }
-                    let side = |p: Point3<T>| {
-                        geom_core::k_stats::decide_reported(
-                            VertexFaceRead::Covered,
-                            Margin::of(geom_brep::implicit_residual(&surface, p)),
-                            band,
-                        )
-                    };
-                    let mut decided = [None, None];
-                    for (i, p) in [pu, pv].into_iter().enumerate() {
-                        let end =
-                            side(p).map_err(|undecided| BooleanError::reading(undecided, read))?;
-                        match end.sign {
-                            Sign::Zero => decided[i] = Some(end.margin),
-                            // Definitely off at this end, on the side the
-                            // certificate puts the parent: honestly
-                            // eventless, and not an endpoint the rule
-                            // below weighs either way. Off on the OTHER
-                            // side is a crossing the certificate rules
-                            // out, and keeps the door.
-                            sign if admitted(sign) => {}
-                            Sign::Positive | Sign::Negative => return Err(frontier()),
-                        }
-                    }
-                    let on = decided.map(|end| end.is_some());
-                    if let Some(answer) = &crossed
-                        && on != [false; 2]
-                        && let Some(event) = touch_inside(
+                    let touched = |y: &Body<T>, on: [bool; 2]| match &crossed {
+                        Some(answer) if on != [false; 2] => touch_inside(
                             (x, x_is, edge_key),
                             (y, face, &surface),
                             on,
@@ -4239,27 +4248,20 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                             declared,
                             band,
                             frontier,
-                        )?
-                    {
-                        return Ok(event);
-                    }
-                    let mut ends = [None, None];
-                    for (i, (w, pw)) in [(u, pu), (v, pv)].into_iter().enumerate() {
-                        if let Some(margin) = decided[i] {
-                            ends[i] = Some(vertex_on_curved_face(
-                                x_is, y, w, pw, face, margin, contacts, band, tol,
-                            )?);
-                        }
-                    }
-                    let on = OnCurved {
-                        rule: MintedRule::Declared {
-                            interior_clear: inside.clear(),
-                        },
-                        side: VertexFaceRead::Covered,
+                        ),
+                        _ => Ok(None),
                     };
-                    return Placement::declared(ends, inside.clear())
-                        .map(|event| event.lying(on))
-                        .ok_or_else(frontier);
+                    return covered_ends(
+                        x_is,
+                        (y, face, &surface),
+                        [(u, pu), (v, pv)],
+                        admitted,
+                        read,
+                        (inside.clear(), touched),
+                        contacts,
+                        (band, tol),
+                        frontier,
+                    );
                 }
                 // **The circle × sphere, × cylinder, × cone and × torus
                 // root lanes.** An uncovered arc against one of those
@@ -12163,6 +12165,76 @@ mod junction_end_rows {
         let value = asked::<f64>();
         assert!(!value.is_empty(), "the rim's readings are recorded");
         assert_eq!(value, asked::<geom_core::Interval>(), "the same readings");
+    }
+
+    /// **An edge that leaves a parting rim has its end on the other face read**:
+    /// a drum stands on a half ball's flat side, the rim they share parting the
+    /// wall from the ball, and the wall's seam runs up from it. Its foot is
+    /// recorded against the ball, and its top is off on the cover's side and no
+    /// event. Red where the ends are not read. With the cover on the other side
+    /// the top is a crossing that it rules out, and the arm refuses.
+    #[test]
+    fn an_edge_that_leaves_a_parting_rim_has_its_foot_recorded() {
+        let tol = geom_core::Tol::witness();
+        let drum = crate::test_support_fixtures::seamed_drum::<f64>(1.0, 1.0, tol);
+        let (cap, sphere) = crate::test_support_fixtures::sphere_cap(0.0, tol);
+        let surface = cap.proven_face(sphere).expect_described().clone();
+        let (key, edge) = drum
+            .edges()
+            .find(|(_, e)| {
+                matches!(
+                    drum.get_curve_geom(e.curve),
+                    Some(crate::null::CurveGeom::Certified(c))
+                        if matches!(c.carrier(), geom::Curve3::Line(_))
+                )
+            })
+            .map(|(k, e)| (k, e.clone()))
+            .expect("the seam");
+        let wall = drum.face_of_half_edge(edge.he_plus).expect("the wall");
+        let (u, v) = edge_ends(&drum, key).unwrap();
+        let read = |side| {
+            let rim = rim(Point3::origin(), 1.0);
+            let mut declared = super::super::GluedPairs::<f64>::default();
+            declared.verified.junction.insert(
+                (wall, sphere),
+                super::super::JunctionCert {
+                    kinds: (geom::SurfaceKind::Cylinder, geom::SurfaceKind::Sphere),
+                    rim: Some(rim),
+                    touch: crate::rim_wedge::Touch::of(
+                        rim,
+                        crate::rim_wedge::Stretch::Whole,
+                        Sign::Positive,
+                    ),
+                },
+            );
+            declared.one_sided.insert(
+                (
+                    super::super::tagged(Operand::A, wall),
+                    super::super::tagged(Operand::B, sphere),
+                ),
+                super::super::CoverSide::Off(side),
+            );
+            let (mut cap, mut contacts) = (cap.clone(), ContactAcc::default());
+            let event = off_the_rim(
+                (&drum, Operand::A, key, &edge),
+                (&mut cap, sphere, &surface),
+                [u, v],
+                &declared,
+                &mut contacts,
+                (band(), tol),
+                || BooleanError::TangencyUnsupported,
+            );
+            (event, contacts)
+        };
+        let (event, contacts) = read(Sign::Positive);
+        let event = event.unwrap().expect("the rim parts the two faces");
+        assert!(
+            !matches!(event, CurvedEvent::None),
+            "the foot is an incidence"
+        );
+        assert_eq!(contacts.seen.len(), 1, "one contact, at the foot");
+        let (event, _) = read(Sign::Negative);
+        assert!(matches!(event, Err(BooleanError::TangencyUnsupported)));
     }
 
     /// **An end is read at its own point**: the drum's seam ruling, whose

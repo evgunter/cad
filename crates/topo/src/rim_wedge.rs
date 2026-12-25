@@ -879,9 +879,26 @@ pub(crate) enum OnTouch {
 }
 
 impl<T: Real> Touch<T> {
-    /// Whether the two faces both end on the rim all the way round.
-    pub(crate) fn is_the_whole_rim(&self) -> bool {
-        self.whole
+    /// **Whether the rim parts the two faces**, of carriers of these `kinds`:
+    /// they have the rim in common and nothing else, so an edge of either meets
+    /// the other face where it meets the rim, or nowhere, however near the
+    /// other's *carrier* it runs beside it.
+    ///
+    /// Both faces end on the rim all the way round, so it runs through the
+    /// inside of neither. On a sphere and on a cylinder the rim's plane cuts
+    /// the carrier in two along the rim alone, so each face lies whole on one
+    /// side of that plane. They leave the rim on opposite sides, so they lie on
+    /// opposite sides of the plane, and the rim is all they can share. That
+    /// asks nothing of where the two carriers meet: with radii a little apart
+    /// within the band they cross beside the rim, and the faces part all the
+    /// same.
+    ///
+    /// Not so on a torus, whose circle need not cut it in two: a face may come
+    /// round to the plane again from its far side. Nor on part of a rim: where
+    /// one face holds no edge on it, the other may run on past it.
+    pub(crate) fn parts(&self, kinds: (geom::SurfaceKind, geom::SurfaceKind)) -> bool {
+        use geom::SurfaceKind::{Cylinder, Sphere};
+        self.whole && matches!(kinds, (Sphere, Cylinder) | (Cylinder, Sphere))
     }
 }
 

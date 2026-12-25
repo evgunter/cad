@@ -321,11 +321,8 @@ fn the_g1_tube_chain_is_one_bent_tube() {
         .map(|(_, door)| door)
         .collect();
     assert!(
-        !walls.is_empty()
-            && walls
-                .iter()
-                .all(|d| *d == topo::boolean::RimDoor::PartJunction),
-        "each two walls on the meridian glue a junction on their part of it: {walls:?}"
+        !walls.is_empty() && walls.iter().all(|d| *d == topo::boolean::RimDoor::Junction),
+        "the two walls on the meridian glue a junction: {walls:?}"
     );
     let tube = core::f64::consts::PI * TUBE * TUBE;
     let want = tube * RING * TURN.to_radians() + tube * 1.1 * 170.0_f64.to_radians();

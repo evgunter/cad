@@ -247,12 +247,9 @@ pub(super) fn recl_sectors<T: crate::props::AtRestPolicy>(
                         ),
                     ))
                 } else {
-                    let rim = declared.junction_at(
-                        super::Operand::A,
-                        sa.face,
-                        super::Operand::B,
-                        sb.face,
-                    );
+                    let rim = declared
+                        .junction(super::Operand::A, sa.face, super::Operand::B, sb.face)
+                        .and_then(|glued| glued.rim);
                     // Each bound with the edge behind it, which a bound
                     // rides the rim only by being.
                     let side = |body: &Body<T>, operand, face, bound, other| {
@@ -611,7 +608,8 @@ impl FlankKey {
 /// (`the_stadium_answers_every_op`). The rule reads geometry alone: a
 /// declared tangency does not enable it. It only levers a tied bound's
 /// second order, where a flanker's face is glued `Tangent` to the
-/// reference's (`touch` of the flanker's face), at the faces' shared run
+/// reference's (`touch` of the flanker's face), at the faces' shared run; and
+/// where the two are glued a junction, it reads the side the glue holds
 /// ([`super::sectors::side_read`]).
 fn flank_keys<T: geom_brep::ScalarLanes>(
     own: &[BoolSector<T>],
@@ -1798,7 +1796,9 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
             // operand wherever the site is on the rim
             // ([`super::sectors::junction_lump`]).
             super::sectors::junction_lump(
-                declared.junction_at(own_op, own_sec.face, other_op, other_sec.face),
+                declared
+                    .junction(own_op, own_sec.face, other_op, other_sec.face)
+                    .and_then(|glued| glued.rim),
                 site()?,
                 (other_body, other_sec.face),
                 own_op,
@@ -2252,7 +2252,9 @@ fn resolve_edge_sector<T: crate::props::AtRestPolicy>(
             // A junction's flanker lumps on its certificate
             // ([`super::sectors::junction_lump`]).
             super::sectors::junction_lump(
-                declared.junction_at(own_op, own_sec.face, ref_op, ref_sector.face),
+                declared
+                    .junction(own_op, own_sec.face, ref_op, ref_sector.face)
+                    .and_then(|glued| glued.rim),
                 site_point(own_sec)?,
                 (ref_body, ref_sector.face),
                 own_op,
@@ -2336,12 +2338,7 @@ fn resolve_edge_sector<T: crate::props::AtRestPolicy>(
     let (sa, sb) = pair_codes(
         &a_sectors[a],
         &b_sectors[b],
-        declared.beside(
-            super::Operand::A,
-            a_sectors[a].face,
-            super::Operand::B,
-            b_sectors[b].face,
-        ),
+        declared.glued_faces(a_sectors[a].face, b_sectors[b].face),
         band,
     )?;
     Ok(Some(EdgeGerm::Folded(PairRecord {

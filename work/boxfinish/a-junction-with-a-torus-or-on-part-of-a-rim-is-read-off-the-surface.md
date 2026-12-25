@@ -9,23 +9,29 @@ cost: M
 ---
 
 
-**Read**, `GluedPairs::parting_rim` (`crates/topo/src/boolean/mod.rs`): an edge that
-leaves a junction's rim is read against the rim, and not against the other wall's
+**Read**, `rim_wedge::Touch::parts` (`crates/topo/src/rim_wedge.rs`): *where an edge
+meets the other face* is read against a junction's rim, and not against the other wall's
 surface, only where
 
 - the two walls are a sphere and a cylinder, and
-- both end on the rim all the way round (`rim_wedge::Touch::is_the_whole_rim`).
+- both end on the rim all the way round.
 
-Any other junction reads the edge against the surface, as before. The edge stands
-within the band of that surface beside the rim, and the reading leaves attempts open
-that no answer rests on. That is what stopped the half ball from certifying
-(`a-union-on-a-shared-rim-never-certifies-over-a-box`). So a bell on a rod, and a
-quarter turn of a ball on a rod, are not claimed to certify.
+At any other junction that is read against the surface, as before
+(`curved_face_arm`, `crates/topo/src/boolean/reduce.rs`). The edge stands within the band
+of that surface beside the rim, and the reading leaves attempts open that no answer rests
+on.
+
+**How an edge leaves the rim is read off the rim at these junctions too**
+(`sectors::leaves_the_rim`), wherever the glue holds which side the edge's surface is on.
+It rests on the two carriers and on the end at the vertex, and not on where the faces run.
+A quarter ball on a rod leaves 156 `SubSide` readings open for it, where it left 208.
+
+So a bell on a rod, and a quarter turn of a ball on a rod, are not claimed to certify.
 
 ## Why the rule stops there
 
-It rests on this: the two faces share the rim and nothing else, so an edge of one
-meets the other face at the rim or nowhere.
+The first reading rests on this: the two faces share the rim and nothing else, so an edge
+of one meets the other face at the rim or nowhere.
 
 - **A torus.** A circle does not cut a torus in two. A face of one may run round and
   come back to the rim, or to the other wall, from its far side. So the rim does not say

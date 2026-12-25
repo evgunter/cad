@@ -1,12 +1,14 @@
-//! **An edge read against the line or circle two surfaces are tangent
-//! along.** The two surfaces meet on that curve alone, so an edge on one
-//! meets the other where it meets the curve. Read there it is two curves
-//! that meet, where against the surface it would be a double root in
-//! band.
+//! **An edge read against the curve two faces have in common**: the line or
+//! circle their surfaces are tangent along, or the rim of a junction that
+//! parts them. They meet on that curve alone, so an edge on one meets the
+//! other where it meets the curve. Read there it is two curves that meet,
+//! where against the surface it would be a double root in band.
 //!
-//! Two readers ask it: the boolean, of an edge whose face it glued
-//! tangent to another, along a line or a circle, and the census, of the
-//! record of such a touch along a line ([`at_rest`]).
+//! Three readers ask it: the boolean's crossing layer, of an edge whose face
+//! it glued to another, tangent along a line or a circle or on such a rim; its
+//! sector readers, of whether an edge at a junction leaves the rim at the
+//! vertex; and the census, of the record of a touch along a line
+//! ([`at_rest`]).
 
 use geom_brep::curve_pair::{Hit, MeetFault, MeetKind, Span, SpanEnd, meet};
 use geom_core::{Band, Decide, Point3, Real};
@@ -15,7 +17,7 @@ use crate::body::Body;
 use crate::entity::FaceKey;
 use crate::faces_meet::{faces_meet, meet_ball};
 
-/// How an edge meets the curve two surfaces are tangent along
+/// How an edge meets the curve two faces have in common
 /// ([`span_on_locus`]).
 pub(crate) enum LocusMeetings<T: Real> {
     /// Not read: there is no such curve, the edge has no window on it
