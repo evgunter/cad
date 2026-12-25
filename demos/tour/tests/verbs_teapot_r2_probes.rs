@@ -90,10 +90,7 @@ fn revolved_partial(lp: ConstructedLoop<f64>, theta: f64, tol: Tol) -> Body<f64>
 fn extruded(lp: ConstructedLoop<f64>, h: f64, tol: Tol) -> Body<f64> {
     extrude(
         &validated(SketchPlane::xy(), vec![lp], tol).expect("footprint validates"),
-        Extrusion::Distance {
-            depth: h,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(h, ExtrudeSide::Along),
         tol,
     )
     .expect("footprint extrudes")

@@ -41,17 +41,10 @@ fn cusp_lune() -> topo::Body<f64> {
     let profile = Profile::new(SketchPlane::xy(), vec![lune])
         .validate(tol)
         .expect("the declared cusp validates");
-    extrude(
-        &profile,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
-        tol,
-    )
-    .expect("the cusp lune extrudes")
-    .body
-    .into_body()
+    extrude(&profile, Extrusion::straight(1.0, ExtrudeSide::Along), tol)
+        .expect("the cusp lune extrudes")
+        .body
+        .into_body()
 }
 
 /// The endpoints of every edge check 4 marks `Tangent`.

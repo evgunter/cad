@@ -35,17 +35,10 @@ fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> ProfileLoop<f64> {
 
 fn ext(what: &str, loops: Vec<ProfileLoop<f64>>, z0: f64, h: f64) -> AtRestBody<f64> {
     let profile = Profile::new(sketch_at(z0), loops).validate(tol()).unwrap();
-    let body: Body<f64> = extrude(
-        &profile,
-        Extrusion::Distance {
-            depth: h,
-            side: ExtrudeSide::Along,
-        },
-        tol(),
-    )
-    .unwrap()
-    .body
-    .into_body();
+    let body: Body<f64> = extrude(&profile, Extrusion::straight(h, ExtrudeSide::Along), tol())
+        .unwrap()
+        .body
+        .into_body();
     finished(what, body, tol())
 }
 
@@ -664,16 +657,9 @@ fn try_ext(
     h: f64,
 ) -> Result<AtRestBody<f64>, sweep::ExtrudeError> {
     let profile = Profile::new(sketch_at(z0), loops).validate(tol()).unwrap();
-    let body: Body<f64> = extrude(
-        &profile,
-        Extrusion::Distance {
-            depth: h,
-            side: ExtrudeSide::Along,
-        },
-        tol(),
-    )?
-    .body
-    .into_body();
+    let body: Body<f64> = extrude(&profile, Extrusion::straight(h, ExtrudeSide::Along), tol())?
+        .body
+        .into_body();
     Ok(finished("sliver", body, tol()))
 }
 

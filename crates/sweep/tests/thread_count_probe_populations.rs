@@ -52,6 +52,7 @@ fn probe_arc_loft() -> Body<Probe> {
             &stacked(&[0.0, 1.0], s),
             geom_core::Tol::witness(),
         ),
+        &sweep::LoftMatch::InOrder,
         1,
         Tol::witness(),
     )

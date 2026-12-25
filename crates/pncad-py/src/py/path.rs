@@ -412,6 +412,7 @@ pub(crate) fn place_of(kind: &d::NodeErrorKind) -> Option<PathPlace> {
         | K::PieceShape { .. }
         | K::UnresolvedRead { .. }
         | K::AxisPiece { .. }
+        | K::LoftStrut { .. }
         | K::SelectResolve { .. }
         | K::EmptyOperand { .. }
         | K::NotFinished { .. }

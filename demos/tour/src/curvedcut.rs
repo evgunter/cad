@@ -178,10 +178,7 @@ fn tool<S: Scalar>(plane: SketchPlane<S>, outline: ConstructedLoop<S>, tol: Tol)
     let profile = validated(plane, vec![outline], tol).expect("a glyph validates");
     let body = extrude(
         &profile,
-        Extrusion::Distance {
-            depth: S::from_f64(2.0 * DEPTH),
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(S::from_f64(2.0 * DEPTH), ExtrudeSide::Along),
         tol,
     )
     .expect("extrude a glyph")
@@ -222,10 +219,7 @@ fn tilted_cut<S: Scalar>(body: &AtRestBody<S>, tol: Tol) -> (Body<S>, Body<S>) {
 pub fn build<S: Scalar>(tol: Tol) -> Cut<S> {
     let cylinder = extrude(
         &disc::<S>(tol),
-        Extrusion::Distance {
-            depth: S::from_f64(H),
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(S::from_f64(H), ExtrudeSide::Along),
         tol,
     )
     .expect("extrude cylinder")

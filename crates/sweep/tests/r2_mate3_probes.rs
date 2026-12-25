@@ -55,10 +55,7 @@ fn r2_cusp_profile_extrudes_and_passes_at_rest() {
         .expect("the .cusp() profile validates: the joint is DECLARED");
     let ext = extrude(
         &validated,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         tol,
     )
     .expect("extrude BUILDS the cusp solid");

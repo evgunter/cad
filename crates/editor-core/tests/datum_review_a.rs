@@ -24,6 +24,7 @@ fn block(label: &str) -> (ProfileDoc, RecipeNodeId, VarId) {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let space = doc.output(block, 1).expect("an extrude defines its space");

@@ -61,6 +61,7 @@ fn extruded(loops: Vec<LoopProgram<Formula>>, by: f64) -> (ProfileDoc, RecipeNod
         Node::Extrude {
             profile: profile.into(),
             distance: len(by),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -523,6 +524,7 @@ fn a_spline_wall_refuses_by_kind() {
                     by: len(1.0),
                 }],
             }],
+            matching: editor_core::LoftMatch::InOrder,
             v_degree: Formula::count(1),
             first_id: None,
         },

@@ -5620,6 +5620,7 @@ mod tests {
             pncad::document::Node::Extrude {
                 profile: profile.into(),
                 distance: crate::test_support::len(0.01),
+                slide: pncad::document::straight(),
             },
             tol,
         );
@@ -8895,10 +8896,10 @@ mod properties_pane_tests {
             );
         }
         eprintln!("before {before:?}\n{ys:?}");
+        // The depth's row is the first of the extrude's three.
         assert!(
             ys.iter()
-                .flatten()
-                .filter(|(run, _)| run == crate::widgets::DOORS)
+                .filter_map(|frame| frame.iter().find(|(run, _)| run == crate::widgets::DOORS))
                 .all(|(_, y)| (y - before.y).abs() < 1.0),
             "{ys:?}"
         );
@@ -9641,6 +9642,7 @@ mod properties_pane_tests {
             Node::Extrude {
                 profile: profile.into(),
                 distance: crate::test_support::len(0.01),
+                slide: pncad::document::straight(),
             },
             tol,
         );
@@ -13347,6 +13349,7 @@ mod properties_pane_tests {
                             node: Box::new(Node::Extrude {
                                 profile: startup_node(0).into(),
                                 distance: crate::test_support::len(0.0),
+                                slide: pncad::document::straight(),
                             }),
                             fresh: Vec::new(),
                         },
@@ -13474,6 +13477,7 @@ mod properties_pane_tests {
                             node: Box::new(Node::Extrude {
                                 profile: startup_node(0).into(),
                                 distance: crate::test_support::len(0.0),
+                                slide: pncad::document::straight(),
                             }),
                             fresh: Vec::new(),
                         },
@@ -14714,6 +14718,7 @@ mod properties_pane_tests {
             let extrude = Node::Extrude {
                 profile: profile.into(),
                 distance: len(*h),
+                slide: pncad::document::straight(),
             };
             let (with, block) = inserted(&with, extrude, tol);
             let label = pncad::document::DocEdit::SetLabel {
@@ -15316,6 +15321,7 @@ mod properties_pane_tests {
                     Node::Extrude {
                         profile: profile.into(),
                         distance: crate::test_support::len(0.01),
+                        slide: pncad::document::straight(),
                     },
                     tol,
                 );
@@ -15776,6 +15782,7 @@ mod properties_pane_tests {
                 let block = Node::Extrude {
                     profile: profile.into(),
                     distance: crate::test_support::len(height),
+                    slide: pncad::document::straight(),
                 };
                 crate::test_support::inserted(&doc, block, tol)
             };
@@ -15803,6 +15810,7 @@ mod properties_pane_tests {
                     Node::Extrude {
                         profile: profile.into(),
                         distance: crate::test_support::len(0.01),
+                        slide: pncad::document::straight(),
                     },
                     tol,
                 );
@@ -16086,6 +16094,7 @@ mod properties_pane_tests {
             Node::Extrude {
                 profile: profile.into(),
                 distance: crate::test_support::len(0.0),
+                slide: pncad::document::straight(),
             },
             tol,
         );
@@ -16163,6 +16172,7 @@ mod properties_pane_tests {
                 Node::Extrude {
                     profile: profile.into(),
                     distance: crate::test_support::len(0.01),
+                    slide: pncad::document::straight(),
                 },
                 tol,
             );
@@ -16230,6 +16240,7 @@ mod properties_pane_tests {
                     Node::Extrude {
                         profile: profile.into(),
                         distance: crate::test_support::len(0.01),
+                        slide: pncad::document::straight(),
                     },
                     tol,
                 );
@@ -17811,6 +17822,7 @@ mod properties_pane_tests {
             Node::Extrude {
                 profile: ring.into(),
                 distance: len(0.04),
+                slide: pncad::document::straight(),
             },
             tol,
         );
@@ -23049,6 +23061,7 @@ mod properties_pane_tests {
                 Node::Extrude {
                     profile: disc.into(),
                     distance: len(HEIGHT),
+                    slide: pncad::document::straight(),
                 },
                 tol,
             );
@@ -29930,6 +29943,7 @@ mod properties_pane_tests {
                 Node::Extrude {
                     profile: profile.into(),
                     distance: len(height),
+                    slide: pncad::document::straight(),
                 },
                 tol,
             );
@@ -30410,6 +30424,7 @@ mod properties_pane_tests {
                     Node::Extrude {
                         profile: disc.into(),
                         distance: len(0.03),
+                        slide: pncad::document::straight(),
                     },
                     witness(),
                 );
@@ -30901,6 +30916,7 @@ mod properties_pane_tests {
                         Node::Extrude {
                             profile: ring.into(),
                             distance: len(0.05),
+                            slide: pncad::document::straight(),
                         },
                         witness(),
                     )
@@ -31121,6 +31137,7 @@ mod properties_pane_tests {
                         Node::Extrude {
                             profile: ring.into(),
                             distance: len(0.05),
+                            slide: pncad::document::straight(),
                         },
                         witness(),
                     );
@@ -31308,6 +31325,7 @@ mod properties_pane_tests {
                     Node::Extrude {
                         profile: outline.into(),
                         distance: len(0.004),
+                        slide: pncad::document::straight(),
                     },
                     witness(),
                 )
@@ -32405,6 +32423,7 @@ mod properties_pane_tests {
             let slab = Node::Extrude {
                 profile: section.into(),
                 distance: crate::test_support::len(0.01),
+                slide: pncad::document::straight(),
             };
             let (doc, slab) = inserted(&doc, slab, witness());
             let mut driven = shown(doc, ToolKind::Split);
@@ -32875,6 +32894,7 @@ mod properties_pane_tests {
                 Node::Extrude {
                     profile: ring.into(),
                     distance: len(0.04),
+                    slide: pncad::document::straight(),
                 },
                 tol,
             );
@@ -34872,6 +34892,7 @@ mod properties_pane_tests {
                 Node::Extrude {
                     profile: boss_profile.into(),
                     distance: crate::test_support::len(0.01),
+                    slide: pncad::document::straight(),
                 },
                 tol,
             );
@@ -35421,6 +35442,7 @@ mod lead_tests {
                 Node::Extrude {
                     profile: profile.into(),
                     distance: len(0.01),
+                    slide: pncad::document::straight(),
                 },
                 tol,
             );

@@ -38,6 +38,7 @@ pub(crate) fn blocks(tol: Tol, at: f64) -> DocSession {
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(0.01),
+                slide: pncad::document::straight(),
             },
             tol,
         );
@@ -915,6 +916,7 @@ fn one_block_twice(tol: Tol, by: f64) -> DocSession {
         Node::Extrude {
             profile: profile.into(),
             distance: len(0.01),
+            slide: pncad::document::straight(),
         },
         tol,
     );
