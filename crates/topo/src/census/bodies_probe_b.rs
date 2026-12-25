@@ -310,7 +310,6 @@ fn block<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
     (crate::transform_rigid(&body, &motion).unwrap(), ties)
 }
 
-
 fn graft_in_b<T: geom_brep::ScalarLanes>(body: &mut Body<T>, part: &Body<T>) {
     let first = body.vertices.keys().next().unwrap();
     let keep = census_entity_solid(body, EntityId::Vertex(first)).unwrap();
@@ -325,8 +324,18 @@ fn graft_in_b<T: geom_brep::ScalarLanes>(body: &mut Body<T>, part: &Body<T>) {
 fn say(r: &Result<(), Vec<ValidationError>>) -> &'static str {
     match r {
         Ok(()) => "PASS",
-        Err(e) if e.iter().any(|e| matches!(e, ValidationError::BoundaryCrossesItself { .. })) => "CROSS",
-        Err(e) if e.iter().all(|e| matches!(e, ValidationError::BoundaryCrossesItselfUndecided { .. })) => "undecided",
+        Err(e)
+            if e.iter()
+                .any(|e| matches!(e, ValidationError::BoundaryCrossesItself { .. })) =>
+        {
+            "CROSS"
+        }
+        Err(e)
+            if e.iter()
+                .all(|e| matches!(e, ValidationError::BoundaryCrossesItselfUndecided { .. })) =>
+        {
+            "undecided"
+        }
         Err(_) => "other",
     }
 }
@@ -334,15 +343,32 @@ fn say(r: &Result<(), Vec<ValidationError>>) -> &'static str {
 #[test]
 fn probe_pockets() {
     let eps = tol().eps();
-    let mut x = std::env::var("SEED").ok().and_then(|s| s.parse().ok()).unwrap_or(77_u64);
-    let mut u = move || { x ^= x << 13; x ^= x >> 7; x ^= x << 17; (x >> 11) as f64 / (1u64 << 53) as f64 };
+    let mut x = std::env::var("SEED")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(77_u64);
+    let mut u = move || {
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        (x >> 11) as f64 / (1u64 << 53) as f64
+    };
     let mut tally = std::collections::BTreeMap::new();
     for i in 0..60 {
-        let phi = if i % 2 == 0 { 0.02 * (60.0_f64).powf(u()) } else { 1.2 * u() + 0.02 };
+        let phi = if i % 2 == 0 {
+            0.02 * (60.0_f64).powf(u())
+        } else {
+            1.2 * u() + 0.02
+        };
         let angle = 20.0 * eps * (1e4_f64).powf(u());
         let angle = angle.max(1e-8);
         let slope = angle * (0.5 + 5.0 * u()) * if u() < 0.5 { 1.0 } else { -1.0 };
-        let k = Keel { angle, slope, fit: (0.4 * eps * phi.sin() / (4.0 / 27.0 * slope.abs() * 2.0 * HALF)).min(0.2), phi };
+        let k = Keel {
+            angle,
+            slope,
+            fit: (0.4 * eps * phi.sin() / (4.0 / 27.0 * slope.abs() * 2.0 * HALF)).min(0.2),
+            phi,
+        };
         let down = u() < 0.5;
         let built = std::panic::catch_unwind(|| {
             let (body, ties) = block::<f64>(k, down, k.slope, &Affine3::identity());
@@ -350,11 +376,19 @@ fn probe_pockets() {
             let r = validate_pseudomanifold(&body, &records, tol());
             (say(&r), r.err())
         });
-        let Ok((said, why)) = built else { *tally.entry(("unbuilt", down)).or_insert(0) += 1; continue };
+        let Ok((said, why)) = built else {
+            *tally.entry(("unbuilt", down)).or_insert(0) += 1;
+            continue;
+        };
         *tally.entry((said, down)).or_insert(0) += 1;
         let depth = HALF * angle / 2.0;
         let bad = (down && said == "PASS") || (!down && said == "CROSS");
-        println!("{}{said} down {down} depth/eps {:.1} {k:?} {:?}", if bad { "**WRONG** " } else { "" }, depth / eps, why.filter(|_| said == "other" || said == "undecided"));
+        println!(
+            "{}{said} down {down} depth/eps {:.1} {k:?} {:?}",
+            if bad { "**WRONG** " } else { "" },
+            depth / eps,
+            why.filter(|_| said == "other" || said == "undecided")
+        );
     }
     println!("pockets eps {eps:e} {tally:?}");
     panic!("report");
@@ -365,7 +399,9 @@ fn probe_pockets() {
 #[test]
 fn probe_spline_face_corner() {
     for (rise, spline) in [(0.0, false), (0.0, true), (0.3, false), (0.3, true)] {
-        let (mut body, _) = crate::test_support_fixtures::cube_topped_by(crate::test_support_fixtures::raised_top(rise));
+        let (mut body, _) = crate::test_support_fixtures::cube_topped_by(
+            crate::test_support_fixtures::raised_top(rise),
+        );
         if spline {
             let c = P::new(1.0, 1.0, 1.0);
             for q in [P::new(0.0, 1.0, 1.0), P::new(1.0, 0.0, 1.0)] {
@@ -373,7 +409,15 @@ fn probe_spline_face_corner() {
                 let (v0, v1) = body.edge_vertices(e).unwrap();
                 let (a, b) = (at(&body, v0), at(&body, v1));
                 let (f, g) = crate::readback::edge_sides(&body, e).unwrap().faces();
-                let side = [f, g].into_iter().find(|&f| matches!(body.face(f).unwrap().surface(), Ok(geom::Surface::Plane { .. }))).unwrap();
+                let side = [f, g]
+                    .into_iter()
+                    .find(|&f| {
+                        matches!(
+                            body.face(f).unwrap().surface(),
+                            Ok(geom::Surface::Plane { .. })
+                        )
+                    })
+                    .unwrap();
                 let knots = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
                 let curve = NurbsCurve3::new(knots, vec![a, b], vec![1.0; 2]).unwrap();
                 let spec = EdgeCurveSpec {
@@ -387,12 +431,26 @@ fn probe_spline_face_corner() {
             crate::pcurves::mint_pcurves(&mut body, tol()).unwrap();
         }
         let own: Vec<VertexKey> = body.vertices.keys().collect();
-        graft_in_b(&mut body, &brick::<f64>((1.0, 2.0), (1.0, 2.0), (1.0, 2.0), tol()));
-        let corner = |body: &Body<f64>, mine: bool| body.vertices().map(|(v, _)| v).find(|&v| own.contains(&v) == mine && near(at(body, v), P::new(1.0, 1.0, 1.0))).unwrap();
-        let ties = [(crate::Cell::Vertex(corner(&body, true)), crate::Cell::Vertex(corner(&body, false)))];
+        graft_in_b(
+            &mut body,
+            &brick::<f64>((1.0, 2.0), (1.0, 2.0), (1.0, 2.0), tol()),
+        );
+        let corner = |body: &Body<f64>, mine: bool| {
+            body.vertices()
+                .map(|(v, _)| v)
+                .find(|&v| own.contains(&v) == mine && near(at(body, v), P::new(1.0, 1.0, 1.0)))
+                .unwrap()
+        };
+        let ties = [(
+            crate::Cell::Vertex(corner(&body, true)),
+            crate::Cell::Vertex(corner(&body, false)),
+        )];
         let records = crate::test_support::records(&body, ties);
         let r = validate_pseudomanifold(&body, &records, tol());
-        println!("spline-face corner rise {rise} spline rims {spline}: {} {r:?}", say(&r));
+        println!(
+            "spline-face corner rise {rise} spline rims {spline}: {} {r:?}",
+            say(&r)
+        );
     }
     panic!("report");
 }

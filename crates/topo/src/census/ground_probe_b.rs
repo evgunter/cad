@@ -45,16 +45,27 @@ fn surface(r: &mut Rng, q: P, n: V, kind: usize, size: f64) -> Surface<f64> {
     };
     let b = n.cross(t);
     match kind {
-        0 => Surface::Plane { frame: Frame::new(q, n, t) },
-        1 => Surface::Cylinder { frame: Frame::new(q - n * size, t, n), radius: Radius::fixture(size, tol) },
-        2 => Surface::Sphere { frame: Frame::new(q - n * size, t, n), radius: Radius::fixture(size, tol) },
+        0 => Surface::Plane {
+            frame: Frame::new(q, n, t),
+        },
+        1 => Surface::Cylinder {
+            frame: Frame::new(q - n * size, t, n),
+            radius: Radius::fixture(size, tol),
+        },
+        2 => Surface::Sphere {
+            frame: Frame::new(q - n * size, t, n),
+            radius: Radius::fixture(size, tol),
+        },
         3 => {
             // half angle h: at q on ruling t', normal n.
             let h: f64 = 0.2 + 1.0 * r.u();
             // ruling direction t; axis in span(t,n): axis = t cos h - n sin h, so n·axis = -sin h.
             let axis = t * h.cos() - n * h.sin();
             let apex = q - t * (size / h.sin());
-            Surface::Cone { frame: Frame::new(apex, axis, b), slope: geom::ConeSlope::fixture_half_angle(h) }
+            Surface::Cone {
+                frame: Frame::new(apex, axis, b),
+                slope: geom::ConeSlope::fixture_half_angle(h),
+            }
         }
         _ => {
             let (minor, major) = (size, size * (1.3 + 3.0 * r.u()));
@@ -82,7 +93,10 @@ fn newton(s: [&Surface<f64>; 2], mut x: P) -> P {
     x
 }
 fn tangent(s: [&Surface<f64>; 2], x: P) -> V {
-    grad(s[0], x).normalize().cross(grad(s[1], x).normalize()).normalize()
+    grad(s[0], x)
+        .normalize()
+        .cross(grad(s[1], x).normalize())
+        .normalize()
 }
 
 fn poly(points: Vec<P>) -> Curve3<f64> {
@@ -99,7 +113,10 @@ fn poly(points: Vec<P>) -> Curve3<f64> {
 fn crossing_pairs() {
     let eps = Tol::witness().eps();
     let band = Band::linear(Tol::witness()).unwrap();
-    let seed = std::env::var("SEED").ok().and_then(|s| s.parse().ok()).unwrap_or(0x9e37_79b9_u64);
+    let seed = std::env::var("SEED")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(0x9e37_79b9_u64);
     let mut r = Rng(seed);
     let (mut read, mut unread, mut over, mut wrong_way, mut worst) = (0, 0, 0, 0, 0.0_f64);
     let mut within = 0;
@@ -109,7 +126,10 @@ fn crossing_pairs() {
         let q = P::new(r.s() * far, r.s() * far, r.s() * far);
         let n1 = r.unit();
         let theta = r.log(1e-7, 1.57);
-        let t = { let w = r.unit(); (w - n1 * w.dot(n1)).normalize() };
+        let t = {
+            let w = r.unit();
+            (w - n1 * w.dot(n1)).normalize()
+        };
         let n2 = n1 * theta.cos() + t.cross(n1) * theta.sin();
         let (z1, z2) = (r.log(1e-3, 30.0), r.log(1e-3, 30.0));
         let (k1, k2) = ((r.u() * 5.0) as usize, (r.u() * 5.0) as usize);
@@ -128,7 +148,11 @@ fn crossing_pairs() {
             let g = tangent(s, x);
             let g = if g.dot(d) < 0.0 { -g } else { g };
             let y = newton(s, x + g * h);
-            if !((y - x).norm() < 1.5 * h && (y - x).norm() > 0.5 * h && res(s[0], y).abs() < 1e-3 * eps + 1e-13 * far && res(s[1], y).abs() < 1e-3 * eps + 1e-13 * far) {
+            if !((y - x).norm() < 1.5 * h
+                && (y - x).norm() > 0.5 * h
+                && res(s[0], y).abs() < 1e-3 * eps + 1e-13 * far
+                && res(s[1], y).abs() < 1e-3 * eps + 1e-13 * far)
+            {
                 good = false;
                 break;
             }
@@ -136,37 +160,68 @@ fn crossing_pairs() {
             x = y;
             pts.push(x);
         }
-        if !good { continue; }
+        if !good {
+            continue;
+        }
         // displace the vertex off both faces by up to eps each.
         let (a, b) = (r.s() * eps, r.s() * eps);
         let across = t.cross(n1);
         let p = q + n1 * a + across * ((b - a * theta.cos()) / theta.sin());
-        if res(s[0], p).abs() > eps || res(s[1], p).abs() > eps { continue; }
+        if res(s[0], p).abs() > eps || res(s[1], p).abs() > eps {
+            continue;
+        }
         pts[0] = p;
-        for p in &mut pts[1..] { *p = *p + r.unit() * (0.3 * eps); }
+        for p in &mut pts[1..] {
+            *p = *p + r.unit() * (0.3 * eps);
+        }
         let c = poly(pts);
         let lever = geom_core::test_support::fixture_lever(len);
         let bin = ((theta.log10() + 7.0) as usize).min(7);
-        let Some(got) = along_faces(s, &c, p, (0.0, 1.0), (lever, band)) else { unread += 1; bins[bin][1] += 1; continue };
+        let Some(got) = along_faces(s, &c, p, (0.0, 1.0), (lever, band)) else {
+            unread += 1;
+            bins[bin][1] += 1;
+            continue;
+        };
         read += 1;
         bins[bin][0] += 1;
-        let truth = { let f = newton(s, p); let g = tangent(s, f); if g.dot(t) < 0.0 { -g } else { g } };
+        let truth = {
+            let f = newton(s, p);
+            let g = tangent(s, f);
+            if g.dot(t) < 0.0 { -g } else { g }
+        };
         let off = (got.dir.get() - truth).norm();
-        if off > 1.0 { wrong_way += 1; if wrong_way < 6 { println!("WRONG WAY θ {theta:e} kinds {k1}{k2} sizes {z1} {z2} len {len} {got:?}"); } continue; }
+        if off > 1.0 {
+            wrong_way += 1;
+            if wrong_way < 6 {
+                println!("WRONG WAY θ {theta:e} kinds {k1}{k2} sizes {z1} {z2} len {len} {got:?}");
+            }
+            continue;
+        }
         match got.error {
             Error::Across { turn, .. } => {
                 let ratio = off / (turn + 1e-13 / theta * (1.0 + far));
                 worst = worst.max(ratio);
-                if ratio > 1.0 { over += 1; if over < 6 { println!("OVER {ratio} off {off:e} θ {theta:e} kinds {k1}{k2} {z1} {z2}"); } }
+                if ratio > 1.0 {
+                    over += 1;
+                    if over < 6 {
+                        println!("OVER {ratio} off {off:e} θ {theta:e} kinds {k1}{k2} {z1} {z2}");
+                    }
+                }
             }
             Error::Within { area, length } => {
                 within += 1;
                 let e = area / len.powi(2) + length / len;
-                if off > 3.0 * e + 1e-12 / theta { println!("within: θ {theta:e} off {off:e} err@len {e:e} len {len:e} {k1}{k2} {z1:e} {z2:e}"); }
+                if off > 3.0 * e + 1e-12 / theta {
+                    println!(
+                        "within: θ {theta:e} off {off:e} err@len {e:e} len {len:e} {k1}{k2} {z1:e} {z2:e}"
+                    );
+                }
             }
         }
     }
-    println!("eps {eps:e} read {read} unread {unread} over {over} wrong {wrong_way} worst {worst} within {within} bins {bins:?}");
+    println!(
+        "eps {eps:e} read {read} unread {unread} over {over} wrong {wrong_way} worst {worst} within {within} bins {bins:?}"
+    );
     panic!("report");
 }
 
@@ -176,7 +231,10 @@ fn crossing_pairs() {
 fn tangent_pairs() {
     let eps = Tol::witness().eps();
     let band = Band::linear(Tol::witness()).unwrap();
-    let seed = std::env::var("SEED").ok().and_then(|s| s.parse().ok()).unwrap_or(0x1234_5678_9abc_u64);
+    let seed = std::env::var("SEED")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(0x1234_5678_9abc_u64);
     let mut r = Rng(seed);
     let (mut read, mut unread, mut wrong, mut worst) = (0, 0, 0, 0.0_f64);
     let mut worst_at = String::new();
@@ -190,14 +248,23 @@ fn tangent_pairs() {
         let s2 = surface(&mut r, q, if r.u() < 0.7 { n } else { -n }, k2, z2);
         let s = [&s1, &s2];
         // the gap as heights over the tangent plane
-        let u = { let w = r.unit(); (w - n * w.dot(n)).normalize() };
+        let u = {
+            let w = r.unit();
+            (w - n * w.dot(n)).normalize()
+        };
         let v = n.cross(u);
         let height = |s: &Surface<f64>, x: P| {
             let mut h = 0.0;
-            for _ in 0..40 { let y = x + n * h; h -= res(s, y) / grad(s, y).dot(n); }
+            for _ in 0..40 {
+                let y = x + n * h;
+                h -= res(s, y) / grad(s, y).dot(n);
+            }
             h
         };
-        let gap = |x: f64, y: f64| { let b = q + u * x + v * y; height(s[1], b) - height(s[0], b) };
+        let gap = |x: f64, y: f64| {
+            let b = q + u * x + v * y;
+            height(s[1], b) - height(s[0], b)
+        };
         let min = z1.min(z2);
         // arms at a small radius
         let small = 1e-3 * min;
@@ -205,15 +272,27 @@ fn tangent_pairs() {
         let mut arms = vec![];
         let m = 720;
         for j in 0..m {
-            let (a, b) = (6.283185307179586 * j as f64 / m as f64, 6.283185307179586 * (j + 1) as f64 / m as f64);
+            let (a, b) = (
+                6.283185307179586 * j as f64 / m as f64,
+                6.283185307179586 * (j + 1) as f64 / m as f64,
+            );
             let (fa, fb) = (ring(small, a), ring(small, b));
             if fa * fb < 0.0 {
                 let (mut lo, mut hi) = (a, b);
-                for _ in 0..50 { let c = 0.5 * (lo + hi); if ring(small, c) * fa > 0.0 { lo = c } else { hi = c } }
+                for _ in 0..50 {
+                    let c = 0.5 * (lo + hi);
+                    if ring(small, c) * fa > 0.0 {
+                        lo = c
+                    } else {
+                        hi = c
+                    }
+                }
                 arms.push(lo);
             }
         }
-        if arms.len() != 4 { continue; }
+        if arms.len() != 4 {
+            continue;
+        }
         let j = (r.u() * 4.0) as usize;
         let len = min * r.log(3e-2, 0.45);
         // walk the arm outward
@@ -227,16 +306,40 @@ fn tangent_pairs() {
             let w = 0.05;
             let (mut lo, mut hi) = (ang - w, ang + w);
             let (fl, fh) = (f(lo), f(hi));
-            if !(fl * fh < 0.0) { good = false; break; }
-            for _ in 0..50 { let c = 0.5 * (lo + hi); if f(c) * fl > 0.0 { lo = c } else { hi = c } }
+            if !(fl * fh < 0.0) {
+                good = false;
+                break;
+            }
+            for _ in 0..50 {
+                let c = 0.5 * (lo + hi);
+                if f(c) * fl > 0.0 { lo = c } else { hi = c }
+            }
             ang = lo;
             let (x, y) = (rho * ang.cos(), rho * ang.sin());
             let b = q + u * x + v * y;
             pts.push(b + n * height(s[0], b));
         }
-        if !good { continue; }
+        if !good {
+            continue;
+        }
         // true direction at the node: extrapolate the zero of the form
-        let dir_at = |rho: f64| { let mut lo = arms[j] - 0.03; let mut hi = arms[j] + 0.03; let fl = ring(rho, lo); if fl * ring(rho, hi) > 0.0 { return f64::NAN } for _ in 0..50 { let c = 0.5*(lo+hi); if ring(rho, c) * fl > 0.0 { lo = c } else { hi = c } } lo };
+        let dir_at = |rho: f64| {
+            let mut lo = arms[j] - 0.03;
+            let mut hi = arms[j] + 0.03;
+            let fl = ring(rho, lo);
+            if fl * ring(rho, hi) > 0.0 {
+                return f64::NAN;
+            }
+            for _ in 0..50 {
+                let c = 0.5 * (lo + hi);
+                if ring(rho, c) * fl > 0.0 {
+                    lo = c
+                } else {
+                    hi = c
+                }
+            }
+            lo
+        };
         let a0 = 2.0 * dir_at(small) - dir_at(2.0 * small);
         let truth = u * a0.cos() + v * a0.sin();
         let p = q + n * (r.s() * 0.9 * eps);
@@ -247,12 +350,26 @@ fn tangent_pairs() {
         pts.insert(1, kink);
         let c = poly(pts);
         let lever = geom_core::test_support::fixture_lever(len);
-        let Some(got) = along_faces(s, &c, p, (0.0, 1.0), (lever, band)) else { unread += 1; continue };
+        let Some(got) = along_faces(s, &c, p, (0.0, 1.0), (lever, band)) else {
+            unread += 1;
+            continue;
+        };
         read += 1;
         let off = (got.dir.get() - truth).norm();
-        if off > 0.02 { wrong += 1; if wrong < 8 { println!("WRONG ARM off {off} kinds {k1}{k2} {z1} {z2} len {len} arms {arms:?} j {j} {got:?}"); } }
-        else if off > worst { worst = off; worst_at = format!("{k1}{k2} {z1:e} {z2:e}"); }
+        if off > 0.02 {
+            wrong += 1;
+            if wrong < 8 {
+                println!(
+                    "WRONG ARM off {off} kinds {k1}{k2} {z1} {z2} len {len} arms {arms:?} j {j} {got:?}"
+                );
+            }
+        } else if off > worst {
+            worst = off;
+            worst_at = format!("{k1}{k2} {z1:e} {z2:e}");
+        }
     }
-    println!("eps {eps:e} tangent read {read} unread {unread} wrong {wrong} worst {worst:e} {worst_at}");
+    println!(
+        "eps {eps:e} tangent read {read} unread {unread} wrong {wrong} worst {worst:e} {worst_at}"
+    );
     panic!("report");
 }
