@@ -324,6 +324,16 @@ the *one-sided cover*:
   own side of the rim, over a window that holds no other root
   (`geom_brep::curve_face::end_root`). Where that cannot be shown it
   refuses `JunctionEndUnread`, and says why.
+- **At a junction that runs all the way round its circle**, between a
+  sphere and a cylinder, the circle parts the two faces: each lies on its
+  own side of it, and they share nothing else. So an edge of one is read
+  against the circle, and not against the other surface: near the circle
+  the edge is within the band of that surface, so a reading against it
+  decides nothing. The edge touches where it meets the circle, and it
+  leaves to its own face's side.
+  *Not yet*: a junction on part of a circle, or with a torus, reads the
+  edge against the surface
+  (`work/boxfinish/a-junction-with-a-torus-or-on-part-of-a-rim-is-read-off-the-surface.md`).
 - **A touch inside the edge** is read as two curves that meet, the edge
   and the curve its parent was glued tangent along. That holds whether or
   not an end of the edge touches too.

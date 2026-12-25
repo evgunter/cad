@@ -8,7 +8,7 @@
 //! tangent to another, along a line or a circle, and the census, of the
 //! record of such a touch along a line ([`at_rest`]).
 
-use geom_brep::curve_pair::{Hit, MeetFault, MeetKind, Span, meet};
+use geom_brep::curve_pair::{Hit, MeetFault, MeetKind, Span, SpanEnd, meet};
 use geom_core::{Band, Decide, Point3, Real};
 
 use crate::body::Body;
@@ -28,8 +28,8 @@ pub(crate) enum LocusMeetings<T: Real> {
         /// Those strictly inside the edge, each at its parameter, in the
         /// reader's order.
         inside: Vec<(T, Point3<T>)>,
-        /// Whether one is at an end of the edge.
-        at_an_end: bool,
+        /// The ends of the edge that one is at.
+        ends: Vec<SpanEnd>,
     },
 }
 
@@ -40,20 +40,20 @@ pub(crate) struct ReaderFault {
     pub(crate) what: &'static str,
 }
 
-/// **The span of `view`'s edge read against `locus`**, as two curves
-/// ([`geom_brep::curve_pair::meet`]), over the window of the curve the
-/// edge reaches ([`window`]).
+/// **An edge's span read against `locus`**, as two curves
+/// ([`geom_brep::curve_pair::meet`]), over `window`: the stretch of the
+/// curve that holds every point the edge could meet ([`window`],
+/// [`whole_turn`]). [`LocusMeetings::Unread`] where there is none.
 ///
 /// # Errors
 ///
 /// The meeting reader's fault ([`fault_or_unread`]).
 pub(crate) fn span_on_locus<T: Decide + geom::StoresFoot>(
     span: &Span<'_, T>,
-    (x, view): (&Body<T>, crate::live::EdgeView<'_, T>),
-    locus: &geom::Curve3<T>,
+    (locus, window): (&geom::Curve3<T>, Option<(T, T)>),
     band: Band,
 ) -> Result<LocusMeetings<T>, ReaderFault> {
-    let Some(window) = window(locus, x, view) else {
+    let Some(window) = window else {
         return Ok(LocusMeetings::Unread);
     };
     let meetings = match meet(span, &Span::new(locus, window), band) {
@@ -66,14 +66,14 @@ pub(crate) fn span_on_locus<T: Decide + geom::StoresFoot>(
         return Ok(LocusMeetings::Along);
     }
     let mut inside = Vec::new();
-    let mut at_an_end = false;
+    let mut ends = Vec::new();
     for m in meetings.points {
         match m.on_a {
             Hit::On { t, .. } => inside.push((t, m.point)),
-            Hit::End(_) => at_an_end = true,
+            Hit::End(end) => ends.push(end),
         }
     }
-    Ok(LocusMeetings::Points { inside, at_an_end })
+    Ok(LocusMeetings::Points { inside, ends })
 }
 
 /// A meeting reader's refusal, which leaves the meetings unread.
@@ -88,19 +88,25 @@ fn fault_or_unread(fault: MeetFault) -> Result<(), ReaderFault> {
     }
 }
 
+/// A closed carrier's whole period, which holds every point an edge could
+/// meet; `None` for an open one.
+pub(crate) fn whole_turn<T: Decide>(locus: &geom::Curve3<T>) -> Option<(T, T)> {
+    Some((T::zero(), locus.period()?.length()))
+}
+
 /// **The parameter window of `locus` holding every point of `view`'s
 /// edge**: a closed carrier's whole period; on a line, the range of the
 /// edge's cover along it ([`crate::cover::edge_cover_linked`]), widened on
 /// each side by the radius of the cover's ball, so that an edge square to
 /// the line still spans a stretch of it. `None` for a locus that is neither, or
 /// an edge with no cover.
-fn window<T: Decide>(
+pub(crate) fn window<T: Decide>(
     locus: &geom::Curve3<T>,
     x: &Body<T>,
     view: crate::live::EdgeView<'_, T>,
 ) -> Option<(T, T)> {
-    if let Some(period) = locus.period() {
-        return Some((T::zero(), period.length()));
+    if let Some(turn) = whole_turn(locus) {
+        return Some(turn);
     }
     let line = locus.as_line()?;
     let dir = line.dir.get();

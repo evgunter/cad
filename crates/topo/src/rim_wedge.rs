@@ -633,6 +633,7 @@ fn touch_of<T: geom_brep::ScalarLanes>(
         }
         read.extend(Piece::of(covers));
     }
+    held.whole = held.pieces.len() == places.stops.len();
     if let Some(departure) = of_pieces(read)? {
         return Ok((departure, held));
     }
@@ -788,6 +789,8 @@ pub(crate) struct Touch<T: Real> {
     /// read.
     round: Option<RimStart<T>>,
     pieces: Vec<(Stretch<T>, geom_core::Sign)>,
+    /// Whether the stretches are the rim, all the way round.
+    whole: bool,
 }
 
 /// One stretch of a touch along a rim.
@@ -827,6 +830,7 @@ impl<T: Real> Touch<T> {
                 .iter()
                 .map(|&(lo, hi, sign)| (Stretch::Between(stop(lo), stop(hi)), sign))
                 .collect(),
+            whole: false,
         }
     }
 
@@ -841,6 +845,7 @@ impl<T: Real> Touch<T> {
         Self {
             round: Some(RimStart::from(rim, zero)),
             pieces: vec![(stretch, sign)],
+            whole: matches!(stretch, Stretch::Whole),
         }
     }
 }
@@ -850,6 +855,7 @@ impl<T: Real> Default for Touch<T> {
         Self {
             round: None,
             pieces: Vec::new(),
+            whole: false,
         }
     }
 }
@@ -870,6 +876,13 @@ pub(crate) enum OnTouch {
     },
     /// On two stretches ridden opposite ways, where they meet.
     Opposed,
+}
+
+impl<T: Real> Touch<T> {
+    /// Whether the two faces both end on the rim all the way round.
+    pub(crate) fn is_the_whole_rim(&self) -> bool {
+        self.whole
+    }
 }
 
 impl<T: Decide> Touch<T> {
@@ -2963,6 +2976,7 @@ mod first_cut_rows {
             let touch = Touch {
                 round: Some(RimStart::from(rim, rim.point_at(T::zero()))),
                 pieces: vec![(stretch, geom_core::Sign::Positive)],
+                whole,
             };
             touch.holds(rim.point_at(T::from_f64(angle)), band).unwrap()
         }
