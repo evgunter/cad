@@ -249,6 +249,32 @@ fn main() {
                 }
             }
         }
+        "tangent" => {
+            // A plane tangent to an arc's wall where the wall meets a step.
+            let q = std::f64::consts::SQRT_2 - 1.0;
+            let sh: Vec<(&str, Vec<L>, [f64; 2])> = vec![
+                ("shoulder", vec![vec![(0.0, 0.0, 0.0), (2.0, 0.0, q), (1.0, 1.0, 0.0), (1.0, 2.0, 0.0), (0.0, 2.0, 0.0)]], [1.0, 1.0]),
+                ("two shoulders", vec![vec![(-2.0, 0.0, 0.0), (2.0, 0.0, q), (1.0, 1.0, 0.0), (1.0, 2.0, 0.0), (-1.0, 2.0, 0.0), (-1.0, 1.0, q)]], [1.0, 1.0]),
+                ("fillet", vec![vec![(0.0, 0.0, 0.0), (3.0, 0.0, 0.0), (3.0, 2.0, 0.0), (2.0, 2.0, q), (1.0, 1.0, 0.0), (0.0, 1.0, 0.0)]], [1.0, 1.0]),
+                ("fillet, drawn in", vec![vec![(0.0, 0.0, 0.0), (3.0, 0.0, 0.0), (3.0, 2.0, 0.0), (2.0, 2.0, -q), (1.0, 1.0, 0.0), (0.0, 1.0, 0.0)]], [1.0, 1.0]),
+                ("obround flat", vec![vec![(-1.0, -0.5, 0.0), (1.0, -0.5, 1.0), (1.0, 0.5, 0.0), (-1.0, 0.5, 1.0)]], [1.0, 0.5]),
+                ("dome on a step", vec![vec![(0.0, 0.0, 0.0), (4.0, 0.0, 0.0), (4.0, 2.0, 0.0), (3.0, 2.0, 0.0), (3.0, 1.0, 1.0 * q), (2.0, 0.6, 0.0), (0.0, 1.0, 0.0)]], [3.0, 1.0]),
+            ];
+            for (name, loops, at) in &sh { for v in [[0.7, -0.4, 2.0], [-3.0, 2.0, 0.65], [0.0, 0.0, 1.0001]] { for k in [0.0, 0.3, -0.3, 3.0, -3.0, 100.0, -100.0, 1e4, -1e4] {
+                let Ok([l, u]) = std::panic::catch_unwind(|| twins::<f64>(&profile_of(loops, tol), v, tol)) else { println!("{name} BUILD"); continue };
+                // Along the lean and the sketch's x.
+                let n = Vec3::new(0.0, v[2], -v[1]); let n = n * (1.0 / n.norm());
+                let d = k * tol.eps();
+                let h = HalfSpace { origin: Point3::new(at[0], at[1], 0.0) + n * d, normal: n };
+                let s = Shear::uprighting(v); let g = s.plane(&h);
+                let run = |b: &AtRestBody<f64>, h: &HalfSpace| std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| split(b, &h.split_plane(tol), tol)));
+                let r = match (run(&l, &h), run(&u, &g)) {
+                    (Ok(Ok(x)), Ok(Ok(y))) => { let mut f = vec![]; for (x, y) in [(x.above.body(), y.above.body()), (x.below.body(), y.below.body())] { match (x, y) { (Some(x), Some(y)) => f.extend(compare(x, y, &s, tol.eps() * 200.0 + 1e-9, tol)), (None, None) => f.push("(empty)".into()), _ => f.push("DIFFER EMPTY".into()) } } format!("both build {f:?}") }
+                    (x, y) => { let w = |r: std::thread::Result<Result<_, topo::splitting::SplitError>>| match r { Err(_) => "PANIC".to_string(), Ok(Ok(_)) => "ok".into(), Ok(Err(e)) => key(&format!("{e:?}")).chars().take(60).collect() }; format!("{} / upright {}", w(x.map(|r| r.map(|_| ()))), w(y.map(|r| r.map(|_| ())))) }
+                };
+                println!("{name} {v:?} {k} eps: {}", r.chars().take(300).collect::<String>());
+            } } }
+        }
         "cond" => {
             // A leaned disc and a round post standing on the same axis, each cut at the same small angle to it.
             use geom_core::UnitVec3; let _ = UnitVec3::<f64>::exact_x();
