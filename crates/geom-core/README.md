@@ -175,7 +175,7 @@ number. A place with no other candidate has none, which is not a reach of
 zero: over a bound no margin is proved zero. It may shrink with the box, so
 a refusal under it is final only where the reading alone is in the band. A
 reading over a reach is one decision over both its ends: `Margin::within` and
-`either_way` for a sign, `k_stats::decide_negative` and
+`either_way` for a sign, `k_stats::decide_whether_negative` and
 `decide_whether_positive` for one sign against the rest. Those two leave the
 answer on the record and not the sign, and their refusal is final only where
 the reading alone is in the band on the side of the sign asked for, since on

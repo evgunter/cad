@@ -7,7 +7,7 @@ use super::{
     Checked, Reach, Unadmitted, decide_admit, decide_lengthened, decide_reaching,
     decide_reaching_signed,
 };
-use crate::k_stats::{decide_negative, decide_whether_positive};
+use crate::k_stats::{decide_whether_negative, decide_whether_positive};
 use crate::real::Real as _;
 use crate::test_support::RawEnds as _;
 use crate::test_support::{Stated, enclosure};
@@ -564,7 +564,7 @@ fn refusals<T: Decide>(value: T, reach: Option<Reach>, band: Band) -> [Option<In
     let (row, length) = (SolvedAsked::SolvedRow, Margin::of(value));
     [
         decide_reaching_signed(row, value, reach, band).err(),
-        decide_negative(row, length, reach, band)
+        decide_whether_negative(row, length, reach, band)
             .err()
             .map(|e| e.erased()),
         decide_whether_positive(row, length, reach, band)
@@ -630,7 +630,7 @@ fn a_final_refusal_is_never_decided_by_a_smaller_box() {
 
 /// **Whether a refusal at both ends of a reach is final is whether the value
 /// alone lies in a side of the band that parts two answers**
-/// ([`Margin::either_way`], [`decide_negative`]), over a grid of value boxes and reaches,
+/// ([`Margin::either_way`], [`decide_whether_negative`]), over a grid of value boxes and reaches,
 /// for each question, whether an end lies in the band or the two are decided
 /// apart. Red where one over ends that hold a zero is never final, and where
 /// it always is, and where a side between two signs that answer alike ends
@@ -722,7 +722,7 @@ fn a_question_of_one_sign_leaves_its_answer_and_no_other_sign() {
         let (length, reach) = (Margin::of(value), reach.map(Reach::metres));
         let (got, log) = crate::k_stats::detached(|| {
             if negative {
-                decide_negative(row, length, reach, band)
+                decide_whether_negative(row, length, reach, band)
             } else {
                 decide_whether_positive(row, length, reach, band)
             }

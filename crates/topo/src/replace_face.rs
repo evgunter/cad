@@ -225,7 +225,7 @@ use geom::SurfaceKind;
 use geom::{Curve3, NurbsCurve3, NurbsSurface, Surface};
 use geom_brep::{EdgeCurveSpec, EdgeDescription, EdgeDescriptionSpec, Nappe, SurfacePair};
 use geom_core::decision::Escalation;
-use geom_core::k_stats::{decide, decide_negative, decide_reported};
+use geom_core::k_stats::{decide, decide_reported, decide_whether_negative};
 use geom_core::ladder::{Answering, Climb, Kept, Rung, climb, decided};
 use geom_core::scalar_map::resting_on;
 use geom_core::solved::Reach;
@@ -5010,7 +5010,7 @@ fn within_eps_along<T: Decide>(
     };
     // `ε − gap` is negative where the gap is past ε, and the question is only
     // whether it is.
-    decide_negative(ReplaceFaceRead::VertexAgreement, margin, Some(along), band)
+    decide_whether_negative(ReplaceFaceRead::VertexAgreement, margin, Some(along), band)
         .map(|past| !past)
         .map_err(Escalation::erased)
 }

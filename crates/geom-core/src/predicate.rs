@@ -1504,12 +1504,12 @@ fn reading_alone(ends: MarginDiag, reach: f64) -> Option<MarginDiag> {
 /// **The one sign that a question asks for**, against the two others, which
 /// it answers alike ([`Margin::of_one_sign`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Asked {
+pub(crate) enum OneSign {
     Negative,
     Positive,
 }
 
-impl Asked {
+impl OneSign {
     /// The sign.
     pub(crate) const fn sign(self) -> Sign {
         match self {
@@ -1538,9 +1538,8 @@ impl Asked {
 
 impl<T: Decide> Margin<T> {
     /// **Whether this length is of the sign `asked`, for every candidate
-    /// within `reach` of it**: [`crate::k_stats::decide_negative`]'s and
-    /// [`decide_whether_positive`](crate::k_stats::decide_whether_positive)'s
-    /// reading. The sign is `asked` or, for the two others, `Zero`: the answer
+    /// within `reach` of it**: [`crate::k_stats::decide_whether_negative`]'s
+    /// and [`crate::k_stats::decide_whether_positive`]'s reading. The sign is `asked` or, for the two others, `Zero`: the answer
     /// and not the end that it was read at, so a box leaves what its members
     /// leave.
     ///
@@ -1551,7 +1550,7 @@ impl<T: Decide> Margin<T> {
     /// reach.
     pub(crate) fn of_one_sign(
         self,
-        asked: Asked,
+        asked: OneSign,
         reach: Option<crate::solved::Reach>,
         against: Against,
     ) -> Result<Decided, Indeterminate> {
@@ -1571,8 +1570,8 @@ impl<T: Decide> Margin<T> {
         // The end that is of the sign asked for wherever a candidate is, and
         // the one that is so only where each is.
         let (some, each) = match asked {
-            Asked::Negative => (-reach, reach),
-            Asked::Positive => (reach, -reach),
+            OneSign::Negative => (-reach, reach),
+            OneSign::Positive => (reach, -reach),
         };
         let end = |b: f64| (self.reading + T::from_bound(HeldBound(b))).sign_within(against);
         if reach.is_nan() {
@@ -1590,7 +1589,7 @@ impl<T: Decide> Margin<T> {
             let ends = seen(&some).hull(seen(&each)).unwrap_or(MarginDiag::INVALID);
             let alone = reading_alone(ends, reach).and_then(|alone| {
                 let (lo, _) = alone.ends()?;
-                let side = (lo > 0.0) == (asked == Asked::Positive);
+                let side = (lo > 0.0) == (asked == OneSign::Positive);
                 Some(side && alone.in_one_sliver(band))
             });
             let refused = Indeterminate {
