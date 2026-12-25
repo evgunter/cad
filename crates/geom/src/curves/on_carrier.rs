@@ -300,8 +300,9 @@ impl<'c, T: Decide> Foot<'c, T> {
     ///   says and nearer than its seed. The reach then bounds nothing
     ///   ([`Self::unbounded`]).
     ///
-    /// At a point there is one member, and the foot kept is its own, a tie and
-    /// an unsettled search included: no answer at `f64` rests on this.
+    /// At a scalar that is a point there is one member, and the foot kept is
+    /// its own, whatever its gaps are: a tie, an unsettled search's, or no
+    /// number. No answer at `f64` rests on this.
     #[must_use]
     pub fn least(self, other: Self) -> Self {
         self.nearer(other, false)
@@ -316,7 +317,7 @@ impl<'c, T: Decide> Foot<'c, T> {
             Pick::Positive => (other, self),
             Pick::Negative | Pick::Tie => (self, other),
         };
-        if self.gap.point_value().is_some() && other.gap.point_value().is_some() {
+        if matches!(T::WITNESS, geom_core::Witness::Inexact) {
             return kept;
         }
         if matches!(left.held, Held::Seed(_)) {
