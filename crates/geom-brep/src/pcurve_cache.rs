@@ -15949,6 +15949,131 @@ fn decided_distance<N: geom_core::decision::Names, T: Decide>(
     }
 }
 
+/// **What a carrier is to a plane**, as [`distance_from_plane`] answers it.
+/// Each answer carries the distance, with the margin that decided it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum OnPlane {
+    /// Within the band of it.
+    On,
+    /// Past the band of it.
+    Off,
+}
+
+impl geom_core::k_stats::Answer for OnPlane {
+    fn says(self) -> geom_core::k_stats::Says {
+        geom_core::k_stats::Says {
+            sign: match self {
+                Self::On => Sign::Zero,
+                Self::Off => Sign::Positive,
+            },
+            beside: [None, None],
+        }
+    }
+
+    fn carries(self) -> bool {
+        true
+    }
+}
+
+/// **A point's or a line's distance from a plane, decided**
+/// ([`decided_distance`]): `heights` are the point's signed height over the
+/// plane as it is stored, or the line's at its span's two ends, which bound
+/// it between them.
+///
+/// Over a box the algebra can prove a height zero and not prove so of its
+/// size, which is a root, nor of the height over the plane slid to the
+/// carrier ([`incidence::anchored`]), which has a quotient in it. The
+/// distance is then a wide number, and a corner or an edge that is on its
+/// face at every member would be left undecided. So at an enclosure scalar
+/// the distance is one question asked through the reader door: by its
+/// number, and where that does not decide, by whether every height is
+/// `Zero`. The record holds the one answer, which is what a point scalar's
+/// record holds. A point scalar proves nothing, and its distance is decided
+/// as it is.
+///
+/// # Errors
+///
+/// As [`incidence_at`].
+fn distance_from_plane<N: geom_core::decision::Names, T: Decide>(
+    name: N,
+    distance: T,
+    heights: &[T],
+    band: Band,
+) -> Result<Result<(T, Decided), geom_core::MarginDiag>, PcurveCertifyError> {
+    use geom_core::k_stats::{Answered, AttemptEnd, Ended, Unanswered, read_in_turn_with};
+    if T::WITNESS == geom_core::Witness::Inexact {
+        return decided_distance(name, distance, band);
+    }
+    let decide = |x: T| {
+        geom_core::k_stats::decide_reported(name, Margin::of(x), band).map_err(|e| Ended {
+            ending: AttemptEnd::Undecided(N::erase(e)),
+            report: (),
+        })
+    };
+    let by_distance = || {
+        decide(distance).map(|decided| match decided.sign {
+            Sign::Zero => Answered::with(OnPlane::On, (distance, decided.margin)),
+            Sign::Positive | Sign::Negative => {
+                Answered::with(OnPlane::Off, (distance, decided.margin))
+            }
+        })
+    };
+    // The margin handed on is the least shown of the heights': one that the
+    // algebra did not prove, where there is one.
+    let by_height = || {
+        let mut shown: Option<geom_core::MarginDiag> = None;
+        for &height in heights {
+            let decided = decide(height)?;
+            if decided.sign != Sign::Zero {
+                return Err(Ended {
+                    ending: AttemptEnd::Unread,
+                    report: (),
+                });
+            }
+            shown = Some(match shown {
+                Some(held) if !held.proven() => held,
+                _ => decided.margin,
+            });
+        }
+        shown
+            .map(|margin| Answered::with(OnPlane::On, (distance, margin)))
+            .ok_or(Ended {
+                ending: AttemptEnd::Unread,
+                report: (),
+            })
+    };
+    let read = read_in_turn_with(name, [false, true], |heights_too, _| {
+        Ok::<_, core::convert::Infallible>(if heights_too {
+            by_height()
+        } else {
+            by_distance()
+        })
+    });
+    match read {
+        Ok(Ok(Answered {
+            answer,
+            value: Some((distance, margin)),
+        })) => Ok(match answer {
+            OnPlane::On => Ok((
+                distance,
+                Decided {
+                    sign: Sign::Zero,
+                    margin,
+                },
+            )),
+            OnPlane::Off => Err(margin),
+        }),
+        Ok(Ok(Answered { value: None, .. })) => {
+            unreachable!("both answers carry the distance")
+        }
+        Ok(Err(Unanswered::Escalated { escalation, .. })) => Err(incidence_escalated(escalation)),
+        Ok(Err(Unanswered::Unrecorded { .. })) => {
+            unreachable!("the distance's own reading decides or escalates")
+        }
+        Err(never) => match never {},
+    }
+}
+
 /// **The distance [`incidence_at`] decides**: the largest distance from
 /// the chart of the carrier's points at `ts`, less its rounding at a point
 /// scalar (the charge `incidence_at` states). Arithmetic only: it decides
@@ -16241,15 +16366,27 @@ mod incidence {
             Some((_, moved, slack, _)) => (moved, slack),
             None => (surface.clone(), T::zero()),
         };
-        Ok(super::incidence_read_at(
-            crate::pcurve_cache::ChartIncidence::Point,
+        let distance = super::charged_distance(
             &moved,
             super::sample_schedule((T::zero(), T::zero())),
             |_| geom_core::Point3::origin(),
             slack,
             band,
-        )?
+        );
+        let name = crate::pcurve_cache::ChartIncidence::Point;
+        Ok(match *surface {
+            Surface::Plane { frame, .. } => {
+                super::distance_from_plane(name, distance, &[height_over(frame, point)], band)?
+            }
+            _ => super::decided_distance(name, distance, band)?,
+        }
         .map(Some))
+    }
+
+    /// **`point`'s signed height over the plane of `frame`**, a length.
+    fn height_over<T: geom_core::Real>(frame: geom::Frame<T>, point: geom_core::Point3<T>) -> T {
+        let normal = frame.axis();
+        (point - frame.origin()).dot(normal) / normal.norm()
     }
 
     /// [`incident_read`]'s verdict alone.
@@ -16303,6 +16440,7 @@ mod incidence {
         // Read in the chart's own frame, so a sample's distance carries
         // the rounding of the carrier's size, not of its placement.
         let anchored = anchored(carrier, surface, place.span);
+        let stored = (carrier, surface);
         let (carrier, surface, slack, shift) = anchored
             .as_ref()
             .map_or((carrier, surface, T::zero(), T::zero()), |(c, s, e, m)| {
@@ -16321,8 +16459,14 @@ mod incidence {
             }
             (Curve3::Line(_), _) => {
                 let (t0, t1) = place.span;
-                return line_incidence(carrier, surface, (t0 - shift, t1 - shift), slack, band)
-                    .map(Some);
+                let heights = match *stored.1 {
+                    Surface::Plane { frame, .. } => [t0, t1]
+                        .map(|t| height_over(frame, stored.0.eval(t)))
+                        .to_vec(),
+                    _ => Vec::new(),
+                };
+                let span = (t0 - shift, t1 - shift);
+                return line_incidence(carrier, surface, (span, &heights), slack, band).map(Some);
             }
             (_, Surface::Sphere { .. }) => (
                 crate::pcurve_cache::ChartIncidence::Sphere,
@@ -16367,25 +16511,25 @@ mod incidence {
     /// placement's `span` ends and at every parameter between where the
     /// line's distance from the chart can peak
     /// ([`super::line_incidence`]), so the read is the distance's
-    /// supremum over the span.
+    /// supremum over the span. `heights` are the line's over a plane as it
+    /// is stored, at the span's two ends ([`super::distance_from_plane`]).
     fn line_incidence<T: Decide>(
         carrier: &Curve3<T>,
         surface: &Surface<T>,
-        span: (T, T),
+        (span, heights): ((T, T), &[T]),
         slack: T,
         band: Band,
     ) -> Result<(T, geom_core::Decided), PcurveCertifyError> {
         let Curve3::Line(line) = carrier else {
             unreachable!("line_incidence: the line arm reads a line")
         };
-        super::incidence_read_at(
-            crate::pcurve_cache::ChartIncidence::Line,
-            surface,
-            line_params(line, surface, span),
-            |t| carrier.eval(t),
-            slack,
-            band,
-        )?
+        let ts = line_params(line, surface, span);
+        let distance = super::charged_distance(surface, ts, |t| carrier.eval(t), slack, band);
+        let name = crate::pcurve_cache::ChartIncidence::Line;
+        match surface {
+            Surface::Plane { .. } => super::distance_from_plane(name, distance, heights, band),
+            _ => super::decided_distance(name, distance, band),
+        }?
         .map_err(|margin| line_off(margin, surface, carrier))
     }
 
