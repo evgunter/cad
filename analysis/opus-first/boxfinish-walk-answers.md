@@ -28,3 +28,21 @@ whole unit, by `probe/briefs/11002/review-second.md` at c547200b4ee951b2a6f58a4a
 fixes it confirms, and one more claim (no meeting lost with the walk's real steps, where a random
 polish loses some). Fix pass: seven commits since 0205dd1fb55f94f154175e90e4217a4a86add82a, all
 eight findings and the style points worked.
+
+Reported 2026-12-25T11:24:33Z (the MAJOR sent ahead at 11:12:48Z), served by claude-opus-5-6 (the
+harness's `last_served_model` when its report arrived). Tokens: to be filled in when its last checks
+end. Verdict NOT-MERGEABLE-AS-IS; MAJOR 1 (DEMONSTRATED), MINOR 3, NOTE 3; rubric 4 / 3 / 4. It ran
+probes, draws, eleven faults and a trial merge with PR 11050. The report is in
+`boxfinish-walk-answers-review-2.md`.
+
+Adjudication (the orchestrator's, unblinded):
+
+- M1 TAKEN: the PR lands after PR 11050, whose rule loses none of the folds, alone and merged. The
+  first review did not raise it. The hole was known as a tracker row, with random places alone.
+- m1 TAKEN. m2 TAKEN (the doc, read again on the merge with 11050).
+- m3: the bracket's upper end over a box TAKEN; `at_its_root` and `witnessed` TAKEN as "a row, or the
+  test goes"; the farthest meeting in place of the nearest ARGUED DOWN (cost alone, as claimed).
+- The three notes TAKEN. Style: all TAKEN but `speeds` (a sentence) and the row that passes if every
+  draw refuses (ARGUED DOWN: other rows cover it, as the report says).
+
+What it raised that the first did not: M1, m1, m2, m3 and all its notes.
