@@ -57,6 +57,7 @@ use geom_core::predicate::{Band, Margin, Sign};
 use geom_core::{Angle, RigidMotion};
 
 use super::coset::{Arm, Coset, Subgroup, after_turn};
+use super::reach::Reached;
 use super::solve::SolveScalar;
 use super::{Coord, MateFault, MateRef, NoChartWhy, Orientation, TargetAxis};
 use crate::NodeErrorKind;
@@ -328,16 +329,23 @@ fn nearest<T: SolveScalar>(
 /// least turn minted at the orientation nearest the target ([`nearest`]),
 /// whose chord from the pole is the longest any orientation gives, over
 /// the same `lever`, refuses its conditioning
-/// ([`RigidMotion::least_turn`]: `2·arm/|n + d|` against the run's rounding
-/// reach, on its enclosure). Where it does, past the reach or straddling
-/// it, the refusal is the lever's, not the pole band's (`[placement.values]`:
-/// that band is about one pole, and its recourse is an orientation to
-/// write, which here would refuse too).
+/// ([`RigidMotion::least_turn`]: `2·arm/|n + d|` against the run's
+/// rounding reach, on its enclosure). Where it does, past the reach or
+/// straddling it, the refusal is the lever's, not the pole band's
+/// (`[placement.values]`: that band is about one pole, and its recourse is
+/// an orientation to write, which here would refuse too).
+///
+/// Over a box an `IllConditioned` answer holds for every member, being
+/// read at the least arm. A box that straddles the reach is told by the
+/// same refusal, and a smaller one may still decide it: the refusal
+/// carries no escalation, but the undecided conditioning is on the node's
+/// escalation log, not final, and a drive reads that log before it reads
+/// the node's failure (`drive::classify_replay`), so it splits.
 fn past_rounding_reach<T: SolveScalar>(
     copy_d: UnitVec3<T>,
     d: UnitVec3<T>,
     orient: Orientation,
-    lever: geom_core::Lever<T>,
+    lever: geom_core::ArmEnds,
     band: Band,
     tol: geom_core::Tol,
 ) -> Option<super::LeverRefusal> {
@@ -353,8 +361,8 @@ fn past_rounding_reach<T: SolveScalar>(
         Err(geom_core::TurnError::ConditioningUndecided(_)) => {
             let chord = (from.get() + d.get()).norm().quoted();
             Some(super::LeverRefusal::PastRoundingReach {
-                lever: 2.0 * lever.length().quoted() / chord,
-                reach: tol.rounding_reach(),
+                lever: 2.0 * lever.longest().length() / chord,
+                reach: tol.rounding_reach().get(),
             })
         }
         Ok(_)
@@ -517,13 +525,8 @@ impl<T: SolveScalar> Chart<T> {
         let arm = arm
             .decides_over(band)
             .map_err(|refusal| ChartFault::Unleverable(Box::new(refusal)))?;
-        // Unsourced lever: the mate bundle's `Arm`, the copy's reach and its written
-        // slides plus the poses' distances from their origins, an `f64` sum no extent
-        // read spells. The least turn levers its pole and its conditioning at an arm
-        // in `T`.
-        // from_computed: owed(lever-arms-read-as-f64-bounds-still-enter-lever-t) — read_as: an f64
-        //   arm entering Lever<T>
-        let lever = geom_core::Lever::unsourced(T::from_computed(arm.get()));
+        // The bundle's arm is an `f64` bound, and the turn decides over it as one.
+        let lever = arm.lever();
         Self::charted(d, copy_d, seat, against, orient, lever, band, tol)
             .map(Some)
             .map_err(|refusal| match refusal {
@@ -569,10 +572,11 @@ impl<T: SolveScalar> Chart<T> {
         seat: Seat<T>,
         against: bool,
         orient: Orientation,
-        lever: geom_core::Lever<T>,
+        lever: impl Into<geom_core::ArmEnds>,
         band: Band,
         tol: Mint,
     ) -> Result<Self, ChartRefusal> {
+        let lever = lever.into();
         let degenerate = || {
             ChartRefusal::Kind(Box::new(NodeErrorKind::PoseDegenerate {
                 construction: crate::pose::PoseConstruction::Chart,
@@ -1821,7 +1825,7 @@ impl<T: SolveScalar> FaceChart<T> {
     /// there is no verdict to lever, as [`DatumChart::decided`] has none.
     fn decided(
         &self,
-        reach: Result<f64, super::LeverRefusal>,
+        reach: Result<Reached, super::LeverRefusal>,
         band: Band,
         tol: geom_core::Tol,
     ) -> Result<Option<Chart<T>>, NodeErrorKind> {
@@ -1935,7 +1939,7 @@ impl<T: SolveScalar> FaceChart<T> {
     /// overflow.
     pub(crate) fn mint(
         self,
-        reach: Result<f64, super::LeverRefusal>,
+        reach: Result<Reached, super::LeverRefusal>,
         band: Band,
         tol: geom_core::Tol,
     ) -> Result<MintedChart<T>, NodeErrorKind> {
@@ -1966,7 +1970,7 @@ impl<T: SolveScalar> MintedChart<T> {
     /// As [`FaceChart::mint`], less a motion's.
     pub(crate) fn carries(
         &self,
-        reach: Result<f64, super::LeverRefusal>,
+        reach: Result<Reached, super::LeverRefusal>,
         band: Band,
         tol: geom_core::Tol,
     ) -> Result<(), NodeErrorKind> {
@@ -1983,14 +1987,13 @@ impl<T: SolveScalar> MintedChart<T> {
 pub(crate) fn selection_reach<T: SolveScalar>(
     to: &PoseValue<T>,
     slides: impl IntoIterator<Item = T>,
-) -> f64 {
+) -> Reached {
     let foot = super::solve::pose_origin(to) - Point3::origin();
     let origin = slides
         .into_iter()
         .fold(foot.norm_squared(), |sum, s| sum + s.powi(2))
-        .sqrt()
-        .upper();
-    geom_core::tolerance::session_box_reach_from(origin)
+        .sqrt();
+    Reached::of(origin).map(geom_core::tolerance::session_box_reach_from)
 }
 
 /// **A datum's chart, undecided** (D10 `[placement.datums]`): the mate
@@ -2047,7 +2050,7 @@ impl<T: SolveScalar> DatumChart<T> {
     /// the band cannot mint.
     fn decided(
         &self,
-        reach: Result<f64, super::LeverRefusal>,
+        reach: Result<Reached, super::LeverRefusal>,
         times: f64,
         band: Band,
         tol: geom_core::Tol,
@@ -2064,7 +2067,7 @@ impl<T: SolveScalar> DatumChart<T> {
             &self.values,
         )
         .map_err(unleverable)?;
-        let arm = Arm::of(times * once.get(), 0.0).map_err(unleverable)?;
+        let arm = once.times(times).map_err(unleverable)?;
         if arm.decides_over(band).is_err() {
             return Ok(());
         }
@@ -2092,7 +2095,7 @@ impl<T: SolveScalar> DatumChart<T> {
 #[derive(Debug, Clone)]
 pub(crate) struct Pending<T: geom_core::Real> {
     chart: std::sync::Arc<DatumChart<T>>,
-    at: Option<f64>,
+    at: Option<Reached>,
     origin: Point3<T>,
     times: f64,
 }
@@ -2110,7 +2113,7 @@ impl<T: SolveScalar> Pending<T> {
     /// As [`DatumChart::decided`].
     pub(crate) fn carries(
         &self,
-        reach: impl FnOnce(Point3<T>) -> Result<f64, super::LeverRefusal>,
+        reach: impl FnOnce(Point3<T>) -> Result<Reached, super::LeverRefusal>,
         band: Band,
         tol: geom_core::Tol,
     ) -> Result<(), NodeErrorKind> {
@@ -2145,8 +2148,8 @@ impl<T: SolveScalar> Pending<T> {
 /// distance. How a reader that measures about its own point hands a
 /// datum's chart its reach about the datum's origin
 /// ([`Pending::carries`]).
-pub(crate) fn reach_past<T: SolveScalar>(reach: f64, at: Point3<T>, o: Point3<T>) -> f64 {
-    reach + (at - o).norm().upper()
+pub(crate) fn reach_past<T: SolveScalar>(reach: Reached, at: Point3<T>, o: Point3<T>) -> Reached {
+    reach + Reached::of((at - o).norm())
 }
 
 /// **The charts in `charts`, each once**: of the holdings of one chart
@@ -2221,7 +2224,7 @@ impl<T: SolveScalar> DatumFrame<T> {
     pub(crate) fn read(&self, at_origin: bool) -> Vec<Pending<T>> {
         let own = self.own.iter().map(|chart| Pending {
             chart: std::sync::Arc::clone(chart),
-            at: at_origin.then_some(0.0),
+            at: at_origin.then_some(Reached::NOWHERE),
             origin: self.frame.origin(),
             times: 1.0,
         });
@@ -2315,7 +2318,7 @@ mod tests {
     fn an_exact_pole_past_the_rounding_reach_refuses_as_its_lever() {
         let tol = geom_core::Tol::witness();
         let band = Band::linear(tol).expect("a band");
-        let reach = tol.rounding_reach();
+        let reach = tol.rounding_reach().get();
         let chart = |lever: f64| {
             Chart::charted(
                 UnitVec3::exact_z(),
@@ -3489,7 +3492,7 @@ mod tests {
             Seat::Free,
             false,
             Orientation::IDENTITY,
-            geom_core::test_support::fixture_lever(T::from_computed(arm)),
+            geom_core::test_support::fixture_lever(arm),
             band,
             Mint::Decided(geom_core::Tol::witness()),
         )
