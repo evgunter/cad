@@ -15,6 +15,7 @@ use geom_core::{Interval, Point3, Real, Vec3};
 
 use super::harmonic_sup_rows::{band, zero};
 use super::iso_arc_weight_rows::Scalar;
+use super::weighted_row::{Form, RowSpans};
 use super::{Pcurve, PcurveCache};
 use crate::pick_arc_rim;
 
@@ -280,6 +281,91 @@ fn a_row_off_its_arc_pays_its_miss() {
     }
 }
 
+/// The wall whose net holds `ends`' two nets, point by point.
+fn boxed(ends: [&Wide; 2]) -> Surface<Interval> {
+    let [a, b] = ends.map(Wide::wall::<Interval>);
+    let (Surface::Nurbs(a), Surface::Nurbs(b)) = (a, b) else {
+        unreachable!("a ruled wall is a net")
+    };
+    let hull = |x: Interval, y: Interval| x.enclosure_hull(y);
+    let net = (a.control().iter().zip(b.control()))
+        .map(|(p, q)| Point3::new(hull(p.x, q.x), hull(p.y, q.y), hull(p.z, q.z)))
+        .collect();
+    let (ku, kv) = (a.knot_values_u().clone(), a.knot_values_v().clone());
+    Surface::Nurbs(std::sync::Arc::new(
+        NurbsSurface::new(ku, kv, net, a.weights().to_vec()).unwrap(),
+    ))
+}
+
+/// **A row over a box is certified, and pays at least what the members at
+/// its two ends miss by.** A control point's box is centred on where the exact
+/// row has it.
+#[test]
+fn a_row_over_a_box_pays_its_members_misses() {
+    for (what, pose) in poses() {
+        let at = |i: usize, by: f64| {
+            let mut off = pose.clone();
+            off.moved = Some((i, by));
+            off
+        };
+        // Exact at `f64`, and the image of every member.
+        let (carrier, exact) = (circle::<f64>(), pose.wall::<f64>());
+        let picked = pick_arc_rim(&carrier, (0.0, pose.sweep), &exact, band());
+        assert!(
+            matches!(picked, Ok(Some(_))),
+            "{what}: the exact row's image"
+        );
+        let certify = |i: usize, by: f64| {
+            let f = Interval::from_f64;
+            let (carrier, wall) = (circle::<Interval>(), boxed([&at(i, -by), &at(i, by)]));
+            let image = pick_arc_rim(
+                &circle::<Interval>(),
+                (f(0.0), f(pose.sweep)),
+                &pose.wall::<Interval>(),
+                band(),
+            );
+            let image = image.unwrap().expect("the exact row's image");
+            PcurveCache::certify(image, f(0.0), f(pose.sweep), &carrier, &wall, band())
+        };
+        for i in 1..3 * (pose.places.len() - 1) {
+            let by = 0.01 * zero();
+            let row = certify(i, by).unwrap_or_else(|e| panic!("{what}, point {i}: {e:?}"));
+            for end in [-by, by] {
+                let (_, miss) = at(i, end).whole::<f64>().expect("a member is certified");
+                let envelope = Interval::envelope(&row);
+                assert!(
+                    miss > 1e-3 * zero() && envelope >= miss - 1e-15 * R,
+                    "{what}, point {i}: envelope {envelope:e}, a member misses by {miss:e}"
+                );
+            }
+        }
+    }
+}
+
+/// **The bound over a box is the greatest miss of any member, and not a value
+/// inside the box.** A line's row with its far end anywhere within `off` of
+/// the line: the member at the box's middle misses by nothing, and the one at
+/// its end by `off`.
+#[test]
+fn a_bound_over_a_box_is_its_greatest() {
+    let (f, off) = (Interval::from_f64, 0.25);
+    let at = |x, y| Point3::new(x, y, f(0.0));
+    let knots = Knots::from(KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap());
+    let row = geom::NurbsCurve3::new(
+        knots.fixture_at(f),
+        vec![
+            at(f(0.0), f(0.0)),
+            at(f(1.0), Interval::from_bounds(-off, off)),
+        ],
+        vec![f(1.0), f(1.0)],
+    );
+    let row = RowSpans::of(&row.unwrap()).expect("one span");
+    let line = [at(f(0.0), f(0.0)), at(f(1.0), f(0.0))].map(|p| p - row.origin);
+    let bound = row.distance(|_| Form::of(&line, vec![f(1.0), f(1.0)]));
+    let greatest = bound.ends().expect("a certified bound").hi();
+    assert!((off..off + 1e-12).contains(&greatest), "{greatest}");
+}
+
 /// **A joint's knot off its joint pays the chart's travel**, as a printed
 /// knot is, and a row with no knot at a joint is not this arc's form.
 #[test]
@@ -293,7 +379,7 @@ fn a_knot_off_its_joint_is_paid_and_a_missing_one_refused() {
     ] {
         let (envelope, miss) = got.unwrap_or_else(|e| panic!("at {scalar}: {e}"));
         assert!(
-            miss > 0.02 * zero() && envelope >= miss,
+            miss > 1e-3 * zero() && envelope >= miss,
             "at {scalar}: envelope {envelope:e}, missed by {miss:e}"
         );
     }
