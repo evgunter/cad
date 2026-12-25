@@ -436,6 +436,9 @@ fn a_nearly_parallel_pair_is_decided_by_the_band() {
     for sign in [1.0, -1.0] {
         assert_eq!(struts(sign * 0.3 * eps).unwrap(), 4);
         assert_eq!(struts(sign * 40.0 * eps).unwrap(), 5);
+        // The finish reads the flat crease between the two as it is.
+        let just_past = wrapped(&[&square, &near(sign * 12.0 * eps)]);
+        assert_eq!(just_past.unwrap().struts.walls(0), 5);
         let Err(SkinError::Match(e)) = struts(sign * 3.0 * eps) else {
             panic!("in the band the pair is undecided")
         };

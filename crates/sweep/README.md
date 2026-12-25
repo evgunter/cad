@@ -132,8 +132,8 @@ at: two of them where a side faces so, one from each of its ends.
   length times the sine between them, and for an arc's end the radius
   times the sine. In the band the match refuses and names the two. So
   does a third section that agrees with each of two others where they do
-  not agree. Just past the band two sides are two triangles that meet at a
-  crease the band wide, which the finish may refuse as undecided.
+  not agree. Just past the band two sides are two triangles, and the
+  finish reads the crease between them like any edge's.
 - **A vertex part way along a straight run goes to the point as far along
   a run parallel to it**, by parts of the whole length, or to the vertex
   there. The rule allows any point of that run, and the wall is flat

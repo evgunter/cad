@@ -4000,7 +4000,7 @@ fn skin_arms() -> Vec<(&'static str, sweep::SkinError)> {
     use sweep::{MatchError as M, SkinError as E};
     let tried = |name, refusal| (name, E::Match(refusal));
     let vertex = sweep::MatchSite::Vertex {
-        section: 2,
+        section: 1,
         loop_index: 0,
         vertex: 1,
     };
@@ -4111,11 +4111,11 @@ fn skin_arms() -> Vec<(&'static str, sweep::SkinError)> {
                 loop_index: 0,
             },
         ),
-        tried("Match/NotParallel", M::NotParallel { section: 2 }),
+        tried("Match/NotParallel", M::NotParallel { section: 1 }),
         tried(
             "Match/ParallelUndecided",
             M::ParallelUndecided {
-                section: 2,
+                section: 1,
                 source: diag(),
             },
         ),
@@ -4130,14 +4130,14 @@ fn skin_arms() -> Vec<(&'static str, sweep::SkinError)> {
         tried(
             "Match/FacingUndecided",
             M::FacingUndecided {
-                sides: [side(0), side(2)],
+                sides: [side(0), side(1)],
                 source: Some(diag()),
             },
         ),
         tried(
             "Match/FacingUndecided(three)",
             M::FacingUndecided {
-                sides: [side(0), side(2)],
+                sides: [side(0), side(1)],
                 source: None,
             },
         ),
