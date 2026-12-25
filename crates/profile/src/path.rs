@@ -448,6 +448,28 @@ mod sealed {
     /// states and the two target kinds are the whole lattice — foreign
     /// impls would mint off-lattice states.
     pub trait Sealed {}
+
+    /// **The straight leg a tip draws to a target**, by whether its type
+    /// says a direction is bound: aimed at the target where none is, and
+    /// along the bound ray where one is.
+    pub trait StraightLeg<T: super::Decide>: Sized {
+        /// The leg to an authored point.
+        fn leg_to_point(
+            self,
+            target: super::Point2<T>,
+            tol: super::Tol,
+        ) -> Result<
+            super::PartialPath<T, super::HasPos<super::WithIncoming>, super::NoAng>,
+            super::PathError<T>,
+        >;
+
+        /// The leg closing at the entry.
+        fn leg_to_start(
+            self,
+            seam: super::SeamArrival,
+            tol: super::Tol,
+        ) -> Result<super::ClosedLoop<T>, super::PathError<T>>;
+    }
 }
 
 /// Position slot empty (the Open and Angle states).
@@ -1549,8 +1571,10 @@ pub enum PathError<T: Real> {
     /// The miss is the target's own lateral displacement from the line,
     /// in metres: the distance the authored point would have to move.
     ContinuationTargetOffRay {
-        /// The lateral miss (û ⟂ component of `target − at`), meters —
-        /// the classified margin, signed to the ray's left.
+        /// The target's distance across the run's line, meters: the
+        /// classified margin, signed to the line's left. It is read from
+        /// where the run's direction was bound, not from this leg's
+        /// departure, which may itself stand off the line.
         across: Told,
         /// How far along the ray the target's foot lies, meters — the
         /// leg length the declaration asks for. Data, not a decision.
@@ -1976,6 +2000,9 @@ pub enum PathError<T: Real> {
         /// The chord length, meters.
         chord: Told,
     },
+    /// A straight leg closing at the start with no leg drawn before it:
+    /// the tip is the start, so the leg spans nothing at every value.
+    ClosesWithNothingDrawn,
     /// **An arc the path built is off what was authored**, read back
     /// at a point scalar (`seg::read_back_arc`): its start off its
     /// carrier, its landing off its end vertex, a `Via` arc's carrier off
@@ -2239,6 +2266,8 @@ pub enum PathErrorKind {
     StretchNearCircle,
     /// [`PathError::DegenerateEllipseChord`].
     DegenerateEllipseChord,
+    /// [`PathError::ClosesWithNothingDrawn`].
+    ClosesWithNothingDrawn,
     /// [`PathError::ArcMissesAuthoredPoint`].
     ArcMissesAuthoredPoint,
     /// [`PathError::ArcMissBelowSceneResolution`].
@@ -2350,6 +2379,7 @@ impl<T: Real> PathError<T> {
             Self::StretchEndOffEllipse { .. } => PathErrorKind::StretchEndOffEllipse,
             Self::StretchNearCircle { .. } => PathErrorKind::StretchNearCircle,
             Self::DegenerateEllipseChord { .. } => PathErrorKind::DegenerateEllipseChord,
+            Self::ClosesWithNothingDrawn => PathErrorKind::ClosesWithNothingDrawn,
             Self::ArcMissesAuthoredPoint { .. } => PathErrorKind::ArcMissesAuthoredPoint,
             Self::ArcMissBelowSceneResolution { .. } => PathErrorKind::ArcMissBelowSceneResolution,
             Self::FarEndAnchorWithoutFillet => PathErrorKind::FarEndAnchorWithoutFillet,
@@ -3103,6 +3133,10 @@ impl<T: Real> Tell for PathError<T> {
                     )
                 ),
             },
+            Self::ClosesWithNothingDrawn => f.write_str(
+                "this straight leg returns to the path's start, and nothing is drawn yet for \
+                 it to return from. Recourse: draw a side before the leg that closes",
+            ),
             Self::Band(e) => write!(f, "the path's tolerance could not form a band: {e}"),
             Self::Structure(r) => write!(f, "{r}"),
             Self::UnderdeterminedLeg { site } => write!(
@@ -5129,7 +5163,7 @@ fn emit_straight_leg<T: Decide>(
 /// reads that line again, bound at the run's first vertex, never one
 /// re-anchored at this vertex. So every vertex of a declared straight
 /// run lies within the band of one line, and n accepted misses are n
-/// misses of it, never a sum (PATHS-DESIGN §4). A leg whose direction
+/// misses of it, never a sum (PATHS-DESIGN §2, "The state"). A leg whose direction
 /// was bound where it starts hands on the run it begins there
 /// ([`Run::bound`]). `bool11_probes`'
 /// `a_runs_misses_are_read_against_its_own_line_and_never_sum` pins it.
@@ -7105,35 +7139,6 @@ impl<T: Decide, F: Flavor, A> PartialPath<T, HasPos<F>, A> {
         ))
     }
 
-    /// `line_to` a point: aimed at it from a point, along the bound ray
-    /// from a directed tip.
-    fn straight_leg_to_point(
-        self,
-        target: Point2<T>,
-        tol: Tol,
-    ) -> Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T>> {
-        let Self { core, tip, .. } = self;
-        if tip.ang.is_some() {
-            in_state::<T, HasPos<F>, HasAng>(core, tip).line_along_to_point(target, tol)
-        } else {
-            in_state::<T, HasPos<F>, NoAng>(core, tip).line_to_point(target, tol)
-        }
-    }
-
-    /// `line_to` the entry, as [`Self::straight_leg_to_point`].
-    fn straight_leg_to_start(
-        self,
-        seam: SeamArrival,
-        tol: Tol,
-    ) -> Result<ClosedLoop<T>, PathError<T>> {
-        let Self { core, tip, .. } = self;
-        if tip.ang.is_some() {
-            in_state::<T, HasPos<F>, HasAng>(core, tip).line_along_to_start(seam, tol)
-        } else {
-            in_state::<T, HasPos<F>, NoAng>(core, tip).line_to_start(seam, tol)
-        }
-    }
-
     /// The order refusals of a self-aiming arc leg, ahead of any its
     /// spec's geometry raises: it leaves neither a fillet's open arrival
     /// nor a bound one ([`order::arc_leg_leaves_no_open_fillet`],
@@ -7277,7 +7282,7 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, NoAng> {
         if self.core.pending.is_none() {
             // With nothing drawn, the tip is the entry at every value: the
             // seam's want of a first leg is the refusal, not the length.
-            order::seam_reads_a_first_leg(self.core.verts.len() >= 2)?;
+            order::seam_reads_a_first_leg(self.core.drawn())?;
         }
         let hop = line_stride(start_pos - at)?;
         let gamma = hop.director();
@@ -7660,6 +7665,34 @@ impl<T: Decide> PartialPath<T, NoPos, NoAng> {
 
 impl<T: Real> sealed::Sealed for Point2<T> {}
 
+impl<T: Decide, F: Flavor> sealed::StraightLeg<T> for PartialPath<T, HasPos<F>, NoAng> {
+    fn leg_to_point(
+        self,
+        target: Point2<T>,
+        tol: Tol,
+    ) -> Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T>> {
+        self.line_to_point(target, tol)
+    }
+
+    fn leg_to_start(self, seam: SeamArrival, tol: Tol) -> Result<ClosedLoop<T>, PathError<T>> {
+        self.line_to_start(seam, tol)
+    }
+}
+
+impl<T: Decide, F: Flavor> sealed::StraightLeg<T> for PartialPath<T, HasPos<F>, HasAng> {
+    fn leg_to_point(
+        self,
+        target: Point2<T>,
+        tol: Tol,
+    ) -> Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T>> {
+        self.line_along_to_point(target, tol)
+    }
+
+    fn leg_to_start(self, seam: SeamArrival, tol: Tol) -> Result<ClosedLoop<T>, PathError<T>> {
+        self.line_along_to_start(seam, tol)
+    }
+}
+
 /// A [`PartialPath::line_to`] target: an authored absolute point,
 /// [`Start`], or [`Start::arrives_tangent`]. Sealed.
 ///
@@ -7674,27 +7707,36 @@ pub trait LineTarget<T: Decide, F: Flavor, A>: sealed::Sealed {
     fn line_from(path: PartialPath<T, HasPos<F>, A>, target: Self, tol: Tol) -> Self::Out;
 }
 
-impl<T: Decide, F: Flavor, A> LineTarget<T, F, A> for Point2<T> {
+impl<T: Decide, F: Flavor, A> LineTarget<T, F, A> for Point2<T>
+where
+    PartialPath<T, HasPos<F>, A>: sealed::StraightLeg<T>,
+{
     type Out = Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T>>;
     fn line_from(mut path: PartialPath<T, HasPos<F>, A>, target: Self, tol: Tol) -> Self::Out {
         path.core.record(Step::LineTo(Target::Point(target)));
-        path.straight_leg_to_point(target, tol)
+        sealed::StraightLeg::leg_to_point(path, target, tol)
     }
 }
 
-impl<T: Decide, F: Flavor, A> LineTarget<T, F, A> for Start {
+impl<T: Decide, F: Flavor, A> LineTarget<T, F, A> for Start
+where
+    PartialPath<T, HasPos<F>, A>: sealed::StraightLeg<T>,
+{
     type Out = Result<ClosedLoop<T>, PathError<T>>;
     fn line_from(mut path: PartialPath<T, HasPos<F>, A>, _target: Self, tol: Tol) -> Self::Out {
         path.core.record(Step::LineTo(Target::Start));
-        path.straight_leg_to_start(SeamArrival::Undeclared, tol)
+        sealed::StraightLeg::leg_to_start(path, SeamArrival::Undeclared, tol)
     }
 }
 
-impl<T: Decide, F: Flavor, A> LineTarget<T, F, A> for ArrivesTangent {
+impl<T: Decide, F: Flavor, A> LineTarget<T, F, A> for ArrivesTangent
+where
+    PartialPath<T, HasPos<F>, A>: sealed::StraightLeg<T>,
+{
     type Out = Result<ClosedLoop<T>, PathError<T>>;
     fn line_from(mut path: PartialPath<T, HasPos<F>, A>, _target: Self, tol: Tol) -> Self::Out {
         path.core.record(Step::LineTo(Target::StartArriving));
-        path.straight_leg_to_start(SeamArrival::Checked, tol)
+        sealed::StraightLeg::leg_to_start(path, SeamArrival::Checked, tol)
     }
 }
 

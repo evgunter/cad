@@ -552,6 +552,7 @@ fn run_through(
 /// - the target the twenty-first leg would aim at, `10.5·ε` off at
 ///   `K = 10`, is read definitely off the run's line
 ///   (`ContinuationTargetOffRay`) from the run's own tip.
+/// A chain biased `0.4·ε` refuses at its third leg, `1.2·ε` off.
 ///
 /// Before the ruling, each leg was read against its own vertex, every
 /// leg passed, and forty of them put the run's end `20·ε` off its line.
@@ -559,14 +560,19 @@ fn run_through(
 fn a_runs_misses_are_read_against_its_own_line_and_never_sum() {
     let t = Tol::witness();
     let eps = t.eps();
-    let bias = 0.5 * eps;
-    let ys: Vec<f64> = (1..=40).map(|k| k as f64 * bias).collect();
-    match run_through(&ys, t) {
-        Err((leg, PathError::Escalated { gate, .. }))
-            if (1..=2).contains(&leg) && gate == profile::Gate::PathContinuationTargetOffset => {}
-        Err((leg, e)) => panic!("leg {leg} refused, but not as the in-band run: {e:?}"),
-        Ok(_) => panic!("a run biased past its band was accepted"),
+    let biased = |bias: f64| -> Vec<f64> { (1..=40).map(|k| k as f64 * bias).collect() };
+    // Under half ε a leg passes read against the line of the leg before
+    // it too, so a run re-anchored one leg late shows only there.
+    for (share, legs) in [(0.5, 1..=2), (0.4, 2..=2)] {
+        match run_through(&biased(share * eps), t) {
+            Err((leg, PathError::Escalated { gate, .. }))
+                if legs.contains(&leg) && gate == profile::Gate::PathContinuationTargetOffset => {}
+            Err((leg, e)) => panic!("{share}: leg {leg} refused, not as the in-band run: {e:?}"),
+            Ok(_) => panic!("{share}: a run biased past its band was accepted"),
+        }
     }
+    let bias = 0.5 * eps;
+    let ys = biased(bias);
     let first = run_through(&ys[..1], t).expect("the first leg's 0.5·ε passes");
     let off = (2.0 * t.k()).ceil() + 1.0;
     match first.continue_to(Point2::new(1.0 + off, off * bias), t) {

@@ -64,7 +64,7 @@ const ORDER: [PathErrorKind; 6] = [
     PathErrorKind::FarEndAnchorWithoutFillet,
     PathErrorKind::SeamRetrimsArcFirstSide,
     PathErrorKind::CircleSplitCount,
-    PathErrorKind::UnderdeterminedLeg,
+    PathErrorKind::ClosesWithNothingDrawn,
 ];
 
 /// A point on a coarse grid, so coincidences happen.
@@ -1233,13 +1233,13 @@ fn each_order_refusal_refuses_at_the_replay_and_the_shape_alike() {
             "a line to the start from the entry itself",
             vec![Step::At(p(1.0, 2.0)), Step::LineTo(Target::Start)],
             1,
-            PathErrorKind::UnderdeterminedLeg,
+            PathErrorKind::ClosesWithNothingDrawn,
         ),
         (
             "a line along a heading to the start from the entry itself",
             vec![Step::At(p(1.0, 2.0)), east, Step::LineTo(Target::Start)],
             2,
-            PathErrorKind::UnderdeterminedLeg,
+            PathErrorKind::ClosesWithNothingDrawn,
         ),
         (
             "a far-end anchor with no fillet open",
@@ -1285,7 +1285,8 @@ fn each_order_refusal_refuses_at_the_replay_and_the_shape_alike() {
 /// shape's `continues` on chains that reach each row of it, held
 /// against the replay's own construction ([`joint_agrees`]). A
 /// straight piece departing along a straight piece's own ray continues
-/// it (a line off a leg end, `.tangent()` then a line to a length or a point, `continue_to`,
+/// it (a line off a leg end, `.tangent()` then a line to a length or a
+/// point, `continue_to`,
 /// a fillet's run in off its leg), and so does a straight close
 /// declared to arrive tangent, onto a straight first piece; a
 /// direction bound by a `turn`, a director or a `line_to`'s target is

@@ -307,8 +307,57 @@ fn a_directed_leg_closes_at_the_start() {
     ] {
         assert_eq!(
             got.map(|_| ()).map_err(|e| e.kind()),
-            Err(PathErrorKind::UnderdeterminedLeg),
+            Err(PathErrorKind::ClosesWithNothingDrawn),
             "{what}: nothing is drawn"
+        );
+    }
+    let said = Open
+        .at(p(0.0, 0.0))
+        .line_to(Start, tol())
+        .expect_err("from the entry itself")
+        .to_string();
+    assert!(said.contains("nothing is drawn yet"), "{said}");
+    assert!(!said.contains("kernel"), "{said}");
+}
+
+/// **The seam is read over the shorter of the close and the first leg**,
+/// the close here: a turn at the start that shows over the first metre
+/// is zero over a close too short to show it, in band over a longer one,
+/// and a corner past that.
+#[test]
+fn a_seam_is_read_over_the_directed_close() {
+    let (eps, k) = (tol().eps(), tol().k());
+    let turn = 0.05_f64;
+    let zero = 0.5 * (1.0 + k * turn.sin()) * eps;
+    assert!(
+        k * eps * turn.sin() < zero && zero < eps,
+        "K leaves it room"
+    );
+    for (margin, want) in [
+        (zero, Some(PathErrorKind::SeamTurnWithinTolerance)),
+        (0.5 * (1.0 + k) * eps, Some(PathErrorKind::Escalated)),
+        (3.0 * k * eps, None),
+    ] {
+        let len = margin / turn.sin();
+        let closed = Open
+            .at(p(0.0, 0.0))
+            .toward(1.0, 0.0, tol())
+            .unwrap()
+            .line(1.0, tol())
+            .unwrap()
+            .line_to(p(1.0, 1.0), tol())
+            .unwrap()
+            .line_to(p(-1.0, 1.0), tol())
+            .unwrap()
+            .line_to(p(-len * turn.cos(), -len * turn.sin()), tol())
+            .unwrap()
+            .angle(turn, tol())
+            .unwrap()
+            .line_to(Start, tol());
+        assert_eq!(
+            closed.map(|_| ()).map_err(|e| e.kind()).err(),
+            want,
+            "a close {len:e} long"
         );
     }
 }

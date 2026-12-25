@@ -27,7 +27,13 @@ of the class still spelling the builder:
 - `path.rs` `PathError::tell`, `SeamArrivalOffDirection`:
   "(Start.arrives_tangent())" and "FILLET (.angle(theta).fillet(r).to(Start))".
 - `path.rs` `PathError::tell`, `ContinuationTargetOffRay`: "use line_to
-  with no direction bound before it".
+  with no direction bound before it". For `line_to(Start)` off its ray it
+  also says to move the target, which is the chain's own entry: what can
+  move is the direction, or the point the leg leaves from.
+- `path.rs` `PathError::tell`, `NonpositiveLeg`, for a target behind the
+  departure: it speaks of a leg's negative length, where the author wrote
+  a point and no length. It could say the point is behind the way the leg
+  heads.
 - `path.rs` `PathError::tell`, `NoCornerForFillet` (`CarriersTangent`):
   "author the tangency: .tangent()".
 - `path.rs` `PathError::tell`, `ArcLegOnBoundArrival`:

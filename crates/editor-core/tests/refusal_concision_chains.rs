@@ -867,7 +867,7 @@ mod kernel {
             UnderflowedDirection, ArcViaCollinear, DegenerateArcChord,
             ArcCenterNotEquidistant, DegenerateArcCenter,
             NonpositiveStretchFactor, DegenerateStretch, StretchEndOffEllipse, StretchNearCircle,
-            DegenerateEllipseChord, ArcMissesAuthoredPoint,
+            DegenerateEllipseChord, ClosesWithNothingDrawn, ArcMissesAuthoredPoint,
             ArcMissBelowSceneResolution, FarEndAnchorWithoutFillet,
             Escalated, Band, Structure, UnderdeterminedLeg, OverdeterminedJunction, ScheduleDisagrees, Deferred,
         ];
@@ -5240,6 +5240,7 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
             "DegenerateEllipseChord",
             P::DegenerateEllipseChord { chord: l(1e-12) },
         ),
+        ("ClosesWithNothingDrawn", P::ClosesWithNothingDrawn),
         (
             "ArcMissesAuthoredPoint",
             P::ArcMissesAuthoredPoint {

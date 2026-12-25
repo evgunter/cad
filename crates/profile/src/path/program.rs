@@ -3032,7 +3032,10 @@ fn do_line_to<T: Decide, F: Flavor, A>(
     p: PartialPath<T, HasPos<F>, A>,
     t: Target<T>,
     tol: Tol,
-) -> Applying<T> {
+) -> Applying<T>
+where
+    PartialPath<T, HasPos<F>, A>: super::sealed::StraightLeg<T>,
+{
     use super::LineTarget;
     match t {
         Target::Point(q) => Ok(Applied::Tip(DynTip::DirectedPoint(LineTarget::line_from(

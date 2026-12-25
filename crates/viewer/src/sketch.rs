@@ -5215,13 +5215,12 @@ mod tests {
         );
     }
 
-    /// **A `line to` picked after a direction lands on that direction's
-    /// ray**, wherever the heading points: a side that leaves an arc
+    /// **A `line to` picked at the open end of a chain draws after a
+    /// direction**, wherever that points: a side that leaves an arc
     /// smoothly, off the arc's level end and off a slanted one, and a leg
-    /// along a written angle. The chain draws to its end, the `line to`
-    /// where the pen heads.
+    /// along a written angle.
     #[test]
-    fn a_line_to_picked_after_a_direction_runs_along_it() {
+    fn a_line_to_picked_at_an_open_end_after_a_direction_draws() {
         let tol = Tol::witness();
         let arc = |to: (f64, f64)| {
             vec![
@@ -5255,6 +5254,46 @@ mod tests {
                     "{steps:?}"
                 );
             }
+        }
+    }
+
+    /// **A `line to` put in mid-chain after a direction stays on its
+    /// ray**, and the loop around it still draws whole: after a joint
+    /// declared tangent, and after a written angle. Red where it is bent
+    /// off the leg it splits, as a `line to` with no direction before it
+    /// is (the last row).
+    #[test]
+    fn a_line_to_put_in_after_a_direction_stays_on_its_ray() {
+        let tol = Tol::witness();
+        let at = Step::At(Point2::new(0.0, 0.0));
+        let start = Step::LineTo(Target::Start);
+        let smooth = [at, line_to(0.01, 0.0), Step::Tangent];
+        let side = [Step::Line(0.02), line_to(0.03, 0.03), start];
+        let angled = [at, Step::Angle(0.0)];
+        let bare = [at, line_to(0.01, 0.0)];
+        let corner = [line_to(0.03, 0.03), start];
+        type Row<'a> = (&'a [Step<f64>], &'a [Step<f64>], bool);
+        let rows: [Row<'_>; 3] = [
+            (&smooth, &side, true),
+            (&angled, &corner, true),
+            (&bare, &corner, false),
+        ];
+        for (before, after, on_the_ray) in rows {
+            let state = super::tip_state_at(before, before.len(), tol);
+            let step = super::placed_step(
+                (Verb::LineTo, state),
+                None,
+                (before, after),
+                None,
+                Notation::DEFAULT,
+                tol,
+            );
+            let Step::LineTo(Target::Point(to)) = step else {
+                panic!("a line to a point: {step:?}")
+            };
+            assert_eq!(to.y == 0.0, on_the_ray, "{before:?}: {step:?}");
+            let whole = [before, &[step], after].concat();
+            assert!(super::stands_clean(&whole, tol), "{whole:?}");
         }
     }
 
