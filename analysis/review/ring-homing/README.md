@@ -16,3 +16,7 @@ the tolerance of the seam, `pn` round pins (minutes each).
   reading where the new one is silent; `FAULT=1` to `5` are planted faults.
 
 `k1` splits drilled walls by planes (`gensp.py`, compared by `cmpk.py`).
+
+For `5085f689f`: `bl` drilled balls less a short wedge with a side on the seam
+(built on main, refused there), `po` wedges over both poles, `pl` balls, tori and
+rods cut through (`genpole.py`), `k2` more splits; `instrument-5085f689f.patch`.

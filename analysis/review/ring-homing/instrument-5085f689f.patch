@@ -1,0 +1,97 @@
+diff --git a/crates/topo/src/chord_join.rs b/crates/topo/src/chord_join.rs
+index 38fe1846f3f..c0500b17044 100644
+--- a/crates/topo/src/chord_join.rs
++++ b/crates/topo/src/chord_join.rs
+@@ -5073,6 +5073,64 @@ impl<T: Decide> Thin<T> {
+     }
+ }
+ 
++fn zz_old_ring_side<T: geom_brep::ScalarLanes>(
++    body: &Body<T>,
++    (surface, carrier): (&geom::Surface<T>, &Carrier<T>),
++    (oldf, newf): (FaceKey, FaceKey),
++    ring: LoopKey,
++    band: Band,
++) -> Result<RingSide, JoinError> {
++    let cycle = outer_cycle(body, newf)?.ok_or(JoinError::SectionInvariant {
++        face: newf,
++        what: "ring re-homing on a curved face: the run is not a cycle",
++    })?;
++    let arcs = run_loop_arcs(body, newf, (surface, carrier), &cycle, band)?;
++    let run_edges = cycle
++        .iter()
++        .map(|&he| Ok(body.get_half_edge(he).ok_or_else(|| corrupt_he(he))?.edge))
++        .collect::<Result<Vec<_>, JoinError>>()?;
++    let outside = outer_references(body, oldf, &run_edges)?;
++    let guides = edge_midpoints(body, &run_edges)?;
++    let points = loop_points(body, ring)?;
++    let pairs = || {
++        points
++            .iter()
++            .flat_map(|&p| outside.iter().map(move |&w| (p, w)))
++    };
++    let detours = pairs().flat_map(|ends| {
++        guides
++            .iter()
++            .flat_map(move |&guide| carrier.detours(ends, guide, band))
++    });
++    let offered = pairs().map(|ends| carrier.paths(ends, band)).chain(detours);
++    match climb_paths(offered, |paths| {
++        paths_rung(paths, |path| path.parity(&arcs, None, band))
++    }) {
++        Ok(Some(odd)) => Ok(if odd { RingSide::In } else { RingSide::Out }),
++        Ok(None) => Ok(RingSide::Undecided),
++        Err(refusal) => Err(refusal.at(newf)),
++    }
++}
++
++/// Review probe: `[asked, agree, DIFFER, old silent, new silent, votes conflict, votes, thin, thin against a vote]`.
++pub static ZZ: [std::sync::atomic::AtomicUsize; 9] = [const { std::sync::atomic::AtomicUsize::new(0) }; 9];
++fn zz_compare<T: geom_brep::ScalarLanes>(body: &Body<T>, (oldf, newf): (FaceKey, FaceKey), ring: LoopKey, new: &Result<RingSide, JoinError>, band: Band) {
++    use std::sync::atomic::Ordering::Relaxed;
++    let hit = |k: usize| { ZZ[k].fetch_add(1, Relaxed); };
++    let kind = |r: &Result<RingSide, JoinError>| match r { Ok(RingSide::In) => 1, Ok(RingSide::Out) => 2, _ => 0 };
++    hit(0);
++    let surface = body.proven_face(newf).surface().ok().cloned();
++    let old = match surface.as_ref().and_then(|s| Some((s, Carrier::of(s)?))) { Some((s, c)) => zz_old_ring_side(body, (s, &c), (oldf, newf), ring, band), None => return };
++    match (kind(new), kind(&old)) { (0, _) => hit(4), (_, 0) => hit(3), (a, b) if a == b => hit(1), _ => { hit(2); eprintln!("ZZ DIFFER new {new:?} old {old:?} ring {ring:?} newf {newf:?}"); } }
++    let thin = matches!(Thin::of(body, newf, band), Ok(Some(_))); if thin { hit(7); }
++    let (Ok(islands), Ok(points)) = (IslandReading::of_each_edge(body, newf, band), loop_points(body, ring)) else { return };
++    let mut votes = [0usize; 2];
++    for island in islands.iter().flatten() { for &p in &points { for path in island.carrier.paths((p, island.q), band).into_iter().flatten() {
++        if let Ok(Some(sign)) = island.read(path, band) { votes[usize::from(sign == Sign::Negative)] += 1; hit(6); }
++    } } }
++    if thin && votes[1] > 0 { hit(8); eprintln!("ZZ THIN BUT IN votes {votes:?} new {new:?} old {old:?}"); }
++    if votes[0] > 0 && votes[1] > 0 { hit(5); eprintln!("ZZ CONFLICT votes out/in {votes:?} answer {new:?} old {old:?}"); }
++}
+ /// [`ring_side`] on a cylinder, a sphere, a cone, a torus or a spline
+ /// face, without a chart: whether `ring` lies inside `newf`'s outer loop
+ /// (the run a `mef` just walled off), read off that loop alone. A path
+@@ -6455,7 +6513,14 @@ impl ChordJoiner {
+             }
+             let side = match &homing {
+                 Homing::Plane(plane) => ring_side(body, ring, run, *plane, self.band)?,
+-                Homing::Path => path_ring_side(body, (oldf, newf), ring, self.band)?,
++                Homing::Path => {
++                    let new = path_ring_side(body, (oldf, newf), ring, self.band);
++                    if std::env::var_os("ZZ").is_some() { zz_compare(body, (oldf, newf), ring, &new, self.band); }
++                    if std::env::var_os("CURE").is_some() && matches!(new, Ok(RingSide::Undecided)) {
++                        let surface = body.proven_face(newf).surface().ok().cloned();
++                        match surface.as_ref().and_then(|s| Some((s, Carrier::of(s)?))) { Some((s, c)) => zz_old_ring_side(body, (s, &c), (oldf, newf), ring, self.band)?, None => new? }
++                    } else { new? }
++                }
+             };
+             match side {
+                 // A pending ring is a plane strut whose every vertex was
+diff --git a/crates/topo/src/lib.rs b/crates/topo/src/lib.rs
+index 144056a799e..7edda40878c 100644
+--- a/crates/topo/src/lib.rs
++++ b/crates/topo/src/lib.rs
+@@ -2188,3 +2188,7 @@ mod revolved_notch_bodies;
+ mod share_nothing_rows;
+ #[cfg(test)]
+ mod stand_rows;
++
++/// Review probe.
++#[must_use]
++pub fn zz_counts() -> Vec<usize> { chord_join::ZZ.iter().map(|c| c.load(std::sync::atomic::Ordering::Relaxed)).collect() }
