@@ -3925,3 +3925,10 @@ build and takes ten seconds.
 - PR 11105 (SECT) mended the held value's red, and with it the slow Booleans under the derivation check.
 - **PR 11137** is unit 5 (a draft, stacked on PR 11121).
 - Lesson for briefs: where a brief says "as X does it", the reader of the built head opens X beside it, before the review does.
+
+### 2026-12-25 15:12Z: three more pieces run side by side (SCALAR orchestrator)
+
+- **PR 11129** (flat seats) and **PR 11137** (unit 5, the sense orders the outline) are read and frozen, and each has a FULL review running. The reviewer of PR 11137 also runs `topo`'s fast set at its head, which the lane had not come to.
+- **The curved seat** has a lane, stacked on PR 11129. By its reading, `census::door_one` calls two spline faces whose nets do not match "two carriers", which would have let a spline seat pass as a crack: it parts that answer. Its measure: an operand that `validate_pseudomanifold` passes never refuses at the gate, since the gate asks of two faces what the census asks while their pieces are two solids.
+- **Check 6's cylinders, cones and spheres** (17 faces that a sound body has and nothing reads, 2 more on spheres, then the refusal) go to a lane of their own, stacked on PR 11092. The torus's lane keeps the census and the loops of arcs.
+- **A correction**: PR 11105 mended only the false red of a held value. Slow Boolean rows stay slow in test builds (ATTEMPTS' row).
