@@ -126,6 +126,7 @@ fn a_sheath_on_its_blade_turns_where_its_walls_touch_on_the_rim() {
         // the other's mirror image across the lens's middle.
         let mut turns: Vec<Point3<f64>> = (body.points().map(|(_, p)| p))
             .filter(|p| p.x.abs() < 1e-7)
+            .copied()
             .collect();
         turns.sort_by(|p, q| p.y.total_cmp(&q.y));
         assert_eq!(
