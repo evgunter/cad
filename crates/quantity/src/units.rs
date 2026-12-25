@@ -134,7 +134,7 @@ impl UnitQuantity {
 /// above therefore has its legal twin here, differing from it in
 /// exactly one respect: the twin never names the field, so a typo
 /// shared by both reddens the twin. The code was read off `rustc`
-/// directly on the snippet at the pinned toolchain (1.97.0).
+/// directly on the snippet at `rustc` 1.97.0.
 ///
 /// ```
 /// // The path `quantity::UnitDef` names this exported type, the row
@@ -819,7 +819,7 @@ const fn row_index(symbol: &str) -> u8 {
 /// codes honest: stable rustdoc checks only that a `compile_fail`
 /// block fails, never that it fails with the code named beside it.
 /// The three codes were read off `rustc` directly on each snippet at
-/// the pinned toolchain (1.97.0).
+/// `rustc` 1.97.0.
 ///
 /// ```
 /// let mm: quantity::LengthUnit = quantity::MM;
