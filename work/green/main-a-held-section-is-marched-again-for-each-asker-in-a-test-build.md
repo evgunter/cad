@@ -24,6 +24,12 @@ seconds apart, were all inside one re-derivation: `germ_section` > `carried` >
 By reading and by those samples: the asks were not counted, and nobody
 bisected the 38 s against PR 10503.
 
+**What waits on this.** That row of the donuts has no answer on main at ε 1e-6
+or at the least ε since the check came: a hosted run at the least ε stopped at
+2718 s on the panic, before the mend. PR 11095 changed what the row expects at
+1e-6, and it passed there before main was merged in. Run it again at both once
+this is mended.
+
 **Suggested.** `Kept` checks a held reading on its first later ask and marks it
 checked, as a locus certificate's `proved_again` does
 (`crates/geom-brep/src/locus_certificate.rs`). Not tried. The mark stays out of

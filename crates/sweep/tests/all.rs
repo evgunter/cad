@@ -1704,6 +1704,8 @@ mod session_box_reach;
 
 #[path = "a_grazed_rim_never_pinches.rs"]
 mod a_grazed_rim_never_pinches;
+#[path = "an_offset_corner_travels_along_its_held_edge.rs"]
+mod an_offset_corner_travels_along_its_held_edge;
 #[path = "an_opened_face_is_no_wall.rs"]
 mod an_opened_face_is_no_wall;
 #[path = "letterform_intersects_in_every_order.rs"]

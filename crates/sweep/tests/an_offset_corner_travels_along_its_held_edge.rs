@@ -1,0 +1,388 @@
+//! **As a plane moves, a corner on it goes along its held edge to the first
+//! place the moved plane meets**, wherever the edge ends.
+//!
+//! A section of a lofted wall is stored whole, and its edges are chords of
+//! it, so a moved plane can meet the section at places no edge runs through.
+//! Each pose here has such a place, and most have it nearer the old corner
+//! than the place the corner goes to. A moved body is held to the volume of
+//! the same body cut at the moved plane in the first place.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use geom_core::{Point2, Point3, Tol};
+use profile::{ProfileLoop, RawLoop, SketchPlane};
+use sweep::test_support::{brick, finished, loft_body_construction, prism_at};
+use topo::construction::Construct;
+use topo::{AtRestBody, Body, FaceKey, ReplaceFaceError};
+
+use crate::common::oracles::volume_slack;
+
+/// The loft through `section(w)` at each `(z, w)`.
+fn loft(
+    stations: &[(f64, f64)],
+    section: impl Fn(f64) -> [(f64, f64); 4],
+    degree: usize,
+    tol: Tol,
+) -> AtRestBody<f64> {
+    let loops: Vec<_> = stations
+        .iter()
+        .map(|&(_, w)| {
+            vec![ProfileLoop::polygon(
+                section(w).map(|(x, y)| Point2::new(x, y)),
+            )]
+        })
+        .collect();
+    let places: Vec<_> = stations
+        .iter()
+        .map(|&(z, _)| SketchPlane::xy_at(Point3::new(0.0, 0.0, z)))
+        .collect();
+    let built =
+        loft_body_construction::<f64>(&loops, &places, &sweep::LoftMatch::InOrder, degree, tol)
+            .expect("the loft builds");
+    finished("the loft", built.body, tol)
+}
+
+/// A square of half-width `w`.
+fn square(w: f64) -> [(f64, f64); 4] {
+    [(-w, -w), (w, -w), (w, w), (-w, w)]
+}
+
+/// The strip `x` in `[-1, 1]` whose `+y` side stands at `w`: a slab with one
+/// spline wall.
+fn strip(w: f64) -> [(f64, f64); 4] {
+    [(-1.0, -1.0), (1.0, -1.0), (1.0, w), (-1.0, w)]
+}
+
+/// The prism over the polygon `ps`, from `z0` up by `height`.
+fn prism(ps: [(f64, f64); 4], z0: f64, height: f64, tol: Tol) -> AtRestBody<f64> {
+    let ps = ps.map(|(x, y)| (Point2::new(x, y), 0.0)).to_vec();
+    finished("the prism", prism_at(ps, z0, height, tol), tol)
+}
+
+fn less(a: &AtRestBody<f64>, b: &AtRestBody<f64>, tol: Tol) -> AtRestBody<f64> {
+    let cut = topo::subtract(a, b, tol).expect("the cut builds");
+    let body = (*cut.body().expect("something is left").body).clone();
+    finished("the cut", body, tol)
+}
+
+/// The plane `x = c`'s face.
+fn end_face(body: &Body<f64>, c: f64) -> FaceKey {
+    plane_face(body, |p, n| (p.x - c).abs() < 1e-9 && n.x.abs() > 0.99)
+}
+
+fn plane_face(
+    body: &Body<f64>,
+    is_it: impl Fn(Point3<f64>, geom_core::Vec3<f64>) -> bool,
+) -> FaceKey {
+    body.faces()
+        .map(|(f, _)| f)
+        .find(|&f| {
+            matches!(body.face_surface(f), Ok(geom::Surface::Plane { frame, .. })
+                if is_it(frame.origin(), frame.axis()))
+        })
+        .expect("the face is there")
+}
+
+fn moved(
+    body: &AtRestBody<f64>,
+    face: FaceKey,
+    d: f64,
+    tol: Tol,
+) -> Result<AtRestBody<f64>, ReplaceFaceError<f64>> {
+    let mut b = (**body).clone();
+    topo::replace_face_offset(&mut b, face, d, tol, geom_core::WorkAllowance::ONE)?;
+    Ok(finished("the moved body", b, tol))
+}
+
+/// The moved body is the one cut at the moved plane, by its volume.
+fn is_the_cut(got: &AtRestBody<f64>, direct: &AtRestBody<f64>, pose: &str, tol: Tol) {
+    let measure = |b: &AtRestBody<f64>| {
+        topo::mass_properties(b, tol, topo::test_support::pinned_resolution(tol))
+            .expect("the body measures")
+            .enclosure
+    };
+    let (got, want) = (measure(got), measure(direct));
+    let slack = volume_slack(&got, want.volume) + volume_slack(&want, want.volume);
+    assert!(
+        (got.volume - want.volume).abs() <= slack,
+        "{pose}: volume {} for the cut's {}, slack {slack:e}",
+        got.volume,
+        want.volume
+    );
+}
+
+/// The slab through `stations`, kept in `x` in `[-0.9, c]` under
+/// `y = 1.125 + 0.15 x + rise`, for `z` in `[-0.5, 0.4]`: one arm of the U in which
+/// that plane cuts a bump of the wall.
+fn one_arm(stations: &[(f64, f64)], c: f64, rise: f64, tol: Tol) -> AtRestBody<f64> {
+    let top = |x: f64| 1.125 + 0.15 * x + rise;
+    let keep = prism(
+        [(-0.9, -0.5), (c, -0.5), (c, top(c)), (-0.9, top(-0.9))],
+        -0.5,
+        0.9,
+        tol,
+    );
+    let kept = topo::intersect(&loft(stations, strip, 2, tol), &keep, tol).expect("the arm builds");
+    let body = (*kept.body().expect("something is left").body).clone();
+    finished("the arm", body, tol)
+}
+
+/// A flat across the top of a barrel's bulge, moved in: its two corners on
+/// the side cut's section each have the other's place on that section too,
+/// and at the deeper moves the other's is the nearer.
+#[test]
+fn a_flat_on_a_bulge_moves_in_to_the_flat_cut_there() {
+    let tol = Tol::witness();
+    let stations = [
+        (-1.0, 0.852),
+        (-1.0 / 3.0, 1.19943),
+        (1.0 / 3.0, 1.0757),
+        (1.0, 1.0141),
+    ];
+    let whole = loft(&stations, square, 3, tol);
+    let side = finished(
+        "the side",
+        brick::<f64>((0.3, 3.0), (-3.0, 3.0), (-3.0, 3.0), tol),
+        tol,
+    );
+    let flat_at = |d: f64| {
+        let y = |x: f64| 1.1982 + d * 1.09_f64.sqrt() - 0.3 * (x - 0.3);
+        let over = [(-3.0, y(-3.0)), (3.0, y(3.0)), (3.0, 5.0), (-3.0, 5.0)];
+        less(&less(&whole, &prism(over, -3.0, 6.0, tol), tol), &side, tol)
+    };
+    let body = flat_at(0.0);
+    let flat = plane_face(&body, |_, n| n.x.abs() > 0.05 && n.y.abs() > 0.9);
+    for d in [-0.03, -0.10, -0.15] {
+        let got = moved(&body, flat, d, tol).unwrap_or_else(|e| panic!("d {d}: {e:?}"));
+        is_the_cut(&got, &flat_at(d), &format!("the flat moved {d}"), tol);
+    }
+}
+
+/// An end face moved along one arm of a U: the plane meets the other arm
+/// too, and at the deeper moves that is the nearer along the section. In the
+/// second slab the long side is the gentler one, and every section through
+/// the corner has its nearest place on the wrong arm.
+#[test]
+fn an_end_face_moves_along_its_own_arm_of_a_section() {
+    let tol = Tol::witness();
+    for widths in [
+        [0.8, 1.1, 1.2, 1.17, 1.13, 1.07, 1.0],
+        [0.6, 1.05, 1.2, 1.19, 1.17, 1.13, 1.08],
+    ] {
+        let zs = [-1.0, -0.8, -0.6, -0.3, 0.0, 0.5, 1.0];
+        let stations: Vec<_> = zs.into_iter().zip(widths).collect();
+        let body = one_arm(&stations, 0.4, 0.0, tol);
+        let end = end_face(&body, 0.4);
+        for d in [0.02, -0.02, -0.3, -0.4, -0.6, -0.8] {
+            let pose = format!("widths {widths:?}, d {d}");
+            let got = moved(&body, end, d, tol).unwrap_or_else(|e| panic!("{pose}: {e:?}"));
+            is_the_cut(&got, &one_arm(&stations, 0.4 + d, 0.0, tol), &pose, tol);
+        }
+    }
+}
+
+/// An end face moved along the gentle side of a valley, with a steep hump on
+/// the other: the plane meets the hump nearer, on every section through the
+/// corner, and no edge runs backward to it.
+#[test]
+fn an_end_face_moves_up_its_own_side_of_a_valley() {
+    let tol = Tol::witness();
+    let stations = [
+        (-1.0, 1.15),
+        (-0.55, 1.2),
+        (-0.42, 1.02),
+        (0.2, 1.08),
+        (1.0, 1.14),
+        (2.0, 1.2),
+    ];
+    let whole = loft(&stations, strip, 2, tol);
+    let level = |x: f64| 1.028 - 0.2 * (x - 0.4);
+    let over = [
+        (-3.0, level(-3.0)),
+        (3.0, level(3.0)),
+        (3.0, 5.0),
+        (-3.0, 5.0),
+    ];
+    let under = less(&whole, &prism(over, -0.42, 4.0, tol), tol);
+    let ending_at = |c: f64| {
+        let past = brick::<f64>((c, 4.0), (-4.0, 4.0), (-4.0, 4.0), tol);
+        less(&under, &finished("past the end", past, tol), tol)
+    };
+    let body = ending_at(0.4);
+    let end = end_face(&body, 0.4);
+    for d in [-0.4, -0.6, -0.7, -0.8] {
+        let got = moved(&body, end, d, tol).unwrap_or_else(|e| panic!("d {d}: {e:?}"));
+        is_the_cut(
+            &got,
+            &ending_at(0.4 + d),
+            &format!("the end moved {d}"),
+            tol,
+        );
+    }
+}
+
+/// **A closed section goes round once at most.** A rod bored through a
+/// lofted barrel meets each wall in one loop, and a cut across the bore
+/// leaves an arc of each. The cut face's corners go their own way round the
+/// loop as it moves, and past the loop's end they have nowhere to go.
+#[test]
+fn a_cut_across_a_bore_moves_round_its_closed_sections() {
+    let tol = Tol::witness();
+    let whole = loft(&[(-1.0, 1.0), (0.0, 1.2), (1.0, 1.0)], square, 2, tol);
+    // The rod along `y` about `(0.05, 0.02)` in `x` and `z`, its two seams
+    // in the plane `z = 0.02`.
+    let rod = {
+        let plane = SketchPlane::zx();
+        let ends = [
+            (Point2::new(0.02, -0.25), 1.0),
+            (Point2::new(0.02, 0.35), 1.0),
+        ];
+        let long = geom_core::Vec3::new(0.0, -3.0, 0.0);
+        let body = sweep::test_support::prism_on(plane, ends.to_vec(), 6.0, tol);
+        let pose = geom_core::test_support::rigid(&geom_core::Affine3::translation(long), tol);
+        let placed = topo::transform_rigid(&finished("the rod", body, tol), &pose);
+        finished("the rod", placed.expect("the rod placed"), tol)
+    };
+    let bored = less(&whole, &rod, tol);
+    let ending_at = |c: f64| {
+        let past = brick::<f64>((c, 4.0), (-4.0, 4.0), (-4.0, 4.0), tol);
+        less(&bored, &finished("past the end", past, tol), tol)
+    };
+    let body = ending_at(0.12);
+    let loops = body
+        .edge_views()
+        .filter(|e| {
+            let curve = e.certified().map(|c| c.carrier());
+            matches!(curve, Some(geom::Curve3::Periodic(_)))
+        })
+        .count();
+    assert!(loops > 0, "an edge lies on a closed section");
+    let end = end_face(&body, 0.12);
+    for d in [0.1, -0.05, -0.2, -0.3] {
+        let got = moved(&body, end, d, tol).unwrap_or_else(|e| panic!("d {d}: {e:?}"));
+        is_the_cut(
+            &got,
+            &ending_at(0.12 + d),
+            &format!("the cut moved {d}"),
+            tol,
+        );
+    }
+    // Past the bore on either side.
+    for d in [0.3, -0.5] {
+        let refused = moved(&body, end, d, tol);
+        assert!(
+            matches!(
+                refused,
+                Err(ReplaceFaceError::CornerSection {
+                    verdict: topo::CornerVerdict::NoRoot,
+                    ..
+                })
+            ),
+            "d {d}: {refused:?}"
+        );
+    }
+}
+
+/// **Two planes move at one corner**, the wall between them held: the end
+/// face along the arm, and the sloping top down or up. No edge holds both
+/// the old corner and the new one, and the corner is read as one move and
+/// then the other, in both orders.
+#[test]
+fn an_end_face_and_the_top_move_together_along_one_arm() {
+    let tol = Tol::witness();
+    let zs = [-1.0, -0.8, -0.6, -0.3, 0.0, 0.5, 1.0];
+    let widths = [0.8, 1.1, 1.2, 1.17, 1.13, 1.07, 1.0];
+    let stations: Vec<_> = zs.into_iter().zip(widths).collect();
+    let body = one_arm(&stations, 0.4, 0.0, tol);
+    let end = end_face(&body, 0.4);
+    let top = plane_face(&body, |_, n| n.x.abs() > 0.05 && n.y.abs() > 0.9);
+    let band = geom_core::Band::linear(tol).unwrap();
+    for (d, rise) in [(-0.1, -0.01), (-0.4, 0.01), (-0.6, -0.01), (-0.6, 0.01)] {
+        let pose = format!("the end moved {d}, the top {rise}");
+        let along = |f: FaceKey| match f {
+            f if f == end => d,
+            f if f == top => rise / 1.0225_f64.sqrt(),
+            _ => 0.0,
+        };
+        let moves: Vec<_> = (body.faces())
+            .map(|(f, _)| topo::ChartMove {
+                faces: vec![f],
+                distance: along(f),
+            })
+            .collect();
+        let mut b = (*body).clone();
+        topo::offset_surfaces_together(&mut b, &moves, band, tol, geom_core::WorkAllowance::ONE)
+            .unwrap_or_else(|e| panic!("{pose}: {e:?}"));
+        let got = finished("the moved body", b, tol);
+        is_the_cut(&got, &one_arm(&stations, 0.4 + d, rise, tol), &pose, tol);
+    }
+}
+
+/// **A section that dips on its way keeps its first place on the moved
+/// plane**, moved in over the dip and out over it. The wall falls along `z`
+/// with one hump in the fall, which stays clear of both end planes, so all of
+/// the section between the two is on one side of the plane moved to.
+#[test]
+fn a_corner_goes_over_a_dip_that_stays_off_the_old_plane() {
+    let tol = Tol::witness();
+    let stations = [
+        (-1.0, 0.9),
+        (-0.7, 1.25),
+        (-0.5, 1.2),
+        (-0.35, 1.15),
+        (-0.2, 1.12),
+        (-0.05, 1.135),
+        (0.1, 1.09),
+        (0.25, 1.02),
+        (0.4, 0.95),
+        (1.0, 0.9),
+    ];
+    for (from, to) in [(0.4, -0.6), (-0.6, 0.4)] {
+        let body = one_arm(&stations, from, 0.0, tol);
+        let pose = format!("from {from} to {to}");
+        let got = moved(&body, end_face(&body, from), to - from, tol)
+            .unwrap_or_else(|e| panic!("{pose}: {e:?}"));
+        is_the_cut(&got, &one_arm(&stations, to, 0.0, tol), &pose, tol);
+    }
+}
+
+/// **A section that comes back to the old plane has no place for its
+/// corner**, though its next branch meets the moved plane. The wall has a
+/// notch at the end face, which the section enters and leaves; moved in past
+/// the notch, the face has no such corners, and the door refuses them.
+#[test]
+fn a_corner_whose_section_comes_back_refuses_and_takes_no_next_branch() {
+    let tol = Tol::witness();
+    let stations = [
+        (-1.0, 0.9),
+        (-0.7, 1.25),
+        (-0.5, 1.21),
+        (-0.35, 1.15),
+        (-0.2, 1.2),
+        (-0.05, 1.17),
+        (0.1, 1.1),
+        (0.25, 1.02),
+        (0.4, 0.95),
+        (1.0, 0.9),
+    ];
+    let body = one_arm(&stations, 0.4, 0.0, tol);
+    let end = end_face(&body, 0.4);
+    // Within the notch the corners move.
+    let got = moved(&body, end, -0.05, tol).unwrap_or_else(|e| panic!("{e:?}"));
+    is_the_cut(
+        &got,
+        &one_arm(&stations, 0.35, 0.0, tol),
+        "in the notch",
+        tol,
+    );
+    let refused = moved(&body, end, -0.5, tol);
+    assert!(
+        matches!(
+            refused,
+            Err(ReplaceFaceError::CornerSection {
+                verdict: topo::CornerVerdict::NoRoot,
+                ..
+            })
+        ),
+        "{refused:?}"
+    );
+}
