@@ -382,8 +382,8 @@ fn the_walls_struts_and_rings_are_one_per_slab() {
         let joints = lofted.joint_edges[0].iter().flatten();
         for (j, struts) in lofted.seam_edges[0].iter().chain(joints).enumerate() {
             assert_eq!(struts.len(), slabs, "{what}: vertex {j}'s struts");
-            for run in struts {
-                let e = run.as_ref().unwrap().first();
+            for e in struts {
+                let e = e.own().unwrap().first();
                 let c = body.stored_curve(e).unwrap();
                 let Curve3::Nurbs(net) = c.carrier() else {
                     panic!("{what}: strut {e:?} is a wall's boundary column")
@@ -789,7 +789,11 @@ fn an_arc_refined_at_non_uniform_breaks_lofts_at_degree_two_with_creased_seams()
         return;
     }
     let built = built.expect("each seam ends where its crease turns");
-    let joints: Vec<_> = built.joint_edges[0][1].iter().flatten().flatten().collect();
+    let joints: Vec<_> = built.joint_edges[0][1]
+        .iter()
+        .flatten()
+        .filter_map(sweep::Seam::own)
+        .collect();
     assert_eq!(joints.len(), 3, "the arc's three seams");
     let band = geom_core::Band::linear(tol()).unwrap();
     let creased = |edge| {

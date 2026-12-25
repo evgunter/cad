@@ -10,7 +10,7 @@ use geom_core::{Bounds, Decide, Interval, Point2, Point3, Tol};
 use profile::test_support::bulge_loop;
 use profile::{ProfileLoop, RawLoop, SketchPlane};
 use sweep::test_support::{rectangle_to_split_circle, stacked_at, vertex_struts};
-use sweep::{LoftError, LoftMatch, Lofted, MatchError, Section, SkinError, Strut, StrutEnd};
+use sweep::{LoftError, LoftMatch, Lofted, MatchError, Seam, Section, SkinError, Strut, StrutEnd};
 use sweep::{WallsMeet, loft_body};
 use topo::{AtRestBody, BooleanResult, EdgeKey, EdgeRun};
 
@@ -110,6 +110,12 @@ fn finished(what: &str, loft: &Lofted<f64>) -> AtRestBody<f64> {
     topo::test_support::finished(what, loft.body.clone().into_body(), Tol::witness())
 }
 
+/// Where a vertex of a finished body is.
+fn stands(body: &AtRestBody<f64>, vertex: topo::VertexKey) -> Point3<f64> {
+    let mut points = body.vertex_points();
+    points.find(|&(key, _)| key == vertex).expect("its own").1
+}
+
 /// Which way an edge of a finished body turns.
 fn convexity(body: &AtRestBody<f64>, edge: EdgeKey) -> Convexity {
     let band = geom_core::Band::linear(Tol::witness()).unwrap();
@@ -131,7 +137,7 @@ fn a_seam_that_turns_flat_is_two_edges_and_one_that_does_not_is_one() {
         still.seam_edges[0]
             .iter()
             .flatten()
-            .flatten()
+            .filter_map(Seam::own)
             .all(|run| !run.is_parted()),
         "one edge a seam: {:?}",
         still.seam_edges
@@ -147,7 +153,7 @@ fn a_seam_that_turns_flat_is_two_edges_and_one_that_does_not_is_one() {
     assert_eq!(turned.one_wall_junctions, [], "each piece is a row of both");
     for (k, strut) in turned.seam_edges[0].iter().enumerate() {
         let want = turn_at(-30.0, k);
-        let run = strut[0].as_ref().expect("a strut");
+        let run = strut[0].own().expect("a strut");
         let pieces: Vec<EdgeKey> = run.pieces().collect();
         let [below, above] = pieces[..] else {
             panic!("two pieces: {run:?}")
@@ -197,7 +203,7 @@ fn a_seam_parted_as_flat_is_on_no_crossed_body() {
         (135.0, 2),
     ] {
         let built = lofted(phase).unwrap_or_else(|e| panic!("{phase}: {e}"));
-        let seams = built.seam_edges[0].iter().flatten();
+        let seams = built.seam_edges[0].iter().flatten().filter_map(Seam::own);
         assert_eq!(parted(seams), parted_seams, "{phase}");
         assert_eq!(
             topo::validate_pseudomanifold(&built.body, &none, tol),
@@ -232,7 +238,7 @@ fn a_squares_corner_that_goes_in_turns_at_every_scalar() {
         .expect("it builds");
         let turns: Vec<Vec<_>> = built.seam_edges[0]
             .iter()
-            .map(|slabs| slabs[0].as_ref().unwrap().turns().collect())
+            .map(|slabs| slabs[0].own().unwrap().turns().collect())
             .collect();
         assert_eq!(
             turns.iter().map(Vec::len).collect::<Vec<_>>(),
@@ -293,7 +299,7 @@ fn a_strut_to_a_walls_point_turns_flat_and_refuses_a_fold_and_a_pinch() {
     let body = finished("a square to a triangle", &built);
     let turns: Vec<Vec<_>> = built.seam_edges[0]
         .iter()
-        .map(|slabs| slabs[0].as_ref().unwrap().turns().collect())
+        .map(|slabs| slabs[0].own().unwrap().turns().collect())
         .collect();
     assert_eq!(turns.iter().map(Vec::len).collect::<Vec<_>>(), [0, 1, 0, 0]);
     let vertex = body.get_vertex(turns[1][0].vertex).unwrap();
@@ -365,7 +371,7 @@ fn a_turn_beside_a_walls_point_is_cut_or_left_open() {
         (-1e-3, vec![Some(Convexity::Convex)]),
     ] {
         let built = square_to_corner([0.5, 1.0], [1.0, -by], [1.5, 2.0]).expect("it builds");
-        let run = built.seam_edges[0][1][0].as_ref().unwrap();
+        let run = built.seam_edges[0][1][0].own().unwrap();
         let read: Vec<Option<Convexity>> = run
             .pieces()
             .map(|edge| match topo::edge_wedge(&built.body, edge, band) {
@@ -471,7 +477,7 @@ fn a_fillet_of_one_piece_of_a_turned_seam_refuses_typed() {
     let tol = Tol::witness();
     let loft = lofted(-30.0).expect("it builds");
     let body = finished("turned", &loft);
-    let run = loft.seam_edges[0][0][0].as_ref().unwrap();
+    let run = loft.seam_edges[0][0][0].own().unwrap();
     for piece in run.pieces() {
         let error = sweep::blend::fillet_edges(&body, &[piece], 0.2, tol)
             .map(|_| ())
@@ -533,11 +539,8 @@ fn three(sections: [ProfileLoop<f64>; 3], v_degree: usize) -> Result<Lofted<f64>
     )
 }
 
-fn parted<'a>(runs: impl IntoIterator<Item = &'a Option<EdgeRun>>) -> usize {
-    runs.into_iter()
-        .flatten()
-        .filter(|run| run.is_parted())
-        .count()
+fn parted<'a>(runs: impl IntoIterator<Item = &'a EdgeRun>) -> usize {
+    runs.into_iter().filter(|run| run.is_parted()).count()
 }
 
 /// **A circle, a hexagon and a square**, all started at -135 degrees. At
@@ -552,11 +555,18 @@ fn an_interior_sections_sides_turn_between_the_slabs() {
     let built = three([circle(6, start), hexagon(1.0, start), square_of_six()], 1)
         .expect("circle, hexagon, square");
     assert_eq!(
-        parted(built.seam_edges[0].iter().flatten()),
+        parted(built.seam_edges[0].iter().flatten().filter_map(Seam::own)),
         0,
         "no seam turns"
     );
-    let rims = |section: usize| parted(built.rim_edges[0].iter().flatten().map(|r| &r[section]));
+    let rims = |section: usize| {
+        parted(
+            built.rim_edges[0]
+                .iter()
+                .flatten()
+                .filter_map(|r| r[section].as_ref()),
+        )
+    };
     assert_eq!(
         [rims(0), rims(1), rims(2)],
         [0, 4, 0],
@@ -603,7 +613,7 @@ fn a_seam_that_turns_twice_is_three_edges() {
     let built = three([square_of_six(), circle(6, start), hexagon(1.0, start)], 2)
         .expect("square, circle, hexagon");
     let body = finished("square, circle, hexagon", &built);
-    let run = built.seam_edges[0][0][0].as_ref().unwrap();
+    let run = built.seam_edges[0][0][0].own().unwrap();
     let ways: Vec<Convexity> = run.pieces().map(|e| convexity(&body, e)).collect();
     use Convexity::{Concave, Convex};
     assert_eq!(ways, [Convex, Concave, Convex]);
@@ -632,7 +642,7 @@ fn a_crease_that_touches_flat_gets_no_vertex() {
     )
     .expect("the walls build");
     assert_eq!(
-        parted(built.seam_edges[0].iter().flatten()),
+        parted(built.seam_edges[0].iter().flatten().filter_map(Seam::own)),
         0,
         "no seam is parted"
     );
@@ -650,4 +660,137 @@ fn a_crease_that_touches_flat_gets_no_vertex() {
         )),
         "{findings:?}"
     );
+}
+
+/// **A strut that ends part way along a side turns as one at two vertices
+/// does.** A square turned 80 degrees over an oblong, with a strut from the
+/// middle of the oblong's first side to the square's second corner, and one
+/// from the oblong's second corner to the middle of the side that leaves
+/// it. One side of each of those struts is straight, where the walls start
+/// flat, and the other corner is past a quarter turn from it. Each turns
+/// once, where the ways its two walls leave it are parallel, and the body
+/// holds the volume its slices have.
+#[test]
+fn a_slanted_strut_of_a_list_turns() {
+    use core::f64::consts::FRAC_PI_4;
+    let way = |a: f64, r: f64| (r * a.cos(), r * a.sin());
+    let turned = |k: u32| {
+        way(
+            80.0_f64.to_radians() + FRAC_PI_4 * f64::from(2 * k + 5),
+            1.0,
+        )
+    };
+    let below = [(-1.5, -1.0), (1.5, -1.0), (1.5, 1.0), (-1.5, 1.0)];
+    let above = [turned(0), turned(1), turned(2), turned(3)];
+    let half = |side| StrutEnd::Within {
+        side,
+        fraction: 0.5,
+    };
+    let ends = [
+        [StrutEnd::Vertex(0), StrutEnd::Vertex(0)],
+        [half(0), StrutEnd::Vertex(1)],
+        [StrutEnd::Vertex(1), half(1)],
+        [StrutEnd::Vertex(2), StrutEnd::Vertex(2)],
+        [StrutEnd::Vertex(3), StrutEnd::Vertex(3)],
+    ];
+    let struts = ends.map(|ends| Strut {
+        loop_index: 0,
+        ends: ends.to_vec(),
+    });
+    let sections = [below, above].map(|points| vec![polygon(&points)]);
+    let places = [0.0, 2.0].map(|z| SketchPlane::xy_at(Point3::new(0.0, 0.0, z)));
+    let matching = LoftMatch::Struts(struts.to_vec());
+    let built = loft_body::<f64>(&sections, &places, &matching, 1, Tol::witness())
+        .expect("its walls lie flat where they turn");
+    let body = finished("a turned square over an oblong", &built);
+
+    let mid = |a: (f64, f64), b: (f64, f64)| (0.5 * (a.0 + b.0), 0.5 * (a.1 + b.1));
+    let rings = [
+        [
+            below[0],
+            mid(below[0], below[1]),
+            below[1],
+            below[2],
+            below[3],
+        ],
+        [
+            above[0],
+            above[1],
+            mid(above[1], above[2]),
+            above[2],
+            above[3],
+        ],
+    ];
+    let slice = |h: f64| -> Vec<(f64, f64)> {
+        let blend = |a: f64, b: f64| (1.0 - h) * a + h * b;
+        (rings[0].iter().zip(rings[1]))
+            .map(|(a, b)| (blend(a.0, b.0), blend(a.1, b.1)))
+            .collect()
+    };
+    // Twice the area of the triangle at corner `k` of a slice.
+    let corner = |k: usize, h: f64| {
+        let ring = slice(h);
+        let (p, q, r) = (ring[(k + 4) % 5], ring[k], ring[(k + 1) % 5]);
+        (q.0 - p.0) * (r.1 - q.1) - (q.1 - p.1) * (r.0 - q.0)
+    };
+    let area = |h: f64| -> f64 {
+        let ring = slice(h);
+        (0..5)
+            .map(|k| (ring[k], ring[(k + 1) % 5]))
+            .map(|(p, q)| 0.5 * (p.0 * q.1 - q.0 * p.1))
+            .sum()
+    };
+    // The area of a slice is a quadratic in its height.
+    let volume = 2.0 * (area(0.0) + 4.0 * area(0.5) + area(1.0)) / 6.0;
+    holds("a turned square over an oblong", &body, volume);
+
+    for (k, seams) in built.seam_edges[0].iter().enumerate() {
+        let run = seams[0].own().expect("a strut");
+        let ways: Vec<Convexity> = run.pieces().map(|e| convexity(&body, e)).collect();
+        let want: &[Convexity] = match k {
+            1 => &[Convexity::Concave, Convexity::Convex],
+            2 => &[Convexity::Convex, Convexity::Concave],
+            _ => &[Convexity::Convex],
+        };
+        assert_eq!(ways, want, "strut {k}");
+        for turn in run.turns() {
+            let h = stands(&body, turn.vertex).z / 2.0;
+            assert!(corner(k, h).abs() < 1e-9, "strut {k} turns at {h}");
+        }
+    }
+}
+
+/// **A wrapped loft's seams never turn, and its interior sections' sides
+/// do.** Three circles, the middle one and the last aside from the first by
+/// a diagonal step. Every section faces one way along a strut, so its two
+/// walls leave it the same two ways all the way up. But the middle
+/// circle's side leans one way below and is upright above: it is convex
+/// ahead of the step, concave behind it, and flat square to it, in the
+/// middle of two of its quarters.
+#[test]
+fn a_wrapped_lofts_interior_sides_turn_and_its_seams_do_not() {
+    let tol = Tol::witness();
+    let round = || vec![circle(4, 0.0)];
+    let step = 0.4 * core::f64::consts::FRAC_1_SQRT_2;
+    let places = [(0.0, 0.0), (step, 1.0), (step, 2.0)]
+        .map(|(aside, z)| SketchPlane::xy_at(Point3::new(aside, aside, z)));
+    let sections = [round(), round(), round()];
+    let built =
+        loft_body::<f64>(&sections, &places, &LoftMatch::Wrap, 1, tol).expect("three circles wrap");
+    let body = finished("three circles wrapped", &built);
+    let struts = built.seam_edges[0].iter().flatten();
+    let joints = built.joint_edges[0].iter().flatten().flatten();
+    assert_eq!(parted(struts.chain(joints).filter_map(Seam::own)), 0);
+    let rims = |section: usize| {
+        let rims = built.rim_edges[0].iter().flatten();
+        rims.filter_map(move |rim| rim[section].as_ref())
+    };
+    assert_eq!([0, 1, 2].map(|i| parted(rims(i))), [0, 2, 0]);
+    for turn in rims(1).flat_map(EdgeRun::turns) {
+        let at = stands(&body, turn.vertex);
+        let along = (at.x - step) + (at.y - step);
+        assert!(along.abs() < 1e-9, "square to the step: {at:?}");
+    }
+    // Every slice is the unit circle moved aside.
+    holds("three circles wrapped", &body, 2.0 * core::f64::consts::PI);
 }

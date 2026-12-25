@@ -933,6 +933,7 @@ pub fn coverage_corpus() -> Vec<ClosedLoop<f64>> {
             Tol::witness(),
         )
         .unwrap()
+        .tangent()
         .fillet(0.2, Tol::witness())
         .unwrap()
         .at(Point2::new(4.0, 3.0), Tol::witness())
@@ -949,6 +950,7 @@ pub fn coverage_corpus() -> Vec<ClosedLoop<f64>> {
             Tol::witness(),
         )
         .unwrap()
+        .tangent()
         .arc_fillet(
             Radius {
                 r: 3.0,
@@ -1164,25 +1166,29 @@ pub fn coverage_corpus() -> Vec<ClosedLoop<f64>> {
         .unwrap()
         .line(1.0, Tol::witness())
         .unwrap()
-        .continue_to(Point2::new(2.0, 0.0), Tol::witness())
+        .tangent()
+        .line_to(Point2::new(2.0, 0.0), Tol::witness())
         .unwrap()
         .turn(FRAC_PI_2, Tol::witness())
         .unwrap()
         .line(1.0, Tol::witness())
         .unwrap()
-        .continue_to(Point2::new(2.0, 2.0), Tol::witness())
+        .tangent()
+        .line_to(Point2::new(2.0, 2.0), Tol::witness())
         .unwrap()
         .turn(FRAC_PI_2, Tol::witness())
         .unwrap()
         .line(1.0, Tol::witness())
         .unwrap()
-        .continue_to(Point2::new(0.0, 2.0), Tol::witness())
+        .tangent()
+        .line_to(Point2::new(0.0, 2.0), Tol::witness())
         .unwrap()
         .turn(FRAC_PI_2, Tol::witness())
         .unwrap()
         .line(1.0, Tol::witness())
         .unwrap()
-        .continue_to(Start, Tol::witness())
+        .tangent()
+        .line_to(Start, Tol::witness())
         .unwrap();
 
     // 14. The DECLARED STRAIGHT ARRIVAL at the seam (BOOL-12): Ev's
@@ -1206,7 +1212,8 @@ pub fn coverage_corpus() -> Vec<ClosedLoop<f64>> {
         .unwrap()
         .line_to(Point2::new(0.0, -1.0), Tol::witness())
         .unwrap()
-        .continue_to(Start.arrives_tangent(), Tol::witness())
+        .tangent()
+        .line_to(Start.arrives_tangent(), Tol::witness())
         .unwrap();
 
     // 15. The DECLARED G1 ARRIVAL at the seam (BOOL-12): a stadium,
@@ -1272,6 +1279,7 @@ pub fn coverage_corpus() -> Vec<ClosedLoop<f64>> {
         .at(Point2::new(2.0, 6.0))
         .toward(-1.0, 0.0, Tol::witness())
         .unwrap()
+        .tangent()
         .line(2.0, Tol::witness())
         .unwrap()
         .line_to(Start, Tol::witness())

@@ -171,6 +171,8 @@ mod leaving;
 mod leaving_review;
 #[path = "lists_keep_their_entries.rs"]
 mod lists_keep_their_entries;
+#[path = "loft_match_places.rs"]
+mod loft_match_places;
 #[path = "mate_door_and_badge.rs"]
 mod mate_door_and_badge;
 #[path = "mate_kinds.rs"]
@@ -300,6 +302,8 @@ mod requirement_broken_review;
 mod review_10080;
 #[path = "review_10160_viewer.rs"]
 mod review_10160_viewer;
+#[path = "review_11044.rs"]
+mod review_11044;
 #[path = "review_6302.rs"]
 mod review_6302;
 #[path = "review_9792.rs"]

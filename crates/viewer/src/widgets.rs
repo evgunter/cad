@@ -3202,7 +3202,7 @@ pub(crate) fn path_step_fields(
         }
         Step::Line(length) => number_arg(ui, args, row, StepArg::Length, "length", length),
         Step::Fillet { radius } => number_arg(ui, args, row, StepArg::Radius, "fillet r", radius),
-        Step::LineTo(target) | Step::ContinueTo(target) | Step::ArcOnto(target) => {
+        Step::LineTo(target) | Step::ArcOnto(target) => {
             target_fields(ui, salt, (args, row, false), None, target);
         }
         Step::ArcTo(spec) => arc_fields(ui, salt, "", (args, row, false), at(0), spec),
@@ -4068,6 +4068,7 @@ mod roster_tests {
                 "app.rs",
                 "app/leave.rs",
                 "pane/create.rs",
+                "pane/loft.rs",
                 "pane/profile.rs",
                 "pane/properties.rs",
                 "pane/status.rs",

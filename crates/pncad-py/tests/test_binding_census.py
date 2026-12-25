@@ -1375,7 +1375,8 @@ BOUND_AS = {
     # `UnrecordedContact`'s payload and its arm is `contact_kind`;
     # `CensusSubject` is what `CensusUnsupported` and
     # `CensusLaneUnsupported` are ABOUT and its arm is `subject_kind`,
-    # with `entity_kind` beside it for the `Entity` arm's carrier.
+    # with `entity_kind` beside it for the carrier that did not read and
+    # `pair_kinds` for the two cells of the pair it was read for.
     # Each is minted by an exhaustive match in `src/tags.rs`, so a
     # kernel arm added without a word stops the bindings compiling.
     #
@@ -2117,7 +2118,7 @@ FAMILIES: dict[str, str] = {
 #:   pair to name. `PartialPath` is the Rust lattice's one type where
 #:   Python has one CLASS PER STATE (`PathOpen`, `PathPoint`,
 #:   `PathDirectedPoint`, …), which is §L4's typestate translation.
-#:   `LineTarget`, `ContinueTarget` and `OntoTarget`
+#:   `LineTarget` and `OntoTarget`
 #:   are absorbed into the verbs that take them, and
 #:   `bulge_from_center`/`bulge_from_via` into the
 #:   `Center`/`Via` spec modes that are bound. `Dimension` is what
@@ -2857,11 +2858,6 @@ NOT_BOUND = {
     "LeanSet": SHAPE,
     "LeanUnread": SHAPE,
     "LineTarget": SHAPE,
-    # `continue_to`'s target trait, absorbed into the verb exactly as
-    # `LineTarget` is — and the verb itself is
-    # not bound in Python yet either (the Rust-side roster records
-    # that, `surface_census.rs`).
-    "ContinueTarget": SHAPE,
     # The fourth arena key, joining the three above it in the same
     # bullet and for their reason: a validation refusal names a ring
     # beside its face, and Python holds neither.
@@ -3282,6 +3278,10 @@ NOT_BOUND = {
     "PieceRun": SHAPE,
     # What one section gives a loft wall: a part of `RoleSeg::LoftWall`.
     "LoftRim": SHAPE,
+    # What a wrapped loft's strut faces as, and where a part between two
+    # struts ends: parts of `RoleSeg::AtFacing` and `RoleSeg::Between`.
+    "LoftFacing": SHAPE,
+    "PartEnd": SHAPE,
     # The pick index's memo across pictures (PERF-5): a cache handle
     # the viewer's index worker owns, threaded through
     # `NodePick::build_with`. Python reaches the pick vocabulary through
@@ -3296,6 +3296,8 @@ NOT_BOUND = {
     # `Lofted`, a record of the loft's descriptions no door hands to
     # Python.
     "OneWall": INTERIOR,
+    # The element of `Lofted::seam_edges`, behind the same door.
+    "Seam": INTERIOR,
     "LoopProgram": INTERIOR,
     # A11's member vocabulary, and the structural answer it gives.
     # `member_of` is the admission rule an authoring door gates on:
@@ -3848,14 +3850,12 @@ NOT_BOUND = {
     # The token that DECLARES the seam's tangent joint (PATHS-DESIGN §6;
     # ruled 2026-09-02 — every zero-turn joint is a declared tangent
     # joint, so there is one token rather than two). Not absorbed into
-    # the verbs the way `LineTarget`/`ContinueTarget`
-    # are: those are traits naming what a parameter accepts, while this
+    # the verbs the way `LineTarget`
+    # is: that is a trait naming what a parameter accepts, while this
     # is a VALUE a caller writes — `line_to(Start.arrives_tangent())` —
     # so a Python author who cannot name it cannot author a loop whose
     # seam is a declared tangent joint. Same family as the profile
-    # lattice itself, and it rides beside `continue_to`, which the
-    # Rust-side surface census records as unbound for the same reason
-    # (`surface_census.rs`'s `Spelling::NotBound`).
+    # lattice itself.
     "ArrivesTangent": f"{GAP}: G1 the seam's declared tangent joint",
     # B-EXPR-READ IS GONE FROM THIS ROSTER, closed at
     # LIB-B-EXPR-READ, and the id is gone from `FAMILIES` with it.

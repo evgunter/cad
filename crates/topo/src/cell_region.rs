@@ -888,9 +888,10 @@ pub(crate) fn lies_within(
     surface: &geom::Surface<Interval>,
     band: Band,
 ) -> Option<f64> {
-    let (read, _) = geom_core::k_stats::detached(|| {
+    let read = geom_core::k_stats::sealed(|| {
         geom_brep::edge_operand(arc.carrier(), arc.span(), surface, band)
-    });
+    })
+    .dropped_under("F80");
     matches!(read, Ok(geom_brep::BandReading::Within { .. }))
         .then(|| geom_brep::distance_within(surface, band.zero()))
         .flatten()
@@ -2529,7 +2530,7 @@ pub(crate) mod margin_rows {
             Shape::Cone(a) => (
                 Surface::Cone {
                     frame: along(-h / a.sin()),
-                    half_angle: geom::HalfAngle::fixture(a),
+                    slope: geom::ConeSlope::fixture_half_angle(a),
                 },
                 Box::new(move |rho, z| rho * a.cos() - z * a.sin()),
             ),

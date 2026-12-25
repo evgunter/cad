@@ -86,10 +86,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::names::NameTable;
 use crate::names::attribute::{CarriedAs, SegOrigin, origin};
 use crate::names::role::{
-    CapEnd, EntityKind, LoftRim, MeridianEnd, NameRef, PieceRun, ProfileEdgeRef, ProfileVertexRef,
-    Qualifier, RimSupport, RoleSeg, SectionCircle, Sense, StableName, fragment_tail_start,
+    CapEnd, EntityKind, LoftFacing, LoftRim, MeridianEnd, NameRef, PartEnd, PieceRun,
+    ProfileEdgeRef, ProfileVertexRef, Qualifier, RimSupport, RoleSeg, SectionCircle, Sense,
+    StableName, fragment_tail_start,
 };
-use crate::node::RecipeNodeId;
+use crate::node::{RecipeNodeId, SectionId};
 use crate::spoken::Carry;
 use crate::spoken::{Placed, Say, SiteSpeaker, Speaker};
 use profile::PieceRole;
@@ -1053,6 +1054,34 @@ fn vertex(v: &ProfileVertexRef, feature: RecipeNodeId, by: Speaker<'_>) -> Sente
     sentence!("the start of ", piece(&v.piece(), feature, by))
 }
 
+/// A wrapped loft's strut, by the piece of section `s` whose direction it is
+/// at.
+fn facing(s: SectionId, at: &LoftFacing, feature: RecipeNodeId, by: Speaker<'_>) -> Sentence {
+    let of = |e: &ProfileEdgeRef| piece(e, feature, by);
+    let section = format!("section {}'s strut at ", by.section_numeral(feature, s));
+    match at {
+        LoftFacing::Side(e) => sentence!(section, of(e)),
+        LoftFacing::ArcStart(e) => sentence!(section, "the start of ", of(e)),
+        LoftFacing::ArcEnd(e) => sentence!(section, "the end of ", of(e)),
+        // The corner that a strut at an arc's start is at reads alike.
+        LoftFacing::Vertex(v) => sentence!(section, "the point where ", of(&v.piece()), " starts"),
+    }
+}
+
+/// Where a part of a loft entity ends, `vertex` being what its pieces say.
+fn part_end(
+    end: &PartEnd,
+    vertex: &'static str,
+    feature: RecipeNodeId,
+    by: Speaker<'_>,
+) -> Sentence {
+    match end {
+        PartEnd::Vertex => Sentence::from(vertex.to_owned()),
+        PartEnd::Strut(s) => Sentence::from(format!("strut {}", by.strut_numeral(feature, *s))),
+        PartEnd::Facing(s, at) => facing(*s, at, feature, by),
+    }
+}
+
 /// The role the walk stopped at, in words, before its feature: one
 /// segment's role ([`role`]); at a seam junction, each seam that meets
 /// there; for a path no operation mints, each segment's role in turn,
@@ -1100,8 +1129,9 @@ fn cuts(seg: &RoleSeg) -> bool {
         seg,
         RoleSeg::SubArc(_)
             | RoleSeg::SubArcJoint(_)
-            | RoleSeg::PastStrut(_)
             | RoleSeg::AtStrut(_)
+            | RoleSeg::Between(..)
+            | RoleSeg::AtFacing(..)
             | RoleSeg::Turn(_)
             | RoleSeg::Leg(_)
             | RoleSeg::LegJoint(_)
@@ -1214,14 +1244,22 @@ fn role<'n, 's>(
             q,
             u64::from(*q) + 1
         ))),
-        RoleSeg::PastStrut(s) => one(Sentence::from(format!(
-            "the part past strut {} of",
-            by.strut_numeral(f, *s)
-        ))),
+        RoleSeg::Between(from, to) => one(sentence!(
+            "the part from ",
+            part_end(from, "its start", f, by),
+            " to ",
+            part_end(to, "its end", f, by),
+            ", of"
+        )),
         RoleSeg::AtStrut(s) => one(Sentence::from(format!(
             "the {kind} at strut {} of",
             by.strut_numeral(f, *s)
         ))),
+        RoleSeg::AtFacing(s, at) => one(sentence!(
+            format_args!("the {kind} at "),
+            facing(*s, at, f, by),
+            ", of"
+        )),
         RoleSeg::Turn(to) => one(Sentence::from(match to {
             super::role::EdgeTurnTo::Convex => "the vertex where the corner turns convex, of",
             super::role::EdgeTurnTo::Concave => "the vertex where the corner turns concave, of",

@@ -17,7 +17,7 @@ use profile::SketchPlane;
 use topo::construction::Construct;
 use topo::{Body, EdgeKey, PartingRefusal};
 
-use super::{Assembled, LoftError, Lofted, OneWall, state_junction};
+use super::{Assembled, LoftError, Lofted, OneWall, Seam, state_junction};
 use crate::skin::SkinError;
 use crate::strut::{LoftMatch, MatchError, RimPiece, WallsMeet};
 use crate::swept::{SweptKind, SweptSeg};
@@ -102,12 +102,14 @@ impl<T: Decide + topo::AtRestPolicy> Assembled<T> {
                         .extend(held.map(|why| (piece, why)));
                 }
             }
-            let seams = lofted.seam_edges.iter_mut().flatten();
-            let within = lofted.joint_edges.iter_mut().chain(&mut lofted.rim_edges);
-            seams
-                .chain(within.flatten().flatten())
-                .flatten()
-                .flatten()
+            let joints = lofted.joint_edges.iter_mut().flatten().flatten();
+            let seams = lofted.seam_edges.iter_mut().flatten().chain(joints);
+            let own = seams.flatten().filter_map(|seam| match seam {
+                Seam::Edge(run) => Some(run),
+                Seam::Shared(_) | Seam::Pinned => None,
+            });
+            let rims = lofted.rim_edges.iter_mut().flatten().flatten().flatten();
+            own.chain(rims.flatten())
                 .filter(|whole| whole.first() == edge)
                 .for_each(|whole| *whole = run.clone());
         }
@@ -201,6 +203,11 @@ impl<T: Decide> Sections<'_, T> {
         Some([start?, end?])
     }
 
+    /// Whether section `i` gives wall `wall` one point.
+    fn is_corner(&self, i: usize, l: usize, wall: usize) -> bool {
+        self.stretches[i][l][wall].side().is_none()
+    }
+
     /// The pairs of sections the edge's slab runs through.
     fn pairs(&self, slab: usize) -> core::ops::Range<usize> {
         if self.slabs == 1 {
@@ -229,7 +236,16 @@ impl<T: Decide> Sections<'_, T> {
         let n = self.stretches[pair][l].len();
         // Each wall beside the edge, with the end of its rims to read.
         let beside: Vec<(usize, usize)> = match along.at {
-            WallsMeet::Strut { strut } => vec![((strut + n - 1) % n, 1), (strut, 0)],
+            WallsMeet::Strut { strut } => {
+                // A wall that both sections give one point is nothing here:
+                // the wall before it ends on this strut.
+                let nothing = |wall: &usize| (pair..=pair + 1).all(|i| self.is_corner(i, l, *wall));
+                let before = (1..n)
+                    .map(|back| (strut + n - back) % n)
+                    .find(|wall| !nothing(wall))
+                    .unwrap_or(strut);
+                vec![(before, 1), (strut, 0)]
+            }
             WallsMeet::Joint { wall, .. }
             | WallsMeet::Section { wall, .. }
             | WallsMeet::Cap { wall, .. } => vec![(wall, 0), (wall, 1)],

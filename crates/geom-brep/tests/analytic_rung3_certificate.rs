@@ -790,7 +790,7 @@ fn a_cones_section_retires_the_tube_and_a_torus_operand_certifies() {
     };
     let cone = Surface::Cone {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, -1.0), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+        slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
     };
     let got = certify(&carrier, plane(), cone).map(|_| ());
     assert_eq!(got, Ok(()), "the plane×cone section retires the tube");
@@ -1094,7 +1094,8 @@ fn attach_reaching<T: geom_core::Certifies + geom_core::CertifiedBounds>(
 
 /// **A split child reads its parent's certificate, and the two scalars
 /// record it alike**: the flat quarter split beside a joint, and a
-/// millionth of its span from its end. Each child is
+/// millionth of its span from its end, or `20 ε` of it where that is
+/// more, so that the short child is an edge at every ε. Each child is
 /// attached with its parent's certificate, reads it once and derives
 /// nothing, at `f64` and over a box, and holds the proof of the whole. Its
 /// frame holds, in one run, every decision the limbs record over the
@@ -1106,7 +1107,11 @@ fn a_split_child_reads_its_parents_proof_and_records_alike_at_both_scalars() {
     use geom_brep::Certified;
     use geom_brep::locus_certificate::counts;
     use geom_core::k_stats::{Bracket, Recorded};
-    fn children<T: geom_core::Certifies + geom_core::CertifiedBounds>() -> Vec<Recorded> {
+    // The quarter is 1.57 m long, so the piece is over 30 ε.
+    let short_share = (20.0 * geom_core::Tol::witness().eps()).max(1e-6);
+    fn children<T: geom_core::Certifies + geom_core::CertifiedBounds>(
+        short_share: f64,
+    ) -> Vec<Recorded> {
         let t = T::from_f64;
         let carrier = Curve3::Nurbs(Arc::new(bulged(8, 0.0).fixture_at(t)));
         let on = || (cylinder_z::<T>(), plane::<T>());
@@ -1119,7 +1124,7 @@ fn a_split_child_reads_its_parents_proof_and_records_alike_at_both_scalars() {
         let proof = bracket.finish();
         assert!(!proof.verdicts.is_empty(), "the limbs record decisions");
         let mut frames = Vec::new();
-        for at in [0.3751, 1.0 - 1e-6] {
+        for at in [0.3751, 1.0 - short_share] {
             for piece in [(0.0, at), (at, 1.0)] {
                 let bracket = Bracket::open();
                 let before = counts::of(Certified::Locus);
@@ -1155,7 +1160,10 @@ fn a_split_child_reads_its_parents_proof_and_records_alike_at_both_scalars() {
         }
         frames
     }
-    let (value, boxed) = (children::<f64>(), children::<Interval>());
+    let (value, boxed) = (
+        children::<f64>(short_share),
+        children::<Interval>(short_share),
+    );
     for (k, (v, b)) in value.iter().zip(&boxed).enumerate() {
         assert_eq!(v, b, "child {k} records alike at the two scalars");
     }

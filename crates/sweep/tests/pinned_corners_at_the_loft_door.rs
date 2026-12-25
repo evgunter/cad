@@ -55,8 +55,10 @@ fn parted<B>(built: &sweep::Lofted<f64, B>) -> usize {
     let seams = built.seam_edges.iter().flatten().flatten();
     let joints = built.joint_edges.iter().flatten().flatten().flatten();
     let rims = built.rim_edges.iter().flatten().flatten().flatten();
-    let runs = seams.chain(joints).chain(rims).flatten();
-    runs.filter(|run| run.is_parted()).count()
+    let own = seams.chain(joints).filter_map(sweep::Seam::own);
+    own.chain(rims.flatten())
+        .filter(|run| run.is_parted())
+        .count()
 }
 
 /// `out` builds, and an edge of it ends where its two faces turn from
@@ -111,7 +113,7 @@ fn a_full_turns_pinned_vertex_builds() {
     assert_eq!(lofted.side_faces[0][0].len(), 4, "four quarter walls");
     assert_eq!(
         lofted.seam_edges[0][0],
-        [None],
+        [sweep::Seam::Pinned],
         "no strut at the pinned vertex"
     );
     assert_eq!(topo::validate_closed(&lofted.body), Ok(()), "tier 2");
@@ -214,11 +216,11 @@ fn a_joint_pinned_in_one_slab_only_refuses_at_degree_two_and_builds_at_one() {
         .unwrap_or_else(|e| panic!("at v-degree 1 each slab is its own wall: {e:?}"));
     assert_eq!(
         lofted.joint_edges[0][1][0],
-        [None, lofted.joint_edges[0][1][0][1].clone()],
+        [sweep::Seam::Pinned, lofted.joint_edges[0][1][0][1].clone()],
         "no strut at the joint in the pinning slab"
     );
     assert!(
-        lofted.joint_edges[0][1][0][1].is_some(),
+        lofted.joint_edges[0][1][0][1].own().is_some(),
         "and a strut in the moving one"
     );
     assert_eq!(topo::validate_closed(&lofted.body), Ok(()), "tier 2");
