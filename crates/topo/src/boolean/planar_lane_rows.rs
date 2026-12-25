@@ -191,7 +191,7 @@ fn a_line_crossing_a_narrow_face_within_the_band_of_both_its_edges_refuses() {
 
 /// States each edge of `body` along `e` and longer than `0.2` as the same line
 /// on a cubic Bézier: how many there are.
-fn state_as_cubics(body: &mut Body<f64>, e: Vec3<f64>) -> usize {
+pub(super) fn state_as_cubics(body: &mut Body<f64>, e: Vec3<f64>) -> usize {
     let long: Vec<_> = body
         .edges()
         .map(|(k, _)| k)

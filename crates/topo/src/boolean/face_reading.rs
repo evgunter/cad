@@ -491,13 +491,15 @@ enum OnTheTrim<T: Real> {
 /// The places are gathered as a crossing's are ([`Beside`]), on the end's
 /// whole stretch: how the span parts from a member is read where it does. A
 /// member not read there is asked again over the run alone ([`to_the_root`]),
-/// and every other member than the nearest place's over the way to that place
-/// ([`Beside::unread_to`]): what it does farther on is no part of this answer.
-/// One still not read refuses, since no piece would be read against it again;
-/// so do places in no decided order from the end, and a place not decided
-/// farther than the nearest that is left out because the span is not shown to
-/// stay on the surface to it. The cell a place is on is asked of the nearest
-/// alone.
+/// and over the way to the nearest place alone ([`Beside::unread_to`]): what
+/// it does farther on is no part of this answer. The member that the place is
+/// on, or the end, is read clear of them ([`Beside::misses`]). The cell the
+/// place is on is asked last, of the nearest alone.
+///
+/// What would leave a piece read against no member refuses: a member still not
+/// read, places in no decided order from the end, one in the band's gap of the
+/// nearest, and one that the span is not shown to stay on the surface to, unless
+/// it is decided farther than the nearest.
 ///
 /// A place past the root is not read
 /// (`work/splice/a-short-span-within-the-band-from-end-to-end-is-answered-as-a-meeting-not-as-lying-on-the-surface.md`).
