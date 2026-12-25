@@ -62,8 +62,23 @@ fn square(h: f64) -> Section {
 /// A loft's walls at the loft's own parameters (v-degree 2), as
 /// `loft_body` builds them.
 fn lofted_geometry(sections: &[Section], places: &[SketchPlane<f64>]) -> LoftGeometry {
-    let params = loft_parameters(sections, places, 2, Tol::witness()).expect("parameters");
-    loft_geometry(sections, places, 2, &params, Tol::witness()).expect("geometry")
+    let params = loft_parameters(
+        sections,
+        places,
+        &sweep::LoftMatch::InOrder,
+        2,
+        Tol::witness(),
+    )
+    .expect("parameters");
+    loft_geometry(
+        sections,
+        places,
+        &sweep::LoftMatch::InOrder,
+        2,
+        &params,
+        Tol::witness(),
+    )
+    .expect("geometry")
 }
 
 /// Every weight of every wall, bit-exactly `1.0` — the integral lane's
@@ -377,8 +392,14 @@ fn the_uniform_loft_is_bitwise_unchanged() {
 fn nonuniform_prism_loft_body_matches_the_derived_volume() {
     let sections = [square(1.0), square(1.0), square(1.0)];
     let places = stacked_at(&[0.0, 1.0, 3.0]);
-    let lofted = loft_body::<f64>(&sections, &places, 2, Tol::witness())
-        .expect("the non-uniform loft builds");
+    let lofted = loft_body::<f64>(
+        &sections,
+        &places,
+        &sweep::LoftMatch::InOrder,
+        2,
+        Tol::witness(),
+    )
+    .expect("the non-uniform loft builds");
     assert_eq!(topo::validate(&lofted.body), Ok(()), "tier 1");
     assert_eq!(
         topo::validate_closed(&lofted.body),
@@ -415,8 +436,14 @@ fn nonuniform_trapezoid_loft_body_is_tier3_valid() {
         &lofted_geometry(&loft_prism_sections(), &places),
         "non-uniform trapezoid loft",
     );
-    let lofted =
-        loft_body::<f64>(&loft_prism_sections(), &places, 2, Tol::witness()).expect("builds");
+    let lofted = loft_body::<f64>(
+        &loft_prism_sections(),
+        &places,
+        &sweep::LoftMatch::InOrder,
+        2,
+        Tol::witness(),
+    )
+    .expect("builds");
     assert_eq!(topo::validate_closed(&lofted.body), Ok(()), "tier 2");
     assert_eq!(
         topo::validate_geometric(&lofted.body, Tol::witness()),

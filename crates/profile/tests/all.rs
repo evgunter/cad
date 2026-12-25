@@ -103,6 +103,8 @@ mod fillet_constructions;
 mod fillet_decided_tangency;
 #[path = "fillet_refusal_envelope.rs"]
 mod fillet_refusal_envelope;
+#[path = "fused_end_and_radius.rs"]
+mod fused_end_and_radius;
 #[path = "review_fillet_attr_r1_probes.rs"]
 mod review_fillet_attr_r1_probes;
 #[path = "review_fillet_attr_r2_probes.rs"]
