@@ -184,9 +184,16 @@ impl<T: Real> geom_core::scalar_map::MapScalar<T> for StatedCurve<T> {
 /// statement, so that two pieces of one curve map to two pieces of its
 /// image. `X` is what the map answers beside the curve.
 pub struct Restated<T: Real, U: Real, X = ()> {
-    /// Each source statement and its image. The source is held, so its
-    /// address names it for as long as the map runs.
-    images: std::collections::HashMap<usize, (Arc<Curve3<T>>, Arc<Curve3<U>>, X)>,
+    /// By the address of the source statement, which the entry holds, so it
+    /// names that statement for as long as the map runs.
+    images: std::collections::HashMap<usize, Image<T, U, X>>,
+}
+
+/// One statement's image.
+struct Image<T: Real, U: Real, X> {
+    _of: Arc<Curve3<T>>,
+    curve: Arc<Curve3<U>>,
+    beside: X,
 }
 
 impl<T: Real, U: Real, X> Default for Restated<T, U, X> {
@@ -211,14 +218,21 @@ impl<T: Real, U: Real, X: Copy> Restated<T, U, X> {
     ) -> Result<(StatedCurve<U>, X), E> {
         use std::collections::hash_map::Entry;
         let statement = &carrier.statement;
-        let (_, image, beside) = match self.images.entry(Arc::as_ptr(statement) as usize) {
+        let image = match self.images.entry(Arc::as_ptr(statement) as usize) {
             Entry::Occupied(held) => held.into_mut(),
             Entry::Vacant(free) => {
-                let (image, beside) = map(statement)?;
-                free.insert((statement.clone(), Arc::new(image), beside))
+                let (curve, beside) = map(statement)?;
+                free.insert(Image {
+                    _of: statement.clone(),
+                    curve: Arc::new(curve),
+                    beside,
+                })
             }
         };
-        Ok((StatedCurve::read(image.clone(), carrier.reading), *beside))
+        Ok((
+            StatedCurve::read(image.curve.clone(), carrier.reading),
+            image.beside,
+        ))
     }
 }
 
