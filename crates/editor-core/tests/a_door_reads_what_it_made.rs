@@ -392,7 +392,7 @@ fn bridge() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
             ([3.0, 0.25, 1.0], [3.5, 0.75, 2.5]),
         ],
     );
-    let members = ids[1..].iter().map(|&i| BodyRead::plain(i.into()));
+    let members = ids[1..].iter().map(|&i| BodyRead::plain(Operand::from(i)));
     let members = Bodies::spelled(members.collect());
     let (doc, bridge) = insert(doc, Node::Union { members });
     let (doc, asm) = assemble(doc, vec![ids[0].into(), bridge.into()]);
@@ -520,7 +520,7 @@ fn a_hollow_piece_traces_to_its_own_solid() {
             ([-1.0, 1.5, 1.5], [5.0, 2.5, 2.5]),
         ],
     );
-    let from = BodyRead::plain(ids[0].into());
+    let from = BodyRead::plain(Operand::from(ids[0]));
     let tool = Bodies::spelled(vec![ids[1].into()]);
     let (doc, hollow) = insert(doc, Node::Subtract { from, tool });
     let (doc, asm) = assemble(doc, vec![hollow.into(), ids[2].into()]);
@@ -724,7 +724,7 @@ fn a_split_of_two_random_unions_records_what_their_shapes_say() {
         let what = format!("case {case} {a:?} {b:?} o {o:?} n {n:?}");
         let (doc, ids, _) = assembled("two unions", &[a[0], a[1], b[0], b[1]]);
         let union = |doc, ids: &[RecipeNodeId]| {
-            let members = ids.iter().map(|&i| BodyRead::plain(i.into()));
+            let members = ids.iter().map(|&i| BodyRead::plain(Operand::from(i)));
             let members = Bodies::spelled(members.collect());
             insert(doc, Node::Union { members })
         };

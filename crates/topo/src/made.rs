@@ -191,7 +191,7 @@ impl MadeCells {
                         b: EntityId::Solid(b),
                         what: UNDESCENDED,
                         fault: None,
-                        reason: crate::census::Undecidable::MayOverlap,
+                        reason: crate::Undecidable::MayOverlap,
                     })
             })
             .collect()

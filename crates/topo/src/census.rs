@@ -1077,9 +1077,11 @@ fn marked(list: &[bool], arrival: Option<u32>) -> bool {
 /// What a part's own cells say of each other is a fact of the part, which
 /// a rigid motion keeps (`[one-way.places]`), and no record the census mints is
 /// inside one arrival, so neither another copy nor another pass reads
-/// them differently. No gate of the part has read them: a body's finish
-/// confirms the records it is handed and searches for no other meeting
-/// ([`confirm_only`](fn@confirm_only)), so this is the one search.
+/// them differently. This is the one search that reads them all: a body's
+/// finish confirms the records it is handed
+/// ([`confirm_only`](fn@confirm_only)), and a split's or a shell's reads
+/// besides only the cells it made, against other solids
+/// ([`census_of_made`]).
 ///
 /// An arrival is **clean** where each of its part's pairs is decided clear
 /// ([`read_candidate`]): none stands or is left unread, and no decision on
@@ -1265,6 +1267,15 @@ impl Candidates {
         trees.faces.arrivals = geo.faces.iter().map(|f| face(f.key)).collect();
         trees.curved.arrivals = self.curved.iter().map(|&e| edge(e)).collect();
         trees.every_face.arrivals = self.every_face.iter().map(|&f| face(f)).collect();
+    }
+
+    /// Every pair of these ([`PairScope::Every`]).
+    #[cfg(test)]
+    fn whole(&self) -> PairCandidates<'_> {
+        PairCandidates {
+            all: self,
+            reads: PairScope::Every,
+        }
     }
 
     /// Records each item with the solid it is of ([`Class::cells`]), which

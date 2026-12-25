@@ -38,9 +38,11 @@
 //! A part is one copy of the document instantiating it, and its own
 //! census decided the meetings inside that copy: those findings are the
 //! part's, carried up and reported as the part's ([`CarriedInterference`],
-//! [`CarriedAtRestFinding`]). A census reading a body some door already
-//! censused as one arrival (a `⊔`'s, or an instance's copy) discards what
-//! it finds inside it (`product::gather_sources`, [`finding_group`]).
+//! [`CarriedAtRestFinding`]). A census reading as one arrival a body whose
+//! doors decided meetings inside it (every one, for a `⊔`'s or an
+//! instance's copy; those between two pieces, for a split's side or a
+//! shell's) discards what it finds of those
+//! ([`crate::eval::DecidedPairs`]).
 
 use crate::say;
 use std::collections::{BTreeMap, BTreeSet};
