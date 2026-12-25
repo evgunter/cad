@@ -11,7 +11,7 @@ test it marks `filter-match: matches` (every test but the `#[ignore]`d ones),
 named `<binary-id> <test>` as junit's `classname` and `name` spell it. <dir>
 holds one directory per `full-suite-junit-<leg>` artifact, each with the
 junit.xml its leg wrote; <leg> names each expected leg (`default`,
-`1E-12-1of3`, ...), and legs sharing a prefix before `-<k>of<n>` are one row.
+`least-1of5`, ...), and legs sharing a prefix before `-<k>of<n>` are one row.
 
 Exit 1, naming the tests in the step summary and as `::error` annotations,
 when a row reports fewer tests than expected (a leg that hit its budget or

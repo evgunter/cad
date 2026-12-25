@@ -261,11 +261,6 @@ fn p4_e2e_l_shaped_body_near_and_far() {
     }
 }
 
-/// P5 — CLAIM 4's blind spot: a differently-shaped sweep. Not a test of
-/// behavior; it records what my own grep found (see report).
-#[test]
-fn p5_sweep_placeholder() {}
-
 /// P6 — CLAIM 2's headline digit: the huge-offset red value (PR body
 /// says 33.333333333333336 against a true 1e-9) with the pre-fix
 /// spelling. Its fixture, a 1e-3 cube at 1e8 m on every axis, is past
