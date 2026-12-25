@@ -3359,6 +3359,7 @@ fn every_seats_wanted_kind_is_the_one_its_door_refuses_by() {
                     (profile, slid(0.01)),
                     (filled(Seat::LoftSection), slid(0.02)),
                 ],
+                matching: pncad::document::LoftMatch::InOrder,
                 v_degree: Formula::count(1),
             },
             // No face opened: the sealed hollow, so the refusal is
@@ -3431,6 +3432,7 @@ fn every_seats_wanted_kind_is_the_one_its_door_refuses_by() {
     let out = session.perform(SessionOp::AddLoft {
         first: body,
         then: vec![(profile, slid(0.01))],
+        matching: pncad::document::LoftMatch::InOrder,
         v_degree: Formula::count(1),
     });
     assert!(

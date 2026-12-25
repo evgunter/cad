@@ -56,29 +56,30 @@ pub enum Closer {
 /// The sites [`OrderFault::ArcLegOnOpenFillet`] names.
 pub(crate) mod site {
     /// `arc_to` from the arrival anchor to a point.
-    pub(crate) const ARC_TO: &str = "an arc arrival is authored WITH the fillet that trims it — \
-        fillet_arc(r, spec) / arc_fillet_arc(spec, r, spec2) — not by an arc LEG from an \
-        already-positioned arrival point";
+    pub(crate) const ARC_TO: &str = "an arc arrival is authored with the fillet that trims it, \
+        by \"fillet corner onto arc\" (`fillet_arc`) or \"arc, fillet corner, arc\" \
+        (`arc_fillet_arc`), and not by an arc from an already-positioned arrival point";
     /// `arc_to` from the arrival anchor to the start.
-    pub(crate) const ARC_TO_START: &str = "an arc arrival that CLOSES is authored with the \
-        fillet that trims it — fillet_arc(r, Center { c, winding, p: Start }) — not by an arc \
-        LEG from an already-positioned arrival point";
+    pub(crate) const ARC_TO_START: &str = "an arc arrival that closes is authored with the \
+        fillet that trims it, by \"fillet corner onto arc\" (`fillet_arc`) with the arc by \
+        its centre and ending at Start, and not by an arc from an already-positioned arrival point";
     /// `ellipse_to` from the arrival anchor.
     pub(crate) const ELLIPSE_TO: &str = "an ellipse leg cannot leave a fillet's arrival anchor: \
         a fillet arrives along a line or a circle, and no fillet takes an ellipse. Recourse: end \
-        the straight arrival at the point with the far-end anchor (.angle(θ).to(p)), then draw \
-        the ellipse leg";
+        the straight arrival at the point, by \"head at angle\" (`angle`) and then \"end fillet \
+        side at\" (`to`), then draw the ellipse leg";
     /// A fused verb's incoming arc from the arrival anchor.
     pub(crate) const ARC_FILLET: &str = "an arc incoming to a second fillet from a fillet's \
         arrival anchor would claim that arrival a second time — author the first fillet's \
-        arrival arc with it (fillet_arc(r, spec) / arc_fillet_arc(spec, r, spec2)), or end its \
-        straight arrival at the point with the far-end anchor and depart tangent \
-        (.angle(θ).to(p).tangent()) before the next fillet";
+        arrival arc with it, by \"fillet corner onto arc\" (`fillet_arc`) or \"arc, fillet \
+        corner, arc\" (`arc_fillet_arc`), or end its straight arrival at the point, by \"head at \
+        angle\" (`angle`) and then \"end fillet side at\" (`to`), and continue smoothly (`tangent`) before the next \
+        fillet";
     /// `arc_onto` from the arrival anchor.
     pub(crate) const ARC_ONTO: &str = "an arc that arrives along a direction from a fillet's \
-        arrival anchor is the fillet's ARC ARRIVAL — fillet_arc(r, spec) / \
-        arc_fillet_arc(spec, r, spec2) — not an arc_onto leg from an already-positioned arrival \
-        point";
+        arrival anchor is the fillet's own arc arrival, by \"fillet corner onto arc\" \
+        (`fillet_arc`) or \"arc, fillet corner, arc\" (`arc_fillet_arc`), and not an \"arc onto\" (`arc_onto`) from an \
+        already-positioned arrival point";
 }
 
 impl OrderFault {

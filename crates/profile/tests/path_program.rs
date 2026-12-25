@@ -971,7 +971,8 @@ fn lattice_violations_refuse_as_the_transition_class() {
 
 /// **A verb refused on its arc spec names the specs its row admits**:
 /// the state HAS a row for the verb, so the recourse is the spec, not
-/// another verb. The coordinate pin below covers the verb list.
+/// another verb, and a mode that takes a direction is told so. The
+/// coordinate pin below covers the verb list.
 #[test]
 fn a_spec_refusal_names_the_specs_its_row_admits() {
     let a = Point2::new(0.0, 0.0);
@@ -994,11 +995,12 @@ fn a_spec_refusal_names_the_specs_its_row_admits() {
     ]);
     assert!(
         sweep.ends_with(
-            "Recourse: write the ArcTo step's arc spec as Bulge(Point/Start/StartArriving), \
+            "Recourse: for an arc by \"sweep\", \"arc length\" or \"end\", first give a direction \
+             (`angle` or `toward`); otherwise write the ArcTo step's arc spec as Bulge(Point/Start/StartArriving), \
              Via(Point/Start/StartArriving) or Center(Point/Start/StartArriving)"
         ),
-        "a verb the state has a row for was refused on its spec, and names the specs its \
-         row admits, the refused Sweep not among them: {sweep}"
+        "a verb the state has a row for was refused on its spec, and names what \
+         Sweep needs first and then the specs its row admits: {sweep}"
     );
     assert_eq!(
         TipState::Closed
