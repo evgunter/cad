@@ -6996,6 +6996,61 @@ pub fn loft_section_planes(
         .collect()
 }
 
+/// **The struts of the loft `node` as `evaluation` built it**, whatever
+/// match gave them, in the first section's own coordinates, as
+/// [`loft_section_planes`] has its planes: the edges of its body that run
+/// between two sections' own points, each flattened from the lower
+/// section's end or the upper's. A strut through several slabs is an edge
+/// in each at v-degree 1, and two that are one edge are said once. Empty
+/// for a node that is no loft, or one that `evaluation` has no body of.
+#[doc(hidden)]
+#[must_use]
+pub fn loft_struts(
+    doc: &crate::Doc<ProfileProgram>,
+    evaluation: &super::Evaluation<f64>,
+    node: RecipeNodeId,
+) -> Vec<Vec<Point3<f64>>> {
+    use crate::names::{EntityKey, RoleSeg as R};
+    // The chords that a strut that is no straight line is drawn in.
+    const CHORDS: u32 = 16;
+    let built = || {
+        let crate::Node::Loft { .. } = doc.node(node)? else {
+            return None;
+        };
+        let ValuePayload::Body(framed) = &evaluation.value(node)?.payload else {
+            return None;
+        };
+        Some((framed.body(), evaluation.table(doc.output(node, 0)?)?))
+    };
+    let Some((body, names)) = built() else {
+        return Vec::new();
+    };
+    // A sub-arc joint is a seam inside a wall, and no strut.
+    let strut = |path: &[R]| {
+        matches!(
+            path,
+            [R::LoftSeam(_)] | [R::LoftWall(_), R::AtStrut(_) | R::AtFacing(..)]
+        )
+    };
+    (names.iter())
+        .filter(|(name, _)| strut(&name.path))
+        .flat_map(|(_, entry)| entry.entities())
+        .filter_map(|entity| {
+            let EntityKey::Edge(edge) = entity.key else {
+                return None;
+            };
+            let curve = body.edge(edge)?.certified()?;
+            let (from, to) = curve.params();
+            let chords = match curve.carrier() {
+                geom::Curve3::Line { .. } => 1,
+                _ => CHORDS,
+            };
+            let at = |k: u32| from + (to - from) * (f64::from(k) / f64::from(chords));
+            Some((0..=chords).map(|k| curve.carrier().eval(at(k))).collect())
+        })
+        .collect()
+}
+
 /// **Section `section`'s plane, after the first**: the first section's,
 /// carried by the station's moves in order, each a slide along or a spin
 /// about one of the first section's own axes through its origin.

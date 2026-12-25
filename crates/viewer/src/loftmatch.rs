@@ -5,8 +5,8 @@
 //! A loft commits the match it was shown with and no other
 //! (`crates/sweep/README.md`, "A loft's correspondence is written on the
 //! loft"). So a draft either holds a choice a person made, or none, and
-//! then stands on `In order` where the trial of that builds and on
-//! nothing where it does not ([`MatchDraft::stands`]).
+//! then stands on `In order` where the trial of that builds, else on
+//! `Wrap` where that does, and else on nothing ([`MatchDraft::stands`]).
 //!
 //! **Whether a match builds is the kernel's answer**, given by trying the
 //! loft on a scratch document ([`Tried`]); its refusal is the only account
@@ -32,14 +32,13 @@ use crate::pickindex::{
 use crate::vocab::vocabulary;
 
 vocabulary! {
-    /// **The ways to match that the row offers**, in its order. `Wrap`,
-    /// which the kernel does not build yet
-    /// (`work/loftmatch/a-wrapped-loft-needs-walls-whose-rim-is-one-point.md`),
-    /// goes between the two.
+    /// **The ways to match that the row offers**, in its order.
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
     pub enum MatchChoice {
         /// [`LoftMatch::InOrder`].
         InOrder = "In order",
+        /// [`LoftMatch::Wrap`].
+        Wrap = "Wrap",
         /// [`LoftMatch::Struts`].
         Points = "Match points",
     }
@@ -56,6 +55,11 @@ impl MatchChoice {
             Self::InOrder => {
                 "join the first corner of every section, then the second, and so on, each \
                  counted from where its outline starts"
+            }
+            Self::Wrap => {
+                "join the sides that face the same way: each corner or side of one section goes \
+                 to where the next faces as it does. For outlines that bend one way only, in \
+                 parallel planes"
             }
             Self::Points => {
                 "join the points you pick, one on each section: the loft has a strut through \
@@ -211,13 +215,13 @@ impl MatchDraft {
                 Ok::<_, core::convert::Infallible>(Formula::var(*var, Dimension::Scalar))
             })
             .unwrap_or_else(|never| match never {});
+        let chosen = |choice| Self {
+            choice: Some(choice),
+            ..Self::default()
+        };
         let struts = match written {
-            LoftMatch::InOrder => {
-                return Some(Self {
-                    choice: Some(MatchChoice::InOrder),
-                    ..Self::default()
-                });
-            }
+            LoftMatch::InOrder => return Some(chosen(MatchChoice::InOrder)),
+            LoftMatch::Wrap => return Some(chosen(MatchChoice::Wrap)),
             LoftMatch::Struts(struts) => struts,
         };
         let struts = struts
@@ -228,18 +232,17 @@ impl MatchDraft {
             })
             .collect();
         Some(Self {
-            choice: Some(MatchChoice::Points),
             struts,
-            moved: None,
+            ..chosen(MatchChoice::Points)
         })
     }
 
     /// **The choice the row shows, which is the one a commit writes**: the
-    /// person's, or `In order` where `builds` says that its trial does.
+    /// person's, or `builds`, what the trials say to fill in: `In order`
+    /// where that builds, else `Wrap` where it does.
     #[must_use]
-    pub fn stands(&self, builds: bool) -> Option<MatchChoice> {
-        self.choice
-            .or_else(|| builds.then_some(MatchChoice::InOrder))
+    pub fn stands(&self, builds: Option<MatchChoice>) -> Option<MatchChoice> {
+        self.choice.or(builds)
     }
 
     /// The person chose `choice`.
@@ -330,6 +333,7 @@ impl MatchDraft {
     pub fn stated(&self, stands: Option<MatchChoice>) -> Result<LoftMatch<Formula>, Unstated> {
         match stands.or(self.choice).ok_or(Unstated::Choice)? {
             MatchChoice::InOrder => Ok(LoftMatch::InOrder),
+            MatchChoice::Wrap => Ok(LoftMatch::Wrap),
             MatchChoice::Points if self.struts.is_empty() => Err(Unstated::Struts),
             MatchChoice::Points => (self.struts.iter().enumerate())
                 .map(|(strut, drafted)| {
@@ -350,14 +354,17 @@ impl MatchDraft {
     }
 }
 
-/// **What trying a loft said**: where its sections stand, and why it does
-/// not build.
+/// **What trying a loft said**: where its sections stand, the struts it
+/// built, and why it does not build.
 #[derive(Clone, Debug)]
 pub struct Tried {
     /// Each section's plane in the first one's coordinates
     /// ([`editor_core::eval::loft_section_planes`]), whether or not the
     /// loft builds; empty where they have none.
     pub planes: Vec<RigidMotion<f64>>,
+    /// The struts of the loft it built, in the same coordinates
+    /// ([`editor_core::eval::loft_struts`]); empty where it does not.
+    pub struts: Vec<Vec<Point3<f64>>>,
     /// Why it does not; `None` for one that builds.
     pub refused: Option<Refused>,
 }
@@ -833,9 +840,10 @@ mod tests {
     #[test]
     fn a_choice_is_filled_in_only_where_it_builds_and_nobody_chose() {
         let mut draft = MatchDraft::default();
-        assert_eq!(draft.stands(false), None);
-        assert_eq!(draft.stands(true), Some(MatchChoice::InOrder));
+        assert_eq!(draft.stands(None), None);
+        let filled = Some(MatchChoice::Wrap);
+        assert_eq!(draft.stands(filled), filled);
         draft.choose(MatchChoice::Points);
-        assert_eq!(draft.stands(true), Some(MatchChoice::Points));
+        assert_eq!(draft.stands(filled), Some(MatchChoice::Points));
     }
 }

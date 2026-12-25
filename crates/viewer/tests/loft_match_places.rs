@@ -399,11 +399,58 @@ fn a_section_the_loft_cannot_stand_is_stood_nowhere() {
     }
 }
 
+/// The struts that the built `loft` has, where the picture draws a loft
+/// that starts at `first`.
+fn built_struts(
+    session: &DocSession,
+    first: RecipeNodeId,
+    loft: RecipeNodeId,
+) -> Vec<Vec<Point3<f64>>> {
+    let (doc, evaluation) = session.landed_pair().expect("landed");
+    let into = viewer::sketch::loft_carry(doc, evaluation, first, &DisplayView::none())
+        .expect("the first section is drawn");
+    (editor_core::eval::loft_struts(doc, evaluation, loft).iter())
+        .map(|strut| strut.iter().map(|&at| into(at)).collect())
+        .collect()
+}
+
+/// How far each of `struts`, straight ones, is from the nearest edge drawn
+/// of the body of `loft`, end to end.
+fn off_the_picture(
+    session: &DocSession,
+    loft: RecipeNodeId,
+    struts: &[Vec<Point3<f64>>],
+) -> Vec<f64> {
+    let view = DisplayView::none();
+    let index = crate::common::index_of(session, crate::common::asm::delta());
+    let seams: Vec<[Point3<f64>; 2]> = (index.edges_in(loft, 0).iter())
+        .filter_map(|&edge| {
+            let line = index.edge_polyline_for(edge, &view);
+            Some([*line.first()?, *line.last()?])
+        })
+        .collect();
+    (struts.iter())
+        .map(|strut| {
+            let &[a, b] = &strut[..] else {
+                panic!("a straight strut of two sections: {strut:?}")
+            };
+            let apart = |a: Point3<f64>, b: Point3<f64>| (a - b).norm();
+            (seams.iter())
+                .map(|&[p, q]| {
+                    let along = apart(p, a).max(apart(q, b));
+                    along.min(apart(p, b).max(apart(q, a)))
+                })
+                .fold(f64::INFINITY, f64::min)
+        })
+        .collect()
+}
+
 /// **The struts drawn for `In order` are the seams of the loft it
-/// builds**, one for each vertex of a section.
+/// builds**, one for each vertex of a section, and all that it has.
 ///
 /// *Red if* a strut is drawn from one section's vertex to another's than
-/// the one the loft joins it to.
+/// the one the loft joins it to, or the struts read off a built loft hold
+/// a seam within a wall.
 #[test]
 fn the_struts_drawn_in_order_are_the_lofts_own_seams() {
     let (doc, profiles, loft) = holed(false);
@@ -417,20 +464,93 @@ fn the_struts_drawn_in_order_are_the_lofts_own_seams() {
         .expect("both sections are drawn");
     let struts = viewer::loftmatch::in_order(&sections).expect("as many of each");
     assert_eq!(struts.len(), sections[0].len());
-    let index = crate::common::index_of(&session, crate::common::asm::delta());
-    let seams: Vec<[Point3<f64>; 2]> = (index.edges_in(loft, 0).iter())
-        .filter_map(|&edge| {
-            let line = index.edge_polyline_for(edge, &view);
-            Some([*line.first()?, *line.last()?])
+    let off = off_the_picture(&session, loft, &struts);
+    assert!(off.iter().all(|&off| off < 2e-6), "{off:?}");
+    assert_eq!(
+        built_struts(&session, profiles[0], loft).len(),
+        struts.len()
+    );
+}
+
+/// **The struts drawn for `Wrap` are the seams of the loft it builds**, on
+/// a first section drawn on a turned datum: from a rectangle to a circle,
+/// two a corner, to the points of the circle that face as the sides there
+/// do.
+///
+/// *Red if* the picture draws a strut that the kernel did not give, leaves
+/// one out, or carries them otherwise than the sections.
+#[test]
+fn the_struts_drawn_for_wrap_are_the_lofts_own_seams() {
+    let tol = pncad::tolerance::witness();
+    let (doc, [first, _], _) = holed(true);
+    let Some(Node::Profile(program)) = doc.node(first) else {
+        panic!("a profile")
+    };
+    let frame = program.on.as_ref().expect("on the datum").frame;
+    let (x, y, r) = (0.02, 0.015, 0.008);
+    let to = |x: f64, y: f64| Step::LineTo(Target::Point(Point2::new(x, y)));
+    let rectangle = crate::common::shape(&[
+        Step::At(Point2::new(-x, -y)),
+        to(x, -y),
+        to(x, y),
+        to(-x, y),
+        Step::LineTo(Target::Start),
+    ]);
+    let profile = |shape, on| {
+        Node::Profile(ProfileProgram {
+            loops: vec![shape],
+            ids: Vec::new(),
+            on,
         })
-        .collect();
-    let near = |a: Point3<f64>, b: Point3<f64>| (a - b).norm() < 2e-6;
-    for strut in &struts {
-        let &[a, b] = &strut[..] else {
-            panic!("a strut of two sections: {strut:?}")
-        };
-        let built =
-            |&[p, q]: &[Point3<f64>; 2]| (near(p, a) && near(q, b)) || (near(p, b) && near(q, a));
-        assert!(seams.iter().any(built), "no seam runs {a:?} to {b:?}");
+    };
+    let on = DrawnOn {
+        frame: Operand::Var(frame),
+        faces: Vec::new(),
+    };
+    let (doc, a) = inserted(&doc, profile(rectangle, Some(on)), tol);
+    let circle = crate::common::circle_at([0.0, 0.0], r);
+    let (doc, b) = inserted(&doc, profile(circle, None), tol);
+    let up = 0.01;
+    let station = vec![StationMove::Slide {
+        along: Axis3::Z,
+        by: len(up),
+    }];
+    let node = Node::Loft {
+        first: a.into(),
+        first_id: None,
+        then: vec![LoftSection {
+            id: None,
+            profile: b.into(),
+            station,
+        }],
+        matching: LoftMatch::Wrap,
+        v_degree: Formula::count(1),
+    };
+    let (doc, loft) = inserted(&doc, node, tol);
+    let mut session = DocSession::inline(doc, tol);
+    session.pump();
+    let struts = built_struts(&session, a, loft);
+    let off = off_the_picture(&session, loft, &struts);
+    assert!(off.iter().all(|&off| off < 2e-6), "{off:?}");
+
+    let (doc, evaluation) = session.landed_pair().expect("landed");
+    let into = viewer::sketch::loft_carry(doc, evaluation, a, &DisplayView::none())
+        .expect("the first section is drawn");
+    let mut missing = Vec::new();
+    for (sx, sy) in [(1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)] {
+        let corner = into(Point3::new(sx * x, sy * y, 0.0));
+        for facing in [[sx * r, 0.0], [0.0, sy * r]] {
+            let on = into(Point3::new(facing[0], facing[1], up));
+            let runs = |strut: &Vec<Point3<f64>>| {
+                let near = |a: Point3<f64>, b: Point3<f64>| (a - b).norm() < 1e-9;
+                (near(strut[0], corner) && near(strut[1], on))
+                    || (near(strut[1], corner) && near(strut[0], on))
+            };
+            if struts.iter().filter(|strut| runs(strut)).count() != 1 {
+                missing.push((corner, on));
+            }
+        }
     }
+    assert!(missing.is_empty(), "{missing:?} of {struts:?}");
+    assert_eq!(struts.len(), 8);
 }

@@ -78,15 +78,17 @@ mod driven {
     }
 
     /// **A rectangle and a circle do not match in order, and the loft tool
-    /// says so before it commits**, naming the two profiles as their
+    /// says so where that is chosen**, naming the two profiles as their
     /// author does. Red where the refusing match can be committed, or a
     /// section is said by the kernel's index.
     #[test]
     fn a_rectangle_lofted_to_a_circle_refuses_by_the_profiles_names() {
         let mut driver = lofting("drive-loft-mismatch", "Add circle loop");
         let nodes = driver.session().node_rows().len();
+        driver.click("In order", 0).expect("the match row");
+        driver.settle().expect("settles");
         let withheld = driver.click("Commit loft", 0);
-        assert!(withheld.is_err(), "nobody has said how they match");
+        assert!(withheld.is_err(), "they do not match so");
         assert_eq!(driver.session().node_rows().len(), nodes);
         let sentences: Vec<&str> = driver
             .screen()
@@ -143,8 +145,9 @@ mod driven {
     /// matched in order is refused with.
     const MISMATCHED: &str = "the match `in_order` joins the vertices of a loft's sections one to \
          one, but Profile 1 has 4 vertices and Profile 2 (a circle, read as two arcs) has 2. \
-         Recourse: match them with `struts`, one through every vertex of each, ending part way \
-         along a side where the other has no vertex to join";
+         Recourse: match them with `wrap`, where they face the same way, or with `struts`, one \
+         through every vertex of each, ending part way along a side where the other has no \
+         vertex to join";
 
     /// The loft tool on a rectangle and then the profile `second` adds,
     /// both picked in the graph.

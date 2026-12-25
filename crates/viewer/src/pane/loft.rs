@@ -56,6 +56,12 @@ struct Draft {
     /// What trying it matched in order said; `None` where it holds too few
     /// sections to try.
     in_order: Option<Settled<Option<Tried>>>,
+    /// What trying it wrapped said, asked where nobody chose and in order
+    /// does not build.
+    wrap: Option<Settled<Option<Tried>>>,
+    /// Whether nobody chose, so that the choice shown, if one is, is
+    /// filled in.
+    unchosen: bool,
     /// The choice shown.
     stands: Option<MatchChoice>,
     /// The op of the match shown.
@@ -68,9 +74,10 @@ impl Draft {
     /// Why the match shown does not build, where it is known not to.
     fn refused(&self) -> Option<&Refused> {
         // With nothing chosen, the account is of the choice that would
-        // have stood.
+        // have stood first, once the other is known not to stand either.
         let of = match self.stands {
             Some(_) => &self.tried,
+            None if (self.wrap.as_ref()).is_some_and(|wrap| wrap.answer.is_none()) => &None,
             None => &self.in_order,
         };
         of.as_ref()?.answer.as_ref()?.refused.as_ref()
@@ -90,13 +97,17 @@ impl Draft {
                 withheld.unwrap_or(CHOOSE).to_owned(),
             ));
         }
-        let waits = self.tried.as_ref().and_then(|tried| tried.waits);
-        let op = self.op?;
-        // The one wait there is. A choice filled in on an answer that is
-        // not in yet, or is the last document's, writes this op too.
-        if let Some(waits) = waits {
+        let waits =
+            |tried: &Option<Settled<Option<Tried>>>| tried.as_ref().and_then(|tried| tried.waits);
+        // A choice filled in, or left empty, on an answer that is not in
+        // yet or is the last document's, waits for it too.
+        let filling = (self.unchosen)
+            .then(|| waits(&self.in_order).or_else(|| waits(&self.wrap)))
+            .flatten();
+        if let Some(waits) = filling.or_else(|| waits(&self.tried)) {
             return Err(CommitFault::Unmatched(waits.words().to_owned()));
         }
+        let op = self.op?;
         match withheld {
             Some(why) => Err(CommitFault::Unmatched(why.to_owned())),
             None => Ok(op),
@@ -124,13 +135,23 @@ impl ViewerBehavior<'_> {
             let op = crate::combine::loft_op(first, &then, longest, matching, *self.notation)?;
             Ok(op)
         };
-        let in_order = op(pncad::document::LoftMatch::InOrder)
-            .ok()
-            .map(|op| self.session.loft_tried(&op));
-        let builds = (in_order.as_ref())
-            .and_then(|tried| tried.answer.as_ref())
-            .is_some_and(|tried| tried.refused.is_none());
-        let stands = tool.matching().stands(builds);
+        let trying = |matching| Some(self.session.loft_tried(&op(matching).ok()?));
+        let builds = |tried: &Option<Settled<Option<Tried>>>| {
+            let tried = tried.as_ref()?.answer.as_ref()?;
+            Some(tried.refused.is_none())
+        };
+        let in_order = trying(pncad::document::LoftMatch::InOrder);
+        let unchosen = tool.matching().stands(None).is_none();
+        let wrap = (unchosen && builds(&in_order) == Some(false))
+            .then(|| trying(pncad::document::LoftMatch::Wrap))
+            .flatten();
+        let filled = [
+            (&in_order, MatchChoice::InOrder),
+            (&wrap, MatchChoice::Wrap),
+        ];
+        let filled = (filled.into_iter())
+            .find_map(|(tried, choice)| (builds(tried) == Some(true)).then_some(choice));
+        let stands = tool.matching().stands(filled);
         let op = tool.sections().map_err(CommitFault::from).and_then(|_| {
             let matching = (stands.ok_or(Unstated::Choice))
                 .and_then(|stands| tool.matching().stated(Some(stands)))
@@ -141,6 +162,8 @@ impl ViewerBehavior<'_> {
         Some(Draft {
             tool,
             in_order,
+            wrap,
+            unchosen,
             stands,
             op,
             tried,
@@ -370,6 +393,7 @@ impl ViewerBehavior<'_> {
         };
         let said = match matching {
             pncad::document::LoftMatch::InOrder => "in order".to_owned(),
+            pncad::document::LoftMatch::Wrap => "wrap".to_owned(),
             pncad::document::LoftMatch::Struts(struts) => {
                 let s = if struts.len() == 1 { "" } else { "s" };
                 format!("{} strut{s}", struts.len())
@@ -434,6 +458,15 @@ impl ViewerBehavior<'_> {
             }
             Some(MatchChoice::InOrder) => {
                 for strut in loftmatch::in_order(&sections).unwrap_or_default() {
+                    push_points(&mut lanes.struts, &strut);
+                }
+            }
+            // Where the kernel put them, which nothing here works out.
+            Some(MatchChoice::Wrap) => {
+                let into = crate::sketch::loft_carry(doc, evaluation, *picks.first()?, display)?;
+                let tried = draft.tried.as_ref().and_then(|tried| tried.answer.as_ref());
+                for strut in tried.iter().flat_map(|tried| &tried.struts) {
+                    let strut: Vec<_> = strut.iter().map(|&at| into(at)).collect();
                     push_points(&mut lanes.struts, &strut);
                 }
             }

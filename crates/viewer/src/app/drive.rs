@@ -3488,16 +3488,20 @@ mod loft_match {
         [0.008 * Real::cos(turn), 0.008 * Real::sin(turn)]
     }
 
-    fn rectangle(w: f64, h: f64) -> LoopProgram<Formula> {
-        let to = |x: f64, y: f64| Step::LineTo(Target::Point(Point2::new(x, y)));
-        let steps = [
-            Step::At(Point2::new(-w / 2.0, -h / 2.0)),
-            to(w / 2.0, -h / 2.0),
-            to(w / 2.0, h / 2.0),
-            to(-w / 2.0, h / 2.0),
-            Step::LineTo(Target::Start),
-        ];
+    /// The closed outline of straight sides through `corners`, metres.
+    fn polygon(corners: &[[f64; 2]]) -> LoopProgram<Formula> {
+        let at = |&[x, y]: &[f64; 2]| Point2::new(x, y);
+        let to = |corner| Step::LineTo(Target::Point(at(corner)));
+        let steps: Vec<_> = core::iter::once(Step::At(at(&corners[0])))
+            .chain(corners[1..].iter().map(to))
+            .chain([Step::LineTo(Target::Start)])
+            .collect();
         crate::sketch::path_program(&steps, Notation::CANONICAL, &|_, _| None).expect("lowers")
+    }
+
+    fn rectangle(w: f64, h: f64) -> LoopProgram<Formula> {
+        let (x, y) = (w / 2.0, h / 2.0);
+        polygon(&[[-x, -y], [x, -y], [x, y], [-x, y]])
     }
 
     /// The ring, whose two joints are on the x axis.
@@ -3610,19 +3614,65 @@ mod loft_match {
         }
     }
 
-    /// **The item's own loft**: a rectangle and a circle do not match in
-    /// order, which is said and not committed; six struts, clicked where
+    /// **A rectangle and a circle are a pick and a commit**: in order they
+    /// do not match, and `Wrap`, which builds, is filled in and written.
+    /// The loft's row says so and opens on it.
+    ///
+    /// *Red if* the second pre-fill is not offered, or its commit writes
+    /// another match than the one shown.
+    #[test]
+    fn a_rectangle_is_lofted_to_a_circle_by_wrap() {
+        let (mut driver, profiles) = picking(&[rectangle(0.04, 0.03), circle()]);
+        assert_eq!(drafted(&driver).stands(None), None, "nobody chose");
+        let shown = driver.dump();
+        assert!(!shown.contains("one to one"), "its account: {shown}");
+        let before = driver.session().history().len();
+        click(&mut driver, "Commit loft");
+        assert_eq!(written(&driver), LoftMatch::Wrap);
+        assert!(builds(&driver), "{}", driver.dump());
+        assert_eq!(driver.session().history().len(), before + 1);
+        assert!(driver.dump().contains("match: wrap"), "{}", driver.dump());
+        click(&mut driver, crate::pane::loft::EDIT_MATCH);
+        assert_eq!(drafted(&driver).stands(None), Some(MatchChoice::Wrap));
+        click(&mut driver, "Cancel");
+        driver
+            .key(egui::Key::Z, egui::Modifiers::COMMAND)
+            .expect("undone");
+        driver.settle().expect("settles");
+        assert_eq!(driver.session().doc().ids(), profiles, "one undo");
+    }
+
+    /// **An outline that turns back does not wrap**: with a rectangle it
+    /// matches neither way, so nothing is filled in, and `Wrap` chosen says
+    /// why and is withheld as a match.
+    ///
+    /// *Red if* a refusal of `Wrap`'s own is committed, or is told as the
+    /// loft's values to answer.
+    #[test]
+    fn an_outline_that_turns_back_is_withheld_from_wrap() {
+        let (x, y) = (0.02, 0.015);
+        let ell = polygon(&[[-x, -y], [x, -y], [x, 0.0], [0.0, 0.0], [0.0, y], [-x, y]]);
+        let (mut driver, _) = picking(&[ell, rectangle(0.02, 0.02)]);
+        let shown = driver.dump();
+        assert!(shown.contains("one to one"), "in order's account: {shown}");
+        assert!(driver.click("Commit loft", 0).is_err(), "nothing chosen");
+        click(&mut driver, "Wrap");
+        let shown = driver.dump();
+        assert!(shown.contains("convex"), "wrap's account: {shown}");
+        assert!(shown.contains("the sections do not match yet"), "{shown}");
+        assert!(driver.click("Commit loft", 0).is_err(), "{shown}");
+    }
+
+    /// **The same loft by struts of its author's**: six, clicked where
     /// the loft stands its sections, commit to a body, and undo takes the
     /// one step back.
     ///
-    /// *Red if* the tool commits a match nobody chose, a click lands on the
+    /// *Red if* a choice filled in stands over the person's, a click lands on the
     /// profile's own outline and not where the section will stand, or a
     /// strut is written with its ends on the wrong sections.
     #[test]
     fn a_rectangle_is_lofted_to_a_circle_by_picking_struts() {
         let (mut driver, profiles) = picking(&[rectangle(0.04, 0.03), circle()]);
-        assert!(driver.click("Commit loft", 0).is_err(), "nothing chosen");
-        assert!(driver.dump().contains("one to one"), "{}", driver.dump());
         click(&mut driver, "Match points");
         assert!(driver.click("Commit loft", 0).is_err(), "no strut yet");
         six_struts(&mut driver);
@@ -3656,7 +3706,7 @@ mod loft_match {
     #[test]
     fn a_match_in_order_that_builds_is_filled_in() {
         let (mut driver, _) = picking(&[rectangle(0.04, 0.03), rectangle(0.02, 0.02)]);
-        assert_eq!(drafted(&driver).stands(false), None, "nobody chose");
+        assert_eq!(drafted(&driver).stands(None), None, "nobody chose");
         click(&mut driver, "Commit loft");
         assert_eq!(written(&driver), LoftMatch::InOrder);
         assert!(builds(&driver));
@@ -3726,7 +3776,7 @@ mod loft_match {
         let made = loft(&driver);
         let nodes = driver.session().doc().ids().len();
         click(&mut driver, crate::pane::loft::EDIT_MATCH);
-        assert_eq!(drafted(&driver).stands(false), Some(MatchChoice::InOrder));
+        assert_eq!(drafted(&driver).stands(None), Some(MatchChoice::InOrder));
         click(&mut driver, "Match points");
         for [x, y] in [[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]] {
             point(&mut driver, [0.02 * x, 0.015 * y], 0.0);

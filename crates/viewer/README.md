@@ -1318,19 +1318,22 @@ pattern, loft, sweep, assertion), `placement.rs`, and for tubes and datums
   property of the profiles
   (`crates/sweep/README.md`, "A loft's correspondence is written on the
   loft"). The tool tries the loft on a scratch document while it is open.
-  It is *In order* where that builds, and otherwise nothing is chosen, with
-  the kernel's refusal under the row. *Match points* takes a point on each
+  It is *In order* where that builds, else *Wrap* where that does, so a
+  rectangle to a circle is a pick and a commit. Otherwise nothing is chosen,
+  with the kernel's refusal of *In order* under the row. *Match points* takes a point on each
   section for each strut: a corner, or a round part of the way along a
   side. The sections are drawn where the loft will stand them, with the
-  struts between them and a mark on each corner that no strut reaches. A
-  refused loft may be committed only where its own values answer the
+  struts between them and a mark on each corner that no strut reaches. The
+  struts of *Wrap* are read off the body that the trial built
+  (`editor_core::eval::loft_struts`), since which points face the same way
+  is the kernel's to say. So a wrapped loft that matches, and is refused for
+  its heights, shows none. A refused loft may be committed only where its own values answer the
   refusal, the match having been read: where its sections stand, the
   degree, a seam that turns between them. The match's refusals withhold
   the commit, and so does every other one (a section that no loft takes, a
   profile that failed), told by its own account and not as a match that
   fails. The *match* row of a loft opens the same tool on
-  that loft. *Not yet*: *Wrap*
-  (`work/loftmatch/a-wrapped-loft-needs-walls-whose-rim-is-one-point.md`).
+  that loft.
 - **Each choice in a tool says on hover what a person would use it for**,
   in one sentence.
 - **A hollow tube** has buttons of its own, since it is another kind of

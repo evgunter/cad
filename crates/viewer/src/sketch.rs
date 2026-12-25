@@ -3061,10 +3061,34 @@ pub(crate) fn first_shown(
         .next()
 }
 
+/// **How the picture carries a loft that starts at the profile `first`**:
+/// from the first section's own coordinates, which the loft is built in,
+/// to where the first place that shows that section draws them
+/// ([`first_shown`]), a display move included. `None` where the profile has
+/// no value, or the picture shows it nowhere.
+#[must_use]
+pub fn loft_carry(
+    doc: &Doc<ProfileProgram>,
+    evaluation: &Evaluation<f64>,
+    first: RecipeNodeId,
+    display: &crate::display::DisplayView,
+) -> Option<impl Fn(Point3<f64>) -> Point3<f64> + use<>> {
+    let ValuePayload::Profile(value) = &evaluation.value(first)?.payload else {
+        return None;
+    };
+    let onto = value.drawn_frame().copied();
+    let (space, copy, placing) = first_shown(doc, evaluation, first)?;
+    let map = display.outline_map(crate::display::FrameKey::drawn(space, first), copy);
+    Some(move |p| {
+        let p = placing.transform_point(onto.map_or(p, |onto| onto.transform_point(p)));
+        map.map_or(p, |map| map.transform_point(p))
+    })
+}
+
 /// **The sections of a loft where it stands them**, a section a list of
 /// sides, loop by loop ([`crate::loftmatch::Side`]): `planes` are theirs in
 /// the first section's own coordinates ([`crate::loftmatch::Tried`]), and
-/// the first section's drawing carries them all, as it carries the loft.
+/// [`loft_carry`] takes them into the picture.
 /// `None` until every one of `profiles` has a value to draw and a plane,
 /// and where the picture shows the first nowhere.
 ///
@@ -3087,10 +3111,7 @@ pub fn loft_sections(
         ValuePayload::Profile(value) => Some(value),
         _ => None,
     };
-    let &first = profiles.first()?;
-    let onto = value_of(first)?.drawn_frame();
-    let (space, copy, placing) = first_shown(doc, evaluation, first)?;
-    let map = display.outline_map(crate::display::FrameKey::drawn(space, first), copy);
+    let into = loft_carry(doc, evaluation, *profiles.first()?, display)?;
     profiles
         .iter()
         .zip(planes)
@@ -3098,11 +3119,7 @@ pub fn loft_sections(
             let pieces = &value_of(profile)?.pieces;
             let drawn = drawing(doc, evaluation, chord, profile)?.ok()?;
             let plane = SketchPlane::from_frame(plane);
-            let carry = |[x, y]: [f64; 2]| {
-                let p = plane.to_world(Point2::new(x, y));
-                let p = placing.transform_point(onto.map_or(p, |onto| onto.transform_point(p)));
-                map.map_or(p, |map| map.transform_point(p))
-            };
+            let carry = |[x, y]: [f64; 2]| into(plane.to_world(Point2::new(x, y)));
             Some(
                 drawn
                     .loops

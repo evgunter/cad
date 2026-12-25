@@ -49,12 +49,12 @@ mod wire;
 pub(crate) use wire::Arrivals;
 pub(crate) use wire::DECISION_WORDS;
 pub use wire::EvalRead;
-#[doc(hidden)]
-pub use wire::loft_section_planes;
 pub(crate) use wire::no_body;
 pub(crate) use wire::pose::{entity_pose, read_directly_off, read_off_cell, read_pose};
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) use wire::projected_table;
+#[doc(hidden)]
+pub use wire::{loft_section_planes, loft_struts};
 
 pub(crate) use wire::unit as unit_direction;
 pub(crate) use wire::{View, measure_between, reference_body_in, resolve_name};

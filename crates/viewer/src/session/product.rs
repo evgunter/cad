@@ -706,6 +706,7 @@ impl Bench {
                     .loft(&op, press)
                     .unwrap_or_else(|refusal| loftmatch::Tried {
                         planes: Vec::new(),
+                        struts: Vec::new(),
                         refused: Some(Refused::Unreached(self.words(&refusal).into())),
                     });
                 Answered::Loft(op, tried)
@@ -806,6 +807,7 @@ impl Bench {
         };
         Ok(loftmatch::Tried {
             planes: editor_core::eval::loft_section_planes(&doc, node).unwrap_or_default(),
+            struts: editor_core::eval::loft_struts(&doc, &ran, node),
             refused,
         })
     }
