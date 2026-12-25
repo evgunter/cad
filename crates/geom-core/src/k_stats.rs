@@ -2183,7 +2183,10 @@ pub fn decide_miss<T: Decide, A: MissTerms, N: Names>(
 /// upper bound `within` shows it zero, or the distance `measured` at one
 /// place shows a miss, or it is undecided between the two. `measured` is
 /// asked only where the bound has not answered, so a decision that passes
-/// costs the bound alone, and one decision leaves one record under `name`.
+/// costs the bound alone, and one decision leaves one record under `name`
+/// and one k sample. The re-valuation recorder (`sym::revalue`) keeps each
+/// margin compared, so there it is the bound alone or the bound and then
+/// the measurement.
 /// The sign is `Zero` or `Positive`, on the reading that it rests on.
 ///
 /// # Errors
