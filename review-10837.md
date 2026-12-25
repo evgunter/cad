@@ -105,12 +105,15 @@ reader needs more" rests on those totals.
 On this head, with `read-pins-testing` on, picked by name for spline walls.
 - `topo`: 135 run, 133 pass. The two red are `review_cleave_nurbs_lane`'s
   M7-8 cube rows, red on the merge base 3f1bfd0b36 too, and filed.
-- `sweep`: 94 of 270 ended when this was written, 92 pass. Both red fail on
-  the merge base with the same refusal:
-  `a_spline_seams_end_in_band_of_the_face_it_lies_in_refuses_typed`
-  (`SplineCrossingUnsettled`, `Tangency`; I found no main-red row for it) and
-  `a_lofted_cylinder_less_a_ball_on_its_axis_holds_its_closed_form`
-  (`SectionLoopMixed`; `work/green` has rows for that test).
+- `sweep`: 270 run, 266 pass. None of the four red comes from these PRs:
+  `a_spline_seams_end_in_band_of_the_face_it_lies_in_refuses_typed`,
+  `a_lofted_cylinder_less_a_ball_on_its_axis_holds_its_closed_form` and
+  `lofts_sharing_a_wall_subtract_and_do_not_overlap` are red on the merge
+  base with the same refusal, and
+  `every_op_of_a_spline_operand_refuses_typed_or_builds_right` stopped at a
+  wrong Boolean that the merge base gives too
+  (`work/splice/a-point-on-a-round-lofts-axis-read-outside-it.md`). PR 10861
+  closed that one, and the row is green to its end on main 907688377.
 
 ## Style
 Questions exercised: Q1, Q2, Q3, Q4, Q5, Q6, Q7.
