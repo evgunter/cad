@@ -84,16 +84,17 @@ and an envelope formed at either sense is a bound.
 `Margin::held` and `Margin::held_levered` take one bound of each quantity
 too, and answer a definite sign on both sides. Where every bound pulls the
 number down, `Margin::lower_bound` answers past the band and leaves the
-rest open. The sites that still take the side that their bound does not
-show, by reading:
+rest open. PR 11189 asks it at every site this row listed: `contact`'s
+crossing and its reading at an end, `dihedral::classify_seam`,
+`edge_wedge`'s `carry`, `vtxfac::faces_holding_pierce`, `bound_side::read`
+and `sectors::cut_ray`. A charge's Zero still ties a bound at a lever that
+is read, where it is a state of the face.
 
-| Function | Shown | Not shown, and taken as |
-|---|---|---|
-| `bound_side::read` | clear of the charge | Zero, as a tie, which descends and refuses as uncertified on a spline face; Negative, as a definite charge refusal |
-| `sectors::cut_ray` | off the line | Zero or past it, as "along the line": **this one goes on**, and names the ray |
-| `link::metric::settle_held` | past the slack | nothing: a sign is kept only where the distance less the slack keeps it, and two ends decided apart refuse as `Refusal::Slack`. Main's caller since PR 11007; stays on `HeldTerms`, whose answers either way it uses |
+`link::metric::settle_held` stays as it is past its first decision: a sign is
+kept only where the distance less the slack keeps it, and two ends decided
+apart refuse as `Refusal::Slack`.
 
-**`vtxfac::faces_holding_pierce` stood in this table and did no wrong**: the
+**`vtxfac::faces_holding_pierce` did no wrong before**: the
 lever of its charge is always read (`PierceLever::of`, never a spline chart's
 certified arm), so no bound goes in and every sign is an answer. It asks
 `Margin::lower_bound` all the same, since the charge's type (`Held`) admits a
@@ -134,9 +135,9 @@ The lists above are left too, on plain margins.
 
 ## What is left, 2026-12-25
 
-PR 11066 took the plain margins at the top of this row. Left are the seven
-`Held` sites and `link`'s slack (the second PR), then `bound_or_identity`,
-`projected.rs`'s sectors and levers, and the sup stretch's table.
+PR 11066 took the plain margins at the top of this row, and PR 11189 the
+`Held` sites. Left are `bound_or_identity`, `projected.rs`'s sectors and
+levers, and the sup stretch's table.
 
 ## Done when
 
