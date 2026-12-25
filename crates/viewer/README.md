@@ -836,8 +836,9 @@ holds something of every node, and a drag replaces one of each at every
 landing. What the picture shows and hides is kept until the document, the
 nodes that the run lacks, or the display state is another
 (`DocSession::display_view`, `DocSession::toggles`), and the recipe graph
-until the landed run is, or says more
-(`DocSession::recipe_graph_sharing`).
+until another run lands, or another part of one
+(`DocSession::recipe_graph_sharing`); what the graph wears of the checks and
+of what is awaited is put on it in each frame.
 
 **What is drawn is one value** (`app::drawn::Drawn`): the index that the
 picture is made of, the run that it is of, and what that run's checks

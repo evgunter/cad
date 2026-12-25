@@ -176,6 +176,12 @@ impl Arrow {
     }
 }
 
+#[cfg(test)]
+thread_local! {
+    /// How many graphs this thread has built.
+    pub(crate) static BUILT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// **A document as its recipe graph** ([`RecipeGraph::of`]).
 #[derive(Clone, Debug)]
 pub struct RecipeGraph {
@@ -204,6 +210,8 @@ impl RecipeGraph {
         evaluation: Option<&Evaluation<f64>>,
         files: &PartFiles,
     ) -> Self {
+        #[cfg(test)]
+        BUILT.with(|built| built.set(built.get() + 1));
         let index = doc.read_index();
         let unused: BTreeSet<RecipeNodeId> = doc.unused().operations.into_iter().collect();
         let mut boxes = Vec::new();

@@ -832,9 +832,10 @@ pub struct DocSession {
     /// landing that lacks what the one before did asks nothing again.
     display_view: KeyedMemo<DisplayedAt, DisplayView>,
     /// **The recipe graph before its rows are dressed**
-    /// ([`DocSession::recipe_graph_sharing`]), per landed run in its state,
-    /// or, with none, per document shown, and per part files.
-    graph: KeyedMemo<(Result<(Landed, u32), Generation>, PartFiles), RecipeGraph>,
+    /// ([`DocSession::recipe_graph_sharing`]), per landing, or, with none, per
+    /// document shown, and per part files. What settles into a landing later
+    /// is dressed onto the rows.
+    graph: KeyedMemo<(Result<Landed, Generation>, PartFiles), RecipeGraph>,
     /// **The show and hide toggles** ([`DocSession::toggles`]), as
     /// `display_view`, per submission of the committed document.
     toggles: KeyedMemo<DisplayedAt, crate::display::Toggles>,
@@ -3478,7 +3479,7 @@ impl DocSession {
     /// [`Self::recipe_graph`], its rows not dressed.
     fn undressed_graph(&self) -> RecipeGraph {
         let (doc, run) = self.rows_pair();
-        let of = run.map(LandedRun::state).ok_or(self.generation);
+        let of = run.map(|run| run.state().0).ok_or(self.generation);
         self.graph.get_or((of, self.part_files().clone()), || {
             RecipeGraph::of(doc, run.map(|run| &*run.evaluation), self.part_files())
         })
