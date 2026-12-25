@@ -1473,15 +1473,18 @@ fn census_of<P: crate::program::ProfilePayload, T: Decide + AtRestPolicy>(
             Some(_) => node,
             None => doc.read_operation(piece.read).unwrap_or(node),
         };
-        // Each piece's names as the door keys them, by its read.
-        let keyed = if repeated(piece.read) {
-            crate::names::repeated_member_view(pieces.by, piece.read, &piece.table, &mut next)
-        } else {
-            crate::names::member_view(pieces.by, piece.read, &piece.table)
+        // Each piece's names as the door's table spells them.
+        let keyed_by = pieces.by.map(|by| (by, piece.read));
+        let keyed = match keyed_by {
+            _ if repeated(piece.read) => {
+                crate::names::repeated_member_view(keyed_by, &piece.table, &mut next).map(Arc::new)
+            }
+            Some((by, read)) => crate::names::member_view(by, read, &piece.table).map(Arc::new),
+            None => Ok(Arc::clone(&piece.table)),
         };
-        let keyed = Arc::new(keyed.unwrap_or_else(|e| {
+        let keyed = keyed.unwrap_or_else(|e| {
             unreachable!("a member's table keyed by its read stays a table: {e:?}")
-        }));
+        });
         for (i, body) in piece.bodies.iter().enumerate() {
             // A place that is ∅ brings no body.
             let Some(body) = body else { continue };

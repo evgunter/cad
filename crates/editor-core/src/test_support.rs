@@ -1162,6 +1162,8 @@ pub enum VerbatimKind {
     Reflected,
     /// `VerbatimEdge::Drafted`: a drafted body's cells.
     Drafted,
+    /// `VerbatimEdge::Continued`: what a cut, a blend or a shell keeps.
+    Continued,
     /// `VerbatimEdge::Copied`: a placement's or an instance's copy.
     Copied,
 }
@@ -1182,6 +1184,7 @@ pub fn verbatim_kind<P>(doc: &crate::doc::Doc<P>, node: &Node<P>) -> Option<Verb
         VerbatimEdge::Intact { .. } => VerbatimKind::Intact,
         VerbatimEdge::Reflected { .. } => VerbatimKind::Reflected,
         VerbatimEdge::Drafted { .. } => VerbatimKind::Drafted,
+        VerbatimEdge::Continued { .. } => VerbatimKind::Continued,
         VerbatimEdge::Copied { .. } => VerbatimKind::Copied,
     })
 }

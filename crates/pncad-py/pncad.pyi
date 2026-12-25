@@ -5909,15 +5909,17 @@ class SegTag:
     Member: Final[SegTag]
     HostFoot: Final[SegTag]
     ConventionalVertex: Final[SegTag]
+    Copy: Final[SegTag]
 
 class OpGroup:
     """The op group a role segment belongs to (`SegPat.group`).
 
-    `Shared` groups `OutputBody` and `From`, an entity carried in
-    through a read: a union's, intersect's or subtract's operand
-    entities, a blend's surviving supports, a shell's outer walls. The
-    tag names the shape, and which op carried it is the minting node's
-    business. `Shell` groups the hollowing verb's cavity twins and rims
+    `Shared` groups `OutputBody`; `From`, an entity carried in through
+    a read (a union's or intersect's operand entities, a subtract's
+    tools'); `ConventionalVertex`; and `Copy`, a placed part's entity.
+    What a subtract, a blend or a shell keeps of its body has the name
+    that it had there. The tag names the shape, and which op carried it
+    is the minting node's business. `Shell` groups the hollowing verb's cavity twins and rims
     (`Inner`, `Rim`, `HoleRim`), and `Repetition` a family's `Member`.
     """
 
@@ -6155,15 +6157,15 @@ def meridian_vertex(end: MeridianEnd, node: NodeId, piece: Piece) -> str:
     vertex (`MeridianEnd.Seam`) on a full one. A vertex."""
 
 def carried(node: NodeId, read: Var, inner: str) -> str:
-    """The name a survivor of `node` takes: the name `inner` it had in
-    the table of `read` — the target read `node` takes its body in
-    through, `Doc.output(target, 0)` — wrapped: the single-operand
-    pass-through a blend's shrunk support or a shell's outer wall wears
-    one op later.
+    """The name an entity takes at `node`, an operation that gathers
+    bodies (a union, an intersection, an assemble, or a cut for its
+    tools): the name `inner` it had in the table of `read`, the read that
+    `node` takes its body in through, wrapped. What a cut, a blend or a
+    shell keeps of the body it changes keeps its name, unwrapped.
 
-    `inner` is a name text like any other, and the kind is its own: a
-    survivor is the same entity carried through one op, so the wrapper
-    renames it without re-kinding it. Text that is not a name at all
+    `inner` is a name text like any other, and the kind is its own: it
+    is the same entity, so the wrapper renames it without re-kinding
+    it. Text that is not a name at all
     raises `ValueError`."""
 
 # --- values -----------------------------------------------------------
