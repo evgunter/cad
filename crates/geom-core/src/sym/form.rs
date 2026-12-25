@@ -470,7 +470,7 @@ impl Poly {
 
 /// The term pairs past which [`Poly::mul`] sorts its products once
 /// rather than inserting each.
-// work-bound: unspendable — no loop: past it the same product is sorted once
+// work-bound: unspendable — no loop: a larger product is sorted once, to the same form
 const SORTED_PRODUCT_PAIRS: usize = 1024;
 
 /// A monomial ordered by [`grlex`] — the remainder map's key in

@@ -39,7 +39,7 @@ use crate::curves::{Curve3, SpanDers};
 
 /// How many equal stretches a conic's or a spiric's turn starts as: enough
 /// that no chord of one spans its own centre, few enough to read all.
-// work-bound: unspendable — every stretch is read
+// work-bound: unspendable — every stretch is read, and where a foot is searched from turns on how many
 const TURN_PIECES: u32 = 8;
 
 /// How many Newton steps a foot takes from its seed: a seed in a tube a

@@ -34,7 +34,7 @@ use super::profile;
 /// square factors a kernel's coefficients actually carry (dimensions,
 /// small integer ratios, the squares a norm leaves) without a
 /// factorisation at every mint.
-// work-bound: unspendable — every prime is tried
+// work-bound: unspendable — every prime is tried, and the square of one past them stays under its root
 const SMALL_PRIMES: &[u32] = &[
     3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97,
 ];
@@ -365,7 +365,7 @@ pub(super) struct Rat {
 /// (degree 12 in a 53-bit nominal, ~640 bits) does NOT fit: that is
 /// the measured trade, recorded on M10's closed
 /// `plate-rim-residual-needs-the-wide-coefficient-ring`.
-// work-bound: unsettled — past it a node is frozen, and freezing fewer can lose a proof as well as find one (work/scalar/a-reached-cap-has-no-typed-refusal-of-its-own)
+// work-bound: construction — a form with a wider coefficient is frozen; the symbolic question reads it, and what it leaves unproved is built by its other spelling
 pub(super) const COEFF_BITS: u64 = 256;
 
 // **The bound the ring is actually checked against on this thread** —
@@ -709,7 +709,7 @@ impl Rat {
             return None;
         }
         let (mut lo, mut hi) = (v, v);
-        // work-bound: unspendable — every step runs: how far the bracket is opened
+        // work-bound: unspendable — every step runs, and each opens the bracket further
         const OPENED: u32 = 4;
         for _ in 0..OPENED {
             lo = lo.next_down();

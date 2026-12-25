@@ -42,10 +42,10 @@ GATE_SELFTEST_ARGS=()
 # the same file, and two gates running at once never share one.
 GATE_MATCHER_FAILED=${TMPDIR:-/tmp}/gate-matcher-failed.$$
 # A citation of a `work/` row, `work/<program>/<id>` with or without
-# `.md`: the one spelling, read by `pin-cites-an-open-row.sh` (awk), by
-# `work-bound-says-what-it-is.sh` and,
-# through `engine-leaves.sh`, by `engine_leaves.py` (Python), so both
-# take the same text for a citation. An ERE both dialects read alike.
+# `.md`: the one spelling, read by `pin-cites-an-open-row.sh` and
+# `work-bound-says-what-it-is.sh` (awk) and, through `engine-leaves.sh`,
+# by `engine_leaves.py` (Python), so all three take the same text for a
+# citation. An ERE both dialects read alike.
 GATE_ROW_CITATION_ERE='work/[a-z0-9-]+/[A-Za-z0-9_.-]*[A-Za-z0-9]'
 # `gate_base_file`'s copy of a file at the base, named and removed
 # the same way.
@@ -159,7 +159,7 @@ gate_row_faults() {
       path = $3; sub(/\.md$/, "", path); row = path ".md"
       if (row in st) {
         if (st[row] == "closed") print $1 ":" $2 ": cites " $3 " — that row is closed; " ENVIRON["CLOSED"]
-        else if ($4 == "strict" && (kd[row] == "program" || st[row] !~ /^(open|spec|dispatched|review)$/)) print $1 ":" $2 ": cites " $3 " — that is not an open item (kind " kd[row] ", status " st[row] "); a pin rises only for a site an open item (open, spec, dispatched or review) retires, so cite that item"
+        else if ($4 == "strict" && (kd[row] == "program" || st[row] !~ /^(open|spec|dispatched|review)$/)) print $1 ":" $2 ": cites " $3 " — that is not an open item (kind " kd[row] ", status " st[row] "); cite the item, open, spec, dispatched or review, that settles this site"
         next
       }
       n = split(row, p, "/"); id = p[n]; live = ""; dead = ""
@@ -167,7 +167,7 @@ gate_row_faults() {
       for (k = 1; k <= m; k++) { if (st[hits[k]] == "closed") dead = hits[k]; else live = hits[k] }
       if (live != "") print $1 ":" $2 ": cites " $3 " — that row moved to " live "; cite it there"
       else if (dead != "") print $1 ":" $2 ": cites " $3 " — that row moved to " dead ", where it is closed; " ENVIRON["CLOSED"]
-      else print $1 ":" $2 ": cites " $3 " — that row does not exist under work/; point it at the open row that owns the fix, or file one"
+      else print $1 ":" $2 ": cites " $3 " — that row does not exist under work/; point it at the open row that settles this site, or file one"
     }' <(printf '%s\n' "$index") - \
     || gate_reader_died_refusal "the row resolver (awk)" "$?"
 }

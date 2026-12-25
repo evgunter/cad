@@ -40,7 +40,7 @@ const PIECE_TURN: f64 = core::f64::consts::PI / 16.0;
 
 /// The most pieces a window is first cut into: four turns' at
 /// [`PIECE_TURN`]. A wider window is cut into this many, each wider.
-// work-bound: unspendable — every piece is read, and a wider window's are wider
+// work-bound: unspendable — every piece is read, and a window past four turns has wider ones and a looser bound
 const MOST_PIECES: usize = 128;
 
 /// The most halvings one extreme spends past the first cut: a bound on
@@ -61,7 +61,7 @@ const DIRECTION_STATIONS: u64 = 1 << 52;
 /// The Newton steps that locate a piece's extreme on the heights' jets.
 /// The location is only where the component is read: any parameter of
 /// the piece gives a bound.
-// work-bound: unspendable — every step runs
+// work-bound: unspendable — every step runs, and the place where the component is read turns on how many
 const NEWTON_STEPS: usize = 4;
 
 /// One piece's reading: its span, the bound on its extreme, the value

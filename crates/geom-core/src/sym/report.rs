@@ -417,7 +417,7 @@ pub const RENDER_BUDGET: usize = 3 * TEXT_BUDGET;
 /// all but 35 of them (one printing row's) spelled to the full depth.
 /// Nothing re-takes those figures and nothing has to: a text past the
 /// share is shortened and says so, and a row that reads one sees it.
-// work-bound: construction — a report spells the form shallower
+// work-bound: construction — a form is spelled shallower, and an explanation is cut off with a line that says where
 const TEXT_BUDGET: usize = 256 * 1024;
 
 use ink::Ink;

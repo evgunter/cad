@@ -9,10 +9,11 @@ use crate::interval::{Interval, div_down, middle_of};
 use crate::real::Bounds as _;
 
 /// The points [`min_norm_point_iterates`] adds to its corral at most.
-// work-bound: construction — the last iterate is the direction that a floor or a separator is read along
+// work-bound: construction — the iterates reached are the directions that a floor or a separator is read along
 const MAJOR_CYCLES: usize = 64;
-/// The points it drops at most after each one added.
-// work-bound: construction — the corral goes on as it stands
+/// The steps it takes at most toward the corral's affine minimizer after
+/// each point added.
+// work-bound: unspendable — each step drops a point, and the corral has five at most: four affinely independent, and the one added
 const MINOR_CYCLES: usize = 8;
 /// The steps [`frank_wolfe_iterates`] takes at most.
 // work-bound: construction — the best iterate reached is the direction that the floor is read along

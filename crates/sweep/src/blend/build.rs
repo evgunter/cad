@@ -372,6 +372,8 @@ const HALVINGS: usize = 3;
 /// count of edges bounds an answer.
 ///
 /// A search that spends it states the best of the sizes it had tried.
+/// It is part of the construction, and no factor may reach it
+/// (`docs/DESIGN.md` `[failure]`).
 // work-bound: construction — the best size tried by then is the one that the refusal states
 pub const MOST_EDGES: usize = 24;
 

@@ -1472,7 +1472,7 @@ pub struct SymBudget {
 /// product is 30 810 term pairs for forms held at 395 terms, a ratio of
 /// 78; 128 is that rounded up to a power of two, so the door's 512
 /// terms afford 65 536 pairs.
-// work-bound: unsettled — past it a node is frozen, and freezing fewer can lose a proof as well as find one (work/scalar/a-reached-cap-has-no-typed-refusal-of-its-own)
+// work-bound: construction — a product that needs more term pairs is frozen; the symbolic question reads it, and what it leaves unproved is built by its other spelling
 const WORK_PER_TERM: usize = 128;
 
 impl SymBudget {
@@ -3442,7 +3442,7 @@ impl Session {
 /// How far [`Session::alias`] follows the registry before it gives up.
 /// A registration chain is at most as long as the registrations one
 /// leaf makes, which is a handful per arc.
-// work-bound: unsettled — it decides the form that a node takes, and whether more can lose a proof is not known (work/scalar/a-reached-cap-has-no-typed-refusal-of-its-own)
+// work-bound: unsettled — a longer chain of registrations is followed no further, and whether following it can lose a proof is not known (work/scalar/a-reached-cap-has-no-typed-refusal-of-its-own)
 const ALIAS_DEPTH: usize = 64;
 
 /// The door's typed answer lives with the trait method that returns it
@@ -4859,7 +4859,7 @@ fn plain_form(sess: &mut Session, root: SymId) -> Arc<Form> {
 /// One step clears every even power of ONE `sin` atom across the whole
 /// form. Rule A is not in this pass: the walk's product applies
 /// `sqrt(X)² = X` as it forms a product ([`form`]).
-// work-bound: unsettled — it decides the form that a node takes, and whether more can lose a proof is not known (work/scalar/a-reached-cap-has-no-typed-refusal-of-its-own)
+// work-bound: construction — the node is given its un-reduced form back; the symbolic question reads it, and what it leaves unproved is built by its other spelling
 const EARLY_STEPS: usize = 64;
 
 /// The largest form (numerator terms plus denominator terms) rule B's
@@ -4867,7 +4867,7 @@ const EARLY_STEPS: usize = 64;
 /// the reduction is linear in the form but a substituted `1 − cos²`
 /// multiplies into every term. A cost wall for rule B alone; rule A's
 /// squares are cleared by the product at any size the budget holds.
-// work-bound: unsettled — it decides the form that a node takes, and whether more can lose a proof is not known (work/scalar/a-reached-cap-has-no-typed-refusal-of-its-own)
+// work-bound: construction — a larger form keeps the squares of its sines; the symbolic question reads it, and what it leaves unproved is built by its other spelling
 const EARLY_AB_TERMS: usize = 512;
 
 /// The early-reduced form of `root` (`SymRules::early`), memoized in
