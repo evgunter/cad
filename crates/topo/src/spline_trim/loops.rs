@@ -22,7 +22,7 @@ use geom_core::{Band, Decide, Margin, Real};
 
 use super::side::{Loop, Row};
 use super::{
-    Chain, Channel, ChartSideUnread, Patch, Piece, Rect, SplineTrimRead, Trim, TrimChart,
+    Chain, Channel, Patch, Piece, Rect, SplineSideWhy, SplineTrimRead, Trim, TrimChart,
     bezier_cells, gap, lifted, loops_side,
 };
 use crate::body::Body;
@@ -52,7 +52,7 @@ pub(crate) enum LoopsUnread {
     /// The chart or a loop's chain is not read.
     Chain(SplineTrimGap),
     /// A loop's own way round was not decided, and why.
-    Way(usize, ChartSideUnread),
+    Way(usize, SplineSideWhy),
     /// A ring runs the way the outer loop does.
     WoundAlike(usize),
     /// Two loops were not shown apart: they cross, touch, or come closer

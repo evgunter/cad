@@ -59,4 +59,6 @@ own doc measured, to -0.048 near the axis. The other spellings after the
 first were not run. It passed on PR 10577's branch over main at
 `0dacb05a92`, so what moved it is between the two.
 
-If every spelling refuses alike, the row's `fine` condition goes.
+Every spelling refuses alike at 1e-9 and at the least eps. At 1e-6 the turn
+is still undecided and every spelling builds, so the row's `fine` condition
+stays, and now reads eps ≤ 1e-9.
