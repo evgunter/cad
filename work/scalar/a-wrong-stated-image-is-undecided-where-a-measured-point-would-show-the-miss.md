@@ -45,3 +45,15 @@ the ends `[0, bound]`, and ends "Recourse: loosen the tolerance, …"
 No tolerance helps a row that is a period over. The ending was the same
 when the refusal was `ResidualExceeded`, since `PcurveCheck::routing`
 sends every envelope term there; a shown miss would not take it.
+
+## Why P2
+
+Only a defective body, or a file that states a wrong image, reaches it. It
+is refused, which is right, and the advice was as wrong before the bound
+was told as undecided.
+
+## Done when
+
+A fidelity term that a measured point shows missed answers the shown miss,
+at every scalar, and that refusal names the image as wrong and does not
+advise the tolerance.
