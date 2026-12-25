@@ -5020,3 +5020,27 @@ orchestrator).
   gate. The second reviewer hung it by the schedule, where the comment said that
   it could not happen. Derive outside the lock, and let two first readers each
   run it.
+
+**2026-12-25 07:12Z. An operation belongs to what it reads, and not to the run that asked
+for it** (PR 10917, two full reviews, the fixes read by the orchestrator).
+
+- **What to keep was first a weight, and is now a count of states.** Both
+  reviews broke the weight: a copy shares its body and weighs nothing, and most
+  of a boolean's result is its decision log. A rule that counts what a person
+  can go back to (the last three committed states, and one version more of each
+  node) needs no scale to be right.
+- **A stop has two meanings.** A run given up for a newer one still places the
+  body that it was working out, since the window draws it. A run that a person
+  cancels works out nothing more. One token said both, and Cancel did not cancel
+  in the commonest document.
+- **What needs no work goes before what does**, a stop or a budget
+  notwithstanding, so an edit never makes an untouched body wait.
+- **An equal key is not the whole question.** The build of a part, a refusal's
+  allowance, the members of a family and a part that was not found are held
+  beside the result. Main had two bugs of that kind: a panic, and an assembly
+  built for good without the part that its folder had since gained.
+- **What a caller is told under a lock, it answers under that lock.** A cancel
+  from inside the telling hung the run. The next lane's test double found it.
+- **A private gate chased main for four hours.** Ten merges an hour outrun it.
+  From now on a lane pushes what compiles, and the full check runs once, on the
+  head that lands.
