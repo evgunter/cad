@@ -4028,3 +4028,11 @@ build and takes ten seconds.
 
 - `boss_union`'s rows moved at PR 10503 (ATTEMPTS), and for the better: under the apart move the document no longer parts. Evidence on GREEN's two rows, a note on ATTEMPTS's log. Nothing of it is SCALAR's.
 - **For the next bisection**: the logs that are there already are read first, and the script tells the old answer from the new by the *finding* and not by red and green, since these rows were red on both sides.
+
+### 2026-12-25 18:19Z: PR 11127 merged, the P0's first half read (SCALAR orchestrator)
+
+- **PR 11127 is on main** (`764aeb671d5`): where a point lies on a face is decided on the value channel, and the ruling sweep's last `from_computed` is gone. The merge was compiled with every test target first. 109 of 12,217 tests' decision logs differ and are run again at one seed, as a comment on the PR.
+- **PR 11126 has changed hands**: its own lane is on the P0, so PR 11127's lane merges main into it and runs it.
+- **The corner on record (P0), PR 1, read at `0e52b0c62d6`.** The wall is cleared by its least points: each part of it within the band of the plane holds a least point on its boundary or at a crest, and every one is above the plane or on record. The argument holds. One thing sent back: a check meant for a flat wall lying in the plane also refuses a dome on its rim and a whole ball at one point, whose whole boundary is on the plane. By reading, and to be probed first.
+- **For briefs**: a check that is there for one kind of face is asked what it says of each other kind that goes through it.
+- PR 11137's two added rows are read and accepted (`9b43ba230e0`). It waits for its last run.
