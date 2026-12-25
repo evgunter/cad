@@ -6460,3 +6460,5 @@ distance measured from an end that slides counts the box twice.
   extrude's finish refuses.
 - The deletion re-pins its counts once PRs 10884, 10922 and 10924 are in,
   and not for each.
+
+- 2026-12-25 02:06Z — **PR 10924 reviewed: approved with fixes**, no root lost in 210,000 draws. **Class: a recorded verdict about how far a search got.** `EndRootRead::Whole` asks whether the search's window took the whole span. Two exact members on either side of a switch (an elbow on a rod of length 2.39 and of 2.40) answer it differently while their roots are the same, so a box across the switch is refused as a turned decision. The record should hold the edge's question (is there a root past the end's spread), and the row is P1. **And:** a search that refuses has to put at rest everything undecided that it went by, from every branch that it tried, and not only from the last.
