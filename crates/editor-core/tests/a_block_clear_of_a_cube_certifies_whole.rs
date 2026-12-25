@@ -207,6 +207,52 @@ fn a_box_whose_other_end_comes_to_lie_on_the_plane_certifies_from_there() {
     );
 }
 
+/// The solids `a` and `b` assembled and fused, in the order given or the other.
+fn fused(r: &mut Recorder, [a, b]: [RecipeNodeId; 2], swapped: bool) {
+    let members = if swapped { [b, a] } else { [a, b] };
+    let both = r.insert(Node::Assemble {
+        members: Bodies::spelled(members.map(Into::into).to_vec()),
+    });
+    r.insert(Node::Union {
+        members: Bodies::spelled(vec![both.into()]),
+    });
+}
+
+/// **Two faces that stand clear of each other certify, though their planes
+/// are in the gap**: the block over the cube, leaning so little that whether
+/// the two planes are parallel is undecided, and a block beside a cube halved
+/// along a diagonal, whose underside slides through the plane of its top. Red
+/// where the planes' undecided reading stays on the record of a pair that
+/// holds nothing.
+#[test]
+fn two_faces_that_stand_clear_certify_whatever_their_planes_do() {
+    let mut r = Recorder::new();
+    let both = assembled(&mut r, ([Some(5.0), None], (21.0, 24.0)));
+    r.insert(Node::Union {
+        members: Bodies::spelled(vec![both.into()]),
+    });
+    certifies_whole("over", &r);
+
+    for (lo, hi) in [(-60.0, 60.0), (-3.0, 3.0)] {
+        for swapped in [false, true] {
+            let mut r = Recorder::new();
+            let half = LoopProgram::polygon(vec![(0.0, 0.0), (1.0, 0.0), (0.0, 1.0)]).unwrap();
+            let half = solid(&mut r, half, 1.0, [0.0; 3], None);
+            let eps = Band::linear(Tol::witness()).unwrap().zero();
+            let under = slides(&mut r, (lo, hi), eps);
+            let block = LoopProgram::polygon_expr([
+                [len(0.7), under.clone()],
+                [len(0.95), under],
+                [len(0.95), len(2.0)],
+                [len(0.7), len(2.0)],
+            ]);
+            let block = solid(&mut r, block, 0.2, [0.0, 0.95, 0.0], Some(4));
+            fused(&mut r, [half, block], swapped);
+            certifies_whole(&format!("beside, {lo}..{hi}, {swapped}"), &r);
+        }
+    }
+}
+
 /// Red where a pair that is clear leaves its record in the run that decides
 /// its heights, or in the one that does not.
 #[test]

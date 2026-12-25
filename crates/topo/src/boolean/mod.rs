@@ -1037,7 +1037,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::ConfirmEdgeFace => {
                 "whether an edge a contact record names meets its face where the record says"
             }
-            R::BackstopGap | R::BackstopContainment => return None,
+            R::FaceClear | R::BackstopGap | R::BackstopContainment => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
