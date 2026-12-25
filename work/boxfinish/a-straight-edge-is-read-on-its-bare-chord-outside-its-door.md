@@ -7,6 +7,7 @@ opened: 2026-12-23
 closed: 2026-12-25
 priority: P2
 cost: M
+pr: 11076
 ---
 
 Left by PR 10137, whose door (`topo::straight_edge`) reads a straight edge on
