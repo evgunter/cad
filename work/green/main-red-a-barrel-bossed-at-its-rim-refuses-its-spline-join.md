@@ -26,6 +26,6 @@ row holds this test. To find out: which merge made the join meet a spline
 edge here, and whether the row should be pinned at the refusal.
 
 **Bracket.** It passes on main at `5240462bdac`, `f78e733a564` and
-`3335d8fe489` (PR 10779's merge, 2026-12-24 21:41Z), and `229dae4d8a` is the
-earliest commit above that is red. What moved it merged between those two.
+`3335d8fe489` (PR 10779's merge, 2026-12-24 21:41Z), and the
+nightly's commit `977a256b551` is red. What moved it merged between those two.
 (REACHHOLD, 2026-12-25; run locally at the default ε, `opt-level` 1.)
