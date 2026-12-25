@@ -153,7 +153,10 @@ fn overlap(a: &dyn Fn(P2) -> f64, b: &dyn Fn(P2) -> f64, walls: &[Vec<P2>], with
             for f in [0.02, 0.1, 0.3, 0.5, 0.7, 0.9, 0.98] {
                 at((q.0, q.1 * f));
             }
-            // between the wall and a deeper bottom
+            // a deep wall over a thin plate
+            for k in 0..28 {
+                at((q.0, -(10f64.powf(-9.5 + 0.35 * k as f64))));
+            }
         }
     }
     for i in 0..96 {
@@ -206,6 +209,17 @@ fn along(p: P2, q: P2, b: f64, from_p: bool) -> Vec<P2> {
             (o.0 - rx * v - ry * t.sin(), o.1 - ry * v + rx * t.sin())
         })
         .collect()
+}
+
+/// How far behind the top (`y = 0`, from `-w1` to `w2`) a wall stands before
+/// it first leaves the top's footprint: the wall goes in through the top by
+/// that much, however thin the block is there.
+fn goes_in(walls: &[Vec<P2>], w1: f64, w2: f64) -> f64 {
+    walls
+        .iter()
+        .flat_map(|w| w.iter().take_while(|q| -w1 < q.0 && q.0 < w2))
+        .map(|q| -q.1)
+        .fold(f64::MIN, f64::max)
 }
 
 struct Tally {
@@ -384,6 +398,7 @@ fn cylinders_from<T: Decide + CertifiedPolicy + CertifiedBounds>(
     };
     let (mut tries, mut built, mut smallest) = (0, 0, f64::MAX);
     let mut recorded = (0, 0);
+    let mut feathers = 0;
     std::panic::set_hook(Box::new(|_| {}));
     while tries < n {
         tries += 1;
@@ -417,6 +432,20 @@ fn cylinders_from<T: Decide + CertifiedPolicy + CertifiedBounds>(
                 .filter(|v| v.1 == 0.0)
                 .fold((0.0f64, 0.0f64), |x, v| (x.0.min(v.0), x.1.max(v.0)));
             let _ = (w1, w2);
+            // A block whose other side is within the band of the seam holds
+            // it in two faces: `an_edge_in_both_faces_of_a_feather`.
+            let under = (0..b.len())
+                .map(|i| (b[i], b[(i + 1) % b.len()]))
+                .filter(|(p, q)| p.1 != 0.0 || q.1 != 0.0)
+                .map(|(p, q)| {
+                    let (ex, ey) = (q.0 - p.0, q.1 - p.1);
+                    let t = (-(p.0 * ex + p.1 * ey) / (ex * ex + ey * ey)).clamp(0.0, 1.0);
+                    (p.0 + t * ex).hypot(p.1 + t * ey)
+                })
+                .fold(f64::MAX, f64::min);
+            if under < 2.0 * kz {
+                continue;
+            }
             (a, b, -lo, hi)
         } else {
             (a, b, w1, w2)
@@ -494,11 +523,13 @@ fn cylinders_from<T: Decide + CertifiedPolicy + CertifiedBounds>(
                 }
             } else if v == "Crossing" {
                 t.cross += 1;
-                smallest = smallest.min(whole);
-                if whole < z {
+                let through = goes_in(&walls, w1, w2);
+                feathers += u32::from(whole < z && through >= z);
+                smallest = smallest.min(whole.max(through));
+                if whole.max(through) < z {
                     t.bad += 1;
                     if t.bad < 6 {
-                        println!("BAD CROSSING whole {whole:e} own {own} a {a:?} b {b:?} {each:?}");
+                        println!("BAD CROSSING whole {whole:e} through {through:e} own {own} a {a:?} b {b:?} {each:?}");
                     }
                 }
             } else {
@@ -553,7 +584,7 @@ fn cylinders_from<T: Decide + CertifiedPolicy + CertifiedBounds>(
         }
     }
     let _ = std::panic::take_hook();
-    println!("recorded: finished, of which overlapping {recorded:?}");
+    println!("recorded: finished, of which overlapping {recorded:?}; crossings in a feather thinner than the band {feathers}");
     println!(
         "built {built}/{tries} rest {} cross {} unread {} bad {} missed {} smallest crossing {smallest:e} (z {z:e} Kz {kz:e})",
         t.rest, t.cross, t.unread, t.bad, t.missed
@@ -1621,5 +1652,97 @@ fn both_scalars_read_alike() {
     println!("{n} poses, {} read apart", apart.len());
     for a in apart.iter().take(8) {
         println!("  {a}");
+    }
+}
+
+/// The seam within the band of both faces of a block's thin edge: what the
+/// census says with the wall an arc, and with it a plane.
+#[test]
+fn an_edge_in_both_faces_of_a_feather() {
+    let h = 2.5;
+    for bulge in [-0.18419906201360933, 0.0] {
+        let a: Sec = vec![
+            (0.0, 0.0, bulge),
+            if bulge == 0.0 { (1.0, 0.06, 0.0) } else { (1.056108427638367, -0.33303787228311993, 0.0) },
+            (1.056108427638367, h, 0.0),
+            (-0.6891589109944495, h, 0.0),
+            (-0.6891589109944495, 0.2, 0.0),
+        ];
+        let b: Sec = vec![
+            (-0.00040869491497301443, 0.0, 0.0),
+            (0.03784771810951551, -2.518880339383188e-5, 0.0),
+            (0.08147055705220205, -2.518880339383188e-5, 0.0),
+            (0.11105861481829835, 0.0, 0.0),
+        ];
+        let plane = |z: f64| {
+            sketch_from_axes(
+                Point3::new(0.0, 0.0, z),
+                Vec3::new(1.0, 0.0, 0.0),
+                Vec3::new(0.0, 1.0, 0.0),
+                tol(),
+            )
+        };
+        let m = graft(
+            &prism_on(plane(-0.5), verts::<f64>(&b), 2.0, tol()),
+            &prism_on(plane(0.0), verts::<f64>(&a), 1.0, tol()),
+        );
+        println!("bulge {bulge}: {:?}", topo::test_support::review_touches(&m, tol()));
+        for e in found(&m) {
+            println!("   {}", format!("{e:?}").chars().take(220).collect::<String>());
+        }
+    }
+}
+
+/// How wide a top has to be on the near side of the seam for a sunk rod to be
+/// read: the widest that is undecided, by the rod's radius and turn.
+#[test]
+fn near_side_reach() {
+    let kz = Band::linear(tol()).unwrap().escalate();
+    for rho in [0.02, 0.2, 2.0] {
+        let rod = revolved_about_y_at(
+            corners::<f64>(&[(0.0, 0.0), (rho, 0.0), (rho, 1.0), (0.0, 1.0)]),
+            Revolution::Full,
+            tol(),
+        );
+        for off in [0.0, 1e-3, 1e-2, 0.1, 0.5, 1.0] {
+            for side in [1.0, -1.0] {
+                let mut worst = 0.0f64;
+                for k in 0..40 {
+                    let w = 10f64.powf(-5.0 + 0.125 * k as f64);
+                    let turn: f64 = PI - off;
+                    let (radial, round) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 0.0, -1.0));
+                    let o = Point3::origin() + radial * rho + Vec3::new(0.0, 0.25, 0.0);
+                    let up = round * turn.sin() - radial * turn.cos();
+                    let al = Vec3::new(0.0, 1.0, 0.0);
+                    let (l, r) = if side > 0.0 { (w, 3.0 * rho) } else { (3.0 * rho, w) };
+                    let Some(b) = caught(|| {
+                        prism_on(
+                            sketch_from_axes(o, up.cross(al), up, tol()),
+                            corners::<f64>(&[(-l, -rho), (r, -rho), (r, 0.0), (-l, 0.0)]),
+                            0.5,
+                            tol(),
+                        )
+                    }) else {
+                        continue;
+                    };
+                    let m = graft(&b, &rod);
+                    let hit = found(&m).iter().any(|e| {
+                        matches!(
+                            e,
+                            ValidationError::TouchInterference { .. }
+                                | ValidationError::InstanceInterference { .. }
+                                | ValidationError::UnrecordedContact {
+                                    contact: CensusContact::EdgeFacePierce { .. },
+                                    ..
+                                }
+                        )
+                    });
+                    if !hit {
+                        worst = worst.max(w);
+                    }
+                }
+                println!("rho {rho} pi - {off} near side {side}: undecided up to {worst:e} (Kz {kz:e})");
+            }
+        }
     }
 }
