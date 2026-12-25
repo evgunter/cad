@@ -163,6 +163,7 @@ fn pad_built(
     let body = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: thickness.clone(),
+        slide: editor_core::straight(),
     });
 
     let bore_profile = r.insert(Node::Profile(ProfileProgram {
@@ -176,6 +177,7 @@ fn pad_built(
     let bore = r.insert(Node::Extrude {
         profile: bore_profile.into(),
         distance: thickness,
+        slide: editor_core::straight(),
     });
 
     // The bore joins the body's space where it is drawn.

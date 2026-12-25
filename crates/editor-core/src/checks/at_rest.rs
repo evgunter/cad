@@ -2591,10 +2591,7 @@ fn beyond(
     match sketch.sweep {
         Region::Extrude(depth) => sweep::extrude(
             &validated,
-            sweep::Extrusion::Distance {
-                depth,
-                side: sweep::ExtrudeSide::Along,
-            },
+            sweep::Extrusion::straight(depth, sweep::ExtrudeSide::Along),
             tol,
         )
         .map(|swept| swept.body)
