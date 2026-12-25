@@ -1,0 +1,106 @@
+diff --git a/crates/topo/src/boolean/mod.rs b/crates/topo/src/boolean/mod.rs
+index 50e037db1ba..eb8d811a2cb 100644
+--- a/crates/topo/src/boolean/mod.rs
++++ b/crates/topo/src/boolean/mod.rs
+@@ -3157,7 +3157,7 @@ impl<T: crate::props::AtRestPolicy> GluedPairs<T> {
+             .chain(verified.junction.iter().flat_map(|(&(fa, fb), cert)| {
+                 let (x, y) = (tagged(Operand::A, fa), tagged(Operand::B, fb));
+                 let (ka, kb) = cert.kinds;
+-                let alone = cert.alone.is_some();
++                let alone = cert.alone.is_some() && !crate::mutant("nocover");
+                 [
+                     (alone || tangency_certifies_side(ka, kb))
+                         .then_some(((x, y), CoverSide::Unread)),
+@@ -11188,6 +11188,8 @@ fn junction_of<T: crate::props::AtRestPolicy>(
+         return Ok(None);
+     }
+     let alone = matches!(coaxial_circle((sa, sb), meet, band)?, Ok(Some(_)));
++    let cone = [sa.kind(), sb.kind()].contains(&geom::SurfaceKind::Cone);
++    let alone = !crate::mutant("nopose") && (alone || crate::mutant("always") || crate::mutant("cone") && cone);
+     Ok(Some(GluedJunction {
+         kinds: (sa.kind(), sb.kind()),
+         rim,
+diff --git a/crates/topo/src/boolean/reduce.rs b/crates/topo/src/boolean/reduce.rs
+index 33efbb47b24..429bf71235f 100644
+--- a/crates/topo/src/boolean/reduce.rs
++++ b/crates/topo/src/boolean/reduce.rs
+@@ -3132,13 +3132,18 @@ fn off_the_rim<T: Decide + crate::props::AtRestPolicy>(
+     let span = geom_brep::curve_pair::Span::new(curve.carrier(), curve.params());
+     let reads: Vec<_> = covering_parents(x, x_is, edge, face, declared)
+         .filter_map(|(f, side)| {
++            if (crate::mutant("face") || crate::mutant("face-reduce")) && Some(f) != x.face_of_half_edge(edge.he_plus) {
++                return None;
++            }
+             let rim = declared.junction(x_is, f, x_is.other(), face)?.alone?;
+             Some((rim.circle(), side))
+         })
++        .take(if crate::mutant("first-reduce") || crate::mutant("first") { 1 } else { 9 })
+         .map(|(rim, side)| {
+             let (met, log) = detached(|| span_on_locus(&span, (&rim, whole_turn(&rim)), band));
+             let clear =
+                 matches!(&met, Ok(LocusMeetings::Points { inside, .. }) if inside.is_empty());
++            let clear = clear && !(crate::mutant("unread") && side == super::CoverSide::Unread);
+             (met.map(|_| clear.then_some(side)), log)
+         })
+         .collect();
+@@ -3146,7 +3151,7 @@ fn off_the_rim<T: Decide + crate::props::AtRestPolicy>(
+     let mut covers = Vec::new();
+     for (read, log) in reads {
+         match read {
+-            Ok(None) if answered => splice_superseded(log),
++            Ok(None) if answered && !crate::mutant("keep") => splice_superseded(log),
+             _ => splice(log),
+         }
+         covers.extend(read?);
+@@ -3158,7 +3163,7 @@ fn off_the_rim<T: Decide + crate::props::AtRestPolicy>(
+         x_is,
+         (y, face, surface),
+         ends,
+-        |sign| covers.iter().all(|cover| cover.admits(sign)),
++        |sign| crate::mutant("anyside") || covers.iter().all(|cover| cover.admits(sign)),
+         |which| edge_face_read(x, x_is, edge, face, declared, which),
+         (true, |_, _| Ok(None)),
+         contacts,
+diff --git a/crates/topo/src/boolean/sectors.rs b/crates/topo/src/boolean/sectors.rs
+index bc6454a5919..67a1182c923 100644
+--- a/crates/topo/src/boolean/sectors.rs
++++ b/crates/topo/src/boolean/sectors.rs
+@@ -306,7 +306,7 @@ impl<T: crate::props::AtRestPolicy> BoolSector<T> {
+                     .filter_map(|half| body.face_of_half_edge(half))
+                     .collect();
+             let glued: Vec<_> = partners
+-                .map(|partners| own.into_iter().map(partners).collect())
++                .map(|partners| own.into_iter().skip(usize::from(crate::mutant("last-sectors"))).take(if crate::mutant("face") || crate::mutant("face-sectors") { 1 } else { 2 }).map(partners).collect())
+                 .unwrap_or_default();
+             let faces: std::collections::BTreeSet<FaceKey> = glued
+                 .iter()
+@@ -4012,13 +4012,14 @@ fn leaves_a_rim<T: geom_brep::ScalarLanes>(
+         .rims
+         .iter()
+         .filter(|beside| beside.face == partner.who)
++        .take(if crate::mutant("first-sectors") || crate::mutant("first") { 1 } else { 9 })
+         .map(|beside| detached(|| leaves_the_rim(s, which, other, (beside.rim, beside.side), band)))
+         .collect();
+     let decided = reads.iter().any(|(read, _)| matches!(read, Ok(Some(_))));
+     let mut codes = Vec::new();
+     for (read, log) in reads {
+         match read {
+-            Ok(None) if decided => splice_superseded(log),
++            Ok(None) if decided && !crate::mutant("keep") => splice_superseded(log),
+             _ => splice(log),
+         }
+         codes.extend(read?);
+diff --git a/crates/topo/src/lib.rs b/crates/topo/src/lib.rs
+index d403f155177..38a758ce9ab 100644
+--- a/crates/topo/src/lib.rs
++++ b/crates/topo/src/lib.rs
+@@ -2196,3 +2196,9 @@ mod revolved_notch_bodies;
+ mod share_nothing_rows;
+ #[cfg(test)]
+ mod stand_rows;
++
++/// Whether the review's mutant `name` is on (`MUT`).
++pub(crate) fn mutant(name: &str) -> bool {
++    static ON: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
++    ON.get_or_init(|| std::env::var("MUT").ok()).as_deref() == Some(name)
++}
