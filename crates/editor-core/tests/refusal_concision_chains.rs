@@ -4144,14 +4144,14 @@ fn skin_arms() -> Vec<(&'static str, sweep::SkinError)> {
         tried(
             "Match/HolesCross",
             M::HolesCross {
-                holes: [1, 2],
+                holes: [0, 1],
                 slab: 0,
             },
         ),
         tried(
             "Match/HolesUndecided",
             M::HolesUndecided {
-                holes: [1, 2],
+                holes: [0, 1],
                 slab: 0,
                 source: diag(),
             },
