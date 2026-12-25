@@ -2,10 +2,11 @@
 id: an-operations-other-searches-box-every-face-again
 kind: issue
 title: an operation's other searches box every face again
-status: open
+status: dispatched
 opened: 2026-12-24
 priority: P0
 cost: M
+branch: perf/searches-start-at-the-boxes
 ---
 
 A finished operand holds its face boxes (`HeldBoxes`,
