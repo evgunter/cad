@@ -69,7 +69,7 @@ pub fn boundary_iso_u<T: SpanLocate>(
     let (nu, nv) = s.control_counts();
     let base = if end { (nu - 1) * nv } else { 0 };
     let control = s.control()[base..base + nv].to_vec();
-    let weights = s.weights()[base..base + nv].to_vec();
+    let weights = s.held_weights()[base..base + nv].to_vec();
     NurbsCurve3::new(s.knot_values_v().clone(), control, weights).map_err(Built::new)
 }
 
@@ -87,7 +87,9 @@ pub fn boundary_iso_v<T: SpanLocate>(
     let (nu, nv) = s.control_counts();
     let offset = if end { nv - 1 } else { 0 };
     let control = (0..nu).map(|iu| s.control()[iu * nv + offset]).collect();
-    let weights = (0..nu).map(|iu| s.weights()[iu * nv + offset]).collect();
+    let weights = (0..nu)
+        .map(|iu| s.held_weights()[iu * nv + offset])
+        .collect();
     NurbsCurve3::new(s.knot_values_u().clone(), control, weights).map_err(Built::new)
 }
 
@@ -144,11 +146,22 @@ pub fn interior_iso_u<T: SpanLocate>(
     u: T,
 ) -> Result<NurbsCurve3<T>, IsoRowError<T>> {
     let (nu, nv) = s.control_counts();
-    // The separability tests read the weights' value channel, bitwise
-    // (structure decisions); the factors and the row's weights are the
-    // held weights.
-    let c = s.weights_f64_interim();
-    let w = s.weights();
+    // The separability tests compare the weights as numbers, exactly
+    // (structure decisions), so a net whose weights are not numbers
+    // refuses; the factors and the row's weights are the held weights.
+    let Some(c) = s.point_weights() else {
+        let index = s
+            .held_weights()
+            .iter()
+            .position(|w| w.point_value().is_none());
+        let source = SplineError::CarrierWeightNotAPoint {
+            index: index.unwrap_or(0),
+        };
+        return Err(IsoRowError::Structure {
+            source: Built::new(source),
+        });
+    };
+    let w = s.held_weights();
     let along_u_constant = (0..nu).all(|i| (0..nv).all(|j| c[i * nv + j] == c[j]));
     let along_v_constant = (0..nu).all(|i| (0..nv).all(|j| c[i * nv + j] == c[i * nv]));
     // The per-row factor `ωᵢ` of `λᵢ ∝ Nᵢ(u*)·ωᵢ`, and the weights the
@@ -332,7 +345,7 @@ impl<T: Real> std::error::Error for IsoRowError<T> {}
 /// (`IsoRow::AtDomainEnd`), not an equality: a stored parameter and a
 /// held end knot are two values, and asking whether they name the same
 /// chart line is a question with a band. The parameter gap is metered at
-/// the chart's sup stretch along the axis ([`NurbsSurface::stretch_sup`]),
+/// the chart's sup stretch along the axis ([`crate::stretch_ends`]),
 /// so the band reads metres on the surface, not knot units.
 ///
 /// # Errors
@@ -357,7 +370,7 @@ pub fn iso_boundary_row<T: Decide>(
     // is metered at the chart's certified sup stretch along that axis
     // (D4 (iii)), so a Zero puts the two rows within the band of each
     // other on the surface.
-    let (stretch_u, stretch_v) = fit.stretch_sup();
+    let (stretch_u, stretch_v) = crate::stretch_ends(fit);
     let stretch = match axis {
         ChartAxis::U => stretch_u,
         ChartAxis::V => stretch_v,
@@ -365,7 +378,7 @@ pub fn iso_boundary_row<T: Decide>(
     let is_end = |end: T| -> Result<bool, IsoRowError<T>> {
         // span-end-gap: sup — metered at the chart's sup stretch, so a Zero is within the band in
         // arc and reads as the domain's end soundly
-        let margin = Margin::metered_sup(at - end, stretch);
+        let margin = Margin::metered_sup_between(at - end, stretch);
         let sign =
             decide(IsoRow::AtDomainEnd, margin, band).map_err(|source| IsoRowError::Escalated {
                 source: source.erased(),
@@ -678,6 +691,38 @@ mod tests {
                 }
             ),
             "{e}"
+        );
+    }
+
+    /// A parameter that is on the row for one member of a box and off it
+    /// for another is undecided over the box, and no interior parameter.
+    #[test]
+    fn a_boundary_row_whose_members_part_is_undecided_over_their_box() {
+        fn at<T: Decide>(w: T) -> Result<bool, IsoRowError<T>> {
+            let k = || {
+                geom_core::spline::Knots::from(KnotVector::unit_segment(
+                    core::num::NonZeroUsize::MIN,
+                ))
+                .fixture_at(T::from_f64)
+            };
+            let (z, o) = (T::zero(), T::one());
+            // `w` metres along `u`.
+            let control = [(z, z), (z, o), (w, z), (w, o)].map(|(x, y)| Point3::new(x, y, z));
+            let net = NurbsSurface::new(k(), k(), control.to_vec(), vec![o; 4]).unwrap();
+            let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
+            match iso_boundary_row(&net, ChartAxis::U, T::from_f64(0.5e-9), band) {
+                Ok(_) => Ok(true),
+                Err(IsoRowError::Interior { .. }) => Ok(false),
+                Err(e) => Err(e),
+            }
+        }
+        assert!(at(1.0).unwrap());
+        assert!(!at(100.0).unwrap());
+        let boxed = at(geom_core::Interval::from_bounds(1.0, 100.0));
+        assert!(
+            matches!(&boxed, Err(IsoRowError::Escalated { source }) if !source.terminal_sliver),
+            "{:?}",
+            boxed.err()
         );
     }
 

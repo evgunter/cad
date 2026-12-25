@@ -35,7 +35,8 @@ use geom_core::Tol;
 use step_import::{ImportOptions, StepImport, StepImportError, import_step};
 
 /// The imports-class corpus: files that import to a first-class,
-/// tier-valid body, each with an oracle-derived `.expect` sidecar.
+/// tier-valid body, each with an oracle-derived `.expect` sidecar, read at
+/// [`options`]'s ε_in.
 pub(crate) const WILD_IMPORTS: [(&str, Settles); 14] = [
     ("adafruit/328_2500mAh_battery.step", AtTheSecondTrip),
     ("adafruit/1982_MPR121.step", AtTheSecondTrip),
@@ -67,11 +68,24 @@ pub(crate) const WILD_IMPORTS: [(&str, Settles); 14] = [
     // A seamless band with two holes through it, their edges marched
     // and their samples taken afresh at every trip
     // (`a-marched-hole-edges-samples-move-within-the-band-at-every-round-trip`).
-    (
-        "odri/motor_antigravity_4004_custom_shaft.step",
-        WithinTheBand,
-    ),
+    (CUSTOM_SHAFT, WithinTheBand),
 ];
+
+const CUSTOM_SHAFT: &str = "odri/motor_antigravity_4004_custom_shaft.step";
+
+/// **The ε_in (metres) that the custom shaft is read at**: the one its
+/// refusal at its own names. It declares 1e-8 m and prints its holes' edges
+/// up to 1.6e-7 m off their cylinders between the ends and the middle, where
+/// they lie on them (`a_file_less_exact_than_it_declares_names_the_uncertainty_that_reads_it`).
+const CUSTOM_SHAFT_EPS_IN: f64 = 2e-7;
+
+/// How `name` is imported: at the ε_in it declares, but for the one file
+/// that states itself less exactly than that.
+fn options(name: &str) -> ImportOptions {
+    ImportOptions {
+        eps_in: (name == CUSTOM_SHAFT).then_some(CUSTOM_SHAFT_EPS_IN),
+    }
+}
 
 /// What a second round trip of a file's export through this project's own
 /// writer and reader does to it.
@@ -257,7 +271,7 @@ fn oracle(name: &str) -> Oracle {
 }
 
 fn solid(name: &str) -> (topo::Body<f64>, f64) {
-    match import_step(wild(name), &ImportOptions::default(), Tol::witness()) {
+    match import_step(wild(name), &options(name), Tol::witness()) {
         Ok(StepImport::Solid { body, eps_in, .. }) => (body.into_body(), eps_in),
         Ok(StepImport::Wireframe { .. }) => panic!("{name}: a solid was expected"),
         Err(e) => panic!("{name}: {e_at}", e_at = e.render()),
@@ -653,23 +667,23 @@ fn wild_bodies_are_a_fixed_point_of_our_own_dialect() {
         }
     }
 }
-/// `text` read back and written out again.
+/// `text`, our own export of `name`, read back and written out again.
 fn round_trip(name: &str, text: &str) -> String {
     let Ok(StepImport::Solid { body, .. }) =
         import_step(text, &ImportOptions::default(), Tol::witness())
     else {
         panic!("{name}: every re-import must be a solid");
     };
+    exported(name, &body.into_body())
+}
+
+/// `body`, the import of `name`, written out.
+fn exported(name: &str, body: &topo::Body<f64>) -> String {
     let options = step_export::StepOptions {
         product_name: name.to_owned(),
         ..step_export::StepOptions::default()
     };
-    step_export::step_string(
-        &crate::common::at_rest(&body.into_body()),
-        &options,
-        Tol::witness(),
-    )
-    .unwrap()
+    step_export::step_string(&crate::common::at_rest(body), &options, Tol::witness()).unwrap()
 }
 
 /// **A file whose export never settles stays within its band**
@@ -686,7 +700,7 @@ fn an_export_that_never_settles_stays_within_its_band() {
         .iter()
         .filter(|(_, settles)| matches!(settles, WithinTheBand))
     {
-        let mut last = round_trip(name, &wild(name));
+        let mut last = exported(name, &solid(name).0);
         let origin = printed_points(&last);
         for k in 1..=DRIFT_TRIPS {
             let text = round_trip(name, &last);
@@ -707,6 +721,54 @@ fn an_export_that_never_settles_stays_within_its_band() {
             last = text;
         }
     }
+}
+
+/// **A file less exact than it declares is refused with how far off it is
+/// and an ε_in that reads it**: the custom shaft at its own 1e-8 m, and at
+/// the very number the refusal names it is a solid; every other row of this
+/// file reads it there. Red if the refusal names what is proved of the first
+/// edge, or the first edge's own bound: the file refuses at both.
+#[test]
+fn a_file_less_exact_than_it_declares_names_the_uncertainty_that_reads_it() {
+    if !wild_scale_gate("a_file_less_exact_than_it_declares_names_the_uncertainty_that_reads_it") {
+        return;
+    }
+    let read = |eps_in| {
+        import_step(
+            wild(CUSTOM_SHAFT),
+            &ImportOptions { eps_in },
+            Tol::witness(),
+        )
+    };
+    let refused = read(None).map(|_| ()).unwrap_err();
+    let StepImportError::Interpretation {
+        refusal: step_import::InterpretationRefusal::EvidenceMiss { miss, .. },
+        ..
+    } = &refused
+    else {
+        panic!("a miss past the band: {}", refused.render());
+    };
+    // Measured apart from this reader, on the file's own digits: its eight
+    // hole edges stand 1.07e-7 to 1.58e-7 m off their cylinders.
+    assert!(
+        (1.07e-7..2e-7).contains(miss),
+        "how far off it is: {miss:e}"
+    );
+    let text = refused.render();
+    assert!(text.contains("miss each other by at least "), "{text}");
+    let (_, named) = text
+        .split_once("import with ε_in ≥ ")
+        .expect("a value named");
+    let named: f64 = named.split_once(" m").unwrap().0.parse().unwrap();
+    assert!(named == CUSTOM_SHAFT_EPS_IN, "{text}");
+    assert!(
+        matches!(read(Some(named)), Ok(StepImport::Solid { eps_in, .. }) if eps_in == named),
+        "it imports at the ε_in named"
+    );
+    assert!(
+        read(Some(*miss)).is_err(),
+        "what is proved of the first edge alone does not read the file"
+    );
 }
 
 /// How many round trips a file that never settles is held to its band over:

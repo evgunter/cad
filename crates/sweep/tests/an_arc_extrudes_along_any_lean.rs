@@ -625,7 +625,7 @@ fn an_upright_vector_keeps_the_depths_walls_bit_for_bit() {
                     .collect();
                 walls
             };
-            let depth = read(Extrusion::Distance { depth: 1.3, side });
+            let depth = read(Extrusion::straight(1.3, side));
             let vector = read(Extrusion::Vector(Vec3::new(0.0, 0.0, rise)));
             assert!(!depth.is_empty());
             assert_eq!(depth, vector, "{name}, {side:?}");

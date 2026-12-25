@@ -102,7 +102,9 @@ impl<T: Decide> SplineArc<T> {
     /// `up`**, on `row`: every piece's net, which holds the piece, decided
     /// so. A net's two ends are points of the arc, so one of them not
     /// decided short answers `false`, as does a piece still unread at the
-    /// depth or the budget, or a net with no point to read.
+    /// depth or the budget, or a net with no point to read. `false` is no
+    /// refusal and claims nothing: the arc may run there. So which of them
+    /// it was is not said.
     pub(crate) fn short_of_as<N: geom_core::decision::Names>(
         &self,
         row: N,
@@ -271,6 +273,98 @@ mod tests {
     fn at(t: f64) -> (f64, f64) {
         let p = wave().eval(t);
         (p.x, p.y)
+    }
+
+    /// The arc of a polyline through `points`, a knot span an edge.
+    fn polyline<T: Decide>(points: &[(f64, f64)]) -> SplineArc<T> {
+        let n = points.len();
+        let last = (n - 1) as f64;
+        let mut knots = vec![0.0];
+        knots.extend((0..n).map(|i| i as f64 / last));
+        knots.push(1.0);
+        let curve = geom::NurbsCurve3::new(
+            geom_core::spline::KnotVector::clamped(knots, 1).unwrap(),
+            points.iter().map(|&(x, y)| Point3::new(x, y, Z)).collect(),
+            vec![1.0; n],
+        )
+        .unwrap();
+        let f = T::from_f64;
+        SplineArc::new(&Arc::new(curve.fixture_at(f)), (f(0.0), f(1.0))).expect("a forward span")
+    }
+
+    /// **An arc of more spans than a walk's budget is read as any other**: a
+    /// half circle of 6,000 chords, a point off it and one on it placed, a
+    /// ray's one crossing counted, and a height over it read as past it. The
+    /// spans are the walks' input, which their budget does not count
+    /// ([`geom_core::bisect::Budget::past`]).
+    fn an_arc_of_many_spans_is_read<T: Decide>(lane: &str) {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let points: Vec<(f64, f64)> = (0..=6_000)
+            .map(|i| (core::f64::consts::PI * f64::from(i) / 6_000.0).sin_cos())
+            .map(|(y, x)| (x, y))
+            .collect();
+        assert!(points.len() > geom_core::bisect::PIECE_BUDGET);
+        let k = polyline::<T>(&points);
+        let f = T::from_f64;
+        let at = |x: f64, y: f64| Point3::new(f(x), f(y), f(Z));
+        assert_eq!(
+            k.contact(at(0.1, 0.2), ROWS, band),
+            Ok(ArcHit::Off),
+            "{lane}"
+        );
+        assert_eq!(
+            k.contact(at(40.0, 9.0), ROWS, band),
+            Ok(ArcHit::Off),
+            "{lane}"
+        );
+        // The chord's middle: the last span but a tenth of them.
+        let ((x0, y0), (x1, y1)) = (points[5_400], points[5_401]);
+        let on = k.contact(at((x0 + x1) / 2.0, (y0 + y1) / 2.0), ROWS, band);
+        assert!(matches!(on, Ok(ArcHit::On(_))), "{lane}: {on:?}");
+        let (d, side) = (
+            Vec3::new(f(0.6), f(0.8), f(0.0)),
+            Vec3::new(f(-0.8), f(0.6), f(0.0)),
+        );
+        assert_eq!(k.crossings(at(0.1, 0.2), d, side, band), Some(1), "{lane}");
+        let up = Vec3::new(f(0.0), f(1.0), f(0.0));
+        assert!(
+            k.short_of_as(ROWS.clear(), at(0.0, 1.1), up, band),
+            "{lane}"
+        );
+        assert!(
+            !k.short_of_as(ROWS.clear(), at(0.0, 0.9), up, band),
+            "{lane}"
+        );
+    }
+
+    #[test]
+    fn an_arc_of_many_spans_is_read_at_f64() {
+        an_arc_of_many_spans_is_read::<f64>("f64");
+    }
+
+    #[test]
+    fn an_arc_of_many_spans_is_read_at_interval() {
+        an_arc_of_many_spans_is_read::<Interval>("interval");
+    }
+
+    /// **The halving still ends**: an arc run to and fro over one segment a
+    /// thousand times, ten times the band's top from the point and over a
+    /// third of the segment, where no halving cuts it. Every span has to be
+    /// halved some way before it clears, more pieces in all than the budget,
+    /// so the walk refuses by its limit; the same arc run ten times is read
+    /// off.
+    #[test]
+    fn an_arc_whose_halving_outruns_the_budget_refuses() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let fro = |spans: u32| -> Vec<(f64, f64)> {
+            (0..=spans)
+                .map(|i| (if i % 2 == 0 { -0.1 } else { 0.2 }, 10.0 * band.escalate()))
+                .collect()
+        };
+        let q = Point3::new(0.0, 0.0, Z);
+        let read = |spans| polyline::<f64>(&fro(spans)).contact(q, ROWS, band);
+        assert_eq!(read(10), Ok(ArcHit::Off));
+        assert_eq!(read(1_000), Err(crate::pieced_arc::ArcRefusal::Unsettled));
     }
 
     /// **[`SplineArc::short_of_as`] reads the highest point of the arc, not

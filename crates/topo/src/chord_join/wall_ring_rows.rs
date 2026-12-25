@@ -980,7 +980,7 @@ fn a_carried_ellipse_chord_starts_at_its_nodes_span_end() {
         point: ellipse.eval(t),
         normal: Vec3::new(t.cos(), t.sin(), 0.0),
         lines: [ellipse.deriv(t).normalize(), Vec3::unit_z()],
-        above: geom_brep::PairSide::First,
+        above: Some(geom_brep::PairSide::First),
     };
     let nodes = vec![node_at(span.0), node_at(span.1)];
     let end = |node, sense| {

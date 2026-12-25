@@ -363,15 +363,16 @@ fn finite_or_nan(value: f64) -> f64 {
 /// nappe: non-apex corners with `v` of both signs are no triangle of one
 /// nappe, and certify nothing (`+∞`). An input that is not finite, or
 /// slants whose product is past `f64`'s range, answers NaN.
-pub fn cert_cone(half_angle: f64, uv: [[f64; 2]; 3], pole: [bool; 3]) -> f64 {
-    if !all_finite(uv.iter().flatten().copied().chain([half_angle])) {
+pub fn cert_cone(slope: geom::ConeSlope<f64>, uv: [[f64; 2]; 3], pole: [bool; 3]) -> f64 {
+    if !all_finite(uv.iter().flatten().copied()) {
         return f64::NAN;
     }
     let off = |i: usize| !pole[i];
     if (0..3).any(|i| off(i) && uv[i][1] > 0.0) && (0..3).any(|i| off(i) && uv[i][1] < 0.0) {
         return f64::INFINITY;
     }
-    let k = geom_core::Real::sin(half_angle) * geom_core::Real::cos(half_angle);
+    let (sin, cos) = slope.sin_cos();
+    let k = sin * cos;
     // Slants off the apex; an apex corner's is zero.
     let v = [0, 1, 2].map(|i| if off(i) { uv[i][1].abs() } else { 0.0 });
     let mut bound: f64 = 0.0;
@@ -631,6 +632,11 @@ impl FaceVerdict {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
+
+    /// The slope of the half-angle `alpha`.
+    fn slope(alpha: f64) -> geom::ConeSlope<f64> {
+        geom::ConeSlope::fixture_half_angle(alpha)
+    }
 
     /// **The verdict's edges** ([`verdict`]): δ itself certifies, the
     /// next bound up is exceeded at every magnitude of δ, and NaN and
@@ -1171,7 +1177,7 @@ mod tests {
                     corner[1] = -corner[1];
                 }
             }
-            let cert = cert_cone(alpha, uv, pole);
+            let cert = cert_cone(slope(alpha), uv, pole);
             let dev = cone_sampled(alpha, uv, 24);
             assert!(
                 dev <= cert * (1.0 + 1e-9) + 1e-13 * big,
@@ -1227,7 +1233,7 @@ mod tests {
                     );
                     // The apex in the third slot adds two rulings.
                     let uv = [[0.2, va], [0.2 + du, vb], [1.0, 0.0]];
-                    let fan = cert_cone(alpha, uv, [false, false, true]);
+                    let fan = cert_cone(slope(alpha), uv, [false, false, true]);
                     assert!(
                         (fan - sag).abs() <= 1e-12 * vb,
                         "with the apex its third corner the triangle certifies at {fan:e}, \
@@ -1237,7 +1243,7 @@ mod tests {
             }
         }
         let (alpha, uv) = (0.4_f64, [[0.0, 1.0], [2.2, 0.5], [4.3, 2.0]]);
-        let cert = cert_cone(alpha, uv, [false; 3]);
+        let cert = cert_cone(slope(alpha), uv, [false; 3]);
         // Where the triangle's plane meets the axis, by its own linear
         // solve: the barycentric point whose `x` and `y` vanish.
         let c = uv.map(|[u, v]| cone_point(alpha, u, v));
@@ -1387,7 +1393,7 @@ mod tests {
             ),
         ];
         for (alpha, uv, exact) in pinned {
-            let cert = cert_cone(alpha, uv, [false; 3]);
+            let cert = cert_cone(slope(alpha), uv, [false; 3]);
             assert!(
                 ((cert - exact) / exact).abs() <= 1e-12,
                 "α {alpha} uv {uv:?}: {cert:e} against the 300-bit value {exact:e}"
@@ -1424,7 +1430,7 @@ mod tests {
                     corner[1] = -corner[1];
                 }
             }
-            let cert = cert_cone(alpha, uv, [false; 3]);
+            let cert = cert_cone(slope(alpha), uv, [false; 3]);
             let found = cone_deviation_by_geometry(alpha, uv);
             assert!(
                 (cert - found).abs() <= 1e-9 * found,
@@ -1450,7 +1456,7 @@ mod tests {
     /// answer for all five** ([`all_finite`]), which the verdict reads as
     /// exceeded and a face's worst bound keeps ([`worse`]). A NaN or an
     /// infinity in any corner, an apex corner's unread azimuth included,
-    /// in the cone's half-angle, the torus's and spindle's radii, the
+    /// in the torus's and spindle's radii, the
     /// cylinder's and sphere's anchor, axis and radius. And what is past
     /// `f64`'s range on the way: the cone's slant product, a zero axis,
     /// and two points whose difference overflows.
@@ -1468,8 +1474,6 @@ mod tests {
             (0.5, [[0.3, inf], [0.0, 1.0], [0.1, 1.0]], off),
             (0.5, [[0.0, inf], [0.0, 1.0], [0.1, 1.0]], off),
             (0.5, [[0.0, inf], [0.2, inf], [0.1, inf]], off),
-            (nan, [[0.0, 1.0], [0.2, 1.0], [0.1, 0.5]], off),
-            (inf, [[0.0, 1.0], [0.2, 1.0], [0.1, 0.5]], off),
             (0.5, [[0.0, 1e200], [0.2, 1e200], [0.1, 1e200]], off),
             // A slant product past the range under a small `sin α·cos α`.
             (0.05, [[0.0, 1.4e154], [0.2, 1.4e154], [0.1, 1.4e154]], off),
@@ -1490,7 +1494,7 @@ mod tests {
         };
         for (alpha, uv, pole) in cases {
             poisoned(
-                cert_cone(alpha, uv, pole),
+                cert_cone(slope(alpha), uv, pole),
                 &format!("cone, α {alpha} uv {uv:?} apex {pole:?}"),
             );
         }
@@ -1958,23 +1962,30 @@ mod tests {
             );
         }
         let across = [[0.0, 1.0], [0.3, -1.0], [0.1, 0.5]];
-        assert_eq!(cert_cone(0.5, across, [false; 3]), f64::INFINITY);
-        assert!(cert_cone(0.5, across, [false, true, false]).is_finite());
-        assert!(cert_cone(0.5, [[0.0, 1.0], [f64::NAN, 1.0], [0.1, 0.5]], [false; 3]).is_nan());
+        assert_eq!(cert_cone(slope(0.5), across, [false; 3]), f64::INFINITY);
+        assert!(cert_cone(slope(0.5), across, [false, true, false]).is_finite());
         assert!(
             cert_cone(
-                0.5,
+                slope(0.5),
+                [[0.0, 1.0], [f64::NAN, 1.0], [0.1, 0.5]],
+                [false; 3]
+            )
+            .is_nan()
+        );
+        assert!(
+            cert_cone(
+                slope(0.5),
                 [[0.0, 1.0], [0.1, f64::NAN], [0.1, 0.5]],
                 [false, true, false]
             )
             .is_nan()
         );
         assert_eq!(
-            cert_cone(0.5, [[1.0, 0.2], [1.0, 3.0], [1.0, 1.0]], [false; 3]),
+            cert_cone(slope(0.5), [[1.0, 0.2], [1.0, 3.0], [1.0, 1.0]], [false; 3]),
             0.0
         );
         assert_eq!(
-            cert_cone(0.5, [[1.0, 0.0], [2.0, 0.0], [3.0, 0.0]], [true; 3]),
+            cert_cone(slope(0.5), [[1.0, 0.0], [2.0, 0.0], [3.0, 0.0]], [true; 3]),
             0.0
         );
     }

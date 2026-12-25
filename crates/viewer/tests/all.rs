@@ -163,12 +163,16 @@ mod keyboard_menu;
 mod landing_gathers;
 #[path = "lands_unplaced.rs"]
 mod lands_unplaced;
+#[path = "leaning_extrude.rs"]
+mod leaning_extrude;
 #[path = "leaving.rs"]
 mod leaving;
 #[path = "leaving_review.rs"]
 mod leaving_review;
 #[path = "lists_keep_their_entries.rs"]
 mod lists_keep_their_entries;
+#[path = "loft_match_places.rs"]
+mod loft_match_places;
 #[path = "mate_door_and_badge.rs"]
 mod mate_door_and_badge;
 #[path = "mate_kinds.rs"]
@@ -185,6 +189,8 @@ mod named_source;
 mod narrow_window;
 #[path = "one_mate.rs"]
 mod one_mate;
+#[path = "pattern_of_a_pattern.rs"]
+mod pattern_of_a_pattern;
 #[path = "placement_editor.rs"]
 mod placement_editor;
 #[path = "range_reading.rs"]
@@ -236,6 +242,8 @@ mod one_reader_review;
 mod open_on_selection;
 #[path = "open_on_selection_review.rs"]
 mod open_on_selection_review;
+#[path = "open_steps.rs"]
+mod open_steps;
 #[path = "outline_held.rs"]
 mod outline_held;
 #[path = "panel_display.rs"]
@@ -294,6 +302,8 @@ mod requirement_broken_review;
 mod review_10080;
 #[path = "review_10160_viewer.rs"]
 mod review_10160_viewer;
+#[path = "review_11044.rs"]
+mod review_11044;
 #[path = "review_6302.rs"]
 mod review_6302;
 #[path = "review_9792.rs"]
@@ -362,6 +372,8 @@ mod story_authoring;
 mod story_parametric;
 #[path = "subtract_tool_seat.rs"]
 mod subtract_tool_seat;
+#[path = "sweep_authoring.rs"]
+mod sweep_authoring;
 #[path = "takeovers.rs"]
 mod takeovers;
 #[path = "theme.rs"]

@@ -688,7 +688,7 @@ mod tests {
     /// the four that say so are the four whose charts are ruled in `v`.
     #[test]
     fn a_developable_walls_normal_is_one_along_its_rulings() {
-        use crate::{HalfAngle, Radius, SurfaceKind};
+        use crate::{ConeSlope, Radius, SurfaceKind};
         let frame = Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
         let tol = Tol::witness();
         let ruled = [
@@ -703,7 +703,7 @@ mod tests {
             },
             Surface::Cone {
                 frame,
-                half_angle: HalfAngle::fixture(0.4),
+                slope: ConeSlope::fixture(0.4),
             },
         ];
         for s in &ruled {

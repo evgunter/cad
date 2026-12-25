@@ -230,17 +230,9 @@ fn and_proven<T: Real>(cover: FaceCovered<T>, constraint: Option<Cover<T>>) -> F
     reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a cover's constraint: spliced where it reads, superseded where it narrows nothing"
 )]
 fn constraint<X, E>(read: impl FnOnce() -> Result<X, E>) -> Option<X> {
-    let (read, log) = geom_core::k_stats::detached(read);
-    match read {
-        Ok(x) => {
-            geom_core::k_stats::splice(log);
-            Some(x)
-        }
-        Err(_) => {
-            geom_core::k_stats::splice_superseded(log);
-            None
-        }
-    }
+    geom_core::k_stats::sealed(read)
+        .splice_where(Result::is_ok)
+        .ok()
 }
 
 /// **The nearest a face stands from `site`**: a lower bound on the
@@ -544,7 +536,7 @@ fn face_cover_in<T: geom_brep::ScalarLanes>(
                 .and_then(|h| Cover::wall(frame, radius.get(), h));
             and_proven(base, wall)
         }
-        Surface::Cone { frame, half_angle } => {
+        Surface::Cone { frame, slope } => {
             let apex = if lifts && bounded && !cone_hull_may_miss_apex(body, face, surface, band) {
                 Apex::Off
             } else {
@@ -554,7 +546,7 @@ fn face_cover_in<T: geom_brep::ScalarLanes>(
             let frustum = hull
                 .as_ref()
                 .ok()
-                .and_then(|h| Cover::cone(frame, half_angle.get(), h));
+                .and_then(|h| Cover::cone(frame, *slope, h));
             and_proven(hull, frustum)
         }
         Surface::Sphere { .. } | Surface::Torus { .. } | Surface::Spindle { .. } => {
@@ -1880,14 +1872,11 @@ impl<T: SpanLocate> TurnWindow<T> {
 }
 
 impl<T: Real> TurnWindow<T> {
-    /// The whole turn off the stored `lines` ([`turn_window`]).
+    /// The whole turn off the stored `lines` ([`turn_window`]). Where it
+    /// starts is a place: a window a turn wide holds every angle from any.
     fn whole(lines: &[f64]) -> Self {
         let (lo, hi) = turn_window(lines);
-        // from_f64: owed(bounds-re-enter-t-through-from-computed-with-no-row) — a bound:
-        //   TurnWindow::whole's turn: its low end the middle of the widest gap between the face's
-        //   stored lines (turn_window), its high end a turn and an ulp past it; a window a turn wide
-        //   holds every angle whatever its start, so the turn is a superset at every valuation
-        Self::Whole(ParamWindow::new(T::from_f64(lo), T::from_f64(hi)))
+        Self::Whole(ParamWindow::new(T::from_place(lo), T::from_place(hi)))
     }
 }
 
@@ -2252,6 +2241,7 @@ pub(crate) fn chart_boundary<T: Decide>(
 /// How many equal pieces [`chart_boundary`] cuts a step into
 /// ([`piece_cut`]), to read where along the locus each crosses it, and
 /// [`StepRead::spanned`] an image it reads by its boxes.
+// work-bound: unspendable — every piece is read, and how loose the reading is turns on how many
 const PIECES: u32 = 16;
 
 /// **A periodic face's chart window** ([`periodic_chart_window`]) on
@@ -2446,6 +2436,41 @@ pub(crate) fn face_ends<T: Decide + geom_brep::ScalarLanes>(
     }
 }
 
+/// **What the interior-loop guard reads of `face` against another implicit
+/// face** ([`geom_brep::ImplicitFace`]), `cover` its cover: where it ends
+/// ([`face_ends`]), and the rectangle of its surface's chart that holds it,
+/// its angles by its chart window where it has one and otherwise a whole
+/// turn. A sphere's window that reaches a pole holds the face only with its
+/// cap outset, so there too the turn is whole. `None` on a plane, and where
+/// [`face_ends`] is.
+pub(crate) fn implicit_face<T: Decide + geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    cover: &FaceCovered<T>,
+    band: Band,
+) -> Option<geom_brep::ImplicitFace<T>> {
+    use geom_brep::{FaceChart, FaceEnds, ImplicitFace};
+    let ends = face_ends(body, face, cover, band)?;
+    let chart = match ends {
+        FaceEnds::Plane(_) => return None,
+        FaceEnds::Ring { holds, .. } => FaceChart {
+            turn: holds.turn,
+            along: holds.tube,
+        },
+        FaceEnds::Axial(along) => {
+            let turn = bounded_chart_window(body, face, band_allowance(band))
+                .filter(|window| !window.poles.contains(&true))
+                .and_then(|window| window.u)
+                .map_or((T::zero(), T::tau()), |u| {
+                    let window = u.turn.window();
+                    (window.lo, window.hi)
+                });
+            FaceChart { turn, along }
+        }
+    };
+    Some(ImplicitFace { ends, chart })
+}
+
 /// **The periodic chart window, folded** over a face's loops
 /// ([`LoopRead`], `None` one that has no chart image) and finished on
 /// `channels` at `allowance` — see [`PeriodicChartWindow`]. It reads the loops' stored lift and decides
@@ -2595,16 +2620,16 @@ pub(crate) fn holds_points<T: Decide>(cover: &Cover<T>, points: &[Point3<T>], ba
         let scale = (p - Point3::origin()).norm() + far;
         // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         let near = geom_core::running::distance_toward_zero(near, scale);
-        let (read, log) = geom_core::k_stats::detached(|| {
+        let read = geom_core::k_stats::sealed(|| {
             geom_core::k_stats::decide_reported(
                 CoverRead::HoldsPoint,
                 geom_core::Margin::of(near),
                 band,
             )
-        });
+        })
         // This verdict is the answer's only record: a splice that dropped
         // it would let two runs answer differently unseen.
-        geom_core::k_stats::splice_superseded(log);
+        .superseded();
         !matches!(
             read,
             Ok(geom_core::Decided {
@@ -3104,12 +3129,10 @@ mod chart_window_slack_rows {
     /// (a parallel run in `u`, a meridian run in `v`), and its channels:
     /// every number `at(value, tangent)`.
     fn wall<T: Real>(at: impl Fn(f64, f64) -> T) -> (WindowLoop<T>, ChartChannels<T>) {
-        // Each channel swings a little, so no amplitude is the zero whose
-        // root has no tangent.
         let free = |c: T, l: T| Channel::Free {
             c,
-            a: at(0.05, 0.3),
-            b: at(0.02, -0.1),
+            a: T::zero(),
+            b: T::zero(),
             l,
         };
         let parallel = Pcurve::Harmonic {
@@ -3211,7 +3234,7 @@ mod chart_window_slack_rows {
                     ends: None,
                 };
                 let w = window
-                    .finish(channels, RowAllowance::measured(at(envelope)))
+                    .finish(channels, RowAllowance::measured(envelope))
                     .expect("inside the guard");
                 assert!(w.v.is_none(), "{}: a cylinder reads no v", $lane);
                 let u = w.u.expect("a cylinder reads its u").turn.window();

@@ -57,26 +57,42 @@
 //! a span because its foot does — reads a certificate instead
 //! ([`Curve3::clear_of`]).
 //!
-//! **A foot has no bare parameter.** The point's parameter is read only
-//! where something certifies it: [`OnCarrier::On`] (the gap, lengthened
-//! by the foot's reach, in the band's zero) or [`Foot::nearest`] (the
-//! kind). [`Foot::seed`] is the parameter as found, for a further search,
-//! and certifies nothing. `On` certifies the point up to the band's zero
-//! for every candidate the foot's admission holds: the carrier passes
-//! within the zero of it at each. It certifies the branch too only where
-//! the carrier's branches are decided apart. A carrier that comes within
-//! the zero of itself near the point (a hairpin narrower than the zero)
-//! reads `On` on either branch, so a reader of the branch's own geometry
-//! (a tangent) rests on the carrier's branches being apart, not on `On`.
-//! No reader rests on which of two candidate feet was kept, and their
-//! comparison is a heuristic's, decided outside the log
-//! (`FootRead::Nearer`).
+//! **A foot has no bare parameter.** The point's parameter is read only where
+//! something certifies it: [`OnCarrier::On`] (the gap, lengthened by the
+//! foot's reach, in the band's zero, or the exact distance to the nearest
+//! point) or [`Foot::nearest`] (the kind). [`Foot::seed`] is the parameter as
+//! found, for a further search, and certifies nothing. `On` certifies the
+//! point up to the band's zero for every candidate the foot's admission
+//! holds: the carrier passes within the zero of it at each. It certifies the
+//! branch too only where the carrier's branches are decided apart. A carrier
+//! that comes within the zero of itself near the point (a hairpin narrower
+//! than the zero) reads `On` on either branch, so a reader of the branch's
+//! own geometry (a tangent) rests on the carrier's branches being apart, not
+//! on `On`. Which of two candidate feet was kept is compared outside the log
+//! (`FootRead::Nearer`, ledger row F32). *Not yet* true of every member of a
+//! box: the kept foot's parameter and reach say nothing of the other branch,
+//! where a member may have its own
+//! (`work/boxfinish/a-tie-between-two-feet-hands-on-one-branchs-parameter-with-a-reach-that-misses-the-other.md`).
 //!
 //! **On the carrier** is decided on the foot's gap, zero in the band
-//! (`CarrierRead::Gap`). **Off the carrier** is decided only on a lower
-//! bound on the point's distance from the whole carrier, past the band
-//! (`CarrierRead::Clear`), so a poor foot can cost an escalation but
-//! never a wrong `Off`. The lower bound, per kind:
+//! (`CarrierRead::Gap`), for every candidate the foot's check admits, and
+//! undecided where the nearest and the farthest do not agree.
+//!
+//! A line's and a circle's foot is the nearest point ([`Foot::nearest`]) and
+//! has no other candidate, so at a point scalar its gap is one number. On
+//! these two kinds the exact distance is read too, over a box where the gap
+//! is undecided and its enclosure reaches the zero
+//! ([`geom_core::Indeterminate::encloses_a_zero`]): the two are one number at
+//! every member, and either can be the one that is shown zero (a circle's
+//! foot goes through its angle and back, its distance through a root). A gap
+//! that is decided, that lies in the band at a point scalar, or that is no
+//! number leaves the distance no parameter to answer at (a seed many turns
+//! away names a point its own rounding off).
+//!
+//! **Off the carrier** is decided only on a lower bound on the point's
+//! distance from the whole carrier, past the band (`CarrierRead::Clear`), so
+//! a poor foot can cost an escalation but never a wrong `Off`. The lower
+//! bound, per kind:
 //!
 //! - a line and a circle: the exact distance;
 //! - an ellipse: `2|F|/(g + √(g² + 4|F|/s²))` in its plane, with the
@@ -90,8 +106,9 @@
 //!   short of the oval's side of the plane's trace;
 //! - a spline: the certified piece walk ([`geom_core::bisect`]) over the
 //!   whole domain. A piece is cleared when its middle point's distance
-//!   less its reach (its half-span times the carrier's greatest speed,
-//!   [`crate::carrier_speed`]) decides positive (`CarrierRead::PieceClear`).
+//!   less its reach (its half-span times the greatest speed over the
+//!   knot spans it meets, [`crate::carrier_speed`]) decides positive
+//!   (`CarrierRead::PieceClear`).
 //!   The point is off only where every piece clears, so the walk stops
 //!   at the first piece that does not clear with its reach within the
 //!   band (`CarrierRead::Piece`): no later piece can make it off. A
@@ -125,10 +142,10 @@ use crate::curves::one_foot::FootRead;
 use geom_core::bisect::{Budget, PIECE_BUDGET, Step, bisect_within};
 use geom_core::decision::Escalation;
 use geom_core::k_stats::{
-    Answer, Answered, AttemptEnd, Ended, Pick, Says, Unanswered, Value, Wanting, answered, choose,
-    decide_reported, one_sided, prove_one_sided, read_in_turn_with, straddle,
+    Answer, Answered, AttemptEnd, Ended, Pick, Says, Unanswered, Value, Wanting, answered,
+    decide_reported, one_sided, prove_one_sided, read_in_turn_with, steer, straddle,
 };
-use geom_core::solved::decide_lengthened;
+use geom_core::solved::{Reach, decide_lengthened};
 use geom_core::spline::SpanLocate as _;
 use geom_core::{
     Band, Decide, Decided, Indeterminate, Margin, MarginDiag, Point3, Real, Sign, SupSpeed,
@@ -200,23 +217,24 @@ pub struct Foot<'c, T: Real> {
 /// certify nothing. The parameter is not handed out: a caller has it only
 /// inside a reading ([`Self::read_by`]), whose answer is then what it
 /// stores. The foot as an answer is [`Curve3::settle_foot`]'s, another type.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug)]
+#[cfg_attr(any(test, feature = "test-support"), derive(PartialEq))]
 #[must_use = "a place decides nothing until it is read"]
 pub struct Sought<T> {
     t: T,
-    along: Option<f64>,
+    along: Option<Reach>,
 }
 
 impl<T: Copy> Sought<T> {
     /// The place `t`, `along` how far along, in metres, another candidate
     /// for it could lie, `None` where it has none.
-    pub const fn at(t: T, along: Option<f64>) -> Self {
+    pub const fn at(t: T, along: Option<Reach>) -> Self {
         Self { t, along }
     }
 
     /// `reading`'s answer at the place. The reading decides for every
     /// candidate within the reach, or says why it need not.
-    pub fn read_by<R>(self, reading: impl FnOnce(T, Option<f64>) -> R) -> R {
+    pub fn read_by<R>(self, reading: impl FnOnce(T, Option<Reach>) -> R) -> R {
         reading(self.t, self.along)
     }
 }
@@ -227,8 +245,9 @@ enum Held {
     /// The model: a closed form, or an end of the interval held at `T`.
     Model,
     /// The one admission ([`super::one_foot`]): every candidate its check admits
-    /// lies within this many metres along the carrier.
-    Admitted(f64),
+    /// lies within this reach along the carrier, `None` where it admits no
+    /// other.
+    Admitted(Option<Reach>),
     /// Nothing: the caller's seed, read at `T`, which no search admitted,
     /// with why where a search ran.
     Seed(Option<FootUnsettled>),
@@ -250,9 +269,8 @@ impl<'c, T: Decide> Foot<'c, T> {
     /// parameter. It is handed out without the reach an admitted foot
     /// carries, so no reader decides along on it (a reader that does
     /// reads [`OnCarrier::On`]'s `t` with its `reach`). Where two
-    /// candidates tie, which one is kept is a heuristic's choice
-    /// (`FootRead::Nearer`), and the two can lie on different branches of
-    /// a spline. The point's parameter is [`OnCarrier::On`]'s or
+    /// candidates tie, either may be kept (`FootRead::Nearer`), and the two
+    /// can lie on different branches of a spline. The point's parameter is [`OnCarrier::On`]'s or
     /// [`Self::nearest`]'s. A closed carrier's is not reduced to any
     /// branch.
     pub fn seed(&self) -> T {
@@ -269,11 +287,12 @@ impl<'c, T: Decide> Foot<'c, T> {
     }
 
     /// **Of two feet of one point on one carrier, the one whose gap is
-    /// decided smaller**, `self` at a tie: the heuristic's choice between
-    /// sound places that the foot's own search makes (ledger row F32), for
-    /// a reader holding feet found over several intervals (`geom-brep`'s
-    /// site reading over its tube pieces). No reader rests on which is
-    /// kept: the kept foot is read as any foot is ([`Self::on_carrier`]).
+    /// decided smaller**, `self` at a tie: the choice that the foot's own
+    /// search makes (ledger row F32), for a reader holding feet found over
+    /// several intervals (`geom-brep`'s site reading over its tube pieces).
+    /// *Not yet* true of every member of a box that ties: the kept foot's
+    /// place and reach miss the other's
+    /// (`work/boxfinish/a-tie-between-two-feet-hands-on-one-branchs-parameter-with-a-reach-that-misses-the-other.md`).
     #[must_use]
     pub fn least(self, other: Self) -> Self {
         if smaller(other.gap, self.gap) {
@@ -295,22 +314,24 @@ impl<'c, T: Decide> Foot<'c, T> {
         }
     }
 
-    /// `|q − C(t)|`, an upper bound on the point's distance from the
-    /// carrier, whether or not a foot was found there, since it is the
-    /// distance to one point of it: what [`Self::on_carrier`] decides `On`
-    /// on. It is no lower bound even at an admitted foot, which can be a far
-    /// branch's: a reader that asks whether the point is farther than some
-    /// length asks the whole carrier ([`Curve3::clear_by_or`]).
+    /// `|q − C(t)|`, an upper bound on the point's distance from the carrier,
+    /// whether or not a foot was found there, since it is the distance to one
+    /// point of it: what [`Self::on_carrier`] reads first, and decides `On`
+    /// on but where the exact distance does. It is no lower bound even at an
+    /// admitted foot, which can be a far branch's: a reader that asks whether
+    /// the point is farther than some length asks the whole carrier
+    /// ([`Curve3::clear_by_or`]).
     pub fn gap(&self) -> T {
         self.gap
     }
 
-    /// **Whether the point lies on the carrier** (module docs): on by the
-    /// gap at the foot, off by a lower bound on its distance from the
-    /// whole carrier. One question of the reader door
-    /// ([`geom_core::k_stats::read_in_turn_with`], `CarrierRead::On`):
-    /// the gap is read, then the bound where the gap is no answer, and
-    /// the record holds the answer ([`At`]) and neither reading.
+    /// **Whether the point lies on the carrier** (module docs): on by the gap
+    /// at the foot, or by the exact distance where the foot is the nearest
+    /// point and the gap over a box may be zero, off by a lower bound on its
+    /// distance from the whole carrier. One question of the reader door
+    /// ([`geom_core::k_stats::read_in_turn_with`], `CarrierRead::On`): the
+    /// gap is read, then the bound where the gap is no answer, and the record
+    /// holds the answer ([`At`]) and neither reading.
     ///
     /// # Errors
     ///
@@ -334,23 +355,23 @@ impl<'c, T: Decide> Foot<'c, T> {
     /// foot.
     fn placed(
         (carrier, q): (&'c Curve3<T>, Point3<T>),
-        found: impl FnOnce() -> Self,
+        found: impl Fn() -> Self,
         band: Band,
     ) -> Result<OnCarrier<T>, CarrierRefusal>
     where
         T: StoresFoot,
     {
         /// The two readings, in their order.
-        enum Reading<F> {
-            Gap(F),
+        enum Reading {
+            Gap,
             Bound,
         }
         let read = read_in_turn_with(
             CarrierRead::On,
-            [Reading::Gap(found), Reading::Bound],
-            |reading, _| {
+            [Reading::Gap, Reading::Bound],
+            |reading, earlier| {
                 let read = match reading {
-                    Reading::Gap(found) => {
+                    Reading::Gap => {
                         let foot = found();
                         foot.read_gap(band).map_err(|unread| {
                             let mut ended = unread.ended();
@@ -363,7 +384,19 @@ impl<'c, T: Decide> Foot<'c, T> {
                             ended
                         })
                     }
-                    Reading::Bound => carrier.read_bound(q, band).map_err(Unread::ended),
+                    // The gap says only whether it may be zero. The
+                    // parameter is found again, in closed form.
+                    Reading::Bound => carrier
+                        .read_bound(q, band)
+                        .or_else(|bound| {
+                            let nearest = || {
+                                let found_again = carrier.foot_is_nearest()
+                                    && earlier.any(|_, gap: &Unread| gap.may_be_zero());
+                                found_again.then(&found).and_then(|foot| foot.nearest())
+                            };
+                            bound.on_at(nearest)
+                        })
+                        .map_err(Unread::ended),
                 };
                 Ok::<_, core::convert::Infallible>(read)
             },
@@ -488,6 +521,32 @@ impl Unread {
         }
     }
 
+    /// Whether this is a gap left undecided over an enclosure that holds
+    /// distances in the band's zero ([`Indeterminate::encloses_a_zero`]).
+    /// A gap past the band, one read alone in it at a point scalar, and one
+    /// that is no number are not: the point at the foot's parameter is not
+    /// known to be anywhere within the zero. A gap read over a reach is an
+    /// enclosure at a point scalar too, but a foot with a nearest point
+    /// ([`Curve3::foot_is_nearest`]) has none.
+    fn may_be_zero(&self) -> bool {
+        matches!(self, Self::Reading(Err(CarrierEscalation::Gap(gap))) if gap.encloses_a_zero())
+    }
+
+    /// The bound's reading as `On` at `nearest`, the point's nearest
+    /// parameter where there is one to answer with: the bound is then the
+    /// distance to the point there, and decides it where it is zero.
+    fn on_at<T>(self, nearest: impl FnOnce() -> Option<T>) -> Attempt<T> {
+        match self {
+            Self::Reading(Ok(Decided {
+                sign: Sign::Zero,
+                margin,
+            })) => nearest()
+                .map(|t| Answered::with(At::On { restarted: false }, (t, margin, FootReach(None))))
+                .ok_or(self),
+            _ => Err(self),
+        }
+    }
+
     /// The gap's reading and then the bound's, as the one refusal: a walk
     /// that could not run, else the undecided gap, else the undecided
     /// bound.
@@ -510,7 +569,7 @@ type Attempt<T> = Result<Answered<At, (T, MarginDiag, FootReach)>, Unread>;
 /// where it has none ([`Held::reach`]). Its absence hides no choice: every
 /// use of the reach is a decided margin, on the record where it is taken.
 #[derive(Clone, Copy)]
-struct FootReach(Option<f64>);
+struct FootReach(Option<Reach>);
 
 impl Value for FootReach {}
 
@@ -521,9 +580,9 @@ impl Held {
     /// circle's axis, or a held end, which need not be the nearest point.
     /// The reach guards which parameter is handed on, not whether the foot
     /// is nearest.
-    fn reach(self) -> Option<f64> {
+    fn reach(self) -> Option<Reach> {
         match self {
-            Self::Admitted(reach) => Some(reach),
+            Self::Admitted(reach) => reach,
             Self::Model | Self::Seed(_) => None,
         }
     }
@@ -632,16 +691,17 @@ impl<T> FootParam<T> {
 }
 
 /// Where [`Foot::on_carrier`] places a point.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug)]
+#[cfg_attr(any(test, feature = "test-support"), derive(PartialEq))]
 pub enum OnCarrier<T> {
-    /// Within the band of the carrier at the foot `t`; `margin` is the
-    /// gap reading's.
+    /// Within the band of the carrier at the foot `t`.
     On {
-        /// The point's parameter: the foot's, certified by a gap in the
-        /// band's zero, and which foot's. A closed carrier's is not reduced
+        /// The point's parameter: the foot's, certified by a distance in
+        /// the band's zero, and which foot's. A closed carrier's is not reduced
         /// to any branch.
         t: FootParam<T>,
-        /// The gap reading's margin.
+        /// The margin of the reading that answered: the gap's, or the
+        /// exact distance's on a line and a circle.
         margin: MarginDiag,
         /// How far along the carrier, in metres, another candidate the
         /// foot's check admits could lie from `t`'s point: the
@@ -650,7 +710,7 @@ pub enum OnCarrier<T> {
         /// or a held end, one stated number with no other candidate. A
         /// reader that decides where `t` stands along decides for every
         /// one ([`geom_core::solved::decide_lengthened`]).
-        reach: Option<f64>,
+        reach: Option<Reach>,
     },
     /// Definitely past the band from the whole carrier.
     Off,
@@ -673,7 +733,9 @@ pub enum CarrierRefusal {
 /// How the band escalated a carrier reading ([`CarrierRefusal::Escalated`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum CarrierEscalation {
-    /// The point's gap at its foot fell in the band (`CarrierRead::Gap`).
+    /// The point's gap at its foot was not decided (`CarrierRead::Gap`): it
+    /// fell in the band, or the candidates the foot's check admits do not
+    /// agree on it, the margin then running from the nearest to the farthest.
     Gap(Indeterminate),
     /// Any other decision the answer rests on fell in the band's gap.
     InBand(Indeterminate),
@@ -815,7 +877,9 @@ pub struct PieceRead<T> {
 impl<T: Decide> Curve3<T> {
     /// **The point-against-span piece walk**: `(t0, t1)` halved depth
     /// first ([`geom_core::bisect`]), each piece read against `q` as
-    /// [`PieceRead`], with `hi` a bound on the carrier's speed. A point's
+    /// [`PieceRead`], with `hi` a bound on the carrier's speed; on a
+    /// clamped spline a piece's reach is read at the lesser of `hi` and
+    /// the bound over the knot spans it meets. A point's
     /// distance from an interval of a line or a circle is closed-form
     /// ([`Self::distance_within`]); the walk is for what that does not
     /// answer, a kind with no closed form or a question other than the
@@ -849,8 +913,14 @@ impl<T: Decide> Curve3<T> {
         most: usize,
         mut visit: impl FnMut(PieceRead<T>) -> PieceStep<R>,
     ) -> Result<Option<R>, geom_core::bisect::Exhausted> {
+        let spans = match self {
+            Curve3::Nurbs(n) => Some(n.speeds_by_span()),
+            _ => None,
+        };
         bisect_within([(t0, t1)], &mut Budget::new(most), |(a, b)| {
             let mid = crate::mid_param(a, b);
+            let own = spans.as_ref().and_then(|spans| spans.over((a, b)));
+            let hi = own.map_or(hi, |own| SupSpeed::new(hi.get().min(own)));
             let read = PieceRead {
                 span: (a, b),
                 mid,
@@ -870,7 +940,7 @@ impl<T: Decide> Curve3<T> {
     /// the whole carrier** (module docs): on a line and a circle, where
     /// it is found in closed form. The one list of those kinds, matched
     /// exhaustively so a new kind decides here ([`Self::closed_form`]).
-    fn foot_is_nearest(&self) -> bool {
+    pub fn foot_is_nearest(&self) -> bool {
         self.closed_form().is_some()
     }
 
@@ -1208,7 +1278,7 @@ impl<T: Decide> Curve3<T> {
             |found| matches!(found, Err(FootUnsettled::Refused(FlatSlope(Some(_))))),
         )?;
         Ok(match (found, hold) {
-            (Settled::Admitted { t, along }, _) => Sought::at(t, Some(along)),
+            (Settled::Admitted { t, along }, _) => Sought::at(t, along),
             // The interval's own end, one stated number.
             (Settled::End(HeldEnd::Lo), Some((lo, _))) => Sought::at(lo, None),
             (Settled::End(HeldEnd::Hi), Some((_, hi))) => Sought::at(hi, None),
@@ -1823,33 +1893,41 @@ fn circle_clearance<T: Decide>(c: &crate::Circle<T>, q: Point3<T>) -> T {
 /// the point's angle is undefined, every parameter of the circle being
 /// equally near. It is chosen, not solved, and certifies nothing
 /// (`Foot::nearest` is `None` there).
+///
+/// Whatever is chosen, the gap read there is the point's distance to every
+/// parameter, so what is decided on the gap is decided the same. The point
+/// reads on the carrier there only where the circle's radius is within
+/// the band, and any parameter then names the same point.
+///
+/// **At a dual the gap's rate is the distance's only where the point moves
+/// along the axis.** Across it the distance has no derivative there, and the
+/// rate read is that of the chosen parameter, another at another choice
+/// (`rows::at_a_dual_a_chosen_parameters_rate_across_the_axis_is_the_choices`).
+/// So a reader takes the gap's value and never its rate, as each reader of a
+/// foot's gap does: it decides on it.
 fn at_a_point<T: Decide>(t: T) -> T {
     match t.middle() {
-        Some(middle) if t.point_value().is_none() => {
-            // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — at_a_point: an
-            //   undefined angle's chosen parameter at an enclosure scalar, a place OnCarrier::On
-            //   hands on as its t
-            T::from_computed(middle)
-        }
+        Some(middle) if t.point_value().is_none() => T::from_place(middle),
         _ => t,
     }
 }
 
-/// Whether `a` is decided larger than `b` by more than the band's zero, a
-/// heuristic's choice as [`smaller`] is: two gaps within the zero are one
-/// distance, however they round.
+/// Whether `a` is decided larger than `b` by more than the band's zero, off
+/// the log as [`smaller`] is: two gaps within the zero are one distance,
+/// however they round.
 fn farther<T: Decide>(a: T, b: T, band: Band) -> bool {
-    choose(FootRead::Nearer, Margin::of(a - b).less(band.zero()), "F32") == Pick::Positive
+    steer(FootRead::Nearer, Margin::of(a - b).less(band.zero()), "F32") == Pick::Positive
 }
 
-/// Whether `a` is decided smaller than `b`: a heuristic's choice
-/// ([`geom_core::k_stats::choose`], ledger row F32). **At a tie the
-/// candidate already held is kept** (`a` is not smaller): sound because
-/// the pick can lie on another branch of a spline, and no reader rests on
-/// which, since a foot's parameter is read only where something
-/// certifies it ([`OnCarrier::On`], [`Foot::nearest`]).
+/// Whether `a` is decided smaller than `b`, off the log
+/// ([`geom_core::k_stats::steer`], ledger row F32). **At a tie the
+/// candidate already held is kept** (`a` is not smaller). The two can lie
+/// on two branches of a spline, and what a reader takes from the one kept
+/// ([`OnCarrier::On`]'s parameter and reach) is *not yet* true of a member
+/// that keeps the other
+/// (`work/boxfinish/a-tie-between-two-feet-hands-on-one-branchs-parameter-with-a-reach-that-misses-the-other.md`).
 fn smaller<T: Decide>(a: T, b: T) -> bool {
-    match choose(FootRead::Nearer, Margin::of(b - a), "F32") {
+    match steer(FootRead::Nearer, Margin::of(b - a), "F32") {
         Pick::Positive => true,
         Pick::Negative | Pick::Tie => false,
     }

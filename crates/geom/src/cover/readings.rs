@@ -137,8 +137,8 @@ impl<T: Real> Surface<T> {
                         .map(|(lo, hi)| lo.hull(hi).convex()),
                 )
             }
-            Surface::Cone { frame, half_angle } => {
-                let (sin, cos) = half_angle.sin_cos();
+            Surface::Cone { frame, slope } => {
+                let (sin, cos) = slope.sin_cos();
                 finite(ruled(frame, &|v| (v * cos, v * sin)))
             }
             Surface::Sphere { frame, radius } => {
@@ -435,16 +435,11 @@ impl<T: SpanLocate> Curve3<T> {
             // over the window where the window has one.
             (Curve3::Periodic(p), CoverSpan::Window(window)) => {
                 let whole = net(entity, p.whole_loop().control())?;
-                let view = window
-                    .lo
-                    .point_value()
-                    .zip(window.hi.point_value())
-                    .and_then(|span| p.clamped_view(span).ok());
-                match view {
-                    Some(view) => {
+                match p.clamped_view((window.lo, window.hi)) {
+                    Ok(view) => {
                         Ok(whole).meet(Curve3::Nurbs(std::sync::Arc::new(view)).cover_over(window))
                     }
-                    None => Ok(whole),
+                    Err(_) => Ok(whole),
                 }
             }
         }
@@ -532,7 +527,7 @@ fn piece_nets<T: SpanLocate>(
         let homogeneous: Vec<[T; 4]> = span
             .window()
             .map(|i| {
-                let (w, c) = (spline.weights()[i], spline.control()[i]);
+                let (w, c) = (spline.held_weights()[i], spline.control()[i]);
                 [c.x * w, c.y * w, c.z * w, w]
             })
             .collect();
@@ -564,6 +559,7 @@ fn piece_nets<T: SpanLocate>(
 /// for a window over the whole domain) can stand off it by the net's
 /// size: four pieces read a quadratic arc within a sixteenth of its
 /// window's net's standoff.
+// work-bound: unspendable — every piece is read, and how close the cover fits turns on how many
 pub const SPLINE_PIECES: u32 = 4;
 
 /// A control net's hull, where it bounds a region: every coordinate is

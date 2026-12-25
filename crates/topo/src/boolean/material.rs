@@ -927,6 +927,8 @@ impl Through {
         )?;
         for row in &mut n.discards {
             if row.operand == b {
+                // The row's region, and its stretches' own edges, are cells
+                // of the material's clone, where the region stands.
                 row.face = self.face(row.face);
                 for chain in &mut row.boundary_chains {
                     for e in chain {
@@ -1184,6 +1186,7 @@ mod tests {
                     .unwrap_or_default()
             },
             &|s| groups.get(&s).copied(),
+            geom_core::Band::linear(geom_core::Tol::witness()).expect("the witness band"),
         )
         .records;
         let (fused, _, through) = crate::boolean::nary::tool_material::<f64>(

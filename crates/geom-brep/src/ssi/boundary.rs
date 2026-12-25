@@ -71,9 +71,9 @@ use super::{ChartAxis, SsiError, TraceDecision};
 /// How finely a side's strip is cut along the side to bound its reach:
 /// at most `2^`this pieces (D9, a fixed rule).
 ///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
-/// a strip that holds at no cut this fine sends its side to a narrower
+/// A strip that holds at no cut this fine sends its side to a narrower
 /// rung, so the count picks the strip that the side is read by.
+// work-bound: construction — the side is read by a narrower rung's strip
 const STRIP_PIECES_LOG2: u32 = 6;
 use crate::nurbs_iso::{boundary_iso_u, boundary_iso_v};
 
@@ -95,6 +95,8 @@ geom_core::decisions! {
         Crossing,
         /// A point of a side is on the partner.
         OnPartner,
+        /// A box beside what two walls share holds the section only there.
+        ApartReach,
     }
 }
 
@@ -370,6 +372,7 @@ fn count_window() {
 /// How many pieces a side of a window is cut into where the partner's
 /// partial is read over it ([`Partner::partial`]): a fixed
 /// rule (D9).
+// work-bound: unspendable — every piece is read, and how wide the partial is turns on how many
 const CURVED_PARTIAL_PIECES: u32 = 8;
 
 /// **An implicit partner, as the pass reads it**: its
@@ -1321,14 +1324,14 @@ impl KnownRow {
 
 /// [`side_row`]'s row as its parts, for a reader that takes the net and
 /// the structure rather than a curve: the knot vector along the side,
-/// the row's control points, and its weights' value channel.
+/// the row's control points, and its weights as enclosures.
 pub(crate) fn side_row_parts<T: CertifiedBounds>(
     wall: &geom::NurbsSurface<T>,
     side: ChartSide,
 ) -> (
     geom_core::spline::KnotVector,
     Vec<geom_core::Point3<T>>,
-    Vec<f64>,
+    Vec<Interval>,
 ) {
     let (nu, nv) = wall.control_counts();
     let high = side.end == ChartEnd::High;
@@ -1349,11 +1352,9 @@ pub(crate) fn side_row_parts<T: CertifiedBounds>(
         }
     };
     let control = indices.iter().map(|&i| wall.control()[i]).collect();
-    let channel = indices
-        .iter()
-        .map(|&i| wall.weights_f64_interim()[i])
-        .collect();
-    (knots, control, channel)
+    let held = wall.certified_weights();
+    let weights = indices.iter().map(|&i| held[i]).collect();
+    (knots, control, weights)
 }
 
 /// **Whether a side is clear of the plane** (the exact empty answer):

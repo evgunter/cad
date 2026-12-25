@@ -4766,6 +4766,15 @@ evidence and its time was never read on a runner. **Class: a landing without
 the hosted run has to run what only the hosted run does**, or name it as not
 run. The lanes' local gate (`ux/briefs`) lists the first two now.
 
+**2026-12-24. A path is written in the profile editor** (DOORS,
+`doors/author-a-sweep`). `sketch::ReadAs` says whether a node's steps are
+a profile's loops or a path, and `sketch::steps_of` says which nodes are
+written in steps: ask it where a `Node::Profile(..)` was matched for its
+steps. `ArgDoors::read_as` greys what would close a path. A new profile
+or path, made with a tool open, now leaves the tool, since the tool hid
+what was made. Evidence went on two rows here:
+`kernel-refusals-number-stations-loops-and-corners-from-zero` and
+`a-path-refusal-in-the-editor-names-its-verb-by-method`.
 **2026-12-24 08:38Z. Revolve asks for its axis, and a click on it makes the solid**
 (PR 10292; one full review, and my own read of the fixes).
 
@@ -4908,3 +4917,176 @@ orchestrator's read, as only tests change).
   judged.
 - **A row whose distances were written for one ε** (from PR 10277) was red at the
   other two. They are multiples of ε now.
+
+**2026-12-24 20:55Z. Every reader of a door's census logs what its counting decided**
+(PR 10762; one full review, since a pin that holds says nothing here: no corpus
+document has a node that reads such a door).
+
+- **The bug was old, and the serial walk hid it.** A `⊔`'s counting runs where
+  a reader first asks, and only that reader logged it. While nodes ran in one
+  order the first reader was always the same node. PR 10701 starts nodes as they
+  become ready, and a reviewer's drawn schedules found two records of one
+  document. So the cure lands first, and 10701 is green with it at that seed and
+  42 more.
+- **The rule for whoever keeps a result:** what a value works out late, for
+  whoever asks first, says the same and is recorded the same to every reader.
+  `Replayable::replay` is the door. Its steps are written out in three places
+  today, and the second PR (`ux/census-log-sym`) makes them one, beside the
+  symbolic record that is still its first reader's
+  (`work/borders/a-doors-census-logs-its-decisions-in-whichever-reader-runs-it-first`).
+
+**2026-12-24 22:22Z. A node starts once what it reads has settled** (PR 10701, the first
+half of what Ev decided on PR 10449; two full reviews, since what it could break
+shows only under some orders).
+
+- **Nobody sees it yet.** The viewer still asks for one node at a time. The next
+  PR turns the schedule on there, and keeps results from run to run. The row
+  `a-cheap-result-waits-for-the-slow-one-beside-it` closes with that one.
+- **Schedules drawn by seed found what threads did not.** The rows draw a
+  document and an order, and hold everything that a run says to the serial walk.
+  A reviewer's seed showed a `⊔`'s census on another reader's log, which is old
+  and was cured first (PR 10762). A plain run on threads had been green by luck.
+- **A guard that no row can see removed is not held.** The reviewers took guards
+  out one at a time. The wake after a step settles, the role that a step
+  inherits, and the counters' join could each go with every row green. Each has a
+  row now. Ask for such a list with every scheduler.
+- **The cost was in the wrong scene.** The first body measured 200 blocks side by
+  side, 10 to 20% slower. With placements in the document it was twice as slow,
+  from a search done once for each node before the first one started. Measure a
+  scheduler on a document whose nodes read each other.
+
+**2026-12-24 23:37Z. A pane asks for the results that it reads, by naming their nodes** (PR
+10755, one full review and a second reading of its fixes).
+
+- **One thing a person sees**: an extrude pressed while its profile is worked out
+  is as deep as the profile asks, where it was a centimetre with nothing said
+  (closed here).
+- **A state on the way can already say how the run ends.** The review's red row
+  read the last word off a run that was still settling. The seam says now which
+  word is the last, and the run does not.
+- **Pay for the looks and not for the steps.** The first head copied the run at
+  every step, 1,200 copies for 600 nodes. Now whoever looks takes the copy, one a
+  frame at most, and a row counts them.
+- **A question asked at every frame is counted, not timed.** The button compared
+  the whole profile in each frame. The row counts the comparisons over the app's
+  own frames: none at rest, one for a run.
+
+**2026-12-25. LOFTMATCH is in `crates/viewer`**: the Loft tool gets a Match row
+(`work/loftmatch/the-loft-tool-has-no-row-for-the-match.md`, branch
+`loftmatch/match-row`). It touches `combine.rs` (the loft tool), `tools.rs`,
+`pane/create.rs`, `pane/properties.rs` (a loft's row), `pane/viewport.rs` (the
+picks and the struts) and `session/product.rs` (a loft tried before it is made).
+**2026-12-25 03:38Z. The coincidence check proves again only what an edit changed** (PR
+10773, two full reviews, a reading of the fixes and a third review of the last
+cure).
+
+- **Four holes were one class: a fact found by searching the document.** A proof
+  runs on a cut that holds what its row reads. An index that no yield reads, the
+  profile that a line of another profile is drawn along, a binder that yields
+  nothing, and a mate elsewhere onto an identity copy were each found by a search
+  and named by no read. The PR's table goes through every such question.
+- **An omission is wrong the same way every time, so the kept answer against a
+  fresh one cannot see it.** What sees it is a door that cuts nothing, held
+  against the cut one over random documents.
+- **A cut compares what is written, so what main added was covered without
+  being thought of.** Extrudes came to lean while this was in review. An
+  extrude's two slides are variables that it reads, so an edit to one makes its
+  row another question. The compiler named the rest, as every kind and field is
+  spelled out (`Node::beside`, `to_edit`).
+
+**2026-12-25 04:55Z. An open costs what the document holds** (PR 10879, one full review,
+its fixes read by the orchestrator).
+
+- **Four squares, and one shape: a read of the whole asked once for each
+  part.** Each alone looked cheap. Time the stages at three sizes, cure the
+  largest and time again, since each one hid the next.
+- **The growth is held by counts and not by a clock.** A row counts what an
+  evaluation derives of the whole document at two sizes and asks for one number.
+  A type that offers no pass over the document needs no count.
+- **"In step" is a claim about the shapes that were timed.** The review timed one
+  family of thousands, which nobody had, and it was still a square. The title's
+  claim was narrowed and the rest has a row.
+
+**2026-12-25 06:04Z. A union's counting is in every reader's symbolic record** (PR 10874,
+one full review and a second read by a fresh reviewer, its fixes read by the
+orchestrator).
+
+- **A kept result has one door that gives a reader both halves of what it
+  left**, the log and the symbolic record, so no caller has the second to
+  remember. A door that serves, and one that only reads, are two names.
+- **The first reader is a reader like any other.** Whatever a result leaves is
+  made in a scope that leaves its asker nothing, and then entered. Comparing the
+  readers with one another cannot see a door that enters nothing in any of
+  them, so the counts are pinned as well.
+- **A table against the branch's own earlier state hid that the counts rose.**
+  The review held it against main. A before-and-after is of main.
+- **Work kept behind a lock can wait for itself.** A gate's run maps over a
+  thread pool, and the pool can hand the waiting thread a reader of the same
+  gate. The second reviewer hung it by the schedule, where the comment said that
+  it could not happen. Derive outside the lock, and let two first readers each
+  run it.
+
+**2026-12-25 07:12Z. An operation belongs to what it reads, and not to the run that asked
+for it** (PR 10917, two full reviews, the fixes read by the orchestrator).
+
+- **What to keep was first a weight, and is now a count of states.** Both
+  reviews broke the weight: a copy shares its body and weighs nothing, and most
+  of a boolean's result is its decision log. A rule that counts what a person
+  can go back to (the last three committed states, and one version more of each
+  node) needs no scale to be right.
+- **A stop has two meanings.** A run given up for a newer one still places the
+  body that it was working out, since the window draws it. A run that a person
+  cancels works out nothing more. One token said both, and Cancel did not cancel
+  in the commonest document.
+- **What needs no work goes before what does**, a stop or a budget
+  notwithstanding, so an edit never makes an untouched body wait.
+- **An equal key is not the whole question.** The build of a part, a refusal's
+  allowance, the members of a family and a part that was not found are held
+  beside the result. Main had two bugs of that kind: a panic, and an assembly
+  built for good without the part that its folder had since gained.
+- **What a caller is told under a lock, it answers under that lock.** A cancel
+  from inside the telling hung the run. The next lane's test double found it.
+- **A private gate chased main for four hours.** Ten merges an hour outrun it.
+  From now on a lane pushes what compiles, and the full check runs once, on the
+  head that lands.
+
+## 2026-12-25 09:14Z: what three landings left red in the source censuses
+
+The nightly at `977a256b55` read red in three censuses of `test-utils`, which
+are slow rows and so in no PR's gate. Three of the six places were this
+program's (PR 10701 and PR 10755: a hand-written `Debug` that reads its
+struct field by field), and nobody held any of them, so all six are mended
+here. The nightly's other reds in editor-core each have a row already.
+
+- **A landing on local evidence runs `test-utils` whole.** It takes half a
+  minute, and it reads the source of every crate.
+- **It runs `scripts/doc-gate.sh --workspace-pass` too.** PR 10917 landed with a
+  doc link that rustdoc cannot resolve; PR 11055 mended it within the hour.
+
+**2026-12-25 11:59Z. An act that was tried is pressed for nothing** (PR 11044, one full
+review, the fixes read by the orchestrator).
+
+- **Whose a result is decides how long it stays, and not a number.** The first
+  version kept the last four trials. A window with eight offers let go of the
+  first, and four typed drafts let go of all of them. Now an offer holds what its
+  trial used and lets go with it, and the store counts nothing.
+- **A run that a window waits for never queues behind one that nobody waits
+  for.** The first version let one trial at a time work at a node, so a press
+  stood still for three seconds behind another act's trial.
+- **What is offered is not what is tried.** The first body listed acts that the
+  window only checks. A row that forces each act through a trial shows that its
+  press would be served, and not that the window tries it.
+- **A row that fails at some seeds costs each landing an answer**: the corpus row
+  of `certify_reads_review` was red in this one and in the one before, and on
+  main at both seeds. The lane looks for its cause next (`work/green/a-fillets-refusal-carries-its-search-in-some-runs-and-not-others.md`).
+- 2026-12-25 — **From SMOOTH, a crossing on this program's ground:** `smooth/recourses` rewords every path refusal that spelled a builder call, so that each says the act and the step's name ("continue smoothly (`tangent`)") on every door. Closes `a-path-refusal-in-the-editor-names-its-verb-by-method`, its read-back sentence included.
+
+**2026-12-25 13:16Z. The certify corpus row compared two questions** (PR 11111,
+tests and comments, read by the orchestrator).
+
+- **A row that fails at some seeds had one cause that never varied.** The door
+  asks no refused blend for a size that builds, and the row's run from nothing
+  did. The seed decided only whether an edit made a blend too big. Two programs
+  had a row on it, and three landings answered for it, before anyone ran a
+  recorded seed with one option changed. **A red at a random seed is given to
+  whoever knows the code at its second sighting.**

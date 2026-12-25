@@ -28,15 +28,8 @@ fn extruded(loops: Vec<ProfileLoop<f64>>, h: f64) -> Extruded<f64> {
     let profile = Profile::new(sketch_at(0.0), loops)
         .validate(tol())
         .expect("the fixture's profile validates");
-    extrude(
-        &profile,
-        Extrusion::Distance {
-            depth: h,
-            side: ExtrudeSide::Along,
-        },
-        tol(),
-    )
-    .expect("the fixture extrudes")
+    extrude(&profile, Extrusion::straight(h, ExtrudeSide::Along), tol())
+        .expect("the fixture extrudes")
 }
 
 /// The wall piece of the rounded shoulder `h` deep, cut at `y = 1`

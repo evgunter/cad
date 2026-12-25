@@ -234,25 +234,19 @@ impl<T: Decide> Radius<T> {
     /// or the run's tolerance has no band.
     #[cfg(any(test, feature = "test-support"))]
     #[must_use]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, dropped: a fixture states its surface, so the mint's run is no kernel decision"
+    )]
     #[allow(clippy::panic)]
     pub fn fixture(radius: T, tol: geom_core::Tol) -> Self {
         let band = match Band::linear(tol) {
             Ok(band) => band,
             Err(e) => panic!("the run's tolerance has no linear band: {e:?}"),
         };
-        let size = match Size::given(radius) {
-            Ok(size) => size,
-            Err(e) => panic!("a fixture's radius is no size: {e}"),
-        };
-        // NO-DECISION: a fixture states its surface; no reader decides on this reading.
-        match radius.sign_within(band) {
-            Ok(Decided {
-                sign: Sign::Positive,
-                ..
-            }) => Self(size),
-            verdict => {
-                panic!("a fixture's radius is not decided positive on the run's band: {verdict:?}")
-            }
+        match geom_core::k_stats::sealed(|| Self::given(radius, band)).dropped_under("F83") {
+            Ok(minted) => minted,
+            Err(e) => panic!("a fixture's radius: {e}"),
         }
     }
 }

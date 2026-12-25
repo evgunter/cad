@@ -2,10 +2,12 @@
 id: a-split-of-two-solids-by-a-turned-plane-refuses-its-join-order-at-interval
 kind: issue
 title: A split of an operand of two solids by a turned plane refuses Split(Join(OrderEscalated)) at Interval, where the one solid alone builds
-status: dispatched
+status: closed
 opened: 2026-12-22
 priority: P2
 cost: M
+closed: 2026-12-24
+pr: 10682
 branch: boxfinish/a-second-cuts-ties-are-ties
 ---
 
@@ -73,3 +75,9 @@ a leaned strut has its coordinates enclosed, and two crossings that share one
 (the ends of a side along an axis) are not ordered. At `f64` all build. The
 probe is mode `level` of `crates/step-import/examples/review_10910.rs` on
 `lathe/review-10910`.
+
+## Closed by PR 10682
+
+The order compared points of different faces, and is gone. The row's test,
+`a_split_through_a_pockets_floor_edge_inside_a_rod_keeps_the_slit_its_own`,
+now holds the answer at `Interval`: two solids to a side, as at `f64`.

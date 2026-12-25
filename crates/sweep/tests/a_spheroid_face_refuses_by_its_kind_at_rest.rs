@@ -262,9 +262,14 @@ fn a_spheroids_body_is_measured_crossed_and_compared_by_no_door_yet() {
             "{q:?}: {got:?}"
         );
     }
-    let overlap = topo::boolean::overlap((&body, face), (&body, face), band())
-        .expect_err("no overlap is read")
-        .to_string();
+    let overlap = topo::region_meeting(
+        topo::CarrierRegion::face(&body, face),
+        topo::CarrierRegion::face(&body, face),
+        band(),
+    )
+    .and_then(|met| met.at_least(topo::RegionMeets::Area))
+    .expect_err("no overlap is read")
+    .to_string();
     let region = topo::chart_region_overlap(&body, face, &body, face, band())
         .expect_err("no region is read")
         .to_string();

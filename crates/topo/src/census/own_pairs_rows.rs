@@ -223,6 +223,7 @@ fn a_contact_between_two_copies_is_found_and_recorded() {
             &ContactRecords::default(),
             |records| census_and_certify(graft.body(), records, band(), tol(), f64::region_lane()),
             &|solid| of.get(&solid).copied(),
+            geom_core::Band::linear(geom_core::Tol::witness()).expect("the witness band"),
         );
         assert!(
             !in_place.rows.is_empty() && in_place.findings.is_empty(),
@@ -291,13 +292,20 @@ fn an_own_pair_that_stands_and_finds_nothing_is_named_at_every_copy() {
         let gate = crate::finish_assembled(graft, tol()).unwrap();
         let marks = scope.finish().marks;
         assert!(gate.findings.is_empty(), "{:?}", gate.findings);
+        // The pair sweeps' own searches: another pass's names are read in
+        // place whatever this one calls clean.
+        let sweeps = [
+            "census_vertex_vertex",
+            "census_vertex_edge",
+            "census_edge_edge",
+        ];
         let stands = |m: &&geom_core::k_stats::Mark| {
             matches!(m.item, MarkItem::Named(CandidateRead::Stands, _))
-                && m.site.name.starts_with("census_")
+                && sweeps.contains(&m.site.name)
         };
         marks.iter().filter(stands).count()
     };
     let one = named(1);
-    assert!(one > 0, "the premise: an own pair stands");
+    assert!(one > 0, "an own pair stands, and is named");
     assert_eq!(named(3), 3 * one);
 }
