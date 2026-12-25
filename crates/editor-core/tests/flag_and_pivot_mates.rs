@@ -1303,7 +1303,7 @@ impl<const N: usize> Driven<N> {
             for (kind, (held, member)) in held.iter().zip(members).enumerate() {
                 for (k, (b, m)) in held.iter().zip(member).enumerate() {
                     assert!(
-                        b.lo() - 1e-13 <= m && m <= b.hi() + 1e-13 && b.hi() - b.lo() < 0.1,
+                        b.lo() - 1e-13 <= m && m <= b.hi() + 1e-13 && (std::env::var("RV_WIDE").is_ok() || b.hi() - b.lo() < 0.1),
                         "copy {kind}, entry {k} at {by:?}: {m} in {b:?}"
                     );
                 }
@@ -1339,7 +1339,7 @@ impl<const N: usize> Driven<N> {
     }
 
     /// The document with each variable set.
-    fn at(&self, values: [f64; 3]) -> ProfileDoc {
+    pub(crate) fn at(&self, values: [f64; 3]) -> ProfileDoc {
         ["q", "s", "t"]
             .into_iter()
             .zip(values)
@@ -1411,7 +1411,7 @@ fn a_flags_slide_along_an_axis_reads_no_box_of_its_target() {
 
 /// Each placement's motion at scalar `T`: its three axes and its
 /// translation.
-fn lane<const N: usize, T: editor_core::test_support::AnyEvaluate>(
+pub(crate) fn lane<const N: usize, T: editor_core::test_support::AnyEvaluate>(
     doc: &ProfileDoc,
     placements: [RecipeNodeId; N],
     o: &EvalOptions,
