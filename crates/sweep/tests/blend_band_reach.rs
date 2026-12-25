@@ -112,7 +112,7 @@ fn an_island_clear_of_the_band_builds() {
 /// The bands of `req` certainly add material in one other solid of the body,
 /// and refuse nothing for it.
 fn assert_overlaps_one_other(req: &BlendRequest<'_, f64>) {
-    let beside = sweep::test_support::band_neighbours(req, band())
+    let beside = sweep::test_support::band_neighbours(req, (band(), tol()))
         .unwrap_or_else(|e| panic!("another solid refuses nothing: {e:?}"));
     assert!(matches!(beside[..], [(_, true)]), "one overlap: {beside:?}");
 }
@@ -204,7 +204,7 @@ fn a_co_requested_band_replaces_only_its_own_strip() {
         meets: sweep::blend::Meet::edges(all),
         ..req
     };
-    let beside = sweep::test_support::band_neighbours(&req, band());
+    let beside = sweep::test_support::band_neighbours(&req, (band(), tol()));
     assert!(
         matches!(beside.as_deref(), Ok([])),
         "each round stands clear of the other: {beside:?}"

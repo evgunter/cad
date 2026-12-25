@@ -3779,7 +3779,7 @@ fn own_solids<T: Real, B, S>(body: &Body<T>, link: &Link<T, B, S>) -> [Option<So
 /// the part that holds it, so for one of those this is not decided.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
 // meter, deciding only the meter's own question
-fn holding_whole<T: geom_brep::ScalarLanes + topo::AtRestPolicy + Bounds>(
+pub(crate) fn holding_whole<T: geom_brep::ScalarLanes + topo::AtRestPolicy + Bounds>(
     body: &Body<T>,
     (chains, contacts): (&[Chain<T>], &[[ContactLink<T>; 2]]),
     (band, tol): (Band, Tol),
@@ -3836,7 +3836,8 @@ fn holding_whole<T: geom_brep::ScalarLanes + topo::AtRestPolicy + Bounds>(
 /// not exclude** (module docs), before any mutation, completing the
 /// request's three-way verdict `unclear` (the end-face meter's readings
 /// so far). With what the request consumes goes back what its bands do to
-/// the other solids ([`Neighbour`]).
+/// the other solids ([`Neighbour`]), but for one that holds a band whole
+/// ([`holding_whole`]).
 ///
 /// # Errors
 ///
@@ -3848,12 +3849,12 @@ fn holding_whole<T: geom_brep::ScalarLanes + topo::AtRestPolicy + Bounds>(
 /// [`BlendError::BodyNotIntact`] for a body the meter cannot read.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
 // meter, deciding only the meter's own question
-pub(crate) fn band_reach<T: geom_brep::ScalarLanes + topo::AtRestPolicy + Bounds>(
+pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
     body: &Body<T>,
     (chains, contacts, mixed, turns): Request<'_, T>,
     ball: Size<T>,
     kind: BlendKind,
-    (band, tol): (Band, Tol),
+    band: Band,
     unclear: Unclear<T>,
 ) -> Result<Reached, BlendError> {
     let all: Vec<(usize, &Link<T>)> = chains
@@ -3972,16 +3973,14 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + topo::AtRestPolicy + Bounds
     }
     let boxes = FaceBoxes::of(body, band);
     let request = (chains, contacts);
-    let (consumed, mut neighbours) = T::on_value(CellReadings {
+    T::on_value(CellReadings {
         body,
         request,
         reaches,
         boxes,
         unclear,
         band,
-    })?;
-    holding_whole(body, request, (band, tol), &mut neighbours)?;
-    Ok((consumed, neighbours))
+    })
 }
 
 /// What a request whose reach is read consumes, and what its bands do to the
@@ -4667,9 +4666,10 @@ fn metered<'a, T: Decide<Value = T> + Bounds>(
 #[cfg(any(test, feature = "test-support"))]
 pub fn band_neighbours_for_tests<T: topo::AtRestPolicy + Bounds>(
     req: &super::BlendRequest<'_, T>,
-    band: Band,
+    (band, tol): (Band, Tol),
 ) -> Result<Vec<(SolidKey, bool)>, BlendError> {
-    let (_, neighbours) = reached_for_tests(req, band)?;
+    let (chains, (_, mut neighbours)) = reached_for_tests(req, band)?;
+    holding_whole(req.body, (&chains, &[]), (band, tol), &mut neighbours)?;
     Ok(neighbours
         .into_iter()
         .map(|n| (n.solid, n.overlaps))
@@ -4699,20 +4699,21 @@ pub fn band_reach_for_tests<T: topo::AtRestPolicy + Bounds>(
     req: &super::BlendRequest<'_, T>,
     band: Band,
 ) -> Result<(), BlendError> {
-    let (consumed, _) = reached_for_tests(req, band)?;
+    let (_, (consumed, _)) = reached_for_tests(req, band)?;
     consumed.map_or(Ok(()), |consumed| {
         super::consume::plan(req.body, &consumed).map(|_| ())
     })
 }
 
-/// [`band_reach`] over the chains of [`band_reach_for_tests`]'s walk.
+/// [`band_reach`] over the chains of [`band_reach_for_tests`]'s walk, and
+/// those chains.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
 // meter, deciding only the meter's own question
 #[cfg(any(test, feature = "test-support"))]
 fn reached_for_tests<T: topo::AtRestPolicy + Bounds>(
     req: &super::BlendRequest<'_, T>,
     band: Band,
-) -> Result<Reached, BlendError> {
+) -> Result<(Vec<Chain<T>>, Reached), BlendError> {
     let mut links = Vec::with_capacity(req.meets.len());
     for meet in &req.meets {
         let super::chain::Meet::Edge(edge) = *meet else {
@@ -4732,14 +4733,15 @@ fn reached_for_tests<T: topo::AtRestPolicy + Bounds>(
     let chains = super::battery::regulated(chains, super::BlendKind::Fillet, band)
         .map_err(super::battery::NotRegulated::refusal)?;
     let chains = super::battery::minted(chains)?;
-    band_reach(
+    let reached = band_reach(
         req.body,
         (&chains, &[], &[], &[]),
         req.size,
         BlendKind::Fillet,
-        (band, Tol::witness()),
+        band,
         Unclear::new(),
-    )
+    )?;
+    Ok((chains, reached))
 }
 
 #[cfg(test)]

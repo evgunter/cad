@@ -357,7 +357,7 @@ fn an_island_a_hair_off_its_band_or_across_it_is_undecided() {
             size: geom_core::Size::fixture(r),
         };
         let band = geom_core::Band::linear(tol()).expect("the witness band");
-        let told = match sweep::test_support::band_neighbours(&req, band)
+        let told = match sweep::test_support::band_neighbours(&req, (band, tol()))
             .unwrap_or_else(|e| panic!("{off} off: another solid refuses nothing: {e:?}"))[..]
         {
             [] => "clear",

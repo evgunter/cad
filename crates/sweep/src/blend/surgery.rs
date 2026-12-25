@@ -854,7 +854,7 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
     // exact meters above, which judge a support's own rings and edges
     // where both would refuse; the end-face meter's three-way readings
     // and the reach's make one verdict (`reach::Unclear`).
-    let (consumed, neighbours) = super::reach::band_reach(
+    let (consumed, mut neighbours) = super::reach::band_reach(
         source,
         (
             &verdict.chains,
@@ -864,8 +864,14 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
         ),
         radius,
         kind,
-        (band, tol),
+        band,
         unclear.asked(ask),
+    )?;
+    super::reach::holding_whole(
+        source,
+        (&verdict.chains, &verdict.contacts),
+        (band, tol),
+        &mut neighbours,
     )?;
     // ---- A request whose verdict is inside takes each feature wholly
     // inside a straight band's material, whole, or refuses
