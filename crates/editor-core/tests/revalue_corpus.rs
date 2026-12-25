@@ -1105,8 +1105,30 @@ rows! {
     // (`revalue_plate_param_apart_to_its_parting`).
     revalue_plate_param: "plate_param", InStep, 3938, [];
     revalue_die_chamfer: "die_chamfer", Apart, 1690, [];
-    revalue_measured_web: "measured_web", Apart, 716, [];
     revalue_declared_tangency: "declared_tangency", Apart, 1217, [];
+}
+
+/// Apart. One step is left unread: an edge's two ends stand at one `x` at
+/// the nominal, so the finish reads which comes first (`F73`, `geom_brep`'s
+/// `first_by_coordinates`) at their `y`, and moved apart they part in `x`,
+/// which answers it. Each build's margins re-value. Which end comes first
+/// picks only the point that a reading is taken about, each as sound.
+#[test]
+fn revalue_measured_web() {
+    let once = PerRow {
+        at_1e6: 1,
+        at_1e9: 1,
+        at_least: 1,
+    };
+    holds(
+        "measured_web",
+        Move::Apart,
+        716,
+        Owes {
+            left: &[("F73", once, PerRow::default())],
+            ..Owes::default()
+        },
+    );
 }
 
 /// Apart: the cutter's placement reads a variable, so both builds run
