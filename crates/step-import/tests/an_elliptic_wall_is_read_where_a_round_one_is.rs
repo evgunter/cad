@@ -334,3 +334,95 @@ fn a_cut_across_or_beside_a_hole_in_an_oval_wall_holds_its_volumes() {
         }
     }
 }
+
+/// **A box combines with a body that has a round wall and a leaned one**,
+/// across both and across the ledge between them: a post leaned along
+/// `(0.7, −0.4, 2)` that stands on an upright base half again as wide. Three
+/// kinds of surface are in the one operation, and each pair of them that
+/// may meet has a plane in it. (No body of ours holds an edge between the
+/// two walls: import refuses the pair's section, and a Boolean the pair.)
+///
+/// What the box and the body share is what the box shares with each of the
+/// two posts, which stand apart in the oracle. The union and both
+/// differences follow by addition.
+#[test]
+fn a_box_across_a_leaned_post_and_the_round_base_under_it_holds_its_volumes() {
+    let tol = Tol::witness();
+    let both = import(file!("leaned_post_on_a_round_base")).unwrap();
+    let kinds: Vec<_> = both
+        .faces()
+        .map(|(f, _)| both.face_surface(f).unwrap().kind())
+        .collect();
+    for (kind, many) in [
+        (geom::SurfaceKind::Cylinder, 2),
+        (geom::SurfaceKind::EllipticCylinder, 2),
+    ] {
+        let got = kinds.iter().filter(|&&k| k == kind).count();
+        assert_eq!(got, many, "walls that are a {kind:?}");
+    }
+    let half = |x: f64| {
+        let arc = geom_core::Arc2 {
+            centre: geom_core::Point2::new(0.0, 0.0),
+            radius: x.abs(),
+            sweep: core::f64::consts::PI,
+        };
+        (geom_core::Point2::new(x, 0.0), profile::Segment::Arc(arc))
+    };
+    let post = |r: f64, v: [f64; 3]| {
+        let disc = profile::RawLoop::new([half(r), half(-r)]);
+        let disc = profile::Profile::new(profile::SketchPlane::xy(), vec![disc]);
+        let along = sweep::Extrusion::Vector(geom_core::Vec3::new(v[0], v[1], v[2]));
+        let made = sweep::extrude(&disc.validate(tol).unwrap(), along, tol).unwrap();
+        topo::test_support::finished("a post", made.body, tol)
+    };
+    let (leaned, round) = (post(1.0, [0.7, -0.4, 2.0]), post(1.5, [0.0, 0.0, -1.0]));
+    let volume = |what: &str, body: &AtRestBody<f64>| {
+        topo::test_support::pinned_volume(what, body, tol).volume
+    };
+    let made = |what: &str, made: Result<topo::BooleanResult<f64>, topo::BooleanError>| match made
+        .unwrap_or_else(|e| panic!("{what}: {e}"))
+    {
+        topo::BooleanResult::Body(made) => volume(what, &made.body),
+        topo::BooleanResult::Empty => 0.0,
+    };
+    let whole = volume("the two of them", &both);
+    assert!(
+        (whole - 4.25 * core::f64::consts::PI).abs() < 1e-9,
+        "{whole}"
+    );
+    for (name, x, y, z) in [
+        ("across the ledge", (0.3, 6.0), (-0.25, 0.5), (-0.5, 0.8)),
+        ("right through both", (-6.0, 6.0), (-0.3, 0.25), (-0.5, 0.8)),
+        ("a corner on both", (0.3, 6.0), (0.1, 6.0), (-0.5, 0.8)),
+        ("a slab about it", (-6.0, 6.0), (-6.0, 6.0), (-0.5, 0.8)),
+        ("down through all", (0.0, 0.4), (-0.3, 0.2), (-6.0, 6.0)),
+        ("on the ledge", (0.3, 6.0), (-0.25, 0.5), (0.0, 0.8)),
+        ("under the ledge", (0.3, 6.0), (-0.25, 0.5), (-0.5, 0.0)),
+    ] {
+        let brick = topo::test_support::brick::<f64>(x, y, z, tol);
+        let brick = topo::test_support::finished(name, brick, tol);
+        let say = |op: &str| format!("{name}, {op}");
+        let shared: f64 = [&leaned, &round]
+            .map(|post| made(&say("one post"), topo::intersect(post, &brick, tol)))
+            .iter()
+            .sum();
+        let own = volume(name, &brick);
+        for (op, got, want) in [
+            ("the meet", topo::intersect(&both, &brick, tol), shared),
+            (
+                "the union",
+                topo::union(&both, &brick, tol),
+                whole + own - shared,
+            ),
+            (
+                "the cut",
+                topo::subtract(&both, &brick, tol),
+                whole - shared,
+            ),
+            ("the rest", topo::subtract(&brick, &both, tol), own - shared),
+        ] {
+            let got = made(&say(op), got);
+            assert!((got - want).abs() < 1e-6, "{name}, {op}: {got}, not {want}");
+        }
+    }
+}

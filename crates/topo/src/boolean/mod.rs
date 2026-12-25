@@ -10712,8 +10712,13 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
             geom_brep::TangentLocusError::NotTangent { .. }
             | geom_brep::TangentLocusError::NoMeeting,
         ) => return Err(NotTangent),
-        // The glue door asks it of no such pair ([`glue::ruled`]).
-        Err(geom_brep::TangentLocusError::Unread { .. }) => return Err(Unsupported),
+        // A touch may stand there that no arm read, as where two walls touch
+        // along one ruling and cross along others: not glued would be "no
+        // touch". Today the glue door asks it of no such pair
+        // ([`glue::ruled`]).
+        Err(geom_brep::TangentLocusError::Unread { .. }) => {
+            return Err(Refused(BooleanError::TangencyUnsupported));
+        }
         Err(geom_brep::TangentLocusError::Unsupported { .. }) => {
             // An UNDECIDABLE rim identity escalates typed rather than
             // reading as "no rim here": only the second means the
