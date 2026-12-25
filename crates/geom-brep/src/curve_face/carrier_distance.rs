@@ -1603,7 +1603,10 @@ where
         && meetings.iter().any(|m| m.on_span.end().is_some())
         && {
             let point = |t| span.carrier().value_view().eval(t);
-            crate::curve_pair::ringed_by([point(other)], point(end), band)
+            // An open ring is told to nobody here: its distance stands on the
+            // record, and the corners that ask this side
+            // (`topo::boolean::sectors`) keep that record whole.
+            crate::curve_pair::ringed_by([point(other)], point(end), band).ringed
         };
     // The stretch: past the end's own meeting, to the next one.
     let start = held
@@ -1748,8 +1751,6 @@ where
     Err(DepartureRefusal::InBand(in_band))
 }
 
-/// **The window at the end says whether it may be stepped over, and no other**
-/// ([`departed`]): an end in the band's gap, on a span that also holds a touch.
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod run_on_curve_rows {
@@ -1824,6 +1825,8 @@ mod run_on_curve_rows {
     }
 }
 
+/// **The window at the end says whether it may be stepped over, and no other**
+/// ([`departed`]): an end in the band's gap, on a span that also holds a touch.
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod end_window_rows {
