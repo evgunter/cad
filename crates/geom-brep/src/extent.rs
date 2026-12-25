@@ -2236,17 +2236,21 @@ impl<T: Real> Reach<T> {
     }
 
     /// **A cone's reach along its generators**, for the cone about
-    /// `axis` (its origin the apex, its direction unit) of half-angle
-    /// `half_angle`: the reach's window along the axis from the apex
+    /// `axis` (its origin the apex, its direction unit) of slope
+    /// `slope`: the reach's window along the axis from the apex
     /// ([`Self::range_along`]), the half-angle's sine and cosine, and the
     /// farthest a consumed point of the cone stands from the apex along
     /// a generator, the window's larger end over the cosine. One read of
     /// each, for a lane that needs the window and the cosine beside the
     /// lever.
     #[must_use]
-    pub(crate) fn generator_lever(&self, axis: Line<T>, half_angle: T) -> GeneratorReach<T> {
+    pub(crate) fn generator_lever(
+        &self,
+        axis: Line<T>,
+        slope: geom::ConeSlope<T>,
+    ) -> GeneratorReach<T> {
         let window = self.range_along(axis.origin, axis.dir.get());
-        let sin_cos = half_angle.sin_cos();
+        let sin_cos = slope.sin_cos();
         let (lo, hi) = window;
         GeneratorReach {
             window,
@@ -5468,7 +5472,8 @@ mod geometry_door_rows {
             dir: geom::stated_direction(-Z),
         };
         let reach = segment(Point3::new(0.5, 0.0, 1.0), Point3::new(0.5, 0.0, 3.0));
-        let read = reach.generator_lever(axis, 0.4);
+        let slope = geom::ConeSlope::fixture_half_angle(0.4);
+        let read = reach.generator_lever(axis, slope);
         let want = 9.0 / 0.4_f64.cos();
         let lever = read.lever.length();
         assert!((lever - want).abs() < 1e-12, "{lever} against {want}");
@@ -5477,7 +5482,7 @@ mod geometry_door_rows {
             (lo - 7.0).abs() < 1e-12 && (hi - 9.0).abs() < 1e-12,
             "{lo}, {hi}"
         );
-        assert_eq!(read.sin_cos, 0.4_f64.sin_cos());
+        assert_eq!(read.sin_cos, slope.sin_cos());
     }
 
     /// **Two crossing cylinders' ball is the pair's, whatever reach it is
