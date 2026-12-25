@@ -1062,6 +1062,9 @@ fn pair_both<T: Decide>(
 struct Found<T: geom_core::Real> {
     points: Vec<Meeting<T>>,
     held: Vec<(Point3<T>, MeetFault)>,
+    /// A polished pair that is not shown to stand for what its pieces hold
+    /// (`walk`'s `strayed`): no ring answers it, so the pair of spans refuses.
+    strayed: Option<MeetFault>,
     /// Which of the meetings are held to their places.
     holds: Holds,
 }
@@ -1089,6 +1092,7 @@ impl<T: geom_core::Real> Default for Found<T> {
         Self {
             points: Vec::new(),
             held: Vec::new(),
+            strayed: None,
             holds: Holds::Posed,
         }
     }
@@ -1236,11 +1240,15 @@ impl<T: Decide> Found<T> {
         let open = match self.ring(pair.on_a, band) {
             Ring::Out => None,
             Ring::Open(open) => Some(open),
-            Ring::In(at) => {
-                how.supersede();
-                self.stands_for(at, c.root);
-                return;
-            }
+            Ring::In(at) => match self.answers_for(at, pair.on_a, bound.strays, band) {
+                FarEdge::Short(_) => {
+                    how.supersede();
+                    self.stands_for(at, c.root);
+                    return;
+                }
+                FarEdge::Past(_) => None,
+                FarEdge::Open(open) => Some(open),
+            },
         };
         let floor = geom_core::k_stats::decide_reported(
             EdgePairPose::Closest,
@@ -1278,6 +1286,28 @@ impl<T: Decide> Found<T> {
     /// Where `point` stands to the ring of the meetings found.
     fn ring(&self, point: Point3<T>, band: Band) -> Ring {
         ring(points_of(&self.points), point, band)
+    }
+
+    /// **Whether the ring of the found meeting `at` holds the closest pair of
+    /// every member**, `point` a polished pair's in it and `strays` how far from
+    /// it a member's can lie ([`WindowBound::strays`]). A box's search ends at
+    /// one place, and its member's at another as far off as the gap over the
+    /// sine; where nothing bounds that, the ring is open. A distance that is one
+    /// value is every member's, whose pair this is.
+    fn answers_for(&self, at: usize, point: Point3<T>, strays: T, band: Band) -> FarEdge {
+        let own = (self.points[at].point - point).norm();
+        let distance = if own.point_value().is_none() {
+            own.enclosure_hull(own + strays)
+        } else if geom_core::is_finite_length(strays) {
+            own + strays
+        } else {
+            own
+        };
+        geom_core::k_stats::step(
+            "the ring's own reading is on the record, and one left open is held apart",
+            || far_edge(MeetRead::Same, geom_core::Margin::of(distance), band),
+            |_| true,
+        )
     }
 
     /// **The found meeting `at` stands for a candidate of `root` in its
@@ -1427,6 +1457,7 @@ impl<T: Decide> Found<T> {
         let Self {
             points: all,
             held,
+            strayed,
             holds,
         } = self;
         let of = if shared.is_none() {
@@ -1452,7 +1483,7 @@ impl<T: Decide> Found<T> {
                 .err(),
         };
         let (points, off) = Self::placed((a, b), holds, points, band);
-        match fault.or(off) {
+        match fault.or(off).or(strayed) {
             None => Ok(Meetings {
                 shared,
                 points,
