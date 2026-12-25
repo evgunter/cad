@@ -214,15 +214,31 @@ each edge whole and hands it to the one operation that cuts
 `EdgeRun`, is what `Lofted` holds for every strut, joint and rim. Each
 piece is then stated as the whole edge was.
 
-**Where the faces do not lie flat there the match refuses**
-(`MatchError::WallsFold`), before anything is cut. At v-degree 1 a wall
-leaves its strut in a blend of the ways its two rims run there, so the
-cause is a side joined to one that runs opposite to it: the walls fold
-through each other, or at the boundary of that a wall pinches to nothing.
-The refusal names the two sections and those two sides. For a match in
-order it also names a match that builds, one where at every strut the ways
-its walls' rims run fit within a half turn, so that no blend of them is
-opposed or vanishes.
+**Where the faces do not lie flat there the loft refuses**
+(`MatchError::WallsFold`). At v-degree 1 a wall leaves its strut in a
+blend of the ways its two rims run there, so between two walls the cause
+is the match, a side joined to one that runs opposite to it: the walls
+fold through each other, or at the boundary of that a wall pinches to
+nothing. The refusal names the two sections and those two sides. Through a
+cap the cause is how the section is tilted, and the refusal says so.
+
+**A match that the refusal offers is one that builds.** For a match in
+order it offers the same order counted from another vertex. Each that
+could stand is built over all the sections, and finished, and the first
+that does is named; where none does, none is.
+
+**Beside a vertex, an edge is left whole with its class open only where
+nothing there is larger than the band.** A wall that comes to a point is
+as narrow as one likes beside it, so the reading goes on toward the vertex
+until the corner's sign is told or the walls are within the band of each
+other. A fold that is told is refused however close it is. A turn whose
+kind is not told refuses as undecided (`LoftError::TurnUndecided`), but
+where the wall is decided to lie within the band of the edge all the way
+to its point. A flat turn is cut where the last piece is then a crease by
+itself. Today, with the lean the sine between the two walls at the point:
+a fold is told from a lean of about ten times ε, under which the walls
+pass each other by half the lean squared, and a flat turn is cut from a
+lean of about a thousand.
 
 **Which edges can turn follows from the match.** A seam turns where the
 two ways its walls leave it, read level, change sides going up.

@@ -26,14 +26,11 @@ over stations are its only callers. What is left:
   is one polynomial, so it cannot vanish along part of the span; across
   an interior knot, at v-degree 2 or more, it can. No body that does is
   known. Such an edge stays whole and tier 3 refuses it.
-- **A turn that the reader decides on one side alone.** The contact reader
-  halves an edge ten times and reads some 500 pieces of it, so a sign that
-  changes in the last 1/1024 of an edge, or past which the faces lean only
-  a few tens of ε, is not decided beyond the turn. The loft builds, the edge stays whole and
-  its class stays open, which claims nothing false but leaves a turn
-  uncut that a finer reading would decide: at the default ε a strut to a
-  wall's point, leaning 2e-5 the other way over its last 1/2000
-  (`sweep`'s `a_turn_beside_a_walls_point_is_cut_or_left_open`).
+- **A flat turn close to a wall's point.** Where the walls lean less than
+  about a thousand times ε past it, the last piece would be no crease that
+  the finish decides, so the loft leaves the edge whole with its class open
+  (`sweep`'s `a_turn_beside_a_walls_point_is_cut_or_left_open`; the rule is
+  in `crates/sweep/README.md`, "A seam that turns"). A fold there refuses.
 
 A dip that touches flat and returns to its own side is no change, and is
 `work/embedsmooth/a-margin-that-dips-into-the-band-between-an-edges-ends-is-refused-though-it-is-a-crease.md`.

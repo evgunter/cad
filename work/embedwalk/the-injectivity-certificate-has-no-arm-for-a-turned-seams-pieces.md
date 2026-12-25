@@ -9,10 +9,40 @@ cost: M
 ---
 
 A loft's seam that turns from convex to concave is two edges, with a
-vertex where its walls lie flat (DESIGN `[topology.conventions]`). The
-upper piece of one that ends on a smooth joint of the section closes at
-both of its ends: at the turn, and at the joint. The certificate has no
-arm for how the two walls depart from it.
+vertex where its walls lie flat (DESIGN `[topology.conventions]`). **The
+certificate has no reading for a vertex that stands where its two faces
+are tangent**: every cell round it holds both the vertex, which makes the
+pair a corner in two edges, and the tangency, where neither face stands
+decidedly to one side of the other.
+
+**That is the cause, and not the number of edges or their classes**
+(2026-12-25, default ε). The circle elbow of
+`a_pinched_elbow_is_embedded_however_its_rims_are_cut`
+(`crates/sweep/tests/a_sliver_is_halved_across_before_its_length.rs`),
+tilted by 0.3 and built with its rims whole, reads `Embedded` on
+`Geometric::fixture`, which holds no class. Its cap and its wall are
+tangent on the lower rim at -0.02955 and -2.03e-5 rad from the pinch, and
+on the upper at 2.03e-5 and 0.02955. Each rim was cut at nine places:
+
+| cut at (rad) | lower rim | upper rim |
+|---|---|---|
+| 0, ±1e-5, 1e-4, 1e-3 | `Embedded` | `Embedded` |
+| -2.03e-5, the lower rim's turn | `Uncertified { Departure }` | `Embedded` |
+| 2.03e-5, the upper rim's turn | `Embedded` | `Uncertified { Departure }` |
+| ±0.02955, a turn of one rim each | `Embedded` | `Embedded` |
+
+At 0.02955 the wall is some 9e-4 wide across the rim, and at 2.03e-5 some
+6e-7, so the tangency is what no cell passes where the wall is narrow.
+
+**What would bring it back.** The pieces are one curve between the same two
+faces, and the vertex between them bounds nothing else. Read as one edge,
+as before the cut, the pair is certified. That is a join where a face's
+boundary is lifted (`boundary_of` in `crates/topo/src/clearance.rs`: its
+rims, their chart images and its loop's walk), with no class on the joined
+edge, whose pieces turn apart.
+
+**Done when** the tilted elbow of that test reads `Embedded` again, which
+turns the test red until its expectation is changed back.
 
 **Measured** (2026-12-24, default ε). `sweep`'s
 `test_support::rectangle_to_split_circle(-30.0)`, a sound body: tier 3 and
