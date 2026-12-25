@@ -826,8 +826,8 @@ header what it cannot see.
   (`UNBROKEN_ROUNDS`, `UNBROKEN_KNOTS`).
 - **A site that is `unsettled` names this row**, and the gate reds when the row
   closes: whoever closes it settles them, or gives them a row of their own.
-- **`topo` (2026-12-25)**, 97 constants, four of which name a loop's bare number:
-  35 `cap` (all still a bare integer but `spline_trim/side.rs` `PIECES`, a
+- **`topo` (2026-12-25)**, 98 constants, four of which name a loop's bare number:
+  36 `cap` (all still a bare integer but `spline_trim/side.rs` `PIECES`, a
   `Cap`), 29 `unspendable`, 24 `construction`, 7 `unsettled` and 2 `floor`
   (`MOST_PIECES`, `HALVED`).
   - *The search for a point off a spline face's loops* (`clear_point.rs`
@@ -849,8 +849,10 @@ header what it cannot see.
     list says that it drops it.
   - *`unsettled`, refused where it is spent and taken for something else further
     on:* `CELL_DEPTH`, `CELL_VISITS` and `MAX_DEPTH` (two faces not shown apart
-    are glued), `WITNESS_SEGMENT_CAP` and `WITNESS_CELL_CAP` (how a rest is
-    recorded), on `work/scalar/a-reached-cap-picks-whether-two-faces-are-glued-and-how-a-rest-is-recorded.md`.
+    are glued), on `work/scalar/a-reached-cap-picks-whether-two-faces-are-glued-and-how-a-rest-is-recorded.md`;
+    `WITNESS_SEGMENT_CAP` and `WITNESS_CELL_CAP` (how a rest is recorded, and a
+    wrong body built from it), on
+    `work/scalar/a-rest-whose-area-is-not-read-finishes-with-no-finding.md`.
   - *`unsettled`, a cover left looser:* `STRETCHES` and `TURN_HALVINGS`, on
     `work/lever/a-definite-sign-over-a-face-is-levered-past-its-displacement-arm.md`,
     since the one-carrier reading levers a tilt at the cover.
