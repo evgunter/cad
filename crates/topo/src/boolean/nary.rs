@@ -818,6 +818,7 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
                     members[b].body,
                     &BooleanInputs::of(members[a].body, members[b].body),
                     None,
+                    false,
                     sweep,
                     tol,
                 )?;
@@ -892,6 +893,7 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
             members[member].body,
             &inputs,
             given.as_deref(),
+            member + 1 < members.len(),
             sweep,
             tol,
         )
@@ -1876,6 +1878,7 @@ pub(super) fn cut_by_material<T: Decide + Bounds + AtRestPolicy>(
             records_b,
         },
         None,
+        false,
         sweep,
         tol,
     )

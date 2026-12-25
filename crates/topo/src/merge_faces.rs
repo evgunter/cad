@@ -104,9 +104,11 @@ fn simply_connected<T: geom_core::Decide>(surface: &Surface<T>, band: Band) -> b
 /// is the cone's).
 fn regular<T: geom_core::Real>(surface: &Surface<T>) -> bool {
     match surface {
-        Surface::Plane { .. } | Surface::Cylinder { .. } | Surface::Torus { .. } => true,
-        Surface::Cone { .. }
-        | Surface::Sphere { .. }
+        Surface::Plane { .. }
+        | Surface::Cylinder { .. }
+        | Surface::Cone { .. }
+        | Surface::Torus { .. } => true,
+        Surface::Sphere { .. }
         | Surface::Spindle { .. }
         | Surface::Nurbs { .. }
         | Surface::Approx { .. } => false,
@@ -2746,16 +2748,26 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                         .push(surgery.merge_group(rep, &rest, kind, tol)?);
                 }
                 GroupRegime::RecordsASkip => {
-                    if let Some(edge) = surgery.held_cap(rep, &rest, &edge_order) {
+                    let mut faces: Vec<FaceKey> = core::iter::once(rep).chain(rest.iter().copied()).collect();
+                    let waits = surgery.cuts_wait
+                        && !matches!(surgery.doubled(rep, kind, ctx.band), Doubled::Windless);
+                    let cap = surgery.held_cap(rep, &rest, &edge_order);
+                    let authored = surgery.adjacent_pairs().map(|(e, p, m)| (e, p.face, m.face))
+                        .find(|(e, p, m)| faces.contains(p) && faces.contains(m) && !parted.contains(e))
+                        .map(|(e, ..)| e);
+                    if let Some((edge, vertexed)) = cap && authored.is_none() && vertexed {
                         outcome.skipped.push(SkippedMerge {
-                            faces: core::iter::once(rep).chain(rest).collect(),
+                            faces,
                             reason: MergeCoplanarError::CapWithNoVertex { edge },
                         });
                         continue;
                     }
-                    let mut faces: Vec<FaceKey> = core::iter::once(rep).chain(rest).collect();
+                    let held = authored.filter(|_| waits || cap.is_some());
                     let mut parts = Vec::new();
-                    let whole = surgery.adopt_run(&faces, &neighbors, kind, &edge_order, tol)?;
+                    let whole = match held {
+                        Some(edge) => Err(MergeCoplanarError::CapWithNoVertex { edge }),
+                        None => surgery.adopt_run(&faces, &neighbors, kind, &edge_order, tol)?,
+                    };
                     let whole = if whole.is_ok() {
                         whole
                     } else {
@@ -2770,7 +2782,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                         // What is left is asked again: a part closed round
                         // a hole can leave a run that merges, and the
                         // reason names an edge still live.
-                        if parts.is_empty() || faces.len() == 1 {
+                        if parts.is_empty() || faces.len() == 1 || held.is_some() {
                             whole
                         } else {
                             surgery.adopt_run(&faces, &neighbors, kind, &edge_order, tol)?
@@ -3659,14 +3671,15 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         rep: FaceKey,
         rest: &[FaceKey],
         edge_order: &SecondaryMap<EdgeKey, usize>,
-    ) -> Option<EdgeKey> {
+    ) -> Option<(EdgeKey, bool)> {
         if !matches!(self.proven_face(rep).surface(), Ok(Surface::Torus { .. })) {
             return None;
         }
         let Absorption { kills, left } =
             self.absorption(rep, rest, &Doubled::PeriodCut, edge_order);
         // Each edge left goes with a vertex of the face's inside.
-        let first = *left.first()?;
+        let vertexed = !left.is_empty();
+        let first = *left.first().or(kills.first())?;
         if kills.len() != rest.len() || !self.undangled(&kills, left.clone()).is_empty() {
             return None;
         }
@@ -3702,7 +3715,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                 break;
             }
         }
-        (walked == outline.len()).then_some(first)
+        (walked == outline.len()).then_some((first, vertexed))
     }
 
     /// Whether `rep`, the survivor of a run on a carrier that is not simply
@@ -3721,6 +3734,8 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
             .is_ok_and(|surface| simply_connected(surface, band))
         {
             Doubled::Windless
+        } else if self.prunes(rep) {
+            Doubled::RoundAHole(BTreeSet::new())
         } else {
             Doubled::PeriodCut
         }
@@ -3996,6 +4011,11 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
             }
             if doubled.refuses_a_cut() {
                 return Err(MergeCoplanarError::PeriodClosure { edge: first_key });
+            }
+            if kind == MergeKind::Curved
+                && let Some(&(edge, ..)) = duplicates.iter().find(|&&(e, ..)| self.toward_free_end(e).is_some())
+            {
+                return Err(MergeCoplanarError::PeriodClosure { edge });
             }
             let (edge_key, (he_plus, hp), (he_minus, hm)) = duplicates[0];
             if hp.r#loop != hm.r#loop {

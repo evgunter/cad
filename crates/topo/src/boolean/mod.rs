@@ -2367,6 +2367,7 @@ pub(crate) struct Glue<T: geom_brep::ScalarLanes> {
     /// Whether the operation decides its own coincidences or is given
     /// them ([`Verdicts`]).
     pub(crate) verdicts: Verdicts,
+    pub(crate) cuts_wait: bool,
 }
 
 /// **Where a boolean's coincidence verdicts come from.** An operation
@@ -2405,6 +2406,7 @@ impl<T: geom_brep::ScalarLanes> Glue<T> {
             records_a: OperandRecords::default(),
             records_b: OperandRecords::default(),
             verdicts: Verdicts::Decided,
+            cuts_wait: false,
         }
     }
 
@@ -2424,6 +2426,7 @@ impl<T: geom_brep::ScalarLanes> Glue<T> {
             records_a: records_a.clone(),
             records_b: records_b.clone(),
             verdicts,
+            cuts_wait: false,
         }
     }
 }

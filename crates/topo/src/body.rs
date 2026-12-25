@@ -271,6 +271,7 @@ pub struct Body<T: Real> {
     pub(crate) half_edge_provenance: SecondaryMap<HalfEdgeKey, Provenance>,
     pub(crate) edge_provenance: SecondaryMap<EdgeKey, Provenance>,
     pub(crate) vertex_provenance: SecondaryMap<VertexKey, Provenance>,
+    pub(crate) cuts_wait: bool,
     // D1's tier-1 debug postcondition is paid ONCE PER PUBLIC DOOR
     // (the ruling on `work/perf/d1-per-op-tier1-sweep-price`), and
     // this is how an operator knows whether it is inside one: the
@@ -316,6 +317,7 @@ impl<T: Real> Body<T> {
             half_edge_provenance: SecondaryMap::new(),
             edge_provenance: SecondaryMap::new(),
             vertex_provenance: SecondaryMap::new(),
+            cuts_wait: false,
             #[cfg(debug_assertions)]
             surgery: crate::surgery::SurgeryDepth::default(),
         }

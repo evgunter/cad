@@ -1019,7 +1019,7 @@ where
     };
     let result = match result {
         Some(result) => result,
-        None => boolean_op_given(op, a, b, inputs, None, strategy, tol)
+        None => boolean_op_given(op, a, b, inputs, None, false, strategy, tol)
             .map_err(PlacedBooleanError::Boolean)?,
     };
     Ok((result, read))
@@ -1036,12 +1036,14 @@ pub(crate) fn boolean_op_given<T: Decide + Bounds + crate::props::AtRestPolicy>(
     b: &T::Finished,
     inputs: &BooleanInputs,
     given: Option<&[super::GluedPair<T>]>,
+    cuts_wait: bool,
     strategy: SweepStrategy,
     tol: Tol,
 ) -> Result<BooleanResult<T>, BooleanError> {
     #[cfg(feature = "door-tier3-meter")]
     let door_from = std::time::Instant::now();
-    let glue = Glue::of(inputs, given);
+    let mut glue = Glue::of(inputs, given);
+    glue.cuts_wait = cuts_wait;
     let mut result = boolean_door(op, a, b, &glue, strategy, tol);
     // The one place a result leaves the door: its naming is final here,
     // past every rewrite (a sphere cut-in's, after its re-entry), so its
@@ -1437,6 +1439,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
     // The guard owns the borrow, so a refusal on the way closes the
     // scope by dropping it.
     let mut finished = fin.body;
+    finished.cuts_wait = decls.cuts_wait;
     let mut body = finished.begin_surgery();
     let mut seam_edges = SeamEdges::default();
     let mut zipped_edges = Vec::new();
@@ -9703,6 +9706,7 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 decls,
                 (&desc, &graft),
             )?;
+            body.cuts_wait = decls.cuts_wait;
             let none = BTreeSet::new();
             let ledger = ledger(red, decls, ([&none, &none], [&red.a, &red.b]))?;
             let views = [&KeyView::Direct, &KeyView::Graft(&graft)];
@@ -10075,6 +10079,7 @@ fn finish_fallback<T: Decide + Bounds + AtRestPolicy>(
     let contacts = &red.contacts;
     let reduction_contacts = contacts.clone();
     let mut body = body;
+    body.cuts_wait = decls.cuts_wait;
     if kind == BooleanResultKind::OperandB && op == BooleanOp::Subtract {
         no_unjoined_coincidence(&body, band)?;
         body = body.revert().map_err(|source| BooleanError::Revert {
