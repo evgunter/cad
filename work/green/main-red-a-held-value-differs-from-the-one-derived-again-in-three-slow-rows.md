@@ -2,9 +2,11 @@
 id: main-red-a-held-value-differs-from-the-one-derived-again-in-three-slow-rows
 kind: issue
 title: main red: a held value differs from the one derived again, in two sweep slow rows and one viewer row
-status: open
+status: closed
 opened: 2026-12-25
 priority: P1
+closed: 2026-12-25
+pr: 11163
 ---
 
 
@@ -162,3 +164,18 @@ own derivation made, so a release build reads the right one there.
 
 **Left to do**: compare a deferred zero as deferred, whatever its index, and
 run the seven rows. The two `editor-core` rows and the donut rows were not run.
+
+## Closed: the seven viewer rows and the two `editor-core` rows are green (2026-12-25, UX)
+
+PR 11163 gives a deferred zero the same text whatever its entry's number is
+(`ZeroWord`, `crates/geom-core/src/predicate.rs`). With it, on main at
+`a11ada5e387`, the seven viewer rows and the two `editor-core` rows pass.
+
+- **The merge that turned the viewer rows is PR 10503's**: all seven pass on
+  its first parent, `3db1595eee8`, and fail on `a2fb4141477`.
+- **The number was the only difference.** The two texts of the boss joined to
+  its plate were written out and compared whole, and with the number alone left
+  out of the comparison all seven rows pass on `a2fb4141477`. So a release build
+  got no other answer here.
+- **Not run**: the rows that cut a donut with a Boolean. The nightly has them,
+  and one that is still red is a row of its own.

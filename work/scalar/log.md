@@ -3942,3 +3942,11 @@ build and takes ten seconds.
 - **PR 11080's slow runs** found two donut-in-ball rows red. Run at four commits: PR 10527 (BORDERS) did it, and the row is on their slate.
 - **The curved seat** (P0) has a first build. A loose spline-walled peg in a round hole refuses: the at-rest census reports that operand already, so the gate says nothing new of it.
 - Lesson for briefs: a change that lets one record answer for others asks what each of those others was still needed for.
+
+### 2026-12-25 16:14Z: a silent wrong answer on main, taken from CENSUSREAD; PR 11121 is reviewed (SCALAR orchestrator)
+
+- **One recorded corner clears a whole curved wall** against the whole plane it stands on (`a-vf-record-defers-a-whole-curved-face-pair-at-the-backstop`, P3 on CENSUSREAD, "unmeasured, argued" since October). The review of PR 11106 led to it, and its lane measured two bodies that overlap and validate. Moved here at P0. Unit `scalar/a-corner-on-record-clears-the-touch-and-not-the-wall`, stacked on PR 11106's fixes, single and FULL. The same reading makes a round seat's joints needless beside its pair, so PR 11106's asking for them is the state until then.
+- **PR 11121** (the rest of a closed surface): APPROVE-WITH-FIXES at `266f793cb0c` (`briefs/reports/review-pr-11121.md`). No wrong reading in 2,100 random cases on five kinds of surface. Before the merge: a row for a spline closed both ways, which no row held, and a user's sentence that is false for a washer.
+- **The curved seat** (P0): built and counted. No operand that is clean at rest refuses, over 185 pairs in the fast sets of `sweep` and `editor-core`. The recourse on main ("unite the resting pieces first") is false for loose pieces, and "one piece at a time" is being probed in its place.
+- **Check 6 on cylinder, cone and sphere sides**: the spline's reader is made general over a chart, and no third one is written. Asked first: both halves of a ball cut by a plane through its pole share one circle, so such a loop may say no side.
+- Lesson for the slate: a row that says "unmeasured, argued" of a verdict that may be silent and wrong is measured when it is filed. This one waited ten weeks at P3.

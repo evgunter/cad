@@ -47,7 +47,12 @@ footing", and `[variables.poses]`).
   README.
 - A flag or a frame made from a mate with an offset keeps the number inside its
   cut, where the row neither shows it nor edits it. The button says so on hover.
-  Owed: the row shows it. (PR 11086 gives a flag's row a name of its own: see
-  whether that shows the number.)
+  Still so with PR 11086, whose flag rows have an offset of their own, off the
+  whole flag along its plane's normal: a number inside the cut is not read into
+  it. Owed: the row shows it.
+- The flag that the button writes turns a face that looks at the other over
+  inside its cut, which is not the form that PR 11086's row reads seat by seat
+  (`parts_of`), so such a row is shown whole and its faces are not picked again
+  one at a time. Owed with the list of pairs.
 - `finer_mate` holds the mate it is given first, so the picks' order is the
   caller's to pass.

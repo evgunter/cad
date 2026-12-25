@@ -2,8 +2,9 @@
 id: a-joined-runs-boundary-meeting-is-not-read-as-its-event
 kind: issue
 title: a joined run the face's boundary cuts between a root on the face and its end refuses: the boundary meeting's on-edge event is not read
-status: dispatched
+status: closed
 opened: 2026-12-21
+closed: 2026-12-25
 priority: P1
 cost: M
 branch: splice/joined-run-boundary
@@ -71,3 +72,24 @@ Build the rule as ruled above. **Tier: dual, letter M**: the reading is under ev
 - Every witness under *Reach* moves to its event, or its row says what stops it now. A body that builds is held to a volume that an independent computation gives.
 - `RUN_PAST_THE_BOUNDARY` goes, or is left with a stated case. A root read on the face with a piece off it and no boundary meeting between contradicts the boundary pass: decide whether that is a fault or a refusal, by `[loud-failure]`, and say why.
 - C5's *Not yet* entry goes with it.
+
+## Built (2026-12-24, branch `splice/joined-run-boundary`, PR 10816)
+
+- **One path.** A joined run is read by the reading that an inside crossing's stretch is (`face_reading::on_the_trim`), from the end and not from the root (`on_the_run`, `Stored::at_end`), as far as the root. So both orientations, a root inside a boundary meeting's own window and a run of several roots are one case, and no searched root is stored.
+- **`RUN_PAST_THE_BOUNDARY` is gone**, and with it the reading that could contradict the boundary pass: nothing reads a joined run's side of the trim any more, so there is no contradiction left to call a fault or a refusal.
+- **What the split itself brings.** A bar whose ridge starts in band under a wedge's top, outside its side, and passes over that side about where its line crosses the top's plane, builds by the split and by nothing else (`planar_lane_rows::a_bar_whose_ridge_passes_a_wedges_corner_in_band_builds`): three operations of the 5,000 on such bars at ε 1e-9 in `analysis/splice/joined-run-battery/`. The other gains over main there, and all of them on the rim and seam poses, come from the old walk's refusal going, since the boundary edge's own reading of the other body brings the event where the face across it stands at an angle.
+- **A record of the piece in the face is confirmed over that piece.** The merge stage joins a split edge's two pieces again, and the census asked a straight edge recorded in a face to have both its ends on the plane. It now reads the run of the edge that the plane holds (`census::on_plane`, `run_in_plane_face`). Without that, unions that main builds refuse as `ResultInvalid`. An edge that goes on from the plane into the face's material, over the face, crosses it, and a record of it is stale as before (`dives_in`). The edge is read there only as far as the place where it is decided off the plane: the face's boundary cuts it no farther, so a cell that reached on would say nothing of where the edge went in.
+- **Left for the next unit: a boundary meeting past the root**, away from the end. Ev has ruled it (PR 10825): the span is split there too, and the piece back to the end lies in the surface. The split can land only with that pose and the readers of its record, so main's answer (nothing) stands here, and C5's *Not yet* list names the gap. Branch `splice/past-the-root` holds the build that splits there.
+
+## Closed (2026-12-25)
+
+Built by `splice/joined-run-boundary` (PR 10816), as *Built* says. Main's
+`CrossWhy::End` has its counterpart here: a joined run refused because its end
+stands in the band's gap of a side is refused in that end's vertex's words
+(`TrimWhy::End`). A side curved by more than the band, that a run's end is on
+and the pair's pass leaves open, still refuses: `Beside::parts` shows a run
+leaving a straight side alone. One operation that main builds refuses now, a block's edge
+over a cone's own seam at its root, whose short piece only the next unit's rule
+reads
+(`a-short-span-within-the-band-from-end-to-end-is-answered-as-a-meeting-not-as-lying-on-the-surface`);
+the pose is in `analysis/splice/joined-run-battery/README.md`.
