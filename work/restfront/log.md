@@ -784,3 +784,15 @@ body that it alone stops. Whether two such faces ought to be one is check
 For PR 10099's next merge of main: EMBED's PR 10823 took out `KeptRun` and
 its kin. `oval_clearance`, `runs_from_edge` and `EdgeLocus::of` are kept for
 that branch, and EMBED trims them after it lands.
+
+## 2026-12-25, 00:15Z: 10556's fixes are in, and one commit is re-read
+
+All findings of the review of PR 10556 are handled at 4040b86d55f, and its
+reviewer re-reads 219fef60d72 (how a spline is cut into parts). What the
+fixes changed in the design: a part leaves out a SUM of legs, bounded by a
+quarter of a zero band, and an edge with no parts says which of four reasons
+it has. The cutting was the quadratic part of the cost and is linear now. On
+a square with one spline edge the arm still adds a third to a half to tier 3
+(5000 spans: 1.32 s to 1.76 s; 50 spans: 11 to 18 ms), single runs. A
+crossing at an inflection is left undecided in 376 of 840 sheets, and
+refuses; the kiss row names it.
