@@ -252,7 +252,8 @@ fn hunt(name: &str, short: bool, z: f64) {
     let mut text = String::new();
     let (mut clash, mut orders, mut finals) = (0, 0, 0);
     let mut told: BTreeMap<String, usize> = BTreeMap::new();
-    let mut shown = 0;
+    let (mut shown, mut turned) = (0, 0);
+    let (mut last, mut last_turned) = (usize::MAX, usize::MAX);
     for n in 0..count() {
         let (d, w) = draw(&mut rng, z, short);
         let sym = n % 8 == 0;
@@ -264,15 +265,16 @@ fn hunt(name: &str, short: bool, z: f64) {
             writeln!(text, "{n} f{i} {member:?} L {:.4} {:.4} la {} lb {:.4e} b0-la {:.3} b0+lb {:.3} off {:.3} end {:.3} far {} how {}", d.lengths(s)[0]/z, d.lengths(s)[1]/z, d.la, d.lb, (d.b0-d.la)/z, (d.b0+d.lb)/z, d.off/z, (d.off+d.tilt*d.lb)/z, d.far[0], d.how).unwrap();
             if against(member[0], member[1]) {
                 orders += 1;
-                if orders < 4 { eprintln!("ORDER {name} {member:?} at {:.3e}, lengths {:?} e, {d:?}", s / z, d.lengths(s).map(|l| l / z)); }
+                if turned < 6 && last_turned != n { last_turned = n; turned += 1; eprintln!("ORDER {name} eps {z:e} draw {n} {member:?} at {:.3e}, lengths {:?} e, {d:?}", s / z, d.lengths(s).map(|l| l / z)); }
             }
             for (o, (said, member)) in said.into_iter().zip(member).enumerate() {
                 if against(said, member) {
                     clash += 1;
-                    if shown < 4 {
+                    if shown < 6 && last != n {
+                        last = n;
                         shown += 1;
                         eprintln!(
-                            "CLASH {name} sym {sym} order {o}: box {said:?} (w {:.4}e) member {member:?} at {:.4}e, \
+                            "CLASH {name} eps {z:e} draw {n} sym {sym} order {o}: box {said:?} (w {:.4}e) member {member:?} at {:.4}e, \
                              lengths {:?} e, {d:?}",
                             w / z, s / z, d.lengths(s).map(|l| l / z)
                         );

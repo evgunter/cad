@@ -10,6 +10,9 @@ line per reading, and `TIGHT` for two short spans in a shallow X.
 - `sa`, `sb`, `la`, `lb`: spans of one line at ε 1e-9 and 1.37e-12, a box
   against its members. `arcs`: the same of two arcs. `d`: boxes a bisection reads.
 
+`short-tilted-poses.txt` holds the first six draws of each kind of
+disagreement at each ε, the same on main and on the head.
+
 `mutants.patch` puts five changes in the kernel behind `RMUT`: 1 no rounding
 charged, 2 the run's middle past an end, 3 the ends' open readings dropped,
 4 the sense turned over, 5 (a prototype) no length asked at a joint.
