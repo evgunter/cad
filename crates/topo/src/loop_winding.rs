@@ -131,7 +131,6 @@ use crate::null::EdgeExtent;
 pub(crate) mod turn;
 pub(crate) mod wall;
 
-pub(crate) use turn::CHOICES;
 use turn::{Carried, LoopTurnEdge, LoopTurnUnread, Region, Side};
 
 /// [`Body::planar_run_winding`]'s refusal: the run's walk from

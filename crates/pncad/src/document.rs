@@ -139,6 +139,9 @@ pub use editor_core::{Answered, Moved, TakeOverOutcome, Taken, TakenOver, take_o
 // field is an
 // `Operand` read, written at an `OperandSlot` (a `SlotId::Operand`)
 // that admits a `SlotKind`; `DocEdit::SetParam` writes a `SlotValue`.
+// `straight` is the slide of an extrude that does not lean, and
+// `extrude_translation` where an extrude's far end stands, however its
+// depth and slant were written.
 // A placement copies one source; a read of one member of a `⊔` (an
 // instance's copy of a part's product, say) is a pick of it. A
 // placement's constraints are addressed by their `ConstraintId`.
@@ -150,6 +153,7 @@ pub use editor_core::{
     Axis3, Binders, Bodies, BodyRead, ConstraintId, InputFault, ListFault, LoftMatch, LoftSection,
     LoftStrut, LoftStrutEnd, MintId, Node, Operand, OperandSlot, OutputPort, PortKind,
     RecipeNodeId, SlotDimension, SlotId, SlotKind, Spell, StationMove, TubeWindow,
+    extrude_translation, straight,
 };
 // The line of its profile a revolve turns about (`Operand::Pose2`): along
 // a straight piece, or the x or y axis moved, its numbers addressed by
@@ -400,9 +404,10 @@ pub use editor_core::{
 };
 // `WorkAllowance` is `EvalOptions::allowance`'s type, and `Capped` what
 // `NodeErrorKind::capped` answers: a run that ran out at one allowance
-// and the one that asks again are both stated with these.
+// and the one that asks again are both stated with these. `WorkNeed` is
+// what `Evaluation::work_need` answers.
 pub use editor_core::{NaryAt, NotNamed, Site, SiteEntry, SiteName, SiteOn, SiteOperand};
-pub use geom_core::{WorkAllowance, descent::Capped};
+pub use geom_core::{WorkAllowance, WorkNeed, descent::Capped};
 // What a failed profile wrote, kept beside its refusal (`Evaluation::written`).
 pub use editor_core::{WrittenLoop, WrittenLoops, WrittenPlace};
 // `ComputingTwist` is `EvalOptions::computing_twist`'s type, the second

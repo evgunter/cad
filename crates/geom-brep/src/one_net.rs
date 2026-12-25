@@ -27,7 +27,7 @@
 use core::ops::{Add, Mul};
 
 use geom::NurbsSurface;
-use geom_core::k_stats::{Pick, choose};
+use geom_core::k_stats::{Pick, steer};
 use geom_core::spline::Knots;
 use geom_core::spline::pieces::span_row;
 use geom_core::{Band, Decide, Decided, Indeterminate, Margin, MarginDiag, Point3, Sign, Vec3};
@@ -580,7 +580,7 @@ fn parted<T: Decide>(from: &[Vec3<T>]) -> T {
 
 /// Which side of zero `x` reads, for a clearance's next direction or piece.
 fn positive<T: Decide>(x: T) -> bool {
-    choose(OneNetRead::Support, Margin::of(x), "F64") == Pick::Positive
+    steer(OneNetRead::Support, Margin::of(x), "F64") == Pick::Positive
 }
 
 /// **The point nearest zero of the hull of up to four points**, with the

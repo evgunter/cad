@@ -143,6 +143,7 @@ pub use edit::{
     draw_on_face, measure, nearest_to_face, reading_refusal, slot_admits,
 };
 pub use eval::measure::ObservedRefusal;
+pub use eval::slots::extrude_translation;
 pub use eval::store::NodeStoreSize;
 pub use eval::{
     At, BooleanValue, CancelToken, CanonicalSegment, CarriedChain, CarriedIn, CarriedLevel, Carry,
@@ -218,7 +219,7 @@ pub use node::{
     AuthoredNode, Axis3, ConstraintId, InputFault, InterfaceCrossing, InterfaceRecord, ListFault,
     LoftMatch, LoftSection, LoftStrut, LoftStrutEnd, Node, OutputPort, PortKind, RecipeNodeId,
     SectionId, SectionIdFault, SitedFace, SitedRef, SlotDimension, SlotId, StationMove, StepArg,
-    StepId, StrutId, StrutIdFault, TubeWindow,
+    StepId, StrutId, StrutIdFault, TubeWindow, straight,
 };
 pub use operand::{Bodies, BodyRead, Operand, OperandSlot, SlotKind, Spell};
 pub use parse::{ParseError, VarNameFault, VarNameReason, parse_formula};

@@ -13289,7 +13289,7 @@ fn beside_read(
 /// no cell holding both ends reads it (`O` decided a run at `V`, the face's
 /// other edge at `v` decided reflex, a curve too long for one graph), the
 /// corner is `Local` at every depth and the walk splits there to its
-/// depth floor, where before it was typed `Structural` at once. That cost
+/// depth budget, where before it was typed `Structural` at once. That cost
 /// is not measured.
 #[allow(clippy::too_many_arguments)]
 fn far_read(
@@ -13599,7 +13599,7 @@ fn at_its_pole(b: &Boundary, walls: &[usize]) -> bool {
 /// smaller cell may hold the curve alone, or the corner alone, or, where
 /// [`far_read`] holds, both ends of the curve. A corner [`far_read`]
 /// admits is `Local` even where no cell reads it, so the walk splits there
-/// to its depth floor ([`far_read`]'s cost).
+/// to its depth budget ([`far_read`]'s cost).
 fn beside_curve(
     piece: &Piece<'_>,
     walls: &[usize],
@@ -15968,7 +15968,9 @@ impl OverGraph {
 }
 
 /// How many halvings [`leaves_line`] gives a piece of the other edge it
-/// cannot yet tell.
+/// cannot yet tell. **A cap that only withholds a certificate**: a piece not
+/// told by then leaves its pair to be split, so the walk's own floor and
+/// budgets say why a pair refuses. Its one floor is the `f64` grid.
 const LEAVES: u32 = 24;
 
 /// **A corner of a cell's boundary**: its two walls meeting at `vertex`,
@@ -25198,6 +25200,7 @@ fn departure_of(
             b: y.face,
             shared: SharedCell::Vertex(v),
             arm: CertificateArm::SecondOrder,
+            spent: None,
         });
     }
     got
@@ -25244,6 +25247,7 @@ fn first_order(
             b: y.face,
             shared,
             arm: CertificateArm::Departure,
+            spent: None,
         });
     }
     let (sx, sy) = (Poses::of(faces.0), Poses::of(faces.1));
@@ -25290,6 +25294,7 @@ fn first_order(
             b: y.face,
             shared: SharedCell::Edge(edge),
             arm: CertificateArm::SecondOrder,
+            spent: None,
         });
         let read = second_order_edge(x, y, &px, &py, (edge, &classes), band);
         let stuck = stuck(x, &px, near).is_some() || stuck(y, &py, near).is_some();
@@ -25388,6 +25393,7 @@ fn first_order(
                             b: y.face,
                             shared,
                             arm: CertificateArm::Departure,
+                            spent: None,
                         });
                     }
                 }
@@ -25451,6 +25457,7 @@ fn first_order(
                 b: y.face,
                 shared,
                 arm: CertificateArm::Departure,
+                spent: None,
             });
         };
         // A lens's node: the pencil, a carrier arm, under separator 1's
@@ -25643,6 +25650,7 @@ fn first_order(
                 b: y.face,
                 shared,
                 arm: CertificateArm::SecondOrder,
+                spent: None,
             });
         }
         EndRead::Undecided => {}
@@ -25677,6 +25685,7 @@ fn node_outcome(x: &Piece<'_>, y: &Piece<'_>, v: VertexKey, read: Pencil) -> Opt
             b,
             shared: SharedCell::Vertex(v),
             arm: CertificateArm::SecondOrder,
+            spent: None,
         }),
         Pencil::Smaller => return None,
     })
@@ -30392,7 +30401,7 @@ mod presentation_rows {
     /// shallow crease's few micro-radians, holds none of it; a cell
     /// reaching across the circle is on the sheet `[v_c, π/2]`. Red if the
     /// pole's chart leaves `v` free (the cell below reads on the cap, is
-    /// read by no presentation, and splits to the depth floor).
+    /// read by no presentation, and splits to the depth budget).
     ///
     /// **A lift run on through the pole onto the twin sheet and back**
     /// closes, but its hull `v ∈ [1.2, 2.5]` is not a bound on the
@@ -32145,7 +32154,7 @@ mod presentation_rows {
     /// does. On the stored sheet and a turn round. Red if the touching
     /// edge is read without its run-on (the cell is then `Local` at every
     /// depth: the revolved notch a hundred units out refuses at the
-    /// depth floor), or if the run-on reaches a line the edge shares no
+    /// depth budget), or if the run-on reaches a line the edge shares no
     /// vertex with: an edge that ends a tenth short at a vertex of its
     /// own leaves a gap the face may come through.
     #[test]
@@ -34535,7 +34544,7 @@ mod presentation_rows {
     /// fail-closed, never a sector dropped or mispaired.
     ///
     /// Red if any of them is `Local`, which splits every cell holding the
-    /// vertex to the depth floor, or is read.
+    /// vertex to the depth budget, or is read.
     #[test]
     fn a_pinched_vertex_no_reading_reads_is_structural() {
         type Unread = (&'static str, &'static [(f64, f64)], Rewalk);
@@ -37422,7 +37431,7 @@ mod presentation_rows {
     /// alone: each is
     /// `Structural` in a cell holding the vertex, so the pair is refused
     /// `Uncertified` at the vertex without a split, which could only
-    /// refuse again to the depth floor. Red if a `Structural` part of a
+    /// refuse again to the depth budget. Red if a `Structural` part of a
     /// two-line corner does not count as stuck.
     #[test]
     fn two_spikes_at_one_vertex_are_refused_without_a_split() {
@@ -41605,7 +41614,7 @@ mod presentation_rows {
     /// **Across the ring at the window's tangent the drum's pair
     /// certifies**: the disc's cell the ring crosses against the annulus's
     /// cell a rounding outside the window, both on the ring, by the graph
-    /// separator. Red, split to the depth floor, if the annulus's cell is
+    /// separator. Red, split to the depth budget, if the annulus's cell is
     /// read by no presentation.
     #[test]
     fn the_drums_disc_and_annulus_certify_across_the_ring_at_the_windows_tangent() {
@@ -42737,7 +42746,7 @@ mod presentation_rows {
     /// where both axes are out at any depth
     /// ([`a_run_out_on_one_axis_is_stuck_only_with_the_other`]), so the
     /// cell cannot say this corner is, and a pair holding it is split to
-    /// the depth floor
+    /// the depth budget
     /// (`work/embed/a-curve-tangent-to-an-axiss-columns-at-a-vertex-is-graphed-over-it-in-no-cell.md`).
     /// Red if one axis's answer is taken for the corner's.
     #[test]

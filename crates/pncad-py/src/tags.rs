@@ -123,7 +123,7 @@ use pncad::document::{
     InlineError, InterfaceCrossing, LeverRefusal, LineMove, LoftFault, Maintenance, MateFault,
     MetaVersionError, NoChartWhy, NodeErrorClass, NodeErrorKind, NodeStanding, Owed, ParseError,
     PersistError, PinRefusal, ProductReadFault, ProgramRefusal, ReachRefusal, RecordedProgramError,
-    ResolveFault, SectionIdFault, SlotId, SnapshotError, SplitError, StepHandleRefusal,
+    ResolveFault, SectionIdFault, SketchAxis, SlotId, SnapshotError, SplitError, StepHandleRefusal,
     StepIdFault, StrutFault, StrutIdFault, TargetAxis, Unlocalized, UpdateError,
 };
 use pncad::document::{LabelFault, PathFault, PathPlace, PathSweepRefusal};
@@ -514,6 +514,10 @@ pub fn slot_id_tag(slot: &SlotId) -> &'static str {
             LineMove::Spin => "axis_spin",
         },
         SlotId::Distance => "distance",
+        SlotId::Slide(axis) => match axis {
+            SketchAxis::X => "slide_x",
+            SketchAxis::Y => "slide_y",
+        },
         SlotId::Radius => "radius",
         SlotId::ChamferDistance => "chamfer_distance",
         SlotId::ShellThickness => "shell_thickness",
