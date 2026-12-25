@@ -1341,6 +1341,12 @@ impl RectanglePatch {
             &self.control,
             &payload.certified_weights(),
         )
+        .map(|net| {
+            net.with_constant_weights(
+                payload.weights_constant_along(true),
+                payload.weights_constant_along(false),
+            )
+        })
     }
 }
 
@@ -2029,7 +2035,11 @@ fn trimmed_face<T: Decide + Bounds + CertifiedEnclosure>(
         chart.knots_v_f64_interim(),
         &control,
         &chart.certified_weights(),
-    )?;
+    )?
+    .with_constant_weights(
+        chart.weights_constant_along(true),
+        chart.weights_constant_along(false),
+    );
     let mut rest = chords.as_slice();
     let mut start = 0;
     let chords: Vec<&[TrimChord]> = (ends.into_iter())

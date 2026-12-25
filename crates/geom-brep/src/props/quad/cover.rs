@@ -41,6 +41,43 @@ fn refuse(what: &'static str) -> PropsError {
 
 const DEFECT: &str = "a closed chart whose net does not repeat past its seam";
 
+/// The surface over a net, whose weights do not change along `u` or
+/// along `v` where the caller says so: each is then written once and copied,
+/// and the surface says so too.
+fn over(
+    (ku, kv): (Knots<Interval>, Knots<Interval>),
+    control: Vec<Point3<Interval>>,
+    weights: Vec<Interval>,
+    (along_u, along_v): (bool, bool),
+) -> Result<NurbsSurface<Interval>, PropsError> {
+    let (nu, nv) = (
+        ku.structure().control_count(),
+        kv.structure().control_count(),
+    );
+    if along_v && nv > 0 {
+        let column: Vec<Interval> = weights.into_iter().step_by(nv).collect();
+        NurbsSurface::over_one_column(ku, kv, control, &column)
+    } else if along_u && nu * nv == control.len() {
+        let turned = (0..nv)
+            .flat_map(|j| (0..nu).map(move |i| i * nv + j))
+            .map(|k| control[k])
+            .collect();
+        let row = weights.get(..nv).unwrap_or(&[]);
+        NurbsSurface::over_one_column(kv, ku, turned, row).map(|s| s.transposed())
+    } else {
+        NurbsSurface::new(ku, kv, control, weights)
+    }
+    .map_err(|_| refuse(DEFECT))
+}
+
+/// Along which of `u` and `v` a net's weights do not change.
+fn constant<T: geom_core::Real>(net: &NurbsSurface<T>) -> (bool, bool) {
+    (
+        net.weights_constant_along(true),
+        net.weights_constant_along(false),
+    )
+}
+
 /// `chart`'s own net.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: a chart's stored net crossed
 // into certification arithmetic
@@ -54,7 +91,7 @@ fn bracketed<T: Decide + Bounds + CertifiedEnclosure>(
         .collect();
     let weights = chart.held_weights().iter().map(|&w| ring(w)).collect();
     let (ku, kv) = (knots(chart.knot_values_u())?, knots(chart.knot_values_v())?);
-    NurbsSurface::new(ku, kv, control, weights).map_err(|_| refuse(DEFECT))
+    over((ku, kv), control, weights, constant(chart))
 }
 
 /// A polynomial net cut into its Bézier cells in `u`, its weights ones: the
@@ -150,8 +187,10 @@ fn repeated_u(
     let ku = Knots::from(ku)
         .map(Interval::point)
         .map_err(|_| refuse(DEFECT))?;
-    let repeated = NurbsSurface::new(ku, net.knot_values_v().clone(), control, weights);
-    Ok((repeated.map_err(|_| refuse(DEFECT))?, moved))
+    // Whole rows are repeated, so weights that do not change along a
+    // direction still do not.
+    let knots = (ku, net.knot_values_v().clone());
+    Ok((over(knots, control, weights, constant(net))?, moved))
 }
 
 /// The chart coordinates a chord touches along `axis`, at most: `NaN` where

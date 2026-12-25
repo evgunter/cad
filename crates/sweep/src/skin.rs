@@ -1357,22 +1357,24 @@ fn skin_with<T: SpanLocate>(
             });
         }
     }
-    // Per row: `Some(c)` for a constant-weight row (see the docs). A row
-    // with a weight that is not a number is not shown to be one, and is
-    // solved with its weights.
+    // Per row: `Some(c)` for a constant-weight row (see the docs). Weights
+    // that are not numbers are one where they are one value in every
+    // channel, which equal brackets are not shown to be; a row not shown
+    // constant is solved with its weights.
     let constant: Vec<Option<T>> = (0..n)
         .map(|i| {
-            let ws: Vec<f64> = sections
+            let first = sections[0].held_weights()[i];
+            let ws: Option<Vec<f64>> = sections
                 .iter()
                 .map(|s| s.held_weights()[i].point_value())
-                .collect::<Option<_>>()?;
-            geom_core::spline::constant_weight(&ws).map(|c| {
-                if c == 1.0 {
-                    T::one()
-                } else {
-                    sections[0].held_weights()[i]
-                }
-            })
+                .collect();
+            let Some(ws) = ws else {
+                return sections
+                    .iter()
+                    .all(|s| first.same_in_every_channel(s.held_weights()[i]))
+                    .then_some(first);
+            };
+            geom_core::spline::constant_weight(&ws).map(|c| if c == 1.0 { T::one() } else { first })
         })
         .collect();
     let rows: Vec<Vec<T>> = sections
@@ -1425,8 +1427,13 @@ fn skin_with<T: SpanLocate>(
         }
         at += if lane.is_some() { 3 } else { 4 };
     }
-    // `NurbsSurface::new` is the `w > 0` door (and the count door).
-    NurbsSurface::new(knots_u, knots_v, control, weights).map_err(built)
+    // Either door is the `w > 0` door (and the count door). Where no row's
+    // weight was solved for, the wall is over one column of them.
+    match constant.into_iter().collect::<Option<Vec<T>>>() {
+        Some(column) => NurbsSurface::over_one_column(knots_u, knots_v, control, &column),
+        None => NurbsSurface::new(knots_u, knots_v, control, weights),
+    }
+    .map_err(built)
 }
 
 // ---------------------------------------------------------------------

@@ -845,7 +845,12 @@ impl<T: Real> NurbsSurface<T> {
     /// compare equal along the direction. `false` where that is not shown,
     /// two equal brackets included.
     pub fn weights_constant_along(&self, along_u: bool) -> bool {
-        if if along_u { self.written.u } else { self.written.v } {
+        let written = if along_u {
+            self.written.u
+        } else {
+            self.written.v
+        };
+        if written {
             return true;
         }
         let Some(w) = self.point_weights() else {
@@ -853,9 +858,8 @@ impl<T: Real> NurbsSurface<T> {
         };
         let (nu, nv) = self.control_counts();
         // Indexing justified: iu < nu, iv < nv (construction).
-        (0..nu).all(|iu| {
-            (0..nv).all(|iv| w[iu * nv + iv] == if along_u { w[iv] } else { w[iu * nv] })
-        })
+        (0..nu)
+            .all(|iu| (0..nv).all(|iv| w[iu * nv + iv] == if along_u { w[iv] } else { w[iu * nv] }))
     }
 
     /// `(nu, nv)` — control counts per direction.

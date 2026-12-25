@@ -861,16 +861,21 @@ fn normal_in_plane_along<T: Decide>(
         ),
     };
     let row = |r: usize| r * nv..(r + 1) * nv;
-    let (ctl, w) = (net.control(), net.point_weights()?);
+    // The two rows' weights are one, place by place.
+    let one_row = net.weights_constant_along(true)
+        || (net.point_weights()).is_some_and(|w| w[row(first)] == w[row(second)]);
+    if !one_row {
+        return None;
+    }
+    let ctl = net.control();
     let mut sense = None;
     ctl[row(first)]
         .iter()
         .zip(&ctl[row(second)])
-        .zip(w[row(first)].iter().zip(&w[row(second)]))
-        .try_fold(at_end, |zero, ((p0, p1), (w0, w1))| {
+        .try_fold(at_end, |zero, (p0, p1)| {
             let step = *p1 - *p0;
             let length = step.norm();
-            if w0 != w1 || zero_as(OffsetDeriveRead::RowStep, length).is_some() {
+            if zero_as(OffsetDeriveRead::RowStep, length).is_some() {
                 return None;
             }
             let along = zero_as(
@@ -898,16 +903,13 @@ fn translates_along<T: Decide>(
 ) -> Option<MarginDiag> {
     let zero_as = |name, value| held_zero_as(name, value, band);
     let (nu, nv) = wall.control_counts();
-    let (ctl, w) = (wall.control(), wall.point_weights()?);
+    let ctl = wall.control();
     // `at(i, j)` reads the net with `j` the axis the translation runs.
     let along = |at: &dyn Fn(usize, usize) -> usize, (ni, nj): (usize, usize)| {
         let mut zero: Option<MarginDiag> = None;
         for i in 0..ni {
             // `j = 0` is each column's own origin: no step to read.
             for j in 1..nj {
-                if w[at(i, j)] != w[at(i, 0)] {
-                    return None;
-                }
                 let step = ctl[at(i, j)] - ctl[at(i, 0)];
                 let first = ctl[at(0, j)] - ctl[at(0, 0)];
                 // The step's direction off `n`, levered by the move.
@@ -919,7 +921,10 @@ fn translates_along<T: Decide>(
         }
         zero
     };
-    along(&|i, j| i * nv + j, (nu, nv)).or_else(|| along(&|i, j| j * nv + i, (nv, nu)))
+    let across = |along_u: bool| wall.weights_constant_along(along_u).then_some(());
+    across(false)
+        .and_then(|()| along(&|i, j| i * nv + j, (nu, nv)))
+        .or_else(|| across(true).and_then(|()| along(&|i, j| j * nv + i, (nv, nu))))
 }
 
 /// `value` metres decided zero at `band`, for a hold: anything short

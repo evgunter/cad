@@ -412,6 +412,9 @@ fn one_number(w: Interval) -> Option<f64> {
 #[derive(Clone, Debug)]
 pub struct PatchNet<'a> {
     net: TensorChannels<'a, 4>,
+    /// Along which of `u` and `v` the caller holds the weights not to
+    /// change ([`PatchNet::with_constant_weights`]).
+    constant: (bool, bool),
 }
 
 impl<'a> PatchNet<'a> {
@@ -465,7 +468,20 @@ impl<'a> PatchNet<'a> {
                 let c = control[k];
                 [c[0], c[1], c[2], weights[k]]
             }),
+            constant: (false, false),
         })
+    }
+
+    /// This net with what its carrier says of its weights along `u` and
+    /// along `v` ([`geom::NurbsSurface::weights_constant_along`]): `true`
+    /// where they do not change along that direction for any member, which
+    /// equal brackets do not say. `false` says nothing.
+    #[must_use]
+    pub fn with_constant_weights(self, along_u: bool, along_v: bool) -> Self {
+        Self {
+            constant: (along_u, along_v),
+            ..self
+        }
     }
 }
 
@@ -496,13 +512,15 @@ impl PatchNet<'_> {
     }
 
     /// Whether the weights are not one constant ([`constant_weight`]). A
-    /// weight that is not a number leaves that unshown, and a net is read
-    /// as rational then, which a constant one may be.
+    /// weight that is not a number leaves that unshown, unless the carrier
+    /// says it of both directions, and a net is read as rational then, which
+    /// a constant one may be.
     pub(super) fn is_rational(&self) -> bool {
-        self.with_weights(|ws| {
-            let values: Option<Vec<f64>> = ws.iter().map(|&w| one_number(w)).collect();
-            values.is_none_or(|values| constant_weight(&values).is_none())
-        })
+        self.constant != (true, true)
+            && self.with_weights(|ws| {
+                let values: Option<Vec<f64>> = ws.iter().map(|&w| one_number(w)).collect();
+                values.is_none_or(|values| constant_weight(&values).is_none())
+            })
     }
 
     /// The three channels of `f` over the net's vectors, `f` read at
@@ -552,17 +570,18 @@ impl PatchNet<'_> {
     /// Whether every row of weights is shown to be one value along `v`:
     /// then `w = w(u)` and `f = N/w(u)³` leaves `v` to a polynomial
     /// numerator, which both rational lanes integrate exactly. A row with a
-    /// weight that is not a number is not shown so, and takes the lane for
-    /// weights that vary both ways.
+    /// weight that is not a number is shown so by its carrier alone, and
+    /// otherwise takes the lane for weights that vary both ways.
     pub(super) fn weights_constant_along_v(&self) -> bool {
         let nv = self.knots_v().control_count();
-        nv > 0
-            && self.with_weights(|ws| {
-                ws.chunks_exact(nv).all(|row| {
-                    one_number(row[0])
-                        .is_some_and(|w| row.iter().all(|&x| one_number(x) == Some(w)))
+        self.constant.1
+            || nv > 0
+                && self.with_weights(|ws| {
+                    ws.chunks_exact(nv).all(|row| {
+                        one_number(row[0])
+                            .is_some_and(|w| row.iter().all(|&x| one_number(x) == Some(w)))
+                    })
                 })
-            })
     }
 
     /// Whether every column of weights is shown to be one value along
@@ -587,6 +606,7 @@ impl PatchNet<'_> {
                     w.net().get(j, i),
                 ]
             }),
+            constant: (self.constant.1, self.constant.0),
         }
     }
 }
