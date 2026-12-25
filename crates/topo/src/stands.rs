@@ -682,7 +682,10 @@ fn across_edges<T: Decide>(
         let plus = proven(&body.edges, e, EntityId::Edge).he_plus == he;
         let (t0, t1) = curve.params();
         let ends = [t0, t1].map(|t| curve.carrier().eval(t));
-        carriers.push((curve.carrier(), crate::cover::point_reach(ends[0], ends[1])));
+        // cover-reader: examines — a longer reach reads fewer lines as parallel,
+        // and a line not so read is read by its meeting.
+        let reach = crate::cover::point_reach(ends[0], ends[1]);
+        carriers.push((curve.carrier(), reach));
         let t = curve.carrier().deriv(geom::mid_param(t0, t1));
         let w = UnitVec3::squared(inward(normal, if plus { t } else { -t }));
         if [w.get().x, w.get().y, w.get().z]
@@ -711,8 +714,7 @@ fn across_edges<T: Decide>(
     };
     for &line @ geom::Line { origin: m, dir: w } in &inward_lines {
         for &(c, reach) in &carriers {
-            if let geom::Curve3::Line(other) = c {
-                let sine = w.get().cross(other.dir.get()).dot(normal);
+            if let Some(sine) = line_sine(c, normal, w) {
                 match shown(StandsRead::AcrossParallel, Margin::levered(sine, reach)) {
                     Some(Sign::Zero) => continue,
                     Some(_) => {}
@@ -732,6 +734,16 @@ fn across_edges<T: Decide>(
         }
     }
     Ok(out)
+}
+
+/// The sine between the unit `w`, in the plane normal to `normal`, and the
+/// carrier `c` where it is a line, which [`line_meetings`] divides by; `None`
+/// for any other, whose meetings divide by no sine.
+fn line_sine<T: Decide>(c: &geom::Curve3<T>, normal: Vec3<T>, w: UnitVec3<T>) -> Option<T> {
+    let geom::Curve3::Line(line) = c else {
+        return None;
+    };
+    Some(w.get().cross(line.dir.get()).dot(normal))
 }
 
 /// The parameters `s` at which the line `m + s·w` (unit `w`, in the
