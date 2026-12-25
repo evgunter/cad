@@ -382,3 +382,9 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 - **The wrong body under overlapping pieces goes to BYPIECE**, which has an orchestrator again and dispatches the target's side of the same readings. The link lane had no cause yet and hands its trace over. BYPIECE holds every cone whose solids share material by more than the band.
 - **The long probe over two solids that tie gives a wrong persistent name through a document (P0)**: of 137 results with a 60 long edge across the seam of a split assembly, 100 differ from the flush blocks' in names, none in volume. The link lane's cure reads a parity reference at the sheets' own reach, and is nearly out, off main, ahead of PR 10855. PR 10855 keeps its reference on the record for a cone of solids that share material, until BYPIECE's cure.
 - PR 10503: its lane's sweep of the refusals read as "not clear" found one worse than the review's: `settle_pieces` named a candidate clear over a piece that was never read. Cured, with a row asked for.
+
+2026-12-25, 04:12Z
+
+- **PR 10980 replaces PR 10859**: `curve_pair::meet` records its answer and none of its readings. Single full review, frozen at 4bcf516dd1. The lane made every search land at a random place, and so found a fifth false answer (a touch's two sides rested on a foot), now cured. That is the check to ask of any unit that takes a search's readings off the record.
+- **The account's limit on running sessions refused the review's session** (04:11Z). The review runs as an agent on the orchestrator's machine, and the other orchestrators are told.
+- PR 10942's review saw `SpanClear` undecided over a box whose member answers `Apart` by it, records parted with nothing open. PR 10980 takes that reading off the record.
