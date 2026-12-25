@@ -308,6 +308,52 @@ fn a_ledge_s_two_bands_meter_each_other_until_their_trimlines_meet() {
     }
 }
 
+/// **Two boss feet whose bands meet on the plate**, requested together:
+/// each band is metered against the other's reach, which has no face yet.
+/// `10 mm` into each other no cell clears them, and the refusal says the
+/// floor. Where they just touch, along one point, the reading ends out of
+/// cells and names the cap, though no more would certify them: a miss, as
+/// a wall that just touches a band is
+/// (`work/scalar/a-wall-shallow-in-a-band-is-told-as-the-cap-at-some-depths.md`).
+/// `10 µm` apart they are clear.
+#[test]
+fn two_boss_feet_meter_each_other_and_say_which_stop_they_met() {
+    let r = 0.2;
+    for (gap, said) in [(-1e-2, "the floor"), (0.0, "the cap"), (1e-5, "clear")] {
+        let d = 2.0 * (0.5 + r) + gap;
+        let plate = brick(Point3::new(-3.0, -3.0, 0.0), Point3::new(3.0, 3.0, 1.0));
+        let plate = finished("the plate", plate, tol());
+        let boss = |x: f64| rod(Point2::new(x, 0.0), 0.5, 0.5, 2.0);
+        let body = fuse(&fuse(&plate, &boss(0.0)), &boss(d));
+        let foot = |x: f64| {
+            edges_with_corners(&body, |p| {
+                (p.z - 1.0).abs() < 1e-9 && ((p.x - x).hypot(p.y) - 0.5).abs() < 1e-9
+            })
+        };
+        let both: Vec<EdgeKey> = foot(0.0).into_iter().chain(foot(d)).collect();
+        let req = BlendRequest {
+            body: &body,
+            records: &topo::ContactRecords::default(),
+            meets: sweep::blend::Meet::edges(both),
+            size: geom_core::Size::fixture(r),
+        };
+        let told = match band_reach(&req, band()) {
+            Ok(()) => "clear",
+            Err(BlendError::ReachSpent {
+                at: EntityId::Edge(_),
+                ..
+            }) => "the cap",
+            Err(BlendError::FaceClearance {
+                at: EntityId::Edge(_),
+                bounded: true,
+                ..
+            }) => "the floor",
+            Err(e) => panic!("gap {gap}: {e:?}"),
+        };
+        assert_eq!(told, said, "gap {gap}");
+    }
+}
+
 /// A prism over a bulge loop, `z ∈ [z0, z1]`.
 fn bulged(pts: Vec<(Point2<f64>, f64)>, z0: f64, z1: f64) -> Body<f64> {
     use profile::{Profile, test_support::bulge_loop};
