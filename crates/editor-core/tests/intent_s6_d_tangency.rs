@@ -338,8 +338,8 @@ fn a_tangent_arc_leaving_the_trace_proves() {
 }
 
 /// **The leg's own step**: a leg after the trace's tangent aimed at a
-/// written point, or at the chain's start, lies along it at today's
-/// radius alone, so its wall is not proven tangent; the same wall drawn
+/// written point, or at the chain's start, or an ellipse about a written
+/// centre, lies along it at today's radius alone, so its wall is not proven tangent; the same wall drawn
 /// to a coordinate along the heading is.
 #[test]
 fn a_leg_aimed_at_written_data_is_unproven() {
@@ -358,6 +358,17 @@ fn a_leg_aimed_at_written_data_is_unproven() {
     assert!(proven(&along), "to a coordinate: {along:?}");
     let point = drawn(onto(to(1.0, RADIUS)));
     assert!(unproven(&point), "to a written point: {point:?}");
+    // An ellipse about a written centre, whose end is level with it.
+    let mut steps = onto(ProgramStep::EllipseTo {
+        c: len2([0.0, RADIUS + 0.5]),
+        along: [scl(1.0), scl(0.0)],
+        factor: scl(2.0),
+        winding: profile::ArcSweep::Ccw,
+        target: ProgramTarget::Point(len2([1.0, RADIUS + 0.5])),
+    });
+    steps.splice(5..6, [to(2.0, 1.0), to(2.0, -0.25)]);
+    let ellipse = drawn(steps);
+    assert!(unproven(&ellipse), "an ellipse: {ellipse:?}");
     // The same outline, entered at its far top corner.
     let b = boss_steps();
     for target in [ProgramTarget::Start, ProgramTarget::StartArriving] {
