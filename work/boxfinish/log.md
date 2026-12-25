@@ -7349,3 +7349,18 @@ answers at `f64` at the least tolerance, against main.
   with pips, so they are looked at first.
 - **Far origins**: a section's height is read from the run's own start in the quarter ball's PR. Main's other readers of
   that shape are held by the scaled session box (geom-core README, "Stored lengths").
+
+## 2026-12-25 22:07Z — PRs 11228 and 11249 merged; the die's slow check has a cause
+
+- **PR 11228** (a tool that moves in the corner a round leaves) and **PR 11249** (a divider asks for its window only where
+  it reads one) are in. PR 11211 compiles on main with them.
+- **What the die paid for was one reader.** Check 6's seam region reads each member's raw loop, with the spurs that the
+  other readers take out, so a sphere face with a wrap tip always refuses, after 3.2 of the 3.9 s of one leaf. The row
+  came over from MEASUREDOOR (PR 11251). On the prototype the die's leaf goes from 13.6 to 2.7 s in a dev build. So
+  most of the cost that the folds of `sin`, `cos` and `asin` were given an attempt of their own for was not theirs.
+  Ruled: this PR first, then a table of the folds as plain rules; an attempt of their own only if a document that main
+  certifies pays more than 5 %. SCALAR's PR 11204 changes the same functions and has been told.
+- **PR 11169, second review** (a fresh session, on the fix pass): one MAJOR so far, DEMONSTRATED, that neither the first
+  review nor my read had. Two feet at the upper ends of two different pieces were taken for one place, since the label
+  says which end and not of which interval. **A label that is unique inside one search is no name outside it.**
+- The four source gates that are red on main came with SCALAR's PR 11129, and three programs have told them.
