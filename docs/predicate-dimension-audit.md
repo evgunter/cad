@@ -1842,15 +1842,16 @@ Flagged, NOT fixed here (dispositions):
   (`curve_pair::order_rows::conics_tangent_at_a_shared_end_meet_once_in_either_order`).
   Logged, every undecided pick at `Interval` would hand the driver an
   escalation for a choice that decides nothing.
-  *Not yet*: the two readings do not leave one record. Where the two
-  conics cross alike, `f64` picks by rounding and a box reads the first, so
-  a box may part from its members with nothing open
-  (`work/boxfinish/which-conic-is-read-across-the-other-parts-a-box-from-its-members.md`).
 
   **Kind: search.** Either reading finds the pair's meetings, each
   decided on both spans, and `across_other` puts the second reading's
   crossings in the first's order, so no member lists them another way
-  round.
+  round. Each reads margins of its own on the way. So the pair is one
+  question (`curve_pair::by_either_way`, `MeetRead::Meets`), whose record
+  is the meetings and neither reading's margins: a box read one way and
+  a member read the other leave the same one. Where the picked reading
+  refuses, the other is read. What an answering reading left undecided
+  stays on the record beside the answer.
 
   **Carried as `k_stats::steer(.., "F33")`**, its tie reading the
   first conic. Its K samples still reach the sink under
@@ -3720,7 +3721,6 @@ Notes (verified honest, kept for the design conversation):
 
   **Carried as `k_stats::Sealed::dropped_under("F89")`.**
 
-
 - **F90** (added by LEVER's plane-misses unit)
   `topo/src/boolean/trace.rs` `plane_misses`, under
   `TraceRead::PlaneMisses`: by how much a sketch's plane is past any
@@ -3749,3 +3749,17 @@ Notes (verified honest, kept for the design conversation):
   Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Rows:
   `topo` `a_trace_reads_a_piece_against_its_carrier`, and `editor-core`
   `intent_s6_c_trace::a_trace_that_is_read_asks_no_miss`.
+
+- **F93** (added by BOXFINISH's ray walk) `topo/src/ray_walk.rs`
+  `Crossings::closest`: which crossing of a ray is asked whether it is the
+  closest, by the order of two crossings' places along the ray, a length in
+  metres. A tie keeps the crossing already held.
+
+  **Kind: search.** The crossing it names is then decided closer than every
+  other one, on the record, and a ray where one of those orders is not
+  decided answers nothing. Two crossings that are one point, met by two
+  ways, tie at every member; logged, their order would stand open beside an
+  answer that neither of them is.
+
+  **Carried as `k_stats::steer(.., "F93")`**, at `Band::least()`. Not a
+  `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.

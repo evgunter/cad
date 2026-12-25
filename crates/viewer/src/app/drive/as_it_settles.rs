@@ -942,6 +942,7 @@ fn what_the_product_holds_keeps_its_shade_while_it_is_worked_out() {
 
 mod around_a_landing;
 mod every_frame;
+mod graph_kept;
 mod loft;
 mod place_by_place;
 mod which_run;

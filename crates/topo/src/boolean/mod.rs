@@ -786,7 +786,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
         use geom_brep::MeetRead as R;
         return Some(match read {
-            R::Same | R::Stretch => "how two edges' carriers meet",
+            R::Same | R::Stretch | R::Meets => "how two edges' carriers meet",
             R::Ringed
             | R::PairGap
             | R::EndOff
@@ -796,6 +796,15 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::Order => {
                 return None;
             }
+            // What an answer says of two conics' meetings, which refuses
+            // nothing.
+            R::Alike
+            | R::Whole
+            | R::OnFirst
+            | R::OnSecond
+            | R::Crosses
+            | R::FirstFlank
+            | R::SecondFlank => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {

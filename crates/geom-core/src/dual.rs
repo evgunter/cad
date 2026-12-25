@@ -872,14 +872,11 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
         Self::still(T::from_f64(x))
     }
 
-    /// `T`'s computed value with a ZERO tangent. That is not the
-    /// derivative of whatever computed it, which no dual lane holds once
-    /// a value has left it: a dual consumer reading a tangent through a
-    /// computed value reads zero there. The value channel is `T`'s, so a
-    /// `Dual<Sym<_>>` would still carry its unknown.
-    fn from_computed(x: f64) -> Self {
+    /// `T`'s computed value, and no dual: nothing says how the number
+    /// moves, so there is no tangent to give it.
+    fn from_computed(x: f64) -> Self::Value {
         // from_computed: scalar — Dual's impl forwards to its base scalar's
-        Self::still(T::from_computed(x))
+        T::from_computed(x)
     }
 
     /// `T`'s place with a ZERO tangent: a place is one number for the
@@ -1591,11 +1588,11 @@ impl<T: Copy, D: Copy> crate::sym::LaneBox for Dual<T, D> {
 /// and this impl does not change that: every C9 certification door is bounded by it
 /// and stays uninstantiable at a dual. What opens is the bracket half —
 /// boxes, pruning, the `f64` margin payloads a typed refusal reports,
-/// and picks among constructions (DL5.1, the crate README's "Reading a
-/// bracket where nothing certifies"). A bracket's `f64` that comes back
-/// as a `T` is the case with a condition on it (DL5.2):
-/// `geom::projection_policy::mid` is where that condition currently
-/// fails, and is issue **#874**.
+/// and picks among constructions (DL5.1, the crate README). A bracket's
+/// `f64` that comes back as a `T` is the case with a condition on it
+/// (DL5.2). `geom::projection_policy::mid` would fail it at a dual (issue
+/// **#874**), and its doors are bounded [`crate::CertifiedBounds`], which
+/// no dual meets.
 /// One `Decide + Bounds` door *grants* without that guard
 /// (`topo::separation`, sound at a dual by delegation); the scope rule in
 /// `real.rs` is the home for that, and its DL5 delegation rule is the
