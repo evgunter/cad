@@ -4626,6 +4626,11 @@ pub(crate) fn classify_mass_props(
                 NOT_YET_ENDING.into(),
                 Ok(Refusal::Limit),
             ),
+            P::WallCostly(costly) => reading(
+                "a rational spline face's degrees and knot spans take too long to measure",
+                format!("Recourse: {}", costly.recourse()).into(),
+                Ok(Refusal::Limit),
+            ),
             // An edge that does not lie on its own face's surface: a
             // premise no valid body violates, so it is the body's own
             // fault however the face came to need measuring.
@@ -6728,9 +6733,9 @@ impl ValidationError {
                 }
                 // A configuration the merge does not take yet: its words end
                 // "no way through yet", row 2.
-                Merge::UnsupportedConfiguration { .. } | Merge::PeriodClosure { .. } => {
-                    Ok(Refusal::Limit)
-                }
+                Merge::UnsupportedConfiguration { .. }
+                | Merge::PeriodClosure { .. }
+                | Merge::NeighbourNetsUndecided { .. } => Ok(Refusal::Limit),
                 // The class reading's own standing: its worst cell's margin
                 // in band, in band definite, a limit unread.
                 Merge::ClassUnheld { refusal } => Ok(refusal.refusal()),

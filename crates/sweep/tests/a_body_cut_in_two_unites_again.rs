@@ -5,8 +5,8 @@
 //!
 //! - the region beside a chord that runs along the other half's rim is
 //!   read against that rim's wedge (`boolean::join`'s `wedge_side`);
-//! - a rim that is a ring of a sphere, cone or torus face closes by the
-//!   rim's own curve (`RingClosure::AlongEdge`).
+//! - a rim that is a ring of a cylinder, sphere, cone or torus face closes
+//!   by the rim's own curve (`RingClosure::AlongEdge`).
 //!
 //! Every union is held to tier 3, tier 3′ and the whole body's
 //! closed-form volume, in both orders.
@@ -36,6 +36,14 @@ fn rest(what: &str, body: Body<f64>) -> AtRestBody<f64> {
     finished(what, body, tol())
 }
 
+/// The body's volume, and what may part it from the exact one: the
+/// bracket the reading certifies, and no more than a millionth where a
+/// coarse ε leaves that wide; with the rounding of a closed form.
+fn volume_of(body: &AtRestBody<f64>) -> (f64, f64) {
+    let read = topo::test_support::pinned_volume("the measured body", body, tol());
+    (read.volume, read.volume_pad.min(1e-6) + 1e-9 * read.volume)
+}
+
 /// `out` is a body at tiers 3 and 3′ of volume `want`.
 fn assert_body(label: &str, out: Out, want: f64) -> AtRestBody<f64> {
     let body = match out {
@@ -48,10 +56,10 @@ fn assert_body(label: &str, out: Out, want: f64) -> AtRestBody<f64> {
         }
         out => panic!("{label}: wanted a body, got {out:?}"),
     };
-    let v = topo::test_support::pinned_volume("the measured body", &body, tol()).volume;
+    let (v, slack) = volume_of(&body);
     assert!(
-        (v - want).abs() <= 1e-9 * want,
-        "{label}: volume {v}, not {want}"
+        (v - want).abs() <= slack,
+        "{label}: volume {v}, not {want} within {slack}"
     );
     body
 }
@@ -211,8 +219,8 @@ fn a_ball_poled_or_cut_aslant_unites_again() {
 
 /// **A half's difference and meet with the other**, where a pole of each
 /// half stands off the rim and tells its shell: the ball poled on the
-/// cut's axis, the drum cut across, and the cone and the torus cut square to theirs or, the
-/// torus, through it.
+/// cut's axis, the drum cut across, aslant and along its axis, and the
+/// cone and the torus cut square to theirs or, the torus, through it.
 #[test]
 fn halves_that_stand_off_the_rim_share_nothing() {
     let tip = |y: f64| PI / 3.0 * (1.0 - y).powi(3);
@@ -221,6 +229,13 @@ fn halves_that_stand_off_the_rim_share_nothing() {
         ("the cone low", cone(), above_y(0.3), tip(0.3)),
         ("the cone near its apex", cone(), above_y(0.9), tip(0.9)),
         ("the drum across", drum(), above_y(0.7), 1.3 * PI),
+        ("the drum along its axis", drum(), beyond_x(0.0), PI),
+        (
+            "the drum beside its axis",
+            drum(),
+            beyond_x(0.3),
+            2.0 * (0.3f64.acos() - 0.3 * 0.91f64.sqrt()),
+        ),
         (
             "the drum aslant",
             drum(),
@@ -272,26 +287,23 @@ fn halves_with_the_rim_alone_refuse_their_difference_typed() {
 /// to the whole's.
 fn halves_by_difference(pose: &str, whole: (Body<f64>, f64), tool: Body<f64>) {
     let (at_rest, tool) = (rest("the whole", whole.0), rest("the tool", tool));
-    let mut parts = Vec::new();
-    for out in [
+    let [near, far] = [
         topo::subtract(&at_rest, &tool, tol()),
         topo::intersect(&at_rest, &tool, tol()),
-    ] {
-        let Ok(BooleanResult::Body(b)) = out else {
-            panic!("{pose}: a half: {out:?}");
-        };
-        let v = topo::test_support::pinned_volume("a half", &b.body, tol()).volume;
-        parts.push((b.body, v));
-    }
-    let [near, far] = <[_; 2]>::try_from(parts).unwrap();
+    ]
+    .map(|out| match out {
+        Ok(BooleanResult::Body(b)) => b.body,
+        out => panic!("{pose}: a half: {out:?}"),
+    });
+    let ((vn, sn), (vf, sf)) = (volume_of(&near), volume_of(&far));
     assert!(
-        (near.1 + far.1 - whole.1).abs() <= 1e-9 * whole.1,
-        "{pose}: the halves hold {} and {} of {}",
-        near.1,
-        far.1,
+        (vn + vf - whole.1).abs() <= sn + sf,
+        "{pose}: the halves hold {vn} and {vf} of {}",
         whole.1
     );
-    assert_unites(pose, &[near, far]);
+    // The halves' volumes are shares of the whole's, so the union is held
+    // to the whole's own.
+    assert_unites(pose, &[(near, whole.1 - vf), (far, vf)]);
 }
 
 /// **A ring of several edges**: a box's corner bitten into a sphere, whose
@@ -349,27 +361,39 @@ fn wedge(x: f64, y: f64) -> Body<f64> {
     )
 }
 
-/// **The same ring on a cylinder's wall** has no closing along the rim
-/// built, and the union says so, naming the face's kind.
+/// **A ring on a cylinder's wall**: the wedge driven into the drum off its
+/// wrap edge, level and aslant, where the rim winds round nothing, and
+/// across the wrap edge, where it is no ring but the rim runs over it.
 #[test]
-fn a_wedge_driven_into_a_cylinder_refuses_its_ring_typed() {
-    let (whole, tool) = (
-        rest("the drum", drum().0),
-        rest("the wedge", wedge(-0.5, 1.0)),
-    );
-    let near = topo::subtract(&whole, &tool, tol()).unwrap();
-    let far = topo::intersect(&whole, &tool, tol()).unwrap();
-    let (near, far) = (&near.body().unwrap().body, &far.body().unwrap().body);
-    for out in [topo::union(near, far, tol()), topo::union(far, near, tol())] {
-        assert!(
-            matches!(
-                out,
-                Err(BooleanError::CurvedBooleanUnsupported {
-                    kind: geom::SurfaceKind::Cylinder,
-                    ..
-                })
-            ),
-            "{out:?}"
-        );
+fn a_wedge_driven_into_a_drum_unites_again() {
+    let level = wedge(-0.5, 1.0);
+    let half_turn = placed(&wedge(-0.5, -1.0), (Z, PI), Vec3::zero());
+    for (at, tool) in [
+        (
+            "aslant",
+            placed(&wedge(-0.5, 0.0), (Z, 0.2), Vec3::new(0.0, 1.0, 0.0)),
+        ),
+        (
+            "turned about the axis",
+            placed(&level, (Y, 0.7), Vec3::zero()),
+        ),
+        ("level", level),
+        ("across the wrap edge", half_turn),
+    ] {
+        halves_by_difference(&format!("a wedge {at}"), drum(), tool);
     }
+}
+
+/// **A ring that goes round the drum**: a slice of a quarter of its height,
+/// whose two rims each go round the axis, cut out and put back, and the
+/// drum's middle united with its two ends in turn.
+#[test]
+fn a_drum_cut_into_three_across_unites_again() {
+    let [(ends, ve), (middle, vm)] = halves(
+        "the drum's middle",
+        drum(),
+        brick::<f64>((-5.0, 5.0), (0.7, 1.2), (-5.0, 5.0), tol()),
+        PI / 2.0,
+    );
+    assert_unites("the drum's middle", &[(ends, ve), (middle, vm)]);
 }

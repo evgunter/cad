@@ -1532,7 +1532,9 @@ pub enum Met<T: Real> {
     /// The read curve touches the plane or surface it is read across: a
     /// double root, no crossing. A touch decided off the other curve's own
     /// section of it is no meeting of the two, and is none of
-    /// [`Self::Meets`].
+    /// [`Self::Meets`]. It is the read curve's one root there: each lane
+    /// that answers a touch has one double root in all, so no second
+    /// meeting is lost with it.
     Touch(CoTouch<T::Value>),
     /// The meetings, in the read curve's order.
     Meets(Vec<CoMeeting<T>>),

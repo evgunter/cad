@@ -1,7 +1,7 @@
 ---
 id: along-edge-ring-on-a-curved-face-has-no-join-arm
 kind: issue
-title: A segment along an edge that closes a ring on a cylinder or spline face has no join arm (CurvedBooleanUnsupported in choose_roles)
+title: A segment along an edge that closes a ring on a spline face has no join arm (CurvedBooleanUnsupported in choose_roles)
 status: open
 opened: 2026-10-04
 priority: P3
@@ -50,18 +50,13 @@ INTENT closed on 2026-10-30 with D10's umbrella row (#6103,
 no longer stands. What is left is the reach: no public pose reaches the
 case yet, as the row says.
 
-## Reached, and built for a sphere, a cone and a torus (2026-12-25)
+## Reached, and built for a cylinder, a sphere, a cone and a torus (2026-12-25)
 
 A body cut in two reaches it: the union of the halves runs along the rim
 they share, and the rim is a ring of the wall where the wrap edge misses
-it. On a sphere, a cone or a torus face the ring now closes by the edge's
-own curve, wound by paths on the surface as a section's chord is, and not
-on the face's chart as proposed above.
+it. On the four quadric walls the ring now closes by the edge's own curve,
+wound by paths on the surface, and not on the face's chart as proposed
+above (`crates/sweep/tests/a_body_cut_in_two_unites_again.rs`).
 
-**What is left** is a cylinder's face, which winds its other rings on its
-chart along a section plane, and a spline's. The cylinder's pose is a row
-that pins the refusal: a drum of radius 1 with a wedge driven into its
-wall, its two parts united
-(`crates/sweep/tests/a_body_cut_in_two_unites_again.rs`). The path reading
-already takes a cylinder (`ring_path::Quadric::Cylinder`), so its arm is
-likely the same one line. It was not tried.
+**What is left** is a spline wall's face, which still refuses
+`CurvedBooleanUnsupported`. No pose of one has been tried.

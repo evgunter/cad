@@ -54,11 +54,11 @@ The four unions are the ball, with its volume, in both orders at the three
 
 A chord on an edge of the other body now reads the region's direction
 against the edge's wedge: at a convex edge one face's outside settles it,
-at a concave one one face's inside (`wedge_side`). A ring of a sphere, cone
-or torus face closes along an edge by that edge's own curve. The four
+at a concave one one face's inside (`wedge_side`). A ring of a cylinder,
+sphere, cone or torus face closes along an edge by that edge's own curve. The four
 unions are the ball in both orders at the three ε
 (`crates/sweep/tests/a_body_cut_in_two_unites_again.rs`), as are the other
-poles, tilted cuts, cones, and rims of several arcs there.
+poles, tilted cuts, cones, drums, and rims of several arcs there.
 
 What is left has rows of its own:
 
@@ -68,5 +68,5 @@ What is left has rows of its own:
   inside a curved face would also retire the fallback above;
 - the ball with its own half at the negative cuts
   (`a-ball-with-its-own-half-refuses-at-the-rims-one-vertex`);
-- a cylinder's ring along an edge
+- a spline wall's ring along an edge
   (`along-edge-ring-on-a-curved-face-has-no-join-arm`).
