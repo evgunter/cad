@@ -668,7 +668,14 @@
 //! ([`super::polish::pair_held`]; an endless span holds nothing), as the
 //! walk's is, from the crossing and its foot each put on the turn about
 //! its span's middle ([`Span::branch`]), so a hold clamps a parameter
-//! into its own span and not a turn away from it. The window is the
+//! into its own span and not a turn away from it. **A whole turn holds
+//! nothing either** ([`Span::search_run`]): its seam is where its two ends
+//! meet, and the crossing can stand across it from the start. The start is
+//! as good as the plane's height places it, the height's rounding over the
+//! sine of the planes' angle, so beside the seam it can land on the wrong
+//! side, and a polish held there would end at the seam, off the crossing
+//! by the way to it. The pair found is named on each span's own turn
+//! ([`Span::found_at`]). The window is the
 //! region about the crossing on the spans. A pair of it within the
 //! band's escalation `e` has its first point within `ℓ` of the crossing
 //! along the first carrier, so within `ℓ` of it in metres, and its second
@@ -1894,7 +1901,6 @@ impl<T: geom::StoresFoot> Polish<'_, T> {
         let two = T::from_f64(2.0);
         let e = band.escalate_width().at::<T>();
         let region = (self.reach + e) * two;
-        let hold = |span: &Span<'_, T>| span.ended().then(|| span.params());
         // The start on the turn about each span's middle, so a hold
         // clamps a parameter to its own span, not a turn away from it.
         let (s0, t0) = (self.span_a.branch(s0), self.span_b.branch(t0));
@@ -1910,11 +1916,12 @@ impl<T: geom::StoresFoot> Polish<'_, T> {
         {
             return Ok(None);
         }
+        let (run_a, run_b) = (self.span_a.search_run(band), self.span_b.search_run(band));
         let [s, t] = super::tangent::placed(super::tangent::closest_pair(
             (self.span_a, self.span_b),
             (s0, t0),
             |_| true,
-            (hold(self.span_a), hold(self.span_b)),
+            (run_a, run_b),
         ));
         let ((p, da), (q, db)) = (self.a.ders(s), self.b.ders(t));
         // Every pair of the window within the escalation has its first
@@ -1981,10 +1988,12 @@ impl<T: geom::StoresFoot> Polish<'_, T> {
             spans: WindowSpans::Held,
             ..bound
         };
+        // Named on each span's own turn, which the travel above is not
+        // measured on: a pair found past a whole turn's seam is a turn off it.
         Ok(Some(Candidate {
             point: p,
-            ta: s,
-            tb: t,
+            ta: self.span_a.found_at(s, run_a),
+            tb: self.span_b.found_at(t, run_b),
             bound: Some(bound),
             root: Root::Crossing,
         }))
