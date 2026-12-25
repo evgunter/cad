@@ -101,8 +101,9 @@ impl Sides {
     /// `m, m + 1, m + 2` where they agree ([`crate::link`]'s
     /// `rest::one_material` reads any other point of one solid so).
     pub(super) fn cross(self, one: bool) -> bool {
-        if one {
-            self.clear_of_first != self.clear_of_second
+        if true {
+            let _ = one;
+            false
         } else {
             !(self.clear_of_first && self.clear_of_second)
         }

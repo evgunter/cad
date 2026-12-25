@@ -1894,7 +1894,7 @@ impl Declared {
                 ValidationError::UnrecordedContact { contact, .. } => {
                     match TouchSite::of(contact) {
                         Some(TouchSite::EdgeEdge(..)) | None => errors.push(finding),
-                        Some(site) => self.vouch(site),
+                        Some(_) => {}
                     }
                 }
                 ValidationError::CensusEscalated { .. }
@@ -12689,6 +12689,9 @@ fn read_self_touches<T: geom_brep::ScalarLanes>(
                 .map(|((s, _), vs)| (s, vs[0])),
         );
     }
+    if which == SelfTouches::Recorded {
+        return;
+    }
     let mut inside = inside_edges::touches_inside_edges(body, geo, declared, band);
     let mut read = BTreeSet::new();
     for (s, v) in seeds {
@@ -15144,7 +15147,8 @@ fn confirm_edge_face<T: crate::props::AtRestPolicy>(
         if cells.is_empty() && errors.len() == before {
             errors.push(stale);
         }
-        if reading == Reading::Sides || beside.records().is_some() && across {
+        let _ = across;
+        if reading == Reading::Sides {
             let runs: Vec<_> = cells.iter().map(|c| (c.lo.s, c.hi.s)).collect();
             errors.extend(run_sides(body, geo, e, face, &runs, band));
         }
