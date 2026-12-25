@@ -15900,7 +15900,7 @@ fn incidence_at<N: geom_core::decision::Names, T: Decide>(
     band: Band,
 ) -> Result<Incidence, PcurveCertifyError> {
     Ok(
-        match incidence_read_at(name, surface, ts, at, slack, band)? {
+        match incidence_read_at(name, surface, (ts, None), at, slack, band)? {
             Ok(_) => Incidence::On,
             Err(margin) => Incidence::Off(margin),
         },
@@ -15910,7 +15910,8 @@ fn incidence_at<N: geom_core::decision::Names, T: Decide>(
 /// **[`incidence_at`]'s one body**: the distance it decides and its
 /// decision where it is not read off (`Ok`), the margin where it is
 /// (`Err`). The distance is what a certifying read holds
-/// ([`Mint`]).
+/// ([`Mint`]). `heights` are given for a point or a line against a plane
+/// ([`distance_from_plane`]).
 ///
 /// # Errors
 ///
@@ -15918,12 +15919,16 @@ fn incidence_at<N: geom_core::decision::Names, T: Decide>(
 fn incidence_read_at<N: geom_core::decision::Names, T: Decide>(
     name: N,
     surface: &Surface<T>,
-    ts: impl IntoIterator<Item = T>,
+    (ts, heights): (impl IntoIterator<Item = T>, Option<&[T]>),
     at: impl Fn(T) -> Point3<T>,
     slack: T,
     band: Band,
 ) -> Result<Result<(T, Decided), geom_core::MarginDiag>, PcurveCertifyError> {
-    decided_distance(name, charged_distance(surface, ts, at, slack, band), band)
+    let charged = charged_distance(surface, ts, at, slack, band);
+    match heights {
+        Some(heights) => distance_from_plane(name, charged, heights, band),
+        None => decided_distance(name, charged, band),
+    }
 }
 
 /// **A charged distance's decision** ([`incidence_read_at`]): the distance
@@ -16018,25 +16023,15 @@ fn distance_from_plane<N: geom_core::decision::Names, T: Decide>(
             }
         })
     };
-    // The margin handed on is the least shown of the heights': one that the
-    // algebra did not prove, where there is one.
+    // Every height is read before one ends the reading. The margin handed on
+    // is of a height that the algebra did not prove, where there is one.
     let by_height = || {
-        let mut shown: Option<geom_core::MarginDiag> = None;
-        for &height in heights {
-            let decided = decide(height)?;
-            if decided.sign != Sign::Zero {
-                return Err(Ended {
-                    ending: AttemptEnd::Unread,
-                    report: (),
-                });
-            }
-            shown = Some(match shown {
-                Some(held) if !held.proven() => held,
-                _ => decided.margin,
-            });
-        }
+        let read: Vec<_> = heights.iter().map(|&height| decide(height)).collect();
+        let read = read.into_iter().collect::<Result<Vec<_>, _>>()?;
+        let shown = read.iter().find(|d| !d.margin.proven()).or(read.first());
         shown
-            .map(|margin| Answered::with(OnPlane::On, (distance, margin)))
+            .filter(|_| read.iter().all(|d| d.sign == Sign::Zero))
+            .map(|d| Answered::with(OnPlane::On, (distance, d.margin)))
             .ok_or(Ended {
                 ending: AttemptEnd::Unread,
                 report: (),
@@ -16366,27 +16361,29 @@ mod incidence {
             Some((_, moved, slack, _)) => (moved, slack),
             None => (surface.clone(), T::zero()),
         };
-        let distance = super::charged_distance(
+        let heights = heights_over(surface, [point]);
+        Ok(super::incidence_read_at(
+            crate::pcurve_cache::ChartIncidence::Point,
             &moved,
-            super::sample_schedule((T::zero(), T::zero())),
+            (
+                super::sample_schedule((T::zero(), T::zero())),
+                heights.as_ref().map(<[T; 1]>::as_slice),
+            ),
             |_| geom_core::Point3::origin(),
             slack,
             band,
-        );
-        let name = crate::pcurve_cache::ChartIncidence::Point;
-        Ok(match *surface {
-            Surface::Plane { frame, .. } => {
-                super::distance_from_plane(name, distance, &[height_over(frame, point)], band)?
-            }
-            _ => super::decided_distance(name, distance, band)?,
-        }
+        )?
         .map(Some))
     }
 
-    /// **`point`'s signed height over the plane of `frame`**, a length.
-    fn height_over<T: geom_core::Real>(frame: geom::Frame<T>, point: geom_core::Point3<T>) -> T {
-        let normal = frame.axis();
-        (point - frame.origin()).dot(normal) / normal.norm()
+    /// **The signed heights of `points` over `surface`**, lengths, where it
+    /// is a plane.
+    fn heights_over<T: geom_core::Real, const N: usize>(
+        surface: &Surface<T>,
+        points: [geom_core::Point3<T>; N],
+    ) -> Option<[T; N]> {
+        matches!(surface, Surface::Plane { .. })
+            .then(|| points.map(|p| crate::implicit::implicit_residual(surface, p)))
     }
 
     /// [`incident_read`]'s verdict alone.
@@ -16459,14 +16456,9 @@ mod incidence {
             }
             (Curve3::Line(_), _) => {
                 let (t0, t1) = place.span;
-                let heights = match *stored.1 {
-                    Surface::Plane { frame, .. } => [t0, t1]
-                        .map(|t| height_over(frame, stored.0.eval(t)))
-                        .to_vec(),
-                    _ => Vec::new(),
-                };
+                let heights = heights_over(stored.1, [t0, t1].map(|t| stored.0.eval(t)));
                 let span = (t0 - shift, t1 - shift);
-                return line_incidence(carrier, surface, (span, &heights), slack, band).map(Some);
+                return line_incidence(carrier, surface, (span, heights), slack, band).map(Some);
             }
             (_, Surface::Sphere { .. }) => (
                 crate::pcurve_cache::ChartIncidence::Sphere,
@@ -16516,20 +16508,24 @@ mod incidence {
     fn line_incidence<T: Decide>(
         carrier: &Curve3<T>,
         surface: &Surface<T>,
-        (span, heights): ((T, T), &[T]),
+        (span, heights): ((T, T), Option<[T; 2]>),
         slack: T,
         band: Band,
     ) -> Result<(T, geom_core::Decided), PcurveCertifyError> {
         let Curve3::Line(line) = carrier else {
             unreachable!("line_incidence: the line arm reads a line")
         };
-        let ts = line_params(line, surface, span);
-        let distance = super::charged_distance(surface, ts, |t| carrier.eval(t), slack, band);
-        let name = crate::pcurve_cache::ChartIncidence::Line;
-        match surface {
-            Surface::Plane { .. } => super::distance_from_plane(name, distance, heights, band),
-            _ => super::decided_distance(name, distance, band),
-        }?
+        super::incidence_read_at(
+            crate::pcurve_cache::ChartIncidence::Line,
+            surface,
+            (
+                line_params(line, surface, span),
+                heights.as_ref().map(<[T; 2]>::as_slice),
+            ),
+            |t| carrier.eval(t),
+            slack,
+            band,
+        )?
         .map_err(|margin| line_off(margin, surface, carrier))
     }
 
