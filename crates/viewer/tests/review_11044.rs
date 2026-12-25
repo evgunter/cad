@@ -4,6 +4,7 @@
 
 #![allow(clippy::expect_used)]
 #![allow(clippy::panic)]
+#![allow(clippy::result_large_err)]
 
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
