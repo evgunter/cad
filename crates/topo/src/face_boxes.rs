@@ -116,9 +116,6 @@ impl FaceBoxes {
         for (face, _) in body.faces() {
             faces.push(face);
             // cover-reader: prunes — every face's box in one tree, for the blend's reach meter, the boolean's sweep and the point-in-solid door: loose only adds candidates, and cells until the blend's per-face cell budget refuses as uncertified
-            #[cfg(not(any(test, feature = "test-support")))]
-            let cover = crate::cover::face_cover(body, face, band);
-            #[cfg(any(test, feature = "test-support"))]
             let cover = crate::cover::uncounted(|| crate::cover::face_cover(body, face, band));
             // cover-reader: prunes — the box of the cover above, in the same tree
             boxes.push(cover_box(&cover, pad));
@@ -319,10 +316,21 @@ impl<T: Real> BodyBoxes<T> {
         (&self.covers[at], &self.faces.boxes[at])
     }
 
-    /// The extent of the hull of the faces' covers, `None` where a face
-    /// has none.
-    pub(crate) fn extent(&self) -> Option<Extent<T>> {
-        self.extent
+    /// **An operation's region over two operands** (C5): where their covers
+    /// meet, each the hull of its faces' covers, within the band's sweep
+    /// tolerance ([`crate::cover::meet_within`]), which holds every section
+    /// point the operation can use. `None` where their boxes do not
+    /// overlap, so that no face pair's does.
+    pub(crate) fn region(&self, other: &Self, band: Band) -> Option<geom_brep::ExtentBall<T>> {
+        let (own, theirs) = (self.faces.tree.hull()?, other.faces.tree.hull()?);
+        own.overlaps(theirs).then(|| {
+            // cover-reader: two-sided — the operands' hulls meet within the band as the operation's region, which bounds the section's trace and levers its pose decisions (parallel or coaxial on Zero, transverse on nonzero, both read): Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner; a narrower region misses section points
+            crate::cover::extents_meet_within(
+                self.extent,
+                other.extent,
+                crate::boxes::sweep_pad_width(band),
+            )
+        })
     }
 
     /// A cover holding every face.
@@ -333,6 +341,60 @@ impl<T: Real> BodyBoxes<T> {
     pub(crate) fn reach(&self) -> Result<&Cover<T>, FaceKey> {
         self.reach.as_ref().map_err(|&face| face)
     }
+}
+
+/// **The face pairs a search of two bodies reads, and their region**, as
+/// text, since a poison ball equals nothing.
+#[cfg(any(test, feature = "test-support"))]
+pub type Searched = (Vec<(FaceKey, FaceKey)>, Option<String>);
+
+/// What a search of `a` and `b` for the pairs of kinds `keep` takes reads,
+/// twice: off every face of each, boxed again and tried against every
+/// other, and off the boxes an operand holds, in that order. The first is
+/// the second's reference.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: two bodies' boxes, read with and
+// without their trees
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) fn searched_both_ways<T: geom_brep::ScalarLanes + Bounds>(
+    a: &Body<T>,
+    b: &Body<T>,
+    keep: impl Fn(geom::SurfaceKind, geom::SurfaceKind) -> bool,
+    band: Band,
+) -> (Searched, Searched) {
+    let kind = |body: &Body<T>, f| body.proven_face(f).expect_described().kind();
+    let keep = |f, g| keep(kind(a, f), kind(b, g));
+    let boxed = |body: &Body<T>| -> Vec<(FaceKey, Aabb)> {
+        let faces = body.faces();
+        // cover-reader: prunes — the reference scan's own reading of the boxes
+        let of = |f| crate::boxes::face_box(body, f, sweep_pad(band), band);
+        faces.map(|(f, _)| (f, of(f))).collect()
+    };
+    let hull = |body: &Body<T>| {
+        let faces = body.faces();
+        // cover-reader: two-sided — the reference region, of the covers whole
+        crate::cover::hull_of_covers(faces.map(|(f, _)| crate::cover::face_cover(body, f, band)))
+    };
+    let (of_a, of_b) = (boxed(a), boxed(b));
+    let every = of_a
+        .iter()
+        .flat_map(|x| of_b.iter().map(move |y| (x, y)))
+        .filter(|&(&(f, x), &(g, y))| x.overlaps(&y) && keep(f, g))
+        .map(|(x, y)| (x.0, y.0))
+        .collect();
+    let whole = |of: &[(FaceKey, Aabb)]| of.iter().map(|x| x.1).reduce(|h, x| h.hull(&x));
+    let meet = whole(&of_a)
+        .zip(whole(&of_b))
+        .is_some_and(|(x, y)| x.overlaps(&y));
+    let region = hull(a).zip(hull(b)).filter(|_| meet).map(|(x, y)| {
+        // cover-reader: two-sided — the reference region, of the covers whole
+        let region = crate::cover::meet_within(&x, &y, crate::boxes::sweep_pad_width(band));
+        format!("{region:?}")
+    });
+    let (a, b) = (Indexed::fresh(a, band), Indexed::fresh(b, band));
+    let (a, b) = (a.boxes(), b.boxes());
+    let held = a.faces.meeting_pairs(FACES_AT_A_POINT, &b.faces, keep);
+    let held_region = a.region(b, band).map(|r| format!("{r:?}"));
+    ((every, region), (held, held_region))
 }
 
 /// [`FaceBoxes::holding`]'s query.

@@ -540,7 +540,7 @@ pub(super) fn overlapping_pairs<T: geom_brep::ScalarLanes>(
     keep: impl Fn(&geom::Surface<T>) -> bool,
 ) -> Vec<(FaceKey, FaceKey)> {
     let kept = |body: &Body<T>, f| keep(body.proven_face(f).expect_described());
-    // cover-reader: prunes — both operands' face boxes feed the glue sweep: a loose box only adds pairs the carrier ladder reads and leaves apart
+    // A loose box only adds pairs the carrier ladder reads and leaves apart.
     a.boxes()
         .faces()
         .meeting_pairs(site, b.boxes().faces(), |fa, fb| kept(a, fa) && kept(b, fb))
@@ -603,7 +603,9 @@ pub(crate) fn section_door<T: crate::props::AtRestPolicy + Bounds>(
         margin,
         discharge: crate::Discharge::of(margin),
     };
-    let mut table = SectionTable::reader(lane, region(a, b, band), band);
+    // The operation's region (C5).
+    let region = a.boxes().region(b.boxes(), band);
+    let mut table = SectionTable::reader(lane, region, band);
     let mut rows = Vec::new();
     for (fa, fb) in sectioned(a, b) {
         let ((ka, sa), (kb, sb)) = (surface(a, fa), surface(b, fb));
@@ -627,24 +629,6 @@ pub(crate) fn section_door<T: crate::props::AtRestPolicy + Bounds>(
     (table.finish(), rows)
 }
 
-/// **The operation's region** (C5): where the two operands' covers meet,
-/// each the hull of its faces' covers, within the band's sweep tolerance
-/// ([`crate::cover::meet_within`]), which holds every section point the
-/// operation can use. `None` where their boxes do not overlap, so that no
-/// face pair's does.
-fn region<T: geom_brep::ScalarLanes>(
-    a: &Indexed<'_, T>,
-    b: &Indexed<'_, T>,
-    band: Band,
-) -> Option<geom_brep::ExtentBall<T>> {
-    let (a, b) = (a.boxes(), b.boxes());
-    let (ha, hb) = (a.faces().tree().hull()?, b.faces().tree().hull()?);
-    // cover-reader: two-sided — the operands' hulls meet within the band as the operation's region, which bounds the section's trace and levers its pose decisions (parallel or coaxial on Zero, transverse on nonzero, both read): Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner; a narrower region misses section points
-    ha.overlaps(hb).then(|| {
-        crate::cover::extents_meet_within(a.extent(), b.extent(), boxes::sweep_pad_width(band))
-    })
-}
-
 /// **The cross pairs [`section_door`] reads**: those whose boxes overlap
 /// and whose kinds the section value builds
 /// ([`geom_brep::pair_section::builds`]).
@@ -653,99 +637,12 @@ fn sectioned<T: geom_brep::ScalarLanes>(
     b: &Indexed<'_, T>,
 ) -> Vec<(FaceKey, FaceKey)> {
     let kind = |body: &Body<T>, f| body.proven_face(f).expect_described().kind();
-    // cover-reader: prunes — the held boxes' meeting pairs, of kinds the section value builds: a loose box only adds a pair read for a section its faces do not reach
+    // A loose box only adds a pair read for a section its faces do not reach.
     a.boxes()
         .faces()
         .meeting_pairs(SECTION_PAIRS, b.boxes().faces(), |fa, fb| {
             geom_brep::pair_section::builds(kind(a, fa), kind(b, fb))
         })
-}
-
-/// **What this door reads of two bodies' boxes**: each search's face
-/// pairs, and the operation's region.
-#[cfg(any(test, feature = "test-support"))]
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct SearchedPairs {
-    /// Every pair whose boxes meet: the glue's and the section
-    /// certificate's.
-    pub glue: Vec<(FaceKey, FaceKey)>,
-    /// The pairs read for a point touch.
-    pub touches: Vec<(FaceKey, FaceKey)>,
-    /// The pairs read for a section's nodes.
-    pub nodes: Vec<(FaceKey, FaceKey)>,
-    /// The pairs read for their sections.
-    pub sections: Vec<(FaceKey, FaceKey)>,
-    /// The region, as text: a poison ball equals nothing.
-    pub region: Option<String>,
-}
-
-#[cfg(any(test, feature = "test-support"))]
-impl SearchedPairs {
-    /// Read off the boxes the operands hold, as an operation reads them.
-    pub(crate) fn held<T: geom_brep::ScalarLanes>(
-        a: &Indexed<'_, T>,
-        b: &Indexed<'_, T>,
-        band: Band,
-    ) -> Self {
-        use super::{NODE_PAIRS, node, point_touch};
-        Self {
-            glue: overlapping_pairs(GLUE_PAIRS, a, b, |_| true),
-            touches: overlapping_pairs(point_touch::PAIRS, a, b, point_touch::on_lane),
-            nodes: overlapping_pairs(NODE_PAIRS, a, b, node::holds_nodes),
-            sections: sectioned(a, b),
-            region: region(a, b, band).map(|r| format!("{r:?}")),
-        }
-    }
-
-    /// Read off every face of both bodies, each boxed again and tried
-    /// against every other: [`Self::held`]'s reference.
-    // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the glue door's boxes, read
-    // without a tree
-    pub(crate) fn every<T: geom_brep::ScalarLanes + Bounds>(
-        a: &Body<T>,
-        b: &Body<T>,
-        band: Band,
-    ) -> Self {
-        use super::{node, point_touch};
-        let pad = boxes::sweep_pad(band);
-        let covered = |body: &Body<T>| -> Vec<_> {
-            body.faces()
-                .map(|(f, _)| {
-                    let cover = crate::cover::face_cover(body, f, band);
-                    (f, boxes::cover_box(&cover, pad), cover)
-                })
-                .collect()
-        };
-        let (of_a, of_b) = (covered(a), covered(b));
-        let surface = |body: &Body<T>, f| body.proven_face(f).expect_described().clone();
-        let pairs = |keep: &dyn Fn(&geom::Surface<T>, &geom::Surface<T>) -> bool| {
-            of_a.iter()
-                .flat_map(|x| of_b.iter().map(move |y| (x, y)))
-                .filter(|(x, y)| x.1.overlaps(&y.1) && keep(&surface(a, x.0), &surface(b, y.0)))
-                .map(|(x, y)| (x.0, y.0))
-                .collect()
-        };
-        let box_hull =
-            |of: &[(FaceKey, bvh::Aabb, _)]| of.iter().map(|x| x.1).reduce(|h, x| h.hull(&x));
-        let hull = |of: &[(FaceKey, bvh::Aabb, crate::cover::FaceCovered<T>)]| {
-            crate::cover::hull_of_covers(of.iter().map(|x| x.2.clone()))
-        };
-        let meets =
-            matches!((box_hull(&of_a), box_hull(&of_b)), (Some(x), Some(y)) if x.overlaps(&y));
-        Self {
-            glue: pairs(&|_, _| true),
-            touches: pairs(&|x, y| point_touch::on_lane(x) && point_touch::on_lane(y)),
-            nodes: pairs(&|x, y| node::holds_nodes(x) && node::holds_nodes(y)),
-            sections: pairs(&|x, y| geom_brep::pair_section::builds(x.kind(), y.kind())),
-            region: hull(&of_a)
-                .zip(hull(&of_b))
-                .filter(|_| meets)
-                .map(|(x, y)| {
-                    let region = crate::cover::meet_within(&x, &y, boxes::sweep_pad_width(band));
-                    format!("{region:?}")
-                }),
-        }
-    }
 }
 
 /// **The record a coincidence the section value decided is kept as**:

@@ -2098,7 +2098,7 @@ impl<'s, 'b, T: geom_brep::ScalarLanes> QueryFaces<'s, 'b, T> {
         }
         if let Some(finishing) = sel.finishing {
             let boxes = finishing.boxes(sel.body, self.band);
-            // cover-reader: two-sided — as `selection_ball`'s, of the covers the finish's boxes were read off
+            // `selection_ball`'s covers, read once with the finish's boxes.
             return ball_over(sel.faces(), q, |face| {
                 let cover = boxes.of_face(face).0.as_ref().map_err(Clone::clone)?;
                 Ok(geom_brep::ExtentBall::of_cover_from(Some(cover), q))

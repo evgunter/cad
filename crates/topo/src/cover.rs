@@ -411,11 +411,12 @@ pub(crate) fn face_covers_during<R>(work: impl FnOnce() -> R) -> (usize, R) {
     (READ.get() - before, out)
 }
 
-/// `work`, its face covers left out of [`face_covers_during`].
-#[cfg(any(test, feature = "test-support"))]
+/// `work`, its face covers left out of `face_covers_during`'s count.
 pub(crate) fn uncounted<R>(work: impl FnOnce() -> R) -> R {
+    #[cfg(any(test, feature = "test-support"))]
     let before = READ.get();
     let out = work();
+    #[cfg(any(test, feature = "test-support"))]
     READ.set(before);
     out
 }

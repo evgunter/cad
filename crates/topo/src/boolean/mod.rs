@@ -218,8 +218,6 @@ mod fate;
 mod finish;
 mod fragments;
 mod glue;
-#[cfg(any(test, feature = "test-support"))]
-pub use glue::SearchedPairs;
 #[cfg(test)]
 mod glued_pair_rows;
 mod holdings;

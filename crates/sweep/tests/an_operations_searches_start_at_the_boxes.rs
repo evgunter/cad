@@ -24,14 +24,13 @@ test_utils::gated_to![
     "crates/sweep/tests/common/",
 ];
 
+use geom::SurfaceKind;
 use geom_core::{Band, Interval, Point2, Point3, RigidMotion, Tol, UnitVec3, Vec3};
 use profile::ProfileLoop;
 use profile::test_support::bulge_loop;
 use sweep::test_support::{at_rest, ball_poled_z_at, bowl_at, extruded, sketch_at};
 use test_utils::fuzz;
-use topo::test_support::{
-    SearchedPairs, face_covers_during, reach_both_ways, searches_both_ways, section_report,
-};
+use topo::test_support::{face_covers_during, reach_both_ways, searched_both_ways, section_report};
 use topo::{AtRestPolicy, Body, BooleanOp};
 
 use crate::common::cert_corpus;
@@ -80,52 +79,53 @@ fn disc<T: AtRestPolicy>(x: f64, y: f64) -> ProfileLoop<T> {
     bulge_loop(vec![v(x - 0.2), v(x + 0.2)])
 }
 
+/// The pairs of kinds each of a boolean's searches reads: the glue door's
+/// and the section certificate's, the section door's, and a search of
+/// spheres and planes alone, as the point touches' is.
+const SEARCHES: [fn(SurfaceKind, SurfaceKind) -> bool; 3] = [
+    |_, _| true,
+    geom_brep::pair_section::builds,
+    |a, b| {
+        let touches = |k| matches!(k, SurfaceKind::Sphere | SurfaceKind::Plane);
+        touches(a) && touches(b)
+    },
+];
+
 /// What the searches read, over every pair of bodies asked.
 #[derive(Default, Debug)]
 struct Tally {
     asked: usize,
-    /// Pairs of faces there were.
+    /// Pairs of faces there were, and those each search read.
     of: usize,
-    glue: usize,
-    touches: usize,
-    nodes: usize,
-    sections: usize,
-    /// Bodies whose boxes meet, and whose do not.
-    regions: usize,
+    read: [usize; 3],
+    /// Bodies whose boxes do not meet.
     apart: usize,
 }
 
 impl Tally {
     /// Holds the two reads of `a` and `b` to each other.
     fn ask<T: AtRestPolicy + geom_core::Bounds>(&mut self, name: &str, a: &Body<T>, b: &Body<T>) {
-        let [every, held] = searches_both_ways(a, b, band());
-        assert_eq!(held, every, "{name}\n{}", fuzz::replay());
-        let SearchedPairs {
-            glue,
-            touches,
-            nodes,
-            sections,
-            region,
-        } = held;
         self.asked += 1;
         self.of += a.faces().count() * b.faces().count();
-        self.glue += glue.len();
-        self.touches += touches.len();
-        self.nodes += nodes.len();
-        self.sections += sections.len();
-        self.regions += usize::from(region.is_some());
-        self.apart += usize::from(region.is_none());
+        for (k, keep) in SEARCHES.into_iter().enumerate() {
+            let (every, held) = searched_both_ways(a, b, keep, band());
+            assert_eq!(held, every, "{name}, search {k}\n{}", fuzz::replay());
+            self.read[k] += held.0.len();
+            self.apart += usize::from(k == 0 && held.1.is_none());
+        }
     }
 
     /// Every search read some pairs and left more, and bodies met and
     /// stood apart.
     fn covers(&self) {
-        let least = self.touches.min(self.nodes).min(self.sections);
+        let [all, sections, touches] = self.read;
         assert!(
-            least > 50
-                && self.glue * 3 < self.of * 2
-                && self.regions * 4 > self.asked
-                && self.apart * 20 > self.asked,
+            sections.min(touches) > 50
+                && touches < sections
+                && sections < all
+                && all * 3 < self.of * 2
+                && self.apart * 20 > self.asked
+                && self.apart * 4 < self.asked * 3,
             "{self:?}\n{}",
             fuzz::replay()
         );
@@ -187,7 +187,7 @@ fn reaches<T: AtRestPolicy + geom_core::Bounds>(name: &'static str) {
         for _ in 0..fuzz::scaled(4) {
             let mut at = || T::from_f64(rng.range(-4.0, 4.0));
             let q = Point3::new(at(), at(), at());
-            for [every, boxed] in reach_both_ways(&body, q, band()) {
+            for (every, boxed) in reach_both_ways(&body, q, band()) {
                 assert_eq!(boxed, every, "{what}\n{}", fuzz::replay());
                 read += usize::from(every.starts_with("Ok"));
             }

@@ -2610,7 +2610,8 @@ impl<'r, T: Real> FaceRow<'r, T> {
         T: geom_brep::ScalarLanes,
     {
         let view = body.body().proven_face(face);
-        // cover-reader: examines — a face's held cover and box, for the section certificate's pair scan: a loose box sends a separated pair through the classification and lengthens its reach lever
+        // A loose box sends a separated pair through the classification and
+        // lengthens its reach lever.
         let (cover, bbox) = body.boxes().of_face(face);
         Self {
             face,
@@ -3031,7 +3032,6 @@ pub(crate) fn section_pairs<T: Decide + Bounds + crate::props::AtRestPolicy>(
     evented: impl Fn(FaceKey, FaceKey) -> bool,
     stop: bool,
 ) -> Result<Vec<PairVerdict>, BooleanError> {
-    // cover-reader: examines — the held boxes' meeting pairs are the pairs the certificate reads: a loose box sends a separated pair through the classification
     let meeting = a
         .boxes()
         .faces()
