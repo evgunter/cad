@@ -97,7 +97,6 @@ fn steps() -> Vec<ProgramStep<Formula>> {
         point(3.0, 0.0),
     ] {
         steps.push(ProgramStep::LineTo(target.clone()));
-        steps.push(ProgramStep::ContinueTo(target.clone()));
         steps.push(ProgramStep::ArcTo(ProgramArcData::End {
             target: target.clone(),
         }));

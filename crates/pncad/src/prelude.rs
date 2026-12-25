@@ -206,10 +206,9 @@ pub use ::profile::{
 // half of the closed-carrier vocabulary a crate away; `ellipse` and
 // `rectangle` are the other complete-loop forms, beside them.
 pub use ::profile::{
-    ArcLen, ArcSide, ArrivesTangent, Bulge, Center, ClosedLoop, ContinueTarget, CornerReason,
-    CornerRefusal, CornerWindow, End, LineTarget, OntoTarget, Open, OpenPath, PartialPath,
-    PathError, PathNoCornerReason, Radius, Start, Sweep, Via, circle, circle_split, ellipse,
-    rectangle,
+    ArcLen, ArcSide, ArrivesTangent, Bulge, Center, ClosedLoop, CornerReason, CornerRefusal,
+    CornerWindow, End, LineTarget, OntoTarget, Open, OpenPath, PartialPath, PathError,
+    PathNoCornerReason, Radius, Start, Sweep, Via, circle, circle_split, ellipse, rectangle,
 };
 // **The profile refusals' own payload vocabulary**, carried beside
 // the refusals for the reason the blend four ride in group 3: a
@@ -433,9 +432,10 @@ pub use sweep::blend::{
 // caller can match which cavity refused. `OneWall` is
 // `Lofted::one_wall_junctions`' reason, why a wall–wall junction is
 // stated on one wall, so a caller reading that record can match it.
+// `Seam` is the element of `Lofted::seam_edges` and `joint_edges`.
 pub use sweep::{
     BandWall, Cavity, CavityOrigin, ExtrudeError, ExtrudeSide, Extruded, Extrusion, LoftError,
-    Lofted, OneWall, Revolution, RevolveAxis, RevolveError, Revolved, RevolvedKind, SideWall,
+    Lofted, OneWall, Revolution, RevolveAxis, RevolveError, Revolved, RevolvedKind, Seam, SideWall,
     TubeError, TubeWindow, extrude, loft_body, revolve, sweep_body, tube_along_arc,
     tube_along_arc_hollow,
 };
