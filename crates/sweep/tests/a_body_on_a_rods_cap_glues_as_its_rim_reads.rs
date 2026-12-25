@@ -653,13 +653,14 @@ fn a_rod_and_what_stands_on_its_cap_leave_nothing_open_at_their_junction() {
     hold("a box", Interval::from_bounds(-2.0, -2.0 + wide));
 }
 
-/// **A corner of the wall far from the upper body does not stop the rim's
-/// reading**: a rod whose wall runs `4.2e-5` past the rim over one stretch, and
-/// a part turn of a bell on another. The corners of that stretch are in band of
-/// the bell's torus, so no one side of it is read for the wall, and the wall's
-/// edges beside the bell are read as they would be with no claim made of the
-/// rim. All six operations build. Red where a wall whose side is unread is
-/// taken for one that holds no end off the torus: the edge refuses.
+/// **A corner of the wall far from the upper body does not stop its edges**: a
+/// rod cut to three heights round its turn, at the rim, `4.2e-5` past it and
+/// well under it, and a part turn of a bell over the first and the last. The
+/// corners past the rim are in band of the bell's torus, so no one side of it is
+/// read for the wall, and the ruling that runs down from the rim under the bell
+/// is read as it would be with no claim made of the rim. All six operations
+/// build. Red where a wall whose side is unread is taken for one that holds no
+/// end off the torus: that ruling refuses.
 #[test]
 fn a_wall_whose_side_is_unread_far_off_leaves_the_bell_to_its_edges() {
     let tol = Tol::witness();
@@ -674,22 +675,25 @@ fn a_wall_whose_side_is_unread_far_off_leaves_the_bell_to_its_edges() {
         ],
         Revolution::Full,
     );
-    let above = |by: f64| {
-        body(
-            "what is over the rim",
+    // The rod less all that is over `y`, `by` round from `from`.
+    let lowered = |rod: &AtRestBody<f64>, (from, by): (f64, f64), y: f64| {
+        let over = body(
+            "what is cut",
             vec![
-                p(0.0, 0.0, 0.0),
-                p(3.0, 0.0, 0.0),
-                p(3.0, 1.0, 0.0),
-                p(0.0, 1.0, 0.0),
+                p(0.0, y, 0.0),
+                p(3.0, y, 0.0),
+                p(3.0, 2.0, 0.0),
+                p(0.0, 2.0, 0.0),
             ],
             Revolution::Partial(by),
-        )
+        );
+        match topo::subtract(rod, &turned(&over, from), tol) {
+            Ok(BooleanResult::Body(b)) => b.body,
+            other => panic!("the rod builds: {other:?}"),
+        }
     };
-    let rod = match topo::subtract(&tall, &above(2.0 * PI - 1.4), tol) {
-        Ok(BooleanResult::Body(b)) => b.body,
-        other => panic!("the rod builds: {other:?}"),
-    };
+    let rod = lowered(&tall, (0.7, 0.6), 0.0);
+    let rod = lowered(&rod, (2.7, 2.0 * PI - 2.0), -0.2);
     let bell = body(
         "a part of the bell",
         vec![
@@ -700,17 +704,14 @@ fn a_wall_whose_side_is_unread_far_off_leaves_the_bell_to_its_edges() {
         ],
         Revolution::Partial(0.7),
     );
+    let bell = turned(&bell, 0.4);
     let volume = |b: &AtRestBody<f64>| topo::test_support::pinned_volume("a part", b, tol).volume;
-    for by in [0.3, 0.9, 2.0] {
-        let bell = turned(&bell, by);
-        let (va, vb) = (volume(&rod), volume(&bell));
-        let what = format!("the bell turned {by}");
-        for r in outcome(&rod, &bell) {
-            let v = r.unwrap_or_else(|e| panic!("{what}: the union builds: {e}"));
-            assert!((v - va - vb).abs() <= 1e-9 * v, "{what}: {v}");
-        }
-        parts_whole(&what, (&rod, va), (&bell, vb));
+    let (va, vb) = (volume(&rod), volume(&bell));
+    for r in outcome(&rod, &bell) {
+        let v = r.unwrap_or_else(|e| panic!("the union builds: {e}"));
+        assert!((v - va - vb).abs() <= 1e-9 * v, "{v}");
     }
+    parts_whole("the bell", (&rod, va), (&bell, vb));
 }
 
 /// **A ball on a cone meets it at their rim alone**: both of the cone's nappes
