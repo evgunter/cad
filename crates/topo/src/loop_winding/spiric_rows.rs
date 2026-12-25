@@ -401,3 +401,28 @@ fn a_spiric_with_no_term_at_a_coarse_count_winds_at_a_finer_one() {
         "{wound:?}"
     );
 }
+
+/// **A coarse count is held to the same bar as a fine one, and a loop that
+/// plainly turns is read at one piece**: an arc of two radians of an oval
+/// 0.1 m in radius, closed by its chord, whose area over its length is
+/// 15 mm. At `ε = 1 mm` one piece settles it. At `ε = 50 mm` a movement
+/// within the tolerance undoes it: its area is certainly above zero, and
+/// no count reads a turn.
+#[test]
+fn a_coarse_count_is_held_to_the_same_bar() {
+    let carrier = oval(
+        Point3::origin(),
+        Vec3::unit_y(),
+        Vec3::unit_x(),
+        (1.0, 0.1),
+        0.1,
+    );
+    let band = |eps| geom_core::Band::linear_at(geom_core::Tol::witness(), eps).unwrap();
+    let steps = [(carrier.eval(-1.0), Some(((&carrier, (-1.0, 1.0)), true)))];
+    let sides = step_sides(&steps, carrier.eval(1.0), true);
+    let region = || Region::of(sides.clone(), 0, Vec3::unit_x()).unwrap();
+    let plain = region();
+    assert_eq!(plain.turn(band(1e-3)), Ok(NonzeroSign::Positive));
+    assert_eq!(plain.pieces_read(), [1]);
+    assert!(region().turn(band(0.05)).is_err());
+}

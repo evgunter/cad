@@ -174,8 +174,7 @@ pub enum Unwound {
 /// spline's in each of its spans: each refines the last where the winding
 /// it reads is undecided. What is asked is a sign, so the climb starts at
 /// the fewest pieces there are, and a count that encloses nothing is
-/// passed over for a finer one. The coarse counts add up to little beside
-/// the one that a hard loop needs.
+/// passed over for a finer one.
 const ENCLOSURE_PIECES: [usize; 6] = [1, 4, 16, 128, 1024, 8192];
 
 /// A curve as one traversal reads it: its carrier and the interval it

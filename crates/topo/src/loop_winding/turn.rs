@@ -446,9 +446,10 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
         match &self.measured {
             Measured::Closed(..) => Vec::new(),
             Measured::Enclosed(_, sum) => sum
-                .counts()
-                .filter(|&count| sum.read[count].get().is_some())
-                .map(|count| ENCLOSURE_PIECES[count])
+                .rungs
+                .iter()
+                .filter(|rung| rung.read.get().is_some())
+                .map(|rung| rung.pieces)
                 .collect(),
         }
     }
@@ -1070,9 +1071,15 @@ pub(crate) struct EnclosedSum {
     /// Each side in its pieces ([`joined`]).
     sides: Vec<(Point3<Interval>, Point3<Interval>, Option<SegmentQ>)>,
     normal: Vec3<Interval>,
-    /// The area and length at each of [`ENCLOSURE_PIECES`]' counts that was
-    /// asked for, `None` where an edge has no term there.
-    read: Vec<OnceCell<Option<(Interval, Interval)>>>,
+    /// One for each of [`ENCLOSURE_PIECES`], coarse to fine.
+    rungs: Vec<Rung>,
+}
+
+/// A piece count, and what [`EnclosedSum::enclosed`] reads at it, once
+/// that is asked for.
+struct Rung {
+    pieces: usize,
+    read: OnceCell<Option<(Interval, Interval)>>,
 }
 
 impl EnclosedSum {
@@ -1110,26 +1117,30 @@ impl EnclosedSum {
                 lane.lift(normal.y),
                 lane.lift(normal.z),
             ),
-            read: vec![OnceCell::new(); ENCLOSURE_PIECES.len()],
+            rungs: ENCLOSURE_PIECES
+                .into_iter()
+                .map(|pieces| Rung {
+                    pieces,
+                    read: OnceCell::new(),
+                })
+                .collect(),
         };
-        if sum.counts().all(|count| sum.at(count).is_none()) {
+        if sum.readings().next().is_none() {
             return Err(Unwound::Uncertified);
         }
         Ok(sum)
     }
 
-    /// The places in [`ENCLOSURE_PIECES`], coarse to fine.
-    fn counts(&self) -> core::ops::Range<usize> {
-        0..self.read.len()
+    /// The area and length at each count where every edge has a term,
+    /// coarse to fine, a count enclosed only once the climb comes to it.
+    fn readings(&self) -> impl Iterator<Item = (Interval, Interval)> + '_ {
+        self.rungs
+            .iter()
+            .filter_map(|rung| *rung.read.get_or_init(|| self.enclosed(rung.pieces)))
     }
 
-    /// The area and length at [`ENCLOSURE_PIECES`]' `count`, `None` where
-    /// an edge has no term there.
-    fn at(&self, count: usize) -> Option<(Interval, Interval)> {
-        *self.read[count].get_or_init(|| self.enclosed(ENCLOSURE_PIECES[count]))
-    }
-
-    /// [`Self::at`]'s reading, taken.
+    /// The area and length at `pieces`, `None` where an edge has no term
+    /// there.
     fn enclosed(&self, pieces: usize) -> Option<(Interval, Interval)> {
         let terms = self
             .sides
@@ -1154,10 +1165,7 @@ impl EnclosedSum {
         turns: &[NonzeroSign],
     ) -> Result<Option<NonzeroSign>, Indeterminate> {
         let mut finest = None;
-        for count in self.counts() {
-            let Some((area, length)) = self.at(count) else {
-                continue;
-            };
+        for (area, length) in self.readings() {
             let past = past(length);
             for &turn in turns {
                 let margin = excess(area, turn, past);

@@ -111,10 +111,10 @@ fn a_polynomial_arcs_bulge_is_its_closed_form_area() {
 
 /// **A rational arc's bulge is enclosed, and decided at every scalar**: the
 /// quarter circle of radius 2 over `(t0, t1)` cuts `R²(Δ − sin Δ)/2` off its
-/// chord, `Δ` the angle between its ends. The enclosure holds twice that at 16 pieces, under `1e-5` m²
-/// wide, and at 128, under `1e-9`; the run it closes with its
-/// chord winds with the arc's traversal at `f64`, and at a dual, which
-/// holds no certified lane and is read on its values.
+/// chord, `Δ` the angle between its ends. The enclosure holds twice that at
+/// 16 pieces, under `1e-5` m² wide, and at 128, under `1e-9`; the run it
+/// closes with its chord winds with the arc's traversal at `f64`, and at a
+/// dual, which holds no certified lane and is read on its values.
 #[test]
 fn a_rational_arc_is_enclosed_and_winds() {
     let r = 2.0;
@@ -416,8 +416,8 @@ fn a_quiet_span_of_a_fast_carrier_is_not_wound_zero() {
 /// rest, runs past the fast start. Its lever is within a quarter of an
 /// inscribed polygon's length, where the carrier's speed sup times the
 /// span is hundreds to thousands of times it; and at `ε = 10⁻⁶` the run
-/// it closes with its chord, about 5 mm wide, winds clockwise, where the loose lever escalated at the finest or
-/// read no area.
+/// it closes with its chord, about 5 mm wide, winds clockwise, where the
+/// loose lever would escalate at the finest count or read no area.
 #[test]
 fn a_wide_weight_arc_past_a_fast_start_is_decided() {
     let span = (0.12, 0.9);
