@@ -2540,13 +2540,17 @@ pub mod bounds_allowlist {
     //! **2026-11-12 (under the M7-8 / C2 precedent; retroactive Ev review)
     //! — `geom_brep::edge_nurbs`'s `curved_nurbs_limbs`**, the lane's
     //! certificate for a sphere, cylinder or torus beside a spline chart,
-    //! and `residual_nurbs_limbs`, the body it shares with
-    //! `plane_nurbs_limbs`, ride at
+    //! and the parts every spline lane is made of ride at
     //! `Decide + `[`Bounds`](super::Bounds)` + `[`CertifiedEnclosure`](super::CertifiedEnclosure),
-    //! `plane_nurbs_limbs`'s bound and nothing wider. Necessity: the shared
-    //! body is the plane lane's own, which calls `chart_image` and the
-    //! rung-3 door at that bound, and the twin is a second door onto it;
-    //! drop either term and neither call compiles.
+    //! `plane_nurbs_limbs`'s bound and nothing wider. Necessity, part by
+    //! part: `spline_door` derives the images, which calls `chart_image`
+    //! at that bound, and runs the limbs on them; `spline_limbs` runs the
+    //! limbs on images in hand; `limbs_on`, the body those two share, and
+    //! `pair_limbs`, its arm for two charts, call the rung-3 door, which
+    //! asks it; and `spline_crossing` reads an edge's angle at the images'
+    //! feet, whose `schedule_feet` asks it. `residual_nurbs_limbs` and
+    //! `spline_edge_limbs` compose them for the lane's test-facing doors.
+    //! Drop either term and none of those calls compiles.
     //!
     //! **M9-2 PR-1 (under the PR 11 precedent; retroactive Ev review) —
     //! `topo::chart_region`**, the chart-region overlap predicate: it decides
@@ -2810,13 +2814,14 @@ pub trait CertifiedEnclosure: Real<Value = Self> + enclosure_seal::Sealed {
     fn bracket_read(self) -> crate::Interval;
 
     /// **This value's bracket through the read door**, where the scalar
-    /// has a door and the value moves over the box it speaks for: the
-    /// value's certified bracket met with its expression's enclosure
-    /// (`sym::read`). `None` everywhere else, where
-    /// [`Self::certified_bracket`] is the read: a point scalar, an
-    /// interval, and a value whose expression holds no parameter of real
-    /// width. Required, as [`crate::sym::LaneBox`] is: a new certifying
-    /// scalar says whether it has a door.
+    /// has a door and the value moves over the box it speaks for: its
+    /// expression's enclosure (`sym::read`), met with the value's
+    /// certified bracket where it has one. `None` where the door does not
+    /// read it, and [`Self::certified_bracket`] is the read: a point
+    /// scalar, an interval, a value whose expression holds no parameter
+    /// of real width, and one whose expression gives no enclosure.
+    /// Required, as [`crate::sym::LaneBox`] is: a new certifying scalar
+    /// says whether it has a door.
     fn door_bracket(self) -> Option<(f64, f64)>;
 
     /// Whether this scalar has a read door at all: `false` where

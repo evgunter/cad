@@ -295,14 +295,18 @@ gate() {
   if [ -d demos ]; then
     while IFS= read -r f; do files+=("$f"); done < <(find demos/*/src -type f -name '*.rs' 2>/dev/null | sort)
   fi
-  local view lines
-  if ! view=$(gate_rust_code --skip-cfg-test --statements "${files[@]}") ||
-    ! lines=$(gate_rust_code --skip-cfg-test "${files[@]}"); then
+  # The views go through files, and hold only the files that spell a word
+  # the walks below read.
+  local -a spelled=()
+  mapfile -t spelled < <(gate_files_spelling 'from_f64|station' "${files[@]}")
+  local view=$GATE_VIEW_FILE.view lines=$GATE_VIEW_FILE.lines
+  if ! (gate_rust_code --skip-cfg-test --statements ${spelled[@]+"${spelled[@]}"}) > "$view" ||
+    ! (gate_rust_code --skip-cfg-test ${spelled[@]+"${spelled[@]}"}) > "$lines"; then
     gate_error "$(gate_name): the shared Rust reader could not build the statement view, so what it did not match is unknown — that is not a pass"
     exit 1
   fi
   local sites status=0
-  sites=$(printf '%s\n' "$view" | from_f64_sites) || status=$?
+  sites=$(from_f64_sites < "$view") || status=$?
   [ "$status" -eq 0 ] || gate_reader_died_refusal "the site walk over the statement view" "$status" \
     "What it did not read is unknown."
   # A literal needs no marker; every other site goes to the marker walk.
@@ -329,7 +333,7 @@ gate() {
   status=0
   marked=$(python3 "$FROM_F64_MARKERS" from_f64 \
     <(printf '%s\n' "$shaped" | sed -n 's/^SITE\t//p') \
-    <(printf '%s\n' "$lines") \
+    "$lines" \
     <(printf '%s\n' "${files[@]}")) || status=$?
   [ "$status" -eq 0 ] || gate_reader_died_refusal "the marker walk (site_markers.py)" "$status" "What it did not read is unknown."
   if [ "${FROM_F64_DUMP:-}" = 1 ]; then printf '%s\n' "$marked"; exit 0; fi
@@ -393,7 +397,7 @@ gate() {
   done <<< "$owed"
   # No station of the unit span: the spelling, at any generic letter.
   local unit
-  unit=$(printf '%s\n' "$view" | grep -E 'station[[:space:]]*\([[:space:]]*[A-Za-z_][A-Za-z0-9_:<>]*::zero\(\)[[:space:]]*,[[:space:]]*[A-Za-z_][A-Za-z0-9_:<>]*::one\(\)' || true)
+  unit=$(grep -E 'station[[:space:]]*\([[:space:]]*[A-Za-z_][A-Za-z0-9_:<>]*::zero\(\)[[:space:]]*,[[:space:]]*[A-Za-z_][A-Za-z0-9_:<>]*::one\(\)' < "$view" || true)
   while IFS= read -r line; do
     [ -n "$line" ] || continue
     verdicts=$(printf '%s\nUNITSPAN %s' "$verdicts" "$line")
@@ -529,6 +533,11 @@ plant_unit_span_station() { printf 'pub fn g<T: Real>(i: u32, n: u32) -> T {\n  
 plant_unit_span_station_wrapped() {
   printf 'pub fn g<S: Real>(i: u32, n: u32) -> S {\n    S::station(\n        S::zero(),\n        S::one(),\n        i,\n        n,\n    )\n}\n' >> "$1/$fixture_file"
 }
+# The unit span in a file with no `from_f64`.
+plant_unit_span_alone() {
+  mkdir -p "$1/crates/topo/src"
+  printf 'pub fn g<T: Real>(i: u32, n: u32) -> T {\n    T::station(T::zero(), T::one(), i, n)\n}\n' > "$1/crates/topo/src/lib.rs"
+}
 plant_generic_beside_concrete() { sed -i 's/^fn hull(lo: f64) -> Interval {$/&\n    let _ = T::from_f64(lo);/' "$1/$fixture_file"; }
 plant_test_door_in_every_build() { sed -i '/^#\[cfg(any(test, feature = "test-support"))\]$/d' "$1/$support_mod"; }
 plant_test_door_under_another_cfg() { sed -i 's/^#\[cfg(any(test, feature = "test-support"))\]$/#[cfg(not(test))]/' "$1/$support_mod"; }
@@ -594,6 +603,7 @@ gate_selftest() {
   from_f64_case CLASS plant_relabel_fixture
   from_f64_case CLASS plant_retired_caller
   from_f64_case UNITSPAN plant_unit_span_station
+  gate_selftest_case "FROM-F64 UNITSPAN: crates/topo/src/lib.rs:" plant_unit_span_alone
   from_f64_case UNITSPAN plant_unit_span_station_wrapped
   from_f64_case TESTDOOR plant_test_door_in_every_build
   from_f64_case TESTDOOR plant_test_door_under_another_cfg
