@@ -635,7 +635,12 @@ promises. Here is how each is checked.
   loop only touches itself, tier 3 hands the touch to the gate, which
   refuses it (`UnrecordedContact`) where no record of its two cells is
   handed over. A spline edge that turns back within the band's escalation
-  of one place is undecided, as the band cannot tell it from a cusp.
+  of one place is undecided, as the band cannot tell it from a cusp. So
+  is one with two knots nearer each other than its control points are
+  held (an `Interval` net 1e-10 m wide, at the default ε), as which way it
+  runs between the two is not read. And so may be one that crosses itself
+  by a loop under a hundred ε in radius: the walk finds the crossing, but
+  not at an angle that it can prove.
   *Not yet*, where a spline edge of the loop meets another, or itself,
   inside both at no angle: a kiss, a crossing where neither bends to a
   side, or either with a second meeting so near that the two hardly leave

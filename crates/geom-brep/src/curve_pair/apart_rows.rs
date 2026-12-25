@@ -376,6 +376,117 @@ fn a_hair_between_two_knots_is_no_part() {
     one(&over(&[0.3, 0.6], 1, &back, vec![1.0; 4]), (0.0, 1.0));
 }
 
+/// **Where a knot falls says nothing of the curve**: a bend that is read is
+/// read with a knot more put in it, however near its start, its end or
+/// another knot, and over a run that starts or ends beside a knot. Forty
+/// random bends; and some of just under 120 degrees, whose last leg leans
+/// just enough before a knot beside the end, and not after it.
+///
+/// Red against: a first piece kept short beside a next one that bends too
+/// far for it; a leg of rounding read for the way across a cut; and one
+/// share asked of a long leg and of a short one.
+#[test]
+fn a_knot_put_in_a_bend_does_not_change_what_is_read() {
+    let mut next = draws(0x5555_1234_9abc_def1);
+    let read = |c: &NurbsCurve3<f64>, run: (f64, f64)| {
+        let c = Curve3::Nurbs(Arc::new(c.clone()));
+        crate::curve_pair::parts_that_run_on(&Span::new(&c, run), band())
+    };
+    let nurbs = |c: Curve3<f64>| match c {
+        Curve3::Nurbs(c) => (*c).clone(),
+        _ => unreachable!(),
+    };
+    let mut bends = Vec::new();
+    for k in 0..40 {
+        let degree = 2 + (next() * 4.0) as usize;
+        let spans = 1 + (next() * 4.0) as usize;
+        let inner: Vec<f64> = (1..spans)
+            .map(|k| (k as f64 + 0.6 * (next() - 0.5)) / spans as f64)
+            .collect();
+        // Legs that turn one way, by as much as 100 degrees at a time.
+        let (mut at, mut turn) = (
+            [f64::from(k % 2) * 100.0, 0.0],
+            core::f64::consts::TAU * next(),
+        );
+        let mut net = vec![at];
+        for _ in 1..degree + spans {
+            let long = 0.3 + next();
+            at = [at[0] + long * turn.cos(), at[1] + long * turn.sin()];
+            net.push(at);
+            turn += 100_f64.to_radians() * next();
+        }
+        bends.push(over(&inner, degree, &net, vec![1.0; net.len()]));
+    }
+    let mut cut = 0;
+    for (k, c) in bends.into_iter().map(nurbs).enumerate() {
+        let Ok(plain) = read(&c, (0.0, 1.0)) else {
+            continue;
+        };
+        cut += usize::from(plain.len() > 1);
+        let mid = 0.1 + 0.8 * next();
+        let with = |c: &NurbsCurve3<f64>, u: f64| c.insert_knot(u, 1).unwrap();
+        let at_mid = with(&c, mid);
+        for d in [1e-7, 1e-6, 1e-3, 0.1, 0.3, 1.0, 3.0, 8.0, 30.0].map(|d| d * band().zero()) {
+            let ok = |what: &str, c: &NurbsCurve3<f64>, run: (f64, f64)| {
+                let got = read(c, run);
+                assert!(got.is_ok(), "bend {k}, {what} at {d:e}: {got:?}");
+            };
+            if mid + d > mid {
+                ok("two knots", &with(&at_mid, mid + d), (0.0, 1.0));
+            }
+            if 1.0 - d < 1.0 {
+                ok("past the start", &with(&c, d), (0.0, 1.0));
+                ok("before the end", &with(&c, 1.0 - d), (0.0, 1.0));
+            }
+            if read(&at_mid, (mid, 1.0)).is_ok() {
+                ok("a run from before", &at_mid, (mid - d, 1.0));
+            }
+            if read(&at_mid, (0.0, mid)).is_ok() {
+                ok("a run to past", &at_mid, (0.0, mid + d));
+            }
+        }
+    }
+    assert!(cut > 15, "{cut}");
+    for bands in [0.5, 1.0, 3.0, 8.0] {
+        // A bend small enough that it turns by more than rounding over a
+        // few bands of it.
+        let (size, d) = (1e5 * band().zero(), 1e-5 * bands);
+        let (h, w) = (60_f64.to_radians() - 1.3 * d).sin_cos();
+        let net = [[-w, 0.0], [0.0, h], [w, 0.0]].map(|p| p.map(|x| x * size));
+        let bend = nurbs(over(&[], 2, &net, vec![1.0; 3]));
+        let got = read(&bend.insert_knot(1.0 - d, 1).unwrap(), (0.0, 1.0));
+        assert!(
+            got.is_ok(),
+            "120 degrees, {bands} bands before the end: {got:?}"
+        );
+    }
+}
+
+/// **A corner beside an end is not walked up to**: a run that starts, or
+/// ends, a few bands from a corner is refused as short by what is read of
+/// its net, and one that turns as sharply over a few bands too.
+///
+/// Red against: a next piece halved on below the escalation.
+#[test]
+fn a_corner_beside_an_end_leaves_a_short_part() {
+    use crate::curve_pair::PartsUnread::ShortPart;
+    let d = 3.0 * band().zero();
+    let read =
+        |c: &Curve3<f64>| crate::curve_pair::parts_that_run_on(&Span::new(c, (0.0, 1.0)), band());
+    let corner = |net: &[[f64; 2]]| read(&over(&[0.5], 1, net, vec![1.0; 3]));
+    assert_eq!(corner(&[[0.0, 0.0], [d, 0.0], [-0.5, 1.0]]), Err(ShortPart));
+    assert_eq!(corner(&[[-0.5, 1.0], [d, 0.0], [0.0, 0.0]]), Err(ShortPart));
+    let hook = [[0.0, 0.0], [d, 0.0], [d, d], [-1.0, d], [-2.0, 0.0]];
+    let hook = read(&over(&[0.3, 0.6], 2, &hook, vec![1.0; 5]));
+    assert!(
+        matches!(
+            hook,
+            Err(ShortPart | crate::curve_pair::PartsUnread::TurnsBack)
+        ),
+        "{hook:?}"
+    );
+}
+
 /// **A spline is cut in time its spans set**, and is read however many it
 /// has: five thousand of them, each a piece that runs on.
 ///
