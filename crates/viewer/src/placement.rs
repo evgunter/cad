@@ -4098,10 +4098,13 @@ impl PlacementProposal {
             .filter_map(Constraint::mate)
             .any(|mate| editor_core::mate::pin::side_kind(doc, &mate.on) == Some(VarKind::Flag));
         let fixed = self.retired.iter().filter(|_| self.values.len() < held);
+        // A measured zero that rounding left is no number of a person's.
+        let rounding =
+            |by: &Formula| typed_number(doc, by).is_some_and(|(_, value)| value.abs() < 1e-12);
         (self.dropped.iter().chain(fixed))
             .map(|row| (freedom_name(&row.coord, along_a_flag), &row.by))
             .chain(self.offsets_gone.iter().map(|by| ("offset", by)))
-            .filter(|(_, by)| !constant_zero(doc, by))
+            .filter(|(_, by)| !(constant_zero(doc, by) || rounding(by)))
             .collect()
     }
 
