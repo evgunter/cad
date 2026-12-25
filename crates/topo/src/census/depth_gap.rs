@@ -59,7 +59,7 @@
 //! covers are measured about ([`Cover::about`]) aim more ([`across`]). That proposes; it decides nothing.
 
 use geom::cover::{Around, Cover, Site};
-use geom_core::k_stats::{Pick, decide, steer_at};
+use geom_core::k_stats::{AttemptEnd, Ended, Pick, decide, read_in_turn, steer_at};
 use geom_core::{Band, Decide, Margin, Point3, RigidMotion, Sign, Vec3, is_finite_length};
 
 use crate::body::Body;
@@ -412,7 +412,8 @@ pub(super) fn proposed<T: Decide>(
 /// another segment than its box did, and two things are true of it all the
 /// same: the gap along the box's aim is decided for every member, and what
 /// the record says ([`DepthGapRead::Toward`]) is of the distance of the
-/// nearest segment, whichever that is, and not of the one kept.
+/// nearest segment, whichever that is, and not of the one kept
+/// ([`off_all`]).
 ///
 /// The same axis proposed twice (a cover's and each coaxial rim's)
 /// proposes two directions that agree only to rounding. Both are kept:
@@ -426,26 +427,54 @@ pub(super) fn toward<T: Decide>(
         .into_iter()
         .flat_map(|(own, other)| {
             own.depths.iter().filter_map(|proposed| {
-                let nearest = other
+                let offsets: Vec<_> = other
                     .segments
                     .iter()
                     .filter_map(|&(p, q)| nearest_offset(proposed.depth, p, q))
                     .map(|o| (o.norm(), o))
                     .filter(|&(far, _)| is_finite_length(far))
-                    .reduce(|(least, kept), (far, o)| {
-                        let nearer = Margin::of(kept.norm() - far);
-                        let kept = match steer_at(DepthGapRead::Nearer, nearer, "F91", band) {
-                            Pick::Positive => o,
-                            Pick::Negative | Pick::Tie => kept,
-                        };
-                        (least.min(far), kept)
-                    });
-                let (least, kept) = nearest?;
-                let off = decide(DepthGapRead::Toward, Margin::of(least), band);
-                (off == Ok(Sign::Positive)).then(|| geom_core::UnitVec3::squared(kept))
+                    .collect();
+                let (_, kept) = offsets.iter().copied().reduce(|kept, o| {
+                    let nearer = Margin::of(kept.0 - o.0);
+                    match steer_at(DepthGapRead::Nearer, nearer, "F91", band) {
+                        Pick::Positive => o,
+                        Pick::Negative | Pick::Tie => kept,
+                    }
+                })?;
+                let off = off_all(offsets.iter().map(|&(far, _)| far), band);
+                off.then(|| geom_core::UnitVec3::squared(kept))
             })
         })
         .collect()
+}
+
+/// **Whether every one of `distances` is off zero**, one question: the sign
+/// of the least of them, and where a box leaves that undecided, `Zero` where
+/// one of them is. A segment on an axis at every member is at a distance
+/// that the algebra proves zero, and its least with one undecided beside it
+/// is a number of the box's width.
+fn off_all<T: Decide>(distances: impl Iterator<Item = T> + Clone, band: Band) -> bool {
+    let unread = || Ended {
+        ending: AttemptEnd::Unread,
+        report: (),
+    };
+    // The least first, then each on its own.
+    let attempts = core::iter::once(None).chain(distances.clone().map(Some));
+    let answer = read_in_turn(DepthGapRead::Toward, attempts, |one| {
+        let asked = one.map_or_else(|| distances.clone().reduce(T::min), Some);
+        Ok::<_, core::convert::Infallible>(asked.ok_or_else(unread).and_then(|x| {
+            let sign = decide(DepthGapRead::Toward, Margin::of(x), band).map_err(|e| Ended {
+                ending: AttemptEnd::Undecided(e.erased()),
+                report: (),
+            })?;
+            // One that is off zero says nothing of the rest.
+            if one.is_some() && sign != Sign::Zero {
+                return Err(unread());
+            }
+            Ok(sign)
+        }))
+    });
+    matches!(answer, Ok(Ok(Sign::Positive)))
 }
 
 /// **The directions two faces, read as `ra` and `rb` ([`face_read`]),
@@ -746,6 +775,59 @@ mod tests {
             let alike = member_logs.iter().all(|m| *m == logged);
             assert_eq!(alike, aim, "from {least:e}: {logged:?} {member_logs:?}");
         }
+    }
+
+    /// **A segment on the axis at every member leaves `Zero` over a box
+    /// too**, though its enclosure is wide and the segment beside it is
+    /// undecided: the axis and the segment on it are turned by one boxed
+    /// angle, and the other segment crosses the axis inside the box. In
+    /// either order, and as `f64` does at the nominal. Red where only the
+    /// least of the two distances is asked: it is undecided where the
+    /// segment on the axis comes second.
+    #[test]
+    fn a_segment_on_the_axis_by_identity_leaves_its_zero_beside_an_undecided_one() {
+        use geom_core::{Interval, ParamSymbol, Sym};
+        /// The two distances from the axis that `turn` tilts: of a segment
+        /// on it, and of one that `slide` moves across it.
+        fn distances<T: Decide>(turn: T, slide: T) -> [T; 2] {
+            let c = T::from_f64;
+            let axis = Vec3::new(T::zero(), T::zero() - turn.sin(), turn.cos());
+            let origin = Point3::new(c(0.1), c(0.2), c(0.3));
+            let dir = geom_core::UnitVec3::squared(axis);
+            let site = Around::Line(geom::Line { origin, dir });
+            [T::zero(), slide].map(|by| {
+                let at = |h: f64| origin + axis * c(h) + Vec3::new(by, T::zero(), T::zero());
+                nearest_offset(site, at(5.0), at(7.0)).unwrap().norm()
+            })
+        }
+        let logged = |work: &dyn Fn() -> bool| {
+            let (off, record) = geom_core::k_stats::detached(work);
+            let recorded = record.recorded();
+            let signs: Vec<_> = recorded.verdicts.iter().map(|v| v.sign).collect();
+            (off, signs, recorded.escalations.len())
+        };
+        let zero = (false, vec![Sign::Zero], 0);
+        let [on, by] = distances(0.0, 1e-4);
+        for pair in [[on, by], [by, on]] {
+            assert_eq!(logged(&|| off_all(pair.into_iter(), band())), zero, "f64");
+        }
+        let budget = geom_core::SymBudget {
+            max_terms: 4096,
+            max_degree: 128,
+        };
+        geom_core::sym::with_session_rules(budget, geom_core::SymRules::shipped(), || {
+            let boxed = |id, half: f64| -> Sym<Interval> {
+                let over = Interval::from_bounds(-half, half);
+                Sym::param_over(ParamSymbol::new(id), over, -half, half)
+            };
+            let [on, by] = distances(boxed(1, 1e-2), boxed(2, 1e-3));
+            let alone = |x| logged(&|| off_all([x].into_iter(), band()));
+            assert_eq!(alone(on), zero, "the segment on the axis, alone");
+            assert_eq!(alone(by), (false, vec![], 1), "the one that crosses it");
+            for pair in [[on, by], [by, on]] {
+                assert_eq!(logged(&|| off_all(pair.into_iter(), band())), zero, "boxed");
+            }
+        });
     }
 
     /// **A segment along the axis over a wide box gives an offset that

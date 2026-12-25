@@ -3725,8 +3725,8 @@ Notes (verified honest, kept for the design conversation):
   **Kind: search.** The aim only proposes a direction. The gap along it is
   decided on its own for every member, whichever segment that member would
   have aimed at. What the record says beside it, `DepthGapRead::Toward`, is
-  asked of the least of the distances and not of the kept one's, so it is
-  true of the member's own nearest segment too.
+  asked of every distance as one question and not of the kept one's, so it
+  is true of the member's own nearest segment too.
 
   On the run's band, and segments within it of equally near keep the first
   at every scalar. On the least band a last place would choose at `f64`
@@ -3735,5 +3735,6 @@ Notes (verified honest, kept for the design conversation):
   read along the other directions. **Carried as
   `k_stats::steer_at(.., "F91", band)`**. Not a `decide_flagged` site;
   `LEDGER_FLAGGED_SITES` does not move. Rows: `topo`
-  `census::depth_gap::tests::a_tie_between_segments_aims_at_the_first_at_every_scalar`
-  and `a_box_logs_an_aim_only_where_every_member_has_one`.
+  `census::depth_gap::tests::a_tie_between_segments_aims_at_the_first_at_every_scalar`,
+  `a_box_logs_an_aim_only_where_every_member_has_one` and
+  `a_segment_on_the_axis_by_identity_leaves_its_zero_beside_an_undecided_one`.
