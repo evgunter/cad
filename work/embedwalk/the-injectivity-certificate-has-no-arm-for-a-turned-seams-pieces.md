@@ -42,3 +42,10 @@ could certify it.
 **Who asks.** The shell door asks the certificate for the walls it makes
 (`crates/topo/src/shell.rs`), so a shell of such a body can refuse where
 the body itself is sound.
+
+**No shell is lost to it, as measured** (2026-12-25). Main at `3eb64fd631`
+builds those 12 elbows at the default ε, tier 3 passing them, and reads each
+`Embedded`. It shells none of the 12, 1 mm thick, sealed or with one cap
+open: the pinched wall's offset fit refuses first (`offset_fit_sample_cap`),
+before the certificate is asked. So what is lost is the certificate's own
+answer.
