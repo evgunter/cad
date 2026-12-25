@@ -3297,6 +3297,8 @@ NOT_BOUND = {
     # `Lofted`, a record of the loft's descriptions no door hands to
     # Python.
     "OneWall": INTERIOR,
+    # The element of `Lofted::seam_edges`, behind the same door.
+    "Seam": INTERIOR,
     "LoopProgram": INTERIOR,
     # A11's member vocabulary, and the structural answer it gives.
     # `member_of` is the admission rule an authoring door gates on:

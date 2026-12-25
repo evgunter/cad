@@ -305,7 +305,7 @@ failure-output = "immediate-final"
 #     28 s  editor-core::all a_wrapped_lofts_names_stay_where_they_were::a_name_is_not_given_to_another_part_when_directions_pass
 #     29 s  editor-core::all a_documents_loft_holds_its_match::a_name_stands_where_it_stood_as_a_direction_passes_another
 #     51 s  editor-core::all a_documents_loft_holds_its_match::a_wrapped_loft_is_named_by_what_its_author_drew
-#     70 s  editor-core::all a_wrapped_lofts_names_stay_where_they_were::every_part_of_a_random_stack_has_a_name_of_its_own
+#     32 s  editor-core::all a_wrapped_lofts_names_stay_where_they_were::every_part_of_a_random_stack_has_a_name_of_its_own
 # A loft joined by a match its author writes, and a rectangle lofted to a circle (this box, dev, four at a time):
 #   31    s  sweep::all a_lofts_match_decides_its_walls::a_rectangle_lofts_to_a_circle
 #    2.0  s  sweep::all a_lofts_match_decides_its_walls::cuts_along_flat_walls_keep_the_box

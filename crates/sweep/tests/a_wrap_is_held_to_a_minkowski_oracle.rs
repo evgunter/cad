@@ -14,6 +14,14 @@ use sweep::test_support::{rigid_places, stacked_at, turn_about};
 use sweep::{LoftError, LoftMatch, MatchError, SkinError, StrutEnd, loft_body, loft_geometry};
 use test_utils::fuzz::{self, Rng};
 
+test_utils::gated_to!(
+    "crates/sweep/src/wrap.rs",
+    "crates/sweep/src/wrap/",
+    "crates/sweep/src/strut.rs",
+    "crates/sweep/src/skin.rs",
+    "crates/sweep/src/loft.rs",
+);
+
 /// Counterclockwise corners, each with the bulge of the side that leaves
 /// it.
 type Outline = Vec<(f64, f64, f64)>;
@@ -282,7 +290,6 @@ fn hold(rng: &mut Rng, what: &str, outlines: &[Outline]) {
 /// **Two outlines, whatever they are, are their hull.**
 #[test]
 fn two_random_outlines_are_their_hull() {
-    test_utils::gated_to!("crates/sweep/src/wrap.rs", "crates/sweep/src/wrap/");
     let mut rng = fuzz::start("two_random_outlines_are_their_hull");
     for i in 0..fuzz::scaled(4) {
         let two = [random_outline(&mut rng), random_outline(&mut rng)];
@@ -293,7 +300,6 @@ fn two_random_outlines_are_their_hull() {
 /// **Three or four outlines are their hulls, slab by slab.**
 #[test]
 fn random_stacks_are_their_hulls() {
-    test_utils::gated_to!("crates/sweep/src/wrap.rs", "crates/sweep/src/wrap/");
     let mut rng = fuzz::start("random_stacks_are_their_hulls");
     for i in 0..fuzz::scaled(3) {
         let n = 3 + rng.below(2);
@@ -493,7 +499,6 @@ fn slots_well_apart_build_however_little_one_moves() {
 /// **The hole test against sampled slices**, over every kind of outline.
 #[test]
 fn random_holes_part_as_their_slices_do() {
-    test_utils::gated_to!("crates/sweep/src/wrap.rs", "crates/sweep/src/wrap/");
     let mut rng = fuzz::start("random_holes_part_as_their_slices_do");
     let support = |p: &[P], n: P| {
         p.iter()
@@ -552,7 +557,6 @@ fn random_holes_part_as_their_slices_do() {
 /// near coincidences of every size included.
 #[test]
 fn nothing_near_a_boundary_panics_or_gives_a_third_body() {
-    test_utils::gated_to!("crates/sweep/src/wrap.rs", "crates/sweep/src/wrap/");
     let mut rng = fuzz::start("nothing_near_a_boundary_panics_or_gives_a_third_body");
     let eps = tol().eps();
     let (mut built, mut refused) = (0, 0);

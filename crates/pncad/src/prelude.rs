@@ -433,9 +433,10 @@ pub use sweep::blend::{
 // caller can match which cavity refused. `OneWall` is
 // `Lofted::one_wall_junctions`' reason, why a wall–wall junction is
 // stated on one wall, so a caller reading that record can match it.
+// `Seam` is the element of `Lofted::seam_edges` and `joint_edges`.
 pub use sweep::{
     BandWall, Cavity, CavityOrigin, ExtrudeError, ExtrudeSide, Extruded, Extrusion, LoftError,
-    Lofted, OneWall, Revolution, RevolveAxis, RevolveError, Revolved, RevolvedKind, SideWall,
+    Lofted, OneWall, Revolution, RevolveAxis, RevolveError, Revolved, RevolvedKind, Seam, SideWall,
     TubeError, TubeWindow, extrude, loft_body, revolve, sweep_body, tube_along_arc,
     tube_along_arc_hollow,
 };
