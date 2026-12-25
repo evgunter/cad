@@ -6072,11 +6072,10 @@ impl DocSession {
     /// one body reading the member at the indices of the binder the
     /// family is yielded from, and every output it defines added to
     /// that binder's yields ([`DocEdit::yielding_more`], as the pattern
-    /// tool's pattern of a pattern). A subtract takes each member over
-    /// where a list shows it ([`Takeover`]). A mirror's image is a body
-    /// beside the one it is of, so it takes nothing over; nor does a split,
-    /// whose halves the viewport cannot draw
-    /// (`work/doors/a-split-of-each-member-is-not-drawn.md`).
+    /// tool's pattern of a pattern). A subtract and a split take each
+    /// member over where a list shows it ([`Takeover`]), a split with its
+    /// two halves. A mirror's image is a body beside the one it is of, so
+    /// it takes nothing over.
     fn each_member(&self, each: EachMember) -> Result<Creating, Refusal> {
         let doc = self.committed_doc();
         let family = as_body(doc, each.family().clone());
@@ -6104,7 +6103,7 @@ impl DocSession {
                     target: member,
                     tool: self.committed_plane(&plane)?,
                 },
-                Takeover::nothing(),
+                self.takeover_of(&[family_read.into()], Makes::EachMember)?,
             ),
             EachMember::Mirror { plane, .. } => (
                 Node::Mirror {
@@ -9833,9 +9832,8 @@ pub(crate) fn read_selection(
         (true, true) => None,
         (false, _) => {
             let body = crate::combine::drawn_member(doc, reader, read, at)?;
-            let member = crate::world::members_of(doc, body.node())?
-                .into_iter()
-                .nth(usize::try_from(body.body()).ok()?)?
+            let (_, at) = crate::world::seat_member(doc, body.node(), body.body())?;
+            let member = at
                 .into_iter()
                 .map(|value| u32::try_from(value).ok())
                 .collect::<Option<Vec<u32>>>()?;

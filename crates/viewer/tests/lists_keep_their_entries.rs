@@ -328,10 +328,10 @@ fn an_operation_on_a_whole_family_takes_its_place_in_every_list() {
 }
 
 /// **Each member cut takes the family's place too**: the results are a
-/// family, spliced in. A mirror's image stands beside the member it is of,
-/// so the family stays; and so it does for a split, whose halves the
-/// viewport cannot draw. Red if the uncut family stays in the product under
-/// its cut members, or if a split takes what is drawn out of the picture.
+/// family, spliced in, and a split's are two, its upper halves and its
+/// lower. A mirror's image stands beside the member it is of, so the family
+/// stays. Red if the uncut family stays in the product under its cut
+/// members or their halves.
 #[test]
 fn each_member_cut_takes_the_familys_place() {
     let stage = stage();
@@ -361,9 +361,33 @@ fn each_member_cut_takes_the_familys_place() {
         let all_of_it = 3.0 * volume(A) + more;
         let before = listed(session.committed_doc());
         let split = each(plane.clone());
-        pressed(&mut session, split, form, all_of_it, Out::Made, |doc, _| {
-            assert_eq!(listed(doc), before, "{form}: split");
-        });
+        pressed(
+            &mut session,
+            split,
+            form,
+            all_of_it,
+            Out::Nothing,
+            |doc, made| {
+                let mut got = listed(doc);
+                got.retain(|entry| *entry != whole(beside));
+                let made = made.expect("a split");
+                let half = |at, port| viewer::world::half_body(at, port);
+                let of = |bodies: Vec<u32>| {
+                    let covers = viewer::world::Covers::Only(bodies.into_iter().collect());
+                    (made, covers, false)
+                };
+                let want = if form == "its members" {
+                    (0..3)
+                        .flat_map(|at| [0, 1].map(|port| of(vec![half(at, port)])))
+                        .collect()
+                } else {
+                    [0, 1]
+                        .map(|port| of((0..3).map(|at| half(at, port)).collect()))
+                        .to_vec()
+                };
+                assert_eq!(got, want, "{form}: split");
+            },
+        );
         let mirror = SessionOp::EachMember(EachMember::Mirror {
             body: family.into(),
             plane,

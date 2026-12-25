@@ -990,13 +990,7 @@ fn member_of(doc: &Doc<ProfileProgram>, list: RecipeNodeId, entry: &Entry) -> Op
     let Covers::Only(bodies) = &read.covers else {
         return None;
     };
-    let split = matches!(doc.node(read.node), Some(Node::Split { .. }));
-    let at = *bodies.first()?;
-    let at = if split {
-        crate::world::half_at(at).0
-    } else {
-        at
-    };
+    let at = crate::world::member_of_body(doc, read.node, *bodies.first()?);
     if bodies.len() != 1 {
         return None;
     }

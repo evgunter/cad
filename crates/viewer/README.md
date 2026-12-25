@@ -1627,9 +1627,8 @@ when it goes, nothing is said, unless a person has moved the part since.
     is refused and names the reader, which would lose the body too.
   - **An operation on each member** puts each result in its own member's
     place. A list that shows none of the members it leaves alone, the
-    tool's entry included. A mirror's images are bodies beside the
-    family's, and take no place. *Not yet* for a split, whose halves are
-    not drawn (`work/doors/a-split-of-each-member-is-not-drawn.md`).
+    tool's entry included. A split puts both halves of a member there. A
+    mirror's images are bodies beside the family's, and take no place.
 - **A feature on a copy is about that copy.** It takes over what read
   the copy, and leaves the other copies alone. The pane says so, with a
   button to the original body.

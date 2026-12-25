@@ -1182,7 +1182,8 @@ fn takers(
         return Vec::new();
     };
     let split = matches!(doc.node(node), Some(Node::Split { .. }));
-    let family = crate::world::members_of(doc, node).is_some();
+    let members = crate::world::members_of(doc, node).map(|members| members.len());
+    let family = members.is_some();
     doc.ids()
         .into_iter()
         .filter(|&id| !standing.lacks(id) && doc.node_space(id) == doc.space_of(var))
@@ -1196,7 +1197,11 @@ fn takers(
                 .filter(|&(at, _)| at == node)
                 .filter_map(move |(_, covers)| match covers {
                     covers if split => {
-                        crate::world::covers_half(&covers, port).then_some((id, None))
+                        let taken = crate::world::halves_covered(&covers, port)?;
+                        // Every member's half is the half whole.
+                        let some =
+                            taken.filter(|taken| members.is_some_and(|every| taken.len() < every));
+                        Some((id, some))
                     }
                     Covers::Only(members) if family => Some((id, Some(members))),
                     _ => Some((id, None)),

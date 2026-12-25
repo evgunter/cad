@@ -37,6 +37,8 @@ use pncad::document::{
     VarId, VarKind,
 };
 
+use pncad::select::SplitHalf;
+
 use crate::seatclass::{self, SeatClass};
 use crate::spaces::Stands;
 
@@ -193,15 +195,30 @@ pub(crate) fn shown_by(
 }
 
 /// **The body index of the half at `port` of a split's member `member`**,
-/// member 0 for a split evaluated once: the member's two halves in turn.
+/// member 0 for a split evaluated once: the member's two halves in turn,
+/// as the kernel orders them ([`SplitHalf::member_body`]).
 pub fn half_body(member: u32, port: u8) -> u32 {
-    member * 2 + u32::from(port)
+    SplitHalf::of_output_body(u32::from(port))
+        .unwrap_or_else(|| unreachable!("a split has two ports"))
+        .member_body(member)
 }
 
 /// **Which member's half `body` of a split is, and its port**: the inverse
 /// of [`half_body`].
 pub fn half_at(body: u32) -> (u32, u8) {
-    (body / 2, u8::from(body % 2 == 1))
+    let (member, half) = SplitHalf::of_member_body(body);
+    (member, half.port())
+}
+
+/// **The member of `node`'s family that its body `body` is of**, by its
+/// place: a split's half is its member's ([`half_at`]), and any other body
+/// is a member itself.
+pub(crate) fn member_of_body(doc: &Doc<ProfileProgram>, node: RecipeNodeId, body: u32) -> u32 {
+    if matches!(doc.node(node), Some(Node::Split { .. })) {
+        half_at(body).0
+    } else {
+        body
+    }
 }
 
 /// **The port that body `body` of `node` is read by**: for a split its
@@ -215,11 +232,18 @@ fn port_of_body(doc: &Doc<ProfileProgram>, node: RecipeNodeId, body: u32) -> Opt
     }
 }
 
-/// Whether `covers`, of a split's bodies, covers a half at `port`.
-pub(crate) fn covers_half(covers: &Covers, port: u8) -> bool {
+/// **The members whose half at `port` `covers` covers**, of a split's
+/// bodies: `Some(None)` for every member's, and `None` where it covers no
+/// half at `port`.
+pub(crate) fn halves_covered(covers: &Covers, port: u8) -> Option<Option<BTreeSet<u32>>> {
     match covers {
-        Covers::Only(bodies) => bodies.iter().any(|&body| half_at(body).1 == port),
-        Covers::AllBut(_) => true,
+        Covers::Only(bodies) => {
+            let halves = bodies.iter().map(|&body| half_at(body));
+            let at_port = halves.filter(|&(_, at)| at == port);
+            let members: BTreeSet<u32> = at_port.map(|(member, _)| member).collect();
+            (!members.is_empty()).then_some(Some(members))
+        }
+        Covers::AllBut(_) => Some(None),
     }
 }
 
@@ -912,15 +936,23 @@ pub fn copy_source(doc: &Doc<ProfileProgram>, node: RecipeNodeId, body: u32) -> 
         &read.at
     };
     let member = !at.is_empty();
-    let body = if member {
-        let members = members_read(doc, node, operation, at)?;
-        *members
-            .get(usize::try_from(body).ok()?)
-            .or(members.first())?
-    } else if doc.node_reach(operation).is_none() {
+    let body = if !member && doc.node_reach(operation).is_none() {
         u32::from(port)
     } else {
-        body
+        let of = if member {
+            let members = members_read(doc, node, operation, at)?;
+            *members
+                .get(usize::try_from(body).ok()?)
+                .or(members.first())?
+        } else {
+            body
+        };
+        // The member's half that the source reads.
+        if matches!(doc.node(operation), Some(Node::Split { .. })) {
+            half_body(of, port)
+        } else {
+            of
+        }
     };
     Some(Source {
         var: source.read,
@@ -1551,8 +1583,7 @@ pub fn seat_member(
     body: u32,
 ) -> Option<(RecipeNodeId, Vec<i64>)> {
     let (family, _) = seat_read(doc, node, Some(body));
-    let split = matches!(doc.node(family), Some(Node::Split { .. }));
-    let place = if split { half_at(body).0 } else { body };
+    let place = member_of_body(doc, family, body);
     let at = members_of(doc, family)?
         .into_iter()
         .nth(usize::try_from(place).ok()?)?;

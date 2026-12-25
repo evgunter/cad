@@ -468,14 +468,15 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
 
     /// **The read body `body` of `node`'s value is in, and its index
     /// in that read's table**: a split's body `i` is its half at port
-    /// `i`, body 0 there; a family of bodies' body `i` is its member
-    /// `i`'s, at place `i` of its one read; any other node's body is
-    /// its one named output's at the same index. `None` for a family of
-    /// anything else, which is no one value.
+    /// `i`, body 0 there; a family's body is at its member's place in the
+    /// read of the port it is at ([`FamilyResult::read_at`]); any other
+    /// node's body is its one named output's at the same index. `None`
+    /// for a family whose members hold no body.
     pub fn body_read_of(&self, node: RecipeNodeId, body: u32) -> Option<(crate::VarId, u32)> {
         let payload = match self.result(node)? {
-            NodeResult::Members(family) if family.of_bodies() => {
-                return Some((self.at_var(node)?, body));
+            NodeResult::Members(family) => {
+                let (port, place) = family.read_at(body)?;
+                return Some((self.output_var(node, port)?, place));
             }
             result => &result.value()?.payload,
         };
@@ -485,6 +486,19 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
             }
             _ => Some((self.at_var(node)?, body)),
         }
+    }
+
+    /// **The output-body index of the body `body` of `var`'s table**, in
+    /// the node `var` reads: [`Self::body_read_of`]'s inverse.
+    pub(crate) fn output_index(&self, var: crate::VarId, body: u32) -> Option<u32> {
+        let (node, port) = self.read_port(var)?;
+        Some(match self.result(node)? {
+            NodeResult::Members(family) => family.index_of(port, body),
+            result => match &result.value()?.payload {
+                ValuePayload::Split { .. } => u32::from(port),
+                _ => body,
+            },
+        })
     }
 
     fn output_names(&self, var: crate::VarId) -> Option<&OutputNames> {
@@ -1246,9 +1260,9 @@ impl<T: topo::AtRestPolicy + Decide> FamilyResult<T> {
 
     /// **Its bodies, as a family of bodies**: [`Self::bodies`] at port 0,
     /// where each member is one body ([`Self::of_bodies`]). The door a
-    /// reader takes that addresses a family's bodies by place alone — a
-    /// `(node, index)` body address, a node's sources — which a family of
-    /// splits, two halves at two ports, does not answer.
+    /// reader takes that wants one body per member, which a family of
+    /// splits, two halves at two ports, does not answer: a `(node, index)`
+    /// body address reads that through [`Self::body_at`].
     ///
     /// # Errors
     ///
@@ -1258,6 +1272,63 @@ impl<T: topo::AtRestPolicy + Decide> FamilyResult<T> {
             return Err(wire::not_of_bodies(self));
         }
         self.bodies(0)
+    }
+
+    /// **The port and the place that output body `index` of this family is
+    /// at**, the index a `(node, index)` body address carries: a family of
+    /// bodies' at place `index` of port 0, a family of splits' at its
+    /// member's place of its half's port, the members in index order and
+    /// each member's two halves in turn
+    /// ([`crate::names::SplitHalf::of_member_body`]). `None` for a family
+    /// whose members hold no body. A place past the family's is answered
+    /// here and holds none in [`FamilyBodies::body_at`].
+    pub fn read_at(&self, index: u32) -> Option<(u8, u32)> {
+        match self.ports() {
+            [] => None,
+            [port] => Some((*port, index)),
+            _ => {
+                let (member, half) = crate::names::SplitHalf::of_member_body(index);
+                Some((half.port(), member))
+            }
+        }
+    }
+
+    /// **The output body at place `place` of port `port`**: the inverse of
+    /// [`Self::read_at`].
+    pub fn index_of(&self, port: u8, place: u32) -> u32 {
+        match crate::names::SplitHalf::of_output_body(u32::from(port)) {
+            Some(half) if self.ports().len() > 1 => half.member_body(place),
+            _ => place,
+        }
+    }
+
+    /// **Every body it holds, with its output-body index**
+    /// ([`Self::index_of`]), in index order: an empty place holds none and
+    /// shifts no other's index. `None` for a family whose members hold no
+    /// body.
+    pub(crate) fn indexed(&self) -> Option<Vec<(u32, &Framed<T>, &Carry<T>)>> {
+        let ports = self.ports();
+        if ports.is_empty() {
+            return None;
+        }
+        let mut held: Vec<_> = ports
+            .iter()
+            .flat_map(|&port| {
+                let bodies = self
+                    .bodies(port)
+                    .unwrap_or_else(|_| unreachable!("a family holds bodies at each of its ports"));
+                bodies
+                    .places
+                    .iter()
+                    .zip(0_u32..)
+                    .map(move |(place, at)| (port, at, place))
+            })
+            .filter_map(|(port, at, place)| {
+                Some((self.index_of(port, at), place.body.as_ref()?, &place.carry))
+            })
+            .collect();
+        held.sort_unstable_by_key(|&(index, ..)| index);
+        Some(held)
     }
 }
 
