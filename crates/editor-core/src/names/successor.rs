@@ -47,9 +47,7 @@ use crate::node::RecipeNodeId;
 /// **The successor in `table` of each name it carries on from any of
 /// `reads` under another name**, keyed by that name. `op` is the
 /// operation whose table it is, and `passing` those that passed one of
-/// the reads' names on to it, `op` first, empty where none did. `placed`
-/// is the placed part whose names the read holds bare, where it does: what
-/// `op` carries of it holds the part's mark ([`super::PlacedPart`]).
+/// the reads' names on to it, `op` first, empty where none did.
 ///
 /// A carry counts when a row's whole path is `[From { read, of }]`,
 /// written by `op` with `read` among `reads`, or `[Merged(set)]` with
@@ -64,18 +62,14 @@ use crate::node::RecipeNodeId;
 /// kept its name.
 pub fn successors(
     table: &NameTable,
-    (op, passing, placed): (RecipeNodeId, &[RecipeNodeId], Option<&super::PlacedPart>),
+    (op, passing): (RecipeNodeId, &[RecipeNodeId]),
     reads: &[VarId],
 ) -> BTreeMap<StableName, StableName> {
     let carried_in = |name: &'_ StableName| match name.path.as_slice() {
         [RoleSeg::From { read, of }] if name.node == op && reads.contains(read) => {
             Some(of.name().clone())
         }
-        _ => (!passing.is_empty() && !passing.contains(&name.node)).then(|| {
-            placed
-                .and_then(|part| part.unmarked(name))
-                .unwrap_or_else(|| name.clone())
-        }),
+        _ => (!passing.is_empty() && !passing.contains(&name.node)).then(|| name.clone()),
     };
     let mut found: BTreeMap<StableName, Vec<(&StableName, bool)>> = BTreeMap::new();
     for (row, entry) in table.iter() {
@@ -126,29 +120,25 @@ pub(crate) fn recarried<M: core::borrow::Borrow<BTreeMap<StableName, StableName>
     name: &StableName,
     moved: &BTreeMap<VarId, M>,
 ) -> Option<StableName> {
-    recarried_by(name, moved, &|_| false)
+    recarried_by(name, moved)
 }
 
 /// **`name` with every entity it carries in carried as `carries`
 /// says**: each `From { read, of }` segment, at any depth, `carries`
 /// answers for carries its answer instead. `None` where nothing moved.
-/// A level `part` marks is another document's, whose reads `carries` does
-/// not answer for: it is kept.
 pub(crate) fn recarried_by<C: Carries + ?Sized>(
     name: &StableName,
     carries: &C,
-    part: &dyn Fn(super::Level<'_>) -> bool,
 ) -> Option<StableName> {
-    let Ok(now) = name.clone().rewrite_path(&mut Recarry { carries, part });
+    let Ok(now) = name.clone().rewrite_path(&mut Recarry { carries });
     (now != *name).then_some(now)
 }
 
 /// [`recarried_by`]'s walk: a carry is answered from the pair it is, its
 /// read and its name ([`super::SegRewrite::carried`]); every other carried
-/// name but a part's is descended, for the carries inside it.
+/// name is descended, for the carries inside it.
 struct Recarry<'m, C: Carries + ?Sized> {
     carries: &'m C,
-    part: &'m dyn Fn(super::Level<'_>) -> bool,
 }
 
 impl<C: Carries + ?Sized> super::SegRewrite for Recarry<'_, C> {
@@ -172,7 +162,6 @@ impl<C: Carries + ?Sized> super::SegRewrite for Recarry<'_, C> {
             .and_then(|read| self.carries.carried(read, level.name));
         Ok(match to {
             Some(to) => super::Carry::Replace(to),
-            None if (self.part)(level) => super::Carry::Keep,
             None => super::Carry::Descend,
         })
     }

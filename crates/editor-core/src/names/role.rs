@@ -2295,6 +2295,19 @@ pub(crate) trait SegRewrite {
         Ok(Carry::Keep)
     }
 
+    /// **What an instance marked** ([`RoleSeg::Copy`]), at `instance`: a
+    /// name of its part, in the part's ids. It is kept, since no id of it
+    /// is this document's, whatever the ids say: a part and its host can
+    /// have minted one. A rewriter that takes a part's names over says so.
+    ///
+    /// # Errors
+    ///
+    /// The rewriter's own.
+    fn marked(&mut self, instance: RecipeNodeId, of: &StableName) -> Result<Carry, Self::Error> {
+        let _ = (instance, of);
+        Ok(Carry::Keep)
+    }
+
     /// A carried name this rewriter descends into, once its path has
     /// been rewritten through it (`walked`): `None` leaves `n` as it
     /// is, `Some` replaces it.
@@ -2354,9 +2367,6 @@ struct Deep<'d, 's, W: SegRewrite> {
     /// ([`Descent::first`]): a carried name not descended yet is listed
     /// and left as it is, and the walk goes on.
     listing: Option<&'d mut Vec<&'s StableName>>,
-    /// Whether the segment walked is a piece's qualifier
-    /// ([`Level::piece`]).
-    piece: bool,
 }
 
 impl<'s, W: SegRewrite> Deep<'_, 's, W> {
@@ -2415,13 +2425,27 @@ impl<'s, W: SegRewrite> Deep<'_, 's, W> {
         read: Option<VarId>,
         n: &'s StableName,
     ) -> Result<Option<StableName>, Stopped<'s, W::Error>> {
-        let level = Level {
-            at: self.at,
-            read,
-            piece: self.piece,
-            name: n,
-        };
-        match self.w.carried(level).map_err(Stopped::Refused)? {
+        let carry = self.w.carried(Level { read, name: n });
+        self.taken(n, carry)
+    }
+
+    /// The name an instance marked, through the rewriter
+    /// ([`SegRewrite::marked`]): `None` where it is kept.
+    fn through_mark(
+        &mut self,
+        n: &'s StableName,
+    ) -> Result<Option<StableName>, Stopped<'s, W::Error>> {
+        let carry = self.w.marked(self.at, n);
+        self.taken(n, carry)
+    }
+
+    /// `n` as `carry` leaves it.
+    fn taken(
+        &mut self,
+        n: &'s StableName,
+        carry: Result<Carry, W::Error>,
+    ) -> Result<Option<StableName>, Stopped<'s, W::Error>> {
+        match carry.map_err(Stopped::Refused)? {
             Carry::Keep => Ok(None),
             Carry::Replace(next) => Ok(Some(next)),
             Carry::Descend => match (self.kept.get(n), &mut self.listing) {
@@ -2484,7 +2508,6 @@ impl<'s, W: SegRewrite> Descent<'s> for Rewriting<'_, W> {
         let listed = name.walk(&mut Deep {
             w: self.0,
             at: name.node,
-            piece: false,
             kept,
             listing: Some(out),
         });
@@ -2499,7 +2522,6 @@ impl<'s, W: SegRewrite> Descent<'s> for Rewriting<'_, W> {
         name.walk(&mut Deep {
             w: self.0,
             at: name.node,
-            piece: false,
             kept,
             listing: None,
         })
@@ -2679,7 +2701,10 @@ impl RoleSeg {
             },
             R::BlendFace(n) => R::BlendFace(rewrite_ref(n, w)?),
             R::ConventionalVertex(n) => R::ConventionalVertex(rewrite_ref(n, w)?),
-            R::Copy(n) => R::Copy(rewrite_ref(n, w)?),
+            R::Copy(n) => R::Copy(match w.through_mark(n.name())? {
+                Some(next) => NameRef::new(next),
+                None => n.clone(),
+            }),
             R::CornerFace(n) => R::CornerFace(rewrite_ref(n, w)?),
             R::TrimEdge { edge, support } => R::TrimEdge {
                 edge: rewrite_ref(edge, w)?,
@@ -2777,10 +2802,7 @@ impl StableName {
         let path = self
             .path
             .iter()
-            .map(|seg| {
-                w.piece = matches!(seg, RoleSeg::Fragment(_));
-                seg.rewrite(w)
-            })
+            .map(|seg| seg.rewrite(w))
             .collect::<Result<_, _>>()?;
         let StableName { kind, node, .. } = self;
         let now = StableName {
@@ -2794,47 +2816,47 @@ impl StableName {
         Ok(canonical::form(now))
     }
 
-    /// **What this name spells in its own document**, where the levels
-    /// `part` marks are another document's: the walk records each
-    /// level's node, every read a level carries, and what its profile
-    /// locators denote, and stops at each carried name `part` holds for.
-    ///
-    /// What a door asks of a name read where an instance is: a level
-    /// spelled in its part's ids carries the part's nodes, reads and
-    /// steps, which the part answers for, while every level around it is
-    /// the host's ([`crate::doc::ReadIn::spells`], which asks `part` of
-    /// this name too). This name is always recorded here.
-    pub(crate) fn spelled_outside(&self, part: &dyn Fn(Level<'_>) -> bool) -> SpelledIds {
+    /// **What this name spells in its own document**: each level's node,
+    /// every read that a level carries, and what its profile locators
+    /// denote. What stands under an instance's mark is its part's, which
+    /// answers for it. `minted` says which nodes the document minted
+    /// ([`crate::Doc::spells`]): a level of any other is not walked.
+    pub(crate) fn spelled(&self, minted: &dyn Fn(RecipeNodeId) -> bool) -> SpelledIds {
         let mut walk = Locators {
-            spelled: SpelledIds {
-                nodes: std::collections::BTreeSet::from([self.node]),
-                ..SpelledIds::default()
-            },
-            part,
+            spelled: SpelledIds::default(),
+            minted,
         };
-        let Ok(_) = self.clone().rewrite_path(&mut walk);
+        if minted(self.node) {
+            walk.spelled.nodes.insert(self.node);
+            let Ok(_) = self.clone().rewrite_path(&mut walk);
+        }
         walk.spelled
+    }
+
+    /// **The instance whose copy this names an entity of**, and the name
+    /// that its part has for it, in the part's ids; `None` for a name that
+    /// holds no mark. A piece that an operation cut of it is of it too.
+    #[must_use]
+    pub fn copied(&self) -> Option<(RecipeNodeId, &NameRef)> {
+        match self.path.first() {
+            Some(RoleSeg::Copy(of)) => Some((self.node, of)),
+            _ => None,
+        }
     }
 }
 
-/// **A name carried in another's path**, with what says where it is
-/// read.
+/// **A name carried in another's path**, as a rewriter is asked of it
+/// ([`SegRewrite::carried`]).
 #[derive(Clone, Copy, Debug)]
-pub struct Level<'n> {
-    /// The node that spelled the name carrying it.
-    pub at: RecipeNodeId,
+pub(crate) struct Level<'n> {
     /// The read it was carried in from, for a [`RoleSeg::From`]'s.
-    pub read: Option<VarId>,
-    /// Whether a piece's qualifier cites it ([`RoleSeg::Fragment`]). An
-    /// operation that continues a body puts one on a name from below it,
-    /// so [`Self::at`] need not have spelled it.
-    pub piece: bool,
+    pub(crate) read: Option<VarId>,
     /// The name.
-    pub name: &'n StableName,
+    pub(crate) name: &'n StableName,
 }
 
 /// **The ids a name spells in its own document**
-/// ([`StableName::spelled_outside`]).
+/// ([`StableName::spelled`]).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct SpelledIds {
     /// The node of every level walked, the outer name's among them.
@@ -2859,13 +2881,13 @@ impl SpelledIds {
     }
 }
 
-/// The walk behind [`StableName::spelled_outside`]: every locator
+/// The walk behind [`StableName::spelled`]: every locator
 /// segment read whole for what it denotes ([`RoleSeg::referents`]),
-/// every carried name descended (its node and reads recorded) but
-/// those `part` marks, nothing rewritten.
+/// every carried name of a node that `minted` answers for descended (its
+/// node and reads recorded), nothing rewritten.
 struct Locators<'p> {
     spelled: SpelledIds,
-    part: &'p dyn Fn(Level<'_>) -> bool,
+    minted: &'p dyn Fn(RecipeNodeId) -> bool,
 }
 
 impl SegRewrite for Locators<'_> {
@@ -2885,11 +2907,11 @@ impl SegRewrite for Locators<'_> {
     }
 
     fn carried(&mut self, level: Level<'_>) -> Result<Carry, Self::Error> {
-        Ok(if (self.part)(level) {
-            Carry::Keep
-        } else {
+        Ok(if (self.minted)(level.name.node) {
             self.spelled.nodes.insert(level.name.node);
             Carry::Descend
+        } else {
+            Carry::Keep
         })
     }
 

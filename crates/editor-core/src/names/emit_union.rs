@@ -158,9 +158,7 @@ pub(crate) fn member_view(
     // cache through the wrapper.
     table.seal_order();
     let wrap = |name: &NameRef| keyed(union, member, name.clone(), name.kind);
-    // The mark of a placed part stands on what an operation continues, and
-    // a gather continues none of its members.
-    let mut view = NameTable::made_from(table, None, |n| NameRef::new(wrap(n)), |e| Fate::Here(*e));
+    let mut view = NameTable::made_from(table, |n| NameRef::new(wrap(n)), |e| Fate::Here(*e));
     for (name, entry) in table.iter_refs() {
         put_entry(&mut view, wrap(name), entry)?;
     }
@@ -181,7 +179,7 @@ pub(crate) fn cut_piece_view(
     table.seal_order();
     let name_of = |name: &NameRef| KeyMinted { cut, piece }.name(name);
     // The cut put a placed part's mark on already.
-    let mut view = NameTable::made_from(table, None, name_of, |e| Fate::Here(*e));
+    let mut view = NameTable::made_from(table, name_of, |e| Fate::Here(*e));
     for (name, row) in table.rows() {
         super::defer::narrow_into(&mut view, name_of(name), row.pairs().collect())?;
     }
@@ -285,7 +283,7 @@ pub(crate) fn name_lone_member(
         None => name.clone(),
     };
     // As in [`member_view`], or marked before it came here.
-    let mut out = NameTable::made_from(table, None, wrap, |e| Fate::Here(*e));
+    let mut out = NameTable::made_from(table, wrap, |e| Fate::Here(*e));
     out.insert(
         StableName {
             kind: EntityKind::Body,
@@ -331,31 +329,25 @@ pub(crate) fn pass_on_kept<T: geom_core::Decide>(
     (table, groups): (&NameTable, Rederived),
     (kept, edges): (&Arc<NameTable>, &EdgeDescent),
 ) -> Result<(Arc<NameTable>, Rederived), NamingError> {
-    let bare = kept.bare().cloned();
-    let passed = |name: &StableName| passed_on(node, bare.as_ref(), name);
+    let passed = |name: &StableName| passed_on(node, name);
     let mut out = NameTable::new();
     for (name, entry) in table.iter() {
         put_entry(&mut out, passed(name), entry)?;
     }
-    out.keep_left(&*super::placed::continued_table(kept)?, edges);
+    out.keep_left(kept, edges);
     let out = super::emit::finish(out, body, 0)?;
     let groups = Rederived {
         groups: groups.groups.rebased(passed),
         by_fold: groups.by_fold.iter().map(passed).collect(),
-        kept: bare.clone(),
     };
     Ok((Arc::new(out), groups))
 }
 
 /// One name of a cut's fold with every name carried in from the body it
 /// continues passed on ([`pass_on_kept`]). A name that holds none is
-/// itself. `kept` is whose names that body holds bare.
-pub(crate) fn passed_on(
-    node: RecipeNodeId,
-    kept: Option<&super::placed::Bare>,
-    name: &StableName,
-) -> StableName {
-    let mut rewrite = PassOn { node, kept };
+/// itself.
+pub(crate) fn passed_on(node: RecipeNodeId, name: &StableName) -> StableName {
+    let mut rewrite = PassOn { node };
     match name.clone().rewrite_path(&mut rewrite) {
         Ok(walked) => rewrite.unseated(walked),
         Err(never) => match never {},
@@ -363,22 +355,18 @@ pub(crate) fn passed_on(
 }
 
 /// [`passed_on`]'s walk: into every name the cut minted, and no deeper.
-struct PassOn<'a> {
+struct PassOn {
     node: RecipeNodeId,
-    kept: Option<&'a super::placed::Bare>,
 }
 
-impl PassOn<'_> {
+impl PassOn {
     /// `name`, its own names already passed on, off the kept seat.
     fn unseated(&self, name: StableName) -> StableName {
         match name.path.split_first() {
             Some((RoleSeg::From { read, of }, tail))
                 if name.node == self.node && *read == FOLD_KEPT =>
             {
-                let mut passed = match self.kept {
-                    Some(bare) => bare.passed(of).name().clone(),
-                    None => of.name().clone(),
-                };
+                let mut passed = of.name().clone();
                 passed.path.extend(tail.iter().cloned());
                 canonical::form(passed)
             }
@@ -387,7 +375,7 @@ impl PassOn<'_> {
     }
 }
 
-impl SegRewrite for PassOn<'_> {
+impl SegRewrite for PassOn {
     type Error = core::convert::Infallible;
 
     fn section(&mut self, s: SectionId) -> Result<SectionId, Self::Error> {
@@ -469,7 +457,6 @@ pub(crate) fn name_union<T: geom_brep::ScalarLanes>(
     let mut groups = Rederived {
         groups: by_parents.groups,
         by_fold: BTreeSet::new(),
-        kept: None,
     };
     let mut t = cite_member_edges(
         t,

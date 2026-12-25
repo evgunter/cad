@@ -1477,10 +1477,10 @@ fn census_of<P: crate::program::ProfilePayload, T: Decide + AtRestPolicy>(
         let keyed_by = pieces.by.map(|by| (by, piece.read));
         let keyed = match keyed_by {
             _ if repeated(piece.read) => {
-                crate::names::repeated_member_view(keyed_by, &piece.table, &mut next).map(Arc::new)
+                crate::names::repeated_member_view(keyed_by, &piece.table, &mut next)
+                    .and_then(|keyed| pieces.marked(&Arc::new(keyed)))
             }
-            Some((by, read)) => crate::names::member_view(by, read, &piece.table).map(Arc::new),
-            None => Ok(Arc::clone(&piece.table)),
+            _ => pieces.spelled(piece.read, &piece.table),
         };
         let keyed = keyed.unwrap_or_else(|e| {
             unreachable!("a member's table keyed by its read stays a table: {e:?}")
@@ -1695,7 +1695,11 @@ fn gather_pick<P: crate::program::ProfilePayload, T: Decide + AtRestPolicy>(
     if doc.space_of(var).is_none() {
         return Err(ProductError::StrandedProduct { read: var });
     }
-    let (piece, holder) = picked(doc, evaluation, var)?;
+    let (reached, holder) = picked(doc, evaluation, var)?;
+    let piece = reached.piece;
+    let table = reached
+        .names()
+        .unwrap_or_else(|e| unreachable!("a piece's table marked stays a table: {e:?}"));
     let whole = match holder {
         crate::eval::Stand::Value(value) => &value.whole,
         crate::eval::Stand::Family(family) => &family.whole,
@@ -1720,7 +1724,7 @@ fn gather_pick<P: crate::program::ProfilePayload, T: Decide + AtRestPolicy>(
                 through: None,
                 ix,
                 body: body.clone(),
-                table: Arc::clone(&piece.table),
+                table: Arc::clone(&table),
                 censused: member.censused,
             }
         })
@@ -1732,13 +1736,13 @@ fn gather_pick<P: crate::program::ProfilePayload, T: Decide + AtRestPolicy>(
 
 /// **The piece the pick `var` reads**, walked from its copy's value by
 /// the path it reaches ([`Doc::pick_path`], a pick of a pick's composed)
-/// ([`crate::eval::Pieces::piece`]), and that copy's value, whose
+/// ([`crate::eval::Reached`]), and that copy's value, whose
 /// record the pick's gather reads and which keeps the gather.
 fn picked<'e, P, T: Decide + AtRestPolicy>(
     doc: &Doc<P>,
     evaluation: &'e Evaluation<T>,
     var: crate::VarId,
-) -> Result<(&'e crate::eval::Piece<T>, crate::eval::Stand<'e, T>), ProductError> {
+) -> Result<(crate::eval::Reached<'e, T>, crate::eval::Stand<'e, T>), ProductError> {
     let stranded = || ProductError::StrandedProduct { read: var };
     let Some((copy, path)) = doc.pick_path(var) else {
         unreachable!("asked of a pick")
@@ -1750,16 +1754,9 @@ fn picked<'e, P, T: Decide + AtRestPolicy>(
         .ok_or_else(stranded)?;
     // A value's pieces, or a family's (its members' together).
     let holder = evaluation.stand(node).map_err(ProductError::Read)?;
-    let mut pieces = holder.carry().pieces.as_deref();
-    let mut reached = None;
-    for &step in &path {
-        let piece = pieces
-            .and_then(|held| held.piece(step))
-            .ok_or_else(stranded)?;
-        pieces = piece.carry.pieces.as_deref();
-        reached = Some(piece);
-    }
-    Ok((reached.ok_or_else(stranded)?, holder))
+    let reached = crate::eval::Reached::along(holder.carry().pieces.as_deref(), &path)
+        .map_err(|_| stranded())?;
+    Ok((reached, holder))
 }
 
 /// One grafted source: the source, and its graft's key bridge.

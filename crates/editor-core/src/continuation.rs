@@ -415,36 +415,19 @@ fn live_whole<P: crate::program::ProfilePayload>(
 /// nodes are deleted**: while its node is one of them and the name is an
 /// entity that node carried in whole from the body it continues
 /// (`[From { read, of }]`, `read` that body), the name it carried. Any
-/// other name is answered as it is: one a deleted node minted strands, and
-/// a part's is of none of them.
-///
-/// A placed part's name comes back without the instance's mark, where no
-/// operation left continues its body between the instance and the read
-/// ([`Doc::placed_part`]): the body holds the part's names bare again.
+/// other name is answered as it is: one a deleted node minted strands.
 ///
 /// The walk ends: each step answers the name `of` the step's segment
 /// holds, a strict part of the name it read.
-fn carried_back<P: crate::program::ProfilePayload>(
-    dead: &Dead,
-    mut read: crate::doc::ReadIn<'_, P>,
-    name: &StableName,
-) -> StableName {
+fn carried_back(dead: &Dead, name: &StableName) -> StableName {
     let mut name = name.clone();
-    while !read.parts(&name)
-        && let Some(Some(now)) = dead.get(&name.node)
+    while let Some(Some(now)) = dead.get(&name.node)
         && let [RoleSeg::From { read: from, of }] = name.path.as_slice()
         && *from == now.read
     {
-        read = read.within(crate::names::Level {
-            at: name.node,
-            read: Some(*from),
-            piece: false,
-            name: of,
-        });
         name = of.name().clone();
     }
-    read.unmarked_without(&|op| dead.contains_key(&op), &name)
-        .unwrap_or(name)
+    name
 }
 
 /// **Names carried back through handed copies**: a `From { read, of }`
@@ -452,18 +435,17 @@ fn carried_back<P: crate::program::ProfilePayload>(
 /// carry a handed copy's names) carries `of` back ([`carried_back`]).
 /// The walk is the forward takeover's (`names::recarried_by`), the
 /// carries read off the names instead of an evaluation.
-struct CarryBack<'a, P> {
-    doc: &'a Doc<P>,
+struct CarryBack<'a> {
     bodies: &'a BTreeSet<VarId>,
     dead: &'a Dead,
 }
 
-impl<P: crate::program::ProfilePayload> Carries for CarryBack<'_, P> {
+impl Carries for CarryBack<'_> {
     fn carried(&self, read: VarId, of: &StableName) -> Option<StableName> {
         if !self.bodies.contains(&read) {
             return None;
         }
-        let to = carried_back(self.dead, self.doc.read_in(read), of);
+        let to = carried_back(self.dead, of);
         (to != *of).then_some(to)
     }
 }
@@ -517,14 +499,10 @@ fn handed<P: crate::program::ProfilePayload>(
         }
         Operand::Node(_) | Operand::Output { .. } => Ok(Some(read.clone())),
         Operand::Select { body, names } => {
-            let at_body = doc.read_authored(&body.read);
             Ok(
                 handed_body(doc, dead, body, at)?.map(|body| Operand::Select {
                     body: Box::new(body),
-                    names: names
-                        .iter()
-                        .map(|name| carried_back(dead, at_body, name))
-                        .collect(),
+                    names: names.iter().map(|name| carried_back(dead, name)).collect(),
                 }),
             )
         }
@@ -1081,7 +1059,7 @@ pub fn splice<P: crate::program::ProfilePayload + Clone>(
 /// the census the forward takeover walks (`take_over::carrying_chains`)
 /// — and carries a name a deleted node carried in: a name on such a
 /// body itself, and a name carried in from one at any depth of a later
-/// feature's name ([`crate::doc::ReadIn::spells`]), each back to
+/// feature's name ([`Doc::spells`]), each back to
 /// the name it carried ([`CarryBack`]).
 fn rebinds<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
@@ -1097,7 +1075,6 @@ fn rebinds<P: crate::program::ProfilePayload>(
             .chain(sources.iter().copied())
             .collect();
     let carry = CarryBack {
-        doc,
         bodies: &bodies,
         dead,
     };
@@ -1108,10 +1085,9 @@ fn rebinds<P: crate::program::ProfilePayload>(
             continue;
         };
         let on_a_carrier = bodies.contains(&select.body.read);
-        let read = doc.read_in(select.body.read);
         for name in &select.names {
             if !on_a_carrier
-                && !read
+                && !doc
                     .spells(name)
                     .reads
                     .iter()
@@ -1120,12 +1096,11 @@ fn rebinds<P: crate::program::ProfilePayload>(
                 continue;
             }
             let top = if on_a_carrier {
-                carried_back(dead, read, name)
+                carried_back(dead, name)
             } else {
                 name.clone()
             };
-            let to = crate::names::recarried_by(&top, &carry, &|level| read.parts_level(level))
-                .unwrap_or(top);
+            let to = crate::names::recarried_by(&top, &carry).unwrap_or(top);
             if to != *name && seen.insert((select.body.read, name.clone())) {
                 out.push(DocEdit::Rebind {
                     body: Some(select.body.read),

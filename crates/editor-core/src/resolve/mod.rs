@@ -338,14 +338,11 @@ impl ResolveError {
     /// document has nothing to add to either — ids are not reused, so
     /// a node the prior run held and this one does not is deleted,
     /// which is what `Doc::has_minted` already says.
-    /// A name an instance's copy brings in where it is read (`read`, in
-    /// `doc`) is the part's to have deleted, and is not asked.
     pub(crate) fn node_gone<P: crate::program::ProfilePayload>(
         name: &StableName,
         doc: &Doc<P>,
-        read: crate::doc::ReadIn<'_, P>,
     ) -> Option<Self> {
-        if doc.node(name.node).is_some() || read.brings_in(name) {
+        if doc.node(name.node).is_some() {
             return None;
         }
         Some(Self::NodeGone {
@@ -387,15 +384,16 @@ impl ResolveError {
     /// after its own rungs come up empty, and it can still bank a
     /// tombstone.
     ///
-    /// `read` is where the name is read. The site that it states is the
+    /// `body` is what the name is read in. The site that it states is the
     /// nearest operation below that decided whether the name goes on, for
     /// a name that one passed on, and otherwise the name's maker.
     pub(crate) fn vanished_fallback<P: crate::program::ProfilePayload>(
         name: &StableName,
-        read: crate::doc::ReadIn<'_, P>,
+        doc: &Doc<P>,
+        body: crate::VarId,
     ) -> Self {
-        let diagnosis = read.last_passed_by(name).map_or_else(
-            || Diagnosis::cause_not_in_evidence(name, read),
+        let diagnosis = doc.last_passed_by(body, name).map_or_else(
+            || Diagnosis::cause_not_in_evidence(name),
             Diagnosis::not_in_evidence_at,
         );
         Self::Vanished {
@@ -775,15 +773,11 @@ impl Diagnosis {
     /// the parting rung ([`Diagnosis::Parted`]) where it is on the
     /// path; a pruning no mark records, or a mark-free node, still
     /// lands here.
-    pub(crate) fn cause_not_in_evidence<P: crate::program::ProfilePayload>(
-        name: &StableName,
-        read: crate::doc::ReadIn<'_, P>,
-    ) -> Self {
-        let node = read.came_in(name);
+    pub(crate) fn cause_not_in_evidence(name: &StableName) -> Self {
         Self::RecipeEdit {
-            edit: match read.whose(name) {
-                crate::names::Whose::Part(Some(instance)) => RecipeEditRef::InAPart { instance },
-                _ => RecipeEditRef::NodeChanged { node },
+            edit: match name.copied() {
+                Some((instance, _)) => RecipeEditRef::InAPart { instance },
+                None => RecipeEditRef::NodeChanged { node: name.node },
             },
         }
     }
@@ -1307,7 +1301,7 @@ pub fn resolve_underway<T: topo::AtRestPolicy + Decide>(
     name: &StableName,
 ) -> Result<Result<Resolution, (RecipeNodeId, Owed)>, ResolveRefusal> {
     let minted = crate::names::resolves_as(name);
-    let gone = ResolveError::node_gone(minted, doc, doc.read_in(at)).is_some();
+    let gone = ResolveError::node_gone(minted, doc).is_some();
     if !gone && doc.var(at).is_some() && doc.holds_body(at) {
         let owed = [run.read_port(at).map(|(node, _)| node), Some(minted.node)]
             .into_iter()
@@ -1359,15 +1353,13 @@ pub fn stranded_at(
     if doc.node(node).is_some() {
         return None;
     }
-    Some(
-        match ResolveError::node_gone(name, doc, doc.read_nowhere()) {
-            Some(error) if name.node == node => Ok(Resolution::Failed(ResolutionFailure {
-                error,
-                offers: Vec::new(),
-            })),
-            _ => Err(ResolveRefusal::NodeNotHeld { node }),
-        },
-    )
+    Some(match ResolveError::node_gone(name, doc) {
+        Some(error) if name.node == node => Ok(Resolution::Failed(ResolutionFailure {
+            error,
+            offers: Vec::new(),
+        })),
+        _ => Err(ResolveRefusal::NodeNotHeld { node }),
+    })
 }
 
 /// Enriches one appearance loss with the full N5 ladder (spec D9's
@@ -1582,10 +1574,9 @@ fn passings<T: topo::AtRestPolicy + Decide>(
     name: &StableName,
 ) -> Vec<(RecipeNodeId, bool)> {
     let held = |read| {
-        let spelled = run.doc.spelled_below(read, name);
         run.eval
             .table(read)
-            .is_some_and(|t| t.denotes(&spelled).is_some())
+            .is_some_and(|t| t.denotes(name).is_some())
     };
     let reads = run.doc.passing_reads(site).into_iter();
     reads.map(|(read, op)| (op, held(read))).collect()
@@ -1911,9 +1902,8 @@ fn resolve_rungs<T: topo::AtRestPolicy + Decide, P: PriorCtx>(
     name: &StableName,
 ) -> Resolution {
     let name = crate::names::resolves_as(name);
-    let read = new.doc.read_in(site);
     // 1. NodeGone: the minting node is not live.
-    if let Some(error) = ResolveError::node_gone(name, new.doc, read) {
+    if let Some(error) = ResolveError::node_gone(name, new.doc) {
         return Resolution::Failed(ResolutionFailure {
             error,
             offers: Vec::new(),
@@ -1980,7 +1970,7 @@ fn resolve_rungs<T: topo::AtRestPolicy + Decide, P: PriorCtx>(
         offers.push(base);
     }
 
-    let minter = read.came_in(name);
+    let minter = name.node;
     // The operation that decided the name: the one that it went at, for a
     // name that operations passed on, else the one that minted it.
     let decided = prior.went_at(new, site, name).unwrap_or(minter);
@@ -2024,7 +2014,7 @@ fn resolve_rungs<T: topo::AtRestPolicy + Decide, P: PriorCtx>(
     // A sited reference's path runs on to the read's node, through the
     // operations that passed the name on: it left one of their tables (a
     // split piece whose side flipped, a face that a later cut removed).
-    let mut path = read.spells(name).nodes;
+    let mut path = new.doc.spells(name).nodes;
     path.insert(minter);
     path.extend(new.eval.read_port(site).map(|(node, _)| node));
     let passing = new.doc.passing_reads(site);
@@ -2067,7 +2057,7 @@ fn resolve_rungs<T: topo::AtRestPolicy + Decide, P: PriorCtx>(
             // passed it on until then, and only failing that its maker.
             .unwrap_or_else(|| {
                 if decided == minter {
-                    Diagnosis::cause_not_in_evidence(name, read)
+                    Diagnosis::cause_not_in_evidence(name)
                 } else {
                     Diagnosis::not_in_evidence_at(decided)
                 }
@@ -2134,14 +2124,13 @@ fn left_below<'n, T: topo::AtRestPolicy + Decide>(
     cited
         .into_iter()
         .filter(|&(inner, visited)| {
-            let spelled = new.doc.spelled_below(body, inner);
             visited
-                && new.doc.brings_up(body, spelled.node)
-                && table.denotes(&spelled).is_none()
-                && !(is_line(inner) && !table.on_line(&spelled).is_empty())
+                && new.doc.brings_up(body, inner.node)
+                && table.denotes(inner).is_none()
+                && !(is_line(inner) && !table.on_line(inner).is_empty())
                 && !table
                     .iter()
-                    .any(|(row, _)| crate::names::merged::row_covers(row, &spelled))
+                    .any(|(row, _)| crate::names::merged::row_covers(row, inner))
         })
         .map(|(inner, _)| inner)
         .collect()
@@ -2944,20 +2933,17 @@ pub fn apply_with_names<T: topo::AtRestPolicy + Decide>(
     if let Some(m) = crate::ident::mispaired(doc.id(), eval.document) {
         return Err(m.into());
     }
-    // Each with where it is read.
-    let mut names: Vec<(crate::doc::ReadIn<'_, _>, &StableName)> = Vec::new();
-    let nowhere = doc.read_nowhere();
+    let mut names: Vec<&StableName> = Vec::new();
     // EXHAUSTIVE on purpose (the `walk_names` rule): the three groups
     // below are the doc's checked/unchecked split, and a future
     // `DocEdit` variant must join one of them or the compile breaks.
     // A wildcard here would enrol a new name-carrying edit in the
     // unchecked group silently, which is the one outcome the split is
     // there to prevent.
-    let sited =
-        |(body, name): (&crate::BodyRead<crate::Formula>, _)| (doc.read_authored(&body.read), name);
+    let sited = |(_, name): (&crate::BodyRead<crate::Formula>, _)| name;
     match edit {
         DocEdit::InsertNode { node, .. } => {
-            names.extend(node.payload_names().into_iter().map(|name| (nowhere, name)));
+            names.extend(node.payload_names());
             names.extend(node.selected_names().into_iter().map(sited));
         }
         DocEdit::SetParam {
@@ -2976,9 +2962,7 @@ pub fn apply_with_names<T: topo::AtRestPolicy + Decide>(
                 names.extend(face.selected_names().into_iter().map(sited));
             }
         }
-        DocEdit::Rebind { body, to, .. } => {
-            names.push((body.map_or(nowhere, |body| doc.read_in(body)), to));
-        }
+        DocEdit::Rebind { to, .. } => names.push(to),
         DocEdit::AddConstraint { mate, .. } => {
             names.extend(mate.on.read.selected_names().into_iter().map(sited));
             names.extend(mate.to.read.selected_names().into_iter().map(sited));
@@ -3027,13 +3011,9 @@ pub fn apply_with_names<T: topo::AtRestPolicy + Decide>(
         | DocEdit::SetYields { .. }
         | DocEdit::UpdateReference { .. } => {}
     }
-    for (read, name) in names {
+    for name in names {
         // Checkable = the minting node evaluated Ok. (Node existence
-        // itself is apply's own door.) A part's name is minted by none of
-        // this document's, and is left to the evaluation.
-        if read.parts(name) {
-            continue;
-        }
+        // itself is apply's own door.)
         if eval.built(name.node).is_ok() && lookup(eval, name).is_none() {
             return Err(EditError::NameUnresolvedInEvaluation {
                 name: doc.spoken_name(name),
@@ -3142,8 +3122,6 @@ fn embedded<'a>(name: &'a StableName, partners: Partners, f: &mut Vec<(&'a Stabl
             | RoleSeg::Member { of: n, at: _ }
             // A conventional vertex is its closed edge's.
             | RoleSeg::ConventionalVertex(n)
-            // A copy's entity is what it copies.
-            | RoleSeg::Copy(n)
             // The fillet vocabulary (M6-5): every argument is the
             // SOURCE entity the blend was born for — derivation, not
             // discrimination.
@@ -3231,7 +3209,10 @@ fn embedded<'a>(name: &'a StableName, partners: Partners, f: &mut Vec<(&'a Stabl
                     }
                 }
             },
-            name_free_seg!() => {}
+            // What stands under an instance's mark is its part's, spelled in
+            // the part's ids: no name of this document's, whose tables would
+            // answer for another entity.
+            RoleSeg::Copy(_) | name_free_seg!() => {}
         }
     }
 }
