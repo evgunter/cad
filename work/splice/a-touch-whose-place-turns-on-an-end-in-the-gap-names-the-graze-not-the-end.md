@@ -4,6 +4,8 @@ kind: issue
 title: a tangent touch whose place turns on a run to an end in the band's gap refuses as the pose's graze, and does not name the end
 status: open
 opened: 2026-12-24
+priority: P3
+cost: M
 ---
 
 Filed by the unit
@@ -14,7 +16,7 @@ Filed by the unit
 
 A carrier tangent to a surface has one touch, which the pose places on
 the span by the end rule (`reaches`,
-`crates/geom-brep/src/curve_face/pose.rs:934`). Where that place turns on
+`crates/geom-brep/src/curve_face/pose.rs:930`). Where that place turns on
 a run to an end whose own point is in the band's gap, `Span::place_root`
 says so by type (`RootGap::End`), and `reaches` drops it: the refusal is
 `PoseRefusal::InBand { rung: PoseRung::Kappa, diag }`, whose words are
