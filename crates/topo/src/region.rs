@@ -783,6 +783,12 @@ fn decided_clear(clear: impl FnOnce() -> bool) -> bool {
     clear
 }
 
+/// Whether `value` is decided to be `sign` on `row`, an undecided reading
+/// superseded ([`decided_clear`]).
+fn decided_as<N: geom_core::Names, V: Decide>(value: V, sign: Sign, row: N, band: Band) -> bool {
+    decided_clear(|| matches!(decide(row, Margin::of(value), band), Ok(read) if read == sign))
+}
+
 /// **Whether an edge `apart` metres or farther from a leg is decided clear of
 /// it**: past twice the band. The distance is the margin, and the band is
 /// padded by its own top ([`Band::padded`]), so the margin scales with the
@@ -811,7 +817,7 @@ fn past_twice_the_band<N: geom_core::Names, V: Decide>(apart: V, row: N, band: B
     let Ok(padded) = band.padded(band.escalate()) else {
         return false;
     };
-    decided_clear(|| matches!(decide(row, Margin::of(apart), padded), Ok(Sign::Positive)))
+    decided_as(apart, Sign::Positive, row, padded)
 }
 
 /// **Whether a point, every point within `reach` of it alike, is decided
@@ -929,7 +935,7 @@ pub(crate) struct RegionEdge<T: geom_core::Real> {
     /// pre-pass, never offered as a crossing. Marked by [`boundary`]; a
     /// region built by hand from edges marks its own.
     pub(crate) slit: bool,
-    /// The region the edge can occupy, read once ([`RegionEdge::cover`]).
+    /// The region the edge can occupy, read once ([`RegionEdge::span_cover`]).
     pub(crate) covered: OnceLock<Option<geom::cover::Cover<T::Value>>>,
 }
 
@@ -948,7 +954,7 @@ impl<T: Decide> RegionEdge<T> {
     /// ([`crate::cover::arc_cover`]) on the value channel, where a path is
     /// read: the carrier is what a crossing reads, so the cover is of it
     /// and not of the vertices. `None` where the carrier has none.
-    fn cover(&self) -> Option<&geom::cover::Cover<T::Value>> {
+    fn span_cover(&self) -> Option<&geom::cover::Cover<T::Value>> {
         let read = || {
             let span = (self.t0.without_tangent(), self.t1.without_tangent());
             // cover-reader: prunes — an edge the cover says is clear of a leg is not crossed with it, so a bigger cover leaves more edges to the crossing and gives no answer another side; one with no cover is crossed
@@ -1282,7 +1288,7 @@ impl<T: Decide, C: Course<T>> Leg<T, C> {
     /// **Whether `edge` is decided clear of the leg**, on `row`: no point of
     /// it is on the leg or within the band of it. By its course's own closed
     /// form ([`Course::clear_of`]), or by the region the edge can occupy
-    /// ([`RegionEdge::cover`]) standing farther from the leg than twice the
+    /// ([`RegionEdge::span_cover`]) standing farther from the leg than twice the
     /// band ([`Places::apart`], [`past_twice_the_band`]). `false` where
     /// neither decides it: the crossing is then read.
     pub(crate) fn clear_of<N: geom_core::Names>(
@@ -1293,7 +1299,7 @@ impl<T: Decide, C: Course<T>> Leg<T, C> {
     ) -> bool {
         let end = self.end.map(|end| end.place);
         self.course.clear_of(edge, end, row, band)
-            || edge.cover().is_some_and(|cover| {
+            || edge.span_cover().is_some_and(|cover| {
                 let end = end.map(T::without_tangent);
                 past_twice_the_band(self.course.values().apart(cover, end), row, band)
             })
@@ -1958,7 +1964,7 @@ impl<T: Decide> Places<T> {
             }
             Self::Line(line) => line.distance(y),
         };
-        decided_clear(|| matches!(decide(at, Margin::of(off), band), Ok(Sign::Zero)))
+        decided_as(off, Sign::Zero, at, band)
     }
 
     /// **How far the region `cover` stands from the leg along this course**,
