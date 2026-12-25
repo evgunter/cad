@@ -34,8 +34,8 @@
 
 use pncad::document::{
     CarriedAssertion, CheckEvidence, CheckFinding, DocumentId, FailureLever, LeverRefusal,
-    MateFault, NodeError, NodeErrorKind, OpposedPair, ParseError, ProductError, ProductErrorKind,
-    RecipeNodeId, ResolveFault, SlotId, StoodBy, VarName, pose,
+    MateFault, NodeError, NodeErrorKind, OpposedPair, ParseError, PathSweepRefusal, ProductError,
+    ProductErrorKind, RecipeNodeId, ResolveFault, SlotId, StoodBy, VarName, pose,
 };
 use pncad::workspace::WorkspaceError;
 
@@ -368,6 +368,10 @@ pub const ACCEPT_UPDATED_VERSION: &str = "Accept updated version";
 /// of the family its seat for one body was handed
 /// ([`SessionOp::EachMember`]), which the refusal's own words name.
 pub const EACH_MEMBER: &str = "Each member";
+
+/// The label of the control that puts a bend where an arc of a swept path
+/// makes a corner ([`crate::sketch::bend_at_corner`]).
+pub const BEND_HERE: &str = "bend smoothly there";
 
 /// The label of the control that re-evaluates after a cancel.
 pub const REEVALUATE: &str = "Re-evaluate";
@@ -879,6 +883,13 @@ pub fn failure_offers(
                 && crate::world::products_own_list(current.doc()) == Some(failure.node)
             {
                 offers.extend(strays_in_the_list(current));
+            }
+            if let NodeErrorKind::PathSweep(PathSweepRefusal::Corner { after, .. }) = kind {
+                offers.extend(
+                    current.bent_at((failure.node, *after)).and_then(|op| {
+                        cleared(current, Answers::Node(failure.node), BEND_HERE, op)
+                    }),
+                );
             }
             offers.extend(kind_offers(kind));
         }

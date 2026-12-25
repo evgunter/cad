@@ -952,6 +952,157 @@ pub fn declare_cusp(
     })
 }
 
+/// **The two steps of a path's bend after `steps`**, which end at the end
+/// of a leg: on along that leg's heading, and an arc of [`PATH_BEND`]
+/// through a quarter turn to the left, placed as a picked arc is
+/// ([`placed_step`]).
+#[must_use]
+pub fn bend(
+    steps: &[Step<f64>],
+    within: Option<[[f64; 2]; 2]>,
+    notation: Notation,
+    tol: Tol,
+) -> [Step<f64>; 2] {
+    let smooth = [steps, &[Step::Tangent]].concat();
+    let arc = (Verb::ArcTo, Some(TipState::DirectedIncoming), ReadAs::Path);
+    let around: (&[_], &[_]) = (&smooth, &[]);
+    [
+        Step::Tangent,
+        placed_step(arc, None, around, within, notation, tol),
+    ]
+}
+
+/// **The edit that bends a path where an arc of it leaves a leg at a
+/// corner**: the committed path of `sweep` with a bend ([`bend`]) in place
+/// of the arc that is drawn as the leg after leg `after`. It turns to the
+/// arc's side, at the arc's radius where that is the larger, in the units
+/// the path is written in, else `notation`'s. `None` where
+/// the leg after is no arc written straight after a leg, or a step before
+/// it has no plain numbers.
+pub fn bend_at_corner(
+    doc: &Doc<ProfileProgram>,
+    evaluation: &Evaluation<f64>,
+    (sweep, after): (RecipeNodeId, usize),
+    notation: Notation,
+    tol: Tol,
+) -> Option<crate::session::SessionOp> {
+    let Node::Sweep { path, .. } = doc.node(sweep)? else {
+        return None;
+    };
+    let (path, _) = doc.defined_by(*path)?;
+    let ValuePayload::Path(chain) = &evaluation.value(path)?.payload else {
+        return None;
+    };
+    let pncad::profile::ConstructedSegment::Arc { arc: drawn, .. } =
+        chain.legs().nth(after + 1)?.segment
+    else {
+        return None;
+    };
+    let base = written_steps_of(doc, path)?;
+    let held = held_rows(&base).pop()?;
+    let rows = crate::props::slot_rows(doc, path);
+    let steps = (held.iter().enumerate())
+        .map(|(step, held)| {
+            let reading = |arg| {
+                let slot = SlotId::Profile {
+                    loop_: 0,
+                    step: u32::try_from(step).ok()?,
+                    arg,
+                };
+                let value = rows.iter().find(|row| row.slot == slot)?.value.as_ref();
+                value.ok()?.one().map(|value| value.as_f64())
+            };
+            held.step(&reading, tol)
+        })
+        .collect::<Result<Vec<_>, _>>()
+        .ok()?;
+    let own = (profile_plane(), ReadAs::Path);
+    let (picture, _) = self::drawn(own, std::slice::from_ref(&steps), tol, CORNER_CHORD);
+    let at = *picture.ok()?.loops.first()?.legs()?.get(after + 1)?;
+    let straight_after_a_leg = tip_state_at(&steps, at, tol) == Some(TipState::DirectedPoint);
+    if steps[at].verb() != Verb::ArcTo || !straight_after_a_leg {
+        return None;
+    }
+    let unit = |arg| authored_unit(&held, arg, notation);
+    let written_in = Notation {
+        length: (unit(StepArg::TargetX).and_then(UnitDef::as_length)).unwrap_or(notation.length),
+        angle: (unit(StepArg::AngleVal).and_then(UnitDef::as_angle)).unwrap_or(notation.angle),
+    };
+    let [on, mut arc] = bend(&steps[..at], None, written_in, tol);
+    if let Step::ArcTo(ArcData::Sweep { r, side, .. }) = &mut arc {
+        let grid = Site::of(&steps[..at], &[], None, tol).grids(written_in)[0];
+        *r = r.max(grid.size(drawn.radius));
+        *side = if drawn.sweep < 0.0 {
+            ArcSide::Right
+        } else {
+            ArcSide::Left
+        };
+    }
+    let bent = [on, arc]
+        .map(|step| HeldStep::fresh(step, written_in, &unit))
+        .into_iter()
+        .collect::<Result<Vec<_>, _>>()
+        .ok()?;
+    let LoopProgram::Chain(bent) = HeldStep::program(&bent).ok()? else {
+        return None;
+    };
+    let mut loops = base.loops.clone();
+    let mut ids = base.kept_in_place();
+    let LoopProgram::Chain(written) = loops.first_mut()? else {
+        return None;
+    };
+    written.splice(at..=at, bent);
+    ids.first_mut()?.splice(at..=at, [None, None]);
+    Some(crate::session::SessionOp::EditSteps {
+        node: path,
+        base,
+        loops,
+        ids,
+    })
+}
+
+/// The chord [`bend_at_corner`] draws a path at: which step drew a leg
+/// does not depend on how finely its arcs are drawn.
+const CORNER_CHORD: f64 = 1.0e-3;
+
+/// **The unit the author of `steps` writes `arg`'s quantity in**: the
+/// unit most of their arguments of that quantity read in
+/// ([`crate::props::rendering_unit`]), the working `notation`'s on a tie
+/// or where none has the quantity. A literal zero does not count, since
+/// it reads the same in every unit.
+pub(crate) fn authored_unit<'a>(
+    steps: impl IntoIterator<Item = &'a HeldStep>,
+    arg: StepArg,
+    notation: Notation,
+) -> Option<UnitDef> {
+    let dimension = arg.dimension();
+    let working = crate::props::rendering_unit(dimension, None, notation)?;
+    let mut counts: Vec<(UnitDef, usize)> = Vec::new();
+    for (each, formula) in steps.into_iter().flat_map(HeldStep::args) {
+        if each.dimension() != dimension || formula.literal_or_zero() == Some(0.0) {
+            continue;
+        }
+        let Some(unit) = crate::props::rendering_unit(dimension, formula.display_unit(), notation)
+        else {
+            continue;
+        };
+        match counts.iter_mut().find(|(seen, _)| *seen == unit) {
+            Some((_, count)) => *count += 1,
+            None => counts.push((unit, 1)),
+        }
+    }
+    let most = counts.iter().map(|(_, count)| *count).max().unwrap_or(0);
+    let leading: Vec<UnitDef> = counts
+        .into_iter()
+        .filter(|(_, count)| *count == most)
+        .map(|(unit, _)| unit)
+        .collect();
+    Some(match leading.as_slice() {
+        [one] => *one,
+        _ => working,
+    })
+}
+
 /// **Whether `loops` under `ids` is `base` itself** — every step kept
 /// in place and the program bit-equal to `base`, blind to notation: a
 /// `DocEdit::SetProgram` of them would write nothing. `base` is the
@@ -3208,11 +3359,21 @@ pub fn replayable_prefix(steps: &[Step<f64>], tol: Tol) -> usize {
 }
 
 /// **A verb on hover**: what it does ([`Verb::meaning_as`]), then which
-/// tips it follows ([`verb_follows`]) — one line each, the same two
-/// lines wherever a verb is offered.
+/// tips it follows ([`verb_follows`]) — one line each, the same
+/// lines wherever a verb is offered. A path's tangent arc says between
+/// them what an edit of an earlier leg does to it.
 pub fn verb_hover(verb: Verb, read: ReadAs) -> String {
-    format!("{}\n{}", verb.meaning_as(read), verb_follows(verb))
+    let moves = match (verb, read) {
+        (Verb::TangentArcTo, ReadAs::Path) => TANGENT_ARC_STAYS,
+        _ => "",
+    };
+    format!("{}{moves}\n{}", verb.meaning_as(read), verb_follows(verb))
 }
+
+/// What a tangent arc's end being a point of its own means in a path,
+/// whose other steps go along with an earlier leg.
+const TANGENT_ARC_STAYS: &str = "\nIts end stays where it is when an earlier leg moves, so its \
+     bend changes. \"Add bend\" makes one that keeps its radius and its turn.";
 
 /// **A verb the tip refuses, on hover**: the refusal
 /// ([`not_here`]), then the verb's own two lines

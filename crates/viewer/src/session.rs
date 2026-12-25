@@ -1171,6 +1171,17 @@ impl<'a> Current<'a> {
         pncad::document::Speaker::of(self.doc()).within(&*self.run.evaluation)
     }
 
+    /// [`crate::sketch::bend_at_corner`] of this run.
+    pub(crate) fn bent_at(self, corner: (RecipeNodeId, usize)) -> Option<SessionOp> {
+        crate::sketch::bend_at_corner(
+            self.doc(),
+            &self.run.evaluation,
+            corner,
+            self.session.notation(),
+            self.session.tol(),
+        )
+    }
+
     /// The run's standing ([`DocSession::run_standing`]).
     pub fn run_standing(self) -> &'a crate::world::RunStanding {
         &self.run.standing
