@@ -1100,21 +1100,35 @@ impl Plan {
         })
     }
 
-    /// The lists that show some members of the family alone, and so get the
-    /// copies of those written out; the product's slot as the world.
-    pub fn written_out(&self) -> Vec<RecipeNodeId> {
-        let some = |pieces: &[Piece]| {
-            pieces.iter().any(|piece| match piece {
-                Piece::Member(_) => true,
-                Piece::Family(less) => less.iter().any(|left| !left.stood_for),
-                Piece::Kept(_) | Piece::Result => false,
-            })
-        };
-        let slot = self.slot.iter().filter(|slot| some(slot));
-        let lists = self.lists.iter().filter(|list| some(&list.pieces));
+    /// The lists that `is_it` finds a piece of, the product's slot as the
+    /// world.
+    fn holding_a(&self, is_it: impl Fn(&Piece) -> bool) -> Vec<RecipeNodeId> {
+        let slot = self.slot.iter().filter(|slot| slot.iter().any(&is_it));
+        let lists = self
+            .lists
+            .iter()
+            .filter(|list| list.pieces.iter().any(&is_it));
         slot.map(|_| RecipeNodeId::WORLD)
             .chain(lists.map(|list| list.list))
             .collect()
+    }
+
+    /// The lists that get the copies of a member written out one by one.
+    pub fn written_out(&self) -> Vec<RecipeNodeId> {
+        self.holding_a(|piece| matches!(piece, Piece::Member(_)))
+    }
+
+    /// The lists that leave the copies of a member out one by one.
+    pub fn left_out(&self) -> Vec<RecipeNodeId> {
+        self.holding_a(|piece| match piece {
+            Piece::Family(less) => less.iter().any(|left| !left.stood_for),
+            _ => false,
+        })
+    }
+
+    /// The lists that get anything of the family's copies.
+    pub fn of_the_family(&self) -> Vec<RecipeNodeId> {
+        self.holding_a(|piece| matches!(piece, Piece::Member(_) | Piece::Family(_)))
     }
 
     /// Whether the product slot comes to read the result alone.

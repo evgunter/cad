@@ -241,8 +241,8 @@ smoothly into a quarter turn of radius 20 mm, which clears a default
 profile: two steps, `continue smoothly` and an arc, in one edit. It is
 live wherever the path ends at the end of a leg, a bend's own included.
 None of these ends at a point of its own, so an edit of an earlier leg
-carries the later ones along. `tangent arc to` does end at one, and says
-so. A path turns a corner only where its author does,
+carries the later ones along. An `arc` given by its end alone does
+end at one, and its form says so. A path turns a corner only where its author does,
 since a section about its own origin is refused there. It is unfinished
 until a step ends a leg. A step or an end that would close it
 is greyed.
@@ -1693,10 +1693,11 @@ when it goes, nothing is said, unless a person has moved the part since.
     list held, and no others: of the whole family, all of them; of a member
     alone, that member's. A member that the list leaves out stays out with
     its copies, but where another body stands for it, a fillet of it say:
-    then only the copy that would stand on that body does. The copies of
-    single members are written out, and the tool says so. *Not yet*: a
-    larger count typed later adds none of those
-    (`work/doors/a-list-entry-cannot-say-the-copies-of-one-member.md`).
+    then only the copy that would stand on that body does. *Not yet*, for a
+    count typed later at the pattern: where a list has single members, a
+    larger one adds none of their copies, and where it leaves some out, a
+    larger one brings copies of those in. The tool says which before the
+    press (`work/doors/a-list-entry-cannot-say-the-copies-of-one-member.md`).
 - **A feature on a copy is about that copy.** It takes over what read
   the copy, and leaves the other copies alone. The pane says so, with a
   button to the original body.

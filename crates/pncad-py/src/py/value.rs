@@ -468,16 +468,16 @@ pub(crate) struct MassProperties {
     /// Total surface area, m².
     #[pyo3(get)]
     surface_area: f64,
-    /// Certified half-width of the volume enclosure.
+    /// Half-width of the quadrature faces' certified volume enclosure.
     #[pyo3(get)]
     volume_pad: f64,
-    /// Certified half-width of the area enclosure.
+    /// Half-width of the quadrature faces' certified area enclosure.
     #[pyo3(get)]
     area_pad: f64,
 }
 
 impl From<topo::MassProperties<f64>> for MassProperties {
-    /// The kernel's four fields, unchanged and unrounded — one
+    /// The kernel's four reported numbers, unchanged and unrounded — one
     /// crossing point, so the two measurement doors cannot answer
     /// differently shaped values.
     fn from(props: topo::MassProperties<f64>) -> Self {

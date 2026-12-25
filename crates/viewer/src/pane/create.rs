@@ -4138,11 +4138,9 @@ impl ViewerBehavior<'_> {
         };
         let keys = crate::session::keys_of(doc, &read).ok();
         let shared = keys.and_then(|keys| keys.said(doc));
-        let several = self.drafts.pattern_output == PatternOutputChoice::Instances;
-        let written = several
-            .then(|| self.session.copies_written_out(&read))
-            .flatten();
-        let said: Vec<String> = shared.into_iter().chain(written).collect();
+        let output = self.drafts.pattern_output;
+        let lists = self.session.pattern_in_lists(&read, output);
+        let said: Vec<String> = shared.into_iter().chain(lists).collect();
         if !said.is_empty() {
             crate::widgets::message(ui, said.join(" "));
         }
