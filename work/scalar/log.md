@@ -4028,3 +4028,23 @@ build and takes ten seconds.
 
 - `boss_union`'s rows moved at PR 10503 (ATTEMPTS), and for the better: under the apart move the document no longer parts. Evidence on GREEN's two rows, a note on ATTEMPTS's log. Nothing of it is SCALAR's.
 - **For the next bisection**: the logs that are there already are read first, and the script tells the old answer from the new by the *finding* and not by red and green, since these rows were red on both sides.
+
+### 2026-12-25 18:19Z: PR 11127 merged, the P0's first half read (SCALAR orchestrator)
+
+- **PR 11127 is on main** (`764aeb671d5`): where a point lies on a face is decided on the value channel, and the ruling sweep's last `from_computed` is gone. The merge was compiled with every test target first. 109 of 12,217 tests' decision logs differ and are run again at one seed, as a comment on the PR.
+- **PR 11126 has changed hands**: its own lane is on the P0, so PR 11127's lane merges main into it and runs it.
+- **The corner on record (P0), PR 1, read at `0e52b0c62d6`.** The wall is cleared by its least points: each part of it within the band of the plane holds a least point on its boundary or at a crest, and every one is above the plane or on record. The argument holds. One thing sent back: a check meant for a flat wall lying in the plane also refuses a dome on its rim and a whole ball at one point, whose whole boundary is on the plane. By reading, and to be probed first.
+- **For briefs**: a check that is there for one kind of face is asked what it says of each other kind that goes through it.
+- PR 11137's two added rows are read and accepted (`9b43ba230e0`). It waits for its last run.
+
+### 2026-12-25 18:29Z: A check that names turn red, and two rows that no body reaches (SCALAR orchestrator)
+
+- **PR 11127 did not bring the panic at `Sym`**: main at `e8039386cb8` panics on the same pairs. Every number is equal to the bit, and the coordinates of a section's witness have other names. The row went to ATTEMPTS, whose check it is.
+- **PR 11092's branch did not compile `topo`'s own rows** from `eac90355f33` to `d84df735dd7`, so the `topo` count in its body is of an older tree. The lane found it as I did, by the merge's clippy. Mended at `631e49727d7`; `topo` and `sweep` run there now. I had called the runs good without asking for a count.
+- **PR 11137: the two rows I accepted by reading were both red when run.** One is a triangle now and goes red as it should (`a3096c7c745`). The other described a pair of planes in band that the region door refuses first, on a tighter band, at three ε: it is gone, and CHARTTAIL has a P3 row for the arm that nothing reaches.
+- **For briefs**: a row is accepted when it has run, on both sides of its fault, and a count is asked for with the head that it was taken at.
+
+### 2026-12-25 18:40Z: PR 11106 read to its end, and PR 11189's review out (SCALAR orchestrator)
+
+- **PR 11106 (P0, the rest whose area is not read) is accepted**, its fixes and two merges of main included. It merges on `topo`'s fast set and its own rows, at `40a0be476e8`. The wider sets run after the merge. PRs 11129 and 11161 follow it in that order. The `-fixes` heads of both are accepted (`f13282ef637`, `26e19c395e1`), and each still owes what the new main asks of it.
+- **PR 11189, the bound fork's second PR** (a `Held` margin answers the side that its bound shows): one full review, on the frozen head `3d019da7570`. Single, since the choice was Ev's and is made, and full, since each site's side is a claim that reading does not settle.
