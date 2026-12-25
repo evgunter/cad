@@ -47,4 +47,6 @@ run has no record to order it, and the refusal is its turn's.
 
 **What could order it, not tried.** The run is a sliver of no area. Either order then names the same solid, if the pieces still loose stay with their partners, and that is what a slit's order is read by (`best_arc`, `capture_rank`).
 
+**It refuses in part of the orders, and never builds another body.** Five more documents of the review's do so (`wlong` 461, 818, 1449, 1682, 1979 on `review/join-order`): of 40 drawn orders of each operation, 24 to 36 build main's body, and the rest refuse.
+
 **Done when** both unions build main's body in every order drawn, or the refusal is shown to stand for something the solid needs.

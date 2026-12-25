@@ -22,11 +22,13 @@ cost: M
 So main refuses at one pair of starting corners, and the two PRs there and at one more: that one is what they cost here. Each refusal is `RingHomingAmbiguous`. Of drawn orders of the segments some refuse and some build, at each of the three.
 
 **Which ring** (traced for 2, 3). The square that the tube cuts in the ball's far side, at `x` < 0: four vertices, `(-0.9367, -0.1380, -0.3217)`, `(-0.9007, 0.2919, -0.3217)`, `(-0.9503, 0.2919, 0.1082)`, `(-0.9845, -0.1380, 0.1082)`, with its last segment joined.
-The run is on the near side: it goes round part of the square at `x` > 0 and along the seam to both poles and back. **The ring is nowhere near it.** `path_ring_side` offers paths from the ring's points to points outside the new face, and every one of them, detours included, lands in the zero band, so
-`rehome_rings` reads `Undecided` and refuses. No segment is still to be joined to the ring, so no partner says its side (`a-ring-on-a-run-has-no-side-under-some-orders-of-a-joins-segments` is that case).
+The run is on the near side: it goes round part of the square at `x` > 0 and along the seam to both poles and back. **The ring is nowhere near it.** No segment is still to be joined to the ring, so no partner says its side
+(`a-ring-on-a-run-has-no-side-under-some-orders-of-a-joins-segments` is that case).
 
-**Likely, not traced**: the two squares are mirror images in `x` = 0, and the run goes through both poles. So every vertex of the ring shares its height with a vertex of the run, and a path along a parallel or a meridian meets the run at a vertex or along an edge.
+**Why nothing is read.** `path_ring_side` runs a path from the ring to a point outside the new face, and takes those points from the old face's outer loop. The join has just walled off the whole ball, seam and poles, and what is left as the old face is the small piece beside the seam that the tube comes through.
+Every vertex of its outline stands where the run does. So a path ends on the run, reads in the zero band, and says nothing, whatever point of the ring it starts at. Reading the ring from the middles of its edges as well changed nothing, on ball 32 and on the six documents below.
 
-**What an answer could rest on**: a path from a point of the ring at another height than any vertex of the run. Not tried. Such points are those between the ring's vertices, such as the middles of its edges, as `path_island_winding_closed_by` aims at a run's edges and `fate::rehome` reads a ring's.
+**Plain tubes do it too.** Six of the review's `bored` documents (`review/join-order` at 405ff28b82), a bored prism against a ball or a cylinder: 8, 43, 107, 307, 317, 383. Main builds each with the operands either way round. With PR 11156 and PR 11167, 43 refuses with the round body first, the others with
+the tube first, in union, common and difference. Of 40 drawn orders of each operation, between 1 and 13 refuse, and none builds a body that differs in its counts. `bored/8`: a triangle of radius 0.2 about `z` = 0.7 against the unit ball about `z` = 1, `x` from -2 to 2, its bore half that.
 
-**Done when** the three pairs of corners build one body.
+**Done when** the three pairs of corners, and the six tubes, build one body in every order drawn.
