@@ -247,9 +247,11 @@ served from it and adds to it (`src/eval/resident.rs`, over the slots of
   (`RunOf::Trial`): an act tried on a scratch copy before it is pressed, or
   a round of a takeover. What the document's runs made serves it, and what it
   made serves them, so an act that was tried is pressed for nothing. It
-  moves none of the states below, and its operation has a place beside the
-  two versions above, so that no run of the document waits for one that it
-  does not itself need.
+  moves none of the states below, and its operations are not counted among
+  the two versions above, so that nobody waits for one that it does not itself
+  need, another trial neither. What bounds them is who runs them: a thread
+  that runs trials has one at a time, since a stopped run is over once its
+  operation is.
 - **A run that is given up for a newer one finishes what it has running and
   places it** (`Place`, `InstantiatePart`), so that a window has a body to
   draw, and begins nothing else. It places one body, never a family of

@@ -7,6 +7,7 @@
 
 use std::sync::{Arc, Mutex};
 
+use crate::common;
 use pncad::document::{Doc, Node, RecipeNodeId, SlotId};
 use pncad::geom_core::Tol;
 use viewer::evalseam::{InlineTrier, ThreadTrier, TrialDone, TrialRequest, TrialService};
@@ -241,7 +242,7 @@ fn a_tried_act_is_pressed_for_nothing() {
         assert!(pressed.refusal.is_none(), "{:?}", pressed.refusal);
         session.pump();
         assert!(nodes(session.committed_doc()) > before);
-        assert_eq!(session.evaluation().expect("landed").recomputed, 0);
+        common::assert_tried_before(&session, "into the product");
     }
 }
 
@@ -279,4 +280,52 @@ fn a_worker_answers_as_the_inline_seam_does() {
         };
         assert_eq!(inline.tried_out(ask), threaded.tried_out(ask));
     }
+}
+
+/// **An act judged on the window's thread waits for no other act's trial**: a
+/// copy is re-targeted while the worker is held in the same copy, tried in a
+/// space of its own. Red (it goes on once the trial is let go) if one trial's
+/// version of a node keeps another's from starting.
+#[cfg(not(target_family = "wasm"))]
+#[test]
+fn a_press_waits_for_no_other_acts_trial() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let tol = Tol::witness();
+    let (doc, _, block) = common::parametric_plate(tol);
+    let (doc, copy) = common::placed_at(&doc, block, [0.0; 3], tol);
+    let own = doc.node_space(block).expect("a body is in a space");
+    let [holds, let_go] = [false; 2].map(|is| Arc::new(AtomicBool::new(is)));
+    let (starts, began) = std::sync::mpsc::channel();
+    let kept = pncad::document::KeptResults::rehearsing({
+        let (holds, let_go) = (Arc::clone(&holds), Arc::clone(&let_go));
+        let starts = Mutex::new(starts);
+        move |id| {
+            if id == copy && holds.swap(false, Ordering::SeqCst) {
+                let _ = starts.lock().expect("one at a time").send(());
+                let over = std::time::Instant::now() + std::time::Duration::from_secs(20);
+                while !let_go.load(Ordering::SeqCst) && std::time::Instant::now() < over {
+                    std::thread::yield_now();
+                }
+                let_go.store(true, Ordering::SeqCst);
+            }
+        }
+    });
+    let mut session = DocSession::inline(doc, tol)
+        .with_kept(kept)
+        .with_trials(Box::new(ThreadTrier::spawn().expect("a thread")));
+    session.pump();
+    holds.store(true, Ordering::SeqCst);
+    session.own_space_held(copy);
+    session.pump();
+    let long = std::time::Duration::from_secs(20);
+    began
+        .recv_timeout(long)
+        .expect("the trial comes to the copy");
+    common::into_space(&mut session, copy, own);
+    assert!(
+        !let_go.swap(true, Ordering::SeqCst),
+        "pressed beside the trial"
+    );
+    session.pump();
+    assert!(session.evaluation().expect("landed").value(copy).is_some());
 }

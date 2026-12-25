@@ -1158,8 +1158,11 @@ press stages the act again before it is recorded.
   has no answer yet is greyed, and says that it is being checked.
 - **The press takes what its trial made.** Both run over the document's kept
   results (`DocSession::kept`, `crates/editor-core/README.md`, "Results that
-  outlive a run"), so an act is worked out once, and a trial holds up no run
-  of the document.
+  outlive a run"), so an act that was run is worked out once.
+- **A press that is judged on the window's thread waits for no other act's
+  trial**: a placement and a takeover are run on a scratch copy there, before
+  they are recorded. Where a trial is making the very result that the press
+  needs, the press waits for it, for no longer than making it would take.
 - **The faults compared** are a node's own failure, the product's, and a
   body that nothing uses. An at-rest finding between bodies that the
   product did not hold together before is not among them.

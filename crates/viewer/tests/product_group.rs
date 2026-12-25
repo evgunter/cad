@@ -120,7 +120,8 @@ fn pressed(session: &mut DocSession) -> Vec<(String, Vec<String>, usize)> {
     session
         .tried_out(|session| viewer::test_support::product_commits(session.current()))
         .into_iter()
-        .map(|viewer::recourse::Commit { label, op, .. }| {
+        .enumerate()
+        .map(|(at, viewer::recourse::Commit { label, op, .. })| {
             let before = session.committed_doc().clone();
             let out = session.perform(op);
             assert!(
@@ -129,6 +130,10 @@ fn pressed(session: &mut DocSession) -> Vec<(String, Vec<String>, usize)> {
                 out.refusal
             );
             session.pump();
+            // What was tried goes as the first press lands.
+            if at == 0 {
+                common::assert_tried_before(session, &label);
+            }
             assert!(
                 session.product_fault().is_none(),
                 "{label} leaves the fault: {:?}",
@@ -572,7 +577,9 @@ fn a_member_is_taken_out_on_the_groups_list() {
     let (_, list, _) = group_of(&session);
     let full = session.committed_doc().clone();
     let out = |node| SessionOp::TakeFromProduct { node, body: None };
+    assert!(act_on(&mut session, copy, None).answer.is_some());
     did(&mut session, out(copy));
+    common::assert_tried_before(&session, "out of the product");
     assert_eq!(group_of(&session), (place, list, vec![plate]));
     assert!(session.product_fault().is_none(), "a `⊔` of one is a body");
     untouched(&full, session.committed_doc(), &[list]);
@@ -1824,6 +1831,9 @@ fn a_space_of_its_own_is_offered_only_where_it_lands() {
     }
     assert_eq!(leave_of(&mut session, c1).answer, None);
     assert_eq!(leave_of(&mut session, c2).answer, None);
+    did(&mut session, SessionOp::IntoOwnSpace { placement: c2 });
+    common::assert_tried_before(&session, "a space of its own");
+    did(&mut session, SessionOp::Undo);
     rest_on(&mut session, bolt, c2, c1);
     let mated = leave_of(&mut session, c2)
         .answer

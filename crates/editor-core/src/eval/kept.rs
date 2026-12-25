@@ -35,8 +35,10 @@
 //! **A trial is beside the document's runs, and none of them**
 //! ([`RunOf::Trial`]). It takes what they made and they take what it made.
 //! But it is no state, and its end is none, so it moves nothing of the above;
-//! and it has a place of its own among a node's versions, so that no run of the
-//! document waits for one. What the last trials used stays ([`TRIED`] of
+//! and its versions of a node are not counted, so that neither a run of the
+//! document nor another trial waits for one that it did not ask for. Whoever
+//! runs trials bounds them: a run is over only once its steps are, stopped or
+//! not, so a thread that runs trials has one at a time. What the last trials used stays ([`TRIED`] of
 //! them) until a run that began after them has come to its own end: until
 //! then the act can be pressed.
 
@@ -44,7 +46,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 /// How many versions of one node are worked out at once for the document's
-/// runs: the newest, and one that it replaced. A trial's may be one more.
+/// runs: the newest, and one that it replaced. Trials' are beside them, as
+/// many as there are threads that run trials.
 const AT_ONCE: usize = 2;
 
 /// How many committed states are held before the last one's. A state can
@@ -320,17 +323,11 @@ impl<K: Eq, V> Node<K, V> {
         }
     }
 
-    /// Whether a run of `state` may start one more version beside those being
-    /// worked out. What a run of the document waits for counts as its own,
-    /// whoever began it.
-    fn has_room(&self, state: RunOf) -> bool {
-        let documents = (self.working.iter())
-            .filter(|work| work.used.is_some())
-            .count();
-        match state {
-            RunOf::Committed | RunOf::Preview => documents < AT_ONCE,
-            RunOf::Trial => documents == self.working.len(),
-        }
+    /// Whether a run of the document may start one more version beside those
+    /// being worked out. What one waits for counts as its own, whoever began it.
+    fn has_room(&self) -> bool {
+        let documents = self.working.iter().filter(|work| work.used.is_some());
+        documents.count() < AT_ONCE
     }
 
     /// The result under `key` that `serves`, and its number, used by the
@@ -373,7 +370,7 @@ impl<N: Ord + Clone, K: Eq, V> Run<N, K, V> {
             Asked::Start(()) => {}
         }
         let slot = store.nodes.entry(node.clone()).or_insert_with(Node::empty);
-        if !slot.has_room(self.state) {
+        if self.state != RunOf::Trial && !slot.has_room() {
             slot.waiting.push(Arc::clone(wake));
             return Asked::Wait(Working::OnOthers);
         }
@@ -828,23 +825,22 @@ mod kept_tests {
         assert_eq!(kept.held(), 2);
     }
 
-    /// **A trial takes no place that a run of the document needs**: with one
-    /// at work on the node, two versions of the document's still start, and a
-    /// second trial waits. Red if a trial's counts among the document's.
+    /// **A trial holds up nobody that did not ask for its version, and waits
+    /// for nobody's but its own**: with one at work on the node, two versions of
+    /// the document's still start, and a second trial beside them all. Red if a
+    /// trial's counts among the document's, or if trials have a limit.
     #[test]
-    fn a_trial_holds_up_no_run_of_the_document() {
+    fn a_trial_holds_up_no_other_run() {
         let kept = Results::default();
-        let trial = kept.run(RunOf::Trial);
-        let mut claims = vec![trial.ask(&"cut", 0, |_| true, &nobody())];
-        for key in 1..3 {
-            let run = kept.run(RunOf::Preview);
+        let (trial, preview) = (RunOf::Trial, RunOf::Preview);
+        let mut claims = Vec::new();
+        for (key, state) in (0..).zip([trial, preview, preview, trial]) {
+            let run = kept.run(state);
             claims.push(run.ask(&"cut", key, |_| true, &nobody()));
         }
         assert!(claims.iter().all(|asked| matches!(asked, Asked::Start(_))));
-        for (state, key) in [(RunOf::Trial, 3), (RunOf::Preview, 3)] {
-            let asked = kept.run(state).ask(&"cut", key, |_| true, &nobody());
-            assert!(matches!(asked, Asked::Wait(Working::OnOthers)));
-        }
+        let third = kept.run(preview).ask(&"cut", 9, |_| true, &nobody());
+        assert!(matches!(third, Asked::Wait(Working::OnOthers)));
     }
 
     /// **A press while its own trial is at work waits for that one**, and is

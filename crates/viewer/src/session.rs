@@ -1812,6 +1812,16 @@ impl DocSession {
         self
     }
 
+    /// This session with its runs over `kept`, for a test that holds what
+    /// they work out. Taken before the first pump.
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub fn with_kept(mut self, kept: KeptResults<f64>) -> Self {
+        self.kept_of = self.committed_doc().id();
+        self.kept = kept;
+        self
+    }
+
     /// A session running the seam inline — the shape a test and the
     /// wasm build use.
     pub fn inline(doc: Doc<ProfileProgram>, tol: Tol) -> Self {
