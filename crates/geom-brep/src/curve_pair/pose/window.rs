@@ -138,16 +138,16 @@ geom_core::decisions! {
 
 /// The most turns of a window or a ring a span is read over.
 ///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
-/// a window that spends it is not certified, and its root is polished as
+/// A window that spends it is not certified, and its root is polished as
 /// one with no meeting found.
+// work-bound: construction — the window is not certified, and its root is polished as one with no meeting found
 const MAX_TURNS: usize = 64;
 
 /// The most pieces one walk of a window reads: an arc's ([`Window::pieces`]),
 /// a piece's against `b`'s span, and a point's against it.
 ///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
-/// spent, it picks the route that [`MAX_TURNS`] does.
+/// Spent, it picks the route that [`MAX_TURNS`] does.
+// work-bound: construction — as `MAX_TURNS`: the root is polished as one with no meeting found
 const WINDOW_PIECES: usize = 4096;
 
 /// What one window reads: the two conics, `a`'s span, `b`'s span,
