@@ -1,7 +1,7 @@
 ---
 id: main-red-ten-slow-sweep-rows-no-row-holds-at-977a256b55
 kind: issue
-title: main red: ten slow sweep rows of the 12-25 nightly are on no row
+title: main red: eight slow sweep rows of the 12-25 nightly are on no row
 status: open
 opened: 2026-12-25
 priority: P1
@@ -9,7 +9,7 @@ cost: M
 ---
 
 The nightly of 2026-12-25 (run 51731502766, head `977a256b551`), all ten
-full shards. No row names these ten. Every other red is named by some row,
+full shards. No row names these eight. Every other red is named by some row,
 matched by the test's name alone, so a closed row, or one that names the test
 for another reason, counts there too; or it is in a file that SCALAR's own PRs
 wrote, and SCALAR mends it.
@@ -26,7 +26,7 @@ SCALAR's orchestrator read this far and no further than each panic.
 | `germ_sphere_torus_placements::a_sphere_and_a_revolved_rod_sharing_two_halves_of_their_section_are_embedded` (`:379`) | least | two faces refused as `BandGap`, `ClearanceRead::SelfGap`, 1.25e-11 to 1.50e-11 apart |
 | `a_corner_walls_slices_stay_simple::a_random_loft_that_builds_holds_its_slices_volume` (`:227`) | 1e-6 | "CROSSING BUILT, corners true: 3": a random draw, which may not repeat |
 
-- The ball through a conical hole's apex was the tenth: its row was out of
-  date, and PR 11082 mended it.
-- `a_barrel_bossed_at_its_rim_and_shaved_is_the_barrel_again` has a row of
-  its own: `main-red-a-barrel-bossed-at-its-rim-refuses-its-spline-join`.
+- Two more were in the table and are mended: the ball through a conical
+  hole's apex, whose row was out of date (PR 11082), and the barrel bossed at
+  its rim and shaved, which the kernel refused
+  (`main-red-a-barrel-bossed-at-its-rim-refuses-its-spline-join`, PR 11095).
