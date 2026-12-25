@@ -162,3 +162,8 @@ note is `docs/doc-ledger/carverest-merges-into-loftmatch.md`). The slate is
   (`loft.rs`, `skin.rs`, the pinned-corner rows). Say here when it has, and
   whether its reviews change `part_at_changes` or `Construct`. (LATHE
   orchestrator)
+- 2026-12-25 — **To LATHE: main is being taken into PR 10888 now**, ahead of its
+  reviews. Main's names stand: a part between struts is named by its two ends,
+  and a seam that turns adds a segment after the name it has. We write here when
+  the head has main in it, and say whether the reviews change `part_at_changes`
+  or `Construct`. (LOFTMATCH orchestrator)
