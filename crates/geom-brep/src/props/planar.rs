@@ -78,6 +78,10 @@ pub struct PlaneRecord<T: Real> {
     offset: T,
 }
 
+/// A boundary point as a term reads it: its offset from the lever, and its
+/// height `h` over the plane, times `|N|`.
+type Placed<T> = (Vec3<T>, T);
+
 impl<T: Real> PlaneRecord<T> {
     /// The plane through `origin` normal to `normal`, read from `lever`:
     /// its height there is the one quantity read at the origin's distance,
@@ -92,33 +96,25 @@ impl<T: Real> PlaneRecord<T> {
         }
     }
 
-    /// The same record and boundary carried by `−by`: the height of the
-    /// point read from does not move, so the origin is never rounded at its
-    /// distance from `by`.
-    #[must_use]
-    fn carried(self, by: Point3<T>) -> Self {
-        Self {
-            lever: Point3::origin() + (self.lever - by),
-            ..self
-        }
-    }
-
     /// The lever's height over the plane, times `|N|`.
     #[must_use]
     pub fn offset(&self) -> T {
         self.offset
     }
 
-    /// `p` as a term reads it: its offset from the lever, and its height
-    /// `h` over the plane.
-    fn placed(&self, p: Point3<T>) -> (Vec3<T>, T) {
-        let a = p - self.lever;
+    /// A point `p` of the boundary as stored.
+    fn placed(&self, p: Point3<T>) -> Placed<T> {
+        self.read(p - self.lever)
+    }
+
+    /// The point `a` off the lever.
+    fn read(&self, a: Vec3<T>) -> Placed<T> {
         (a, self.offset + a.dot(self.normal))
     }
 
     /// **The segment from `a` to `b`**, offsets from the lever, `twice` its
     /// `(x − l) × dx`: `h` is linear and `dω` constant along it.
-    fn segment(&self, (a, h_a): (Vec3<T>, T), (b, h_b): (Vec3<T>, T)) -> BoundarySums<T> {
+    fn segment(&self, (a, h_a): Placed<T>, (b, h_b): Placed<T>) -> BoundarySums<T> {
         // Levered at its start, so a segment of no length adds an exact
         // zero at a point scalar.
         self.swept(a.cross(b - a), h_a + h_b)
@@ -173,84 +169,65 @@ impl<T: SpanLocate> PlaneRecord<T> {
     /// As [`super::loop_vector_area`]: a carrier with no closed form
     /// refuses.
     pub fn edge(&self, e: &LoopEdge<T>) -> Result<BoundarySums<T>, PropsError> {
-        self.edge_on(&e.carrier, e, e.vertex_points())
+        let (along, ends) = self.along(e)?;
+        Ok(along.plus(self.closing(e, ends)))
     }
 
     /// The part of [`Self::edge`] that joins an edge's carrier to its
     /// vertices, for a lane that reads the carrier by a rule of its own.
     #[must_use]
     pub fn closure(&self, e: &LoopEdge<T>) -> BoundarySums<T> {
-        match e.closure_path() {
-            Some(path) => {
-                let [v_start, c_start, c_end, v_end] = path.map(|p| self.placed(p));
-                self.closing([v_start, c_start], [c_end, v_end])
-            }
-            None => BoundarySums::zero(),
-        }
+        let carrier = e.carrier_carried(self.lever);
+        self.closing(e, [e.t0, e.t1].map(|t| self.on(&carrier, t)))
     }
 
-    /// The two closing segments, each levered at its vertex.
-    fn closing(
-        &self,
-        [v_start, c_start]: [(Vec3<T>, T); 2],
-        [c_end, v_end]: [(Vec3<T>, T); 2],
-    ) -> BoundarySums<T> {
-        self.segment(v_start, c_start)
-            .plus(self.segment(v_end, c_end).reversed())
+    /// The point at `t` of a carrier carried to the lever.
+    fn on(&self, carrier: &Curve3<T>, t: T) -> Placed<T> {
+        self.read(carrier.eval(t) - Point3::origin())
     }
 
-    /// [`Self::edge`] of `e` with its carrier and its vertices' points
-    /// stated beside it, so a caller that carries them carries only them.
-    fn edge_on(
-        &self,
-        carrier: &Curve3<T>,
-        e: &LoopEdge<T>,
-        vertices: Option<(Point3<T>, Point3<T>)>,
-    ) -> Result<BoundarySums<T>, PropsError> {
-        let from = |p| self.placed(p);
-        let (start, end, along) = match carrier {
-            Curve3::Line(_) => {
-                let (a, b) = (from(carrier.eval(e.t0)), from(carrier.eval(e.t1)));
-                (a, b, self.swept(a.0.cross(b.0), a.1 + b.1))
-            }
+    /// The segments that join the vertices of `e` to its carrier's ends,
+    /// the ends in the carrier's own direction, each segment levered at its
+    /// vertex.
+    fn closing(&self, e: &LoopEdge<T>, [c0, c1]: [Placed<T>; 2]) -> BoundarySums<T> {
+        let Some((v_start, v_end)) = e.vertex_points() else {
+            return BoundarySums::zero();
+        };
+        let (start, end) = if e.forward { (c0, c1) } else { (c1, c0) };
+        self.segment(self.placed(v_start), start)
+            .plus(self.segment(self.placed(v_end), end).reversed())
+    }
+
+    /// The sums along the carrier of `e` as traversed, and the carrier's
+    /// ends in its own direction. The carrier is carried to the lever before
+    /// it is evaluated, so each point is rounded once, at the face's size.
+    fn along(&self, e: &LoopEdge<T>) -> Result<(BoundarySums<T>, [Placed<T>; 2]), PropsError> {
+        let carrier = e.carrier_carried(self.lever);
+        let [a, b] = [e.t0, e.t1].map(|t| self.on(&carrier, t));
+        let sums = match &carrier {
+            Curve3::Line(_) => self.swept(a.0.cross(b.0), a.1 + b.1),
             Curve3::Circle(_) | Curve3::Ellipse(_) => {
                 let Some(conic) = carrier.conic() else {
                     unreachable!("a circle or an ellipse is a conic")
                 };
-                let (a, b) = (from(carrier.eval(e.t0)), from(carrier.eval(e.t1)));
                 let (semi_a, semi_b) = conic.semi_axes();
+                let (first, second) = conic.semi_diameters();
                 let arc = Arc {
-                    along: {
-                        let (first, second) = conic.semi_diameters();
-                        (first.dot(self.normal), second.dot(self.normal))
-                    },
+                    along: (first.dot(self.normal), second.dot(self.normal)),
                     axis: conic.axis(),
                     areal: semi_a * semi_b,
                     from: e.t0,
                     span: e.t1 - e.t0,
                 };
-                (a, b, self.arc(a, b.0 - a.0, arc))
+                self.arc(a, b.0 - a.0, arc)
             }
-            Curve3::Nurbs(curve) => (
-                from(carrier.eval(e.t0)),
-                from(carrier.eval(e.t1)),
-                self.spline(curve, e.t0, e.t1)?,
-            ),
+            Curve3::Nurbs(curve) => self.spline(curve, e.t0, e.t1)?,
             // No closed form ([`super::loop_vector_area`]): the quadrature
             // lane reads a spiric, and a periodic cubic on its clamped view.
             Curve3::Spiric { .. } | Curve3::Periodic(_) => return Err(PropsError::Unimplemented),
         };
-        let (start, end, along) = if e.forward {
-            (start, end, along)
-        } else {
-            (end, start, along.reversed())
-        };
-        Ok(match vertices {
-            Some((v_start, v_end)) => {
-                along.plus(self.closing([from(v_start), start], [end, from(v_end)]))
-            }
-            None => along,
-        })
+        let sums = if e.forward { sums } else { sums.reversed() };
+        Ok((sums, [a, b]))
     }
 
     /// **A conic arc from `a` along its parameter, its chord `y1`.** With
@@ -271,7 +248,7 @@ impl<T: SpanLocate> PlaneRecord<T> {
     ///   `∫(1 − cos φ)² = 2(Δ − sin Δ) − (Δ − sin Δ·cos Δ)/2`.
     ///
     /// The last two vanish with the arc's tilt off the plane.
-    fn arc(&self, (a, h_a): (Vec3<T>, T), y1: Vec3<T>, arc: Arc<T>) -> BoundarySums<T> {
+    fn arc(&self, (a, h_a): Placed<T>, y1: Vec3<T>, arc: Arc<T>) -> BoundarySums<T> {
         let n = self.normal;
         let half = T::from_f64(0.5);
         let bulge = arc_segment_term(arc.axis, arc.areal, arc.span);
@@ -294,7 +271,7 @@ impl<T: SpanLocate> PlaneRecord<T> {
         }
     }
 
-    /// A non-rational spline over `[t0, t1]`: `h dω` is a polynomial of
+    /// A non-rational spline carried to the lever, over `[t0, t1]`: `h dω` is a polynomial of
     /// degree `3k − 1` on each knot span, which the fixed rule
     /// integrates exactly ([`planar_spline_rule`]), and the vector area's
     /// integrand with it.
@@ -305,7 +282,7 @@ impl<T: SpanLocate> PlaneRecord<T> {
             rule,
             BoundarySums::zero(),
             |sums, p, d, w| {
-                let (a, h) = self.placed(p);
+                let (a, h) = self.read(p - Point3::origin());
                 let twice_area = a.cross(d) * w;
                 sums.plus(BoundarySums {
                     twice_area,
@@ -356,10 +333,9 @@ pub fn planar_face<T: SpanLocate>(
 /// through `origin` normal to `normal`, read as the plane inside the feet of
 /// its boundary and the strip that joins the two (module docs). The
 /// boundary is read from the least corner of its vertices' box
-/// ([`super::face_anchor`]), closed through its vertices, and carried by
-/// `−about` before it is evaluated, so its terms are the face's own size
-/// wherever the body sits; the record's height there is taken from the
-/// record as stored, never from an origin carried to `about`.
+/// ([`super::face_anchor`]), carried there before it is evaluated, and
+/// closed through its vertices, so its terms are the face's own size
+/// wherever the body sits.
 ///
 /// `area = |A⃗·N|/|N|` (rings subtract via their stored opposite winding;
 /// the loop orientation convention points `A⃗` along the face's outward
@@ -390,12 +366,10 @@ pub fn planar_face_about<T: SpanLocate>(
     about: Point3<T>,
 ) -> Result<FaceContribution<T>, PropsError> {
     let anchor = loops_anchor(loops).ok_or(PropsError::DegenerateFace)?;
-    let record = PlaneRecord::read_from(origin, normal, anchor.lever).carried(about);
-    let shift = |p: Point3<T>| Point3::origin() + (p - about);
+    let record = PlaneRecord::read_from(origin, normal, anchor.lever);
     let mut sums = BoundarySums::zero();
     for e in loops.iter().flatten() {
-        let vertices = e.vertex_points().map(|(a, b)| (shift(a), shift(b)));
-        sums = sums.plus(record.edge_on(&e.carrier_carried(about), e, vertices)?);
+        sums = sums.plus(record.edge(e)?);
     }
-    Ok(record.face(sums, Point3::origin()))
+    Ok(record.face(sums, about))
 }
