@@ -550,6 +550,11 @@ ended_declared: ClosedLoop = ended.tangent().arc_to(End(Start.arrives_tangent())
 _directed = Open.at((0 * m, 0 * m)).angle(0 * deg)
 rounded_end: PathOpen = _directed.arc_fillet(End((1 * m, 1 * m)), 0.1 * m)
 rounded_radius: PathOpen = _directed.arc_fillet(Radius(1 * m, ArcSide.Left), 0.1 * m)
+_leg_end = Open.at((0 * m, 0 * m)).line_to((1 * m, 0 * m))
+continued: PathDirectedPoint = _leg_end.tangent().line(1 * m)
+continued_to: PathDirectedPoint = _leg_end.tangent().line_to((2 * m, 0 * m))
+rounded_ray: PathOpen = _leg_end.tangent().fillet(0.1 * m)
+rounded_carrier: PathOpen = _leg_end.tangent().arc_fillet(Radius(1 * m, ArcSide.Left), 0.1 * m)
 rounded_arrival: PathDirectedPoint = _directed.arc_fillet_arc(
     End((1 * m, 1 * m)),
     0.1 * m,

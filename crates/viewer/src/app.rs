@@ -10275,6 +10275,7 @@ mod properties_pane_tests {
                         pncad::profile::Step::ArcTo(pncad::profile::ArcData::End {
                             target: pt(0.040, 0.025),
                         }),
+                        pncad::profile::Step::Tangent,
                         pncad::profile::Step::Line(0.020),
                         pncad::profile::Step::Tangent,
                         pncad::profile::Step::ArcTo(pncad::profile::ArcData::End {

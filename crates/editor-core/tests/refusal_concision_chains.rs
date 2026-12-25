@@ -768,7 +768,7 @@ mod kernel {
         pub(super) const REVOLVE_ERROR: RevolveError = [
             Band, EmptyProfile, EllipseUnbuilt, NonFiniteAxis, UnderflowedAxis, DegenerateAxis, AxisEscalated, Turn,
             DegenerateAngle, FullRangeAngle, AngleEscalated, VertexCrossesAxis,
-            SliverRadius, WallRadius, WallHalfAngle, WallInvariant, ArcCrossesAxis, SliverAxisClearance, ApexEndOffSheet,
+            SliverRadius, WallRadius, WallSlope, WallInvariant, ArcCrossesAxis, SliverAxisClearance, ApexEndOffSheet,
             NonManifoldAxisContact, AxisGapEscalated, HoleTouchesAxis, VoidInsertion,
             CosurfaceEscalated, SliverJoin, SliverRim, SmoothJoinRefuted,
             PinnedRunStation, MergeUndecided, Op, NotFinished,
@@ -2355,12 +2355,12 @@ fn revolve_arms() -> Vec<(&'static str, sweep::RevolveError)> {
             },
         ),
         (
-            "WallHalfAngle",
-            E::WallHalfAngle {
+            "WallSlope",
+            E::WallSlope {
                 loop_index: 0,
                 segment_index: 3,
-                refusal: geom::HalfAngle::new(core::f64::consts::FRAC_PI_2)
-                    .expect_err("a quarter turn is no half-angle"),
+                refusal: geom::ConeSlope::new(f64::INFINITY)
+                    .expect_err("a plane has no finite slope"),
             },
         ),
         (

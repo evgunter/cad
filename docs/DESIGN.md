@@ -233,7 +233,8 @@ question ([one-way.places]):
   ring torus, a spindle's sheet) is decided on the run's band where the
   surface comes to exist, and held as a witness that hands out `Size`s.
   No later reader decides it again.
-- **A cone's half-angle** is an exact type, strictly inside `(0, π/2)`.
+- **A cone's opening** is held as its slope `tan α`, an exact type,
+  positive and short of the slope whose half-angle rounds to a right one.
   Where its band fact lives, and at which lever, is open
   (`work/germ/a-cones-half-angle-band-has-no-lever-where-the-surface-is-minted.md`).
 - **A builder that computes a size returns `Result`**, and poison flows

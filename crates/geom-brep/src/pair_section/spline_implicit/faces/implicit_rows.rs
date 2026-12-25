@@ -4,7 +4,7 @@
 
 use core::f64::consts::{PI, TAU};
 
-use geom::{Frame, HalfAngle, Radius, RingTorus, Surface};
+use geom::{ConeSlope, Frame, Radius, RingTorus, Surface};
 use geom_core::{Band, Point3, Tol, Vec3};
 
 use super::implicit_fuzz::{Face, cleared, moved, traced, upright};
@@ -89,7 +89,7 @@ fn bulges() -> [(&'static str, Face); 4] {
             face(
                 Surface::Cone {
                     frame,
-                    half_angle: HalfAngle::new(0.5).unwrap(),
+                    slope: ConeSlope::fixture_half_angle(0.5),
                 },
                 turn,
                 (0.6, 1.4),
@@ -322,7 +322,7 @@ fn a_loop_across_a_seam_a_pole_or_an_apex_declines() {
     let cone = |along| {
         let surface = Surface::Cone {
             frame: upright(),
-            half_angle: HalfAngle::new(0.5).unwrap(),
+            slope: ConeSlope::fixture_half_angle(0.5),
         };
         face(surface, round, along)
     };
@@ -553,7 +553,7 @@ fn a_face_held_a_rounding_short_of_a_pole_reaches_it() {
     };
     let cone = Surface::Cone {
         frame: upright(),
-        half_angle: HalfAngle::new(0.5).unwrap(),
+        slope: ConeSlope::fixture_half_angle(0.5),
     };
     let sides = [ChartEnd::Low, ChartEnd::High].map(|end| ChartSide {
         fixed: ChartAxis::V,

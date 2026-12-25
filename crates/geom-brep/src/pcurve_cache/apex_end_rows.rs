@@ -51,7 +51,7 @@ fn cone(alpha: f64, oblique: bool) -> Surface<f64> {
     };
     Surface::Cone {
         frame,
-        half_angle: geom::HalfAngle::fixture(alpha),
+        slope: geom::ConeSlope::fixture_half_angle(alpha),
     }
 }
 
@@ -111,10 +111,10 @@ fn net_on(
     add: &[f64],
     (lambda, shift): (f64, f64),
 ) -> Curve3<f64> {
-    let Surface::Cone { half_angle, .. } = *surface else {
+    let Surface::Cone { slope, .. } = *surface else {
         unreachable!("the rows' chart is a cone")
     };
-    let (sa, ca) = half_angle.sin_cos();
+    let (sa, ca) = slope.sin_cos();
     let (o, e) = projected::chart_frame(surface).unwrap();
     // Power-basis coefficients of the three frame channels.
     let (x, y, z): (Vec<f64>, Vec<f64>, Vec<f64>) = match ends {
@@ -446,10 +446,10 @@ fn the_pole_term_bounds_the_azimuths_move_off_the_carriers_radial() {
         pole > 0.0 && fidelity >= pole,
         "the envelope's fidelity {fidelity:e} is charged the pole term {pole:e}"
     );
-    let Surface::Cone { half_angle, .. } = s else {
+    let Surface::Cone { slope, .. } = s else {
         unreachable!("the rows' chart is a cone")
     };
-    let (sa, ca) = half_angle.sin_cos();
+    let (sa, ca) = slope.sin_cos();
     let pcurve = Pcurve::Projected(image);
     let mut most = 0.0_f64;
     for k in 1..=200 {

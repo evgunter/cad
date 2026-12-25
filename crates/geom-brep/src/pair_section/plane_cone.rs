@@ -423,7 +423,7 @@ mod apex_ray_rows {
         };
         let cone = Surface::Cone {
             frame: geom::Frame::new(at(0.0), along(Vec3::unit_z()), along(Vec3::unit_x())),
-            half_angle: geom::HalfAngle::fixture(T::from_f64(0.4)),
+            slope: geom::ConeSlope::fixture_half_angle(T::from_f64(0.4)),
         };
         let region = ExtentBall::fixture(at(3.0), radius);
         let pose = PlaneConePose::decide(&plane, &cone, region, band)
