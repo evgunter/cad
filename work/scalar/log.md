@@ -3973,3 +3973,9 @@ build and takes ten seconds.
 - **PR 11066's leftovers are green on main** at `e3f2b080819`: both demos' clippy, the doc gate, and `pncad`'s payload row. Whose the three red `revalue` rows are is being settled by running them before the merge (the lane) and on main (here).
 - **Check 6 and spindles:** no lemon or apple with several of its lunes turned passes unseen, since its volume is negative. `turned-lunes-of-one-spindle-sheet-are-not-counted-together` stays P2, on condition that an enclosed lemon-shaped cavity with every lune turned is refused. That probe is running.
 - **Lesson for briefs:** where a gate reads "decided apart", ask what the verdict was shown *of*: these two faces, or a ball round them.
+
+### 2026-12-25 16:49Z: PR 11066 did not move the `revalue` rows; PR 11121 is read (SCALAR orchestrator)
+
+- **The three red `revalue` rows are not PR 11066's.** They read the same on `3d0e66187bb`, the commit before its merge. `boss_union` now goes through the whole apart move with no parting and nothing laundered, so two of the three pins are behind a better answer. A bisection runs between PR 10902 and that commit; the result goes on GREEN's row.
+- **PR 11121**, the rest of a closed surface: the fixes are read and accepted (`48f0574ddc9`). It merges once it compiles on today's main. After it, PR 11092's torus census can go.
+- **Check 6:** a brick less an enclosed lemon, or apple, is refused when the void's sheet is turned (check 10, two outer shells), so the spindle row stays P2. No half of a cut ball refuses as built, and every turned one is named, at three ε. Open: whether the point reader can tell the two sides of a loop with one pole on it.
