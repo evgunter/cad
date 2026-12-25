@@ -75,6 +75,7 @@ mod rational;
 mod rotational;
 mod run;
 pub use run::QuadRead;
+mod series;
 mod trimmed;
 
 pub use area::boundary_chord_perimeter_lo;

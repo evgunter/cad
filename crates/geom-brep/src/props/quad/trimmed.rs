@@ -21,6 +21,7 @@ use super::net::{
 use super::run::{
     Accept, AreaRounds, FaceCutBounds, HeldArea, LaneRun, RoundWindow, Run, face_extent,
 };
+use super::series::{self, Sampled};
 use crate::props::PropsError;
 use crate::props::bracket::{AbsEnclosure, lo_or_refuse, mid, pt};
 
@@ -258,6 +259,12 @@ const fn w_trimmed_rational_inner(p_u: usize, p_v: usize) -> usize {
         }
     }
 }
+
+/// How far apart in a parameter the ends of a chord may be, as a share of
+/// the chart's domain along it, for it to be read as one on which that
+/// parameter stands still ([`OuterRule::along`]): a few roundings, so that what is charged for the
+/// sliver, which no round narrows, is a rounding of the flux.
+const STILL: f64 = 1.0 / (1u64 << 48) as f64;
 
 /// The exact inner rule's closed Newton–Cotes weights on a chart of
 /// `v`-degree `p_v`, whose chord integrand has `v`-degree `3p_v − 1`;
@@ -1627,10 +1634,15 @@ struct ChordCuts {
 
 impl Chord {
     fn of(c: &TrimCell) -> Option<Self> {
-        let ((ua, va), (ub, vb)) = (c.a, c.b);
+        Self::between(c.a, c.b)
+    }
+
+    /// The chord from `a` to `b`, `None` where it carries no `du`.
+    fn between(a: (f64, f64), b: (f64, f64)) -> Option<Self> {
+        let ((ua, va), (ub, vb)) = (a, b);
         (ua != ub).then(|| Self {
-            a: c.a,
-            b: c.b,
+            a,
+            b,
             slope: (pt(vb) - pt(va)) / (pt(ub) - pt(ua)),
         })
     }
@@ -1643,6 +1655,16 @@ impl Chord {
 
     fn ell(&self, u: Interval) -> Interval {
         pt(self.a.1) + (u - pt(self.a.0)) * self.slope
+    }
+
+    /// The chord's `u` range cut at the chart's `u` knots inside it.
+    fn spans(&self, kv_u: &KnotVector) -> Vec<f64> {
+        let ubreaks: Vec<f64> = kv_u.breakpoints().collect();
+        let (lo, hi) = (self.a.0.min(self.b.0), self.a.0.max(self.b.0));
+        let mut cuts = vec![lo];
+        cuts.extend(knots_inside(&ubreaks, lo, hi));
+        cuts.push(hi);
+        cuts
     }
 
     /// `∫_{u_a}^{u_b}` from the integral over the ascending cuts.
@@ -1987,9 +2009,9 @@ impl OuterRule<'_> {
         }
     }
 
-    /// The pieces an iso chord is integrated in at a round of `pieces`
-    /// pieces per `General` image: one exact chord, or as many as an
-    /// image has.
+    /// The pieces a straight chord left to the rounds ([`Along`]) is
+    /// integrated in at a round of `pieces` pieces per `General` image: one
+    /// exact chord, or as many as an image has.
     fn iso_pieces(&self, pieces: usize) -> usize {
         match self {
             Self::Exact(..) => 1,
@@ -1998,7 +2020,8 @@ impl OuterRule<'_> {
     }
 
     /// The work of round `round` on a chart of bidegree `(p_u, p_v)`
-    /// whose loop has `images` `General` images and `isos` iso chords, at
+    /// whose loop has `images` `General` images and leaves the rounds `isos`
+    /// straight chords, at
     /// the rule's weight. An image costs the round's pieces, however many
     /// knots it is stored with ([`image_cuts`]), and an iso chord its own
     /// ([`Self::iso_pieces`]).
@@ -2011,6 +2034,97 @@ impl OuterRule<'_> {
     ) -> usize {
         let pieces = IMAGE_INIT_PIECES << round;
         self.weight(degrees, round) * (images * pieces + isos * self.iso_pieces(pieces))
+    }
+
+    /// **The integral along a chord on which `v` stands still**, from its
+    /// lower `u` to its higher: `G_f(u, v) = ∫_{v₀}^{v} f(u, s) ds` is then a
+    /// function of `u` alone, on each `u` span the polynomial `∫ N ds` of
+    /// degree `3p_u − 1` over `w(u)³` (over one on a polynomial chart). It is
+    /// read at that polynomial's own count of columns and integrated by its
+    /// series ([`series::integral`]), a span at a time, so it is the same at
+    /// every round, to about its rounding.
+    ///
+    /// **Ends that differ in `v` by rounding** ([`STILL`]), as a corner
+    /// clipped a float off a rim leaves them, are read at the first one's
+    /// `v`, and the sliver between that line and the chord is charged by the
+    /// first-order bound, its area times `sup|f|` over the box that holds it.
+    ///
+    /// **Ends that differ in `u` by no more** are a side on which `u` stands
+    /// still, tilted by a rounding, whose integral is bounded by its `du`
+    /// times the tallest column's height times `sup|f|`.
+    ///
+    /// `None` where this does not hold or does not settle, and the chord
+    /// takes the round's pieces: on the exact arm, which has a rule of its
+    /// own; on weights that vary along `v`; on a chord that rises by more;
+    /// and where the series refuses.
+    fn along(&self, (kv_u, kv_v): (&KnotVector, &KnotVector), chord: &Chord) -> Option<Interval> {
+        let f: &dyn PieceIntegrand = match self {
+            Self::Exact(..) => return None,
+            Self::Composite(f) => &**f,
+            Self::Rational(f) => &**f,
+        };
+        let (v, end) = (chord.a.1, chord.b.1);
+        let (v_lo, v_hi) = kv_v.domain();
+        // How far apart `a` and `b` are, where that is a rounding.
+        let still = |a: f64, b: f64, (lo, hi): (f64, f64)| {
+            let apart = (pt(b) - pt(a)).mag();
+            (apart <= STILL * (hi - lo)).then_some(apart)
+        };
+        let most = |u: ParamRange, v: ParamRange| f.f(Collapse::Over(u), Collapse::Over(v)).mag();
+        if let Some(du) = still(chord.a.0, chord.b.0, kv_u.domain()) {
+            let top = v.max(end);
+            let column = ParamRange::spanning(v_lo, top)?;
+            let across = ParamRange::spanning(chord.a.0, chord.b.0)?;
+            let height = certified_hi(pt(top) - pt(v_lo));
+            return Some(widen(Interval::zero(), du * height * most(across, column)));
+        }
+        let rise = still(v, end, (v_lo, v_hi))?;
+        let sliver = ParamRange::spanning(v, end)?;
+        let (poly, quotient) = match self {
+            Self::Exact(..) => return None,
+            Self::Composite(f) => (&**f, None),
+            Self::Rational(f) if f.q.exact_v => (&f.homogeneous, Some(f)),
+            Self::Rational(_) => return None,
+        };
+        let nc = exact_inner(kv_v.degree())?;
+        let vbreaks: Vec<f64> = kv_v.breakpoints().collect();
+        if chord.stands_on(vbreaks[0]) {
+            return Some(Interval::zero());
+        }
+        let column = Column::under(&vbreaks, cell_of(&vbreaks, v));
+        let mut total = Interval::zero();
+        for w in chord.spans(kv_u).windows(2) {
+            let (p, q) = (w[0], w[1]);
+            let m = geom::mid_param(p, q);
+            if !(p < m && m < q) {
+                return None;
+            }
+            let scale = pt(q) - pt(p);
+            // A polynomial of degree `d` along the span, by its values at the
+            // `d + 1` nodes.
+            let sampled = |d: usize, read: &dyn Fn(Collapse<'_>) -> Interval| {
+                #[allow(clippy::cast_precision_loss)]
+                let at = |j: usize| pt(p) + scale * (pt(j as f64) / pt(d as f64));
+                Sampled::through(
+                    (0..=d)
+                        .map(|j| read(Collapse::AtSpan { mid: m, t: &at(j) }))
+                        .collect(),
+                )
+            };
+            let g = sampled(3 * kv_u.degree() - 1, &|u| {
+                flux_column([Some(poly.s), poly.su, poly.sv], u, &nc, &column, pt(v))
+            });
+            let w = quotient.map_or_else(
+                || Sampled::through(vec![pt(1.0)]),
+                |f| sampled(kv_u.degree(), &|u| f.q.weight(u, Collapse::At(f.v0))),
+            );
+            total = total + scale * series::integral(&g, &w)?;
+            if rise > 0.0 {
+                let most = most(ParamRange::new(p, q)?, sliver);
+                total = widen(total, certified_hi(scale) * rise * most);
+            }
+        }
+        Some(total)
     }
 
     fn crossing_cut(&self) -> CrossingCut {
@@ -2033,6 +2147,52 @@ fn flux_uu_of([s, su, sv, suu, suv, suuu, suuv]: [RVec3; 7]) -> Interval {
             &s,
             &rv_add(rv_add(cross(&suuu, &sv), twice), cross(&su, &suuv)),
         )
+}
+
+/// **The trim's straight chords read along themselves** ([`OuterRule::along`]),
+/// by edge: each the same at every round, so a call reads them once.
+struct Along {
+    read: Vec<Option<Interval>>,
+    /// The straight chords that carry a `du` and are left to the rounds.
+    left: usize,
+    /// What the reading cost, in pieces of the rule.
+    pieces: usize,
+}
+
+impl Along {
+    fn of_trim(
+        rule: &OuterRule<'_>,
+        knots: (&KnotVector, &KnotVector),
+        chords: &[TrimChord],
+    ) -> Self {
+        let mut out = Self {
+            read: Vec::with_capacity(chords.len()),
+            left: 0,
+            pieces: 0,
+        };
+        for c in chords {
+            let chord = (c.piece.is_none())
+                .then(|| Chord::between(vertex(c.a), vertex(c.b)))
+                .flatten();
+            let read = chord.as_ref().and_then(|chord| rule.along(knots, chord));
+            if let Some(chord) = &chord {
+                if read.is_none() {
+                    out.left += 1;
+                } else if !chord.stands_on(knots.1.domain().0) {
+                    // `3p_u` columns of `f` at a point a span, where a piece
+                    // reads one, one over its box of `f_uu`, and the slopes.
+                    out.pieces += knots.0.degree() * (chord.spans(knots.0).len() - 1);
+                }
+            }
+            out.read.push(read);
+        }
+        out
+    }
+
+    /// The reading of the straight chord that `c` is.
+    fn of(&self, c: &TrimCell) -> Option<Interval> {
+        self.read.get(c.edge).copied().flatten().filter(|_| c.iso)
+    }
 }
 
 /// What [`chord_polygon_flux`] answers.
@@ -2079,6 +2239,10 @@ struct ChordFlux {
 ///   the first-order bound `h·|ℓ − k|·sup|f|`; a piece too narrow to
 ///   locate its `u` span takes that bound from `v₀`.
 ///
+/// A straight chord that `along` holds a reading of takes that instead
+/// ([`OuterRule::along`]): the rounds' pieces are for the trim's images, and
+/// for the chords that no reading is of.
+///
 /// Nodes read through [`Collapse::AtSpan`], the piece's own midpoint
 /// pinning the cell, exactly as [`patch_flux_exact`](super::patch::patch_flux_exact) does.
 #[allow(clippy::too_many_arguments)]
@@ -2089,6 +2253,7 @@ fn chord_polygon_flux(
     cells: &[TrimCell],
     pieces: &dyn Fn(&TrimCell) -> usize,
     inner: &InnerRule<'_>,
+    along: &Along,
 ) -> ChordFlux {
     let refused = ChordFlux {
         flux: Interval::refused(),
@@ -2113,6 +2278,10 @@ fn chord_polygon_flux(
         // image does off that line is the envelope's and the vertices' to
         // pay ([`Polygon`]).
         if chord.stands_on(vbreaks[0]) {
+            continue;
+        }
+        if let Some(read) = along.of(c) {
+            total = total + chord.oriented(read);
             continue;
         }
         let Some(cut) = chord.cuts(&ubreaks, &vbreaks, pieces(c), rule.crossing_cut()) else {
@@ -2919,8 +3088,10 @@ impl Winding {
 /// `G_f`: its inner `v` rule exact, its outer `u` rule exact while
 /// `p_u + p_v ≤ 4` and the composite midpoint rule with its certified
 /// remainder past that (both [`chord_polygon_flux`]'s, by
-/// [`OuterRule`]), the round's lever cutting an iso
-/// chord into as many pieces as a `General` image has pieces. Both arms
+/// [`OuterRule`]). On the composite arms a chord on which a parameter stands
+/// still is read along itself, once ([`OuterRule::along`]), and the round's
+/// lever cuts any other straight one into as many pieces as a `General`
+/// image has. Both arms
 /// are one engine: the cells, lunes, pads, area and stop are shared,
 /// and the composite arm's remainders join the lunes as the width a
 /// later round removes. The envelope pad is the rectangle lane's,
@@ -3112,8 +3283,14 @@ fn trimmed_rounds<T: Decide>(
     // counted so). The area's reads are charged to the call's entry by
     // the cells they read ([`Run::charge_entry`], [`climb_area`]).
     let images = chords.iter().filter(|c| c.piece.is_some()).count();
-    let cost = |round: usize| rule.round_cost((p_u, p_v), images, chords.len() - images, round);
+    let along = Along::of_trim(&rule, (kv_u, kv_v), chords);
+    let straight = match rule {
+        OuterRule::Exact(..) => chords.len() - images,
+        OuterRule::Composite(_) | OuterRule::Rational(_) => along.left,
+    };
+    let cost = |round: usize| rule.round_cost((p_u, p_v), images, straight, round);
     let mut run = Run::enter(window, &cost);
+    run.charge_entry(rule.weight((p_u, p_v), 0).saturating_mul(along.pieces));
     let mut round = run.first();
     let mut pieces = IMAGE_INIT_PIECES << round;
     let vbreaks: Vec<f64> = kv_v.breakpoints().collect();
@@ -3163,6 +3340,7 @@ fn trimmed_rounds<T: Decide>(
                 nc: &wv,
                 pieces: rule.inner_pieces(round),
             },
+            &along,
         );
         // **Two of the terms below and one inside `chord_polygon_flux`
         // are not independently guarded, and saying so is cheaper than
@@ -4062,7 +4240,8 @@ mod tests {
     }
 
     /// The area pass's reads on a rational face's round-0 cells, at the
-    /// share and at the whole count, and round 0's own cost: what
+    /// share and at the whole count, and round 0's own cost, the straight
+    /// chords' reading in it: what
     /// [`trimmed_rounds`] reads and charges on entering, read here from
     /// the same cells.
     fn rational_area_reads(
@@ -4089,12 +4268,14 @@ mod tests {
             .1
         };
         let rule = OuterRule::Rational(Box::new(q.integrand()));
-        let isos = chords.iter().filter(|c| c.piece.is_none()).count();
-        let images = chords.len() - isos;
+        let images = chords.iter().filter(|c| c.piece.is_some()).count();
+        let along = Along::of_trim(&rule, (kv_u, kv_v), chords);
+        let degrees = (kv_u.degree(), kv_v.degree());
         (
             read(1.0),
             read(f64::INFINITY),
-            rule.round_cost((kv_u.degree(), kv_v.degree()), images, isos, 0),
+            rule.round_cost(degrees, images, along.left, 0)
+                + rule.weight(degrees, 0) * along.pieces,
         )
     }
 
@@ -8578,7 +8759,9 @@ mod tests {
     /// knot `½` and the band over it, on a polynomial chart past the exact
     /// rule's window and on rational ones whose weights are constant along
     /// `v` and are not, with the edge on the knot, and with its ends a float
-    /// to either side. Each round's flux holds the reference and is at most
+    /// to either side. The first two are read along the edge
+    /// ([`OuterRule::along`]) and end at their floor in one round, the last by
+    /// its rounds. Each round's flux holds the reference and is at most
     /// twice as wide as with the edge on the knot.
     ///
     /// *Breaks if* a piece whose `ℓ` lies in no one span is bounded to first
@@ -8603,6 +8786,9 @@ mod tests {
         let k = 0.5f64;
         let (under, over) = (k.next_down(), k.next_up());
         for (name, chart) in &charts {
+            // A face of straight edges read along themselves has nothing that
+            // a later round removes, and stops at its floor in the first.
+            let rounds = if *name == "(2,2) both ways" { 2 } else { 1 };
             let (ku, kvv, control) = net_of(chart);
             let net = patch(&ku, &kvv, &control, &chart.weights);
             for (side, v) in [("under", 0.0), ("over", 1.0)] {
@@ -8635,7 +8821,7 @@ mod tests {
                 let (truth, _) =
                     reference::region(chart, (0.1, 0.9), &|_| v.min(k), &|_| v.max(k), 16);
                 let on = read((k, k));
-                assert_eq!(on.len(), 2, "{name}, {side}");
+                assert_eq!(on.len(), rounds, "{name}, {side}");
                 for ends in [(under, over), (under, k)] {
                     for (r, (flux, on)) in read(ends).iter().zip(&on).enumerate() {
                         let label = format!("{name}, {side}, {ends:?}, round {r}");
