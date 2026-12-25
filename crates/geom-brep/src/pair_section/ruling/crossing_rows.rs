@@ -44,10 +44,9 @@ fn pair<T: Decide>(pair: Pair, p: T) -> (RuledCone<T>, Point3<T>, f64) {
     let h = Vec3::new(c1 * c2, c1 * s2, T::zero() - s1);
     let k = n.cross(h);
     let x = Point3::new(of(0.3) + p, of(-0.2), of(0.5) - p * of(2.0));
-    let ((sin, cos), (sin2, cos2)) = (
-        (of(0.6) + p * of(0.3)).sin_cos(),
-        (of(0.5) - p * of(0.2)).sin_cos(),
-    );
+    let (sin, cos) = (of(0.6) + p * of(0.3)).sin_cos();
+    let slope = geom::ConeSlope::fixture_half_angle(of(0.5) - p * of(0.2));
+    let (sin2, cos2) = slope.sin_cos();
     let (sw, cw) = (of(pair.between) + p * of(0.1 * pair.between)).sin_cos();
     let across = h * cw + k * sw;
     let axis = h * cos - n * sin;
@@ -70,10 +69,10 @@ fn pair<T: Decide>(pair: Pair, p: T) -> (RuledCone<T>, Point3<T>, f64) {
         Partner::Cone => Form {
             at: onto - across * (of(0.9) - p),
             d: across * cos2 - n * (side * sin2),
-            kappa: T::zero() - cos2.powi(2),
+            kappa: T::zero() - slope.squares().1,
             beta: T::one(),
             gamma: T::zero(),
-            kind: FormKind::Cone(cos2),
+            kind: FormKind::Cone(slope),
             slack: T::zero(),
         },
     };
@@ -192,7 +191,10 @@ fn misses(ruled: &RuledCone<f64>, q: Point3<f64>) -> (f64, f64) {
     let (up, out) = split(q - ruled.partner.at, ruled.partner.d);
     let partner = match ruled.partner.kind {
         FormKind::Cylinder(r) => out - r,
-        FormKind::Cone(cos) => out * cos - up * (1.0 - cos * cos).sqrt(),
+        FormKind::Cone(slope) => {
+            let (sin, cos) = slope.sin_cos();
+            out * cos - up * sin
+        }
         FormKind::Sphere(_) => panic!("no sphere is swept to a crossing"),
     };
     (own, partner)
