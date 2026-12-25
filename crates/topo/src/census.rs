@@ -1722,16 +1722,13 @@ impl Declared {
     fn read_seats<T: Decide>(&mut self, body: &Body<T>, geo: &Geo<T>, band: Band) {
         let seats: BTreeSet<FaceKey> = self.area.iter().map(|&(g, _)| g).collect();
         for g in seats {
-            let (Some(seat), Some(out)) = (
-                planar_face(geo, g),
-                crate::face_normal::face_outward_normal(body, g),
-            ) else {
+            let (Some(seat), Some(())) = (planar_face(geo, g), Some(())) else {
                 continue;
             };
             let behind = |v: &VertexKey| {
                 seat.boundary.contains(v)
                     || geo.vmap.get(v).is_some_and(|&p| {
-                        let front = Margin::of(geom::plane_offset(seat.origin, out.vec(), p));
+                        let front = Margin::of(geom::plane_offset(seat.origin, seat.normal, p));
                         matches!(
                             decide(CensusRead::PastASeat, front, band),
                             Ok(Sign::Zero | Sign::Negative)
