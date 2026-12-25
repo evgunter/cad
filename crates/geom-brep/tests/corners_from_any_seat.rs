@@ -469,26 +469,22 @@ fn an_edge_that_climbs_is_never_answered_on_its_other_side() {
         // Up a plane of its own, about the same tangent.
         let line = leaning(run.range(0.0, PI), run.range(0.02, 1.0), None, 0.3);
         for (a, b, unit) in [(&line, &circle, 1.0), (&circle, &line, -1.0)] {
-            match flat(a, b) {
-                Ok(EdgeSide::Clear(clear)) => {
-                    // The known point beside its foot, by a dense sample.
-                    let q = clear.known().point().point();
-                    let on_line =
-                        (q - Point3::origin()).cross(line.carrier.deriv(0.0)).norm() < 1e-9;
-                    let other = if on_line { &circle } else { &line };
-                    let m = 20_000;
-                    let at = |k: usize| other.params.1 * k as f64 / m as f64;
-                    let gap = |k: &usize| (other.carrier.eval(at(*k)) - q).norm();
-                    let k = (0..=m).min_by(|a, b| gap(a).total_cmp(&gap(b))).unwrap();
-                    let heading = other.carrier.deriv(at(k)).normalize();
-                    let beside = (q - other.carrier.eval(at(k))).dot(Vec3::unit_z().cross(heading));
-                    let left = if on_line { beside } else { -beside } * unit;
-                    let side = clear.side() == NonzeroSign::Positive;
-                    if left.abs() > 1e-6 && side != (left > 0.0) {
-                        wrong.push(format!("{side} but {left:e}: {line:?} {circle:?}"));
-                    }
+            if let Ok(EdgeSide::Clear(clear)) = flat(a, b) {
+                // The known point beside its foot, by a dense sample.
+                let q = clear.known().point().point();
+                let on_line = (q - Point3::origin()).cross(line.carrier.deriv(0.0)).norm() < 1e-9;
+                let other = if on_line { &circle } else { &line };
+                let m = 20_000;
+                let at = |k: usize| other.params.1 * k as f64 / m as f64;
+                let gap = |k: &usize| (other.carrier.eval(at(*k)) - q).norm();
+                let k = (0..=m).min_by(|a, b| gap(a).total_cmp(&gap(b))).unwrap();
+                let heading = other.carrier.deriv(at(k)).normalize();
+                let beside = (q - other.carrier.eval(at(k))).dot(Vec3::unit_z().cross(heading));
+                let left = if on_line { beside } else { -beside } * unit;
+                let side = clear.side() == NonzeroSign::Positive;
+                if left.abs() > 1e-6 && side != (left > 0.0) {
+                    wrong.push(format!("{side} but {left:e}: {line:?} {circle:?}"));
                 }
-                _ => {}
             }
         }
     }

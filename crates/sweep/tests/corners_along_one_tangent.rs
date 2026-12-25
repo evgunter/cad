@@ -29,6 +29,8 @@ fn hair() -> f64 {
 }
 
 type P = (f64, f64);
+/// A footprint as segments, each from its start.
+type Chain = Vec<(Point2<f64>, Segment<f64>)>;
 
 /// A corner at the origin swept counterclockwise from its first edge to
 /// its second: each edge's heading, its curvature (positive to its left)
@@ -75,7 +77,7 @@ fn angle(p: P) -> f64 {
 
 impl Corner {
     /// The footprint, as segments and as a fine polygon.
-    fn outline(&self) -> (Vec<(Point2<f64>, Segment<f64>)>, Vec<P>) {
+    fn outline(&self) -> (Chain, Vec<P>) {
         let [a, b] = self.edges;
         let (pa, pb) = (along(a, a.2), along(b, b.2));
         let arc = |e: (f64, f64, f64), sweep: f64| {
@@ -402,7 +404,7 @@ fn two_caps_that_part_between_arcs_do_not_interfere() {
     );
     for (a, b) in [(&above, &below), (&below, &above)] {
         let union = topo::union(a, b, tol()).unwrap();
-        let union = union.body().expect("two parts");
+        let union = union.body().unwrap();
         let found = topo::validate_pseudomanifold(&union.body, union.contacts(), tol());
         for finding in found.err().into_iter().flatten() {
             assert!(
