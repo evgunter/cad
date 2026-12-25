@@ -1,4 +1,5 @@
-//! **A cup with leaning walls and rounded corners shells at any size**:
+//! **A cup with leaning walls and four rounded corners shells from 60 mm
+//! to 60 m**:
 //! four drafted walls, their corners rounded, opened at the flat mouth.
 //! Each round ends on the floor in an arc of an ellipse, and each wall
 //! touches its rounds, so the corners the offset has to place are
@@ -10,40 +11,57 @@ use geom_core::{Point2, Point3, RigidMotion, Tol};
 use profile::SketchPlane;
 use sweep::blend::fillet_edges;
 use sweep::test_support::{finished, prism_on};
-use topo::{AtRestBody, EdgeKey, FaceKey};
+use topo::{AtRestBody, EdgeKey};
 
-/// A cup `long` long at the foot: `long / 1.5` wide and `long / 2` high,
-/// its walls leaning out by `draft` (in for a negative one), its corners
-/// rounded at `long / 15`, and its floor's edges with them where
-/// `floored`.
+use crate::shell_measured_common::{flat_top, shelled_volume, volume};
+
+/// A cup of drafted walls.
 #[derive(Clone, Copy, Debug)]
 struct Cup {
-    long: f64,
+    /// Half the foot, along `x` and `y`.
+    half: [f64; 2],
+    high: f64,
+    /// How far the walls lean out, in degrees; in, for a negative one.
     draft: f64,
+    /// The radius its corners are rounded at.
+    round: f64,
+    /// Whether its floor's edges are rounded with them.
     floored: bool,
 }
 
 impl Cup {
+    /// The cup `long` long at the foot: `long / 1.5` wide and `long / 2`
+    /// high, rounded at `long / 15`.
+    fn sized(long: f64, draft: f64, floored: bool) -> Self {
+        Self {
+            half: [long / 2.0, long / 3.0],
+            high: long / 2.0,
+            draft,
+            round: long / 15.0,
+            floored,
+        }
+    }
+
+    /// The cavity of this cup opened at its mouth, at a wall of `t`: the
+    /// cup whose walls and floor are moved in by `t`, stood on `z = 0`.
+    fn cavity(self, t: f64) -> Self {
+        let lean = self.lean();
+        let moved = t * lean - t * (1.0 + lean * lean).sqrt();
+        Self {
+            half: self.half.map(|foot| foot + moved),
+            high: self.high - t,
+            round: self.round - t,
+            ..self
+        }
+    }
+
     fn lean(self) -> f64 {
         self.draft.to_radians().tan()
     }
 
-    fn high(self) -> f64 {
-        self.long / 2.0
-    }
-
-    /// Half the foot, along `x` and `y`.
-    fn half(self) -> [f64; 2] {
-        [self.long / 2.0, self.long / 3.0]
-    }
-
-    fn round(self) -> f64 {
-        self.long / 15.0
-    }
-
     fn body(self, tol: Tol) -> AtRestBody<f64> {
-        let ([a, b], h, lean) = (self.half(), self.high(), self.lean());
-        let reach = 2.0 * self.long;
+        let ([a, b], h, lean) = (self.half, self.high, self.lean());
+        let reach = 4.0 * a;
         // Each slab's section, `half` wide at the foot, in a plane that
         // holds `z`, as (across, up).
         let section = |half: f64| {
@@ -83,68 +101,51 @@ impl Cup {
             })
             .collect();
         assert_eq!(corners.len(), if self.floored { 8 } else { 4 }, "{self:?}");
-        let round = fillet_edges(&sharp, &corners, self.round(), tol).expect("the corners round");
+        let round = fillet_edges(&sharp, &corners, self.round, tol).expect("the corners round");
         finished("the cup", topo::Body::clone(&round.body), tol)
     }
 
-    /// The volume of the solid cup whose walls are moved in by `t`, over
-    /// the heights `z0` to its top: the sharp frustum less what the four
-    /// rounds take, each a constant section along its leaning edge.
-    fn volume(self, t: f64, z0: f64) -> f64 {
-        let lean = self.lean();
-        let side = (1.0 + lean * lean).sqrt();
-        let half = |foot: f64, z: f64| foot + z * lean - t * side;
-        let area = |z: f64| 4.0 * half(self.half()[0], z) * half(self.half()[1], z);
-        let (h, z1) = (self.high() - z0, self.high());
-        // The two walls' outward normals are `(1, 0, -lean) / side` and
-        // `(0, 1, -lean) / side`.
-        let turn = (lean * lean / (side * side)).acos();
-        let taken = (self.round() - t).powi(2) * ((turn / 2.0).tan() - turn / 2.0);
+    /// The solid cup's volume, its floor sharp: the sharp frustum less what
+    /// the four rounds take, each a constant section along its leaning edge.
+    fn volume(self) -> f64 {
+        let (lean, h) = (self.lean(), self.high);
+        let area = |z: f64| {
+            self.half
+                .map(|foot| 2.0 * (foot + z * lean))
+                .iter()
+                .product::<f64>()
+        };
+        // The two walls' outward normals are `(1, 0, -lean)` and
+        // `(0, 1, -lean)`, over their length.
+        let turn = (lean * lean / (1.0 + lean * lean)).acos();
+        let taken = self.round.powi(2) * ((turn / 2.0).tan() - turn / 2.0);
         let along = (1.0 + 2.0 * lean * lean).sqrt();
-        h / 6.0 * (area(z0) + 4.0 * area(0.5 * (z0 + z1)) + area(z1)) - 4.0 * taken * along * h
+        h / 6.0 * (area(0.0) + 4.0 * area(0.5 * h) + area(h)) - 4.0 * taken * along * h
     }
-}
-
-/// The flat face at the cup's top.
-fn mouth(body: &topo::Body<f64>, high: f64) -> FaceKey {
-    body.faces()
-        .map(|(k, _)| k)
-        .find(|&f| {
-            matches!(body.face_surface(f), Ok(geom::Surface::Plane { frame, .. })
-                if (frame.origin().z - high).abs() < 1e-6 * high && frame.axis().z.abs() > 0.999)
-        })
-        .expect("the mouth is flat")
 }
 
 /// Whether the cup shells open at its mouth, at a wall of `t` rounds;
-/// where it does, valid at rest, meshing closed, and, with a sharp floor,
-/// at its closed form's volume.
+/// where it does, valid at rest, meshing closed, and of the volume between
+/// the cup and its cavity: each a closed form with a sharp floor, and with
+/// a rounded one the measure of the two built as solids, which no offset
+/// placed.
 fn shells(cup: Cup, t: f64) -> Result<(), String> {
     let tol = Tol::witness();
-    let t = t * cup.round();
+    let long = 2.0 * cup.half[0];
+    let t = t * cup.round;
     let body = cup.body(tol);
-    let shelled = topo::shell_open(
-        &body,
-        t,
-        &[mouth(&body, cup.high())],
-        tol,
-        geom_core::WorkAllowance::ONE,
-    )
-    .map_err(|e| e.to_string())?
-    .body;
-    topo::validate_geometric(&shelled, tol).map_err(|e| format!("{e:?}"))?;
-    let mesh = mesh::tessellate(&shelled, 1e-3 * cup.long, tol).map_err(|e| format!("{e:?}"))?;
-    mesh::validate::check_mesh(&mesh).map_err(|e| format!("mesh: {e:?}"))?;
-    if cup.floored {
-        return Ok(());
-    }
-    let props = topo::mass_properties(&shelled, tol, topo::test_support::pinned_resolution(tol))
-        .map_err(|e| format!("{e:?}"))?
-        .enclosure;
-    let want = cup.volume(0.0, 0.0) - cup.volume(t, t);
-    let off = (props.volume - want).abs();
-    if off > 1e-12 * cup.long.powi(3) + props.volume_pad {
-        return Err(format!("volume {}, want {want}", props.volume));
+    let (got, mut pad) =
+        shelled_volume(&body, (t, &[flat_top(&body, cup.high)]), 1e-3 * long, tol)?;
+    let cavity = cup.cavity(t);
+    let want = if cup.floored {
+        let (outer, inner) = (volume(&body, tol)?, volume(&cavity.body(tol), tol)?);
+        pad += outer.1 + inner.1;
+        outer.0 - inner.0
+    } else {
+        cup.volume() - cavity.volume()
+    };
+    if (got - want).abs() > 1e-12 * long.powi(3) + pad {
+        return Err(format!("volume {got} (pad {pad}), want {want}"));
     }
     Ok(())
 }
@@ -161,7 +162,7 @@ fn all_shell(cups: impl IntoIterator<Item = Cup>) {
     }
     assert!(
         refused.is_empty(),
-        "{} refuse:\n{}",
+        "{} fail:\n{}",
         refused.len(),
         refused.join("\n")
     );
@@ -169,25 +170,15 @@ fn all_shell(cups: impl IntoIterator<Item = Cup>) {
 
 #[test]
 fn a_drafted_cup_with_rounded_corners_shells_at_every_size() {
-    let floored = false;
     for long in [0.06, 0.6, 2.0, 20.0, 60.0] {
-        all_shell([2.0, -5.0, 15.0].map(|draft| Cup {
-            long,
-            draft,
-            floored,
-        }));
+        all_shell([2.0, -5.0, 15.0].map(|draft| Cup::sized(long, draft, false)));
     }
 }
 
 /// With its floor's edges rounded too, each corner of the floor is a ball.
 #[test]
 fn a_drafted_cup_with_a_rounded_floor_shells_at_every_size() {
-    let floored = true;
     for long in [0.06, 2.0, 60.0] {
-        all_shell([-5.0, 15.0].map(|draft| Cup {
-            long,
-            draft,
-            floored,
-        }));
+        all_shell([-5.0, 15.0].map(|draft| Cup::sized(long, draft, true)));
     }
 }

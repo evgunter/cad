@@ -78,12 +78,19 @@ and so do the prisms, at 1e-9, at 1e-6 and at the least tolerance, 1.37e-12.
 Rows: `shell_drafted_cup`, `shell_part_rounded_prism`, and
 `offset_derive::graze_reach`.
 
-A dip through the surface that is no deeper than the tolerance now reads as a
-touch, where the Newton gave one of its two roots, up to `√(2·r·ε)` away
-(9 µm at a radius of 40 mm). No body in the suites has one.
+A dip through the surface that is no deeper than the tolerance ε now reads as a
+touch, where the Newton gave one of its two roots. How far those stand from the
+middle of the dip goes by the dip's own radius along the edge, `√(2·R·ε)`, and
+not the part's: for a line at an angle `a` to a cylinder's axis `R` is
+`r / sin² a`, without bound as the line comes to lie along the wall. A miss by no
+more than ε reads as a touch too. No body in the suites has either.
+
+`pose` does not name every touch. The one that a part is known to need has its
+own row, `an-ellipse-that-touches-a-round-it-ends-on-is-read-as-a-crossing`.
 
 ## Done when
 
 A carrier that touches a surface is read as touching it at every tolerance
-the kernel takes, and the 24 build at 1e-12. A step that no longer shrinks
+the kernel takes, where `pose` has a closed form for the pair, and the 24
+prisms and the table's cups build at 1.37e-12. A step that no longer shrinks
 faster than by half is the sign of a double root that the Newton could read.

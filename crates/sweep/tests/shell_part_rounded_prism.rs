@@ -11,7 +11,9 @@ use core::f64::consts::FRAC_PI_2;
 use geom_core::{Point2, Tol};
 use sweep::blend::fillet_edges;
 use sweep::test_support::{finished, prism_at};
-use topo::{EdgeKey, FaceKey};
+use topo::EdgeKey;
+
+use crate::shell_measured_common::{flat_top, shelled_volume};
 
 const HIGH: f64 = 0.03;
 const ROUND: f64 = 0.004;
@@ -88,35 +90,17 @@ fn shells(name: &str, foot: &[[f64; 2]], rounds: usize) {
     let round = fillet_edges(&sharp, &edges, ROUND, tol)
         .unwrap_or_else(|e| panic!("{name}, {rounds} rounds: {e}"));
     let body = finished(name, topo::Body::clone(&round.body), tol);
-    let top: FaceKey = body
-        .faces()
-        .map(|(k, _)| k)
-        .find(|&f| {
-            matches!(body.face_surface(f), Ok(geom::Surface::Plane { frame, .. })
-                if (frame.origin().z - HIGH).abs() < 1e-9 && frame.axis().z.abs() > 0.999)
-        })
-        .expect("the top is flat");
+    let top = flat_top(&body, HIGH);
     for t in [0.0005, 0.002, 0.0035] {
         for (open, high) in [(vec![], HIGH - 2.0 * t), (vec![top], HIGH - t)] {
             let label = format!("{name}, {rounds} rounds, {t} m, {} open", open.len());
-            let out = topo::shell_open(&body, t, &open, tol, geom_core::WorkAllowance::ONE)
-                .unwrap_or_else(|e| panic!("{label}: {e}"))
-                .body;
-            assert_eq!(topo::validate_geometric(&out, tol), Ok(()), "{label}");
-            let mesh =
-                mesh::tessellate(&out, 1e-4, tol).unwrap_or_else(|e| panic!("{label}: {e:?}"));
-            assert_eq!(mesh::validate::check_mesh(&mesh), Ok(()), "{label}");
-            let props =
-                topo::mass_properties(&out, tol, topo::test_support::pinned_resolution(tol))
-                    .unwrap_or_else(|e| panic!("{label}: {e:?}"))
-                    .enclosure;
+            let (got, pad) = shelled_volume(&body, (t, &open), 1e-4, tol)
+                .unwrap_or_else(|e| panic!("{label}: {e}"));
             let want =
                 volume(foot, rounds, 0.0, HIGH, ROUND) - volume(foot, rounds, t, high, ROUND - t);
             assert!(
-                (props.volume - want).abs() <= 1e-15 + props.volume_pad,
-                "{label}: volume {} (pad {}), want {want}",
-                props.volume,
-                props.volume_pad,
+                (got - want).abs() <= 1e-15 + pad,
+                "{label}: volume {got} (pad {pad}), want {want}"
             );
         }
     }
