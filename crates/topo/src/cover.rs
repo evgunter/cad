@@ -1172,15 +1172,22 @@ pub(crate) fn face_range_along<T: geom_brep::ScalarLanes>(
     Ok(face_cover(body, face, band)?.range_along(at, axis))
 }
 
-/// **How far `face` reaches from `at` either way along `axis`**:
-/// `(below, above)`, the farthest `−(x − at)·axis` and `(x − at)·axis`
-/// over the face ([`face_range_along`]), each at least zero, `at` being a
-/// point the reading is consumed from. They lever a tilt of `axis` read
-/// at `at`'s foot on it.
+/// **How far the region `cover` holds reaches from `at` either way along
+/// `axis`**: `(below, above)`, the farthest `−(x − at)·axis` and
+/// `(x − at)·axis` over it ([`Cover::range_along`]), each at least zero, `at`
+/// being a point the reading is consumed from. They lever a tilt of `axis`
+/// read at `at`'s foot on it.
+pub(crate) fn axial_range<T: Real>(cover: &Cover<T>, at: Point3<T>, axis: Vec3<T>) -> (T, T) {
+    let (lo, hi) = cover.range_along(at, axis);
+    ((T::zero() - lo).max(T::zero()), hi.max(T::zero()))
+}
+
+/// [`axial_range`] of `face`'s cover.
 ///
 /// # Errors
 ///
 /// [`FaceUncovered`], as [`face_cover`].
+#[cfg(test)]
 pub(crate) fn face_axial_range<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
@@ -1188,8 +1195,7 @@ pub(crate) fn face_axial_range<T: geom_brep::ScalarLanes>(
     axis: Vec3<T>,
     band: Band,
 ) -> Result<(T, T), FaceUncovered> {
-    let (lo, hi) = face_range_along(body, face, at, axis, band)?;
-    Ok(((T::zero() - lo).max(T::zero()), hi.max(T::zero())))
+    Ok(axial_range(&face_cover(body, face, band)?, at, axis))
 }
 
 /// **A face as the plane×cone arm's reach** ([`geom_brep::Reach::Face`]),
@@ -1210,12 +1216,12 @@ pub(crate) fn cone_face_reach<T: geom_brep::ScalarLanes>(
 ) -> Result<geom_brep::Reach<T>, FaceUncovered> {
     let cover = face_cover(body, face, band)?;
     let ball = geom_brep::ExtentBall::of_cover_from(Some(&cover), at);
-    Ok(cone_reach(&cover, at, (cone, within), ball.lever()))
+    Ok(cone_region_reach(&cover, at, (cone, within), ball.lever()))
 }
 
 /// [`cone_face_reach`] of the region `cover` holds, at the caller's `lever`:
 /// a read of the region from `at`, or of several faces' hull.
-pub(crate) fn cone_reach<T: Real>(
+pub(crate) fn cone_region_reach<T: Real>(
     cover: &Cover<T>,
     at: Point3<T>,
     (cone, within): (&Surface<T>, Option<&Cover<T>>),

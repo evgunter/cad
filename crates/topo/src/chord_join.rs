@@ -1262,7 +1262,7 @@ pub(crate) fn corrupt_face(face: FaceKey) -> JoinError {
 /// Where the section table reads a wall's pose, and how far `face`
 /// reaches from there, measured from the base vertex `at`'s point off
 /// the face's cover: on a cone the [`geom_brep::Reach::Face`] the cone
-/// lane reads ([`crate::cover::cone_reach`]), on a cylinder the
+/// lane reads ([`crate::cover::cone_region_reach`]), on a cylinder the
 /// [`WallReach`] the plane×cylinder arm reads, on a torus its farthest
 /// distance. A sphere's lane reads none. `within` is a second face's
 /// cover the consumed region also lies in: the partner wall face's,
@@ -1314,10 +1314,7 @@ fn reach_over<T: Decide>(
             let axis = frame.axis_unit();
             let (cover, across) = read()?;
             let (below, above) = match arm {
-                Arm::Face => {
-                    let (lo, hi) = cover.range_along(p, axis.get());
-                    ((T::zero() - lo).max(T::zero()), hi.max(T::zero()))
-                }
+                Arm::Face => crate::cover::axial_range(&cover, p, axis.get()),
                 Arm::Wall => (across.length(), across.length()),
             };
             SectionReach::Cylinder(WallReach {
@@ -1330,7 +1327,13 @@ fn reach_over<T: Decide>(
         }
         geom::Surface::Cone { .. } => {
             let (cover, across) = read()?;
-            SectionReach::Cone(crate::cover::cone_reach(&cover, p, (wall, within), across))
+            // cover-reader: two-sided — the section table's plane-cone arm reads the region's axial range and reach as the pose's lever, read on either sign: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner, a shorter one reads a decided tilt in band
+            SectionReach::Cone(crate::cover::cone_region_reach(
+                &cover,
+                p,
+                (wall, within),
+                across,
+            ))
         }
         _ => SectionReach::Unmeasured,
     })
