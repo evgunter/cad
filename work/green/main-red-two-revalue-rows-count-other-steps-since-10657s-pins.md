@@ -30,8 +30,7 @@ The other two ε rows were not run.
   at `02968f610bd` (01:29Z) when it did. So the move is by a merge between
   `02968f610bd` and `ffc5ed4fc12`, or by two of them together. About forty touch
   `crates/`. The 10 of `cut_cylinder` is older (`a04d913923a`), and PR 10657
-  kept it. **Not bisected**, and that PR's own run of the two rows was not
-  looked for.
+  kept it. Bisected below.
 
 **To settle it.** Find the merge, and compare the steps on its two sides: the
 rows print totals, and a step more unread is where a laundering would show
@@ -42,3 +41,17 @@ choice asked for there is asked here too: whether an exact count that moves
 with merges that touch neither document is the right pin.
 
 `RUST_MIN_STACK=8388608 cargo nextest run --profile ci -p editor-core --ignore-default-filter -E 'test(=revalue_corpus::revalue_boss_union_apart_to_its_parting) + test(=revalue_corpus::revalue_cut_cylinder)'`
+
+## Bisected (2026-12-25): PR 10902
+
+Both rows pass on every merge tried up to `bdf3800aa91` (PR 10857), PR 10657's
+own among them, and both fail, on the readings above, at `ffa9908e8bf`: PR
+10902, SECT's ("A path past a curved face's edges crosses only those it is not
+shown clear of"). It changes which edges a region walk crosses, so other steps
+in these two counts are to be expected. Whether a step went unread that should
+be read is what the pins ask, and it is not looked into. One ε, the default.
+
+The row is SECT's to settle: compare the steps on the two sides of the merge,
+then set the pins with that sentence. The other two `revalue` rows that
+`main-red-three-tilted-cut-rows-and-two-revalue-rows-moved-on-12-24` names were
+pinned again since, and this is the later move of one of them.
