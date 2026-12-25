@@ -79,8 +79,8 @@
 //! undecided where the nearest and the farthest do not agree.
 //!
 //! A line's and a circle's foot is the nearest point ([`Foot::nearest`]) and
-//! has no other candidate, so at a point scalar its gap is one number. There
-//! the point is decided on the exact distance too, over a box where the gap
+//! has no other candidate, so at a point scalar its gap is one number. On
+//! these two kinds the exact distance is read too, over a box where the gap
 //! is undecided and its enclosure reaches the zero
 //! ([`geom_core::Indeterminate::encloses_a_zero`]): the two are one number at
 //! every member, and either can be the one that is shown zero (a circle's
