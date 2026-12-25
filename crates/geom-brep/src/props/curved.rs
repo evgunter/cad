@@ -1942,7 +1942,7 @@ fn unanimous_rim_side<T: Decide, L: RimLevel<T>>(
     // kept, and refuses only where no other rim decides; a degenerate
     // face stops the read.
     // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
-    let climbed = climb_agreeing(
+    let climbed = climb_agreeing::<T, _, _, _>(
         &b.rims,
         |rim| match rim_side(rim, lo, hi, b.arms, band) {
             Ok(s) => Rung::Answers(Ok(s)),

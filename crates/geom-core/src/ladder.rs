@@ -882,14 +882,16 @@ impl<E> Held<E> {
         answer
     }
 
-    /// Whether every reading that a kept rung left undecided is in band at
-    /// every member ([`climb_agreeing`]).
-    fn in_band_throughout(&self) -> bool {
-        self.runs
-            .iter()
-            .filter(|(_, kept)| *kept)
-            .flat_map(|(run, _)| &run.recorded().escalations)
-            .all(|left| left.source.in_band())
+    /// Whether every member of a box leaves every kept rung undecided too
+    /// ([`climb_agreeing`]): each reading a rung left undecided is in band
+    /// throughout, and at a scalar that encloses, a rung kept on no margin
+    /// shows no such thing.
+    fn undecided_throughout<T: Decide>(&self) -> bool {
+        let point = matches!(T::WITNESS, crate::real::Witness::Inexact);
+        self.runs.iter().filter(|(_, kept)| *kept).all(|(run, _)| {
+            let left = &run.recorded().escalations;
+            left.iter().all(|left| left.source.in_band()) && (point || !left.is_empty())
+        })
     }
 
     /// Splices every held run in rung order, a kept one superseded where
@@ -939,8 +941,9 @@ pub struct Disagree<A> {
 /// that member. So the ladder is undecided there, every run live, and the
 /// box is split. A point's margin is in band throughout, and nothing turns
 /// on the box there but a poisoned margin, which refuses. A rung kept on no
-/// margin (a limit, a reading that did not settle) shows nothing either way
-/// and is answered past.
+/// margin (a limit, a reading that did not settle) shows nothing of the
+/// members, so over an enclosing scalar `T` it leaves the ladder undecided
+/// too, and at a point it is answered past.
 ///
 /// # Errors
 ///
@@ -950,7 +953,7 @@ pub struct Disagree<A> {
 /// which map it to `ClassificationInvariant`), or a valid answer of its
 /// own where two answers differing is the answer (a mixed departure).
 #[cfg_attr(any_first_mutant, track_caller)]
-pub fn climb_agreeing<I, A, E>(
+pub fn climb_agreeing<T: Decide, I, A, E>(
     rungs: impl IntoIterator<Item = I>,
     mut read: impl FnMut(I) -> Rung<A, E>,
     agree: impl Fn(&A, &A) -> bool,
@@ -993,7 +996,7 @@ pub fn climb_agreeing<I, A, E>(
     }
     Ok(match first {
         Some((at, answer)) => {
-            let past = held.in_band_throughout();
+            let past = held.undecided_throughout::<T>();
             match held.splice_all(past).refusal() {
                 Some(open) if !past => Climb::Undecided(open),
                 _ => Climb::Answered { at, answer },
@@ -1859,7 +1862,8 @@ mod tests {
     /// **An agreeing ladder answers past a rung that every member leaves
     /// undecided, and past no other** ([`super::climb_agreeing`]): beside one
     /// reading on the line, a second in band throughout, one in band at some
-    /// members and past it at others, and one that is no number.
+    /// members and past it at others, one kept on no margin, and one that is
+    /// no number.
     #[test]
     fn an_agreeing_ladder_answers_past_a_rung_in_band_throughout() {
         use super::climb_agreeing;
@@ -1867,7 +1871,7 @@ mod tests {
         type Read = Result<Climb<crate::Sign, crate::Escalation<LadderAsked>>, ()>;
         fn read<T: Decide>(second: T) -> (Read, usize) {
             let (got, _, left) = recorded(|| {
-                climb_agreeing(
+                climb_agreeing::<T, _, _, _>(
                     [(LadderAsked::A, T::zero()), (LadderAsked::B, second)],
                     |(name, at)| Rung::asked(name, crate::Margin::of(at), band(), |d| Some(d.sign)),
                     |a, b| a == b,
@@ -1884,6 +1888,13 @@ mod tests {
         let split = boxed(5e-9, 2e-8);
         assert!(matches!(split, (Ok(Climb::Undecided(_)), 1)), "{split:?}");
         assert!(read(2e-8).0.is_err(), "a member of it disagrees");
+        // Kept on no margin: passed at a point, open over a box.
+        fn limit<T: Decide>() -> Climb<u8, &'static str> {
+            let rungs = [Rung::Blocked("limit"), Rung::Answers(1)];
+            climb_agreeing::<T, _, _, _>(rungs, |rung| rung, |a, b| a == b).unwrap()
+        }
+        assert!(matches!(limit::<f64>(), Climb::Answered { answer: 1, .. }));
+        assert_eq!(limit::<Interval>(), Climb::Undecided("limit"));
         let none = read(f64::NAN);
         assert!(matches!(none, (Ok(Climb::Undecided(_)), 1)), "{none:?}");
     }
@@ -1897,7 +1908,7 @@ mod tests {
         use super::{Disagree, climb_agreeing};
         let rung = |r: Rung<&'static str, &'static str>| r;
         assert_eq!(
-            climb_agreeing(
+            climb_agreeing::<f64, _, _, _>(
                 [
                     Rung::InBand("kept"),
                     Rung::Answers("in"),
@@ -1914,7 +1925,7 @@ mod tests {
             "answers that agree give that answer"
         );
         assert_eq!(
-            climb_agreeing(
+            climb_agreeing::<f64, _, _, _>(
                 [
                     Rung::Answers("in"),
                     Rung::InBand("kept"),
@@ -1930,7 +1941,7 @@ mod tests {
             "two answers that differ disagree"
         );
         assert_eq!(
-            climb_agreeing(
+            climb_agreeing::<f64, _, _, _>(
                 [
                     Rung::Answers("in"),
                     Rung::Aborts("corrupt"),
@@ -1946,7 +1957,7 @@ mod tests {
             "an abort stops the reading"
         );
         assert_eq!(
-            climb_agreeing(
+            climb_agreeing::<f64, _, _, _>(
                 [
                     Rung::InBand("in band"),
                     Rung::Blocked("limit"),
@@ -1959,7 +1970,7 @@ mod tests {
             "with no answer, the kept readings rank"
         );
         let (got, verdicts, escalations) = recorded(|| {
-            climb_agreeing(
+            climb_agreeing::<f64, _, _, _>(
                 [
                     (LadderAsked::A, 5e-9),
                     (LadderAsked::B, 0.0),

@@ -1296,7 +1296,7 @@ pub(super) fn tangent_lump<T: Decide>(
     // one side ([`climb_agreeing`]); an in-band bound is kept, refusing
     // only where neither shows one.
     // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
-    let climbed = climb_agreeing(
+    let climbed = climb_agreeing::<T, _, _, _>(
         bounds,
         |(dir, reach)| match tangent_relative_side(
             sector_surface,

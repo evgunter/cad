@@ -415,7 +415,7 @@ pub(crate) fn ladder_agreeing<T: geom_brep::ScalarLanes, S, E: From<LadderRefusa
     }
     for rung in by_rung {
         // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
-        let climbed = geom_core::ladder::climb_agreeing(
+        let climbed = geom_core::ladder::climb_agreeing::<T, _, _, _>(
             rung,
             |cell| witness_rung(witness(cell), &mut probe, (&mut 0, &mut 0)),
             |a, b| match (a, b) {
