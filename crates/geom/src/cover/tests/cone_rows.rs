@@ -1,9 +1,11 @@
 //! **A cone's surface and a piece beside a meridian line, in closed form.**
-use super::super::{Around, Cover, CoverSpan, MeridianLine, ParamWindow};
-use super::{TAU, unit_at};
+use super::super::{Around, Cover, CoverSpan, MeridianLine, ParamWindow, Rulings};
+use super::{TAU, across, ipt, iv, ivec, point, unit, unit_at};
 use crate::{ConeSlope, Conic as _, Ellipse, Frame, Line};
 use core::f64::consts::PI;
-use geom_core::{Point3, Vec3};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, Point3, Real as _, Vec3};
+use test_utils::fuzz;
 
 /// The line of slope `slope` about the `z` axis.
 fn line(slope: f64) -> Around<f64> {
@@ -237,5 +239,69 @@ fn a_cone_cut_askew_runs_from_its_rims_least_radius() {
                 }
             }
         }
+    }
+}
+
+/// **A steep cone's rim reads no farther off the axis than it comes**, to a
+/// rounding of its own size, against its points as enclosed at `Interval`:
+/// rims cut askew of cones of slope 1e2 to 1e9, wherever the cone stands and
+/// points, held at their centre or at their lowest point.
+///
+/// *Breaks if* the rim's height is multiplied by the slope with its rounding
+/// uncharged.
+#[test]
+fn a_steep_cones_rim_reads_no_farther_off_the_axis_than_it_comes() {
+    let mut r = fuzz::start("cover::cone_rows::steep_rim");
+    let size = |x: f64| geom_core::Size::new(x).unwrap();
+    for case in 0..fuzz::scaled(400) {
+        let slope = 10f64.powf(r.range(2.0, 9.0));
+        let away = [1e-3, 1.0, 10.0][case % 3];
+        let axis = unit(&mut r);
+        let u = across(axis, &mut r);
+        let frame = Frame::new(point(&mut r, away), axis, u);
+        // The rim leans `e` of the way to the rulings, its least radius `r0`.
+        let (e, r0) = (r.range(0.0, 0.8), r.range(0.1, 1.0));
+        let lean = e / slope;
+        let n = (1.0 + lean * lean).sqrt();
+        let (x1, x2) = (r0 * (1.0 + e) / (1.0 - e), -r0);
+        let xc = 0.5 * (x1 + x2);
+        let centre = frame.origin() + u * xc + axis * (lean * xc + r0 * (1.0 + e) / slope);
+        let toward = u * (-1.0 / n) - axis * (lean / n);
+        let normal = u * (-lean / n) + axis * (1.0 / n);
+        let (a, b) = (0.5 * (x1 - x2) * n, r0 * ((1.0 + e) / (1.0 - e)).sqrt());
+        let rim = if r.unit() < 0.5 {
+            Ellipse::new(Frame::new(centre, normal, toward), size(a), size(b))
+        } else {
+            Ellipse::anchored(centre + toward * a, normal, toward, size(a), size(b))
+        };
+        let rulings = Rulings::of(&frame, ConeSlope::fixture(slope));
+        let line = rulings.axis;
+        let heights = rim
+            .cover_over(CoverSpan::Whole)
+            .unwrap()
+            .range_along(line.origin, line.dir.get());
+        let near = rulings.least_off(&rim.position(), CoverSpan::Whole, heights);
+        let lifted = match crate::Curve3::Ellipse(rim)
+            .fixture_at(geom_core::lift::Stated(Interval::from_f64))
+        {
+            crate::Curve3::Ellipse(rim) => rim,
+            _ => unreachable!(),
+        };
+        let d = ivec(line.dir.get());
+        // The end the rim is held toward, its lowest, is the nearest.
+        let least = (0..=16)
+            .map(|i| {
+                let p = lifted.point_at(iv(TAU * f64::from(i) / 16.0));
+                ((p - ipt(line.origin)).cross(d).norm() / d.norm()).hi()
+            })
+            .fold(f64::INFINITY, f64::min);
+        // The least of the squares is rounded at the rim's and the
+        // apex's size.
+        assert!(
+            near - least <= 4e-15 * (1.0 + away + a),
+            "case {case}, slope {slope:e}: {near} past {least} by {:e}; {}",
+            near - least,
+            fuzz::replay()
+        );
     }
 }

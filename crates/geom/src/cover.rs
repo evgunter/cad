@@ -398,21 +398,25 @@ impl<T: Real> Rulings<T> {
     /// the arc's range along the axis.
     ///
     /// `ρ² = (k·h)² + E` for any `k`, where `E = ρ² − (k·h)²` is a polynomial
-    /// along the conic ([`crate::ConicPoly`]). `|h|` is at least the heights' least,
-    /// and `E` at least its own least over the arc, which is zero to
+    /// along the conic ([`crate::ConicPoly`]). `|h|` is at least the heights'
+    /// least, and `E` at least its own least over the arc, which is zero to
     /// rounding on a conic of the cone of slope `k`. So the bound holds
     /// wherever the arc lies, and it only loosens as the arc leaves the
-    /// cone.
+    /// cone. The height is charged its own rounding, a short chain's of its
+    /// terms ([`crate::ConicPoly::terms`]), since a steep `k` multiplies it.
     fn least_off(&self, at: &Position<T>, span: CoverSpan<T>, (low, high): (T, T)) -> T {
         let (Line { origin, dir }, k) = (self.axis, self.slope.0);
+        let along = at.height(origin, dir.get());
         let excess = at
             .squared_distance(origin, Some(dir))
-            .difference(&at.height(origin, dir.get()).square().scaled(k.powi(2)));
+            .difference(&along.square().scaled(k.powi(2)));
         let least = excess
             .range_over(span.ends())
             .0
             .max(excess.range_over_turn().0);
-        let height = low.max(-high).max(T::zero());
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
+        let charge = geom_core::rounding_charge(along.terms());
+        let height = (low.max(-high) - charge).max(T::zero());
         ((k * height).powi(2) + least).max(T::zero()).sqrt()
     }
 
