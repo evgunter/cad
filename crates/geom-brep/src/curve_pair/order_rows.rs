@@ -1613,3 +1613,78 @@ fn two_orders_that_part_on_a_run_do_not_agree() {
         assert!(agree(what, (a, b), &got, &back, band()).is_some(), "{what}");
     }
 }
+
+/// **Two conics' crossings are listed in one order, whichever is read
+/// across the other's plane** (ledger row F33): the one toward
+/// `n_a × n_b` along the planes' common line first.
+///
+/// Each conic is an ellipse through two points `±h` of that line, its
+/// centre a drawn way off it in its own plane, so the pair meets at both
+/// whatever the offsets are and the offsets alone say which is the
+/// steeper. Drawn on both sides of that tie, planes, normals' ways round
+/// and frame alike. Red where the second conic's reading keeps its own
+/// order: its draws list the two the other way round.
+#[test]
+fn two_conics_crossings_come_in_one_order_on_either_side_of_the_tie() {
+    let mut rng = fuzz::start("curve_pair conic-conic order across the tie");
+    let mut sides = [0usize; 2];
+    for k in 0..fuzz::scaled(200) {
+        let draw = |rng: &mut fuzz::Rng| {
+            Vec3::new(
+                rng.range(-1.0, 1.0),
+                rng.range(-1.0, 1.0),
+                rng.range(-1.0, 1.0),
+            )
+        };
+        let (m, along) = (
+            Point3::origin() + draw(&mut rng) * 3.0,
+            draw(&mut rng).normalize(),
+        );
+        let h = rng.range(0.3, 2.0);
+        let first = turned(u_for(along), along, rng.range(0.0, TAU));
+        let conic = |rng: &mut fuzz::Rng, off: Vec3<f64>| {
+            // Across the line `b`, along it as long as the two points ask.
+            let b = h * rng.range(1.0, 2.0);
+            let d = b * rng.range(0.0, 0.7);
+            let a = h / (1.0 - (d / b).powi(2)).sqrt();
+            let n = along.cross(off) * if rng.unit() < 0.5 { -1.0 } else { 1.0 };
+            let c = Curve3::Ellipse(geom::Ellipse::new(
+                geom::Frame::new(m + off * d, n, off),
+                geom_core::Size::fixture(b),
+                geom_core::Size::fixture(a),
+            ));
+            // The gap of the span is the far side of the centre.
+            ((c, (0.1, TAU - 0.1)), n, 1.0 - (d / b).powi(2))
+        };
+        let second = turned(first, along, rng.range(0.3, PI - 0.3));
+        let ((a, sa), na, flat_a) = conic(&mut rng, first);
+        let ((b, sb), nb, flat_b) = conic(&mut rng, second);
+        // The steepness of each over the other's plane, but for the size
+        // it is taken over.
+        let over = |flat: f64, c: &Curve3<f64>| {
+            let (p, q) = c.conic().unwrap().semi_axes();
+            flat * (q.min(p) / p.max(q)).powi(2).max(0.0)
+        };
+        sides[usize::from(over(flat_b, &b) > over(flat_a, &a))] += 1;
+        let met = read((&a, sa), (&b, sb), band())
+            .unwrap_or_else(|e| panic!("draw {k} ({}): refused {e:?}", fuzz::replay()));
+        let way = na.cross(nb).normalize();
+        let want = [m + way * h, m - way * h];
+        assert_eq!(
+            met.points.len(),
+            2,
+            "draw {k} ({}): {met:?}",
+            fuzz::replay()
+        );
+        for (got, want) in met.points.iter().zip(want) {
+            let miss = got.point.distance(want);
+            assert!(
+                miss < 1e-12,
+                "draw {k} ({}): {:?} where {want:?} is listed, {miss:e} off",
+                fuzz::replay(),
+                got.point
+            );
+        }
+    }
+    println!("which is the steeper, by draw: {sides:?}");
+}

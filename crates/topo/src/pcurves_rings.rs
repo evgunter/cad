@@ -724,6 +724,13 @@ impl<T: Decide> ChainPiece<T::Value> for Piece<'_, T> {
             }
         }
     }
+
+    /// An image's ends as it reads them, and not its box over a span of no
+    /// length, which can be the whole row's ([`geom_brep::Pcurve::chart_box`]).
+    fn tips(&self) -> [Self; 2] {
+        let (a, b) = self.nodes();
+        [Piece::Segment(a, a), Piece::Segment(b, b)]
+    }
 }
 
 /// A box's outer ends, `[u, v]`: it holds the box at every member. `None`
