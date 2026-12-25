@@ -73,7 +73,7 @@
 //! and is walked on a cone too ([`Walk::read_run`]).
 
 use geom_core::interval::certified_hi;
-use geom_core::{Band, Bounds, Decide, Margin, Point3, Sign, SupSpeed};
+use geom_core::{Band, Bounds, Decide, Indeterminate, Margin, Point3, Sign, SupSpeed};
 
 use super::BooleanError;
 use super::face_reading::{
@@ -463,10 +463,13 @@ impl<'a, T: geom_brep::ScalarLanes + Bounds> Walk<'a, T> {
 /// Whether a lower bound `gap` on a distance from a ball's centre
 /// definitely exceeds its `radius`.
 pub(super) fn gap_clears<T: Decide>(gap: T, radius: T, band: Band) -> bool {
-    matches!(
-        decide(CarrierTouchRead::EdgeClear, Margin::of(gap - radius), band),
-        Ok(Sign::Positive)
-    )
+    gap_reads(gap, radius, band) == Ok(Sign::Positive)
+}
+
+/// How a distance `gap` from a ball's centre reads against its `radius`.
+pub(super) fn gap_reads<T: Decide>(gap: T, radius: T, band: Band) -> Result<Sign, Indeterminate> {
+    decide(CarrierTouchRead::EdgeClear, Margin::of(gap - radius), band)
+        .map_err(geom_core::decision::Escalation::erased)
 }
 
 /// **Whether `edge` of `y` stays definitely farther than `radius` from

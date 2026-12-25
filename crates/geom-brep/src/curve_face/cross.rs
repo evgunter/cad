@@ -60,8 +60,8 @@ pub enum OnSpan<V> {
     /// face's trim. So this is the end's meeting with the *surface*. A
     /// reader that places meetings in a trimmed face owes the trim's
     /// reading over `run` before the meeting is the end vertex's there: a
-    /// face's boundary crossing the run leaves the end off the face and a
-    /// root in it.
+    /// face's boundary crossing the run parts the end from a root, one of
+    /// them in the face and the other off it.
     Joined {
         /// The end.
         end: SpanEnd,

@@ -60,6 +60,28 @@ pub(crate) struct FaceBoundary<'a, T: geom_core::Real> {
     pub(crate) lone: Vec<(VertexKey, Point3<T>)>,
 }
 
+impl<T: geom::StoresFoot> BoundaryEdge<'_, T> {
+    /// Whether the edge meets `swept`; `None` where the pass does not read it.
+    pub(crate) fn meets(&self, swept: &Span<'_, T>, band: Band) -> Option<bool> {
+        let course = Span::new(&self.course.0, self.course.1);
+        let met = geom_brep::curve_pair::meet(swept, &course, band).ok()?;
+        if met.undecided.is_some() {
+            return None;
+        }
+        Some(!met.points.is_empty() || !met.beside.is_empty() || met.shared.is_some())
+    }
+
+    /// Whether `point` is on the edge; `None` where that is in band.
+    pub(crate) fn contact(&self, point: Point3<T>, band: Band) -> Option<bool> {
+        let course = Span::new(&self.course.0, self.course.1);
+        let near = geom::mid_param(self.course.1.0, self.course.1.1);
+        course
+            .contact(point, near, band)
+            .ok()
+            .map(|hit| hit.is_some())
+    }
+}
+
 impl<T: Decide> FaceBoundary<'_, T> {
     /// The edges on the carriers they store, for a pass whose caller keeps
     /// the parameter of a meeting on one and splits the edge there.
@@ -103,6 +125,34 @@ impl<T: Decide> FaceBoundary<'_, T> {
         T: geom::StoresFoot,
     {
         curve_face::located(swept, &self.courses(), &self.lone_points(), band)
+    }
+
+    /// [`Self::located`] of the members but `vertex` and the edges `but`
+    /// names, whose other vertices are read all the same.
+    pub(crate) fn located_but(
+        &self,
+        but: impl Fn(&BoundaryEdge<'_, T>) -> bool,
+        vertex: Option<VertexKey>,
+        swept: &Span<'_, T>,
+        band: Band,
+    ) -> curve_face::Located<T>
+    where
+        T: geom::StoresFoot,
+    {
+        // A kept edge's start is read with it, so `vertex` is left out only
+        // with every edge from it.
+        let (left_out, kept): (Vec<_>, Vec<_>) = self.edges.iter().partition(|&e| but(e));
+        let kept: Vec<_> = kept
+            .iter()
+            .map(|e| (e.start.1, Span::new(&e.course.0, e.course.1)))
+            .collect();
+        let starts = left_out.iter().map(|e| e.start);
+        let lone: Vec<_> = starts
+            .chain(self.lone.iter().copied())
+            .filter(|&(v, _)| Some(v) != vertex)
+            .map(|(_, p)| p)
+            .collect();
+        curve_face::located(swept, &kept, &lone, band)
     }
 }
 

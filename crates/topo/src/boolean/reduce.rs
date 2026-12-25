@@ -1586,7 +1586,7 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                     (&door_escalates, &refused, &unstored, &beside),
                 )?;
                 match verdict {
-                    SpanVerdict::Pierce { t, p, at } if straddle => {
+                    SpanVerdict::Pierce { t, p, at } if straddle && crossed != 0 => {
                         if let Some(tr) = trace.as_deref_mut() {
                             tr.accept_last();
                         }
@@ -1611,10 +1611,11 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                         break 'faces;
                     }
                     // **The face's boundary on the run to an end on the
-                    // plane** (`face_reading::on_the_run`): the end's root
-                    // is one of the two pieces' again, and either may meet
-                    // more of the boundary, so both are read against this
-                    // face again.
+                    // plane** (`face_reading::on_the_run`), with no
+                    // crossing strictly inside the span, whatever the ends
+                    // read: the end's root is one of the two pieces' again,
+                    // and either may meet more of the boundary, so both are
+                    // read against this face again.
                     SpanVerdict::Pierce { t, p, at } if crossed == 0 => {
                         if let Some(tr) = trace.as_deref_mut() {
                             tr.accept_last();
@@ -13281,6 +13282,130 @@ mod end_rule_rows {
         };
         let side = Point3::new(on(1.3).0, on(1.3).1, 0.5);
         assert!((p - side).norm() < zero, "at the side: {p:?}");
+    }
+
+    /// How `edge`, `length` of its parameter long, reads against `body`'s top
+    /// face, on the plane `z = over` as the face's surface.
+    fn against_the_top(
+        body: &crate::Body<f64>,
+        over: f64,
+        (edge, length): (&geom::Curve3<f64>, f64),
+    ) -> Result<SpanVerdict<f64>, BooleanError> {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let top = crate::test_support_fixtures::face_facing(body, 1.0);
+        let up = Vec3::new(0.0, 0.0, 1.0);
+        let plane = geom::Surface::Plane {
+            frame: geom::Frame::new(Point3::new(0.0, 0.0, over), up, Vec3::unit_x()),
+        };
+        wall_crossing(
+            body,
+            top,
+            crate::boolean::Operand::B,
+            &plane,
+            edge,
+            0.0,
+            length,
+            band,
+            &super::door_escalates,
+        )
+    }
+
+    /// The line from `start` along `d`, stated as a cubic `0.3` long.
+    fn as_a_cubic(start: Point3<f64>, d: Vec3<f64>) -> geom::Curve3<f64> {
+        let ends = vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0];
+        let knots = geom_core::spline::KnotVector::clamped(ends, 3).unwrap();
+        let net = [0.0, 1.0 / 3.0, 2.0 / 3.0, 1.0].map(|s| start + d.normalize() * (s * 0.3));
+        let net = geom::NurbsCurve3::new(knots, net.to_vec(), vec![1.0; 4]).unwrap();
+        geom::Curve3::Nurbs(std::sync::Arc::new(net))
+    }
+
+    /// **A side that the boundary pass cannot read against a joined run is met
+    /// where the run comes closest to it**: straight lines stated as cubics,
+    /// over a brick's side at several angles. The pass leaves some of them
+    /// open, a cubic's piece of a few hundred `ε` beside a line.
+    ///
+    /// Red at `ε = 1e-9` and under it where the search is left out.
+    #[test]
+    fn a_side_the_pass_leaves_open_is_met_by_a_joined_run() {
+        let tol = Tol::witness();
+        let zero = Band::linear(tol).unwrap().zero();
+        let unit = (0.0, 1.0);
+        let brick = crate::test_support_fixtures::brick::<f64>(unit, unit, unit, tol);
+        let mut wrong = Vec::new();
+        for turn in [0.0, 0.4, 0.8, 1.3_f64] {
+            for (side, root) in [(50.0, 80.0), (105.0, 165.0), (135.0, 165.0)] {
+                let (x, y) = (turn.cos(), turn.sin());
+                let start = Point3::new(-side * x * zero, 0.5 - side * y * zero, 1.0 + 0.5 * zero);
+                let edge = as_a_cubic(start, Vec3::new(x, y, -0.5 / root));
+                let got = against_the_top(&brick, 1.0, (&edge, 1.0));
+                let met = matches!(
+                    got,
+                    Ok(SpanVerdict::Pierce { p, at: super::StandsOn::OnEdge(..), .. })
+                        if p.x.abs() < 1.5 * zero
+                );
+                if !met {
+                    wrong.push(format!("{turn}, {side} of {root}: {got:?}"));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    }
+
+    /// **Two sides that a joined run meets within the band's gap of each other
+    /// refuse**: a line across a sharp corner of a face, `4.8ε` wide there.
+    /// Its piece from the nearer side on would start in the gap of the other.
+    ///
+    /// Red where either is taken: taking the farther passes the nearer by.
+    #[test]
+    fn two_sides_a_joined_run_meets_in_the_gap_of_each_other_refuse() {
+        let tol = Tol::witness();
+        let zero = Band::linear(tol).unwrap().zero();
+        for flip in [false, true] {
+            // The corner is at the origin, and the line crosses it 24 zero
+            // bands along.
+            let (x, y) = (1.0, 0.1);
+            let mut wedge = vec![(0.0, 0.0), (x, -y), (x, y)];
+            if flip {
+                wedge.rotate_left(1);
+            }
+            let body = crate::test_support_fixtures::prism_z::<f64>(&wedge, 0.0, 1.0, tol).body;
+            let start = Point3::new(24.0 * zero, -120.0 * zero, 1.0 + 0.5 * zero);
+            let d = Vec3::new(0.0, 1.0, -0.5 / 170.0).normalize();
+            let line = geom::Curve3::line(start, geom_core::UnitVec3::squared(d));
+            let got = against_the_top(&body, 1.0, (&line, 0.3));
+            assert!(
+                matches!(got, Err(BooleanError::Escalated { .. })),
+                "{flip}: {got:?}"
+            );
+        }
+    }
+
+    /// **A side met where the span is not shown to stay on the surface to it
+    /// refuses**: a line that starts `0.75ε` over its face's plane, crosses it
+    /// `5ε` along, and comes to the face's side at `13ε`, in the gap of the
+    /// crossing. The side stands `0.9ε` under the plane, as a boundary may,
+    /// and the line, `1.2ε` under it there, within the band of the side.
+    ///
+    /// Red where such a side is left out: the line is read as meeting the face
+    /// at its start alone.
+    #[test]
+    fn a_side_met_as_the_line_leaves_the_surface_refuses() {
+        let tol = Tol::witness();
+        let zero = Band::linear(tol).unwrap().zero();
+        let unit = (0.0, 1.0);
+        let brick = crate::test_support_fixtures::brick::<f64>(unit, unit, unit, tol);
+        let over = 1.0 + 0.9 * zero;
+        let slope = 0.15_f64;
+        for toward in [1.0, -1.0] {
+            let d = Vec3::new(toward, 0.0, -slope).normalize();
+            let start = Point3::new(-13.0 * zero * d.x, 0.5, over + 5.0 * slope * zero);
+            let line = geom::Curve3::line(start, geom_core::UnitVec3::squared(d));
+            let got = against_the_top(&brick, over, (&line, 0.3));
+            assert!(
+                matches!(got, Err(BooleanError::Escalated { .. })),
+                "{toward}: {got:?}"
+            );
+        }
     }
 
     /// **Of two edges a joined run passes over, it meets the nearest to the
