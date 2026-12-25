@@ -568,3 +568,7 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 2026-12-25, 17:40Z
 
 - **PR 11050**: one of its two reviews is in. Nothing goes to the lane until the other is.
+
+2026-12-25, 17:52Z
+
+- **PR 11172** (the loft wall's cell, P1), frozen at b6ab3ed79e: out for its single full review, in a session of its own. Over a box a point near a loft's wall is placed now; `f64` does not move. The driven cut lofts gain nothing by it alone.
