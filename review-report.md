@@ -33,7 +33,7 @@ band's zero past the domain:
 Row: `review_11061_bounds::a_box_whose_members_part_is_undecided_and_not_refused`
 (`crates/geom-brep/tests`), green on main and red on the head. The joint
 gap is reproduced too (`crates/topo/src/pcurves/review_11061_rows.rs`): the
-member w = 1 closes, and over [1, 100] the head says `Discontinuity`; main's build of this row is still running.
+member w = 1 closes, and over [1, 100] the head says `Discontinuity`; main is undecided, and the row is green there.
 The other sites are by reading.
 
 What it costs: a drive bisects on an undecided reading, and refuses a leaf at
@@ -158,6 +158,7 @@ read an iso image or name one:
 | the stretch's lower end | 1, `a_stretch_is_read_at_its_upper_end_and_meters_outward` |
 | the stretch halved | 11 |
 | a poisoned stretch reads zero | 1, `a_stretch_that_is_no_finite_number_refuses…` |
+| every slack times the stretch reads zero | 10 |
 | the seam's parameter slack dropped | 2 |
 | the seam's domain slack dropped, spline limb | 1, `a_map_that_leaves_its_charts_domain_in_band_is_gated` |
 | the same, line limb | 1, the same row |
