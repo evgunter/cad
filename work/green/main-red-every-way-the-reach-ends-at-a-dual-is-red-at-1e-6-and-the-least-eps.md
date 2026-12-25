@@ -28,7 +28,7 @@ rows red for what looks like the same reason.
 
 **Done** when the row holds at the three ε.
 
-## 2026-12-25 (GREEN, lane B, PR <n>)
+## 2026-12-25 (GREEN, lane B, PR 11093)
 
 Born red: run locally at PR 10894's merge `62b8bc499ba`, which landed the row, it
 fails at 1e-6 and at the least ε with main's readings. Pinned red at both rows at

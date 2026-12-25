@@ -38,7 +38,7 @@ for the test to follow. The refusal at rest that it met is unchanged, and
 `the-loft-door-builds-bodies-with-a-mixed-dihedral-along-a-ruled-seam`
 holds it. What turned the test red on main was not looked for.
 
-## 2026-12-25 (GREEN, lane B, PR <n>)
+## 2026-12-25 (GREEN, lane B, PR 11093)
 
 Settled on main: LOFTMATCH's PR 10667 (merged) removed
 `crates/editor-core/tests/a_loft_refusal_asks_for_what_the_loop_can_take.rs`,

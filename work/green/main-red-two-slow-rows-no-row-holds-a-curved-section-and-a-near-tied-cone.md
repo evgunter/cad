@@ -29,7 +29,7 @@ optimisation level 1.
    differences are 0.123 and −0.151, so its two sides straddle the tie;
    whether the count or the derivative is wrong is not read here.
 
-## 2026-12-25 (GREEN, lane B, PR <n>)
+## 2026-12-25 (GREEN, lane B, PR 11093)
 
 1. The plane's section at the least ε turned when PR 9580 moved the least ε from
    1e-12 to 1.37e-12: run locally on main `9553aac6b8` it holds at 1e-12 and fails

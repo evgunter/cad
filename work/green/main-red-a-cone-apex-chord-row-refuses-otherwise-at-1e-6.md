@@ -31,7 +31,7 @@ The pose's other refusals are in
 The row pins the refusal by its decision, not by a substring of its
 debug form, or reads the comparison once the union builds.
 
-## 2026-12-25 (GREEN, lane B, PR <n>)
+## 2026-12-25 (GREEN, lane B, PR 11093)
 
 Bisected locally over main's first-parent merges between the 12-23 nightly
 (`d35fffba5b`, green) and the 12-24 one (`b5f71c32d3`, red), mesh's lib at

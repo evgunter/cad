@@ -30,7 +30,7 @@ measured.
 
 **Done** when both rows end in the time they took before.
 
-## 2026-12-25 (GREEN, lane B, PR <n>)
+## 2026-12-25 (GREEN, lane B, PR 11093)
 
 A timeout, so held on its owner's row and not pinned: SECT's
 `the-vessels-lane-parity-does-not-end-since-pr-10902` (P2), which names

@@ -29,7 +29,7 @@ Reproduce: `CAD_TOLERANCE_EPS=1e-6 cargo nextest run -p sweep --test all
 The slack is stated from what the fit is held to at the run's ε, or the
 row says why the overshoot is bounded apart from it.
 
-## 2026-12-25 (GREEN, lane B, PR <n>)
+## 2026-12-25 (GREEN, lane B, PR 11093)
 
 Born red: run locally at PR 10207's merge `99f141d9926`, which landed the row, it
 fails at 1e-6 the same way. Pinned red at 1e-6 at main's reading on EMBEDGATE's
