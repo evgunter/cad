@@ -1,6 +1,8 @@
 //! **The loft tool while one of its sections is worked out**: the match
 //! that was found stands, and what cannot be drawn or picked yet is waited
 //! for and no failure.
+//!
+//! Module kind: **driver** — tests of the app driver.
 
 use pncad::document::StepArg;
 
