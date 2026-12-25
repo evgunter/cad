@@ -1369,8 +1369,8 @@ fn a_pattern_used_up_by_features_is_not_added() {
     };
     let (doc, [across, _, _, copy], tools) = grouped(1);
     let mut session = making(&doc, copy.into());
-    for at in 0..3 {
-        let picks = vec![member(across, at as i64), tools[at].into()];
+    for (at, tool) in (0i64..).zip(tools) {
+        let picks = vec![member(across, at), tool.into()];
         let press = combine(&session, BooleanSpec::Union(picks));
         session_insert(&mut session, press);
         session.pump();
@@ -1399,7 +1399,6 @@ fn a_pattern_used_up_by_features_is_not_added() {
 /// names a piece that the copy has no more.
 #[test]
 fn a_pick_of_the_pattern_keeps_its_last_member() {
-    let tol = Tol::witness();
     let (doc, [across, _, _, copy], _) = grouped(1);
     let var = |node| doc.output(node, 0).expect("a body");
     let pick = Operand::pick(Operand::Var(var(copy)), vec![var(across)]);
