@@ -311,9 +311,9 @@ fn a_lune_knows_points_inside_it_on_its_carrier_and_none_off_it() {
 /// A step across a sphere cap's rim leaves the sphere, so only its foot
 /// on the sphere can be placed inside the cap: the step in from each of
 /// its two rim edges is known inside it, and the steps out past the rim
-/// are not. No middle is: the cap's loop winds round the sphere's axis,
-/// so it has no bounded chart window, and its boundary's chart box lies
-/// at the rim's one latitude.
+/// are not. The third point is its middle: the cap's loop winds round the
+/// sphere's axis, and its chart window is its latitudes, from the rim to
+/// the pole it holds.
 #[test]
 fn a_sphere_cap_knows_a_step_in_from_each_rim_edge_put_on_the_sphere() {
     let tol = Tol::witness();
@@ -322,8 +322,8 @@ fn a_sphere_cap_knows_a_step_in_from_each_rim_edge_put_on_the_sphere() {
     let inside = crate::face_reach::inside_points_of(&body, cap, band);
     assert_eq!(
         inside.len(),
-        2,
-        "the step in from each rim edge, put on the sphere"
+        3,
+        "the middle, and the step in from each rim edge, put on the sphere"
     );
     for &(q, how) in &inside {
         assert!(q.z < 0.5, "inside the cap is below its rim: {q:?}");

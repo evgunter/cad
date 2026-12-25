@@ -35,7 +35,14 @@
 //!
 //! # The pieces
 //!
-//! The pieces are the loop's narrow chain: limb 3's cover of the
+//! A loop certified on a spline's chart is read over its chart tube's
+//! windows, each imaged on the wall
+//! (`pair_section::spline_implicit::cells`, `Enclosure::winding`, which
+//! says why each box holds what a piece must). What follows is said of a
+//! marched loop, and from the walk on it is said of both; no window is a
+//! gate.
+//!
+//! A marched loop's pieces are its narrow chain: limb 3's cover of the
 //! carrier at the narrowest rung it proves one arc over, each box padded
 //! by that rung (C2 limb 3). The tube, the widest rung's chain, is
 //! proved the same way and would read the same turns, but its boxes
@@ -89,13 +96,22 @@
 
 use crate::ssi::enclose::Box3;
 use geom::{Curve3, Surface};
-use geom_core::{Bounds as _, Interval, Point3, Vec3};
+use geom_core::{Bounds as _, Ends, Interval, Point3, Vec3};
 
 /// **One piece of a loop**: a box holding the carrier over the
 /// parameter span beside it and the section's stretch there, and the
-/// axis limb 3 read that stretch a graph over the slices square to
-/// (module docs).
-pub(crate) type Piece = (Box3, Vec3<f64>, (f64, f64));
+/// axis limb 3 read that stretch a graph over the slices square to, where
+/// it read one (module docs): a piece without one is no gate.
+pub(crate) type Piece = (Box3, Option<Vec3<f64>>, (f64, f64));
+
+/// The pieces a marched chain is: limb 3 read each link a graph over its
+/// axis.
+pub(crate) fn of_chain(chain: &[crate::ssi::certify::ChainBox<f64>]) -> Vec<Piece> {
+    chain
+        .iter()
+        .map(|&(b, e, span)| (b, Some(e), span))
+        .collect()
+}
 
 /// **A loop's turns about one surface's channels**: about its axis
 /// (cylinder, cone and torus) and about its core circle (torus); zero on a
@@ -164,14 +180,17 @@ impl WindsRefusal {
     #[must_use]
     pub const fn recourse(self) -> &'static str {
         match self {
-            // Unreachable through `PairSection::carry`: `Tube::of` refuses
-            // a carrier that is not a spline as a desync before any winding
-            // is read. No row reaches it.
+            // Unreachable through a carry: `Tube::of` refuses a carrier that
+            // is not a spline as a desync before any winding is read, and so
+            // does a chart loop's first reading (`Enclosure::first`). No row
+            // reaches it.
             Self::NotSpline
             // The chain is one box per span of the carrier's refined
             // vector, or its halves, so it tiles the branch's span; the carry row that reads
             // marched loops' winding about a wall's axis
-            // (`close_rings_carry_counted_and_marched`) refuses on a break.
+            // (`close_rings_carry_counted_and_marched`) refuses on a break. A
+            // chart loop's pieces are its tube's windows, whose spans tile it
+            // the same way (`a_loop_on_the_wall_is_carried_on_a_periodic_carrier`).
             | Self::Untiled
             // A closed fit's ends are one point to its rounding, a gap many
             // orders below `CLOSING_SLACK`; the same carry row refuses on a
@@ -218,7 +237,7 @@ fn lift(v: f64) -> Interval {
 
 /// Whether the interval `x` excludes zero; never where it is refused.
 fn clears(x: Interval) -> bool {
-    x.is_certified() && (x.lo() > 0.0 || x.hi() < 0.0)
+    x.ends().is_some_and(|x| x.mig() > 0.0)
 }
 
 impl Channel {
@@ -398,8 +417,11 @@ fn once_round(pieces: &[Piece]) -> bool {
 /// the hull, so minting it from their endpoints launders nothing.
 fn hull(pieces: &[Piece]) -> Option<Box3> {
     let join = |p: Interval, q: Interval| {
-        (p.is_certified() && q.is_certified())
-            .then(|| Interval::from_bounds(p.lo().min(q.lo()), p.hi().max(q.hi())))
+        let (p, q) = (p.ends()?, q.ends()?);
+        Some(Interval::from_bounds(
+            p.lo().min(q.lo()),
+            p.hi().max(q.hi()),
+        ))
     };
     let (first, rest) = pieces.split_first()?;
     rest.iter().try_fold(first.0, |h, (b, _, _)| {
@@ -425,9 +447,9 @@ enum Meet {
 fn meet(a: Box3, b: Box3) -> Meet {
     let mut out = [lift(0.0); 3];
     for (k, (p, q)) in [(a.x, b.x), (a.y, b.y), (a.z, b.z)].into_iter().enumerate() {
-        if !(p.is_certified() && q.is_certified()) {
+        let Some((p, q)) = p.ends().zip(q.ends()) else {
             return Meet::Unread;
-        }
+        };
         let (lo, hi) = (p.lo().max(q.lo()), p.hi().min(q.hi()));
         if lo > hi {
             return Meet::Apart;
@@ -444,7 +466,7 @@ fn meet(a: Box3, b: Box3) -> Meet {
 /// The range of `x · e` over the box `b`, `None` where refused.
 fn along(b: Box3, e: Vec3<f64>) -> Option<(f64, f64)> {
     let s = b.x * lift(e.x) + b.y * lift(e.y) + b.z * lift(e.z);
-    s.is_certified().then(|| (s.lo(), s.hi()))
+    s.ends().map(Ends::pair)
 }
 
 /// **Whether some piece is a gate the walk crosses once** (module
@@ -459,7 +481,9 @@ fn gated(pieces: &[Piece]) -> bool {
     let n = pieces.len();
     n >= 3
         && (0..n).any(|i| {
-            let (k, e, _) = pieces[i];
+            let (k, Some(e), _) = pieces[i] else {
+                return false;
+            };
             if !(e.x.is_finite() && e.y.is_finite() && e.z.is_finite()) {
                 return false;
             }
@@ -554,7 +578,7 @@ mod tests {
                         y: b.y + g,
                         z: b.z + g,
                     },
-                    (net.eval(w[1]) - net.eval(w[0])).normalize(),
+                    Some((net.eval(w[1]) - net.eval(w[0])).normalize()),
                     (w[0], w[1]),
                 )
             })
@@ -641,9 +665,11 @@ mod tests {
             plane(Vec3::new(1.0, 1.0, -2.0).normalize()),
         );
         let chain = |c: &Curve3<f64>, radius: f64| match c {
-            Curve3::Nurbs(net) => {
-                crate::ssi::certify::tube_chain(net, (&planes.0, &planes.1), radius)
-            }
+            Curve3::Nurbs(net) => super::of_chain(&crate::ssi::certify::tube_chain(
+                net,
+                (&planes.0, &planes.1),
+                radius,
+            )),
             _ => Vec::new(),
         };
         for (what, c, want) in [
@@ -833,7 +859,7 @@ mod tests {
                     if i == 0 { 0.0 } else { span.0 },
                     if i == 2 { 1.0 } else { span.1 },
                 );
-                (Box3 { x, y, z }, Vec3::unit_x(), span)
+                (Box3 { x, y, z }, Some(Vec3::unit_x()), span)
             })
             .collect();
         assert_eq!(

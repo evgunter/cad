@@ -221,7 +221,7 @@ fn a_shared_rim_handed_in_clears_and_one_not_refuses() {
     let bare = read(&f, &g, KnownPair::default());
     assert_eq!(
         certify_section_pair(&bare, false, band(), |_| Sheet::Not, at(IN, IN)),
-        Err(Refusal::Tangent("ssi_pair_boundary")),
+        Err(Refusal::Tangent(geom_brep::PairTangency::Boundary.erased())),
         "not handed in: {bare:?}"
     );
 }
@@ -247,7 +247,7 @@ fn flat() -> Surface<f64> {
 /// runs into both rectangles from it: the corner is a crossing, the
 /// branch's end, which limb 3 does not yet certify on four domain faces
 /// at once
-/// (`work/splice/a-pair-walk-end-at-a-domain-corner-refuses-undecided.md`),
+/// (`work/splice/a-two-chart-tube-cannot-prove-one-arc-along-a-chart-boundary.md`),
 /// so the pair refuses rather than clearing. Red against a `Corner`
 /// region read as a loop (R-undec), and against the corner's signs read
 /// as leaving where a branch starts (a region that clears).
@@ -280,7 +280,7 @@ fn a_shared_corner_the_section_leaves_is_a_region_and_one_it_enters_refuses() {
     let bare = read(&flat(), &leaves, KnownPair::default());
     assert_eq!(
         certify_section_pair(&bare, false, band(), |_| Sheet::Not, at(IN, IN)),
-        Err(Refusal::Tangent("ssi_pair_boundary")),
+        Err(Refusal::Tangent(geom_brep::PairTangency::Boundary.erased())),
         "not handed in: {bare:?}"
     );
     let enters = sheet(UNIT, (0.0, 1.5), &|i, j| {

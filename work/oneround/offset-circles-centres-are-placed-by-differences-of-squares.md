@@ -2,8 +2,9 @@
 id: offset-circles-centres-are-placed-by-differences-of-squares
 kind: issue
 title: offset_circles places a circle × circle fillet centre at along = (d² + ρ₁² − ρ₂²)/2d and √(ρ₁² − along²), the textbook radical form, not Circles' placement
-status: open
+status: closed
 opened: 2026-10-29
+closed: 2026-12-24
 priority: P2
 cost: M
 parent: a-tangent-joint-is-a-point-of-both-curves-and-a-fillets-doors-read-its-centre
@@ -38,3 +39,7 @@ squared-radius rule LB4, which may or may not reach this site: its
 offset radii are `R ± r`, not roots of squares).
 
 Moved from PROFILEREST to PROFILE on 2026-11-20, by `git mv`, when PROFILEREST merged into PROFILE: PROFILEREST held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one PROFILE carries.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`ArcCarrier::offset_circles` places the centres through `Circles::new(dist, r1, r2)`, whose foot and crossings are read in factored form (PR 9017). No difference of squares is left there.

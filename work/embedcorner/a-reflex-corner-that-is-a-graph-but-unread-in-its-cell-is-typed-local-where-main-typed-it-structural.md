@@ -4,7 +4,7 @@ kind: issue
 title: A decided reflex corner that is a graph but is not read in its cell is typed Local where main typed it Structural: unmeasured on a body
 status: open
 opened: 2026-11-23
-priority: P2
+priority: P3
 cost: E
 ---
 
@@ -41,3 +41,5 @@ inside the columns at every depth), its verdict and cell count on main
 and with the run; then either the typing is kept and this row closes
 with the numbers, or the corner is typed `Structural` where no smaller
 cell can read it.
+
+Re-banded P2 to P3 (2026-12-24): no body is known to reach it, and one that did would be refused either way.

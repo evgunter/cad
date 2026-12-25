@@ -1,6 +1,7 @@
 //! Rows for the split's whole-face parallelism door
 //! ([`super::parallel_face`]).
 
+use crate::splitting::parallel_face::SplitFaceRead;
 use geom_core::{Band, Point3, Tol, Vec3};
 
 use super::parallel_face::{FaceAlignment, FaceClaims, SectorReach, face_alignment};
@@ -400,7 +401,7 @@ fn a_graze_at_a_cones_apex_is_read_along_its_ruling() {
 ///
 /// - `θ = 0.5ε`: every point of the disk within the band, in the plane;
 /// - `θ = 0.7Kε`: the crests in the band, and no point of the disk past
-///   it: refused under `split_sector_coplanar`, though the tilt times the
+///   it: refused under `SplitFaceRead::Coplanar`, though the tilt times the
 ///   disk's reach from the vertex (2) is past the band;
 /// - `θ = 3Kε`: clear, at a crest, the arcs' points known on the face.
 ///
@@ -436,7 +437,7 @@ fn a_plane_face_is_in_the_plane_only_where_its_arcs_are() {
     );
     let banded = read(0.7 * kk * eps);
     assert!(
-        matches!(&banded, Err(diag) if diag.predicate == Some("split_sector_coplanar")),
+        matches!(&banded, Err(diag) if diag.predicate == Some(SplitFaceRead::Coplanar.erased())),
         "0.7Kε: in the band: {banded:?}"
     );
     let bulged = read(3.0 * kk * eps);
@@ -455,11 +456,11 @@ fn a_plane_face_is_in_the_plane_only_where_its_arcs_are() {
 /// arcs' crests, between them, stand `θ` off.
 ///
 /// - `θ = 1.3ε`: the known points within the band, the crests past it:
-///   not in the plane, refused under `split_sector_coplanar` (the range
+///   not in the plane, refused under `SplitFaceRead::Coplanar` (the range
 ///   over the face's cover reaches past `ε`, not past `Kε`);
 /// - `θ = 1.3Kε`: the known points in the band, the crests past it: not
 ///   in the plane, and not clear (no known point is past the band), so
-///   refused under `split_sector_coplanar_floor` (the range reaches past
+///   refused under `SplitFaceRead::CoplanarFloor` (the range reaches past
 ///   `Kε` either way, and its floor is in the band).
 ///
 /// Red where the range is read off the points known on the face rather
@@ -480,8 +481,8 @@ fn a_plane_face_is_in_the_plane_only_where_its_arcs_are_between_its_known_points
     let (eps, kk) = (band.zero(), band.escalate() / band.zero());
     let phi = std::f64::consts::FRAC_PI_4;
     for (theta, predicate) in [
-        (1.3 * eps, "split_sector_coplanar"),
-        (1.3 * kk * eps, "split_sector_coplanar_floor"),
+        (1.3 * eps, SplitFaceRead::Coplanar.erased()),
+        (1.3 * kk * eps, SplitFaceRead::CoplanarFloor.erased()),
     ] {
         let plane = crate::test_support_fixtures::split_plane(
             Point3::new(0.0, 0.0, at.z),
@@ -491,7 +492,7 @@ fn a_plane_face_is_in_the_plane_only_where_its_arcs_are_between_its_known_points
         let got = aligned(&body, &star, k, &plane, band);
         assert!(
             matches!(&got, Err(diag) if diag.predicate == Some(predicate)),
-            "crests {:e}ε off, known points {:e}ε off: refused under {predicate}: {got:?}",
+            "crests {:e}ε off, known points {:e}ε off: refused under {predicate:?}: {got:?}",
             theta / eps,
             theta / eps * phi.cos()
         );
@@ -566,7 +567,7 @@ fn a_curved_wall_oblique_at_its_reach_is_in_the_plane_only_by_its_points() {
     let w = 3.42 * eps.sqrt();
     for got in &read(w, [0.4155 * w; 2])[0] {
         assert!(
-            matches!(got, Err(diag) if diag.predicate == Some("split_sector_coplanar_straddle")),
+            matches!(got, Err(diag) if diag.predicate == Some(SplitFaceRead::CoplanarStraddle.erased())),
             "no point of the wall is known past the band: {got:?}"
         );
     }

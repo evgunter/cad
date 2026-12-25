@@ -90,13 +90,13 @@ use core::num::NonZeroUsize;
 use geom::curves::boxes::ArcWindow;
 use geom::{Conic, ConicPoly, Curve3, NurbsSurface};
 use geom_core::bisect::{Budget, PIECE_BUDGET, Step, bisect_within};
-use geom_core::interval::dot;
-use geom_core::k_stats::decide;
+use geom_core::interval::{certified_hi, certified_lo, dot, max_bound};
+use geom_core::k_stats::{Wanting, one_sided};
 use geom_core::solved::{Admitted, Checked, Reach, Unadmitted, decide_admit, decide_reaching};
 use geom_core::spline::Knots;
 use geom_core::{
-    Band, Bounds, CertifiedBounds, Decide, Indeterminate, Interval, Margin, Point3, Real, Sign,
-    Vec3,
+    Band, Bounds, CertifiedBounds, Decide, Ends, Indeterminate, Interval, Margin, Point3, Real,
+    Sign, Vec3,
 };
 
 use crate::krawczyk::{
@@ -104,6 +104,26 @@ use crate::krawczyk::{
 };
 use crate::roots::{Unsettled, unadmitted};
 use crate::ssi::enclose::{NurbsBoxes, UvWindow};
+
+geom_core::decisions! {
+    /// What an edge's crossings of a spline face read, box by box.
+    pub enum SplineFaceRead {
+        /// A box stands off the face.
+        PastTheBand,
+        /// A solution in an end's box is the end's.
+        AtTheEnd,
+        /// A box lies past an end of the span.
+        PastTheEnd,
+        /// An end's foot on the chart is stationary.
+        EndFoot,
+        /// A crossing found is on the face.
+        RootOn,
+        /// A crossing is at an end of the edge.
+        RootAtEnd,
+        /// Two crossings stand apart.
+        RootsApart,
+    }
+}
 
 /// Why [`isolate`] or [`settle`] gave no answer.
 #[derive(Clone, Copy, Debug)]
@@ -158,26 +178,17 @@ pub struct ChartMeeting<T: Real> {
     pub point: Point3<T>,
 }
 
-/// K name: a box of the state read against the band, as definitely
-/// apart or not.
-const PAST_THE_BAND: &str = "spline_face_past_the_band";
-
-/// K name: how far a solution in an end's box can lie from the end, read
-/// against the band.
-const AT_THE_END: &str = "spline_face_at_the_end";
-
-/// K name: whether a box past an end of the span stands past the band
-/// of that end's point.
-const PAST_THE_END: &str = "spline_face_past_the_end";
-
 /// How far past each end of the span that no sector holds the walk reads
 /// the carrier, in escalation lengths at the span's pace (a lower bound
 /// on its mean speed). A meeting at an end is a split point decided ON
 /// within the band's zero, so its solution lies within `zero / sin θ` of the end, `θ`
-/// the crossing's angle: where the carrier runs no faster near the end
+/// the crossing's angle: where the carrier runs no slower near the end
 /// than its pace, the reach covers every crossing steeper than
 /// `zero / (1024·escalate) < 1/1024` rad, and any other is the end's box's
-/// to account for or refuses. No answer but a refusal rests on its size.
+/// to account for or refuses. No answer but a refusal rests on its size:
+/// the walk reads every box over the span itself whatever the reach, so a
+/// carrier slower than its pace at an end, whose reach is the shorter for
+/// it, refuses more and misses nothing.
 const END_REACH: f64 = 1024.0;
 
 /// The reaches a sector at an end is tried at ([`Pair::sector`]), as
@@ -269,10 +280,7 @@ fn window(u: (f64, f64), v: (f64, f64)) -> Option<UvWindow> {
 /// certify: a NURBS carrier is read off boxes over the window, which
 /// carry no decoration of `t`'s, so the refusal is asked here.
 fn certified_window(t: Interval) -> Option<UvWindow> {
-    if !t.is_certified() {
-        return None;
-    }
-    window((t.lo(), t.hi()), (0.0, 0.0))
+    window(t.ends()?.pair(), (0.0, 0.0))
 }
 
 /// The enclosure of a vector that does not certify, which fails every
@@ -301,19 +309,17 @@ fn window_harmonics(
     t: Interval,
     read: impl Fn(&ConicPoly<Interval>, &ArcWindow<Interval>) -> (Interval, Interval),
 ) -> [Interval; 3] {
-    let Some(window) =
-        (t.is_certified() && t.lo() < t.hi()).then(|| ArcWindow::new(exact(t.lo()), exact(t.hi())))
+    let Some(window) = t
+        .ends()
+        .filter(|t| t.lo() < t.hi())
+        .map(|t| ArcWindow::new(exact(t.lo()), exact(t.hi())))
     else {
         return poison();
     };
     [Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()].map(|n| {
         let (lo, hi) = read(&c.height_along(Point3::origin(), n), &window);
         // Each end certified, so the rebuild carries no refusal away.
-        if lo.is_certified() && hi.is_certified() {
-            Interval::from_bounds(lo.lo(), hi.hi())
-        } else {
-            poison()[0]
-        }
+        Interval::from_bounds(certified_lo(lo), certified_hi(hi))
     })
 }
 
@@ -421,7 +427,7 @@ impl<'a, T: CertifiedBounds> Path<'a, T> {
                 let fast =
                     window(domain, (0.0, 0.0)).map_or(f64::NAN, |w| boxes.speed_sup(w, true));
                 let slow = Interval::from_certified(boxes.surface().stretch_floor(true));
-                let slow = if slow.is_certified() { slow.lo() } else { 0.0 };
+                let slow = slow.ends().map_or(0.0, Ends::lo);
                 return if fast.is_finite() {
                     (fast, slow)
                 } else {
@@ -429,9 +435,9 @@ impl<'a, T: CertifiedBounds> Path<'a, T> {
                 };
             }
         };
-        if !(a.is_certified() && b.is_certified()) {
+        let Some((a, b)) = a.ends().zip(b.ends()) else {
             return (f64::NAN, f64::NAN);
-        }
+        };
         (a.hi().max(b.hi()), a.lo().min(b.lo()))
     }
 }
@@ -539,7 +545,7 @@ impl<T: CertifiedBounds> Pair<'_, T> {
     /// of `F` at its middle.
     fn krawczyk_with(&self, x: Cell, jac: &[[Interval; 3]; 3], fm: [Interval; 3]) -> Option<Cell> {
         let det = det3(*jac);
-        if !(det.is_certified() && (det.lo() > 0.0 || det.hi() < 0.0)) {
+        if !det.ends().is_some_and(|det| det.mig() > 0.0) {
             return None;
         }
         let k = Cell(image(x.0, fm, jac)?);
@@ -589,7 +595,7 @@ impl<T: CertifiedBounds> Pair<'_, T> {
     /// of that end's point: its `t` side lies wholly above `b` or wholly
     /// below `a`, and the carrier over it is decided past the band from
     /// the carrier's point at that end.
-    fn past_an_end(&self, x: Cell, (a, b): (f64, f64), band: Band) -> bool {
+    fn past_an_end(&self, x: Cell, (a, b): (f64, f64), band: Band, wanting: &mut Wanting) -> bool {
         let (lo, hi) = x.0[0];
         let end = if lo > b {
             b
@@ -600,24 +606,36 @@ impl<T: CertifiedBounds> Pair<'_, T> {
         };
         let (c, e) = (self.path.at(x.interval(0)), self.path.at(exact(end)));
         let gap = norm(core::array::from_fn(|k| c[k] - e[k]));
-        matches!(
-            decide(PAST_THE_END, Margin::of(gap), band),
-            Ok(Sign::Positive)
-        )
+        let past = one_sided(
+            SplineFaceRead::PastTheEnd,
+            Margin::of(gap),
+            band,
+            "a box not shown past the end is refused as one inside the span is",
+        );
+        wanting.note(&past);
+        past.shows_positive()
     }
 
     /// The state of the span's end at the parameter `end`: `end` and the
     /// foot on `chart` of the carrier's point there, with an enclosure of
     /// `F` at that state. The point's enclosure only seeds the foot, so its
     /// middle is taken. `None` where the run's best iterate does not read
-    /// as a foot at `band` ([`crate::stopped_foot::foot`]).
-    fn end_state(&self, end: f64, chart: &NurbsSurface<T>, band: Band) -> Option<End> {
+    /// as a foot at `band` ([`crate::stopped_foot::foot`]); what that
+    /// reading left undecided then goes on `lacked` for every box, since an
+    /// end with no foot has no box of its own to say it of.
+    fn end_state(
+        &self,
+        end: f64,
+        chart: &NurbsSurface<T>,
+        band: Band,
+        lacked: &mut Vec<(Cell, Wanting)>,
+    ) -> Option<End> {
         let c = self.path.at(exact(end));
         let [x, y, z] = midpoint(&c);
         // The run is read at its brackets' middles, as the point is: a
         // seed is structure.
         let run = chart.project_at(Point3::new(x, y, z));
-        let mid = |v: T| geom_core::bracket_mid((v.lo(), v.hi()));
+        let mid = |v: T| v.middle().unwrap_or(f64::NAN);
         let middle = |a: geom::Along<T>| match a {
             geom::Along::Free(r) => geom::Along::Free(mid(r)),
             geom::Along::Edge(r) => geom::Along::Edge(mid(r)),
@@ -633,7 +651,15 @@ impl<T: CertifiedBounds> Pair<'_, T> {
                 along: b.along.map(middle),
             }),
         };
-        let foot = crate::stopped_foot::foot(run, band, "spline_face_end_foot").ok()?;
+        let (foot, wanting) = Wanting::reading(
+            "an end with no foot shown holds no box, and the walk reads every box itself",
+            || crate::stopped_foot::foot(run, band, SplineFaceRead::EndFoot).ok(),
+        );
+        let Some(foot) = foot else {
+            let every = Cell([(f64::NEG_INFINITY, f64::INFINITY); 3]);
+            lack(lacked, every, |held| *held = wanting);
+            return None;
+        };
         let (u, v) = (foot.iterate().u, foot.iterate().v);
         let at = [end, u, v];
         Some(End {
@@ -646,14 +672,25 @@ impl<T: CertifiedBounds> Pair<'_, T> {
     /// of an end, and every solution in it lies within the band of that
     /// end ([`crate::krawczyk::solution_reach`], `jac` an enclosure of `J`
     /// over `x`).
-    fn holds_an_end(&self, x: Cell, jac: &[[Interval; 3]; 3], ends: &[End], band: Band) -> bool {
+    fn holds_an_end(
+        &self,
+        x: Cell,
+        jac: &[[Interval; 3]; 3],
+        ends: &[End],
+        band: Band,
+        wanting: &mut Wanting,
+    ) -> bool {
         ends.iter().any(|e| {
             e.at.within(x)
                 && solution_reach(e.f, jac, self.speeds).is_some_and(|r| {
-                    matches!(
-                        decide(AT_THE_END, Margin::of(Interval::from_bounds(0.0, r)), band),
-                        Ok(Sign::Zero)
-                    )
+                    let at = one_sided(
+                        SplineFaceRead::AtTheEnd,
+                        Margin::of(Interval::from_bounds(0.0, r)),
+                        band,
+                        "a box not shown to be an end's is read as any box is",
+                    );
+                    wanting.note(&at);
+                    at.shows() == Some(Sign::Zero)
                 })
         })
     }
@@ -680,7 +717,18 @@ impl<T: CertifiedBounds> Pair<'_, T> {
     /// departure into the face's side, or one along the rim, certifies
     /// nothing, and neither does an end whose foot on the edge lies past
     /// the band of it.
-    fn sector(&self, end: &End, into: f64, domain: Cell, rho: f64, band: Band) -> Option<Cell> {
+    ///
+    /// Each box tried and left undecided goes on `lacked`: a floor inside
+    /// one is refused for want of it.
+    fn sector(
+        &self,
+        end: &End,
+        into: f64,
+        domain: Cell,
+        rho: f64,
+        band: Band,
+        lacked: &mut Vec<(Cell, Wanting)>,
+    ) -> Option<Cell> {
         let foot = end.at.0;
         // The domain edges by their distance from the foot, in metres,
         // nearest first: each its coordinate (1 for `u`, 2 for `v`), its
@@ -708,13 +756,13 @@ impl<T: CertifiedBounds> Pair<'_, T> {
             edges.truncate(1);
         }
         edges.into_iter().find_map(|(_, k, edge, inward)| {
-            self.sector_at(end, into, domain, rho, band, (k, edge, inward))
+            self.sector_at(end, into, domain, rho, band, (k, edge, inward), lacked)
         })
     }
 
     /// [`Self::sector`] read on the domain edge `(k, edge, inward)`.
     // `!(a > 0)` is deliberate: a NaN bound certifies nothing.
-    #[allow(clippy::neg_cmp_op_on_partial_ord)]
+    #[allow(clippy::neg_cmp_op_on_partial_ord, clippy::too_many_arguments)]
     fn sector_at(
         &self,
         end: &End,
@@ -723,6 +771,7 @@ impl<T: CertifiedBounds> Pair<'_, T> {
         rho: f64,
         band: Band,
         (k, edge, inward): (usize, f64, f64),
+        lacked: &mut Vec<(Cell, Wanting)>,
     ) -> Option<Cell> {
         let foot = end.at.0;
         let t0 = foot[0].0;
@@ -732,7 +781,7 @@ impl<T: CertifiedBounds> Pair<'_, T> {
         let g = self.at(base);
         // An end off its rim reads no sector: `|g|` past the band, or
         // not certified.
-        if !(norm(g).lo() <= band.escalate()) {
+        if !(certified_lo(norm(g)) <= band.escalate()) {
             return None;
         }
         let pt = |v: Vec3<f64>| [exact(v.x), exact(v.y), exact(v.z)];
@@ -789,46 +838,48 @@ impl<T: CertifiedBounds> Pair<'_, T> {
             // the rim runs, each from below; `γ`: the face's lean along
             // `w` as it runs along the rim, from above.
             let (alpha, beta, mu, gamma) = (
-                exact(-wc.hi()),
-                exact(wq.lo()),
-                exact(zr.lo()),
+                exact(-certified_hi(wc)),
+                exact(certified_lo(wq)),
+                exact(certified_lo(zr)),
                 exact(mag(wr)),
             );
-            if !(mu.lo() > 0.0) {
+            if !(certified_lo(mu) > 0.0) {
                 continue;
             }
             let lean = gamma / mu;
             let alpha = alpha - lean * exact(mag(zc));
             let beta = beta - lean * exact(mag(zq));
-            if !(alpha.lo() > 0.0 && beta.lo() > 0.0) {
+            if !(certified_lo(alpha) > 0.0 && certified_lo(beta) > 0.0) {
                 continue;
             }
             let reach_g = exact(mag(wg)) + lean * exact(mag(zg));
-            let t_far = reach_g / exact(alpha.lo());
-            let q_far = reach_g / exact(beta.lo());
+            let t_far = reach_g / exact(certified_lo(alpha));
+            let q_far = reach_g / exact(certified_lo(beta));
             let r_far = (exact(mag(zg))
-                + exact(mag(zc)) * exact(t_far.hi())
-                + exact(mag(zq)) * exact(q_far.hi()))
-                / exact(mu.lo());
+                + exact(mag(zc)) * exact(certified_hi(t_far))
+                + exact(mag(zq)) * exact(certified_hi(q_far)))
+                / exact(certified_lo(mu));
             let metres = [
-                exact(norm(c).hi()) * exact(t_far.hi()),
-                exact(norm(rr).hi()) * exact(r_far.hi()),
-                exact(norm(q).hi()) * exact(q_far.hi()),
+                exact(certified_hi(norm(c))) * exact(certified_hi(t_far)),
+                exact(certified_hi(norm(rr))) * exact(certified_hi(r_far)),
+                exact(certified_hi(norm(q))) * exact(certified_hi(q_far)),
             ];
-            if !metres.iter().all(|m| m.is_certified()) {
+            let far = metres
+                .iter()
+                .fold(0.0, |a, &m| max_bound(a, certified_hi(m)));
+            if far.is_nan() {
                 continue;
             }
-            let far = metres.iter().fold(0.0f64, |a, m| a.max(m.hi()));
-            if matches!(
-                decide(
-                    AT_THE_END,
-                    Margin::of(Interval::from_bounds(0.0, far)),
-                    band
-                ),
-                Ok(Sign::Zero)
-            ) {
+            let at = one_sided(
+                SplineFaceRead::AtTheEnd,
+                Margin::of(Interval::from_bounds(0.0, far)),
+                band,
+                "with no sector shown, the walk reads past the end instead",
+            );
+            if at.shows() == Some(Sign::Zero) {
                 return Some(x);
             }
+            lack(lacked, x, |wanting| wanting.note(&at));
         }
         None
     }
@@ -839,6 +890,16 @@ impl<T: CertifiedBounds> Pair<'_, T> {
         (0..3)
             .map(|k| (k, (x.0[k].1 - x.0[k].0) * self.speeds[k]))
             .fold((0, f64::NEG_INFINITY), |a, b| if b.1 > a.1 { b } else { a })
+    }
+}
+
+/// Adds what `note` notes to `lacked` as the box `x`'s, where it notes
+/// anything.
+fn lack(lacked: &mut Vec<(Cell, Wanting)>, x: Cell, note: impl FnOnce(&mut Wanting)) {
+    let mut wanting = Wanting::default();
+    note(&mut wanting);
+    if wanting.undecided().is_some() {
+        lacked.push((x, wanting));
     }
 }
 
@@ -901,9 +962,9 @@ pub fn isolate<T: CertifiedBounds>(
         Interval::from_certified(params.0),
         Interval::from_certified(params.1),
     );
-    if !(start.is_certified() && end.is_certified()) {
+    let Some((start, end)) = start.ends().zip(end.ends()) else {
         return Err(unread("an end of the span does not certify"));
-    }
+    };
     let (a, b) = (start.lo(), end.hi());
     if !(a < b) {
         return Err(unread("the span's ends do not certify forward"));
@@ -924,11 +985,9 @@ pub fn isolate<T: CertifiedBounds>(
     // length. It sizes only the reach and the floor below.
     let (ca, cb) = (path.at(exact(a)), path.at(exact(b)));
     let chord = norm(core::array::from_fn(|k| cb[k] - ca[k]));
-    let mean = if chord.is_certified() {
-        (exact(chord.lo()) / (exact(b) - exact(a))).lo()
-    } else {
-        0.0
-    };
+    let mean = chord.ends().map_or(0.0, |chord| {
+        certified_lo(exact(chord.lo()) / (exact(b) - exact(a)))
+    });
     let pace = least.max(mean);
     if !(fast.is_finite() && pace > 0.0) {
         return Err(unread("the carrier's speed does not certify"));
@@ -961,12 +1020,15 @@ pub fn isolate<T: CertifiedBounds>(
     // The span's ends, each at its foot on the chart (module docs), and
     // the sector at each: where it holds, the end's solutions are
     // accounted for on the span's side and the walk does not read past it.
-    let feet = [a, b].map(|end| pair.end_state(end, chart, band));
+    // The boxes that would have accounted for an end's solutions and were
+    // not shown to, each beside its undecided reading.
+    let mut lacked: Vec<(Cell, Wanting)> = Vec::new();
+    let feet = [a, b].map(|end| pair.end_state(end, chart, band, &mut lacked));
     let whole = Cell([(a, b), du, dv]);
     let sectors = [(0, 1.0), (1, -1.0)].map(|(i, into)| {
         feet[i]
             .as_ref()
-            .and_then(|end| pair.sector(end, into, whole, rho, band))
+            .and_then(|end| pair.sector(end, into, whole, rho, band, &mut lacked))
     });
     // Past each other end of the span, as far as the carrier runs
     // smoothly: to its domain's end or its nearest crease beyond the end,
@@ -1032,11 +1094,13 @@ pub fn isolate<T: CertifiedBounds>(
                 "two enclosures of the residual over a box are disjoint",
             ));
         };
-        if matches!(
-            // reader_door: the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door — measured inside the side reader's attempts: an aimed ray answers past this reading, which stays beside the answer
-            decide(PAST_THE_BAND, Margin::of(norm(f)), band),
-            Ok(Sign::Positive)
-        ) {
+        let clear = one_sided(
+            SplineFaceRead::PastTheBand,
+            Margin::of(norm(f)),
+            band,
+            "a box not shown clear is proved to hold one solution, cut, or refused",
+        );
+        if clear.shows_positive() {
             return Step::Settled;
         }
         // A box touching a crease carries no proof, so it is cut on to the
@@ -1070,7 +1134,11 @@ pub fn isolate<T: CertifiedBounds>(
             // Each reading on `g` stands alone: an end's box accounts for
             // the solutions in `g` whatever the proof below finds there, and
             // a proved solution inside it is the end's (below).
-            if pair.holds_an_end(g, &jg, &end_states, band) {
+            let mut held_by = false;
+            lack(&mut lacked, g, |wanting| {
+                held_by = pair.holds_an_end(g, &jg, &end_states, band, wanting);
+            });
+            if held_by {
                 ends.push(g);
                 if held(&found, &ends, x) {
                     return Step::Settled;
@@ -1100,21 +1168,34 @@ pub fn isolate<T: CertifiedBounds>(
                 return Step::Settled;
             }
         }
+        // What the box was not shown: the walk rests on it where it cuts
+        // the box and then runs out, or refuses at it.
+        let mut wanting = Wanting::default();
+        wanting.note(&clear);
+        for (_, want) in lacked.iter().filter(|(by, _)| x.within(*by)) {
+            wanting = wanting.then(*want);
+        }
         if !at_floor {
             let [lo, hi] = x.halves(k);
-            return Step::Halve([(lo, block), (hi, block)]);
+            return Step::HalveWanting([(lo, block), (hi, block)], wanting);
         }
         // Past an end, and past the band of it, at the floor: no meeting
         // past an end is reported, so this box holds none of the span's
         // answers, and its floor is no refusal of the span's.
-        if pair.past_an_end(x, (a, b), band) {
+        if pair.past_an_end(x, (a, b), band, &mut wanting) {
             return Step::Settled;
         }
         // Within the band at the floor, and no meeting holds it: a pass
         // within the band, a tangency, a meeting on the chart's edge, or
         // one on a crease.
         // Labelled by the reach the test was read over: a crease within
-        // it is where the refusal stands.
+        // it is where the refusal stands. The refusal rests on the box not
+        // being shown clear, nor an end's, nor past one: what was undecided
+        // of those goes on the record, and a clear test that was decided.
+        if clear.undecided().is_none() {
+            let _ = clear.rests();
+        }
+        let _ = wanting.rests();
         let near_crease = cut_lines.touch(x.grown(FLOOR_REACHES[1], block), block);
         Step::Stop(
             if near_crease {
@@ -1126,6 +1207,7 @@ pub fn isolate<T: CertifiedBounds>(
         )
     });
     match walked {
+        // The walk left what it cut for want of as it ran out.
         Err(geom_core::bisect::Exhausted) => return Err(Unsettled::Exhausted.into()),
         Ok(Some(refusal)) => return Err(refusal),
         Ok(None) => {}
@@ -1157,11 +1239,12 @@ fn cuts<T: CertifiedBounds>(
         .into_iter()
         .map(Interval::from_certified)
         .collect();
-    if !(lo.is_certified() && hi.is_certified() && creases.iter().all(|k| k.is_certified())) {
+    let creases: Option<Vec<_>> = creases.iter().map(|k| k.ends()).collect();
+    let (Some(lo), Some(hi), Some(creases)) = (lo.ends(), hi.ends(), creases) else {
         return Err(SplineFaceRefusal::Unread(
             "a knot of the chart does not certify",
         ));
-    }
+    };
     let (lo, hi) = (lo.lo(), hi.hi());
     let mut out = vec![lo];
     out.extend(creases.iter().map(|k| k.lo()).filter(|&k| lo < k && k < hi));
@@ -1244,7 +1327,7 @@ impl geom_core::solved::Encloses for MeetingBox {
     /// The span's length over the box: its speed times its width, rounded
     /// outward.
     fn length(&self) -> f64 {
-        (exact(self.speed) * (exact(self.within.1) - exact(self.within.0))).hi()
+        certified_hi(exact(self.speed) * (exact(self.within.1) - exact(self.within.0)))
     }
 }
 
@@ -1258,7 +1341,7 @@ impl MeetingBox {
     /// **The check a meeting's stored parameter is admitted by**
     /// ([`settle`]): `candidate` lies in the box, and the carrier's point
     /// there is within the band's zero of `foot`, the chart's point at the
-    /// box's middle (`spline_face_root_on`). The admitted parameter leaves
+    /// box's middle (`SplineFaceRead::RootOn`). The admitted parameter leaves
     /// with the box's length along the span for its reach, beside the
     /// carrier's point there.
     pub(super) fn admit<T: geom_core::Certifies>(
@@ -1268,7 +1351,7 @@ impl MeetingBox {
         candidate: f64,
         band: Band,
     ) -> Result<(Admitted<T>, Point3<T>), Unadmitted> {
-        decide_admit("spline_face_root_on", candidate, &self, band, |t| {
+        decide_admit(SplineFaceRead::RootOn, candidate, &self, band, |t| {
             let point = carrier.eval(t);
             Checked {
                 residual: Margin::of((point - foot).norm()),
@@ -1329,14 +1412,14 @@ pub fn settle<T: geom_core::Certifies>(
         let along = reach.along();
         let mut at_end = false;
         for end in ends {
-            at_end |= gap_as("spline_face_root_at_end", point, end, along)? == Sign::Zero;
+            at_end |= gap_as(SplineFaceRead::RootAtEnd, point, end, along)? == Sign::Zero;
         }
         if at_end {
             continue;
         }
         if let Some(before) = out.last()
             && gap_as(
-                "spline_face_roots_apart",
+                SplineFaceRead::RootsApart,
                 point,
                 before.point,
                 along + before.reach.along(),

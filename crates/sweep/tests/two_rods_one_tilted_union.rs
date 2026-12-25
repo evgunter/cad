@@ -13,7 +13,7 @@ use std::f64::consts::PI;
 
 use crate::line_contact_support::{circle, close, report, tol, volume};
 
-use geom_core::{Point3, Vec3};
+use geom_core::{Point3, Predicate, Vec3};
 use profile::SketchPlane;
 use sweep::test_support::{assert_legal_operand, extruded, finished, sketch_from_axes};
 use topo::{AtRestBody, BooleanResult};
@@ -72,7 +72,7 @@ fn want(theta: f64, about: About) -> f64 {
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Want {
     Builds,
-    Escalates(&'static str),
+    Escalates(Predicate),
     Refuses(&'static str),
 }
 
@@ -83,22 +83,29 @@ enum Want {
 /// (ten zero bands, the escalate edge), the face-pair door reads the
 /// walls' tilt in band and the curve meeting the face grazes its belly in
 /// band; about y the pierce is a kind the curved lane does not read. At
-/// `1e-12` the bisector's side (about x) and the material's entry (about
-/// y) escalate. `None` at any other ε: there the row asks only for a body
+/// the least ε the bisector's side (about x) and the material's entry (about
+/// y; at `1e-6`, the bend of the edge that reads it) escalate. `None` at any
+/// other ε: there the row asks only for a body
 /// at the closed form or a typed refusal.
 fn pinned_at_eps(theta: f64, about: About) -> Option<Want> {
     let eps = geom_core::Band::linear(tol())
         .expect("the witness band")
         .zero();
-    let bisector = Want::Escalates("bool_sector_bisector_side");
-    let entry = Want::Escalates("enters_material");
+    let bisector = Want::Escalates(topo::ReclassifyRead::BisectorSide.erased());
+    let entry = Want::Escalates(geom_brep::EntersRead::Enters.erased());
     Some(match (eps, theta, about) {
         (1e-6, 1e-8, _) => Want::Builds,
-        (1e-6, 1e-6, _) => Want::Escalates("cc_axes_parallel"),
-        (1e-9, 1e-8, About::X) => Want::Escalates("curve_face_pose_belly_graze"),
+        (1e-6, 1e-6, _) => Want::Escalates(geom_brep::CcDecision::Parallel.erased()),
+        (1e-9, 1e-8, About::X) => Want::Escalates(geom_brep::EdgeFacePose::BellyGraze.erased()),
         (1e-9, 1e-8, About::Y) => Want::Refuses("CurvedPierceUnsupported"),
-        (1e-9 | 1e-12, 1e-6, About::X) | (1e-12, 1e-8, About::X) => bisector,
-        (1e-9 | 1e-12, 1e-6, About::Y) | (1e-12, 1e-8, About::Y) => entry,
+        (1e-9, 1e-6, About::X) => bisector,
+        (1e-9, 1e-6, About::Y) => entry,
+        // The least ε the rows run at (`.config/least-eps`).
+        (eps, 1e-6 | 1e-8, About::X) if eps < 1e-11 => bisector,
+        (eps, 1e-8, About::Y) if eps < 1e-11 => entry,
+        (eps, 1e-6, About::Y) if eps < 1e-11 => {
+            Want::Escalates(geom_brep::ConicBendRead::Bend.erased())
+        }
         _ => return None,
     })
 }
@@ -131,7 +138,7 @@ fn unions_or_refuses(theta: f64, about: About) {
                 eprintln!("{what}: refuses {e:?}");
                 Some(match &e {
                     topo::BooleanError::Escalated { diag, .. } => {
-                        Want::Escalates(diag.predicate.unwrap_or("?"))
+                        Want::Escalates(diag.predicate.unwrap_or(Predicate::UNNAMED))
                     }
                     topo::BooleanError::CurvedPierceUnsupported { .. } => {
                         Want::Refuses("CurvedPierceUnsupported")

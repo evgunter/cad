@@ -293,7 +293,8 @@ impl<T: Real> Angle<T> {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::{Angle, Turns, integer};
-    use crate::{Bounds, Interval};
+    use crate::Interval;
+    use crate::test_support::RawEnds as _;
 
     fn turns(num: i64, den: u64) -> Turns {
         Turns::new(num, den).expect("a nonzero denominator")

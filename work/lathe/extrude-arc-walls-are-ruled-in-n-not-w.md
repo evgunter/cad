@@ -6,6 +6,7 @@ status: open
 opened: 2026-10-01
 priority: P2
 cost: M
+rides_with: an-extrusion-along-a-tilted-direction-refuses
 ---
 
 
@@ -62,3 +63,5 @@ it.
 - 2026-12-20 — **The line leg's spelling moved again, not its geometry** (BOXFINISH `boxfinish/boxed-vector-walls`): the `Vector` arm now records the vector as its rise along the signed sketch normal and its `lean`, the in-plane part per unit of rise, and a line wall is the depth arm's sketch-turned frame spun about the segment's direction toward `(1, lean · w)`, so it still holds `w` (ruled in `w`) and is exact where the lean is zero. The arc leg is untouched: `turn_axis(turn, normal)`.
 
 - 2026-12-23 — moved from STRUT to LATHE by `git mv` when STRUT closed (`docs/doc-ledger/strut-leaves-the-tracker.md`), id and body unchanged.
+
+**2026-12-24 (tracker clean-up):** Still so: `fillet_h6_cap_rim::only_line_walls_carry_the_admitted_tilt` pins an arc leg's cylinder ruled in the sketch normal under a leaning vector. It is the in-band end of `an-extrusion-along-a-tilted-direction-refuses` (P0), whose open question is what wall an arc leg gets under a lean; that answer settles this row too, so take it there.

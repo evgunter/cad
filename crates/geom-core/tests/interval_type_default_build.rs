@@ -21,9 +21,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::spline::{KnotVector, SpanLocate};
-use geom_core::{
-    Band, Bounds, CertifiedEnclosure, Decide, Dual, DualInterval, Interval, Real, Sign,
-};
+use geom_core::{Band, CertifiedEnclosure, Decide, Dual, DualInterval, Interval, Real, Sign};
 
 /// Construction, arithmetic and the certified decision door. The band
 /// is 1e-9/1e-8 and the values are orders away from it in
@@ -33,8 +31,16 @@ fn interval_constructs_decides_and_encloses_in_a_default_build() {
     let band = Band::new(1e-9, 1e-8).unwrap();
 
     let x = Interval::from_f64(1e-3);
-    assert_eq!(Bounds::lo(x), 1e-3, "from_f64 is the point enclosure");
-    assert_eq!(Bounds::hi(x), 1e-3, "from_f64 is the point enclosure");
+    assert_eq!(
+        geom_core::test_support::RawEnds::lo(x),
+        1e-3,
+        "from_f64 is the point enclosure"
+    );
+    assert_eq!(
+        geom_core::test_support::RawEnds::hi(x),
+        1e-3,
+        "from_f64 is the point enclosure"
+    );
     assert_eq!(x.sign_within(band).map(|d| d.sign), Ok(Sign::Positive));
     assert_eq!(
         Interval::from_f64(0.0).sign_within(band).map(|d| d.sign),
@@ -50,10 +56,11 @@ fn interval_constructs_decides_and_encloses_in_a_default_build() {
     // Containment is the contract; tightness is a separate row below.
     let prod = x * Interval::from_f64(2e-3);
     assert!(
-        Bounds::lo(prod) <= 2e-6 && 2e-6 <= Bounds::hi(prod),
+        geom_core::test_support::RawEnds::lo(prod) <= 2e-6
+            && 2e-6 <= geom_core::test_support::RawEnds::hi(prod),
         "[{}, {}] must enclose 2e-6",
-        Bounds::lo(prod),
-        Bounds::hi(prod)
+        geom_core::test_support::RawEnds::lo(prod),
+        geom_core::test_support::RawEnds::hi(prod)
     );
 
     // An enclosure straddling both thresholds has no certifiable sign —
@@ -120,8 +127,8 @@ fn interval_locates_a_span_range_in_a_default_build() {
 #[test]
 fn dual_interval_is_nameable_in_a_default_build() {
     let d: DualInterval = Dual::new(Interval::from_f64(2.0), Interval::from_f64(1.0));
-    assert_eq!(Bounds::lo(d.value), 2.0);
-    assert_eq!(Bounds::hi(d.deriv), 1.0);
+    assert_eq!(geom_core::test_support::RawEnds::lo(d.value), 2.0);
+    assert_eq!(geom_core::test_support::RawEnds::hi(d.deriv), 1.0);
 }
 
 /// The refusing half of the decision door is compiled too: a
@@ -135,7 +142,8 @@ fn a_domain_clamp_refuses_on_the_decoration_in_a_default_build() {
     let band = Band::new(1e-9, 1e-8).unwrap();
     let clamped = Interval::from_bounds(-1.0, 4.0).sqrt();
     assert!(
-        Bounds::lo(clamped) <= 0.0 && Bounds::hi(clamped) >= 2.0,
+        geom_core::test_support::RawEnds::lo(clamped) <= 0.0
+            && geom_core::test_support::RawEnds::hi(clamped) >= 2.0,
         "the clamped bracket is still a sound bracket of [0, 2]"
     );
     let refused = clamped.sign_within(band).unwrap_err();
@@ -149,7 +157,10 @@ fn a_domain_clamp_refuses_on_the_decoration_in_a_default_build() {
         "the certified door refuses the same enclosure"
     );
     assert_eq!(
-        Interval::from_bounds(1.0, 4.0).sqrt().certified_bracket(),
+        Interval::from_bounds(1.0, 4.0)
+            .sqrt()
+            .certified_bracket()
+            .map(geom_core::Ends::pair),
         Some((1.0, 2.0)),
         "an in-domain sqrt certifies its exact bracket"
     );
@@ -168,13 +179,13 @@ fn a_domain_clamp_refuses_on_the_decoration_in_a_default_build() {
 #[test]
 fn the_square_enclosure_is_ulp_tight_in_a_default_build() {
     let sq = Interval::from_f64(1e-3).powi(2);
-    let width = Bounds::hi(sq) - Bounds::lo(sq);
+    let width = geom_core::test_support::RawEnds::hi(sq) - geom_core::test_support::RawEnds::lo(sq);
     let ulp = f64::EPSILON * 1e-6;
     assert!(
         width <= 4.0 * ulp,
         "[{}, {}] is {width} wide, more than 4 ulp ({ulp}) of 1e-6",
-        Bounds::lo(sq),
-        Bounds::hi(sq)
+        geom_core::test_support::RawEnds::lo(sq),
+        geom_core::test_support::RawEnds::hi(sq)
     );
 }
 
@@ -186,10 +197,19 @@ fn the_square_enclosure_is_ulp_tight_in_a_default_build() {
 #[test]
 fn the_bit_identity_channel_separates_decoration_in_a_default_build() {
     let clamped = Interval::from_bounds(-1.0, 4.0).sqrt();
-    let clean = Interval::from_bounds(Bounds::lo(clamped), Bounds::hi(clamped));
+    let clean = Interval::from_bounds(
+        geom_core::test_support::RawEnds::lo(clamped),
+        geom_core::test_support::RawEnds::hi(clamped),
+    );
     assert_eq!(
-        (Bounds::lo(clamped), Bounds::hi(clamped)),
-        (Bounds::lo(clean), Bounds::hi(clean)),
+        (
+            geom_core::test_support::RawEnds::lo(clamped),
+            geom_core::test_support::RawEnds::hi(clamped)
+        ),
+        (
+            geom_core::test_support::RawEnds::lo(clean),
+            geom_core::test_support::RawEnds::hi(clean)
+        ),
         "the two enclosures must agree on endpoints for this row to be about decoration"
     );
     assert_eq!(

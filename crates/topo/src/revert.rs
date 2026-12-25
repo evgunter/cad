@@ -27,9 +27,9 @@
 //! - **Chart images and pcurve rows on a plane**: the flipped `v_ref`
 //!   is the plane's chart reflected, `(u, v) ↦ (u, −v)`, so every
 //!   datum stated in that chart's coordinates is re-stated under the
-//!   reflection with the frame — each [`geom_brep::EdgeDescription::Chart`]
-//!   image on a plane ([`geom_brep::EdgeCurve::with_chart_v_mirrored`])
-//!   and each stored [`geom_brep::PcurveCache`] row on a plane face
+//!   reflection with the frame — each image an edge's description states
+//!   in a plane's chart, a shared row's as a chart image's
+//!   ([`geom_brep::EdgeCurve::with_charts_v_mirrored`]), and each stored [`geom_brep::PcurveCache`] row on a plane face
 //!   ([`geom_brep::PcurveCache::mirrored_v`]). Certificates travel
 //!   verbatim — why a certificate of the source is a certificate of
 //!   the result is stated once, on [`geom_brep::Pcurve::mirror_v`].
@@ -149,7 +149,7 @@ use crate::SurfaceSlot;
 use crate::body::Body;
 use crate::census::CollinearOverlap;
 use crate::entity::{EdgeKey, EntityId, FaceKey, GeomRef, HalfEdgeKey};
-use crate::geometry::CurveKey;
+use crate::geometry::{CurveKey, SurfaceKey};
 use crate::live::{FaceView, OPERATORS_KEEP_LINKS, Proven, link};
 use crate::null::CurveGeom;
 
@@ -254,6 +254,15 @@ impl<T: Real> Body<T> {
             .filter(|face| face.surface().is_ok_and(|s| Reversal::of(s).turns_chart()))
             .map(FaceView::key)
             .collect();
+        let turned_charts: BTreeSet<SurfaceKey> = self
+            .surfaces
+            .iter()
+            .filter(|(_, slot)| {
+                slot.described()
+                    .is_ok_and(|s| Reversal::of(s).turns_chart())
+            })
+            .map(|(key, _)| key)
+            .collect();
         let turned_images: BTreeSet<CurveKey> = self
             .curves
             .iter()
@@ -261,17 +270,19 @@ impl<T: Real> Body<T> {
                 let CurveGeom::Certified(curve) = geom else {
                     return false;
                 };
-                curve.description().chart().is_some_and(|chart| {
-                    Reversal::of(self.get_surface(chart.surface).unwrap_or_else(|miss| {
+                let mut turned = false;
+                for (surface, _) in curve.description().stated_images() {
+                    if let Err(miss) = self.get_surface(surface) {
                         crate::live::described_link(
                             GeomRef::Curve(key),
                             "chart image's surface",
-                            chart.surface,
+                            surface,
                             miss,
                         )
-                    }))
-                    .turns_chart()
-                })
+                    }
+                    turned |= turned_charts.contains(&surface);
+                }
+                turned
             })
             .map(|(key, _)| key)
             .collect();
@@ -393,7 +404,10 @@ impl<T: Real> Body<T> {
             // this door may not repair: it travels as found, the
             // dead-key exception's posture one case over, and the
             // at-rest pcurve validator is what reports it.
-            if on_turned_chart && let Some(mirrored) = curve.with_chart_v_mirrored() {
+            if on_turned_chart
+                && let Some(mirrored) =
+                    curve.with_charts_v_mirrored(|surface| turned_charts.contains(&surface))
+            {
                 *curve = mirrored;
             }
         }

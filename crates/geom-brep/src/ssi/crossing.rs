@@ -39,7 +39,7 @@
 
 use geom::Surface;
 use geom_core::interval::certification::Certification;
-use geom_core::interval::{dot, norm_sq};
+use geom_core::interval::{certified_hi, certified_lo, dot, norm_sq};
 use geom_core::k_stats::Magnitude;
 use geom_core::{Band, Bounds, CertifiedBounds, Interval, Margin, Point3};
 
@@ -47,14 +47,15 @@ use super::enclose::{Box3, cone_angle, constv, implicit_enclosure};
 use super::node::{KRAWCZYK_ROUNDS, range};
 use crate::krawczyk::{inverse, midpoint, midpoints};
 
-/// The decision a tangency's partner value is read on Zero on
-/// ([`tangency_in`]): its greatest magnitude over the zero's box.
-pub(crate) const ON_PARTNER: &str = "ssi_crossing_on_partner";
-
-/// The decision a tangency's partner value is read off zero on
-/// ([`tangency_in`]): its least magnitude over the zero's box, which is
-/// zero where the enclosure straddles zero.
-pub(crate) const OFF_PARTNER: &str = "ssi_crossing_off_partner";
+geom_core::decisions! {
+    /// Whether a tangency's partner value is zero, read by its bounds.
+    pub enum PartnerZeroRead {
+        /// Its greatest magnitude is within the band.
+        On,
+        /// Its least magnitude is past the band.
+        Off,
+    }
+}
 
 /// **A cone, cylinder or sphere as a quadric** (module docs):
 /// `c|q|² − s(a·q)² + k`, `q = p − o`.
@@ -250,16 +251,20 @@ fn krawczyk(sys: &System, z: [Interval; 4]) -> Option<Step> {
     if !k.iter().all(certified) {
         return None;
     }
-    let inside = (0..4).all(|i| z[i].lo() < k[i].lo() && k[i].hi() < z[i].hi());
-    let meet = |i: usize| (z[i].lo().max(k[i].lo()), z[i].hi().min(k[i].hi()));
-    if (0..4).any(|i| meet(i).0 > meet(i).1) {
+    let (mut inside, mut meet) = (true, [(0.0, 0.0); 4]);
+    for (m, (z, k)) in meet.iter_mut().zip(z.iter().zip(&k)) {
+        let (z, k) = (z.ends()?, k.ends()?);
+        inside &= z.lo() < k.lo() && k.hi() < z.hi();
+        *m = (z.lo().max(k.lo()), z.hi().min(k.hi()));
+    }
+    if meet.iter().any(|m| m.0 > m.1) {
         return Some(Step::Empty);
     }
     let next = [
-        range(meet(0))?,
-        range(meet(1))?,
-        range(meet(2))?,
-        range(meet(3))?,
+        range(meet[0])?,
+        range(meet[1])?,
+        range(meet[2])?,
+        range(meet[3])?,
     ];
     Some(Step::Meet(next, inside))
 }
@@ -286,7 +291,7 @@ fn isolate(sys: &System, mut z: [Interval; 4]) -> Isolated {
             Some(Step::Empty) => return Isolated::NoZero,
             Some(Step::Meet(next, inside)) => (next, inside),
         };
-        let width = |b: &[Interval; 4]| b.map(|i| i.hi() - i.lo());
+        let width = |b: &[Interval; 4]| b.map(|i| i.ends().map_or(f64::NAN, |i| i.hi() - i.lo()));
         let narrower = width(&next).iter().zip(width(&z)).any(|(n, w)| *n < w);
         proved |= inside;
         z = next;
@@ -307,7 +312,7 @@ fn isolate(sys: &System, mut z: [Interval; 4]) -> Isolated {
 fn multiplier(f: &Quadric, g: &Quadric, p: &[Interval; 3]) -> Option<Interval> {
     let (bf, bg) = (f.half_gradient(p), g.half_gradient(p));
     let n = norm_sq(&bf);
-    if !(n.is_certified() && n.lo() > 0.0) {
+    if !n.ends().is_some_and(|x| x.lo() > 0.0) {
         return None;
     }
     let lambda = dot(&bg, &bf) / n;
@@ -367,9 +372,9 @@ pub(crate) enum Reading {
 
 /// **The pair's tangencies in `cube`, read** (module docs): the one zero
 /// of the tangency system the Krawczyk operator proves alone there, its
-/// partner value in metres decided zero ([`ON_PARTNER`]) on its greatest
+/// partner value in metres decided zero (`PartnerZeroRead::On`) on its greatest
 /// magnitude over the box the operator contracted to, or decided off zero
-/// ([`OFF_PARTNER`]) on its least, and its kind by the sign of the tangent
+/// (`PartnerZeroRead::Off`) on its least, and its kind by the sign of the tangent
 /// determinant over that box. `s1` and `s2` are each a cone, a cylinder
 /// or a sphere.
 pub(crate) fn tangency_in<T: CertifiedBounds>(
@@ -401,32 +406,24 @@ pub(crate) fn tangency_in<T: CertifiedBounds>(
         z: z[2],
     };
     let value = implicit_enclosure(partner, held);
-    if !value.is_certified() {
+    let Some(value) = value.ends() else {
         return Reading::Refused(R::PartnerUndecided);
-    }
-    let (least, most) = if value.lo() > 0.0 {
-        (value.lo(), value.hi())
-    } else if value.hi() < 0.0 {
-        (-value.hi(), -value.lo())
-    } else {
-        (0.0, value.lo().abs().max(value.hi().abs()))
     };
+    let (least, most) = (value.mig(), value.mag());
     let decide = |site, margin| crate::dihedral::decide_magnitude(site, Margin::of(margin), band);
-    match decide(ON_PARTNER, most) {
+    match decide(PartnerZeroRead::On, most) {
         Ok(Magnitude::Zero) => {}
         _ => {
-            return Reading::Refused(match decide(OFF_PARTNER, least) {
+            return Reading::Refused(match decide(PartnerZeroRead::Off, least) {
                 Ok(Magnitude::Positive) => R::OffPartner,
                 _ => R::PartnerUndecided,
             });
         }
     }
     let det = sys.tangent_determinant(&z);
-    if !det.is_certified() {
-        Reading::Refused(R::KindUndecided)
-    } else if det.hi() < 0.0 {
+    if certified_hi(det) < 0.0 {
         Reading::Node(held)
-    } else if det.lo() > 0.0 {
+    } else if certified_lo(det) > 0.0 {
         Reading::Touch
     } else {
         Reading::Refused(R::KindUndecided)
@@ -585,7 +582,7 @@ mod tests {
     }
 
     /// **A critical point whose partner value straddles zero is not read
-    /// off the partner** ([`tangency_in`], `ssi_crossing_off_partner`):
+    /// off the partner** ([`tangency_in`], `PartnerZeroRead::Off`):
     /// a crossing of the cone and a rod of radius `1.7` tangent to it
     /// from inside, read over a cube `0.05` across half about it, where
     /// the operator proves the zero alone in a box `1.5·10⁻³` wide and
@@ -680,7 +677,7 @@ mod tests {
                 let b = Box3::between(p, p);
                 let (form, metres) = (q.value(&[b.x, b.y, b.z]), super::implicit_enclosure(s, b));
                 let sign = |v: geom_core::Interval| {
-                    use geom_core::Bounds as _;
+                    use geom_core::test_support::RawEnds as _;
                     if v.lo() > 0.0 {
                         Some(1)
                     } else if v.hi() < 0.0 {

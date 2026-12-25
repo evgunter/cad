@@ -72,7 +72,8 @@ fn n2r2_class3_dual_poisoned_derivative_only() {
 
 #[test]
 fn n2r2_class3_interval() {
-    use geom_core::{Bounds, Interval};
+    use geom_core::Interval;
+    use geom_core::test_support::RawEnds as _;
     let show = |x: Interval| format!("[{}, {}] poison={}", x.lo(), x.hi(), x.is_poison());
     let nai = || Interval::from_f64(f64::NAN);
     let empty = || Interval::from_bounds(-2.0, -1.0).sqrt();

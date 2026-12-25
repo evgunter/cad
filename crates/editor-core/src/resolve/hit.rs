@@ -202,11 +202,11 @@ impl crate::spoken::Say for HitTestError {
             Self::Ambiguous { hits } => {
                 f.write_str("hit test: the ray is tied between ")?;
                 // A name does not say the node holding it, so two copies
-                // of one body hold names alike: then each face is said
-                // with the node it was hit on.
+                // of one body hold names alike: each face is said as it is
+                // read there, and where that reads alike, with the node.
                 let said: Vec<crate::Sentence> = hits
                     .iter()
-                    .map(|hit| crate::sentence!(by.name(&hit.name)))
+                    .map(|hit| crate::sentence!(by.at(hit.node).name(&hit.name)))
                     .collect();
                 let alike = said
                     .iter()

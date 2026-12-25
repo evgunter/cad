@@ -2,8 +2,9 @@
 id: the-leaning-square-corner-pin-is-red-at-1e-6-where-its-whole-body-reads-embedded
 kind: issue
 title: The box corner leaning square's pin is red at eps 1e-6: the whole body reads Embedded where it pins Budget on 6v1/9v1
-status: open
+status: closed
 opened: 2026-12-20
+closed: 2026-12-24
 priority: P3
 cost: E
 refs: [two-faces-sharing-nothing-52-bands-apart-across-a-sliver-arc-are-not-parted-by-the-cell-walk, a-corner-of-one-face-whose-edges-meet-at-a-straight-angle-is-read-at-first-order-and-never-decided]
@@ -69,3 +70,7 @@ Both fillet orders read the same.
 **What a fix needs.** The row pins the 1e-9 and 1e-12 refusal and `Embedded`
 at 1e-6, or asks the whole body only where it refuses. The kernel reads
 1e-6 correctly.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`band_turn_overrun_fillet_model::the_box_corner_leaning_square_reads_its_straight_angle_corner_at_order_two` no longer pins `Budget`. It asserts `Embedded` for the pair and for the whole body, in both fillet orders, which is the verdict that this row reported at 1e-6.

@@ -119,6 +119,7 @@ fn r2_both_cone_nappes_hollow_to_their_closed_forms() {
             &finished("the operand", topo::Body::clone(&body.clone()), tol),
             T,
             tol,
+            geom_core::WorkAllowance::ONE,
         ) {
             Ok(topo::Shelled { body: hollow, .. }) => {
                 assert_eq!(
@@ -126,16 +127,7 @@ fn r2_both_cone_nappes_hollow_to_their_closed_forms() {
                     Ok(()),
                     "{what}: tier 3"
                 );
-                let v = topo::test_support::pinned_volume(
-                    "props",
-                    &topo::test_support::finished(
-                        "the measured body",
-                        topo::Body::clone(&hollow),
-                        tol,
-                    ),
-                    tol,
-                )
-                .volume;
+                let v = topo::test_support::pinned_volume("props", &hollow, tol).volume;
                 let want = frustum_wall(r0, r1, h);
                 println!(
                     "[r2] {what}: operand {v_out}, wall {v} want {want} delta {}",
@@ -176,7 +168,13 @@ fn r2_per_chart_door_on_a_mirror_nappe_cone() {
         let faces = cone_faces(&body);
         for signed in [-T, T] {
             let mut work = body.clone();
-            let got = topo::replace_faces_offset(&mut work, &faces, signed, tol);
+            let got = topo::replace_faces_offset(
+                &mut work,
+                &faces,
+                signed,
+                tol,
+                geom_core::WorkAllowance::ONE,
+            );
             // The caps no longer stand in front of the cone chart: each
             // rim is the moved cone's section with its cap.
             if let Err(e) = got {
@@ -231,6 +229,7 @@ fn r2_a_conical_wedge_hollows_with_hyperbolic_meridian_edges() {
             &finished("the operand", topo::Body::clone(&body.clone()), tol),
             T,
             tol,
+            geom_core::WorkAllowance::ONE,
         )
         .unwrap_or_else(|e| {
             panic!(
@@ -267,11 +266,7 @@ fn r2_a_conical_wedge_hollows_with_hyperbolic_meridian_edges() {
             arcs, 2,
             "conical wedge {what}: the two moved meridian edges are arcs"
         );
-        let measured = topo::test_support::pinned_volume(
-            "props",
-            &topo::test_support::finished("the measured body", topo::Body::clone(&hollow), tol),
-            tol,
-        );
+        let measured = topo::test_support::pinned_volume("props", &hollow, tol);
         let want = turn / (2.0 * PI) * frustum_volume(r0, r1, h)
             - frustum_wedge_cavity(r0, r1, h, turn, T);
         println!(
@@ -306,6 +301,7 @@ fn r2_a_conical_wedge_hollows_with_hyperbolic_meridian_edges() {
             &finished("the operand", topo::Body::clone(&wedge(r1, turn)), tol),
             T,
             tol,
+            geom_core::WorkAllowance::ONE,
         )
         .expect_err("the door refuses");
         let topo::ShellError::Face { error, .. } = err else {
@@ -375,18 +371,10 @@ fn r2_wedge_at_degenerate_turns() {
             &finished("the operand", topo::Body::clone(&body.clone()), tol),
             T,
             tol,
+            geom_core::WorkAllowance::ONE,
         ) {
             Ok(topo::Shelled { body: hollow, .. }) => {
-                let v = topo::test_support::pinned_volume(
-                    "props",
-                    &topo::test_support::finished(
-                        "the measured body",
-                        topo::Body::clone(&hollow),
-                        tol,
-                    ),
-                    tol,
-                )
-                .volume;
+                let v = topo::test_support::pinned_volume("props", &hollow, tol).volume;
                 let valid = topo::validate_geometric(&hollow, tol);
                 println!(
                     "[r2] wedge {what}: operand {v0}, wall {v}, tier3 {:?}, shells {}",
@@ -445,9 +433,14 @@ fn r2_the_carried_azimuth_survives_both_surfaces_moving() {
         .map(|(_, p)| p)
         .map(|p| p.z.atan2(p.x))
         .collect();
-    let hollow = topo::shell(&finished("the operand", pot.clone(), tol), T, tol)
-        .expect("the bellied pot hollows")
-        .body;
+    let hollow = topo::shell(
+        &finished("the operand", pot.clone(), tol),
+        T,
+        tol,
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("the bellied pot hollows")
+    .body;
     let after: Vec<f64> = hollow
         .vertex_points()
         .map(|(_, p)| p)
@@ -471,14 +464,17 @@ fn r2_the_carried_azimuth_survives_both_surfaces_moving() {
         })
         .map(|(k, _)| k)
         .collect();
-    match topo::shell_open(&finished("the operand", pot.clone(), tol), T, &mouth, tol) {
+    match topo::shell_open(
+        &finished("the operand", pot.clone(), tol),
+        T,
+        &mouth,
+        tol,
+        geom_core::WorkAllowance::ONE,
+    ) {
         Ok(topo::Shelled { body: cup, .. }) => {
-            let props = topo::mass_properties(
-                &topo::test_support::finished("the measured body", topo::Body::clone(&cup), tol),
-                tol,
-                topo::test_support::pinned_resolution(tol),
-            )
-            .expect("props");
+            let props =
+                topo::mass_properties(&cup, tol, topo::test_support::pinned_resolution(tol))
+                    .expect("props");
             println!(
                 "[r2] the opened cup: V {} shells {} tier3 {:?}",
                 props.enclosure.volume,
@@ -509,7 +505,12 @@ fn r2_stepped_vase_lift_branch() {
         ]),
         Revolution::Full,
     );
-    match topo::shell(&finished("the operand", body.clone(), tol), t, tol) {
+    match topo::shell(
+        &finished("the operand", body.clone(), tol),
+        t,
+        tol,
+        geom_core::WorkAllowance::ONE,
+    ) {
         Ok(_) => println!("[r2] stepped vase SEALED: ok"),
         Err(e) => println!(
             "[r2] stepped vase SEALED: REFUSED {e_at}",
@@ -524,7 +525,13 @@ fn r2_stepped_vase_lift_branch() {
         })
         .map(|(k, _)| k)
         .collect();
-    match topo::shell_open(&finished("the operand", body.clone(), tol), t, &mouth, tol) {
+    match topo::shell_open(
+        &finished("the operand", body.clone(), tol),
+        t,
+        &mouth,
+        tol,
+        geom_core::WorkAllowance::ONE,
+    ) {
         Ok(topo::Shelled { body: cup, .. }) => println!(
             "[r2] stepped vase OPENED: ok, shells {} tier3 {:?}",
             cup.shells().count(),

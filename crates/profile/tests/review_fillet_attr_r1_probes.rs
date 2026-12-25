@@ -253,7 +253,7 @@ fn grid_a_every_two_entry_envelope_is_ordered_by_the_anchors() {
 /// crossing and far past the behind one, so the behind crossing is
 /// window-discarded. At the ahead crossing the incoming lever is `t`
 /// and the ray meets the circle at the small angle `phi`, so the
-/// construction's `fillet_corner_turn` margin `t * sin(phi)` classifies
+/// construction's `profile::Gate::FilletCornerTurn` margin `t * sin(phi)` classifies
 /// Zero while every window and meet gate is definite — the construction
 /// refuses `TurnInBand`, which `map_refusal` maps to the PAIR-level
 /// `NoCornerForFillet { TurnWithinTolerance }`.

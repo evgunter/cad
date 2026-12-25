@@ -14,9 +14,9 @@ use geom_core::{Decide, Point2, Real, Tol};
 
 use super::program::{ClosedLoop, Step, Target};
 use super::{
-    ArrivesTangent, Core, Drawn, Emitted, Flavor, HasPos, Incoming, LineFrom, NoAng, PartialPath,
-    PathError, PosData, SeamArrival, Start, Tip, UnitVec2, WithIncoming, in_state, leg_arm,
-    leg_end_tip, onto_arc_geom, sealed, seam_joint,
+    ArrivesTangent, Core, Emitted, Flavor, HasPos, Incoming, NoAng, PartialPath, PathError,
+    PosData, SeamArrival, Start, Tip, UnitVec2, WithIncoming, in_state, leg_arm, leg_end_tip,
+    onto_arc_geom, sealed, seam_joint,
 };
 use crate::structure::PieceRole;
 
@@ -189,11 +189,8 @@ fn land<T: Decide>(
     let pos = tip_pos(tip)?;
     let (g, departure) = onto_arc_geom(pos.at, arrival, p, tol)?;
     depart(&mut core, pos, departure, tol)?;
-    core.push(
-        p,
-        Emitted::ArcLeg(Drawn::of(g.arc, LineFrom::Chord)),
-        PieceRole::Leg,
-    )?;
+    let (leaving, _) = core.tangent_leg(&g, p)?;
+    core.push(p, Emitted::ArcLeg(leaving), PieceRole::Leg)?;
     let arm = leg_arm(g.carrier, g.chord);
     Ok(in_state(core, leg_end_tip(p, arrival, arm)))
 }
@@ -207,13 +204,14 @@ fn close<T: Decide>(
     arrival: Option<UnitVec2<T>>,
     tol: Tol,
 ) -> Result<ClosedLoop<T>, PathError<T>> {
-    let start_pos = core.start_pos.ok_or(PathError::UnderdeterminedLeg {
-        site: "close before the entry position is bound",
-    })?;
+    let start_pos = core.entry_target()?;
     let pos = tip_pos(tip)?;
     // The first leg binds the start direction, so it is bound exactly
     // where a leg was drawn.
-    super::order::a_closing_arc_leaves_its_entry(core.start_ang.is_some())?;
+    super::order::a_closing_curve_leaves_its_entry(
+        super::order::Closer::Arc,
+        core.start_ang.is_some(),
+    )?;
     let (how, arrival) = match (arrival, core.start_ang) {
         (Some(arrival), _) => (SeamArrival::Undeclared, arrival),
         (None, Some(start_ang)) => (SeamArrival::Supplied, start_ang),
@@ -223,9 +221,7 @@ fn close<T: Decide>(
     let start_ang = depart(&mut core, pos, departure, tol)?;
     let arriving = Incoming::fresh(arrival, leg_arm(g.carrier, g.chord));
     seam_joint(&mut core, how, &arriving, start_ang, tol)?;
-    core.close_leaving(
-        Emitted::ArcLeg(Drawn::of(g.arc, LineFrom::Chord)),
-        PieceRole::Leg,
-    )?;
+    let (leaving, _) = core.tangent_leg(&g, start_pos)?;
+    core.close_leaving(Emitted::ArcLeg(leaving), PieceRole::Leg)?;
     core.build(tol)
 }

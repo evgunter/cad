@@ -1,6 +1,6 @@
 //! The quantity display formatter — `fmt_real`'s DISPLAY sibling
-//! (step-export's `fmt_real` is a bit-exact Part 21 printer with no
-//! unit vocabulary; this one renders a canonical-units value IN a
+//! (step-export's `fmt_real` is the shortest round-trip Part 21 printer,
+//! with no unit vocabulary; this one renders a canonical-units value IN a
 //! display unit, with the unit suffix, for humans and for the text
 //! parser to read back).
 //!

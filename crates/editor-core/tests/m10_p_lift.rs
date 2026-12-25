@@ -25,9 +25,8 @@
 
 use crate::corpus;
 
-use editor_core::{
-    CancelToken, EvalOptions, Node, Stand, ValuePayload, evaluate, expr::ParamValue,
-};
+use editor_core::test_support::evaluate;
+use editor_core::{CancelToken, EvalOptions, Node, Stand, ValuePayload, expr::ParamValue};
 use geom_core::Tol;
 use profile::ValidatedProfile;
 
@@ -56,7 +55,8 @@ fn the_f64_lane_is_the_second_pass_bit_for_bit() {
     let mut profiles = 0usize;
     for doc in corpus::documents() {
         let skipped = evaluate::<f64>(&doc.doc, None, &CancelToken::new(), &opts, tol);
-        let ran = editor_core::eval::evaluate_running_pass_two::<f64>(&doc.doc, &opts, tol);
+        let ran = editor_core::eval::evaluate_running_pass_two::<f64>(&doc.doc, &opts, tol)
+            .expect("nothing stops the run");
         for (id, result) in skipped.stands() {
             let second = ran.stand(id);
             // A family: its logs, and each member's served profile form,
@@ -189,9 +189,10 @@ fn under_a_degenerate_offset_box_the_f64_lane_runs_the_second_pass() {
         tol,
     ));
     let served = form_of(&evaluate(&doc.doc, None, &CancelToken::new(), &boxed, tol));
-    let ran = form_of(&editor_core::eval::evaluate_running_pass_two(
-        &doc.doc, &boxed, tol,
-    ));
+    let ran = form_of(
+        &editor_core::eval::evaluate_running_pass_two(&doc.doc, &boxed, tol)
+            .expect("nothing stops the run"),
+    );
     assert_ne!(served.0, nominal.0, "the offset moves the profile");
     assert_eq!(served, ran, "the boxed profile is the second pass's");
 }
@@ -329,11 +330,11 @@ fn a_wide_interval_binding_aborts_typed_rather_than_certifying() {
         .expect_err("a hole radius spanning four orders of magnitude cannot certify");
     // The FAMILY, not the fact that some string came back. This wall is
     // an ordinary validation predicate going indeterminate on a box too
-    // wide to classify — `carrier_line_circle`, the hole's carrier
+    // wide to classify — `profile::Gate::CarrierLineCircle`, the hole's carrier
     // against the plate's sides, which is NOT a consumed structure
     // decision and so does not (and should not)
     // arrive in the `Structure` vocabulary. (It was
-    // `arc_diameter_clearance` while that margin read 2r − |a − apex|;
+    // `profile::Gate::ArcDiameterClearance` while that margin read 2r − |a − apex|;
     // read on the carrier, 2r·cos²(|Δθ|/4)/(1 + sin(|Δθ|/4)), the box's semicircles
     // are decided Positive at every radius in it, and the wall is the
     // next predicate the width reaches.) That distinction is the
@@ -343,7 +344,7 @@ fn a_wide_interval_binding_aborts_typed_rather_than_certifying() {
     match &err {
         profile::ProfileError::Escalated { source, .. } => assert_eq!(
             source.predicate,
-            Some("carrier_line_circle"),
+            Some(profile::Gate::CarrierLineCircle.erased()),
             "the wide box is expected to stall the line/circle clearance"
         ),
         other => panic!(
@@ -437,7 +438,8 @@ fn the_evaluation_door_runs_the_lift_at_dual() {
 /// own).
 #[test]
 fn a_lofted_body_and_a_profile_evaluate_at_interval() {
-    use geom_core::{Bounds, Interval};
+    use geom_core::Interval;
+    use geom_core::test_support::RawEnds as _;
     let run = |doc: &editor_core::ProfileDoc| {
         evaluate::<Interval>(
             doc,

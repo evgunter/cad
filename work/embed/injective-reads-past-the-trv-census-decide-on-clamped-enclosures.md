@@ -2,10 +2,11 @@
 id: injective-reads-past-the-trv-census-decide-on-clamped-enclosures
 kind: issue
 title: injective.rs reads newer than the TRV census decide on wall-image and jet enclosures that may clamp
-status: open
+status: closed
 opened: 2026-11-01
 priority: P2
 cost: M
+closed: 2026-12-22
 ---
 
 
@@ -68,3 +69,7 @@ Row: `presentation_rows::a_chart_rows_box_that_does_not_certify_is_the_whole_lin
 What remains is `speeds` (2 reads, `[fx.norm().hi(), fy.norm().hi()]`),
 the jet bound minted as `f64` levers; the census's roster note for
 `injective.rs` names it as this row's.
+
+## Closed 2026-12-22
+
+`Bounds::lo`/`hi` and `certified_endpoint_census` are gone: `Bounds::ends` answers `None` for a value that does not certify, at every scalar, and the one read that does not ask (`SpanLocate::unasked_ends`) is listed in `clippy.toml`, each production use giving its reason. `injective.rs` reads every end through it, so no decision there is taken on a clamped enclosure.

@@ -12,7 +12,8 @@
 
 use core::f64::consts::{PI, TAU};
 
-use geom_core::{Arc2, ArcSweep, Bounds, Interval, Point2, Real, Sign, Tol};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Arc2, ArcSweep, Interval, Point2, Real, Sign, Tol};
 use profile::{
     ArcCheck, ConstructedLoop, ConstructedProfile, LoopRole, Profile, ProfileError, ProfileLoop,
     RawLoop, Segment, SegmentKind, SegmentRef, SketchPlane,
@@ -117,6 +118,7 @@ fn crossings_copy_a_one_segment_circles_carrier() {
     let carrier = |l: &ProfileLoop<f64>| match l.segments()[0] {
         Segment::Arc(arc) => arc,
         Segment::Line => panic!("an arc"),
+        profile::Segment::Ellipse(_) => profile::test_support::no_ellipse_arc(),
     };
     let back = lp.reversed();
     let (f, r) = (carrier(&lp), carrier(&back));

@@ -66,6 +66,7 @@
 
 mod area;
 mod cells;
+mod cover;
 mod green;
 mod net;
 mod patch;
@@ -73,20 +74,25 @@ mod projected_edge;
 mod rational;
 mod rotational;
 mod run;
+pub use run::QuadRead;
 mod trimmed;
 
 pub use area::boundary_chord_perimeter_lo;
 
 pub use super::trig::trig_at_limit;
+pub use cover::trim_in_cover;
 pub use green::bspline_green_integral;
 pub use net::{PatchNet, RVec3};
 #[cfg(any(test, feature = "test-support"))]
 pub use patch::nurbs_patch_face;
 pub use patch::{nurbs_patch_face_cells, nurbs_patch_face_rounds};
 pub use rotational::{
-    ChartTermQ, EdgeTermQ, FramedQ, HarmChan, ProjectedEdgeQ, RotationalChartQ, RotationalFaceQ,
-    SpiricWallQ, TrimEdgeQ, rotational_cut_face_rounds, rotational_material_sign,
+    ChartPlaceQ, ChartTermQ, EdgeTermQ, EnteredFaceQ, FramedQ, HarmChan, ProjectedEdgeQ,
+    RotationalChartQ, RotationalFaceQ, SpiricWallQ, TrimEdgeQ, UnplacedFaceQ,
+    rotational_cut_face_rounds, rotational_material_sign,
 };
+#[cfg(any(test, feature = "test-support"))]
+pub use rotational::{LaneWork, lane_work_by};
 #[cfg(any(test, feature = "test-support"))]
 pub use run::rounds_run_by;
 pub use run::{
@@ -104,9 +110,10 @@ pub(super) mod test_target {
         FaceCutBounds, LaneEnd, LaneRun, LaneStop, PatchNet, RVec3, mean_boundary_displacement,
     };
     use crate::props::PropsError;
-    use geom_core::Bounds;
+
     use geom_core::interval::Interval;
     use geom_core::spline::KnotVector;
+    use geom_core::test_support::RawEnds as _;
 
     /// **A budget the lane rows read the shape of a budget at**: the
     /// cumulative work of the costliest face that converged under the

@@ -2,8 +2,9 @@
 id: cone-fuzz-draws-a-cone-that-bounds-no-material-at-1e-12
 kind: issue
 title: cone_fuzz draws a cone that bounds no one material at 1e-12 (a fixture defect), seed 0x7239bed625dfd034
-status: open
+status: closed
 opened: 2026-12-10
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -16,3 +17,7 @@ The row draws a fresh seed each run, and the same row passed on another seed in 
 ## Done when
 
 The seed is replayed on main. Either the drawing rejects that cone before it reaches the oracle, or the message is shown to be a real kernel finding and refiled.
+
+## Closed (2026-12-24, tracker clean-up): merged into `the-cone-fuzz-draws-a-cone-bounding-no-one-material-at-a-seed`
+
+The same test and the same message at another seed. The seed is carried there.

@@ -118,7 +118,7 @@ fn the_rimless_hemisphere_split_off_its_poles_still_measures() {
 
 /// **A split vertex a hair off the pole is ordinary input, not an
 /// escalation.** The split lands the pole within the run's own band
-/// of a span end, so `props_meridian_pole`'s margin is indeterminate
+/// of a span end, so `geom_brep::MeridianRead::Pole`'s margin is indeterminate
 /// — and an indeterminate here carries no information about the
 /// answer: the two fold choices differ by ~band²/2 in latitude,
 /// utterly sub-band in area (the fn doc's own continuity argument).
@@ -157,7 +157,7 @@ fn a_split_vertex_a_hair_off_the_pole_still_certifies() {
 /// import door normalises into `(0, τ]`), and answering it exactly
 /// would be a closed form over an uncertified premise. The parse
 /// therefore re-decides certification's bound per arc
-/// (`props_sphere_arc_span_winding`, the same margin at the same band,
+/// (`geom_brep::SphereFaceRead::ArcSpanWinding`, the same margin at the same band,
 /// levered by the arc's radius, which a meridian's is the sphere's) and
 /// refuses under that name — the disposition the torus
 /// fold already takes for a span it reconstructs across pieces. The
@@ -175,9 +175,8 @@ fn a_multi_wrap_span_is_refused_at_the_parse() {
         matches!(
             curved_face(&sphere(), &pair, geom_brep::FaceSense::ALONG, band),
             Err(PropsError::SphereLoop {
-                what: "props_sphere_arc_span_winding"
-            })
-        ),
+                what
+            }) if what == geom_brep::SphereFaceRead::ArcSpanWinding.key()),
         "a 3π meridian span is past the per-edge winding bound and refuses by its name"
     );
 }
@@ -193,8 +192,8 @@ fn a_multi_wrap_span_is_refused_at_the_parse() {
 /// knob the rows below turn against the run's own band. The step is
 /// a meridian edge of span `dv`, which is how the certified world
 /// states a step ABOVE the band; inside the band that edge is one
-/// certification refuses as not forward (`interval_span_forward`,
-/// re-decided at the parse as `props_meridian_span_forward`), and the
+/// certification refuses as not forward (`geom_brep::IntervalSpan::Forward`,
+/// re-decided at the parse as `geom_brep::MeridianRead::SpanForward`), and the
 /// step is stated as [`near_polar_two_level_row`] instead.
 fn near_polar_staircase(v0: f64, v1: f64, v2: f64) -> Vec<LoopEdge<f64>> {
     vec![
@@ -214,7 +213,7 @@ fn near_polar_staircase(v0: f64, v1: f64, v2: f64) -> Vec<LoopEdge<f64>> {
 /// sub-band height: two on-sphere rims a band apart with their
 /// junction inside the endpoint band construct through the Euler
 /// doors (`mesh/tests/mesh12_rim_row_reach.rs`), and the parse then
-/// asks `props_rim_level` whether the two rims are one level — the
+/// asks `geom_brep::RimRead::Level` whether the two rims are one level — the
 /// same decide, at the same lever, the staircase asks above the band.
 fn near_polar_two_level_row(v0: f64, v1: f64, v2: f64) -> Vec<LoopEdge<f64>> {
     vec![
@@ -247,9 +246,8 @@ fn two_distinct_near_polar_rims_are_not_one_level() {
         matches!(
             geom_brep::props::require_iso_rectangle(&sphere(), &edges, band),
             Err(PropsError::NotIsoRectangle {
-                what: "props_rim_level"
-            })
-        ),
+                what
+            }) if what == geom_brep::RimRead::Level.key()),
         "two near-polar rims 10·escalate apart must not pass as one level"
     );
     let area = curved_face(&sphere(), &edges, geom_brep::FaceSense::ALONG, band)

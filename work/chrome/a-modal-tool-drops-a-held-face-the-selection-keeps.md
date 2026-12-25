@@ -6,7 +6,7 @@ status: open
 opened: 2026-12-04
 priority: P3
 cost: M
-refs: [a-failed-boolean-says-so-only-in-its-tree-row, 8200]
+refs: [8200]
 ---
 
 

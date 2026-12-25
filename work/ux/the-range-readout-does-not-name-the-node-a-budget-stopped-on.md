@@ -2,10 +2,13 @@
 id: the-range-readout-does-not-name-the-node-a-budget-stopped-on
 kind: issue
 title: The range readout's budget floor does not name the node the search stopped on
-status: open
+status: closed
 opened: 2026-12-20
 priority: P3
 cost: E
+branch: ux/easy-said
+closed: 2026-12-24
+pr: 10235
 ---
 
 Left by `boxfinish/drive-totals`. A `Budget` refusal now carries the
@@ -23,3 +26,7 @@ out of room to decide, the same way.
 
 **Done when** the readout of a depth or grid floor names the node it
 stopped on, or the program rules that it should not and says why.
+
+## Closed (2026-12-24)
+
+PR 10235. The readout ends "and Fillet 1 does not settle".

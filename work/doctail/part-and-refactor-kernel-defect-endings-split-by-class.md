@@ -67,3 +67,7 @@ Re-check each `likely` or `unsure` argument before acting on it; one that fails 
 
 - `crates/editor-core/src/resolve/hit.rs` `UnnamedEntity` `Say` (~65, "this is a kernel bug"). Doors: the public `editor_core::entity_name` / `face_name` (~306, ~320), pick resolution, and pncad-py's `unnamed`. **Class 1, likely**: those doors take a caller's `EntityRef { body: u32, key }`, and `body: 999` passes unchecked to the name table's miss. This is the shape of REFS' `NoSuchBody`. Class 1's repair above applies: check the reference at the door, and name the body index that has no output.
 - `crates/editor-core/src/eval/parts.rs` `PartFault` `Display`, `PartProductFailureUnrecorded` (~410, "this is a kernel bug"). Door: evaluation of an instantiate node. **Class 2, unsure**: the product and the evaluation should come from one evaluation, but `ReferenceCycle` above shows a caller's `PartResolver` reaching this ground, and nothing excludes a resolver whose product disagrees with its evaluation. If one does, this site is class 1.
+
+## Merged from `hit-test-unnamed-entity-ends-in-a-kernel-bug-tag` (2026-12-24, tracker clean-up)
+
+`HitTestError::UnnamedEntity` (`crates/editor-core/src/resolve/hit.rs`, listed under "Second-pass sites") ends in a hand-written "this is a kernel bug". It must not take `KERNEL_DEFECT_ENDING` instead: that is the shape the parent row retires. `crates/editor-core/tests/m4_pr4_hit.rs` and `tests/display_contract.rs` assert the words "kernel bug" in its rendering and move with it.

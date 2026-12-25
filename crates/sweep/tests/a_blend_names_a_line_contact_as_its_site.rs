@@ -396,3 +396,61 @@ fn a_block_in_a_crescent_refuses_at_the_reach() {
         "the tubes join; the block stays apart"
     );
 }
+
+/// A contact fillet merges a rod's wall across its seam on the touch. A
+/// ball recorded at rest on that seam touches the merged wall at a point,
+/// which the seam's record does not carry to, so the fillet refuses.
+#[test]
+fn a_ball_on_the_seam_a_fillet_merges_away_holds_the_blend() {
+    let rod = slab(vec![circle((0.0, 0.0), 1.0, 0.0)]);
+    let other = slab(vec![circle((-2.0, 0.0), 1.0, PI / 2.0)]);
+    let kiss = union("two rods", &rod, &other);
+    let centre = geom_core::Vec3::new(1.3, 0.0, 0.5);
+    let ball = sweep::test_support::ball_poled_z(0.3, centre, tol());
+    let mut body: topo::Body<f64> = (*kiss).clone();
+    topo::graft_disjoint(&mut body, &ball).unwrap();
+    let at = |v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+    let on_seam = |v| (at(v).x - 1.0).abs() < 1e-9;
+    let is_seam = |e| {
+        body.edge_vertices(e)
+            .is_some_and(|(a, b)| on_seam(a) && on_seam(b))
+    };
+    let seams: Vec<_> = body
+        .edges()
+        .map(|(e, _)| e)
+        .filter(|&e| is_seam(e))
+        .collect();
+    let [seam] = seams[..] else {
+        panic!("one seam at x = 1: {seams:?}");
+    };
+    let sphere = body
+        .faces()
+        .map(|(f, _)| f)
+        .find(|&f| matches!(body.face_surface(f), Ok(geom::Surface::Sphere { .. })))
+        .unwrap();
+    let rows = kiss
+        .records()
+        .rows()
+        .iter()
+        .map(|row| row.record.cells().into());
+    let rows: Vec<(Cell, Cell)> = rows
+        .chain([(Cell::Edge(seam), Cell::Face(sphere))])
+        .collect();
+    let records = topo::test_support::records(&body, rows);
+    let held = topo::finish(topo::Built::of(body).recording(records), tol()).unwrap();
+    let contact = line_contacts(&held)
+        .into_iter()
+        .find(|c| !c.cells().contains(&Cell::Edge(seam)))
+        .unwrap();
+    let refused = fillet_edges(&held, &[Meet::Contact(contact)], 0.05, tol()).unwrap_err();
+    assert!(
+        matches!(
+            refused.error,
+            BlendError::ContactUnbuilt {
+                why: ContactUnbuilt::Held,
+                ..
+            }
+        ),
+        "{refused:?}"
+    );
+}

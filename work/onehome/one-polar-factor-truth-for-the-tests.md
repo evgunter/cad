@@ -4,7 +4,7 @@ kind: issue
 title: The polar factor's double-double truth is spelled twice in tests (conic_oracle::exact polar, ssi::residual polar_truth) beside production enclose_rotation
 status: open
 opened: 2026-11-21
-priority: P2
+priority: P4
 cost: E
 ---
 
@@ -29,3 +29,5 @@ still spell the factor itself in double-double. Folding them is what
 remains.
 
 2026-12-17, PR 9494: both truths (`ssi/residual.rs` `polar_truth::column`, `conic_oracle/exact.rs` `polar`) now compute on the shared `geom_core::exact::Dd` rather than on private double-double types, which makes folding them cheaper. They are not folded yet.
+
+- 2026-12-24 (tracker clean-up): P4, from P2: two spellings of a truth inside test oracles, code tidying with no reader outside them.

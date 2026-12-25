@@ -49,8 +49,8 @@
 //! read through [`canonical`], which keeps every value — numbers, bools,
 //! `None`, type and variant names — and drops field names, so a renamed
 //! field moves no digest. A stored diagnostic magnitude (an edge
-//! certificate's `max_residual`) is read only as finite or not, so a
-//! change to a check's arithmetic moves no digest either. An `f64`'s `Debug` is the shortest round-tripping
+//! certificate's `max_residual` and `limb_sup`) is read only as finite or
+//! not, so a change to a check's arithmetic moves no digest either. An `f64`'s `Debug` is the shortest round-tripping
 //! decimal: a bijection with the bits for every finite value, `-0.0`
 //! included. Nothing rendered from a classification band enters, so the
 //! constants are eps-independent.
@@ -116,9 +116,11 @@ pub fn fnv(bytes: &[u8]) -> u64 {
 /// arithmetic of the check moves at rounding size. [`canonical`] reads
 /// such a field by what it decides — finite or not — and never by its
 /// value. Every field of the corpus's carriers, curves and contacts was
-/// listed and read: an edge certificate's `max_residual` is the only one;
-/// its `samples` is the schedule's count, kept.
-const DIAGNOSTIC: &[&str] = &["max_residual"];
+/// listed and read: an edge certificate's `max_residual` and `limb_sup`
+/// are the only ones; its `samples` is the schedule's count, kept. The
+/// bound is written only where it is not zero, so [`canonical`] feeds it
+/// only where it is not finite.
+const DIAGNOSTIC: &[&str] = &["max_residual", "limb_sup"];
 
 pub fn canonical(debug: &str) -> String {
     let chars: Vec<char> = debug.chars().collect();
@@ -153,6 +155,9 @@ pub fn canonical(debug: &str) -> String {
             }
             let value: String = chars[start..i].iter().collect();
             let finite = value.parse::<f64>().is_ok_and(f64::is_finite);
+            if finite && token == "limb_sup" {
+                continue;
+            }
             out.push(if finite { "finite" } else { "not-finite" }.to_owned());
         } else if !field {
             out.push(token);

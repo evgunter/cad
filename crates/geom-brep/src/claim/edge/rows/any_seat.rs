@@ -680,7 +680,7 @@ fn a_side_read_is_the_side_from_any_seat() {
 /// before it stands off the other way past the zero.
 #[test]
 fn a_departure_answers_the_side_first_stood_clear_on() {
-    use crate::curve_face::carrier_distance::{Departed, departed, distance};
+    use crate::curve_face::carrier_distance::{ANY_READING, Departed, departed, distance};
     use crate::curve_pair::Span;
     use geom::Surface;
     let mut fuzz = fuzz::start("a_departure_answers_the_side_first_stood_clear_on");
@@ -768,7 +768,7 @@ fn a_departure_answers_the_side_first_stood_clear_on() {
         let edge = random_edge(&mut fuzz, &seat, tilt, k, fuzz_length(radius, case), 0.0);
         let band = Band::new(zero, 10.0 * zero).unwrap();
         let span = Span::new(&edge.carrier, edge.params);
-        let answer = departed(&span, edge.from, &surface, band);
+        let answer = departed(ANY_READING, &span, edge.from, &surface, band);
         let off = |s: f64| {
             let (a, b) = edge.params;
             let t = match edge.from {

@@ -13,7 +13,8 @@ use geom_brep::{
     EnvelopeStatement, FocalImage, Pcurve, PcurveCache, PcurveCertifyError, chart_pcurve,
     chart_pcurve_over,
 };
-use geom_core::{Affine3, Bounds, Interval, Point3, Real, Vec3};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Affine3, Interval, Point3, Real, Vec3};
 
 /// A cone off the origin about a skew axis, given with either axis
 /// sign. The two are the same locus; the cut below lies on the `+axis`
@@ -884,6 +885,92 @@ fn a_near_parabola_section_minted_at_interval_certifies() {
     if eps() == geom_core::tolerance::DEFAULT_EPS {
         assert_eq!(in_band, [], "the poses in band at the default ε");
     }
+}
+
+/// **A section minted and turned at `Interval` certifies at ε 1e-12**:
+/// its image has no miss, so its envelope is the enclosures' width. The
+/// cone of a frustum of radii 0.7 and 0.31 over 0.9, cut at
+/// `(0, 0.43, 0)` by a plane tilted 0.3 toward the azimuth 0.7, every
+/// datum an enclosure, moved by [`skew`], its image read whole on the
+/// band `(1e-12, 1e-11)` at every ε row.
+///
+/// The ceiling holds each reading that keeps a datum's width from
+/// entering twice, and goes red where one is undone: the point's reach and
+/// radius read about the vertex alone, the enclosure frame squared again,
+/// a radial part taken in space and then read on the chart's axes, or the
+/// eccentricity read off its focus alone.
+#[test]
+fn a_section_turned_at_interval_certifies_at_its_enclosures_width() {
+    let f = <Interval as Real>::from_f64;
+    let band = geom_core::Band::new(1e-12, 1e-11).unwrap();
+    let alpha = (f(0.7) - f(0.31)) / f(0.9);
+    let up = Vec3::<Interval>::unit_y();
+    let cone = |motion: Option<&geom_core::RigidMotion<Interval>>| {
+        let frame = geom::Frame::new(
+            Point3::new(f(0.0), f(0.7) / alpha, f(0.0)),
+            up,
+            Vec3::unit_x(),
+        );
+        Surface::Cone {
+            frame: motion.map_or(frame, |m| frame.moved(m)),
+            half_angle: geom::HalfAngle::fixture(alpha.atan()),
+        }
+    };
+    let (tilt, toward) = (f(0.3), f(0.7));
+    let plane = Surface::Plane {
+        frame: geom::Frame::new(
+            Point3::new(f(0.0), f(0.43), f(0.0)),
+            Vec3::new(
+                tilt.sin() * toward.cos(),
+                tilt.cos(),
+                tilt.sin() * toward.sin(),
+            ),
+            Vec3::new(-toward.sin(), f(0.0), toward.cos()),
+        ),
+    };
+    let still = cone(None);
+    let Ok(PlaneConeSection::TiltedEllipse(Curve3::Ellipse(section))) =
+        plane_cone_section(&plane, &still, &at_apex(&still, f(2.0)), band)
+    else {
+        panic!("the wall cut is an ellipse")
+    };
+    let motion = geom_core::test_support::rigid(&skew(), geom_core::Tol::witness()).fixture_at(f);
+    let turned = cone(Some(&motion));
+    let carrier = Curve3::Ellipse(section.mapped(|at| at.moved(&motion)));
+    let (t0, t1) = (f(0.0), Interval::tau());
+    let envelope = chart_pcurve_over(&carrier, t0, t1, &turned, band)
+        .and_then(|image| PcurveCache::certify(image, t0, t1, &carrier, &turned, band))
+        .map(|cache| cache.certificate().envelope.hi());
+    assert!(
+        envelope.as_ref().is_ok_and(|&e| e < 0.54 * band.zero()),
+        "the turned section's envelope: {envelope:?}"
+    );
+}
+
+/// **Near a parabola the eccentricity is read off its focus**: a cone of
+/// half-angle 0.2 cut 0.995 of the way to its own slope, lifted to
+/// `Interval` and read over a short span on the band `(1e-12, 1e-11)` at
+/// every ε row. The rise's weight must be gone there, its width with it:
+/// the ceiling goes red where the mean enters the weight twice or the
+/// weight falls only as `1 − e²`, and with both the envelope is over the
+/// band.
+#[test]
+fn an_eccentric_section_certifies_at_its_focus_readings_width() {
+    let f = <Interval as Real>::from_f64;
+    let band = geom_core::Band::new(1e-12, 1e-11).unwrap();
+    let (carrier, surface, _) = skew_section(0.2, 1.3, 0.995).expect("the cut is an ellipse");
+    let (carrier, surface) = (
+        carrier.fixture_at(geom_core::lift::Stated(f)),
+        surface.fixture_at(geom_core::lift::Stated(&f)),
+    );
+    let (t0, t1) = (f(0.4), f(1.1));
+    let envelope = chart_pcurve_over(&carrier, t0, t1, &surface, band)
+        .and_then(|image| PcurveCache::certify(image, t0, t1, &carrier, &surface, band))
+        .map(|cache| cache.certificate().envelope.hi());
+    assert!(
+        envelope.as_ref().is_ok_and(|&e| e < 0.69 * band.zero()),
+        "the eccentric section's envelope: {envelope:?}"
+    );
 }
 
 /// **Off a section, the image misses by the carrier's own radial gap.**

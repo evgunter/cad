@@ -4,6 +4,8 @@ kind: issue
 title: curve_face::cross answers a spline arm with one Enclosed window instead of reading its enclosures
 status: open
 opened: 2026-11-20
+priority: P2
+cost: H
 parent: the-face-door-reads-no-spline-arc-of-a-sphere-face
 ---
 
@@ -51,3 +53,5 @@ one window over the whole span.
 `PoseRefusal::Enclosed` is gone: the conic and spline spans against a spline face answer `PoseRefusal::Unbuilt(pose::CONIC_OR_SPLINE_ON_A_SPLINE_FACE)`, a route that names this row. The ring composite's windows are local (a refused piece, the run before a knot, a crease's stretch), and the sweep's spline lanes, the census and the plane split's stored crossing read it through `cross`. What is left here is the Bernstein composition for a conic or a spline span against a spline chart; the sweep reads those, and a line span, through `AtRestPolicy::spline_chart_meetings` (`inside/the-sweeps-line-arm-of-a-spline-face-cannot-read-cross`).
 
 Signed: (GERM U4d implementer)
+
+- 2026-12-24 — P2, cost H, where it had no band: only a conic or spline span against a spline face is left (`geom_brep::curve_face::pose::CONIC_OR_SPLINE_ON_A_SPLINE_FACE`, `implemented: false`). It refuses typed, and it needs its own Bernstein arm.

@@ -56,9 +56,10 @@
 //! is documented at each impl; the wire records the one unified
 //! [`ArcData`](super::program::ArcData) enum.
 
-use crate::gate::{Gate, decide};
+use crate::gate::Gate;
+use geom_core::k_stats::decide;
 use geom_core::period::{Exact, Extent, NotForward, Period, TurnRows};
-use geom_core::{Band, Decide, InfSpeed, Margin, Point2, Real, Sign, Tol, Told};
+use geom_core::{Band, Decide, InfSpeed, Margin, Point2, Real, Sign, Tol, Told, Vec2};
 
 use super::arc_fillet::{ArcFilletTrims, FilletSide, SideCarrier};
 use super::{PathError, UnitVec2, unit_from_components};
@@ -290,6 +291,32 @@ pub struct Center<T: Real, Tgt> {
     pub p: Tgt,
 }
 
+/// **The circle about `c` through the tip, stretched by `factor` along
+/// `along`, ending at `p`**: `ellipse_to`'s spec
+/// ([`PartialPath::ellipse_to`](super::PartialPath::ellipse_to)). The
+/// stretched circle is the ellipse about `c` whose size along `along` is
+/// `factor` times its size across it, and which passes through the tip:
+/// [`Center`]'s arc in the plane pulled back by `1/factor`.
+///
+/// `p` is the one redundant datum, as it is [`Center`]'s: it must lie on
+/// that ellipse, and is checked and never moved. No fused fillet takes
+/// this spec, whose carrier is neither a line nor a circle.
+#[derive(Clone, Copy, Debug)]
+pub struct Stretched<T: Real, Tgt> {
+    /// The ellipse's centre.
+    pub c: Point2<T>,
+    /// The direction the circle is stretched along, of any length but
+    /// zero: only its ratio is read.
+    pub along: Vec2<T>,
+    /// The ellipse's size along `along` over its size across it:
+    /// positive, below 1 a squeeze.
+    pub factor: T,
+    /// Travel sense about the centre (structural).
+    pub winding: ArcSweep,
+    /// The authored endpoint (or [`Start`](super::Start) to close).
+    pub p: Tgt,
+}
+
 /// Endpoint-free leg mode `Sweep { r, side, angle }` — the arc analog
 /// of `line(len)`: tangent-departing, endpoint DERIVED (§2c round 8).
 #[derive(Clone, Copy, Debug)]
@@ -335,7 +362,7 @@ pub(crate) fn gate_positive<T: Decide>(
 /// [`Radius`]'s derivation: the tangent circle at a directed point —
 /// centre = p + side·r·n̂ (n̂ the left normal of the tangent), winding
 /// from the side bit. The radius is gated definitely positive on the
-/// fillet-radius predicate's sibling (`path_arc_center_radius`, the
+/// fillet-radius predicate's sibling (`Gate::PathArcCenterRadius`, the
 /// carrier-radius gate).
 pub(crate) fn radius_carrier<T: Decide>(
     dp: DirectedPoint<T>,
@@ -396,9 +423,9 @@ pub(crate) fn via_carrier<T: Decide>(
 /// the side's travel sense, and the leg's arc — the authored radius,
 /// gated positive, and Δθ = 4·atan(X) with X = tan(θ/4) of the
 /// signed angle, the authored angle's own quarter-tangent. The swept
-/// angle is gated definitely positive (`path_arc_sweep`, on the arc
+/// angle is gated definitely positive (`Gate::PathArcSweep`, on the arc
 /// length `r·θ`) and definitely short of a full turn
-/// (`path_arc_sweep_full`, the turn rule at `r`), so 4·atan(tan(θ/4)) is
+/// (`Gate::PathArcSweepFull`, the turn rule at `r`), so 4·atan(tan(θ/4)) is
 /// θ over the reals.
 ///
 /// **The arc's endpoint facts are theorems** (the leg registers them):
@@ -464,31 +491,30 @@ impl<T: Real> SweepDatum<T> {
 }
 
 /// An endpoint-free leg's swept angle, from `datum`, on radius `r`,
-/// gated: its arc length definitely positive (`path_arc_sweep`, the span
+/// gated: its arc length definitely positive (`Gate::PathArcSweep`, the span
 /// from the start's angle at the radius) and definitely short of a full
-/// turn (`path_arc_sweep_full`, the turn rule at `r`).
+/// turn (`Gate::PathArcSweepFull`, the turn rule at `r`).
 pub(crate) fn sweep_gates<T: Decide>(
     r: T,
     datum: SweepDatum<T>,
     band: Band,
 ) -> Result<(), PathError<T>> {
     let angle = datum.angle();
-    let sweep = Gate::PathArcSweep
-        .read(
-            |name| match Extent::forward(name, T::zero(), angle, InfSpeed::new(r), band) {
-                Ok(sweep) => Ok(Some(sweep)),
-                Err(NotForward::Undecided(source)) => Err(source),
-                Err(NotForward::Zero(_) | NotForward::Reversed(_)) => Ok(None),
+    let sweep = Extent::forward(Gate::PathArcSweep, T::zero(), angle, InfSpeed::new(r), band)
+        .map_err(|refused| match refused {
+            NotForward::Undecided(e) => PathError::from(e),
+            NotForward::Zero(_) | NotForward::Reversed(_) => PathError::DegenerateArcSpec {
+                value: datum.authored(),
             },
-        )?
-        .ok_or(PathError::DegenerateArcSpec {
-            value: datum.authored(),
         })?;
-    let short = Gate::PathArcSweepFull.read(|name| {
-        Period::angle()
-            .strictly_partial(TurnRows::exact(name), sweep, Exact::new(r), band)
-            .map_err(|undecided| undecided.diag)
-    })?;
+    let short = Period::angle()
+        .strictly_partial(
+            TurnRows::exact(Gate::PathArcSweepFull),
+            sweep,
+            Exact::new(r),
+            band,
+        )
+        .map_err(|undecided| undecided.diag)?;
     if short {
         Ok(())
     } else {

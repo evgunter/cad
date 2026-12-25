@@ -195,7 +195,8 @@ fn probe_nurbs_ders1_is_the_pair_on_adversarial_curves_f64_and_dual() {
 
 #[test]
 fn probe_nurbs_ders1_is_the_pair_on_adversarial_curves_interval() {
-    use geom_core::{Bounds, Interval};
+    use geom_core::Interval;
+    use geom_core::test_support::RawEnds as _;
     let mut checked = 0usize;
     for (name, c) in adversarial() {
         let ci: NurbsCurve3<Interval> = lift3(&c);

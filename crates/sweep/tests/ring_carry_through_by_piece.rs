@@ -54,10 +54,10 @@ fn carrier(body: &Body<f64>, k: EdgeKey) -> geom::Curve3<f64> {
         .clone()
 }
 
-fn vol(b: &Body<f64>) -> f64 {
+fn vol(b: &(impl topo::test_support::Finishing<Scalar = f64> + Clone)) -> f64 {
     topo::test_support::pinned_volume(
         "the measured body",
-        &topo::test_support::finished("the measured body", topo::Body::clone(b), tol()),
+        &topo::test_support::finished("the measured body", b.clone(), tol()),
         tol(),
     )
     .volume
@@ -139,7 +139,7 @@ fn refuses_at(body: &Body<f64>, edges: &[EdgeKey], r: f64, want: f64, what: &str
     );
 }
 
-/// The fillet escalates in band, decided by `fillet3_ring_clearance`.
+/// The fillet escalates in band, decided by `sweep::blend::BlendDecision::RingClearance`.
 fn escalates(body: &Body<f64>, edges: &[EdgeKey], r: f64, what: &str) {
     let err = fillet_edges(&sweep::test_support::at_rest(body, tol()), edges, r, tol())
         .err()
@@ -150,7 +150,7 @@ fn escalates(body: &Body<f64>, edges: &[EdgeKey], r: f64, what: &str) {
     };
     assert_eq!(
         source.predicate,
-        Some("fillet3_ring_clearance"),
+        Some(sweep::blend::BlendDecision::RingClearance.erased()),
         "{what}: r = {r} is the ring meter's band"
     );
 }
@@ -366,7 +366,7 @@ fn a_curved_mates_ring_refuses_at_the_ladder_gate() {
 /// **An elliptical ring beside a hole's rim refuses unmetered.** The
 /// support-boundary walk meters an outer-boundary ellipse by its
 /// certified box, but `ring_pieces` refuses a ring edge that is not a
-/// line or circle (`work/band/a-ring-of-ellipse-edges-refuses-the-ring-meter.md`).
+/// line or circle (`work/band/the-support-meter-reads-an-ellipse-spiric-or-spline-piece-across-and-along-a-window-separately.md`).
 #[test]
 fn an_elliptical_ring_beside_a_hole_rim_refuses_unmetered() {
     let holed = sub(&cube(1.0, tol()), &bore(0.3, 0.5, 0.15, -0.2, 1.4));
@@ -454,7 +454,8 @@ fn a_ring_pinched_to_a_rim_vertex_refuses_its_overlapping_wedges() {
 /// sliver, and r = 0.201 refuses with an enclosure about −0.001.
 mod interval_lane {
     use crate::common::interval::{iv, p2, v3};
-    use geom_core::{Bounds, Interval, Tol};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Tol};
     use sweep::blend::BlendError;
     use sweep::blend::build::fillet_edges;
     use sweep::test_support::{cube, finished, prism};
@@ -519,7 +520,7 @@ mod interval_lane {
                 .error;
             assert!(
                 matches!(&err, BlendError::Escalated { source, .. }
-                    if source.predicate == Some("fillet3_ring_clearance")
+                    if source.predicate == Some(sweep::blend::BlendDecision::RingClearance.erased())
                         && source.terminal_sliver),
                 "r = {r}: a terminal sliver of the ring meter, got {err:?}"
             );

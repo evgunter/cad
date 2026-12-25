@@ -169,7 +169,7 @@ pub use editor_core::clearance::{
 /// carrier of a sealed key.
 pub use editor_core::clearance::{
     CellBudget, CellReceipt, CertificateArm, DischargeWidths, EngineRefusal, NearPart,
-    SelectionRefusal, SharedCell, StrangerPart, Which,
+    SelectionRefusal, SharedCell, StrangerPart, TangentReading, Which,
 };
 
 /// **The last certified run**, which [`clearances_at_nominal`] keeps
@@ -237,26 +237,30 @@ pub fn clearances_at_nominal(
     let run = editor_core::eval::evaluate_reads(
         doc,
         &assertions,
-        memo.run.as_ref(),
+        memo.run.as_ref().map(|run| run as _),
         &stop.cancel,
         &opts,
         tol,
     );
+    let refused = match &run {
+        Ok(run) => run.prior_refused(),
+        Err(run) => run.prior_refused(),
+    };
     // A run of another document is no memo for this one, finished or not.
-    if run.prior_refused().is_some() {
+    if refused.is_some() {
         memo.run = None;
     }
-    if let Some(stopped) = crate::document::Stopped::of(run.outcome()) {
-        return Err(stopped);
-    }
-    let ev = memo.run.insert(run);
+    let ev = memo.run.insert(run?);
     Ok(assertions
         .into_iter()
         .map(|assertion| {
             let answer = match ev.stand(assertion) {
                 Ok(Stand::Value(value)) => match &value.payload {
                     ValuePayload::Assertion(AssertionVerdict::Clearance(report)) => {
-                        ClearanceOutcome::of(report.verdict(), crate::document::Speaker::of(doc))
+                        ClearanceOutcome::of(
+                            report.verdict(),
+                            crate::document::Speaker::of(doc).within(&*ev),
+                        )
                     }
                     other => ClearanceOutcome::Unanswered {
                         sentence: editor_core::sentence!(
@@ -279,7 +283,7 @@ pub fn clearances_at_nominal(
                                 " did not evaluate"
                             )
                         },
-                        |e| e.kind_spoken(doc),
+                        |e| e.kind_spoken(doc, &*ev),
                     ),
                 },
             };

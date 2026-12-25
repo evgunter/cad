@@ -2,10 +2,11 @@
 id: the-tours-die-with-a-pip-run-into-its-neighbour-refuses-its-fold-at-member-five-since-7414
 kind: issue
 title: Since PR 7414 the tour's die with a pip moved to 0.58 refuses its union's fold at member five: a hole loop whose piece cannot be decided
-status: open
+status: parked
 opened: 2026-12-03
 priority: P1
 cost: M
+blocked_on: [a-sphere-cut-ins-meridian-mef-leaves-the-faces-rings-in-the-old-lune]
 ---
 
 Moved here from GREEN's main-red row

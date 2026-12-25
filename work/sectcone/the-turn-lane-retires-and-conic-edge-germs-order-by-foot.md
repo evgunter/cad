@@ -2,13 +2,14 @@
 id: the-turn-lane-retires-and-conic-edge-germs-order-by-foot
 kind: unit
 title: The frame lane's turn ordering retires: the germs along a conic edge, plane × plane and two cones through one apex order partners by foot parameter
-status: review
+status: closed
 opened: 2026-12-21
 priority: P1
 cost: H
 parent: conic-germ-pairs-rank-by-the-frames-turn-not-the-foot-parameter
 branch: sectcone/turn-lane-retires
 pr: 9734
+closed: 2026-12-21
 ---
 
 

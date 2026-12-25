@@ -2,10 +2,11 @@
 id: a-split-of-two-solids-by-a-turned-plane-refuses-its-join-order-at-interval
 kind: issue
 title: A split of an operand of two solids by a turned plane refuses Split(Join(OrderEscalated)) at Interval, where the one solid alone builds
-status: open
+status: dispatched
 opened: 2026-12-22
 priority: P2
 cost: M
+branch: boxfinish/a-second-cuts-ties-are-ties
 ---
 
 Filed by `bypiece/split-of-overlapping-assemble` (PR 9739), measured

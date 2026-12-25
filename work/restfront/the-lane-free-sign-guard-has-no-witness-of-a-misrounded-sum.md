@@ -2,8 +2,9 @@
 id: the-lane-free-sign-guard-has-no-witness-of-a-misrounded-sum
 kind: issue
 title: The lane-free volume-sign guard has no witness of a sum whose rounding exceeds the volume, now that faces are read at the face
-status: open
+status: closed
 opened: 2026-11-11
+closed: 2026-12-22
 ---
 
 
@@ -26,3 +27,9 @@ Wanted: a body whose face-anchored `f64` sum still rounds past its
 volume (a very thin body whose faces are large against the shell
 reference's distance, say), pinned as the guard's witness, or a
 statement of why no body at rest within the session box can have one.
+
+## Closed: the guard is gone (2026-12-22, `oneround/duals-role`)
+
+The lane-free role read and `props::rounding_bound` are deleted, so
+there is no guard left to witness: no role is read off a rounded sum at
+any scalar.

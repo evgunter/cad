@@ -555,7 +555,8 @@ fn r1_wall_seam_arm_mints_and_certifies_the_interior_column() {
 /// lifted constant.
 #[test]
 fn r1_dual_scalar_wall_seam_arm_names_the_missing_lane() {
-    use geom_core::{Bounds, Dual, Dual64};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Dual, Dual64};
     // The f64 loft's bowed wall, and its widened chart lifted constant.
     let (picked, widened) = {
         let body = prism(SCALE);

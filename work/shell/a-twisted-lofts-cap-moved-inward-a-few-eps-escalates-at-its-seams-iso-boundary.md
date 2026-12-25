@@ -4,6 +4,8 @@ kind: issue
 title: A twisted loft's cap moved inward by a few ε escalates at its seam edge's iso-boundary reading (pcurve_iso_boundary, pcurve_envelope)
 status: open
 opened: 2026-12-13
+priority: P3
+cost: M
 ---
 
 

@@ -67,3 +67,12 @@ the nine doors above it take a `Tol` beside (or in place of) their
 `Band`, about 70 production call sites across `topo`, `sweep` and
 `editor-core`, and their rows. The alternative is a row that states the
 width it was certified within, which is a change to what a row stores.
+
+## Since `boxes/one-chart-window` (2026-12-23)
+
+The premise now carries sphere and spindle faces too: `face_cover_in`'s
+three windowed arms widen by the same `band_allowance`. The sphere arm
+used to decide its reading at the band and rested on no stored row. The
+list of doors is unchanged, and no new production call hands one a finer
+band; the reach of the finding is wider, since every sphere face with a
+window now rests on it.

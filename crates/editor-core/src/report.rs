@@ -431,11 +431,10 @@ pub fn leaf_histogram(
                 ..crate::eval::LeafRequest::default()
             },
             tol,
-        );
-        if let Some(stopped) = enclosure.stopped {
-            return Err(stopped);
-        }
-        let enclosure = enclosure.measure_bracket;
+        )?;
+        // A measure that refused, or that does not certify, encloses
+        // nothing to tabulate.
+        let enclosure = enclosure.measure.and_then(Result::ok).flatten();
         let mass = leaf.box_.mass(analyzed);
         match enclosure {
             Some(enclosure) => rows.push(HistogramRow {

@@ -2,8 +2,9 @@
 id: a-spiric-rider-on-a-plane-levers-its-tilt-at-the-whole-torus
 kind: issue
 title: slit's spiric-on-plane rider levers its frame tilt at the whole torus's R + r by hand, not at the edge's cover
-status: open
+status: closed
 opened: 2026-11-09
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -32,3 +33,7 @@ Read the edge's cover's range along the plane's normal, as
 (`cover-levers`): an edge lies in the plane where both ends of that range
 decide `Zero`, and no lever is needed. Re-measure the rider rows it
 moves.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+The rider's hand-made `R + r` lever is gone. `crates/topo/src/boolean/slit.rs` `carrier_on_surface` now reads a spiric against a plane through `geom_brep::curve_face::pose`, which levers over the span it is given.

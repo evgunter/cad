@@ -2,11 +2,13 @@
 id: the-mirror-of-a-split-cone-escalates-its-pcurve-envelope-at-1e-12
 kind: issue
 title: The mirror of a split cone escalates its pcurve envelope at ε = 1e-12 at Interval: an enclosure of 1.08e-12 against a band of 1e-12, on a cone cut through its wall alone
-status: dispatched
+status: closed
 opened: 2026-11-23
+closed: 2026-12-23
 priority: P1
 cost: M
 branch: pcert/mirrored-images
+pr: 10002
 ---
 
 
@@ -95,3 +97,32 @@ they share a cause is not known and is the lane's first question.
   a PR of its own.
 
 **Letter M; review tier SINGLE, FULL**: a certificate's reading moves.
+
+## 2026-12-23: cause and fix (`pcert/mirrored-images`)
+
+**The envelope term.** Check 4's `Envelope` of the focal-section lane,
+one 3-D number. Its enclosure starts at about 0 in every refusal: the
+image does not miss, and the whole reading is width. `14v3` (hi
+1.572e-12) is the wall cut off the grid
+(`((0.7, 0.31, 0.9), (0.43, 0.3, 0.7), false)`), not the cap cut as the
+2026-12-15 section reads it; the cap cut's is `25v1` (1.190e-12).
+
+**Where the width starts.** In the cone's section image and its
+envelope, not in the mirror: a rigid move carries its rows and a mirror
+derives them again, on a frame that is an enclosure in a skew pose. Each
+of these entered a datum's width more than once:
+
+- `orthonormal_chart` squared the enclosure frame a second time, though
+  an enclosure frame already encloses its rotation;
+- the section's radial parts were taken in space (`v − axis·(v·axis)`)
+  and then read on the chart's own axes;
+- the eccentricity was read off the vertex's position alone, the widest
+  datum at a shallow section, with the semi-axis entering twice;
+- the envelope read `A·(cos E − e)` and `A·(1 − e·cos E)` in two parts,
+  each with its own `A` and `e`.
+
+Each is read once now, and the row is an ask at every ε as it was: the
+band and the poses are untouched. The filleted plates' refusal
+(`tier-3-refuses-a-filleted-plates-mirror-image-with-its-rows-completed`)
+is unrelated: a whole period, not a width, at `f64` and the default ε.
+It goes in a PR of its own.

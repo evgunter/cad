@@ -160,7 +160,7 @@ fn directors_under(
         ..editor_core::EvalOptions::default()
     };
     geom_core::sym::with_session_retry(dials.budget(), dials.rules, dials.retry, || {
-        let ev: editor_core::Evaluation<Sym<Interval>> = editor_core::evaluate(
+        let ev: editor_core::Evaluation<Sym<Interval>> = editor_core::test_support::evaluate(
             doc,
             None,
             &editor_core::CancelToken::new(),
@@ -208,7 +208,7 @@ fn directors_under(
 /// session at a zero budget (the off sides then take the quotient).
 #[test]
 fn the_closed_spelling_of_a_side_does_not_move_with_the_dials() {
-    use geom_core::Bounds;
+    use geom_core::test_support::RawEnds as _;
     let (doc, profile) = slab(1e-6, Form::Corners);
     let off = directors_under(
         &doc,

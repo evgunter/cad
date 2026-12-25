@@ -52,6 +52,28 @@ use super::{
     Channel, EdgeSpan, FocalImage, PcurveCertifyError, PcurveCheck, PcurveKind, SpiricImage,
 };
 
+geom_core::decisions! {
+    /// The closed bound on an image's envelope, and what the bound needs
+    /// of the image.
+    pub enum ClosedBoundRead {
+        /// A spiric's torus has a tube.
+        SpiricTube,
+        /// A spiric's plane cuts its torus in two ovals.
+        SpiricRing,
+        /// A spiric image's sense is `±1`.
+        SpiricSense,
+        /// A focal-section image's sense is `±1`.
+        FocalSense,
+        /// A focal-section image's tube rate is a whole turn.
+        FocalTubeRate,
+        /// The bound is zero.
+        Bound,
+        /// The largest miss sampled is zero, which locates a refused
+        /// bound.
+        Miss,
+    }
+}
+
 /// Grid points per unit of the residual's highest frequency per radian
 /// of span, for the search that locates a miss: at this density the
 /// grid's nearest point to the peak of a frequency-`k` term is within
@@ -180,14 +202,14 @@ fn identity_escalated(cause: geom_core::Indeterminate) -> PcurveCertifyError {
 /// or `focal_section_identity`), so it cannot read a sign whose
 /// magnitude no door has decided. `|x|` is one to within the band, so
 /// only a band past a metre leaves the sign undecided.
-fn unit_winding<T: Decide>(
-    name: &'static str,
+fn unit_winding<N: geom_core::decision::Names, T: Decide>(
+    name: N,
     decided: super::UnitDecided<T>,
     image: PcurveKind,
     band: Band,
 ) -> Result<(i32, T), PcurveCertifyError> {
     match geom_core::k_stats::decide(name, Margin::of(decided.value), band)
-        .map_err(identity_escalated)?
+        .map_err(|e| identity_escalated(N::erase(e)))?
     {
         Sign::Positive => Ok((1, T::one())),
         Sign::Negative => Ok((-1, -T::one())),
@@ -233,11 +255,11 @@ pub(super) fn focal_floor<T: Real>(beta: T) -> T {
 /// over every `t`, the floors the residual divides by.
 fn two_ovals<T: Decide>((big, small, d): (T, T, T), band: Band) -> Result<(), PcurveCertifyError> {
     for (name, margin) in [
-        ("pcurve_closed_spiric_tube", small),
-        ("pcurve_closed_spiric_ring", big - small - d.abs()),
+        (ClosedBoundRead::SpiricTube, small),
+        (ClosedBoundRead::SpiricRing, big - small - d.abs()),
     ] {
         match geom_core::k_stats::decide(name, Margin::of(margin), band)
-            .map_err(identity_escalated)?
+            .map_err(|e| identity_escalated(e.erased()))?
         {
             Sign::Positive => {}
             Sign::Zero | Sign::Negative => {
@@ -352,7 +374,7 @@ fn spiric_residual<T: Decide>(
             let decided = super::spiric_sense(sense, surface, reach, band)?;
             let residue = decided.residue;
             let (sigma, s) = unit_winding(
-                "pcurve_closed_spiric_sense",
+                ClosedBoundRead::SpiricSense,
                 decided,
                 PcurveKind::Spiric,
                 band,
@@ -434,7 +456,7 @@ fn focal_residual<T: Decide>(
     let Some(form) = super::carrier_harmonic(carrier) else {
         unreachable!("focal_residual: an ellipse or a circle has its harmonic form")
     };
-    let (_, s) = unit_winding("pcurve_closed_focal_sense", identity.sense, kind, band)?;
+    let (_, s) = unit_winding(ClosedBoundRead::FocalSense, identity.sense, kind, band)?;
     let (t_m, h) = centre(span);
     let origin = geom_core::Point3::origin();
     let beta = image.beta;
@@ -479,7 +501,7 @@ fn focal_residual<T: Decide>(
             let Some(rate) = identity.tube_rate else {
                 unreachable!("focal_section_identity: a torus chart decides its tube rate")
             };
-            let (w, w_t) = unit_winding("pcurve_closed_focal_tube_rate", rate, kind, band)?;
+            let (w, w_t) = unit_winding(ClosedBoundRead::FocalTubeRate, rate, kind, band)?;
             let reach = t_m.abs() + h;
             let [v0, va, vb, vl] = image.second.stated_coefficients();
             slack = slack + minor_radius.abs() * (va.abs() + vb.abs() + (vl - w_t).abs() * reach);
@@ -643,7 +665,8 @@ pub(super) fn verdict<T: Decide>(
     band: Band,
     miss: impl Fn(T) -> T,
 ) -> Result<T, PcurveCertifyError> {
-    let refused = match geom_core::k_stats::decide("pcurve_closed_bound", Margin::of(bound), band) {
+    let refused = match geom_core::k_stats::decide(ClosedBoundRead::Bound, Margin::of(bound), band)
+    {
         Ok(Sign::Zero) => return Ok(bound),
         Ok(Sign::Negative) => {
             return Err(unheld(
@@ -685,7 +708,8 @@ pub(super) fn verdict<T: Decide>(
     if let Some(Ok(Decided {
         sign: Sign::Positive,
         margin,
-    })) = largest.map(|largest| decide_reported("pcurve_closed_miss", Margin::of(largest), band))
+    })) =
+        largest.map(|largest| decide_reported(ClosedBoundRead::Miss, Margin::of(largest), band))
     {
         return Err(PcurveCertifyError::MissLocated { margin });
     }
@@ -693,7 +717,7 @@ pub(super) fn verdict<T: Decide>(
         Err(cause) => PcurveCertifyError::Escalated {
             check: PcurveCheck::Envelope,
             sample: 0,
-            cause,
+            cause: cause.erased(),
         },
         Ok(_) => PcurveCertifyError::ResidualExceeded {
             check: PcurveCheck::Envelope,

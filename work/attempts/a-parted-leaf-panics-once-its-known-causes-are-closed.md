@@ -6,7 +6,7 @@ status: parked
 opened: 2026-12-05
 priority: P1
 cost: E
-blocked_on: [the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door, the-f64-cavity-gate-refuses-thirty-two-valid-shells, the-narrow-phases-axis-key-drops-duplicate-normals-by-exact-bracket-so-the-lanes-read-different-axis-sets]
+blocked_on: [the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door, a-pose-that-asks-whether-the-found-meetings-are-all-leaves-which-road-answered-on-the-record, the-booleans-pair-walk-leaves-its-route-on-the-record-so-a-decided-leaf-parts, the-f64-cavity-gate-refuses-thirty-two-valid-shells]
 ---
 
 
@@ -90,3 +90,16 @@ pose's clear screen behind it (`axis_projection`).
   reading's threshold solves where its member answers. Its row is the
   blocker `the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door`;
   pinned by `found_meeting_rows::both_runs_leave_one_record_beside_the_crossings_threshold`.
+
+**The axis-key row closed (BOXES, 2026-12-23).** `axis_projection` parts
+next, and last, where a re-chart drops rows at the symbolic scalar alone,
+so that row takes its place among the blockers. One class is left that no blocker holds: over a wide box a leaf
+keeps axes its witness merges wherever the symbolic tier does not prove
+two normals one direction. That is a true tilt under ε between them,
+turning or not (a driven size is enough), or a spent budget (`topo`
+`separating::face_axes`; pinned by
+`separating::tests::a_wide_box_keeps_axes_its_witness_merges`).
+
+**The re-chart's row closed (2026-12-24).** An edge's listing says whether it keeps its
+curve, so a re-chart keeps the same rows at every scalar. `axis_projection` records
+alike at the nominal.

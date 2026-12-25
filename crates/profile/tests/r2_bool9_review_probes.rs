@@ -78,6 +78,7 @@ fn loft_walk<T: Real>(lp: &ProfileLoop<f64>) -> ProfileLoop<T> {
             let segment = match *segment {
                 Segment::Line => Segment::Line,
                 Segment::Arc(arc) => Segment::Arc(arc.fixture_at(T::from_f64)),
+                profile::Segment::Ellipse(_) => profile::test_support::no_ellipse_arc(),
             };
             (v.map(T::from_f64), segment)
         },
@@ -98,6 +99,7 @@ fn anchor_walk<T: Real>(lp: &ProfileLoop<f64>) -> ProfileLoop<T> {
                     radius: T::from_f64(arc.radius),
                     sweep: T::from_f64(arc.sweep),
                 }),
+                profile::Segment::Ellipse(_) => profile::test_support::no_ellipse_arc(),
             };
             (Point2::new(T::from_f64(vx.x), T::from_f64(vx.y)), segment)
         },
@@ -139,7 +141,8 @@ fn r2_embed_is_both_retired_walks_bit_for_bit_at_f64() {
 /// (`loft`'s `Decide` scalar, `embed_profile`'s evaluation scalar).
 #[test]
 fn r2_embed_is_both_retired_walks_at_the_interval_scalar() {
-    use geom_core::{Bounds, Interval};
+    use geom_core::Interval;
+    use geom_core::test_support::RawEnds as _;
 
     let src = awkward();
     let door: ProfileLoop<Interval> = src.fixture_at(geom_core::Interval::from_f64);

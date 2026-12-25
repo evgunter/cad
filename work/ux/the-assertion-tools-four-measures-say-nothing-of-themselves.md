@@ -2,12 +2,14 @@
 id: the-assertion-tools-four-measures-say-nothing-of-themselves
 kind: issue
 title: the assertion tool offers clearance, gap, distance and solids with no word on what each measures or how they differ
-status: dispatched
+status: closed
 opened: 2026-12-23
 priority: P3
 cost: E
 refs: [a-distance-or-gap-requirement-has-no-field-for-its-bound]
 branch: ux/requirement-bound
+closed: 2026-12-23
+pr: 10088
 ---
 
 ## Finding
@@ -60,3 +62,7 @@ sentence each.
 ## Why P3
 
 A person can try each one and read the result.
+
+## Closed (2026-12-23)
+
+PR 10088. Each measure says on hover what it is and what it is for, and one that cannot read what is picked is greyed, with the reason.

@@ -35,3 +35,5 @@ a gate whose sign does not settle early pays that per question.
    some stated fraction of the constant, so a change that pushes the
    corpus toward the constant is seen at the PR rather than as a slow
    nightly.
+
+**2026-12-23, two questions the constant stops short (`sectarms/first-reading-unbudgeted`).** At ε 1e-12, asked `pinned_resolution` (1024·ε) within 64e6 units past the reading, the loft prism ∪ a ball across its flat wall reads ± 2.30e-8 m³ and across two close arcs ± 4.50e-8 m³, both `Wall`; four times the constant meets the resolution on both, in about 48 s each (opt-level 1, a shared four-core box). The rows are `sweep`'s `a_partner_across_a_lofted_wall_is_joined_on_its_section_value` (`WALLED`). At 1e-9 and 1e-6 every run of theirs meets it.

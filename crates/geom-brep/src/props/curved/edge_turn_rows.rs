@@ -1,5 +1,5 @@
 //! **A carried turn that misses its ends still refuses**
-//! (`props_chart_loop_whole`), at `f64` and at the interval scalar. A rim's
+//! (`ChartLoopRead::LoopWhole`), at `f64` and at the interval scalar. A rim's
 //! or a parallel's turn about the axis is its stored turn carried there,
 //! and its miss is read in its own frame ([`EdgeTurn::carried`]): the
 //! carry cancels, so that miss is the stored turn's against the edge's
@@ -18,7 +18,7 @@ use geom::Curve3;
 use geom_core::{Band, Decide, Point3, Tol, Vec3};
 
 use super::closure::{VERTEX_SLACK, closed_form_windings};
-use super::{TorusPiece, TorusStep, cylinder_windings, torus_chart_loop};
+use super::{TorusPiece, TorusRim, TorusStep, cylinder_windings, torus_chart_loop};
 use crate::props::{LoopEdge, PropsError};
 
 fn band() -> Band {
@@ -92,12 +92,15 @@ fn torus_band<T: Decide>(off: f64, band: Band) -> Result<Vec<[i64; 2]>, PropsErr
         let edges = [edge];
         let pieces = [TorusPiece {
             edge: &edges[0],
-            step: TorusStep::Rim {
+            normal: v(0.0, 0.0, 1.0),
+            step: TorusStep::Rim(TorusRim {
                 sin_v: T::from_f64(s),
                 cos_v: T::from_f64(c),
                 du: T::from_f64(turn) + T::from_f64(shift / rho),
                 rho: T::from_f64(rho),
-            },
+                arms: (v(rho, 0.0, 0.0), v(rho, 0.0, 0.0)),
+                circle: None,
+            }),
             sign: T::one(),
             apex_after: None,
             apex_before: false,

@@ -15,3 +15,5 @@ Found by the §5 sweep for PR 5154's lever fix (the FUSE orchestrator ruled opti
 The conic × conic tilts (`conic_conic`, `transverse`) lever by the conics' semi-axes, which no split changes. They are not of this shape.
 
 Owed: lever the basin meter by the region it measures (its `region`, already the line's band stretch about the crossing), or argue why the span's reach is the right scale, with a split-invariance row like `meet_rows::two_lines_read_whole_or_in_pieces_meet_alike`.
+
+2026-12-24, tracker clean-up: the lever is now `span_reaches(a, b, mid)`'s, each span's reach from the middle of the overlap. It still reads the spans, so the question stands.

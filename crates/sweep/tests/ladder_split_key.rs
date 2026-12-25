@@ -156,7 +156,7 @@ fn the_boss_dome_rims_meridians_run_pole_to_rim_and_the_carve_is_naming_total() 
         validate_geometric(&out.body, tol())
             .unwrap_or_else(|e| panic!("{name} is tier-3 valid, got {e:?}"));
         let after = topo::mass_properties(
-            &topo::test_support::finished("the measured body", topo::Body::clone(&out.body), tol()),
+            &out.body,
             tol(),
             topo::test_support::pinned_resolution(tol()),
         )

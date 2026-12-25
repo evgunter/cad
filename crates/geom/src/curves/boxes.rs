@@ -41,21 +41,21 @@
 //! case. The rule covers this module; the gate does not.
 
 use bvh::Aabb;
-use geom_core::{Bounds, Interval, Point3, Real, Vec3};
+use geom_core::interval::{certified_hi, certified_lo};
+use geom_core::{Bounds, Ends, Interval, Point3, Real, Vec3};
 
 use crate::cover::{CoverSpan, ParamWindow};
 use crate::curves::nurbs::NurbsCurve3;
 use crate::curves::{Conic, Curve3};
 
-/// A bracket as the certified scalar's enclosure of it. The box doors
-/// read only the result's bounds, never its decoration, so the
-/// decoration this rebuild discards is not a channel anything here
-/// decides on; a poisoned bracket (a NaN end) enters as NaI and leaves
-/// as NaN bounds.
+/// A bracket as the certified scalar's enclosure of it. A value that
+/// does not certify, poison among them, enters as NaI and leaves as NaN
+/// bounds.
 // sole-bounds: payload — a bracket entered as the Interval whose bounds alone the doors above read
 // back; a dual's bracket is its value channel's
 fn lift<T: Bounds>(x: T) -> Interval {
-    Interval::from_bounds(x.lo(), x.hi())
+    let (lo, hi) = x.ends().map_or((f64::NAN, f64::NAN), Ends::pair);
+    Interval::from_bounds(lo, hi)
 }
 
 /// **The extremum of an arc along one direction — the one home of it.**
@@ -262,7 +262,7 @@ where
         origin,
         n,
     );
-    Some((lo.lo(), hi.hi()))
+    Some((certified_lo(lo), certified_hi(hi)))
 }
 
 /// The box of a circle or ellipse arc: per world axis the
@@ -286,8 +286,8 @@ fn conic_frame_aabb<T: Bounds>(
         (Vec3::unit_z(), &mut b.min_z, &mut b.max_z),
     ] {
         let (lo, hi) = extent_along(conic, &window, Point3::origin(), n);
-        *min = pfold(*min, lo.lo(), f64::min);
-        *max = pfold(*max, hi.hi(), f64::max);
+        *min = pfold(*min, certified_lo(lo), f64::min);
+        *max = pfold(*max, certified_hi(hi), f64::max);
     }
     b.whole_poison()
 }

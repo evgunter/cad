@@ -7,10 +7,10 @@
 //! rungs, in order:
 //!
 //! 1. **Geometric trilean (definite-different)**: parallelism margin
-//!    `‖n₁ × n₂‖·arm` (`plane_eq_parallel`, the arm the extent's
+//!    `‖n₁ × n₂‖·arm` (`PlaneEqRead::Parallel`, the arm the extent's
 //!    radius, the offsets read at its centre) definitely positive ⇒
 //!    [`CarrierRelation::Distinct`]; else the pair's offset
-//!    ([`PairReading`], `plane_eq_offset`) definitely positive ⇒
+//!    ([`PairReading`], `PlaneEqRead::Offset`) definitely positive ⇒
 //!    parallel-but-offset ⇒ `Distinct`.
 //! 2. **Zero glues** (D10, Booleans): an offset margin decided Zero is
 //!    one plane, `SameOriented` or `SameOpposite` by the decided
@@ -37,16 +37,28 @@ use geom_core::{Band, Decide, Decided, Margin, Point3, Sign, Vec3};
 use geom_core::NonzeroSign;
 use geom_core::k_stats::{decide_nonzero, decide_reported};
 
+geom_core::decisions! {
+    /// Whether two planes are one.
+    pub enum PlaneEqRead {
+        /// The planes are parallel.
+        Parallel,
+        /// The planes' normals agree or oppose.
+        Orient,
+        /// The planes do not stand apart.
+        Offset,
+    }
+}
+
 /// Which rung of the plane ladder could not decide
 /// ([`CarrierEqError::Escalated`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(any(test, feature = "test-support"), derive(strum::EnumIter))]
 pub enum PlaneRung {
-    /// Whether the two planes are parallel (`plane_eq_parallel`). An
+    /// Whether the two planes are parallel (`PlaneEqRead::Parallel`). An
     /// in-band margin is a sliver.
     Parallel,
     /// Whether the two planes face the same way or opposite ways
-    /// (`plane_eq_orient`). Its margin is the normals' cosine levered
+    /// (`PlaneEqRead::Orient`). Its margin is the normals' cosine levered
     /// at the caller's arm, asked only once parallelism has read within
     /// the zero band at that arm, so `|cos| ≈ 1` and the rung refuses
     /// only where the arm itself is within the band. Each door ends it
@@ -134,7 +146,7 @@ pub(crate) fn plane_ladder<T: Decide>(
     let parallel_margin = Margin::levered(pair.cross.norm(), arm);
     // The offset's Zero below decides one plane only with this one, so
     // the row's margin stands for both.
-    let parallel = match decide_reported("plane_eq_parallel", parallel_margin, band) {
+    let parallel = match decide_reported(PlaneEqRead::Parallel, parallel_margin, band) {
         Ok(
             tilt @ Decided {
                 sign: Sign::Positive,
@@ -154,7 +166,7 @@ pub(crate) fn plane_ladder<T: Decide>(
         Err(diag) => {
             return Err(CarrierEqError::Escalated {
                 rung: PlaneRung::Parallel,
-                diag,
+                diag: diag.erased(),
             });
         }
     };
@@ -166,7 +178,7 @@ pub(crate) fn plane_ladder<T: Decide>(
     // class (c); |cos| ≈ 1 here so the margin is ≈ ±arm, decisive).
     let relation = orientation(pair.cos, arm, band)?;
     let offset_margin = Margin::of(pair.offset);
-    match CoincidenceMeasure::decide("plane_eq_offset", offset_margin, band) {
+    match CoincidenceMeasure::decide(PlaneEqRead::Offset, offset_margin, band) {
         Ok(
             offset @ Decided {
                 sign: Sign::Positive,
@@ -193,7 +205,7 @@ pub(crate) fn plane_ladder<T: Decide>(
 }
 
 /// **The orientation two planes' normals make**, their cosine `cos`
-/// levered at `arm` and decided a side (`plane_eq_orient`): the relation
+/// levered at `arm` and decided a side ([`PlaneEqRead::Orient`]): the relation
 /// a coincidence of the two holds, which enters no margin. A zero has no
 /// side to read, so it is the gate's rejection.
 pub(crate) fn orientation<T: Decide>(
@@ -202,10 +214,10 @@ pub(crate) fn orientation<T: Decide>(
     band: Band,
 ) -> Result<CarrierRelation, CarrierEqError> {
     let side =
-        decide_nonzero("plane_eq_orient", Margin::levered(cos, arm), band).map_err(|diag| {
+        decide_nonzero(PlaneEqRead::Orient, Margin::levered(cos, arm), band).map_err(|diag| {
             CarrierEqError::Escalated {
                 rung: PlaneRung::Orientation,
-                diag,
+                diag: diag.erased(),
             }
         })?;
     Ok(match side {
@@ -315,11 +327,12 @@ pub(crate) fn unreadable_norm(norm: Decided, band: Band) -> CarrierEqError {
     CarrierEqError::Escalated {
         rung: PlaneRung::Norm,
         diag: geom_core::k_stats::gate_rejection(
-            "plane_eq_parallel",
+            PlaneEqRead::Parallel,
             norm,
             band,
             geom_core::SizedPass::NonNegative,
-        ),
+        )
+        .erased(),
     }
 }
 
@@ -952,7 +965,7 @@ mod tests {
             panic!("a NaN offset decides nothing: {err:?}");
         };
         assert!(diag.margin.is_invalid(), "poisoned: {diag:?}");
-        assert_eq!(diag.predicate, Some("plane_eq_offset"));
+        assert_eq!(diag.predicate, Some(PlaneEqRead::Offset.erased()));
     }
 
     /// A near-miss in the sliver band escalates typed.
@@ -1000,7 +1013,7 @@ mod tests {
             else {
                 panic!("{what}: the orientation reads zero: {got:?}");
             };
-            assert_eq!(diag.predicate, Some("plane_eq_orient"), "{what}");
+            assert_eq!(diag.predicate, Some(PlaneEqRead::Orient.erased()), "{what}");
             assert_eq!(diag.margin.rejected_sign(), Some(Sign::Zero), "{what}");
             assert_eq!(
                 diag.margin.diagnostic_f64_for_error_text().value(),
@@ -1020,7 +1033,7 @@ mod tests {
     /// whose radius is `-1`: the parallelism margin `‖n₁ × n₂‖ · arm` is
     /// `-1`, a sign a norm cannot take, so the ladder refuses on the
     /// `Norm` rung with that decided margin tagged Negative, under
-    /// `plane_eq_parallel`, the one escalation on the frame's log.
+    /// `PlaneEqRead::Parallel`, the one escalation on the frame's log.
     #[test]
     fn a_parallelism_over_a_negative_arm_is_the_norm_gates_rejection_on_the_log() {
         use geom_core::k_stats::Bracket;
@@ -1038,7 +1051,7 @@ mod tests {
             else {
                 panic!("the norm's own rung: {got:?}");
             };
-            assert_eq!(diag.predicate, Some("plane_eq_parallel"));
+            assert_eq!(diag.predicate, Some(PlaneEqRead::Parallel.erased()));
             assert_eq!(diag.margin.rejected_sign(), Some(Sign::Negative));
             assert_eq!(
                 diag.margin.diagnostic_f64_for_error_text().value(),

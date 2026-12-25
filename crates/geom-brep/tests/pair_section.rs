@@ -65,7 +65,10 @@ fn the_coaxial_pose_is_two_circles_and_records_its_coincidence() {
     let (decided, _) = section.coincidence().expect("the coaxiality is recorded");
     assert_eq!(
         (decided.name(), decided),
-        ("cs_coaxial", Coincident::CylinderSphere)
+        (
+            geom_brep::CsDecision::Coaxial.erased(),
+            Coincident::CylinderSphere
+        )
     );
     assert!(section.tangency().is_none(), "no tangency");
     assert_eq!(
@@ -109,9 +112,9 @@ fn the_coaxial_pose_is_two_circles_and_records_its_coincidence() {
 }
 
 /// **A tangency is classification data**, decided once: the coaxial
-/// tangent circle (`cs_wall_reach`), an off-axis sphere touching the wall
-/// from outside or inside (`cs_near_reach`, one point on the nearest
-/// ruling), and the figure-eight's node (`cs_far_reach`). None carries.
+/// tangent circle (`geom_brep::CsDecision::WallReach`), an off-axis sphere touching the wall
+/// from outside or inside (`geom_brep::CsDecision::NearReach`, one point on the nearest
+/// ruling), and the figure-eight's node (`geom_brep::CsDecision::FarReach`). None carries.
 #[test]
 fn a_tangency_is_classification_data_and_does_not_carry() {
     for (label, d, r, big, decision, shape, at) in [
@@ -120,7 +123,7 @@ fn a_tangency_is_classification_data_and_does_not_carry() {
             0.0,
             1.0,
             1.0,
-            "cs_wall_reach",
+            geom_brep::CsDecision::WallReach.erased(),
             ComponentShape::Loop,
             None,
         ),
@@ -129,7 +132,7 @@ fn a_tangency_is_classification_data_and_does_not_carry() {
             1.5,
             0.5,
             1.0,
-            "cs_near_reach",
+            geom_brep::CsDecision::NearReach.erased(),
             ComponentShape::Point,
             Some(Point3::new(0.5, 0.0, 0.2)),
         ),
@@ -138,7 +141,7 @@ fn a_tangency_is_classification_data_and_does_not_carry() {
             0.3,
             1.0,
             0.7,
-            "cs_near_reach",
+            geom_brep::CsDecision::NearReach.erased(),
             ComponentShape::Point,
             Some(Point3::new(1.0, 0.0, 0.2)),
         ),
@@ -147,7 +150,7 @@ fn a_tangency_is_classification_data_and_does_not_carry() {
             0.5,
             0.5,
             1.0,
-            "cs_far_reach",
+            geom_brep::CsDecision::FarReach.erased(),
             ComponentShape::Loop,
             None,
         ),
@@ -235,7 +238,7 @@ fn off_the_axis_the_reach_counts_the_loops() {
     );
 }
 
-/// **An axis offset in the band escalates** (`cs_coaxial`), and a reach
+/// **An axis offset in the band escalates** (`geom_brep::CsDecision::Coaxial`), and a reach
 /// in the band too: the pose never folds a conditioning verdict into an
 /// arm's absence.
 #[test]
@@ -243,9 +246,19 @@ fn a_pose_in_the_band_escalates() {
     let b = band();
     let mid = (b.zero() + b.escalate()) / 2.0;
     for (label, d, big, want) in [
-        ("offset", mid, 0.75, "cs_coaxial"),
-        ("far reach", 0.25, 0.75 + mid, "cs_far_reach"),
-        ("wall reach", 0.0, 0.5 + mid, "cs_wall_reach"),
+        ("offset", mid, 0.75, geom_brep::CsDecision::Coaxial.erased()),
+        (
+            "far reach",
+            0.25,
+            0.75 + mid,
+            geom_brep::CsDecision::FarReach.erased(),
+        ),
+        (
+            "wall reach",
+            0.0,
+            0.5 + mid,
+            geom_brep::CsDecision::WallReach.erased(),
+        ),
     ] {
         match geom_brep::pair_section(
             &cylinder(0.5),
@@ -280,7 +293,7 @@ fn a_radius_not_definitely_positive_is_refused_where_it_is_minted() {
         unminted(small)
             .expect_err("a radius in the band is undecided")
             .predicate,
-        Some("surface_radius_positive"),
+        Some(geom::RadiusMint::Convention.erased()),
     );
 }
 
@@ -308,13 +321,13 @@ fn the_general_rung_carries_through_its_door() {
         panic!("one carried component");
     };
     assert!(
-        c.closed() && c.certificate.is_some(),
+        c.closed() && c.certificate().is_some(),
         "a closed certified loop"
     );
     assert!(
-        matches!(c.carrier, Curve3::Periodic(_)) && c.carrier.period().is_some(),
+        matches!(c.carrier(), Curve3::Periodic(_)) && c.carrier().period().is_some(),
         "a closed fitted loop is a periodic cubic: {:?}",
-        c.carrier.kind()
+        c.carrier().kind()
     );
     let witness = section.counted().expect("a counted section")[0]
         .witness
@@ -322,8 +335,8 @@ fn the_general_rung_carries_through_its_door() {
     assert_eq!(on_arc(carried.site(witness, band()).unwrap()).component, 0);
     // Unseated, the loop reads its base opening: one net over the whole
     // period, closed on one control point, every interior knot simple.
-    let whole = c.carrier.clamped_net(c.span).unwrap().unwrap();
-    assert_eq!(whole.domain(), c.span);
+    let whole = c.carrier().clamped_net(c.span()).unwrap().unwrap();
+    assert_eq!(whole.domain(), c.span());
     assert!(
         interior_knots(&whole).iter().all(|k| k.1 == 1),
         "the unseated loop's knots are simple"
@@ -336,25 +349,37 @@ fn the_general_rung_carries_through_its_door() {
         ends[0].equals_exactly(ends[1]),
         "the unseated loop closes on one control point"
     );
-    let (lo, hi) = c.span;
+    let (lo, hi) = c.span();
     let at = lo + 0.37 * (hi - lo);
     let seated = section.seat(c, at).expect("the loop seats");
-    assert_eq!(seated.span, (at, at + (hi - lo)), "seated by its span");
+    assert_eq!(seated.span(), (at, at + (hi - lo)), "seated by its span");
     assert!(
-        seated.carrier.same_content(&c.carrier),
+        seated.carrier().same_content(c.carrier()),
         "the seated loop's carrier is the loop's, untouched"
     );
-    let (held, own) = (seated.certificate.unwrap(), c.certificate.unwrap());
+    let (held, own) = (seated.certificate().unwrap(), c.certificate().unwrap());
     assert_eq!(
-        (held.hull_sup, held.on_locus_max, held.tube_boxes),
-        (own.hull_sup, own.on_locus_max, own.tube_boxes),
+        (
+            held.limbs().unwrap().hull_sup,
+            held.limbs().unwrap().on_locus_max,
+            held.limbs().unwrap().tube_boxes
+        ),
+        (
+            own.limbs().unwrap().hull_sup,
+            own.limbs().unwrap().on_locus_max,
+            own.limbs().unwrap().tube_boxes
+        ),
         "and its certificate the loop's own, taken once"
     );
     let kept = section.seat(c, lo).expect("a seat at the base knot");
-    assert_eq!(kept.span, c.span, "a loop seated at its base knot is kept");
+    assert_eq!(
+        kept.span(),
+        c.span(),
+        "a loop seated at its base knot is kept"
+    );
     // A seat read a turn off is the same seat, in the base turn.
     let off = section.seat(c, at - (hi - lo)).expect("a seat a turn back");
-    assert_eq!(off.span.0, at, "a seat is read in the loop's base turn");
+    assert_eq!(off.span().0, at, "a seat is read in the loop's base turn");
 }
 
 /// The interior knots of `net`, each with its multiplicity.
@@ -389,9 +414,9 @@ fn a_seated_loop_has_no_start() {
             .carry(Some(SsiLane::marched()), band())
             .unwrap_or_else(|e| panic!("d {d}, R {big}: the section carries, got {e:?}"));
         for c in carried.components() {
-            let (lo, hi) = c.span;
+            let (lo, hi) = c.span();
             let period = hi - lo;
-            let whole = c.carrier.clamped_net(c.span).unwrap().unwrap();
+            let whole = c.carrier().clamped_net(c.span()).unwrap().unwrap();
             let mut ats: Vec<f64> = (1..20)
                 .map(|k| lo + period * f64::from(k) / 20.0 + 1e-3)
                 .collect();
@@ -414,13 +439,13 @@ fn a_seated_loop_has_no_start() {
                     .seat(c, at)
                     .unwrap_or_else(|e| panic!("d {d}, R {big}: seat {at}: {e:?}"));
                 assert!(
-                    seated.closed() && seated.certificate.is_some(),
+                    seated.closed() && seated.certificate().is_some(),
                     "d {d}, R {big}: seat {at} is closed and certified"
                 );
-                let (s0, s1) = seated.span;
+                let (s0, s1) = seated.span();
                 let view = seated
-                    .carrier
-                    .clamped_net(seated.span)
+                    .carrier()
+                    .clamped_net(seated.span())
                     .unwrap()
                     .unwrap_or_else(|e| panic!("d {d}, R {big}: seat {at}: {e}"));
                 assert_eq!(view.domain(), (s0, s1), "d {d}, R {big}: seat {at}");
@@ -574,7 +599,7 @@ fn every_other_pair_is_read_elsewhere() {
 /// both axes with semi-axes `1/cos(φ/2)` and `1`, an `O(φ²)` difference
 /// far inside the band. Both loops turn about the axes' meeting point,
 /// each about its own bisector plane's normal. At a `φ` in the band the
-/// pose's own row escalates (`cc_axes_parallel`). Read on the section
+/// pose's own row escalates (`geom_brep::CcDecision::Parallel`). Read on the section
 /// value's pose across a region of the walls' radius
 /// (`geom_brep::CylinderCylinderPose::bisector_planes`).
 #[test]
@@ -625,7 +650,7 @@ fn declared_equal_walls_meeting_at_a_sliver_are_the_bisector_loops() {
     for (label, x, y) in [("a, b", &a, &c), ("b, a", &c, &a)] {
         let got = pose(x, y);
         assert!(
-            matches!(&got, Err(geom_brep::SectionError::Escalated(d)) if d.predicate == Some("cc_axes_parallel")),
+            matches!(&got, Err(geom_brep::SectionError::Escalated(d)) if d.predicate == Some(geom_brep::CcDecision::Parallel.erased())),
             "{label} in band: got {:?}",
             got.map(|p| p.stance())
         );
@@ -665,7 +690,12 @@ fn sphere_at(center: Point3<f64>, big: f64) -> Surface<f64> {
 }
 
 fn sign(m: f64) -> Option<geom_core::Sign> {
-    geom_core::k_stats::decide("retired", geom_core::Margin::of(m), band()).ok()
+    geom_core::k_stats::decide(
+        geom_core::test_support::StandIn::Reading,
+        geom_core::Margin::of(m),
+        band(),
+    )
+    .ok()
 }
 
 /// What the interior-loop guard reads off a pair.
@@ -1020,7 +1050,7 @@ fn two_loops_keep_their_sites_and_order_near_the_node() {
                     "d {d}, R {big}: each sheet its own loop"
                 );
                 seen.push(want);
-                let (lo, hi) = c.components()[want].span;
+                let (lo, hi) = c.components()[want].span();
                 assert!(turns_once(&ts, hi - lo), "d {d}, R {big}, sheet {sheet}");
             }
         }
@@ -1061,7 +1091,7 @@ fn one_loop_keeps_its_order_near_the_node() {
                 assert_eq!(f.component, 0);
                 ts.push(f.t);
             }
-            let (lo, hi) = c.components()[0].span;
+            let (lo, hi) = c.components()[0].span();
             assert!(turns_once(&ts, hi - lo), "d {d}, R {big}");
         }
     }
@@ -1129,15 +1159,18 @@ fn a_closed_form_is_seated_by_its_span() {
         .carry(None::<geom_core::NoLane>, band())
         .expect("closed forms carry");
     for c in carried.components() {
-        let (lo, hi) = c.span;
-        assert!(c.closed() && c.certificate.is_none(), "a closed form");
+        let (lo, hi) = c.span();
+        assert!(c.closed() && c.certificate().is_none(), "a closed form");
         for at in [lo, lo + 1.0, lo + 3.0, lo - 2.5, hi + 0.5] {
             let seated = section
                 .seat(c, at)
                 .unwrap_or_else(|e| panic!("seat {at}: {e:?}"));
-            assert_eq!(seated.span, (at, at + (hi - lo)), "seated at {at}");
+            assert_eq!(seated.span(), (at, at + (hi - lo)), "seated at {at}");
             assert!(
-                seated.carrier.eval(at).equals_exactly(c.carrier.eval(at)),
+                seated
+                    .carrier()
+                    .eval(at)
+                    .equals_exactly(c.carrier().eval(at)),
                 "seat {at}: the carrier is as it was"
             );
         }
@@ -1231,10 +1264,9 @@ fn a_tilted_plane_counts_its_loops_on_the_torus() {
         matches!(
             section.decided(),
             [geom_brep::ZeroVerdict {
-                decision: geom_brep::SectionDecision::Tangency("pt_near_tube"),
+                decision: geom_brep::SectionDecision::Tangency(read),
                 ..
-            }]
-        ),
+            }] if *read == geom_brep::PlaneTorusRead::NearTube.erased()),
         "touching the near tube circle: {:?}",
         section.decided()
     );
@@ -1255,7 +1287,9 @@ fn a_tilted_plane_carries_its_loops_through_the_march() {
         assert_eq!(carried.components().len(), loops, "s {s}, h {h}: the count");
         for c in carried.components() {
             assert!(
-                c.closed() && c.certificate.is_some() && matches!(c.carrier, Curve3::Periodic(_)),
+                c.closed()
+                    && c.certificate().is_some()
+                    && matches!(c.carrier(), Curve3::Periodic(_)),
                 "s {s}, h {h}: a closed certified loop"
             );
         }
@@ -1266,8 +1300,8 @@ fn a_tilted_plane_carries_its_loops_through_the_march() {
     assert!(
         square.components().len() == 2
             && square.components().iter().all(|c| c.closed()
-                && c.certificate.is_none()
-                && matches!(c.carrier, Curve3::Circle(_))),
+                && c.certificate().is_none()
+                && matches!(c.carrier(), Curve3::Circle(_))),
         "square to the axis, the closed form's two circles"
     );
 }

@@ -33,14 +33,6 @@ use crate::lineage::LineageRows;
 use crate::validate::ValidationError;
 use geom_core::Point3;
 
-fn of_cell(cell: Cell) -> EntityId {
-    match cell {
-        Cell::Vertex(v) => EntityId::Vertex(v),
-        Cell::Edge(e) => EntityId::Edge(e),
-        Cell::Face(f) => EntityId::Face(f),
-    }
-}
-
 /// A cited entity, the side whose body its key indexes, and a point on
 /// it in the operands' computing frame where the entity alone does not
 /// say where.
@@ -118,6 +110,14 @@ macro_rules! each_cited {
             | BooleanError::SpheresMeet { operand, face, .. }
             | BooleanError::SlitFaceGlued { operand, face, .. }
             | BooleanError::CrossingNotStored { operand, face, .. } => $c!(*operand, Face, *face),
+            BooleanError::RecordedEdgeUngluedFace {
+                operand,
+                face,
+                other,
+            } => {
+                $c!(*operand, Face, *face);
+                $c!(operand.other(), Face, *other);
+            }
             BooleanError::JunctionEndUnread {
                 operand,
                 face,
@@ -475,7 +475,7 @@ impl BooleanError {
         let mut s = Site(Vec::new());
         macro_rules! cite {
             ($side:expr, Cell, $p:expr) => {
-                s = s.cite($side, of_cell($p))
+                s = s.cite($side, $p.entity())
             };
             ($side:expr, $kind:ident, $p:expr) => {
                 s = s.cite($side, EntityId::$kind($p))

@@ -1,7 +1,7 @@
 ---
 id: the-general-pose-cone-fuzzer-refuses-a-ruling-straddle-far-from-every-degeneracy-at-1e-12
 kind: issue
-title: section_cert's general-pose cone fuzzer refuses ruling_discriminant_straddle 0.48 m off every degeneracy at 1e-12, on seed 0x2f2f352d9c50d36d
+title: section_cert's general-pose cone fuzz row fails on three seeds, one a ruling_discriminant_straddle refusal 0.48 m off every degeneracy at 1e-12 and two untraced
 status: open
 opened: 2026-12-07
 priority: P2
@@ -46,3 +46,7 @@ It reproduces locally on `origin/main` at that seed and ε 1e-12, so it
 predates PR 9336, which changes no code this fuzzer reads. Unclassified
 beyond that: whether it is this row's straddle or a new mismatch is not
 traced.
+
+## Merged from `the-general-pose-cone-fuzz-row-fails-at-seed-0xadc3f60beda619bb`
+
+A third seed of the same row, `0xadc3f60beda619bb`, failed at the default ε in slow-set probe run 49717612990 (2026-12-16, PR 9448's lane), as a mismatch against the traced section. Not traced: whether it is this straddle is open. Whoever takes this row replays all three seeds.

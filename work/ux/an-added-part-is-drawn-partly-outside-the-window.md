@@ -2,11 +2,13 @@
 id: an-added-part-is-drawn-partly-outside-the-window
 kind: issue
 title: a part just added is drawn beside what is there, and may be cut off by the edge of the picture, since the view does not move
-status: dispatched
+status: closed
 opened: 2026-12-23
 priority: P3
 cost: E
 branch: ux/part-version
+closed: 2026-12-24
+pr: 10107
 ---
 
 ## Finding
@@ -44,3 +46,7 @@ The view is widened to hold the new part where it would not show whole, as
 ## Band
 
 P3: one press of `Zoom to fit` mends it.
+
+## Closed (2026-12-24)
+
+PR 10107. The view steps back until the added part is in it, and never turns or pans.

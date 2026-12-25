@@ -51,6 +51,13 @@ use viewer::session::{
     Step,
 };
 
+/// The badge's count over a document that asks nothing.
+const NO_REQUIREMENT: frame::RequirementCount = frame::RequirementCount {
+    broken: 0,
+    undecided: 0,
+    pending: 0,
+};
+
 /// An empty document and its evaluation: the landed pair a door that
 /// says its names within an evaluation is handed where nothing is drawn.
 fn empty_landed(
@@ -60,7 +67,7 @@ fn empty_landed(
     pncad::document::Evaluation<f64>,
 ) {
     let doc = Doc::empty_derived(name, Tol::witness());
-    let evaluation = pncad::document::evaluate(
+    let evaluation = editor_core::test_support::evaluate(
         &doc,
         None,
         &pncad::document::CancelToken::new(),
@@ -226,9 +233,8 @@ fn a_tool_notice_survives_the_batch_that_carried_its_own_pick() {
 ///
 /// Both texts here are real faults' own renderings, not
 /// prose written for the row: `NonRigidFrame` writes a
-/// `LIST_SEPARATOR` inside one sentence — the hazard
-/// `work/view/joined-notices-nest-their-own-separator.md` records as
-/// mechanical and present — and `NotShown` writes an em-dash.
+/// `LIST_SEPARATOR` inside one sentence — the hazard, present in the
+/// tree and not supposed — and `NotShown` writes an em-dash.
 /// Under the old spelling the first alone makes this split return
 /// three pieces where two went in.
 ///
@@ -370,12 +376,12 @@ fn cause_ordinal(cause: &AdmissionFault) -> usize {
 }
 
 /// A space no document holds, by its tagged id: `the space <id>`.
-fn spoken_space(tag: u64) -> pncad::document::SpokenSpace {
-    pncad::document::ProfileDoc::empty(
+fn spoken_space(tag: u64) -> viewer::spaces::Stands {
+    let doc = pncad::document::ProfileDoc::empty(
         pncad::document::DocumentId::derive("frame-policy-spaces"),
         pncad::geom_core::Tol::witness(),
-    )
-    .spoken_space(pncad::document::VarId::new(0, tagged(tag)))
+    );
+    viewer::spaces::Stands::at(&doc, pncad::document::VarId::new(0, tagged(tag)))
 }
 
 /// One of each admission fault.
@@ -871,6 +877,8 @@ fn a_badge_and_a_line_message_answer_the_subject_question_separately() {
                     pending: Vec::new(),
                 }),
                 None,
+                NO_REQUIREMENT,
+                true,
             )),
             frame::Subject::Document,
             "so do the advisory checks",
@@ -1283,12 +1291,18 @@ fn the_policies_that_expire_are_the_subjects_the_roster_names() {
         }],
         refused: None,
     };
+    let moved = SessionOp::PreviewVariableGesture {
+        var: pncad::document::VarId::WORLD,
+        value: 1.0,
+    };
     let issued: Vec<frame::Subject> = [
         frame::fold_status(&clean),
         frame::cursor_status(IdStep::Void),
         frame::cursor_status(IdStep::Ask { serial: 7 }),
         frame::cursor_status(IdStep::Hold),
         frame::tool_status(None, Some(viewer::tools::ToolKind::Boolean)),
+        frame::drag_status(&[moved]),
+        frame::drag_status(&[SessionOp::CancelGesture]),
         frame::tool_status(
             Some(viewer::tools::ToolKind::Boolean),
             Some(viewer::tools::ToolKind::Boolean),
@@ -1423,10 +1437,10 @@ fn the_readme_counts_its_two_populations_correctly() {
         + bare_badge
         + frame.matches("-> Vec<Badge>").count()
         + frame.matches("-> [Badge").count();
-    assert_eq!(badge_doors, 12, "the badge family");
+    assert_eq!(badge_doors, 13, "the badge family");
     assert!(
         readme.contains(
-            "`frame` function returning a `Badge`, the most of them an `Option<Badge>`** — twelve"
+            "`frame` function returning a `Badge`, the most of them an `Option<Badge>`** — thirteen"
         ),
         "the README states the badge population as a word and it must be the counted one"
     );
@@ -1444,13 +1458,13 @@ fn the_readme_counts_its_two_populations_correctly() {
     );
 }
 
-/// **The checks badge is always there, and always quiet** (Ev,
-/// 2026-12-10: whether any check is flagging anything is visible at a
-/// glance, but not loudly). It counts by severity, highest first, and
+/// **The checks badge is always there, and no finding makes it loud**
+/// (Ev, 2026-12-10: whether any check is flagging anything is visible at
+/// a glance, but not loudly). It counts by severity, highest first, and
 /// "unused" — every feature, the moment after it is made — is the
 /// lowest. Its silence used to be a row here; its presence is now.
 #[test]
-fn the_checks_badge_is_always_drawn_and_never_loud() {
+fn findings_never_make_the_checks_badge_loud() {
     let finding = |check, evidence, quiet| CheckFinding {
         check,
         subject: editor_core::FindingSubject::Node(RecipeNodeId::new(0, tagged(3))),
@@ -1530,7 +1544,7 @@ fn the_checks_badge_is_always_drawn_and_never_loud() {
             "checks: 1 note, more pending",
         ),
     ] {
-        let badge = frame::checks_badge(report.as_ref(), None);
+        let badge = frame::checks_badge(report.as_ref(), None, NO_REQUIREMENT, true);
         assert_eq!(badge.label(), words, "{what}");
         assert_eq!(badge.tone(), frame::Tone::Advisory, "{what}: never loud");
         assert_eq!(
@@ -1541,7 +1555,12 @@ fn the_checks_badge_is_always_drawn_and_never_loud() {
     }
     // The registry run and refused is a refusal, said in its own words
     // on hover — not "not run", and not loud either.
-    let refused = frame::checks_badge(None, Some("the tolerance forms no band"));
+    let refused = frame::checks_badge(
+        None,
+        Some("the tolerance forms no band"),
+        NO_REQUIREMENT,
+        true,
+    );
     assert_eq!(refused.label(), "checks: refused");
     assert_eq!(refused.tone(), frame::Tone::Advisory);
     assert!(
@@ -1554,7 +1573,9 @@ fn the_checks_badge_is_always_drawn_and_never_loud() {
     assert_eq!(
         frame::checks_badge(
             Some(&report(Vec::new(), Vec::new(), Vec::new())),
-            Some("stale")
+            Some("stale"),
+            NO_REQUIREMENT,
+            true
         )
         .label(),
         "checks: clear",
@@ -1582,6 +1603,82 @@ fn the_checks_badge_is_always_drawn_and_never_loud() {
         (frame::CheckSeverity::Caution, frame::CheckSeverity::Warning),
         "a body in pieces holds at today's values; one that cannot be counted is unchecked"
     );
+}
+
+/// **The checks badge counts the document's requirements first and by
+/// name**, whatever the registry did, and is loud exactly while one is
+/// broken; `clear` is never said beside one that is broken, undecided
+/// or pending.
+///
+/// *Breaks if* the undecided are counted with the broken, a finding is
+/// said ahead of them, an undecided or pending one is loud, or a
+/// document whose registry did not run says so in their place.
+#[test]
+fn the_checks_badge_counts_requirements_first_and_by_name() {
+    use pncad::document::{CheckEvidence, CheckFinding, CheckId, ChecksReport, DocumentId};
+    let clear = ChecksReport {
+        document: DocumentId(1),
+        findings: Vec::new(),
+        skipped: Vec::new(),
+        pending: Vec::new(),
+    };
+    let noted = ChecksReport {
+        findings: vec![CheckFinding {
+            check: CheckId::Unused,
+            subject: editor_core::FindingSubject::Node(RecipeNodeId::new(0, tagged(3))),
+            evidence: CheckEvidence::Unused { named: Vec::new() },
+            quiet: None,
+        }],
+        ..clear.clone()
+    };
+    for (report, refused, [broken, undecided, pending], words) in [
+        (
+            Some(&clear),
+            None,
+            [1, 0, 0],
+            "checks: 1 requirement broken",
+        ),
+        (
+            Some(&clear),
+            None,
+            [0, 1, 0],
+            "checks: 1 requirement undecided",
+        ),
+        (Some(&clear), None, [0, 0, 1], "checks: pending"),
+        (
+            Some(&noted),
+            None,
+            [2, 3, 1],
+            "checks: 2 requirements broken, 3 requirements undecided, 1 note, more pending",
+        ),
+        (
+            None,
+            None,
+            [1, 0, 0],
+            "checks: 1 requirement broken, others not run",
+        ),
+        (
+            None,
+            Some("the tolerance forms no band"),
+            [0, 2, 0],
+            "checks: 2 requirements undecided, others refused",
+        ),
+    ] {
+        let count = frame::RequirementCount {
+            broken,
+            undecided,
+            pending,
+        };
+        let badge = frame::checks_badge(report, refused, count, true);
+        assert_eq!(badge.label(), words);
+        let tone = if broken > 0 {
+            frame::Tone::Actionable
+        } else {
+            frame::Tone::Advisory
+        };
+        assert_eq!(badge.tone(), tone, "{words}");
+        assert_eq!(badge.affordance(), frame::Affordance::Opens, "{words}");
+    }
 }
 
 /// **Every badge's silence is a row now**, which is the whole reason
@@ -1848,7 +1945,7 @@ fn the_checks_badge_is_a_control_and_the_rest_are_labels() {
         skipped: Vec::new(),
         pending: Vec::new(),
     };
-    let badge = frame::checks_badge(Some(&report), None);
+    let badge = frame::checks_badge(Some(&report), None, NO_REQUIREMENT, true);
     assert_eq!(badge.affordance(), frame::Affordance::Opens);
     assert_eq!(badge.label(), "checks: 1 caution");
     assert!(
@@ -2237,6 +2334,7 @@ fn the_status_line_renders_two_tied_faces_as_two_different_phrases() {
         viewer::nodes::said(&pncad::document::sentence!(
             pncad::document::Speaker::of(landed)
                 .within(evaluation)
+                .unread()
                 .name(name)
         ))
     };
@@ -2752,6 +2850,10 @@ impl IndexService for CountingIndexer {
         self.inner.submit(request);
     }
 
+    fn builds(&self, run: viewer::generation::Generation) -> bool {
+        self.inner.builds(run)
+    }
+
     fn poll(&mut self) -> Option<IndexDone> {
         self.inner.poll()
     }
@@ -3194,6 +3296,80 @@ fn an_answer_for_a_superseded_generation_is_discarded_not_installed() {
     );
 }
 
+/// **An index overtaken by a later run is handed out once, to be drawn**: it answers no pick, and one
+/// from before a document was replaced is handed out nowhere.
+#[test]
+fn an_overtaken_index_is_handed_out_once_and_answers_no_pick() {
+    let tol = Tol::witness();
+    let (mut session, extrude) = plate_session(tol);
+    let delta = Some(common::plate_delta());
+    let mut cache = PickCache::inline();
+    let mut overtaken = |cache: &mut PickCache, thickness: f64| {
+        let first = session.landed_generation().expect("a generation");
+        cache.sync(session.index_inputs(), delta);
+        assert_eq!(cache.pump(), vec![IndexLanding::Built]);
+        session.perform(SessionOp::SetSlot {
+            node: extrude,
+            slot: SlotId::Distance,
+            value: SlotValue::Continuous(PLATE_EXTENT[2] * thickness),
+        });
+        session.pump();
+        assert_eq!(
+            cache.sync(session.index_inputs(), delta),
+            CacheStep::Submitted
+        );
+        assert!(cache.index().is_none(), "no pick reads it");
+        first
+    };
+
+    let first = overtaken(&mut cache, 1.5);
+    let handed = cache.take_arrived().expect("nothing is drawn yet");
+    assert_eq!(handed.generation(), first);
+    assert!(cache.take_arrived().is_none(), "once");
+
+    overtaken(&mut cache, 1.7);
+    cache.sync(None, delta);
+    assert!(
+        cache.take_arrived().is_none(),
+        "the document it is of is gone"
+    );
+}
+
+/// **The cache says that an index of a run may still come only while one
+/// may** (second look at PR 10425): what waits for one holds the run, and
+/// with it its evaluation. A δ moved away and back while its build runs is
+/// one answer to two requests.
+#[cfg(not(target_family = "wasm"))]
+#[test]
+fn review_no_index_is_expected_once_the_seam_is_at_rest() {
+    let tol = Tol::witness();
+    let (session, _extrude) = plate_session(tol);
+    let run = session.landed_generation().expect("a generation");
+    let (one, other) = (
+        common::plate_delta(),
+        common::plate_delta().scaled(2.0).expect("a positive delta"),
+    );
+    // Whether the worker is still at the first build when the third request
+    // comes is a race, so it is run until it was.
+    for _ in 0..50 {
+        let seam = viewer::evalseam::ThreadIndexer::spawn().expect("the worker starts");
+        let mut cache = PickCache::new(Box::new(seam));
+        for delta in [one, other, one] {
+            cache.sync(session.index_inputs(), Some(delta));
+        }
+        let begun = std::time::Instant::now();
+        while cache.index().is_none() || cache.indexing() {
+            cache.pump();
+            assert!(begun.elapsed().as_secs() < 60, "the index comes");
+            std::thread::yield_now();
+        }
+        // Whatever else the seam still has is in by now, or is not coming.
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        cache.pump();
+        assert!(!cache.builds(run), "nothing is being built");
+    }
+}
+
 /// The same refusal on the sharper half of the key: the document is
 /// RIGHT and only the δ is wrong, so a check that compared generations
 /// alone would install this one without complaint.
@@ -3550,11 +3726,11 @@ fn the_pixel_to_ndc_conversion_round_trips_and_flips_y_once() {
 /// policies hand both to the chrome.** An expression naming an
 /// undeclared variable refuses at the parse door (typo-safety — text
 /// never creates a variable); its offer is the lead that prefills
-/// the add-variable affordance, and `retype_draft` hands the
-/// refused text back so acting on the offer does not cost the very
-/// expression that raised it.
+/// the add-variable affordance, and `Refusal::keeps_text` leaves the
+/// refused text in its field so acting on the offer does not cost the
+/// very expression that raised it.
 #[test]
-fn an_unknown_parameter_refusal_offers_creation_and_returns_the_draft() {
+fn an_unknown_parameter_refusal_offers_creation_and_keeps_the_text() {
     let tol = Tol::witness();
     let doc: Doc<ProfileProgram> = Doc::empty_derived("frame-offer", tol);
     let (doc, profile) = common::square_profile(&doc, 0.04, tol);
@@ -3591,10 +3767,9 @@ fn an_unknown_parameter_refusal_offers_creation_and_returns_the_draft() {
         },
         "the offer is the heard lead to create the undeclared name"
     );
-    assert_eq!(
-        frame::retype_draft(&batch, refusal.as_ref()),
-        Some((extrude, SlotId::Distance, "margin * 2.0".to_owned())),
-        "and the refused draft comes back"
+    assert!(
+        refusal.as_ref().is_some_and(Refusal::keeps_text),
+        "and the field keeps the text"
     );
 
     // A parse refusal that names NO variable restores the draft but
@@ -3615,7 +3790,7 @@ fn an_unknown_parameter_refusal_offers_creation_and_returns_the_draft() {
         refusal_offers(refusal.as_ref()),
         viewer::recourse::Offers::default()
     );
-    assert!(frame::retype_draft(&batch, refusal.as_ref()).is_some());
+    assert!(refusal.as_ref().is_some_and(Refusal::keeps_text));
 
     // And a clean batch offers and restores nothing.
     let batch = vec![SessionOp::SetSlotExpression {
@@ -3634,7 +3809,6 @@ fn an_unknown_parameter_refusal_offers_creation_and_returns_the_draft() {
         refusal_offers(refusal.as_ref()),
         viewer::recourse::Offers::default()
     );
-    assert_eq!(frame::retype_draft(&batch, refusal.as_ref()), None);
 }
 
 /// The offers a refused batch makes, or none for a clean one.
@@ -4117,7 +4291,7 @@ fn every_tool_event_says_whether_anything_will_say_it_again() {
                     }),
                 ),
                 resolution: Box::new(Resolution::Indeterminate(ResolveIndeterminate {
-                    standing: NodeStanding::NotEvaluated {
+                    standing: NodeStanding::NotInDocument {
                         node: RecipeNodeId::new(0, tagged(3)),
                     },
                 })),

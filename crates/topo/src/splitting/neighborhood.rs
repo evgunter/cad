@@ -86,9 +86,8 @@ impl StarFault {
                 face,
                 reading: SectorReading::EdgesUnread,
             },
-            Self::Shape(face, SectorFault::Rung { diag, .. }) | Self::Cut(face, diag) => {
-                sliver(face, diag)
-            }
+            Self::Shape(face, SectorFault::Rung { diag, .. }) => sliver(face, diag),
+            Self::Cut(face, why) => sliver(face, why.erased()),
         }
     }
 }

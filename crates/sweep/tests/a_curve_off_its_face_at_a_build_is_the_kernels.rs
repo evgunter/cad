@@ -22,6 +22,7 @@ use geom_brep::recourse::Reading;
 use geom_brep::{
     CertCheck, CertifyError, EdgeCurveSpec, EdgeDescriptionSpec, MappedCurve, MappedSource,
 };
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Affine3, Bounds, Decide, Interval, Point2, Real, Tol, Vec2, Vec3};
 use profile::test_support::bulge_loop;
 use profile::{Profile, SketchPlane};

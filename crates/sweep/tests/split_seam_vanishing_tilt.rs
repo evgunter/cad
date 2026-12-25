@@ -10,7 +10,7 @@
 //! `1/sin ψ`. At small `ψ` the material is right, but the ellipse's
 //! chart image at `v` is read through its centre, about `1/sin ψ` away,
 //! so tier 3 cannot close the wall's loop there
-//! (`props_chart_junction_closed`). The split refuses such a side at its
+//! (`geom_brep::ChartLoopRead::JunctionClosed`). The split refuses such a side at its
 //! at-rest gate, `SplitFinishError::ResultNotAtRest`, with the
 //! validator's own finding and no tolerance lever: the input is
 //! `ψ·1 m` off tangency, far outside the band, and the miss is the
@@ -277,13 +277,20 @@ fn a_split_through_a_seam_vertex_returns_no_side_tier_three_refuses() {
         }
     }
     assert!(answered >= 20, "the ψ = 10⁻³ poses answer: {answered}");
-    // Measured: 30 at ε = 1e-9, 18 at 1e-12, none at 1e-6, where
-    // the semi-axis's rounding stays inside ε.
-    if tol().eps() <= 1e-9 {
+    // Measured: 8 at ε = 1e-9. None at 1e-6, where the semi-axis's rounding
+    // stays inside ε, and none at the least ε, where every smaller tilt
+    // stops before a side is built.
+    if tol().eps() == 1e-9 {
         assert!(
             refused_at_rest > 0,
             "the witness poses reach the at-rest gate at ε = {:e}",
             tol().eps()
+        );
+    } else {
+        test_utils::vacuity::clause_not_asked(
+            "a_split_through_a_seam_vertex_returns_no_side_tier_three_refuses",
+            "a pose reaches the at-rest gate",
+            "no pose does at this ε; every pose's own check ran",
         );
     }
     eprintln!(

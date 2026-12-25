@@ -7,14 +7,13 @@ Opened 2026-09-20 by SYM's priority-seam cut
 
 ## The slate
 
-At DECIDE-9's close (2026-10-02), the budget counts `open` and `spec` rows only (`work/README.md`, Track size). The two P1 rows below are gated (the declared tangency is parked on ROUND's fillet row, the revolve carriers deferred under E6) and do not count; DECIDE-9 added the read-above-its-node P2, which DECIDE-10 closed; DECIDE-10 added A0's point-scalar fold P2.
+At DECIDE-9's close (2026-10-02), the budget counts `open` and `spec` rows only (`work/README.md`, Track size). Nothing here is P0 or P1, and the revolve carriers are deferred under E6; DECIDE-10 added A0's point-scalar fold P2.
 
 | pri | item | cost | title |
 |---|---|---|---|
-| P1 | `revolve-carriers-state-only-the-rim` | H | the revolve latitude carriers register the rim identity but cannot state the span one: the builder is never handed the far endpoint |
-| P2 | `a0-folds-a-rounded-constant-decision-at-a-point-scalar` | — | A0's exact constant fold at Select/min/max takes the other arm from a point scalar's rounded comparison; its reach includes the coincidence replay's `Sym<f64>`, unshown |
-| P2 | `rule-g-trades-sixteen-of-the-links-carrier-on-surface-2` | H | rule G costs the link's carrier_on_surface_2 four theorems at one attempt per rung (88 -> 84, eight more through the door); with the kept-atom ladder the predicate reads 88/0/8/12, the eight to the door on the coefficient ring and two numeric on the term budget |
-| P2 | `the-exact-quotient-re-keys-a-root-the-split-met` | H | DECIDE-4's exact quotient re-keys a root to sqrt(Q), so it no longer meets the split spelling sqrt(N)/sqrt(D): a canonical factorisation of a root's argument is the remedy |
+| P3 | `revolve-carriers-state-only-the-rim` | H | the revolve latitude carriers register the rim identity but cannot state the span one: the builder is never handed the far endpoint |
+| P2 | `a0-folds-a-rounded-constant-decision-at-a-point-scalar` | M | A0's exact constant fold at Select/min/max takes the other arm from a point scalar's rounded comparison; its reach includes the coincidence replay's `Sym<f64>`, unshown |
+| P3 | `the-exact-quotient-re-keys-a-root-the-split-met` | H | DECIDE-4's exact quotient re-keys a root to sqrt(Q), so it no longer meets the split spelling sqrt(N)/sqrt(D): a canonical factorisation of a root's argument is the remedy |
 
 ## Order
 
@@ -33,9 +32,8 @@ row, `the-apothems-sign-is-a-value-read`.
 DECIDE-6 merged 2026-09-25 (#3229): the decision read is not the pin
 suites' cost, and rule G is (`rule-g-is-the-link-and-pads-leaf-cost`,
 which replaces the read's row on the slate) and is DECIDE-7, dispatched
-2026-09-25 (`docs/DECIDE-7-SPEC.md`). Both P1 rows stay gated:
-the declared tangency on ROUND's open Fillet-centre row, and the revolve
-carriers on E6.
+2026-09-25 (`docs/DECIDE-7-SPEC.md`). The revolve carriers
+stay deferred under E6.
 DECIDE-7 merged 2026-09-26 (#3246): rule G's leaf cost was the per-node
 reduction re-run over repeat inputs, now memoised per session with no
 form moved (the pad's release leaf 74 → 28 s).

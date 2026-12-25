@@ -11,7 +11,8 @@
 use geom::NurbsSurface;
 use geom_core::scalar_map::Included as _;
 use geom_core::spline::KnotVector;
-use geom_core::{Bounds, Interval, Point3, Real};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, Point3, Real};
 
 /// Ruled surface: the degree-2 C0-kink curve extruded linearly in v
 /// (degree 1), weights varying along u.

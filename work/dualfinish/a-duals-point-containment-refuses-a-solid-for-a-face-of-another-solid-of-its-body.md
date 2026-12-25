@@ -5,6 +5,7 @@ title: A dual's point containment and role reads refuse a solid for a face of an
 status: open
 opened: 2026-12-13
 priority: P2
+cost: M
 ---
 
 

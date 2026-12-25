@@ -4,7 +4,7 @@ kind: issue
 title: the note-vs-finding rule has a fourth home in docs/TESS-BUDGET.md, carrying only its short form
 status: open
 opened: 2026-09-07
-priority: P3
+priority: P4
 cost: E
 ---
 
@@ -52,3 +52,5 @@ walk opened the successor (`docs/METER-EXIT-WALK.md` §4, ratified by Ev on
 the claim. This row is one of the twenty on INSTR's opening slate.
 
 - 2026-12-23 — moved from BUDGET to INSTR by `git mv` when BUDGET merged into INSTR (`docs/doc-ledger/budget-merges-into-instr.md`), id and body unchanged.
+
+- 2026-12-24: re-banded P3 to P4: it is where a doc states a rule.

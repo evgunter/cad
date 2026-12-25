@@ -49,3 +49,21 @@ the product` turns `product: Extrude 1` into the longer "product: none"
 sentence, and what stands to its right moves under a resting pointer. It
 is drawn no wider than that sentence, so the move is bounded, but the
 toolbar has no hold. The criterion above should cover it too.
+
+## Evidence: an offer opening in the Variables pane (PR 10092)
+
+At 1280×800, a name the document does not hold is typed in a variable's
+own row, with the pointer resting on that row. The offer to create it opens
+above the list and the row moves up from y = 764 to y = 724, under a
+pointer that has not moved, since the pane grows upward. The reason that
+now stands under the row moves it as well.
+
+## Evidence: the Checks window's requirements (`ux/requirement-broken`)
+
+The Checks window lists each requirement that does not hold above the
+findings (`ViewerApp::checks_window`, `app.rs`). A clearance's answer is
+certified at rest, so it arrives after the edit's own landing: a row
+leaves or changes height, and every finding under it moves while the
+pointer rests on the window. The findings already did this among
+themselves, as the at-rest check's answers arrive. The window is no pane
+and has no hold; the criterion above should cover it too.

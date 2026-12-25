@@ -98,18 +98,15 @@ use geom_core::k_stats::{Mark, MarkItem, Role, Site, Verdict};
 use geom_core::{Decide, Sign};
 
 use crate::eval::{Evaluation, KeyHasher, NodeStanding};
-use crate::names::StableName;
 use crate::node::RecipeNodeId;
-
-use super::derivation_nodes;
 
 /// A node's outcome in one run — the tag every derived form carries:
 /// [`NodeVerdictDelta`]'s, the population form's
 /// [`NodeVerdicts::status`] and the strict form's
 /// [`VerdictRow::outcome`]. `Ok`, or the kind of the node's
-/// [`NodeStanding`] (`Absent` is its `NotEvaluated` and its
-/// `NotInDocument`), read off [`Evaluation::usable`] by [`status`], so
-/// the forms cannot disagree about a node's standing.
+/// [`NodeStanding`] (`Absent` is its `NotInDocument`), read off
+/// [`Evaluation::usable`] by [`status`], so the forms cannot disagree
+/// about a node's standing.
 ///
 /// Serializable: it rides in [`VerdictSummary`], the cross-process ε
 /// audit's persist-grade seam. Its key tag bytes are chosen at
@@ -123,8 +120,8 @@ pub enum RunStatus {
     Failed,
     /// Poisoned by an upstream failure.
     Poisoned,
-    /// No result in the run (canceled suffix, or the node does not
-    /// exist in that run's document).
+    /// No result in the run: the node does not exist in that run's
+    /// document.
     Absent,
 }
 
@@ -136,7 +133,7 @@ pub enum RunStatus {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct VerdictFlip {
     /// The predicate that turned (k_stats static name).
-    pub predicate: &'static str,
+    pub predicate: geom_core::Predicate,
     /// The sign the old run decided.
     pub from: Sign,
     /// The sign the new run decided.
@@ -579,14 +576,6 @@ impl FlipSet {
             .filter_map(|(&id, d)| d.flip.map(|f| (id, f)))
             .collect()
     }
-
-    /// The flips localized to a name's derivation path (spec D2:
-    /// "localizable to derivation paths"): flips at the name's
-    /// minting node, at every node an embedded operand name derives
-    /// from, and at every discriminator partner's node.
-    pub fn flips_on_path(&self, name: &StableName) -> Vec<(RecipeNodeId, VerdictFlip)> {
-        self.flips_on_nodes(&derivation_nodes(name))
-    }
 }
 
 /// **A node's record in `run`**: what it decided and handed on, whether
@@ -618,9 +607,7 @@ fn status<T: topo::AtRestPolicy + Decide>(run: &Evaluation<T>, id: RecipeNodeId)
         Err(NodeStanding::Members { .. }) => RunStatus::Ok,
         Err(NodeStanding::Failed { .. }) => RunStatus::Failed,
         Err(NodeStanding::Poisoned { .. }) => RunStatus::Poisoned,
-        Err(NodeStanding::NotEvaluated { .. } | NodeStanding::NotInDocument { .. }) => {
-            RunStatus::Absent
-        }
+        Err(NodeStanding::NotInDocument { .. }) => RunStatus::Absent,
     }
 }
 
@@ -691,8 +678,8 @@ pub fn diff_verdicts<T: topo::AtRestPolicy + Decide, U: topo::AtRestPolicy + Dec
 /// A verdict log's per-predicate sign populations, checks and choices
 /// alike — the projection [`verdict_summary`] persists and
 /// [`diff_populations`] compares.
-fn populations(log: &[Verdict]) -> BTreeMap<&'static str, [u32; 3]> {
-    let mut m: BTreeMap<&'static str, [u32; 3]> = BTreeMap::new();
+fn populations(log: &[Verdict]) -> BTreeMap<geom_core::Predicate, [u32; 3]> {
+    let mut m: BTreeMap<geom_core::Predicate, [u32; 3]> = BTreeMap::new();
     for v in log {
         m.entry(v.predicate).or_default()[sign_ix(v.sign)] += 1;
     }
@@ -795,7 +782,7 @@ pub fn verdict_summary<T: topo::AtRestPolicy + Decide>(run: &Evaluation<T>) -> V
             .map(|stand| {
                 populations(stand.verdicts())
                     .into_iter()
-                    .map(|(name, counts)| (name.to_owned(), counts))
+                    .map(|(predicate, counts)| (predicate.name().to_owned(), counts))
                     .collect()
             })
             .unwrap_or_default();
@@ -1067,7 +1054,7 @@ impl VerdictVector {
             });
             h.write_u64(row.verdicts.len() as u64);
             for v in &row.verdicts {
-                h.write_str(v.predicate);
+                h.write_str(v.predicate.name());
                 h.write_tag(sign_tag(v.sign));
                 h.write_tag(match v.role {
                     Role::Choice => 1,

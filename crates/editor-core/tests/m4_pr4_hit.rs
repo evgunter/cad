@@ -10,10 +10,11 @@ use crate::fixture;
 use test_utils::refusal::tagged;
 
 use editor_core::NodeStanding;
+use editor_core::test_support::evaluate;
 use editor_core::{
     BooleanValue, CancelToken, CapEnd, DocumentId, EntityKind, EvalOptions, Evaluation,
     HitTestError, Node, PickHit, ProfileDoc, RecipeNodeId, Resolution, RoleSeg, RunCtx, SplitSide,
-    StableName, UnnamedEntity, ValuePayload, evaluate, names::EntityKey, names::EntityRef,
+    StableName, UnnamedEntity, ValuePayload, names::EntityKey, names::EntityRef,
     resolve::body_name, resolve::entity_name,
 };
 use fixture::{ang, die, insert, len, on_frame};
@@ -330,10 +331,9 @@ test_utils::f6_variants! {
 /// this test.
 ///
 /// The shape itself is [`test_utils::f6::assert_f6`] through the
-/// binary's one wrapper, not a copy of it here: this row held the
-/// partial third spelling that
-/// `work/view/f6-display-predicate-is-spelled-three-times-with-no-home`
-/// cites, and its roster had drifted from the other one.
+/// binary's one wrapper, not a copy of it here: this row once held a
+/// partial third spelling, and its roster had drifted from the other
+/// one.
 #[test]
 fn hit_test_error_display_names_its_content_not_its_struct() {
     let node = RecipeNodeId::new(0, tagged(7));
@@ -358,8 +358,8 @@ fn hit_test_error_display_names_its_content_not_its_struct() {
     };
     let cases = [
         (
-            HitTestError::Standing(NodeStanding::NotEvaluated { node }),
-            vec!["node 000000000007", "no result"],
+            HitTestError::Standing(NodeStanding::NotInDocument { node }),
+            vec!["node 000000000007", "not a node of the document"],
         ),
         (
             HitTestError::Standing(NodeStanding::Failed { node }),

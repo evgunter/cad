@@ -110,12 +110,12 @@ fn parametric_corners_expand_to_the_same_shape() {
 ///
 /// **What this cannot match.** It reads a whitespace-stripped
 /// `code_only` view for a literal `push` of the close, under
-/// `crates/*/src` only. An expansion that appends by `extend`, by
-/// collecting an iterator, or by building the `Vec` literally rather
-/// than pushing is invisible to it, as is one written in `tests/`, in
-/// `demos/`, or behind a macro. It is a guard against the shape that
-/// actually recurred three times in this tree, not a proof of
-/// uniqueness.
+/// `crates/*/src` only and outside its test-only items. An expansion
+/// that appends by `extend`, by collecting an iterator, or by building
+/// the `Vec` literally rather than pushing is invisible to it, as is
+/// one written in `tests/`, in `demos/`, or behind a macro. It is a
+/// guard against the shape that actually recurred three times in this
+/// tree, not a proof of uniqueness.
 #[test]
 fn the_polygon_close_is_written_once_in_shipped_src() {
     const NEEDLES: [&str; 2] = [
@@ -131,10 +131,17 @@ fn the_polygon_close_is_written_once_in_shipped_src() {
         }
         for path in test_utils::source::rust_sources(&src) {
             let text = std::fs::read_to_string(&path).expect("readable source file");
-            let code: String = test_utils::source::code_only(&text)
-                .chars()
-                .filter(|c| !c.is_whitespace())
-                .collect();
+            let code = test_utils::source::code_only(&text);
+            let mut shipped = String::new();
+            let mut at = 0;
+            for test in test_utils::source::test_only_extents(&text) {
+                if test.start >= at {
+                    shipped.push_str(&code[at..test.start]);
+                    at = test.end;
+                }
+            }
+            shipped.push_str(&code[at..]);
+            let code: String = shipped.chars().filter(|c| !c.is_whitespace()).collect();
             let hits: usize = NEEDLES.iter().map(|n| code.matches(n).count()).sum();
             let rel = path
                 .strip_prefix(&root)

@@ -22,7 +22,8 @@ use geom::Curve3;
 use geom::curves::boxes::{
     circle_arc_aabb, conic_arc_extent_along, conic_arc_extent_along_bracketed, ellipse_arc_aabb,
 };
-use geom_core::{Bounds, Dual64, Interval, Point3, Real, Vec3};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Dual64, Interval, Point3, Real, Vec3};
 
 fn circle(center: Point3<f64>, axis: Vec3<f64>, radius: f64, u_ref: Vec3<f64>) -> Curve3<f64> {
     Curve3::Circle(geom::Circle::new(

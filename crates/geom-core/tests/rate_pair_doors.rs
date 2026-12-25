@@ -192,7 +192,8 @@ fn a_fold_on_the_rate_type_propagates_a_lone_nan() {
 /// lane's half of the pass-through claim.
 #[test]
 fn the_doors_are_the_interval_ops() {
-    use geom_core::{Bounds, Interval, Real};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Real};
 
     let spans = [(-1.0, 2.0), (0.5, 0.5), (0.0, 1e-9), (-3.0, -1.0)];
     let rates = [(1.0, 4.0), (0.25, 0.25), (1e6, 2e6)];

@@ -8,7 +8,8 @@
 
 use geom::Surface;
 use geom_core::spline::SpanLocate;
-use geom_core::{Bounds, Interval, Tol};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, Tol};
 use sweep::Lofted;
 
 /// The ends of a box `ε/256` either side of `c`, narrow enough for the

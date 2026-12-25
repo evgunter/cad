@@ -2,8 +2,10 @@
 id: main-red-review-curveds-union-now-embeds-where-its-departure-pin-refuses
 kind: issue
 title: "Main red (slow set): review_curved's union now reads Embedded at the shared edge where its row pins a departure refusal"
-status: open
+status: closed
 opened: 2026-12-14
+closed: 2026-12-24
+branch: boxfinish/review-curveds-union-embeds
 priority: P2
 cost: E
 refs: [a-curved-cell-parted-at-the-depth-floor-leaves-its-union-refusing-departure-at-the-shared-section-edge]
@@ -43,3 +45,17 @@ at the old floor pair. The witness's own budget refusals are now
 elsewhere, on EMBEDWALK's
 `curved-witnesses-refuse-budget-with-their-curved-cell-whole-or-unpresented`.
 
+## Closed
+
+`Embedded` is the right answer, checked on main `1efd3f66b6`: both boss lengths,
+`A ∪ B` and `B ∪ A`, are one solid each, at the closed-form volume, and embedded,
+at ε 1e-9 and 1e-12. The boss's bottom edge dips `2.5e-8` into the disc beside
+the shared corner and crosses out of it `1e-4` along; past that the two faces
+part at `1e-3` rad and go on parting.
+
+The pin is now
+`review_curved_unions_are_one_embedded_solid_past_the_shared_corner`, which
+holds the solid's count, its volume and the verdict. `each_solid_refuses_departure`
+had no other caller and is gone. **Not bisected:** which merge moved it is not
+known. EMBED's PR 9703 closed the row that the old pin was for, and found its own
+measure not to be the cause.

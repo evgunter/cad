@@ -1,7 +1,7 @@
 ---
 id: declared-pair-overlap-takes-door-ones-verdict-from-its-caller
 kind: issue
-title: topo::declared_pair_overlap takes Door 1's ContactVerdict from its caller: a public input that is a decision the door cannot check
+title: topo::glued_pair_overlap takes the carrier premise from its caller: a public input that is a decision the door cannot check
 status: open
 opened: 2026-10-26
 priority: P3
@@ -40,3 +40,9 @@ to the reading door. No measured harm: no public caller outside tests.
 Since INTENT's PR 5605 the rescue the verdict gates also runs where the
 region walk escalates and on the shared-chart path, so the reach of a
 caller's `Definite` grew with it.
+
+## Clean-up (2026-12-24)
+
+The door is `topo::glued_pair_overlap` now, and the caller's verdict is a
+`CarrierPremise` (`Decided` or `InBand`). It is still public, and its callers
+outside the crate are still tests.

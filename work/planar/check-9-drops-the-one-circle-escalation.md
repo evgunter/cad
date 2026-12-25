@@ -2,8 +2,9 @@
 id: check-9-drops-the-one-circle-escalation
 kind: issue
 title: topo: check 9's two-circle arm discards loop_circle's escalation, so ContainDecision::OneCircle's ending has no reader
-status: open
+status: closed
 opened: 2026-10-08
+closed: 2026-12-24
 priority: P3
 cost: M
 parent: check-9-reads-ring-against-outer-through-the-plane-instance
@@ -45,3 +46,7 @@ Moved from RESTWORD to RESTFRONT on 2026-11-20, by `git mv`, when RESTWORD merge
 Moved from RESTFRONT by `git mv` when PROFILE cut Ev's plane ruling (PR 7290)
 into PLANAR's units (`work/planar/plan.md`). Its fix is part of
 `check-9-reads-ring-against-outer-through-the-plane-instance` (`parent:`), which closes it; build nothing for it on its own.
+
+## Closed (2026-12-24, tracker clean-up): merged into `check-9-reads-ring-against-outer-through-the-plane-instance`
+
+The arm this row is about is deleted by that unit, which already names this case in its body. The note above says to build nothing for it on its own.

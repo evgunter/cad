@@ -1,9 +1,11 @@
 ---
 id: perpendicular-part-over-a-small-norm-outside-section-cert
 kind: issue
-title: Four perpendicular parts divided by a small norm outside section_cert (join, offset_axial, props)
+title: A vector's part square to an axis is spelled by hand at many sites, and where it is divided by its own small norm the direction tilts
 status: open
 opened: 2026-10-06
+priority: P3
+cost: M
 ---
 
 
@@ -72,3 +74,12 @@ The note above that names the rulings plane no longer points at live
 code. The rest of the row stands as filed.
 
 Moved from `work/issues/` to `work/honeone/` on 2026-11-03, when the `work/issues/` bucket was retired (Ev's direction, in chat); id and body unchanged.
+
+## Merged from `axis-projections-spelled-v-minus-a-a-dot-v-outside-the-section-certificate` and `point-to-axis-rejection-is-spelled-by-hand-at-each-site` (2026-12-24, tracker clean-up)
+
+All three rows ask for one spelling of a vector's part square to a unit axis, and one change would settle them.
+
+- **The hazard.** `v - a(a.v)` keeps about `u|v|` along `a`. Where the result is divided by its own small norm, the direction tilts. Where only its norm is taken, the error is harmless. Which of the two each site does is the question to answer first.
+- **The homes that exist.** `Vec3::reject_from` (`crates/geom-core/src/linalg/vec.rs`) and `UnitVec3::square_to_rounding`. `crates/geom-brep/src/carrier_eq.rs` still has a private `perpendicular`.
+- **Sites seen by hand on 2026-12-24** (the lists above are old): `crates/topo/src/boolean/overlap.rs:551`, `sectors.rs:2792` and `:3061`, `factored_crossing.rs:395`, `offset_axial.rs`, and `crates/geom-brep/src/section_cert/`. `join.rs`'s sites are gone, as the notes above say.
+- **Cost of the change.** Routing them through one spelling moves low bits of pinned margins, so it needs its own re-baselining.

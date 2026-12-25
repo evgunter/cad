@@ -2,8 +2,9 @@
 id: topo-test-frames-hand-roll-the-across-axis-reference
 kind: issue
 title: Four topo test fixtures hand-roll an across-axis reference instead of calling Vec3::orthonormal_basis
-status: open
+status: closed
 opened: 2026-10-26
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -43,3 +44,7 @@ cross product and is not this shape. The pattern cannot match a seed
 chosen by a `match`, or by a comparison of two components.
 
 Moved from PROBE to TOPO on 2026-11-20, by `git mv`, when PROBE merged into TOPO: PROBE held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one TOPO carries.
+
+## Closed (2026-12-24, tracker clean-up): merged into `geom-curve-test-frames-hand-roll-the-helper-axis-cone`
+
+The same hand-rolled basis in more test files. One sweep moves every site onto `Vec3::orthonormal_basis`.

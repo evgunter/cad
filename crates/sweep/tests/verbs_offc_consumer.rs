@@ -800,7 +800,7 @@ fn a_planted_certificate_is_carried_by_the_map() {
 #[test]
 fn an_approx_face_moves_at_a_scalar_with_no_fit_lane() {
     use common::approx::{planar_patch, pulled_back};
-    use geom_core::{Bounds, Interval};
+    use geom_core::Interval;
     use profile::{Profile, SketchPlane, test_support::bulge_loop};
 
     let approx_f64 = geom_brep::approx_offset_surface_at(
@@ -840,7 +840,7 @@ fn an_approx_face_moves_at_a_scalar_with_no_fit_lane() {
                 // bracket does, so the choice reads the enclosure's low
                 // end — definite on these exact dyadic coordinates.
                 Ok(Surface::Plane { frame, .. })
-                    if Bounds::lo(frame.axis().z) > 0.5 && Bounds::lo(frame.origin().z) > 0.5
+                    if geom_core::test_support::RawEnds::lo(frame.axis().z) > 0.5 && geom_core::test_support::RawEnds::lo(frame.origin().z) > 0.5
             )
         })
         .map(|(k, _)| k)
