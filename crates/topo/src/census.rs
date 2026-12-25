@@ -2442,7 +2442,11 @@ impl<T: geom::StoresFoot> Leaving<'_, T> {
         if let (Runs::Edge(ex, _), Runs::Edge(ey, _)) = (x.runs, y.runs)
             && ex == ey
         {
-            return if near { Leave::Along } else { round() };
+            return if near || crate::ray_order::r2m("37") {
+                Leave::Along
+            } else {
+                round()
+            };
         }
         // A sign that escalated, the first of them kept for the question.
         let unread = |cause: Indeterminate| {
@@ -2463,11 +2467,13 @@ impl<T: geom::StoresFoot> Leaving<'_, T> {
         let (Some(on_x), Some(on_y)) = (x.runs.course(self.body), y.runs.course(self.body)) else {
             return if near { Leave::Unread } else { Leave::Open };
         };
-        if !near && touch_arc::bend_slowly(&on_x, &on_y, self.band) {
+        if !near && (crate::ray_order::r2m("38") || touch_arc::bend_slowly(&on_x, &on_y, self.band)) {
             return round();
         }
         match touch_arc::about(&on_x, &on_y, self.band) {
-            touch_arc::About::Touch(parting) if (x.ahead == y.ahead) == parting.alike() => {
+            touch_arc::About::Touch(parting)
+                if (x.ahead == y.ahead) == parting.alike() || crate::ray_order::r2m("34") =>
+            {
                 let ways = [x.ahead, y.ahead];
                 match touch_arc::beside(&parting, [&on_x, &on_y], ways, self.axis, self.band) {
                     Ok(leave) => leave,
@@ -2475,8 +2481,9 @@ impl<T: geom::StoresFoot> Leaving<'_, T> {
                 }
             }
             // The two leave the touch opposite ways.
+            touch_arc::About::Touch(_) if crate::ray_order::r2m("35") => round(),
             touch_arc::About::Touch(_) => Leave::Round(None),
-            touch_arc::About::Undecided if !near => Leave::Open,
+            touch_arc::About::Undecided if !near && !crate::ray_order::r2m("36") => Leave::Open,
             _ if !near => round(),
             touch_arc::About::Tangents => by_tangents(),
             touch_arc::About::Along => Leave::Along,

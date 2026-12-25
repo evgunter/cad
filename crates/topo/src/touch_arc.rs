@@ -25,7 +25,7 @@ use geom_core::{Band, Decide, Indeterminate, Margin, NonzeroSign, Point3, Real, 
 
 use crate::body::Body;
 use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey};
-use crate::ray_order::{Leave, Pairs};
+use crate::ray_order::{Leave, Pairs, r2m};
 
 geom_core::decisions! {
     /// What a touch of two edges says of their faces.
@@ -154,6 +154,12 @@ impl<T: Decide> Course<T> {
 pub(crate) fn bend_slowly<T: geom::StoresFoot>(a: &Course<T>, b: &Course<T>, band: Band) -> bool {
     use geom::carrier_speed::curvature_hi;
     let turn = (curvature_hi(&a.curve) + curvature_hi(&b.curve)) * band.zero_width().at::<T>();
+    if r2m("20") {
+        return true;
+    }
+    if r2m("21") {
+        return false;
+    }
     proved(
         TouchArcRead::BendsSlowly,
         Margin::sign_of(T::from_f64(0.0625) - turn),
@@ -200,11 +206,11 @@ pub(crate) fn about<T: geom::StoresFoot>(a: &Course<T>, b: &Course<T>, band: Ban
                 Some(_) if met.shares_a_run() => return About::Along,
                 _ => (&met.points, met.undecided.is_none()),
             },
-            Err(refused) => (&refused.found, false),
+            Err(refused) => (&refused.found, r2m("23")),
         };
         // A spline is met over its span, and an end there may lie in an arc
         // that the walk does not say.
-        let ended = |m: &Meeting<T>| matches!(m.kind, MeetingKind::AtEnd);
+        let ended = |m: &Meeting<T>| matches!(m.kind, MeetingKind::AtEnd) && !r2m("22");
         let settled = settled && !points.iter().any(ended);
         let at = [a.round(), b.round()];
         match holding(points.iter().map(|m| m.kind), settled, &at) {
@@ -248,10 +254,13 @@ fn parts<T: geom::StoresFoot>(
     ways: [bool; 2],
     band: Band,
 ) -> Result<bool, Option<Indeterminate>> {
+    if r2m("12") {
+        return Ok(true);
+    }
     let mut gap: Option<T> = None;
     let of_each = [(parting, a, b), (&parting.swapped(), b, a)];
     for ((parting, on, by), ahead) in of_each.into_iter().zip(ways) {
-        if !on.stops {
+        if !on.stops && !r2m("13") {
             continue;
         }
         let [(before, _), (after, _)] = parting.ends;
@@ -264,23 +273,32 @@ fn parts<T: geom::StoresFoot>(
                 "the other way is asked",
             )
         };
-        if shown(run - out) {
+        if shown(run - out) && !r2m("15") {
             continue;
         }
-        if !shown(out - run) || !shown(parting.inside_first_by(on.at, on.curve.period())) {
+        if !shown(out - run)
+            || !(r2m("16") || shown(parting.inside_first_by(on.at, on.curve.period())))
+        {
             return Err(None);
         }
         let end = on.curve.eval(on.end(ahead));
         let other = Span::new(&by.curve, by.span);
         let foot = by.curve.eval(other.foot(end, by.at, band).seed());
         let off = (end - foot).norm();
-        gap = Some(gap.map_or(off, |least| least.min(off)));
+        gap = Some(gap.map_or(off, |least| {
+            if r2m("14") {
+                least.max(off)
+            } else {
+                least.min(off)
+            }
+        }));
     }
     let Some(gap) = gap else {
         return Ok(true);
     };
     let sign = decide(TouchArcRead::Parts, Margin::of(gap), band);
-    Ok(sign.map_err(|why| Some(why.erased()))? == Sign::Positive)
+    let sign = sign.map_err(|why| Some(why.erased()))?;
+    Ok(sign == Sign::Positive || (r2m("17") && sign == Sign::Zero))
 }
 
 /// **How the edge `b` leaves a point beside the edge `a`** about `axis`, each
@@ -298,7 +316,7 @@ pub(crate) fn beside<T: geom::StoresFoot>(
     axis: Vec3<T>,
     band: Band,
 ) -> Result<Leave, Option<Indeterminate>> {
-    let along = faces_as(axis, parting.normal).ok_or(None)?;
+    let along = faces_as(axis, parting.normal).ok_or(None)? || r2m("18");
     if !parts(parting, courses, ways, band)? {
         return Ok(Leave::Along);
     }
@@ -333,13 +351,15 @@ pub(crate) fn reads<T: geom::StoresFoot, E: From<TouchUnsaid>>(
 ) -> Result<bool, E> {
     let [a, b] = courses;
     let touch = |parting| Ok(shares(sides, &parting, courses, (axis, facing), band)?);
-    if let Ok(Some(parting)) = holding(met.iter().copied(), settled, &[a.round(), b.round()]) {
+    if !r2m("25")
+        && let Ok(Some(parting)) = holding(met.iter().copied(), settled, &[a.round(), b.round()])
+    {
         return touch(parting);
     }
     match about(a, b, band) {
         About::Touch(parting) => touch(parting),
-        About::Undecided => Err(TouchUnsaid::Undecided.into()),
-        About::Tangents | About::Along => corners(),
+        About::Undecided if !r2m("19") => Err(TouchUnsaid::Undecided.into()),
+        About::Undecided | About::Tangents | About::Along => corners(),
     }
 }
 
@@ -385,7 +405,7 @@ pub(crate) fn holding<T: Decide>(
                     }
                     out &= shown(-inside);
                 }
-                unread |= !out;
+                unread |= !out && !r2m("26");
             }
             MeetingKind::Undecided => unread = true,
             MeetingKind::Crossing | MeetingKind::Along | MeetingKind::AtEnd => {}
@@ -437,7 +457,7 @@ pub(crate) fn shares<T: geom::StoresFoot>(
     let ways = [from_x, !from_x, from_y, !from_y];
     Pairs::<4>::of(|i, j| match (i, j) {
         (0, 1) | (2, 3) => Leave::Round(None),
-        _ if (ways[i] == ways[j]) == parting.alike() => {
+        _ if (ways[i] == ways[j]) == parting.alike() || r2m("24") => {
             let leave = beside(parting, courses, [ways[i], ways[j]], axis, band);
             leave.unwrap_or(Leave::Unread)
         }

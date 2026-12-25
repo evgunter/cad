@@ -879,6 +879,9 @@ pub fn certified_subdivision_touching<N: geom_core::decision::Names, T: Decide>(
         Ok(walk) => return Ok(walk.held()),
         Err(why) => why,
     };
+    if r2m("30") {
+        return Err(why);
+    }
     let (t0, t1) = (frame.t0, frame.t1);
     let past = |by: T| {
         geom_core::k_stats::proved(
@@ -890,7 +893,10 @@ pub fn certified_subdivision_touching<N: geom_core::decision::Names, T: Decide>(
     // A piece is reported by its middle, so a turn either way may lie on the
     // arc too.
     let off_arc = |(lo, hi): (T, T)| {
-        [-1, 0, 1].into_iter().all(|k| {
+        r2m("31") || [-1, 0, 1].into_iter().all(|k| {
+            if r2m("32") && k != 0 {
+                return true;
+            }
             let by = Period::<T>::angle().times(k);
             past(lo + by - t1) || past(t0 - (hi + by))
         })
@@ -904,6 +910,11 @@ pub fn certified_subdivision_touching<N: geom_core::decision::Names, T: Decide>(
         touches: read.touches,
         whole: false,
     })
+}
+
+/// Review probe (R2): whether the mutant `n` is switched on.
+pub fn r2m(n: &str) -> bool {
+    std::env::var("R2_MUTANT").is_ok_and(|m| m == n)
 }
 
 /// [`certified_subdivision`]'s walk, placing touches where `touch` is

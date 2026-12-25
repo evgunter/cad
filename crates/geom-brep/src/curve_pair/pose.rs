@@ -3680,8 +3680,8 @@ fn subdivided<T: Decide>(
         spread_held(touch.spread + touch.spread, band)?;
     }
     Ok(match (roots, &found.touches[..]) {
-        ([], []) if found.whole => Pose::Apart,
-        ([], [one]) if found.whole => Pose::Tangent(touch(one)),
+        ([], []) if found.whole || crate::half_angle::r2m("33") => Pose::Apart,
+        ([], [one]) if found.whole || crate::half_angle::r2m("33") => Pose::Tangent(touch(one)),
         _ => Pose::Generic(
             roots
                 .iter()

@@ -277,19 +277,66 @@ fn course_of<T: geom::StoresFoot>(
         curve,
         span: (T::from_f64(rest[0]), T::from_f64(rest[1])),
         at: lift(rest[2]),
+        stops: true,
     }
 }
 
-fn about_said<T: geom::StoresFoot + core::fmt::Debug>(a: &touch_arc::Course<T>, b: &touch_arc::Course<T>) -> String {
+/// What `about` says, and where it says a touch, how the second leaves beside
+/// the first for each two ways (`touch_arc::beside`): `P`, `N`, `A` (along),
+/// `R` (the two leave the touch opposite ways), `u` (unread).
+fn about_said<T: geom::StoresFoot + core::fmt::Debug>(
+    a: &touch_arc::Course<T>,
+    b: &touch_arc::Course<T>,
+) -> String {
+    let (_, n, _, _) = frame();
+    let axis = n.map(T::from_f64);
     match touch_arc::about(a, b, band()) {
         touch_arc::About::Tangents => "Tangents".to_string(),
         touch_arc::About::Undecided => "Undecided".to_string(),
-        touch_arc::About::Along(sense) => format!("Along:{sense:?}"),
-        touch_arc::About::Touch(parting) => format!(
-            "Touch:{:?}:{:?}",
-            parting.of_first, parting.of_second,
-        ),
+        touch_arc::About::Along => "Along".to_string(),
+        touch_arc::About::Touch(parting) => {
+            let mut out = format!("Touch:{:?}:{:?}:", parting.of_first, parting.of_second);
+            for ways in [[true, true], [true, false], [false, true], [false, false]] {
+                if (ways[0] == ways[1]) != parting.alike() {
+                    out.push('R');
+                    continue;
+                }
+                out.push(
+                    match touch_arc::beside(&parting, [a, b], ways, axis, band()) {
+                        Ok(crate::ray_order::Leave::Beside(geom_core::NonzeroSign::Positive)) => 'P',
+                        Ok(crate::ray_order::Leave::Beside(geom_core::NonzeroSign::Negative)) => 'N',
+                        Ok(crate::ray_order::Leave::Along) => 'A',
+                        Ok(_) => '?',
+                        Err(_) => 'u',
+                    },
+                );
+            }
+            out
+        }
     }
+}
+
+/// Whether a member's answer denies a box's: both definite, and different.
+/// `Tangents` against a touch is a denial too, since the one reads directions
+/// and the other does not.
+fn denies(boxed: &str, member: &str) -> bool {
+    if boxed == "Undecided" || member == "Undecided" {
+        return false;
+    }
+    let head = |s: &str| s.split(':').next().unwrap_or("").to_string();
+    if head(boxed) != head(member) {
+        return true;
+    }
+    if head(boxed) != "Touch" {
+        return false;
+    }
+    let tail = |s: &str| s.rsplit(':').next().unwrap_or("").to_string();
+    let sides = |s: &str| s.split(':').take(3).collect::<Vec<_>>().join(":");
+    sides(boxed) != sides(member)
+        || tail(boxed)
+            .chars()
+            .zip(tail(member).chars())
+            .any(|(x, y)| x != 'u' && y != 'u' && x != y)
 }
 
 fn about_case(tokens: &[&str]) -> String {
@@ -300,25 +347,35 @@ fn about_case(tokens: &[&str]) -> String {
     let boxed = std::env::var("R2_BOX").ok().map(|w| {
         let w: f64 = w.parse().unwrap();
         let lift = |x: f64| geom_core::Interval::from_bounds(x - w, x + w);
-        let (a, b) = (course_of(parts[1], &lift), course_of(parts[2], &lift));
-        format!(" box={}", about_said(&a, &b))
+        let (ba, bb) = (course_of(parts[1], &lift), course_of(parts[2], &lift));
+        let boxed = about_said(&ba, &bb);
+        // Members of the box: each number moved by a fixed share of the
+        // half-width, eight ways.
+        let mut denied = Vec::new();
+        for k in 0..8u32 {
+            let count = core::cell::Cell::new(0u32);
+            let moved = |x: f64| {
+                let i = count.get();
+                count.set(i + 1);
+                let h = (i.wrapping_mul(2_654_435_761).wrapping_add(k.wrapping_mul(40_503)) >> 7) % 5;
+                x + w * (f64::from(h) - 2.0) * 0.499
+            };
+            let (ma, mb) = (course_of(parts[1], &moved), course_of(parts[2], &moved));
+            let member = about_said(&ma, &mb);
+            if denies(&boxed, &member) {
+                denied.push(member);
+            }
+        }
+        let denied = if denied.is_empty() {
+            String::new()
+        } else {
+            format!(" DENIED_BY={}", denied.join(","))
+        };
+        format!(" box={boxed}{denied}")
     });
     let (sa, sb) = (Span::new(&a.curve, a.span), Span::new(&b.curve, b.span));
     let angle = at_an_angle(&sa, &sb, (a.at, b.at), band());
-    let about = touch_arc::about(&a, &b, band());
-    let about = match about {
-        touch_arc::About::Tangents => "Tangents".to_string(),
-        touch_arc::About::Undecided => "Undecided".to_string(),
-        touch_arc::About::Along(sense) => format!("Along:{sense:?}"),
-        touch_arc::About::Touch(parting) => format!(
-            "Touch:{:?}:{:?}:{}:{:?}",
-            parting.of_first,
-            parting.of_second,
-            parting.alike(),
-            parting.ends
-        )
-        .replace(' ', ""),
-    };
+    let about = about_said(&a, &b);
     let whole = carriers_meet((&sa, a.at), (&sb, b.at), band());
     let kinds = |points: &[geom_brep::curve_pair::Meeting<f64>]| {
         points

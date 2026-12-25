@@ -89,7 +89,11 @@ fn window<'a, T: Decide>(
                 return None;
             }
             let away = other.carrier().clearance(carrier.eval(at + way * run));
-            let room = away.map_or_else(|| -clear, |away| away - clear);
+            let room = if crate::half_angle::r2m("28") {
+                away.map_or_else(|| -clear, |away| away - clear * T::from_f64(0.05))
+            } else {
+                away.map_or_else(|| -clear, |away| away - clear)
+            };
             if geom_core::k_stats::proved(
                 EdgePairPose::Clear,
                 Margin::of(room),
@@ -102,6 +106,11 @@ fn window<'a, T: Decide>(
         (!round).then_some(run)
     };
     let (back, on) = (out(-T::one()), out(T::one()));
+    let (back, on) = if crate::half_angle::r2m("27") && round {
+        (None, None)
+    } else {
+        (back, on)
+    };
     match (back, on) {
         (Some(back), Some(on)) => Span::new(carrier, (at - back, at + on)),
         _ => Span::new(carrier, (at - T::pi(), at + T::pi())).endless(),

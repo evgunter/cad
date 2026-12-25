@@ -312,6 +312,8 @@ pub mod props;
 pub mod provenance;
 pub mod query;
 pub(crate) mod ray_order;
+#[cfg(test)]
+mod review_10814_r2_order;
 pub(crate) mod ray_walk;
 pub mod readback;
 pub mod replace_face;

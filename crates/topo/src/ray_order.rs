@@ -24,6 +24,11 @@ use core::cmp::Ordering;
 
 use geom_core::NonzeroSign;
 
+/// Review probe (R2): whether the mutant `n` is switched on.
+pub(crate) fn r2m(n: &str) -> bool {
+    std::env::var("R2_MUTANT").is_ok_and(|m| m == n)
+}
+
 /// How one ray leaves a point against another, about the reader's normal.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Leave {
@@ -104,17 +109,17 @@ impl<const N: usize> Pairs<N> {
             // Either side of the first ray, where the round is cut. Two that
             // stand just past it and just short of it are apart, and the one
             // past it is the later.
-            let across = a.min(b) == 1 && a.max(b) == 3;
+            let across = a.min(b) == 1 && a.max(b) == 3 && !r2m("2");
             let cut = a == 0 || b == 0 || across;
             Some(match self.0[r][s] {
-                Leave::Beside(way) if across && by(way) == a.cmp(&b) => return None,
+                Leave::Beside(way) if across && by(way) == a.cmp(&b) && !r2m("1") => return None,
                 _ if cut => a.cmp(&b),
                 Leave::Beside(way) => by(way),
                 Leave::Along => Ordering::Equal,
                 Leave::Round(_) if a != b => a.cmp(&b),
                 Leave::Round(way) => match (self.0[0][r], self.0[0][s]) {
                     // Past the first by less than a half turn, and by more.
-                    (Leave::Round(Some(x)), Leave::Round(Some(y))) if x != y => by(x),
+                    (Leave::Round(Some(x)), Leave::Round(Some(y))) if x != y && !r2m("3") => by(x),
                     _ => by(way?),
                 },
                 Leave::Unread | Leave::Open => return None,
@@ -133,7 +138,7 @@ impl<const N: usize> Pairs<N> {
                 }
                 // Two at one place are one ray to every other.
                 let one = |p: Leave| matches!(p, Leave::Along);
-                if below[r] == below[s] && r != s {
+                if below[r] == below[s] && r != s && !r2m("4") {
                     let same = |t: usize| {
                         t == r
                             || t == s
@@ -166,12 +171,17 @@ impl<const N: usize> Pairs<N> {
                 .filter(|&(i, j)| free(self.0[i][j]))
                 .collect()
         };
-        if !open(|p| p == Leave::Open).is_empty() {
+        if !r2m("7") && !open(|p| p == Leave::Open).is_empty() {
             return None;
         }
-        let unread = open(|p| p == Leave::Unread);
+        let unread = if r2m("7") {
+            open(|p| matches!(p, Leave::Unread | Leave::Open))
+        } else {
+            open(|p| p == Leave::Unread)
+        };
         match self.over(&unread, &says) {
             Tried::Admitted(said) => said,
+            Tried::Nothing if r2m("5") => None,
             Tried::Nothing => {
                 let loose = open(|p| matches!(p, Leave::Unread | Leave::Along));
                 match self.over(&loose, &says) {
@@ -199,11 +209,14 @@ impl<const N: usize> Pairs<N> {
             Leave::Along,
             Leave::Beside(NonzeroSign::Negative),
         ] {
+            if r2m("6") && way == Leave::Along {
+                continue;
+            }
             self.set(pair, way);
             tried = match (tried, self.over(rest, says)) {
                 (one, Tried::Nothing) | (Tried::Nothing, one) => one,
                 (Tried::Admitted(one), Tried::Admitted(other)) => {
-                    Tried::Admitted(one.filter(|_| one == other))
+                    Tried::Admitted(one.filter(|_| one == other || r2m("11")))
                 }
             };
         }
@@ -231,9 +244,9 @@ impl Pairs<4> {
             let places = at.iter().max().map_or(0, |most| most + 1);
             let covers = |from: usize, to: usize, gap: usize| {
                 let past = |place: usize| (place + places - from) % places;
-                past(gap) < past(to)
+                past(gap) < past(to) || (r2m("9") && past(gap) == past(to))
             };
-            if at[0] == at[1] || at[2] == at[3] {
+            if (at[0] == at[1] || at[2] == at[3]) && !r2m("8") {
                 return None;
             }
             Some((0..places).any(|gap| covers(at[0], at[1], gap) && covers(at[2], at[3], gap)))
@@ -248,7 +261,7 @@ impl Pairs<3> {
         self.agree(|at| {
             let places = at.iter().max().map_or(0, |most| most + 1);
             let past = |place: usize| (place + places - at[0]) % places;
-            (at[0] != at[1]).then(|| at[2] != at[0] && past(at[2]) < past(at[1]))
+            (at[0] != at[1]).then(|| (at[2] != at[0] || r2m("10")) && past(at[2]) < past(at[1]))
         })
     }
 }
