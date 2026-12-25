@@ -2368,17 +2368,16 @@ fn first_pair<T: Decide>(
         if back != *germ || at < back_at {
             continue;
         }
-        let (same, log) = geom_core::k_stats::detached(|| nearest_sign(reach, back_reach, band));
+        // One distance is the answer's only record: a splice that dropped it
+        // would let two runs answer differently unseen.
+        let same = geom_core::k_stats::sealed(|| nearest_sign(reach, back_reach, band))
+            .splice_where(|same| !matches!(same, Ok(Sign::Zero)));
         match same {
-            // This verdict is the answer's only record: a splice that dropped
-            // it would let two runs answer differently unseen.
-            Ok(Sign::Zero) => geom_core::k_stats::splice_superseded(log),
+            Ok(Sign::Zero) => {}
             Err(undecided) if !geom_core::ladder::in_band(&undecided.erased()) => {
-                geom_core::k_stats::splice(log);
                 return Err(undecided.into());
             }
             Err(_) | Ok(Sign::Negative | Sign::Positive) => {
-                geom_core::k_stats::splice(log);
                 return Err(BooleanError::JoinDesync {
                     what: "a mutual pair's two entries read different distances",
                 });
