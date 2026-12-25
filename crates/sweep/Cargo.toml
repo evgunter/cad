@@ -133,3 +133,7 @@ path = "tests/all.rs"
 [[test]]
 name = "rev_c"
 path = "tests/rev_c_scenes.rs"
+
+[[test]]
+name = "rev_c_rows"
+path = "tests/rev_c_rows.rs"

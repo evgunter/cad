@@ -127,3 +127,8 @@ topo = { path = ".", features = ["sweep-testing", "test-support"] }
 [[test]]
 name = "all"
 path = "tests/all.rs"
+
+# A review probe, on this branch alone.
+[[test]]
+name = "rev_c_rows"
+path = "tests/rev_c_rows.rs"

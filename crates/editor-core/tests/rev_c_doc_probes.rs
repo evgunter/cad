@@ -578,9 +578,9 @@ fn rev_c_a_bracket_united_with_both_crossed_bars() {
                 doc,
                 Node::Union {
                     members: Bodies::spelled(vec![
-                        BodyRead::plain(p.into()),
-                        BodyRead::plain(q.into()),
-                        BodyRead::plain(asm.into()),
+                        BodyRead::plain(Operand::from(p)),
+                        BodyRead::plain(Operand::from(q)),
+                        BodyRead::plain(Operand::from(asm)),
                     ]),
                 },
             )
