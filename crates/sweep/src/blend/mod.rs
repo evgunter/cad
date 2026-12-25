@@ -396,6 +396,10 @@ geom_core::decisions! {
         /// definite zero is the surgery contradicting itself
         /// ([`BlendError::SurgeryInvariant`]) and only the band refuses here.
         CarrierFrame,
+        /// `BlendDecision::EdgeRun`: which way a new edge's stored carrier
+        /// runs from its start to its end. Asked only where neither way is
+        /// known to run forward, which over a box is one that holds both.
+        EdgeRun,
     }
 }
 
@@ -459,7 +463,8 @@ impl BlendDecision {
             | Self::TurnFeetGap
             | Self::TurnOverrunChord
             | Self::TurnFeet
-            | Self::CarrierFrame => self.erased(),
+            | Self::CarrierFrame
+            | Self::EdgeRun => self.erased(),
         }
     }
 
@@ -551,6 +556,7 @@ impl BlendDecision {
                 "whether a band's or a corner patch's surface has an axis and a seam direction \
                  clearly off it (the margin is the shorter of the two before it is normalized)"
             }
+            Self::EdgeRun => "which way round its curve a new edge runs from its start to its end",
         }
     }
 
@@ -592,6 +598,7 @@ impl BlendDecision {
                 FILLET3_TURN_RECOURSE
             }
             Self::CarrierFrame => FILLET3_CARRIER_FRAME_RECOURSE,
+            Self::EdgeRun => FILLET3_EDGE_RUN_RECOURSE,
         }
     }
 
@@ -629,7 +636,9 @@ impl BlendDecision {
             | Self::TurnFeetGap
             | Self::TurnOverrunChord
             | Self::TurnFeet
-            | Self::MitreSection => None,
+            | Self::MitreSection
+            // A run that a box holds both ways round is no size.
+            | Self::EdgeRun => None,
             // `geom_brep::DIHEDRAL_ARM`'s offer is withheld: a tolerance
             // that decides the arm decides the wedge it meters too
             // (`geom_brep`'s `at_wedge`), transverse unless the wedge
@@ -1566,6 +1575,11 @@ pub const FILLET3_CAP_TILT_RECOURSE: &str = "square the end face to the edge, wh
 pub const FILLET3_CARRIER_FRAME_RECOURSE: &str = "move the faces the blend rounds clearly off \
      meeting edge-on, back to back or along one line, so the band's surface has an axis and a \
      seam it can read";
+/// The lever of `BlendDecision::EdgeRun`: the edge's two ends stand apart, but
+/// over a range of parameters wide enough to hold them either side of half a
+/// turn, or of each other.
+pub const FILLET3_EDGE_RUN_RECOURSE: &str = "narrow the range the parameters are given over, so \
+     that each new edge runs one way at every point of it";
 /// The lever of `BlendDecision::CornerIndependence`, in band and on its
 /// decided arm ([`UnbuiltEnd::DependentNormals`]) alike.
 ///
@@ -3274,7 +3288,7 @@ impl core::error::Error for BlendError {}
 /// `test-support` for the same reason `test_support` is — a `tests/`
 /// file cannot name a `#[cfg(test)]` item.
 #[cfg(any(test, feature = "test-support"))]
-pub const ALL_RECOURSES: [(&str, &str); 40] = [
+pub const ALL_RECOURSES: [(&str, &str); 41] = [
     ("contact-unbuilt", CONTACT_UNBUILT_RECOURSE),
     ("contact-cap-ring", CONTACT_CAP_RING_RECOURSE),
     ("contact-caps-one-plane", CONTACT_CAPS_ONE_PLANE_RECOURSE),
@@ -3318,6 +3332,7 @@ pub const ALL_RECOURSES: [(&str, &str); 40] = [
     ("feet-cross", FEET_CROSS_RECOURSE),
     ("foot-inside", FOOT_INSIDE_A_FACE_RECOURSE),
     ("carrier-frame", FILLET3_CARRIER_FRAME_RECOURSE),
+    ("edge-run", FILLET3_EDGE_RUN_RECOURSE),
 ];
 
 #[cfg(test)]
