@@ -902,11 +902,10 @@ mod tests {
                 .map(|i| if i % 2 == 1 { 4.0 } else { 2.0 } * g(t0 + f64::from(i) * h))
                 .sum();
             let want = (g(t0) + g(t1) + sum) * h / 3.0;
-            let slack = pt(1e-12) * Interval::from_bounds(-1.0, 1.0);
             for pieces in [8, 64, 1024] {
                 let (got, _) = spiric_strip(&e, &plane, pieces);
                 assert!(
-                    (got + slack).contains(want),
+                    got.contains(want),
                     "{name} at {pieces} pieces: {got:?} must hold {want:e}"
                 );
             }

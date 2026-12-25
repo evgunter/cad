@@ -68,6 +68,9 @@ struct Face {
     /// What its `f64` reading may miss by, over its area: a rounding of the
     /// largest length its carriers are evaluated at.
     rounding: f64,
+    /// How wide its interval reading may be, over its area: about twice the
+    /// wider of its flux and its area as measured.
+    width: f64,
 }
 
 impl Face {
@@ -308,10 +311,14 @@ fn faces() -> Vec<Face> {
         let pose = Pose { placed };
         let about = pose.at(3.0, -2.0, 1.0);
         let normal = pose.dir(v3(0.0, 0.0, 1.0));
-        for (kind, loops) in [
-            ("leaning square", leaning_square(1e-6, false, pose)),
-            ("mixed", mixed(pose)),
-            ("splined", splined(pose)),
+        for (kind, loops, [home, away]) in [
+            (
+                "leaning square",
+                leaning_square(1e-6, false, pose),
+                [2e-15, 6e-14],
+            ),
+            ("mixed", mixed(pose), [3e-14, 4e-13]),
+            ("splined", splined(pose), [2.5e-13, 2e-12]),
         ] {
             for (far, along) in [
                 ("at the face", 0.0),
@@ -326,6 +333,7 @@ fn faces() -> Vec<Face> {
                     loops: loops.clone(),
                     about,
                     rounding: 2e-15,
+                    width: if placed { away } else { home },
                 });
             }
         }
@@ -339,6 +347,7 @@ fn faces() -> Vec<Face> {
             loops: shallow(pose),
             about,
             rounding: 1e-13,
+            width: if placed { 6e-11 } else { 4e-12 },
         });
     }
     out
@@ -408,7 +417,7 @@ fn every_plane_face_reads_its_strip() {
         for (what, got, want) in [("flux", got.flux, flux), ("area", got.area, area)] {
             let (lo, hi) = (got.lo(), got.hi());
             assert!(
-                lo <= want && want <= hi && hi - lo <= 1e3 * face.rounding * area,
+                lo <= want && want <= hi && hi - lo <= face.width * area,
                 "{name}: the {what} [{lo:e}, {hi:e}] must hold {want:e}, {:e} of the area wide",
                 (hi - lo) / area
             );

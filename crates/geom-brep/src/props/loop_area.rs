@@ -4,7 +4,7 @@
 use geom::{Curve3, NurbsCurve3};
 use geom_core::interval::Interval;
 use geom_core::spline::SpanLocate;
-use geom_core::{Point3, Real, Vec3};
+use geom_core::{Lit, Point3, Real, Vec3, lit};
 
 use super::{LoopEdge, PropsError};
 
@@ -52,7 +52,8 @@ use super::{LoopEdge, PropsError};
 ///   `k`-point Gauss–Legendre rule integrates that degree **exactly**
 ///   — a closed form in the same sense as the arc's, not a truncated
 ///   approximation (fixed nodes, fixed evaluation order, D9; the only
-///   error is f64 rounding). Rational carriers keep the typed
+///   error is the scalar's rounding, which `Interval` encloses, the
+///   nodes' and weights' with it). Rational carriers keep the typed
 ///   refusal here — their integrand `B × B′/w²` is rational per span,
 ///   and no fixed rule integrates it exactly. A plane they bound takes
 ///   the certified lane instead ([`super::rational_rim`], through
@@ -185,8 +186,42 @@ pub fn arc_segment_term<T: Real>(axis: Vec3<T>, rate: T, span: T) -> Vec3<T> {
     axis * (rate * chord_bulge(span))
 }
 
-/// A fixed quadrature rule on `[−1, 1]`: its nodes and their weights.
-pub(super) type Rule = (&'static [f64], &'static [f64]);
+/// **A real constant that no `f64` is**, as the `f64` nearest it and the
+/// `f64` nearest what that leaves. Entered as their sum it is the first bit
+/// for bit at `f64`, and at the interval scalar an enclosure of the
+/// constant, where the first alone is a point beside it.
+type Split = [Lit; 2];
+
+macro_rules! split {
+    ($near:expr, $rest:expr) => {
+        [lit!($near), lit!($rest)]
+    };
+}
+
+/// A [`Split`] constant at the caller's scalar.
+fn entered<T: Real>([near, rest]: Split) -> T {
+    T::lit(near) + T::lit(rest)
+}
+
+/// A fixed quadrature rule on `[−1, 1]`, symmetric about zero: the weight
+/// at zero where the rule has a node there, and each positive node, least
+/// first, with the weight it shares with its negative.
+#[derive(Clone, Copy)]
+pub(super) struct Rule {
+    centre: Option<Split>,
+    pairs: &'static [(Split, Split)],
+}
+
+impl Rule {
+    /// Each node and its weight, in ascending order of the nodes.
+    fn nodes<T: Real>(self) -> impl Iterator<Item = (T, T)> {
+        let below = self.pairs.iter().rev();
+        below
+            .map(|&(x, w)| (-entered::<T>(x), entered(w)))
+            .chain(self.centre.map(|w| (T::zero(), entered(w))))
+            .chain(self.pairs.iter().map(|&(x, w)| (entered(x), entered(w))))
+    }
+}
 
 /// The greatest spline degree the exact rules here integrate a face's
 /// boundary sums over: the exportable degrees with headroom. Past it the
@@ -198,60 +233,107 @@ const SPLINE_DEGREE_MAX: usize = 5;
 /// (exact through polynomial degree `2n − 1`), at the counts the vector
 /// area (`n = k`) and a planar face's strip (`2n ≥ 3k`,
 /// [`planar_spline_rule`]) take through degree [`SPLINE_DEGREE_MAX`].
+///
+/// Each constant is split from its 70-digit value
+/// (`scripts/oracles/gauss_rule_mpmath.py`).
 fn gauss_rule(n: usize) -> Option<Rule> {
-    // Correctly-rounded f64-nearest values (R1 m-2: five 16-digit
-    // literals sat one ulp off; re-derived at 50-digit precision).
-    const X2: f64 = 0.577_350_269_189_625_7; // 1/√3
-    const X3: f64 = 0.774_596_669_241_483_4; // √(3/5)
-    const W3A: f64 = 8.0 / 9.0;
-    const W3B: f64 = 5.0 / 9.0;
-    const X4A: f64 = 0.339_981_043_584_856_26;
-    const X4B: f64 = 0.861_136_311_594_052_6;
-    const W4A: f64 = 0.652_145_154_862_546_1;
-    const W4B: f64 = 0.347_854_845_137_453_85;
-    const X5A: f64 = 0.538_469_310_105_683_1;
-    const X5B: f64 = 0.906_179_845_938_664;
-    const W5O: f64 = 0.568_888_888_888_888_9;
-    const W5A: f64 = 0.478_628_670_499_366_47;
-    const W5B: f64 = 0.236_926_885_056_189_08;
-    const X6: [f64; 3] = [
-        0.238_619_186_083_196_9,
-        0.661_209_386_466_264_5,
-        0.932_469_514_203_152,
-    ];
-    const W6: [f64; 3] = [
-        0.467_913_934_572_691_04,
-        0.360_761_573_048_138_6,
-        0.171_324_492_379_170_36,
-    ];
-    const X8: [f64; 4] = [
-        0.183_434_642_495_649_8,
-        0.525_532_409_916_329,
-        0.796_666_477_413_626_7,
-        0.960_289_856_497_536_3,
-    ];
-    const W8: [f64; 4] = [
-        0.362_683_783_378_362,
-        0.313_706_645_877_887_27,
-        0.222_381_034_453_374_48,
-        0.101_228_536_290_376_26,
-    ];
-    match n {
-        1 => Some((&[0.0], &[2.0])),
-        2 => Some((&[-X2, X2], &[1.0, 1.0])),
-        3 => Some((&[-X3, 0.0, X3], &[W3B, W3A, W3B])),
-        4 => Some((&[-X4B, -X4A, X4A, X4B], &[W4B, W4A, W4A, W4B])),
-        5 => Some((&[-X5B, -X5A, 0.0, X5A, X5B], &[W5B, W5A, W5O, W5A, W5B])),
-        6 => Some((
-            &[-X6[2], -X6[1], -X6[0], X6[0], X6[1], X6[2]],
-            &[W6[2], W6[1], W6[0], W6[0], W6[1], W6[2]],
-        )),
-        8 => Some((
-            &[-X8[3], -X8[2], -X8[1], -X8[0], X8[0], X8[1], X8[2], X8[3]],
-            &[W8[3], W8[2], W8[1], W8[0], W8[0], W8[1], W8[2], W8[3]],
-        )),
-        _ => None,
-    }
+    Some(match n {
+        1 => Rule {
+            centre: Some(split!(2.0, 0.0)),
+            pairs: const { &[] },
+        },
+        2 => Rule {
+            centre: None,
+            pairs: const {
+                &[(
+                    split!(0.577_350_269_189_625_7, 3.345_028_073_935_634_5e-17),
+                    split!(1.0, 0.0),
+                )]
+            },
+        },
+        3 => Rule {
+            centre: Some(split!(0.888_888_888_888_888_8, 4.934_324_553_889_584_4e-17)),
+            pairs: const {
+                &[(
+                    split!(0.774_596_669_241_483_4, -2.724_206_173_492_736_3e-17),
+                    split!(0.555_555_555_555_555_6, -2.467_162_276_944_792_2e-17),
+                )]
+            },
+        },
+        4 => Rule {
+            centre: None,
+            pairs: const {
+                &[
+                    (
+                        split!(0.339_981_043_584_856_26, 7.491_321_706_962_178e-18),
+                        split!(0.652_145_154_862_546_1, 4.785_081_484_250_838_7e-17),
+                    ),
+                    (
+                        split!(0.861_136_311_594_052_6, 2.686_141_298_670_239e-18),
+                        split!(0.347_854_845_137_453_85, 7.660_336_388_749_442e-18),
+                    ),
+                ]
+            },
+        },
+        5 => Rule {
+            centre: Some(split!(0.568_888_888_888_888_9, 4.934_324_553_889_585e-19)),
+            pairs: const {
+                &[
+                    (
+                        split!(0.538_469_310_105_683_1, -1.667_815_489_469_664_6e-17),
+                        split!(0.478_628_670_499_366_47, -2.861_621_791_582_120_2e-18),
+                    ),
+                    (
+                        split!(0.906_179_845_938_664, 2.909_730_553_174_891e-17),
+                        split!(0.236_926_885_056_189_08, 2.614_905_563_887_641_3e-18),
+                    ),
+                ]
+            },
+        },
+        6 => Rule {
+            centre: None,
+            pairs: const {
+                &[
+                    (
+                        split!(0.238_619_186_083_196_9, 3.917_524_250_872_457e-18),
+                        split!(0.467_913_934_572_691_04, 1.032_833_888_349_481_7e-17),
+                    ),
+                    (
+                        split!(0.661_209_386_466_264_5, 3.212_031_102_377_179e-17),
+                        split!(0.360_761_573_048_138_6, 1.302_035_091_060_156_5e-18),
+                    ),
+                    (
+                        split!(0.932_469_514_203_152, -2.224_576_391_529_02e-17),
+                        split!(0.171_324_492_379_170_36, -1.163_037_397_455_497_4e-17),
+                    ),
+                ]
+            },
+        },
+        8 => Rule {
+            centre: None,
+            pairs: const {
+                &[
+                    (
+                        split!(0.183_434_642_495_649_8, -2.896_768_206_985_904_6e-18),
+                        split!(0.362_683_783_378_362, -7.247_673_235_210_18e-18),
+                    ),
+                    (
+                        split!(0.525_532_409_916_329, -4.999_907_577_775_897e-18),
+                        split!(0.313_706_645_877_887_27, 1.826_860_043_779_111e-17),
+                    ),
+                    (
+                        split!(0.796_666_477_413_626_7, 1.162_571_982_974_972_4e-17),
+                        split!(0.222_381_034_453_374_48, -1.150_730_142_922_728_3e-17),
+                    ),
+                    (
+                        split!(0.960_289_856_497_536_3, -5.548_850_679_084_28e-17),
+                        split!(0.101_228_536_290_376_26, 4.863_742_266_463_526e-19),
+                    ),
+                ]
+            },
+        },
+        _ => return None,
+    })
 }
 
 /// **Whether [`loop_vector_area`] reads this carrier**, exactly as it
@@ -357,7 +439,7 @@ fn nurbs_vector_area<T: SpanLocate>(
 /// its contribution identically — no value branching anywhere.
 pub(super) fn nurbs_gauss<T: SpanLocate, S>(
     (curve, t0, t1): (&NurbsCurve3<T>, T, T),
-    (nodes, weights): Rule,
+    rule: Rule,
     start: S,
     mut step: impl FnMut(S, Point3<T>, Vec3<T>, T) -> S,
 ) -> Result<S, T> {
@@ -379,16 +461,12 @@ pub(super) fn nurbs_gauss<T: SpanLocate, S>(
         let hi = t1.min(held[index + 1]);
         let half_len = ((hi - lo) * half).max(T::zero());
         let mid = (lo + hi) * half;
-        for (x, w) in nodes.iter().zip(weights) {
-            // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a constant (a rule
-            //   table held as f64): a Gauss node
-            let t = mid + half_len * T::from_f64(*x);
+        for (x, w) in rule.nodes::<T>() {
+            let t = mid + half_len * x;
             // The point and its derivative at one parameter: one
             // order-1 basis pass answers both.
             let (p, d) = span.ders1_in_span(t);
-            // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a constant (a rule
-            //   table held as f64): a Gauss weight
-            acc = step(acc, p, d, half_len * T::from_f64(*w));
+            acc = step(acc, p, d, half_len * w);
         }
     }
     Ok(acc)
@@ -448,11 +526,11 @@ pub fn segment_kind<T: SpanLocate>(carrier: &Curve3<T>) -> SegmentKind {
 /// ellipse's and a spline's are upper bounds that are not charged for a
 /// faster stretch elsewhere on the carrier.
 ///
-/// At `Interval` the spline arm is the Gauss rule with its nodes and
-/// weights rounded to `f64`, in interval arithmetic: it carries the
-/// rounding of its own operations, not the nodes', so it is a rounded
-/// rule a few units in the last place off the integral and not an
-/// enclosure of it. [`SegmentQ`] is the enclosure.
+/// At `Interval` every arm encloses its integral: the spline's rule enters
+/// its nodes and weights as enclosures too. That enclosure widens as
+/// the spans shorten
+/// ([`super::rational_rim::spline_vector_area`]), where [`SegmentQ`]'s
+/// keeps to the control points' rounding.
 pub fn closed_segment_term<T: SpanLocate>(
     (carrier, (t0, t1)): (&Curve3<T>, (T, T)),
     forward: bool,
@@ -526,10 +604,9 @@ impl SegmentQ {
         forward: bool,
     ) -> Option<Self> {
         let length = || length_bound(carrier, (t0, t1));
-        // Not [`segment_kind`]'s split: every spline is enclosed here,
-        // one with a closed form too, because at this scalar that form
-        // is a rounded rule ([`closed_segment_term`]) and every term of
-        // this sum is an enclosure.
+        // Not [`segment_kind`]'s split: every spline is read off its
+        // Bernstein rows here, one with a closed form too, whose Gauss
+        // enclosure widens as its spans shorten ([`closed_segment_term`]).
         Some(match carrier {
             Curve3::Line(_) | Curve3::Circle(..) | Curve3::Ellipse(..) => {
                 Self::Closed(closed_segment_term((carrier, (t0, t1)), forward))
@@ -613,6 +690,53 @@ impl SegmentQ {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    /// **Each rule's constants are enclosed at `Interval`, and are the
+    /// correctly rounded ones at `f64`**: every one holds the real number its
+    /// split states, which a point at the nearest `f64` does not where
+    /// anything is left; and the rule's moments `Σ w·xʲ` hold `2/(j + 1)`
+    /// for every even `j` it integrates.
+    #[test]
+    fn a_gauss_rules_constants_are_enclosed() {
+        use geom_core::interval::certification::Certification as _;
+        use geom_core::test_support::RawEnds as _;
+        // An end less the nearest `f64` is exact.
+        let holds = |got: Interval, [near, rest]: Split| {
+            got.lo() - near.get() <= rest.get() && rest.get() <= got.hi() - near.get()
+        };
+        for n in (1..9).filter(|&n| n != 7) {
+            let rule = gauss_rule(n).unwrap();
+            let split = rule
+                .pairs
+                .iter()
+                .flat_map(|&(x, w)| [x, w])
+                .chain(rule.centre);
+            for c in split {
+                let [near, rest] = c.map(Lit::get);
+                assert_eq!(entered::<f64>(c).to_bits(), near.to_bits());
+                assert!(holds(entered(c), c), "{n} nodes: {c:?}");
+                assert_eq!(holds(Interval::point(near), c), rest == 0.0);
+            }
+            let nodes: Vec<(Interval, Interval)> = rule.nodes().collect();
+            assert_eq!(nodes.len(), n);
+            assert!(
+                nodes
+                    .windows(2)
+                    .all(|w| matches!(w, [a, b] if a.0.hi() < b.0.lo()))
+            );
+            for j in (0..2 * n).step_by(2) {
+                let sum = nodes.iter().fold(Interval::point(0.0), |sum, &(x, w)| {
+                    sum + (0..j).fold(w, |p, _| p * x)
+                });
+                #[allow(clippy::cast_precision_loss)]
+                let scaled = sum * Interval::point((j + 1) as f64);
+                assert!(
+                    scaled.contains(2.0) && scaled.width() < 1e-13,
+                    "{n} nodes, moment {j}: {scaled:?}"
+                );
+            }
+        }
+    }
 
     /// A poison end locates no span, so the NURBS area is poison in every
     /// channel the ends carry — at `Dual` the derivative channel too,

@@ -1416,7 +1416,7 @@ mod tests {
 
     /// **A plane face leaning off its record reads its strip, closed
     /// through its carriers, the height over a far origin without
-    /// rounding**, bit for bit against the formula worked by hand
+    /// rounding**, bit for bit against the numbers worked by hand
     /// (`[geom-brep.face-anchored.strip]`, `.closed`): a square
     /// on `z = 0` whose first edge's carrier starts `1/8` along it from
     /// its vertex, whose second runs `1/16` outside it and whose last
@@ -1426,7 +1426,8 @@ mod tests {
     /// record from the face. A point of `z = 0` stands `y/√2` over the
     /// record, which passes through the world origin, so the flux is the
     /// strip's alone, `−∮ h dω/(N·N)`. Every quantity is a short dyadic, so
-    /// its value `−51/64` is exact. Dropping the strip reads `0`; reading
+    /// its value `−51/64` is exact, and the area `17/16` less its tilt,
+    /// `17/(16√2)`. Dropping the strip reads `0`; reading
     /// a height as `(x − o)·N` rounds `x`'s coordinates at `2⁶⁰` and reads
     /// `0` for it.
     #[test]
@@ -1448,39 +1449,11 @@ mod tests {
         let origin = Point3::new(0.0, far, -far);
         let normal = Vec3::new(0.0, 1.0, 1.0);
         let got = planar_face(origin, normal, &[edges]).unwrap();
-        // The closure polygon, by hand: the square and the strip the
-        // second carrier stands out by.
-        let ring = [
-            (0.0, 0.0),
-            (0.125, 0.0),
-            (1.0, 0.0),
-            (1.0625, 0.0),
-            (1.0625, 1.0),
-            (1.0, 1.0),
-            (0.0, 1.0),
-            (0.0, 0.875),
-            (0.0, 0.25),
-        ];
-        let area: f64 = 0.5
-            * (0..ring.len())
-                .map(|i| {
-                    let ((x0, y0), (x1, y1)) = (ring[i], ring[(i + 1) % ring.len()]);
-                    x0 * y1 - x1 * y0
-                })
-                .sum::<f64>();
-        assert_eq!(area, 1.0625, "the closure spans 17/16");
-        // `h = y` and `dω = x dy − y dx`, times `N·N = 2` each way.
-        let strip: f64 = (0..ring.len())
-            .map(|i| {
-                let ((x0, y0), (x1, y1)) = (ring[i], ring[(i + 1) % ring.len()]);
-                0.5 * (y0 + y1) * (x0 * y1 - x1 * y0)
-            })
-            .sum();
-        let (want, area) = (-strip / 2.0, area / 2f64.sqrt());
+        let (flux, area) = (-51.0 / 64.0, 17.0 / 16.0 / 2f64.sqrt());
         assert_eq!(
             (got.flux.to_bits(), got.area.to_bits()),
-            (want.to_bits(), area.to_bits()),
-            "flux {} and area {} against the formula's {want} and {area}",
+            (f64::to_bits(flux), area.to_bits()),
+            "flux {} and area {} against {flux} and {area}",
             got.flux,
             got.area
         );

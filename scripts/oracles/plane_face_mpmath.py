@@ -17,6 +17,10 @@ end to its vertex. The kernel integrates the same integrals in closed form, in
 another variable and about another point, so the two share no step past the
 definition.
 
+A carrier is read as its stored values: an ellipse stored about an anchor of its
+own (`geom`'s anchored ellipse) is dumped as its centre and semi-axes, so this
+says nothing of the digits that such a one keeps.
+
 It prints, per record, the references in `repr` form (the rows' constants) and
 the readings' errors and interval widths against them, relative to the area, and
 exits non-zero if an interval misses its reference. Run:
@@ -106,6 +110,34 @@ def carrier(on, t0, t1):
             return at, plus(scaled(u, -a * sin(t)), v, b * cos(t))
 
         return conic, [t0 + (t1 - t0) * k / 4 for k in range(5)]
+    if "major" in on:
+        # About the origin, `m = axis x normal`: `n*d + m*f + axis*r*sin t`.
+        axis, n = vec(on["axis"]), vec(on["normal"])
+        big, r, d = mpf(on["major"]), mpf(on["minor"]), mpf(on["offset"])
+        m = cross(axis, n)
+
+        def spiric(t):
+            rho = big + r * cos(t)
+            f = sqrt(rho**2 - d**2)
+            at = plus(plus(scaled(n, d), m, f), axis, r * sin(t))
+            return at, plus(scaled(m, -r * rho * sin(t) / f), axis, r * cos(t))
+
+        return spiric, [t0 + (t1 - t0) * k / 4 for k in range(5)]
+    if "weights" in on:
+        weights = vec(on["weights"])
+        over = {
+            **{k: on[k] for k in ("degree", "knots")},
+            "control": [scaled(vec(p), w) for p, w in zip(on["control"], weights, strict=True)],
+        }
+        under = {**over, "control": [[w, 0, 0] for w in weights]}
+        (above, ends), (below, _) = carrier(over, t0, t1), carrier(under, t0, t1)
+
+        def rational(t):
+            (a, da), ((w, *_), (dw, *_)) = above(t), below(t)
+            at = scaled(a, 1 / w)
+            return at, scaled(plus(da, at, -dw), 1 / w)
+
+        return rational, ends
     k, knots, control = on["degree"], vec(on["knots"]), [vec(p) for p in on["control"]]
     slopes = [
         scaled(

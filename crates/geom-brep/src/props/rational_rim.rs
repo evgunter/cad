@@ -669,12 +669,23 @@ mod tests {
         pts: &[[f64; 2]],
         w: &[f64],
     ) -> NurbsCurve3<Interval> {
+        let points = pts
+            .iter()
+            .map(|p| Point3::new(iv(p[0]), iv(p[1]), iv(0.0)))
+            .collect();
+        carrier_through(knots, degree, points, w)
+    }
+
+    fn carrier_through(
+        knots: Vec<f64>,
+        degree: usize,
+        points: Vec<Point3<Interval>>,
+        w: &[f64],
+    ) -> NurbsCurve3<Interval> {
         NurbsCurve3::new(
             geom_core::spline::Knots::from(KnotVector::clamped(knots, degree).unwrap())
                 .fixture_at(geom_core::Real::from_f64),
-            pts.iter()
-                .map(|p| Point3::new(iv(p[0]), iv(p[1]), iv(0.0)))
-                .collect(),
+            points,
             w.iter().map(|&x| iv(x)).collect(),
         )
         .unwrap()
@@ -723,14 +734,33 @@ mod tests {
     /// **A rational rim's strip sum encloses its definition**,
     /// `∫ h·N·((P − r) × P′) dt` over a plane leaning well off the rim's
     /// own, against composite Simpson at `f64` off the carrier's own
-    /// evaluator; the reversed edge reads its negative.
+    /// evaluator; the reversed edge reads its negative. The planar cases are
+    /// read about their first control point, and one that leaves its plane
+    /// about a point off the curve.
     #[test]
     fn a_rational_rims_strip_encloses_its_definition() {
         let (n, offset) = (geom_core::Vec3::new(0.125, -0.25, 1.0), 0.375);
         let normal = [iv(n.x), iv(n.y), iv(n.z)];
-        for (name, c) in cases() {
+        let mut read_about: Vec<_> = cases()
+            .into_iter()
+            .map(|(name, c)| (name, c.control()[0], c))
+            .collect();
+        let skew = [[1.0, 0.0, -0.5], [1.5, 1.2, 0.75], [-0.2, 1.0, 0.25]];
+        read_about.push((
+            "a quadratic out of its plane",
+            Point3::new(iv(0.5), iv(-1.0), iv(0.25)),
+            carrier_through(
+                vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+                2,
+                skew.iter()
+                    .map(|p| Point3::new(iv(p[0]), iv(p[1]), iv(p[2])))
+                    .collect(),
+                &[1.0, 0.6, 1.3],
+            ),
+        ));
+        for (name, about, c) in read_about {
             let f = c.fixture_at(|x: Interval| x.lo());
-            let (r, (lo, hi)) = (f.control()[0], domain(&c));
+            let (r, (lo, hi)) = (about.map(|x: Interval| x.lo()), domain(&c));
             let g = |t: f64| {
                 let (p, d) = f.ders1(t);
                 (offset + n.dot(p - r)) * n.dot((p - r).cross(d))
@@ -742,14 +772,14 @@ mod tests {
                 .sum();
             let want = (g(lo) + g(hi) + sum) * h / 3.0;
             let read = |forward, pieces| {
-                let e = rational_edge_q(&c, iv(lo), iv(hi), forward, c.control()[0]).unwrap();
+                let e = rational_edge_q(&c, iv(lo), iv(hi), forward, about).unwrap();
                 rational_strip(&e, (&normal, iv(offset)), pieces).0
             };
             let (mut last, mut got) = (f64::INFINITY, iv(0.0));
             for pieces in [16, 32, 64, 128, 256] {
                 got = read(true, pieces);
                 assert!(
-                    got.lo() - 1e-11 <= want && want <= got.hi() + 1e-11,
+                    got.lo() <= want && want <= got.hi(),
                     "{name} at {pieces} pieces: {got:?} must hold {want:e}"
                 );
                 assert!(

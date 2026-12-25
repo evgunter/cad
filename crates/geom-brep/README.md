@@ -1099,7 +1099,8 @@ span, and each vertex's one stored point.
   offset, so no reading rounds it as a far coordinate. Neither depends
   on the order of the loops, so a face reads the same however an
   operation wrote it. Every reader of a measure takes this anchor, at
-  every scalar.
+  every scalar. A plane's takes the `lever` alone, since its strip is
+  exact and its reading depends on no point.
 - **`[geom-brep.face-anchored.closed]` A loop is closed through its
   vertices.** An edge contributes its carrier over its span, and a
   straight segment joins each end of the span to its vertex's stored

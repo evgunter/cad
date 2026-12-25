@@ -652,8 +652,8 @@ fn rotational_face<T: Decide + geom_core::CertifiedBounds>(
     let points = loops
         .iter()
         .flat_map(|(edges, _)| geom_brep::props::anchor_points(edges));
-    let corner = geom_brep::props::face_anchor(points).map_or(origin, |a| a.lever);
-    let corner = lift(corner);
+    let corner = geom_brep::props::face_anchor(points).ok_or(PropsError::DegenerateFace)?;
+    let corner = lift(corner.lever);
     let mut rationals = Vec::new();
     let mut spirics = Vec::new();
     for (edges, _) in loops {
@@ -992,9 +992,9 @@ fn plane_cap(
     let mut strip = Interval::zero();
     for e in loops.iter().flatten() {
         // A carrier the lane reads by its own rule adds its strip there.
-        let sums = match e.carrier {
-            Curve3::Spiric { .. } | Curve3::Nurbs(_) => record.closure(e),
-            _ => record.edge(e)?,
+        let sums = match RimEdge::of(e, corner) {
+            Some(_) => record.closure(e),
+            None => record.edge(e)?,
         };
         strip = strip + sums.strip;
     }
@@ -1007,6 +1007,27 @@ fn plane_cap(
             strip,
         },
     ))
+}
+
+/// **An edge that the rim lane reads by a rule of its own**, about a
+/// reference point; every other carrier has a closed form. A cap's vector
+/// area ([`cap_about`]) and a plane cap's strip ([`plane_cap`]) both split
+/// their edges here.
+enum RimEdge<'e> {
+    Spiric(Box<spiric::SpiricEdgeQ>),
+    /// Every spline, a polynomial one too, whose closed form's enclosure
+    /// widens as its spans shorten
+    /// (`geom_brep::props::closed_segment_term`).
+    Spline(&'e geom::NurbsCurve3<Interval>),
+}
+
+impl<'e> RimEdge<'e> {
+    fn of(e: &'e LoopEdge<Interval>, reference: Point3<Interval>) -> Option<Self> {
+        if let Curve3::Nurbs(c) = &e.carrier {
+            return Some(Self::Spline(c));
+        }
+        spiric_edge_q(e, reference).map(|q| Self::Spiric(Box::new(q)))
+    }
 }
 
 /// A cap's loops read about `anchor`, their vector area summed about it
@@ -1031,20 +1052,21 @@ fn cap_about(
     };
     for e in loops.iter().flatten() {
         perimeter += length_bound(e)?;
-        if let Some(q) = spiric_edge_q(e, anchor) {
-            spirics.push(q);
-            add_closure(&mut closed_va, e);
-        } else if let Curve3::Nurbs(c) = &e.carrier {
-            // Every spline, a polynomial one too: at this scalar the
-            // closed form's Gauss rule is rounded, not an enclosure
-            // (`geom_brep::props::closed_segment_term`).
-            rationals.push(rational_rim::rational_edge_q(
-                c, e.t0, e.t1, e.forward, anchor,
-            )?);
-            add_closure(&mut closed_va, e);
-        } else {
-            let va = rv(loop_vector_area(core::slice::from_ref(e), anchor)?);
-            closed_va = [0, 1, 2].map(|k| closed_va[k] + va[k]);
+        match RimEdge::of(e, anchor) {
+            Some(RimEdge::Spiric(q)) => {
+                spirics.push(*q);
+                add_closure(&mut closed_va, e);
+            }
+            Some(RimEdge::Spline(c)) => {
+                rationals.push(rational_rim::rational_edge_q(
+                    c, e.t0, e.t1, e.forward, anchor,
+                )?);
+                add_closure(&mut closed_va, e);
+            }
+            None => {
+                let va = rv(loop_vector_area(core::slice::from_ref(e), anchor)?);
+                closed_va = [0, 1, 2].map(|k| closed_va[k] + va[k]);
+            }
         }
     }
     Ok(spiric::RimFaceQ {
@@ -2734,6 +2756,100 @@ mod tests {
                 bits(want),
                 "the lines' terms and the arc's closure, in loop order"
             );
+        }
+
+        /// **A cap that stands off its plane reads its rims' strip**, each
+        /// rim through its own rule: a spiric (the torus `R = 2, r = 1` in
+        /// `x = ½`, over `[−1, 1]`) closed by a line, and a rational
+        /// quadratic leaning out of its plane closed by two, their vertices
+        /// off the rims' ends, on records that lean across them. The
+        /// references are 50-digit quadratures of the definition
+        /// (`scripts/oracles/plane_cap_mpmath.py`), held at every round.
+        #[test]
+        fn a_cap_off_its_plane_reads_its_rims_strip() {
+            use geom_brep::props::{quad, spiric};
+            let at = |[x, y, z]: [f64; 3]| Point3::new(iv(x), iv(y), iv(z));
+            let vec = |p: [f64; 3]| at(p) - Point3::origin();
+            let closed = |edges, points: &[[f64; 3]]| {
+                let points = points.iter().map(|&p| at(p)).collect();
+                vec![geom_brep::props::state_vertex_points(edges, points).unwrap()]
+            };
+            let (start, end) = ([0.5, 2.5, -0.875], [0.5, 2.5, 0.8125]);
+            let oval = Curve3::Spiric {
+                frame: geom::Frame::new(
+                    Point3::origin(),
+                    vec([0.0, 0.0, 1.0]),
+                    vec([1.0, 0.0, 0.0]),
+                ),
+                ring: geom::RingTorus::fixture(iv(2.0), iv(1.0), geom_core::Tol::witness()),
+                offset: iv(0.5),
+            };
+            let by_spiric = closed(
+                vec![
+                    LoopEdge::hand_built(oval, iv(-1.0), iv(1.0), true, 0, 1),
+                    line(at(end), at(start), (1, 0)),
+                ],
+                &[start, end],
+            );
+            let (o, a, b) = ([0.0; 3], [2.0, 0.0, 0.125], [2f64.powi(-10), 2.0, 0.25]);
+            let arc = nurbs(
+                vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+                2,
+                [[2.0, 0.0, 0.0], [2.0, 2.0, 0.5], [0.0, 2.0, 0.25]]
+                    .map(at)
+                    .to_vec(),
+                &[1.0, 0.75, 1.0],
+            );
+            let by_rational = closed(
+                vec![
+                    line(at(o), at(a), (0, 1)),
+                    LoopEdge::hand_built(arc, iv(0.0), iv(1.0), true, 1, 2),
+                    line(at(b), at(o), (2, 0)),
+                ],
+                &[o, a, b],
+            );
+            for (name, loops, origin, normal, flux, area) in [
+                (
+                    "a spiric",
+                    by_spiric,
+                    [0.625, 0.0, 0.0],
+                    [1.0, 0.125, -0.25],
+                    (0.222_820_809_824_055_08, 0.222_820_809_824_055_1),
+                    (0.519_083_876_090_173_9, 0.519_083_876_090_174),
+                ),
+                (
+                    "a rational rim",
+                    by_rational,
+                    [0.0, 0.0, 0.5],
+                    [0.125, -0.25, 1.0],
+                    (0.968_796_369_869_371_3, 0.968_796_369_869_371_5),
+                    (3.139_844_835_800_461, 3.139_844_835_800_461_4),
+                ),
+            ] {
+                let (face, record) =
+                    plane_cap(&loops, at(origin), vec(normal), at([-0.5, 0.25, 1.0])).unwrap();
+                let mut rounds = 0;
+                let run = spiric::rim_face_rounds::<f64>(
+                    &face,
+                    record,
+                    geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+                    quad::RoundWindow::schedule(quad::KERNEL_QUESTION_WORK),
+                    &mut |bounds, _| {
+                        rounds += 1;
+                        for (what, got, (lo, hi)) in
+                            [("flux", bounds.flux, flux), ("area", bounds.area, area)]
+                        {
+                            assert!(
+                                got.lo() <= lo && hi <= got.hi(),
+                                "{name}, round {rounds}: the {what} {got:?} must hold [{lo}, {hi}]"
+                            );
+                        }
+                        Ok(bounds.flux.width() < 1e-11)
+                    },
+                )
+                .unwrap();
+                assert!(run.bounds.flux.width() < 1e-11, "{name}: {:?}", run.bounds);
+            }
         }
 
         /// **The length bound reads a spline edge**: a polynomial spline,

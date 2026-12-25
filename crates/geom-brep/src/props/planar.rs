@@ -6,7 +6,8 @@
 //!
 //! A face is the part of its plane inside the feet of its stored boundary,
 //! and the strip of segments from each foot to its boundary point. With
-//! `N` the record's stored normal (either sense, any length), `l` a point
+//! `N` the record's stored normal (either sense, of any length whose square
+//! neither overflows nor underflows), `l` a point
 //! the boundary is read about, `d = (l − o)·N` its height over the plane
 //! through the record's origin `o`, and `h(x) = d + (x − l)·N` the height of
 //! a boundary point, the flux about `c` is the plane's part and the strip's:
@@ -112,11 +113,12 @@ impl<T: Real> PlaneRecord<T> {
         (a, self.offset + a.dot(self.normal))
     }
 
-    /// **The segment from `a` to `b`**, offsets from the lever, `twice` its
-    /// `(x − l) × dx`: `h` is linear and `dω` constant along it.
+    /// **The segment from `a` to `b`**, each an offset from the lever with
+    /// its height: `h` is linear along it and `dω` constant. It is levered
+    /// at its start, `a × (b − a)`, where a chord between points a face's
+    /// size apart is `a × b` (see [`Self::polygon`]): a closure's ends may be one
+    /// point, and then this is an exact zero at a point scalar.
     fn segment(&self, (a, h_a): Placed<T>, (b, h_b): Placed<T>) -> BoundarySums<T> {
-        // Levered at its start, so a segment of no length adds an exact
-        // zero at a point scalar.
         self.swept(a.cross(b - a), h_a + h_b)
     }
 
@@ -129,7 +131,8 @@ impl<T: Real> PlaneRecord<T> {
         }
     }
 
-    /// The sums over the closed polygon through `ring`.
+    /// The sums over the closed polygon through `ring`. Each segment's
+    /// `(x − l) × dx` is `a × b`, one rounding less than `a × (b − a)`.
     #[must_use]
     pub fn polygon(&self, ring: &[Point3<T>]) -> BoundarySums<T> {
         let at = |p| self.placed(p);
@@ -272,7 +275,8 @@ impl<T: SpanLocate> PlaneRecord<T> {
     /// A non-rational spline carried to the lever, over `[t0, t1]`: `h dω`
     /// is a polynomial of degree `3k − 1` on each knot span, which the fixed
     /// rule integrates exactly ([`planar_spline_rule`]), and the vector
-    /// area's integrand with it.
+    /// area's integrand with it. The rule's constants are enclosed at the
+    /// interval scalar, so the sums are too.
     fn spline(&self, curve: &NurbsCurve3<T>, t0: T, t1: T) -> Result<BoundarySums<T>, PropsError> {
         let rule = planar_spline_rule(curve)?;
         nurbs_gauss(
@@ -339,11 +343,13 @@ pub fn planar_face<T: SpanLocate>(
 /// # Errors
 ///
 /// [`PropsError::DegenerateFace`] where no loop has a point;
-/// [`PropsError::Unimplemented`] on a rational `Nurbs` carrier, which
-/// the certified lane reads instead ([`super::rational_rim`]); non-rational
-/// spline boundaries integrate exactly by a per-span Gauss rule (the
-/// reachable at-rest case is a stage-1-promoted plane keeping its parsed
-/// spline boundary carriers).
+/// [`PropsError::Unimplemented`] on a rational `Nurbs` or a spiric carrier,
+/// which the certified lane reads instead ([`super::rational_rim`],
+/// [`super::spiric`]), and on a periodic one, which is read on its clamped
+/// view; [`PropsError::QuadratureUnsupported`] on a non-rational spline
+/// past degree 5. The others integrate exactly by a per-span Gauss rule
+/// (the reachable at-rest case is a stage-1-promoted plane keeping its
+/// parsed spline boundary carriers).
 pub fn planar_face_about<T: SpanLocate>(
     origin: Point3<T>,
     normal: Vec3<T>,
