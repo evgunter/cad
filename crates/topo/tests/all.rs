@@ -85,7 +85,6 @@ mod a_corner_reads_only_its_own_sectors;
 #[path = "a_corrupted_row_is_never_read_as_its_carrier_off_the_face.rs"]
 mod a_corrupted_row_is_never_read_as_its_carrier_off_the_face;
 #[path = "a_decided_overlap_decides_its_pair.rs"]
-mod zz_names_pair_probe;
 mod a_decided_overlap_decides_its_pair;
 #[path = "a_definite_sign_over_a_face_is_levered_past_its_displacement_arm.rs"]
 mod a_definite_sign_over_a_face_is_levered_past_its_displacement_arm;
@@ -572,3 +571,4 @@ mod the_placed_boolean_door_is_the_pair_door;
 mod three_solids_on_one_line;
 #[path = "two_copies_filling_one_volume.rs"]
 mod two_copies_filling_one_volume;
+mod zz_names_pair_probe;
