@@ -356,7 +356,11 @@ impl Blames {
         match kind {
             NodeErrorKind::LoftStrut { .. } => Self::Match,
             NodeErrorKind::Skin { error, .. }
-                if matches!(**error, pncad::sweep::SkinError::Match(_)) =>
+                if matches!(
+                    **error,
+                    pncad::sweep::SkinError::Match(_)
+                        | pncad::sweep::SkinError::StrutsShareASlab { .. }
+                ) =>
             {
                 Self::Match
             }
