@@ -1449,6 +1449,7 @@ fn p18_the_row_the_document_and_the_picture_agree() {
                 if !scene.offered(&mut tool) {
                     if let Some(p) = tool.pending() {
                         held += 1;
+                        eprintln!("p18 HELD {said} after {trail:?}");
                         *held_by.entry(p.to_string().chars().take(150).collect()).or_default() += 1;
                         rest = before.1;
                         continue;
@@ -1587,4 +1588,36 @@ fn p21_a_half_made_misfit_beside_other_changes() {
     step(&mut scene, &mut tool, "wrong edge, then the parallel face", p);
     let p = scene.face(RIGHT, FRONT);
     step(&mut scene, &mut tool, "then a crossing face", p);
+}
+
+/// A named side that is a flip: its sense changed, the other side picked
+/// again.
+#[test]
+fn p22_a_named_side_that_is_a_flip() {
+    for (what, on_flipped) in [("to alone flipped", false), ("both flipped", true)] {
+        for op in ["sense", "on again", "on again, the other way"] {
+            let mut scene = Scene::blocks();
+            let on = flag(&scene, RIGHT, DOWN, 0.0);
+            let on = if on_flipped { flipped(on) } else { on };
+            let to = flipped(flag(&scene, LEFT, UP, TOP));
+            scene.write(Mate { on, to, sensed: None });
+            let side = scene.bundle().iter().find_map(Constraint::mate).unwrap().to.read.clone();
+            let Operand::Var(var) = side else { panic!() };
+            assert!(scene.session.perform(SessionOp::RenameVar { var, name: Some(pncad::document::VarName::new("seat").unwrap()) }).refusal.is_none());
+            scene.session.pump();
+            let was = feet(&scene);
+            for step in 0..2 {
+                let mut tool = scene.editor();
+                let flip = tool.rows()[0].flip();
+                if op == "sense" { tool.set_sense(0, !flip); } else {
+                    tool.focus(0);
+                    let picks = vec![scene.face(RIGHT, DOWN), scene.front_edge(RIGHT, 0.0)];
+                    scene.give(&mut tool, picks);
+                    if op.ends_with("way") { tool.set_sense(0, !flip); }
+                }
+                let ok = scene.offered(&mut tool);
+                eprintln!("p22 {what}, {op}, step {step}: flip {flip} landed {ok} {:?} was {was} now {}", tool.pending().map(ToString::to_string), feet(&scene));
+            }
+        }
+    }
 }
