@@ -1053,7 +1053,7 @@ struct Derived {
     /// They run on the window's thread, and over the seam's own store
     /// ([`crate::evalseam::EvalRequest::kept`]) they would wait there for a
     /// node that the seam's run is at.
-    whole: Option<(Arc<Doc<ProfileProgram>>, Arc<Evaluation<f64>>)>,
+    whole: Option<DocAndRun>,
     /// **The `range?` run**, and the field it was taken for: layer-3
     /// state, never persisted, and its one home.
     ///
@@ -1116,6 +1116,9 @@ enum Names {
     /// None in hand.
     Abstain,
 }
+
+/// A document, and a run of it.
+type DocAndRun = (Arc<Doc<ProfileProgram>>, Arc<Evaluation<f64>>);
 
 /// A door's evaluation of a committed document, kept for the name
 /// questions asked before that document's run lands.
