@@ -42,5 +42,5 @@ ones.
   Today `census_finding` and check 6 drop it, and the closed form speaks for
   those faces.
 
-`the-region-door-reads-the-rest-of-a-torus-as-its-hole` goes first, since such a
-face then reaches that door.
+Such a face then reaches the chart-region door, which refuses it by name
+(`RestOfSurface`, PR 11121) and does not read it as its hole.
