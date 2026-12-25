@@ -10896,7 +10896,7 @@ fn seg_content_tag(tag: SegTag) -> u8 {
 /// Feeds one role segment: its word from [`seg_content_tag`], then the
 /// payload its variant carries.
 fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
-    use crate::names::{CapEnd, MeridianEnd, Qualifier, RoleSeg};
+    use crate::names::{CapEnd, LoftRim, MeridianEnd, Qualifier, RoleSeg};
     let cap = |c: CapEnd| match c {
         CapEnd::End => 1u8,
         CapEnd::Start => 2,
@@ -11026,9 +11026,22 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
         }
         RoleSeg::LoftWall(es) => {
             h.write_u64(es.len() as u64);
-            for (s, e) in es {
+            for (s, rim) in es {
                 h.write_id(s.0);
-                pe(h, e);
+                match rim {
+                    LoftRim::Side(e) => {
+                        h.write_tag(0);
+                        pe(h, e);
+                    }
+                    LoftRim::Corner(v) => {
+                        h.write_tag(1);
+                        pv(h, v);
+                    }
+                    LoftRim::Within(e) => {
+                        h.write_tag(2);
+                        pe(h, e);
+                    }
+                }
             }
         }
         RoleSeg::LoftSeam(vs) => {
