@@ -1243,10 +1243,11 @@ mod tests {
     }
 
     /// **A close corner turns as its edges stand, against their tangents**:
-    /// a circle of radius 1 whose tangent leaves `1e-6` above a circle of
-    /// radius 2, both bending down, stands below it from arc length `4e-6`
-    /// on. So the corner from the tighter to the wider is convex, and the
-    /// one the other way round is reflex and cut opposite the two.
+    /// a circle of radius 1 whose tangent leaves a tilt `t` above a circle of
+    /// radius 2, both bending down, stands over it by `t²`, a thousandth of
+    /// the band's zero, and below it from arc length `4t` on. So the corner
+    /// from the tighter to the wider is convex, and the one the other way
+    /// round is reflex and cut opposite the two.
     #[test]
     fn a_close_corner_turns_as_its_edges_stand() {
         enum Cut {
@@ -1269,7 +1270,7 @@ mod tests {
                 from: crate::curve_pair::SpanEnd::Start,
             }
         };
-        let (wide, tight) = (arc(2.0, 0.0), arc(1.0, 1e-6));
+        let (wide, tight) = (arc(2.0, 0.0), arc(1.0, (1e-3 * band().zero()).sqrt()));
         let n = OutwardNormal::from_chart(Vec3::unit_z(), crate::FaceSense::ALONG);
         let plane = geom::Surface::Plane {
             frame: geom::Frame::new(o, Vec3::unit_z(), Vec3::unit_x()),
@@ -1302,13 +1303,15 @@ mod tests {
         };
         assert!(matches!(read([&wide, &tight]), Cut::Not), "convex");
         assert!(matches!(read([&tight, &wide]), Cut::Twice), "past the turn");
-        let Cut::At(cut) = read([&arc(1.0, -1e-6), &wide]) else {
-            panic!("reflex, 1e-6 short of the whole turn")
+        // Short of the whole turn by a sliver whose half shows at the arm.
+        let short = 1e3 * band().zero();
+        let Cut::At(cut) = read([&arc(1.0, -short), &wide]) else {
+            panic!("reflex, {short:e} short of the whole turn")
         };
-        assert!((cut + Vec3::unit_x()).norm() < 1e-5, "{cut:?}");
+        assert!((cut + Vec3::unit_x()).norm() < 10.0 * short, "{cut:?}");
         // On one tangent, or a hair off it either way, halves would be half
         // turns.
-        for tilt in [0.0, 1e-10, -1e-10] {
+        for tilt in [0.0, 0.1, -0.1].map(|share| share * band().zero()) {
             let level = arc(1.0, tilt);
             assert!(matches!(read([&wide, &level]), Cut::Not), "{tilt:e}");
             assert!(matches!(read([&level, &wide]), Cut::Twice), "{tilt:e}");
