@@ -1529,3 +1529,22 @@ Where the crossing reaches a planar cap along lines, circles and
 ellipses, check 9 refuses it; along a spline it still finishes, until
 `work/restfront/a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3.md`
 (`work/sectarms/a-ring-that-crosses-its-outer-loop-on-an-ellipse-or-spline-side-passes-tier-3.md`).
+
+## 2026-12-25 (from SCALAR): a torus face with its bit wrong
+
+A ring torus's loops say no side, so a face with its bit wrong is all of the
+torus less its patch, and only a check of the whole face sees where it runs
+(`crates/geom-brep/README.md`, C12). Two cases, at ε 1e-9:
+
+- **Loops of arcs** (a fillet on part of a turn): tier 3 refuses these by name
+  until this gate lands
+  (`work/scalar/a-torus-face-outside-its-loops-is-refused-until-the-at-rest-gate.md`,
+  with nine bodies). `clearance::embedded` answers `Crosses` on one, and refuses
+  four as uncertified (second order): a round, whose turned face crosses its
+  end caps, and three fillets, whose turned face runs through the air and
+  touches the body along its two tangent rims.
+- **A loop with a plane's section in it finishes today, at a wrong volume.** The
+  fillet of a post on a plate 3 wide, turned 1.5 rad, one end cut by a plane
+  parallel to the axis and off it: with its bit turned it passes tiers 3 and 3′ at volume 4.0128,
+  where the body's is 3.0654. A donut with a flat is such a face and is sound,
+  so tier 3 does not refuse it.

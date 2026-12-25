@@ -48,9 +48,7 @@ no singular point, so the rest of the torus is as good a face. A small piece
 off a donut with one torus face, turned, *is* the rest of the donut, to the
 last digits of its volume. So there is nothing to refuse for a torus face
 whose side is not read. What is left of this row is the cylinder, the cone and
-the sphere, and the thin torus face of the last section. A loop of *arcs* is
-still read for a side, and wrongly:
-`a-loop-of-arcs-on-a-torus-is-read-for-a-side`.
+the sphere, and the thin torus face of the last section.
 
 What a turned pair of torus faces has wrong is an overlap, and check 6 and
 the measurement count it (`geom_brep::props::quad::torus_region_cover`,
@@ -104,7 +102,10 @@ as the side of its disc. The volume's closed form took it so as well.
 No torus face's loops are asked for a side now
 (`geom_brep::props::boundary_material_sign_loops`), and the closed form reads
 the face by its bit, as the lane does (`torus_face`). The notched donut is a
-row of `a_torus_is_claimed_once.rs`. The mesher still refuses such a face
+row of `a_torus_is_claimed_once.rs`. Tier 3 still refuses it, now by name and
+as a limit (`a-torus-face-outside-its-loops-is-refused-until-the-at-rest-gate`),
+since the same words describe a fillet with its bit wrong. The mesher does not
+read such a face either
 (`the-mesher-refuses-a-torus-face-that-is-the-rest-round-a-loop`).
 
 Such a face then reaches the chart-region door, which refuses it by name

@@ -10,7 +10,7 @@ use std::f64::consts::PI;
 
 use geom::{Curve3, Frame, RingTorus, Surface};
 use geom_brep::props::PropsError;
-use geom_brep::{EdgeCurveSpec, FaceSense};
+use geom_brep::{EdgeCurveSpec, FaceSense, StatedCurve};
 use geom_core::{Affine3, Point2, Point3, Size, Tol, Vec3};
 use profile::{Profile, SketchPlane, test_support::bulge_loop};
 use sweep::test_support::{finished, revolved_about_y, rigid_places, try_revolved_about_y_at};
@@ -139,9 +139,8 @@ fn claimed_once(what: &str, body: &Body<f64>, (times, beside): (usize, &[&str]),
     );
 }
 
-/// What the closed form says of two torus faces between loops of arcs, each
-/// turned.
-const ARCS: [&str; 2] = ["CurvedSenseInverted"; 2];
+/// What is said of two torus faces between loops of arcs, each turned.
+const ARCS: [&str; 2] = ["TorusFaceOutsideItsLoops"; 2];
 
 /// Part of a ring between two plane caps, its tube two torus faces.
 #[test]
@@ -259,7 +258,8 @@ fn a_groove_whose_torus_faces_are_turned_is_refused() {
     let faces = torus_faces(&groove);
     let senses = faces.iter().map(|&f| groove.get_face(f).unwrap().sense);
     assert!(senses.clone().count() == 2 && senses.into_iter().all(|s| !s.same_sense()));
-    claimed_once("a groove", &groove, (2, &ARCS), tol);
+    // Each is a band round the ring, whose other side crosses at its rims.
+    claimed_once("a groove", &groove, (2, &["PinchCornerCrossed"; 4]), tol);
 }
 
 /// A donut cut by a plane beside its axis, across both ovals and across
@@ -348,7 +348,7 @@ fn notched(u: (f64, f64), v0: f64, tol: Tol) -> (Body<f64>, FaceKey) {
     let arc = |centre, axis: Vec3<f64>, radius, from, (a, b): (f64, f64)| {
         let s = (b - a).signum();
         let circle = Curve3::circle(centre, axis * s, Size::fixture(radius), from);
-        EdgeCurveSpec::arc_of_circle(circle, s * a, s * b).unwrap()
+        EdgeCurveSpec::arc_of_circle(StatedCurve::new(circle), s * a, s * b).unwrap()
     };
     let parallel = |v: f64, span| {
         let centre = Point3::new(0.0, 0.0, MINOR * v.sin());
@@ -422,25 +422,36 @@ fn notched(u: (f64, f64), v0: f64, tol: Tol) -> (Body<f64>, FaceKey) {
     (b, e4.face)
 }
 
-/// **A torus face that is the rest round a loop of arcs is sound**, and
-/// measures as the rest: the donut less its notch, a segment of the tube
-/// carried round the axis. Red where the loop is read as the side of its
-/// disc.
+/// The volume of `body` at the door that validates nothing before it.
+fn unvalidated(body: &Body<f64>, tol: Tol) -> f64 {
+    let to = topo::test_support::pinned_resolution(tol);
+    // Raw door: the bodies are ones that tier 3 refuses by name as a limit
+    // (TorusFaceOutsideItsLoops), and their measure is a claim of its own.
+    let read = topo::test_support::measure_unvalidated(body, tol, to);
+    read.unwrap().enclosure.volume
+}
+
+/// **A torus face that is the rest round a loop of arcs is refused by name,
+/// and measures as the rest**: the donut less its notch, a segment of the
+/// tube carried round the axis. The measure is red where the loop is read as
+/// the side of its disc.
 #[test]
 fn a_notched_donuts_torus_face_is_the_rest_round_its_rim() {
     let tol = Tol::witness();
     let (u, v0) = ((0.4, 1.3), 0.9);
     let (body, face) = notched(u, v0, tol);
     assert_eq!(torus_faces(&body), [face]);
-    assert_eq!(topo::validate_geometric(&body, tol), Ok(()));
+    assert_eq!(
+        topo::validate_geometric(&body, tol),
+        Err(vec![ValidationError::TorusFaceOutsideItsLoops { face }])
+    );
     let segment = MINOR.powi(2) * (PI - 2.0 * v0 - (2.0 * v0).sin()) / 2.0;
     let whole = 2.0 * PI.powi(2) * MAJOR * MINOR.powi(2);
     let want = whole - segment * MAJOR * (u.1 - u.0);
-    let got = volume("the notched donut", &body, tol);
+    let got = unvalidated(&body, tol);
     assert!((got - want).abs() < 1e-9, "{got} is {want}");
     // With the material on the other side of every face, it is the plug that
-    // fills the notch: no census can refuse a region of one face, and there
-    // is nothing to refuse.
+    // fills the notch, whose torus face is the patch.
     let plug = segment * MAJOR * (u.1 - u.0);
     let got = volume("the plug", &turned(&body, tol), tol);
     assert!((got - plug).abs() < 1e-9, "{got} is {plug}");
@@ -451,6 +462,103 @@ fn a_notched_donuts_torus_face_is_the_rest_round_its_rim() {
         matches!(found.as_slice(), [ValidationError::NegativeVolume { .. }]),
         "{found:?}"
     );
+}
+
+/// Part or all of a turned body, one of whose faces is a torus's: a round on
+/// a post and on a thin disc, a fillet of a post on a plate, a crowned rim
+/// over a wide step, and a round groove and a bead on a rim.
+fn with_a_torus_face(turn: Revolution<f64>, tol: Tol) -> [(&'static str, Body<f64>, FaceKey); 6] {
+    let quarter = (PI / 8.0).tan();
+    let p = |x, y, bulge| (Point2::new(x, y), bulge);
+    let round = vec![
+        p(0.0, 0.0, 0.0),
+        p(1.0, 0.0, 0.0),
+        p(1.0, 0.8, quarter),
+        p(0.8, 1.0, 0.0),
+        p(0.0, 1.0, 0.0),
+    ];
+    let fillet = vec![
+        p(0.0, 0.0, 0.0),
+        p(3.0, 0.0, 0.0),
+        p(3.0, 0.5, 0.0),
+        p(1.2, 0.5, -quarter),
+        p(1.0, 0.7, 0.0),
+        p(1.0, 2.0, 0.0),
+        p(0.0, 2.0, 0.0),
+    ];
+    let thin = vec![
+        p(0.0, 0.0, 0.0),
+        p(1.0, 0.0, 0.0),
+        p(1.0, 0.1, quarter),
+        p(0.8, 0.3, 0.0),
+        p(0.0, 0.3, 0.0),
+    ];
+    let crowned = vec![
+        p(0.0, -5.0, 0.0),
+        p(20.0, -5.0, 0.0),
+        p(20.0, 0.0, 0.0),
+        p(1.0, 0.0, 0.2),
+        p(1.0, 0.3, 0.0),
+        p(0.0, 0.3, 0.0),
+    ];
+    let on_a_rim = |bulge| {
+        vec![
+            p(0.0, 0.0, 0.0),
+            p(1.0, 0.0, 0.0),
+            p(1.0, 0.3, bulge),
+            p(1.0, 0.7, 0.0),
+            p(1.0, 1.0, 0.0),
+            p(0.0, 1.0, 0.0),
+        ]
+    };
+    [
+        ("a round", round),
+        ("a round on a thin disc", thin),
+        ("a fillet", fillet),
+        ("a crowned rim", crowned),
+        ("a groove", on_a_rim(-0.2)),
+        ("a bead", on_a_rim(0.6)),
+    ]
+    .map(|(what, profile)| {
+        let body = revolved_about_y(profile, turn, tol);
+        let faces = torus_faces(&body);
+        assert_eq!(faces.len(), 1, "{what}");
+        (what, body, faces[0])
+    })
+}
+
+/// **An everyday torus face with its bit turned is refused**: on part of a
+/// turn its loop is four arcs round a disc of the torus, and it is refused as
+/// what is left outside them. Nothing else sees it.
+#[test]
+fn a_part_turns_torus_face_with_its_bit_turned_is_refused_by_name() {
+    let tol = Tol::witness();
+    for (what, body, face) in with_a_torus_face(Revolution::Partial(1.5), tol) {
+        assert_eq!(topo::validate_geometric(&body, tol), Ok(()), "{what}");
+        let bit = body.flipped_face_sense_for_tests(face, tol).unwrap();
+        assert_eq!(
+            topo::validate_geometric(&bit, tol),
+            Err(vec![ValidationError::TorusFaceOutsideItsLoops { face }]),
+            "{what}"
+        );
+    }
+}
+
+/// **A band between two rims is not outside its loops**, whichever way its
+/// bit points: the other side of them is a band too. Turned, the face is
+/// refused where it crosses its neighbours, and not by that name. Red where
+/// the loop that the band's seam closes is taken to bound a disc.
+#[test]
+fn a_whole_turns_torus_face_with_its_bit_turned_is_a_band_still() {
+    let tol = Tol::witness();
+    for (what, body, face) in with_a_torus_face(Revolution::Full, tol) {
+        assert_eq!(topo::validate_geometric(&body, tol), Ok(()), "{what}");
+        let bit = body.flipped_face_sense_for_tests(face, tol).unwrap();
+        let found = topo::validate_geometric(&bit, tol).unwrap_err();
+        let outside =
+            |e: &ValidationError| matches!(e, ValidationError::TorusFaceOutsideItsLoops { .. });
+        assert!(!found.iter().any(outside), "{what}: {found:?}");
+    }
 }
 
 /// **Two faces that close the torus claim it once under either bit**: the

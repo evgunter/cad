@@ -1064,6 +1064,13 @@ says which it is. From this:
   *Not yet* reported: a face too thin for its area to say how much of the
   torus it claims, which the count below leaves out
   (`work/scalar/check-6-passes-an-analytic-curved-face-whose-side-it-does-not-read.md`).
+- **A face that is all of its torus less discs is a face like any other.**
+  *Not yet* finished: its bit alone tells it from the patch inside its
+  loops, and where that bit is wrong nothing yet sees the face run through
+  the rest of its body, so tier 3 refuses such a face of arcs by name, as a
+  limit (`ValidationError::TorusFaceOutsideItsLoops`,
+  `work/scalar/a-torus-face-outside-its-loops-is-refused-until-the-at-rest-gate.md`).
+  A band between two rims is not one, on either side of them.
 - **A region has to be claimed exactly once**, by the sphere's rule: the
   members' areas, less the area that the region's boundary claims, are a
   whole number of tori, and tier 3 and the measurement refuse any number

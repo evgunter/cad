@@ -353,6 +353,35 @@ fn torus_readings(cycles: &[WoundCycle]) -> Option<Result<Vec<Reading>, usize>> 
     Some(Ok(readings))
 }
 
+/// **Whether a torus face is all of its torus less discs**: every cycle of
+/// its boundary bounds a disc, by its winding, and by its bit `sense` the
+/// face is what is left outside them
+/// ([`geom_brep::props::is_rest_of_torus`], which reads `loops`, the face's
+/// chart image). A band between two rims is not, on either side of them.
+/// `false` too where either is not read: the closed form reads no loop with
+/// an edge that is not an arc along the chart, and a cycle with no stored
+/// element has no winding.
+pub(crate) fn outside_its_loops<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    surface: &geom::Surface<T>,
+    loops: &[&[geom_brep::props::LoopEdge<T>]],
+    sense: geom_brep::FaceSense,
+    band: Band,
+) -> bool {
+    matches!(surface, geom::Surface::Torus { .. })
+        && crate::surface_boundary::surface_cycle_windings(body, face).is_ok_and(|cycles| {
+            !cycles.is_empty()
+                && cycles
+                    .iter()
+                    .all(|&(_, winding)| winding.is_some_and(crate::joint::Winding::is_zero))
+        })
+        && matches!(
+            geom_brep::props::is_rest_of_torus(surface, loops, sense, band),
+            Ok(true)
+        )
+}
+
 /// How one cycle reads against a cut.
 enum Read {
     /// A vertex decided on the face's side.

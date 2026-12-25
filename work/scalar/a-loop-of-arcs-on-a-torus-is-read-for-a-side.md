@@ -2,12 +2,12 @@
 id: a-loop-of-arcs-on-a-torus-is-read-for-a-side
 kind: issue
 title: A loop of arcs on a torus is read as the side of its disc, so a donut with a notch is refused and measures wrong
-status: open
+status: closed
+closed: 2026-12-25
 opened: 2026-12-25
 priority: P1
 cost: M
 refs: [the-region-door-reads-the-rest-of-a-torus-as-its-hole, 11092]
-branch: scalar/a-loop-of-arcs-on-a-torus-says-no-side
 ---
 
 A torus is closed both ways and has no singular point, so a loop that winds
@@ -44,3 +44,12 @@ ones.
 
 Such a face then reaches the chart-region door, which refuses it by name
 (`RestOfSurface`, PR 11121) and does not read it as its hole.
+
+## What was done
+
+All three. The measure of the notched donut is the closed form's, and a refused
+census is reported by check 7 where nothing else is wrong. The donut itself is
+still refused, by a name of its own and as a limit: with its loops saying no
+side, a fillet with its bit wrong is the same statement, and nothing yet sees
+that one's face cross the body
+(`a-torus-face-outside-its-loops-is-refused-until-the-at-rest-gate`).

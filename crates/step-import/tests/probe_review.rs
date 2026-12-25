@@ -89,10 +89,10 @@ fn a3_sweep_all_tiers() {
 
 /// A1, **resolved**: an inside-out torus (face sense flipped, loop
 /// left alone) is REFUSED typed. The whole torus adopts as its one
-/// stated face, and the curved sense gate reads its winding off the
-/// loop's cyclic order — the only place a fundamental polygon's
-/// winding lives — through the face's chart Green form, so the
-/// inversion is a disagreement between the face's bit and its loop.
+/// stated face. A torus's loops say no side, so nothing in the file
+/// contradicts itself; its loop, a fundamental polygon, passes its one
+/// vertex four times, and with the sense turned each corner is the
+/// complement of the true one and holds the loop's other edges.
 #[test]
 fn a1_inside_out_torus_cannot_slip_through() {
     let text = fixture("torus").replace(
@@ -103,8 +103,8 @@ fn a1_inside_out_torus_cannot_slip_through() {
         .expect_err("an inside-out torus must not import at all");
     let text = err.render();
     assert!(
-        text.contains("a curved face is inside-out"),
-        "the refusal must name the inversion: {text}"
+        text.contains("passes one point twice and crosses itself there"),
+        "the refusal must name what the turned face does: {text}"
     );
 }
 
@@ -119,7 +119,8 @@ fn a1_reversed_bound_torus() {
     let err = import_step(&text, &ImportOptions::default(), Tol::witness())
         .expect_err("a reversed-bound torus is inside out and must not import");
     assert!(
-        err.render().contains("a curved face is inside-out"),
+        err.render()
+            .contains("passes one point twice and crosses itself there"),
         "{err_at}",
         err_at = err.render()
     );

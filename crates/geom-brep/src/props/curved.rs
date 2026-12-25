@@ -7252,6 +7252,47 @@ fn torus_ends<T: Real>(
     }
 }
 
+/// **Whether a face of a ring torus is what is left outside its loops**,
+/// by the bit `sense`: all of the torus less what they bound in the chart.
+/// Its measure ([`curved_face_holding`]) is the whole torus's less theirs,
+/// by the same decision. `Ok(false)` for any other surface, and for a face
+/// with no loop that bounds area, which is the whole torus.
+///
+/// What the loops bound is a disc of the torus, or a band that a seam cuts
+/// open. These loops hold the seam and do not say which: the windings of the
+/// face's boundary without it do.
+///
+/// # Errors
+///
+/// Where the closed form does not read the loops: a band's with no seam,
+/// which wind the torus, or an edge that is not an arc along the chart.
+pub fn is_rest_of_torus<T: Decide>(
+    surface: &Surface<T>,
+    loops: &[&[LoopEdge<T>]],
+    sense: crate::FaceSense,
+    band: Band,
+) -> Result<bool, PropsError> {
+    let Surface::Torus { frame, .. } = *surface else {
+        return Ok(false);
+    };
+    let (major_radius, minor_radius) = surface.revolved_radii();
+    if !loops.iter().any(|l| crate::chart_image::bounds_area(l)) {
+        return Ok(false);
+    }
+    torus_chart(
+        frame.origin(),
+        frame.axis_unit(),
+        major_radius,
+        minor_radius,
+        crate::uniform_curvature_arm(surface),
+        loops,
+        Tube::Ring(sense),
+        &[],
+        band,
+    )?
+    .is_the_rest(sense, band)
+}
+
 /// A torus face's chart Green form ([`torus_chart`]).
 struct TorusChart<T: Real> {
     /// The chart area, in m², positive exactly when the stored traversal
@@ -7261,6 +7302,27 @@ struct TorusChart<T: Real> {
     length: T,
     /// Each loop read about a point of its own, in loop order.
     loops: Vec<TorusLoop<T>>,
+}
+
+impl<T: Real> TorusChart<T> {
+    /// **Whether a ring torus's face of this chart is what is left outside
+    /// its loops**, under the bit `sense`: all of the torus less what they
+    /// bound. [`torus_chart`] has refused a loop that ends off where it
+    /// starts, so each loop here bounds a region of the chart, and which way
+    /// it runs round that says which side the bit gives. The one decision of
+    /// [`torus_face`], which adds the whole torus there, and of
+    /// [`is_rest_of_torus`].
+    fn is_the_rest(&self, sense: crate::FaceSense, band: Band) -> Result<bool, PropsError>
+    where
+        T: Decide,
+    {
+        let along = (sense.signed(self.area), self.length);
+        match mean_width_side(FaceRead::AreaSide, along, band)? {
+            Sign::Positive => Ok(false),
+            Sign::Zero => Err(PropsError::DegenerateFace),
+            Sign::Negative => Ok(true),
+        }
+    }
 }
 
 /// One loop of a torus face read about a point `q` of the torus, beside
@@ -8192,15 +8254,10 @@ fn torus_face<T: Decide>(
         center, axis, major, minor, tube_arm, loops, tube, held, band,
     )?;
     let rest = match tube {
-        Tube::Sheet(_) => None,
-        Tube::Ring(sense) => {
-            let along = (sense.signed(chart.area), chart.length);
-            match mean_width_side(FaceRead::AreaSide, along, band)? {
-                Sign::Positive => None,
-                Sign::Zero => return Err(PropsError::DegenerateFace),
-                Sign::Negative => Some(whole_torus(major, minor, sense)),
-            }
+        Tube::Ring(sense) if chart.is_the_rest(sense, band)? => {
+            Some(whole_torus(major, minor, sense))
         }
+        Tube::Ring(_) | Tube::Sheet(_) => None,
     };
     let lever = super::loops_anchor(loops)
         .ok_or(PropsError::DegenerateFace)?

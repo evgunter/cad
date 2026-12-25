@@ -338,6 +338,7 @@ fn reading(finding: &ValidationError) -> Reading {
         | ValidationError::SplineSideUnread { .. }
         | ValidationError::SeamRegionOvercovered { .. }
         | ValidationError::SeamRegionCoverUnresolved { .. }
+        | ValidationError::TorusFaceOutsideItsLoops { .. }
         | ValidationError::ChartSingularityNotAVertex { .. }
         | ValidationError::ChartSingularityUndecided { .. }
         | ValidationError::WrapTipOffChartSingularity { .. }

@@ -579,8 +579,8 @@ fn dump_for_the_torus_oracle() {
                 .collect();
             format!("[{}]", each.join(","))
         };
-        let (f, shape) = read(&surface, &loops);
-        let (i, ishape) = interval_read(&surface, &loops);
+        let (f, shape) = read(&name, &surface, &loops);
+        let (i, ishape) = interval_read(&name, &surface, &loops);
         let anchor = loops_anchor(&loops).unwrap();
         let (o, k) = (frame.origin(), frame.axis());
         let (l, d) = (anchor.lever, anchor.offset);
