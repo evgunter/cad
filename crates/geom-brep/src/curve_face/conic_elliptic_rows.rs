@@ -13,7 +13,7 @@ use geom_core::lift::Stated;
 use geom_core::{Band, Interval, Point3, Tol, Vec3};
 
 use super::Undecided;
-use super::conic_elliptic::ROUND_SPAN_NOT_CLEAR_OF_AN_ELLIPTIC_WALL as NO_ROOTS;
+use super::conic_elliptic::{Form, ROUND_SPAN_NOT_CLEAR_OF_AN_ELLIPTIC_WALL as NO_ROOTS};
 use super::conic_oracle::{ellipse, unit};
 use super::pose::{Pose, PoseRefusal, PoseRung, pose};
 use crate::curve_pair::Span;
@@ -171,17 +171,21 @@ fn said<T: crate::ScalarLanes>(
 /// `Apart`**: random circles and ellipses, whole and in part, against walls
 /// from round to a hundred times as long as wide, and half of them carried
 /// along the wall's normal to a few `ε` of it. A refusal's stretch holds the
-/// point nearest the wall.
+/// point nearest the wall, and ends beside the wall where the span meets it.
+/// What stands for the distance of a piece is never over it, far from the wall
+/// as beside it.
 ///
-/// Mutants, each red: `|G|` read as a distance, scaled by either semi-axis;
-/// the least slope for the greatest; the pieces' ends left out of a piece
-/// (its range read at its middle alone); a span's window for its turn.
+/// Mutants, each red: `|G|` over the shorter semi-axis for the floor; the
+/// longer semi-axis for the shorter in it; a piece's range read at its middle
+/// alone; an undecided piece taken as clear; the turn read for the span; the
+/// span named whole where a stretch of it is refused.
 #[test]
 fn a_round_span_is_apart_where_it_is_past_the_escalation() {
     let kappa = band().escalate();
     let zero = band().zero();
     let mut rng = test_utils::fuzz::start("round-span-elliptic-wall");
     let (mut apart, mut close, mut refused, mut inside, mut part) = (0, 0, 0, 0, 0);
+    let mut tight = 0;
     let cases = test_utils::fuzz::scaled(1500);
     for case in 0..cases {
         let axis = unit(|lo, hi| rng.range(lo, hi));
@@ -242,6 +246,17 @@ fn a_round_span_is_apart_where_it_is_past_the_escalation() {
             off / zero,
             test_utils::fuzz::replay()
         );
+        let conic = carrier.conic().unwrap();
+        let section = SectionAxes::fixture(semi[0], semi[1], Tol::witness());
+        let from = t0 + turn * rng.unit();
+        let piece = (from, from + (t0 + turn - from) * rng.unit().powi(3));
+        let [(low, _), (high, _)] = extremes(&post, &carrier, piece);
+        let floor = Form::of(conic, &post.frame, section).floor(piece);
+        let away = low.max(-high).max(0.0);
+        assert!(
+            floor <= away * (1.0 + 1e-9) + 1e-13 * (far + big),
+            "{what}: a floor of {floor} over {piece:?}, {away} off"
+        );
         let slack = 1e-3 * kappa;
         if said == Said::Apart {
             assert!(off > kappa - slack, "{what}");
@@ -254,6 +269,8 @@ fn a_round_span_is_apart_where_it_is_past_the_escalation() {
             assert!(off < 1.05 * kappa, "{what}");
             refused += 1;
             let (lo, hi) = window.unwrap();
+            let beside = |t: f64| post.distance(carrier.eval(t)).abs() < 1e-3 * short;
+            tight += usize::from(beside(lo) && beside(hi));
             assert!(
                 lo - 1e-3 <= nearest || off < 0.0,
                 "{what}: {lo} {hi} {nearest}"
@@ -268,7 +285,8 @@ fn a_round_span_is_apart_where_it_is_past_the_escalation() {
         }
     }
     println!(
-        "{cases}: {apart} apart, {close} close, {inside} inside, {part} in part, {refused} refused"
+        "{cases}: {apart} apart, {close} close, {inside} inside, {part} in part, {refused} refused, \
+         {tight} tight"
     );
     for (which, n) in [
         ("apart", apart),
@@ -276,6 +294,10 @@ fn a_round_span_is_apart_where_it_is_past_the_escalation() {
         ("inside the wall", inside),
         ("the rest of the turn crossing", part),
         ("refused", refused),
+        (
+            "refused over a stretch that ends beside the wall",
+            4 * tight,
+        ),
     ] {
         assert!(n * 100 > cases, "too few cases {which}: {n}");
     }
@@ -357,8 +379,8 @@ fn known([a, b]: [f64; 2], d: f64) -> Vec<Known> {
 /// or through the wall no miss. The wall runs from nearly round to a hundred
 /// times as long as wide.
 ///
-/// Mutants, each red: the shorter semi-axis for the longer in the floor; a
-/// gap reading taken as clear.
+/// Mutants, each red: the least slope over a piece for the greatest; an
+/// undecided piece taken as clear.
 #[test]
 fn the_known_poses_read_by_their_closed_forms() {
     let zero = band().zero();

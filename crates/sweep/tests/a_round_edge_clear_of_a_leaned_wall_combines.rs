@@ -124,8 +124,8 @@ fn combines(cases: Vec<Case>) {
 ///
 /// Mutants, each red: the elliptic wall left out of the arc's root lanes in
 /// `reduce::curved_face_arm`; the interior-loop guard reading a pair with no
-/// arm that the operand gate has proved apart; a refused span named whole
-/// where a stretch of it is.
+/// arm that the operand gate has proved apart, or asking the roster of it from
+/// one face alone.
 #[test]
 fn a_leaned_post_combines_with_a_round_base() {
     combines(bases());

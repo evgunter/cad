@@ -1,6 +1,6 @@
 //! **A circle's or an ellipse's span against an elliptic cylinder's wall**
-//! ([`Door::EllipticCylinder`]): the span shown clear of the wall, or the
-//! stretch of it that is not.
+//! ([`Door::EllipticCylinder`]): the span lying on the wall, or shown clear of
+//! it, or the stretch of it that is not.
 //!
 //! With `x` and `y` a point's components along the section's axes, the wall
 //! is the zero set of `G = (x²/a² + y²/b² − 1)/2`, and along a conic both
@@ -16,13 +16,14 @@
 //! *Not yet*: the roots of a span that meets the wall, or touches it
 //! (`work/lathe/a-round-edge-that-meets-an-elliptic-cylinder-has-no-roots.md`).
 
-use geom::{Conic, ConicPoly, Frame, SectionAxes};
+use geom::{Conic, ConicPoly, Frame, SectionAxes, Surface};
 use geom_core::k_stats::{OneSided, Wanting, one_sided};
 use geom_core::work::{Allowed, Cap, Counted};
-use geom_core::{Band, Decide, Indeterminate, Margin, Sign};
+use geom_core::{Band, Decide, Indeterminate, Margin, MarginDiag, Sign};
 
 use super::pose::{EdgeFacePose, Pose, PoseRefusal, PoseRung, Refused};
 use super::{Door, Route};
+use crate::ScalarLanes;
 use crate::curve_pair::Span;
 use crate::implicit::elliptic_reach;
 
@@ -62,14 +63,14 @@ const HALVINGS: Cap = Cap::new(
 );
 
 /// `2G` and `|∇G|²` along a conic (module docs).
-struct Form<T: geom_core::Real> {
+pub(super) struct Form<T: geom_core::Real> {
     twice: ConicPoly<T>,
     slope: ConicPoly<T>,
     least: T,
 }
 
 impl<T: Decide> Form<T> {
-    fn of(conic: &dyn Conic<T>, frame: &Frame<T>, section: SectionAxes<T>) -> Self {
+    pub(super) fn of(conic: &dyn Conic<T>, frame: &Frame<T>, section: SectionAxes<T>) -> Self {
         let position = conic.position();
         let along = |axis, semi: T| {
             let share = position.height(frame.origin(), axis).divided(semi).square();
@@ -96,7 +97,7 @@ impl<T: Decide> Form<T> {
     /// **A lower bound in metres on the distance from the wall of every
     /// point of the piece**, where the piece keeps to one side of it, and
     /// zero or less where that is not shown.
-    fn floor(&self, piece: (T, T)) -> T {
+    pub(super) fn floor(&self, piece: (T, T)) -> T {
         let over = |form: &ConicPoly<T>| {
             let ((lo, hi), (least, most)) = (form.range_over(piece), form.range_over_turn());
             (lo.max(least), hi.min(most))
@@ -109,6 +110,64 @@ impl<T: Decide> Form<T> {
         let reach = elliptic_reach(off.max(T::zero()), slope.max(T::zero()), self.least);
         off.select_le_zero(off.min(T::zero()), reach)
     }
+}
+
+/// **Whether a round span lies on an elliptic wall**: the margin it is within
+/// the band by over its whole length, or `None` where a point of it is off.
+///
+/// Off at a point is off along every piece: the wall's form along a conic is a
+/// trigonometric polynomial of degree two, zero at four angles at most or at
+/// all of them. So the span's quarter points are asked first, and a span with
+/// none of them decided off goes to the within-band reader.
+///
+/// # Errors
+///
+/// The within-band reader's refusals ([`super::pose`]'s `within`);
+/// [`PoseRefusal::Fault`] for another pair of kinds.
+pub fn rides<T: ScalarLanes>(
+    span: &Span<'_, T>,
+    wall: &Surface<T>,
+    band: Band,
+) -> Result<Option<MarginDiag>, PoseRefusal> {
+    const WHY: &str = "a point not shown off leaves the span to the within-band reader";
+    let (conic, frame, section) = pair(span, wall)?;
+    let form = Form::of(conic, &frame, section);
+    let (t0, t1) = span.params();
+    let off = [0.25, 0.5, 0.75].into_iter().any(|f| {
+        let dist = form.at(t0 + (t1 - t0) * T::from_f64(f));
+        let read = one_sided(EdgeFacePose::Clearance, Margin::of(dist), band, WHY);
+        matches!(read.shows(), Some(Sign::Positive | Sign::Negative))
+    });
+    if off {
+        return Ok(None);
+    }
+    super::pose::within(span, wall, band)
+}
+
+/// The conic and the wall of the pair.
+fn pair<'s, T: Decide>(
+    span: &Span<'s, T>,
+    wall: &Surface<T>,
+) -> Result<(&'s dyn Conic<T>, Frame<T>, SectionAxes<T>), PoseRefusal> {
+    match (span.carrier().conic(), wall) {
+        (Some(conic), &Surface::EllipticCylinder { frame, section }) => Ok((conic, frame, section)),
+        _ => Err(PoseRefusal::Fault(
+            "a conic's lane against an elliptic wall was handed another pair of kinds",
+        )),
+    }
+}
+
+/// **A round span against an elliptic wall** ([`super::pose()`]): lying on it
+/// ([`rides`]), or clear of it, or refused ([`clear`]).
+pub(super) fn read<T: ScalarLanes>(
+    span: &Span<'_, T>,
+    wall: &Surface<T>,
+    band: Band,
+) -> Result<Pose<T>, Refused<T>> {
+    if let Some(margin) = rides(span, wall, band)? {
+        return Ok(Pose::Lies(margin));
+    }
+    clear(span, pair(span, wall)?, band)
 }
 
 /// **Whether a round span is clear of an elliptic wall**: [`Pose::Apart`]
@@ -126,17 +185,16 @@ impl<T: Decide> Form<T> {
 /// - otherwise a point whose distance is undecided, in the band's gap:
 ///   [`PoseRung::Extreme`];
 /// - neither found: the route again.
-pub(super) fn clear<T: Decide>(
+fn clear<T: Decide>(
     span: &Span<'_, T>,
-    conic: &dyn Conic<T>,
-    (frame, section): (&Frame<T>, SectionAxes<T>),
+    (conic, frame, section): (&dyn Conic<T>, Frame<T>, SectionAxes<T>),
     band: Band,
 ) -> Result<Pose<T>, Refused<T>> {
     const WHY: &str = "a piece not shown clear is halved, and one never shown clear refuses";
     let test = |margin: T| -> OneSided {
         one_sided(EdgeFacePose::Clearance, Margin::of(margin), band, WHY)
     };
-    let form = Form::of(conic, frame, section);
+    let form = Form::of(conic, &frame, section);
     let most = Allowed::fixed(CLEAR_BUDGET).limit();
     let mut read = 0;
     let mut level = vec![super::ascending(span.params())];

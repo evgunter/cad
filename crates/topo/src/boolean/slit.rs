@@ -2174,7 +2174,7 @@ pub(super) enum Placed {
 /// **Where edge carrier `carrier`, over `(t0, t1)`, lies against face
 /// `f`'s surface** ([`Placed`]): on it, off it along every piece, or
 /// unread. A line, a circle or an ellipse against a plane, a sphere, a
-/// cylinder, a cone or a torus, and a line against an elliptic cylinder, is
+/// cylinder of either section, a cone or a torus is
 /// read by the curve × face pose ([`geom_brep::curve_face::pose()`], the one reading of whether a span
 /// lies on a surface): `Lies` is on; `Apart`, `Tangent`, `Through` and
 /// `Isolated` are off; a rung read in band escalates as the coincidence;
@@ -2248,6 +2248,13 @@ fn conic_or_line_on<T: crate::props::AtRestPolicy>(
         | (geom::Curve3::Circle(..) | geom::Curve3::Ellipse(..), geom::Surface::Torus { .. }) => {
             carrier_pose(carrier, (t0, t1), surface, Coincide::EdgeOnCurvedFace, band)
         }
+        // The roots of a conic that meets this wall are not built, and are not
+        // what is asked: the conic lies along no piece of it where a point of
+        // it is off.
+        (
+            geom::Curve3::Circle(..) | geom::Curve3::Ellipse(..),
+            geom::Surface::EllipticCylinder { .. },
+        ) => conic_on_elliptic(carrier, (t0, t1), surface, band),
         (
             &geom::Curve3::Spiric { offset, .. },
             geom::Surface::Sphere { .. }
@@ -2275,8 +2282,7 @@ fn conic_or_line_on<T: crate::props::AtRestPolicy>(
         _ => Ok(match surface.spline_chart() {
             Some(chart) if chart_crosses(carrier, (t0, t1), chart, band) => Placed::Off,
             Some(_) => Placed::Unread(EdgeInFaceGap::SplineFace),
-            // A spindle sheet, a spheroid, or a conic on an elliptic
-            // cylinder, which no arm above reads.
+            // A spindle sheet or a spheroid, which no arm above reads.
             None => Placed::Unread(EdgeInFaceGap::CarrierUnread),
         }),
     }
@@ -2326,24 +2332,60 @@ fn carrier_pose<T: geom_brep::ScalarLanes>(
 ) -> Result<Placed, BooleanError> {
     use geom_brep::curve_face::{Pose, PoseRefusal};
     let span = geom_brep::curve_pair::Span::new(carrier, (t0, t1));
-    let escalated = |margin: geom_brep::curve_face::PoseMargin| {
-        BooleanError::coincidence(coincide, DeclarationRead::Moot, margin.reading())
-    };
     match geom_brep::curve_face::pose(&span, surface, band).map_err(|u| u.why) {
         Ok(Pose::Lies(margin)) => Ok(Placed::On(margin)),
         Ok(Pose::Apart | Pose::Tangent(_) | Pose::Isolated(_) | Pose::Through(_)) => {
             Ok(Placed::Off)
         }
-        Err(PoseRefusal::InBand { diag, .. }) => Err(escalated(diag)),
         Err(PoseRefusal::Meter { rung, .. }) => {
             Ok(off_by_a_point(carrier, (t0, t1), surface, rung, band))
         }
-        // The within-band reader's kernel limit: nothing decided whether
-        // the carrier lies on the surface.
-        Err(PoseRefusal::Unbuilt(_) | PoseRefusal::KernelLimit(_)) => {
+        Err(refused) => unposed(refused, coincide),
+    }
+}
+
+/// **A pose's refusal as [`Placed`]**: a rung in band escalates as `coincide`;
+/// an arm not built, a meter, and the within-band reader's kernel limit, where
+/// nothing decided whether the carrier lies on the surface, are unread.
+///
+/// # Errors
+///
+/// As [`carrier_pose`].
+fn unposed(
+    refused: geom_brep::curve_face::PoseRefusal,
+    coincide: Coincide,
+) -> Result<Placed, BooleanError> {
+    use geom_brep::curve_face::PoseRefusal;
+    match refused {
+        PoseRefusal::InBand { diag, .. } => Err(BooleanError::coincidence(
+            coincide,
+            DeclarationRead::Moot,
+            diag.reading(),
+        )),
+        PoseRefusal::Unbuilt(_) | PoseRefusal::KernelLimit(_) | PoseRefusal::Meter { .. } => {
             Ok(Placed::Unread(EdgeInFaceGap::CarrierUnread))
         }
-        Err(PoseRefusal::Fault(what)) => Err(BooleanError::ClassificationInvariant { what }),
+        PoseRefusal::Fault(what) => Err(BooleanError::ClassificationInvariant { what }),
+    }
+}
+
+/// **A circle or an ellipse against an elliptic cylinder's wall**: on it, or
+/// off it, by [`geom_brep::curve_face::conic_elliptic::rides`].
+///
+/// # Errors
+///
+/// [`carrier_pose`]'s.
+fn conic_on_elliptic<T: geom_brep::ScalarLanes>(
+    carrier: &geom::Curve3<T>,
+    params: (T, T),
+    wall: &geom::Surface<T>,
+    band: Band,
+) -> Result<Placed, BooleanError> {
+    let span = geom_brep::curve_pair::Span::new(carrier, params);
+    match geom_brep::curve_face::conic_elliptic::rides(&span, wall, band) {
+        Ok(Some(margin)) => Ok(Placed::On(margin)),
+        Ok(None) => Ok(Placed::Off),
+        Err(refused) => unposed(refused, Coincide::EdgeOnCurvedFace),
     }
 }
 
