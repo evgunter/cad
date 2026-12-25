@@ -37,8 +37,8 @@
 //! [`Tangency::pairing`]: aligned normals mean one material
 //! side and the legal π seam; opposed normals mean the wedge is one of
 //! the two ends. Which end is a SECOND-order fact, and
-//! [`material_kappa_rel`] is the discriminant — the jet's κ_rel signed
-//! into the plus face's outward frame. The whole-edge fold
+//! [`crate::TangentJet::material_bend`] is the discriminant — the jet's
+//! κ_rel signed into the plus face's outward frame. The whole-edge fold
 //! ([`crate::edge_wedge_over`]) composes them over an edge's stations
 //! into the table's one enum, [`crate::WedgeVerdict`], and its readers
 //! decide legality from that verdict.
@@ -1720,12 +1720,10 @@ pub fn folded_lever<T: Real>(
 /// ([`crate::edge_wedge_over`], which tier 3's check 4 and the boolean's
 /// shared-rim routing read) read their stations through the one
 /// [`second_order_walk`]. `Intersection`-tangency certification folds
-/// this reading into a walk of its own. One
-/// hand-rolled sibling remains, issue 1439's work:
-/// `topo::boolean::contact_verify`'s, which meters
-/// `Margin::sagitta(|κ_rel| − drift, arm)` under its own predicate
-/// (`topo::ContactVerifyRead::SecondOrder`). A new site spelling its own is a
-/// silent non-comparability.
+/// this reading into a walk of its own, and `topo`'s contact table
+/// decides the jet's same separation
+/// ([`crate::TangentJet::separation_past`]) under its own name. A new
+/// site spelling its own is a silent non-comparability.
 ///
 /// The [`SecondOrder`] return carries the jet and the arm beside the
 /// verdict, because the two callers that fold this into a longer walk
@@ -1757,13 +1755,8 @@ fn second_order_verdict<T: Decide>(
     arm: ReachBounds<'_, T>,
     band: Band,
 ) -> Result<Decided, Indeterminate> {
-    decide_at_reach(
-        TANGENT_SECOND_ORDER_ROWS,
-        Levered::second(jet.kappa_rel.abs()),
-        arm,
-        band,
-    )
-    .map_err(Escalation::erased)
+    decide_at_reach(TANGENT_SECOND_ORDER_ROWS, jet.separation(), arm, band)
+        .map_err(Escalation::erased)
 }
 
 /// **The edge-level stations**: the certification schedule's interior
@@ -1930,7 +1923,7 @@ pub(crate) fn tube_separation<T: Decide>(
 ) -> Result<Decided, Indeterminate> {
     decide_at_reach(
         TANGENT_TUBE_MARGIN_ROWS,
-        Levered::second(kappa_min - drift),
+        crate::tangent::less_drift(kappa_min, drift),
         arm,
         band,
     )
@@ -3150,38 +3143,9 @@ fn pairing_at_wedge<T: Decide>(
     }
 }
 
-/// **The cusp/slit discriminant**: the jet's relative transverse
-/// curvature ([`crate::TangentJet::kappa_rel`]) signed into the PLUS
-/// face's OUTWARD frame.
-///
-/// `kappa_rel` is `κ₊ − κ₋`, both measured against the plus surface's
-/// implicit gradient `n̂`. Two sign steps carry it into the material
-/// frame, and both are exact negations, so the magnitude — and with
-/// it the jet-determinacy verdict — is untouched:
-///
-/// 1. **The implicit convention.** Expanding `F = 0` in the frame
-///    `(d̂, n̂)` gives `|∇F|·t + ½u²·d̂ᵀ∇²F d̂ = 0`, so a surface's HEIGHT
-///    coefficient over its tangent plane along `+n̂` is `−κ`: a
-///    positive jet curvature is a surface bending away from `n̂`.
-/// 2. **The material side.** The plus face's outward normal is `n̂`
-///    where the face's `Face::sense` bit is set and `−n̂` where it is
-///    not, so measuring the heights along it flips them again on a
-///    reversed face. `sense_plus` is that BIT, not a sign to multiply
-///    by — [`crate::enters::OutwardNormal::from_chart`]'s doc for why. Selecting the
-///    negation is EXACT where multiplying by a `±1` is not: `-x` flips
-///    the sign of every value including a signed zero and a `NaN`, and
-///    at `Interval` it is the exact reflection where a `[-1, -1]`
-///    product pads by an ulp at tiny magnitudes. The magnitude, and
-///    with it the jet-determinacy verdict, is untouched either way.
-///
-/// The result is `h₊ − h₋`, the two surfaces' height coefficients over
-/// their shared tangent plane along the plus face's OUTWARD normal.
-/// Positive ⇒ the plus sheet sits above the minus sheet on the side
-/// its own material is NOT, so the material is the vanishing crescent
-/// between them ([`WedgeEnd::Cusp`]); negative ⇒ that crescent is
-/// the void and the material is everything else
-/// ([`WedgeEnd::Slit`]).
-pub fn material_kappa_rel<T: Real>(kappa_rel: T, sense_plus: crate::FaceSense) -> T {
+/// `kappa_rel` signed into the plus face's outward frame, by the two sign
+/// steps of [`crate::TangentJet::material_bend`].
+pub(crate) fn material_kappa_rel<T: Real>(kappa_rel: T, sense_plus: crate::FaceSense) -> T {
     (!sense_plus).signed(kappa_rel)
 }
 
@@ -6007,6 +5971,39 @@ mod bend_rows {
             "aligned, the seam: {:?}",
             read(crate::FaceSense::ALONG)
         );
+    }
+
+    /// **A drift between samples only takes from the separation**: a jet's
+    /// separation less a drift short of `|κ_rel|`, equal to it and past it
+    /// reads positive, zero and negative, by the tangency table's reading
+    /// ([`crate::TangentJet::separation_past`]) and by the certificate's
+    /// tube at that one sample, on one margin; with no drift it is the
+    /// sample's own ([`crate::TangentJet::separation`]). `κ_rel` is
+    /// negative, so the magnitude is what is read.
+    #[test]
+    fn a_drift_only_takes_from_the_separation() {
+        let jet = crate::TangentJet {
+            sin_theta: 0.0,
+            kappa_rel: -2.0,
+        };
+        let arm = fixture_lever(1.0);
+        let at_one_sample = |drift: f64| {
+            let table = jet
+                .separation_past(drift)
+                .decide(WedgeRead::TubeMargin, arm, band())
+                .unwrap();
+            let tube = tube_separation(2.0, drift, crate::ReachBounds::exact(arm), band()).unwrap();
+            assert_eq!(table, tube, "drift {drift}: the table's, then the tube's");
+            table
+        };
+        assert_eq!(at_one_sample(1.0).sign, Sign::Positive, "short of |κ_rel|");
+        assert_eq!(at_one_sample(2.0).sign, Sign::Zero, "equal to it");
+        assert_eq!(at_one_sample(3.0).sign, Sign::Negative, "past it");
+        let own = jet
+            .separation()
+            .decide(WedgeRead::TubeMargin, arm, band())
+            .unwrap();
+        assert_eq!(own, at_one_sample(0.0), "no drift");
     }
 
     /// **A bend in band at a station is an undecided bend, not an
