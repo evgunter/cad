@@ -3218,3 +3218,27 @@ PR 10972's own runs are all green at its frozen head, so only its review is out.
   sentence it replaces came from Ev's words. The next units need not wait: what
   is handed down stays as it is.
 - Main's fast sets with both merges in are running here.
+
+### 2026-12-25 05:04Z: the shared cap is asked on PR 11000; the ruling sweep keeps one mark; the wall island's test was wrong (SCALAR orchestrator)
+
+- **`[ev]` PR 11000**: each question keeps its own cap, its parts share it, two
+  questions share none, and how long an operation may take is the caller's to
+  end. The second round changed the words and not the state: a question is a
+  *search*, since "asked once and answered by one verdict" fitted a whole shell
+  too, and questions nest. The body shows PR 7101, where Ev took a limit on the
+  total one level down, as the precedent that points the other way. What the
+  round gives the units is on the reached-cap row.
+- **The ruling sweep** (`scalar/the-ruling-sweep-runs-on-the-value-channel`):
+  the sweep and its cut ends move to the value channel, and the witness is read
+  again at `T` under one owed mark. I had suggested placing it on the operand's
+  base body. That fails: a merged or cut operand is a clone with no base body
+  beside it. The step that is left gets a P1 row on that branch.
+- **The wall island's turn** (P1, `scalar/a-wall-islands-turn-at-one-draw`): the
+  reader is right. The test moved a polygon of 24 chords and not the loop that
+  it stands for, so its movement could cross the seam where the loop's does not.
+  The tests are mended and the reader stays.
+- **PR 10877's last report**: 819 of 820 slow rows, the one red main's own
+  (`two_copies_on_one_axis_glue_their_walls_on_one_axis`). One of `sweep`'s rows
+  took 4,132 s there against 320 s recorded; it is timed on main here next.
+- **PR 10920** at `5e4f18590e8`, with main in: gates and the workspace clippy
+  pass, and `topo`'s fast set is running at its lane.
