@@ -897,6 +897,7 @@ impl<T: Decide> TrimChart<T> {
     /// where a sheet's apex has no bracket its latitude is under a half turn.
     fn revolved(surface: &Surface<T>, band: Band) -> Option<Self> {
         let round = surface.angle_periods()?.0?.length();
+        let turn: f64 = geom_core::period::Period::angle().length();
         let along = match surface {
             Surface::Cylinder { .. } | Surface::Cone { .. } => f64::INFINITY,
             Surface::Sphere { .. } => core::f64::consts::FRAC_PI_2,
@@ -913,7 +914,7 @@ impl<T: Decide> TrimChart<T> {
         Some(Self {
             periods: [Some(round), None],
             domain: Rect {
-                u: (0.0, core::f64::consts::TAU),
+                u: (0.0, turn),
                 v: (-along, along),
             },
             start: [T::zero(); 2],

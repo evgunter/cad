@@ -14,7 +14,8 @@ test_utils::gated_to![
     "crates/topo/src/spline_trim.rs",
     "crates/topo/src/spline_trim/",
     "crates/topo/src/props.rs",
-    "crates/geom-brep/src/props.rs",
+    "crates/geom-brep/src/props/",
+    "crates/sweep/tests/revolve_common/",
 ];
 
 use crate::revolve_common::{football, validated};

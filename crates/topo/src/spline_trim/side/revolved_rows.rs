@@ -340,7 +340,7 @@ fn a_cut_too_fine_to_count_gives_the_point_up() {
 /// not have.
 #[test]
 fn a_drums_wall_is_read_at_both_scalars() {
-    fn wall<T: geom_core::Decide + crate::props::AtRestPolicy>() {
+    fn wall<T: geom_core::Decide + crate::props::AtRestPolicy>(at: &str) {
         let tol = Tol::witness();
         let body = crate::test_support_fixtures::seamed_drum::<T>(1.5, 1.0, tol);
         let mut walls = 0;
@@ -355,13 +355,12 @@ fn a_drums_wall_is_read_at_both_scalars() {
                 Sign::Negative
             };
             let side = chart_side(&body, face, Band::linear(tol).unwrap());
-            let at = core::any::type_name::<T>();
             assert!(side.as_ref().is_ok_and(|&s| s == bit), "{at}: {side:?}");
         }
         assert_eq!(walls, 1, "the drum's one wall");
     }
-    wall::<f64>();
-    wall::<geom_core::Interval>();
+    wall::<f64>("f64");
+    wall::<geom_core::Interval>("Interval");
 }
 
 // ---- Loops that pass both poles ----
@@ -443,7 +442,7 @@ fn holed_lune(on: &Surface<f64>, size: [f64; 2], alike: bool) -> Body<f64> {
         sense,
     };
     let key = body.set_face_surface(seed.face, surface).unwrap();
-    let shared = || FaceSurface::Shared { key, sense };
+    let on_it = || FaceSurface::Shared { key, sense };
     let lone = MevSite::Lone {
         r#loop: seed.r#loop,
     };
@@ -454,7 +453,7 @@ fn holed_lune(on: &Surface<f64>, size: [f64; 2], alike: bool) -> Body<f64> {
         he2: down.he_plus,
     };
     let up = meridian(on, key, 2.0, (-pole, pole));
-    body.mef(ends, up, shared(), tol).unwrap();
+    body.mef(ends, up, on_it(), tol).unwrap();
     // The hole's corners as its loop passes them, the face on its left.
     let round = size[0] / on.eval(0.0, 0.1).x;
     let (u, v) = ((1.0, 1.0 + round), (0.1, 0.1 + size[1]));
@@ -493,7 +492,7 @@ fn holed_lune(on: &Surface<f64>, size: [f64; 2], alike: bool) -> Body<f64> {
         he2: run[0].he_plus,
     };
     let last = side(corners[3], corners[0]);
-    body.mef(ends, last, shared(), tol).unwrap();
+    body.mef(ends, last, on_it(), tol).unwrap();
     crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
     body
 }
@@ -625,12 +624,12 @@ fn horn_between(rims: [f64; 2]) -> Body<f64> {
         sense,
     };
     let key = body.set_face_surface(seed.face, surface).unwrap();
-    let shared = || FaceSurface::Shared { key, sense };
+    let on_it = || FaceSurface::Shared { key, sense };
     let round = |rim| parallel(&on, key, rim, (0.0, core::f64::consts::TAU));
     let site = MefSite::Lone {
         r#loop: seed.r#loop,
     };
-    let first = body.mef(site, round(rims[0]), shared(), tol).unwrap();
+    let first = body.mef(site, round(rims[0]), on_it(), tol).unwrap();
     let site = MevSite::Fan {
         he1: first.he_minus,
         he2: first.he_minus,
@@ -641,7 +640,7 @@ fn horn_between(rims: [f64; 2]) -> Body<f64> {
         he1: down.he_minus,
         he2: down.he_minus,
     };
-    body.mef(site, round(rims[1]), shared(), tol).unwrap();
+    body.mef(site, round(rims[1]), on_it(), tol).unwrap();
     crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
     body
 }
@@ -743,7 +742,7 @@ fn lune_less_a_petal(on: &Surface<f64>) -> Body<f64> {
         sense,
     };
     let key = body.set_face_surface(seed.face, surface).unwrap();
-    let shared = || FaceSurface::Shared { key, sense };
+    let on_it = || FaceSurface::Shared { key, sense };
     let lone = MevSite::Lone {
         r#loop: seed.r#loop,
     };
@@ -754,7 +753,7 @@ fn lune_less_a_petal(on: &Surface<f64>) -> Body<f64> {
         he2: down.he_plus,
     };
     let up = meridian(on, key, 2.0, (-pole, pole));
-    body.mef(ends, up, shared(), tol).unwrap();
+    body.mef(ends, up, on_it(), tol).unwrap();
     let fan = |he| MevSite::Fan { he1: he, he2: he };
     let foot = 0.4 * pole;
     let side = meridian(on, key, 0.8, (pole, foot));
@@ -768,7 +767,7 @@ fn lune_less_a_petal(on: &Surface<f64>) -> Body<f64> {
         he2: side.he_plus,
     };
     let back = meridian(on, key, 1.2, (foot, pole));
-    body.mef(ends, back, shared(), tol).unwrap();
+    body.mef(ends, back, on_it(), tol).unwrap();
     crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
     body
 }
