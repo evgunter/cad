@@ -1635,6 +1635,12 @@ impl Chord {
         })
     }
 
+    /// Whether the chord is the line `v = v₀` itself: both its ends exactly
+    /// there. An end off it by any rounding is another chord.
+    fn stands_on(&self, v0: f64) -> bool {
+        self.a.1 == v0 && self.b.1 == v0
+    }
+
     fn ell(&self, u: Interval) -> Interval {
         pt(self.a.1) + (u - pt(self.a.0)) * self.slope
     }
@@ -2103,6 +2109,12 @@ fn chord_polygon_flux(
         let Some(chord) = Chord::of(c) else {
             continue;
         };
+        // Its columns run from `v₀` to `v₀`, so it bounds nothing: what its
+        // image does off that line is the envelope's and the vertices' to
+        // pay ([`Polygon`]).
+        if chord.stands_on(vbreaks[0]) {
+            continue;
+        }
         let Some(cut) = chord.cuts(&ubreaks, &vbreaks, pieces(c), rule.crossing_cut()) else {
             return refused;
         };
@@ -3850,6 +3862,8 @@ fn climb_area(
 
 #[cfg(test)]
 mod corner_rows;
+#[cfg(test)]
+mod iso_rows;
 #[cfg(test)]
 mod lune_winding_fuzz;
 
