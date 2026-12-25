@@ -1411,3 +1411,91 @@ fn a_disc_sunk_in_a_chamfered_top_is_loud_today() {
         assert_eq!(carried(label, &doc), None, "{label}");
     }
 }
+
+// ---- Review probes of PR 11067 ----
+
+fn r11067_say(label: &str, doc: &ProfileDoc) {
+    println!("== {label}");
+    let kind = |e: &topo::ValidationError| {
+        let s = format!("{e:?}");
+        let n = if s.starts_with("UnrecordedContact") { 90 } else { 60 };
+        s.chars().take(n).collect::<String>()
+    };
+    for f in findings(doc) {
+        println!(
+            "  INTERFERENCE loud {} quietable {} overlap {}",
+            f.is_loud(),
+            f.quieting.is_some(),
+            format!("{:?}", f.overlap).chars().take(40).collect::<String>()
+        );
+        for e in &f.evidence {
+            println!("     evidence {}", kind(e));
+        }
+    }
+    for f in &report(doc).findings {
+        match &f.evidence {
+            editor_core::CheckEvidence::UnprovenCoincidence { row, .. } => {
+                println!("  CONTACT {:?} {:?} quiet {:?}", row.site, row.relation, f.quiet);
+            }
+            other => println!(
+                "  other {}",
+                format!("{other:?}").chars().take(160).collect::<String>()
+            ),
+        }
+    }
+}
+
+/// A plate with a bore and a headed pin whose shank is `shank` thick.
+fn r11067_headed(shank: f64, round: bool) -> ProfileDoc {
+    let doc = ProfileDoc::empty_derived("r11067-headed", Tol::witness());
+    let square = |h: f64| crate::fixture::desc(vec![vec![(-h, -h), (h, -h), (h, h), (-h, h)]]).loops;
+    let (doc, plate) = prism(doc, vec![outline(1.0), circle(0.0, 0.0, 0.5)], 1.0);
+    let (doc, stem) = prism(doc, vec![circle(0.0, 0.0, shank)], 1.5);
+    let head = if round { vec![circle(0.0, 0.0, 0.8)] } else { square(0.8) };
+    let (doc, head) = prism(doc, head, 0.2);
+    let (doc, head) = slid(doc, stem, head, [0.0, 0.0, 1.5]);
+    let (doc, pin) = insert(
+        doc,
+        Node::Union {
+            members: Bodies::spelled(vec![stem.into(), head.into()]),
+        },
+    );
+    let (doc, _) = place(doc, plate);
+    in_world(doc, pin, &Frame::translation([0.0, 0.0, -0.5])).0
+}
+
+/// A plate and a table whose feet are a sunk square and `foot`.
+fn r11067_table(foot: Vec<LoopProgram<Formula>>, sunk: f64) -> ProfileDoc {
+    let doc = ProfileDoc::empty_derived("r11067-table", Tol::witness());
+    let square = |c: f64, h: f64| {
+        crate::fixture::desc(vec![vec![(c - h, -h), (c + h, -h), (c + h, h), (c - h, h)]]).loops
+    };
+    let (doc, plate) = prism(doc, vec![outline(1.0)], 1.0);
+    let (doc, top) = prism(doc, vec![outline(0.9)], 0.2);
+    let (doc, left) = prism(doc, square(-0.6, 0.2), 0.5 + sunk);
+    let (doc, right) = prism(doc, foot, 0.5);
+    let (doc, left) = slid(doc, top, left, [0.0, 0.0, -0.5 - sunk]);
+    let (doc, right) = slid(doc, top, right, [0.0, 0.0, -0.5]);
+    let (doc, table) = insert(
+        doc,
+        Node::Union {
+            members: Bodies::spelled(vec![top.into(), left.into(), right.into()]),
+        },
+    );
+    let (doc, _) = place(doc, plate);
+    in_world(doc, table, &Frame::translation([0.0, 0.0, 1.5])).0
+}
+
+#[test]
+#[ignore = "review probe"]
+fn r11067_document_shapes() {
+    r11067_say("headed press, round head", &r11067_headed(0.505, true));
+    r11067_say("headed press, square head", &r11067_headed(0.505, false));
+    r11067_say("headed clear pin, round head", &r11067_headed(0.45, true));
+    r11067_say("headed clear pin, square head", &r11067_headed(0.45, false));
+    for sunk in [0.1, -0.1] {
+        r11067_say(&format!("table, round foot, sunk {sunk}"), &r11067_table(vec![circle(0.6, 0.0, 0.2)], sunk));
+        let square = crate::fixture::desc(vec![vec![(0.4, -0.2), (0.8, -0.2), (0.8, 0.2), (0.4, 0.2)]]).loops;
+        r11067_say(&format!("table, square foot, sunk {sunk}"), &r11067_table(square, sunk));
+    }
+}

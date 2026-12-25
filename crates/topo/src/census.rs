@@ -16174,6 +16174,9 @@ pub fn record_at_rest<T: geom_brep::ScalarLanes>(
     group: &dyn Fn(crate::SolidKey) -> Option<u32>,
     band: Band,
 ) -> RecordedAtRest {
+    if probe() == 100 {
+        return probe_old_record_at_rest(body, contacts, census, group);
+    }
     let groups = |x: crate::SolidKey, y: crate::SolidKey| -> Option<GroupPair> {
         let (gx, gy) = (group(x)?, group(y)?);
         (gx != gy).then_some((gx.min(gy), gx.max(gy)))
@@ -16192,6 +16195,9 @@ pub fn record_at_rest<T: geom_brep::ScalarLanes>(
         let read = minted.len();
         let held = cite_minted(contacts, &minted);
         let mut findings = census(&held);
+        if probe() == 9 {
+            crossing.clear();
+        }
         let mut found: std::collections::BTreeMap<GroupPair, Vec<ValidationError>> =
             std::collections::BTreeMap::new();
         for finding in &findings {
@@ -16215,14 +16221,20 @@ pub fn record_at_rest<T: geom_brep::ScalarLanes>(
         // the same reading as one found beside it.
         let stands = |pair: &GroupPair, touch| {
             if overlaps.contains_key(pair) {
+                if probe() == 1 {
+                    return true;
+                }
+                if probe() == 2 {
+                    return false;
+                }
                 reader
                     .get_or_init(|| RestReader::of(body, &held, &findings, &crossing, band))
                     .rests(touch)
             } else {
-                !uncleared.contains(pair)
+                probe() == 6 || !uncleared.contains(pair)
             }
         };
-        minted.retain(|(pair, _, contact)| stands(pair, *contact));
+        minted.retain(|(pair, _, contact)| probe() == 7 || stands(pair, *contact));
         let kept = minted.len();
         if pass <= MINTING_PASSES {
             let taken: Vec<bool> = findings
@@ -16232,7 +16244,7 @@ pub fn record_at_rest<T: geom_brep::ScalarLanes>(
                         return false;
                     };
                     let (pair, _, contact) = &touch;
-                    let new = minted.iter().all(|(_, _, held)| held != contact);
+                    let new = probe() == 5 || minted.iter().all(|(_, _, held)| held != contact);
                     let taken = new && stands(pair, *contact);
                     if taken {
                         minted.push(touch);
@@ -16252,7 +16264,7 @@ pub fn record_at_rest<T: geom_brep::ScalarLanes>(
                 let said = findings
                     .iter()
                     .any(|f| pair_of(census_interference_solids(body, f)) == Some(pair));
-                if !said {
+                if !said && probe() != 3 {
                     findings.extend(decided);
                 }
             }
@@ -16313,14 +16325,76 @@ impl<'a, T: geom_brep::ScalarLanes> RestReader<'a, T> {
             VertexEdge(v, e) => TouchSite::VertexOnEdge(v, e),
             VertexFace(v, f) => TouchSite::VertexOnFace(v, f),
             EdgeFace(e, f) => TouchSite::EdgeInFace(e, f),
-            EdgeEdge(a, b) if self.crossing.contains(&ordered(a, b)) => TouchSite::EdgeCross(a, b),
+            EdgeEdge(a, b) if probe() != 8 && self.crossing.contains(&ordered(a, b)) => TouchSite::EdgeCross(a, b),
             EdgeEdge(a, b) => TouchSite::EdgeEdge(a, b),
-            FaceFace(..) => return true,
+            FaceFace(..) => return probe() != 4,
         };
         read_touch(
             self.body, &self.geo, &self.ties, &self.read, site, self.band,
         )
         .is_none()
+    }
+}
+
+/// REVIEW PROBE: which loop runs, and which planted fault. 100 is the merge
+/// base's loop.
+#[doc(hidden)]
+pub static PROBE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(u32::MAX);
+
+fn probe() -> u32 {
+    use std::sync::atomic::Ordering::Relaxed;
+    if PROBE.load(Relaxed) == u32::MAX {
+        let v = std::env::var("CAD_PROBE").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
+        PROBE.store(v, Relaxed);
+    }
+    PROBE.load(Relaxed)
+}
+
+/// The merge base's loop, verbatim.
+fn probe_old_record_at_rest<T: Real>(
+    body: &Body<T>,
+    contacts: &ContactRecords,
+    mut census: impl FnMut(&ContactRecords) -> Vec<ValidationError>,
+    group: &dyn Fn(crate::SolidKey) -> Option<u32>,
+) -> RecordedAtRest {
+    let groups = |x: crate::SolidKey, y: crate::SolidKey| -> Option<GroupPair> {
+        let (gx, gy) = (group(x)?, group(y)?);
+        (gx != gy).then_some((gx.min(gy), gx.max(gy)))
+    };
+    let mut minted: Vec<(GroupPair, crate::OwnRow, crate::Contact)> = Vec::new();
+    let mut overlapping: std::collections::BTreeSet<GroupPair> = std::collections::BTreeSet::new();
+    let mut pass = 0;
+    loop {
+        pass += 1;
+        let read = minted.len();
+        let mut findings = census(&cite_minted(contacts, &minted));
+        overlapping.extend(
+            findings
+                .iter()
+                .filter_map(|f| census_uncleared_solids(body, f))
+                .filter_map(|(x, y)| groups(x, y)),
+        );
+        minted.retain(|(pair, ..)| !overlapping.contains(pair));
+        let held = minted.len();
+        if pass <= MINTING_PASSES {
+            findings.retain(|finding| {
+                let touch = recordable(body, finding, &groups)
+                    .filter(|(pair, ..)| !overlapping.contains(pair));
+                let kept = touch.is_none();
+                minted.extend(touch);
+                kept
+            });
+        }
+        // The passes end: past the last that mints, each one that another
+        // follows dropped a touch.
+        let (dropped, recorded) = (held < read, held < minted.len());
+        if !dropped && !recorded {
+            return RecordedAtRest {
+                records: cite_minted(&ContactRecords::default(), &minted),
+                rows: minted.into_iter().map(|(_, row, _)| row).collect(),
+                findings,
+            };
+        }
     }
 }
 
