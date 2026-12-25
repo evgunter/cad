@@ -29,7 +29,7 @@ by up to the ratio of `L` to `1/|∇F|`.
 **What it costs.** A refusal, never a wrong answer. Of 202 poses whose corner
 that survey left unread at ε 1e-9, this was the only reading that refused in
 53, and one among several in 20. Corners between an ellipse and a conic were
-unread in one pose of eight, and between two circles or a circle and a line in
+unread in one pose of nine, and between two circles or a circle and a line in
 one of thirty.
 
 **A fix** is the bound above, read at the stretch's own fall, or the gradient at

@@ -107,7 +107,6 @@ impl<const N: usize> Pairs<N> {
             let across = a.min(b) == 1 && a.max(b) == 3;
             let cut = a == 0 || b == 0 || across;
             Some(match self.0[r][s] {
-                Leave::Along if across => return None,
                 Leave::Beside(way) if across && by(way) == a.cmp(&b) => return None,
                 _ if cut => a.cmp(&b),
                 Leave::Beside(way) => by(way),
@@ -374,10 +373,9 @@ mod tests {
         assert_eq!(said(NonzeroSign::Positive), None);
     }
 
-    /// **Pairs that no four rays could have refuse**: one ray just past the
-    /// first and one just short of it, which run together, or of which the
-    /// first of the two is said to be the earlier. Red where the cut at the
-    /// first ray hides it.
+    /// **Pairs that no rays could have refuse**: one ray just past the first
+    /// and one just short of it, of which the one past is said to be the
+    /// earlier. Red where the cut at the first ray hides it.
     #[test]
     fn pairs_that_contradict_each_other_are_no_order() {
         let (on, back) = (NonzeroSign::Positive, NonzeroSign::Negative);
@@ -392,6 +390,5 @@ mod tests {
         assert_eq!(said(Leave::Beside(back)), Some(false), "either side of it");
         assert_eq!(said(Leave::Beside(on)), None);
         assert_eq!(said(Leave::Round(None)), Some(false));
-        assert_ne!(said(Leave::Along), Some(true));
     }
 }
