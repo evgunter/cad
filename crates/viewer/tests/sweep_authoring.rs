@@ -571,6 +571,7 @@ fn bent_by_one_press(
     let sweep = swept(&mut session, profile, path);
     let commit = bend_offered(&mut session, sweep)?;
     press(&mut session, commit.op);
+    common::assert_tried_before(&session, &commit.label);
     let left = session.evaluation().expect("landed").node_error(sweep);
     let left = left.map(|error| match &error.kind {
         NodeErrorKind::PathSweep(PathSweepRefusal::Corner { after, .. }) => after + 1,
@@ -756,6 +757,7 @@ fn a_bend_offered_at_a_corner_keeps_the_arcs_side_and_turn() {
             commit.hover
         );
         press(&mut session, commit.op);
+        common::assert_tried_before(&session, label);
         let run = session.evaluation().expect("landed");
         assert!(run.value(sweep).is_some(), "{:?}", run.node_error(sweep));
         let [(r, turn)] = arcs(&session, path)[..] else {

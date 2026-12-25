@@ -3500,6 +3500,9 @@ failure-output = "immediate-final"
 #   0.266 s  sweep::all split_section_rings::a_split_through_a_ringed_cap_chords_it_beside_its_hole
 #   0.256 s  sweep::all a_lofts_chart_ends_read_as_placed::a_split_rims_cut_is_never_read_as_a_chart_end
 #   0.253 s  sweep::all band_ruled_cap_ring::a_one_edge_bore_inside_the_sliver_goes_with_it_at_any_seam_azimuth
+#   1.7 s  editor-core::all flag_and_pivot_mates::a_flag_and_a_pivot_mate_carry_a_turning_targets_tangent
+#   0.45 s  editor-core::all flag_and_pivot_mates::a_flag_and_a_pivot_mate_enclose_each_member_of_a_box
+#   0.32 s  editor-core::all flag_and_pivot_mates::each_role_is_saved_and_loaded
 #   0.251 s  geom-brep::all pcurve_conic::cylinder_chart_pcurve_fits_and_replays_deterministically
 #   0.269 s  topo sphere_region::tests::a_faces_answer_depends_on_no_chart_frame
 #   0.297 s  topo sphere_region::tests::faces_of_circle_and_spline_arcs_read_no_wrong_side
@@ -4304,6 +4307,9 @@ not (
   (binary_id(sweep::all) & test(=band_planar_consume::a_tilted_bore_leaving_the_chamfers_prism_refuses)) |
   (binary_id(sweep::all) & test(=band_ruled_cap_ring::a_bore_on_the_arc_just_past_a_foot_carves_at_the_closed_form)) |
   (binary_id(sweep::all) & test(=band_ruled_cap_ring::a_one_edge_bore_inside_the_sliver_goes_with_it_at_any_seam_azimuth)) |
+  (binary_id(editor-core::all) & test(=flag_and_pivot_mates::a_flag_and_a_pivot_mate_carry_a_turning_targets_tangent)) |
+  (binary_id(editor-core::all) & test(=flag_and_pivot_mates::a_flag_and_a_pivot_mate_enclose_each_member_of_a_box)) |
+  (binary_id(editor-core::all) & test(=flag_and_pivot_mates::each_role_is_saved_and_loaded)) |
   (binary_id(sweep::all) & test(=fillet_h4_concave_rim_interval::the_waist_carves_at_the_certified_scalar_and_brackets_the_pappus_fill)) |
   (binary_id(sweep::all) & test(=m5_pr11_quad_interval::interval_lane_quadrature_brackets_the_closed_form)) |
   (binary_id(sweep::all) & test(=m5_pr5_tilted_cut::even_crossing_belly_cut_at_interval)) |
