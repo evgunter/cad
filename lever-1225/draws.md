@@ -7,3 +7,5 @@ Protocol dd29cf80a52. Fork: shallow-legs. Arm byte 81 (below 86: three designers
 | shallow-legs | 81 | three | 215, mod 3 = 2 | Opus | Opus | Fable |
 
 Exact versions and tokens are added when the reports arrive.
+
+A, first report: harness 223,648 tokens, 444 s. By message: {'claude-opus-5-6'} {'input_tokens': 28, 'cache_creation_input_tokens': 170117, 'cache_read_input_tokens': 1822637, 'output_tokens': 34237} 2026-12-25T20:23:00.368Z 2026-12-25T20:32:20.794Z
