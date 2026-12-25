@@ -32,8 +32,12 @@
 //!   an edge of neither face. It is asked before the edges, and certified
 //!   on both walls as an edge's image is, over that length. The edges along
 //!   it are part of that row and are not asked, so nothing is read here of
-//!   how they stand to it: that an edge lies on its face is its body's
-//!   certificate. A side not so certified is not held whole, which is no
+//!   how they stand to it. That each lies on its own wall is the operand's
+//!   premise: an operand is finished ([`crate::AtRestBody`]), and the
+//!   at-rest check 8 ([`crate::ValidationError::Pcurve`]) certifies every
+//!   stored image on its face. It holds of the operands cut in
+//!   mid-operation too (`Pass::CutIn`): a cut runs in a sphere's face, so an
+//!   edge on a spline wall is a finished operand's or a piece of one. A side not so certified is not held whole, which is no
 //!   finding, and its edges are asked. The row's ends are corners of the
 //!   charts, where neither face need have a vertex, and nothing is taken of
 //!   them: past an end the reading certifies a cell from the walls'

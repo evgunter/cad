@@ -268,3 +268,49 @@ fn a_round_loft_stacked_turned_on_another_unites() {
         stacked_unite(&format!("turned {turn}"), &low, &high);
     }
 }
+
+/// **A loft whose wall stands off its own rim is refused at rest**, so no
+/// boolean is handed one: along a side that two walls share the guard reads
+/// the walls alone, and that the edges there lie on them is this check's.
+/// The wall's arc at the foot is bent off the rim at its middle, by a thousandth of the loft and by a few ε past what the check passes.
+#[test]
+fn a_wall_off_its_own_rim_is_refused_at_rest() {
+    let loft = round([1.0, 1.3, 1.0], 0.0, [0.0, 0.5, 1.0]);
+    let (face, net) = walls(&loft).swap_remove(0);
+    let key = loft.get_face(face).expect("the wall").surface;
+    let foot: Vec<usize> = (0..net.control().len())
+        .filter(|&i| net.control()[i].z.abs() < 1e-12)
+        .collect();
+    let [_, mid, _] = foot[..] else {
+        panic!("one arc along the foot: {foot:?}")
+    };
+    let at_rest = |off: f64| {
+        let (mut control, w) = (net.control().to_vec(), net.weights()[mid]);
+        let p = control[mid];
+        // The middle control point's share of the arc's middle.
+        let push = off * (1.0 + w) / w / p.x.hypot(p.y);
+        control[mid] = geom_core::Point3::new(p.x * (1.0 + push), p.y * (1.0 + push), p.z);
+        let bent = NurbsSurface::new(
+            net.knot_values_u().clone(),
+            net.knot_values_v().clone(),
+            control,
+            net.weights().to_vec(),
+        )
+        .expect("the net builds");
+        let body = loft
+            .with_surface_moved_for_tests(key, Surface::Nurbs(Arc::new(bent)))
+            .expect("the wall's surface");
+        topo::validate_geometric(&body, tol())
+    };
+    assert_eq!(at_rest(0.0), Ok(()), "the loft itself");
+    let eps = tol().eps();
+    for off in [3.0 * eps, 30.0 * eps, 1e-3] {
+        let found = at_rest(off).expect_err("a wall off its rim");
+        assert!(
+            found
+                .iter()
+                .any(|e| matches!(e, topo::ValidationError::Pcurve { .. })),
+            "off by {off:e}: {found:?}"
+        );
+    }
+}
