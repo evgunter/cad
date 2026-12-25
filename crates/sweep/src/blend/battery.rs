@@ -2881,7 +2881,8 @@ fn rims_at<'a, T: Decide, B>(
 /// # Errors
 ///
 /// [`round_turn_at`]'s; [`BlendError::UnbuiltEnd`]
-/// ([`UnbuiltEnd::RoundMixedCorner`]) where the three do not round alike.
+/// ([`UnbuiltEnd::RoundMixedCorner`]) where the third edge does not round as
+/// the rims do.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: decides only
 // through classify; a bracket read only to report a refusal or to pick
 fn round_corner_at<T: topo::AtRestPolicy + Bounds>(
@@ -2899,19 +2900,15 @@ fn round_corner_at<T: topo::AtRestPolicy + Bounds>(
             Resolved::Smooth(..) => return Ok(None),
         }
     }
-    let round = links.iter().filter(|l| l.arm.is_ruled()).count() == 1
-        && links.iter().any(|l| l.arm.is_coaxial());
-    if !round {
+    let here: Vec<_> = links.iter().collect();
+    let Some(rims) = rims_at(body, &here)? else {
         return Ok(None);
-    }
-    let convex = links
+    };
+    // The rims round alike ([`turns_built`]), so the odd one is the third.
+    let third = links
         .iter()
-        .filter(|l| matches!(l.convexity, Convexity::Convex))
-        .count();
-    let odd = links.iter().find(|l| {
-        !matches!(convex, 0 | 3) && matches!(l.convexity, Convexity::Convex) == (convex == 1)
-    });
-    if let Some(odd) = odd {
+        .find(|l| rims.iter().all(|r| r.edge() != l.edge()));
+    if let Some(odd) = third.filter(|l| l.convexity != rims[0].convexity) {
         return Err(unbuilt_end(UnbuiltEnd::RoundMixedCorner {
             vertex,
             odd: OddEdge {
@@ -2920,10 +2917,6 @@ fn round_corner_at<T: topo::AtRestPolicy + Bounds>(
             },
         }));
     }
-    let here: Vec<_> = links.iter().collect();
-    let Some(rims) = rims_at(body, &here)? else {
-        return Ok(None);
-    };
     let radius = size.get();
     let turn = round_turn_at(body, vertex, rims, radius, band, kind)?;
     let Some(seam) = turn.meet.seam else {
@@ -2932,12 +2925,53 @@ fn round_corner_at<T: topo::AtRestPolicy + Bounds>(
             "a round turn carries no seam",
         ));
     };
+    let centre = turn.meet.crossing + seam.down * radius;
+    let [a, b] = turn.meet.trihedron.others;
     Ok(Some(RoundCorner {
         vertex,
         shared: turn.meet.trihedron.shared,
         foot: turn.meet.crossing,
-        centre: turn.meet.crossing + seam.down * radius,
+        walls: [
+            (a, foot_on_wall(body, a, centre)?),
+            (b, foot_on_wall(body, b, centre)?),
+        ],
+        centre,
     }))
+}
+
+/// The point of the wall `face` nearest `centre`: a plane's, or a
+/// cylinder's, whose axis the ball at rest never reaches (its rim's spine
+/// is a circle, predicate 3).
+///
+/// # Errors
+///
+/// [`BlendError::UnsupportedGeometry`] for a wall of another shape.
+fn foot_on_wall<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    centre: Point3<T>,
+) -> Result<Point3<T>, BlendError> {
+    let surface = body
+        .face_surface(face)
+        .map_err(|miss| surface_missed(face, "a round corner's wall", miss))?;
+    match *surface {
+        Surface::Plane { frame } => {
+            let n = frame.axis();
+            Ok(centre - n * (centre - frame.origin()).dot(n))
+        }
+        Surface::Cylinder { frame, radius } => {
+            let on = geom::Line {
+                origin: frame.origin(),
+                dir: frame.axis_unit(),
+            }
+            .foot(centre);
+            Ok(on + (centre - on).normalize() * radius.get())
+        }
+        _ => Err(unbuilt_geometry(
+            EntityId::Face(face),
+            "a wall at a corner with a round rim is neither a plane nor a cylinder",
+        )),
+    }
 }
 
 /// **The trihedron of a turn between two requested links.**

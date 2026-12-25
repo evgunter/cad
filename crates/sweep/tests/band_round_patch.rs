@@ -1,0 +1,444 @@
+//! **All three edges of a corner with a round rim** (the crate README,
+//! "Where a band ends, and where it turns"): the fillet's ball comes to
+//! rest between a flat face and two walls square to it, one of them round
+//! at least, and a patch of it closes the corner.
+//!
+//! # The oracle
+//!
+//! What stays of a prism whose every edge is rounded at `r` is the ball of
+//! radius `r` moved about inside it: the prism's points `r` deep, grown by
+//! `r`. The section `r` deep is the outline with each side moved in by `r`,
+//! of area `A` and length `P`, whose corners turn outward and round it
+//! turns once, so grown by `s` it holds `A + P·s + π·s²` (Steiner). Summed
+//! over the ball's height that is `A·r + P·π·r²/4 + 2π·r³/3` for a rounded
+//! end and `A + P·r + π·r²` a unit between two. A pocket is what it takes
+//! away, the same prism. [`inset`] reads `A` and `P` off the outline's
+//! lines and circles alone, and knows nothing of tori or spheres.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+test_utils::gated_to!["crates/sweep/src/blend/"];
+
+use core::f64::consts::{FRAC_PI_4, PI};
+
+use geom_core::{Bounds, CertifiedBounds, Decide, Interval, Point3, Vec3};
+use sweep::blend::{BlendError, UnbuiltEnd};
+use sweep::test_support::{assert_naming_totality, at_rest, sketch_from_axes};
+use topo::{Body, EdgeKey, validate_geometric};
+
+use super::band_round_turn::{
+    Outline,
+    Verb::{Chamfer, Fillet},
+    arc, at_height, edges_where, inset, mirrored, outline, point, prism, size_for, tol, volume,
+};
+
+/// The volume of the prism over `o`, `h` high, its uprights and `ends` of
+/// its two ends' rims rounded at `r`.
+fn rounded(o: &Outline, h: f64, r: f64, ends: u32) -> f64 {
+    let (a, p) = inset(o, &|_| true, r);
+    let end = a * r + p * FRAC_PI_4 * r * r + 2.0 * PI / 3.0 * r.powi(3);
+    let ends = f64::from(ends);
+    ends * end + (a + p * r + PI * r * r) * (h - ends * r)
+}
+
+/// Round `edges` at `r`, and hold the result: valid at rest, every entity
+/// named, a band an edge, a patch at each of `patches` corners, no seam,
+/// and the volume `truth`.
+fn holds<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
+    what: &str,
+    body: &T::Finished,
+    edges: &[EdgeKey],
+    (r, patches): (f64, usize),
+    truth: f64,
+) {
+    let out = Fillet
+        .apply::<T>(body, edges, T::from_f64(r))
+        .unwrap_or_else(|e| panic!("{what}, {r}: {e}"));
+    validate_geometric(&out.body, tol()).unwrap_or_else(|e| panic!("{what}, {r}: {e:?}"));
+    assert_naming_totality(body, &out, edges, what);
+    assert_eq!(out.naming.blends.len(), edges.len(), "{what}: bands");
+    assert_eq!(out.naming.corners.len(), patches, "{what}: patches");
+    assert_eq!(out.naming.mitres.len(), 0, "{what}: seams");
+    let (v, w) = volume::<T>(&out.body);
+    assert!(
+        w < 2e-6 + 100.0 * tol().eps(),
+        "{what}: the enclosure claims ±{w}"
+    );
+    assert!(
+        (v - truth).abs() <= w + 1e-10,
+        "{what}, {r}: {v}, the ball moved about inside says {truth} (±{w})"
+    );
+}
+
+/// Every edge of a plate, and all but those under it, in either order.
+fn a_plate<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(names: &[&str]) {
+    for name in names {
+        let (o, r) = (outline(name), size_for(name));
+        let body = at_rest(&prism::<T>(&o, at_height(0.0), 1.0), tol());
+        for ends in [2, 1] {
+            let under = |e: &EdgeKey| edges_where(&body, |p| p.z < 0.5).contains(e);
+            let mut edges = edges_where(&body, |_| true);
+            edges.retain(|e| ends == 2 || !under(e));
+            let patches = o.len() * ends as usize;
+            for _ in 0..2 {
+                edges.reverse();
+                let truth = rounded(&o, 1.0, r, ends);
+                holds::<T>(name, &body, &edges, (r, patches), truth);
+            }
+        }
+    }
+}
+
+#[test]
+fn every_edge_of_a_plate_of_a_line_and_an_arc() {
+    a_plate::<f64>(&["half disc", "short segment", "long segment"]);
+}
+
+#[test]
+fn every_edge_of_a_pie_slice_has_a_corner_of_two_lines() {
+    a_plate::<f64>(&["pie slice"]);
+}
+
+#[test]
+fn every_edge_of_a_plate_of_two_arcs() {
+    a_plate::<f64>(&["lens", "uneven lens", "crescent"]);
+}
+
+#[test]
+fn every_edge_at_interval() {
+    if tol().eps() < 1e-11 {
+        test_utils::vacuity::stood_down(
+            "a round corner's patch at Interval at the finest ε",
+            "its enclosures are wider than the band there",
+        );
+        return;
+    }
+    a_plate::<Interval>(&["half disc", "lens"]);
+}
+
+/// **Neither a turn of the body in space nor a mirror changes what
+/// stays.**
+#[test]
+fn a_turned_and_a_mirrored_plate_give_the_same_patches() {
+    let n = Vec3::new(1.0, -2.0, 0.5).normalize();
+    let (u, v) = n.orthonormal_basis();
+    for name in ["half disc", "uneven lens", "crescent"] {
+        let (o, r) = (outline(name), size_for(name));
+        for (pose, o) in [("turned", o.clone()), ("turned in a mirror", mirrored(&o))] {
+            let plane = sketch_from_axes(Point3::new(3.0, -0.2, 0.7), u, v, tol());
+            let body = at_rest(&prism::<f64>(&o, plane, 1.0), tol());
+            let edges = edges_where(&body, |_| true);
+            let what = format!("{name}, {pose}");
+            let truth = rounded(&o, 1.0, r, 2);
+            holds::<f64>(&what, &body, &edges, (r, 2 * o.len()), truth);
+        }
+    }
+}
+
+/// **Where the blend fills**: a pocket, its floor's rim and its upright
+/// edges, and its mouth left sharp.
+#[test]
+fn a_pockets_floor_and_uprights_fill() {
+    let block = vec![
+        (-4.0, -4.0, 0.0),
+        (4.0, -4.0, 0.0),
+        (4.0, 4.0, 0.0),
+        (-4.0, 4.0, 0.0),
+    ];
+    for name in ["half disc", "pie slice", "lens", "crescent"] {
+        let (o, r) = (outline(name), size_for(name));
+        let slab = at_rest(&prism::<f64>(&block, at_height(0.0), 1.0), tol());
+        let tool = at_rest(&prism::<f64>(&o, at_height(0.5), 1.0), tol());
+        let made = topo::boolean::subtract(&slab, &tool, tol()).unwrap();
+        let body = at_rest(&made.body().expect("a body").body, tol());
+        let mut edges = edges_where(&body, |p| p.x.abs() < 3.9 && p.y.abs() < 3.9);
+        let mouth = edges_where(&body, |p| p.z > 0.75);
+        edges.retain(|e| !mouth.contains(e));
+        assert_eq!(edges.len(), 2 * o.len(), "{name}: the floor and uprights");
+        let truth = 64.0 - rounded(&o, 0.5, r, 1);
+        holds::<f64>(name, &body, &edges, (r, o.len()), truth);
+    }
+}
+
+/// Every edge of a plate over `o`, `h` high.
+fn whole(o: &Outline, h: f64) -> (Body<f64>, Vec<EdgeKey>) {
+    let body = prism::<f64>(o, at_height(0.0), h);
+    let edges = edges_where(&body, |_| true);
+    (body, edges)
+}
+
+/// **Up to the largest size.** The half disc of radius 1 holds a ball of ½
+/// at most, and a plate `h` high one of `h/2`. Toward ½ the two uprights'
+/// bands close in on each other on the round wall, and past 0.464 the
+/// clearance screen, which reads that wall's room by chords, refuses, as it
+/// does with the uprights alone
+/// (`work/band/a-round-walls-clearance-is-read-by-chords.md`).
+#[test]
+fn a_patch_builds_up_to_the_largest_size() {
+    let o = outline("half disc");
+    for (h, limit) in [(2.0, 0.5), (0.3, 0.15)] {
+        let (body, edges) = whole(&o, h);
+        let body = at_rest(&body, tol());
+        for share in [0.01, 0.5, 0.9, 0.92, 0.98] {
+            let r = limit * share;
+            if h == 2.0 && share == 0.98 {
+                let got = Fillet.apply::<f64>(&body, &edges, r);
+                assert!(
+                    matches!(got, Err(BlendError::FaceClearanceUncertified { .. })),
+                    "{got:?}"
+                );
+                continue;
+            }
+            holds::<f64>("half disc", &body, &edges, (r, 4), rounded(&o, h, r, 2));
+        }
+        for share in [1.0, 1.02, 1.6] {
+            let got = Fillet.apply::<f64>(&body, &edges, limit * share);
+            assert!(got.is_err(), "{h}, {share}: built");
+        }
+    }
+}
+
+/// **A sharp corner's patch and a flat one's**: a segment of a disc whose
+/// chord and arc meet at an angle from 10° up, and round to 170°.
+#[test]
+fn a_patch_builds_at_a_sharp_corner_and_a_flat_one() {
+    for degrees in [20.0_f64, 60.0, 300.0, 340.0, 350.0, 358.0] {
+        // The arc turns `degrees`, so it leaves its chord at half that.
+        let half = 0.5 * degrees.to_radians();
+        let o = vec![(-half.sin(), 0.0, 0.0), (half.sin(), 0.0, arc(degrees))];
+        let room = 0.5 * (1.0 - half.cos());
+        let (body, edges) = whole(&o, 1.0);
+        let body = at_rest(&body, tol());
+        for share in [0.1, 0.5, 0.9] {
+            let r = share * room.min(0.5);
+            let what = format!("a segment of {degrees}°");
+            holds::<f64>(&what, &body, &edges, (r, 4), rounded(&o, 1.0, r, 2));
+        }
+    }
+}
+
+/// **One corner patched and the other turned**: a plate's top rim with one
+/// of its two uprights. The outlines are alike at both corners, so what
+/// stays is midway between both uprights rounded and neither.
+#[test]
+fn one_corner_takes_a_patch_and_the_other_a_seam() {
+    let r = 0.1;
+    for name in ["half disc", "lens"] {
+        let o = outline(name);
+        let (body, _) = whole(&o, 1.0);
+        let body = at_rest(&body, tol());
+        let neither = inset(&o, &|_| true, 0.0).0 - Fillet.moves(&o, r, 1.0);
+        let truth = f64::midpoint(neither, rounded(&o, 1.0, r, 1));
+        for upright in uprights(&body, |_| true) {
+            let mut edges = edges_where(&body, |p| p.z > 0.5);
+            edges.push(upright);
+            let out = Fillet
+                .apply::<f64>(&body, &edges, r)
+                .unwrap_or_else(|e| panic!("{name}: {e}"));
+            validate_geometric(&out.body, tol()).unwrap_or_else(|e| panic!("{name}: {e:?}"));
+            assert_naming_totality(&body, &out, &edges, name);
+            assert_eq!(out.naming.corners.len(), 1, "{name}: a patch");
+            assert_eq!(out.naming.mitres.len(), 1, "{name}: a seam");
+            let (v, w) = volume::<f64>(&out.body);
+            assert!((v - truth).abs() <= w + 1e-10, "{name}: {v}, not {truth}");
+        }
+    }
+}
+
+/// **A rim whose one corner is the patch's**: a teardrop's top, two lines
+/// tangent to the arc between them, with the upright at its tip. Its bands
+/// run from the tip round to the tip, an open chain whose two ends are one
+/// vertex.
+#[test]
+fn a_teardrops_top_and_tip_run_from_the_tip_to_the_tip() {
+    let (d, h) = (0.1, 1.0);
+    // Tangent from (1, 0) to a circle of radius ½ about the origin, so the
+    // tip opens 30° each side of the axis.
+    let y = 0.25 * 3.0_f64.sqrt();
+    let o = vec![(1.0, 0.0, 0.0), (0.25, y, arc(240.0)), (0.25, -y, 0.0)];
+    let (body, _) = whole(&o, h);
+    let body = at_rest(&body, tol());
+    let mut edges = edges_where(&body, |p| p.z > 0.5);
+    edges.extend(uprights(&body, |p| p.x > 0.9));
+    assert_eq!(edges.len(), 4, "FIXTURE: the top and the tip");
+    holds::<f64>("teardrop", &body, &edges, (d, 1), rounded(&o, h, d, 1));
+
+    // The bevel's patch is flat, through the trims' crossing on the top face
+    // and each wall's own crossing, `d` along and `d` down. So `t` down it
+    // cuts the tip square to the axis, at a distance from the tip that runs
+    // straight between those two; and lower the upright's strip alone does.
+    let (sin, cos) = (0.5, 0.75_f64.sqrt());
+    let cut = |t: f64| {
+        let at = d / sin + (d * cos - d / sin) * (t / d);
+        (at - (d - t) / sin).powi(2) * sin / cos
+    };
+    // A square of a line in `t`, which Simpson's rule sums exactly.
+    let patch = (cut(0.0) + 4.0 * cut(0.5 * d) + cut(d)) * d / 6.0;
+    let whole = inset(&o, &|_| true, 0.0).0 * h;
+    let truth = whole - Chamfer.moves(&o, d, 1.0) - patch - cut(d) * (h - d);
+    let out = Chamfer.apply::<f64>(&body, &edges, d).expect("the bevel");
+    validate_geometric(&out.body, tol()).expect("the bevel at rest");
+    let (v, w) = volume::<f64>(&out.body);
+    assert!((v - truth).abs() <= w + 1e-10, "bevel: {v}, not {truth}");
+}
+
+/// The upright edges that stand where `keep` admits.
+fn uprights(body: &Body<f64>, keep: impl Fn(Point3<f64>) -> bool) -> Vec<EdgeKey> {
+    let mut found = edges_where(body, keep);
+    found.retain(|&e| {
+        let (a, b) = body.edge_vertices(e).unwrap();
+        (point(body, a).z - point(body, b).z).abs() > 0.25
+    });
+    found
+}
+
+/// **Nearly tangent, the patch builds as far as the upright alone does.**
+/// The two rims' bands meet the ball and not each other, so no seam has to
+/// be read between them; a degree off, and a twentieth of one, where the
+/// same rims without the upright refuse for their seam.
+#[test]
+fn a_nearly_tangent_corner_takes_a_patch() {
+    for off in [2e-2, 1e-3] {
+        if off * off < 100.0 * tol().eps() {
+            test_utils::vacuity::stood_down(
+                "a twentieth of a degree off tangent at a coarse ε",
+                "the outline itself is not read there",
+            );
+            continue;
+        }
+        let q = ((2.0 * FRAC_PI_4 - off) / 4.0).tan();
+        let o = vec![
+            (0.0, 0.0, 0.0),
+            (1.6, 0.0, q),
+            (2.0, 0.4, 0.0),
+            (2.0, 1.0, 0.0),
+            (0.0, 1.0, 0.0),
+        ];
+        let (body, edges) = whole(&o, 0.5);
+        let body = at_rest(&body, tol());
+        for r in [0.1, 0.01] {
+            let what = format!("{off} off tangent");
+            holds::<f64>(&what, &body, &edges, (r, 10), rounded(&o, 0.5, r, 2));
+            let top = edges_where(&body, |p| p.z > 0.4);
+            let got = Fillet.apply::<f64>(&body, &top, r);
+            assert!(
+                matches!(
+                    got,
+                    Err(BlendError::UnbuiltEnd(UnbuiltEnd::SeamUnread { .. }))
+                ),
+                "{what}: {got:?}"
+            );
+        }
+    }
+}
+
+/// **A void near the patch is met before anything is carved**: one in what
+/// the ball leaves at the corner refuses, and one that it covers, a
+/// centimetre in, is carried through. The outlines' walls curve toward
+/// each other, apart, and round after one another, so the reach is read
+/// from each side of the ball.
+#[test]
+fn a_void_at_a_patch_is_read() {
+    const H: f64 = 0.004;
+    let s3 = 0.75_f64.sqrt();
+    for (name, r, gone, stays) in [
+        // The vertex, and beside it, toward the ball's centre and past it.
+        ("half disc", 0.2, [0.9, 0.05, 0.95], [0.85, 0.12, 0.88]),
+        ("lens", 0.2, [0.0, s3 - 0.1, 0.95], [0.27, 0.6, 0.85]),
+        ("crescent", 0.2, [0.1, 0.87, 0.95], [0.35, 0.85, 0.87]),
+        (
+            "long segment",
+            0.3,
+            [0.85, -0.45, 0.95],
+            [0.86, -0.12, 0.93],
+        ),
+    ] {
+        let o = outline(name);
+        for ([x, y, z], clear) in [(gone, false), (stays, true)] {
+            let (plate, _) = whole(&o, 1.0);
+            let cube = vec![
+                (x - H, y - H, 0.0),
+                (x + H, y - H, 0.0),
+                (x + H, y + H, 0.0),
+                (x - H, y + H, 0.0),
+            ];
+            let cube = prism::<f64>(&cube, at_height(z - H), 2.0 * H);
+            let hollow =
+                topo::boolean::subtract(&at_rest(&plate, tol()), &at_rest(&cube, tol()), tol())
+                    .unwrap();
+            let body = at_rest(&hollow.body().expect("a body").body, tol());
+            assert_eq!(
+                topo::query::all_edges(&body).len(),
+                12 + 6,
+                "{name}: a void"
+            );
+            let mut edges = edges_where(&body, |_| true);
+            let near = |p: Point3<f64>| {
+                (p.x - x).abs() < 2.0 * H && (p.y - y).abs() < 2.0 * H && (p.z - z).abs() < 2.0 * H
+            };
+            let voids = edges_where(&body, near);
+            edges.retain(|e| !voids.contains(e));
+            if clear {
+                let truth = rounded(&o, 1.0, r, 2) - (2.0 * H).powi(3);
+                holds::<f64>(name, &body, &edges, (r, 4), truth);
+                continue;
+            }
+            let got = Fillet.apply::<f64>(&body, &edges, r);
+            assert!(
+                matches!(
+                    got,
+                    Err(BlendError::FaceClearance { .. }
+                        | BlendError::FaceClearanceUncertified { .. }
+                        | BlendError::WhollyInside { .. })
+                ),
+                "{name}: {got:?}"
+            );
+        }
+    }
+}
+
+/// **A corner whose upright rounds unlike its rims refuses, and says which
+/// edge to leave out**, and the rest builds: a block with a half disc
+/// standing on its side, whose two uprights between them are hollow under a
+/// rim that is not, and a boss's foot, which is hollow round uprights that
+/// are not.
+#[test]
+fn a_mixed_corner_with_a_round_rim_says_so() {
+    let bump = outline("bump");
+    let (bump, _) = whole(&bump, 1.0);
+    let bump = at_rest(&bump, tol());
+    let top = edges_where(&bump, |p| p.z > 0.5);
+    let hollow = uprights(&bump, |p| p.x.abs() < 0.6 && p.y.abs() < 1e-9);
+
+    let block = vec![
+        (-4.0, -4.0, 0.0),
+        (4.0, -4.0, 0.0),
+        (4.0, 4.0, 0.0),
+        (-4.0, 4.0, 0.0),
+    ];
+    let slab = at_rest(&prism::<f64>(&block, at_height(0.0), 0.5), tol());
+    let tool = at_rest(
+        &prism::<f64>(&outline("half disc"), at_height(0.2), 1.0),
+        tol(),
+    );
+    let boss = topo::boolean::union(&slab, &tool, tol()).unwrap();
+    let boss = at_rest(&boss.body().expect("a body").body, tol());
+    let on_the_boss = |p: Point3<f64>| p.x.abs() < 3.9 && p.y.abs() < 3.9;
+    let foot = edges_where(&boss, |p| on_the_boss(p) && (p.z - 0.5).abs() < 1e-9);
+    let sharp = uprights(&boss, on_the_boss);
+
+    for (what, body, rim, odds) in [("bump", bump, top, hollow), ("boss", boss, foot, sharp)] {
+        assert_eq!(odds.len(), 2, "FIXTURE: the odd uprights");
+        let all = [rim.clone(), odds.clone()].concat();
+        let got = Fillet.apply::<f64>(&body, &all, 0.1);
+        let Err(BlendError::UnbuiltEnd(end @ UnbuiltEnd::RoundMixedCorner { odd, .. })) = got
+        else {
+            panic!("{what}: {got:?}");
+        };
+        assert!(odds.contains(&odd.edge), "{what}: {odd:?}");
+        assert!(end.recourse().contains("leave out"), "{end:?}");
+        Fillet
+            .apply::<f64>(&body, &rim, 0.1)
+            .unwrap_or_else(|e| panic!("{what}, the rim alone: {e}"));
+    }
+}

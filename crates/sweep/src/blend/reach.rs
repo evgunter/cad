@@ -2362,26 +2362,57 @@ fn corner_reach<T: Decide + Bounds>(
                     r: (pv - c).norm(),
                 },
             ));
-            // At a round corner a wall may curve its foot past that plane,
-            // so there it bounds nothing.
-            if round.is_none() {
-                bounds.push((Role::Other, half_space(c, c - pv, pv)));
+            // At a round corner a wall may curve its foot past a plane
+            // through the centre, which then bounds nothing: one is stated
+            // only where the vertex and the three feet read on one side of
+            // it, but the feet on the faces of `ends`, a link's two
+            // supports, which stand on the plane its band ends in. The
+            // material lies between the walls' feet as the centre sees it,
+            // so it is on that side too.
+            let states = |b: &Bound<T>, ends: [Option<FaceKey>; 2]| {
+                round.is_none_or(|r| {
+                    let feet = [(r.shared, r.foot), r.walls[0], r.walls[1]];
+                    certified_hi(b.at(pv)) <= 0.0
+                        && feet
+                            .into_iter()
+                            .filter(|(f, _)| !ends.contains(&Some(*f)))
+                            .all(|(_, p)| certified_hi(b.at(p)) <= 0.0)
+                })
+            };
+            let ball_side = half_space(c, c - pv, pv);
+            if states(&ball_side, [None; 2]) {
+                bounds.push((Role::Other, ball_side));
             }
             // Each band ends in the plane through the centre normal to its
             // edge, and where the centre lies ahead of the vertex along
             // that edge the patch lies on the vertex's side of it. Where
             // it lies behind (an oblique corner), the band runs past the
             // vertex and the plane bounds nothing here.
-            // A round rim's chord is not its direction here, and its band
-            // reads its own arc, so it states no plane.
-            for l in links.iter().filter(|l| !l.arm.is_coaxial()) {
+            for l in &links {
+                let on = [Some(l.face_a), Some(l.face_b)];
+                // A circular rim's direction there is square to the
+                // meridian its band ends in, which holds its axis and the
+                // centre.
+                if l.arm.is_coaxial() {
+                    if let Some(axis) = l.blend.surface.axis_line() {
+                        let square = axis.dir.get().cross(axis.offset(c));
+                        let end = half_space(c, square, pv);
+                        if states(&end, on) {
+                            bounds.push((Role::Other, end));
+                        }
+                    }
+                    continue;
+                }
                 let far = l.far_end(v);
                 let tau = point_of(body, far)? - pv;
                 // A sign read alone: `tau` is the edge's chord, not unit,
                 // so the offset is not metres, and only its sign (which
                 // scaling `tau` keeps) is read.
                 if certified_lo(geom::plane_offset(pv, tau, c)) > 0.0 {
-                    bounds.push((Role::Other, half_space(c, tau, pv)));
+                    let end = half_space(c, tau, pv);
+                    if states(&end, on) {
+                        bounds.push((Role::Other, end));
+                    }
                 }
             }
             let sphere = Surface::Sphere {

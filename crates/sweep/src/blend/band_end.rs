@@ -239,6 +239,8 @@ pub struct RoundCorner<T: Real> {
     pub shared: FaceKey,
     /// The ball's foot on that face: the two rims' trims' crossing.
     pub foot: Point3<T>,
+    /// The two walls, each with the ball's foot on it.
+    pub walls: [(FaceKey, Point3<T>); 2],
     /// The ball's centre at rest.
     pub centre: Point3<T>,
 }

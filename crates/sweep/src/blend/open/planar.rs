@@ -311,9 +311,7 @@ pub(in crate::blend) fn corner_plan<'a, T: Decide + Bounds>(
 ///
 /// # Errors
 ///
-/// [`corner_missed`]'s where the ball's chart does not mint;
-/// [`BlendError::UnsupportedGeometry`] where a wall is neither a plane nor
-/// a cylinder.
+/// [`corner_missed`]'s where the ball's chart does not mint.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the planar
 // band, reading brackets only through the piece meters and seam_split_param's window test
 pub(in crate::blend) fn round_corner_plan<'a, T: Decide + Bounds>(
@@ -327,42 +325,12 @@ pub(in crate::blend) fn round_corner_plan<'a, T: Decide + Bounds>(
     let faces = CornerFaces::admit(body, vertex)?;
     let (centre, radius) = (round.centre, size.get());
     let mut feet = [round.foot; 3];
-    let mut walls = Vec::with_capacity(2);
     for (foot, &f) in feet.iter_mut().zip(faces.as_slice()) {
-        if f == round.shared {
-            continue;
+        if let Some((_, on)) = round.walls.iter().find(|(wall, _)| *wall == f) {
+            *foot = *on;
         }
-        let surface = body.face_surface(f).map_err(|miss| {
-            crate::blend::surgery::surface_missed(f, "a round corner's wall", miss)
-        })?;
-        *foot = match *surface {
-            Surface::Plane { frame } => {
-                let n = frame.axis();
-                centre - n * (centre - frame.origin()).dot(n)
-            }
-            Surface::Cylinder { frame, radius } => {
-                let on = geom::Line {
-                    origin: frame.origin(),
-                    dir: frame.axis_unit(),
-                }
-                .foot(centre);
-                on + (centre - on).normalize() * radius.get()
-            }
-            _ => {
-                return Err(unbuilt_geometry(
-                    EntityId::Face(f),
-                    "a wall at a corner with a round rim is neither a plane nor a cylinder",
-                ));
-            }
-        };
-        walls.push((*foot - centre) / radius);
     }
-    let &[a, b] = &walls[..] else {
-        return Err(disagrees(
-            EntityId::Vertex(vertex),
-            "a corner with a round rim does not hold two walls beside the face its rims share",
-        ));
-    };
+    let [a, b] = round.walls.map(|(_, foot)| (foot - centre) / radius);
     let frame = corner_chart(
         centre,
         [a, b, (round.foot - centre) / radius],
