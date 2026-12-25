@@ -2406,8 +2406,8 @@ impl<T: geom::StoresFoot> Leaving<'_, T> {
     /// Two that leave sixty degrees apart or more are ordered by their
     /// directions, which are far from a tie there, and two nearly opposite are
     /// not ordered: what stands between them says that. Each of the two is
-    /// proved, and over a box that is neither the ways left are tried
-    /// ([`Leave::Wide`], [`Leave::Past`]). Where one bends so
+    /// proved, and over a box that is neither both are tried
+    /// ([`Leave::Wide`]). Where one bends so
     /// tightly that it turns that far within the band, a touch is ruled out
     /// first ([`touch_arc::bend_slowly`]). Two that leave within sixty degrees
     /// are ordered by what they do as they run:
@@ -2457,7 +2457,7 @@ impl<T: geom::StoresFoot> Leaving<'_, T> {
                 return Leave::Round(None);
             }
             match to(T::zero()) {
-                Some((way, _)) if past_sixty => Leave::Past(way),
+                Some((way, _)) if past_sixty => Leave::Round(Some(way)),
                 _ => Leave::Open,
             }
         };

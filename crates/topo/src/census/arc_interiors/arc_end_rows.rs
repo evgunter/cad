@@ -1474,3 +1474,82 @@ fn a_shared_run_settles_no_angle() {
     assert_eq!(read(MeetingKind::Along), Ok(true));
     assert_eq!(read(MeetingKind::Crossing), Ok(false), "by the tangents");
 }
+
+/// **An end that is not proved in the arc leaves the pair unread**: a line and a
+/// unit circle that touch where both start, the circle stopping within a box of
+/// places. Where all are in the arc and clear of the band the two part, and
+/// where some are past its end nothing is said. Red where an end not proved out
+/// is taken for one within.
+#[test]
+fn an_end_that_may_be_past_the_arc_is_unread() {
+    use geom_core::Interval;
+    use geom_core::scalar_map::Included as _;
+    let (c, n, u, v) = frame();
+    let at = |x: f64| Interval::from_f64(x);
+    let axis = Vec3::new(at(n.x), at(n.y), at(n.z));
+    // How far along the two stand this many ε apart: the arc ends at twenty.
+    let out = |gap: f64| (2.0 * gap * Tol::witness().eps()).sqrt();
+    let read = |(near, far): (f64, f64)| {
+        let line = touch_arc::Course {
+            curve: Curve3::line(c, UnitVec3::squared(u)).included::<Interval>(),
+            span: (at(0.0), at(1.0)),
+            at: at(0.0),
+            stops: true,
+        };
+        let round = Curve3::circle(c + v, n, geom_core::Size::fixture(1.0), -v);
+        let round = touch_arc::Course {
+            curve: round.included::<Interval>(),
+            span: (at(0.0), Interval::from_bounds(out(near), out(far))),
+            at: at(0.0),
+            stops: true,
+        };
+        let touch_arc::About::Touch(parting) = touch_arc::about(&line, &round, band()) else {
+            panic!("the two touch")
+        };
+        touch_arc::beside(&parting, [&line, &round], [true; 2], axis, band())
+    };
+    assert_eq!(
+        read((14.0, 16.0)).unwrap(),
+        Leave::Beside(NonzeroSign::Positive)
+    );
+    assert!(matches!(read((14.0, 26.0)), Err(None)));
+}
+
+/// **Two directions boxed about sixty degrees apart are proved neither near nor
+/// far**, and well to either side they are the one. Red where what is not
+/// proved near is far.
+#[test]
+fn directions_boxed_about_sixty_degrees_are_neither_near_nor_far() {
+    use geom_core::Interval;
+    let zero = Interval::from_f64(0.0);
+    let reach = Interval::from_f64(1.0);
+    let reach = geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(reach));
+    let (body, origin) = (Body::<Interval>::new(), Point3::new(zero, zero, zero));
+    let ray = |degrees: f64| {
+        let (sin, cos) = degrees.to_radians().sin_cos();
+        let about = |x: f64| Interval::from_bounds(x - 0.02, x + 0.02);
+        let dir = UnitVec3::squared(Vec3::new(about(cos), about(sin), zero));
+        Ray {
+            side: crate::validate::WedgeSide::along(dir, reach),
+            runs: Runs::Line(origin, dir),
+            ahead: true,
+        }
+    };
+    let leaving = Leaving {
+        body: &body,
+        geo: &snapshot(&body),
+        axis: Vec3::new(zero, zero, Interval::from_f64(1.0)),
+        angles: Angles::Asked,
+        band: band(),
+        escalated: core::cell::Cell::default(),
+    };
+    let way = NonzeroSign::Positive;
+    for (degrees, want) in [
+        (45.0, Leave::Beside(way)),
+        (60.0, Leave::Wide(way)),
+        (75.0, Leave::Round(Some(way))),
+        (180.0, Leave::Round(None)),
+    ] {
+        assert_eq!(leaving.of(ray(0.0), ray(degrees)), want, "{degrees}");
+    }
+}

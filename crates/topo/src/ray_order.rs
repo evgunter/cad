@@ -34,16 +34,13 @@ pub(crate) enum Leave {
     /// both run.
     Along,
     /// Sixty degrees round from it or more, which is proved and is not what is
-    /// left where nearer is not. `Some` is the shorter way round, up to a
-    /// hundred and fifty degrees that way, and `None` is within sixty degrees
-    /// of the opposite way, where the shorter way says nothing.
+    /// left where nearer is not. `Some` is the shorter way round, proved, and
+    /// `None` is within sixty degrees of the opposite way, where that says
+    /// nothing.
     Round(Option<NonzeroSign>),
     /// Thirty to a hundred and fifty degrees round this way, over a box that
     /// lies either side of sixty: `Beside` or `Round`.
     Wide(NonzeroSign),
-    /// Sixty degrees round or more, this way, over a box that is not proved on
-    /// either side of where `Round` stops saying which.
-    Past(NonzeroSign),
     /// Within sixty degrees of it, and nothing decided which of the first two.
     Unread,
     /// Nothing decided even that. No order is read past one.
@@ -55,15 +52,13 @@ impl Leave {
     /// member of a box has it one of them. None for one that is read, and for
     /// one that is open, which leaves no order.
     fn ways(self) -> Vec<Self> {
-        let round = |way| Self::Round(Some(way));
         match self {
             Self::Unread => vec![
                 Self::Beside(NonzeroSign::Positive),
                 Self::Along,
                 Self::Beside(NonzeroSign::Negative),
             ],
-            Self::Wide(way) => vec![Self::Beside(way), round(way)],
-            Self::Past(way) => vec![round(way), Self::Round(None)],
+            Self::Wide(way) => vec![Self::Beside(way), Self::Round(Some(way))],
             Self::Beside(_) | Self::Along | Self::Round(_) | Self::Open => Vec::new(),
         }
     }
@@ -76,7 +71,6 @@ impl Leave {
             Self::Beside(way) => Self::Beside(way.flip()),
             Self::Round(way) => Self::Round(way.map(NonzeroSign::flip)),
             Self::Wide(way) => Self::Wide(way.flip()),
-            Self::Past(way) => Self::Past(way.flip()),
             Self::Along | Self::Unread | Self::Open => self,
         }
     }
@@ -118,7 +112,7 @@ impl<const N: usize> Pairs<N> {
                 Leave::Beside(NonzeroSign::Positive) => Some(1),
                 Leave::Round(_) => Some(2),
                 Leave::Beside(NonzeroSign::Negative) => Some(3),
-                Leave::Wide(_) | Leave::Past(_) | Leave::Unread | Leave::Open => None,
+                Leave::Wide(_) | Leave::Unread | Leave::Open => None,
             }
         };
         let by = |way| match way {
@@ -158,7 +152,7 @@ impl<const N: usize> Pairs<N> {
                         (_, way) => by(way?),
                     }
                 }
-                Leave::Wide(_) | Leave::Past(_) | Leave::Unread | Leave::Open => return None,
+                Leave::Wide(_) | Leave::Unread | Leave::Open => return None,
             })
         };
         let mut below = [0; N];
@@ -424,6 +418,33 @@ mod tests {
         assert_eq!(three.holds(), None);
     }
 
+    /// **A pair that lies either side of sixty degrees is tried as each.** By
+    /// degrees from the first ray, in the first the last stands thirty-five
+    /// short of it or a little past sixty, and in the second the second a
+    /// hundred and forty short. Red where either is taken for one of the two.
+    #[test]
+    fn a_pair_either_side_of_sixty_is_tried_as_each() {
+        let (on, back) = (NonzeroSign::Positive, NonzeroSign::Negative);
+        let said = |wide: (usize, usize), rest: [Leave; 5]| {
+            let mut rest = rest.into_iter();
+            Pairs::<4>::of(|i, j| {
+                if (i, j) == wide {
+                    Leave::Wide(back)
+                } else {
+                    rest.next().unwrap()
+                }
+            })
+            .corners_share()
+        };
+        let round = |way| Leave::Round(Some(way));
+        let (none, on_it, short) = (Leave::Round(None), Leave::Beside(on), Leave::Beside(back));
+        assert_eq!(said((0, 3), [on_it, none, none, short, round(on)]), None);
+        assert_eq!(
+            said((0, 1), [round(back), short, round(on), round(on), on_it]),
+            None
+        );
+    }
+
     /// **A pair that is open leaves no order**, whatever the rest say: a ray
     /// across from a corner's two bounds, and open to one of them.
     #[test]
@@ -445,7 +466,7 @@ mod tests {
             (0, 1) => Leave::Wide(on),
             (0, 2) => Leave::Wide(back),
             (0, 3) => Leave::Unread,
-            (1, 2) => Leave::Past(back),
+            (1, 2) => Leave::Round(Some(back)),
             (1, 3) => Leave::Open,
             _ => Leave::Round(Some(on)),
         });
