@@ -97,7 +97,7 @@ use geom_core::Decide;
 use topo::{AtRestPolicy, Body, ContactRecords, ValidationError};
 
 use crate::doc::Doc;
-use crate::eval::{Evaluation, NodeStanding, NodeValue, SplitSide, ValuePayload};
+use crate::eval::{DecidedPairs, Evaluation, NodeStanding, NodeValue, SplitSide, ValuePayload};
 use crate::names::{CarriedRows, EntityKey, NameTable, SplitHalf};
 use crate::node::RecipeNodeId;
 use crate::sentence::{Labelled, Labels, Staged};
@@ -2147,19 +2147,31 @@ fn gather_into<T: Decide + AtRestPolicy>(
     // door's (D10 `[assertions]`): a `⊔`'s pieces were censused at its
     // own door, and an instance's copy at its part's. The kernel's
     // census has no group scope, so it still computes such a meeting;
-    // this door discards what it found there.
-    let decided: std::collections::BTreeSet<u32> = grafted
+    // this door discards what it found there. `DecidedPairs` reads which
+    // of an arrival's meetings its doors decided.
+    let decided: Vec<DecidedPairs> = grafted
+        .iter()
+        .map(|(source, _)| DecidedPairs::of(source.censused, &source.body))
+        .collect();
+    let arrived: std::collections::BTreeMap<topo::SolidKey, (usize, topo::SolidKey)> = grafted
         .iter()
         .enumerate()
-        .filter(|(_, (source, ..))| source.censused)
-        .map(|(group, _)| crate::names::to_u32(group, GRAFTED_WITHIN_U32))
+        .flat_map(|(k, (source, keys))| {
+            let solids = source.body.body().solids();
+            let own = solids.zip(keys.solids());
+            own.map(move |((solid, _), &at)| (at, (k, solid)))
+        })
         .collect();
-    if !decided.is_empty() {
-        census.retain(|finding| {
-            crate::checks::at_rest::finding_group(&*aggregate, &groups, finding)
-                .is_none_or(|group| !decided.contains(&group))
-        });
-    }
+    census.retain(|finding| {
+        let Some((a, b)) = topo::census_finding_solids(&*aggregate, finding) else {
+            return true;
+        };
+        let (Some(&(of_a, a)), Some(&(of_b, b))) = (arrived.get(&a), arrived.get(&b)) else {
+            return true;
+        };
+        let inside = decided.get(of_a).filter(|_| of_a == of_b);
+        !inside.is_some_and(|decided| decided.between(a, b))
+    });
     Ok(Product {
         sym: Arc::default(),
         document,
