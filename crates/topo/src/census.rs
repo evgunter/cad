@@ -9129,6 +9129,7 @@ fn door_one<'g, T: geom_brep::ScalarLanes + 'g>(
             Err(wanting) if wanting.may_settle() => {
                 let _ = wanting.rests();
             }
+            // discard: not-a-search — no smaller box shows the pair clear, so Door 1's own reading, relogged below, is the cause
             Err(_) => {}
         }
     }

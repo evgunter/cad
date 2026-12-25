@@ -56,11 +56,12 @@ fn block_over<T: crate::props::AtRestPolicy>(
     (body, [under, over])
 }
 
-/// What [`door_one`] says of `fa` and `fb`, and what it leaves on the record.
-fn read<T: crate::props::AtRestPolicy>(
-    body: &Body<T>,
-    (fa, fb): (FaceKey, FaceKey),
-) -> (&'static str, Recorded) {
+/// What [`door_one`] says of a pair, what it leaves on the record, and
+/// whether that is what Door 1's own reading leaves.
+type Read = (&'static str, Recorded, bool);
+
+/// [`Read`] of `fa` and `fb`.
+fn read<T: crate::props::AtRestPolicy>(body: &Body<T>, (fa, fb): (FaceKey, FaceKey)) -> Read {
     let geo = snapshot(body);
     let mut balls = FaceBalls::of_a_search(body, band());
     let planar = || planar_face(&geo, fa).zip(planar_face(&geo, fb));
@@ -72,7 +73,13 @@ fn read<T: crate::props::AtRestPolicy>(
         DoorOne::Clear => "clear",
         DoorOne::Unread => "unread",
     };
-    (name, log.recorded().clone())
+    let mut balls = FaceBalls::of_a_search(body, band());
+    let (_, own) = k_stats::detached(|| door_one_read(&mut balls, fa, fb));
+    (
+        name,
+        log.recorded().clone(),
+        log.recorded() == own.recorded(),
+    )
 }
 
 /// The top of the lower solid and the underside of the block, in both orders.
@@ -80,7 +87,7 @@ fn both_orders<T: crate::props::AtRestPolicy>(
     outline: &[(f64, f64)],
     over: [(f64, f64); 2],
     heights: [T; 2],
-) -> [(&'static str, Recorded); 2] {
+) -> [Read; 2] {
     let (body, [low, high]) = block_over(outline, over, heights);
     let (top, foot) = (low.seed.face, high.bottom.face);
     [(top, foot), (foot, top)].map(|pair| read(&body, pair))
@@ -88,8 +95,8 @@ fn both_orders<T: crate::props::AtRestPolicy>(
 
 /// Both orders are clear, and leave nothing at all on the record.
 #[track_caller]
-fn assert_clear(read: [(&'static str, Recorded); 2]) {
-    for (one, left) in read {
+fn assert_clear(read: [Read; 2]) {
+    for (one, left, _) in read {
         assert_eq!(one, "clear", "{left:?}");
         let on_record = left.verdicts.len() + left.escalations.len() + left.marks.len();
         assert_eq!(on_record, 0, "{left:?}");
@@ -98,20 +105,11 @@ fn assert_clear(read: [(&'static str, Recorded); 2]) {
 
 /// Both orders are undecided, and what they leave is Door 1's own.
 #[track_caller]
-fn assert_left_to_door_one(read: [(&'static str, Recorded); 2]) {
-    for (one, left) in read {
+fn assert_left_to_door_one(read: [Read; 2]) {
+    for (one, left, own) in read {
         assert_eq!(one, "undecided", "{left:?}");
-        let ours = [
-            CensusRead::CornerOffPlane.erased(),
-            crate::separating::SeparatingRead::Apart.erased(),
-        ]
-        .map(Some);
-        let of = |e: &geom_core::k_stats::Escalation| e.source.predicate;
         assert!(!left.escalations.is_empty());
-        assert!(
-            !left.escalations.iter().any(|e| ours.contains(&of(e))),
-            "{left:?}"
-        );
+        assert!(own, "{left:?}");
     }
 }
 
@@ -196,7 +194,7 @@ fn a_proof_that_a_smaller_box_may_close_speaks_first() {
     let read = over_box((18.0, 24.0), |far| {
         both_orders(&SQUARE, leaning, [Sym::from_f64(5.0 * EPS), far])
     });
-    for (one, left) in read {
+    for (one, left, _) in read {
         assert_eq!(one, "undecided", "{left:?}");
         let [first, rest @ ..] = &left.escalations[..] else {
             panic!("{left:?}")
