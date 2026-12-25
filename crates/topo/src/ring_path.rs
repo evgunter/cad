@@ -57,11 +57,11 @@
 //! (a drum wall's section loop, which goes all the way round) or not,
 //! separates it. Which side of it is the region a curve bounds is the
 //! curve's to say only where it does not wind: there it bounds a disc.
-//! So a parity read as membership of a cylinder face's region (the ring
-//! re-homing's) rests on the face being a disc of the chart, no loop of
-//! it winding round the axis, as on a cone and a torus; a run that
-//! winds (a seamless band's) bounds no disc, and its side would be read
-//! off its orientation, which the parity does not see. On a cone, the paths run on the punctured nappe, an annulus, and
+//! Where it winds (a seamless band's run), its orientation says, which a
+//! path that arrives on the curve reads and a parity between two points
+//! does not see. The ring re-homing reads by arrival
+//! (`chord_join`'s `path_ring_side`), so on a cylinder it needs a curve
+//! that separates and no disc. On a cone, the paths run on the punctured nappe, an annulus, and
 //! the curve bounds a disc of it: it lies on one face, and no loop of the
 //! face winds round the axis, so no curve on it winds round the apex. On
 //! a torus, the paths run anywhere on it and the curve bounds a disc: it
