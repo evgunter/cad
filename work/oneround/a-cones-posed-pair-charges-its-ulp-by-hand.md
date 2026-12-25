@@ -10,10 +10,10 @@ cost: E
 
 
 `geom::ConeSlope::running_sin_cos` (`crates/geom/src/surfaces/cone_slope.rs`)
-charges the sine and the cosine `2u` each, by hand, under two
+charges the sine and the cosine `2u` each, by hand, under three
 `bare-rounding: re-pose` marks, and `conic_cone_residual`
 (`crates/geom-brep/src/implicit.rs`) takes the stored slope as exact
-under a third. They came with the cone's stored slope (PR 10890), in the
+under a fourth. They came with the cone's stored slope (PR 10890), in the
 place of the marks that charged the half-angle's sine and cosine.
 
 The pair is read by a posed door, `Real::slope_sin_cos`, whose contract is

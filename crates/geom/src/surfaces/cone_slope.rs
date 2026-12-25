@@ -395,6 +395,7 @@ impl<T: Real> ConeSlope<T> {
     #[must_use]
     pub fn running_sin_cos(self) -> (Rounded<T>, Rounded<T>) {
         let (sin, cos) = self.sin_cos();
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         let ulp = |x: T| x * T::from_f64(2.0 * geom_core::UNIT_ROUNDOFF);
         (
             // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
