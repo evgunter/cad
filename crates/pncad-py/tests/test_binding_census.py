@@ -2595,11 +2595,14 @@ NOT_BOUND = {
     # a sequence of operands or as one family read (`Node.union`'s
     # `members`), and the kernel's two arms are those two shapes.
     "Bodies": SHAPE,
-    # One entry of a spelled list: a read, or a splice `…xs` of a
-    # yield. Python spells a list's entries as operands and a family
-    # whole as `Node.union(xs)`; a splice beside an individual has no
-    # Python spelling.
+    # One entry of a spelled list: a read, or a splice `…xs less xs[k]`
+    # of a yield. Python spells a list's entries as operands, a family
+    # whole as `Node.union(xs)`, and a splice as `xs.less(k)`
+    # (`SplicedRead`).
     "Spell": SHAPE,
+    # Why a list cannot leave a member out: `EvaluationError.kind` says
+    # `member_left_out`, and the message says which of the two it is.
+    "LeftOutFault": SHAPE,
     # A read at a body seat: Python writes a plain one as a `NodeId` or
     # a `Var` and an indexed one as `op[i]` (`IndexedRead`).
     "BodyRead": SHAPE,
@@ -3265,6 +3268,8 @@ NOT_BOUND = {
     # name from parts: a run wall's name is the opaque text `select`
     # answers, and the one-piece run is what `band(node, piece)` spells.
     "PieceRun": SHAPE,
+    # What one section gives a loft wall: a part of `RoleSeg::LoftWall`.
+    "LoftRim": SHAPE,
     # The pick index's memo across pictures (PERF-5): a cache handle
     # the viewer's index worker owns, threaded through
     # `NodePick::build_with`. Python reaches the pick vocabulary through

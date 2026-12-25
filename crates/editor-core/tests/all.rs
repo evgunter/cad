@@ -970,6 +970,8 @@ mod a_finding_names_an_edit_it_checked;
 mod a_host_reports_as_many_findings_as_its_part;
 #[path = "a_keel_ring_names_its_two_edges.rs"]
 mod a_keel_ring_names_its_two_edges;
+#[path = "a_list_leaves_out_members.rs"]
+mod a_list_leaves_out_members;
 #[path = "a_mate_on_a_full_turn_bore_names.rs"]
 mod a_mate_on_a_full_turn_bore_names;
 #[path = "a_mirror_is_a_construction.rs"]
@@ -1157,6 +1159,8 @@ mod a_leaning_extrude;
 mod a_pick_is_placed_by_every_copy_it_stands_in;
 #[path = "a_read_through_a_pick_reaches_its_copy_however_spelled.rs"]
 mod a_read_through_a_pick_reaches_its_copy_however_spelled;
+#[path = "kept_proofs.rs"]
+mod kept_proofs;
 #[path = "range_over_a_boolean_stack.rs"]
 mod range_over_a_boolean_stack;
 #[path = "review_10254_unread.rs"]
@@ -1165,6 +1169,8 @@ mod review_10254_unread;
 mod review_10323;
 #[path = "review_10479.rs"]
 mod review_10479;
+#[path = "review_10773_a.rs"]
+mod review_10773_a;
 #[path = "review_binders_delta.rs"]
 mod review_binders_delta;
 #[path = "review_delta_dump.rs"]
