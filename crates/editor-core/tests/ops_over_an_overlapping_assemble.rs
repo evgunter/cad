@@ -424,6 +424,19 @@ fn crossed_bars_assembled_keep_both_bars_with_one_finding() {
     assert_eq!(interference(&doc, asm, 0), 1, "the overlap, once");
 }
 
+/// The records of `id`'s body as a reader takes it, finished: at Interval a
+/// `⊔`'s census runs there and not at the `⊔`.
+fn records_taken<T: geom_core::Decide + topo::AtRestPolicy>(
+    ev: &Evaluation<T>,
+    id: RecipeNodeId,
+) -> usize {
+    let taken = framed(ev, id, 0)
+        .holding()
+        .finished(Tol::witness())
+        .unwrap_or_else(|e| panic!("{id:?}'s body finishes: {e:?}"));
+    topo::FinishedBody::records(&*taken).rows().len()
+}
+
 /// The at-rest rows the checks report of the product `id`, and its records
 /// at f64 and at Interval.
 fn touches(doc: &ProfileDoc, id: RecipeNodeId) -> (Vec<topo::Relation>, usize, usize) {
@@ -458,11 +471,7 @@ fn touches(doc: &ProfileDoc, id: RecipeNodeId) -> (Vec<topo::Relation>, usize, u
         })
         .collect();
     let interval = crate::corpus::eval::<Interval>(&doc);
-    (
-        rows,
-        framed(&ev, id, 0).holding().records().rows().len(),
-        framed(&interval, id, 0).holding().records().rows().len(),
-    )
+    (rows, records_taken(&ev, id), records_taken(&interval, id))
 }
 
 /// **A touch beside an overlap is said, and so is the overlap**
