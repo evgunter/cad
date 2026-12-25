@@ -359,6 +359,21 @@ and refuses the rest typed; it never matches on kinds to choose a
 method. Which pairs a reading serves is derived from the reading, never
 listed beside it.
 
+**Over the region where the answer is used** `[one-way.region]`: a fact
+about two carriers is read over the points that its answer is used for,
+taken from the covers of the cells that use it, and never from where a
+reader stands. A *claim* (every point of these faces is within ε of that
+surface) may be asked again over any region, by its one reading: what
+holds of a region holds of each part of it. A *choice* that a result is
+built from (which curve stands for a section, how many pieces it has) is
+made once for the pair in an operation, over everywhere that the pair's
+faces can meet, and is held; a reader that uses less of it takes its part
+and does not choose again. So whether two faces lie on one surface is
+read over both faces, and how their surfaces meet over where the faces
+can meet. *Not yet*
+(`work/honeone/surface-pair-sections-are-classified-by-tables-beside-route.md`,
+`work/honeone/carrier-coincidence-is-decided-by-seven-readings.md`).
+
 **Total**: a reading is one exhaustive match over its kind or kind pair,
 with one method fixed per arm. An unlisted arm refuses typed, naming
 what it lacks; no arm answers a default value, and a total evaluator's
