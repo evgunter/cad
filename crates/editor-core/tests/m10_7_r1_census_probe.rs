@@ -81,6 +81,7 @@ fn split_rectangle(half: f64) -> (ProfileDoc, RecipeNodeId) {
     r.insert(Node::Extrude {
         profile: profile.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     (r.doc, profile)
 }

@@ -43,10 +43,7 @@ fn prism() -> Body<f64> {
     let profile = Profile::new(SketchPlane::xy(), vec![pentagon])
         .validate(tol())
         .unwrap();
-    let along = Extrusion::Distance {
-        depth: 1.5,
-        side: ExtrudeSide::Along,
-    };
+    let along = Extrusion::straight(1.5, ExtrudeSide::Along);
     extrude(&profile, along, tol()).unwrap().body.into_body()
 }
 
@@ -62,10 +59,7 @@ fn cylinder() -> Body<f64> {
     let profile = Profile::new(SketchPlane::xy(), vec![circle])
         .validate(tol())
         .unwrap();
-    let along = Extrusion::Distance {
-        depth: 2.0,
-        side: ExtrudeSide::Along,
-    };
+    let along = Extrusion::straight(2.0, ExtrudeSide::Along);
     extrude(&profile, along, tol()).unwrap().body.into_body()
 }
 
@@ -141,7 +135,7 @@ pub(crate) fn loft() -> Body<f64> {
         SketchPlane::xy_at(Point3::new(0.0, 0.0, 2.0)),
     ];
     let sections = [section(1.0, 0.3), section(0.75, 0.2), section(0.5, 0.4)];
-    sweep::loft_body(&sections, &places, 2, tol())
+    sweep::loft_body(&sections, &places, &sweep::LoftMatch::InOrder, 2, tol())
         .expect("the arc-sided square lofts")
         .body
         .into_body()
@@ -159,10 +153,7 @@ pub(crate) fn torus_less_a_brick() -> Body<f64> {
     )
     .validate(tol())
     .unwrap();
-    let along = Extrusion::Distance {
-        depth: 6.0,
-        side: ExtrudeSide::Along,
-    };
+    let along = Extrusion::straight(6.0, ExtrudeSide::Along);
     let brick = extrude(&profile, along, tol()).unwrap().body;
     let ring = topo::test_support::finished("the torus", torus(), tol());
     let brick = topo::test_support::finished("the brick", brick, tol());

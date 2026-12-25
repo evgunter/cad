@@ -732,6 +732,8 @@ BOUND_AS = {
     # value, `EvaluationError.capped`.
     "WorkAllowance": "evaluate",
     "Capped": "ReachedCap",
+    # What an answer needed of that, as the factor to state.
+    "WorkNeed": "Evaluation.needed_work_factor",
     # How a run a door ran stopped: a Python evaluation records its own
     # as `Evaluation.canceled` / `Evaluation.exhausted`, and a door that
     # refuses as stopped crosses it as its refusal's `"stopped"` (or
@@ -1161,6 +1163,8 @@ BOUND_AS = {
     # `SectionIdFault` is what `EditError::SectionIdsRefused` carries,
     # and its arms cross at the carrier's second word.
     "SectionIdFault": "EditError.inner_variant",
+    # `StrutIdFault` is the same for `EditError::StrutIdsRefused`.
+    "StrutIdFault": "EditError.inner_variant",
     # `LoftFault` is what `EditError::LoftShape` carries, and its arms
     # cross at the carrier's second word.
     "LoftFault": "EditError.inner_variant",
@@ -1327,6 +1331,8 @@ BOUND_AS = {
     # THE "PLACE PART" GESTURE: the identity bundle — `Doc.place` with
     # no constraints.
     "stand": "Doc.place",
+    # A straight extrude's slide: `Node.extrude` with no `slide`.
+    "straight": "Node.extrude",
     # A profile drawn on a face, one recorded action answering the
     # profile: `OnFace`'s orientation, spin, slides and traced faces are
     # its keyword arguments, and the outcome is the document it leaves
@@ -1344,6 +1350,9 @@ BOUND_AS = {
     # A loft's later section: `Node.loft`'s `then` entries, a profile
     # and its `StationMove`s.
     "LoftSection": "Node.loft",
+    # A strut of a match: a `LoftMatch.struts` entry, its ends and the id
+    # it keeps.
+    "LoftStrut": "LoftMatch.struts",
     "PinRefusal": "EditError.variant",
     # What a frame fails to be a placement crosses as the refusal of
     # the door that met it, on `EditError.variant`.
@@ -1562,6 +1571,7 @@ BOUND_AS = {
     "NodeMap": "SplitOutcome.node_map",
     "StepMap": "SplitOutcome.step_map",
     "SectionMap": "SplitOutcome.section_map",
+    "StrutMap": "SplitOutcome.strut_map",
     # A profile's pieces cross as opaque text, one per canonical
     # segment, which is what the role-name doors take.
     "ProfilePieces": "Doc.pieces",
@@ -2107,7 +2117,7 @@ FAMILIES: dict[str, str] = {
 #:   pair to name. `PartialPath` is the Rust lattice's one type where
 #:   Python has one CLASS PER STATE (`PathOpen`, `PathPoint`,
 #:   `PathDirectedPoint`, …), which is §L4's typestate translation.
-#:   `LineTarget`, `ContinueTarget`, `TangentArcTarget` and `OntoTarget`
+#:   `LineTarget`, `ContinueTarget` and `OntoTarget`
 #:   are absorbed into the verbs that take them, and
 #:   `bulge_from_center`/`bulge_from_via` into the
 #:   `Center`/`Via` spec modes that are bound. `Dimension` is what
@@ -2569,6 +2579,8 @@ NOT_BOUND = {
     # sentence (which carries the regenerate recourse for a file from
     # before sections were minted); no Python door writes a save's ids.
     "SectionIdBreak": SHAPE,
+    # The same for the ids of its match's struts.
+    "StrutIdBreak": SHAPE,
     "OutputPort": SHAPE,
     "PortKind": SHAPE,
     # An operand's address and what it admits: Python names a refused
@@ -2583,11 +2595,14 @@ NOT_BOUND = {
     # a sequence of operands or as one family read (`Node.union`'s
     # `members`), and the kernel's two arms are those two shapes.
     "Bodies": SHAPE,
-    # One entry of a spelled list: a read, or a splice `…xs` of a
-    # yield. Python spells a list's entries as operands and a family
-    # whole as `Node.union(xs)`; a splice beside an individual has no
-    # Python spelling.
+    # One entry of a spelled list: a read, or a splice `…xs less xs[k]`
+    # of a yield. Python spells a list's entries as operands, a family
+    # whole as `Node.union(xs)`, and a splice as `xs.less(k)`
+    # (`SplicedRead`).
     "Spell": SHAPE,
+    # Why a list cannot leave a member out: `EvaluationError.kind` says
+    # `member_left_out`, and the message says which of the two it is.
+    "LeftOutFault": SHAPE,
     # A read at a body seat: Python writes a plain one as a `NodeId` or
     # a `Var` and an indexed one as `op[i]` (`IndexedRead`).
     "BodyRead": SHAPE,
@@ -2738,6 +2753,11 @@ NOT_BOUND = {
     # corner it names on `EvaluationError.place` (`PathPlace`), and its
     # prose the failure's own `str()`.
     "PathSweepRefusal": SHAPE,
+    # `NodeErrorKind::LoftStrut`'s and `Skin`'s payloads: the fault crosses
+    # as `EvaluationError.inner_kind`, and which section, strut and piece in
+    # the failure's own `str()`.
+    "StrutFault": SHAPE,
+    "SkinSection": SHAPE,
     # `SnapshotError::InputList`'s payload: which of a node's own list
     # or designation rules a file broke. It crosses as its carrier does,
     # `PersistError.inner_variant == "input_list"` with the sentence in
@@ -2832,7 +2852,7 @@ NOT_BOUND = {
     "LeanUnread": SHAPE,
     "LineTarget": SHAPE,
     # `continue_to`'s target trait, absorbed into the verb exactly as
-    # `LineTarget` and `TangentArcTarget` are — and the verb itself is
+    # `LineTarget` is — and the verb itself is
     # not bound in Python yet either (the Rust-side roster records
     # that, `surface_census.rs`).
     "ContinueTarget": SHAPE,
@@ -2972,9 +2992,8 @@ NOT_BOUND = {
     "StepOptions": SHAPE,
     "SurfaceKindSet": SHAPE,
     "TagPat": SHAPE,
-    "TangentArcTarget": SHAPE,
     # `arc_onto`'s target trait, absorbed into the verb as
-    # `TangentArcTarget` is.
+    # `LineTarget` is.
     "OntoTarget": SHAPE,
     "Tol": SHAPE,
     "Tolerance": SHAPE,
@@ -3064,6 +3083,9 @@ NOT_BOUND = {
     "chart_on_face": INTERIOR,
     "nearest_to_face": INTERIOR,
     "FaceUnread": INTERIOR,
+    # Where an extrude's far end stands from its profile, which the
+    # viewer draws a leaning extrude's line along: Python reads the body.
+    "extrude_translation": INTERIOR,
     "v2": SHAPE,
     "v3": SHAPE,
     "write_step": SHAPE,
@@ -3245,6 +3267,8 @@ NOT_BOUND = {
     # name from parts: a run wall's name is the opaque text `select`
     # answers, and the one-piece run is what `band(node, piece)` spells.
     "PieceRun": SHAPE,
+    # What one section gives a loft wall: a part of `RoleSeg::LoftWall`.
+    "LoftRim": SHAPE,
     # The pick index's memo across pictures (PERF-5): a cache handle
     # the viewer's index worker owns, threaded through
     # `NodePick::build_with`. Python reaches the pick vocabulary through
@@ -3811,7 +3835,7 @@ NOT_BOUND = {
     # The token that DECLARES the seam's tangent joint (PATHS-DESIGN §6;
     # ruled 2026-09-02 — every zero-turn joint is a declared tangent
     # joint, so there is one token rather than two). Not absorbed into
-    # the verbs the way `LineTarget`/`ContinueTarget`/`TangentArcTarget`
+    # the verbs the way `LineTarget`/`ContinueTarget`
     # are: those are traits naming what a parameter accepts, while this
     # is a VALUE a caller writes — `line_to(Start.arrives_tangent())` —
     # so a Python author who cannot name it cannot author a loop whose
@@ -3932,6 +3956,7 @@ NOT_BOUND = {
     # (`Verdict.refusal`, `needs_certifying_lane`) and its sentence.
     "EngineRefusal": SHAPE,
     "SelectionRefusal": SHAPE,
+    "BracketBudget": SHAPE,
     "CellBudget": SHAPE,
     "CellFloor": SHAPE,
     "NearPart": SHAPE,
@@ -4178,6 +4203,7 @@ MEMBERS_BOUND_AS = {
     "ValidationError::LoopTurnUncertified": "ValidationFinding.variant",
     "ValidationError::LoopEnclosesNothing": "ValidationFinding.variant",
     "ValidationError::CurvedSenseInverted": "ValidationFinding.variant",
+    "ValidationError::SplineSideUnread": "ValidationFinding.variant",
     "ValidationError::SeamRegionOvercovered": "ValidationFinding.variant",
     "ValidationError::SeamRegionCoverUnresolved": "ValidationFinding.variant",
     "ValidationError::ChartSingularityNotAVertex": "ValidationFinding.variant",
@@ -4423,6 +4449,7 @@ MEMBERS_NOT_BOUND = {
     "Center::c": SHAPE,
     "Center::winding": SHAPE,
     "Center::p": SHAPE,
+    "End::p": SHAPE,
     "Radius::r": SHAPE,
     "Radius::side": SHAPE,
     "Sweep::r": SHAPE,

@@ -312,12 +312,12 @@ fn rod<S: Scalar>(cx: f64, cy: f64, r: f64, z: (f64, f64), tol: Tol) -> AtRestBo
     let profile = validated(plane, vec![circle], tol).expect("the rod profile validates");
     let body = extrude(
         &profile,
-        Extrusion::Distance {
+        Extrusion::straight(
             // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the
             //   demo's program wrote or computed at f64, entered at the scene's scalar
-            depth: S::from_f64(z.1 - z.0),
-            side: ExtrudeSide::Along,
-        },
+            S::from_f64(z.1 - z.0),
+            ExtrudeSide::Along,
+        ),
         tol,
     )
     .expect("extrude the rod")

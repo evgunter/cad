@@ -42,6 +42,7 @@ fn cone_block_union_refusal() -> String {
     let block = r.insert(Node::Extrude {
         profile: block_p.into(),
         distance: len(0.5),
+        slide: editor_core::straight(),
     });
     // Both in the world, the block straddling the cone's z = 0 meridian
     // plane: z ∈ [-0.25, 0.25].

@@ -2116,11 +2116,19 @@ fn unread_loops(why: crate::spline_trim::loops::LoopsUnread) -> PropsError {
             "a spline face's ring lies outside its outer loop — it is no hole in the face"
         }
         L::Unplaced(_) => "a spline face's ring has no decided place inside its outer loop",
-        L::Chain(_) => "a spline face's loop has no reading as one chain in its chart",
-        L::Way(_) => {
-            "which way round a loop of a spline face with a hole runs is not decided — a \
-             loop thinner than the tolerance, or a chart that folds"
+        L::Way(_, crate::spline_trim::SplineSideWhy::NoOneRegion) => {
+            "a loop of a spline face with a hole crosses itself, so it bounds no one region"
         }
+        L::Way(_, crate::spline_trim::SplineSideWhy::RanOut(_)) => {
+            "which way round a loop of a spline face with a hole runs is not decided — its \
+             edges were cut into as many pieces as the reading may take"
+        }
+        L::Way(_, crate::spline_trim::SplineSideWhy::NotFound(_)) => {
+            "which way round a loop of a spline face with a hole runs is not decided — no \
+             point was found that it winds round and that stands farther than the tolerance \
+             from its every edge"
+        }
+        L::Chain(_) | L::Way(..) => "a spline face's loop has no reading as one chain in its chart",
         L::Near(_) => {
             "two loops of a spline face are not shown apart — they cross or touch, or run \
              too close to tell"

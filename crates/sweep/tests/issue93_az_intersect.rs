@@ -111,10 +111,7 @@ fn a_prism<T: Decide + topo::AtRestPolicy<Finished = topo::AtRestBody<T>>>(
     )));
     let a = extrude(
         &validated(plane, loops),
-        Extrusion::Distance {
-            depth: T::from_f64(2.125),
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(T::from_f64(2.125), ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("extrude A")
@@ -146,10 +143,7 @@ fn z_prism<T: Decide + topo::AtRestPolicy<Finished = topo::AtRestBody<T>>>() -> 
     )));
     let z = extrude(
         &validated(plane, vec![lp(&z_poly)]),
-        Extrusion::Distance {
-            depth: T::from_f64(2.125),
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(T::from_f64(2.125), ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("extrude Z")
@@ -244,10 +238,7 @@ fn az_coupled_flush_is_one_exact_body() {
     let plane = SketchPlane::from_frame(RigidMotion::axes_yz(Point3::new(0.0_f64, 0.0, 0.0)));
     let z_flush = extrude(
         &validated(plane, vec![lp(&z_poly_flush)]),
-        Extrusion::Distance {
-            depth: 2.125,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(2.125, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("extrude flush Z")
@@ -312,7 +303,7 @@ fn az_plain_interval_refuses_or_encloses() {
             .expect("interval mass properties")
             .met()
             .expect("the pinned resolution is met")
-            .volume;
+            .volume_bracket();
             assert!(
                 v.lo() <= ORACLE_PLAIN && ORACLE_PLAIN <= v.hi(),
                 "interval volume enclosure [{}, {}] excludes the oracle {ORACLE_PLAIN}",
