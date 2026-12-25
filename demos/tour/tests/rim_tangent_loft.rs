@@ -7,24 +7,25 @@ use demo_tour::klein::{ZTOP, meridian};
 use pncad::geom_core::Tol;
 use pncad::topo::{AtRestBody, BooleanError, BooleanResult, Surface};
 
-/// **What the loft is for**: a side of its outer wall starts on the
-/// neck's rim, leans off it by about 1.24°, and comes back to touch the
-/// neck's cylinder past the neck's end.
+/// **What the loft is for**: its outer wall's line over the middle of a
+/// half turn starts on the neck's rim, leans off it by about 1.24°, and
+/// comes back to touch the neck's cylinder past the neck's end.
 #[test]
-fn a_side_of_the_loft_leaves_the_rim_leaning_and_touches_the_cylinder_again_past_it() {
+fn a_line_of_the_loft_leaves_the_rim_leaning_and_touches_the_cylinder_again_past_it() {
     let m = meridian();
     let loft = rim_tangent_loft::<f64>(Tol::witness());
-    // A point of a wall's low-`u` side, at the fraction `f` of the way up.
+    // A point of a wall's middle line, at the fraction `f` of the way up.
     let at = |s: &Surface<f64>, f: f64| {
         let Surface::Nurbs(net) = s else {
             unreachable!("filtered to spline walls")
         };
         let (u, v) = (net.knot_values_u().values(), net.knot_values_v().values());
         let (v0, v1) = (v[0], v[v.len() - 1]);
-        s.eval(u[0], v0 + (v1 - v0) * f)
+        let middle = 0.5 * (u[0] + u[u.len() - 1]);
+        s.eval(middle, v0 + (v1 - v0) * f)
     };
-    // The side is the wall's edge in the plane tangent to the cylinder at
-    // (0, ±ro): it is on the cylinder where its x is zero.
+    // The line stands in the plane tangent to the cylinder at (0, ±ro): it
+    // is on the cylinder where its x is zero.
     let crown = loft
         .described_surfaces()
         .map(|(_, s)| s)
@@ -33,7 +34,7 @@ fn a_side_of_the_loft_leaves_the_rim_leaning_and_touches_the_cylinder_again_past
             let p = at(s, 0.0);
             p.x.abs() < 1e-12 && (p.y.abs() - m.ro).abs() < 1e-12
         })
-        .expect("a wall's side starts at the rim's crown");
+        .expect("a wall's middle line starts at the rim's crown");
     let (x, z): (Vec<f64>, Vec<f64>) = (0..=4000)
         .map(|k| at(crown, f64::from(k) / 4000.0 * 0.02))
         .map(|p| (p.x, p.z - ZTOP))
@@ -45,10 +46,10 @@ fn a_side_of_the_loft_leaves_the_rim_leaning_and_touches_the_cylinder_again_past
     );
     let back = (2..x.len())
         .find(|&k| x[k - 1] < 0.0 && x[k] >= 0.0)
-        .expect("the side comes back to the cylinder");
+        .expect("the line comes back to the cylinder");
     assert!(
         (0.045..0.06).contains(&z[back]),
-        "the side touches the cylinder again {} m past the rim",
+        "the line touches the cylinder again {} m past the rim",
         z[back]
     );
 }
@@ -301,7 +302,7 @@ mod cap_corner_departure {
             .collect();
         assert_eq!(
             receipts,
-            [[(1, 1); 8], [(3, 3); 8]].concat(),
+            [[(1, 1); 4], [(3, 3); 4]].concat(),
             "each pair's (splits, deepest cell)"
         );
     }
