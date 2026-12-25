@@ -51,3 +51,10 @@ A pair that has a record keeps `Held::apart`'s answer and is not decided again.
 - **Every caller of `gate` hands over the map**, as part of what `Held::of` takes. It gives a set of solids for a merged face, and survives `merge_after_parting` and `reenter_cut_in`; the last has a row with a ball end.
 - **The pairs come from `planar_face_pairs`' own enumeration**, with another filter. Undecided carriers refuse, as a pair not read does.
 - The count is logged for both: ends in one shell, ends in one solid.
+
+## Added 2026-12-25 13:18Z: the probe is in, and the lane builds
+
+- **One site holds.** Nine cuts by the three arc tools were probed. Two return a cracked solid as `Ok`, both by the tool with round near ends: seat inside with the tool going through (one shell), and tool wholly inside (three shells, out of the *fallback* path). The three with the seat outside are right today, and `tool_parts` asking first would refuse them. The nine cells are rows.
+- **Door 1 has no reading of a flat pair**: refuse, as for a pair not read. A curved pair must not come to refuse here: a row holds that.
+- **Aligned pairs are not asked about.** An operand whose own solids overlap is EMBEDGATE's: evidence on a row there.
+- **A dual asks its base**, by the pattern of `AtRestPolicy::claim_at_base` (`copy_out::copied_out`, then the base's own lane at `T::Value`): it refuses where its base does and never on its own. First see whether the three existing `…_at_base` doors and this one can be one.
