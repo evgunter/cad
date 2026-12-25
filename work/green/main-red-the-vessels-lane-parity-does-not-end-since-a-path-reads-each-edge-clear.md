@@ -2,10 +2,11 @@
 id: main-red-the-vessels-lane-parity-does-not-end-since-a-path-reads-each-edge-clear
 kind: issue
 title: Main red: the vessel's lane parity, 99 s before PR 10902, does not end in over an hour
-status: open
+status: closed
 opened: 2026-12-25
 priority: P1
 cost: M
+closed: 2026-12-25
 ---
 
 `the_lanes_record_alike_at_the_nominal_interval::vessel` (`editor-core`, slow set),
@@ -28,3 +29,9 @@ clearance. How many such questions are asked, or how long one takes, was not
 measured.
 
 **Done** when both rows end in the time they took before.
+
+## 2026-12-25 (GREEN, lane B, PR <n>)
+
+A timeout, so held on its owner's row and not pinned: SECT's
+`the-vessels-lane-parity-does-not-end-since-pr-10902` (P2), which names
+PR 10902 and both rows. This row closes.
