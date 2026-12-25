@@ -21,3 +21,9 @@ bar under the arm in band.
 `rv6_skirt.rs` (a module of `census.rs` too): the overlap pass's pieces, and with
 `RV_TILT` an edge on the plane over a run alone, against plane geometry. `RV_NEAR`
 passes the corner within 3ε.
+
+`rv7_dive.rs` (a module of `census.rs`, run at `e3768aff4`): `rv7_dive` holds the
+confirmation of an edge that leaves the plane to plane geometry, at every scale
+up to the face's; `rv7_sweep` moves the depth at which a side is passed, or the
+edge ends, over the deciding place. It takes `state_as_cubics_of` of
+`rv3_bars.rs` through a `rv7_cubics` in `boolean`.
