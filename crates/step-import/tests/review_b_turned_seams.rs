@@ -643,174 +643,27 @@ fn arcs(rng: &mut Rng, n: u32, r: f64, start: f64, jag: f64, bulged: bool) -> Pr
     )
 }
 
-/// A drawn stack that keeps a mixed edge.
+/// A strut that turns twice, once 1.3/1024 along its first slab. Read over the
+/// whole strut that turn is in the stretch that is not decided, and read over
+/// the piece that the second turn's cut leaves it is decided.
 #[test]
-fn rb_stack_22() {
+fn a_piece_that_a_cut_leaves_does_not_turn() {
     let mut rng = Rng(900_022);
-    let n = 3 + (rng.unit() * 4.0) as u32;
-    let k = 2 + (rng.unit() * 2.0) as usize;
-    let degree = if k == 3 {
-        1 + (rng.unit() * 2.0) as usize
-    } else {
-        1
-    };
-    let hole = rng.unit() < 0.25;
-    let twist = if rng.unit() < 0.5 { 0.2 } else { 1.2 };
-    let sections: Vec<Vec<ProfileLoop<f64>>> = (0..k)
+    for _ in 0..5 {
+        rng.unit();
+    }
+    let sections: Vec<Vec<ProfileLoop<f64>>> = (0..3)
         .map(|_| {
-            let (r, t) = (rng.within(0.6, 1.4), rng.within(-twist, twist));
+            let (r, t) = (rng.within(0.6, 1.4), rng.within(-1.2, 1.2));
             let jag = if rng.unit() < 0.5 { 1.0 } else { 0.0 };
             let bulged = rng.unit() < 0.5;
-            println!("[s22] r {r} t {t} jag {jag} bulged {bulged}");
-            let inner = arcs(&mut rng, n, r, t, jag, bulged);
-            if hole {
-                vec![arcs(&mut rng, 4, 5.0, 0.1, 0.0, true), inner]
-            } else {
-                vec![inner]
-            }
+            let section = vec![arcs(&mut rng, 3, r, t, jag, bulged)];
+            arcs(&mut rng, 4, 1.0, 0.0, 0.0, false);
+            section
         })
         .collect();
-    println!("[s22] n {n} k {k} degree {degree} hole {hole}");
-    let z: Vec<f64> = (0..k)
-        .map(|i| 1.3 * i as f64 + if i == 2 { 0.4 } else { 0.0 })
-        .collect();
-    let tol = Tol::witness();
-    match loft_body::<f64>(&sections, &stacked_at(&z), &LoftMatch::InOrder, degree, tol) {
-        Ok(_) => println!("[s22] builds"),
-        Err(e) => println!("[s22] {e} :: {e:?}"),
+    let places = stacked_at(&[0.0, 1.3, 3.0]);
+    if let Err(e) = loft_body::<f64>(&sections, &places, &LoftMatch::InOrder, 2, Tol::witness()) {
+        panic!("{e} :: {e:?}");
     }
-    let whole =
-        sweep::test_support::loft_body_unparted::<f64>(&sections, &stacked_at(&z), degree, tol)
-            .unwrap();
-    // The inner loop's walls about each strut: the sine and the cosine of
-    // the turn, off the walls' own jets.
-    println!("[s22] params {:?}", whole.section_params);
-    let cut = sweep::test_support::loft_body_construction::<f64>(
-        &sections,
-        &stacked_at(&z),
-        &LoftMatch::InOrder,
-        degree,
-        tol,
-    )
-    .unwrap();
-    let mut findings = Vec::new();
-    if let Err(e) = topo::validate_geometric(&cut.body, tol) {
-        findings.push(short(&e));
-    }
-    println!("[s22] findings {findings:?}");
-    for (l, struts) in cut.seam_edges.iter().enumerate() {
-        for (j, slabs) in struts.iter().enumerate() {
-            let run = slabs[0].as_ref().unwrap();
-            for e in run.pieces() {
-                let (a, b) = cut.body.edge_vertices(e).unwrap();
-                let at = |v| cut.body.vertex_points().find(|p| p.0 == v).unwrap().1;
-                println!(
-                    "[s22] seam {l} {j}: {e:?} z {:.6} to {:.6}",
-                    at(a).z,
-                    at(b).z
-                );
-            }
-        }
-    }
-    let band = geom_core::Band::linear(tol).unwrap();
-    for (j, slabs) in cut.seam_edges[1].iter().enumerate() {
-        let run = slabs[0].as_ref().unwrap();
-        for e in run.pieces() {
-            println!(
-                "[t22] {j}: {e:?} {:?}",
-                topo::edge_wedge(&cut.body, e, band)
-            );
-        }
-        for t in run.turns() {
-            println!(
-                "[t22] {j}: turn {:?} at {:?}",
-                t.to,
-                cut.body.vertex_points().find(|p| p.0 == t.vertex)
-            );
-        }
-        let m = whole.side_faces[1].len();
-        let chart = |w: usize, last: bool| {
-            let parts = &whole.side_faces[1][w];
-            let f = if last { parts.last() } else { parts.first() }.unwrap()[0].unwrap();
-            whole
-                .body
-                .get_surface(whole.body.get_face(f).unwrap().surface)
-                .unwrap()
-                .clone()
-        };
-        let (a, b) = (chart((j + m - 1) % m, true), chart(j, false));
-        println!(
-            "[t22] {j}: walls start {:?} {:?}",
-            a.jet(1.0, 0.0).point,
-            b.jet(0.0, 0.0).point
-        );
-        let mut row = String::new();
-        for i in 0..=48 {
-            let v = f64::from(i * i) / 48.0 / 48.0 * 0.06;
-            let (p, q) = (a.jet(1.0, v).du, b.jet(0.0, v).du);
-            let sine = (p.x * q.y - p.y * q.x) / (p.norm() * q.norm());
-            row += &format!("{:.6}:{sine:.2e} ", 3.0 * v);
-        }
-        println!("[t22] {j}: by height {row}");
-        let near = |w: usize, last: bool| {
-            let parts = &cut.side_faces[1][w];
-            let f = if last { parts.last() } else { parts.first() }.unwrap()[0].unwrap();
-            cut.body
-                .get_surface(cut.body.get_face(f).unwrap().surface)
-                .unwrap()
-                .clone()
-        };
-        for (name, w, last) in [("a", (j + m - 1) % m, true), ("b", j, false)] {
-            if let geom::Surface::Nurbs(n) = near(w, last) {
-                println!(
-                    "[net] {j} {name} {} parts: {:?}",
-                    cut.side_faces[1][w].len(),
-                    n
-                );
-            }
-        }
-        for e in run.pieces() {
-            let c = cut.body.edge(e).unwrap().certified().unwrap();
-            println!("[car] {j} {e:?} {:?} {:?}", c.params(), c.carrier());
-        }
-        if let geom::Surface::Nurbs(n) = &a {
-            println!(
-                "[t22] {j}: a u {:?} v {:?}",
-                n.knots_u_f64_interim(),
-                n.knots_v_f64_interim()
-            );
-        }
-    }
-    for l in 0..2 {
-        for j in 0..whole.side_faces[l].len() {
-            let m = whole.side_faces[l].len();
-            let chart = |w: usize, last: bool| {
-                let parts = &whole.side_faces[l][w];
-                let f = if last { parts.last() } else { parts.first() }.unwrap()[0].unwrap();
-                let surface = whole
-                    .body
-                    .get_surface(whole.body.get_face(f).unwrap().surface)
-                    .unwrap()
-                    .clone();
-                surface
-            };
-            let (a, b) = (chart((j + m - 1) % m, true), chart(j, false));
-            let mut row = Vec::new();
-            let mut last = 0.0;
-            for i in 0..=4000 {
-                let v = f64::from(i) / 4000.0;
-                let (p, q) = (a.jet(1.0, v).du, b.jet(0.0, v).du);
-                let sine = (p.x * q.y - p.y * q.x) / (p.norm() * q.norm());
-                if i > 0 && (sine > 0.0) != (last > 0.0) || i % 500 == 0 {
-                    row.push(format!(
-                        "{v:.4}: {sine:.3e} cos {:.2}",
-                        p.dot(q) / (p.norm() * q.norm())
-                    ));
-                }
-                last = sine;
-            }
-            println!("[s22] loop {l} strut {j}: {row:?}");
-        }
-    }
-    panic!("report");
 }
