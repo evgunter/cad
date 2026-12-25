@@ -3795,3 +3795,10 @@ build and takes ten seconds.
 - **The MAJOR, taken.** A cone pair's touch was placed at the one angle that the search picked, and that point decided whether the touch is in the region, for a whole box. Some members' touches were inside it, and `Sym<Interval>` answered "no touch" where the base refused. The mend is the closed form of PR 11072: a touch and a crossing are one double root, and one function gives both their point.
 - **The class.** A place serves a whole box only where each member has its own object *at* that place. An arc or a loop has a meeting at every angle that it spans, so a witness at a chosen angle is right for each member. A touch exists at one angle, which moves with the member. Whoever turns a found number into a place asks this first.
 - 58 of 754 random `Sym<Interval>` poses are answered that were refused before, all as their members answer. None went the other way.
+
+### 2026-12-25 12:25Z: what each open PR still owes before it merges (SCALAR orchestrator)
+
+- **PR 11080** passed the four fast sets on its final code, 14,875 rows, and no view newly refuses. It takes main in, lints, and runs the periodic rows at two more ε; then it merges. The slow rows and the doc gate follow the merge.
+- **PR 11058** (P0) goes the same way: main in, clippy, the changed rows, the body. `sweep`'s whole set follows. A wrong answer on main weighs more than a set that has little left to find: the change has been reviewed whole and `topo`'s set is in.
+- **PR 11072** has main in at `26b74356780`, the doc conflict resolved as asked. It waits for its own `topo` and `sweep` sets.
+- **The rest whose area is not read** (P0): arm 1's rows are brought to the new finding. A cap pair at rest is the planar arm's one finding, where the proximity arm called it undecided. No pair is left without either.
