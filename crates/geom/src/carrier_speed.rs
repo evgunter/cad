@@ -214,6 +214,7 @@ pub fn speed_sup_between<T: SpanLocate>(carrier: &crate::Curve3<T>, a: T, b: T) 
 /// How many equal pieces [`length_hi`] sums a line's, a conic's or a
 /// spiric's window speeds over. A power of two, so a constant speed sums
 /// to itself times the span exactly.
+// work-bound: unspendable — every piece is summed, and how near the bound comes turns on how many
 const LENGTH_PIECES: usize = 32;
 
 /// **An upper bound on the carrier's length between `a` and `b`** (either

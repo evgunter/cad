@@ -2946,8 +2946,12 @@ impl StructureNormalization {
     /// of the joined record lies from the kept one's surface on `one_record`,
     /// how far the snap moved a point of the surface's faces on `snapped`,
     /// how far the build moved a vertex from its printed point on
-    /// `vertex_built`, how far the printed carrier stands off the built one
-    /// on `carrier_built`, how far a control point of the side moved on
+    /// `vertex_built`, how far apart the printed carrier and
+    /// the built edge stand on `carrier_built` (a bound on how far the
+    /// printed one stands off the built, or a distance the built edge is
+    /// proved to run off the printed, whichever is more, so it says no
+    /// direction; the bound may overstate by up to the file's uncertainty,
+    /// or the run's tolerance where that is more), how far a control point of the side moved on
     /// `collapsed_side_made_one`.
     #[getter]
     fn moved_by(&self) -> Option<f64> {
