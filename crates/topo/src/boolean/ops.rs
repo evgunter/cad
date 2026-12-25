@@ -2408,7 +2408,7 @@ fn walk_certify_refusal(error: &geom_brep::PcurveCertifyError) -> WalkRefusal {
 
 /// Clauses (1) and (2) of [`ChartCache::describes`]: every loop off the
 /// singular set winds the identity, and at most one loop meets it.
-pub(crate) fn loops_lift(loops: &[crate::pcurves::LoopWinding]) -> bool {
+pub(crate) fn loops_lift(loops: &[crate::pcurves::ChartWinding]) -> bool {
     loops.iter().filter(|l| l.singular).count() <= 1 && loops.iter().all(|l| l.singular || l.zero)
 }
 
