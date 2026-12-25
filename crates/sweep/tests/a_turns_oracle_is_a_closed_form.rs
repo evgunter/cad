@@ -1,0 +1,465 @@
+//! **A loft's turns against the blend of its sections' own sides.** At
+//! v-degree 1, and at any degree through three sections, a wall leaves its
+//! strut in the interpolation of the ways its rims run there, so where the
+//! sine is zero, and whether the walls are flat or folded, is a polynomial
+//! that needs nothing of the kernel. Random polygons, matched in order.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use geom_brep::Convexity;
+use geom_core::{Point2, Tol};
+use profile::{ProfileLoop, RawLoop};
+use sweep::test_support::stacked_at;
+use sweep::{LoftError, LoftMatch, Lofted, MatchError, Section, SkinError, Strut, StrutEnd};
+use sweep::{WallsMeet, loft_body};
+
+type P = [f64; 2];
+
+fn cross(a: P, b: P) -> f64 {
+    a[0] * b[1] - a[1] * b[0]
+}
+fn dot(a: P, b: P) -> f64 {
+    a[0] * b[0] + a[1] * b[1]
+}
+fn sub(a: P, b: P) -> P {
+    [a[0] - b[0], a[1] - b[1]]
+}
+
+/// A star-shaped polygon of `n` corners round the origin, turned by `spin`.
+fn star(rng: &mut test_utils::fuzz::Rng, n: usize, spin: f64, rough: f64) -> Vec<P> {
+    let step = core::f64::consts::TAU / n as f64;
+    (0..n)
+        .map(|k| {
+            let a = spin + step * (k as f64 + rng.range(-0.3, 0.3) * rough);
+            let r = rng.range(1.0 - 0.7 * rough, 1.0);
+            [r * a.cos(), r * a.sin()]
+        })
+        .collect()
+}
+
+/// The Lagrange weights at `v` of the stations `at`.
+fn weights(at: &[f64], v: f64) -> Vec<f64> {
+    (0..at.len())
+        .map(|i| {
+            (0..at.len())
+                .filter(|&j| j != i)
+                .map(|j| (v - at[j]) / (at[i] - at[j]))
+                .product()
+        })
+        .collect()
+}
+
+fn blend(sections: &[Vec<P>], at: &[f64], v: f64) -> Vec<P> {
+    let w = weights(at, v);
+    (0..sections[0].len())
+        .map(|k| {
+            [0, 1].map(|c| {
+                sections
+                    .iter()
+                    .zip(&w)
+                    .map(|(s, w)| w * s[k][c])
+                    .sum::<f64>()
+            })
+        })
+        .collect()
+}
+
+/// The two walls' ways at strut `k` of a section: arriving, leaving.
+fn ways(section: &[P], k: usize) -> (P, P) {
+    let n = section.len();
+    (
+        sub(section[k], section[(k + n - 1) % n]),
+        sub(section[(k + 1) % n], section[k]),
+    )
+}
+
+/// One change of a strut: where, how the ways stand (`dot` over lengths),
+/// the shorter way's length, and whether it goes to convex.
+#[derive(Debug, Clone, Copy)]
+struct Turn {
+    v: f64,
+    cosine: f64,
+    short: f64,
+    convex: bool,
+}
+
+/// Every change of sign along strut `k`, and the least margin that the
+/// sampled sine keeps from a touch, for a caller to leave near ties out.
+fn turns(sections: &[Vec<P>], at: &[f64], k: usize) -> Vec<Turn> {
+    let sine = |v: f64| {
+        let (a, b) = ways(&blend(sections, at, v), k);
+        cross(a, b)
+    };
+    let n = 4000;
+    let mut out = Vec::new();
+    for i in 0..n {
+        let (mut lo, mut hi) = (f64::from(i) / f64::from(n), f64::from(i + 1) / f64::from(n));
+        let (s_lo, s_hi) = (sine(lo), sine(hi));
+        if (s_lo > 0.0) == (s_hi > 0.0) {
+            continue;
+        }
+        for _ in 0..80 {
+            let m = 0.5 * (lo + hi);
+            if (sine(m) > 0.0) == (s_lo > 0.0) {
+                lo = m;
+            } else {
+                hi = m;
+            }
+        }
+        let (a, b) = ways(&blend(sections, at, hi), k);
+        let (la, lb) = (dot(a, a).sqrt(), dot(b, b).sqrt());
+        out.push(Turn {
+            v: hi,
+            cosine: dot(a, b) / (la * lb),
+            short: la.min(lb),
+            convex: s_hi > 0.0,
+        });
+    }
+    out
+}
+
+fn area(p: &[P]) -> f64 {
+    let n = p.len();
+    (0..n).map(|k| cross(p[k], p[(k + 1) % n])).sum::<f64>() / 2.0
+}
+
+/// Whether two sides of `p` that share no corner cross.
+fn crosses(p: &[P]) -> bool {
+    let n = p.len();
+    let side = |a: P, b: P, c: P| cross(sub(b, a), sub(c, a));
+    (0..n).any(|i| {
+        (i + 2..n).filter(|&j| (j + 1) % n != i).any(|j| {
+            let (a, b, c, d) = (p[i], p[(i + 1) % n], p[j], p[(j + 1) % n]);
+            side(a, b, c) * side(a, b, d) < 0.0 && side(c, d, a) * side(c, d, b) < 0.0
+        })
+    })
+}
+
+fn section(points: &[P]) -> Section {
+    vec![ProfileLoop::polygon(
+        points.iter().map(|&[x, y]| Point2::new(x, y)),
+    )]
+}
+
+fn volume(built: &Lofted<f64>) -> (f64, f64) {
+    let tol = Tol::witness();
+    let r = topo::mass_properties(&built.body, tol, topo::test_support::pinned_resolution(tol))
+        .expect("it is measured")
+        .enclosure;
+    (r.volume, r.volume_pad)
+}
+
+fn kind(e: &LoftError) -> String {
+    let s = format!("{e:?}");
+    s.chars().take(110).collect()
+}
+
+/// **Every turn is found, in order, where the closed form has it; no fold
+/// is built; and the match that a fold's refusal offers does not fold.**
+#[test]
+fn a_random_lofts_turns_are_the_blends() {
+    let mut rng = test_utils::fuzz::start("a_turns_oracle");
+    let (mut built_n, mut turned, mut folds, mut other, mut crossed) = (0, 0, 0, 0, 0);
+    let (mut offered, mut multi) = (0, 0);
+    let mut bad: Vec<String> = Vec::new();
+    let mut tail: std::collections::BTreeMap<String, usize> = Default::default();
+    for case in 0..test_utils::fuzz::scaled(300) {
+        let n = 3 + rng.below(4);
+        let count = 2 + rng.below(2);
+        let degree = if count == 3 && rng.unit() < 0.6 { 2 } else { 1 };
+        let rough = rng.range(0.0, 1.0);
+        let twist = rng.range(0.0, 2.6);
+        let sections: Vec<Vec<P>> = (0..count)
+            .map(|_| {
+                let spin = rng.range(-twist, twist);
+                star(&mut rng, n, spin, rough)
+            })
+            .collect();
+        let zs: Vec<f64> = (0..count).map(|i| 1.3 * i as f64).collect();
+        let profiles: Vec<Section> = sections.iter().map(|s| section(s)).collect();
+        let places = stacked_at(&zs);
+        let tol = Tol::witness();
+        let loft = |m: &LoftMatch<f64>| loft_body::<f64>(&profiles, &places, m, degree, tol);
+        let what = || format!("case {case} n {n} degree {degree} {sections:?}");
+        let even: Vec<f64> = (0..count).map(|i| i as f64 / (count - 1) as f64).collect();
+        // Each slab as its own pair at degree 1, the whole at 2.
+        let spans = |at: &[f64]| -> Vec<(Vec<Vec<P>>, Vec<f64>)> {
+            if degree == 1 {
+                (0..count - 1)
+                    .map(|s| (sections[s..s + 2].to_vec(), vec![0.0, 1.0]))
+                    .collect()
+            } else {
+                vec![(sections.clone(), at.to_vec())]
+            }
+        };
+        match loft(&LoftMatch::InOrder) {
+            Ok(built) => {
+                built_n += 1;
+                let at = if degree == 2 {
+                    built.section_params.clone()
+                } else {
+                    even
+                };
+                let slabs = spans(&at);
+                let mut want_volume = 0.0;
+                for (s, (sec, at)) in slabs.iter().enumerate() {
+                    for k in 0..n {
+                        let want = turns(sec, at, k);
+                        let run = built.seam_edges[0][k][s].as_ref().unwrap();
+                        let got: Vec<_> = run.turns().collect();
+                        multi += usize::from(got.len() > 1);
+                        turned += got.len();
+                        if got.len() != want.len() {
+                            bad.push(format!(
+                                "COUNT strut {k} slab {s}: {got:?} against {want:?} {}",
+                                what()
+                            ));
+                            continue;
+                        }
+                        for (g, w) in got.iter().zip(&want) {
+                            let vertex = built.body.get_vertex(g.vertex).unwrap();
+                            let p = built.body.get_point(vertex.point).unwrap();
+                            let b = blend(sec, at, w.v)[k];
+                            let off = (p.x - b[0]).hypot(p.y - b[1]);
+                            if off > 1e-9 {
+                                bad.push(format!("PLACE {off:e} {}", what()));
+                            }
+                            if w.cosine < 0.0 {
+                                bad.push(format!("FOLD BUILT {w:?} {}", what()));
+                            }
+                            if (g.to == Convexity::Convex) != w.convex {
+                                bad.push(format!("WAY {}", what()));
+                            }
+                        }
+                    }
+                    // The area is a polynomial of degree at most four in the
+                    // height's parameter, and the height is linear in it only
+                    // at degree 1.
+                    if degree == 1 {
+                        let a = |v: f64| area(&blend(sec, at, v));
+                        want_volume += 1.3 * (a(0.0) + 4.0 * a(0.5) + a(1.0)) / 6.0;
+                    }
+                    let m = 400;
+                    crossed += usize::from(
+                        (0..=m).any(|i| crosses(&blend(sec, at, f64::from(i) / f64::from(m)))),
+                    );
+                }
+                if degree == 1 {
+                    let (v, pad) = volume(&built);
+                    if (v - want_volume).abs() > pad + 1e-9 {
+                        bad.push(format!(
+                            "VOLUME {v} ± {pad} against {want_volume} {}",
+                            what()
+                        ));
+                    }
+                }
+            }
+            Err(LoftError::Skin(SkinError::Match(MatchError::WallsFold {
+                sections: [near, far],
+                at: WallsMeet::Strut { strut },
+                pinched,
+                opposed,
+                join,
+                ..
+            }))) => {
+                folds += 1;
+                let slabs = spans(&even);
+                let any = slabs.iter().any(|(sec, at)| {
+                    (0..n).any(|k| {
+                        turns(sec, at, k)
+                            .iter()
+                            .any(|t| t.cosine < 0.0 || t.short < 1e-6)
+                    })
+                });
+                if !any {
+                    bad.push(format!(
+                        "NO FOLD THERE {near} {far} {strut} {pinched} {}",
+                        what()
+                    ));
+                }
+                if let Some([a, b]) = opposed {
+                    let way = |i: usize, side: usize| ways(&sections[i], side).1;
+                    if dot(way(near, a), way(far, b)) >= 0.0 {
+                        bad.push(format!("OPPOSED {a} {b} {}", what()));
+                    }
+                } else {
+                    *tail.entry("fold, no opposed".into()).or_default() += 1;
+                }
+                if let Some(to) = join {
+                    offered += 1;
+                    // The two readings of "the others in order round from
+                    // there" for a third section: left as it was joined to
+                    // the first, or to the second.
+                    let struts = |carry: bool| -> LoftMatch<f64> {
+                        LoftMatch::Struts(
+                            (0..n)
+                                .map(|k| Strut {
+                                    loop_index: 0,
+                                    ends: (0..count)
+                                        .map(|i| {
+                                            let shift = if i == far || (carry && i > far) {
+                                                to
+                                            } else {
+                                                0
+                                            };
+                                            StrutEnd::Vertex((k + shift) % n)
+                                        })
+                                        .collect(),
+                                })
+                                .collect(),
+                        )
+                    };
+                    let read =
+                        [false, true].map(|c| loft(&struts(c)).map(|_| ()).map_err(|e| kind(&e)));
+                    let worked = read.iter().filter(|r| r.is_ok()).count();
+                    let key =
+                        format!("offered, {count} sections degree {degree}: {worked} of 2 build");
+                    *tail.entry(key).or_default() += 1;
+                    if count == 2 && read[0].is_err() {
+                        bad.push(format!("OFFER of {to} REFUSED {:?} {}", read[0], what()));
+                    }
+                }
+            }
+            Err(e) => {
+                other += 1;
+                let name: String = kind(&e).chars().take(60).collect();
+                *tail.entry(name).or_default() += 1;
+            }
+        }
+    }
+    println!(
+        "built {built_n}, turns {turned} ({multi} runs of several), folds {folds} ({offered} offered), other {other}, crossed far off {crossed}"
+    );
+    for (k, n) in &tail {
+        println!("  {n:5} {k}");
+    }
+    for b in bad.iter().take(15) {
+        println!("BAD {b}");
+    }
+    assert!(
+        bad.is_empty(),
+        "{} against: {}",
+        bad.len(),
+        test_utils::fuzz::replay()
+    );
+}
+
+/// Two sections whose first corner stands at the origin, 1 apart by `z`.
+fn pair(near: &[P], far: &[P], z: f64) -> Result<Lofted<f64>, LoftError> {
+    loft_body::<f64>(
+        &[section(near), section(far)],
+        &stacked_at(&[0.0, z]),
+        &LoftMatch::InOrder,
+        1,
+        Tol::witness(),
+    )
+}
+
+/// **A fold is never read flat, however large the loft.** The side that
+/// arrives at the first corner runs from `(size, size)` to
+/// `(-k·size - e, -k·size)` off it, so it is level where its height is
+/// zero, `size·e / ((1 + k)·size)` to one side of the corner by its sign:
+/// exactly, since the corner is the origin. Past the leaving side's own way
+/// it is flat, against it a fold. Red if the way is read at a place that is
+/// only a halved bracket's.
+#[test]
+fn a_fold_beside_a_pinch_is_not_read_flat() {
+    let zero = geom_core::Band::linear(Tol::witness()).unwrap().zero();
+    let mut wrong = Vec::new();
+    let mut seen = [[0usize; 4]; 2];
+    for size in [1.0, 1e2, 1e4, 1e5] {
+        for step in 0..40 {
+            for widths in [3.0, 30.0, 100.0, 300.0, 3000.0] {
+                for sign in [1.0, -1.0] {
+                    let k = 1.1 + 0.0137 * f64::from(step);
+                    let y = -k * size;
+                    let x = y + sign * widths * zero * (1.0 + k);
+                    let run = (x - y) / (1.0 + k); // where the side is level
+                    let at = |p: &[P]| -> Vec<P> {
+                        p.iter().map(|q| [q[0] * size, q[1] * size]).collect()
+                    };
+                    let mut near = at(&[
+                        [0.0, 0.0],
+                        [2.0, 0.0],
+                        [3.0, 1.0],
+                        [2.5, 2.0],
+                        [1.5, 2.0],
+                        [1.0, 1.0],
+                    ]);
+                    near[5] = [size, size];
+                    let mut far = at(&[
+                        [0.0, 0.0],
+                        [2.0, 0.0],
+                        [3.0, 1.0],
+                        [2.5, 2.0],
+                        [-3.0, 2.0],
+                        [-1.0, -1.0],
+                    ]);
+                    far[5] = [x, y];
+                    let fold = run > 0.0;
+                    let out = pair(&near, &far, size);
+                    let read = match &out {
+                        Ok(_) => 0,
+                        Err(LoftError::Skin(SkinError::Match(MatchError::WallsFold {
+                            pinched,
+                            ..
+                        }))) => 1 + usize::from(*pinched),
+                        Err(LoftError::TurnUndecided { .. }) => 3,
+                        Err(e) => panic!("{size} {k} {run:e}: {e:?}"),
+                    };
+                    seen[usize::from(fold)][read] += 1;
+                    if (fold && read == 0) || (!fold && read == 1) {
+                        wrong.push((size, k, run, read));
+                    }
+                }
+            }
+        }
+    }
+    println!("ε {zero:e}; [flat, fold] by [built, fold, pinch, undecided]: {seen:?}");
+    for (size, k, run, read) in wrong.iter().take(12) {
+        println!("WRONG size {size:e} k {k} level at {run:e} read {read}");
+    }
+    assert!(wrong.is_empty(), "{} wrong", wrong.len());
+}
+
+/// **A fold close to a strut's end is refused.** The first corner is a
+/// needle `angle` wide whose sides pass each other just above it.
+#[test]
+fn a_fold_close_to_a_struts_end_is_refused() {
+    let mut built = Vec::new();
+    for angle in [1e-1, 1e-2, 3e-3, 1e-3, 3e-4, 1e-4, 1e-5] {
+        let near = [
+            [0.0, 0.0],
+            [1.0, 0.0],
+            [2.0, 1.0],
+            [1.8, 2.0],
+            [1.5, 2.0],
+            [0.9, 0.9 * angle],
+        ];
+        let far = [
+            [0.0, 0.0],
+            [1.0, 0.0],
+            [2.0, 1.0],
+            [-2.0, 2.0],
+            [-2.0, -2.0],
+            [0.9, -1.0],
+        ];
+        let out = pair(&near, &far, 1.0);
+        println!(
+            "{angle:e}: {:?}",
+            out.as_ref().map(|_| "BUILT").map_err(kind)
+        );
+        if let Ok(b) = &out {
+            let census = topo::validate_pseudomanifold(
+                &b.body,
+                &topo::ContactRecords::default(),
+                Tol::witness(),
+            );
+            println!(
+                "   census {:?}",
+                census.map_err(|e| format!("{e:?}").chars().take(120).collect::<String>())
+            );
+            built.push(angle);
+        }
+    }
+    assert!(built.is_empty(), "built with a fold: {built:?}");
+}
