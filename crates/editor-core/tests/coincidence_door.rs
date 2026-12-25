@@ -3823,6 +3823,18 @@ fn two_knobs_equal_by_value_alone_are_not_proven_one() {
     }
 }
 
+/// **The knob unites with its turn at the bare box scalar as at `f64`**:
+/// each round wall and its copy are one carrier, though the box knows
+/// their data only to a rounding.
+///
+/// Red if the two bounds on a wall's distance from its copy
+/// (`geom_brep::claim`) are read over their hull where the box cannot
+/// order their ends.
+#[test]
+fn a_knob_unites_with_its_turn_at_the_box_scalar() {
+    certifies_at_interval(&crate::corpus::quarter_beside_its_turn::knob_beside_its_turn());
+}
+
 /// **The octant unites with its turn at the bare box scalar as at `f64`**,
 /// every carrier known only to a rounding.
 #[test]

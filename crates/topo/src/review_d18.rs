@@ -3638,7 +3638,9 @@ fn read_every_key(body: &Body<f64>, capture: &PanicCapture) -> Exposure {
         let pair = |unread: Option<PairUnread>| match unread {
             None => Ok(true),
             Some(PairUnread::OutsideInventory) => outside(),
-            Some(PairUnread::Extent(_)) => Ok(false),
+            // The face read, and two of its readings disagree: a typed
+            // refusal, and no record's miss.
+            Some(PairUnread::Extent(_) | PairUnread::InsideDisagrees { .. }) => Ok(false),
         };
         judge_read(
             capture,
