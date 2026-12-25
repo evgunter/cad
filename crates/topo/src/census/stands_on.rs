@@ -645,10 +645,10 @@ fn inside_rises<T: Decide>(
 ///
 /// - **High**: its control heights are none below the plane, and along one
 ///   channel they are Zero from an [`Side::End`], one line across it mixed at
-///   most, then Positive to the far side ([`stops`]). The signs of the height less `z` change once at most
-///   on every line along that channel, so what is within `z` there is one run
-///   from the end, and it stops inside the cell. All Positive, there is none,
-///   which is the one way for a cell with no end.
+///   most, then Positive to the far side ([`stops`]). The signs of the height
+///   less `z` change once at most on every line along that channel, so what is
+///   within `z` there is one run from the end, and it stops inside the cell.
+///   All Positive, there is none, which is the one way for a cell with no end.
 /// - **Passed through**: the height rises strictly along one channel, all over
 ///   the cell, so no point of it is a least one. That holds across a
 ///   [`Side::Smooth`] side; on a [`Side::Crease`] only the rise along it is

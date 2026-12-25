@@ -469,6 +469,19 @@ fn each_way_clears_a_cell_of_its_own() {
     }
 }
 
+/// **A fall that the band does not take for nought is no way down to an end**,
+/// however high the end is: its heights are in band, though the end's less
+/// the whole fall is on the plane.
+#[test]
+fn a_fall_of_a_few_zeros_from_a_high_end_is_no_clear() {
+    let curve = bezier(&[12.0, 8.2, 40.0, 60.0]);
+    let mut cell = curve_cells(&curve, (0.0, 1.0)).unwrap().remove(0);
+    cell.sides[..2].copy_from_slice(&[Side::End, Side::Smooth]);
+    let ends = (floor(), 12.0 * band().zero());
+    let least = cell.least(ends, band(), &mut Wanting::default());
+    assert!(least.is_none(), "{least:?}");
+}
+
 /// **A line within the band that crosses the wall from one end to another is
 /// no clear**, though a touch at either end is on record: nor is a wall that
 /// lies in the plane.

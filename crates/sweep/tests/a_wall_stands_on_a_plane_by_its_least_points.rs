@@ -509,6 +509,7 @@ fn a_spline_wall_is_read_inside_and_along_its_edges() {
         .map(|(e, _)| least(&keel, e))
         .fold(f64::INFINITY, f64::min);
     assert!((low - 1.0).abs() < 0.01, "the keel's least height: {low}");
-    assert_eq!(fallen(&keel, &walls, low - 1e-6), 0, "clear");
+    let below = 1e-6_f64.max(1e3 * tol().eps());
+    assert_eq!(fallen(&keel, &walls, low - below), 0, "clear");
     assert_eq!(fallen(&keel, &walls, low), 2, "the keel touches");
 }
