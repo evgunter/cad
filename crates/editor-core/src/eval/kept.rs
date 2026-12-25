@@ -605,4 +605,53 @@ mod tests {
             assert!(matches!(asked, Asked::Held(v) if *v == want));
         }
     }
+
+    /// Review 10917 A. **A result that the newest run waits for is there when
+    /// it asks again**, though the run that made it ends first and what stands
+    /// is past the bound. Red at c684dac135: the older run's end drops what
+    /// the newest was just woken for, and it is worked out twice.
+    #[test]
+    fn review_what_a_run_waits_for_is_not_dropped_before_it_is_taken() {
+        let kept = holding(1);
+        let older = kept.run(RunOf::Preview);
+        let Asked::Start(claim) = older.ask(&"cut", 1, |_| true, &nobody()) else {
+            panic!("nothing holds it")
+        };
+        let newest = kept.run(RunOf::Preview);
+        assert!(matches!(
+            newest.ask(&"cut", 1, |_| true, &nobody()),
+            Asked::Wait(Working::OnIt)
+        ));
+        claim.publish(Arc::new(100));
+        drop(older);
+        assert!(!makes(&newest, "cut", 1, 100), "worked out twice");
+    }
+
+    /// Review 10917 A. **Committed runs that never finish are within the
+    /// bound too.** Red at c684dac135: `committed >= before` holds every one
+    /// begun since the last that finished, without end.
+    #[test]
+    fn review_committed_runs_cut_short_do_not_grow_the_store() {
+        let kept = holding(5);
+        assert!(whole(&kept, RunOf::Committed, 0, 3));
+        for key in 1..50 {
+            let run = kept.run(RunOf::Committed);
+            assert!(makes(&run, "cut", key, 3));
+            drop(run);
+        }
+        assert!(kept.held() <= 9, "{} held", kept.held());
+    }
+
+    /// Review 10917 A. **An undo runs nothing though a trial ran since**: what
+    /// an action tries is a run of its own, as a preview, over the state that
+    /// stands. Red at c684dac135: the trial moves `before` to that state, and
+    /// the one an undo goes to is let go.
+    #[test]
+    fn review_an_undo_after_a_trial_runs_nothing() {
+        let kept = holding(5);
+        assert!(whole(&kept, RunOf::Committed, 0, 3));
+        assert!(whole(&kept, RunOf::Committed, 1, 3));
+        assert!(!whole(&kept, RunOf::Preview, 1, 3), "the trial");
+        assert!(!whole(&kept, RunOf::Committed, 0, 3), "undone");
+    }
 }
