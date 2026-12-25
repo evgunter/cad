@@ -763,3 +763,61 @@ fn rb_downstream() {
     }
     done();
 }
+
+/// **A step that shrinks to a corner, and whose next side turns back past
+/// it.** The step's tread keeps its way, `(1, 0)`, and the riser's side
+/// blends from `(0, 2)` to `(-2, -2·by)`, so the two run opposite ways at
+/// `1 / (1 + by)` of the height, and from there to the tread's point the
+/// riser's side passes through the wall below the tread.
+fn step_that_folds(by: f64) -> Result<Lofted<f64>, LoftError> {
+    let foot = [[0.0, 0.0], [2.0, 0.0], [2.0, 2.0], [-3.0, 2.0], [0.0, -1.0]];
+    let head = [[1.0, 1.0], [-1.0, 1.0 - 2.0 * by], [-2.0, 0.0], [1.0, -1.0]];
+    let ends: [(usize, &[usize]); 2] = [(5, &[0, 1, 2, 3, 4]), (4, &[0, 0, 1, 2, 3])];
+    loft_body::<f64>(
+        &[vec![polygon(&foot)], vec![polygon(&head)]],
+        &stacked_at(&[0.0, 1.0]),
+        &sweep::test_support::vertex_struts(&[&ends]),
+        1,
+        Tol::witness(),
+    )
+}
+
+/// The slice of [`step_that_folds`] at `h`.
+fn step_slice(by: f64, h: f64) -> Vec<P> {
+    let foot = vec![[0.0, 0.0], [2.0, 0.0], [2.0, 2.0], [-3.0, 2.0], [0.0, -1.0]];
+    let p = [1.0, 1.0];
+    let head = vec![p, p, [-1.0, 1.0 - 2.0 * by], [-2.0, 0.0], [1.0, -1.0]];
+    slice(&[foot, head], &[0.0, 1.0], h)
+}
+
+#[test]
+fn rb_a_fold_beside_a_walls_point_is_refused() {
+    for by in [
+        0.3, 1e-1, 1e-2, 3e-3, 2e-3, 1e-3, 9e-4, 5e-4, 1e-4, 1e-5, 1e-6, 0.0, -1e-3,
+    ] {
+        let top = 1.0 / (1.0 + by);
+        let h = 0.5 * (top + 1.0);
+        let s = step_slice(by, h);
+        // How far the riser's side passes below the tread's start.
+        let (a, b) = (s[1], s[2]);
+        let t = (s[0][0] - a[0]) / (b[0] - a[0]);
+        let below = s[0][1] - (a[1] + t * (b[1] - a[1]));
+        let said = match step_that_folds(by) {
+            Ok(b) => {
+                let run = b.seam_edges[0][1][0].as_ref().unwrap();
+                let (v, pad) = volume(&b);
+                format!(
+                    "BUILT turns {} volume {v} ± {pad} census {}",
+                    run.turns().count(),
+                    census(&b)
+                )
+            }
+            Err(e) => format!("{e}"),
+        };
+        println!(
+            "[step] by {by:e}: folds at {top}, {below:e} past at {h}, crosses {}: {said}",
+            crosses(&s)
+        );
+    }
+    done();
+}
