@@ -2021,6 +2021,8 @@ pub enum Built {
     Flag,
     /// `Cut`: a pose cut by a plane.
     Cut,
+    /// A `Cut` read through its line: the axis its two planes meet in.
+    CutLine,
     /// `PivotAt`: the pivot of a face at its vertex.
     PivotAt,
     /// `Meet`: the axis two planes meet in.
@@ -2107,7 +2109,11 @@ impl SeatReads {
                     Self::Built(Built::PivotAt, parts).through(role)
                 }
                 pose::PoseDef::Cut { pose, by } => {
-                    Self::Built(Built::Cut, vec![part(pose), part(by)]).through(role)
+                    let built = match role {
+                        Some(pose::PoseRole::Line) => Built::CutLine,
+                        _ => Built::Cut,
+                    };
+                    Self::Built(built, vec![part(pose), part(by)]).through(role)
                 }
                 pose::PoseDef::Through { axis, point } if role.is_none() => {
                     Self::Built(Built::Through, vec![part(axis), part(point)])
@@ -2233,7 +2239,10 @@ impl SeatReads {
                         said.append(Sentence::from(" along "));
                         said.append(part(1));
                     }
-                    Built::Cut => {
+                    Built::Cut | Built::CutLine => {
+                        if *built == Built::CutLine {
+                            said.append(Sentence::from("the line of "));
+                        }
                         said.append(part(0));
                         said.append(Sentence::from(" cut by "));
                         said.append(part(1));

@@ -9,7 +9,7 @@
 // The door's refusal is the session's, as the panel hands it on.
 #![allow(clippy::result_large_err)]
 
-use pncad::document::pose::{PoseDef, PoseValue, RoleRead};
+use pncad::document::pose::{PoseDef, PoseRole, PoseValue, RoleRead};
 use pncad::document::{
     AuthoredNode, Constraint, ConstraintKind, Coord, Dimension, Formula, Mate, MateSense, Node,
     Operand, Placed, RecipeNodeId, Sensed, VarKind,
@@ -728,6 +728,63 @@ fn a_mate_of_either_kind_is_loaded_and_written_unchanged() {
     });
     scene.write(Mate { on, to, sensed });
     written_again_unchanged(&mut scene, "a rim");
+}
+
+/// **The axis two planes meet in is a cut's line, and is said as that**: an
+/// axis mate that reads one on each side opens, says so, and is written
+/// again unchanged.
+///
+/// *Red if* the side is said as the flag the cut makes.
+#[test]
+fn a_cuts_line_mated_as_an_axis_is_said_as_its_line() {
+    let mut scene = Scene::blocks();
+    let line = |body: usize, dir| {
+        let doc = scene.session.committed_doc();
+        let read = match body {
+            RIGHT => {
+                let copied = viewer::world::copy_source(doc, scene.copies[body], 0);
+                Operand::Var(copied.expect("a source").var)
+            }
+            _ => Operand::Node(scene.copies[body]),
+        };
+        let plane = |dir| {
+            let face = Operand::select(read.clone(), vec![scene.face_named(body, dir)]);
+            RoleRead::plain(Operand::Pose(Box::new(PoseDef::Plane { face })))
+        };
+        let cut = PoseDef::Cut {
+            pose: plane(dir),
+            by: plane(FRONT),
+        };
+        RoleRead::through(Operand::Pose(Box::new(cut)), PoseRole::Line)
+    };
+    let mate = Mate {
+        on: line(RIGHT, DOWN),
+        to: line(LEFT, UP),
+        sensed: Some(Sensed {
+            sense: MateSense::Opposed,
+            orient: pncad::document::Orientation::IDENTITY,
+        }),
+    };
+    scene.write(mate);
+    let tool = scene.editor();
+    assert_eq!(tool.rows()[0].kind(), VarKind::Axis);
+    let (doc, ev) = scene.session.landed_pair().expect("landed");
+    let proposal = tool
+        .proposal(doc, ev, scene.session.tol())
+        .expect("a bundle");
+    assert_eq!(proposal.bundle, scene.bundle(), "as it was loaded");
+    let seats = tool.seats(0, pncad::document::Speaker::of(doc));
+    assert_eq!(seats.len(), 2, "{seats:?}");
+    for seat in seats {
+        let viewer::placement::SeatHolds::This(said, _) = &seat.holds else {
+            panic!("it reads something: {seat:?}")
+        };
+        let said = said.to_string();
+        assert!(
+            said.starts_with("the line of ") && said.contains(" cut by "),
+            "{said}"
+        );
+    }
 }
 
 /// The scene's one mate, opened, offered, and offered with its value typed.
