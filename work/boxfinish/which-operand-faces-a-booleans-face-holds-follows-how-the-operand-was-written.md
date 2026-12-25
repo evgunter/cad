@@ -15,7 +15,7 @@ branch right:
 - **`wlong/1405`, lump ∩ slab**: main leaves out an operand face that covers part of the result face.
 - **`wlong/2119`, lump ∖ slab**: the same. Between them the two faces left out cover 34% and 37% of their result faces, by sampling.
 
-The two differ in the order that a join takes its segments in, and so in the order that cells are made. `crates/topo/src/boolean/holdings.rs` says that each reading is the geometric truth, so that the holdings do not depend on member order. **Nothing shows the branch right on other documents**: it takes another order, and that is all.
+The two differ in the order that a join takes its segments in, and so in the order that cells are made. `crates/topo/src/boolean/holdings.rs` says that each reading is the geometric truth, so that the holdings do not depend on member order. Neither order is right on every document (below).
 
 This is a wrong answer and not a refusal: a name or a colour that follows what a face holds goes to the wrong face.
 
@@ -43,6 +43,16 @@ This is a wrong answer and not a refusal: a name or a colour that follows what a
 | 0° | 90° | 0.7172205573476047 | 0.30772637092431476 | 0.625 to 1.375 | 1 |
 
 `chain/5377` is on the review's branch, by its seed.
+
+## Wrong with the stack too (the last look at PR 11156, 2026-12-25)
+
+PR 11263's head 6c1454f54e against main at 8cbdcbd95a, 53,253 operations of
+new seeds (`probe/review-11156/README.md` on `review/join-order` at
+f4306f3148): **main alone is wrong in 3 documents, and the stack alone in 2**,
+`wlong/11609` and `wlong/12181`, lump ∩ slab. In 11609 the result face is `y`
+in [1.523, 2] on `z = 1` and names an operand face that is `y` in [2, 2.785]
+there, so the two meet along a line only. Of 30 drawn orders of the operation's
+join, 10 give the right answer for 11609 and 6 for 12181.
 
 **Not traced.** Which of the pair door's records is wrong, the substituted rows, the merges, or the fate cut's fragments.
 
