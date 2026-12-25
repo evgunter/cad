@@ -2334,6 +2334,7 @@ fn band_overlap<T: Decide + Bounds>(
 /// certifiable and no piece to be built. Per-piece centroids would not
 /// have sufficed even where the clip does run: a non-convex piece's
 /// centroid need not lie in the piece.
+///
 /// The bound is its one caller's ([`glued_pair_overlap`]), which no dual
 /// meets: stage 2's points are places.
 // bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate

@@ -36,14 +36,16 @@
 //!   interval lane, which is what makes a rung-3 certificate against a
 //!   NURBS operand exist there at all.
 //!
-//! Every parameter the search hands `T` (a sweep sample, an iterate, a
-//! step) enters through `Real::from_computed`: at `Sym` it is an
-//! unknown, never the constant its bits spell.
+//! The search evaluates at `f64` places, through `geom::places`' two
+//! steps: a sweep's sample, a number the code chose, enters through
+//! `Real::from_place`, and an iterate, a number it found, through
+//! `Real::from_computed`, at `Sym` an unknown and never the constant its
+//! bits spell.
 //!
-//! The bound is the sole-bound `T: Bounds` the discipline reserves for
-//! certification/driver code (`geom_core::real`'s scope rule): reading
-//! a bracket to *select* a parameter is the driver half of that rule,
-//! and nothing here decides.
+//! The bound is `T: CertifiedBounds`: reading a bracket to *select* a
+//! parameter is certification/driver code (`geom_core::real`'s scope
+//! rule), nothing here decides, and a scalar that carries a tangent has no
+//! place to evaluate at. A dual's geometry is searched on its value view.
 //!
 //! A note on what the lift does NOT claim: Newton at the interval
 //! scalar would be a different algorithm (interval Newton with
@@ -228,15 +230,18 @@ pub fn mutant(site: &str) -> bool {
 /// The Newton steps a projection takes at most, a fixed number (D9 — never
 /// data-dependent).
 ///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
-/// a projection that spends them answers with the best iterate it held,
+/// A projection that spends them answers with the best iterate it held,
 /// stopped as [`ProjectionStop::Budget`], and that iterate is the foot its
 /// callers read against the band.
+/// It is part of the construction, and no factor may reach it
+/// (`docs/DESIGN.md` `[failure]`).
+// work-bound: construction — the best iterate held is the foot
 pub const PROJECT_MAX_ITERS: usize = 32;
 
 /// Fixed seed count per span **per parameter direction** (each half's
 /// module docs carry its seeding rule): a curve span gets this many
 /// seeds, a surface span cell gets this many squared.
+// work-bound: unspendable — every seed is read, and which foot the steps reach turns on how many
 pub const PROJECT_SEEDS_PER_SPAN: usize = 8;
 
 /// **Why a run stopped** (module docs, "Where Newton stops"). It says

@@ -175,6 +175,13 @@ geom_core::decisions! {
         /// Which way a crossing's second line turns from its first: their
         /// sine (`crossing_turn`).
         CrossingTurn,
+        /// Which way an apex's second ruling turns from its first, by the
+        /// sign of their sine (`cones::turned`).
+        ApexTurn,
+        /// Which of an apex's two rulings an arc's azimuth is nearer.
+        ApexRuling,
+        /// Which nappe an arc that ends at an apex lies on.
+        ApexNappe,
         /// Which side of a crossing's sector the section bends to: its
         /// sagitta (`crossing_side`).
         CrossingSide,
@@ -549,6 +556,12 @@ impl<T: Real> Cell<T> {
 
     fn width(&self) -> f64 {
         self.hi - self.lo
+    }
+
+    /// Half the angle between the cell's two ends, which are places: a
+    /// lever that an enclosure scalar rounds outward.
+    fn half_width(&self) -> T {
+        (T::from_place(self.hi) - T::from_place(self.lo)) * T::from_f64(0.5)
     }
 }
 
@@ -1283,11 +1296,7 @@ impl<T: Real> RuledCone<T> {
         let wide = T::from_f64(WIDE);
         let two = T::from_f64(2.0);
         let q = self.quadratic(cell);
-        let mid = self.quadratic(&Cell::at(cell.mid()));
-        // from_computed: owed(bounds-re-enter-t-through-from-computed-with-no-row) — form_ceiling:
-        //   a cell's half width as a T lever of the ceiling, a bound
-        let half = T::from_computed(0.5 * cell.width());
-        let e = mid.e.size() + q.de.size() * half;
+        let e = self.discriminant_reach(cell, &q);
         let value = e / (T::from_f64(4.0) * q.p2.abs().lo);
         // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         let value = value + rounding_charge(value);
@@ -1303,6 +1312,13 @@ impl<T: Real> RuledCone<T> {
         let room = T::from_f64(4.0) * k * value - g.powi(2);
         let ceiling = room.select_le_zero(two * value / g, wide);
         if ceiling.is_poison() { wide } else { ceiling }
+    }
+
+    /// **The most `|E|` is over a cell**, by its mean value about the
+    /// cell's middle, `|E(φ₀)| + |E′|·w/2`, `q` the cell's own quadratic.
+    fn discriminant_reach(&self, cell: &Cell<T>, q: &Quadratic<T>) -> T {
+        let mid = self.quadratic(&Cell::at(cell.mid()));
+        mid.e.size() + q.de.size() * cell.half_width()
     }
 
     /// **The chart of a crossing tangency at the ruling angle `phi`**
@@ -3155,9 +3171,8 @@ pub(crate) fn coverage(
     // period: owed — should read its carrier's or chart's period; filed in
     // work/onecopy/a-turn-read-off-a-value-or-a-literal-remains-at-f64.md
     let unread = [0.0, core::f64::consts::TAU];
-    // from_computed: owed(constants-spelled-through-from-computed) — coverage: exact f64 rulings
-    //   lifted to concrete Interval, a constant embed spelled as computed
-    let lift = Interval::from_computed;
+    // from_f64: concrete — a radius or a half-angle the f64 surfaces store, exact as it is stored
+    let lift = Interval::from_f64;
     // A frame at `Interval` is the enclosure of the rotation it holds
     // (its inclusion, `geom_core::scalar_map::Included`), the one lift;
     // its axes are read off that.
@@ -3924,6 +3939,21 @@ mod tests {
         assert!(
             edge > 0.0 && wide >= edge,
             "a wide cell's ceiling {wide:e} reaches its edge's clearance {edge:e}"
+        );
+        // Off the graze `E` is near linear over the cell, so its reach is
+        // within a tenth of what it is at the cell's far edge, and never
+        // under: half the mean value's lever falls short.
+        let rod = cone((0.0, 0.0, 1.0), FRAC_1_SQRT_2);
+        let (lo, hi) = (FRAC_PI_2 + 0.1, FRAC_PI_2 + 0.12);
+        let cell = Cell::new(lo, hi);
+        let reach = rod.discriminant_reach(&cell, &rod.quadratic(&cell));
+        let far = [lo, hi]
+            .map(|phi| rod.quadratic(&Cell::at(phi)).e.size())
+            .into_iter()
+            .fold(0.0, f64::max);
+        assert!(
+            far > 0.0 && far <= reach && reach < 1.1 * far,
+            "the cell's reach {reach:e}, its far edge's {far:e}"
         );
     }
 

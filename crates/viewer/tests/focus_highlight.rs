@@ -893,6 +893,7 @@ fn a_parts_wall_is_no_wall_of_the_hosts_step_whatever_its_ids() {
             Node::Extrude {
                 profile: profile.into(),
                 distance: common::len(DEPTH),
+                slide: pncad::document::straight(),
             },
             tol,
         );
@@ -995,6 +996,7 @@ fn a_merged_wall_lights_whole_and_is_counted() {
             Node::Extrude {
                 profile: profile.into(),
                 distance: common::len(DEPTH),
+                slide: pncad::document::straight(),
             },
             tol,
         );

@@ -54,8 +54,14 @@ impl Loft {
                 vec![<profile::ProfileLoop<f64> as profile::RawLoop<f64>>::polygon(corners)]
             })
             .collect();
-        let lofted = sweep::loft_body::<f64>(&sections, &stacked_at(&[0.0, 0.5, 1.0]), 2, t)
-            .expect("the loft builds");
+        let lofted = sweep::loft_body::<f64>(
+            &sections,
+            &stacked_at(&[0.0, 0.5, 1.0]),
+            &sweep::LoftMatch::InOrder,
+            2,
+            t,
+        )
+        .expect("the loft builds");
         finished("the loft", lofted.body.into_body(), t)
     }
 

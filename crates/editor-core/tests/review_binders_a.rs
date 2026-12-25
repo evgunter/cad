@@ -175,6 +175,7 @@ fn body_and_row() -> (
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, k, row) = fixture::linear(doc, body, [3.0, 0.0, 0.0], 3.0, 3);
@@ -470,6 +471,7 @@ fn containment_a_redefinition_cannot_make_the_products_body_a_k_reader() {
         Node::Extrude {
             profile: profile.into(),
             distance: Formula::var(d, editor_core::Dimension::Length),
+            slide: editor_core::straight(),
         },
     );
     // A yield so the binder is not empty: a row of the block.

@@ -70,15 +70,15 @@ was evaluated there:
 **2026-12-25 (`scalar/a-search-hands-out-what-it-found`).** Two more are
 gone, and `Link::lowest_on` is the one left:
 
-- **`pair_held`** runs on the value channel, and its pair becomes a `T` at
-  one door (`curve_pair/tangent.rs` `closest_pair`, through
-  `StoresFoot::found`), with the tangents of what it solves. The sentence
-  above that a body stores its tangentless iterate has not been so since
-  PR 10129: `tangent::meeting` and `curve_face::stored_beside` each took
-  the tangent back.
+- **`pair_held`** runs on the value channel, and hands its pair out there
+  too (`curve_pair/tangent.rs` `closest_pair`). `tangent::meeting` and
+  `curve_face::stored_beside` give what is kept the tangent of the equation
+  it solves, through `StoresFoot::found`. The sentence above that a body
+  stores its tangentless iterate has not been so since PR 10129.
 - **`witness`**: a run's ends are the window a foot is searched in, and
-  enter as places (`run_window`). A foot clamped at one takes the tangent
-  of the foot's equation. No dual marches a component, so the row for it
+  enter as places (`run_window`). The foot found there leaves as a value,
+  and `CarriedComponent::polished` makes the parameter, with the tangent of
+  the foot's equation. No dual marches a component, so the row for it
   builds one by hand.
 
 **2026-12-25 (`scalar/the-lowest-point-on-a-link-holds-its-root-still`).**

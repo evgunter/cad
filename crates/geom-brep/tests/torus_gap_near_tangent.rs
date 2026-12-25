@@ -174,7 +174,8 @@ fn read(pose: &Pose, band: Band) -> Option<Option<bool>> {
         TorusPoseRefusal::Undecided {
             question: TorusQuestion::Gap,
             ..
-        } => Some(None),
+        }
+        | TorusPoseRefusal::Spent(_) => Some(None),
         // Refused before the gap is asked.
         _ => None,
     };
@@ -188,6 +189,7 @@ fn read(pose: &Pose, band: Band) -> Option<Option<bool>> {
             .map_or_else(refused, |x| of(x.gap())),
         _ => ConeTorusPose::decide(p, t, band).unwrap().map_or_else(
             |e| match e {
+                ConeTorusRefusal::Spent(_) => Some(None),
                 ConeTorusRefusal::Undecided { diag, .. }
                     if diag
                         .predicate
@@ -200,7 +202,6 @@ fn read(pose: &Pose, band: Band) -> Option<Option<bool>> {
                                     | ConeTorusRead::GapSmooth
                                     | ConeTorusRead::GapFloor
                                     | ConeTorusRead::GapStraddle
-                                    | ConeTorusRead::GapBudget
                             )
                         }) =>
                 {

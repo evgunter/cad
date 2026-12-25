@@ -669,57 +669,114 @@ fn an_unread_box_that_may_be_a_touch_has_no_tangent() {
     assert_eq!(real, [true, false]);
 }
 
-/// **A searched closest pair leaves with the tangents of what it solves**
-/// ([`super::closest_pair`]), its value the base scalar's: free on both
-/// sides, a line whose start slides back at rate 1 crosses a still one one
-/// further along at rate 1, and the still one's place stands. Held at an end
-/// that moves at rate 2, the first side moves as the end and the second as
-/// its foot, at `2/√2`. Red where the search's own iterate is handed out,
-/// which at a dual over an enclosure stands still.
+/// **A searched pair is stored with the tangent of the crossing it stands
+/// at, at a shallow angle too** ([`crate::curve_face::stored_beside`]): a
+/// line through the unit circle's lowest point, out of its plane by a sine,
+/// the circle sliding along its own tangent there at rate 1 and its centre
+/// known to `±half` across. Where the two meet the crossing stands still,
+/// and a member that passes them `h` apart is off that by `h` over the
+/// squared sine. So the stored tangent is finite, holds 0 to rounding, and is
+/// as wide as that allows and rounding over the squared sine. Red where the pair's own
+/// tangent reaches the door: its slope holds the gap times the circle's
+/// curvature, and straddles zero.
 #[test]
-fn a_searched_closest_pair_moves_as_its_equations_say() {
-    fn run<T: geom::StoresFoot>(
-        v: fn(f64) -> T,
-        reads: fn(T) -> (f64, f64),
-        [free, held]: [[(f64, f64); 2]; 2],
-    ) {
-        let c = T::from_f64;
-        let lane = Lane { v };
-        let origin = |x: T, y: f64| Point3::new(x, c(y), c(0.0));
-        let first = lane.line(origin(-v(0.3), 0.0), Lane::dir(1.0, 0.0, 0.0));
-        let across = lane.line(origin(c(0.0), -0.2), Lane::dir(0.0, 1.0, 0.0));
-        let still = lane.line(origin(c(0.0), 0.0), Lane::dir(1.0, 0.0, 0.0));
-        let slant = lane.line(origin(c(0.0), 0.1), Lane::dir(1.0, 1.0, 0.0));
-        let of = |a: &Curve3<T>, b: &Curve3<T>, hold| {
-            let ends = (c(0.0), c(1.0));
-            let (a, b) = (Span::new(a, ends), Span::new(b, ends));
-            let (s, t) = super::closest_pair((&a, &b), (c(0.1), c(0.1)), |_| true, (hold, None));
-            [reads(s), reads(t)]
-        };
-        let near = |got: [(f64, f64); 2], want: [(f64, f64); 2]| {
-            for ((v, d), (wv, wd)) in got.into_iter().zip(want) {
-                assert!(
-                    (v - wv).abs() <= 1e-12 && (d - wd).abs() <= 1e-12,
-                    "{got:?} against {want:?}"
-                );
-            }
-        };
-        near(of(&first, &across, None), free);
-        // The lines cross at x = -0.1, before the run: the first side is
-        // held at its lower end, `0.05 + 2p`.
-        let end = v(0.0) * c(2.0) + c(0.05);
-        near(of(&still, &slant, Some((end, c(1.0)))), held);
+fn a_shallow_searched_crossing_at_the_storing_door() {
+    type D = Dual<Interval>;
+    use crate::curve_face::{TrimMember, stored_beside};
+    let band = Band::new(1e-9, 1e-8).unwrap();
+    let c = D::from_f64;
+    for (half, sine) in [
+        (0.0, 1e-6),
+        (0.0, 1e-7),
+        (1e-11, 1e-5),
+        (1e-11, 3e-6),
+        (1e-10, 1e-5),
+    ] {
+        let x = D::new(Interval::from_f64(0.0), Interval::from_f64(1.0));
+        let y = D::new(
+            Interval::from_bounds(1.0 - half, 1.0 + half),
+            Interval::from_f64(0.0),
+        );
+        let circle = Curve3::circle(
+            Point3::new(x, y, c(0.0)),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(c(1.0)),
+            -Vec3::unit_y(),
+        );
+        let line = Curve3::Line(geom::Line {
+            origin: Point3::origin(),
+            dir: geom_core::UnitVec3::squared(Vec3::new(c(1.0), c(0.0), c(sine))),
+        });
+        let (line, circle) = (
+            Span::new(&line, (c(-0.5), c(0.6))),
+            Span::new(&circle, (c(-0.5), c(0.6))),
+        );
+        let [t, u] = line.beside(&circle, c(1e-9), band);
+        let stored = stored_beside(t, &line, TrimMember::Edge(&circle, u)).unwrap();
+        let (lo, hi) = (stored.deriv.lo(), stored.deriv.hi());
+        let wide = 1.01 * (half + 1e-15) / (sine * sine);
+        assert!(
+            -wide <= lo && lo <= 1e-16 && -1e-16 <= hi && hi <= wide,
+            "half {half:e} sine {sine:e}: [{lo:e}, {hi:e}] past {wide:e}"
+        );
     }
-    let root = 0.5f64.sqrt();
-    let free = [(0.3, 1.0), (0.2, 0.0)];
-    let held = [(0.05, 2.0), ((0.05 - 0.1) * root, 2.0 * root)];
-    run::<Dual<f64>>(|x| Dual::new(x, 1.0), |t| (t.value, t.deriv), [free, held]);
+}
+
+/// **A searched pair is stored with its crossing's own rate**
+/// ([`crate::curve_face::stored_beside`]): a line along `x` crossed by one
+/// up `y` that slides along it at rate 1, and by one at 45 degrees that
+/// does, each at both duals. The search hands out values, so there is no
+/// tangent of its own that could reach the door. Red where the door's
+/// equation loses the member's motion.
+#[test]
+fn a_searched_pairs_tangent_at_the_storing_door() {
+    fn run<T: crate::curve_face::StoresCrossing + geom::StoresFoot>(
+        v: fn(f64) -> T,
+        rate: fn(T) -> f64,
+    ) {
+        use crate::curve_face::{TrimMember, stored_beside};
+        let band = Band::linear(Tol::witness()).unwrap();
+        let (lane, c) = (Lane { v }, T::from_f64);
+        let still = lane.line(Point3::origin(), Lane::dir(1.0, 0.0, 0.0));
+        let still = Span::new(&still, (c(0.0), c(1.0)));
+        for dir in [Lane::dir(0.0, 1.0, 0.0), Lane::dir(1.0, 1.0, 0.0)] {
+            let member = lane.line(Point3::new(v(0.25), c(0.0), c(0.0)), dir);
+            let member = Span::new(&member, (c(-1.0), c(1.0)));
+            let [t, u] = still.beside(&member, c(0.3), band);
+            let edge = stored_beside(t, &still, TrimMember::Edge(&member, u)).unwrap();
+            assert!(
+                (rate(edge) - 1.0).abs() <= 1e-12,
+                "beside an edge: {edge:?}"
+            );
+            let point = member.carrier().eval(c(0.0));
+            let vertex = stored_beside(t, &still, TrimMember::Vertex(point)).unwrap();
+            assert!(
+                (rate(vertex) - 1.0).abs() <= 1e-12,
+                "at a vertex: {vertex:?}"
+            );
+        }
+    }
+    run::<Dual<f64>>(|x| Dual::new(x, 1.0), |t| t.deriv);
     run::<Dual<Interval>>(
         |x| Dual::new(Interval::from_f64(x), Interval::from_f64(1.0)),
-        |t| {
-            let d = t.deriv;
-            (t.value.lo(), (d.lo() + d.hi()) / 2.0)
-        },
-        [free, held],
+        |t| 0.5 * (t.deriv.lo() + t.deriv.hi()),
     );
+}
+
+/// **A searched pair is read at with no tangent, not with a zero one**
+/// ([`super::placed`]), at both duals, its values bit for bit. Red where a
+/// pair enters standing still.
+#[test]
+fn a_searched_pair_is_placed_with_no_tangent() {
+    let [s, t] = super::placed::<Dual<f64>>([0.25, -3.0]);
+    assert_eq!([s.value, t.value], [0.25, -3.0]);
+    assert!(s.deriv.is_nan() && t.deriv.is_nan(), "{s:?} {t:?}");
+    let pair = [0.25, -3.0].map(Interval::from_f64);
+    for (x, at) in super::placed::<Dual<Interval>>(pair).into_iter().zip(pair) {
+        assert_eq!((x.value.lo(), x.value.hi()), (at.lo(), at.hi()));
+        assert!(
+            !(x.deriv.lo().is_finite() && x.deriv.hi().is_finite()),
+            "{x:?}"
+        );
+    }
 }

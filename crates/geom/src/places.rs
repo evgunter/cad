@@ -126,7 +126,7 @@ use crate::surfaces::{NurbsSurface, Surface, SurfaceJet, SurfaceProjectionRun, S
 
 /// **The step from a place to the scalar**, at a scalar that carries no
 /// tangent. Private, and called only in this file
-/// (`the_step_to_a_place_is_this_files_own` pins both). What it means at
+/// (`the_steps_to_a_place_are_this_files_own` pins both). What it means at
 /// each scalar the bound admits:
 ///
 /// - `f64` and the probe: the number itself.

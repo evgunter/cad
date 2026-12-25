@@ -245,6 +245,7 @@ fn standing_raise(
         (
             d::NodeStanding::Failed { .. }
             | d::NodeStanding::NotInDocument { .. }
+            | d::NodeStanding::NotAsked { .. }
             | d::NodeStanding::Members { .. },
             _,
         ) => eval_err(
@@ -1882,6 +1883,29 @@ impl Evaluation {
         }
     }
 
+    /// What stands for `node`, a family among it, or its refusal.
+    fn stand(&self, py: Python<'_>, node: NodeId) -> PyResult<d::Stand<'_, f64>> {
+        match &self.ran {
+            Ok(ev) => ev.stand(node.0).map_err(|standing| {
+                standing_raise(py, &self.doc, ev, ev.node_error(node.0), node, standing)
+            }),
+            Err(run) => match (run.stand(node.0), run.reads(&[node.0])) {
+                (Ok(stand), _) => Ok(stand),
+                (Err(d::NotStanding::Settled(standing)), Ok(read)) => Err(standing_raise(
+                    py,
+                    &self.doc,
+                    &read,
+                    read.node_error(node.0),
+                    node,
+                    standing,
+                )),
+                (Err(d::NotStanding::Owed { owed, .. }), _) | (_, Err((_, owed))) => {
+                    Err(owed_err(py, &self.doc, node, owed))
+                }
+            },
+        }
+    }
+
     /// The run at every node it settled: what a refusal is spoken off.
     fn settled(&self) -> Read<'_> {
         match &self.ran {
@@ -2031,28 +2055,7 @@ impl Evaluation {
     /// of anything else (a split's, a measure's), no one value, which
     /// raises `node_members`.
     fn value(&self, py: Python<'_>, node: &NodeId) -> PyResult<Value> {
-        let stand = match &self.ran {
-            Ok(ev) => ev.stand(node.0).map_err(|standing| {
-                standing_raise(py, &self.doc, ev, ev.node_error(node.0), *node, standing)
-            })?,
-            Err(run) => match (run.stand(node.0), run.reads(&[node.0])) {
-                (Ok(stand), _) => stand,
-                (Err(d::NotStanding::Settled(standing)), Ok(read)) => {
-                    return Err(standing_raise(
-                        py,
-                        &self.doc,
-                        &read,
-                        read.node_error(node.0),
-                        *node,
-                        standing,
-                    ));
-                }
-                (Err(d::NotStanding::Owed { owed, .. }), _) | (_, Err((_, owed))) => {
-                    return Err(owed_err(py, &self.doc, *node, owed));
-                }
-            },
-        };
-        let read = match stand {
+        let read = match self.stand(py, *node)? {
             d::Stand::Value(value) => Some(Value::of(value, *node)),
             d::Stand::Family(family) => Value::family(family, *node),
         };
@@ -2562,6 +2565,26 @@ impl Evaluation {
         super::pick::pick_face(py, self, targets, ray)
     }
 
+    /// **The least `work_factor=` at which the answers held here would
+    /// have been given** (the kernel's `Evaluation::work_need`): what to
+    /// open the document at again, since it records no factor. `node`'s
+    /// own where one is named, which raises as [`Self::value`] does where
+    /// the node has no value.
+    ///
+    /// It is of answers alone: a node that refused adds nothing, and says
+    /// on `EvaluationError.capped` whether a larger factor may answer it.
+    /// So the whole's turns on the run's factor and its prior, and a node's
+    /// own on neither, but for an instance's (`NodeValue::need`).
+    #[pyo3(signature = (node=None))]
+    fn needed_work_factor(&self, py: Python<'_>, node: Option<&NodeId>) -> PyResult<u32> {
+        let need = match (node, &self.ran) {
+            (Some(node), _) => self.stand(py, *node)?.need(),
+            (None, Ok(ev)) => ev.work_need(),
+            (None, Err(run)) => run.work_need(),
+        };
+        Ok(need.factor().get())
+    }
+
     /// How many nodes ran their op this evaluation.
     ///
     /// With no `prior=`, this is every node that ran. With one, it is
@@ -2923,8 +2946,12 @@ impl StructureNormalization {
     /// of the joined record lies from the kept one's surface on `one_record`,
     /// how far the snap moved a point of the surface's faces on `snapped`,
     /// how far the build moved a vertex from its printed point on
-    /// `vertex_built`, how far the printed carrier stands off the built one
-    /// on `carrier_built`, how far a control point of the side moved on
+    /// `vertex_built`, how far apart the printed carrier and
+    /// the built edge stand on `carrier_built` (a bound on how far the
+    /// printed one stands off the built, or a distance the built edge is
+    /// proved to run off the printed, whichever is more, so it says no
+    /// direction; the bound may overstate by up to the file's uncertainty,
+    /// or the run's tolerance where that is more), how far a control point of the side moved on
     /// `collapsed_side_made_one`.
     #[getter]
     fn moved_by(&self) -> Option<f64> {
@@ -3544,6 +3571,8 @@ pub(crate) fn evaluate(
         pin: defaults.pin,
         #[cfg(feature = "test-support")]
         computing_twist: defaults.computing_twist,
+        #[cfg(feature = "test-support")]
+        rehearsal: defaults.rehearsal,
         member_budget: member_budget.unwrap_or(defaults.member_budget),
         allowance: work_factor.map_or(defaults.allowance, pncad::geom_core::WorkAllowance::times),
         remedies: defaults.remedies,
