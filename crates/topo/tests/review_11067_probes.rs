@@ -1053,3 +1053,57 @@ fn r11067_one_scene_after() {
         }
     }
 }
+
+/// A block, and one solid pinched along a line in its top: one part rests
+/// on the block, the other is sunk in it, and a bridge joins them past the
+/// block's side. `gap` lifts the resting part off the pinched line.
+#[test]
+#[ignore = "review probe"]
+fn r11067_pinched_line() {
+    let bx = |x: [f64; 2], y: [f64; 2], z: [f64; 2]| Prim {
+        axis: 0,
+        ring: vec![(x[0], y[0]), (x[1], y[0]), (x[1], y[1]), (x[0], y[1])],
+        z: (z[0], z[1]),
+    };
+    let block = Part {
+        first: bx([0.0, 4.0], [0.0, 4.0], [0.0, 2.0]),
+        more: vec![],
+    };
+    // The part that rests: over the top, or beyond the block's side.
+    for (name, high) in [(
+        "rests on the top beside the line",
+        bx([1.0, 2.0], [1.0, 6.0], [2.0, 3.0]),
+    )] {
+        let other = Part {
+            first: high,
+            more: vec![
+                (true, bx([2.0, 3.0], [1.0, 6.0], [1.0, 2.0])),
+                (true, bx([1.0, 3.0], [5.0, 6.0], [1.0, 3.0])),
+            ],
+        };
+        let (a, b) = (block.build::<f64>().unwrap(), other.build::<f64>().unwrap());
+        println!("=== {name}: b is {} solid(s)", b.solids().count());
+        for old in [false, true] {
+            println!("-- base loop: {old}");
+            show(&assemble::<f64>(&[&a, &b], old).unwrap());
+        }
+    }
+    // The part that would rest stands clear of the block's side: the
+    // pinched line is the block's own top edge.
+    let edge = Part {
+        first: bx([4.0, 5.0], [1.0, 6.0], [2.0, 3.0]),
+        more: vec![
+            (true, bx([3.0, 4.0], [1.0, 6.0], [1.0, 2.0])),
+            (true, bx([3.0, 5.0], [5.0, 6.0], [1.0, 3.0])),
+        ],
+    };
+    let (a, b) = (block.build::<f64>().unwrap(), edge.build::<f64>().unwrap());
+    println!(
+        "=== pinched along the block's own top edge: b is {} solid(s)",
+        b.solids().count()
+    );
+    for old in [false, true] {
+        println!("-- base loop: {old}");
+        show(&assemble::<f64>(&[&a, &b], old).unwrap());
+    }
+}
