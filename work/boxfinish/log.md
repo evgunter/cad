@@ -6686,3 +6686,19 @@ differ in whose finality speaks. That is the lane's next PR.
 - **PR 11047** (two faces that stand clear) is up and in review. What it rests on, and has to say: at the
   nominal one plane may be decided where the box says clear, and the records agree only because each
   caller drops a clear candidate's.
+
+### 2026-12-25 08:26Z — PRs 10925 and 10873 merged; 11011 re-read
+
+- **PR 10925** merged (`9c4c4862f0f`). Its cost: a touch slid by at least ε along a run of knots is left
+  undecided (P3 row).
+- **PR 10873** merged (`9473979c579`). Re-read: 940 pairs again, 350 on main and 373 now; 1,020 more, none
+  lost. What it leaves: on turned blocks a touch that rounding leaves a hair off zero is open, which
+  `a-flush-union-turned-off-the-axes-certifies-over-no-box` will meet.
+- **PR 11011**, re-read: both faults cured, one row missing. **Class: a term that a proof needs and no row
+  holds.** No draw can show it here, since a touch's piece is too short for the drift to matter, so the
+  row has to state a large bound by hand. **And a guarantee two functions away** (`held_to` makes sure
+  that no window stands at the far end alone) is named where it is relied on.
+- **F33's tie** goes to the lane of 10925. My lean has changed: a tie on the record is a reading in the
+  band at every member of a turned frame, so ask over the answer first, and pick only where they differ.
+- **A pick asks for no proof**, first timing: the half ball's leaf, with its ray's walk, 268 s to 114 s, and
+  it certifies. About 100 s are left that no pick explains; main of 12-24 took 15 s.
