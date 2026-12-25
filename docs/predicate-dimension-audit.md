@@ -3194,7 +3194,7 @@ Flagged, NOT fixed here (dispositions):
     than that of it at any member, and listed otherwise.
   - `OpenArc` (`conic_arc.rs` `arc_over`), a branch's depth in the region
     and its window's length, each read with the region padded by three of
-    the band's escalations and less two of them: a branch is left out only
+    the band's escalations and less one of them: a branch is left out only
     where every member's is clear of the region, and listed otherwise.
 
   **Kind: search.** A component is left out only where every member's is

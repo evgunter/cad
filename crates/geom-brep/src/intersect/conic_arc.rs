@@ -696,7 +696,7 @@ impl<T: Decide> ConicBranch<T> {
     ///
     /// The region is padded by three of the band's escalation widths, and
     /// a branch is dropped only where every member's padded depth or window
-    /// is under two of them (ledger row F72), so a branch dropped stands clear of the
+    /// is under one of them (ledger row F72), so a branch dropped stands clear of the
     /// region at every scalar, and one kept at `f64` has a window past the
     /// band.
     ///
@@ -710,7 +710,7 @@ impl<T: Decide> ConicBranch<T> {
         band: Band,
     ) -> Option<Result<Curve3<T>, ConicArcError>> {
         let pad: T = band.escalate_width().at();
-        let clear = |x: T| !crate::pair_section::SectionChoice::OpenArc.held_past(x - pad, band);
+        let clear = |x: T| !crate::pair_section::SectionChoice::OpenArc.held_past(x, band);
         let centre = region.center();
         let (x, y) = self.frame.in_plane(centre);
         let off = (centre - self.frame.origin()).dot(self.frame.axis());
