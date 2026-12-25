@@ -3816,7 +3816,9 @@ fn contact<T: Decide>(
 /// A coplanar pair's roots and touches from the certified subdivision
 /// (module docs, "A touch in the subdivision"), each placed as a
 /// candidate: none is [`Pose::Apart`], one touch alone is
-/// [`Pose::Tangent`], and a refusal is typed.
+/// [`Pose::Tangent`], and a refusal is typed. Where they are the arc's alone
+/// ([`Touching::whole`](crate::half_angle::Touching::whole)) the pose says
+/// neither of the first two, which are of the whole curves.
 fn subdivided<T: Decide>(
     conics: (&dyn Conic<T>, &dyn Conic<T>),
     terms: Terms<'_, T>,
@@ -3848,8 +3850,8 @@ fn subdivided<T: Decide>(
         spread_held(touch.spread + touch.spread, band)?;
     }
     Ok(match (roots, &found.touches[..]) {
-        ([], []) => Pose::Apart,
-        ([], [one]) => Pose::Tangent(touch(one)),
+        ([], []) if found.whole => Pose::Apart,
+        ([], [one]) if found.whole => Pose::Tangent(touch(one)),
         _ => Pose::Generic(
             roots
                 .iter()
