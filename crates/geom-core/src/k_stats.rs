@@ -3582,6 +3582,23 @@ pub fn shown<T: Decide, A: MarginTerms, N: Names>(
     let read = classify_as(name.predicate(), || margin.pick_within(band), |e| e);
     let recorded = frame.finish();
     let shown = matches!(read, Ok(decided) if decided.sign == Sign::Positive);
+    {
+        let frame = Bracket::open();
+        let full = classify(name.predicate(), margin, band);
+        let _ = frame.finish();
+        let was = matches!(full, Ok(d) if d.sign == Sign::Positive);
+        let gone = matches!(full, Ok(d) if d.sign != Sign::Positive);
+        both::note(
+            name.predicate().to_string(),
+            [
+                true,
+                was != shown,
+                shown,
+                gone && read.is_ok(),
+                gone && read.is_err(),
+            ],
+        );
+    }
     if shown {
         relog(&recorded);
     }
@@ -6044,5 +6061,33 @@ mod ending_rows {
         assert_eq!(last(None, false, sliver), [true]);
         assert_eq!(last(Some(1.0), true, sliver), [false]);
         assert_eq!(last(Some(1.0), false, sliver), [false]);
+    }
+}
+
+mod both {
+    use std::sync::Mutex;
+    static N: Mutex<Option<(std::collections::BTreeMap<String, [u64; 5]>, std::fs::File)>> =
+        Mutex::new(None);
+    /// probe
+    pub(super) fn note(name: String, by: [bool; 5]) {
+        use std::io::{Seek as _, Write as _};
+        let dir = "/tmp/pick-both";
+        let mut n = N.lock().unwrap_or_else(|e| e.into_inner());
+        let (m, f) = n.get_or_insert_with(|| {
+            let _ = std::fs::create_dir_all(dir);
+            (
+                Default::default(),
+                std::fs::File::create(format!("{dir}/{}", std::process::id())).expect("file"),
+            )
+        });
+        for (x, y) in m.entry(name).or_default().iter_mut().zip(by) {
+            *x += u64::from(y);
+        }
+        let _ = f.seek(std::io::SeekFrom::Start(0));
+        let mut out = String::new();
+        for (r, c) in m.iter() {
+            out += &format!("{r} {} {} {} {} {}\n", c[0], c[1], c[2], c[3], c[4]);
+        }
+        let _ = f.write_all(out.as_bytes());
     }
 }
