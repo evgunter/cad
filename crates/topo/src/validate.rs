@@ -12099,7 +12099,7 @@ impl RingOuterVerdict {
                 undecided.unwrap_or(Self::Disjoint)
             },
         );
-        if !matches!(found, Self::Contact(_)) {
+        if (!matches!(found, Self::Contact(_)) && !rv("pairs_unrested")) || rv("pairs_kept") {
             left.rests();
         }
         found
@@ -12146,6 +12146,11 @@ impl geom_core::k_stats::Answer for LoopsMeet {
 /// [`RingOuterVerdict::of_pairs`]. Any other stands on the record beside the
 /// answer. A refusal rests on all that was left, and is final only where every
 /// one of those is.
+fn rv(name: &str) -> bool {
+    static ON: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    ON.get_or_init(|| std::env::var("RV_MUTANT").ok()).as_deref() == Some(name)
+}
+
 fn whether_loops_meet(read: impl FnOnce() -> RingOuterVerdict) -> RingOuterVerdict {
     use geom_core::k_stats::{Answered, AttemptEnd, ask_of_several};
     let answer = ask_of_several(
@@ -12165,7 +12170,7 @@ fn whether_loops_meet(read: impl FnOnce() -> RingOuterVerdict) -> RingOuterVerdi
             _ => AttemptEnd::Unsettled,
         },
         |refused| match refused {
-            RingOuterVerdict::Escalated(source) => {
+            RingOuterVerdict::Escalated(source) if !rv("final_kept") => {
                 RingOuterVerdict::Escalated(source.a_split_may_decide())
             }
             other => other,
@@ -12448,6 +12453,9 @@ fn strokes_contact<T: geom::StoresFoot>(
                 },
             );
             let Some(locus_unsure) = locus else {
+                if rv("arm3_locus_kept") {
+                    locus_left.rests();
+                }
                 continue;
             };
             let ((inside, trim_unsure), trim_left) = Wanting::reading(
@@ -12469,7 +12477,7 @@ fn strokes_contact<T: geom::StoresFoot>(
                 continue;
             }
             let (trim_unsure, trim_left) = if inside {
-                (None, Wanting::default())
+                (None, if rv("arm3_trim_kept") { trim_left } else { Wanting::default() })
             } else {
                 (trim_unsure, trim_left)
             };
@@ -12507,6 +12515,9 @@ fn vertex_on_edge_interior<T: geom::StoresFoot>(
     let Some((edge, segment)) = meet_segment(body, he) else {
         return Ok(None);
     };
+    if rv("arm2_arc_silent") && matches!(segment, MeetSegment::Arc { .. }) {
+        return Ok(None);
+    }
     let Some(geom) = certified_carrier(body, edge) else {
         return Ok(None);
     };
@@ -12528,6 +12539,9 @@ fn vertex_on_edge_interior<T: geom::StoresFoot>(
     }
     let trim = edge_trim(segment, p, band);
     if matches!(trim, Window::Out) {
+        if rv("arm2_kept") {
+            left.rests();
+        }
         return Ok(None);
     }
     left.rests();
@@ -12997,10 +13011,17 @@ fn segments_meet<T: geom::StoresFoot>(
                 // dividing by it.
                 match decide(AtRestRead::RingMeetCentres, Margin::of(d), band) {
                     Ok(Sign::Positive) => {}
-                    Ok(Sign::Zero | Sign::Negative) => return EdgePair::Apart,
+                    Ok(Sign::Zero | Sign::Negative) => {
+                        if rv("concentric_kept") {
+                            existence.rests();
+                        }
+                        return EdgePair::Apart;
+                    }
                     Err(source) => {
                         let first = existence.undecided();
-                        existence.rests();
+                        if !rv("centres_existence") {
+                            existence.rests();
+                        }
                         return EdgePair::Unsure(first.unwrap_or(source.erased()));
                     }
                 }
@@ -13099,7 +13120,7 @@ fn lines_meet<T: Decide>(
     }
     // A refusal rests on the gap too: a narrower box may show it.
     let refused = |left: Wanting, source| {
-        gaps.then(left).rests();
+        if rv("gap_dropped") { left.rests(); } else { gaps.then(left).rests(); }
         EdgePair::Unsure(source)
     };
     let side = |p: geom_core::Point3<T>, o: geom_core::Point3<T>, e: geom_core::Vec3<T>| {
@@ -13192,7 +13213,12 @@ fn lines_meet<T: Decide>(
     );
     match read {
         EdgePair::Unsure(source) => refused(left, source),
-        EdgePair::Meet => EdgePair::Meet,
+        EdgePair::Meet => {
+            if rv("ends_kept") {
+                left.rests();
+            }
+            EdgePair::Meet
+        }
         EdgePair::Apart => {
             left.rests();
             EdgePair::Apart
@@ -13246,9 +13272,14 @@ fn meet_at<T: geom::StoresFoot>(
         open = open.or(Some(unsure));
     }
     let Some(source) = open else {
+        if rv("meet_at_kept") {
+            wanting.rests();
+        }
         return EdgePair::Apart;
     };
-    wanting.rests();
+    if !rv("meet_at_unrested") {
+        wanting.rests();
+    }
     EdgePair::Unsure(source)
 }
 
@@ -13285,6 +13316,9 @@ fn window<T: geom::StoresFoot>(
                 },
             );
             if spans.iter().any(|s| matches!(s, Ok(Sign::Negative))) {
+                if rv("span_kept") {
+                    left.rests();
+                }
                 return Window::Out;
             }
             left.rests();
@@ -13299,7 +13333,9 @@ fn window<T: geom::StoresFoot>(
                 "a point at either end reads inside, so which end it is at answers nothing",
                 || place_nearest(circle, (t0, t1), p, band),
             );
-            if let Ok(Place::End(_)) = place {
+            if let Ok(Place::End(_)) = place
+                && !rv("end_kept")
+            {
                 return Window::In;
             }
             left.rests();
@@ -15417,6 +15453,9 @@ mod loops_meet_arc_rows;
 
 #[cfg(test)]
 mod loops_meet_rows;
+
+#[cfg(test)]
+mod review_loops_meet;
 
 #[cfg(test)]
 mod open_ladder_rows;
