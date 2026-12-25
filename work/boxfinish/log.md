@@ -6839,3 +6839,26 @@ differ in whose finality speaks. That is the lane's next PR.
 - PR 11011's closure run is red for fast rows over the 1 s bar alone (16,856
   pass); the drift check owns those.
 - The standing docs were read again at 10:21Z and 10:32Z, after compactions.
+
+### 2026-12-25 ~11:20Z
+
+- **The second review of PR 11002 has a MAJOR, sent early**: a crossing about
+  100 nm from two others is lost with the walk's real steps. The polish strays
+  into a found meeting's ring and is taken for it, unread. It is not that PR's
+  rule, and main has it too (138 of 16,000 drawn folds, the same ones), but
+  where a slight-angle meeting made main refuse, the PR answers without the
+  crossing. The cure is ATTEMPTS' PR 11050, told there. The order is decided by
+  the reviewer's next table: if 11050 cures the poses, 11002 lands after it.
+- **PR 11083** (the ball cull leaves nothing where the walk read a cut at zero)
+  read whole at d6f9060a4b7, right; my read is its review. The bell then leaves
+  nothing open at 1e-6 and narrower. It waits for two hosted runs merged with
+  main (`boxfinish/probe-ball-cull`, `-ec`). `SeparatingRead::Gap` is not
+  touched on main: ATTEMPTS' PR 10503 rewrites it, so it is measured on that
+  head first.
+- **PR 11079** reworked onto main's `Against` (`Asked::Pick`), bc777b0b326,
+  read, right, compiles whole. It waits for its lane's runs.
+- **Two parallel edges** (`two-edges-parallel-at-the-nominal-alone-…`): GO, M,
+  single full review. Four of the survey's lofts certify whole and 96 other
+  drives keep their receipts. It stacks on CENSUSREAD's PR 11045, which
+  rewrites the same crossing reading; found only after the GO, by a search of
+  the open PRs' titles, which belongs before one.
