@@ -17255,11 +17255,11 @@ mod tests {
         use geom_brep::props::{PropsError, SeamCover};
         let face = FaceKey::default();
         assert_eq!(
-            census_finding(face, Ok(SeamCover::Over { times: 3 })),
+            census_finding(face, &Ok(SeamCover::Over { times: 3 })),
             Some(ValidationError::SeamRegionOvercovered { face, times: 3 })
         );
         assert_eq!(
-            census_finding(face, Ok(SeamCover::Unresolved)),
+            census_finding(face, &Ok(SeamCover::Unresolved)),
             Some(ValidationError::SeamRegionCoverUnresolved { face })
         );
         for quiet in [
@@ -17269,7 +17269,7 @@ mod tests {
                 what: geom_brep::SphereFaceRead::RegionCoverUntiled.key(),
             }),
         ] {
-            assert_eq!(census_finding(face, quiet), None);
+            assert_eq!(census_finding(face, &quiet), None);
         }
     }
 
