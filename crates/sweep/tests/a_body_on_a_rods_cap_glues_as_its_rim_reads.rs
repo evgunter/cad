@@ -229,7 +229,7 @@ fn a_quarter_turn_half_ball_glues_a_junction_on_its_quarter_of_the_rim() {
         &rod(),
         &quarter_ball(),
         (Cylinder, Sphere),
-        RimDoor::Junction,
+        RimDoor::PartJunction,
     );
 }
 
@@ -483,6 +483,58 @@ fn the_balls_seam_is_read_against_the_wall_once() {
             .count();
         assert!(walks <= 2, "{what}: {walks} pieces left open");
     }
+}
+
+/// **A rod and a half ball on its cap join with nothing left open**, at `f64`
+/// and over a box of the rod's length, in both orders: the glue holds the rim
+/// that parts the two walls, so no edge beside it is asked how near the other
+/// wall it runs, and an edge that leaves the rim leaves to its own wall's side.
+/// Red where the ball's seam is read against the rod's carrier, where a wall's
+/// edge at the rim is measured off it, or where a cull that shows nothing, or
+/// two circles across each other's plane, are recorded as undecided.
+#[test]
+fn a_rod_and_a_half_ball_join_with_nothing_left_open() {
+    fn hold<T: topo::AtRestPolicy>(lane: &str, deep: T) {
+        let tol = Tol::witness();
+        let k = T::from_f64;
+        let turned = |what: &str, verts: Vec<(T, T, f64)>| {
+            let verts = verts.into_iter().map(|(x, y, b)| (Point2::new(x, y), k(b)));
+            let raw = revolved_about_y_at::<T>(verts.collect(), Revolution::Full, tol);
+            topo::test_support::finished(what, raw, tol)
+        };
+        let ball = turned(
+            "the half ball",
+            vec![
+                (k(0.0), k(0.0), 0.0),
+                (k(1.0), k(0.0), q()),
+                (k(0.0), k(1.0), 0.0),
+            ],
+        );
+        let rod = turned(
+            "the rod",
+            vec![
+                (k(0.0), deep, 0.0),
+                (k(1.0), deep, 0.0),
+                (k(1.0), k(0.0), 0.0),
+                (k(0.0), k(0.0), 0.0),
+            ],
+        );
+        for (order, a, b) in [("rod first", &rod, &ball), ("ball first", &ball, &rod)] {
+            let bracket = geom_core::k_stats::Bracket::open();
+            let built = topo::union(a, b, tol);
+            let open = bracket.finish().escalations;
+            assert!(built.is_ok(), "{order}, {lane}: {:?}", built.map(|_| ()));
+            assert!(
+                open.is_empty(),
+                "{order}, {lane}: {} open, {:?}",
+                open.len(),
+                open.first()
+            );
+        }
+    }
+    hold("f64", -2.0);
+    hold("a box of no width", Interval::from_f64(-2.0));
+    hold("a box", Interval::from_bounds(-2.0 - 1e-6, -2.0 + 1e-6));
 }
 
 /// **Every junction on the rim parts under ∖ and ∩**, in both member

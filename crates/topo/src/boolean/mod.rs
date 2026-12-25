@@ -11003,8 +11003,10 @@ fn nested_rim<T: geom_brep::ScalarLanes>(
 #[cfg(any(test, feature = "test-support"))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RimDoor {
-    /// Glued a rim junction.
+    /// Glued a rim junction, both faces ending on the rim all the way round.
     Junction,
+    /// Glued a rim junction on part of the rim.
+    PartJunction,
     /// Glued a tangency.
     Tangent,
     /// Read as no tangency (a crossing, a corner all round, a ruling).
@@ -11061,7 +11063,10 @@ pub fn rim_door<T: crate::props::AtRestPolicy>(
                 b.proven_face(fb).expect_described().kind(),
             );
             let door = match verify_distinct(a, fa, b, fb, DeclarationRead::Moot, band) {
-                Ok(DistinctGlue::Junction(_)) => RimDoor::Junction,
+                Ok(DistinctGlue::Junction(cert)) if cert.touch.is_the_whole_rim() => {
+                    RimDoor::Junction
+                }
+                Ok(DistinctGlue::Junction(_)) => RimDoor::PartJunction,
                 Ok(DistinctGlue::Tangent(_)) => RimDoor::Tangent,
                 Err(TangencyFailure::NotTangent) => RimDoor::NotTangent,
                 Err(TangencyFailure::Unsupported) => RimDoor::Unsupported,

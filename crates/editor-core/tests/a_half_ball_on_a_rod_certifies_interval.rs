@@ -97,6 +97,7 @@ fn joined(half: f64) -> ProfileDoc {
     insert(doc, Node::Union { members }).0
 }
 
+/// `joined` driven over its box, in `max_leaves` leaves at most.
 pub fn driven(half: f64, max_leaves: usize) -> ParamBoxVerdict {
     let doc = joined(half);
     let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
@@ -109,15 +110,14 @@ pub fn driven(half: f64, max_leaves: usize) -> ParamBoxVerdict {
     drive(&doc, &analyzed, &config, &stop, Tol::witness()).expect("the witness builds")
 }
 
+/// One leaf certifies the whole box, and none is refused, at a half-width whose
+/// square is a tenth of ε (`1e-5` at the default): some readings are off by the
+/// box's width squared, and past this width they split it. Red where one reading of the union
+/// is left open, which refuses the leaf or splits it.
 #[test]
-fn a_half_ball_on_a_rod_certifies() {
-    for half in [0.0, 1e-10, 1e-6, 1e-2, 0.2] {
-        let verdict = driven(half, 64);
-        println!(
-            "PROBE {half:e}: certified {} refused {} {:?}",
-            verdict.certified().len(),
-            verdict.refused().len(),
-            verdict.refused().first(),
-        );
-    }
+fn a_half_ball_on_a_rod_certifies_in_one_leaf() {
+    let verdict = driven((0.1 * Tol::witness().eps()).sqrt(), 1);
+    let refused = verdict.refused().first();
+    assert!(refused.is_none(), "{refused:?}");
+    assert_eq!(verdict.certified().len(), 1, "the whole box is one leaf");
 }
