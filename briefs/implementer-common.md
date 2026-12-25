@@ -75,7 +75,7 @@ your prompt) says what to build. This file says how.
   sets of the crates you touched, and the slow tests in the files you
   edited. Another ε where you expect it to find something. If main moves
   after that, merge it, see that it compiles, and report: do not run the
-  list again. Six checks outside a touched crate's fast set have gone red
+  list again. Nine checks outside a touched crate's fast set have gone red
   on main after a merge of this program, so run each where it applies:
   - a new or moved reading of `Foot::seed`: `geom`'s slow census
     (`cargo nextest run -p geom --lib --ignore-default-filter -E 'test(a_foots_seed_is_read_only_where)'`);
@@ -105,6 +105,14 @@ your prompt) says what to build. This file says how.
     once built, and matched 23 rows on 2026-12-23. It goes by name, so
     grep the tests for what you renamed as well:
     `cargo nextest run --profile ci -p geom -p geom-core -p geom-brep -p topo --no-fail-fast --ignore-default-filter -E 'test(roster) + test(listed_prefix) + test(ratchet) + test(predicate_census) + test(read_only_where) + test(public_surface) + test(source_gate) + test(decision_words)'`.
+  - a public name, or a field or a method of a public type, that is new,
+    renamed or gone: Python's binding census, which needs no build and takes
+    ten seconds: `python3 -m unittest crates/pncad-py/tests/test_binding_census.py`;
+  - a decision door (`k_stats::…`, a wrapper of `decide`) that is new,
+    renamed or gone: `tools/k-lint`, a workspace of its own
+    (`cargo test --manifest-path tools/k-lint/Cargo.toml`);
+  - which candidate a pick admits, or what a certificate admits: the fast set
+    of `sweep`, before the merge, whatever crate the change is in.
 
   A search's probe that goes through `k_stats::decide` stands on the node
   as a question of the body, over a box too (ERROR-DESIGN E6). List a local run and
