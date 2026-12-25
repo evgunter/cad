@@ -2461,7 +2461,9 @@ pub enum PenAt {
 
 impl TipState {
     /// **What a tip in this state offers the pen**: the position
-    /// states hold one, headed where a direction is bound. [`pen`] reads its tip's fields, which this state fixes.
+    /// states hold one, headed where a direction is bound. A leg's end is
+    /// not: no leg departs along its tangent until `.tangent()` binds it,
+    /// though [`Pen::heading`] says it.
     #[must_use]
     pub const fn pen(self) -> PenAt {
         match self {
@@ -3686,16 +3688,16 @@ pub fn replay_open_guided<T: ArcCarrierScalar>(
 }
 
 /// **Where a chain's prefix leaves the pen**: the tip's position, and
-/// the heading a leg from it would run along: the direction bound
-/// there. A point has none ([`TipState::pen`]).
+/// the way it heads: the direction bound there, or, at a leg's end, the
+/// tangent the leg arrived along, which `.tangent()` would bind.
 #[derive(Clone, Copy, Debug)]
 pub struct Pen<T: Real> {
     /// The tip's position.
     pub at: Point2<T>,
-    /// The unit ray a leg from the tip departs along, if any.
+    /// The unit ray the tip heads along, if any.
     pub heading: Option<geom_core::UnitVec2<T>>,
-    /// The tip's lattice state, which fixes whether `heading` is
-    /// present ([`TipState::pen`]).
+    /// The tip's lattice state, which says whether a leg may depart
+    /// along `heading` as it stands ([`TipState::pen`]).
     pub state: TipState,
 }
 
@@ -3721,9 +3723,11 @@ pub fn pen<T: ArcCarrierScalar>(
     };
     fn of<T: Real, P, A>(p: &PartialPath<T, P, A>, state: TipState) -> Option<Pen<T>> {
         let pos = p.tip.pos.as_ref()?;
+        let bound = p.tip.ang.as_ref().map(|b| b.dir);
+        let incoming = pos.incoming.as_ref().map(|i| i.ang);
         Some(Pen {
             at: pos.at,
-            heading: p.tip.ang.as_ref().map(|b| b.dir),
+            heading: bound.or(incoming),
             state,
         })
     }

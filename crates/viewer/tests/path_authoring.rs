@@ -673,19 +673,21 @@ fn an_arc_spec_verb_starts_in_a_form_its_row_takes() {
         }),
     ];
     let directed = vec![Step::At(Point2::new(0.0, 0.0)), Step::Angle(0.0)];
-    for (prefix, want) in [
-        (&leg_end, TipState::DirectedPoint),
-        (&directed, TipState::DirectedPlain),
+    let at_a_leg_end = [Verb::ArcTo, Verb::ArcFillet, Verb::ArcFilletArc];
+    let along_a_direction = [
+        Verb::ArcTo,
+        Verb::FilletArc,
+        Verb::ArcFillet,
+        Verb::ArcFilletArc,
+    ];
+    for (prefix, want, verbs) in [
+        (&leg_end, TipState::DirectedPoint, &at_a_leg_end[..]),
+        (&directed, TipState::DirectedPlain, &along_a_direction[..]),
     ] {
         let at = prefix.len();
         let state = sketch::tip_state_at(prefix, at, tol);
         assert_eq!(state, Some(want));
-        for verb in [
-            Verb::ArcTo,
-            Verb::FilletArc,
-            Verb::ArcFillet,
-            Verb::ArcFilletArc,
-        ] {
+        for &verb in verbs {
             assert!(admits_at(state, verb).is_ok(), "{verb} at {want:?}");
             let mut chain = prefix.clone();
             chain.push(sketch::fresh_step_at(verb, state));

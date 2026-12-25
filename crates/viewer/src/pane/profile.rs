@@ -5991,8 +5991,8 @@ mod tests {
         );
         // A trailing fillet: nothing says how big it may be until the side
         // after it is written, so it counts as built.
-        assert_eq!(sketch::replayable_prefix(&steps(&lists[1]), tol), 4);
-        assert_eq!(shown_prefix(&steps(&lists[1]), tol), Some(4));
+        assert_eq!(sketch::replayable_prefix(&steps(&lists[1]), tol), 5);
+        assert_eq!(shown_prefix(&steps(&lists[1]), tol), Some(5));
         eprintln!(
             "a trailing fillet too big for the close previews as {:?}",
             sketch::preview(SketchPlane::xy(), &[steps(&lists[1])], tol, 1.0e-4)

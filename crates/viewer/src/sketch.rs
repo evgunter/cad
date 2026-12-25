@@ -5217,6 +5217,7 @@ mod tests {
                         target: Target::Point(p(10.0, 0.0)),
                         b: 0.2,
                     }),
+                    Step::Tangent,
                     fillet(1.0),
                     up,
                     Step::FarEndTo(p(12.0, 10.0)),
@@ -5231,6 +5232,7 @@ mod tests {
                     lt(10.0, 0.0),
                     lt(10.0, 10.0),
                     lt(5.0, 5.0),
+                    Step::Tangent,
                     fillet(1.0),
                     Step::CloseTo,
                 ],
@@ -5424,6 +5426,7 @@ mod tests {
                         target: Target::Point(p(10.0, 0.0)),
                         b: 0.2,
                     }),
+                    Step::Tangent,
                     fillet(1.0),
                     up,
                     Step::FarEndTo(p(12.0, 10.0)),
@@ -5438,6 +5441,7 @@ mod tests {
                     lt(10.0, 0.0),
                     lt(10.0, 10.0),
                     lt(5.0, 5.0),
+                    Step::Tangent,
                     fillet(1.0),
                     Step::CloseTo,
                 ],
@@ -5507,6 +5511,7 @@ mod tests {
                 Step::At(p(0.0, 0.0)),
                 lt(1.0, 0.0),
                 lt(1.0, 1.0),
+                Step::Tangent,
                 fillet(0.2),
             ],
         ));
@@ -5802,13 +5807,12 @@ mod tests {
         let at = Step::At(Point2::new(0.0, 0.0));
         let start = Step::LineTo(Target::Start);
         let smooth = [at, line_to(0.01, 0.0), Step::Tangent];
-        let side = [Step::Line(0.02), line_to(0.03, 0.03), start];
         let angled = [at, Step::Angle(0.0)];
         let bare = [at, line_to(0.01, 0.0)];
         let corner = [line_to(0.03, 0.03), start];
         type Row<'a> = (&'a [Step<f64>], &'a [Step<f64>], bool);
         let rows: [Row<'_>; 3] = [
-            (&smooth, &side, true),
+            (&smooth, &corner, true),
             (&angled, &corner, true),
             (&bare, &corner, false),
         ];
@@ -6611,7 +6615,7 @@ mod tests {
             })
         };
         let mut declared = typed.clone();
-        declared[6] = Step::ArcTo(ArcData::End {
+        declared[7] = Step::ArcTo(ArcData::End {
             target: Target::StartArriving,
         });
         let typed = span(vec![typed]).expect("the typed slot previews");
@@ -6779,7 +6783,7 @@ mod tests {
             }
             assert_eq!(
                 drawn.legs(),
-                Some(&[1, 2, 3, 4, 4, 6][..]),
+                Some(&[1, 2, 3, 5, 5, 7][..]),
                 "at angle {angle}: the run in and the arc are the fillet's: {refused}"
             );
             let side = super::leg_points(&drawn, 5);
@@ -7509,6 +7513,7 @@ mod tests {
                     target: Target::Point(p(0.04, 0.01)),
                 },
             },
+            Step::Tangent,
             Step::ArcFillet {
                 spec: ArcData::Radius {
                     r: 0.02,
@@ -7555,12 +7560,13 @@ mod tests {
                     vec![2, 2, 2],
                     vec![2, 2, 2],
                     vec![2, 2, 2],
-                    vec![2, 2, 2, 3, 3, 5],
-                    vec![2, 2, 2, 3, 3, 5],
-                    vec![2, 2, 2, 3, 3, 5],
-                    vec![2, 2, 2, 3, 3, 6, 6, 8],
-                    vec![2, 2, 2, 3, 3, 6, 6, 8],
-                    vec![2, 2, 2, 3, 3, 6, 6, 9, 9],
+                    vec![2, 2, 2],
+                    vec![2, 2, 2, 4, 4, 6],
+                    vec![2, 2, 2, 4, 4, 6],
+                    vec![2, 2, 2, 4, 4, 6],
+                    vec![2, 2, 2, 4, 4, 7, 7, 9],
+                    vec![2, 2, 2, 4, 4, 7, 7, 9],
+                    vec![2, 2, 2, 4, 4, 7, 7, 10, 10],
                 ],
             ),
             (

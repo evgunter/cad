@@ -390,7 +390,7 @@ const DRIVEN: &[Driven] = &[
     Driven {
         id: "a junction's turn",
         gate: Gate::PathJunctionTurn,
-        lever: "if smooth, declare it: .tangent()",
+        lever: "if smooth, declare .tangent()",
         offers: false,
         run: |e| {
             path(

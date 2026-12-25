@@ -935,7 +935,7 @@ fn a_paths_outline_is_its_legs_and_no_line_back() {
     assert_eq!(preview.loops[0].points, legs.points);
     assert_eq!(
         preview.loops[0].legs(),
-        Some(&[1, 3, 4][..]),
+        Some(&[1, 3, 5][..]),
         "each leg is the step that drew it"
     );
 

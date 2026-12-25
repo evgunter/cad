@@ -252,7 +252,7 @@ fn the_same_turn_escalates_at_three_eps_and_builds_at_fifty() {
             } else {
                 assert_eq!(*site, EscalatedAt::Door, "{spelling}");
                 assert!(
-                    shown.contains("if smooth, declare it: .tangent()")
+                    shown.contains("if smooth, declare .tangent()")
                         && !shown.contains("arrives_tangent"),
                     "{spelling}: the junction's ending offers the junction's declarations: {shown}"
                 );
@@ -327,7 +327,7 @@ fn a_near_zero_turn_on_a_long_leg_is_refused_with_a_recourse_that_fits() {
     let shown = err.to_string();
     assert_names_its_factors("junction", turn, &shown, [sin_turn, 1.0, 1.0], 1e-9);
     assert!(
-        shown.contains("if smooth, declare it: .tangent() in place of the director")
+        shown.contains("if smooth, declare .tangent() in place of the director")
             && shown.contains(".tangent().line_to(p)"),
         "the smooth joint's declarations are offered: {shown}"
     );
