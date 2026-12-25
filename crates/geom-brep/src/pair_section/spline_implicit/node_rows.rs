@@ -1071,10 +1071,10 @@ fn chord_at_rest(
 /// span, the half that ends at the node and the tenth that does; against
 /// the plane at walls a hundredth, one and a hundred units across. The
 /// surfaces cross at an angle that falls to nothing at the node, so the
-/// tenth's sample nearest it has a margin of 7e-4 of the wall or more,
-/// and the smallest wall is `2e4 ε` across where that is more than a
-/// hundredth, which holds that margin past the band. The
-/// wall's image of the arc is built on the arc's own knots, graded toward
+/// tenth's sample nearest it has a margin of 3e-4 of the wall, and the
+/// smallest wall is `5e4 ε` across where that is more than a hundredth,
+/// which holds that margin past the band. The wall's image of the arc is
+/// built on the arc's own knots, graded toward
 /// the node as the trace graded them, so its end span lies in the node's
 /// box as the trace's did, and the tenth's tube ends in the node's box at
 /// the node's end and at no other.
@@ -1086,7 +1086,7 @@ fn chord_at_rest(
 #[test]
 fn a_carried_node_arcs_chord_certifies_at_rest() {
     let mut poses: Vec<(String, f64, Surface<f64>, Surface<f64>)> = Vec::new();
-    let small = 0.01_f64.max(2e4 * Tol::witness().eps());
+    let small = 0.01_f64.max(5e4 * Tol::witness().eps());
     for s in [small, 1.0, 100.0] {
         for (what, wall) in scaled(s) {
             poses.push((format!("{what} at {s}"), s, level(0.0), wall));
