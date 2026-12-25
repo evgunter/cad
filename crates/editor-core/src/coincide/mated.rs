@@ -3,7 +3,7 @@
 //! of a mated flag, at one angle to it by construction, is one
 //! construction read over both").
 //!
-//! The first rung says that two poses are one ([`super::stated`]): a flag
+//! The first rung says that two poses are one ([`mod@super::stated`]): a flag
 //! read in one copy and a flag read in another. What each part builds
 //! about its own pose, that rung does not say, since only the operations
 //! that built the cells do. So it is read off the replay ([`against`]):

@@ -47,3 +47,9 @@ instance is not replayed (`Unreplayed::ThroughAPart`), and the walls are
 read off the replay, so two instanced parts seated flush carry no finding at
 rest and keep the walls' finding where a union reads them. The seat itself
 proves, being the first rung's.
+
+**A flag on an edge that a split made.** The wall a split made is the mate's
+where the flag is the top *cut by* that wall. Read on the section's *edge*,
+the same flag leaves the two walls a finding, over the door's budget, at rest
+too (`a_part_split_or_rounded_later_keeps_what_its_flag_states`). Why the
+edge's forms are the larger was not run down.
