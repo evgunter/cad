@@ -436,8 +436,7 @@ geom_core::decisions! {
     pub enum AtRestRead {
         /// The solid's volume is positive, read exactly.
         VolumeExact,
-        /// Whether two loops of a face, or one loop with itself, meet: apart,
-        /// apart in all that is read, or met.
+        /// Whether two loops of a face, or one loop with itself, meet.
         LoopsMeet,
         /// A lone ring's vertex stands off the outer loop's.
         RingVertexGap,
@@ -10558,7 +10557,7 @@ pub(crate) fn tier3_local_checks_marked<
     // (`window`: a line's span; an arc's distances to its ends and
     // apexes, never an angle, which compresses near an end). On a
     // planar face a pair of edges with an `Ellipse` in it, which arms 2,
-    // 3 and 5 have no closed form for, is read by the reader of two
+    // 3 and 4 have no closed form for, is read by the reader of two
     // spans' meetings (arm 5, `spans_meet`), which finds every one of the
     // shapes above, on the carriers `reads_carrier` names. Every
     // margin escalates typed rather than reading as "disjoint", and
