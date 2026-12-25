@@ -95,8 +95,9 @@
 //! - **Genuinely undetected until C9/C6**: the other SAME-solid
 //!   distinct-key curved pairs (the backstop is cross-solid); and one
 //!   cross-solid residue named at that loop: a pair whose ONLY
-//!   meetings are declared has some of its records taken on their word
-//!   (`work/atrest/declared-only-meetings-clear-at-the-census-gate-unread.md`).
+//!   meetings are recorded holds a touch no curved reading reaches on
+//!   its record ([`Backing::Records`],
+//!   `work/atrest/declared-only-meetings-clear-at-the-census-gate-unread.md`).
 //!   Cross-solid
 //!   pairs the reach filter CLEARS are cleared soundly (the pads are
 //!   sound bounds for the kinds that take the test), so clearance is a
@@ -202,8 +203,10 @@
 //! one face of a confirmed pair against a cell bounding the other (a
 //! vertex through the faces its boundary holds, an edge through its two
 //! sides, a face as itself) is the pair's where it lies in the closure
-//! of their overlap ([`Declared::holds`]), and the pair answers for it,
-//! an in-band reading included ([`Declared::confine`]). Where the
+//! of their overlap ([`Declared::holds`]), and the pair answers for its
+//! record, an in-band reading of whether it is one included
+//! ([`Declared::confine`]). It never answers for the touch's sides, which
+//! are left to the touch analysis ([`Declared::vouched`]). Where the
 //! closures of two faces meet away from their overlap (a non-convex
 //! pair), the touch is decided as a pair of its own. The overlap of a
 //! pair on two carriers is the point or the run of the tangent line
@@ -15361,7 +15364,9 @@ impl<'r> Among<'r> {
 /// whether the touch is there.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Reading {
-    /// The record: the touch and the class it claims. The census's own
+    /// The record: the touch and the class it claims, and the sides of two
+    /// faces touching at a point inside both, which no sweep reads. The
+    /// census's own
     /// confirm, after its passes 5 and 5′ read the sides of every
     /// certified overlap, a recorded one included, but one an aligned
     /// face pair holds, which refuses as that pair's interference; and a
@@ -15805,8 +15810,9 @@ fn confirm_vertex_on_edge<T: geom::StoresFoot>(
 /// an overlap it confirms has its two material wedges read as pass 5
 /// and pass 5′ read them ([`ee_overlap_sides`],
 /// [`curved_overlap_sides`]): the record answers
-/// for the overlap, never for its sides (D1). A crossing at a point is
-/// read for its meeting alone.
+/// for the overlap, never for its sides (D1). A crossing at a point has no
+/// sides of two cells alone: they are read from every face at the point
+/// ([`read_self_touches`], and arm 2's [`TouchSite`] between two solids).
 fn confirm_edge_edge<T: geom::StoresFoot>(
     body: &Body<T>,
     geo: &Geo<T>,
@@ -15822,7 +15828,7 @@ fn confirm_edge_edge<T: geom::StoresFoot>(
         Ok(read) => match read.meeting {
             EdgesMeeting::Nowhere => errors.push(stale),
             // The run's sides, whatever lies beside it: a crossing there is
-            // read for its meeting alone, as any crossing is.
+            // read for its meeting here, as any crossing is.
             EdgesMeeting::Along { run, .. } if reading == Reading::Sides => {
                 let [x, y] = read.edges;
                 match run {
