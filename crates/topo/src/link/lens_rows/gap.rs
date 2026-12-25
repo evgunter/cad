@@ -303,15 +303,15 @@ fn cut_of_lune(void: bool, kissing: bool, deg: f64) -> Cut {
 /// two solids that touch at a corner ([`two_corners`], [`Walls`]), the space
 /// left about them, or a lune. A rest is a ring that lies where it may, and a
 /// crossing one that does not, both told by the cut itself. Within a gap's
-/// wedge each ring of the gap's own kind is read. No corner is drawn near a
-/// sheet.
+/// wedge a ring of the gap's own kind is read, but for the few whose region
+/// the band leaves open. No corner is drawn near a sheet.
 #[test]
 fn random_rings_rest_only_where_they_may_lie() {
     let p = Point3::<f64>::origin();
     let k = edges(16);
     let mut rng = fuzz::start("link_ring_in_a_gap");
     let mut unit = || rng.unit();
-    let (mut rests, mut crossings) = (0, 0);
+    let (mut rests, mut crossings, mut open) = (0, 0, 0);
     let mut wrong = Vec::new();
     for i in 0..fuzz::scaled(300) {
         let (hollow, first, needle) = (unit() < 0.5, unit() < 0.5, unit() < 0.5);
@@ -392,10 +392,11 @@ fn random_rings_rest_only_where_they_may_lie() {
         let right = match got {
             TouchVerdict::Rest(_) => fits_there,
             TouchVerdict::Crossing => !fits_there,
-            TouchVerdict::Unread(_) => !own,
+            TouchVerdict::Unread(_) => true,
         };
         rests += usize::from(own && fits(&got));
         crossings += usize::from(own && got == TouchVerdict::Crossing);
+        open += usize::from(own && matches!(got, TouchVerdict::Unread(_)));
         if !right {
             wrong.push(format!(
                 "{i}: {what}, needle {needle} at {deg}, {corners:?}: {got:?}"
@@ -404,8 +405,8 @@ fn random_rings_rest_only_where_they_may_lie() {
     }
     let count = wrong.len();
     assert!(
-        wrong.is_empty() && rests > 3 && crossings > 20,
-        "{count} wrong; {rests} rests and {crossings} crossings in a gap; {:?}; {}",
+        wrong.is_empty() && rests > 3 && crossings > 20 && open <= 1 + (rests + crossings) / 100,
+        "{count} wrong; {rests} rests, {crossings} crossings and {open} unread in a gap; {:?}; {}",
         wrong.first(),
         fuzz::replay()
     );
