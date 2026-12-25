@@ -35,3 +35,9 @@ The point reader for the cylinder and the cone, with the refusal, as ruled. Two 
 - One look at a torus face whose loops wind, and which the closed form reads: is a band over the seam of the tube, stored with both its images on one turn, called inside-out? If a sound body can store it so, that is a finding.
 
 Single full review for each.
+
+## Added 2026-12-25 10:20Z: a loop of arcs is read today, and wrongly; and what goes first
+
+Check 6 refuses a **sound** torus face that is the rest round a loop of arcs (a donut with a notch): `CurvedSenseInverted`, in 120 of 120 random four-sided holes and 60 of 60 L-shaped ones. The closed form reads the loop as the side of its disc. So the census's PR also takes the torus's non-winding loops off that reading, with the notched donut as its row (`c2_`, `c4_`, `c5_` on `scalar/review-loop-that-winds` @ `ac8d07bb286` build it). Look at who else asks that closed form for a torus face's side.
+
+Once check 6 lets such a face through, the chart-region door reads it as its hole (`work/scalar/the-region-door-reads-the-rest-of-a-torus-as-its-hole.md`, on `scalar/orchestrator`). That mend is unit 5's, on another lane, and **the census merges after it**. Build and send your PR as you would; only the merge waits.

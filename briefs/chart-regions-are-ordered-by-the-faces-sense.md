@@ -40,3 +40,9 @@ On a torus (and on a spline chart closed in both channels) a loop that winds nei
 With the sense in hand the door can tell the two apart. The least that is right is a typed refusal that says the face is the rest of the surface round its loop, for every reading that takes the polygon as the region. A reading that answers there (an area shared with a rest is never empty but where the other face lies in the hole) is welcome if it is short.
 
 Rows: a torus face with a four-sided patch cut out (two arcs along each channel, so that the trims are straight in the chart) against a face elsewhere on that torus, against one inside the hole, and against one across its edge.
+
+## Added 2026-12-25 10:20Z: shown, and this unit goes before the torus's census
+
+The reviewer showed it: `briefs/reports/review-loop-that-winds-c.md`, and the row `work/scalar/the-region-door-reads-the-rest-of-a-torus-as-its-hole.md` on `scalar/orchestrator` (P1), which this unit closes. Besides a wrong `Empty` for a face elsewhere there is a wrong `PositiveArea` for a face inside the hole, so both answers are refused or read right. Its tables (`rest_of_a_torus::c_the_rest_against_patches`, seed in the report) are the test.
+
+Today check 6 refuses such a face, so no finished body reaches the door. The torus's cover census stops that, and waits for this unit. So this comes first once PR 11058 is merged: if the rest of unit 5 needs longer, send this part as a PR of its own.
