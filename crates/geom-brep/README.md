@@ -1232,16 +1232,21 @@ like follows from what a wall is:
 - **`shell(B, t, open)` is the wall of the faces of `B` that are not
   opened.** With none opened, that is the closed shell.
 
-An opened face is not read at all, so nothing asks whether two faces meet
-smoothly, or at what angle:
+How a wall ends does not depend on the face that is opened, so nothing
+asks whether two faces meet smoothly, or at what angle. (The opened face
+shows in the result at one kind of corner, below.)
 
 - The rim is always at right angles to its wall. It lies in the opened
   face only where the two faces meet at 90°. Where a mouth narrows, its
   inner edge lies below the opened face, and where a mouth widens, above
   it, outside `B`. A flat rim is a second step, a cut by a plane.
-- Where two walls that lean differently meet at the rim, their ends stand
-  at different heights, and a small face along the joint between the two
-  closes the step.
+- **Where two walls meet at the rim, a kept face keeps its outline.** Both
+  ends run on over the piece that the two walls share, and it ends at the
+  middle one of three surfaces: the two ends, and a third that agrees with
+  each of them where the piece begins. At a convex edge that is the opened
+  face, and at a re-entrant one the plane square to the edge. So a wall
+  square to the opening runs whole to a convex corner, two that lean alike
+  meet in a mitre, and any step that is left lies on a wall's inner side.
 - An edge between two opened faces bounds no wall, and is gone from the
   result.
 
@@ -1256,7 +1261,15 @@ refuses. An opening of several faces that
 share an edge refuses too. A square end along an edge that is neither
 straight nor a circle, and one that would run into another part of the
 body, will refuse at first
-(`work/shell/a-wall-does-not-end-square-at-an-opening.md`).
+(`work/shell/a-wall-does-not-end-square-at-an-opening.md`). So will these
+corners of an opening: two curved walls that lean unequally to one side,
+whose ends cross in a curve with no closed form; a shared piece that is
+longer than the edge it runs along; and more than two kept walls whose
+shared pieces disagree
+(`work/shell/some-corners-of-an-opening-have-no-end-yet.md`). An opened body
+whose walls lean cannot be shelled again, since more than three surfaces
+meet at its rim's corners
+(`work/shell/a-corner-where-four-planes-meet-has-no-offset.md`).
 
 *What refuses.* A wall past a face's reach (O1), a cavity that turns
 inside out, two parallel planar walls closer than `2t`, or a wall no
