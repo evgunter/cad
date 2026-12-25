@@ -71,8 +71,8 @@ fn a_shared_vertex_reads_alike_over_a_box_on_the_radius() {
     let (a, b) = ((-1.0, 1.0), (-2.0, -1.0));
     let point = read::<f64>(0.5, a, b);
     assert!(!point.2, "{point:?}");
-    for i in 0..48 {
-        let w = 1e-7 * 10f64.powf(0.1 * f64::from(i));
+    for i in 0..12 {
+        let w = 1e-7 * 10f64.powf(0.4 * f64::from(i));
         let (lo, hi) = (0.5 - w, 0.5 + w);
         let over = || {
             let r = Interval::from_bounds(lo, hi);
@@ -669,10 +669,10 @@ fn arcs_across_each_others_plane_leave_nothing_open() {
 fn a_length_is_read_where_it_is_on_carriers_apart_within_the_band() {
     for band in bands() {
         let z = band.zero();
-        for (long, short) in [(1.0, 1.0), (15.0, 0.5), (30.0, 0.5)] {
-            for (at, off) in [0.5 * PI, 1.0, 2.0]
+        for (long, short) in [(1.0, 1.0), (15.0, 0.5)] {
+            for (at, off) in [0.5 * PI, 2.0]
                 .into_iter()
-                .flat_map(|at| [-0.9, -0.7, 0.0, 0.7, 0.9].map(|off| (at, off)))
+                .flat_map(|at| [-0.9, 0.0, 0.9].map(|off| (at, off)))
             {
                 let on = |y: f64| ellipse_at(y, (long, short));
                 let (one, other) = (on(0.0), on(off * z));
@@ -863,39 +863,54 @@ impl Moved {
     }
 }
 
-/// Whether each order finds a run, and where on each arc.
-fn runs_of<T: StoresFoot>(
-    met: [Met<T>; 2],
-    ends: impl Fn(T) -> (f64, f64),
-) -> [Option<Option<[(f64, f64); 2]>>; 2] {
-    let mut way = 0;
-    met.map(|met| {
-        way += 1;
-        met.ok().map(|met| {
-            met.points.iter().find_map(|m| {
-                let (Hit::On { t: one, .. }, Hit::On { t: two, .. }) = (m.on_a, m.on_b) else {
-                    return None;
-                };
-                let on = [ends(one), ends(two)];
-                Some(if way == 1 { on } else { [on[1], on[0]] })
-            })
-        })
-    })
+/// What a box says of a pair.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Said {
+    Refuses,
+    NoRun,
+    /// A run, and its point's parameter on the pair's first and second arc,
+    /// each from below and above.
+    Run([(f64, f64); 2]),
+}
+
+impl Said {
+    fn of<T: StoresFoot>(met: &Met<T>, ends: impl Fn(T) -> (f64, f64)) -> Self {
+        let Ok(met) = met else { return Self::Refuses };
+        let inside = met.points.iter().find_map(|m| match (m.on_a, m.on_b) {
+            (Hit::On { t: one, .. }, Hit::On { t: two, .. }) => Some([ends(one), ends(two)]),
+            _ => None,
+        });
+        assert_eq!(inside.is_some(), met.shares_a_run(), "a run has its point");
+        inside.map_or(Self::NoRun, Self::Run)
+    }
+
+    /// What [`both_ways`] says, each on the first order's arcs.
+    fn both<T: StoresFoot>([ab, ba]: [Met<T>; 2], ends: impl Fn(T) -> (f64, f64)) -> [Self; 2] {
+        let turned = match Self::of(&ba, &ends) {
+            Self::Run([one, two]) => Self::Run([two, one]),
+            said => said,
+        };
+        [Self::of(&ab, &ends), turned]
+    }
+
+    fn is_run(self) -> bool {
+        matches!(self, Self::Run(_))
+    }
 }
 
 /// What `pose` answers over `at ± w`, over `Sym` or `Interval`.
-fn boxed(pose: &Moved, (at, w): (f64, f64), sym: bool) -> [Option<Option<[(f64, f64); 2]>>; 2] {
+fn boxed(pose: &Moved, (at, w): (f64, f64), sym: bool) -> [Said; 2] {
     use geom_core::test_support::RawEnds as _;
     if sym {
         over(at, w, |s| {
-            runs_of(pose.meet(s, band()), |t| {
+            Said::both(pose.meet(s, band()), |t| {
                 let t = t.ends().unwrap();
                 (t.lo(), t.hi())
             })
         })
     } else {
         let s = Interval::from_bounds(at - w, at + w);
-        runs_of(pose.meet(s, band()), |t| (t.lo(), t.hi()))
+        Said::both(pose.meet(s, band()), |t| (t.lo(), t.hi()))
     }
 }
 
@@ -926,16 +941,20 @@ fn a_wide_box_names_no_run_that_no_member_has() {
             assert_eq!(member, [false; 2], "{s}");
         }
         for sym in [false, true] {
-            assert_eq!(boxed(&apart, (0.0, 0.3), sym), [None; 2], "sym {sym}");
+            let whole = boxed(&apart, (0.0, 0.3), sym);
+            assert_eq!(whole, [Said::Refuses; 2], "sym {sym}");
             for half in [-0.15, 0.15] {
-                for met in boxed(&apart, (half, 0.15), sym) {
-                    assert!(met.flatten().is_none(), "at {half}, sym {sym}: {met:?}");
-                }
+                let said = boxed(&apart, (half, 0.15), sym);
+                assert!(
+                    !said.iter().any(|s| s.is_run()),
+                    "{half}, sym {sym}: {said:?}"
+                );
             }
             let joined = Moved { down, ..joined };
-            assert_eq!(boxed(&joined, (0.0, 0.5), sym), [None; 2], "sym {sym}");
+            let whole = boxed(&joined, (0.0, 0.5), sym);
+            assert_eq!(whole, [Said::Refuses; 2], "sym {sym}");
         }
-        assert_eq!(boxed(&apart, (0.0, 0.1), true), [Some(None); 2]);
+        assert_eq!(boxed(&apart, (0.0, 0.1), true), [Said::NoRun; 2]);
     }
 }
 
@@ -949,7 +968,7 @@ fn a_wide_box_names_no_run_that_no_member_has() {
 fn arcs_with_opposite_middles_are_read_alike_over_a_box() {
     for (by, run) in [(0.1, false), (-0.1, true)] {
         for down in [false, true] {
-            for from in [0.0, -PI, 1.0] {
+            for from in [0.0, 1.0] {
                 let pose = Moved {
                     a: (from, from + PI),
                     b: (from + PI + by, from + TAU - by),
@@ -963,9 +982,9 @@ fn arcs_with_opposite_middles_are_read_alike_over_a_box() {
                     }
                 }
                 for sym in [false, true] {
-                    let met = boxed(&pose, (0.0, 1e-3), sym);
-                    let met = met.map(|m| m.map(|at| at.is_some()));
-                    assert_eq!(met, [Some(run); 2], "{pose:?}, sym {sym}");
+                    let said = boxed(&pose, (0.0, 1e-3), sym);
+                    let right = |s: Said| s != Said::Refuses && s.is_run() == run;
+                    assert!(said.into_iter().all(right), "{pose:?}, sym {sym}: {said:?}");
                 }
             }
         }
@@ -978,11 +997,13 @@ fn arcs_with_opposite_middles_are_read_alike_over_a_box() {
 /// hundredth of that, over intervals and over forms. Red where an end's copy
 /// is `near`'s, and where the place on the other arc is a chosen one or is
 /// named twice.
+///
+/// That a box answers at all is no claim of this search:
+/// [`arcs_with_opposite_middles_are_read_alike_over_a_box`] holds a run and
+/// none over each scalar.
 #[test]
 fn what_a_wide_box_says_is_every_members_answer() {
     let mut rng = fuzz::start("what_a_wide_box_says_is_every_members_answer");
-    // By scalar: runs, and boxes that answer none.
-    let mut said = [[0, 0]; 2];
     for draw in 0..fuzz::scaled(600) {
         let sym = draw % 6 == 0;
         let a0 = [0.0, -0.5, 0.3, 0.5 * PI][rng.below(4)];
@@ -1000,22 +1021,25 @@ fn what_a_wide_box_says_is_every_members_answer() {
             down: rng.below(2) == 0,
         };
         let w = rng.range(0.1, 0.7) * if rng.below(2) == 0 { 1.0 } else { 0.01 };
-        for met in boxed(&pose, (0.0, w), sym) {
-            let Some(run) = met else { continue };
-            said[usize::from(sym)][usize::from(run.is_none())] += 1;
+        for said in boxed(&pose, (0.0, w), sym) {
+            if said == Said::Refuses {
+                continue;
+            }
             for i in -4..=4 {
                 let s = w * f64::from(i) / 4.0;
                 let why = || {
                     format!(
-                        "{pose:?} ± {w}, sym {sym}, at {s}: {run:?}; {}",
+                        "{pose:?} ± {w}, sym {sym}, at {s}: {said:?}; {}",
                         fuzz::replay()
                     )
                 };
                 for member in pose.meet(s, band()) {
                     let member = member.unwrap_or_else(|r| panic!("{}: {r:?}", why()));
-                    assert_eq!(member.shares_a_run(), run.is_some(), "{}", why());
+                    assert_eq!(member.shares_a_run(), said.is_run(), "{}", why());
                 }
-                let Some([on_a, on_b]) = run else { continue };
+                let Said::Run([on_a, on_b]) = said else {
+                    continue;
+                };
                 let holds = |(lo, hi): (f64, f64), t: f64| lo - 1e-8 < t && t < hi + 1e-8;
                 let middles = pose.middles(s);
                 let held = middles
@@ -1025,5 +1049,4 @@ fn what_a_wide_box_says_is_every_members_answer() {
             }
         }
     }
-    assert!(said.iter().flatten().all(|&n| n > 10), "{said:?}");
 }

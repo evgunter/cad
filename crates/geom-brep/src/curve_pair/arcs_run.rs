@@ -183,6 +183,11 @@ fn run_of<T: StoresFoot>(
 /// could be off: its nearest point, a circle's angle and an ellipse's the one
 /// foot admits.
 ///
+/// A box of the point that reaches the circle's axis holds every angle, and
+/// reads as the whole turn about `near`. A point on the axis has none to give,
+/// and needs none: it is within the zero of the circle, so the circle's whole
+/// length, `2π` radii, is short of the escalation at ten times the zero.
+///
 /// Where no foot is admitted, over a box, it is the point's azimuth. The point
 /// is within the two carriers' gap `d` of `on`, so in `on`'s unit coordinates
 /// within `d/b` of the point meant, and the two angles are within `π·d/b`,
@@ -402,6 +407,27 @@ mod rows {
                 assert!(apart < off.reach, "{apart:e} against {off:?}");
             }
         }
+    }
+
+    /// **A box that reaches a circle's axis is placed on no one angle**: it
+    /// reads as the whole turn about the place asked near, uncharged.
+    #[test]
+    fn a_box_that_reaches_the_axis_is_the_whole_turn() {
+        let [zero, one, three, near] = [0.0, 1.0, 3.0, 1.5].map(|x| Interval::from_bounds(x, x));
+        let (up, along) = (Vec3::new(zero, zero, one), Vec3::new(one, zero, zero));
+        let at = Point3::new(zero, zero, zero);
+        let c = geom::Curve3::circle(at, up, Size::fixture(one), along);
+        let whole = Span::new(&c, (zero, three));
+        let t = Interval::from_bounds(0.0, 6.0);
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let (place, off) = end_along((&whole, &whole), (t, near), band).unwrap();
+        let pi = core::f64::consts::PI;
+        assert!(
+            place.lo() <= 1.5 - pi && 1.5 + pi <= place.hi(),
+            "{place:?}"
+        );
+        assert!(place.hi() - place.lo() < 2.0 * pi + 1e-9, "{place:?}");
+        assert!(off.charge.hi() == 0.0 && off.reach == 0.0, "{off:?}");
     }
 
     /// **How far an end could be off is taken from the length below and added
