@@ -38,6 +38,7 @@ fn world_block(
         Node::Extrude {
             profile: profile.into(),
             distance: common::len(depth),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -572,6 +573,7 @@ fn a_site_on_one_copy_is_lit_on_that_copy_alone() {
         Node::Extrude {
             profile: profile.into(),
             distance: common::len(SIDE),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -689,7 +691,7 @@ fn a_failed_profiles_callout_stands_on_its_lit_place_and_moves_with_it() {
         "the right side's middle: {anchor:?}"
     );
     let (doc, _) = session.landed_pair().expect("landed");
-    let said = viewer::marks::site_said(&mark, doc, Some(&Hovered::Profile(profile)))
+    let said = viewer::marks::site_said(&mark, doc, Some(&Hovered::Outline(profile)))
         .expect("a hover on the outline says where it failed");
     assert!(said.contains("failed"), "{said}");
 

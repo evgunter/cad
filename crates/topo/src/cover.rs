@@ -2229,6 +2229,7 @@ pub(crate) fn chart_boundary<T: Decide>(
 /// How many equal pieces [`chart_boundary`] cuts a step into
 /// ([`piece_cut`]), to read where along the locus each crosses it, and
 /// [`StepRead::spanned`] an image it reads by its boxes.
+// work-bound: unspendable — every piece is read, and how loose the reading is turns on how many
 const PIECES: u32 = 16;
 
 /// **A periodic face's chart window** ([`periodic_chart_window`]) on
@@ -2421,6 +2422,41 @@ pub(crate) fn face_ends<T: Decide + geom_brep::ScalarLanes>(
         }
         _ => None,
     }
+}
+
+/// **What the interior-loop guard reads of `face` against another implicit
+/// face** ([`geom_brep::ImplicitFace`]), `cover` its cover: where it ends
+/// ([`face_ends`]), and the rectangle of its surface's chart that holds it,
+/// its angles by its chart window where it has one and otherwise a whole
+/// turn. A sphere's window that reaches a pole holds the face only with its
+/// cap outset, so there too the turn is whole. `None` on a plane, and where
+/// [`face_ends`] is.
+pub(crate) fn implicit_face<T: Decide + geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    cover: &FaceCovered<T>,
+    band: Band,
+) -> Option<geom_brep::ImplicitFace<T>> {
+    use geom_brep::{FaceChart, FaceEnds, ImplicitFace};
+    let ends = face_ends(body, face, cover, band)?;
+    let chart = match ends {
+        FaceEnds::Plane(_) => return None,
+        FaceEnds::Ring { holds, .. } => FaceChart {
+            turn: holds.turn,
+            along: holds.tube,
+        },
+        FaceEnds::Axial(along) => {
+            let turn = bounded_chart_window(body, face, band_allowance(band))
+                .filter(|window| !window.poles.contains(&true))
+                .and_then(|window| window.u)
+                .map_or((T::zero(), T::tau()), |u| {
+                    let window = u.turn.window();
+                    (window.lo, window.hi)
+                });
+            FaceChart { turn, along }
+        }
+    };
+    Some(ImplicitFace { ends, chart })
 }
 
 /// **The periodic chart window, folded** over a face's loops

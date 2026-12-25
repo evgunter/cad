@@ -109,6 +109,7 @@ geom_core::decisions! {
 
 /// The highest degree [`certified_subdivision`] reads: a conic against a
 /// torus ([`crate::ConicTorusForm`]).
+// work-bound: unspendable — no loop: a degree
 pub const MAX_DEGREE: usize = 4;
 
 /// What [`certified_subdivision`] answers about a residual round the
@@ -287,6 +288,8 @@ pub struct Touch<T> {
     /// The parameters either side of the touch where the residual reads
     /// [`clear_of_a_touch`], the lower first: the ends of the convex piece
     /// where it does not reach that. The piece holds no other touch or root.
+    /// They are on the turn the subdivision walked, which can be a whole
+    /// turn from [`Self::at`]'s, so a reader names them about `at` first.
     pub clear: (T, T),
     /// Whether the residual is positive off the touch, and not negative.
     pub above: bool,
@@ -350,6 +353,7 @@ const POLE_CONDITIONING: f64 = 1.0 / 16.0;
 /// How many evenly spaced poles round the carrier the anchor search may
 /// try (module docs: 32 is what makes some candidate always pass
 /// [`POLE_CONDITIONING`]).
+// work-bound: unspendable — every pole is tried before the search gives up, and which quartic is read turns on how many
 const POLE_CANDIDATES: u32 = 32;
 
 /// [`half_angle_roots_past`]'s ladder: the quartic in the tangent half-angle
@@ -474,6 +478,7 @@ fn ladder_roots<N: geom_core::decision::Names, T: Decide>(
 
 /// The pieces the whole turn is cut into before [`certified_subdivision`]
 /// starts.
+// work-bound: unspendable — every piece is read, and where the halving starts from turns on how many
 pub(crate) const SUBDIVISION_START: u32 = 16;
 
 /// Where a piece may be split, as shares of its width, tried in order

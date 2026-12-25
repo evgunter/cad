@@ -815,12 +815,13 @@ impl<T: crate::props::AtRestPolicy> SplitResult<T> {
 #[derive(Debug)]
 pub struct SplitNaming {
     /// The section faces each side keeps, with their side, in section
-    /// completion order (the join's sweep order and its per-face line
-    /// order are recorded predicate verdicts, so the position is a
-    /// function of the verdict vector — N4's covariance). A section
-    /// polygon nested as a ring of another (`section_loops::nest`) has
-    /// no face of its own and no row; the face that took it as a ring
-    /// keeps its own row.
+    /// completion order. The join takes its pairs face by face, in the order
+    /// the reduction's records first reach the faces, and each face's along
+    /// its section, by recorded predicate verdicts: so the position is a
+    /// function of the operand's arenas and the verdict vector (N4's
+    /// covariance). A section polygon nested as a ring of another
+    /// (`section_loops::nest`) has no face of its own and no row; the face
+    /// that took it as a ring keeps its own row.
     pub sections: Vec<(FaceKey, PlaneSide)>,
     /// Chord-mef fragment rows: `(new face, divided-from face)` in
     /// mint order, call-time keys ([`crate::chord_join`]'s `ChordJoiner`
@@ -865,7 +866,7 @@ pub struct SplitNaming {
     /// them (`docs/DESIGN.md`, maximal edges).
     pub edge_joins: Vec<(PlaneSide, crate::boolean::EdgeJoin)>,
     /// Killed edge → the edge it was split from, for each edge a side's
-    /// join killed that held a `SplitEdge` record: a kill takes its
+    /// merge or join killed that held a `SplitEdge` record: a kill takes its
     /// edge's birth record with it, and this is the lineage a joined
     /// edge's cover is read through to the operand edges it lies along.
     /// A copy of the records as they stood before the kills, not a list
@@ -873,6 +874,12 @@ pub struct SplitNaming {
     /// ([`crate::provenance::Provenance::SplitEdge`] says why a copy is
     /// as acyclic as the records).
     pub joined_lineage: std::collections::BTreeMap<crate::entity::EdgeKey, crate::entity::EdgeKey>,
+    /// Killed vertex → the edge its `SplitEdge` record says it was minted
+    /// on, for each vertex a side's merge or join killed that held one: its
+    /// copy on the other side can outlive it, and is a crossing of that
+    /// edge.
+    pub killed_crossings:
+        std::collections::BTreeMap<crate::entity::VertexKey, crate::entity::EdgeKey>,
     /// The coplanar merges each side ended with
     /// ([`Body::merge_coplanar_faces`], [`end_maximal`]), in group
     /// order, with the side whose body they were made on: each group's
@@ -946,7 +953,7 @@ impl SplitNaming {
         split_from: &std::collections::BTreeMap<crate::entity::EdgeKey, crate::entity::EdgeKey>,
         joins: Vec<crate::boolean::EdgeJoin>,
     ) {
-        crate::boolean::edge_join::record_killed_lineage(
+        crate::lineage::record_killed_lineage(
             &mut self.joined_lineage,
             split_from,
             joins.iter().map(|j| j.gone),
@@ -1046,7 +1053,14 @@ pub(super) fn end_maximal<T: Decide + crate::props::AtRestPolicy>(
     tol: Tol,
 ) -> Result<(), SplitFinishError> {
     // Taken before the kills, which drop it (`SplitNaming::joined_lineage`).
-    let split_from = crate::boolean::edge_join::split_records(body);
+    let split_from = crate::lineage::split_records(body);
+    let crossed: Vec<(crate::entity::VertexKey, crate::entity::EdgeKey)> = body
+        .vertices()
+        .filter_map(|(v, _)| match body.vertex_provenance_of(v) {
+            Some(crate::provenance::Provenance::SplitEdge { edge }) => Some((v, *edge)),
+            _ => None,
+        })
+        .collect();
     let merged = body
         .merge_coplanar_faces(tol)
         .map_err(|error| match error {
@@ -1076,6 +1090,23 @@ pub(super) fn end_maximal<T: Decide + crate::props::AtRestPolicy>(
             error: crate::MergeCoplanarError::of_kept_boundary(&boundary, refusal),
         })?;
     }
+    // A section loop that meets a wall's wrap edge at one vertex can leave
+    // that edge between two faces of the wall. The merge reads the flag to
+    // glue across it, and one it leaves comes to rest as an ordinary image.
+    body.rest_parted_wrap_edges(tol)?;
+    naming.killed_crossings.extend(
+        crossed
+            .into_iter()
+            .filter(|&(v, _)| body.get_vertex(v).is_none()),
+    );
+    crate::lineage::record_killed_lineage(
+        &mut naming.joined_lineage,
+        &split_from,
+        merged
+            .groups
+            .iter()
+            .flat_map(|g| g.killed_edges.iter().copied()),
+    );
     naming
         .merge_groups
         .extend(merged.groups.into_iter().map(|g| (side, g)));
@@ -1157,6 +1188,7 @@ impl Default for SplitNaming {
             edge_copies: crate::lineage::EdgeCopies::new(crate::lineage::LineageRows::EdgeCopies),
             edge_joins: Default::default(),
             joined_lineage: Default::default(),
+            killed_crossings: Default::default(),
             merge_groups: Default::default(),
             merge_skipped: Default::default(),
             islands: Default::default(),
@@ -2120,6 +2152,7 @@ pub(super) fn split_finish<T: Decide + crate::props::AtRestPolicy>(
         edge_copies,
         edge_joins: Vec::new(),
         joined_lineage: Default::default(),
+        killed_crossings: Default::default(),
         merge_groups: Vec::new(),
         merge_skipped: Vec::new(),
         islands: Vec::new(),
@@ -2262,10 +2295,6 @@ pub(super) fn split_finish<T: Decide + crate::props::AtRestPolicy>(
     for face in section_faces {
         describe_section_boundary(&mut body, face, band, tol)?;
     }
-    // A section loop that meets a wall's wrap edge at one vertex can
-    // leave that edge between two faces of the wall; it comes to rest
-    // as an ordinary image there.
-    body.rest_parted_wrap_edges(tol)?;
 
     // ---- Distribution: movefac every shell of the solid. ----
     let shells: Vec<ShellKey> = body

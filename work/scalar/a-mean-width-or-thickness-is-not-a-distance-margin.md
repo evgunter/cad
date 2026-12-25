@@ -411,3 +411,82 @@ The slow suites, met later and only in part, add to that:
 - a pillow of two described faces, refused already for other reasons, whose plane face has its two edges along one segment (`Together`), and the same body split, with a circle that its plane sees edge-on (`Thin`). `euler::tests::a_fan_mev_rebases_the_plane_x_nurbs_class_through_the_policy_lane_and_mev_null_splits_it` says what each is refused for.
 
 What the refusal reaches beyond its purpose, and where each is kept: a thin face with a point that the search misses (`the-search-for-a-loops-point-misses-pockets-and-moves-with-the-first-edge.md`), and a wide loop beside a torus's pinch (`a-loop-on-an-oval-beside-its-pinch-is-refused-as-thin-by-its-area.md`). A slit on a spiric, spline or periodic edge refuses too, and `TiedVertexUnread` refuses the one on a spline at its tips whatever check 6 says.
+
+## The spline face's side, measured (2026-12-24)
+
+`crates/topo/src/spline_trim/side.rs` reads which side of a spline face its
+loops bound, for check 6 and for `loops_bound_a_region`. It asks the loops'
+winding round a point that every edge stands clear of in space, and
+`crates/topo/src/clear_point.rs` searches for the point. The proof of what
+"clear" has to be is in the module docs. `chart_side` reads no width, and
+`Tiling`, `winding_refined` and `LoopWindingRead` are gone, the last with
+its last asker, since PR 10675 took the cylinder's chart off it.
+
+Counted by an instrument that is not in the tree, over the fast suites of
+`topo`, `sweep`, `verbs`, `editor-core`, `step-import` and `step-export`:
+every face that check 6 asked `chart_side` about, before (at `8c8754a71`)
+and after (at `419eb10026`). It is the same at ε 1e-9 and 1e-6.
+
+| | faces |
+|---|---|
+| alike, answers and refusals | 993 |
+| read now, and not before | 5 (4 `Undecided`, 1 `Thin`) |
+| read before, and `NoOneRegion` now | 2 |
+| read the other way | none |
+| in tests that came since, all read | 11 |
+
+| per face | before: median, worst | after |
+|---|---|---|
+| `f64`, ε 1e-9 | 114 µs, 41 ms | 106 µs, 5.2 ms |
+| `f64`, ε 1e-6 | 114 µs, 25 ms | 110 µs, 6.4 ms |
+| `Interval`, ε 1e-9 | 425 µs, 24 ms | 327 µs, 0.8 ms |
+| `Interval`, ε 1e-6 | 435 µs, 14 ms | 390 µs, 0.8 ms |
+
+The two that bound no one region are `one_region_on_a_spline_sheet`'s
+`a_window_wound_as_the_outline_refuses_as_wound_with_the_face` (the loops
+wind twice round a point of the window) and
+`a_window_off_the_face_refuses_as_outside` (the ring stands outside the
+outline, and is wound the other way). Both bodies are refused by name, as
+they were.
+
+**What costs most is a refusal**, since the whole search runs. A flat face
+of `n` straight edges, at opt 2 and ε 1e-9:
+
+| edges | read, `f64` and `Interval` | refused |
+|---|---|---|
+| 4 | 0.05 ms, 0.2 ms | 5 ms, 24 ms |
+| 64 | 0.8 ms, 3 ms | 26 ms, 106 ms |
+| 256 | 5.3 ms, 14 ms | 62 ms, 189 ms |
+| 1,024 | 16 ms, 32 ms | 145 ms, 299 ms |
+
+A face that only its corners make wide pays nearly the refusal's price: a
+gear of 128 teeth reads in 67 ms and 135 ms.
+
+**Unread, and passed by check 6 until it refused them:** 48 readings at each ε. 38 are of
+faces whose rows do not lift, 4 of faces with no outline, 4 of faces whose
+windings do not sum to zero, and 2 of the two faces above. 47 of them are on
+bodies that another check refuses. The last is a scaffold whose outline is
+one point (`validate::offset_fit_door_rows::the_f64_door_re_derives_the_approx_face`),
+which tier 2 refuses. So no sound body in these suites holds a face whose
+side is not read.
+
+## Check 6 refuses a spline face whose side is not read (2026-12-25)
+
+`ValidationError::SplineSideUnread` holds the face and why
+(`topo::SplineSideWhy`): no clear point found, loops that bound no one
+region, a cap met, loops that do not lift, or a chain that does not close.
+What passes unread is what another check refuses (an outline of one point,
+tier 2's; a face with no surface yet, check 1's) and loops that encode no
+side (`Unencoded`).
+
+Counted again with the refusal in, over the same suites (13,935 tests, ε 1e-9
+and 1e-6 alike): 1,762 readings, 57 of them unread. 53 refuse, each on a body
+that another check refuses too. The other 4 are one-point outlines, of which
+one is on a body that passes tier 3, as it did, and that tier 2 refuses. So
+no body is refused for this alone. Six rows that list a refused body's
+findings gained this one, three of them slow.
+
+**What stands of this row** is units 5 and 6: `chart_region` still orients by
+a mean width, and so does every side and hole that `props` reads
+(`geom_brep`'s `props::curved::mean_width_side`), check 6's reading of a
+cylinder, cone, sphere or torus face among them.

@@ -379,18 +379,23 @@ fn every_order_of_the_tools_decides_and_records_alike() {
 /// a fold side. Red if a fold side's read leaks into a published name.
 #[test]
 fn no_published_name_of_a_fold_is_keyed_by_a_fold_side() {
+    let mut read = 0;
     for (what, orders) in every_order() {
         for (order, got) in orders {
             if let Ok((said, ..)) = got {
                 for name in &said.names {
+                    // The fold's two sides are reads no document mints,
+                    // ordinal zero.
                     assert!(
-                        !name.contains("FOLD") && !name.contains("Fold"),
+                        !name.contains("From { read: VarId(MintId { ordinal: 0, "),
                         "{what} {order:?}: {name}"
                     );
+                    read += usize::from(name.contains("From { read: VarId(MintId { ordinal: "));
                 }
             }
         }
     }
+    assert!(read > 0, "some cut publishes a name heading a read");
 }
 
 /// A through hole from below up to the plate's top, and a block above
@@ -625,7 +630,7 @@ fn a_family_with_an_empty_member_at_the_tool_seat_cuts_with_the_others() {
         doc,
         Node::Subtract {
             from: plain(plate),
-            tool: Bodies::Spelled(vec![editor_core::Spell::All(plain(cut))]),
+            tool: Bodies::Spelled(vec![editor_core::Spell::all(plain(cut))]),
         },
     );
     let (doc, whole) = insert(
@@ -641,7 +646,7 @@ fn a_family_with_an_empty_member_at_the_tool_seat_cuts_with_the_others() {
             from: plain(plate),
             tool: Bodies::Spelled(vec![
                 editor_core::Spell::One(plain(other)),
-                editor_core::Spell::All(plain(cut)),
+                editor_core::Spell::all(plain(cut)),
             ]),
         },
     );
@@ -676,7 +681,7 @@ fn a_family_of_one_at_the_tool_cuts_as_one_tool() {
         doc,
         Node::Subtract {
             from: plain(p),
-            tool: Bodies::Spelled(vec![editor_core::Spell::All(plain(one))]),
+            tool: Bodies::Spelled(vec![editor_core::Spell::all(plain(one))]),
         },
     );
     let (doc, mixed) = insert(
@@ -685,7 +690,7 @@ fn a_family_of_one_at_the_tool_cuts_as_one_tool() {
             from: plain(p),
             tool: Bodies::Spelled(vec![
                 editor_core::Spell::One(plain(other)),
-                editor_core::Spell::All(plain(two)),
+                editor_core::Spell::all(plain(two)),
             ]),
         },
     );
@@ -727,7 +732,7 @@ fn a_tool_listed_twice_cuts_once() {
         (
             "row then row[1]",
             vec![
-                editor_core::Spell::All(plain(row)),
+                editor_core::Spell::all(plain(row)),
                 editor_core::Spell::One(member.clone()),
             ],
             2.0,
@@ -736,7 +741,7 @@ fn a_tool_listed_twice_cuts_once() {
             "row[1] then row",
             vec![
                 editor_core::Spell::One(member.clone()),
-                editor_core::Spell::All(plain(row)),
+                editor_core::Spell::all(plain(row)),
             ],
             2.0,
         ),

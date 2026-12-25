@@ -74,7 +74,7 @@ fn target(r: &mut Rng) -> Target<f64> {
 
 fn arc(r: &mut Rng) -> ArcData<f64> {
     let side = [ArcSide::Left, ArcSide::Right][r.below(2)];
-    match r.below(6) {
+    match r.below(7) {
         0 => ArcData::Radius {
             r: r.range(0.5, 3.0),
             side,
@@ -97,11 +97,12 @@ fn arc(r: &mut Rng) -> ArcData<f64> {
             side,
             angle: r.range(0.2, 2.5),
         },
-        _ => ArcData::ArcLen {
+        5 => ArcData::ArcLen {
             r: r.range(0.5, 3.0),
             side,
             len: r.range(0.3, 3.0),
         },
+        _ => ArcData::End { target: target(r) },
     }
 }
 
@@ -121,7 +122,7 @@ fn any_recorded(r: &mut Rng) -> Step<f64> {
         6 => Step::Line(r.range(0.5, 5.0)),
         7..=10 => Step::LineTo(target(r)),
         11 => Step::ContinueTo(target(r)),
-        12 => Step::TangentArcTo(target(r)),
+        12 => Step::ArcTo(ArcData::End { target: target(r) }),
         13 => Step::ArcOnto(target(r)),
         14 => Step::ArcTo(arc(r)),
         15 => Step::Fillet { radius },
@@ -594,7 +595,9 @@ fn ends(path: bool) -> Vec<Step<f64>> {
             Step::LineTo(Target::Start),
             Step::CloseTo,
             Step::ContinueTo(Target::Start),
-            Step::TangentArcTo(Target::Start),
+            Step::ArcTo(ArcData::End {
+                target: Target::Start,
+            }),
             Step::ArcTo(ArcData::Bulge {
                 target: Target::Start,
                 b: 0.4,
@@ -767,6 +770,7 @@ fn a_document_holds_any_steps_and_evaluation_says_what_is_wrong() {
                 Node::Extrude {
                     profile: outline.into(),
                     distance: len(1.0),
+                    slide: editor_core::straight(),
                 },
             );
             (doc, reader) = (with, Some(extrude));
@@ -855,6 +859,36 @@ fn each_state_is_said_of_a_written_outline() {
         to(0.0, 2.0),
         home(),
     ];
+    // A quarter of a unit circle in a mode that fixes its own departure,
+    // from a direction bound along it, or off it.
+    let quarter = |heading, spec| {
+        vec![
+            at(0.0, 0.0),
+            written(Step::Angle(heading)),
+            written(Step::ArcTo(spec)),
+            to(0.0, 1.0),
+            home(),
+        ]
+    };
+    let target = Target::Point(Point2::new(1.0, 1.0));
+    let half = core::f64::consts::FRAC_1_SQRT_2;
+    let modes = [
+        ArcData::Bulge {
+            target,
+            b: core::f64::consts::FRAC_PI_8.tan(),
+        },
+        ArcData::Via {
+            q: Point2::new(half, 1.0 - half),
+            target,
+        },
+        ArcData::Center {
+            c: Point2::new(0.0, 1.0),
+            winding: ArcSweep::Ccw,
+            target,
+        },
+    ];
+    let along = modes.map(|spec| (State::Drawn, shape, quarter(0.0, spec)));
+    let off = modes.map(|spec| (State::Geometry, shape, quarter(0.5, spec)));
     let base = base();
     for (state, shape, steps) in [
         (State::Drawn, shape, square()),
@@ -868,7 +902,11 @@ fn each_state_is_said_of_a_written_outline() {
         (State::Geometry, shape, vec![at(0.0, 0.0), to(0.0, 0.0)]),
         (State::Beside, crossing, open()),
         (State::FromThePen, shape, vec![at(0.0, 0.0), from_the_pen]),
-    ] {
+    ]
+    .into_iter()
+    .chain(along)
+    .chain(off)
+    {
         let chains = vec![steps];
         let (doc, outline) = insert(base.doc.clone(), base.node(shape, &chains));
         let said = holds(&doc, (outline, None), (shape, &chains), true);
@@ -883,6 +921,7 @@ fn each_state_is_said_of_a_written_outline() {
         Node::Extrude {
             profile: outline.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let mut r = Rng::from_seed(1);

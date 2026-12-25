@@ -151,6 +151,11 @@ use crate::validate::decide;
 geom_core::decisions! {
     /// Where a point lies against a planar loop.
     pub enum LoopRead {
+        /// A loop and the point asked of it lie in one plane, asked of every
+        /// datum together.
+        InPlane,
+        /// A point is on a polygon, asked of every edge together.
+        OnPolygon,
         /// The ray has a direction to be cast along.
         PolygonArm,
         /// Which side of the loop a point off its boundary lies on,
@@ -723,10 +728,7 @@ impl PointInLoopError {
 ///
 /// **The one table**, and no consumer owns it: this module's in-plane
 /// ray parity (which projects each triple into the loop plane and
-/// skips the near-parallel members), `splitting::order`'s
-/// point ordering (whose frame takes the three axes for an axis plane
-/// and the members after them for any other, so the axes stay first),
-/// [`crate::solid_contain`]'s containment sweep (which
+/// skips the near-parallel members), [`crate::solid_contain`]'s containment sweep (which
 /// normalizes the raw triple), and [`crate::sphere_region`]'s
 /// ray directions. They do not
 /// sweep the same directions. What each needs is only that its own
@@ -736,13 +738,8 @@ impl PointInLoopError {
 ///
 /// **Editing an entry is not free, and what catches you is
 /// incidental.** `tests/review_m3_pr3_pil.rs` hand-copies the fifteen
-/// non-degenerate `+z` in-plane projections of this table (values),
-/// and `splitting::order`'s sort tests pin the iteration order. Both
-/// pin it as a side effect of testing something else. What is pinned
-/// on purpose is the split `splitting::order` reads: the first three
-/// entries are the axes and no later one is
-/// (`the_schedule_opens_with_the_three_axes_and_only_them`), and no two
-/// later ones lie near one line.
+/// non-degenerate `+z` in-plane projections of this table (values), a side
+/// effect of testing something else.
 ///
 /// `pub(crate)` is the minimum visibility that reaches `boolean`, a
 /// sibling of `splitting` rather than a descendant. `chart_region`'s
@@ -1287,7 +1284,7 @@ impl<T: Decide> CarrierLoop<T> {
     /// own line ([`on_straight_edge`]).
     fn on_straight_boundary(&self, q: Point3<T>, band: Band) -> Result<bool, Indeterminate> {
         let n = self.verts.len();
-        ray_walk::any_segment(n, |i| {
+        ray_walk::any_segment(LoopRead::OnPolygon, n, |i| {
             let LoopEdge::Straight(read) = self.edges[i] else {
                 unreachable!("every edge is straight")
             };
@@ -1915,10 +1912,25 @@ fn certify_plane<T: Decide>(
         data.extend(margins.into_iter().map(|m| (LoopRead::Plane, m, cause)));
     }
     data.push((LoopRead::Query, off(q), OffPlaneCause::Query));
-    match read_identity(data.iter().map(|&(name, m, _)| (name, m)), band) {
-        IdentityLadder::Zero(_) => Ok(()),
-        IdentityLadder::Apart { at, .. } => Err(off_plane(data[at].2)),
-        IdentityLadder::Undecided(cause) => Err(escalate(cause.erased())),
+    // Which datum is off the plane names the refusal and decides nothing, so
+    // no record states it.
+    let mut off_by = None;
+    let in_plane = geom_core::k_stats::ask(
+        LoopRead::InPlane,
+        || {
+            let read = read_identity(data.iter().map(|&(name, m, _)| (name, m)), band);
+            if let IdentityLadder::Apart { at, .. } = read {
+                off_by = Some(data[at].2);
+            }
+            read.holds()
+                .map(Answered::<bool, ()>::bare)
+                .map_err(|cause| escalate(cause.erased()))
+        },
+        |_| AttemptEnd::Unread,
+    )?;
+    match off_by {
+        Some(cause) if !in_plane.answer => Err(off_plane(cause)),
+        _ => Ok(()),
     }
 }
 
@@ -2127,7 +2139,7 @@ pub(crate) fn arc_crossings<T: geom_brep::ScalarLanes>(
         // Tangent to the carrier where a root can reach the arc, or the
         // arc wholly in the ray's square plane (an arc stood on edge, only
         // on the projected read): a graze.
-        Ok(CoSurface::Touch | CoSurface::InPlane) => return Ok(None),
+        Ok(CoSurface::Touch(_) | CoSurface::InPlane) => return Ok(None),
         // A count needs every root: a stretch of the arc the reading
         // could not read sets the ray aside, on its margin where it was
         // read in band, else as a graze. A fault among the windows is a
@@ -2283,7 +2295,8 @@ mod tests {
                     Ok(crate::contain::FaceContainment::OnEdge(_))
                 ));
                 assert!(
-                    ray_walk::on_boundary(&read.verts, q, &ROWS, band).is_err(),
+                    ray_walk::on_boundary(LoopRead::OnPolygon, &read.verts, q, &ROWS, band)
+                        .is_err(),
                     "the polygon's chords leave it open"
                 );
             }

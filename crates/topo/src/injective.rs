@@ -3688,6 +3688,7 @@ struct Refused {
 /// On a spline chart each piece's jet is read over the piece itself
 /// ([`Presented::jet_on`]), so the halving narrows it and no cell spends
 /// the count on an anchor that does not narrow.
+// work-bound: cap — the cell is split, or refused at the walk's own bounds
 const CONTACT_PIECES: usize = 4096;
 
 /// **The two readings beside a contact along one tangent ray**
@@ -4979,6 +4980,7 @@ pub(crate) fn whole_turn(lo: f64, hi: f64) -> bool {
 /// [`lens_runs`] cuts a lens's curve into as many: its runs are whole
 /// pieces, never halved, so a different count moves which parameters
 /// [`lens_parts`] encloses the bend over.
+// work-bound: unspendable — every piece is read, and how loose each reading is turns on how many
 const PIECES: usize = 64;
 
 /// **A few ulps of `x`**, never less than a few of 1: the slack the
@@ -6237,7 +6239,7 @@ impl<'a> Presented<'a> {
             if a.abs() <= z.abs() { lo } else { hi }
         } else {
             let rising = a < z;
-            for _ in 0..64 {
+            for _ in 0..PLACE_HALVINGS {
                 let mid = geom::mid_param(lo, hi);
                 if !(lo < mid && mid < hi) {
                     break;
@@ -7510,11 +7512,12 @@ struct RowPiece {
 }
 
 /// How many times [`SphereChain::winding`] halves a piece of a row that
-/// holds the station: a work bound, read as undecided. It sets how near a
+/// holds the station. It sets how near a
 /// curved row a station is placed ([`SphereChain::places_off`]).
+// work-bound: cap — the winding is left undecided, and the pair is split or refused
 const CHAIN_HALVINGS: u32 = 24;
-/// The links one [`SphereChain::winding`] may read: a work bound, read
-/// as undecided.
+/// The links one [`SphereChain::winding`] may read.
+// work-bound: cap — the winding is left undecided, and the pair is split or refused
 const CHAIN_VISITS: usize = 1 << 13;
 
 /// **A sphere face's outer loop as a [`SphereChain`]**: the uses in the
@@ -10900,6 +10903,7 @@ fn rebind<'a>(read: Presentation<'_>, surface: &'a Surface<Interval>) -> Present
 }
 
 /// How many pieces of a wall [`wall_told`] reads before it gives up.
+// work-bound: cap — the wall is not told, and the pair is split or refused
 const WITHIN: usize = 1 << 12;
 
 /// **Every point of the chart curve `h` over `span` in the chart
@@ -12444,8 +12448,15 @@ fn present_plane<'a>(
 
 // ------------------------------------------------ the curved presentation
 
+/// How many halvings place a vertex on a side or a leg's curve, along the
+/// ray to it. The parameter is kept only where its point is the vertex at
+/// the band.
+// work-bound: construction — the middle reached is the vertex's parameter: adjacent floats come first, save about a parameter of zero
+const PLACE_HALVINGS: u32 = 64;
+
 /// How many halvings place a curved presentation's run on its columns'
 /// two ends.
+// work-bound: cap — the run's ends are wider than more would leave them, which can only withhold a certificate
 const NARROW: u32 = 48;
 
 /// **A curve `c + a·cos t + b·sin t` in space**: a face's boundary image
@@ -12494,7 +12505,7 @@ impl Trig {
             if a.abs() <= z.abs() { lo } else { hi }
         } else {
             let rising = a < z;
-            for _ in 0..64 {
+            for _ in 0..PLACE_HALVINGS {
                 let m = geom::mid_param(lo, hi);
                 if !(lo < m && m < hi) {
                     break;
@@ -13289,7 +13300,7 @@ fn beside_read(
 /// no cell holding both ends reads it (`O` decided a run at `V`, the face's
 /// other edge at `v` decided reflex, a curve too long for one graph), the
 /// corner is `Local` at every depth and the walk splits there to its
-/// depth floor, where before it was typed `Structural` at once. That cost
+/// depth budget, where before it was typed `Structural` at once. That cost
 /// is not measured.
 #[allow(clippy::too_many_arguments)]
 fn far_read(
@@ -13599,7 +13610,7 @@ fn at_its_pole(b: &Boundary, walls: &[usize]) -> bool {
 /// smaller cell may hold the curve alone, or the corner alone, or, where
 /// [`far_read`] holds, both ends of the curve. A corner [`far_read`]
 /// admits is `Local` even where no cell reads it, so the walk splits there
-/// to its depth floor ([`far_read`]'s cost).
+/// to its depth budget ([`far_read`]'s cost).
 fn beside_curve(
     piece: &Piece<'_>,
     walls: &[usize],
@@ -15968,7 +15979,8 @@ impl OverGraph {
 }
 
 /// How many halvings [`leaves_line`] gives a piece of the other edge it
-/// cannot yet tell.
+/// cannot yet tell. Its one floor is the `f64` grid.
+// work-bound: cap — the piece is not told, and the pair is split or refused
 const LEAVES: u32 = 24;
 
 /// **A corner of a cell's boundary**: its two walls meeting at `vertex`,
@@ -22762,6 +22774,7 @@ fn halved((mut lo, mut hi): (f64, f64), low: impl Fn(f64) -> bool) -> (f64, f64)
 /// **The slices `R`'s reach on an axis is read in**: a curve's parameters
 /// between two of them, cut into this many pieces, each read by its
 /// enclosure.
+// work-bound: unspendable — every slice is read, and how loose the reach is turns on how many
 const REACH: u32 = 8;
 
 /// **A chart curve's reach on `axis` over the parameters between `a` and
@@ -22850,6 +22863,7 @@ fn beside_of(
 /// How many pieces a span is cut into where one enclosure over it is
 /// too wide: the column strips of the curve read [`graph_beside`] reads
 /// it over, and a run's next edge [`Curved::run_zero`] reads zero.
+// work-bound: unspendable — every strip is read, and how loose each reading is turns on how many
 const STRIPS: usize = 16;
 
 /// **The run [`graph_read`] reads, for [`graph_beside`]**: the curve's
@@ -24910,6 +24924,7 @@ impl PathEnd {
 /// (`[topology.tiers]`, "no length or count decides it"): each can only
 /// stop a search early, which widens the interval. A wider interval can
 /// only withhold the crossing, and the pair is then split.
+// work-bound: cap — the interval is wider than more would leave it, which can only withhold a crossing, and the pair is split
 const END_READINGS: usize = 1024;
 
 /// **A piece whose value is at most this many times as wide as the
@@ -25198,6 +25213,7 @@ fn departure_of(
             b: y.face,
             shared: SharedCell::Vertex(v),
             arm: CertificateArm::SecondOrder,
+            spent: None,
         });
     }
     got
@@ -25244,6 +25260,7 @@ fn first_order(
             b: y.face,
             shared,
             arm: CertificateArm::Departure,
+            spent: None,
         });
     }
     let (sx, sy) = (Poses::of(faces.0), Poses::of(faces.1));
@@ -25290,6 +25307,7 @@ fn first_order(
             b: y.face,
             shared: SharedCell::Edge(edge),
             arm: CertificateArm::SecondOrder,
+            spent: None,
         });
         let read = second_order_edge(x, y, &px, &py, (edge, &classes), band);
         let stuck = stuck(x, &px, near).is_some() || stuck(y, &py, near).is_some();
@@ -25388,6 +25406,7 @@ fn first_order(
                             b: y.face,
                             shared,
                             arm: CertificateArm::Departure,
+                            spent: None,
                         });
                     }
                 }
@@ -25451,6 +25470,7 @@ fn first_order(
                 b: y.face,
                 shared,
                 arm: CertificateArm::Departure,
+                spent: None,
             });
         };
         // A lens's node: the pencil, a carrier arm, under separator 1's
@@ -25643,6 +25663,7 @@ fn first_order(
                 b: y.face,
                 shared,
                 arm: CertificateArm::SecondOrder,
+                spent: None,
             });
         }
         EndRead::Undecided => {}
@@ -25677,6 +25698,7 @@ fn node_outcome(x: &Piece<'_>, y: &Piece<'_>, v: VertexKey, read: Pencil) -> Opt
             b,
             shared: SharedCell::Vertex(v),
             arm: CertificateArm::SecondOrder,
+            spent: None,
         }),
         Pencil::Smaller => return None,
     })
@@ -28210,6 +28232,7 @@ fn one_line(a: Vec3<Interval>, b: Vec3<Interval>) -> bool {
 /// meets. Each end only moves inward past pieces decided to meet
 /// neither box, so the hull keeps every parameter it must.
 fn edge_piece(laps: &CarrierLaps<'_>, boxes: &[Point3<Interval>]) -> Option<(f64, f64)> {
+    // work-bound: cap — the piece of the edge is wider than more would leave it, which can only withhold a certificate
     const DEPTH: u32 = 20;
     let (t0, t1) = laps.span;
     let span_width = t1 - t0;
@@ -29149,9 +29172,6 @@ mod iso_circle_rows {
     }
 }
 
-/// **Presentations, read directly**: a face built by hand, its local
-/// edges named, and what [`present_chart`] / [`present_plane`] make of a
-/// cell. Each row names the failure it catches.
 /// **A test row's segment from `a` to `b`**, stated points: its chord, a
 /// unit direction over its length, and its span in metres, as a line's
 /// carrier is stated since its direction is a [`UnitVec3`].
@@ -29168,6 +29188,9 @@ fn chord_segment(
     (Curve3::line(a, dir), (Interval::from_bounds(0.0, 0.0), len))
 }
 
+/// **Presentations, read directly**: a face built by hand, its local
+/// edges named, and what [`present_chart`] / [`present_plane`] make of a
+/// cell. Each row names the failure it catches.
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod presentation_rows {
@@ -30392,7 +30415,7 @@ mod presentation_rows {
     /// shallow crease's few micro-radians, holds none of it; a cell
     /// reaching across the circle is on the sheet `[v_c, π/2]`. Red if the
     /// pole's chart leaves `v` free (the cell below reads on the cap, is
-    /// read by no presentation, and splits to the depth floor).
+    /// read by no presentation, and splits to the depth budget).
     ///
     /// **A lift run on through the pole onto the twin sheet and back**
     /// closes, but its hull `v ∈ [1.2, 2.5]` is not a bound on the
@@ -32145,7 +32168,7 @@ mod presentation_rows {
     /// does. On the stored sheet and a turn round. Red if the touching
     /// edge is read without its run-on (the cell is then `Local` at every
     /// depth: the revolved notch a hundred units out refuses at the
-    /// depth floor), or if the run-on reaches a line the edge shares no
+    /// depth budget), or if the run-on reaches a line the edge shares no
     /// vertex with: an edge that ends a tenth short at a vertex of its
     /// own leaves a gap the face may come through.
     #[test]
@@ -34535,7 +34558,7 @@ mod presentation_rows {
     /// fail-closed, never a sector dropped or mispaired.
     ///
     /// Red if any of them is `Local`, which splits every cell holding the
-    /// vertex to the depth floor, or is read.
+    /// vertex to the depth budget, or is read.
     #[test]
     fn a_pinched_vertex_no_reading_reads_is_structural() {
         type Unread = (&'static str, &'static [(f64, f64)], Rewalk);
@@ -37422,7 +37445,7 @@ mod presentation_rows {
     /// alone: each is
     /// `Structural` in a cell holding the vertex, so the pair is refused
     /// `Uncertified` at the vertex without a split, which could only
-    /// refuse again to the depth floor. Red if a `Structural` part of a
+    /// refuse again to the depth budget. Red if a `Structural` part of a
     /// two-line corner does not count as stuck.
     #[test]
     fn two_spikes_at_one_vertex_are_refused_without_a_split() {
@@ -41605,7 +41628,7 @@ mod presentation_rows {
     /// **Across the ring at the window's tangent the drum's pair
     /// certifies**: the disc's cell the ring crosses against the annulus's
     /// cell a rounding outside the window, both on the ring, by the graph
-    /// separator. Red, split to the depth floor, if the annulus's cell is
+    /// separator. Red, split to the depth budget, if the annulus's cell is
     /// read by no presentation.
     #[test]
     fn the_drums_disc_and_annulus_certify_across_the_ring_at_the_windows_tangent() {
@@ -42737,7 +42760,7 @@ mod presentation_rows {
     /// where both axes are out at any depth
     /// ([`a_run_out_on_one_axis_is_stuck_only_with_the_other`]), so the
     /// cell cannot say this corner is, and a pair holding it is split to
-    /// the depth floor
+    /// the depth budget
     /// (`work/embed/a-curve-tangent-to-an-axiss-columns-at-a-vertex-is-graphed-over-it-in-no-cell.md`).
     /// Red if one axis's answer is taken for the corner's.
     #[test]

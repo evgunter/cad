@@ -536,6 +536,7 @@ pub fn two_blocks_apart(tol: Tol) -> (Doc<ProfileProgram>, [RecipeNodeId; 2], [R
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(CLEARANCE_HEIGHT),
+                slide: pncad::document::straight(),
             },
             tol,
         );
@@ -599,6 +600,7 @@ pub fn tube_on_an_elbow(tol: Tol) -> (Doc<ProfileProgram>, [RecipeNodeId; 2], Re
         Node::Extrude {
             profile: ring.into(),
             distance: len(0.05),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -671,6 +673,7 @@ pub fn two_mating_bodies(
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(MATING_HEIGHT[i]),
+                slide: pncad::document::straight(),
             },
             tol,
         );
@@ -713,6 +716,7 @@ pub fn boss_on_block(label: &str, tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeI
         Node::Extrude {
             profile: section.into(),
             distance: len(depth),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -730,6 +734,7 @@ pub fn boss_on_block(label: &str, tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeI
         Node::Extrude {
             profile: disc.into(),
             distance: len(BOSS_HEIGHT),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -1147,18 +1152,20 @@ pub fn fused_entry_then(last: Step<f64>) -> Vec<Step<f64>> {
     ]
 }
 
-/// **Every unclosable tip state** — one an unfinished chain can end on
-/// that no `line_to` leaves, so a close is ill-typed there — read off
-/// the lattice table over the kernel's census of states
-/// (`profile::test_support`). `Closed` refuses `line_to` too, and is
-/// finished.
+/// **Every tip state a straight close cannot be aimed from** — one an
+/// unfinished chain can end on that no leg back to the start leaves
+/// freely — read off the lattice table over the kernel's census of states
+/// (`profile::test_support`): no `line_to` leaves it, or the one that
+/// does runs only along a direction already bound. `Closed` refuses
+/// `line_to` too, and is finished.
 #[cfg(test)]
-pub fn unclosable_tips() -> Vec<TipState> {
+pub fn tips_no_close_is_aimed_from() -> Vec<TipState> {
     ::profile::test_support::every_state()
         .into_iter()
         .filter(|&state| {
             state != TipState::Closed
-                && crate::sketch::admits_at(Some(state), Verb::LineTo).is_err()
+                && (matches!(state, TipState::DirectedPlain | TipState::DirectedIncoming)
+                    || crate::sketch::admits_at(Some(state), Verb::LineTo).is_err())
         })
         .collect()
 }

@@ -74,6 +74,8 @@ mod a_plane_torus_closed_form_serves_its_circles_within_the_band_at_any_lever;
 mod a_plane_torus_closed_pose_is_built_on_the_section_value;
 #[path = "a_ray_and_a_torus_turned_together.rs"]
 mod a_ray_and_a_torus_turned_together;
+#[path = "a_refused_window_survives_a_signed_speed_floor.rs"]
+mod a_refused_window_survives_a_signed_speed_floor;
 #[path = "a_sections_curve_rests_on_its_class.rs"]
 mod a_sections_curve_rests_on_its_class;
 #[path = "a_shared_row_is_certified_per_wall.rs"]
@@ -125,6 +127,10 @@ mod closed_form_limb2;
 #[path = "cone_torus_pose.rs"]
 mod cone_torus_pose;
 
+#[path = "a_closed_box_reads_as_its_members.rs"]
+mod a_closed_box_reads_as_its_members;
+#[path = "a_column_in_band_of_a_side.rs"]
+mod a_column_in_band_of_a_side;
 #[path = "a_cone_face_reads_no_datum_at_a_lever.rs"]
 mod a_cone_face_reads_no_datum_at_a_lever;
 #[path = "a_cylinder_face_reads_no_datum_at_a_lever.rs"]

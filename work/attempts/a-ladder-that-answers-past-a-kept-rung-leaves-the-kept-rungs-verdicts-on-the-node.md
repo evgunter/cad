@@ -6,7 +6,7 @@ status: dispatched
 opened: 2026-12-05
 priority: P1
 cost: H
-branch: attempts/ladders
+branch: attempts/ladder-sites
 ---
 
 
@@ -188,3 +188,46 @@ register lowers as each goes. (BOXFINISH reader-door lane)
   `LoopRead::PolygonSegment` in its place. That build read an edge wider than
   main does. PR 10137 as it landed reads it narrower, and none of the 400 parts
   so. PR 10267 cures the same shape at another reader. (BOXFINISH)
+- 2026-12-24 — **Part 2, its first group** (`attempts/ladder-sites`): fifteen
+  sites. `rim_exists`, `meets_axis`, `sides_turn`, `group_nappe`,
+  `ringed_by`, `off_face`, `ball_clear_at`, `crescent`, `sector_overlap`
+  (over `bounds_overlap`, whose tied pairs no two verdicts can state),
+  `loop_circle`, `certify_plane`, `rim_pinned`, `point_in_solid_faces`, and
+  the boundary pre-passes `ray_walk::any_segment` and
+  `Region::on_boundary`. Each has a row that draws boxes and reads every
+  member (`geom_core::test_support::members`), and each row is red where the
+  door leaves its route on the record **and where a fault is planted at the
+  site itself** (a reading in band dropped and read as one that decided),
+  which is what every later group's row owes too. For the rest:
+  - **An agreement is no theorem over a box.** `group_nappe` answered past a
+    face it had not decided, since the faces of a chart agree. A member may
+    read that face across the apex and refuse, so a leaf certified past
+    it (460 of 1,994 boxes that answered). PR 10913 cured it by itself:
+    every face decides, or none answers. The other readers of `climb_agreeing` and `climb_differing`
+    owe the same question, whether a member can disagree but by a fault:
+    `unanimous_rim_side`, `loop_side`, `stands::ladder_agreeing`,
+    `seam_germ_side`, `tangent_lump`, `chord_join`'s, `second_order`'s and
+    `rim_wedge`'s.
+  - **A row has to pose the kept rung.** Five of them were green under a
+    broken door until their poses held a reading in band ahead of one that
+    answers, so run each new row against such a door.
+  - **A row asks its site alone.** Read through a larger question, a fault
+    at the site was hidden by what the larger one read after it (a ray, a
+    region's interior), so `before_rays` is a function of its own and the
+    wall's row calls `Region::on_boundary`.
+  - `point_in_solid_faces`' pre-pass (`before_rays`) records the side alone,
+    over every face or those near the point (PR 10657's query). What building
+    a face decided is on no record: which faces are built is the route, and a
+    closure decided over a box is decided so at every member. What building
+    one left undecided goes on the record of each reading of it
+    (`k_stats::undecided_in`), since a query keeps the geometry past the ray
+    that built it.
+  - `census.rs`'s ladders can move now that PR 10267 has landed.
+- 2026-12-24 — **another parting with nothing open, in `geom-brep`**:
+  `curve_pair::pose`'s `beside` asks `EdgePairPose::Overlap` in a held attempt,
+  and where that is undecided it answers "neither beside nor end to end" and the
+  record is spliced superseded, so the reading leaves no trace. A flush union
+  over a corner's slide read Zero there at the nominal and nothing over the box
+  (`a-flush-unions-record-parts-where-an-edges-end-moves-along-its-own-line`).
+  That pair's overlap is decided on its bare length since, and no longer shows it. The answer
+  that an undecided overlap gives is still left out of the record. (BOXFINISH)

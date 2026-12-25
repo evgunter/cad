@@ -827,13 +827,13 @@ fn check_4s_trail_holds_the_deciding_readings_verdicts_alone() {
 }
 
 /// Check 4 on `carrier`'s projected row at `Sym<f64>`, under the
-/// re-valuation recorder: whether it certified, and the predicates of
-/// every decision it recorded.
+/// re-valuation recorder: whether it certified, and the sign of every
+/// margin compared under `EnvelopeRead::Envelope`, in order.
 fn sym_decisions(
     carrier: &Curve3<f64>,
     surface: &Surface<f64>,
     band: Band,
-) -> (bool, Vec<geom_core::Predicate>) {
+) -> (bool, Vec<Option<geom_core::Sign>>) {
     use geom_core::sym::revalue::record;
     use geom_core::sym::with_session;
     use geom_core::{Sym, SymBudget};
@@ -861,16 +861,23 @@ fn sym_decisions(
             .is_ok()
         })
     });
-    (read, decisions.iter().map(|d| d.predicate).collect())
+    let envelopes = decisions
+        .iter()
+        .filter(|d| d.predicate == EnvelopeRead::Envelope.erased());
+    (read, envelopes.map(|d| d.sign).collect())
 }
 
 /// **At `Sym<f64>` a dropped first reading leaves no decision on the
 /// re-valuation recorder.** The bulging span against a band whose zero
 /// lies over its sampled distance (so check 3 passes) and under its
 /// envelope at eight parts a span (so neither of check 4's readings
-/// passes): the record holds one `EnvelopeRead::Envelope` decision, the eight
-/// parts'. Red where the first reading's `Sym` decisions are kept
-/// (`sym::aside` not discarded).
+/// passes): the record holds the eight parts' `EnvelopeRead::Envelope`
+/// decision alone, as the two margins it compared
+/// ([`geom_core::k_stats::decide_measured`]): the envelope, which is a bound
+/// past the zero and has no sign, and then the sampled distance, which
+/// reads zero and so shows no miss. Red where the first reading's `Sym`
+/// decisions are kept (`sym::aside` not discarded): its own two stand
+/// before these.
 #[test]
 fn a_dropped_first_reading_leaves_no_decision_at_sym() {
     let (c, s) = (bulge(1e-4), cylinder());
@@ -886,19 +893,16 @@ fn a_dropped_first_reading_leaves_no_decision_at_sym() {
     let (certified, decisions) = sym_decisions(&c, &s, Band::new(zero, 10.0 * zero).unwrap());
     assert!(!certified, "check 4 does not pass under its envelope");
     assert_eq!(
-        decisions
-            .iter()
-            .filter(|p| **p == EnvelopeRead::Envelope.erased())
-            .count(),
-        1,
-        "one envelope decision, the eight parts': {decisions:?}"
+        decisions,
+        [None, Some(geom_core::Sign::Zero)],
+        "the eight parts' envelope and then their sampled distance, and nothing before them"
     );
 }
 
 /// **At `Sym<f64>` a first reading that passes keeps its decisions on
 /// the re-valuation recorder.** The bulging span against a band whose
 /// zero lies over both readings' envelopes: check 4 passes at its first
-/// reading, and the record holds its one `EnvelopeRead::Envelope` decision. Red
+/// reading, on its envelope alone, and the record holds that one margin. Red
 /// where a passing first reading's `Sym` decisions are discarded (mutant
 /// `first-reading-sym-discarded-on-pass`).
 #[test]
@@ -907,12 +911,9 @@ fn a_passing_first_reading_keeps_its_decisions_at_sym() {
     let (certified, decisions) = sym_decisions(&c, &s, Band::new(1e-3, 1e-2).unwrap());
     assert!(certified, "passes at the first reading");
     assert_eq!(
-        decisions
-            .iter()
-            .filter(|p| **p == EnvelopeRead::Envelope.erased())
-            .count(),
-        1,
-        "the passing first reading's envelope decision: {decisions:?}"
+        decisions,
+        [Some(geom_core::Sign::Zero)],
+        "the passing first reading's envelope, and no distance measured beside it"
     );
 }
 
@@ -979,4 +980,104 @@ fn a_torus_parts_lever_in_the_band_is_limb_twos_to_divide_by() {
         "the bound {:e} holds the distance {far:e} and passes",
         read.upper()
     );
+}
+
+/// Check 4 at `Sym<Interval>` on `carrier`'s projected row on the unit
+/// cylinder, both moved along `x` by a parameter over `[lo, hi]`, the image
+/// stored before the move: the check's answer, its envelope decisions
+/// (sign) and its escalations.
+#[allow(clippy::type_complexity)]
+fn moved_pair(
+    carrier: &Curve3<f64>,
+    (lo, hi): (f64, f64),
+    band: Band,
+) -> (
+    Result<(), PcurveCertifyError>,
+    Vec<geom_core::Sign>,
+    Vec<Indeterminate>,
+) {
+    use geom_core::sym::with_session;
+    use geom_core::{Interval, ParamSymbol, Sym, SymBudget};
+    type S = Sym<Interval>;
+    let budget = SymBudget {
+        max_terms: 4096,
+        max_degree: 64,
+    };
+    with_session(budget, || {
+        let at = S::from_f64;
+        let c = carrier.fixture_at(geom_core::lift::Stated(at));
+        let frame = geom::Frame::new(
+            Point3::new(at(0.0), at(0.0), at(0.0)),
+            Vec3::new(at(0.0), at(0.0), at(1.0)),
+            Vec3::new(at(1.0), at(0.0), at(0.0)),
+        );
+        let radius = geom::Radius::fixture(at(1.0), geom_core::Tol::witness());
+        let s = Surface::Cylinder { frame, radius };
+        let image = projected::project(&c, None, &s, band).unwrap();
+        let x = S::param_over(ParamSymbol::new(1), Interval::from_bounds(lo, hi), lo, hi);
+        let by = Vec3::new(x, at(0.0), at(0.0));
+        let s = Surface::Cylinder {
+            frame: frame.translated(by),
+            radius,
+        };
+        let Curve3::Nurbs(n) = &c else {
+            panic!("a spline carrier")
+        };
+        let c = Curve3::Nurbs(Arc::new(n.map_points(|p| p + by)));
+        let (read, recorded) = geom_core::k_stats::detached(|| {
+            projected::run_projected_checks(
+                &Pcurve::Projected(Box::new(image)),
+                at(0.0),
+                at(1.0),
+                &c,
+                &s,
+                band,
+                Some(crate::FittedLane::certified()),
+            )
+        });
+        let r = recorded.recorded();
+        let envelope = r
+            .verdicts
+            .iter()
+            .filter(|v| v.predicate == EnvelopeRead::Envelope.erased());
+        (
+            read.map(|_| ()),
+            envelope.map(|v| v.sign).collect(),
+            r.escalations.iter().map(|e| e.source).collect(),
+        )
+    })
+    .0
+}
+
+/// **An envelope past the band is an open question, and no miss**
+/// (`[tolerance.recourse]` (iv)). One shape translated over a box: every
+/// member certifies, so the check passes over a narrow box, and over a
+/// wide one, where the bound outgrows the band, it refuses undecided on
+/// an escalation that a split may settle, with no sign of its envelope on
+/// the record. Red where the bound past the band is decided positive, and
+/// where a bound in the band is called final.
+#[test]
+fn a_pair_translated_over_a_box_is_never_refused_as_a_miss() {
+    let band = Band::new(1e-3, 1e-2).unwrap();
+    for (what, carrier) in [("quarter", quarter()), ("bulge", bulge(1e-4))] {
+        for w in [1e-2, 1e-1, 1e-3] {
+            for x in [0.0, w] {
+                let (read, signs, _) = moved_pair(&carrier, (x, x + 1e-4), band);
+                assert!(read.is_ok(), "{what} at {x:e} certifies: {read:?}");
+                assert_eq!(signs, [geom_core::Sign::Zero], "{what}, {x:e}: one verdict");
+            }
+            let (read, signs, undecided) = moved_pair(&carrier, (0.0, w), band);
+            assert!(
+                matches!(read, Err(PcurveCertifyError::Escalated { .. })),
+                "{what} over [0, {w:e}]: {read:?}"
+            );
+            assert!(signs.is_empty(), "{what}, {w:e}: no sign shown: {signs:?}");
+            assert!(
+                undecided.first().is_some_and(|e| {
+                    e.predicate == Some(EnvelopeRead::Envelope.erased()) && !e.terminal_sliver
+                }),
+                "{what}, {w:e}: a split may settle it: {undecided:?}"
+            );
+        }
+    }
 }
