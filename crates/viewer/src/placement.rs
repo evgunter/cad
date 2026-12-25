@@ -7764,7 +7764,8 @@ fn together(
         let mut made = None;
         for (nth, mate) in mates.iter().enumerate() {
             let settled = (mate.rows.iter().chain([&first])).all(|&at| draft.rows[at].as_loaded());
-            if settled || !repeats(&[mate], &next) {
+            // A datum's near side is a role of its own frame, and no cut.
+            if draft.datum || settled || !repeats(&[mate], &next) {
                 continue;
             }
             // Which way round a row given no sense is, where no mate before

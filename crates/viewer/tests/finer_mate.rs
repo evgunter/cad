@@ -909,3 +909,28 @@ fn random_pairs_removals_and_undos_agree_with_a_fresh_solve() {
         }
     }
 }
+
+/// **A datum's mates are not made one**, since its near side is a role of
+/// its own frame: a second pair is held, says so, and the document is as it
+/// was.
+#[test]
+fn a_datums_second_mate_is_held_and_says_what_to_do() {
+    let mut scene = Scene::blocks();
+    let space = (scene.session.committed_doc())
+        .node_space(scene.copies[LEFT])
+        .expect("a space");
+    let made = (scene.session).perform(SessionOp::AddDatum { space, seat: None });
+    let datum = made.made.expect("the datum");
+    scene.session.pump();
+    let mut tool = PlacementEditor::edit(scene.session.committed_doc(), datum).expect("open");
+    tool.add_mate(VarKind::Plane);
+    let top = scene.face(LEFT, UP);
+    scene.give(&mut tool, vec![top]);
+    scene.lands(&mut tool);
+    tool.add_mate(VarKind::Axis);
+    let upright = scene.edge_named(LEFT, [HALF[LEFT], -HALF[LEFT], 0.0], UP);
+    let picks = vec![scene.edge(LEFT, upright)];
+    let (why, said) = refused(&mut scene, &mut tool, picks);
+    assert_eq!(why, Why::OnADatum);
+    assert!(said.contains("frame mate"), "{said}");
+}

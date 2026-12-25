@@ -253,6 +253,8 @@ pub enum Why {
     RunsAlong,
     /// The tolerance cannot tell whether one mate holds both.
     Undecided,
+    /// A datum's, whose near sides are its own frame's roles alone.
+    OnADatum,
 }
 
 impl core::fmt::Display for Unjoined {
@@ -292,6 +294,11 @@ impl core::fmt::Display for Unjoined {
                 f,
                 "{both} can't be made one: the edge or axis runs along the face, and is no edge of \
                  it. Pick an edge of that face, or one that crosses it"
+            ),
+            Why::OnADatum => write!(
+                f,
+                "{both} each fix some of the same, and a datum's mates are not made one. Remove \
+                 one, or make the other a frame mate, which sets the whole of the datum"
             ),
             Why::Undecided => write!(
                 f,
@@ -603,6 +610,13 @@ fn unjoined(
         kinds.is_some_and(|kinds| repeat_an_equation(&kinds))
     });
     let [a, b] = repeating.next()?;
+    let numbered = numbered(tool, proposal, [a, b]);
+    if (doc.node(proposal.door.placement)).is_some_and(pncad::document::Node::is_datum) {
+        return Some(Unjoined {
+            pair: numbered,
+            why: Why::OnADatum,
+        });
+    }
     let (held, by) = (asked[a].as_ref()?, asked[b].as_ref()?);
     let differ = || held.parted_by(by).filter(|by| *by > LEVEL);
     let refused = joined(read, &mates[a], &mates[b]);
@@ -633,7 +647,7 @@ fn unjoined(
         }
     };
     Some(Unjoined {
-        pair: numbered(tool, proposal, [a, b]),
+        pair: numbered,
         why,
     })
 }

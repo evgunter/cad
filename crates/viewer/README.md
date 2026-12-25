@@ -1794,7 +1794,8 @@ decisions are:
   whether they agree or not, and the panel says which of these it is
   (`src/one_mate.rs`): the second adds nothing, whose recourse is an
   assertion; the two parts' angles differ, by how much; or this tolerance
-  cannot tell. Two that ask the copy to face opposite ways are said to, with
+  cannot tell. A datum's two mates are never made one, since its near
+  side is a role of its own frame. Two that ask the copy to face opposite ways are said to, with
   the sense that would agree where one would, and one press takes it. Where
   one of the two says both, one press keeps it alone. A button is offered
   only where the draft then lands.
