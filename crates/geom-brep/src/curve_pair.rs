@@ -1737,89 +1737,163 @@ fn one_meeting_holds_one_end<T: Decide>(
 /// meeting is next to the first, across the carrier's seam. A stretch is
 /// one span's, so the answer reads them along each span in turn.
 ///
+/// **Every two that may be next to each other are asked**: all but those
+/// that a third is decided to lie between. So the answer holds however two
+/// stand whose order a box leaves open, and no order is a premise of it.
+///
 /// `points` are all that were found, each with the one that stands for it
-/// ([`joined_to_ends`]). Two that one stands for are in one stretch, and the
-/// halfway point is asked between the stretches' own edges.
+/// ([`joined_to_ends`]). Those that one stands for are in one stretch, and a
+/// point off `b` lies outside it. So of two stretches one such point parts
+/// them, between any meeting of the one and any of the other.
 fn stretches<T: geom::StoresFoot>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
     (points, of): (&[Meeting<T>], &[usize]),
     band: Band,
 ) -> Result<(), MeetFault> {
-    let mut order: Vec<(&Meeting<T>, usize)> = Vec::with_capacity(points.len());
-    for (m, &of) in points.iter().zip(of) {
-        let t = a.at(m.on_a);
-        let at = order
-            .iter()
-            .position(|(o, _)| before(t, a.at(o.on_a)))
-            .unwrap_or(order.len());
-        order.insert(at, (m, of));
+    let n = points.len();
+    let on_a: Vec<T> = points.iter().map(|m| a.at(m.on_a)).collect();
+    // Whether the one is decided to come before the other.
+    let mut first = vec![vec![false; n]; n];
+    for k in 0..n {
+        for l in 0..k {
+            match compare(MeetRead::Order, on_a[k], on_a[l]) {
+                Some(geom_core::Sign::Negative) => first[k][l] = true,
+                Some(geom_core::Sign::Positive) => first[l][k] = true,
+                Some(geom_core::Sign::Zero) | None => {}
+            }
+        }
     }
-    let mut between: Vec<_> = order
-        .windows(2)
-        .filter(|pair| pair[0].1 != pair[1].1)
-        .map(|pair| {
-            let [m, n] = [pair[0].0, pair[1].0];
-            let ta = geom::mid_param(a.at(m.on_a), a.at(n.on_a));
-            (m, n, ta, geom::mid_param(b.at(m.on_b), b.at(n.on_b)))
-        })
-        .collect();
-    if let (false, [(first, of), .., (last, last_of)]) = (a.ended(), &order[..])
-        && of != last_of
-    {
+    let mut along: Vec<usize> = (0..n).collect();
+    along.sort_by_key(|&k| (0..n).filter(|&l| first[l][k]).count());
+    let next = |k: usize, l: usize| !(0..n).any(|m| first[k][m] && first[m][l]);
+    let mut between: Vec<Neighbours<T>> = Vec::new();
+    let mut ask = |seam: bool, [k, l]: [usize; 2], at: (T, T)| {
+        let stretches = if seam {
+            [of[k], of[l]]
+        } else {
+            [of[k].min(of[l]), of[k].max(of[l])]
+        };
+        let place = ((points[k].point, points[l].point), at);
+        match (between.iter_mut()).find(|m| m.seam == seam && m.stretches == stretches) {
+            Some(parting) => parting.places.push(place),
+            None => between.push(Neighbours {
+                seam,
+                stretches,
+                places: vec![place],
+            }),
+        }
+    };
+    for (i, &k) in along.iter().enumerate() {
+        for &l in &along[i + 1..] {
+            if of[k] != of[l] && next(k, l) && next(l, k) {
+                let (m, n) = (&points[k], &points[l]);
+                let ta = geom::mid_param(on_a[k], on_a[l]);
+                ask(
+                    false,
+                    [k, l],
+                    (ta, geom::mid_param(b.at(m.on_b), b.at(n.on_b))),
+                );
+            }
+        }
+    }
+    if !a.ended() {
         // Halfway along the arc from the last over the seam to the first.
         let (t0, t1) = a.params();
-        let half = ((t1 - a.at(last.on_a)) + (a.at(first.on_a) - t0)) * T::from_f64(0.5);
-        let past = a.at(last.on_a) + half - t1;
-        let ta = past.select_le_zero(a.at(last.on_a) + half, t0 + past);
-        between.push((*last, *first, ta, b.at(first.on_b)));
+        let last = |k: usize| !(0..n).any(|m| first[k][m]);
+        let foremost = |k: usize| !(0..n).any(|m| first[m][k]);
+        for &k in along.iter().filter(|&&k| last(k)) {
+            for &l in along.iter().filter(|&&l| foremost(l) && of[l] != of[k]) {
+                let half = ((t1 - on_a[k]) + (on_a[l] - t0)) * T::from_f64(0.5);
+                let past = on_a[k] + half - t1;
+                let ta = past.select_le_zero(on_a[k] + half, t0 + past);
+                ask(true, [k, l], (ta, b.at(points[l].on_b)));
+            }
+        }
     }
-    for (m, n, ta, tb) in between {
-        let q = a.carrier().eval(ta);
-        let on = match b.contact(q, tb, band) {
-            Ok(None) => continue,
-            Ok(Some(Hit::On { margin, .. })) => geom_core::Decided {
-                sign: geom_core::Sign::Zero,
-                margin,
-            },
-            Ok(Some(Hit::End(which))) => {
-                // Only an ended span reads a point at an end, so the end
-                // is one of its two.
-                let nth = usize::from(which == SpanEnd::Stop);
-                let Some((_, end)) = b.ends().nth(nth) else {
-                    return Err(MeetFault::Contradiction {
-                        readings: "a point read at an end of a span with no ends",
-                    });
-                };
-                match geom_core::k_stats::decide_reported(
-                    SpanRead::EndChord,
-                    geom_core::Margin::norm3(q - end),
-                    band,
-                ) {
-                    Ok(chord) => chord,
-                    Err(diag) => return Err(MeetFault::Escalated(diag.erased())),
+    for Neighbours { places, .. } in between {
+        let mut why = None;
+        for (ends, at) in places {
+            match parted((a, b), ends, at, band) {
+                Ok(()) => {
+                    why = None;
+                    break;
+                }
+                Err(fault) => {
+                    why.get_or_insert(fault);
                 }
             }
-            Err(refusal) => return Err(refusal.into()),
-        };
-        let apart = geom_core::k_stats::decide_reported(
-            MeetRead::Same,
-            geom_core::Margin::norm3(m.point - n.point),
-            band,
-        )
-        .map_err(Escalation::erased)?;
-        // Two meetings both stand only apart past the band, and a point
-        // read on a span is read in its zero band.
-        if on.sign != geom_core::Sign::Zero || apart.sign != geom_core::Sign::Positive {
-            return Err(MeetFault::Contradiction {
-                readings: "two meetings of one stretch read apart and a point between them read on",
-            });
         }
-        return Err(MeetFault::Escalated(
-            geom_core::k_stats::straddle(MeetRead::Stretch, on, apart, band).erased(),
-        ));
+        if let Some(fault) = why {
+            return Err(fault);
+        }
     }
     Ok(())
+}
+
+/// **Two stretches that may be next to each other** ([`stretches`]).
+struct Neighbours<T: geom_core::Real> {
+    /// Whether they are over the carrier's seam, the last and then the first.
+    seam: bool,
+    /// The meeting that stands for each.
+    stretches: [usize; 2],
+    /// Two meetings, one of each, and the parameters of the place halfway
+    /// between them on the first span and near it on the second.
+    places: Vec<((Point3<T>, Point3<T>), (T, T))>,
+}
+
+/// Whether the point of `a` at `ta`, halfway between the meetings `m` and
+/// `n`, is definitely off `b`, sought from `tb` ([`stretches`]).
+///
+/// # Errors
+///
+/// `MeetRead::Stretch` where it reads on `b`, or the reading's own.
+fn parted<T: geom::StoresFoot>(
+    (a, b): (&Span<'_, T>, &Span<'_, T>),
+    (m, n): (Point3<T>, Point3<T>),
+    (ta, tb): (T, T),
+    band: Band,
+) -> Result<(), MeetFault> {
+    let q = a.carrier().eval(ta);
+    let on = match b.contact(q, tb, band) {
+        Ok(None) => return Ok(()),
+        Ok(Some(Hit::On { margin, .. })) => geom_core::Decided {
+            sign: geom_core::Sign::Zero,
+            margin,
+        },
+        Ok(Some(Hit::End(which))) => {
+            // Only an ended span reads a point at an end, so the end
+            // is one of its two.
+            let nth = usize::from(which == SpanEnd::Stop);
+            let Some((_, end)) = b.ends().nth(nth) else {
+                return Err(MeetFault::Contradiction {
+                    readings: "a point read at an end of a span with no ends",
+                });
+            };
+            match geom_core::k_stats::decide_reported(
+                SpanRead::EndChord,
+                geom_core::Margin::norm3(q - end),
+                band,
+            ) {
+                Ok(chord) => chord,
+                Err(diag) => return Err(MeetFault::Escalated(diag.erased())),
+            }
+        }
+        Err(refusal) => return Err(refusal.into()),
+    };
+    let apart =
+        geom_core::k_stats::decide_reported(MeetRead::Same, geom_core::Margin::norm3(m - n), band)
+            .map_err(Escalation::erased)?;
+    // Two meetings both stand only apart past the band, and a point
+    // read on a span is read in its zero band.
+    if on.sign != geom_core::Sign::Zero || apart.sign != geom_core::Sign::Positive {
+        return Err(MeetFault::Contradiction {
+            readings: "two meetings of one stretch read apart and a point between them read on",
+        });
+    }
+    Err(MeetFault::Escalated(
+        geom_core::k_stats::straddle(MeetRead::Stretch, on, apart, band).erased(),
+    ))
 }
 
 /// Whether the parameter `s` definitely precedes `t`
