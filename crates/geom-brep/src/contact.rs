@@ -60,6 +60,10 @@
 //!   is one side of the wall's chart domain, and the plane's normal `n`
 //!   is one vector everywhere, so `(N × n)·C′`, `N = C′ × D`, is the sine
 //!   all along the edge, bounded as the row of two charts is.
+//! - **A spline wall's arc rim against a curved analytic face**
+//!   ([`curved_cover`]): a sphere, a cylinder, a cone or a torus. Its normal
+//!   is its implicit gradient `G` composed with the circle, as between two
+//!   analytic faces, so `(N × G)·C′` is a polynomial in the half-angle too.
 //!
 //! The cover is read piece by piece ([`decide_cover`]): a piece whose
 //! sine is decided off zero is a crossing of that sign, one whose sine
@@ -121,6 +125,9 @@ geom_core::decisions! {
         /// The edge a spline wall holds as a row lies on the plane it
         /// meets there.
         RowOnPlane,
+        /// The arc a spline wall holds as a row lies on the curved face it
+        /// meets there.
+        RowOnCurved,
         /// Which way an edge runs along a spline wall's row.
         RowWay,
         /// Where a breakpoint lies on the edge, against an end of it or
@@ -335,8 +342,10 @@ impl<T: Decide> AlongFaces<'_, T> {
     /// holds it (`cones_held`) or it is a ruling's.
     fn over_stretch(self, piece: (T, T), cones_held: bool) -> Option<Bounds<T>> {
         let held = cones_held || matches!(self.carrier, Curve3::Line(_));
+        // A spline face's arm is the caller's to fold ([`ContactArms`]).
         self.faces
             .into_iter()
+            .filter(|face| face.spline_chart().is_none())
             .filter(|face| !(held && matches!(face, Surface::Cone { .. })))
             .try_fold((None, None), |bounds: Bounds<T>, face| {
                 // Only a cone's arm varies along the carrier; any other
@@ -3898,13 +3907,17 @@ pub(crate) fn net_cover<T: Decide>(
 }
 
 /// **What a wall's row meets across the edge**: the other wall's row
-/// (`Row`), or a plane (`Plane`, its normal, and whether it is the edge's
-/// plus face).
+/// (`Row`), a plane (`Plane`, its normal, and whether it is the edge's
+/// plus face), or a curved analytic face (`Curved`, likewise).
 enum Partner<'a, T: Real> {
     Row(&'a PosedRow<T>),
     Plane {
         normal: Vec3<T>,
         origin: Vec3<T>,
+        plus: bool,
+    },
+    Curved {
+        face: &'a Surface<T>,
         plus: bool,
     },
 }
@@ -3948,15 +3961,123 @@ pub(crate) fn plane_cover<T: Decide>(
     Some(net_pieces(&edge, &row, partner, span, band))
 }
 
-/// **A stretch of an edge decided on a plane**: its distance's numerator
-/// and its weight, each bounded over the stretch, read as one bound, the
-/// numerator's hull over the least weight; or the numerator `off`, zero as
-/// a form.
+/// **The cover of a spline wall's arc rim against a curved analytic face**
+/// over the edge's span `(t0, t1)`: as [`plane_cover`], with the face's
+/// gradient along the arc ([`gradient`]) in the place of the plane's one
+/// normal, `(N × G)·C′` over `|N|·|G|·|C′|`. Each stretch of the arc is
+/// decided within the band of the face ([`ContactRead::RowOnCurved`]).
+///
+/// `None` as [`net_cover`], and for a face that is no sphere, cylinder,
+/// cone or torus.
 ///
 /// # Errors
 ///
-/// Where the stretch is not decided within the band of the plane.
-fn on_plane<T: Decide>(
+/// As [`plane_cover`].
+pub(crate) fn curved_cover<T: Decide>(
+    (chart, image): Wall<'_, T>,
+    face: &Surface<T>,
+    face_plus: bool,
+    carrier: &Curve3<T>,
+    span: (T, T),
+    band: Band,
+) -> Option<Result<Vec<Piece<T>>, Indeterminate>> {
+    if !(matches!(carrier, Curve3::Circle(_))
+        && matches!(
+            face,
+            Surface::Sphere { .. }
+                | Surface::Cylinder { .. }
+                | Surface::Cone { .. }
+                | Surface::Torus { .. }
+        ))
+    {
+        return None;
+    }
+    let edge = EdgeSpans::of(carrier, span)?;
+    let row = match PosedRow::of(chart, image.pcurve(), span, band)? {
+        Ok(row) => row,
+        Err(cause) => return Some(Err(cause)),
+    };
+    if !edge.takes(&row.run) {
+        return None;
+    }
+    let partner = Partner::Curved {
+        face,
+        plus: face_plus,
+    };
+    Some(net_pieces(&edge, &row, partner, span, band))
+}
+
+/// **How far a stretch of the edge lies off a curved face, from above**, as
+/// a form over the stretch and a bound from below of what it is over: the
+/// face's implicit form factors into the distance and a rest that keeps off
+/// zero near the face, and the bound is of that rest.
+///
+/// - A sphere or a cylinder: `ρ² − r² = (ρ − r)(ρ + r)`, `ρ + r ≥ r`.
+/// - A cone: `cos²α·ρ² − sin²α·h²`, the distance by
+///   `cos α·ρ + sin α·|h| ≥ cos α·ρ`.
+/// - A ring torus: `(|p|² + R² − r²)² − 4R²ρ² = (d² − r²)·((ρ + R)² + h² −
+///   r²)`, `d` the distance from the tube's circle, over
+///   `r·(R² − r²)`.
+///
+/// `None` for another face, or past the degree a product is exact at.
+fn off_curved<T: Decide>(surface: &Surface<T>, h: &Homogeneous<T>) -> Option<(Bern<T>, T)> {
+    let rel =
+        |o: geom_core::Point3<T>| bvec_minus(&h.x, &bvec_along(Vec3::new(o.x, o.y, o.z), &h.q));
+    let radial = |q: &BVec<T>, axis: Vec3<T>| {
+        let height = bvec_dot_const(q, axis);
+        (bvec_minus(q, &bvec_along(axis, &height)), height)
+    };
+    let least = h.q.hull().0;
+    let qq = h.q.times(&h.q)?;
+    let round = |w: &BVec<T>, r: T| {
+        Some((
+            bvec_dot(w, w)?.minus(&qq.scaled(r.powi(2))),
+            r * least.powi(2),
+        ))
+    };
+    match *surface {
+        Surface::Sphere { frame, radius, .. } => round(&rel(frame.origin()), radius.get()),
+        Surface::Cylinder { frame, radius, .. } => {
+            round(&radial(&rel(frame.origin()), frame.axis()).0, radius.get())
+        }
+        Surface::Cone {
+            frame, half_angle, ..
+        } => {
+            let (s_a, c_a) = half_angle.sin_cos();
+            let (w, height) = radial(&rel(frame.origin()), frame.axis());
+            let ww = bvec_dot(&w, &w)?;
+            let form = ww
+                .scaled(c_a.powi(2))
+                .minus(&height.times(&height)?.scaled(s_a.powi(2)));
+            Some((form, c_a * ww.hull().0.max(T::zero()).sqrt() * least))
+        }
+        Surface::Torus { frame, .. } => {
+            let (major, minor) = surface.revolved_radii();
+            let q = rel(frame.origin());
+            let (w, _) = radial(&q, frame.axis());
+            let ring = major.powi(2) - minor.powi(2);
+            let k = bvec_dot(&q, &q)?.plus(&qq.scaled(ring));
+            let form = k.times(&k)?.minus(
+                &bvec_dot(&w, &w)?
+                    .times(&qq)?
+                    .scaled(T::integer(4_u32) * major.powi(2)),
+            );
+            Some((form, minor * ring * least.powi(4)))
+        }
+        _ => None,
+    }
+}
+
+/// **A stretch of an edge decided on a plane, or on a curved face**
+/// (`name`): its distance's numerator and what it is over, each bounded over
+/// the stretch, read as one bound, the numerator's hull over the least
+/// denominator; or the numerator `off`, zero as a form.
+///
+/// # Errors
+///
+/// Where the stretch is not decided within the band of the face.
+fn on_face<T: Decide>(
+    name: ContactRead,
     [(lo, hi), (least, _)]: [(T, T); 2],
     off: &Bern<T>,
     band: Band,
@@ -3964,19 +4085,12 @@ fn on_plane<T: Decide>(
     let gap = lo.abs().max(hi.abs()) / least;
     let bound = || {
         let gap = Margin::of(gap).hull_bound();
-        crate::dihedral::decide_magnitude(ContactRead::RowOnPlane, gap, band)
-            .map_err(Escalation::erased)
+        crate::dihedral::decide_magnitude(name, gap, band).map_err(Escalation::erased)
     };
     let identity = |free: &dyn Fn(T) -> T| form_identity(off, free);
-    match bound_or_identity(
-        ContactRead::RowOnPlane,
-        bound,
-        Some(&identity),
-        || Some(gap),
-        band,
-    )? {
+    match bound_or_identity(name, bound, Some(&identity), || Some(gap), band)? {
         Magnitude::Zero => Ok(()),
-        Magnitude::Positive => Err(crate::dihedral_side::unread(ContactRead::RowOnPlane, band)),
+        Magnitude::Positive => Err(crate::dihedral_side::unread(name, band)),
     }
 }
 
@@ -3988,15 +4102,17 @@ fn net_pieces<T: Decide>(
     band: Band,
 ) -> Result<Vec<Piece<T>>, Indeterminate> {
     // The sine is read as `(N₊ × N₋)·C′`, the posed charts' normals turned
-    // back to the faces' own. A plane that is the plus face swaps the
+    // back to the faces' own. An analytic face that is the plus face swaps the
     // order.
     let flip = match &partner {
         Partner::Row(minus) => plus.row.flips != minus.row.flips,
-        Partner::Plane { plus: first, .. } => plus.row.flips != *first,
+        Partner::Plane { plus: first, .. } | Partner::Curved { plus: first, .. } => {
+            plus.row.flips != *first
+        }
     };
     let rows: Vec<&PosedRow<T>> = match &partner {
         Partner::Row(minus) => vec![plus, minus],
-        Partner::Plane { .. } => vec![plus],
+        Partner::Plane { .. } | Partner::Curved { .. } => vec![plus],
     };
     let mut pieces = Vec::new();
     for (index, stretch) in stretches(edge, &rows, span, band)?.into_iter().enumerate() {
@@ -4007,8 +4123,28 @@ fn net_pieces<T: Decide>(
             // weight.
             let (a, w) = &on_edge.point;
             let off = bvec_dot_const(&bvec_minus(a, &bvec_along(*origin, w)), *normal);
-            on_plane([off.hull(), w.hull()], &off, band)?;
+            on_face(ContactRead::RowOnPlane, [off.hull(), w.hull()], &off, band)?;
         }
+        let across = match &partner {
+            Partner::Curved { face, .. } => {
+                let (x, q) = on_edge.point.clone();
+                let h = Homogeneous {
+                    x,
+                    q,
+                    d: on_edge.tangent.clone(),
+                };
+                let (off, least) = off_curved(face, &h)
+                    .ok_or_else(|| crate::dihedral_side::unread(ContactRead::RowOnCurved, band))?;
+                on_face(
+                    ContactRead::RowOnCurved,
+                    [off.hull(), (least, least)],
+                    &off,
+                    band,
+                )?;
+                gradient(face, &h)
+            }
+            Partner::Row(_) | Partner::Plane { .. } => None,
+        };
         let along = &on_edge.tangent;
         let leaves = |k: usize| {
             let row = rows[k];
@@ -4040,6 +4176,16 @@ fn net_pieces<T: Decide>(
                     tangent,
                     normals: vec![normal],
                 },
+                Partner::Curved { .. } => {
+                    let g = across.as_ref()?;
+                    Forms {
+                        sine: bvec_dot(&bvec_cross(&n_plus, g)?, along)?,
+                        up: Vec::new(),
+                        down: vec![normal.clone(), bvec_dot(g, g)?, tangent.clone()],
+                        tangent,
+                        normals: vec![normal],
+                    }
+                }
             })
         };
         let forms =
@@ -4105,7 +4251,8 @@ fn wall<'a, T: Real>(
 /// identity means the geometry admits** (module docs): two analytic faces
 /// along a line, a conic or a spline carrier, two spline faces each
 /// holding the edge as a row of its chart, or a spline face holding it as
-/// a row against a plane. `None` where none reaches the edge, whatever its
+/// a row against a plane, or as an arc rim against a curved analytic face
+/// ([`curved_cover`]). `None` where none reaches the edge, whatever its
 /// class: there a crease is carried by the turn bound and a tangency is not
 /// read.
 ///
@@ -4180,6 +4327,7 @@ fn identity_over<T: Decide>(
         Surface::Plane { frame, .. } => Some((frame.axis(), frame.origin())),
         _ => None,
     };
+    let mut curved = false;
     let cover = match (plane(plus), plane(minus)) {
         (None, Some(plane)) => {
             plane_cover(wall(plus, image_plus)?, plane, false, carrier, span, band)?
@@ -4187,12 +4335,26 @@ fn identity_over<T: Decide>(
         (Some(plane), None) => {
             plane_cover(wall(minus, image_minus)?, plane, true, carrier, span, band)?
         }
-        _ => {
-            let walls = [wall(plus, image_plus)?, wall(minus, image_minus)?];
-            net_cover(walls, carrier, span, band)?
-        }
+        _ => match (wall(plus, image_plus), wall(minus, image_minus)) {
+            (Some(plus), Some(minus)) => net_cover([plus, minus], carrier, span, band)?,
+            (Some(row), None) => {
+                curved = true;
+                curved_cover(row, minus, false, carrier, span, band)?
+            }
+            (None, Some(row)) => {
+                curved = true;
+                curved_cover(row, plus, true, carrier, span, band)?
+            }
+            (None, None) => return None,
+        },
     };
-    Some(cover.and_then(|cover| decide_cover(cover, arms, None, band)))
+    // A curved face's arm is folded over each piece's own stretch.
+    let along = curved.then_some(AlongFaces {
+        faces: [plus, minus],
+        carrier,
+        span,
+    });
+    Some(cover.and_then(|cover| decide_cover(cover, arms, along, band)))
 }
 
 #[cfg(test)]
@@ -4209,6 +4371,8 @@ mod tests {
     use geom_core::{Interval, Point3, Tol};
 
     // Marked here too: the gates read a file as test code by its own `mod`.
+    #[cfg(test)]
+    mod arc_rim_curved_rows;
     #[cfg(test)]
     mod arc_rim_rows;
     #[cfg(test)]
