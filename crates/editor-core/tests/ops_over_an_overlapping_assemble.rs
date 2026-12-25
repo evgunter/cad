@@ -658,6 +658,24 @@ fn a_cut_leaving_the_crossing_of_the_bars_skins_refuses_its_names() {
     assert_refused("t − ⊔", &doc, cut, "OneOperandSeam");
 }
 
+/// **A cut that leaves a rim where two bars meet refuses its names**: a
+/// strip through `x`'s top and across `y` keeps an edge between a face of one
+/// bar and a face of the other. The `⊔` has no edge there, so the cut finds
+/// no name for it
+/// (`work/bypiece/a-vertex-where-a-cuts-tool-pieces-cross-has-no-name.md`).
+/// The same bars united by a node of their own name it, and the cut builds.
+#[test]
+fn a_cut_leaving_a_rim_between_two_bars_refuses_its_names() {
+    let strip = ((-1.0, 1.0), (-0.3, 0.3), 0.5, 2.0);
+    let (doc, x, y, asm) = crossed("cut-by-crossed-bars");
+    let (doc, t) = block_in(doc, x, strip);
+    let (cut_doc, cut) = boolean(doc.clone(), '−', t.into(), asm);
+    assert_refused("t − ⊔", &cut_doc, cut, "NotAdjacent");
+    let (doc, united) = boolean(doc, '∪', x.into(), y);
+    let (doc, cut) = boolean(doc, '−', t.into(), united);
+    assert_built("t − ∪", &doc, cut, 0, 1, 2.4 - 0.3 - 0.45);
+}
+
 /// **A union of the `⊔` with a tool through both bars refuses on a join
 /// desync, and one that reaches one bar builds.** The rule refuses a
 /// `∪` whose added material fuses both overlapping pieces, on the
