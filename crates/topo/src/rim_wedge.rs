@@ -2623,11 +2623,11 @@ mod coplanar_circle_rows {
         }
     }
 
-    /// **An edge that stands apart from the rim has no cut, though the
-    /// meeting reader does not say so**: part of an ellipse inside the rim.
-    /// The whole ellipse comes within ten zeros of the rim at each end of
-    /// its long axis; the edge stops 7 mm short of the one and 27 mm short
-    /// of the other. The reader refuses the pair.
+    /// **An edge that stands apart from the rim has no cut, whatever the rest
+    /// of its curve does**: part of an ellipse inside the rim. The whole
+    /// ellipse comes within ten zeros of the rim at each end of its long axis,
+    /// where the meeting reader refuses the two; the edge stops 7 mm short of
+    /// the one and 27 mm short of the other.
     #[test]
     fn an_ellipse_apart_from_the_rim_is_not_left_unread() {
         use geom_brep::curve_pair::{Span, meet};
@@ -2644,12 +2644,12 @@ mod coplanar_circle_rows {
         let span = (0.5, 3.0);
         assert!(
             meet(
-                &Span::new(&ellipse, span),
+                &Span::new(&ellipse, Locus::<f64>::period()),
                 &Span::new(&rim.circle(), Locus::<f64>::period()),
                 band
             )
             .is_err(),
-            "the reader refuses the pair, or this row reads nothing past it"
+            "the reader refuses the whole curves, or the edge's part is no part of the question"
         );
         let got = crossings(&ellipse, span, rim, band);
         assert!(matches!(&got, Ok(Some(cuts)) if cuts.is_empty()), "{got:?}");
