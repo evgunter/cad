@@ -4694,7 +4694,10 @@ mod spline_rider {
             .clone();
         let (t0, t1) = curve.params();
         let mut spec = curve.restated_spec();
-        spec.carrier = straight(curve.carrier().eval(t0), curve.carrier().eval(t1)).into();
+        spec.carrier = geom_brep::StatedCurve::new(straight(
+            curve.carrier().eval(t0),
+            curve.carrier().eval(t1),
+        ));
         (spec.param_start, spec.param_end) = (0.0, 1.0);
         body.set_edge_curve(keel, spec, Tol::witness())
             .expect("the straight NURBS keel certifies on its two walls");

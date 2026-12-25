@@ -95,7 +95,10 @@ fn assert_one_record(what: &str, witness: &Recorded, boxed: &Recorded) {
 #[test]
 fn a_cut_that_touches_a_rim_leaves_one_record_at_an_enclosure() {
     if !ends_certify_over_an_enclosure() {
-        return;
+        return test_utils::vacuity::stood_down(
+            "a cut that touches a rim, over an enclosure",
+            "at this ε the cut's own ends are undecided there, before any join",
+        );
     }
     for pose in POSES {
         let witness = cut::<f64>(1.0, pose);
@@ -123,7 +126,10 @@ fn over_a_box(pose: (f64, f64), half: f64) {
 #[test]
 fn a_cut_that_touches_a_rim_leaves_one_record_over_a_box() {
     if !ends_certify_over_an_enclosure() {
-        return;
+        return test_utils::vacuity::stood_down(
+            "a cut that touches a rim, over an enclosure",
+            "at this ε the cut's own ends are undecided there, before any join",
+        );
     }
     for pose in POSES {
         over_a_box(pose, 1e-6);
@@ -145,22 +151,66 @@ fn certified<T: Decide>(body: &Body<T>, e: EdgeKey) -> &geom_brep::EdgeCurve<T> 
         .unwrap()
 }
 
-/// Splits an edge of the cylinder on a `kind`, states the new piece's curve
-/// again on its own where `apart`, and joins: how many readings of a point
-/// on a carrier the join left on the record.
+/// The cylinder, its first half rim restated on the rational cubic that
+/// draws it.
+fn spline_rimmed<T>(h: T, tol: Tol) -> (Body<T>, EdgeKey)
+where
+    T: AtRestPolicy<Finished = topo::AtRestBody<T>> + geom_brep::ScalarLanes,
+{
+    let mut body: Body<T> = (**cylinder(h, tol)).clone();
+    let edge = first_on(&body, CurveKind::Circle);
+    let rim = certified(&body, edge);
+    let (t0, t1) = rim.params();
+    let (from, to) = (rim.carrier().eval(t0), rim.carrier().eval(t1));
+    // A half circle, exactly: the inner points stand its diameter off its
+    // ends along their tangents, at a third of the ends' weight.
+    let (out, home) = (rim.carrier().deriv(t0), rim.carrier().deriv(t1));
+    let two = T::from_f64(2.0);
+    let net = vec![from, from + out * two, to - home * two, to];
+    let knots = vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0];
+    let knots = geom_core::spline::KnotVector::clamped(knots, 3).unwrap();
+    let third = T::one() / T::from_f64(3.0);
+    let weights = vec![T::one(), third, third, T::one()];
+    let knots = geom_core::spline::Knots::from(knots).fixture_at(T::from_f64);
+    let net = geom::NurbsCurve3::new(knots, net, weights).unwrap();
+    let geom_brep::EdgeDescription::Intersection { pair, .. } = *rim.description() else {
+        panic!("a cap's rim is its two faces' section")
+    };
+    let witness = net.eval(T::from_f64(0.5));
+    let spec = geom_brep::EdgeCurveSpec {
+        description: geom_brep::EdgeDescriptionSpec::Intersection {
+            pair,
+            selector: geom_brep::CurveSelector::Witness(witness),
+        },
+        carrier: geom_brep::StatedCurve::new(geom::Curve3::Nurbs(Arc::new(net))),
+        param_start: T::zero(),
+        param_end: T::one(),
+    };
+    body.set_edge_curve(edge, spec, tol).unwrap();
+    (body, edge)
+}
+
+/// Splits an edge of the cylinder on a `kind` (a rim's, for a spline),
+/// states the new piece's curve again on its own where `apart`, and joins:
+/// how many readings of a point on a carrier the join left on the record.
 fn readings_of_a_join<T>(lift: impl Fn(f64) -> T, kind: CurveKind, apart: bool) -> usize
 where
     T: AtRestPolicy<Finished = topo::AtRestBody<T>> + geom_brep::ScalarLanes,
 {
     let tol = Tol::witness();
-    let mut body: Body<T> = (**cylinder(lift(1.0), tol)).clone();
-    let edge = first_on(&body, kind);
+    let (mut body, edge) = if kind == CurveKind::Nurbs {
+        spline_rimmed(T::one(), tol)
+    } else {
+        let body: Body<T> = (**cylinder(lift(1.0), tol)).clone();
+        let edge = first_on(&body, kind);
+        (body, edge)
+    };
     let (t0, t1) = certified(&body, edge).params();
     let t = t0 + lift(0.37) * (t1 - t0);
     let split = body.split_edge(edge, t, tol).unwrap();
     if apart {
         let mut spec = certified(&body, split.new_edge).restated_spec();
-        spec.carrier = spec.carrier.curve().clone().into();
+        spec.carrier = geom_brep::StatedCurve::new(spec.carrier.curve().clone());
         body.set_edge_curve(split.new_edge, spec, tol).unwrap();
     }
     let record = Bracket::open();
@@ -188,5 +238,31 @@ fn a_split_edge_joins_back_unmeasured_and_one_stated_again_is_walked() {
         assert_eq!(readings_of_a_join(|x: f64| x, kind, false), 0, "{kind:?}");
         assert_eq!(readings_of_a_join(narrow, kind, false), 0, "{kind:?}");
         assert!(readings_of_a_join(narrow, kind, true) > 0, "{kind:?}");
+    }
+}
+
+/// **A split spline edge joins back at every scalar.** Its two children name
+/// the vertex by one value, which is one place on the curve whatever the
+/// scalar keeps of it. Red where the two are held to be one number, which a
+/// box's difference of a value with itself is not.
+#[test]
+fn a_split_spline_edge_joins_back_at_every_scalar() {
+    let half = 1e-4 * Tol::witness().eps();
+    let on = CurveKind::Nurbs;
+    assert_eq!(readings_of_a_join(|x: f64| x, on, false), 0);
+    assert_eq!(readings_of_a_join(Interval::from_f64, on, false), 0);
+    let wide = |x: f64| Interval::from_bounds(x - half, x + half);
+    assert_eq!(readings_of_a_join(wide, on, false), 0);
+    let budget = SymBudget {
+        max_terms: 4096,
+        max_degree: 128,
+    };
+    for half in [0.0, half] {
+        let (read, _) = geom_core::sym::with_session(budget, || {
+            let by = Interval::from_bounds(-half, half);
+            let by = <Sym<Interval>>::param_over(ParamSymbol::new(1), by, -half, half);
+            readings_of_a_join(|x| <Sym<Interval>>::from_f64(x) + by, on, false)
+        });
+        assert_eq!(read, 0, "over ±{half:e}");
     }
 }

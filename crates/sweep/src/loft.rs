@@ -1957,7 +1957,7 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
                         strut,
                         EdgeCurveSpec {
                             description,
-                            carrier: carrier.clone().into(),
+                            carrier: geom_brep::StatedCurve::new(carrier.clone()),
                             param_start: T::zero(),
                             param_end: T::one(),
                         },

@@ -6548,13 +6548,12 @@ pub(crate) mod winding_arm_tests {
             .unwrap();
         let arc = |axis: Vec3<f64>| EdgeCurveSpec {
             description: EdgeDescriptionSpec::chart(surface),
-            carrier: geom::Curve3::circle(
+            carrier: geom_brep::StatedCurve::new(geom::Curve3::circle(
                 Point3::new(0.0, 0.0, 0.0),
                 axis,
                 geom_core::Size::fixture(1.0),
                 Vec3::unit_x(),
-            )
-            .into(),
+            )),
             param_start: 0.0,
             param_end: core::f64::consts::PI,
         };
@@ -6608,13 +6607,12 @@ pub(crate) mod winding_arm_tests {
                 t.ab,
                 EdgeCurveSpec {
                     description: EdgeDescriptionSpec::chart(t.surface),
-                    carrier: geom::Curve3::circle(
+                    carrier: geom_brep::StatedCurve::new(geom::Curve3::circle(
                         Point3::new(0.0, 0.0, 0.0),
                         -Vec3::unit_z(),
                         geom_core::Size::fixture(1.0),
                         Vec3::unit_x(),
-                    )
-                    .into(),
+                    )),
                     param_start: -core::f64::consts::FRAC_PI_2,
                     param_end: 0.0,
                 },
@@ -6634,7 +6632,7 @@ pub(crate) mod winding_arm_tests {
     fn measured_on(t: &mut Tri, carrier: geom::Curve3<f64>, tol: Tol) -> (f64, f64) {
         let spec = EdgeCurveSpec {
             description: EdgeDescriptionSpec::chart(t.surface),
-            carrier: carrier.into(),
+            carrier: geom_brep::StatedCurve::new(carrier),
             param_start: -core::f64::consts::FRAC_PI_2,
             param_end: 0.0,
         };
@@ -6744,7 +6742,7 @@ pub(crate) mod winding_arm_tests {
                             .unwrap(),
                         )),
                     ),
-                    carrier: geom::Curve3::Nurbs(std::sync::Arc::new(
+                    carrier: geom_brep::StatedCurve::new(geom::Curve3::Nurbs(std::sync::Arc::new(
                         geom::NurbsCurve3::new(
                             knots(),
                             vec![
@@ -6755,8 +6753,7 @@ pub(crate) mod winding_arm_tests {
                             weights(),
                         )
                         .unwrap(),
-                    ))
-                    .into(),
+                    ))),
                     param_start: 0.0,
                     param_end: 1.0,
                 },
@@ -6792,7 +6789,7 @@ pub(crate) mod winding_arm_tests {
             let image = geom_brep::pcurve_cache::Pcurve::General(image.clone());
             let spec = EdgeCurveSpec {
                 description: EdgeDescriptionSpec::chart_image(surface, image),
-                carrier: cubic.clone().into(),
+                carrier: geom_brep::StatedCurve::new(cubic.clone()),
                 param_start: t0,
                 param_end: t1,
             };

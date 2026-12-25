@@ -1666,12 +1666,9 @@ pub(crate) struct SectionConic<T: Real> {
 }
 
 impl<T: Decide> SectionConic<T> {
-    /// The parameter of a point on the conic within half a turn of zero
-    /// ([`geom::Conic::param_in`]): on an ellipse held on its arc, the
-    /// foot of its perpendicular, so a vertex reads back the point its
-    /// own rounding off the conic.
+    /// The parameter of a point on the conic ([`closed_param`]).
     pub(crate) fn param(&self, p: Point3<T>) -> T {
-        self.conic().param_in(p, (T::zero(), T::zero()))
+        closed_param(&self.carrier, p)
     }
 }
 
@@ -1699,22 +1696,48 @@ impl<T: Real> SectionConic<T> {
         self.conic().derivative_at(theta)
     }
 
-    /// **The same conic seamed at the end nearer `theta` of one axis the
-    /// conic alone decides** ([`geom::Ellipse::seamed_across`]): the arcs'
-    /// one statement read from that end, so any two arcs of one section
-    /// are pieces of one curve by structure ([`StatedCurve`]). A circle's
-    /// seam stays where it is: its parameter resolves to its radius
-    /// everywhere.
-    fn seamed_across(self, theta: T) -> Self
+    /// **The conic as an arc about `theta` is minted on it**: seamed at the
+    /// end nearer `theta` of one axis the conic alone decides
+    /// ([`geom::Ellipse::seamed_across`]), the arcs' one statement read from
+    /// that end. So any two arcs of one section are pieces of one curve by
+    /// structure ([`StatedCurve`]). A circle's seam stays where it is: its
+    /// parameter resolves to its radius everywhere; and an ellipse held on
+    /// its arc has none to move.
+    fn seamed_across(&self, theta: T) -> ArcCurve<T>
     where
         T: Decide,
     {
         let far = matches!(self.carrier.seam_across(theta), Some((_, true)));
         let arc = if far { self.arcs.half_turned() } else { None };
-        Self {
-            carrier: arc.unwrap_or_else(|| self.arcs.clone()),
-            ..self
-        }
+        ArcCurve(arc.unwrap_or_else(|| self.arcs.clone()))
+    }
+}
+
+/// **The curve one arc is minted on**: a section's, seamed for that arc
+/// ([`SectionConic::seamed_across`]). Its seam was picked by a parameter of
+/// the section, so it is no section to pick a seam of again.
+struct ArcCurve<T: Real>(StatedCurve<T>);
+
+impl<T: Decide> ArcCurve<T> {
+    /// The parameter of a point on it ([`closed_param`]).
+    fn param(&self, p: Point3<T>) -> T {
+        closed_param(&self.0, p)
+    }
+}
+
+/// The parameter of a point on a section's closed curve: a conic's within
+/// half a turn of zero ([`geom::Conic::param_in`]), on one held on its arc
+/// the foot of its perpendicular, so a vertex reads back the point its own
+/// rounding off the conic; an oval's minor angle `atan2(h, ρ − R)`.
+fn closed_param<T: Decide>(curve: &geom::Curve3<T>, p: Point3<T>) -> T {
+    match curve.conic() {
+        Some(conic) => conic.param_in(p, (T::zero(), T::zero())),
+        None => curve.param_near(p, T::zero()).unwrap_or_else(|| {
+            unreachable!(
+                "{curve:?} is the spiric an oval is built of, and a spiric has a closed-form \
+                 parameter"
+            )
+        }),
     }
 }
 
@@ -1746,20 +1769,9 @@ pub(crate) enum SectionCurve<T: Real> {
 }
 
 impl<T: Decide> SectionCurve<T> {
-    /// The parameter of a point on the curve: a conic's eccentric
-    /// anomaly, an oval's minor angle `atan2(h, ρ − R)`.
+    /// The parameter of a point on the curve ([`closed_param`]).
     pub(crate) fn param(&self, p: Point3<T>) -> T {
-        match self {
-            Self::Conic(c) => c.param(p),
-            Self::Oval(o) => match o.carrier.param_near(p, T::zero()) {
-                Some(v) => v,
-                None => unreachable!(
-                    "{:?} is the spiric an oval is built of, and a spiric has a closed-form \
-                     parameter",
-                    o.carrier
-                ),
-            },
-        }
+        closed_param(self.carrier(), p)
     }
 
     /// The curve's derivative in its parameter (metres per radian).
@@ -2089,7 +2101,7 @@ fn plane_wall_case<T: Decide>(
                         let (f_min, f_max) =
                             geom::spiric_f_range(major_radius, minor_radius, offset);
                         Ok(SectionCurve::Oval(SectionOval {
-                            carrier: s.clone().into(),
+                            carrier: geom_brep::StatedCurve::new(s.clone()),
                             // Unsourced lever: the oval's larger half-width, short of the ball
                             // that encloses it (its half-widths' hypotenuse), which would move
                             // verdicts.
@@ -2137,7 +2149,7 @@ fn plane_wall_case<T: Decide>(
                     Ok(SectionCase::Straight([l1, l2]))
                 }
                 geom_brep::PlaneConeSection::ApexTangentLine(line) => {
-                    Ok(SectionCase::Tangent(line.into()))
+                    Ok(SectionCase::Tangent(geom_brep::StatedCurve::new(line)))
                 }
                 geom_brep::PlaneConeSection::ApexPoint(_) => Err(invariant(
                     "apex-point plane×cone classification under a minted chord — the plane \
@@ -2165,7 +2177,9 @@ fn plane_wall_case<T: Decide>(
         // C7 (M5 PR 9): the tangent locus is CONSTRUCTED by
         // classification, never marched. What it MEANS is the caller's
         // (see the enum).
-        geom_brep::PlaneCylinderSection::TangentLine(line) => Ok(SectionCase::Tangent(line.into())),
+        geom_brep::PlaneCylinderSection::TangentLine(line) => {
+            Ok(SectionCase::Tangent(geom_brep::StatedCurve::new(line)))
+        }
         geom_brep::PlaneCylinderSection::Empty => Err(invariant(
             "empty plane×cylinder classification under a minted chord",
         )),
@@ -2178,7 +2192,7 @@ pub(crate) fn section_conic<T: Decide>(carrier: geom::Curve3<T>) -> Option<Secti
     carrier.conic()?;
     let carrier = StatedCurve::new(carrier);
     let arcs = match carrier.seam_across(T::zero()) {
-        Some((axis, _)) => axis.into(),
+        Some((axis, _)) => geom_brep::StatedCurve::new(axis),
         None => carrier.clone(),
     };
     Some(SectionConic {
@@ -2197,17 +2211,17 @@ enum ArcEnd<T> {
     WholeTurn,
 }
 
-/// The candidate arc of `conic` from `th1` (the exact conic parameter
+/// The candidate arc of `curve` from `th1` (the exact parameter
 /// of the chord's start) to `to`, running forward from the start: the
 /// ccw arc as it stands, the cw arc on the axis-flipped carrier.
 fn oriented_arc<T: Decide>(
-    conic: &SectionCurve<T>,
+    curve: &ArcCurve<T>,
     face: FaceKey,
     th1: T,
     to: ArcEnd<T>,
     ccw: bool,
 ) -> Result<(StatedCurve<T>, T, T), JoinError> {
-    let Some(turn) = conic.carrier().period() else {
+    let Some(turn) = curve.0.period() else {
         return Err(JoinError::SectionInvariant {
             face,
             what: "a chord's section curve does not close",
@@ -2234,11 +2248,11 @@ fn oriented_arc<T: Decide>(
             ArcEnd::At(th2) => turn.run_end(th1, th2),
             ArcEnd::WholeTurn => th1 + turn.length(),
         };
-        Ok((conic.carrier().clone(), th1, t2))
+        Ok((curve.0.clone(), th1, t2))
     } else {
         // The cw arc: the carrier run back runs forward from p1, both ends
         // at their negated parameters.
-        let flipped = conic.carrier().reversed();
+        let flipped = curve.0.reversed();
         let th1f = T::zero() - th1;
         let t2 = match to {
             ArcEnd::At(th2) => turn.run_end(th1f, T::zero() - th2),
@@ -2278,9 +2292,9 @@ fn chord_arc<T: Decide>(
                 Some(p2) if ccw => th1 + turn.run_from(th1, conic.param(p2)) * half,
                 Some(p2) => th1 - turn.run_from(conic.param(p2), th1) * half,
             };
-            SectionCurve::Conic(conic.seamed_across(middle))
+            conic.seamed_across(middle)
         }
-        oval @ SectionCurve::Oval(_) => oval,
+        SectionCurve::Oval(oval) => ArcCurve(oval.carrier),
     };
     let to = p2.map_or(ArcEnd::WholeTurn, |p2| ArcEnd::At(seamed.param(p2)));
     oriented_arc(&seamed, face, seamed.param(p1), to, ccw)
@@ -6718,7 +6732,10 @@ mod tests {
         let run = |selector| {
             let spec = EdgeCurveSpec {
                 description: EdgeDescriptionSpec::Intersection { pair, selector },
-                carrier: geom::Curve3::line(o, geom_core::UnitVec3::squared(Vec3::unit_z())).into(),
+                carrier: geom_brep::StatedCurve::new(geom::Curve3::line(
+                    o,
+                    geom_core::UnitVec3::squared(Vec3::unit_z()),
+                )),
                 param_start: 0.0,
                 param_end: 1.0,
             };
@@ -6873,7 +6890,7 @@ mod tests {
                         pair: geom_brep::SurfacePair::new(cyl, plane),
                         selector: geom_brep::CurveSelector::Witness(carrier.mid_point(t0, t1)),
                     },
-                    carrier: carrier.into(),
+                    carrier: geom_brep::StatedCurve::new(carrier),
                     param_start: t0,
                     param_end: t1,
                 },
@@ -7386,7 +7403,7 @@ mod tests {
                     pair: geom_brep::SurfacePair::new(cyl, rim_plane),
                     selector: geom_brep::CurveSelector::Witness(carrier.mid_point(0.0, quarter)),
                 },
-                carrier: carrier.into(),
+                carrier: geom_brep::StatedCurve::new(carrier),
                 param_start: 0.0,
                 param_end: quarter,
             },
@@ -8772,7 +8789,7 @@ mod segment_curve_tests {
         );
         let spec = |description| EdgeCurveSpec {
             description,
-            carrier: line.clone().into(),
+            carrier: geom_brep::StatedCurve::new(line.clone()),
             param_start: 0.25,
             param_end: 1.0,
         };

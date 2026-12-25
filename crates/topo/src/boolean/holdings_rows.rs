@@ -873,7 +873,7 @@ pub(super) fn slow_edge(body: &mut Body<f64>, ends: [geom_core::Point3<f64>; 2],
             pair,
             selector: CurveSelector::Witness(slow.eval(0.5)),
         },
-        carrier: slow.into(),
+        carrier: geom_brep::StatedCurve::new(slow),
         param_start: 0.0,
         param_end: 1.0,
     };

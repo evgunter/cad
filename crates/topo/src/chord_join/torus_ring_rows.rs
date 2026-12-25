@@ -60,7 +60,7 @@ fn edge_spec(body: &mut Body<f64>, surface: SurfaceKey, e: &IslandEdge) -> EdgeC
     };
     EdgeCurveSpec {
         description,
-        carrier: carrier.into(),
+        carrier: geom_brep::StatedCurve::new(carrier),
         param_start: t0,
         param_end: t1,
     }

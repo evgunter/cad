@@ -34,6 +34,12 @@ leaves the join undecided; at +-1e-5 it stops earlier, at the chord's end
 up, on its section's limb
 (`a-chord-minted-over-a-box-stalls-on-its-ellipses-limb-at-any-useful-width`).
 
+**How often.** The review of PR 11065 cut and combined random bodies: 1,280 joins
+at `f64`. In 898 of them the two edges held two statements with unequal numbers,
+which no comparison finds and every scalar walks. Beside those, the 17 ellipses
+of sweep's fast suite that equal numbers still carry are all this split's, each
+from a face crossed twice.
+
 **What to build.** One section for one wall and one plane: a table for the split
 keyed by the wall's surface key, as the Boolean's is keyed by the pair of
 surfaces (`boolean::section_table`'s `SectionTable`), which every face on that

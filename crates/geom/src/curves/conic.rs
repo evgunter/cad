@@ -2213,7 +2213,11 @@ impl<T: Real> Ellipse<T> {
         T: Decide,
     {
         let (axis, far) = self.seam_across(theta);
-        if far { axis.half_turned() } else { axis }
+        if far {
+            axis.half_turned_where(T::one())
+        } else {
+            axis
+        }
     }
 
     /// **[`Self::seamed_across`] in its two choices**: this ellipse seamed
@@ -2251,12 +2255,15 @@ impl<T: Real> Ellipse<T> {
         }
     }
 
-    /// **This ellipse with its seam a half turn on**: the point at `t` is
-    /// this one's at `t + π`. Exact: the seam's axes, and an anchor's
-    /// anomaly, change sign and no number is rounded.
+    /// **This ellipse with its seam a half turn on**, one held at its
+    /// centre: the point at `t` is this one's at `t + π`. Exact: the
+    /// seam's axes change sign and no number is rounded. `None` for one
+    /// held on its arc, whose parameter's zero is its anchor: turning its
+    /// frame moves no parameter ([`Self::restatements`]), so there is no
+    /// seam to turn.
     #[must_use]
-    pub fn half_turned(&self) -> Self {
-        self.half_turned_where(T::one())
+    pub fn half_turned(&self) -> Option<Self> {
+        matches!(self.held, Held::Centre).then(|| self.half_turned_where(T::one()))
     }
 
     /// `(sin, cos)` of the eccentric anomaly at the parameter `theta`, and

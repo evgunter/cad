@@ -10,7 +10,7 @@
 //! every carrier made from it holds that statement.
 //!
 //! **A carrier is a statement and a reading of it**: the curve along or
-//! back, and an ellipse from either end of its seam's axis. The curve a
+//! back, and an ellipse held at its centre from either end of its seam's axis. The curve a
 //! reader sees is derived from the two in one place ([`StatedCurve::read`]),
 //! so a carrier whose curve disagrees with its statement cannot be
 //! written. Sharing is by construction alone: [`StatedCurve::new`] states a
@@ -27,14 +27,22 @@
 //!
 //! - a copy, a restatement, a split, a change of surface keys, a graft and
 //!   a chart's mirror clone the carrier: kept;
+//! - an edge restated on the carrier that its readers read
+//!   ([`crate::EdgeCurve::carrier_as_read`]): kept, but on a periodic cubic,
+//!   whose readers read a view of one span, which is stated by itself;
 //! - a map of a whole body (an isometry, a copy-out at the base scalar)
 //!   states a new curve, one for each statement of its source
-//!   ([`Restated`]): two pieces of one curve map to two pieces of its
+//!   ([`Restated::image`]): two pieces of one curve map to two pieces of its
 //!   image;
 //! - a map of one edge apart from its body (its spec at another scalar)
 //!   states a curve of its own: lost;
-//! - anything that builds a [`Curve3`] and hands it over (a construction, a
-//!   file's reader) states it: lost, or never had.
+//! - anything that builds a [`Curve3`] and states it ([`StatedCurve::new`]:
+//!   a construction, a file's reader): lost, or never had. An offset and a
+//!   face's replacement are among them, and rightly where the two surfaces
+//!   beside an edge move apart: each edge then goes to the section of its
+//!   own pair, and two pieces of one curve to two curves. Where the pair
+//!   moves alike the two pieces' images are one curve stated twice
+//!   (`work/boxfinish/a-door-that-states-one-curve-twice-leaves-a-box-walking-a-join-its-witness-carries.md`).
 //!
 //! A body over a box is made by the constructions that made its witness,
 //! and is lifted from no other body, so the two pass the same doors.
@@ -60,9 +68,9 @@ pub struct StatedCurve<T: Real> {
 /// the curve run back.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct Reading {
-    /// An ellipse seamed at the far end of its seam's axis
-    /// ([`Curve3::half_turned`]): the point at `t` is the statement's at
-    /// `t + π`.
+    /// An ellipse held at its centre, seamed at the far end of its seam's
+    /// axis ([`Curve3::half_turned`]): the point at `t` is the statement's
+    /// at `t + π`.
     half: bool,
     /// The curve run back ([`Curve3::reversed`]): the point at `t` is the
     /// forward reading's at `−t`.
@@ -82,7 +90,7 @@ impl<T: Real> StatedCurve<T> {
     fn read(statement: Arc<Curve3<T>>, reading: Reading) -> Self {
         let turned = reading.half.then(|| {
             statement.half_turned().unwrap_or_else(|| {
-                unreachable!("only an ellipse is read half turned (`StatedCurve::half_turned`)")
+                unreachable!("only an ellipse with a seam to turn is read so (`Self::half_turned`)")
             })
         });
         let derived = if reading.back {
@@ -111,10 +119,11 @@ impl<T: Real> StatedCurve<T> {
     }
 
     /// The same statement with its seam at the other end of its axis
-    /// ([`Curve3::half_turned`]); `None` for every kind but an ellipse.
+    /// ([`Curve3::half_turned`]); `None` for every curve but an ellipse held
+    /// at its centre, the one that has a seam to turn.
     #[must_use]
     pub fn half_turned(&self) -> Option<Self> {
-        self.statement.as_ellipse()?;
+        self.statement.half_turned()?;
         // Taken before the run back or after it, a half turn lands a whole
         // turn apart: one point.
         let Reading { half, back } = self.reading;
@@ -148,12 +157,6 @@ impl<T: Real> StatedCurve<T> {
             forward + T::pi()
         };
         Some(run(self.reading.back, named))
-    }
-}
-
-impl<T: Real> From<Curve3<T>> for StatedCurve<T> {
-    fn from(curve: Curve3<T>) -> Self {
-        Self::new(curve)
     }
 }
 
@@ -251,17 +254,24 @@ mod tests {
         StatedCurve::new(Curve3::Ellipse(Ellipse::new(frame, u, v)))
     }
 
-    /// Every way to read one statement: as stated, run back, from the far
-    /// end of its seam, and both, reached in either order.
-    fn readings(c: &StatedCurve<f64>) -> [StatedCurve<f64>; 5] {
-        let half = c.half_turned().unwrap();
-        [
-            c.clone(),
-            c.reversed(),
-            half.clone(),
-            half.reversed(),
-            c.reversed().half_turned().unwrap(),
-        ]
+    /// An ellipse of the same size held on its arc.
+    fn held_on_its_arc() -> StatedCurve<f64> {
+        let at = Point3::new(0.25, -0.5, 1.0);
+        let (u, v) = (Size::fixture(2.0), Size::fixture(1.0));
+        let held = Ellipse::anchored(at, Vec3::unit_z(), Vec3::unit_x(), u, v);
+        StatedCurve::new(Curve3::Ellipse(held))
+    }
+
+    /// Every way to read one statement: as stated and run back, and, where
+    /// it has a seam to turn, from the far end of that and both, reached in
+    /// either order.
+    fn readings(c: &StatedCurve<f64>) -> Vec<StatedCurve<f64>> {
+        let mut all = vec![c.clone(), c.reversed()];
+        if let Some(half) = c.half_turned() {
+            all.extend([half.reversed(), half]);
+            all.extend(c.reversed().half_turned());
+        }
+        all
     }
 
     /// **A parameter named across two readings names one point**, and two
@@ -270,9 +280,16 @@ mod tests {
     /// the run back.
     #[test]
     fn every_reading_of_one_statement_names_its_points_alike() {
-        let c = ellipse();
-        for (i, a) in readings(&c).iter().enumerate() {
-            for (j, b) in readings(&c).iter().enumerate() {
+        let counts = [ellipse(), held_on_its_arc()].map(|c| {
+            names_its_points_alike(&c);
+            readings(&c).len()
+        });
+        assert_eq!(counts, [5, 2], "one held on its arc has no seam to turn");
+    }
+
+    fn names_its_points_alike(c: &StatedCurve<f64>) {
+        for (i, a) in readings(c).iter().enumerate() {
+            for (j, b) in readings(c).iter().enumerate() {
                 let t = 0.4;
                 let named = a.param_of(b, t).unwrap();
                 let gap = a.eval(named).distance(b.eval(t));

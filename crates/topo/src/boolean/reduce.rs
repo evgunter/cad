@@ -10129,7 +10129,7 @@ mod lying_on_rows {
                 pair: geom_brep::SurfacePair::new(s1, s2),
                 selector: geom_brep::CurveSelector::Witness(p0.lerp(p1, 0.5)),
             },
-            carrier: carrier.into(),
+            carrier: geom_brep::StatedCurve::new(carrier),
             param_start: 0.0,
             param_end: 1.0,
         };
@@ -11392,7 +11392,7 @@ mod spline_face_rows {
         ));
         let spec = geom_brep::EdgeCurveSpec {
             description: geom_brep::EdgeDescriptionSpec::chart_image(key, image),
-            carrier: carrier.into(),
+            carrier: geom_brep::StatedCurve::new(carrier),
             param_start: 0.0,
             param_end: 1.0,
         };

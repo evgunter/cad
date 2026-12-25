@@ -168,7 +168,7 @@ fn lamina<T: AtRestPolicy>(carrier: Carrier) -> (Body<T>, [FaceKey; 2]) {
                     chart,
                     Pcurve::General(Arc::new(image)),
                 ),
-                carrier: carrier.into(),
+                carrier: geom_brep::StatedCurve::new(carrier),
                 param_start,
                 param_end,
             },

@@ -318,7 +318,9 @@ impl<T: Decide> MixedTrim<T> {
     pub(super) fn spec(&self, p0: Point3<T>, p1: Point3<T>) -> Option<EdgeCurveSpec<T>> {
         match &self.curve {
             TrimCurve::Line(_) => Some(EdgeCurveSpec::line_between(p0, p1)),
-            TrimCurve::Arc(c, (t0, t1)) => EdgeCurveSpec::arc_of_circle(c.clone(), *t0, *t1),
+            TrimCurve::Arc(c, (t0, t1)) => {
+                EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(c.clone()), *t0, *t1)
+            }
         }
     }
 

@@ -7015,7 +7015,7 @@ mod self_check_rows {
                 (h2, h1),
                 Some(geom_brep::EdgeCurveSpec {
                     description: geom_brep::EdgeDescriptionSpec::chart(face.surface),
-                    carrier: carrier.into(),
+                    carrier: geom_brep::StatedCurve::new(carrier),
                     param_start: 0.0,
                     param_end: 1.0,
                 }),
@@ -8302,7 +8302,7 @@ mod folded_run_rows {
                 pair: geom_brep::SurfacePair::new(wall, plane),
                 selector: geom_brep::CurveSelector::Witness(at(0.0, top)),
             },
-            carrier: carrier.into(),
+            carrier: geom_brep::StatedCurve::new(carrier),
             param_start: -half,
             param_end: half,
         };
@@ -8804,7 +8804,7 @@ mod rulings_lane_rows {
         let witness = Point3::new(0.0, 0.0, 0.5);
         let spec = |description, carrier: &geom::Curve3<f64>| geom_brep::EdgeCurveSpec {
             description,
-            carrier: carrier.clone().into(),
+            carrier: geom_brep::StatedCurve::new(carrier.clone()),
             param_start: 0.0,
             param_end: 1.0,
         };

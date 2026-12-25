@@ -2521,7 +2521,7 @@ impl<T: Real> EdgeCurveSpec<T> {
                     vec: p1 - p0,
                 },
             )),
-            carrier: Curve3::Line(carrier).into(),
+            carrier: StatedCurve::new(Curve3::Line(carrier)),
             param_start: T::zero(),
             param_end: len,
         }
@@ -2547,12 +2547,11 @@ impl<T: Real> EdgeCurveSpec<T> {
         clippy::disallowed_methods,
         reason = "the revolved-point description is stated about the circle's centre: owed by the four mints (work/conic/a-construction-whose-centre-runs-off-still-stores-a-centre.md)"
     )]
-    pub fn arc_of_circle(carrier: impl Into<StatedCurve<T>>, t0: T, t1: T) -> Option<Self>
+    pub fn arc_of_circle(carrier: StatedCurve<T>, t0: T, t1: T) -> Option<Self>
     where
         T: SpanLocate,
     {
         use geom_core::{Affine3, Point2, Point3};
-        let carrier = carrier.into();
         let Curve3::Circle(the_circle) = carrier.curve() else {
             return None;
         };
@@ -2582,12 +2581,11 @@ impl<T: Real> EdgeCurveSpec<T> {
     /// description the start point's trajectory under the translation to
     /// the end ([`crate::MappedSource::ExtrudedPoint`], as
     /// [`Self::line_between`] states it). `None` for a non-line carrier.
-    pub fn segment_of_line(carrier: impl Into<StatedCurve<T>>, t0: T, t1: T) -> Option<Self>
+    pub fn segment_of_line(carrier: StatedCurve<T>, t0: T, t1: T) -> Option<Self>
     where
         T: SpanLocate,
     {
         use geom_core::{Affine3, Point2, Point3};
-        let carrier = carrier.into();
         if carrier.is_curved() {
             return None;
         }
@@ -4603,7 +4601,10 @@ impl<T: Real> EdgeCurve<T> {
     /// a reader of the edge reads it**: the stored carrier, and on a
     /// periodic cubic its clamped view over the edge's interval, a
     /// clamped spline whose interior knots are simple. What the edge
-    /// stores is [`Self::stored_carrier`].
+    /// stores is [`Self::stored_carrier`]. A door that makes an edge on
+    /// this one's curve takes [`Self::carrier_as_read`] or the stored one:
+    /// a copy of the curve alone is another statement of it, and the two
+    /// edges are no longer known for pieces of one.
     pub fn carrier(&self) -> &Curve3<T> {
         self.reading.as_ref().unwrap_or(&self.stored)
     }
@@ -4615,7 +4616,7 @@ impl<T: Real> EdgeCurve<T> {
     pub fn carrier_as_read(&self) -> StatedCurve<T> {
         match &self.reading {
             None => self.stored.clone(),
-            Some(view) => view.clone().into(),
+            Some(view) => StatedCurve::new(view.clone()),
         }
     }
 
@@ -5449,7 +5450,7 @@ impl<T: Real> IntersectionDraft<T> {
         } else {
             DraftedIntersection::Chord(EdgeCurveSpec {
                 description,
-                carrier: self.carrier.into(),
+                carrier: StatedCurve::new(self.carrier),
                 param_start: self.param_start,
                 param_end: self.param_end,
             })
@@ -6735,7 +6736,7 @@ impl<T: Decide> ReadSpec<T> {
         }
         let turn = decide_turn(spec, band)?;
         let on_view = reading_of(&spec.carrier, span)?.map(|carrier| EdgeCurveSpec {
-            carrier: carrier.into(),
+            carrier: StatedCurve::new(carrier),
             ..spec.clone()
         });
         Ok(Self { on_view, turn })
@@ -8887,7 +8888,7 @@ mod tests {
             .unwrap_err()
         };
         let reversed = EdgeCurveSpec {
-            carrier: Curve3::line(q, geom_core::UnitVec3::exact_x()).into(),
+            carrier: StatedCurve::new(Curve3::line(q, geom_core::UnitVec3::exact_x())),
             param_start: 1.0,
             param_end: 0.0,
             ..EdgeCurveSpec::line_between(q, q + Vec3::unit_x())
@@ -9093,7 +9094,7 @@ mod tests {
         let seam = EdgeCurve::certify(
             EdgeCurveSpec {
                 description: EdgeDescriptionSpec::wrap(keys[0]),
-                carrier: Curve3::line(p0, geom_core::UnitVec3::exact_z()).into(),
+                carrier: StatedCurve::new(Curve3::line(p0, geom_core::UnitVec3::exact_z())),
                 param_start: 0.0,
                 param_end: 3.0,
             },
@@ -9120,7 +9121,10 @@ mod tests {
         let iso = EdgeCurve::certify(
             EdgeCurveSpec {
                 description: EdgeDescriptionSpec::iso(pk[0], u, v0, v1, 0.0, len),
-                carrier: Curve3::line(q0, geom::stated_direction((q1 - q0) / len)).into(),
+                carrier: StatedCurve::new(Curve3::line(
+                    q0,
+                    geom::stated_direction((q1 - q0) / len),
+                )),
                 param_start: 0.0,
                 param_end: len,
             },
@@ -9196,7 +9200,7 @@ mod tests {
         let derived = EdgeCurve::certify(
             EdgeCurveSpec {
                 description: EdgeDescriptionSpec::wrap(keys[0]),
-                carrier: Curve3::line(p0, geom_core::UnitVec3::exact_z()).into(),
+                carrier: StatedCurve::new(Curve3::line(p0, geom_core::UnitVec3::exact_z())),
                 param_start: 0.0,
                 param_end: 3.0,
             },
@@ -9236,7 +9240,7 @@ mod tests {
         let (p0, p1) = (Point3::new(r + d, 0.0, 0.0), Point3::new(r + d, 0.0, 3.0));
         let seam_spec = EdgeCurveSpec {
             description: EdgeDescriptionSpec::wrap(keys[0]),
-            carrier: Curve3::line(p0, geom_core::UnitVec3::exact_z()).into(),
+            carrier: StatedCurve::new(Curve3::line(p0, geom_core::UnitVec3::exact_z())),
             param_start: 0.0,
             param_end: 3.0,
         };
@@ -9354,7 +9358,10 @@ mod tests {
         let off = Vec3::zero();
         let iso_spec = EdgeCurveSpec {
             description: EdgeDescriptionSpec::iso(pk[0], u, v0, v1, anchor, t1),
-            carrier: Curve3::line(q0 + off - dir * anchor, geom::stated_direction(dir)).into(),
+            carrier: StatedCurve::new(Curve3::line(
+                q0 + off - dir * anchor,
+                geom::stated_direction(dir),
+            )),
             param_start: anchor,
             param_end: t1,
         };
@@ -9680,7 +9687,7 @@ mod tests {
             let carrier = Curve3::Circle(circle);
             let (start, end) = (carrier.eval(from), carrier.eval(to));
             let edge = EdgeCurve::certify(
-                EdgeCurveSpec::arc_of_circle(carrier, from, to).unwrap(),
+                EdgeCurveSpec::arc_of_circle(StatedCurve::new(carrier), from, to).unwrap(),
                 start,
                 end,
                 |_| Err(crate::SurfaceMiss::Stale),
@@ -9726,9 +9733,12 @@ mod tests {
             ),
             geom_core::Size::one(),
         );
-        let spec =
-            EdgeCurveSpec::arc_of_circle(Curve3::Circle(circle), 0.0, circle.period().length())
-                .unwrap();
+        let spec = EdgeCurveSpec::arc_of_circle(
+            StatedCurve::new(Curve3::Circle(circle)),
+            0.0,
+            circle.period().length(),
+        )
+        .unwrap();
         EdgeCurve::certify(
             spec.clone(),
             p,
@@ -9809,8 +9819,10 @@ mod tests {
         let p1 = Point3::new(1.0, 0.0, 0.0);
         let mut spec = line_spec(p0, p1);
         let off = 100.0 * eps();
-        spec.carrier =
-            Curve3::line(Point3::new(0.0, off, 0.0), geom_core::UnitVec3::exact_x()).into();
+        spec.carrier = StatedCurve::new(Curve3::line(
+            Point3::new(0.0, off, 0.0),
+            geom_core::UnitVec3::exact_x(),
+        ));
         let err = EdgeCurve::certify(
             spec.clone(),
             p0,
@@ -9834,11 +9846,10 @@ mod tests {
         );
         // An in-band offset (3·ε) escalates instead of passing.
         let mut spec = line_spec(p0, p1);
-        spec.carrier = Curve3::line(
+        spec.carrier = StatedCurve::new(Curve3::line(
             Point3::new(0.0, 3.0 * eps(), 0.0),
             geom_core::UnitVec3::exact_x(),
-        )
-        .into();
+        ));
         let err = EdgeCurve::certify(
             spec.clone(),
             p0,
@@ -9893,7 +9904,7 @@ mod tests {
                 pair: SurfacePair::new(src_keys[0], src_keys[1]),
                 selector: crate::CurveSelector::Witness(Point3::new(0.5, 0.0, 0.0)),
             },
-            carrier: Curve3::line(p0, geom_core::UnitVec3::exact_x()).into(),
+            carrier: StatedCurve::new(Curve3::line(p0, geom_core::UnitVec3::exact_x())),
             param_start: 0.0,
             param_end: 1.0,
         };
@@ -9994,7 +10005,7 @@ mod tests {
                 pair: SurfacePair::new(keys[0], keys[1]),
                 selector: crate::CurveSelector::Witness(Point3::new(0.5, 0.0, 0.0)),
             },
-            carrier: Curve3::line(p0, geom_core::UnitVec3::exact_x()).into(),
+            carrier: StatedCurve::new(Curve3::line(p0, geom_core::UnitVec3::exact_x())),
             param_start: 0.0,
             param_end: 1.0,
         };
@@ -10012,11 +10023,10 @@ mod tests {
         // Both-surface teeth: a carrier lying ON keys[0] but definitely
         // off keys[1] fails keys[1]'s residual specifically.
         let mut bad = spec.clone();
-        bad.carrier = Curve3::Line(geom::Line {
+        bad.carrier = StatedCurve::new(Curve3::Line(geom::Line {
             origin: Point3::new(0.0, 0.5, 0.0), // on z = 0, off y = 0
             dir: geom_core::UnitVec3::exact_x(),
-        })
-        .into();
+        }));
         let err = EdgeCurve::certify(
             bad,
             Point3::new(0.0, 0.5, 0.0),
@@ -10134,7 +10144,7 @@ mod tests {
                 pair: SurfacePair::new(keys[0], keys[1]),
                 selector: crate::CurveSelector::Witness(Point3::new(0.5, 0.0, 0.0)),
             },
-            carrier: Curve3::line(p0, geom_core::UnitVec3::exact_x()).into(),
+            carrier: StatedCurve::new(Curve3::line(p0, geom_core::UnitVec3::exact_x())),
             param_start: 0.0,
             param_end: 1.0,
         };
@@ -10172,7 +10182,7 @@ mod tests {
                 pair: SurfacePair::new(keys[0], keys[1]),
                 selector: crate::CurveSelector::Witness(Point3::new(0.5, 0.0, 0.0)),
             },
-            carrier: Curve3::line(p0, geom_core::UnitVec3::exact_x()).into(),
+            carrier: StatedCurve::new(Curve3::line(p0, geom_core::UnitVec3::exact_x())),
             param_start: 0.0,
             param_end: 1.0,
         };
@@ -10213,7 +10223,7 @@ mod tests {
         let p1 = Point3::new(r, 0.0, 3.0);
         let spec = EdgeCurveSpec {
             description: EdgeDescriptionSpec::wrap(keys[0]),
-            carrier: Curve3::line(p0, geom_core::UnitVec3::exact_z()).into(),
+            carrier: StatedCurve::new(Curve3::line(p0, geom_core::UnitVec3::exact_z())),
             param_start: 0.0,
             param_end: 3.0,
         };
@@ -10231,7 +10241,7 @@ mod tests {
         let q0 = Point3::new(-r, 0.0, 0.0);
         let q1 = Point3::new(-r, 0.0, 3.0);
         let mut antipode = spec.clone();
-        antipode.carrier = Curve3::line(q0, geom_core::UnitVec3::exact_z()).into();
+        antipode.carrier = StatedCurve::new(Curve3::line(q0, geom_core::UnitVec3::exact_z()));
         let cut = EdgeCurve::certify(
             antipode,
             q0,
@@ -10257,7 +10267,7 @@ mod tests {
             Point3::new(r + 1.0, 0.0, 3.0),
         );
         let mut off = spec.clone();
-        off.carrier = Curve3::line(o0, geom_core::UnitVec3::exact_z()).into();
+        off.carrier = StatedCurve::new(Curve3::line(o0, geom_core::UnitVec3::exact_z()));
         assert!(
             EdgeCurve::certify(
                 off,
@@ -10330,7 +10340,7 @@ mod tests {
         let carrier = Curve3::Periodic(std::sync::Arc::new(loop_));
         assert!(derived(carrier.clone()));
         let spec = EdgeCurveSpec {
-            carrier: carrier.into(),
+            carrier: StatedCurve::new(carrier),
             param_start: 0.0,
             param_end: 0.75,
             ..line_spec(p0, p1)
@@ -10439,7 +10449,7 @@ mod tests {
             CertifyError::IntersectionSameSurface { key: keys[0] }
         );
         let mut spline = on(p0, p1);
-        spline.carrier = geom::test_support::nurbs_segment(p0, p1).into();
+        spline.carrier = StatedCurve::new(geom::test_support::nurbs_segment(p0, p1));
         spline.param_end = 1.0;
         EdgeCurve::certify(
             spline,
@@ -10471,12 +10481,12 @@ mod tests {
         };
         // A spline carrier whose description names no surface has no bound.
         let mut spec = line_spec(p0, p1);
-        spec.carrier = geom::test_support::nurbs_segment(p0, p1).into();
+        spec.carrier = StatedCurve::new(geom::test_support::nurbs_segment(p0, p1));
         assert_eq!(certify(spec, p0, p1), CertifyError::Unimplemented);
         // A net that carries poison bounds no region: the session box has
         // no cover of the edge, refused first and by its cause, a defect.
         let mut spec = line_spec(p0, p1);
-        spec.carrier = geom::test_support::poisoned_nurbs_segment().into();
+        spec.carrier = StatedCurve::new(geom::test_support::poisoned_nurbs_segment());
         let err = certify(spec, p0, p1);
         assert!(
             matches!(
@@ -10525,13 +10535,12 @@ mod tests {
                     angle: TAU,
                 },
             )),
-            carrier: Curve3::circle(
+            carrier: StatedCurve::new(Curve3::circle(
                 center,
                 Vec3::unit_z(),
                 geom_core::Size::fixture(1.0),
                 Vec3::unit_x(),
-            )
-            .into(),
+            )),
             param_start: 0.0,
             param_end: TAU,
         };
@@ -10569,13 +10578,12 @@ mod tests {
                     place,
                 },
             )),
-            carrier: Curve3::circle(
+            carrier: StatedCurve::new(Curve3::circle(
                 Point3::new(0.0, 0.0, 1.0),
                 Vec3::unit_z(),
                 geom_core::Size::fixture(1.0),
                 Vec3::unit_x(),
-            )
-            .into(),
+            )),
             param_start: 0.0,
             param_end: FRAC_PI_2,
         };
@@ -11089,7 +11097,7 @@ mod tests {
             geom_core::Vec3::unit_x(),
         );
         let t1 = core::f64::consts::TAU + 5e-7;
-        let spec = EdgeCurveSpec::arc_of_circle(circle, 0.0, t1).unwrap();
+        let spec = EdgeCurveSpec::arc_of_circle(StatedCurve::new(circle), 0.0, t1).unwrap();
         let (start, end) = (spec.carrier.eval(0.0), spec.carrier.eval(t1));
         let coarse = Band::new(1e-6, 1e-5).unwrap();
         let minted = EdgeCurve::certify(
@@ -11220,7 +11228,12 @@ mod tests {
             geom_core::Size::fixture(1.0),
             geom_core::Vec3::unit_x(),
         );
-        let past = EdgeCurveSpec::arc_of_circle(circle, 0.0, 3.0 * core::f64::consts::PI).unwrap();
+        let past = EdgeCurveSpec::arc_of_circle(
+            StatedCurve::new(circle),
+            0.0,
+            3.0 * core::f64::consts::PI,
+        )
+        .unwrap();
         let file = FileCoincidence::new(1e-12);
         let span = "Recourse: move the geometry so this edge runs forward over a clear length";
         let winding = "Recourse: move the geometry so this arc stays clearly short of a full turn";
@@ -11317,7 +11330,9 @@ mod tests {
             geom_core::Size::fixture(1.0),
             geom_core::Vec3::unit_x(),
         );
-        let arc = |t1: f64| EdgeCurveSpec::arc_of_circle(circle.clone(), 0.0, t1).unwrap();
+        let arc = |t1: f64| {
+            EdgeCurveSpec::arc_of_circle(StatedCurve::new(circle.clone()), 0.0, t1).unwrap()
+        };
         let p = Point3::new(1.0, 2.0, 3.0);
         let slightly_past = core::f64::consts::TAU + 5e-7;
         let specs = [
@@ -12720,11 +12735,10 @@ mod tests {
                 pair: SurfacePair::new(keys[0], keys[1]),
                 selector: crate::CurveSelector::Witness(p0 + dir * (reach / 2.0)),
             },
-            carrier: Curve3::Line(geom::Line {
+            carrier: StatedCurve::new(Curve3::Line(geom::Line {
                 origin: p0,
                 dir: geom::stated_direction(dir),
-            })
-            .into(),
+            })),
             param_start: 0.0,
             param_end: 2.0 * reach,
         };

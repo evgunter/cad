@@ -371,10 +371,10 @@ impl<T: Real> Curve3<T> {
     }
 
     /// An [`Curve3::Ellipse`] [half turned](Ellipse::half_turned); `None`
-    /// for every other kind.
+    /// for one held on its arc and for every other kind.
     #[must_use]
     pub fn half_turned(&self) -> Option<Self> {
-        self.as_ellipse().map(|e| Self::Ellipse(e.half_turned()))
+        self.as_ellipse()?.half_turned().map(Self::Ellipse)
     }
 
     /// The ellipse, for an [`Curve3::Ellipse`]; `None` for every other

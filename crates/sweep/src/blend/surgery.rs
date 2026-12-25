@@ -4968,7 +4968,12 @@ fn trim_spec<T: Decide>(
     window: (T, T),
     rim_edge: EdgeKey,
 ) -> Result<EdgeCurveSpec<T>, BlendError> {
-    EdgeCurveSpec::arc_of_circle(curve.clone(), window.0, window.1).ok_or_else(|| {
+    EdgeCurveSpec::arc_of_circle(
+        geom_brep::StatedCurve::new(curve.clone()),
+        window.0,
+        window.1,
+    )
+    .ok_or_else(|| {
         unbuilt_geometry(
             EntityId::Edge(rim_edge),
             "a rim band's trimline is not a circle, so it has no arc between its feet",
@@ -6576,7 +6581,7 @@ fn attach_contact<T: Decide + Bounds + topo::AtRestPolicy>(
         edge,
         EdgeCurveSpec {
             description,
-            carrier: curve.into(),
+            carrier: geom_brep::StatedCurve::new(curve),
             param_start: t0,
             param_end: t1,
         },

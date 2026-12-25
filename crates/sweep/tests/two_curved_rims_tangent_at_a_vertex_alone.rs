@@ -268,9 +268,7 @@ fn bosses_leaning_across((lx, ly): Lean) -> AtRestBody<f64> {
             // The ruling, `a` still its parameter at its start.
             let (p, q) = (slid(from), slid(curve.carrier().eval(b)));
             let line = EdgeCurveSpec::line_between(p, q).carrier;
-            line.translated((p - q) * (a / (q - p).norm()))
-                .unwrap()
-                .into()
+            geom_brep::StatedCurve::new(line.translated((p - q) * (a / (q - p).norm())).unwrap())
         } else {
             // The cap's rim, a whole turn from its vertex.
             let top = slid(from);
@@ -279,7 +277,7 @@ fn bosses_leaning_across((lx, ly): Lean) -> AtRestBody<f64> {
                 vec![from.x, from.y, from.z],
                 vec![top.x, top.y, top.z],
             ));
-            spec.carrier.translated(top - from).unwrap().into()
+            geom_brep::StatedCurve::new(spec.carrier.translated(top - from).unwrap())
         };
         runs.push((
             Stored::Curve,

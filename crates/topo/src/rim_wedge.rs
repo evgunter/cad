@@ -2497,7 +2497,12 @@ mod coplanar_circle_rows {
         };
         let edge = |k: geom::Circle<f64>, (t0, t1): (f64, f64), reach: f64| {
             let carrier = geom::Curve3::Circle(k);
-            let spec = geom_brep::EdgeCurveSpec::arc_of_circle(carrier.clone(), t0, t1).unwrap();
+            let spec = geom_brep::EdgeCurveSpec::arc_of_circle(
+                geom_brep::StatedCurve::new(carrier.clone()),
+                t0,
+                t1,
+            )
+            .unwrap();
             geom_brep::EdgeCurve::certify(
                 spec,
                 carrier.eval(t0),
@@ -2608,7 +2613,12 @@ mod coplanar_circle_rows {
             Vec3::unit_x(),
         );
         let (t0, t1) = (theta - 0.02, theta + 0.03);
-        let spec = geom_brep::EdgeCurveSpec::arc_of_circle(carrier.clone(), t0, t1).unwrap();
+        let spec = geom_brep::EdgeCurveSpec::arc_of_circle(
+            geom_brep::StatedCurve::new(carrier.clone()),
+            t0,
+            t1,
+        )
+        .unwrap();
         let edge = geom_brep::EdgeCurve::certify(
             spec,
             carrier.eval(t0),

@@ -149,6 +149,8 @@ geom_core::decisions! {
         OneCarrierPast,
         /// The far end is on the first edge's carrier.
         CarriedFar,
+        /// Two edges on one spline meet on it at one place.
+        OnePlace,
         /// The joined edge comes a turn round.
         FarATurnOn,
         /// The joined edge is short of a turn.
@@ -1069,13 +1071,17 @@ impl<'b, T: Decide> Piece<'b, T> {
     /// through `w`: by the one statement the two are pieces of
     /// ([`carried_far`]), or, stated apart, by equal numbers
     /// ([`carried_by_bits`]).
-    fn carried(&self, other: &Piece<'_, T>) -> Option<T> {
+    ///
+    /// # Errors
+    ///
+    /// As [`carried_far`].
+    fn carried(&self, other: &Piece<'_, T>, band: Band) -> Result<Option<T>, Indeterminate> {
         let (kept, gone) = (self.carrier(), other.carrier());
         let at = (other.at_w, other.at_far);
         if kept.states_as(gone) {
-            carried_far(kept, self.at_w, self.starts_at_w, gone, at)
+            carried_far(kept, self.at_w, self.starts_at_w, gone, at, band)
         } else {
-            carried_by_bits(kept, self.at_w, self.starts_at_w, gone, at)
+            Ok(carried_by_bits(kept, self.at_w, self.starts_at_w, gone, at))
         }
     }
 
@@ -1224,8 +1230,8 @@ enum OneCarrier<T> {
     /// Every station of each edge read on the other's carrier, past the
     /// vertex; the Zero is the most any station misses by.
     On { far: T, zero: geom_core::MarginDiag },
-    /// A clamped spline on either side, not the other's carrier by
-    /// content: no run on is read ([`Piece::walk`]).
+    /// A clamped spline on either side, neither one statement with the
+    /// other nor its equal by content: no run on is read ([`Piece::walk`]).
     Unread,
     /// A station read definitely off, or an edge that does not run on
     /// past the vertex.
@@ -1253,7 +1259,7 @@ fn one_carrier<T: geom::StoresFoot>(
     gone: &Piece<'_, T>,
     band: Band,
 ) -> Result<OneCarrier<T>, geom::CarrierRefusal> {
-    if let (Some(far), Some(_)) = (kept.carried(gone), gone.carried(kept)) {
+    if let (Some(far), Some(_)) = (kept.carried(gone, band)?, gone.carried(kept, band)?) {
         return Ok(OneCarrier::Same(far));
     }
     let (Some(onto_kept), Some(onto_gone)) = (kept.walk(gone, band), gone.walk(kept, band)) else {
@@ -1717,30 +1723,44 @@ fn complete_kept_faces<T: Decide + crate::props::AtRestPolicy>(
 /// statements, whatever their numbers, or where that far end does not lie
 /// past `tw` away from `kept`.
 ///
-/// It is a fact of how the two edges were made and no comparison of
-/// values, so it is answered alike at every scalar: a box joins by it
-/// where its witness does.
+/// That the two are one curve is a fact of how they were made and no
+/// comparison of values, so a box joins by it where its witness does. That
+/// they meet on it at one place is a second fact:
 ///
-/// A line, a conic and a spiric pass each of their points once in a turn,
-/// so the vertex both edges end at is one place on the curve. A spline can
-/// pass one point twice, and there the two must name the vertex by one
-/// parameter, exactly ([`geom_core::is_exact_zero`]), as the two children
-/// of a split do; over a box wider than a point that difference is an
-/// exact zero only where the scalar keeps what its values are of, and
-/// otherwise nothing carries and the join refuses, as it does between two
-/// splines stated apart.
+/// - **a line, a conic, a spiric** passes a point once in a turn, and both
+///   edges name the vertex by a parameter read off that one vertex. So the
+///   place is one, and nothing is asked. (On a needle of an ellipse two
+///   places within the band of the vertex can stand on either side of the
+///   tip, far apart along the curve; no door reads an edge's end off
+///   another point than its vertex, so none builds that.)
+/// - **a spline** can pass a point twice, with a loop between. So it is
+///   asked whether the arc between the two parameters is within the band
+///   ([`EdgeJoinRead::OnePlace`]), metered at the greatest speed there, so
+///   that a decided zero bounds the arc. A definite arc carries nothing.
+///
+/// # Errors
+///
+/// A spline's arc between the two parameters, undecided: over a box as wide
+/// along the curve as the band, at a scalar that keeps no form of its
+/// values.
 fn carried_far<T: Decide>(
     carrier: &geom_brep::StatedCurve<T>,
     tw: T,
     backward: bool,
     gone: &geom_brep::StatedCurve<T>,
     (gw, gx): (T, T),
-) -> Option<T> {
-    let (at_w, far) = (carrier.param_of(gone, gw)?, carrier.param_of(gone, gx)?);
+    band: Band,
+) -> Result<Option<T>, Indeterminate> {
+    let (Some(at_w), Some(far)) = (carrier.param_of(gone, gw), carrier.param_of(gone, gx)) else {
+        return Ok(None);
+    };
     let (at_w, far) = match carrier.period() {
-        Some(period) => match period.near_turns(at_w, tw)? {
-            0 => (at_w, far),
-            turns => (period.moved(at_w, turns), period.moved(far, turns)),
+        // Each end certified on its vertex, so no parameter here is half a
+        // turn wide, and the turn is always named.
+        Some(period) => match period.near_turns(at_w, tw) {
+            Some(0) => (at_w, far),
+            Some(turns) => (period.moved(at_w, turns), period.moved(far, turns)),
+            None => return Ok(None),
         },
         None => (at_w, far),
     };
@@ -1748,12 +1768,17 @@ fn carried_far<T: Decide>(
         carrier.kind(),
         geom::CurveKind::Nurbs | geom::CurveKind::Periodic
     );
-    if passes_twice && !geom_core::is_exact_zero(at_w - tw) {
-        return None;
+    if passes_twice {
+        let speed = geom::carrier_speed::speed_sup_between(carrier, at_w, tw);
+        let arc = Margin::metered_sup(at_w - tw, speed);
+        let place = geom_core::k_stats::decide(EdgeJoinRead::OnePlace, arc, band);
+        if place.map_err(Escalation::erased)? != Sign::Zero {
+            return Ok(None);
+        }
     }
     let past = if backward { tw - far } else { far - tw };
     let pick = geom_core::k_stats::respell(EdgeJoinRead::CarriedFar, Margin::of(past), "F39");
-    matches!(pick, geom_core::k_stats::Pick::Positive).then_some(far)
+    Ok(matches!(pick, geom_core::k_stats::Pick::Positive).then_some(far))
 }
 
 /// **`gone`'s far parameter, carried by equal numbers**: where `gone`, stated
@@ -1871,7 +1896,15 @@ fn joined_spec<T: geom_brep::ScalarLanes>(
                 closed: join.closed,
             });
         }
-        None => kp.carried(&gp),
+        // A closed join on a carrier with a period runs once round, below,
+        // whatever `gone` names.
+        None if join.closed && carrier.period().is_some() => None,
+        None => kp.carried(&gp, band).map_err(|diag| {
+            BooleanError::JoinUndecided(JoinUndecided {
+                vertex: w,
+                reading: JoinReading::Carrier(diag),
+            })
+        })?,
     };
     // A closed join on a periodic carrier runs once round, so its far end
     // is a whole period on, by the carrier's own period (`Curve3::period`;
@@ -2154,7 +2187,11 @@ mod crease {
                     r#loop: seed.r#loop,
                 },
                 p3(-1.0, 0.0),
-                on_both(upper.clone().into(), (0.0, 1.0), (0.0, 1.0)),
+                on_both(
+                    geom_brep::StatedCurve::new(upper.clone()),
+                    (0.0, 1.0),
+                    (0.0, 1.0),
+                ),
                 tol,
             )
             .unwrap();
@@ -2165,7 +2202,7 @@ mod crease {
                     he2: arc.he_plus,
                 },
                 on_both(
-                    lower.into(),
+                    geom_brep::StatedCurve::new(lower),
                     (core::f64::consts::PI, core::f64::consts::TAU),
                     (0.0, -1.0),
                 ),
@@ -2244,17 +2281,43 @@ mod carry {
     //! parameter as the kept edge names it, on either side, run either way,
     //! from either end of an ellipse's seam and in any turn. A curve of
     //! equal numbers stated apart carries nothing, at `f64` too, nor does a
-    //! far end on the kept edge's own side, nor a spline's piece that
-    //! names the vertex by another parameter.
+    //! far end on the kept edge's own side, nor a piece a loop of its spline
+    //! away.
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
     use std::sync::Arc;
 
     use geom::Curve3;
     use geom_brep::StatedCurve;
-    use geom_core::{Point3, Vec3};
+    use geom_core::{Band, Decide, Indeterminate, Interval, Point3, Real, Tol, Vec3};
 
-    use super::{carried_far, walk};
+    use super::walk;
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+
+    /// [`super::carried_far`] on the run's band.
+    fn asked<T: Decide>(
+        kept: &StatedCurve<T>,
+        tw: T,
+        backward: bool,
+        gone: &StatedCurve<T>,
+        at: (T, T),
+    ) -> Result<Option<T>, Indeterminate> {
+        super::carried_far(kept, tw, backward, gone, at, band())
+    }
+
+    /// [`asked`] where it answers.
+    fn carried_far(
+        kept: &StatedCurve<f64>,
+        tw: f64,
+        backward: bool,
+        gone: &StatedCurve<f64>,
+        at: (f64, f64),
+    ) -> Option<f64> {
+        asked(kept, tw, backward, gone, at).unwrap()
+    }
 
     /// A curve of each kind.
     fn carriers() -> Vec<(&'static str, Curve3<f64>)> {
@@ -2332,22 +2395,94 @@ mod carry {
         }
     }
 
-    /// **A spline names the vertex by one parameter, or carries nothing**:
-    /// it can pass one point twice, so a piece that stands at another
-    /// parameter there is no run on. A curve that passes each point once is
-    /// carried whatever rounding its two pieces read the vertex by.
+    /// **A piece that names the vertex an ulp off is still a run on**, of
+    /// every kind: two parameters read off one vertex, or one renamed by a
+    /// turn, are rounded apart.
     #[test]
-    fn a_spline_piece_at_another_parameter_carries_nothing() {
+    fn a_piece_that_names_the_vertex_an_ulp_off_carries() {
         for (kind, curve) in carriers() {
             let kept = StatedCurve::new(curve);
             let near = (f64::next_up(0.4), 0.7);
-            let want = (kind != "nurbs").then_some(0.7);
-            assert_eq!(
-                carried_far(&kept, 0.4, false, &kept.clone(), near),
-                want,
-                "{kind}"
-            );
+            let got = carried_far(&kept, 0.4, false, &kept.clone(), near);
+            assert_eq!(got, Some(0.7), "{kind}");
         }
+    }
+
+    /// A cubic that crosses itself at `t` and `1 − t`, and that `t`.
+    fn crossing_itself() -> (Curve3<f64>, f64) {
+        let kv = vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0];
+        let kv = geom_core::spline::KnotVector::clamped(kv, 3).unwrap();
+        let at = |x, y| Point3::new(x, y, 0.0);
+        let net = vec![at(-1.0, 0.0), at(2.0, 2.0), at(-2.0, 2.0), at(1.0, 0.0)];
+        let net = geom::NurbsCurve3::new(kv, net, vec![1.0; 4]).unwrap();
+        // `x = (1 − 2t)(7t(1 − t) − 1)` and `y` is even about the middle.
+        let t = 0.5 * (1.0 - (3.0_f64 / 7.0).sqrt());
+        assert!(net.eval(t).distance(net.eval(1.0 - t)) < 1e-15);
+        (Curve3::Nurbs(Arc::new(net)), t)
+    }
+
+    /// **A spline that passes the vertex twice is no run on across its
+    /// loop**: both pieces end at the one point, and the arc between their
+    /// parameters is the loop. A loop within the band is one place, and one
+    /// in the band's gap is refused, not read either way.
+    #[test]
+    fn a_spline_that_passes_the_vertex_twice_carries_nothing_across_its_loop() {
+        let (curve, t) = crossing_itself();
+        let kept = StatedCurve::new(curve);
+        let across = |gw| asked(&kept, t, false, &kept.clone(), (gw, 0.95));
+        assert_eq!(across(1.0 - t), Ok(None), "the loop between");
+        assert_eq!(across(t), Ok(Some(0.95)), "the same place");
+        let speed = geom::carrier_speed::speed_at_any(&kept, t);
+        let apart = |bands: f64| t + bands * band().zero() / speed;
+        assert_eq!(across(apart(0.1)), Ok(Some(0.95)), "within the band");
+        assert!(across(apart(5.0)).is_err(), "in the band's gap");
+    }
+
+    /// **A loop's piece named a turn on carries, over a box as at `f64`**:
+    /// the turn taken off rounds at `f64`, and cancels in a form that keeps
+    /// it. Red where the two parameters are held to be one number.
+    #[test]
+    fn a_piece_of_a_periodic_cubic_named_a_turn_on_carries_at_every_scalar() {
+        let at = |i: u32| {
+            let (sin, cos) = (f64::from(i) * core::f64::consts::TAU / 8.0).sin_cos();
+            Point3::new(cos, sin, 0.1 * cos)
+        };
+        let ring: Vec<_> = (0..8).map(at).collect();
+        let ring = geom::PeriodicNurbs3::interpolate(&ring).unwrap();
+        let curve = Curve3::Periodic(Arc::new(ring));
+        let turn = curve.period().unwrap().length();
+        fn asked_at<T: Decide>(curve: Curve3<T>, x: T, turn: T, on: T) -> Option<T> {
+            let kept = StatedCurve::new(curve);
+            let gone = (x + turn, x + turn + on);
+            asked(&kept, x, false, &kept.clone(), gone).unwrap()
+        }
+        let mut rounded = 0;
+        for i in 0..40 {
+            let x = turn * (f64::from(i) + 0.5) * 0.017;
+            rounded += usize::from((x + turn) - turn != x);
+            let far = asked_at(curve.clone(), x, turn, 0.1 * turn).unwrap();
+            assert!((far - x - 0.1 * turn).abs() < 1e-12, "{x}: {far}");
+            let half = 1e-4 * band().zero();
+            let budget = geom_core::SymBudget {
+                max_terms: 4096,
+                max_degree: 128,
+            };
+            let carried = geom_core::sym::with_session(budget, || {
+                type S = geom_core::Sym<Interval>;
+                let by = geom_core::ParamSymbol::new(1);
+                let by = S::param_over(by, Interval::from_bounds(-half, half), -half, half);
+                let to = S::from_f64;
+                asked_at(
+                    curve.fixture_at(geom_core::lift::Stated(to)),
+                    to(x) + by,
+                    to(turn),
+                    to(0.1 * turn),
+                )
+                .is_some()
+            });
+            assert!(carried.0, "{x} over a box");
+        }
+        assert!(rounded > 10, "the turn taken off rounds: {rounded} of 40");
     }
 
     /// **A statement read back carries at the negated parameters**, of
@@ -3269,8 +3404,12 @@ mod class_zero_rows {
                     r#loop: seed.r#loop,
                 },
                 p3(west),
-                geom_brep::EdgeCurveSpec::arc_of_circle(upper, c(0.0), c(core::f64::consts::PI))
-                    .unwrap(),
+                geom_brep::EdgeCurveSpec::arc_of_circle(
+                    geom_brep::StatedCurve::new(upper),
+                    c(0.0),
+                    c(core::f64::consts::PI),
+                )
+                .unwrap(),
                 tol,
             )
             .unwrap();
@@ -3280,7 +3419,12 @@ mod class_zero_rows {
                     he1: half.he_minus,
                     he2: half.he_plus,
                 },
-                geom_brep::EdgeCurveSpec::arc_of_circle(lower, c(t0), c(t1)).unwrap(),
+                geom_brep::EdgeCurveSpec::arc_of_circle(
+                    geom_brep::StatedCurve::new(lower),
+                    c(t0),
+                    c(t1),
+                )
+                .unwrap(),
                 FaceSurface::Inherit,
                 tol,
             )
@@ -3446,11 +3590,10 @@ mod class_zero_rows {
         let length = (to - from).norm();
         let spec = geom_brep::EdgeCurveSpec {
             description: geom_brep::EdgeDescriptionSpec::chart(surface),
-            carrier: geom::Curve3::Line(geom::Line {
+            carrier: geom_brep::StatedCurve::new(geom::Curve3::Line(geom::Line {
                 origin: from + Vec3::new(c(c0 * off), c(s0 * off), c(0.0)),
                 dir: geom_core::UnitVec3::checked(dir),
-            })
-            .into(),
+            })),
             param_start: c(0.0),
             param_end: length,
         };
@@ -3518,11 +3661,10 @@ mod class_zero_rows {
         };
         let spec = geom_brep::EdgeCurveSpec {
             description: geom_brep::EdgeDescriptionSpec::chart(surface),
-            carrier: geom::Curve3::Line(geom::Line {
+            carrier: geom_brep::StatedCurve::new(geom::Curve3::Line(geom::Line {
                 origin,
                 dir: geom_core::UnitVec3::chord(toward - origin).0,
-            })
-            .into(),
+            })),
             param_start: c(0.0),
             param_end: length,
         };
@@ -3633,7 +3775,7 @@ mod class_zero_rows {
             let (param_start, param_end) = certified.params();
             let spec = geom_brep::EdgeCurveSpec {
                 description: geom_brep::EdgeDescriptionSpec::chart(surface),
-                carrier: certified.carrier().clone().into(),
+                carrier: geom_brep::StatedCurve::new(certified.carrier().clone()),
                 param_start,
                 param_end,
             };
@@ -3916,10 +4058,20 @@ mod pair_carrier {
                 geom_core::Size::fixture(c(r1)),
                 Vec3::unit_x(),
             );
-            geom_brep::EdgeCurveSpec::arc_of_circle(k, c(0.0), c(core::f64::consts::PI)).unwrap()
+            geom_brep::EdgeCurveSpec::arc_of_circle(
+                geom_brep::StatedCurve::new(k),
+                c(0.0),
+                c(core::f64::consts::PI),
+            )
+            .unwrap()
         } else {
             let (k, u0, u1) = circle(turn);
-            geom_brep::EdgeCurveSpec::arc_of_circle(k, c(u1), c(u0 + TAU)).unwrap()
+            geom_brep::EdgeCurveSpec::arc_of_circle(
+                geom_brep::StatedCurve::new(k),
+                c(u1),
+                c(u0 + TAU),
+            )
+            .unwrap()
         };
         let mut body = Body::<T>::new();
         let seed = body.mvfs(p3(east), geom_brep::FaceSense::ALONG).unwrap();
@@ -3947,7 +4099,12 @@ mod pair_carrier {
                     he1: half.he_minus,
                     he2: half.he_plus,
                 },
-                geom_brep::EdgeCurveSpec::arc_of_circle(lower, c(t0), c(t1)).unwrap(),
+                geom_brep::EdgeCurveSpec::arc_of_circle(
+                    geom_brep::StatedCurve::new(lower),
+                    c(t0),
+                    c(t1),
+                )
+                .unwrap(),
                 FaceSurface::New {
                     surface: unit_sphere(),
                     sense: geom_brep::FaceSense::ALONG,
@@ -4253,7 +4410,7 @@ mod pair_carrier {
                 pair,
                 declared: None,
             },
-            carrier: ellipse.into(),
+            carrier: geom_brep::StatedCurve::new(ellipse),
             param_start: t0,
             param_end: t1,
         };
@@ -4993,7 +5150,7 @@ mod far {
                         carrier.eval(geom::mid_param(*t0, *t1)),
                     ),
                 },
-                carrier: carrier.clone().into(),
+                carrier: geom_brep::StatedCurve::new(carrier.clone()),
                 param_start: *t0,
                 param_end: *t1,
             };

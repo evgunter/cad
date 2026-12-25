@@ -1034,7 +1034,7 @@ macro_rules! certify_on_the_unit_sphere {
         EdgeCurve::certify(
             EdgeCurveSpec {
                 description: EdgeDescriptionSpec::chart(key),
-                carrier: carrier.clone().into(),
+                carrier: crate::StatedCurve::new(carrier.clone()),
                 param_start: t0,
                 param_end: t1,
             },

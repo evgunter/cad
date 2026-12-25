@@ -239,7 +239,12 @@ fn circle_arc<T: Scalar>(
         geom_core::Size::fixture(T::from_f64(radius)),
         vc(u_ref),
     );
-    EdgeCurveSpec::arc_of_circle(carrier, T::from_f64(t0), T::from_f64(t1)).expect("an arc")
+    EdgeCurveSpec::arc_of_circle(
+        geom_brep::StatedCurve::new(carrier),
+        T::from_f64(t0),
+        T::from_f64(t1),
+    )
+    .expect("an arc")
 }
 
 /// The face of `body` on the surface `kind` picks, and its frame turned

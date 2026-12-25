@@ -162,7 +162,7 @@ fn spline_of(own: geom_brep::EdgeCurveSpec<f64>, skew: f64) -> geom_brep::EdgeCu
     };
     geom_brep::EdgeCurveSpec {
         description,
-        carrier: carrier.into(),
+        carrier: geom_brep::StatedCurve::new(carrier),
         ..own
     }
 }

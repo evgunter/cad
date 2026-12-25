@@ -1983,7 +1983,9 @@ Flagged, NOT fixed here (dispositions):
   `gone`, a piece of the curve that `kept` states
   (`geom_brep::StatedCurve`), ends past `kept`'s parameter `tw` at the
   vertex, away from `kept` (`gx − tw`, or `tw − gx` backward, `gx` named
-  as `kept` reads the curve). Positive takes
+  as `kept` reads the curve; on a spline, once the arc between the two
+  names of the vertex is decided within the band, `EdgeJoinRead::OnePlace`,
+  on the record). Positive takes
   `gx` as the joined edge's far parameter; otherwise the far end is read
   off the carrier (`walk`: the foot of each of `gone`'s stations in turn,
   the far point's last). `carried_by_bits` asks the same under this row of

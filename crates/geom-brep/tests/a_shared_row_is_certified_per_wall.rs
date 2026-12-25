@@ -156,7 +156,7 @@ impl Pair {
                 pair: self.pair(),
                 selector,
             },
-            carrier: carrier.clone().into(),
+            carrier: geom_brep::StatedCurve::new(carrier.clone()),
             param_start: t0,
             param_end: t1,
         };
@@ -222,7 +222,7 @@ impl Pair {
     ) -> IntersectionDraft<f64> {
         let spec = EdgeCurveSpec {
             description,
-            carrier: carrier.clone().into(),
+            carrier: geom_brep::StatedCurve::new(carrier.clone()),
             param_start: t0,
             param_end: t1,
         };

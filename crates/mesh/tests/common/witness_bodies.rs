@@ -15,7 +15,8 @@ use topo::{Body, FaceKey};
 /// The arc of `circle` from parameter `t0` to `t1`, as the scaffolding
 /// spec the Euler doors certify against the arc's own endpoints.
 fn arc(circle: Curve3<f64>, t0: f64, t1: f64) -> EdgeCurveSpec<f64> {
-    EdgeCurveSpec::arc_of_circle(circle, t0, t1).expect("a circle carrier has an arc spec")
+    EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(circle), t0, t1)
+        .expect("a circle carrier has an arc spec")
 }
 
 /// `body` with its chart images minted and certified

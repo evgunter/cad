@@ -7813,7 +7813,9 @@ mod track_cover {
         let c = circle();
         let mut body = Body::<f64>::new();
         let born = body.mvfs(c.eval(t0), geom_brep::FaceSense::ALONG).unwrap();
-        let spec = geom_brep::EdgeCurveSpec::arc_of_circle(c.clone(), t0, t1).unwrap();
+        let spec =
+            geom_brep::EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(c.clone()), t0, t1)
+                .unwrap();
         let e = if (t1 - t0 - TAU).abs() < 1e-12 {
             let made = body
                 .mef(
@@ -8747,7 +8749,9 @@ mod rim_holding_rows {
     fn arc_on(c: &geom::Curve3<f64>, t0: f64, t1: f64) -> (Body<f64>, EdgeKey) {
         let mut body = Body::<f64>::new();
         let born = body.mvfs(c.eval(t0), geom_brep::FaceSense::ALONG).unwrap();
-        let spec = geom_brep::EdgeCurveSpec::arc_of_circle(c.clone(), t0, t1).unwrap();
+        let spec =
+            geom_brep::EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(c.clone()), t0, t1)
+                .unwrap();
         let e = body
             .mev(
                 topo::construction::MevSite::Lone {
