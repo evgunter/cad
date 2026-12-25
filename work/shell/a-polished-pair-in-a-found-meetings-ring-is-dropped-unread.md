@@ -63,7 +63,7 @@ proved past the band (`walk::stops`), which can be longer than the old
 floor, and the bound on a step goes by the pieces' slack. That PR's lane
 ran 32,500 random pairs on the merged walk (near-tangent, uneven tangent,
 crossing and mixed) against a dense search: no meeting lost and none
-invented. So no pose shows it yet. The last sentence of `stops`' doc, that a
+invented. The fold above shows it, on main as well. The last sentence of `stops`' doc, that a
 piece stopped too early "cannot make a wrong one", is false here; PR 10418
 corrects it.
 

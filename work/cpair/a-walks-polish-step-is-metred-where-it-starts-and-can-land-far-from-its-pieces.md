@@ -18,7 +18,7 @@ whose speed grows along the step goes further than that says, and four steps add
 On 2,000 drawn pairs of a line and a creased spline (family 2 of `second_draws.rs` on `review/walk-answers-second`,
 draws 100,000 to 102,000, 1e-9, both orders), 45,039 of 1,522,756 stops ended more than sixteen of their own sizes
 away. Draw 101530 has pieces about a micrometre long whose pair lands 3.9 mm off, and draw 101911 has one 14 cm off.
-Nearly all of the pairs with such a stop refuse.
+Of the 522 readings with a stop more than 0.1 mm off, 476 refuse and 46 answer.
 
 **Nothing is lost by it.** Where a pair ends is read, and one that left its pieces does not stand for them (`strayed`):
 they are cut finer. What it costs is the work, and an answer wherever a step that stayed would have found the pair.
