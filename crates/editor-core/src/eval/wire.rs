@@ -5414,11 +5414,12 @@ fn judged_at(
 /// **A fold step's row in member space** (DM4, "A row names member
 /// cells"): each cell, named in the node's own space `own_read` by its
 /// collapsed fold name, is the member cells it is made of
-/// ([`names::member_cells`]). A point decided on a cell keeps
-/// [`topo::Relation::OnCarrier`] where the point is one member vertex
-/// and the cell one member cell, in the order the step read them; every
-/// other point decided on a cell is the [`topo::Relation::Meet`] of the
-/// member cells, sorted. `step` is the place of the member the step
+/// ([`names::member_cells`]). A vertex or an edge decided on a cell keeps
+/// its relation where it is one member's own and the cell one member
+/// cell, in the order the step read them; every other one is the
+/// [`topo::Relation::Meet`] of the member cells, sorted. So is an edge
+/// that lies in a face made of several, as a tool's does in a wall whose
+/// halves an earlier cut left one face. `step` is the place of the member the step
 /// folds in.
 ///
 /// # Errors
@@ -5430,8 +5431,8 @@ fn judged_at(
 /// For a row whose cells are not named in the node's own space, the
 /// only space a fold step's rows are named in; for a row other than a
 /// `Meet` that is not two cells, as only a `Meet` holds more
-/// (`topo::Coincidence::more`); or for a decision other than a
-/// point's on a cell whose cells are not one member cell each: a fold
+/// (`topo::Coincidence::more`); or for a decision between two faces
+/// that are not one member cell each: a fold
 /// step runs with the pairwise verdicts given (`topo::nary_boolean`),
 /// so a carrier pair's row is the judgement's and no step returns one.
 fn in_member_space(
@@ -5459,7 +5460,10 @@ fn in_member_space(
         _ => None,
     };
     let origin = crate::coincide::RowOrigin::Fold { step };
-    let point = |cell: &NamedCell| matches!(cell, NamedCell::Entity { name, .. } if name.kind == names::EntityKind::Vertex);
+    let small = |cell: &NamedCell| match cell {
+        NamedCell::Entity { name, .. } => Some(name.kind).filter(|&k| k != names::EntityKind::Face),
+        _ => None,
+    };
     let two = |a: Vec<_>, b: Vec<_>, relation| match (single(&a), single(&b)) {
         (Some(a), Some(b)) => Ok(crate::coincide::NamedCoincidence {
             cells: vec![entity(a), entity(b)],
@@ -5494,33 +5498,29 @@ fn in_member_space(
             row.cells.len()
         )
     };
-    match row.relation {
-        // A point the step decided on a cell: one member vertex on one
-        // member cell as read, else the meeting of every member cell
-        // both are made of.
-        topo::Relation::OnCarrier if point(&row.cells[0]) => match (single(&p), single(&x)) {
-            (Some(v), Some(_)) if v.1.kind == names::EntityKind::Vertex => {
-                two(p, x, topo::Relation::OnCarrier)
-            }
-            _ => meet(vec![p, x]),
-        },
-        // A join of two lines, neither within the other and one of them
-        // made of several: every member cell that lies along the joined
-        // edge.
-        topo::Relation::SameOriented
-            if row.site == topo::DecisionSite::CarrierJoin
-                && (single(&p).is_none() || single(&x).is_none()) =>
-        {
+    // A vertex or an edge that the step decided on a cell, the first read: as
+    // read where it is one member's own and the cell is one member cell. Where
+    // it was minted, or either is made of several, it is the meeting of every
+    // member cell that both are made of.
+    let on = match (small(&row.cells[0]), small(&row.cells[1])) {
+        (Some(kind), _) => Some((kind, &p, &x)),
+        (None, Some(kind)) => Some((kind, &x, &p)),
+        (None, None) => None,
+    };
+    if let Some((kind, own, cell)) = on {
+        let own = single(own).is_some_and(|(_, name)| name.kind == kind);
+        return if own && single(cell).is_some() {
+            two(p, x, row.relation)
+        } else {
             meet(vec![p, x])
-        }
-        // Any other `OnCarrier` is a carrier pair's (a sphere's centre
-        // on a cylinder's axis, `CoaxialSphere`), which a fold step does
-        // not decide: it runs with the pairwise judgement's verdicts
-        // given (`topo::nary_boolean`), and a carrier pair's row is
-        // the judgement's. So no cell of one is widened, and a step
-        // that returns one made of several cells is a kernel bug.
-        _ => two(p, x, row.relation),
+        };
     }
+    // Two faces are a carrier pair, which a fold step does not decide: it
+    // runs with the pairwise judgement's verdicts given
+    // (`topo::nary_boolean`), and the row is the judgement's. So no cell of
+    // one is widened, and a step that returns one made of several cells is a
+    // kernel bug.
+    two(p, x, row.relation)
 }
 
 /// **The union's and the intersect's lowering** (DM4): the kernel's
@@ -7595,6 +7595,41 @@ mod union_row_tests {
             (r.relation, r.cells),
             (topo::Relation::OnCarrier, vec![cell(4, v), cell(1, e)]),
             "a member vertex on a member edge is the two-cell row, as read"
+        );
+        // An edge that lies in a face made of two members' is the meeting of
+        // the three, and in one member's face the row as read.
+        let lies = |face| NamedCoincidence {
+            site: topo::DecisionSite::LineOnCurvedFace,
+            ..row(in_own(from(union, 3, c.clone())), in_own(face))
+        };
+        let [near, far] = [CapEnd::Start, CapEnd::End].map(|end| member(1, EntityKind::Face, end));
+        let halves = [&near, &far].map(|half| from(union, 1, half.clone()));
+        let wall = name(
+            EntityKind::Face,
+            union,
+            vec![RoleSeg::Merged(halves.to_vec())],
+        );
+        let r = in_member_space(lies(wall), own, 3).unwrap();
+        assert_eq!(
+            (r.relation, r.cells),
+            (
+                topo::Relation::Meet,
+                sorted(vec![
+                    cell(1, near.clone()),
+                    cell(1, far),
+                    cell(3, c.clone())
+                ])
+            ),
+            "an edge in a wall whose two halves are one face"
+        );
+        let r = in_member_space(lies(from(union, 1, near.clone())), own, 3).unwrap();
+        assert_eq!(
+            (r.relation, r.cells),
+            (
+                topo::Relation::OnCarrier,
+                vec![cell(3, c.clone()), cell(1, near)]
+            ),
+            "an edge in one member's face"
         );
         // A point decided on the very cell it is states nothing.
         let on_itself = NamedCoincidence {

@@ -100,6 +100,8 @@ enum Mem {
     Prism(Vec<Vec<(f64, f64)>>, f64, f64),
     /// A profile in the xz plane at y = y1, extruded toward −y by dy.
     Side(Vec<(f64, f64)>, f64, f64),
+    /// A rod about the z axis, up from z = 0: its radius and its height.
+    Rod(f64, f64),
 }
 
 /// `m`, drawn in its own coordinates, and placed against `root` where it
@@ -117,6 +119,19 @@ fn add(doc: ProfileDoc, root: Option<RecipeNodeId>, m: &Mem) -> (ProfileDoc, Rec
             (
                 extrude(doc, p, *dz),
                 axes_at([0.0, 0.0, *z0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
+            )
+        }
+        Mem::Rod(r, dz) => {
+            let square = vec![(0.0, 0.0), (1.0, 0.0), (1.0, 1.0)];
+            let mut profile = crate::fixture::desc(vec![square]);
+            profile.loops = vec![LoopProgram::Circle {
+                centre: [len(0.0), len(0.0)],
+                radius: len(*r),
+            }];
+            let (doc, p) = insert(doc, Node::Profile(profile));
+            (
+                extrude(doc, p, *dz),
+                axes_at([0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
             )
         }
         Mem::Side(pts, y1, dy) => {
@@ -3502,6 +3517,55 @@ fn a_resting_tools_lost_bottom_is_cited_across_the_rim() {
             ],
         )],
     );
+}
+
+/// **A rod's wall that two tools part along a ruling each is named, in either
+/// order.** `a` and `b` reach the wall from inside, at `(0, 3)` and `(0, -3)`,
+/// along a line and no more. The first cut leaves the wall's two halves one
+/// face, so the second reads its tool's edge in a face made of two of the
+/// rod's: a meeting of the three member cells.
+#[test]
+fn a_rods_wall_parted_along_two_rulings_is_named_in_either_order() {
+    let wedge = |tip: f64| {
+        let at = vec![(0.0, 3.0 * tip), (-tip, tip), (tip, tip)];
+        Mem::Prism(vec![at], -1.0, 6.0)
+    };
+    let at = labelled(
+        "a_rod_parted_along_two_rulings",
+        vec![
+            ("p", Mem::Rod(3.0, 4.0)),
+            ("a", wedge(1.0)),
+            ("b", wedge(-1.0)),
+        ],
+    );
+    let slants = w(&["a:slant", "b:slant"]);
+    assert_right(
+        "two rulings",
+        &cut_by_order(&at),
+        &[("p:curved+p:curved", vec![slants; 2])],
+    );
+    let (doc, ids, _) = at;
+    for tools in [[1, 2], [2, 1]] {
+        let tool = tools.map(|i| ids[i].into()).to_vec();
+        let (doc, node) = insert(
+            doc.clone(),
+            Node::Subtract {
+                from: ids[0].into(),
+                tool: editor_core::Bodies::spelled(tool),
+            },
+        );
+        let ev = run(&doc);
+        let rows = ev.stand(node).ok().unwrap().coincidences().to_vec();
+        let meets = rows.iter().filter(|row| {
+            row.site == topo::DecisionSite::LineOnCurvedFace && row.relation == topo::Relation::Meet
+        });
+        let cells: Vec<usize> = meets.map(|row| row.cells.len()).collect();
+        assert_eq!(
+            cells,
+            [3],
+            "{tools:?}: the edge and the wall's two halves: {rows:?}"
+        );
+    }
 }
 
 /// **A wall two grooves meet in is cited on both sides of the second.** `a`
