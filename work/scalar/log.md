@@ -3111,3 +3111,11 @@ PR 10877's slow rows are at 818 of 820, with main's own red alone. Its lane time
 The row `a-body-stands-whose-edge-check-4-ran-out-of-work-on` gets its first input that more work answers: a flat floor of degree 19 in 22 spans beside a cylinder. It stays P2, since it takes degree 19 and no whole body was built. Fix list `briefs/fix-geom-breps-bounds-say-what-they-are.md`.
 
 PR 10920's `editor-core` fast set is green at its reviewed head, 3,648 of 3,648. It waits for PR 10933.
+
+## 2026-12-25 04:03Z: PR 10940's review is in, approve with fixes
+
+The lowest point on a link. At `f64` and `Dual<f64>` it holds to the bit over 2,040 segments beside the base, and beside an independent oracle. At `Dual<Interval>` a plateau's tangent lost its hull: it is formed from the first of the candidates tied in value, where the base's `T::min` hulled them all, so a block's corner reads `[1, 1]` for `[-1, 1]`. DESIGN `[scalars]` asks for the whole subdifferential. To be mended before the merge, and I asked for one fold over the candidates in place of three. Fix list `briefs/fix-the-lowest-point-on-a-link.md`.
+
+Found beside it, on main as well: a gap's sensitivity at contact can have the wrong sign (a block and a ridge in its face, both turned by 1/9). ATREST's row `an-f64-dual-tangent-carries-left-and-right-slopes` names the sites, and gets a note.
+
+Nothing of ours is reviewed in this container now: PRs 10970 and 10972 have sessions of their own.
