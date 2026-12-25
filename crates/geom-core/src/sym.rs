@@ -211,15 +211,18 @@
 //!
 //! # The form-level algebra (M10-10)
 //!
-//! **Rule D — trig of `atan` and `asin`, exact** ([`SymRules::trig_of_atan`],
+//! **Rule D — trig of `atan`, `asin` and `atan2`, exact** ([`SymRules::trig_of_atan`],
 //! `trig`): in the early walk a `sin`/`cos` node whose argument form is
 //! `q · atan(X)`, `q = k/2ᵐ`, rewrites to its closed form in `X` and the
 //! atom `sqrt(1 + X²)` — `cos φ = 1/S`, `sin φ = X/S`, halves on the
 //! positive branch (a theorem of `atan`'s RANGE: `φ/2ʲ ∈ (−π/4, π/4)`
 //! has a positive cosine, so `cos(θ/2) = +sqrt((1 + cos θ)/2)` and
 //! `sin(θ/2) = sin θ/(2·cos(θ/2))`, no sign read), multiples by angle
-//! addition, and the same of `q · asin(X)` over `sqrt(1 − X²)`, which
-//! is also taken out of a sum; and, under the same dial (amendment A1), `atan2(Z, N)` of
+//! addition; the same of `q · asin(X)` over `sqrt(1 − X²)`, and of an
+//! integer multiple of `atan2(Y, X)` over `sqrt(X² + Y²)` where that is
+//! positive by its form ([`Real::direction_angle`] writes one that is),
+//! each of the two also as a term of a sum; and, under the same dial
+//! (amendment A1), `atan2(Z, N)` of
 //! the zero form over a form non-negative BY SYNTAX (`sqrt`/`abs`
 //! atoms, even powers, positive coefficients, perfect squares, and
 //! their products, quotients and sums — `manifest::nonneg`) is
@@ -1709,12 +1712,14 @@ pub struct SymRules {
     /// content-hash id like every form, and skipped outright on a form
     /// past the size cap.
     pub early_ab: bool,
-    /// **D — trig of `atan` and `asin`, exact**: a `sin`/`cos` node in the early
+    /// **D — trig of `atan`, `asin` and `atan2`, exact**: a `sin`/`cos` node in the early
     /// walk whose argument form is `q · atan(X)`, `q` dyadic, rewrites
     /// to its closed form in `X` and the atom `sqrt(1 + X²)` — integer
     /// multiples by angle addition, halves on the positive branch,
     /// which the RANGE of `atan` fixes ([`trig`] carries the argument).
-    /// `q · asin(X)` likewise, over `sqrt(1 − X²)`, and as a term of a sum.
+    /// `q · asin(X)` likewise, over `sqrt(1 − X²)`, and an integer multiple
+    /// of a direction's angle whose length is positive by its form, each
+    /// also as a term of a sum.
     /// Unconditional: no value is read, and a zero reached through it
     /// is a theorem. Nothing folds at any other argument shape. Needs
     /// `early`; the `sqrt` atoms it mints are rule A's shape, so it
@@ -8464,6 +8469,8 @@ mod tests {
         Exchanged,
         /// The sine as the root of its square.
         Unsigned,
+        /// One multiple too few.
+        Fewer,
     }
 
     /// The angle of `t` and its `(sin, cos)` by hand, over the parameters
@@ -8523,7 +8530,7 @@ mod tests {
             };
         }
         let (mut sk, mut ck) = (T::zero(), one);
-        for _ in 0..t.k.unsigned_abs() {
+        for _ in u32::from(broken == Broken::Fewer)..t.k.unsigned_abs() {
             (sk, ck) = (sk * c + ck * s, ck * c - sk * s);
         }
         if t.k < 0 && broken != Broken::Even {
@@ -8569,6 +8576,7 @@ mod tests {
             Broken::Even,
             Broken::Exchanged,
             Broken::Unsigned,
+            Broken::Fewer,
         ];
         let (mut proven, mut kept) = ([0usize; 6], 0usize);
         for _ in 0..test_utils::fuzz::scaled(600) {
@@ -8591,12 +8599,18 @@ mod tests {
                 drawn_gap(&terms, eighths, v, how)
                     .map(|gap| gap.expression().and_then(|e| e.proves_zero()).is_some())
             });
+            if let (Broken::Nothing, &[t]) = (how, terms.as_slice()) {
+                proven[t.of] += usize::from(claims == [true; 2]);
+                // A whole multiple meets the closed form, but for an even one
+                // of a root's arcsine, whose sine is one root and not two.
+                assert!(
+                    claims == [true; 2] || t.of > 3 || t.m > 0 || (t.of == 2 && t.k % 2 == 0),
+                    "{claims:?} of {t:?} + {eighths}·π/4"
+                );
+            }
             if claims == [false; 2] {
                 kept += 1;
                 continue;
-            }
-            if let (Broken::Nothing, [t]) = (how, terms.as_slice()) {
-                proven[t.of] += 1;
             }
             for at in 0..60 {
                 let mut draw = |i: usize| {

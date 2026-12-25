@@ -1,8 +1,9 @@
-//! **Rule D — trig of `atan` and of `asin`, exact** behind
+//! **Rule D — trig of `atan`, `asin` and `atan2`, exact** behind
 //! [`SymRules::trig_of_atan`](super::SymRules::trig_of_atan): a `sin`
 //! or `cos` node whose argument form is `q · atan(X)` or `q · asin(X)`,
-//! with `q` a dyadic rational, rewrites to its CLOSED FORM in `X` and
-//! the atom `sqrt(1 + X²)` or `sqrt(1 − X²)`. Nothing here reads a
+//! with `q` a dyadic rational, or `k · atan2(Y, X)`, with `k` an integer,
+//! rewrites to its CLOSED FORM in the operands and the atom
+//! `sqrt(1 + X²)`, `sqrt(1 − X²)` or `sqrt(X² + Y²)`. Nothing here reads a
 //! value: every identity below is a theorem about the reals, and the
 //! fold is an equality of forms.
 //!
