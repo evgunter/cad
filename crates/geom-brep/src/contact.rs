@@ -1869,12 +1869,12 @@ fn unread_throughout<T: Decide>(
             && !geom_core::ladder::in_band(cause)
     };
     let n = p.sine.degree();
-    geom_core::k_stats::detached(|| {
+    geom_core::k_stats::held(|| {
         [End::Start, End::Finish].into_iter().all(|end| {
             open(Node::End(end)).is_some_and(|t| t.iter().any(|t| t.as_ref().is_err_and(straddles)))
         }) && (1..n).all(|i| open(Node::Inside(i, n)).is_some())
     })
-    .0
+    .dropped("F78")
 }
 
 /// **The crossing of every one of `pieces` as one decision**: each
@@ -2069,11 +2069,12 @@ pub(crate) fn decide_cover<T: Decide>(
         spent += round.len();
         let mut open = Vec::new();
         for piece in round {
-            let (mut got, _) = geom_core::k_stats::detached(|| classify(&piece, arms, faces, band));
+            let mut got =
+                geom_core::k_stats::held(|| classify(&piece, arms, faces, band)).dropped("F78");
             if matches!(got, PieceRead::Undecided(_)) {
                 let closing = ends(&piece).into_iter().flatten().find_map(|end| {
-                    geom_core::k_stats::detached(|| end_read(&piece, end, arms, faces, band))
-                        .0
+                    geom_core::k_stats::held(|| end_read(&piece, end, arms, faces, band))
+                        .dropped("F78")
                         .map(|read| PieceRead::Closing(end, read))
                 });
                 got = closing.unwrap_or(got);
@@ -2115,7 +2116,7 @@ pub(crate) fn decide_cover<T: Decide>(
             let norms = norm_bounds(p).ok()?;
             factors(p, arms, faces).iter().position(|f| {
                 matches!(
-                    geom_core::k_stats::detached(|| factor_touch(f, norms, band)).0,
+                    geom_core::k_stats::held(|| factor_touch(f, norms, band)).dropped("F78"),
                     Ok(Magnitude::Zero)
                 )
             })

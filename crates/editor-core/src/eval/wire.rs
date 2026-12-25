@@ -2172,7 +2172,7 @@ pub(crate) fn prepare_profile(
             // is read for its picture only.
             let one = match wrong {
                 None => one(),
-                Some(_) => geom_core::k_stats::detached(one).0,
+                Some(_) => geom_core::k_stats::held(one).dropped("F83"),
             };
             if let Err(short) = &one {
                 let first = if short.is_unfinished() {
@@ -2289,7 +2289,7 @@ impl StepsRefused {
         loops: Vec<crate::program::LoopResolved>,
         tol: Tol,
     ) -> Self {
-        let (loops, _aside) = geom_core::k_stats::detached(|| {
+        let loops = geom_core::k_stats::held(|| {
             (loops.into_iter())
                 .map(|steps| match steps {
                     Ok(steps) => super::WrittenLoop::of(read_loop(&steps, tol), &steps),
@@ -2304,7 +2304,8 @@ impl StepsRefused {
                     },
                 })
                 .collect()
-        });
+        })
+        .dropped("F83");
         Self {
             kind,
             stop: None,
@@ -2351,13 +2352,14 @@ impl StepsRefused {
                 .map(|(at, _)| WrittenPlace::Stop(at))
                 .collect(),
         };
-        let (frame, _aside) = geom_core::k_stats::detached(|| match on {
+        let frame = geom_core::k_stats::held(|| match on {
             None => Some(None),
             Some(on) => {
                 let carried = on.carrying(Ok(written_reach(&loops)), tol).ok()?;
                 Some(Some(at_f64(carried.map())?))
             }
-        });
+        })
+        .dropped("F83");
         let written = frame.map(|frame| super::WrittenLoops {
             frame,
             loops,

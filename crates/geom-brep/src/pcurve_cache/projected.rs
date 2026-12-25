@@ -2310,13 +2310,13 @@ fn piece_sector<T: Decide>(
 fn choose_quarters<T: Decide>(image: &mut ProjectedImage<T>, k: usize, t0: T, t1: T, band: Band) {
     let reading = image.positivity();
     let read = move |x: T| {
-        geom_core::k_stats::detached(|| reading.positive(ProjectedRead::Sector, x, band))
-            .0
+        geom_core::k_stats::held(|| reading.positive(ProjectedRead::Sector, x, band))
+            .dropped("F79")
             .unwrap_or(false)
     };
     let clear = |x: T| {
-        geom_core::k_stats::detached(|| positive_as(ProjectedRead::Sector, Margin::of(x), band))
-            .0
+        geom_core::k_stats::held(|| positive_as(ProjectedRead::Sector, Margin::of(x), band))
+            .dropped("F79")
             .unwrap_or(false)
     };
     for m in 0..4 {
@@ -2781,8 +2781,8 @@ fn outside<T: Decide>((a, b): (T, T), edge: Option<(T, T)>, band: Band) -> bool 
         return false;
     };
     let clear = |x: T| {
-        geom_core::k_stats::detached(|| positive_as(ProjectedRead::Outside, Margin::of(x), band))
-            .0
+        geom_core::k_stats::held(|| positive_as(ProjectedRead::Outside, Margin::of(x), band))
+            .dropped("F79")
             .unwrap_or(false)
     };
     clear(t0 - b) || clear(a - t1)
@@ -4573,10 +4573,10 @@ fn met_floors<T: Decide>(
         floors = Some(match floors {
             None => (rho, b.z, k),
             Some((r, (lo, hi), at)) => {
-                let lower = geom_core::k_stats::detached(|| {
+                let lower = geom_core::k_stats::held(|| {
                     positive_as(ProjectedRead::FloorPick, Margin::of(r - rho), band)
                 })
-                .0
+                .dropped("F79")
                 .unwrap_or(false);
                 (
                     r.min(rho),
@@ -4676,7 +4676,7 @@ fn line_off_cone_sup<T: Decide>(
     // reads as spread (a halving only tightens the conversion).
     let spread = |(rho, axial): (T, T), ceiling: T| {
         let floor = rho * cos + axial * sin;
-        geom_core::k_stats::detached(|| {
+        geom_core::k_stats::held(|| {
             Ok::<bool, Indeterminate>(
                 !positive_as(ProjectedRead::LeverCeiling, Margin::of(ceiling), band)
                     .map_err(Escalation::erased)?
@@ -4688,7 +4688,7 @@ fn line_off_cone_sup<T: Decide>(
                     .map_err(Escalation::erased)?,
             )
         })
-        .0
+        .dropped("F79")
         .unwrap_or(true)
     };
     let cuts = u32::try_from(INCIDENCE_CUTS).unwrap_or(u32::MAX);
