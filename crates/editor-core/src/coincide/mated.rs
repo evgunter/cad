@@ -3,6 +3,12 @@
 //! of a mated flag, at one angle to it by construction, is one
 //! construction read over both").
 //!
+//! That wall is one case. What is proven of two planes about a flag is that
+//! both run along its line, lean one way from its face, and stand one
+//! distance off the line, which is nothing for a wall through the edge: the
+//! backs of two like blocks are one too. About a pivot, two planes across
+//! the axis at one height off the point, and two cylinders about the axis.
+//!
 //! The first rung says that two poses are one ([`mod@super::stated`]): a flag
 //! read in one copy and a flag read in another. What each part builds
 //! about its own pose, that rung does not say, since only the operations

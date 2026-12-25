@@ -50,13 +50,13 @@
 //! What a pose determines is stated with it: the plane of a flag, the axis
 //! and the point of a pivot. What each part builds about its own flag or
 //! pivot is the part's operations' to say, so the replay reads it there
-//! ([`mated`]): two walls through the edge of one mated flag, or a rim's
-//! face and the wall about a pivot's axis, each in the coordinates of its
-//! own part's pose, no placement read.
-//! Only a bundle the doors admit states anything
-//! ([`crate::mate::solve::admits`]). A standoff equates no face's plane with another's, and a
-//! copy another bundle moves holds the face where the mate does not
-//! read it, so neither is stated here. An unproven row between two
+//! ([`mated`]): two planes that run along one mated flag's line, at one lean
+//! and one distance off it, or a rim's face and the wall about a pivot's
+//! axis, each in the coordinates of its own part's pose. Only a bundle the
+//! doors admit states anything ([`crate::mate::solve::admits`]). A standoff
+//! equates no face's plane with another's, and a copy another bundle moves
+//! holds the face where the mate does not read it, so neither is stated
+//! here. An unproven row between two
 //! cells with an axis names the first of one axis, one radius and one
 //! sense the door did not establish ([`Axes`]).
 //!

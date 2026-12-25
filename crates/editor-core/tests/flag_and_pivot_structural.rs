@@ -703,7 +703,7 @@ fn a_pivot_mate_states_its_seat_and_nothing_of_the_spin() {
     let (short, _) = pinned(doc.clone(), pin, [2.0, 1.5, 1.0]);
     assert_eq!(at_rest(&short), [FLUSH], "a pin's end in a hole's mouth");
     let (doc, long) = crate::flag_and_pivot_mates::rod(doc, 0.5, 1.0);
-    let (doc, copy) = pinned(doc, long, [2.0, 1.5, 0.0]);
+    let (doc, copy) = pinned(doc, long, [2.0, 1.5, 1.0]);
     let mut ends = level(&doc, [stood, copy]);
     ends.sort_unstable();
     assert_eq!(ends, [false, true], "a pin as long as the hole is deep");
