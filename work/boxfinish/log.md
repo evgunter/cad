@@ -6702,3 +6702,31 @@ differ in whose finality speaks. That is the lane's next PR.
   band at every member of a turned frame, so ask over the answer first, and pick only where they differ.
 - **A pick asks for no proof**, first timing: the half ball's leaf, with its ray's walk, 268 s to 114 s, and
   it certifies. About 100 s are left that no pick explains; main of 12-24 took 15 s.
+
+### 2026-12-25 08:51Z — the deletion read; two faults of the box that it shows; a meeting's point
+
+- **The switch's deletion** (`04fa63bccd8`): its kernel and evaluator read whole, and right. It waits on two
+  findings, each green on main and red on it. (1) At ε 1e-6 a slab that leans by half of ε on a tilted
+  plane is refused by its finish: tier 3 asks how far a vertex stands from its plane, a magnitude, where
+  the signed height is proved zero. That goes to main as its own PR ahead of the deletion, as PR 11023
+  did, once the measurement stands. (2) The tour's chain parts at the nominal, on which way a depth was
+  asked; its cause first. **It merges main at once**, since PR 10874 (UX) landed in the code that it deletes.
+- **F33's tie is built** as one question of two conics, on the record as what was found (a run, places and
+  kinds, or nowhere). Closed boxes of 2,000: 452 to 562 and 482 to 590, and none parts. An open reading on
+  the road is let go only where it is a sufficient test: a member at which it holds says what the box's
+  answer says. **The record holds the meetings, not the road.**
+- **A meeting's point over a box is the curve at one parameter** (found there; P1, its row comes with that
+  PR and is the lane's next unit). A member's own crossing lies outside the enclosure in 626 of 1,110, by up
+  to 1.8e-8 m beside an enclosure 5.6e-10 m wide, on main as well. Who decides at such a point comes first;
+  a leaf that certifies a member built differently would be P0.
+- **PR 10984** (two arcs' run) went back a second time. **Class: `near` names one copy of an angle, and over a
+  wide box a length measured off it can be a run that no member has.** The cure is PR 11017's door, `beside`,
+  so it is stacked on that.
+- **PR 11047** (two faces that stand clear), the review's first word: what the one-sided proof leaves open was
+  dropped, and it may be the only reason to split the leaf. **Class: an open reading of a failed attempt goes
+  on the record ahead of the terminal reading.**
+- **PR 11011**, second fix pass read: right, no `f64` answer moved. It waits on its lane's suites.
+- **PR 11007** (one type for a reach): its lane had only merged main since the review; its fix pass starts now.
+- Main's three wall-seam reds are cured on main (their cause was PR 10892).
+- **PR 10873's own tests ended after I had merged it**, 555 of 555: the merged tree had compiled, which is the
+  bar, but I had said that I would wait.
