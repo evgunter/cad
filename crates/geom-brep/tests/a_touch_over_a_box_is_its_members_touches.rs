@@ -1,7 +1,6 @@
-//! **A section over a box of a parameter answers for every member of it**,
-//! where the ruling sweep chose an angle: a cone and a rod that touch from
-//! outside at a point that moves with the parameter, and a swept pair whose
-//! cells are cut at places.
+//! **A section over a box of a parameter answers for every member of it**
+//! where the ruling sweep found the angle: a cone and a rod that touch from
+//! outside, at a point that moves with the parameter.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -74,7 +73,9 @@ fn touches<T: Decide>(turn: T, past: f64) -> Result<Vec<Point3<T>>, SectionError
 /// and the touch listed over the box holds each member's: the ball's
 /// boundary cuts the arc that the touch moves along, so some members touch
 /// inside it and some past it. Red where the touch is read at the angle the
-/// search picked, which stands past the ball for the whole box.
+/// search picked, which stands past the ball for the whole box, and red
+/// where the ends of the sweep's cells are unknowns, over which no ceiling
+/// is decided and the pair refuses.
 ///
 /// At the widest band the box is as wide as the ball's edge tells, and the
 /// touch at the picked angle is read inside it too, so the first half is
