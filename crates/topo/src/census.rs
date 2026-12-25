@@ -9090,7 +9090,7 @@ enum DoorOne {
     Neither,
     /// Two spline faces not decided one, which says nothing of what they
     /// share ([`crate::boolean::PairVerdict::relation`]).
-    Unparted,
+    Splines,
     /// The door has no reading of the pair, and why.
     Unread(crate::boolean::PairUnread),
 }
@@ -9109,7 +9109,7 @@ fn door_one<T: geom_brep::ScalarLanes>(
             margin: one.margin(),
         },
         Ok(Ok(PairVerdict::Apart(_) | PairVerdict::TwoKinds)) => DoorOne::Neither,
-        Ok(Ok(PairVerdict::NoOneRecord(_) | PairVerdict::NetsUndecided(_))) => DoorOne::Unparted,
+        Ok(Ok(PairVerdict::NoOneRecord(_) | PairVerdict::NetsUndecided(_))) => DoorOne::Splines,
         Ok(Err(err)) => DoorOne::Undecided(err),
         Err(why) => DoorOne::Unread(why),
     }
@@ -9136,9 +9136,7 @@ fn one_side<T: geom_brep::ScalarLanes>(
             margin,
         } => Ok(margin),
         DoorOne::One { aligned: false, .. } | DoorOne::Neither => Err(CandidateRead::Clear),
-        DoorOne::Undecided(_) | DoorOne::Unparted | DoorOne::Unread(_) => {
-            Err(CandidateRead::Unread)
-        }
+        DoorOne::Undecided(_) | DoorOne::Splines | DoorOne::Unread(_) => Err(CandidateRead::Unread),
     }
 }
 
@@ -9265,7 +9263,7 @@ fn planar_face_pairs<T: crate::props::AtRestPolicy>(
                     };
                 }
                 DoorOne::Neither => return CandidateRead::Clear,
-                DoorOne::Unparted | DoorOne::Unread(_) => return CandidateRead::Unread,
+                DoorOne::Splines | DoorOne::Unread(_) => return CandidateRead::Unread,
             };
             let read = |x: &FaceGeo<T>, y: &FaceGeo<T>, premise| {
                 lane.declared_overlap(body, x.key, body, y.key, premise, band)
@@ -9435,8 +9433,8 @@ impl RestAsked<'_> {
 }
 
 /// **Whether two faces of any kind rest on each other over an area**, read
-/// from the faces alone, whatever solids they lie in: `None` only where they
-/// are certified to share none, or face the same way, which is no rest.
+/// from the faces alone, whatever solids they lie in: `None` where a reading
+/// parts them, or where they face the same way, which is no rest.
 ///
 /// - **Two carriers** part the two only where each face's own points leave the
 ///   other's ([`off_surface::carriers_part`]): Door 1's answer of two is not
@@ -9503,7 +9501,7 @@ fn opposed_rest<T: crate::props::AtRestPolicy>(
                 RestUnread::Carriers(why)
             }
         },
-        DoorOne::Unparted => RestUnread::Unparted,
+        DoorOne::Splines => RestUnread::Unparted,
         DoorOne::Unread(why) => RestUnread::Pair(why),
     };
     (!faces_apart((body, fa), (body, fb), &[], sweep_pad(band), band))
@@ -9922,7 +9920,7 @@ fn aligned_area<T: geom_brep::ScalarLanes>(
     shared_interior(body, geo, read, (fa, fb), premise, also, band).map_err(AreaUnread::of)
 }
 
-/// What two opposed planar faces on one carrier share ([`opposed_area`]).
+/// What two opposed faces on one carrier share ([`opposed_area`]).
 enum OpposedArea {
     /// A definitely positive area: a rest.
     Shared,
@@ -9933,9 +9931,9 @@ enum OpposedArea {
     Unread(ChartRegionError),
 }
 
-/// **Whether two planar faces facing opposite ways, on a carrier Door 1 read
-/// as `premise` says, share an area**: [`same_side_overlap`]'s question of an
-/// opposed pair. On a decided carrier [`rests_over_area`] answers, and on one
+/// **Whether two faces of any kind facing opposite ways, on a carrier Door 1
+/// read as `premise` says, share an area**: [`same_side_overlap`]'s question of
+/// an opposed pair. On a decided carrier [`rests_over_area`] answers, and on one
 /// in band the region door on that premise. Where it does not, the faces' own
 /// reading may certify the two apart ([`face_interiors_meet`]); its meeting
 /// is no area, since it holds inside the band too, so it leaves the pair
@@ -9972,11 +9970,12 @@ enum RestReading {
     Witness,
 }
 
-/// **Whether two opposed planar faces on a carrier Door 1 decided rest on
-/// each other over an area** (`CensusRead::RestsOverArea`, Positive where
-/// they do): the one question the face-pair arm records a rest on
-/// ([`opposed_area`]) and the confirm pass reads its record by
-/// ([`confirm_patch`]), so what the one records the other confirms.
+/// **Whether two opposed faces on a carrier Door 1 decided rest on each
+/// other over an area** (`CensusRead::RestsOverArea`, Positive where they
+/// do), flat or curved. Of two planar faces it is the one question the
+/// face-pair arm records a rest on ([`opposed_area`]) and the confirm pass
+/// reads its record by ([`confirm_patch`]), so what the one records the other
+/// confirms.
 ///
 /// The region door in either frame order, and where neither reads the area
 /// (an arc its walk does not read, a bound on its work), a point certified

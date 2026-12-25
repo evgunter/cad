@@ -7676,6 +7676,20 @@ impl BooleanError {
                      {JOINED_REST_RECOURSE}"
                 )
             }
+            // The margin's own recourse, and no other: with one of the two in
+            // band of the other, one piece at a time meets the same margin.
+            Self::JoinedRestUnread {
+                operand,
+                why: RestUnread::Carriers(why),
+                ..
+            } => write!(
+                f,
+                "the operation joins pieces of the {} solid that may rest on each other \
+                 elsewhere over an area, and the Boolean cannot yet hold one solid touching \
+                 itself; whether two of their faces lie on one surface is too close to call: {}",
+                operand_word(*operand),
+                why.reported(),
+            ),
             Self::JoinedRestUnread { operand, why, .. } => write!(
                 f,
                 "the operation joins pieces of the {} solid that may rest on each other \

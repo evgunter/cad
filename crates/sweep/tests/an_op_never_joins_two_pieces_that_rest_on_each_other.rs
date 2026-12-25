@@ -883,40 +883,95 @@ fn cut_out(pieces: [Body<f64>; 2]) -> Result<BooleanResult<f64>, BooleanError> {
 }
 
 /// A round block, `z` 0 to 1, about a hole of radius `r(z)`, and a coin of
-/// radius `q(z)` in it, `h` high about `z = 0.37`, its seam turned off the
-/// block's.
-fn coin_in_hole(r: impl Fn(f64) -> f64, q: impl Fn(f64) -> f64, h: f64) -> [Body<f64>; 2] {
+/// radius `q(z)`, its heights `z`, its seam turned off the block's.
+fn coin_in_hole(
+    r: impl Fn(f64) -> f64,
+    q: impl Fn(f64) -> f64,
+    (lo, hi): (f64, f64),
+) -> [Body<f64>; 2] {
     let block = turned(&[
         (r(0.0), 0.0, 0.0),
         (3.0, 0.0, 0.0),
         (3.0, 1.0, 0.0),
         (r(1.0), 1.0, 0.0),
     ]);
-    let (lo, hi) = (0.37 - h / 2.0, 0.37 + h / 2.0);
     let coin = turned(&[
         (0.0, lo, 0.0),
         (q(lo), lo, 0.0),
         (q(hi), hi, 0.0),
         (0.0, hi, 0.0),
     ]);
-    [block, about(&coin, Vec3::new(0.0, 0.0, 1.0), 0.4)]
+    [block, about(&coin, Vec3::new(0.0, 0.0, 1.0), 0.0, 0.4)]
 }
 
-/// `body` turned by `turn` about the axis `axis` through `z = 0.37`.
-fn about(body: &Body<f64>, axis: Vec3<f64>, turn: f64) -> Body<f64> {
-    let by = Affine3::rotation_about_axis(Point3::new(0.0, 0.0, 0.37), axis, turn);
+/// `body` turned by `turn` about the axis `axis` through `z` on the z axis.
+fn about(body: &Body<f64>, axis: Vec3<f64>, z: f64, turn: f64) -> Body<f64> {
+    let by = Affine3::rotation_about_axis(Point3::new(0.0, 0.0, z), axis, turn);
     topo::transform_rigid(body, &rigid(&by, tol())).unwrap()
 }
 
+/// The height the coins stand about.
+const MID: f64 = 0.37;
+
+/// The heights `h` about [`MID`].
+fn high(h: f64) -> (f64, f64) {
+    (MID - h / 2.0, MID + h / 2.0)
+}
+
+/// Pairs of a hole and what fills it, on two carriers by Door 1's reading,
+/// each wall within a tolerance of the other over all of the lower one, and
+/// drawn in by `gap`: a coin turned a few tolerances in its bore or its cone,
+/// a coin in a taper so slow that the rounding of its radii moves its apex
+/// past the band, and a cone against a cylinder both ways round.
+fn on_two_carriers(gap: f64) -> Vec<(String, [Body<f64>; 2])> {
+    let e = tol().eps();
+    let x = Vec3::new(1.0, 0.0, 0.0);
+    let mut out = Vec::new();
+    for k in [10.0, 20.0, 40.0] {
+        let [block, coin] = coin_in_hole(|_| 1.0, |_| 1.0 - gap, high(0.02));
+        let coin = about(&coin, x, MID, k * e);
+        out.push((format!("a coin turned {k} tolerances"), [block, coin]));
+        // About the point of the axis the wall's normals run to, so the wall
+        // moves along itself.
+        let cone = |z: f64| 1.0 + 0.5 * z;
+        let [block, coin] = coin_in_hole(cone, |z| cone(z) - gap, high(0.02));
+        let coin = about(&coin, x, MID + 0.5 * cone(MID), k * e);
+        out.push((
+            format!("a coin turned {k} tolerances in a cone"),
+            [block, coin],
+        ));
+    }
+    for s in [3e-3, 1e-3, 3e-4] {
+        let r = |z: f64| 1.0 + s * z;
+        let pieces = coin_in_hole(r, |z| r(z) - gap, high(0.1));
+        out.push((format!("a taper of {s}"), pieces));
+    }
+    // A cone of slope 1e-5 and a cylinder, half a tolerance off each other at
+    // the ends of what they share.
+    let (s, heights) = (1e-5, high(e / 1e-5));
+    let slow = |z: f64| 1.0 + s * (z - MID);
+    out.push((
+        "a round coin in a cone's hole".to_string(),
+        coin_in_hole(slow, |_| 1.0 - gap, heights),
+    ));
+    let [bore, long] = coin_in_hole(|_| 1.0, |z| slow(z) - gap, high(0.5));
+    let slab = brick::<f64>((-3.0, 3.0), (-3.0, 3.0), heights, tol());
+    let slice = built(
+        "a slice of the cone",
+        op(BooleanOp::Intersect, &finished(long), &finished(slab)),
+    );
+    out.push((
+        "a slice of a cone in a round bore".to_string(),
+        [bore, slice.into_body()],
+    ));
+    out
+}
+
 /// **Two carriers that Door 1 reads apart hold a seat all the same**, where
-/// the two faces stay within the band of each other over all of one: a coin
-/// turned a few tolerances in its bore, a coin in a taper so slow that the
-/// rounding of its radii moves its apex past the band, and a coin whose wall
-/// is a cone and its bore's a cylinder.
+/// the two faces stay within the band of each other over all of one.
 #[test]
 fn a_seat_on_two_carriers_that_the_faces_never_leave_refuses() {
-    let e = tol().eps();
-    let refuses = |what: &str, pieces| {
+    for (what, pieces) in on_two_carriers(0.0) {
         let refused = cut_out(pieces).map(|_| ()).unwrap_err();
         assert!(
             matches!(
@@ -925,61 +980,79 @@ fn a_seat_on_two_carriers_that_the_faces_never_leave_refuses() {
             ),
             "{what}: {refused}"
         );
-    };
-    for k in [10.0, 20.0, 40.0] {
-        let [block, coin] = coin_in_hole(|_| 1.0, |_| 1.0, 0.02);
-        let coin = about(&coin, Vec3::new(1.0, 0.0, 0.0), k * e);
-        refuses(&format!("a coin turned {k} tolerances"), [block, coin]);
     }
-    for s in [3e-3, 1e-3, 3e-4, 1e-4] {
-        let r = |z: f64| 1.0 + s * z;
-        refuses(&format!("a taper of {s}"), coin_in_hole(r, r, 0.1));
-    }
-    // A cone of slope 1e-5 and a cylinder, half a tolerance off each other
-    // at the ends of what they share.
-    let (s, h) = (1e-5, e / 1e-5);
-    let [hole, coin] = coin_in_hole(|z| 1.0 + s * (z - 0.37), |_| 1.0, h);
-    refuses("a round coin in a cone's hole", [hole, coin]);
-    let [bore, long] = coin_in_hole(|_| 1.0, |z| 1.0 + s * (z - 0.37), 0.5);
-    let slab = brick::<f64>(
-        (-3.0, 3.0),
-        (-3.0, 3.0),
-        (0.37 - h / 2.0, 0.37 + h / 2.0),
-        tol(),
-    );
-    let washer = built(
-        "a slice of the cone",
-        op(BooleanOp::Intersect, &finished(long), &finished(slab)),
-    );
-    refuses(
-        "a slice of a cone in a round bore",
-        [bore, washer.into_body()],
-    );
 }
 
-/// **Two near walls that part are no seat**, on one kind of surface and on
-/// two: each stands a hundred tolerances and more off the other.
+/// **The same pairs with 20 tolerances between their walls are joined**.
 #[test]
-fn two_near_walls_that_part_are_joined() {
-    let e = tol().eps();
-    let taper = |z: f64| 1.0 + 1e-2 * z;
-    let scenes = [
-        (
-            "two cylinders",
-            coin_in_hole(|_| 1.0, |_| 1.0 - 1e2 * e, 0.1),
-        ),
-        (
-            "two cones",
-            coin_in_hole(taper, |z| taper(z) - 1e2 * e, 0.1),
-        ),
-        (
-            "a cone in a cylinder",
-            coin_in_hole(|_| 1.0, |z| 1.0 - e * (1e2 + 1e3 * z), 0.1),
-        ),
-    ];
-    for (what, pieces) in scenes {
-        let out = built(what, cut_out(pieces));
+fn two_near_walls_on_two_carriers_are_joined() {
+    for (what, pieces) in on_two_carriers(20.0 * tol().eps()) {
+        let out = built(&what, cut_out(pieces));
         assert_eq!(out.solids().count(), 1, "{what}");
         topo::validate_pseudomanifold(&out, out.records(), tol()).unwrap();
+    }
+}
+
+/// **Two walls on carriers too close to call refuse by that margin alone**,
+/// and pass where they lie apart along the wall: a coin turned three
+/// tolerances in its bore, and the same coin standing on the bore's mouth.
+#[test]
+fn a_coin_a_few_tolerances_out_of_true_refuses_in_its_bore_and_not_over_it() {
+    let coin = |heights: (f64, f64)| {
+        let [block, coin] = coin_in_hole(|_| 1.0, |_| 1.0, heights);
+        let turn = 3.0 * tol().eps();
+        let mid = heights.0.midpoint(heights.1);
+        [block, about(&coin, Vec3::new(1.0, 0.0, 0.0), mid, turn)]
+    };
+    let refused = cut_out(coin(high(0.02))).map(|_| ()).unwrap_err();
+    assert!(
+        matches!(
+            refused,
+            BooleanError::JoinedRestUnread {
+                why: RestUnread::Carriers(_),
+                ..
+            }
+        ),
+        "{refused:?}"
+    );
+    assert_eq!(
+        refused.to_string().matches("Recourse").count(),
+        1,
+        "{refused}"
+    );
+    let out = built("over the mouth", cut_out(coin((1.0, 1.02))));
+    assert_eq!(out.solids().count(), 1);
+}
+
+/// TEMPORARY: one piece at a time on the scenes above.
+#[test]
+fn zz_in_turn() {
+    let wide = (-9.0, 9.0);
+    let target = finished(brick::<f64>(wide, wide, wide, tol()));
+    for (what, [a, b]) in on_two_carriers(0.0) {
+        let (a, b) = (finished(a), finished(b));
+        for (order, x, y) in [("block first", &a, &b), ("coin first", &b, &a)] {
+            for (name, first, second) in [
+                ("cut", op(BooleanOp::Subtract, &target, x), Some(y)),
+                ("unite", op(BooleanOp::Union, x, y), None),
+            ] {
+                let say = |r: Result<BooleanResult<f64>, BooleanError>| match r {
+                    Ok(BooleanResult::Body(o)) => format!(
+                        "Ok {} solids, {} findings",
+                        o.body.solids().count(),
+                        findings(&o.body).len()
+                    ),
+                    Ok(_) => "empty".into(),
+                    Err(e) => format!("{:?}: {e}", e.kind()),
+                };
+                let said = match (first, second) {
+                    (Ok(BooleanResult::Body(o)), Some(y)) => {
+                        say(op(BooleanOp::Subtract, &o.body, y))
+                    }
+                    (first, _) => format!("FIRST {}", say(first)),
+                };
+                println!("TURN {what} | {order} | {name} | {said}");
+            }
+        }
     }
 }
