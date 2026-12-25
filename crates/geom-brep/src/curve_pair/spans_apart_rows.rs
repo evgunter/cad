@@ -900,6 +900,6 @@ fn a_pair_that_meets_asks_for_no_proof_of_what_does_not_part_it() {
         assert!(!of.is_empty(), "{row:?}: not asked");
         assert!(of.iter().all(|d| d.asks == Asks::HullBound), "{row:?}");
         let short = |d: &&revalue::Decision| d.sign != Some(Sign::Positive);
-        assert!(row != EdgePairPose::SpanClear.erased() || of.iter().any(|d| short(d)));
+        assert!(row != EdgePairPose::SpanClear.erased() || of.iter().any(short));
     }
 }
