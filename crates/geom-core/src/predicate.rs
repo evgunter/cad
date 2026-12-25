@@ -1110,6 +1110,21 @@ impl<T: crate::real::Real> Lever<T> {
         Self(T::from_f64(crate::tolerance::SESSION_BOX_EXTENT))
     }
 
+    /// **The session box's far distance from `at`**: the box's corners
+    /// stand `√3` of its half side from the world's origin, and `at` its own
+    /// distance from there, so no point of the box is farther from it than
+    /// the two together. The arm of a tilt whose datum is read at `at` and
+    /// whose verdict is used over the whole box; [`Self::session_box`] is
+    /// the half side, short of the corners.
+    ///
+    /// [`crate::tolerance::session_box_reach_from`] is the same length as a
+    /// stated `f64` bound, rounded up, from a distance.
+    #[must_use]
+    pub fn session_box_from(at: crate::Point3<T>) -> Self {
+        let corner = Self::session_box().0 * T::integer(3).sqrt();
+        Self(corner + (at - crate::Point3::origin()).norm())
+    }
+
     /// **The consumed extent's door**: a length the extent's home read
     /// off consumed geometry. Not a door for anything else, which
     /// `scripts/gates/lever-sources.sh` holds: its references stand in
@@ -2409,8 +2424,27 @@ enum Zero {
 /// [`Zero`] in one word, so it rides in the reading's padding and the
 /// reading stays the size of its numbers: `0` none, `1` proven, `2`
 /// unasked, `3 + i` the deferred entry `i`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 struct ZeroWord(u32);
+
+/// **Its text names no deferred entry's number**: no two entries of a
+/// process share one, so one reading taken twice has two, and the number
+/// says nothing of the margin. A held reading is compared with one derived
+/// again by their text (`topo::kept_reading`), and there the text says what the
+/// entry defers ([`crate::sym::deferred::spelling_entries`]).
+impl core::fmt::Debug for ZeroWord {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let Self(word) = *self;
+        match self.zero() {
+            #[cfg(any(test, feature = "read-pins-testing"))]
+            Some(Zero::Deferred(index)) if crate::sym::deferred::spelling() => {
+                write!(f, "ZeroWord({})", crate::sym::deferred::spelled(index))
+            }
+            Some(Zero::Deferred(_)) => f.write_str("ZeroWord(deferred)"),
+            None | Some(Zero::Proven | Zero::Unasked) => write!(f, "ZeroWord({word})"),
+        }
+    }
+}
 
 impl ZeroWord {
     const NONE: Self = Self(0);
@@ -5944,6 +5978,27 @@ mod tests {
                  this decision accepts; Recourse: {COINCIDENCE_RECOURSE}"
             )
         );
+    }
+
+    /// **One Zero deferred twice reads alike**: each time it is another
+    /// entry of the list, and a held reading is compared with one derived
+    /// again by their text. What the tier said still parts one text from
+    /// another. Red where the text gives the entry's number.
+    #[test]
+    fn a_deferred_zeros_text_names_no_entry() {
+        let zero = MarginDiag::value(0.0);
+        let text = |margin: MarginDiag| format!("{margin:?}");
+        assert_eq!(text(zero.deferred_at(4)), text(zero.deferred_at(9)));
+        let apart = [
+            zero,
+            zero.as_proven(),
+            zero.as_unasked(),
+            zero.deferred_at(4),
+        ]
+        .map(text);
+        for (i, one) in apart.iter().enumerate() {
+            assert!(!apart[..i].contains(one), "{one} is said twice");
+        }
     }
 
     /// **A margin the symbolic tier proved zero is offered no

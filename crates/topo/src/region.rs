@@ -50,6 +50,7 @@ use crate::containment::{ConicArc, ConicArcError, ConicHit, ConicRows};
 use crate::entity::{EdgeKey, FaceKey, LoopKey};
 use crate::pieced_arc::{ArcHit, ArcRefusal, ArcRows, PiecedArc};
 use crate::ray_walk::{self, Crossings, RayFault};
+use crate::read_as::ReadAs;
 use crate::solid_contain::PointInSolidError;
 use crate::spline_arc::SplineArc;
 use crate::stands::Strict;
@@ -1018,11 +1019,13 @@ fn traversal<T: Decide>(carrier: &geom::Curve3<T>, forward: bool, t: T) -> Vec3<
 /// Where a boundary edge's curve does not resolve (D2 row 4): a torn
 /// curve is not null scaffolding. The links hold at rest and, on the
 /// reduction's working copies, by [`crate::live::OPERATORS_KEEP_LINKS`].
-pub(crate) fn boundary<T: Decide>(
+///
+/// It is read as `A` takes the body.
+pub(crate) fn boundary<A: ReadAs<T, At: Decide>, T: Decide>(
     body: &Body<T>,
     face: FaceKey,
     admits: &[geom::CurveKind],
-) -> Result<Option<Vec<RegionEdge<T>>>, PointInSolidError> {
+) -> Result<Option<Vec<RegionEdge<A::At>>>, PointInSolidError> {
     let corrupt = || PointInSolidError::CorruptFace { face };
     let f = body.face(face).ok_or_else(corrupt)?;
     let area = f.area_loops().map_err(crate::solid_contain::no_outline)?;
@@ -1054,15 +1057,15 @@ pub(crate) fn boundary<T: Decide>(
             let Some(curve) = edge.certified() else {
                 unreachable!("every edge of the face's loops was read certified above")
             };
-            let (t0, t1) = curve.params();
+            let (t0, t1) = A::span(curve.params());
             edges.push(RegionEdge {
                 edge: h.edge,
                 r#loop: h.parent_loop,
                 cycle,
-                carrier: curve.carrier().clone(),
+                carrier: A::curve(curve.carrier()).into_owned(),
                 t0,
                 t1,
-                turn: curve.turn().copied(),
+                turn: curve.turn().copied().map(A::turn),
                 forward: he == edge.record().he_plus,
                 slit: false,
                 covered: OnceLock::new(),
@@ -2430,7 +2433,7 @@ macro_rules! fixture_turns {
             let band = Band::new(1e-9, 1e-8).ok()?;
             let circle = geom::Curve3::circle(Point3::new(lift(0.0), lift(0.0), lift(0.0)), Vec3::new(lift(0.0), lift(0.0), lift(1.0)), geom_core::Size::fixture(lift(1.0)), Vec3::new(lift(1.0), lift(0.0), lift(0.0)));
             let (t0, t1) = (lift(t0), lift(t1));
-            let spec = geom_brep::EdgeCurveSpec::arc_of_circle(circle.clone(), t0, t1)?;
+            let spec = geom_brep::EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(circle.clone()), t0, t1)?;
             let (start, end) = (circle.eval(t0), circle.eval(t1));
             geom_brep::EdgeCurve::certify(
                 spec,
