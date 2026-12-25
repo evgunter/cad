@@ -30,5 +30,5 @@ one axis alone", which holds the proof). A cell of equal weights keeps
 
 ## Left
 
-The point, the second-order and the measure quotients still raise along
-both directions. Their numerators drop the same terms.
+The point, the area element, the second-order and the measure quotients:
+`a-rational-cells-other-quotients-are-raised-along-an-axis-its-weight-does-not-vary-on`.
