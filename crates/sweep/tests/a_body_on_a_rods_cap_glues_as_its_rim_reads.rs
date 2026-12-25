@@ -792,58 +792,52 @@ fn two_tubes_about_one_axis_meet_at_their_rim_alone() {
     }
 }
 
+/// **Two tubes of almost one radius are one surface, or refuse, or meet at their
+/// rim alone**: a barrel under a shoulder whose tube is wider or narrower than its
+/// own by a part of `ε` to a thousand `ε`, one within the other. Of one radius
+/// they are one carrier. From fifty `ε` on the pair is claimed, though the two
+/// circles run within `ε` of each other for centimetres past the rim, and no
+/// union is a wrong body. Red where the near pairs are claimed by their rim.
 #[test]
-fn probe_tubes_of_almost_one_radius() {
+fn two_tubes_of_almost_one_radius_make_no_wrong_body() {
     let tol = Tol::witness();
-    let eps = tol.eps();
     let volume = |b: &AtRestBody<f64>| topo::test_support::pinned_volume("a part", b, tol).volume;
     let arc = |r: f64, h: f64| {
         let turn = (h / r).asin();
         (1.0 - r * (1.0 - turn.cos()), (turn.abs() / 4.0).tan())
     };
-    let mut said = Vec::new();
-    for by in [0.0, 0.5, 2.0, 5.0, 20.0, 50.0, 1e2, 3e2, 1e3, 1e4, 1e6] {
-        for sign in [1.0, -1.0] {
-            let r = 0.4 + sign * by * eps;
-            let ((x0, b0), (x1, b1)) = (arc(0.4, -0.3), arc(r, 0.3));
-            let below = body(
-                "below",
-                vec![
-                    p(0.0, -0.3, 0.0),
-                    p(x0, -0.3, b0),
-                    p(1.0, 0.0, 0.0),
-                    p(0.0, 0.0, 0.0),
-                ],
-                Revolution::Full,
-            );
+    let (x, bulge) = arc(0.4, -0.3);
+    let below = body(
+        "the barrel",
+        vec![
+            p(0.0, -0.3, 0.0),
+            p(x, -0.3, bulge),
+            p(1.0, 0.0, 0.0),
+            p(0.0, 0.0, 0.0),
+        ],
+        Revolution::Full,
+    );
+    for by in [0.0, 0.5, 5.0, 50.0, 1e3] {
+        for by in [by, -by] {
+            let (x, bulge) = arc(0.4 + by * tol.eps(), 0.3);
             let above = body(
-                "above",
+                "the shoulder",
                 vec![
                     p(0.0, 0.0, 0.0),
-                    p(1.0, 0.0, b1),
-                    p(x1, 0.3, 0.0),
+                    p(1.0, 0.0, bulge),
+                    p(x, 0.3, 0.0),
                     p(0.0, 0.3, 0.0),
                 ],
                 Revolution::Full,
             );
-            let mut read = topo::boolean::rim_door(&below, &above, tol);
-            read.retain(|(kinds, _)| *kinds == (Torus, Torus));
-            let bracket = geom_core::k_stats::Bracket::open();
-            let _ = topo::union(&below, &above, tol);
-            let open = bracket.finish().escalations.len();
-            let want = volume(&below) + volume(&above);
-            let out = outcome(&below, &above).map(|r| {
-                r.map(|v| (v - want).abs() / want)
-                    .map_err(|e| e.chars().take(110).collect::<String>())
-            });
-            said.push(format!(
-                "{:+} eps: {:?} open {open} {out:?}",
-                sign * by,
-                read.iter().map(|r| &r.1).collect::<Vec<_>>()
-            ));
+            let what = format!("a tube {by} eps wider");
+            let claimed = topo::boolean::rim_door(&below, &above, tol)
+                .iter()
+                .any(|(kinds, door)| *kinds == (Torus, Torus) && *door == RimDoor::AloneAtRim);
+            assert_eq!(claimed, by.abs() >= 50.0, "{what}");
+            never_wrong(&what, &below, &above, volume(&below) + volume(&above));
         }
     }
-    panic!("\n{}", said.join("\n"));
 }
 
 /// **A ball on a cone meets it at their rim alone**: both of the cone's nappes
