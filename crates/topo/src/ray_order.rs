@@ -517,6 +517,35 @@ mod tests {
         }
     }
 
+    /// **What a box needs is not allowed at a point, and is over a box.** Two
+    /// corners meet along a bound at 60 degrees, and the second ends at 210,
+    /// where a pair at sixty reads as round and one at a hundred and fifty as
+    /// near opposite. They share nothing. Then a ray round from both bounds of a
+    /// corner, one way: it is outside where the corner is under a hundred and
+    /// fifty degrees, and not read where that may be a half turn. Red where
+    /// either range is taken for the other.
+    #[test]
+    fn a_box_is_allowed_more_than_a_point() {
+        let on = NonzeroSign::Positive;
+        let (round, opposite) = (Leave::Round(Some(on)), Leave::Round(None));
+        let said = |across: Leave| {
+            Pairs::<4>::of(|i, j| match (i, j) {
+                (0, 1 | 2) => round,
+                (1, 2) => Leave::Along,
+                _ => across,
+            })
+            .corners_share()
+        };
+        assert_eq!(said(opposite), Some(false));
+        assert_eq!(said(Leave::Across), None);
+        let said = |turn: Leave| {
+            let leave = |i, j| if (i, j) == (0, 1) { turn } else { round };
+            Pairs::<3>::of(leave).holds()
+        };
+        assert_eq!(said(round), Some(false));
+        assert_eq!(said(Leave::Half(on)), None);
+    }
+
     /// **Two that touch, with a third about sixty degrees from them, are in the
     /// touch's order.** Two stand at 58 and 62 degrees from the first, and their
     /// touch puts the further one first: it is in the corner from the first ray
