@@ -1,5 +1,7 @@
 //! Review probes: a ruled edge in another solid's face, against an oracle.
 #![allow(clippy::all, clippy::pedantic, missing_docs, dead_code)]
+#[path = "../tests/a_ruled_edge_in_another_solids_face.rs"]
+mod ruled;
 use core::f64::consts::PI;
 use geom_core::{Band, CertifiedBounds, Decide, Interval, Point2, Point3, Tol, Vec3};
 use profile::test_support::bulge_loop;

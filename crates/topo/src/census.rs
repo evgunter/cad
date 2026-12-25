@@ -6301,12 +6301,22 @@ fn touch_reading<T: geom_brep::ScalarLanes>(
                 Err(v) => v.into(),
             };
             let own = read(ChordReach::Own);
-            if matches!(own, TouchVerdict::Rest(_)) {
+            // Review mutants, chosen by RV_MUT.
+            let mu = crate::link::review_mutant();
+            if mu == 5 {
+                let near = read(ChordReach::Over(b.filled()));
+                if matches!(near, TouchVerdict::Rest(_)) {
+                    return near;
+                }
+            }
+            if matches!(own, TouchVerdict::Rest(_)) || mu == 1 {
                 return own;
             }
             let filled = b.filled();
             let crosses = [ChordReach::Over(filled), ChordReach::Level(filled)]
                 .into_iter()
+                .take(if mu == 4 { 1 } else { 2 })
+                .skip(usize::from(mu == 11))
                 .any(|reach| read(reach) == TouchVerdict::Crossing);
             match own {
                 _ if crosses => TouchVerdict::Crossing,
@@ -11695,7 +11705,10 @@ fn blocked<T: Real>(scans: impl IntoIterator<Item = Scan<T>>) -> Option<Blocked<
     for scan in scans {
         match scan {
             Scan::Crossing(site, at) => return Some(Blocked::Crossing(site, at)),
-            Scan::Aborts(why) if why.is_curved_unread() => curved = curved.or(Some(why)),
+            Scan::Aborts(_) if crate::link::review_mutant() == 8 => {}
+            Scan::Aborts(why) if why.is_curved_unread() && crate::link::review_mutant() != 7 => {
+                curved = curved.or(Some(why));
+            }
             Scan::Aborts(why) => return Some(Blocked::Undecided(why)),
             Scan::Undecided(why) if why.is_undecided_touch() => {
                 undecided_touch = undecided_touch.or(Some(why));

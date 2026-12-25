@@ -3780,6 +3780,17 @@ pub(crate) enum ChordReach<T: Real> {
     Level(T),
 }
 
+/// The review's mutant, `RV_MUT` (0 for none).
+pub(crate) fn review_mutant() -> u32 {
+    static M: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *M.get_or_init(|| {
+        std::env::var("RV_MUT")
+            .ok()
+            .and_then(|m| m.parse().ok())
+            .unwrap_or(0)
+    })
+}
+
 /// **A ruled face's chord** ([`FaceSector::chord`]): the sector that
 /// stands in for the face, and the lens between the face and the chord,
 /// as the unit directions square to the edge that bound it (the face's
@@ -3849,15 +3860,24 @@ impl<T: Decide> FaceSector<T> {
         let radial = p - centre;
         let rho = radial.norm();
         let own = face.clear.min(rho) * T::from_f64(0.5);
+        let mu = review_mutant();
+        let part = T::from_f64(if mu == 3 { 1.0 } else { 0.5 });
         let lever = match reach {
             ChordReach::Own => own,
-            ChordReach::Over(filled) => own.min(filled * T::from_f64(0.5)),
+            ChordReach::Over(_) if mu == 9 => own,
+            ChordReach::Over(filled) => own.min(filled * part),
             ChordReach::Level(filled) => {
                 // The circle runs level with the plane at its two points
                 // farthest off it.
                 let across = (plane - axis.get() * axis.get().dot(plane)).normalize() * rho;
                 let level = (radial - across).norm().min((radial + across).norm());
-                own.min(filled * T::from_f64(0.5)).min(level)
+                if mu == 6 {
+                    own.min(level)
+                } else if mu == 10 {
+                    own.min(filled * part).min(level * T::from_f64(0.5))
+                } else {
+                    own.min(filled * part).min(level)
+                }
             }
         };
         if !geom_core::is_finite_length(lever) || geom_core::is_zero_length(lever, lever) {
@@ -3907,7 +3927,10 @@ impl<T: Decide> FaceSector<T> {
         match (side(p + h * lever), side(q)) {
             (Some(a @ (Positive | Negative)), Some(b)) if a == b => {}
             (Some(Zero), Some(Positive | Negative)) => {}
+            (Some(Zero), Some(Zero)) if mu == 2 => {}
             (Some(Zero), Some(Zero)) => return Err(TouchUnread::Degenerate),
+            (None | Some(Positive), Some(Negative))
+                if mu == 12 && !matches!(reach, ChordReach::Own) => {}
             _ => return Err(TouchUnread::InBand),
         }
         let u = unit(off(q - p, along));
