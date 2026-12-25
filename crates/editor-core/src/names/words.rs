@@ -86,8 +86,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::names::NameTable;
 use crate::names::attribute::{CarriedAs, SegOrigin, origin};
 use crate::names::role::{
-    CapEnd, EntityKind, LoftRim, MeridianEnd, NameRef, PieceRun, ProfileEdgeRef, ProfileVertexRef,
-    Qualifier, RimSupport, RoleSeg, SectionCircle, Sense, StableName, fragment_tail_start,
+    CapEnd, EntityKind, LoftFacing, LoftRim, MeridianEnd, NameRef, PieceRun, ProfileEdgeRef,
+    ProfileVertexRef, Qualifier, RimSupport, RoleSeg, SectionCircle, Sense, StableName,
+    fragment_tail_start,
 };
 use crate::node::RecipeNodeId;
 use crate::spoken::Carry;
@@ -1053,6 +1054,16 @@ fn vertex(v: &ProfileVertexRef, feature: RecipeNodeId, by: Speaker<'_>) -> Sente
     sentence!("the start of ", piece(&v.piece(), feature, by))
 }
 
+/// What a wrapped loft's strut faces as.
+fn facing(at: &LoftFacing, feature: RecipeNodeId, by: Speaker<'_>) -> Sentence {
+    match at {
+        LoftFacing::Side(e) => sentence!(piece(e, feature, by), " does"),
+        LoftFacing::ArcStart(e) => sentence!(piece(e, feature, by), " does at its start"),
+        LoftFacing::ArcEnd(e) => sentence!(piece(e, feature, by), " does at its end"),
+        LoftFacing::Vertex(v) => sentence!("the side does at ", vertex(v, feature, by)),
+    }
+}
+
 /// The role the walk stopped at, in words, before its feature: one
 /// segment's role ([`role`]); at a seam junction, each seam that meets
 /// there; for a path no operation mints, each segment's role in turn,
@@ -1102,6 +1113,8 @@ fn cuts(seg: &RoleSeg) -> bool {
             | RoleSeg::SubArcJoint(_)
             | RoleSeg::PastStrut(_)
             | RoleSeg::AtStrut(_)
+            | RoleSeg::PastFacing(..)
+            | RoleSeg::AtFacing(..)
             | RoleSeg::Leg(_)
             | RoleSeg::LegJoint(_)
     )
@@ -1221,6 +1234,22 @@ fn role<'n, 's>(
             "the {kind} at strut {} of",
             by.strut_numeral(f, *s)
         ))),
+        RoleSeg::PastFacing(s, at) => one(sentence!(
+            format_args!(
+                "the part past where section {} faces as ",
+                by.section_numeral(f, *s)
+            ),
+            facing(at, f, by),
+            ", of"
+        )),
+        RoleSeg::AtFacing(s, at) => one(sentence!(
+            format_args!(
+                "the {kind} where section {} faces as ",
+                by.section_numeral(f, *s)
+            ),
+            facing(at, f, by),
+            ", of"
+        )),
         RoleSeg::Leg(k) => one(Sentence::from(format!(
             "the sweep's leg {} of",
             u64::from(*k) + 1

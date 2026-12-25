@@ -575,6 +575,30 @@ spout = doc.insert(
 assert evaluate(doc).succeeded(spout)
 ```
 
+**`LoftMatch.wrap()` joins the points that face the same way**, as a
+sheet pulled taut over both profiles would touch them. A side meets a
+parallel side or a point, and a corner fans over the part of the other
+profile that faces as it does. Between two profiles the body is their
+convex hull. It does not matter where each profile starts, so nothing
+has to be listed. Every profile has to be convex and parallel to the
+first.
+
+```python
+import math
+
+from pncad import Doc, Formula, LoftMatch, Node, Settle, StationMove, circle, evaluate, m, rectangle
+
+doc = Doc()
+base = doc.insert(Node.profile(rectangle((0 * m, 0 * m), 20 * m, 10 * m)))
+neck = doc.insert(Node.profile(circle((3 * m, 0 * m), 4 * m)))
+up = [StationMove.slide("z", 6 * m)]
+hood = doc.insert(Node.loft(base, [(neck, up)], LoftMatch.wrap(), Formula.count(1)))
+props = evaluate(doc).value(hood).body().mass_properties(Settle.resolution(1e-6 * m).within(4096.0)).met()
+# The hull of an outline of area A and perimeter P and a circle of radius r.
+hull = 6 * (200 / 3 + 60 * 4 / 6 + math.pi * 4**2 / 3)
+assert abs(props.volume - hull) <= props.volume_pad + 1e-9 * hull
+```
+
 **A profile carried along a path is a sweep.** A path is a chain that
 ends open: `.end()` gives the chain, and `Node.path` makes it a node.
 `Node.sweep(profile, path, heading)` carries the profile along it

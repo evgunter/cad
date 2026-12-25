@@ -237,6 +237,22 @@ would rename everything after an insertion.
   seam, a vertex). So sliding a strut along its side, or listing the
   struts in another order, renames nothing, and adding or dropping one
   renames only what it starts.
+- **A wrapped loft's struts** are in no list, so what the author drew
+  stands where the id does: `PastFacing` and `AtFacing` hold a section's
+  id and the piece whose direction the strut is at. That is a straight
+  side, an arc at its start or its end as drawn, or a vertex part way
+  along a straight run that is carried to a parallel one.
+  - Where several pieces of a section face so, its straight side names the
+    strut, or else the arc that starts there, or else the one that ends.
+    Where several sections have one, the section of the least id does, so
+    adding a section or listing them in another order renames nothing.
+  - A straight side is the direction of two struts, one from each of its
+    ends. What the first starts has the side for a rim, and what the
+    second starts has its end, so no two parts of one kind share a name.
+  - An edit that keeps the pieces facing as they did renames nothing. When
+    one's direction passes another's, the walls whose pieces change take
+    new names and the rest keep theirs. A reference to a name that went is
+    refused, and is not bound to what is there now.
 - **A loft's sub-arc pieces** add `SubArc(q)` and `SubArcJoint(q)` to
   the whole's name, and an edit that changes a sub-arc count renumbers
   them. *Not yet:* a one-segment pattern does not match a piece

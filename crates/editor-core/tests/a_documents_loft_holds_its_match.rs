@@ -13,11 +13,11 @@ use crate::fixture::{
 };
 use editor_core::names::{EntityKey, EntityRef, Entry};
 use editor_core::{
-    Axis3, DocEdit, DocumentId, DrawnPiece, EditError, EvalOptions, Formula, Label, LoftFault,
-    LoftMatch, LoftRim, LoftSection, LoftStrut, LoftStrutEnd, LoopProgram, Maintenance, Node,
-    NodeErrorKind, PersistError, PieceRole, ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg,
-    SlotId, SnapshotError, StableName, StationMove, StepId, StrutFault, StrutId, StrutIdBreak,
-    StrutIdFault, ValuePayload,
+    Axis3, DocEdit, DocumentId, DrawnPiece, EditError, EvalOptions, Formula, Label, LoftFacing,
+    LoftFault, LoftMatch, LoftRim, LoftSection, LoftStrut, LoftStrutEnd, LoopProgram, Maintenance,
+    Node, NodeErrorKind, PersistError, PieceRole, ProfileDoc, ProfileProgram, RecipeNodeId,
+    RoleSeg, SlotId, SnapshotError, StableName, StationMove, StepId, StrutFault, StrutId,
+    StrutIdBreak, StrutIdFault, ValuePayload,
 };
 use geom_core::Tol;
 
@@ -1497,4 +1497,217 @@ fn three_sections_are_named_once_and_load_back_named_alike() {
     let text = editor_core::save(&doc, Tol::witness()).unwrap();
     let back = editor_core::load(&text, Tol::witness()).unwrap();
     assert_eq!(names(&back, loft), names_in(&ev, loft));
+}
+
+/// A rounded rectangle about the origin, its first side the bottom one.
+fn rounded(w: f64, h: f64, r: f64) -> LoopProgram<Formula> {
+    use editor_core::{ProgramStep as S, ProgramTarget as T};
+    let at = |x: f64, y: f64| T::Point([len(x), len(y)]);
+    let (x, y) = (w / 2.0, h / 2.0);
+    LoopProgram::Chain(vec![
+        S::At([len(r - x), len(-y)]),
+        S::LineTo(at(x - r, -y)),
+        S::Tangent,
+        S::TangentArcTo(at(x, r - y)),
+        S::Tangent,
+        S::Line(len(h - 2.0 * r)),
+        S::Tangent,
+        S::TangentArcTo(at(x - r, y)),
+        S::Tangent,
+        S::Line(len(w - 2.0 * r)),
+        S::Tangent,
+        S::TangentArcTo(at(-x, y - r)),
+        S::Tangent,
+        S::Line(len(h - 2.0 * r)),
+        S::Tangent,
+        S::TangentArcTo(T::StartArriving),
+    ])
+}
+
+/// What `name`'s strut faces as, where it spells one.
+fn faces_as(name: &StableName) -> Option<&LoftFacing> {
+    name.path.iter().find_map(|seg| match seg {
+        RoleSeg::PastFacing(_, at) | RoleSeg::AtFacing(_, at) => Some(at),
+        _ => None,
+    })
+}
+
+/// One name for each face, edge and vertex of `loft`'s body, and its own.
+fn every_part_has_a_name(doc: &ProfileDoc, loft: RecipeNodeId) -> BTreeSet<StableName> {
+    let ev = run(doc, &EvalOptions::default());
+    let (held, body) = (names_in(&ev, loft), body(&ev, loft));
+    assert_eq!(
+        held.len(),
+        1 + body.faces().count() + body.edges().count() + body.vertices().count(),
+        "{held:#?}"
+    );
+    held
+}
+
+/// **A wrapped loft names its struts by what the author drew**, a strut
+/// that ends part way along an arc by the side that faces as the arc does
+/// there. The two struts of one side are two names on every part they
+/// start, though both end at one point of the arc. Moving and resizing the
+/// sections renames nothing, and neither does a file.
+#[test]
+fn a_wrapped_loft_is_named_by_what_its_author_drew() {
+    let (doc, a) = drawn(
+        empty("loft-wrap-names"),
+        "Base",
+        LoopProgram::rectangle(0.0, 0.0, 20.0, 10.0).unwrap(),
+    );
+    let (doc, b) = drawn(doc, "Neck", LoopProgram::circle(0.0, 0.0, 4.0).unwrap());
+    let (r, c) = (steps(&doc, a)[0], steps(&doc, b)[0]);
+    let (doc, loft) = insert(doc, lofted(a, b, 6.0, LoftMatch::Wrap));
+    let before = every_part_has_a_name(&doc, loft);
+    assert!(strut_ids(&doc, loft).is_empty(), "no strut is listed");
+    // The circle is drawn as an upper and a lower half, so the rectangle's
+    // bottom and top meet them half way along.
+    let spelled: BTreeSet<_> = before.iter().filter_map(faces_as).cloned().collect();
+    let sides = spelled.iter().map(|at| match at {
+        LoftFacing::Side(e) => e.step(),
+        other => panic!("a side, and not {other:?}"),
+    });
+    assert_eq!(
+        sides.collect::<Vec<_>>(),
+        [Some(r), Some(r)],
+        "{spelled:#?}"
+    );
+    for at in &spelled {
+        let parts = before.iter().filter(|n| faces_as(n) == Some(at));
+        // The triangle over the side and the cone past it, each with the
+        // seam that starts it; the cone's rim, and the vertex.
+        assert_eq!(parts.count(), 6, "{before:#?}");
+    }
+
+    let circle = |x: f64, y: f64, r: f64| LoopProgram::circle(x, y, r).unwrap();
+    for (what, node, loop_, keep) in [
+        ("smaller", b, circle(0.0, 0.0, 2.5), c),
+        ("off centre", b, circle(3.0, -1.0, 4.0), c),
+        ("outside", b, circle(30.0, 4.0, 4.0), c),
+        (
+            "a longer base",
+            a,
+            LoopProgram::rectangle(0.0, 0.0, 30.0, 6.0).unwrap(),
+            r,
+        ),
+    ] {
+        let edited = redrawn(&doc, node, loop_, vec![Some(keep)]);
+        assert_eq!(names(&edited.doc, loft), before, "{what}");
+    }
+    let text = editor_core::save(&doc, Tol::witness()).unwrap();
+    let back = editor_core::load(&text, Tol::witness()).unwrap();
+    assert_eq!(back.node(loft), doc.node(loft));
+    assert_eq!(names(&back, loft), before);
+}
+
+/// **Where several pieces of a section face one way, its straight side
+/// names the strut**, and not the arcs that run into the side; where
+/// several sections have one, the section that was made first does, in
+/// whatever order the loft lists them.
+#[test]
+fn one_piece_names_a_direction_that_several_face() {
+    let (doc, a) = drawn(empty("loft-wrap-who"), "Base", rounded(20.0, 10.0, 2.0));
+    // Turned so that no vertex faces as a side does.
+    let (doc, b) = drawn(doc, "Neck", split_circle(3, 0.05));
+    let (doc, loft) = insert(doc, lofted(a, b, 6.0, LoftMatch::Wrap));
+    let held = every_part_has_a_name(&doc, loft);
+    let base = section_ids(&doc, loft)[0];
+    let mut by_base = BTreeSet::new();
+    for name in &held {
+        for seg in &name.path {
+            if let RoleSeg::PastFacing(s, at) | RoleSeg::AtFacing(s, at) = seg
+                && *s == base
+            {
+                assert!(matches!(at, LoftFacing::Side(_)), "{name:?}");
+                by_base.insert(at.clone());
+            }
+        }
+    }
+    assert_eq!(by_base.len(), 4, "one for each side: {by_base:#?}");
+}
+
+/// **An edit that turns two parallel sides out of line changes the names
+/// of what pairs there and of nothing else.** Their one flat wall and its
+/// two seams become two triangles and three seams. A name of the wall that
+/// went is refused, and is not bound to either triangle.
+#[test]
+fn sides_that_stop_facing_alike_part_by_name() {
+    let tall = |lean: f64| {
+        LoopProgram::polygon([(-4.0, -4.0), (4.0, -4.0 - lean), (4.0, 4.0), (-4.0, 4.0)]).unwrap()
+    };
+    let (doc, a) = drawn(empty("loft-wrap-part"), "Foot", tall(0.0));
+    let (doc, b) = drawn(doc, "Head", square(5.0));
+    let (doc, loft) = insert(doc, lofted(a, b, 6.0, LoftMatch::Wrap));
+    let before = every_part_has_a_name(&doc, loft);
+    let keep = steps(&doc, a).into_iter().map(Some).collect::<Vec<_>>();
+    let leant = redrawn(&doc, a, tall(0.5), keep).doc;
+    let after = every_part_has_a_name(&leant, loft);
+
+    let parts = |names: &BTreeSet<StableName>| {
+        let count = |head: fn(&RoleSeg) -> bool| names.iter().filter(|n| head(&n.path[0])).count();
+        [
+            count(|s| matches!(s, RoleSeg::LoftWall(_))),
+            count(|s| matches!(s, RoleSeg::LoftSeam(_))),
+            names.len(),
+        ]
+    };
+    let (gone, new) = (&before - &after, &after - &before);
+    // The wall over the bottom sides goes. Both its seams stay, since the
+    // corners they join still face alike, and one more joins the corners
+    // between the triangles.
+    assert_eq!(parts(&gone), [1, 0, 1], "{gone:#?}");
+    assert_eq!(parts(&new), [2, 1, 3], "{new:#?}");
+
+    let (ev, prior) = (
+        run(&leant, &EvalOptions::default()),
+        run(&doc, &EvalOptions::default()),
+    );
+    let ctx = |doc, eval| editor_core::RunCtx { doc, eval };
+    let wall = gone.first().unwrap();
+    let got = editor_core::resolve::resolve_with_prior(
+        ctx(&leant, &ev),
+        ctx(&doc, &prior),
+        leant.output(loft, 0).unwrap(),
+        wall,
+    )
+    .unwrap();
+    assert!(
+        matches!(
+            &got,
+            editor_core::Resolution::Failed(f)
+                if matches!(f.error, editor_core::ResolveError::Vanished { .. })
+        ),
+        "{got:?}"
+    );
+}
+
+/// **What `wrap` refuses is said of what the author drew.**
+#[test]
+fn a_wrap_that_cannot_be_built_refuses_in_the_authors_words() {
+    let ell = [
+        (0.0, 0.0),
+        (4.0, 0.0),
+        (4.0, 2.0),
+        (2.0, 2.0),
+        (2.0, 4.0),
+        (0.0, 4.0),
+    ];
+    let (doc, a) = drawn(empty("loft-wrap-refuses"), "Foot", square(8.0));
+    let (doc, b) = drawn(doc, "Bracket", LoopProgram::polygon(ell).unwrap());
+    let (doc, loft) = insert(doc, lofted(a, b, 6.0, LoftMatch::Wrap));
+    let (_, words) = said(&doc, loft);
+    for part in ["wrap", "Bracket", "in_order", "struts"] {
+        assert!(words.contains(part), "{part}: {words}");
+    }
+
+    let square_at = |x: f64| LoopProgram::rectangle(x, 0.0, 1.5, 1.5).unwrap();
+    let (doc, a) = profile(
+        empty("loft-wrap-holes"),
+        plate(vec![square_at(-2.0), square_at(2.0)]),
+    );
+    let (doc, b) = profile(doc, plate(vec![square_at(2.0), square_at(-2.0)]));
+    let (doc, loft) = insert(doc, lofted(a, b, 6.0, LoftMatch::Wrap));
+    let (_, words) = said(&doc, loft);
+    assert!(words.contains("meet or cross"), "{words}");
 }

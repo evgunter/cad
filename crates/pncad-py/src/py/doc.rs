@@ -1119,7 +1119,7 @@ impl Doc {
     }
 
     /// **The minted id of every strut the match of the loft at `loft`
-    /// lists**, in the list's order; empty for `LoftMatch.in_order()`.
+    /// lists**, in the list's order; empty for `LoftMatch.in_order()` and `LoftMatch.wrap()`.
     ///
     /// Raises `ValueError` for a node that is not a loft.
     fn strut_ids(&self, loft: &NodeId) -> PyResult<Vec<super::step::StrutId>> {
@@ -2717,6 +2717,16 @@ impl LoftMatch {
         Self(d::LoftMatch::InOrder)
     }
 
+    /// The points where the sections face the same way: a straight side
+    /// meets a parallel side or a point, and a corner fans over what faces
+    /// as it does. It reads no order the sections are drawn in. Every
+    /// outline is convex and every section parallel to the first, or the
+    /// loft refuses at `evaluate`.
+    #[staticmethod]
+    fn wrap() -> Self {
+        Self(d::LoftMatch::Wrap)
+    }
+
     /// The author's own list: each strut is one `LoftStrutEnd` for each
     /// section, first to last, with the `StrutId` of the old strut it
     /// keeps, or `None` for one it adds.
@@ -2740,6 +2750,7 @@ impl LoftMatch {
     fn __repr__(&self) -> String {
         match &self.0 {
             d::LoftMatch::InOrder => "LoftMatch.in_order()".to_owned(),
+            d::LoftMatch::Wrap => "LoftMatch.wrap()".to_owned(),
             d::LoftMatch::Struts(struts) => format!("LoftMatch({} strut(s))", struts.len()),
         }
     }

@@ -82,7 +82,7 @@ type Met = (usize, usize);
 
 /// **What the author drew that a strut of [`crate::LoftMatch::Wrap`] is at**,
 /// on one section. The sides of the sections say where the struts are, so
-/// each strut has one, and it is the same whatever a list would number it.
+/// each strut has one or more, whatever a list would number it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Faced {
     /// The section.
@@ -109,7 +109,8 @@ pub enum FacedBy {
 /// One strut: its point on every section, and what it is at.
 struct Laid<T: Real> {
     points: Vec<Point<T>>,
-    at: Faced,
+    /// One for each section that gives it, in their order.
+    at: Vec<Faced>,
 }
 
 /// Where one section faces the direction the walk has reached.
@@ -135,7 +136,7 @@ pub(crate) fn rounds<T: Decide>(
     places: &[SketchPlane<T>],
     loop_index: usize,
     band: Band,
-) -> Result<(Vec<Round<T>>, Vec<Faced>), MatchError> {
+) -> Result<(Vec<Round<T>>, Vec<Vec<Faced>>), MatchError> {
     let walk = Walk {
         loops: sections.iter().map(|s| s[loop_index].as_slice()).collect(),
         items: sections
@@ -153,7 +154,7 @@ pub(crate) fn rounds<T: Decide>(
     let rounds = (0..sections.len())
         .map(|s| round_of(struts.iter().map(|strut| strut.points[s])))
         .collect();
-    Ok((rounds, struts.iter().map(|strut| strut.at).collect()))
+    Ok((rounds, struts.into_iter().map(|strut| strut.at).collect()))
 }
 
 /// How a direction in section `section`'s sketch is written in the first
@@ -262,12 +263,13 @@ fn items<T: Decide>(
         };
         // The outline turns on at the vertex, or runs on through it.
         match last.to(&first, band) {
-            Ok(Apart::Yes(Sign::Positive) | Apart::No) => {}
-            Ok(Apart::Yes(_) | Apart::Far(Sign::Negative | Sign::Zero)) => {
+            Ok(Apart::No | Apart::Yes(Sign::Positive) | Apart::Far(Ok(Sign::Positive))) => {}
+            Ok(Apart::Yes(_) | Apart::Far(Ok(_))) => {
                 return Err(MatchError::NotConvex { at });
             }
-            Ok(Apart::Far(Sign::Positive)) => {}
-            Err(source) => return Err(MatchError::ConvexUndecided { at, source }),
+            Ok(Apart::Far(Err(source))) | Err(source) => {
+                return Err(MatchError::ConvexUndecided { at, source });
+            }
         }
         let half = bisector(last.dir, first.dir);
         out.extend(
@@ -301,8 +303,9 @@ enum Apart {
     /// They are two, the sign that of the turn from the first to the
     /// second.
     Yes(Sign),
-    /// They are a quarter turn apart or more, with the same sign.
-    Far(Sign),
+    /// They are a quarter turn apart or more, with the same sign, which
+    /// half a turn apart the band need not decide.
+    Far(Result<Sign, Indeterminate>),
 }
 
 impl<T: Decide> Item<T> {
@@ -333,18 +336,21 @@ impl<T: Decide> Item<T> {
         let near = Margin::of(self.dir.dot(other.dir) * lever);
         let near = matches!(decide(WrapRead::Near, near, band), Ok(Sign::Positive));
         let sign = decide(WrapRead::Apart, turn, band).map_err(Escalation::erased);
-        Ok(match (near, sign?) {
-            (true, Sign::Zero) => Apart::No,
-            (true, sign) => Apart::Yes(sign),
-            (false, sign) => Apart::Far(sign),
+        if !near {
+            return Ok(Apart::Far(sign));
+        }
+        Ok(match sign? {
+            Sign::Zero => Apart::No,
+            sign => Apart::Yes(sign),
         })
     }
 
     /// Whether `other`'s direction comes after this one's, both within a
     /// quarter turn of each other. Where the band does not say, either
-    /// order will do: what the walk rests on it, [`Self::to`] asks again.
+    /// order will do: what the walk rests on it, [`Self::to`] asks again,
+    /// of the same margin.
     fn before(&self, other: &Self, band: Band) -> bool {
-        let turn = Margin::of(self.dir.perp_dot(other.dir));
+        let turn = Margin::of(self.dir.perp_dot(other.dir) * self.lever(other));
         matches!(decide(WrapRead::First, turn, band), Ok(Sign::Positive))
     }
 
@@ -463,10 +469,10 @@ impl<T: Decide> Walk<'_, T> {
     fn together(&self, a: Met, b: Met) -> Result<bool, MatchError> {
         match self.item(a).to(self.item(b), self.band) {
             Ok(Apart::No) => Ok(true),
-            // Items a quarter turn apart are told apart however the band
-            // reads the sine, which near half a turn is small again.
-            Ok(Apart::Yes(Sign::Positive) | Apart::Far(_)) => Ok(false),
-            Ok(Apart::Yes(_)) => Err(self.undecided(a, b, None)),
+            // Past a quarter turn the sine says nothing more: near half a
+            // turn it is small again, and past that it is below zero,
+            // where `b` is that much further on, being next in order.
+            Ok(Apart::Yes(_) | Apart::Far(_)) => Ok(false),
             Err(source) => Err(self.undecided(a, b, Some(source))),
         }
     }
@@ -594,7 +600,7 @@ impl<T: Decide> Walk<'_, T> {
                 .map(|s| self.run(s, &here, facing[s], &laid[since[s]..], laid.len()))
                 .collect::<Result<Vec<_>, _>>()?;
             let at = self.faced(&here);
-            for strut in self.across(&runs, at, laid.len()) {
+            for strut in self.across(&runs, &at, laid.len()) {
                 if !laid.last().is_some_and(|last| last.same(&strut)) {
                     laid.push(strut);
                 }
@@ -611,13 +617,18 @@ impl<T: Decide> Walk<'_, T> {
         if laid.len() > 1 && laid[0].same(&laid[laid.len() - 1]) {
             laid.pop();
         }
+        // Counted from the first strut at the first section's vertex 0.
+        let on = |strut: &Laid<T>| strut.points[0].place == Place::Vertex(0);
+        let n = laid.len();
+        let first = (0..n).find(|&k| on(&laid[k]) && (n == 1 || !on(&laid[(k + n - 1) % n])));
+        laid.rotate_left(first.unwrap_or(0));
         Ok(laid)
     }
 
-    /// What names the direction of the items `here`: of the first section
-    /// that has one, the first straight side, or else the arc that starts
-    /// there, or else the one that ends.
-    fn faced(&self, here: &[Met]) -> Faced {
+    /// What the author drew that faces the direction of the items `here`, on
+    /// each section that has something: its first straight side, or else the
+    /// arc that starts there, or else the one that ends.
+    fn faced(&self, here: &[Met]) -> Vec<Faced> {
         let of = |(section, i): Met| {
             let (rank, by) = match self.items[section][i].kind {
                 ItemKind::Side { side, .. } => (0, FacedBy::Side(side)),
@@ -625,12 +636,14 @@ impl<T: Decide> Walk<'_, T> {
                 ItemKind::ArcEnd { side, .. } => (2, FacedBy::ArcEnd(side)),
                 ItemKind::Step(_) => unreachable!("no direction is a step's"),
             };
-            ((section, rank), Faced { section, by })
+            (rank, Faced { section, by })
         };
-        here.iter()
-            .map(|&m| of(m))
-            .min_by_key(|&(key, _)| key)
-            .map_or_else(|| unreachable!("a direction has an item"), |(_, at)| at)
+        (0..self.items.len())
+            .filter_map(|s| {
+                let own = here.iter().filter(|m| m.0 == s).map(|&m| of(m));
+                own.min_by_key(|&(rank, _)| rank).map(|(_, at)| at)
+            })
+            .collect()
     }
 
     /// What `section` has facing the direction of the items `here`.
@@ -740,12 +753,12 @@ impl<T: Decide> Walk<'_, T> {
     /// correspond moves nothing. A vertex part way along one meets the
     /// point as far along the other, by parts of the whole length, and the
     /// other's own vertex if that is there.
-    fn across(&self, runs: &[Run<T>], at: Faced, next: usize) -> Vec<Laid<T>> {
+    fn across(&self, runs: &[Run<T>], at: &[Faced], next: usize) -> Vec<Laid<T>> {
         let first = Laid {
             points: (runs.iter().enumerate())
                 .map(|(s, r)| r.at((self, s), 0, None, next))
                 .collect(),
-            at,
+            at: at.to_vec(),
         };
         if runs.iter().all(|r| matches!(r, Run::Point(_))) {
             return vec![first];
@@ -800,22 +813,22 @@ impl<T: Decide> Walk<'_, T> {
                     r.at((self, s), passed[s], within, next + out.len())
                 })
                 .collect();
-            let own = (0..runs.len()).find(|&s| whose[s]).unwrap_or(0);
-            let through = match &runs[own] {
-                Run::Sides(sides) => FacedBy::Vertex(sides[passed[own]].0),
-                Run::Point(_) => unreachable!("a point has no vertex part way along"),
-            };
-            let at = Faced {
-                section: own,
-                by: through,
-            };
+            let at = (runs.iter().enumerate())
+                .filter_map(|(section, r)| match r {
+                    Run::Sides(sides) if whose[section] => Some(Faced {
+                        section,
+                        by: FacedBy::Vertex(sides[passed[section]].0),
+                    }),
+                    _ => None,
+                })
+                .collect();
             out.push(Laid { points, at });
         }
         out.push(Laid {
             points: (runs.iter().enumerate())
                 .map(|(s, r)| r.end(self.loops[s].len()))
                 .collect(),
-            at,
+            at: at.to_vec(),
         });
         out
     }

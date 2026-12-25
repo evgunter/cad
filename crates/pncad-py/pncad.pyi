@@ -2269,6 +2269,13 @@ class LoftMatch:
         """Each vertex to the vertex of the same place in every section's
         loop, in the order drawn."""
     @staticmethod
+    def wrap() -> LoftMatch:
+        """The points where the sections face the same way: a straight side
+        meets a parallel side or a point, and a corner fans over what faces
+        as it does. It reads no order the sections are drawn in. Every
+        outline is convex and every section parallel to the first, or the
+        loft refuses at `evaluate`."""
+    @staticmethod
     def struts(
         struts: Sequence[tuple[Sequence[LoftStrutEnd], StrutId | None]],
     ) -> LoftMatch:
@@ -5728,6 +5735,8 @@ class SegTag:
     LoftSectionVertex: Final[SegTag]
     PastStrut: Final[SegTag]
     AtStrut: Final[SegTag]
+    PastFacing: Final[SegTag]
+    AtFacing: Final[SegTag]
     SubArc: Final[SegTag]
     SubArcJoint: Final[SegTag]
     Leg: Final[SegTag]

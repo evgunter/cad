@@ -3267,6 +3267,9 @@ NOT_BOUND = {
     "PieceRun": SHAPE,
     # What one section gives a loft wall: a part of `RoleSeg::LoftWall`.
     "LoftRim": SHAPE,
+    # What a wrapped loft's strut faces as: a part of `RoleSeg::PastFacing`
+    # and `RoleSeg::AtFacing`.
+    "LoftFacing": SHAPE,
     # The pick index's memo across pictures (PERF-5): a cache handle
     # the viewer's index worker owns, threaded through
     # `NodePick::build_with`. Python reaches the pick vocabulary through

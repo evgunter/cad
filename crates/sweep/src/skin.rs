@@ -2298,7 +2298,11 @@ pub(crate) fn body_walls<T: SpanLocate>(
             lp.iter()
                 .map(|strip| {
                     if v_degree == 1 && strip.len() >= 3 {
-                        strip.windows(2).map(section_slab).collect()
+                        let any = strip.iter().find_map(RimCurve::side);
+                        strip
+                            .windows(2)
+                            .map(|pair| section_slab(pair, any))
+                            .collect()
                     } else {
                         skin_with(&strip_rows(strip)?, v_degree, &params, stated.as_ref())
                             .map(|w| vec![Arc::new(w)])
@@ -2314,17 +2318,22 @@ pub(crate) fn body_walls<T: SpanLocate>(
 /// `pair[0]` its row `v = 0` and `pair[1]` its row `v = 1`: their poles
 /// and weights copied, a corner's being the [`row`] it gives beside the
 /// other, and the `u` knots `pair[0]`'s. So a section that is a corner
-/// between two slabs is written in each beside that slab's side. The pole
+/// between two slabs is written in each beside that slab's side. Where
+/// both are corners the slab has no wall there, and what is written, on the
+/// knots of the strip's `any` side, is on no face. The pole
 /// counts are checked and the `u` knots are not: [`compatible_strips`]
 /// refines a strip's curves onto one knot vector, and comparing two
 /// curves' knots here would read them as `f64` past the carrier's interim
 /// funnel (`scripts/gates/knots-f64-interim.sh`).
-fn section_slab<T: SpanLocate>(pair: &[RimCurve<T>]) -> Result<Arc<NurbsSurface<T>>, SkinError> {
+fn section_slab<T: SpanLocate>(
+    pair: &[RimCurve<T>],
+    any: Option<&NurbsCurve3<T>>,
+) -> Result<Arc<NurbsSurface<T>>, SkinError> {
     let [lower, upper] = pair else {
         unreachable!("`windows(2)` yields pairs")
     };
-    let Some(side) = lower.side().or(upper.side()) else {
-        unreachable!("a slab's wall has a side on one of its sections ([`resolve`])")
+    let Some(side) = lower.side().or(upper.side()).or(any) else {
+        unreachable!("no strut is another's twin on every section ([`resolve`])")
     };
     let (lower, upper) = (row(lower, side)?, row(upper, side)?);
     let n = lower.control().len();

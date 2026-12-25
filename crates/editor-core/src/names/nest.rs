@@ -1877,6 +1877,10 @@ pub(super) mod tests {
                 R::SubArcJoint(2),
                 R::PastStrut(StrutId::new(5, 5)),
                 R::AtStrut(StrutId::new(6, 6)),
+                R::PastFacing(SectionId::new(1, 1), LoftFacing::Side(e())),
+                R::PastFacing(SectionId::new(1, 1), LoftFacing::ArcStart(e())),
+                R::AtFacing(SectionId::new(2, 2), LoftFacing::ArcEnd(e2())),
+                R::AtFacing(SectionId::new(3, 3), LoftFacing::Vertex(v())),
                 R::Leg(3),
                 R::LegJoint(4),
                 R::Band(e().into()),
@@ -2059,9 +2063,9 @@ pub(super) mod tests {
     /// The names under test, built by the corpus.
     mod ours {
         pub(super) use super::super::super::role::{
-            CapEnd, EntityKind, LoftRim, MeridianEnd, NameRef, PieceRole, PieceRun, ProfileEdgeRef,
-            ProfileVertexRef, Qualifier, RimSupport, RoleSeg, RunLine, SectionCircle, Sense,
-            StableName,
+            CapEnd, EntityKind, LoftFacing, LoftRim, MeridianEnd, NameRef, PieceRole, PieceRun,
+            ProfileEdgeRef, ProfileVertexRef, Qualifier, RimSupport, RoleSeg, RunLine,
+            SectionCircle, Sense, StableName,
         };
         use crate::node::{RecipeNodeId, SectionId, StepId, StrutId};
 

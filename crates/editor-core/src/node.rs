@@ -1140,6 +1140,10 @@ pub enum LoftMatch<S = crate::VarId> {
     /// The author's own struts, in any order. Every vertex of every
     /// section needs one.
     Struts(Vec<LoftStrut<S>>),
+    /// Two points correspond where the sections face the same way: one
+    /// plane touches both with both on one side of it. Every outline has
+    /// to be convex and every section parallel to the first.
+    Wrap,
 }
 
 /// **One strut of [`LoftMatch::Struts`]**: a seam of the loft, through
@@ -1213,7 +1217,7 @@ impl<S> LoftMatch<S> {
     #[must_use]
     pub fn struts(&self) -> &[LoftStrut<S>] {
         match self {
-            Self::InOrder => &[],
+            Self::InOrder | Self::Wrap => &[],
             Self::Struts(struts) => struts,
         }
     }
@@ -1221,7 +1225,7 @@ impl<S> LoftMatch<S> {
     /// The struts listed, to write.
     pub(crate) fn struts_mut(&mut self) -> &mut [LoftStrut<S>] {
         match self {
-            Self::InOrder => &mut [],
+            Self::InOrder | Self::Wrap => &mut [],
             Self::Struts(struts) => struts,
         }
     }
@@ -1252,6 +1256,7 @@ impl<S> LoftMatch<S> {
     ) -> Result<LoftMatch<S2>, E> {
         Ok(match self {
             Self::InOrder => LoftMatch::InOrder,
+            Self::Wrap => LoftMatch::Wrap,
             Self::Struts(struts) => LoftMatch::Struts(
                 struts
                     .iter()

@@ -9905,6 +9905,7 @@ where
                         }
                     }
                 }
+                crate::LoftMatch::Wrap => h.write_tag(2),
             }
             // Each section's id, `None` (an unminted section, which no
             // document holds) keyed apart from every id.
@@ -10846,6 +10847,8 @@ fn seg_content_tag(tag: SegTag) -> u8 {
         S::SubArcJoint => 61,
         S::PastStrut => 65,
         S::AtStrut => 66,
+        S::PastFacing => 67,
+        S::AtFacing => 68,
         S::Leg => 63,
         S::LegJoint => 64,
         S::Band => 7,
@@ -10896,7 +10899,7 @@ fn seg_content_tag(tag: SegTag) -> u8 {
 /// Feeds one role segment: its word from [`seg_content_tag`], then the
 /// payload its variant carries.
 fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
-    use crate::names::{CapEnd, LoftRim, MeridianEnd, Qualifier, RoleSeg};
+    use crate::names::{CapEnd, LoftFacing, LoftRim, MeridianEnd, Qualifier, RoleSeg};
     let cap = |c: CapEnd| match c {
         CapEnd::End => 1u8,
         CapEnd::Start => 2,
@@ -11061,6 +11064,27 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
         }
         RoleSeg::PastStrut(s) | RoleSeg::AtStrut(s) => {
             h.write_id(s.0);
+        }
+        RoleSeg::PastFacing(s, at) | RoleSeg::AtFacing(s, at) => {
+            h.write_id(s.0);
+            match at {
+                LoftFacing::Side(e) => {
+                    h.write_tag(0);
+                    pe(h, e);
+                }
+                LoftFacing::ArcStart(e) => {
+                    h.write_tag(1);
+                    pe(h, e);
+                }
+                LoftFacing::ArcEnd(e) => {
+                    h.write_tag(2);
+                    pe(h, e);
+                }
+                LoftFacing::Vertex(v) => {
+                    h.write_tag(3);
+                    pv(h, v);
+                }
+            }
         }
         RoleSeg::SubArc(q) | RoleSeg::SubArcJoint(q) | RoleSeg::Leg(q) | RoleSeg::LegJoint(q) => {
             h.write_u64(u64::from(*q));

@@ -203,7 +203,7 @@ pub struct Struts<T: Real> {
     listed: Vec<Vec<usize>>,
     /// `[loop][strut]`: what the author drew that the strut is at. Empty
     /// but under [`LoftMatch::Wrap`].
-    faced: Vec<Vec<Faced>>,
+    faced: Vec<Vec<Vec<Faced>>>,
 }
 
 impl<T: Real> Struts<T> {
@@ -233,15 +233,19 @@ impl<T: Real> Struts<T> {
     }
 
     /// These struts, each by what the author drew that it is at.
-    fn at(self, faced: Vec<Vec<Faced>>) -> Self {
+    fn at(self, faced: Vec<Vec<Vec<Faced>>>) -> Self {
         Self { faced, ..self }
     }
 
     /// What the author drew that strut `k` of loop `l` is at, under
-    /// [`LoftMatch::Wrap`]; `None` under another match.
+    /// [`LoftMatch::Wrap`]: a piece of each section that has one there, in
+    /// the sections' order. Empty under another match.
     #[must_use]
-    pub fn faced(&self, l: usize, k: usize) -> Option<Faced> {
-        self.faced.get(l)?.get(k).copied()
+    pub fn faced(&self, l: usize, k: usize) -> &[Faced] {
+        self.faced
+            .get(l)
+            .and_then(|lp| lp.get(k))
+            .map_or(&[], Vec::as_slice)
     }
 
     /// Strut `k` of loop `l`'s place in the list of

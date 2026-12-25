@@ -788,6 +788,8 @@ mod kernel {
         pub(super) const MATCH_ERROR: MatchError = [
             LoopCounts, VertexCounts, VertexWithoutStrut, EndCount, NoSuchLoop, NoSuchEnd,
             EndNotWithin, EndUndecided, StrutTwice, WallsUndecided, EndsUndecided, StrutsCross,
+            NotParallel, ParallelUndecided, NotConvex, ConvexUndecided, FacingUndecided,
+            HolesCross, HolesUndecided,
         ];
     }
 
@@ -3997,6 +3999,16 @@ fn skin_arms() -> Vec<(&'static str, sweep::SkinError)> {
     use payloads::diag;
     use sweep::{MatchError as M, SkinError as E};
     let tried = |name, refusal| (name, E::Match(refusal));
+    let vertex = sweep::MatchSite::Vertex {
+        section: 2,
+        loop_index: 0,
+        vertex: 1,
+    };
+    let side = |section| sweep::MatchSite::Side {
+        section,
+        loop_index: 0,
+        side: 1,
+    };
     vec![
         ("TooFewSections", E::TooFewSections { have: 1, need: 2 }),
         tried(
@@ -4097,6 +4109,51 @@ fn skin_arms() -> Vec<(&'static str, sweep::SkinError)> {
                 struts: [1, 2],
                 section: 2,
                 loop_index: 0,
+            },
+        ),
+        tried("Match/NotParallel", M::NotParallel { section: 2 }),
+        tried(
+            "Match/ParallelUndecided",
+            M::ParallelUndecided {
+                section: 2,
+                source: diag(),
+            },
+        ),
+        tried("Match/NotConvex", M::NotConvex { at: vertex }),
+        tried(
+            "Match/ConvexUndecided",
+            M::ConvexUndecided {
+                at: vertex,
+                source: diag(),
+            },
+        ),
+        tried(
+            "Match/FacingUndecided",
+            M::FacingUndecided {
+                sides: [side(0), side(2)],
+                source: Some(diag()),
+            },
+        ),
+        tried(
+            "Match/FacingUndecided(three)",
+            M::FacingUndecided {
+                sides: [side(0), side(2)],
+                source: None,
+            },
+        ),
+        tried(
+            "Match/HolesCross",
+            M::HolesCross {
+                holes: [1, 2],
+                slab: 0,
+            },
+        ),
+        tried(
+            "Match/HolesUndecided",
+            M::HolesUndecided {
+                holes: [1, 2],
+                slab: 0,
+                source: diag(),
             },
         ),
         (

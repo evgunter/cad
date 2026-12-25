@@ -15,7 +15,8 @@ use topo::{Body, EdgeKey, FaceKey, VertexKey};
 
 use super::emit::{NamingError, Rim, RimShare, edge_ends, ent, name1, rim_between};
 use super::role::{
-    CapEnd, EntityKind, LoftRim, MeridianEnd, PieceRun, ProfileEdgeRef, ProfileVertexRef, RoleSeg,
+    CapEnd, EntityKind, LoftFacing, LoftRim, MeridianEnd, PieceRun, ProfileEdgeRef,
+    ProfileVertexRef, RoleSeg,
 };
 use super::table::{EntityKey, NameTable};
 use crate::eval::ProfilePieces;
@@ -121,7 +122,8 @@ fn run_at(pieces: &ProfilePieces, l: usize, run: &[usize]) -> PieceRun {
 /// one of them, its own id is composed after the pieces
 /// (`RoleSeg::PastStrut`, `RoleSeg::AtStrut`), so two walls on one tuple
 /// of pieces have two names, and neither reads the strut's place in the
-/// match's list.
+/// match's list. A wrapped loft lists none, and what the strut faces as
+/// takes the id's place (`RoleSeg::PastFacing`, `RoleSeg::AtFacing`).
 struct Sections<'a, T: Real> {
     pieces: &'a [ProfilePieces],
     ids: &'a [SectionId],
@@ -129,6 +131,12 @@ struct Sections<'a, T: Real> {
     /// The ids of the struts the match lists, in its order.
     listed: &'a [StrutId],
 }
+
+/// The segment that names what a strut starts, or what is at it, past its
+/// pieces: of a listed strut's id, and of what a wrapped one faces as.
+type StrutParts = (fn(StrutId) -> RoleSeg, fn(SectionId, LoftFacing) -> RoleSeg);
+const PAST: StrutParts = (RoleSeg::PastStrut, RoleSeg::PastFacing);
+const AT: StrutParts = (RoleSeg::AtStrut, RoleSeg::AtFacing);
 
 /// **Two adjacent slab walls that do not share exactly one edge**: the
 /// loft builds the walls of one segment slab on slab, each meeting the
@@ -192,23 +200,57 @@ impl<T: Real> Sections<'_, T> {
     }
 
     /// What strut `k` of loop `l` starts, named by `pieces`: with the
-    /// strut's id after them where it ends part way along a side of one
-    /// of the sections `on`.
+    /// strut after them where it ends part way along a side of one of the
+    /// sections `on`: `parts` of its own id where the match lists it, and of
+    /// what it faces as where the match is `wrap`.
     #[track_caller]
     fn started(
         &self,
         pieces: RoleSeg,
         (l, k): (usize, usize),
         on: core::ops::Range<usize>,
-        part: fn(StrutId) -> RoleSeg,
+        (listed, faced): StrutParts,
     ) -> Vec<RoleSeg> {
         if self.vertices(l, k, on).is_some() {
             return vec![pieces];
         }
-        let Some(at) = self.struts.listed(l, k) else {
-            unreachable!("a strut ends within a side only where the match lists it")
+        let part = match self.struts.listed(l, k) {
+            Some(at) => listed(self.listed[at]),
+            None => {
+                let (section, at) = self.facing(l, k);
+                faced(section, at)
+            }
         };
-        vec![pieces, part(self.listed[at])]
+        vec![pieces, part]
+    }
+
+    /// What names strut `k` of loop `l` of a wrapped loft: of the pieces
+    /// that face as it does, the one on the section of the least id.
+    #[track_caller]
+    fn facing(&self, l: usize, k: usize) -> (SectionId, LoftFacing) {
+        use sweep::FacedBy as By;
+        let faced = self.struts.faced(l, k).iter();
+        let Some(at) = faced.min_by_key(|at| self.ids[at.section]) else {
+            unreachable!("a strut ends within a side only where it is listed or faces as a piece")
+        };
+        let p = &self.pieces[at.section];
+        let arc = |side: usize, start: bool| {
+            let e = edge_at(p, l, side);
+            // The loop is walked in its canonical sense, and the arc named
+            // as it is drawn.
+            if start == p.reversed[l] {
+                LoftFacing::ArcEnd(e)
+            } else {
+                LoftFacing::ArcStart(e)
+            }
+        };
+        let facing = match at.by {
+            By::Side(side) => LoftFacing::Side(edge_at(p, l, side)),
+            By::ArcStart(side) => arc(side, true),
+            By::ArcEnd(side) => arc(side, false),
+            By::Vertex(v) => LoftFacing::Vertex(vertex_at(p, l, v)),
+        };
+        (self.ids[at.section], facing)
     }
 
     /// What each of the sections `on` gives the wall past strut `k` of
@@ -238,7 +280,7 @@ impl<T: Real> Sections<'_, T> {
     fn wall(&self, l: usize, k: usize, s: usize, slabs: usize) -> Vec<RoleSeg> {
         let on = self.spanned(s, slabs);
         let rims = self.wall_rims(l, k, on.clone());
-        self.started(rims, (l, k), on, RoleSeg::PastStrut)
+        self.started(rims, (l, k), on, PAST)
     }
 
     /// The wall–wall edge at strut `k` of loop `l` across slab `s` of
@@ -251,7 +293,7 @@ impl<T: Real> Sections<'_, T> {
             return vec![RoleSeg::LoftSeam(vertices)];
         }
         let rims = self.wall_rims(l, k, on.clone());
-        self.started(rims, (l, k), on, RoleSeg::AtStrut)
+        self.started(rims, (l, k), on, AT)
     }
 
     /// The edge of interior section `i`'s ring past strut `k` of loop
@@ -260,7 +302,7 @@ impl<T: Real> Sections<'_, T> {
     fn section_edge(&self, i: usize, l: usize, k: usize) -> Option<Vec<RoleSeg>> {
         let side = self.side(i, l, k)?;
         let piece = RoleSeg::LoftSectionEdge(self.ids[i], edge_at(&self.pieces[i], l, side));
-        Some(self.started(piece, (l, k), i..i + 1, RoleSeg::PastStrut))
+        Some(self.started(piece, (l, k), i..i + 1, PAST))
     }
 
     /// The vertex of interior section `i` at strut `k` of loop `l`, said
@@ -276,7 +318,7 @@ impl<T: Real> Sections<'_, T> {
             }
             sweep::StrutEnd::Within { .. } => {
                 let piece = RoleSeg::LoftSectionEdge(id, edge_at(p, l, side));
-                self.started(piece, (l, k), i..i + 1, RoleSeg::AtStrut)
+                self.started(piece, (l, k), i..i + 1, AT)
             }
         })
     }
@@ -288,7 +330,7 @@ impl<T: Real> Sections<'_, T> {
         let i = self.end(end);
         let side = self.side(i, l, k)?;
         let piece = RoleSeg::RimEdge(end, edge_at(&self.pieces[i], l, side).into());
-        Some(self.started(piece, (l, k), i..i + 1, RoleSeg::PastStrut))
+        Some(self.started(piece, (l, k), i..i + 1, PAST))
     }
 
     /// The cap vertex at `end` at strut `k` of loop `l`, said once for
@@ -302,7 +344,7 @@ impl<T: Real> Sections<'_, T> {
             sweep::StrutEnd::Vertex(v) => vec![RoleSeg::CapVertex(end, vertex_at(p, l, v))],
             sweep::StrutEnd::Within { .. } => {
                 let piece = RoleSeg::RimEdge(end, edge_at(p, l, side).into());
-                self.started(piece, (l, k), i..i + 1, RoleSeg::AtStrut)
+                self.started(piece, (l, k), i..i + 1, AT)
             }
         })
     }

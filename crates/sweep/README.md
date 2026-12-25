@@ -112,12 +112,41 @@ A strut's end within a side cuts the section's own curve there, so the
 rims of the walls on both sides of it are pieces of that curve and not
 approximations of it. A list of struts is a set: its order moves nothing.
 
-*Not yet:* `wrap`
+*Not yet:* `wrap` over sections in planes that are not parallel
 (`work/loftmatch/a-wrapped-loft-needs-walls-whose-rim-is-one-point.md`). A station
 counts as a vertex
 (`work/lathe/loft-corresponds-sections-by-segment-not-by-run.md`), and so
 does each joint of the two arcs that a `circle` is drawn as
 (`work/profile/circle-lowers-to-one-segment.md`).
+
+### What `wrap` decides
+
+**One set of directions cuts every section.** The sections are walked
+together by the direction their outlines face, and a direction has one
+point on each, so a strut runs through all of them. There is a strut at
+every direction that a straight side faces, or that an arc starts or ends
+at: two of them where a side faces so, one from each of its ends.
+
+- **Two pieces face one way where taking them to would move a strut's end
+  by no more than the band.** For two straight sides that is the shorter's
+  length times the sine between them, and for an arc's end the radius
+  times the sine. In the band the match refuses and names the two. So
+  does a third section that agrees with each of two others where they do
+  not agree. Just past the band two sides are two triangles that meet at a
+  crease the band wide, which the finish may refuse as undecided.
+- **A vertex part way along a straight run goes to the point as far along
+  a run parallel to it**, by parts of the whole length, or to the vertex
+  there. The rule allows any point of that run, and the wall is flat
+  whichever is taken, so the body is the same.
+- **A hole wraps to the hole of its number.** At v-degree 1 a slice of the
+  loft is a blend of its two sections, so a hole stays inside the outer
+  loop, as it is on both. Two holes can still meet by changing places.
+  They keep clear across a slab exactly where one direction parts them on
+  both of its sections, and otherwise the match refuses `HolesCross`, or
+  `HolesUndecided` in the band. *Not yet:* the same at v-degree 2 or more,
+  where a slice is no such blend and nothing checks the holes or the outer
+  loop, and any check under `in_order` or `struts`
+  (`work/lathe/self-overlapping-spines-build-and-validate.md`).
 
 ### A wall that comes to a corner
 
@@ -137,12 +166,12 @@ number of such walls may meet at one vertex, on either section.
   once. Where two orders do, the match refuses `WallsUndecided`. One order
   is left once every strut has a point of its own on one section and no
   section holds them all at one.
-- **In every slab a wall has a side on one section at least.** Two
-  struts that join the same points on every section are one strut written
-  twice. *Not yet:* two that do so across one slab and part in another,
-  whose one edge there would be both struts
-  (`work/loftmatch/a-wrapped-loft-needs-walls-whose-rim-is-one-point.md`).
-  They refuse `StrutsShareASlab`.
+- **Two struts that join the same points across a slab are one edge
+  there**, with no wall between, and part in the next slab. Two that do so
+  in every slab are one strut written twice. The two vertices name the
+  edge. Where an end lies part way along a side, the edge is named by its
+  strut, so two struts of an author's list refuse `StrutsShareASlab` there,
+  and two of `wrap` have the one direction that names them both.
 - **Only at v-degree 1**, where each slab is ruled between its two
   sections. *Not yet:* a higher degree
   (`work/loftmatch/a-wrapped-loft-needs-walls-whose-rim-is-one-point.md`).

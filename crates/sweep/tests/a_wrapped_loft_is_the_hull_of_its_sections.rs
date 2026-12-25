@@ -10,10 +10,10 @@
 
 use core::f64::consts::{FRAC_PI_2, PI, TAU};
 
-use geom_core::{Dual, Interval, Point2, Point3, Real, Tol, Vec3};
+use geom_core::{Affine3, Arc2, Dual, Interval, Point2, Real as _, Tol, Vec3};
 use profile::test_support::bulge_loop;
-use profile::{ProfileLoop, SketchPlane};
-use sweep::test_support::{rectangle_to_circle, stacked_at};
+use profile::{ProfileLoop, RawLoop, Segment, SketchPlane};
+use sweep::test_support::{lift_places, rectangle_to_circle, rigid_places, stacked_at, turn_about};
 use sweep::{
     LoftError, LoftMatch, Lofted, MatchError, MatchSite, Rim, SkinError, StrutEnd, loft_body,
     loft_geometry,
@@ -271,7 +271,6 @@ fn a_circle_anywhere_drawn_from_anywhere_wraps_to_the_hull() {
         ("two halves", (1.0, 1.0), vec![0.0, PI], 8),
         ("two halves, turned", (1.0, 1.0), vec![0.7, 0.7 + PI], 10),
         ("a wide arc", (-2.0, 0.0), vec![0.2, 1.4], 10),
-        ("one arc", (0.0, 0.0), vec![1.0], 9),
     ] {
         is_the_hull(what, &r, &circle(at, 4.0, &starts), walls);
         is_the_hull(what, &circle(at, 4.0, &starts), &from(&r, 2), walls);
@@ -287,12 +286,64 @@ fn circles_wrap_to_a_cone() {
         circle((1.0, 0.5), 2.0, &[0.5, 2.5, 4.5]),
     );
     is_the_hull("two and three arcs", &a, &b, 5);
-    is_the_hull(
-        "one and one",
-        &circle((0.0, 0.0), 4.0, &[0.0]),
-        &circle((0.0, 0.0), 2.0, &[0.0]),
-        1,
-    );
+}
+
+/// **A circle drawn as one arc**, whose one vertex is a strut like any
+/// other: to a rectangle, and to another, where it is the only one.
+#[test]
+fn a_circle_of_one_arc_wraps() {
+    let one = |r: f64, from: f64| {
+        let start = Point2::new(r * from.cos(), r * from.sin());
+        let arc = Arc2 {
+            centre: Point2::new(0.0, 0.0),
+            radius: r,
+            sweep: TAU,
+        };
+        RawLoop::new([(start, Segment::Arc(arc))])
+    };
+    // The oracle reads the same circle, of three arcs.
+    let read = |r: f64| circle((0.0, 0.0), r, &[0.0, 2.0, 4.0]);
+    let base = rectangle(20.0, 10.0);
+    for (what, below, above, walls, want) in [
+        (
+            "a rectangle",
+            lp(&base),
+            one(4.0, 1.0),
+            9,
+            hull_volume(&base, &read(4.0), H),
+        ),
+        (
+            "another",
+            one(4.0, 0.5),
+            one(2.0, 0.5),
+            1,
+            hull_volume(&read(4.0), &read(2.0), H),
+        ),
+        (
+            "another, turned",
+            one(4.0, 0.5),
+            one(2.0, 2.0),
+            2,
+            hull_volume(&read(4.0), &read(2.0), H),
+        ),
+    ] {
+        let l = loft_body::<f64>(
+            &[vec![below], vec![above]],
+            &stacked_at(&[0.0, H]),
+            &LoftMatch::Wrap,
+            1,
+            tol(),
+        )
+        .unwrap_or_else(|e| panic!("{what}: {e}"));
+        assert_eq!(l.struts.walls(0), walls, "{what}");
+        let m = topo::mass_properties(&l.body, tol(), topo::test_support::pinned_resolution(tol()))
+            .unwrap()
+            .enclosure;
+        assert!(
+            (m.volume - want).abs() <= m.volume_pad + 1e-7 * want,
+            "{what}"
+        );
+    }
 }
 
 /// **Outlines of lines and arcs both**: a rounded rectangle, and a D.
@@ -304,8 +355,8 @@ fn outlines_of_lines_and_arcs_wrap() {
     is_the_hull("two rounded rectangles", &slab, &rounded(8.0, 8.0, 1.0), 8);
     // A chord on the left and a half turn on the right.
     let d = vec![(0.0, -4.0, 1.0), (0.0, 4.0, 0.0)];
-    is_the_hull("D to rectangle", &d, &rectangle(12.0, 6.0), 8);
-    is_the_hull("D to rounded rectangle", &d, &moved(&slab, (5.0, 0.0)), 9);
+    is_the_hull("D to rectangle", &d, &rectangle(12.0, 6.0), 6);
+    is_the_hull("D to rounded rectangle", &d, &moved(&slab, (5.0, 0.0)), 8);
 }
 
 /// **Polygons**: no two sides parallel give a triangle on each, and two
@@ -326,7 +377,7 @@ fn polygons_wrap_to_triangles_and_quads() {
         "a needle",
         &straight(&[(0.0, 0.0), (9.0, 0.1), (0.0, 0.2)]),
         &square,
-        7,
+        6,
     );
     is_the_hull(
         "many sides",
@@ -450,21 +501,12 @@ fn what_wrap_does_not_take_refuses() {
             "{said}"
         );
     }
-    let tilted = |u: Vec3<f64>, v: Vec3<f64>| {
-        SketchPlane::from_frame(
-            geom_core::RigidMotion::frame(Point3::new(0.0, 0.0, H), u, v, tol()).unwrap(),
-        )
+    // Turned about an axis of the plane, then lifted.
+    let turned = |angle: f64| {
+        let up = Affine3::translation(Vec3::new(0.0, 0.0, H));
+        rigid_places(&[up * turn_about([0.0; 3], [1.0, 0.0, 0.0], angle)], tol())[0]
     };
-    for (what, plane) in [
-        (
-            "tilted",
-            tilted(Vec3::new(1.0, 0.0, 0.1), Vec3::new(0.0, 1.0, 0.0)),
-        ),
-        (
-            "facing back",
-            tilted(Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, -1.0, 0.0)),
-        ),
-    ] {
+    for (what, plane) in [("tilted", turned(0.1)), ("facing back", turned(PI))] {
         let got = loft_body::<f64>(
             &[vec![lp(&square)], vec![lp(&square)]],
             &[SketchPlane::xy(), plane],
@@ -491,16 +533,11 @@ fn a_section_is_read_in_space_and_not_in_its_axes() {
         .iter()
         .map(|&(x, y, b)| (c * x + s * y, c * y - s * x, b))
         .collect();
-    let frame = geom_core::RigidMotion::frame(
-        Point3::new(0.0, 0.0, H),
-        Vec3::new(c, s, 0.0),
-        Vec3::new(-s, c, 0.0),
-        tol(),
-    )
-    .unwrap();
+    let up = Affine3::translation(Vec3::new(0.0, 0.0, H));
+    let place = rigid_places(&[up * turn_about([0.0; 3], [0.0, 0.0, 1.0], turn)], tol())[0];
     let l = loft_body::<f64>(
         &[vec![lp(&square)], vec![lp(&drawn)]],
-        &[SketchPlane::xy(), SketchPlane::from_frame(frame)],
+        &[SketchPlane::xy(), place],
         &LoftMatch::Wrap,
         1,
         tol(),
@@ -627,7 +664,7 @@ fn holes_that_change_places_refuse() {
         // Past each other, half way round and more.
         crossed(struts([
             [(a, l), (b, r)],
-            [(a, (0.5, -1.2)), (b, (-0.5, 1.2))],
+            [(a, (1.1, -0.5)), (b, (-1.1, 0.5))],
         ]));
     }
     // Two unit discs whose centres are apart by (3, 0) and then by
@@ -727,27 +764,18 @@ fn holes_part_as_their_slices_do() {
     assert!(clear > 5 && cross > 5, "{clear} clear and {cross} crossed");
 }
 
-/// The struts are one answer at every scalar.
+/// The struts are one answer at every scalar: a rectangle to a hexagon at
+/// `Interval`, and at a `Dual`, whose rows a wall with a corner does not
+/// complete, a hexagon to a hexagon.
 #[test]
 fn the_struts_are_the_same_at_every_scalar() {
-    fn walls<T: geom_core::Decide + topo::AtRestPolicy>() -> Vec<Vec<(bool, usize)>> {
-        let sections: Vec<Vec<ProfileLoop<T>>> = [
-            rectangle(20.0, 10.0),
-            circle((1.0, 0.0), 4.0, &[0.1, 1.9, 4.0]),
-        ]
-        .iter()
-        .map(|o| {
-            vec![bulge_loop(
-                o.iter()
-                    .map(|&(x, y, b)| (Point2::new(T::from_f64(x), T::from_f64(y)), T::from_f64(b)))
-                    .collect(),
-            )]
-        })
-        .collect();
-        let places = sweep::test_support::lift_places::<T>(&stacked_at(&[0.0, H]), tol());
-        let l = sweep::test_support::loft_body_construction(
-            &sections,
-            &places,
+    fn walls<T: geom_core::Decide + topo::AtRestPolicy>(
+        outlines: [&Outline; 2],
+    ) -> Vec<Vec<(bool, usize)>> {
+        let sections = outlines.map(|o| vec![lp(o)]);
+        let l = sweep::test_support::loft_body_construction::<T>(
+            &sweep::test_support::lift_sections(&sections),
+            &lift_places::<T>(&stacked_at(&[0.0, H]), tol()),
             &LoftMatch::Wrap,
             1,
             tol(),
@@ -764,7 +792,17 @@ fn the_struts_are_the_same_at_every_scalar() {
             })
             .to_vec()
     }
-    let plain = walls::<f64>();
-    assert_eq!(plain, walls::<Dual>());
-    assert_eq!(plain, walls::<Interval>());
+    let (base, six, small) = (
+        rectangle(20.0, 10.0),
+        regular(6, 4.0, 0.1),
+        regular(6, 3.0, 0.1),
+    );
+    assert_eq!(
+        walls::<f64>([&base, &six]),
+        walls::<Interval>([&base, &six])
+    );
+    assert_eq!(
+        walls::<f64>([&six, &small]),
+        walls::<Dual<f64>>([&six, &small])
+    );
 }

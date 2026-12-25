@@ -969,7 +969,9 @@ fn occurs(hay: &StableName, needle: &StableName, partners: Partners) -> bool {
         | RoleSeg::LoftSectionEdge(..)
         | RoleSeg::LoftSectionVertex(..)
         | RoleSeg::PastStrut(_)
-        | RoleSeg::AtStrut(_) => false,
+        | RoleSeg::AtStrut(_)
+        | RoleSeg::PastFacing(..)
+        | RoleSeg::AtFacing(..) => false,
     })
 }
 

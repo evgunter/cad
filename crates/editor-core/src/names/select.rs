@@ -145,6 +145,8 @@ seg_tags! {
     SubArcJoint,
     PastStrut,
     AtStrut,
+    PastFacing,
+    AtFacing,
     // Path sweep
     Leg,
     LegJoint,
@@ -246,6 +248,8 @@ impl SegTag {
             RoleSeg::SubArcJoint(..) => Self::SubArcJoint,
             RoleSeg::PastStrut(..) => Self::PastStrut,
             RoleSeg::AtStrut(..) => Self::AtStrut,
+            RoleSeg::PastFacing(..) => Self::PastFacing,
+            RoleSeg::AtFacing(..) => Self::AtFacing,
             RoleSeg::Leg(..) => Self::Leg,
             RoleSeg::LegJoint(..) => Self::LegJoint,
             RoleSeg::Band(..) => Self::Band,
@@ -307,6 +311,8 @@ impl SegTag {
             | Self::SubArcJoint
             | Self::PastStrut
             | Self::AtStrut
+            | Self::PastFacing
+            | Self::AtFacing
             | Self::Leg
             | Self::LegJoint => OpGroup::Extrude,
             Self::Band
@@ -376,6 +382,8 @@ fn side_of(seg: &RoleSeg) -> Option<Side> {
         | RoleSeg::SubArcJoint(_)
         | RoleSeg::PastStrut(_)
         | RoleSeg::AtStrut(_)
+        | RoleSeg::PastFacing(..)
+        | RoleSeg::AtFacing(..)
         | RoleSeg::Leg(_)
         | RoleSeg::LegJoint(_)
         | RoleSeg::Band(_)
