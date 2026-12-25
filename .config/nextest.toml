@@ -40,6 +40,7 @@ fail-fast = false
 # turns into annotations and a step summary: a session reads the job log only
 # through its last 5000 lines, and one run prints ~14 000 PASS lines.
 failure-output = "immediate-final"
+#    10 s  sweep::all a_ball_on_a_round_lofts_axis_is_inside_it::a_ball_on_a_round_lofts_axis_is_inside_it (a dev build on a busy machine)
 # A section a few eps wide, cut, held at rest and taken through the Booleans
 # (this box, dev, alone):
 #   0.29 to 1.5 s  sweep::all a_section_a_few_eps_wide_is_cut (ten rows)
@@ -91,14 +92,18 @@ failure-output = "immediate-final"
 # such a face measured, meshed and cut again (this box, dev, a few at a time):
 #    0.45 to 1.2 s  topo spline_trim::loops::rows::{a_chart_with_a_stalled_side_is_read_on_windows, a_side_by_side_gap_is_read_in_metres,
 #               loops_that_meet_refuse, loops_touching_at_a_corner_refuse_on_a_small_stack}
+#   12 s  topo spline_trim::loops::rows::loops_by_a_closed_charts_seam_read_as_they_do_off_it
+#    6 s  topo spline_trim::loops::rows::a_gap_past_a_seam_is_read_at_the_speed_past_it
+#    0.6 s  topo spline_trim::loops::rows::an_outline_has_its_way_round_wherever_round_a_closed_chart_it_lies
+#    4 s  topo spline_region::rows::a_point_on_a_closed_charts_seam_reads_as_it_does_off_it
 #    1.3 s  geom-brep props::quad::trimmed::tests::a_ringed_face_measures_its_outer_loop_less_its_rings
 #   24   s  geom-brep props::quad::trimmed::tests::a_chord_along_a_knot_reads_as_one_on_it
 #    3.3 s  geom-brep props::quad::cover::tests::a_ringed_faces_area_reads_alike_on_either_closed_channel
 #    1 to 27 s  sweep::all a_body_with_a_ringed_spline_face_is_usable (five rows)
 #   24 s  sweep::all a_curved_pinned_wall_cut_at_its_rim_holds_its_volume::a_notch_and_a_window_in_a_round_pinned_wall_hold_their_volumes
 #   17 s  sweep::all a_pinned_lofts_wall_cut_at_its_rim_holds_its_volume::a_notch_and_a_window_in_a_pinned_corners_wall_hold_their_volumes
-#   64 s  topo::all a_face_across_its_walls_seam_at_rest::a_face_across_its_walls_seam_with_a_ring_has_its_volume
-#   12 s  topo::all a_face_across_its_walls_seam_at_rest::a_ring_on_a_closed_wall_is_shown_apart_or_refused
+#   48 s  topo::all a_face_across_its_walls_seam_at_rest::a_face_across_its_walls_seam_with_a_ring_has_its_volume
+#   73 s  topo::all a_face_across_its_walls_seam_at_rest::a_ring_on_a_closed_wall_is_shown_apart_or_refused
 # A flat moved three ways on a round-rimmed disc (one shared box, opt 0, alone):
 #   2.5 s  sweep::all a_flat_on_a_round_rimmed_disc_moves::the_flat_on_a_round_rimmed_disc_moves_either_way
 # A finely knotted net against its plane, off it between two samples (this box,
@@ -1786,6 +1791,24 @@ failure-output = "immediate-final"
 # 2.92 s over eight pinned ones:
 #   1.56 s  geom-brep contact::tests::a_class_read_along_a_row_holds_at_its_points
 #   2.92 s  geom-brep pcurve_cache::limb_bound_rows::limb_twos_bound_is_over_the_true_distance
+# A fillet's contact with a cone read over boxes of its radius, each wide
+# enough to be proved or left undecided (this box, opt 0, alone):
+#    2.7 s  geom-brep contact::tests::a_fillets_touch_on_a_cone_is_proved_over_a_box_of_any_width
+#    6.0 s  geom-brep contact::tests::a_touch_that_is_no_identity_is_left_undecided_over_a_wide_box
+# The edge's one numerator against each piece's sine, over drawn pairs:
+#    0.4 s  geom-brep contact::tests::the_edges_one_numerator_is_each_pieces_sine
+# Two walls' rows read about the edge (PR 10661), and the cover whose reads run
+# out (the hosted reading, scaled):
+#    0.75 s  geom-brep contact::tests::a_cover_reads_alike_from_either_end_when_its_reads_run_out
+#    0.91 s  geom-brep contact::tests::a_knot_near_the_edges_end_leaves_it_its_class
+#    0.45 s  geom-brep contact::tests::a_ripple_within_the_band_is_a_touch_and_a_lean_past_it_a_crossing
+#    0.54 s  geom-brep contact::tests::a_twisted_surface_cut_along_the_edge_touches_itself_on_knots_of_its_own
+#    0.61 s  geom-brep contact::tests::a_walls_copy_of_the_edge_is_not_the_other_walls
+#    0.45 s  geom-brep contact::tests::an_arc_rim_in_two_copies_is_not_read_over_a_box
+#    0.95 s  geom-brep contact::tests::two_walls_breakpoints_beside_each_other_are_read_either_way_round
+#    0.42 s  geom-brep contact::two_walls_rows::a_breakpoint_past_the_band_of_an_end_is_read
+#    0.42 s  geom-brep contact::two_walls_rows::a_breakpoint_within_the_band_of_an_end_is_the_vertexs
+#    0.99 s  geom-brep contact::two_walls_rows::a_class_does_not_depend_on_which_wall_is_read_first
 # Over the ceiling on main as it stood (the hosted reading, scaled):
 #    1.11 s  sweep::all blend_band_reach_rows::two_boss_feet_meter_each_other_and_say_which_stop_they_met
 # Rows the arc-held section (PR 9159) moved past the bar, the gate's
@@ -3768,6 +3791,7 @@ not (
   (binary_id(topo) & (test(=boolean::overlap::ladder_question_rows::any_corner_meets_records_what_every_member_records) | test(=boolean::overlap::ladder_question_rows::partner_side_records_what_every_member_records) | test(=boolean::overlap::ladder_question_rows::rays_within_records_what_every_member_records) | test(=boolean::reduce::piece_held_rows::piece_held_records_what_every_member_records))) |
   (binary_id(sweep::all) & (test(=a_section_a_few_eps_wide_is_cut::a_strip_too_thin_to_read_refuses_with_the_readers_reason) | test(=a_section_a_few_eps_wide_is_cut::a_strip_too_thin_to_read_refuses_with_the_readers_reason_at_interval) | test(=a_section_a_few_eps_wide_is_cut::a_strips_pieces_hold_at_rest) | test(=a_section_a_few_eps_wide_is_cut::a_strips_pieces_hold_at_rest_at_interval) | test(=a_section_a_few_eps_wide_is_cut::a_strips_section_is_measured) | test(=a_section_a_few_eps_wide_is_cut::a_strips_section_is_measured_at_interval) | test(=a_section_a_few_eps_wide_is_cut::the_pieces_of_a_corner_12_eps_wide_hold) | test(=a_section_a_few_eps_wide_is_cut::the_pieces_of_a_corner_9_eps_wide_hold) | test(=a_section_a_few_eps_wide_is_cut::the_pieces_of_a_wall_12_eps_thick_hold) | test(=a_section_a_few_eps_wide_is_cut::the_pieces_of_a_wall_14_eps_thick_hold))) |
   (binary_id(sweep::all) & test(=germs_along_a_spline_edge::the_join_along_spline_arcs_leaves_what_it_leaves_along_circles)) |
+  (binary_id(sweep::all) & test(=a_ball_on_a_round_lofts_axis_is_inside_it::a_ball_on_a_round_lofts_axis_is_inside_it)) |
   (binary_id(sweep::all) & (test(=a_cut_loft_unites_again::a_ray_touching_a_cut_walls_carrier_counts_the_wall_it_crosses) | test(=germs_along_a_spline_edge::two_halves_unite_along_the_ellipse_they_share))) |
   (binary_id(topo) & test(=boolean::join::join_ends_rows::ends_within_the_band_of_each_other_are_not_paired)) |
   (binary_id(topo) & test(=spline_region::rows::a_ball_that_reaches_a_spline_face_is_not_clear_of_it)) |
@@ -3825,6 +3849,7 @@ not (
   (binary_id(geom-brep::all) & test(=implicit_chart_section::a_very_large_sphere_cuts_the_strip_in_two_arcs)) |
   (binary_id(sweep) & test(=blend::build::tests::a_try_builds_exactly_where_the_door_does)) |
   (binary_id(sweep::all) & test(=blend_tworims::colliding_bands_on_a_shared_wall_refuse_upfront)) |
+  (binary_id(topo) & (test(=spline_trim::loops::rows::loops_by_a_closed_charts_seam_read_as_they_do_off_it) | test(=spline_trim::loops::rows::a_gap_past_a_seam_is_read_at_the_speed_past_it) | test(=spline_trim::loops::rows::an_outline_has_its_way_round_wherever_round_a_closed_chart_it_lies) | test(=spline_region::rows::a_point_on_a_closed_charts_seam_reads_as_it_does_off_it))) |
   (binary_id(topo::all) & test(=a_face_across_its_walls_seam_at_rest::a_face_across_its_walls_seam_with_a_ring_has_its_volume)) |
   (binary_id(topo::all) & test(=a_face_across_its_walls_seam_at_rest::a_ring_on_a_closed_wall_is_shown_apart_or_refused)) |
   (binary_id(sweep::all) & (test(=a_body_with_a_ringed_spline_face_is_usable::a_pocketed_flat_wall_is_measured_meshed_and_cut_again) | test(=a_body_with_a_ringed_spline_face_is_usable::a_thin_slot_in_a_flat_wall_is_measured) | test(=a_body_with_a_ringed_spline_face_is_usable::a_pocketed_rational_wall_is_measured_and_meshed) | test(=a_body_with_a_ringed_spline_face_is_usable::a_ringed_cap_is_measured_stated_or_fitted) | test(=a_body_with_a_ringed_spline_face_is_usable::rings_that_bound_no_region_have_no_volume) | test(=a_curved_pinned_wall_cut_at_its_rim_holds_its_volume::a_notch_and_a_window_in_a_round_pinned_wall_hold_their_volumes) | test(=a_pinned_lofts_wall_cut_at_its_rim_holds_its_volume::a_notch_and_a_window_in_a_pinned_corners_wall_hold_their_volumes))) |
@@ -4333,6 +4358,8 @@ not (
   (binary_id(sweep::all) & test(=face_face_touch::a_record_whose_faces_the_op_divides_lands_on_the_pair_holding_its_line)) |
   (binary_id(sweep::all) & (test(=an_edge_on_a_ruling_lying_in_its_own_face::a_keel_on_a_cylinders_ruling_through_its_face_refuses_at_tier_3_prime) | test(=an_edge_on_a_ruling_lying_in_its_own_face::a_ridge_on_a_cylinders_ruling_resting_on_its_floor_passes_tier_3_prime))) |
   (binary_id(sweep::all) & test(=a_split_edge_joins_back_on_its_carrier::each_analytic_kind_joins_back_exactly_across_a_grid_of_splits)) |
+  (binary_id(geom-brep) & (test(=contact::tests::a_cover_reads_alike_from_either_end_when_its_reads_run_out) | test(=contact::tests::a_knot_near_the_edges_end_leaves_it_its_class) | test(=contact::tests::a_ripple_within_the_band_is_a_touch_and_a_lean_past_it_a_crossing) | test(=contact::tests::a_twisted_surface_cut_along_the_edge_touches_itself_on_knots_of_its_own) | test(=contact::tests::a_walls_copy_of_the_edge_is_not_the_other_walls) | test(=contact::tests::an_arc_rim_in_two_copies_is_not_read_over_a_box) | test(=contact::tests::two_walls_breakpoints_beside_each_other_are_read_either_way_round) | test(=contact::two_walls_rows::a_breakpoint_past_the_band_of_an_end_is_read) | test(=contact::two_walls_rows::a_breakpoint_within_the_band_of_an_end_is_the_vertexs) | test(=contact::two_walls_rows::a_class_does_not_depend_on_which_wall_is_read_first))) |
+  (binary_id(geom-brep) & (test(=contact::tests::a_fillets_touch_on_a_cone_is_proved_over_a_box_of_any_width) | test(=contact::tests::a_touch_that_is_no_identity_is_left_undecided_over_a_wide_box) | test(=contact::tests::the_edges_one_numerator_is_each_pieces_sine))) |
   (binary_id(geom-brep) & (test(=contact::tests::a_class_read_along_a_row_holds_at_its_points) | test(=pcurve_cache::limb_bound_rows::limb_twos_bound_is_over_the_true_distance))) |
   (binary_id(sweep::all) & test(=blend_band_reach_rows::two_boss_feet_meter_each_other_and_say_which_stop_they_met)) |
   (binary_id(sweep::all) & test(=band_turn_overrun_chamfer::the_sweep_fills_concave_overruns)) |
