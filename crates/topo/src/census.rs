@@ -9803,17 +9803,18 @@ fn planar_face_pairs<T: crate::props::AtRestPolicy>(
                     lane.declared_overlap(body, x.key, body, y.key, premise, band)
                 };
                 if !aligned {
-                    match opposed_area(body, geo, lane, (fa.key, fb.key), band) {
-                        OpposedArea::Shared => found.opposed.push(FoundPair {
+                    match opposed_area(body, geo, region, (fa.key, fb.key), band) {
+                        Some(OpposedArea::Shared) => found.opposed.push(FoundPair {
                             a: fa.key,
                             b: fb.key,
                             margin,
                         }),
-                        OpposedArea::NoArea => return CandidateRead::Clear,
-                        OpposedArea::Unread(why) => {
+                        Some(OpposedArea::NoArea) => return CandidateRead::Clear,
+                        Some(OpposedArea::Unread(why)) => {
                             found.unread_rests.push((fa.key, fb.key, why));
                             return CandidateRead::Unread;
                         }
+                        None => return CandidateRead::Unread,
                     }
                 } else {
                     match aligned_area(body, geo, read, fa, fb, band) {
@@ -10268,23 +10269,24 @@ enum OpposedArea {
 /// pair. [`rests_over_area`] answers. Where it does not, the faces' own
 /// reading may certify the two apart ([`face_interiors_meet`]); its meeting
 /// is no area, since it holds inside the band too, so it leaves the pair
-/// unread with the region door's refusal.
+/// unread with the region door's refusal. `None` where the pass holds no
+/// region door.
 fn opposed_area<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     geo: &Geo<T>,
-    lane: T::RegionLane,
+    region: Option<T::RegionLane>,
     (fa, fb): (FaceKey, FaceKey),
     band: Band,
-) -> OpposedArea {
+) -> Option<OpposedArea> {
     use crate::chart_region::ChartOverlap;
-    match rests_over_area(body, geo, lane, (fa, fb), band) {
+    Some(match rests_over_area(body, geo, region, (fa, fb), band)? {
         Ok(ChartOverlap::PositiveArea) => OpposedArea::Shared,
         Ok(ChartOverlap::Empty) => OpposedArea::NoArea,
         Err(why) => match face_interiors_meet(body, geo, fa, fb, Facing::Opposite, band) {
             Ok(false) => OpposedArea::NoArea,
             Ok(true) | Err(_) => OpposedArea::Unread(why),
         },
-    }
+    })
 }
 
 /// One reading of [`rests_over_area`]'s question.
@@ -10306,6 +10308,7 @@ enum RestReading {
 /// meets, the other's may not), and where neither reads the area
 /// (an arc its walk does not read, a bound on its work), a point certified
 /// inside both faces ([`rest_witness`]), which proves the same area.
+/// `None` where the pass holds no region door.
 ///
 /// # Errors
 ///
@@ -10314,11 +10317,12 @@ enum RestReading {
 fn rests_over_area<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     geo: &Geo<T>,
-    lane: T::RegionLane,
+    region: Option<T::RegionLane>,
     (fa, fb): (FaceKey, FaceKey),
     band: Band,
-) -> Result<crate::chart_region::ChartOverlap, ChartRegionError> {
+) -> Option<Result<crate::chart_region::ChartOverlap, ChartRegionError>> {
     use crate::chart_region::{CarrierPremise, ChartOverlap};
+    let lane = region?;
     let readings = [
         RestReading::Region { swapped: false },
         RestReading::Region { swapped: true },
@@ -10335,22 +10339,24 @@ fn rests_over_area<T: crate::props::AtRestPolicy>(
                     Err(why) => ended(why.ending(), Some(why)),
                 }
             }
-            RestReading::Witness if rest_witness(body, geo, lane, (fa, fb), band) => {
+            RestReading::Witness if rest_witness(body, geo, region, (fa, fb), band) => {
                 Ok(Ok(Sign::Positive))
             }
             RestReading::Witness => ended(AttemptEnd::Unread, None),
         }
     });
-    match rests? {
-        Ok(Sign::Positive) => Ok(ChartOverlap::PositiveArea),
-        Ok(Sign::Zero | Sign::Negative) => Ok(ChartOverlap::Empty),
-        // reader_door: refusal — every reading of the pair is behind the door; the first order's refusal is the pair's
-        Err(unanswered) => Err(unanswered
-            .into_attempts()
-            .into_iter()
-            .find_map(|(_, why)| why)
-            .unwrap_or(ChartRegionError::Corrupt)),
-    }
+    Some(rests.and_then(|rests| {
+        match rests {
+            Ok(Sign::Positive) => Ok(ChartOverlap::PositiveArea),
+            Ok(Sign::Zero | Sign::Negative) => Ok(ChartOverlap::Empty),
+            // reader_door: refusal — every reading of the pair is behind the door; the first order's refusal is the pair's
+            Err(unanswered) => Err(unanswered
+                .into_attempts()
+                .into_iter()
+                .find_map(|(_, why)| why)
+                .unwrap_or(ChartRegionError::Corrupt)),
+        }
+    }))
 }
 
 /// **A point certified inside both faces of an opposed pair, stepped off a
@@ -10358,14 +10364,18 @@ fn rests_over_area<T: crate::props::AtRestPolicy>(
 /// cones there, and the region lane looks along the middle of each sector
 /// the two could share ([`RegionLaneOf::shares_along`]). The search says
 /// only where to look, so a place it read inside the band proves nothing
-/// and loses nothing. `false` where either face is not planar.
+/// and loses nothing. `false` where either face is not planar, and where the
+/// pass holds no region door.
 fn rest_witness<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     geo: &Geo<T>,
-    lane: T::RegionLane,
+    region: Option<T::RegionLane>,
     (fa, fb): (FaceKey, FaceKey),
     band: Band,
 ) -> bool {
+    let Some(lane) = region else {
+        return false;
+    };
     if planar_face(geo, fa).is_none() || planar_face(geo, fb).is_none() {
         return false;
     }
@@ -19018,7 +19028,7 @@ fn confirm_patch<T: crate::props::AtRestPolicy>(
     // Door 2 — region overlap in the pair's chart, definitely
     // positive, by the one question the face-pair arm records a rest
     // on ([`rests_over_area`]).
-    match region.map(|lane| rests_over_area(body, geo, lane, (face_a, face_b), band)) {
+    match rests_over_area(body, geo, region, (face_a, face_b), band) {
         // The pass holds no certified region door, exactly as at
         // the sweep arm and split from the geometry refusals below
         // for the same reason: this absence is a fact about the
