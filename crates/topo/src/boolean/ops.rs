@@ -7436,11 +7436,11 @@ fn minted_meeting<T: geom::StoresFoot>(
                     "the census confirms a minted vertex inside a minted edge that the door \
                      reads off it",
                 )),
-                Err(crate::ValidationError::CensusEscalated { .. }) => Err(desync(
+                Err(crate::census::EdgeUnread::Undecided(_)) => Err(desync(
                     "the census confirms a minted vertex inside a minted edge that the door \
                      reads in band",
                 )),
-                Err(_) => Err(desync(
+                Err(crate::census::EdgeUnread::Refused(..)) => Err(desync(
                     "the census confirms a minted vertex inside a minted edge whose edge the \
                      door does not read",
                 )),
