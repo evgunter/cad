@@ -77,8 +77,9 @@ const LOWERS: [&[(f64, f64)]; 4] = [
 
 fn pose(r: &mut Rng) -> Pose {
     let lower = r.pick(5);
+    let off = |r: &mut Rng| if std::env::var("CAD_RSC_OFF").is_ok() { r.within(-0.37, 0.37) } else { 0.0 };
     let near = |r: &mut Rng| {
-        let k = AT[r.pick(AT.len())] * if r.pick(3) == 0 { -1.0 } else { 1.0 };
+        let k = (AT[r.pick(AT.len())] + off(r)) * if r.pick(3) == 0 { -1.0 } else { 1.0 };
         k * EPS + if r.pick(3) == 0 { 0.1 * r.unit() } else { 0.0 }
     };
     let n = near(r);
@@ -119,7 +120,7 @@ fn pose(r: &mut Rng) -> Pose {
                 .collect()
         }
     };
-    let signed = |r: &mut Rng| AT[r.pick(13)] * if r.pick(2) == 0 { -1.0 } else { 1.0 };
+    let signed = |r: &mut Rng| (AT[r.pick(13)] + off(r)) * if r.pick(2) == 0 { -1.0 } else { 1.0 };
     let height = match r.pick(3) {
         0 => [signed(r), 0.0, 0.0],
         1 => [signed(r), signed(r), 0.0],
@@ -323,6 +324,14 @@ fn reads<T: crate::props::AtRestPolicy>(
     }
     out
 }
+/// The pairs that the face-pair arm is handed.
+fn candidates<T: crate::props::AtRestPolicy + Bounds>(body: &Body<T>) -> BTreeSet<(usize, usize)> {
+    let geo = snapshot(body);
+    let cands = Candidates::build(body, &geo, band(), CensusStrategy::Realized, None);
+    (0..geo.faces.len())
+        .flat_map(|i| cands.trees.faces.later(PLANAR_FACE_PAIRS, i).into_iter().map(move |j| (i, j)))
+        .collect()
+}
 /// The pairs that the face-pair arm leaves a name for.
 fn named<T: crate::props::AtRestPolicy + Bounds>(body: &Body<T>) -> BTreeSet<(usize, usize)> {
     let geo = snapshot(body);
@@ -368,6 +377,9 @@ struct Tally {
     for_nothing: usize,
     most: usize,
     splits: Vec<usize>,
+    /// What Door 1's own reading takes of the same boxes.
+    alone: Vec<usize>,
+    said_of: usize,
     /// Open pairs left open though more than 60 ε apart.
     missed: usize,
     missed_by_lower: [usize; 5],
@@ -377,7 +389,7 @@ struct Tally {
 
 /// The drive's walk for one pair: a box is split where the first escalation
 /// that its reading leaves is not final.
-fn walk(p: &Pose, (i, j): (usize, usize), (lo, hi): (f64, f64), left: usize, splits: &mut usize, closed: &mut usize) {
+fn walk(own: bool, p: &Pose, (i, j): (usize, usize), (lo, hi): (f64, f64), left: usize, splits: &mut usize, closed: &mut usize) {
     let budget = SymBudget { max_terms: 4096, max_degree: 128 };
     let (name, last) = geom_core::sym::with_session(budget, || {
         let slid = Sym::param_over(ParamSymbol::new(1), Interval::from_bounds(lo, hi), lo, hi);
@@ -386,7 +398,9 @@ fn walk(p: &Pose, (i, j): (usize, usize), (lo, hi): (f64, f64), left: usize, spl
         let (x, y) = (geo.faces[i].key, geo.faces[j].key);
         let mut balls = FaceBalls::of(&body, band());
         let planar = || planar_face(&geo, x).zip(planar_face(&geo, y));
-        let (one, log) = k_stats::detached(|| door_one(&mut balls, &geo, (x, y), planar));
+        let (one, log) = k_stats::detached(|| {
+            if own { door_one_read(&mut balls, x, y) } else { door_one(&mut balls, &geo, (x, y), planar) }
+        });
         let last = log.recorded().escalations.first().is_none_or(|e| e.source.terminal_sliver);
         (name(&one), last)
     })
@@ -396,8 +410,8 @@ fn walk(p: &Pose, (i, j): (usize, usize), (lo, hi): (f64, f64), left: usize, spl
     } else if !last && left > 0 {
         *splits += 1;
         let mid = 0.5 * (lo + hi);
-        walk(p, (i, j), (lo, mid), left - 1, splits, closed);
-        walk(p, (i, j), (mid, hi), left - 1, splits, closed);
+        walk(own, p, (i, j), (lo, mid), left - 1, splits, closed);
+        walk(own, p, (i, j), (mid, hi), left - 1, splits, closed);
     }
 }
 
@@ -433,7 +447,7 @@ fn old_and_new(body: &Body<f64>, t: &mut Tally) {
 }
 mod old {
     use super::*;
-fn thin_overlap<T: Decide>(geo: &Geo<T>, fa: &FaceGeo<T>, fb: &FaceGeo<T>, band: Band) -> bool {
+pub(super) fn thin_overlap<T: Decide>(geo: &Geo<T>, fa: &FaceGeo<T>, fb: &FaceGeo<T>, band: Band) -> bool {
     if !(fa.polygon && fb.polygon) {
         return false;
     }
@@ -471,7 +485,7 @@ fn thin_overlap<T: Decide>(geo: &Geo<T>, fa: &FaceGeo<T>, fb: &FaceGeo<T>, band:
     })
 }
 
-fn opposed_sink<T: geom_brep::ScalarLanes>(
+pub(super) fn opposed_sink<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
     (fa, fb): (&FaceGeo<T>, &FaceGeo<T>),
@@ -606,11 +620,11 @@ fn hunt(seed: u64, n: usize) -> Tally {
                 let slid =
                     Sym::param_over(ParamSymbol::new(1), Interval::from_bounds(lo, hi), lo, hi);
                 let body = build(&p, slid);
-                (reads(&body, false), reads(&body, true), named(&body))
+                (reads(&body, false), reads(&body, true), named(&body), candidates(&body))
             })
             .0
         });
-        let Ok((one, two, names)) = over else { continue };
+        let Ok((one, two, names, cands)) = over else { continue };
         let mut cleared = Vec::new();
         for (&at, read) in &one {
             if matches!(read.own, "undecided" | "unread") {
@@ -632,8 +646,17 @@ fn hunt(seed: u64, n: usize) -> Tally {
             if read.own == "undecided" && read.door == "undecided" && !read.kept && !final_of(&read.left) {
                 t.asks += 1;
                 let (mut splits, mut closed) = (0, 0);
-                walk(&p, at, (lo, hi), 7, &mut splits, &mut closed);
+                walk(false, &p, at, (lo, hi), 7, &mut splits, &mut closed);
                 t.splits.push(splits);
+                let (mut alone, mut shut) = (0, 0);
+                walk(true, &p, at, (lo, hi), 7, &mut alone, &mut shut);
+                t.alone.push(alone);
+                if splits > 40 && t.said_of < 8 {
+                    t.said_of += 1;
+                    let first: Vec<_> = read.left.escalations.iter().take(2)
+                        .map(|e| format!("{:?} {:?} final {}", e.source.predicate, e.source.margin, e.source.terminal_sliver)).collect();
+                    eprintln!("MANY {splits} closed {closed} alone {alone} {at:?} candidate {} {first:?} {p:?}", cands.contains(&at));
+                }
                 if closed == 0 {
                     t.for_nothing += 1;
                     if splits > t.most {

@@ -507,3 +507,23 @@ fn probe_splits_spent_for_nothing() {
         certified_of(&format!("spent: {what}"), &hovering(outline, 5.0, range, far, y), 7);
     }
 }
+
+/// A block in a notch or beside a rim that slides by a few ε across, its
+/// underside leaning through the gap: driven, to see whether each leaf splits.
+#[test]
+fn probe_slides_by_the_band() {
+    let e = Band::linear(Tol::witness()).unwrap().zero();
+    let square = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
+    for up in [5.3, 3.7] {
+        for (what, outline, range, far, y) in [
+            ("on the cube, micro", &square[..], (0.3 - 3.0 * e, 0.3 + 3.0 * e), 0.7, (0.1, 0.3)),
+            ("across the cube", &square[..], (0.3, 0.6), 0.7, (0.1, 0.3)),
+            ("rim within the pads", &square[..], (1.0 + 12.0 * e, 1.0 + 20.0 * e), 1.5, (0.1, 0.3)),
+            ("rim about the pads", &square[..], (1.0 + 20.0 * e, 1.0 + 40.0 * e), 1.5, (0.1, 0.3)),
+            ("rim at the pads' edge", &square[..], (1.0 + 13.5 * e, 1.0 + 14.5 * e), 1.5, (0.1, 0.3)),
+            ("notch, micro", &NOTCHED[..], (0.45 - 3.0 * e, 0.45 + 3.0 * e), 0.8, (0.45, 0.8)),
+        ] {
+            certified_of(&format!("band: {what} up {up}"), &hovering(outline, up, range, far, y), 7);
+        }
+    }
+}
