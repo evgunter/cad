@@ -166,10 +166,7 @@ fn tall_thin_bar() -> topo::AtRestBody<f64> {
     ]);
     extrude(
         &validated(vec![lp]),
-        Extrusion::Distance {
-            depth: 25.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(25.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap()

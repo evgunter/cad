@@ -68,6 +68,7 @@ fn profile_and_extrude() -> (TDoc, RecipeNodeId, RecipeNodeId) {
                 node: Box::new(Node::Extrude {
                     profile: profile.into(),
                     distance,
+                    slide: editor_core::straight(),
                 }),
                 fresh: Vec::new(),
             },
@@ -96,6 +97,7 @@ fn expr_path_survives_edits_to_other_expressions() {
                 node: Box::new(Node::Extrude {
                     profile: profile.into(),
                     distance: len(0.001),
+                    slide: editor_core::straight(),
                 }),
                 fresh: Vec::new(),
             },
@@ -205,6 +207,7 @@ fn dangling_ref_rejected() {
                 node: Box::new(Node::Extrude {
                     profile: ghost.into(),
                     distance: len(0.01),
+                    slide: editor_core::straight(),
                 }),
                 fresh: Vec::new(),
             },
@@ -233,6 +236,7 @@ fn self_reference_cannot_forge_the_next_id() {
                 node: Box::new(Node::Extrude {
                     profile: guessed.into(),
                     distance: len(0.01),
+                    slide: editor_core::straight(),
                 }),
                 fresh: Vec::new(),
             },

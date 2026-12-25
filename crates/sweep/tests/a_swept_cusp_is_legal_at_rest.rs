@@ -160,10 +160,7 @@ fn a_hole_cusp_extrudes_to_a_legal_slit() {
     let profile = validated(vec![plate, lune()]);
     let built = extrude(
         &profile,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap();
