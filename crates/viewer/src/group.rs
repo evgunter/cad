@@ -1822,8 +1822,10 @@ fn takers(
         .into_iter()
         .filter(|&id| !standing.lacks(id) && doc.node_space(id) == doc.space_of(var))
         .filter(|&id| {
+            // A mirror's image is a body beside the one it is of.
+            let beside = |held: &_| matches!(held, Node::Assemble { .. } | Node::Mirror { .. });
             doc.node(id)
-                .is_some_and(|held| !held.makes_a_copy() && !matches!(held, Node::Assemble { .. }))
+                .is_some_and(|held| !held.makes_a_copy() && !beside(held))
         })
         .flat_map(|id| {
             crate::world::takes(doc, id)
