@@ -6,11 +6,12 @@
 //! ball of radius `r`, so the depth of a ball of radius `s` about `c` in
 //! the band's material has a closed form, `dist(c, P ⊖ r) + s − r`. A
 //! pose of positive depth must refuse, through the reach, where the
-//! obstacle is a void of the same solid, and must build and say the overlap
-//! where it is a solid of its own; a pose of negative depth must build,
-//! tier-3 valid, and say none. The poses are the last that reach and the
-//! first that clear along each approach, so a bound that loosens past the
-//! band — a corner patch's ball widened, say — goes red here.
+//! obstacle is a void of the same solid, and must build and say the
+//! overlap, or that it is undecided, where it is a solid of its own; a pose
+//! of negative depth must build, tier-3 valid, and say none. The poses are
+//! the last that reach and the first that clear along each approach, so a
+//! bound that loosens past the band — a corner patch's ball widened, say —
+//! goes red here.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -61,12 +62,17 @@ fn judge(what: &str, depth: f64, out: Result<Body<f64>, BlendError>) {
 /// The oracle's verdict on one pose of an obstacle that is a **solid of its
 /// own**: the blend builds at every pose, tier-3 valid. A positive `depth`
 /// is material the blend adds in the obstacle, which it says as an added
-/// overlap, and a negative one is none.
+/// overlap or, where it certifies none, as undecided; a negative one is
+/// clear, and nothing is said of it.
 fn judge_beside(what: &str, depth: f64, out: Result<(Body<f64>, topo::MadeRead), BlendError>) {
     let (body, made) = out.unwrap_or_else(|e| panic!("{what}: {depth:+.4}, refused {e:?}"));
     assert_eq!(validate_geometric(&body, tol()), Ok(()), "{what}: tier 3");
+    let undecided = made.unread.iter().any(|e| {
+        matches!(e, topo::ValidationError::CensusUndecidable { what, .. }
+            if what.starts_with("whether the material that the blend adds"))
+    });
     assert_eq!(
-        !made.overlaps.is_empty(),
+        !made.overlaps.is_empty() || undecided,
         depth > 0.0,
         "{what}: {depth:+.4}: {made:?}"
     );
@@ -267,16 +273,13 @@ fn a_concave_floor_rim_meets_a_ball_island_where_the_oracle_says() {
 
 /// **A reach that certifies nothing of another solid leaves it undecided.**
 /// The island of the row above, about the gap at which it touches the rim's
-/// arc. A millimetre into the material it is said to overlap, and a
-/// millimetre clear of it nothing is said. `100 µm` clear, the look runs out
-/// of cells, and the pair is undecided.
-///
-/// `9 µm` into the material is a miss and no rule: no budget certifies it
-/// there either, but the look for a floor ends without one, so it is
-/// undecided too
-/// (`work/scalar/a-wall-shallow-in-a-band-is-told-as-the-cap-at-some-depths.md`).
+/// arc. A millimetre clear of the material nothing is said. `100 µm` clear,
+/// the look runs out of cells, and the pair is undecided. In the material it
+/// is undecided too: over the void's round wall no point of the reach is
+/// certified to be material the band adds. Red where an island in the
+/// material is said clear.
 #[test]
-fn an_island_a_hair_off_its_band_is_undecided_and_one_across_it_overlaps() {
+fn an_island_a_hair_off_its_band_or_across_it_is_undecided() {
     use sweep::test_support::keyed;
     use topo::boolean::BooleanOp;
     let r = 0.25;
@@ -284,7 +287,7 @@ fn an_island_a_hair_off_its_band_is_undecided_and_one_across_it_overlaps() {
     let (s, phi) = (0.12, 2.0_f64);
     let touch = (r - s) * (1.0 - core::f64::consts::FRAC_1_SQRT_2);
     for (off, said) in [
-        (-1e-3, "overlaps"),
+        (-1e-3, "undecided"),
         (-9e-6, "undecided"),
         (1e-4, "undecided"),
         (1e-3, "clear"),

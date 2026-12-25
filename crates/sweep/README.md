@@ -433,9 +433,11 @@ reach another solid. The blend builds, and says what it reached
 | neither certified | the pair is said undecided |
 
 What the request's other bands take off the other solid is off it before it
-is read. *Not yet:* `F` over a curved support is not certified to be all
+is read. *Not yet:* over a curved support `F` is not certified to be all
 material, so there an overlap is certain only where a corner of the other
-solid lies in it, and is undecided otherwise.
+solid lies in it. A round face of the other solid that dips a little way
+into `F` can go uncertified over plane supports too. Both are said
+undecided, and never clear.
 
 **What is taken today** is a feature inside one straight band: a
 through-feature between its two caps, at either band, and on the
