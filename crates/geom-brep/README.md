@@ -560,6 +560,13 @@ The fourth has one question and one answer, for every reader:
   each with its reason. So a problem in one place does not hide an
   answer in another. A window refuses the reading unless it is certified
   to lie outside the face.
+- **How a span was cut is no fact about it** (`[verdicts.consumers]`), so
+  an answer leaves nothing on the record of the cuts that found it. A
+  window holds what was left undecided on the way to it. A reader that
+  refuses on the window puts that on the record, and one that answers
+  from outside it does not. A window off the span leaves nothing. *Not
+  yet* in the ring composite's walk
+  (`work/boxfinish/a-ring-composites-walk-leaves-its-cuts-on-the-record.md`).
 - **The end rule: an end owns what is joined to it.** A root that is
   linked to one end of the span by a run that is certainly on the
   surface all along is that end's meeting, however far off it was found.

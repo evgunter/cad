@@ -43,7 +43,8 @@ tests that only a positive answer uses, and each leaves an undecided one open th
 
 **What else stands between this document and a certified leaf**, on the same tree:
 
-- `EdgeFacePose::Clearance`, open 3 times at `f64` and over the box;
+- `EdgeFacePose::Clearance`, open 3 times at `f64` and over the box
+  (`a-ball-cull-stays-open-where-a-walk-finds-the-touch-it-could-not-clear`);
 - 12 turned signs of `geom::ConicRead::HarmonicCrest`
   (`which-conic-is-read-across-the-other-parts-a-box-from-its-members`).
 
@@ -52,3 +53,19 @@ tests that only a positive answer uses, and each leaves an undecided one open th
 
 **Closes when** the document leaves no `SubSide` and no `SubClear` open, and a reader that refuses on a
 walk's window still puts what the walk left undecided to rest.
+
+## Closed (2026-12-25, PR @@PR@@)
+
+The walk leaves nothing of an answer on the record, decided readings among them. A refused window holds
+what was left undecided on the way to it, from the first cut to its own piece, and that comes to rest
+where a reader refuses on it (`curve_face::cross::Unrested`). The document leaves no `SubSide` and no
+`SubClear` open at `h` = 1e-10, 1e-6 and 1e-3, and its union records 5,619 verdicts where it had
+6,182. It certifies no leaf yet, on the readings listed above.
+
+**The readings at a root went too.** The walk goes round the whole turn, and past the span a box may
+refuse a window where a member finds roots. The span has no meeting there in either, so neither
+those roots' readings nor their places are the span's. The row found it in 16 draws.
+
+**One thing it does not hold.** A member that cuts elsewhere may refuse a wider piece than the box did,
+and one that reaches the span's end. The box then answers that there is no meeting, which is so of every
+member, and that member alone refuses. One draw in some 32,000 near the band.
