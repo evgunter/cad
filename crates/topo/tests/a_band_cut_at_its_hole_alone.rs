@@ -136,3 +136,87 @@ fn an_undecided_side_of_a_divided_ring_escalates_at_interval() {
         }
     }
 }
+
+/// The drum of radius 1 and height 2 less `bars`, each given by its ranges.
+fn less(bars: &[[(f64, f64); 3]]) -> topo::AtRestBody<f64> {
+    let drum = finished("the drum", seamless_drum::<f64>(1.0, 2.0, tol()), tol());
+    bars.iter().fold(drum, |body, &[x, y, z]| {
+        let bar = finished("a bar", brick::<f64>(x, y, z, tol()), tol());
+        topo::subtract(&body, &bar, tol())
+            .unwrap_or_else(|e| panic!("the pocket: {e:?}"))
+            .body()
+            .expect("the drum holds material")
+            .body
+            .clone()
+    })
+}
+
+/// **A cut level with a pocket's floor or its roof runs round the wall, not
+/// along the pocket's mouth.** The mouth has an arc in the plane, whose two
+/// ends are the wall's crossings, and the section joins them the other way
+/// round. One pocket at its floor and its roof; a comb of three bars at its
+/// base; and a pocket's floor in a drum with two pockets more, whose one
+/// mouth the plane crosses besides. Each way up, each half at rest, and the
+/// side with nothing taken out of it the drum's own slice.
+///
+/// Red where any arc in the plane stands in for the section
+/// (`SegmentEdge::is` without `runs_as_paired`): every pose refuses.
+#[test]
+fn a_cut_level_with_a_pockets_floor_runs_round_the_wall() {
+    let out = (-3.0, -0.5);
+    let pocket = [(-0.2, 0.2), out, (0.7, 1.3)];
+    let comb = [
+        [(-0.6, 0.6), out, (0.5, 0.7)],
+        [(0.2, 0.6), out, (0.5, 1.26)],
+        [(-0.6, -0.2), out, (0.5, 1.21)],
+    ];
+    let three = [
+        [(-0.184, 0.203), (-3.0, -0.446), (0.974, 1.471)],
+        [(0.516, 3.0), (-0.239, 0.241), (0.891, 1.269)],
+        [(-3.0, -0.418), (0.13, 0.367), (0.974, 1.471)],
+    ];
+    let pi = core::f64::consts::PI;
+    let at = topo::test_support::pinned_resolution(tol());
+    let volume = |b: &topo::AtRestBody<f64>| {
+        let m = topo::mass_properties(b, tol(), at).unwrap();
+        (m.enclosure.volume, m.enclosure.volume_pad + 1e-12)
+    };
+    for (label, bars, z, above_is_whole) in [
+        ("a pocket's floor", &[pocket][..], 0.7, false),
+        ("a pocket's roof", &[pocket][..], 1.3, true),
+        ("a comb's base", &comb[..], 0.5, false),
+        ("one floor of three", &three[..], 0.891, false),
+    ] {
+        let body = less(bars);
+        let whole = volume(&body);
+        for up in [1.0, -1.0] {
+            let plane = split_plane(Point3::new(0.0, 0.0, z), Vec3::new(0.0, 0.0, up), tol());
+            let r = topo::split(&body, &plane, tol()).unwrap_or_else(|e| {
+                panic!(
+                    "{label}, {up:+}: {}",
+                    e.render(geom_brep::recourse::Reading::Build)
+                )
+            });
+            let held = [&r.above, &r.below].map(|part: &SplitPart<f64>| {
+                let half = part.body().expect("both sides hold material");
+                assert_eq!(
+                    topo::validate_geometric(half, tol()),
+                    Ok(()),
+                    "{label}, {up:+}"
+                );
+                volume(half)
+            });
+            let sum = held[0].0 + held[1].0;
+            assert!(
+                (sum - whole.0).abs() <= held[0].1 + held[1].1 + whole.1,
+                "{label}, {up:+}: {held:?} of {whole:?}"
+            );
+            let (slice, want) = if above_is_whole { (0, 2.0 - z) } else { (1, z) };
+            let slice = held[if up > 0.0 { slice } else { 1 - slice }];
+            assert!(
+                (slice.0 - pi * want).abs() <= slice.1,
+                "{label}, {up:+}: the slice {slice:?}"
+            );
+        }
+    }
+}

@@ -3869,8 +3869,12 @@ pub(crate) enum SegmentEdge<'a, T: Real> {
     /// ([`between_edge_is_section`]) — the plane the split's chords are
     /// curved against ([`JoinLane::Split`]). An escalated verdict refuses
     /// typed rather than guessing either way; a belly conic between the
-    /// halves is no section segment, and its chord is minted.
-    InPlane(&'a SectionCtx<T>),
+    /// halves is no section segment, and its chord is minted. Two arcs of
+    /// one conic join the same two crossings, so an arc in the plane is the
+    /// segment only where it runs the way the pairing's section leaves its
+    /// crossing, the [`Leave`] the chord would take its own arc by
+    /// ([`runs_as_paired`]).
+    InPlane(&'a SectionCtx<T>, Leave<T>),
 }
 
 impl<T: Decide> SegmentEdge<'_, T> {
@@ -3878,7 +3882,7 @@ impl<T: Decide> SegmentEdge<'_, T> {
     fn locus(self) -> Option<EdgeKey> {
         match self {
             Self::Locus(edge) => edge,
-            Self::InPlane(_) => None,
+            Self::InPlane(..) => None,
         }
     }
 
@@ -3892,14 +3896,69 @@ impl<T: Decide> SegmentEdge<'_, T> {
     ) -> Result<bool, JoinError> {
         match self {
             Self::Locus(edge) => between_is_segment(body, edge, between),
-            Self::InPlane(ctx) => between_edge_is_section(body, ctx, between, band)?.ok_or(
-                JoinError::SectionInvariant {
-                    face,
-                    what: "section classification of the join-adjacent edge escalated",
-                },
-            ),
+            Self::InPlane(ctx, leave) => {
+                let in_plane = between_edge_is_section(body, ctx, between, band)?.ok_or(
+                    JoinError::SectionInvariant {
+                        face,
+                        what: "section classification of the join-adjacent edge escalated",
+                    },
+                )?;
+                Ok(in_plane && runs_as_paired(body, between, face, &leave, band)?)
+            }
         }
     }
+}
+
+/// **Whether an edge in the section plane is the arc the pairing named**:
+/// it leaves its first crossing, the matched half `between` follows, the
+/// way the section does ([`arc_leaving_as`], the reading the chord it would
+/// stand in for takes its own arc by). A plane cuts a round wall in a conic
+/// whose two arcs join the same two crossings, and the wall's boundary may
+/// run along either: along the section's own, where the plane goes through
+/// the edge two walls meet in, and along the other, where it is level with
+/// the floor of a pocket and the section runs on round the wall from the
+/// mouth.
+///
+/// A line, which no second one joins the same points as, and an edge
+/// closed at one site, the whole section either way round, are it.
+///
+/// # Errors
+///
+/// [`arc_leaving_as`]'s.
+fn runs_as_paired<T: Decide>(
+    body: &Body<T>,
+    between: HalfEdgeKey,
+    face: FaceKey,
+    leave: &Leave<T>,
+    band: Band,
+) -> Result<bool, JoinError> {
+    let he = body
+        .get_half_edge(between)
+        .ok_or_else(|| corrupt_he(between))?;
+    let edge = body.linked_edge(he.edge, EntityId::HalfEdge(between), "edge");
+    let Some(conic) = edge
+        .certified()
+        .and_then(|curve| section_conic(curve.carrier().clone()))
+    else {
+        return Ok(true);
+    };
+    let end = body
+        .get_half_edge(he.next)
+        .ok_or_else(|| corrupt_he(he.next))?
+        .start;
+    if same_site(body, face, (he.start, end))? {
+        return Ok(true);
+    }
+    let view = body.face(face).ok_or_else(|| corrupt_face(face))?;
+    let ccw = arc_leaving_as(
+        face,
+        band,
+        &SectionCurve::Conic(conic),
+        view.expect_described(),
+        body.resolve_vertex_point(he.start, Proven),
+        leave.from(he.prev, face)?,
+    )?;
+    Ok(ccw == (between == edge.record().he_plus))
 }
 
 /// Whether the (real) edge under `he` IS the section segment over its
@@ -3919,10 +3978,8 @@ impl<T: Decide> SegmentEdge<'_, T> {
 /// refuses ([`JoinError::RunEdgeCarrierUnsupported`]). A boolean match
 /// reads the segment's locus instead ([`SegmentEdge::Locus`]).
 ///
-/// *Not yet*: whether the arc is the one being joined. Two arcs of one
-/// conic join the same ends, and where the section runs the other way
-/// round the wall from the edge, the edge still stands in for it
-/// (`work/boxfinish/a-cut-level-with-a-pockets-floor-takes-the-mouths-arc-for-the-section-the-other-way-round.md`).
+/// Whether an arc in the plane is the one being joined is
+/// [`runs_as_paired`]'s question.
 ///
 /// Past `he`, the split's join's key, its edge and curve are links,
 /// mid-operation ([`crate::live::OPERATORS_KEEP_LINKS`]): a miss panics,
@@ -5821,10 +5878,8 @@ impl ChordJoiner {
         // chords minted, the new face is one of the ring's two pieces,
         // closed by the second chord, the first chord's plus half is on the
         // other, and the second face is the sliver between the chords. A
-        // single chord, the ring's own edge standing in for the other, is
-        // not read: *Not yet*, where the edge lies in the section and is not
-        // the arc being joined
-        // (`work/boxfinish/a-cut-level-with-a-pockets-floor-takes-the-mouths-arc-for-the-section-the-other-way-round.md`).
+        // single chord walls off the sliver between it and the ring's own edge,
+        // which stands in for the other.
         if divides_ring
             && let (Some((face, _)), Some(_), &[kept, chord]) = (newf, second, &minted[..])
         {
