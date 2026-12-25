@@ -127,7 +127,12 @@ fn a_tangent_arc_drawn_as_a_line_rests_on_its_target_being_ahead() {
         |off| {
             Open.at(pt(lit(0.0), lit(0.0)))
                 .toward(lit(1.0), lit(0.0), tol())?
-                .tangent_arc_to(pt(lit(1.0), off), tol())?
+                .arc_to(
+                    End {
+                        p: pt(lit(1.0), off),
+                    },
+                    tol(),
+                )?
                 .line_to(pt(lit(1.0), lit(1.0)), tol())?
                 .line_to(Start, tol())
         },

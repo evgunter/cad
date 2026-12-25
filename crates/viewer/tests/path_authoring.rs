@@ -657,7 +657,7 @@ fn a_complete_loop_verb_is_admitted_only_at_the_entry() {
 /// **An arc-spec verb is offered wherever its row is, and lands in a
 /// form its row takes.** The combo used to judge `arc_to` by one fixed
 /// starting spec — `Radius`, which no `arc_to` row admits — so it was
-/// greyed at every tip. At a leg end (a `tangent_arc_to`'s end, the
+/// greyed at every tip. At a leg end (an `arc_to(End)`'s end, the
 /// middle of a `B`) it is offered and starts self-aiming; over a
 /// bound direction it starts endpoint-free; and either way the chain
 /// it lands in replays without a lattice refusal at that step.
@@ -667,7 +667,9 @@ fn an_arc_spec_verb_starts_in_a_form_its_row_takes() {
     let leg_end = vec![
         Step::At(Point2::new(0.0, 0.0)),
         Step::Angle(0.0),
-        Step::TangentArcTo(Target::Point(Point2::new(0.0, 0.01))),
+        Step::ArcTo(ArcData::End {
+            target: Target::Point(Point2::new(0.0, 0.01)),
+        }),
     ];
     let directed = vec![Step::At(Point2::new(0.0, 0.0)), Step::Angle(0.0)];
     for (prefix, want) in [

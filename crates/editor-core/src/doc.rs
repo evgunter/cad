@@ -2422,6 +2422,7 @@ impl<P> Doc<P> {
     /// [`Self::definition_order`], and how many of its variables
     /// Kahn's algorithm placed: the rest are on a cycle or read one.
     fn ordered(&self) -> (Vec<VarId>, usize) {
+        crate::kept::derived();
         let edges = self.definition_edges();
         if !edges.any {
             let placed = edges.ids.len();
@@ -4293,9 +4294,7 @@ impl<P> Doc<P> {
             .collect();
         let mut env = VarEnv {
             bindings,
-            refused: BTreeMap::new(),
-            written: std::collections::BTreeSet::new(),
-            turns: BTreeMap::new(),
+            ..VarEnv::default()
         };
         self.bind_definitions(&mut env);
         env
@@ -4324,7 +4323,7 @@ impl<P> Doc<P> {
                 env.bindings.remove(&id);
                 env.refused
                     .insert(id, crate::EvalError::OutputRead { var: id });
-                env.written.insert(id);
+                env.written.insert(id, ());
             }
             // An index has a value in one member's evaluation alone
             // ([`Self::bind_member`]).
@@ -4346,20 +4345,19 @@ impl<P> Doc<P> {
     where
         P: crate::program::ProfilePayload,
     {
-        crate::kept::derived();
         for &(index, value) in at {
             env.refused.remove(&index);
             env.bindings.insert(index, ParamValue::Count(value));
         }
-        let mut reach = crate::repetition::Reach::new(self);
-        for id in self.definition_order() {
-            if self.vars.get(&id).and_then(|v| v.def().defined()).is_none() {
-                continue;
-            }
-            let reached = reach.of_var(id);
-            if at.iter().any(|(index, _)| reached.contains(index)) {
-                self.bind_definition(id, env);
-            }
+        // A definition reaching two of the indices is bound once, and
+        // the places put those of every index in one definition order.
+        let reaching: BTreeMap<usize, VarId> = at
+            .iter()
+            .flat_map(|&(index, _)| self.definitions_reaching(index))
+            .copied()
+            .collect();
+        for id in reaching.into_values() {
+            self.bind_definition(id, env);
         }
     }
 
@@ -4377,7 +4375,7 @@ impl<P> Doc<P> {
         if self.var_names.contains_key(&id) {
             env.written.remove(&id);
         } else {
-            env.written.insert(id);
+            env.written.insert(id, ());
         }
         let bound = if expr.dim() == Dimension::Count {
             crate::expr::eval_count(expr, env).map(ParamValue::Count)
@@ -4869,7 +4867,7 @@ mod tests {
         assert_eq!(doc.definition_order(), vec![a, b]);
         assert_eq!(doc.definition_cycle(a), Some(vec![a, b]));
         let env = doc.var_env::<f64>();
-        assert!(env.bindings.is_empty(), "{:?}", env.bindings);
+        assert_eq!(env.values().next(), None, "{:?}", env.bindings);
         assert_eq!(
             env.refused.get(&a),
             Some(&EvalError::UnresolvedVar { var: b })

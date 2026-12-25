@@ -61,8 +61,25 @@ runs at `f64` alone. Past ε it is an answer, and a marched section relies on
 it: its end contributes no root there. Made undecided it would refuse bodies
 that pass.
 
-The scaled doors (`levered_at`, `bound_levered`, `metered_bound`) carry a
-bound as well. They were not read here.
+**The scaled doors** (`levered_at`, `bound_levered`, `metered_bound`), by
+reading: each caller claims the side that its arm or gap shows. An arm over
+a box that decides both ways takes its two ends (`Margin::levered_between`).
+
+## A margin made from `Held` numbers
+
+`Margin::held` and `Margin::held_levered` take one bound of each quantity
+too, and answer a definite sign on both sides. The sites, by reading. Each
+takes the side that its bound does not show for an answer:
+
+| Function | Shown | Not shown, and taken as |
+|---|---|---|
+| `dihedral::classify_seam`, arm gate | past the band | a definite rejection at the arm |
+| `edge_wedge::WedgeWalk::carry` | past the band | a cut finer (open) until the cap; then `spent`, or a refusal at the span |
+| `contact::factor_crosses`, `end_read_factor` | either sign past the band | Zero, as "does not cross" |
+| `contact::crossing_sign` | as above | both signs decided against, quoted as a rejection |
+| `bound_side::read` | clear of the charge | Zero, as a tie, which refuses as uncertified on a spline face; Negative, as a definite charge refusal |
+| `vtxfac::faces_holding_pierce` | clear of the charge | `CurvedSectorSideUnsupported` |
+| `sectors::cut_ray` | off the line | Zero or past it, as "along the line": **this one goes on**, and names the ray |
 
 ## Done when
 
