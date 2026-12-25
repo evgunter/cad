@@ -3748,9 +3748,12 @@ pub fn prove_one_sided<T: Decide, A: MarginTerms, N: Names>(
 /// ([`Asks::Side`](crate::sym::Asks::Side)): the identity test shows a zero,
 /// and never a positive sign.
 ///
-/// A test that only prunes a search, on whose outcome no answer rests, is
-/// [`one_sided`]. A site to which a zero or a negative sign says more than
-/// "not shown" is one for [`decide`].
+/// **What it leaves off, the caller owes elsewhere**: where the answer is
+/// "not shown", what is asked then is on the record under its own name, and
+/// tells the two answers apart. A question asked one way and then the other
+/// under one name is [`proved`]'s. A test that only prunes a search, on whose
+/// outcome no answer rests, is [`one_sided`]. A site to which a zero or a
+/// negative sign says more than "not shown" is one for [`decide`].
 pub fn shown<T: Decide, A: MarginTerms, N: Names>(
     name: N,
     margin: Margin<T, A>,
@@ -3768,18 +3771,29 @@ pub fn shown<T: Decide, A: MarginTerms, N: Names>(
     shown
 }
 
-/// **Whether `margin` is proved positive** ([`shown`], at the least band, as
-/// [`prove`] reads a proof's inequality), for a question of two ways that is
-/// asked one way and then the other: which way two curves run, which side of
-/// an arc a point is on. "Not proved" either way is the caller's to say, and
-/// `why` says what is asked then. A test that only prunes a search is
-/// [`prove_one_sided`].
+/// **Whether `margin` is proved positive** ([`prove`]), for a question of
+/// two ways that is asked one way and then the other: which way two curves
+/// run, which side of an arc a point is on. The sign shown is on the record,
+/// since the answer is read off it, and an undecided one is not: "not
+/// proved" either way is the caller's to say, and `why` says what is asked
+/// then. A test that only prunes a search is [`prove_one_sided`].
+///
+/// A zero and a negative sign stay on the record, which [`shown`] leaves off.
+/// A question that is answered the second way has shown its first way
+/// negative, and that sign is all that says so: without it both answers
+/// leave one record, a positive sign, and a leaf where the answer has turned
+/// reads as the witness did.
 pub fn proved<T: Decide, A: MarginTerms, N: Names>(
     name: N,
     margin: Margin<T, A>,
     why: &'static str,
 ) -> bool {
-    shown(name, margin, Band::least(), why)
+    let read = prove_one_sided(name, margin, why);
+    let shown = read.shows_positive();
+    if read.undecided().is_none() {
+        let _ = read.rests();
+    }
+    shown
 }
 
 /// **Appends a recording's channels to this thread's open frame**, for

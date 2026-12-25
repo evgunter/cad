@@ -232,21 +232,39 @@ fn what_a_search_went_without_is_one_escalation_final_only_where_all_are() {
     assert!(point.undecided().is_some() && !point.may_settle());
 }
 
+/// **A question asked one way and then the other leaves the signs it was
+/// shown**, and no escalation where neither way is.
+#[test]
+fn a_question_of_two_ways_leaves_the_signs_shown() {
+    let run = |lo: f64, hi: f64| {
+        let bracket = Bracket::open();
+        let m = Margin::of(Interval::from_bounds(lo, hi));
+        let shown = proved(Asked::OneSided, m, "the other way is asked");
+        let left = bracket.finish();
+        assert!(left.escalations.is_empty());
+        (
+            shown,
+            left.verdicts.iter().map(|v| v.sign).collect::<Vec<_>>(),
+        )
+    };
+    assert_eq!(run(1.0, 2.0), (true, vec![Sign::Positive]));
+    assert_eq!(run(-2.0, -1.0), (false, vec![Sign::Negative]));
+    assert_eq!(run(-1.0, 1.0), (false, Vec::new()));
+}
+
 /// **What is asked whether it is shown positive is on the record where it
 /// is, and leaves nothing where it is not**, whether the margin reads zero,
-/// negative or undecided: on the band ([`shown`]) and as a proof's
-/// inequality ([`proved`]). Red where a sign that is not the one asked for is
+/// negative or undecided. Red where a sign that is not the one asked for is
 /// logged, or an undecided margin escalates.
 #[test]
 fn a_sign_asked_for_is_on_the_record_where_it_is_shown_and_nowhere_else() {
     let b = band();
-    let run = |ask: &dyn Fn(Margin<Interval>) -> bool, (lo, hi): (f64, f64)| {
+    let run = |(lo, hi): (f64, f64)| {
         let bracket = Bracket::open();
-        let answer = checking(|| ask(Margin::of(Interval::from_bounds(lo, hi))));
+        let m = Margin::of(Interval::from_bounds(lo, hi));
+        let answer = checking(|| shown(Asked::OneSided, m, b, "a row's own"));
         (answer, bracket.finish())
     };
-    let on_the_band = |m| shown(Asked::OneSided, m, b, "a row's own");
-    let as_a_proof = |m| proved(Asked::OneSided, m, "a row's own");
     let positive = Recorded {
         verdicts: vec![Verdict {
             predicate: Asked::OneSided.erased(),
@@ -255,18 +273,25 @@ fn a_sign_asked_for_is_on_the_record_where_it_is_shown_and_nowhere_else() {
         }],
         ..Recorded::default()
     };
+    assert_eq!(run((1.0, 2.0)), (true, positive));
     let within = 0.5 * b.zero();
-    for (ask, tiny) in [
-        (&on_the_band as &dyn Fn(_) -> _, false),
-        (&as_a_proof, true),
-    ] {
-        assert_eq!(run(ask, (1.0, 2.0)), (true, positive.clone()));
-        for m in [(-2.0, -1.0), (0.0, 0.0), (-1.0, 1.0)] {
-            assert_eq!(run(ask, m), (false, Recorded::default()), "{m:?}");
-        }
-        // Inside the band's zero: positive to a proof alone.
-        assert_eq!(run(ask, (within, within)).0, tiny);
+    for m in [(-2.0, -1.0), (within, within), (-1.0, 1.0)] {
+        assert_eq!(run(m), (false, Recorded::default()), "{m:?}");
     }
+}
+
+/// **A question of two ways leaves a record that says which way it
+/// went.** A margin and its opposite are each shown one of the ways, and the
+/// two records part. Red where the first way's negative sign is left off.
+#[test]
+fn a_question_of_two_ways_says_which_way_it_went() {
+    let run = |m: f64| {
+        let bracket = Bracket::open();
+        let way = |m| proved(Asked::OneSided, Margin::of(m), "the other way is asked");
+        assert!(way(m) || way(-m));
+        bracket.finish()
+    };
+    assert_ne!(run(1.0), run(-1.0));
 }
 
 /// **A step the answer does not rest on leaves neither channel**; one it
