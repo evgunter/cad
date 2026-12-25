@@ -1208,6 +1208,19 @@ pub(crate) fn cone_face_reach<T: geom_brep::ScalarLanes>(
     (cone, within): (&Surface<T>, Option<&Cover<T>>),
     band: Band,
 ) -> Result<geom_brep::Reach<T>, FaceUncovered> {
+    let cover = face_cover(body, face, band)?;
+    let ball = geom_brep::ExtentBall::of_cover_from(Some(&cover), at);
+    Ok(cone_reach(&cover, at, (cone, within), ball.lever()))
+}
+
+/// [`cone_face_reach`] of the region `cover` holds, at the caller's `lever`:
+/// a read of the region from `at`, or of several faces' hull.
+pub(crate) fn cone_reach<T: Real>(
+    cover: &Cover<T>,
+    at: Point3<T>,
+    (cone, within): (&Surface<T>, Option<&Cover<T>>),
+    lever: geom_core::Lever<T>,
+) -> geom_brep::Reach<T> {
     let &Surface::Cone {
         frame: carrier_frame,
         ..
@@ -1216,15 +1229,14 @@ pub(crate) fn cone_face_reach<T: geom_brep::ScalarLanes>(
         unreachable!("the plane×cone arm's reach is asked of a cone")
     };
     let (apex, axis) = (carrier_frame.origin(), carrier_frame.axis());
-    let cover = face_cover(body, face, band)?;
     let region = within.map_or_else(|| cover.clone(), |w| cover.clone().meet(w.clone()));
     let (lo, hi) = region.range_along(apex, axis);
     let at_axis = (at - apex).dot(axis);
-    Ok(geom_brep::Reach::of_face(
+    geom_brep::Reach::of_face(
         at,
         (carrier_frame.axis_unit(), (at_axis - lo, hi - at_axis)),
-        geom_brep::ExtentBall::of_cover_from(Some(&cover), at).lever(),
-    ))
+        lever,
+    )
 }
 
 /// **Whether `face`'s apex may lie outside its boundary's hull**, on

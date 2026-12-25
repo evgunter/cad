@@ -1262,7 +1262,7 @@ pub(crate) fn corrupt_face(face: FaceKey) -> JoinError {
 /// Where the section table reads a wall's pose, and how far `face`
 /// reaches from there, measured from the base vertex `at`'s point off
 /// the face's cover: on a cone the [`geom_brep::Reach::Face`] the cone
-/// lane reads ([`crate::cover::cone_face_reach`]), on a cylinder the
+/// lane reads ([`crate::cover::cone_reach`]), on a cylinder the
 /// [`WallReach`] the plane×cylinder arm reads, on a torus its farthest
 /// distance. A sphere's lane reads none. `within` is a second face's
 /// cover the consumed region also lies in: the partner wall face's,
@@ -1275,27 +1275,63 @@ fn section_reach<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<SectionReach<T>, JoinError> {
     let p = body.resolve_vertex_point(at, Proven);
-    let uncovered = |_| uncovered(face);
+    // cover-reader: two-sided — the section table's plane-cylinder and plane-cone arms read the face's axial range and reach as the pose's lever, read on either sign: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner, a shorter one reads a decided tilt in band
+    let cover = || crate::cover::face_cover(body, face, band).map_err(|_| uncovered(face));
+    reach_over(cover, p, (wall, within), Arm::Face)
+}
+
+/// Which lever [`reach_over`] gives a region.
+#[derive(Clone, Copy)]
+enum Arm {
+    /// One face's, from the point it is read at: how far it reaches either
+    /// way along the axis, and its farthest distance.
+    Face,
+    /// A wall's, for all its faces ([`wall_reach`]): the diameter of the ball
+    /// about the point that holds them, whichever of their points a face reads
+    /// itself from.
+    Wall,
+}
+
+/// [`section_reach`] of the region that `cover` holds, read from `p`. The
+/// cover is asked for where the wall's kind reads one.
+fn reach_over<T: Decide>(
+    cover: impl FnOnce() -> Result<geom::cover::Cover<T>, JoinError>,
+    p: Point3<T>,
+    (wall, within): (&geom::Surface<T>, Option<&geom::cover::Cover<T>>),
+    arm: Arm,
+) -> Result<SectionReach<T>, JoinError> {
+    let read = || {
+        let cover = cover()?;
+        let ball = geom_brep::ExtentBall::of_cover_from(Some(&cover), p);
+        let across = match arm {
+            Arm::Face => ball.lever(),
+            Arm::Wall => ball.diameter(),
+        };
+        Ok::<_, JoinError>((cover, across))
+    };
     Ok(match wall {
         geom::Surface::Cylinder { frame, .. } => {
             let axis = frame.axis_unit();
-            // cover-reader: two-sided — the section table's plane-cylinder, plane-cone and plane-torus arms read the face's axial range and reach as the pose's lever, read on either sign: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner, a shorter one reads a decided tilt in band
-            let (below, above) = crate::cover::face_axial_range(body, face, p, axis.get(), band)
-                .map_err(uncovered)?;
+            let (cover, across) = read()?;
+            let (below, above) = match arm {
+                Arm::Face => {
+                    let (lo, hi) = cover.range_along(p, axis.get());
+                    ((T::zero() - lo).max(T::zero()), hi.max(T::zero()))
+                }
+                Arm::Wall => (across.length(), across.length()),
+            };
             SectionReach::Cylinder(WallReach {
-                // cover-reader: two-sided — the section table's plane-cylinder and plane-cone arms read the face's axial range and reach as the pose's lever, read on either sign: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner, a shorter one reads a decided tilt in band
                 at: p,
                 axis,
                 below,
                 above,
-                across: crate::cover::face_reach_from(body, face, p, band).map_err(uncovered)?,
+                across,
             })
         }
-        // cover-reader: two-sided — the section table's plane-cylinder, plane-cone and plane-torus arms read the face's axial range and reach as the pose's lever, read on either sign: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner, a shorter one reads a decided tilt in band
-        geom::Surface::Cone { .. } => SectionReach::Cone(
-            crate::cover::cone_face_reach(body, face, p, (wall, within), band)
-                .map_err(uncovered)?,
-        ),
+        geom::Surface::Cone { .. } => {
+            let (cover, across) = read()?;
+            SectionReach::Cone(crate::cover::cone_reach(&cover, p, (wall, within), across))
+        }
         _ => SectionReach::Unmeasured,
     })
 }
@@ -3385,7 +3421,7 @@ impl<T: Decide> CutFace<T> {
 /// A face asks for it only where it reads a conic over its own reach, from
 /// its own crossing. So the lever here is no shorter than any of those: twice
 /// the farthest any of the faces stands from the crossing, which bounds how
-/// far any two of their points stand apart. A tilt definite over a face is
+/// far any two of their points stand apart ([`Arm::Wall`]). A tilt definite over a face is
 /// then definite over the wall, and the wall's reading leaves nothing open
 /// that the face's decided.
 ///
@@ -3398,54 +3434,21 @@ fn wall_reach<T: geom_brep::ScalarLanes>(
     faces: &[(FaceKey, VertexKey)],
     band: Band,
 ) -> Result<SectionReach<T>, JoinError> {
-    let (geom::Surface::Cylinder { frame, .. } | geom::Surface::Cone { frame, .. }) = surface
-    else {
-        return Ok(SectionReach::Unmeasured);
-    };
     let Some(at) = faces.iter().map(|&(_, at)| at).min() else {
         unreachable!("a cut wall has a face the plane crosses")
     };
-    let covers = faces
-        .iter()
-        // cover-reader: two-sided — the section table's plane-cylinder and plane-cone arms read the wall's axial range and reach as the pose's lever, read on either sign: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner, a shorter one reads a decided tilt in band
-        .map(|&(face, _)| crate::cover::face_cover(body, face, band).map_err(|_| uncovered(face)))
-        .collect::<Result<Vec<_>, _>>()?;
+    let hull = || {
+        let mut covers = faces.iter().map(|&(face, _)| {
+            // cover-reader: two-sided — the section table's plane-cylinder and plane-cone arms read the wall's reach as the pose's lever, read on either sign: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner, a shorter one reads a decided tilt in band
+            crate::cover::face_cover(body, face, band).map_err(|_| uncovered(face))
+        });
+        let first = covers
+            .next()
+            .unwrap_or_else(|| unreachable!("a cut wall has a face the plane crosses"))?;
+        covers.try_fold(first, |all, cover| Ok(all.hull(cover?)))
+    };
     let p = body.resolve_vertex_point(at, Proven);
-    let axis = frame.axis_unit();
-    let farthest = covers
-        .iter()
-        .map(|cover| {
-            geom_brep::ExtentBall::of_cover_from(Some(cover), p)
-                .lever()
-                .length()
-        })
-        .fold(T::zero(), T::max);
-    let apart = farthest * T::from_f64(2.0);
-    let across = geom_core::Lever::of_consumed_extent(apart);
-    Ok(match surface {
-        // A cone's window is read from its apex, as `cover::cone_face_reach`
-        // reads one face's.
-        geom::Surface::Cone { .. } => {
-            let apex = frame.origin();
-            let here = (p - apex).dot(axis.get());
-            let (lo, hi) = covers
-                .iter()
-                .map(|cover| cover.range_along(apex, axis.get()))
-                .fold((here, here), |(lo, hi), (a, b)| (lo.min(a), hi.max(b)));
-            SectionReach::Cone(geom_brep::Reach::of_face(
-                p,
-                (axis, (here - lo, hi - here)),
-                across,
-            ))
-        }
-        _ => SectionReach::Cylinder(WallReach {
-            at: p,
-            axis,
-            below: apart,
-            above: apart,
-            across,
-        }),
-    })
+    reach_over(hull, p, (surface, None), Arm::Wall)
 }
 
 /// Whether the section table has an arm for a plane against `wall`.
