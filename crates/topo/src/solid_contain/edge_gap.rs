@@ -17,7 +17,8 @@
 //! **Which it is** is one decision, asked as that question
 //! ([`geom_core::k_stats::decide_past`]). A distance known by a lower and
 //! an upper bound asks it of each, and one function reads both
-//! ([`Reach::between`], which states the rule).
+//! ([`Reach::between`], which states the rule; a line edge's two are one
+//! question on the record, [`Reach::of_line`]).
 //!
 //! **What the types hold.** A [`Gap`] has no constructor outside this
 //! file: an arm gets one only as this file's sorting of that decision
@@ -29,8 +30,8 @@
 //! `near_parallel_rows`, `review_rows`, `topo`'s
 //! `an_aimed_ray_beside_a_boxed_cylinders_moving_rim`).
 
-use geom_core::k_stats::{BandSide, InBandSign};
-use geom_core::{Band, Decide, Decided, Indeterminate, MarginDiag, Sign};
+use geom_core::k_stats::{Answer, Answered, AttemptEnd, BandSide, InBandSign, Says, Value};
+use geom_core::{Band, Decide, Decided, Indeterminate, Margin, MarginDiag, Sign};
 
 use super::{Mark, PointInSolidError, RayRows};
 use crate::entity::FaceKey;
@@ -41,6 +42,33 @@ use crate::ray_walk::RayFault;
 /// on it.
 #[derive(Clone)]
 pub(super) struct Gap(Option<InBandSign>);
+
+/// A line edge's question hands its gap on off the record
+/// ([`Reach::of_line`]). No answer rests on whether its sign is there: a
+/// zero and an open sign are met alike, and a wedge stops the ray on
+/// either, putting an open one on the record ([`Gap::mark`]).
+impl Value for Gap {}
+
+/// What [`Reach::of_line`]'s question answers: which side of the band's
+/// edge, as [`geom_core::k_stats::decide_past`] records it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Placed {
+    Past,
+    Within,
+}
+
+impl Answer for Placed {
+    fn says(self) -> Says {
+        match self {
+            Self::Past => Sign::Positive.says(),
+            Self::Within => Sign::Zero.says(),
+        }
+    }
+
+    fn carries(self) -> bool {
+        self == Self::Within
+    }
+}
 
 impl Gap {
     /// The mark two met edges of one face read: a wedge where either gap
@@ -124,6 +152,66 @@ impl Reach {
                 straddle(near, far)
             }),
         })
+    }
+
+    /// **A line edge's distance from its enclosure `[near, far]`**, by
+    /// [`Self::between`], asked as one question under the edge's row: the
+    /// record holds the one answer, or the one escalation of a distance
+    /// left unplaced.
+    ///
+    /// Over a box the lower bound can be read loosely where the upper one
+    /// shows the edge met at every member. The answer does not rest on it
+    /// then, so its escalation is superseded: left beside the answer, it
+    /// would keep every leaf from certifying.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "held run: the lower bound's, superseded where the upper bound shows the edge met, else spliced whole"
+    )]
+    pub(super) fn of_line<N: geom_core::decision::Names, T: Decide>(
+        [near, far]: [T; 2],
+        rows: RayRows<N>,
+        band: Band,
+    ) -> Self {
+        let read = |bound| {
+            geom_core::k_stats::decide_past_reported(rows.edge(), Margin::of(bound), band)
+                .map_err(N::erase)
+        };
+        let straddle = |near, far| {
+            N::erase(geom_core::k_stats::straddle(
+                rows.edge_straddle(),
+                near,
+                far,
+                band,
+            ))
+        };
+        let asked = geom_core::k_stats::ask(
+            rows.edge(),
+            || {
+                let (lower, run) = geom_core::k_stats::detached(|| read(near));
+                let reach = Self::between(lower, || read(far), straddle);
+                if reach.within() {
+                    geom_core::k_stats::supersede(
+                        run,
+                        "the distance is at most its upper bound, whatever the lower one says",
+                    );
+                } else {
+                    geom_core::k_stats::splice(run);
+                }
+                match reach {
+                    Self::Past => Ok(Answered::bare(Placed::Past)),
+                    Self::Within(gap) => Ok(Answered::with(Placed::Within, gap)),
+                    Self::Unplaced(diag) => Err(diag),
+                }
+            },
+            |diag| AttemptEnd::Undecided(*diag),
+        );
+        match asked {
+            Ok(Answered { value: None, .. }) => Self::Past,
+            Ok(Answered {
+                value: Some(gap), ..
+            }) => Self::Within(gap),
+            Err(diag) => Self::Unplaced(diag),
+        }
     }
 
     /// Whether the distance is read within the band.

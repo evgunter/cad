@@ -175,8 +175,8 @@
 //!   graze. **`SolidPointRead::Edge`**: either end of the
 //!   enclosed gap between the ray and a line edge's line, read by the
 //!   census's closest read (`census::line_passes`); the two
-//!   ends are read by `edge_gap::Reach::between`, their straddle under
-//!   **`SolidPointRead::EdgeStraddle`**. The ray meets the edge where **`SolidPointRead::EdgeSpan`** puts
+//!   ends are one question (`edge_gap::Reach::of_line`), their straddle
+//!   under **`SolidPointRead::EdgeStraddle`**. The ray meets the edge where **`SolidPointRead::EdgeSpan`** puts
 //!   the closest point definitely inside the edge.
 //!   **`SolidPointRead::Winding`**: the turn of a face's loops about
 //!   the ray's hit (a planar face's, or a cylinder face's on an image of
@@ -2886,23 +2886,7 @@ fn edge_meets<N: geom_core::decision::Names, T: Decide>(
         meets.lines.insert(pass.edge);
         meets.read.insert(pass.edge);
         meets.clear.insert(pass.edge);
-        let [near, far] = pass.gap;
-        let read = |gap| {
-            geom_core::k_stats::decide_past_reported(rows.edge(), Margin::of(gap), band)
-                .map_err(N::erase)
-        };
-        let gap = match Reach::between(
-            read(near),
-            || read(far),
-            |near, far| {
-                N::erase(geom_core::k_stats::straddle(
-                    rows.edge_straddle(),
-                    near,
-                    far,
-                    band,
-                ))
-            },
-        ) {
+        let gap = match Reach::of_line(pass.gap, rows, band) {
             Reach::Past => continue,
             Reach::Within(gap) => Ok(gap),
             Reach::Unplaced(diag) => Err(diag),

@@ -356,6 +356,38 @@ fn a_distance_is_passed_on_its_lower_bound_and_met_on_its_upper() {
     }
 }
 
+/// **A line edge whose one bound places it over a box leaves no
+/// escalation of the other** ([`Reach::of_line`]). An enclosure is met
+/// ends by ends, so a loose reading of one pair widens the lower bound
+/// upwards and the upper one downwards: a box of cut heights read
+/// `[0.5 ε, 0.17]` and `[0, 0.5 ε]` for an edge half an ε off. At every ε.
+/// Red where the two bounds are decided on the record.
+#[test]
+fn a_loose_bound_beside_the_one_that_places_the_edge_leaves_nothing() {
+    use geom_core::Interval;
+    let band = Band::linear(Tol::witness()).unwrap();
+    let eps = band.zero();
+    let of = |lo: f64, hi: f64| Interval::from_bounds(lo * eps, hi * eps);
+    for (near, far, want) in [
+        (of(0.5, 1e6), of(0.0, 0.5), "met"),
+        (of(5.0, 1e6), of(0.0, 5.0), "met"),
+        (of(20.0, 1e6), of(0.0, 21.0), "past"),
+        (of(0.5, 1e6), of(0.0, 21.0), "unplaced"),
+    ] {
+        let frame = geom_core::k_stats::Bracket::open();
+        let read = match Reach::of_line([near, far], SCHEDULE_ROWS, band) {
+            Reach::Past => "past",
+            Reach::Within(_) => "met",
+            Reach::Unplaced(_) => "unplaced",
+        };
+        let left = frame.finish();
+        assert_eq!(read, want, "{near:?}, {far:?}");
+        let open = usize::from(want == "unplaced");
+        assert_eq!(left.escalations.len(), open, "{near:?}, {far:?}");
+        assert_eq!(left.verdicts.len(), 1 - open, "{near:?}, {far:?}");
+    }
+}
+
 /// The unit brick, and the ray from `(x, 0, 1)`, a point of the line of its
 /// edge along `x`, back along that edge and into the brick, leaning off the
 /// edge so little that where the two come closest is enclosed some bands
