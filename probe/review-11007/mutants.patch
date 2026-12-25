@@ -1,0 +1,201 @@
+diff --git a/crates/geom-brep/src/curve_face/cross.rs b/crates/geom-brep/src/curve_face/cross.rs
+index d1339268cb..52d94d071a 100644
+--- a/crates/geom-brep/src/curve_face/cross.rs
++++ b/crates/geom-brep/src/curve_face/cross.rs
+@@ -245,6 +245,7 @@ impl<T: Decide> Along<T> {
+     fn with(self, other: Self) -> Self {
+         Self {
+             arc: match (self.arc, other.arc) {
++                (Some(a), Some(_)) if geom_core::solved::review_mutant("with-one") => Some(a),
+                 (Some(a), Some(b)) => Some(a + b),
+                 (one, None) | (None, one) => one,
+             },
+@@ -271,7 +272,8 @@ impl<T: Decide> Along<T> {
+         band: Band,
+     ) -> Result<EveryCandidate, N::Escalation> {
+         let chord = Margin::norm3(chord);
+-        let Some(reach) = self.arc.map(Reach::of) else {
++        let arc = if geom_core::solved::review_mutant("every-no-reach") { None } else { self.arc };
++        let Some(reach) = arc.map(Reach::of) else {
+             return Ok(match decide(row, chord, band)? {
+                 Sign::Zero => EveryCandidate::Within,
+                 Sign::Positive | Sign::Negative => EveryCandidate::Apart,
+diff --git a/crates/geom-brep/src/curve_face/spline_face.rs b/crates/geom-brep/src/curve_face/spline_face.rs
+index 7d15e76411..c8359620d5 100644
+--- a/crates/geom-brep/src/curve_face/spline_face.rs
++++ b/crates/geom-brep/src/curve_face/spline_face.rs
+@@ -1449,7 +1449,7 @@ pub fn settle<T: geom_core::Certifies>(
+                 SplineFaceRead::RootsApart,
+                 point,
+                 before.point,
+-                Reach::both(along, before.reach.along()),
++                if geom_core::solved::review_mutant("apart-one-reach") { along } else { Reach::both(along, before.reach.along()) },
+             )? == Sign::Zero
+         {
+             return Err(Unsettled::Tangency.into());
+diff --git a/crates/geom-brep/src/curve_pair/on_surface.rs b/crates/geom-brep/src/curve_pair/on_surface.rs
+index 3f905ffa7f..6b0db324e4 100644
+--- a/crates/geom-brep/src/curve_pair/on_surface.rs
++++ b/crates/geom-brep/src/curve_pair/on_surface.rs
+@@ -2274,7 +2274,7 @@ impl<'a, T: Decide> OnSurface<'a, T> {
+             };
+             let clear = round(t0).min(round(t1));
+             // The parameter the reach moves, metered as the clearance is.
+-            let moved = Reach::of(sup.to_meters(T::pi() * reach / arm.get()));
++            let moved = Reach::of(if geom_core::solved::review_mutant("place-unmetered") { T::pi() * reach / arm.get() } else if geom_core::solved::review_mutant("place-no-pi") { sup.to_meters(reach / arm.get()) } else { sup.to_meters(T::pi() * reach / arm.get()) });
+             decide_positive(
+                 OnSurfaceRead::EndClear,
+                 Margin::metered_sup(clear, sup).less_reach(moved),
+diff --git a/crates/geom-brep/src/pair_section.rs b/crates/geom-brep/src/pair_section.rs
+index faec38df48..16ab98ff21 100644
+--- a/crates/geom-brep/src/pair_section.rs
++++ b/crates/geom-brep/src/pair_section.rs
+@@ -5494,8 +5494,8 @@ fn clear_of<T: Decide>(
+     }
+     // The foot the witness stands for lies within twice the zero of it, and
+     // the foot's own candidates within their reach of that.
+-    let of_witness = Reach::metres(2.0 * band.zero());
+-    let reach = along.map_or(of_witness, |along| of_witness.plus(along));
++    let of_witness = Reach::metres(if geom_core::solved::review_mutant("clear-of-no-witness") { 0.0 } else { 2.0 * band.zero() });
++    let reach = if geom_core::solved::review_mutant("clear-of-past-without-along") { of_witness } else { along.map_or(of_witness, |along| of_witness.plus(along)) };
+     let past = |meter| span.end_gap(t, end, meter).plus_reach(reach);
+     let far = decide_nonzero_reported(SectionSiteRead::SiteInSpanPast, past(GapMeter::Clear), band)
+         .map_err(|e| SiteRefusal::undecided(e.erased()))?;
+diff --git a/crates/geom-core/src/predicate.rs b/crates/geom-core/src/predicate.rs
+index f428632999..25cb42bb12 100644
+--- a/crates/geom-core/src/predicate.rs
++++ b/crates/geom-core/src/predicate.rs
+@@ -1217,6 +1217,7 @@ impl Allowance {
+         let lift = |b| T::from_bound(HeldBound(b));
+         match self.0 {
+             Term::Less(b) | Term::LessUnsettled(b) => reading - lift(b),
++            Term::LessFloored(b) if crate::solved::review_mutant("unfloored") => reading - lift(b),
+             Term::LessFloored(b) => (reading - lift(b)).max(T::zero()),
+             Term::Scale(s) => reading * lift(s),
+             Term::Floor(b) => lift(b),
+@@ -1778,6 +1779,8 @@ impl<T: crate::real::Real> Margin<T> {
+     /// `self + room − reach`, `room` an `f64` bound the reach is spent out
+     /// of. The two are summed as bounds, rounded against the room.
+     pub fn less_reach_in(self, room: f64, reach: crate::solved::Reach) -> Margin<T, Allowance> {
++        if crate::solved::review_mutant("room-nearest") { return self.less(reach.get() - room); }
++        if crate::solved::review_mutant("room-forgets-reach") { return self.less(-room); }
+         self.less(crate::interval::add_up(reach.get(), -room))
+     }
+ 
+diff --git a/crates/geom-core/src/solved.rs b/crates/geom-core/src/solved.rs
+index c9ff73cb15..c248897672 100644
+--- a/crates/geom-core/src/solved.rs
++++ b/crates/geom-core/src/solved.rs
+@@ -226,6 +226,7 @@ impl Reach {
+     #[must_use]
+     pub fn both(a: Option<Self>, b: Option<Self>) -> Option<Self> {
+         match (a, b) {
++            (Some(a), Some(b)) if review_mutant("both-larger") => Some(a.larger(b)),
+             (Some(a), Some(b)) => Some(a.plus(b)),
+             (one, None) | (None, one) => one,
+         }
+@@ -291,6 +292,7 @@ pub fn decide_lengthened<T: Decide, N: Names>(
+ ) -> Result<Decided, N::Escalation> {
+     match reach {
+         None => crate::k_stats::decide_reported(row, length, band),
++        Some(reach) if review_mutant("lengthened-shortens") => crate::k_stats::decide_reported(row, length.less_reach(reach), band),
+         Some(reach) => crate::k_stats::decide_reported(row, length.plus_reach(reach), band),
+     }
+ }
+@@ -696,3 +698,9 @@ where
+ 
+ #[cfg(test)]
+ mod rows;
++
++/// Review switch.
++pub fn review_mutant(name: &str) -> bool {
++    static ON: std::sync::OnceLock<String> = std::sync::OnceLock::new();
++    ON.get_or_init(|| std::env::var("REVIEW_MUTANT").unwrap_or_default()) == name
++}
+diff --git a/crates/geom-core/src/sym/scalar.rs b/crates/geom-core/src/sym/scalar.rs
+index abce51be77..858bd022fc 100644
+--- a/crates/geom-core/src/sym/scalar.rs
++++ b/crates/geom-core/src/sym/scalar.rs
+@@ -996,7 +996,8 @@ impl<T: Decide> Decide for Sym<T> {
+     /// door (E12); the number's own where the value does not move or the
+     /// door gives none.
+     fn reach_over(self) -> crate::solved::Reach {
+-        self.over_its_box()
++        if crate::solved::review_mutant("sym-own-number") { return self.own_number().reach_over(); }
++        (if crate::solved::review_mutant("sym-any-node") { self.own_number().over_a_box() } else { self.over_its_box() })
+             .and_then(|over| super::read::bracket(self.node(), over))
+             .and_then(crate::Bounds::ends)
+             .map_or_else(
+diff --git a/crates/topo/src/boolean/face_reading.rs b/crates/topo/src/boolean/face_reading.rs
+index d7bb1b0462..8e1c690af5 100644
+--- a/crates/topo/src/boolean/face_reading.rs
++++ b/crates/topo/src/boolean/face_reading.rs
+@@ -1038,7 +1038,7 @@ fn run_clear_of_boundary<T: Decide>(
+         matches!(
+             geom_core::k_stats::decide(
+                 FaceReadingRead::RunBoxApart,
+-                Margin::of(gap).less_unsettled(past + pad),
++                if geom_core::solved::review_mutant("box-no-pad") { Margin::of(gap).less_unsettled(past) } else { Margin::of(gap).less_unsettled(past + pad) },
+                 band
+             ),
+             Ok(Sign::Positive)
+diff --git a/crates/topo/src/link.rs b/crates/topo/src/link.rs
+index 370dd28f79..b520333a52 100644
+--- a/crates/topo/src/link.rs
++++ b/crates/topo/src/link.rs
+@@ -641,6 +641,7 @@ pub(crate) mod metric {
+         let (moved, away) = match got.sign {
+             Sign::Zero => return Ok(got),
+             Sign::Positive => (less, more),
++            Sign::Negative if geom_core::solved::review_mutant("slack-negative-unmoved") => (less, less),
+             Sign::Negative => (more, less),
+         };
+         let decided_as =
+diff --git a/crates/topo/src/ray_walk.rs b/crates/topo/src/ray_walk.rs
+index 13c37d3304..5088868a5f 100644
+--- a/crates/topo/src/ray_walk.rs
++++ b/crates/topo/src/ray_walk.rs
+@@ -406,7 +406,7 @@ impl<T: Decide, H> Crossings<T, H> {
+         use geom_core::solved::{Reach, decide_reaching_signed};
+         let gap_as = |k: usize, b: usize| {
+             let [of_k, of_b] = [k, b].map(|i| self.reach(i).map(Reach::of));
+-            let reach = Reach::both(of_k, of_b);
++            let reach = if geom_core::solved::review_mutant("closest-one-reach") { of_k } else if geom_core::solved::review_mutant("closest-no-reach") { None } else { Reach::both(of_k, of_b) };
+             decide_reaching_signed(order, self.ahead[k].0 - self.ahead[b].0, reach, band)
+         };
+         // argmin-fold: nearest-unique — not the decided argmin: the closest is certified against
+diff --git a/crates/topo/src/region.rs b/crates/topo/src/region.rs
+index def7b52747..45f48b8a43 100644
+--- a/crates/topo/src/region.rs
++++ b/crates/topo/src/region.rs
+@@ -1349,7 +1349,7 @@ impl<T: Decide, C: Placing<T>> Leg<T, C> {
+             && matches!(
+                 decide(
+                     geom_core::Handed(end.row),
+-                    Margin::of(end.place - s).plus_reach(image),
++                    if geom_core::solved::review_mutant("open-end-near") { Margin::of(end.place - s).less_reach(image) } else { Margin::of(end.place - s).plus_reach(image) },
+                     band
+                 ),
+                 Ok(Sign::Zero | Sign::Negative)
+diff --git a/crates/topo/src/replace_face.rs b/crates/topo/src/replace_face.rs
+index 5f84b957b3..b7142d7296 100644
+--- a/crates/topo/src/replace_face.rs
++++ b/crates/topo/src/replace_face.rs
+@@ -5035,7 +5035,7 @@ fn corner_apart<T: Decide>(
+         .flat_map(|(i, a)| {
+             points[i + 1..]
+                 .iter()
+-                .map(move |b| (a.0.distance(b.0), Reach::both(a.1, b.1)))
++                .map(move |b| (a.0.distance(b.0), if geom_core::solved::review_mutant("corner-one-reach") { a.1 } else { Reach::both(a.1, b.1) }))
+         })
+         .collect();
+     if pairs.iter().all(|(_, along)| along.is_none()) {
+@@ -5977,7 +5977,7 @@ fn read_ends<T: Decide>(
+     // Within ε at the admitted feet: and at every candidate their checks
+     // admit, or the reading escalates.
+     for (((vertex, ..), gap), along) in ends.iter().zip(gaps).zip([alongs.0, alongs.1]) {
+-        if along.is_some() && !gap_within_eps_along(gap, along, tol, band)? {
++        if along.is_some() && !geom_core::solved::review_mutant("ends-no-reach") && !gap_within_eps_along(gap, along, tol, band)? {
+             return Err(ReplaceFaceError::VertexDisagreement {
+                 vertex: *vertex,
+                 gap,

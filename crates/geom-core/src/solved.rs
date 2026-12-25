@@ -696,3 +696,7 @@ where
 
 #[cfg(test)]
 mod rows;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::pedantic)]
+mod review_rows;

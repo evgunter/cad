@@ -2831,6 +2831,51 @@ mod tests {
         }
     }
 
+    /// Review probe (never merged): a landing and its reach that share a
+    /// parameter, at `Sym` over a box, on a bare line leg.
+    #[test]
+    fn review_a_correlated_landing_at_sym() {
+        use geom_core::sym::{ParamSymbol, SymBudget, SymRules, with_session_rules};
+        use geom_core::{Interval, Real as _, Sym};
+        type S = Sym<Interval>;
+        let budget = SymBudget { max_terms: 256, max_degree: 64 };
+        let read = |lo: f64, hi: f64, share: f64, end: Option<f64>| {
+            with_session_rules(budget, SymRules::shipped(), || {
+                let x = S::param_over(ParamSymbol::new(1), Interval::from_bounds(lo, hi), lo, hi);
+                let leg = Leg {
+                    course: Places::Line(geom::Line {
+                        origin: Point3::origin(),
+                        dir: geom_core::UnitVec3::exact_x(),
+                    }),
+                    end: end.map(|p| End {
+                        place: S::from_f64(p),
+                        row: geom_core::test_support::StandIn::Reading.erased(),
+                        open: false,
+                    }),
+                };
+                let y = Point3::new(x, S::zero(), S::zero());
+                let reach = MeetingReach::Space(x * S::from_f64(share));
+                match leg.place(y, Some(reach), AT, b()) {
+                    Ok(got) => format!("decided, on the leg: {}", got.is_some()),
+                    Err(RayFault::InBand(RegionRefusal::Escalated(d))) => {
+                        format!("refused in band, final {}", d.terminal_sliver)
+                    }
+                    Err(e) => format!("refused {e:?}"),
+                }
+            })
+            .0
+        };
+        for (lo, hi, share) in [
+            (2.4e-8, 6e-8, 0.5),
+            (3e-8, 4e-8, 0.5),
+            (3e-8, 3.3e-8, 0.5),
+            (1e-3, 3e-3, 0.4),
+            (1e-3, 1.5e-3, 0.4),
+        ] {
+            println!("LEG [{lo:e}, {hi:e}] share {share}: {}", read(lo, hi, share, None));
+        }
+    }
+
     /// **A point and its true place across the start's antipode are read
     /// on the half turn that holds both.** On the unit circle leg from
     /// `(1, 0, 0)`, a point `1e-13` ahead of the antipode and `10⁻⁶` off

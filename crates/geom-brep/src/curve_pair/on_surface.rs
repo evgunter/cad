@@ -3263,6 +3263,41 @@ mod tests {
         );
     }
 
+    /// Review probe (never merged): the least reach at which a point is refused
+    /// for an edge's end, in bits, for main and this branch to be compared.
+    #[test]
+    fn review_place_edges() {
+        let mut s = 0x9E37_79B9_7F4A_7C15_u64;
+        let mut unit = || {
+            s ^= s << 13;
+            s ^= s >> 7;
+            s ^= s << 17;
+            (s >> 11) as f64 / (1u64 << 53) as f64
+        };
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let mut out = String::new();
+        for _ in 0..4000 {
+            let (r, a) = (0.3 + 9.0 * unit(), 1e-6 + 1e-3 * unit());
+            let circle = Curve3::circle(
+                Point3::origin(),
+                Vec3::unit_z(),
+                geom_core::Size::fixture(r),
+                Vec3::unit_x(),
+            );
+            let edge = OnSurface::edge(key(), &circle, (-6.0, 0.0));
+            let y = circle.eval(-a);
+            let ok = |k: u64| edge.place(y, Some(f64::from_bits(k)), band).is_ok();
+            let (mut lo, mut hi) = (0u64, (r * a).to_bits());
+            assert!(ok(lo) && !ok(hi));
+            while hi - lo > 1 {
+                let mid = lo + (hi - lo) / 2;
+                if ok(mid) { lo = mid } else { hi = mid }
+            }
+            out.push_str(&format!("{lo}\n"));
+        }
+        std::fs::write(std::env::var("PLACE_OUT").unwrap(), out).unwrap();
+    }
+
     /// **A meeting past the edge's span is none** ([`OnSurface::meet`]'s
     /// placement): a parallel leg read across a meridian edge's plane
     /// meets the meridian's circle at its tube angle, which lands inside
