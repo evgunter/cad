@@ -109,7 +109,7 @@ fn where_a_chord_meets_a_plane_holds_where_the_true_one_does() {
     let mut met = 0;
     for _ in 0..fuzz::scaled(2_000) {
         let error = rng.log_uniform(1e-9, 1e-2);
-        let tilt = if rng.below(2) == 0 { 0.0 } else { error };
+        let tilt = [0.0, rng.log_uniform(1e-9, 1e-2)][rng.below(2)];
         let n = unit(&mut rng);
         let true_n = off(&mut rng, n, tilt);
         let [(true_a, a), (true_b, b)] = [0, 1].map(|_| {
@@ -154,6 +154,42 @@ fn where_a_chord_meets_a_plane_holds_where_the_true_one_does() {
         met += 1;
     }
     assert!(met > 0, "no chord met its plane");
+}
+
+/// **A ray held to its face's plane, and a sum of two, hold the true ones**:
+/// along any way, the two planes' normals among them, neither stands farther
+/// from the true one than it says. The true ray leans off the plane by up to
+/// what the error allows.
+#[test]
+fn a_ray_held_to_its_plane_and_a_sum_of_two_hold_the_true_ones() {
+    let mut rng = fuzz::start("astray_held");
+    for _ in 0..fuzz::scaled(2_000) {
+        let turn = rng.log_uniform(1e-8, 1e-3);
+        let lean = turn * rng.unit();
+        let [(m, t, ray), (m2, t2, ray2)] = [0, 1].map(|_| {
+            let m = unit(&mut rng);
+            let along = m.cross(unit(&mut rng)).normalize();
+            let t = (along + m * (lean * rng.range(-1.0, 1.0))).normalize();
+            let read = off(&mut rng, t, turn);
+            (m, t, Dir::row(read).erring(across(turn, lean)).held_to(m))
+        });
+        let (wa, wb) = (rng.range(0.1, 2.0), rng.range(0.1, 2.0));
+        let sum = Dir::drawn(ray, wa, ray2, wb).unwrap();
+        let cases = [
+            ("held", ray, t),
+            ("drawn", sum, (t * wa + t2 * wb) / (wa + wb)),
+        ];
+        for n in [m, m2, unit(&mut rng)] {
+            for (what, d, want) in cases {
+                let gap = n.dot(far(d) - want).abs();
+                let held = d.drift(n, LeverSide::Below).amount();
+                assert!(
+                    gap <= held * (1.0 + 1e-6) + 1e-15,
+                    "{what}: {gap:e}, read to {held:e}"
+                );
+            }
+        }
+    }
 }
 
 /// **A cut is known no better than the ray that cuts it.**

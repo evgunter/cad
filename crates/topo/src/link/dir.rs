@@ -418,7 +418,8 @@ impl<T: Decide> Dir<T> {
     /// The true direction `t` is within the error of `v`, and within `lean`
     /// of the plane. `v`'s part in the plane is no farther from `t`'s than
     /// `v` from `t`, and made a unit again it moves by the square of what
-    /// `v` stood off the plane by at most.
+    /// `v` stood off the plane by at most: a charge of the second order,
+    /// which no row tells from none.
     pub(super) fn held_to(self, m: Vec3<T>) -> Self {
         let Some(error) = self.error else {
             return self;
@@ -488,13 +489,6 @@ impl<T: Decide> Dir<T> {
             let x = s.most();
             Drift::by(x + x.powi(3))
         })
-    }
-
-    /// How far a stretch `arm` of it can stand along the unit `n` from as far
-    /// a stretch of the true one.
-    pub(super) fn drift_over(self, n: Vec3<T>, arm: T) -> Drift<T> {
-        self.stray_over(arm)
-            .map_or(Drift::NONE, |s| Drift::by(s.along(n) * arm))
     }
 
     /// The error of its unit direction over a stretch `arm`: over one longer

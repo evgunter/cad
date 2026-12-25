@@ -138,9 +138,8 @@ by.
   `|Δ(x, x)| ≤ λ|x|²/2` about one half-line, and the four arms are apart. The
   stretch is the shortest of the halved ones at which this holds and `q` is
   within an arm, so that the arm is the one the edge leaves by, and not one that
-  it bends to. All of them are tried, down to where the gap is no longer past
-  what the spline may stand off by: one between two arms, or too long for the
-  cubic term, ends nothing. The half-line is then the zero of `Δ` next to `q − p`.
+  it bends to. All of them are tried: one between two arms,
+  or too long for the cubic term, ends nothing. The half-line is then the zero of `Δ` next to `q − p`.
 
 ### An edge lies on its faces
 
