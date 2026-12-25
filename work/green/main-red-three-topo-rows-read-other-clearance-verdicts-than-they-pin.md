@@ -4,6 +4,7 @@ kind: issue
 title: Main red: three topo rows pin decisions on the record that main no longer leaves there
 status: open
 opened: 2026-12-25
+priority: P1
 ---
 
 Three rows of `topo`'s `all` target fail alone at the default ε on main
