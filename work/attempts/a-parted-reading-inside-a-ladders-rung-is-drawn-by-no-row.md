@@ -5,7 +5,7 @@ title: What a one-sided test leaves open inside a ladder's rung is drawn by no r
 status: open
 opened: 2026-12-25
 priority: P2
-cost: S
+cost: E
 ---
 
 `OneSided::answers` (`crates/geom-core/src/k_stats.rs`) leaves on the record an
