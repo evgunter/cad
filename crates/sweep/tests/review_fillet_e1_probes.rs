@@ -352,10 +352,7 @@ mod certified {
             .expect("a disc");
         let body = sweep::extrude(
             &profile,
-            sweep::Extrusion::Distance {
-                depth: c(1.0),
-                side: sweep::ExtrudeSide::Along,
-            },
+            sweep::Extrusion::straight(c(1.0), sweep::ExtrudeSide::Along),
             t,
         )
         .expect("the rod extrudes")
