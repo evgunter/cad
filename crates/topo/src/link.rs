@@ -1305,6 +1305,7 @@ pub(crate) struct Cone<T: Real, R = Point3<T>> {
     /// The index of the first whole plane [`Cone::gathered`] took
     /// (`inside`); the cone's length where it took none.
     inside: usize,
+    pub(crate) tied: Vec<(usize, usize)>,
 }
 
 /// **One face's corner at a point of a cone, as a fan of rays**: rays
@@ -2495,7 +2496,7 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
             .map(|s| (s.apex - p).norm())
             .fold(T::zero(), |r, l| r.max(l));
         let inside = sectors.len();
-        Ok(Self {
+        Ok(Self { tied: Vec::new(),
             p,
             sectors,
             tie,
@@ -2871,7 +2872,8 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
                     continue;
                 }
                 let near = w.as_far_as(&self.sectors[t], s);
-                match self.crossing_to(s, sides[k], q, (w, near), reach[k], rd) {
+                let tied = review_fault() == 20 && self.tied.contains(&(t.min(k), t.max(k)));
+                match self.crossing_tied(tied, s, sides[k], q, (w, near), reach[k], rd) {
                     Ok(crossed) => held ^= crossed != 0,
                     Err(why) => {
                         return refused(Unread::Arc {
@@ -2928,12 +2930,25 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
         s: &Sector<T, R>,
         sq: Option<Sign>,
         q: R,
+        ends: (R, R),
+        reach: Option<T>,
+        rd: R::On,
+    ) -> Result<i32, Unsettled<T>> {
+        self.crossing_tied(false, s, sq, q, ends, reach, rd)
+    }
+
+    fn crossing_tied(
+        &self,
+        tied: bool,
+        s: &Sector<T, R>,
+        sq: Option<Sign>,
+        q: R,
         (w, near): (R, R),
         reach: Option<T>,
         rd: R::On,
     ) -> Result<i32, Unsettled<T>> {
         let p = self.p;
-        let at_w = self.settle_side(s, near, rd)?;
+        let at_w = if tied { Sign::Zero } else { self.settle_side(s, near, rd)? };
         let w = match review_fault() {
             4 => near,
             5 => w,
@@ -3383,7 +3398,7 @@ impl<T: Decide> Link<T, Dir<T>> {
             .fold(T::zero(), |r, l| r.max(l));
         if sectors.is_empty() && !(horns.is_empty() && lobes.is_empty()) {
             return Ok(Self {
-                cone: Cone {
+                cone: Cone { tied: Vec::new(),
                     p,
                     sectors: Vec::new(),
                     tie: tied,
@@ -3397,7 +3412,7 @@ impl<T: Decide> Link<T, Dir<T>> {
         }
         let link = Self::of(p, sectors)?;
         Ok(Self {
-            cone: Cone {
+            cone: Cone { tied: Vec::new(),
                 tie: link.cone.tie.max(tied),
                 ..link.cone
             },
@@ -8234,7 +8249,7 @@ mod tied_sheet_rows;
 /// near end always; 5 a zero end's stretch to the far end; 6 a sheet's reach
 /// not widened; 7 the probe's extent not widened, 17 that with 1; 8 a sketch,
 /// the reference's own wedge's far side; 9 a carried end's not widened.
-fn review_fault() -> u32 {
+pub(crate) fn review_fault() -> u32 {
     static F: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
     *F.get_or_init(|| std::env::var("REVIEW_FAULT").map_or(0, |v| v.parse().expect("a number")))
 }

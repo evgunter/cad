@@ -479,8 +479,29 @@ impl<T: Decide> Picture<T> for Dir<T> {
 
     fn as_far_as(self, on: &Sector<T, Self>, s: &Sector<T, Self>) -> Self {
         let f = super::review_fault();
-        if f == 1 || f == 17 {
+        if f == 1 || f == 17 || f == 20 {
             return self;
+        }
+        if f == 21 || f == 22 {
+            let m = s.outward;
+            let own = self.gauge().map_or(self.arm(), |g| g.min(self.arm()));
+            let far = s
+                .wedges
+                .iter()
+                .filter_map(|&(a, b)| {
+                    let (r, ua, ub) = (self.unit().get(), a.unit().get(), b.unit().get());
+                    let d = ua.cross(ub).dot(m);
+                    let alpha = r.cross(ub).dot(m) / d;
+                    let beta = ua.cross(r).dot(m) / d;
+                    if !(geom_core::structure_ascends(T::zero(), alpha)
+                        && geom_core::structure_ascends(T::zero(), beta))
+                    {
+                        return None;
+                    }
+                    Some(Dir::drawn(a, alpha / a.sum_norm(), b, beta / b.sum_norm())?.arm())
+                })
+                .fold(own, geom_brep::LeverBounds::min);
+            return self.at_extent(far);
         }
         if f == 8 {
             // A sketch: the reference's own wedge's far side along it.

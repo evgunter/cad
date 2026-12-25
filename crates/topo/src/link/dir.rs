@@ -295,6 +295,10 @@ impl<T: Decide> Dir<T> {
         })
     }
 
+    pub(super) fn gauge(self) -> Option<geom_brep::LeverBounds<T>> {
+        self.spread.far_side(self.v.norm())
+    }
+
     /// The parts' weighted sum `v = Σ wᵢ·ûᵢ`.
     pub(super) fn sum(self) -> Vec3<T> {
         self.v

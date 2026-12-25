@@ -72,6 +72,42 @@ pub(crate) struct Divider<T: Real> {
     reach: DividerReach<T>,
 }
 
+/// Review sketch: a planar face's first exit from `p` along `d`.
+fn review_width<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    p: geom_core::Point3<T>,
+    d: Vec3<T>,
+    n: Vec3<T>,
+) -> Option<geom_brep::LeverBounds<T>> {
+    crate::face_normal::face_plane(body, face)?;
+    let across = n.cross(d);
+    let up = |a: T, b: T| geom_core::structure_ascends(a, b);
+    let mut least: Option<T> = None;
+    for read in body.unchecked_face_boundary(body.face(face)?.record()) {
+        let crate::live::UncheckedLoop::Cycle(cycle) = read.ok()? else { continue };
+        for he in cycle {
+            let half = body.half_edges.get(he)?;
+            if false {
+                return None;
+            }
+            let (u, v) = (half.start, body.half_edge_end(he)?);
+            let (u, v) = (body.resolve_vertex_point(u, Proven) - p, body.resolve_vertex_point(v, Proven) - p);
+            let (su, sv) = (u.dot(across), v.dot(across));
+            let zero = T::zero();
+            let apart = (up(su, zero) && up(sv, zero)) || (up(zero, su) && up(zero, sv));
+            if apart {
+                continue;
+            }
+            let t = (u + (v - u) * (su / (su - sv))).dot(d);
+            if up(T::from_f64(1e-6), t) {
+                least = Some(least.map_or(t, |l| l.min(t)));
+            }
+        }
+    }
+    least.map(|l| geom_brep::LeverBounds::Exact(geom_core::Lever::of_consumed_extent(l)))
+}
+
 impl<T: Decide> Divider<T> {
     /// A divider of a corner of `sector`'s along the unit `dir`, read
     /// over `reach`: on a tangent plane with outward unit normal `n` it
@@ -335,6 +371,13 @@ impl<T: Decide> Orbit<T> {
         let mut divide = |dir: Vec3<T>, n: Option<Vec3<T>>, at| {
             let dir = UnitVec3::squared(dir);
             let reach = match n {
+                Some(n) if crate::link::review_fault() == 22 => {
+                    {
+                    let w = review_width(body, face, p, dir.get(), n);
+                    if std::env::var_os("REVIEW_SAY").is_some() { eprintln!("WIDTH {w:?} for {turned:?} dir {dir:?}"); }
+                    DividerReach::Over(w.unwrap_or(turned))
+                }
+                }
                 Some(_) => DividerReach::Over(turned),
                 None => DividerReach::Without(NoReach::ApexRuling),
             };

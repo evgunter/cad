@@ -205,12 +205,31 @@ impl super::refusal_routes::OneQuestion for VertexGlueRead {
 /// and [`partner_side`] and [`cone_classes`] read the touch). A vertex in
 /// several pairs and in no pierce is not returned, since the
 /// vertex-vertex passes read every pair before the first writes.
+thread_local! {
+    pub(crate) static REVIEW_TIES: std::cell::RefCell<[Vec<(FaceKey, FaceKey)>; 2]> =
+        const { std::cell::RefCell::new([Vec::new(), Vec::new()]) };
+}
 pub(super) fn pierced_and_paired<T: Decide>(
     contacts: &ReductionContacts,
     claims: &super::node::Claims,
     records: [&super::OperandRecords; 2],
     bodies: [&Body<T>; 2],
 ) -> Result<(Rereads, Walls), BooleanError> {
+    REVIEW_TIES.with(|t| {
+        *t.borrow_mut() = [0, 1].map(|i| {
+            records[i]
+                .face_face()
+                .filter(|&(_, a, b)| crate::contact::area_record(bodies[i], a, b))
+                .map(|(_, a, b)| (a, b))
+                .collect()
+        });
+    });
+    if std::env::var_os("REVIEW_SAY").is_some() {
+        for i in 0..2 {
+            let k: Vec<_> = records[i].kinds_for_review().collect();
+            eprintln!("RECORDS op {i} faces {}: {k:?}", bodies[i].faces().count());
+        }
+    }
     let mut rereads = BTreeMap::new();
     let mut walls = Walls::new();
     for operand in Operand::BOTH {
@@ -729,7 +748,7 @@ pub(crate) fn cone_classes<T: Decide>(
     // The cone is read on the value channel, where the touched face's
     // normal is: what it returns is a class.
     let v = geom_core::Real::without_tangent;
-    let cone = crate::link::Cone::gathered(
+    let mut cone = crate::link::Cone::gathered(
         p.map(v),
         corners
             .into_iter()
@@ -737,6 +756,22 @@ pub(crate) fn cone_classes<T: Decide>(
         touched.map(|(_, normal, _)| normal.vec()),
     )
     .map_err(|_| invariant("a vertex's partners and touched face hold no face at its point"))?;
+    REVIEW_TIES.with(|t| {
+        let ties = &t.borrow()[partner_operand.index()];
+        for i in 0..faces.len() {
+            for j in i + 1..faces.len() {
+                if ties.contains(&(faces[i].min(faces[j]), faces[i].max(faces[j]))) {
+                    cone.tied.push((i, j));
+                }
+            }
+        }
+        if std::env::var_os("REVIEW_SAY").is_some() {
+            eprintln!("CONE partners {} sectors {} records {} tied {:?}", partners.len(), faces.len(), ties.len(), cone.tied);
+        }
+    });
+    if std::env::var_os("REVIEW_SAY").is_some() {
+        for (k, s) in cone.sectors.iter().enumerate() { eprintln!("  SECTOR {k} n {:?} {:?}", s.outward, s.wedges.iter().map(|&(a, b)| (a.unit().get(), a.arm(), b.unit().get(), b.arm())).collect::<Vec<_>>()); }
+    }
     let disc = cone.inside(0);
     let mut rows = Vec::with_capacity(bounds.len());
     for (he, dir, reach) in bounds {

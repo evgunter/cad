@@ -2018,6 +2018,10 @@ impl OperandRecords {
             })
     }
 
+    pub(crate) fn kinds_for_review(&self) -> impl Iterator<Item = ContactKind> + '_ {
+        self.rows.iter().map(|c| c.contact.kind())
+    }
+
     /// The index of the first face–face record, or the list's length.
     fn first_face_face(&self) -> usize {
         self.rows

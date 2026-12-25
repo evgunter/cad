@@ -713,7 +713,7 @@ pub(super) fn joined<T: Decide>(link: &TangentLink<T>, rd: Reading<T>) -> Option
     }
     (sectors.len() < link.cone.sectors.len()).then(|| Link {
         cone: super::Cone {
-            sectors,
+            sectors, tied: Vec::new(),
             ..link.cone
         },
         faces,
