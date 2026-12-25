@@ -145,6 +145,8 @@ mod a_conics_form_on_a_cone_is_a_number_at_every_slope_held;
 mod a_cylinder_face_reads_no_datum_at_a_lever;
 #[path = "a_torus_face_reads_no_datum_at_a_lever.rs"]
 mod a_torus_face_reads_no_datum_at_a_lever;
+#[path = "an_iso_image_over_a_box_answers_as_its_members.rs"]
+mod an_iso_image_over_a_box_answers_as_its_members;
 #[path = "axis_rows_read_as_one_sum.rs"]
 mod axis_rows_read_as_one_sum;
 #[path = "certify_turn_rule.rs"]
