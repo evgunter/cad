@@ -2735,16 +2735,21 @@ fn a_combine_reads_a_family_less_members_as_those_that_stay() {
             LANDS,
         ),
     ];
-    let shared = (
-        "one that goes from an intersection",
-        // It meets member 1 itself, and this list is read by nothing.
-        [vec![one(beside)], vec![one(beside)]],
-        [vec![all(family)], vec![at(0), at(1), at(2)]],
-        [of(0), of(1)],
-        "itself",
-    );
+    let shared = [
+        ("one that goes from an intersection", [of(0), of(1)]),
+        (
+            "all that go from an intersection",
+            [plain(family), plain(b)],
+        ),
+    ];
+    // It meets member 1 itself, and what is cut is read by nothing.
+    let shared = shared.map(|(what, picks)| {
+        let cut = || vec![one(beside)];
+        let met = [vec![all(family)], vec![at(0), at(1), at(2)]];
+        ((what, [cut(), cut()], met, picks, "itself"), true)
+    });
     let cuts = cases.into_iter().map(|case| (case, false));
-    for ((what, cut, drills, picks, want), shared) in cuts.chain([(shared, true)]) {
+    for ((what, cut, drills, picks, want), shared) in cuts.chain(shared) {
         let answers = cut.into_iter().zip(drills).map(|(cut, drills)| {
             let (doc, m) = listing(&doc, Bodies::Spelled(cut));
             let (doc, l) = listing(&doc, Bodies::Spelled(drills));

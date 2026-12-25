@@ -1288,14 +1288,10 @@ impl Planning<'_> {
                         pieces.extend(left.iter().cloned().map(Piece::Kept));
                         let results = becomes(list, entry, &mut given);
                         if !results.is_empty() {
-                            let mut gives = self.shown(list, entry);
-                            // An entry that stays gives a place for the body
-                            // that the result stands for, and for no other
-                            // that went from it.
-                            if !left.is_empty() {
-                                gives.retain(|body| replaced(body));
-                            }
-                            placed.extend(gives);
+                            // The body that the result stands for, and no
+                            // other that went by the same entry.
+                            let gives = self.shown(list, entry).into_iter();
+                            placed.extend(gives.filter(replaced));
                         }
                         pieces.extend(results);
                     }
