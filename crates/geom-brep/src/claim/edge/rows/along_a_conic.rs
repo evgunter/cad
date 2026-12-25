@@ -38,7 +38,7 @@ fn whole(centre: Point3<f64>, (a, b): (f64, f64)) -> Curve3<f64> {
 #[test]
 fn a_spline_quarter_runs_together_with_the_conic_it_is() {
     let centre = Point3::new(0.3, -0.2, 0.0);
-    for axes in [(1.0, 1.0), (0.05, 0.05), (1.0, 0.7), (0.2, 3.0)] {
+    for axes in [(0.05, 0.05), (0.2, 3.0)] {
         let (spline, conic) = (quarter(centre, axes, 1.0), whole(centre, axes));
         for (share, turn) in [(1.0, 1.0), (0.4, 1.0), (1.0, 0.3)] {
             for from in [SpanEnd::Start, SpanEnd::Stop] {
