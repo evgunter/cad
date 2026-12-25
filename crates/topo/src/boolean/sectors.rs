@@ -3016,10 +3016,14 @@ fn charged_read<T: Decide>(
 
 /// **A side past a tie is a curve's departure's**: where a curve ties with
 /// the face at first order and its departure was not read, the two bends at
-/// the vertex say which side it turns to and prove no point of it there, or
-/// say that they agree and prove nothing of what the curve does past them.
-/// Either is refused. A curve that lies on the face is read so by its
-/// departure.
+/// the vertex say which side it turns to and prove no point of it there, so
+/// a side they give is refused.
+///
+/// Where they agree the curve is taken as on the face, and that is not
+/// proved either: a curve that leaves the face past its second order reads
+/// so. It stands since a rim on a spline face, whose departure nothing
+/// reads, is met only here
+/// (`work/lever/a-curve-tied-with-a-spline-face-to-second-order-is-taken-as-on-it.md`).
 pub(super) fn unproved_bend<T: Decide>(
     code: SideCode,
     tie: Option<&OnReading>,
@@ -3028,12 +3032,14 @@ pub(super) fn unproved_bend<T: Decide>(
 ) -> Result<(), BooleanError> {
     let bent = unread.is_some_and(|e| !matches!(e.carrier, geom::Curve3::Line(_)));
     match tie {
-        Some(tie) if bent => Err(BooleanError::CurvedSectorSideUnsupported {
-            verdict: geom_brep::recourse::Refused::Zero(geom_brep::recourse::Classified {
-                margin: tie.decided.margin,
-                band,
-            }),
-        }),
+        Some(tie) if bent && code != SideCode::On => {
+            Err(BooleanError::CurvedSectorSideUnsupported {
+                verdict: geom_brep::recourse::Refused::Zero(geom_brep::recourse::Classified {
+                    margin: tie.decided.margin,
+                    band,
+                }),
+            })
+        }
         _ => Ok(()),
     }
 }
@@ -6984,7 +6990,8 @@ mod spline_charge_rows {
     }
 
     /// A tie's second order is no side of a curve whose departure was not
-    /// read ([`unproved_bend`]), on the face or off it, and is one of a line.
+    /// read ([`unproved_bend`]), and is one of a line, or where it says the
+    /// bound is on the face.
     #[test]
     fn a_second_order_side_stands_for_a_line_and_not_for_a_curve() {
         let o = Point3::origin();
@@ -7005,12 +7012,13 @@ mod spline_charge_rows {
             by: crate::bound_side::TiedBy::Band,
         };
         let read = |code, tie, curve| unproved_bend(code, tie, curve, band()).is_ok();
-        for code in [SideCode::In, SideCode::Out, SideCode::On] {
+        for code in [SideCode::In, SideCode::Out] {
             assert!(!read(code, Some(&tie), Some(&arc)), "{code:?}");
             assert!(read(code, Some(&tie), Some(&line)), "{code:?}");
             assert!(read(code, None, Some(&arc)), "{code:?}: no tie");
             assert!(read(code, Some(&tie), None), "{code:?}: its curve read");
         }
+        assert!(read(SideCode::On, Some(&tie), Some(&arc)));
     }
 }
 

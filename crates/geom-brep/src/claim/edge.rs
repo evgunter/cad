@@ -670,22 +670,22 @@ fn foot_on<V: StoresFoot<Value = V>>(
 }
 
 /// **Two edges leaving 60° or more apart, shown clear of the point.** Over a
-/// run of `s` metres on which its curvature is at most `κ ≤ 1/s`, an edge's
-/// chords from the point lie within `κs/2` of its tangent there, an angle,
-/// and the chord to its end is at least `s·(1 − (κs)²/24)` long. So where the
-/// tangents stand `θ` apart and `x = (κ + κ′)s/2`, the end of each run stands
-/// at least `s·sin(θ − x)` off the other's run, or `s` where `θ − x` is past
-/// a right angle, less `(κs)²/24` of that, which is no more than a
-/// twenty-fourth and `x²/6`, and nothing between two lines. The run is halved
-/// until that is decided past the band. Neither edge is read past its run,
-/// where it may come back.
+/// run of `s` metres, under a half turn at its greatest curvature `κ`, an
+/// edge's chords from the point lie within `κs/2` of its tangent there, an
+/// angle, and the chord to its end is at least a circle's of that curvature,
+/// so `s·(1 − (κs)²/24)` long. So where the tangents stand `θ` apart and
+/// `x = (κ + κ′)s/2`, the end of each run stands at least `s·sin(θ − x)` off
+/// the other's run, or `s` where `θ − x` is past a right angle, less
+/// `(κs)²/24` of that. A run is a radius long at the most, or half as long
+/// again, whichever shows more: square to a line that is a circle's radius,
+/// to a hundredth. It is halved until that is decided past the band. Neither
+/// edge is read past its run, where it may come back.
 fn apart<V: Decide>(edges: &[EdgeRun<V>; 2], band: Band) -> Result<EdgeSide<V>, EdgeSideRefusal> {
-    let straight_for = |edge: &EdgeRun<V>, share: u64| {
+    let chord_to = |edge: &EdgeRun<V>, share: u64| {
         let end = edge.param(share);
         let chord = (edge.carrier.eval(end) - edge.start()).norm();
         let bend = bend_over(&edge.carrier, edge.cut(share).params);
-        // `min(chord, 1/bend)`, with no quotient by a zero bend.
-        (chord / V::one().max(bend * chord), bend)
+        (chord, bend)
     };
     let [a, b] = edges.each_ref().map(|e| e.heading(e.outward().0));
     let cosine = a.dot(b);
@@ -693,24 +693,28 @@ fn apart<V: Decide>(edges: &[EdgeRun<V>; 2], band: Band) -> Result<EdgeSide<V>, 
     let past = band.escalate_width().at::<V>();
     let mut most = None;
     for halving in 0..HALVINGS {
-        let [(a, bend), (b, other)] = edges.each_ref().map(|e| straight_for(e, SHARES >> halving));
-        let run = a.min(b);
-        let x = (bend + other) * run * half();
-        let square = at_least(V::zero(), cosine * x.cos() + sine * x.sin());
-        let clear = if square {
-            run
-        } else {
-            run * (sine * x.cos() - cosine * x.sin())
-        };
-        let bent = (x.powi(2) * half() / V::integer(3)).min(V::one() / V::integer(24));
-        let clear = clear - clear * bent;
-        if !geom_core::is_finite_length(clear) {
-            continue;
+        let [(a, bend), (b, other)] = edges.each_ref().map(|e| chord_to(e, SHARES >> halving));
+        for radii in [V::one(), V::one() + half()] {
+            // `min(chord, radii/bend)`, with no quotient by a zero bend.
+            let short = |chord: V, bend: V| radii * chord / radii.max(bend * chord);
+            let run = short(a, bend).min(short(b, other));
+            let x = (bend + other) * run * half();
+            let square = at_least(V::zero(), cosine * x.cos() + sine * x.sin());
+            let clear = if square {
+                run
+            } else {
+                run * (sine * x.cos() - cosine * x.sin())
+            };
+            let bent = (bend.max(other) * run).powi(2) / V::integer(24);
+            let clear = clear - clear * bent;
+            if !geom_core::is_finite_length(clear) {
+                continue;
+            }
+            if most.is_none_or(|most| at_least(clear, most)) {
+                most = Some(clear);
+            }
         }
-        if most.is_none_or(|most| at_least(clear, most)) {
-            most = Some(clear);
-        }
-        if at_least(clear, past) {
+        if most.is_some_and(|most| at_least(most, past)) {
             break;
         }
     }

@@ -927,11 +927,11 @@ fn an_interval_side_is_the_f64_side() {
     assert!(answered * 2 > cases, "{answered} of {cases} answered");
 }
 
-/// **A tight bend is no wide corner**: half a turn of radius `11ε` leaves
-/// a line squarely and lands on it `22ε` out.
+/// **A tight bend is no wide corner**: half a turn of radius `9.9ε` leaves
+/// a line squarely and lands on it `20ε` out, never past the band off it.
 #[test]
 fn a_bend_within_the_band_of_the_point_is_not_apart() {
-    let r = 11.0 * ZERO;
+    let r = 9.9 * ZERO;
     let hook = arc(
         std::f64::consts::FRAC_PI_2,
         1.0 / r,

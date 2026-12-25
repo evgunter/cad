@@ -497,9 +497,9 @@ fn a_wide_corner_of_a_short_edge_is_apart_where_its_end_is_past_the_band() {
     }
 }
 
-/// **Two halves of one small circle are apart** down to a radius just past
-/// the band: the end of a run a radius long
-/// stands a radius off the other half.
+/// **Two halves of one small circle are apart** down to a radius three
+/// quarters of the band's top: the end of a run half as long again as the
+/// radius stands 1.36 radii off the other half.
 #[test]
 fn two_halves_of_a_small_circle_are_apart() {
     let read_at = |radius: f64| {
@@ -513,9 +513,9 @@ fn two_halves_of_a_small_circle_are_apart() {
         read(&ahead, &behind)
     };
     let past = band().escalate();
-    assert!(matches!(read_at(1.1 * past), Ok(EdgeSide::Apart)));
+    assert!(matches!(read_at(0.75 * past), Ok(EdgeSide::Apart)));
     assert!(matches!(
-        read_at(0.9 * past),
+        read_at(0.7 * past),
         Err(EdgeSideRefusal::InBand(_))
     ));
 }
@@ -911,4 +911,21 @@ fn an_edges_height_off_a_plane_holds_every_point_of_it() {
     let most = super::off_plane(&flat, n, at).unwrap();
     assert!(!geom_core::structure_ascends(f(1e-14), most), "{most:?}");
     assert!(geom_core::structure_ascends(most, f(1e-14)), "{most:?}");
+}
+
+/// **A tight rim square to a line is apart from it by its radius**: no point
+/// of the circle's first half is farther off, and the reading shows all but a
+/// hundredth of that, whole circle or quarter, so a rim a little over the
+/// band's top answers and one under it does not.
+#[test]
+fn a_tight_rim_square_to_a_line_is_apart_by_its_radius() {
+    let line = line(0.0, 1.0);
+    for turn in [std::f64::consts::FRAC_PI_2, std::f64::consts::TAU] {
+        let read = |radius: f64| {
+            let rim = arc(std::f64::consts::FRAC_PI_2, 1.0 / radius, turn * radius);
+            super::apart(&[rim, line.clone()], band())
+        };
+        assert!(matches!(read(10.2 * ZERO), Ok(EdgeSide::Apart)), "{turn}");
+        assert!(read(9.9 * ZERO).is_err(), "{turn}");
+    }
 }
