@@ -3242,3 +3242,25 @@ PR 10972's own runs are all green at its frozen head, so only its review is out.
   took 4,132 s there against 320 s recorded; it is timed on main here next.
 - **PR 10920** at `5e4f18590e8`, with main in: gates and the workspace clippy
   pass, and `topo`'s fast set is running at its lane.
+
+### 2026-12-25 05:27Z: PR 10920 is on main; a slow row of PR 10933 is red there, and mended (SCALAR orchestrator)
+
+- **PR 10920 merged 05:26Z** (`50629b0ae7b`): a measured volume is a closed sum
+  beside an enclosure, each end an `f64`. Its row is closed. The workspace was
+  type-checked with main merged in. `sweep` has not been run on it: that comes
+  first of what its lane runs on main now.
+- **Main's fast sets at `4a90593d2e1`** (PRs 10892 and 10933 in): 13,257 of 13,257
+  over `geom-core`, `geom`, `geom-brep` and `topo`. `sweep`, `editor-core` and
+  `verbs` are building.
+- **A slow row red on main from PR 10933**, found by PR 10923's lane:
+  `a_dropped_first_reading_leaves_no_decision_at_sym` counted one entry in the
+  re-valuation recorder and now meets two, the bound and then the measurement.
+  The recorder is right, since it keeps every margin compared so that a value
+  that re-entered as a constant shows. PR 11004 mends the row and one sentence of
+  `decide_measured`'s doc. Lesson: a unit that changes how many margins one
+  decision compares runs the rows that count what the recorder keeps.
+- **The nightly of 05:23Z** runs on `977a256b551`: PRs 10892 and 10933 are in it,
+  PR 10920 is not.
+- **`a-margin-less-a-bound-…`**: two of the pairs that I had approved as one
+  decision stay pairs. They take zero or positive as one answer, and one
+  decision over both ends would refuse corners that pass today.
