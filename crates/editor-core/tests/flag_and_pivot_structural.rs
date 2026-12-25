@@ -370,6 +370,56 @@ fn square_box(doc: ProfileDoc, [x, y, z]: [f64; 3]) -> (ProfileDoc, RecipeNodeId
     extruded(doc, vec![program], len(z))
 }
 
+/// **A part split later, or rounded at another corner, keeps what its flag
+/// states**, and the wall that the split made is one like any other: the
+/// base's half across its front edge, a block flush in front and then at the
+/// section, which a frame's plane cuts square whatever its numbers.
+#[test]
+fn a_part_split_or_rounded_later_keeps_what_its_flag_states() {
+    let (doc, body, copy) = block(empty("structural_split"));
+    let (doc, raw) = square_box(doc, [4.0, 3.0, 1.0]);
+    let tool = fixture::plane_on(&doc, raw, [1.5, 0.0, 0.0], ALONG);
+    let split = Node::Split {
+        target: Operand::output(raw, 0).into(),
+        tool,
+    };
+    let (halved, split) = fixture::insert(doc.clone(), split);
+    let half = Operand::output(split, editor_core::SplitHalf::Above.port());
+    let space = halved.operand_space(&half).expect("a space");
+    let still = Node::place(
+        BodyRead::plain(half),
+        Operand::Var(space),
+        editor_core::stand().bundle(),
+    );
+    let (halved, base) = fixture::insert(halved, still);
+    let (halved, stand) = stood(halved, base);
+    let [on, to] = front_flags(&halved, base, stand, body);
+    let rows = at_rest(&seated(&halved, copy, on, to, 1.7));
+    assert_eq!(rows, [SEAT, FLUSH], "a half's front");
+
+    let (under, over) = (Cells::of(&halved, base), Cells::of(&halved, body));
+    let on = flag(
+        body,
+        &over.face([0.0; 3], DOWN),
+        &over.edge([0.0; 3], [0.0, 1.0, 0.0]),
+    );
+    let at = [1.5, 0.0, 1.0];
+    let to = flag(stand, &under.face(at, UP), &under.edge(at, [0.0, 1.0, 0.0]));
+    let rows = [-1.0, 0.5].map(|by| at_rest(&seated(&halved, copy, on.clone(), to.clone(), by)));
+    assert!(
+        rows.contains(&vec![SEAT.to_owned(), FLUSH.to_owned()]),
+        "the section: {rows:?}"
+    );
+
+    let corner = Cells::of(&doc, raw).edge([4.0, 0.0, 0.0], UP);
+    let round = Node::fillet(Operand::output(raw, 0), len(0.25), vec![corner]);
+    let (doc, base) = fixture::insert(doc, round);
+    let (doc, stand) = stood(doc, base);
+    let [on, to] = front_flags(&doc, base, stand, body);
+    let rows = at_rest(&seated(&doc, copy, on, to, 0.3));
+    assert_eq!(rows, [SEAT, FLUSH], "a rounded corner");
+}
+
 /// **Two blocks flagged on one edge are level with each other wherever one
 /// construction makes them so**, though each mate writes the flag for
 /// itself, and each is flush with the base. Two copies of one rectangle's
