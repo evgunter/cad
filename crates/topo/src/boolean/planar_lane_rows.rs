@@ -1175,3 +1175,85 @@ fn a_ridge_over_a_slot_is_parted_with_nothing_lost() {
     };
     assert!(common > 1e-5 && (common + less - whole).abs() < 1e-5);
 }
+
+/// **Nor does an edge that dives into a face beside its side**: the ridge
+/// starts half a zero band over a brick's top, `0.1` m inside the side
+/// `x = 1`, and goes on at a sine of `0.1` out through that side, a centimetre
+/// beneath the top. The gate refuses a record that it lies in the top.
+///
+/// Red where the edge is held to dive only over a cell whose middle the face
+/// holds: nothing cuts this one at the side, which it passes far beneath the
+/// boundary, so its middle is past the side.
+#[test]
+fn a_record_of_an_edge_that_dives_in_beside_a_side_is_refused() {
+    use crate::boolean::Cell;
+    let tol = Tol::witness();
+    let along = Vec3::new(1.0, 0.0, -0.1).normalize();
+    let start = Vec3::new(0.9, 0.5, 1.0 + 0.5 * band().zero());
+    let bar = bar(start, along, [(0.0, 0.0), (0.1, 0.15), (-0.1, 0.15)], 0.4);
+    let unit = (0.0, 1.0);
+    let mut body = crate::test_support_fixtures::brick::<f64>(unit, unit, unit, tol);
+    let top = crate::test_support_fixtures::face_facing(&body, 1.0);
+    crate::graft_disjoint_all_keyed(&mut body, &bar).unwrap();
+    let at = |v, q: Vec3<f64>| {
+        let (_, p) = body.vertex_points().find(|(k, _)| *k == v).unwrap();
+        (p - (Point3::origin() + q)).norm() < 1e-9
+    };
+    let ridge = body.edges().map(|(k, _)| k).find(|&k| {
+        let (a, b) = crate::query::edge_ends(&body, k);
+        let stop = start + along * 0.4;
+        at(a, start) && at(b, stop) || at(b, start) && at(a, stop)
+    });
+    let pair = crate::Contact::new(&body, Cell::Edge(ridge.unwrap()), Cell::Face(top)).unwrap();
+    let record = crate::Cited::new(pair, crate::Cites::decided(0));
+    let records: crate::boolean::ContactRecords = [record].into_iter().collect();
+    let got = crate::finish(crate::Built::of(body).recording(records), tol);
+    assert!(got.is_err(), "finished, with one solid through the other");
+}
+
+/// **A thin bar that rests on one arm of a plate and goes down between its two
+/// arms and under the other unites with it**: the plate is `2` mm thick, the
+/// bar's ridge rests on the near arm for `20ε`, leaves over its side, and
+/// passes `4` mm under the far arm's top, the bar `0.6` mm high. The two meet in
+/// the band alone, so the union holds both volumes.
+///
+/// At `ε = 1e-6` the operation may refuse in band.
+///
+/// Red, a stale record, where the ridge is held to dive into the face by a cell
+/// of it that starts at the near arm's side, is beneath the plane at its end,
+/// and has its middle under the far arm.
+#[test]
+fn a_bar_that_rests_on_one_arm_and_passes_under_the_other_unites() {
+    let (tol, zero) = (Tol::witness(), band().zero());
+    let along = Vec3::new(1.0, 0.0, -0.05).normalize();
+    let section = [(0.0, 0.0), (0.0004, 0.0006), (-0.0004, 0.0006)];
+    for high in [0.5, 0.9] {
+        let start = Vec3::new(0.3, 0.5, 1.0 + high * zero);
+        let bar = bar(start, along, section, 0.28);
+        let (near, far) = (0.3 + 20.0 * zero, 0.38);
+        let outline = [
+            (0.0, 0.0),
+            (1.5, 0.0),
+            (1.5, 1.0),
+            (far, 1.0),
+            (far, 0.2),
+            (near, 0.2),
+            (near, 1.0),
+            (0.0, 1.0),
+        ];
+        let plate = prism_z::<f64>(&outline, 0.998, 1.0, tol).body;
+        let [bar, plate] =
+            [bar, plate].map(|b| crate::finish(crate::Built::of(b), tol).expect("finished"));
+        let volume = |b: &crate::AtRestBody<f64>| {
+            let read = crate::mass_properties(b, tol, crate::test_support::resolution(1e-6));
+            read.unwrap().met().unwrap().volume
+        };
+        let both = volume(&bar) + volume(&plate);
+        let got = held(crate::union(&bar, &plate, tol));
+        let in_band = zero > 1e-7 && matches!(got, Err(crate::BooleanError::Escalated { .. }));
+        assert!(
+            in_band || got.as_ref().is_ok_and(|v| (v - both).abs() < 1e-9),
+            "{high}: {got:?}"
+        );
+    }
+}
