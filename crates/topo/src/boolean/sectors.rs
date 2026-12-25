@@ -276,14 +276,16 @@ impl<T: crate::props::AtRestPolicy> BoolSector<T> {
                 return None;
             };
             let surface = body.proven_face(face).surface().ok()?;
-            // cover-reader: refuses — a face's ball about the vertex is the region a divider's section of its face is decided over (the section doors' reach): a bigger cover widens what the lane decisions must hold over, so more escalate and the divider falls to the charged reading
-            let window =
-                geom_brep::Reach::Ball(crate::cover::face_ball_about(body, face, at, band).ok()?);
+            let window = || {
+                // cover-reader: refuses — a face's ball about the vertex is the region a divider's section of its face is decided over (the section doors' reach): a bigger cover widens what the lane decisions must hold over, so more escalate and the divider falls to the charged reading
+                let ball = crate::cover::face_ball_about(body, face, at, band).ok()?;
+                Some(geom_brep::Reach::Ball(ball))
+            };
             let rims = partners.map_or_else(Vec::new, |partners| partners(face).rims);
             section_span(
                 surface,
                 (at, bound.dir.get(), normal.vec()),
-                (arm, &window),
+                (arm, window),
                 band,
             )
             .map(|curve| BoundCurve { rims, ..curve })
@@ -366,10 +368,15 @@ impl<T: crate::props::AtRestPolicy> BoolSector<T> {
 /// cylinder or cone, its section is no carrier those doors mint (an
 /// open conic, a tangency) or they refuse: such a divider has no
 /// departure, and its side is the charged reading's ([`bound_code`]).
+///
+/// `window`, the region a cylinder's or a cone's section is decided over,
+/// is read on those two alone. It reads the face's whole boundary, and a
+/// planar face can hold every ring of a plate: read there it would be
+/// dropped, and cost the square of the rings.
 fn section_span<T: Decide>(
     surface: &geom::Surface<T>,
     (at, dir, n): (Point3<T>, Vec3<T>, Vec3<T>),
-    (arm, window): (Lever<T>, &geom_brep::Reach<T>),
+    (arm, window): (Lever<T>, impl FnOnce() -> Option<geom_brep::Reach<T>>),
     band: Band,
 ) -> Option<BoundCurve<T, PartnerFace>> {
     use geom_brep::intersect::{
@@ -385,7 +392,7 @@ fn section_span<T: Decide>(
             }
         }
         geom::SurfaceKind::Cylinder => {
-            match geom_brep::intersect::plane_cylinder_section(&plane, surface, window, band)
+            match geom_brep::intersect::plane_cylinder_section(&plane, surface, &window()?, band)
                 .ok()?
             {
                 PlaneCylinderSection::Rim(c) | PlaneCylinderSection::TiltedEllipse(c) => c,
@@ -409,7 +416,9 @@ fn section_span<T: Decide>(
             }
         }
         geom::SurfaceKind::Cone => {
-            match geom_brep::intersect::plane_cone_section(&plane, surface, window, band).ok()? {
+            match geom_brep::intersect::plane_cone_section(&plane, surface, &window()?, band)
+                .ok()?
+            {
                 PlaneConeSection::AxisNormalCircle(c) | PlaneConeSection::TiltedEllipse(c) => c,
                 _ => return None,
             }
@@ -5786,6 +5795,73 @@ mod tests {
             .unwrap();
             assert!(tie.is_some(), "n = {n:?}: the divider ties at first order");
             assert_eq!(code, want, "n = {n:?}: descended");
+        }
+    }
+
+    /// **A divider asks for its face's window only where the section door
+    /// takes one**: on a cylinder and a cone, and there a face with no
+    /// window has no section. On a plane, which has no section to offer,
+    /// and on a sphere, whose section is a circle at any window, the
+    /// window is never asked for. It is a read of the whole face, so a
+    /// plate's face full of holes would be read once a vertex for nothing.
+    #[test]
+    fn a_divider_asks_for_a_window_only_on_a_cylinder_and_a_cone() {
+        use geom::SurfaceKind::{Cone, Cylinder, Plane, Sphere};
+        let b = band();
+        let (x, z) = (Vec3::unit_x(), Vec3::unit_z());
+        let frame = geom::Frame::new(Point3::origin(), z, x);
+        let radius = geom::Radius::fixture(1.0, Tol::witness());
+        // A slim cone: a plane square to its side cuts it in an ellipse.
+        let half = 0.3_f64;
+        let slope = geom::ConeSlope::fixture_half_angle(half);
+        let slant = Vec3::new(half.cos(), 0.0, -half.sin());
+        let faces = [
+            (Plane, plate_top(), Point3::new(0.0, 0.0, 1.0), z),
+            (
+                Sphere,
+                geom::Surface::Sphere { frame, radius },
+                Point3::new(1.0, 0.0, 0.0),
+                x,
+            ),
+            (
+                Cylinder,
+                geom::Surface::Cylinder { frame, radius },
+                Point3::new(1.0, 0.0, 0.0),
+                x,
+            ),
+            (
+                Cone,
+                geom::Surface::Cone { frame, slope },
+                Point3::new(half.tan(), 0.0, 1.0),
+                slant,
+            ),
+        ];
+        for (kind, surface, at, n) in faces {
+            assert_eq!(surface.kind(), kind);
+            // Aslant in the tangent plane, off every ruling.
+            let dir = (Vec3::unit_y() + n.cross(Vec3::unit_y()) * 0.3).normalize();
+            let read = |window: Option<geom_brep::Reach<f64>>| {
+                let mut asked = false;
+                let arm = geom_brep::ExtentBall::fixture(at, 0.5).lever();
+                let section = section_span(
+                    &surface,
+                    (at, dir, n),
+                    (arm, || {
+                        asked = true;
+                        window
+                    }),
+                    b,
+                );
+                (section.is_some(), asked)
+            };
+            let ball = geom_brep::Reach::Ball(geom_brep::ExtentBall::fixture(at, 4.0));
+            let takes_one = matches!(kind, Cylinder | Cone);
+            assert_eq!(read(Some(ball)), (kind != Plane, takes_one), "{kind:?}");
+            assert_eq!(
+                read(None),
+                (kind == Sphere, takes_one),
+                "{kind:?}, no window"
+            );
         }
     }
 
