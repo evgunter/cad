@@ -374,7 +374,7 @@ pub const ACCEPT_UPDATED_VERSION: &str = "Accept updated version";
 pub const EACH_MEMBER: &str = "Each member";
 
 /// The label of the control that puts a bend where an arc of a swept path
-/// makes its one corner ([`crate::sketch::corners_bent`]).
+/// makes its one corner ([`crate::sketch::corner_arcs`]).
 pub const BEND_HERE: &str = "bend smoothly there";
 
 /// What [`BEND_HERE`] says on hover.
@@ -464,20 +464,12 @@ fn finding_offers(current: Current<'_>, finding: &CheckFinding) -> Vec<Offer> {
 
 /// **A failure an act answers**, as [`crate::session::DocSession::clears`] looks for it
 /// after the act.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Answers {
     /// The product makes no body.
     Product,
     /// The node failed.
     Node(RecipeNodeId),
-    /// The sweep is refused along its path, and the act leaves it refused at
-    /// most at another place than the arcs it bends.
-    NodeBut {
-        /// The sweep.
-        sweep: RecipeNodeId,
-        /// The drawn legs that are the arcs bent.
-        bent: Vec<usize>,
-    },
     /// Nothing uses the node's body.
     Unused(RecipeNodeId),
     /// The body stands where the free-move probe moves nothing.
@@ -508,6 +500,28 @@ pub type BodyAsked = (RecipeNodeId, Option<u32>);
 /// lands.
 pub type ActAsked = (Box<SessionOp>, Option<Answers>);
 
+/// The sweep and the drawn leg before its refused corner, and the units
+/// that a bend there is written in.
+pub type BendAsked = (RecipeNodeId, usize, crate::props::Notation);
+
+/// **The bend that a press at a swept path's corner writes.**
+#[derive(Debug, Clone, PartialEq)]
+pub struct Bend {
+    /// What its control is called ([`bend_label`]).
+    pub label: String,
+    /// The edit.
+    pub op: SessionOp,
+}
+
+/// **What a bend leaves its sweep refused at.**
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum BendLeaves {
+    /// A corner that was refused before the press.
+    Corner,
+    /// This drawn leg, or the corner into it, which was not.
+    Leg(usize),
+}
+
 /// **A question about an act not yet pressed**, answered by trying it on
 /// a scratch copy of the landed document
 /// ([`crate::evalseam::TrialService`]).
@@ -521,6 +535,8 @@ pub enum Question {
     IntoWorld,
     /// Whether an act lands, and answers its failure.
     Act(ActAsked),
+    /// What a press bends at a swept path's corner.
+    Bend(BendAsked),
 }
 
 /// **A [`Question`]'s answer**, with the key it was asked under.
@@ -534,6 +550,8 @@ pub enum Answered {
     IntoWorld(Result<String, String>),
     /// Whether it does.
     Act(ActAsked, bool),
+    /// `None` where no press clears that corner.
+    Bend(BendAsked, Option<Bend>),
 }
 
 /// **What a trial found of an act**, as an offer is drawn off it.
@@ -912,51 +930,48 @@ pub fn failure_offers(
 }
 
 /// **The bend offered where an arc of a swept path makes the corner that
-/// refuses the sweep** ([`crate::sketch::corners_bent`]): one press for it
-/// and every later corner that an arc makes. The first way that clears the
-/// sweep, or leaves it refused only at a place the press does not touch.
-/// Its label says how many corners it bends, the radius of each that does
-/// not keep its own, and what stays.
-fn bend_offer(current: Current<'_>, (sweep, after): (RecipeNodeId, usize)) -> Option<Offer> {
-    let bent = current.corners_bent((sweep, after))?;
-    let corners = bent.legs.len();
-    let stays = match bent.stay {
-        0 => "a later leg is refused next".to_owned(),
-        1 => "one corner stays".to_owned(),
-        more => format!("{} corners stay", crate::nodes::number_word(more)),
-    };
-    let act = match corners {
-        1 => BEND_HERE.to_owned(),
-        2 => "bend both corners smoothly".to_owned(),
-        more => format!(
-            "bend all {} corners smoothly",
-            crate::nodes::number_word(more)
-        ),
-    };
-    let mut tried = bent.ways.into_iter().flat_map(|way| {
-        let label = match way.wider {
-            (0, _) => act.clone(),
-            (wider, radius) if wider == corners => format!("{act} at a radius of {radius}"),
-            (wider, radius) => format!(
-                "{act}, {} at a radius of {radius}",
-                crate::nodes::number_word(wider)
-            ),
-        };
-        let next = format!("{label}: {stays}");
-        let but = Answers::NodeBut {
-            sweep,
-            bent: bent.legs.clone(),
-        };
-        [
-            (Answers::Node(sweep), label, way.op.clone()),
-            (but, next, way.op),
-        ]
-    });
-    let mut offer = tried.find_map(|(answers, label, op)| cleared(current, answers, label, op))?;
-    if let Offer::Commit(commit) = &mut offer {
-        commit.hover = Some(BEND_MOVES_THE_END);
+/// refuses the sweep**: the one its trial found
+/// ([`crate::session::DocSession`]'s `bend`), and until the first has
+/// answered, the act alone, where the arc is one that can be bent.
+fn bend_offer(current: Current<'_>, corner: (RecipeNodeId, usize)) -> Option<Offer> {
+    let Settled { answer, waits } = current.bend(corner);
+    match (answer, waits) {
+        (Some(bend), None) => bend.map(|bend| {
+            Offer::Commit(Box::new(Commit {
+                label: bend.label,
+                hover: Some(BEND_MOVES_THE_END),
+                op: bend.op,
+            }))
+        }),
+        (Some(bend), Some(_)) => bend.map(|bend| Offer::Checking(bend.label)),
+        (None, _) => (current.bends_there(corner)).then(|| Offer::Checking(BEND_HERE.to_owned())),
     }
-    Some(offer)
+}
+
+/// **What a press that bends `corners` corners is called**, `wider` of them
+/// at the radius `wide` in place of their own, and what is `left` refused.
+pub(crate) fn bend_label(
+    corners: usize,
+    (wider, wide): (usize, &str),
+    left: Option<BendLeaves>,
+) -> String {
+    use crate::nodes::number_word;
+    let act = match (corners, left) {
+        (1, _) => BEND_HERE.to_owned(),
+        (2, None) => "bend both corners smoothly".to_owned(),
+        (more, None) => format!("bend all {} corners smoothly", number_word(more)),
+        (more, Some(_)) => format!("bend {} corners smoothly", number_word(more)),
+    };
+    let act = match wider {
+        0 => act,
+        _ if wider == corners => format!("{act} at a radius of {wide}"),
+        _ => format!("{act}, {} at a radius of {wide}", number_word(wider)),
+    };
+    match left {
+        None => act,
+        Some(BendLeaves::Corner) => format!("{act}: another stays refused"),
+        Some(BendLeaves::Leg(leg)) => format!("{act}: leg {} is refused next", leg + 1),
+    }
 }
 
 /// **A failure's lever as this viewer offers it**: a slot's field

@@ -258,9 +258,10 @@ where it stands, as a profile is. Where an arc written straight after a
 leg makes the corner, the refusal offers **bend smoothly there**: the arc
 goes on smoothly instead, with its own radius, side and turn, written to
 six figures. One press bends every later corner that an arc makes too,
-each as it was drawn. Where a radius is too tight for the section, that
-bend's is 20 mm. The button says how many corners it bends, a radius that
-it changes, and a corner that it leaves.
+each as it was drawn. A bend that turns out too tight for the section is
+made 20 mm, and where that is no help, it and the arcs after it stay as
+they were. The button says how many corners it bends, how many at 20 mm,
+and what is still refused after it.
 
 **Extrude** inserts its node at a default depth and selects it, so its
 values are edited in its rows. It starts straight, its `slide x` and

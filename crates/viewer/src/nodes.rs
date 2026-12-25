@@ -2618,14 +2618,14 @@ pub fn cause_row(id: RecipeNodeId, evaluation: &Evaluation<f64>) -> Option<Recip
     }
 }
 
-/// **A small count in a sentence**: a word up to three, digits past it.
+/// **A count in a sentence**: a word up to ten, digits past it.
 pub(crate) fn number_word(count: usize) -> String {
-    match count {
-        1 => "one".to_owned(),
-        2 => "two".to_owned(),
-        3 => "three".to_owned(),
-        more => more.to_string(),
-    }
+    const WORDS: [&str; 11] = [
+        "no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+    ];
+    WORDS
+        .get(count)
+        .map_or_else(|| count.to_string(), |word| (*word).to_owned())
 }
 
 /// **`id`'s own failure, as its row reads it**: `Some` exactly when
