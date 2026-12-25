@@ -44,15 +44,7 @@ fn prism(w: f64, bottom: &[f64], top: &[f64], t: Tol) -> Body<f64> {
     let v = Profile::new(SketchPlane::xy(), vec![lp])
         .validate(t)
         .unwrap();
-    let ex = extrude(
-        &v,
-        Extrusion::Distance {
-            depth: 2.0,
-            side: ExtrudeSide::Along,
-        },
-        t,
-    )
-    .unwrap();
+    let ex = extrude(&v, Extrusion::straight(2.0, ExtrudeSide::Along), t).unwrap();
     let mut body = ex.body.into_body();
     for wall in &ex.walls[0] {
         let (y, xs) = match wall.segments[0] {
