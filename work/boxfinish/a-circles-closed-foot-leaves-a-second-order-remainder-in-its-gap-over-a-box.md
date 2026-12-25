@@ -150,3 +150,18 @@ What stops most of those poses is `work/boxfinish/a-point-at-twice-an-arcsine-re
 
 Moved here from `work/conic`, which has no orchestrator, to be built with
 `work/boxfinish/a-point-at-twice-an-arcsine-reads-off-its-plane-by-the-square-of-the-box.md` as one unit (2026-12-25).
+
+## The premise written, not read (2026-12-25)
+
+Where `stable_azimuth_as` decides which side of its cut a direction lies on, the direction has a length, and the
+angle is written `atan2(Y/ρ, X/ρ)`, `ρ = √(X² + Y²)`, its number still `atan2(Y, X)`. The square of that direction is 1
+by its form. A prototype of it with the arcsine's closed form, on main `dd5bc9d18e`, drives of one leaf, discs of
+height 1 on one of radius 1, each rim two halves, the spin boxed at ±1e-4:
+
+| pose | main | with the prototype |
+|---|---|---|
+| 0.7 rad, ∩ | refused on `EndpointEnd`, `[0, 1.2e-7]` | builds, 20 open: `EdgeFacePose::Noise` 16, `SeparatingRead::Apart` 4 |
+| 0.7 rad, ∪ | the same | refused at its finish, `ChartLoopRead::LoopWhole`, `[0, 3.0e-7]` |
+| 1.9 rad, ∪ | not run | the same, `[0, 1.9e-7]` |
+
+`LoopWhole` is `work/boxfinish/a-rims-sweep-is-read-back-against-its-ends-so-over-a-box-its-whole-turn-stays-open.md`.

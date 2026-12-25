@@ -645,16 +645,17 @@ fn a_rod_and_what_stands_on_its_cap_leave_nothing_open() {
     hold("a box", Interval::from_bounds(-2.0, -2.0 + wide));
 }
 
-/// **A corner of the wall far from the upper body does not stop its edges**: a
-/// rod cut to three heights round its turn, at the rim, `4.2e-5` past it and
-/// well under it, and a part turn of a bell over the first and the last. The
-/// corners past the rim are in band of the bell's torus, so no one side of it is
-/// read for the wall, and the ruling that runs down from the rim under the bell
-/// is read as it would be with no claim made of the rim. All six operations
-/// build. Red where a wall whose side is unread is taken for one that holds no
-/// end off the torus: that ruling refuses.
+/// **A corner of the wall in band of the bell's surface does not unread the
+/// wall's side**: a rod cut to three heights round its turn, at the rim,
+/// `4.2e-5` past it and well under it, and a part turn of a bell over the first
+/// and the last. The corners past the rim are in band of the bell's torus and
+/// the wall's others are decided off it, so its side is theirs, and the ruling
+/// that runs down from the rim under the bell is read off the rim. All six
+/// operations build, and leave nothing open. Red where a corner in band ends
+/// the reading of the side: it stays open, and the ruling refuses where an
+/// unread side is taken for one that holds no end off the torus.
 #[test]
-fn a_wall_whose_side_is_unread_far_off_leaves_the_bell_to_its_edges() {
+fn a_corner_in_band_far_off_leaves_the_walls_side_read() {
     let tol = Tol::witness();
     let past = 4.2e-5;
     let tall = body(
@@ -704,6 +705,14 @@ fn a_wall_whose_side_is_unread_far_off_leaves_the_bell_to_its_edges() {
         assert!((v - va - vb).abs() <= 1e-9 * v, "{v}");
     }
     parts_whole("the bell", (&rod, va), (&bell, vb));
+    for (x, y) in [(&rod, &bell), (&bell, &rod)] {
+        for op in [topo::union, topo::subtract, topo::intersect] {
+            let record = geom_core::k_stats::Bracket::open();
+            assert!(op(x, y, tol).is_ok());
+            let open = record.finish().escalations;
+            assert!(open.is_empty(), "left open: {open:?}");
+        }
+    }
 }
 
 /// **A ball on a cone meets it at their rim alone**: both of the cone's nappes
