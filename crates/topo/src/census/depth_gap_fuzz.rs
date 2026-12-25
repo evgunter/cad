@@ -8,7 +8,7 @@
 //!
 //! A shape-1 counterexample search: random tubes, surfaces, patches,
 //! walls, frustums and segments of every pose against random axes,
-//! centres, core circles and cone's lines, a carrier's on a frame skewed off unit and
+//! centres, core circles and cones' lines, a carrier's on a frame skewed off unit and
 //! orthogonal, as its evaluator reads one, horn tori (`|R| = |r|`
 //! exactly) among them, and its depth half the time the site it is
 //! measured about ([`Cover::about`]), where on a level the bounds are

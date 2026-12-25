@@ -1396,9 +1396,11 @@ fn ridge_over_a_chamfer(off: f64) -> Vec<InterferenceFinding> {
 
 /// **A chamfer touched away from the fit keeps it loud.** Clear of the
 /// chamfer, by a hundred tolerances too, the plug's fit is quietable
-/// ([`ridge_over_a_chamfer`]). Within the pads two faces are read apart by,
-/// and grazing the chamfer, it is not: the ridge's faces bound no overlap
-/// and the census does not clear them.
+/// ([`ridge_over_a_chamfer`]). Nearer than the pads two faces are read apart
+/// by, and grazing the chamfer, it is not: the ridge's faces bound no
+/// overlap and the census does not clear them. Between the band and the
+/// pads only the faces are undecided, since an edge is read clear past the
+/// band.
 ///
 /// *Breaks if* the census clears a pair on a gap inside its pads, or
 /// `localize` passes an undecided pair that bounds no overlap.
@@ -1408,7 +1410,8 @@ fn a_chamfer_touched_away_from_the_fit_keeps_it_loud() {
     for (label, off, quietable) in [
         ("clear", 1e-2, true),
         ("a hair clear", 1e2 * eps, true),
-        ("within the pads", 4.0 * eps, false),
+        ("past the band, within the pads", 15.0 * eps, false),
+        ("in the band", 4.0 * eps, false),
         ("grazing", 0.0, false),
     ] {
         let found = ridge_over_a_chamfer(off);
@@ -1423,12 +1426,25 @@ fn a_chamfer_touched_away_from_the_fit_keeps_it_loud() {
     }
 }
 
-/// **A chamfer entered away from the fit keeps both overlaps loud**: the
-/// ridge 0.01 into it ([`ridge_over_a_chamfer`]) has an overlap of its own,
-/// whose faces do not bound the plug's, and neither finding carries a pair.
+/// **A chamfer entered away from the fit keeps both overlaps loud**: a
+/// skirt round the plug of [`ridge_over_a_chamfer`], its inner corner 0.01
+/// into the chamfer's middle, has an overlap of its own there, whose faces
+/// do not bound the plug's, and neither finding carries a pair.
+///
+/// *Breaks if* `localize` passes an undecided pair that bounds no overlap.
 #[test]
 fn a_chamfer_entered_away_from_the_fit_keeps_both_overlaps_loud() {
-    let found = ridge_over_a_chamfer(-1e-2);
+    let plug = [
+        (0.0, 0.9),
+        (0.6, 0.9),
+        (0.6, 1.05),
+        (0.9, 1.05),
+        (0.9, 0.915),
+        (1.1, 0.915),
+        (1.1, 1.5),
+        (0.0, 1.5),
+    ];
+    let found = findings(&in_a_chamfered_tube(0.85, 1.0, &plug));
     assert_eq!(found.len(), 2, "{found:?}");
     assert!(found.iter().all(|f| f.quieting.is_none()), "{found:?}");
 }
