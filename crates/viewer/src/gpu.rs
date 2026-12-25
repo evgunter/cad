@@ -3139,6 +3139,7 @@ mod tests {
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(side),
+                slide: pncad::document::straight(),
             },
             tol,
         );

@@ -142,6 +142,10 @@ impl<C: Carries + ?Sized> super::SegRewrite for Recarry<'_, C> {
         Ok(s)
     }
 
+    fn strut(&mut self, s: crate::node::StrutId) -> Result<crate::node::StrutId, Self::Error> {
+        Ok(s)
+    }
+
     fn carried(&mut self, level: super::Level<'_>) -> Result<super::Carry, Self::Error> {
         let to = level
             .read

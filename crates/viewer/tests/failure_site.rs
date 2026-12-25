@@ -38,6 +38,7 @@ fn world_block(
         Node::Extrude {
             profile: profile.into(),
             distance: common::len(depth),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -577,6 +578,7 @@ fn a_site_on_one_copy_is_lit_on_that_copy_alone() {
         Node::Extrude {
             profile: profile.into(),
             distance: common::len(SIDE),
+            slide: pncad::document::straight(),
         },
         tol,
     );
