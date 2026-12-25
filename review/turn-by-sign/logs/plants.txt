@@ -1,0 +1,31 @@
+none: 0 red
+takes_all: 1 red
+  loop_winding::spline_rows::a_lens_is_read_at_the_coarsest_count_that_settles_it ... FAILED
+one_too_many: 0 red
+first_only: 1 red
+  loop_winding::spiric_rows::a_spiric_with_no_term_at_a_coarse_count_winds_at_a_finer_one ... FAILED
+stops_early: 4 red
+  loop_winding::spiric_rows::a_small_loop_near_the_pinch_winds_decided ... FAILED
+  loop_winding::spiric_rows::a_loop_on_an_oval_winds_one_way_round_and_the_other ... FAILED
+  loop_winding::spiric_rows::a_spiric_with_no_term_at_a_coarse_count_winds_at_a_finer_one ... FAILED
+  loop_winding::spline_rows::a_lens_is_read_at_the_coarsest_count_that_settles_it ... FAILED
+not_kept: 1 red
+  loop_winding::spline_rows::a_lens_is_read_at_the_coarsest_count_that_settles_it ... FAILED
+wrong_place: 8 red
+  loop_winding::spiric_rows::a_small_loop_near_the_pinch_winds_decided ... FAILED
+  loop_winding::spiric_rows::a_loop_on_an_oval_winds_one_way_round_and_the_other ... FAILED
+  loop_winding::spiric_rows::a_spiric_with_no_term_at_a_coarse_count_winds_at_a_finer_one ... FAILED
+  loop_winding::spline_rows::a_lens_is_read_at_the_coarsest_count_that_settles_it ... FAILED
+  loop_winding::spline_rows::a_lens_of_two_arcs_winds_by_its_bulges ... FAILED
+  loop_winding::spline_rows::a_rational_arc_is_enclosed_and_winds ... FAILED
+  loop_winding::spline_rows::a_wide_weight_arc_past_a_fast_start_is_decided ... FAILED
+  merge_faces::winding_arm_tests::a_spline_carrying_cycle_winds_alike_for_every_reader ... FAILED
+no_bar_when_coarse: 0 red
+reads_from_sixteen: 1 red
+  loop_winding::spline_rows::a_lens_is_read_at_the_coarsest_count_that_settles_it ... FAILED
+midpoint_when_coarse: 2 red
+  loop_winding::spline_rows::a_lens_is_read_at_the_coarsest_count_that_settles_it ... FAILED
+  loop_winding::spline_rows::a_wide_weight_arc_past_a_fast_start_is_decided ... FAILED
+coarsest_refuses: 0 red
+gaps_dropped: 1 red
+  loop_winding::spline_rows::a_curved_edges_area_is_joined_to_its_vertices ... FAILED

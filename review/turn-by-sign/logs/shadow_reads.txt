@@ -27,8 +27,8 @@
      36 a_torus_wall_corner_against_its_cutting_plane::the_pierced_ring_holds_against_its_caps_plane	read 1	same true
      40 a_torus_wall_corner_against_its_cutting_plane::the_tie_bar_turned_is_embedded	read 1	same true
      24 germ_interior_oval::the_corner_bar_builds_its_lenses	read 1	same true
-     70 germ_plane_torus_frame::a_general_pose_builds_to_its_volume	read 1	same true
-     40 germ_plane_torus_frame::a_plane_at_45_degrees_off_the_centre_builds_every_op_to_its_volume	read 1	same true
+    146 germ_plane_torus_frame::a_general_pose_builds_to_its_volume	read 1	same true
+     86 germ_plane_torus_frame::a_plane_at_45_degrees_off_the_centre_builds_every_op_to_its_volume	read 1	same true
      24 germ_plane_torus_frame::a_plane_at_45_degrees_to_the_axis_builds_every_op_to_its_volume	read 1	same true
      18 germ_plane_torus_frame::a_tie_between_pairs_that_share_no_germ_orders_them_alone	read 1	same true
      36 germ_plane_torus_frame::the_donuts_corner_bar_builds_at_its_end_squares	read 1	same true
@@ -43,10 +43,10 @@
      48 germ_plane_torus_spiric::the_fat_torus_less_its_wide_corner_bar_is_embedded	read 2	same true
     846 germ_plane_torus_spiric::the_one_face_and_seamed_tori_s_spiric_poses_answer_as_the_donuts	read 1	same true
     990 germ_plane_torus_spiric::the_one_face_and_seamed_tori_s_spiric_poses_answer_as_the_donuts	read 2	same true
-      3 germ_tilted_rod::other_spins_and_steeper_tilts_refuse_at_their_germs	read 1	same true
+     23 germ_tilted_rod::other_spins_and_steeper_tilts_refuse_at_their_germs	read 1	same true
       2 germ_tilted_rod::the_steeper_tilts_union_stops_by_identity	read 1	same true
      18 germ_torus_doors::subtract_and_intersect_reach_the_doors_union_does	read 1	same true
-     96 germ_torus_rods::random_rods_through_the_tube_never_answer_a_wrong_body	read 1	same true
+    369 germ_torus_rods::random_rods_through_the_tube_never_answer_a_wrong_body	read 1	same true
      10 pair_doors_read_apart::a_cap_and_a_split_beside_a_rings_slice_clear_its_torus_patch	read 2	same true
      32 pair_doors_read_apart::a_cap_and_a_split_between_a_rings_lumps_clear_their_torus_patches	read 1	same true
      36 review_s12_adv::probe_torus_union_is_never_silently_wrong	read 2	same true
