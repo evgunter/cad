@@ -3008,7 +3008,7 @@ failure-output = "immediate-final"
 # alone, scaled to the median runner):
 #    6.35 s  geom-brep patch_bound::moving_rows::what_a_moving_chart_reads_holds_every_members
 # A box and its members read at either cut of a rational wall's arm (a cloud box, opt 1, alone):
-#    4.7 s  geom-brep edge_wedge::rational_arm_rows::a_box_and_its_members_record_a_crossing_alike_at_either_cut
+#    11.4 s  geom-brep edge_wedge::rational_arm_rows::a_box_and_its_members_record_a_crossing_alike_at_either_cut
 # Prisms 10 to 15 ε thin under every Boolean (a cloud box, beside others):
 #    8.0 s   sweep::all a_loop_a_few_eps_thin_is_extruded_and_cut::a_loop_a_few_eps_thin_is_extruded_and_cut
 # The twisted loft's re-attach threshold, measured per sign by bisecting
