@@ -1821,4 +1821,34 @@ mod tests {
             }
         }
     }
+
+    /// **An elliptic wall's normal near it is the normal at the foot**, up to
+    /// its sharpest radius of curvature in, and past that it has no one foot.
+    /// The gradient at the point itself turns from it.
+    ///
+    /// Mutants: the gradient read at the point; the reach left unread.
+    #[test]
+    fn an_elliptic_walls_normal_near_it_is_its_foots() {
+        use crate::face_normal::{FootNormalError, face_outward_normal_at_foot};
+        let (a, b) = (3.0, 1.0);
+        let wall = geom::Surface::EllipticCylinder {
+            frame: geom::Frame::new(Point3::new(0.5, -1.0, 2.0), Vec3::unit_z(), Vec3::unit_x()),
+            section: geom::SectionAxes::fixture(a, b, Tol::witness()),
+        };
+        let sharpest = b * b / a;
+        let (body, face) = face_on(wall.clone());
+        let read = |p| face_outward_normal_at_foot(&body, face, p, band());
+        for u in [0.0, 0.4, 1.0, core::f64::consts::FRAC_PI_2, 4.0] {
+            let (p, n) = (wall.eval(u, 0.7), wall.normal(u, 0.7));
+            for off in [0.0, 0.3, -0.5 * sharpest] {
+                let got = read(p + n * off).unwrap().unwrap();
+                assert!((got.vec() - n).norm() < 1e-9, "at {u}, {off} off");
+            }
+            let deep = read(p - n * (1.01 * sharpest));
+            assert!(
+                matches!(deep, Err(FootNormalError::NoFoot { .. })),
+                "at {u}: {deep:?}"
+            );
+        }
+    }
 }

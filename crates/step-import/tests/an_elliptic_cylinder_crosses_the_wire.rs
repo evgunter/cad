@@ -504,11 +504,12 @@ fn the_post_meshes_within_its_target() {
     }
 }
 
-/// **A Boolean that would cut the wall refuses as not built yet, and one
-/// clear of it builds**: the body it finishes reads the wall's two seams
-/// smooth along their whole length.
+/// **A Boolean cuts the wall, and joins a body clear of it**: the body that
+/// it finishes reads the wall's two seams smooth along their whole length.
+/// What a block and the post share is in the union once, and in the post
+/// less the block not at all.
 #[test]
-fn a_boolean_cuts_no_elliptic_wall_and_joins_one_it_is_clear_of() {
+fn a_boolean_cuts_an_elliptic_wall_and_joins_a_body_clear_of_it() {
     let tol = Tol::witness();
     let post = import(&POST.step(Swept::Section)).expect("a post");
     let block = |lo: f64| {
@@ -516,16 +517,29 @@ fn a_boolean_cuts_no_elliptic_wall_and_joins_one_it_is_clear_of() {
         let brick = topo::test_support::brick::<f64>(side, side, (0.5, 1.5), tol);
         topo::test_support::finished("a block", brick, tol)
     };
-    let topo::BooleanResult::Body(joined) =
-        topo::union(&post, &block(7.0), tol).expect("two bodies apart")
-    else {
-        panic!("a union is a body")
+    let volume = |what: &str, made: Result<_, topo::BooleanError>| {
+        let made = made.unwrap_or_else(|e| panic!("{what}: {e}"));
+        let topo::BooleanResult::Body(made) = made else {
+            panic!("{what}: nothing")
+        };
+        settled(&made.body, what).volume
     };
-    let volume = settled(&joined.body, "the pair").volume;
-    let want = 1.0 + PI * POST.a * POST.b * POST.h;
-    assert!((volume - want).abs() < 1e-9, "{volume} against {want}");
-    let cut = topo::subtract(&post, &block(0.0), tol).unwrap_err();
-    assert!(cut.to_string().contains("elliptic cylinder face"), "{cut}");
+    let whole = PI * POST.a * POST.b * POST.h;
+    let pair = volume("the pair", topo::union(&post, &block(7.0), tol));
+    assert!((pair - 1.0 - whole).abs() < 1e-9, "{pair} against {whole}");
+    let across = block(0.0);
+    let shared = volume("the meet", topo::intersect(&post, &across, tol));
+    assert!(
+        shared > 0.01 && shared < 0.99,
+        "the block is not across: {shared}"
+    );
+    let cut = volume("the cut", topo::subtract(&post, &across, tol));
+    let joined = volume("the union", topo::union(&post, &across, tol));
+    assert!((cut + shared - whole).abs() < 1e-9, "{cut} and {shared}");
+    assert!(
+        (joined + shared - whole - 1.0).abs() < 1e-9,
+        "{joined} and {shared}"
+    );
 }
 
 /// **A point within the tolerance of a wall's edge is on that edge, however

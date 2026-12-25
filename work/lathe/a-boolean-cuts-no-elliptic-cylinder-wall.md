@@ -2,8 +2,9 @@
 id: a-boolean-cuts-no-elliptic-cylinder-wall
 kind: issue
 title: A Boolean refuses to cut an elliptic cylinder's wall with a body of plane faces
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-25
 priority: P1
 cost: H
 refs: [a-split-cuts-no-elliptic-cylinder-wall]
@@ -144,3 +145,31 @@ match their closed forms: crossed whole, with a corner inside the wall, along
 the axis, flush with a cap, and tangent to the wall. The round twin of each
 keeps its answer to the bit, and the PR body gives a cut's cost beside its
 round twin's, in counts of work.
+
+## Closed
+
+A body of plane faces and straight edges unites with, meets and is taken from
+a leaned body (PR 10976;
+`crates/sweep/tests/a_box_and_a_leaned_wall_combine_as_their_twins.rs`,
+against the shear twin and against closed forms). The PR body has the line for
+each arm and each quiet site. What moved from the lists above:
+
+- `boolean_arm_exists` is asked of a **pair** of kinds, since this one is
+  armed against a plane alone: a tool with a curved face is barred only where
+  that face may meet the wall;
+- one more quiet arm: `carrier_pair/verdict.rs` read a plane and an elliptic
+  cylinder as no two kinds it knew, so a tool's edge on a ruling refused;
+- the near-wall foot (`geom_brep::elliptic_wall::nearest`) serves every reader
+  that stays within the wall's reach, and `distance` still answers `None`;
+- `trace.rs`'s reach of a wall off a plane has no caller in a Boolean for this
+  pair and still refuses;
+- `tangent_locus` answers `Unread` of two ovals that touch along one ruling
+  and cross along others, where it had answered the touch.
+
+What stays refused, each with its row: planes nearly along the wall
+(`a-plane-nearly-along-a-leaned-wall-refuses-where-a-round-one-builds`), some
+sections at `Interval` near a round one
+(`a-leaning-cut-of-an-elliptic-wall-refuses-at-interval-near-a-round-section`),
+and a face that touches a bore along its seam ruling with slanted ends, round
+or elliptic
+(`a-face-touching-a-bore-along-its-seam-ruling-refuses-an-invariant-where-its-ends-slant`).

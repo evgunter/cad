@@ -95,8 +95,8 @@ mod tests {
         assert_eq!(
             said,
             "Recourse: reshape the parts so every meeting is a plane against a plane, \
-             cylinder, sphere, cone, or torus whose axis it holds or is square to, or move \
-             the spline face clear of the other solid"
+             cylinder, elliptic cylinder, sphere, cone, or torus whose axis it holds or is \
+             square to, or move the spline face clear of the other solid"
         );
     }
 }

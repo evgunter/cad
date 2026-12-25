@@ -123,4 +123,6 @@ been taken as on it by its offset alone. Two of the list are not the split's:
 `bool_planar_chord_spec` is a Boolean's lane, and the ring lane is asked only
 of a wall that has a hole in it. Both refuse typed and are
 `a-boolean-cuts-no-elliptic-cylinder-wall`'s; the second is pinned by
-`a_cut_beside_a_hole_in_an_oval_wall_refuses_as_not_read`.
+`a_cut_beside_a_hole_in_an_oval_wall_refuses_as_not_read`. (Since
+2026-12-25 that row holds the cut to its volumes, as
+`a_cut_across_or_beside_a_hole_in_an_oval_wall_holds_its_volumes`.)

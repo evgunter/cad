@@ -33,5 +33,17 @@ The probe's geometry is `beside` in
 `crates/sweep/tests/a_box_and_a_leaned_wall_combine_as_their_twins.rs`, with
 `a = π/2` and `out` false, which that file leaves out for this row.
 
+A block inside a post that touches its wall from within along the seam ruling
+refuses the same way, seen on a post leaned along `(-3, 2, -0.65)` with level
+ends.
+
 **Done when** the four build, or refuse for what the pose is, on the round
 bore and on the leaned one.
+
+**A second pose with such a refusal**, on a post leaned twenty to one: the
+obround `x² ≤ 1` across, `|y| ≤ 0.5`, along `(40, 0, 2)`, against a box whose
+vertical edge stands on the profile's vertex `(−1, −0.5)`. The union and the
+tool less the post refuse `ClassificationInvariant { what: "odd number of
+surviving crossing records at a vertex pair" }`, and on the upright twin
+beside the sheared box the meet and the post less the tool refuse the
+invariant above.

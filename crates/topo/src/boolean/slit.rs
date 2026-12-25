@@ -2174,8 +2174,8 @@ pub(super) enum Placed {
 /// **Where edge carrier `carrier`, over `(t0, t1)`, lies against face
 /// `f`'s surface** ([`Placed`]): on it, off it along every piece, or
 /// unread. A line, a circle or an ellipse against a plane, a sphere, a
-/// cylinder, a cone or a torus is read by the curve × face pose
-/// ([`geom_brep::curve_face::pose()`], the one reading of whether a span
+/// cylinder, a cone or a torus, and a line against an elliptic cylinder, is
+/// read by the curve × face pose ([`geom_brep::curve_face::pose()`], the one reading of whether a span
 /// lies on a surface): `Lies` is on; `Apart`, `Tangent`, `Through` and
 /// `Isolated` are off; a rung read in band escalates as the coincidence;
 /// a pose with no closed form (a refused meter, an arm not built) is unread
@@ -3111,8 +3111,10 @@ fn coplanar_wall_inside<T: Decide>(
 /// perpendicular to the line, toward its centre of curvature, in inverse
 /// metres. A plane does not bend; a line on a cylinder or cone is a
 /// ruling, across which the section bends by the component, off the
-/// line, of the way to the axis over that way's length squared. `None`
-/// for a surface whose section is not read here.
+/// line, of the way to the axis over that way's length squared. On an
+/// elliptic cylinder the way to the axis is no normal, and the bend is the
+/// wall's own second-order form ([`geom_brep::implicit_hessian_form`]).
+/// `None` for a surface whose section is not read here.
 fn bend_across<T: Decide>(
     surface: &geom::Surface<T>,
     p: Point3<T>,
@@ -6190,11 +6192,12 @@ mod curved_carrier_rows {
         );
     }
 
-    /// **A carrier against an elliptic cylinder is unread**, a circle clear
-    /// of it and a line through it both. Red where a kind outside the pose's
-    /// table reads off.
+    /// **A line against an elliptic cylinder is placed by its pose, and a
+    /// conic is unread**: a ruling is on it, one off it and a line through it
+    /// are off, and a circle clear of it says nothing. Red where a conic's
+    /// kind reads off, and where a line's is unread.
     #[test]
-    fn a_carrier_against_an_elliptic_cylinder_is_unread() {
+    fn a_line_against_an_elliptic_cylinder_is_placed_and_a_conic_unread() {
         let wall = geom::Surface::EllipticCylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
             section: geom::SectionAxes::fixture(1.0, 0.5, geom_core::Tol::witness()),
@@ -6205,16 +6208,48 @@ mod curved_carrier_rows {
             geom_core::Size::fixture(1.0),
             Vec3::unit_x(),
         );
-        let line = geom::Curve3::Line(geom::Line {
-            origin: Point3::new(-2.0, 0.0, 0.0),
-            dir: geom_core::UnitVec3::exact_x(),
-        });
-        for (carrier, span) in [(circle, core::f64::consts::TAU), (line, 4.0)] {
-            let read = conic_or_line_on(&carrier, (0.0, span), &wall, band());
-            assert!(
-                matches!(read, Ok(Placed::Unread(_))),
-                "{carrier:?} against an elliptic cylinder: {read:?}"
-            );
+        let line = |origin, dir| geom::Curve3::Line(geom::Line { origin, dir });
+        let up = geom_core::UnitVec3::exact_z();
+        let read = |carrier: &geom::Curve3<f64>, span| {
+            conic_or_line_on(carrier, (0.0, span), &wall, band()).unwrap()
+        };
+        let ruling = read(&line(wall.eval(0.7, 0.0), up), 4.0);
+        assert!(matches!(ruling, Placed::On(_)), "a ruling: {ruling:?}");
+        for (what, origin, dir) in [
+            ("a parallel", Point3::new(0.0, 0.6, 0.0), up),
+            (
+                "a line through it",
+                Point3::new(-2.0, 0.0, 0.0),
+                geom_core::UnitVec3::exact_x(),
+            ),
+        ] {
+            let got = read(&line(origin, dir), 4.0);
+            assert!(matches!(got, Placed::Off), "{what}: {got:?}");
+        }
+        let got = read(&circle, core::f64::consts::TAU);
+        assert!(
+            matches!(got, Placed::Unread(EdgeInFaceGap::CarrierUnread)),
+            "a circle: {got:?}"
+        );
+    }
+
+    /// **The bend across an elliptic wall's ruling is its section's**: along
+    /// the inward normal, the inverse of the section's radius of curvature.
+    ///
+    /// Mutant: the way to the axis, as a circular wall's.
+    #[test]
+    fn the_bend_across_an_elliptic_walls_ruling_is_its_sections() {
+        let (a, b) = (3.0f64, 1.0f64);
+        let wall = geom::Surface::EllipticCylinder {
+            frame: geom::Frame::new(Point3::new(0.5, -1.0, 2.0), Vec3::unit_z(), Vec3::unit_x()),
+            section: geom::SectionAxes::fixture(a, b, geom_core::Tol::witness()),
+        };
+        for u in [0.0, 0.4, 1.0, core::f64::consts::FRAC_PI_2, 4.0] {
+            let (s, c) = u.sin_cos();
+            let radius = ((a * s).powi(2) + (b * c).powi(2)).powf(1.5) / (a * b);
+            let want = wall.normal(u, 0.7) * (-1.0 / radius);
+            let got = super::bend_across(&wall, wall.eval(u, 0.7), Vec3::unit_z()).unwrap();
+            assert!((got - want).norm() < 1e-12, "at {u}: {got:?}, not {want:?}");
         }
     }
 

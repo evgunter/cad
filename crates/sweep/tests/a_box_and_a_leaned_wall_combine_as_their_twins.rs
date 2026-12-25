@@ -342,8 +342,6 @@ fn a_leaned_post_combines_as_its_twin() {
 /// **A post whose wall is one face with one seam combines as its twin**: a
 /// level cut goes round the wall and closes at the one site where it meets
 /// the seam. The other posts' walls are two faces.
-///
-/// Mutant: the kind left off `join::one_site_segments`' list of walls.
 #[test]
 fn a_leaned_post_of_one_wall_combines_as_its_twin() {
     let round = RawLoop::new([(
@@ -571,12 +569,13 @@ fn a_posts_meets_hold_their_closed_forms() {
     }
 }
 
-/// A block along the wall whose one side is `d` out from the plane that
+/// A block along a wall leaned by `v`, whose one side is `d` out from the plane that
 /// touches the circle of radius `r` about `(0, y)` where the plane's normal
 /// at the angle `a` points out; `out` takes the block on the far side of
 /// that plane, and otherwise it stands on the circle's side.
-fn beside((y, r): (f64, f64), a: f64, d: f64, out: bool) -> Planes {
-    let (n, t) = (axial(LEAN, a), axial(LEAN, a + FRAC_PI_2));
+fn beside(v: [f64; 3], (y, r): (f64, f64), a: f64, d: f64, out: bool) -> Planes {
+    let (n, t) = (axial(v, a), axial(v, a + FRAC_PI_2));
+    let (one, two) = (0.25 * v[2], 0.8 * v[2]);
     let o = [r * a.sin() + d * n[0], y - r * a.cos() + d * n[1], d * n[2]];
     let at = |n: [f64; 3], d: f64| -> [f64; 3] { core::array::from_fn(|i| o[i] + d * n[i]) };
     let back = |n: [f64; 3]| n.map(|c| -c);
@@ -586,8 +585,8 @@ fn beside((y, r): (f64, f64), a: f64, d: f64, out: bool) -> Planes {
         hs(at(n, hi), n),
         hs(at(t, -0.7), back(t)),
         hs(at(t, 0.9), t),
-        hs([0.0, 0.0, 0.25 * LEAN[2]], [0.0, 0.0, -1.0]),
-        hs([0.0, 0.0, 0.8 * LEAN[2]], [0.0, 0.0, 1.0]),
+        hs([0.0, 0.0, one.min(two)], [0.0, 0.0, -1.0]),
+        hs([0.0, 0.0, one.max(two)], [0.0, 0.0, 1.0]),
     ]
 }
 
@@ -603,13 +602,13 @@ fn a_block_beside_a_leaned_wall_is_read_by_the_wall() {
     for a in [0.3, 1.0, FRAC_PI_2, 4.0] {
         for d in [0.0, 0.3 * eps, -0.3 * eps] {
             let what = format!("touching at {a}, off by {d:e}");
-            let t = tool::<f64>(&beside((0.0, 1.0), a, d, true), LEAN);
+            let t = tool::<f64>(&beside(LEAN, (0.0, 1.0), a, d, true), LEAN);
             let got = four(&what, post, &t);
             assert_eq!(got[1].cells, [0; 3], "{what}: they share a body");
             adds_up(&what, &got, whole, volume(&what, &t));
         }
         for d in [3.0 * eps, -3.0 * eps] {
-            let t = tool::<f64>(&beside((0.0, 1.0), a, d, true), LEAN);
+            let t = tool::<f64>(&beside(LEAN, (0.0, 1.0), a, d, true), LEAN);
             for (op, name) in OPS.iter().enumerate() {
                 let got = combine(op, post, &t);
                 assert!(
@@ -618,9 +617,44 @@ fn a_block_beside_a_leaned_wall_is_read_by_the_wall() {
                 );
             }
         }
-        let let_in = beside((0.0, 1.0), a, -0.2, true);
+        let let_in = beside(LEAN, (0.0, 1.0), a, -0.2, true);
         let let_in = [(format!("let in at {a}"), let_in)];
         compared(as_their_twins("the disc", &bodies, LEAN, let_in), 0);
+    }
+}
+
+/// **A block that touches a wall leaned far out of the upright at its seam
+/// combines as its twin.** The seam stands off the ends of the section's
+/// axes, so the wall's normal there does not point from its axis.
+///
+/// *Not yet*, at an ε of `1e-6`: the slenderest two touched amid their walls,
+/// where how far a wall runs from the ruling is known to the ratio of its
+/// semi-axes alone, and its sagitta does not show at the nearer end of that
+/// (`work/lathe/a-touch-on-a-slender-wall-knows-its-run-to-the-ratio-of-its-axes.md`).
+///
+/// Mutant: the way from the axis for the normal in `FaceSector::chord`.
+#[test]
+fn a_block_that_touches_an_oval_wall_at_its_seam_combines_as_its_twin() {
+    for v in [[3.0, -2.0, 0.65], [-3.0, -2.0, 1.0], [2.0, -5.0, 1.5]] {
+        let bodies = both::<f64>(&[DISC], v);
+        for a in [FRAC_PI_2, -FRAC_PI_2, 1.0] {
+            let block = beside(v, (0.0, 1.0), a, 0.0, true);
+            if tol().eps() > 1e-7
+                && a == 1.0
+                && let Err(why) = combine(0, &bodies[0], &tool::<f64>(&block, v))
+            {
+                assert!(
+                    matches!(
+                        why,
+                        BooleanError::TangencyUnsupported | BooleanError::Escalated { .. }
+                    ),
+                    "{v:?}, touching at {a}: {why:?}"
+                );
+                continue;
+            }
+            let block = [(format!("touching at {a}"), block)];
+            compared(as_their_twins("the disc", &bodies, v, block), 0);
+        }
     }
 }
 
@@ -636,7 +670,7 @@ fn a_block_that_touches_a_leaned_bore_combines_as_its_twin() {
     let whole = volume("the plate", &plate);
     for a in [0.3, 1.0, 4.0] {
         let what = format!("touching at {a}");
-        let planes = beside((0.1, 0.6), a, 0.0, false);
+        let planes = beside(LEAN, (0.1, 0.6), a, 0.0, false);
         let t = tool::<f64>(&planes, LEAN);
         let sheared = tool::<f64>(&Shear::uprighting(LEAN).planes(&planes), LEAN);
         for (post, t) in [(&plate, &t), (&upright, &sheared)] {

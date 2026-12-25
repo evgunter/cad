@@ -101,8 +101,8 @@
 //! that the face holding the strut bounds no area ([`Lone`]). A
 //! section of two loops (a torus's) is first narrowed to the loop the
 //! chord's sites lie on. What reaches it is bounded upstream, not here:
-//! the boolean's planar side wires a cylinder, sphere, cone or torus
-//! partner, and the split's reduce refuses a sphere and a torus.
+//! the boolean's planar side wires a cylinder, round or elliptic, a
+//! sphere, cone or torus partner, and the split's reduce refuses a sphere and a torus.
 //!
 //! A **self-loop chord** (both ends one vertex) is a one-site section
 //! loop's: a one-face closed wall cut across its one wrap edge, in the

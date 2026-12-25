@@ -683,7 +683,8 @@ fn a_points_foot_is_the_wall_point_it_stands_off() {
 
 /// **At `Interval` a point's distance from the wall is enclosed wherever it
 /// is**, past the wall's reach and on its axis too, by an enclosure that a
-/// decision can be made on. The oracle is the least of a dense sampling of
+/// decision can be made on; and so is that of every point of a box that
+/// runs from the axis to it. The oracle is the least of a dense sampling of
 /// the section.
 ///
 /// Mutant: the wall point's own ray taken where the enclosure holds the
@@ -692,12 +693,13 @@ fn a_points_foot_is_the_wall_point_it_stands_off() {
 fn an_enclosure_holds_the_distance_from_the_wall_anywhere() {
     use geom_brep::curve_face::carrier_distance::foot;
     use geom_core::{Bounds as _, Interval};
-    let f = frame::<f64>();
+    let (f, g) = (frame::<f64>(), frame::<Interval>());
+    let steps = 20_000;
+    let turn = TAU / f64::from(steps);
     for (a, b) in [(2.0, 1.25), (0.75, 2.0), (3.0, 0.25)] {
         let (w, wide) = (wall::<f64>(a, b), wall::<Interval>(a, b));
-        let steps = 20_000;
         // Half a step along the section, whose square the sampling misses by.
-        let half = a.max(b) * PI / f64::from(steps);
+        let half = 0.5 * a.max(b) * turn;
         for (x, y) in [
             (0.0, 0.0),
             (1e-3, 0.0),
@@ -709,36 +711,30 @@ fn an_enclosure_holds_the_distance_from_the_wall_anywhere() {
         ] {
             let q = f.origin() + f.u_ref() * x + f.v_ref() * y;
             let least = (0..steps)
-                .map(|i| {
-                    w.eval(f64::from(i) * TAU / f64::from(steps), 0.0)
-                        .distance(q)
-                })
+                .map(|i| w.eval(f64::from(i) * turn, 0.0).distance(q))
                 .fold(f64::INFINITY, f64::min);
             let out = (x / a).powi(2) + (y / b).powi(2) > 1.0;
             let slack = half.powi(2) / (2.0 * least) + 1e-9;
             let truth = if out { least } else { -least };
-            // The sampled wall's axis components of `q` hold rounding, so the
-            // boxed point is the exact one's.
-            let g = frame::<Interval>();
-            let at = |c: f64| Interval::from_f64(c);
-            let boxed = g.origin() + g.u_ref() * at(x) + g.v_ref() * at(y);
-            let got = foot(&wide, boxed).expect("a foot").0;
-            let held = got.ends().expect("a bracket");
-            let what = format!(
-                "({a}, {b}) at ({x}, {y}): {truth} in [{}, {}]",
-                held.lo(),
-                held.hi()
-            );
-            assert!(
-                held.lo() - slack <= truth && truth <= held.hi() + slack,
-                "{what}"
-            );
-            let sign = got.sign_within(band()).expect("a decided side").sign;
-            assert_eq!(
-                sign,
-                if out { Sign::Positive } else { Sign::Negative },
-                "{what}"
-            );
+            let at = Interval::from_f64;
+            for (box_name, from) in [("the point", [x, y]), ("the box to it", [0.0; 2])] {
+                let [x, y] =
+                    [(from[0], x), (from[1], y)].map(|(lo, c)| at(lo).enclosure_hull(at(c)));
+                let boxed = g.origin() + g.u_ref() * x + g.v_ref() * y;
+                let got = foot(&wide, boxed).expect("a foot").0;
+                let held = got.ends().expect("a bracket");
+                let what = format!("({a}, {b}), {box_name} {q:?}: {truth} in {held:?}");
+                assert!(
+                    held.lo() - slack <= truth && truth <= held.hi() + slack,
+                    "{what}"
+                );
+                let sign = got.sign_within(band()).map(|d| d.sign);
+                if !out {
+                    assert_eq!(sign.expect(&what), Sign::Negative, "{what}");
+                } else if from != [0.0; 2] {
+                    assert_eq!(sign.expect(&what), Sign::Positive, "{what}");
+                }
+            }
         }
     }
 }

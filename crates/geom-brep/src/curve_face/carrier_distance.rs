@@ -254,7 +254,7 @@ impl<T: Real> Run<T> {
 /// The most pieces [`walk_pieces`] reads of a run before it answers with
 /// what it found. No line's run on a plane, a cylinder, a sphere or a cone
 /// reaches that walk ([`ConvexLine`]). A conic's or a spline's does, and a
-/// line's on a torus.
+/// line's on a torus or an elliptic cylinder.
 ///
 /// A cap: a run that spends it reads [`RunReading::Uncertified`], and the
 /// end rule and [`departure`] refuse on it.
@@ -429,7 +429,9 @@ fn walk_within<T: Decide>(
 /// convex along it**, or on a cone along each side of its apex
 /// ([`ConeLine::run`]): over a run that distance is greatest at an end, and
 /// least at one point ([`Stretch`]).
-/// [`ConvexLine::of`] is the one list of the surfaces.
+/// [`ConvexLine::of`] is the one list of the surfaces. An elliptic
+/// cylinder's is convex too and is not on it, since where it is least has no
+/// closed form.
 #[derive(Clone, Copy)]
 enum ConvexLine<T: Real> {
     /// Affine off a plane: least at an end too.
@@ -443,12 +445,6 @@ enum ConvexLine<T: Real> {
         line: geom::Line<T>,
         center: Point3<T>,
         radius: T,
-    },
-    /// Off a convex section, so convex along any line.
-    Elliptic {
-        line: geom::Line<T>,
-        frame: geom::Frame<T>,
-        section: geom::SectionAxes<T>,
     },
     Cone(ConeLine<T>),
 }
@@ -466,11 +462,6 @@ impl<T: Decide> ConvexLine<T> {
                     dir: frame.axis_unit(),
                 },
                 radius: radius.get(),
-            }),
-            geom::Surface::EllipticCylinder { frame, section } => Some(Self::Elliptic {
-                line,
-                frame,
-                section,
             }),
             geom::Surface::Sphere { frame, radius, .. } => Some(Self::Sphere {
                 line,
@@ -503,7 +494,7 @@ impl<T: Decide> ConvexLine<T> {
         open: Option<geom_core::Indeterminate>,
         band: Band,
     ) -> Between {
-        use super::line_quadric::{elliptic_quadratic, sphere_approach, wall_approach};
+        use super::line_quadric::{sphere_approach, wall_approach};
         match self {
             Self::Plane => as_the_ends(open),
             Self::Cylinder { line, axis, radius } => {
@@ -536,36 +527,6 @@ impl<T: Decide> ConvexLine<T> {
                     least: near.least - radius,
                     dist: |t| from(t).norm() - radius,
                     slope: None::<fn(T) -> T>,
-                    lowest: || None,
-                }
-                .read(open, band)
-            }
-            // Where the line's distance is least is no closed form, so the
-            // run is held up by its ends' tangents ([`Stretch::read`]). Its
-            // point nearest the least of the wall's own quadratic is off
-            // the wall where the floor on its distance is decided. The
-            // floor is read and not the distance, which is undefined over
-            // an enclosure that holds the axis.
-            Self::Elliptic {
-                line,
-                frame,
-                section,
-            } => {
-                let near = |t| crate::elliptic_wall::nearest(&frame, section, point(line, t));
-                let (lo, hi) = run.ascending();
-                let (centred, _) = elliptic_quadratic(line, (&frame, section), (lo, hi));
-                let low = point(line, centred.shift.max(lo).min(hi));
-                let floor = crate::implicit::elliptic_distance_floor(frame, section, low);
-                if run_point(floor, band) == Ok(Sign::Positive) {
-                    return Between::Leaves;
-                }
-                Stretch {
-                    run,
-                    root,
-                    free: T::from_f64(f64::NAN),
-                    least: T::zero(),
-                    dist: |t| near(t).0,
-                    slope: Some(|t| near(t).2.dot(line.dir.get())),
                     lowest: || None,
                 }
                 .read(open, band)
