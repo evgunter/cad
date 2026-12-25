@@ -11,6 +11,10 @@ use geom_core::k_stats::{HeldReading, Replayable, leave_once, replay_or_derive, 
 /// ([`geom_core::k_stats::read_candidate`]) drops it for that pair alone,
 /// and the next pair to ask leaves it.
 ///
+/// It is held for one operation, inside one symbolic session. Held longer, a
+/// margin whose proof the session defers would read as unproven, and never as
+/// proven by another's entry ([`geom_core::sym::deferred`]).
+///
 /// One thread asks. A reading that a pool's workers share leaves its record
 /// with every asker instead (`solid_contain`'s side at infinity). Directions
 /// only proposed to every pair, on which no pair's answer rests, are held with
@@ -76,14 +80,18 @@ impl<V: core::fmt::Debug> Kept<V> {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
+    use geom_core::k_stats::decide_reported;
     use geom_core::k_stats::{
         Bracket, CandidateRead, Mark, Recorded, SearchSite, detached, read_candidate,
         screen_candidate, splice, splice_superseded,
     };
     use geom_core::ladder::{Refusal, climb_every};
-    use geom_core::{Band, Margin, Tol};
+    use geom_core::sym::deferred::with_deferred_session;
+    use geom_core::{
+        Band, Margin, MarginDiag, ParamSymbol, Sym, SymBudget, SymRetry, SymRules, Tol,
+    };
 
     use super::Kept;
     use crate::separating::SeparatingRead;
@@ -140,6 +148,80 @@ mod tests {
         let named: Vec<_> = record.marks.iter().map(|m| (m.before, m.item)).collect();
         assert_eq!(named[0].0, 0, "before the first that stands: {named:?}");
         assert_eq!(named[1].0, 1, "and inside it: {named:?}");
+    }
+
+    /// The margin of a Zero that a deferring session keeps, `x - y`'s, and of
+    /// two together.
+    fn deferred(ys: &[Sym<f64>], x: Sym<f64>) -> MarginDiag {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let zero = |y: &Sym<f64>| {
+            let read = decide_reported(SeparatingRead::Gap, Margin::of(x - *y), band).unwrap();
+            assert_eq!(read.sign, geom_core::Sign::Zero, "the premise");
+            read.margin
+        };
+        let zeros: Vec<_> = ys.iter().map(zero).collect();
+        zeros
+            .into_iter()
+            .reduce(MarginDiag::jointly)
+            .expect("a pose has a Zero")
+    }
+
+    /// `row` in a deferring session, handed `x`, `y` and `z`, three
+    /// parameters of one value.
+    fn in_a_deferring_session(row: impl FnOnce([Sym<f64>; 3])) {
+        let budget = SymBudget {
+            max_terms: 256,
+            max_degree: 16,
+        };
+        let run = || {
+            row(["x", "y", "z"]
+                .map(|name| Sym::param(ParamSymbol::new(test_utils::symbol_id(name)), 1.0)));
+        };
+        let _ = with_deferred_session(budget, SymRules::shipped(), SymRetry::none(), run);
+    }
+
+    /// **A held margin that defers its proof is the one derived again**,
+    /// though another Zero was deferred between the two and each derivation
+    /// numbers its own: alone, and of two Zeros together. Red where the check
+    /// compares the numbers.
+    #[test]
+    fn a_held_zero_whose_proof_is_deferred_is_the_one_derived_again() {
+        in_a_deferring_session(|[x, y, z]| {
+            for ys in [vec![y], vec![y, z]] {
+                let kept = Kept::new();
+                let held = *kept.get(|| deferred(&ys, x));
+                deferred(&[z], x);
+                let bracket = Bracket::open();
+                assert_eq!(*kept.get(|| deferred(&ys, x)), held);
+                assert_eq!(bracket.finish().verdicts.len(), ys.len());
+                // The numbers do differ.
+                assert_ne!(deferred(&ys, x), held);
+            }
+        });
+    }
+
+    /// **A held margin that defers another Zero is refused**, though the two
+    /// read one number: what each defers is compared, and not that each does.
+    /// Red where the check passes over the deferred word.
+    #[test]
+    #[should_panic(expected = "a held value differs from the one derived again")]
+    fn a_held_zero_that_defers_another_is_refused() {
+        in_a_deferring_session(|[x, y, z]| {
+            let kept = Kept::new();
+            kept.get(|| deferred(&[y], x));
+            kept.get(|| deferred(&[z], x));
+        });
+    }
+
+    /// The same of the second of two Zeros together.
+    #[test]
+    #[should_panic(expected = "a held value differs from the one derived again")]
+    fn a_held_zero_that_defers_another_beside_one_is_refused() {
+        in_a_deferring_session(|[x, y, z]| {
+            let kept = Kept::new();
+            kept.get(|| deferred(&[y, z], x));
+            kept.get(|| deferred(&[y, y], x));
+        });
     }
 
     /// The names the candidates on `record` have, in order.

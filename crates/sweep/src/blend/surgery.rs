@@ -5023,7 +5023,12 @@ fn trim_spec<T: Decide>(
     window: (T, T),
     rim_edge: EdgeKey,
 ) -> Result<EdgeCurveSpec<T>, BlendError> {
-    EdgeCurveSpec::arc_of_circle(curve.clone(), window.0, window.1).ok_or_else(|| {
+    EdgeCurveSpec::arc_of_circle(
+        geom_brep::StatedCurve::new(curve.clone()),
+        window.0,
+        window.1,
+    )
+    .ok_or_else(|| {
         unbuilt_geometry(
             EntityId::Edge(rim_edge),
             "a rim band's trimline is not a circle, so it has no arc between its feet",
@@ -6339,7 +6344,9 @@ pub(super) fn arc_window<T: Decide + Bounds>(
 /// Where neither way is known to run forward, the gap from the one end to the
 /// other is asked (`BlendDecision::EdgeRun`), metered at the carrier's least
 /// speed, so its margin is a length. The chord over the gap is no speed here:
-/// two ends at one place have neither.
+/// two ends at one place have neither. A spline reads no parameter at its ends
+/// ([`Curve3::param_beside`]), so the least speed is a closed form's, and
+/// positive.
 ///
 /// # Errors
 ///
@@ -6695,7 +6702,7 @@ fn attach_contact<T: Decide + Bounds + topo::AtRestPolicy>(
         edge,
         EdgeCurveSpec {
             description,
-            carrier: curve,
+            carrier: geom_brep::StatedCurve::new(curve),
             param_start: t0,
             param_end: t1,
         },
