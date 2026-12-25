@@ -6939,3 +6939,22 @@ differ in whose finality speaks. That is the lane's next PR.
   (`Track::stretches_as`), which holds up the quarter bell and quarter ball.
   The junction's lane takes it as its own PR; borders' two open PRs on the
   file do not touch that function.
+
+## 2026-12-25 ~12:40Z — plain sketches, cut in half, do not certify; two lanes started
+
+- **The survey** (`boxfinish/probe-cut-sketches`, 9907774509): some forty
+  sketches, each extruded and its lower half cut off, over ±1e-3. All build at
+  `f64`. As an extrusion alone nearly all certify, since the at-rest checks and
+  the Boolean run only when a taker takes the body. Once cut:
+  - whole in one leaf: an L whose walls draw unequal, a slot's length and
+    width, a slot or a round hole that slides;
+  - **refused by the order of the join's pairs** (`GermJoinRead::Nearest`): an
+    L, T, U, C, step and cross with two walls of equal length. `first_pair`
+    records which pair goes first, which its own theorem calls free;
+  - **refused by check 9** (`AtRestRead::RingMeetReach`): a round hole or a
+    slot level with a wall that it stands metres away from. Its row is P1 now;
+  - **a square hole that slides** (`LoopRead::OnPolygon`), **a round hole that
+    grows** (`Parted` at once), **an L with a filleted inner corner** (out of
+    memory at 8 GB): two new lanes, each to say what question it is first.
+- *The class:* "certifies" said of a body that no taker took says little. The
+  survey's shape is the measure from here on: the sketch, extruded, cut.
