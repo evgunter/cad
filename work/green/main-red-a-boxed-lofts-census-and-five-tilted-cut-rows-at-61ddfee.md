@@ -30,3 +30,7 @@ so their pins may only be stale. Their sibling
 `a_tilted_cut_with_a_pocket_parts_and_is_never_a_flip` is red too, and is
 held in
 `work/attempts/the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door.md`.
+
+**2026-12-25, measured** on main at `a1af15a715a` with PR 11023 on it, default ε: the boxed loft's row passes, and so does
+the tilted cut with a pocket. The other five are red with the messages above, so PR 10731's change to the solid's rays did
+not move them.
