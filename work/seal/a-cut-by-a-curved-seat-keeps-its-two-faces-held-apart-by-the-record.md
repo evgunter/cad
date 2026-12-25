@@ -88,22 +88,3 @@ Either way, the gate likely compares solids rather than shells (the flush findin
 `a-cut-across-its-tools-seat-leaves-a-sliver-between-the-seats-two-sections` landed the cut that reads its tool as material (`crates/topo/README.md` `[topo.cut-material]`, `crates/topo/src/boolean/material.rs`). A cut by a tool whose solids rest on each other fuses them on its face–face records before it cuts. A record of two curved faces is not taken as a glue, since it may be a line tangency, so the cut refuses `ToolSeatUnread` naming it, before any pass writes. The shaft through the bore and the flush shaft, cut by the block, are pinned at that refusal (`crates/sweep/tests/a_cut_by_a_curved_seat_refuses_its_material.rs`). The wrong body this row measured is no longer built by a cut.
 
 What remains is an op that keeps the pieces: a `∪` that bridges a curved seat and joins its two pieces elsewhere, where `Held::apart` reads only planar records. `S − X` and `∩` keep both pieces and do not join them. The "Done when" now reads: a bridged `∪` of a curved seat refuses typed or builds the op's body, with a pinned row. A cut by a curved seat builds once the record's class can be read without a band decision; that is this row's open design question (options 1 and 2 above), now asked for the fuse rather than the gate.
-
-## A curved seat with no record is the same defect (2026-12-25)
-
-The result gate now asks the flat faces of two pieces that an op joins, record or
-none (`crates/topo/src/boolean/ops.rs`, `Held::joined`). It does not ask a curved
-pair, since nothing at the gate tells a curved rest from a tangency along a line,
-which is sound inside one solid. So a curved seat that the census reported and did
-not record is not seen by an op that joins its two pieces elsewhere, and neither is
-a recorded one. The reading this row's design question asks for (option 2) answers
-both.
-
-**It is live with no hand-made record.** A pin of the bore's own radius stands in a
-bored block, one operand of two solids by the at-rest census. A clamp round the
-outside, clear of the bore, unites the two. The union returns one solid of one shell,
-and `validate_pseudomanifold` refuses it with 9 findings. The row that pins it is
-`a_pin_clamped_to_its_bored_block_is_not_refused_for_its_curved_pair` in
-`crates/sweep/tests/an_op_never_joins_two_pieces_that_rest_on_each_other.rs`, and it
-turns red when the seat is seen. A joiner that crosses the bore's wall refuses
-`Escalated` before the gate.

@@ -777,7 +777,7 @@ how a touch is kept.
   that was not read `JoinedRestUnread`. Pieces that share a point or a
   line are joined, and pieces that stay two solids are not asked about.
   *Not yet*: a curved pair
-  (`work/seal/a-cut-by-a-curved-seat-keeps-its-two-faces-held-apart-by-the-record.md`),
+  (`work/scalar/a-cut-by-a-curved-seat-keeps-its-two-faces-held-apart-by-the-record.md`),
   and two pieces that overlap
   (`work/bypiece/a-cut-by-a-tool-whose-pieces-overlap-is-cut-as-it-stands.md`).
 - **A verdict of zero that only places topology is derived. One that

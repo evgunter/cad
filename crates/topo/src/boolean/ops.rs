@@ -7830,7 +7830,7 @@ impl<'a> Held<'a> {
     ///
     /// *Not yet*: a curved pair, whose rest nothing here tells from a
     /// tangency along a line
-    /// (`work/seal/a-cut-by-a-curved-seat-keeps-its-two-faces-held-apart-by-the-record.md`).
+    /// (`work/scalar/a-cut-by-a-curved-seat-keeps-its-two-faces-held-apart-by-the-record.md`).
     ///
     /// # Errors
     ///

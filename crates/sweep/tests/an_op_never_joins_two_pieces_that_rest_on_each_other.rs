@@ -311,7 +311,7 @@ fn a_joined_pair_that_is_not_read_refuses_as_unread() {
 /// through a bored block, joined to it by a clamp round the outside. A
 /// loose pin is sound. One of the bore's own radius rests on its wall, and
 /// that seat is not seen yet
-/// (`work/seal/a-cut-by-a-curved-seat-keeps-its-two-faces-held-apart-by-the-record.md`).
+/// (`work/scalar/a-cut-by-a-curved-seat-keeps-its-two-faces-held-apart-by-the-record.md`).
 #[test]
 fn a_pin_clamped_to_its_bored_block_is_not_refused_for_its_curved_pair() {
     let bar = |x, z| finished(brick::<f64>(x, (0.9, 1.1), z, tol()));
