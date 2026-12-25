@@ -2045,6 +2045,7 @@ pub fn rim_share_tag(found: &RimShare) -> &'static str {
 pub fn seam_vertex_shape_tag(shape: &SeamVertexShape) -> &'static str {
     match shape {
         SeamVertexShape::OneOperandSeam => "unsupported_seam_vertex_one_operand_seam",
+        SeamVertexShape::FusedToolPoint => "unsupported_seam_vertex_fused_tool_point",
         SeamVertexShape::LineAcrossSeveralFaces => {
             "unsupported_seam_vertex_line_across_several_faces"
         }

@@ -441,10 +441,26 @@ pub struct BooleanNaming {
     /// the section path carves.
     pub carved_lineage: [BTreeMap<EdgeKey, EdgeKey>; 2],
     /// Where a cut read its tool as material (`crates/topo/README.md`,
-    /// `[topo.cut-material]`): the edges of B's clone along which the
-    /// tool's solids were fused, in B's clone keys. Each lies between
-    /// two faces of the tool that share no edge of it.
-    pub fused_seams: Vec<EdgeKey>,
+    /// `[topo.cut-material]`): each edge of B's clone that the fusing of
+    /// the tool's solids made, in B's clone keys, and what it is of the
+    /// tool ([`FusedEdge`]). A seam may keep the key of the tool's edge it
+    /// lies along, and is no less a seam, so a reader asks here before it
+    /// asks the tool. Every other field that names such an edge names it
+    /// by the same key.
+    pub fused_edges: BTreeMap<EdgeKey, FusedEdge>,
+}
+
+/// What an edge that a cut's fused tool holds and the tool does not is of
+/// the tool ([`BooleanNaming::fused_edges`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FusedEdge {
+    /// A piece of this edge of the tool, running the same way.
+    Piece(EdgeKey),
+    /// A seam along which two of the tool's solids were fused, between
+    /// faces that share no edge of the tool: the tool's faces that the
+    /// face on each side of it holds, the side whose loop runs the seam
+    /// as stored first.
+    Seam([Vec<FaceKey>; 2]),
 }
 
 impl Default for BooleanNaming {
@@ -481,7 +497,68 @@ impl Default for BooleanNaming {
             edge_joins: Default::default(),
             killed_lineage: Default::default(),
             carved_lineage: Default::default(),
-            fused_seams: Vec::new(),
+            fused_edges: BTreeMap::new(),
+        }
+    }
+}
+
+/// **The split hops a boolean's kills took out of the provenance**:
+/// edge → the edge it was split from, for each edge that bounded a
+/// face the boolean discarded and died with it, and each edge its
+/// output stage merged or joined away. A kill drops the edge's birth
+/// record, so a live piece split off a killed one has a lineage that
+/// stops at the killed key; the discard rows keep each such edge's
+/// chain ([`DiscardRow::boundary_chains`]) and the output stage
+/// its hop ([`BooleanNaming::killed_lineage`]), and these are its
+/// hops, with those of every edge an operand's carve killed
+/// ([`BooleanNaming::carved_lineage`]). `arena` holds the hops in
+/// result keys (the output stage's, and an operand's whose clone is the
+/// result arena); `graft_b` a grafted B's, in B's clone keys.
+#[derive(Clone, Debug, Default)]
+pub struct KilledSplits {
+    /// The hops in result keys.
+    pub arena: BTreeMap<EdgeKey, EdgeKey>,
+    /// A grafted B's, in B's clone keys.
+    pub graft_b: BTreeMap<EdgeKey, EdgeKey>,
+}
+
+impl KilledSplits {
+    /// The hops of the boolean that `naming` names.
+    #[must_use]
+    pub fn of(naming: &BooleanNaming) -> Self {
+        let mut out = Self::default();
+        for row in &naming.discards {
+            if let Some(hops) = out.space(naming, row.operand) {
+                for chain in &row.boundary_chains {
+                    for w in chain.windows(2) {
+                        hops.insert(w[0], w[1]);
+                    }
+                }
+            }
+        }
+        for (operand, carved) in Operand::BOTH.into_iter().zip(&naming.carved_lineage) {
+            if let Some(hops) = out.space(naming, operand) {
+                hops.extend(carved);
+            }
+        }
+        out.arena.extend(&naming.killed_lineage);
+        out
+    }
+
+    /// The hops of `operand`'s clone keys: the arena's where its clone
+    /// is the result arena, `graft_b` for a grafted B; `None` for an
+    /// absent operand.
+    fn space(
+        &mut self,
+        naming: &BooleanNaming,
+        operand: Operand,
+    ) -> Option<&mut BTreeMap<EdgeKey, EdgeKey>> {
+        match (operand, naming.a_keys, naming.b_keys) {
+            (Operand::A, OperandKeys::Direct, _) | (Operand::B, _, OperandKeys::Direct) => {
+                Some(&mut self.arena)
+            }
+            (Operand::B, _, OperandKeys::Grafted) => Some(&mut self.graft_b),
+            _ => None,
         }
     }
 }
@@ -1564,7 +1641,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
         reduction_contacts,
         discards,
         carved_lineage: fin.carved_lineage,
-        fused_seams: Vec::new(),
+        fused_edges: BTreeMap::new(),
         substituted,
         uncut: Vec::new(),
         edge_classes,

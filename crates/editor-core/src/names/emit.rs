@@ -454,6 +454,10 @@ const EMISSION_FRAMING: &str =
 const UNRULED_FRAMING: &str =
     "no naming rule covers this construction; the recipe and its result are sound";
 
+/// The way round a cut whose tool's own parts meet at a point of the
+/// result ([`SeamVertexShape::FusedToolPoint`]): a union names the point.
+const FUSED_TOOL_LEVER: &str = "unite the tool's parts first, and cut with the union";
+
 /// **The one sentence every precision-limit refusal opens with**: the
 /// result may be sound, and the band the tolerance gives could not
 /// decide what its name rests on. Neither a bug report nor a missing
@@ -502,6 +506,10 @@ shapes! {
         /// side to cross.
         OneOperandSeam => "lies on a seam between two faces of one operand, which has no side of \
                            each operand to cross",
+        /// A point where the parts of a cut's tool meet and the cut's
+        /// other operand crosses nothing: the cut fused the parts, and
+        /// the boolean says nothing of how they met.
+        FusedToolPoint => "is a point where two parts of the cutting tool meet",
         /// One edge line meeting several faces across it and no seam.
         /// With planar faces no manifold result reaches this; curved
         /// faces are outside that argument.
@@ -1043,7 +1051,13 @@ impl NamingError {
     pub(crate) fn ending(&self) -> Option<String> {
         Some(match self.category()? {
             Category::Emission => geom_core::KERNEL_DEFECT_ENDING.to_owned(),
-            Category::Unruled => geom_core::NOT_YET_ENDING.to_owned(),
+            Category::Unruled => match self {
+                Self::UnsupportedSeamVertex {
+                    shape: SeamVertexShape::FusedToolPoint,
+                    ..
+                } => geom_core::lever_recourse(FUSED_TOOL_LEVER, None),
+                _ => geom_core::NOT_YET_ENDING.to_owned(),
+            },
             Category::Limit => geom_core::lever_recourse(self.lever(), None),
         })
     }
