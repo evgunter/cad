@@ -909,37 +909,11 @@ const REFUSING: &[(Listed, &str)] = &[
             1e9,
             true,
             0.3,
-            "Interval",
-            false,
-            "Tangency",
-        ),
-        UNREAD,
-    ),
-    (
-        (
-            "1e-6",
-            "small ellipse",
-            1e9,
-            true,
-            0.3,
             "f64",
             false,
-            "Tangency",
+            geom::CarrierRead::Gap.key(),
         ),
-        UNREAD,
-    ),
-    (
-        (
-            "1e-6",
-            "small ellipse",
-            1e9,
-            true,
-            5.0,
-            "Interval",
-            false,
-            "Tangency",
-        ),
-        UNREAD,
+        FOOT_REACH,
     ),
     (
         (
@@ -950,9 +924,9 @@ const REFUSING: &[(Listed, &str)] = &[
             5.0,
             "f64",
             false,
-            "Tangency",
+            geom::CarrierRead::Gap.key(),
         ),
-        UNREAD,
+        FOOT_REACH,
     ),
     (
         (

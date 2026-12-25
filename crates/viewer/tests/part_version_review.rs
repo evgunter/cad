@@ -271,7 +271,7 @@ mod driven {
     fn an_offered_assertion_says_which_face_of_a_copy_it_is_over() {
         let (dir, mut d) = saved_from_its_part("part-version-review-offer", 1);
         click(&mut d, "Move pin 1 into the world and add to the product");
-        let offers = viewer::test_support::finding_offers(d.session().current())
+        let offers = viewer::test_support::finding_offers(d.session().whole_run())
             .expect("the landing checked");
         let asserts: Vec<String> = offers
             .iter()
