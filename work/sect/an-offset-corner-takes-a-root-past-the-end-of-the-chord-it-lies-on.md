@@ -2,10 +2,12 @@
 id: an-offset-corner-takes-a-root-past-the-end-of-the-chord-it-lies-on
 kind: issue
 title: An offset that built refuses VertexDisagreement: the corner's root on a section's chord is the nearest over the whole section, past the chord's end
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-25
 priority: P1
 cost: M
+pr: 11177
 ---
 
 `offset_derive::plane_spline_root` takes, of a moved plane's roots along a
