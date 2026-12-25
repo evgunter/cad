@@ -2934,6 +2934,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         let of = |&f: &FaceKey| {
             self.proven_face(f)
                 .half_edges()
+                .into_iter()
                 .filter(|&h| self.mate(h).and_then(|m| self.face_of_half_edge(m)) == Some(f))
                 .map(|h| proven(&self.half_edges, h, EntityId::HalfEdge).edge)
                 .collect::<Vec<_>>()
