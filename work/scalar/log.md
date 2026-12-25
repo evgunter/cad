@@ -2974,3 +2974,8 @@ APPROVE-WITH-FIXES at `ae163ddca8f`; about 65 planted cases and 15 mutants of th
 - The classes were written twice in the gate and had come apart; they get one home.
 
 A reviewer that reads and builds nothing ran as an agent in this session: 13 minutes, no container.
+
+## 2026-12-25 02:20Z: PR 10877 merged; PR 10940 in review
+
+- **PR 10877** (a stop says which it was, `topo`) merged at 02:20Z, `8b738377bc7`. On its head `topo` 6,577, `mesh` with `editor-core` 4,110, `sweep` 3,117 and `pncad` passed; with main merged in it type-checks and three gates pass. Its lane still runs the slow rows and two other ε. With it the three parts of units 5 and 6 are on main. The row stays open: the bounds' gate, the factor's reach through the ruling sweep, `spline_region.rs` (a design), unit 8.
+- **PR 10940** (`Link::lowest_on` hands out its least as a found value; M, single, full) froze at `4fd74e3c7a6`, stacked on PR 10905. Its reviewer runs as an agent in this session, with a build of its own. Two places in the diff read against its doc's "a root's own tangent never reaches the least"; the brief asks about them.
