@@ -41,10 +41,13 @@ answer. The meeting at the end is the same in all of them.
 | union | 24, all refuse, each with an escalation | 28 of 160 | 0 |
 | cut | 24, all refuse, each with an escalation | 28 of 160 | 0 |
 
-A body was compared by whether it builds and by its counts of solids, shells,
-faces, edges and vertices. So the reading is wrong, and nothing found here
-certifies a wrong body by it. What refuses the aimed booleans is another
-reading, which a later change could take off the record.
+**The limits.** A body was compared by whether it builds and by its counts of
+solids, shells, faces, edges and vertices, and not by its geometry, and
+`validate_geometric` was not run on the results. The random draw of
+`region_meeting` was stopped at 200 of its 400.
+
+**Another reading refuses the aimed booleans, and it is not known which.** A
+change that lifts it, or takes it off the record, would expose this one.
 
 ## The other ten
 
