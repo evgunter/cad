@@ -17,9 +17,10 @@
 //!
 //! A reach box reads a face's extent in linear coordinates; this reads
 //! it in a radial one. A *depth* is the distance from an axis line, from
-//! a centre, or from a circle (a torus's core), and each is read for
-//! both faces of the pair. Where one face's greatest depth lies below
-//! the other's least, no point of one is a point of the other, and the
+//! a centre, or from a circle (a torus's core), or the signed distance off
+//! one of a cone's two lines in the half-plane of its axis, and each is
+//! read for both faces of the pair. Where one face's greatest depth lies
+//! below the other's least, no point of one is a point of the other, and the
 //! two are at least that gap apart. A gap is all that is read: no depth
 //! says two faces meet.
 //!
@@ -31,14 +32,15 @@
 //!
 //! **Which depths.** Each face of the pair proposes every site its cover
 //! is measured about ([`Cover::about`]: a cylinder wall's or a cone's
-//! axis, a sphere's centre, a torus's core circle), whether or not the
-//! face lies at a level about it, and the axis of
+//! axis, a cone's two lines, a sphere's centre, a torus's core circle),
+//! whether or not the face lies at a level about it, and the axis of
 //! every circle or ellipse on its boundary ([`face_read`]).
 //!
 //! **The bounds.** A face's depths are read off its cover
 //! ([`face_cover`]): its distance range from an axis line, from a
-//! centre, or from a core circle ([`Cover::range_about`]), which on a
-//! level the face lies at is that level wherever the trim leaves it.
+//! centre, from a core circle, or off a cone's line
+//! ([`Cover::range_about`]), which on a level the face lies at is that
+//! level wherever the trim leaves it.
 //!
 //! A least axis or centre depth is topo's reading of the face's nearest
 //! distance from that line or point ([`face_nearest`]), which on a
@@ -220,7 +222,7 @@ pub(super) fn split<T: Decide>(v: Vec3<T>, n: Vec3<T>) -> (Vec3<T>, T) {
 /// The offset from `depth`'s axis or centre to the nearest point of the
 /// segment `p q`, in the projection that depth reads: off the axis, or
 /// from the centre. Its norm is the segment's least depth. `None` for a
-/// core depth.
+/// core's or a cone's depth.
 ///
 /// The nearest point is `p + s·w`, `w` the segment's projection, `s` the
 /// quotient `−(u·w)/(w·w)` clamped to `[0, 1]`. Where the quotient is
@@ -237,7 +239,7 @@ fn nearest_offset<T: Decide>(depth: Around<T>, p: Point3<T>, q: Point3<T>) -> Op
             (split(p - origin, a).0, split(q - p, a).0)
         }
         Around::Point(center) => (p - center, q - p),
-        Around::Circle(_) => return None,
+        Around::Circle(_) | Around::Cone(_) => return None,
     };
     let length = w.dot(w);
     let s = -(u.dot(w)) / length;
@@ -294,6 +296,16 @@ fn least_on<T: geom_brep::ScalarLanes>(
         // cover-reader: refuses — a face's nearest distance where its least lies on the boundary: a looser reading lowers the least depth, refusing a pair that is apart
         Around::Point(center) => face_nearest(body, f, &read.cover, &Site::Point(center), band),
         Around::Circle(_) => read.cover.nearest_about(around),
+        Around::Cone(cone) => {
+            // The axis's reading of the face, which a plane's boundary may
+            // tighten, taken off the cone's line.
+            let axis = cone.axis();
+            // cover-reader: refuses — a face's nearest distance where its least lies on the boundary: a looser reading lowers the least depth, refusing a pair that is apart
+            let near = face_nearest(body, f, &read.cover, &Site::Line(axis), band);
+            let along = (read.cover).range_along(axis.origin, axis.dir.get().normalize());
+            let own = read.cover.nearest_about(around);
+            own.max(cone.over((near, near), along).0)
+        }
     };
     greatest([Some(near)].into_iter())
 }
@@ -859,6 +871,62 @@ mod tests {
             apart_in_depth((&body, a, &ra), (&body, b, &rb), band()),
             "walls 0.05 apart"
         );
+    }
+
+    /// **A chamfer and a flare round it are apart off the chamfer's line, and
+    /// by no more than they are.** The chamfer runs from 1 off the axis at
+    /// height 0.85 in to 0.8 at 1, and the flare out from its corner at height
+    /// 0.9, which stands `g` off the chamfer square to it; about the axis the
+    /// two depths overlap, and so do they along it. The gap clears past the
+    /// pads and the band, and not at half of the pads, at none, or with the
+    /// corner inside. Red where the cone's lines are not proposed, where one
+    /// is read with the wrong sign, or where the pads are dropped.
+    #[test]
+    fn a_flare_round_a_chamfer_is_apart_off_the_chamfers_line() {
+        let cone = |apex: f64, axis: f64, slope: f64, heights: (f64, f64)| {
+            let frame = geom::Frame::new(p(0.0, 0.0, apex), v(0.0, 0.0, axis), v(1.0, 0.0, 0.0));
+            let at = |z| p(0.0, 0.0, z);
+            let within = Cover::segment(at(heights.0), at(heights.1)).unwrap();
+            let cover = Cover::cone(&frame, slope.atan(), &within).unwrap();
+            let depths = cover.about().into_iter().map(cover_site).collect();
+            Read {
+                cover,
+                segments: Vec::new(),
+                depths,
+            }
+        };
+        let chamfer = cone(1.6, -1.0, 4.0 / 3.0, (0.85, 1.0));
+        // A radius of `(0.56 + g)/0.6` at height 0.9 puts the corner `g` off
+        // the chamfer's line `0.6ρ + 0.8z = 1.28`.
+        let flare = |g: f64| cone(0.9 - 6.0 * (0.56 + g) / 0.6, 1.0, 1.0 / 6.0, (0.9, 1.5));
+        let band = band();
+        let pads = 2.0 * sweep_pad_width(band).get();
+        // The covers are given, and the reading asks the face its kind alone.
+        let mut body = Body::<f64>::new();
+        let f = crate::test_support_fixtures::cyl_wall_sheet(
+            &mut body,
+            crate::test_support_fixtures::CylFrame::canonical(1.0),
+            (0.2, 1.4),
+            (0.0, 1.0),
+            Tol::witness(),
+        );
+        for (label, g, apart) in [
+            ("0.04", 0.04, true),
+            ("past the band", pads + 2.0 * band.escalate(), true),
+            ("half the pads", 0.5 * pads, false),
+            ("none", 0.0, false),
+            ("inside", -0.04, false),
+        ] {
+            for turned in [false, true] {
+                let (a, b) = (&chamfer, &flare(g));
+                let (a, b) = if turned { (b, a) } else { (a, b) };
+                assert_eq!(
+                    apart_in_depth((&body, f, a), (&body, f, b), band),
+                    apart,
+                    "{label}, flare first {turned}"
+                );
+            }
+        }
     }
 
     /// **An ellipse's cover holds the ellipse**: about its own axis an

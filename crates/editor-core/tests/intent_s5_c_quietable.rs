@@ -1332,27 +1332,114 @@ fn a_corner_resting_beside_a_sunk_block_keeps_it_loud() {
     }
 }
 
-/// **A disc sunk 0.1 into a chamfered tube's top is loud today**, though
-/// the overlap lies between the tube's top and the disc's underside. With
-/// the disc's lower rim on the chamfer's, a run of two rims is placed on
-/// no overlap
-/// (`work/atrest/a-fit-whose-rims-coincide-along-a-curve-is-never-quietable.md`).
-/// With the rims apart nothing coincides, and what keeps it loud is an
-/// undecided pair one of whose faces, the tube's outer wall, bounds no
-/// overlap
-/// (`work/atrest/an-undecided-pair-off-the-overlap-keeps-a-fit-loud.md`),
-/// at any turn. A fix turns a verdict to `true`.
+/// `part` stood at `turn` about `y` in the tube of bore 0.5 and outer radius
+/// 1 whose top, at `y = 1`, is chamfered from 0.8 out to its rim at
+/// `(1, rim)`: the document.
+fn in_a_chamfered_tube(rim: f64, turn: f64, part: &[(f64, f64)]) -> ProfileDoc {
+    let doc = ProfileDoc::empty_derived("s5c-q-rims", Tol::witness());
+    let (doc, tube) = spun(
+        doc,
+        &[(0.5, 0.0), (1.0, 0.0), (1.0, rim), (0.8, 1.0), (0.5, 1.0)],
+    );
+    let (doc, part) = spun(doc, part);
+    let (doc, _) = place(doc, tube);
+    stood(doc, part, &about_y(turn, [0.0; 3]))
+}
+
+/// The disc sunk 0.1 into that tube's top, flaring from 1 at its underside.
+const DISC: [(f64, f64); 4] = [(0.0, 0.9), (1.0, 0.9), (1.1, 1.5), (0.0, 1.5)];
+
+/// **A disc sunk 0.1 into a chamfered tube's top is quietable**, by one pair
+/// at any turn: the overlap lies between the tube's top and the disc's
+/// underside. The disc's flared wall bounds no overlap, and the census
+/// decides it apart from the bore and the top by their distance from the
+/// axis, and from the chamfer, whose distances from it meet the wall's at 1,
+/// off the chamfer's own line.
+///
+/// *Breaks if* the census leaves one of the three undecided.
 #[test]
-fn a_disc_sunk_in_a_chamfered_top_is_loud_today() {
-    for (label, rim) in [("rims coincide", 0.9), ("rims apart", 0.85)] {
-        let doc = ProfileDoc::empty_derived("s5c-q-rims", Tol::witness());
-        let (doc, tube) = spun(
-            doc,
-            &[(0.5, 0.0), (1.0, 0.0), (1.0, rim), (0.8, 1.0), (0.5, 1.0)],
-        );
-        let (doc, disc) = spun(doc, &[(0.0, 0.9), (1.0, 0.9), (1.1, 1.5), (0.0, 1.5)]);
-        let (doc, _) = place(doc, tube);
-        let doc = stood(doc, disc, &about_y(1.0, [0.0; 3]));
-        assert_eq!(carried(label, &doc), None, "{label}");
+fn a_disc_sunk_in_a_chamfered_top_is_quietable() {
+    let pairs = [0.0, 1.0].map(|turn| {
+        let label = format!("turned {turn}");
+        carried(&label, &in_a_chamfered_tube(0.85, turn, &DISC))
+    });
+    assert!(pairs[0].is_some(), "quietable");
+    assert_eq!(pairs[0], pairs[1], "by one pair at each turn");
+}
+
+/// **With the disc's lower rim on the chamfer's it is loud today**: the run
+/// of two rims is placed on no overlap
+/// (`work/atrest/a-fit-whose-rims-coincide-along-a-curve-is-never-quietable.md`).
+/// A fix turns the verdict to `true`.
+#[test]
+fn a_disc_whose_rim_lies_on_the_chamfers_is_loud_today() {
+    let doc = in_a_chamfered_tube(0.9, 1.0, &DISC);
+    assert_eq!(carried("rims coincide", &doc), None);
+}
+
+/// **A chamfer met away from the fit keeps it loud.** A plug of radius 0.6
+/// is sunk 0.1 into the tube's top, which the chamfer does not reach, and
+/// carries a lip whose ridge, about the chamfer's middle `(0.9, 0.925)`,
+/// stands `off` it square to it. Clear of the chamfer by a hundred
+/// tolerances the fit is quietable. Within the pads two faces are read
+/// apart by, grazing it, and 0.01 into it, where the lip has an overlap of
+/// its own, no finding carries a pair.
+///
+/// *Breaks if* the census clears a pair on a gap inside its pads, or
+/// `localize` passes an undecided pair that bounds no overlap.
+#[test]
+fn a_chamfer_met_away_from_the_fit_keeps_it_loud() {
+    let eps = Tol::witness().eps();
+    for (label, off, overlaps, quietable) in [
+        ("clear", 1e-2, 1, true),
+        ("a hair clear", 1e2 * eps, 1, true),
+        ("within the pads", 4.0 * eps, 1, false),
+        ("grazing", 0.0, 1, false),
+        ("entering", -1e-2, 2, false),
+    ] {
+        let ridge = (0.9, 0.925 + off / 0.8);
+        let plug = [
+            (0.0, 0.9),
+            (0.6, 0.9),
+            (0.6, 1.05),
+            (0.85, 1.05),
+            ridge,
+            (1.2, 1.05),
+            (1.2, 1.5),
+            (0.0, 1.5),
+        ];
+        let found = findings(&in_a_chamfered_tube(0.85, 1.0, &plug));
+        assert_eq!(found.len(), overlaps, "{label}: {found:?}");
+        for finding in &found {
+            assert_eq!(
+                finding.quieting.is_some(),
+                quietable,
+                "{label}: {finding:?}"
+            );
+        }
     }
+}
+
+/// **A flat lip hung round the chamfer leaves the fit quietable**: a plug as
+/// [`a_chamfer_met_away_from_the_fit_keeps_it_loud`]'s, its lip ending in a
+/// ring at `y = 0.95` from 0.9 outward, 0.02 off the chamfer. The ring and
+/// the wall inside it are each apart from the chamfer off the chamfer's own
+/// line alone.
+///
+/// *Breaks if* a ring is read about an axis as the disc its rim bounds, or a
+/// cylinder's wall off a cone's line as its solid.
+#[test]
+fn a_flat_lip_round_a_chamfer_leaves_the_fit_quietable() {
+    let lipped = [
+        (0.0, 0.9),
+        (0.6, 0.9),
+        (0.6, 1.05),
+        (0.9, 1.05),
+        (0.9, 0.95),
+        (1.2, 0.95),
+        (1.2, 1.5),
+        (0.0, 1.5),
+    ];
+    let doc = in_a_chamfered_tube(0.85, 1.0, &lipped);
+    assert!(carried("flat lip", &doc).is_some(), "quietable");
 }

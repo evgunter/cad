@@ -1941,8 +1941,9 @@ fn a_shell_reads_a_nearby_core_no_nearer_than_its_points() {
 }
 
 /// **A cover proposes the sites its pieces of revolution are measured
-/// about, level or none**: a cylinder wall and a cone's frustum their
-/// axis lines, a torus and a solid tube their core, a sphere its centre
+/// about, level or none**: a cylinder wall its axis line, a cone's frustum
+/// that and its two lines, a torus and a solid tube their core, a sphere its
+/// centre
 /// (one spelling, whether built as a sphere or as a torus of no spine).
 /// A meet proposes both sides', a hull and a convex hull none, a
 /// chart patch none (its carrier proposes the core), and an arc none. The frustum has no
@@ -1959,9 +1960,13 @@ fn a_cover_proposes_the_sites_it_is_measured_about() {
     };
     let wall = Cover::wall(&frame, 0.8, &within).unwrap();
     let cone = Cover::cone(&frame, 0.3, &within).unwrap();
-    for (name, cover) in [("wall", &wall), ("cone", &cone)] {
+    for (name, cover, beside) in [("wall", &wall, 0), ("cone", &cone, 2)] {
         let sites = cover.about();
-        assert_eq!(sites.len(), 1, "the {name} proposes one site");
+        assert_eq!(sites.len(), 1 + beside, "the {name}'s sites");
+        assert!(
+            sites[1..].iter().all(|s| matches!(s, Around::Cone(_))),
+            "a cone's lines follow its axis: {sites:?}"
+        );
         let (o, d) = line(&sites[0]).unwrap_or_else(|| panic!("the {name}'s axis"));
         assert_eq!(
             (o, d),
@@ -2006,7 +2011,7 @@ fn a_cover_proposes_the_sites_it_is_measured_about() {
         "a patch is no shell of its own"
     );
     let met = cone.clone().meet(wall.clone());
-    assert_eq!(met.about().len(), 2, "a meet proposes both sides'");
+    assert_eq!(met.about().len(), 4, "a meet proposes both sides'");
     assert!(cone.clone().hull(wall).about().is_empty(), "a hull none");
     assert!(cone.convex().about().is_empty(), "a convex hull none");
     let point = Cover::points(vec![frame.origin()]).unwrap();
@@ -2016,6 +2021,55 @@ fn a_cover_proposes_the_sites_it_is_measured_about() {
     // nothing twice.
     let arc = Cover::arc(&frame, (0.5, 0.5), ParamWindow::new(0.0, 1.0)).unwrap();
     assert!(arc.about().is_empty(), "an arc none");
+}
+
+/// **A cone's surface is read end by end along its axis**: of slope 3/4
+/// over the heights `[1, 2]` from its apex it lies between 3/4 and 3/2 off
+/// its axis, at zero off its own line, and between 6/5 and 12/5 off its
+/// other. A window across the apex reaches the axis. A solid frustum of the
+/// same slope reaches it anywhere, and inside its line. A cone about a line
+/// square to its axis is read no nearer than it stands.
+///
+/// Red where the surface's least slope is dropped or read at the wrong
+/// height, where a line's sign is, or where the apex between two ends is
+/// passed over.
+#[test]
+fn a_cones_surface_is_read_end_by_end_along_its_axis() {
+    let apex = Point3::new(0.5, -1.0, 2.0);
+    let frame = Frame::new(apex, Vec3::unit_z(), Vec3::unit_x());
+    let over = |lo: f64, hi: f64| {
+        let within =
+            Cover::segment(apex + Vec3::unit_z() * lo, apex + Vec3::unit_z() * hi).unwrap();
+        Cover::cone(&frame, 0.75f64.atan(), &within).unwrap()
+    };
+    let near = |(a, b): (f64, f64), (c, d): (f64, f64)| {
+        assert!(
+            (a - c).abs() < 1e-14 && (b - d).abs() < 1e-14,
+            "read ({a}, {b}), not ({c}, {d})"
+        );
+    };
+    let cone = over(1.0, 2.0);
+    let [axis, own, other] = cone.about()[..] else {
+        panic!("three sites: {:?}", cone.about());
+    };
+    near(cone.range_about(&axis), (0.75, 1.5));
+    near(cone.range_about(&own), (0.0, 0.0));
+    near(cone.range_about(&other), (1.2, 2.4));
+    // On the other nappe the two lines change places.
+    near(over(-2.0, -1.0).range_about(&own), (1.2, 2.4));
+    near(over(-2.0, -1.0).range_about(&other), (0.0, 0.0));
+    near(over(-1.0, 2.0).range_about(&axis), (0.0, 1.5));
+    near(over(-1.0, 2.0).range_about(&other), (0.0, 2.4));
+    let window = ParamWindow::new(1.0, 2.0);
+    let solid = Cover::frustum(apex, unit_at(Vec3::unit_z()), 0.75, window).unwrap();
+    near(solid.range_about(&axis), (0.0, 1.5));
+    near(solid.range_about(&own), (-1.2, 0.0));
+    let across = Around::Line(Line {
+        origin: apex + Vec3::unit_z() * 4.0,
+        dir: unit_at(Vec3::unit_x()),
+    });
+    // The rim's nearest point to it: height 2, on the line's own plane.
+    assert!(cone.nearest_about(&across) <= 2.0, "no nearer than it is");
 }
 
 /// A cone of half-angle 45° from its apex, the origin, to height 1, its

@@ -1,13 +1,14 @@
 //! **The depth bounds are bounds**: [`depth_gap`]'s read of a depth's
 //! least and greatest value over a cover ([`Cover::range_about`], the
-//! cover's distance range from an axis line, a centre or a core circle),
+//! cover's distance range from an axis line, a centre or a core circle, or
+//! off a cone's line),
 //! over a tube, a torus's or a sphere's surface, a torus's chart patch,
 //! a cylinder's wall, a cone's frustum or a segment, against the exact
 //! depth of points sampled on it.
 //!
 //! A shape-1 counterexample search: random tubes, surfaces, patches,
 //! walls, frustums and segments of every pose against random axes,
-//! centres and core circles, a carrier's on a frame skewed off unit and
+//! centres, core circles and cone's lines, a carrier's on a frame skewed off unit and
 //! orthogonal, as its evaluator reads one, horn tori (`|R| = |r|`
 //! exactly) among them, and its depth half the time the site it is
 //! measured about ([`Cover::about`]), where on a level the bounds are
@@ -177,7 +178,15 @@ fn exact<T: geom_core::Decide>(depth: Around<T>, x: Point3<T>) -> T {
             let (off, t) = split(x - center, axis.get());
             ((off.norm() - major.abs()).powi(2) + t.powi(2)).sqrt()
         }
+        Around::Cone(cone) => cone.offset(x),
     }
+}
+
+/// The three sites a solid frustum of slope `tan` from `origin` about `axis`
+/// proposes: its axis line and its cone's two lines.
+fn cone_sites<T: Real>(origin: Point3<T>, axis: geom_core::UnitVec3<T>, tan: T) -> Vec<Around<T>> {
+    let window = ParamWindow::new(T::zero(), T::one());
+    Cover::frustum(origin, axis, tan, window).unwrap().about()
 }
 
 fn p(x: f64, y: f64, z: f64) -> Point3<f64> {
@@ -317,6 +326,7 @@ fn lift_depth(d: Around<f64>) -> Around<Interval> {
             },
             radius: iv(radius),
         }),
+        Around::Cone(_) => unreachable!("a cone's line is lifted with its cone (`cone_sites`)"),
     }
 }
 
@@ -557,10 +567,32 @@ fn no_sampled_depth_lies_past_its_bounds() {
     let mut sampled = f64::NEG_INFINITY;
     for i in 0..test_utils::fuzz::scaled(600) {
         let (depth, piece, samples, scale) = draw(&mut r, i);
-        let (lo, hi) = cover_of(piece).range_about(&depth);
         let (idepth, ipiece) = (lift_depth(depth), lift_piece(piece));
-        let (ilo, ihi) = cover_of(ipiece).range_about(&idepth);
-        for x in samples {
+        // Off a cone's two lines as well: of a cone about the drawn depth's
+        // axis where it has one, coaxial with half the rings, and else
+        // about a fresh one; and of the piece's own cone, where it is one.
+        let axis = match depth {
+            Around::Line(axis) | Around::Circle(Core { axis, .. }) => axis,
+            Around::Point(origin) => geom::Line {
+                origin,
+                dir: geom_core::UnitVec3::squared(unit(&mut r)),
+            },
+            Around::Cone(_) => unreachable!("no draw's depth"),
+        };
+        let slope = r.range(0.0, 3.0);
+        let of_cones = cone_sites(axis.origin, axis.dir, slope).into_iter();
+        let of_icones = cone_sites(ip(axis.origin), axis.dir.fixture_at(iv), iv(slope));
+        let own = cover_of(piece).about().into_iter();
+        let depths = core::iter::once((depth, idepth))
+            .chain(of_cones.zip(of_icones))
+            .chain(own.zip(cover_of(ipiece).about()));
+        let bounds = depths.map(|(depth, idepth)| {
+            let of_f64 = cover_of(piece).range_about(&depth);
+            (depth, idepth, of_f64, cover_of(ipiece).range_about(&idepth))
+        });
+        let bounds: Vec<_> = bounds.collect();
+        let each = |bound| samples.iter().map(move |&x| (bound, x));
+        for ((depth, idepth, (lo, hi), (ilo, ihi)), x) in bounds.into_iter().flat_map(each) {
             let d = exact(depth, x);
             let id = exact(idepth, ip(x));
             {
