@@ -33,8 +33,9 @@ and "off" is its end cap's centre against the path's own end:
   It needs no arc mode checked from a bound direction.
 - **An arc whose own data fix its departure** (`Bulge`, `Via`, `Center`
   after `.tangent()`) keeps its own tangent at both ends.
-- `continue_to`, and `line_to` after `.tangent()`, are not affected: the leg after leaves along the carrier
-  that both share, not along the short chord.
+- `continue_to`, and `line_to` after `.tangent()`, are not affected: the
+  leg after leaves along the carrier that both share, not along the short
+  chord. (`line_to` is read off the code; the others are measured.)
 
 Two fixes that would each hold the whole path within a few `ε`: the
 straight case hands on the departure itself, as `continue_to` does; and an
