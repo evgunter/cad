@@ -1763,7 +1763,7 @@ prefix `green/`; tag `(GREEN orchestrator)`.
 | P1 | `main-red-closure-yml-is-red-after-pr-10873-merged` | issue | — | open | main red: closure.yml is red after PR 10873 merged (sweep::all a_seam_in_the_band_takes_its_general_image_at_interval) |  |  |  |
 | P1 | `main-red-eight-corpus-documents-persisted-text-moved-with-a-revolves-axis` | issue | — | open | main red (slow set): the persisted text of eight corpus documents is off its pin since a revolve's axis became a line of its profile |  |  |  |
 | P1 | `main-red-fourteen-nightly-rows-no-row-holds-at-977a256b55` | issue | M | open | main red: fourteen tests new in the 12-25 nightly (main 977a256b55) that no row holds |  |  |  |
-| P1 | `main-red-ten-slow-sweep-rows-no-row-holds-at-977a256b55` | issue | M | open | main red: eight slow sweep rows of the 12-25 nightly are on no row |  |  |  |
+| P1 | `main-red-ten-slow-sweep-rows-no-row-holds-at-977a256b55` | issue | M | open | main red: six slow sweep rows of the 12-25 nightly are on no row |  |  |  |
 | P1 | `main-red-the-capped-tube-turned-a-hair-builds-where-its-row-pins-a-refusal` | issue | E | open | main red: the union of the capped tube turned sqrt(R escalate) builds where its slow row pins a refusal |  |  |  |
 | P1 | `main-red-the-collapsed-class-digest-moved-on-2026-12-24` | issue | E | open | main red: the collapsed class's mesh digests are not the pinned ones |  |  |  |
 | P1 | `main-red-the-composed-dies-lanes-part-at-a-sphere-faces-loop-area` | issue | M | open | Main red: the composed die's two lanes part at a sphere face's loop area |  |  |  |
