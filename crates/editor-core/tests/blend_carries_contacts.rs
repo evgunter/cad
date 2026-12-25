@@ -273,12 +273,8 @@ fn a_blend_clear_of_a_census_face_record_carries_it() {
 /// face with a conic trim
 /// (`work/charttail/a-planar-face-with-a-conic-trim-has-no-region-door.md`),
 /// a point certified inside both faces proves the area they share. Red where
-/// the fillet refuses, or builds recordless.
-///
-/// The pair does not clear the body at tier 3′ by itself: the arc now bounds
-/// the face that B's walls stand on, so the census names the corners that
-/// clear them, and with those on record too the body passes (`sweep`'s
-/// `recording_what_the_census_names_leaves_a_seat_with_an_arc_clean`).
+/// the fillet refuses, or builds recordless, or where the body and its record
+/// fail tier 3′.
 #[test]
 fn a_fillet_trimming_a_census_face_record_with_an_arc_carries_it() {
     let (ev, blend) = stacked_blend(VERTICAL.0, VERTICAL.1, false);
@@ -289,22 +285,8 @@ fn a_fillet_trimming_a_census_face_record_with_an_arc_carries_it() {
     );
     let value = ev.value(blend).unwrap();
     let body = value.payload.one_body().flatten().expect("one body");
-    let mut records = value.contacts();
-    let named: Vec<_> = topo::validate_pseudomanifold(body.body(), &records, Tol::witness())
-        .expect_err("B's walls stand on a face with an arc")
-        .iter()
-        .filter_map(topo::census_contact_row)
-        .collect();
-    assert_eq!(named.len(), 4, "B's four corners on A's top: {named:?}");
-    records.extend(named.into_iter().map(|row| {
-        let [a, b] = row.cells;
-        topo::Cited::new(
-            topo::Contact::new(body.body(), a, b).unwrap(),
-            topo::Cites::decided(0),
-        )
-    }));
     assert_eq!(
-        topo::validate_pseudomanifold(body.body(), &records, Tol::witness()),
+        topo::validate_pseudomanifold(body.body(), &value.contacts(), Tol::witness()),
         Ok(()),
         "tier 3′"
     );

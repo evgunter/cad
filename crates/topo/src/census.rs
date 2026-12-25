@@ -326,6 +326,7 @@ use geom_core::decision::Escalation;
 pub use in_plane::InPlaneRead;
 pub use one_carrier::OneCarrierRead;
 pub use point::PointTouchRead;
+pub use stands_on::StandsOnRead;
 use std::collections::BTreeSet;
 
 use crate::live::NAMES_ONLY_LIVE;
@@ -1746,6 +1747,8 @@ fn name_unread_areas(unread: &[UnreadPair], errors: &mut Vec<ValidationError>) {
 /// is the declaration).
 struct Declared {
     vv: BTreeSet<(VertexKey, VertexKey)>,
+    /// The edge–face records, each an edge and the face it rests on.
+    ef: BTreeSet<(EdgeKey, FaceKey)>,
     vf: BTreeSet<(VertexKey, FaceKey)>,
     ve: BTreeSet<(VertexKey, EdgeKey)>,
     /// Recorded edge-edge pairs, both orientations.
@@ -1783,6 +1786,7 @@ impl Declared {
     fn index<T: Real>(geo: &Geo<T>, contacts: &ContactRecords) -> Self {
         let mut out = Self {
             vv: BTreeSet::new(),
+            ef: BTreeSet::new(),
             vf: BTreeSet::new(),
             ve: BTreeSet::new(),
             ee: BTreeSet::new(),
@@ -1818,6 +1822,7 @@ impl Declared {
                 // unrecorded edge resting in a face is, so a straight
                 // edge in a plane backs no event of its own.
                 ContactKind::EdgeFace(e, f) => {
+                    out.ef.insert((e, f));
                     for v in conventional_vertices(geo, e) {
                         out.vf.insert((v, f));
                     }
@@ -1880,6 +1885,34 @@ impl Declared {
                 }
             }
         }
+    }
+
+    /// **What is on record of the face `w`'s touches with the planar face
+    /// `f`** ([`stands_on::Held`]): the vertices and the edges of `w`
+    /// recorded on `f`, and the edges that a face confirmed against `f`
+    /// ([`Self::confirm`]) shares with `w`. A pair found and not recorded
+    /// counts too: it is a finding of its own.
+    fn held_on<T: Real>(&self, body: &Body<T>, w: FaceKey, f: FaceKey) -> stands_on::Held {
+        let mut held = stands_on::Held::default();
+        let Some(face) = body.get_face(w) else {
+            return held;
+        };
+        held.vertices = (body.unchecked_face_vertices(face))
+            .filter(|&v| self.vf.contains(&(v, f)))
+            .collect();
+        for e in body.proven_face(w).edges().into_iter().map(|e| e.edge) {
+            if self.ef.contains(&(e, f)) {
+                held.edges.insert(e);
+            }
+            if let Ok(sides) = crate::readback::edge_sides(body, e) {
+                let (a, b) = sides.faces();
+                let beside = if a == w { b } else { a };
+                if beside != w && self.confirmed.contains(&(beside, f)) {
+                    held.seats.insert(e);
+                }
+            }
+        }
+        held
     }
 
     /// Adds the unread pairs the face-pair arm found.
@@ -2092,44 +2125,6 @@ impl Declared {
         geo.vertex_faces
             .get(&v)
             .is_some_and(|gs| gs.iter().any(|&g| self.area.contains(&(g, f))))
-    }
-
-    /// **Whether a wall stands on `f` at `v` that only a joint's record
-    /// clears**: a face at `v` that arm 1 of [`sweep_cross_solid_backstop`]
-    /// reads against `f` ([`backstop_face_proximity`]), since a curve bounds
-    /// one of the two, and that no record brings to `f` yet
-    /// ([`Declared::brings`]).
-    ///
-    /// The touch at such a `v` is a finding beside the seat's own, though
-    /// the seat holds it. The seat's record says nothing of its walls, so
-    /// without the joint's the wall would be refused with nothing left to
-    /// record.
-    fn stands_a_wall<T: Real>(
-        &self,
-        body: &Body<T>,
-        geo: &Geo<T>,
-        v: VertexKey,
-        f: FaceKey,
-    ) -> bool {
-        let straight = |x: FaceKey| {
-            planar_face(geo, x).is_some()
-                && (body.get_face(x)).is_some_and(|face| line_loops(body, face) == Some(false))
-        };
-        let at = geo.faces_of(v);
-        !at.iter().any(|&w| self.aligned.contains(&(w, f)))
-            && at.iter().any(|&w| {
-                !self.confirmed.contains(&(w, f))
-                    && !self.faces.contains(&(w, f))
-                    && !(straight(w) && straight(f))
-                    && !self.brings(&face_vertices(body, w), f)
-            })
-    }
-
-    /// **Whether a vertex–face record brings a face of vertices `of` to the
-    /// planar face `f`**: the record names both, so the touch it declares is
-    /// the two faces', and the confirm pass and the exact sweeps examine it.
-    fn brings(&self, of: &BTreeSet<VertexKey>, f: FaceKey) -> bool {
-        self.vf.iter().any(|&(v, vf)| vf == f && of.contains(&v))
     }
 
     /// An edge against a face it does not bound: a confirmed pair meeting
@@ -4981,9 +4976,7 @@ fn sweep_vertex_face<T: geom_brep::ScalarLanes>(
             if f.boundary.contains(&vk) {
                 continue; // structural adjacency
             }
-            if declared.vf_face_backed(geo, vk, f.key)
-                && !declared.stands_a_wall(body, geo, vk, f.key)
-            {
+            if declared.vf_face_backed(geo, vk, f.key) {
                 continue; // the confirmed pair's
             }
             let found = declared.absorb(
@@ -5015,12 +5008,7 @@ fn pair_vertex_face<T: geom_brep::ScalarLanes>(
     errors: &mut PairFindings,
 ) -> CandidateRead {
     let cells = (EntityId::Vertex(vk), EntityId::Face(f.key));
-    // A seat holds its walls' joints, and answers for none of them.
-    let sides = if declared.vf_face_backed(geo, vk, f.key) {
-        (Vec::new(), [f.key])
-    } else {
-        (geo.faces_of(vk), [f.key])
-    };
+    let sides = (geo.faces_of(vk), [f.key]);
     let (read, _) = declared.confine(
         body,
         geo,
@@ -12200,6 +12188,7 @@ mod pierce_fuzz;
 mod run_sheets;
 #[cfg(test)]
 mod standing_rows;
+pub(crate) mod stands_on;
 
 /// The predicates `errors` escalated, for the census's test rows.
 #[cfg(test)]
@@ -14754,11 +14743,11 @@ pub(crate) fn answered_in_band(
 ///    the one reading of a face), so no bound is derived twice. A face
 ///    with no claim to bound (a pending face, a net that is not finite)
 ///    refuses WITHOUT a distance test rather than under-claiming its
-///    reach. A
-///    planar face vf-NAMED by a record whose vertex is on the OTHER
-///    FACE OF THIS PAIR defers to the confirm pass (the declared
-///    boss-on-plate class) — the record has to name both sides of the
-///    pair it defers.
+///    reach. A pair with a planar side whose touch is on record is
+///    neither parted nor passed over: it clears where the other face
+///    stands on the outward side of the plane and touches it on record
+///    and nowhere else ([`stands_on::touches_as_recorded`]). A record
+///    clears what it names, and no more of the faces that hold it.
 /// 2. **Instance containment**: one solid's vertex-extent box against
 ///    another's REACH box (the containing side must be a superset; the
 ///    contained side is a subset of its own locus, which is what makes
@@ -14978,8 +14967,8 @@ fn face_points<T: Real>(body: &Body<T>, f: FaceKey) -> Vec<Point3<T>> {
 ///   is placed on the log before it is a finding.
 /// - **A pair found meeting over an area** is no candidate of arm 1, and
 ///   the touches it answers for are no findings, so a wall that meets the
-///   other solid at such a touch alone is searched. A joint that clears a
-///   wall is a finding all the same ([`Declared::stands_a_wall`]).
+///   other solid at such a touch alone is searched, where the touches on
+///   record do not clear it ([`stands_on::touches_as_recorded`]).
 fn decided_meetings<T: Real>(
     body: &Body<T>,
     geo: &Geo<T>,
@@ -15167,32 +15156,19 @@ fn backstop_face_proximity<T: Decide + crate::props::AtRestPolicy + Bounds>(
         .flat_map(|p| [(p.a, p.b), (p.b, p.a)])
         .collect();
     let met = decided_meetings(body, geo, errors);
-    // The vf-record deferral for the curved × planar arm (F5): a
-    // planar face NAMED by a v-on-f record is the declared interface
-    // the confirm pass and the exact sweeps examine (the boss-on-plate
-    // acceptance class), so the face on the other side of THAT
-    // interface defers to that verdict; a bogus record still errors
-    // there as stale, so nothing blesses silently.
-    //
-    // The record's vertex must be a boundary vertex of the other face
-    // of the pair, not merely a vertex of the other SOLID. The finding
-    // being deferred is about the face pair, so the record that defers
-    // it has to name both of its sides. A solid-granular test lets one
-    // declared interface silence every other face of the same solid
-    // against `f_planar` — including a face resting on it somewhere
-    // else with no vertex evidence of its own, which is the class this
-    // arm exists for. Widening this back to the solid is the UNSOUND
-    // direction.
-    //
-    // The narrowing is a narrowing on every body that can reach here,
-    // and that rests on a tier-1 fact rather than on the shape of the
-    // test: `ProximityFace::verts` is `{ v : vertex_faces[v] ∋ f }`, and the
-    // old test read the solid of `vertex_faces[v]`'s smallest member,
-    // so the new test could be true where the old was false ONLY for a
-    // vertex incident to faces of two different solids — a vertex
-    // orbit spanning two shells, which tier 1 pass 6 forbids and
-    // `validate_pseudomanifold` checks (`validate_closed(body)?`)
-    // before the census runs. So new ⊆ old here, strictly.
+    // **A record clears what it names.** Where one side is planar and the
+    // record holds a touch of the other's boundary on it, the two meet, and
+    // no reading below parts them; nor does the record say that they meet
+    // nowhere else. The pair is clear where every touch of theirs is on
+    // record ([`stands_on::touches_as_recorded`]), either side the plane.
+    let held = |a: &ProximityFace<T>, b: &ProximityFace<T>| {
+        [(a, b), (b, a)]
+            .into_iter()
+            .filter(|(_, f)| f.planar)
+            .map(|(w, f)| (w.face, f.face, declared.held_on(body, w.face, f.face)))
+            .filter(|(.., held)| !held.is_empty())
+            .collect::<Vec<_>>()
+    };
     // The pre-filter over the reach boxes themselves (`Trees` docs): a
     // pair whose padded reach boxes are disjoint on an axis is one the
     // gap test below clears, so pruning it loses nothing; a face with
@@ -15266,11 +15242,6 @@ fn backstop_face_proximity<T: Decide + crate::props::AtRestPolicy + Bounds>(
             if apart.contains(&(a.face, b.face)) {
                 continue; // one carrier, interiors certified apart
             }
-            let vf_deferred = (a.planar && declared.brings(&b.verts, a.face))
-                || (b.planar && declared.brings(&a.verts, b.face));
-            if vf_deferred {
-                continue; // the declared interface — confirm pass's pair
-            }
             // A face with no claim to bound refuses without a distance
             // test (`face_reach` docs — the loud direction). Every
             // surface KIND has a reach bound; what has none is a pending
@@ -15306,8 +15277,35 @@ fn backstop_face_proximity<T: Decide + crate::props::AtRestPolicy + Bounds>(
                 // so a pair parted along none stands, a margin in band among
                 // them leaving its escalation, and one a reading refused is
                 // unread.
-                let apart = !met.contains(&(a.face, b.face))
+                let on_record = held(a, b);
+                let meets = met.contains(&(a.face, b.face));
+                let clear = (!meets || !on_record.is_empty())
                     && read_candidate(BACKSTOP_REACHES, [i, j], || {
+                        let stands = k_stats::read_in_turn(
+                            StandsOnRead::Stands,
+                            &on_record,
+                            |(w, f, held)| {
+                                let shown = stands_on::touches_as_recorded(
+                                    (body, *w),
+                                    (body, *f),
+                                    held,
+                                    band,
+                                );
+                                Ok::<_, core::convert::Infallible>(match shown {
+                                    Ok(()) => Ok(Sign::Positive),
+                                    Err(why) => Err(Ended {
+                                        ending: why.ending(),
+                                        report: (),
+                                    }),
+                                })
+                            },
+                        );
+                        if matches!(stands, Ok(Ok(_))) {
+                            return (CandidateRead::Clear, true);
+                        }
+                        if meets {
+                            return (CandidateRead::Stands, false);
+                        }
                         let (x, y) = ((body, a.face), (body, b.face));
                         if world() {
                             return (CandidateRead::Clear, true);
@@ -15318,7 +15316,7 @@ fn backstop_face_proximity<T: Decide + crate::props::AtRestPolicy + Bounds>(
                             None => (CandidateRead::Unread, false),
                         }
                     });
-                if !apart {
+                if !clear {
                     // The lone loop is the cause only where it is what
                     // keeps each face out of the exact sweeps.
                     let why = if (a.lone || b.lone)
@@ -31703,16 +31701,36 @@ mod decided_meeting_rows {
         );
     }
 
+    /// Whether one face of the pair is of a seat that `findings` name, and
+    /// the other stands on the outward side of its plane, by its corners:
+    /// every wall here is straight up its height. Arm 1 clears such a pair.
+    fn stands(body: &Body<f64>, findings: &[ValidationError], (a, b): (FaceKey, FaceKey)) -> bool {
+        let seats = rests(findings);
+        [(a, b), (b, a)].into_iter().any(|(w, f)| {
+            let Some(up) = crate::separating::planar_axis(body, f, band()) else {
+                return false;
+            };
+            let Ok(&geom::Surface::Plane { frame }) = body.proven_face(f).surface() else {
+                return false;
+            };
+            seats.iter().any(|&(x, y)| x == f || y == f)
+                && super::face_points(body, w)
+                    .iter()
+                    .all(|&p| (p - frame.origin()).dot(up.get()) > -1e-12)
+        })
+    }
+
     /// **The region door loses no refusal**: arm 1 leaves the same pairs
     /// undecided through it as without it, but for the seat, which the
-    /// door decides is a rest.
+    /// door decides is a rest, and what [`stands`] on it.
     #[test]
     fn the_region_door_leaves_the_same_pairs_undecided() {
         for (pose, at) in POSES {
             let body = block_and_post(at);
             let through = census(&body);
             let mut without = undecided(&census_through(&body, None));
-            without.retain(|pair| !rests(&through).contains(pair));
+            without
+                .retain(|&pair| !rests(&through).contains(&pair) && !stands(&body, &through, pair));
             assert_eq!(undecided(&through), without, "{pose}");
         }
     }
@@ -31793,18 +31811,20 @@ mod decided_meeting_rows {
     }
 
     /// **No refusal is lost**: the pairs arm 1 leaves undecided at each
-    /// pose are the pairs, less a seat found at rest, whose boxes meet and
-    /// which the search does not part, whether or not an earlier arm decided that they meet. Red
-    /// where a decided meeting drops its pair, or where the pairs arm 1
-    /// examines move.
+    /// pose are the pairs, less a seat found at rest and what
+    /// [`stands`] on it, whose boxes meet and which the search does not part,
+    /// whether or not an earlier arm decided that they meet. Red where a
+    /// decided meeting drops its pair, or where the pairs arm 1 examines
+    /// move.
     ///
     /// The pairs are chosen by a copy of arm 1's skips. It leaves out the
-    /// four that no pose needs: a surface shared by two curved faces, a
-    /// recorded pair, an aligned pair decided to overlap or to stand
-    /// apart, and a vertex recorded on a face.
+    /// three that no pose needs: a surface shared by two curved faces, a
+    /// recorded pair, and an aligned pair decided to overlap or to stand
+    /// apart.
     #[test]
     fn every_pair_the_search_would_leave_is_refused() {
         let pad = crate::boxes::sweep_pad(band());
+        let mut left = 0;
         for (pose, at) in POSES {
             let body = block_and_post(at);
             let reaches =
@@ -31827,6 +31847,7 @@ mod decided_meeting_rows {
                     if a.solid != b.solid
                         && !(a.line_bounded && b.line_bounded)
                         && !decided.contains(&(a.face, b.face))
+                        && !stands(&body, &findings, (a.face, b.face))
                         && boxes_meet(a.boxed, b.boxed)
                         && !super::faces_apart((&body, a.face), (&body, b.face), &[], pad, band())
                     {
@@ -31834,9 +31855,10 @@ mod decided_meeting_rows {
                     }
                 }
             }
-            assert!(!want.is_empty(), "{pose}: the premise");
+            left += want.len();
             assert_eq!(undecided(&findings), want, "{pose}");
         }
+        assert!(left > 0, "the premise");
     }
 }
 
