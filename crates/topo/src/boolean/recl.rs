@@ -1759,7 +1759,8 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
         )
         .map_err(|_| BooleanError::ClassificationInvariant {
             what: "a solid's line cone holds no face",
-        })?;
+        })?
+        .of_several(holding[slot].is_some());
         cones.push((cone, from));
     }
     // A representative on the other solid's face `oi`, inside it:

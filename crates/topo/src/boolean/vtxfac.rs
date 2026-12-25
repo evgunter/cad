@@ -736,7 +736,8 @@ pub(crate) fn cone_classes<T: Decide>(
             .map(|x| geom_core::scalar_map::MapScalar::projected(&x)),
         touched.map(|(_, normal, _)| normal.vec()),
     )
-    .map_err(|_| invariant("a vertex's partners and touched face hold no face at its point"))?;
+    .map_err(|_| invariant("a vertex's partners and touched face hold no face at its point"))?
+    .of_several(partners.len() + usize::from(touched.is_some()) > 1);
     let disc = cone.inside(0);
     let mut rows = Vec::with_capacity(bounds.len());
     for (he, dir, reach) in bounds {

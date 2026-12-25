@@ -687,8 +687,8 @@ fn probe_sector(far: [f64; 3]) -> BoolSector<f64> {
 /// instead of one row).
 struct Read {
     cone: Option<Material>,
-    /// The cone's reading by each parity reference after the first that
-    /// reads ([`Cone::by_later_references`]).
+    /// The cone's reading by each parity reference that reads, after the
+    /// first ([`Cone::by_each_reference`]).
     later: Vec<Material>,
     published: Result<Option<SideCode>, String>,
 }
@@ -731,7 +731,8 @@ fn read_edge(
         .collect();
     let at = crate::link::Dir::of_bound(probe.end, probe.end_reach).expect("an edge has an extent");
     let cone = gathered.material_tied(at, &given, band);
-    let later = gathered.by_later_references(at, &given, band);
+    let each = gathered.by_each_reference(at, &given, band);
+    let later = each.into_iter().skip(1).collect();
     let key = |n: u64| VertexKey::from(slotmap::KeyData::from_ffi((1 << 32) | n));
     let partners: Vec<Partner<f64>> = partners
         .iter()

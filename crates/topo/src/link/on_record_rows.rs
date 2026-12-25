@@ -1,7 +1,7 @@
 //! **What a reading of a gathered cone leaves on the record**
-//! ([`Cone::reads_tied`]): its answer, whichever parity reference gave it
-//! and however many were passed over, and an escalation where only an
-//! enclosure kept every reference from reading.
+//! ([`Cone::reads_tied`]): of a cone at one vertex, its answer, whichever
+//! parity reference gave it; of a cone of several, each step; and an
+//! escalation where no reference reads.
 
 #![allow(clippy::expect_used, clippy::panic)]
 
@@ -83,7 +83,8 @@ fn said(log: &Recorded) -> Said {
 /// it does.** A corner whose vertex moves along `x`: over the box the
 /// crossing of an arc is placed nowhere on it, where the member's is placed,
 /// so the leaf reads more arcs than the member. Each leaves the one answer.
-/// Red where an arc's clearance, a side or a wedge stays on the record.
+/// Red where an arc's clearance, a side or a wedge stays on the record. A
+/// cone of several vertices leaves each of those, so that such a leaf parts.
 #[test]
 fn a_direction_is_recorded_once_whichever_reference_answers() {
     fn read<T: Decide>(
@@ -98,6 +99,12 @@ fn a_direction_is_recorded_once_whichever_reference_answers() {
         let arcs = steps.verdicts.iter().filter(|v| arc(v.predicate)).count();
         let (got, log) = logged(|| cone.material_tied(at, &[], band()));
         assert!(log.escalations.is_empty(), "{:?}", log.escalations);
+        let several = cone.of_several(true);
+        let (same, kept) = logged(|| several.material_tied(at, &[], band()));
+        assert_eq!(
+            (same.ok(), said(&kept)),
+            (got.as_ref().ok().copied(), said(&steps))
+        );
         (got.ok(), arcs, said(&log))
     }
     let outside = (
@@ -213,16 +220,16 @@ fn a_box_of_a_cone_whose_references_disagree_turns_the_recorded_sign() {
         let first = [point([1.0, 0.0, 0.0]), leaning, point([0.0, 0.0, 1.0])];
         let over_it = [[0.75, 0.25, 0.25], [0.25, 1.5, 0.5], [-1.0, 0.5, 1.0]].map(point);
         let (cone, at) = corners(Point3::origin(), &[first, over_it], point([0.5, -1.0, 0.5]));
-        let later = cone.by_later_references(at, &[], band());
+        let each = cone.by_each_reference(at, &[], band());
         let (side, log) = logged(|| cone.side_tied(at, &[], band()));
-        (later, side.ok(), log)
+        (each, side.ok(), log)
     }
     let record = |sign| vec![(LinkRead::Material.erased(), sign)];
     for t in [-0.2, 0.0, 0.2] {
-        let (later, side, log) = read(t);
+        let (each, side, log) = read(t);
         assert!(
-            later.contains(&Material::In) && later.contains(&Material::Out),
-            "the premise: {later:?}"
+            each.contains(&Material::In) && each.contains(&Material::Out),
+            "the premise: {each:?}"
         );
         assert_eq!(
             (side, said(&log)),
@@ -270,18 +277,47 @@ fn corners_that_share_less_than_the_band_read_one_class_by_every_reference() {
         directions.iter().all(|&at| {
             let (side, _) = read(0.0_f64, depth, at);
             let (cone, at) = posed(0.0_f64, depth, at);
-            let later = cone.by_later_references(at, &[], band());
-            later.iter().all(|m| Some(m.side()) == side)
+            let each = cone.by_each_reference(at, &[], band());
+            each.iter().all(|m| Some(m.side()) == side)
         })
     };
+    let mut answered = 0;
     for depth in [-3.0, 0.95, 3.0] {
         assert!(agree(depth), "{depth} ε");
         let at = [1.0, 1.0, 1.0];
         let (member, _) = read(0.0_f64, depth, at);
         assert_eq!(member, Some(Sign::Negative), "{depth} ε: inside the first");
         let (side, log) = over("on_record_shares", 0.02, |t| read(t, depth, at));
-        let splits = !log.escalations.is_empty();
-        assert!(side == member || splits, "{depth} ε: {side:?}");
+        let certain = log.escalations.is_empty();
+        assert!(side == member || !certain, "{depth} ε: {side:?}");
+        answered += usize::from(side == member && certain);
     }
+    assert!(answered > 0, "no box answered");
     assert!(!agree(9.0), "the control: past the band they disagree");
+}
+
+/// **A reference in band stays beside the answer of the one after it.** The
+/// arc from the first reference to the direction passes a bound of the
+/// material by a share of the band, and the second's passes it clear. The
+/// record holds the answer and the one escalation, so a box that read so
+/// would split. Red where the question drops what it passed over.
+#[test]
+fn a_reference_in_band_is_left_beside_the_answer() {
+    let far = [[1.0, 0.0, 0.0], [0.0, 2.0, 0.0], [0.0, 0.0, 3.0]];
+    // The first sector's centroid, and a point of the band beside the ray x̂,
+    // the middle of the arc.
+    let first = [0.0, 2.0, 3.0].map(|x: f64| x / 13.0_f64.sqrt());
+    let beside = [1.0, 4.0 * band().zero(), 0.0];
+    let at = [0, 1, 2].map(|i| 2.0 * beside[i] - first[i]);
+    let (cone, at) = corner::<f64>(Point3::origin(), far.map(point), point(at));
+    let (side, log) = logged(|| cone.side_tied(at, &[], band()));
+    assert_eq!(side.ok(), Some(Sign::Positive));
+    assert_eq!(
+        said(&log),
+        vec![(LinkRead::Material.erased(), Sign::Positive)]
+    );
+    let [left] = &log.escalations[..] else {
+        panic!("one escalation: {:?}", log.escalations);
+    };
+    assert_eq!(left.predicate(), LinkRead::Wedge.erased());
 }

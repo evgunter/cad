@@ -73,7 +73,7 @@ fn a_long_probe_reads_two_tied_sheets_as_one() {
                     Material::Out
                 };
                 let at = super::point_ray(Point3::origin(), Point3::origin() + q * reach);
-                let got = cone(corners, read % 6).reads_tied(
+                let got = cone(corners, read % 6).material_tied(
                     at,
                     &[],
                     Band::linear(Tol::witness()).expect("the witness band"),
