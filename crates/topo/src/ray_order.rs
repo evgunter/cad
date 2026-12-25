@@ -325,7 +325,7 @@ impl Pairs<3> {
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
-mod tests {
+mod ray_order_rows {
     use core::f64::consts::{PI, TAU};
 
     use super::{Leave, NonzeroSign, Pairs};
