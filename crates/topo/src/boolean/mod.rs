@@ -105,6 +105,7 @@ pub use reduce::{
 };
 pub use section_cert::SectionCertRead;
 pub use sectors::{DeclaredSectorRead, SectorPairRead, SectorUnaskedRead};
+pub use shell_witness::ShellWitnessRead;
 pub use spline_known::SplineKnownRead;
 pub use stretch_reading::StretchReadingRead;
 pub use trace::TraceRead;
@@ -493,6 +494,10 @@ const QUESTIONS: &[(geom_core::Predicate, &str)] = &[
         "at which end of an edge a curve comes back to a point of it",
     ),
     (
+        shell_witness::ShellWitnessRead::Side.erased(),
+        "which side of one solid's boundary part of the other lies on",
+    ),
+    (
         geom_core::k_stats::DoorRead::Unanswered.erased(),
         "whether a question had an answer at all",
     ),
@@ -786,7 +791,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
         use geom_brep::MeetRead as R;
         return Some(match read {
-            R::Same | R::Stretch => "how two edges' carriers meet",
+            R::Same | R::Stretch | R::Meets => "how two edges' carriers meet",
             R::Ringed
             | R::PairGap
             | R::EndOff
@@ -796,6 +801,15 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::Order => {
                 return None;
             }
+            // What an answer says of two conics' meetings, which refuses
+            // nothing.
+            R::Alike
+            | R::Whole
+            | R::OnFirst
+            | R::OnSecond
+            | R::Crosses
+            | R::FirstFlank
+            | R::SecondFlank => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
