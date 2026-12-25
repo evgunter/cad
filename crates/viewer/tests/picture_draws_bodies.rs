@@ -573,6 +573,11 @@ fn a_split_of_each_member_is_drawn_and_picked_half_by_half() {
             );
             let table = eval.table_at(at).expect("its names");
             assert!(table.lookup(&met.name).is_some(), "{what}: its own names");
+            let stands = viewer::nodes::pick_resolution(doc, eval, met.node, met.body, &met.name);
+            assert!(
+                matches!(stands, pncad::select::Resolution::Resolved(_)),
+                "{what}: the panel resolves the pick: {stands:?}"
+            );
         }
     }
 
