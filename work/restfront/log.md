@@ -796,3 +796,18 @@ a square with one spline edge the arm still adds a third to a half to tier 3
 (5000 spans: 1.32 s to 1.76 s; 50 spans: 11 to 18 ms), single runs. A
 crossing at an inflection is left undecided in 376 of 840 sheets, and
 refuses; the kiss row names it.
+
+## 2026-12-25, 02:20Z: seven slow rows red on 10556 are compared with main
+
+The hosted slow run on 1dd2954217d (geom-brep, topo, sweep, step-import,
+default ε) ended at 2341 of 2348. None of the seven refusals names the loop
+crossing check, and all seven are run again on the branch merged with main
+and on main itself (de43b1b8c9b) before anything is said of them. The tour on
+the merged tree is 103 of 104; the one red, the impeller's digest, is main's
+(`the-impellers-product-digest-moved-with-a-germ-merge-on-2026-12-02`).
+
+SCALAR's notes (PR 10817) on two of our rows are taken in: the strip form is gone, and
+check 6's side reading ends as `NoOneRegion` where a spline face's loops wind
+round its clear points in two ways. That is evidence for
+`no-check-reads-whether-a-spline-faces-loop-crosses-itself`, and closes
+nothing.

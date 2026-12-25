@@ -58,3 +58,4 @@ One defect with `a-curved-faces-loop-that-crosses-itself-passes-tier-3`,
 which holds this row's evidence and what is owed. It is P2 there: no door
 that a user reaches is known to build such a loop, and STEP import refused
 the pose that SECTARMS sent through it.
+What check 6 reads of such a loop (SCALAR, PR 10817) is on that row too.
