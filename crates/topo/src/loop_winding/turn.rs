@@ -107,7 +107,9 @@ geom_core::decisions! {
         Nearer,
         /// Whether a coarser enclosure of the area settles it.
         EnclosureRefine,
-        /// Which of two places comes first along an edge of a slit.
+        /// Whether a run beside an edge of a slit is longer than the band.
+        RunLength,
+        /// Whether a run beside an edge of a slit goes the edge's way.
         Along,
     }
 }

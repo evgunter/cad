@@ -625,52 +625,137 @@ pub(super) fn run_ends<T: geom::StoresFoot>(
     ends
 }
 
-/// **Whether the whole of `edge` runs along the edges `others`**: whether
-/// no stretch of it stands off all of them. The places where a run along
-/// one of `others` starts or stops on it ([`run_ends`]), and its own two
-/// ends, cut it into stretches, and an edge that lies along part of a
-/// stretch lies along all of it. So some edge of `others` is asked for at
-/// the middle of each. That an edge leans no farther off than a movement
-/// is the ends' to say: one that stands in band there does not read. A
-/// reading that escalates or refuses is a stretch not known to be covered,
-/// and `false`.
+/// A span as a body holds it: its two ends as stored ([`joined`]).
+type HeldSpan<'r, T> = (Span<'r, T>, Option<[StoredEnd<T>; 2]>);
+
+/// **Whether the whole of `edge` runs along the edges `others`**
+/// ([`runs_cover`]), each of which overlaps it. An edge that does not read
+/// is covered by nothing, and covers nothing.
 pub(crate) fn runs_along_whole<T: geom::StoresFoot>(
     body: &Body<T>,
     edge: EdgeKey,
     others: &[EdgeKey],
     band: Band,
 ) -> bool {
-    use crate::LoopTurnRead;
-    use geom_core::k_stats::{Pick, steer};
     let read = |e| read(body, e, band, &mut Vec::new());
-    let Some(own) = read(edge) else {
+    let runs: Option<Vec<Read<T>>> = others.iter().map(|&o| read(o)).collect();
+    let (Some(own), Some(runs)) = (read(edge), runs) else {
         return false;
     };
-    let along: Option<Vec<Read<T>>> = others.iter().map(|&o| read(o)).collect();
-    let runs = others.iter().flat_map(|&o| run_ends(body, edge, o, band));
-    let runs: Result<Vec<T>, _> = runs.map(|end| end.map(|(_, (t, _))| t)).collect();
-    let (Some(along), Ok(mut places)) = (along, runs) else {
-        return false;
+    let runs: Vec<_> = runs.iter().map(|r| (span(body, r), r.ends)).collect();
+    runs_cover((span(body, &own), own.ends), &runs, band)
+}
+
+/// **Whether no stretch of `own` stands off all of `runs`**, each a span
+/// that runs along it.
+///
+/// A place on `own` is *carried* where some run goes on from it, along
+/// `own`: it lies inside that run, or at the end that the run leaves from.
+/// `own` is covered where its start is carried, and every place inside it
+/// where a run stops is carried by another run. For then the stretch that
+/// is covered from the start ends nowhere short of `own`'s stop: it would
+/// end where a run stops, and another goes on from there. Going on is past
+/// the band, since a run that stops within the band of a place has its own
+/// stop there: two runs that stop at one place do not carry each other. A
+/// run not decided longer than the band would read its stop as the end it
+/// leaves from, so it is left out: it covers nothing. Each going on is then
+/// longer than the band's zero, and no two runs carry each other round one
+/// place.
+///
+/// **No order is read.** Each run is asked against each other, so a box over
+/// places that stand in one order at one member and in another at the next
+/// says what holds at both.
+///
+/// That `own` leans no farther off a run than a movement is the ends' to
+/// say: every end of either that the band leaves undecided on the other,
+/// and a run whose way is not told, is no cover. Those readings are on the
+/// record, an undecided one among them, since a caller that is told "not
+/// covered" refuses, and a split of the box may answer.
+/// The cost: a place that one run leaves undecided and another carries
+/// leaves the first's escalation beside an answer that does not rest on it.
+fn runs_cover<T: geom::StoresFoot>(
+    own: HeldSpan<'_, T>,
+    runs: &[HeldSpan<'_, T>],
+    band: Band,
+) -> bool {
+    use crate::LoopTurnRead;
+    let contact = |s: &Span<'_, T>, p: Point3<T>| {
+        let (t0, t1) = s.params();
+        s.contact(p, geom::mid_param(t0, t1), band)
     };
-    places.extend([own.span.0, own.span.1]);
-    let speed = geom::carrier_speed::speed_inf_between(&own.curve, own.span.0, own.span.1);
-    let after = |&a: &T, &b: &T| {
-        let past = Margin::metered(a - b, speed);
-        Ok::<_, core::convert::Infallible>(
-            steer(LoopTurnRead::Along, past, "F65") == Pick::Positive,
-        )
+    // Whether `run` leaves its end `end` along `own`, whose parameter there
+    // is `t`; else it stops there.
+    let leaves = |run: &Span<'_, T>, end: SpanEnd, t: T| -> Option<bool> {
+        let (t0, t1) = run.params();
+        let at = if end == SpanEnd::Start { t0 } else { t1 };
+        let along = own.0.carrier().deriv(t).dot(run.carrier().deriv(at));
+        let forward = match geom_core::k_stats::prove(LoopTurnRead::Along, Margin::sign_of(along)) {
+            Ok(Sign::Positive) => true,
+            Ok(Sign::Negative) => false,
+            Ok(Sign::Zero) | Err(_) => return None,
+        };
+        Some(forward == (end == SpanEnd::Start))
     };
-    let Ok(()) = geom_brep::order::insertion_sort_by(&mut places, after);
-    let covered = |t: T| {
-        along.iter().any(|r| {
-            let (_, on) = joined((span(body, &own), own.ends), (span(body, r), r.ends), band);
-            let near = geom::mid_param(r.span.0, r.span.1);
-            matches!(on.contact(own.curve.eval(t), near, band), Ok(Some(_)))
+    let carries = |run: &Span<'_, T>, hit: Hit<T>, t: T| match hit {
+        Hit::On { .. } => Some(true),
+        Hit::End(end) => leaves(run, end, t),
+    };
+    let runs: Vec<HeldSpan<'_, T>> = (runs.iter().copied())
+        .filter(|(run, _)| {
+            let (t0, t1) = run.params();
+            let slowest = geom::carrier_speed::speed_inf_between(run.carrier(), t0, t1);
+            let length = Margin::metered(t1 - t0, slowest);
+            matches!(
+                geom_core::k_stats::decide(LoopTurnRead::RunLength, length, band),
+                Ok(Sign::Positive)
+            )
         })
-    };
-    places
-        .windows(2)
-        .all(|w| covered(geom::mid_param(w[0], w[1])))
+        .collect();
+    // Where a run stops inside `own`: the run, the end it stops at, and
+    // `own`'s parameter there.
+    let mut stops: Vec<(usize, SpanEnd, T)> = Vec::new();
+    let mut started = false;
+    for (k, &run) in runs.iter().enumerate() {
+        let (own, run) = joined(own, run, band);
+        // An endless span has no ends: any place on it is a start.
+        let (t0, _) = own.params();
+        let whole = (own.ends().next().is_none()).then(|| (t0, own.carrier().eval(t0)));
+        for (nth, (t, p)) in own.ends().chain(whole).enumerate() {
+            let starts = nth == 0;
+            let Ok(hit) = contact(&run, p) else {
+                return false;
+            };
+            if let (true, Some(hit)) = (starts, hit) {
+                let Some(on) = carries(&run, hit, t) else {
+                    return false;
+                };
+                started |= on;
+            }
+        }
+        for (end, (_, p)) in [SpanEnd::Start, SpanEnd::Stop].into_iter().zip(run.ends()) {
+            match contact(&own, p) {
+                Ok(Some(Hit::On { t, .. })) => match leaves(&run, end, t) {
+                    Some(true) => {}
+                    Some(false) => stops.push((k, end, t)),
+                    None => return false,
+                },
+                Ok(Some(Hit::End(_)) | None) => {}
+                Err(_) => return false,
+            }
+        }
+    }
+    started
+        && stops.iter().all(|&(k, end, t)| {
+            (runs.iter().enumerate())
+                .filter(|&(o, _)| o != k)
+                .any(|(_, &other)| {
+                    let (run, other) = joined(runs[k], other, band);
+                    let stop = (run.ends()).nth(usize::from(end == SpanEnd::Stop));
+                    stop.is_some_and(|(_, p)| {
+                        matches!(contact(&other, p), Ok(Some(hit)) if carries(&other, hit, t) == Some(true))
+                    })
+                })
+        })
 }
 
 /// **Whether a meeting [`interiors_meeting`] read is an overlap along one
@@ -961,6 +1046,141 @@ fn meetings_of<T: geom::StoresFoot>(
     refuse_meeting(ra.edge, why, errors);
     refuse_meeting(rb.edge, why, errors);
     None
+}
+
+/// **What runs cover, over a box and at its members** ([`runs_cover`]).
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod cover_rows {
+    use geom::{Circle, Curve3, Frame, Line};
+    use geom_brep::curve_pair::Span;
+    use geom_core::{Band, Interval, Point3, Size, Tol, UnitVec3, Vec3};
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+
+    /// Whether the runs over `runs` cover the one over `own`, all on
+    /// `carrier`, a run given from its far end back running the other way.
+    fn covers<T: geom::StoresFoot>(
+        carrier: &Curve3<T>,
+        own: (T, T),
+        runs: &[((T, T), bool)],
+    ) -> bool {
+        let back = carrier.reversed();
+        let spans: Vec<_> = (runs.iter())
+            .map(|&((a, b), reversed)| {
+                let zero = T::zero();
+                let span = if reversed {
+                    Span::new(&back, (zero - b, zero - a))
+                } else {
+                    Span::new(carrier, (a, b))
+                };
+                (span, None)
+            })
+            .collect();
+        super::runs_cover((Span::new(carrier, own), None), &spans, band())
+    }
+
+    fn line<T: geom_core::Real>() -> Curve3<T> {
+        Curve3::Line(Line {
+            origin: Point3::origin(),
+            dir: UnitVec3::exact_x(),
+        })
+    }
+
+    /// Every order of three.
+    const ORDERS: [[usize; 3]; 6] = [
+        [0, 1, 2],
+        [0, 2, 1],
+        [1, 0, 2],
+        [1, 2, 0],
+        [2, 0, 1],
+        [2, 1, 0],
+    ];
+
+    /// An edge ten long, a run over `[0, x]`, one over `[z, 10]` and one over
+    /// `[4.4, 6.6]`, in every order and either way: a member covers it where
+    /// the three join up. A box over members that do and members that leave
+    /// a gap does not, though the middles of its stretches, a metre wide,
+    /// all read on a run. Red where the stops are put in an order.
+    #[test]
+    fn a_box_over_a_member_with_a_gap_is_not_covered() {
+        fn ask<T: geom::StoresFoot>(x: T, z: T) -> bool {
+            let at = T::from_f64;
+            let runs = [(at(0.0), x), (z, at(10.0)), (at(4.4), at(6.6))];
+            let asked: Vec<bool> = (ORDERS.iter())
+                .flat_map(|order| {
+                    [false, true].map(|back| {
+                        let runs = order.map(|k| (runs[k], back != (k == 1)));
+                        covers(&line(), (at(0.0), at(10.0)), &runs)
+                    })
+                })
+                .collect();
+            assert!(asked.iter().all(|&a| a == asked[0]), "{asked:?}");
+            asked[0]
+        }
+        for (x, z, want) in [
+            (4.0, 5.2, false),
+            (4.2, 5.0, false),
+            (5.0, 5.25, true),
+            (6.0, 5.5, true),
+        ] {
+            assert_eq!(ask(x, z), want, "the member {x}, {z}");
+        }
+        let over = Interval::from_bounds;
+        assert!(!ask(over(4.0, 6.0), over(5.0, 5.5)), "the box of all four");
+        assert!(ask(over(4.9, 5.1), over(5.2, 5.4)), "a box with no gap");
+    }
+
+    /// Two runs that touch at one place cover an edge past it; two that stop
+    /// at one place, with nothing going on from it, do not. Red where a run
+    /// that stops at a place is taken to go on from it.
+    #[test]
+    fn two_runs_that_stop_at_one_place_do_not_carry_each_other() {
+        let own = (0.0, 10.0);
+        for back in [false, true] {
+            let run = |a: f64, b: f64| ((a, b), back);
+            let on = |runs: &[((f64, f64), bool)]| covers(&line(), own, runs);
+            assert!(on(&[run(0.0, 5.0), run(5.0, 10.0)]), "they touch");
+            assert!(!on(&[run(0.0, 5.0), run(2.0, 5.0)]), "both stop");
+            assert!(!on(&[run(0.0, 5.0), run(5.5, 10.0)]), "a gap");
+            assert!(!on(&[run(3.0, 10.0)]), "no run at the start");
+            assert!(on(&[run(-1.0, 11.0)]), "one past both ends");
+        }
+    }
+
+    /// Runs shorter than the band at the place where another stops cover
+    /// nothing past it, however many. Red where they are not left out: each
+    /// reads the others' stops as the end that it leaves from.
+    #[test]
+    fn runs_shorter_than_the_band_carry_nothing() {
+        let eps = Tol::witness().eps();
+        let on = |runs: &[(f64, f64)]| {
+            let runs: Vec<_> = runs.iter().map(|&run| (run, false)).collect();
+            covers(&line(), (0.0, 10.0), &runs)
+        };
+        let (long, before, after) = ((0.0, 5.0), (5.0 - 0.4 * eps, 5.0), (5.0, 5.0 + 0.4 * eps));
+        assert!(!on(&[long, after]));
+        assert!(!on(&[long, before, after]));
+        assert!(!on(&[before, after]));
+        assert!(
+            on(&[long, before, after, (5.0, 10.0)]),
+            "beside one that goes on"
+        );
+    }
+
+    /// On a whole turn, a run across the place where the parameters start again goes on from a stop of a
+    /// greater parameter. Red where "goes on past" compares the parameters.
+    #[test]
+    fn a_run_across_a_circles_seam_carries_one_that_stops_before_it() {
+        let frame = Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        let circle = Curve3::Circle(Circle::new(frame, Size::one()));
+        let whole = (0.0, core::f64::consts::TAU);
+        let on = |runs: &[((f64, f64), bool)]| covers(&circle, whole, runs);
+        assert!(on(&[((1.0, 5.0), false), ((4.0, 8.0), false)]));
+        assert!(!on(&[((1.0, 5.0), false), ((5.5, 8.0), false)]));
+    }
 }
 
 #[cfg(test)]
