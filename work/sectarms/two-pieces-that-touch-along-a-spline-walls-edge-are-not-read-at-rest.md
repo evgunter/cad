@@ -32,7 +32,7 @@ solids above. So the target is that answer.
 
 It refuses at eps 1e-6, 1e-9 and 1e-12, for the square loft of three stations
 and for that of five (1, 1.4, 1, 1.4, 1). Why the answer changed with that
-merge was not traced.
+merge: not traced.
 
 A level cut at a station is another pose and splits: z = 1 and 2, square and
 round, degrees 1 and 2, three to five stations, at the three eps.

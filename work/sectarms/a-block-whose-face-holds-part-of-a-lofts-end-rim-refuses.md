@@ -11,8 +11,8 @@ cost: M
 A normal pair on round numbers. The loft has square sections of half-width
 1, 1.4, 1 at z = 0, 1, 2, degree 2 (volume 12.949333). The block bites into
 the side x > 0 and rises past the loft's top, z in [0.9, 3], x up to 3. The
-loft's top rim runs along x = 1. Measured at eps 1e-9 on the head of PR 10752;
-not run at the other tolerances, nor on main itself.
+loft's top rim runs along x = 1. The same answers on main (`98505a87c`) at eps 1e-6,
+1e-9 and 1e-12.
 
 | Block | Union, loft less block | Block less loft | Common part |
 | --- | --- | --- | --- |
@@ -31,11 +31,33 @@ both rims, only the common part refuses. Every volume that builds is within
 `RowInterval`, and `Certify { ResidualExceeded { MapResidual, sample 0 } }`.
 The finish check caught it, so nothing wrong was handed out.
 
-**Where it refuses.** `EdgeInFaceGap::SplineFace` comes from the last arm of
+## Two causes
+
+**`ResultInvalid`** is
+[a described edge's stale rows on a spline face](../topo/a-description-keeps-a-described-edges-stale-rows-on-a-spline-face.md).
+The join describes the kept piece of the rim again as a new chord
+(`describe_edges`, `IntersectionDraft::of`), which moves its interval, here
+from (1.0, 1.9) to (0, 0.9). The wall's row keeps the old interval, since
+`Body::description_remints` leaves a face on a spline chart alone. It refuses
+where the kept piece does not start at the rim's first vertex, since only then
+does the interval move.
+
+**`EdgeInFace { SplineFace }`** comes from the last arm of
 `crates/topo/src/boolean/slit.rs` (`conic_or_line_on`): a line that does not
 cross the chart at isolated points is unread on a spline face, and a piece of
-the rim lies along the wall's edge. `parting/the-parting-reads-no-edge-lying-in-a-torus-or-spline-face`
+the rim lies along the wall's edge.
+[The parting's row](../parting/the-parting-reads-no-edge-lying-in-a-torus-or-spline-face.md)
 (closed) left that refusal until a point on a chart could be decided. The rim
 is a side row of the wall's chart, so its place there is known in advance and
-owes no such reading. Not traced: what mints the half-edge that the common
-part's check refuses, and whether the two have one cause.
+owes no such reading. It refuses where both ends of the piece are inside the
+rim, and builds where one is a corner of it.
+
+## Other poses
+
+- A piece in the rim's middle, the bottom rim, and a wall of five stations
+  refuse the union, the difference and the common part.
+- A rod, a half disc and a disc on a round loft's rim, and a block across a
+  round loft, build.
+
+Not run: a block with a cylinder for its side, and an end exactly at a knot of
+the wall.
