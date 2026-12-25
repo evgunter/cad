@@ -27,7 +27,7 @@ use super::meet_rows::{ZERO, band, circle, ellipse, line};
 use super::pose::{
     EdgePairPose, Pose, apart_bounds, apart_charge, end_candidates, pose, spans_apart,
 };
-use super::{MeetFault, Meetings, Span, meet};
+use super::{MeetFault, Meetings, Span, meet, meet_by_route};
 
 const UP: [f64; 3] = [0.0, 0.0, 1.0];
 
@@ -358,7 +358,7 @@ fn the_stage_leaves_its_answer_on_the_log_and_nothing_else() {
     let near = circle([IN_GAP, 0.0, 0.0], UP, 1.0);
     for (other, one_curve, apart) in [(&unit, 1, 0), (&near, 0, 1)] {
         let bracket = Bracket::open();
-        meet(
+        meet_by_route(
             &Span::new(&unit, (0.0, 1.0)),
             &Span::new(other, (3.0, 4.0)),
             band(),

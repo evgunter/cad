@@ -696,3 +696,49 @@ fn abutting_spans_of_a_bent_rail_meet_once_over_a_box() {
         assert_eq!(over_a_box(0.5, half, met), Ok(1), "±{half:e}");
     }
 }
+
+/// Whole answers with every held polish wild against the same with none.
+#[test]
+#[ignore = "probe"]
+fn zz_wild() {
+    use std::collections::BTreeMap;
+    let n: usize = std::env::var("WILD_N").unwrap().parse().unwrap();
+    let mut rng = fuzz::pinned("curve_pair::answered_rows::wild", 7);
+    let mut c: BTreeMap<(String, &str), usize> = BTreeMap::new();
+    let mut shown = 0;
+    let mut poses: Vec<(String, [Drawn; 2])> = Vec::new();
+    for k in 0..n { for family in FAMILIES { poses.push((format!("{family:?}"), draw(&mut rng, family))); } let _ = k; }
+    for slope in [1e-1, 1e-2, 1e-3] { for off in [0.05, 0.5, 0.9] { let root = off * ZERO / slope;
+        for stop in [0.5, 0.6, 0.7] { poses.push(("witness".into(), [along_x(-0.3, stop), straight(slope, root, [-0.2, 0.02, 0.31])])); }
+        for from in [0.0, 0.5 * root, 1.05 * root] { poses.push(("end".into(), [along_x(from, 0.25), straight(slope, root, [-0.2, 0.02, 0.31])])); }
+    } }
+    for (at_pose, (name, pair)) in poses.iter().enumerate() {
+        let [a, b] = [&pair[0], &pair[1]].map(|d| Span::new(&d.0, d.1));
+        for (p, q, turned) in [(&a, &b, false), (&b, &a, true)] {
+            let said = |r: Result<super::Meetings<f64>, super::MeetRefusal<f64>>| r.ok().map(|m| m.points.iter().map(|m| (at((p, q), m), matches!(m.kind, MeetingKind::Crossing), m.point)).collect::<Vec<_>>());
+            let off = said(meet(p, q, band()));
+            for w in 1..=8u64 {
+                let seed = ((at_pose as u64) * 16 + w).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+                let on = said(super::polish::wild::during(seed, || meet(p, q, band())));
+                let judged = |v: &Vec<((f64, f64), bool, Point3<f64>)>| {
+                    let l: Vec<_> = v.iter().map(|&((s, t), x, _)| if turned { (t, s, x) } else { (s, t, x) }).collect();
+                    wrong(pair, &l)
+                };
+                let what = match (&off, &on) {
+                    (None, None) => "both refuse",
+                    (Some(_), None) => "refuses wild",
+                    (None, Some(v)) => if judged(v).is_some() { "WRONG, refused plain" } else { "answers wild alone, right" },
+                    (Some(u), Some(v)) => {
+                        let near = |m: &((f64, f64), bool, Point3<f64>)| v.iter().any(|n| (n.2 - m.2).norm() <= ZERO);
+                        if u.len() == v.len() && u.iter().all(near) { "same" }
+                        else if judged(v).is_some() { "WRONG, differs" }
+                        else if u.len() == v.len() { "another place, right" } else { "another count, right" }
+                    }
+                };
+                if !["both refuse", "refuses wild", "same"].contains(&what) && shown < 25 { shown += 1; println!("WILD {name} {at_pose} {turned} {w} {what}: {off:?} -> {on:?} {:?}", on.as_ref().and_then(judged)); }
+                *c.entry((name.clone(), what)).or_default() += 1;
+            }
+        }
+    }
+    for (k, v) in c { println!("WILDSUM {k:?} {v}"); }
+}

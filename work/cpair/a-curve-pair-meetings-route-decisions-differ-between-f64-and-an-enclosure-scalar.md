@@ -2,8 +2,9 @@
 id: a-curve-pair-meetings-route-decisions-differ-between-f64-and-an-enclosure-scalar
 kind: issue
 title: "A curve-pair meeting's route decisions differ between f64 and an enclosure scalar, so a logged caller of meet can part the two lanes' vectors"
-status: open
+status: closed
 opened: 2026-12-08
+closed: 2026-12-25
 priority: P2
 cost: M
 ---
@@ -74,3 +75,19 @@ is the same class from the build-record side.
   `meet` outside the census hands the subdivision driver escalations it
   cannot act on: refining the box does not change an answer that
   already decided.
+
+## Closed (2026-12-25)
+
+- **The route is off the log for every caller**: `meet` records its answer
+  (`curve_pair::MeetAnswer`) and none of its readings
+  (`attempts/meet-records-its-answer`), so no caller's vector holds a
+  decision of the route.
+- **"An `Ok` rests on no escalation it raised" is not so, and is not the
+  contract**: some answers rest on one, and `meet` leaves every escalation on
+  the log beside them. topo's door, which drops them, is
+  `work/attempts/topos-door-to-a-meeting-drops-an-escalation-that-the-answer-rests-on.md`.
+- **An escalation left beside a clear** (`Span::clear_by`, which keeps its
+  whole record where the ball clears) stands still, and costs a split and no
+  answer. It is held by
+  `work/attempts/the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door.md`,
+  which lists it.

@@ -12,9 +12,9 @@ use geom_core::k_stats::Bracket;
 use geom_core::{Point3, Sign};
 
 use super::meet_rows::{band, circle, ellipse, line, over_an_arcs_far_side};
-use super::{MeetFault, Meetings, Span, meet};
+use super::{MeetFault, Meetings, Span, meet, meet_by_route};
 
-/// `meet(a, b, band)` and the signs its tilt read: over the nearer span as
+/// `meet_by_route(a, b, band)` and the signs its tilt read: over the nearer span as
 /// the level question answers it (`EdgePairPose::RunsLevel`, a yes the
 /// tilt's Zero), then the crossing's own.
 fn meet_and_tilts<'a>(
@@ -24,7 +24,7 @@ fn meet_and_tilts<'a>(
 ) -> (Result<Meetings<f64>, super::MeetRefusal<f64>>, Vec<Sign>) {
     let [level, tilt] = [EdgePairPose::RunsLevel, EdgePairPose::Tilt].map(EdgePairPose::erased);
     let bracket = Bracket::open();
-    let got = meet(a, b, band);
+    let got = meet_by_route(a, b, band);
     let tilts = bracket
         .finish()
         .verdicts

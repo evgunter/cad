@@ -10,9 +10,10 @@
 //! the place as it is**: a pair whose point lies in the ring of a meeting
 //! already found is taken for that meeting, and neither its gap nor its
 //! window is read (`Found::read_with`). A polish that ran from another
-//! meeting into that ring would lose the other, and what stops it is how
-//! far a step may move the pair (`walk`'s `step_taken`), not a reading
-//! (`work/shell/a-polished-pair-in-a-found-meetings-ring-is-dropped-unread.md`).
+//! meeting into that ring would lose the other, so the walk reads first
+//! whether the pair can stand for another than its pieces' (`walk`'s
+//! `strayed`). The pose's pair needs no such reading: its basin is proved, or
+//! the pose refuses.
 //!
 //! **It runs on the value channel** (`T: Decide<Value = T>`), so no pair
 //! leaves it with a tangent that is not true: its callers read it through
@@ -291,6 +292,13 @@ impl<T: Decide> Along<T> {
         Ok((sign == Sign::Positive).then(|| self.slack * two.sqrt() * self.g / left))
     }
 
+    /// [`Self::beside`] as a length: `+∞` where it bounds none, or where that
+    /// is not decided.
+    pub(super) fn strays(&self, gap: T, curvature: T, span: T) -> T {
+        let near = self.beside(gap, curvature, span).ok().flatten();
+        near.unwrap_or_else(|| T::from_f64(f64::INFINITY))
+    }
+
     /// **The two-sided reading** at `p` with tangent `da` and `q` with
     /// `db`: `g = sin φ` between the tangents, `n̂ = da×db/|da×db|`, the
     /// slack `σ_w = |w − n̂(n̂·w)|` and the height `|w·n̂|`.
@@ -384,6 +392,7 @@ pub(super) fn bound<N: geom_core::Names, T: Decide>(
             .map_or_else(|| T::from_f64(f64::NEG_INFINITY), |h| h - bend),
         reach,
         bend,
+        strays: T::from_f64(f64::INFINITY),
         spans: super::pose::WindowSpans::MayPass,
     })
 }
@@ -420,6 +429,7 @@ pub(super) fn undecided<T: Decide>() -> WindowBound<T> {
         floor: T::from_f64(f64::NEG_INFINITY),
         reach: T::from_f64(f64::INFINITY),
         bend: T::from_f64(f64::INFINITY),
+        strays: T::from_f64(f64::INFINITY),
         spans: super::pose::WindowSpans::MayPass,
     }
 }

@@ -14,7 +14,7 @@ test_utils::gated_to![
 use core::f64::consts::{FRAC_PI_2, PI, TAU};
 
 use geom::{Circle, Curve3, Ellipse, Frame, StoresFoot};
-use geom_core::k_stats::Bracket;
+use geom_core::k_stats::{Bracket, Recorded};
 use geom_core::sym::with_session_rules;
 use geom_core::{
     Band, Interval, MarginDiag, ParamSymbol, Point3, Real, Sign, Size, Sym, SymBudget, SymRules,
@@ -25,7 +25,7 @@ use test_utils::fuzz::{self, Rng};
 use super::pose::EdgePairPose;
 use super::{
     Candidate, Found, Hit, MeetRefusal, Meeting, Meetings, Ring, Span, WindowBound, WindowSpans,
-    meet, posed, ring,
+    meet, meet_by_route, posed, ring,
 };
 
 type Boxed = Sym<Interval>;
@@ -259,7 +259,7 @@ fn a_shallow_crossing_is_solved_for() {
             [0.0, (1.0 - nu * nu).sqrt(), nu],
         );
         let bracket = Bracket::open();
-        let met = meet(
+        let met = meet_by_route(
             &Span::new(&c, (0.0, FRAC_PI_2)),
             &Span::new(&l, (0.0, 1.0)),
             band(),
@@ -486,6 +486,7 @@ fn a_candidate_in_an_open_ring_is_held_or_off() {
                     floor: k(f64::NEG_INFINITY),
                     reach: k(f64::INFINITY),
                     bend: k(f64::INFINITY),
+                    strays: Boxed::from_f64(f64::INFINITY),
                     spans: WindowSpans::Held,
                 }),
                 root: crate::curve_pair::Root::Own,
@@ -542,6 +543,7 @@ fn an_open_ring_passed_leaves_no_escalation() {
                     floor: k(floor),
                     reach: k(f64::INFINITY),
                     bend: k(f64::INFINITY),
+                    strays: Boxed::from_f64(f64::INFINITY),
                     spans: WindowSpans::Held,
                 }),
                 root: crate::curve_pair::Root::Own,
@@ -573,7 +575,7 @@ fn answered(
     let (sl, cl) = tilt.sin_cos();
     let l = line(Point3::new(at, 0.0, 0.0), [-st * cl, ct * cl, sl]);
     let bracket = Bracket::open();
-    let _ = meet(
+    let _ = meet_by_route(
         &Span::new(conic, (0.0, 1.5)),
         &Span::new(&l, (0.0, 1.0)),
         band(),
@@ -636,15 +638,10 @@ fn a_found_run_counts_an_ellipses_speed_over_its_swing() {
     assert!(!zero(1.4 * Z), "past it");
 }
 
-/// **Beside the crossing's threshold the box's record parts from its
-/// member's**, pinned as it stands: the member answers by
-/// `EdgePairPose::FoundOne`, the box straddles the row and solves, and
-/// both read the one meeting with nothing undecided. A touch
-/// (`EdgePairPose::TouchZero`), two meetings' sides (`EdgePairPose::RootSide`)
-/// and a root past an end (`EdgePairPose::PastEnd`) part the records the same
-/// way, 22 boxes of 20,000 drawn, and no answer with them. An answering
-/// reading that a box cannot take is
-/// `work/attempts/a-pose-that-asks-whether-the-found-meetings-are-all-leaves-which-road-answered-on-the-record.md`'s.
+/// **Beside the crossing's threshold a box leaves its member's record**: the
+/// member is shown to have no other meeting by `EdgePairPose::FoundOne`, the
+/// box straddles that reading and solves, and both read the one meeting. Red
+/// where the route is on the log.
 #[test]
 fn both_runs_leave_one_record_beside_the_crossings_threshold() {
     fn read<T: StoresFoot>(tilt: T) -> (Option<usize>, Vec<(geom_core::Predicate, Sign)>, usize) {
@@ -667,10 +664,7 @@ fn both_runs_leave_one_record_beside_the_crossings_threshold() {
     let boxed = over_a_box(steep, 0.01 * steep, read);
     assert_eq!((member.0, member.2), (Some(1), 0), "the member answers");
     assert_eq!((boxed.0, boxed.2), (Some(1), 0), "and so does the box");
-    let what = "two records of one crossing";
-    test_utils::pinned_red::row(1e-9, &[1e-9], what, &["one record"], || {
-        assert_eq!(boxed.1, member.1, "one record");
-    });
+    assert_eq!(boxed.1, member.1, "one record");
 }
 
 /// **The run in the plane counts `π` and the conic's speed**: through a
@@ -1287,6 +1281,124 @@ fn a_near_miss_short_of_an_arcs_end_is_not_passed_over() {
     for met in [meet(&arc, &own, band), meet(&own, &arc, band)] {
         let fault = met.unwrap_err().fault;
         assert!(matches!(fault, super::MeetFault::Escalated(_)), "{fault:?}");
+    }
+}
+
+/// A runner across an arc that comes round to a gap, both ends of each near
+/// the runner's two crossings of the circle: `at` the circle's radius, the
+/// runner's turn off the tangent at the first crossing, how far off it the
+/// arc's start and its stop lie, the runner's two ends, and the radius of a
+/// runner that is a circle (`round`). The quantity `which` is `p`.
+fn run_past_a_gap<T: StoresFoot>(
+    p: T,
+    which: usize,
+    at: [f64; 7],
+    round: bool,
+) -> [(Option<usize>, Recorded); 2] {
+    let k = T::from_f64;
+    let [r, turn, start, stop, from, to, q] =
+        core::array::from_fn(|i| if i == which { p } else { k(at[i]) });
+    let (s, c) = (turn.sin(), turn.cos());
+    let zero = T::zero();
+    let arc = circle(zero, zero, r);
+    let (runner, run) = if round {
+        let centre = Point3::new(r - q * c, zero - q * s, zero);
+        let frame = Frame::new(centre, v([0.0, 0.0, 1.0]), Vec3::new(c, s, zero));
+        let runner = Curve3::Circle(Circle::new(frame, Size::fixture(q)));
+        (runner, (from / q, to / q))
+    } else {
+        let along = UnitVec3::squared(Vec3::new(zero - s, c, zero));
+        (Curve3::line(Point3::new(r, zero, zero), along), (from, to))
+    };
+    let a = Span::new(&arc, (start / r, k(TAU) + stop / r));
+    let b = Span::new(&runner, run);
+    [(&a, &b), (&b, &a)].map(|(a, b)| {
+        let bracket = Bracket::open();
+        let met = meet(a, b, band());
+        (met.ok().map(|m| m.points.len()), bracket.finish())
+    })
+}
+
+/// **A box that takes another road than its middle leaves the middle's
+/// record**: four boxes that read the found meetings, or a root past an end, by
+/// another road than their middle does, and one that certifies an end's run in
+/// more pieces. Red where the route is on the record: each box answers as its
+/// middle, with nothing undecided, by other readings.
+#[test]
+fn a_box_that_takes_another_road_leaves_its_middles_record() {
+    type Pose = (&'static str, [f64; 3], [f64; 3], Option<f64>, (usize, f64));
+    let poses: [Pose; 5] = [
+        (
+            "a touch, and the ends for each root",
+            [
+                2.2300487332143284,
+                2.726046756992031e-5,
+                -9.252366186469548e-6,
+            ],
+            [-9.321220880530623e-6, -0.04, -3.56090416506704e-9],
+            None,
+            (1, 2.4369997899869845e-6),
+        ),
+        (
+            "a touch, and the other root solved for",
+            [
+                1.652729273387806,
+                1.902638371532589e-5,
+                -6.619410404479874e-7,
+            ],
+            [-2.316793641567956e-6, 2.534059227958117e-6, 0.05],
+            None,
+            (1, 5.001311587104246e-6),
+        ),
+        (
+            "a touch, and a meeting on either side",
+            [
+                0.16546846816789057,
+                4.0919364985213296e-5,
+                -5.992032869334247e-9,
+            ],
+            [-1.356815284338603e-5, -0.04, 0.05],
+            Some(0.04967954195496228),
+            (0, 5.940618130687994e-5),
+        ),
+        (
+            "the ends for a root, and its stretch off the span",
+            [
+                1.4809037062722195,
+                0.19651188495420824,
+                1.4985282466957077e-6,
+            ],
+            [
+                -1.8324684221694407e-7,
+                -3.3249186204507867e-9,
+                0.5782915471834481,
+            ],
+            None,
+            (4, 5.506794330238929e-8),
+        ),
+        (
+            "an end's run in more pieces",
+            [
+                0.29817650358133124,
+                0.0034855177676298703,
+                1.7940585105001875e-9,
+            ],
+            [-8.995847564065162e-6, -0.04, 0.05],
+            None,
+            (1, 4.7238e-6),
+        ),
+    ];
+    for (label, [r, turn, start], [stop, from, to], q, (which, half)) in poses {
+        let at = [r, turn, start, stop, from, to, q.unwrap_or(1.0)];
+        let round = q.is_some();
+        let middle = run_past_a_gap(at[which], which, at, round);
+        let boxed = over_a_box(at[which], half, |p| run_past_a_gap(p, which, at, round));
+        for ((met, left), (own, member)) in boxed.into_iter().zip(middle) {
+            assert!(own.is_some() && member.escalations.is_empty(), "{label}");
+            assert_eq!(met, own, "{label}");
+            assert!(left.escalations.is_empty(), "{label}: {left:?}");
+            assert_eq!(left.verdicts, member.verdicts, "{label}: two records");
+        }
     }
 }
 

@@ -1141,6 +1141,8 @@ geom_core::decisions! {
     /// How two edges' carriers stand to each other: apart, on one curve,
     /// touching or crossing.
     pub enum EdgePairPose {
+        /// Two lines part too fast to share a run past the band.
+        NoRun,
         /// The two stand apart at their nearest.
         Closest,
         /// The two carriers are parallel.
@@ -1312,6 +1314,10 @@ pub struct WindowBound<T> {
     /// the candidate over `reach`, together, `K·m₋²/2`; `+∞` where
     /// undecided.
     pub bend: T,
+    /// How far in metres from the candidate the closest pair of a member can
+    /// lie ([`super::polish::Along::beside`]): zero of a root, which is its
+    /// own point, and `+∞` where nothing bounds it.
+    pub strays: T,
     /// Where the window's pairs lie against the two spans.
     pub spans: WindowSpans,
 }
@@ -1955,6 +1961,7 @@ impl<T: geom::StoresFoot> Polish<'_, T> {
         };
         let bound = WindowBound {
             spans: WindowSpans::Held,
+            strays: along.strays((q - p).norm(), curvature, span),
             ..bound
         };
         Ok(Some(Candidate {
@@ -2344,6 +2351,14 @@ fn beside<T: Decide>(rate: T, laid: &Laid<T>, end_to_end: bool, band: Band) -> B
             _ => Beside::Open(None),
         })
     });
+    // Where neither the overlap nor the offsets answer, a member of a box may
+    // share a run, and no reading after this one asks.
+    if matches!(read, Err(_) | Ok(Beside::Ends | Beside::Open(_))) {
+        let (open, record) = apart_from_the_log(|| laid.run_left_open(band));
+        if open.is_some() {
+            geom_core::k_stats::splice(record);
+        }
+    }
     match read {
         Err(first) => Beside::Open(Some(OpenDistance {
             first,
@@ -2468,6 +2483,40 @@ impl<T: Decide> Laid<T> {
         let w = (self.ends[0].0 - self.ends[1].0) + u1 * t;
         w - u2 * w.dot(u2)
     }
+
+    /// The overlap's length, less its rounding.
+    fn overlap(&self) -> Margin<T> {
+        Margin::of(self.at.extent() - self.noise)
+    }
+
+    /// What [`run_left_open`] answers.
+    fn run_left_open(&self, band: Band) -> Option<Indeterminate> {
+        let ends = [self.at.lo(), self.at.hi()].map(|t| Margin::norm3(self.offset(t)));
+        let asked = [
+            (EdgePairPose::Overlap, self.overlap(), BandEdge::Far, true),
+            (EdgePairPose::Offset, ends[0], BandEdge::Zero, false),
+            (EdgePairPose::Offset, ends[1], BandEdge::Zero, false),
+        ];
+        // any-climb: pin — an_offset_no_member_meets_leaves_no_run_open
+        let refuted = climb(Answering::Any, asked, |(row, margin, edge, past)| {
+            Rung::of_reading(stands(row, margin, edge, band).map(|at| (at != past).then_some(())))
+        });
+        refuted
+            .into_reading()
+            .err()
+            .filter(|_| !self.parts_too_fast(band))
+    }
+
+    /// Whether no overlap past the band holds a run (`EdgePairPose::NoRun`):
+    /// two lines within the zero of each other at both ends of one drift by
+    /// twice the zero over it at most.
+    fn parts_too_fast(&self, band: Band) -> bool {
+        let [zero, far] = [band.zero_width(), band.escalate_width()].map(|w| w.at::<T>());
+        let [u1, u2] = self.units.map(UnitVec3::get);
+        let spare = Margin::of(u1.cross(u2).norm() * far - zero - zero);
+        let why = "a run that may be there is left open";
+        geom_core::k_stats::prove_one_sided(EdgePairPose::NoRun, spare, why).shows_positive()
+    }
 }
 
 /// **What leaves open whether two lines share a run** ([`Pose::Run`]): the
@@ -2482,6 +2531,10 @@ impl<T: Decide> Laid<T> {
 /// (`EdgePairPose::Offset`), each read at the one edge of the band that parts
 /// the pairs. So one of the three that no member meets leaves nothing open,
 /// whatever the others read, and nothing is open at a point scalar.
+/// Nor is anything open of two lines that part too fast for a run past the
+/// band (`EdgePairPose::NoRun`), whose overlap and offsets a box may read
+/// undecided together. [`beside`] asks this too, of a pair it does not
+/// answer, and leaves the reading on the log.
 ///
 /// # Panics
 ///
@@ -2492,24 +2545,7 @@ pub fn run_left_open<T: Decide>(
     band: Band,
 ) -> Option<Indeterminate> {
     let laid = Laid::of(a, b).unwrap_or_else(|why| unreachable!("two lines, got {why:?}"));
-    let ends = [laid.at.lo(), laid.at.hi()].map(|t| Margin::norm3(laid.offset(t)));
-    // any-climb: pin — an_offset_no_member_meets_leaves_no_run_open
-    let refuted = climb(
-        Answering::Any,
-        [None, Some(ends[0]), Some(ends[1])],
-        |end| {
-            // Whether no member runs, by the overlap or by the offset at an end.
-            let none = match end {
-                None => {
-                    let (length, noise) = (laid.at.extent(), laid.noise);
-                    past_less(EdgePairPose::Overlap, length, noise, band).map(|past| !past)
-                }
-                Some(offset) => stands(EdgePairPose::Offset, offset, BandEdge::Zero, band),
-            };
-            Rung::of_reading(none.map(|none| none.then_some(())))
-        },
-    );
-    refuted.into_reading().err()
+    laid.run_left_open(band)
 }
 
 /// Two lines (module docs).
@@ -2562,11 +2598,17 @@ fn line_line<T: Decide>(
             witnesses: witnesses(a, b, &|q| la.param(q), &|q| lb.param(q), band),
         })
     };
-    // Asked beside an answer that stands without it, so only a yes is kept.
+    // Asked beside meetings that stand without it. The spans are said to be of
+    // one curve by it, so where some member may read one its record stands
+    // ([`left_open`]), and a no leaves nothing.
     let is_whole = || {
-        first_road(Sign::Zero, || {
-            whole().map(|one| if one { Sign::Zero } else { Sign::Positive })
-        })
+        let (read, record) = apart_from_the_log(whole);
+        match read {
+            Ok(true) => geom_core::k_stats::splice(record),
+            Ok(false) => {}
+            Err(open) => left_open(open, record),
+        }
+        read == Ok(true)
     };
     let end_to_end = match screened(s, &[&|| on_a, &|| laid.turned().read()], band) {
         Screen::Apart => return Ok(Pose::Apart),
@@ -2815,6 +2857,7 @@ fn line_beside_conic<T: geom::StoresFoot>(
             floor,
             reach,
             bend: T::zero(),
+            strays: T::zero(),
             spans: WindowSpans::MayPass,
         }))))
     };
@@ -2902,7 +2945,7 @@ fn line_beside_conic<T: geom::StoresFoot>(
 /// or to drop.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, a-pose-that-asks-whether-the-found-meetings-are-all-leaves-which-road-answered-on-the-record: each reading's record goes back where the reading answers and is dropped where another is taken in its place"
+    reason = "reader door, two-readers-of-a-pair-still-leave-their-route-on-the-log: each reading's record goes back where the reading answers and is dropped where another is taken in its place"
 )]
 fn apart_from_the_log<R>(read: impl FnOnce() -> R) -> (R, geom_core::k_stats::Detached) {
     geom_core::k_stats::detached(read)
@@ -3307,6 +3350,7 @@ fn conic_conic<T: geom::StoresFoot>(
     if planes == Coplanarity::Given {
         let one = one_look();
         if cleared(&one) {
+            one_curve_left_open(one);
             return Ok(Pose::Apart);
         }
         let flat = (coplanar, T::zero(), arm);
@@ -3328,6 +3372,7 @@ fn conic_conic<T: geom::StoresFoot>(
     }
     let one = one_look();
     if cleared(&one) {
+        one_curve_left_open(one);
         return Ok(Pose::Apart);
     }
     // Both swings are read before either is acted on, so the route does
@@ -3376,6 +3421,25 @@ fn conic_conic<T: geom::StoresFoot>(
         return transverse((a, &ka, &kb, b), &ha, arm, known, band);
     };
     conics_in_one_plane((a, b), (&ka, &kb), (coplanar, slant, arm), one, known, band)
+}
+
+/// **The one-curve reading of two spans read apart**: they have no meeting
+/// either way, and whether they are said to be of one curve still turns on it
+/// ([`left_open`]).
+fn one_curve_left_open((read, record): OneLook) {
+    if let Err(MeetFault::Escalated(open)) = read {
+        left_open(open, record);
+    }
+}
+
+/// **An undecided reading of whether two spans are one curve, where the answer
+/// goes on without it**: its record stands where some member may read them
+/// one, since the answer says whether they are
+/// ([`super::MeetAnswer::Shared`]), and is dropped where none may.
+fn left_open(open: Indeterminate, record: geom_core::k_stats::Detached) {
+    if open.may_be_zero() {
+        geom_core::k_stats::splice(record);
+    }
 }
 
 /// **[`transverse`]'s reading of the pair the other way round, as this way
@@ -3753,6 +3817,17 @@ fn coplanar_circles<T: Decide>(
     })
 }
 
+/// **The way `k` runs at `p`, a point on it within the band**, as a direction
+/// of no particular length: a quarter turn about its axis from its level's
+/// gradient there. Read off the point and not off a foot of it, since a foot is
+/// a place that a search found, and the way round at another place can be the
+/// other way.
+fn run_beside<T: Decide>(k: &dyn Conic<T>, p: Point3<T>) -> Vec3<T> {
+    let (_, (gx, gy)) = k.level_at(p);
+    let (u, v) = k.plane_basis();
+    v * gx - u * gy
+}
+
 /// **A touch at the first conic's angle `theta`**, the first on the second's
 /// side `of_second`, the two clear at the first's angles `ends`
 /// ([`Parting`]), each place paired with its foot on the second as `place`
@@ -3770,7 +3845,7 @@ fn contact<T: Decide>(
         (c.ta, c.tb)
     };
     let c = place(theta, Root::Unread);
-    let runs = (ka.derivative_at(c.ta), kb.derivative_at(c.tb));
+    let runs = (ka.derivative_at(theta), run_beside(kb, ka.point_at(theta)));
     let parting = Parting::read(kb.axis(), of_second, runs, ends.map(at));
     Candidate {
         root: parting.map_or(Root::Unread, Root::Contact),
@@ -4461,6 +4536,47 @@ fn harmonic_roots<T: Decide>(
 
 #[cfg(test)]
 mod far_rows;
+
+#[cfg(test)]
+mod touch_side_rows {
+    use super::*;
+
+    /// **The sides of a touch are the touch's, wherever the second conic's
+    /// foot lies**: an ellipse touched at its tip from outside runs the other
+    /// way there, and one round it the same way. Red where the second's
+    /// direction is read at the foot, which is a place that a search found.
+    #[test]
+    fn a_touchs_sides_rest_on_no_foot() {
+        let ellipse = |x: f64, a: f64, b: f64| {
+            geom::Ellipse::new(
+                geom::Frame::new(Point3::new(x, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
+                geom_core::Size::fixture(a),
+                geom_core::Size::fixture(b),
+            )
+        };
+        let first = ellipse(0.0, 1.0, 0.5);
+        for (label, second, of_second, alike) in [
+            ("outside", ellipse(3.0, 2.0, 0.7), Flank::Right, false),
+            ("round it", ellipse(-1.0, 2.0, 1.7), Flank::Left, true),
+        ] {
+            for foot in [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0] {
+                let place = |theta: f64, root| Candidate {
+                    point: first.point_at(theta),
+                    ta: theta,
+                    tb: foot,
+                    bound: None,
+                    root,
+                };
+                let c = contact((&first, &second), 0.0, of_second, [-0.1, 0.1], &place);
+                let Root::Contact(parting) = c.root else {
+                    unreachable!("{label}: no box, so the way round reads")
+                };
+                assert_eq!(parting.alike(), alike, "{label}, the foot at {foot}");
+                assert_eq!(parting.of_second, of_second, "{label}");
+            }
+        }
+    }
+}
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]

@@ -66,10 +66,10 @@ fn a_rod_cut_on_a_slant_and_reunited_leaves_nothing_undecided() {
     let built = ev
         .usable(union)
         .unwrap_or_else(|why| panic!("{why}: {:?}", ev.node_error(union)));
-    let apart = geom_brep::EdgePairPose::StandsApart.erased();
+    let met = geom_brep::curve_pair::MeetAnswer::Shared.erased();
     assert!(
-        built.verdicts.iter().any(|v| v.predicate == apart),
-        "the union reads a line against its partner"
+        built.verdicts.iter().any(|v| v.predicate == met),
+        "the union reads two edges against each other"
     );
     assert!(
         built.escalations.is_empty(),
