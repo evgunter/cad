@@ -4830,12 +4830,16 @@ mod measure_door_rows {
         let eps = Tol::witness().eps();
         let band = Band::linear(Tol::witness()).expect("a band");
         let change = 8.0 * eps;
+        let end = super::ClaimEnd::new(Interval::from_f64(1.0 + 2.0 * eps), 0.0);
         let read = super::ClaimRound {
             step: super::settle::Step::Settled(false),
-            volume: Interval::from_f64(1.0 + 2.0 * eps),
+            read: super::ClaimReading {
+                lo: end,
+                hi: end,
+                change,
+                least_change: change,
+            },
             area: Interval::from_f64(8.0),
-            change,
-            least_change: change,
         };
         let offered = |change_at: &dyn Fn(f64) -> Option<f64>| {
             let claim = claim.read_by(Interval::from_f64);
