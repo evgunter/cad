@@ -1197,3 +1197,297 @@ fn an_overlaps_reading_logs_its_escalation_and_no_verdict() {
         assert_eq!(left.escalations.is_empty(), answer.is_some(), "{from}");
     }
 }
+
+// ===== review lane b probes =====
+
+fn rb_env(name: &str, default: f64) -> f64 {
+    std::env::var(name)
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(default)
+}
+
+/// A wider draw than `a_pair_far_out`: lengths up to `lmax`, either end of
+/// either edge at the crossing, in the band of it, or far past it.
+fn rb_pair(r: &mut Rng, eps: f64, far: f64, lmin: f64, lmax: f64) -> ((V, V), (V, V), String) {
+    let x = [0, 1, 2].map(|_| r.range(-far, far));
+    let a = unit(r);
+    let la = r.log_uniform(lmin, lmax);
+    let lb = r.log_uniform(lmin, lmax);
+    let phi = r.log_uniform(1.02 * K * eps / la.min(lb), 1.5);
+    let b = turned(r, a, phi);
+    let up = cross(a, b).map(|v| v / phi.sin());
+    let mut place = |r: &mut Rng, l: f64| -> (f64, u32) {
+        let mode = (r.unit() * 8.0) as u32;
+        let s = match mode {
+            0 => 0.0,
+            1 => l,
+            2 => r.range(-3.0, 3.0) * K * eps / phi.sin(),
+            3 => l + r.range(-3.0, 3.0) * K * eps / phi.sin(),
+            4 => r.range(-3.0, 3.0) * K * eps,
+            5 => r.range(-4.0, 5.0) * l,
+            _ => r.range(0.0, 1.0) * l,
+        };
+        (s, mode)
+    };
+    let (sa, ma) = place(r, la);
+    let (sb, mb) = place(r, lb);
+    let g = match (r.unit() * 4.0) as u32 {
+        0 | 1 => 0.0,
+        2 => r.log_uniform(1e-2, 1e2) * eps,
+        _ => r.range(0.5, 1.5) * eps,
+    };
+    let xb = add(x, up, g);
+    (
+        (add(x, a, -sa), add(x, a, la - sa)),
+        (add(xb, b, -sb), add(xb, b, lb - sb)),
+        format!("phi {phi:e} la {la:e} lb {lb:e} sa {sa:e}/{ma} sb {sb:e}/{mb} g {g:e}"),
+    )
+}
+
+/// Each end's exact distance from the other's LINE.
+fn rb_line_offs(a: (V, V), b: (V, V)) -> [f64; 4] {
+    let off = |p: V, (q0, q1): (V, V)| {
+        let (d, e) = (big_sub(q1, q0), big_sub(p, q0));
+        let c = big_cross(&e, &d);
+        ratio(&big_dot(&c, &c), &(big_dot(&d, &d) << 2148)).sqrt()
+    };
+    [off(a.0, b), off(a.1, b), off(b.0, a), off(b.1, a)]
+}
+
+/// Passes 1 and 2 alone over the four ends: Some(true) a touch found,
+/// Some(false) every reading definitely none, None one undecided.
+fn rb_ends<T: geom::StoresFoot>(a: (V, V), b: (V, V), band: Band) -> Option<bool> {
+    let p = |v: V| Point3::new(v[0], v[1], v[2]).map(T::from_f64);
+    let a = (p(a.0), p(a.1));
+    let b = (p(b.0), p(b.1));
+    let (ea, eb) = (segment(a), segment(b));
+    let mut errors = Vec::new();
+    let mut undecided = false;
+    for (p, q) in [(a.0, b.0), (a.0, b.1), (a.1, b.0), (a.1, b.1)] {
+        match gap_zero_reading(CensusRead::VertexVertex, Margin::norm3(p - q), band, &mut errors) {
+            Some(Some(_)) => return Some(true),
+            Some(None) => {}
+            None => undecided = true,
+        }
+    }
+    for (q, e) in [(a.0, &eb), (a.1, &eb), (b.0, &ea), (b.1, &ea)] {
+        match on_edge_interior_reading(q, e, band, &mut errors) {
+            Some(Some(_)) => return Some(true),
+            Some(None) => {}
+            None => undecided = true,
+        }
+    }
+    if undecided { None } else { Some(false) }
+}
+
+fn rb_whole<T: geom::StoresFoot>(a: (V, V), b: (V, V), band: Band) -> Option<bool> {
+    let p = |v: V| Point3::new(v[0], v[1], v[2]).map(T::from_f64);
+    line_segments_meet::<T>((p(a.0), p(a.1)), (p(b.0), p(b.1)), band).ok()
+}
+
+#[test]
+fn rb_probe_wide() {
+    let label = "rb_probe_wide";
+    let mut r = test_utils::fuzz::start(label);
+    let n = rb_env("RB_N", 300.0) as usize;
+    let lmin = rb_env("RB_LMIN", 1e-4);
+    let lmax = rb_env("RB_LMAX", 100.0);
+    let tight = rb_env("RB_TIGHT", 4.0);
+    let mut total_bad = 0usize;
+    for (eps, far) in [
+        (1e-6, 0.0),
+        (1e-6, 900.0),
+        (1e-9, 1.0),
+        (1e-9, 900.0),
+        (1e-12, 0.0),
+        (1e-12, 1.0),
+        (1e-12, 30.0),
+        (1e-12, 900.0),
+    ] {
+        let band = Band::new(eps, K * eps).unwrap();
+        let mut said = [[0usize; 4]; 4];
+        // refuted (tight slack), refuted (PR slack), order/direction definite flips,
+        // order/direction decided-vs-undecided
+        let mut bad = [[0usize; 4]; 4];
+        let mut whole_bad = [[0usize; 2]; 2];
+        let mut whole_said = [[0usize; 3]; 2];
+        let mut shown = 0usize;
+        let mut shown_lone = 0usize;
+        // per scalar: chain undecided; of those passes 1-2 all no; of those at the screen; lost meeting
+        let mut lone = [[0usize; 4]; 2];
+        let mut idle = [0usize; 2];
+        for _ in 0..n {
+            let (ea, eb, what) = rb_pair(&mut r, eps, far, lmin, lmax);
+            let stands = Stands::of(ea, eb);
+            let lines = rb_line_offs(ea, eb);
+            let reach = far * 1.8 + 6.0 * lmax;
+            let slack_t = 1e-3 * eps + tight * f64::EPSILON * reach;
+            let slack_pr = 1e-2 * eps + 8.0 * f64::EPSILON * far;
+            let rev = |(p, q): (V, V)| (q, p);
+            let orders = [
+                (ea, eb),
+                (eb, ea),
+                (rev(ea), eb),
+                (ea, rev(eb)),
+                (rev(eb), rev(ea)),
+            ];
+            let reads: Vec<[Said; 4]> = orders.iter().map(|&(p, q)| four_say(p, q, band)).collect();
+            for k in 0..4 {
+                for (o, read) in reads.iter().enumerate() {
+                    let read = read[k];
+                    said[k][read as usize] += 1;
+                    // The chain's own contract: Cross needs every end's line
+                    // distance past eps, Apart is wrong only where every end's
+                    // SEGMENT distance is past K eps and they cross.
+                    let mut why = stands.refutes(&read, eps, slack_t);
+                    if why.is_none()
+                        && read == Said::Cross
+                        && lines.iter().any(|&d| d < eps - slack_t)
+                    {
+                        why = Some("a crossing with an end in the zero of the other's line");
+                    }
+                    if let Some(why) = why {
+                        bad[k][0] += 1;
+                        if stands.refutes(&read, eps, slack_pr).is_some() {
+                            bad[k][1] += 1;
+                        }
+                        if shown < 6 {
+                            shown += 1;
+                            println!(
+                                "[rb] BAD reader {k} order {o} eps {eps:e} far {far}: {why}: {what}\n   a {:?}\n   b {:?}\n   ends(seg) {:?} lines {:?} apart {:e} inside {}",
+                                orders[o].0, orders[o].1, stands.ends, lines, stands.apart, stands.inside
+                            );
+                        }
+                    }
+                }
+                let first = reads[0][k];
+                let definite = |s: Said| s != Said::Undecided;
+                if reads.iter().any(|x| definite(x[k]) && definite(first) && x[k] != first) {
+                    bad[k][2] += 1;
+                    if shown < 12 {
+                        shown += 1;
+                        println!(
+                            "[rb] FLIP reader {k} eps {eps:e} far {far}: {:?}: {what}\n   a {ea:?}\n   b {eb:?}\n   ends(seg) {:?} lines {:?} apart {:e} inside {}",
+                            reads.iter().map(|x| x[k]).collect::<Vec<_>>(), stands.ends, lines, stands.apart, stands.inside
+                        );
+                    }
+                } else if reads.iter().any(|x| x[k] != first) {
+                    bad[k][3] += 1;
+                }
+            }
+            // Chain says nothing (undecided or none) while passes 1-2 are all a definite no.
+            for (s, (chain, ends)) in [
+                (reads[0][0], rb_ends::<f64>(ea, eb, band)),
+                (reads[0][1], rb_ends::<Interval>(ea, eb, band)),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                if chain == Said::Undecided {
+                    lone[s][0] += 1;
+                    if ends == Some(false) {
+                        lone[s][1] += 1;
+                        let screen = {
+                            let p = |v: V| Point3::new(v[0], v[1], v[2]);
+                            let (sa, sb) = (segment((p(ea.0), p(ea.1))), segment((p(eb.0), p(eb.1))));
+                            parallel_reading(&sa, &sb, band, &mut Vec::new()).is_none()
+                        };
+                        if screen {
+                            lone[s][2] += 1;
+                        } else if shown_lone < 4 {
+                            shown_lone += 1;
+                            println!("[rb] LONE scalar {s} eps {eps:e} far {far}: chain undecided, passes 1-2 all no: {what}\n   a {ea:?}\n   b {eb:?}\n   ends(seg) {:?} lines {:?} apart {:e} inside {}", stands.ends, lines, stands.apart, stands.inside);
+                        }
+                    }
+                }
+                if chain == Said::Undecided && !stands.in_the_gap(eps) && !lines.iter().any(|&d| d > 0.99 * eps && d < 1.5 * K * eps) {
+                    idle[s] += 1;
+                    if shown_lone < 8 {
+                        shown_lone += 1;
+                        println!("[rb] IDLE scalar {s} eps {eps:e} far {far}: {what}\n   a {ea:?}\n   b {eb:?}\n   ends(seg) {:?} lines {:?} apart {:e} inside {}", stands.ends, lines, stands.apart, stands.inside);
+                    }
+                }
+                if chain == Said::Apart && ends == Some(false) && stands.apart < eps - slack_t {
+                    lone[s][3] += 1;
+                }
+            }
+            // The whole reading: passes 1 and 2 beside the chain.
+            for (s, got) in [rb_whole::<f64>(ea, eb, band), rb_whole::<Interval>(ea, eb, band)]
+                .into_iter()
+                .enumerate()
+            {
+                match got {
+                    Some(true) => {
+                        whole_said[s][0] += 1;
+                        if stands.apart > K * eps + slack_t {
+                            whole_bad[s][0] += 1;
+                            if shown < 16 {
+                                shown += 1;
+                                println!("[rb] WHOLE scalar {s} eps {eps:e} far {far}: meets, apart {:e}: {what}\n   a {ea:?}\n   b {eb:?}", stands.apart);
+                            }
+                        }
+                    }
+                    Some(false) => {
+                        whole_said[s][1] += 1;
+                        if stands.apart < eps - slack_t {
+                            whole_bad[s][1] += 1;
+                            if shown < 16 {
+                                shown += 1;
+                                println!("[rb] WHOLE scalar {s} eps {eps:e} far {far}: apart, but {:e}: {what}\n   a {ea:?}\n   b {eb:?}\n   ends(seg) {:?} lines {:?} inside {}", stands.apart, stands.ends, lines, stands.inside);
+                            }
+                        }
+                    }
+                    None => whole_said[s][2] += 1,
+                }
+            }
+        }
+        println!(
+            "[rb] eps {eps:e} far {far} lmax {lmax}: said[cross,run,none,undec] {said:?}\n     bad[tight,pr-slack,flip,decided-vs-undecided] {bad:?}\n     whole said[meet,apart,undec] {whole_said:?} bad[meet-apart, apart-meet] {whole_bad:?}\n     lone[chain-undec, ..and passes1-2 all no, ..of those at screen, LOST] {lone:?} idle(undecided, nothing in band, screen included) {idle:?}"
+        );
+        total_bad += bad.iter().map(|b| b[0] + b[2]).sum::<usize>()
+            + whole_bad.iter().flatten().sum::<usize>();
+    }
+    assert_eq!(total_bad, 0, "{label}: {}", test_utils::fuzz::replay());
+}
+
+/// The PR's T contact (a starts on b's interior, or ends there), lengths
+/// up to RB_LMAX: crossings decided, per reader and scalar.
+#[test]
+fn rb_probe_t() {
+    let mut r = test_utils::fuzz::start("rb_probe_t");
+    let n = rb_env("RB_N", 2000.0) as usize;
+    for lmax in [1.0, 10.0, 100.0] {
+        for (eps, far) in [(1e-6, 1.0), (1e-9, 1.0), (1e-9, 900.0), (1e-12, 1.0), (1e-12, 100.0)] {
+            let band = Band::new(eps, K * eps).unwrap();
+            let mut cross = [[0usize; 4]; 2];
+            let mut shown = 0;
+            for _ in 0..n {
+                let x = [0, 1, 2].map(|_| r.range(-far, far));
+                let a = unit(&mut r);
+                let la = r.log_uniform(1e-3, lmax);
+                let lb = r.log_uniform(1e-3, lmax);
+                let phi = r.log_uniform(3.0 * K * eps / la.min(lb), 1.0);
+                let b = turned(&mut r, a, phi);
+                let sb = r.range(0.1, 0.9) * lb;
+                let eb = (add(x, b, -sb), add(x, b, lb - sb));
+                for (which, ea) in [(x, add(x, a, la)), (add(x, a, -la), x)].into_iter().enumerate() {
+                    let stands = Stands::of(ea, eb);
+                    if stands.nearest_end() > 0.5 * eps {
+                        continue;
+                    }
+                    for (k, read) in four_say(ea, eb, band).into_iter().enumerate() {
+                        if read == Said::Cross {
+                            cross[which][k] += 1;
+                            if shown < 2 && k == 2 {
+                                shown += 1;
+                                println!("[rbt] table cross at a T: eps {eps:e} far {far} phi {phi:e} la {la:e} lb {lb:e}\n   a {ea:?}\n   b {eb:?}");
+                            }
+                        }
+                    }
+                }
+            }
+            println!("[rbt] lmax {lmax} eps {eps:e} far {far}: of {n}, crossings read at a T [chain f64, chain iv, table f64, table iv], a's start on b: {:?}, a's far end on b: {:?}", cross[0], cross[1]);
+        }
+    }
+}

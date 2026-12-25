@@ -8134,28 +8134,64 @@ fn crossing_run<T: Decide>(
     let nowhere = Ok(Answered::bare(Crossing::Nowhere));
     let mut held = Vec::new();
     for (x, y) in [(ea, eb), (eb, ea)] {
-        for end in x.ends {
+        for (k, end) in x.ends.into_iter().enumerate() {
             let off = Margin::norm3(off_axis(end - y.p0, y));
-            if let Some(Some(_)) = gap_zero_reading(CensusRead::EdgesSpan, off, band, &mut held) {
+            if rb_mut() == 2 && core::ptr::eq(x, eb) {
+                continue;
+            }
+            if rb_mut() == 9 && k == 1 {
+                continue;
+            }
+            let got = gap_zero_reading(CensusRead::EdgesSpan, off, band, &mut held);
+            if rb_mut() == 1 {
+                if let Some(None) = got {
+                    return nowhere;
+                }
+                continue;
+            }
+            if rb_mut() == 11 && got.is_none() {
+                return nowhere;
+            }
+            if let Some(Some(_)) = got {
                 return nowhere;
             }
         }
     }
     let mut meets = Vec::new();
     for (x, y) in [(ea, eb), (eb, ea)] {
-        let (along, off) = nearest_to_line(x, y, (T::zero(), x.far));
+        let (along, off) = if rb_mut() == 8 {
+            nearest_to_line(x, y, (T::from_f64(-1e9), T::from_f64(2e9)))
+        } else {
+            nearest_to_line(x, y, (T::zero(), x.far))
+        };
         match gap_zero_reading(CensusRead::EdgesGap, Margin::norm3(off), band, &mut held) {
-            Some(Some(margin)) => meets.push((along, margin)),
-            Some(None) => return nowhere,
+            Some(Some(margin)) => {
+                if rb_mut() == 7 {
+                    return nowhere;
+                }
+                meets.push((along, margin));
+                if rb_mut() == 5 {
+                    meets.push((along, margin));
+                    break;
+                }
+            }
+            Some(None) => {
+                if rb_mut() != 7 {
+                    return nowhere;
+                }
+            }
             None => {}
         }
     }
-    if held.is_empty()
+    if (held.is_empty() || rb_mut() == 10)
         && let [at, _] = meets[..]
     {
         return Ok(Answered::with(Crossing::Inside, at));
     }
     for (x, y) in [(ea, eb), (eb, ea)] {
+        if rb_mut() == 4 {
+            break;
+        }
         let [t0, t1] = x.ends.map(|end| (end - y.p0).dot(y.dir.get()));
         let past = (t0.min(t1) - y.far).max(-t0.max(t1));
         let beside = k_stats::one_sided(
@@ -8169,6 +8205,12 @@ fn crossing_run<T: Decide>(
         }
     }
     Err(held)
+}
+
+/// Review probe: which mutant is on.
+fn rb_mut() -> u32 {
+    static M: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *M.get_or_init(|| std::env::var("RB_MUT").ok().and_then(|s| s.parse().ok()).unwrap_or(0))
 }
 
 /// The part of `w` square to `y`'s line.
@@ -31210,6 +31252,84 @@ mod shallow_runs {
         let found = near.next().expect("the second prism's near side").key;
         assert!(near.next().is_none(), "one near side");
         found
+    }
+
+    /// Review probe: poses the closed form's place called a crossing, on one
+    /// plane record, against what the body's census says of the ends.
+    #[test]
+    fn rb_body_probe() {
+        let tol = Tol::witness();
+        let (eps, k_eps) = (band().zero(), band().escalate());
+        let mut tally = [0usize; 6];
+        for angle in [1e-7, 1e-6, 1e-5, 1e-4, 1e-3, 1e-2, 0.3] {
+            for overlap in [0.3, 0.9, 3.0, 30.0, 300.0, 3000.0, 3e5] {
+                for at in [-0.5, 0.02, 0.3, 0.5, 0.97, 1.5, 3.0] {
+                    for (depth, z) in [(0.3, (0.0, 1.0)), (-0.3, (0.0, 1.0)), (-0.3, (-1.0, 0.0)), (0.3, (-1.0, 0.0))] {
+                        let pose = (angle, overlap, at);
+                        let (mut body, [ta, tb], a) = pair(pose, depth, z);
+                        let b = near_side(&body, a);
+                        body.faces[tb].surface = body.faces[ta].surface;
+                        let geo = snapshot(&body);
+                        let (ea, eb) = (geo.line_edge(a).unwrap(), geo.line_edge(b).unwrap());
+                        if !on_one_plane_record(&body, ea, eb) {
+                            tally[5] += 1;
+                            continue;
+                        }
+                        let place = super::ee_lines_closest(ea, eb);
+                        let old = place.reach.iter().flatten().all(|&[lo, _]| lo > k_eps)
+                            && place.gap[1] <= eps;
+                        let mut errors = Vec::new();
+                        let new = lines_meeting(&body, ea, eb, band(), &mut errors);
+                        let crosses = matches!(new, Some(Some(Meeting::Cross(..))));
+                        tally[0] += 1;
+                        if old == crosses {
+                            continue;
+                        }
+                        tally[1] += 1;
+                        let found = crate::validate_pseudomanifold(&body, &ContactRecords::default(), tol);
+                        let Err(found) = found else {
+                            tally[2] += 1;
+                            println!("[rb] BODY PASSES {pose:?} depth {depth} z {z:?}: old {old} new cross {crosses}");
+                            continue;
+                        };
+                        let ends = [ea.v0, ea.v1, eb.v0, eb.v1];
+                        let of_an_end = found.iter().any(|e| match e {
+                            ValidationError::UnrecordedContact { contact, .. } => match contact {
+                                CensusContact::VertexOnEdge { vertex, edge } => {
+                                    ends.contains(vertex) && [a, b].contains(edge)
+                                }
+                                CensusContact::VertexVertex { a: x, b: y } => {
+                                    ends.contains(x) && ends.contains(y)
+                                }
+                                _ => false,
+                            },
+                            _ => false,
+                        });
+                        let escalated = found.iter().any(|e| matches!(e, ValidationError::CensusEscalated { .. }));
+                        let crossed = found.iter().any(|e| matches!(e, ValidationError::UnrecordedContact { contact: CensusContact::EdgeEdgeCross { a: x, b: y, .. }, .. } if [*x, *y] == [a, b] || [*x, *y] == [b, a]));
+                        if of_an_end {
+                            tally[3] += 1;
+                        } else if escalated {
+                            tally[4] += 1;
+                        } else {
+                            println!("[rb] BODY NO END FINDING {pose:?} depth {depth} z {z:?}: old {old} new cross {crosses} met {} crossed {crossed}; {} findings", new.is_some(), found.len());
+                            if tally[1] % 17 == 1 {
+                                let short = |e: &ValidationError| { let t = format!("{e:?}"); t.chars().take(420).collect::<String>() };
+                                println!("   a {a:?} ends {:?} {:?} p {:?} {:?}; b {b:?} ends {:?} {:?} p {:?} {:?}", ea.v0, ea.v1, ea.p0, ea.p1, eb.v0, eb.v1, eb.p0, eb.p1);
+                                println!("   new reading: {}", match &new { Some(None) => "none", Some(Some(Meeting::Overlap(..))) => "overlap", Some(Some(Meeting::Cross(..))) => "cross", None => "undecided" });
+                                for e in &found { println!("   ONE RECORD: {}", short(e)); }
+                                let (plain, _, _) = pair(pose, depth, z);
+                                match crate::validate_pseudomanifold(&plain, &ContactRecords::default(), tol) {
+                                    Ok(_) => println!("   TWO RECORDS: passes"),
+                                    Err(es) => for e in &es { println!("   TWO RECORDS: {}", short(e)); },
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        println!("[rb] body probe: [read, old != new, body passes, an end's finding, escalation only, not on one record] {tally:?}");
     }
 
     /// The pose of the first two rows: an overlap of thirty zeros, crossed

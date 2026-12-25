@@ -308,3 +308,108 @@ fn an_own_pair_that_stands_and_finds_nothing_is_named_at_every_copy() {
     assert!(one > 0, "an own pair stands, and is named");
     assert_eq!(named(3), 3 * one);
 }
+
+/// Review probe (lane b): one prism whose profile has a side `b` that runs
+/// at `phi` to its side `a` and stops `d` past the lines' crossing.
+#[test]
+fn rb_body_probe2() {
+    let eps = tol().get().eps;
+    let k_eps = band().escalate();
+    let kind = |e: &ValidationError| -> String {
+        let t = format!("{e:?}");
+        let cut = |s: &str, n: usize| s.chars().take(n).collect::<String>();
+        if let Some(at) = t.find("contact: ") {
+            cut(&t[at + 9..], 46)
+        } else if let Some(at) = t.find("predicate: ") {
+            format!("Escalated({})", cut(&t[at + 11..], 40))
+        } else {
+            cut(&t, 46)
+        }
+    };
+    for phi in [1e-6f64, 1e-4, 1e-2] {
+        for (x_e, cname) in [(0.2, "E over a's middle"), (1.0 - 20.0 * eps, "E 20 eps short of a's end"), (1.2, "E past a's end, a's end under b")] {
+            for (h, dname) in [
+                (30.0 * eps, "30 eps clear"),
+                (3.0 * eps, "3 eps clear (band)"),
+                (0.5 * eps, "0.5 eps clear"),
+                (0.0, "on it"),
+                (-0.5 * eps, "0.5 eps through"),
+                (-3.0 * eps, "3 eps through (band)"),
+                (-30.0 * eps, "30 eps through"),
+            ] {
+                let tan = phi.tan();
+                // `h` is E's height over a, or a's end's depth under b.
+                let y_e = if x_e > 1.0 { h - (x_e - 1.0) * tan } else { h };
+                let q = (-1.0, y_e + (x_e + 1.0) * tan);
+                let e = (x_e, y_e);
+                let profile = [
+                    (-1.5, -1.0),
+                    (1.0, -1.0),
+                    (1.0, 0.0),
+                    (-1.0, 0.0),
+                    q,
+                    e,
+                    (x_e, 1.0),
+                    (-1.5, 1.0),
+                ];
+                let built = std::panic::catch_unwind(|| {
+                    crate::test_support_fixtures::prism_z::<f64>(&profile, 0.0, 1.0, tol()).body
+                });
+                let Ok(body) = built else {
+                    println!("[rb2] phi {phi:e} {cname}, {dname}: the fixture panics");
+                    continue;
+                };
+                let geo = snapshot(&body);
+                let at_z1 = |p: &Point3<f64>| p.z == 1.0;
+                let top: Vec<_> = geo.edges.iter().filter(|g| at_z1(&g.p0) && at_z1(&g.p1)).collect();
+                let find = |x0: f64, x1: f64| {
+                    top.iter().find(|g| {
+                        let xs = [g.p0.x, g.p1.x];
+                        xs.contains(&x0) && xs.contains(&x1) && g.p0.y.abs() < 0.1 && g.p1.y.abs() < 0.1
+                    })
+                };
+                let (Some(ea), Some(eb)) = (find(-1.0, 1.0), find(q.0, e.0)) else {
+                    let _ = (q, e);
+                    println!("[rb2] phi {phi:e} {cname}, {dname}: edges not found");
+                    continue;
+                };
+                let place = ee_lines_closest(ea, eb);
+                let old = place.reach.iter().flatten().all(|&[lo, _]| lo > k_eps) && place.gap[1] <= eps;
+                let one = on_one_plane_record(&body, ea, eb);
+                let mut errors = Vec::new();
+                let new = match lines_meeting(&body, ea, eb, band(), &mut errors) {
+                    Some(None) => "none",
+                    Some(Some(Meeting::Overlap(..))) => "run",
+                    Some(Some(Meeting::Cross(..))) => "CROSS",
+                    None => "undecided",
+                };
+                let table = match curved::segments_meeting(&body, ea, eb, band(), &mut Vec::new()) {
+                    Some(None) => "none",
+                    Some(Some(m)) if m.overlap => "run",
+                    Some(Some(_)) => "CROSS",
+                    None => "undecided",
+                };
+                let census = match crate::validate_pseudomanifold(&body, &ContactRecords::default(), tol()) {
+                    Ok(_) => "PASSES".to_string(),
+                    Err(es) => {
+                        let mut kinds: Vec<String> = es.iter().map(&kind).collect();
+                        kinds.sort();
+                        kinds.dedup();
+                        kinds.join(" | ")
+                    }
+                };
+                let door = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    crate::finish(crate::Built::of(body.clone()), tol())
+                })) {
+                    Ok(Ok(_)) => "FINISHES".to_string(),
+                    Ok(Err(not)) => {
+                        let t = format!("{not:?}");
+                        format!("refused: {}", t.chars().take(160).collect::<String>())
+                    }
+                    Err(_) => "finish panics".to_string(),
+                };
+                println!("[rb2] phi {phi:e} {cname}, {dname}: one record {one}; place said cross {old}; chain {new}; table {table}\n      census: {census}\n      door: {door}");
+            }
+        }
+    }
+}
