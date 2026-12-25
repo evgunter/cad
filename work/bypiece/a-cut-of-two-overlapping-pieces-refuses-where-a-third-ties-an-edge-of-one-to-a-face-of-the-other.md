@@ -50,7 +50,9 @@ overlaps stays one edge.
 
 The parting reads an edge against a face only where the two can bound one
 material: not where they are on two shells, each of another solid of one
-operand (`of_one_material`, `crates/topo/src/boolean/slit.rs`). The scene above is a row,
+operand (`of_one_material`, `crates/topo/src/boolean/slit.rs`). A cut's tool
+is the exception: the walls that it leaves bound the target, so an edge of one
+of its solids can part the target along a face of another. The scene above is a row,
 `a_cut_of_one_of_three_pieces_a_record_ties_together_builds`
 (`crates/topo/tests/a_boolean_of_overlapping_solids.rs`): a cut of any one of
 the three builds, in one run and solid by solid.

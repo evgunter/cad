@@ -493,15 +493,25 @@ pub(super) struct Parted {
     pub(super) fused: Fusions,
 }
 
+/// The operands `[a, b]` of `op` whose own material its result is made of. The
+/// walls that a cut's tool leaves bound the target's, so two solids of the tool
+/// bound one material there.
+pub(super) fn kept_material<T: geom_core::Real>(
+    op: super::BooleanOp,
+    [a, b]: [&Body<T>; 2],
+) -> [Option<&Body<T>>; 2] {
+    [Some(a), (op != super::BooleanOp::Subtract).then_some(b)]
+}
+
 /// **Whether `edge` and `face` can bound one material**, which alone can part
 /// the edge there. They do not where they are on two shells, each of another
-/// solid of one operand, as `read_back` takes them to `inputs`: an operand may
-/// hold two solids that overlap, and an edge of one with its walls inside the
-/// other is each solid's own boundary. Two of one shell are one material
+/// solid of one operand of `kept`, as `read_back` takes them to it: an operand
+/// may hold two solids that overlap, and an edge of one with its walls inside
+/// the other is each solid's own boundary. Two of one shell are one material
 /// whatever they came from, and so may be two of two operands.
 fn of_one_material<T, F>(
     body: &Body<T>,
-    (read_back, inputs): (&ReadBack<F>, [&Body<T>; 2]),
+    (read_back, kept): (&ReadBack<F>, [Option<&Body<T>>; 2]),
     edge: EdgeKey,
     face: FaceKey,
 ) -> bool
@@ -516,7 +526,7 @@ where
     let shell = |f| body.get_face(f).map(|f| f.shell);
     let of = |f| match read_back.input_end(Cell::Face(f)) {
         Ok((operand, Cell::Face(own))) => {
-            let solid = inputs[operand.index()].solid_of_face(own)?;
+            let solid = kept[operand.index()]?.solid_of_face(own)?;
             Some((operand, solid))
         }
         _ => None,
@@ -550,7 +560,8 @@ where
 /// first ([`divide`]), and its pieces read again. An edge whose faces both leave the line on `f`'s
 /// empty side touches `f` from outside its wedge, and stays one edge in
 /// contact with it. So does an edge of one solid that lies in a face of
-/// another it overlaps ([`of_one_material`]), `inputs` the two operands.
+/// another it overlaps ([`of_one_material`]): `kept` is each operand whose
+/// solids' own material the result is made of ([`kept_material`]).
 ///
 /// # Errors
 ///
@@ -561,10 +572,10 @@ where
 pub(super) fn part_riders<T, F>(
     body: &mut Body<T>,
     contacts: &ContactRecords,
-    (rows, read_back, inputs): (
+    (rows, read_back, kept): (
         &mut Vec<crate::Coincidence>,
         &mut ReadBack<F>,
-        [&Body<T>; 2],
+        [Option<&Body<T>>; 2],
     ),
     band: Band,
     tol: Tol,
@@ -607,7 +618,7 @@ where
         read.insert(edge);
         let mut parting = Vec::new();
         for LiesIn { face, held } in faces {
-            if !of_one_material(body, (read_back, inputs), edge, face) {
+            if !of_one_material(body, (read_back, kept), edge, face) {
                 continue;
             }
             if let Some(tangent) = walls_inside(body, edge, face, band)? {
@@ -4783,7 +4794,7 @@ mod spline_rider {
             (
                 &mut Vec::new(),
                 &mut ReadBack::new(|c| Ok((crate::boolean::Operand::A, c))),
-                [&input, &input],
+                [Some(&input); 2],
             ),
             band(),
             Tol::witness(),
@@ -4844,7 +4855,7 @@ mod spline_rider {
             (
                 &mut Vec::new(),
                 &mut ReadBack::new(|c| Ok((crate::boolean::Operand::A, c))),
-                [&input, &input],
+                [Some(&input); 2],
             ),
             band(),
             Tol::witness(),
@@ -5092,7 +5103,7 @@ mod spline_rider {
             (
                 &mut Vec::new(),
                 &mut ReadBack::new(|c| Ok((crate::boolean::Operand::A, c))),
-                [&input, &input],
+                [Some(&input); 2],
             ),
             band(),
             Tol::witness(),
@@ -5151,7 +5162,7 @@ mod spline_rider {
         let (parted, _) = part_riders(
             &mut body,
             &contacts,
-            (&mut Vec::new(), &mut read_back, [&input, &input]),
+            (&mut Vec::new(), &mut read_back, [Some(&input); 2]),
             band(),
             Tol::witness(),
         )
