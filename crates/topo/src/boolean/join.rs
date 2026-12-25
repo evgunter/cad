@@ -5097,7 +5097,9 @@ enum Retrace {
 /// the run folds back where one straight edge is left and the chord is
 /// straight. Its two ends need no asking: each pair left out returns to
 /// where it set out, so what is left goes from the run's first place to
-/// its last, the chord's two.
+/// its last, the chord's two. So the edge left leaves along the chord at
+/// both, and a tie at either orders the run ([`Extent::Chord`]), wherever
+/// the pairs left out went.
 ///
 /// On a cylinder wall the chord's curve is not yet computed. It is the
 /// section plane's arc between the two ends, and the plane may hold those
