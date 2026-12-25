@@ -27093,7 +27093,8 @@ mod curved_edge_edge {
                 let (carrier, (t0, t1)) = crate::straight_edge::carrier_read(&body, edge, curve);
                 let part = if carrier.eval(t0).x < 0.5 { 0.25 } else { 0.75 };
                 let t = t0 + (t1 - t0) * part;
-                Ok((super::curved_edge_at(&body, edge, t)?, carrier.eval(t)))
+                let q = carrier.eval(t);
+                Ok((super::curved_edge_at(&body, edge, (q, t), band)?, q))
             });
             (found, at_a_quarter)
         };
@@ -27151,7 +27152,7 @@ mod curved_edge_edge {
             crate::straight_edge::carrier_read(&body, a, curve.certified().unwrap());
         let t = t0 + (t1 - t0) * 0.5;
         let at = carrier.eval(t);
-        let mut read = super::curved_edge_at(&body, a, t).unwrap();
+        let mut read = super::curved_edge_at(&body, a, (at, t), band).unwrap();
         assert!(super::wedge(&body, &read, at, band).is_ok());
         for (u, _) in read.charts.iter_mut().flatten() {
             *u += 100.0 * band.escalate();
@@ -27166,6 +27167,7 @@ mod curved_edge_edge {
     /// the edge's line is read on.
     #[test]
     fn a_straight_edge_is_placed_on_its_spline_face() {
+        let band = Band::linear(Tol::witness()).unwrap();
         let (mut body, top) = crate::test_support_fixtures::cube_topped_by(
             crate::test_support_fixtures::raised_top(0.0),
         );
@@ -27194,7 +27196,7 @@ mod curved_edge_edge {
             let curve = curve.certified().unwrap();
             let (carrier, (t0, t1)) = crate::straight_edge::carrier_read(&body, edge, curve);
             let t = t0 + (t1 - t0) * 0.25;
-            let read = super::curved_edge_at(&body, edge, t).unwrap();
+            let read = super::curved_edge_at(&body, edge, (carrier.eval(t), t), band).unwrap();
             let side = usize::from(read.f_plus != top);
             let (u, v) = read.charts[side].expect("the top is a spline");
             let on = body.face(top).unwrap().surface().unwrap().eval(u, v);
