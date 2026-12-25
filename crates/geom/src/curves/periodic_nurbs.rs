@@ -1549,7 +1549,7 @@ mod tests {
         let fit = PeriodicNurbs3::interpolate(&loop_points(19)).unwrap();
         let (start, period) = (0.15_f64, 0.14_f64);
         let knots: Vec<f64> = fit.knots.iter().map(|k| start + k * period).collect();
-        let c = PeriodicNurbs3::new(knots, fit.control.clone(), period).unwrap();
+        let c = PeriodicNurbs3::new(fit.degree(), knots, fit.control.clone(), period).unwrap();
         let (lo, hi) = c.base_span();
         let middle = crate::mid_param(lo, hi);
         assert!(
