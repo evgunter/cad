@@ -1108,7 +1108,13 @@ fn a_root_one_of_whose_places_is_wrong_is_refused() {
         let Method::Closed(arm) = method(a.carrier().kind(), b.carrier().kind()) else {
             panic!("{pair:?}: a closed form")
         };
-        let posed = super::pose::closed(arm, (&a, &b), Coplanarity::Given, (&[], &[]), band());
+        let posed = super::pose::closed(
+            arm,
+            (&a, &b),
+            (Coplanarity::Given, &super::Way::alone()),
+            (&[], &[]),
+            band(),
+        );
         let Ok(Pose::Generic(roots)) = posed else {
             panic!("{pair:?}: {posed:?}")
         };

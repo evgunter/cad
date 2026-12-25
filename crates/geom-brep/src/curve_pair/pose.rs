@@ -4988,8 +4988,8 @@ mod level_rows;
 mod root_rows {
     use super::super::Arm;
     use super::{
-        Candidate, Coplanarity, Curve3, Over, Pose, Root, Span, closed, conic_of, end_candidates,
-        transverse,
+        Candidate, Coplanarity, Curve3, Over, Pose, Root, Span, Way, closed, conic_of,
+        end_candidates, transverse,
     };
     use geom_core::{Band, Point3, Size, Tol, Vec3};
 
@@ -5013,7 +5013,8 @@ mod root_rows {
         let ball = |c: &Curve3<f64>| crate::ExtentBall::of_covered(c.cover().as_ref().ok());
         let arm = ball(&upright).lever().max(ball(&flat).lever());
         let band = Band::linear(Tol::witness()).unwrap();
-        let read = transverse((&a, &ka, &kb, &b), &height, arm, &[], band).unwrap();
+        let read =
+            transverse((&a, &ka, &kb, &b), &height, (arm, &Way::alone()), &[], band).unwrap();
         let Pose::Tangent(c) = read else {
             panic!("a double root of the height: {read:?}")
         };
@@ -5057,7 +5058,7 @@ mod root_rows {
         closed(
             Arm::LineConic,
             (&l, &k),
-            Coplanarity::Read,
+            (Coplanarity::Read, &Way::alone()),
             (&known, &end_candidates(&l, &k, band)),
             band,
         )

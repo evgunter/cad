@@ -219,7 +219,12 @@ pub fn method(a: CurveKind, b: CurveKind) -> Method {
 /// was taken between do.
 #[derive(Clone, Copy, Debug)]
 pub struct Meeting<T: geom_core::Real> {
-    /// The point.
+    /// The point. **Over a box it can be the curve at the one parameter the
+    /// search reached** (`polish`, "At an enclosing scalar"), and it holds no
+    /// member's own meeting but that one: a crossing slides along the curve
+    /// as the box's parameter moves. *Not yet* said is what it promises there
+    /// and who decides at it:
+    /// `work/boxfinish/a-meetings-point-over-a-box-is-not-where-each-member-meets.md`.
     pub point: Point3<T>,
     /// Where it sits on the first span.
     pub on_a: Hit<T>,
@@ -631,7 +636,7 @@ fn closed<T: geom::StoresFoot>(
         Arm::CircleCircle | Arm::EllipseCircle | Arm::CircleEllipse | Arm::EllipseEllipse
     );
     if conics && planes == Coplanarity::Read {
-        return by_either_way(arm, (a, b), &found, &ends, band);
+        return by_either_way(arm, (a, b), [false, true], (&found, &ends), band);
     }
     posed_meetings(arm, (a, b), (planes, &Way::alone()), (found, &ends), band)
 }
@@ -647,12 +652,13 @@ fn closed<T: geom::StoresFoot>(
 /// and what they share is what this puts on the record: [`Met`], and each
 /// meeting's place on both spans and its kind ([`says_meetings`]). Where the
 /// first way refuses, the other is read, and it answers alone or the first
-/// way's refusal stands.
+/// way's refusal stands. `others` says of each way in turn whether it is the
+/// one the pick passes: [`meet`]'s is the pick's own first.
 ///
 /// **An answer rests on what its own way left open**, and that stays on the
-/// record beside it ([`geom_core::k_stats::read_in_turn_with`]). A reading
-/// whose doubt no member's answer turns on is let go at its own site, and
-/// nowhere here.
+/// record beside it ([`geom_core::k_stats::read_in_turn_with`]). A test whose
+/// doubt no member's answer turns on is let go with the answer, by the reason
+/// its own site gives ([`Way::settle`]).
 ///
 /// **What it hands out is the answer's.** The [`Meetings`] leave through a
 /// capture, since a list of them is no `Copy` answer. Every choice in them is
@@ -665,18 +671,17 @@ fn closed<T: geom::StoresFoot>(
 fn by_either_way<T: geom::StoresFoot>(
     arm: Arm,
     spans: (&Span<'_, T>, &Span<'_, T>),
-    found: &Found<T>,
-    ends: &[Candidate<T>],
+    others: [bool; 2],
+    (found, ends): (&Found<T>, &[Candidate<T>]),
     band: Band,
 ) -> Result<Meetings<T>, MeetRefusal<T>> {
     // The second way is there to be read only where the first came to the
     // pick: before it the two read one thing.
     let picked = core::cell::Cell::new(false);
-    let ways = [false, true]
-        .into_iter()
-        .filter(|&other| !other || picked.get());
+    let ways = others.into_iter().enumerate();
+    let ways = ways.filter(|&(nth, _)| nth == 0 || picked.get());
     let mut met = None;
-    let read = geom_core::k_stats::read_in_turn_with(MeetRead::Meets, ways, |other, _| {
+    let read = geom_core::k_stats::read_in_turn_with(MeetRead::Meets, ways, |(_, other), _| {
         let way = Way::asked(other);
         let on = (Coplanarity::Read, &way);
         let read = posed_meetings(arm, spans, on, (found.clone(), ends), band);
@@ -2103,6 +2108,8 @@ impl From<SpanRefusal> for MeetFault {
 
 #[cfg(test)]
 mod arc_held_rows;
+#[cfg(test)]
+mod either_way_rows;
 #[cfg(test)]
 mod end_rule_rows;
 #[cfg(test)]
