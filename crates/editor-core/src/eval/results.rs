@@ -28,8 +28,9 @@ pub(in crate::eval) struct Slots<T: topo::AtRestPolicy + Decide> {
 impl<T: topo::AtRestPolicy + Decide> core::fmt::Debug for Slots<T> {
     /// The nodes, and which have settled.
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let Self { slots } = self;
         f.debug_map()
-            .entries((self.slots.iter()).map(|(id, slot)| (id, slot.result.get().is_some())))
+            .entries((slots.iter()).map(|(id, slot)| (id, slot.result.get().is_some())))
             .finish()
     }
 }
