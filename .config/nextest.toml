@@ -3851,8 +3851,6 @@ failure-output = "immediate-final"
 #    0.65 s  editor-core::all a_host_reports_as_many_findings_as_its_part::a_parts_one_finding_is_reported_once_by_every_shape
 #    0.45 s  editor-core::all a_host_reports_as_many_findings_as_its_part::a_part_of_two_equal_findings_has_two_in_every_host
 #    0.30 s  editor-core::all a_space_other_than_the_world_is_checked::a_host_reports_what_its_parts_space_holds_once_wherever_the_part_stands
-# 3.7, 1.9 and 1.4 s, each run alone on a hosted runner: random segments
-# read over boxes (`topo` census::segment_fuzz, three rows).
 default-filter = """
 not (
   (binary_id(editor-core::all) & test(=a_leaning_extrude::a_wall_that_may_lean_is_not_tangent_by_construction)) |
