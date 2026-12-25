@@ -223,3 +223,11 @@ register lowers as each goes. (BOXFINISH reader-door lane)
     (`k_stats::undecided_in`), since a query keeps the geometry past the ray
     that built it.
   - `census.rs`'s ladders can move now that PR 10267 has landed.
+- 2026-12-24 — **another parting with nothing open, in `geom-brep`**:
+  `curve_pair::pose`'s `beside` asks `EdgePairPose::Overlap` in a held attempt,
+  and where that is undecided it answers "neither beside nor end to end" and the
+  record is spliced superseded, so the reading leaves no trace. A flush union
+  over a corner's slide read Zero there at the nominal and nothing over the box
+  (`a-flush-unions-record-parts-where-an-edges-end-moves-along-its-own-line`).
+  That pair's overlap is decided on its bare length since, and no longer shows it. The answer
+  that an undecided overlap gives is still left out of the record. (BOXFINISH)
