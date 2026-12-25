@@ -267,6 +267,31 @@ enum Shape {
     Poly(P, P, Vec<Vec<P>>),
 }
 impl Shape {
+    fn loops(&self) -> &[Vec<P>] {
+        match self {
+            Self::Poly(_, _, l) => l,
+            _ => &[],
+        }
+    }
+    /// The even-odd reading of `p`, a point of the plane, with no rim.
+    fn parity(n: P, loops: &[Vec<P>], p: P) -> bool {
+        let k = (0..3)
+            .max_by(|&i, &j| n[i].abs().total_cmp(&n[j].abs()))
+            .unwrap();
+        let (i, j) = ((k + 1) % 3, (k + 2) % 3);
+        let mut inside = false;
+        for l in loops {
+            for s in 0..l.len() {
+                let (a, b) = (l[s], l[(s + 1) % l.len()]);
+                if (a[j] > p[j]) != (b[j] > p[j])
+                    && p[i] < (b[i] - a[i]) * (p[j] - a[j]) / (b[j] - a[j]) + a[i]
+                {
+                    inside = !inside;
+                }
+            }
+        }
+        inside
+    }
     fn of<T: Mid + geom_core::Real>(body: &Body<T>, c: Cell) -> Self {
         match c {
             Cell::Vertex(v) => Self::Point(at(body, v)),
@@ -316,22 +341,7 @@ impl Shape {
                         }
                     }
                 }
-                let k = (0..3)
-                    .max_by(|&i, &j| n[i].abs().total_cmp(&n[j].abs()))
-                    .unwrap();
-                let (i, j) = ((k + 1) % 3, (k + 2) % 3);
-                let mut inside = false;
-                for l in loops {
-                    for s in 0..l.len() {
-                        let (a, b) = (l[s], l[(s + 1) % l.len()]);
-                        if (a[j] > p[j]) != (b[j] > p[j])
-                            && p[i] < (b[i] - a[i]) * (p[j] - a[j]) / (b[j] - a[j]) + a[i]
-                        {
-                            inside = !inside;
-                        }
-                    }
-                }
-                if inside { 2 } else { 0 }
+                if Self::parity(*n, loops, p) { 2 } else { 0 }
             }
         }
     }
@@ -367,7 +377,13 @@ impl Faces {
                 continue;
             }
             let t = dot(sub(*o, q), *n) / k;
-            if t > 0.0 && s.holds([q[0] + t * d[0], q[1] + t * d[1], q[2] + t * d[2]]) > 0 {
+            if t > 0.0
+                && Shape::parity(
+                    *n,
+                    s.loops(),
+                    [q[0] + t * d[0], q[1] + t * d[1], q[2] + t * d[2]],
+                )
+            {
                 inside = !inside;
             }
         }
@@ -993,4 +1009,47 @@ fn r11067_ops_after() {
         }
     }
     t.print();
+}
+
+/// One scene of [`r11067_ops_after`], said in full.
+#[test]
+#[ignore = "review probe"]
+fn r11067_one_scene_after() {
+    let (seed, slanted) = (env("FROM", 241), env("SLANTED", 1) == 1);
+    let parts = scene(seed, slanted, false);
+    let (a, b) = (
+        parts[0].build::<f64>().unwrap(),
+        parts[1].build::<f64>().unwrap(),
+    );
+    println!("{parts:?}");
+    for old in [false, true] {
+        let asm = assemble::<f64>(&[&a, &b], old).unwrap();
+        println!("==== base loop: {old}");
+        show(&asm);
+        for (k, v) in after(&asm, seed) {
+            println!("   {k}: {v}");
+        }
+        // `after`'s own draws, up to its block.
+        let mut r = Rng(seed ^ 0xABCD);
+        for _ in 0..12 {
+            r.next();
+        }
+        let block = boxed(&mut r, 5);
+        println!("block {block:?}");
+        let block = block.build::<f64>().unwrap();
+        for op in [BooleanOp::Subtract, BooleanOp::Union] {
+            match topo::boolean_op_with(op, &asm.body, &block, SweepStrategy::Realized, tol()) {
+                Ok(topo::BooleanResult::Body(b)) => {
+                    println!(
+                        "  {op:?} builds {} solids, tier 3' with its records: {:?}",
+                        b.body.solids().count(),
+                        topo::validate_pseudomanifold(&b.body, b.body.records(), tol())
+                            .map_err(|e| e.iter().map(kind).collect::<Vec<_>>())
+                    );
+                }
+                Ok(_) => println!("  {op:?} empty"),
+                Err(e) => println!("  {op:?} {e:?}\n     says: {e}"),
+            }
+        }
+    }
 }
