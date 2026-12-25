@@ -887,14 +887,27 @@ fn ring<T: Decide>(
     open.map_or(Ring::Out, Ring::Open)
 }
 
+/// **Whether a point is ringed by a found meeting** ([`ringed_by`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Ringed {
+    /// Whether it is, an open ring taken for a closed one.
+    pub(crate) ringed: bool,
+    /// Whether the ring was open: some member's point may stand past every
+    /// meeting found. A caller that says so to nobody leaves the distances on
+    /// the record as the one trace of it.
+    pub(crate) open: bool,
+}
+
 /// **Whether `point` is ringed by a meeting at `found`** ([`Ring`]): an
-/// open ring is taken for a closed one, its distances standing
+/// open ring is taken for a closed one, its distances standing on the record
+/// and [`Ringed::open`] saying so
 /// (`work/cpair/two-circles-boxed-from-a-tangent-to-a-crossing-read-one-meeting-with-the-ring-undecided.md`).
 pub(crate) fn ringed_by<T: Decide>(
     found: impl IntoIterator<Item = Point3<T>>,
     point: Point3<T>,
     band: Band,
-) -> bool {
+) -> Ringed {
+    let mut left_open = false;
     // `ask`, since the meetings are used up as they are read.
     let read = geom_core::k_stats::ask(
         MeetRead::Ringed,
@@ -903,10 +916,11 @@ pub(crate) fn ringed_by<T: Decide>(
                 match ring(found, point, band) {
                     Ring::Out => false,
                     Ring::In(_) => true,
-                    // Its distances stand beside the answer, on no leaf that
-                    // certifies.
+                    // Its distances stand beside the answer. A reader that
+                    // supersedes this record owes them another ([`Ringed`]).
                     Ring::Open(open) => {
                         let _ = open.stands();
+                        left_open = true;
                         true
                     }
                 },
@@ -915,7 +929,10 @@ pub(crate) fn ringed_by<T: Decide>(
         |never| match *never {},
     );
     match read {
-        Ok(ringed) => ringed.answer,
+        Ok(ringed) => Ringed {
+            ringed: ringed.answer,
+            open: left_open,
+        },
         Err(never) => match never {},
     }
 }
