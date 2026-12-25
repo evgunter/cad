@@ -133,7 +133,7 @@ geom_core::decisions! {
 pub(super) type Phi<'a> = &'a ImplicitForm;
 
 /// What the sweep answers.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub(super) enum Sweep {
     /// The critical points of `φ` within the band, each decided Zero, and
     /// outside them no component of the section is closed in the wall's
@@ -153,7 +153,7 @@ pub(super) enum Sweep {
 }
 
 /// Why the sweep declined.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Declined {
     /// The wall's gradient jumps inside a rectangle between its creases.
     Crease,
