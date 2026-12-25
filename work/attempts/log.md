@@ -659,3 +659,7 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 2026-12-25, 20:57Z
 
 - **PR 11053 merged** (d02f0ce8fd5): over a box an agreeing ladder answers past a rung only where every member leaves it undecided. Main's reds alone on its run; the one over the time bar had no row and has one now, in GREEN's.
+
+2026-12-25, 21:00Z
+
+- **PR 11234, the one-sided door, is frozen** at 61a181adeb and out for its one full review. Every `one_sided` site says whether its test prunes or answers; one was wrong (`walk_kept`'s reach) and is mended. Its lane's own proof at `edge_gap::start` was refuted by the draw asked for, and the site now stands on the draw. In its counts so far `answers` never fires on a document.
