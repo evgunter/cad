@@ -2,8 +2,10 @@
 id: one-corner-in-band-of-the-other-surface-leaves-a-walls-side-unread-and-the-reading-open
 kind: issue
 title: One corner of a wall in band of the other surface leaves the wall's side unread, so its edges lose the rim's reading and a reading stays open
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-25
+pr: 11225
 priority: P1
 cost: E
 ---
