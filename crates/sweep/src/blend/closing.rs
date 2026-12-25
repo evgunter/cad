@@ -26,7 +26,7 @@
 
 use geom::Surface;
 use geom_core::interval::{certified_hi, certified_lo};
-use geom_core::{Band, Bounds, Decide, Margin, Point3, Sign, Vec3};
+use geom_core::{Band, Bounds, Decide, Margin, Point3, Share, Sign, Vec3};
 use topo::{Body, EdgeKey, EntityId, FaceKey, VertexKey};
 
 use super::arms::{Banded, TrimShape};
@@ -36,10 +36,10 @@ use super::seam::{SeamRim, crossing, crossing_point};
 use super::surgery::{point_of, surface_missed, unbuilt_end, unresolved};
 use super::{BlendDecision, BlendError, BlendSite, UnbuiltEnd, classify_reported};
 
-/// How often the size at which a face closes is halved in on: past this the
-/// halves are under an `f64`'s own rounding of it.
+/// How finely the size at which a face closes is found: to this share of the
+/// size asked for, which is finer than the refusal tells it.
 // work-bound: construction — a coarser size is another number in the refusal, told to three figures
-const HALVINGS: usize = 50;
+const SHARES: u32 = 1 << 31;
 
 /// Where a side's trim ends at one of its edge's ends.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -86,6 +86,8 @@ struct Sides<T: geom_core::Real> {
     sides: Vec<Side<T>>,
 }
 
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: decides only
+// through classify; a bracket read only to report a refusal or to pick
 impl<T: Decide + Bounds> Sides<T> {
     /// The sides of `face` among the links of `chains`; `None` where the face
     /// is no plane or no two of them turn onto one another.
@@ -335,25 +337,26 @@ impl<T: Decide + Bounds> Sides<T> {
         runs.chain(pairs)
     }
 
-    /// Whether the trims certainly go round the face at the share `k`.
-    fn open(&self, k: f64) -> bool {
-        self.readings(T::from_f64(k))
+    /// Whether the trims certainly go round the face at `k` of the
+    /// [`SHARES`] of their setbacks.
+    fn open(&self, k: u32) -> bool {
+        self.readings(T::share(Share::of(k, SHARES)))
             .all(|(_, r)| r.is_some_and(|r| certified_lo(r) > 0.0))
     }
 
-    /// The greatest share of the size at which the trims were found to go
-    /// round the face, from below, where at the whole of it they do not.
-    fn share(&self) -> f64 {
-        let (mut open, mut shut) = (0.0, 1.0);
-        for _ in 0..HALVINGS {
-            let k = f64::midpoint(open, shut);
+    /// The greatest size under `size` at which the trims were found to go
+    /// round the face, where at `size` itself they do not: halved in on.
+    fn largest(&self, size: T) -> f64 {
+        let (mut open, mut shut) = (0, SHARES);
+        while shut - open > 1 {
+            let k = open + (shut - open) / 2;
             if self.open(k) {
                 open = k;
             } else {
                 shut = k;
             }
         }
-        open
+        certified_lo(size * T::share(Share::of(open, SHARES)))
     }
 }
 
@@ -385,8 +388,8 @@ pub(super) fn largest<T: Decide + Bounds, B: Banded<T>>(
     let mut least = f64::INFINITY;
     for face in faces(chains) {
         if let Some(sides) = Sides::of(body, chains, face)? {
-            if !sides.open(1.0) {
-                least = least.min(sides.share() * certified_lo(size));
+            if !sides.open(SHARES) {
+                least = least.min(sides.largest(size));
             }
         }
     }
@@ -424,7 +427,7 @@ pub(super) fn stay_open<T: Decide + Bounds, B: Banded<T>>(
             if decided.sign != Sign::Positive {
                 return Err(unbuilt_end(UnbuiltEnd::FaceCloses {
                     edge,
-                    below: sides.share() * certified_lo(size),
+                    below: sides.largest(size),
                     margin: classified(decision, reading, band, decided.sign),
                 }));
             }

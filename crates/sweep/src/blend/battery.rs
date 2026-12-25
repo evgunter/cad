@@ -2767,6 +2767,8 @@ fn turns_built<T: Decide, B>(
 /// # Errors
 ///
 /// [`super::closing::largest`]'s.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: decides only
+// through classify; a bracket read only to report a refusal or to pick
 fn closing_first<T: Decide + Bounds, B: Banded<T>>(
     refused: BlendError,
     body: &Body<T>,
