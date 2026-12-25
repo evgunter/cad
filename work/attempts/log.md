@@ -420,3 +420,8 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 2026-12-25, 07:14Z
 
 - **PR 10504** is merged with SCALAR's PR 10933 by its lane, and I read the resolution: a line edge's two bounds are one decision, `k_stats::decide_past_between`, the upper one first. Accepted; it merges after the hosted run at 0e0776bf5f. The mutants are run on the new door in PR 11018.
+
+2026-12-25, 07:24Z
+
+- **An hour lost on two sessions that never started.** `send_message` answers "delivered" to an idle session whose container is gone, and the start is then refused for the account's limit (its events say "Too many tasks at once"). PR 10991's reviewer and the link readings' lane both. After a message to a session that reads `disconnected`, look at its events a minute later. The review now runs on this machine; the lane is tried again.
+- SHELL and BOXFINISH have not answered yet on PRs 10418 and 11002.
