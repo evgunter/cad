@@ -129,6 +129,7 @@ fn a_split_along_a_pinch_leaves_each_side_its_record_kept_or_given_up() {
             let census =
                 topo::validate_pseudomanifold(&*body, topo::FinishedBody::records(&body), tol);
             assert_eq!(census, Ok(()), "{what}, {side}: tier 3′ on its records");
+            assert_eq!(body.bar(), topo::Bar::Tier3Prime, "{what}, {side}");
             let read = &r.made[at];
             assert_eq!(read.unread, vec![], "{what}, {side}: every pair is read");
             assert_eq!(!read.rows.is_empty(), decides, "{what}, {side}: {read:?}");

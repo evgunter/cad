@@ -13778,7 +13778,8 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
     /// records, citing its row past the door's own.
     ///
     /// The body's bar stays its records': tier 3′ where every one of them
-    /// was confirmed and no made pair was left unread.
+    /// was confirmed, which a touch recorded beside a pair left unread is
+    /// not known to be.
     ///
     /// # Errors
     ///
@@ -13825,10 +13826,14 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
             .unwrap_or_else(|k| unreachable!("record {k} cites a row, renumbered"));
         let mut unread = recorded.findings;
         unread.extend(cells.undescended());
-        if !unread.is_empty() {
-            finished.bar = Bar::Tier3;
-        } else if confirmed == 0 && !minted.is_empty() {
-            finished.bar = Bar::Tier3Prime;
+        // A touch recorded beside a finding may be one no pass confirmed
+        // ([`crate::census::RecordedAtRest::records`]).
+        if !minted.is_empty() {
+            if !unread.is_empty() {
+                finished.bar = Bar::Tier3;
+            } else if confirmed == 0 {
+                finished.bar = Bar::Tier3Prime;
+            }
         }
         finished.records.extend(minted.rows().iter().cloned());
         Ok(crate::FinishedMade {

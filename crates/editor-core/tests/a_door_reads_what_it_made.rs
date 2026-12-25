@@ -419,6 +419,58 @@ fn a_cut_along_a_shared_corner_line_records_the_touch_it_leaves() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
+/// **A side names the bar its records passed.** A block that a second one
+/// runs into for x below 0 and meets along one line at x 0, and a third
+/// block resting on the first, cut at x 0: the side above holds the third's
+/// record and the line's, each confirmed, tier 3′. With a rod and a block
+/// beside them that the rod's wall runs into, the cut makes a pair that does
+/// not read, and the line recorded beside it leaves the side at tier 3. Red
+/// where the bar is not read again.
+#[test]
+fn a_side_with_a_pair_left_unread_is_not_at_tier_three_prime() {
+    let resting: [Box3; 2] = [
+        ([-2.0, 6.0, 0.0], [2.0, 7.0, 1.0]),
+        ([-2.0, 5.0, 0.0], [2.0, 6.0, 1.0]),
+    ];
+    for (beside_a_rod, bar) in [(false, topo::Bar::Tier3Prime), (true, topo::Bar::Tier3)] {
+        let (doc, mut ids) = stood("bar", &resting);
+        let slab = ids[0];
+        let (doc, into) = prism(doc, vec![(0.0, 7.0), (2.0, 8.0), (-2.0, 8.0), (-2.0, 6.5)]);
+        let (mut doc, into) = fixture::slid(doc, slab, into, [0.0; 3]);
+        ids.push(into);
+        if beside_a_rod {
+            let circle = editor_core::LoopProgram::circle_split(0.0, 0.0, 0.5, 2, 0.0);
+            let circle = Node::Profile(editor_core::ProfileProgram {
+                loops: vec![circle.expect("a circle")],
+                ids: Vec::new(),
+                on: None,
+            });
+            let (d, circle) = insert(doc, circle);
+            let rod = Node::Extrude {
+                profile: circle.into(),
+                distance: len(4.0),
+                slide: editor_core::straight(),
+            };
+            let (d, rod) = insert(d, rod);
+            let (d, rod) = fixture::slid(d, slab, rod, [0.0; 3]);
+            let (d, block) = block_on(d, slab, (-1.0, 1.0), (0.35, 2.0), 1.0, 1.0);
+            ids.extend([rod, block]);
+            doc = d;
+        }
+        let (doc, asm) = assemble(doc, ids.iter().map(|&i| i.into()).collect());
+        let (doc, cut) = split(doc, asm.into(), slab, [0.0, 7.0, 0.0], [1.0, 0.0, 0.0]);
+        let ev = crate::blocks::run(&doc);
+        let value = ev
+            .value(cut)
+            .unwrap_or_else(|| panic!("{:?}", refusal(&ev, cut)));
+        let above = value.payload.output_body(0).unwrap();
+        let finished = above.holding().finished(Tol::witness()).unwrap();
+        assert!(held(&ev, cut, 0).says(Some(1)), "the line is recorded");
+        assert_eq!(said(&doc, cut, 0).unread.is_empty(), !beside_a_rod);
+        assert_eq!(finished.bar(), bar);
+    }
+}
+
 /// A slab, and over it a bridge whose foot at low x runs into the slab and
 /// whose other rests on it: the document, the slab and their `⊔`.
 fn bridge() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
