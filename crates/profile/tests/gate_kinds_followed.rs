@@ -613,6 +613,7 @@ const NOT_DRIVEN: &[(Gate, &str)] = &[
     (Gate::PathCornerReachArc, NO_FIXTURE),
     (Gate::PathDirectorNorm, NO_FIXTURE),
     (Gate::PathFilletRadius, NO_FIXTURE),
+    (Gate::PathFilletRunFull, NO_FIXTURE),
     (Gate::PathJunctionSide, NO_FIXTURE),
     (Gate::PathLineReach, READ_BACK),
     (Gate::PathEllipseSemiAxis, NO_FIXTURE),

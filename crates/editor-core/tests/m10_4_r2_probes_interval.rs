@@ -468,6 +468,7 @@ fn loft() -> (ProfileDoc, VarId) {
                 by: len(z1),
             }],
         }],
+        matching: editor_core::LoftMatch::InOrder,
         v_degree: Formula::count(1),
         first_id: None,
     });
