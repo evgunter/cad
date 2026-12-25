@@ -1,0 +1,54 @@
+---
+id: a-tangent-pairs-walk-leaves-every-cut-it-tried-open-on-the-record
+kind: issue
+title: The subdivision about a tangency leaves each cut it tried open on the record, so a rod with a bell certifies over no box
+status: open
+opened: 2026-12-25
+priority: P1
+cost: M
+---
+
+**The document.** A rod of radius 1 and length `L = 2 ± h`, unioned with a 60° flare of tube radius
+0.5 on its rim, at `Sym<Interval>`, ε 1e-9. The union builds. A drive refuses its first leaf at once
+at `h` = 1e-10, 1e-8 and 1e-6: `SliverTerminal` on `ConicQuadricRead::SubSide`. 28 readings of it are
+left open at `f64` and over the box alike, so no split settles them.
+
+**One engine, four sets of rows.** `half_angle::subdivision` decides `rows.side()` for the conic ×
+quadric walk, `circle_torus`, `ellipse_torus` and the coplanar pair's walk (`EdgePairPose::CoplanarSubSide`).
+Each `SubSide` is a name that the caller hands in.
+
+**All 28 are cuts tried** (traced at 1e-10, 1e-8 and 1e-6, on main `a20b551eab`). The walk moves
+each cut along a list of shares until the residual there reads a definite sign (`subdivision`'s
+`side`). A share that reads in the gap is passed over and stays open. None of the 28 is the reading at a
+root, or at a touch.
+
+| walk | span | cuts open | the window it refuses | who asks, and what it does with that window |
+|---|---|---|---|---|
+| 1 | flare arc past its rim's window, `[0, 0.485]` | 10 | `[1.04695, 1.04740]`, off the span | `curved_face_arm`, through `wall_crossing`: the edge misses the cylinder |
+| 2, 3 | the whole flare arc, `[0, π/3]` | 9 each | `[1.04696, 1.04742]`, on the arc's end at the rim | `sectors::departure_code`: `departure` starts past a touch window at the end it leaves from |
+
+The wall is the rod's cylinder each time, and the arc is tangent to it at `π/3`. The walk goes round the
+whole turn, so walk 1 meets that tangency although its span stops short of it.
+
+**The answer rests on none of the 28.** Each piece outside the window is settled by a bound on the
+residual over the piece, which holds for every member, wherever the cuts fell. Inside it the walk claims
+nothing, and neither reader above reads anything there.
+
+**A refusal does rest on them.** `Touch` carries the first reading in the gap, and a reader that refuses
+on a window refuses on that reading. The first cut finding no definite share
+(`uncut`) refuses the whole turn the same way.
+
+`ConicQuadricRead::SubClear` is open once in the same union. `clear`, `monotone` and `width` are
+tests that only a positive answer uses, and each leaves an undecided one open the same way.
+
+**What else stands between this document and a certified leaf**, on the same tree:
+
+- `EdgeFacePose::Clearance`, open 3 times at `f64` and over the box;
+- 12 turned signs of `geom::ConicRead::HarmonicCrest`
+  (`which-conic-is-read-across-the-other-parts-a-box-from-its-members`).
+
+**The same reading at pierce roots over a boxed radius**:
+`work/sectarms/a-donut-and-drum-document-certifies-no-leaf-over-a-box-in-the-drum.md`.
+
+**Closes when** the document leaves no `SubSide` and no `SubClear` open, and a reader that refuses on a
+walk's window still puts what the walk left undecided to rest.
