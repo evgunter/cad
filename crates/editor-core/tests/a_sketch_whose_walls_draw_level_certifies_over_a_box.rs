@@ -11,7 +11,7 @@ use editor_core::analysis::{AnalysisPolicy, analyzed_box};
 use editor_core::drive::{DriveConfig, ParamBoxVerdict, drive};
 use editor_core::{
     CancelToken, Dimension, DocEdit, EvalOptions, Formula, FreeVar, LoopProgram, Node, ProfileDoc,
-    ProfileProgram, ProgramStep, ProgramTarget, UnitSym, VarName,
+    ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, UnitSym, VarName,
 };
 use geom_core::Tol;
 
@@ -140,16 +140,17 @@ fn a_sketch_whose_walls_draw_level_certifies_whole() {
         dx: scl(dx),
         dy: scl(dy),
     };
+    let bow = |target| ProgramStep::ArcTo(ProgramArcData::End { target });
     let slot = LoopProgram::Chain(vec![
         ProgramStep::At([at(s(1.0)), len(0.5)]),
         toward(1.0, 0.0),
         ProgramStep::Line(len(2.5)),
         ProgramStep::Tangent,
-        ProgramStep::TangentArcTo(point(s(3.5), 1.5)),
+        bow(point(s(3.5), 1.5)),
         ProgramStep::Tangent,
         ProgramStep::Line(len(2.5)),
         ProgramStep::Tangent,
-        ProgramStep::TangentArcTo(ProgramTarget::StartArriving),
+        bow(ProgramTarget::StartArriving),
     ]);
     let sketches: [(&str, Vec<LoopProgram<Formula>>); 7] = [
         (
