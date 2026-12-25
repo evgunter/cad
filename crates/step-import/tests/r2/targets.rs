@@ -193,7 +193,7 @@ fn joined(a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> Result<AtRestBody<f64>, S
 fn arm_steep() {
     let tol = Tol::witness();
     for (x, y) in [(-7.7, 10.2), (-7.0, 10.2), (-6.5, 10.5), (-5.0, 10.2), (-8.5, 10.2)] {
-        let ps: Vec<_> = [(-10., 10.), (8., -8.), (40., -8.), (40., 40.), (x, 40.), (x, y), (25., 14.), (25., 5.), (20., 5.), (20., 10.)].iter().map(|&(x, y)| (x, y, 0.0)).collect();
+        let ps: Vec<_> = [(-10., 10.), (8., -8.), (40., -8.), (40., 40.), (x, 40.), (x, y), (25., 14.), (25., 5.), (14., 5.), (14., 10.)].iter().map(|&(x, y)| (x, y, 0.0)).collect();
         let mut c = rest(prism(mm(&ps, 1.0), 0.06, tol)).unwrap();
         for z0 in [-10.0, 40.0] {
             let cut = rest(prism_at(mm(&[(-20., 10.0, 0.), (24., 10.0, 0.), (24., 50., 0.), (-20., 50., 0.)], 1.0), z0 * 1e-3, 0.03, tol)).unwrap();
@@ -231,6 +231,100 @@ fn overhang() {
         if let Some(s) = report(&format!("overhang reach {reach} gap {gap}"), &b, &mouth, 3.0) {
             let sk = skin(&s.body, 1e-5).unwrap();
             println!("T\t  winding at the end {:?}", sk.read([0.0125, 0.0, 0.0499]));
+        }
+    }
+}
+
+/// Every set of faces of some small bodies, opened.
+#[test]
+fn subsets() {
+    std::panic::set_hook(Box::new(|_| {}));
+    let pi = std::f64::consts::PI;
+    let bodies = [
+        ("box", boxed((0., 40.), (0., 30.), (0., 20.))),
+        ("wedge prism", rest(prism(mm(&[(0., 0., 0.), (40., 0., 0.), (20., 30., 0.)], 1.0), 0.02, Tol::witness())).unwrap()),
+        ("half cylinder, turned", turned(&[(0., 0., 0.), (20., 0., 0.), (20., 25., 0.), (0., 25., 0.)], Revolution::Partial(pi))),
+        ("quarter cylinder, turned", turned(&[(0., 0., 0.), (20., 0., 0.), (20., 25., 0.), (0., 25., 0.)], Revolution::Partial(pi / 2.0))),
+        ("half cone, turned", turned(&[(0., 0., 0.), (20., 0., 0.), (15., 25., 0.), (0., 25., 0.)], Revolution::Partial(pi))),
+        ("half ring, turned", turned(&[(8., 0., 0.), (20., 0., 0.), (20., 25., 0.), (8., 25., 0.)], Revolution::Partial(pi))),
+        ("half ball zone", turned(&[(0., 0., 0.), (20., 0., 0.2), (20., 20., 0.), (0., 20., 0.)], Revolution::Partial(pi))),
+        ("D bar", rest(prism(mm(&[(-15., 0., 1.0), (15., 0., 0.0)], 1.0), 0.03, Tol::witness())).unwrap()),
+        ("cylinder", turned(&[(0., 0., 0.), (20., 0., 0.), (20., 25., 0.), (0., 25., 0.)], Revolution::Full)),
+        ("round-cornered box", { let b = boxed((0., 40.), (0., 30.), (0., 20.)); let e = verticals(&b); fillet_edges(&b, &e, 5e-3, Tol::witness()).unwrap().body }),
+    ];
+    for (what, b) in bodies {
+        let ch = charts(&b);
+        let mut count: BTreeMap<String, usize> = BTreeMap::new();
+        for set in 1u32..(1 << ch.len()) - 1 {
+            if set.count_ones() > 4 { continue; }
+            let pick: Vec<usize> = (0..ch.len()).filter(|i| set >> i & 1 == 1).collect();
+            let faces: Vec<FaceKey> = pick.iter().flat_map(|&i| ch[i].clone()).collect();
+            let got = catch_unwind(AssertUnwindSafe(|| open(&b, 2e-3, &faces)));
+            let how = match &got {
+                Err(_) => "PANIC".to_string(),
+                Ok(Err(e)) => { let e = e.to_string(); format!("REFUSED {}", e.split(": ").nth(1).unwrap_or(&e).chars().take(70).collect::<String>()) }
+                Ok(Ok(s)) => { let c = catch_unwind(AssertUnwindSafe(|| check(&b, &s.body, &faces, 2e-3, 1.0, 60, &mut Rng(9)))); match c { Err(_) => "CHECKPANIC".into(), Ok(c) if c.wrong.is_empty() && c.twice == 0 && c.mesh == "ok" => "OK".into(), Ok(c) => format!("WRONG {} {}/{}", c.mesh, c.wrong.len(), c.tried) } }
+            };
+            if how.starts_with("PANIC") || how.starts_with("WRONG") || how == "CHECKPANIC" {
+                let kinds: Vec<_> = pick.iter().map(|&i| { let f = ch[i][0]; let c = b.face_surface(f).unwrap(); format!("{:?}", c.kind()) + &match c { Surface::Plane { frame } => format!("{:.1?}", v3(frame.axis())), _ => String::new() } }).collect();
+                println!("T\tsubsets {what}\t{how}\t{pick:?} {}", kinds.join(" "));
+            }
+            *count.entry(how).or_default() += 1;
+        }
+        println!("T\tsubsets {what}: {} surfaces\t{count:?}", ch.len());
+    }
+}
+
+/// Ordinary bodies that the survey says opened before.
+#[test]
+fn losses() {
+    std::panic::set_hook(Box::new(|_| {}));
+    let tol = Tol::witness();
+    let pi = std::f64::consts::PI;
+    let ex = |p: &[(f64, f64, f64)], h: f64| rest(prism(mm(p, 1.0), h * 1e-3, tol)).unwrap();
+    let side = |b: &AtRestBody<f64>, at: V, n: V| -> Vec<FaceKey> {
+        let n = unit(n);
+        b.faces().map(|(f, _)| f).filter(|&f| matches!(b.face_surface(f), Ok(Surface::Plane { frame }) if norm(cross(v3(frame.axis()), n)) < 1e-9 && dot(sub(p3(frame.origin()), mul(at, 1e-3)), n).abs() < 1e-9)).collect()
+    };
+    let mut rows: Vec<(String, AtRestBody<f64>, Vec<FaceKey>)> = Vec::new();
+    for bulge in [0.1, 0.4, -0.2] {
+        let b = ex(&[(0., 0., 0.), (40., 0., bulge), (40., 40., 0.), (0., 40., 0.)], 30.0);
+        for (w, at, n) in [("a side beside the bow", [0., 0., 0.], [0., 1., 0.]), ("the side across", [0., 0., 0.], [1., 0., 0.]), ("the top", [0., 0., 30.], [0., 0., 1.])] {
+            let f = side(&b, at, n);
+            rows.push((format!("box, one side bowed by {bulge}, open at {w}"), b.clone(), f));
+        }
+    }
+    let seg = ex(&[(-15., 0., f64::tan(pi / 8.0)), (15., 0., 0.)], 30.0);
+    rows.push(("circular segment bar, open at its flat".into(), seg.clone(), side(&seg, [0.; 3], [0., 1., 0.])));
+    for (w, r) in [("half", pi), ("quarter", pi / 2.0), ("1.2 rad", 1.2)] {
+        for (name, a, z) in [("widening", 20.0, 26.0), ("narrowing", 26.0, 20.0)] {
+            let b = turned(&[(0., 0., 0.), (a, 0., 0.), (z, 25., 0.), (0., 25., 0.)], Revolution::Partial(r));
+            rows.push((format!("{w} cone, {name} to the opened top"), b.clone(), level(&b, 1, 25.0)));
+        }
+        let b = turned(&[(0., 0., 0.), (20., 0., 0.), (24., 25., 0.), (16., 30., 0.), (16., 50., 0.), (0., 50., 0.)], Revolution::Partial(r));
+        rows.push((format!("{w} bottle with a straight neck, open at the neck"), b.clone(), level(&b, 1, 50.0)));
+    }
+    let bar = ex(&[(-15., 0., 1.0), (15., 0., 0.0)], 80.0);
+    for deg in [2.0, 20.0] {
+        let k = f64::tan(f64::to_radians(deg));
+        let c = below(&bar, [0., 0., 0.035], [0.0, k, 1.0]).unwrap();
+        rows.push((format!("half-round bar cut at {deg}, open at its flat side"), c.clone(), side(&c, [0.; 3], [0., 1., 0.])));
+        rows.push((format!("half-round bar cut at {deg}, open at the cut"), c.clone(), side(&c, [0., 0., 35.], [0., k, 1.0])));
+        rows.push((format!("half-round bar cut at {deg}, open at its round side"), c.clone(), sides(&c).into_iter().filter(|&f| matches!(c.face_surface(f), Ok(Surface::Cylinder { .. }))).collect()));
+    }
+    // A block with one shallow facet beside its top.
+    for (deg, w) in [(10.0, 3.0), (20.0, 3.0), (20.0, 6.0), (30.0, 3.0), (45.0, 3.0), (60.0, 3.0)] {
+        let k = f64::tan(f64::to_radians(deg));
+        let c = below(&boxed((0., 60.), (0., 40.), (0., 30.)), [(60.0 - w) * 1e-3, 0., 0.03], [k, 0., 1.]).unwrap();
+        rows.push((format!("block with a facet of {deg} deg, {w} mm wide, along one top edge, open at the top"), c.clone(), level(&c, 2, 30.0)));
+        let c = below(&boxed((0., 60.), (0., 40.), (0., 30.)), [(60.0 - w) * 1e-3, 0.04, 0.03], [k * 0.8, k * 0.6, 1.]).unwrap();
+        rows.push((format!("block with a corner facet of {deg} deg, {w} mm, open at the top"), c.clone(), level(&c, 2, 30.0)));
+    }
+    for (what, b, faces) in rows {
+        for t in [0.5, 2.0] {
+            let got = catch_unwind(AssertUnwindSafe(|| open(&b, t * 1e-3, &faces)));
+            let how = match got { Err(_) => "PANIC".into(), Ok(Err(e)) => format!("REFUSED {}", e.to_string().replace('\n', " ").chars().take(260).collect::<String>()), Ok(Ok(s)) => format!("opens {:.3}", vol(&s.body).map(|v| v.0 * 1e9).unwrap_or(f64::NAN)) };
+            println!("T\t{what} ({} faces)\tt{t}\t{how}", faces.len());
         }
     }
 }
