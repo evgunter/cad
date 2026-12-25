@@ -2247,8 +2247,10 @@ impl RoleUnread {
 /// ([`Margin::sign_of`] against [`Band::enclosure_sign`]), in **one
 /// decision**. A quadrature beside the closed sum is read at both its ends
 /// ([`Margin::less_between`]), so a sign is the one that both ends give:
-/// where they give none, one escalation over the bracket, which a narrower
-/// box may decide. No length is held against a tolerance: a certified
+/// where they give none, one escalation over the bracket. It is never
+/// final, since a tighter bracket may decide it, and over a box it says
+/// that a narrower one may
+/// ([`MarginDiag::over_a_box`](geom_core::MarginDiag::over_a_box)). No length is held against a tolerance: a certified
 /// enclosure on one side of zero is that role however thin the body. The
 /// margin it records is the volume's own.
 pub(crate) fn read_sign<U: Decide>(
@@ -11793,8 +11795,9 @@ pub(crate) mod role_unread_rows {
     /// **A closed sum beside a quadrature is one decision over both its
     /// ends**: a sign that both give is the role, one that they do not is
     /// one escalation spanning the bracket, never final, and a refused
-    /// quadrature poisons it. One record is left whichever it is. Red with
-    /// one end's sign taken alone.
+    /// quadrature poisons it. One record is left whichever it is. The
+    /// escalation is over a box at an enclosure alone: a point scalar's
+    /// bracket has no box to split. Red with one end's sign taken alone.
     #[test]
     fn a_sum_beside_a_quadrature_is_decided_once_over_both_its_ends() {
         use super::ShellRole;
@@ -11830,9 +11833,21 @@ pub(crate) mod role_unread_rows {
         let cause = open.escalation().expect("an escalation");
         assert!(
             !cause.terminal_sliver,
-            "a narrower box may decide it: {cause:?}"
+            "a tighter bracket may decide it: {cause:?}"
         );
-        assert_eq!(cause.margin, geom_core::MarginDiag::enclosure(-0.5, 0.5));
+        assert!(!cause.margin.over_a_box(), "no box to split: {cause:?}");
+        let straddle = geom_core::MarginDiag::enclosure(-0.5, 0.5);
+        assert_eq!(cause.margin.to_string(), straddle.to_string());
+        let (boxed, _) = geom_core::k_stats::detached(|| {
+            read_sign(
+                SignReading::Beside(Interval::from_f64(1.5), Interval::from_bounds(-2.0, -1.0)),
+                name,
+            )
+        });
+        let RoleRead::Unread(boxed) = boxed else {
+            panic!("nor do they over a box");
+        };
+        assert_eq!(boxed.escalation().expect("an escalation").margin, straddle);
         let RoleRead::Unread(refused) = read(1.0, f64::NAN, f64::NAN) else {
             panic!("a refused quadrature decides nothing");
         };
