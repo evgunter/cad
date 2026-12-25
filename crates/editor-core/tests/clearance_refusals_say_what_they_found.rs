@@ -97,7 +97,7 @@ fn a_pair_across_bodies_names_each_face_with_its_side() {
         b: k,
         shared: SharedCell::Face(k),
         arm: CertificateArm::Monotone,
-        spent: Some(CellBudget::Depth { max_cell_depth: 40 }),
+        spent: Some(40),
     };
     assert_eq!(
         at_depth.to_string(),
@@ -109,7 +109,7 @@ fn a_pair_across_bodies_names_each_face_with_its_side() {
     assert_eq!(
         at_depth.payload(),
         "first=FaceKey(null) second=FaceKey(null) face FaceKey(null) monotone \
-         Depth { max_cell_depth: 40 }"
+         max_cell_depth=40"
     );
     let node = tagged();
     let across = ClearanceRefusal::Engine {

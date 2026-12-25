@@ -1041,8 +1041,9 @@ pub(crate) fn embedding_refusal_ending(
         | R::Budget { .. }
         | R::Floor { .. }
         | R::WitnessUnverified { .. }
-        | R::TangentContact { .. } => format!("Recourse: {lever}").into(),
-        R::Unsupported { .. } | R::Uncertified { .. } | R::CollapsedChart { .. } => {
+        | R::TangentContact { .. }
+        | R::Uncertified { spent: Some(_), .. } => format!("Recourse: {lever}").into(),
+        R::Unsupported { .. } | R::Uncertified { spent: None, .. } | R::CollapsedChart { .. } => {
             NOT_YET_ENDING.into()
         }
         // An embedding is the strict question, which has no upper bound
@@ -7331,21 +7332,25 @@ mod tests {
     }
 
     /// **The cavity's sentence for a touching pair the certificate did not
-    /// discharge says whether the search's budget stopped it.** Red where
-    /// the budget is said of a pair no budget stopped, or of neither.
+    /// discharge says whether the search's budget stopped it**, and then ends
+    /// on the op's lever, as every spent budget does. Red where the budget is
+    /// said of a pair no budget stopped, or of neither, or a spent one ends as
+    /// not yet built.
     #[test]
     fn a_touching_pairs_cavity_sentence_says_a_spent_budget() {
-        use crate::clearance::{CellBudget, CertificateArm, EngineRefusal, SharedCell};
-        let depth = CellBudget::Depth { max_cell_depth: 40 };
-        for spent in [None, Some(depth)] {
-            let said = embedding_refusal_said(&EngineRefusal::Uncertified {
+        use crate::clearance::{CertificateArm, EngineRefusal, SharedCell};
+        for spent in [None, Some(40)] {
+            let refusal = EngineRefusal::Uncertified {
                 a: crate::FaceKey::default(),
                 b: crate::FaceKey::default(),
                 shared: SharedCell::Vertex(crate::VertexKey::default()),
                 arm: CertificateArm::Departure,
                 spent,
-            });
+            };
+            let said = embedding_refusal_said(&refusal);
             assert_eq!(said.contains("budget"), spent.is_some(), "{said}");
+            let ending = super::embedding_refusal_ending(&refusal, "the lever");
+            assert_eq!(ending.contains("the lever"), spent.is_some(), "{ending}");
         }
     }
 }

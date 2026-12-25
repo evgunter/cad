@@ -452,7 +452,7 @@ fn every_pose(bands: f64) -> Vec<Asked> {
 /// `S`'s boundary off the arc it shares with `P`, found within the band of
 /// `P` (`crate::clearance::part_distance`). The control is `Embedded`.
 /// The walk's depth budget is each cell's own (`crate::clearance`'s
-/// `at_floor`), so the pairs no depth decides run on to the pair
+/// `at_depth_budget`), so the pairs no depth decides run on to the pair
 /// budget, and a pair split as deep in all as one cell may go is probed
 /// for its crossing on the way.
 /// Red if the distance arm's support along a direction reads a gap the

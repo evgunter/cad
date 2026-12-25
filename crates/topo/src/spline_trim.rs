@@ -2620,6 +2620,10 @@ impl<T: Decide, S: Decide<Value = S>> ChainPiece<T> for Piece<S> {
     fn halves(&self) -> (Self, Self) {
         Piece::halves(self)
     }
+
+    fn tips(&self) -> [Self; 2] {
+        [self.first(), self.last()].map(|h| Piece::segment(h, h))
+    }
 }
 
 /// Close the chain's gap to `to`: a segment from its last end, where

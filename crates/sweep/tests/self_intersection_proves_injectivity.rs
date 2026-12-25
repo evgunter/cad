@@ -3285,7 +3285,7 @@ fn a_ball_face_reaching_both_poles_keeps_the_whole_turn() {
 /// window now ends at its face, with a cap outset at its pole.
 ///
 /// Turned about a generic axis it holds by the walk's per-cell depth
-/// floor alone (`topo::clearance`'s `at_floor`). Mirrored, the plate's
+/// floor alone (`topo::clearance`'s `at_depth_budget`). Mirrored, the plate's
 /// side-wall planes are not presented beside their tangent lines with
 /// their fillet bands, and no first-order separator parts a pair across
 /// a seam: each is read at second order, the plane's carrier against the
@@ -8947,7 +8947,7 @@ fn a_cone_and_a_box_across_its_apex<T: Scalar>(
 /// on the rulings through the apex, and the cone's cells beside those
 /// rulings are halved across them past forty halvings of the pair: the
 /// walk's depth floor is each cell's own (`topo::clearance`'s
-/// `at_floor`). Red, `Uncertified` on the departure arm at a
+/// `at_depth_budget`). Red, `Uncertified` on the departure arm at a
 /// cone–plane edge, where one forty-deep count is shared by both cells
 /// of a pair. At `Interval` the op refuses to read the apex sector's
 /// window (`topo::ApexSectorRead::Window`, as the slivers' split does,
@@ -9164,7 +9164,7 @@ fn door<T: Scalar + geom_core::Certifies>(
 /// every one is told the crossing, at each scalar and every ε. While the
 /// walk's depth floor was one count per pair some were told a refusal
 /// met before it, the level a pair was refused at moving with the pose;
-/// each cell's own floor (`topo::clearance`'s `at_floor`) reaches the
+/// each cell's own floor (`topo::clearance`'s `at_depth_budget`) reaches the
 /// crossing from every placement. Red where a placement holds or is
 /// refused. That a refusal ends the ask is guarded by
 /// [`a_budget_refusal_names_its_two_faces_and_ends_the_ask`] and
@@ -12388,7 +12388,7 @@ fn with_ball_at<T: Scalar>(mut body: Body<T>, at: geom_core::Vec3<f64>, rho: f64
 /// first under 0.02 and second under 0.005, and the dyadic upright
 /// cone's first under 0.02. The dyadic one ran out of depth before the
 /// crossing while the walk's depth floor was one count per pair; each
-/// cell's own floor reaches it (`topo::clearance`'s `at_floor`).
+/// cell's own floor reaches it (`topo::clearance`'s `at_depth_budget`).
 ///
 /// **This is no negative of the line corner's reading.** The ball is a
 /// second solid: its pairs with the wall share no cell and are found by
@@ -12948,7 +12948,7 @@ fn cut_rounded_cylinder<T: Scalar + geom_core::Certifies>() -> topo::AtRestBody<
 /// across an edge, while the walk's depth floor was one count per pair
 /// and `leaves_line` read the ruling's rise against the band in each
 /// piece. It reads the rate of that rise by its sign alone now, and each
-/// cell has its own floor (`topo::clearance`'s `at_floor`). Coarser than
+/// cell has its own floor (`topo::clearance`'s `at_depth_budget`). Coarser than
 /// `1e-6` is not measured.
 #[test]
 fn a_rounded_cylinder_cut_clear_of_its_torus_is_embedded_in_every_pose() {

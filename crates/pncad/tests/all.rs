@@ -9314,7 +9314,6 @@ fn a_clearance_reports_payloads_are_nameable_from_the_facade() {
                     spent,
                     ..
                 } => {
-                    let spent = spent.as_ref().map(budget);
                     format!("{} {} {spent:?}", shared(c), arm(a))
                 }
                 EngineRefusal::BracketBudget { stop, .. } => bracket(stop),

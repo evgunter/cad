@@ -19,8 +19,8 @@ use crate::validate::decide;
 
 /// How many times a piece of a chain is halved before a point it
 /// is not clear of reads near it. **A cap**, asked after the floor
-/// ([`parts_no_finer`]): a piece halved so often is within the band's
-/// width unless its whole is some `2⁵²` bands long.
+/// ([`never_clear`]): a piece halved so often is shorter than the band
+/// unless its whole is some `2⁵²` bands long.
 pub(crate) const PIECE_DEPTH: usize = 52;
 
 /// What [`PIECE_DEPTH`] counts.
@@ -108,6 +108,8 @@ pub(crate) trait ChainPiece<T: Real>: Clone {
     fn ends(&self) -> ([f64; 2], [f64; 2]);
     /// The two halves of its span.
     fn halves(&self) -> (Self, Self);
+    /// Its start alone and its end alone, each a piece of no length.
+    fn tips(&self) -> [Self; 2];
 }
 
 /// Where a query lies against a closed chain in the chart's cover: an
@@ -306,20 +308,21 @@ fn extents<T: Real, P: ChainPiece<T>>(piece: &P, b: &PieceBox<T>) -> [(f64, f64)
     })
 }
 
-/// **Whether no halving of `piece` parts it from the query**, `b` its box
-/// against it: the floor of [`ray_parity_as`].
+/// **Whether no halving clears every part of `piece` of the query**: the
+/// floor of [`ray_parity_as`].
 ///
-/// A half stands off the query by no more than the whole does and what
-/// halving takes off the whole's box. A box that shrinks to a point has all
-/// of itself to lose, and no piece of it is clear where its gap and its
-/// width together stay within the band at each channel's arm. A box that
-/// carries a width halving does not shrink (a wide carrier's) has less, and
-/// that is read off the next halving: twice what it takes, as for a box
-/// whose loss halves each time. It picks the word a stopped reading says,
-/// and no side.
-fn parts_no_finer<T: Decide, P: ChainPiece<T>>(
+/// Every halving leaves a part that holds the piece's start, and that part's
+/// box holds the start's own. So where the start's box alone comes within the
+/// band of the query, along each channel at its arm, that part is never clear;
+/// and so with the end. A width the end's own value has (a wide carrier's)
+/// counts with it.
+///
+/// **It can miss a floor, and then the bound is said to have run out.** Its
+/// two ends are asked and no other point of it, so a piece that comes within
+/// the band of the query between them is not known to be at its floor; nor is
+/// one whose box holds a width that its ends' values do not.
+fn never_clear<T: Decide, P: ChainPiece<T>>(
     piece: &P,
-    b: &PieceBox<T>,
     q: P::Query,
     arms: [InfSpeed<T>; 2],
     band: Band,
@@ -328,25 +331,16 @@ fn parts_no_finer<T: Decide, P: ChainPiece<T>>(
         x.structure_ends()
             .map_or((f64::NAN, f64::NAN), geom_core::Ends::pair)
     };
-    let width = |(lo, hi): (f64, f64)| hi - lo;
-    let whole = extents(piece, b);
-    let (l, r) = piece.halves();
-    let [Some(l), Some(r)] = [l, r].map(|half| Some(extents(&half, &half.boxed(q)?))) else {
-        return false;
-    };
-    (0..2).all(|k| {
-        let gap = match b.gap[k] {
-            Gap::Read(gap) => ends(gap).0,
-            Gap::Bound(gap) => gap,
-        };
-        let halved = width(l[k]).min(width(r[k]));
-        // Two unbounded boxes: a halving takes nothing off.
-        let off = if halved == f64::INFINITY {
-            0.0
-        } else {
-            2.0 * (width(whole[k]) - halved)
-        };
-        (gap + off) * ends(arms[k].get()).1 <= band.escalate()
+    piece.tips().iter().any(|tip| {
+        tip.boxed(q).is_some_and(|b| {
+            b.gap.into_iter().zip(arms).all(|(gap, arm)| {
+                let gap = match gap {
+                    Gap::Read(gap) => ends(gap).0,
+                    Gap::Bound(gap) => gap,
+                };
+                gap * ends(arm.get()).1 <= band.escalate()
+            })
+        })
     })
 }
 
@@ -376,7 +370,7 @@ pub(crate) fn gap((a0, a1): (f64, f64), (b0, b1): (f64, f64)) -> f64 {
 /// **Which stop is said.** The query has a side only where every piece is
 /// clear of it, so one that no halving parts from it ends the reading
 /// whatever the rest would say: at either bound the piece in hand is asked
-/// that first ([`parts_no_finer`], [`ChainSideStop::Within`]), and the bound
+/// that first ([`never_clear`], [`ChainSideStop::Within`]), and the bound
 /// ran out where it is not so ([`ChainSideStop::Work`]). The pieces still to
 /// read are not asked.
 ///
@@ -423,8 +417,8 @@ pub(crate) fn ray_parity_as<N: geom_core::decision::Names, T: Decide, P: ChainPi
                 continue;
             }
         };
-        let stop = |b: &PieceBox<T>, counted, cap| {
-            if parts_no_finer(&piece, b, q, [au, av], band) {
+        let stop = |counted, cap| {
+            if never_clear(&piece, q, [au, av], band) {
                 ChainSideStop::Within
             } else {
                 ChainSideStop::Work(Allowed::fixed(Cap::new(counted, cap)).ran_out(cap))
@@ -432,11 +426,7 @@ pub(crate) fn ray_parity_as<N: geom_core::decision::Names, T: Decide, P: ChainPi
         };
         visited += 1;
         if visited > visits {
-            let stop = match piece.boxed(q) {
-                Some(b) => stop(&b, &VISITED, visits),
-                None => ChainSideStop::NoBracket,
-            };
-            return stopped(Pending::default(), stack, stop);
+            return stopped(Pending::default(), stack, stop(&VISITED, visits));
         }
         let Some(b) = piece.boxed(q) else {
             return stopped(Pending::default(), stack, ChainSideStop::NoBracket);
@@ -474,7 +464,7 @@ pub(crate) fn ray_parity_as<N: geom_core::decision::Names, T: Decide, P: ChainPi
             return stopped(pending, stack, ChainSideStop::Within);
         }
         if depth == PIECE_DEPTH {
-            return stopped(pending, stack, stop(&b, &HALVED, PIECE_DEPTH));
+            return stopped(pending, stack, stop(&HALVED, PIECE_DEPTH));
         }
         // The whole's step is decided past once both halves are settled.
         stack.push(Left::Settled(pending));
@@ -520,6 +510,9 @@ mod tests {
         fn halves(&self) -> (Self, Self) {
             let m = [0, 1].map(|k| (self.0[0][k] + self.1[0][k]) / 2.0);
             (Self(self.0, [m, m]), Self([m, m], self.1))
+        }
+        fn tips(&self) -> [Self; 2] {
+            [Self(self.0, self.0), Self(self.1, self.1)]
         }
     }
 
@@ -620,13 +613,13 @@ mod tests {
     /// one, a query within ε of a piece's end and not touching it is
     /// within the band of it however often it is halved, so the halvings end
     /// at the floor; so does a query whose loop is all within the band of it,
-    /// with no piece left to visit. Where the arm is so long that the last
-    /// piece is still wider than the band, or a piece reaches past the band
-    /// with no visit left, the bound ran out, and the word names which. A
-    /// piece whose box halving does not narrow is at its floor at any width.
+    /// with no piece left to visit, or one whose first piece ends there.
+    /// Where the arm is so long that the last piece about the query still has
+    /// both its ends past the band, or no visit is left for a piece that runs
+    /// far past it, the bound ran out, and the word names which.
     ///
-    /// Red where a bound is asked first, or the floor is a piece that
-    /// touches the query alone.
+    /// Red where a bound is asked first, where the floor is a piece that
+    /// touches the query alone, or where one end of a piece is not asked.
     #[test]
     fn a_walk_says_its_floor_before_a_bound_that_ran_out() {
         let band = Band::linear(Tol::witness()).unwrap();
@@ -653,18 +646,20 @@ mod tests {
         assert_eq!(read(beside, 1.0, 1 << 10), ChainSideStop::Within);
         let small = [[1.0, 0.0], [0.0, 1.0], [-1.0, -1.0]].map(|p| p.map(|x| x * band.zero()));
         assert_eq!(read(small, 1.0, 0), ChainSideStop::Within);
+        let ending = [beside[1], beside[0], beside[2]];
+        assert_eq!(read(ending, 1.0, 0), ChainSideStop::Within);
 
         let spent = |stop| match stop {
             ChainSideStop::Work(ran_out) => (ran_out.cap().name(), ran_out.allowed()),
             other => panic!("a bound ran out: {other:?}"),
         };
-        let through = [[0.0, 0.0], [2.0, 0.0], [1.0, 9.0]];
+        let through = [[-1.0, 0.0], [2.0, 0.0], [1.0, 9.0]];
         let long = 1e17 * band.zero();
         assert_eq!(
             spent(read(through, long, 1 << 10)),
             (HALVED.name, PIECE_DEPTH)
         );
-        assert_eq!(spent(read(beside, 1.0, 3)), (VISITED.name, 3));
+        assert_eq!(spent(read(through, 1.0, 0)), (VISITED.name, 0));
     }
 
     /// **A box halving does not narrow holds its floor at any width.** A
@@ -690,6 +685,9 @@ mod tests {
             }
             fn halves(&self) -> (Self, Self) {
                 (Self, Self)
+            }
+            fn tips(&self) -> [Self; 2] {
+                [Self, Self]
             }
         }
         let band = Band::linear(Tol::witness()).unwrap();

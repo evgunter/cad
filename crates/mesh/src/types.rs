@@ -578,7 +578,7 @@ impl TessellateError {
                         ChainSideUnread::Stopped(ChainSideStop::Within) => {
                             "where a ring of it lies against its outer loop is undecided: \
                              the outer loop reaches a point of the ring, or no reading \
-                             parts them (a boundary image whose box does not tighten)"
+                             parts them"
                         }
                         ChainSideUnread::Stopped(ChainSideStop::Work(spent)) => {
                             ran_out = format!(
