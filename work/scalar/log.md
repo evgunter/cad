@@ -4017,3 +4017,9 @@ build and takes ten seconds.
 - Main merged in (PRs 11027, 11047, 11165). No rule file changed; the standing rules are re-read. No new row in `work/scalar`. No reply on PR 11000.
 - **BOXFINISH's PR 11047 changes `door_one`** (`topo/src/census.rs`): a new answer, `DoorOne::Clear`, for two faces shown to stand clear where Door 1 does not decide. PR 11106 finishes its run on the head it has, then merges main and runs only the rows that meet it. PRs 11129 and 11161 ask `stand_clear` as their last word in place of `faces_apart` with no directions, and take their count of new refusals on that head.
 - The search for the merge that moved the two `revalue` rows: main is good at PR 11082's merge and bad at PR 11083's. Three merges are left (PRs 10503, 11079, 11083), none of them SCALAR's.
+
+### 2026-12-25 18:07Z: a sphere face through both poles, and PR 11092 accepted (SCALAR orchestrator)
+
+- **Check 6's point reader said yes to either bit** of a lune with a hole, and of a ball less a cap at each pole joined by a meridian. Turning the bit moves the turn at one pole by a whole turn forward and at the other by one back, so the chain closes either way. Not seen on a body (the closed form and the seam region answer first), and not excluded. Ruled: where the loops together pass both singular points, exactly one of them is an outline, or two are the rims of a strip, and every other is a hole; one loop alone that passes a pole more than once refuses as unread. A turned bit always makes *two* regions of such a face, each of which a winding count passes.
+- **For briefs**: a reader that accepts "every point I tried agrees" is asked for the case where the wrong answer describes two regions, each right by itself.
+- PR 11092's delta to `d84df735dd7` is read and accepted. It waits for `topo`'s and `sweep`'s fast sets.
