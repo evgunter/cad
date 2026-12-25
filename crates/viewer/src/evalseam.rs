@@ -1843,8 +1843,7 @@ mod threaded {
     /// own**, begun the moment it is asked for.
     ///
     /// A submit gives up the run before it, which finishes the operations it
-    /// is in and begins no other
-    /// ([`evaluate_kept`](pncad::document::evaluate_kept)). An operation cannot be
+    /// is in and begins no other ([`pncad::document::evaluate_kept`]). An operation cannot be
     /// stopped part-way and may take minutes, so the next run does not wait
     /// for that: it settles everything else beside it, and takes what it
     /// makes. So one thread for all of them would not do, and few runs are

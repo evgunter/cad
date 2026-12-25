@@ -16126,6 +16126,7 @@ pub struct RecordedAtRest {
 /// How many passes of [`record_at_rest`]'s census may mint records: one
 /// to find the touches, and two more for what a recorded touch exposes.
 /// A touch found after them stays a finding.
+// work-bound: cap — a touch found later stays a finding: the body is finished no higher than `Bar::Tier3`, with that finding handed back beside it
 const MINTING_PASSES: usize = 3;
 
 /// Two groups, the lesser first.
