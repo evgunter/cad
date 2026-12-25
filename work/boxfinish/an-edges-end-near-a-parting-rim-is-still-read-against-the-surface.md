@@ -16,8 +16,9 @@ holds of every edge of either face. The code applies it to less.
    end a little off the rim is within the band of that surface, or in its gap, though no
    point of the face but the rim's is on the other face. A rod or a ball cut 5e-5 to 1e-4
    off the rim refuses `Escalated` in all six operations, with the change and before it.
-   With the ends not read, 24 of the reviewer's 36 operations on such a ball build, with
-   the right volume. An end on the rim still has to be recorded against the other face
+   With the ends not read, 28 of the 36 refused operations on a ball cut 1e-4 off answer
+   rightly and 8 still refuse. All 24 on a cut rod, one cut on a slant from below among
+   them, refuse either way: something else stops those. An end on the rim still has to be recorded against the other face
    (`an_edge_that_leaves_a_parting_rim_has_its_foot_recorded`). So the question to ask of
    an end is whether it is on the rim, which the reading against the rim already says.
 2. **Only the arm for a circle or an ellipse asks it.** A straight edge and a spline are
