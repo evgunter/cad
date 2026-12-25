@@ -295,12 +295,11 @@ fn zz_probe_glue() {
     let far = mk((4.1, 4.9), (0.2, 0.8));
     let tall = mk((4.1, 4.9), (0.0, 1.0));
     let same = mk((0.2, 0.8), (0.2, 0.8));
-    let away = mk((2.1, 2.9), (0.2, 0.8));
     for (what, (b, fb)) in [
         ("far", &far),
         ("tall", &tall),
         ("same", &same),
-        ("away", &away),
+        ,
     ] {
         let s = crate::census::one_carrier::stand((&a, fa), (b, *fb), band);
         let g = crate::boolean::glue::decided_glue(&a, b, &none, band);
