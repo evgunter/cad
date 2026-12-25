@@ -780,14 +780,15 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
     ///
     /// A piece is followed where the cubic through its two states along
     /// the locus's tangents ([`Self::arc`]) lies on the locus as nearly
-    /// as `x` and `c` do ([`Self::kept`]). One that does not is cut: its cubic's middle is
-    /// settled onto the locus and the two halves read in turn, so a long
-    /// step that bends is followed in shorter ones, down to the least
-    /// step the march takes. Toward a crossing of another arc some piece
-    /// has to leave the one for the other, and no cut puts that piece on
-    /// the locus. A piece that a cut does not shorten, or too short to
-    /// cut, is not followed, and the loop is bounded, for each crossing
-    /// of its own, by the steps one march is given.
+    /// as `x` and `c` do ([`Self::kept`]). One that does not is cut: its
+    /// cubic's middle is settled onto the locus and the two halves read
+    /// in turn, so a long step that bends is followed in shorter ones,
+    /// down to the least step the march takes. Toward a crossing of
+    /// another arc some piece has to leave the one for the other, and no
+    /// cut puts that piece on the locus. A piece that a cut does not
+    /// shorten, or too short to cut, is not followed, and the loop is
+    /// bounded, for each crossing of its own, by the steps one march is
+    /// given.
     fn followed(&self, (x, forward): ([f64; N], Way<N>), c: [f64; N]) -> Option<(f64, Way<N>)> {
         let (mut at, mut way, mut run) = (x, forward, 0.0);
         let mut ahead = vec![c];
