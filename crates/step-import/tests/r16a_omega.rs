@@ -8,7 +8,7 @@ use geom_core::Tol;
 use step_import::{ImportOptions, StepImport, import_step};
 
 const LEFT: [(f64, f64); 6] = [
-    (-2.5, 0.0), (-1.6, 0.5), (-0.25, 1.1), (-0.25, 2.1), (-1.7, 2.5), (-1.9, 4.3),
+    (-2.5, 0.0), (-1.6, 0.5), (-0.12, 1.0), (-0.12, 2.2), (-1.7, 2.5), (-1.9, 4.3),
 ];
 
 pub(crate) fn omega(h: f64) -> String {
@@ -86,24 +86,57 @@ fn a_neck_of_one_spline_edge() {
     };
     let body = &body;
     println!("volume in {}", weigh(body));
-    for t in [0.2, 0.4, 0.6] {
-        let at = std::time::Instant::now();
-        let out = topo::shell(body, t, Tol::witness(), allowance());
-        match out {
-            Ok(s) => println!(
-                "t {t}: SERVED volume {:?} pm {:?} {:?}",
-                weigh(&s.body),
-                topo::validate_pseudomanifold(&s.body, &topo::ContactRecords::default(), Tol::witness()).err().map(|e| e.len()),
-                at.elapsed()
-            ),
-            Err(e) => println!("t {t}: refused {:.300} {:?}", format!("{e:?}"), at.elapsed()),
-        }
+    for t in [0.1, 0.2, 0.22] {
+        // The wall alone, then the shell.
         for (key, _) in body.faces() {
             let mut one: topo::Body<f64> = (**body).clone();
             let Some(face) = one.get_face(key) else { continue };
+            if !matches!(one.face_surface(key), Ok(geom::Surface::Nurbs(_))) {
+                continue;
+            }
             let d = face.sense.signed(-t);
             let r = topo::replace_face_offset(&mut one, key, d, Tol::witness(), allowance());
-            println!("   face {key:?} alone by {t}: {:.200}", format!("{:?}", r.map(|_| "ok")));
+            println!("   wall {key:?} alone by {t}: {:.200}", format!("{:?}", r.map(|_| "ok")));
+            passes_itself(&one);
+        }
+        let at = std::time::Instant::now();
+        match topo::shell(body, t, Tol::witness(), allowance()) {
+            Ok(s) => {
+                println!("t {t}: SERVED {:?}", at.elapsed());
+                passes_itself(&s.body);
+                if std::env::var("R16_WEIGH").is_ok() {
+                    println!("t {t}: weighs {}", weigh(&s.body));
+                }
+            }
+            Err(e) => println!("t {t}: refused {:.300} {:?}", format!("{e:?}"), at.elapsed()),
+        }
+    }
+}
+
+/// Says where one spline edge passes itself, read on a polyline of it.
+fn passes_itself(body: &topo::Body<f64>) {
+    for (key, e) in body.edges() {
+        let Some(c) = body.get_curve_geom(e.curve).and_then(topo::CurveGeom::certified) else { continue };
+        if c.carrier().kind() == geom::CurveKind::Line {
+            continue;
+        }
+        let (a, b) = c.params();
+        const N: usize = 1500;
+        let p: Vec<_> = (0..=N).map(|i| c.carrier().eval(a + (b - a) * i as f64 / N as f64)).collect();
+        let turn = |a: usize, b: usize, c: usize| {
+            (p[b].x - p[a].x) * (p[c].y - p[a].y) - (p[b].y - p[a].y) * (p[c].x - p[a].x)
+        };
+        let mut n = 0;
+        for i in 0..N {
+            for j in i + 2..N {
+                if turn(i, i + 1, j) * turn(i, i + 1, j + 1) < 0.0 && turn(j, j + 1, i) * turn(j, j + 1, i + 1) < 0.0 {
+                    n += 1;
+                    println!("      {key:?} {:?} crosses itself at ({:.4}, {:.4}, {:.4})", c.carrier().kind(), p[i].x, p[i].y, p[i].z);
+                }
+            }
+        }
+        if n == 0 {
+            println!("      {key:?} {:?} is simple", c.carrier().kind());
         }
     }
 }

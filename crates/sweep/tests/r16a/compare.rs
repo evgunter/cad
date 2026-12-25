@@ -154,6 +154,9 @@ fn kind(e: &impl core::fmt::Debug) -> String {
     let s = format!("{e:?}");
     let word = |s: &str| s.chars().take_while(|c| c.is_alphanumeric()).collect::<String>();
     let mut out = word(&s);
+    if out == "NotValid" {
+        return format!("{:.260}", s);
+    }
     if let Some(at) = s.find("error: ") {
         let rest = &s[at + 7..];
         let inner = word(rest);
