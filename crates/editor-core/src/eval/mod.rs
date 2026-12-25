@@ -1322,6 +1322,14 @@ impl<T: topo::AtRestPolicy + Decide> FamilyBodies<T> {
             .and_then(|place| place.body.as_ref())
     }
 
+    /// **The place of the member at `at`**, its index values, among
+    /// these places.
+    pub(crate) fn position(&self, at: &[u32]) -> Option<usize> {
+        (self.places)
+            .binary_search_by(|place| place.at.as_slice().cmp(at))
+            .ok()
+    }
+
     /// The family's one name table.
     pub fn table(&self) -> &NameTable {
         self.names.table()
@@ -2083,7 +2091,8 @@ pub struct Piece<T: topo::AtRestPolicy + Decide> {
     /// family's, `None` at a place that is ∅. A copy holds its source's
     /// pieces under its own map ([`Framed::moved`]).
     pub bodies: Vec<Option<Framed<T>>>,
-    /// Whether it is a family, whatever its count.
+    /// Whether it is a family, whatever its count, and less the members
+    /// the `⊔` leaves out: its names say which member each body is.
     pub family: bool,
     /// Its names, indexing `bodies` by position: the member's own.
     pub table: Arc<crate::names::NameTable>,
@@ -2612,6 +2621,19 @@ impl geom_core::Tell for PathSweepRefusal {
     }
 }
 
+/// **Why a list cannot leave a member out** ([`NodeErrorKind::MemberLeftOut`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LeftOutFault {
+    /// The family has no member at the key, as a member read's index
+    /// leaves its range ([`NodeErrorKind::MemberOutOfRange`]).
+    NoSuchMember,
+    /// Two keys came to one value (`…xs less xs[a], xs[b]`): each is one
+    /// member's, so two that agree are refused, never read as one. A key
+    /// written twice is refused at the doors
+    /// ([`crate::InputFault::LeftOutTwice`]).
+    Twice,
+}
+
 /// The closed set of node-evaluation failures. Kernel errors are
 /// carried UNALTERED (spec D2: no stringification).
 #[derive(Debug, Clone)]
@@ -2948,6 +2970,17 @@ pub enum NodeErrorKind {
         input: RecipeNodeId,
         /// The index values as authored, one per index of the family.
         at: Vec<i64>,
+    },
+    /// **A family spliced into a list leaves out a member it cannot**
+    /// (`…xs less xs[k]`): one the family has not, or one it leaves out
+    /// already ([`LeftOutFault`]).
+    MemberLeftOut {
+        /// The operation whose family was read.
+        input: RecipeNodeId,
+        /// The member's index values, one per index of the family.
+        at: Vec<i64>,
+        /// Why.
+        fault: LeftOutFault,
     },
     /// **A family that refused at one value of its indices**, naming
     /// the member (D10 `[repetition]`): a definer that refused there.
@@ -3887,7 +3920,10 @@ impl crate::spoken::Say for NodeErrorKind {
             ),
             Self::PieceShape { pick, family } => {
                 let (is, recourse) = if *family {
-                    ("a family", "read one member of it by index")
+                    (
+                        "a family",
+                        "read the copy whole, or place that member by itself and read its copy",
+                    )
                 } else {
                     ("one body", "read it without an index")
                 };
@@ -3907,6 +3943,26 @@ impl crate::spoken::Say for NodeErrorKind {
                         " has no member at [{}], which is outside its indices' range. {}",
                         at.join(", "),
                         crate::sentence::Recourse("read a member each index's count holds")
+                    )
+                )
+            }
+            Self::MemberLeftOut { input, at, fault } => {
+                let at: Vec<String> = at.iter().map(i64::to_string).collect();
+                let (why, recourse) = match fault {
+                    LeftOutFault::NoSuchMember => (
+                        "and it has none there: that is outside its indices' range",
+                        "leave out a member each index's count holds, or none",
+                    ),
+                    LeftOutFault::Twice => ("twice", "leave each member out once"),
+                };
+                say!(
+                    f,
+                    "a list leaves out the member of ",
+                    by.node(*input),
+                    format_args!(
+                        " at [{}] {why}. {}",
+                        at.join(", "),
+                        crate::sentence::Recourse(recourse)
                     )
                 )
             }
@@ -4209,6 +4265,7 @@ impl NodeErrorKind {
             | Self::EmptyOperand { .. }
             | Self::PastSessionBox { .. }
             | Self::MemberOutOfRange { .. }
+            | Self::MemberLeftOut { .. }
             | Self::TwoBinders { .. }
             | Self::YieldsNothing { .. }
             | Self::IndexCount { .. }
@@ -9058,9 +9115,13 @@ mod tag {
         /// written only by a node holding one, so a node of plain reads
         /// keeps its stream; then each indexed read's place among the
         /// node's body seats and its number of indices. The index
-        /// values are slots, fed with the slot values.
+        /// values are slots, fed with the slot values. `LEFT_OUT` is the
+        /// word before the keys its splices leave out
+        /// ([`crate::Spell::left_out`]), as sparely: each splice's place,
+        /// its number of keys and each key's number of indices.
         index {
             READS = 1,
+            LEFT_OUT = 2,
         }
         /// A family's members ([`super::members`]): a member's key is
         /// its operation's at one value of its indices, then `AT` and
@@ -10018,6 +10079,26 @@ where
         for (place, rank) in indexed {
             h.write_u64(place as u64);
             h.write_u64(rank as u64);
+        }
+    }
+    // Which reads leave members out, and how many of what rank: the keys
+    // themselves are slot values, fed below.
+    let less: Vec<(usize, &[Vec<crate::VarId>])> = node
+        .body_reads()
+        .into_iter()
+        .enumerate()
+        .filter_map(|(place, (seat, _))| Some((place, node.family_read(seat)?)))
+        .filter(|(_, less)| !less.is_empty())
+        .collect();
+    if !less.is_empty() {
+        h.write_tag(tag::index::LEFT_OUT);
+        h.write_u64(less.len() as u64);
+        for (place, keys) in less {
+            h.write_u64(place as u64);
+            h.write_u64(keys.len() as u64);
+            for key in keys {
+                h.write_u64(key.len() as u64);
+            }
         }
     }
     let picked: Vec<(usize, &crate::var::Pick)> = node
