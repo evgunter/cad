@@ -15,3 +15,9 @@ Found by the review of PR 10938. A row of bosses is made, each boss is cut (`Ses
 **Today** the refusal says that it is several bodies, and to unite them into one body first, which works.
 
 **Closes when** a pattern of each such family lands, with a row for a cut, a half of a split and a mirror, and the tool measures its spacing.
+
+*Built (the implementer):* a pattern, the spacing its tool measures and the product's door ask `repeatable` (`crates/viewer/src/session.rs`), which takes one body or any family, since each reads a family member by member. `Place` and the placement tool write one `Place`, which copies one body, so they refuse every family read whole.
+
+**The step is measured past a member that a cut left nothing of.** One such member refused the whole measure, as "several bodies", though the measure meant to pass over it.
+
+**A source of one member (`m = xs[1]`) is placed as that member.** The press read the pattern in its place: the copy took the whole pattern's place in the product, and the other members left it unsaid.

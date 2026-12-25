@@ -16,4 +16,6 @@ A plain pattern in the same place comes back, and so does a half taken out of th
 
 The same test refuses a pattern of such a family ([a pattern of copies each cut](a-pattern-of-copies-each-cut-is-refused.md)).
 
-**Closes when** a half taken out of a placed group goes back into it by one press, the last one included, with a row for a split of each member and one for a subtract of each.
+*Built (the implementer), on PR 11186:* the product's door asks `repeatable` in that file, which takes any family, so the halves and the cut copies come back one by one, the last one taken included. They come as a pattern and a single body do, as bodies of their own and not in the group: `what-is-taken-whole-out-of-a-moved-group-comes-back-beside-it` asks whether that is the place a person expects.
+
+**Closes when** a half taken out of a placed group comes back into the product by one press, the last one included, with a row for a split of each member and one for a subtract of each.
