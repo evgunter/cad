@@ -21614,12 +21614,12 @@ mod tests {
                         pair: SurfacePair::new(cyl, plane),
                         selector: geom_brep::CurveSelector::Witness(Point3::new(0.0, 1.0, 0.0)),
                     },
-                    carrier: Curve3::circle(
+                    carrier: geom_brep::StatedCurve::new(Curve3::circle(
                         Point3::origin(),
                         Vec3::unit_z(),
                         geom_core::Size::fixture(1.0),
                         Vec3::unit_x(),
-                    ),
+                    )),
                     param_start: 0.0,
                     param_end: std::f64::consts::PI,
                 },
@@ -24244,7 +24244,8 @@ mod tests {
                     r#loop: born.r#loop,
                 },
                 c.eval(t1),
-                crate::EdgeCurveSpec::arc_of_circle(c.clone(), t0, t1).unwrap(),
+                crate::EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(c.clone()), t0, t1)
+                    .unwrap(),
                 tol,
             )
             .unwrap();
@@ -24567,7 +24568,7 @@ mod tests {
                     pair,
                     selector: geom_brep::CurveSelector::Witness(q0.lerp(q1, 0.5)),
                 },
-                carrier: Curve3::Nurbs(std::sync::Arc::new(spline)),
+                carrier: geom_brep::StatedCurve::new(Curve3::Nurbs(std::sync::Arc::new(spline))),
                 param_start: 0.0,
                 param_end: 1.0,
             };
@@ -24853,7 +24854,7 @@ mod tests {
                                 carrier.eval(geom::mid_param(t0, t1)),
                             ),
                         },
-                        carrier,
+                        carrier: geom_brep::StatedCurve::new(carrier),
                         param_start: t0,
                         param_end: t1,
                     },
@@ -27676,7 +27677,7 @@ mod curved_edge_edge {
                             circle.eval(std::f64::consts::FRAC_PI_2),
                         ),
                     },
-                    carrier: circle,
+                    carrier: geom_brep::StatedCurve::new(circle),
                     param_start: 0.0,
                     param_end: std::f64::consts::PI,
                 },
@@ -29547,7 +29548,7 @@ pub(crate) mod arc_interiors {
                 p1,
                 EdgeCurveSpec {
                     description,
-                    carrier: circle,
+                    carrier: geom_brep::StatedCurve::new(circle),
                     param_start: t0,
                     param_end: t1,
                 },
@@ -31783,7 +31784,8 @@ mod edges_meet_rows {
             .unwrap();
         let spec = match curve {
             geom::Curve3::Line(_) => EdgeCurveSpec::line_between(curve.eval(t0), curve.eval(t1)),
-            _ => EdgeCurveSpec::arc_of_circle(curve.clone(), t0, t1).unwrap(),
+            _ => EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(curve.clone()), t0, t1)
+                .unwrap(),
         };
         body.mev(
             MevSite::Lone {

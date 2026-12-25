@@ -789,6 +789,13 @@ fn a_family_with_a_member_cut_joins_as_what_is_drawn() {
     for now in [family, split] {
         assert!(held.contains(&said(&session, now)), "{held}");
     }
+    let act = act_on(&mut session, family, None).answer.expect("a press");
+    let but = format!("{0} but {0}[1]", said(&session, family));
+    assert!(
+        act.label.contains(&but),
+        "the member cut stays: {}",
+        act.label
+    );
     for (node, body) in [(family, None), (split, Some(0)), (split, Some(1))] {
         did(&mut session, SessionOp::AddToProduct { node, body });
     }
@@ -817,9 +824,9 @@ fn a_family_with_a_member_cut_joins_as_what_is_drawn() {
 }
 
 /// **Halves of a family a feature took one of join as what is drawn of
-/// them**: each bolt split, and the upper half of one split again, the
-/// press on the upper halves brings the two left and not the third, whose
-/// pieces stand for it.
+/// them**: each bolt split, and the upper half of one split again, a press
+/// on each upper half left brings that one, and neither brings the third,
+/// whose pieces stand for it.
 ///
 /// Red if the half taken is listed whole with its own pieces drawn over it.
 #[test]
@@ -865,13 +872,11 @@ fn halves_of_a_family_with_one_taken_join_as_what_is_drawn() {
     let mut session = common::inline_without_door(doc, Tol::witness());
     session.pump();
     assert!(!session.run_standing().lacks(again), "the half is cut");
-    did(
-        &mut session,
-        SessionOp::AddToProduct {
-            node: split,
-            body: Some(half_body(0, 0)),
-        },
-    );
+    let left = [half_body(0, 0), half_body(2, 0)];
+    for body in left {
+        let body = Some(body);
+        did(&mut session, SessionOp::AddToProduct { node: split, body });
+    }
     let doc = session.committed_doc();
     let (_, list, _) = group_of(&session);
     let halves: Vec<Covers> = viewer::lists::entries(doc, list)
@@ -880,8 +885,7 @@ fn halves_of_a_family_with_one_taken_join_as_what_is_drawn() {
         .filter(|shown| shown.node == split)
         .map(|shown| shown.covers)
         .collect();
-    let left = [half_body(0, 0), half_body(2, 0)];
-    assert_eq!(halves, [Covers::Only(left.into())]);
+    assert_eq!(halves, left.map(|body| Covers::Only([body].into())));
 }
 
 /// **One bolt of a pattern united with the plate leaves the others mated
@@ -1668,7 +1672,7 @@ fn joining_a_group_placed_twice_names_both_placements() {
     assert_eq!(members.seated().len(), 3);
     let washer_read = doc.output(washer, 0).expect("a body");
     assert_eq!(
-        viewer::group::take_out_label(doc, washer_read),
+        viewer::group::take_out_label(doc, washer_read, None),
         format!("Take {} out of the product{both}", said(&session, washer))
     );
     assert!(session.product_fault().is_none());
