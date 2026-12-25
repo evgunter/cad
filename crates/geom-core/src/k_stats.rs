@@ -6020,3 +6020,6 @@ mod ending_rows {
         assert_eq!(last(Some(1.0), false, sliver), [false]);
     }
 }
+
+/// probe: 0 the picks' own ask, 2 the full ask
+pub static WAY: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);

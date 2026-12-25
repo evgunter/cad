@@ -419,3 +419,29 @@ fn k_report_driver_dump() {
         }
     }
 }
+
+/// PROBE, never merged: the dump both ways, row for row.
+#[test]
+fn zz_k_dump_both_ways() {
+    let dump = |way: u8| {
+        geom_core::k_stats::WAY.store(way, std::sync::atomic::Ordering::Relaxed);
+        let mut rows = Vec::new();
+        for (name, doc) in documents() {
+            let population = run_doc(&doc);
+            rows.push(population.census(name));
+            for s in population.samples {
+                rows.push(format!("{name},{},{:e},{:e},{:e},{}", s.predicate, s.margin, s.band_zero, s.band_escalate, outcome_str(s.outcome)));
+            }
+        }
+        rows
+    };
+    let (own, full) = (dump(0), dump(2));
+    let mut kinds = std::collections::BTreeMap::<String, usize>::new();
+    for (a, b) in full.iter().zip(&own).filter(|(a, b)| a != b) {
+        let (x, y): (Vec<_>, Vec<_>) = (a.split(',').collect(), b.split(',').collect());
+        let key = if x.len() == 6 && y.len() == 6 { format!("{} band {} : {} -> {}{}", x[1], x[3], x[5], y[5], if x[..5] == y[..5] { "" } else { " AND MORE" }) } else { format!("{a} / {b}") };
+        *kinds.entry(key).or_default() += 1;
+    }
+    let tally = |r: &[String]| { let mut m = std::collections::BTreeMap::<String, usize>::new(); for l in r { *m.entry(l.rsplit(',').next().unwrap_or("").chars().take(60).collect()).or_default() += 1; } m };
+    panic!("KDUMP rows {} {}\nKDUMP full {:?}\nKDUMP own {:?}\n{}", full.len(), own.len(), tally(&full), tally(&own), kinds.iter().map(|(k, n)| format!("KDUMP {n} {k}")).collect::<Vec<_>>().join("\n"));
+}

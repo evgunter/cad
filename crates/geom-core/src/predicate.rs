@@ -1641,7 +1641,7 @@ impl<T: Decide, A: MarginTerms> Margin<T, A> {
             self.reading,
             Asked {
                 against: band.into(),
-                pick: true,
+                pick: crate::k_stats::WAY.load(std::sync::atomic::Ordering::Relaxed) == 0,
             },
         )
     }
