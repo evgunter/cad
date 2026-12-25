@@ -24,9 +24,9 @@ use editor_core::coincide::{self, Proof, Recourse, Rung};
 use editor_core::pose::{PoseDef, PoseRole, RoleRead};
 use editor_core::{
     Dimension, DocEdit, DrawnOn, Formula, FreeVar, LoopProgram, Node, Operand, ProfileDoc,
-    ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, StableName, TraceCrossing,
-    TracePassage, TraceSense, UnitSym, VarDecl, VarName, all_edges, all_faces, all_vertices,
-    edge_carrier_kind, face_carrier_kind, vertex_position,
+    ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, StableName,
+    TraceCrossing, TracePassage, TraceSense, UnitSym, VarDecl, VarName, all_edges, all_faces,
+    all_vertices, edge_carrier_kind, face_carrier_kind, vertex_position,
 };
 use geom::{CurveKind, SurfaceKind};
 use geom_core::Tol;
@@ -328,9 +328,9 @@ fn a_tangent_arc_leaving_the_trace_proves() {
     let steps = boss_steps()
         .into_iter()
         .map(|s| match s {
-            ProgramStep::LineTo(ProgramTarget::AtX(_)) => {
-                ProgramStep::TangentArcTo(ProgramTarget::Point(len2([1.0, 1.0])))
-            }
+            ProgramStep::LineTo(ProgramTarget::AtX(_)) => ProgramStep::ArcTo(ProgramArcData::End {
+                target: ProgramTarget::Point(len2([1.0, 1.0])),
+            }),
             s => s,
         })
         .collect();

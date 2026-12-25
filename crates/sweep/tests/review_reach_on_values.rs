@@ -257,6 +257,7 @@ fn a_fillet_that_consumes_a_slot_keeps_its_tangent() {
         assert_eq!(out.body.faces().count(), 7, "the slot's faces are gone");
         topo::mass_properties_structural(&out.body, tol())
             .expect("a filleted block measures in closed form")
+            .closed
             .volume
     }
     let dual = volume::<Dual64>(&|x, i| Dual64::new(x, rate[i]));
