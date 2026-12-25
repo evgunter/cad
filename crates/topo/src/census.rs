@@ -6088,7 +6088,9 @@ fn wall_comes_back<T: crate::props::AtRestPolicy>(
                 })
     };
     let solid = census_entity_solid(body, EntityId::Face(face));
-    let (through, log) = geom_core::k_stats::detached(|| {
+    // Found through, its decisions are the answer; else the wall is clear
+    // by what it parts by, and nothing rests on them.
+    geom_core::k_stats::sealed(|| {
         let walls = runs(wall, past);
         !walls.is_empty()
             && body
@@ -6102,15 +6104,8 @@ fn wall_comes_back<T: crate::props::AtRestPolicy>(
                         .iter()
                         .any(|&(a0, a1)| positive(CensusRead::SpanGap, a1.min(b1) - a0.max(b0)))
                 })
-    });
-    // Found through, its decisions are the answer; else the wall is clear
-    // by what it parts by, and nothing rests on them.
-    if through {
-        geom_core::k_stats::splice(log);
-    } else {
-        geom_core::k_stats::splice_superseded(log);
-    }
-    through
+    })
+    .splice_where(|&through| through)
 }
 
 /// [`wall_beside`] where the wall is tangent to the face along the line:

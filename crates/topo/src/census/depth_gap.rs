@@ -59,8 +59,8 @@
 //! covers are measured about ([`Cover::about`]) aim more ([`across`]). That proposes; it decides nothing.
 
 use geom::cover::{Around, Cover, Site};
-use geom_core::k_stats::{Pick, steer_at};
-use geom_core::{Band, Decide, Margin, Point3, RigidMotion, Vec3, is_finite_length};
+use geom_core::k_stats::{Pick, decide, steer_at};
+use geom_core::{Band, Decide, Margin, Point3, RigidMotion, Sign, Vec3, is_finite_length};
 
 use crate::body::Body;
 use crate::boxes::sweep_pad_width;
@@ -408,9 +408,11 @@ pub(super) fn proposed<T: Decide>(
 /// that does not say which of two is nearer, the hull of their offsets
 /// aims at neither, and can hold zero and aim nowhere. So the pick is off
 /// the record and on the run's band, and segments as near as each other
-/// keep the first at every scalar (ledger row F80). An aim that some
-/// member would not make proposes as well as any: the gap along it is
-/// decided for every member.
+/// keep the first at every scalar (ledger row F90). A member may take
+/// another segment than its box did, and two things are true of it all the
+/// same: the gap along the box's aim is decided for every member, and what
+/// the record says ([`DepthGapRead::Toward`]) is of the distance of the
+/// nearest segment, whichever that is, and not of the one kept.
 ///
 /// The same axis proposed twice (a cover's and each coaxial rim's)
 /// proposes two directions that agree only to rounding. Both are kept:
@@ -428,15 +430,19 @@ pub(super) fn toward<T: Decide>(
                     .segments
                     .iter()
                     .filter_map(|&(p, q)| nearest_offset(proposed.depth, p, q))
-                    .filter(|o| is_finite_length(o.norm()))
-                    .reduce(|m, o| {
-                        let nearer = Margin::of(m.norm() - o.norm());
-                        match steer_at(DepthGapRead::Nearer, nearer, "F80", band) {
+                    .map(|o| (o.norm(), o))
+                    .filter(|&(far, _)| is_finite_length(far))
+                    .reduce(|(least, kept), (far, o)| {
+                        let nearer = Margin::of(kept.norm() - far);
+                        let kept = match steer_at(DepthGapRead::Nearer, nearer, "F90", band) {
                             Pick::Positive => o,
-                            Pick::Negative | Pick::Tie => m,
-                        }
-                    })?;
-                geom_core::UnitVec3::new(nearest, DepthGapRead::Toward, band).ok()
+                            Pick::Negative | Pick::Tie => kept,
+                        };
+                        (least.min(far), kept)
+                    });
+                let (least, kept) = nearest?;
+                let off = decide(DepthGapRead::Toward, Margin::of(least), band);
+                (off == Ok(Sign::Positive)).then(|| geom_core::UnitVec3::squared(kept))
             })
         })
         .collect()
@@ -632,7 +638,7 @@ mod tests {
     /// What `toward` aims at from the `z` axis to the segments that run
     /// along it over `feet`, and what it leaves on the record.
     fn aims<T: Decide>(
-        feet: &[(f64, f64)],
+        feet: &[(T, T)],
     ) -> (Vec<Vec3<T>>, Vec<(geom_core::Predicate, geom_core::Sign)>) {
         let c = T::from_f64;
         let at = |x: f64, y: f64, z: f64| Point3::new(c(x), c(y), c(z));
@@ -653,7 +659,7 @@ mod tests {
             }),
             source: Source::Cover,
         };
-        let along = |&(x, y): &(f64, f64)| (at(x, y, 5.0), at(x, y, 7.0));
+        let along = |&(x, y): &(T, T)| (Point3::new(x, y, c(5.0)), Point3::new(x, y, c(7.0)));
         let own = read(Vec::new(), vec![axis]);
         let other = read(feet.iter().map(along).collect(), Vec::new());
         let (aims, record) = geom_core::k_stats::detached(|| toward(&own, &other, band()));
@@ -692,7 +698,8 @@ mod tests {
             ),
         ] {
             let (point, logged) = aims::<f64>(&feet);
-            let (boxed, boxed_logged) = aims::<Interval>(&feet);
+            let lift = |(x, y)| (Interval::from_f64(x), Interval::from_f64(y));
+            let (boxed, boxed_logged) = aims::<Interval>(&feet.map(lift));
             assert_eq!(logged, boxed_logged, "{what}: the two records");
             assert_eq!(logged.len(), 1, "{what}: one aim, on the record");
             let ([point], [boxed]) = (&point[..], &boxed[..]) else {
@@ -710,6 +717,34 @@ mod tests {
                     "{what}: {b:?} about {p}"
                 );
             }
+        }
+    }
+
+    /// **What the record says of an aim is true of every member**: over a
+    /// box whose second segment reaches the axis, a member aims nowhere,
+    /// and the box, which keeps the first segment, logs no aim either. Where
+    /// the second stops short of the axis, but not of the first, the box
+    /// aims and logs what each member logs. Red where the length asked is
+    /// the kept offset's.
+    #[test]
+    fn a_box_logs_an_aim_only_where_every_member_has_one() {
+        use geom_core::interval::Interval;
+        use geom_core::test_support::RawEnds as _;
+        let r: f64 = 8e-4;
+        let zero = Interval::from_f64(0.0);
+        let first = (Interval::from_f64(r), zero);
+        for (least, aim) in [(0.0, false), (0.5 * r, true)] {
+            let second = (zero, Interval::from_bounds(least, 2.0 * r));
+            let (boxed, logged) = aims::<Interval>(&[first, second]);
+            assert_eq!(boxed.len(), usize::from(aim), "from {least:e}: {boxed:?}");
+            let mut member_logs = Vec::new();
+            for y in [least, r, 2.0 * r] {
+                let (point, logged) = aims::<f64>(&[(r, 0.0), (0.0, y)]);
+                assert_eq!(point.len(), usize::from(y > 0.0), "at {y:e}");
+                member_logs.push(logged);
+            }
+            let alike = member_logs.iter().all(|m| *m == logged);
+            assert_eq!(alike, aim, "from {least:e}: {logged:?} {member_logs:?}");
         }
     }
 
