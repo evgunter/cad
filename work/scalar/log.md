@@ -3904,3 +3904,10 @@ build and takes ten seconds.
 - **APPROVE-WITH-FIXES, no MAJOR** (`briefs/reports/review-pr-11126.md` on `scalar/briefs`; the fix list beside it). The type is right. The README's new principle goes: DL5.2 has the rule already (the door adds the tangent of the equation solved, or refuses), and Ev's words on PR 9223 are why no zero stands in its place.
 - **What stays open beside it**: a dual gets a false zero from `T::from_f64` of a computed number, which a gate lists and no type refuses. The lane traces whether a dual runs through the two such sites that the review could not settle (`held_param`, and the near run's cutter).
 - A slip in my fix list, caught before it was sent: I had answered a finding from memory, without reading the function that it names.
+
+### 2026-12-25 14:36Z: the placement unit is PR 11127, in review (SCALAR orchestrator)
+
+- **PR 11127** (a point is placed on a face by values): FULL single review at `60d581d0586` (brief `briefs/review-a-point-is-placed-on-a-face-by-values.md`), because the door is read by most of `topo` and the change is to be invisible at every scalar but a dual. I read the diff: the gathering stays at `T`, and one function decides for every scalar. `ScalarLanes` is parted into `ValueLanes` and a blanket trait, with no new `Bounds` seam. The three fast sets pass; the comparison of the logs, the times and the mutant come from the lane beside the review.
+- PR 11126 merges after it.
+- LATHE's PR 11061 left a table on `a-margin-less-a-bound-…`: the sites that act on a definite sign of a sup stretch. None is a false pass, and the row takes them with its second PR.
+- Check-in: the standing rules read again, unchanged; no new P0 or P1 row; the one open branch in conflict with main is PR 11092's, on its own row's text.
