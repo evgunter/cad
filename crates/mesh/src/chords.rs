@@ -2043,7 +2043,6 @@ pub(crate) mod tests {
         };
         let far = count(1e-2);
         if test_utils::kernel_limit::at_row(tol.get().eps, &[1e-6]) {
-            use geom_core::Decision as _;
             let refused = union(1e-5);
             assert!(
                 matches!(
