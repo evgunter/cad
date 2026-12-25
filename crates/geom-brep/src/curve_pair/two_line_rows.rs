@@ -177,6 +177,73 @@ fn an_overlap_at_the_escalation_refuses() {
     }
 }
 
+/// **Two edges of one line, end to end at a corner that the box moves, are one
+/// meeting with nothing open**: each stated from its own start, the corner by
+/// one symbol for both, moved by `± 1e-4` to `± 1`, the far end still or moved
+/// along with it, either way round. The overlap's length is nothing at every
+/// member and is read so, though its enclosure is as wide as the box. Red
+/// where a bound is taken off it, even one of zero, since no length is then
+/// proven nothing.
+#[test]
+fn two_edges_split_at_a_corner_the_box_moves_meet_there_alone() {
+    /// The question of the length, and what either order says and logs.
+    type Told = [(Option<(bool, usize)>, Vec<geom_core::Sign>, usize); 2];
+    fn told<T: StoresFoot>(s: T, (one, two): (bool, bool), moves_on: bool) -> Told {
+        let (k, zero) = (T::from_f64, T::zero());
+        let (sin, cos) = 0.7_f64.sin_cos();
+        let at = |x: T| Point3::new(k(3.0) + k(cos) * x, k(sin) * x, zero);
+        // From `p` to `q`, on a line of its own from its own start.
+        let edge = |p: T, q: T, back: bool| {
+            let (from, sign) = if back { (q, -1.0) } else { (p, 1.0) };
+            let unit = UnitVec3::new(
+                Vec3::new(k(sign * cos), k(sign * sin), zero),
+                geom_core::test_support::StandIn::Reading,
+                Band::new(1e-9, 1e-8).unwrap(),
+            );
+            (Curve3::line(at(from), unit.unwrap()), (zero, q - p))
+        };
+        let corner = k(2.0) + s;
+        let far = if moves_on { corner + k(3.0) } else { k(5.0) };
+        let (c, own) = edge(zero, corner, one);
+        let (d, other) = edge(corner, far, two);
+        let (a, b) = (Span::new(&c, own), Span::new(&d, other));
+        [(&a, &b), (&b, &a)].map(|(p, q)| {
+            let bracket = geom_core::k_stats::Bracket::open();
+            let met = meet(p, q, Band::new(1e-9, 1e-8).unwrap());
+            let log = bracket.finish();
+            let length = super::EdgePairPose::RunsAlong.erased();
+            let signs = log.verdicts.iter().filter(|v| v.predicate == length);
+            (
+                met.ok().map(|m| (m.shares_a_run(), m.points.len())),
+                signs.map(|v| v.sign).collect(),
+                log.escalations.len(),
+            )
+        })
+    }
+    let meeting = (Some((false, 1)), vec![geom_core::Sign::Zero], 0);
+    let budget = SymBudget {
+        max_terms: 4096,
+        max_degree: 128,
+    };
+    for ways in [(false, false), (false, true), (true, false), (true, true)] {
+        let moves_on = ways.0 != ways.1;
+        for w in [1e-4, 1.0] {
+            for told in told::<f64>(0.3 * w, ways, moves_on) {
+                assert_eq!(told, meeting, "a member, {ways:?}");
+            }
+            let run = || {
+                let s = Interval::from_bounds(-w, w);
+                let s = Sym::param_over(ParamSymbol::new(1), s, -w, w);
+                told(s, ways, moves_on)
+            };
+            let boxed = with_session_retry(budget, SymRules::shipped(), SymRetry::kept_atom(), run);
+            for told in boxed.0 {
+                assert_eq!(told, meeting, "± {w}, {ways:?}");
+            }
+        }
+    }
+}
+
 /// **What a box says of two lines is every member's answer**, however wide:
 /// spans drawn with their ends within a few bands of each other, their lines
 /// a part of the zero off each other, over boxes from a hundredth of the zero
