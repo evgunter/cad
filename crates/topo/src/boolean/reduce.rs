@@ -12657,7 +12657,7 @@ mod junction_end_rows {
                 pair: geom_brep::SurfacePair::new(s1, s2),
                 selector: geom_brep::CurveSelector::Witness(p.lerp(q, 0.5)),
             },
-            carrier: geom::Curve3::Nurbs(std::sync::Arc::new(net)),
+            carrier: geom_brep::StatedCurve::new(geom::Curve3::Nurbs(std::sync::Arc::new(net))),
             param_start: 0.0,
             param_end: 1.0,
         };
