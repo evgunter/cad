@@ -286,7 +286,7 @@ fn r16a_compare() {
             println!("P {seed} {name} the operand meets itself: {:?}", meets_itself(&part, None));
         }
         let faces: Vec<FaceKey> = part.faces().map(|(f, _)| f).collect();
-        println!("P {seed} {name} faces {} v {}", faces.len(), volume(&part));
+        println!("P {seed} {name} faces {}", faces.len());
         for turn in 0..3 {
             let t = k * rng.log_uniform(0.02, 0.6);
             let open = if rng.below(2) == 0 { vec![] } else { vec![faces[rng.below(faces.len())]] };
@@ -306,9 +306,7 @@ fn r16a_compare() {
                     .map_err(|e| kind(&e).replace("ReplaceFaceError/", ""))
                     .map(|_| b)
             }));
-            say(&what, r, |b| {
-                format!("meets {:?} rest {}", meets_itself(&b, None), done(b).is_some())
-            });
+            say(&what, r, |b| format!("meets {:?}", meets_itself(&b, None)));
         }
         if name != "revolved" {
             for turn in 0..2 {
