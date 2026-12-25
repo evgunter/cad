@@ -4543,10 +4543,15 @@ mod zz_11193 {
         }
     }
 
+    static LOUD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     /// The session's whole answer over a sample, in two orders, and after a delete.
     #[test]
     fn sessions() {
-        std::panic::set_hook(Box::new(|_| {}));
+        std::panic::set_hook(Box::new(|info| {
+            if LOUD.load(Ordering::Relaxed) {
+                println!("PANIC {info}\n{}", std::backtrace::Backtrace::force_capture());
+            }
+        }));
         let (doc, ids) = base();
         let mut rng = R(0xD1B5_4A32_D192_ED03);
         let mut n: BTreeMap<&str, usize> = BTreeMap::new();
@@ -4567,6 +4572,47 @@ mod zz_11193 {
                 session.pump();
                 catch_unwind(AssertUnwindSafe(|| outcome(&mut session, BooleanSpec::Union(picks), &lists))).unwrap_or("PANIC".into())
             }).collect();
+            if outs.iter().any(|out| out == "PANIC") {
+                println!("## PANICKED picks {:?} || {}", m.picks, m.text);
+                for plant in [0, 1] {
+                    println!("-- plant {plant}");
+                    PLANTED.store(plant, Ordering::Relaxed);
+                    LOUD.store(true, Ordering::Relaxed);
+                    let ran = catch_unwind(AssertUnwindSafe(|| {
+                        let mut session = common::inline_without_door(m.doc.clone(), Tol::witness());
+                        session.pump();
+                        println!("step: the premise landed; the product gathers: {:?}", session.landed_pair().map(|(doc, ev)| pncad::document::product(doc, ev, Tol::witness()).err()));
+                        let offer = session.combine_offer(&BooleanSpec::Union(m.picks.clone())).op;
+                        println!("step: offered {:?}", offer.as_ref().err());
+                        let Ok(op) = offer else { return };
+                        let out = session.perform(op);
+                        println!("step: performed, refused {:?}, made {:?}", out.refusal, out.made);
+                        session.pump();
+                        println!("step: pumped");
+                        let doc = session.committed_doc();
+                        let ids = doc.ids();
+                        for at in ids.iter().filter(|at| lists.contains(at)) {
+                            println!("list {at:?} = {:?}", viewer::lists::entries(doc, *at).iter().map(|e| e.reads.clone()).collect::<Vec<_>>());
+                        }
+                        let (doc, ev) = session.landed_pair().expect("probe: landed");
+                        let body = pncad::document::product(doc, ev, Tol::witness());
+                        println!("step: gathered, {:?}", body.as_ref().err());
+                        if let Ok(body) = body {
+                            let done = pncad::topo::finish(topo::Built::of(pncad::topo::Body::clone(&body)), Tol::witness());
+                            println!("step: finished, {:?}", done.as_ref().err());
+                            if let Ok(done) = done {
+                                println!("volume {}", pncad::topo::test_support::pinned_volume("m", &done, Tol::witness()).volume);
+                            }
+                        }
+                        println!("undo {:?}", session.perform(SessionOp::Undo).refusal);
+                        session.pump();
+                        println!("step: all done");
+                    }));
+                    LOUD.store(false, Ordering::Relaxed);
+                    PLANTED.store(0, Ordering::Relaxed);
+                    println!("-- plant {plant} panicked: {}", ran.is_err());
+                }
+            }
             let kind = if outs[0].starts_with("lists") { "landed" } else if outs[0] == "PANIC" { "panic" } else { "held by the session" };
             *n.entry(kind).or_default() += 1;
             if outs[0] != outs[1] || outs[0] != outs[2] {
