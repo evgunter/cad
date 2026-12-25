@@ -4067,6 +4067,9 @@ impl ViewerBehavior<'_> {
             PatternOutputChoice::ALL,
             PatternOutputChoice::meaning,
         );
+        let work = self.judged(self.pattern_op(&tool));
+        self.tool_commit_row(ui, ToolKind::Pattern, None, work);
+        // Under the commit, which stands where it did whatever is picked.
         let doc = self.session.committed_doc();
         let shared = tool.read().ok().and_then(|read| {
             let keys = crate::session::keys_of(doc, &read).ok()?;
@@ -4075,8 +4078,6 @@ impl ViewerBehavior<'_> {
         if let Some(shared) = shared {
             crate::widgets::message(ui, shared);
         }
-        let work = self.judged(self.pattern_op(&tool));
-        self.tool_commit_row(ui, ToolKind::Pattern, None, work);
     }
 
     /// **The pattern `tool`'s commit inserts**, at the defaults the code

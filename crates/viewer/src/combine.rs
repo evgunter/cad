@@ -3710,8 +3710,6 @@ pub fn step_clear_of(
         StepClearFault::NoValue { standing, held }
     })?;
     let spoken = || crate::nodes::Named::of(doc, node);
-    // standing-read: admitted — `step_clear_of` reads the standing through `built` above, re-read
-    // as drawn; this second read only tells a family, whose members clear together, from one value
     let bodies = match eval
         .stand(node)
         .ok()
@@ -3729,7 +3727,8 @@ pub fn step_clear_of(
             }
             bodies
         }
-        // standing-read: admitted — as above
+        // standing-read: admitted — `step_clear_of` reads the standing through `built` above, re-read
+        // as drawn; a family is read just above, and this reads one value
         None => match eval.usable(node) {
             Ok(value) => vec![body_to_clear(value, port, spoken)?],
             Err(_) => return Err(StepClearFault::NotOneBody { input: spoken() }),
@@ -3758,20 +3757,21 @@ pub fn step_clear_of(
     let no_extent = || StepClearFault::NoExtent { input: spoken() };
     let (meshes, chord) = measured_at_scale(measured, points)?.ok_or_else(no_extent)?;
     // The step is stated in the bodies' space. Each is measured in its own
-    // frame, along that heading read into it, and stands where its frame's
-    // origin does along it, from the first's.
+    // frame, along that heading read into it, and stands where its origin
+    // does along it in the first's.
     let direction = Vec3::from_array(STEP_DIRECTION);
-    let origin = |body: &pncad::document::Framed<f64>| {
-        let at = pncad::geom_core::Point3::origin();
-        let at = pncad::document::in_space(body).map_or(at, |map| map.transform_point(at));
-        Vec3::new(at.x, at.y, at.z).dot(direction)
-    };
-    let first = origin(bodies[0]);
+    let first = bodies[0]
+        .heading_in_own(direction)
+        .map_err(|_| no_extent())?;
     let mut span: Option<(f64, f64)> = None;
     for (body, mesh) in bodies.iter().zip(&meshes) {
         let heading = body.heading_in_own(direction).map_err(|_| no_extent())?;
         let (lo, hi) = spread_along(&mesh.positions, heading.to_array()).ok_or_else(no_extent)?;
-        let at = origin(body) - first;
+        let apart = bodies[0].relative(body).map_err(|_| no_extent())?;
+        let at = apart.map_or(0.0, |map| {
+            let origin = map.transform_point(pncad::geom_core::Point3::origin());
+            Vec3::new(origin.x, origin.y, origin.z).dot(first)
+        });
         let (from, to) = span.unwrap_or((lo + at, hi + at));
         span = Some((from.min(lo + at), to.max(hi + at)));
     }
