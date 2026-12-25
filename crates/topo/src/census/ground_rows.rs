@@ -29,6 +29,15 @@ fn along_faces(
     super::along_faces(faces, edge, p, toward, (metre, band))
 }
 
+/// The most a direction between two faces that cross can stand from the
+/// true one.
+fn turn(got: &Grounded<f64>) -> f64 {
+    match got.error {
+        Error::Across { turn, .. } => turn,
+        Error::Within { .. } => panic!("the faces cross"),
+    }
+}
+
 /// Past the direction's error, what the row's own arithmetic rounds by.
 const ROUNDS: f64 = 1e-15;
 
@@ -114,9 +123,9 @@ fn the_error_holds_the_edge_at_a_small_angle_between_its_faces() {
                 .unwrap_or_else(|| panic!("θ {theta}, off ({a:e}, {b:e}): not read"));
             let off = (got.dir.get() - t).norm();
             assert!(
-                off <= got.error + ROUNDS,
+                off <= turn(&got) + ROUNDS,
                 "θ {theta}, off ({a:e}, {b:e}): {off:e} from the edge, error {:e}",
-                got.error
+                turn(&got)
             );
             if theta < 0.1 && a * b < 0.0 {
                 let short = (2.0 * r) / theta.sin();
@@ -139,7 +148,7 @@ fn an_edge_runs_the_way_its_spline_goes() {
     for (toward, way) in [((0.0, 1.0), 1.0), ((1.0, 0.0), -1.0)] {
         let got = along_faces([&wall, &floor], &round(), start, toward).expect("a closed edge");
         assert!(
-            (got.dir.get() - V::unit_y() * way).norm() <= got.error + ROUNDS,
+            (got.dir.get() - V::unit_y() * way).norm() <= turn(&got) + ROUNDS,
             "{toward:?}: {got:?}"
         );
     }
@@ -161,7 +170,7 @@ fn an_edge_runs_the_way_its_spline_goes() {
     for (t, far, way) in [(0.0, 1.0, 1.0), (0.5, 1.0, 1.0), (0.5, 0.0, -1.0)] {
         let got = along_faces([&a, &b], &back, back.eval(t), (t, far)).expect("read");
         assert!(
-            (got.dir.get() - V::unit_x() * way).norm() <= got.error + ROUNDS,
+            (got.dir.get() - V::unit_x() * way).norm() <= turn(&got) + ROUNDS,
             "from {t} toward {far}: {got:?}"
         );
     }
@@ -214,4 +223,96 @@ fn what_the_faces_do_not_say_is_not_read() {
         along_faces([&wall, &floor], &straight(on, near), on, (0.0, 1.0)).is_some(),
         "a micron edge between ends on its faces"
     );
+}
+
+/// Two unit normals' cylinders tangent at `(1, 0, 0)` from one side: one of
+/// radius 1 about `z`, and one of radius `r` whose axis is turned `phi` from
+/// `z` in the tangent plane. The gap's form on `(y, z)` is
+/// `(y·cos φ − z·sin φ)²/r − y²`, zero along the two lines returned.
+fn tangent_walls(phi: f64, r: f64) -> ([Surface<f64>; 2], [V; 2]) {
+    let axis = V::new(0.0, phi.sin(), phi.cos());
+    let other = Surface::Cylinder {
+        frame: Frame::new(P::new(1.0 - r, 0.0, 0.0), axis, V::unit_x()),
+        radius: Radius::fixture(r, tol()),
+    };
+    // `y·cos φ − z·sin φ = ±√r·y`.
+    let lines = [1.0, -1.0]
+        .map(|way| V::new(0.0, phi.sin(), phi.cos() - way * r.sqrt()).normalize());
+    ([cylinder(), other], lines)
+}
+
+/// **Between two faces tangent at the point, the edge runs along the line
+/// its spline goes by**, whatever slope the spline has there: along each of
+/// the four ways the two walls' gap is zero, read off a spline that leaves a
+/// fiftieth of a radian off it. A spline that goes between two of them is
+/// not read.
+///
+/// Red with the spline's own direction, and with a pick by the gap's
+/// steepest or first root, which gives one line for two of the ways.
+#[test]
+fn between_tangent_faces_an_edge_runs_where_their_gap_is_zero() {
+    let at = P::new(1.0, 0.0, 0.0);
+    for (phi, r) in [(0.9, 0.2), (core::f64::consts::FRAC_PI_2, 0.5), (0.4, 0.6)] {
+        let ([a, b], lines) = tangent_walls(phi, r);
+        for u in lines.into_iter().flat_map(|u| [u, -u]) {
+            let across = V::unit_x().cross(u);
+            for slope in [0.0, 0.02, -0.02] {
+                let toward = (u + across * slope).normalize();
+                let edge = straight(at, at + toward * 0.03);
+                let got = along_faces([&a, &b], &edge, at, (0.0, 1.0))
+                    .unwrap_or_else(|| panic!("φ {phi}, r {r}, {u:?}, slope {slope}: not read"));
+                let off = (got.dir.get() - u).norm();
+                assert!(off < 1e-13, "φ {phi}, r {r}, slope {slope}: {off:e} off {u:?}");
+            }
+        }
+        let between = (lines[0] + lines[1]).normalize();
+        for way in [between, V::unit_x().cross(between)] {
+            let edge = straight(at, at + way * 0.03);
+            let got = along_faces([&a, &b], &edge, at, (0.0, 1.0));
+            assert!(got.is_none(), "φ {phi}, r {r}, between: {got:?}");
+        }
+    }
+}
+
+/// **The error of a direction between tangent faces holds the edge over
+/// every stretch**: from a point standing `r` off one of them, the edge
+/// (where the gap's form is `r` rather than zero) is, a stretch `L` on,
+/// within `area/L² + length/L` of the direction, and a third of it off.
+#[test]
+fn the_error_between_tangent_faces_holds_the_edge_over_every_stretch() {
+    let ([a, b], lines) = tangent_walls(0.9, 0.2);
+    let lift = 0.9 * tol().eps();
+    let p = P::new(1.0 + lift, 0.0, 0.0);
+    let u = lines[0];
+    let got = along_faces([&a, &b], &straight(p, p + u * 0.03), p, (0.0, 1.0)).expect("read");
+    let Error::Within { area, length } = got.error else {
+        panic!("tangent faces: {got:?}");
+    };
+    assert!((got.dir.get() - u).norm() < 1e-6, "{got:?}");
+    // Both faces read the point `lift` off, so the gap's form can be twice
+    // that where the point stands between them.
+    let across = V::unit_x().cross(u);
+    let form = |w: V| (w.y * 0.9_f64.cos() - w.z * 0.9_f64.sin()).powi(2) / 0.2 - w.y * w.y;
+    for stretch in [3e-3, 1e-2, 0.1] {
+        let bound = area / (stretch * stretch) + length / stretch;
+        for way in [2.0 * lift, -2.0 * lift] {
+            // The turn off `u` at which the form over the stretch is `way`.
+            let want = 2.0 * way / (stretch * stretch);
+            let (mut lo, mut hi) = (-0.2, 0.2);
+            let rises = form((u + across * hi).normalize()) > form((u + across * lo).normalize());
+            for _ in 0..100 {
+                let mid = 0.5 * (lo + hi);
+                if (form((u + across * mid).normalize()) > want) == rises {
+                    hi = mid;
+                } else {
+                    lo = mid;
+                }
+            }
+            let off = lo.abs();
+            assert!(
+                off <= bound && off * 6.0 > bound,
+                "{stretch}: {off:e} from the edge, bound {bound:e}"
+            );
+        }
+    }
 }

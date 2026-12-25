@@ -44,12 +44,113 @@ pub(crate) struct Dir<T: Real> {
     /// Where its rays leave: the cone's point, but for a corner standing
     /// off it ([`Dir::leaving`]) and what is drawn from its rays.
     leaves: Leaves<T>,
-    /// How far `v` can stand from the sum of the rays' true directions,
-    /// in `v`'s own scale (`Σ |wᵢ|·eᵢ`, `eᵢ` a ray's error as a unit
-    /// vector): `None` where every ray is known as the readings take it.
-    /// A spline edge's ray has one ([`Dir::astray`]), and every reading
-    /// charges it ([`metric::Reading::drifted`]).
-    stray: Option<T>,
+    /// The edge it runs along, for a sector's bound; `None` for a direction
+    /// no edge runs along, and where no edge was named ([`Dir::on_edge`]).
+    edge: Option<EdgeWay>,
+    /// How far `v` can stand from the sum of the rays' true directions;
+    /// `None` where every ray is known as the readings take it. A spline
+    /// edge's ray has one ([`Dir::astray`]), and every reading charges it
+    /// ([`metric::Reading::drifted`]).
+    stray: Option<Stray<T>>,
+}
+
+/// **An edge, and the way it leaves the point along a ray.** Two rays that
+/// name one are one ray, whatever either reads: the error of its direction
+/// is the same in both. A sector bounded by the edge holds it, because it is
+/// the face's edge. No reading decides either (`crates/topo/src/link/README.md`,
+/// "An edge lies on its faces").
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct EdgeWay {
+    pub(crate) edge: EdgeKey,
+    pub(crate) way: Way,
+}
+
+impl geom_core::scalar_map::HoldsNoScalar for EdgeWay {}
+
+/// The way an edge leaves the point ([`EdgeWay`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Way {
+    /// From its start, the point.
+    Out,
+    /// Back from its end, the point.
+    Back,
+    /// On along it from the point, inside it.
+    Ahead,
+    /// Back along it from the point, inside it.
+    Behind,
+}
+
+impl Way {
+    /// The way an edge runs from the point, `forward` along its plus half or
+    /// not, held `inside` it or at the end it leaves.
+    pub(crate) fn of(forward: bool, inside: bool) -> Self {
+        match (forward, inside) {
+            (true, false) => Self::Out,
+            (false, false) => Self::Back,
+            (true, true) => Self::Ahead,
+            (false, true) => Self::Behind,
+        }
+    }
+}
+
+/// **How far an edge's direction, read off its two faces, can stand from the
+/// true one** (`census::ground`), as a distance between unit vectors.
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
+pub(crate) enum Error<T: Real> {
+    /// Its faces cross: `turn` at every scale, of which `lean` takes it off
+    /// the planes its faces have at the point.
+    Across { turn: T, lean: T },
+    /// Its faces are tangent at the point, and it runs in their one plane:
+    /// `area/L² + length/L` over a stretch `L`.
+    Within { area: T, length: T },
+}
+
+/// **What a direction's error can be**, in the scale of its sum
+/// ([`Dir`]): a disc in the plane of unit normal `plane`, beside a ball.
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
+struct Stray<T: Real> {
+    plane: Vec3<T>,
+    /// The disc's radius that is one angle at every scale.
+    turn: T,
+    /// The disc's radius at the direction's own far side that grows, as an
+    /// angle, as the square of the scale falls.
+    slip: T,
+    ball: T,
+    /// The direction is one edge's, whose faces are tangent at the point
+    /// ([`Error::Within`]).
+    within: bool,
+}
+
+impl<T: Decide> Stray<T> {
+    /// Its reach along the unit `n`.
+    fn along(self, n: Vec3<T>) -> T {
+        (self.turn + self.slip) * self.plane.cross(n).norm() + self.ball
+    }
+
+    /// Scaled by a weight.
+    fn weighted(self, w: T) -> Self {
+        let w = w.abs();
+        Self {
+            plane: self.plane,
+            turn: self.turn * w,
+            slip: self.slip * w,
+            ball: self.ball * w,
+            within: false,
+        }
+    }
+
+    /// Both together: the other's discs as they lie to this one's plane,
+    /// what stands off it in the ball. Two in one plane keep to it.
+    fn plus(self, other: Self) -> Self {
+        let off = self.plane.cross(other.plane).norm();
+        Self {
+            plane: self.plane,
+            turn: self.turn + other.turn,
+            slip: self.slip + other.slip,
+            ball: self.ball + other.ball + (other.turn + other.slip) * off,
+            within: false,
+        }
+    }
 }
 
 /// **Where a direction's rays leave**: the cone's point, a corner's own,
@@ -149,6 +250,7 @@ impl<T: Decide> Dir<T> {
             extent: reach,
             far: None,
             leaves: Leaves::Cone,
+            edge: None,
             stray: None,
         }
     }
@@ -163,25 +265,150 @@ impl<T: Decide> Dir<T> {
         }
     }
 
-    /// **This ray, its unit direction known within `error`** of the true
-    /// one, as a distance between unit vectors (`census::ground`).
-    pub(crate) fn astray(self, error: Option<T>) -> Self {
+    /// **This ray, a face's bound along an edge whose direction is known
+    /// within `error`** of the true one: the ray held to the face's tangent
+    /// plane, of unit normal `m`, since the edge lies on the face, and the
+    /// error left within that plane but for its `lean`. As it is where the
+    /// direction is known as it is read.
+    ///
+    /// The true direction `t` is within the error of `v`, and within `lean`
+    /// of the plane. `v`'s part in the plane is no farther from `t`'s than
+    /// `v` from `t`, and made a unit again it moves by the square of what
+    /// `v` stood off the plane by at most.
+    pub(crate) fn astray(self, m: Vec3<T>, error: Option<Error<T>>) -> Self {
+        let Some(error) = error else {
+            return self;
+        };
+        let far = self.extent.below().length();
+        let zero = T::zero();
+        let made_unit = (m.dot(self.v) / self.v.norm()).powi(2);
+        let (turn, slip, ball, within) = match error {
+            Error::Across { turn, lean } => (turn + made_unit, zero, lean, false),
+            Error::Within { area, length } => {
+                (made_unit, (area / far + length) / far, zero, true)
+            }
+        };
         Self {
-            stray: error.map(|e| e * self.v.norm()),
+            v: (self.v - m * m.dot(self.v)).normalize(),
+            stray: Some(Stray {
+                plane: m,
+                turn,
+                slip,
+                ball,
+                within,
+            }),
             ..self
         }
     }
 
-    /// **How far its unit direction can stand from the true one**: a
-    /// vector within `s` of `v` has a unit within `2s/|v|` of `v`'s.
-    pub(super) fn error(self) -> Option<T> {
-        self.stray.map(|s| s * T::from_f64(2.0) / self.v.norm())
+    /// **This ray, along the edge `on`**.
+    pub(crate) fn on_edge(self, on: EdgeWay) -> Self {
+        Self {
+            edge: Some(on),
+            ..self
+        }
     }
 
-    /// How far its far point can stand from the true one's, the reaches at
-    /// `side`: what a plane side of it charges.
-    pub(super) fn drift(self, side: geom_brep::LeverSide) -> Option<T> {
-        self.stray.map(|s| s / self.spread.at(side))
+    /// The edge it runs along.
+    pub(super) fn edge(self) -> Option<EdgeWay> {
+        self.edge
+    }
+
+    /// Whether the two run along one edge, one way ([`EdgeWay`]).
+    pub(super) fn same_edge(self, x: Self) -> bool {
+        self.edge.is_some() && self.edge == x.edge
+    }
+
+    /// Whether it is an edge's whose two faces are tangent at the point: the
+    /// edge then runs where the gap between the two is zero to second order,
+    /// since its direction is read as that ([`Error::Within`]).
+    pub(super) fn runs_in_a_tangency(self) -> bool {
+        self.edge.is_some() && self.stray.is_some_and(|s| s.within)
+    }
+
+    /// Whether it is known only within an error.
+    pub(super) fn is_astray(self) -> bool {
+        self.stray.is_some()
+    }
+
+    /// **How far its unit direction can stand from the true one over a
+    /// stretch `arm`** (nothing where it is known): a vector within `x·|v|`
+    /// of `v` has a unit within `x + x³` of `v`'s (`sin θ ≤ x`, and the
+    /// chord is `sin θ/cos(θ/2)`; past `x = 1` it is two at most).
+    pub(super) fn error_over(self, arm: T) -> Option<T> {
+        self.stray_over(arm).map(|s| {
+            let x = s.turn + s.slip + s.ball;
+            x + x.powi(3)
+        })
+    }
+
+    /// How far a stretch `arm` of it can stand along the unit `n` from as far
+    /// a stretch of the true one.
+    pub(super) fn drift_over(self, n: Vec3<T>, arm: T) -> Option<T> {
+        self.stray_over(arm).map(|s| s.along(n) * arm)
+    }
+
+    /// The error of its unit direction over a stretch `arm`: over one longer
+    /// than its own, no less than at its own.
+    fn stray_over(self, arm: T) -> Option<Stray<T>> {
+        self.stray.map(|s| {
+            let shorter = (self.extent.above().length() / arm).max(T::one());
+            let unit = s.weighted(T::one() / self.v.norm());
+            Stray {
+                slip: unit.slip * shorter.powi(2),
+                within: s.within,
+                ..unit
+            }
+        })
+    }
+
+    /// How far its far point can stand along the unit `n` from the true
+    /// one's, the reaches at `side`: what a plane side of it charges.
+    pub(super) fn drift(self, n: Vec3<T>, side: geom_brep::LeverSide) -> Option<T> {
+        self.stray.map(|s| s.along(n) / self.spread.at(side))
+    }
+
+    /// How far its far point can stand from the true one's.
+    pub(super) fn drift_any(self, side: geom_brep::LeverSide) -> Option<T> {
+        self.stray
+            .map(|s| (s.turn + s.slip + s.ball) / self.spread.at(side))
+    }
+
+    /// **This direction with its far point known within `off` more** along
+    /// any way.
+    pub(super) fn loosened(self, off: T) -> Self {
+        let below = geom_brep::LeverSide::Below;
+        let ball = off * self.spread.at(below);
+        let more = Stray {
+            plane: self.v.normalize(),
+            turn: T::zero(),
+            slip: T::zero(),
+            ball,
+            within: false,
+        };
+        Self {
+            stray: Some(self.stray.map_or(more, |s| s.plus(more))),
+            ..self
+        }
+    }
+
+    /// `other`'s error in this direction's scale beside its own: for one
+    /// drawn to lie along `other`.
+    pub(super) fn as_astray_as(self, other: Self) -> Self {
+        let scale = self.v.norm() / other.v.norm();
+        let theirs = other.stray.map(|s| s.weighted(scale));
+        Self {
+            stray: match (self.stray, theirs) {
+                (Some(a), Some(b)) => Some(a.plus(b)),
+                (a, b) => a.or(b),
+            },
+            ..self
+        }
+    }
+
+    /// Its error for the same direction read at the extent `at`.
+    fn stray_at(self, at: geom_brep::LeverBounds<T>) -> Option<Stray<T>> {
+        self.stray_over(at.below().length())
     }
 
     /// Where its rays leave.
@@ -202,7 +429,12 @@ impl<T: Decide> Dir<T> {
     /// lying along it from `at`. `boolean::sectors::line_fans` parts one solid's
     /// half-planes by the other's edge so.
     pub(crate) fn moved(self, from: Point3<T>, at: Point3<T>) -> Self {
-        Self::at(self.unit(), self.extent.widened((from - at).norm())).astray(self.error())
+        let extent = self.extent.widened((from - at).norm());
+        Self {
+            edge: self.edge,
+            stray: self.stray_at(extent),
+            ..Self::at(self.unit(), extent)
+        }
     }
 
     /// **This direction's extent, used by one leaving where `x` does**:
@@ -223,7 +455,9 @@ impl<T: Decide> Dir<T> {
     pub(super) fn at_extent(self, extent: geom_brep::LeverBounds<T>) -> Self {
         Self {
             leaves: self.leaves,
-            ..Self::at(self.unit(), extent).astray(self.error())
+            edge: self.edge,
+            stray: self.stray_at(extent),
+            ..Self::at(self.unit(), extent)
         }
     }
 
@@ -277,7 +511,8 @@ impl<T: Decide> Dir<T> {
     pub(crate) fn opposite(self) -> Self {
         Self {
             leaves: self.leaves,
-            ..Self::at(self.unit().reversed(), self.extent).astray(self.error())
+            stray: self.stray_at(self.extent),
+            ..Self::at(self.unit().reversed(), self.extent)
         }
     }
 
@@ -322,12 +557,13 @@ impl<T: Decide> Dir<T> {
             extent,
             far: None,
             leaves: a.leaves.between(b.leaves),
-            stray: match (a.stray, b.stray) {
-                (None, None) => None,
-                (x, y) => {
-                    let of = |s: Option<T>, w: T| s.map_or(T::zero(), |s| s * w.abs());
-                    Some(of(x, wa) + of(y, wb))
-                }
+            edge: None,
+            stray: match (
+                a.stray.map(|s| s.weighted(wa)),
+                b.stray.map(|s| s.weighted(wb)),
+            ) {
+                (Some(x), Some(y)) => Some(x.plus(y)),
+                (x, y) => x.or(y),
             },
         })
     }
@@ -401,6 +637,13 @@ impl<T: Decide> Dir<T> {
         )
     }
 
+    /// **This row's ray, a bound in the plane of unit normal `m` known within
+    /// `error`** of the true one any way, the plane's lean with it.
+    #[cfg(test)]
+    pub(crate) fn row_astray(self, m: Vec3<T>, error: Option<T>) -> Self {
+        self.astray(m, error.map(|e| Error::Across { turn: e, lean: e }))
+    }
+
     /// **A row's line edge** from `apex` along `v`: [`Dir::row`] with the
     /// edge's far vertex `apex + v`, which a reader that needs a real
     /// point takes.
@@ -426,7 +669,7 @@ impl<T: Decide> Dir<T> {
         metric::settle_at_sides(names, &[self.spread], |side| {
             (
                 Distance::of_dir(self, n, side),
-                rd.drifted(self.drift(side)),
+                rd.drifted(self.drift(n, side)),
             )
         })
         .map(|d| d.sign)
@@ -444,12 +687,12 @@ impl<T: Decide> Dir<T> {
     ) -> Result<Sign, metric::Refusal> {
         metric::settle_at_sides(names, &[self.spread, x.spread], |side| {
             // Both unit directions' errors, over the stretch both run.
-            let error = match (self.error(), x.error()) {
-                (None, None) => None,
-                (r, x) => Some(r.unwrap_or(T::zero()) + x.unwrap_or(T::zero())),
-            };
             let far = |d: Self| d.v.norm() / d.spread.at(side);
-            let drift = error.map(|e| e * far(self).min(far(x)));
+            let both = far(self).min(far(x));
+            let drift = match (self.error_over(both), x.error_over(both)) {
+                (Some(r), Some(x)) => Some((r + x) * both),
+                (r, x) => r.or(x).map(|e| e * both),
+            };
             (Distance::of_dirs(self, across, x, side), rd.drifted(drift))
         })
         .map(|d| d.sign)

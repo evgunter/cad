@@ -1003,7 +1003,7 @@ pub enum TouchUnread {
     /// on another sheet's to first order only (a tangency) that the
     /// reading one order down does not part ([`second_order`]), or an edge
     /// on a spline whose two faces do not say which way it runs
-    /// (`census::ground`), or that a reading one order down meets. (A tied
+    /// (`census::ground`), or whose bend a reading one order down needs. (A tied
     /// edge whose key does not
     /// resolve reads the same; tier 1, which the census runs behind,
     /// admits none. A face whose surface or loops do not resolve reads
@@ -1246,7 +1246,7 @@ pub(crate) struct Bound<T: Real> {
 }
 
 mod dir;
-pub(crate) use dir::Dir;
+pub(crate) use dir::{Dir, EdgeWay, Error, Way};
 
 impl<T: Real> Bound<T> {
     /// Whether two bounds along one ray lie there as their faces keep
@@ -1262,7 +1262,8 @@ impl<T: Real> Bound<T> {
 /// **Where a face meets the point, to first order** — the shape
 /// [`FaceSector::tangent_on`] builds its sector in: directions from the
 /// apex in the face's tangent plane, each with the arm it is read at
-/// ([`Dir`]).
+/// ([`Dir`]). A bound known only within an error is held to that plane
+/// ([`Dir::astray`]).
 pub(crate) enum TangentFan<T: Real> {
     /// A corner: from the departure `d0` of the face's loop out of its
     /// vertex, counterclockwise about the outward normal, to the
@@ -1279,10 +1280,13 @@ pub(crate) enum TangentFan<T: Real> {
     /// Inside an edge: the half-plane left of the loop's unit direction
     /// `along` the edge, about the outward normal, read at the face's
     /// reach from the point, from below and from above. `error` is how
-    /// far the direction can stand from the true one ([`Dir::astray`]).
+    /// far the direction can stand from the true one ([`Dir::astray`]), and
+    /// `way` which way the loop runs along the edge ([`EdgeWay`]), `None`
+    /// where a row names none.
     Edge {
         along: UnitVec3<T>,
-        error: Option<T>,
+        error: Option<Error<T>>,
+        way: Option<bool>,
         reach: geom_brep::LeverBounds<T>,
         edge: Bound<T>,
         /// The edge's two vertices where it is a line, whose rays run to
@@ -3472,18 +3476,27 @@ impl<T: Decide> FaceSector<T, Dir<T>> {
             TangentFan::Edge {
                 along,
                 error,
+                way,
                 reach,
                 edge,
                 ends,
             } => {
-                let mut wedges = turned(outward, along, reach, true)
-                    .into_iter()
-                    .map(|(a, b)| (a.astray(error), b.astray(error)))
-                    .collect::<Vec<_>>();
-                if let Some(LineEnds { ahead, behind }) = ends {
-                    let [(first, _), .., (_, last)] = wedges.as_mut_slice() else {
-                        unreachable!("a half plane's fan is four wedges");
+                // The rays between the bounds are cuts, exact whatever error
+                // the bounds carry.
+                let on = Dir::at(along, reach).astray(outward, error);
+                let mut wedges = turned(outward, on.unit(), reach, true);
+                let [(first, _), .., (_, last)] = wedges.as_mut_slice() else {
+                    unreachable!("a half plane's fan is four wedges");
+                };
+                (*first, *last) = (on, on.opposite());
+                if let Some(plus) = way {
+                    let named = |forward| EdgeWay {
+                        edge: edge.edge,
+                        way: Way::of(forward, true),
                     };
+                    (*first, *last) = (first.on_edge(named(plus)), last.on_edge(named(!plus)));
+                }
+                if let Some(LineEnds { ahead, behind }) = ends {
                     *first = first.to_vertex(ahead);
                     *last = last.to_vertex(behind);
                 }

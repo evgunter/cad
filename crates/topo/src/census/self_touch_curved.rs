@@ -462,7 +462,8 @@ fn an_edge_leaves_its_vertex_along_its_tangent_there() {
     let mut arcs = 0;
     for (he, half) in &body.half_edges {
         let (from, to) = (at(half.start), at(body.half_edge_end(he).unwrap()));
-        let (d, line, _) = departure(&body, half.start, he, band()).unwrap();
+        let left = departure(&body, half.start, he, band()).unwrap();
+        let (d, line) = (left.dir, left.line);
         let d = d.unit().get();
         if line {
             assert!(

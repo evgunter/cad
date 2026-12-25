@@ -317,13 +317,19 @@ impl<T: Decide> Picture<T> for Dir<T> {
     }
 
     /// At the direction's own extent: a plane carries no arm, and the
-    /// base read its point at the point's own distance.
+    /// base read its point at the point's own distance. An edge that bounds
+    /// the sector lies on it ([`super::dir::EdgeWay`]).
     fn side(
         self,
         p: Point3<T>,
         s: &Sector<T, Self>,
         rd: ConeReading<T>,
     ) -> Result<Sign, Unsettled<T>> {
+        let bounds = [s.wedges.first().map(|w| w.0), s.wedges.last().map(|w| w.1)];
+        let own = |b: Self| b.edge().is_some() && b.edge().map(|e| e.edge) == self.edge().map(|e| e.edge);
+        if !s.closed && bounds.into_iter().flatten().any(own) {
+            return Ok(Sign::Zero);
+        }
         let rd = self.against_plane(p, s, rd);
         Dir::side(
             self,
@@ -343,6 +349,9 @@ impl<T: Decide> Picture<T> for Dir<T> {
         x: Self,
         rd: ConeReading<T>,
     ) -> Result<Sign, Unsettled<T>> {
+        if self.same_edge(x) {
+            return Ok(Sign::Zero);
+        }
         let rd = rd.over(self.apart(x));
         Dir::turn(self, (LinkRead::Wedge, LinkRead::WedgeStraddle), m, x, rd).map_err(Into::into)
     }
@@ -357,6 +366,9 @@ impl<T: Decide> Picture<T> for Dir<T> {
 
     /// At the lesser of the two extents, as [`Picture::turn`].
     fn ahead(self, _: Point3<T>, x: Self, rd: ConeReading<T>) -> Result<Sign, Unsettled<T>> {
+        if self.same_edge(x) {
+            return Ok(Sign::Positive);
+        }
         let rd = rd.over(self.apart(x));
         Dir::ahead(self, (LinkRead::Ahead, LinkRead::AheadStraddle), x, rd).map_err(Into::into)
     }
@@ -373,6 +385,9 @@ impl<T: Decide> Picture<T> for Dir<T> {
     /// cone reads it in a debug build alone, where [`super::Cone::closes`]
     /// checks that it closes.
     fn side_along(self, _: Point3<T>, m: Vec3<T>, x: Self, rd: ConeReading<T>) -> Option<Sign> {
+        if self.same_edge(x) {
+            return Some(Sign::Zero);
+        }
         let rd = rd.over(self.apart(x));
         Dir::against(self, (LinkRead::Plane, LinkRead::PlaneStraddle), m, x, rd).ok()
     }
@@ -389,7 +404,7 @@ impl<T: Decide> Picture<T> for Dir<T> {
 
     /// The far point's, with its drift added.
     fn off_reach(self, p: Point3<T>, n: Vec3<T>, slack: T) -> T {
-        let drift = self.drift(geom_brep::LeverSide::Below);
+        let drift = self.drift(n, geom_brep::LeverSide::Below);
         self.offset(p, n).abs() + slack + drift.unwrap_or(T::zero())
     }
 
@@ -406,12 +421,8 @@ impl<T: Decide> Picture<T> for Dir<T> {
         let alpha = r.cross(ub).dot(m) / d;
         let beta = ua.cross(r).dot(m) / d;
         // The cut lies along the cutting ray, and is known as well as it is.
-        Dir::drawn(a, alpha / a.sum_norm(), b, beta / b.sum_norm()).map(|cut| {
-            match (self.error(), cut.error()) {
-                (None, None) => cut,
-                (r, c) => cut.astray(Some(r.unwrap_or(T::zero()) + c.unwrap_or(T::zero()))),
-            }
-        })
+        Dir::drawn(a, alpha / a.sum_norm(), b, beta / b.sum_norm())
+            .map(|cut| cut.as_astray_as(self))
     }
 
     /// The probe on the chord between the two ends' far points from
@@ -432,21 +443,23 @@ impl<T: Decide> Picture<T> for Dir<T> {
 
     fn meet(self, w: Self, (ox, sx): (T, Sign), (oy, sy): (T, Sign)) -> Option<Self> {
         if opposite(sx, sy) {
-            if self.error().is_none() && w.error().is_none() {
+            if !self.is_astray() && !w.is_astray() {
                 return self.meet_to_clear(w, ox, oy);
             }
             // The two ends' offsets are off by their drifts, so the chord's
             // point is off along it by as much of the chord as they can move
-            // it. The signs were decided over the drifts, so the
-            // denominator is positive.
+            // it. Where they can leave no gap between the two offsets, the
+            // chord's point is nowhere.
             let below = geom_brep::LeverSide::Below;
             let met = self.between(w, ox / (ox - oy))?;
-            let of = |d: Self| d.drift(below).unwrap_or(T::zero());
+            let of = |d: Self| d.drift_any(below).unwrap_or(T::zero());
             let off = of(self) + of(w);
+            if !geom_core::structure_ascends(off, ox.abs() + oy.abs()) {
+                return None;
+            }
             let far = |d: Self| d.sum() / d.spread(below);
             let along = (far(self) - far(w)).norm() * off / (ox.abs() + oy.abs() - off);
-            let here = met.error().unwrap_or(T::zero());
-            Some(met.astray(Some(here + along * T::from_f64(2.0) / met.sum_norm())))
+            Some(met.loosened(along))
         } else {
             None
         }
@@ -459,7 +472,7 @@ impl<T: Decide> Picture<T> for Dir<T> {
     /// and `None` keeps the note ([`Dir::drawn`]). So does an end known
     /// only within an error, whose offset may be none of the true one's.
     fn meet_to_clear(self, w: Self, ox: T, oy: T) -> Option<Self> {
-        if self.error().is_some() || w.error().is_some() {
+        if self.is_astray() || w.is_astray() {
             return None;
         }
         self.between(w, ox / (ox - oy))
@@ -514,7 +527,7 @@ impl<T: Decide> Picture<T> for Dir<T> {
             &[self.spreads(), w.spreads()],
             |side| {
                 // The chord moves by no more than the farther of its ends.
-                let drift = match (self.drift(side), w.drift(side)) {
+                let drift = match (self.drift_any(side), w.drift_any(side)) {
                     (Some(a), Some(b)) => Some(a.max(b)),
                     (a, b) => a.or(b),
                 };

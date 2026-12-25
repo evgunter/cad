@@ -805,6 +805,51 @@ fn a_rod_near_the_generator_builds_in_every_order() {
     );
 }
 
+/// **`K` less the rod only touches itself at the node, and passes with the
+/// op's own records** (tier 3′). Two slivers of it meet there, one each way
+/// between the two walls' curves, whose direction no wall's tangent plane
+/// tells: the two walls are tangent. The rod along `z` and at `0.6`, at rest
+/// and moved off every frame, and the other two ops of each.
+///
+/// Red where a sliver's edges are read off their own faces by their splines'
+/// end slopes, some `4e-6` off (a false `BoundaryCrossesItself`), and where a
+/// spline edge between tangent faces has no direction (undecided).
+#[test]
+fn a_cone_less_the_rod_only_touches_itself() {
+    let tol = Tol::witness();
+    let mut wrong = Vec::new();
+    let mut poses = vec![
+        ("along z", rod_pose(0.0, None, tol)),
+        ("at 0.6", rod_pose(0.6, None, tol)),
+    ];
+    if tol.eps() > 1e-11 {
+        poses.push(("along z, moved", rod_pose(0.0, Some(off_frame()), tol)));
+    } else {
+        test_utils::vacuity::stood_down(
+            "a_cone_less_the_rod_only_touches_itself",
+            "the moved pose, whose section takes minutes at the least ε",
+        );
+    }
+    for (what, pose) in &poses {
+        let (k, rod) = (&pose.k.0, &pose.other.0);
+        for (op, built) in [
+            ("K ∖ rod", topo::subtract(k, rod, tol)),
+            ("rod ∖ K", topo::subtract(rod, k, tol)),
+            ("K ∪ rod", topo::union(k, rod, tol)),
+            ("K ∩ rod", topo::intersect(k, rod, tol)),
+        ] {
+            let built = built.unwrap_or_else(|e| panic!("{what}, {op}: {e:?}"));
+            let built = built.body().expect("material");
+            if let Err(found) =
+                topo::validate_pseudomanifold(&built.body, built.contacts(), tol)
+            {
+                wrong.push(format!("{what}, {op}: {found:?}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
 /// **The rod along `z` and `K`, both moved off every frame (an oblique
 /// axis, the apex moved), build every op in either order**; not asked at
 /// the least ε ([`stands_down_at_the_least_eps`]).

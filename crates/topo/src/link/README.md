@@ -63,10 +63,11 @@ So any slope up to `2.7·ε/h` off is certified with it: over a stretch of
 So the direction is read off the faces. The edge is where they meet, and
 its direction is the line that their tangent planes share.
 
-**That the faces cross is decided first.** `n₁ × n₂` vanishes where the two
-planes are one, and everything below divides by its length. So the planes are
-read apart at the edge's own extent, against the band, and a pair that is not
-decided apart gives no direction.
+**Whether the faces cross at an angle is decided first.** `n₁ × n₂` vanishes
+where the two planes are one, and the bound below divides by its length. So the
+planes are read apart at the edge's own extent, against the band. Two that read
+as one are read one order down ("Two faces tangent at the point"), and two that
+are not decided either way give no direction.
 
 **The error.** Let `n₁`, `n₂` be the two unit normals at the vertex `p`,
 `c = n₁ × n₂` with `|c| = sin θ`, and `r = r₁ + r₂` the measured distances
@@ -79,7 +80,8 @@ least stretch, `sin θ/√2`. So:
 - the faces meet in the ball along one strand at most, and it passes
   within `ρ = 2√2·r/sin θ` of `p`;
 - the strand's direction there is within `2κρ/sin θ` of `c/|c|`, as each
-  normal has turned by at most its part of `κρ`.
+  normal has turned by at most its part of `κρ`;
+- so it is within `κρ` of the plane that each face has at `p` (its `lean`).
 
 That is `κ·r/sin² θ` up to a constant, and not `κ·r/sin θ`: a point off two
 faces that meet at a small angle stands far from their edge.
@@ -91,13 +93,77 @@ do, to within `ρ(p) + ρ(q)`, and the strand turns by less than a right
 angle between them. So a decided sign of `(q − p)·c` is the way that the
 edge runs. The stretch is halved until the ball satisfies the bound. An
 edge that is no longer than its ends stand off its faces satisfies it
-nowhere, and is not read. Neither is one whose faces share a tangent plane
-at `p`, or have none there, or are splines, which have no curvature
-bound here.
+nowhere, and is not read. Neither is one whose faces have no tangent plane at
+`p`, or are splines, which have no curvature bound here.
+
+**Two faces tangent at the point** (`ground::along_tangency`). Over the common
+plane, of normal `m`, the second face stands past the first by
+`g(x) = r + τ·x + Δ(x, x)/2 + O(x³)`: `r` what `p` stands off the two, `τ` the
+sine between their planes, `Δ` the difference of their second fundamental
+forms. The edge is where `g` is zero. Where `Δ` takes both signs, that is two
+curves which cross at `p`, along the two lines on which `Δ` is zero, and the
+edge is a half of one of them. So its direction is one of the four half-lines.
+Where `Δ` does not take both signs (a wall and its tangent plane), no edge
+crosses there to second order, and none is read. `Δ` is decided to: `λ`, the
+smaller of its two extremes over the unit directions, makes a gap `λL²/2` over
+the edge's extent `L` that is read against the band, less what the planes part
+by.
+
+- *The error.* Turning a unit `u` with `Δ(u, u) = 0` by `δ` in the plane moves
+  `Δ(u, u)` by `2Λδ`, `Λ = |Δ(u, u⊥)| = √(λ₁|λ₂|)`. So a stretch `L` out the
+  edge stands at `δ = (r/L² + τ/L)/Λ` from `u`, and the bound is twice that.
+  It is not one angle. Within `√(r/Λ)` of the point the two curves may join
+  the other way round, and there no direction is the edge's. That is a scale
+  at which every gap is `r`, inside the band. The third order is not bounded,
+  as nowhere on this page.
+- *The error lies in the plane.* `u` and the edge's true direction both lie in
+  it. So the error moves no reading against that plane.
+- *Which of the four.* The spline is again asked only for a place. All along
+  the way from `p` to its point `q`, `|g|` is within what the spline may stand
+  off its two faces. So where `λ|q − p|²/2` is twice that, what `p` stands off,
+  what the planes part by and a bound on the cubic term (`(κ₁² + κ₂²)·D³/2`,
+  each `κ` over the ball) together, `q` is within the arm of the figure
+  `|Δ(x, x)| ≤ λ|x|²/2` about one half-line, and the four arms are apart. The
+  stretch is halved to the shortest that satisfies this, so that the arm is the
+  one the edge leaves by, and not one that it bends to. A `q` between two arms
+  satisfies it nowhere. The half-line is then the zero of `Δ` next to `q − p`.
+
+### An edge lies on its faces
+
+An edge that bounds a face is on it because it is that face's edge. No reading
+of its direction says more about it, and none may say less. So the ray itself
+holds this (`Dir`, `EdgeWay`), and the first order, the pairing of sheets and
+the comparison of windings all read the ray:
+
+- **It is held to its face's plane.** A bound with an error is projected onto
+  the plane of the sector that it bounds (`Dir::astray`). It moves by no more
+  than its error, since the true direction is within `lean` of that plane. What
+  is left of the error is a disc in that plane and a ball of radius `lean`.
+- **It names its edge, and the way it leaves the point.** Two rays that name
+  one are one ray: they turn by nothing, and neither is off the other. Each
+  is off the truth by the same error, so the error is not charged between them.
+- **It is on a sector that it bounds.** Its side of that sector's plane is zero.
+
+**Why this passes nothing that crosses.** Each of the three is a zero, which
+says that a sheet holds its own bound. It is taken between a sheet and its
+own edge only, never between two sheets, and every body that the kernel
+certifies has it: the certificate puts the edge within `ε` of its two faces.
+Two sheets that share an edge may still cross, and what tells that is read as
+before:
+
+- *on two planes*, they cross along the planes' line. The other bound of each
+  is read against the other's plane, and the windings between them are
+  counted, with the shared ray in neither
+  (`tangent_rows::two_sheets_that_share_an_edge_and_cross_never_rest`);
+- *on one plane*, they are a pair, and cross only where the gap between them
+  changes sign over the wedge. That is `b₁`'s to say ("Lenses and lunes"). It
+  has to be decided past what both ends' errors could move it by.
 
 **What the error does to a reading.** Each reading of a direction is a
-distance at an arm `l`, and the error `e` moves it by at most `e·l`
-(`Reading::drift`). A sign is taken only where it holds with the distance
+distance at an arm `l`, and the error moves it by at most `e·l`
+(`Reading::drift`): `e` is the whole error between two rays, and against a plane
+at an angle `ψ` to the ray's own it is `sin ψ` of the disc, with the ball. A ray
+drawn from others carries theirs, weighted as they are. A sign is taken only where it holds with the distance
 moved by that, and so is a zero, since the coincidence it claims is
 the true edge's. A reading that the error could change is undecided. So a
 verdict given is one that the true direction gives too.
@@ -110,7 +176,9 @@ edge is that between their faces. What is left is of the second order, under
 `8e²·l`, and the band is drawn in by it from both ends.
 
 A spline has no bend to give, so no reading at the second order takes one:
-its certificate says how far it strays and not how it curves.
+its certificate says how far it strays and not how it curves. A cusp, a horn
+and a sheet that ends at a spline along the ray refuse. A pair of sheets needs
+only the direction, as below.
 
 ## Second order: the cut along a ray (`second_order`)
 
@@ -145,8 +213,7 @@ at the first edge back that it meets (`ends_at_other`). Where the two edges
 are tangent it is the horn between them, read as a cusp corner's is.
 
 **A ring of horns** is a polygon in the cut. The other sectors by
-themselves have to bound one material. The other sectors by themselves
-have to bound one material. It must be convex, with its faces' normals
+themselves have to bound one material. It must be convex, with its faces' normals
 all out of it (a *thorn* of material) or all into it (a *needle* of
 void).
 
@@ -176,7 +243,9 @@ with `b₀ = q(u₀)`, `b₂ = q(u₁)` and `b₁` the polar value. Each end of
 
 - a **pinch**: both sectors are bounded there by one edge, or by two
   lines on one line. Both faces hold that curve, so by Meusnier's
-  theorem `q` is zero along it, and its `b` has to read zero;
+  theorem `q` is zero along it, and its `b` has to read zero. Where the two
+  are one spline edge between faces tangent at `p`, its direction was read as
+  where `q` is zero, so `b` says nothing more and is not asked for;
 - a **cap**: they are bounded by the two edges of one horn. Its normal
   has to face into `W` for a void, and out of it for a sliver of
   material;
@@ -206,6 +275,13 @@ below zero by at most `z`, and only beside a pinch. So the sheets do not
 cross over `W`: positive is a void between them, and negative a sliver.
 The ends alone are not enough, since a form can be positive at both ends
 and negative between.
+
+**Where an end is known within an error `e`**, `b₀` or `b₂` stands within
+`K(2e + e²)` of the true one and `b₁` within `K(e₀ + e₁ + e₀e₁)`, `K` bounding
+`|Δ|` by the two sheets' smallest radii. Each is charged that at the arm, over
+`l²/2`, with what the error could part the two planes by. So the sign that is
+taken is the true edges' too. A lens whose `b₁` the errors could change is
+undecided.
 
 **`b₁` beside a pinch must not be zero.** If it were, the sheets would
 part there only at the third order, and could cross along a second

@@ -76,6 +76,7 @@ fn edge_across_a_rim(ends: Ends) -> TouchVerdict {
         let fan = TangentFan::Edge {
             along: UnitVec3::squared(along),
             error: None,
+            way: None,
             reach: LeverBounds::Exact(fixture_lever(2.0)),
             edge,
             ends,

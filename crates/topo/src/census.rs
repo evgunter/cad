@@ -8546,7 +8546,13 @@ fn curved_edge_at<T: Decide>(
     let own = ground::spline_direction_inside(body, edge, q, t, band)
         .map_err(|why| WedgeRefusal::Unread(edge, why))?;
     let (dir, error) = match own {
-        Some(own) => (own.dir.get(), Some(own.error)),
+        Some(ground::Grounded {
+            dir,
+            error: crate::link::Error::Across { turn, .. },
+        }) => (dir.get(), Some(turn)),
+        // Its two faces have one tangent plane, so there is no wedge of
+        // material between them to turn.
+        Some(_) => return Err(unread),
         None => match carrier.deriv(t).checked_direction() {
             Ok((dir, _)) => (dir, None),
             Err(_) => return Err(unread),
@@ -12807,8 +12813,16 @@ fn tangent_sectors<T: geom_brep::ScalarLanes>(
             // A cone face's corner at its apex has no tangent plane: its
             // rulings are its own there, read as the nappe they make.
             if let crate::sector_face::VertexFace::Apex(cone) = at {
-                let (d0, ..) = departure(body, half.start, he, band)?;
-                let (d1, ..) = departure(body, half.start, back, band)?;
+                // A lobe's edge is a ruling, which a spline is only within an
+                // error the nappe's readings do not charge.
+                let ruling = |he| {
+                    let own = departure(body, half.start, he, band)?;
+                    match own.error {
+                        None => Ok(own.dir),
+                        Some(_) => Err(TouchUnread::Curved(CurvedUnread::NoTangentPlane)),
+                    }
+                };
+                let (d0, d1) = (ruling(he)?, ruling(back)?);
                 let e_in = body.get_half_edge(into).ok_or(TouchUnread::Corrupt)?.edge;
                 out.push(crate::link::TangentPiece::Apex(crate::link::ApexLobe {
                     cone,
@@ -12820,25 +12834,25 @@ fn tangent_sectors<T: geom_brep::ScalarLanes>(
                 continue;
             }
             let normal = vertex_normal(at)?;
-            let (d0, line0, bend0) = departure(body, half.start, he, band)?;
-            let (d1, line1, bend1) = departure(body, half.start, back, band)?;
+            let out_by = departure(body, half.start, he, band)?;
+            let in_by = departure(body, half.start, back, band)?;
             let e_in = body.get_half_edge(into).ok_or(TouchUnread::Corrupt)?.edge;
             let apex = *geo.vmap.get(&half.start).ok_or(TouchUnread::Corrupt)?;
             let fan = TangentFan::Corner {
-                d0,
-                d1,
+                d0: out_by.in_plane(normal),
+                d1: in_by.in_plane(normal),
                 bounds: [
                     Bound {
                         edge: half.edge,
-                        line: line0,
+                        line: out_by.line,
                         circle: on_circle(body, half.edge),
-                        bend: bend0,
+                        bend: out_by.bend,
                     },
                     Bound {
                         edge: e_in,
-                        line: line1,
+                        line: in_by.line,
                         circle: on_circle(body, e_in),
-                        bend: bend1,
+                        bend: in_by.bend,
                     },
                 ],
                 spur: back == he,
@@ -12891,7 +12905,10 @@ fn tangent_sectors<T: geom_brep::ScalarLanes>(
         if let Some(&(other, _)) = passes.iter().find(|&&(o, _)| pinched && o != he) {
             let normal = foot_normal(body, f, p, band)?;
             let next = half_edge_tangent(body, other, p, band)?;
-            let ([on, _], [_, back]) = (own.ways(body, geo, p)?, next.ways(body, geo, p)?);
+            let ([on, _], [_, back]) = (
+                own.ways(body, geo, (p, normal))?,
+                next.ways(body, geo, (p, normal))?,
+            );
             let (own, next) = (own.bound, next.bound);
             if crate::link::ends_at_other(p, normal, (on, own.bend), (back, next.bend), band)? {
                 let fan = TangentFan::Corner {
@@ -12914,6 +12931,7 @@ fn tangent_sectors<T: geom_brep::ScalarLanes>(
         let fan = TangentFan::Edge {
             along: geom_core::UnitVec3::squared(own.along),
             error: own.error,
+            way: Some(own.forward),
             reach: reach()?,
             edge: own.bound,
             ends: own
@@ -13067,36 +13085,70 @@ fn line_ends<T: Real>(
 /// edge's reach from the vertex, from below and from above
 /// ([`crate::link::Dir::of_departure`]), whether the edge is a line, and
 /// its curvature vector there (nothing on a line). A spline's direction is
-/// its two faces' and carries its error ([`ground::spline_direction`]),
+/// its two faces' and has an error ([`ground::spline_direction`]),
 /// and it has no bend.
 fn departure<T: Decide>(
     body: &Body<T>,
     v: VertexKey,
     he: HalfEdgeKey,
     band: Band,
-) -> Result<(crate::link::Dir<T>, bool, Vec3<T>), TouchUnread> {
+) -> Result<Leaving<T>, TouchUnread> {
     let departure = crate::star::Departure::of(body, v, he)
         .map_err(|_| TouchUnread::Curved(CurvedUnread::Unreadable))?;
-    let dir = crate::link::Dir::of_departure(&departure);
     let half = body.get_half_edge(he).ok_or(TouchUnread::Corrupt)?;
     let edge = body.edge(half.edge).ok_or(TouchUnread::Corrupt)?;
+    let forward = he == edge.record().he_plus;
+    let dir = crate::link::Dir::of_departure(&departure);
+    let on = crate::link::EdgeWay {
+        edge: half.edge,
+        way: crate::link::Way::of(forward, false),
+    };
     if let Some(curve) = edge.certified() {
         let (t0, t1) = curve.params();
-        let forward = he == edge.record().he_plus;
         let toward = if forward { (t0, t1) } else { (t1, t0) };
         let p = *body
             .get_vertex(v)
             .and_then(|v| body.get_point(v.point))
             .ok_or(TouchUnread::Corrupt)?;
         if let Some(own) = ground::spline_direction(body, half.edge, p, toward, band)? {
-            let dir = crate::link::Dir::at(own.dir, dir.arm()).astray(Some(own.error));
-            return Ok((dir, false, no_bend()));
+            return Ok(Leaving {
+                dir: crate::link::Dir::at(own.dir, dir.arm()).on_edge(on),
+                error: Some(own.error),
+                line: false,
+                bend: no_bend(),
+            });
         }
     }
-    Ok(match departure.behind() {
-        crate::star::Behind::CurvedEdge { bend, .. } => (dir, false, bend.curvature),
-        crate::star::Behind::LineEdge { .. } => (dir, true, Vec3::zero()),
+    let (line, bend) = match departure.behind() {
+        crate::star::Behind::CurvedEdge { bend, .. } => (false, bend.curvature),
+        crate::star::Behind::LineEdge { .. } => (true, Vec3::zero()),
+    };
+    Ok(Leaving {
+        dir: dir.on_edge(on),
+        error: None,
+        line,
+        bend,
     })
+}
+
+/// How an edge leaves a vertex ([`departure`]).
+#[derive(Clone, Copy, Debug)]
+struct Leaving<T: Real> {
+    /// Its direction, as it was read: with no error on it.
+    dir: crate::link::Dir<T>,
+    /// How far that can stand from the true one.
+    error: Option<crate::link::Error<T>>,
+    /// Whether it is a line.
+    line: bool,
+    /// Its curvature vector.
+    bend: Vec3<T>,
+}
+
+impl<T: Decide> Leaving<T> {
+    /// Its direction as the bound of a face of unit normal `m` there.
+    fn in_plane(self, m: Vec3<T>) -> crate::link::Dir<T> {
+        self.dir.astray(m, self.error)
+    }
 }
 
 /// **The bend of an edge that has none to give**: poison, which no reading
@@ -13120,7 +13172,9 @@ struct HalfEdgeTangent<T: Real> {
     along: Vec3<T>,
     /// How far that can stand from the true one; `None` where it is taken as
     /// it is ([`ground::Grounded`]).
-    error: Option<T>,
+    error: Option<crate::link::Error<T>>,
+    /// Whether the half runs forward along its edge.
+    forward: bool,
     /// The bound its edge is there.
     bound: crate::link::Bound<T>,
     /// The point's parameter on a curved edge; `None` on a line.
@@ -13166,6 +13220,7 @@ fn half_edge_tangent<T: geom::StoresFoot>(
         he,
         along: if he == edge.he_plus { d } else { -d },
         error,
+        forward: he == edge.he_plus,
         bound: crate::link::Bound {
             edge: half.edge,
             line: t.is_none(),
@@ -13178,21 +13233,29 @@ fn half_edge_tangent<T: geom::StoresFoot>(
 
 impl<T: Decide> HalfEdgeTangent<T> {
     /// **The two ways the edge leaves `p`, as the link's cone of directions
-    /// holds them**: on along the half, then back against it, each with the
-    /// direction's error, over
+    /// holds them**, as bounds of a face of unit normal `m` there: on along
+    /// the half, then back against it, each with the direction's error, over
     /// the edge's own reach from `p` to its end that way. A line's is the
     /// chord to its end there, the end held.
     fn ways(
         self,
         body: &Body<T>,
         geo: &Geo<T>,
-        p: Point3<T>,
+        (p, m): (Point3<T>, Vec3<T>),
     ) -> Result<[crate::link::Dir<T>; 2], TouchUnread> {
-        use crate::link::Dir;
+        use crate::link::{Dir, EdgeWay, Way};
+        let named = |forward| EdgeWay {
+            edge: self.bound.edge,
+            way: Way::of(forward, true),
+        };
+        let [ahead, behind] = [named(self.forward), named(!self.forward)];
         let Some(t) = self.t else {
-            let crate::link::LineEnds { ahead, behind } = line_ends(body, geo, self.he)?;
+            let crate::link::LineEnds {
+                ahead: far,
+                behind: near,
+            } = line_ends(body, geo, self.he)?;
             let to = |far| Dir::to_far(p, far).ok_or(TouchUnread::Corrupt);
-            return Ok([to(ahead)?, to(behind)?]);
+            return Ok([to(far)?.on_edge(ahead), to(near)?.on_edge(behind)]);
         };
         let curve = body
             .edge(self.bound.edge)
@@ -13205,17 +13268,17 @@ impl<T: Decide> HalfEdgeTangent<T> {
                 below: geom_brep::edge_extent_inf(curve.carrier(), a, b),
                 above: geom_brep::edge_extent_sup(curve.carrier(), a, b),
             };
-            Dir::at(u, reach).astray(self.error)
+            Dir::at(u, reach).astray(m, self.error)
         };
-        let forward = body
-            .get_edge(self.bound.edge)
-            .is_some_and(|edge| edge.he_plus == self.he);
-        let [ahead, behind] = if forward {
+        let [on_span, back_span] = if self.forward {
             [(t, t1), (t0, t)]
         } else {
             [(t0, t), (t, t1)]
         };
-        Ok([over(on, ahead), over(on.reversed(), behind)])
+        Ok([
+            over(on, on_span).on_edge(ahead),
+            over(on.reversed(), back_span).on_edge(behind),
+        ])
     }
 }
 
@@ -30208,7 +30271,8 @@ mod departure_feed_rows {
         let mut read = 0;
         let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
         for he in body.vertex_orbit_linked(vertex) {
-            let (d, line, _) = departure(&body, vertex, he, band).unwrap();
+            let left = departure(&body, vertex, he, band).unwrap();
+            let (d, line) = (left.dir, left.line);
             assert!(!line, "the rim is an ellipse");
             let arm = d.arm();
             let (below, above) = (arm.below().length(), arm.above().length());

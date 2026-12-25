@@ -21,10 +21,11 @@
 //! reads, decided at both bounds of each ([`metric::settle_at_arm`],
 //! [`metric::settle_charged_at_arm`]).
 //!
-//! **A spline edge is read by none of these.** Its direction is known
+//! **A spline edge's bend is read by none of these.** Its direction is known
 //! within an error ([`Dir::astray`]) and its bend within nothing: the
 //! edge's certificate bounds where it lies, and not how it curves. A
-//! reading that meets one refuses ([`CurvedUnread::Unreadable`]).
+//! reading that would take one refuses ([`CurvedUnread::Unreadable`]).
+//! [`kind`] takes the direction alone, and its two faces' bends.
 
 use super::metric::{self, Departure, Distance, Reading};
 use super::{
@@ -97,7 +98,7 @@ fn second<T: Decide>(
 /// known only within an error is a spline edge's, whose bend is no
 /// evidence (module docs).
 fn known<T: Decide>(dirs: impl IntoIterator<Item = Dir<T>>) -> Result<(), TouchUnread> {
-    if dirs.into_iter().any(|d| d.error().is_some()) {
+    if dirs.into_iter().any(|d| d.is_astray()) {
         return Err(TouchUnread::Curved(CurvedUnread::Unreadable));
     }
     Ok(())
@@ -1180,7 +1181,8 @@ fn developable<T: Decide>(link: &TangentLink<T>, k: usize) -> bool {
 /// form `q((1 − t)u₀ + t·u₁) = b₀(1 − t)² + 2b₁t(1 − t) + b₂t²`, `b₀ = q(u₀)`,
 /// `b₂ = q(u₁)`, `b₁` its polar value
 /// ([`crate::bound_side::FaceBend::section`], polarised). A pinch or a
-/// line in the other's plane reads its `b` Zero; a cap or a mouth reads
+/// line in the other's plane reads its `b` Zero, but for one edge whose
+/// direction is read as where `b` is ([`Dir::runs_in_a_tangency`]); a cap or a mouth reads
 /// its `b` decided, one sign `σ` for all of them; `b₁`, as the gap it
 /// makes along the unit middle, reads `σ`, or Zero where every pinch is a
 /// line on developable faces ([`developable`]); where no end is open,
@@ -1199,7 +1201,12 @@ fn kind<T: Decide>(
     rd: Reading<T>,
 ) -> Result<Lens, TouchUnread> {
     let unread = TouchUnread::Curved(CurvedUnread::Unreadable);
-    known(ends.map(|(q, _)| q))?;
+    // A cap is read by its horn's edges' bends.
+    known(
+        ends.into_iter()
+            .filter(|(_, close)| matches!(close, Close::Cap(_)))
+            .map(|(q, _)| q),
+    )?;
     let (s, t) = (&link.cone.sectors[i], &link.cone.sectors[j]);
     let m = s.outward;
     let arm = ends
@@ -1222,30 +1229,58 @@ fn kind<T: Decide>(
     // of the arm with the two planes' parting along the unit `u` (its
     // distance off each, whichever sector's rays it was read from)
     // charged, or on the band alone.
-    let gap = |r: T, u: Option<Vec3<T>>| {
-        second(arm, (m * r, m), rd, |l| match u {
-            Some(u) => rd
-                .charged(Distance::departure(Departure::Rise(u), s.outward, l))
-                .charged(Distance::departure(Departure::Rise(u), t.outward, l)),
-            None => Reading::plain(rd.band),
+    // `off` is how far the gap over a stretch can stand from the true
+    // directions'.
+    let gap = |r: T, u: Option<Vec3<T>>, off: &dyn Fn(T) -> Option<T>| {
+        second(arm, (m * r, m), rd, |l| {
+            let rd = match u {
+                Some(u) => rd
+                    .charged(Distance::departure(Departure::Rise(u), s.outward, l))
+                    .charged(Distance::departure(Departure::Rise(u), t.outward, l)),
+                None => Reading::plain(rd.band),
+            };
+            rd.drifted(off(l.length()))
         })
     };
+    let half = |l: T| l.powi(2) * T::from_f64(0.5);
+    // How far a stretch along `q` can stand off the two planes past where it
+    // reads.
+    let parts = |q: Dir<T>, l: T| {
+        let off = |n| q.drift_over(n, l).unwrap_or(T::zero());
+        off(s.outward) + off(t.outward)
+    };
+    // The most the gap bends along any unit, so a form of two units, one
+    // moved by `e`, moves by `turns·e` at most.
+    let turns = [first, then]
+        .into_iter()
+        .filter_map(crate::bound_side::FaceBend::radius)
+        .fold(T::zero(), |sum, r| sum + T::one() / r);
     let [u0, u1] = ends.map(|(q, _)| q.unit().get());
     let mut sigma: Option<Sign> = None;
     let (mut pinched, mut straight) = (false, true);
-    for (u, close) in [(u0, ends[0].1), (u1, ends[1].1)] {
+    for (q, close) in ends {
+        let u = q.unit().get();
         let b = rise(u)?;
+        let off = |l: T| {
+            q.error_over(l)
+                .map(|e| turns * e * (T::from_f64(2.0) + e) * half(l) + parts(q, l))
+        };
         match close {
             Close::Pinch { .. } | Close::Lying => {
                 pinched = true;
                 straight &= matches!(close, Close::Lying | Close::Pinch { straight: true });
-                match gap(b, None).ok() {
+                // The one edge of the two sheets, whose direction is where
+                // this gap is zero.
+                if q.runs_in_a_tangency() {
+                    continue;
+                }
+                match gap(b, None, &off).ok() {
                     Some(Sign::Zero) => {}
                     Some(Sign::Positive | Sign::Negative) => return Err(unread),
                     None => return Err(TouchUnread::InBand),
                 }
             }
-            Close::Cap(_) | Close::Mouth => match gap(b, Some(u)) {
+            Close::Cap(_) | Close::Mouth => match gap(b, Some(u), &off) {
                 Ok(g @ (Sign::Positive | Sign::Negative)) if sigma.is_none_or(|x| x == g) => {
                     sigma = Some(g);
                 }
@@ -1270,7 +1305,18 @@ fn kind<T: Decide>(
     // turn by up to twice.
     let polar =
         (rise(u0 + u1)? - rise(u0)? - rise(u1)?) * T::from_f64(0.5) / (T::one() + u0.dot(u1));
-    let sigma = match (gap(polar, Some(mid)), sigma) {
+    // `b₁` by both ends' errors, and `1 + cos φ`, which it is read over.
+    let off = |l: T| {
+        let [e0, e1] = ends.map(|(q, _)| q.error_over(l));
+        let both = match (e0, e1) {
+            (Some(a), Some(b)) => a + b + a * b,
+            (a, b) => a.or(b)?,
+        };
+        let apart = ends.map(|(q, _)| parts(q, l));
+        let bent = (turns + polar.abs()) * both / (T::one() + u0.dot(u1));
+        Some(bent * half(l) + apart[0] + apart[1])
+    };
+    let sigma = match (gap(polar, Some(mid), &off), sigma) {
         (Ok(Sign::Zero), Some(g)) if flat => g,
         (Ok(g @ (Sign::Positive | Sign::Negative)), None) => g,
         (Ok(g), Some(e)) if g == e => g,

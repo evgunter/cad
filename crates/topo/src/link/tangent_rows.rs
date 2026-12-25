@@ -688,10 +688,12 @@ fn a_reading_the_error_could_change_is_undecided() {
         let ray = v(angle.cos(), 0.0, angle.sin());
         let ring = [ray, v(-0.2, 0.3, 1.0), v(-0.1, -0.4, 1.0)];
         let mut s = corner(&ring, true, &k, &[0]);
-        for (a, b) in s.iter_mut().flat_map(|f| f.sector.wedges.iter_mut()) {
-            for d in [a, b] {
-                if (d.unit().get() - ray).norm() < 1e-14 {
-                    *d = d.astray(error);
+        for sector in s.iter_mut().map(|f| &mut f.sector) {
+            for (a, b) in &mut sector.wedges {
+                for d in [a, b] {
+                    if (d.unit().get() - ray).norm() < 1e-14 {
+                        *d = d.row_astray(sector.outward, error);
+                    }
                 }
             }
         }
@@ -748,15 +750,23 @@ fn a_reading_the_error_could_change_is_undecided() {
 /// two square planes, so both run on through `−x`, where they cross; a
 /// third closes the corner. With the shared edge known exactly, or well
 /// within the band, the link is a crossing. With an error past the band it
-/// is undecided, since what lies on what along the edge is the error's.
+/// is one still where the two rays are named as one edge's, and undecided
+/// where they are not.
 ///
 /// Red where a shared edge excuses the two faces along it.
 #[test]
 fn two_sheets_that_share_an_edge_and_cross_never_rest() {
     let (k, eps) = (edges(3), Tol::witness().eps());
     let (x, y, z) = (v(1.0, 0.0, 0.0), v(0.0, 1.0, 0.0), v(0.0, 0.0, 1.0));
-    let read_with = |error: Option<f64>| {
-        let shared = Dir::row(x).astray(error);
+    let read_with = |error: Option<f64>, named: bool| {
+        let on = EdgeWay {
+            edge: k[0],
+            way: Way::Out,
+        };
+        let shared = |m: Vec3<f64>| {
+            let ray = Dir::row(x).row_astray(m, error);
+            if named { ray.on_edge(on) } else { ray }
+        };
         let (c, d) = (Dir::row(-y), Dir::row(-z));
         let face = |m: Vec3<f64>, (d0, i): (Dir<f64>, usize), (d1, j): (Dir<f64>, usize)| {
             let fan = TangentFan::Corner {
@@ -769,8 +779,8 @@ fn two_sheets_that_share_an_edge_and_cross_never_rest() {
             sector(plane(m), along, m, Point3::origin(), fan, band())
         };
         let sectors = [
-            face(z, (shared, 0), (c, 1)),
-            face(y, (d, 2), (shared, 0)),
+            face(z, (shared(z), 0), (c, 1)),
+            face(y, (d, 2), (shared(y), 0)),
             face(x, (c, 1), (d, 2)),
         ];
         match sectors.into_iter().collect::<Result<Vec<_>, _>>() {
@@ -778,12 +788,16 @@ fn two_sheets_that_share_an_edge_and_cross_never_rest() {
             Err(why) => TouchVerdict::Unread(why),
         }
     };
-    assert_eq!(read_with(None), TouchVerdict::Crossing, "known exactly");
-    let well = read_with(Some(0.1 * eps));
-    assert_eq!(well, TouchVerdict::Crossing, "within a tenth of the band");
+    for named in [false, true] {
+        assert_eq!(read_with(None, named), TouchVerdict::Crossing, "known");
+        let well = read_with(Some(0.1 * eps), named);
+        assert_eq!(well, TouchVerdict::Crossing, "a tenth of the band");
+    }
     for error in [3.0 * eps, 1e3 * eps, 4.4e-6] {
-        let got = read_with(Some(error));
+        let got = read_with(Some(error), false);
         assert!(matches!(got, TouchVerdict::Unread(_)), "{error:e}: {got:?}");
+        let got = read_with(Some(error), true);
+        assert_eq!(got, TouchVerdict::Crossing, "{error:e}, as their edge");
     }
 }
 
@@ -800,10 +814,12 @@ fn no_reading_one_order_down_takes_a_spline_edge() {
     let ring = [x, v(-0.2, 0.3, 1.0), v(-0.1, -0.4, 1.0)];
     let on_ball = |error: Option<f64>| {
         let mut s = corner(&ring, true, &edges(3), &[0]);
-        for (a, b) in s.iter_mut().flat_map(|f| f.sector.wedges.iter_mut()) {
-            for d in [a, b] {
-                if (d.unit().get() - x).norm() < 1e-14 {
-                    *d = d.astray(error);
+        for sector in s.iter_mut().map(|f| &mut f.sector) {
+            for (a, b) in &mut sector.wedges {
+                for d in [a, b] {
+                    if (d.unit().get() - x).norm() < 1e-14 {
+                        *d = d.row_astray(sector.outward, error);
+                    }
                 }
             }
         }
@@ -813,7 +829,7 @@ fn no_reading_one_order_down_takes_a_spline_edge() {
     assert!(matches!(on_ball(None), TouchVerdict::Rest(_)));
     assert_eq!(on_ball(small), TouchVerdict::Unread(unread));
     let cusp = |error: Option<f64>| {
-        let (d0, d1) = (Dir::row(x), Dir::row(x).astray(error));
+        let (d0, d1) = (Dir::row(x), Dir::row(x).row_astray(v(0.0, 0.0, 1.0), error));
         let bends = [Vec3::zero(), v(0.0, 1.0, 0.0)];
         let z = v(0.0, 0.0, 1.0);
         corner_fan(Point3::origin(), z, (d0, d1), bends, false, band()).map(|t| t.fan().is_some())
@@ -836,9 +852,9 @@ fn where_a_face_ends_at_another_edge_is_read_with_the_errors() {
         let out = Dir::row(v(1.0, 0.0, 0.0));
         let back = Dir::row(v(angle.cos(), angle.sin(), 0.0));
         let (out, back) = if either {
-            (out.astray(error), back)
+            (out.row_astray(z, error), back)
         } else {
-            (out, back.astray(error))
+            (out, back.row_astray(z, error))
         };
         let bends = [Vec3::zero(), v(0.0, 1.0, 0.0)];
         ends_at_other(
