@@ -53,8 +53,9 @@ geom_core::decisions! {
     /// How an edge's carrier stands to a face's: apart, on it, touching
     /// it, or crossing it.
     pub enum EdgeFacePose {
-        /// The two stand apart over the span: the ball cull's reading, and
-        /// the arm's answer where its rungs show the same.
+        /// The run stands clear of the face: by a bound read ahead of the
+        /// arm's rungs, or by an answer of theirs that has no point of the
+        /// run on it.
         Clearance,
         /// A line is parallel to the face's axis.
         AxisParallel,
@@ -127,14 +128,24 @@ geom_core::decisions! {
 /// An [`Apart`](Self::Apart) and an [`Isolated`](Self::Isolated) whose method
 /// finds no root on the span are one answer: which of them a run clear of a
 /// surface gets turns on which reading was decided, and the record does not
-/// say it ([`RunOnPlane`]). No reader may branch on which.
+/// say it ([`RunOnPlane`]). A reader may part them only where no closed box gets
+/// the one and a member of it the other. `topo`'s planar lane does: a line has
+/// no bound against a plane ahead of its rungs, and a conic's
+/// ([`arc_off_the_plane`]) stays open beside an `Isolated` with no root on the
+/// run ([`Answers::Unsaid`]) wherever a member may show it. So does its curved
+/// arm for an edge with an end on the face, which is no farther off than that
+/// end.
 #[derive(Clone, Copy, Debug)]
 pub enum Pose<T: Real> {
     /// The span lies on the surface over its whole length: a reading of
     /// values only, with the margin the within-band reader decided it by
     /// ([`within`]).
     Lies(MarginDiag),
-    /// The span and the surface do not meet.
+    /// The span and the surface do not meet: it is read more than `Kε` off,
+    /// and so no point of it is within the zero, `ε`, of the surface. The room
+    /// between the two holds a reading's rounding at every `ε` admitted
+    /// ([`geom_core::tolerance::ADMISSION_FLOOR`]), and over a box the
+    /// enclosure holds it.
     Apart,
     /// The span touches the surface at one nondegenerate double root
     /// ([`Touch`]), the pose's decided special case of an isolated
@@ -148,12 +159,19 @@ pub enum Pose<T: Real> {
     Isolated(Form<T>),
 }
 
-impl<T: Real> Pose<T> {
-    /// **Whether the pose itself has a point of the carrier on the surface.**
-    /// `Isolated` says no: its roots are not found yet, and there may be none.
-    pub(super) const fn meets(&self) -> bool {
+impl<T: Decide> Pose<T> {
+    /// **Whether the pose itself refutes the clearance of `span`**
+    /// ([`Answers::Meets`]). `Tangent`'s touch is the carrier's, which speaks
+    /// for a conic against a curved surface, whose bound is its whole turn's,
+    /// and not where the bound is the run's, for a line or against a plane: the
+    /// touch may lie past the run. `Isolated` says no: its roots are not found
+    /// yet, and there may be none.
+    pub(super) fn meets(&self, span: &Span<'_, T>, surface: &geom::Surface<T>) -> bool {
         match self {
-            Self::Lies(_) | Self::Tangent(_) | Self::Through(_) => true,
+            Self::Lies(_) | Self::Through(_) => true,
+            Self::Tangent(_) => {
+                span.carrier().conic().is_some() && !matches!(surface, geom::Surface::Plane { .. })
+            }
             Self::Apart | Self::Isolated(_) => false,
         }
     }
@@ -434,19 +452,27 @@ pub fn pose<T: ScalarLanes>(
         || arm(span, surface, band),
         |read| match read {
             Ok(Pose::Apart) => Answers::Nowhere,
-            Ok(pose) if pose.meets() => Answers::Meets,
+            Ok(pose) if pose.meets(span, surface) => Answers::Meets,
             _ => Answers::Unsaid,
         },
     )
 }
 
-/// What a reading says of the run and the surface ([`clear_first`]).
+/// **What a reading says of the clearance asked ahead of it** ([`clear_first`]).
+/// It speaks of what the clearance bounds: the run, for a line against a wall
+/// ([`off_the_wall`]) and a spiric or a conic against a plane
+/// ([`off_the_plane`], [`arc_off_the_plane`]); the whole turn, for a conic
+/// against a curved surface ([`culled`]).
 pub(super) enum Answers {
-    /// No member of the box has a point of the run on the surface.
+    /// No point of the run is on the surface, at any member, and each finds so
+    /// where the box does. So a closed form's empty answer, and an `Apart`; not
+    /// a conic's empty answer, whose roots are searched: another member's
+    /// search may refuse where this one found none.
     Nowhere,
-    /// Every member has a point of the carrier on the surface: the run lies
-    /// on it, touches it or holds a meeting with it, or a walk along the
-    /// carrier read a residual zero somewhere, on the run or off it.
+    /// The clearance is refuted: every member has a point of what it bounds
+    /// within the band's zero of the surface. So of a conic read on a curved
+    /// surface past the run, and not of a touch past the run where the run is
+    /// what it bounds.
     Meets,
     /// Neither.
     Unsaid,
@@ -463,18 +489,12 @@ pub(super) enum Answers {
 /// is left open on their record, so there the answer holds of every member and
 /// the record says it once. A rung left open stays, the clearance beside it.
 ///
-/// **Whether anything rests on a clearance that did not show.** Shown, it says
-/// that the whole run stands past the band off the surface. Where the answer
-/// has a point of the carrier on the surface ([`Answers::Meets`]), within the
-/// band's zero, no member of the box can have been shown clear, so nothing
-/// rests on the reading and it leaves nothing. Anywhere else a member may
-/// have been, and an undecided reading goes on the record, the box's cue to
-/// split. Decided not clear, it holds of every member and leaves nothing: the
-/// answer is what `read` reads.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "reader door, home: the reading behind the clearance, whose record gives way to the one answer where it meets the surface nowhere with nothing left open, and is spliced whole anywhere else"
-)]
+/// **Whether anything rests on a clearance that did not show.** Where every
+/// member has a point on the surface of what the clearance bounds
+/// ([`Answers::Meets`]), nothing rests on the reading and it leaves nothing.
+/// Anywhere else a member may have been shown clear, and an undecided reading
+/// goes on the record, the box's cue to split. Decided not clear, it holds of
+/// every member and leaves nothing: the answer is what `read` reads.
 pub(super) fn clear_first<T: ScalarLanes, R>(
     span: &Span<'_, T>,
     surface: &geom::Surface<T>,
@@ -483,28 +503,42 @@ pub(super) fn clear_first<T: ScalarLanes, R>(
     read: impl FnOnce() -> R,
     says: impl FnOnce(&R) -> Answers,
 ) -> R {
-    let Some(clearance) = off_the_surface(span, surface, band) else {
-        return read();
-    };
+    match off_the_surface(span, surface, band) {
+        Some(clearance) => past_a_clearance(clearance, clear, read, says),
+        None => read(),
+    }
+}
+
+/// [`clear_first`]'s one body, on a clearance already read.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, home: the reading behind the clearance, whose record gives way to the one answer where it meets the surface nowhere with nothing left open, and is spliced whole anywhere else"
+)]
+pub(super) fn past_a_clearance<R>(
+    clearance: geom_core::k_stats::OneSided,
+    clear: impl FnOnce() -> R,
+    read: impl FnOnce() -> R,
+    says: impl FnOnce(&R) -> Answers,
+) -> R {
     if clearance.shows_positive() {
         // The reading just shown: its one verdict goes on the record.
         let _ = clearance.rests();
         return clear();
     }
-    let (read, record) = geom_core::k_stats::detached(read);
-    let says = says(&read);
-    if matches!(says, Answers::Nowhere) && record.recorded().escalations.is_empty() {
+    let read = geom_core::k_stats::sealed(read);
+    let says = says(read.look());
+    if matches!(says, Answers::Nowhere) && read.recorded().escalations.is_empty() {
         // Spliced under a step and not dropped, so that the K samples still
         // reach the sink.
-        geom_core::k_stats::step(
+        let read = geom_core::k_stats::step(
             "the run meets the surface nowhere, which the record says once",
-            || geom_core::k_stats::splice(record),
-            |()| true,
+            || read.splice(),
+            |_| true,
         );
         geom_core::k_stats::answered(EdgeFacePose::Clearance, Sign::Positive);
         return read;
     }
-    geom_core::k_stats::splice(record);
+    let read = read.splice();
     if !matches!(says, Answers::Meets) && clearance.undecided().is_some() {
         let _ = clearance.rests();
     }
@@ -551,8 +585,8 @@ fn off_the_surface<T: Decide>(
     }
 }
 
-/// **Whether a run stands off a surface by at least `by`**, its bound
-/// whichever way it leans (`EdgeFacePose::Clearance`).
+/// **Whether a run stands off a surface by at least `by`**, its bound whichever
+/// way it leans (`EdgeFacePose::Clearance`): what [`Pose::Apart`] says.
 fn stands_off<T: Decide>(by: T, band: Band) -> geom_core::k_stats::OneSided {
     k_stats::one_sided(
         EdgeFacePose::Clearance,
@@ -605,7 +639,8 @@ pub(super) fn off_the_wall<T: Decide>(
     band: Band,
 ) -> geom_core::k_stats::OneSided {
     let offset = WallOffset::of(line, wall, run);
-    stands_off(offset.at_mid.abs() - offset.half_drift(), band)
+    let by = offset.at_mid.abs() - offset.half_drift();
+    stands_off(by, band)
 }
 
 /// **Whether a spiric section stands clear of a plane** ([`off_the_surface`]): its
@@ -697,13 +732,12 @@ pub(super) fn arm<T: ScalarLanes>(
 /// ([`super::carrier_distance::run_reading`]).
 pub(super) type OnRun<'a, T> = &'a dyn Fn(Run<T>) -> super::carrier_distance::RunReading;
 
-// ------------------------------------------------------------- the cull
+// ----------------------------------------------- a conic's clearance
 
-/// **`Apart`'s first stage on the conic arms: the ball cull**
-/// (`EdgeFacePose::Clearance`), one-sided. Shown, the span is apart from
-/// `surface` past the band; not shown, in band and short of clear alike, it
-/// hands on to the arm's rungs, which answer whole ([`clear_first`]). `None`
-/// where the surface has no such bound.
+/// **A conic's clearance: the ball cull** ([`off_the_surface`]), one-sided.
+/// Shown, the span is `Apart` from `surface`; not shown, in band and short of
+/// clear alike, it hands on to the arm's rungs, which answer whole
+/// ([`clear_first`]). `None` where the surface has no such bound.
 ///
 /// The whole conic lies in the ball about its centre `m` whose radius
 /// `ℓ` is its larger semi-axis, so the cull is the carrier's, sound for
@@ -763,6 +797,11 @@ pub(super) type OnRun<'a, T> = &'a dyn Fn(Run<T>) -> super::carrier_distance::Ru
 /// ulp of 3.46 km is 4.5e-13 m), 7.3e-12 m, against `Kε` = 1e-11 m at
 /// `ε` = 1e-12, the least `ε` the kernel runs. So the true bound stands
 /// past `2Kε − 7.3e-12 > Kε`, and the conic past `Kε`.
+///
+/// **The room is `Kε`, and not the rounding alone**, since the rungs behind it
+/// read the residual, which inside a wall of radius `r` falls short of the
+/// distance `d` by `d²/2r`: a conic a little past `Kε` of a small wall reads
+/// within `Kε` there, and is theirs.
 pub(super) fn culled<T: Decide>(
     span: &Span<'_, T>,
     conic: &dyn Conic<T>,
@@ -808,8 +847,8 @@ pub(super) fn culled<T: Decide>(
         }
         _ => return None,
     };
-    let by = g.abs() - reach * lipschitz - band.escalate_width().at::<T>();
-    Some(stands_off(by, band))
+    let room = band.escalate_width().at::<T>();
+    Some(stands_off(g.abs() - reach * lipschitz - room, band))
 }
 
 /// Whether the ball cull shows `span` clear of `surface` ([`culled`]).

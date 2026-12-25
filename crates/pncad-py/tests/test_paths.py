@@ -26,6 +26,7 @@ import unittest
 
 import pncad
 from pncad import (
+    ArcLen,
     ArcSide,
     ArcSweep,
     Bulge,
@@ -42,6 +43,7 @@ from pncad import (
     Role,
     Start,
     Stretched,
+    Sweep,
     VarName,
     Via,
     circle,
@@ -480,9 +482,45 @@ class TestTheOffLatticeStatesAreAbsent(unittest.TestCase):
                 self.assertFalse(hasattr(end, verb))
                 self.assertTrue(hasattr(end.tangent(), verb))
         spec = Radius(2 * m, ArcSide.Left)
-        with self.assertRaises(TypeError):
+        with self.assertRaisesRegex(TypeError, r"first continue smoothly \(`tangent`\)"):
             end.arc_fillet(spec, 0.1 * m)
         end.tangent().arc_fillet(spec, 0.1 * m)
+        with self.assertRaisesRegex(TypeError, r"\(`arc_fillet`\)"):
+            end.arc_to(spec)
+
+    def test_an_arc_that_takes_a_direction_says_how_to_give_one(self):
+        # Each refusal's remedy, followed, writes the same arc.
+        def at_the_start():
+            return Open.at(ORIGIN)
+
+        def at_a_leg_end():
+            return Open.at(ORIGIN).line_to((1 * m, 0 * m))
+
+        corner = End((2 * m, 1 * m))
+        specs = [
+            corner,
+            Sweep(1 * m, ArcSide.Left, 1.0 * rad),
+            ArcLen(1 * m, ArcSide.Left, 1 * m),
+        ]
+        arrival = Center((2 * m, 2 * m), ArcSweep.Ccw, (3 * m, 2 * m))
+        writes = {
+            "arc_to": lambda tip, spec: tip.arc_to(spec),
+            "arc_fillet": lambda tip, spec: tip.arc_fillet(spec, 0.1 * m),
+        }
+        for tip, smooth in [(at_the_start, False), (at_a_leg_end, True)]:
+            for verb, write in writes.items():
+                for spec in specs:
+                    with self.subTest(tip=tip.__name__, verb=verb, spec=spec):
+                        with self.assertRaises(TypeError) as caught:
+                            write(tip(), spec)
+                        said = str(caught.exception)
+                        self.assertIn("give a direction (`angle`", said)
+                        self.assertEqual("continue smoothly (`tangent`)" in said, smooth)
+                        write(tip().angle(0 * deg if not smooth else 90 * deg), spec)
+                        if smooth:
+                            write(tip().tangent(), spec)
+            with self.assertRaisesRegex(TypeError, r"give a direction \(`angle`"):
+                tip().arc_fillet_arc(corner, 0.1 * m, arrival)
 
     def test_there_is_no_close(self):
         states = [

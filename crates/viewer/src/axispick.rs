@@ -32,8 +32,8 @@ use pncad::geom_core::{Point2, Point3, Tol, Vec2};
 use pncad::sweep::{Revolution, RevolveAxis, RevolveError};
 
 use crate::camera::Camera;
-use crate::generation::Waits;
 use crate::input::ViewportSize;
+use crate::nodes::Waits;
 use crate::pickindex::EDGE_PICK_RADIUS_PX;
 use crate::session::{Repicked, SessionOp};
 
@@ -82,7 +82,23 @@ impl ProfileLine {
 /// it, with its loop where the profile has several, and the profile that
 /// draws it; `profile` is the one said for a step no profile holds.
 fn piece_said(doc: &Doc<ProfileProgram>, piece: &DrawnPiece, profile: RecipeNodeId) -> String {
-    let drawn = doc.ids().into_iter().find_map(|id| {
+    match piece_in(doc, piece) {
+        Some((id, piece)) => format!("{piece} of {}", crate::nodes::name_of(doc, id)),
+        None => format!(
+            "a step that {} no longer has",
+            crate::nodes::name_of(doc, profile)
+        ),
+    }
+}
+
+/// **The profile that draws `piece`, and the piece in words within it**
+/// ([`piece_said`], the profile left to the caller); `None` for a step
+/// that no profile holds.
+pub(crate) fn piece_in(
+    doc: &Doc<ProfileProgram>,
+    piece: &DrawnPiece,
+) -> Option<(RecipeNodeId, String)> {
+    let (id, loop_, step) = doc.ids().into_iter().find_map(|id| {
         let Some(Node::Profile(program)) = doc.node(id) else {
             return None;
         };
@@ -90,15 +106,9 @@ fn piece_said(doc: &Doc<ProfileProgram>, piece: &DrawnPiece, profile: RecipeNode
             let step = steps.iter().position(|step| *step == piece.step)?;
             Some((id, (program.ids.len() > 1).then_some(loop_), step))
         })
-    });
-    let Some((id, loop_, step)) = drawn else {
-        return format!(
-            "a step that {} no longer has",
-            crate::nodes::name_of(doc, profile)
-        );
-    };
+    })?;
     let loop_ = loop_.map_or_else(String::new, |loop_| format!("loop {loop_} "));
-    let step = format!("{loop_}step {step} of {}", crate::nodes::name_of(doc, id));
+    let step = format!("{loop_}step {step}");
     let piece_of = match piece.role {
         pncad::profile::PieceRole::Leg => step,
         role @ pncad::profile::PieceRole::Piece(_) => format!("{role} of {step}"),
@@ -107,11 +117,12 @@ fn piece_said(doc: &Doc<ProfileProgram>, piece: &DrawnPiece, profile: RecipeNode
     let values: Vec<String> = (piece.member.iter())
         .map(|(_, value)| value.to_string())
         .collect();
-    match values.as_slice() {
+    let said = match values.as_slice() {
         [] => piece_of,
         [value] => format!("member {value}'s {piece_of}"),
         values => format!("member ({})'s {piece_of}", values.join(", ")),
-    }
+    };
+    Some((id, said))
 }
 
 /// **Why a profile cannot turn about one of its lines.**
@@ -567,7 +578,7 @@ impl Say for AxisEvent {
                 " under the cursor — nothing picked"
             ),
             Self::Refused(said) => f.write_str(said),
-            Self::Waits(waits) => write!(f, "{} — nothing picked", waits.words()),
+            Self::Waits(waits) => say!(f, pncad::document::Said(waits, by), " — nothing picked"),
             Self::NotALine(profile) => say!(
                 f,
                 "it turns about a line of ",
