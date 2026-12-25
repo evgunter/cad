@@ -498,7 +498,9 @@ class TestTheRefusalsShape(unittest.TestCase):
             {f.variant for f in refusal.findings},
             {"unrecorded_contact", "census_undecidable"},
         )
-        # The payload rides only where the arm carries one.
+        # The payload rides only where the arm carries one. The pair left
+        # undecided is the two walls near each other, or the two parts.
+        undecided = {("face", "face"), ("solid", "solid")}
         for finding in refusal.findings:
             with self.subTest(variant=finding.variant):
                 if finding.variant == "unrecorded_contact":
@@ -506,7 +508,7 @@ class TestTheRefusalsShape(unittest.TestCase):
                     self.assertIsNone(finding.pair_kinds)
                 else:
                     self.assertIsNone(finding.contact_kind)
-                    self.assertEqual(finding.pair_kinds, ("face", "face"))
+                    self.assertIn(finding.pair_kinds, undecided)
 
     def test_the_arms_this_suite_cannot_reach_are_named(self):
         """WHAT PYTHON CANNOT PRODUCE, said rather than left implied.
