@@ -1045,7 +1045,8 @@ jobs:
       # list every binary, and a listing that blocks would read as the build.
       # Its memory is capped (scripts/capped-build.sh): bare, it lost the
       # runner on ten of the eleven nights to 2026-12-25 (the other left no
-      # log). Capped it took 43 minutes, and one runner takes up to 1.7 times another's time.
+      # log). Capped it took 43 minutes, and one runner takes up to 1.7 times
+      # as long as another.
       - name: build
         timeout-minutes: 80
         run: |
