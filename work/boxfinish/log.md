@@ -6760,3 +6760,11 @@ differ in whose finality speaks. That is the lane's next PR.
   point, either copy gives the same SIDE and the winding differs by a turn, so a row pins the side.
 - **Two requests of ATTEMPTS on PR 11002 stood unread for three hours**, since a comment on a PR wakes nobody here.
   From now each check-in reads the new comments on our open PRs by hand.
+
+### 2026-12-25 09:29Z — decisions that a lane had not read
+
+- **A message to a lane waits until its running turn ends, unless it is sent with `priority: next`.** PR 11024's lane
+  worked for three hours in one turn and reported ready without its review's fixes: six messages were waiting. The
+  same had cost PR 11007's lane two hours. From now, review decisions go with `priority: next`, and a report is
+  first compared with what was last asked. PR 11024 stays held: a crossing reads clear at `f64` from a radius of
+  about 1e5 m.
