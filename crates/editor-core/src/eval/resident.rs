@@ -60,6 +60,7 @@ enum Made<T: topo::AtRestPolicy + Decide> {
 }
 
 type Results<T> = Versions<Place, Keys, Made<T>>;
+type Claim<T> = kept::Claim<Place, Keys, Made<T>>;
 
 struct Store<T: topo::AtRestPolicy + Decide> {
     /// What its first run was of.
@@ -182,7 +183,7 @@ pub(crate) struct KeptRun<T: topo::AtRestPolicy + Decide> {
 /// **A step whose result is kept once it is made.** Dropped without one,
 /// another run may start it.
 pub(crate) struct Start<T: topo::AtRestPolicy + Decide> {
-    claim: kept::Claim<Place, Keys, Made<T>>,
+    claim: Claim<T>,
     terms: Terms,
 }
 
@@ -216,10 +217,10 @@ impl<T: topo::AtRestPolicy + Decide> KeptRun<T> {
         place: &Place,
         keys: Keys,
         serves: impl Fn(&Made<T>) -> bool,
-    ) -> Asked<Arc<Made<T>>, Option<kept::Claim<Place, Keys, Made<T>>>> {
+    ) -> Asked<Arc<Made<T>>, Option<Claim<T>>> {
         if looks {
             match self.run.look(place, &keys, serves, wake) {
-                Asked::Start(()) => return Asked::Start(None),
+                Asked::Start(()) => Asked::Start(None),
                 Asked::Held(made) => Asked::Held(made),
                 Asked::Wait(on) => Asked::Wait(on),
             }

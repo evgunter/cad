@@ -936,20 +936,22 @@ fn a_run_that_the_window_lets_go_of_never_lands() {
                 until(&mut session, Landing::Landed);
                 let new = Arc::clone(session.evaluation_arc().expect("landed"));
                 let_go.send(()).expect("the old run goes on beside it");
-                until(&mut session, Landing::Stale);
+                for _ in 0..50 {
+                    std::thread::sleep(std::time::Duration::from_millis(1));
+                    assert_eq!(session.pump(), [], "nothing of the old one");
+                }
                 let now = session.evaluation_arc().expect("landed");
                 assert!(Arc::ptr_eq(now, &new), "the new document's");
                 assert_eq!(session.outstanding(), Outstanding::Current);
             }
-            By::Quitting => {
-                let_go.send(()).expect("the run waits");
-                drop(session);
-                // The hook goes with the results, which each run holds.
-                assert_eq!(Arc::strong_count(&started), 1, "no run is left");
-                continue;
-            }
+            By::Quitting => let_go.send(()).expect("the run waits"),
         }
-        assert_eq!(started.load(Ordering::SeqCst), begun, "{by:?}");
+        drop(session);
+        // The hook goes with the results, which each run holds.
+        assert_eq!(Arc::strong_count(&started), 1, "{by:?}: no run is left");
+        if by != By::Quitting {
+            assert_eq!(started.load(Ordering::SeqCst), begun, "{by:?}");
+        }
     }
 }
 
