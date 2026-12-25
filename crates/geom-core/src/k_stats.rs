@@ -467,6 +467,8 @@ pub struct Spawner {
     attempts: usize,
     #[cfg(feature = "test-support")]
     watches: Watches,
+    #[cfg(any(test, feature = "test-support", feature = "read-pins-testing"))]
+    held_check: bool,
 }
 
 impl Spawner {
@@ -478,6 +480,8 @@ impl Spawner {
             attempts: ATTEMPTS.with(Cell::get),
             #[cfg(feature = "test-support")]
             watches: Watches::current(),
+            #[cfg(any(test, feature = "test-support", feature = "read-pins-testing"))]
+            held_check: held_check::running(),
         }
     }
 
@@ -487,6 +491,8 @@ impl Spawner {
     pub fn run<R>(&self, work: impl FnOnce() -> R) -> R {
         #[cfg(feature = "test-support")]
         let _carried = self.watches.carry();
+        #[cfg(any(test, feature = "test-support", feature = "read-pins-testing"))]
+        let _check = held_check::set(self.held_check);
         with_attempts(self.attempts, || with_role(self.role, work))
     }
 }
@@ -783,6 +789,39 @@ impl Watches {
             margin_watch::carried(self.margin.clone()),
             door_watch::carried(self.door.clone()),
         )
+    }
+}
+
+/// **Whether this thread is inside the check of a held value**
+/// ([`replay_or_derive`]), which a release build does not have. A counter
+/// of the kernel's work asks it, and counts nothing there: the check
+/// derives again what a release build only reads. [`Spawner`] carries it
+/// into a job run on another thread.
+#[cfg(any(test, feature = "test-support", feature = "read-pins-testing"))]
+pub mod held_check {
+    use std::cell::Cell;
+
+    thread_local! {
+        static RUNNING: Cell<bool> = const { Cell::new(false) };
+    }
+
+    /// Whether what runs now is run for the check alone.
+    #[must_use]
+    pub fn running() -> bool {
+        RUNNING.with(Cell::get)
+    }
+
+    /// Restores on drop, an unwind's too, what stood before [`set`].
+    pub(super) struct Restore(bool);
+
+    pub(super) fn set(running: bool) -> Restore {
+        Restore(RUNNING.with(|r| r.replace(running)))
+    }
+
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            RUNNING.with(|r| r.set(self.0));
+        }
     }
 }
 
@@ -4419,6 +4458,7 @@ pub fn replay_or_derive<R>(
     };
     #[cfg(any(test, feature = "read-pins-testing"))]
     {
+        let _check = held_check::set(true);
         let here = record
             .here()
             .unwrap_or_else(|| unreachable!("a record just replayed here is exact here"));
@@ -5883,6 +5923,36 @@ mod tests {
         assert_eq!(take_samples().len(), 2);
         let (_, silent) = run_replayable(derivation);
         assert!(matches!(replayed(&silent, derivation).0, Got::Held(7)));
+    }
+
+    /// **The derivation run for the check says so, on a job's thread too,
+    /// and no other does.** Red where the check does not set the mark,
+    /// where a job loses it, and where a check that panics leaves it set.
+    #[test]
+    fn the_check_of_a_held_value_is_told_apart() {
+        let there = || {
+            let spawner = Spawner::here();
+            std::thread::scope(|s| {
+                s.spawn(|| (spawner.run(held_check::running), held_check::running()))
+                    .join()
+                    .unwrap()
+            })
+        };
+        let seen = RefCell::new(Vec::new());
+        let derive = || {
+            seen.borrow_mut().push((held_check::running(), there()));
+            7
+        };
+        let (_, record) = run_replayable(derive);
+        assert!(matches!(replayed(&record, derive).0, Got::Held(7)));
+        derive();
+        let (kernels, checks) = ((false, (false, false)), (true, (true, false)));
+        assert_eq!(*seen.borrow(), [kernels, checks, kernels]);
+
+        let refused =
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| replayed(&record, || 8)));
+        assert!(refused.is_err(), "the premise");
+        assert!(!held_check::running());
     }
 
     /// **The door's check refuses a held value deriving does not give.**

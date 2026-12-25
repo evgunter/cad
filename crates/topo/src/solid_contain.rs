@@ -1952,6 +1952,9 @@ std::thread_local! {
 impl PointReads {
     /// Counts what `one` adds.
     fn note(one: impl FnOnce(&mut Self)) {
+        if geom_core::k_stats::held_check::running() {
+            return;
+        }
         let mut read = READ.get();
         one(&mut read);
         READ.set(read);

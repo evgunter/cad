@@ -837,6 +837,9 @@ pub mod counts {
     }
 
     pub(super) fn tally(kind: Certified, read: bool) {
+        if geom_core::k_stats::held_check::running() {
+            return;
+        }
         COUNTS.with(|c| {
             let mut all = c.get();
             let slot = &mut all[kind as usize];

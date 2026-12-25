@@ -346,7 +346,9 @@ static ROUNDS_RUN: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicU
 /// round counts as the whole-face [`Run`] does.
 pub(in crate::props) fn count_cell_rounds(cells: usize) {
     #[cfg(any(test, feature = "test-support"))]
-    ROUNDS_RUN.fetch_add(cells, core::sync::atomic::Ordering::Relaxed);
+    if !geom_core::k_stats::held_check::running() {
+        ROUNDS_RUN.fetch_add(cells, core::sync::atomic::Ordering::Relaxed);
+    }
     #[cfg(not(any(test, feature = "test-support")))]
     let _ = cells;
 }
@@ -480,8 +482,7 @@ impl<'c> Run<'c> {
         bounds: FaceCutBounds,
         removable: f64,
     ) -> LaneStop {
-        #[cfg(any(test, feature = "test-support"))]
-        ROUNDS_RUN.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+        count_cell_rounds(1);
         let cost = (self.cost)(round);
         self.work.spend(cost);
         WORK_SPENT.with(|spent| spent.set(spent.get().wrapping_add(cost)));

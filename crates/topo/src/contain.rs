@@ -1111,7 +1111,9 @@ pub(crate) mod witnesses {
 
     /// One more is asked.
     pub(crate) fn note() {
-        PLACED.set(PLACED.get() + 1);
+        if !geom_core::k_stats::held_check::running() {
+            PLACED.set(PLACED.get() + 1);
+        }
     }
 
     /// How many were asked while `work` ran, and its value.
