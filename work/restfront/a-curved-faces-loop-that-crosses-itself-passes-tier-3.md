@@ -28,3 +28,14 @@ it from a verb is known.
 loop crosses itself in the chart, which they build with their ring reader
 (`work/sectarms/`, PR 10291). What stays here is the arm for the other
 curved surfaces.
+
+- 2026-12-25 — **A verb reached it.** A triangular prism's whole top rim,
+  filleted past the triangle's incircle, built until `band/round-rim-corner`
+  closed that at the blend
+  (`a-triangles-whole-rim-filleted-past-its-incircle-builds-a-body-that-no-mesh-accepts`):
+  each of the three bands is a face on a cylinder whose trim ran backwards,
+  so its two seams crossed, and `validate_geometric` accepted the body where
+  the mesh refused it. The chamfer of the same rim, whose bands are planes,
+  was refused at the finish by this arm. The right triangle with legs of 1,
+  1.5 high, at a radius of 0.3 is the witness: take out
+  `closing::stay_open`'s call in `blend/surgery.rs` and it builds.

@@ -561,11 +561,15 @@ where the two walls lean alike off the shared face.
   trims' crossing leaves the vertex, and where the two trims come apart
   there is no corner of that size. The size at which they do is known, and
   the refusal, `BandsApart`, names it. For the segment of a disc it is half
-  the segment's height. *Not yet*: the size is this corner's own, and a face
-  with a third corner may close at a smaller one, past which the request
-  refuses in words that are the kernel's, or gives a body that no mesh
-  accepts
-  (`work/band/a-triangles-whole-rim-filleted-past-its-incircle-builds-a-body-that-no-mesh-accepts.md`).
+  the segment's height.
+- **The trims of the whole request have to go round what is left of a
+  face.** Past the size at which the face between the bands closes, each
+  corner and each band can still be read: a triangle's three bands meet in
+  pairs at any size. So the trims are read together, whatever the rims are:
+  each has to run the way that its edge does, and no two may cross but at
+  the corner they share. The refusal, `FaceCloses`, names the size at which
+  they stop doing so, which for a triangle is its incircle's radius, and
+  `BandsApart` names it too where it is the less.
 - **All three edges beside a round rim** take the fillet's patch, as
   between planes: the ball at rest stands one radius below the trims'
   crossing, touches the shared face there and both walls, and all three
@@ -619,6 +623,7 @@ site:
 | `CurvedEndFace` | the end face is not a plane. A fillet's section there has in general no stored carrier |
 | `ObliqueEndFace` | the end face of a band about a circular rim does not hold the rim's axis |
 | `BandsApart` | at a corner with a round rim, the two bands' trims no longer cross on the face they share |
+| `FaceCloses` | the trims on a face no longer go round what is left of it: an edge's runs backwards, or crosses another's |
 | `NearlyTangent` | at a corner with a round rim, the two edges cross by no more than the tolerance, so they are as good as tangent, at any size |
 | `SeamUnread` | at a corner with a round rim, two fillets cross too close to tangent for the seam to be certified at this tolerance: the edges are nearly tangent there, or the bands are about to come apart, or the tolerance is coarse |
 | `WallsLeanApart` | at a corner with a round rim, the two walls lean differently off that face |

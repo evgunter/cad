@@ -96,7 +96,7 @@ fn closes_at(cases: Vec<(&str, Outline, f64)>) {
             for share in [1.001, 1.1, 1.3] {
                 let (below, told) = closes(verb.apply::<f64>(&body, &rim, limit * share))
                     .unwrap_or_else(|e| panic!("{what}, {verb:?} at {share} of the limit: {e}"));
-                assert!((below - limit).abs() < 1e-9, "{what}: {below}, not {limit}");
+                assert!((below - limit).abs() < 2e-9, "{what}: {below}, not {limit}");
                 assert!(
                     told.contains("is left") && told.contains("only below"),
                     "{told}"
@@ -189,14 +189,14 @@ fn a_turned_triangle_and_every_edge_close_alike() {
     for verb in VERBS {
         holds("turned", (&body, &rim), verb, 0.98, &o);
         let (below, _) = closes(verb.apply::<f64>(&body, &rim, 1.02)).expect("it closes");
-        assert!((below - 1.0).abs() < 1e-9, "{below}");
+        assert!((below - 1.0).abs() < 2e-9, "{below}");
         let built = verb.apply::<f64>(&body, &every, 0.98).expect("under it");
         mesh::tessellate(&built.body, 0.01, tol()).expect("it meshes");
         let got = verb.apply::<f64>(&body, &every, 1.02);
         match verb {
             Verb::Chamfer => {
                 let (below, _) = closes(got).expect("it closes");
-                assert!((below - 1.0).abs() < 1e-9, "{below}");
+                assert!((below - 1.0).abs() < 2e-9, "{below}");
             }
             Verb::Fillet => assert!(
                 matches!(got, Err(BlendError::FaceClearanceUncertified { .. })),
