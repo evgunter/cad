@@ -437,3 +437,9 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 - **PR 10503** is read at f0d34d3800 and accepted but for one line: a fragment with one piece held and another unread stood, with nothing on the record to say so. Its lane mends that, and takes main once more when PR 10891 is in too, so that there is one merge.
 - **PR 10902 (SECT) left a slow row without an end**: `the_lanes_record_alike_at_the_nominal_interval::vessel`, 99 s on its parent, over an hour after it. Found by the pair walk's lane; the row in `work/green` is P1.
 - PR 10940 merged with its hosted run skipped whole, and brought a row that is red at ε 1e-6.
+
+2026-12-25, 08:08Z
+
+- **PR 10891's hosted run** at 3694204d35: its reds are main's, but for one row over the time bar, which went to the slow set. Main is merged with PR 10504 in (af00810691) and the run goes again.
+- PR 10504's merge stated `a_least_keeps_its_values_bits_at_a_dual` red at 1e-6 as main's by reading alone. PR 10891's job does not run that row, so it says nothing either way; the row is run now on main and on 3ce352c898's first parent.
+- PR 10525's plan for `Place::End` on PR 10504's rule is read and accepted.
