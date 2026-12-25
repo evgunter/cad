@@ -85,6 +85,7 @@ geom_core::decisions! {
 const GRID_DENSITY: f64 = 16.0;
 
 /// The most points the search reads.
+// work-bound: cap — the bound has refused already, and a miss that the coarser grid does not meet is told as unsettled
 const GRID_CAP: usize = 4096;
 
 /// **The residual of a harmonic image `(u, v)` on `surface` against

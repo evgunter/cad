@@ -24,6 +24,7 @@ geom_core::decisions! {
 
 /// Pieces per trim edge at round 0, doubling per round: the composite
 /// rule of the cylinder lane and of the spiric lane.
+// work-bound: unspendable — every piece is read, and where the rounds start from turns on how many
 pub(in crate::props) const EDGE_INIT_PIECES: usize = 16;
 
 /// **The work one of the kernel's own questions may spend** (`docs/DESIGN.md`
@@ -40,6 +41,7 @@ pub(in crate::props) const EDGE_INIT_PIECES: usize = 16;
 ///
 /// **Where it sits: calibrated, not derived** (PR body). It is a backstop
 /// against a question that would not end, not a bound on a body.
+// work-bound: cap — the narrowest round is handed back, and a question that it does not settle ends undecided or refused
 pub const KERNEL_QUESTION_WORK: usize = 64_000_000;
 
 /// **The floor's share**, `2⁻¹⁰`: a lane is at its floor once the part
@@ -827,6 +829,7 @@ pub(in crate::props) fn drive_rounds(
 }
 
 /// The mantissa bits a walk ranks a yield to ([`yield_rank`]).
+// work-bound: unspendable — no loop: the mantissa bits of a rank
 const YIELD_BITS: u32 = 3;
 
 /// **What refining a unit buys for its cost** (`[tolerance.measure]`:

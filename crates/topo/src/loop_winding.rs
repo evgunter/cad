@@ -131,7 +131,6 @@ use crate::null::EdgeExtent;
 pub(crate) mod turn;
 pub(crate) mod wall;
 
-pub(crate) use turn::CHOICES;
 use turn::{Carried, LoopTurnEdge, LoopTurnUnread, Region, Side};
 
 /// [`Body::planar_run_winding`]'s refusal: the run's walk from
@@ -170,9 +169,12 @@ pub enum Unwound {
     Undescribed,
 }
 
-/// The piece counts an enclosed bulge is taken at, coarse to fine: each
-/// refines the last where the winding it reads is undecided.
-const ENCLOSURE_PIECES: [usize; 4] = [16, 128, 1024, 8192];
+/// The piece counts an enclosed bulge is taken at, coarse to fine, a
+/// spline's in each of its spans: each refines the last where the winding
+/// it reads is undecided. What is asked is a sign, so the climb starts at
+/// the fewest pieces there are, and a count that encloses nothing is
+/// passed over for a finer one.
+const ENCLOSURE_PIECES: [usize; 6] = [1, 4, 16, 128, 1024, 8192];
 
 /// A curve as one traversal reads it: its carrier and the interval it
 /// spans, and whether the traversal runs with the carrier's parameter.
