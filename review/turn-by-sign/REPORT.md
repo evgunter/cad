@@ -3,8 +3,9 @@
 **Verdict: APPROVE-WITH-FIXES.** No claim about behaviour was falsified.
 The fixes are one row (`rows.patch`) and two sentences of the PR body.
 
-Read against its merge base `8a9c9927d`. **The hosted gate has not run on
-this head**: the PR is a draft, and its check runs are skipped or queued.
+Read against its merge base `8a9c9927d`. **The hosted gate has
+tested nothing on this head.** `gate ok` reads success, but the PR is a draft
+and every test and lint job under it was skipped.
 The green suites are the lane's own statement, and I did not run them again.
 
 ## The claims
