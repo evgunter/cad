@@ -88,10 +88,11 @@ read there would be on the answer's record without being part of its reason
 (E6), and could part a leaf from its witness. The row that holds it is
 `topo`'s `a_vertex_undecided_past_the_counts_turn_leaves_the_witness_record`.
 
-With the read door open the drives part at the pair walk until its row
-closes
-(`the-booleans-pair-walk-leaves-its-route-on-the-record-so-a-decided-leaf-parts`):
-wider leaves reach the subtract, and nothing splits a parted leaf.
+**Taken again on 2026-12-25, with PR 10503's pair walk merged in**: nothing
+parts, and the tilted cut certifies whole in every row. With the read door
+open, ± 0.1 takes 1 leaf and ± 0.2 takes 2, where main takes 2 and 5 (6 at
+ε = 1e-6). With the gap asked first on the same code the counts are main's.
+The counts with the door open given above are older than that merge.
 
 What is still read for the whole ray, past the count's turn as well:
 `a-face-or-edge-a-ray-meets-past-its-counts-turn-still-sets-the-ray-aside`.

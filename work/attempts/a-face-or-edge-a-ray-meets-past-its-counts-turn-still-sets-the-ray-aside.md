@@ -33,6 +33,14 @@ beside an answer:
   `a_corner_of_two_arcs_undecided_past_the_counts_turn_is_on_no_record`
   pins that reading on a leaf whose witness has none.
 
+The second can also part a box from a member, by reading: over a box an
+edge not shown inside its end waits, and is not asked its gap where the
+count turns first; a member shown inside is asked it, and a gap nothing
+places (a ray nearly along the edge) sets that member's ray aside. The box
+then answers beside a ray that refuses at a member. None was drawn:
+`topo`'s `a_side_read_over_a_box_is_every_members` counts such members, and
+aims few rays that near an edge's line.
+
 So a ray whose first crossing decides the side is lost to a face or an edge
 behind the body. No answer is wrong by it. A leaf can lose a ray that a
 narrower one keeps, and split for it.

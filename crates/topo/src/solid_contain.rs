@@ -3150,6 +3150,20 @@ pub(crate) type RayCrossings<T> = Crossings<Value<T>, RayHit<Value<T>>, Waiting<
 /// ([`Crossings::first_count_as`]). Nothing else of the ray rests on it:
 /// one that the count turns before is never asked, so an undecided
 /// reading of it is on no record.
+///
+/// **At an edge's end it waits at the near bound of where the ray passes**,
+/// where an edge met stands over its whole passage. That is the earliest it
+/// can lie, so a count that turns before it turns before the place at every
+/// member; and one reached early can only refuse, since a place that waits
+/// answers nothing.
+///
+/// **A member may be shown inside the end where its box is not**, and meet
+/// the edge there. Past the band of the edge's line, both read nothing.
+/// Within it, the box refuses where its count reaches the place, and where
+/// it does not, what the member meets lies past the turn too. One member can
+/// still refuse there: an edge met by a gap nothing placed sets the ray
+/// aside wherever along it it lies
+/// (`work/attempts/a-face-or-edge-a-ray-meets-past-its-counts-turn-still-sets-the-ray-aside.md`).
 #[derive(Debug)]
 pub(crate) struct Waiting<T> {
     /// The faces of the edge it belongs to.

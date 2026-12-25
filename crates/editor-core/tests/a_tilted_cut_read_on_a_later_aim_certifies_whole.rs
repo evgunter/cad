@@ -215,7 +215,7 @@ fn a_tilted_cut_at_narrow_widths_certifies_whole() {
 ///
 /// With the read door open (the shipped drive) the read door decides the
 /// first aim's ray where the interval reading left it undecided: the box
-/// certifies whole in 5 leaves (6 at ε 1e-6), every member across each
+/// certifies whole in 2 leaves, every member across each
 /// building the witness's part. How many of its side reads
 /// still answer on a later aim is not this row's claim: none at the
 /// default ε and 1e-6, one of 116 at 1e-12. Red with the read door shut
@@ -223,9 +223,7 @@ fn a_tilted_cut_at_narrow_widths_certifies_whole() {
 #[test]
 fn a_tilted_cut_read_on_a_later_aim_certifies_with_the_door_shut_or_open() {
     let half = 0.2;
-    let at_1e_6 = Tol::witness().eps().to_bits() == 1e-6f64.to_bits();
-    let (shut, open) = if at_1e_6 { (18, 6) } else { (18, 5) };
-    for (door, leaves) in [(false, shut), (true, open)] {
+    for (door, leaves) in [(false, 18), (true, 2)] {
         let (v, reads, later) = side_reads(|| driven(half, door));
         if !door {
             assert!(
