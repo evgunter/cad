@@ -2717,9 +2717,14 @@ fn turn_at<T: Decide + Bounds, B: Banded<T>>(
 }
 
 /// **Whether a definite turn between two links is one the plans build**:
-/// both between planes, or their one shared face a plane and each link
-/// between planes or about a circular rim, whose axis its arm has decided
-/// square to that plane.
+/// both between planes; or both rounding one way, their one shared face a
+/// plane, and each link between planes or about a circular rim, whose
+/// axis its arm has decided square to that plane ([`round_turn_at`]).
+///
+/// # Errors
+///
+/// [`BlendError::BodyNotIntact`] when the shared face's surface does not
+/// resolve.
 fn turns_built<T: Decide, B>(
     body: &Body<T>,
     a: &Link<T, B>,
@@ -2729,7 +2734,7 @@ fn turns_built<T: Decide, B>(
     if straight(a) && straight(b) {
         return Ok(true);
     }
-    if ![a, b].iter().all(|l| straight(l) || l.arm.is_coaxial()) {
+    if a.convexity != b.convexity || ![a, b].iter().all(|l| straight(l) || l.arm.is_coaxial()) {
         return Ok(false);
     }
     let Ok(shared) = shared_face(a.supports(), b.supports()) else {
@@ -2737,30 +2742,59 @@ fn turns_built<T: Decide, B>(
     };
     let surface = body
         .face_surface(shared)
-        .map_err(|miss| super::surgery::surface_missed(shared, "a turn's shared face", miss))?;
+        .map_err(|miss| surface_missed(shared, "a turn's shared face", miss))?;
     Ok(matches!(surface, Surface::Plane { .. }))
 }
 
-/// **A turn where a band goes about a circular rim** ([`super::seam`]).
+/// **A turn onto a band about a circular rim**, on a plane face both links
+/// share ([`turns_built`]): the two bands meet along their seam
+/// ([`super::seam`]), from their trims' crossing on that face to where the
+/// bands end, on the third edge.
+///
+/// - **The trims have to cross** (`BlendDecision::TurnTrims`), read on each
+///   length that says so ([`Seam::overlaps`]). Each is affine in the size,
+///   the trims standing off their rims in proportion to it, so where one
+///   does not pass, the size at which it would is known, and the refusal
+///   names it.
+/// - **The bands have to end at one point** (`BlendDecision::TurnWallsLean`),
+///   which walls at one angle to the shared face give: the same section
+///   under both rims. Then the point lies on both walls, so on the third
+///   edge, and the coincidence is recorded.
+///
+/// # Errors
+///
+/// [`BlendError::UnbuiltEnd`] ([`UnbuiltEnd::BandsApart`],
+/// [`UnbuiltEnd::WallsLeanApart`]); [`BlendError::Escalated`] in band;
+/// [`BlendError::BodyNotIntact`] when the vertex makes no trihedron of the
+/// links or a face does not read.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: decides only
+// through classify; a bracket read only to report a refusal or to pick
 fn round_turn_at<T: Decide + Bounds, B: Banded<T>>(
     body: &Body<T>,
     vertex: VertexKey,
     links: [&Link<T, B>; 2],
-    radius: T,
+    size: T,
     band: Band,
     kind: BlendKind,
 ) -> Result<Turn<T>, BlendError> {
     let site = BlendSite::Joint { vertex };
-    let trihedron = Trihedron::read(body, vertex, links)?.map_err(|_| {
+    let trihedron = Trihedron::read(body, vertex, links)?.map_err(|m| {
         disagrees(
             EntityId::Vertex(vertex),
-            "a round turn's vertex makes no trihedron",
+            match m {
+                Misread::NoShared => "a turn's two requested edges share no face",
+                Misread::BothShared => "a turn's two requested edges lie on one pair of faces",
+                Misread::Valence => VALENCE,
+                Misread::Astray => {
+                    "a turn's third edge does not bound its two requested edges' other faces"
+                }
+            },
         )
     })?;
     let p = point_at(body, vertex)?;
     let shared = trihedron.shared;
     let normal = outward(body, shared, p)
-        .map_err(|miss| super::surgery::surface_missed(shared, "a turn's shared face", miss))?;
+        .map_err(|miss| surface_missed(shared, "a turn's shared face", miss))?;
     // A convex band stands under the shared face, a concave one over it.
     let down = match links[0].convexity {
         Convexity::Convex => -normal,
@@ -2770,41 +2804,56 @@ fn round_turn_at<T: Decide + Bounds, B: Banded<T>>(
         let (Some(on), Some(off)) = (l.trim_record(shared), l.trim_record(l.across(shared))) else {
             return Err(disagrees(
                 EntityId::Edge(l.edge()),
-                "a turning band's trims",
+                "a turning band's trims do not stand on its two supports",
             ));
         };
-        SeamRim::of(&on.curve, &off.curve, down).ok_or_else(|| {
-            unbuilt_geometry(
+        let (rim, end) = SeamRim::of(&on.curve, &off.curve, down).ok_or_else(|| {
+            invariant_broken(
                 EntityId::Edge(l.edge()),
-                "a turning band's trims are of two kinds",
+                "a turning band's two trims are a line and a circle",
             )
-        })
+        })?;
+        Ok((rim, end, on.setback))
     };
-    let ((r1, e1), (r2, e2)) = (read(links[0])?, read(links[1])?);
+    let ((r1, e1, setback), (r2, e2, _)) = (read(links[0])?, read(links[1])?);
     let profile = match kind {
-        BlendKind::Fillet => SeamProfile::Ball(radius),
+        BlendKind::Fillet => SeamProfile::Ball(size),
         BlendKind::Chamfer => SeamProfile::Straight,
     };
     let seam = Seam::new([r1, r2], [e1, e2], profile, down, p);
-    for reach in seam.overlaps(T::zero()) {
-        match classify(site, BlendDecision::TurnFeetGap, Margin::of(reach), band)? {
-            Sign::Positive => {}
-            Sign::Zero | Sign::Negative => {
-                return Err(unbuilt_geometry(
-                    EntityId::Vertex(vertex),
-                    "PROTO: come apart",
-                ));
-            }
+    let (trims, rims) = (seam.overlaps(T::zero()), seam.overlaps(setback));
+    // Where a length that shrinks with the size reaches zero, its last
+    // places raised past the quotient's rounding, so a round number is told
+    // as itself.
+    let closes = |trim: T, rim: T| {
+        certified_lo(size * rim / (rim - trim)) * (1.0 + 8.0 * f64::EPSILON)
+    };
+    for (&trim, _) in trims.iter().zip(&rims) {
+        let decision = BlendDecision::TurnTrims;
+        let decided = classify_reported(site, decision, Margin::of(trim), band)?;
+        if decided.sign != Sign::Positive {
+            let below = trims
+                .iter()
+                .zip(&rims)
+                .filter(|(t, r)| certified_lo(**r - **t) > 0.0)
+                .map(|(&t, &r)| closes(t, r))
+                .fold(f64::INFINITY, f64::min);
+            return Err(unbuilt_end(UnbuiltEnd::BandsApart {
+                vertex,
+                below,
+                margin: ClassifiedMargin::of(decision.predicate(), decided, band),
+            }));
         }
     }
     let ends = [seam.end(e1), seam.end(e2)];
-    let gap = ends[0].distance(ends[1]);
-    let run_out = turn_verdict(vertex, trihedron.edges, gap, [gap; 2], band, |_| {
-        Err(unbuilt_geometry(
-            EntityId::Vertex(vertex),
-            "PROTO: walls lean differently",
-        ))
-    })?;
+    let decision = BlendDecision::TurnWallsLean;
+    let decided = classify_reported(site, decision, Margin::of(ends[0].distance(ends[1])), band)?;
+    if decided.sign != Sign::Zero {
+        return Err(unbuilt_end(UnbuiltEnd::WallsLeanApart {
+            vertex,
+            margin: ClassifiedMargin::of(decision.predicate(), decided, band),
+        }));
+    }
     Ok(Turn {
         vertex,
         meet: TurnMeet {
@@ -2814,7 +2863,14 @@ fn round_turn_at<T: Decide + Bounds, B: Banded<T>>(
             seam: Some(seam),
         },
         foot: ends[0].mid(ends[1]),
-        run_out,
+        run_out: TurnRunOut::Mitre(row(
+            trihedron
+                .edges
+                .map(|e| topo::RowCell::edge(topo::Operand::A, e)),
+            topo::Relation::CommonFoot,
+            topo::DecisionSite::BatteryTurn,
+            decided.margin,
+        )),
     })
 }
 

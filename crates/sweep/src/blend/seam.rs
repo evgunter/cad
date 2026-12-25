@@ -433,9 +433,6 @@ impl<T: Decide + Bounds> Seam<T> {
                     <= SEAM_SHARE * eps
             });
             if close {
-                if std::env::var("HD").is_ok() {
-                    eprintln!("fit {count} {crowded}");
-                }
                 let grades: Vec<f64> = (1..64).map(|k| 0.75_f64.powi(k)).rev().collect();
                 return Some(Curve3::Nurbs(std::sync::Arc::new(
                     fit.refine_knots(&grades).ok()?,

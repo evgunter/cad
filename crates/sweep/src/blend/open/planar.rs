@@ -929,6 +929,12 @@ pub(in crate::blend) struct PlannedOverrun<'a, T: Real> {
 const MITRE_NOT_AN_ELLIPSE: &str = "a turn's two cylinder bands do not meet in an ellipse the \
      equal-cylinder section admits";
 
+/// The refusal for a turn onto a round band whose seam no carrier follows
+/// within the band ([`super::super::seam::Seam::carrier`]): a limit of the
+/// kernel, met where the bands are about to come apart.
+const SEAM_UNFITTED: &str = "the curve where a round edge's band meets the next one bends too \
+     sharply to be followed at this tolerance, the two bands being about to come apart";
+
 /// **Plan a turn**: the mitre between the bands, from the trimlines'
 /// crossing on the shared face down to the foot on the third edge,
 /// both read by the battery ([`Turn`]).
@@ -984,7 +990,7 @@ pub(in crate::blend) fn turn_plan<'a, T: Decide + Bounds>(
     let mitre = match (turn.meet.seam, kind) {
         (Some(seam), _) => ContactCarrier::Seam(
             seam.carrier(band.zero())
-                .ok_or_else(|| unbuilt_geometry(EntityId::Vertex(vertex), "PROTO: no fit"))?,
+                .ok_or_else(|| unbuilt_geometry(EntityId::Vertex(vertex), SEAM_UNFITTED))?,
         ),
         (None, BlendKind::Chamfer) => ContactCarrier::Chord,
         (None, BlendKind::Fillet) => {
