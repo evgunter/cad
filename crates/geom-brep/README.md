@@ -961,8 +961,16 @@ numbers are cited from code.
    that is not built refuses by its own arm, so building one retires one
    refusal and never all of them.
 2. **Sectors** at a vertex are classified to second order (C7).
-3. **Splitting an edge** divides its carrier: a NURBS by inserting a
-   knot, a conic by its interval (`EdgeCurveSpec::split_specs`).
+3. **Splitting an edge** divides its interval and keeps its carrier
+   (`EdgeCurve::split_specs`): both pieces hold the one statement of the
+   curve (`StatedCurve`). So do two chords of one section, whichever way
+   each runs. The join of two edges asks whether they hold one statement,
+   and measures nothing where they do, so a box joins them where its
+   witness does (`src/stated_curve.rs` says which doors keep the
+   statement). *Not yet*: some doors state one curve once for each edge
+   on it, and there only equal numbers, which a box cannot compare, tell
+   that the two are one
+   (`work/boxfinish/a-door-that-states-one-curve-twice-leaves-a-box-walking-a-join-its-witness-carries.md`).
 4. **Contact** between bodies is in `crates/topo/README.md`.
 5. **Merging faces** joins runs on one surface by the same ladder, on a
    margined verdict. A curved run that closes its chart's

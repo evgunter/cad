@@ -1066,15 +1066,17 @@ impl<'b, T: Decide> Piece<'b, T> {
     }
 
     /// `other`'s far parameter where it is this carrier's own run on
-    /// through `w` ([`carried_far`]).
+    /// through `w`: by the one statement the two are pieces of
+    /// ([`carried_far`]), or, stated apart, by equal numbers
+    /// ([`carried_by_bits`]).
     fn carried(&self, other: &Piece<'_, T>) -> Option<T> {
-        carried_far(
-            self.carrier(),
-            self.at_w,
-            self.starts_at_w,
-            other.carrier(),
-            (other.at_w, other.at_far),
-        )
+        let (kept, gone) = (self.carrier(), other.carrier());
+        let at = (other.at_w, other.at_far);
+        if kept.states_as(gone) {
+            carried_far(kept, self.at_w, self.starts_at_w, gone, at)
+        } else {
+            carried_by_bits(kept, self.at_w, self.starts_at_w, gone, at)
+        }
     }
 
     /// `other` walked onto this carrier from `w` ([`walk`]).
@@ -1216,8 +1218,8 @@ fn past<T: Decide>(
 /// where they are.
 #[derive(Clone, Copy, Debug)]
 enum OneCarrier<T> {
-    /// One stated carrier: each edge continues the other's verbatim
-    /// ([`carried_far`]), so nothing is measured.
+    /// One stated carrier: each edge runs the other's on
+    /// ([`Piece::carried`]), so nothing is measured.
     Same(T),
     /// Every station of each edge read on the other's carrier, past the
     /// vertex; the Zero is the most any station misses by.
@@ -1783,6 +1785,44 @@ fn carried_far<T: Decide>(
     matches!(pick, geom_core::k_stats::Pick::Positive).then_some(far)
 }
 
+/// **`gone`'s far parameter, carried by equal numbers**: where `gone`, stated
+/// apart from `kept`, is `kept`'s carrier by content
+/// ([`geom::Curve3::same_content`]), or that carrier run back, and stands at
+/// `kept`'s parameter `tw` at the vertex. `None` otherwise, or where its far
+/// end does not lie past `tw` away from `kept`. At a scalar whose values are
+/// not plain constants (an interval wider than a point, a derivative, a
+/// symbol) nothing carries, so a box walks here where its witness does not.
+///
+/// *Not yet* deleted: some doors still state one curve once for each edge
+/// on it, and a sliver's cut refuses at `f64` where the join then walks one
+/// onto the other
+/// (`work/boxfinish/a-door-that-states-one-curve-twice-leaves-a-box-walking-a-join-its-witness-carries.md`).
+fn carried_by_bits<T: Decide>(
+    carrier: &geom::Curve3<T>,
+    tw: T,
+    backward: bool,
+    gone: &geom::Curve3<T>,
+    (gw, gx): (T, T),
+) -> Option<T> {
+    let at_tw = |gw: T| {
+        matches!(
+            (gw.plain_constant(), tw.plain_constant()),
+            (Some(x), Some(y)) if x == y
+        )
+    };
+    let run_back = || carrier.same_content(&gone.reversed());
+    let gx = if at_tw(gw) && carrier.same_content(gone) {
+        gx
+    } else if at_tw(-gw) && run_back() {
+        -gx
+    } else {
+        return None;
+    };
+    let past = if backward { tw - gx } else { gx - tw };
+    let pick = geom_core::k_stats::choose(EdgeJoinRead::CarriedFar, Margin::of(past), "F39");
+    matches!(pick, geom_core::k_stats::Pick::Positive).then_some(gx)
+}
+
 /// **The far parameter of a join that is not closed, short of a whole
 /// turn**: `read`, with how far along another candidate for it could lie,
 /// run on from the kept edge's interval `(t0, t1)`, past `t0` where
@@ -1832,7 +1872,7 @@ fn short_of_a_turn<T: Decide>(
 /// new interval. The far end's parameter is a whole period on where the
 /// join closes on a periodic carrier; otherwise the one the join's
 /// carrier reading walked to ([`one_carrier`]), or `gone`'s own where
-/// `gone` lies on `kept`'s very carrier ([`carried_far`]), or, where the
+/// `gone` lies on `kept`'s very carrier ([`Piece::carried`]), or, where the
 /// join does not close, the last station of `gone` walked onto the carrier
 /// ([`Piece::walk`]) and read on it ([`Station::on`]).
 fn joined_spec<T: geom_brep::ScalarLanes>(

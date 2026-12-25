@@ -71,3 +71,11 @@ table judged by hand and not at the commonest one, which is wrong with the slant
 30ε off the corner: main is wrong there in 80 of 120 orders at each of ±30ε, and
 in 60 of the 80 that build at 0. Do not pin the leaning variants to the table read
 off the regions, since the tilt makes that one wrong in places.
+
+**What an edge already holds** (BOXFINISH): its carrier is a
+`geom_brep::StatedCurve`, which knows whether two edges are pieces of one stated
+curve. That is no answer to the question here. A section edge laid along a rim
+that copies the rim's edge does share its statement (`chord_join`'s
+`along_edge_spec`), but one read off the two surfaces does not, a line's chord
+states a line of its own, and nothing in it names the rim's edge. So the row
+above is still to be built, beside it.

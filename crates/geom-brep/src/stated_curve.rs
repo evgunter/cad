@@ -221,3 +221,81 @@ impl<T: Real, U: Real, X: Copy> Restated<T, U, X> {
         Ok((StatedCurve::read(image.clone(), carrier.reading), *beside))
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod tests {
+    use geom::{Curve3, Ellipse, Frame};
+    use geom_core::{Point3, Size, Vec3};
+
+    use super::{Restated, StatedCurve};
+
+    fn ellipse() -> StatedCurve<f64> {
+        let at = Point3::new(0.25, -0.5, 1.0);
+        let frame = Frame::new(at, Vec3::unit_z(), Vec3::unit_x());
+        let (u, v) = (Size::fixture(2.0), Size::fixture(1.0));
+        StatedCurve::new(Curve3::Ellipse(Ellipse::new(frame, u, v)))
+    }
+
+    /// Every way to read one statement: as stated, run back, from the far
+    /// end of its seam, and both, reached in either order.
+    fn readings(c: &StatedCurve<f64>) -> [StatedCurve<f64>; 5] {
+        let half = c.half_turned().unwrap();
+        [
+            c.clone(),
+            c.reversed(),
+            half.clone(),
+            half.reversed(),
+            c.reversed().half_turned().unwrap(),
+        ]
+    }
+
+    /// **A parameter named across two readings names one point**, and two
+    /// readings that agree hand it over to the bit. Red where a reading's
+    /// curve and its naming disagree on which comes first, the half turn or
+    /// the run back.
+    #[test]
+    fn every_reading_of_one_statement_names_its_points_alike() {
+        let c = ellipse();
+        for (i, a) in readings(&c).iter().enumerate() {
+            for (j, b) in readings(&c).iter().enumerate() {
+                let t = 0.4;
+                let named = a.param_of(b, t).unwrap();
+                let gap = a.eval(named).distance(b.eval(t));
+                assert!(gap < 1e-14, "reading {j} at {t} on reading {i}: {gap:e}");
+            }
+            assert_eq!(a.param_of(a, 0.4), Some(0.4), "reading {i} of itself");
+        }
+    }
+
+    /// **Equal numbers stated apart are two statements.**
+    #[test]
+    fn a_curve_stated_again_is_another_statement() {
+        let c = ellipse();
+        let again = StatedCurve::new(c.curve().clone());
+        assert!(c.same_content(&again), "the same numbers");
+        assert!(!c.states_as(&again) && c.param_of(&again, 0.4).is_none());
+    }
+
+    /// **Two readings of one curve map to two readings of its image**, and
+    /// the map is asked once for the two. Red where each is mapped alone.
+    #[test]
+    fn a_bodys_map_keeps_the_pieces_of_one_curve_together() {
+        let c = ellipse();
+        let mut asked = 0;
+        let mut images = Restated::default();
+        let mut image = |of: &StatedCurve<f64>| {
+            let moved = images.image(of, |curve| {
+                asked += 1;
+                let by = Vec3::new(1.0, 2.0, 3.0);
+                Ok::<_, core::convert::Infallible>((curve.translated(by).unwrap(), ()))
+            });
+            moved.unwrap().0
+        };
+        let (forward, back) = (image(&c), image(&c.reversed()));
+        assert!(forward.states_as(&back));
+        assert!(back.same_content(&forward.reversed()));
+        assert!(!image(&ellipse()).states_as(&forward), "another curve");
+        assert_eq!(asked, 2, "one image for each statement");
+    }
+}

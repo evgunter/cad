@@ -1949,12 +1949,15 @@ Flagged, NOT fixed here (dispositions):
 
 - **F39** (added by ONECOPY's main-reds unit) `edge_join_carried_far`
   — `topo/src/boolean/edge_join.rs` `carried_far`: whether the piece
-  `gone`, lying on `kept`'s very carrier (`Curve3::same_content`) and
-  standing at `kept`'s parameter `tw` at the vertex, ends past `tw`
-  away from `kept` (`gx − tw`, or `tw − gx` backward). Positive takes
+  `gone`, a piece of the curve that `kept` states
+  (`geom_brep::StatedCurve`), ends past `kept`'s parameter `tw` at the
+  vertex, away from `kept` (`gx − tw`, or `tw − gx` backward, `gx` named
+  as `kept` reads the curve). Positive takes
   `gx` as the joined edge's far parameter; otherwise the far end is read
-  off the carrier (`read_far`: the parameter of `gone`'s middle near
-  `tw`, then of the far point near that). What keeps it off the logged
+  off the carrier (`walk`: the foot of each of `gone`'s stations in turn,
+  the far point's last). `carried_by_bits` asks the same under this row of
+  a piece stated apart whose numbers are equal (`Curve3::same_content`),
+  which only a scalar of plain constants can tell. What keeps it off the logged
   doors is that **both outcomes name one parameter**: on the carrier
   `gone` lies on, the reading off the carrier returns `gx` up to
   rounding, wherever it reads one (a NURBS carrier it does not read,
@@ -1963,7 +1966,7 @@ Flagged, NOT fixed here (dispositions):
   on a line, circle, ellipse and spiric, forward and backward, at three
   pieces each. F31's shape: a renaming between spellings of one value.
   On a NURBS carrier the tie or negative arm of an open join takes
-  `read_far`, which is `None` there, so the join ends in
+  the walk, which is `None` there, so the join ends in
   `JoinCarrierUnsupported` (a closed join on NURBS ends there by its own
   arm); that arm is unreachable short of a zero-length `gone` piece.
 

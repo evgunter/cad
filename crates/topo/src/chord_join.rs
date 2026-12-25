@@ -2219,8 +2219,9 @@ fn oriented_arc<T: Decide>(
     // The arc ends at the conic's own reading of its end
     // ([`geom_core::period::Period::run_end`]), not at its start and a
     // rounded span: two arcs of one section that meet at a site then name it
-    // by one parameter whichever way they run, which is how the edge join
-    // knows them for one curve (`boolean::edge_join`'s `carried_far`).
+    // by one parameter whichever way they run, so the edge that the join
+    // makes of them ends where the farther one did, to the bit
+    // (`boolean::edge_join`'s `carried_far`).
     if ccw {
         let t2 = match to {
             ArcEnd::At(th2) => turn.run_end(th1, th2),
