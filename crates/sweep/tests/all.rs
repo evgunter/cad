@@ -116,6 +116,8 @@ mod a_cone_on_a_torus_meridian_in_every_order;
 mod a_cone_with_a_ball_or_a_cone_in_every_order;
 #[path = "a_conical_ended_football_revolves.rs"]
 mod a_conical_ended_football_revolves;
+#[path = "a_contact_is_placed_by_every_point_it_holds.rs"]
+mod a_contact_is_placed_by_every_point_it_holds;
 #[path = "a_continuation_spends_its_budget_past_the_gates_rounds.rs"]
 mod a_continuation_spends_its_budget_past_the_gates_rounds;
 #[path = "a_corner_between_ellipse_arcs_is_held.rs"]
@@ -260,6 +262,8 @@ mod a_plane_through_a_cones_apex;
 mod a_plane_through_a_pole_cuts_a_cap;
 #[path = "a_point_past_a_spline_solids_reach.rs"]
 mod a_point_past_a_spline_solids_reach;
+#[path = "a_points_side_reads_what_is_near.rs"]
+mod a_points_side_reads_what_is_near;
 #[path = "a_pole_and_an_apex_join_nothing.rs"]
 mod a_pole_and_an_apex_join_nothing;
 #[path = "a_profile_of_lines_extrudes_along_any_lean.rs"]

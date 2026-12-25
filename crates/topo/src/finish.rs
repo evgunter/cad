@@ -413,6 +413,73 @@ impl<T: AtRestPolicy> CompletedAssembled<T> {
     }
 }
 
+/// **An [`Assembled`] still being grafted**: the door a `⊔` of many
+/// arrivals grafts them through. It shows its body to nobody, so tier 1
+/// is swept once, over the whole graft, as [`Self::close`] hands it over
+/// (`[topology.operators]`), and not once an arrival: a sweep reads the
+/// whole body, so a sweep at each arrival costs the square of them.
+#[derive(Debug)]
+#[must_use = "a graft dropped unclosed is swept by nothing: close it"]
+pub struct Assembling<T: AtRestPolicy> {
+    /// Its body is in a surgery scope from [`Self::new`] to
+    /// [`Self::close`]. A graft that refuses leaves the scope open on a
+    /// body nobody reads again: this is the one hold on it.
+    into: Assembled<T>,
+}
+
+impl<T: AtRestPolicy> Assembling<T> {
+    /// No arrival yet.
+    #[allow(clippy::new_without_default)] // one spelling: `new`
+    pub fn new() -> Self {
+        let mut into = Assembled::new();
+        into.body.enter_surgery();
+        Self { into }
+    }
+}
+
+impl<T: geom_core::Decide + AtRestPolicy> Assembling<T> {
+    /// [`Assembled::graft_finished`].
+    ///
+    /// # Errors
+    ///
+    /// [`AssembleError`].
+    // pcurve-posture: Transfers — sugar over [`Assembled::graft_finished`] on the graft it holds
+    // tier1: survives — sugar over an operator in the scope this type holds open, which its close
+    // sweeps
+    pub fn graft_finished(
+        &mut self,
+        arrival: &T::Finished,
+        motion: Option<geom_core::RigidMotion<T>>,
+        tol: Tol,
+    ) -> Result<crate::GraftKeys, AssembleError> {
+        self.into.graft_finished(arrival, motion, tol)
+    }
+
+    /// [`Assembled::graft_leaf`].
+    ///
+    /// # Errors
+    ///
+    /// [`AssembleError`].
+    // pcurve-posture: Transfers — sugar over [`Assembled::graft_leaf`] on the graft it holds
+    // tier1: survives — sugar over an operator in the scope this type holds open, which its close
+    // sweeps
+    pub fn graft_leaf(
+        &mut self,
+        arrival: &T::Leaf,
+        motion: Option<geom_core::RigidMotion<T>>,
+        tol: Tol,
+    ) -> Result<crate::GraftKeys, AssembleError> {
+        self.into.graft_leaf(arrival, motion, tol)
+    }
+
+    /// Every arrival grafted: the graft, tier 1 swept over it.
+    #[must_use]
+    pub fn close(mut self) -> Assembled<T> {
+        self.into.body.leave_surgery_and_sweep();
+        self.into
+    }
+}
+
 /// **Why an arrival did not join an [`Assembled`]**.
 #[derive(Debug)]
 pub enum AssembleError {
@@ -497,6 +564,15 @@ impl<T: geom_core::Decide + AtRestPolicy> Assembled<T> {
         mut self,
         tol: Tol,
     ) -> Result<(CompletedAssembled<T>, Vec<ValidationError>), NotFinished> {
+        // The phase boundary, asserted: the graft's scope is opened and
+        // closed by the guardless pair in [`Assembling`], which the
+        // compiler does not check.
+        debug_assert_eq!(
+            self.body.open_surgery_scopes(),
+            0,
+            "a graft arrived at its gate with a surgery scope still open, so every operator run \
+             on it from here on skips the tier-1 postcondition"
+        );
         let refused = complete_in_place(&mut self.body, tol)?;
         Ok((CompletedAssembled { assembled: self }, refused))
     }
@@ -776,6 +852,12 @@ pub trait FinishedBody:
     #[doc(hidden)]
     fn kept_verdict(&self, kernel: KernelOnly) -> Option<KeptVerdict<Self::Scalar>>;
 
+    /// **Its face boxes**, for a search to start at
+    /// ([`crate::face_boxes::HeldBoxes`]). **The kernel's alone**
+    /// ([`KernelOnly`]).
+    #[doc(hidden)]
+    fn held_boxes(&self, kernel: KernelOnly) -> &crate::face_boxes::HeldBoxes<Self::Scalar>;
+
     /// **This finished body under an isometry**, finished: its data
     /// mapped, every verdict and certificate carried, and every family
     /// whose fact is not one of the shape up to isometry asked again
@@ -931,6 +1013,10 @@ impl<T: AtRestPolicy<Finished = Self>> FinishedBody for AtRestBody<T> {
 
     fn kept_verdict(&self, _: KernelOnly) -> Option<KeptVerdict<T>> {
         Some(AtRestBody::kept_verdict(self))
+    }
+
+    fn held_boxes(&self, _: KernelOnly) -> &crate::face_boxes::HeldBoxes<T> {
+        AtRestBody::held_boxes(self)
     }
 
     fn moved_by(&self, iso: &crate::Isometry<T>, tol: Tol) -> Result<Self, MoveError> {

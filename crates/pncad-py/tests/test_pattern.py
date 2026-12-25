@@ -290,6 +290,71 @@ class TestAMemberReadReadsAFamily(unittest.TestCase):
                 self.assertEqual(caught.exception.variant, tag)
 
 
+class TestAListLeavesOutMembers(unittest.TestCase):
+    """`xs.less(k)`: a family as one entry of a list, less the members
+    at its keys."""
+
+    def test_the_members_that_stay_are_read_beside_other_bodies(self):
+        """Alone or in a list, over a node or its variable; a count that
+        goes up brings its new members, and `xs.less()` is every one."""
+        doc = Doc()
+        doc.apply(DocEdit.declare_var(VarName("n"), FreeVar.count(COUNT)))
+        one = box(doc)
+        family = row_of(doc, one, count=doc.parse_formula("n"))
+        volume = mass_of(evaluate(doc), one).volume
+        lists = {
+            "alone": (family.less(1), COUNT - 1),
+            "every one": ([family.less()], COUNT),
+            "beside a member": ([doc.output(family, 0).less(1, 0), family[0]], COUNT - 1),
+        }
+        nodes = {
+            what: (doc.insert(Node.union(members)), held)
+            for what, (members, held) in lists.items()
+        }
+        for more in (0, 2):
+            doc.apply(DocEdit.define_var(VarName("n"), FreeVar.count(COUNT + more)))
+            ev = evaluate(doc)
+            for what, (node, held) in nodes.items():
+                with self.subTest(list=what, count=COUNT + more):
+                    self.assertAlmostEqual(mass_of(ev, node).volume, (held + more) * volume)
+
+    def test_a_family_named_beside_a_body_is_refused_in_words(self):
+        """The refusal says to list the members, and prints no spelling
+        that Python lacks (a splice's `…`)."""
+        doc = Doc()
+        one = box(doc)
+        family = row_of(doc, one)
+        with self.assertRaises(EditError) as caught:
+            doc.insert(Node.union([family, one]))
+        self.assertEqual(caught.exception.variant, "slot_var_kind")
+        said = str(caught.exception)
+        self.assertIn("list the members of", said)
+        self.assertNotIn("…", said)
+
+    def test_a_key_is_one_member_once(self):
+        """A key past the family refuses at evaluation, as a left-out key; a
+        key written twice, or of another rank, at the door, and
+        `set_members` keeps the same rules."""
+        doc = Doc()
+        family = row_of(doc, box(doc))
+        past = doc.insert(Node.assemble([family.less(COUNT)]))
+        self.assertEqual(refusal(self, doc, past), "member_left_out")
+        for entry, tag in (
+            (family.less(1, 1), "left_out_twice"),
+            (family.less((0, 1)), "left_out_rank"),
+        ):
+            for write in (
+                lambda entry=entry: doc.insert(Node.assemble([entry])),
+                lambda entry=entry: doc.apply(DocEdit.set_members(past, entry)),
+            ):
+                with self.subTest(refused=tag), self.assertRaises(EditError) as caught:
+                    write()
+                self.assertEqual(caught.exception.variant, "indexed_read")
+                self.assertEqual(caught.exception.inner_variant, tag)
+        doc.apply(DocEdit.set_members(past, family.less(0)))
+        self.assertTrue(evaluate(doc).succeeded(past))
+
+
 class TestTheRefusalsAreTyped(unittest.TestCase):
     """The family's own refusals, by their tags."""
 

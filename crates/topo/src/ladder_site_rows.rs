@@ -11,10 +11,11 @@ use core::cell::Cell;
 use crate::Body;
 use crate::props::AtRestPolicy;
 use crate::rows::TestRead;
+use crate::stands::Strict;
 use crate::test_support_fixtures::{self as fixtures, CylFrame, Stored};
 use geom_core::test_support::RawEnds as _;
 use geom_core::test_support::members::{self, Draw, Off, Tally, off, trial};
-use geom_core::{Band, Decide, Point2, Point3, Tol, Vec3};
+use geom_core::{Band, Decide, Point2, Point3, Sign, Tol, Vec3};
 
 fn band() -> Band {
     members::band(Tol::witness())
@@ -139,9 +140,10 @@ fn a_solids_boundary_pass_records_what_every_member_records() {
         let [x, y, z] = q.map(|c| off(p, c));
         let sel = crate::SolidFaces::of_body(body).unwrap();
         let q = Point3::new(x, y, z);
-        crate::solid_contain::before_rays(&sel, q, band(), Tol::witness())
+        let mut query = crate::solid_contain::QueryFaces::of(&sel, band());
+        crate::solid_contain::before_rays(&mut query, q, Tol::witness())
             .ok()
-            .map(|(at, _)| format!("{at:?}"))
+            .map(|at| at.map_or("Off".to_owned(), |at| format!("{at:?}")))
     }
     let unit = (0.0, 1.0);
     let brick = (
@@ -161,34 +163,36 @@ fn a_solids_boundary_pass_records_what_every_member_records() {
         read,
     );
     eprintln!("solid: {said:?} {tally:?}");
-    tally.holds("point_in_solid_faces", 500);
+    tally.holds("before_rays", 500);
 }
 
-/// **What building a face's geometry decided is on the record where the rays
-/// go on from it, and nowhere else**: a spline face decides whether its
-/// chart closes. A point off the solid leaves that after the pre-pass's
-/// answer, and one that an earlier or a later face holds does not.
+/// **What building a face's geometry decided is on no point's record**: a
+/// spline face decides whether its chart closes, and which faces a query
+/// builds is its route. The side is the whole record, whether the selection
+/// reads every face or those near the point.
 #[test]
-fn a_spline_faces_chart_is_on_the_record_where_the_rays_read_it() {
+fn a_spline_faces_chart_is_off_the_record_of_a_points_side() {
+    use crate::solid_contain::{SolidContainment, point_in_solid_faces};
     let (body, _) = fixtures::domed_cube();
-    let closures = |q: Point3<f64>| {
-        let bracket = geom_core::k_stats::Bracket::open();
-        let at = crate::point_in_solid(&body, q, band(), Tol::witness()).unwrap();
-        let said = bracket.finish().verdicts;
-        let of = |v: &geom_core::k_stats::Verdict| {
-            geom_core::decision::Decision::of(v.predicate)
-                .is_some_and(|_: geom_brep::ChartClosure| true)
-        };
-        (at, said.iter().filter(|v| of(v)).count())
-    };
-    let faces: Vec<_> = body
-        .vertices()
-        .map(|(_, v)| *body.get_point(v.point).unwrap())
-        .collect();
-    let corner = faces[0];
-    let far = corner + Vec3::new(30.0, 40.0, 50.0);
-    assert_eq!(closures(corner), (crate::SolidContainment::OnBoundary, 0));
-    assert_eq!(closures(far), (crate::SolidContainment::Out, 2));
+    let every = crate::SolidFaces::of_body(&body).unwrap();
+    let indexed = crate::face_boxes::Indexed::fresh(&body, band());
+    let at = Point3::new;
+    for (q, side, sign) in [
+        (at(0.0, 0.0, 0.0), SolidContainment::OnBoundary, Sign::Zero),
+        (at(1.0, 1.0, 1.0), SolidContainment::OnBoundary, Sign::Zero),
+        (at(0.4, 0.3, 1.01), SolidContainment::In, Strict::In.sign()),
+        (at(0.4, 0.3, 9.0), SolidContainment::Out, Strict::Out.sign()),
+    ] {
+        for sel in [&every, indexed.faces().unwrap()] {
+            let bracket = geom_core::k_stats::Bracket::open();
+            let got = point_in_solid_faces(sel, q, band(), Tol::witness()).unwrap();
+            let log = bracket.finish();
+            let said: Vec<_> = log.verdicts.iter().map(|v| (v.predicate, v.sign)).collect();
+            let read = crate::SolidPointRead::Read.erased();
+            assert_eq!((got, said), (side, vec![(read, sign)]), "{q:?}");
+            assert!(log.escalations.is_empty(), "{q:?}");
+        }
+    }
 }
 
 #[test]

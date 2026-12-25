@@ -143,7 +143,6 @@ fn a_sealed_shelled_box_is_an_outer_and_a_void() {
 /// edge whose two moved walls meet in no closed form
 /// (`shell_pipe_tee`'s rows); none of the bodies here has one.
 const VALIDATOR_SHARED: &[geom_core::Predicate] = &[
-    topo::SolidPointRead::Boundary.erased(),
     topo::SolidPointRead::OnPlane.erased(),
     topo::SolidPointRead::Read.erased(),
 ];

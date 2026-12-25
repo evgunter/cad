@@ -78,7 +78,8 @@ lane)
   once no member leaves one).
   The plane arm of `solid_contain.rs`'s `face_holds` catches the elevation
   in band and reads the point off the face by its foot (the unit brick,
-  `q = (5e-9, 2, 0.5)`). `curve_pair.rs`'s `ringed_by` does for a distance
+  `q = (5e-9, 2, 0.5)`); that one the boundary pass drops where every face is
+  off the point (ledger row F78). `curve_pair.rs`'s `ringed_by` does for a distance
   read near inside the gap, as well as for an open ring.
   `vtxfac.rs`'s `partner_side` does for a bound read on at its descent
   (`topo::BoundSideRead::ChordSide`). `face_reading.rs`'s `gap_clears` does

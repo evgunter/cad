@@ -215,8 +215,11 @@ register lowers as each goes. (BOXFINISH reader-door lane)
     at the site was hidden by what the larger one read after it (a ray, a
     region's interior), so `before_rays` is a function of its own and the
     wall's row calls `Region::on_boundary`.
-  - `point_in_solid_faces`' pre-pass (`before_rays`) hands each face's geometry to the rays
-    that follow, so what building it decided is held and recorded after the
-    answer where the rays go on from it, and let go where a face holds the
-    point.
+  - `point_in_solid_faces`' pre-pass (`before_rays`) records the side alone,
+    over every face or those near the point (PR 10657's query). What building
+    a face decided is on no record: which faces are built is the route, and a
+    closure decided over a box is decided so at every member. What building
+    one left undecided goes on the record of each reading of it
+    (`k_stats::undecided_in`), since a query keeps the geometry past the ray
+    that built it.
   - `census.rs`'s ladders can move now that PR 10267 has landed.
