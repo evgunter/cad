@@ -6661,12 +6661,11 @@ mod inf_arms {
     /// other.** One region drawn twice, its second copy one period on in
     /// the channel, spans more than the period and refuses; a hull of the
     /// period itself passes; the same excess in an open channel is a
-    /// longer wall and passes. The refusal names the channel. Red for a kind whose arm of
-    /// [`super::wrapping_periods`] calls the channel open (the copies then
-    /// go on, and read apart) or an open one closed.
+    /// longer wall and passes. The refusal names the channel. Red for a
+    /// kind whose arm of [`super::wrapping_periods`] calls the channel open
+    /// (the copies then go on, and read apart) or an open one closed.
     #[test]
     fn a_pair_drawn_a_period_apart_refuses_in_every_channel_that_closes() {
-        // period: fixture — a test oracle or fixture compiled for test support
         let tau = core::f64::consts::TAU;
         let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
         let spindle = Surface::Spindle {
@@ -6752,7 +6751,6 @@ mod inf_arms {
     /// gate meters by the least arm, which reads the excess as nothing.
     #[test]
     fn an_excess_is_metred_at_the_greatest_arm_of_the_pairs_window() {
-        // period: fixture — a test oracle or fixture compiled for test support
         let tau = core::f64::consts::TAU;
         let near = uv(rect(0.0, 0.01, 1.0, 1.0), vec![]);
         let far = uv(rect(tau - 1.0, 0.01, tau + 1e-9, 1e4), vec![]);
