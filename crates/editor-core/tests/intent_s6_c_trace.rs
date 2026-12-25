@@ -15,8 +15,8 @@ use crate::fixture::{self, len, len2, scl};
 use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, Dimension, Distribution, DocEdit, DrawnOn, EvalOptions, Evaluation, Formula,
-    FreeVar, LoopProgram, Node, NodeErrorKind, Operand, ProfileDoc, ProfileProgram, ProgramStep,
-    ProgramTarget, RecipeNodeId, StableName, TraceCrossing, TracePassage, TraceSense,
+    FreeVar, LoopProgram, Node, NodeErrorKind, Operand, ProfileDoc, ProfileProgram, ProgramArcData,
+    ProgramStep, ProgramTarget, RecipeNodeId, StableName, TraceCrossing, TracePassage, TraceSense,
     TraceStepFault, UnitSym, ValuePayload, VarDecl, VarName, all_faces, face_carrier_kind,
 };
 use geom::SurfaceKind;
@@ -895,9 +895,11 @@ fn a_pen_step_out_of_order_refuses_when_evaluated() {
             closing(vec![
                 at(),
                 toward(0.0, 1.0),
-                ProgramStep::TangentArcTo(ProgramTarget::OnTrace {
-                    face: 0,
-                    crossing: TraceCrossing::first(TracePassage::Leave),
+                ProgramStep::ArcTo(ProgramArcData::End {
+                    target: ProgramTarget::OnTrace {
+                        face: 0,
+                        crossing: TraceCrossing::first(TracePassage::Leave),
+                    },
                 }),
             ]),
             2,
@@ -1560,6 +1562,61 @@ fn a_line_runs_onto_a_planes_trace() {
     }
     assert_eq!(tops.len(), 1, "one cap is left: {tops:?}");
     near(tops[0], HEIGHT, "the line leaves the top cap at its height");
+}
+
+/// **A `tangent` binds the heading a line runs onto the trace along**,
+/// and a line to a written point, or to the start, is a leg of its own
+/// after any director: the wall traced is the one the side drawn in one
+/// piece reaches.
+#[test]
+fn a_line_after_a_tangent_runs_along_it() {
+    let leave = || {
+        ProgramStep::LineTo(ProgramTarget::OnTrace {
+            face: 0,
+            crossing: TraceCrossing::first(TracePassage::Leave),
+        })
+    };
+    let to = |x, y| ProgramStep::LineTo(ProgramTarget::Point(len2([x, y])));
+    let toward = |dx, dy| ProgramStep::Toward {
+        dx: scl(dx),
+        dy: scl(dy),
+    };
+    // Up from the entry in one side, then in three; and home by a leg
+    // whose heading is written.
+    let sides = [
+        vec![leave()],
+        vec![
+            ProgramStep::Line(len(0.1)),
+            ProgramStep::Tangent,
+            to(0.0, 0.0),
+            ProgramStep::Tangent,
+            leave(),
+        ],
+    ];
+    let mut heights = Vec::new();
+    for side in sides {
+        let mut steps = vec![ProgramStep::At(len2([0.0, BACK])), toward(0.0, 1.0)];
+        steps.extend(side);
+        steps.extend([
+            ProgramStep::AlongTrace {
+                sense: TraceSense::Against,
+            },
+            ProgramStep::LineTo(ProgramTarget::AtX(len(REACH))),
+            to(REACH, BACK),
+            toward(-1.0, 0.0),
+            ProgramStep::LineTo(ProgramTarget::Start),
+        ]);
+        let scene = traced_boss(RADIUS, None, steps);
+        let ev = eval(&scene.doc);
+        assert!(
+            ev.node_error(scene.boss).is_none(),
+            "{:?}",
+            ev.node_error(scene.boss)
+        );
+        heights.push(max_at(&ev, scene.boss, 1));
+    }
+    near(heights[1], heights[0], "the wall both sides reach");
+    near(heights[0], RADIUS, "the traced wall");
 }
 
 /// **A line across a torus finds each crossing by its passage and its

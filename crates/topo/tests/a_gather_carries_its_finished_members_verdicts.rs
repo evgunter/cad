@@ -129,7 +129,7 @@ fn a_gather_under_a_symbolic_turn_finishes_and_measures_its_members_volume() {
             .body
             .measure(resolution())
             .expect("the carried certificate measures");
-        measured.enclosure.volume
+        measured.enclosure.closed.volume
     });
     let want = 2.0 * 1e-6;
     assert!(

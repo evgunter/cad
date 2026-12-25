@@ -1,0 +1,46 @@
+---
+id: a-ray-clear-of-a-curved-edge-leaves-which-reading-cleared-it-on-the-record
+kind: issue
+title: a ray clear of a curved edge leaves which reading cleared it on the record, so a box and its members part
+status: open
+opened: 2026-12-24
+priority: P2
+cost: M
+---
+
+
+## The finding
+
+`curved_edges::passes` (`crates/topo/src/solid_contain/curved_edges.rs`)
+asks first whether the seed is clear of the edge's carrier, with
+`k_stats::one_sided`, which leaves nothing on the record. A seed that is
+not shown clear is carried to the ray's closest approach and read there
+by `geom_brep::curve_pair::Span::read`, whose record stays. Where that
+reads the point off, the answer is the same `Passes::Clear`, with one
+decided verdict beside it, `geom_brep::SpanRead::On` Positive.
+
+So a box whose clearance is undecided holds a verdict that its members,
+each clear at the first test, do not. No decision turned and the side is
+right, but a leaf that rests on such a ray is refused as parted. It is
+the defect of
+`the-booleans-pair-walk-leaves-its-route-on-the-record-so-a-decided-leaf-parts`,
+in the solid's rays.
+
+## Measured (2026-12-24, on main at faf799acdb and on PR 10504, alike)
+
+`sweep`'s
+`review_band_rays::review_a_box_that_answers_holds_its_members_curved_and_symbolic`
+at ε 1e-6: one box of the fourth curved body, beside its line edge 14,
+aimed from 17.9 ε to 10.9 ε off it, holds 48 verdicts where the members
+that part from it hold 47. The one more is that `On`. At ε 1e-9 and
+1.37e-12 no box of the row does it. The row allows this one difference;
+take that out with the fix (its `route` closure).
+
+No driven document has been found that parts on it.
+
+## The fix
+
+What a `Clear` answer keeps has to be the same whichever reading gave it.
+Settle it with
+`a-curved-edge-met-in-band-keeps-its-carriers-escalation-beside-the-answer`,
+which is about the record of the same call where the edge is met.

@@ -1632,10 +1632,10 @@ fn swept_tangent(
 /// **The face a profile piece leaves along the tangent of its trace**,
 /// by its place in [`crate::DrawnOn::faces`]: the leg of the step after
 /// an [`crate::ProgramStep::AlongTrace`], at the crossing the step
-/// before that ran onto. The profile's lattice admits after a director
-/// only a leg that departs along it (a line, or an arc tangent to it),
-/// so the leg's heading at the crossing is the trace's tangent. `None`
-/// for any other piece.
+/// before that ran onto, where that leg departs along the bound direction
+/// by construction ([`departs_along_its_heading`]), so its heading at the
+/// crossing is the trace's tangent at every value. `None` for any other
+/// piece.
 fn leaves_along_a_trace(
     program: &crate::ProfileProgram,
     written: &crate::WrittenAt,
@@ -1660,20 +1660,23 @@ fn leaves_along_a_trace(
     let LoopProgram::Chain(steps) = lp.block().map_or(lp, |(_, body)| body) else {
         return None;
     };
-    // The two steps drawn before it, read where the kernel draws them
+    // Its step and the two drawn before it, read where the kernel draws them
     // (`written`, the program's `walk`).
     let (loop_, at) = (
         crate::program::program_index(loop_),
         crate::program::program_index(at),
     );
-    let (reach, along) = written.kernel_loops(loop_).find_map(|(_, drawn)| {
+    let (reach, along, leg) = written.kernel_loops(loop_).find_map(|(_, drawn)| {
         let k = drawn.kernel_steps(at).next()?;
         let before = |back: usize| Some(&steps[drawn.step(k.checked_sub(back)?)? as usize]);
-        Some((before(2)?, before(1)?))
+        Some((before(2)?, before(1)?, before(0)?))
     })?;
     let ProgramStep::AlongTrace { .. } = along else {
         return None;
     };
+    if !departs_along_its_heading(leg) {
+        return None;
+    }
     let face = match reach {
         ProgramStep::LineTo(ProgramTarget::OnTrace { face, .. })
         | ProgramStep::ContinueTo(ProgramTarget::OnTrace { face, .. })
@@ -1684,6 +1687,49 @@ fn leaves_along_a_trace(
         _ => return None,
     };
     usize::try_from(face).ok()
+}
+
+/// **Whether the leg `step` draws from a bound direction departs along
+/// it by construction**, at every value of the document's variables. A
+/// leg aimed at written data (a point, the start, an arc's centre)
+/// departs where that data puts it, and the replay checks only that
+/// today's values agree with the direction, within the band.
+///
+/// Every step answers, and every arc mode and target: `false` for one
+/// that draws no leg, or none from a bound direction.
+fn departs_along_its_heading(step: &crate::ProgramStep) -> bool {
+    use crate::{ProgramArcData as A, ProgramStep as S, ProgramTarget as T};
+    match step {
+        S::Line(_) => true,
+        S::LineTo(target) => match target {
+            // A length along the heading ([`crate::trace`]).
+            T::OnTrace { .. } | T::AtX(_) | T::AtY(_) => true,
+            T::Point(_) | T::Start | T::StartArriving => false,
+        },
+        S::ArcTo(spec) => match spec {
+            A::Sweep { .. } | A::ArcLen { .. } | A::End { .. } => true,
+            A::Bulge { .. } | A::Via { .. } | A::Center { .. } => false,
+            // A fillet's side, and no leg.
+            A::Radius { .. } => false,
+        },
+        S::EllipseTo { .. } => false,
+        // Legs from a leg end or a point alone.
+        S::ContinueTo(_) | S::ArcOnto(_) => false,
+        // A fillet's sides, which are no `Leg`.
+        S::Fillet(_)
+        | S::FilletArc { .. }
+        | S::ArcFillet { .. }
+        | S::ArcFilletArc { .. }
+        | S::FarEndTo(_)
+        | S::CloseTo => false,
+        S::At(_)
+        | S::Angle(_)
+        | S::Toward { .. }
+        | S::Tangent
+        | S::Cusp
+        | S::Turn(_)
+        | S::AlongTrace { .. } => false,
+    }
 }
 
 /// **Whether `face`'s construction slides it along its generators**:
