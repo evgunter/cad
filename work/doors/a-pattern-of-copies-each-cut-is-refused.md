@@ -2,10 +2,12 @@
 id: a-pattern-of-copies-each-cut-is-refused
 kind: issue
 title: A pattern of a family whose copies were each cut, split or mirrored is refused: only a pattern's own copies are placed as several
-status: open
+status: closed
 opened: 2026-12-25
 priority: P1
 cost: M
+closed: 2026-12-25
+pr: 11186
 ---
 
 Found by the review of PR 10938. A row of bosses is made, each boss is cut (`SessionOp::EachMember`), and the row of cut bosses cannot be patterned. The same holds where each was split or mirrored.
