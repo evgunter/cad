@@ -367,7 +367,7 @@ fn row2_a_v_block_refuses_and_one_wall_refuses_unpinned() {
     assert!(
         matches!(
             &refused,
-            MateFault::Overconstrained { placement, constraints, free: 1 }
+            MateFault::Overconstrained { placement, constraints, free: 1, .. }
                 if *placement == ids[1] && constraints.len() == 2
         ),
         "the second wall fixes the normal the first fixes: {refused:?}"
@@ -686,7 +686,7 @@ fn row5b_a_second_pin_refuses_whatever_its_spacing() {
         assert!(
             matches!(
                 &fault,
-                MateFault::Overconstrained { placement, constraints, free: 0 }
+                MateFault::Overconstrained { placement, constraints, free: 0, .. }
                     if *placement == ids[1] && constraints.len() == 2 && constraints.contains(&first.id)
             ),
             "{what}: {fault:?}"
