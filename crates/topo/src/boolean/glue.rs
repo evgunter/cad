@@ -49,8 +49,7 @@ use crate::body::Body;
 use crate::boxes;
 use crate::census::one_carrier::{Stand, stand};
 use crate::entity::FaceKey;
-use crate::face_boxes::FacePair;
-use crate::face_boxes::Indexed;
+use crate::face_boxes::{Indexed, OfferedPair};
 
 /// **The first-written operand**, A: an n-ary operation folds its
 /// members in list order, each step's accumulation its operand A. Where
@@ -570,7 +569,7 @@ pub(super) fn overlapping_pairs<T: geom_brep::ScalarLanes>(
     a: &Indexed<'_, T>,
     b: &Indexed<'_, T>,
     keep: impl Fn(&geom::Surface<T>) -> bool,
-) -> Vec<FacePair> {
+) -> Vec<OfferedPair> {
     let kept = |body: &Body<T>, f| body.proven_face(f).surface().is_ok_and(&keep);
     // A loose box only adds pairs the carrier ladder reads and leaves apart.
     a.boxes()
@@ -608,7 +607,9 @@ const SECTION_PAIRS: SearchSite = SearchSite::new(
 ///
 /// The pairs come from the trees the operands hold
 /// ([`crate::face_boxes::Indexed::boxes`]), and the region from their
-/// hulls' extents, so the door reads no face that meets none.
+/// hulls' extents. The door reads no face that meets none, except to make
+/// the boxes of an operand that holds none yet, which reads every face of
+/// it once for all the operation's searches.
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the glue door's box sweep, the
 // amendment's funnel shape
 pub(crate) fn section_door<T: crate::props::AtRestPolicy + Bounds>(
@@ -682,7 +683,10 @@ pub(crate) fn section_door<T: crate::props::AtRestPolicy + Bounds>(
 /// **The cross pairs [`section_door`] reads**: those whose boxes overlap
 /// and whose kinds the section value builds
 /// ([`geom_brep::pair_section::builds`]).
-fn sectioned<T: geom_brep::ScalarLanes>(a: &Indexed<'_, T>, b: &Indexed<'_, T>) -> Vec<FacePair> {
+fn sectioned<T: geom_brep::ScalarLanes>(
+    a: &Indexed<'_, T>,
+    b: &Indexed<'_, T>,
+) -> Vec<OfferedPair> {
     let kind = |body: &Body<T>, f| body.proven_face(f).expect_described().kind();
     // A loose box only adds a pair read for a section its faces do not reach.
     a.boxes()
@@ -690,6 +694,23 @@ fn sectioned<T: geom_brep::ScalarLanes>(a: &Indexed<'_, T>, b: &Indexed<'_, T>) 
         .meeting_pairs(SECTION_PAIRS, b.boxes().faces(), |fa, fb| {
             geom_brep::pair_section::builds(kind(a, fa), kind(b, fb))
         })
+}
+
+/// The pairs of `a`'s and `b`'s faces that each door of a boolean reads,
+/// through the door's own search: the glue door, the section door, the
+/// point touches and the nodes.
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) fn doors_pairs<T: geom_brep::ScalarLanes>(
+    a: &Indexed<'_, T>,
+    b: &Indexed<'_, T>,
+) -> [Vec<(FaceKey, FaceKey)>; 4] {
+    [
+        overlapping_pairs(GLUE_PAIRS, a, b, |_| true),
+        sectioned(a, b),
+        overlapping_pairs(super::point_touch::PAIRS, a, b, super::point_touch::on_lane),
+        overlapping_pairs(super::NODE_PAIRS, a, b, super::node::holds_nodes),
+    ]
+    .map(|pairs| pairs.into_iter().map(|(_, pair)| pair).collect())
 }
 
 /// **The record a coincidence the section value decided is kept as**:

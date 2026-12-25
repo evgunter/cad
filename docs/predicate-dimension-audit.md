@@ -3294,17 +3294,23 @@ Flagged, NOT fixed here (dispositions):
 - **F79** (added by PERF's searches unit) the making of a body's face
   boxes by its finish (`topo/src/face_boxes.rs` `Finishing::boxes`):
   every decision a face's cover takes. Every row keeps its own dimension.
-  - What keeps it off the log is that **the finish decides nothing by
-    it**. Check 7 sizes its rays by the covers inside the side reader's
-    attempts, whose decisions reach no frame; the boxes are made for the
-    finished body to hold.
-  - Nothing is lost: the first operation that asks the finished body for
-    its boxes logs their making, replayed from the record held with them
-    (`k_stats::replay_or_derive`), as if it had read them itself.
+  - What keeps its verdicts and marks off the log is that **the finish
+    decides nothing by them**. Check 7 sizes its rays by the covers
+    inside the side reader's attempts, whose verdicts reach no frame; the
+    boxes are made for the finished body to hold. The first operation
+    that asks the finished body for its boxes logs their making, replayed
+    from the record held with them (`k_stats::replay_or_derive`), as if
+    it had read them itself.
+  - What it **leaves undecided is on the record**: an attempt that
+    answers hands on its escalations, so that no leaf certifies on the
+    answer, and check 7's rests on the covers. So each reading of the
+    boxes records them (`k_stats::undecided_in`, `Undecided::stand`),
+    whichever attempt made the boxes, as a reading of the covers would.
 
-  **Carried as `k_stats::detached`, dropped**. Not a `decide_flagged`
-  site; `LEDGER_FLAGGED_SITES` does not move. Row, in `topo`
-  `face_boxes`: `a_finish_hands_its_boxes_to_the_next_operation`.
+  **Carried as `k_stats::unlogged("F79", ..)`**. Not a `decide_flagged`
+  site; `LEDGER_FLAGGED_SITES` does not move. Rows, in `topo`
+  `face_boxes`: `a_finish_hands_its_boxes_to_the_next_operation` and
+  `a_finishs_boxes_leave_their_escalations_and_no_verdict`.
 
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a

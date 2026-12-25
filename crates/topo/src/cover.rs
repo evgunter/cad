@@ -341,6 +341,15 @@ pub(crate) fn hull_of_covers<T: Real>(
     })
 }
 
+/// [`hull_of_covers`]' extent, read off covers held: `None` where one is a
+/// refusal, and for no cover. A hull's extent is its parts' hull, to the
+/// bit ([`Extent`]).
+pub(crate) fn hull_extent<T: Real>(covers: &[FaceCovered<T>]) -> Option<Extent<T>> {
+    let mut extents = covers.iter().map(|c| c.as_ref().ok().map(Cover::extent));
+    let first = extents.next()??;
+    extents.try_fold(first, |hull, own| Some(hull.hull(own?)))
+}
+
 /// **Topo's reading of the region a face can occupy** (DESIGN
 /// `[one-way.places]`, "The region a carrier, an edge or a face can
 /// occupy", and `[one-way.readings]`): its carrier's cover
@@ -403,7 +412,9 @@ std::thread_local! {
 }
 
 /// How many face covers `work` read on this thread, apart from a body's
-/// boxes' ([`uncounted`]), and its value.
+/// boxes' ([`uncounted`]), which are read once a body
+/// (`face_boxes`' `a_finished_bodys_boxes_are_made_once`) and in a test
+/// build derived again at each read, and its value.
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) fn face_covers_during<R>(work: impl FnOnce() -> R) -> (usize, R) {
     let before = READ.get();

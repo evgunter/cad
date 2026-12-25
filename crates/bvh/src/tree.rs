@@ -59,6 +59,16 @@ pub struct Bvh {
     boxes: Vec<Aabb>,
 }
 
+/// A proximity query's pad: a negative or NaN one makes every item a
+/// candidate ([`Bvh::within`]).
+fn fail_safe(pad: f64) -> f64 {
+    if pad.is_nan() || pad < 0.0 {
+        f64::INFINITY
+    } else {
+        pad
+    }
+}
+
 impl Bvh {
     /// Builds the tree from item boxes **in input (arena) order** —
     /// the input index is the identity queries hand back.
@@ -262,11 +272,7 @@ impl Bvh {
     /// input order, poison never pruned (a poison box separates from
     /// nothing).
     pub fn within(&self, site: QuerySite, query: &Aabb, pad: f64) -> Vec<usize> {
-        let pad = if pad.is_nan() || pad < 0.0 {
-            f64::INFINITY
-        } else {
-            pad
-        };
+        let pad = fail_safe(pad);
         let mut out = Vec::new();
         // Same fixed traversal shape as `overlapping` (D9 discipline).
         let mut stack = Vec::new();
@@ -313,19 +319,17 @@ impl Bvh {
     /// `other` — whose boxes come within `pad` metres, in ascending
     /// `(i, j)` order.
     ///
-    /// The walk is [`Bvh::within`]'s, once per item of `self`, so there
-    /// is no second traversal to keep conservative in step with the
-    /// first. The cost of that choice is a descent per item where a dual
-    /// descent would prune both sides at once; a profile, not a
-    /// preference, is the reason to change it.
-    ///
-    /// Deterministic (D9): the outer loop is input order and each inner
-    /// answer is already ascending, so the result is sorted by
-    /// construction.
+    /// The pairs, and the marks, of asking `other` for what is
+    /// [`Bvh::within`] `pad` of each item of `self` in turn; both trees
+    /// are descended together ([`Self::searched_pairs`]' walk).
     pub fn pairs_within(&self, site: QuerySite, other: &Self, pad: f64) -> Vec<(usize, usize)> {
-        let mut out = Vec::new();
-        for (i, b) in self.boxes.iter().enumerate() {
-            out.extend(other.within(site, b, pad).into_iter().map(|j| (i, j)));
+        let pad = fail_safe(pad);
+        let out = self.pairs_where(other, |a, b| a.separation_lo(b) <= pad, |_, _| true);
+        let mut rest = out.as_slice();
+        for i in 0..self.boxes.len() {
+            let (own, after) = rest.split_at(rest.partition_point(|&(x, _)| x == i));
+            geom_core::k_stats::mark_candidates(site, own.iter().map(|&(_, j)| j));
+            rest = after;
         }
         out
     }
@@ -348,6 +352,20 @@ impl Bvh {
         keep: impl Fn(usize, usize) -> bool,
     ) -> Vec<(usize, usize)> {
         geom_core::k_stats::mark_search(site);
+        self.pairs_where(other, Aabb::overlaps, keep)
+    }
+
+    /// **Every cross pair `(i, j)` that `keep` takes and whose boxes
+    /// `near` takes**, in ascending `(i, j)` order: the one walk of two
+    /// trees. A pair of subtrees is left whole where `near` refuses their
+    /// hulls, so `near` must take two boxes wherever it takes a box inside
+    /// each.
+    fn pairs_where(
+        &self,
+        other: &Self,
+        near: impl Fn(&Aabb, &Aabb) -> bool,
+        keep: impl Fn(usize, usize) -> bool,
+    ) -> Vec<(usize, usize)> {
         let mut out = Vec::new();
         let mut stack = Vec::new();
         if !self.nodes.is_empty() && !other.nodes.is_empty() {
@@ -358,7 +376,7 @@ impl Bvh {
                 // Unreachable: child indices are minted by the build.
                 continue;
             };
-            if !a.hull().overlaps(b.hull()) {
+            if !near(a.hull(), b.hull()) {
                 continue;
             }
             match (a, b) {
@@ -376,7 +394,7 @@ impl Bvh {
                         out.extend(
                             other
                                 .held(b)
-                                .filter(|&(j, q)| p.overlaps(q) && keep(i, j))
+                                .filter(|&(j, q)| near(p, q) && keep(i, j))
                                 .map(|(j, _)| (i, j)),
                         );
                     }

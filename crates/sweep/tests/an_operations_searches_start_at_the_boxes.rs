@@ -5,7 +5,8 @@
 //!
 //! - Over the certification corpus, at `f64` and at `Interval`, each search
 //!   reads the pairs, in the order, that boxing every face of both bodies
-//!   and trying each against each reads, and the operation's region is the
+//!   and trying each against each reads, through the search's own filter
+//!   of kinds, and the operation's region is the
 //!   same ball to the bit. So is the reach that check 7 sizes its rays by.
 //! - No search reads the cover of a face far from the change.
 
@@ -30,7 +31,9 @@ use profile::ProfileLoop;
 use profile::test_support::bulge_loop;
 use sweep::test_support::{at_rest, ball_poled_z_at, bowl_at, extruded, sketch_at};
 use test_utils::fuzz;
-use topo::test_support::{face_covers_during, reach_both_ways, searched_both_ways, section_report};
+use topo::test_support::{
+    doors_pairs, face_covers_during, reach_both_ways, searched_both_ways, section_report,
+};
 use topo::{AtRestPolicy, Body, BooleanOp};
 
 use crate::common::cert_corpus;
@@ -79,15 +82,20 @@ fn disc<T: AtRestPolicy>(x: f64, y: f64) -> ProfileLoop<T> {
     bulge_loop(vec![v(x - 0.2), v(x + 0.2)])
 }
 
-/// The pairs of kinds each of a boolean's searches reads: the glue door's
-/// and the section certificate's, the section door's, and a search of
-/// spheres and planes alone, as the point touches' is.
-const SEARCHES: [fn(SurfaceKind, SurfaceKind) -> bool; 3] = [
+/// The pairs of kinds each of a boolean's searches reads, in
+/// [`doors_pairs`]' order: the glue door's (and the section
+/// certificate's), the section door's, the point touches' and the nodes'.
+const SEARCHES: [fn(SurfaceKind, SurfaceKind) -> bool; 4] = [
     |_, _| true,
     geom_brep::pair_section::builds,
     |a, b| {
         let touches = |k| matches!(k, SurfaceKind::Sphere | SurfaceKind::Plane);
         touches(a) && touches(b)
+    },
+    |a, b| {
+        use SurfaceKind::{Cone, Cylinder, Sphere};
+        let nodes = |k| matches!(k, Cylinder | Cone | Sphere);
+        nodes(a) && nodes(b)
     },
 ];
 
@@ -97,7 +105,7 @@ struct Tally {
     asked: usize,
     /// Pairs of faces there were, and those each search read.
     of: usize,
-    read: [usize; 3],
+    read: [usize; 4],
     /// Bodies whose boxes do not meet.
     apart: usize,
 }
@@ -107,9 +115,11 @@ impl Tally {
     fn ask<T: AtRestPolicy + geom_core::Bounds>(&mut self, name: &str, a: &Body<T>, b: &Body<T>) {
         self.asked += 1;
         self.of += a.faces().count() * b.faces().count();
+        let doors = doors_pairs(a, b, band());
         for (k, keep) in SEARCHES.into_iter().enumerate() {
             let (every, held) = searched_both_ways(a, b, keep, band());
             assert_eq!(held, every, "{name}, search {k}\n{}", fuzz::replay());
+            assert_eq!(doors[k], every.0, "{name}, door {k}\n{}", fuzz::replay());
             self.read[k] += held.0.len();
             self.apart += usize::from(k == 0 && held.1.is_none());
         }
@@ -118,10 +128,11 @@ impl Tally {
     /// Every search read some pairs and left more, and bodies met and
     /// stood apart.
     fn covers(&self) {
-        let [all, sections, touches] = self.read;
+        let [all, sections, touches, nodes] = self.read;
         assert!(
             touches > 10
-                && touches < sections
+                && nodes > 10
+                && touches.max(nodes) < sections
                 && sections < all
                 && all * 3 < self.of * 2
                 && self.apart * 20 > self.asked

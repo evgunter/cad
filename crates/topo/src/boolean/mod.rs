@@ -218,6 +218,8 @@ mod fate;
 mod finish;
 mod fragments;
 mod glue;
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) use glue::doors_pairs;
 #[cfg(test)]
 mod glued_pair_rows;
 mod holdings;
