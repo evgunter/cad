@@ -1,0 +1,66 @@
+diff --git a/crates/geom-brep/src/curve_pair.rs b/crates/geom-brep/src/curve_pair.rs
+index 554a97c3d5..2a1c2f357e 100644
+--- a/crates/geom-brep/src/curve_pair.rs
++++ b/crates/geom-brep/src/curve_pair.rs
+@@ -892,6 +892,7 @@ fn posed_meetings<T: geom::StoresFoot>(
+             };
+             let run = match run {
+                 RunRead::Arcs => runs_along::read((a, b), sense, &found.points, band),
++                RunRead::Lines(..) if rmut(5) && [SpanEnd::Start, SpanEnd::Stop].iter().any(|&e| runs_along::joint(&found.points, sense, e)) => Ok(None),
+                 RunRead::Lines(at, length) => runs_along::run_of(&[length], band)
+                     .map(|run| run.map(|(_, margin)| (at, margin)))
+                     .map_err(MeetFault::Escalated),
+@@ -909,7 +910,7 @@ fn posed_meetings<T: geom::StoresFoot>(
+                     });
+                 }
+             }
+-            found.held.extend(ends);
++            if !rmut(3) { found.held.extend(ends); }
+             found.finish(a, b, Some(sense), band)
+         }
+         Pose::Tangent(c) => {
+@@ -2270,3 +2271,7 @@ mod two_arc_rows;
+ mod two_line_rows;
+ #[cfg(test)]
+ mod two_projections_rows;
++#[cfg(test)]
++mod review_short_overlap_rows;
++
++fn rmut(n: u8) -> bool { std::env::var("RMUT").is_ok_and(|v| v == n.to_string()) }
+diff --git a/crates/geom-brep/src/curve_pair/pose.rs b/crates/geom-brep/src/curve_pair/pose.rs
+index ff25a9c1fa..4172eeaccc 100644
+--- a/crates/geom-brep/src/curve_pair/pose.rs
++++ b/crates/geom-brep/src/curve_pair/pose.rs
+@@ -2499,7 +2499,7 @@ impl<T: Decide> Laid<T> {
+     fn length(&self) -> Length<T> {
+         let turned = self.turned();
+         let [(x, m), (y, n)] = [(self.at, self.noise), (turned.at, turned.noise)]
+-            .map(|(at, noise)| (at.extent(), noise));
++            .map(|(at, noise)| (at.extent(), if super::rmut(1) { T::zero() } else { noise }));
+         Length {
+             below: (x - m).max(y - n),
+             above: (x + m).min(y + n),
+@@ -2617,8 +2617,8 @@ fn line_line<T: Decide>(
+     let whole = || one_line((ends_a, unit1), (ends_b, unit2), band);
+     let one_curve = || {
+         Ok(Pose::Coincident {
+-            sense: sense(u1.get().dot(u2.get()), arm, band)?,
+-            run: RunRead::Lines(middle(), laid.length()),
++            sense: { let s = sense(u1.get().dot(u2.get()), arm, band)?; if super::rmut(4) { match s { Sense::Same => Sense::Opposite, Sense::Opposite => Sense::Same } } else { s } },
++            run: RunRead::Lines(if super::rmut(2) { let p = laid.ends[0].0 + laid.units[0].get() * (laid.at.lo() - T::from_f64(5e-8)); Candidate { point: p, ta: la.param(p), tb: lb.param(p), bound: None, root: Root::Own } } else { middle() }, laid.length()),
+         })
+     };
+     // Asked beside an answer that stands without it, so only a yes is kept.
+diff --git a/crates/geom-brep/src/curve_pair/runs_along.rs b/crates/geom-brep/src/curve_pair/runs_along.rs
+index 5c4512fcf9..b938da5e05 100644
+--- a/crates/geom-brep/src/curve_pair/runs_along.rs
++++ b/crates/geom-brep/src/curve_pair/runs_along.rs
+@@ -43,7 +43,7 @@ use super::{BandEdge, Hit, MeetFault, Meeting, Span, SpanEnd};
+ 
+ /// Whether `found`, the meetings of two spans' ends, holds the joint at the
+ /// first span's `end` (module docs).
+-fn joint<T: Real>(found: &[Meeting<T>], sense: Sense, end: SpanEnd) -> bool {
++pub(super) fn joint<T: Real>(found: &[Meeting<T>], sense: Sense, end: SpanEnd) -> bool {
+     found.iter().any(|m| match (m.on_a, m.on_b) {
+         (Hit::End(x), Hit::End(y)) => x == end && (x == y) == (sense == Sense::Opposite),
+         (Hit::On { .. }, _) | (_, Hit::On { .. }) => false,

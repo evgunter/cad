@@ -1,0 +1,12 @@
+[package]
+name="px"
+version="0.0.0"
+edition="2024"
+[workspace]
+[dependencies]
+geom={path="../../crates/geom"}
+geom-core={path="../../crates/geom-core",features=["test-support"]}
+geom-brep={path="../../crates/geom-brep"}
+[profile.dev]
+opt-level=1
+debug=0
