@@ -1269,6 +1269,28 @@ pub fn prove<P: crate::program::ProfilePayload>(
     prove_keeping(doc, nodes, resolver, tol, stop, &KeptProofs::default())
 }
 
+/// **The rung by which [`prove`] proves each row, and `None` for one it
+/// leaves**, whose edit is not looked for: for a test that asks many rows of
+/// a document that stands on no part.
+///
+/// # Errors
+///
+/// As [`prove`]'s.
+///
+/// # Panics
+///
+/// As [`prove`]'s.
+#[cfg(any(test, feature = "test-support"))]
+pub fn rungs(
+    doc: &crate::ProfileDoc,
+    nodes: &[(RecipeNodeId, &[NamedCoincidence])],
+    tol: geom_core::Tol,
+    stop: &crate::Stop,
+) -> Result<Vec<Vec<Option<Rung>>>, Canceled> {
+    let (rows, kept) = (decided(nodes), KeptProofs::default());
+    ask::Door::new((doc, &rows), None, (tol, kept::Limits::of(stop)), &kept).rungs(stop)
+}
+
 /// **[`prove`], given again each answer `kept` holds that is the answer
 /// now**, and keeping there each one it proves ([`KeptProofs`]). It
 /// answers what [`prove`] does.
@@ -2085,7 +2107,21 @@ fn plane<P: crate::program::ProfilePayload>(
                 _ => pose(),
             }
         }
-        _ => pose(),
+        Some(
+            PoseDef::Axis { .. }
+            | PoseDef::Point { .. }
+            | PoseDef::Flag { .. }
+            | PoseDef::Cut { .. }
+            | PoseDef::Pivot { .. }
+            | PoseDef::PivotAt { .. }
+            | PoseDef::Slide { .. }
+            | PoseDef::Spin { .. }
+            | PoseDef::Through { .. }
+            | PoseDef::Meet { .. }
+            | PoseDef::FaceChart { .. }
+            | PoseDef::Carried { .. },
+        )
+        | None => pose(),
     }
 }
 
