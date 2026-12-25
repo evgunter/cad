@@ -33,10 +33,14 @@ pub(super) enum Parting {
 }
 
 /// **Whether each of two faces leaves the other's carrier**: holds a point
-/// decided past the band from it. Then what the two share lies where two
-/// distinct carriers meet. Each face is asked, since the area they share is
-/// part of both: a coin that rests on one end of a long plate tilted under it
-/// stays in the band of the plate, whatever the plate's far corner does.
+/// decided past the band from it. The two may still lie within the band of
+/// each other over a strip: two carriers that meet along a line open from it
+/// as a wedge does, and the strip is where the wedge is thinner than the
+/// band. That is a contact along a line, and no rest.
+///
+/// Each face is asked, since the area they share is part of both: a block that
+/// stands on a long plate tilted under it stays in the band of the plate,
+/// whatever the plate's far corner does.
 ///
 /// The points of a face are its boundary's ([`stations`]) and, where none of
 /// those is past the band, points inside it ([`inside`]): a disc and a cap on
