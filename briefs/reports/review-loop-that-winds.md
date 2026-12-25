@@ -103,3 +103,40 @@ Not executed: the slow sets, hosted CI, other crates, mates, carried contacts, a
 - The `offc_r1` repair is outside the subject. It is better than leaving the row red, but owes a line in the PR body (finding 6).
 - The `ShortLoop` split is undisclosed. It owes the text of finding 2, and the standing row owes an update or a close.
 - The seam on a cone, sphere and torus owes a P0 row of its own (finding 1).
+
+# Addendum to my report, on your message of 07:21 (it crossed the report)
+
+**No body passes a gate by the seam gate's wrong `Empty`, in anything I tried. But `finish` refuses a true contact record as stale because of it, and the census is silent on the pair.** The verdict does not change. All of this ran on the frozen head `ec9d4ffbad2`; the mend is not in it. Probes: `scalar/review-loop-that-winds` at `7b27e08809f`.
+
+## 1. `sweep_conformal_patches`: silent, and then caught · DEMONSTRATED · sure
+
+A second reader hides the wrong answer in most bodies: a curved face near a face on another record refuses. So I built a body with no such face near, a whole ring torus in its matching cavity in a block, with every wall of both on one record and opposed senses. There are 432 poses: tube split in 2 or 3, split and seam positions varied, so both channels move. Which pairs share an area is read off each face's own arc of the tube.
+
+- **390 of the 432 poses have at least one pair that shares an area and reads `Empty`.** The conformal arm says nothing of such a pair.
+- **All 432 are still refused by `validate_pseudomanifold`**, and `record_at_rest` writes 0 records. What remains besides the touches is one `CensusUndecidable` between the two solids: "they touch at a curved face or edge, and the check cannot yet tell which side each is on".
+- **That finding is the net.** It comes from arm 2 of the cross-solid backstop, and not from anything that read the pair. By inspection (`likely`), a shared patch always has a boundary, so a curved contact always brings it. Whoever builds that reading takes the net away, and these poses could then pass with a face contact missing. The P0 row should say so.
+- Bare `finish` on the graft passes in all 432 poses, also where the door reads `PositiveArea`. It says nothing for or against this: with no records it does not run the cross-solid census.
+
+Reproduce: `ring_in_its_cavity::h_ring`.
+
+## 2. A `Contact` by hand: a true record is called stale · DEMONSTRATED · sure
+
+In each of those 390 poses I stated the true face-face record of one misread pair and called `finish`. **All 390 refuse with `StaleContactDeclaration`**, which says the faces do not touch. This is the wrong refusal that the branch's own row describes for the drum, on a torus with ordinary seams.
+
+## 3. The glue: no harm seen · DEMONSTRATED · sure
+
+The union of the block and the ring that fills its cavity gave one solid of 6 faces, with no contact records, in 48 of 48 poses. By inspection the only caller of the region door that I found outside tests is the census. I did not measure the volumes. Reproduce: `h_glue`.
+
+## 4. The torus in both channels
+
+Section 1 covers it with the seam and the tube split both moved. The whole-torus table in the report (144 wrong of 4193) covers trims.
+
+## 5. The closed spline wall: settled for plain cuts, no wrong answer · DEMONSTRATED · sure
+
+This replaces "not settled" in claim 1. One barrel, cut at five pairs of generators, all 25 ordered pairs: the 20 with different cuts read `ChartDivergence` on every face pair, and the 5 with the same cuts read `NonPlanarTrim`. All are refusals. Windows and stepped rims on a spline wall were not tried. Reproduce: `b2_closed_spline_walls_cut_apart`.
+
+## Still not tried
+
+Mates, contacts carried through an operation, and a sphere zone, torus or spline wall with no seam at all.
+
+For the mend: `h_ring`, and the `a_`, `a2_`, `a3_`, `a4_` and `b_` tables, are what I would run against it. The tables go green when no pair that shares an area reads `Empty`. `h_ring` only prints, so read its "wrong Empty" counts. I have nothing running and stop here.

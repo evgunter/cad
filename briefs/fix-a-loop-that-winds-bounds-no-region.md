@@ -11,3 +11,10 @@ Report: `briefs/reports/review-loop-that-winds.md`; its probes and tables on `sc
    S3: `Lift::closes_in_chart()`. S4: the doc says what the two bodies read.
 
 Then the head to me. The reviewer runs the tables again on it and reads the seam gate; the fast sets of `topo` and `sweep` are yours, at the same head.
+
+## Added at 07:58Z, from the reviewer's addendum (end of the report; probes at `7b27e08809f`)
+
+- **The rows' severity.** No body passed a gate by the wrong `Empty`. `finish` refused a **true** record as `StaleContactDeclaration` in 390 of 390 ring-in-its-cavity poses, a torus with ordinary seams. Say both on the row, and take one such pose as a row: the true record is accepted, or refused by a refusal that says what was not read.
+- **What saved the rest is one finding that read none of these pairs**: the cross-solid backstop's second arm, `CensusUndecidable` ("they touch at a curved face or edge, …"). Whoever builds that reading takes the net away. Say so on the P0 row, and in one sentence beside that arm, so that it is found from there.
+- The closed spline wall reads no wrong answer at plain cuts: 20 pairs `ChartDivergence`, 5 `NonPlanarTrim`. The gate still names the kind, as closed.
+- Against the mend: `h_ring` and the `a_`, `a2_`, `a3_`, `a4_`, `b_` tables. `h_ring` only prints, so its counts are read.
