@@ -1210,19 +1210,22 @@ mod rung_three_rows {
     /// **A point a spline edge's pieces ran out on is undecided, and nothing
     /// else says so.** The edge runs to and fro over one segment, ten times
     /// the band's top over the point: a thousand times outruns the halving's
-    /// budget, and ten does not.
+    /// budget, and ten does not. The segment's length is a multiple of that
+    /// height, so that the halving meets the band at no ε.
     #[test]
     fn a_point_a_spline_edge_ran_out_on_is_undecided_with_no_escalation() {
         let band = Band::linear(Tol::witness()).unwrap();
+        let height = 10.0 * band.escalate();
         let read = |spans: u32| {
-            let p = |x, y| Point3::new(x, y, 0.0);
+            let long = 1e6 * height;
+            let p = |x: f64, y| Point3::new(x * long, y, 0.0);
             let fro = (0..=spans).map(|i| {
-                let x = if i % 2 == 0 { -0.1 } else { 0.2 };
-                p(x, 10.0 * band.escalate())
+                let x = if i % 2 == 0 { -1.0 } else { 2.0 };
+                p(x, height)
             });
-            let ctrl: Vec<_> = core::iter::once(p(-1.0, -1.0))
+            let ctrl: Vec<_> = core::iter::once(p(-9.0, -long))
                 .chain(fro)
-                .chain([p(1.0, -1.0)])
+                .chain([p(9.0, -long)])
                 .collect();
             let last = (ctrl.len() - 1) as f64;
             let places = (0..ctrl.len()).map(|i| i as f64 / last);

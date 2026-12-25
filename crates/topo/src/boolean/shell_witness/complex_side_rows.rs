@@ -350,13 +350,15 @@ fn no_side_rests_on_every_point_the_search_tried() {
         let (posed, other) = resting(p);
         side!(posed, other)
     };
-    assert_eq!(member(-1e-6), Some(None), "the floor is under the point");
+    // A third of it is how far the point stands from the floor.
+    let clear = 100.0 * band().escalate();
+    assert_eq!(member(-clear), Some(None), "the floor is under the point");
     assert_eq!(
-        member(1e-6),
+        member(clear),
         Some(Some(Strict::Out)),
         "the point is in the face"
     );
-    for half in [1e-6, 1e-3] {
+    for half in [clear, 1e-3] {
         let (boxed, open) = over(half, |p| {
             let (posed, other) = resting(p);
             with_open(|| side!(posed, other))
