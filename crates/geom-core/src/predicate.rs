@@ -1791,6 +1791,10 @@ impl<T: crate::real::Real> Margin<T> {
     /// [`Margin::at_most`] of a bound held in `T`. A `Zero` that the scalar
     /// proves of the reading is kept, and a reading past the band is
     /// undecided between zero and it.
+    ///
+    /// *Not yet* DL5.2's: a bound is an `f64`, and this door is only for
+    /// check 4's envelope while it is formed in `T`
+    /// (`work/scalar/projected-hull-bounds-are-operands-of-t-arithmetic.md`).
     pub fn upper_bound(self) -> Margin<T, UpperBound> {
         Margin {
             reading: self.reading,
