@@ -8456,6 +8456,10 @@ type RunPoint<T> = Result<(Point3<T>, (T, T)), WedgeRefusal>;
 /// wedges at, each with its parameter on both carriers: the meeting the
 /// one-curve reading found, then each end of the run
 /// ([`curved::run_ends`]), a refused end standing as a side not read.
+///
+/// Two edges on one curve may share two runs of it, and the meeting found is
+/// on one. The other has its points too: two edges stop running together
+/// only where one of them ends, and every such end is read.
 fn side_points<T: geom::StoresFoot>(
     body: &Body<T>,
     (a, b): (EdgeKey, EdgeKey),
@@ -11183,6 +11187,14 @@ impl TouchUnread {
                 "; otherwise ",
                 until_apart!()
             ),
+            Self::Curved(CurvedUnread::SheetsNotShownApart) => concat!(
+                "they run together along an edge beside a spline face, and their faces \
+                 meet along it, or lie too near each other for the check to show that \
+                 they do not. ",
+                designed_contact!(),
+                "; otherwise ",
+                until_apart!()
+            ),
             Self::Unanalysed => concat!(
                 "they touch where a face of one meets it along an edge and again, or where \
                  one's faces there do not close around it, so the check cannot tell whether \
@@ -11359,6 +11371,15 @@ impl TouchUnread {
                 concat!(
                     "an edge of a spline face at the point could not be placed on the face, \
                  so no side reads. ",
+                    geom_core::not_yet_ending!(),
+                    " for this shape"
+                ),
+                not_yet,
+            ),
+            Self::Curved(CurvedUnread::SheetsNotShownApart) => (
+                concat!(
+                    "two edges run together there beside a spline face, and their faces were \
+                 not shown to keep apart along them, so no side reads. ",
                     geom_core::not_yet_ending!(),
                     " for this shape"
                 ),
@@ -26277,35 +26298,55 @@ mod curved_edge_edge {
     }
 
     /// A unit cube whose top bulges beside its edge at `y = 0` on the
-    /// quarters of the edge, and lies flat at its ends and its middle; and,
-    /// standing on that edge over the cube, a slab whose lower face leaves
-    /// it at `slope`. The two edges, the cube's first.
+    /// quarters of the edge, to a slope of 0.5, and lies flat at its ends
+    /// and its middle; and, standing on that edge over the cube, a slab whose
+    /// lower face leaves it at `slope`. The two edges, the cube's first.
     fn bulges_under_a_slab(slope: f64) -> (Body<f64>, [EdgeKey; 2]) {
+        bulges_beside(false, |u, v, w| Point3::new(u, v, 1.0 + slope * v + w))
+    }
+
+    /// [`bulges_under_a_slab`]'s cube and, as `other` maps the unit cube, a
+    /// solid with an edge along the bulging one. `turned` lays the top's
+    /// chart the other way about, so that its own normal runs into the cube.
+    fn bulges_beside(
+        turned: bool,
+        other: impl Fn(f64, f64, f64) -> Point3<f64>,
+    ) -> (Body<f64>, [EdgeKey; 2]) {
         use geom_core::spline::KnotVector;
-        let ku = KnotVector::clamped([vec![0.0; 5], vec![1.0; 5]].concat(), 4).unwrap();
-        let kv = KnotVector::clamped([vec![0.0; 3], vec![1.0; 3]].concat(), 2).unwrap();
+        let knots = |degree: u8| {
+            let ends = usize::from(degree) + 1;
+            KnotVector::clamped([vec![0.0; ends], vec![1.0; ends]].concat(), degree.into()).unwrap()
+        };
         let rises = [0.0, 1.0, -4.0 / 3.0, 1.0, 0.0];
-        let control = (0..15_u8)
-            .map(|k| {
-                let z = 1.0
-                    + if k % 3 == 1 {
-                        rises[usize::from(k / 3)]
-                    } else {
-                        0.0
-                    };
-                Point3::new(f64::from(k / 3) / 4.0, f64::from(k % 3) / 2.0, z)
-            })
-            .collect();
-        let top = geom::NurbsSurface::new(ku, kv, control, vec![1.0; 15]).unwrap();
-        let (mut body, _) = crate::test_support_fixtures::cube_topped_by(top);
-        let slab = crate::test_support_fixtures::mapped_cube(
-            |u, v, w| Point3::new(u, v, 1.0 + slope * v + w),
-            Tol::witness(),
-        );
-        crate::instance::graft_disjoint(&mut body, &slab).unwrap();
+        let at = |along: u8, across: u8| {
+            let rise = if across == 1 {
+                rises[usize::from(along)]
+            } else {
+                0.0
+            };
+            Point3::new(f64::from(along) / 4.0, f64::from(across) / 2.0, 1.0 + rise)
+        };
+        let weights = vec![1.0; 15];
+        let (top, sense) = if turned {
+            let net = (0..15).map(|k| at(k % 5, k / 5)).collect();
+            (
+                geom::NurbsSurface::new(knots(2), knots(4), net, weights),
+                geom_brep::FaceSense::AGAINST,
+            )
+        } else {
+            let net = (0..15).map(|k| at(k / 3, k % 3)).collect();
+            (
+                geom::NurbsSurface::new(knots(4), knots(2), net, weights),
+                geom_brep::FaceSense::ALONG,
+            )
+        };
+        let tol = Tol::witness();
+        let (mut body, _) = crate::test_support_fixtures::cube_topped_on(top.unwrap(), sense, tol);
+        let other = crate::test_support_fixtures::mapped_cube(other, tol);
+        crate::instance::graft_disjoint(&mut body, &other).unwrap();
         let on_the_edge = |v| {
             let p = body.get_point(body.get_vertex(v).unwrap().point).unwrap();
-            p.y == 0.0 && p.z == 1.0
+            p.y == 0.0 && (p.z - 1.0).abs() <= tol.eps()
         };
         let edges: Vec<_> = body
             .edges()
@@ -26317,8 +26358,83 @@ mod curved_edge_edge {
             .collect();
         (
             body,
-            edges.try_into().expect("the cube's edge and the slab's"),
+            edges.try_into().expect("the cube's edge and the other's"),
         )
+    }
+
+    /// Whether the two edges' sheets are shown to keep apart, or on which
+    /// edge they are not ([`super::run_sheets::keep_apart`]).
+    fn keeps_apart(body: &Body<f64>, (a, b): (EdgeKey, EdgeKey)) -> Result<(), EdgeKey> {
+        let band = Band::linear(Tol::witness()).unwrap();
+        super::run_sheets::keep_apart(body, (a, b), band).map_err(|why| match why {
+            super::WedgeRefusal::Unread(
+                edge,
+                TouchUnread::Curved(crate::CurvedUnread::SheetsNotShownApart),
+            ) => edge,
+            why => panic!("not the proof's refusal: {why:?}"),
+        })
+    }
+
+    /// **The proof reads a spline beside either edge.** Red where only the
+    /// first edge's faces are asked for one.
+    #[test]
+    fn a_spline_beside_the_second_edge_is_read() {
+        let (body, [a, b]) = bulges_under_a_slab(0.1);
+        assert_eq!(keeps_apart(&body, (a, b)), Err(a));
+        assert_eq!(keeps_apart(&body, (b, a)), Err(b));
+        let (body, [a, b]) = bulges_under_a_slab(1.0);
+        assert_eq!(keeps_apart(&body, (a, b)), Ok(()));
+        assert_eq!(keeps_apart(&body, (b, a)), Ok(()));
+    }
+
+    /// **Pieces are paired by where they are, whatever parameters they
+    /// store**: the bulging edge divided at 0.3 halves nowhere that the
+    /// slab's edge does, and each part still crosses it. Red where a piece's
+    /// place is read at one end of it: no two pieces are then at one place.
+    #[test]
+    fn a_divided_edges_pieces_meet_the_whole_edges() {
+        let (mut body, [a, b]) = bulges_under_a_slab(0.1);
+        let made = body.split_edge(a, 0.3, Tol::witness()).unwrap();
+        for piece in [a, made.new_edge] {
+            assert_eq!(keeps_apart(&body, (piece, b)), Err(piece));
+        }
+    }
+
+    /// **Two edges that run together within the band are paired across it**:
+    /// the slab stands half a tolerance off the cube and still crosses the
+    /// bulge. Red where pieces are paired only where their boxes touch.
+    #[test]
+    fn edges_the_band_holds_apart_are_still_paired() {
+        let off = 0.5 * Tol::witness().eps();
+        let (body, [a, b]) =
+            bulges_beside(false, |u, v, w| Point3::new(u, v, 1.0 + off + 0.1 * v + w));
+        assert_eq!(keeps_apart(&body, (a, b)), Err(a));
+    }
+
+    /// **A face that runs on smoothly into the other solid's keeps apart
+    /// from it**: a slab beyond the edge, whose lower face falls away at a
+    /// slope that the bulge's sheet reaches on its way up, so that the two
+    /// lie on one line, facing away. Either way about the top's chart lies.
+    /// Red where facing away is not asked, or the face's sense not read.
+    #[test]
+    fn a_face_that_runs_on_smoothly_keeps_apart() {
+        for turned in [false, true] {
+            let (body, [a, b]) = bulges_beside(turned, |u, v, w| {
+                Point3::new(u, v - 1.0, 1.0 + 0.25 * (v - 1.0) + w)
+            });
+            assert_eq!(keeps_apart(&body, (a, b)), Ok(()), "turned: {turned}");
+            let (body, [a, b]) =
+                bulges_beside(turned, |u, v, w| Point3::new(u, v, 1.0 + 0.25 * v + w));
+            assert_eq!(keeps_apart(&body, (a, b)), Err(a), "turned: {turned}");
+        }
+    }
+
+    /// **The limit admits a gap in slope of a tenth**: the slab clears the
+    /// bulge's steepest by that much. Red at half the limit.
+    #[test]
+    fn a_tenth_of_slope_apart_is_shown_apart() {
+        let (body, [a, b]) = bulges_under_a_slab(0.6);
+        assert_eq!(keeps_apart(&body, (a, b)), Ok(()));
     }
 
     /// **A spline face that turns past the other solid between the points
@@ -26506,6 +26622,45 @@ mod curved_edge_edge {
             );
         }
         assert!(points.iter().all(Result::is_ok), "every point read");
+    }
+
+    /// **Two arcs that share two runs of their circle are read on both**: the
+    /// cap's half turn, and a sheet's arc from just before its end round to
+    /// just past its start. Red where a run other than the first met has no
+    /// point read on it.
+    #[test]
+    fn both_runs_two_arcs_share_are_read() {
+        use std::f64::consts::{PI, TAU};
+        let (mut body, arc) = half_disc_cap();
+        let before: Vec<_> = body.edges().map(|(k, _)| k).collect();
+        unit_cyl_sheet(
+            &mut body,
+            None,
+            (2.8, TAU + 0.3),
+            (0.0, 1.0),
+            geom_brep::FaceSense::ALONG,
+            Tol::witness(),
+        );
+        let low = |v| body.get_point(body.get_vertex(v).unwrap().point).unwrap().z == 0.0;
+        let rim = body
+            .edges()
+            .map(|(k, _)| k)
+            .find(|k| {
+                let (v0, v1) = body.edge_vertices(*k).unwrap();
+                !before.contains(k) && !edge_is_line(&body, *k) && low(v0) && low(v1)
+            })
+            .expect("the sheet's bottom rim");
+        let met = super::curved_overlap(&body, arc, rim, band()).expect("one curve");
+        let points = super::side_points(&body, (arc, rim), &met, band());
+        for end in [0.0, 0.3, 2.8, PI] {
+            let at = Point3::new(end.cos(), end.sin(), 0.0);
+            assert!(
+                points
+                    .iter()
+                    .any(|p| p.as_ref().is_ok_and(|(q, _)| (*q - at).norm() < 1e-9)),
+                "the run's end at {end}"
+            );
+        }
     }
 
     /// **Two arcs of one circle overlapping, unrecorded, are an
