@@ -446,7 +446,7 @@ fn across_tangent<T: geom_brep::ScalarLanes>(
     raw: &PairRecord,
     loci: (super::Locus, super::Locus),
     (a, b): (&[BoolSector<T>], &[BoolSector<T>]),
-    glued: impl Fn(FaceKey, FaceKey) -> super::sectors::GluedFaces<T>,
+    touch: impl Fn(FaceKey, FaceKey) -> Option<super::sectors::TangentTouch<T>>,
     band: Band,
 ) -> Result<PairRecord, BooleanError> {
     let across = |sectors: &[BoolSector<T>], i: usize, read: (SideCode, SideCode), locus| {
@@ -475,7 +475,7 @@ fn across_tangent<T: geom_brep::ScalarLanes>(
     let (fa, fb) = super::sectors::pair_codes(
         &a[moved.a],
         &b[moved.b],
-        glued(a[moved.a].face, b[moved.b].face),
+        touch(a[moved.a].face, b[moved.b].face),
         band,
     )?;
     let stands = |kept: (SideCode, SideCode), fresh: (SideCode, SideCode)| {
@@ -600,7 +600,7 @@ pub(super) fn plan_null_pairs<T: crate::props::AtRestPolicy>(
                 w,
                 l,
                 (a_sectors, b_sectors),
-                |fa, fb| declared.glued_faces(fa, fb),
+                |fa, fb| declared.touch(Operand::A, fa, Operand::B, fb),
                 band,
             )
         })
@@ -5035,13 +5035,7 @@ mod tests {
             // B's sector in its plane, straddling A's faces' planes.
             let e = y.cross(n).normalize();
             let b = [sector(y - e, y + e, n, faces[3])];
-            let (sa, sb) = pair_codes(
-                &a[i],
-                &b[0],
-                super::super::sectors::GluedFaces::default(),
-                band,
-            )
-            .unwrap();
+            let (sa, sb) = pair_codes(&a[i], &b[0], None, band).unwrap();
             let raw = PairRecord {
                 a: i,
                 b: 0,
@@ -5059,7 +5053,7 @@ mod tests {
             let loci = (Locus::InFace(locus), Locus::InFace(faces[3]));
             (
                 raw,
-                across_tangent(r, &raw, loci, (&a, &b), |_, _| Default::default(), band),
+                across_tangent(r, &raw, loci, (&a, &b), |_, _| None, band),
             )
         };
         let parting = Vec3::new(1.0, 0.0, -1.0);

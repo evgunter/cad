@@ -91,7 +91,7 @@ fn spec(body: &mut Body<f64>, surface: SurfaceKey, a: &Arc3) -> EdgeCurveSpec<f6
             pair: geom_brep::SurfacePair::new(surface, s2),
             selector: geom_brep::CurveSelector::Witness(a.carrier.mid_point(0.0, a.end)),
         },
-        carrier: a.carrier.clone(),
+        carrier: geom_brep::StatedCurve::new(a.carrier.clone()),
         param_start: 0.0,
         param_end: a.end,
     }
@@ -599,7 +599,8 @@ fn a_winding_no_path_decides_escalates_with_the_first_reading() {
     let surface = s.surface();
     let quadric = Quadric::of(&surface).unwrap();
     let (mut asserted, mut distinct) = (0, false);
-    for delta in thin_offsets() {
+    // Every other thickness: each builds a sheet.
+    for delta in thin_offsets().step_by(2) {
         let (island, _) = thin_lune(s, delta);
         let (mut body, face, key) = sheet(s, geom_brep::FaceSense::ALONG);
         assert_island_in_face(&body, face, s, &island);

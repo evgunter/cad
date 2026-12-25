@@ -296,7 +296,7 @@ fn carried_of(
             geom_brep::SectionRead::Elsewhere(route) => panic!("{route:?}"),
         };
     assert_eq!(section.components().len(), count, "the section's loops");
-    let conic = section.components()[k].carrier().clone();
+    let conic = section.components()[k].carrier().curve().clone();
     (section, conic)
 }
 
@@ -547,7 +547,7 @@ fn cone_cut(
     let axis = Vec3::new(1.0, 2.0, 2.0).normalize();
     let cone = Surface::Cone {
         frame: geom::Frame::new(apex, axis, axis.orthonormal_basis().0),
-        half_angle: geom::HalfAngle::fixture(0.5),
+        slope: geom::ConeSlope::fixture_half_angle(0.5),
     };
     let (origin, normal) = cut(apex, axis);
     let plane = Surface::Plane {

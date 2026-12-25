@@ -7,10 +7,11 @@
 
 use std::sync::{Arc, Mutex};
 
+use crate::common;
 use pncad::document::{Doc, Node, RecipeNodeId, SlotId};
 use pncad::geom_core::Tol;
 use viewer::evalseam::{InlineTrier, ThreadTrier, TrialDone, TrialRequest, TrialService};
-use viewer::generation::Waits;
+use viewer::nodes::Waits;
 use viewer::recourse::{Failure, Question, offers};
 use viewer::session::{DocSession, SessionOp};
 use viewer::test_support::{CLEARANCE_SIDE as SIDE, inserted, len, rectangle};
@@ -107,7 +108,7 @@ fn drag(session: &mut DocSession, node: RecipeNodeId, to: f64) {
 
 /// What every finding's offers draw, as the Checks window asks them.
 fn draw_checks(session: &DocSession) {
-    let current = session.current().expect("landed");
+    let current = session.whole_run().expect("landed");
     for ran in current.findings() {
         offers(Failure::Run(ran));
     }
@@ -216,6 +217,33 @@ fn an_answer_to_an_earlier_document_is_dropped() {
     let now = session.tried_out(|session| session.product_act(near, None));
     let held = now.answer.expect("a body").held;
     assert!(held.is_some(), "it is in the product already");
+}
+
+/// **An act pressed after it was tried works out nothing again**, though
+/// another was tried after it: each of two bodies is put in the product,
+/// which their findings offer and try. Red if a trial keeps nothing for the
+/// document's runs, or if the next trial takes its place.
+#[test]
+fn a_tried_act_is_pressed_for_nothing() {
+    for body in 0..2 {
+        let (mut session, bodies, log) = blocks();
+        let add = |node| SessionOp::AddToProduct { node, body: None };
+        session.tried_out(draw_checks);
+        let tried = asked(&log);
+        for node in bodies {
+            let tried = tried.iter().flatten().any(
+                |question| matches!(question, Question::Act((op, Some(_))) if **op == add(node)),
+            );
+            assert!(tried, "its finding offers it");
+        }
+        let nodes = |doc: &Doc<_>| doc.ids().len();
+        let before = nodes(session.committed_doc());
+        let pressed = session.perform(add(bodies[body]));
+        assert!(pressed.refusal.is_none(), "{:?}", pressed.refusal);
+        session.pump();
+        assert!(nodes(session.committed_doc()) > before);
+        common::assert_tried_before(&session, "into the product");
+    }
 }
 
 /// **A new document lets go of the old one's run**, though an act was tried

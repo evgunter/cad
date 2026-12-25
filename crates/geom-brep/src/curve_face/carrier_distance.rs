@@ -352,8 +352,8 @@ pub fn run_reading<T: Decide>(
 }
 
 /// Whether a reader holds a run's root on the surface, or reads it.
-#[derive(Clone, Copy, PartialEq)]
-enum Root {
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Root {
     Held,
     Read,
 }
@@ -458,14 +458,12 @@ impl<T: Decide> ConvexLine<T> {
                 center: frame.origin(),
                 radius: radius.get(),
             }),
-            geom::Surface::Cone {
-                frame, half_angle, ..
-            } => {
+            geom::Surface::Cone { frame, slope, .. } => {
                 let axis = geom::Line {
                     origin: frame.origin(),
                     dir: frame.axis_unit(),
                 };
-                Some(Self::Cone(ConeLine::new(line, axis, half_angle.get())))
+                Some(Self::Cone(ConeLine::new(line, axis, slope)))
             }
             _ => None,
         }
@@ -627,7 +625,7 @@ struct ConeLine<T: Real> {
     line: geom::Line<T>,
     /// The cone's axis from its apex.
     axis: geom::Line<T>,
-    half_angle: T,
+    slope: geom::ConeSlope<T>,
     sin: T,
     cos: T,
     /// `s`, the line's rate across the axis.
@@ -647,13 +645,13 @@ struct FromAxis<T> {
 }
 
 impl<T: Decide> ConeLine<T> {
-    fn new(line: geom::Line<T>, axis: geom::Line<T>, half_angle: T) -> Self {
-        let (sin, cos) = half_angle.sin_cos();
+    fn new(line: geom::Line<T>, axis: geom::Line<T>, slope: geom::ConeSlope<T>) -> Self {
+        let (sin, cos) = slope.sin_cos();
         let (d, n) = (line.dir.get(), axis.dir.get());
         Self {
             line,
             axis,
-            half_angle,
+            slope,
             sin,
             cos,
             across: d.cross(n).norm(),
@@ -678,7 +676,7 @@ impl<T: Decide> ConeLine<T> {
     /// The point's elevation from the nearer nappe, the double cone's
     /// distance, as a run's ends are read ([`foot`]).
     fn dist(&self, t: T) -> T {
-        crate::cone_elevation(self.axis, self.half_angle, None, point(self.line, t))
+        crate::cone_elevation(self.axis, self.slope, None, point(self.line, t))
     }
 
     /// **The run on the cone.** From one nappe the elevation is convex
@@ -1271,13 +1269,7 @@ fn walk_pieces<T: Decide>(
     reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a run's bisection within the band: spliced where its reading rests on its escalations, superseded where another reading answers instead"
 )]
 fn recorded_run<R>(walk: impl FnOnce() -> R, rests: impl FnOnce(&R) -> bool) -> R {
-    let (read, record) = k_stats::detached(walk);
-    if rests(&read) {
-        k_stats::splice(record);
-    } else {
-        k_stats::splice_superseded(record);
-    }
-    read
+    k_stats::sealed(walk).splice_where(rests)
 }
 
 /// The upper end of a piece's [`piece_range`], with [`piece_curl`] asked
@@ -1348,8 +1340,8 @@ pub enum Between {
 }
 
 /// **[`Between`] for the run of `carrier` between two parameters**, the
-/// first where the reader holds the carrier on the surface ([`Run`]'s
-/// root). The run's two ends are read first (`EndRunRead::At`), and
+/// first where the reader has the carrier on the surface ([`Run`]'s
+/// root), held there or read there within the band (`on`). The run's two ends are read first (`EndRunRead::At`), and
 /// an end decided off answers `Leaves`, whichever way the run is given.
 /// Else what lies between them answers ([`between_ends`]), and of a conic or
 /// a spline on a cone by the reach over the run ([`reach_over`]). So `Stays` is a certificate, and
@@ -1370,6 +1362,7 @@ pub(super) fn between<T: Decide>(
     surface: &geom::Surface<T>,
     carrier: &geom::Curve3<T>,
     (root, end): (T, T),
+    on: Root,
     band: Band,
 ) -> Between {
     let run = Run { root, end };
@@ -1390,7 +1383,7 @@ pub(super) fn between<T: Decide>(
             let most = Allowed::fixed(RUN_BUDGET).limit();
             walk_within(dist, rho, carrier, run, most, band)
         };
-        between_ends(line, (run, Root::Held), pieces, open, band)
+        between_ends(line, (run, on), pieces, open, band)
     };
     recorded_run(walk, |read| matches!(read, Between::Undecided(_)))
 }
@@ -1589,7 +1582,10 @@ where
         && meetings.iter().any(|m| m.on_span.end().is_some())
         && {
             let point = |t| span.carrier().value_view().eval(t);
-            crate::curve_pair::ringed_by([point(other)], point(end), band)
+            // An open ring is told to nobody here: its distance stands on the
+            // record, and the corners that ask this side
+            // (`topo::boolean::sectors`) keep that record whole.
+            crate::curve_pair::ringed_by([point(other)], point(end), band).ringed
         };
     // The stretch: past the end's own meeting, to the next one.
     let start = held

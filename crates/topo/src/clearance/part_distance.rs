@@ -3949,7 +3949,7 @@ pub(super) enum RestAsk {
 
 impl RestAsk {
     /// The ask at the body scalar `T`: asked where a value is one float
-    /// ([`geom_brep::ScalarLanes::ROUNDED`]).
+    /// ([`geom_brep::ValueLanes::ROUNDED`]).
     pub(super) const fn at<T: geom_brep::ScalarLanes>() -> Self {
         if T::ROUNDED {
             Self::Asked
@@ -4305,7 +4305,7 @@ pub(super) mod rows {
                 "cone",
                 Surface::Cone {
                     frame: frame(),
-                    half_angle: geom::HalfAngle::fixture(0.4),
+                    slope: geom::ConeSlope::fixture_half_angle(0.4),
                 },
             ),
             (

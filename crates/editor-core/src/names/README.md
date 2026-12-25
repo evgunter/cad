@@ -228,15 +228,39 @@ would rename everything after an insertion.
   variable. If a value edit changes which pieces pair, the old name
   vanishes rather than following the position.
 - **Loft struts.** A wall runs from one strut of the loft's match to the
-  next. Where the strut that starts it is at a vertex of every section
-  the wall spans, the wall's pieces name it alone, and the seam there is
-  the pair of vertices. Where the strut ends part way along a side,
-  several walls can lie on one tuple of pieces, so the strut's minted id
-  (`StrutId`) follows the pieces: `PastStrut` on what it starts (a wall,
-  a rim, an interior section's edge) and `AtStrut` on what is at it (a
-  seam, a vertex). So sliding a strut along its side, or listing the
-  struts in another order, renames nothing, and adding or dropping one
-  renames only what it starts.
+  next, and so does its rim in each section. Where both struts are at
+  vertices of every section the part lies on, its pieces name it alone,
+  and the seam there is the pair of vertices. Where one ends part way along
+  a side, several parts can lie on one tuple of pieces, so **a part states
+  both of the struts it lies between** (`Between`, on a wall, a rim or an
+  interior section's edge), as a piece of an edge states both its ends
+  (N2). What is *at* such a strut, a seam or a vertex, states that one
+  (`AtStrut`, `AtFacing`). An end is a vertex that the pieces say, or a
+  strut:
+  - A listed strut is said by its minted id (`StrutId`).
+  - A wrapped loft lists none, so what the author drew stands there: a
+    section's id and the piece whose direction the strut is at. That is a
+    straight side, an arc at its start or its end as drawn, or a vertex
+    part way along a straight run that is carried to a parallel one. Where
+    several pieces of a section face so, its straight side names the strut,
+    or else the arc that starts there, or else the one that ends. Where
+    several sections have one, the section of the least id does.
+- **What an edit renames in a loft.** Both ends are stated because a part
+  named by its first alone would keep its name when another strut came
+  between, or passed it, and the name would then be of another part (the
+  scope rule above).
+  - Sliding a strut or turning a side renames nothing while the struts stay
+    in one order round every section, and neither does the order of a list
+    of struts.
+  - A strut added, dropped, or moved past another renames the parts on both
+    sides of where it was and is. The rest keep their names. A part that is
+    divided, or that grows, does not keep its own.
+  - Listing the sections in another order never changes what names a strut.
+    A wall holds its sections in the loft's order, so a wall between two
+    sections that are no longer next to each other goes, and one between
+    two that change places is another name.
+  - A reference to a name that went is refused, and is not bound to what is
+    there now.
 - **A loft's sub-arc pieces** add `SubArc(q)` and `SubArcJoint(q)` to
   the whole's name, and an edit that changes a sub-arc count renumbers
   them. *Not yet:* a one-segment pattern does not match a piece
@@ -323,6 +347,10 @@ order:
   it**: `Merged` of them. No member is chosen over another.
 - **Along member edges for part and a seam for the rest**: named from
   its two faces, as a seam is.
+- *Not yet*: an edge on a spline that runs along several member edges is
+  named from its two faces too, and the vertices at its ends as seams
+  meeting
+  (`work/splice/a-unions-flush-reading-cannot-follow-a-nurbs-carrier.md`).
 
 A member edge that such a set lists keeps its own name, qualified by its
 ends, for any stretch outside the set: they are different cells.
@@ -359,10 +387,15 @@ and mostly in some member orders only. It happens
   fold's steps left in common, and not, as on a plane, by whether the
   regions themselves meet
   (`work/borders/off-a-plane-lost-regions-are-linked-by-the-cells-they-share.md`);
-- on any carrier, where a piece's edge lies along one operand's rim and the
-  region lost across it was the other operand's, so that no step saw the two
-  side by side. The wall there is missed, and in some poses in every order
-  (`work/borders/a-piece-that-arrives-after-the-region-beside-it-was-lost-misses-its-wall.md`);
+- where a region was lost from several members' tops that had merged, and the
+  parts of it that this face's members held stand apart. They are taken for
+  one obstacle, and a wall of the one that divides nothing is cited
+  (`work/borders/two-parts-of-one-lost-region-that-stand-apart-are-one-divider.md`);
+- where a piece's edge lies along one operand's *curved* rim and the region
+  lost across it was the other operand's, so that no step saw the two side by
+  side. On straight edges the kernel says which edges share a line, and the
+  wall is found
+  (`work/borders/a-wall-along-a-curved-rim-is-missed-from-the-other-operands-side.md`);
 - where several tools together divide a face along a line, each touching the
   face there without taking area from it. Only the cut that completes the
   division records the line, so the pieces cite that tool's walls alone, and

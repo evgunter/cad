@@ -5796,9 +5796,9 @@ impl<T: Real> Real for Sym<T> {
         Self::literal(x)
     }
 
-    fn from_computed(x: f64) -> Self {
+    fn from_computed(x: f64) -> Self::Value {
         // from_computed: scalar — Sym's impl: an opaque unknown over its numeric scalar's
-        Self::opaque(T::from_computed(x))
+        Sym::opaque(T::from_computed(x))
     }
 
     fn from_place(x: f64) -> Self {
@@ -5874,9 +5874,13 @@ impl<T: Real> Real for Sym<T> {
         by: [Self; 3],
         apex: [Self; 3],
         k: [Self; 3],
-        half_angle: Self,
+        slope: Self,
     ) -> crate::ConeFoot<Self> {
-        Self::posed_cone_foot(at, by, apex, k, half_angle)
+        Self::posed_cone_foot(at, by, apex, k, slope)
+    }
+
+    fn slope_sin_cos(self) -> (Self, Self) {
+        self.posed_slope_sin_cos()
     }
 
     fn sphere_offset(at: [Self; 3], o: [Self; 3], r: Self) -> Self {

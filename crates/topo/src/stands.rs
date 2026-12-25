@@ -406,10 +406,13 @@ pub(crate) fn ladder_agreeing<T: geom_brep::ScalarLanes, S, E: From<LadderRefusa
     // disagreement within it, and a crossing it cannot — a face poking
     // across between vertices all on one side — is a higher cell's,
     // whose own check reads it (the census's, as a loop's edge crossing
-    // between agreeing vertices is in [`crate::one_region`]). Reading the
-    // next rung only where this one placed nothing is what keeps a valid
-    // body from probing every edge midpoint and face interior once its
-    // vertices agree.
+    // between agreeing vertices is in [`crate::one_region`]). At a point the
+    // next rung is read only where this one placed nothing, which keeps a
+    // valid body from probing every edge midpoint and face interior once its
+    // vertices agree. Over a box it is read too where one witness left this
+    // rung open, which is on the record. *Not yet* where the box's own witness
+    // leaves the same one open: the leaf then certifies on the next rung's
+    // answer (`work/attempts/two-ladders-in-a-row-certify-past-a-rung-that-the-box-and-its-witness-both-leave-open.md`).
     let mut by_rung: [Vec<Cell>; 3] = [Vec::new(), Vec::new(), Vec::new()];
     for cell in cells {
         by_rung[cell.rung()].push(cell);
@@ -907,9 +910,13 @@ mod rung_three_rows {
             geom_core::Size::fixture(0.2),
             Vec3::new(1.0, 0.0, 0.0),
         );
-        let spec = geom_brep::EdgeCurveSpec::arc_of_circle(circle, 0.0, core::f64::consts::TAU)
-            .unwrap()
-            .at_rest_in_chart(chart, false);
+        let spec = geom_brep::EdgeCurveSpec::arc_of_circle(
+            geom_brep::StatedCurve::new(circle),
+            0.0,
+            core::f64::consts::TAU,
+        )
+        .unwrap()
+        .at_rest_in_chart(chart, false);
         body.set_edge_curve(planted.edge, spec, tol).unwrap();
         // The planted disc's loop winds clockwise about the host's
         // normal; its sense turned, it winds counter-clockwise about its

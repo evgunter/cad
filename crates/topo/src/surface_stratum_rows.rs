@@ -197,7 +197,7 @@ impl Patch {
             },
             Kind::Cone(a) => Surface::Cone {
                 frame,
-                half_angle: geom::HalfAngle::fixture(f(a)),
+                slope: geom::ConeSlope::fixture_half_angle(f(a)),
             },
             Kind::Cylinder(r) => Surface::Cylinder {
                 frame,
@@ -378,7 +378,12 @@ impl Side {
         let (n, t0, t1) = if t0 < t1 { (n, t0, t1) } else { (-n, -t0, -t1) };
         EdgeCurveSpec {
             description,
-            carrier: Curve3::circle(c.map(f), n.map(f), geom_core::Size::fixture(f(r)), u.map(f)),
+            carrier: geom_brep::StatedCurve::new(Curve3::circle(
+                c.map(f),
+                n.map(f),
+                geom_core::Size::fixture(f(r)),
+                u.map(f),
+            )),
             param_start: f(t0),
             param_end: f(t1),
         }

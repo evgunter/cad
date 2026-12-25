@@ -58,6 +58,11 @@ geom_core::decisions! {
         SheetApexJunction,
         /// Which way a loop turns as it passes an apex.
         SheetApexTurn,
+        /// Which side of a whole count of tori a seam region's face's
+        /// area lies.
+        ClaimSide,
+        /// How many times a seam region's faces cover the torus.
+        RegionCover,
     }
 }
 
@@ -423,11 +428,9 @@ pub fn boundary_material_sign_holding<T: Decide>(
             let (origin, axis) = (frame.origin(), frame.axis_unit());
             cylinder_material_sign(origin, axis, radius.get(), loops, band)
         }
-        Surface::Cone {
-            frame, half_angle, ..
-        } => {
+        Surface::Cone { frame, slope, .. } => {
             let (apex, axis) = (frame.origin(), frame.axis_unit());
-            cone_material_sign(surface, apex, axis, half_angle.get(), loops, band)
+            cone_material_sign(surface, apex, axis, slope, loops, band)
         }
         Surface::Sphere { frame, radius, .. } => {
             let (center, axis) = (frame.origin(), frame.axis());
@@ -643,12 +646,9 @@ pub fn iso_rectangle_sides<T: Decide>(
             linear_rims_at_extremes(&b, band)?;
             Ok(b.sides)
         }
-        Surface::Cone {
-            frame, half_angle, ..
-        } => {
+        Surface::Cone { frame, slope, .. } => {
             let (apex, axis) = (frame.origin(), frame.axis_unit());
-            let (sin_a, cos_a) = half_angle.sin_cos();
-            let b = cone_boundary(apex, axis, sin_a, cos_a, outer, band)?;
+            let b = cone_boundary(apex, axis, slope, outer, band)?;
             linear_rims_at_extremes(&b, band)?;
             Ok(b.sides)
         }
@@ -846,12 +846,15 @@ impl<T: Real> IsoChart<T> {
             Surface::Cylinder { frame, radius } => Some(Self::Ruled(RuledChart::Cylinder(
                 CylinderRecord::stored(frame.origin(), frame.axis_unit(), radius.get()),
             ))),
-            Surface::Cone { frame, half_angle } => Some(Self::Ruled(RuledChart::Cone {
-                apex: frame.origin(),
-                axis: frame.axis(),
-                sin_a: half_angle.sin(),
-                cos_a: half_angle.cos(),
-            })),
+            Surface::Cone { frame, slope } => {
+                let (sin_a, cos_a) = slope.sin_cos();
+                Some(Self::Ruled(RuledChart::Cone {
+                    apex: frame.origin(),
+                    axis: frame.axis(),
+                    sin_a,
+                    cos_a,
+                }))
+            }
             Surface::Sphere { frame, radius } => Some(Self::Round(RoundChart::Sphere {
                 center: frame.origin(),
                 radius: radius.get(),
@@ -2654,11 +2657,9 @@ fn curved_face_read<T: Decide>(
             let (origin, axis) = (frame.origin(), frame.axis_unit());
             cylinder_face_about(origin, axis, radius.get(), loops, band, about)
         }
-        Surface::Cone {
-            frame, half_angle, ..
-        } => {
+        Surface::Cone { frame, slope, .. } => {
             let (apex, axis) = (frame.origin(), frame.axis_unit());
-            cone_face_contribution(surface, apex, axis, half_angle.get(), loops, band)
+            cone_face_contribution(surface, apex, axis, slope, loops, band)
         }
         Surface::Sphere { frame, radius, .. } => {
             let (center, axis) = (frame.origin(), frame.axis());
@@ -3129,11 +3130,11 @@ pub fn cone_face_contribution<T: Decide>(
     cone: &Surface<T>,
     apex: Point3<T>,
     axis: UnitVec3<T>,
-    half_angle: T,
+    slope: geom::ConeSlope<T>,
     loops: &[&[LoopEdge<T>]],
     band: Band,
 ) -> Result<FaceContribution<T>, PropsError> {
-    let (read, turns) = cone_face_read(cone, apex, axis, half_angle, loops, band)?;
+    let (read, turns) = cone_face_read(cone, apex, axis, slope, loops, band)?;
     let edges = loops.iter().flat_map(|lp| lp.iter());
     assert_eq!(
         edges.clone().count(),
@@ -3143,7 +3144,7 @@ pub fn cone_face_contribution<T: Decide>(
     let measured = cone_shape::shape_and_area(&cone_shape::ConeFace {
         apex,
         axis: axis.get(),
-        half_angle,
+        slope,
         nappe: read.nappe,
         anchor: read.anchor,
         edges: edges.zip(turns.edges).collect(),
@@ -3201,7 +3202,7 @@ fn cone_face_read<T: Decide>(
     cone: &Surface<T>,
     apex: Point3<T>,
     axis: UnitVec3<T>,
-    half_angle: T,
+    slope: geom::ConeSlope<T>,
     loops: &[&[LoopEdge<T>]],
     band: Band,
 ) -> Result<(ConeLoops<T>, ConeTurns<T>), PropsError> {
@@ -3210,7 +3211,7 @@ fn cone_face_read<T: Decide>(
             what: "curved face with an empty boundary",
         });
     };
-    let read = cone_loops(apex, axis, half_angle, loops, band)?;
+    let read = cone_loops(apex, axis, slope, loops, band)?;
     let w = cone_loop_winding(cone, apex, axis, outer, AtApex::AlongGenerator, band)?;
     let rings = rings
         .iter()
@@ -3321,15 +3322,15 @@ struct ConeLoops<T: Real> {
 fn cone_loops<T: Decide>(
     apex: Point3<T>,
     axis: UnitVec3<T>,
-    half_angle: T,
+    slope: geom::ConeSlope<T>,
     loops: &[&[LoopEdge<T>]],
     band: Band,
 ) -> Result<ConeLoops<T>, PropsError> {
-    let (sin_a, cos_a) = half_angle.sin_cos();
+    let (sin_a, cos_a) = slope.sin_cos();
     let slant = |p: Point3<T>| (p - apex).dot(axis.get()) / cos_a;
     for &edges in loops {
         for e in edges {
-            require_on_cone(apex, axis, sin_a, cos_a, e, band)?;
+            require_on_cone(apex, axis, slope, e, band)?;
         }
         require_cone_conic_spans(edges, band)?;
     }
@@ -3401,7 +3402,7 @@ fn cone_nappe<T: Decide>(ends: &[T], band: Band) -> Result<T, PropsError> {
 
 /// **The gates a cone cap passes before the cap quadrature reads it**
 /// (`topo`'s curved-rim lane, for a cone face a spiric or a spline
-/// bounds), on the cone of `apex`, `axis` and `half_angle`, the closed
+/// bounds), on the cone of `apex`, `axis` and `slope`, the closed
 /// form's (`cone_loops`) where they apply to the
 /// carrier:
 /// a line, a circle or an ellipse lies on the cone (`require_on_cone`)
@@ -3417,16 +3418,16 @@ fn cone_nappe<T: Decide>(ends: &[T], band: Band) -> Result<T, PropsError> {
 /// [`PropsError::NappeSpanning`], [`PropsError::DegenerateFace`],
 /// `require_on_cone`'s and `require_cone_conic_spans`'s refusals.
 pub fn require_cone_cap<T: Decide>(
-    (apex, axis, half_angle): (Point3<T>, UnitVec3<T>, T),
+    (apex, axis, slope): (Point3<T>, UnitVec3<T>, geom::ConeSlope<T>),
     loops: &[&[LoopEdge<T>]],
     band: Band,
 ) -> Result<(), PropsError> {
-    let (sin_a, cos_a) = half_angle.sin_cos();
+    let cos_a = slope.cos();
     let mut ends = Vec::new();
     for &edges in loops {
         for e in edges {
             if !e.carrier.is_curved() || e.carrier.conic().is_some() {
-                require_on_cone(apex, axis, sin_a, cos_a, e, band)?;
+                require_on_cone(apex, axis, slope, e, band)?;
             }
             let (lo, hi) = e
                 .carrier
@@ -3466,32 +3467,20 @@ pub fn require_cone_cap<T: Decide>(
 fn require_on_cone<T: Decide>(
     apex: Point3<T>,
     axis: UnitVec3<T>,
-    sin_a: T,
-    cos_a: T,
+    slope: geom::ConeSlope<T>,
     e: &LoopEdge<T>,
     band: Band,
 ) -> Result<(), PropsError> {
     match e.carrier {
         Curve3::Line(geom::Line { dir, .. }) => {
-            require_cone_generator(apex, axis, sin_a, cos_a, dir, e, band)
+            require_cone_generator(apex, axis, slope, dir, e, band)
         }
         Curve3::Circle(circle) => {
             let (center, n_c) = (circle.frame().origin(), circle.axis());
             let r_c = circle.radius();
-            require_cone_circle(
-                apex,
-                axis,
-                sin_a,
-                cos_a,
-                (center, n_c, r_c),
-                &e.carrier,
-                band,
-            )
-            .map(|_| ())
+            require_cone_circle(apex, axis, slope, (center, n_c, r_c), &e.carrier, band).map(|_| ())
         }
-        Curve3::Ellipse(conic_k) => {
-            require_cone_ellipse(apex, axis, sin_a, cos_a, conic_k, e, band)
-        }
+        Curve3::Ellipse(conic_k) => require_cone_ellipse(apex, axis, slope, conic_k, e, band),
         Curve3::Nurbs(_) | Curve3::Spiric { .. } | Curve3::Periodic(_) => {
             Err(PropsError::Unimplemented)
         }
@@ -3505,12 +3494,12 @@ fn require_on_cone<T: Decide>(
 fn require_cone_circle<T: Decide>(
     apex: Point3<T>,
     axis: UnitVec3<T>,
-    sin_a: T,
-    cos_a: T,
+    slope: geom::ConeSlope<T>,
     (center, n_c, r_c): (Point3<T>, Vec3<T>, T),
     circle: &Curve3<T>,
     band: Band,
 ) -> Result<NonzeroSign, PropsError> {
+    let (sin_a, cos_a) = slope.sin_cos();
     let axis = axis.get();
     let rim = crate::ExtentBall::of_covered(circle.cover().as_ref().ok()).lever();
     let s = classify_as(
@@ -3527,7 +3516,7 @@ fn require_cone_circle<T: Decide>(
     let w = center - apex;
     require_zero(
         RimRead::Fit,
-        Margin::of(cone_offset(r_c, w.dot(axis).abs(), sin_a, cos_a)),
+        Margin::of(cone_offset(r_c, w.dot(axis).abs(), slope)),
         band,
         Premise::OnSurface,
     )?;
@@ -3599,15 +3588,15 @@ fn require_cone_circle<T: Decide>(
 fn require_cone_ellipse<T: Decide>(
     apex: Point3<T>,
     axis: UnitVec3<T>,
-    sin_a: T,
-    cos_a: T,
+    slope: geom::ConeSlope<T>,
     conic_k: geom::Ellipse<T>,
     e: &LoopEdge<T>,
     band: Band,
 ) -> Result<(), PropsError> {
     use geom::Conic;
+    let (sin_a, cos_a) = slope.sin_cos();
     let axis = axis.get();
-    let (cos2, sin2) = (cos_a.powi(2), sin_a.powi(2));
+    let (sin2, cos2) = slope.squares();
     let perp = |p: Vec3<T>| p - axis * p.dot(axis);
     let m = |p: Vec3<T>, q: Vec3<T>| perp(p).dot(perp(q)) * cos2 - p.dot(axis) * q.dot(axis) * sin2;
     let piece = (e.t1 - e.t0) / T::from_f64(128.0);
@@ -3628,8 +3617,7 @@ fn require_cone_ellipse<T: Decide>(
             .max((hm - ha).abs() - (ha.powi(2) + hb.powi(2)).sqrt());
         let mbb = m(bm, bm);
         let rho = perp(w).norm();
-        let q_max = (cone_offset(rho, hm.abs(), sin_a, cos_a) * (rho * cos_a + hm.abs() * sin_a))
-            .abs()
+        let q_max = (cone_offset(rho, hm.abs(), slope) * (rho * cos_a + hm.abs() * sin_a)).abs()
             + (m(w, am) - mbb).abs() * T::from_f64(2.0) * x_max
             + m(w, bm).abs() * T::from_f64(2.0) * y_max
             + (m(am, am) - mbb).abs() * x_max.powi(2)
@@ -3684,12 +3672,12 @@ fn require_cone_ellipse<T: Decide>(
 fn require_cone_generator<T: Decide>(
     apex: Point3<T>,
     axis: UnitVec3<T>,
-    sin_a: T,
-    cos_a: T,
+    slope: geom::ConeSlope<T>,
     dir: UnitVec3<T>,
     e: &LoopEdge<T>,
     band: Band,
 ) -> Result<(), PropsError> {
+    let cos_a = slope.cos();
     let radial = |p: Point3<T>| {
         geom::Line {
             origin: apex,
@@ -3702,8 +3690,8 @@ fn require_cone_generator<T: Decide>(
         (e.p0() - apex).dot(axis.get()),
         (e.p1() - apex).dot(axis.get()),
     );
-    let f0 = cone_offset(q0.norm(), h0.abs(), sin_a, cos_a);
-    let f1 = cone_offset(q1.norm(), h1.abs(), sin_a, cos_a);
+    let f0 = cone_offset(q0.norm(), h0.abs(), slope);
+    let f1 = cone_offset(q1.norm(), h1.abs(), slope);
     // Over a piece on one side of the apex's plane: the larger end, and
     // the depth inside.
     let piece = |qa: Vec3<T>, fa: T, qb: Vec3<T>, fb: T| {
@@ -3872,14 +3860,12 @@ fn cone_material_sign<T: Decide>(
     cone: &Surface<T>,
     apex: Point3<T>,
     axis: UnitVec3<T>,
-    half_angle: T,
+    slope: geom::ConeSlope<T>,
     loops: &[&[LoopEdge<T>]],
     band: Band,
 ) -> Result<MaterialSign, PropsError> {
     Ok(MaterialSign::Encoded(
-        cone_face_read(cone, apex, axis, half_angle, loops, band)?
-            .0
-            .side,
+        cone_face_read(cone, apex, axis, slope, loops, band)?.0.side,
     ))
 }
 
@@ -4581,11 +4567,11 @@ fn cone_loop_winding<T: Decide>(
 fn cone_boundary<T: Decide>(
     apex: Point3<T>,
     axis: UnitVec3<T>,
-    sin_a: T,
-    cos_a: T,
+    slope: geom::ConeSlope<T>,
     edges: &[LoopEdge<T>],
     band: Band,
 ) -> Result<LinearBoundary<T, LengthLevel<T>>, PropsError> {
+    let (sin_a, cos_a) = slope.sin_cos();
     let mut rims = Vec::new();
     let mut levels = Vec::new();
     let mut generators = false;
@@ -4600,7 +4586,7 @@ fn cone_boundary<T: Decide>(
         match chart.read(e, band)? {
             Ruled::Line(geom::Line { dir, .. }) => {
                 generators = true;
-                require_cone_generator(apex, axis, sin_a, cos_a, dir, e, band)?;
+                require_cone_generator(apex, axis, slope, dir, e, band)?;
                 levels.push(LengthLevel((e.p0() - apex).dot(axis.get()) / cos_a));
                 levels.push(LengthLevel((e.p1() - apex).dot(axis.get()) / cos_a));
                 sides.push(IsoFamily::U);
@@ -4608,15 +4594,8 @@ fn cone_boundary<T: Decide>(
             Ruled::Circle(circle) => {
                 let (center, n_c) = (circle.frame().origin(), circle.axis());
                 let r_c = circle.radius();
-                let s = require_cone_circle(
-                    apex,
-                    axis,
-                    sin_a,
-                    cos_a,
-                    (center, n_c, r_c),
-                    &e.carrier,
-                    band,
-                )?;
+                let s =
+                    require_cone_circle(apex, axis, slope, (center, n_c, r_c), &e.carrier, band)?;
                 require_rim_incidence(
                     center - apex,
                     n_c,
@@ -6229,6 +6208,18 @@ pub enum SeamCover {
     MixedSense,
 }
 
+impl SeamCover {
+    /// The cover of a region claimed `times` times, at least once.
+    #[must_use]
+    pub(super) fn claimed(times: usize) -> Self {
+        if times < 2 {
+            Self::Once
+        } else {
+            Self::Over { times }
+        }
+    }
+}
+
 /// **The cover census of a seam region**: how many times its members
 /// claim it under their sense bits. `claims` pairs each member's sense
 /// bit with the run of `region`'s member loops that are its own.
@@ -6338,8 +6329,7 @@ pub fn sphere_region_cover<T: Decide>(
     // claim the region at most `members + 1` times.
     for (c, halves) in (0..=claims.len()).zip((1_i64..).step_by(2)) {
         match above(halves) {
-            Some(false) if c == 0 => return Ok(SeamCover::Once),
-            Some(false) => return Ok(SeamCover::Over { times: c + 1 }),
+            Some(false) => return Ok(SeamCover::claimed(c + 1)),
             Some(true) => {}
             None => return Ok(SeamCover::Unresolved),
         }
@@ -9235,7 +9225,8 @@ mod ruling_scale_rows {
     #[test]
     fn a_cone_generator_reads_alike_either_way() {
         let apex = Point3::new(0.0, 0.0, 0.0);
-        let (sin_a, cos_a) = 0.5f64.sin_cos();
+        let slope = geom::ConeSlope::fixture_half_angle(0.5f64);
+        let (sin_a, cos_a) = slope.sin_cos();
         let g = Vec3::new(sin_a, 0.0, cos_a);
         let shift = (band().zero() * sin_a / cos_a / cos_a).sqrt();
         for (shift, generator) in [(0.0, true), (shift, false)] {
@@ -9247,8 +9238,7 @@ mod ruling_scale_rows {
                 let read = require_cone_generator(
                     apex,
                     geom_core::UnitVec3::exact_z(),
-                    sin_a,
-                    cos_a,
+                    slope,
                     dir,
                     &e,
                     band(),
@@ -10066,13 +10056,13 @@ mod pole_side_rows {
 #[allow(clippy::unwrap_used)]
 mod rim_member_rows {
     use super::{LengthLevel, LinearBoundary, Rim, RimArms, unanimous_rim_side};
-    use geom_core::test_support::members::{Draw, Tally, trial};
+    use geom_core::test_support::members::{Draw, Off, Tally, off, trial};
     use geom_core::{Band, Decide, NonzeroSign, Tol};
 
     /// Two rims at a face's two levels, the upper about the band from the
     /// lower, each run either way.
-    fn read<T: Decide>(p: T, ups: [bool; 2], (c, k): (f64, f64), near: f64) -> Option<String> {
-        let at = T::from_f64(c) + T::from_f64(k) * p;
+    fn read<T: Decide>(p: T, ups: [bool; 2], level: Off, near: f64) -> Option<String> {
+        let at = off(p, level);
         let edges = [T::zero(), at + T::from_f64(near)];
         let rims = [T::zero(), at]
             .into_iter()
@@ -10101,8 +10091,8 @@ mod rim_member_rows {
     }
 
     /// **A box whose rims answer holds no member that answers otherwise or
-    /// refuses.** 53 of 4,446 did while a rim undecided at some members alone
-    /// was passed over ([`geom_core::ladder::climb_agreeing`]).
+    /// refuses**, as one did while a rim undecided at some members alone was
+    /// passed over ([`geom_core::ladder::climb_agreeing`]).
     #[test]
     fn rims_read_over_a_box_are_read_so_at_every_member() {
         let eps = Tol::witness().eps();
@@ -10111,6 +10101,7 @@ mod rim_member_rows {
         for _ in 0..20_000 {
             let ups = [(); 2].map(|()| draw.pick(&[true, false]));
             let level = (
+                0.0,
                 draw.pick(&[0.5, 5.0, 9.0, 9.9, 10.1, 11.0, 30.0]) * eps,
                 draw.pick(&[0.0, 1.0]),
             );
@@ -10125,8 +10116,6 @@ mod rim_member_rows {
             );
         }
         eprintln!("unanimous rims: {tally:?}");
-        assert!(tally.answered > 1000, "{tally:?}");
-        // The verdicts are the reading's own, which no question asks yet.
-        assert_eq!((tally.wrong, tally.refused), (0, 0), "{:?}", tally.shown);
+        tally.answers_alike("unanimous_rim_side", 1000);
     }
 }

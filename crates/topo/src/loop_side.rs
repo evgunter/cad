@@ -114,9 +114,9 @@ pub(crate) enum EveryVertex<B, E> {
 /// whole question) is kept as a limit, so every vertex in `vertices`
 /// (every vertex of the loop) is read, and a loop placed inside at one
 /// vertex and outside at another is [`EveryVertex::Outside`] at the
-/// outside one, whichever comes first. A vertex kept in band beside a
-/// decided reading is superseded, as [`ladder::climb_agreeing`] records
-/// it.
+/// outside one, whichever comes first. A vertex left undecided beside a
+/// decided one is read past only where every member of the box leaves it so
+/// ([`ladder::climb_agreeing`]).
 pub(crate) fn inside_at_every_vertex<T: geom_core::Decide, B, E>(
     vertices: &[VertexKey],
     mut place: impl FnMut(VertexKey) -> Rung<Result<VertexPlaced<B>, E>, E>,
