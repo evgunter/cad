@@ -64,6 +64,7 @@ fn refusal_of(
                 },
             }],
             beside_ends: Vec::new(),
+            open_end: false,
         }),
     };
     let escalated = |_, diag| panic!("no reading in band: {diag:?}");

@@ -37,6 +37,13 @@ the record. No body is shown to come out wrong.
   members, a member that refuses counted.
 - A door that makes the caller say which of the two it is, if that is small.
 
-`passes` itself is mended in PR 11018.
+**On main too, at one ray against one edge** (2026-12-25, main at 3ce352c898):
+an edge met within ε, whose box and middle leave the same verdicts, holds
+members that read Clear and leave none. The line x = 1 along y, the ray square
+to it and 0.7 ε off, its point 9 ± 1.3 ε along: at 10.3 ε the member is
+clear. No solid's side is shown to differ, and whole rays of that kind are
+being drawn.
+
+`passes` itself is mended in PR 11018, on the door that this row asks for.
 
 Done when each caller is shown sound, or keeps a reading that straddles.

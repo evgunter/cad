@@ -106,3 +106,6 @@ minted, and fails where they part otherwise: two places at one number swapped,
 or an expression over another place. A row holds each of the two. A fast row
 subtracts and intersects two crossing rods at `Sym<f64>`; it is red until the
 mend, so it goes in with it.
+
+**Claimed by ATTEMPTS, 2026-12-25**: the lane of the check on held readings has
+it, after the one-sided door's first PR is frozen for review.
