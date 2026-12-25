@@ -269,7 +269,7 @@ impl PartResolver for Lacks {
     fn resolve(&self, _: &DocRef, _: Tol) -> Result<ProfileDoc, ResolveFailure> {
         Err(ResolveFailure {
             fault: self.0,
-            message: String::new(),
+            message: String::new().into(),
         })
     }
 }
