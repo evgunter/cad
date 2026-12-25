@@ -142,7 +142,7 @@ fn op(o: BooleanOp, a: &B, b: &B, tag: &str, out: &mut String, orders: usize, r:
                 eprintln!("RECORDS {on:#?}");
             }
             let (cells, counts) = s.rsplit_once(" [").unwrap();
-            format!("BODY {:08x}/{:08x} f{} r{}", hash(cells) >> 32, hash(counts) >> 32, bb.body.faces().count(), bb.body.faces().map(|f| f.1.rings.len()).sum::<usize>())
+            format!("BODY {:08x}/{:08x} n{} f{} r{}", hash(cells) >> 32, hash(counts) >> 32, bb.body.faces().map(|f| f.1.surface).collect::<std::collections::BTreeSet<_>>().len(), bb.body.faces().count(), bb.body.faces().map(|f| f.1.rings.len()).sum::<usize>())
         }
     };
     let got = run();

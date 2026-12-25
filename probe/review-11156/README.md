@@ -16,3 +16,4 @@
 - `crates/sweep/examples/review_tube_box.rs <0|1|2>`: the square tube and the
   ball over a box of its height, width or bore, against four members. Slow at
   a height of 0.3: stop it by a timeout.
+- `directions.py <a.m>...`: refusals and shared records, both ways, of `<a.m>` (main) against `<a.h>`.
