@@ -10,7 +10,7 @@ Probes: `mod review_10573` at the end of `crates/viewer/tests/lists_keep_their_e
 - Taken out one at a time with nothing else in the list, so the entry goes: add member 1, and all three come.
 - Members written out, `[xs[2], beside]`: take member 2 out and add it again, and members 0 and 1 come with it. So a take and an add of one member are not each other's reverse.
 - **Nothing tells the person.** The button says only "Add to the product", as it does for the pattern in the graph. With an entry left, the same click brings one member, and the button names it.
-- In 960 random presses, every add that moved another member had this cause (55 of them). `absent` answers `None` where no entry reads the family, and `Door::Add` takes it whole.
+- In 960 random steps, 55 adds of one member moved others too; every one that I printed (16) had this cause. `absent` answers `None` where no entry reads the family, and `Door::Add` takes it whole.
 
 **M2. In a group, a pattern that is used up cannot be added back** (demonstrated, `h1`). The body says that this gap is closed.
 - A group lists `[…xs, d]` and the product holds its copy. Take each member out by hand, or unite each with a body and delete the unions. The list is `[…xs less all, d]` and the boxes are out.
