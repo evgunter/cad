@@ -168,12 +168,7 @@ where
                 let at = format!("{what}, over {run:?}, turned {turn}");
                 let aligned = found(&block(wall, 0.0, turn, 1.0, run), &rod);
                 assert!(seam_in_top(&aligned), "{at}: the seam lies in the top");
-                if run == WITHIN_THE_ROD {
-                    assert!(seam_crosses(&aligned), "{at}, aligned: {aligned:?}");
-                } else {
-                    assert!(!overlap(&aligned), "{at}, aligned: {aligned:?}");
-                    assert!(undecided(&aligned), "{at}, aligned: {aligned:?}");
-                }
+                assert!(seam_crosses(&aligned), "{at}, aligned: {aligned:?}");
                 let turned = found(&block(wall, 1.0, turn, 1.0, run), &rod);
                 assert!(!seam_in_top(&turned), "{at}: the seam is off the top");
                 assert!(overlap(&turned), "{at}, off the seam: {turned:?}");
