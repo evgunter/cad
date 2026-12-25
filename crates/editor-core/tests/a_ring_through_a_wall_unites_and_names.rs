@@ -84,6 +84,7 @@ fn prism(
         Node::Extrude {
             profile: section.into(),
             distance: len(height),
+            slide: editor_core::straight(),
         },
     )
 }
