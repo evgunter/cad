@@ -469,9 +469,8 @@ macro_rules! nurbs_curve {
         pub struct $Curve<T: Real> {
             knots: Knots<T>,
             control: Vec<$Point<T>>,
-            /// The weights, held in `T` with their value channel
-            /// ([`Weights`]): a built carrier's are points
-            /// (`net::weight_channel`), so the channel is always there.
+            /// The weights, held in `T`, and as numbers where every one is
+            /// a point ([`Weights`]).
             weights: Weights<T>,
             /// What the curve remembers of itself. A function of the
             /// fields above, which nothing mutates after construction,
@@ -630,15 +629,13 @@ macro_rules! nurbs_curve {
             /// Validated construction (module docs for the invariants).
             /// The knots are held in `T` ([`Knots`]; at `f64` a
             /// [`KnotVector`] converts), and so are the weights; the
-            /// weights' value channel is read off them here, and every
-            /// structure decision on them reads it.
+            /// weights as numbers are read off them here where they are.
             ///
             /// # Errors
             ///
-            /// [`SplineError`] naming the exact violation: a weight that
-            /// is no single point ([`SplineError::CarrierWeightNotAPoint`],
-            /// or [`SplineError::WeightSignUndecided`] where its sign is
-            /// undecided), a breakpoint that is no single point
+            /// [`SplineError`] naming the exact violation: a weight that is
+            /// positive for some members and not for others
+            /// ([`SplineError::WeightSignUndecided`]), a breakpoint that is no single point
             /// ([`SplineError::CarrierKnotNotAPoint`]), count
             /// mismatches, or a non-positive/non-finite weight.
             /// (Knot vector violations are refused earlier, by
@@ -650,9 +647,8 @@ macro_rules! nurbs_curve {
             ) -> Result<Self, SplineError> {
                 let knots = knots.into();
                 net::carrier_knots(&knots)?;
-                let weight_channel = net::weight_channel(&weights)?;
-                net::validate_counts(knots.structure().control_count(), control.len(), &weight_channel)?;
-                let weights = Weights::points(weights)?;
+                let expected = knots.structure().control_count();
+                let weights = net::certified_net_weights(expected, control.len(), weights)?;
                 Ok(Self { knots, control, weights, memo: Arc::default(), $($spans: None,)? })
             }
 

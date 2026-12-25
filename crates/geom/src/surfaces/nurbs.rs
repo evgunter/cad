@@ -611,9 +611,9 @@ impl<T: SpanLocate> NurbsSurface<T> {
     /// Validated construction: `control.len()` must equal
     /// `knots_u.control_count() · knots_v.control_count()` (row-major
     /// layout, module docs), every breakpoint is one point
-    /// ([`SplineError::CarrierKnotNotAPoint`]), weights match, each is
-    /// one point, and they
-    /// are strictly positive and finite on their value channel. Knots
+    /// ([`SplineError::CarrierKnotNotAPoint`]), weights match, and each is
+    /// strictly positive and finite for every value it stands for
+    /// ([`Weights::new`]). Knots
     /// and weights are held in `T` (at `f64` a [`KnotVector`]
     /// converts), as [`crate::curves::NurbsCurve3::new`] holds them.
     ///
@@ -629,14 +629,13 @@ impl<T: SpanLocate> NurbsSurface<T> {
         let (knots_u, knots_v) = (knots_u.into(), knots_v.into());
         net::carrier_knots(&knots_u)?;
         net::carrier_knots(&knots_v)?;
-        let weight_channel = net::weight_channel(&weights)?;
         let expected = knots_u.structure().control_count() * knots_v.structure().control_count();
-        net::validate_counts(expected, control.len(), &weight_channel)?;
+        let weights = net::certified_net_weights(expected, control.len(), weights)?;
         Ok(Self {
             knots_u,
             knots_v,
             control,
-            weights: Weights::points(weights)?,
+            weights,
             written: WrittenAlong::default(),
             stretch: OnceLock::new(),
             axis_floors: OnceLock::new(),
