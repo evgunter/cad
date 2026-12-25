@@ -35,6 +35,7 @@
 
 use geom::{Curve3, Surface};
 use geom_brep::{FaceSense, OutwardNormal};
+use geom_core::interval::certification::Certification as _;
 use geom_core::scalar_map::Reads as _;
 use geom_core::{Band, Bounds as _, CertifiedBounds, Interval, Point3, Real, Vec3};
 
@@ -177,11 +178,50 @@ impl Side {
             }
             Sheet::Spline(chart, image) => {
                 let uv = image.eval(t);
-                let jet = chart.ders(uv.x, uv.y);
-                OutwardNormal::from_chart(jet.du.cross(jet.dv), self.sense).vec()
+                OutwardNormal::from_chart(chart_normal(chart, uv.x, uv.y), self.sense).vec()
             }
         }
     }
+}
+
+/// **A spline chart's normal `S_u × S_v` over the box `u × v`.** The
+/// product read on the box itself takes each factor's whole range against the
+/// other's. Where the chart has one polynomial over the box, the mean value
+/// form is read as well, the product at the box's middle and its derivative
+/// over the box, whose slack is of second order, and each coordinate is held
+/// to both.
+fn chart_normal(chart: &geom::NurbsSurface<Interval>, u: Interval, v: Interval) -> Vec3<Interval> {
+    let jet = chart.ders(u, v);
+    let whole = jet.du.cross(jet.dv);
+    let smooth = |x: Interval, knots: &geom_core::spline::Knots<Interval>| {
+        x.ends().is_some_and(|x| {
+            knots.values().iter().all(|k| {
+                k.ends()
+                    .is_some_and(|k| k.hi() <= x.lo() || k.lo() >= x.hi())
+            })
+        })
+    };
+    if !(smooth(u, chart.knot_values_u()) && smooth(v, chart.knot_values_v())) {
+        return whole;
+    }
+    let (Some(ue), Some(ve)) = (u.ends(), v.ends()) else {
+        return whole;
+    };
+    let point = |e: geom_core::Ends| Interval::point(geom::mid_param(e.lo(), e.hi()));
+    let (um, vm) = (point(ue), point(ve));
+    let middle = chart.ders(um, vm);
+    let by_u = jet.duu.cross(jet.dv) + jet.du.cross(jet.duv);
+    let by_v = jet.duv.cross(jet.dv) + jet.du.cross(jet.dvv);
+    let about = middle.du.cross(middle.dv) + by_u * (u - um) + by_v * (v - vm);
+    let both = |a: Interval, b: Interval| match b.ends() {
+        Some(b) => a.clamped_to(b.lo(), b.hi()),
+        None => a,
+    };
+    Vec3::new(
+        both(whole.x, about.x),
+        both(whole.y, about.y),
+        both(whole.z, about.z),
+    )
 }
 
 /// An edge and the two faces beside it, over the parameters it stores,
