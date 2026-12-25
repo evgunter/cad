@@ -78,3 +78,9 @@ Moved from SPLICECARRIER to SPLICE on 2026-11-02, by `git mv`, when SPLICECARRIE
 ## Closed (SPLICE, PR 6434, 2026-11-03)
 
 The curved join's far parameter has a first rung for every carrier kind: where the killed edge's carrier is the kept edge's by content (`geom::Curve3::same_content`, exact, every field of every kind destructured) and both stand at one parameter at the vertex, the killed edge's own far end is the joined edge's far parameter, with no inverse and no period. The period and `param_near` remain for distinct carriers of one locus, and a spline beside a different carrier refuses `JoinCarrierUnsupported` (`a-spline-join-beside-another-carrier-has-no-far-parameter`, P2, no producer). A split pair joined back is now the parent's interval exactly on every kind; on main a circle (15 of 63 split fractions), an ellipse (3 of 63) and the spiric joined back off it by a few ulps. No public boolean reaches the door today; `Body::split_edge` then `Body::join_edges` does (`join_door_is_whole`, `a_split_edge_joins_back_on_its_carrier`). Filed: `a-germ-site-is-footed-on-its-section-again` (the `join.rs` lead).
+
+## 2026-12-24: no section chord is a cut net
+
+`chord_join::cut_arc` is gone: the two chords either side of such a vertex
+hold one carrier and two spans of it, and the join extends the span. What
+is left for this row is two edges whose nets are different curves.

@@ -133,6 +133,7 @@ fn spec(mode: ArcMode, target: Option<TargetKind>) -> ArcData<f64> {
             side: ArcSide::Left,
             len: 2.0,
         },
+        ArcMode::End => ArcData::End { target },
     }
 }
 
