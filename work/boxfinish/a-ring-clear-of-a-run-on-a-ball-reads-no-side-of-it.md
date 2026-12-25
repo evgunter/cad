@@ -19,7 +19,7 @@ cost: M
 | 2, 3 | builds | refuses |
 | 3, 2 | builds | builds |
 
-Each refusal is `RingHomingAmbiguous`. Of drawn orders of the segments some refuse and some build, at each of the three.
+So main refuses at one pair of starting corners, and the two PRs there and at one more: that one is what they cost here. Each refusal is `RingHomingAmbiguous`. Of drawn orders of the segments some refuse and some build, at each of the three.
 
 **Which ring** (traced for 2, 3). The square that the tube cuts in the ball's far side, at `x` < 0: four vertices, `(-0.9367, -0.1380, -0.3217)`, `(-0.9007, 0.2919, -0.3217)`, `(-0.9503, 0.2919, 0.1082)`, `(-0.9845, -0.1380, 0.1082)`, with its last segment joined.
 The run is on the near side: it goes round part of the square at `x` > 0 and along the seam to both poles and back. **The ring is nowhere near it.** `path_ring_side` offers paths from the ring's points to points outside the new face, and every one of them, detours included, lands in the zero band, so
@@ -27,6 +27,6 @@ The run is on the near side: it goes round part of the square at `x` > 0 and alo
 
 **Likely, not traced**: the two squares are mirror images in `x` = 0, and the run goes through both poles. So every vertex of the ring shares its height with a vertex of the run, and a path along a parallel or a meridian meets the run at a vertex or along an edge.
 
-**Not tried**: points of the ring between its vertices, such as the middles of its edges, as `path_island_winding_closed_by` aims at a run's edges and `fate::rehome` reads a ring's.
+**What an answer could rest on**: a path from a point of the ring at another height than any vertex of the run. Not tried. Such points are those between the ring's vertices, such as the middles of its edges, as `path_island_winding_closed_by` aims at a run's edges and `fate::rehome` reads a ring's.
 
 **Done when** the three pairs of corners build one body.
