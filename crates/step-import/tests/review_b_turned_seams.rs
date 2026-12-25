@@ -547,7 +547,7 @@ fn rb_elbows() {
         .unwrap_or(1);
     let (mut ok, mut turned, mut fold, mut bad) = (0, 0, 0, 0);
     let mut other: std::collections::BTreeMap<String, usize> = Default::default();
-    for case in 0..160 {
+    for case in 0..500 {
         let seed = 7_000_000 * base + case;
         let mut rng = Rng(seed);
         let q = core::f64::consts::FRAC_PI_2;
@@ -631,6 +631,16 @@ fn rb_elbows() {
             }
             Err(LoftError::Skin(SkinError::Match(e @ MatchError::WallsFold { .. }))) => {
                 fold += 1;
+                if let MatchError::WallsFold { join: Some(to), .. } = &e {
+                    let ends: [(usize, &[usize]); 2] =
+                        [(4, &[0, 1, 2, 3]), (4, &[*to, to + 1, to + 2, to + 3])];
+                    let offered = sweep::test_support::vertex_struts(&[&ends]);
+                    let out = loft_body::<f64>(&sections, &places, &offered, 1, tol);
+                    println!(
+                        "[elbow] seed {seed} offered {to}: {}",
+                        out.map_or_else(|e| format!("REFUSED {e}"), |_| "builds".into())
+                    );
+                }
                 if folds == 0 {
                     bad += 1;
                     println!("[elbow] FALSE FOLD seed {seed} {rims:?} {e:?}");
