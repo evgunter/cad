@@ -2528,8 +2528,15 @@ fn name_boolean_edges<T: Decide>(
     // grafted result, B in a B-clone one. Only a grafted side needs
     // `chase_b`'s bridge.
     let root_of = |e: EdgeKey| -> Result<(OpSide<EdgeKey>, bool), NamingError> {
+        // A dead key that its operand's table names is the root itself: what
+        // it was split from is that operand's own history.
+        let named = |at: EdgeKey| {
+            let (op, k) = operand_key(naming, inv_edges, at).0.of(a, b);
+            op.table.name_of(&ent(0, EntityKey::Edge(k))).is_some()
+        };
         let mut at = e;
         while body.get_edge(at).is_none()
+            && !named(at)
             && let Some(&from) = naming.killed_lineage.get(&at)
         {
             at = from;
