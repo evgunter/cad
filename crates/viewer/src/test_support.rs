@@ -1419,6 +1419,7 @@ impl Paced {
             generation: request.generation,
             doc: std::sync::Arc::clone(&request.doc),
             word,
+            older: Vec::new(),
         };
         let (cancel, hold) = (pncad::document::CancelToken::new(), self.hold);
         let finishes = self.finishes;
@@ -1450,6 +1451,34 @@ impl Paced {
         self.stands_at = None;
         self.states = states.into_inner().expect("unpoisoned").into();
         (self.states).push_back(state(crate::evalseam::Word::Last(ran)));
+    }
+
+    /// The newest state of the run in hand, or the next.
+    fn state(&mut self) -> Option<crate::evalseam::EvalSeen> {
+        let paced = self;
+        if paced.quiet || (paced.stands_at.is_some() && paced.stands_at == paced.hold) {
+            return None;
+        }
+        let mut next = paced.states.pop_front()?;
+        loop {
+            paced.stands_at = match &next.word {
+                crate::evalseam::Word::OnTheWay(run) if run.halted().is_none() => {
+                    paced.hold.filter(|&node| runs(run, node))
+                }
+                _ => None,
+            };
+            if paced.by_steps || paced.stands_at.is_some() {
+                break;
+            }
+            match paced.states.pop_front() {
+                Some(later) => next = later,
+                None => break,
+            }
+        }
+        if paced.states.is_empty() {
+            paced.keeps();
+        }
+        Some(next)
     }
 
     /// The run in hand is over: what it worked out is there for the next.
@@ -1533,32 +1562,17 @@ impl crate::evalseam::EvalService for PacedEvaluator {
 
     fn poll(&mut self) -> Option<crate::evalseam::EvalSeen> {
         let mut paced = self.0.lock().expect("unpoisoned");
-        if let Some(last) = paced.replaced.pop_front() {
-            return Some(last);
-        }
-        if paced.quiet || (paced.stands_at.is_some() && paced.stands_at == paced.hold) {
+        if paced.asked.is_none() {
+            paced.replaced.clear();
             return None;
         }
-        let mut next = paced.states.pop_front()?;
-        loop {
-            paced.stands_at = match &next.word {
-                crate::evalseam::Word::OnTheWay(run) if run.halted().is_none() => {
-                    paced.hold.filter(|&node| runs(run, node))
-                }
-                _ => None,
-            };
-            if paced.by_steps || paced.stands_at.is_some() {
-                break;
-            }
-            match paced.states.pop_front() {
-                Some(later) => next = later,
-                None => break,
-            }
+        let Some(mut seen) = paced.state() else {
+            return paced.replaced.pop_front();
+        };
+        if !seen.is_last() {
+            seen.older = std::mem::take(&mut paced.replaced).into();
         }
-        if paced.states.is_empty() {
-            paced.keeps();
-        }
-        Some(next)
+        Some(seen)
     }
 
     fn busy(&self) -> bool {

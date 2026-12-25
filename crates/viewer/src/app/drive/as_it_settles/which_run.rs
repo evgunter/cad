@@ -36,7 +36,7 @@ impl IndexService for Slow {
 
 impl Bench {
     /// `doc` opened over a paced evaluator, and an index seam that can be shut.
-    fn reopened(
+    pub(super) fn reopened(
         &mut self,
         doc: Doc<ProfileProgram>,
     ) -> std::sync::Arc<std::sync::atomic::AtomicBool> {
