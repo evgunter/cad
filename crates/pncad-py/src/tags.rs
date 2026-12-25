@@ -1883,6 +1883,7 @@ pub fn match_error_tag(err: &MatchError) -> &'static str {
         MatchError::NotConvex { .. } => "wrap_not_convex",
         MatchError::ConvexUndecided { .. } => "wrap_convex_undecided",
         MatchError::FacingUndecided { .. } => "wrap_facing_undecided",
+        MatchError::StationUndecided { .. } => "wrap_station_undecided",
         MatchError::HolesCross { .. } => "wrap_holes_cross",
         MatchError::HolesUndecided { .. } => "wrap_holes_undecided",
     }

@@ -789,7 +789,7 @@ mod kernel {
             LoopCounts, VertexCounts, VertexWithoutStrut, EndCount, NoSuchLoop, NoSuchEnd,
             EndNotWithin, EndUndecided, StrutTwice, WallsUndecided, EndsUndecided, StrutsCross,
             NotParallel, ParallelUndecided, NotConvex, ConvexUndecided, FacingUndecided,
-            HolesCross, HolesUndecided,
+            StationUndecided, HolesCross, HolesUndecided,
         ];
     }
 
@@ -4139,6 +4139,13 @@ fn skin_arms() -> Vec<(&'static str, sweep::SkinError)> {
             M::FacingUndecided {
                 sides: [side(0), side(1)],
                 source: None,
+            },
+        ),
+        tried(
+            "Match/StationUndecided",
+            M::StationUndecided {
+                at: vertex,
+                source: diag(),
             },
         ),
         tried(

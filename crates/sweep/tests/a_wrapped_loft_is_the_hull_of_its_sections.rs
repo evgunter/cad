@@ -10,7 +10,7 @@
 
 use core::f64::consts::{FRAC_PI_2, PI, TAU};
 
-use geom_core::{Affine3, Arc2, Dual, Interval, Point2, Real as _, Tol, Vec3};
+use geom_core::{Affine3, Arc2, Dual, Interval, Point2, Tol, Vec3};
 use profile::test_support::bulge_loop;
 use profile::{ProfileLoop, RawLoop, Segment, SketchPlane};
 use sweep::test_support::{lift_places, rectangle_to_circle, rigid_places, stacked_at, turn_about};
@@ -409,6 +409,17 @@ fn a_vertex_on_a_straight_run_is_carried_across() {
         "{within:?}"
     );
     is_the_hull("both cut there", &cut, &cut, 5);
+    // A vertex a few bands from the other's own is not taken for it.
+    let off = 3.0 * tol().eps();
+    let beside = straight(&[
+        (-4.0, -4.0),
+        (-2.0 + off, -4.0),
+        (4.0, -4.0),
+        (4.0, 4.0),
+        (-4.0, 4.0),
+    ]);
+    let e = refusal(wrapped(&[&cut, &beside]));
+    assert!(matches!(e, MatchError::StationUndecided { .. }), "{e}");
     is_the_hull("from the cut", &from(&cut, 1), &square, 5);
     is_the_hull("to a corner", &cut, &regular(4, 3.0, 0.0), 9);
 }

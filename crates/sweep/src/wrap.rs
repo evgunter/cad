@@ -15,6 +15,7 @@
 //! its normals turned a quarter.
 
 use geom_core::decision::Escalation;
+use geom_core::k_stats::Pick;
 use geom_core::{ArcSweep, Band, Decide, Indeterminate, Margin, Real, Sign, Vec2};
 use profile::SketchPlane;
 
@@ -31,9 +32,11 @@ geom_core::decisions! {
         /// Whether two planes that are parallel face one way.
         Facing,
         /// Whether two directions are within a quarter turn, where the
-        /// sine between them tells them apart.
+        /// sine between them tells them apart. A choice, off the record
+        /// (ledger row F78).
         Near,
-        /// Which of two near directions the walk meets first.
+        /// Which of two near directions, or of two vertices along a run,
+        /// the walk meets first. A choice (F78).
         First,
         /// Whether two sides, or two arcs' ends, face one direction: how
         /// far apart the struts would be that joined them each way.
@@ -41,6 +44,12 @@ geom_core::decisions! {
         /// Whether a strut's end part way along a side is apart from the
         /// points beside it, by the length between them.
         Ends,
+        /// Whether two corners or arcs of the two holes' differences are
+        /// apart, so that a line from one to the other has a direction.
+        Length,
+        /// Whether the line between two holes' middles parts them plainly,
+        /// and no other direction is tried. A choice (F78).
+        Plainly,
         /// Whether two holes keep clear of each other between two
         /// sections, by the widest gap one direction leaves on both.
         HolesApart,
@@ -51,6 +60,7 @@ geom_core::decisions! {
 /// whole turn, in eight, and a corner's, less than half a turn, in four,
 /// so that no step passes an eighth of a turn and a sine orders any two
 /// directions that are compared.
+// work-bound: unspendable — it always runs in full, and eighths are what let a sine order any two directions compared
 const ARC_STEPS: usize = 8;
 
 /// One thing that an outline's walk meets.
@@ -106,6 +116,10 @@ pub enum FacedBy {
     Vertex(usize),
 }
 
+/// What each strut of a loop is at: one piece of each section that has
+/// one there.
+pub(crate) type FacedStruts = Vec<Vec<Faced>>;
+
 /// One strut: its point on every section, and what it is at.
 struct Laid<T: Real> {
     points: Vec<Point<T>>,
@@ -136,7 +150,7 @@ pub(crate) fn rounds<T: Decide>(
     places: &[SketchPlane<T>],
     loop_index: usize,
     band: Band,
-) -> Result<(Vec<Round<T>>, Vec<Vec<Faced>>), MatchError> {
+) -> Result<(Vec<Round<T>>, FacedStruts), MatchError> {
     let walk = Walk {
         loops: sections.iter().map(|s| s[loop_index].as_slice()).collect(),
         items: sections
@@ -285,6 +299,12 @@ fn items<T: Decide>(
     Ok(out)
 }
 
+/// Which way a search goes on, by whether `margin` is above zero: nothing
+/// rests on the answer that is not decided again (ledger row F78).
+fn steer<T: Decide>(what: WrapRead, margin: T) -> bool {
+    geom_core::k_stats::steer(what, Margin::of(margin), "F78") == Pick::Positive
+}
+
 /// `i` eighths.
 fn eighths<T: Real>(i: usize) -> T {
     T::integer(i) / T::integer(ARC_STEPS)
@@ -292,8 +312,7 @@ fn eighths<T: Real>(i: usize) -> T {
 
 /// The unit direction half way between two.
 fn bisector<T: Real>(a: Vec2<T>, b: Vec2<T>) -> Vec2<T> {
-    let sum = a + b;
-    sum / sum.norm()
+    (a + b).normalize()
 }
 
 /// How the direction of one item stands to another's.
@@ -333,8 +352,9 @@ impl<T: Decide> Item<T> {
     fn to(&self, other: &Self, band: Band) -> Result<Apart, Indeterminate> {
         let lever = self.lever(other);
         let turn = Margin::of(self.dir.perp_dot(other.dir) * lever);
-        let near = Margin::of(self.dir.dot(other.dir) * lever);
-        let near = matches!(decide(WrapRead::Near, near, band), Ok(Sign::Positive));
+        // About a quarter turn apart the sine is near one, and either
+        // choice tells them apart.
+        let near = steer(WrapRead::Near, self.dir.dot(other.dir) * lever);
         let sign = decide(WrapRead::Apart, turn, band).map_err(Escalation::erased);
         if !near {
             return Ok(Apart::Far(sign));
@@ -346,12 +366,11 @@ impl<T: Decide> Item<T> {
     }
 
     /// Whether `other`'s direction comes after this one's, both within a
-    /// quarter turn of each other. Where the band does not say, either
-    /// order will do: what the walk rests on it, [`Self::to`] asks again,
-    /// of the same margin.
-    fn before(&self, other: &Self, band: Band) -> bool {
-        let turn = Margin::of(self.dir.perp_dot(other.dir) * self.lever(other));
-        matches!(decide(WrapRead::First, turn, band), Ok(Sign::Positive))
+    /// quarter turn of each other. Where they are one either order will do:
+    /// what the walk rests on it, [`Self::to`] decides, of the same margin.
+    fn before(&self, other: &Self) -> bool {
+        let turn = self.dir.perp_dot(other.dir) * self.lever(other);
+        steer(WrapRead::First, turn)
     }
 
     fn is_step(&self) -> bool {
@@ -416,25 +435,21 @@ impl<T: Decide> Walk<'_, T> {
         let n = items.len();
         // One within an eighth of a turn, which any walk has since it
         // steps by no more; then on or back to the first one past `from`.
-        let near = Margin::of;
         let mut at = (0..n)
             .find(|&i| {
-                let cos = from.dir.dot(items[i].dir) - T::from_f64(0.7);
-                matches!(
-                    decide(WrapRead::Near, near(cos), self.band),
-                    Ok(Sign::Positive)
-                )
+                let cos = from.dir.dot(items[i].dir);
+                steer(WrapRead::Near, cos - T::from_f64(0.7))
             })
             .unwrap_or(0);
         for _ in 0..n {
-            if !items[at].before(from, self.band) {
+            if !items[at].before(from) {
                 break;
             }
             at = (at + 1) % n;
         }
         for _ in 0..n {
             let back = (at + n - 1) % n;
-            if !from.before(&items[back], self.band) {
+            if !from.before(&items[back]) {
                 break;
             }
             at = back;
@@ -451,9 +466,7 @@ impl<T: Decide> Walk<'_, T> {
         loop {
             let mut first: Option<Met> = None;
             for (s, &(at, left)) in next.iter().enumerate() {
-                if left > 0
-                    && first.is_none_or(|f| self.items[s][at].before(self.item(f), self.band))
-                {
+                if left > 0 && first.is_none_or(|f| self.items[s][at].before(self.item(f))) {
                     first = Some((s, at));
                 }
             }
@@ -600,7 +613,7 @@ impl<T: Decide> Walk<'_, T> {
                 .map(|s| self.run(s, &here, facing[s], &laid[since[s]..], laid.len()))
                 .collect::<Result<Vec<_>, _>>()?;
             let at = self.faced(&here);
-            for strut in self.across(&runs, &at, laid.len()) {
+            for strut in self.across(&runs, &at, laid.len())? {
                 if !laid.last().is_some_and(|last| last.same(&strut)) {
                     laid.push(strut);
                 }
@@ -703,17 +716,15 @@ impl<T: Decide> Walk<'_, T> {
         let SweptKind::Arc { arc, turn, .. } = lp[side].kind.get() else {
             unreachable!("an arc's step is on an arc")
         };
-        let part = from.perp_dot(dir).atan2(from.dot(dir)) / arc.angle_swept(turn);
+        // Within a step, an eighth of a turn, where the sine gives the angle.
+        let part = from.perp_dot(dir).asin() / arc.angle_swept(turn);
         let fraction = eighths::<T>(step) + part;
         let length = side_length(lp, side);
         let earlier = laid
             .iter()
             .rev()
             .map(|strut| strut.points[section])
-            .find_map(|p| {
-                let on = matches!(p.end, StrutEnd::Within { side: s, .. } if s == side);
-                on.then_some(p)
-            });
+            .find(|p| matches!(p.end, StrutEnd::Within { side: s, .. } if s == side));
         let after = match earlier {
             Some(
                 p @ Point {
@@ -753,15 +764,18 @@ impl<T: Decide> Walk<'_, T> {
     /// correspond moves nothing. A vertex part way along one meets the
     /// point as far along the other, by parts of the whole length, and the
     /// other's own vertex if that is there.
-    fn across(&self, runs: &[Run<T>], at: &[Faced], next: usize) -> Vec<Laid<T>> {
+    fn across(
+        &self,
+        runs: &[Run<T>],
+        at: &[Faced],
+        next: usize,
+    ) -> Result<Vec<Laid<T>>, MatchError> {
         let first = Laid {
-            points: (runs.iter().enumerate())
-                .map(|(s, r)| r.at((self, s), 0, None, next))
-                .collect(),
+            points: runs.iter().map(Run::start).collect(),
             at: at.to_vec(),
         };
         if runs.iter().all(|r| matches!(r, Run::Point(_))) {
-            return vec![first];
+            return Ok(vec![first]);
         }
         // Each section's vertices part way along, by the part.
         let mut left: Vec<Vec<T>> = runs
@@ -777,22 +791,23 @@ impl<T: Decide> Walk<'_, T> {
             let mut first: Option<(usize, T)> = None;
             for (s, parts) in left.iter().enumerate() {
                 if let Some(&p) = parts.last()
-                    && first.is_none_or(|(f, q)| self.apart(q - p, runs[s].length(runs[f].total())))
+                    && first.is_none_or(|(_, q)| steer(WrapRead::First, q - p))
                 {
                     first = Some((s, p));
                 }
             }
             let Some((s, part)) = first else { break };
             left[s].pop();
-            match stations.last_mut() {
-                Some((at, whose))
-                    if !whose[s] && {
-                        let of = whose.iter().position(|&w| w).unwrap_or(s);
-                        !self.apart(part - *at, runs[s].length(runs[of].total()))
-                    } =>
-                {
-                    whose[s] = true;
+            let vertex = (s, runs[s].station(left[s].len()));
+            let met = match stations.last() {
+                Some((at, whose)) if !whose[s] => {
+                    let of = whose.iter().position(|&w| w).unwrap_or(s);
+                    !self.apart((part - *at) * runs[s].length(runs[of].total()), vertex)?
                 }
+                _ => false,
+            };
+            match stations.last_mut() {
+                Some((_, whose)) if met => whose[s] = true,
                 _ => {
                     let mut whose = vec![false; runs.len()];
                     whose[s] = true;
@@ -807,21 +822,23 @@ impl<T: Decide> Walk<'_, T> {
             for (count, &own) in passed.iter_mut().zip(whose) {
                 *count += usize::from(own);
             }
+            let at: Vec<Faced> = (runs.iter().enumerate())
+                .filter(|&(s, _)| whose[s])
+                .map(|(section, r)| Faced {
+                    section,
+                    by: FacedBy::Vertex(r.past(passed[section])),
+                })
+                .collect();
+            let own = whose.iter().position(|&w| w).unwrap_or(0);
+            let of = (own, runs[own].past(passed[own]));
             let points = (runs.iter().enumerate())
                 .map(|(s, r)| {
-                    let within = (!whose[s]).then_some(*part);
-                    r.at((self, s), passed[s], within, next + out.len())
+                    if whose[s] {
+                        return Ok(Point::vertex(r.past(passed[s])));
+                    }
+                    r.within((self, s), passed[s], *part, of, next + out.len())
                 })
-                .collect();
-            let at = (runs.iter().enumerate())
-                .filter_map(|(section, r)| match r {
-                    Run::Sides(sides) if whose[section] => Some(Faced {
-                        section,
-                        by: FacedBy::Vertex(sides[passed[section]].0),
-                    }),
-                    _ => None,
-                })
-                .collect();
+                .collect::<Result<_, _>>()?;
             out.push(Laid { points, at });
         }
         out.push(Laid {
@@ -830,15 +847,23 @@ impl<T: Decide> Walk<'_, T> {
                 .collect(),
             at: at.to_vec(),
         });
-        out
+        Ok(out)
     }
 
-    /// Whether `part` of `length` is a length at all.
-    fn apart(&self, part: T, length: T) -> bool {
-        matches!(
-            decide(WrapRead::Ends, Margin::of(part * length), self.band),
-            Ok(Sign::Positive)
-        )
+    /// Whether `length` is one at all, `vertex` being the one part way
+    /// along a run, by its section and number, that it is measured from.
+    fn apart(&self, length: T, (section, vertex): (usize, usize)) -> Result<bool, MatchError> {
+        match decide(WrapRead::Ends, Margin::of(length), self.band).map_err(Escalation::erased) {
+            Ok(sign) => Ok(sign == Sign::Positive),
+            Err(source) => Err(MatchError::StationUndecided {
+                at: MatchSite::Vertex {
+                    section,
+                    loop_index: self.loop_index,
+                    vertex,
+                },
+                source,
+            }),
+        }
     }
 }
 
@@ -888,42 +913,64 @@ impl<T: Decide> Run<T> {
             .collect()
     }
 
-    /// The point past its first `passed` sides: the vertex there, or the
-    /// point `within` of the whole length along, on the side after it.
-    fn at(
+    /// The vertex past its first `passed` sides, or 0 of a point, which has
+    /// none part way along.
+    fn past(&self, passed: usize) -> usize {
+        match self {
+            Self::Point(_) => 0,
+            Self::Sides(sides) => sides[passed].0,
+        }
+    }
+
+    /// Its vertex part way along with `after` more past it.
+    fn station(&self, after: usize) -> usize {
+        match self {
+            Self::Point(_) => 0,
+            Self::Sides(sides) => sides[sides.len() - 1 - after].0,
+        }
+    }
+
+    /// Where it starts.
+    fn start(&self) -> Point<T> {
+        match self {
+            Self::Point(p) => *p,
+            Self::Sides(sides) => Point::vertex(sides[0].0),
+        }
+    }
+
+    /// The point `part` of its length along, on the side past its first
+    /// `passed`, or the side's own vertex if it is there: where the strut
+    /// `next` goes from the vertex `of` of another section.
+    fn within(
         &self,
         (walk, section): (&Walk<'_, T>, usize),
         passed: usize,
-        within: Option<T>,
+        part: T,
+        of: (usize, usize),
         next: usize,
-    ) -> Point<T> {
-        let n = walk.loops[section].len();
+    ) -> Result<Point<T>, MatchError> {
         let sides = match self {
-            Self::Point(p) => return *p,
+            Self::Point(p) => return Ok(*p),
             Self::Sides(sides) => sides,
         };
+        let n = walk.loops[section].len();
         let (side, length) = sides[passed];
-        let (Some(part), Some(total)) = (within, self.total()) else {
-            return Point::vertex(side);
-        };
-        let before = sides[..passed]
-            .iter()
-            .fold(T::zero(), |sum, &(_, length)| sum + length);
-        let along = part * total - before;
+        let sum = |sides: &[(usize, T)]| sides.iter().fold(T::zero(), |sum, &(_, l)| sum + l);
+        let along = part * sum(sides) - sum(&sides[..passed]);
         // A flat wall may end at the vertex as well as beside it.
-        if !walk.apart(along, T::one()) {
-            return Point::vertex(side);
+        if !walk.apart(along, of)? {
+            return Ok(Point::vertex(side));
         }
-        if !walk.apart(length - along, T::one()) {
-            return Point::vertex((side + 1) % n);
+        if !walk.apart(length - along, of)? {
+            return Ok(Point::vertex((side + 1) % n));
         }
-        Point {
+        Ok(Point {
             place: Place::Within(next),
             end: StrutEnd::Within {
                 side,
                 fraction: along / length,
             },
-        }
+        })
     }
 
     /// The point past all of it, on a loop of `n` sides.
@@ -1196,13 +1243,10 @@ pub(crate) fn keep_clear<T: Decide>(
             for b in a + 1..holes[slab].len() {
                 let pairs = [slab, slab + 1].map(|s| Pair::of(&holes[s][a], &holes[s][b], band));
                 let holes = [a + 1, b + 1];
-                match decide(
-                    WrapRead::HolesApart,
-                    Margin::of(clearance(&pairs, band)),
-                    band,
-                )
-                .map_err(Escalation::erased)
-                {
+                let read = clearance(&pairs, band).and_then(|gap| {
+                    decide(WrapRead::HolesApart, Margin::of(gap), band).map_err(Escalation::erased)
+                });
+                match read {
                     Ok(Sign::Positive) => {}
                     Ok(Sign::Zero | Sign::Negative) => {
                         return Err(MatchError::HolesCross { holes, slab });
@@ -1223,48 +1267,58 @@ pub(crate) fn keep_clear<T: Decide>(
 
 /// The widest gap that one direction leaves between two holes on both
 /// sections of a slab ([`keep_clear`]).
-fn clearance<T: Decide>(pairs: &[Pair<T>; 2], band: Band) -> T {
-    let long = |length: T| {
-        matches!(
-            decide(WrapRead::Ends, Margin::of(length), band),
-            Ok(Sign::Positive)
-        )
+///
+/// # Errors
+///
+/// The reading of a length between two corners or arcs that is in the
+/// band, so that no direction can be read off it.
+fn clearance<T: Decide>(pairs: &[Pair<T>; 2], band: Band) -> Result<T, Indeterminate> {
+    // The direction of `v` and its length; `None` where it has none.
+    let direction = |v: Vec2<T>| {
+        let (unit, length) = v.direction_and_length();
+        let read = decide(WrapRead::Length, Margin::of(length), band).map_err(Escalation::erased);
+        read.map(|sign| (sign == Sign::Positive).then_some((unit, length)))
     };
     let gap = |n: Vec2<T>| pairs[0].gap(n).min(pairs[1].gap(n));
     // Most holes are parted square to the line between them.
-    let between = pairs[0].between + pairs[1].between;
-    let length = between.norm();
-    if long(length) {
-        let plain = gap(between / length);
-        if long(plain) {
-            return plain;
+    let (between, length) = (pairs[0].between + pairs[1].between).direction_and_length();
+    if steer(WrapRead::Plainly, length - T::from_f64(band.escalate())) {
+        let plain = gap(between);
+        if steer(
+            WrapRead::Plainly,
+            plain - T::from_f64(2.0 * band.escalate()),
+        ) {
+            return Ok(plain);
         }
     }
-    let normals = pairs.iter().flat_map(|p| p.normals.iter().copied());
-    // Away from a corner or an arc of a difference.
-    let away = (pairs.iter().flat_map(|p| &p.difference)).filter_map(|&(c, _)| {
-        let length = c.norm();
-        long(length).then(|| -c / length)
-    });
+    let mut tried: Vec<T> = (pairs.iter().flat_map(|p| &p.normals))
+        .map(|&n| gap(n))
+        .collect();
+    // Away from a corner or an arc of a difference. One at zero has no such
+    // direction: the holes meet there, and its sides' own say how.
+    for &(c, _) in pairs.iter().flat_map(|p| &p.difference) {
+        if let Some((n, _)) = direction(-c)? {
+            tried.push(gap(n));
+        }
+    }
     // Square to a line that touches one of each from one side: where it
-    // reaches as far along as the other, `c₀·n + r₀ = c₁·n + r₁`.
-    let bridges = pairs[0].difference.iter().flat_map(|&(c0, r0)| {
-        pairs[1].difference.iter().flat_map(move |&(c1, r1)| {
-            let (between, rise) = (c0 - c1, r1 - r0);
-            let length = between.norm();
-            let mut both = Vec::new();
-            if long(length - rise.abs()) {
-                let (along, cos) = (between / length, rise / length);
-                let sin = (T::one() - cos * cos).sqrt();
-                let across = Vec2::new(-along.y, along.x);
-                both.extend([along * cos + across * sin, along * cos - across * sin]);
-            }
-            both
-        })
-    });
-    let mut tried = normals.chain(away).chain(bridges).map(gap);
+    // reaches as far along as the other, `c₀·n + r₀ = c₁·n + r₁`. Where one
+    // holds the other there is none, and the direction tried is one more.
+    let one = T::one();
+    for &(c0, r0) in &pairs[0].difference {
+        for &(c1, r1) in &pairs[1].difference {
+            let Some((along, length)) = direction(c0 - c1)? else {
+                continue;
+            };
+            let cos = ((r1 - r0) / length).max(-one).min(one);
+            let sin = (one - cos.powi(2)).max(T::zero()).sqrt();
+            let across = Vec2::new(-along.y, along.x) * sin;
+            tried.extend([along * cos + across, along * cos - across].map(gap));
+        }
+    }
+    let mut tried = tried.into_iter();
     let first = tried
         .next()
         .unwrap_or_else(|| unreachable!("two holes differ by a corner or an arc"));
-    tried.fold(first, T::max)
+    Ok(tried.fold(first, T::max))
 }

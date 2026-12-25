@@ -454,6 +454,14 @@ pub enum MatchError {
         /// other.
         source: Option<Indeterminate>,
     },
+    /// Whether a vertex part way along a straight run meets a vertex of the
+    /// run parallel to it is in the band ([`crate::WrapRead::Ends`]).
+    StationUndecided {
+        /// The vertex.
+        at: MatchSite,
+        /// The reading.
+        source: Indeterminate,
+    },
     /// Two holes under [`LoftMatch::Wrap`] touch or cross between two
     /// sections, though they are clear of each other on both.
     HolesCross {
@@ -805,6 +813,12 @@ impl MatchError {
                 out.write_str(WRAP_CONVEX)?;
                 out.write_str("whether the outline bends the other way at ")?;
                 name(out, at)?;
+                undecided(out, &source)
+            }
+            Self::StationUndecided { at, source } => {
+                out.write_str("the match `wrap` carries ")?;
+                name(out, at)?;
+                out.write_str(" across to a parallel side, but whether it meets a vertex there")?;
                 undecided(out, &source)
             }
             Self::HolesCross {

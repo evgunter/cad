@@ -3412,3 +3412,24 @@ Notes (verified honest, kept for the design conversation):
 
   **Carried as `k_stats::steer(.., "F76")`**, at `Band::least()`. Not a
   `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.
+
+- **F78** (added by LOFTMATCH's `wrap`)
+  `sweep/src/wrap.rs` `steer`: the order in which the sections' directions
+  and the vertices along a straight run are met (`WrapRead::First`), whether
+  two directions are within a quarter turn (`WrapRead::Near`), and whether
+  the line between two holes' middles parts them plainly enough that no
+  other direction is tried (`WrapRead::Plainly`).
+  - **The order.** Two directions the pick could put either way round are
+    one direction or in the band, and `WrapRead::Apart` decides that on the
+    log, of the same margin, for every pair that meets. Two vertices along
+    a run are held by `WrapRead::Ends` alike.
+  - **The quarter turn.** About a quarter turn the sine is near one, so the
+    two are told apart whichever way the pick goes.
+  - **The line between.** The gap that it leaves is decided on the log
+    (`WrapRead::HolesApart`), and any direction that parts the holes proves
+    them clear.
+
+  **Kind: search.**
+
+  **Carried as `k_stats::steer(.., "F78")`**, at `Band::least()`. Not a
+  `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.
