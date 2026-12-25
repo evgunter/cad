@@ -149,7 +149,7 @@ fn place<T: Decide>(
             let hi = if cut.origin == to.0 { to.1 } else { whole };
             let directions = cut.directions.as_deref()?;
             let num = root(&directions.sine, sign, (lo, hi))?;
-            let end = |x: T| cut.map.at(x).point_value();
+            let end = |x: T| cut.map.at(x).middle();
             let runs_back = end(T::zero())? > end(T::one())?;
             let there = ChangeThere {
                 place: ChangePlace {
@@ -174,12 +174,16 @@ fn step<T: Real>(sine: &Bern<T>, x: T) -> T {
 }
 
 /// The part of `[lo, hi] / 2^DEPTH` where `sine` leaves `sign`; `None`
-/// where it keeps it there, or its slope does not say where it leaves.
+/// where it keeps it there, or its slope does not say where it leaves. Read
+/// on one polynomial of those an enclosure holds
+/// ([`geom_core::spline::SpanLocate::middle`]), between two pieces whose
+/// signs hold for them all; the place itself is formed at the scalar
+/// ([`place_at`]).
 fn root<T: Decide>(sine: &Bern<T>, sign: NonzeroSign, (lo, hi): (u64, u64)) -> Option<u64> {
     let values = Bern(
         sine.0
             .iter()
-            .map(|c| c.point_value())
+            .map(|c| c.middle())
             .collect::<Option<Vec<f64>>>()?,
     );
     let holds = |n: u64| {
@@ -247,5 +251,85 @@ impl<T: Decide> Directions<T> {
                 }
             }
         })
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod tests {
+    use super::*;
+    use geom_core::{Interval, Point3, Tol};
+    use std::sync::Arc;
+
+    /// Two walls of degree 1 over the row through `row`, each stepping off
+    /// it by its own step at every point, and the changes along it.
+    fn read<T: Decide>(
+        row: [[f64; 3]; 3],
+        steps: [[[f64; 3]; 3]; 2],
+    ) -> Result<Vec<ChangeThere<T>>, Indeterminate> {
+        let c = T::from_f64;
+        let knots = |runs: &[(f64, usize)]| {
+            let run = |&(k, n): &(f64, usize)| (c(k), core::num::NonZeroUsize::new(n).unwrap());
+            geom_core::spline::Knots::new(runs.iter().map(run).collect(), 1).unwrap()
+        };
+        let along = || knots(&[(0.0, 2), (1.0, 1), (2.0, 2)]);
+        let point = |[x, y, z]: [f64; 3]| Point3::new(c(x), c(y), c(z));
+        let wall = |step: [[f64; 3]; 3]| {
+            let control = row.iter().zip(step).flat_map(|(&at, by)| {
+                let off = [at[0] + by[0], at[1] + by[1], at[2] + by[2]];
+                [point(at), point(off)]
+            });
+            Surface::Nurbs(Arc::new(
+                geom::NurbsSurface::new(
+                    along(),
+                    knots(&[(0.0, 2), (1.0, 2)]),
+                    control.collect(),
+                    vec![T::one(); 6],
+                )
+                .unwrap(),
+            ))
+        };
+        let [plus, minus] = steps.map(wall);
+        let carrier = Curve3::Nurbs(Arc::new(
+            geom::NurbsCurve3::new(along(), row.map(point).to_vec(), vec![T::one(); 3]).unwrap(),
+        ));
+        let span = (T::zero(), c(2.0));
+        let image = crate::Pcurve::iso_row(T::zero(), span, span);
+        let arm = geom_core::test_support::fixture_lever(T::one());
+        changes_over(
+            [(&plus, Some(&image)), (&minus, Some(&image))],
+            &carrier,
+            span,
+            ContactArms {
+                crossing: super::super::LazyArm::known(arm),
+                touching: crate::ReachBounds::exact(arm),
+            },
+            Band::linear(Tol::witness()).unwrap(),
+        )
+        .expect("one row of both walls")
+    }
+
+    /// **A sign that jumps at a knot is no place to end an edge.** Along a
+    /// straight row one wall leans from above the other to below it, and
+    /// the sine passes through zero halfway. Along a row that turns a corner
+    /// at the knot, beside two walls that do not, the sine has one sign to
+    /// the knot and the other from it and is nowhere zero: the walls lie
+    /// flat nowhere, and the reading is refused. Red if a jump is given a
+    /// place, or passes as no change.
+    #[test]
+    fn a_sign_that_jumps_at_a_knot_is_refused() {
+        fn case<T: Decide>() {
+            let straight = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [2.0, 0.0, 0.0]];
+            let flat = [[0.0, 1.0, 0.0]; 3];
+            let leans = [[0.0, -1.0, 0.5], [0.0, -1.0, 0.5], [0.0, -1.0, -0.5]];
+            let turned = read::<T>(straight, [flat, leans]).expect("it passes through zero");
+            assert_eq!(turned.len(), 1, "one change");
+
+            let bent = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 1.0, 0.0]];
+            let walls = [[[1.0, 1.0, 0.0]; 3], [[0.0, 0.0, -1.0]; 3]];
+            assert!(read::<T>(bent, walls).is_err(), "a jump has no place");
+        }
+        case::<f64>();
+        case::<Interval>();
     }
 }

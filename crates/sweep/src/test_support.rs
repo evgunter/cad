@@ -3150,18 +3150,13 @@ pub fn loft_body_unparted<T: geom_core::Decide + topo::AtRestPolicy>(
 /// and at 45 the walls fold.
 #[must_use]
 pub fn rectangle_to_split_circle(phase: f64) -> (Vec<Section>, Vec<SketchPlane<f64>>) {
-    use geom_core::Point2;
     let rectangle = [(-20.0, -15.0), (20.0, -15.0), (20.0, 15.0), (-20.0, 15.0)]
         .map(|(x, y)| (Point2::new(x, y), 0.0));
     let quarter = core::f64::consts::FRAC_PI_2;
-    let joint = |k: f64| {
-        let at = phase.to_radians() + quarter * k;
-        (
-            Point2::new(8.0 * at.cos(), 8.0 * at.sin()),
-            (quarter / 4.0).tan(),
-        )
-    };
-    let circle = [0.0, 1.0, 2.0, 3.0].map(joint);
+    let circle = [0.0, 1.0, 2.0, 3.0].map(|k| {
+        let (sin, cos) = Real::sin_cos(phase.to_radians() + quarter * k);
+        (Point2::new(8.0 * cos, 8.0 * sin), Real::tan(quarter / 4.0))
+    });
     let sections = [rectangle, circle].map(|chain| vec![bulge_loop(chain.to_vec())]);
     (sections.to_vec(), stacked_at(&[0.0, 10.0]))
 }

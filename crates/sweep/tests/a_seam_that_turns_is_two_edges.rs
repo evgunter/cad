@@ -6,9 +6,9 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_brep::{Convexity, MixedStations};
-use geom_core::{Point2, Tol};
-use profile::ProfileLoop;
+use geom_core::{Bounds, Decide, Interval, Point2, Point3, Tol};
 use profile::test_support::bulge_loop;
+use profile::{ProfileLoop, RawLoop, SketchPlane};
 use sweep::test_support::{rectangle_to_split_circle, stacked_at};
 use sweep::{LoftError, LoftMatch, Lofted, MatchError, Section, SkinError, Strut, StrutEnd};
 use sweep::{WallsMeet, loft_body};
@@ -207,6 +207,53 @@ fn a_seam_parted_as_flat_is_on_no_crossed_body() {
     }
 }
 
+/// **A straight-sided seam turns too, and is placed at an enclosure as at a
+/// number.** A square whose corner at (2, 2) goes in to (0.8, 0.8) a unit
+/// up: that corner's sides are `(−1.2h, 2 − 1.2h)` and `(1.2h − 2, 1.2h)`
+/// at height `h`, one direction at `h = 5/6`, where the strut stands at
+/// (1, 1). No other seam turns. Red at `Interval` if a place is sought on
+/// coefficients of no width.
+#[test]
+fn a_squares_corner_that_goes_in_turns_at_every_scalar() {
+    fn case<T: topo::AtRestPolicy + Decide + Bounds>() {
+        let at = |x: f64, y: f64| Point2::new(T::from_f64(x), T::from_f64(y));
+        let section = |corner: f64| {
+            let points = [at(0.0, 0.0), at(2.0, 0.0), at(corner, corner), at(0.0, 2.0)];
+            vec![ProfileLoop::polygon(points)]
+        };
+        let place = |z| SketchPlane::xy_at(Point3::new(T::zero(), T::zero(), T::from_f64(z)));
+        let built = sweep::test_support::loft_body_construction::<T>(
+            &[section(2.0), section(0.8)],
+            &[place(0.0), place(1.0)],
+            &LoftMatch::InOrder,
+            1,
+            Tol::witness(),
+        )
+        .expect("it builds");
+        let turns: Vec<Vec<_>> = built.seam_edges[0]
+            .iter()
+            .map(|slabs| slabs[0].as_ref().unwrap().turns().collect())
+            .collect();
+        assert_eq!(
+            turns.iter().map(Vec::len).collect::<Vec<_>>(),
+            [0, 0, 1, 0],
+            "the corner's seam alone"
+        );
+        assert_eq!(turns[2][0].to, Convexity::Concave);
+        let vertex = built.body.get_vertex(turns[2][0].vertex).unwrap();
+        let p = built.body.get_point(vertex.point).unwrap();
+        for (x, want) in [(p.x, 1.0), (p.y, 1.0), (p.z, 5.0 / 6.0)] {
+            let (lo, hi) = x.ends().expect("it certifies").pair();
+            assert!(
+                (lo - want).abs() < 1e-12 && (hi - want).abs() < 1e-12,
+                "{want} at [{lo}, {hi}]"
+            );
+        }
+    }
+    case::<f64>();
+    case::<Interval>();
+}
+
 /// **A fold and a pinch refuse, naming the sides that run apart, and the
 /// match that they offer builds.** Neither shows a sample number, and
 /// neither blames the kernel.
@@ -372,8 +419,9 @@ fn parted<'a>(runs: impl IntoIterator<Item = &'a Option<EdgeRun>>) -> usize {
 /// **A circle, a hexagon and a square**, all started at -135 degrees. At
 /// v-degree 1 no seam turns: the edges that do are sides of the hexagon,
 /// where the slab below meets the slab above. A ring's rim is a row of
-/// both slabs' walls and ends where they turn as a seam does. In every
-/// other order, and at the smaller hexagon, the loft builds too.
+/// both slabs' walls and ends where they turn as a seam does, at a vertex
+/// of the ring's own two pieces: the struts on either side of it still end
+/// at the hexagon's corners. In every other order, and at the smaller hexagon, the loft builds too.
 #[test]
 fn an_interior_sections_sides_turn_between_the_slabs() {
     let start = -0.75 * core::f64::consts::PI;
@@ -390,7 +438,20 @@ fn an_interior_sections_sides_turn_between_the_slabs() {
         [0, 4, 0],
         "four sides of the hexagon do"
     );
-    finished("circle, hexagon, square", &built);
+    let body = finished("circle, hexagon, square", &built);
+    let ends_at = |v| {
+        let ends = |edge| body.edge_vertices(edge).unwrap();
+        body.edges()
+            .filter(|&(edge, _)| ends(edge).0 == v || ends(edge).1 == v)
+            .count()
+    };
+    let ring = |k: usize| built.rim_edges[0][k][0][1].as_ref().unwrap();
+    for turn in (0..6).flat_map(|k| ring(k).turns()) {
+        assert_eq!(ends_at(turn.vertex), 2, "the ring alone meets a turn");
+    }
+    for corner in (0..6).map(|k| body.edge_vertices(ring(k).first()).unwrap().0) {
+        assert_eq!(ends_at(corner), 4, "two struts and two sides at a corner");
+    }
 
     for r in [0.7, 1.0] {
         let shapes = || [circle(6, start), hexagon(r, start), square_of_six()];
