@@ -57,6 +57,24 @@ fn polys(eps: f64) -> Vec<(String, Poly, f64)> {
     out
 }
 
+/// What a body's boxes came to: how many were cast, answered, and answered
+/// with nothing left open; and of the members of those that answered, how
+/// many answer another side, leave another record, or have no body.
+///
+/// A member that refuses is counted beside a box with nothing open, and not
+/// beside one that left an escalation: such a box certifies nothing, so its
+/// members owe it no answer. One on the other side is counted beside either,
+/// since the box did return a side.
+#[derive(Default)]
+struct Tally {
+    boxes: usize,
+    answered: usize,
+    clean: usize,
+    side: usize,
+    record: usize,
+    unbuilt: usize,
+}
+
 fn build<T: Decide + topo::AtRestPolicy>(poly: &Poly, h: T, tol: Tol) -> Option<Body<T>> {
     let c = T::from_f64;
     let v: Vec<_> = poly
@@ -133,7 +151,7 @@ fn review_a_box_that_answers_holds_its_members() {
                         (x >> 11) as f64 / (1u64 << 53) as f64
                     };
                     let iv = <Interval as Real>::from_f64;
-                    let (mut tally, mut bad) = ([0usize; 6], Vec::new());
+                    let (mut tally, mut bad) = (Tally::default(), Vec::new());
                     let Some(at) = build::<f64>(poly, *h, tol) else {
                         return (format!("{name} (refused at f64)"), tally, bad);
                     };
@@ -176,16 +194,16 @@ fn review_a_box_that_answers_holds_its_members() {
                             (&boxed, Point3::new(iv(q.x), iv(q.y), iv(q.z)) + k(f.into) * w)
                         };
                         let of_box = read(body, f.face, aim, k(n), band);
-                        tally[0] += 1;
+                        tally.boxes += 1;
                         let Some(said) = of_box.0 else { continue };
-                        tally[1] += 1;
+                        tally.answered += 1;
                         let clean = of_box.2 == 0;
-                        tally[2] += usize::from(clean);
+                        tally.clean += usize::from(clean);
                         for g in [0.0, 1.0, 0.5, 0.07, 0.31, 0.77, 0.93] {
                             let o = lo + g * (hi - lo);
                             let member = if tall {
                                 let Some(b) = build::<f64>(poly, h + o, tol) else {
-                                    tally[5] += 1;
+                                    tally.unbuilt += 1;
                                     continue;
                                 };
                                 read(&b, f.face, p(0.0), n, band)
@@ -199,10 +217,10 @@ fn review_a_box_that_answers_holds_its_members() {
                             // A member that reads nothing on this ray is
                             // no other answer; a certificate asks more.
                             if member.0 == Some(!said) || (clean && member.0 != Some(said)) {
-                                tally[3] += 1;
+                                tally.side += 1;
                                 bad.push(format!("SIDE clean={clean} {what}: box {said} member {}", member.3));
                             } else if clean && (member.1 != of_box.1 || member.2 != 0) {
-                                tally[4] += 1;
+                                tally.record += 1;
                                 if bad.len() < 40 {
                                     let first = member.1.iter().zip(&of_box.1).position(|(a, b)| a != b);
                                     bad.push(format!(
@@ -221,7 +239,15 @@ fn review_a_box_that_answers_holds_its_members() {
         jobs.into_iter().map(|j| j.join().unwrap()).collect()
     });
     let (mut wrong, mut skipped) = (0, 0);
-    for (name, [boxes, answered, clean, side, record, unbuilt], bad) in &results {
+    for (name, tally, bad) in &results {
+        let Tally {
+            boxes,
+            answered,
+            clean,
+            side,
+            record,
+            unbuilt,
+        } = tally;
         println!(
             "{name}: {boxes} boxes, {answered} answered, {clean} with no escalation, {side} members of another side, {record} of another record, {unbuilt} that do not build"
         );
@@ -299,7 +325,7 @@ fn review_a_box_that_answers_holds_its_members_curved_and_symbolic() {
                         x ^= x << 17;
                         (x >> 11) as f64 / (1u64 << 53) as f64
                     };
-                    let (mut tally, mut bad) = ([0usize; 5], Vec::new());
+                    let (mut tally, mut bad) = (Tally::default(), Vec::new());
                     let name = if which < 5 {
                         format!("curved {which}")
                     } else {
@@ -392,11 +418,11 @@ fn review_a_box_that_answers_holds_its_members_curved_and_symbolic() {
                             };
                             got
                         };
-                        tally[0] += 1;
+                        tally.boxes += 1;
                         let Some(said) = of_box.0 else { continue };
-                        tally[1] += 1;
+                        tally.answered += 1;
                         let clean = of_box.2 == 0;
-                        tally[2] += usize::from(clean);
+                        tally.clean += usize::from(clean);
                         for g in [0.0, 1.0, 0.5, 0.07, 0.31, 0.77, 0.93] {
                             let o = lo + g * (hi - lo);
                             let member = read(&at, f.face, q + i * o, n, band);
@@ -408,13 +434,13 @@ fn review_a_box_that_answers_holds_its_members_curved_and_symbolic() {
                                 o / eps
                             );
                             if member.0 == Some(!said) || (clean && member.0 != Some(said)) {
-                                tally[3] += 1;
+                                tally.side += 1;
                                 bad.push(format!(
                                     "SIDE clean={clean} {what}: box {said} member {}",
                                     member.3
                                 ));
                             } else if clean && (member.1 != of_box.1 || member.2 != 0) {
-                                tally[4] += 1;
+                                tally.record += 1;
                                 let first =
                                     member.1.iter().zip(&of_box.1).position(|(a, b)| a != b);
                                 bad.push(format!(
@@ -433,7 +459,15 @@ fn review_a_box_that_answers_holds_its_members_curved_and_symbolic() {
             .collect();
         jobs.into_iter().map(|j| j.join().unwrap()).collect()
     });
-    for (name, [boxes, answered, clean, side, record], bad) in &lines {
+    for (name, tally, bad) in &lines {
+        let Tally {
+            boxes,
+            answered,
+            clean,
+            side,
+            record,
+            ..
+        } = tally;
         println!(
             "{name}: {boxes} boxes, {answered} answered, {clean} with no escalation, {side} members of another side, {record} of another record"
         );

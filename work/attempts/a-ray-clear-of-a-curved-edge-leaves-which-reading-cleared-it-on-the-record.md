@@ -51,5 +51,8 @@ which is about the record of the same call where the edge is met.
 ## Closed (2026-12-25, PR 11018)
 
 A clear answer leaves nothing whichever reading showed it, unless a
-reading was left undecided beside it. The review row's allowance is gone,
+reading was left undecided beside it. A box some of whose seeds are past the
+band and some not keeps that reading: past the band the seed is an answer of
+its own (`a-ray-beside-a-curved-edge-reads-it-from-a-place-that-depends-on-where-it-started`).
+The review row's allowance is gone,
 and it compares whole records.

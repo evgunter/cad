@@ -366,7 +366,7 @@ fn narrow<T: geom::StoresFoot>(
 /// - **The seed's distance**, only where some members of a box are past the
 ///   band there and some are not. Past, the seed is an answer of its own.
 /// - **Clear**: nothing. A reading left undecided beside it stays.
-/// - **Met**: one verdict, the gap's at the foot, whichever reading showed
+/// - **Met**: one verdict, the gap's at that place, whichever reading showed
 ///   it, since a box can be met on the gap where a member is on the
 ///   carrier. A box whose gap shows nothing and which is on the carrier by
 ///   a symbolic identity keeps the span's verdicts instead.
@@ -405,18 +405,16 @@ fn passes<T: geom::StoresFoot>(
     }
     let read = sealed(|| span.span().read(on, near, band));
     let settled = read.recorded().escalations.is_empty();
-    // The gap at the foot, an upper bound on the point's distance.
+    // How far the ray stands from the place, an upper bound on its distance.
     let gap = || {
-        sealed(|| {
-            let gap = span.span().foot(on, near, band).gap();
-            Reach::under(geom::CarrierRead::Gap, gap, band)
-        })
+        let gap = (span.carrier().eval(near) - on).norm();
+        sealed(|| Reach::under(geom::CarrierRead::Gap, gap, band))
     };
     let answer = match read.look() {
         Ok(Reading::On { .. }) => {
             let gap = gap();
             if settled && gap.look().within() {
-                let _ = read.stepped("on the edge, which the gap at the foot shows met");
+                let _ = read.stepped("on the edge, which the distance at its place shows met");
                 let _ = gap.splice();
             } else {
                 let _ = gap.stepped("met by the span's own reading");
@@ -437,13 +435,14 @@ fn passes<T: geom::StoresFoot>(
         // graze, which refuses the ray rather than answering it.
         Ok(Reading::End(_)) | Err(SpanRefusal::Place(_) | SpanRefusal::Both(_)) => Passes::End(s),
         // The refusal may be a lower bound's on the point's distance; the
-        // gap at the foot is an upper one.
+        // gap is an upper one.
         Err(SpanRefusal::Carrier(refused)) => match refused.escalation() {
             Ok(refused) => {
                 let gap = gap();
                 if let Reach::Within(met) = gap.look() {
                     let met = met.clone();
-                    let _ = read.stepped("met on the gap at the foot, whatever the carrier's sign");
+                    let _ = read
+                        .stepped("met on the distance at its place, whatever the carrier's sign");
                     let _ = gap.splice();
                     return Passes::Inside(s, Ok(met));
                 }
