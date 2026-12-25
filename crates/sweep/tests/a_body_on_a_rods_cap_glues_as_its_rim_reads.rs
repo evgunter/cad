@@ -494,7 +494,7 @@ fn the_balls_seam_is_read_against_the_wall_once() {
 /// two circles across each other's plane, are recorded as undecided.
 #[test]
 fn a_rod_and_a_half_ball_join_with_nothing_left_open() {
-    fn hold<T: topo::AtRestPolicy>(lane: &str, deep: T) {
+    fn hold<T: topo::AtRestPolicy + geom_core::Bounds>(lane: &str, deep: T) {
         let tol = Tol::witness();
         let k = T::from_f64;
         let turned = |what: &str, verts: Vec<(T, T, f64)>| {

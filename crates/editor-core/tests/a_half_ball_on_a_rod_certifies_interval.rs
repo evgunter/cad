@@ -98,7 +98,7 @@ fn joined(half: f64) -> ProfileDoc {
 }
 
 /// `joined` driven over its box, in `max_leaves` leaves at most.
-pub fn driven(half: f64, max_leaves: usize) -> ParamBoxVerdict {
+pub(crate) fn driven(half: f64, max_leaves: usize) -> ParamBoxVerdict {
     let doc = joined(half);
     let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
     let config = DriveConfig {
