@@ -197,10 +197,9 @@ fn a_sheath_on_its_blade_turns_where_its_walls_touch_on_the_rim() {
 /// run on smoothly into one another, which the cover reads as the walls
 /// apart but for the rim (`geom_brep`'s `ssi::apart`). So on both the
 /// section there is the row, a `Side` region on a side of both charts, and
-/// the pair clears by W1′. The union still stops on rim 1, at the
-/// description of its edge
-/// ([`a_sheath_on_its_blade_turns_where_its_walls_touch_on_the_rim`]). The walls that share no rim meet at the lens's
-/// tips, corners of both charts handed in as corners
+/// the pair clears by W1′. The union cuts rim 1 at those two points
+/// ([`a_sheath_on_its_blade_turns_where_its_walls_touch_on_the_rim`]). The
+/// walls that share no rim meet at the lens's tips, corners of both charts handed in as corners
 /// (`boolean::spline_known::corners`, read from the loops' lifts), and
 /// clear; so do the plane caps. Red against no corner handed in (the two
 /// pairs that meet at the tips refuse `PairTangency::Boundary`), against no row handed in
