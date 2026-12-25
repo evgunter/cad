@@ -6896,3 +6896,14 @@ differ in whose finality speaks. That is the lane's next PR.
 - A ball cull leaves nothing open beside a touch that a walk has found (be537681b49). Hosted, merged with
   main: sweep's fast set 3,136 and editor-core's 3,746 pass. The bell itself does not certify yet: its
   lane drives it with the which-conic branch in, then counts the separating gap on today's main.
+
+## 2026-12-25 11:56Z — PR 11076 merged; the sketch check's last fixes
+
+- A straight edge gives its stored direction to every reader (d62e6b56e91). Compiled on main together
+  with the heads of 11007 and 11017.
+- PR 11024, re-read at a1df0bd29b6: approve with fixes, no major. No crossing reads clear in 24 million
+  pairs. One charge had no row: with it out, every row is green and 4,762 of 4 million crossings read
+  clear. **A rounding charge that a hunt found needs its own fixture, and not its neighbour's.**
+- The rod with a bell certifies in one leaf at 1e-10, 1e-8 and 1e-6 with the which-conic branch merged
+  in; at 1e-3 the separating gap alone is open.
+- Friction: a lane built locally for two hours on a small unit. Lanes are told to run their sets hosted.
