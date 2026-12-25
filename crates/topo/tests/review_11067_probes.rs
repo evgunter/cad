@@ -1,7 +1,13 @@
 //! Review probes of PR 11067: random assemblies of lattice solids, the
 //! census's records and findings held to a membership oracle, and the ops
 //! after it compared with the merge base's loop (`PROBE` 100).
-#![allow(clippy::all, clippy::pedantic, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(
+    clippy::all,
+    clippy::pedantic,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
 
 use crate::common;
 use geom_core::{Interval, Point3, RigidMotion, Tol, Vec3};
@@ -84,7 +90,11 @@ impl Part {
     fn holds(&self, p: P) -> bool {
         let mut h = self.first.holds(p);
         for (add, q) in &self.more {
-            h = if *add { h || q.holds(p) } else { h && !q.holds(p) };
+            h = if *add {
+                h || q.holds(p)
+            } else {
+                h && !q.holds(p)
+            };
         }
         h
     }
@@ -92,7 +102,11 @@ impl Part {
         let mut at = self.first.build::<T>()?;
         for (add, q) in &self.more {
             let q = q.build::<T>()?;
-            let op = if *add { BooleanOp::Union } else { BooleanOp::Subtract };
+            let op = if *add {
+                BooleanOp::Union
+            } else {
+                BooleanOp::Subtract
+            };
             at = match topo::boolean_op_with(op, &at, &q, SweepStrategy::Realized, tol()).ok()? {
                 topo::BooleanResult::Empty => return None,
                 topo::BooleanResult::Body(b) => b.body,
@@ -128,8 +142,16 @@ fn prim(r: &mut Rng, slanted: bool) -> Prim {
         if area.abs() < 0.4 {
             continue;
         }
-        let ring = if area > 0.0 { vec![a, b, d] } else { vec![a, d, b] };
-        return Prim { axis: r.below(3) as u8, ring, z: span(r, 4) };
+        let ring = if area > 0.0 {
+            vec![a, b, d]
+        } else {
+            vec![a, d, b]
+        };
+        return Prim {
+            axis: r.below(3) as u8,
+            ring,
+            z: span(r, 4),
+        };
     }
 }
 fn part(r: &mut Rng, slanted: bool, cuts: bool) -> Part {
@@ -150,7 +172,10 @@ struct Asm<T: AtRestPolicy> {
     findings: Vec<ValidationError>,
     arrival: BTreeMap<topo::SolidKey, u32>,
 }
-fn assemble<T: AtRestPolicy + geom_core::Bounds + Mid>(parts: &[&T::Finished], old: bool) -> Option<Asm<T>> {
+fn assemble<T: AtRestPolicy + geom_core::Bounds + Mid>(
+    parts: &[&T::Finished],
+    old: bool,
+) -> Option<Asm<T>> {
     topo::PROBE.store(if old { 100 } else { fault() }, Relaxed);
     let mut a = topo::Assembled::<T>::new();
     for p in parts {
@@ -163,10 +188,18 @@ fn assemble<T: AtRestPolicy + geom_core::Bounds + Mid>(parts: &[&T::Finished], o
         .collect();
     let c = topo::finish_assembled(a, tol()).ok()?;
     topo::PROBE.store(fault(), Relaxed);
-    Some(Asm { body: c.body, rows: c.rows, findings: c.findings, arrival })
+    Some(Asm {
+        body: c.body,
+        rows: c.rows,
+        findings: c.findings,
+        arrival,
+    })
 }
 fn fault() -> u32 {
-    std::env::var("CAD_PROBE").ok().and_then(|v| v.parse().ok()).unwrap_or(0)
+    std::env::var("CAD_PROBE")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0)
 }
 
 trait Mid: Copy {
@@ -187,14 +220,24 @@ impl Mid for Interval {
 fn at<T: Mid + geom_core::Real>(body: &Body<T>, v: topo::VertexKey) -> P {
     let p = *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
     let m = |x: T| x.mid();
-    let q = |x: f64| if (x * 4.0 - (x * 4.0).round()).abs() < 1e-9 { (x * 4.0).round() / 4.0 } else { x };
+    let q = |x: f64| {
+        if (x * 4.0 - (x * 4.0).round()).abs() < 1e-9 {
+            (x * 4.0).round() / 4.0
+        } else {
+            x
+        }
+    };
     [q(m(p.x)), q(m(p.y)), q(m(p.z))]
 }
 fn sub(a: P, b: P) -> P {
     [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 }
 fn cross(a: P, b: P) -> P {
-    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
 }
 fn dot(a: P, b: P) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
@@ -234,7 +277,9 @@ impl Shape {
             Cell::Face(f) => {
                 let mut loops = Vec::new();
                 for (_, l, _) in body.face(f).unwrap().loops() {
-                    let topo::LoopBoundary::Cycle { first } = l.boundary else { continue };
+                    let topo::LoopBoundary::Cycle { first } = l.boundary else {
+                        continue;
+                    };
                     loops.push(
                         body.loop_cycle(first)
                             .unwrap()
@@ -271,7 +316,9 @@ impl Shape {
                         }
                     }
                 }
-                let k = (0..3).max_by(|&i, &j| n[i].abs().total_cmp(&n[j].abs())).unwrap();
+                let k = (0..3)
+                    .max_by(|&i, &j| n[i].abs().total_cmp(&n[j].abs()))
+                    .unwrap();
                 let (i, j) = ((k + 1) % 3, (k + 2) % 3);
                 let mut inside = false;
                 for l in loops {
@@ -300,7 +347,9 @@ impl Faces {
                 .into_iter()
                 .map(|f| {
                     let s = Shape::of(body, Cell::Face(f));
-                    let Shape::Poly(o, n, _) = &s else { unreachable!() };
+                    let Shape::Poly(o, n, _) = &s else {
+                        unreachable!()
+                    };
                     (*o, *n, s)
                 })
                 .collect(),
@@ -424,7 +473,10 @@ impl Tally {
 }
 
 fn env(k: &str, d: u64) -> u64 {
-    std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d)
+    std::env::var(k)
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(d)
 }
 
 /// The scene of a seed.
@@ -479,7 +531,8 @@ fn judge<T: AtRestPolicy + geom_core::Bounds + Mid>(
         t.add(format!("BAD(old) overlap {overlap} said {said_old}"), seed);
     }
     // Against the merge base.
-    let same = format!("{:?}{:?}", new.rows, new.findings) == format!("{:?}{:?}", old.rows, old.findings);
+    let same =
+        format!("{:?}{:?}", new.rows, new.findings) == format!("{:?}{:?}", old.rows, old.findings);
     if class != "both" && !same {
         t.add(format!("DIFF from base, scene {class}"), seed);
     }
@@ -491,10 +544,16 @@ fn judge<T: AtRestPolicy + geom_core::Bounds + Mid>(
     }
     for f in &old.findings {
         if !new.findings.contains(f) {
-            let recorded = touch_cells(f)
-                .is_some_and(|c| new.rows.iter().any(|r| r.cells == c || r.cells == [c[1], c[0]]));
+            let recorded = touch_cells(f).is_some_and(|c| {
+                new.rows
+                    .iter()
+                    .any(|r| r.cells == c || r.cells == [c[1], c[0]])
+            });
             if !recorded {
-                t.add(format!("LOST finding of base, unrecorded: {}", kind(f)), seed);
+                t.add(
+                    format!("LOST finding of base, unrecorded: {}", kind(f)),
+                    seed,
+                );
             }
         }
     }
@@ -519,15 +578,26 @@ fn judge<T: AtRestPolicy + geom_core::Bounds + Mid>(
     if !cells.is_empty() && overlap {
         t.add("both: records something", seed);
     }
-    let shapes: Vec<[Shape; 2]> = cells.iter().map(|c| c.map(|c| Shape::of(&new.body, c))).collect();
-    let faces: BTreeMap<_, Faces> =
-        new.arrival.keys().map(|&s| (s, Faces::of(&*new.body, s))).collect();
+    let shapes: Vec<[Shape; 2]> = cells
+        .iter()
+        .map(|c| c.map(|c| Shape::of(&new.body, c)))
+        .collect();
+    let faces: BTreeMap<_, Faces> = new
+        .arrival
+        .keys()
+        .map(|&s| (s, Faces::of(&*new.body, s)))
+        .collect();
     let from_new = cells.len() - new.rows.len();
     for (k, (c, s)) in cells.iter().zip(&shapes).enumerate() {
         if k < from_new {
             continue;
         }
-        let name = format!("{:?}", c).split('(').next().unwrap().trim_start_matches('[').to_owned()
+        let name = format!("{:?}", c)
+            .split('(')
+            .next()
+            .unwrap()
+            .trim_start_matches('[')
+            .to_owned()
             + "-"
             + format!("{:?}", c[1]).split('(').next().unwrap();
         t.add(format!("1 record {name} in {class}"), seed);
@@ -548,7 +618,11 @@ fn judge<T: AtRestPolicy + geom_core::Bounds + Mid>(
         for i in 0..corners.len() {
             for j in 0..=i {
                 let (p, q) = (corners[i], corners[j]);
-                pts.push([(p[0] + q[0]) / 2.0, (p[1] + q[1]) / 2.0, (p[2] + q[2]) / 2.0]);
+                pts.push([
+                    (p[0] + q[0]) / 2.0,
+                    (p[1] + q[1]) / 2.0,
+                    (p[2] + q[2]) / 2.0,
+                ]);
             }
         }
         for p in &pts {
@@ -557,7 +631,10 @@ fn judge<T: AtRestPolicy + geom_core::Bounds + Mid>(
                 inner += 1;
                 let l = o.closely(&|q| fa.holds(q), &|q| fb.holds(q), *p);
                 if l != Local::Rest {
-                    t.add(format!("BAD record {name} with {l:?} of its two solids inside both cells"), seed);
+                    t.add(
+                        format!("BAD record {name} with {l:?} of its two solids inside both cells"),
+                        seed,
+                    );
                     println!("seed {seed} {name} {l:?} at {p:?}");
                 }
             }
@@ -565,13 +642,23 @@ fn judge<T: AtRestPolicy + geom_core::Bounds + Mid>(
         if inner == 0 {
             t.add(format!("note record {name}: no sample inside both"), seed);
         }
-        if new.findings.iter().any(|f| touch_cells(f).is_some_and(|f| f == *c || f == [c[1], c[0]])) {
-            t.add(format!("TWICE a record {name} whose touch is a finding too, in {class}"), seed);
+        if new
+            .findings
+            .iter()
+            .any(|f| touch_cells(f).is_some_and(|f| f == *c || f == [c[1], c[0]]))
+        {
+            t.add(
+                format!("TWICE a record {name} whose touch is a finding too, in {class}"),
+                seed,
+            );
         }
     }
     for r in &old.rows {
         if old.findings.iter().any(|f| touch_cells(f) == Some(r.cells)) {
-            t.add(format!("(old) a record whose touch is a finding too, in {class}"), seed);
+            t.add(
+                format!("(old) a record whose touch is a finding too, in {class}"),
+                seed,
+            );
         }
     }
     // Each rest said.
@@ -582,8 +669,11 @@ fn judge<T: AtRestPolicy + geom_core::Bounds + Mid>(
         .collect();
     let band = geom_core::Band::linear(tol()).unwrap();
     let flush = T::flush_at_rest(&new.body, &|s| new.arrival.get(&s).copied(), band, tol());
-    let flushes: Vec<[Shape; 2]> =
-        flush.rows.iter().map(|r| r.cells.map(|c| Shape::of(&new.body, c))).collect();
+    let flushes: Vec<[Shape; 2]> = flush
+        .rows
+        .iter()
+        .map(|r| r.cells.map(|c| Shape::of(&new.body, c)))
+        .collect();
     let both = |s: &[Shape; 2], p: P| s[0].holds(p) > 0 && s[1].holds(p) > 0;
     let mut pts: Vec<P> = o.pts.clone();
     let ends: Vec<[P; 2]> = new
@@ -595,7 +685,15 @@ fn judge<T: AtRestPolicy + geom_core::Bounds + Mid>(
         })
         .collect();
     for [a, b] in ends {
-        pts.extend([a, b, [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0, (a[2] + b[2]) / 2.0]]);
+        pts.extend([
+            a,
+            b,
+            [
+                (a[0] + b[0]) / 2.0,
+                (a[1] + b[1]) / 2.0,
+                (a[2] + b[2]) / 2.0,
+            ],
+        ]);
     }
     let mut told = std::collections::BTreeSet::new();
     for (&sa, fa) in &faces {
@@ -611,8 +709,11 @@ fn judge<T: AtRestPolicy + geom_core::Bounds + Mid>(
                 if o.local(&ia, &ib, p) != Local::Rest || o.closely(&ia, &ib, p) != Local::Rest {
                     continue;
                 }
-                let f: Vec<_> =
-                    found.iter().filter(|(s, _)| both(s, p)).map(|(_, f)| kind(f)).collect();
+                let f: Vec<_> = found
+                    .iter()
+                    .filter(|(s, _)| both(s, p))
+                    .map(|(_, f)| kind(f))
+                    .collect();
                 if !f.is_empty() {
                     told.insert(format!("2 rest in {class} said by findings alone: {f:?}"));
                 } else if flushes.iter().any(|s| both(s, p)) {
@@ -646,9 +747,10 @@ fn run<T: AtRestPolicy + geom_core::Bounds + Mid>(slanted: bool, cuts: bool) {
             t.add("0 part not built", seed);
             continue;
         };
-        let (Some(new), Some(old)) =
-            (assemble::<T>(&[&a, &b], false), assemble::<T>(&[&a, &b], true))
-        else {
+        let (Some(new), Some(old)) = (
+            assemble::<T>(&[&a, &b], false),
+            assemble::<T>(&[&a, &b], true),
+        ) else {
             t.add("0 not assembled", seed);
             continue;
         };
@@ -699,9 +801,10 @@ fn r11067_lanes_agree() {
                 t.add("not built", seed);
                 continue;
             };
-            let (Some(x), Some(y)) =
-                (assemble::<f64>(&[&a0, &a1], false), assemble::<Interval>(&[&b0, &b1], false))
-            else {
+            let (Some(x), Some(y)) = (
+                assemble::<f64>(&[&a0, &a1], false),
+                assemble::<Interval>(&[&b0, &b1], false),
+            ) else {
                 t.add("not assembled", seed);
                 continue;
             };
@@ -717,9 +820,19 @@ fn r11067_lanes_agree() {
             };
             let same = rows(&x.rows) == rows(&y.rows);
             let samef = kinds(&x.findings) == kinds(&y.findings);
-            t.add(format!("slanted {slanted}: rows same {same}, finding kinds same {samef}"), seed);
+            t.add(
+                format!("slanted {slanted}: rows same {same}, finding kinds same {samef}"),
+                seed,
+            );
             if !samef || !same {
-                t.add(format!("slanted {slanted}: f64 {:?} iv {:?}", kinds(&x.findings), kinds(&y.findings)), seed);
+                t.add(
+                    format!(
+                        "slanted {slanted}: f64 {:?} iv {:?}",
+                        kinds(&x.findings),
+                        kinds(&y.findings)
+                    ),
+                    seed,
+                );
             }
         }
     }
@@ -730,18 +843,48 @@ fn after(a: &Asm<f64>, seed: u64) -> BTreeMap<&'static str, String> {
     let mut r = Rng(seed ^ 0xABCD);
     let mut out = BTreeMap::new();
     let mut keep = |k, v: Result<String, String>| {
-        out.insert(k, v.unwrap_or_else(|e| format!("REFUSED {}", e.chars().take(170).collect::<String>())));
+        out.insert(
+            k,
+            v.unwrap_or_else(|e| format!("REFUSED {}", e.chars().take(170).collect::<String>())),
+        );
     };
     let z = |x: f64| x;
     let v = |x: f64, y: f64, w: f64| Vec3::new(z(x), z(y), z(w));
-    let sum = |b: &topo::AtRestBody<f64>| format!("{} solids {} records", b.solids().count(), b.records().len());
+    let sum = |b: &topo::AtRestBody<f64>| {
+        format!(
+            "{} solids {} records",
+            b.solids().count(),
+            b.records().len()
+        )
+    };
     let slide = topo::Isometry::Proper(RigidMotion::axes_yz(Point3::new(z(3.0), z(-2.0), z(0.5))));
-    keep("moved", a.body.moved_by(&slide, tol()).map(|b| sum(&b)).map_err(|e| format!("{e:?}")));
-    let flip = topo::Isometry::Improper(
-        topo::Reflection::across(Point3::new(z(0.25), z(0.0), z(0.0)), v(1.0, 0.0, 0.0), tol()).unwrap(),
+    keep(
+        "moved",
+        a.body
+            .moved_by(&slide, tol())
+            .map(|b| sum(&b))
+            .map_err(|e| format!("{e:?}")),
     );
-    keep("mirrored", a.body.moved_by(&flip, tol()).map(|b| sum(&b)).map_err(|e| format!("{e:?}")));
-    for (name, n) in [("split axis", [1.0, 0.0, 0.0]), ("split diagonal", [1.0, 1.0, 0.0]), ("split slant", [1.0, -1.0, 2.0])] {
+    let flip = topo::Isometry::Improper(
+        topo::Reflection::across(
+            Point3::new(z(0.25), z(0.0), z(0.0)),
+            v(1.0, 0.0, 0.0),
+            tol(),
+        )
+        .unwrap(),
+    );
+    keep(
+        "mirrored",
+        a.body
+            .moved_by(&flip, tol())
+            .map(|b| sum(&b))
+            .map_err(|e| format!("{e:?}")),
+    );
+    for (name, n) in [
+        ("split axis", [1.0, 0.0, 0.0]),
+        ("split diagonal", [1.0, 1.0, 0.0]),
+        ("split slant", [1.0, -1.0, 2.0]),
+    ] {
         let k = r.below(3) as usize;
         let n = [n[k], n[(k + 1) % 3], n[(k + 2) % 3]];
         let q = |r: &mut Rng| r.below(5) as f64 / 2.0 + 0.5;
@@ -751,13 +894,19 @@ fn after(a: &Asm<f64>, seed: u64) -> BTreeMap<&'static str, String> {
             name,
             topo::split(&a.body, &plane, tol())
                 .map(|s| {
-                    [&s.above, &s.below].map(|s| s.body().map_or("empty".to_owned(), |b| sum(b))).join(" / ")
+                    [&s.above, &s.below]
+                        .map(|s| s.body().map_or("empty".to_owned(), |b| sum(b)))
+                        .join(" / ")
                 })
                 .map_err(|e| format!("{e:?}")),
         );
     }
     let block = boxed(&mut r, 5).build::<f64>().unwrap();
-    for (name, op) in [("subtract", BooleanOp::Subtract), ("union", BooleanOp::Union), ("intersect", BooleanOp::Intersect)] {
+    for (name, op) in [
+        ("subtract", BooleanOp::Subtract),
+        ("union", BooleanOp::Union),
+        ("intersect", BooleanOp::Intersect),
+    ] {
         keep(
             name,
             topo::boolean_op_with(op, &a.body, &block, SweepStrategy::Realized, tol())
@@ -789,9 +938,10 @@ fn r11067_ops_after() {
             let (Some(a), Some(b)) = (parts[0].build::<f64>(), parts[1].build::<f64>()) else {
                 continue;
             };
-            let (Some(new), Some(old)) =
-                (assemble::<f64>(&[&a, &b], false), assemble::<f64>(&[&a, &b], true))
-            else {
+            let (Some(new), Some(old)) = (
+                assemble::<f64>(&[&a, &b], false),
+                assemble::<f64>(&[&a, &b], true),
+            ) else {
                 continue;
             };
             if !new.findings.iter().any(|f| says_overlap(&new, f)) || new.rows.is_empty() {
@@ -817,13 +967,21 @@ fn r11067_ops_after() {
                         let mut digit = false;
                         for c in s.chars() {
                             if c.is_ascii_digit() {
-                                if !digit { out.push('#'); }
+                                if !digit {
+                                    out.push('#');
+                                }
                                 digit = true;
-                            } else { digit = false; out.push(c); }
+                            } else {
+                                digit = false;
+                                out.push(c);
+                            }
                         }
                         out
                     };
-                    t.add(format!("{slanted} {k} {word}: was {} NOW {}", mask(was), mask(now)), seed);
+                    t.add(
+                        format!("{slanted} {k} {word}: was {} NOW {}", mask(was), mask(now)),
+                        seed,
+                    );
                 }
                 if word == "builds both" {
                     let solids = |s: &str| s.split(' ').next().unwrap().to_owned();

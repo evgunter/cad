@@ -16325,7 +16325,9 @@ impl<'a, T: geom_brep::ScalarLanes> RestReader<'a, T> {
             VertexEdge(v, e) => TouchSite::VertexOnEdge(v, e),
             VertexFace(v, f) => TouchSite::VertexOnFace(v, f),
             EdgeFace(e, f) => TouchSite::EdgeInFace(e, f),
-            EdgeEdge(a, b) if probe() != 8 && self.crossing.contains(&ordered(a, b)) => TouchSite::EdgeCross(a, b),
+            EdgeEdge(a, b) if probe() != 8 && self.crossing.contains(&ordered(a, b)) => {
+                TouchSite::EdgeCross(a, b)
+            }
             EdgeEdge(a, b) => TouchSite::EdgeEdge(a, b),
             FaceFace(..) => return probe() != 4,
         };
@@ -16344,7 +16346,10 @@ pub static PROBE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::n
 fn probe() -> u32 {
     use std::sync::atomic::Ordering::Relaxed;
     if PROBE.load(Relaxed) == u32::MAX {
-        let v = std::env::var("CAD_PROBE").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
+        let v = std::env::var("CAD_PROBE")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0);
         PROBE.store(v, Relaxed);
     }
     PROBE.load(Relaxed)

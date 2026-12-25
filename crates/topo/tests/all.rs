@@ -326,14 +326,14 @@ mod readback_sense_kind;
 mod records_cite_their_decision;
 #[path = "result_gate_sites.rs"]
 mod result_gate_sites;
+#[path = "review_11067_probes.rs"]
+mod review_11067_probes;
 #[path = "review_4996_carry_probes.rs"]
 mod review_4996_carry_probes;
 #[path = "review_4996_r2_probes.rs"]
 mod review_4996_r2_probes;
 #[path = "review_census_fixpass_probes.rs"]
 mod review_census_fixpass_probes;
-#[path = "review_11067_probes.rs"]
-mod review_11067_probes;
 #[path = "review_census_r2_probes.rs"]
 mod review_census_r2_probes;
 #[path = "review_cleave_farplane.rs"]

@@ -1418,7 +1418,11 @@ fn r11067_say(label: &str, doc: &ProfileDoc) {
     println!("== {label}");
     let kind = |e: &topo::ValidationError| {
         let s = format!("{e:?}");
-        let n = if s.starts_with("UnrecordedContact") { 90 } else { 60 };
+        let n = if s.starts_with("UnrecordedContact") {
+            90
+        } else {
+            60
+        };
         s.chars().take(n).collect::<String>()
     };
     for f in findings(doc) {
@@ -1426,7 +1430,10 @@ fn r11067_say(label: &str, doc: &ProfileDoc) {
             "  INTERFERENCE loud {} quietable {} overlap {}",
             f.is_loud(),
             f.quieting.is_some(),
-            format!("{:?}", f.overlap).chars().take(40).collect::<String>()
+            format!("{:?}", f.overlap)
+                .chars()
+                .take(40)
+                .collect::<String>()
         );
         for e in &f.evidence {
             println!("     evidence {}", kind(e));
@@ -1435,7 +1442,10 @@ fn r11067_say(label: &str, doc: &ProfileDoc) {
     for f in &report(doc).findings {
         match &f.evidence {
             editor_core::CheckEvidence::UnprovenCoincidence { row, .. } => {
-                println!("  CONTACT {:?} {:?} quiet {:?}", row.site, row.relation, f.quiet);
+                println!(
+                    "  CONTACT {:?} {:?} quiet {:?}",
+                    row.site, row.relation, f.quiet
+                );
             }
             other => println!(
                 "  other {}",
@@ -1448,10 +1458,15 @@ fn r11067_say(label: &str, doc: &ProfileDoc) {
 /// A plate with a bore and a headed pin whose shank is `shank` thick.
 fn r11067_headed(shank: f64, round: bool) -> ProfileDoc {
     let doc = ProfileDoc::empty_derived("r11067-headed", Tol::witness());
-    let square = |h: f64| crate::fixture::desc(vec![vec![(-h, -h), (h, -h), (h, h), (-h, h)]]).loops;
+    let square =
+        |h: f64| crate::fixture::desc(vec![vec![(-h, -h), (h, -h), (h, h), (-h, h)]]).loops;
     let (doc, plate) = prism(doc, vec![outline(1.0), circle(0.0, 0.0, 0.5)], 1.0);
     let (doc, stem) = prism(doc, vec![circle(0.0, 0.0, shank)], 1.5);
-    let head = if round { vec![circle(0.0, 0.0, 0.8)] } else { square(0.8) };
+    let head = if round {
+        vec![circle(0.0, 0.0, 0.8)]
+    } else {
+        square(0.8)
+    };
     let (doc, head) = prism(doc, head, 0.2);
     let (doc, head) = slid(doc, stem, head, [0.0, 0.0, 1.5]);
     let (doc, pin) = insert(
@@ -1494,8 +1509,16 @@ fn r11067_document_shapes() {
     r11067_say("headed clear pin, round head", &r11067_headed(0.45, true));
     r11067_say("headed clear pin, square head", &r11067_headed(0.45, false));
     for sunk in [0.1, -0.1] {
-        r11067_say(&format!("table, round foot, sunk {sunk}"), &r11067_table(vec![circle(0.6, 0.0, 0.2)], sunk));
-        let square = crate::fixture::desc(vec![vec![(0.4, -0.2), (0.8, -0.2), (0.8, 0.2), (0.4, 0.2)]]).loops;
-        r11067_say(&format!("table, square foot, sunk {sunk}"), &r11067_table(square, sunk));
+        r11067_say(
+            &format!("table, round foot, sunk {sunk}"),
+            &r11067_table(vec![circle(0.6, 0.0, 0.2)], sunk),
+        );
+        let square =
+            crate::fixture::desc(vec![vec![(0.4, -0.2), (0.8, -0.2), (0.8, 0.2), (0.4, 0.2)]])
+                .loops;
+        r11067_say(
+            &format!("table, square foot, sunk {sunk}"),
+            &r11067_table(square, sunk),
+        );
     }
 }
