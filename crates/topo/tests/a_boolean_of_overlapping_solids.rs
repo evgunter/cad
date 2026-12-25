@@ -424,6 +424,57 @@ fn a_copy_buried_in_one_of_two_overlapping_solids_is_not_apart() {
     }
 }
 
+/// **A wall of the tool inside two pieces of the target is never kept
+/// once**: `(p ⊔ q) − t` holds it with each piece, and one run holds it with
+/// one. The cut is by the rule or refuses `SolidsOverlap`.
+#[test]
+fn a_cut_of_two_pieces_that_share_a_wall_of_the_tool_is_right_or_refuses() {
+    let a = [
+        [
+            (0.020_679_658_309_416_36, 3.725_757_755_760_755_7),
+            (0.845_242_119_958_396_4, 3.056_215_191_034_937),
+            (1.738_443_892_431_114_7, 3.421_988_734_890_464_7),
+        ],
+        [
+            (0.734_198_025_697_262_7, 3.034_478_192_834_219_7),
+            (0.013_001_530_249_066_296, 3.829_579_981_813_229),
+            (1.161_639_778_741_295_3, 3.590_882_219_045_898),
+        ],
+    ];
+    let t = [
+        [
+            (0.996_114_227_128_749_8, 2.749_327_857_399_585_6),
+            (0.215_990_758_589_689_2, 2.762_250_021_457_514_7),
+            (1.306_717_697_299_221_2, 3.240_885_295_305_877),
+        ],
+        [
+            (0.177_901_237_331_550_03, 3.759_421_457_004_79),
+            (1.135_321_416_381_909_6, 2.491_363_319_393_381),
+            (0.413_097_472_423_886_3, 3.499_257_124_668_644),
+        ],
+    ];
+    match op(BooleanOp::Subtract, &bricks(&a), &bricks(&t)) {
+        Ok(result) => assert_by_the_rule("a cut", BooleanOp::Subtract, (&a, &t), &result),
+        Err(e) => assert!(matches!(e, BooleanError::SolidsOverlap { .. }), "{e:?}"),
+    }
+}
+
+/// **A cut's classed pieces lie on the tool's edges** where its three pieces
+/// meet along whole faces and edges and overlap.
+#[test]
+fn a_cut_by_three_flush_pieces_names_the_tools_edges() {
+    let target = [[(3.0, 4.0), (1.0, 3.0), (0.0, 3.0)]];
+    let t = [
+        [(2.0, 4.0), (2.0, 4.0), (3.0, 4.0)],
+        [(0.0, 3.0), (0.0, 2.0), (1.0, 4.0)],
+        [(1.0, 4.0), (1.0, 2.0), (3.0, 4.0)],
+    ];
+    let tool = bricks(&t);
+    let cut = op(BooleanOp::Subtract, &bricks(&target), &tool).expect("the cut builds");
+    assert_by_the_rule("a cut", BooleanOp::Subtract, (&target, &t), &cut);
+    names_the_tools_cells("a cut", &cut, &tool);
+}
+
 /// How the bricks of a scene are drawn.
 #[derive(Clone, Copy, Debug)]
 enum Draw {
@@ -459,6 +510,17 @@ impl Draw {
     }
 }
 
+/// Whether every two planes of `bricks` across one axis stand clear of the
+/// band, so that nothing of the scene is read in band.
+fn general<'b>(bricks: impl Iterator<Item = &'b Brick> + Clone) -> bool {
+    let clear = 4.0 * Band::linear(Tol::witness()).unwrap().escalate();
+    (0..3).all(|k| {
+        let mut at: Vec<f64> = bricks.clone().flat_map(|b| [b[k].0, b[k].1]).collect();
+        at.sort_by(f64::total_cmp);
+        at.windows(2).all(|w| w[1] - w[0] > clear)
+    })
+}
+
 /// **No draw builds a body the rule does not give** (shape 1): a cut and a
 /// meet of one, two or three bricks a side are by the rule or refuse. A
 /// cut of one brick in general position by overlapping pieces builds.
@@ -471,6 +533,7 @@ fn a_boolean_of_drawn_overlapping_bricks_is_the_per_piece_one() {
                 let a: Vec<Brick> = (0..m).map(|_| draw.brick(&mut rng)).collect();
                 let b: Vec<Brick> = (0..n).map(|_| draw.brick(&mut rng)).collect();
                 let (body_a, body_b) = (bricks(&a), bricks(&b));
+                let general = general(a.iter().chain(&b));
                 for verb in [BooleanOp::Subtract, BooleanOp::Intersect] {
                     let what = format!("{draw:?} {verb:?} of {a:?} and {b:?}, {}", fuzz::replay());
                     match op(verb, &body_a, &body_b) {
@@ -479,7 +542,7 @@ fn a_boolean_of_drawn_overlapping_bricks_is_the_per_piece_one() {
                             names_the_tools_cells(&what, &result, &body_b);
                         }
                         Err(e) => assert!(
-                            m > 1 || verb != BooleanOp::Subtract || matches!(draw, Draw::Lattice),
+                            m > 1 || verb != BooleanOp::Subtract || !general,
                             "{what}: refused {e:?}"
                         ),
                     }

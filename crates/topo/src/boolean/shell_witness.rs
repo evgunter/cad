@@ -346,10 +346,11 @@ pub(super) fn on_kept(op: BooleanOp, operand: Operand, verdict: CarrierUse) -> b
     super::tables::surviving_copy(op, verdict) == Some(operand)
 }
 
-/// **An `∩` holds each shell once**: no shell of `verdicts`, `operand`'s
-/// in `body`, that the meet keeps lies in two solids of `other`. The meet
-/// acts on `other` piece by piece, so such a shell belongs to two pieces
-/// of the result, and one run keeps it once. A solid the shell's witnesses
+/// **A run holds each shell once**: no shell of `verdicts`, `operand`'s
+/// in `body`, that `op` keeps for lying inside `other` (a meet's of either
+/// operand, a cut's of its tool) lies in two of `other`'s solids. The
+/// operator acts on `other` piece by piece, so such a shell belongs to two
+/// pieces of the result, and one run keeps it once. A solid the shell's witnesses
 /// do not decide it outside of counts as one that holds it.
 ///
 /// # Errors
@@ -363,7 +364,7 @@ pub(super) fn held_once<T: Decide + crate::props::AtRestPolicy>(
     band: Band,
     tol: Tol,
 ) -> Result<(), BooleanError> {
-    if op != BooleanOp::Intersect || other.solids().nth(1).is_none() {
+    if super::finish::kept_side(op, operand) != SideCode::In || other.solids().nth(1).is_none() {
         return Ok(());
     }
     let material = other.material().map_err(BooleanError::Containment)?;
