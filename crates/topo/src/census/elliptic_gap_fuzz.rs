@@ -297,14 +297,15 @@ fn beside(gap: f64) -> (Face, [(&'static str, Face); 3]) {
 }
 
 /// **A touch is never parted, and a small gap is**: all round a sleeve down
-/// to 1e-4 of the wall's radius past the pads, beside a pin that stands off it down to 1e-5,
-/// and beside one inside it down to a few hundred bands.
+/// to 1e-4 of the wall's radius past the pads, beside a pin that stands off it
+/// down to 1e-5, and beside one inside it down to a few hundred bands.
 ///
 /// Mutants, each red: the pads left out of a gap; the turn's cap at 64.
 #[test]
 fn a_touch_is_left_and_a_small_gap_is_parted() {
     let zero = Tol::witness().eps();
-    for gap in [0.0, zero, -zero, -1e-3] {
+    // The third is past the band's escalation, and inside the two pads.
+    for gap in [0.0, zero, 15.0 * zero, -zero, -1e-3] {
         let (wall, cases) = beside(gap);
         // A sleeve wider than the wall by more than the band goes round it.
         let on = usize::from(gap < -zero);
