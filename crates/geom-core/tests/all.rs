@@ -217,6 +217,9 @@ test_utils::every_suite_file_is_aggregated!();
 #[path = "cert4r2_probes.rs"]
 mod cert4r2_probes;
 
+#[path = "one_axis_weight_oracle.rs"]
+mod one_axis_weight_oracle;
+
 #[path = "period_fold_centred.rs"]
 mod period_fold_centred;
 
