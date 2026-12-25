@@ -11032,6 +11032,8 @@ mod self_touch_curved;
 mod touch_beside_its_carrier_rows;
 #[cfg(test)]
 mod undecided_pair_rows;
+#[cfg(test)]
+mod review_heights;
 
 /// **A face normal's abort at a census reader renders by its row**: a
 /// touch carries the row ([`TouchUnread::NormalFault`]), the kernel's
