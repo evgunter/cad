@@ -210,17 +210,13 @@
 //! K-slot evaluation is bit for bit the one-slot evaluation seeded on
 //! slot `i`'s parameter. A kink **chooses once, on the value** ([`Kink`],
 //! [`Scale`]) and every slot follows that choice. A caller that DECIDES
-//! on a tangent breaks the claim for the build, and two sites read the
-//! tangent into a selection: `editor-core`'s
-//! `SolveScalar::zero_everywhere`, whose readers pick a mate chart's
-//! construction (MSOLVE's
-//! `a-mate-charts-aligned-test-at-a-dual-reads-every-slot-and-selects-by-tangent`),
-//! and [`crate::spline::SpanLocate::plain_constant`] here, whose readers
-//! pick a basis or a branch (`Weights::constant`, `Curve3::same_content`,
-//! `topo`'s `link`, `region` and `edge_join`, `geom-brep`'s
-//! `pcurve_cache`; NURBS's
+//! on a tangent breaks the claim for the build, and one site reads the
+//! tangent into a selection: [`crate::spline::SpanLocate::plain_constant`]
+//! here, whose readers pick a basis or a branch (`Weights::constant`,
+//! `Curve3::same_content`, `topo`'s `link`, `region` and `edge_join`,
+//! `geom-brep`'s `pcurve_cache`; NURBS's
 //! `a-duals-plain-constant-reads-every-slot-and-its-readers-select-by-tangent`).
-//! The sweep for a third read every production read of a dual's tangent
+//! The sweep for a second read every production read of a dual's tangent
 //! (`.deriv`, `Tangent::each` and `slot`) and every method of a dual's
 //! impls returning a `bool`, an option or a decision; the memo key is the
 //! only other reader, and it is a key, not a selection. It cannot see a
@@ -1011,22 +1007,46 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
         by: [Self; 3],
         apex: [Self; 3],
         k: [Self; 3],
-        half_angle: Self,
+        slope: Self,
     ) -> crate::ConeFoot<Self> {
-        let plain = crate::real::plain_cone_foot(at, by, apex, k, half_angle);
+        let plain = crate::real::plain_cone_foot(at, by, apex, k, slope);
         let value = |p: [Self; 3]| p.map(|x| x.value);
-        let posed = T::cone_foot(
-            value(at),
-            value(by),
-            value(apex),
-            value(k),
-            half_angle.value,
-        );
+        let posed = T::cone_foot(value(at), value(by), value(apex), value(k), slope.value);
         let read = |value: T, plain: Self| Self { value, ..plain };
         crate::ConeFoot {
             radial: core::array::from_fn(|i| read(posed.radial[i], plain.radial[i])),
             height: read(posed.height, plain.height),
             offset: read(posed.offset, plain.offset),
+        }
+    }
+
+    /// `(s, c)` of the value, `T`'s ([`Real::slope_sin_cos`]), with the
+    /// angle's derivatives `c³·k'` and `−s·c²·k'`: products, where the
+    /// plain formulas' chain rule differences two numbers near one on a
+    /// flat cone and keeps no digit of `c³`.
+    fn slope_sin_cos(self) -> (Self, Self) {
+        let (sin, cos) = self.value.slope_sin_cos();
+        let square = cos.powi(2);
+        let (up, down) = (square * cos, T::zero() - sin * square);
+        (
+            Self {
+                value: sin,
+                deriv: self.deriv.map(|k| up * k),
+            },
+            Self {
+                value: cos,
+                deriv: self.deriv.map(|k| down * k),
+            },
+        )
+    }
+
+    /// The value `T`'s ([`Real::sphere_offset`]); the derivative the
+    /// plain formula's chain rule.
+    fn sphere_offset(at: [Self; 3], o: [Self; 3], r: Self) -> Self {
+        let value = |p: [Self; 3]| p.map(|x| x.value);
+        Self {
+            value: T::sphere_offset(value(at), value(o), r.value),
+            ..crate::real::plain_sphere_offset(at, o, r)
         }
     }
 
@@ -3581,16 +3601,15 @@ mod tests {
             }
         }
 
-        /// **A second site that selects by the tangent**: a spline's
+        /// **A site that selects by the tangent**: a spline's
         /// weights are "one plain constant" (`Weights::constant`, which
         /// picks the polynomial basis over the rational one) only where
         /// no weight moves in any slot. A four-slot build with a weight
         /// moving in slot 1 alone answers `None`; the one-slot build
         /// seeded on slot 0's parameter, where that weight is still,
         /// answers the constant. So through `SpanLocate::plain_constant`'s
-        /// readers, as through `SolveScalar::zero_everywhere`'s, slot `i`
-        /// of a K-slot build need not be the one-slot build seeded on
-        /// parameter `i`. It pins PRESENT behaviour; red under a
+        /// readers slot `i` of a K-slot build need not be the one-slot
+        /// build seeded on parameter `i`. It pins PRESENT behaviour; red under a
         /// `plain_constant` that decides on the value alone.
         #[test]
         fn a_weight_moving_in_another_slot_changes_the_basis_a_k_slot_build_takes() {

@@ -1033,8 +1033,10 @@ fn below<T: Decide>(a: T, b: T) -> bool {
 }
 
 /// The spans a sampled carrier starts from.
+// work-bound: unspendable — every span is read, and the cuts made from them turn on how many
 const SAMPLED_SPANS: u32 = 64;
 /// The bisections one carrier's refinement may make.
+// work-bound: unsettled — import and a sheet's apex refuse, and a pole at rest is passed without a word (work/restfront/a-sampled-edge-the-chart-singularity-reading-cannot-settle-is-exempt)
 const SAMPLED_CUTS: Cap = Cap::new(
     &Counted {
         name: "sampled_carrier_cuts",
@@ -1042,8 +1044,9 @@ const SAMPLED_CUTS: Cap = Cap::new(
     },
     1 << 14,
 );
-/// The depth past which a span is read at its samples: a floor, and no
-/// cap, since its parameter step is then below every carrier's resolution.
+/// The depth past which a span is read at its samples: its
+/// parameter step is then below every carrier's resolution.
+// work-bound: floor — a span this deep is below the carrier's resolution, and is read at its samples
 const SAMPLED_DEPTH: u32 = 60;
 
 /// **A sampled carrier's point nearest `x`**, certified by the
@@ -1281,8 +1284,11 @@ impl<T: Real> LoopWalk<T> {
 
 /// The samples one edge starts from, the bound on a refined walk's
 /// samples, and the depth past which a step is not bisected.
+// work-bound: unspendable — every sample is read, and the steps that are bisected turn on how many
 const WALK_SAMPLES: u32 = 16;
+// work-bound: cap — the loop is left unread, which import refuses, and so does a sheet's apex at rest
 const WALK_BUDGET: usize = 1 << 15;
+// work-bound: cap — the loop is left unread, which import refuses, and so does a sheet's apex at rest
 const WALK_DEPTH: u32 = 50;
 
 /// One sample of a loop's walk: its carrier parameter, its point, its
@@ -1543,7 +1549,7 @@ impl<T: Decide> Shape<T> {
     fn of(chart: &ChartInverse<T>, on_loop: Vec<Point3<T>>, escalate: T) -> Option<Self> {
         let kind = match chart.arm() {
             ChartArm::Sphere { radius } => ShapeKind::Sphere(radius),
-            ChartArm::Cone { half_angle } => ShapeKind::Cone(half_angle.sin(), half_angle.cos()),
+            ChartArm::Cone { slope } => ShapeKind::Cone(slope.sin(), slope.cos()),
             ChartArm::Spindle { major, minor } => ShapeKind::Sheet(major, minor),
             ChartArm::Plane | ChartArm::Cylinder { .. } | ChartArm::Torus { .. } => {
                 ShapeKind::Other

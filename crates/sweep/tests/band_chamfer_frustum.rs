@@ -52,7 +52,7 @@ fn volume<T: CertifiedBounds + topo::CertifiedPolicy>(body: &Body<T>) -> T {
     )
     .expect("mass properties");
     assert_eq!(p.enclosure.volume_pad, 0.0, "closed-form faces only");
-    p.enclosure.volume
+    p.enclosure.closed.volume
 }
 
 fn chamfer<T: Decide + Bounds + topo::AtRestPolicy>(

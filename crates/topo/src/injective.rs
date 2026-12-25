@@ -3688,6 +3688,7 @@ struct Refused {
 /// On a spline chart each piece's jet is read over the piece itself
 /// ([`Presented::jet_on`]), so the halving narrows it and no cell spends
 /// the count on an anchor that does not narrow.
+// work-bound: cap — the cell is split, or refused at the walk's own bounds
 const CONTACT_PIECES: usize = 4096;
 
 /// **The two readings beside a contact along one tangent ray**
@@ -4979,6 +4980,7 @@ pub(crate) fn whole_turn(lo: f64, hi: f64) -> bool {
 /// [`lens_runs`] cuts a lens's curve into as many: its runs are whole
 /// pieces, never halved, so a different count moves which parameters
 /// [`lens_parts`] encloses the bend over.
+// work-bound: unspendable — every piece is read, and how loose each reading is turns on how many
 const PIECES: usize = 64;
 
 /// **A few ulps of `x`**, never less than a few of 1: the slack the
@@ -6237,7 +6239,7 @@ impl<'a> Presented<'a> {
             if a.abs() <= z.abs() { lo } else { hi }
         } else {
             let rising = a < z;
-            for _ in 0..64 {
+            for _ in 0..PLACE_HALVINGS {
                 let mid = geom::mid_param(lo, hi);
                 if !(lo < mid && mid < hi) {
                     break;
@@ -7510,11 +7512,12 @@ struct RowPiece {
 }
 
 /// How many times [`SphereChain::winding`] halves a piece of a row that
-/// holds the station: a work bound, read as undecided. It sets how near a
+/// holds the station. It sets how near a
 /// curved row a station is placed ([`SphereChain::places_off`]).
+// work-bound: cap — the winding is left undecided, and the pair is split or refused
 const CHAIN_HALVINGS: u32 = 24;
-/// The links one [`SphereChain::winding`] may read: a work bound, read
-/// as undecided.
+/// The links one [`SphereChain::winding`] may read.
+// work-bound: cap — the winding is left undecided, and the pair is split or refused
 const CHAIN_VISITS: usize = 1 << 13;
 
 /// **A sphere face's outer loop as a [`SphereChain`]**: the uses in the
@@ -10900,6 +10903,7 @@ fn rebind<'a>(read: Presentation<'_>, surface: &'a Surface<Interval>) -> Present
 }
 
 /// How many pieces of a wall [`wall_told`] reads before it gives up.
+// work-bound: cap — the wall is not told, and the pair is split or refused
 const WITHIN: usize = 1 << 12;
 
 /// **Every point of the chart curve `h` over `span` in the chart
@@ -12444,8 +12448,15 @@ fn present_plane<'a>(
 
 // ------------------------------------------------ the curved presentation
 
+/// How many halvings place a vertex on a side or a leg's curve, along the
+/// ray to it. The parameter is kept only where its point is the vertex at
+/// the band.
+// work-bound: construction — the middle reached is the vertex's parameter: adjacent floats come first, save about a parameter of zero
+const PLACE_HALVINGS: u32 = 64;
+
 /// How many halvings place a curved presentation's run on its columns'
 /// two ends.
+// work-bound: cap — the run's ends are wider than more would leave them, which can only withhold a certificate
 const NARROW: u32 = 48;
 
 /// **A curve `c + a·cos t + b·sin t` in space**: a face's boundary image
@@ -12494,7 +12505,7 @@ impl Trig {
             if a.abs() <= z.abs() { lo } else { hi }
         } else {
             let rising = a < z;
-            for _ in 0..64 {
+            for _ in 0..PLACE_HALVINGS {
                 let m = geom::mid_param(lo, hi);
                 if !(lo < m && m < hi) {
                     break;
@@ -15968,9 +15979,8 @@ impl OverGraph {
 }
 
 /// How many halvings [`leaves_line`] gives a piece of the other edge it
-/// cannot yet tell. **A cap that only withholds a certificate**: a piece not
-/// told by then leaves its pair to be split, so the walk's own floor and
-/// budgets say why a pair refuses. Its one floor is the `f64` grid.
+/// cannot yet tell. Its one floor is the `f64` grid.
+// work-bound: cap — the piece is not told, and the pair is split or refused
 const LEAVES: u32 = 24;
 
 /// **A corner of a cell's boundary**: its two walls meeting at `vertex`,
@@ -22764,6 +22774,7 @@ fn halved((mut lo, mut hi): (f64, f64), low: impl Fn(f64) -> bool) -> (f64, f64)
 /// **The slices `R`'s reach on an axis is read in**: a curve's parameters
 /// between two of them, cut into this many pieces, each read by its
 /// enclosure.
+// work-bound: unspendable — every slice is read, and how loose the reach is turns on how many
 const REACH: u32 = 8;
 
 /// **A chart curve's reach on `axis` over the parameters between `a` and
@@ -22852,6 +22863,7 @@ fn beside_of(
 /// How many pieces a span is cut into where one enclosure over it is
 /// too wide: the column strips of the curve read [`graph_beside`] reads
 /// it over, and a run's next edge [`Curved::run_zero`] reads zero.
+// work-bound: unspendable — every strip is read, and how loose each reading is turns on how many
 const STRIPS: usize = 16;
 
 /// **The run [`graph_read`] reads, for [`graph_beside`]**: the curve's
@@ -23626,7 +23638,7 @@ pub(crate) mod rates_on_rows {
                 Vec3::new(at(0.0), at(0.0), at(1.0)),
                 Vec3::new(at(1.0), at(0.0), at(0.0)),
             ),
-            half_angle: geom::HalfAngle::fixture(at(ALPHA)),
+            slope: geom::ConeSlope::fixture_half_angle(at(ALPHA)),
         }
     }
 
@@ -24086,12 +24098,12 @@ fn iso_circle(surface: &Surface<Interval>, held: Axis, b: f64) -> Option<Trig> {
         (
             &Surface::Cone {
                 frame: cone_frame,
-                half_angle,
+                slope,
             },
             Axis::V,
         ) => {
             let (apex, axis) = (cone_frame.origin(), cone_frame.axis());
-            let (s, c) = half_angle.sin_cos();
+            let (s, c) = slope.sin_cos();
             Some(ring(cone_frame, apex + axis * (b * c), b * s))
         }
         // A kind and axis [`iso_is_circle`] answers for and no arm
@@ -24912,6 +24924,7 @@ impl PathEnd {
 /// (`[topology.tiers]`, "no length or count decides it"): each can only
 /// stop a search early, which widens the interval. A wider interval can
 /// only withhold the crossing, and the pair is then split.
+// work-bound: cap — the interval is wider than more would leave it, which can only withhold a crossing, and the pair is split
 const END_READINGS: usize = 1024;
 
 /// **A piece whose value is at most this many times as wide as the
@@ -25060,11 +25073,9 @@ fn implicit_of(piece: &Piece<'_>, band: Band) -> Option<Implicit> {
                 r: radius.get(),
             }
         }
-        Surface::Cone {
-            frame, half_angle, ..
-        } => {
+        Surface::Cone { frame, slope, .. } => {
             let (apex, axis) = (frame.origin(), frame.axis_unit());
-            let (sin, cos) = half_angle.sin_cos();
+            let (sin, cos) = slope.sin_cos();
             let positive = nappe(piece.boundary, apex, axis.get(), band)?;
             Implicit::Cone {
                 apex,
@@ -28219,6 +28230,7 @@ fn one_line(a: Vec3<Interval>, b: Vec3<Interval>) -> bool {
 /// meets. Each end only moves inward past pieces decided to meet
 /// neither box, so the hull keeps every parameter it must.
 fn edge_piece(laps: &CarrierLaps<'_>, boxes: &[Point3<Interval>]) -> Option<(f64, f64)> {
+    // work-bound: cap — the piece of the edge is wider than more would leave it, which can only withhold a certificate
     const DEPTH: u32 = 20;
     let (t0, t1) = laps.span;
     let span_width = t1 - t0;
@@ -29158,9 +29170,6 @@ mod iso_circle_rows {
     }
 }
 
-/// **Presentations, read directly**: a face built by hand, its local
-/// edges named, and what [`present_chart`] / [`present_plane`] make of a
-/// cell. Each row names the failure it catches.
 /// **A test row's segment from `a` to `b`**, stated points: its chord, a
 /// unit direction over its length, and its span in metres, as a line's
 /// carrier is stated since its direction is a [`UnitVec3`].
@@ -29177,6 +29186,9 @@ fn chord_segment(
     (Curve3::line(a, dir), (Interval::from_bounds(0.0, 0.0), len))
 }
 
+/// **Presentations, read directly**: a face built by hand, its local
+/// edges named, and what [`present_chart`] / [`present_plane`] make of a
+/// cell. Each row names the failure it catches.
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod presentation_rows {
@@ -31116,7 +31128,7 @@ mod presentation_rows {
         };
         let cone = Surface::Cone {
             frame: frame(),
-            half_angle: geom::HalfAngle::fixture(iv0(0.5)),
+            slope: geom::ConeSlope::fixture_half_angle(iv0(0.5)),
         };
         for (s, rim_v, cell_v, what) in [
             (sphere, 0.5, (1.0, 1.5), "the cap toward the pole"),
@@ -31276,7 +31288,7 @@ mod presentation_rows {
                 Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
                 Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
             ),
-            half_angle: geom::HalfAngle::fixture(iv0(core::f64::consts::FRAC_PI_4)),
+            slope: geom::ConeSlope::fixture_half_angle(iv0(core::f64::consts::FRAC_PI_4)),
         };
         let up = |x: f64| Point3::new(iv0(x), iv0(0.0), iv0(1.0));
         let b = Boundary {
@@ -31463,7 +31475,7 @@ mod presentation_rows {
                 Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
                 Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
             ),
-            half_angle: geom::HalfAngle::fixture(iv0(core::f64::consts::FRAC_PI_4)),
+            slope: geom::ConeSlope::fixture_half_angle(iv0(core::f64::consts::FRAC_PI_4)),
         };
         let vertices = BTreeMap::from([
             (vertex(3), Point3::new(iv0(1.0), iv0(0.0), iv0(1.0))),
@@ -31549,7 +31561,7 @@ mod presentation_rows {
                 Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
                 Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
             ),
-            half_angle: geom::HalfAngle::fixture(iv0(core::f64::consts::FRAC_PI_4)),
+            slope: geom::ConeSlope::fixture_half_angle(iv0(core::f64::consts::FRAC_PI_4)),
         };
         let b = Boundary {
             closes: false,
@@ -31605,7 +31617,7 @@ mod presentation_rows {
                 Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
                 Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
             ),
-            half_angle: geom::HalfAngle::fixture(iv0(core::f64::consts::FRAC_PI_4)),
+            slope: geom::ConeSlope::fixture_half_angle(iv0(core::f64::consts::FRAC_PI_4)),
         };
         for z in [1.0, -1.0] {
             let b = Boundary {
@@ -32736,7 +32748,7 @@ mod presentation_rows {
                 Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
                 Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
             ),
-            half_angle: geom::HalfAngle::fixture(iv0(core::f64::consts::FRAC_PI_4)),
+            slope: geom::ConeSlope::fixture_half_angle(iv0(core::f64::consts::FRAC_PI_4)),
         };
         let b = Boundary {
             closes: false,
@@ -33524,7 +33536,7 @@ mod presentation_rows {
                 "cone",
                 Surface::Cone {
                     frame: frame(),
-                    half_angle: geom::HalfAngle::fixture(iv0(0.5)),
+                    slope: geom::ConeSlope::fixture_half_angle(iv0(0.5)),
                 },
                 [false, true],
             ),
@@ -35121,7 +35133,7 @@ mod presentation_rows {
                 v3([alpha.cos(), alpha.sin(), 0.0]),
                 v3([alpha.sin(), -alpha.cos(), 0.0]),
             ),
-            half_angle: geom::HalfAngle::fixture(iv0(alpha)),
+            slope: geom::ConeSlope::fixture_half_angle(iv0(alpha)),
         };
         let read = |class, v: (f64, f64), swap: bool| {
             let (plane, b) = sector_at_vertex_1(PZ, PX, heading(170.0), (1, 2));
@@ -40285,7 +40297,7 @@ mod presentation_rows {
                 },
                 1 => Surface::Cone {
                     frame,
-                    half_angle: geom::HalfAngle::fixture(iv0(PI / 5.0)),
+                    slope: geom::ConeSlope::fixture_half_angle(iv0(PI / 5.0)),
                 },
                 2 => Surface::Torus {
                     frame,
@@ -49483,7 +49495,7 @@ mod presentation_rows {
                 Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
                 Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
             ),
-            half_angle: geom::HalfAngle::fixture(iv0(core::f64::consts::FRAC_PI_4)),
+            slope: geom::ConeSlope::fixture_half_angle(iv0(core::f64::consts::FRAC_PI_4)),
         }
     }
 
@@ -55268,7 +55280,7 @@ mod presentation_rows {
                 Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
                 Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
             ),
-            half_angle: geom::HalfAngle::fixture(iv0(0.5)),
+            slope: geom::ConeSlope::fixture_half_angle(iv0(0.5)),
         };
         // The cone's ray at azimuth `u` is on this plane's far side for
         // `cos u > 0.9`.
@@ -66656,7 +66668,7 @@ mod presentation_rows {
                 Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
                 Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
             ),
-            half_angle: geom::HalfAngle::fixture(iv0(core::f64::consts::FRAC_PI_4)),
+            slope: geom::ConeSlope::fixture_half_angle(iv0(core::f64::consts::FRAC_PI_4)),
         };
         let plane = Surface::Plane {
             frame: geom::Frame::new(
@@ -66856,7 +66868,7 @@ mod presentation_rows {
                 Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
                 Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
             ),
-            half_angle: geom::HalfAngle::fixture(iv0(core::f64::consts::FRAC_PI_4)),
+            slope: geom::ConeSlope::fixture_half_angle(iv0(core::f64::consts::FRAC_PI_4)),
         };
         let p0 = Point3::new(iv0(s2), iv0(0.0), iv0(s2));
         let mut seam = rim(1, [1, 2], Axis::U, 0.0, (0.0, 0.0), (0.0, 1.0));
@@ -66975,7 +66987,7 @@ mod presentation_rows {
                 Vec3::new(iv0(0.0), iv0(0.0), iv0(if recone { -1.0 } else { 1.0 })),
                 Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
             ),
-            half_angle: geom::HalfAngle::fixture(iv0(core::f64::consts::FRAC_PI_4)),
+            slope: geom::ConeSlope::fixture_half_angle(iv0(core::f64::consts::FRAC_PI_4)),
         };
         let plane = Surface::Plane {
             frame: geom::Frame::new(
@@ -69943,7 +69955,7 @@ mod posed_rows {
         let t_top = (1.0 - 2.0 * A * A).sqrt().atan2(A);
         let s = Surface::Cone {
             frame: geom::Frame::new(pt(c, 0.0, 0.0), v3(-1.0, 0.0, 0.0), v3(0.0, 1.0, 0.0)),
-            half_angle: geom::HalfAngle::fixture(iv0(alpha)),
+            slope: geom::ConeSlope::fixture_half_angle(iv0(alpha)),
         };
         let on = |u: f64, v: f64| {
             let r = v * alpha.sin();
@@ -71859,7 +71871,7 @@ mod margin_reach_rows {
                 va([alpha.cos(), alpha.sin(), 0.0]),
                 va([alpha.sin(), -alpha.cos(), 0.0]),
             ),
-            half_angle: geom::HalfAngle::fixture(iv0(alpha)),
+            slope: geom::ConeSlope::fixture_half_angle(iv0(alpha)),
         };
         // A third vertex of the cone's face, off the floor, a unit along
         // its ruling at a quarter turn.
@@ -72298,7 +72310,7 @@ mod focal_rows {
                 Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
                 Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
             ),
-            half_angle: geom::HalfAngle::fixture(iv0(alpha)),
+            slope: geom::ConeSlope::fixture_half_angle(iv0(alpha)),
         }
     }
 

@@ -104,7 +104,8 @@ fn authored() -> Vec<(&'static str, Vec<Vec<Step<f64>>>)> {
                 Step::LineTo(Target::Point(Point2::new(0.01, 0.01))),
                 Step::LineTo(Target::Point(Point2::new(0.0, 0.01))),
                 Step::LineTo(Target::Point(Point2::new(0.0, 0.005))),
-                Step::ContinueTo(Target::Point(Point2::new(0.0, 0.0))),
+                Step::Tangent,
+                Step::LineTo(Target::Point(Point2::new(0.0, 0.0))),
                 Step::LineTo(Target::StartArriving),
             ]],
         ),
@@ -113,7 +114,9 @@ fn authored() -> Vec<(&'static str, Vec<Vec<Step<f64>>>)> {
             vec![vec![
                 Step::At(Point2::new(0.0, 0.0)),
                 Step::Angle(0.0),
-                Step::TangentArcTo(Target::Point(Point2::new(0.0, 0.01))),
+                Step::ArcTo(ArcData::End {
+                    target: Target::Point(Point2::new(0.0, 0.01)),
+                }),
                 Step::LineTo(Target::Start),
             ]],
         ),

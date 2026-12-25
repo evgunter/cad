@@ -71,7 +71,7 @@ use geom_core::test_support::RawEnds as _;
 use geom_core::{
     Band, Bounds, CertifiedBounds, Decide, Interval, Margin, Point2, Point3, Real, Sign, Tol,
 };
-use profile::{Open, Profile, ProfileLoop, RawLoop, SketchPlane, Start, ValidatedProfile};
+use profile::{End, Open, Profile, ProfileLoop, RawLoop, SketchPlane, Start, ValidatedProfile};
 use std::collections::BTreeSet;
 use sweep::test_support::revolved_about_y_at;
 use sweep::{Extrusion, Revolution, RevolveAxis, extrude, revolve, sweep_body};
@@ -1057,10 +1057,15 @@ fn lune() -> ProfileLoop<f64> {
         .unwrap()
         .turn(core::f64::consts::FRAC_PI_2, tol())
         .unwrap()
-        .tangent_arc_to(Point2::new(0.0, 0.0), tol())
+        .arc_to(
+            End {
+                p: Point2::new(0.0, 0.0),
+            },
+            tol(),
+        )
         .unwrap()
         .cusp()
-        .tangent_arc_to(Start, tol())
+        .arc_to(End { p: Start }, tol())
         .unwrap()
         .into()
 }
@@ -1737,8 +1742,13 @@ fn two_stepped_rings_through_one_another_cross() {
 /// `(0, 0), (1.1, 0), (0, 0.9)` revolved half a turn about `y`, at rest.
 /// Its cone face meets each cut plane along a ruling from the apex.
 fn half_cone<T: Scalar>() -> topo::AtRestBody<T> {
+    half_cone_of(1.1)
+}
+
+/// [`half_cone`] of another base radius.
+fn half_cone_of<T: Scalar>(radius: f64) -> topo::AtRestBody<T> {
     let profile = validated::<T>(&[ProfileLoop::polygon(
-        [(0.0, 0.0), (1.1, 0.0), (0.0, 0.9)].map(|(x, y)| Point2::new(x, y)),
+        [(0.0, 0.0), (radius, 0.0), (0.0, 0.9)].map(|(x, y)| Point2::new(x, y)),
     )]);
     let turn = Revolution::Partial(T::from_f64(core::f64::consts::PI));
     sweep::test_support::taken::<T>(
@@ -2139,6 +2149,48 @@ fn two_half_cones_through_one_another_cross() {
             "the two half cones cross at {scalar}: {report:?}"
         );
     }
+}
+
+/// **Half cones through one another cross at every opening**, near the
+/// least ε, where the lattice holds no common point and the search for
+/// one ([`topo::clearance`]'s `coincidence`) decides whether the crossing
+/// is seen. Two pairs of stations, mirror images, stand exactly as near
+/// each other there: one leads to the crossing and one stalls off the
+/// face. Red where the search starts from the first of them alone, whose
+/// choice is then a rounding's: near the least ε eleven of the twelve
+/// run out of cells.
+#[test]
+fn half_cones_through_one_another_cross_at_every_opening() {
+    fn folded<T: Scalar>(radius: f64) -> Body<T> {
+        use geom_core::{Affine3, Vec3};
+        let cone = half_cone_of::<T>(radius);
+        let mut folded = cone.clone().into_body();
+        let over = Affine3::translation(Vec3::new(0.2, 0.0, 0.0)).map(T::from_f64);
+        let rigid = geom_core::test_support::rigid(&over, tol());
+        let copy = topo::transform_rigid(&cone, &rigid).unwrap();
+        topo::graft_disjoint(&mut folded, &copy).expect("the copy grafts");
+        folded
+    }
+    let budgets = || Budgets {
+        max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+        max_cell_pairs: 4096,
+    };
+    let mut missed = Vec::new();
+    for i in 0..6 {
+        let radius = 1.1 + 0.07 * f64::from(i);
+        for (scalar, report) in [
+            ("f64", embedding_within(&folded::<f64>(radius), budgets())),
+            (
+                "Interval",
+                embedding_within(&folded::<Interval>(radius), budgets()),
+            ),
+        ] {
+            if !matches!(report.verdict, topo::clearance::Embedding::Crosses(_)) {
+                missed.push(format!("radius {radius} at {scalar}: {:?}", report.verdict));
+            }
+        }
+    }
+    assert!(missed.is_empty(), "{missed:#?}");
 }
 
 /// **A quarter ball holds with its caps read at each pole**: a half
@@ -6555,9 +6607,13 @@ fn a_cylinder_cylinder_tee_builds_and_its_injectivity_holds_where_two_arcs_of_it
     match tee_at::<Interval>() {
         Ok(topo::BooleanResult::Body(iv)) => {
             // The same body as the `f64` lane's: as many faces, edges and
-            // vertices, and a volume enclosure, padded by the pinned
-            // resolution, that brackets the `f64` body's pinned volume,
-            // the enclosure itself no wider than 1e-9 of it.
+            // vertices, and a volume bracket that holds the `f64` body's
+            // pinned volume. Its closed-form faces' sum is no wider than
+            // 1e-9 of that. Its quadrature faces' share is allowed what the
+            // question allows: a resolution is a length, the mean
+            // displacement of the surface that the volume may be out by, so
+            // the half-width is that length times the area. A walk that
+            // stops short of its resolution is red here.
             use geom_core::test_support::RawEnds as _;
             fn counts<T: Real>(b: &Body<T>) -> (usize, usize, usize) {
                 (b.faces().count(), b.edges().count(), b.vertices().count())
@@ -6575,16 +6631,18 @@ fn a_cylinder_cylinder_tee_builds_and_its_injectivity_holds_where_two_arcs_of_it
                 topo::test_support::pinned_resolution(tol()),
             )
             .expect("interval props");
-            let (lo, hi) = (
-                m.enclosure.volume.lo() - m.enclosure.volume_pad,
-                m.enclosure.volume.hi() + m.enclosure.volume_pad,
-            );
+            let bracket = m.enclosure.volume_bracket();
+            let (lo, hi) = (bracket.lo(), bracket.hi());
+            let closed = m.enclosure.closed.volume;
+            let asked = topo::test_support::pinned_len(tol()) * m.enclosure.surface_area;
             assert!(
                 lo <= want
                     && want <= hi
-                    && m.enclosure.volume.hi() - m.enclosure.volume.lo()
-                        <= 1e-9 * want.abs().max(1.0),
-                "the tee: Interval volume [{lo}, {hi}] against f64 {want}, its enclosure less the pad no wider than 1e-9 of it"
+                    && closed.hi() - closed.lo() <= 1e-9 * want.abs().max(1.0)
+                    && m.enclosure.volume_pad <= asked,
+                "the tee: Interval volume [{lo}, {hi}] against f64 {want}, its closed sum \
+                 {closed:?} no wider than 1e-9 of it and its quadrature's ± {} within {asked:e}",
+                m.enclosure.volume_pad
             );
         }
         other => panic!(
@@ -10156,11 +10214,9 @@ fn affine_coordinates(surface: &Surface<f64>, p: Point3<f64>) -> [Option<f64>; 2
             let a = frame.axis();
             [None, Some((p - frame.origin()).dot(a) / a.norm_squared())]
         }
-        Surface::Cone {
-            frame, half_angle, ..
-        } => [
+        Surface::Cone { frame, slope, .. } => [
             None,
-            Some((p - frame.origin()).dot(frame.axis()) / half_angle.cos()),
+            Some((p - frame.origin()).dot(frame.axis()) / slope.cos()),
         ],
         _ => [None, None],
     }

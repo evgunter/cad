@@ -259,7 +259,10 @@ pub fn stored_reading(
                             // singleton of its names' entity kind, as a
                             // distance reference mints one.
                             let at = match pose_read {
-                                crate::pose::PoseRead::Face | crate::pose::PoseRead::Of => {
+                                crate::pose::PoseRead::Face
+                                | crate::pose::PoseRead::Edge
+                                | crate::pose::PoseRead::Vertex
+                                | crate::pose::PoseRead::Of => {
                                     crate::OperandSlot::Measured(crate::MeasureVerb::Distance, 0)
                                 }
                                 _ => slot,
@@ -1609,7 +1612,7 @@ pub fn assemble_world_copies_edits(
             copies
                 .iter()
                 .map(|&copy| match entry(&doc, copy) {
-                    crate::Spell::All(_) => crate::Spell::All(crate::BodyRead::plain(copy)),
+                    crate::Spell::All { .. } => crate::Spell::all(copy),
                     crate::Spell::One(_) => crate::Spell::One(crate::BodyRead::plain(copy)),
                 })
                 .collect(),
@@ -2145,8 +2148,8 @@ pub fn lanes_at_the_nominal(
 }
 
 /// **How many times `ask` derives something of a whole document**, on
-/// this thread: builds one of the tables a document keeps, or binds an
-/// environment of its variables, whole or at one member of a family. A
+/// this thread: builds one of the tables a document keeps, orders its
+/// definitions, or binds an environment of its variables whole. A
 /// question of one node that does either makes a reader of every node
 /// cost the square of the document. A plain loop over the nodes or the
 /// variables is not counted.

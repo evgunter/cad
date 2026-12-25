@@ -94,8 +94,6 @@ geom_core::decisions! {
         WindowClear,
         /// Nothing of the span is left past the window.
         Whole,
-        /// The edge's circle is the rim it ends on.
-        RimCarrier,
     }
 }
 
@@ -173,14 +171,15 @@ const HALVED: &str = "the search halves on, and hands on only an end that was sh
 /// tail, and for a clear far end): a double's mantissa, past which a
 /// halving moves the window's length by less than the start's own rounding.
 ///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
-/// a pivot that spends them gives way to the next, which reads another
+/// A pivot that spends them gives way to the next, which reads another
 /// window.
+// work-bound: construction — the next pivot reads another window
 const HALVINGS: u32 = 52;
 
 /// The halvings that close on a window's spread, as many as [`HALVINGS`].
-/// A cap: the spread stands at the bracket's upper end, so a search cut
-/// short leaves it wider and moves neither window nor pivot.
+/// The spread is the bracket's upper end, so fewer of them would leave it
+/// wider, and move neither window nor pivot.
+// work-bound: unspendable — every halving is made, and how near the least spread the bracket's end stands turns on how many
 const SPREAD_HALVINGS: Cap = Cap::new(
     &Counted {
         name: "end_root_spread",
@@ -536,35 +535,6 @@ impl<T: Decide> Pivot<'_, T> {
         }
         Err(Unfound::Window)
     }
-}
-
-/// **Whether `carrier` is the circle of `radius` about `center` in the
-/// plane normal to the unit `axis`**: a circle whose points a third of a
-/// turn apart each lie on that circle, their distance from it decided
-/// Zero (`EndRootRead::RimCarrier`), three points fixing a
-/// circle. Any other carrier is not.
-#[must_use]
-pub fn is_the_circle<T: Decide>(
-    carrier: &Curve3<T>,
-    (center, axis, radius): (Point3<T>, Vec3<T>, T),
-    band: Band,
-) -> bool {
-    let (Curve3::Circle(_), Some(period)) = (carrier, carrier.period()) else {
-        return false;
-    };
-    let third = period.length() / T::from_f64(3.0);
-    [T::zero(), third, third * T::from_f64(2.0)]
-        .into_iter()
-        .all(|t| {
-            let w = carrier.eval(t) - center;
-            let height = w.dot(axis);
-            let radial = (w - axis * height).norm() - radius;
-            decide(
-                EndRootRead::RimCarrier,
-                Margin::of((radial.powi(2) + height.powi(2)).sqrt()),
-                band,
-            ) == Ok(Sign::Zero)
-        })
 }
 
 #[cfg(test)]

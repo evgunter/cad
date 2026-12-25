@@ -32,7 +32,7 @@ use pncad::sweep::ExtrudeSide;
 use pncad::authoring::{p2, p3, polygon, v3, validated};
 use pncad::geom_core::{RigidMotion, Tol};
 use pncad::prelude::{Open, Start};
-use pncad::profile::{ArcSweep, Center, ConstructedLoop, SketchPlane, ValidatedProfile};
+use pncad::profile::{ArcSweep, Center, ConstructedLoop, End, SketchPlane, ValidatedProfile};
 use pncad::sweep::{Extrusion, extrude};
 use pncad::topo::splitting::{SplitPart, split};
 use pncad::topo::{AtRestBody, Body, BooleanResult, EdgeDescription};
@@ -125,18 +125,20 @@ fn glyph_u<S: Scalar>(tol: Tol) -> Glyph<S> {
         .line_to(p2(-0.2, -0.05), tol)
         .expect("the U's outer left flank")
         .tangent()
-        .tangent_arc_to(p2(0.2, -0.05), tol)
+        .arc_to(End { p: p2(0.2, -0.05) }, tol)
         .expect("the outer bowl")
-        .continue_to(p2(0.2, 0.25), tol)
+        .tangent()
+        .line_to(p2(0.2, 0.25), tol)
         .expect("the outer right flank")
         .line_to(p2(0.1, 0.25), tol)
         .expect("the right serif")
         .line_to(p2(0.1, -0.05), tol)
         .expect("the inner right flank")
         .tangent()
-        .tangent_arc_to(p2(-0.1, -0.05), tol)
+        .arc_to(End { p: p2(-0.1, -0.05) }, tol)
         .expect("the inner bowl")
-        .continue_to(p2(-0.1, 0.25), tol)
+        .tangent()
+        .line_to(p2(-0.1, 0.25), tol)
         .expect("the inner left flank")
         .line_to(Start, tol)
         .expect("the left serif closes the U")

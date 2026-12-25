@@ -1233,7 +1233,12 @@ fn datum_given(drawing: &[Vec<Point3<f64>>], role: PoseRole) -> Vec<[f32; 3]> {
         PoseRole::Yz => plane_legs(origin, unit(x), half, Some(half * PLANE_INSET)),
         PoseRole::Zx => plane_legs(origin, unit(y), half, Some(half * PLANE_INSET)),
         PoseRole::Origin => dot(origin),
-        PoseRole::Normal | PoseRole::Direction => Vec::new(),
+        PoseRole::Normal
+        | PoseRole::Direction
+        | PoseRole::Axis
+        | PoseRole::Point
+        | PoseRole::Plane
+        | PoseRole::Line => Vec::new(),
     }
 }
 
