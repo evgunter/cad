@@ -1923,7 +1923,7 @@ impl SpanRows {
     }
 }
 
-/// **The work bound of limb 3's cover, per box of the carrier's first
+/// **How much limb 3's cover may halve, per box of the carrier's first
 /// reading** (`geom_core::descent`'s cumulative budget, in boxes halved over
 /// every round of one rung's cover). A box all of whose parts stay no
 /// graph is halved `1 + 2 + 4 + 8 = 15` times before its parts are a
@@ -1935,7 +1935,7 @@ impl SpanRows {
 // work-bound: construction — the climb goes on to a narrower tube, which the certificate records
 const COVER_PER_BOX: usize = 16;
 
-/// The least the cover's work bound is, in boxes halved: a short chain
+/// The least that the cover may halve, in boxes: a short chain
 /// follows one near-tangent box down as far as a long one does.
 ///
 /// A short chain that spends it leaves its rung unproved, and the climb

@@ -329,6 +329,7 @@ fn reading(finding: &ValidationError) -> Reading {
         | ValidationError::LoopTurnUncertified { .. }
         | ValidationError::LoopEnclosesNothing { .. }
         | ValidationError::CurvedSenseInverted { .. }
+        | ValidationError::SplineSideUnread { .. }
         | ValidationError::SeamRegionOvercovered { .. }
         | ValidationError::SeamRegionCoverUnresolved { .. }
         | ValidationError::ChartSingularityNotAVertex { .. }
