@@ -28,7 +28,7 @@
 //! Module kind: **vocabulary** — it names no driver type and no
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use pncad::document::{
     BodyRead, Doc, Formula, Node, Operand, ProfileProgram, RecipeNodeId, Spell, VarDef, VarId,
@@ -1839,24 +1839,74 @@ pub(crate) fn member_copies(doc: &Doc<ProfileProgram>, var: VarId) -> Vec<(VarId
 
 /// **The members of the family `var` that a family of copies in the world has
 /// where they stand**, each by its place, with that family and the copy's
-/// place in it. A pattern of a family has each member at the first of its own
-/// index, and its other copies stand apart. Those that `product` lists, or
-/// every one where that is `None`.
+/// place in it: a pattern of the family has them, and a pattern of that, at any
+/// depth ([`stand_in_for`]). Those that `product` lists, or every one where
+/// that is `None`.
 pub(crate) fn repeated_in_world(
     doc: &Doc<ProfileProgram>,
     product: Option<&[crate::lists::Entry]>,
     var: VarId,
 ) -> Vec<(u32, (VarId, u32))> {
+    let mut found = Vec::new();
+    // Each family of copies on the way, with the members of `var` that its
+    // own stand in for.
+    let mut next = vec![(var, None::<BTreeMap<u32, u32>>)];
+    while let Some((family, of)) = next.pop() {
+        for (copy, stand_in) in stand_in_for(doc, family) {
+            let of_var: BTreeMap<u32, u32> = stand_in
+                .into_iter()
+                .filter_map(|(at, member)| match &of {
+                    None => Some((at, member)),
+                    Some(of) => Some((at, *of.get(&member)?)),
+                })
+                .collect();
+            if doc.space_of(copy) == Some(VarId::WORLD) {
+                // How many of its members the product lists, none for a
+                // family that it does not list.
+                let shown = match product {
+                    None => None,
+                    Some(product) => {
+                        let listed = listed_by(doc, product, copy);
+                        Some(
+                            listed
+                                .and_then(|listed| listed.members)
+                                .map(|(_, shown)| shown),
+                        )
+                    }
+                };
+                let lists = |at: &u32| match &shown {
+                    None => true,
+                    Some(shown) => shown.as_ref().is_some_and(|shown| shown.contains(at)),
+                };
+                let listed = of_var.iter().filter(|(at, _)| lists(at));
+                found.extend(listed.map(|(&at, &member)| (member, (copy, at))));
+            }
+            next.push((copy, Some(of_var)));
+        }
+    }
+    found
+}
+
+/// **Each family of copies of the members of the family `var`, with those of
+/// its copies that stand in for a member**, by their places: the copy's, and
+/// the member's.
+///
+/// In the space that the members stand in, a copy stands in for one where it
+/// stands on it: every number of its placement is zero there, as the first of
+/// what the pattern tool writes. One that is mated, or moved by a number typed
+/// later, is not known to. In another space every place is new, and the copy
+/// that counts is the first of the pattern's own index.
+fn stand_in_for(doc: &Doc<ProfileProgram>, var: VarId) -> Vec<(VarId, BTreeMap<u32, u32>)> {
     let Some(family) = (doc.operation_of(doc.through_sources(var).read))
         .filter(|_| crate::lists::is_a_family(doc, var))
     else {
         return Vec::new();
     };
-    let own = (doc.members(family).and_then(|members| members.first()))
-        .map_or(0, |member| member.at.len());
+    let rank = |node| doc.node_reach(node).chain().map_or(0, <[VarId]>::len);
     let of_copy = |placement: RecipeNodeId| {
-        let copy = crate::world::world_copy(doc, placement)?;
-        let Some(Node::Place { source, .. }) = doc.node(placement) else {
+        let copy = doc.output(placement, 0)?;
+        let node = doc.node(placement)?;
+        let Node::Place { source, .. } = node else {
             return None;
         };
         let through = doc.through_sources(source.read);
@@ -1866,23 +1916,48 @@ pub(crate) fn repeated_in_world(
             &through.at[..]
         };
         let of = crate::world::members_read(doc, placement, family, at)?;
-        let shown = match product {
-            Some(product) => Some(listed_by(doc, product, copy)?.members?.1),
-            None => None,
+        let here = doc.space_of(copy) == doc.space_of(var);
+        let chain = doc.node_reach(placement);
+        let chain = chain.chain()?;
+        let own = rank(family);
+        let counts = |member: &pncad::document::MemberEnv<f64>| {
+            if here {
+                let bundle = node.bundle().unwrap_or_default();
+                bundle.iter().all(|c| is_zero(doc, c, &member.env))
+            } else {
+                member.at.iter().skip(own).all(|&at| at == 0)
+            }
         };
-        let keys = crate::world::members_of(doc, placement)?;
-        let first = |key: &[i64]| key.iter().skip(own).all(|&at| at == 0);
-        let copies = (0u32..).zip(keys).zip(of);
-        let copies = copies.filter(move |((at, key), _)| {
-            first(key) && shown.as_ref().is_none_or(|shown| shown.contains(at))
-        });
-        Some(copies.map(move |((at, _), of)| (of, (copy, at))))
+        let members = doc.member_envs::<f64>(chain);
+        let stand_in = (0u32..)
+            .zip(members)
+            .zip(of)
+            .filter_map(|((at, member), of)| {
+                let member = member.ok()?;
+                counts(&member).then_some((at, of))
+            });
+        Some((copy, stand_in.collect()))
     };
-    doc.placements_of_var(var)
-        .into_iter()
+    let placements = doc.placements_of_var(var).into_iter();
+    placements
+        .filter(|&placement| rank(placement) > 0)
         .filter_map(of_copy)
-        .flatten()
         .collect()
+}
+
+/// Whether the constraint `c` of a placement moves nothing by itself: a value
+/// that is zero in `env`, whichever way it slides or spins.
+fn is_zero(
+    doc: &Doc<ProfileProgram>,
+    c: &pncad::document::Constraint,
+    env: &pncad::document::VarEnv<f64>,
+) -> bool {
+    c.value().is_some_and(|value| {
+        let dimension = doc.var(value.by).and_then(|by| by.kind().dimension());
+        let by =
+            dimension.map(|dimension| pncad::document::eval_var::<f64>(value.by, dimension, env));
+        matches!(by, Some(Ok(by)) if by == 0.0)
+    })
 }
 
 /// **A body of the world that is member `at` of the family `body` and
