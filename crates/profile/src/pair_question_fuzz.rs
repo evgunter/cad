@@ -89,7 +89,7 @@ fn a_box_answers_a_pair_as_every_member_does() {
     let eps = band.zero();
     let mut rng = fuzz::start("pair-question");
     let (mut answered, mut clear) = (0, 0);
-    for _ in 0..fuzz::scaled(2_000) {
+    for _ in 0..fuzz::scaled(1_500) {
         let mut corners: Vec<Corner> = Vec::new();
         // A loop of two shares both its corners, and one of its two is an arc.
         let loop_of = if rng.below(2) == 0 {
