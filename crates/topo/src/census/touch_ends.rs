@@ -75,7 +75,7 @@ fn ends_in_the_touch<T: crate::props::AtRestPolicy>(
     let (EntityId::Edge(edge), Some(root)) = (cell.cell, cell.on_edge) else {
         return false;
     };
-    let read = || {
+    let resolved = || {
         let curve = body.edge(edge)?.certified()?;
         Some((
             curve,
@@ -83,12 +83,13 @@ fn ends_in_the_touch<T: crate::props::AtRestPolicy>(
             body.face_surface(other).ok()?,
         ))
     };
-    let Some((curve, (first, last), surface)) = read() else {
+    let Some((curve, (first, last), surface)) = resolved() else {
         return false;
     };
-    let (carrier, (t0, t1)) = crate::straight_edge::carrier_read(body, edge, curve);
+    let read = crate::straight_edge::carrier_read(body, edge, curve);
+    let (t0, t1) = read.params;
     [(first, t0), (last, t1)].into_iter().any(|(v, end)| {
         declared.states(body, geo, EntityId::Vertex(v), EntityId::Face(other))
-            && run_on(surface, &carrier, Run { root, end }, band)
+            && run_on(surface, &read.curve, Run { root, end }, band)
     })
 }

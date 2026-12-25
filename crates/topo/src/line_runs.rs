@@ -351,8 +351,9 @@ pub(crate) struct RunEnd<T: geom_core::Real> {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct EndCell<T> {
     pub(crate) cell: EntityId,
-    /// The end's parameter on the edge's own carrier, where the cell is an
-    /// edge the locus meets inside its span.
+    /// The end's parameter on the edge's course
+    /// ([`crate::straight_edge::carrier_read`]), where the cell is an edge
+    /// the locus meets inside its span.
     pub(crate) on_edge: Option<T>,
 }
 
