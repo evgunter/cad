@@ -130,6 +130,7 @@ pub fn document() -> CorpusDoc {
     let rod = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: len(ROD_L),
+        slide: editor_core::straight(),
     });
     // The fillet is authored against the PLAIN program's crease, and
     // the reshaping below keeps the step whose piece the name spells,

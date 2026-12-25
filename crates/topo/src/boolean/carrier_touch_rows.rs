@@ -1225,8 +1225,8 @@ fn a_span_leaving_a_straight_edge_at_a_grazing_slope() {
             Ok(RunOutcome::Unread(BoundaryRefusal::Met(MeetKind::Escalated(diag)))) => {
                 if diag.predicate == Some(geom_brep::MeetRead::Stretch.erased()) {
                     geom_brep::MeetRead::Stretch.key()
-                } else if diag.predicate == Some(geom_brep::MeetRead::Window.erased()) {
-                    geom_brep::MeetRead::Window.key()
+                } else if diag.predicate == Some(geom_brep::MeetRead::PairGap.erased()) {
+                    geom_brep::MeetRead::PairGap.key()
                 } else {
                     "another predicate"
                 }
@@ -1241,9 +1241,10 @@ fn a_span_leaving_a_straight_edge_at_a_grazing_slope() {
     let zero = band().zero();
     // The slopes whose answer moves with ε: `10⁻⁴` is off at ε `10⁻⁹`, the
     // pass refuses it at `10⁻⁶` and the walk holds it at `10⁻¹²`, its
-    // piece budget spent on the long in-plane run; `−10⁻⁴` the pass
-    // refuses at `10⁻⁹` and `10⁻⁶`, by two predicates, and the walk holds
-    // at `10⁻¹²`
+    // piece budget spent on the long in-plane run; `−10⁻⁴` dips `5·10⁻⁹`
+    // below the edge and comes back over it at `x = 2·10⁻⁴`: the pass
+    // refuses it at `10⁻⁹`, where that depth is in the band's gap, and at
+    // `10⁻⁶` by its stretch, and the walk holds at `10⁻¹²`
     // (`work/splice/a-span-grazing-a-faces-edge-at-slope-1e-4-is-off-it-at-one-eps-row-alone.md`).
     let (at_1e_4, at_minus_1e_4) = if zero > 1e-7 {
         (
@@ -1251,7 +1252,7 @@ fn a_span_leaving_a_straight_edge_at_a_grazing_slope() {
             geom_brep::MeetRead::Stretch.key(),
         )
     } else if zero > 1e-10 {
-        ("off", geom_brep::MeetRead::Window.key())
+        ("off", geom_brep::MeetRead::PairGap.key())
     } else {
         ("held", "held")
     };

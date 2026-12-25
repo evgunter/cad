@@ -20,9 +20,7 @@ Refused(Uncertified { a: FaceKey(7v5), b: FaceKey(14v1), shared: Vertex(VertexKe
 CellReceipt { candidates: 65, discharged: 1995, violated: 0, within: 0, refused: 1, splits: 2169, outside: 366, certified: 257, by_kind: 13, abandoned: 238 }
 ```
 
-Seen on main `265e7a7d60` and on `bece6ee156`, each with a change to the
-walk of an edge against a spline wall on top, which this body has none of
-(no such walk runs in it). Not run on a bare main.
+Seen on bare main `da474d7a6a`.
 
 It is in the slow set, so a per-PR run doesn't show it.
 

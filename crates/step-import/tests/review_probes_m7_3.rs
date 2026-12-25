@@ -45,10 +45,16 @@ fn native_loft_prism() -> topo::Body<f64> {
         SketchPlane::xy_at(Point3::new(0.0, 0.0, 1.0)),
         SketchPlane::xy_at(Point3::new(0.0, 0.0, 2.0)),
     ];
-    sweep::loft_body::<f64>(&sections, &places, 2, Tol::witness())
-        .expect("native loft_prism builds")
-        .body
-        .into_body()
+    sweep::loft_body::<f64>(
+        &sections,
+        &places,
+        &sweep::LoftMatch::InOrder,
+        2,
+        Tol::witness(),
+    )
+    .expect("native loft_prism builds")
+    .body
+    .into_body()
 }
 
 /// V2: a seam carrier byte-equal to NEITHER wall's boundary iso (a
@@ -93,7 +99,7 @@ fn probe_refit_seam_refuses_typed() {
             // something downstream objected — a different fact, and not
             // this probe's.
             let step_import::StepImportError::Interpretation {
-                refusal: step_import::InterpretationRefusal::EvidenceMiss { reading, miss },
+                refusal: step_import::InterpretationRefusal::EvidenceMiss { reading, miss, .. },
                 file,
                 ..
             } = &e
@@ -174,10 +180,16 @@ fn native_arc_loft_for_probe() -> topo::Body<f64> {
         SketchPlane::xy_at(Point3::new(0.0, 0.0, 1.0)),
         SketchPlane::xy_at(Point3::new(0.0, 0.0, 2.0)),
     ];
-    sweep::loft_body::<f64>(&sections, &places, 2, Tol::witness())
-        .expect("arc loft builds")
-        .body
-        .into_body()
+    sweep::loft_body::<f64>(
+        &sections,
+        &places,
+        &sweep::LoftMatch::InOrder,
+        2,
+        Tol::witness(),
+    )
+    .expect("arc loft builds")
+    .body
+    .into_body()
 }
 
 #[test]
@@ -329,7 +341,7 @@ fn probe_arm_b_rim_off_wall_arc() {
     match import(&mutated) {
         Err(step_import::StepImportError::Interpretation {
             id,
-            refusal: step_import::InterpretationRefusal::EvidenceMiss { reading, miss },
+            refusal: step_import::InterpretationRefusal::EvidenceMiss { reading, miss, .. },
             ..
         }) => {
             eprintln!("PROBE rim-off-wall arc refused typed: #{id}, {reading} misses by {miss:e}");

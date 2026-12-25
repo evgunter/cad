@@ -8,9 +8,9 @@
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 use geom_brep::roots::Unsettled;
-use geom_core::{Point2, Tol};
+use geom_core::{Band, Point2, Point3, Tol};
 use sweep::test_support::{brick, finished, stacked_at};
-use topo::{AtRestBody, BooleanError, BooleanResult};
+use topo::{AtRestBody, BooleanError, BooleanResult, SolidContainment};
 
 type Range = (f64, f64);
 
@@ -36,7 +36,13 @@ fn loft(round: bool, tol: Tol) -> AtRestBody<f64> {
             vec![profile::test_support::bulge_loop(turn)]
         })
         .collect();
-    let built = sweep::loft_body::<f64>(&sections, &stacked_at(&[0.0, 1.0, 2.0]), 2, tol);
+    let built = sweep::loft_body::<f64>(
+        &sections,
+        &stacked_at(&[0.0, 1.0, 2.0]),
+        &sweep::LoftMatch::InOrder,
+        2,
+        tol,
+    );
     finished("the loft", built.unwrap().body.into_body(), tol)
 }
 
@@ -115,26 +121,118 @@ fn volume([x, y, z]: [Range; 3]) -> f64 {
 
 const ALL: [Range; 3] = [(-9.0, 9.0); 3];
 
-/// Whether `united` is a body of volume `want`, within the reading's own
-/// pad and the integral's error; the refusal where it is none.
+/// The shape a row's union must be: the loft kept at `kept`, and `brick`.
+#[derive(Clone, Copy, Debug)]
+struct Shape {
+    round: bool,
+    kept: Kept,
+    brick: [Range; 3],
+}
+
+/// How far from the shape's planes and walls its points stand (m).
+const BESIDE: f64 = 1e-3;
+
+impl Shape {
+    /// Its volume. The round loft's bricks stand clear of its kept part.
+    fn volume(self) -> f64 {
+        let Self { kept, brick, .. } = self;
+        if self.round {
+            kept.round() + volume(brick)
+        } else {
+            kept.square_within(ALL) + volume(brick) - kept.square_within(brick)
+        }
+    }
+
+    fn holds(self, [x, y, z]: [f64; 3]) -> bool {
+        let w = half_width(z);
+        let across = if self.round {
+            x.hypot(y) < w
+        } else {
+            x.abs() < w && y.abs() < w
+        };
+        let loft = 0.0 < z && z < self.kept.z.min(2.0) && x < self.kept.x && across;
+        let within = |(lo, hi): Range, at: f64| lo < at && at < hi;
+        let [bx, by, bz] = self.brick;
+        loft || (within(bx, x) && within(by, y) && within(bz, z))
+    }
+
+    /// Points [`BESIDE`] either side of each plane of the brick and of the
+    /// cuts, and of the loft's walls, in every combination.
+    fn points(self) -> Vec<[f64; 3]> {
+        let sides = |at: Vec<f64>| {
+            let mut at: Vec<f64> = at
+                .into_iter()
+                .filter(|c| *c < 9.0)
+                .flat_map(|c| [c - BESIDE, c + BESIDE])
+                .collect();
+            at.sort_by(f64::total_cmp);
+            at.dedup_by(|a, b| (*a - *b).abs() < BESIDE / 4.0);
+            at
+        };
+        let [bx, by, bz] = self.brick;
+        let mut points = Vec::new();
+        for z in sides(vec![bz.0, bz.1, 0.0, 2.0, self.kept.z]) {
+            let w = half_width(z);
+            for x in sides(vec![bx.0, bx.1, self.kept.x, -w, w]) {
+                let wall = if self.round {
+                    (w * w - x * x).max(0.0).sqrt()
+                } else {
+                    w
+                };
+                for y in sides(vec![by.0, by.1, -wall, wall]) {
+                    points.push([x, y, z]);
+                }
+            }
+        }
+        points
+    }
+}
+
+/// The width a volume is read at (mean boundary displacement, m), at every
+/// `ε`: one asked for in `ε` reads a volume to `1e-2` m³ where `ε` is a
+/// micron.
+const READ_AT: f64 = 1e-6;
+
+/// The most a union's volume reads off its integral (m³): what the rows
+/// show is up to `3.5e-6`, at every `ε`, inside the reading's own pad of up
+/// to `1.5e-5`.
+const OFF_BY: f64 = 4e-6;
+
+/// `united` is `shape`: the volume its integral has, within [`OFF_BY`], and
+/// each of its points in or out. The points find a region that is wrong; a
+/// face a little off is the volume's to find.
+///
+/// # Errors
+///
+/// The refusal, where there is no body.
 fn right(
     name: &str,
     united: Result<BooleanResult<f64>, BooleanError>,
-    want: f64,
+    shape: Shape,
     tol: Tol,
 ) -> Result<(), BooleanError> {
     let body = match united? {
         BooleanResult::Body(b) => b.body,
         other => panic!("{name}: a union is a body: {other:?}"),
     };
-    let resolution = topo::test_support::pinned_resolution(tol);
-    let read = topo::mass_properties(&body, tol, resolution)
-        .unwrap()
-        .enclosure;
+    let read = topo::test_support::volume_at(name, &body, tol, READ_AT);
+    let want = shape.volume();
     assert!(
-        (read.volume - want).abs() <= read.volume_pad + 1e-8,
+        (read.volume - want).abs() <= OFF_BY,
         "{name}: {want} for {read:?}"
     );
+    let band = Band::linear(tol).unwrap();
+    let faces = topo::SolidFaces::of_body(&body).unwrap();
+    for p in shape.points() {
+        let q = Point3::new(p[0], p[1], p[2]);
+        let got = topo::point_in_solid_faces(&faces, q, band, tol).unwrap();
+        let want = if shape.holds(p) {
+            SolidContainment::In
+        } else {
+            SolidContainment::Out
+        };
+        assert_eq!(got, want, "{name}: {p:?}");
+    }
     Ok(())
 }
 
@@ -147,32 +245,37 @@ fn orders(
     [topo::union(a, b, tol), topo::union(b, a, tol)]
 }
 
-/// Whether `pose`, `zeros` from the trim, may refuse as `e`: at any pose
-/// where a reading is undecided. Along the trim within half a zero of it,
-/// also where a spline edge would be split at a point, which the boolean
-/// doesn't do. And 30 zeros inside it, where the strip left between the
-/// brick and the rim has no description.
-fn may_refuse(pose: &str, zeros: f64, e: &BooleanError) -> bool {
-    match e {
-        BooleanError::Escalated { .. }
-        | BooleanError::CurvedPierceEscalated { .. }
-        | BooleanError::SplineCrossingUnsettled { .. } => true,
-        BooleanError::PointSplitCarrierUnsupported { .. } => {
-            pose.contains("along") && zeros.abs() <= 0.5
-        }
-        BooleanError::CrossingInsertion { .. } => {
-            pose == "along, out" && (zeros + 30.0).abs() < 0.5
-        }
-        _ => false,
+/// What a pose refuses with, or that it builds, by operand order.
+type Outcome = Option<[&'static str; 2]>;
+const FLOOR: &str = "SplineCrossingUnsettled";
+const PIERCE: &str = "CurvedPierceEscalated";
+const SPLIT: &str = "PointSplitCarrierUnsupported";
+const BAND: &str = "Escalated";
+
+/// The union in both orders is `want`, a body being `shape`.
+fn holds(name: &str, a: &AtRestBody<f64>, shape: Shape, want: Outcome, tol: Tol) {
+    let brick = a_brick(shape.brick, tol);
+    for (i, united) in orders(a, &brick, tol).into_iter().enumerate() {
+        let got = match right(name, united, shape, tol) {
+            Ok(()) => None,
+            Err(e) => Some(format!("{e:?}")),
+        };
+        // The refusal's name, up to its first field.
+        let got = got.as_deref().map(|e| e.split([' ', '(']).next().unwrap());
+        assert_eq!(got, want.map(|w| w[i]), "{name}, order {i}");
     }
 }
 
 /// The square loft kept at `kept`, united with `brick`, each order right.
 fn unites(name: &str, whole: &AtRestBody<f64>, kept: Kept, brick: [Range; 3], tol: Tol) {
-    let want = kept.square_within(ALL) + volume(brick) - kept.square_within(brick);
+    let shape = Shape {
+        round: false,
+        kept,
+        brick,
+    };
     let body = kept.of(whole, tol).unwrap();
     for united in orders(&body, &a_brick(brick, tol), tol) {
-        right(name, united, want, tol).unwrap_or_else(|e| panic!("{name}: {e:?}"));
+        right(name, united, shape, tol).unwrap_or_else(|e| panic!("{name}: {e:?}"));
     }
 }
 
@@ -201,15 +304,19 @@ fn an_edge_through_a_square_lofts_lost_corner_meets_no_face() {
 
 /// **On the round loft an edge of brick b and d grazes the wall at the seam
 /// it had**, at `(1.3, 0)`, both kept walls' chart end.
-/// *Red* also where the walk asks at the floor alone: `Exhausted`.
+/// *Red* also where the walk asks at the floor alone: `Spent`.
 #[test]
 fn an_edge_grazing_a_round_lofts_lost_seam_meets_no_face() {
     let tol = Tol::witness();
     let body = CUT.of(&loft(true, tol), tol).unwrap();
     for (name, at) in ON_THE_CUT {
         for united in orders(&body, &a_brick(at, tol), tol) {
-            let want = CUT.round() + volume(at);
-            right(name, united, want, tol).unwrap_or_else(|e| panic!("{name}: {e:?}"));
+            let shape = Shape {
+                round: true,
+                kept: CUT,
+                brick: at,
+            };
+            right(name, united, shape, tol).unwrap_or_else(|e| panic!("{name}: {e:?}"));
         }
     }
 }
@@ -272,78 +379,126 @@ const BY_THE_CORNER: [(&str, [Range; 3]); 4] = [
 fn an_edge_in_the_wall_past_a_cut_clear_of_it_meets_no_face() {
     let tol = Tol::witness();
     let whole = loft(false, tol);
-    for d in [1e-2, 0.25] {
-        for (name, at) in BY_THE_CORNER {
-            let kept = Kept { x: 1.3 - d, z: 9.0 };
-            unites(&format!("{name}, {d} m"), &whole, kept, at, tol);
-        }
+    // The first pose shows it at an `ε` where each takes minutes.
+    let poses = if tol.eps() < 1e-10 { 1 } else { 8 };
+    let cuts = [1e-2, 0.25];
+    for (d, (name, at)) in cuts
+        .into_iter()
+        .flat_map(|d| BY_THE_CORNER.map(|b| (d, b)))
+        .take(poses)
+    {
+        let kept = Kept { x: 1.3 - d, z: 9.0 };
+        unites(&format!("{name}, {d} m"), &whole, kept, at, tol);
     }
 }
 
-/// **Within a floor box of the trim the arm refuses or is right**: the cut
-/// 0, 0.5, 3, 30 and 300 zeros short of the corner.
+/// **Close to the trim, each pose's outcome is named**: the cut 0, 0.5, 3,
+/// 30 and 300 zeros short of the corner. An upright edge builds where the
+/// cut is at the corner, and nothing else does: within the band a reading
+/// is undecided, and past it a box at the walk's floor holds the trim
+/// (`work/sectarms/a-spline-walk-along-a-trim-close-by-spends-its-budget.md`).
 #[test]
-fn an_edge_beside_the_trim_refuses_or_is_right() {
+fn an_edge_beside_the_trim_has_its_outcome() {
     let tol = Tol::witness();
     let whole = loft(false, tol);
-    for zeros in [0.0, 0.5, 3.0, 30.0, 300.0] {
+    for (zeros, along, up) in [
+        (0.0, Some([PIERCE, SPLIT]), None),
+        (0.5, Some([BAND, PIERCE]), Some([FLOOR, BAND])),
+        (3.0, Some([BAND, PIERCE]), Some([BAND, PIERCE])),
+        (30.0, Some([FLOOR; 2]), Some([FLOOR; 2])),
+        (300.0, Some([FLOOR; 2]), Some([FLOOR; 2])),
+    ] {
         let kept = Kept {
             x: 1.3 - zeros * tol.eps(),
             z: 9.0,
         };
-        let Some(body) = kept.of(&whole, tol) else {
-            continue;
-        };
-        for (name, at) in BY_THE_CORNER {
-            let (pose, name) = (name, format!("{name}, {zeros} zeros"));
-            let want = kept.square_within(ALL) + volume(at) - kept.square_within(at);
-            for united in orders(&body, &a_brick(at, tol), tol) {
-                if let Err(e) = right(&name, united, want, tol) {
-                    assert!(may_refuse(pose, zeros, &e), "{name}: {e:?}");
-                }
-            }
+        let body = kept.of(&whole, tol).unwrap();
+        for (name, brick) in BY_THE_CORNER {
+            let shape = Shape {
+                round: false,
+                kept,
+                brick,
+            };
+            let want = if name.ends_with("up") { up } else { along };
+            holds(&format!("{name}, {zeros} zeros"), &body, shape, want, tol);
         }
     }
 }
 
-/// **An edge that ends on the trim's boundary, or runs along it, refuses or
-/// is right**, at 0, 0.5, 3 and 30 zeros either side of it.
+/// **An edge that ends on the trim's boundary, or runs along it, refuses**,
+/// at 0, 0.5, 3 and 30 zeros either side of it, each pose as it is named.
+/// Red where one builds: hold it to its shape then.
 ///
 /// - `ends`: the cut is at `x = 0.3`, and the brick's edge at
 ///   `(y, z) = (1.3, 0.5)` lies in the wall `y = w(z)` from the cut out.
 /// - `along`: the cut is at `z = 0.5`, whose rim in that wall is the line
 ///   `(y, z) = (1.3, 0.5)`, and the brick's edge is along it.
 #[test]
-fn an_edge_ending_on_the_trim_or_along_it_refuses_or_is_right() {
+fn an_edge_ending_on_the_trim_or_along_it_refuses() {
     let tol = Tol::witness();
     let whole = loft(false, tol);
     let top = Kept { x: 9.0, z: 0.5 };
     let (cut, low) = (CUT.of(&whole, tol).unwrap(), top.of(&whole, tol).unwrap());
-    for zeros in [0.0, 0.5, -0.5, 3.0, -3.0, 30.0, -30.0] {
+    for (zeros, ends, up, out) in [
+        (0.0, [FLOOR; 2], [PIERCE, SPLIT], [PIERCE, SPLIT]),
+        (0.5, [FLOOR; 2], [PIERCE, SPLIT], [BAND, SPLIT]),
+        (-0.5, [FLOOR; 2], [PIERCE, SPLIT], [PIERCE, SPLIT]),
+        (3.0, [BAND; 2], [BAND, PIERCE], [BAND; 2]),
+        (-3.0, [BAND; 2], [BAND, PIERCE], [BAND; 2]),
+        (30.0, [FLOOR; 2], [FLOOR; 2], [FLOOR; 2]),
+        (-30.0, [FLOOR; 2], [FLOOR; 2], [FLOOR; 2]),
+    ] {
         let d = zeros * tol.eps();
-        for (name, body, kept, at) in [
-            ("ends", &cut, CUT, [(0.3 + d, 1.3), (0.5, 1.3), (0.5, 1.5)]),
+        for (name, body, kept, brick, want) in [
+            (
+                "ends",
+                &cut,
+                CUT,
+                [(0.3 + d, 1.3), (0.5, 1.3), (0.5, 1.5)],
+                ends,
+            ),
             (
                 "along, up",
                 &low,
                 top,
                 [(-0.5, 2.0), (-0.2, 1.3), (0.5 + d, 1.5)],
+                up,
             ),
             (
                 "along, out",
                 &low,
                 top,
                 [(-0.5, 2.0), (-0.2, 1.3 + d), (0.5, 1.5)],
+                out,
             ),
         ] {
-            let (pose, name) = (name, format!("{name}, {zeros} zeros"));
-            let want = kept.square_within(ALL) + volume(at) - kept.square_within(at);
-            for united in orders(body, &a_brick(at, tol), tol) {
-                if let Err(e) = right(&name, united, want, tol) {
-                    assert!(may_refuse(pose, zeros, &e), "{name}: {e:?}");
-                }
-            }
+            let shape = Shape {
+                round: false,
+                kept,
+                brick,
+            };
+            let name = format!("{name}, {zeros} zeros");
+            holds(&name, body, shape, Some(want), tol);
         }
+    }
+}
+
+/// **A brick 0.9 zeros off the round loft's cut face ends in an invalid
+/// result**
+/// (`work/sectarms/a-brick-just-inside-the-band-off-a-cut-round-loft-ends-in-an-invalid-result.md`).
+/// Red where it builds, or refuses as anything else.
+#[test]
+fn a_brick_just_inside_the_band_off_a_round_lofts_cut_is_invalid() {
+    let tol = Tol::witness();
+    let body = CUT.of(&loft(true, tol), tol).unwrap();
+    for zeros in [0.9, -0.9] {
+        let shape = Shape {
+            round: true,
+            kept: CUT,
+            brick: [(0.3 + zeros * tol.eps(), 1.3), (0.5, 2.0), (0.5, 1.5)],
+        };
+        let name = format!("{zeros} zeros");
+        holds(&name, &body, shape, Some(["ResultInvalid"; 2]), tol);
     }
 }
 
@@ -367,7 +522,7 @@ fn an_edge_along_a_trim_close_by_spends_the_budget() {
             matches!(
                 united,
                 Err(BooleanError::SplineCrossingUnsettled {
-                    why: Unsettled::Exhausted | Unsettled::Floor,
+                    why: Unsettled::Spent(_) | Unsettled::Floor,
                     ..
                 })
             ),

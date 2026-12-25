@@ -103,7 +103,7 @@ fn an_unprovable_meeting_off_the_face_is_none_of_its() {
             assert!(
                 matches!(
                     floor,
-                    Err(SplineFaceRefusal::Unsettled(Unsettled::Exhausted))
+                    Err(SplineFaceRefusal::Unsettled(Unsettled::Spent(_)))
                 ),
                 "{name}: asked at the floor alone: {floor:?}"
             );
