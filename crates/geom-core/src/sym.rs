@@ -3017,6 +3017,20 @@ fn with_work(mut a: SymCounts, b: SymCounts) -> SymCounts {
 struct NodeGuard {
     /// The depth of `Session::outer` with this scope open.
     depth: usize,
+    /// What the enclosing scope is left.
+    leaves: Leaves,
+}
+
+/// **What a node scope leaves the scope it was opened inside** as it
+/// closes ([`node_scope`]).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Leaves {
+    /// Its record, absorbed: the scope it is inside made it.
+    Its,
+    /// Nothing of its record, which goes where the result goes
+    /// ([`MintScope::kept`]). The `frozen` work column alone stays, which
+    /// is on no record.
+    Nothing,
 }
 
 impl NodeGuard {
@@ -3072,6 +3086,10 @@ impl NodeGuard {
                     )
                 }
             };
+            if self.leaves == Leaves::Nothing {
+                sess.node.counts.frozen += inner.counts.frozen;
+                return Some(record);
+            }
             // The enclosing scope absorbs the record: its counts and its
             // roots, and where that scope is a node's, what the record
             // registered, bracketed and was built over. What a scope
@@ -3170,16 +3188,27 @@ impl Drop for NodeGuard {
 /// replay is on a record some reader of its result receives. What the
 /// unit reads, it reads inside `work` ([`reads`]).
 pub fn apart<R>(work: impl FnOnce() -> R) -> (R, NodeRecord) {
-    node_scope([], work)
+    node_scope([], Leaves::Its, work)
+}
+
+/// **The open scope rests on `held`**, the record of a result that is
+/// kept ([`MintScope::kept`]): it absorbs the record as it would that of
+/// a scope opened inside it, so each scope that rests on a kept result
+/// leaves what it would leave having made it. A scope that builds on the
+/// result, whose decisions are entered elsewhere, reads the record
+/// instead ([`reads`]) and holds its registrations alone.
+pub fn rest_on(held: &Arc<NodeRecord>) {
+    let ((), _) = apart(|| serve(held));
 }
 
 /// [`MintScope::node`]'s session half: `work` in a node scope of its
 /// own, opened over `upstream`'s registrations in the order given and
 /// over nothing of the scope it is opened inside, and the record it
-/// leaves. Outside
+/// leaves, which the scope around it is left as `leaves` says. Outside
 /// a session there is no state to scope and the record is empty.
 pub(crate) fn node_scope<'a, R>(
     upstream: impl IntoIterator<Item = &'a NodeRecord>,
+    leaves: Leaves,
     work: impl FnOnce() -> R,
 ) -> (R, NodeRecord) {
     let opened = SESSION.with(|s| {
@@ -3194,6 +3223,7 @@ pub(crate) fn node_scope<'a, R>(
         }
         Some(NodeGuard {
             depth: sess.outer.len(),
+            leaves,
         })
     });
     let out = work();

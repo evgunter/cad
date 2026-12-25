@@ -14,9 +14,10 @@ use std::collections::{BTreeSet, VecDeque};
 use std::sync::Arc;
 
 use pncad::document::{
-    Bodies, BodyRead, CancelToken, Doc, DocEdit, EditError, EvalOptions, Evaluation, Moved, Node,
-    NodeErrorKind, Operand, OperandSlot, PathSweepRefusal, ProductErrorKind, ProfileProgram,
-    RecipeNodeId, Recorded, Recording, SlotId, SlotValue, Speaker, VarDef, VarId, product_recorded,
+    Bodies, BodyRead, CancelToken, Doc, DocEdit, EditError, EvalOptions, Evaluation, KeptResults,
+    Moved, Node, NodeErrorKind, Operand, OperandSlot, PathSweepRefusal, ProductErrorKind,
+    ProfileProgram, RecipeNodeId, Recorded, Recording, SlotId, SlotValue, Speaker, VarDef, VarId,
+    product_recorded,
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::{RoleSeg, StableName};
@@ -40,7 +41,7 @@ use crate::world::{self, RunStanding};
 pub(super) struct Staged {
     pub(super) recorded: Recorded<ProfileProgram>,
     moved: Moved,
-    seed: Option<crate::evalseam::Seed>,
+    seed: Option<pncad::document::Answered>,
 }
 
 /// Where along its path a sweep is refused, as the drawn leg: the arc that
@@ -359,6 +360,8 @@ pub(super) struct Bench {
     doc: Arc<Doc<ProfileProgram>>,
     standing: RunStanding,
     evaluation: Option<Arc<Evaluation<f64>>>,
+    /// What a takeover evaluates over ([`DocSession::kept`]).
+    kept: KeptResults<f64>,
     /// The kind of the run's gather refusal, where it refused.
     gather: Option<ProductErrorKind>,
     options: EvalOptions,
@@ -441,6 +444,10 @@ impl Bench {
                 let edit = super::recounted(doc, recount)?;
                 self.staged_edits(|run| apply(run, edit))
             }
+            SessionOp::SetVariable { var, value } => {
+                let edit = super::value_edit(doc, *var, *value);
+                self.staged_edits(|run| apply(run, edit))
+            }
             _ => unreachable!("no failure offers this act: {op:?}"),
         }
     }
@@ -518,7 +525,7 @@ impl Bench {
         read: VarId,
         was: Vec<Entry>,
         press: Press<'_>,
-        (moved, seed): (&mut Moved, &mut Option<crate::evalseam::Seed>),
+        (moved, seed): (&mut Moved, &mut Option<pncad::document::Answered>),
     ) -> Result<Vec<Entry>, Refusal> {
         let doc = run.doc();
         let replaced: Vec<VarId> = reads_of(&was)
@@ -604,7 +611,7 @@ impl Bench {
         run: &mut Recording<'_, ProfileProgram>,
         (group, read): (&Group, VarId),
         press: Press<'_>,
-        (moved, seed): (&mut Moved, &mut Option<crate::evalseam::Seed>),
+        (moved, seed): (&mut Moved, &mut Option<pncad::document::Answered>),
     ) -> Result<VarId, Refusal> {
         let doc = run.doc();
         for replaced in &group.replaced {
@@ -668,12 +675,12 @@ impl Bench {
                 &Operand::Node(list),
                 &[],
                 (&self.options, press.cancel),
-                self.evaluation.as_deref(),
+                Some(&self.kept),
                 press.held,
             )
             .map_err(refused)?;
         moved.0.append(&mut taken.moved.0);
-        *seed = taken.evaluation.take().map(crate::evalseam::Seed::of);
+        *seed = taken.evaluation.take();
         Ok(copy)
     }
 
@@ -1033,6 +1040,7 @@ impl DocSession {
         Bench {
             standing: self.run_standing(),
             evaluation: self.memo(),
+            kept: self.kept.clone(),
             gather: run.and_then(|run| Some(run.product_fault()?.kind())),
             options: self.eval_options(),
             tol: self.tol,

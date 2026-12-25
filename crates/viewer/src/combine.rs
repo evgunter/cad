@@ -26,8 +26,8 @@
 use pncad::document::AuthoredNode;
 use pncad::document::say;
 use pncad::document::{
-    Doc, Evaluation, Formula, HeldNodes, Node, NodeStanding, Operand, ProfileProgram, RecipeNodeId,
-    Said, Say, Sentence, Speaker, SpokenNode, held_by,
+    Dimension, Doc, DocEdit, Evaluation, Formula, FreeVar, HeldNodes, Node, NodeStanding, Operand,
+    ProfileProgram, RecipeNodeId, Said, Say, Sentence, Speaker, SpokenNode, held_by,
 };
 use pncad::geom_core::{Tol, Vec3};
 use pncad::select::SplitHalf;
@@ -44,7 +44,7 @@ use crate::session::{
 };
 use crate::vocab::vocabulary;
 use pncad::document::pose::{PoseDef, PoseRole, RoleRead};
-use pncad::document::{SpokenVar, VarDef, VarId, VarKind};
+use pncad::document::{SpokenVar, VarDecl, VarDef, VarId, VarKind, VarName};
 use pncad::prelude::StableName;
 
 /// **The boolean tool**: one operation choice and the body picks it
@@ -3320,18 +3320,115 @@ fn pattern_op(
     }
 }
 
+/// **The names `doc` has free of `stem`, `stem1`, `stem2`, …**, in order.
+fn free_names<'d>(
+    doc: &'d Doc<ProfileProgram>,
+    stem: &'static str,
+) -> impl Iterator<Item = VarName> + 'd {
+    core::iter::once(stem.to_owned())
+        .chain((1..).map(move |n| format!("{stem}{n}")))
+        .filter(|name| doc.var_named(name).is_none())
+        .filter_map(|name| VarName::new(&name).ok())
+}
+
 /// **A fresh index name for `doc`**: `k`, else the first `k1`, `k2`,
 /// … it does not name.
 ///
 /// # Panics
 ///
 /// Never: the names are infinitely many.
-pub fn fresh_index(doc: &Doc<ProfileProgram>) -> pncad::document::VarName {
-    std::iter::once("k".to_owned())
-        .chain((1..).map(|n| format!("k{n}")))
-        .find(|name| doc.var_named(name).is_none())
-        .and_then(|name| pncad::document::VarName::new(&name).ok())
+pub fn fresh_index(doc: &Doc<ProfileProgram>) -> VarName {
+    free_names(doc, "k")
+        .next()
         .unwrap_or_else(|| unreachable!("an unnamed index"))
+}
+
+/// **A binder over the keys of a family** (D10 `[repetition]`), of its own:
+/// what a pattern of a pattern repeats in, `{i in 0..N, k in 0..M: …}`, so
+/// that the family keeps its keys, and what reads it keeps what it read.
+#[derive(Debug, Clone)]
+pub struct KeyBinder {
+    /// The edits that declare the indices, and name each count that was
+    /// written out.
+    pub edits: Vec<DocEdit<ProfileProgram>>,
+    /// Its indices, one for each of the family's, outermost first.
+    pub indices: Vec<VarName>,
+    /// The name of the pattern's own index, which comes after them.
+    pub next: VarName,
+    /// The family's indices whose counts were written out, each with the
+    /// variable that it and the new binder both read from now on.
+    pub shared: Vec<(VarId, VarName)>,
+}
+
+impl KeyBinder {
+    /// The binder over the keys of the family whose own binder's indices
+    /// are `of`, outermost first; no index and no edit for none.
+    ///
+    /// # Errors
+    ///
+    /// A count that nests past the bound.
+    pub fn family(
+        doc: &Doc<ProfileProgram>,
+        of: &[VarId],
+    ) -> Result<Self, pncad::document::DimensionError> {
+        let never = || unreachable!("the free names never end");
+        let read = |name: &VarName| Formula::named(name.clone(), Dimension::Count);
+        let mut names = free_names(doc, "k");
+        let mut counts = free_names(doc, "copies");
+        let (mut edits, mut shared) = (Vec::new(), Vec::new());
+        let mut own: Vec<(VarId, VarName)> = Vec::new();
+        for &index in of {
+            let held = doc.var(index).and_then(|var| var.def().index());
+            let held = held.unwrap_or_else(|| unreachable!("a binder's {index:?} is an index"));
+            let mut count = doc.written(&held.count);
+            let mut reads = Vec::new();
+            count.var_reads(&mut reads);
+            if reads.is_empty() {
+                let name = counts.next().unwrap_or_else(never);
+                // A number is the variable's value; anything else that was
+                // typed is its definition, as it was typed.
+                let def = match count.as_integer() {
+                    Some(value) => VarDecl::Free(FreeVar::Count { value }),
+                    None => VarDecl::defined(count),
+                };
+                count = read(&name);
+                edits.push(DocEdit::DeclareVar {
+                    name: name.clone(),
+                    def,
+                });
+                edits.extend(crate::props::index_count_edit(doc, index, count.clone()));
+                shared.push((index, name));
+            }
+            let count = count.substitute_vars(&mut |var| {
+                let mine = own.iter().find(|(theirs, _)| *theirs == var);
+                mine.map(|(_, name)| read(name))
+            })?;
+            let name = names.next().unwrap_or_else(never);
+            let after = own.last().map(|(_, name)| name);
+            edits.push(pncad::pattern::index_decl(name.clone(), count, after));
+            own.push((index, name));
+        }
+        Ok(Self {
+            edits,
+            indices: own.into_iter().map(|(_, name)| name).collect(),
+            next: names.next().unwrap_or_else(never),
+            shared,
+        })
+    }
+
+    /// **What the press does to the family's own counts**, said before it:
+    /// `None` where it writes none.
+    pub fn said(&self, doc: &Doc<ProfileProgram>) -> Option<String> {
+        let each: Vec<String> = (self.shared.iter())
+            .map(|(index, name)| {
+                let index = crate::nodes::spelled_var(&doc.spoken_var(*index));
+                format!(
+                    "The count of {index} becomes the variable {name}, which both patterns read."
+                )
+            })
+            .collect();
+        (!each.is_empty()).then(|| each.join(" "))
+    }
 }
 
 /// **The part tool**: one pick of a family, committing one
@@ -3478,7 +3575,8 @@ pub enum StepClearFault {
         /// ([`held_by`]).
         held: HeldNodes,
     },
-    /// The input's VALUE is several bodies, and a step clears one.
+    /// The input's VALUE is several bodies and no family of one each: a
+    /// split read whole.
     ///
     /// The body seat refuses a read of several bodies by its kind, so
     /// this is the value's own answer behind it: the door asks the
@@ -3558,7 +3656,7 @@ pncad::geom_brep::ended_by_write!(StepClearFault);
 
 impl core::error::Error for StepClearFault {}
 
-/// **The step that clears a body**: in metres along [`STEP_DIRECTION`],
+/// **The step that clears a body**, or a family's members together: in metres along [`STEP_DIRECTION`],
 /// the step that puts a copy's near side AT LEAST [`STEP_GAP`] of
 /// the body's width past the body's far side — so the two never touch,
 /// whatever the body's size. A pattern's row is spaced by it
@@ -3612,13 +3710,84 @@ pub fn step_clear_of(
         StepClearFault::NoValue { standing, held }
     })?;
     let spoken = || crate::nodes::Named::of(doc, node);
-    // A family built, and is no one body to step clear of.
-    // standing-read: admitted — `step_clear_of` reads the standing through `built` above, re-read
-    // as drawn; this second read only tells a family (no one body to step clear of, `NotOneBody`)
-    // from one value
-    let Ok(value) = eval.usable(node) else {
-        return Err(StepClearFault::NotOneBody { input: spoken() });
+    let bodies = match eval
+        .stand(node)
+        .ok()
+        .and_then(pncad::document::Stand::family)
+    {
+        Some(family) => {
+            let mut bodies = Vec::new();
+            for (_, member) in &family.members.members {
+                match body_to_clear(member, port, spoken) {
+                    Ok(body) => bodies.push(body),
+                    // A member of no material is in nobody's way.
+                    Err(StepClearFault::Empty { .. } | StepClearFault::EmptyHalf { .. }) => {}
+                    Err(fault) => return Err(fault),
+                }
+            }
+            bodies
+        }
+        // standing-read: admitted — `step_clear_of` reads the standing through `built` above, re-read
+        // as drawn; a family is read just above, and this reads one value
+        None => match eval.usable(node) {
+            Ok(value) => vec![body_to_clear(value, port, spoken)?],
+            Err(_) => return Err(StepClearFault::NotOneBody { input: spoken() }),
+        },
     };
+    if bodies.is_empty() {
+        return Err(StepClearFault::Empty { input: spoken() });
+    }
+    let measured = |chord: f64| {
+        let meshes = bodies.iter().map(|body| {
+            pncad::mesh::tessellate(body.holding().at_f64(), chord, tol).map_err(|error| {
+                StepClearFault::Unmeasured {
+                    input: spoken(),
+                    error,
+                }
+            })
+        });
+        meshes.collect::<Result<Vec<_>, _>>()
+    };
+    let points = |meshes: &Vec<pncad::mesh::Mesh>| {
+        let points = meshes
+            .iter()
+            .flat_map(|mesh| mesh.positions.iter().copied());
+        points.collect()
+    };
+    let no_extent = || StepClearFault::NoExtent { input: spoken() };
+    let (meshes, chord) = measured_at_scale(measured, points)?.ok_or_else(no_extent)?;
+    // The step is stated in the bodies' space. Each is measured in its own
+    // frame, along that heading read into it, and stands where its origin
+    // does along it in the first's.
+    let direction = Vec3::from_array(STEP_DIRECTION);
+    let first = bodies[0]
+        .heading_in_own(direction)
+        .map_err(|_| no_extent())?;
+    let mut span: Option<(f64, f64)> = None;
+    for (body, mesh) in bodies.iter().zip(&meshes) {
+        let heading = body.heading_in_own(direction).map_err(|_| no_extent())?;
+        let (lo, hi) = spread_along(&mesh.positions, heading.to_array()).ok_or_else(no_extent)?;
+        let apart = bodies[0].relative(body).map_err(|_| no_extent())?;
+        let at = apart.map_or(0.0, |map| {
+            let origin = map.transform_point(pncad::geom_core::Point3::origin());
+            Vec3::new(origin.x, origin.y, origin.z).dot(first)
+        });
+        let (from, to) = span.unwrap_or((lo + at, hi + at));
+        span = Some((from.min(lo + at), to.max(hi + at)));
+    }
+    let width = span
+        .map(|(lo, hi)| hi - lo)
+        .filter(|w| w.is_finite() && *w > 0.0)
+        .ok_or_else(no_extent)?;
+    Ok(clearance(width, width, chord, tol))
+}
+
+/// The one body that `value`, read at `port`, holds for a step to clear.
+fn body_to_clear(
+    value: &pncad::document::NodeValue<f64>,
+    port: Option<u8>,
+    spoken: impl Fn() -> crate::nodes::Named,
+) -> Result<&pncad::document::Framed<f64>, StepClearFault> {
     let body = match port {
         Some(port) => match value.payload.output_body(u32::from(port)) {
             Ok(body) => Some(body),
@@ -3637,28 +3806,8 @@ pub fn step_clear_of(
             return Err(StepClearFault::Empty { input: spoken() });
         }
         None => value.payload.one_body().flatten(),
-    }
-    .ok_or_else(|| StepClearFault::NotOneBody { input: spoken() })?;
-    let measured = |chord: f64| {
-        pncad::mesh::tessellate(body.holding().at_f64(), chord, tol).map_err(|error| {
-            StepClearFault::Unmeasured {
-                input: spoken(),
-                error,
-            }
-        })
     };
-    let (mesh, chord) = measured_at_scale(measured, |mesh| mesh.positions.clone())?
-        .ok_or_else(|| StepClearFault::NoExtent { input: spoken() })?;
-    // The step is stated in the body's space; the body is measured in
-    // its own frame, along that heading read into it.
-    let heading = body
-        .heading_in_own(Vec3::from_array(STEP_DIRECTION))
-        .map_err(|_| StepClearFault::NoExtent { input: spoken() })?
-        .to_array();
-    let width = width_along(&mesh.positions, heading)
-        .filter(|w| w.is_finite() && *w > 0.0)
-        .ok_or_else(|| StepClearFault::NoExtent { input: spoken() })?;
-    Ok(clearance(width, width, chord, tol))
+    body.ok_or_else(|| StepClearFault::NotOneBody { input: spoken() })
 }
 
 /// **Something measured off meshes cut fine for its own size**: `at`
@@ -3736,18 +3885,24 @@ impl StepClearFault {
     }
 }
 
-/// How far `points` spread along `direction` (normalized here): the
-/// largest projection less the smallest. `None` for no points or a
-/// zero direction.
+/// How far `points` spread along `direction` ([`spread_along`]).
 fn width_along(points: &[pncad::geom_core::Point3<f64>], direction: [f64; 3]) -> Option<f64> {
+    spread_along(points, direction).map(|(lo, hi)| hi - lo)
+}
+
+/// The smallest and the largest projection of `points` on `direction`
+/// (normalized here). `None` for no points or a zero direction.
+fn spread_along(
+    points: &[pncad::geom_core::Point3<f64>],
+    direction: [f64; 3],
+) -> Option<(f64, f64)> {
     let direction = Vec3::from_array(direction);
     let norm = direction.checked_nonzero_length().ok()?;
     let mut along = points
         .iter()
         .map(|p| Vec3::new(p.x, p.y, p.z).dot(direction) / norm);
     let first = along.next()?;
-    let (lo, hi) = along.fold((first, first), |(lo, hi), r| (lo.min(r), hi.max(r)));
-    Some(hi - lo)
+    Some(along.fold((first, first), |(lo, hi), r| (lo.min(r), hi.max(r))))
 }
 
 /// **One member of the family `of`, read alone** (D10 `[repetition]`):
