@@ -229,7 +229,11 @@ fn an_instance_needs_nothing_of_what_stands_beside_its_parts_product() {
 /// The findings an instance carries as its part's, by count: the overlaps
 /// it reports and what it could not look at.
 fn carried(ev: &Evaluation<f64>, instance: RecipeNodeId) -> (usize, usize) {
-    let findings = &ev.value(instance).expect("the instance answers").carry.findings;
+    let findings = &ev
+        .value(instance)
+        .expect("the instance answers")
+        .carry
+        .findings;
     (findings.interference.len(), findings.at_rest.len())
 }
 
@@ -255,7 +259,10 @@ fn an_instance_at_its_need_carries_the_findings_that_it_carried() {
         },
     );
     let own = run(&part, None, &times(2));
-    eprintln!("the part's own: {:?}", needs(&own, [needs_2, needs_1, beside]));
+    eprintln!(
+        "the part's own: {:?}",
+        needs(&own, [needs_2, needs_1, beside])
+    );
     let mut store = crate::fixture::resolver::PartStore::default();
     let doc_ref = store.insert(crate::fixture::place(part, needs_1).0, tol);
     let resolved = crate::fixture::resolver::with_resolver(store);
@@ -269,18 +276,26 @@ fn an_instance_at_its_need_carries_the_findings_that_it_carried() {
     let at_2 = run(&doc, None, &at(2));
     let need = needs(&at_2, [instance]).0;
     let at_need = run(&doc, None, &at(need));
-    let gate = |ev: &Evaluation<f64>| {
-        crate::fixture::at_rest(&doc, ev).map(|findings| findings.len())
-    };
+    let gate =
+        |ev: &Evaluation<f64>| crate::fixture::at_rest(&doc, ev).map(|findings| findings.len());
     eprintln!(
         "need {need}: at 2 {:?} {:?}, at the need {:?} {:?}; keys equal {}",
-        carried(&at_2, instance), gate(&at_2),
-        carried(&at_need, instance), gate(&at_need),
+        carried(&at_2, instance),
+        gate(&at_2),
+        carried(&at_need, instance),
+        gate(&at_need),
         at_2.value(instance).unwrap().content_key == at_need.value(instance).unwrap().content_key,
     );
     let over_prior = run(&doc, Some(&at_2), &at(need));
-    eprintln!("at the need over the run at 2: {:?}", carried(&over_prior, instance));
-    assert_eq!(carried(&at_2, instance), carried(&at_need, instance), "need {need}");
+    eprintln!(
+        "at the need over the run at 2: {:?}",
+        carried(&over_prior, instance)
+    );
+    assert_eq!(
+        carried(&at_2, instance),
+        carried(&at_need, instance),
+        "need {need}"
+    );
 }
 
 /// An instance of a part whose product is an instance of a part needs what
@@ -301,7 +316,10 @@ fn an_instance_of_an_instance_needs_what_the_innermost_needed() {
     let ev = run(
         &doc,
         None,
-        &EvalOptions { resolver: resolved.resolver.clone(), ..times(3) },
+        &EvalOptions {
+            resolver: resolved.resolver.clone(),
+            ..times(3)
+        },
     );
     assert_eq!(needs(&ev, [instance]), (2, [2]));
 }

@@ -141,8 +141,15 @@ fn needs_hold(name: &str, base: &NurbsSurface<f64>) {
             let need = most.1.need.factor().get();
             met.push((d, tolerance, Some(need)));
             let at = ask(need).unwrap();
-            assert_eq!(format!("{at:?}"), format!("{most:?}"), "{name} {d} {tolerance:e}");
-            assert!(need == 1 || ask(need - 1).is_err(), "{name} {d} {tolerance:e} at {need}");
+            assert_eq!(
+                format!("{at:?}"),
+                format!("{most:?}"),
+                "{name} {d} {tolerance:e}"
+            );
+            assert!(
+                need == 1 || ask(need - 1).is_err(),
+                "{name} {d} {tolerance:e} at {need}"
+            );
         }
     }
     eprintln!("{name}: {met:?}");
@@ -166,7 +173,10 @@ fn a_cylinders_need_is_the_least_factor_that_fits_it() {
 
 #[test]
 fn a_sphere_bands_need_is_the_least_factor_that_fits_it() {
-    needs_hold("sphere", &crate::shared::fixture::sphere_band(1.0, -0.4, 0.5));
+    needs_hold(
+        "sphere",
+        &crate::shared::fixture::sphere_band(1.0, -0.4, 0.5),
+    );
 }
 
 #[test]
