@@ -115,6 +115,8 @@ mod a_node_failure_carries_its_site;
 mod a_node_starts_once_what_it_reads_has_settled;
 #[path = "a_path_node.rs"]
 mod a_path_node;
+#[path = "a_pin_in_a_ring_certifies_over_a_box.rs"]
+mod a_pin_in_a_ring_certifies_over_a_box;
 #[path = "a_pipes_end_loops_revolve_into_an_elbow.rs"]
 mod a_pipes_end_loops_revolve_into_an_elbow;
 #[path = "a_readers_log_follows_from_what_it_reads.rs"]

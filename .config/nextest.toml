@@ -4394,6 +4394,8 @@ failure-output = "immediate-final"
 #    0.32 s  geom curves::periodic_nurbs::tests::a_view_inside_the_two_turns_is_the_parted_opening_to_the_bit
 # Its turned twin (11.9 s alone on a box where the two above take 21.4 s and 9.8 s):
 #    1.7 s  editor-core::all a_flush_union_certifies_over_a_corner_moving_along_its_edge_interval::a_turned_flush_union_certifies_over_the_same_moves
+# A pin on a ring's axis, assembled, under a union with a block that turns:
+#    2.5 s  editor-core::all a_pin_in_a_ring_certifies_over_a_box::a_pin_in_a_ring_under_a_union_certifies_over_a_box
 # The ring composite's boxes against their members (this box, dev, alone, ε 1e-9):
 #    15.7 s  geom-brep curve_face::composite::member_rows::a_box_of_spans_that_start_on_the_plane_answers_as_every_member
 #    14.3 s  geom-brep curve_face::composite::member_rows::a_box_of_slides_answers_as_every_member
@@ -4444,6 +4446,7 @@ not (
   (binary_id(sweep::all) & (test(=a_split_reads_which_piece_of_a_ring_holds_the_outer_loop::a_chevron_hole_splits_wherever_its_crossings_tie) | test(=a_split_reads_which_piece_of_a_ring_holds_the_outer_loop::a_four_lobed_hole_splits_under_a_tilted_plane) | test(=a_split_reads_which_piece_of_a_ring_holds_the_outer_loop::a_spline_walls_ring_crossed_four_times_splits) | test(=a_split_reads_which_piece_of_a_ring_holds_the_outer_loop::a_walls_ring_crossed_four_times_splits_wherever_it_lies) | test(=a_split_reads_which_piece_of_a_ring_holds_the_outer_loop::interlocked_holes_split_whatever_corner_their_loops_start_at) | test(=split_section_rings::a_cut_at_the_edge_two_walls_meet_in_copies_it) | test(=split_section_rings::crossings_that_share_a_coordinate_cut_at_interval))) |
   (binary_id(topo::all) & (test(=a_band_cut_at_its_hole_alone::a_cut_level_with_a_pockets_floor_runs_round_the_wall) | test(=a_band_cut_at_its_hole_alone::a_seamless_wall_crossed_at_its_pocket_alone_splits_either_way_up) | test(=a_band_cut_at_its_hole_alone::an_undecided_side_of_a_divided_ring_escalates_at_interval))) |
   (binary_id(editor-core::all) & test(=a_body_cut_twice_certifies_over_its_box::a_slab_cut_level_and_then_upright_certifies_whole_in_one_leaf)) |
+  (binary_id(editor-core::all) & test(=a_pin_in_a_ring_certifies_over_a_box::a_pin_in_a_ring_under_a_union_certifies_over_a_box)) |
   (binary_id(topo::all) & test(=a_split_past_a_cut_certifies_over_the_height_of_its_plane::a_split_past_a_cut_certifies_over_the_height_of_its_plane)) |
   (binary_id(topo) & test(=splitting::still_edge_rows::a_straight_edge_leaves_its_corner_as_narrow_as_it_runs)) |
   (binary_id(topo::all) & test(=a_face_across_its_walls_seam_at_rest::a_plane_across_a_wall_closed_on_itself_refuses_the_split_by_name)) |
