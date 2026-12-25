@@ -1262,9 +1262,18 @@ fn one_weight<T: SpanLocate>(
                 let short = degree + 1 - factor.len() - own_degree;
                 factor = times(&factor, &vec![T::one(); short + 1]);
                 let [x, y, z] = section.coords[i].each_ref().map(|row| times(&factor, row));
+                // A corner is its one point at every control, as it is
+                // stored: the two products of the weights part by a
+                // rounding, and a row that is not one point bit for bit
+                // is no collapsed side of the wall.
+                let corner = (own_degree == 0).then(|| {
+                    let [x, y, z] = section.coords[i].each_ref().map(|row| row[0]);
+                    Point3::new(x, y, z)
+                });
                 for a in kept(i) {
                     let w = common[i][a];
-                    control.push(Point3::new(x[a] / w, y[a] / w, z[a] / w));
+                    control
+                        .push(corner.unwrap_or_else(|| Point3::new(x[a] / w, y[a] / w, z[a] / w)));
                 }
             }
             let knots = Knots::new(knots.clone(), degree).map_err(built)?;
@@ -3437,6 +3446,33 @@ mod one_weight_tests {
             }
         }
         worst
+    }
+
+    /// **A corner is one stored point in every column of the wall that
+    /// comes to it**, bit for bit, whatever arc stands across from it: the
+    /// chart's side is collapsed only where its controls are one point. Red
+    /// where the corner's row is multiplied out and divided again: a half
+    /// circle's row is then two points an ulp apart, and the loft refuses.
+    #[test]
+    fn a_corner_is_one_stored_point_in_the_wall_that_comes_to_it() {
+        let at = Point3::new(1.0 / 3.0, -0.7, 1.1);
+        let bits = |p: Point3<f64>| p.to_array().map(f64::to_bits);
+        for k in 1..=120 {
+            let side = arc(2.0, 0.05 * f64::from(k), 0.0);
+            let strip = [
+                side.clone(),
+                row(&RimCurve::Corner(at), &side).unwrap().into_owned(),
+            ];
+            let held = one_weight(&strip, &[side.degree(), 0], EXACT_WALL_DEGREE)
+                .unwrap()
+                .unwrap();
+            assert!(
+                held[1].control().iter().all(|&p| bits(p) == bits(at)),
+                "an arc of {}: {:?}",
+                0.05 * f64::from(k),
+                held[1].control()
+            );
+        }
     }
 
     /// **How a section is written moves no point of a wall**, at given

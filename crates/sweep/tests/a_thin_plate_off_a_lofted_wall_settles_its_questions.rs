@@ -146,8 +146,8 @@ fn a_thin_plate_off_a_lofted_wall_settles_its_questions() {
 ///   (`LoopRoleInverted`), whose winding it decides however thin the
 ///   plate, so check 7 is not reached;
 /// - only the walls' senses turned back, the caps agreeing with their
-///   loops: check 7 refuses it inside out, off the walk where the walk
-///   decides and off a ray aimed at a cap where the walk does not.
+///   loops: check 6 refuses both walls (`CurvedSenseInverted`), each a half
+///   turn of the rim, whose loop it reads against the wall's normal.
 #[test]
 fn a_thin_plate_wound_against_its_senses_is_refused() {
     let tol = Tol::witness();
@@ -186,10 +186,24 @@ fn a_thin_plate_wound_against_its_senses_is_refused() {
         refused, caps,
         "h {h:e}, every loop against its sense: {errs:?}"
     );
-    let solid = plate.solids().next().unwrap().0;
+    let mut walls: Vec<topo::FaceKey> = plate
+        .faces()
+        .map(|(f, _)| f)
+        .filter(|&f| is_wall(f))
+        .collect();
+    walls.sort_unstable();
+    assert_eq!(walls.len(), 2, "h {h:e}: the plate's walls");
+    let mut inverted: Vec<topo::FaceKey> = topo::validate_geometric(&senses_kept(&is_wall), tol)
+        .expect_err("the walls' loops against their senses")
+        .iter()
+        .map(|e| match e {
+            ValidationError::CurvedSenseInverted { face } => *face,
+            other => panic!("h {h:e}, the walls' loops against their senses: {other:?}"),
+        })
+        .collect();
+    inverted.sort_unstable();
     assert_eq!(
-        topo::validate_geometric(&senses_kept(&is_wall), tol),
-        Err(vec![ValidationError::NegativeVolume { solid }]),
+        inverted, walls,
         "h {h:e}, the walls' loops against their senses"
     );
 }
