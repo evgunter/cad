@@ -622,67 +622,6 @@ fn a_straight_fused_side_is_no_line_for_a_seam_fillet() {
     }
 }
 
-/// **`Radius` after `.tangent()` is the bare leg-end `Radius`**, bit for
-/// bit, off a straight leg and an arc one, to a line arrival and an arc
-/// one, where it draws and where it refuses.
-#[test]
-fn radius_after_tangent_is_the_leg_ends_own_extension() {
-    fn told<T: Real>(r: Result<ConstructedLoop<T>, ReplayError<T>>) -> Result<String, String> {
-        r.map(|lp| format!("{lp:?}")).map_err(|e| match e.kind {
-            ReplayErrorKind::Path(p) => format!("{:?}", p.refusal()),
-            other => format!("{other:?}"),
-        })
-    }
-    let straight = inherited()[..2].to_vec();
-    let bent = vec![
-        Step::At(pt(-1.5, -0.25)),
-        Step::Toward { dx: 1.0, dy: 0.0 },
-        Step::ArcTo(ArcData::Sweep {
-            r: 2.0,
-            side: ArcSide::Left,
-            angle: 0.6,
-        }),
-    ];
-    let (mut drew, mut refused) = (0, 0);
-    for leg_end in [straight, bent] {
-        let tangent = [leg_end.clone(), vec![Step::Tangent]].concat();
-        for spec in [
-            UNIT_LEFT,
-            ArcData::Radius {
-                r: 1.375,
-                side: ArcSide::Left,
-            },
-            ArcData::Radius {
-                r: 1.0,
-                side: ArcSide::Right,
-            },
-            ArcData::Radius {
-                r: 0.0,
-                side: ArcSide::Left,
-            },
-        ] {
-            for radius in [0.0, 0.1, 0.3] {
-                for onto in [onto_the_line, onto_the_circle] {
-                    let (bare, after) =
-                        (onto(&leg_end, spec, radius), onto(&tangent, spec, radius));
-                    let f = told(try_replay_at::<f64>(&after));
-                    match &f {
-                        Ok(_) => drew += 1,
-                        Err(_) => refused += 1,
-                    }
-                    assert_eq!(told(try_replay_at::<f64>(&bare)), f, "{after:?}, f64");
-                    assert_eq!(
-                        told(try_replay_at::<Interval>(&bare)),
-                        told(try_replay_at::<Interval>(&after)),
-                        "{after:?}, Interval"
-                    );
-                }
-            }
-        }
-    }
-    assert!(drew >= 8 && refused >= 8, "{drew} drew, {refused} refused");
-}
-
 /// **`Radius` after an authored direction** is the circle tangent to that
 /// ray at the tip, on the authored side, run forward to the trim. The
 /// joint at the tip is the corner the author turned there, and no

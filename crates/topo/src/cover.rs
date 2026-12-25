@@ -536,7 +536,7 @@ fn face_cover_in<T: geom_brep::ScalarLanes>(
                 .and_then(|h| Cover::wall(frame, radius.get(), h));
             and_proven(base, wall)
         }
-        Surface::Cone { frame, half_angle } => {
+        Surface::Cone { frame, slope } => {
             let apex = if lifts && bounded && !cone_hull_may_miss_apex(body, face, surface, band) {
                 Apex::Off
             } else {
@@ -546,7 +546,7 @@ fn face_cover_in<T: geom_brep::ScalarLanes>(
             let frustum = hull
                 .as_ref()
                 .ok()
-                .and_then(|h| Cover::cone(frame, half_angle.get(), h));
+                .and_then(|h| Cover::cone(frame, *slope, h));
             and_proven(hull, frustum)
         }
         Surface::Sphere { .. } | Surface::Torus { .. } | Surface::Spindle { .. } => {

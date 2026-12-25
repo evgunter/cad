@@ -4561,12 +4561,12 @@ fn seamed_band<T: Decide>(
         }
         Surface::Cone {
             frame: carrier_frame,
-            half_angle,
+            slope,
             ..
         } => Ok((
             Surface::Cone {
                 frame: seamed(carrier_frame.origin(), carrier_frame.axis_unit())?,
-                half_angle,
+                slope,
             },
             ContactCarrier::SeamLine,
         )),

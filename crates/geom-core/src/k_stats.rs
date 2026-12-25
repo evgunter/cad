@@ -4889,15 +4889,20 @@ impl Real for Probe {
         by: [Self; 3],
         apex: [Self; 3],
         k: [Self; 3],
-        half_angle: Self,
+        slope: Self,
     ) -> crate::ConeFoot<Self> {
         let f = |p: [Self; 3]| p.map(|x| x.0);
-        let foot = f64::cone_foot(f(at), f(by), f(apex), f(k), half_angle.0);
+        let foot = f64::cone_foot(f(at), f(by), f(apex), f(k), slope.0);
         crate::ConeFoot {
             radial: foot.radial.map(Self),
             height: Self(foot.height),
             offset: Self(foot.offset),
         }
+    }
+
+    fn slope_sin_cos(self) -> (Self, Self) {
+        let (sin, cos) = self.0.slope_sin_cos();
+        (Self(sin), Self(cos))
     }
 
     fn sphere_offset(at: [Self; 3], o: [Self; 3], r: Self) -> Self {
@@ -5090,6 +5095,10 @@ impl crate::spline::SpanLocate for Probe {
 
 #[cfg(feature = "probe")]
 impl Decide for Probe {
+    fn reach_over(self) -> crate::solved::Reach {
+        self.0.reach_over()
+    }
+
     fn sign_within(self, against: impl Into<Against>) -> Result<Decided, Indeterminate> {
         let against = against.into();
         let outcome = self.0.sign_within(against);
