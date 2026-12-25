@@ -23,10 +23,33 @@ use crate::test_support_fixtures::{FaceGeometry, brick, describe_as_intersection
 use crate::validate_pseudomanifold;
 use geom::{Curve3, NurbsCurve3};
 use geom_brep::{CurveSelector, EdgeCurveSpec, EdgeDescriptionSpec, FaceSense, SurfacePair};
-use geom_core::spline::KnotVector;
-use geom_core::{Affine3, Tol, Vec3};
+use geom_core::spline::{KnotVector, Knots};
+use geom_core::{Affine3, Ends, Interval, Tol, Vec3};
 
 type P = Point3<f64>;
+
+/// A scalar the rows' bodies are built and read at.
+trait Scalar: crate::props::CertifiedPolicy + geom_core::CertifiedBounds {}
+impl<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds> Scalar for T {}
+
+/// The row's own number at `T`.
+fn n<T: Scalar>(x: f64) -> T {
+    T::from_f64(x)
+}
+
+fn pt<T: Scalar>(p: P) -> Point3<T> {
+    Point3::new(n(p.x), n(p.y), n(p.z))
+}
+
+fn vc<T: Scalar>(v: Vec3<f64>) -> Vec3<T> {
+    Vec3::new(n(v.x), n(v.y), n(v.z))
+}
+
+/// A number of the body, to pick its cells by.
+fn number<T: Scalar>(x: T) -> f64 {
+    let ends: Ends = x.ends().expect("a number");
+    0.5 * (ends.lo() + ends.hi())
+}
 
 /// Half the keel's length, and half the pocket's width.
 const HALF: f64 = 0.25;
@@ -62,8 +85,9 @@ fn keel() -> Keel {
     }
 }
 
-fn at(body: &Body<f64>, v: VertexKey) -> P {
-    *body.get_point(body.get_vertex(v).unwrap().point).unwrap()
+fn at<T: Scalar>(body: &Body<T>, v: VertexKey) -> P {
+    let p = *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+    P::new(number(p.x), number(p.y), number(p.z))
 }
 
 fn near(a: P, b: P) -> bool {
@@ -71,12 +95,13 @@ fn near(a: P, b: P) -> bool {
 }
 
 /// Whether `f` is a plane whose outward normal lies along `way`.
-fn faces(body: &Body<f64>, f: FaceKey, way: Vec3<f64>) -> bool {
-    crate::face_normal::face_outward_normal(body, f).is_some_and(|n| n.vec().dot(way) > 0.99)
+fn faces<T: Scalar>(body: &Body<T>, f: FaceKey, way: Vec3<f64>) -> bool {
+    crate::face_normal::face_outward_normal(body, f)
+        .is_some_and(|m| number(m.vec().dot(vc(way))) > 0.99)
 }
 
 /// The edge between `p` and `q`, and whether it runs from `p`.
-fn edge(body: &Body<f64>, p: P, q: P) -> (EdgeKey, bool) {
+fn edge<T: Scalar>(body: &Body<T>, p: P, q: P) -> (EdgeKey, bool) {
     body.edges()
         .find_map(|(e, _)| {
             let (a, b) = body.edge_vertices(e)?;
@@ -93,13 +118,13 @@ fn edge(body: &Body<f64>, p: P, q: P) -> (EdgeKey, bool) {
 }
 
 /// Edge `e` on `carrier`, as its two faces' intersection.
-fn carry(body: &mut Body<f64>, e: EdgeKey, carrier: Curve3<f64>, (t0, t1): (f64, f64)) {
+fn carry<T: Scalar>(body: &mut Body<T>, e: EdgeKey, carrier: Curve3<T>, (t0, t1): (T, T)) {
     let (f, g) = crate::readback::edge_sides(body, e).unwrap().faces();
     let surface = |f| body.get_face(f).unwrap().surface;
     let spec = EdgeCurveSpec {
         description: EdgeDescriptionSpec::Intersection {
             pair: SurfacePair::new(surface(f), surface(g)),
-            selector: CurveSelector::Witness(carrier.eval(0.5 * (t0 + t1))),
+            selector: CurveSelector::Witness(carrier.eval((t0 + t1) * n(0.5))),
         },
         carrier,
         param_start: t0,
@@ -111,18 +136,18 @@ fn carry(body: &mut Body<f64>, e: EdgeKey, carrier: Curve3<f64>, (t0, t1): (f64,
 
 /// The pocket as a solid of its own: keel along x through the origin, its
 /// two floors rising at 45° on cylinders that let it sag (`down`) or arch.
-fn pocket(k: Keel, down: bool, slope: f64) -> Body<f64> {
+fn pocket<T: Scalar>(k: Keel, down: bool, slope: f64) -> Body<T> {
     keeled(k, down, slope, true)
 }
 
 /// The solid over the two floors, the pocket (`over`), or the one under
 /// them.
-fn keeled(k: Keel, down: bool, slope: f64, over: bool) -> Body<f64> {
+fn keeled<T: Scalar>(k: Keel, down: bool, slope: f64, over: bool) -> Body<T> {
     let r2 = core::f64::consts::FRAC_1_SQRT_2;
     let sign = if down { 1.0 } else { -1.0 };
     let radius = HALF / (k.angle * r2);
     let chord = |x: f64| (radius * radius - x * x).sqrt();
-    let mut body = Body::<f64>::new();
+    let mut body = Body::<T>::new();
     let profile = if over {
         [
             (0.0, 0.0),
@@ -145,7 +170,7 @@ fn keeled(k: Keel, down: bool, slope: f64, over: bool) -> Body<f64> {
         &mut body,
         &profile,
         (-HALF, HALF),
-        |y, z, x| P::new(x, y, z),
+        |y, z, x| pt(P::new(x, y, z)),
         FaceGeometry::Certified,
         tol(),
     );
@@ -161,9 +186,9 @@ fn keeled(k: Keel, down: bool, slope: f64, over: bool) -> Body<f64> {
                 .unwrap();
             let surface = geom::Surface::Cylinder {
                 frame: geom::Frame::new(
-                    P::origin() + up * (sign * chord(HALF)),
-                    Vec3::new(0.0, side * r2, r2),
-                    up * -sign,
+                    pt(P::origin() + up * (sign * chord(HALF))),
+                    vc(Vec3::new(0.0, side * r2, r2)),
+                    vc(up * -sign),
                 ),
                 radius: geom::Radius::fixture_at(radius, tol()),
             };
@@ -221,14 +246,15 @@ fn keeled(k: Keel, down: bool, slope: f64, over: bool) -> Body<f64> {
         }
         points.push(at(&body, v1));
         knots.extend([1.0; 4]);
-        let knots = KnotVector::clamped(knots, 3).unwrap();
-        let weights = vec![1.0; points.len()];
+        let knots = Knots::from(KnotVector::clamped(knots, 3).unwrap()).fixture_at(n::<T>);
+        let weights = vec![T::one(); points.len()];
+        let points = points.into_iter().map(pt).collect();
         let curve = NurbsCurve3::new(knots, points, weights).unwrap();
         carry(
             &mut body,
             e,
             Curve3::Nurbs(std::sync::Arc::new(curve)),
-            (0.0, 1.0),
+            (T::zero(), T::one()),
         );
     }
     // The floors' rulings at the two ends, described on the new surfaces.
@@ -243,15 +269,15 @@ fn keeled(k: Keel, down: bool, slope: f64, over: bool) -> Body<f64> {
 
 /// The block with the pocket cut from its top, the keel's two ends tied to
 /// the block's bottom, moved by `motion`.
-fn block(
+fn block<T: Scalar>(
     k: Keel,
     down: bool,
     slope: f64,
-    motion: &Affine3<f64>,
-) -> (Body<f64>, Vec<(crate::Cell, crate::Cell)>) {
-    let mut body = brick::<f64>((-1.0, 1.0), (-1.0, 1.0), (0.0, 1.0), tol());
+    motion: &Affine3<T>,
+) -> (Body<T>, Vec<(crate::Cell, crate::Cell)>) {
+    let mut body = brick::<T>((-1.0, 1.0), (-1.0, 1.0), (0.0, 1.0), tol());
     let own: Vec<VertexKey> = body.vertices.keys().collect();
-    let facing = |body: &Body<f64>, z: f64| {
+    let facing = |body: &Body<T>, z: f64| {
         body.faces()
             .map(|(f, _)| f)
             .find(|&f| faces(body, f, Vec3::new(0.0, 0.0, z)))
@@ -284,14 +310,14 @@ fn block(
 }
 
 /// The poses: at rest, and turned off every axis and moved.
-fn poses() -> [(&'static str, Affine3<f64>); 2] {
+fn poses<T: Scalar>() -> [(&'static str, Affine3<T>); 2] {
     let axis = Vec3::new(1.0, 0.4, -0.7);
     [
         ("at rest", Affine3::identity()),
         (
             "turned and moved",
-            Affine3::translation(Vec3::new(0.3, -0.2, 0.5))
-                * Affine3::rotation_about_axis(P::origin(), axis, 0.9),
+            Affine3::translation(vc(Vec3::new(0.3, -0.2, 0.5)))
+                * Affine3::rotation_about_axis(Point3::origin(), vc(axis), n(0.9)),
         ),
     ]
 }
@@ -303,11 +329,10 @@ fn poses() -> [(&'static str, Affine3<f64>); 2] {
 /// Red where the reading at the tied ends takes the spline's slope for the
 /// keel's direction: the slope lifts the keel off the bottom, the two read
 /// as a touch, and the body passes.
-#[test]
-fn a_pocket_that_sags_through_its_block_crosses_itself() {
+fn a_pocket_that_sags_through_its_block_crosses_itself<T: Scalar>() {
     let k = keel();
     let mut wrong = Vec::new();
-    for (pose, motion) in poses() {
+    for (pose, motion) in poses::<T>() {
         for slope in [0.0, k.slope, -k.slope] {
             let (body, ties) = block(k, true, slope, &motion);
             let records = crate::test_support::records(&body, ties);
@@ -329,14 +354,23 @@ fn a_pocket_that_sags_through_its_block_crosses_itself() {
     );
 }
 
+#[test]
+fn a_pocket_that_sags_through_its_block_crosses_itself_f64() {
+    a_pocket_that_sags_through_its_block_crosses_itself::<f64>();
+}
+
+#[test]
+fn a_pocket_that_sags_through_its_block_crosses_itself_interval() {
+    a_pocket_that_sags_through_its_block_crosses_itself::<Interval>();
+}
+
 /// **A pocket whose keel arches inside its block passes**, whatever its
 /// spline says of its end slope: it touches the bottom at the keel's two
 /// ends alone.
-#[test]
-fn a_pocket_that_arches_inside_its_block_passes() {
+fn a_pocket_that_arches_inside_its_block_passes<T: Scalar>() {
     let k = keel();
     let mut wrong = Vec::new();
-    for (pose, motion) in poses() {
+    for (pose, motion) in poses::<T>() {
         for slope in [0.0, k.slope, -k.slope] {
             let (body, ties) = block(k, false, slope, &motion);
             let records = crate::test_support::records(&body, ties);
@@ -346,6 +380,16 @@ fn a_pocket_that_arches_inside_its_block_passes() {
         }
     }
     assert!(wrong.is_empty(), "{k:?}: {wrong:?}");
+}
+
+#[test]
+fn a_pocket_that_arches_inside_its_block_passes_f64() {
+    a_pocket_that_arches_inside_its_block_passes::<f64>();
+}
+
+#[test]
+fn a_pocket_that_arches_inside_its_block_passes_interval() {
+    a_pocket_that_arches_inside_its_block_passes::<Interval>();
 }
 
 /// **Two solids that meet along a spline edge are read there by their faces**
@@ -374,7 +418,7 @@ fn two_solids_that_meet_along_a_spline_edge_are_read_there() {
     for (a, b) in [(0.0, 0.0), (k.slope, -k.slope), (1.0, -1.0)] {
         let solid = |slope: f64, over: bool| {
             let keel = if slope == 0.0 { k } else { fitted(slope) };
-            keeled(keel, true, slope, over)
+            keeled::<f64>(keel, true, slope, over)
         };
         for rests in [true, false] {
             let mut body = solid(a, true);

@@ -681,24 +681,67 @@ fn a_frame_direction_opposite_the_normal_turns_no_fan() {
 /// clear angle read.
 ///
 /// Red where a sign, or a Zero, is taken without the error.
-#[test]
-fn a_reading_the_error_could_change_is_undecided() {
+fn a_reading_the_error_could_change_is_undecided<T: Decide>() {
     let (k, eps) = (edges(3), Tol::witness().eps());
     let read_off = |angle: f64, error: Option<f64>| {
         let ray = v(angle.cos(), 0.0, angle.sin());
         let ring = [ray, v(-0.2, 0.3, 1.0), v(-0.1, -0.4, 1.0)];
-        let mut s = corner(&ring, true, &k, &[0]);
-        for sector in s.iter_mut().map(|f| &mut f.sector) {
-            for (a, b) in &mut sector.wedges {
-                for d in [a, b] {
-                    if (d.unit().get() - ray).norm() < 1e-14 {
-                        *d = d.row_astray(sector.outward, error);
-                    }
-                }
-            }
+        let at = |w: Vec3<f64>| Vec3::new(T::from_f64(w.x), T::from_f64(w.y), T::from_f64(w.z));
+        let axis = ring[0] + ring[1] + ring[2];
+        let face = |i: usize| {
+            let (a, b) = (i, (i + 1) % 3);
+            let m = ring[a].cross(ring[b]).normalize();
+            let (m, a, b) = if m.dot(axis) < 0.0 {
+                (m, a, b)
+            } else {
+                (-m, b, a)
+            };
+            let bound = |i: usize| {
+                let dir = Dir::row(at(ring[i]));
+                let dir = if i == 0 {
+                    dir.row_astray(at(m), error.map(T::from_f64))
+                } else {
+                    dir
+                };
+                let bound = Bound {
+                    edge: k[i],
+                    line: i != 0,
+                    circle: false,
+                    bend: Vec3::zero(),
+                };
+                (dir, bound)
+            };
+            let ((d0, b0), (d1, b1)) = (bound(a), bound(b));
+            let fan = TangentFan::Corner {
+                d0,
+                d1,
+                bounds: [b0, b1],
+                spur: false,
+            };
+            (m, fan)
+        };
+        let floor = TangentFan::Inside {
+            reach: geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(
+                T::from_f64(2.0),
+            )),
+            frame: [v(1.0, 0.0, 0.0), v(0.0, 1.0, 0.0), v(0.0, 0.0, 1.0)].map(at),
+        };
+        let faces = [face(0), face(1), face(2), (v(0.0, 0.0, 1.0), floor)];
+        let sectors = faces.map(|(m, fan)| {
+            let side = m.cross(v(0.3, 0.8, 0.1)).normalize();
+            let surface = geom::Surface::Plane {
+                frame: geom::Frame::new(Point3::origin(), at(m), at(side)),
+            };
+            let along = geom_brep::FaceSense::ALONG;
+            sector(surface, along, at(m), Point3::origin(), fan, band())
+        });
+        match sectors.into_iter().collect::<Result<Vec<_>, _>>() {
+            Ok(sectors) => rest::one_material_tangent(
+                &Link::of(Point3::origin(), sectors).expect("a link"),
+                band(),
+            ),
+            Err(why) => TouchVerdict::Unread(why),
         }
-        s.push(whole(plane(v(0.0, 0.0, 1.0)), true));
-        read(s)
     };
     let mut undecided = 0;
     for error in [0.1 * eps, 0.9 * eps, 3.0 * eps, 40.0 * eps, 4.4e-6] {
@@ -743,6 +786,16 @@ fn a_reading_the_error_could_change_is_undecided() {
         read_off(-1e3 * eps + 4e3 * eps, None),
         TouchVerdict::Rest(_)
     ));
+}
+
+#[test]
+fn a_reading_the_error_could_change_is_undecided_f64() {
+    a_reading_the_error_could_change_is_undecided::<f64>();
+}
+
+#[test]
+fn a_reading_the_error_could_change_is_undecided_interval() {
+    a_reading_the_error_could_change_is_undecided::<geom_core::Interval>();
 }
 
 /// **Two sheets that share an edge and cross never rest, however well the

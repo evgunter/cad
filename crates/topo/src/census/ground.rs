@@ -167,6 +167,8 @@ fn along_faces<T: Decide>(
         (sheets[0].normal * sin, sheets[0].normal),
         Reading::plain(band),
     );
+    #[cfg(test)]
+    eprintln!("DBG apart {apart:?} sin {sin:?} extent {extent:?}");
     match apart {
         Some(Sign::Positive | Sign::Negative) => {}
         Some(Sign::Zero) => return along_tangency(&sheets, carrier, p, (t, far), (extent, band)),
@@ -302,6 +304,8 @@ fn along_tangency<T: Decide>(
             (bulges, Reading::plain(band).charged(parts))
         },
     );
+    #[cfg(test)]
+    eprintln!("DBG crosses {crosses:?} bulge {bulge:?}");
     if crosses.ok().map(|d| d.sign) != Some(Sign::Positive) {
         return None;
     }
