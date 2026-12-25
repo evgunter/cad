@@ -384,7 +384,7 @@ fn an_arc_rims_forms_run_with_the_edge() {
                         ends: at.map(|t| t.map(|t| row.place(j, t).at)),
                         bend: row.bend(j, at),
                     }],
-                    open: false,
+                    open: None,
                 };
                 let leaves = stretch.restrict_vec(0, &row.leaves[j]);
                 let conic = carrier.conic().unwrap();
@@ -671,36 +671,78 @@ fn a_joint_at_an_edges_end_but_for_rounding_reads_the_touch() {
     }
 }
 
-/// **A wall whose map turns back within the stretch reads no class**: a
-/// sub-arc whose end weights are eighteen orders apart, asked five bands
-/// past its end as the pairings of an open cut ask it, has a denominator
-/// that is not positive there. Inside it the same wall is read. Red where
-/// the denominators are not decided ([`Regular::about`]).
-#[test]
-fn a_map_that_turns_back_reads_no_class() {
-    let mut wall = Rim::of(1.0, 1, [0.0, 0.0, 1.0]);
-    wall.ends = vec![1.0, 1e18];
-    let surface = wall.surface::<f64>(1.0);
-    let crate::Pcurve::IsoLine { line, .. } = crate::Pcurve::iso_row(0.0, (0.0, 1.0), (0.0, 1.0))
+/// `wall`'s row at a size `r` along the arc over `ends`, on the image it is
+/// stated by, certified or not.
+fn stated_row(wall: &Rim, ends: (f64, f64), r: f64) -> PosedRow<f64> {
+    let surface = wall.surface::<f64>(r);
+    let crate::Pcurve::IsoLine { line, .. } = crate::Pcurve::iso_row(0.0, (0.0, 0.0), (0.0, 1.0))
     else {
         unreachable!("a row")
     };
+    let arcs = wall.arcs();
+    let mut breaks: Vec<f64> = (0..=arcs).map(|k| k as f64 / arcs as f64).collect();
+    breaks.insert(0, 0.0);
+    breaks.push(1.0);
     let image = crate::Pcurve::IsoArc {
         line,
         g0: 0.0,
         gd: 1.0,
         t0: 0.0,
-        angle: 1.0,
-        breaks: geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+        angle: wall.angle,
+        breaks: geom_core::spline::KnotVector::clamped(breaks, 1).unwrap(),
         ends: wall.ends.clone().into(),
     };
-    let row = PosedRow::of(surface.spline_chart().unwrap(), &image, (0.0, 1.0), band())
+    PosedRow::of(surface.spline_chart().unwrap(), &image, ends, band())
         .unwrap()
-        .unwrap();
-    let one = Bern::constant(1.0);
-    for (to, read) in [(1.0 - 1e-3, true), (1.0 + 1e-3, false)] {
-        let bend = row.bend(0, [None, Some(to)]).unwrap();
-        let regular = Regular::about((&one, 1.0, 1.0), &[(&one, &one)], &bend.0, band());
-        assert_eq!(matches!(regular, Regular::Decided), read, "{to}: {bend:?}");
+        .unwrap()
+}
+
+/// **A wall whose map turns back within a stretch reads no class there**: a
+/// joint of one wall five bands past the other's leaves the cut open, so a
+/// pairing reads the wall whose joint comes first past its own span, and an
+/// end weight there many orders over the last makes the denominator of its
+/// map negative at the far side. That pairing is undecided, and every one is
+/// read where the end weights are alike. Red where the denominators are not
+/// asked ([`Regular::about`]), or not handed over.
+#[test]
+fn a_map_that_turns_back_reads_no_class() {
+    let e = band().zero();
+    let up = [0.0, 0.0, 1.0];
+    let later = Rim::of(1.0 + 10.0 * e, 2, [0.0, 0.0, -1.0]);
+    for (weight, all) in [(1.0, true), (1e4 / (e * e), false)] {
+        let mut wall = Rim::of(1.0, 2, up);
+        wall.ends = vec![1.0, weight, weight];
+        let ends = (0.0, 1.0);
+        let rows = [stated_row(&wall, ends, 1.0), stated_row(&later, ends, 1.0)];
+        let carrier = unit(1.0);
+        let edge = EdgeSpans::of(&carrier, ends).unwrap();
+        let pieces = net_pieces(&edge, &rows[0], Partner::Row(&rows[1]), ends, band()).unwrap();
+        let pairings: Vec<_> = pieces.iter().filter(|p| p.open.is_some()).collect();
+        assert!(!pairings.is_empty(), "the joints' order is open");
+        let read = pairings
+            .iter()
+            .all(|p| !matches!(p.regular, Regular::Undecided(_)));
+        assert_eq!(read, all, "end weight {weight:e}");
     }
+}
+
+/// **An arc's run is its length**: one of 1.4 times the least length past
+/// the band, turning through 3 radians, has a direction and reads its
+/// crossing. Red where its rate is over the square of the half-angle's
+/// weight, as a spline's is over its own: that reads it shorter by nearly
+/// two.
+#[test]
+fn a_short_arcs_run_is_its_length() {
+    let angle = 3.0;
+    let r = 1.4 * band().escalate() / angle;
+    let walls = [[0.0, 0.0, 1.0], [1.0, 0.0, 0.0]].map(|step| {
+        // A metre off the arc whatever its size.
+        Rim::of(angle, 1, step.map(|x| x / r))
+    });
+    let carrier = unit(r);
+    let edge = EdgeSpans::of(&carrier, (0.0, angle)).unwrap();
+    let [one, other] = walls.map(|wall| stated_row(&wall, (0.0, angle), r));
+    let got = net_pieces(&edge, &one, Partner::Row(&other), (0.0, angle), band())
+        .and_then(|cover| decide_cover(cover, unit_arms(), None, band()));
+    assert!(matches!(got, Ok(Contact::Crossing(_))), "{got:?}");
 }

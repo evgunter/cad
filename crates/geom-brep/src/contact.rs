@@ -675,11 +675,20 @@ pub(crate) struct Piece<T> {
     /// bounded off zero, where nothing is proved. A half's sine is
     /// identically zero only where its whole's is.
     asks: bool,
-    /// Whether it is one of several pairings of the pieces beside an open
-    /// cut, not all of which the edge holds, or lays one curve on another in
-    /// a run of breakpoints, where the edge may not hold it ([`stretches`]):
-    /// it stands only where it reads as the pieces on either side do.
-    open: bool,
+    /// The reading of a cut it is part of, where the edge may not hold it
+    /// ([`stretches`]): it stands only as [`settle_open`] says.
+    open: Option<Reading>,
+}
+
+/// **One reading of the walls across a cut that is no one place**
+/// ([`stretches`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Reading {
+    /// The cut, by its place among the edge's.
+    cut: usize,
+    /// Whether the walls' spans there are laid on each other, and not read
+    /// where they lie ([`Cut::laid`]).
+    laid: bool,
 }
 
 /// **Whether the directions a piece's sine is between are defined along
@@ -828,7 +837,7 @@ impl<T: Real> Piece<T> {
             rulings: Vec::new(),
             parallels: Vec::new(),
             asks: true,
-            open: false,
+            open: None,
         }
     }
 
@@ -1014,8 +1023,7 @@ enum PieceRead {
     Closing(End, EndRead),
     Touching,
     Undecided(Indeterminate),
-    /// One of several pairings of the pieces beside an open cut, which
-    /// does not read as they do ([`settle_open`]).
+    /// Of a cut no reading of which stands ([`settle_open`]).
     AtOdds,
 }
 
@@ -1847,30 +1855,50 @@ fn record<T: Decide>(
     got
 }
 
-/// **A pairing that reads otherwise than the pieces beside its cut decides
-/// nothing** ([`Piece::open`]): the edge may not hold it, so it refutes no
-/// class, and it may, so none is established over it. Nor does a pairing
-/// with no piece beside it, on an edge that is one open cut. One that reads
-/// no class is at odds with them too. **The cause named is always the open
-/// order** ([`ContactRead::RowOrder`]), and never the pairing's own: which
-/// pairing comes first is the order the walls were handed in, which the
-/// edge does not know. It is recorded once, where it is handed back, alike
-/// at every scalar whose cuts are the same.
-fn settle_open<T: Decide>(read: &mut [(Piece<T>, PieceRead)]) {
-    for k in 0..read.len() {
-        if !read[k].0.open {
-            continue;
+/// **A piece the edge may not hold stands only as the pieces beside its cut
+/// read** ([`Piece::open`]). One that reads otherwise refutes no class, since
+/// the edge may not hold it, and establishes none, since it may. So a cut's
+/// reading ([`Reading`]) stands where every piece of it reads as the pieces
+/// on either side do, and the cut where one of its readings does, whose
+/// pieces alone are kept. A cut with no piece beside it, on an edge that is
+/// one open cut, does not stand, nor does a piece that reads no class.
+///
+/// **The cause named is always the open order** ([`ContactRead::RowOrder`]),
+/// and never the piece's own: which pairing comes first is the order the
+/// walls were handed in, which the edge does not know. It is recorded once,
+/// where it is handed back, alike at every scalar whose cuts are the same.
+fn settle_open<T: Decide>(read: &mut Vec<(Piece<T>, PieceRead)>) {
+    let mut cuts: Vec<usize> = Vec::new();
+    for (piece, _) in read.iter() {
+        if let Some(Reading { cut, .. }) = piece.open
+            && !cuts.contains(&cut)
+        {
+            cuts.push(cut);
         }
-        let beside: Vec<&(Piece<T>, PieceRead)> = [
-            read[..k].iter().rev().find(|(p, _)| !p.open),
-            read[k + 1..].iter().find(|(p, _)| !p.open),
-        ]
-        .into_iter()
-        .flatten()
-        .collect();
-        let agree = !beside.is_empty() && beside.iter().all(|(_, got)| got.same(read[k].1));
-        if !agree {
-            read[k].1 = PieceRead::AtOdds;
+    }
+    for cut in cuts {
+        let of = |piece: &Piece<T>, laid| piece.open == Some(Reading { cut, laid });
+        let stands = |laid: bool| {
+            let mut pieces = (0..read.len()).filter(|&k| of(&read[k].0, laid)).peekable();
+            pieces.peek().is_some()
+                && pieces.all(|k| {
+                    let beside = [
+                        read[..k].iter().rev().find(|(p, _)| p.open.is_none()),
+                        read[k + 1..].iter().find(|(p, _)| p.open.is_none()),
+                    ];
+                    beside.iter().any(Option::is_some)
+                        && beside.iter().flatten().all(|(_, got)| got.same(read[k].1))
+                })
+        };
+        match [false, true].into_iter().find(|&laid| stands(laid)) {
+            Some(laid) => read.retain(|(piece, _)| !of(piece, !laid)),
+            None => {
+                for (piece, got) in read.iter_mut() {
+                    if of(piece, false) || of(piece, true) {
+                        *got = PieceRead::AtOdds;
+                    }
+                }
+            }
         }
     }
 }
@@ -1920,7 +1948,7 @@ pub(crate) fn decide_cover<T: Decide>(
     // The ends of the edge a piece touches, in the cover's order.
     let ends = |p: &Piece<T>| {
         // A pairing need not be the edge's, so it closes no end of it.
-        if p.open {
+        if p.open.is_some() {
             return [None, None];
         }
         let start = (p.origin == first_origin && p.num == 0).then_some(End::Start);
@@ -3385,9 +3413,9 @@ struct Cut<T> {
     upto: T,
     open: bool,
     of: Vec<Option<(usize, usize)>>,
-    /// Whether the next cut is the next place of one run within the band
-    /// ([`cuts_along`]).
-    runs_on: bool,
+    /// Whether the curves' spans from here to the next cut, which is the next
+    /// place of one run, are laid on each other ([`cuts_along`]).
+    laid: bool,
 }
 
 /// Whether two places on the edge are one number, not only one within the
@@ -3442,7 +3470,7 @@ fn gathered<T: Decide>(edge: &EdgeSpans<'_, T>, curves: &[Vec<T>], band: Band) -
             upto: t,
             open: false,
             of: vec![None; curves.len()],
-            runs_on: false,
+            laid: false,
         };
         cut.of[k] = Some((j, j));
         while let Some(last) = cuts.last() {
@@ -3490,9 +3518,7 @@ fn gathered<T: Decide>(edge: &EdgeSpans<'_, T>, curves: &[Vec<T>], band: Band) -
 /// run alone the curves' spans are laid on each other**, each whole, though
 /// one may lie past the other: a run is no longer than the band, and two
 /// walls that climb in it together would otherwise each climb beside the
-/// other's flat. A curve laid so where it does not lie leans by what it
-/// turns over the move, so that stretch stands only where it reads as the
-/// pieces on either side do ([`Piece::open`]). Where the curves have not as many breakpoints each, no one
+/// other's flat. Where the curves have not as many breakpoints each, no one
 /// of one is another's, and the cut is open ([`stretches`]).
 ///
 /// `curves` ends with the edge's own two ends. **A run that holds one of
@@ -3548,7 +3574,7 @@ fn cuts_along<T: Decide>(edge: &EdgeSpans<'_, T>, curves: &[Vec<T>], band: Band)
                 upto,
                 open: false,
                 of,
-                runs_on: place + 1 < most,
+                laid: place + 1 < most,
             });
         }
     }
@@ -3562,10 +3588,9 @@ struct Stretch<T> {
     ends: (T, T),
     /// For each curve, its part of one of its knot spans.
     parts: Vec<Part<T>>,
-    /// Whether it is one pairing of the pieces beside an open cut, or lays
-    /// one curve on another in a run, and so says nothing by itself
+    /// The reading of a cut it is part of, where it says nothing by itself
     /// ([`Piece::open`]).
-    open: bool,
+    open: Option<Reading>,
 }
 
 /// The part of one knot span of a curve that a stretch covers.
@@ -3622,8 +3647,7 @@ impl<T: Decide> Stretch<T> {
 ///
 /// **A stretch stops at a cut's first breakpoint and starts at its last,
 /// each curve at its own place there**: its breakpoint where that is the
-/// same number, else the place in its span (but inside a run,
-/// [`cuts_along`]). A wall read from its own
+/// same number, else the place in its span. A wall read from its own
 /// breakpoint in the other's stead would be moved along the edge, and one
 /// that turns, or whose edge does, would lean by what it turns over the
 /// move, which no band bounds.
@@ -3631,6 +3655,17 @@ impl<T: Decide> Stretch<T> {
 /// Across an open cut, which is no one place, every pairing of the spans its
 /// curves keep to there is read over all of it ([`pairings`]), so whichever
 /// order the breakpoints fall in is among them.
+///
+/// **Across a run whose places are each one number** the curves' spans lie on
+/// each other, and are read as they lie. **Across one whose places are not**,
+/// laying them so moves a curve by less than the band, and it would lean by
+/// what it turns over that move. So the run is read both ways, laid and by
+/// every pairing, and stands where one of the two reads as the stretches on
+/// either side do ([`settle_open`]): the pairings where the surface goes on
+/// through its knots, and the laid spans where the walls climb there
+/// together. No arc rim has a run inside the edge: its joints are evenly
+/// spaced, so where two lie within the band every one is gathered with them,
+/// up to the edge's ends.
 ///
 /// # Errors
 ///
@@ -3670,17 +3705,39 @@ fn stretches<T: Decide>(
             [0, 1].map(|end| (!one_place(at[end], own[end])).then_some(at[end])),
         )
     };
+    // The curves' spans between two places of a run, as they are laid on each
+    // other: each whole between its own breakpoints there.
+    let laid_part = |k: usize, j: usize, [from, to]: [&Cut<T>; 2]| {
+        let own = [from.of[k] == Some((j, j)), to.of[k] == Some((j + 1, j + 1))];
+        let at = [from.t, to.t];
+        part(k, j, [0, 1].map(|end| (!own[end]).then_some(at[end])))
+    };
     let cuts = cuts_along(edge, &curves, band);
+    let unread = |name| crate::dihedral_side::unread(name, band);
     // The span each curve keeps to past the cuts read so far: that of its
     // last breakpoint.
     let mut at: Vec<Option<usize>> = vec![None; curves.len()];
     let mut read = Vec::new();
+    // Whether the run being read lays a curve where it does not lie, and
+    // where it starts.
+    let mut moved: Option<usize> = None;
     for (i, cut) in cuts.iter().enumerate() {
         let on_edge = at[whole] == Some(0) || cut.of[whole].is_some();
+        let starts = cut.laid && !(i > 0 && cuts[i - 1].laid);
+        if starts {
+            let run = whole_run(&cuts[i..]);
+            moved = run.open.then_some(i);
+            if run.open && on_edge {
+                read.extend(
+                    pairings(&run, &curves, &at, &true_part, i)
+                        .ok_or_else(|| unread(ContactRead::RowPairings))?,
+                );
+            }
+        }
         if cut.open && on_edge {
             read.extend(
-                pairings(cut, &curves, &at, &true_part)
-                    .ok_or_else(|| crate::dihedral_side::unread(ContactRead::RowPairings, band))?,
+                pairings(cut, &curves, &at, &true_part, i)
+                    .ok_or_else(|| unread(ContactRead::RowPairings))?,
             );
         }
         for ((at, of), breaks) in at.iter_mut().zip(&cut.of).zip(&curves) {
@@ -3692,28 +3749,43 @@ fn stretches<T: Decide>(
         let (Some(0), Some(next)) = (at[whole], cuts.get(i + 1)) else {
             continue;
         };
-        let ends = (if cut.runs_on { cut.t } else { cut.upto }, next.t);
+        let ends = (if cut.laid { cut.t } else { cut.upto }, next.t);
         let over = |(k, at): (usize, &Option<usize>)| {
             let j = (*at)?;
-            Some(if cut.runs_on {
-                let from = (cut.of[k] != Some((j, j))).then_some(ends.0);
-                let to = (next.of[k] != Some((j + 1, j + 1))).then_some(ends.1);
-                part(k, j, [from, to])
+            Some(if cut.laid {
+                laid_part(k, j, [cut, next])
             } else {
                 true_part(k, j, [ends.0, ends.1])
             })
         };
-        // Whether a curve is laid where it does not lie ([`cuts_along`]).
-        let moved = cut.runs_on && !(one_place(cut.t, cut.upto) && one_place(next.t, next.upto));
         // Every curve holds the edge whole, so it has a span on the edge.
         let parts: Option<Vec<_>> = at.iter().enumerate().map(over).collect();
+        let run = moved.filter(|_| cut.laid);
         read.push(Stretch {
             ends,
-            parts: parts.ok_or_else(|| crate::dihedral_side::unread(ContactRead::RowSpan, band))?,
-            open: moved,
+            parts: parts.ok_or_else(|| unread(ContactRead::RowSpan))?,
+            open: run.map(|cut| Reading { cut, laid: true }),
         });
     }
     Ok(read)
+}
+
+/// The run whose first place `cuts` starts with, as one cut, open where one
+/// of its places is not one number.
+fn whole_run<T: Decide>(cuts: &[Cut<T>]) -> Cut<T> {
+    let places = 1 + cuts.iter().take_while(|cut| cut.laid).count();
+    let mut run = cuts[0].clone();
+    for cut in &cuts[..places] {
+        run.open |= !one_place(cut.t, cut.upto);
+        (run.t, run.upto) = least_and_most((run.t, run.upto), (cut.t, cut.upto));
+        for (of, here) in run.of.iter_mut().zip(&cut.of) {
+            *of = match (*of, *here) {
+                (Some((first, _)), Some((_, last))) => Some((first, last)),
+                (one, other) => one.or(other),
+            };
+        }
+    }
+    run
 }
 
 /// The most pairings read across one open cut. Two walls and the edge, with
@@ -3728,13 +3800,15 @@ const PAIRINGS: usize = 64;
 /// there**, each from the span before its first breakpoint in the cut to
 /// the one past its last, but the two that are all before or all past, which
 /// the stretches beside the cut read. A curve with no breakpoint there keeps
-/// to its span of `at`. `None` past [`PAIRINGS`], or where a curve has no
+/// to its span of `at`. `index` is the cut's place among the edge's. `None`
+/// past [`PAIRINGS`], or where a curve has no
 /// span there.
 fn pairings<T: Decide>(
     cut: &Cut<T>,
     curves: &[Vec<T>],
     at: &[Option<usize>],
     part: &dyn Fn(usize, usize, [T; 2]) -> Part<T>,
+    index: usize,
 ) -> Option<Vec<Stretch<T>>> {
     let ranges: Vec<(usize, usize)> = (0..curves.len())
         .map(|k| match cut.of[k] {
@@ -3763,7 +3837,10 @@ fn pairings<T: Decide>(
         Stretch {
             ends: (cut.t, cut.upto),
             parts: ranges.iter().enumerate().map(over).collect(),
-            open: true,
+            open: Some(Reading {
+                cut: index,
+                laid: false,
+            }),
         }
     });
     Some(read.collect())
@@ -4520,8 +4597,11 @@ mod tests {
         };
         let read = |odd: f64, swapped: bool| {
             let one = || vec![Bern::constant(1.0)];
-            let piece = |origin: u32, form: Vec<f64>, open| Piece {
-                open,
+            let piece = |origin: u32, form: Vec<f64>, open: bool| Piece {
+                open: open.then_some(Reading {
+                    cut: 0,
+                    laid: false,
+                }),
                 ..Piece::first(
                     origin,
                     ParamMap::Affine(1.0, f64::from(origin)),
@@ -4585,8 +4665,11 @@ mod tests {
         for (lean, name) in [(1.0, ContactRead::Crossing), (within, ContactRead::Touch)] {
             let pairing = if lean == 1.0 { 0.5 * lean } else { 2.0 * lean };
             let read = |pairings: &[f64]| {
-                let piece = |k: usize, form: f64, open| Piece {
-                    open,
+                let piece = |k: usize, form: f64, open: bool| Piece {
+                    open: open.then_some(Reading {
+                        cut: 0,
+                        laid: false,
+                    }),
                     ..Piece::first(
                         u32::try_from(k).unwrap(),
                         ParamMap::Affine(1.0, 0.0),
@@ -7703,17 +7786,15 @@ mod tests {
         }
     }
 
-    /// **In a run of knots within the band a wall laid on the other's gives
-    /// no class of its own**: one surface that climbs 45° over a millimetre,
-    /// or over sixty bands, cut into two walls that each have two knots close
-    /// together which its shape does not turn at, the one's pair beside the
-    /// other's by up to half a band. The walls touch, and are read so where
-    /// the pairs are at one place; beside each other they are read as
-    /// touching or not at all, and one that leans crosses or is not read.
-    /// Red where the stretch inside the run is believed by itself: it leans by
-    /// what the surface climbs over the offset, which reads as a turn.
+    /// **Knots a surface does not turn at change no class where they lie
+    /// together**: one surface that climbs 45° over a millimetre, or over
+    /// sixty bands, cut into two walls that each have two such knots close
+    /// together, the one's pair at the other's or beside it by up to half a
+    /// band. The walls touch, and leaning they cross. Red where such a run is
+    /// read with the walls' spans laid on each other alone: they lean by what
+    /// the surface climbs over the offset, which reads as a turn.
     #[test]
-    fn a_wall_laid_on_anothers_run_gives_no_class_of_its_own() {
+    fn a_run_of_knots_beside_the_other_walls_changes_no_class() {
         let e = band().zero();
         for over in [1e6 * e, 60.0 * e] {
             let wall = |knots: [f64; 2], y: f64, lean: f64| {
@@ -7726,30 +7807,25 @@ mod tests {
                 wall
             };
             for (offset, short) in [(0.0, 0.1), (0.5, 0.1), (-0.5, 0.1), (0.3, 0.3)] {
-                for (lean, class, read) in [
-                    (0.0, false, offset == 0.0),
-                    (0.002, true, offset == 0.0),
-                    (0.05, true, true),
-                ] {
+                for (lean, crosses) in [(0.0, false), (0.002, true), (0.05, true)] {
                     let pair = [
                         wall([0.0, short * e], 1.0, 0.0),
                         wall([offset * e, (offset + short) * e], -1.0, lean),
                     ];
                     let what = format!("{over:e} long, {offset} bands beside, leaning {lean}");
                     let edge = line([0.0; 3], [1.0, 0.0, 0.0]);
-                    let got = match read_strips::<f64>(&pair, &edge, (-0.5, 0.5)) {
-                        Ok(Contact::Touching) => Some(false),
-                        Ok(Contact::Crossing(k)) if k.sign == NonzeroSign::Positive => Some(true),
-                        Err(_) => None,
-                        Ok(other) => panic!("{what}: {other:?}"),
+                    let got = read_strips::<f64>(&pair, &edge, (-0.5, 0.5));
+                    let right = match &got {
+                        Ok(Contact::Touching) => !crosses,
+                        Ok(Contact::Crossing(k)) => crosses && k.sign == NonzeroSign::Positive,
+                        _ => false,
                     };
-                    assert_ne!(got, Some(!class), "{what}");
-                    assert!(got.is_some() || !read, "{what}: no class");
+                    assert!(right, "{what}: {got:?}");
                     // Over a box joints at one place are not known to be, and
                     // the class is the same.
                     if offset == 0.0 && lean == 0.0 && over < 1e6 * e {
                         for (scalar, boxed) in at_every_scalar(&pair) {
-                            assert_eq!(boxed, got, "{what}, at {scalar}");
+                            assert_eq!(boxed, Some(false), "{what}, at {scalar}");
                         }
                     }
                 }
