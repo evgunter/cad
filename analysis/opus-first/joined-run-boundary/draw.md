@@ -9,3 +9,5 @@
 - Fix pass: briefed 23:52Z.
   - Fix pass: 00:11Z (the first message was lost to an idle session) to 01:33Z, head `a3f356fcb40e56fb3f5c6e6bd952e2443802c6ca`.
 - Second review: arm OO, a fresh Opus, dispatched 2026-12-25T01:33Z on `a3f356fcb40e56fb3f5c6e6bd952e2443802c6ca`.
+  - Second review: 01:34Z to 02:36Z, NOT-MERGEABLE-AS-IS, 1 MAJOR / 4 MINOR / 3 NOTE. Output 88,361; cache read 26,311,485; cache write 381,040; input 152.
+  - Second fix pass dispatched 02:37Z; the same reviewer confirms the MAJOR's fix on its head.
