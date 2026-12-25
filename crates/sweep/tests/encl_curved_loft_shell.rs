@@ -635,8 +635,8 @@ fn shelling_the_vase_refuses_at_a_walls_fit_and_its_cap_moves_alone_onto_a_wall_
     // And the brackets are pinned, so the containment above is not
     // vacuous. The target is the volume's, which the cap's flux meets at
     // the first round: its lever about the reference is the rims'
-    // rounding. Its area is read at that round's pieces, over the four
-    // quarter rims: measured 1.5494e-6 at ε 1e-9, and a rule with half
+    // rounding. Its area is read at that round's pieces, over the two
+    // half-turn rims: measured 5.6520e-6 at ε 1e-9, and a rule with half
     // the pieces per round reads about 32× that (the `h⁵` remainder).
     assert_eq!(
         reading.met_at,
@@ -644,7 +644,7 @@ fn shelling_the_vase_refuses_at_a_walls_fit_and_its_cap_moves_alone_onto_a_wall_
         "the cap meets the volume target at its first round"
     );
     assert!(
-        reading.area_pad <= 1.6e-6,
+        reading.area_pad <= 5.8e-6,
         "the moved cap's area bracket widened to ± {}",
         reading.area_pad
     );

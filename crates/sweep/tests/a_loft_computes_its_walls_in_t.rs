@@ -191,14 +191,14 @@ fn loft_of<T: geom_core::Decide + topo::AtRestPolicy>(bulges: &[T], degree: usiz
     loft_body::<T>(&sections, &places, degree, Tol::witness()).expect("the arc-sided prisms loft")
 }
 
-/// At `Sym`, with the first section's bulge a parameter, the build lays the
-/// arc on `pieces` walls, as at `f64`, and each wall's weights and poles
+/// At `Sym`, with the sections' bulges a parameter less `less`, the build lays
+/// the arc on `pieces` walls, as at `f64`, and each wall's weights and poles
 /// re-value with the bulge to the `f64` build's at the other bulge. (One
 /// wall over unlike arcs is held at the skin,
 /// `skin::one_weight_tests::a_wall_over_unlike_arcs_is_a_function_of_the_angle`:
 /// the build's certificates over it are minutes at `Sym`.)
-fn re_values_with_the_first_bulge(rest: &[f64], degree: usize, pieces: usize) {
-    let (b0, b1) = (0.6, 0.62);
+fn re_values_with_the_bulge(less: &[f64], degree: usize, pieces: usize) {
+    let (b0, b1) = (0.9, 0.92);
     let symbol = ParamSymbol::new(0xb21);
     let budget = SymBudget {
         max_terms: 4096,
@@ -218,8 +218,10 @@ fn re_values_with_the_first_bulge(rest: &[f64], degree: usize, pieces: usize) {
     assert_eq!(built.side_faces[0][1].len(), pieces, "walls over the arc");
     let at_b1 = |s: ParamSymbol| (s == symbol).then_some(b1);
     let (revalued, _) = with_session(budget, || {
-        let mut at_s: Vec<S> = bulges(b0).into_iter().map(S::from_f64).collect();
-        at_s[0] = S::param(symbol, b0);
+        let at_s: Vec<S> = less
+            .iter()
+            .map(|&k| S::param(symbol, b0) - S::from_f64(k))
+            .collect();
         let lofted = loft_of::<S>(&at_s, degree);
         assert_eq!(lofted.side_faces[0][1].len(), pieces);
         (0..pieces)
@@ -264,11 +266,12 @@ fn re_values_with_the_first_bulge(rest: &[f64], degree: usize, pieces: usize) {
 /// of two sub-arcs and one of one, are more than one wall takes, so the arc
 /// is cut in half: the first three at their own joint (the part `k/m` of
 /// the sweep, the skin's) and the last inside its one sub-arc (`k + ½` and
-/// the angle from the middle). Red if the cut is not a function of the
-/// bulge.
+/// the angle from the middle). The bulges step evenly, where the wall that
+/// interpolates weighted points creases least at the cut, and builds. Red if
+/// the cut is not a function of the bulge.
 #[test]
 fn a_loft_joint_and_a_cut_inside_a_sub_arc_are_functions_of_the_bulge() {
-    re_values_with_the_first_bulge(&[0.55, 0.5, 0.4], 2, 2);
+    re_values_with_the_bulge(&[0.0, 0.2, 0.4, 0.6], 2, 2);
 }
 
 /// How many times each theorem was read, by its node.

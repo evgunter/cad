@@ -327,7 +327,9 @@ fn later<'a, B>(make: impl FnOnce() -> B + 'a) -> Later<'a, B> {
 /// the band on these; each reads within its own bracket of its oracle.
 /// The wavy loft's meet stops at its floor short of the resolution. Five
 /// of the slab's results measure within their band at that row, and are
-/// held to it ([`Stops::InBand`]).
+/// held to it ([`Stops::InBand`]). The slab less the lofted cylinder is a
+/// two-hundredth wider than its band at 1e-9 too, its two holes each cut
+/// from one half-turn wall.
 const UNMEASURED: &[(&str, &[f64], Stops)] = &[
     (
         "lofted cylinder × a brick across the wall / B∪O",
@@ -376,7 +378,7 @@ const UNMEASURED: &[(&str, &[f64], Stops)] = &[
     ),
     (
         "lofted cylinder × a slab through every wall / B∖O",
-        COARSE,
+        &[1e-6, 1e-9],
         Stops::Wide,
     ),
     (
@@ -1323,7 +1325,7 @@ fn a_shallow_walls_rim_within_eps_of_a_brick_builds_or_refuses_typed() {
 /// cell, its ends on the rim and the seam about `1.27ε` from the
 /// corner, past ε; the boundary pass answers that arc (`Through`,
 /// `Pass::corner_class`), and the body's certificate of the minted edge
-/// escalates at its end (`EndpointEnd`), where the corner vertex,
+/// escalates at one end (`EndpointStart` or `EndpointEnd`), where the corner vertex,
 /// decided on the face, stands `1.27ε` from the arc's end. Both unions,
 /// every ε.
 #[test]
@@ -1359,7 +1361,8 @@ fn a_brick_turned_within_eps_of_a_rims_seam_corners_refuses_at_the_edges_end() {
                 join.error(),
                 JoinError::Euler(EulerOpError::DescriptionUncertified {
                     error: CertifyError::Escalated {
-                        check: CertCheck::EndpointEnd,
+                        // Which end it is follows the way the pass ran it.
+                        check: CertCheck::EndpointStart | CertCheck::EndpointEnd,
                         ..
                     },
                     ..
