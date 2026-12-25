@@ -15,4 +15,4 @@ The same example on `a-split-of-each-member.drive`.
 | File | What it shows |
 |---|---|
 | `03-one-half-of-one-member-picked.png` | A row of four boxes split by one plane, member by member. The lower half of the last is picked: it is lit alone, and the panel reads its face. The product is the two halves of each in the row's place. |
-| `04-two-halves-seated.png` | A half of one member and a half of another at the boolean's list seats, each said by its side. The product shows the row, so each is read as that half of every member. |
+| `04-two-halves-seated.png` | A half of one member and a half of another at the boolean's list seats. Each reads that half of every member, and a row below it narrows it to one. |

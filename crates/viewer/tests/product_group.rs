@@ -871,8 +871,8 @@ fn halves_of_a_family_with_one_taken_join_as_what_is_drawn() {
         .filter(|shown| shown.node == split)
         .map(|shown| shown.covers)
         .collect();
-    let want = [0, 2].map(|member| Covers::Only([half_body(member, 0)].into()));
-    assert_eq!(halves, want);
+    let left = [half_body(0, 0), half_body(2, 0)];
+    assert_eq!(halves, [Covers::Only(left.into())]);
 }
 
 /// **One bolt of a pattern united with the plate leaves the others mated
