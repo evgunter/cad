@@ -5700,6 +5700,7 @@ mod tests {
         use pncad::geom_core::Point2;
         use pncad::profile::{ArcData, ArcSweep, Step, Target};
         let mut steps = crate::test_support::two_legs(0.0, 0.0);
+        steps.push(Step::Tangent);
         steps.push(Step::FilletArc {
             radius: 1.0,
             spec: ArcData::Center {

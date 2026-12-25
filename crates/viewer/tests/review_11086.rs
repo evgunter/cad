@@ -1339,3 +1339,144 @@ fn p17_two_copies_of_one_body() {
         eprintln!("   click: landed {ok} {:?}", tool.pending().map(ToString::to_string));
     }
 }
+
+/// Small fixed-seed generator.
+struct Lcg(u64);
+impl Lcg {
+    fn below(&mut self, n: usize) -> usize {
+        self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        ((self.0 >> 33) as usize) % n
+    }
+}
+
+/// Random changes over a side of any spelling: what the row says, the
+/// document read again, the drawing and where the copy stands agree.
+#[test]
+fn p18_the_row_the_document_and_the_picture_agree() {
+    const DIRS: [[f64; 3]; 6] = [UP, DOWN, FRONT, [0.0, 1.0, 0.0], X, [-1.0, 0.0, 0.0]];
+    let seed: u64 = std::env::var("REVIEW_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or(1);
+    let (mut landed, mut held, mut bad) = (0, 0, 0);
+    let mut held_by = std::collections::BTreeMap::<String, usize>::new();
+    for run in 0..18_u64 {
+        let mut rng = Lcg(seed * 1000 + run);
+        let mut scene = Scene::blocks();
+        let named = rng.below(4) == 0;
+        let spell = |s: &Scene, rng: &mut Lcg, b: usize, dir, z| {
+            let mut said = String::new();
+            let mut side = if rng.below(2) == 0 { flag(s, b, dir, z) } else {
+                let mut first = plane(s, b, dir);
+                if rng.below(3) == 0 { first = flipped(first); said.push_str("in-first "); }
+                let mut second = plane(s, b, FRONT);
+                if rng.below(4) == 0 { second = flipped(second); said.push_str("in-second "); }
+                said.push_str("cut ");
+                cut(first, second)
+            };
+            if rng.below(2) == 0 { side = flipped(side); said.push_str("outside "); }
+            (side, said)
+        };
+        let (on, a) = spell(&scene, &mut rng, RIGHT, DOWN, 0.0);
+        let (mut to, b) = spell(&scene, &mut rng, LEFT, UP, TOP);
+        let slide = rng.below(3) == 0;
+        if slide {
+            to = pose(PoseDef::Slide { pose: to, along: RoleRead::through(plane(&scene, LEFT, UP).read, pncad::document::pose::PoseRole::Normal), by: len(0.002) });
+        }
+        let said = format!("run {run} on[{a}] to[{b}] slid {slide} named {named}");
+        scene.write(Mate { on, to, sensed: None });
+        if named {
+            let raw = scene.bundle();
+            let side = &raw.iter().find_map(Constraint::mate).unwrap().to.read;
+            if let Operand::Var(var) = side.clone() {
+                let out = scene.session.perform(SessionOp::RenameVar { var, name: Some(pncad::document::VarName::new("seat").unwrap()) });
+                assert!(out.refusal.is_none());
+                scene.session.pump();
+            }
+        }
+        // The resting face of each side.
+        let mut rest = [UP, DOWN];
+        let mut trail = Vec::new();
+        for _ in 0..8 {
+            let mut tool = scene.editor();
+            let before = (scene.stands(), rest, tool.rows()[0].flip());
+            let op = rng.below(6);
+            let body = rng.below(2);
+            let mut keeps = false;
+            match op {
+                // The same face and an edge or a face beside it again.
+                0 | 1 => {
+                    let dir = if op == 0 { rest[body] } else { DIRS[rng.below(6)] };
+                    let beside = loop { let d = DIRS[rng.below(6)]; if (0..3).all(|k| d[k] * dir[k] == 0.0) { break d; } };
+                    tool.focus(0);
+                    let face = scene.face(body, dir);
+                    if tool.rows()[0].side(if body == RIGHT { pncad::document::MateSide::On } else { pncad::document::MateSide::To }).pick(viewer::placement::MateSeat::Plane).is_none() || true {
+                        let (_, ev) = scene.session.landed_pair().unwrap();
+                        let at = viewer::marks::named_at(ev, face.on()).unwrap();
+                        let second = if rng.below(2) == 0 { scene.face(body, beside) } else {
+                            faces_edges_of(&scene, scene.copies[body], 0).into_iter().filter(|p| matches!(p, MatePick::Edge(_))).find(|p| matches!(pncad::select::entity_pose_beside(ev, [(at, face.name()), (at, p.name())], VarKind::Flag, scene.session.tol()), Ok(Ok(Some(_))))).unwrap()
+                        };
+                        trail.push(format!("{} rests {dir:?} beside {:?}", ["to", "on"][body], second.entity()));
+                        scene.give(&mut tool, vec![face, second]);
+                    }
+                    rest[body] = dir;
+                }
+                2 | 3 => { let f = tool.rows()[0].flip(); tool.set_sense(0, !f); trail.push("sense".into()); }
+                4 => {
+                    let by = [None, Some(len(0.003)), Some(len(-0.001))][rng.below(3)].clone();
+                    trail.push(format!("offset {by:?}").chars().take(40).collect());
+                    if tool.rows()[0].offset_role().is_none() { trail.push("(not offered)".into()); }
+                    tool.set_offset(0, by);
+                }
+                _ => {
+                    // The seats as they are, the face alone picked again and
+                    // undone.
+                    tool.focus(0);
+                    let f = scene.face(body, rest[body]);
+                    scene.give(&mut tool, vec![f]);
+                    let _ = scene.offered(&mut tool);
+                    let mut other = scene.editor();
+                    let flip = other.rows()[0].flip();
+                    other.set_sense(0, !flip);
+                    if scene.offered(&mut other) {
+                        assert!(scene.session.perform(SessionOp::Undo).refusal.is_none());
+                        scene.session.pump();
+                    }
+                    trail.push("sense, undone".into());
+                    keeps = true;
+                    tool = scene.editor();
+                }
+            }
+            let (flip, offset) = (tool.rows()[0].flip(), tool.rows()[0].offset().cloned());
+            if !keeps {
+                if !scene.offered(&mut tool) {
+                    if let Some(p) = tool.pending() {
+                        held += 1;
+                        *held_by.entry(p.to_string().chars().take(150).collect()).or_default() += 1;
+                        rest = before.1;
+                        continue;
+                    }
+                }
+                landed += 1;
+            }
+            // Read again.
+            let again = scene.editor();
+            let now = (again.rows()[0].flip(), again.rows()[0].offset().cloned());
+            let (_, ev) = scene.session.landed_pair().unwrap();
+            let n = |b: usize, dir| {
+                let v = viewer::marks::named_at(ev, viewer::nodes::DrawnBody::new(scene.copies[b], 0)).unwrap();
+                match pncad::select::entity_pose(ev, v, &scene.face_named(b, dir), VarKind::Plane, scene.session.tol()) { Ok(Ok(Some(PoseValue::Plane { normal, offset }))) => (normal.get(), offset), other => panic!("{other:?}") }
+            };
+            let ((nt, ct), (no, co)) = (n(LEFT, rest[LEFT]), n(RIGHT, rest[RIGHT]));
+            let dot = nt.dot(no);
+            let sense = if flip { -1.0 } else { 1.0 };
+            let gap = co * dot - ct;
+            let want = match &offset { None => 0.0, Some(f) if *f == len(0.003) => 0.003, Some(f) if *f == len(0.002) => 0.002, Some(_) => -0.001 };
+            let lit = again.pairs(0).len();
+            let ok = now == (flip, offset.clone()) && (dot - sense).abs() < 1e-9 && (gap - want).abs() < 1e-9 && lit >= 2;
+            if !ok {
+                bad += 1;
+                if bad <= 6 { eprintln!("p18 {said}\n   after {trail:?}\n   row {flip} {:?}, read again {} {:?}; normals {dot:.3}, gap {gap:.4}, lit {lit}", want, now.0, now.1.is_some()); }
+                break;
+            }
+        }
+    }
+    eprintln!("p18 seed {seed}: {landed} landings agree less {bad}, {held} held: {held_by:#?}");
+}

@@ -2828,11 +2828,8 @@ impl Drafts {
             }
         }
         let drawn = |key| {
-            rows.iter().any(|row| {
-                row.key() == key
-                    && !row.struck()
-                    && crate::placement::offset_role(row.kind()).is_some()
-            })
+            rows.iter()
+                .any(|row| row.key() == key && !row.struck() && row.offset_role().is_some())
         };
         let gone = self.placement_fields.retain(|field| match field {
             PlacementField::Value(_) => true,
@@ -4998,8 +4995,8 @@ mod tests {
             notation,
         )
         .expect("finite");
-        let continued = Step::ContinueTo(Target::Point(Point2::new(0.0, 0.02)));
-        edit.set_step(&doc, (0, 2), continued);
+        let rounded = Step::ArcOnto(Target::Point(Point2::new(0.0, 0.02)));
+        edit.set_step(&doc, (0, 2), rounded);
         assert_eq!(
             edit.ids(),
             vec![vec![Some(a), None, None, None, Some(e)]],

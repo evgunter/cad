@@ -272,3 +272,70 @@ fn an_uncertified_pole_stays_uncertified_through_the_knot_algebra() {
         }
     }
 }
+
+/// A quadratic on `[0, 1]` with its knot at one half double, so of full
+/// multiplicity, on poles and weights that `at` is given an index of.
+fn parted_quadratic<T: geom_core::spline::SpanLocate>(
+    at: impl Fn(usize) -> (Point3<T>, T),
+) -> NurbsCurve3<T> {
+    let knots = [(0.0, 3), (0.5, 2), (1.0, 3)].map(|(k, times)| (T::from_f64(k), m(times)));
+    let (control, weights) = (0..5).map(at).unzip();
+    NurbsCurve3::new(Knots::new(knots.to_vec(), 2).unwrap(), control, weights).unwrap()
+}
+
+/// **A split at a knot of full multiplicity copies the poles**, on a net
+/// whose weights are not one: the knot parts the net already. Red where
+/// the pole at the knot is written as `(w·P)/w`, a wider box than `P`.
+#[test]
+fn a_split_at_a_full_knot_copies_a_rational_nets_poles() {
+    let i = Interval::from_f64;
+    let c = parted_quadratic(|k| {
+        let k = k as f64;
+        (
+            Point3::new(i(k / 7.0), i(0.1 + k * k / 3.0), i(-k / 11.0)),
+            i(1.0 + k / 3.0),
+        )
+    });
+    let bits = |c: &NurbsCurve3<Interval>, on: core::ops::Range<usize>| -> Vec<u64> {
+        let poles = c.control()[on.clone()].iter().flat_map(|p| [p.x, p.y, p.z]);
+        poles
+            .chain(c.weights()[on].iter().copied())
+            .flat_map(|v| [v.lo().to_bits(), v.hi().to_bits()])
+            .collect()
+    };
+    let (below, above) = c.split_at(0.5).unwrap();
+    assert_eq!(bits(&below, 0..3), bits(&c, 0..3));
+    assert_eq!(bits(&above, 0..3), bits(&c, 2..5));
+}
+
+/// **A split whose homogeneous pole overflows refuses, typed**: at weights
+/// of `1e300`, all equal, `w·P` is past the largest `f64` though `P` is
+/// not. The curve's door does not read a pole's bounds, so without the
+/// refusal a pole of `[−∞, +∞]` is stored.
+#[test]
+fn a_split_whose_weighted_pole_overflows_refuses_typed() {
+    let i = Interval::from_f64;
+    let c = parted_quadratic(|k| (Point3::new(i(1e10 * k as f64), i(0.0), i(0.0)), i(1e300)));
+    match c.split_at(0.25) {
+        Err(KnotAlgebraError::UnboundedAtEnclosure { .. }) => {}
+        other => panic!("an overflowing split: {:?}", other.map(|_| ())),
+    }
+}
+
+/// **A split whose blended weight rounds to zero refuses as a collapse**,
+/// as the knot plans' weights do. The parameter and the knot above it are
+/// one distance from the first knot to rounding, so the ratio is one, and
+/// the step from a weight of one to a weight under its rounding is zero.
+/// Red where the weight is left to the curve's door.
+#[test]
+fn a_split_whose_weight_rounds_to_zero_refuses_as_a_collapse() {
+    let inside = 2.0_f64.powi(-60);
+    let knots = Knots::new(vec![(-1.0, m(2)), (inside, m(1)), (1.0, m(2))], 1).unwrap();
+    let control = [0.0, 1.0, 2.0].map(|x| Point3::new(x, 0.0, 0.0)).to_vec();
+    let c = NurbsCurve3::new(knots, control, vec![1.0, 1e-300, 1.0]).unwrap();
+    let refused = c.split_at(inside / 2.0).map(|_| ());
+    assert!(
+        matches!(refused, Err(KnotAlgebraError::WeightCollapse { index: 1 })),
+        "{refused:?}"
+    );
+}

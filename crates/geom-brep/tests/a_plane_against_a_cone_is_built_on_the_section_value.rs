@@ -31,7 +31,7 @@ fn cone(at: Placed) -> Surface<f64> {
     let axis = at.vec(Vec3::unit_z());
     Surface::Cone {
         frame: geom::Frame::new(at.point(Point3::origin()), axis, axis.orthonormal_basis().0),
-        half_angle: geom::HalfAngle::fixture(ALPHA),
+        slope: geom::ConeSlope::fixture_half_angle(ALPHA),
     }
 }
 
