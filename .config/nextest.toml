@@ -3531,7 +3531,7 @@ failure-output = "immediate-final"
 # Corners that the offset places at a touch, each part shelled, meshed and held to
 # its closed form (this box, dev, four at a time):
 #   19 s     sweep::all shell_drafted_cup::a_drafted_cup_with_rounded_corners_shells_at_every_size
-#   19 s     sweep::all shell_drafted_cup::a_drafted_cup_with_a_rounded_floor_shells_at_every_size
+#   25 s     sweep::all shell_drafted_cup::a_drafted_cup_with_a_rounded_floor_shells_at_every_size
 #    5.9 s   sweep::all shell_part_rounded_prism::a_kite_with_some_bottom_edges_rounded_shells
 #    5.6 s   sweep::all shell_part_rounded_prism::a_hexagon_with_some_bottom_edges_rounded_shells
 #    4.7 s   sweep::all shell_part_rounded_prism::a_triangle_with_some_bottom_edges_rounded_shells

@@ -3327,24 +3327,25 @@ mod graze_reach {
         }
     }
 
-    /// **A miss within the band is a touch too.** The circle's top stands
-    /// half the band's zero short of the plane, so there is no root for the
-    /// Newton to reach: it ends wherever its last step threw it. Red where
-    /// its end is read alone, as no root.
+    /// **A miss within the band is a touch too, from every seed.** The
+    /// circle's top stands half the band's zero short of the plane, so the
+    /// Newton has no root to reach and ends wherever its last step threw
+    /// it. Red where its end is read alone: by the radius and the seed that
+    /// is a root, no root, or a sine in the band.
     #[test]
     fn a_miss_within_the_band_is_a_touch() {
         let band = Band::new(1e-9, 1e-8).unwrap();
-        for r in [0.004, 0.04, 4.0] {
+        for r in [0.004, 0.04, 0.4, 4.0, 40.0] {
             let below = Point3::new(0.0, 0.0, -0.5e-9 - r);
             let frame = geom::Frame::new(below, -Vec3::unit_y(), Vec3::unit_x());
             let carrier = Curve3::Circle(geom::Circle::new(frame, geom_core::Size::fixture(r)));
             let top = core::f64::consts::FRAC_PI_2;
-            for side in [-1.0, 1.0] {
-                let (seed, span) = (top + 0.3 * side, (top - 0.5, top + 0.5));
+            for off in [-0.3, 0.1, 0.2, 0.3, 0.4] {
+                let (seed, span) = (top + off, (top - 0.5, top + 0.5));
                 let got = analytic_root(&plane(), &carrier, seed, (&carrier, span), band);
                 assert!(
                     matches!(got, Ok(Err(CornerVerdict::Graze { .. }))),
-                    "r {r}, side {side}: {got:?}"
+                    "r {r}, seed {off} off the top: {got:?}"
                 );
             }
         }
