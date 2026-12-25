@@ -1,8 +1,12 @@
-//! The **octant_turned_about_its_corner** scene: an octant of a ball
-//! and its copy beside it. Beside the registry, read by
-//! `coincidence_door.rs` alone.
+//! The **quarter_beside_its_turn** scenes: a profile revolved a quarter
+//! about the upright line through its corner, united with its copy turned
+//! a quarter about that corner. Beside the registry, read by
+//! `coincidence_door.rs` alone. Two profiles stand in it: a quarter disc,
+//! which sweeps an octant of a ball ([`swept_at`]), and half a knob's
+//! outline, which sweeps a quarter of the knob
+//! ([`knob_beside_its_turn`]).
 //!
-//! A quarter disc stands with its corner at the origin. Its arc leaves
+//! **The octant.** A quarter disc stands with its corner at the origin. Its arc leaves
 //! `(reach, 0)` straight up and sweeps a quarter turn at the radius
 //! `ball`, so the arc's centre is `(reach - ball, 0)`. The disc is
 //! revolved a quarter about the upright line through the corner, and a
@@ -21,7 +25,7 @@ use super::{CorpusDoc, PlacePart, Recorder, placed_in};
 /// The disc's reach along its level side, meters.
 pub const REACH: f64 = 0.5;
 
-/// The scene, its octant and the turned copy, the arc's radius at the
+/// The octant's scene, its octant and the turned copy, the arc's radius at the
 /// variable `ball`: `"reach"`, the reach's own, or another of value `at`.
 pub fn swept_at(ball: &'static str, at: f64) -> (CorpusDoc, [RecipeNodeId; 2]) {
     let steps = vec![
@@ -35,7 +39,15 @@ pub fn swept_at(ball: &'static str, at: f64) -> (CorpusDoc, [RecipeNodeId; 2]) {
         }),
         ProgramStep::LineTo(ProgramTarget::Start),
     ];
-    beside_its_turn(&[("reach", REACH), (ball, at)], steps, TargetAxis::Z)
+    beside_its_turn(
+        [
+            "octant_beside_its_turn",
+            "an octant of a ball and its copy turned a quarter about the corner, unioned",
+        ],
+        &[("reach", REACH), (ball, at)],
+        [steps, Vec::new()],
+        TargetAxis::Z,
+    )
 }
 
 /// **A quarter of a turned knob and its copy turned a quarter about the
@@ -43,8 +55,7 @@ pub fn swept_at(ball: &'static str, at: f64) -> (CorpusDoc, [RecipeNodeId; 2]) {
 /// rim's top to the neck, a cone's; the copy stands on the knob's axis, so
 /// each wall and its copy are one surface whatever the variables are.
 pub fn knob_beside_its_turn() -> CorpusDoc {
-    let vars = KNOB;
-    beside_its_turn(&vars, knob_steps(&[]), TargetAxis::Y).0
+    knob_beside_another(&[])
 }
 
 const KNOB: [(&str, f64); 4] = [
@@ -84,12 +95,26 @@ fn knob_steps(own: &[&'static str]) -> Vec<ProgramStep<Formula>> {
     ]
 }
 
-/// The knob beside a second one of the same numbers, whose variables in
-/// `own` are its own.
+/// [`knob_beside_its_turn`] where `own` is empty; else the turned knob is
+/// a second one of the same numbers, whose variables in `own` are its own.
 pub fn knob_beside_another(own: &[&'static str]) -> CorpusDoc {
     let twins: Vec<_> = KNOB.iter().map(|&(n, v)| (owned(n, own), v)).collect();
     let vars: Vec<_> = KNOB.iter().copied().chain(twins).collect();
-    beside(&vars, knob_steps(&[]), Some(knob_steps(own)), TargetAxis::Y).0
+    let second = if own.is_empty() {
+        Vec::new()
+    } else {
+        knob_steps(own)
+    };
+    beside_its_turn(
+        [
+            "knob_beside_its_turn",
+            "a quarter of a knob and one turned a quarter about its axis, unioned",
+        ],
+        &vars,
+        [knob_steps(&[]), second],
+        TargetAxis::Y,
+    )
+    .0
 }
 
 fn read(name: &'static str) -> Formula {
@@ -104,22 +129,14 @@ fn quarter() -> Formula {
     Formula::turn_over(4).expect("a quarter turn")
 }
 
-/// The profile `steps` draws, revolved a quarter about the upright line
-/// through the corner, united with its copy turned a quarter about `turn`
-/// through the corner.
+/// The scene `[name, about]`: the profile `steps` draws, revolved a
+/// quarter about the upright line through the corner, united with its copy
+/// turned a quarter about `turn` through the corner, or with `second`'s
+/// revolve so turned where it draws one.
 fn beside_its_turn(
+    [name, about]: [&'static str; 2],
     vars: &[(&'static str, f64)],
-    steps: Vec<ProgramStep<Formula>>,
-    turn: TargetAxis,
-) -> (CorpusDoc, [RecipeNodeId; 2]) {
-    beside(vars, steps, None, turn)
-}
-
-/// [`beside_its_turn`], the turned body the revolve of `second` where given.
-fn beside(
-    vars: &[(&'static str, f64)],
-    steps: Vec<ProgramStep<Formula>>,
-    second: Option<Vec<ProgramStep<Formula>>>,
+    [steps, second]: [Vec<ProgramStep<Formula>>; 2],
     turn: TargetAxis,
 ) -> (CorpusDoc, [RecipeNodeId; 2]) {
     let mut r = Recorder::new();
@@ -148,9 +165,13 @@ fn beside(
             angle: quarter(),
         })
     };
-    let octant = swept(steps);
-    let twin = second.map_or(octant, &mut swept);
-    let body = || Operand::output(octant, 0);
+    let quarter_body = swept(steps);
+    let twin = if second.is_empty() {
+        quarter_body
+    } else {
+        swept(second)
+    };
+    let body = || Operand::output(quarter_body, 0);
     let turned = placed_in(
         &mut r,
         &body(),
@@ -176,19 +197,19 @@ fn beside(
     });
     r.place_part(whole);
     let cd = CorpusDoc {
-        name: "octant_turned_about_its_corner",
-        about: "an octant of a ball and its copy turned a quarter about the corner, unioned",
+        name,
+        about,
         edits: Some(r.edits),
         doc: r.doc,
         result: Some(whole),
         pin: None, // revolved: π-valued
         bump: DocEdit::SetParam {
-            node: octant,
+            node: quarter_body,
             slot: SlotId::RevolveAngle,
             value: quarter().into(),
             fresh: Vec::new(),
         },
-        bump_root: octant,
+        bump_root: quarter_body,
     };
-    (cd, [octant, turned])
+    (cd, [quarter_body, turned])
 }

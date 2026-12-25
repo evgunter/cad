@@ -105,7 +105,8 @@ fn the_carriers_data_prove_one_carrier_only_where_no_variable_parts_them() {
     let one = Some((SameOriented, true));
     let by_value = Some((SameOriented, false));
     type Pair = Box<dyn Fn() -> [CarrierDesc<S>; 2]>;
-    let rows: Vec<(&str, Pair, Option<(CarrierRelation, bool)>)> = vec![
+    type Row = (&'static str, Pair, Option<(CarrierRelation, bool)>);
+    let rows: Vec<Row> = vec![
         (
             "one sphere",
             Box::new(move || [sphere(slid(), r(), true), sphere(slid(), r(), true)]),

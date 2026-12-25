@@ -989,7 +989,8 @@ fn carrier_verdict(
         _ => None,
     };
     // The faces' reason is the row's; the ball's margin is the residual
-    // a variable edit is read from.
+    // a variable edit is read from. A ball not discharged is no proof, so
+    // the row goes on to its deciding margin ([`Rung::MarginIdentity`]).
     let kernel = || match topo::boolean::seated_pair_decided((a_in, fa), (b_in, fb), band) {
         Ok(Ok(topo::boolean::PairVerdict::One(verdict))) if verdict.relation() == wanted => Some(
             deferred::discharge_or_why(verdict.margin())

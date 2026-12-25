@@ -411,8 +411,12 @@ pub enum All<T: Real> {
 pub enum AllRefused {
     /// The range straddles the band or lies in it: no claim about every
     /// point holds at this band. The band's own refusal of the far row or
-    /// the floor, or of the gap between the two bounds it is read from.
+    /// the floor.
     InBand(Indeterminate),
+    /// The cover's own range and the tilt's bound miss by a gap the band
+    /// does not decide: neither range is read, so this says nothing of how
+    /// far any point stands off. Holds the gap's refusal.
+    MissInBand(Indeterminate),
     /// The reach holds no cover: a ball, or a length a caller measured.
     NoRegion,
     /// The carrier's stand-off has no range from a cover
@@ -520,14 +524,14 @@ pub fn all_points_on_side_as<N: Names, T: Decide>(
 /// `on`, held against `against`, its range the cover's own met with the
 /// tilt's ([`Tilt::between`]); either alone where the other reads none.
 /// Two that meet are decided over their common part, and two that miss by
-/// a gap the band decides Zero over their hull. Two that miss past the
+/// a gap the band decides Zero over that gap. Two that miss past the
 /// band are refused ([`AllRefused::Disjoint`]), and by a gap in it
-/// undecided ([`AllRefused::InBand`]).
+/// undecided ([`AllRefused::MissInBand`]).
 ///
 /// # Errors
 ///
 /// [`AllRefused`]: a reach with no cover, neither bound, two bounds that
-/// miss past the band, or a range in the band.
+/// miss past the band or in it, or a range in the band.
 pub fn all_points_between<N: Names, T: Decide>(
     reach: &Arc<Reach<T>>,
     on: &Surface<T>,
@@ -546,14 +550,13 @@ pub fn all_points_between<N: Names, T: Decide>(
     decided_over(reach, against, range, names, band)
 }
 
-/// **Two bounds on one range, met.** How far they miss, zero where they
-/// meet, is decided every time ([`ClaimRead::BoundsMeet`]), so every scalar
-/// asks one question here: whether two ends are in order is certain at one
-/// and not at another where the ends are equal, and it is no reason to ask
-/// or not. A miss past the band is refused, and one in it undecided; of
-/// two that miss by a Zero, the common part where its ends are in order
-/// and the hull where they are not known to be. So where two wide bounds
-/// touch at one end, a box may refuse what `f64` answers.
+/// **Two bounds on one range, met**: what lies between their two inner
+/// ends, the greater of the lower ends and the lesser of the upper. Where
+/// the bounds meet that is their common part. Where they miss by a Zero,
+/// each being a bound, the miss is rounding and the truth lies between the
+/// two ends. How far they miss, zero where they meet, is decided every
+/// time ([`ClaimRead::BoundsMeet`]), and no order of two ends is asked, so
+/// every scalar takes one route.
 fn met<T: Decide>(
     (lo1, hi1): (T, T),
     (lo2, hi2): (T, T),
@@ -561,16 +564,12 @@ fn met<T: Decide>(
 ) -> Result<(T, T), AllRefused> {
     let (lo, hi) = (lo1.max(lo2), hi1.min(hi2));
     let miss = Margin::of((lo - hi).max(T::zero()));
-    let miss = decide_reported(ClaimRead::BoundsMeet, miss, band)
-        .map_err(|e| AllRefused::InBand(e.erased()))?;
-    if miss.sign != Sign::Zero {
-        return Err(AllRefused::Disjoint(miss.margin));
+    let decided = decide_reported(ClaimRead::BoundsMeet, miss, band)
+        .map_err(|e| AllRefused::MissInBand(e.erased()))?;
+    match decided.sign {
+        Sign::Zero => Ok((lo.min(hi), lo.max(hi))),
+        Sign::Positive | Sign::Negative => Err(AllRefused::Disjoint(decided.margin)),
     }
-    Ok(if at_least(hi, lo) {
-        (lo, hi)
-    } else {
-        (lo1.min(lo2), hi1.max(hi2))
-    })
 }
 
 /// The All door's decision over `range`, a bound on every point's

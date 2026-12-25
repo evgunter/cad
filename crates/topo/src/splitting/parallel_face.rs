@@ -180,7 +180,7 @@ impl<T: geom_brep::ScalarLanes> FaceClaims<T> {
             ) {
                 Ok(all) => Ok(all),
                 Err(AllRefused::InBand(diag)) => Err(diag),
-                Err(AllRefused::Disjoint(_)) => unreachable!(
+                Err(AllRefused::MissInBand(_) | AllRefused::Disjoint(_)) => unreachable!(
                     "all_points_as reads the cover's own range alone, with no tilt to miss it"
                 ),
                 Err(AllRefused::NoRegion | AllRefused::NoBound) => unreachable!(

@@ -588,7 +588,9 @@ fn line_pairs<T: geom_brep::ScalarLanes>(
                 return Err(JoinError::Escalated { face, diag });
             }
         }
-        Err(geom_brep::claim::AllRefused::Disjoint(_)) => {
+        Err(
+            geom_brep::claim::AllRefused::MissInBand(_) | geom_brep::claim::AllRefused::Disjoint(_),
+        ) => {
             unreachable!("all_points_as reads the cover's own range alone, with no tilt to miss it")
         }
         Err(geom_brep::claim::AllRefused::NoRegion | geom_brep::claim::AllRefused::NoBound) => {

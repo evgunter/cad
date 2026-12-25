@@ -429,6 +429,14 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             }
         });
     }
+    // The face-pair door's two bounds (`geom_brep::claim`).
+    if let Some(read) = geom_core::decision::Decision::of(predicate) {
+        return Some(match read {
+            geom_brep::claim::ClaimRead::BoundsMeet => {
+                "whether two bounds on how far a face stands from another face's carrier agree"
+            }
+        });
+    }
     // Which side of one edge another leaves their common point on
     // (`geom_brep::claim::edge::edge_side`).
     if <geom_brep::claim::edge::EdgeSideRead as geom_core::decision::Decision>::of(predicate)
@@ -2683,7 +2691,9 @@ pub(crate) fn readable_coincidence(
         // No point inside either face known: the maximal-faces gate
         // routes it before this ([`crate::merge_faces::ContinuationUnread::Inside`]),
         // so here it quotes the boundary's in-band reading.
-        CoincidenceMeasure::Undecided(diag) | CoincidenceMeasure::Unread(diag) => Ok(diag),
+        CoincidenceMeasure::Undecided(diag)
+        | CoincidenceMeasure::Unread(diag)
+        | CoincidenceMeasure::BoundsMiss(diag) => Ok(diag),
     }
 }
 

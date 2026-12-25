@@ -1204,8 +1204,8 @@ mod lever_rows {
     /// face-pair door reads one carrier; over the ball the bound is the
     /// turn at the arm and the lift, `1.4·zero`, in band, so the ball read
     /// is undecided. A cylinder wall beside a plane reads `None`. Red
-    /// where the ball read takes the faces' gap, or reads a pair off a
-    /// plane.
+    /// where the ball read takes the faces' gap, or reads a pair with a
+    /// cylinder in it.
     #[test]
     fn two_planes_are_read_over_their_ball() {
         use crate::test_support_fixtures::{brick, face_facing};
