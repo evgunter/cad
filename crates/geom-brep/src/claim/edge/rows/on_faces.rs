@@ -889,13 +889,13 @@ fn cuts_read_their_side(pairs: &[(f64, f64, f64)]) {
     }
 }
 
-/// **The rims of two shafts that touch along a line, cut at two slopes**:
-/// the cuts cross on the line, and the rims leave it on either shaft's wall
-/// with the steeper on its own side, whichever of the two is the steeper.
-/// The walls part from each other farther out, where a rim's point stands
-/// over the other wall's more than beside it.
-#[test]
-fn two_rims_cut_at_two_slopes_on_touching_shafts_part_as_they_slope() {
+/// The rims of two shafts that touch along a line, of each two `radii` and
+/// cut at each two of `slopes`: the cuts cross on the line, and the rims
+/// leave it on either shaft's wall with the steeper on its own side,
+/// whichever of the two is the steeper. The walls part from each other
+/// farther out, where a rim's point stands over the other wall's more than
+/// beside it.
+fn rims_part_as_they_slope(radii: &[(f64, f64)], slopes: &[f64]) {
     let touch = Point3::new(2.0, 0.0, 0.0);
     // A cut `z = y·tan t` of the shaft of radius `r` reaching the touch.
     let rim = |r: f64, t: f64, way: f64| {
@@ -912,10 +912,9 @@ fn two_rims_cut_at_two_slopes_on_touching_shafts_part_as_they_slope() {
             from: SpanEnd::Start,
         }
     };
-    let slopes = [-0.4_f64, -0.3, 0.0, 0.2, 0.3, 0.45, 0.5, 0.6, 1.0];
-    for (small, big) in [(1.0, 2.0), (0.3, 2.0), (1.0, 1.2)] {
-        for a in slopes {
-            for b in slopes.into_iter().filter(|b| (a - b).abs() > 1e-3) {
+    for &(small, big) in radii {
+        for &a in slopes {
+            for &b in slopes.iter().filter(|&&b| (a - b).abs() > 1e-3) {
                 for way in [1.0, -1.0] {
                     let (first, second) = (rim(small, a, way), rim(big, b, way));
                     for r in [small, big] {
@@ -954,4 +953,19 @@ fn two_rims_cut_at_two_slopes_on_touching_shafts_part_as_they_slope() {
             }
         }
     }
+}
+
+/// **Two rims cut a little apart in slope part as they slope**
+/// ([`rims_part_as_they_slope`]), at one pair of slopes.
+#[test]
+fn two_rims_cut_a_little_apart_on_touching_shafts_part_as_they_slope() {
+    rims_part_as_they_slope(&[(1.0, 2.0)], &[0.45, 0.5]);
+}
+
+/// **Two rims part as they slope at any two slopes**
+/// ([`rims_part_as_they_slope`]).
+#[test]
+fn two_rims_cut_at_two_slopes_on_touching_shafts_part_as_they_slope() {
+    let slopes = [-0.4, -0.3, 0.0, 0.2, 0.3, 0.45, 0.5, 0.6, 1.0];
+    rims_part_as_they_slope(&[(1.0, 2.0), (0.3, 2.0), (1.0, 1.2)], &slopes);
 }

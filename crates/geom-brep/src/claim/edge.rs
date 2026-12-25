@@ -84,7 +84,7 @@ use std::sync::Arc;
 
 use geom::cover::ParamWindow;
 use geom::{Curve3, StoresFoot, Surface};
-use geom_core::bisect::{PIECE_BUDGET, Step, bisect};
+use geom_core::bisect::{Budget, PIECE_BUDGET, Step, bisect, bisect_within};
 use geom_core::k_stats::{decide, decide_reported};
 use geom_core::{
     Band, Decide, Indeterminate, Margin, MarginDiag, NonzeroSign, Point3, Real, Sign, UnitVec3,
@@ -127,6 +127,10 @@ pub struct FaceAt<'a, T: Real> {
 /// shares of its span, counted from the point: a metre's share is far
 /// under any band.
 const SHARES: u64 = 1 << 50;
+
+/// The pieces a known point is first given to be shown beside the other
+/// edge with ([`by_wall`]).
+const FIRST_PIECES: usize = 256;
 
 /// The most times a known point, or the run a wide corner is read over,
 /// is drawn in by half.
@@ -481,7 +485,7 @@ pub fn edge_side<T: crate::ScalarLanes>(
             part: &values[roles.0],
             against: &values[roles.1],
             n: normal,
-            lift: lifts[0] + lifts[1],
+            lift: lift_between(values.each_ref(), (normal, at), lifts)?,
             told: told(roles),
             clears: band.escalate_width().at(),
             band,
@@ -897,7 +901,7 @@ impl<V: StoresFoot<Value = V>> Walled<'_, V> {
     /// `sided`, the sign the sine has at the point, a point off the wall is
     /// also shown to stand on that side of its foot all the way
     /// ([`Self::square`]).
-    fn beside_to(&self, t: V, sided: Option<NonzeroSign>) -> Result<(), Unread> {
+    fn beside_to(&self, t: V, sided: Option<NonzeroSign>, budget: usize) -> Result<(), Unread> {
         let (near, _) = self.part.outward();
         let two = V::integer(2);
         let round = bend_over(&self.against.carrier, self.against.params);
@@ -927,7 +931,7 @@ impl<V: StoresFoot<Value = V>> Walled<'_, V> {
                 Ok(_) => Step::Halve([(a, mid), (mid, b)]),
             }
         };
-        match bisect([(near, t)], piece) {
+        match bisect_within([(near, t)], &mut Budget::new(budget), piece) {
             Ok(None) => Ok(()),
             Ok(Some(why)) => Err(why),
             Err(_) => Err(Unread::Budget),
@@ -1142,6 +1146,7 @@ fn in_one_plane<T: crate::ScalarLanes>(
         Sign::Zero => {}
         Sign::Positive | Sign::Negative => return Err(Unread::NoCommonPlane.into()),
     }
+    let lift = lift_between([part, against], (n, start), lifts)?;
     let length = T::Value::integer(2) * half_length(&part.carrier, part.params);
     let normals = Normals::of(face, start, length).ok_or(Unread::Wall)?;
     let past = band.escalate_width().at::<T::Value>();
@@ -1150,7 +1155,7 @@ fn in_one_plane<T: crate::ScalarLanes>(
         part,
         against,
         n,
-        lift: lifts[0] + lifts[1],
+        lift,
         told,
         clears,
         band,
@@ -1328,14 +1333,14 @@ fn by_wall<T: crate::ScalarLanes>(
     {
         // The part is cut where a station of it is past the other's end, and
         // stations are points: this shows it goes no further between two.
-        read.beside_to(far, None)?;
+        read.beside_to(far, None, PIECE_BUDGET)?;
         let found = together(most, band)?;
         return Ok(Some(Walked::Read { upto, found }));
     }
     let cut = part.cut(upto);
     let span = Span::new(&cut.carrier, cut.params);
     let found = departed(&span, cut.from, surface, band).map_err(unread)?;
-    let Departed::Off { mut at, start, .. } = found else {
+    let Departed::Off { at, start, .. } = found else {
         return Ok(None);
     };
     let off = |t| distance(&values, on.carrier.eval(t)).map(|(off, _, _)| off);
@@ -1365,14 +1370,25 @@ fn by_wall<T: crate::ScalarLanes>(
                 .ok_or(Unread::Wall)
         }
     };
-    let mut halvings = 0;
-    while let Err(why) = read.beside_to(at, sided).and_then(|()| agrees(at)) {
-        at = geom::mid_param(start, at);
-        halvings += 1;
-        if halvings > HALVINGS || !past(at) {
-            return Err(why.into());
+    // A nearer point is proved with less, so a farther one is not given the
+    // whole budget unless none nearer tells.
+    let known = |budget| {
+        let (mut at, mut halvings) = (at, 0);
+        loop {
+            match read.beside_to(at, sided, budget).and_then(|()| agrees(at)) {
+                Ok(()) => return Ok(at),
+                Err(why) if halvings >= HALVINGS => return Err(why),
+                Err(why) => {
+                    at = geom::mid_param(start, at);
+                    halvings += 1;
+                    if !past(at) {
+                        return Err(why);
+                    }
+                }
+            }
         }
-    }
+    };
+    let mut at = known(FIRST_PIECES).or_else(|_| known(PIECE_BUDGET))?;
     // On the plane or the cylinder it keeps to, a gap from the edge shows
     // along the face by the second wall's sine, however small.
     let leans = |at| {
@@ -1503,6 +1519,32 @@ fn off_plane<V: Decide>(edge: &EdgeRun<V>, n: Vec3<V>, at: Point3<V>) -> Result<
     Ok(held.min(start + along(rate) * turn.min(V::one()) + along(bend) * sagitta))
 }
 
+/// The most a point of one edge stands over a point of the other along `n`,
+/// off the plane through `at` by no more than `off` each: two that stand off
+/// a plane alike are not both heights apart.
+fn lift_between<V: Decide>(
+    edges: [&EdgeRun<V>; 2],
+    (n, at): (Vec3<V>, Point3<V>),
+    off: [V; 2],
+) -> Result<V, Unread> {
+    let heights = |edge: &EdgeRun<V>| {
+        let (near, far) = edge.outward();
+        if edge.carrier.as_line().is_some() {
+            let [a, b] = [near, far].map(|t| (edge.carrier.eval(t) - at).dot(n));
+            return Ok((a.min(b), a.max(b)));
+        }
+        let level = (at - Point3::origin()).dot(n);
+        edge.carrier
+            .cover_over(ParamWindow::new(edge.params.0, edge.params.1))
+            .map_err(|_| Unread::NoRegion)
+            .map(|cover| cover.range_along(n))
+            .map(|(lo, hi)| (lo - level, hi - level))
+    };
+    let [a, b] = [heights(edges[0])?, heights(edges[1])?];
+    let apart = (a.1 - b.0).abs().max((b.1 - a.0).abs());
+    Ok(apart.min(off[0] + off[1]))
+}
+
 /// **How far the part can stand from an edge stated as it is, by their
 /// data.** Two conics' points at `s` radians out are
 /// `P₀ + sin s·P₀′ + (1 − cos s)·P₀″`, `P₀′` as the edge leaves, so they
@@ -1580,7 +1622,7 @@ fn off_its_conic<T: crate::ScalarLanes>(
         normals: Normals::of(face, against.start(), length)?,
         band,
     };
-    along.beside_to(part.outward().1, None).ok()?;
+    along.beside_to(part.outward().1, None, PIECE_BUDGET).ok()?;
     Some((roles, (upto, most)))
 }
 
