@@ -490,7 +490,7 @@ fn walk(seed: u64) -> (Vec<String>, usize) {
             }
         }
         let commits: Vec<(String, SessionOp)> = session.tried_out(|session| {
-            let Some(current) = session.current() else {
+            let Some(current) = session.whole_run() else {
                 return Vec::new();
             };
             current
@@ -544,7 +544,7 @@ fn generated_documents() {
 /// What the panes would draw of the product door on `node`.
 fn drawn_door(session: &DocSession, node: RecipeNodeId) -> (bool, Option<ProductAct>) {
     let act = session.product_act(node, None);
-    let offers: usize = session.current().map_or(0, |current| {
+    let offers: usize = session.whole_run().map_or(0, |current| {
         current
             .findings()
             .map(|ran| offers(Failure::Run(ran)).drawn.len())
