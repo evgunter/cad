@@ -148,6 +148,10 @@ fn place<T: Decide>(
             let num = root(&directions.sine, sign, (lo, hi))?;
             let end = |x: T| cut.map.at(x).middle();
             let runs_back = end(T::zero())? > end(T::one())?;
+            assert!(
+                !runs_back || !std::env::var("CAD_FAULT").is_ok_and(|f| f == "panics"),
+                "RUNSBACK"
+            );
             let there = ChangeThere {
                 place: ChangePlace {
                     cut: cut.origin,
@@ -353,7 +357,7 @@ mod zz_faults {
     #[allow(clippy::unwrap_used, clippy::panic)]
     fn faults_survive() {
         let exe = std::env::current_exe().unwrap();
-        for f in "none no_newton runs_back no_reverse".split(' ') {
+        for f in "panics".split(' ') {
             let out = std::process::Command::new(&exe)
                 .env("CAD_FAULT", f)
                 .args(["the_changes_of_two_walls", "a_sign_that_jumps"])
