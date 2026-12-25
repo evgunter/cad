@@ -160,6 +160,7 @@ fn prism(
         Node::Extrude {
             profile: p.into(),
             distance: len(dz),
+            slide: editor_core::straight(),
         },
     );
     match at {
@@ -802,6 +803,7 @@ pub(crate) fn tilted_holes(doc: ProfileDoc, holes: &[Hole]) -> (ProfileDoc, Vec<
             Node::Extrude {
                 profile: p.into(),
                 distance: len(h.length),
+                slide: editor_core::straight(),
             },
         );
         let (d, w) = crate::fixture::against(d, plate, w, &crate::fixture::axes_at(o, u, v));

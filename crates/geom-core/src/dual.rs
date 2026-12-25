@@ -357,6 +357,7 @@ impl<T: KinkJacobian> sealed::Sealed<T> for T {}
 
 /// One slot: the derivative is a `T`.
 impl<T: KinkJacobian> Tangent<T> for T {
+    // work-bound: unspendable — no loop: how many tangents a number carries
     const SLOTS: usize = 1;
 
     fn splat(x: T) -> Self {
@@ -416,6 +417,7 @@ impl<T: KinkJacobian, const K: usize> Tangent<T> for Slots<T, K>
 where
     SlotCount<K>: CompiledSlotCount,
 {
+    // work-bound: unspendable — no loop: how many tangents a number carries
     const SLOTS: usize = K;
 
     fn splat(x: T) -> Self {
@@ -1588,11 +1590,15 @@ impl<T: Copy, D: Copy> crate::sym::LaneBox for Dual<T, D> {
 // directly; the gate's KNOWN GAP 2 sanctions this exact spelling
 impl<T, D> Bounds for Dual<T, D>
 where
-    Self: crate::spline::SpanLocate,
+    Self: crate::spline::SpanLocate<Value = T>,
     T: Bounds,
 {
     fn ends(self) -> Option<crate::Ends> {
         self.value.ends()
+    }
+
+    fn on_value<H: crate::BracketHalf<Self::Value>>(half: H) -> H::Out {
+        half.run()
     }
 }
 
