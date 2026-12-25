@@ -301,8 +301,8 @@ fn mid_point<S: Decide>(p: Point3<S>) -> Point3<f64> {
 
 /// A coordinate that the search chose, entered at the scalar to read the
 /// chart at and never held.
-fn at_place<S: Decide<Value = S>>(x: f64) -> S {
-    // from_computed: found — side::at_place: a point the search chose, read at and never held
+fn at_a_searched_point<S: Decide<Value = S>>(x: f64) -> S {
+    // from_computed: found — side::at_a_searched_point: a point the search chose, never held
     S::from_computed(x)
 }
 
@@ -580,7 +580,7 @@ impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
     }
 
     fn jet(&self, at: [f64; 2]) -> geom::SurfaceJet<S> {
-        let [u, v] = at.map(at_place);
+        let [u, v] = at.map(at_a_searched_point);
         self.chart.ders(u, v)
     }
 
@@ -662,7 +662,7 @@ impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
         let mut copies: [Vec<(f64, f64)>; 2] = [Vec::new(), Vec::new()];
         let reach = [self.reach.u, self.reach.v];
         for k in 0..2 {
-            let x = at_place::<S>(at[k]) - self.start[k];
+            let x = at_a_searched_point::<S>(at[k]) - self.start[k];
             held[k] = x.structure_ends()?.pair();
             match self.periods[k] {
                 None => copies[k].push(held[k]),

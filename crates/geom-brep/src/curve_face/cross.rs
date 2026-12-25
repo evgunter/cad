@@ -1225,7 +1225,7 @@ pub(super) type PastEnd<T> = (crate::half_angle::Located<T>, MeetFault);
 
 impl<T: Decide> Walked<T> {
     /// Closed-form roots, every one read.
-    pub(super) const fn found(roots: Vec<T>) -> Self {
+    pub(super) const fn closed(roots: Vec<T>) -> Self {
         Self {
             roots,
             held: Vec::new(),
@@ -1241,7 +1241,7 @@ impl<T: Decide> Walked<T> {
     /// No root yet of a search: its roots are pushed each with its
     /// bracket ([`Self::propose`]).
     pub(super) const fn searched() -> Self {
-        Self::found(Vec::new())
+        Self::closed(Vec::new())
     }
 
     /// The ring composite's root and the bracket it closed on.
@@ -1281,7 +1281,7 @@ impl<T: Decide> Walked<T> {
         found: Result<crate::roots::Roots<T, N, crate::roots::OnCarrier>, RootRefusal>,
     ) -> Result<Self, &'static str> {
         match found {
-            Ok(found) => Ok(Self::found(roots_of(found))),
+            Ok(found) => Ok(Self::closed(roots_of(found))),
             Err(RootRefusal::Fault(fault)) => Err(fault.readings()),
             Err(why) => Ok(Self::whole(params, why.into())),
         }
@@ -1444,15 +1444,37 @@ pub fn cross<T: crate::ScalarLanes>(
     surface: &geom::Surface<T>,
     band: Band,
 ) -> Result<Crossings<T>, CrossRefusal<T>> {
+    let (pose, cull) = super::pose::posed(span, surface, band);
+    let answer = pose
+        .map_err(|undecided| CrossRefusal {
+            found: Vec::new(),
+            beside_ends: Vec::new(),
+            windows: vec![Undecided {
+                window: undecided.window,
+                why: CrossWhy::Pose(undecided.why),
+            }],
+        })
+        .and_then(|pose| met(span, surface, pose, band));
+    let found = match &answer {
+        Ok(found) => &found.meetings,
+        Err(refusal) => &refusal.found,
+    };
+    cull.settle(!found.is_empty() || pose.as_ref().is_ok_and(Pose::meets));
+    answer
+}
+
+/// **[`cross`]'s meetings under a decided `pose`**, by the door's one method.
+///
+/// # Errors
+///
+/// As [`cross`].
+fn met<T: crate::ScalarLanes>(
+    span: &Span<'_, T>,
+    surface: &geom::Surface<T>,
+    pose: Pose<T>,
+    band: Band,
+) -> Result<Crossings<T>, CrossRefusal<T>> {
     let door = route(span.carrier().kind(), surface.kind()).door;
-    let pose = super::pose::pose(span, surface, band).map_err(|undecided| CrossRefusal {
-        found: Vec::new(),
-        beside_ends: Vec::new(),
-        windows: vec![Undecided {
-            window: undecided.window,
-            why: CrossWhy::Pose(undecided.why),
-        }],
-    })?;
     let params = span.params();
     // The end rule's run, read on this surface three ways on every door
     // ([`Span::place_root`]: a root whose place turns on a run neither
@@ -1501,7 +1523,7 @@ pub fn cross<T: crate::ScalarLanes>(
             // A line through the apex meets the cone there alone: its
             // residual is `A·(t − t_apex)²`. The pose names that meeting,
             // to a reader and to [`owed_ends`].
-            Door::LineRoots => Walked::found(Vec::new()),
+            Door::LineRoots => Walked::closed(Vec::new()),
             Door::PlaneCrossing
             | Door::ConicTorus
             | Door::SpiricPlane
@@ -1966,8 +1988,8 @@ fn roots_of<T: Real, const N: usize>(
 /// form. `None` for a form of another arm.
 fn plane_method<T: Decide>(form: Formed<T>) -> Option<Walked<T>> {
     match form {
-        Formed::PlaneLine { root } => Some(Walked::found(vec![root])),
-        Formed::PlaneConic { roots } => Some(Walked::found(roots.to_vec())),
+        Formed::PlaneLine { root } => Some(Walked::closed(vec![root])),
+        Formed::PlaneConic { roots } => Some(Walked::closed(roots.to_vec())),
         _ => None,
     }
 }
