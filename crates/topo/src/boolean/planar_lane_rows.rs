@@ -999,3 +999,111 @@ fn a_bar_whose_ridge_passes_a_wedges_corner_in_band_builds() {
         }
     }
 }
+
+/// **An edge that crosses a face's plane inside the face lies in no face**:
+/// a bar's ridge goes `0.2` m into a brick at a sine of `0.1`, both its ends
+/// decided off the plane, and a record says that the ridge lies in the
+/// brick's top. The gate refuses that record.
+///
+/// Red where a record is confirmed by the run of an edge within the band of
+/// the plane, whatever the edge does past that run: the two solids stand in
+/// each other, and the body is finished.
+#[test]
+fn a_record_that_an_edge_piercing_a_face_lies_in_it_is_refused() {
+    use crate::boolean::Cell;
+    let tol = Tol::witness();
+    let along = Vec3::new(1.0, 0.0, -0.1).normalize();
+    let start = Vec3::new(0.5, 0.5, 1.0) - along * 0.2;
+    let bar = bar(start, along, [(0.0, 0.0), (0.1, 0.15), (-0.1, 0.15)], 0.4);
+    let unit = (0.0, 1.0);
+    let mut body = crate::test_support_fixtures::brick::<f64>(unit, unit, unit, tol);
+    let top = crate::test_support_fixtures::face_facing(&body, 1.0);
+    crate::graft_disjoint_all_keyed(&mut body, &bar).unwrap();
+    let at = |v, q: Vec3<f64>| {
+        let (_, p) = body.vertex_points().find(|(k, _)| *k == v).unwrap();
+        (p - (Point3::origin() + q)).norm() < 1e-9
+    };
+    let ridge = body.edges().map(|(k, _)| k).find(|&k| {
+        let (a, b) = crate::query::edge_ends(&body, k);
+        let stop = start + along * 0.4;
+        at(a, start) && at(b, stop) || at(b, start) && at(a, stop)
+    });
+    let pair = crate::Contact::new(&body, Cell::Edge(ridge.unwrap()), Cell::Face(top)).unwrap();
+    let record = crate::Cited::new(pair, crate::Cites::decided(0));
+    let records: crate::boolean::ContactRecords = [record].into_iter().collect();
+    let got = crate::finish(crate::Built::of(body).recording(records), tol);
+    assert!(got.is_err(), "finished, with one solid 2 cm into the other");
+}
+
+/// **A run that leaves the side its end is on, and meets it again farther
+/// on, is not read as meeting nothing**: a cubic starts in band of a brick's
+/// top, `0.4ε` beside the side `y = 0`, goes `29ε` from it, and comes back
+/// over it `10⁴ε` along at a sine of `10⁻²`, a thousand `ε` before it crosses
+/// the top's plane. It meets the side there, or refuses.
+///
+/// Red, `NoInterior`, where the side is shown clear of the run from the last
+/// point decided clear of it on the way back to the end
+/// (`face_reading::Beside::misses`): the run crosses the side between the two.
+#[test]
+fn a_run_that_comes_back_to_its_ends_side_is_not_read_as_missing_it() {
+    use super::{SpanVerdict, wall_crossing};
+    use crate::boolean::{BooleanError, Operand};
+    let tol = Tol::witness();
+    let zero = band().zero();
+    let brick =
+        crate::test_support_fixtures::brick::<f64>((-0.5, 0.5), (0.0, 1.0), (0.0, 1.0), tol);
+    let top = crate::test_support_fixtures::face_facing(&brick, 1.0);
+    let plane = brick.face(top).unwrap().surface().unwrap().clone();
+    // How far off the side it goes, where it is back, its root, its height
+    // over the plane and its start's distance from the side, in zero bands.
+    let mut missed = Vec::new();
+    for (off, back, root, high, beside) in [
+        (29.3, 10106.0, 11129.0, -0.91, -0.40),
+        (-15.0, 6926.0, 7581.0, 0.67, 0.31),
+        (23.2, 22020.0, 23751.0, -0.71, -0.15),
+    ] {
+        let long: f64 = 30.0 * root;
+        // `y = beside + 4·off·(s/back)(1 − s/back)`, as a cubic.
+        let (first, second) = (
+            4.0 * off * long / back,
+            -4.0 * off * f64::powi(long / back, 2),
+        );
+        let y = [
+            0.0,
+            first / 3.0,
+            (2.0 * first + second) / 3.0,
+            first + second,
+        ];
+        let net = [3_u8, 2, 1, 0].map(|k| {
+            let t = f64::from(k) / 3.0;
+            let (x, z) = (long * t, high * (1.0 - long * t / root));
+            Point3::new(
+                x * zero,
+                (beside + y[usize::from(k)]) * zero,
+                1.0 + z * zero,
+            )
+        });
+        let knots = vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0];
+        let knots = geom_core::spline::KnotVector::clamped(knots, 3).unwrap();
+        let cubic = geom::NurbsCurve3::new(knots, net.to_vec(), vec![1.0; 4]).unwrap();
+        let got = wall_crossing(
+            &brick,
+            top,
+            Operand::B,
+            &plane,
+            &geom::Curve3::Nurbs(std::sync::Arc::new(cubic)),
+            0.0,
+            1.0,
+            super::EdgeEnds::unnamed(),
+            band(),
+            &super::door_escalates,
+        );
+        let met = 1.0 - back / long;
+        match got {
+            Ok(SpanVerdict::Pierce { t, .. }) if (t - met).abs() < 0.02 * back / long => {}
+            Ok(SpanVerdict::Unsettled) | Err(BooleanError::Escalated { .. }) => {}
+            got => missed.push(format!("back at {back}: {got:?}")),
+        }
+    }
+    assert!(missed.is_empty(), "{missed:#?}");
+}
