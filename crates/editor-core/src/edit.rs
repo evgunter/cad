@@ -1449,6 +1449,32 @@ fn lower_operand<P: crate::program::ProfilePayload>(
     lower_read(doc, spoken, slot, read, expected, Reader::of(expected))
 }
 
+/// **A mate's side minted in `doc` with no bundle to hold it**, as the
+/// door writing the mate at `seat` mints it: what a reader of two mates no
+/// placement holds yet evaluates ([`crate::mate::finer_mate`]). `None`
+/// where the door would refuse the read.
+pub(crate) fn mint_side<P: crate::program::ProfilePayload>(
+    doc: &mut Doc<P>,
+    seat: crate::OperandSlot,
+    side: &crate::pose::RoleRead<crate::Operand>,
+) -> Option<crate::pose::RoleRead<VarId>> {
+    let expected = match side.role {
+        Some(role) => {
+            crate::pose::role_kind(role.of(), role, seat.kind())?;
+            crate::SlotKind::Is(role.of())
+        }
+        None => seat.kind(),
+    };
+    // Whoever reads this drops the refusal, so the node it would name is
+    // no placement's.
+    let spoken = || SpokenNode::absent(RecipeNodeId::WORLD);
+    let read = lower_operand(doc, &spoken, SlotId::Operand(seat), &side.read, expected).ok()?;
+    Some(crate::pose::RoleRead {
+        read,
+        role: side.role,
+    })
+}
+
 /// [`lower_operand`] read as `reader` reads: the seat's own reader,
 /// or, for a selection's body, [`Reader::Observes`].
 fn lower_read<P: crate::program::ProfilePayload>(
@@ -1727,19 +1753,19 @@ fn mint_pose<P: crate::program::ProfilePayload>(
     {
         return Err(shape(PoseFault::NotACopy { var: *copy }));
     }
-    let kind = match (stored.kind(), stored.kept()) {
-        (Some(kind), _) => kind,
-        (None, Some(kept)) => kept.role.map_or_else(
-            || {
-                doc.var(kept.read)
-                    .map(Var::kind)
-                    .unwrap_or_else(|| unreachable!("a lowered read is live"))
-            },
-            crate::pose::PoseRole::kind,
-        ),
-        (None, None) => {
-            unreachable!("every arm but a move, a flip and a carried pose states its kind")
-        }
+    let Some(kind) = stored.kind_over(|&read| doc.var(read).map(Var::kind)) else {
+        // A lowered read is live, so only a cut's pair makes no kind.
+        let PoseDef::Cut { pose, by } = &stored else {
+            unreachable!("every definition but a cut has a kind over live reads")
+        };
+        let of = |read: &RoleRead<VarId>| {
+            crate::mate::side_kind(doc, *read)
+                .unwrap_or_else(|| unreachable!("a lowered read is live"))
+        };
+        return Err(shape(PoseFault::NoCut {
+            pose: of(pose),
+            by: of(by),
+        }));
     };
     mint_anonymous(doc, WrittenDef::Pose(kind, stored))
 }
@@ -2301,32 +2327,20 @@ pub fn line_into<P>(doc: &mut Doc<P>, line: crate::Pose2Def) -> VarId {
 }
 
 /// **A pose definition minted into `doc` as given**, outside any edit:
-/// of the definition's kind (a flip's is its read's), reading what it
+/// of the definition's kind ([`crate::pose::PoseDef::kind_over`]), reading what it
 /// reads, with no door around it. The test support's rows build their
 /// poses through it.
 ///
 /// # Panics
 ///
-/// If a flip's read is not live.
+/// If a read is not live, or a cut's two make no pose.
 #[doc(hidden)]
 #[track_caller]
 #[allow(clippy::expect_used)]
 pub fn pose_into<P>(doc: &mut Doc<P>, def: crate::pose::PoseDef) -> VarId {
-    let kind = match def.kind() {
-        Some(kind) => kind,
-        None => {
-            let Some(kept) = def.kept() else {
-                unreachable!("every arm but a move, a flip and a carried pose states its kind")
-            };
-            match kept.role {
-                Some(role) => crate::pose::PoseRole::kind(role),
-                None => doc
-                    .var(kept.read)
-                    .map(Var::kind)
-                    .expect("a move, a flip or a carried pose reads a live pose"),
-            }
-        }
-    };
+    let kind = def
+        .kind_over(|&read| doc.var(read).map(Var::kind))
+        .expect("a pose definition reads live poses, and a cut a pair that makes one");
     let def = WrittenDef::Pose(kind, def);
     let id = doc.mint.declare_anonymous(&def);
     doc.vars_mut().insert(id, Var::written(def));

@@ -46,3 +46,11 @@ while a body it carries builds where a placement of that reach refuses,
 and the construction is levered over its readers; or a test shows that
 no reader of either one reaches far enough for that to happen, and the
 row closes with that test cited.
+
+## 2026-12-25 — `Meet` is now the line of a cut (PR 11087)
+
+`PoseDef::Meet` is retired: the axis two planes meet in is
+`PoseDef::Cut { pose, by }` read through its `Line`, by the same code (`meet`
+in `definition`, `crates/editor-core/src/eval/wire/pose.rs`). What this row
+finds holds of it unchanged. The point that a pivot or a frame is cut at
+(`crossing`) is another construction of the class.
