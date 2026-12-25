@@ -294,7 +294,8 @@ fn a2b_a_non_separable_weight_net_refuses_typed_at_interval() {
 /// on the side, and a hair to either hand of it, by the side's own column
 /// and the snap. Past the side there is no column to collapse at (the
 /// collapse reads the end span's extension there), so a value in band
-/// past it refuses, on which side it is.
+/// past it refuses, and the carrier, which leaves the chart by as much,
+/// is what the refusal reads in band.
 fn a4_body<T: Decide + Bounds + geom_core::CertifiedEnclosure>(row: &str) {
     let chart = polynomial_chart();
     let surface = Surface::Nurbs(Arc::new(chart.clone()));
@@ -333,13 +334,12 @@ fn a4_body<T: Decide + Bounds + geom_core::CertifiedEnclosure>(row: &str) {
         let refusal = at(side - inward * in_band)
             .err()
             .unwrap_or_else(|| panic!("{row}: in band past the side {side}"));
-        let PcurveCertifyError::Escalated { cause, .. } = &refusal else {
-            panic!("{row}: a refusal in band: {refusal:?}")
-        };
-        assert_eq!(
-            cause.predicate,
-            Some(geom_brep::IsoImageRead::Boundary.erased()),
-            "{row}: {refusal:?}"
+        assert!(
+            matches!(
+                geom_brep::IncidenceRead::of(&refusal),
+                Some(geom_brep::IncidenceRead::Undecided(_))
+            ),
+            "{row}: refused in band: {refusal:?}"
         );
     }
 }
