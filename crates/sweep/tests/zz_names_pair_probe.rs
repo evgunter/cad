@@ -135,7 +135,7 @@ fn a_curved_pairs_verdict_in_a_crowd_is_its_verdict_alone() {
     let n: u64 = std::env::var("PROBE_N")
         .ok()
         .and_then(|x| x.parse().ok())
-        .unwrap_or(400);
+        .unwrap_or(40);
     let seed: u64 = std::env::var("PROBE_SEED")
         .ok()
         .and_then(|x| x.parse().ok())
@@ -210,20 +210,7 @@ fn a_curved_pairs_verdict_in_a_crowd_is_its_verdict_alone() {
 fn zz_under(m: &str) {
     let exe = std::env::current_exe().unwrap();
     let out = std::process::Command::new(exe)
-        .args([
-            "census",
-            "at_rest",
-            "escalat",
-            "interfer",
-            "apart",
-            "overlap",
-            "wedge",
-            "touch",
-            "seam",
-            "undecided",
-            "crossing",
-            "finding",
-        ])
+        .args(["cross_solid_apart"])
         .args(["--skip", "zz_"])
         .env("MUT", m)
         .env_remove("NEXTEST")

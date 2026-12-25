@@ -673,20 +673,7 @@ fn zz_a_turned_copy_reads_what_the_part_did_not() {
 fn zz_under(m: &str) {
     let exe = std::env::current_exe().unwrap();
     let out = std::process::Command::new(exe)
-        .args([
-            "census",
-            "at_rest",
-            "escalat",
-            "interfer",
-            "apart",
-            "overlap",
-            "wedge",
-            "touch",
-            "seam",
-            "undecided",
-            "crossing",
-            "finding",
-        ])
+        .args(["intent_part_census_seam"])
         .args(["--skip", "zz_"])
         .env("MUT", m)
         .env_remove("NEXTEST")

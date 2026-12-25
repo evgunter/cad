@@ -231,12 +231,12 @@ mod zz_mutants {
         let exe = std::env::current_exe().unwrap();
         let out = std::process::Command::new(exe)
             .args([
-                "census",
-                "validate",
-                "finish",
-                "checks",
-                "undecided",
-                "finding",
+                "a_pair_left",
+                "undecided_pair",
+                "unread",
+                "escalation",
+                "arm_2",
+                "interiors_ranking",
             ])
             .args(["--skip", "zz_"])
             .env("MUT", m)

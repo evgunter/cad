@@ -321,20 +321,7 @@ fn zz_an_escalation_beside_a_decided_meeting_of_its_cells() {
 fn zz_under(m: &str) {
     let exe = std::env::current_exe().unwrap();
     let out = std::process::Command::new(exe)
-        .args([
-            "census",
-            "at_rest",
-            "escalat",
-            "interfer",
-            "apart",
-            "overlap",
-            "wedge",
-            "touch",
-            "seam",
-            "undecided",
-            "crossing",
-            "finding",
-        ])
+        .args(["a_decided_overlap_decides", "coincident_line_wedges"])
         .args(["--skip", "zz_"])
         .env("MUT", m)
         .env_remove("NEXTEST")
