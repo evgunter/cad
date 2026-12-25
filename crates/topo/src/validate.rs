@@ -13962,6 +13962,7 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
                 crate::census::census_of_arrivals(&body, records, band, tol, Some(region), &mut own)
             },
             &|solid| arrivals.get(&solid).copied(),
+            band,
         );
         let joined = arrivals
             .values()
