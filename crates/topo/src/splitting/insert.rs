@@ -318,7 +318,7 @@ fn tangent_germ<T: Decide>(
 /// cut's sub-sector, `rays[c]` back to `rays[c + 1]`: one of the
 /// section's two rulings through the apex (or its one, where the plane
 /// is tangent), read off the same section table the join pairs the
-/// face's crossings along ([`crate::chord_join::CutWall`]), and
+/// face's crossings along ([`crate::chord_join::CutFace`]), and
 /// turned onto the face's nappe. The walk subdivided the sector where
 /// the plane's side along its rulings turns, so the sub-sector's bounds
 /// lie on opposite sides and exactly one section ruling lies inside it;

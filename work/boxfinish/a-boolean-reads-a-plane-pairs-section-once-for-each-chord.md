@@ -30,7 +30,7 @@ face.
 
 **What to build.** One reading for the pair of surfaces, held by the operation
 beside the sections it carries (`boolean::section_table`), which both operands'
-chords take. As a plane split reads one wall once (`chord_join::CutWall`), its
+chords take. As a plane split holds one conic for a wall (`chord_join::CutFace`), its
 reach has to serve every face of the pair that a chord runs in, and must be a
 fact of the pair, not of which chord asks first. The type can say it: a chord
 that is handed a reading has nothing to make one from, and with this row built
