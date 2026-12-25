@@ -241,8 +241,8 @@ smoothly into a quarter turn of radius 20 mm, which clears a default
 profile: two steps, `continue smoothly` and an arc, in one edit. It is
 live wherever the path ends at the end of a leg, a bend's own included.
 None of these ends at a point of its own, so an edit of an earlier leg
-carries the later ones along. `tangent arc to` does end at one, and says
-so. A path turns a corner only where its author does,
+carries the later ones along. An `arc` given by its end alone does
+end at one, and its form says so. A path turns a corner only where its author does,
 since a section about its own origin is refused there. It is unfinished
 until a step ends a leg. A step or an end that would close it
 is greyed.

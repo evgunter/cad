@@ -267,7 +267,7 @@ mod driven {
         assert!(d.find("rectangle", 0).is_ok(), "{}", d.dump());
         d.key(Key::Escape, Modifiers::NONE).expect("closes");
 
-        d.resize(Vec2::new(1600.0, 420.0));
+        d.resize(Vec2::new(1600.0, 400.0));
         d.settle().expect("settles");
         let row = d.find("Add circle loop", 0).expect("the row above");
         d.scroll(row, Vec2::new(0.0, -120.0)).expect("scrolls");
