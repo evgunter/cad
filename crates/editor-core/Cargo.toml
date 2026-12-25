@@ -192,3 +192,8 @@ geom-core = { path = "../geom-core", features = [
 [[test]]
 name = "all"
 path = "tests/all.rs"
+
+# Review probes for PR 11151 (see review-11151/root.rs).
+[[test]]
+name = "review_11151"
+path = "review-11151/root.rs"

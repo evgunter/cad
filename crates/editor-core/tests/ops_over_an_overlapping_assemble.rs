@@ -1746,3 +1746,8 @@ fn a_block_cut_by_a_bolt_on_its_plate_refuses_by_name() {
     let (doc, less) = boolean(doc, '−', cut.into(), asm);
     assert_refused("a bolt on its plate", &doc, less, "SharedRim");
 }
+
+// Review probes for PR 11151, read as a child of this suite so that they
+// share its helpers.
+#[path = "../review-11151/probes.rs"]
+mod review_11151_probes;
