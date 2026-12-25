@@ -111,3 +111,33 @@ union stops here all the same. On main those two refuse at that guard
 Certifying a shared row in the describer does not reach this pose.
 
 - 2026-12-24 — dispatched: SECTARMS gave it to a lane (its log, 17:43Z), stacked on PR 10458. (SPLICE orchestrator)
+
+## 2026-12-25: a cylinder standing under a loft that leans off its rim
+
+From LATHE's lofted-wall lane
+(`work/lathe/a-lofts-refined-arc-sub-walls-crease-between-their-sections.md`).
+Here one wall is a cylinder and the other a spline, and the seam is smooth at
+one point and a corner on either side of it.
+
+- The loft: circles of radius 0.275 and 0.225 (two half turns each), swept by
+  `sweep_body` at 13 stations and v-degree 2 along the tour's Klein spine
+  (`demos/tour/tests/common/rim_tangent_loft.rs`), from z = 3.
+- The cylinder: radius 0.275, z 2.5 to 3, on the same axis.
+- The loft leaves the rim 1.24° off the axis, so its wall is tangent to the
+  cylinder at the rim's (0, ±0.275).
+
+`union` at ε 1e-9:
+
+| Where the circles start | Main `33f0eec76`, a wall a quarter turn | One wall a half turn |
+|---|---|---|
+| 0° | builds, 13 faces | `LeverArm(Seam)`, `WedgeRead::Arm`, invalid |
+| 90° | builds, 13 faces | builds, 9 faces |
+| 45° | `LeverArm(Seam)`, `WedgeRead::Arm`, invalid | `EdgeUndescribed`, `TransversalityTube` |
+
+It builds where a vertex stands on the tangent point, and refuses where that
+point is inside an edge. Traced on main at 45°: the seam's middle is the
+tangent point, both normals read parallel there, so the seam reads `Smooth`
+and `describe_minted_edges` asks the must-carry rule, which reads no spline.
+
+A second-order reading at that point does not settle this seam by itself: the
+rest of the edge is a corner. The rim is a row of both walls.
