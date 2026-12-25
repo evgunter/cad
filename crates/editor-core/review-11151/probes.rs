@@ -1,0 +1,579 @@
+//! Review probes for PR 11151: scenes through the document, with what the
+//! fillet of the assembly says beside what the assembly of the fillet says.
+#![allow(clippy::all, clippy::pedantic, clippy::restriction, dead_code)]
+
+use super::*;
+
+/// A second piece of a scene.
+#[derive(Clone, Debug)]
+pub(super) enum Piece {
+    /// A prism over a ring between two heights.
+    Prism(Vec<(f64, f64)>, (f64, f64)),
+    /// A cylinder about `(cx, cy)` of radius `r` between two heights.
+    Cyl(f64, f64, f64, (f64, f64)),
+    /// A box `[lo, hi]²` between two heights, hollowed to walls 0.1 thick.
+    Hollow(f64, f64, (f64, f64)),
+}
+
+fn piece(doc: ProfileDoc, l: RecipeNodeId, piece: &Piece) -> (ProfileDoc, RecipeNodeId) {
+    let prism = |doc, program, z: (f64, f64)| {
+        let (doc, outline) = insert(doc, Node::Profile(program));
+        let (doc, q) = insert(
+            doc,
+            Node::Extrude {
+                profile: outline.into(),
+                distance: len(z.1 - z.0),
+                slide: editor_core::straight(),
+            },
+        );
+        fixture::slid(doc, l, q, [0.0, 0.0, z.0])
+    };
+    match piece {
+        Piece::Prism(ring, z) => prism(doc, fixture::desc(vec![ring.clone()]), *z),
+        Piece::Cyl(cx, cy, r, z) => {
+            let circle = editor_core::LoopProgram::circle_split(*cx, *cy, *r, 2, 0.0);
+            let program = editor_core::ProfileProgram {
+                loops: vec![circle.expect("a circle")],
+                ids: Vec::new(),
+                on: None,
+            };
+            prism(doc, program, *z)
+        }
+        Piece::Hollow(lo, hi, z) => {
+            let (doc, q) = prism(doc, fixture::desc(vec![square(*lo, *hi)]), *z);
+            shell(doc, q)
+        }
+    }
+}
+
+/// The L and `pieces`: `(doc, L, each piece)`.
+pub(super) fn scene(name: &str, pieces: &[Piece]) -> (ProfileDoc, RecipeNodeId, Vec<RecipeNodeId>) {
+    let doc = ProfileDoc::empty_derived(name, Tol::witness());
+    let (mut doc, l) = ell(doc);
+    let mut made = Vec::new();
+    for p in pieces {
+        let (d, q) = piece(doc, l, p);
+        doc = d;
+        made.push(q);
+    }
+    (doc, l, made)
+}
+
+fn assemble(doc: ProfileDoc, members: &[RecipeNodeId]) -> (ProfileDoc, RecipeNodeId) {
+    insert(
+        doc,
+        Node::Assemble {
+            members: Bodies::spelled(members.iter().map(|m| (*m).into()).collect()),
+        },
+    )
+}
+
+/// What a node says, at f64 and at Interval.
+pub(super) struct Says {
+    pub built: Result<(usize, f64), String>,
+    pub interval: Result<usize, String>,
+    /// Interference findings of the whole document with the node its product.
+    pub interference: usize,
+    /// Those reported over the node's own output, with their words.
+    pub own: Vec<String>,
+    /// As `own`, at Interval: how many.
+    pub own_interval: usize,
+    /// Undecided at-rest findings.
+    pub unread: Vec<String>,
+    /// All findings' words.
+    pub words: Vec<String>,
+    /// Faces, edges, vertices and record rows of the body at f64.
+    pub cells: (usize, usize, usize, usize),
+    /// Each solid's volume, smallest first (planar bodies only).
+    pub volumes: Vec<f64>,
+}
+
+impl core::fmt::Debug for Says {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        writeln!(
+            f,
+            "built {:?} interval {:?} interference {} own {} own@I {} unread {} cells {:?} volumes {:?}",
+            self.built,
+            self.interval,
+            self.interference,
+            self.own.len(),
+            self.own_interval,
+            self.unread.len(),
+            self.cells,
+            self.volumes
+        )?;
+        let mut counted: Vec<(String, usize)> = Vec::new();
+        for w in &self.words {
+            match counted.iter_mut().find(|(have, _)| have == w) {
+                Some((_, n)) => *n += 1,
+                None => counted.push((w.clone(), 1)),
+            }
+        }
+        for (w, n) in counted {
+            writeln!(f, "     {n} × {w}")?;
+        }
+        Ok(())
+    }
+}
+
+pub(super) fn says(doc: &ProfileDoc, id: RecipeNodeId) -> Says {
+    let built = at_f64(doc, id, 0).map(|b| (b.solids, b.volume));
+    let interval = at_interval(doc, id, 0);
+    let product = doc
+        .apply(
+            &editor_core::DocEdit::SetProduct {
+                product: Some(Operand::Output { node: id, port: 0 }),
+            },
+            Tol::witness(),
+        )
+        .unwrap_or_else(|e| panic!("the product slot takes {id:?}: {e:?}"))
+        .doc;
+    let subject = editor_core::FindingSubject::Census {
+        read: product.output(id, 0).expect("an output"),
+    };
+    let ev = crate::blocks::run(&product);
+    let findings = fixture::at_rest(&product, &ev).unwrap_or_else(|e| panic!("the check runs: {e}"));
+    let mut out = Says {
+        built,
+        interval,
+        interference: 0,
+        own: Vec::new(),
+        own_interval: 0,
+        unread: Vec::new(),
+        words: Vec::new(),
+        cells: (0, 0, 0, 0),
+        volumes: Vec::new(),
+    };
+    if out.built.is_ok() {
+        let value = framed(&ev, id, 0);
+        let body = value.body();
+        out.cells = (
+            body.faces().count(),
+            body.edges().count(),
+            body.vertices().count(),
+            value.holding().records().rows().len(),
+        );
+        out.volumes = solid_volumes(body);
+    }
+    for f in &findings {
+        out.words.push(f.to_string());
+        match &f.evidence {
+            editor_core::CheckEvidence::Interference { .. } => {
+                out.interference += 1;
+                if f.subject == subject {
+                    out.own.push(f.to_string());
+                }
+            }
+            editor_core::CheckEvidence::AtRest { .. } => out.unread.push(f.to_string()),
+            _ => {}
+        }
+    }
+    let evi = crate::corpus::eval::<Interval>(&product);
+    if let Ok(findings) = fixture::at_rest(&product, &evi) {
+        out.own_interval = findings
+            .iter()
+            .filter(|f| {
+                f.subject == subject
+                    && matches!(f.evidence, editor_core::CheckEvidence::Interference { .. })
+            })
+            .count();
+    } else {
+        out.own_interval = usize::MAX;
+    }
+    out
+}
+
+/// The fillet of the L's crease at `r` over the assembly of the scene, and
+/// the assembly of the L filleted alone with the pieces: what each says.
+pub(super) fn both_ways(name: &str, pieces: &[Piece], r: f64, chamfer: bool) -> (Says, Says) {
+    let (doc, l, qs) = scene(name, pieces);
+    let blend = |doc: ProfileDoc, of: RecipeNodeId| {
+        let corner = edge_named(&doc, of, [1.0, 1.0, 0.0], [1.0, 1.0, 1.0]);
+        if chamfer {
+            insert(
+                doc,
+                Node::Chamfer {
+                    distance: len(r),
+                    selection: Operand::select(of, vec![corner]),
+                },
+            )
+        } else {
+            fillet(doc, of, corner, r)
+        }
+    };
+    let mut members = vec![l];
+    members.extend(&qs);
+    let (by_piece, asm) = assemble(doc.clone(), &members);
+    let (by_piece, f) = blend(by_piece, asm);
+    let first = says(&by_piece, f);
+    let (alone, fl) = blend(doc, l);
+    let mut members = vec![fl];
+    members.extend(&qs);
+    let (alone, asm2) = assemble(alone, &members);
+    let second = says(&alone, asm2);
+    (first, second)
+}
+
+fn show(what: &str, (f, a): &(Says, Says)) {
+    eprintln!("=== {what}");
+    eprintln!("  fillet(p ⊔ q): {f:?}");
+    eprintln!("  fillet(p) ⊔ q: {a:?}");
+}
+
+fn boxy(x: (f64, f64), y: (f64, f64)) -> Vec<(f64, f64)> {
+    vec![(x.0, y.0), (x.1, y.0), (x.1, y.1), (x.0, y.1)]
+}
+
+/// A catalogue of single second pieces, printed.
+#[test]
+fn review_catalogue_of_one_piece() {
+    let through = (0.0, 1.0);
+    let rows: Vec<(&str, Vec<Piece>, f64, bool)> = vec![
+        ("crossing the arc", vec![Piece::Prism(square(1.05, 1.3), through)], 0.5, false),
+        ("crossing the arc, chamfer", vec![Piece::Prism(square(1.05, 1.3), through)], 0.5, true),
+        ("past the arc", vec![Piece::Prism(square(1.6, 1.9), through)], 0.5, false),
+        ("corner just in the fill", vec![Piece::Prism(square(1.14, 1.4), through)], 0.5, false),
+        ("corner clear by a hair", vec![Piece::Prism(square(1.1470, 1.4), through)], 0.5, false),
+        ("in through the end cap", vec![Piece::Prism(square(1.02, 1.08), (0.9, 1.5))], 0.5, false),
+        ("resting on the end cap plane", vec![Piece::Prism(square(1.02, 1.08), (1.0, 1.5))], 0.5, false),
+        ("a thin plate in the fill", vec![Piece::Prism(boxy((1.02, 1.021), (1.02, 1.1)), (0.2, 0.8))], 0.5, false),
+        ("a rod in the fill", vec![Piece::Cyl(1.06, 1.06, 0.03, (0.3, 0.7))], 0.5, false),
+        ("a rod crossing the arc", vec![Piece::Cyl(1.2, 1.2, 0.15, through)], 0.5, false),
+        ("a rod past the arc", vec![Piece::Cyl(1.7, 1.7, 0.15, through)], 0.5, false),
+        ("a hollow whose cavity holds the fill", vec![Piece::Hollow(0.5, 2.5, (-0.5, 1.5))], 0.5, false),
+        ("flush on both legs", vec![Piece::Prism(square(1.0, 1.2), through)], 0.5, false),
+        ("flush on one leg", vec![Piece::Prism(boxy((1.0, 1.2), (1.1, 1.3)), through)], 0.5, false),
+    ];
+    for (what, pieces, r, chamfer) in rows {
+        let got = both_ways("review-catalogue", &pieces, r, chamfer);
+        show(what, &got);
+    }
+}
+
+/// Two Ls whose creases face each other, and one bar that reaches into the
+/// fill of each, clear of both before: `fillet(p1 ⊔ p2 ⊔ q)` of both creases.
+#[test]
+fn review_two_pieces_fills_reach_one_bar() {
+    let l2 = vec![(2.5, 0.0), (4.5, 0.0), (4.5, 2.0), (3.5, 2.0), (3.5, 1.0), (2.5, 1.0)];
+    let bar = boxy((1.05, 3.45), (1.05, 1.3));
+    let (doc, l, qs) = scene(
+        "review-two-fills",
+        &[Piece::Prism(l2, (0.0, 1.0)), Piece::Prism(bar, (0.0, 1.0))],
+    );
+    let (doc, asm) = assemble(doc, &[l, qs[0], qs[1]]);
+    let before = says(&doc, asm);
+    eprintln!("before: {before:?}");
+    let e1 = edge_named(&doc, asm, [1.0, 1.0, 0.0], [1.0, 1.0, 1.0]);
+    let e2 = edge_named(&doc, asm, [3.5, 1.0, 0.0], [3.5, 1.0, 1.0]);
+    let both = |doc: ProfileDoc, edges: Vec<StableName>| {
+        insert(
+            doc,
+            Node::Fillet {
+                radius: len(0.5),
+                selection: Operand::select(asm, edges),
+            },
+        )
+    };
+    let (one, f1) = both(doc.clone(), vec![e1.clone()]);
+    let s1 = says(&one, f1);
+    eprintln!("first crease alone: {s1:?}");
+    let (two, f2) = both(doc.clone(), vec![e2.clone()]);
+    let s2 = says(&two, f2);
+    eprintln!("second crease alone: {s2:?}");
+    let (doc, f) = both(doc, vec![e1, e2]);
+    let s = says(&doc, f);
+    eprintln!("both creases: {s:?}");
+    assert_eq!(s1.own.len(), 1, "the first fill reaches the bar");
+    assert_eq!(s2.own.len(), 1, "the second fill reaches the bar");
+    assert_eq!(
+        s.own.len(),
+        2,
+        "each piece's fill reaches the bar, as each alone says: two overlaps"
+    );
+}
+
+/// The L's crease filled at 0.2 and, in the same request, the corner edge of
+/// a block that pokes into that fill rounded at 0.2, which takes the corner
+/// off: the block, rounded, stands clear of the fill. Its end faces are no
+/// support of its band.
+#[test]
+fn review_a_corner_the_request_rounds_off_is_no_overlap() {
+    for (what, z) in [("short block", (0.2, 0.8)), ("through block", (0.0, 1.0)), ("past both caps", (-0.5, 1.5))] {
+        let (doc, l, qs) = scene("review-rounded-off", &[Piece::Prism(square(1.05, 1.6), z)]);
+        let q = qs[0];
+        let (doc, asm) = assemble(doc, &[l, q]);
+        let crease = edge_named(&doc, asm, [1.0, 1.0, 0.0], [1.0, 1.0, 1.0]);
+        let corner = edge_named(&doc, asm, [1.05, 1.05, z.0], [1.05, 1.05, z.1]);
+        let (only, f0) = insert(
+            doc.clone(),
+            Node::Fillet { radius: len(0.2), selection: Operand::select(asm, vec![crease.clone()]) },
+        );
+        eprintln!("{what}: crease alone: {:?}", says(&only, f0));
+        let (both, f) = insert(
+            doc.clone(),
+            Node::Fillet { radius: len(0.2), selection: Operand::select(asm, vec![crease, corner]) },
+        );
+        let s = says(&both, f);
+        eprintln!("{what}: both: {s:?}");
+        // The reference: each filleted alone, then assembled.
+        let e1 = edge_named(&doc, l, [1.0, 1.0, 0.0], [1.0, 1.0, 1.0]);
+        let (r, fl) = fillet(doc.clone(), l, e1, 0.2);
+        let e2 = edge_named(&r, q, [1.05, 1.05, z.0], [1.05, 1.05, z.1]);
+        let (r, fq) = fillet(r, q, e2, 0.2);
+        let (r, asm2) = assemble(r, &[fl, fq]);
+        let reference = says(&r, asm2);
+        eprintln!("{what}: reference: {reference:?}");
+    }
+}
+
+/// A pocket whose floor rim is rounded, and a block standing in a corner of
+/// it, 0.03 off the floor and the two walls.
+#[test]
+fn review_a_pocket_rim_reaching_a_block_in_its_corner() {
+    for (what, hi, top) in [("a block in the corner", 1.3, 1.6), ("a cube buried in the corner patch", 1.08, 1.08)] {
+        let doc = ProfileDoc::empty_derived("review-pocket", Tol::witness());
+        let (doc, base) = block(doc, (0.0, 4.0), (0.0, 4.0), 2.0);
+        let (doc, base) = stand(doc, base);
+        let (doc, tool) = block_on(doc, base, (1.0, 3.0), (1.0, 3.0), 1.0, 1.5);
+        let (doc, pocket) = boolean(doc, '−', base.into(), tool);
+        let (doc, q) = block_on(doc, base, (1.03, hi), (1.03, hi), 1.03, top - 1.03);
+        let (doc, asm) = assemble(doc, &[pocket, q]);
+        let c = [[1.0, 1.0], [3.0, 1.0], [3.0, 3.0], [1.0, 3.0]];
+        let floor: Vec<StableName> = (0..4)
+            .map(|k| {
+                let (a, b) = (c[k], c[(k + 1) % 4]);
+                edge_named(&doc, asm, [a[0], a[1], 1.0], [b[0], b[1], 1.0])
+            })
+            .collect();
+        let walls: Vec<StableName> = (0..4)
+            .map(|k| edge_named(&doc, asm, [c[k][0], c[k][1], 1.0], [c[k][0], c[k][1], 2.0]))
+            .collect();
+        for (which, edges) in [
+            ("one floor edge", vec![floor[0].clone()]),
+            ("the floor rim", floor.clone()),
+            ("the floor rim and the walls' edges", floor.iter().chain(&walls).cloned().collect()),
+        ] {
+            let (d, f) = insert(
+                doc.clone(),
+                Node::Fillet { radius: len(0.25), selection: Operand::select(asm, edges) },
+            );
+            eprintln!("{what}, {which}: {:?}", says(&d, f));
+        }
+    }
+}
+
+/// Two Ls, each crease filled, whose fills run into each other: the second
+/// L is the first turned half a turn about the point (1.2, 1.2), so that its
+/// crease stands at (1.4, 1.4) facing the first's.
+#[test]
+fn review_two_fills_that_meet() {
+    let l2: Vec<(f64, f64)> = [(0.0, 0.0), (2.0, 0.0), (2.0, 1.0), (1.0, 1.0), (1.0, 2.0), (0.0, 2.0)]
+        .iter()
+        .map(|&(x, y)| (2.4 - x, 2.4 - y))
+        .collect();
+    let (doc, l, qs) = scene("review-fills-meet", &[Piece::Prism(l2, (0.0, 1.0))]);
+    let (doc, asm) = assemble(doc, &[l, qs[0]]);
+    eprintln!("before: {:?}", says(&doc, asm));
+    let e1 = edge_named(&doc, asm, [1.0, 1.0, 0.0], [1.0, 1.0, 1.0]);
+    let e2 = edge_named(&doc, asm, [1.4, 1.4, 0.0], [1.4, 1.4, 1.0]);
+    for (which, edges) in [("first", vec![e1.clone()]), ("both", vec![e1, e2])] {
+        let (d, f) = insert(
+            doc.clone(),
+            Node::Fillet { radius: len(0.5), selection: Operand::select(asm, edges) },
+        );
+        eprintln!("{which}: {:?}", says(&d, f));
+    }
+}
+
+/// The name of `node`'s face whose every vertex satisfies `on`.
+fn face_named(doc: &ProfileDoc, node: RecipeNodeId, on: impl Fn(Point3<f64>) -> bool) -> StableName {
+    let ev = crate::blocks::run(doc);
+    let body = fixture::in_space(framed(&ev, node, 0));
+    let at = |v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+    fixture::table(&ev, node)
+        .iter()
+        .find_map(|(n, entry)| match entry {
+            Entry::Unique(r) => match r.key {
+                EntityKey::Face(f) => {
+                    let face = body.face(f)?;
+                    let all = face.loops().all(|(_, l, _)| match l.boundary {
+                        topo::LoopBoundary::Cycle { first } => body
+                            .loop_cycle(first)
+                            .unwrap()
+                            .into_iter()
+                            .all(|he| on(at(body.get_half_edge(he).unwrap().start))),
+                        _ => false,
+                    });
+                    all.then(|| n.clone())
+                }
+                _ => None,
+            },
+            Entry::Tied(_) => None,
+        })
+        .expect("a face named there")
+}
+
+/// A draft over an assembly that leans a wall of one block into the other,
+/// which stood 0.05 clear: what is said of the material the draft added.
+#[test]
+fn review_a_draft_leaning_a_wall_into_the_other_piece() {
+    use editor_core::pose::{PoseRole, RoleRead};
+    let doc = ProfileDoc::empty_derived("review-draft", Tol::witness());
+    let (doc, a) = block(doc, (0.0, 1.0), (0.0, 1.0), 1.0);
+    let (doc, a) = stand(doc, a);
+    let (doc, b) = block_on(doc, a, (1.05, 2.0), (0.0, 1.0), 0.0, 1.0);
+    let (doc, asm) = assemble(doc, &[a, b]);
+    eprintln!("before: {:?}", says(&doc, asm));
+    let wall = face_named(&doc, asm, |p| (p.x - 1.0).abs() < 1e-12);
+    for angle in [-10.0_f64, 10.0] {
+        let read = Operand::output(asm, 0);
+        let level = |z| fixture::plane_on(&doc, read.clone(), [0.0, 0.0, z], [0.0, 0.0, 1.0]);
+        let node = Node::draft(
+            read.clone(),
+            vec![wall.clone()],
+            level(0.0),
+            RoleRead::through(level(0.0).read, PoseRole::Normal),
+            fixture::ang(angle.to_radians()),
+        );
+        let (d, n) = insert(doc.clone(), node);
+        eprintln!("draft {angle}: {:?}", says(&d, n));
+    }
+}
+
+/// What a node says at f64 alone: whether it built, its own interference
+/// findings and the undecided ones.
+fn says_f64(doc: &ProfileDoc, id: RecipeNodeId) -> (Option<String>, usize, usize, usize) {
+    let product = doc
+        .apply(
+            &editor_core::DocEdit::SetProduct {
+                product: Some(Operand::Output { node: id, port: 0 }),
+            },
+            Tol::witness(),
+        )
+        .unwrap()
+        .doc;
+    let subject = editor_core::FindingSubject::Census {
+        read: product.output(id, 0).expect("an output"),
+    };
+    let ev = crate::blocks::run(&product);
+    let refused = refusal(&ev, id);
+    let findings = fixture::at_rest(&product, &ev).unwrap_or_else(|e| panic!("the check runs: {e}"));
+    let (mut own, mut all, mut unread) = (0, 0, 0);
+    for f in &findings {
+        match &f.evidence {
+            editor_core::CheckEvidence::Interference { .. } => {
+                all += 1;
+                if f.subject == subject {
+                    own += 1;
+                }
+            }
+            editor_core::CheckEvidence::AtRest { .. } => unread += 1,
+            _ => {}
+        }
+    }
+    (refused, own, all, unread)
+}
+
+struct Lcg(u64);
+impl Lcg {
+    fn next(&mut self) -> f64 {
+        self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        ((self.0 >> 11) as f64) / ((1u64 << 53) as f64)
+    }
+    /// A value in `lo..hi` on a grid of 0.001.
+    fn in_(&mut self, lo: f64, hi: f64) -> f64 {
+        ((lo + (hi - lo) * self.next()) * 1000.0).round() / 1000.0
+    }
+}
+
+/// **Random blocks beside the L's crease, against an oracle of sampled
+/// points.** The fill of the crease at 0.5 is the points of `[1, 1.5]²`
+/// outside the disc of radius 0.5 about `(1.5, 1.5)`, between z 0 and 1. The
+/// second piece is a rectangle turned about z, between two heights. Where
+/// sampled points lie in both by a margin, the fillet must say an overlap of
+/// its own or say it undecided; where none lies within a margin of both, it
+/// must say no overlap.
+#[test]
+fn review_random_blocks_against_sampled_points() {
+    let seed: u64 = std::env::var("REVIEW_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or(11151);
+    let n: usize = std::env::var("REVIEW_N").ok().and_then(|s| s.parse().ok()).unwrap_or(40);
+    let mut rng = Lcg(seed);
+    let fill = |x: f64, y: f64, m: f64| {
+        x > 1.0 + m && y > 1.0 + m && x < 1.5 - m && y < 1.5 - m && (x - 1.5).hypot(y - 1.5) > 0.5 + m
+    };
+    let (mut sure_in, mut sure_out, mut skipped) = (0, 0, 0);
+    let mut wrong: Vec<String> = Vec::new();
+    let (mut certain, mut undecided_in, mut undecided_out) = (0, 0, 0);
+    for k in 0..n {
+        let turned = rng.next() < 0.5;
+        let theta = if turned { rng.in_(0.0, 1.5) } else { 0.0 };
+        let (cx, cy) = (rng.in_(1.0, 1.75), rng.in_(1.0, 1.75));
+        let (hx, hy) = (rng.in_(0.02, 0.3), rng.in_(0.02, 0.3));
+        let z0 = rng.in_(-0.4, 0.95);
+        let z1 = z0 + rng.in_(0.05, 1.6);
+        let (c, s) = (theta.cos(), theta.sin());
+        let world = |u: f64, v: f64| (cx + c * u - s * v, cy + s * u + c * v);
+        let local = |x: f64, y: f64| ((x - cx) * c + (y - cy) * s, -(x - cx) * s + (y - cy) * c);
+        let inq = |x: f64, y: f64, m: f64| {
+            let (u, v) = local(x, y);
+            u.abs() < hx - m && v.abs() < hy - m
+        };
+        let ring = vec![world(-hx, -hy), world(hx, -hy), world(hx, hy), world(-hx, hy)];
+        let zlap = z1.min(1.0) - z0.max(0.0);
+        // Samples: the fill's box on a grid of 0.004, and the rectangle's own.
+        let mut pts: Vec<(f64, f64)> = Vec::new();
+        for i in 0..=135 {
+            for j in 0..=135 {
+                pts.push((0.98 + 0.004 * f64::from(i), 0.98 + 0.004 * f64::from(j)));
+            }
+        }
+        for i in 0..=80 {
+            for j in 0..=80 {
+                let (u, v) = (hx * (f64::from(i) / 40.0 - 1.0), hy * (f64::from(j) / 40.0 - 1.0));
+                pts.push(world(u * 0.98, v * 0.98));
+            }
+        }
+        let d = 2e-3;
+        let deep = zlap > d && pts.iter().any(|&(x, y)| fill(x, y, d) && inq(x, y, d));
+        let near = zlap > -6e-3 && pts.iter().any(|&(x, y)| fill(x, y, -6e-3) && inq(x, y, -6e-3));
+        let (doc, l, qs) = scene("review-random", &[Piece::Prism(ring.clone(), (z0, z1))]);
+        let (doc, asm) = assemble(doc, &[l, qs[0]]);
+        let corner = edge_named(&doc, asm, [1.0, 1.0, 0.0], [1.0, 1.0, 1.0]);
+        let (doc, f) = fillet(doc, asm, corner, 0.5);
+        let (refused, own, all, unread) = says_f64(&doc, f);
+        let scene_said = format!(
+            "#{k} theta {theta} c ({cx}, {cy}) h ({hx}, {hy}) z ({z0}, {z1}): refused {refused:?} own {own} all {all} unread {unread} (oracle deep {deep} near {near})"
+        );
+        eprintln!("{scene_said}");
+        if refused.is_some() {
+            wrong.push(format!("REFUSED {scene_said}"));
+            continue;
+        }
+        if deep {
+            sure_in += 1;
+            if own > 0 {
+                certain += 1;
+            } else if unread > 0 {
+                undecided_in += 1;
+            } else {
+                wrong.push(format!("SILENT {scene_said}"));
+            }
+            if own > 1 {
+                wrong.push(format!("TWICE {scene_said}"));
+            }
+        } else if !near {
+            sure_out += 1;
+            if own > 0 {
+                wrong.push(format!("FALSE OVERLAP {scene_said}"));
+            } else if unread > 0 {
+                undecided_out += 1;
+            }
+        } else {
+            skipped += 1;
+        }
+    }
+    eprintln!(
+        "seed {seed}: {sure_in} overlapping ({certain} said certain, {undecided_in} undecided), {sure_out} clear ({undecided_out} said undecided), {skipped} too close to call"
+    );
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}

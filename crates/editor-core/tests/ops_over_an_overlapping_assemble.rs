@@ -1417,3 +1417,8 @@ fn a_split_through_a_pockets_floor_edge_inside_a_rod_keeps_the_slit_its_own() {
         }
     }
 }
+
+// Review probes for PR 11151, read as a child of this suite so that they
+// share its helpers.
+#[path = "../review-11151/probes.rs"]
+mod review_11151_probes;
