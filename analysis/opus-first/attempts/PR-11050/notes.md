@@ -7,3 +7,4 @@
 - Glimpses: R2 saw the names of R1's directories in one listing; R1 saw R2's process command lines (binary names, row filters, some example names). Neither opened anything.
 - One machine, one build lock: each waited for the other's compiles.
 - Adjudication (unblinded), sent 2026-12-25 18:1xZ: every finding of both TAKEN, R1's second MAJOR as a tracker row, since main has it alike; the likely and unsure style items left to the implementer with a line for each that it leaves.
+- Coder: a fresh subagent, Opus 5.6 as inherited from the orchestrator, not read from its result; it had the two reports and the coding of PR 10503 for its form. 15 bilateral (two of them confirmations), 7 unilateral to A, 16 to B. One candidate for the tally: A2 (R1), a box that joins two span ends a member keeps apart. A says that main has it identically and that it is not this PR's code.
