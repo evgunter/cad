@@ -7,6 +7,7 @@ opened: 2026-12-25
 closed: 2026-12-25
 priority: P1
 cost: M
+pr: 11231
 ---
 
 `toward` (`topo/src/census/depth_gap.rs`) aimed a direction from an axis at the nearer of the other face's boundary
