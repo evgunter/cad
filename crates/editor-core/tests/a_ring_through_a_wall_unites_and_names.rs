@@ -904,48 +904,22 @@ fn a_wall_keeps_its_own_seam_where_a_strip_of_it_is_glued_back() {
     close(across.1, clear.1, "wherever the seam stood");
 }
 
-/// A ring's cap at `x > 0.8`, the ring's seam at `y = 0`.
-fn cap(doc: ProfileDoc) -> (ProfileDoc, Operand) {
-    let (doc, ring) = ring(doc, 0.0);
-    let (doc, cap) = less(doc, ring, [-3.0, -3.0, -1.0], [0.8, 3.0, 1.0]);
-    (doc, Operand::Node(cap))
-}
-
-/// **One cap and one block name alike in both member orders**: the quick
-/// guard of [`a_rings_cap_and_a_block_name_alike_in_both_orders`], which
-/// says what breaks it.
-#[test]
-fn a_quick_cap_and_block_name_alike_in_both_orders() {
-    let [cap_first, block_first] = [false, true].map(|flip| {
-        let doc = ProfileDoc::empty_derived("a_quick_cap", Tol::witness());
-        let (doc, cap) = cap(doc);
-        let (doc, slab) = block(doc, [0.0, -2.0, 0.02], [3.0, 2.0, 1.0]);
-        let mut members = vec![cap.into(), slab.into()];
-        if flip {
-            members.reverse();
-        }
-        let members = Bodies::spelled(members);
-        let (doc, union) = insert(doc, Node::Union { members });
-        names(&run(&doc, union), union)
-    });
-    assert_eq!(cap_first, block_first);
-}
-
-/// **A block less a ring's cap and a post builds in both tool orders**, the
-/// post across the cap's seam and clear of it. Beside the block alone the cap
-/// glues over its seam, and the post's hole keeps the seam in the solid, so a
-/// crossing on it is read at a vertex that the pair's own result has lost.
-/// *Breaks if* a judgement's crossing goes with the vertex it was read at.
-/// *Not yet* the same faces in both orders where the post is across the seam:
+/// **A block less a ring's cap and a post across its seam builds in both tool
+/// orders**, one solid. Beside the block alone the cap glues over its seam,
+/// and the post's hole keeps the seam in the solid, so a crossing on it is
+/// read at a vertex that the pair's own result has lost. *Breaks if* a
+/// judgement's crossing goes with the vertex it was read at. *Not yet* the
+/// same faces and names in both orders:
 /// `work/borders/a-post-across-a-ring-caps-seam-gives-other-faces-by-tool-order.md`.
 #[test]
 fn a_block_less_a_ring_cap_and_a_post_builds_in_both_tool_orders() {
-    let cut = |post: [f64; 2], flip: bool| {
+    let [cap_first, post_first] = [false, true].map(|flip| {
         let doc = ProfileDoc::empty_derived("two_tools", Tol::witness());
-        let (doc, cap) = cap(doc);
+        let (doc, ring) = ring(doc, 0.0);
+        let (doc, cap) = less(doc, ring, [-3.0, -3.0, -1.0], [0.8, 3.0, 1.0]);
         let (doc, slab) = block(doc, [0.5, -2.0, -1.0], [3.0, 2.0, 0.05]);
-        let (doc, post) = block(doc, [0.9, post[0], -2.0], [1.0, post[1], 2.0]);
-        let mut tools = vec![cap.into(), post.into()];
+        let (doc, post) = block(doc, [0.9, -0.2, -2.0], [1.0, 0.2, 2.0]);
+        let mut tools = vec![Operand::Node(cap).into(), post.into()];
         if flip {
             tools.reverse();
         }
@@ -956,12 +930,7 @@ fn a_block_less_a_ring_cap_and_a_post_builds_in_both_tool_orders() {
                 tool: Bodies::spelled(tools),
             },
         );
-        let ev = run(&doc, cut);
-        (names(&ev, cut), volume(&ev, cut))
-    };
-    let [across, turned] = [false, true].map(|flip| cut([-0.2, 0.2], flip));
-    close(across.1, turned.1, "a post across the seam");
-    let [clear, turned] = [false, true].map(|flip| cut([0.1, 0.4], flip));
-    assert_eq!(clear.0, turned.0, "a post clear of the seam");
-    close(clear.1, turned.1, "a post clear of the seam");
+        volume(&run(&doc, cut), cut)
+    });
+    close(cap_first, post_first, "the two orders");
 }

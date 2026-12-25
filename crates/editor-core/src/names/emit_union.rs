@@ -3944,6 +3944,41 @@ mod tests {
         ));
     }
 
+    /// **A judged crossing stands at its point where the result joins over
+    /// it**: a box stands in another of its own footprint, so each upright
+    /// edge of the upper box leaves the lower one at a corner of its top, and
+    /// the union joins the two uprights over that corner. *Breaks if* a class
+    /// goes with the vertex it was read at.
+    #[test]
+    fn a_judged_crossing_keeps_the_point_the_result_joins_over() {
+        let tol = geom_core::Tol::witness();
+        let side = (0.0, 1.0);
+        let lower = topo::test_support::brick::<f64>(side, side, (0.0, 1.0), tol);
+        let upper = topo::test_support::brick::<f64>(side, side, (0.5, 2.0), tol);
+        for (a, b, upper_is) in [(&lower, &upper, 1), (&upper, &lower, 0)] {
+            let Ok(topo::BooleanResult::Body(out)) = topo::union(a, b, tol) else {
+                panic!("two boxes unite")
+            };
+            let corner = geom_core::Point3::new(0.0, 0.0, 1.0);
+            let at = |p: geom_core::Point3<f64>| (p - corner).norm() < 1e-9;
+            let mut held = out.body.vertices();
+            assert!(!held.any(|(v, _)| at(vertex_point(&out.body, v))), "joined");
+            let mut senses = PairSenses::default();
+            senses
+                .judged(0, 1, &out.naming, (&out.body, &out.dissolved))
+                .unwrap();
+            let mut sides: Vec<bool> = senses
+                .classes
+                .iter()
+                .filter(|c| c.member == upper_is && at(c.at))
+                .map(|c| c.inside)
+                .collect();
+            sides.sort_unstable();
+            sides.dedup();
+            assert_eq!(sides, [false, true], "the upright is read on both sides");
+        }
+    }
+
     /// **Two crossings of one member at one point refuse**: the edge enters
     /// the member and leaves it again within the band, so what lies beside
     /// the one lies in it and beside the other out of it. The same crossing

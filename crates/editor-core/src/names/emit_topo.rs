@@ -5887,6 +5887,28 @@ mod tests {
         assert!(super::crossing_sense(&at(here, vec![]), &[at(there, both)]).is_err());
     }
 
+    /// **A B edge that died before the graft is read back to B**, as one
+    /// that crossed is, and is told apart from it. *Breaks if* the dead key
+    /// is on no row: it then reads as A's, and a rim joined from pieces of
+    /// B's is no edge of B's.
+    #[test]
+    fn a_key_dead_on_arrival_is_the_grafted_operands() {
+        let [cut, crossed, dead, live, a] =
+            [1, 2, 3, 4, 5].map(|i| EdgeKey::from(slotmap::KeyData::from_ffi((1 << 32) | i)));
+        let naming = topo::BooleanNaming {
+            b_keys: topo::OperandKeys::Grafted,
+            graft_edges: vec![(crossed, live)],
+            graft_dead_edges: vec![(cut, dead)],
+            ..topo::BooleanNaming::default()
+        };
+        let inv = super::GraftInverse::of(&naming);
+        let side = |k| super::operand_key(&naming, &inv.edges, k).0;
+        assert_eq!(side(live), super::OpSide::B(crossed));
+        assert_eq!(side(dead), super::OpSide::B(cut));
+        assert_eq!(side(a), super::OpSide::A(a));
+        assert_eq!([dead, live].map(|k| inv.dead.contains(&k)), [true, false]);
+    }
+
     /// `chord_on_rim` for a chord `p`–`q` against the rim (0,0,0)–(1,0,0).
     fn on_unit_rim(p: [f64; 3], q: [f64; 3]) -> bool {
         let (rim_body, rim) = segment([0.0, 0.0, 0.0], [1.0, 0.0, 0.0]);
