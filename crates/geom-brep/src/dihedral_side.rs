@@ -65,7 +65,9 @@
 //! there and the foot reads its own jet's normal. Decided positive, or in
 //! band, it escalates as a crease does. Two opposite normals (a cusp, a
 //! chart folded back on itself) differ by twice the reach, so they are no
-//! smooth seam. The speeds the two ends are reached at are not compared,
+//! smooth seam. Two ends that meet because the whole line between them has
+//! shrunk to a point are a pinch and no seam ([`pinched`]), and refuse. The
+//! speeds the two ends are reached at are not compared,
 //! and need not agree; nor need the curvatures, so the arm there is the
 //! shorter of the two sides'.
 //!
@@ -627,6 +629,9 @@ pub(crate) fn chart_normal_turning<T: Decide>(
     let Some(seam) = lines.first() else {
         return Ok(own);
     };
+    if let Some(reading) = pinched(chart, jet.point, (u, v), &lines, band) {
+        return Err(reading);
+    }
     // At a corner both directions close at, four spans meet.
     let sides = |dir| {
         lines
@@ -822,6 +827,39 @@ fn creases_near<T: Decide>(
             })
         })
         .collect()
+}
+
+/// **The reading of a seam among `lines` that is a pinch**: `None` where each
+/// leads round the chart and back. Both ends of a direction are near a point
+/// `at` where the chart closes, and also where the whole iso line through it
+/// shrinks to a point, closed chart or not: a pole, or a wall's rulings
+/// pinched to nothing. There the chart has no normal, and the jets at the two
+/// ends agree on what is left of one, which rounding can be all of, so
+/// neither their turn nor [`irregular_reach`] says so. The line is told from
+/// a pinch by a point of it decided off `at`, asked at each span's middle.
+fn pinched<T: Decide>(
+    chart: &NurbsSurface<T>,
+    at: Point3<T>,
+    (u, v): (T, T),
+    lines: &[CreaseLine<T>],
+    band: Band,
+) -> Option<CreaseReading> {
+    let leads_off = |dir: ChartDir| {
+        let ends: Vec<T> = dir
+            .pick((chart.knot_values_u(), chart.knot_values_v()))
+            .breakpoints()
+            .collect();
+        ends.windows(2).any(|span| {
+            let middle = geom::mid_param(span[0], span[1]);
+            let (u, v) = dir.pick(((middle, v), (u, middle)));
+            let off = (chart.ders(u, v).point - at).norm();
+            near_as(SideRead::Crease, off, band).is_none()
+        })
+    };
+    lines
+        .iter()
+        .find(|line| line.seam_end.is_some() && !leads_off(line.dir))
+        .map(|line| line.reading)
 }
 
 /// A line of a chart its normal may not be continuous across, with the
@@ -1275,6 +1313,9 @@ pub fn chart_normal_beside<T: Decide>(
             return chart_normal_at(chart, sense, &jet, (u, v), reach, band);
         }
     };
+    if let Some(reading) = pinched(chart, jet.point, (u, v), &lines, band) {
+        return Err(reading);
+    }
     for dir in [ChartDir::U, ChartDir::V] {
         let mut of_dir = lines.iter().filter(|l| l.dir == dir);
         if let (Some(first), Some(_)) = (of_dir.next(), of_dir.next()) {
@@ -2436,6 +2477,38 @@ mod tests {
                     assert!(off < 1e-6, "{from_apex:e} at {v}: {n:?}");
                 }
             }
+        }
+    }
+
+    /// **A pinch is no seam**: a strip whose rulings shrink to a point at
+    /// `u = ½`, both its edges through it. Its two ends in `v` meet there
+    /// though it does not close, and a hair beside the pinch the regularity
+    /// reach divides rounding by rounding and reads clear of it. Refused from
+    /// either edge and between them, by a foot and by a corner; off the pinch
+    /// the strip reads.
+    ///
+    /// *Breaks if* two ends near a point are a seam wherever they are: their
+    /// jets agree, and the pinch answers a normal.
+    #[test]
+    fn a_pinch_is_not_read_as_a_smooth_seam() {
+        let ku = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+        let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let control = [(0.0, 1.0), (0.5, -0.5), (1.0, 1.0)]
+            .iter()
+            .flat_map(|&(x, down)| [Point3::new(x, 0.0, 1.0 - down), Point3::new(x, 0.0, 1.0)])
+            .collect();
+        let weights = vec![1.0, 1.0, 2.0, 2.0, 1.0, 1.0];
+        let strip = NurbsSurface::new(ku, kv, control, weights).unwrap();
+        let beside_it = 0.499_999_999_999_288_7;
+        assert!(regular_jet(&strip, (beside_it, 1.0), 1.0, band()).is_ok());
+        let surface = Surface::Nurbs(std::sync::Arc::new(strip.clone()));
+        for v in [0.0, 0.5, 1.0] {
+            let foot = read_at(&strip, (beside_it, v), 1.0);
+            assert!(foot.is_err(), "a foot at {v}: {foot:?}");
+            let bound = ((0.4, 0.5), (0.0, 1.0));
+            let corner = beside(&surface, (beside_it, v), bound);
+            assert!(corner.is_err(), "a corner at {v}: {corner:?}");
+            assert!(read_at(&strip, (0.4, v), 1.0).is_ok(), "off it at {v}");
         }
     }
 
