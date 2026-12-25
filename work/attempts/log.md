@@ -674,3 +674,7 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 
 - **`census.rs`'s `wall_comes_back` is wrong over a box**, by the draw: of 81 boxes that finish with nothing open, 43 hold a member that the gate refuses. None of the seven compared has its middle's record, by other readings, so none would certify; no document is known to. It stays P1, and its cure comes as a small PR with one review.
 - **The held-reading check at `Sym`**: a held derivation is to mint in a scope of its own, in every build, so that tests and releases have the same names. What that moves in digests is measured first.
+
+2026-12-25, 21:40Z
+
+- **PR 10991, wrong lasting names (P0), is frozen** at a5a5848265 and out for its second full review, by another reviewer. Six kinds of pose at a vertex have no wrong class now, where main has up to 305 of 1,388; as many pairs refuse as on main in those six. Of 29 driven documents 30 leaves certify against main's 25, with three documents losing; the lane says next what those were. PR 10855 moves up onto this head.
