@@ -5,7 +5,7 @@ title: main red: the stranded Approx cap's row meets a SplineSideUnread finding 
 status: open
 opened: 2026-12-25
 priority: P2
-cost: L
+cost: E
 ---
 
 
