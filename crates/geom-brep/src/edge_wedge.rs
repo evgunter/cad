@@ -2373,6 +2373,7 @@ mod tests {
                 uv: (t, 0.0),
                 allowance: None,
                 row: crate::EdgeOnRow::at(&image, &axis, t).filter(|_| stated),
+                walk: None,
             };
             let lane = Some(crate::NurbsLane::<f64>::certified());
             let reach = crate::ReachBounds::exact(extent);

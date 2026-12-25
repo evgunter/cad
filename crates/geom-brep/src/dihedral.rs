@@ -5330,6 +5330,7 @@ mod seam_rows {
             chart,
             uv: (0.5, v),
             allowance: None,
+            row: None,
             walk: Some(SeamWalk {
                 station: Station::on(&edge, 0.0),
                 sense,
