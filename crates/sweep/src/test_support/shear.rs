@@ -19,8 +19,8 @@ use std::sync::Arc;
 use geom_core::test_support::fixture;
 use geom_core::{Bounds, Decide, Point3, Tol, Vec3};
 use profile::ValidatedProfile;
-use topo::splitting::{SplitPlane, split};
 use topo::AtRestPolicy;
+use topo::splitting::{SplitPlane, split};
 
 use crate::{Extrusion, extrude};
 
