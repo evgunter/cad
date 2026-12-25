@@ -738,7 +738,9 @@ fn a_winding_no_path_decides_escalates_with_the_first_reading() {
 /// **Where no path decides a ring's side, re-homing escalates carrying
 /// the first path's reading.** A bystander inside the thin lune, within
 /// the band of both its arcs: every path from it reads in the band, and
-/// re-homing escalates with the first escalated path's diagnostic.
+/// re-homing escalates with the first escalated path's diagnostic. Where
+/// every path ends on the run instead, none escalates, and the escalation is
+/// the new face's own reading of the bystander.
 #[test]
 fn a_re_homing_no_path_decides_escalates_with_the_first_reading() {
     let s = Sph {
@@ -747,7 +749,7 @@ fn a_re_homing_no_path_decides_escalates_with_the_first_reading() {
     };
     let surface = s.surface();
     let quadric = Quadric::of(&surface).unwrap();
-    let (mut asserted, mut distinct) = (0, false);
+    let (mut asserted, mut distinct, mut by_the_face) = (0, false, 0);
     for delta in thin_offsets() {
         let (island, _) = thin_lune(s, delta);
         let p = s.polar(0.3 + 0.5 * delta, 0.5 * PI);
@@ -811,9 +813,13 @@ fn a_re_homing_no_path_decides_escalates_with_the_first_reading() {
             readings.iter().all(|r| !matches!(r, Ok(Some(_)))),
             "no path decides"
         );
+        let Some(first) = readings.iter().find_map(|r| r.err()) else {
+            by_the_face += 1;
+            continue;
+        };
         assert_eq!(
-            readings.iter().find_map(|r| r.err()),
-            Some(PathRefusal::Band(got)),
+            first,
+            PathRefusal::Band(got),
             "offset {delta:e}: the first escalated reading"
         );
         asserted += 1;
@@ -822,8 +828,8 @@ fn a_re_homing_no_path_decides_escalates_with_the_first_reading() {
             .any(|&w| reading(w).is_err_and(|d| d != PathRefusal::Band(got)));
     }
     assert!(
-        asserted > 0 && distinct,
-        "asserted {asserted}, distinct readings {distinct}"
+        asserted > 0 && distinct && by_the_face > 0,
+        "asserted {asserted}, distinct readings {distinct}, by the new face {by_the_face}"
     );
 }
 

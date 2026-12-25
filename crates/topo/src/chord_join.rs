@@ -8538,17 +8538,18 @@ mod pending_ring_tests {
                 }
             }
         }
-        let alone = read(edge, near);
-        assert!(
-            matches!(alone, Err(JoinError::Escalated { .. })),
-            "{alone:?}"
-        );
         for across in [read(0.8, 2.5), read(2.5, 0.8)] {
             assert!(
                 matches!(across, Err(JoinError::SectionInvariant { what, .. }) if what == super::RING_CROSSED),
                 "{across:?}"
             );
         }
+        let lone = empty_ring(&mut body, holder, at(near));
+        let alone = super::ring_in_face(&body, lone, sheet, band);
+        assert!(
+            matches!(alone, Err(JoinError::Escalated { .. })),
+            "{alone:?}"
+        );
     }
 
     /// **A pierce point half a band past the zero band off its carrier is
