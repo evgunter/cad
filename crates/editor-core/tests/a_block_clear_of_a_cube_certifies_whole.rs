@@ -292,10 +292,14 @@ fn beside(
 fn a_block_in_a_notch_certifies_outside_the_gap_alone() {
     let r = beside(&NOTCHED, [(0.45, 0.8), (0.45, 0.8)], (-60.0, 60.0), false);
     let v = driven(&r, 6);
-    println!("ZZ notch {:?} {:?}", v.receipt(), v.accounting().certified);
+    let certified = v.accounting().certified.clone().expect("a measure");
+    assert!(
+        (certified - 0.8125).abs() < 1e-9,
+        "{certified}: {:?}",
+        v.receipt()
+    );
     let r = beside(&NOTCHED, [(0.45, 0.8), (0.45, 0.8)], (4.0, 6.0), false);
     let receipt = driven(&r, 6).receipt();
-    println!("ZZ notch in {receipt:?}");
     assert_eq!((receipt.certified, receipt.splits), (0, 0), "{receipt:?}");
 }
 
