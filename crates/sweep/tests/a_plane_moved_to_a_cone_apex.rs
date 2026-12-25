@@ -887,16 +887,17 @@ fn a_box_face_through_a_virtual_apex_builds_every_op() {
 /// op.** The face of [`frustum_and_virtual_apex_box`] is turned `0.1` rad
 /// past the tangent plane (`D ≈ 0.1`) and moved `±ε/2` along its normal,
 /// so it stands within ε of the apex while its section's far branch
-/// starts `|δ|/D ≈ 5·ε` from it, in the band: the reading over the
+/// starts `|δ|/D ≈ 5·ε` from it, in the band: a reading over the
 /// operation's region, which holds the apex, refuses
-/// (`geom_brep::SectionPoseRead::PlaneConeApexPair`), and that region is what the section value
-/// reads.
-/// The frustum stays `≈ 0.55/cos α` clear of the apex, and over that
-/// span the line pair through the apex stands within ε of the section by
-/// the oracle ([`pair_miss`]), so the plane wall lane reads the pair at
-/// the cone face's reach, where it is the line pair, and every op builds
-/// in both orders against its closed form, at every ε. Both apex
-/// heights: the frustum on the near nappe and on the far one.
+/// (`geom_brep::SectionPoseRead::PlaneConeApexPair`). The section table
+/// reads the pair over the region its own faces can share (C3), where
+/// the cone's window along its axis starts `≈ 0.55` past the apex. The
+/// frustum stays `≈ 0.55/cos α` clear of the apex, and over that span
+/// the line pair through the apex stands within ε of the section by the
+/// oracle ([`pair_miss`]), so the value holds the line pair cut to the
+/// window, the join carries it, and every op builds in both orders
+/// against its closed form, at every ε. Both apex heights: the frustum
+/// on the near nappe and on the far one.
 #[test]
 fn a_box_face_moved_within_eps_of_a_virtual_apex_builds_every_op() {
     let tol = Tol::witness();
@@ -1017,9 +1018,10 @@ fn the_ops_of_a_box_face_within_eps_of_a_virtual_apex_are_embedded() {
 /// `≈ d` from the apex, where the section, a hyperbola arm whose far
 /// branch starts `ε/(2·D)` from the apex, leans off the line pair by
 /// `≈ (a/x)²/2` at a site `x` from the apex: read as the germ's own
-/// tangent carried along the chord, the lean stands past the band, so a
-/// straight partner is tested against the line pair the cone face's
-/// reach read, both sites on one line of it.
+/// tangent carried along the chord, the lean stands past the band. Read
+/// over the region the pair's own faces can share (C3), whose window
+/// along the cone's axis starts at the near rim, the value holds the
+/// line pair cut to that window, and the germs ride its generators.
 ///
 /// The poses, per ε, are where main `48aea303da` builds them (probe runs
 /// 50722360340 and 50723822181): at the default ε, `d` from `3e-5` down
@@ -1102,6 +1104,298 @@ fn a_frustum_whose_near_rim_stands_near_its_virtual_apex_builds_every_op() {
                     (apex_y, y0, w),
                     &pose,
                     4.0 * eps,
+                );
+            }
+        }
+    }
+}
+
+/// A plate of radius 1 and thickness `H = 1` about `+y`, from `y = 0`,
+/// with a hole of radius `RH` through it, countersunk at 90° to the rim
+/// radius `R` at its top face: the countersink is a cone of half-angle
+/// π/4 whose apex stands on the axis at `y = H − R`, inside the plate's
+/// hull and below the countersink, in the hole. Turned about the axis by
+/// `spin` (so its seam is no axis of the section plane), then posed by
+/// `pose`; with its oracle, which reads no kernel code: the disc less the
+/// hole and the countersink's cone.
+const RH: f64 = 0.2;
+/// The countersink's rim radius.
+const R: f64 = 0.5;
+/// The plate's thickness, past the rim radius.
+const H: f64 = 1.0;
+
+/// An oracle's depth at a point: positive inside the solid it reads.
+type Truth<'a> = dyn Fn(Point3<f64>) -> f64 + 'a;
+
+fn countersunk_plate(pose: &Affine3<f64>, spin: f64) -> (AtRestBody<f64>, [Solid; 2]) {
+    let tol = Tol::witness();
+    let sink_foot = H - (R - RH);
+    let meridian = ProfileLoop::polygon([
+        Point2::new(RH, 0.0),
+        Point2::new(1.0, 0.0),
+        Point2::new(1.0, H),
+        Point2::new(R, H),
+        Point2::new(RH, sink_foot),
+    ]);
+    let mut plate = revolve(&validated(vec![meridian]), axis_y(), Revolution::Full, tol)
+        .expect("the meridian revolves")
+        .body
+        .into_body();
+    plate.merge_coplanar_faces(tol).unwrap();
+    let placed =
+        *pose * Affine3::rotation_about_axis(Point3::origin(), Vec3::new(0.0, 1.0, 0.0), spin);
+    let plate =
+        topo::transform_rigid(&plate, &geom_core::test_support::rigid(&placed, tol)).unwrap();
+    let disc = Solid::Revolved {
+        y0: 0.0,
+        y1: H,
+        r0: 1.0,
+        k: 0.0,
+        window: None,
+    }
+    .posed(*pose);
+    let void = Solid::Lumps(vec![
+        Solid::Revolved {
+            y0: -1.0,
+            y1: H + 1.0,
+            r0: RH,
+            k: 0.0,
+            window: None,
+        },
+        Solid::Revolved {
+            y0: sink_foot,
+            y1: H + 1.0,
+            r0: RH,
+            k: 1.0,
+            window: None,
+        },
+    ])
+    .posed(*pose);
+    (finished("the plate", plate, tol), [disc, void])
+}
+
+/// **The plate ∩ half-space volume of [`countersunk_plate`]**, in the
+/// plate's own frame: the half-space `(q − apex)·n ≥ shift`, `n =
+/// (cos θ, sin θ, 0)`, sliced across the axis. Each slice is the annulus
+/// between the hole (radius `RH`, widening at 45° through the
+/// countersink) and the rim (radius 1), cut by the line `x = c(y)`; its
+/// area is two circular segments, and the slices are summed by midpoints
+/// at a step whose error at the segments' square-root ends is below
+/// `1e-10` of the volume.
+fn countersunk_cut_volume(theta: f64, shift: f64) -> f64 {
+    let (sin, cos) = theta.sin_cos();
+    let (apex_y, sink_foot) = (H - R, H - (R - RH));
+    let seg = |r: f64, c: f64| {
+        let t = (c / r).clamp(-1.0, 1.0);
+        r * r * t.acos() - c * (r * r - c * c).max(0.0).sqrt()
+    };
+    let n = 2_000_000;
+    let h = H / n as f64;
+    (0..n)
+        .map(|i| {
+            let y = (i as f64 + 0.5) * h;
+            let c = (shift - (y - apex_y) * sin) / cos;
+            let inner = RH + (y - sink_foot).max(0.0);
+            seg(1.0, c) - seg(inner, c)
+        })
+        .sum::<f64>()
+        * h
+}
+
+/// **A section plane through a countersunk hole's virtual apex builds
+/// every op** (designer B's countersink, `[ev]` PR 10628). The plate of
+/// [`countersunk_plate`] is thicker than its countersink's rim radius,
+/// so the countersink's virtual apex stands inside the plate's hull,
+/// where the two operands' covers meet: the operation's one region holds
+/// it, and so would that region held as a cover. The box `[0, 3] ×
+/// [−3, 3]²` stands with its `x = 0` face through the apex, turned `w`
+/// past the plane tangent along a generator (`D = sin w`) and moved
+/// `shift` along its normal: `w = π/4` is the plane through the hole's
+/// axis, exact (posed off the axes, a rounding gap from the apex) and
+/// `±ε/2` off it; `w = 0.1` stands `0.3·ε` off the apex and `w = 0.3`
+/// `ε/2`, each with the section's far branch starting `|δ|/D`, past ε,
+/// from it, so a
+/// reading over a region that holds the apex refuses in band
+/// (`ApexStandOff`). Read over where the pair's own faces can share, the
+/// countersink's window along its axis starts `RH` past the apex, the
+/// line pair through it stands within ε of the section there
+/// ([`pair_miss`]), and every op builds in both orders against the
+/// oracle, which reads no kernel code: volume (sliced, good to `1e-9`
+/// relative and the shift's slab), tier 3 and `point_in_solid` on a
+/// grid. The volume is read at a resolution of ε, its bracket charged:
+/// the pinned reading's bracket (`1024·ε` of mean boundary displacement)
+/// is wider than that band, `6.7e-6` on the union at `w = 0.3`, where it
+/// reads `1.2e-7` under the oracle and the reading at ε `1.8e-11`. Two
+/// poses: the axes, and an oblique turn with the plate moved.
+#[test]
+fn a_section_plane_through_a_countersunk_holes_virtual_apex_builds_every_op() {
+    let tol = Tol::witness();
+    let eps = tol.eps();
+    let sink_foot = H - (R - RH);
+    let apex_y = H - R;
+    assert!(
+        0.0 < apex_y && apex_y < sink_foot,
+        "the apex stands inside the plate's thickness, below the countersink"
+    );
+    let oblique = Affine3::translation(Vec3::new(0.3, 0.1, 0.2))
+        * Affine3::rotation_about_axis(Point3::origin(), Vec3::new(1.0, 2.0, 3.0).normalize(), 0.3);
+    let alpha = core::f64::consts::FRAC_PI_4;
+    // The meridian's area: the plate's cross-section in a plane through
+    // the axis is twice it, and a tilted one no more than its slant.
+    let meridian_area = (1.0 - RH) * H - (R - RH).powi(2) / 2.0;
+    let sink = (R - RH) * PI / 3.0 * (RH * RH + RH * R + R * R);
+    let vp = PI * H - PI * RH * RH * sink_foot - sink;
+    let vb = 3.0 * 6.0 * 6.0;
+    let poses = [
+        (alpha, 0.0),
+        (alpha, 0.5),
+        (alpha, -0.5),
+        (0.1, 0.3),
+        (0.1, -0.3),
+        (0.3, 0.5),
+        (0.3, -0.5),
+    ];
+    for (what, pose) in [("on the axes", Affine3::identity()), ("oblique", oblique)] {
+        for (w, off) in poses {
+            let shift = off * eps;
+            let (plate, [disc, void]) = countersunk_plate(&pose, 0.4);
+            let bx = [(0.0, 3.0), (-3.0, 3.0), (-3.0, 3.0)];
+            let apex_local = p(0.0, apex_y, 0.0);
+            let local =
+                Affine3::rotation_about_axis(apex_local, Vec3::new(0.0, 0.0, 1.0), w - alpha)
+                    * Affine3::translation(
+                        (apex_local - Point3::origin()) + Vec3::new(shift, 0.0, 0.0),
+                    );
+            let turn = pose * local;
+            let boxed = finished(
+                "the box",
+                topo::transform_rigid(
+                    &brick(bx[0], bx[1], bx[2], tol),
+                    &geom_core::test_support::rigid(&turn, tol),
+                )
+                .unwrap(),
+                tol,
+            );
+            let sb = Solid::Brick(bx).posed(turn);
+            let label = format!("{what}, w = {w:.3}, the face {off}·ε off the apex");
+            let cone = cone_of(&plate);
+            let Surface::Cone { frame, .. } = cone else {
+                unreachable!("a cone")
+            };
+            let (apex, axis) = (frame.origin(), frame.axis());
+            assert!(
+                (apex - pose.transform_point(apex_local)).norm() < 1e-12,
+                "{label}: the countersink's apex is the plate's virtual apex"
+            );
+            let (origin, normal) = boxed
+                .faces()
+                .filter_map(|(f, _)| match surface_of(&boxed, f) {
+                    Surface::Plane { frame, .. } => Some((frame.origin(), frame.axis())),
+                    _ => None,
+                })
+                .min_by(|x, y| {
+                    let gap = |(o, n): &(Point3<f64>, Vec3<f64>)| (apex - *o).dot(*n).abs();
+                    gap(x).total_cmp(&gap(y))
+                })
+                .expect("the box face through the apex");
+            assert!(
+                (apex - origin).dot(normal).abs() < eps,
+                "{label}: the face stands within ε of the apex"
+            );
+            let rims =
+                [sink_foot, H].map(|y| (pose.transform_point(p(0.0, y, 0.0)) - apex).dot(axis));
+            let (lo, hi) = (rims[0].min(rims[1]), rims[0].max(rims[1]));
+            assert!(
+                (lo - RH).abs() < 1e-9,
+                "{label}: the countersink's window starts RH past the apex, {lo:e}"
+            );
+            let bound = pair_miss(&cone, (origin, normal), (lo, hi));
+            assert_eq!(
+                start_class(bound),
+                Start::Served,
+                "{label}: the line pair stands {:.3}·ε off the section over the countersink",
+                bound / eps
+            );
+            let (_, _, far) = nappe_starts(&cone, origin, normal);
+            if w < 0.4 {
+                assert!(
+                    far > eps,
+                    "{label}: the far branch starts past ε, {:.3}·ε",
+                    far / eps
+                );
+            }
+            let plate_depth = |q: Point3<f64>| Op::Subtract.depth(&disc, &void, q);
+            let vi = countersunk_cut_volume(w - alpha, shift);
+            let slack = 4.0 * eps * meridian_area / w.sin();
+            let points: Vec<_> = solid_truth::grid(p(-1.1, -0.05, -1.1), p(1.1, H + 0.05, 1.1), 8)
+                .into_iter()
+                .map(|q| pose.transform_point(q))
+                .collect();
+            let ops: [(&str, _, f64, &Truth<'_>); 6] = [
+                (
+                    "plate ∪ box",
+                    topo::union(&plate, &boxed, tol),
+                    vp + vb - vi,
+                    &|q| plate_depth(q).max(sb.depth(q)),
+                ),
+                (
+                    "box ∪ plate",
+                    topo::union(&boxed, &plate, tol),
+                    vp + vb - vi,
+                    &|q| plate_depth(q).max(sb.depth(q)),
+                ),
+                (
+                    "plate ∩ box",
+                    topo::intersect(&plate, &boxed, tol),
+                    vi,
+                    &|q| plate_depth(q).min(sb.depth(q)),
+                ),
+                (
+                    "box ∩ plate",
+                    topo::intersect(&boxed, &plate, tol),
+                    vi,
+                    &|q| plate_depth(q).min(sb.depth(q)),
+                ),
+                (
+                    "plate ∖ box",
+                    topo::subtract(&plate, &boxed, tol),
+                    vp - vi,
+                    &|q| plate_depth(q).min(-sb.depth(q)),
+                ),
+                (
+                    "box ∖ plate",
+                    topo::subtract(&boxed, &plate, tol),
+                    vb - vi,
+                    &|q| sb.depth(q).min(-plate_depth(q)),
+                ),
+            ];
+            for (op, got, v, truth) in ops {
+                let what = format!("{label} (start {:.3}·ε), {op}", far / eps);
+                let band = 1e-9 * v.max(1.0) + slack;
+                // The volume read at ε, its bracket charged; the pinned
+                // reading's own bracket is wider than the band, so the
+                // pinned check is held to it.
+                let pinned_pad = match &got {
+                    Ok(topo::BooleanResult::Body(b)) => {
+                        let sharp = topo::test_support::volume_at(&what, &b.body, tol, eps);
+                        topo::test_support::assert_volume_near(
+                            &what,
+                            sharp.volume,
+                            sharp.volume_pad,
+                            v,
+                            band,
+                        );
+                        topo::test_support::pinned_volume(&what, &b.body, tol).volume_pad
+                    }
+                    _ => 0.0,
+                };
+                solid_truth::assert_is(
+                    &what,
+                    &got,
+                    Want::Body(v, band + pinned_pad),
+                    truth,
+                    &[],
+                    &points,
                 );
             }
         }

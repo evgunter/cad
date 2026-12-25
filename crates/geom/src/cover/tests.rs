@@ -2947,6 +2947,81 @@ fn a_curves_pieces_read_as_each_pieces_cover_does() {
     }
 }
 
+/// **A region widened by a length moves every bound out by it**
+/// ([`Cover::within`]): the segment from `(0, 0, 0)` to `(1, 0, 0)`
+/// widened by `0.25` supports `x` to `1.25` and `−x` to `0.25`, `y` to
+/// `0.25` and `(1, 1, 0)` to `1 + 0.25·√2`; its nearest from `(3, 0, 0)`
+/// is `1.75` and its farthest `3.25`, from a point on it zero, never
+/// below; its ball's radius and its box's sides move out by the pad; its
+/// range about a circle about its axis moves out by the pad either way,
+/// floored at zero; and it proposes the segment's sites, none. Every
+/// sampled point within the pad of the segment lies in each bound. Red
+/// on a widening that moves a bound in, or not at all.
+#[test]
+fn a_region_widened_by_a_length_moves_every_bound_out_by_it() {
+    let seg = Cover::segment(Point3::origin(), Point3::new(1.0, 0.0, 0.0)).unwrap();
+    let pad = 0.25;
+    let wide = seg.clone().within(pad);
+    let close = |a: f64, b: f64, what: &str| assert!((a - b).abs() < 1e-12, "{what}: {a} vs {b}");
+    close(wide.support(Vec3::new(1.0, 0.0, 0.0)), 1.25, "support +x");
+    close(wide.support(Vec3::new(-1.0, 0.0, 0.0)), 0.25, "support −x");
+    close(wide.support(Vec3::new(0.0, 1.0, 0.0)), 0.25, "support +y");
+    close(
+        wide.support(Vec3::new(1.0, 1.0, 0.0)),
+        1.0 + pad * 2f64.sqrt(),
+        "support along an unnormalised direction",
+    );
+    let far = Site::Point(Point3::new(3.0, 0.0, 0.0));
+    close(wide.nearest_from(&far), 1.75, "nearest");
+    close(wide.farthest_from(&far), 3.25, "farthest");
+    close(
+        wide.nearest_from(&Site::Point(Point3::new(0.5, 0.1, 0.0))),
+        0.0,
+        "nearest from inside, floored",
+    );
+    let (c, r) = seg.ball();
+    let (cw, rw) = wide.ball();
+    close((cw - c).norm(), 0.0, "ball centre");
+    close(rw, r + pad, "ball radius");
+    let (lo, hi) = wide.box_in(&BoxAxes::World);
+    close(lo.y, -pad, "box low");
+    close(hi.x, 1.0 + pad, "box high");
+    let core = Core {
+        axis: Line {
+            origin: Point3::new(0.5, 0.0, 0.0),
+            dir: UnitVec3::squared(Vec3::new(1.0, 0.0, 0.0)),
+        },
+        radius: 2.0,
+    };
+    let (near, far_c) = seg.range_about(&Around::Circle(core));
+    let (wn, wf) = wide.range_about(&Around::Circle(core));
+    close(wn, (near - pad).max(0.0), "circle range near");
+    close(wf, far_c + pad, "circle range far");
+    assert!(wide.about().is_empty(), "a segment proposes no site");
+    let mut rng = Rng::from_seed(0x5eed_0f0a_1d00);
+    for _ in 0..200 {
+        let t = rng.unit();
+        let dir = Vec3::new(rng.unit() - 0.5, rng.unit() - 0.5, rng.unit() - 0.5).normalize();
+        let q = Point3::new(t, 0.0, 0.0) + dir * (pad * rng.unit());
+        for e in [
+            Vec3::new(1.0, 0.0, 0.0),
+            Vec3::new(0.3, -0.7, 0.2),
+            Vec3::new(0.0, 0.0, -1.0),
+        ] {
+            assert!(
+                (q - Point3::origin()).dot(e) <= wide.support(e) + 1e-12,
+                "{q:?} along {e:?}"
+            );
+        }
+        assert!((q - far_point()).norm() <= wide.farthest_from(&Site::Point(far_point())) + 1e-12);
+        assert!((q - far_point()).norm() >= wide.nearest_from(&Site::Point(far_point())) - 1e-12);
+    }
+}
+
+fn far_point() -> Point3<f64> {
+    Point3::new(3.0, -1.0, 0.5)
+}
+
 /// **A loop's cover over a window ends where the window does, motion and
 /// all**: at a dual the first piece's net starts at the loop's point at the
 /// window's start and the last ends at its end's, each with the tangent the

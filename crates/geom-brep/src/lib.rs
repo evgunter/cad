@@ -338,8 +338,8 @@ pub use pair_section::{
     TorusCoincidenceRead, TorusData, TorusDatum, TorusDisplacement, TorusGap, TorusPoseRefusal,
     TorusQuestion, TorusTorusPose, TtStance, TubeBox, Turn, Winding, WindsRefusal, ZeroKind,
     ZeroVerdict, axis_pose, coaxial_tangent, coaxial_tangent_circle, coaxial_tangent_kinds,
-    line_tilt, pair_section, plane_torus_closed_form, spline_pair_section, square_part,
-    tori_coincide,
+    line_tilt, pair_section, pair_section_over, plane_torus_closed_form, reads_its_own_region,
+    spline_pair_section, square_part, tori_coincide,
 };
 /// [`CarryError`]'s and [`CarryRefusal`]'s compiler-derived kinds, for a
 /// roster that samples every arm.

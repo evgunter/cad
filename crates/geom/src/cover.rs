@@ -385,6 +385,9 @@ enum Node<T: Real> {
     Meet(Chain<T>),
     Hull(Chain<T>),
     Convex(Box<Node<T>>),
+    /// Every point within the length of a point of the region
+    /// ([`Cover::within`]).
+    Within(Box<Node<T>>, T),
 }
 
 /// **A meet's or a hull's operands, in the order they were joined**: the
@@ -1111,6 +1114,19 @@ impl<T: Real> Cover<T> {
         Self(Node::Convex(Box::new(self.0)))
     }
 
+    /// **Every point within `pad` of the region**: the region widened by
+    /// a geometric tolerance, such as the band a point of two regions'
+    /// section is read within, which lies within the band of both and
+    /// not on their meet. Each bound is the region's, moved out by `pad`
+    /// (a support by `pad·|dir|`, a distance by `pad` either way, never
+    /// below zero, a ball's radius and a box's sides by `pad`); a site of
+    /// revolution it proposes is the region's, its level no longer
+    /// claimed. `pad` is taken as a length: its magnitude is read.
+    #[must_use]
+    pub fn within(self, pad: T) -> Self {
+        Self(Node::Within(Box::new(self.0), pad.abs()))
+    }
+
     /// **The support along `dir`**: an upper bound on `x·dir` over the
     /// region, a coordinate in the world's frame. `dir` need not be unit;
     /// the support is linear in it. How far the region runs from a point
@@ -1567,6 +1583,7 @@ impl<T: Real> Node<T> {
             Node::Meet(chain) => fold(chain, |n| n.support(from, e), T::min),
             Node::Hull(chain) => fold(chain, |n| n.support(from, e), T::max),
             Node::Convex(inner) => inner.support(from, e),
+            Node::Within(inner, pad) => inner.support(from, e) + *pad * e.norm(),
         }
     }
 
@@ -1587,6 +1604,7 @@ impl<T: Real> Node<T> {
                     Site::Line(_) => ball,
                 }
             }
+            Node::Within(inner, pad) => (inner.nearest_from(site) - *pad).max(T::zero()),
         }
     }
 
@@ -1598,6 +1616,7 @@ impl<T: Real> Node<T> {
             // A distance from a point or a line is convex, so its
             // greatest over the hull is its greatest over the region.
             Node::Convex(inner) => inner.farthest_from(site),
+            Node::Within(inner, pad) => inner.farthest_from(site) + *pad,
         }
     }
 
@@ -1609,6 +1628,9 @@ impl<T: Real> Node<T> {
                     n.about(sites);
                 }
             }
+            // A widened region keeps its sites, which propose and decide
+            // nothing; its range about them is its own ([`Node::circle_range`]).
+            Node::Within(inner, _) => inner.about(sites),
             Node::Hull(_) | Node::Convex(_) => {}
         }
     }
@@ -1641,6 +1663,11 @@ impl<T: Real> Node<T> {
                 },
             ),
             Node::Convex(inner) => inner.ball_and_box(),
+            Node::Within(inner, pad) => {
+                let ((c, r), (lo, hi)) = inner.ball_and_box();
+                let out = Vec3::new(*pad, *pad, *pad);
+                ((c, r + *pad), (lo - out, hi + out))
+            }
         }
     }
 }
@@ -1659,6 +1686,10 @@ impl<T: Real> Node<T> {
                 |n| n.circle_range(core),
                 |(n0, f0), (n1, f1)| (n0.min(n1), f0.max(f1)),
             ),
+            Node::Within(inner, pad) => {
+                let (near, far) = inner.circle_range(core);
+                ((near - *pad).max(T::zero()), far + *pad)
+            }
             // A circle's distance is not convex, so the hull is read
             // whole.
             Node::Convex(_) => core.through(
