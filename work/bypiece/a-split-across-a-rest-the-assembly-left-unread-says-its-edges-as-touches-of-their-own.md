@@ -26,8 +26,8 @@ notch, resting on the floor and on both legs. Assembled, then split across
   that they were not read. Each side's body states tier 3′, while a whole
   census of it finds the area rests with no record.
 
-A narrower block resting in the same notch, `[1, 1.75] × [0.25, 0.75] ×
-[1, 2.5]`, does the same.
+A block that hangs between the legs clear of the floor, `[1, 2] × [0, 1] ×
+[1.5, 3]`, does the same: two area rests at the `⊔`, and six touches a side.
 
 Every touch recorded is a true one, and the `⊔`'s four findings still stand
 beside them, so nothing is lost. But the person is told of a dozen contacts
