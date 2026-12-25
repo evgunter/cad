@@ -2983,3 +2983,98 @@ fn a_faces_region_keeps_the_side_of_each_point_it_placed() {
     }
     assert!(joined > 0, "no point is joined to one kept");
 }
+
+/// REVIEW PROBE (PR 11211): a face on both nappes, two of its edges straight
+/// through the apex with no vertex there, one of them stood `d` off sideways
+/// (within ε of the cone). A generator leg toward the apex meets that edge
+/// `d/(sin u·sin α)` from the apex, on either side of it: past the leg's open
+/// end by between ε and Kε for some. Prints what each path and the whole door
+/// answer; run on main and here.
+#[test]
+fn probe_a_landing_past_the_apex() {
+    let spread = 0.6;
+    let eps = b().zero();
+    let mut bodies = Vec::new();
+    for d in [0.0, 0.5, 0.9, -0.5, -0.9] {
+        let off = Vec3::new(0.0, d * eps, 0.0);
+        let (p0, q0) = (on_cone(0.0, 2.0) + off, on_cone(0.0, -2.0) + off);
+        let (p1, q1) = (on_cone(spread, 2.0), on_cone(spread, -2.0));
+        let region = cone(
+            vec![
+                segment(1, q0, p0),
+                cone_rim(2, 2.0, (0.0, spread), true),
+                segment(3, p1, q1),
+                cone_rim(4, -2.0, (0.0, spread), false),
+            ],
+            2.0,
+        );
+        for u in [0.05, 0.1, 0.2, 0.3, 0.45, 0.55, -0.1, -0.3, 0.7, 0.9] {
+            for v in [0.5, 1.0, -1.0] {
+                let p = on_cone(u, v);
+                let f = foot(&region, p);
+                let single: Vec<_> = [LegFamily::Crossing, LegFamily::Parallels]
+                    .into_iter()
+                    .flat_map(|family| [true, false].map(|forward| crate::region::Path::Single { family, forward }))
+                    .map(|path| match crate::region::read_path(&region, f, path, b()) {
+                        Ok(side) => format!("{side}"),
+                        Err(crate::ray_walk::RayFault::InBand(_)) => "in-band".into(),
+                        Err(crate::ray_walk::RayFault::Unread) => "unread".into(),
+                        Err(crate::ray_walk::RayFault::Graze) => "graze".into(),
+                        Err(_) => "other".into(),
+                    })
+                    .collect();
+                println!("APEX d {d:+} u {u:+} v {v:+}: paths {single:?} whole {:?}", region.contains(p, b()).ok());
+            }
+        }
+        bodies.push((d, bow_tie(p0, q0, spread)));
+    }
+    for (d, built) in bodies {
+        let (body, face) = match built { Ok(x) => x, Err(e) => { println!("BODY d {d:+} not built: {e}"); continue } };
+        println!("BODY d {d:+}: at rest {:?}", crate::validate_geometric(&body, geom_core::Tol::witness()).err().map(|e| e.len()));
+        for u in [0.05, 0.1, 0.2, 0.3, 0.45, 0.55, -0.1, -0.3, 0.7, 0.9] {
+            for v in [0.5, 1.0, -1.0] {
+                println!("BODY d {d:+} u {u:+} v {v:+}: {:?}", crate::contain::curved_face_containment(&body, face, on_cone(u, v), b()));
+            }
+        }
+    }
+}
+
+fn bow_tie(p0: Point3<f64>, q0: Point3<f64>, spread: f64) -> Result<(crate::Body<f64>, crate::FaceKey), String> {
+    use crate::construction::{FaceSurface, MefSite, MevSite};
+    let tol = geom_core::Tol::witness();
+    let s = |e: &dyn core::fmt::Debug| format!("{e:?}").chars().take(300).collect::<String>();
+    let mut body = crate::Body::<f64>::new();
+    let seed = body.mvfs(p0, geom_brep::FaceSense::ALONG).map_err(|e| s(&e))?;
+    let cone = body.set_face_surface(seed.face, FaceSurface::New {
+        surface: geom::Surface::Cone {
+            frame: geom::Frame::new(Point3::origin(), z_axis(), x_axis()),
+            slope: geom::ConeSlope::fixture_half_angle(ALPHA),
+        },
+        sense: geom_brep::FaceSense::ALONG,
+    }).map_err(|e| s(&e))?;
+    let first = body.mev_line(MevSite::Lone { r#loop: seed.r#loop }, q0, tol).map_err(|e| s(&e))?;
+    let rim = |body: &mut crate::Body<f64>, v: f64| {
+        let mid = on_cone(spread / 2.0, v);
+        let plane = body.add_surface(geom::Surface::Plane {
+            frame: geom::Frame::new(Point3::new(0.0, 0.0, mid.z), z_axis(), x_axis()),
+        });
+        (geom_brep::EdgeDescriptionSpec::Intersection {
+            pair: geom_brep::SurfacePair::new(cone, plane),
+            selector: geom_brep::CurveSelector::Witness(mid),
+        }, geom::Curve3::circle(Point3::new(0.0, 0.0, mid.z), z_axis(), geom_core::Size::fixture(v.abs() * sin_cos(ALPHA).0), x_axis() * v.signum()))
+    };
+    let (description, carrier) = rim(&mut body, -2.0);
+    let low = body.mev(MevSite::Fan { he1: first.he_minus, he2: first.he_minus }, on_cone(spread, -2.0),
+        geom_brep::EdgeCurveSpec { description, carrier, param_start: 0.0, param_end: spread }, tol).map_err(|e| s(&e))?;
+    let up = body.mev_line(MevSite::Fan { he1: low.he_minus, he2: low.he_minus }, on_cone(spread, 2.0), tol).map_err(|e| s(&e))?;
+    let (description, carrier) = rim(&mut body, 2.0);
+    // From the last corner back to the first: the arc run backwards.
+    let carrier = match carrier { geom::Curve3::Circle(c) => geom::Curve3::circle(c.frame().origin(), -z_axis(), geom_core::Size::fixture(2.0 * sin_cos(ALPHA).0), {
+        let (s, c) = sin_cos(spread); Vec3::new(c, s, 0.0) }), other => other };
+    let from = body.find_half_edge(seed.face, up.vertex, low.vertex).ok_or("no half-edge")?;
+    let face = body.mef(MefSite::Chords { he1: from, he2: first.he_plus },
+        geom_brep::EdgeCurveSpec { description, carrier, param_start: 0.0, param_end: spread },
+        FaceSurface::Shared { key: cone, sense: geom_brep::FaceSense::ALONG }, tol).map_err(|e| s(&e))?.face;
+    crate::test_support_fixtures::set_sheet_sense(&mut body, face, geom_brep::FaceSense::ALONG, tol);
+    Ok((body, face))
+}

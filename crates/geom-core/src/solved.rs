@@ -596,3 +596,6 @@ where
 
 #[cfg(test)]
 mod rows;
+
+#[cfg(test)]
+mod hunt;
