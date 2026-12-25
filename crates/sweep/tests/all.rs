@@ -386,6 +386,8 @@ mod a_thin_plug_in_a_pipes_wall_is_read;
 mod a_tied_vertex_is_kept_as_a_fact;
 #[path = "a_torus_class_is_read_over_both_tori.rs"]
 mod a_torus_class_is_read_over_both_tori;
+#[path = "a_torus_is_claimed_once.rs"]
+mod a_torus_is_claimed_once;
 #[path = "a_torus_wall_corner_against_its_cutting_plane.rs"]
 mod a_torus_wall_corner_against_its_cutting_plane;
 #[path = "a_torus_walls_boxes_move_with_the_model.rs"]
@@ -1718,6 +1720,8 @@ mod session_box_reach;
 
 #[path = "a_grazed_rim_never_pinches.rs"]
 mod a_grazed_rim_never_pinches;
+#[path = "an_op_never_joins_two_pieces_that_rest_on_each_other.rs"]
+mod an_op_never_joins_two_pieces_that_rest_on_each_other;
 #[path = "an_opened_face_is_no_wall.rs"]
 mod an_opened_face_is_no_wall;
 #[path = "letterform_intersects_in_every_order.rs"]
@@ -1864,6 +1868,8 @@ mod a_pending_end_face_is_refused_as_scaffolding;
 mod a_pinned_lofts_wall_cut_at_its_rim_holds_its_volume;
 #[path = "a_rest_on_a_cut_in_piece_lands_on_it.rs"]
 mod a_rest_on_a_cut_in_piece_lands_on_it;
+#[path = "a_rest_with_an_arc_is_one_record.rs"]
+mod a_rest_with_an_arc_is_one_record;
 #[path = "a_rod_through_a_lofted_wall.rs"]
 mod a_rod_through_a_lofted_wall;
 #[path = "a_rods_wall_at_a_node_is_read_as_a_notch.rs"]

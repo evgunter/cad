@@ -40,6 +40,9 @@ crossing without a flanking record", in five unions of that probe (`cone` 7, 16 
 21 and 65), each with a wall 1.3e-5 to 2.2e-5 past the rim. Main refused them in other words.
 So do `cones` 4, 203, 286, 557 and 769 of its later version (65e7224815), 4 at a slope of 0.3 and 557 at 3,
 the others steeper.
+`cone` 71 joined them with PR 11225, in the union of the cone's body with the ball's: a zone of
+a ball on a cone of slope 0.5, with walls 1.3e-5, 5.4e-5 and 2.2e-5 past the rim. It refused at a
+sector's side until the wall's side was read there.
 In all of them the wall beside the ball runs on past the rim by a step in band. The cone's line
 and the ball's circle part by `s²/2R` at `s` along the line, `R` the ball's radius, which at those
 steps is 0.09 to 0.85 of ε: the strip again. Traced no further.

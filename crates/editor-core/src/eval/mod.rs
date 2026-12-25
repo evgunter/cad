@@ -477,14 +477,15 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
 
     /// **The read body `body` of `node`'s value is in, and its index
     /// in that read's table**: a split's body `i` is its half at port
-    /// `i`, body 0 there; a family of bodies' body `i` is its member
-    /// `i`'s, at place `i` of its one read; any other node's body is
-    /// its one named output's at the same index. `None` for a family of
-    /// anything else, which is no one value.
+    /// `i`, body 0 there; a family's body is at its member's place in the
+    /// read of the port it is at ([`FamilyResult::read_at`]); any other
+    /// node's body is its one named output's at the same index. `None`
+    /// for a family whose members hold no body.
     pub fn body_read_of(&self, node: RecipeNodeId, body: u32) -> Option<(crate::VarId, u32)> {
         let payload = match self.result(node)? {
-            NodeResult::Members(family) if family.of_bodies() => {
-                return Some((self.at_var(node)?, body));
+            NodeResult::Members(family) => {
+                let (port, place) = family.read_at(body)?;
+                return Some((self.output_var(node, port)?, place));
             }
             result => &result.value()?.payload,
         };
@@ -493,6 +494,35 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
                 Some((self.output_var(node, u8::try_from(body).ok()?)?, 0))
             }
             _ => Some((self.at_var(node)?, body)),
+        }
+    }
+
+    /// **The output-body index of the body `body` of `var`'s table**, in
+    /// the node `var` reads: [`Self::body_read_of`]'s inverse.
+    pub(crate) fn output_index(&self, var: crate::VarId, body: u32) -> Option<u32> {
+        let (node, port) = self.read_port(var)?;
+        self.result(node)?.output_index(port, body)
+    }
+
+    /// **Whether `node`'s value has a place for the output body `body`**,
+    /// whether or not a body is in it: a member's of its family, a half's
+    /// of a split, and body 0 of any other value of one body. An empty
+    /// half, or an empty boolean, holds its place.
+    pub(crate) fn has_body_place(&self, node: RecipeNodeId, body: u32) -> bool {
+        match self.result(node) {
+            Some(NodeResult::Members(family)) => family
+                .read_at(body)
+                .and_then(|(port, place)| Some((family.bodies(port).ok()?, place)))
+                .is_some_and(|(bodies, place)| {
+                    usize::try_from(place).is_ok_and(|place| place < bodies.places.len())
+                }),
+            Some(result) => result.value().is_some_and(|value| match &value.payload {
+                ValuePayload::Split { .. } => {
+                    crate::names::SplitHalf::of_output_body(body).is_some()
+                }
+                payload => payload.one_body().is_some() && body == 0,
+            }),
+            None => false,
         }
     }
 
@@ -1025,6 +1055,20 @@ pub(in crate::eval) enum NodeResult<T: topo::AtRestPolicy + Decide> {
 }
 
 impl<T: topo::AtRestPolicy + Decide> NodeResult<T> {
+    /// **The output-body index of the body `body` of its port `port`'s
+    /// table**: a family's body at its member's place
+    /// ([`FamilyResult::index_of`]), a split's half at its own, any other
+    /// value's as it stands. `None` where it has no value.
+    pub(crate) fn output_index(&self, port: u8, body: u32) -> Option<u32> {
+        Some(match self {
+            Self::Members(family) => family.index_of(port, body),
+            result => match &result.value()?.payload {
+                ValuePayload::Split { .. } => u32::from(port),
+                _ => body,
+            },
+        })
+    }
+
     /// The successful value, if this result is `Ok`.
     pub(in crate::eval) fn value(&self) -> Option<&NodeValue<T>> {
         match self {
@@ -1271,9 +1315,9 @@ impl<T: topo::AtRestPolicy + Decide> FamilyResult<T> {
 
     /// **Its bodies, as a family of bodies**: [`Self::bodies`] at port 0,
     /// where each member is one body ([`Self::of_bodies`]). The door a
-    /// reader takes that addresses a family's bodies by place alone — a
-    /// `(node, index)` body address, a node's sources — which a family of
-    /// splits, two halves at two ports, does not answer.
+    /// reader takes that wants one body per member, which a family of
+    /// splits, two halves at two ports, does not answer: a `(node, index)`
+    /// body address reads that through [`Self::read_at`].
     ///
     /// # Errors
     ///
@@ -1284,7 +1328,68 @@ impl<T: topo::AtRestPolicy + Decide> FamilyResult<T> {
         }
         self.bodies(0)
     }
+
+    /// **The port and the place that output body `index` of this family is
+    /// at**, the index a `(node, index)` body address carries: a family of
+    /// bodies' at place `index` of port 0, a family of splits' at its
+    /// member's place of its half's port, the members in index order and
+    /// each member's two halves in turn
+    /// ([`crate::names::SplitHalf::of_member_body`]). `None` for a family
+    /// whose members hold no body. A place past the family's is answered
+    /// here and holds none in [`FamilyBodies::body_at`].
+    pub fn read_at(&self, index: u32) -> Option<(u8, u32)> {
+        match self.ports() {
+            [] => None,
+            [port] => Some((*port, index)),
+            _ => {
+                let (member, half) = crate::names::SplitHalf::of_member_body(index);
+                Some((half.port(), member))
+            }
+        }
+    }
+
+    /// **The output body at place `place` of port `port`**: the inverse of
+    /// [`Self::read_at`].
+    pub fn index_of(&self, port: u8, place: u32) -> u32 {
+        match crate::names::SplitHalf::of_output_body(u32::from(port)) {
+            Some(half) if self.ports().len() > 1 => half.member_body(place),
+            _ => place,
+        }
+    }
+
+    /// **Every body it holds, with its output-body index**
+    /// ([`Self::index_of`]), in index order: an empty place holds none and
+    /// shifts no other's index. `None` for a family whose members hold no
+    /// body.
+    pub(crate) fn indexed(&self) -> Option<Vec<IndexedBody<'_, T>>> {
+        let ports = self.ports();
+        if ports.is_empty() {
+            return None;
+        }
+        let mut held: Vec<_> = ports
+            .iter()
+            .flat_map(|&port| {
+                let bodies = self
+                    .bodies(port)
+                    .unwrap_or_else(|_| unreachable!("a family holds bodies at each of its ports"));
+                bodies
+                    .places
+                    .iter()
+                    .zip(0_u32..)
+                    .map(move |(place, at)| (port, at, place))
+            })
+            .filter_map(|(port, at, place)| {
+                Some((self.index_of(port, at), place.body.as_ref()?, &place.carry))
+            })
+            .collect();
+        held.sort_unstable_by_key(|&(index, ..)| index);
+        Some(held)
+    }
 }
+
+/// **One body of a family with its output-body index**, and what it
+/// carries ([`FamilyResult::indexed`]).
+pub(crate) type IndexedBody<'a, T> = (u32, &'a Framed<T>, &'a Carry<T>);
 
 /// **One place of a family of bodies** ([`FamilyBodies`]).
 #[derive(Debug, Clone)]
@@ -1329,14 +1434,6 @@ impl<T: topo::AtRestPolicy + Decide> FamilyBodies<T> {
             .ok()
             .and_then(|k| self.places.get(k))
             .and_then(|place| place.body.as_ref())
-    }
-
-    /// **The place of the member at `at`**, its index values, among
-    /// these places.
-    pub(crate) fn position(&self, at: &[u32]) -> Option<usize> {
-        (self.places)
-            .binary_search_by(|place| place.at.as_slice().cmp(at))
-            .ok()
     }
 
     /// The family's one name table.
@@ -2101,10 +2198,12 @@ pub enum BooleanValue<T: topo::AtRestPolicy + Decide> {
 /// cut apart.
 #[derive(Debug, Clone)]
 pub struct Pieces<T: topo::AtRestPolicy + Decide> {
-    /// The node whose names key them: each piece's names are spelled in
-    /// the holder's table under this node, keyed by the piece's read
-    /// ([`crate::names::RoleSeg::From`]).
-    pub by: RecipeNodeId,
+    /// The node whose names key them, for a `⊔`'s: each piece's names are
+    /// spelled in the holder's table under this node, keyed by the
+    /// piece's read ([`crate::names::RoleSeg::From`]). `None` for the
+    /// pieces of a cut `⊔`, whose own tables spell them as the holder's
+    /// does.
+    pub by: Option<RecipeNodeId>,
     /// The pieces, in member order.
     pub pieces: Vec<Piece<T>>,
 }
@@ -2659,6 +2758,9 @@ pub enum LeftOutFault {
     /// The family has no member at the key, as a member read's index
     /// leaves its range ([`NodeErrorKind::MemberOutOfRange`]).
     NoSuchMember,
+    /// The entry reads one row of the family, and the key is in another
+    /// (`…g[1] less g[0, 2]`): the entry holds no such member to leave out.
+    OutsideTheRow,
     /// Two keys came to one value (`…xs less xs[a], xs[b]`): each is one
     /// member's, so two that agree are refused, never read as one. A key
     /// written twice is refused at the doors
@@ -3984,6 +4086,10 @@ impl crate::spoken::Say for NodeErrorKind {
                     LeftOutFault::NoSuchMember => (
                         "and it has none there: that is outside its indices' range",
                         "leave out a member each index's count holds, or none",
+                    ),
+                    LeftOutFault::OutsideTheRow => (
+                        "and reads another row of its members, which that is not in",
+                        "leave out a member of the row it reads, or none",
                     ),
                     LeftOutFault::Twice => ("twice", "leave each member out once"),
                 };
@@ -6905,6 +7011,31 @@ impl<T: topo::AtRestPolicy + Decide> ReadEvaluation<T> {
         self.0.read_body(var, index)
     }
 
+    /// **The pose variable `pose` in the coordinates of `body`**, bound
+    /// as a reader binds it ([`wire::pose::eval_posed`]) under `env`.
+    /// `None` where it refuses, or the two frames' relative motion does.
+    pub(crate) fn pose_beside(
+        &self,
+        (doc, env): (&crate::ProfileDoc, &crate::expr::VarEnv<T>),
+        pose: crate::VarId,
+        body: &Framed<T>,
+        tol: Tol,
+    ) -> Option<PoseValue<T>>
+    where
+        T: EvalScalar + crate::mate::SolveScalar,
+    {
+        for node in doc.port_reaches(pose) {
+            self.asked(node);
+        }
+        let view = wire::View::of_evaluation(&self.0);
+        let read = crate::pose::RoleRead::plain(pose);
+        let slot = crate::OperandSlot::Tool;
+        let band = geom_core::Band::linear(tol).ok()?;
+        wire::pose::eval_posed(doc, &view, slot, read, env, tol)
+            .and_then(|posed| posed.read_into(body.frame(), band))
+            .ok()
+    }
+
     /// [`traced_faces_of`], of a profile asked for ([`Self::asked`]): the
     /// bodies its faces are on are the profile's own reads, so asking for
     /// it asked for them.
@@ -8182,7 +8313,7 @@ fn resolve_appearance<T: topo::AtRestPolicy + Decide>(
                     .iter()
                     .filter_map(|&port| {
                         let bodies = family.bodies(port).ok()?;
-                        Some((u32::from(port), bodies.table()))
+                        Some((port, bodies.table()))
                     })
                     .collect();
                 return (id, Ok(tables));
@@ -8192,7 +8323,7 @@ fn resolve_appearance<T: topo::AtRestPolicy + Decide>(
                 id,
                 state.map(|v| {
                     (0u8..)
-                        .map_while(|port| v.output(port).map(|out| (u32::from(port), out.table())))
+                        .map_while(|port| v.output(port).map(|out| (port, out.table())))
                         .collect()
                 }),
             )
@@ -8211,7 +8342,12 @@ fn resolve_appearance<T: topo::AtRestPolicy + Decide>(
             .cloned()
             .collect(),
     };
-    appearance::resolve(doc.appearance(), order, &states, &reads)
+    let index_of = |node: RecipeNodeId, port: u8, body: u32| {
+        nodes
+            .get(&node)
+            .and_then(|held| held.output_index(port, body))
+    };
+    appearance::resolve(doc.appearance(), order, &states, &reads, &index_of)
 }
 
 /// **One node of the schedule, evaluated**, and whether it was a memo reuse
@@ -9156,6 +9292,8 @@ where
         tol,
     );
     let content_key = members::member_key(content_key, at);
+    let rows = wire::memberless_rows(doc, node, &reads, (&slot_values, env));
+    let content_key = rows_key(content_key, &rows);
     let naming_key = naming_key(content_key, reads.list());
     // A clearance verdict that read the `f64` rebuild is this run's only
     // where this run's rebuild reads the same at its two sides
@@ -9534,7 +9672,6 @@ mod tag {
             AXIS = 2,
             POINT = 3,
             THROUGH = 5,
-            MEET = 6,
             FLIP = 7,
             CARRIED = 10,
             SLIDE = 11,
@@ -9576,10 +9713,15 @@ mod tag {
         /// values are slots, fed with the slot values. `LEFT_OUT` is the
         /// word before the keys its splices leave out
         /// ([`crate::Spell::left_out`]), as sparely: each splice's place,
-        /// its number of keys and each key's number of indices.
+        /// its number of keys and each key's number of indices. A splice
+        /// that carries an index is a row of its family, which its number
+        /// of indices says: fewer than the family's own.
+        /// `ROWS` is the word before what the family's key cannot say of a
+        /// row with no member in it ([`super::rows_key`]).
         index {
             READS = 1,
             LEFT_OUT = 2,
+            ROWS = 3,
         }
         /// A family's members ([`super::members`]): a member's key is
         /// its operation's at one value of its indices, then `AT` and
@@ -10675,6 +10817,26 @@ where
     h.finish()
 }
 
+/// `key`, with whether each row that the node names and no member stands in
+/// is there ([`wire::memberless_rows`]); itself where there is no such row.
+fn rows_key(key: ContentKey, rows: &[bool]) -> ContentKey {
+    if rows.is_empty() {
+        return key;
+    }
+    let mut h = KeyHasher::new();
+    h.write_key(key);
+    h.write_tag(tag::index::ROWS);
+    h.write_u64(rows.len() as u64);
+    for &there in rows {
+        h.write_tag(if there {
+            tag::presence::PRESENT
+        } else {
+            tag::presence::ABSENT
+        });
+    }
+    h.finish()
+}
+
 /// **One read a node's keys feed** (D10): the operation `at` defining
 /// the variable read, the port read, and that operation's key.
 fn feed_port(h: &mut KeyHasher, port: u8) {
@@ -11458,6 +11620,7 @@ fn seg_content_tag(tag: SegTag) -> u8 {
         S::BandSection => 58,
         S::HostFoot => 59,
         S::ConventionalVertex => 60,
+        S::Copy => 69,
         S::BandFace => 34,
         S::BandTrim => 35,
         S::BandFoot => 36,
@@ -11794,7 +11957,7 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
             h.name(edge);
             h.write_tag(rim(*support));
         }
-        RoleSeg::BandFoot(n) | RoleSeg::ConventionalVertex(n) => {
+        RoleSeg::BandFoot(n) | RoleSeg::ConventionalVertex(n) | RoleSeg::Copy(n) => {
             h.name(n);
         }
         RoleSeg::BandCut(n) => {

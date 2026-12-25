@@ -1508,9 +1508,7 @@ placement's alone.
   open. Today's means is the cut, by a plane or an axis that crosses what
   it cuts: a plane cut by a plane is a flag, a plane cut by an axis or an
   axis cut by a plane is a pivot, and a flag cut by a plane is a frame. A
-  cut refuses where the two do not cross. *Not yet:* the pivot and the
-  frame are not built so
-  (`work/msolve/a-pivot-and-a-frame-are-built-by-a-cut.md`).
+  cut refuses where the two do not cross.
 - **A direction is one value**, its unit ray, written in a family of
   forms (`[recipe.forms]`). A 2-D direction is an angle, or a ray with
   two `Length` components. A 3-D direction has no ray form yet: it is
@@ -1917,11 +1915,12 @@ document's constructions and statements generate:
 - **A mate** states that the two poses it equates, read with its sense,
   are one construction, wherever the placement evaluates. So a wall each
   part builds through the edge of a mated flag, at one angle to it by
-  construction, is one construction read over both. A pose a value moves off the mate's target (a standoff) is
-  not one with it.
+  construction, is one construction read over both. A pose a value moves
+  off the mate's target (a standoff) is not one with it.
 
-  *Not yet:* the walls and seats that a flag or a pivot mate makes one
-  (`work/msolve/a-flag-or-pivot-mate-is-structural-for-the-walls-and-seats-it-makes.md`).
+  *Not yet:* a corner that such a wall lays on the mated edge, and a wall
+  of a part from another document where an operator reads the two
+  (`work/coincide/a-corner-on-a-mated-edge-is-unproven-where-two-parts-are-glued.md`).
 - **A traced profile** states a tangency: a piece drawn along a face's
   trace and swept by a motion in the symmetry that face's construction
   states is tangent to the face along the swept curve. One whose frame's

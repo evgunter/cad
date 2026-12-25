@@ -589,7 +589,7 @@ fn a_union_bridging_a_seat_touches_itself_and_one_on_a_piece_builds() {
                         faces,
                     }) => {
                         assert_eq!(o, operand, "{what}: the seat's operand");
-                        assert_eq!(record, 0, "{what}: the seat's record");
+                        assert_eq!(record, Some(0), "{what}: the seat's record");
                         assert_eq!(faces, seat.faces(), "{what}: the seat's faces");
                     }
                     other => panic!("{what}: refuses TouchesItself, got {:?}", other.map(|_| ())),
@@ -1267,7 +1267,7 @@ fn a_forged_record_of_the_seat_refuses_loudly() {
             one_solid,
             Err(BooleanError::TouchesItself {
                 operand: Operand::B,
-                record: 1, // the forged record, the tool's second after its seat
+                record: Some(1), // the forged record, the tool's second after its seat
                 ..
             })
         ),

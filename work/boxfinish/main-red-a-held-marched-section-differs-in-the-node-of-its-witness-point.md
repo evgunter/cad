@@ -2,7 +2,7 @@
 id: main-red-a-held-marched-section-differs-in-the-node-of-its-witness-point
 kind: issue
 title: Main red: a test-build Boolean over a box panics 'a held value differs from the one derived again' on a marched section, whose witness point is a new node at each derivation
-status: open
+status: dispatched
 opened: 2026-12-25
 priority: P1
 cost: E
