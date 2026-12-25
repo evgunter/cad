@@ -182,9 +182,8 @@ fn every_entry_verb_installs_the_guide() {
     use profile::{Step, Verb};
     use std::f64::consts::FRAC_PI_2;
 
-    // The angle slot is pinned so `line` resolves: the verb has a second
-    // row (the straight continuation, off a directed point with NO bound
-    // angle), and an unannotated tip leaves both rows applicable.
+    // The angle slot is written out because `line` is a method of a tip
+    // with a bound angle alone.
     let tail_from_directed = |chain: profile::PartialPath<f64, _, profile::path::HasAng>| {
         chain
             .line(3.0, Tol::witness())
@@ -978,6 +977,7 @@ fn a_guided_pass_reproduces_and_checks_an_arrival_carrier_emission() {
         .at(Point2::new(2.0, 6.0))
         .toward(-1.0, 0.0, tol())
         .unwrap()
+        .tangent()
         .line(2.0, tol())
         .unwrap()
         .line_to(Start, tol())

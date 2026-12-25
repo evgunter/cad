@@ -116,10 +116,16 @@ mode or setting changes what glues.
 `StaleContactDeclaration`. A touch between two solids that one operation
 made, with no record, is `UnrecordedContact`. Two copies or two imported
 parts had no operation to decide between them, so there the census
-decides, and writes the record that its next run confirms. Inside one
-solid, two cells that meet are the embedding question's to refuse
-([topology.tiers]). *Not yet*: until the gate asks it, the census looks
-there for a few kinds only (`census.rs`, "Discovered within one solid").
+decides, and writes the record that its next run confirms.
+
+Two copies can overlap in one place and rest on each other in another.
+The census then says both: it records a touch where it reads the two
+materials apart beside it, and leaves the overlap a finding.
+
+Inside one solid, two cells that meet are the embedding question's to
+refuse ([topology.tiers]). *Not yet*: until the gate asks it, the census
+looks there for a few kinds only (`census.rs`, "Discovered within one
+solid").
 
 **C1 — How two boundaries can touch at a point.** Take a point inside a
 face of each. Write each boundary as a height over its tangent plane,
@@ -624,7 +630,16 @@ promises. Here is how each is checked.
   that stopped half way (`JoinableVertexAtRest`,
   `MergeableFacesAtRest`). One that cannot be decided refuses too. The
   period cut of a curved wall stays, and so does a curved run that the
-  merge records as skipped. Two faces on splines are asked what any two
+  merge records as skipped, but for a wrap edge that a cut leaves between
+  two pieces of the face it closed, which the merge glues across on a
+  cylinder or a torus. *Not yet* ([topology.conventions]): a run on a
+  torus whose pieces meet round a vertex inside it, and which would glue
+  into a cap with no vertex on its outline, is left in its pieces, so a
+  ring cut flat across its seam has more faces than the same ring turned.
+  The Boolean cannot yet section such a cap round its middle, and a
+  second cut starts from the edges that stay
+  (`work/secttorus/a-cut-round-a-torus-cap-crosses-no-edge-and-refuses.md`).
+  Two faces on splines are asked what any two
   are: whether one record that one of them wears holds both
   ([coincidence.door]). *Today's means*: one does where the two control
   nets, on one basis up to reversing, swapping or rescaling the

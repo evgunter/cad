@@ -1471,9 +1471,14 @@ impl NotFinished {
 /// census's own words for the finding ([`Self::subject`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CensusDecision {
-    /// Whether two of the body's cells touch as their record states
-    /// ([`ValidationError::CensusEscalated`]).
-    Touch,
+    /// Whether two of the body's cells touch, or how they lie where they
+    /// do ([`ValidationError::CensusEscalated`]).
+    Touch {
+        /// One of the two.
+        a: crate::EntityId,
+        /// The other.
+        b: crate::EntityId,
+    },
     /// Whether two faces touch, as the contact certifier reads a
     /// recorded pair ([`crate::contact::ContactRefusal::Escalated`]).
     FacesTouch,
@@ -1497,7 +1502,7 @@ impl CensusDecision {
     #[must_use]
     pub const fn subject(self) -> &'static str {
         match self {
-            Self::Touch => crate::validate::BODY_TOUCH_SUBJECT,
+            Self::Touch { a, b } => crate::validate::cells_subject(a, b),
             Self::FacesTouch => crate::validate::FACES_TOUCH_SUBJECT,
             Self::RegionsOverlap => crate::chart_region::OVERLAP_SUBJECT,
             Self::Containment { decision, .. } => crate::contain::placement_subject(decision),
@@ -1529,7 +1534,9 @@ impl CensusEscalation {
         use crate::contact::ContactRefusal as Lane;
         use crate::validate::CensusUnsupportedCause as Cause;
         let (decision, cause) = match finding {
-            ValidationError::CensusEscalated { cause } => (CensusDecision::Touch, *cause),
+            ValidationError::CensusEscalated { a, b, cause } => {
+                (CensusDecision::Touch { a: *a, b: *b }, *cause)
+            }
             ValidationError::CensusUnsupported { cause, .. } => match cause {
                 Cause::ContactLane(Lane::Escalated { diag }) => (CensusDecision::FacesTouch, *diag),
                 Cause::ContactLane(Lane::NotCertifiable { .. }) => return None,
@@ -1542,7 +1549,8 @@ impl CensusEscalation {
                     | Region::TrimOffFace { .. }
                     | Region::MissingCache { .. }
                     | Region::ArmUnbounded { .. }
-                    | Region::SeamBranch
+                    | Region::SeamBranch { .. }
+                    | Region::LoopWinds { .. }
                     | Region::PeriodFold
                     | Region::CarrierTilt
                     | Region::TouchingBoundary
@@ -2070,14 +2078,17 @@ mod tests {
             subject: CensusSubject::FacePair(Default::default(), Default::default()),
             cause,
         };
+        let null = crate::EntityId::Face(Default::default());
         // A loop boundary's straddle, as the walk raises it.
         let (placed, straddle) = crate::contain::CONTAINMENT_RAISED[2];
         let rows = [
             (
                 ValidationError::CensusEscalated {
+                    a: null,
+                    b: null,
                     cause: cause(geom_brep::PlaneEqRead::Offset.erased()),
                 },
-                CensusDecision::Touch,
+                CensusDecision::Touch { a: null, b: null },
                 geom_brep::PlaneEqRead::Offset.erased(),
             ),
             (
@@ -2575,7 +2586,7 @@ pub(crate) mod standing_tests {
         ),
         (
             "ShortLoop",
-            "a collapsed loop beside a periodic wrap not built",
+            "a collapsed loop beside a sphere's lune from pole to pole, a reading not built",
         ),
         (
             "MergeUndecidedAtRest/Pcurve",

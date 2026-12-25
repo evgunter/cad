@@ -1154,7 +1154,7 @@ pub struct LoftSection<R = crate::VarId, S = crate::VarId> {
 /// it is the rule that is stored and not the points it gives: an edit to
 /// a profile moves them.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-#[serde(deny_unknown_fields, rename_all = "snake_case")]
+#[serde(rename_all = "snake_case")]
 pub enum LoftMatch<S = crate::VarId> {
     /// Vertex `k` of every section's loop on one strut, counted from each
     /// loop's written start. Every section needs as many.
@@ -1162,6 +1162,12 @@ pub enum LoftMatch<S = crate::VarId> {
     /// The author's own struts, in any order. Every vertex of every
     /// section needs one.
     Struts(Vec<LoftStrut<S>>),
+    /// Two points correspond where the sections face the same way: one
+    /// plane touches both with both on one side of it. Every outline has
+    /// to be convex and every section parallel to the first. A wall that
+    /// comes to a corner needs v-degree 1, and only there are holes held to
+    /// keep clear of each other.
+    Wrap,
 }
 
 /// **One strut of [`LoftMatch::Struts`]**: a seam of the loft, through
@@ -1235,7 +1241,7 @@ impl<S> LoftMatch<S> {
     #[must_use]
     pub fn struts(&self) -> &[LoftStrut<S>] {
         match self {
-            Self::InOrder => &[],
+            Self::InOrder | Self::Wrap => &[],
             Self::Struts(struts) => struts,
         }
     }
@@ -1243,7 +1249,7 @@ impl<S> LoftMatch<S> {
     /// The struts listed, to write.
     pub(crate) fn struts_mut(&mut self) -> &mut [LoftStrut<S>] {
         match self {
-            Self::InOrder => &mut [],
+            Self::InOrder | Self::Wrap => &mut [],
             Self::Struts(struts) => struts,
         }
     }
@@ -1274,6 +1280,7 @@ impl<S> LoftMatch<S> {
     ) -> Result<LoftMatch<S2>, E> {
         Ok(match self {
             Self::InOrder => LoftMatch::InOrder,
+            Self::Wrap => LoftMatch::Wrap,
             Self::Struts(struts) => LoftMatch::Struts(
                 struts
                     .iter()

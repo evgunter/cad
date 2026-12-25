@@ -259,7 +259,10 @@ pub fn stored_reading(
                             // singleton of its names' entity kind, as a
                             // distance reference mints one.
                             let at = match pose_read {
-                                crate::pose::PoseRead::Face | crate::pose::PoseRead::Of => {
+                                crate::pose::PoseRead::Face
+                                | crate::pose::PoseRead::Edge
+                                | crate::pose::PoseRead::Vertex
+                                | crate::pose::PoseRead::Of => {
                                     crate::OperandSlot::Measured(crate::MeasureVerb::Distance, 0)
                                 }
                                 _ => slot,

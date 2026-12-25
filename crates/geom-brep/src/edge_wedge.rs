@@ -15,7 +15,7 @@
 //! second-order decision the walk reads its tangency's material pairing
 //! ([`crate::Tangency::pairing`]); after a positive one, which end of the
 //! wedge the faces make, the jet's κ_rel signed into the plus face's
-//! outward frame ([`crate::material_kappa_rel`]). The flags those reads
+//! outward frame ([`crate::TangentJet::material_bend`]). The flags those reads
 //! leave are folded into the material verdict (D1's tier-3 table): the
 //! π seam, the cusp and the slit where the tangency is jet-determinate,
 //! the lamina where the opposed faces' jets osculate, and a split where
@@ -39,8 +39,7 @@ use crate::contact::{CreaseCloses, Crossed};
 use crate::dihedral::{
     Convexity, Dihedral, FaceJet, JetStation, MaterialPairing, MixedStations, SecondOrderWalk,
     SpanCap, Station, StationHook, Tangency, WalkSpan, WedgeEnd, WedgeEscalation, WedgeRung,
-    classify_faces, decide_nonzero_reported, interior_stations, material_kappa_rel,
-    second_order_walk,
+    classify_faces, decide_nonzero_reported, interior_stations, second_order_walk,
 };
 
 /// Whether two faces that meet smoothly along an edge separate at second
@@ -702,7 +701,7 @@ impl<T: Decide> SideImage<T> {
         };
         let (t0, t1) = (*t0, *t1);
         let ta = carrier.param_near(a.point(), *near)?;
-        let tb = carrier.param_near(b.point(), ta)?;
+        let tb = carrier.param_beside(b.point(), ta)?;
         let (lo, hi) = (ta.min(tb), ta.max(tb));
         let (inner_lo, inner_hi) = (lo.max(t0), hi.min(t1));
         let turn = T::pi() + T::pi();
@@ -1427,10 +1426,8 @@ fn implicit_turn<T: Decide>(
             let off = band.zero_width().at::<T>();
             Some(length / (radius - off).max(T::zero()))
         }
-        Surface::Cone {
-            frame, half_angle, ..
-        } => {
-            let (_, c_a) = half_angle.sin_cos();
+        Surface::Cone { frame, slope, .. } => {
+            let (_, c_a) = slope.sin_cos();
             let (_, w) = crate::implicit::axial_radial(at, frame.origin(), frame.axis());
             let off = band.zero_width().at::<T>();
             let apart = w.norm() - length - off / c_a;
@@ -1622,13 +1619,9 @@ impl<T: Decide> StationHook<T> for MaterialReads {
         station: &JetStation<T>,
         &(i, _): &(u32, Tangency<T>),
     ) -> ControlFlow<WedgeEscalation> {
-        let signed = material_kappa_rel(station.jet.kappa_rel, self.sense_plus);
+        let bend = station.jet.material_bend(self.sense_plus);
         let (end, margin) = match recorded_as(self.end, || {
-            decide_nonzero_reported(
-                WedgeRead::CuspSide,
-                Margin::sagitta(signed, station.arm),
-                self.band,
-            )
+            decide_nonzero_reported(WedgeRead::CuspSide, bend.at(station.arm), self.band)
         }) {
             Ok((NonzeroSign::Positive, margin)) => (WedgeEnd::Cusp, margin),
             Ok((NonzeroSign::Negative, margin)) => (WedgeEnd::Slit, margin),
@@ -3071,7 +3064,7 @@ mod tests {
         );
         let cone = Surface::Cone {
             frame,
-            half_angle: geom::HalfAngle::fixture(0.5),
+            slope: geom::ConeSlope::fixture_half_angle(0.5),
         };
         // The cone's normal turns `cos α` per radian of azimuth: a
         // quarter-metre of carrier three metres from the axis turns it by
@@ -4353,7 +4346,7 @@ mod cone_ruling_rows {
     fn cone() -> Surface<f64> {
         Surface::Cone {
             frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: geom::HalfAngle::fixture(ALPHA),
+            slope: geom::ConeSlope::fixture_half_angle(ALPHA),
         }
     }
 

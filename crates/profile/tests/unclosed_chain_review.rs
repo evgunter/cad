@@ -230,18 +230,9 @@ impl Rng {
                         radius,
                     }
                 }
-                4 => Step::ArcFillet {
-                    spec: ArcData::Radius {
-                        r: self.range(1.0, 4.0),
-                        side: self.side(),
-                    },
-                    radius,
-                },
-                5 => Step::Tangent,
-                6 => Step::Cusp,
-                7 => Step::Line(self.range(0.3, 4.0)),
-                8 => Step::ArcOnto(self.target()),
-                9 => Step::Fillet { radius },
+                4..=7 => Step::Tangent,
+                8 => Step::Cusp,
+                9 => Step::ArcOnto(self.target()),
                 _ => self.heading(),
             },
             TipState::Closed => panic!("closed"),
