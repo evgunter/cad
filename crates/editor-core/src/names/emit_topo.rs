@@ -4426,16 +4426,13 @@ impl<T: Decide> Track<T> {
         read: NameRead,
         bnd: geom_core::Band,
     ) -> Result<Option<Vec<(T, T)>>, NamingError> {
-        if let Some(per) = self.period.filter(|_| arc.closed) {
-            for p in [arc.p0, arc.mid, arc.p1] {
-                if self.offset_as(p, read, bnd)?.is_none() {
-                    return Ok(None);
-                }
-            }
-            return Ok(Some(self.each_turn((T::zero(), per))));
-        }
-        let span = self.span_as(arc, read, bnd)?;
-        Ok(span.map(|(lo, hi, _)| self.each_turn((lo, hi))))
+        let Some((lo, hi, _)) = self.span_as(arc, read, bnd)? else {
+            return Ok(None);
+        };
+        Ok(Some(match self.period {
+            Some(per) if arc.closed => self.each_turn((T::zero(), per)),
+            _ => self.each_turn((lo, hi)),
+        }))
     }
 
     /// Whether `p` lies on this edge: on its carrier at an offset within
