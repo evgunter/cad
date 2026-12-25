@@ -141,7 +141,8 @@ pub enum Pose<T: Real> {
     /// The span and the surface do not meet: no point of the span is within
     /// `Kε` of the surface, a span nearer than that being a window. A bound
     /// that shows it ahead of the rungs keeps room for what it may overstate
-    /// ([`stands_off`]).
+    /// ([`stands_off`]); a parallel line's offset is read bare ([`axis_offset`]),
+    /// so to its rounding.
     Apart,
     /// The span touches the surface at one nondegenerate double root
     /// ([`Touch`]), the pose's decided special case of an isolated

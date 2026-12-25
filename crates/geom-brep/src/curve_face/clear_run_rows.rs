@@ -185,12 +185,13 @@ fn a_spiric_clear_of_a_plane_says_that_alone_however_it_leans() {
     }
 }
 
-/// **A line a hair inside `Kε` of a far wall is not said clear**: lines along the
+/// **A line a hair inside `Kε` of a far wall is not shown clear**: lines along the
 /// axis at ε = 1e-12, hundreds of metres from the origin and off the wall by
 /// within a thousandth of `Kε`, each told from `Kε` by the exact squares of its
-/// stored numbers. Red where the bound is asked with no room for its rounding.
+/// stored numbers. The bound alone is asked: a parallel line's offset, behind it,
+/// is read to its own rounding. Red where the bound is asked with no room for its rounding.
 #[test]
-fn a_far_line_inside_the_escalation_is_not_said_clear() {
+fn a_far_line_inside_the_escalation_is_not_shown_clear() {
     use geom_core::exact::Dd;
     let band = Band::new(1e-12, 1e-11).unwrap();
     let mut rng = test_utils::fuzz::start("clear-run-far-line");
@@ -206,17 +207,14 @@ fn a_far_line_inside_the_escalation_is_not_said_clear() {
             continue;
         }
         inside += 1;
-        let line = Curve3::line(Point3::new(x, y, 0.0), geom_core::UnitVec3::exact_z());
-        let wall = Surface::Cylinder {
-            frame: geom::Frame::new(Point3::new(cx, cy, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-            radius: geom::Radius::fixture(r, Tol::witness()),
+        let along = |origin| geom::Line {
+            origin,
+            dir: geom_core::UnitVec3::exact_z(),
         };
-        let bracket = geom_core::k_stats::Bracket::open();
-        let _ = cross(&Span::new(&line, (0.0, 1.0)), &wall, band);
-        let clear = (EdgeFacePose::Clearance.erased(), Sign::Positive);
-        let log = bracket.finish();
+        let (line, axis) = (Point3::new(x, y, 0.0), Point3::new(cx, cy, 0.0));
+        let bound = super::pose::off_the_wall(along(line), (along(axis), r), (0.0, 1.0), band);
         assert!(
-            log.verdicts.iter().all(|v| (v.predicate, v.sign) != clear),
+            !bound.shows_positive(),
             "({x}, {y}) off the wall of {r} about ({cx}, {cy}); {}",
             test_utils::fuzz::replay()
         );
