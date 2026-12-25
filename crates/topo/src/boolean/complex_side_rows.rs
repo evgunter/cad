@@ -1,7 +1,7 @@
 //! **A box that answers which side of a solid a complex lies on leaves the
 //! record of every member** ([`super::complex_side`]): random poses about
-//! the band's edges, each read over a box of one parameter at `Interval` and
-//! at its members at `f64`. Where the box answers with no escalation, each
+//! the band's edges, each read over a box of one parameter at `Sym<Interval>`,
+//! as a leaf is, and at its members at `f64`. Where the box answers with no escalation, each
 //! member gives the same answer, and the same record.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -13,10 +13,27 @@ use crate::euler::FaceSurface;
 use crate::face_boxes::Indexed;
 use crate::test_support_fixtures::{brick, plant_disc_face, prism_ops, prism_z};
 use geom_core::test_support::members::{Draw, Off, Tally, off, trial};
-use geom_core::{Band, Point3, Tol, Vec3};
+use geom_core::{Band, Interval, ParamSymbol, Point3, Sym, SymBudget, Tol, Vec3};
 
 fn band() -> Band {
     Band::linear(Tol::witness()).unwrap()
+}
+
+/// `read` of a parameter over `[-half, half]`, in a session of its own.
+fn over<R>(half: f64, read: impl FnOnce(Sym<Interval>) -> R) -> R {
+    let budget = SymBudget {
+        max_terms: 64,
+        max_degree: 8,
+    };
+    geom_core::sym::with_session(budget, || {
+        read(Sym::param_over(
+            ParamSymbol::new(test_utils::symbol_id("complex_side_rows")),
+            Interval::from_bounds(-half, half),
+            -half,
+            half,
+        ))
+    })
+    .0
 }
 
 /// The side of `$other` that the posed faces lie on; `None` undecided. At
@@ -68,10 +85,7 @@ fn beside<T: crate::props::AtRestPolicy + geom_core::Decide>(
 fn a_brick_beside_a_brick_records_what_every_member_records() {
     let tol = Tol::witness();
     let unit = (0.0, 1.0);
-    let others = (
-        brick::<f64>(unit, unit, unit, tol),
-        brick::<geom_core::Interval>(unit, unit, unit, tol),
-    );
+    let other = brick::<f64>(unit, unit, unit, tol);
     let mut draw = Draw(0x1225_0001);
     let mut tally = Tally::default();
     for _ in 0..600 {
@@ -85,8 +99,13 @@ fn a_brick_beside_a_brick_records_what_every_member_records() {
         trial(
             &mut tally,
             (half, tol),
-            |p| side!(beside(off(p, x), whole), &others.1),
-            |p| side!(beside(off(p, x), whole), &others.0),
+            |_| {
+                over(half, |p| {
+                    let other = brick(unit, unit, unit, tol);
+                    side!(beside(off(p, x), whole), &other)
+                })
+            },
+            |p| side!(beside(off(p, x), whole), &other),
             || format!("{x:?} whole {whole} ±{half:e}"),
         );
     }
@@ -140,10 +159,7 @@ fn section<T: crate::props::AtRestPolicy + geom_core::Decide>(x: T) -> (Body<T>,
 #[test]
 fn a_section_read_inside_records_what_every_member_records() {
     let tol = Tol::witness();
-    let others = (
-        prism_z::<f64>(&SQUARE, -1.0, 1.0, tol).body,
-        prism_z::<geom_core::Interval>(&SQUARE, -1.0, 1.0, tol).body,
-    );
+    let other = prism_z::<f64>(&SQUARE, -1.0, 1.0, tol).body;
     let mut draw = Draw(0x1225_0002);
     let mut tally = Tally::default();
     for _ in 0..200 {
@@ -157,8 +173,13 @@ fn a_section_read_inside_records_what_every_member_records() {
         trial(
             &mut tally,
             (half, tol),
-            |p| side!(section(off(p, x)), &others.1),
-            |p| side!(section(off(p, x)), &others.0),
+            |_| {
+                over(half, |p| {
+                    let other = prism_z(&SQUARE, -1.0, 1.0, tol).body;
+                    side!(section(off(p, x)), &other)
+                })
+            },
+            |p| side!(section(off(p, x)), &other),
             || format!("{x:?} ±{half:e}"),
         );
     }
