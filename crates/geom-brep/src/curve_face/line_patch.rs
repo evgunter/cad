@@ -175,10 +175,10 @@ geom_core::decisions! {
 /// narrowed under a number of its own ([`NARROW_DEPTH`]). The chart's cell
 /// walks' knobs differ by what each walk asks: this one halves until a
 /// crossing reads or a region is within the band; `spline_incidence`'s (96,
-/// with 4096 visits) halves toward one sample's foot, past the band's zero with headroom; `topo`'s spline
-/// face placement's (48 quarterings, 8192 visits) quarters, each level
-/// two halvings.
-// work-bound: cap — the cell is left undecided as `Unsettled::Spent`, which refuses
+/// with 4096 visits) halves toward one sample's foot, past the band's zero
+/// with headroom; `topo`'s spline face placement's (48 quarterings, 8192
+/// visits) quarters, each level two halvings.
+// work-bound: cap — the cell is left undecided as `Unsettled::Spent`, and a boolean refuses on the stretch
 pub const CELL_DEPTH: usize = 64;
 
 /// How many times a found crossing's cell is halved at most toward the
@@ -191,17 +191,17 @@ pub const CELL_DEPTH: usize = 64;
 const NARROW_DEPTH: usize = 64;
 
 /// How many times a found crossing's cell is halved at most, on proved
-/// signs (the walk's `closed`): past an `f64`'s resolution of a cell each
-/// way, so the scalar's own resolution stops it first.
+/// signs (the walk's `closed`): 64 each way, past an `f64`'s resolution of
+/// a cell, so the scalar's own resolution stops it first.
 ///
 /// Every region returned holds the crossing, and the parameter stored for it
 /// is read off the region where the closing stopped.
 // work-bound: construction — the parameter stored is read off the region reached
-const CLOSE_DEPTH: usize = 2 * NARROW_DEPTH;
+const CLOSE_DEPTH: usize = 2 * 64;
 /// The cells one reading may visit: a refusal's cost on a grazing line,
 /// which visits the cells along its touch. Measured on the spout's walls
 /// at tilts of 1e-3 rad, a reading that answers visits up to ~12 000.
-// work-bound: cap — the reading stops as `Unsettled::Spent`, which refuses
+// work-bound: cap — the reading stops as `Unsettled::Spent`, and a boolean refuses on the stretch
 pub const CELL_VISITS: usize = 1 << 14;
 /// [`CELL_DEPTH`], as the refusal that spends it holds it.
 // work-bound: cap — `CELL_DEPTH`, as its refusal holds it

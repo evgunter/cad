@@ -4930,16 +4930,15 @@ impl<'c, T: Decide + geom_core::Bounds + geom_core::CertifiedEnclosure> Limb2Net
 
 /// How many rounds the touch's reader halves its uncleared parts before
 /// it answers on the enclosure it has ([`touch_enclosure`]).
-// work-bound: cap — the enclosure reached is the answer, and it stands wider
+// work-bound: cap — the enclosure reached is wider than more would leave it, and a contact that it does not verify refuses
 const TOUCH_ROUNDS: u32 = 12;
 
 /// The most parts the touch's reader cuts a net into before it answers on
-/// the enclosure it has ([`touch_enclosure`]): a cap (`docs/DESIGN.md`
-/// `[failure]`), since more of them can only narrow that enclosure. So it
-/// is a number of its own, and limb 2's work
+/// the enclosure it has ([`touch_enclosure`]). More of them can only
+/// narrow that enclosure, so it is a number of its own, and limb 2's work
 /// ([`crate::ssi::certify::SSI_HULL_WORK`]), which is part of the
 /// construction, is not scaled with it.
-// work-bound: cap — the enclosure reached is the answer, and it stands wider
+// work-bound: cap — the enclosure reached is wider than more would leave it, and a contact that it does not verify refuses
 const TOUCH_WORK: usize = 4096;
 
 /// **The touch between samples: the pair's signed separation along a

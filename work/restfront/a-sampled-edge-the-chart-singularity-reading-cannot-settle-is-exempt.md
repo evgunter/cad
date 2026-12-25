@@ -19,7 +19,7 @@ neither on nor off, it answers `Unread::Carrier`, and tier 3's
 chart-singularity arm exempts the face (`crates/topo/src/validate.rs:8223`;
 the not-yet-checked list names it). Two causes remain after PR 6054:
 
-- **the budget**: `SAMPLED_BUDGET` bisections (`chart_singularity.rs:512`)
+- **the budget**: `SAMPLED_CUTS` bisections (`chart_singularity.rs`)
   run out before the band-wide stretch at the point resolves, which
   takes a speed bound far above the carrier's speed there (the slow end
   of a long ellipse; a spline whose control net is much wider than the

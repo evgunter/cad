@@ -184,9 +184,9 @@ fn quotient_work(p: usize, q: usize, cells: usize) -> usize {
 }
 
 /// The most work ([`quotient_work`]) the statement is read at: some ten
-/// to thirty seconds of CPU, by the machine and the shape. One Bézier wall comes to it at (100, 1), (24, 10) and
-/// (16, 16).
-// work-bound: cap — the statement is not read past it, and the bound is refused
+/// to thirty seconds of CPU, by the machine and the shape. The first Bézier
+/// walls past it are of degree (101, 1), (24, 13) and (17, 17).
+// work-bound: unsettled — the mesh, the fit and the quadrature refuse, and a body at rest stands on the edge left unread (work/scalar/a-body-stands-whose-edge-check-4-ran-out-of-work-on)
 const QUOTIENT_WORK_MAX: usize = 22_000;
 
 /// **A rational patch the quotient statement is not read on, for its

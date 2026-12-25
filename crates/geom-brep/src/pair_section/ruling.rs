@@ -100,7 +100,7 @@ const START: usize = 32;
 /// more. The deepest sweep of the cylinder rows read under a
 /// thousand, so the cap is thirty-fold headroom and bounds an in-band
 /// pose's cost.
-// work-bound: cap — the sweep refuses with the cell still open
+// work-bound: cap — the section refuses as `SectionError::Spent`
 pub(crate) const CELLS: Cap = Cap::new(
     &Counted {
         name: "ruling_cells",
@@ -113,7 +113,7 @@ pub(crate) const CELLS: Cap = Cap::new(
 ///
 /// Past it the loop's winding is unclaimed and the section is answered, so
 /// the count picks the claim. It stands apart from
-/// [`CELLS`], which decides whether there is an answer: that cap raised
+/// [`CELLS`], which decides whether there is an answer: that one raised
 /// moves no claim.
 // work-bound: construction — the section is answered with the loop's winding unclaimed
 const WINDING_CELLS: usize = 1 << 15;
@@ -3116,10 +3116,10 @@ pub(crate) struct Coverage {
 const COVERAGE_START: i32 = 64;
 /// The halvings of the first cut's cells [`coverage`] takes before it
 /// gives up on a cell.
-// work-bound: cap — the cell is told as uncovered, to a debug assertion alone
+// work-bound: cap — the cell is told as uncovered, to a debug assertion alone, which panics
 pub(crate) const COVERAGE_DEPTH: u32 = 30;
 /// The cells [`coverage`] reads before it gives up, at the least.
-// work-bound: cap — the cell is told as uncovered, to a debug assertion alone
+// work-bound: cap — the cell is told as uncovered, to a debug assertion alone, which panics
 pub(crate) const COVERAGE_CELLS: usize = 1 << 18;
 /// The cells [`coverage`] reads per tube box before it gives up, where
 /// that is more than [`COVERAGE_CELLS`]: a cell is covered where its
@@ -3133,7 +3133,7 @@ pub(crate) const COVERAGE_CELLS: usize = 1 << 18;
 /// past 128 a box beside the crossing and close within 1 024 (hosted
 /// probe, run 50225216657: the first row `728` s in debug, a row that
 /// never ran past 128 no slower than at 128).
-// work-bound: cap — the cell is told as uncovered, to a debug assertion alone
+// work-bound: cap — the cell is told as uncovered, to a debug assertion alone, which panics
 pub(crate) const COVERAGE_CELLS_PER_BOX: usize = 1024;
 
 /// **The ruling angle's coverage of a pair with a ruled cylinder or cone**, a

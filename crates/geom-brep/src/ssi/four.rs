@@ -488,12 +488,12 @@ fn face_walk<T: CertifiedBounds>(
 /// The pieces the boundary pass's walk of the domain box may read:
 /// eight faces of the whole product, each read from its full extent. A
 /// cap: spent, it refuses ([`super::PairBoundaryCause::Budget`]).
-// work-bound: cap — refuses as `PairBoundaryCause::Budget`
+// work-bound: cap — the whole pass refuses as `PairBoundaryCause::Budget`
 pub(crate) const PAIR_BOUNDARY_PIECES: Budget = Budget::new(1 << 18);
 
 /// The deepest that walk cuts one face piece. A cap: spent, it refuses
 /// ([`super::PairBoundaryCause::Unresolved`]).
-// work-bound: cap — refuses as `PairBoundaryCause::Unresolved`
+// work-bound: cap — the whole pass refuses as `PairBoundaryCause::Unresolved`
 const PAIR_BOUNDARY_DEPTH: Cap = Cap::new(
     &Counted {
         name: "pair_boundary_depth",
@@ -549,7 +549,7 @@ const SKIP_CUTS: usize = 256;
 /// The most cuts [`covered`] takes of a cell of the accounting
 /// (`super::exhaust`). A cap: a cell that spends it is halved, or refuses
 /// at the floor, and no branch turns on it.
-// work-bound: cap — the cell is halved, or refuses at the floor
+// work-bound: cap — the cell is halved, or at the floor the section refuses as `SsiError::ExhaustivenessInconclusive`
 pub(crate) const ACCOUNT_CUTS: Cap = Cap::new(
     &Counted {
         name: "account_cuts",
@@ -916,7 +916,7 @@ const ROW_PIECES: usize = 8;
 
 /// How many times [`row_crossing`] may halve a piece before it stops. A
 /// cap: a row that spends it is [`RowCrossing::Unread`], which refuses.
-// work-bound: cap — the row is `RowCrossing::Unread`, which refuses
+// work-bound: cap — the row is `RowCrossing::Unread`, and the certificate at rest escalates
 const ROW_DEPTH: u32 = 10;
 
 /// How many times [`row_cover`] may halve a piece of the pair lane's cover

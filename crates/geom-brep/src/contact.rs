@@ -490,8 +490,11 @@ impl<T: Real> Bern<T> {
 
     /// The product, of degree the sum of the two
     /// ([`geom_core::spline::derivative::row_product`]). `None` past degree
-    /// 56, a limit that no bound needs: what a longer product is for is a
-    /// cover's crossing, and the contact is read there without it.
+    /// 56, a limit that no bound needs. What a longer product is for is a
+    /// cover's crossing, whose sine is then not formed. *Not yet* read
+    /// without it: a wall of degree 16 along its row on a plane is left
+    /// unread, and a body at rest stands on that edge
+    /// (`work/scalar/a-body-stands-whose-edge-check-4-ran-out-of-work-on.md`).
     pub(crate) fn times(&self, o: &Self) -> Option<Self> {
         if self.degree() + o.degree() > geom_core::spline::pieces::BINOMIAL_EXACT_MAX {
             return None;

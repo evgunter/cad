@@ -2149,7 +2149,7 @@ const SWEEP_GRADE: u8 = 40;
 /// The deepest halving of a top-level piece the derivation tries before
 /// refusing: a piece `2⁻²⁰` of its span long, which a carrier the band
 /// clears of the singular set does not need.
-// work-bound: cap — the piece refuses, or escalates where its reading is in the band
+// work-bound: cap — the image's certificate refuses, and a face's rows that ask it are left unminted
 const MAX_REFINE: u32 = 20;
 
 /// The chart's frame: origin and `(e₁, e₂, e₃)` (`u_ref`, `axis × u_ref`,
@@ -3809,7 +3809,7 @@ pub(crate) fn window_of<T: Decide>(
 }
 
 /// The halvings of an apex end span [`apex_cuts`] spends at most.
-// work-bound: cap — the part at the apex stands wider, and its bound looser
+// work-bound: cap — the envelope at the apex is wider than more would leave it, and one past the band refuses
 const APEX_GRADE: u32 = 60;
 
 /// The share of the band's zero an apex part's reach is cut down to by
@@ -4745,7 +4745,7 @@ const LEVER_SPREAD: f64 = 1.125;
 
 /// The halvings [`line_off_cone_sup`] spends on a part before the part
 /// is read as reaching the apex: `2⁻²⁴` of an [`INCIDENCE_CUTS`] part.
-// work-bound: cap — the part is read as reaching the apex, which refuses as `SectorChannel::Lever`
+// work-bound: cap — the part is read as reaching the apex, and the image's certificate refuses as `SectorChannel::Lever`
 const LEVER_DEPTH: u32 = 24;
 
 /// Check 4 of a projected row (module docs): the envelope's terms, with

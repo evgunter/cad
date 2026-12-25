@@ -91,7 +91,12 @@ reached, since a larger cap would not help it.
      same;
    - `spline_implicit`'s `Declined::Budget`, which hands over to the whole
      reading, though more cells might have found the section in the band:
-     the same, with a constant of its own, since it shares `SSI_MAX_CELLS`.
+     the same, with a constant of its own, since it shares `SSI_MAX_CELLS`;
+   - whatever refuses a section's Hermite candidate, which `ssi/ends.rs::branches`
+     answers with the march, and `Banked::closed_loops` with a later seed:
+     `IMAGE_ROUNDS` and `IMAGE_KNOTS`, `chart_cover/laps.rs` `LAY_ROUNDS` and
+     `LAY_PIECES`, and `geom`'s `INVERT_MAX_CELLS`, spent where the image's path
+     is entered (`carrier_image::entry`).
 4. The bounds that mix a stall with a cap: `carrier_image::capped`,
    `ruling::spent_on`, the `Resolution` arms.
 5. A floor for each piece walk that has none, after which it takes the new
@@ -430,7 +435,7 @@ Construction:
   meetings listed where one run joins them) is construction; the rest keep the
   name, a cap.
 - `curve_face/end_root.rs::HALVINGS`: goes on to the next pivot. The spread's
-  bisection only widens what it reports, and has `SPREAD_HALVINGS`, a cap.
+  bisection has `SPREAD_HALVINGS`, which always run in full: no cap.
 - `surfaces/inversion.rs` `INVERT_FLOOR` and `INVERT_DEPTH`: which feet are found.
 - the symbolic question's `BUDGET` through `proves_zero`: a direction or a
   coordinate spelled otherwise, at `Sym` alone.
@@ -831,22 +836,30 @@ header what it cannot see.
 ### `geom-brep` (2026-12-25)
 
 210 constants, `NARROW_DEPTH` among them and eight that named a loop's bare
-number: 102 `unspendable`, 54 `construction`, 48 `cap` (36 of them still a bare
-integer), 5 `unsettled` and 1 `floor`.
+number: 103 `unspendable`, 56 `construction`, 42 `cap` (32 of them still a bare
+integer), 8 `unsettled` and 1 `floor`.
 
 - **Classed otherwise than in this row above:** `IMAGE_ROUNDS`, `IMAGE_KNOTS`,
   `GAP_CELLS` and `GAP_FINEST` were not settled, and are construction, since one
   route goes on where they are spent and what it answers is stored or told.
-  The first three are `Cap`s still, so the type does not say that no factor may
-  reach them.
+  The first three are `Cap`s still, as `UNBROKEN_ROUNDS` and `UNBROKEN_KNOTS` are.
+  Their readers hold them by `Allowed::fixed` (`carrier_image::Work::new`, the
+  gap's sweep), and that is what says that no factor reaches them.
 - **Split:** `line_patch.rs` `NARROW_DEPTH` from `CELL_DEPTH`, at the same value.
 - **`GAP_FINEST` is no floor as its doc said.** At 50 halvings a cell is still
   some six ulps of the angle wide, so a further halving does read a new place.
 - **`unsettled`, on the row of check 4**
   (`work/scalar/a-body-stands-whose-edge-check-4-ran-out-of-work-on.md`):
   `contact.rs` `DEPTH`, `READS` and `PAIRINGS`, `edge_wedge.rs` `SPAN_HALVINGS`
-  and `SPAN_STATIONS`. `PAIRINGS` is new there: past it `contact_along` escalates,
-  and `contact_class` turns that into the same `WedgeRung::Span`.
+  and `SPAN_STATIONS`, `patch_bound.rs` `QUOTIENT_WORK_MAX` and `chart_cover.rs`
+  `WINDOW_COPIES`. The last three are new there.
+- **`unsettled`, on RESTFRONT's row of a sampled edge**
+  (`work/restfront/a-sampled-edge-the-chart-singularity-reading-cannot-settle-is-exempt.md`):
+  `chart_singularity.rs` `SAMPLED_CUTS`, since tier 3 passes a pole whose edge
+  spent it.
+- **Follow a `cap` to its last reader.** `None` or `Err` from the constant's own
+  function is no refusal of the kernel's until a caller makes it one: that is how
+  six of these were first marked `cap`.
 - **`SIDE_SIGN_HALVINGS` is a cap alone**: the second reader that the list gives
   it, `stretch_clear`, is gone.
 - **The two bisections of a residual to its root** (`line_incidence.rs` and the

@@ -743,7 +743,7 @@ const BRACKET_DOUBLINGS: u32 = 64;
 
 /// The most halvings [`bracket`] takes to close in on the zero: an
 /// `f64` parameter has no more bits to halve.
-// work-bound: cap — the bracket stays wider, and so does the witness's bound on its distance
+// work-bound: cap — the witness's pad is wider than more would leave it, and the section's certificate refuses a witness that it cannot place
 const BRACKET_HALVINGS: u32 = 64;
 
 /// The least first step of [`bracket`]'s doubling, as a power of two of

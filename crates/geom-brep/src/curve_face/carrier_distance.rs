@@ -247,7 +247,7 @@ impl<T: Real> Run<T> {
 ///
 /// A cap: a run that spends it reads [`RunReading::Uncertified`], and the
 /// end rule and [`departure`] refuse on it.
-// work-bound: cap — the run reads `RunReading::Uncertified`, and the end rule refuses on it
+// work-bound: cap — the run reads `RunReading::Uncertified`, an undecided window that the boolean's face reading refuses on
 const RUN_BUDGET: Cap = Cap::new(
     &Counted {
         name: "run_pieces",

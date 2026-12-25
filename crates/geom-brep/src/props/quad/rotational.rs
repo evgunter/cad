@@ -327,7 +327,7 @@ impl Schedule {
 
 /// The most pieces a span or cut interval is read in by the entry: its
 /// schedule's round 0 ([`Schedule`]) and its turn ([`entry_turn`]).
-// work-bound: cap — the schedule starts at this many and the rounds halve them, and a turn still too wide is refused
+// work-bound: cap — the rounds start at this many and halve them, and a turn still too wide refuses as `QuadratureUnsupported`
 const MOST_SPAN_PIECES: usize = 1024;
 
 /// **A projected edge's schedule**: per span or cut interval, the fewest

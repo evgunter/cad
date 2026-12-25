@@ -1036,7 +1036,7 @@ fn below<T: Decide>(a: T, b: T) -> bool {
 // work-bound: unspendable — every span is read, and the cuts made from them turn on how many
 const SAMPLED_SPANS: u32 = 64;
 /// The bisections one carrier's refinement may make.
-// work-bound: cap — refuses as `CarrierUnread::Spent`
+// work-bound: unsettled — import and a sheet's apex refuse, and a pole at rest is passed without a word (work/restfront/a-sampled-edge-the-chart-singularity-reading-cannot-settle-is-exempt)
 const SAMPLED_CUTS: Cap = Cap::new(
     &Counted {
         name: "sampled_carrier_cuts",
@@ -1044,8 +1044,8 @@ const SAMPLED_CUTS: Cap = Cap::new(
     },
     1 << 14,
 );
-/// The depth past which a span is read at its samples: a floor, and no
-/// cap, since its parameter step is then below every carrier's resolution.
+/// The depth past which a span is read at its samples: its
+/// parameter step is then below every carrier's resolution.
 // work-bound: floor — a span this deep is below the carrier's resolution, and is read at its samples
 const SAMPLED_DEPTH: u32 = 60;
 
@@ -1286,9 +1286,9 @@ impl<T: Real> LoopWalk<T> {
 /// samples, and the depth past which a step is not bisected.
 // work-bound: unspendable — every sample is read, and the steps that are bisected turn on how many
 const WALK_SAMPLES: u32 = 16;
-// work-bound: cap — the steps left are not bisected, and the loop is left unread
+// work-bound: cap — the loop is left unread, which import refuses, and so does a sheet's apex at rest
 const WALK_BUDGET: usize = 1 << 15;
-// work-bound: cap — a step this deep is not bisected, and the loop is left unread
+// work-bound: cap — the loop is left unread, which import refuses, and so does a sheet's apex at rest
 const WALK_DEPTH: u32 = 50;
 
 /// One sample of a loop's walk: its carrier parameter, its point, its

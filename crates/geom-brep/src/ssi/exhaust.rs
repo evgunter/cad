@@ -94,7 +94,7 @@ pub const SSI_SEED_FLOOR: f64 = 1.0 / 64.0;
 
 /// The cell budget. Exceeding it is a typed refusal, never a silent
 /// truncation of the search.
-// work-bound: cap — refuses as `SsiError::CellBudget`
+// work-bound: cap — the section refuses as `SsiError::CellBudget`
 pub const SSI_MAX_CELLS: usize = 200_000;
 
 /// The cells that the regularity sweep of a spline wall against an implicit

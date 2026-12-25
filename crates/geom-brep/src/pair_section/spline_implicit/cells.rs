@@ -54,7 +54,7 @@ const FIRST_CELL_RUNGS: f64 = 1.0;
 /// cells no wider than [`FIRST_CELL_RUNGS`] rungs. The cleared halves
 /// are dropped as they are cut, so the cells kept lie along the arc: a
 /// window `2¹²` rungs long is read to the rung.
-// work-bound: cap — the cells stay wider, for later rounds to halve, and their pad reads wider
+// work-bound: cap — the cells are wider than more would leave them, for later rounds to halve, and two arcs that a site cannot be told between escalate
 const FIRST_CUTS: u32 = 12;
 
 /// How many carrier points a rung of the carrier's length is read
@@ -86,13 +86,13 @@ const CYCLE: u32 = 2;
 /// bound ends only a refinement that is still narrowing, and it grows
 /// with the section: a long arc of many cells is given the rounds a
 /// short one is.
-// work-bound: cap — refuses as `CarryRefusal::PadsMeet`
+// work-bound: cap — the section refuses as `CarryRefusal::PadsMeet`
 const REFINE_PER_CELL: usize = 16;
 
 /// The least [`apart`]'s work bound is, in cells halved: a section of a
 /// few cells narrows a round at a time for as long as one of a hundred
 /// and twenty-eight does at [`REFINE_PER_CELL`].
-// work-bound: cap — refuses as `CarryRefusal::PadsMeet`
+// work-bound: cap — the section refuses as `CarryRefusal::PadsMeet`
 const REFINE_FLOOR: usize = 1 << 11;
 
 /// One cell of an arc: a chart rectangle inside a cut window of its

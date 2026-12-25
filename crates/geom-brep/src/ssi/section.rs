@@ -460,7 +460,7 @@ fn ratio_hull<'a>(
 /// How many halvings one read of a side's sign may spend
 /// ([`refined_sign`]): a named resource wall (D9), the size of the cell
 /// budget.
-// work-bound: cap — refuses as `SsiError::SideSignBudget`
+// work-bound: cap — the section refuses as `SsiError::SideSignBudget`
 pub(crate) const SIDE_SIGN_HALVINGS: usize = 200_000;
 
 /// A side's sign was not resolved within its halvings
