@@ -1114,18 +1114,14 @@ fn a_fillet_reaching_another_piece_builds_with_a_finding_of_its_own() {
 /// **A fillet round a curved foot says what it reaches, or that it did not
 /// read**: a post of radius 0.5 on a plate, its foot rounded at 0.3 and so
 /// filled out to 0.8 from the axis. A block beside it with a corner in the
-/// fill overlaps it; one well clear says nothing; and one whose wall runs
+/// fill overlaps it, with the round fillet's pairs with its walls undecided
+/// beside that; one well clear says nothing; and one whose wall runs
 /// into the fill between its corners is said not decided, over the fillet.
 /// Red where any of the three refuses, or an unread one is silent.
 #[test]
 fn a_fillet_round_a_curved_foot_says_what_it_reaches() {
     for (what, (x, y), overlaps, unread) in [
-        (
-            "a corner in the fill",
-            ((0.52, 1.5), (-0.03, 1.0)),
-            1,
-            false,
-        ),
+        ("a corner in the fill", ((0.52, 1.5), (-0.03, 1.0)), 1, true),
         ("a wall in the fill", ((0.55, 1.5), (-1.0, 1.0)), 0, true),
         ("clear", ((1.2, 1.5), (-1.0, 1.0)), 0, false),
     ] {
@@ -1150,7 +1146,7 @@ fn a_fillet_round_a_curved_foot_says_what_it_reaches() {
             },
         );
         let (doc, post) = fixture::slid(doc, plate, post, [0.0, 0.0, 0.5]);
-        let members = Bodies::spelled(vec![BodyRead::plain(plate.into()), post.into()]);
+        let members = Bodies::spelled(vec![BodyRead::plain(plate), post.into()]);
         let (doc, post) = insert(doc, Node::Union { members });
         // Beside the foot, standing off the plate by 0.02.
         let (doc, beside) = block_on(doc, plate, x, y, 1.02, 0.5);
