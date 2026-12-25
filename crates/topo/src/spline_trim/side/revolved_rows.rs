@@ -367,14 +367,14 @@ fn a_drums_wall_is_read_at_both_scalars() {
 
 // ---- Loops that pass both poles ----
 
-/// The unit ball, a lemon's sheet and an apple's, about `z`.
-fn with_two_poles() -> [Surface<f64>; 3] {
+/// The unit ball, a lemon's sheet, an apple's and a horn's, about `z`.
+fn with_two_poles() -> [Surface<f64>; 4] {
     let frame = Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
     let sheet = |major| Surface::Spindle {
         frame,
         sheet: geom::SpindleSheet::fixture(major, 1.0, Tol::witness()),
     };
-    [On::Sphere.surface(), sheet(-0.5), sheet(0.4)]
+    [On::Sphere.surface(), sheet(-0.5), sheet(0.4), horn()]
 }
 
 /// The latitude of `on`'s upper pole.
@@ -613,105 +613,66 @@ fn horn() -> Surface<f64> {
     Surface::Spindle { frame, sheet }
 }
 
-/// The horn cut by whole parallels, joined by the meridian at the azimuth 0:
-/// a face at each end of the chart, and one between two parallels where
-/// `rims` holds two. The meridian starts at the cusp where `from_cusp` says so,
-/// and there the first face holds the cusp as a wrap edge's tip.
-fn horn_between(rims: &[f64], from_cusp: bool) -> Body<f64> {
+/// The horn cut by whole parallels at the latitudes `rims`, which the meridian
+/// at the azimuth 0 joins: what is above the first, first, then what is
+/// between them, then what is below.
+fn horn_between(rims: [f64; 2]) -> Body<f64> {
     let tol = Tol::witness();
     let (on, sense) = (horn(), FaceSense::ALONG);
     let mut body = Body::<f64>::new();
-    let mut at = if from_cusp { pole_of(&on) } else { rims[0] };
-    let seed = body.mvfs(on.eval(0.0, at), sense).unwrap();
+    let seed = body.mvfs(on.eval(0.0, rims[0]), sense).unwrap();
     let surface = FaceSurface::New {
         surface: on.clone(),
         sense,
     };
     let key = body.set_face_surface(seed.face, surface).unwrap();
-    let mut end = None;
-    for &rim in rims {
-        #[allow(clippy::float_cmp)] // the place the meridian starts at
-        if rim != at {
-            let site = match end {
-                None => MevSite::Lone {
-                    r#loop: seed.r#loop,
-                },
-                Some(he) => MevSite::Fan { he1: he, he2: he },
-            };
-            let down = meridian(&on, key, 0.0, (at, rim));
-            let made = body.mev(site, on.eval(0.0, rim), down, tol).unwrap();
-            end = Some(made.he_minus);
-        }
-        at = rim;
-        let round = parallel(&on, key, rim, (0.0, core::f64::consts::TAU));
-        let shared = FaceSurface::Shared { key, sense };
-        let site = match end {
-            None => MefSite::Lone {
-                r#loop: seed.r#loop,
-            },
-            Some(he) => MefSite::Chords { he1: he, he2: he },
-        };
-        let made = body.mef(site, round, shared, tol).unwrap();
-        end = Some(made.he_minus);
-    }
+    let shared = || FaceSurface::Shared { key, sense };
+    let round = |rim| parallel(&on, key, rim, (0.0, core::f64::consts::TAU));
+    let site = MefSite::Lone {
+        r#loop: seed.r#loop,
+    };
+    let first = body.mef(site, round(rims[0]), shared(), tol).unwrap();
+    let site = MevSite::Fan {
+        he1: first.he_minus,
+        he2: first.he_minus,
+    };
+    let down = meridian(&on, key, 0.0, (rims[0], rims[1]));
+    let down = body.mev(site, on.eval(0.0, rims[1]), down, tol).unwrap();
+    let site = MefSite::Chords {
+        he1: down.he_minus,
+        he2: down.he_minus,
+    };
+    body.mef(site, round(rims[1]), shared(), tol).unwrap();
     crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
     body
 }
 
-/// What check 6 says of each face of `body` as built, and of the face when
-/// its bit alone is turned: whether it names it, and by which finding.
-fn named_both_ways(body: &Body<f64>) -> Vec<[Vec<&'static str>; 2]> {
-    let named = |body: &Body<f64>, at: FaceKey| {
-        let found = crate::validate_geometric(body, Tol::witness());
-        let found = found.err().unwrap_or_default().into_iter();
-        let mut said: Vec<_> = found
-            .filter_map(|e| match e {
-                ValidationError::CurvedSenseInverted { face } if face == at => Some("inverted"),
-                ValidationError::CurvedSideUnread { face, .. } if face == at => Some("unread"),
-                ValidationError::ChartSingularityNotAVertex { face, .. } if face == at => {
-                    Some("holds a singular point")
-                }
-                ValidationError::ChartSingularityUndecided { face, .. } if face == at => {
-                    Some("may hold a singular point")
-                }
-                _ => None,
-            })
-            .collect();
-        said.sort_unstable();
-        said.dedup();
-        said
-    };
-    let turned = |face| {
-        body.flipped_face_sense_for_tests(face, Tol::witness())
-            .unwrap()
-    };
-    let all = faces(body).into_iter();
-    all.map(|face| [named(body, face), named(&turned(face), face)])
-        .collect()
-}
-
-/// Every case of a horn's face printed.
+/// **A horn's band between two parallels is read with its cusp off it**, and
+/// held by check 6; what is beyond each parallel holds the cusp at no vertex,
+/// and is refused for that.
+///
+/// *Breaks if* the reader asks a face about a pole that it does not pass, or
+/// the face beyond a rim passes.
 #[test]
-fn zz_horn_cases() {
-    let band = Band::linear(Tol::witness()).unwrap();
-    for (what, body) in [
-        ("cusp inside", horn_between(&[1.0], true)),
-        ("cusp outside: band", horn_between(&[1.0, -1.0], true)),
-        ("no cusp vertex", horn_between(&[1.0, -1.0], false)),
-        ("wide hole", holed_lune(&horn(), [0.3; 2], false)),
-    ] {
-        eprintln!("ZZ {what}: reader {:?}", read(&body));
-        eprintln!("ZZ     check 6 {:?}", named_both_ways(&body));
-        for face in faces(&body) {
-            let t = body
-                .flipped_face_sense_for_tests(face, Tol::witness())
-                .unwrap();
-            eprintln!(
-                "ZZ     {face:?} turned: reader {:?}",
-                chart_side(&t, face, band)
-            );
-        }
-    }
+fn a_horns_band_is_read_with_its_cusp_off_it() {
+    let body = horn_between([1.0, -1.0]);
+    let [above, band, below] = faces(&body)[..] else {
+        panic!("three faces");
+    };
+    assert_eq!(read(&body)[1], Ok(Sign::Positive));
+    let named = |body: &Body<f64>, at: FaceKey| {
+        let found = check_6(body);
+        let inverted = found.contains(&ValidationError::CurvedSenseInverted { face: at });
+        let held = found.iter().any(|e| {
+            matches!(e, ValidationError::ChartSingularityNotAVertex { face, .. } if *face == at)
+        });
+        (inverted, held)
+    };
+    assert_eq!(named(&body, band), (false, false));
+    assert_eq!(named(&body, above), (false, true));
+    assert_eq!(named(&body, below), (false, true));
+    let turned = body.flipped_face_sense_for_tests(band, Tol::witness());
+    assert_eq!(named(&turned.unwrap(), band), (true, false));
 }
 
 /// The holes tried: one wide, and one 12ε square.
@@ -723,7 +684,7 @@ const TWO_REGIONS: Result<Sign, ChartSideUnread> =
     Err(ChartSideUnread::Refused(CurvedSideWhy::NoOneRegion));
 
 /// **Loops that pass both poles are read under the right bit alone**: a lune
-/// with a hole, on a sphere, a lemon and an apple, the hole wide and 12ε
+/// with a hole, on a sphere, a lemon, an apple and a horn, the hole wide and 12ε
 /// square, where its mean width is in the band; and a band between two circles, each through one pole. Under the
 /// wrong bit each is two regions, and with the hole's loop turned it is none
 /// under either.

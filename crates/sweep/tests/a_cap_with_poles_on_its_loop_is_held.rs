@@ -17,9 +17,10 @@ test_utils::gated_to![
     "crates/geom-brep/src/props.rs",
 ];
 
-use crate::revolve_common::football;
+use crate::revolve_common::{football, validated};
 use geom::Surface;
 use geom_core::{Point2, RigidMotion, Tol, UnitVec3, Vec2, Vec3};
+use profile::test_support::bulge_loop;
 use sweep::test_support::{ball_poled, brick, finished};
 use sweep::{Revolution, RevolveAxis, revolve};
 use topo::{AtRestBody, Body, BooleanResult, FaceKey, ValidationError};
@@ -136,6 +137,53 @@ fn a_loop_through_both_poles_with_more_to_bound_is_named_when_turned() {
     let other = half_space(-pole, core::f64::consts::PI - 0.5);
     let less_both = body(topo::subtract(&less_one, &other, tol).unwrap());
     named("the ball less both caps", &less_both);
+}
+
+/// **A horn's bit is held wherever its cusp is**: inside the face, as the tip
+/// of the edge that closes it round; on its boundary, reached from one end of
+/// the chart or from both; and off it. From both the loop encodes no side and
+/// the measure reads the bit; else check 6 does.
+///
+/// *Breaks if* the chart's two ends are told apart by where they are, which
+/// on a horn is one place: a face that reaches the cusp once would pass
+/// unread, and one that reaches it from both ends refuse as it is built.
+#[test]
+fn a_horns_bit_is_held_wherever_its_cusp_is() {
+    let axis = RevolveAxis {
+        origin: Point2::origin(),
+        dir: Vec2::new(0.0, 1.0),
+    };
+    let needle = || crate::revolve_common::needle_tip(core::f64::consts::FRAC_PI_2);
+    let quarter = -(core::f64::consts::PI / 8.0).tan();
+    let whole = bulge_loop(vec![
+        (Point2::new(0.0, 0.0), quarter),
+        (Point2::new(1.0, 1.0), quarter),
+        (Point2::new(2.0, 0.0), quarter),
+        (Point2::new(1.0, -1.0), quarter),
+    ]);
+    let (height, out) = 1.0_f64.sin_cos();
+    let band = bulge_loop(vec![
+        (Point2::new(0.0, -height), 0.0),
+        (Point2::new(1.0 + out, -height), 0.5_f64.tan()),
+        (Point2::new(1.0 + out, height), 0.0),
+        (Point2::new(0.0, height), 0.0),
+    ]);
+    let part = Revolution::Partial(2.0);
+    for (what, profile, turn, sided) in [
+        ("the cusp inside", needle(), Revolution::Full, true),
+        ("the cusp at one end", needle(), part, true),
+        ("the cusp at both ends", whole, part, false),
+        ("the cusp off the band", band, Revolution::Full, true),
+    ] {
+        let built = revolve(&validated(vec![profile]), axis, turn, Tol::witness());
+        let body = built.unwrap().body.into_body();
+        let (face, found) = turned(what, &body);
+        let found = found.expect_err(what);
+        let named = ValidationError::CurvedSenseInverted { face };
+        assert_eq!(found.contains(&named), sided, "{what}: {found:?}");
+        let unread = |e: &ValidationError| matches!(e, ValidationError::CurvedSideUnread { face: at, .. } if *at == face);
+        assert!(!found.iter().any(unread), "{what}: {found:?}");
+    }
 }
 
 /// **A loop through both poles encodes no side, and check 7 reads the
