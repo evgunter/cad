@@ -157,8 +157,10 @@ For a plane, an axis, a pivot or a direction you say which way it faces:
 To stack a block on a plate with their front edges on one line, flip one
 side:
 
-    Mate(PoseDef.flag(block, bottom, low_edge),
-         PoseDef.flip(PoseDef.flag(plate, top, front_edge)))
+```text
+Mate(PoseDef.flag(block, bottom, low_edge),
+     PoseDef.flip(PoseDef.flag(plate, top, front_edge)))
+```
 
 Without the flip the block stands inside the plate, and nothing refuses.
 
