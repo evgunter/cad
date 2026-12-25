@@ -21,7 +21,8 @@ not touch the link:
 The row compares the dual's tangent with the differences of `f64`'s value at a
 step of `1e-6`. At ε 1e-6 that step lies inside the band, where the least reads
 the same value at both ends, so both differences are 0. At the default ε it
-passes. By reading; not run on main alone.
+passes. Run alone on main at `0dd9118e6a` and on the first parent of PR 10504's
+merge: green at 1e-9, red at 1e-6 with these figures, on both.
 
 It turns the kernel job red for each PR that runs the ε-sensitive set of `topo`.
 

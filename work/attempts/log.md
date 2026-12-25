@@ -444,3 +444,9 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 - PR 10504's merge stated `a_least_keeps_its_values_bits_at_a_dual` red at 1e-6 as main's by reading alone. PR 10891's job does not run that row, so it says nothing either way; the row is run now on main and on 3ce352c898's first parent.
 - PR 10525's plan for `Place::End` on PR 10504's rule is read and accepted.
 - **The loft lane's second PR is split.** 2a: what `spline_region`'s walk leaves on the record where only its yes is taken. 2b: the certificate that a placed foot's sheet is the only one within the band, by SPLICE's row `the-spline-placement-read-certifies-no-second-in-trim-foot`; SPLICE's orchestrator gave it to us (2026-12-25), and reads the plan and the PR. The lane first traces which callers take the place, and draws for a member that refuses beside a box that answers.
+
+2026-12-25, 08:27Z
+
+- **The least on a link at a dual** (red at ε 1e-6) is run: red on main and on PR 10504's first parent alike, green at 1e-9 on both. Not PR 10504's; its comment says so now.
+- **PR 10891**: the kernel job at af00810691 is main's three reds alone, and the lint job is red for a doc link of main's (`CancelToken`, `eval/underway.rs`), which the branch mends. Main is merged again (3810c90d2d, two conflicts of added text), and the run goes a third time.
+- **The strayed pair** (P1): no leaf found on main that certifies beside a member that refuses, over 18 driven boxes and 2,056 poses, since the edge-against-face readings hold the leaf open by themselves. No P0. Three callers that take a refusal's `found` as decided were read and not reached. The cure is a branch off main, 87dd63e785; the PR follows, a dual unit.
