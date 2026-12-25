@@ -696,3 +696,10 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 2026-12-25, 23:06Z (from BOXFINISH)
 
 - **A plain cut panics on main in a debug build since PR 11053**: a rod less a round pin across it, at `climb_agreeing`'s assertion that a point run leaves no reading over a box. Filed here as `a-rod-less-a-cross-pin-panics-in-debug-where-a-ring-path-search-leaves-a-box-reading` (P0 until it is known what a build without debug assertions answers; BOXFINISH's lane is asked for that and for the reading's name). BOXFINISH does not cure it unless this program asks it to.
+
+2026-12-25, 23:31Z
+
+- **A panic on main from PR 11053 in debug builds** (P1, first): a round pin drilled through a revolved pipe trips `Climb::agreed`'s assertion that a point ladder leaves no reading over a box. Found by BORDERS on PR 11206, whose two P0s it holds up; the ladders lane has it. No row of main meets it. What is owed over a box of parameters at the same caller is checked with it.
+- **PR 10991's second review: not mergeable as it is**, one MAJOR that main has too, and worse. A rim that goes round behind the vertex leaves a face's run unread, so two half-round bars end to end are still classed wrongly, 25 of 155 against main's 48 of 126; no wrong name was found through a document. Every conic edge is to be read by the closed form that the PR has. The P0 row closes with that and not before; the same reviewer reads the change.
+- **PR 10855 measured on 10991**: of 29 documents 63 leaves certify and none parts, against 30 and 39; of 354 drawn ones 458 and 0 against 415 and 50. One document stays a leaf short of main.
+- PR 11050's fix pass is written; suites and draws run. SPLICE's slow rows are near their old times since PR 11182.
