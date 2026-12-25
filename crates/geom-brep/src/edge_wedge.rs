@@ -1245,6 +1245,7 @@ impl<T: Decide> WedgeWalk<'_, T> {
 }
 
 /// How many times [`WedgeWalk::covers`] halves one span it does not carry.
+// work-bound: unsettled — the walk is left undecided, and a body at rest stands on it without a word (work/scalar/a-body-stands-whose-edge-check-4-ran-out-of-work-on)
 pub(crate) const SPAN_HALVINGS: Cap = Cap::new(
     &Counted {
         name: "wedge_span_halvings",
@@ -1254,6 +1255,7 @@ pub(crate) const SPAN_HALVINGS: Cap = Cap::new(
 );
 
 /// How many middle stations [`WedgeWalk::covers`] reads over one walk.
+// work-bound: unsettled — as `SPAN_HALVINGS`: undecided, and a body at rest stands on it (work/scalar/a-body-stands-whose-edge-check-4-ran-out-of-work-on)
 pub(crate) const SPAN_STATIONS: Cap = Cap::new(
     &Counted {
         name: "wedge_span_stations",

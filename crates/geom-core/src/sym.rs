@@ -6116,6 +6116,19 @@ impl<T: LaneBox> Sym<T> {
     }
 }
 
+/// The session's note of a quantity whose two `f64` bounds leave it
+/// undecided: one decision its numbers did not settle, with no expression.
+fn note_undecided_between(
+    ends: (f64, f64),
+    witness: crate::Witness,
+    undecided: Indeterminate,
+) -> Indeterminate {
+    note_witness(witness);
+    count_decision(false);
+    report::record(&Err(undecided), false, None, Some(ends));
+    undecided
+}
+
 impl<T: Decide> Sym<T> {
     fn beside(self) -> Beside {
         if !self.zero_with_its_node() {
