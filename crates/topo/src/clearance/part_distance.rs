@@ -2816,6 +2816,9 @@ fn nearest_ray(places: &[f64], off: impl Fn(f64) -> f64) -> Option<f64> {
 
 /// How often [`nearest_ray`] halves: to a four thousandth of the seeds'
 /// spacing, from where a search squares what is left.
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// all of them run, and the nearest ray they reached is the place returned.
 const RAY_STEPS: u32 = 12;
 
 /// **A place of a carrier's chart near `p`'s foot**: the closed form's
@@ -4087,7 +4090,9 @@ impl AskedPair {
                 predicate: ClearanceRead::SelfGap.erased(),
                 a: self.a,
                 b: self.b,
-                max_bracket_pairs: RUN_CUTS as usize,
+                stop: super::BracketBudget::Pairs {
+                    max_bracket_pairs: RUN_CUTS as usize,
+                },
                 separation,
                 near: self.near(of, stranger, separation),
             },

@@ -50,7 +50,7 @@ fn blade(
                 .expect("the station's two directions span a plane"),
         ));
     }
-    let lofted = loft_body::<f64>(&sections, &places, 3, tol)
+    let lofted = loft_body::<f64>(&sections, &places, &sweep::LoftMatch::InOrder, 3, tol)
         .expect("the lens blade lofts")
         .body;
     topo::test_support::finished("a lens blade", lofted, tol)
@@ -97,7 +97,7 @@ fn lilys_four_cap_pairs_clear() {
         ("sheath, blade", &sheath, &leaf),
     ] {
         let t = std::time::Instant::now();
-        let caps: Vec<String> = topo::test_support::no_event_section_report(a, b, tol)
+        let caps: Vec<String> = topo::test_support::no_event_section_report(a, b, &[], tol)
             .expect("the section pass reads every pair")
             .into_iter()
             .filter_map(|(fa, fb, v)| match (kind(a, fa), kind(b, fb)) {
@@ -461,12 +461,13 @@ fn a_spline_witness_by_an_edge_is_placed_on_the_widened_band() {
         (far, 10.0 * band.escalate(), "Ok([Out(G)])"),
     ] {
         let bottom = floor(&block).0;
-        let got: Vec<String> = topo::test_support::no_event_section_report(&blade, &block, tol)
-            .expect("the section pass reads every pair")
-            .into_iter()
-            .filter(|&(fa, fb, _)| fa == ridge_face && fb == bottom)
-            .map(|(_, _, v)| v)
-            .collect();
+        let got: Vec<String> =
+            topo::test_support::no_event_section_report(&blade, &block, &[], tol)
+                .expect("the section pass reads every pair")
+                .into_iter()
+                .filter(|&(fa, fb, _)| fa == ridge_face && fb == bottom)
+                .map(|(_, _, v)| v)
+                .collect();
         assert_eq!(
             got,
             vec![want.to_string()],

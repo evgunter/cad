@@ -254,6 +254,9 @@ pub(super) fn fold_replace_face_error<T: Real>(
             other_kind,
             why,
         },
+        R::MovedEdgesMeet { edge, other } => R::MovedEdgesMeet { edge, other },
+        R::MovedEdgesUnread { edge, other, why } => R::MovedEdgesUnread { edge, other, why },
+        R::MovedCornersPass { edge } => R::MovedCornersPass { edge },
         R::MovedEdgeOffRegion { edge, cause } => R::MovedEdgeOffRegion { edge, cause },
         R::EdgeUncovered { edge, source } => R::EdgeUncovered { edge, source },
         R::FittedBoundaryUnsupported { edge, what } => R::FittedBoundaryUnsupported { edge, what },
@@ -490,10 +493,7 @@ mod tests {
             .expect("a unit square validates");
         let cube = sweep::extrude(
             &prof,
-            sweep::Extrusion::Distance {
-                depth: 1.0_f64,
-                side: sweep::ExtrudeSide::Along,
-            },
+            sweep::Extrusion::straight(1.0_f64, sweep::ExtrudeSide::Along),
             Tol::witness(),
         )
         .expect("a unit cube extrudes");

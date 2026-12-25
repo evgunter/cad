@@ -859,12 +859,15 @@ tiers".
   exists just where no such movement reverses the turn. Where neither
   reads, the reading refuses and says why: two edges that such a movement
   could bring together, no point found clear of the edges, or a loop that
-  crosses itself. It does not ask how thin the loop is: the finished
-  body's pairs are asked that ([topology.census]). *Not yet:* the search
-  misses such a point in some thin loops, which are then refused
+  crosses itself. A loop on a cylinder's wall is read the same way on the
+  wall unrolled, laid out so much narrower round the axis that no such
+  movement carries a point farther there than it goes in space. The reading
+  does not ask how thin the loop is: the finished body's pairs are asked
+  that ([topology.census]). *Not yet:* the search misses such a point in
+  some thin loops, which are then refused
   (`work/scalar/the-search-for-a-loops-point-misses-pockets-and-moves-with-the-first-edge.md`),
-  and on a curved face's chart the turn is read off the loop's mean width
-  (`work/scalar/a-mean-width-or-thickness-is-not-a-distance-margin.md`).
+  and on a spline face it misses one in some loops of over a thousand edges
+  (`work/scalar/the-search-for-a-spline-faces-point-is-not-proved-to-find-one.md`).
 
 **Validity tiers.** `[topology.tiers]` Each tier is what a body at it
 promises, and holds the tier before it.
@@ -1338,7 +1341,7 @@ people state the same thing in more than one natural way, the recipe may
 hold a family of forms for it: one enum whose variants each keep exactly
 the numbers the person wrote, all lowering through one reading that
 every consumer goes through. A sketch arc is the pattern: `arc_to` takes
-a `Bulge`, `Via` (through a point), `Center`, `Sweep` or `ArcLen` spec,
+a `Bulge`, `Via` (through a point), `Center`, `Sweep`, `ArcLen` or `End` spec,
 the program stores the spec as written, and each lowers to the one
 `Segment::Arc` (carrier and sweep) that every reader of a profile reads
 (PATHS-DESIGN). That is how an exact authored value and a single
@@ -1389,8 +1392,9 @@ suits the slot. How variables are stored is
     author wrote ([recipe.forms]). Today each has one form: the depth is the signed
     distance between the end planes along the profile's normal, and the
     slant is two slides, how far the far end stands sideways along each of
-    the profile's axes, both `0` for a straight extrude (*Not yet*:
-    `work/lathe/a-document-cannot-extrude-along-a-tilted-direction.md`).
+    the profile's axes, both `0` for a straight extrude (*Not yet*: a
+    slant over a profile that holds an arc,
+    `work/lathe/an-extrusion-along-a-tilted-direction-refuses.md`).
     Drawn on a `Frame` it may read traces in its plane ("Constructing a
     coincidence"). Drawn on a face's chart it may also hold that face's
     boundary loops as its own: such a loop stores names and no number, and
@@ -1491,6 +1495,14 @@ placement's alone.
 - **An incidence between poses is constructed, never checked**: an axis
   in a plane, or a point on an axis, is a construction over one
   variable.
+- **A finer pose is built from a coarser one and one more pose.** The
+  first is held whole, and the second says only what the first leaves
+  open. Today's means is the cut, by a plane or an axis that crosses what
+  it cuts: a plane cut by a plane is a flag, a plane cut by an axis or an
+  axis cut by a plane is a pivot, and a flag cut by a plane is a frame. A
+  cut refuses where the two do not cross. *Not yet:* the pivot and the
+  frame are not built so
+  (`work/msolve/a-pivot-and-a-frame-are-built-by-a-cut.md`).
 - **A direction is one value**, its unit ray, written in a family of
   forms (`[recipe.forms]`). A 2-D direction is an angle, or a ray with
   two `Length` components. A 3-D direction has no ray form yet: it is
@@ -1519,16 +1531,17 @@ operand stays a first-class value after a boolean reads it.
 **An operation answers for what it changed.** `[operations.local]` A
 result is its operand except where the operation changed it: the cells it
 made, divided, trimmed or removed. Everything else that the result holds
-is the operand's (its cells, and the facts that its finish kept), and is
-neither computed nor decided again. So an operation's work grows with
-what it changes and with what lies near that, and not with the body that
-it is applied to, and a run of small operations costs the sum of them. A
-first finish, and an operation that alters the whole body, cost the whole
-body. The means:
+is the operand's (its cells, its names, and the facts that its finish
+kept), and is neither computed nor decided again. So an operation's work
+grows with what it changes and with what lies near that, and not with the
+body that it is applied to, and a run of small operations costs the sum of
+them. A first finish, and an operation that alters the whole body, cost
+the whole body. The means:
 
 - a fact is kept with its support ([one-way.places]);
 - a finished body carries a spatial index, so that a search starts at
-  the change.
+  the change;
+- a name is passed on (`crates/editor-core/src/names/README.md`, N1).
 
 *Not yet:* there is no such index, and most stages of an operation still
 walk the whole body
@@ -1739,11 +1752,17 @@ source in the target under the one rigid motion its constraints state.
 - **Constraints are on equal footing.** One any of whose equations the
   others already fix refuses as an overconstraint, whether or not the
   bundle is otherwise pinned, decided by subgroup algebra (A11 (1))
-  without measuring. Where two copies meet beyond what their mates fix
-  is a coincidence like any other, and its recourse is an assertion: a
-  relation the placement can still carry is a mate, and one the mates
-  already fix is built from a shared variable or claimed, never mated
-  twice.
+  without measuring. An equation that the rest already fix says nothing of
+  where the copy stands: it relates the shapes of the two bodies. Where
+  that relation can fail, to admit it would be to check it
+  ([placement.mates]). Where it holds by construction, to admit it for
+  that would let a proof decide whether a body builds, and a proof may
+  only quiet a finding ([coincidence.structural]). What such a mate would
+  add is said by making the first one finer ([variables.poses]).
+  Where two copies meet beyond what their mates fix is a coincidence like
+  any other, and its recourse is an assertion: a relation the placement
+  can still carry is a mate, and one the mates already fix is built from
+  a shared variable or claimed, never mated twice.
 
 **Mates.** `[placement.mates]` A mate states a physical relation: it
 equates two poses of one kind, modulo that kind's symmetry. One is read
@@ -1887,8 +1906,8 @@ document's constructions and statements generate:
 
 - **A mate** states that the two poses it equates, read with its sense,
   are one construction, wherever the placement evaluates. So a wall each
-  part builds through the edge of a mated flag is one construction read
-  over both. A pose a value moves off the mate's target (a standoff) is
+  part builds through the edge of a mated flag, at one angle to it by
+  construction, is one construction read over both. A pose a value moves off the mate's target (a standoff) is
   not one with it.
 - **A traced profile** states a tangency: a piece drawn along a face's
   trace and swept by a motion in the symmetry that face's construction
@@ -2103,10 +2122,11 @@ The rules here bind every component. How `editor-core` keeps them is
 - **Split and inline are pure.** `[assemblies.split]` Moving content
   into a document of its own, and back, is a pair of refactors that
   compute no frame and return values plus edit lists.
-  Split-then-evaluate equals the unsplit evaluation at structural and
-  name-resolution identity. Inline-of-split, with the identity placement
-  it lands flattened into its target, returns the document split was
-  given, up to minted ids and order.
+  Split-then-evaluate equals the unsplit evaluation at structural
+  identity, and at name-resolution identity up to the instance's mark.
+  Inline-of-split, with the identity placement it lands flattened into
+  its target, returns the document split was given, up to minted ids and
+  order.
 
 ### Units `[units]`
 
@@ -2176,10 +2196,13 @@ cap is a constant of its own question, times one work factor, which the
 call states and the document does not record.
 *Not yet:* the offset surface's fit is the one question whose caps read
 the factor and whose refusal says that a cap was reached. The other caps
-are constants, each with a refusal of its own, and some bounds whose docs
-do not say so can still pick what is built or decided once spent, though
-no input is known at which one does
-(`work/scalar/a-reached-cap-has-no-typed-refusal-of-its-own.md`).
+are constants: some refuse by a name of their own, and some leave a
+question undecided for the caller to refuse or to read another way. Some
+of them can still move an answer once spent, or may:
+`work/scalar/a-reached-cap-has-no-typed-refusal-of-its-own.md` ("What the
+reading finds") keeps the list, as far as it is read. Among them is the
+reading of an edge's contact, which the check at rest passes undecided
+(`work/scalar/a-body-stands-whose-edge-check-4-ran-out-of-work-on.md`).
 
 **Every public mutation path preserves tier 1, checked at every
 observable boundary**, which is what makes "no known panic" hold on a
@@ -2386,11 +2409,16 @@ these. `editor-core` ships all of them, except where a *Not yet* says
 otherwise.
 
 - **Incremental recompute**: evaluation is memoized per node on content
-  and naming keys and scheduled in deterministic parallel levels, so an
-  edit recomputes only what is downstream of it. Tessellation is
-  memoized per face the same way (`crates/mesh/src/memo.rs`). *Not yet:*
+  and naming keys, so an edit recomputes only what is downstream of it.
+  Tessellation is memoized per face the same way
+  (`crates/mesh/src/memo.rs`). *Not yet:*
   a resident cache (the memo is the prior `Evaluation` the caller hands
   back; `work/doctail/evaluation-has-no-resident-cache.md`).
+- **A cheap result does not wait for a slow one**, and no result, record
+  or refusal depends on what finished first. Today a node starts once
+  everything it reads has its result, and is handed out as it settles
+  (`evaluate_seen`); what each recorded is put together in the document's
+  order (`crates/editor-core/README.md`, "The schedule").
 - **Picking**: tessellation carries source-`Face` and source-`Edge`
   keys, and one service turns a ray into a `StableName`
   (`editor_core::resolve::pick::pick_face`). Each target is read under
@@ -2402,7 +2430,7 @@ otherwise.
   and a refusal listing them otherwise. Nothing else decides a pick.
 - **Cancelation**: a run can be stopped, and one that stopped is never
   taken for an evaluation of the document. It stops by a `CancelToken`,
-  read between nodes, levels and family members, or by exhausting its
+  read between nodes and family members, or by exhausting its
   member budget. Either way it returns the run in progress, a type of its
   own (`Underway`), in which each node is settled or says why it is owed,
   and a family stopped part-way holds no result. The budget counts index

@@ -56,6 +56,7 @@ pub mod boxes;
 pub mod compose;
 pub mod conic;
 pub mod fit;
+pub mod nearest_on;
 pub mod nurbs;
 mod on_carrier;
 pub mod one_foot;
@@ -81,7 +82,7 @@ use geom_core::{
 
 use crate::azimuth::{self, Azimuth};
 use crate::frame::Frame;
-pub use nurbs::{CurveWindow2, CurveWindow3, NurbsCurve2, NurbsCurve3};
+pub use nurbs::{CurveWindow2, CurveWindow3, NurbsCurve2, NurbsCurve3, SpanDers, SpeedsBySpan};
 pub use on_carrier::{
     CarrierEscalation, CarrierRead, CarrierRefusal, Clearance, Foot, FootParam, Nearest, OnCarrier,
     PieceRead, PieceStep, PieceWalkRefusal, Sought, ellipse_level_clearance, held_in,
@@ -1187,6 +1188,21 @@ impl<T: Real> Curve3<T> {
             Curve3::Spiric { .. } => Some(spiric_period()),
             Curve3::Periodic(p) => Some(Period::new(p.period())),
             Curve3::Line(_) | Curve3::Nurbs(_) => None,
+        }
+    }
+
+    /// **A spline's knot spans' ends**, ascending in the carrier's
+    /// parameter: a clamped one's over its domain, a loop's over its base
+    /// turn ([`PeriodicNurbs3::turn_breaks_in`]). `None` for a closed form,
+    /// which is one piece.
+    #[must_use]
+    pub fn knot_breaks(&self) -> Option<Vec<T>> {
+        match self {
+            Curve3::Nurbs(net) => Some(net.knot_values().breakpoints().collect()),
+            Curve3::Periodic(turn) => Some(turn.turn_breaks_in()),
+            Curve3::Line(_) | Curve3::Circle(_) | Curve3::Ellipse(_) | Curve3::Spiric { .. } => {
+                None
+            }
         }
     }
 

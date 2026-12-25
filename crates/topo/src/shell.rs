@@ -50,7 +50,7 @@
 //! `shell(body, t)` is `body − offset_inward(body, t)` BY DEFINITION,
 //! and that definition is boolean-family. Its EXECUTION is not: when
 //! every face's offset certifies, the two boundaries provably do not
-//! cross, so SSI, the crossing census and the classification walk have
+//! cross, so the crossing census and the classification walk have
 //! nothing to do — and worse, the general path's containment
 //! examination is extent-box coarse, so routing through it would refuse
 //! bodies the construction has already proven nested. The sealed shell
@@ -97,16 +97,14 @@
 //! `S` thickens EVERY boundary, outer inward and each void outward, with
 //! no void-specific sign anywhere in the construction.
 //!
-//! Cost is offset mint + certification + one structural insertion. No
-//! SSI runs, and that is pinned structurally rather than asserted in
-//! prose (`shell_runs_no_intersection_machinery`). **What the pin
-//! actually covers**: it reads the verdict log for `bool_`-prefixed
-//! predicates, which is the crossing pipeline's own vocabulary — it
-//! does NOT cover the `ssi_*` or `tangent_locus_*` families, which
-//! carry their own prefixes. The pin's claim is "the boolean's
-//! machinery did not run", and the marching stack is reached only
-//! through that machinery, so the coverage is by composition rather
-//! than by the filter.
+//! Cost is offset mint + certification + one structural insertion. The
+//! boolean's machinery does not run, and that is pinned structurally
+//! rather than asserted in prose (`shell_runs_no_intersection_machinery`,
+//! which reads the verdict log for the crossing pipeline's own
+//! vocabulary). **The section march does run** where two moved walls meet
+//! in no closed form, as two crossing cylinders do: the edge between them
+//! is their section, and [`crate::offset_surfaces_together`] marches it.
+//! It is one edge's carrier, never a crossing of the two boundaries.
 //!
 //! # The evidence, and where it comes from
 //!
@@ -991,9 +989,10 @@ pub(crate) fn embedding_refusal_said(
         R::WitnessUnverified { .. } => {
             "a crossing the interval pass found was not confirmed".into()
         }
-        R::Uncertified { arm, .. } => format!(
-            "two walls touch where the {} certificate does not discharge them",
-            arm.name()
+        R::Uncertified { arm, spent, .. } => format!(
+            "two walls touch where the {} certificate does not discharge them{}",
+            arm.name(),
+            spent.map_or("", |_| ", with the search's budget spent")
         )
         .into(),
         R::TangentContact { radius, failed, .. } => format!(
@@ -1042,8 +1041,9 @@ pub(crate) fn embedding_refusal_ending(
         | R::Budget { .. }
         | R::Floor { .. }
         | R::WitnessUnverified { .. }
-        | R::TangentContact { .. } => format!("Recourse: {lever}").into(),
-        R::Unsupported { .. } | R::Uncertified { .. } | R::CollapsedChart { .. } => {
+        | R::TangentContact { .. }
+        | R::Uncertified { spent: Some(_), .. } => format!("Recourse: {lever}").into(),
+        R::Unsupported { .. } | R::Uncertified { spent: None, .. } | R::CollapsedChart { .. } => {
             NOT_YET_ENDING.into()
         }
         // An embedding is the strict question, which has no upper bound
@@ -1098,6 +1098,28 @@ impl<T: Real> AsShelled<'_, T> {
                  which would leave that edge no length. Recourse: use a wall thinner than that \
                  edge is long",
                 geom_core::prose::computed(&offset.abs(), geom_core::Dimension::Length)
+            ),
+            R::MovedEdgesMeet { .. } => write!(
+                f,
+                "a wall this thick carries an edge of a face into another edge of that face, \
+                 where the two share no corner, and the shell adds none. Recourse: \
+                 {THINNER_WALL}, or turn a round wall so that its seam stands clear of the \
+                 other edge"
+            ),
+            R::MovedCornersPass { .. } => write!(
+                f,
+                "a wall this thick carries two corners of a face past each other along the edge \
+                 between them. Recourse: {THINNER_WALL}, or turn a round wall so that its seam \
+                 stands farther from the other corner"
+            ),
+            R::CornerSection {
+                verdict: verdict @ crate::offset_derive::CornerVerdict::NoRoot,
+                ..
+            } => write!(
+                f,
+                "a wall this thick leaves a corner of a face no place on an edge beside it: \
+                 {verdict}. Recourse: {THINNER_WALL}, or turn a round wall so that its seam \
+                 stands clear of the corner"
             ),
             R::ApexWindow { .. } => write!(
                 f,
@@ -4723,6 +4745,9 @@ fn offending_face<T: Real>(body: &Body<T>, error: &ReplaceFaceError<T>) -> Optio
         | ReplaceFaceError::NurbsLaneUnsupported { edge, .. }
         | ReplaceFaceError::NeighborPoseUnroutable { edge, .. }
         | ReplaceFaceError::MovedEdgeOffRegion { edge, .. }
+        | ReplaceFaceError::MovedEdgesMeet { edge, .. }
+        | ReplaceFaceError::MovedEdgesUnread { edge, .. }
+        | ReplaceFaceError::MovedCornersPass { edge }
         | ReplaceFaceError::EdgeUncovered { edge, .. }
         | ReplaceFaceError::NeighborPairUnroutable { edge, .. }
         | ReplaceFaceError::FittedBoundaryUnsupported { edge, .. }
@@ -7303,6 +7328,29 @@ mod tests {
             });
             assert!(said.contains(phrase), "{failed:?}: {said}");
             assert_eq!(said.contains("ε"), failed == T::Deep, "{failed:?}: {said}");
+        }
+    }
+
+    /// **The cavity's sentence for a touching pair the certificate did not
+    /// discharge says whether the search's budget stopped it**, and then ends
+    /// on the op's lever, as every spent budget does. Red where the budget is
+    /// said of a pair no budget stopped, or of neither, or a spent one ends as
+    /// not yet built.
+    #[test]
+    fn a_touching_pairs_cavity_sentence_says_a_spent_budget() {
+        use crate::clearance::{CertificateArm, EngineRefusal, SharedCell};
+        for spent in [None, Some(40)] {
+            let refusal = EngineRefusal::Uncertified {
+                a: crate::FaceKey::default(),
+                b: crate::FaceKey::default(),
+                shared: SharedCell::Vertex(crate::VertexKey::default()),
+                arm: CertificateArm::Departure,
+                spent,
+            };
+            let said = embedding_refusal_said(&refusal);
+            assert_eq!(said.contains("budget"), spent.is_some(), "{said}");
+            let ending = super::embedding_refusal_ending(&refusal, "the lever");
+            assert_eq!(ending.contains("the lever"), spent.is_some(), "{ending}");
         }
     }
 }

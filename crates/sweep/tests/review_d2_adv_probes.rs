@@ -411,6 +411,7 @@ fn class(e: &BlendError) -> &'static str {
         BlendError::WhollyInside { .. } => "WhollyInside(row 2)",
         BlendError::Op { .. } => "Op",
         BlendError::Join { .. } => "Join",
+        BlendError::ReachSpent { .. } => "ReachSpent",
     }
 }
 

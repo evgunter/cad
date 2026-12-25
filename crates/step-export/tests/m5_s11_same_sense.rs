@@ -100,10 +100,7 @@ fn notched_body_exports_with_exactly_one_reversed_cylinder_wall() {
         .unwrap();
     let body = extrude(
         &vp,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap()
