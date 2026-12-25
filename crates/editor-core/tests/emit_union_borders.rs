@@ -1817,7 +1817,7 @@ fn face_names_modulo(ev: &Evaluation<f64>, node: RecipeNodeId) -> BTreeSet<Strin
 /// `name` as an operation at `node` that continued the body read through
 /// `read` would spell it: with the wrapper of that read off, wherever the
 /// name cites one.
-fn as_continued(name: &StableName, node: RecipeNodeId, read: VarId) -> StableName {
+fn as_continued(name: &StableName, node: RecipeNodeId, read: editor_core::VarId) -> StableName {
     let each = |names: &[StableName]| -> Vec<StableName> {
         let mut names: Vec<_> = names.iter().map(|n| as_continued(n, node, read)).collect();
         names.sort();

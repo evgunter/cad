@@ -11,10 +11,10 @@
 use crate::corpus;
 use crate::fixture;
 use editor_core::{
-    EntityKind, EvalOptions, LoopProgram, Node, ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg,
-    StableName, names::EntityKey,
+    EvalOptions, LoopProgram, Node, ProfileDoc, ProfileProgram, RecipeNodeId, StableName,
+    names::EntityKey,
 };
-use fixture::{len, minted, on_frame, table, tol};
+use fixture::{len, on_frame, table, tol};
 use topo::Body;
 
 /// The bar's radius.

@@ -26,6 +26,17 @@ writes the mark (`crates/editor-core/src/names/placed.rs`).
 - A split of an instance's copy names what it divides over the part's bare
   name, so an operation put in between the instance and the split renames
   the split's pieces.
+- A split of an instance's copy can refuse with a name on two faces. Its
+  section face is `SectionFace` at the split's node, which cites nothing.
+  Where the part was cut by a split with the same id, and that split is then
+  read off the instance, the part's section face and the new one have one
+  name, and the split refuses (`NamingError::Duplicate`). Run: a block
+  `0..12` split at `x = 6` in both documents, the part's product its upper
+  half, posed by a half turn so that its section stands at `x = 7`, and the
+  host's own split re-pointed to it. It needs the re-pointing, since an id
+  minted after the instance is in no document that the instance reads. A
+  mirror and a draft mint no name of their own, so neither can (read, not
+  run).
 
 **The work.** The instance's naming (`eval::wire::wire_instantiate_part`,
 `names::name_copy`) writes the mark, and so do the tables of the pieces of
