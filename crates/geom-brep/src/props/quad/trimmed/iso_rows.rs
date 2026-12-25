@@ -21,9 +21,10 @@ use geom_core::interval::certification::Certification as _;
 /// A curved chart over `[0, 1]²` with interior knots `inner`, its weights
 /// `weight(i)` along `u` and constant along `v`.
 struct Wall {
-    knots: [KnotVector; 2],
-    control: Vec<RVec3>,
-    weights: Vec<f64>,
+    degrees: (usize, usize),
+    inner: [Vec<f64>; 2],
+    /// The control points in rows along `v`, each with its weight.
+    points: Vec<(RVec3, f64)>,
 }
 
 impl Wall {
@@ -42,20 +43,26 @@ impl Wall {
             .map(pt)
         };
         Self {
-            knots: [
-                KnotVector::clamped(ku, p).unwrap(),
-                KnotVector::clamped(kv, q).unwrap(),
-            ],
-            control: (0..nu * nv).map(at).collect(),
-            weights: (0..nu * nv).map(|k| weight(k / nv)).collect(),
+            degrees: (p, q),
+            inner: inner.map(<[f64]>::to_vec),
+            points: (0..nu * nv).map(|k| (at(k), weight(k / nv))).collect(),
         }
+    }
+
+    fn knots(&self) -> [KnotVector; 2] {
+        [
+            (self.degrees.0, &self.inner[0]),
+            (self.degrees.1, &self.inner[1]),
+        ]
+        .map(|(p, inner)| KnotVector::clamped(clamped(p, inner), p).unwrap())
     }
 
     /// The flux under the straight `chords`, each of those that the lane
     /// leaves to its rounds in `pieces`; every one of them so where `rounds`.
     fn flux(&self, chords: &[[(f64, f64); 2]], pieces: usize, rounds: bool) -> Read {
-        let [ku, kv] = &self.knots;
-        let net = patch(ku, kv, &self.control, &self.weights);
+        let [ku, kv] = &self.knots();
+        let (control, ws): (Vec<RVec3>, Vec<f64>) = self.points.iter().copied().unzip();
+        let net = patch(ku, kv, &control, &ws);
         let whole = Interval::from_bounds(0.0, 1.0);
         let chart = Chart::of(&net, whole, whole).unwrap();
         let rule = match &chart {
@@ -150,7 +157,7 @@ fn a_chord_with_v_still_reads_as_the_rounds_do_and_narrower() {
         let mut wall = Wall::of((p, q), inner, |i| if spread > 1.0 { drawn[i] } else { 1.0 });
         let wide = round % 4 == 3;
         if wide {
-            for point in &mut wall.control {
+            for (point, _) in &mut wall.points {
                 *point = point.map(|x| Interval::from_bounds(x.lo() - 1e-7, x.hi() + 1e-7));
             }
         }
@@ -233,7 +240,7 @@ fn a_chord_that_rises_by_an_ulp_is_charged_for_its_sliver() {
     // its `du` times the column's integral, on weights of any kind.
     for (u, w) in [(0.4f64, 0.7), (1.0, 0.8)] {
         let mut wall = Wall::of((2, 2), [&[], &[0.5]], weights);
-        wall.weights[4] = w;
+        wall.points[4].1 = w;
         let side = wall.flux(&[[(u, 0.9), (u.next_down(), 0.0)]], 8, false);
         let rounds = wall.flux(&[[(u, 0.9), (u.next_down(), 0.0)]], 8, true);
         assert_eq!(side.left, 0, "{u}");
@@ -246,9 +253,10 @@ fn a_chord_that_rises_by_an_ulp_is_charged_for_its_sliver() {
         );
     }
     let mut both = Wall::of((2, 2), [&[], &[]], weights);
-    both.weights[1] = 0.8;
-    let [ku, kv] = &both.knots;
-    let net = patch(ku, kv, &both.control, &both.weights);
+    both.points[1].1 = 0.8;
+    let [ku, kv] = &both.knots();
+    let (control, ws): (Vec<RVec3>, Vec<f64>) = both.points.iter().copied().unzip();
+    let net = patch(ku, kv, &control, &ws);
     let whole = Interval::from_bounds(0.0, 1.0);
     let Chart::Rational(q) = Chart::of(&net, whole, whole).unwrap() else {
         panic!("weights that move are a rational chart");

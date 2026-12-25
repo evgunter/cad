@@ -2039,7 +2039,9 @@ impl OuterRule<'_> {
     /// **The integral along a chord on which `v` stands still**, from its
     /// lower `u` to its higher: `G_f(u, v) = ∫_{v₀}^{v} f(u, s) ds` is then a
     /// function of `u` alone, on each `u` span the polynomial `∫ N ds` of
-    /// degree `3p_u − 1` over `w(u)³` (over one on a polynomial chart). It is
+    /// degree `3p_u − 2` over `w(u)³` (over one on a polynomial chart):
+    /// `N = ⟨A, A_u×A_v⟩`, whose highest term `⟨a, p_u·a×a_v⟩`, `a` the
+    /// coefficient of `u^p_u` in `A`, is zero. It is
     /// read at that polynomial's own count of columns and integrated by its
     /// series ([`series::integral`]), a span at a time, so it is the same at
     /// every round, to about its rounding.
@@ -2056,7 +2058,7 @@ impl OuterRule<'_> {
     /// `None` where this does not hold or does not settle, and the chord
     /// takes the round's pieces: on the exact arm, which has a rule of its
     /// own; on weights that vary along `v`; on a chord that rises by more;
-    /// and where the series refuses.
+    /// and where the series refuses or a box of `f` does.
     fn along(&self, (kv_u, kv_v): (&KnotVector, &KnotVector), chord: &Chord) -> Option<Interval> {
         let f: &dyn PieceIntegrand = match self {
             Self::Exact(..) => return None,
@@ -2076,7 +2078,8 @@ impl OuterRule<'_> {
             let column = ParamRange::spanning(v_lo, top)?;
             let across = ParamRange::spanning(chord.a.0, chord.b.0)?;
             let height = certified_hi(pt(top) - pt(v_lo));
-            return Some(widen(Interval::zero(), du * height * most(across, column)));
+            let bound = widen(Interval::zero(), du * height * most(across, column));
+            return bound.is_certified().then_some(bound);
         }
         let rise = still(v, end, (v_lo, v_hi))?;
         let sliver = ParamRange::spanning(v, end)?;
@@ -2111,7 +2114,7 @@ impl OuterRule<'_> {
                         .collect(),
                 )
             };
-            let g = sampled(3 * kv_u.degree() - 1, &|u| {
+            let g = sampled(3 * kv_u.degree() - 2, &|u| {
                 flux_column([Some(poly.s), poly.su, poly.sv], u, &nc, &column, pt(v))
             });
             let w = quotient.map_or_else(
@@ -2124,7 +2127,7 @@ impl OuterRule<'_> {
                 total = widen(total, certified_hi(scale) * rise * most);
             }
         }
-        Some(total)
+        total.is_certified().then_some(total)
     }
 
     fn crossing_cut(&self) -> CrossingCut {
@@ -2179,7 +2182,7 @@ impl Along {
                 if read.is_none() {
                     out.left += 1;
                 } else if !chord.stands_on(knots.1.domain().0) {
-                    // `3p_u` columns of `f` at a point a span, where a piece
+                    // `3p_u − 1` columns of `f` at a point a span, where a piece
                     // reads one, one over its box of `f_uu`, and the slopes.
                     out.pieces += knots.0.degree() * (chord.spans(knots.0).len() - 1);
                 }

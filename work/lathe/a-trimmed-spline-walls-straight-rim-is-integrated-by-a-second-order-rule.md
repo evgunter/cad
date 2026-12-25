@@ -38,7 +38,7 @@ many pieces as any and gave exactly zero.
 - A chord on the lowest `v` is not integrated.
 - Along a chord on which `v` stands still, on weights constant along `v`,
   the inner column is a function of `u` alone: on a span a polynomial of
-  degree `3p_u − 1` over `w(u)³`. `OuterRule::along` reads it at `3p_u`
+  degree `3p_u − 2` over `w(u)³`. `OuterRule::along` reads it at `3p_u − 1`
   columns a span and integrates it by its series, with a certified Taylor
   remainder (`props/quad/series.rs`, which holds the argument). It is read
   once a call, to about its rounding, and the rounds are left with the

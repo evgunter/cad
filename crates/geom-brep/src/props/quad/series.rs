@@ -34,7 +34,12 @@ use crate::props::bracket::pt;
 const ORDER: usize = 16;
 
 /// The panels one integral reads at most, the halved ones among them.
+// work-bound: construction — a span that it does not settle has no answer here, and the lane takes its own rule
 const PANELS: usize = 64;
+
+/// The weight's power under the flux: `f = N/w³`.
+// work-bound: unspendable — no search: a formula's exponent
+const WEIGHT_POWER: usize = 3;
 
 /// A panel settles where its remainder's width is at most this share of the
 /// integrand's magnitude on it.
@@ -121,7 +126,7 @@ fn over_the_cube(g: &[Interval], w: &[Interval], terms: usize) -> Option<Vec<Int
     let mut q: Vec<Interval> = (0..terms)
         .map(|k| g.get(k).copied().unwrap_or(Interval::zero()))
         .collect();
-    for _ in 0..3 {
+    for _ in 0..WEIGHT_POWER {
         for k in 0..terms {
             let mut rest = q[k];
             for (i, wi) in w.iter().enumerate().take(k + 1).skip(1) {
