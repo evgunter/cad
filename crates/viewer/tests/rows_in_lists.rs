@@ -882,3 +882,494 @@ fn a_used_up_family_is_in_the_product_by_what_was_made_of_it() {
         "{refusal:?}"
     );
 }
+
+mod review_11262 {
+    #![allow(clippy::print_stderr)]
+    use super::*;
+    use viewer::session::BooleanSpec;
+
+    /// A feature, of the family (`at` a member) or of the feature made
+    /// before it.
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    pub(super) enum F {
+        Shell(i64),
+        Split(i64),
+        EachShell,
+        /// The pattern of the family, along z.
+        Stack,
+        /// The pattern of the last feature, along y.
+        RowOfLast,
+        /// A shell of the last feature, or of each of it.
+        ShellOfLast,
+        /// Member 0 less member 1, member 0 with member 1.
+        Cut(i64, i64),
+        Union(i64, i64),
+    }
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    pub(super) enum At {
+        /// A group with a placed copy; the family's own space.
+        Group,
+        /// No group, the family in its own space.
+        Alone,
+        /// The family in the world.
+        World,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    pub(super) enum Slot {
+        Nothing,
+        /// The group's copy, or the list in the world.
+        List,
+        /// The last feature, as a press adds it.
+        Last,
+        /// The first feature, as a press adds it.
+        First,
+    }
+
+    pub(super) fn vol(session: &DocSession) -> String {
+        let tol = Tol::witness();
+        let Some((doc, ev)) = session.landed_pair() else {
+            return "not landed".into();
+        };
+        if doc.product().is_none() {
+            return "none".into();
+        }
+        match pncad::document::product(doc, ev, tol) {
+            Err(e) => format!("NO PRODUCT {}", format!("{e:?}").chars().take(60).collect::<String>()),
+            Ok(body) if body.points().next().is_none() => "empty".into(),
+            Ok(body) => {
+                let body = topo::Built::of(pncad::topo::Body::clone(&body));
+                match pncad::topo::finish(body, tol) {
+                    Err(e) => format!("OPEN {}", format!("{e:?}").chars().take(60).collect::<String>()),
+                    Ok(b) => format!(
+                        "{:.3}",
+                        1e6 * pncad::topo::test_support::pinned_volume("m", &b, tol).volume / 4.0
+                    ),
+                }
+            }
+        }
+    }
+
+    pub(super) fn made(doc: Doc<ProfileProgram>, family: RecipeNodeId, raw: RecipeNodeId, f: F, last: Option<RecipeNodeId>) -> Option<(Doc<ProfileProgram>, RecipeNodeId)> {
+        let tol = Tol::witness();
+        let member = |at| viewer::combine::member_read(family, &[at]);
+        let mut session = landed(doc.clone());
+        let press = |session: &mut DocSession, op| {
+            let out = session.perform(op);
+            session.pump();
+            if let Some(r) = &out.refusal {
+                eprintln!("   setup {f:?} refused {}", format!("{r:?}").chars().take(200).collect::<String>());
+            }
+            out.made.map(|made| (session.committed_doc().clone(), made))
+        };
+        let family_like = |of: RecipeNodeId| {
+            let read = doc.output(of, 0).expect("a body");
+            viewer::world::members_of(&doc, of).is_some() && doc.yielding(read).is_some()
+        };
+        match f {
+            F::Shell(at) => Some(common::inserted(&doc, a_shell(member(at)), tol)),
+            F::Split(at) => {
+                let viewer::session::ToolPlane::Read(tool) = common::cut_across(&session, raw, 0.004) else {
+                    panic!("a plane read")
+                };
+                Some(common::inserted(&doc, Node::Split { target: member(at), tool }, tol))
+            }
+            F::EachShell => Some(a_shell_of_each(&doc, family)),
+            F::Stack => press(&mut session, row(family, TargetAxis::Z, 2, 0.05)),
+            F::RowOfLast => press(&mut session, row(last?, TargetAxis::Y, 2, 0.06)),
+            F::ShellOfLast => {
+                let last = last?;
+                if family_like(last) {
+                    Some(a_shell_of_each(&doc, last))
+                } else {
+                    Some(common::inserted(&doc, a_shell(BodyRead::plain(last)), tol))
+                }
+            }
+            F::Cut(a, b) => press(&mut session, SessionOp::AddBoolean {
+                spec: BooleanSpec::Subtract { from: member(a), tool: vec![member(b)] },
+                relates: Vec::new(),
+            }),
+            F::Union(a, b) => press(&mut session, SessionOp::AddBoolean {
+                spec: BooleanSpec::Union(vec![member(a), member(b)]),
+                relates: Vec::new(),
+            }),
+        }
+    }
+
+    /// The document, the family and the features.
+    pub(super) fn stand(
+        at: At,
+        entries: &dyn Fn(RecipeNodeId) -> Vec<Spell<Formula>>,
+        features: &[F],
+        slot: Slot,
+    ) -> Option<(Doc<ProfileProgram>, RecipeNodeId, Vec<RecipeNodeId>)> {
+        let tol = Tol::witness();
+        let mut session = landed(Doc::empty_derived("review-11262", tol));
+        let raw = common::xy_box_in(&mut session, SIZE);
+        if at == At::World {
+            session = landed(common::world_copy(session.committed_doc(), raw, tol).0);
+        }
+        let of = if at == At::World {
+            common::world_placements(session.committed_doc(), raw)[0]
+        } else {
+            raw
+        };
+        let family = session_insert(&mut session, row(of, TargetAxis::X, 3, 0.05));
+        let mut doc = session.committed_doc().clone();
+        let mut nodes = Vec::new();
+        for &f in features {
+            let (next, node) = made(doc, family, raw, f, nodes.last().copied())?;
+            doc = next;
+            nodes.push(node);
+        }
+        match (at, slot) {
+            (At::Group, _) => {
+                let (next, list) = listing(&doc, entries(family));
+                let (next, copy) = common::inserted(&next, common::world_place(list.into()), tol);
+                doc = drawn::pinned(next, copy, &drawn::translated([0.3, 0.1, 0.0]));
+                if slot == Slot::List {
+                    doc = in_the_slot(&doc, copy);
+                }
+            }
+            (At::World, Slot::List) => {
+                let (next, list) = listing(&doc, entries(family));
+                doc = in_the_slot(&next, list);
+            }
+            _ => {}
+        }
+        if matches!(slot, Slot::Last | Slot::First) {
+            let node = if slot == Slot::Last { *nodes.last()? } else { *nodes.first()? };
+            let mut session = landed(doc);
+            let out = session.perform(SessionOp::AddToProduct { node, body: None });
+            session.pump();
+            if let Some(r) = out.refusal {
+                eprintln!("   setup add refused {}", format!("{r:?}").chars().take(200).collect::<String>());
+                return None;
+            }
+            doc = session.committed_doc().clone();
+        }
+        Some((doc, family, nodes))
+    }
+
+    pub(super) fn reopened(session: &DocSession) -> DocSession {
+        let tol = Tol::witness();
+        let text = pncad::document::save(session.committed_doc(), tol).expect("saves");
+        landed(pncad::document::load(&text, tol).expect("opens"))
+    }
+
+    /// One press, told in a line; the document after it where it lands.
+    pub(super) fn told(doc: &Doc<ProfileProgram>, node: RecipeNodeId, body: Option<u32>, who: &str) -> Option<Doc<ProfileProgram>> {
+        let mut session = landed(doc.clone());
+        let before = vol(&session);
+        let act = session.tried_out(|s| s.product_act(node, body)).answer;
+        let out = session.perform(SessionOp::AddToProduct { node, body });
+        session.pump();
+        let label = act.as_ref().map_or("NO BUTTON".into(), |a| a.label.clone());
+        let held = act.and_then(|a| a.held).map(|h| h.to_string());
+        let mut flags = String::new();
+        if held.is_some() != out.refusal.is_some() {
+            flags += " !!BUTTON-PRESS";
+        }
+        if out.refusal.is_some() {
+            if !session.committed_doc().bit_eq(doc) {
+                flags += " !!MOVED";
+            }
+            eprintln!("  {who}: HELD {} ({before}){flags}", held.unwrap_or_default());
+            return None;
+        }
+        let after = vol(&session);
+        let (b, a) = (before.parse::<f64>().unwrap_or(0.0), after.parse::<f64>());
+        if a.is_err() {
+            flags += " !!BAD";
+        }
+        if a.as_ref().is_ok_and(|a| *a < b - 1e-6) {
+            flags += " !!LESS";
+        }
+        if a.is_ok_and(|a| (a - b).abs() < 1e-6) {
+            flags += " !!SAME";
+        }
+        let landed_doc = session.committed_doc().clone();
+        if vol(&reopened(&session)) != after {
+            flags += " !!REOPEN";
+        }
+        let again = session.tried_out(|s| s.product_act(node, body)).answer;
+        if again.as_ref().is_none_or(|a| a.held.is_none()) {
+            flags += &format!(" !!AGAIN[{}]", again.map(|a| a.label).unwrap_or_default());
+        }
+        session.perform(SessionOp::Undo);
+        session.pump();
+        if !session.committed_doc().bit_eq(doc) {
+            flags += " !!UNDO";
+        }
+        eprintln!("  {who}: {before} -> {after} \"{label}\"{flags}");
+        Some(landed_doc)
+    }
+
+    /// Each press on `doc`: the family, each of its members, each feature.
+    pub(super) fn all(doc: &Doc<ProfileProgram>, family: RecipeNodeId, nodes: &[RecipeNodeId]) {
+        for body in [None, Some(0), Some(1), Some(2)] {
+            told(doc, family, body, &format!("family {body:?}"));
+        }
+        for (k, &node) in nodes.iter().enumerate() {
+            let many = viewer::world::members_of(doc, node).map_or(1, |m| m.len());
+            let two = matches!(doc.node(node), Some(Node::Split { .. }));
+            told(doc, node, None, &format!("feature {k} None"));
+            for body in 0..u32::try_from(if two { 2 } else { many }).unwrap_or(0) {
+                if many > 1 || two {
+                    told(doc, node, Some(body), &format!("feature {k} {body}"));
+                }
+            }
+        }
+    }
+
+    /// Sets the product by presses, then presses the family and its members.
+    fn after(what: &str, at: At, entries: &dyn Fn(RecipeNodeId) -> Vec<Spell<Formula>>, features: &[F], adds: &[(usize, Option<u32>)]) {
+        eprintln!("== {what}: {at:?} {features:?} then added {adds:?}");
+        let Some((mut doc, family, nodes)) = stand(at, entries, features, Slot::Nothing) else { return };
+        for &(k, body) in adds {
+            let node = if k == 9 { family } else { nodes[k] };
+            let Some(next) = told(&doc, node, body, &format!("  add {k} {body:?}")) else { return };
+            doc = next;
+        }
+        all(&doc, family, &nodes);
+    }
+
+    /// The product shows only some of what was made.
+    #[test]
+    fn s_partial() {
+        let whole = LISTS[0].1;
+        for at in [At::Alone, At::World] {
+            after("one shell of three", at, &whole, &[F::EachShell], &[(0, Some(0))]);
+            after("two of three", at, &whole, &[F::EachShell], &[(0, Some(0)), (0, Some(1))]);
+            after("cut and shell both in", at, &whole, &[F::Cut(0, 1), F::Shell(2)], &[(0, None), (1, None)]);
+            after("union and shell both in", at, &whole, &[F::Union(0, 1), F::Shell(2)], &[(0, None), (1, None)]);
+            after("two shells of three", at, &whole, &[F::Shell(0), F::Shell(1), F::Shell(2)], &[(0, None), (1, None)]);
+            after("one copy of a row of shells", at, &whole, &[F::EachShell, F::RowOfLast], &[(1, Some(1))]);
+            after("stack, then a shell of each", at, &whole, &[F::EachShell, F::Stack], &[(1, None)]);
+        }
+    }
+
+    /// The refusal's advice followed to its end: each named feature added.
+    #[test]
+    fn s_advice() {
+        let whole = LISTS[0].1;
+        let advice: &[&[(usize, Option<u32>)]] = &[&[(1, None), (0, None)], &[(0, None), (1, None)]];
+        for adds in advice {
+            after("advice", At::Alone, &whole, &[F::EachShell, F::Stack], adds);
+            after("advice", At::Alone, &whole, &[F::Stack, F::Shell(0)], adds);
+            after("advice", At::Alone, &whole, &[F::EachShell, F::Shell(0)], adds);
+        }
+    }
+
+    /// Two groups list the family; a group and then a count.
+    #[test]
+    fn s_count() {
+        for (name, entries) in &LISTS {
+            for features in [&[F::EachShell][..], &[F::Stack], &[F::Shell(0), F::Shell(1)], &[F::EachShell, F::RowOfLast]] {
+                let Some((doc, family, _)) = stand(At::Group, entries, features, Slot::Nothing) else { continue };
+                for body in [0, 1, 2] {
+                    let mut session = landed(doc.clone());
+                    let out = session.perform(SessionOp::AddToProduct { node: family, body: Some(body) });
+                    session.pump();
+                    if out.refusal.is_some() {
+                        continue;
+                    }
+                    let mut line = vol(&session);
+                    for n in [4, 2, 1, 3] {
+                        copies(&mut session, family, n);
+                        line += &format!(" | {n}: {}", vol(&session));
+                    }
+                    eprintln!("COUNT [{name}] {features:?} [{body}]: {line}");
+                }
+            }
+        }
+    }
+
+    /// `bolt`'s copy in `on`'s space, resting on the top of body `at` of `on`.
+    fn rests(session: &mut DocSession, bolt: RecipeNodeId, on: RecipeNodeId, at: &[u32]) -> Option<RecipeNodeId> {
+        let op = common::place_named(session.committed_doc(), bolt, "bolt");
+        let copy = session.perform(op).made?;
+        session.pump();
+        let home = session.committed_doc().node_space(on)?;
+        if session.committed_doc().node_space(copy) != Some(home) {
+            common::into_space(session, copy, home);
+            session.pump();
+        }
+        let top = |of: RecipeNodeId, at: Option<&[u32]>, end: &str| {
+            let read = session.committed_doc().output(of, 0).expect("a body");
+            let ev = session.evaluation().expect("landed");
+            pncad::select::all_faces(ev, of).into_iter().find_map(|name| match at {
+                None => format!("{name:?}").contains(end).then_some(name),
+                Some(at) => pncad::select::member_entity(ev, read, &name)
+                    .filter(|(on, of)| on == at && format!("{of:?}").contains(end))
+                    .map(|(_, of)| of),
+            })
+        };
+        let (start, end) = (top(bolt, None, "Cap(Start)")?, top(on, Some(at), "Cap(End)")?);
+        common::commit_mate(session, SessionOp::AddMate {
+            placement: copy,
+            mate: Box::new(crate::fixture::rest(
+                Operand::select(Operand::Node(bolt), vec![start]),
+                Operand::select(viewer::combine::member_read(on, &at.iter().map(|&i| i64::from(i)).collect::<Vec<_>>()), vec![end]),
+            )),
+            values: Vec::new(),
+        });
+        session.pump();
+        Some(copy)
+    }
+
+    /// A bolt mated to a pattern of the family, or to the family.
+    #[test]
+    fn s_mated() {
+        let tol = Tol::witness();
+        for (name, entries) in &LISTS[..2] {
+            for features in [&[F::Stack][..], &[F::EachShell], &[F::Shell(0)], &[]] {
+                for on_family in [true, false] {
+                    if !on_family && features.is_empty() { continue }
+                    let Some((doc, family, nodes)) = stand(At::Alone, entries, features, Slot::Nothing) else { continue };
+                    let on = if on_family { family } else { nodes[0] };
+                    let at: &[u32] = if !on_family && features == [F::Stack] { &[0, 1] } else { &[0] };
+                    let mut session = landed(doc);
+                    let bolt = common::xy_box_in(&mut session, [0.004, 0.004, 0.01]);
+                    session.pump();
+                    let Some(copy) = rests(&mut session, bolt, on, at) else {
+                        eprintln!("MATED no mate: {features:?} {on_family}");
+                        continue;
+                    };
+                    if session.run_standing().lacks(copy) {
+                        eprintln!("MATED no value: {features:?} {on_family}");
+                        continue;
+                    }
+                    for held in [true, false] {
+                        eprintln!("== mated [{name}] {features:?} to the {} held {held}", if on_family { "family" } else { "feature" });
+                        let (next, list) = listing(session.committed_doc(), entries(family));
+                        let (next, place) = common::inserted(&next, common::world_place(list.into()), tol);
+                        let next = drawn::pinned(next, place, &drawn::translated([0.3, 0.1, 0.0]));
+                        let next = if held { in_the_slot(&next, place) } else { next };
+                        told(&next, copy, None, "the bolt");
+                        for body in [None, Some(0), Some(1)] {
+                            told(&next, family, body, &format!("family {body:?}"));
+                        }
+                        if let Some(&node) = nodes.first() {
+                            told(&next, node, None, "feature None");
+                            if features != [F::Shell(0)] {
+                                told(&next, node, Some(0), "feature 0");
+                            }
+                        }
+                    }
+                    eprintln!("== mated, no group {features:?} to the {}", if on_family { "family" } else { "feature" });
+                    told(session.committed_doc(), copy, None, "the bolt");
+                    for body in [None, Some(0), Some(1)] {
+                        told(session.committed_doc(), family, body, &format!("family {body:?}"));
+                    }
+                }
+            }
+        }
+    }
+
+    /// Each feature that the refusal names, added; `split` halves have a press each.
+    #[test]
+    fn s_named() {
+        let whole = LISTS[0].1;
+        let sets: &[&[F]] = &[
+            &[F::Split(0), F::Split(1), F::Split(2)],
+            &[F::Split(0), F::Shell(1), F::Shell(2)],
+            &[F::EachShell, F::RowOfLast],
+            &[F::EachShell, F::ShellOfLast],
+            &[F::Cut(0, 1), F::Cut(2, 0)],
+            &[F::Shell(0), F::RowOfLast, F::Shell(1), F::Shell(2)],
+        ];
+        for &features in sets {
+            for at in [At::Alone, At::World] {
+                for grouped in [false, true] {
+                    if at == At::World && features.iter().any(|f| matches!(f, F::Split(_))) { continue }
+                    let Some((mut doc, family, nodes)) = stand(at, &whole, features, Slot::Nothing) else { continue };
+                    if grouped {
+                        // A group that lists the features, and not the family.
+                        let read = |&node: &RecipeNodeId| doc.outputs(node).into_iter().map(|out| {
+                            let read = BodyRead::plain(Operand::Var(out));
+                            if viewer::world::members_of(&doc, node).is_some() { Spell::all(read) } else { Spell::One(read) }
+                        }).collect::<Vec<_>>();
+                        let entries = nodes.iter().flat_map(read).collect();
+                        let (next, list) = listing(&doc, entries);
+                        doc = if at == At::Alone { common::inserted(&next, common::world_place(list.into()), Tol::witness()).0 } else { next };
+                    }
+                    eprintln!("== named {at:?} grouped {grouped} {features:?}");
+                    let mut session = landed(doc.clone());
+                    let refusal = session.perform(SessionOp::AddToProduct { node: family, body: None }).refusal;
+                    told(&doc, family, None, "family");
+                    if let Some(Refusal::UsedUp { by, .. }) = refusal {
+                        for named in by {
+                            told(&doc, named.id(), None, "the feature named");
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    type Lists = [(&'static str, fn(RecipeNodeId) -> Vec<Spell<Formula>>); 5];
+    pub(super) const LISTS: Lists = [
+        ("whole", |f| vec![cells(f, &[], &[])]),
+        ("less 1", |f| vec![cells(f, &[], &[&[1]])]),
+        ("0 and 2", |f| vec![one(f, &[0]), one(f, &[2])]),
+        ("only 0", |f| vec![one(f, &[0])]),
+        ("less 1, 1", |f| vec![cells(f, &[], &[&[1]]), one(f, &[1])]),
+    ];
+    pub(super) const FEATURES: &[&[F]] = &[
+        &[],
+        &[F::Shell(0)],
+        &[F::Shell(1)],
+        &[F::Shell(0), F::Shell(1)],
+        &[F::Shell(0), F::Shell(1), F::Shell(2)],
+        &[F::Split(0)],
+        &[F::EachShell],
+        &[F::Stack],
+        &[F::EachShell, F::RowOfLast],
+        &[F::Shell(0), F::RowOfLast],
+        &[F::Stack, F::ShellOfLast],
+        &[F::EachShell, F::Stack],
+        &[F::EachShell, F::Shell(0)],
+        &[F::Cut(0, 1)],
+        &[F::Union(0, 1)],
+        &[F::Union(0, 1), F::Shell(2)],
+        &[F::Cut(0, 1), F::Shell(2)],
+        &[F::Stack, F::Shell(0)],
+    ];
+
+    fn table(at: At, slot: Slot, lists: usize, features: std::ops::Range<usize>) {
+        for (name, entries) in &LISTS[..lists] {
+            for features in &FEATURES[features.clone()] {
+                eprintln!("== {at:?} {slot:?} [{name}] {features:?}");
+                if let Some((doc, family, nodes)) = stand(at, entries, features, slot) {
+                    all(&doc, family, &nodes);
+                }
+            }
+        }
+    }
+    macro_rules! tables {
+        ($($name:ident: $at:ident $slot:ident $lists:literal $range:expr;)*) => {
+            $(#[test] fn $name() { table(At::$at, Slot::$slot, $lists, $range); })*
+        };
+    }
+    tables! {
+        t_gn1: Group Nothing 5 0..6;
+        t_gn2: Group Nothing 5 6..12;
+        t_gn3: Group Nothing 5 12..18;
+        t_gl1: Group List 5 0..6;
+        t_gl2: Group List 5 6..12;
+        t_gl3: Group List 5 12..18;
+        t_an1: Alone Nothing 1 0..9;
+        t_an2: Alone Nothing 1 9..18;
+        t_al1: Alone Last 1 1..9;
+        t_al2: Alone Last 1 9..18;
+        t_af: Alone First 1 8..18;
+        t_wn1: World Nothing 1 0..9;
+        t_wn2: World Nothing 1 9..18;
+        t_wl1: World List 5 0..6;
+        t_wl2: World List 5 6..12;
+        t_wl3: World List 5 12..18;
+        t_wla: World Last 1 1..18;
+        t_wf: World First 1 8..18;
+        t_gla: Group Last 2 1..18;
+    }
+}
