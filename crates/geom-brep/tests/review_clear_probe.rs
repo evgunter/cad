@@ -349,3 +349,240 @@ fn a_touch_past_the_run_does_not_speak_for_the_run() {
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
+
+fn open_rays() -> Rng { test_utils::fuzz::start("review-rays") }
+
+fn ray<T: geom_core::Decide>(q: [T; 6], r: f64, reach: f64) -> Said {
+    use geom_brep::curve_face::line_quadric::{line_wall_roots, WallRoots};
+    let l = geom::Line { origin: Point3::new(q[0], q[1], q[2]), dir: geom_core::UnitVec3::squared(Vec3::new(q[3], q[4], q[5])) };
+    let wall = geom::Line { origin: Point3::origin(), dir: geom_core::UnitVec3::squared(Vec3::unit_z()) };
+    let b = geom_core::k_stats::Bracket::open();
+    let got = line_wall_roots(l, wall, T::from_f64(r), T::from_f64(reach), band());
+    let log = b.finish();
+    let (pose, meetings) = match got {
+        Ok(WallRoots::AxisParallel) => ("AxisParallel", Some(0)),
+        Ok(WallRoots::Tangent) => ("Tangent", Some(0)),
+        Ok(WallRoots::Miss) => ("Miss", Some(0)),
+        Ok(WallRoots::Two(_)) => ("Two", Some(2)),
+        Err(_) => ("refused", None),
+    };
+    Said {
+        pose: pose.into(), meetings,
+        record: log.verdicts.iter().map(|v| (format!("{:?}", v.predicate), v.sign)).collect(),
+        open: log.escalations.iter().map(|e| format!("{:?}", e.source.predicate)).collect(),
+    }
+}
+
+/// A ray about a wall, its datum anywhere, its window either side.
+fn draw_ray(r: &mut Rng) -> ([f64; 6], [f64; 6], f64, f64) {
+    let e = band().escalate();
+    let radius = [1.0, 0.01, 30.0][r.below(3)];
+    let reach = radius * [0.1, 1.0, 3.0, 40.0][r.below(4)] * r.range(0.8, 1.2);
+    let lean = [0.0, 0.7 * e / reach, 3.0 * e / reach, 1e-5, 1e-2, 0.7, 5.0, 1e4][r.below(8)] * r.range(0.8, 1.2);
+    let turn = r.range(0.0, 6.3);
+    let mut from = radius + size(r);
+    if r.below(3) == 0 {
+        // An end of the window about the wall.
+        let rate = lean / f64::hypot(1.0, lean);
+        from = radius + rate * reach * [-1.0, 1.0][r.below(2)] + size(r);
+    }
+    if r.below(4) == 0 { from = radius * r.range(0.0, 4.0); }
+    let p = [from, [0.0, 0.0, size(r)][r.below(3)], 0.0, lean * [1.0, turn.cos()][r.below(2)], [0.0, lean * turn.sin()][r.below(2)], 1.0];
+    let mut h = [0.0; 6];
+    for _ in 0..1 + r.below(2) { h[[0, 1, 3, 4][r.below(4)]] = width(r); }
+    (p, h, radius, reach)
+}
+
+fn dd_ray_least(q: [f64; 6], r: f64, reach: f64) -> f64 {
+    // The window's own least distance, in the wall's frame.
+    let l = Line { p: q, h: [0.0; 6], len: 2.0 * reach, r, axis: [0.0, 0.0, 1.0], at: [0.0; 3] };
+    let d = Vec3::new(q[3], q[4], q[5]).normalize();
+    least(&l, [q[0] - d.x * reach, q[1] - d.y * reach, q[2] - d.z * reach, q[3], q[4], q[5]])
+}
+
+#[test]
+fn probe_ray_hunt() {
+    let mut r = open_rays();
+    let (mut n, mut closed, mut miss) = (0, 0, 0);
+    let mut t = Tally(Default::default());
+    let go = std::time::Instant::now();
+    while go.elapsed() < secs() {
+        n += 1;
+        let (p, h, radius, reach) = draw_ray(&mut r);
+        let whole = ray(boxed(&p, &h), radius, reach);
+        closed += usize::from(whole.open.is_empty());
+        for _ in 0..4 {
+            let q = member(&mut r, &p, &h);
+            let one = ray(q, radius, reach);
+            for (who, s) in [("box", &whole), ("member", &one)] {
+                if s.pose == "Miss" && (who == "member" || s.open.is_empty()) {
+                    miss += 1;
+                    let d = dd_ray_least(q, radius, reach);
+                    if d < 0.99 * band().zero() { t.add(format!("MISS WITHIN ZERO {who}"), || format!("{d:e} {p:?} {h:?} {radius} {reach} at {q:?} {s:?}")); }
+                }
+            }
+            if let Some(k) = parts(&whole, &one) { t.add(k, || format!("{p:?} {h:?} r {radius} reach {reach} at {q:?}\n   box {whole:?}\n   one {one:?}")); }
+        }
+    }
+    println!("{n} boxes, {closed} closed, {miss} misses");
+    t.show();
+}
+
+/// One line per seeded ray, spiric and cone/sphere-free line, to compare trees.
+#[test]
+fn probe_dump_more() {
+    let Ok(path) = std::env::var("PROBE_DUMP") else { return };
+    use std::io::Write;
+    let mut out = std::io::BufWriter::new(std::fs::File::create(path).unwrap());
+    let mut r = test_utils::fuzz::start("review-dump-more");
+    let brief = |s: &Said| format!("{}|{:?}|{}", s.pose.split('{').next().unwrap(), s.meetings, s.open.len());
+    for i in 0..120_000 {
+        let (p, h, radius, reach) = draw_ray(&mut r);
+        let q = member(&mut r, &p, &h);
+        writeln!(out, "R{i} one {} ;; box {} ;; {p:?} {h:?} {radius} {reach} at {q:?}", brief(&ray(q, radius, reach)), brief(&ray(boxed(&p, &h), radius, reach))).unwrap();
+    }
+    let c = oval();
+    for i in 0..12_000 {
+        let (pose, h, span) = draw_spiric(&mut r, &c);
+        let q = member(&mut r, &pose, &h);
+        writeln!(out, "S{i} one {} ;; box {} ;; {pose:?} {h:?} {span:?} at {q:?}", brief(&spiric(q, span)), brief(&spiric(boxed(&pose, &h), span))).unwrap();
+    }
+}
+
+fn draw_spiric(r: &mut Rng, c: &Curve3<f64>) -> ([f64; 6], [f64; 6], (f64, f64)) {
+    let e = band().escalate();
+    let a = [-3.0, r.range(-3.0, 2.0), 0.3][r.below(3)];
+    let span = (a, a + [6.0, 1.0, 0.1, 1e-3][r.below(4)] * r.range(0.8, 1.0));
+    let v = [span.0, span.1, 0.5 * (span.0 + span.1), r.range(-3.1, 3.1)][r.below(4)];
+    let p = c.eval(v);
+    let lean = [0.0, 0.3 * e, e, 2.0 * e, 1e-6, 1e-3, 0.3, 1.0, 1e3][r.below(9)] * r.range(0.8, 1.2);
+    let side = Vec3::unit_x().cross(c.deriv(v)).normalize();
+    let phi = r.range(0.0, 6.3);
+    let w = if r.below(2) == 0 { side } else { Vec3::new(0.0, phi.cos(), phi.sin()) };
+    let nn = (Vec3::unit_x() + w * lean).normalize();
+    let base = p + nn * size(r);
+    let mut h = [0.0; 6];
+    for _ in 0..1 + r.below(2) { h[r.below(6)] = width(r); }
+    ([base.x, base.y, base.z, nn.x, nn.y, nn.z], h, span)
+}
+
+/// **At the least ε a K admits, across the session box**: the least distance,
+/// over ε, of what is read `Apart` (lines, spirics) and `Miss` (rays), the
+/// lines' and rays' from the exact numbers stored.
+#[test]
+fn probe_far() {
+    use geom_core::exact::Dd;
+    let mut r = test_utils::fuzz::start("review-far");
+    let k = std::env::var("PROBE_K").ok().and_then(|s| s.parse().ok()).unwrap_or(10.0);
+    let eps = geom_core::tolerance::eps_min(k);
+    let band = Band::new(eps, k * eps).unwrap();
+    let ke = k * eps;
+    let mut worst = [(f64::INFINITY, String::new()), (f64::INFINITY, String::new()), (f64::INFINITY, String::new())];
+    let (mut n, mut apart) = (0, [0usize; 3]);
+    let go = std::time::Instant::now();
+    let unit = |r: &mut Rng| loop {
+        let v = Vec3::new(r.range(-1.0, 1.0), r.range(-1.0, 1.0), r.range(-1.0, 1.0));
+        if v.norm() > 0.2 { return v.normalize(); }
+    };
+    let far = |r: &mut Rng| Point3::new(r.range(-999.0, 999.0), r.range(-999.0, 999.0), r.range(-999.0, 999.0));
+    let inside = |p: Point3<f64>| p.x.abs().max(p.y.abs()).max(p.z.abs()) < 1000.0;
+    while go.elapsed() < secs() {
+        n += 1;
+        let axis = if r.below(6) == 0 { Vec3::unit_z() } else { unit(&mut r) };
+        let (f, [u, v, w]) = frame::<f64>([axis.x, axis.y, axis.z], { let o = far(&mut r); [o.x, o.y, o.z] });
+        if r.below(12) != 0 {
+            let radius = r.log_uniform(1e-3, 900.0);
+            let turn = r.range(0.0, 6.3);
+            let rad = u * turn.cos() + v * turn.sin();
+            let tan = v * turn.cos() - u * turn.sin();
+            let len = r.log_uniform(1e-2, 1500.0);
+            let lean = [0.0, 0.1 * ke, ke, 3.0 * ke, 20.0 * ke][r.below(5)] / len * r.range(0.5, 1.5);
+            let phi = r.range(0.0, 6.3);
+            let outside = r.below(2) == 0;
+            let off = ke * r.range(0.0, 1.6) + 0.5 * lean * len;
+            let from = radius + if outside { off } else { -off };
+            let mid = f.origin() + rad * from + w * r.range(-1500.0, 1500.0);
+            let dir = geom_core::UnitVec3::squared(w + rad * (lean * phi.cos()) + tan * (lean * phi.sin()));
+            let as_ray = r.below(2) == 0;
+            let start = if as_ray { mid } else { mid - dir.get() * (0.5 * len) };
+            if !(inside(mid - dir.get() * (0.5 * len)) && inside(mid + dir.get() * (0.5 * len))) || from <= 0.0 { continue; }
+            let line = geom::Line { origin: start, dir };
+            let (is, t0, t1) = if as_ray {
+                let wall = geom::Line { origin: f.origin(), dir: f.axis_unit() };
+                let got = geom_brep::curve_face::line_quadric::line_wall_roots(line, wall, radius, 0.5 * len, band);
+                (matches!(got, Ok(geom_brep::curve_face::line_quadric::WallRoots::Miss)), -0.5 * len, 0.5 * len)
+            } else {
+                let wall = Surface::Cylinder { frame: f, radius: geom::Radius::fixture(radius, Tol::witness()) };
+                let got = geom_brep::curve_face::pose(&Span::new(&Curve3::Line(line), (0.0, len)), &wall, band);
+                (matches!(got, Ok(geom_brep::curve_face::Pose::Apart)), 0.0, len)
+            };
+            if !is { continue; }
+            let kind = usize::from(as_ray);
+            apart[kind] += 1;
+            let (o, a, d) = (f.origin(), f.axis(), dir.get());
+            let dd = Dd::of;
+            let e0 = [(start.x, o.x), (start.y, o.y), (start.z, o.z)].map(|(p, q)| Dd::difference(p, q));
+            let (a, d) = ([a.x, a.y, a.z].map(dd), [d.x, d.y, d.z].map(dd));
+            let aa = (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt();
+            let mut least = f64::INFINITY;
+            for i in 0..=8 {
+                let t = dd(t0 + (t1 - t0) * f64::from(i) / 8.0);
+                let e = [0, 1, 2].map(|i| e0[i] + d[i] * t);
+                let c = [e[1] * a[2] - e[2] * a[1], e[2] * a[0] - e[0] * a[2], e[0] * a[1] - e[1] * a[0]];
+                let rho = (c[0] * c[0] + c[1] * c[1] + c[2] * c[2]).sqrt() / aa;
+                let gap = (rho - dd(radius)).hi();
+                least = least.min(if outside { gap } else { -gap });
+            }
+            if least / eps < worst[kind].0 { worst[kind] = (least / eps, format!("radius {radius} len {len} lean {lean:e} outside {outside} start {start:?} dir {:?} wall {f:?}", dir.get())); }
+        } else {
+            let major = r.log_uniform(0.5, 400.0);
+            let minor = major * r.range(0.1, 0.8);
+            let offset = (major - minor) * r.range(0.1, 0.9);
+            let made = Curve3::spiric(f.origin(), w, u, geom::RingTorus::fixture(major, minor, Tol::witness()), offset, band);
+            let Ok(c) = made else { continue };
+            let span = (-3.0, r.range(-2.0, 3.0));
+            let ends: Vec<_> = (0..=64).map(|i| c.eval(span.0 + (span.1 - span.0) * f64::from(i) / 64.0)).collect();
+            if !ends.iter().all(|&p| inside(p)) { continue; }
+            let lean = [0.0, 0.1 * ke, ke, 3.0 * ke][r.below(4)] / major;
+            let nn = (u + v * (lean * r.range(-1.0, 1.0)) + w * (lean * r.range(-1.0, 1.0))).normalize();
+            let off = (ke * r.range(0.0, 1.6) + lean * major) * [-1.0, 1.0][r.below(2)];
+            let foot = f.origin() + u * offset + nn * off + v * r.range(-500.0, 500.0) + w * r.range(-500.0, 500.0);
+            if !inside(foot) { continue; }
+            let seed = (w - nn * w.dot(nn)).normalize();
+            let plane = Surface::Plane { frame: geom::Frame::new(foot, nn, seed) };
+            if !matches!(geom_brep::curve_face::pose(&Span::new(&c, span), &plane, band), Ok(geom_brep::curve_face::Pose::Apart)) { continue; }
+            apart[2] += 1;
+            let hs = ends.iter().map(|p| {
+                let e = [(p.x, foot.x), (p.y, foot.y), (p.z, foot.z)].map(|(a, b)| Dd::difference(a, b));
+                (e[0] * Dd::of(nn.x) + e[1] * Dd::of(nn.y) + e[2] * Dd::of(nn.z)).hi()
+            });
+            let (lo, hi) = hs.fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), x| (a.min(x), b.max(x)));
+            let least = if lo * hi <= 0.0 { -1.0 } else { lo.abs().min(hi.abs()) };
+            if least / eps < worst[2].0 { worst[2] = (least / eps, format!("major {major} minor {minor} offset {offset} span {span:?} frame {f:?} plane {foot:?} {nn:?}")); }
+        }
+    }
+    println!("K {k} eps {eps:e}: {n} draws, apart {apart:?}");
+    for (what, (d, eg)) in ["line", "ray", "spiric"].iter().zip(&worst) { println!("  {what}: least {d:.4} eps (K is {k})  {eg}"); }
+}
+
+/// What a ray that answers leaves on the node's record, through the reader door
+/// as `ray_walk::walk` asks it: the window's end `4 ε` short of the wall, both
+/// roots past it.
+#[test]
+fn probe_answering_ray_record() {
+    use geom_core::k_stats::{read_in_turn, checking, Bracket, Ended};
+    let z = band().zero();
+    for (what, half) in [("f64", None), ("box", Some(1e-4))] {
+        let b = Bracket::open();
+        let _ = read_in_turn(geom_brep::EdgeFacePose::Extreme, [()], |()| {
+            let s = checking(|| match half {
+                None => ray([0.5 - 4.0 * z, 0.0, 0.0, 1.0, 0.0, 0.0], 1.0, 0.5),
+                Some(h) => ray(boxed(&[0.5, 0.0, 0.0, 1.0, 0.0, 0.0], &[h, 0.0, 0.0, 0.0, 0.0, 0.0]), 1.0, 0.5),
+            });
+            println!("{what}: the ray {} open {:?}", s.pose, s.open);
+            Ok::<_, ()>(Ok::<_, Ended<()>>(Sign::Positive))
+        });
+        let log = b.finish();
+        println!("{what}: the node holds {} verdicts, open {:?}", log.verdicts.len(), log.escalations.iter().map(|e| e.source.predicate).collect::<Vec<_>>());
+    }
+}

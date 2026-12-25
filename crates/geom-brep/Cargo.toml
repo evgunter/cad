@@ -76,6 +76,10 @@ geom-brep = { path = ".", features = ["test-support", "read-pins-testing"] }
 # ONE test binary for the whole suite (see tests/all.rs). Each extra test
 # target cost ~1.9 s of codegen+link on the 2-vCPU CI runner.
 [[test]]
+name = "rv_clear_run_rows"
+path = "tests/rv_clear_run_rows.rs"
+
+[[test]]
 name = "review_clear_probe"
 path = "tests/review_clear_probe.rs"
 

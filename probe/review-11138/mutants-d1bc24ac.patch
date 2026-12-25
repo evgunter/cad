@@ -1,0 +1,80 @@
+diff --git a/crates/geom-brep/src/curve_face/line_quadric.rs b/crates/geom-brep/src/curve_face/line_quadric.rs
+index a98f2f06fe..6fb53e5ec8 100644
+--- a/crates/geom-brep/src/curve_face/line_quadric.rs
++++ b/crates/geom-brep/src/curve_face/line_quadric.rs
+@@ -343,13 +343,14 @@ pub fn line_wall_roots<T: Decide>(
+         }),
+     };
+     super::pose::past_a_clearance(
+-        super::pose::off_the_wall(line, wall, window, band),
++        super::pose::off_the_wall(line, wall, if super::pose::mutant() == 4 { (T::zero(), span) } else { window }, band),
+         || Ok(WallRoots::Miss),
+         read,
+         // A root in the window refutes the clearance by its own bound, which is
+         // then decided not clear: at the root the window is on the wall.
+         |read| match *read {
+             Ok(WallRoots::Miss) => Answers::Nowhere,
++            Ok(WallRoots::Two(_)) if super::pose::mutant() == 7 => Answers::Meets,
+             _ => Answers::Unsaid,
+         },
+     )
+diff --git a/crates/geom-brep/src/curve_face/pose.rs b/crates/geom-brep/src/curve_face/pose.rs
+index 27d0240c0c..3f0136c66e 100644
+--- a/crates/geom-brep/src/curve_face/pose.rs
++++ b/crates/geom-brep/src/curve_face/pose.rs
+@@ -165,7 +165,7 @@ impl<T: Decide> Pose<T> {
+     pub(super) fn meets(&self, span: &Span<'_, T>) -> bool {
+         match self {
+             Self::Lies(_) | Self::Through(_) => true,
+-            Self::Tangent(_) => span.carrier().conic().is_some(),
++            Self::Tangent(_) => mutant() == 2 || span.carrier().conic().is_some(),
+             Self::Apart | Self::Isolated(_) => false,
+         }
+     }
+@@ -452,6 +452,12 @@ pub fn pose<T: ScalarLanes>(
+     )
+ }
+ 
++/// Review probe: which mutant is on.
++pub(super) fn mutant() -> u32 {
++    static M: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
++    *M.get_or_init(|| std::env::var("MUTANT").ok().and_then(|s| s.parse().ok()).unwrap_or(0))
++}
++
+ /// **What a reading says of the clearance asked ahead of it** ([`clear_first`]).
+ /// It speaks of what the clearance bounds: the run, for a line against a wall
+ /// ([`off_the_wall`]) and a spiric against a plane ([`off_the_plane`]); the
+@@ -519,7 +525,7 @@ pub(super) fn past_a_clearance<R>(
+     }
+     let read = geom_core::k_stats::sealed(read);
+     let says = says(read.look());
+-    if matches!(says, Answers::Nowhere) && read.recorded().escalations.is_empty() {
++    if matches!(says, Answers::Nowhere) && (mutant() == 1 || read.recorded().escalations.is_empty()) {
+         // Spliced under a step and not dropped, so that the K samples still
+         // reach the sink.
+         let read = geom_core::k_stats::step(
+@@ -629,7 +635,7 @@ pub(super) fn off_the_wall<T: Decide>(
+     band: Band,
+ ) -> geom_core::k_stats::OneSided {
+     let offset = WallOffset::of(line, wall, run);
+-    let by = offset.at_mid.abs() - offset.half_drift();
++    let by = offset.at_mid.abs() - offset.half_drift() + if mutant() == 5 { band.escalate_width().at::<T>() - band.zero_width().at::<T>() } else { T::zero() };
+     stands_off(by, band)
+ }
+ 
+@@ -653,13 +659,13 @@ fn off_the_plane<T: Decide>(
+         "a section outside its convention is left to the arm, which reads it again",
+         || spiric_convention((ring, offset), band),
+     );
+-    if !matches!(regime, Ok(geom::SpiricRegime::TwoOvals)) {
++    if mutant() != 3 && !matches!(regime, Ok(geom::SpiricRegime::TwoOvals)) {
+         return None;
+     }
+     let u = frame.u_ref();
+     let foot = frame.origin() + u * offset;
+     let (height, levered) = height_and_tilt(span, (foot, u), (plane.origin(), plane.axis()))?;
+-    Some(stands_off(height.abs() - levered, band))
++    Some(stands_off(height.abs() - levered + if mutant() == 6 { band.escalate_width().at::<T>() - band.zero_width().at::<T>() } else { T::zero() }, band))
+ }
+ 
+ /// The arm [`route`] names, read by its rungs.
