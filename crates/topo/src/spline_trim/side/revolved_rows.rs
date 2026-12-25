@@ -234,3 +234,35 @@ fn check_6_refuses_an_analytic_side_that_it_does_not_read() {
         "{found:?}"
     );
 }
+
+/// **The reader serves the interval scalar as it serves `f64`**: a drum's
+/// wall, whose chart has no end along its axis, is read on the side its bit
+/// says at both.
+///
+/// *Breaks if* an end of the chart is read off a value that an interval does
+/// not have.
+#[test]
+fn a_drums_wall_is_read_at_both_scalars() {
+    fn wall<T: geom_core::Decide + crate::props::AtRestPolicy>() {
+        let tol = Tol::witness();
+        let body = crate::test_support_fixtures::seamed_drum::<T>(1.5, 1.0, tol);
+        let mut walls = 0;
+        for (face, record) in body.faces() {
+            if !matches!(body.face_surface(face), Ok(Surface::Cylinder { .. })) {
+                continue;
+            }
+            walls += 1;
+            let bit = if record.sense.same_sense() {
+                Sign::Positive
+            } else {
+                Sign::Negative
+            };
+            let side = chart_side(&body, face, Band::linear(tol).unwrap());
+            let at = core::any::type_name::<T>();
+            assert!(side.as_ref().is_ok_and(|&s| s == bit), "{at}: {side:?}");
+        }
+        assert_eq!(walls, 1, "the drum's one wall");
+    }
+    wall::<f64>();
+    wall::<geom_core::Interval>();
+}
