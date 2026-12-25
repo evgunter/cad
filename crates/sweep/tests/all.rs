@@ -160,6 +160,8 @@ mod a_face_reads_its_chart_image;
 mod a_face_the_lane_sides_is_assembled_once;
 #[path = "a_finished_revolved_body_moved_rigidly_stays_finished.rs"]
 mod a_finished_revolved_body_moved_rigidly_stays_finished;
+#[path = "a_fitted_trim_a_rounding_off_its_wall_keeps_its_area.rs"]
+mod a_fitted_trim_a_rounding_off_its_wall_keeps_its_area;
 #[path = "a_flank_touch_at_a_shared_corner.rs"]
 mod a_flank_touch_at_a_shared_corner;
 #[path = "a_flat_frustum_revolves.rs"]
@@ -416,6 +418,8 @@ mod a_wall_seam_takes_the_column_it_lies_on;
 mod a_wrap_tip_reads_its_full_turn_in_the_boolean;
 #[path = "a_wrap_tip_sits_on_its_faces_chart_singularity.rs"]
 mod a_wrap_tip_sits_on_its_faces_chart_singularity;
+#[path = "a_wrapped_loft_is_the_hull_of_its_sections.rs"]
+mod a_wrapped_loft_is_the_hull_of_its_sections;
 #[path = "an_annular_tube_through_a_plate.rs"]
 mod an_annular_tube_through_a_plate;
 #[path = "an_apex_lying_in_a_partners_face.rs"]
@@ -620,6 +624,8 @@ mod r2_mesh1_donut_probes;
 mod rays_near_the_bands_edges_read_what_their_members_read;
 #[path = "rehome_rings_lune.rs"]
 mod rehome_rings_lune;
+#[path = "review_10503_searches.rs"]
+mod review_10503_searches;
 #[path = "review_4704_flush_round_oracle.rs"]
 mod review_4704_flush_round_oracle;
 #[path = "review_4996_blend_cap.rs"]
@@ -1820,12 +1826,16 @@ mod the_football_revolves;
 
 #[path = "a_ball_with_no_room_at_its_rim_refuses_typed.rs"]
 mod a_ball_with_no_room_at_its_rim_refuses_typed;
+#[path = "a_booleans_searches_name_what_stands.rs"]
+mod a_booleans_searches_name_what_stands;
 #[path = "a_boxed_plates_volume_holds_every_members_exact_volume.rs"]
 mod a_boxed_plates_volume_holds_every_members_exact_volume;
 #[path = "a_curved_pinned_wall_cut_at_its_rim_holds_its_volume.rs"]
 mod a_curved_pinned_wall_cut_at_its_rim_holds_its_volume;
 #[path = "a_finished_body_reads_no_cover_short_of_its_points.rs"]
 mod a_finished_body_reads_no_cover_short_of_its_points;
+#[path = "a_loop_round_its_wall_bounds_no_chart_region.rs"]
+mod a_loop_round_its_wall_bounds_no_chart_region;
 #[path = "a_loops_lift_runs_through_its_poles.rs"]
 mod a_loops_lift_runs_through_its_poles;
 #[path = "a_notch_beside_a_tangent_ruling_reads_its_run.rs"]
@@ -1848,6 +1858,10 @@ mod a_rods_wall_at_a_node_is_read_as_a_notch;
 mod a_slid_extrude_is_its_prism;
 #[path = "a_station_frame_is_minted_to_its_floor.rs"]
 mod a_station_frame_is_minted_to_its_floor;
+#[path = "a_wrap_is_held_to_a_minkowski_oracle.rs"]
+mod a_wrap_is_held_to_a_minkowski_oracle;
+#[path = "a_wrapped_loft_over_random_outlines.rs"]
+mod a_wrapped_loft_over_random_outlines;
 #[path = "band_mixed_chain_across_a_cut.rs"]
 mod band_mixed_chain_across_a_cut;
 #[path = "check_1_reads_no_frame_on_a_turned_disc.rs"]
@@ -1874,3 +1888,6 @@ mod the_walk_cuts_where_its_cells_read;
 mod two_curved_rims_tangent_at_a_vertex_alone;
 #[path = "walls_of_one_solid_that_cross.rs"]
 mod walls_of_one_solid_that_cross;
+
+#[path = "review_pair_walk_names.rs"]
+mod review_pair_walk_names;

@@ -201,7 +201,7 @@ pub fn cone_cap_into<T: geom_core::Decide + crate::props::AtRestPolicy>(
     );
     let cone = || Surface::Cone {
         frame: geom::Frame::new(p(0.0, 0.0, 0.0), unit_z, unit_x),
-        half_angle: geom::HalfAngle::fixture(f(alpha)),
+        slope: geom::ConeSlope::fixture_half_angle(f(alpha)),
     };
     let r = z * geom_core::Real::tan(alpha);
     let on = |u: f64| p(r * geom_core::Real::cos(u), r * geom_core::Real::sin(u), z);
@@ -345,7 +345,7 @@ pub fn seamless_cone_band_on(
                         geom_core::UnitVec3::held(Vec3::unit_z()),
                         Vec3::unit_x(),
                     )),
-                    half_angle: geom::HalfAngle::fixture(geom_core::Real::atan(k)),
+                    slope: geom::ConeSlope::fixture_half_angle(geom_core::Real::atan(k)),
                 },
                 sense: geom_brep::FaceSense::ALONG,
             },
@@ -3285,7 +3285,9 @@ pub(crate) fn raised_top(rise: f64) -> geom::NurbsSurface<f64> {
 /// The unit cube with its top on `top`, a net whose boundary rows lie on
 /// the cube's top edges, minted, and the top face.
 #[cfg(test)]
-pub(crate) fn cube_topped_by(top: geom::NurbsSurface<f64>) -> (crate::Body<f64>, crate::FaceKey) {
+pub(crate) fn cube_topped_by<T: geom_core::Decide + crate::props::AtRestPolicy>(
+    top: geom::NurbsSurface<T>,
+) -> (crate::Body<T>, crate::FaceKey) {
     cube_topped_at(top, geom_core::Tol::witness())
 }
 
@@ -3293,10 +3295,10 @@ pub(crate) fn cube_topped_by(top: geom::NurbsSurface<f64>) -> (crate::Body<f64>,
 /// that face.
 #[cfg(any(test, feature = "test-support"))]
 #[allow(clippy::unwrap_used)]
-pub(crate) fn cube_topped_at(
-    top: geom::NurbsSurface<f64>,
+pub(crate) fn cube_topped_at<T: geom_core::Decide + crate::props::AtRestPolicy>(
+    top: geom::NurbsSurface<T>,
     tol: geom_core::Tol,
-) -> (crate::Body<f64>, crate::FaceKey) {
+) -> (crate::Body<T>, crate::FaceKey) {
     cube_topped_on(top, geom_brep::FaceSense::ALONG, tol)
 }
 
@@ -3304,12 +3306,12 @@ pub(crate) fn cube_topped_at(
 /// against `top`'s own.
 #[cfg(any(test, feature = "test-support"))]
 #[allow(clippy::unwrap_used)]
-pub(crate) fn cube_topped_on(
-    top: geom::NurbsSurface<f64>,
+pub(crate) fn cube_topped_on<T: geom_core::Decide + crate::props::AtRestPolicy>(
+    top: geom::NurbsSurface<T>,
     sense: geom_brep::FaceSense,
     tol: geom_core::Tol,
-) -> (crate::Body<f64>, crate::FaceKey) {
-    let cube = crate::test_support_fixtures::prism::<f64>(
+) -> (crate::Body<T>, crate::FaceKey) {
+    let cube = crate::test_support_fixtures::prism::<T>(
         &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
         1.0,
         tol,

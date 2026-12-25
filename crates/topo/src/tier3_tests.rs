@@ -432,7 +432,7 @@ fn sphere(radius: f64) -> Surface<f64> {
 fn cone(half_angle: f64) -> Surface<f64> {
     Surface::Cone {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(half_angle),
+        slope: geom::ConeSlope::fixture_half_angle(half_angle),
     }
 }
 
@@ -518,7 +518,7 @@ fn check_1_names_the_analytic_datum_that_describes_no_locus() {
                     Vec3::unit_z(),
                     Vec3::unit_x(),
                 ),
-                half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+                slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
             },
             K::Cone,
             D::Apex,
@@ -581,7 +581,7 @@ fn check_1_names_the_analytic_datum_that_describes_no_locus() {
             "cone, zero axis",
             Surface::Cone {
                 frame: geom::Frame::new(o, Vec3::new(0.0, 0.0, 0.0), Vec3::unit_x()),
-                half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+                slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
             },
             K::Cone,
             D::Axis,
@@ -2514,7 +2514,7 @@ fn check_4_and_the_rim_read_the_wedge_through_the_one_fold() {
         "gradient_alignment(",
         "normals_alignment(",
         "Station::on(",
-        "material_kappa_rel(",
+        "material_bend(",
     ];
     let material = [
         "\"geom_brep::WedgeRead::CuspSide\"",
@@ -2726,12 +2726,15 @@ fn material_end(body: &Body<f64>, edge: crate::entity::EdgeKey) -> WedgeEnd {
         point,
         tau,
     );
-    let signed = geom_brep::material_kappa_rel(jet.kappa_rel, plus.sense);
-    assert!(signed != 0.0, "a definite κ_rel is the fixture's premise");
-    if signed > 0.0 {
-        WedgeEnd::Cusp
-    } else {
-        WedgeEnd::Slit
+    let bend = jet.material_bend(plus.sense).decide(
+        geom_brep::WedgeRead::CuspSide,
+        geom_core::test_support::fixture_lever(1.0),
+        geom_core::Band::linear(Tol::witness()).unwrap(),
+    );
+    match bend.map(|decided| decided.sign) {
+        Ok(geom_core::Sign::Positive) => WedgeEnd::Cusp,
+        Ok(geom_core::Sign::Negative) => WedgeEnd::Slit,
+        other => panic!("a definite κ_rel is the fixture's premise: {other:?}"),
     }
 }
 

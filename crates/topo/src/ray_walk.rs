@@ -74,7 +74,7 @@
 
 pub(crate) use crate::rows::{ParityRows, SegmentRows};
 use geom_core::k_stats::{AttemptEnd, Ended, OneSided, Wanting, checking, one_sided, read_in_turn};
-use geom_core::ladder::{Aborts, Answering, Evidence, Ranked, Refusal, Rung, climb};
+use geom_core::ladder::{Aborts, Evidence, Ranked, Refusal, climb_any};
 use geom_core::{
     Band, Decide, Indeterminate, MOVE_RECOURSE, Margin, Point2, Point3, Sign, Vec2, Vec3,
 };
@@ -403,17 +403,11 @@ impl<T: Decide, H> Crossings<T, H> {
         band: Band,
         apart: impl FnOnce(Option<geom_core::solved::Unreached>, &H, &H) -> RayFault<E>,
     ) -> Result<Option<H>, RayFault<E>> {
+        use geom_core::solved::{Reach, decide_reaching_signed};
         let gap_as = |k: usize, b: usize| {
-            let reach = match (self.reach(k), self.reach(b)) {
-                (None, None) => None,
-                (a, b) => Some(a.unwrap_or_else(T::zero) + b.unwrap_or_else(T::zero)),
-            };
-            geom_core::solved::decide_reaching_signed(
-                order,
-                self.ahead[k].0 - self.ahead[b].0,
-                reach,
-                band,
-            )
+            let [of_k, of_b] = [k, b].map(|i| self.reach(i).map(Reach::of));
+            let reach = Reach::both(of_k, of_b);
+            decide_reaching_signed(order, self.ahead[k].0 - self.ahead[b].0, reach, band)
         };
         // argmin-fold: nearest-unique — not the decided argmin: the closest is certified against
         // EVERY other crossing, a tie or a reversal with it a graze and an undecided pair with it
@@ -657,9 +651,10 @@ impl<T: Decide> RaySpace<T> for Point2<T> {
 /// The boundary pre-pass: is `q` within the band of any closed
 /// segment of the cycle `verts`?
 ///
-/// Run once, before any ray: a `true` here is the `OnBoundary`
-/// verdict, and it is also what licenses [`ray_verdict`] to treat a
-/// zero advance as a grazing retry rather than a real answer.
+/// Run once, before any ray. A `true` here is the `OnBoundary` verdict, and
+/// the record holds that answer alone, under `question`. It also licenses
+/// [`ray_verdict`] to treat a zero advance as a grazing retry rather than a
+/// real answer.
 ///
 /// # Errors
 ///
@@ -669,6 +664,7 @@ impl<T: Decide> RaySpace<T> for Point2<T> {
 /// `.map_err(escalate)` stays visible at the call site, and this
 /// module has no way to drop the diagnostic on the way out.
 pub(crate) fn on_boundary<N: geom_core::decision::Names, T, P>(
+    question: N,
     verts: &[P],
     q: P,
     rows: &ParityRows<N>,
@@ -679,29 +675,26 @@ where
     P: RaySpace<T>,
 {
     let n = verts.len();
-    any_segment(n, |i| {
+    any_segment(question, n, |i| {
         on_segment(verts[i], verts[(i + 1) % n], q, &rows.segment_rows(), band)
     })
 }
 
-/// **Whether any of a cycle's `n` closed segments holds a point**, each as
-/// `holds` reads it: one that does puts the point on the boundary, whatever
-/// an earlier one read ([`climb`], [`Answering::Any`]), and one read in band
-/// is kept, refusing only where none does.
+/// **Whether any of a cycle's `n` closed segments holds a point**
+/// (`question`), each as `holds` reads it: one that does puts the point on
+/// the boundary, whatever an earlier one read ([`climb_any`]), and one read
+/// in band is kept, refusing only where none does.
 ///
 /// # Errors
 ///
 /// As [`on_boundary`].
 pub(crate) fn any_segment(
+    question: impl geom_core::decision::Names,
     n: usize,
-    mut holds: impl FnMut(usize) -> Result<bool, Indeterminate>,
+    holds: impl FnMut(usize) -> Result<bool, Indeterminate>,
 ) -> Result<bool, Indeterminate> {
     // any-climb: pin — a_segment_holding_the_point_answers_past_one_in_band
-    climb(Answering::Any, 0..n, |i| {
-        Rung::of_reading(holds(i).map(|on| on.then_some(())))
-    })
-    .into_reading()
-    .map(|on| on.is_some())
+    climb_any(question, 0..n, holds, |cause| Ok(Refusal::Margin(*cause)))
 }
 
 /// Is `q` within the band of the closed segment `[a, b]`? One step of
@@ -1079,7 +1072,10 @@ mod tests {
             on_segment(poly[0], poly[1], q, &ROWS.segment_rows(), band()).is_err(),
             "the top edge reads the point in band"
         );
-        assert_eq!(on_boundary(&poly, q, &ROWS, band()), Ok(true));
+        assert_eq!(
+            on_boundary(crate::rows::TestRead::RayWalkOn, &poly, q, &ROWS, band()),
+            Ok(true)
+        );
     }
 
     #[test]
@@ -1089,20 +1085,68 @@ mod tests {
 
         // Interior: the null segment must not poison the verdict.
         let inside = Point2::new(0.5, 0.5);
-        assert_eq!(on_boundary(&poly, inside, &ROWS, band()), Ok(false));
-        assert_eq!(on_boundary(&lifted, lift(inside), &ROWS, band()), Ok(false));
+        assert_eq!(
+            on_boundary(
+                crate::rows::TestRead::RayWalkOn,
+                &poly,
+                inside,
+                &ROWS,
+                band()
+            ),
+            Ok(false)
+        );
+        assert_eq!(
+            on_boundary(
+                crate::rows::TestRead::RayWalkOn,
+                &lifted,
+                lift(inside),
+                &ROWS,
+                band()
+            ),
+            Ok(false)
+        );
 
         // The null segment's own point: distance zero, on boundary —
         // reached through the degenerate arm, not the foot division.
         let at_null = Point2::new(1.0, 0.0);
-        assert_eq!(on_boundary(&poly, at_null, &ROWS, band()), Ok(true));
-        assert_eq!(on_boundary(&lifted, lift(at_null), &ROWS, band()), Ok(true));
+        assert_eq!(
+            on_boundary(
+                crate::rows::TestRead::RayWalkOn,
+                &poly,
+                at_null,
+                &ROWS,
+                band()
+            ),
+            Ok(true)
+        );
+        assert_eq!(
+            on_boundary(
+                crate::rows::TestRead::RayWalkOn,
+                &lifted,
+                lift(at_null),
+                &ROWS,
+                band()
+            ),
+            Ok(true)
+        );
 
         // Off the boundary and nearest to the null vertex: the
         // endpoint distance answers, and it is finite.
         let off = Point2::new(2.0, -1.0);
-        assert_eq!(on_boundary(&poly, off, &ROWS, band()), Ok(false));
-        assert_eq!(on_boundary(&lifted, lift(off), &ROWS, band()), Ok(false));
+        assert_eq!(
+            on_boundary(crate::rows::TestRead::RayWalkOn, &poly, off, &ROWS, band()),
+            Ok(false)
+        );
+        assert_eq!(
+            on_boundary(
+                crate::rows::TestRead::RayWalkOn,
+                &lifted,
+                lift(off),
+                &ROWS,
+                band()
+            ),
+            Ok(false)
+        );
     }
 
     /// A vertex sitting exactly on the `+x` ray line from `(1, 1)`:
@@ -1123,7 +1167,10 @@ mod tests {
     fn the_first_ray_grazes_and_a_later_one_decides_in_2d() {
         let poly = grazing_pentagon();
         let q = Point2::new(1.0, 1.0);
-        assert_eq!(on_boundary(&poly, q, &ROWS, band()), Ok(false));
+        assert_eq!(
+            on_boundary(crate::rows::TestRead::RayWalkOn, &poly, q, &ROWS, band()),
+            Ok(false)
+        );
 
         let x = Vec2::new(1.0, 0.0);
         let graze = ray_verdict(&poly, q, x, Vec2::new(0.0, 1.0), &ROWS, band());
@@ -1144,7 +1191,10 @@ mod tests {
     fn the_first_ray_grazes_and_a_later_one_decides_in_3d() {
         let poly: Vec<Point3<f64>> = grazing_pentagon().iter().map(|p| lift(*p)).collect();
         let q = Point3::new(1.0, 1.0, 0.0);
-        assert_eq!(on_boundary(&poly, q, &ROWS, band()), Ok(false));
+        assert_eq!(
+            on_boundary(crate::rows::TestRead::RayWalkOn, &poly, q, &ROWS, band()),
+            Ok(false)
+        );
 
         // The frame the 3-D consumer builds: side_axis = normal x d.
         let x = Vec3::new(1.0, 0.0, 0.0);
@@ -1180,8 +1230,8 @@ mod tests {
             let q2 = Point2::new(q.0, q.1);
             let q3 = lift(q2);
             assert_eq!(
-                on_boundary(&poly, q2, &ROWS, band()),
-                on_boundary(&lifted, q3, &ROWS, band()),
+                on_boundary(crate::rows::TestRead::RayWalkOn, &poly, q2, &ROWS, band()),
+                on_boundary(crate::rows::TestRead::RayWalkOn, &lifted, q3, &ROWS, band()),
                 "pre-pass at {q:?}"
             );
             for (dx, dy) in schedule {

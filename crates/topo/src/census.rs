@@ -355,6 +355,7 @@ use crate::face_normal::NormalAbort;
 use crate::geometry::PointKey;
 use crate::live::proven;
 use crate::solid_contain::SolidContainment;
+use crate::straight_edge::CarrierRead;
 use crate::sweep_trace::SweepPairs;
 use crate::touch_arc::{self, Facing, Halves, TouchUnsaid};
 
@@ -2039,7 +2040,7 @@ fn distance<T: Decide>(geo: &Geo<T>, u: Point3<T>, cell: EntityId) -> Option<Mar
     match cell {
         EntityId::Vertex(v) => Some(Margin::norm3(u - *geo.vmap.get(&v)?)),
         EntityId::Edge(e) => {
-            let e = line_edge(geo, e)?.span();
+            let e = geo.line_edge(e)?.span();
             Some(Margin::of(e.line().distance_within(u, (T::zero(), e.arc))))
         }
         EntityId::Face(f) => {
@@ -2066,24 +2067,19 @@ fn distance<T: Decide>(geo: &Geo<T>, u: Point3<T>, cell: EntityId) -> Option<Mar
     }
 }
 
-/// The line edge `e`'s snapshot entry, or `None` for a curved one.
-fn line_edge<T: Real>(geo: &Geo<T>, e: EdgeKey) -> Option<&EdgeGeo<T>> {
-    geo.edges.iter().find(|g| g.key == e)
-}
-
 /// Where two cells' carriers meet: a vertex's point, two lines' closest
 /// point on the first, or a line's point on a plane. `None` for a curved
 /// cell, two faces, or carriers that are parallel.
 fn meeting_point<T: Real>(geo: &Geo<T>, (p, q): (EntityId, EntityId)) -> Option<Point3<T>> {
     let line_plane = |e: EdgeKey, f: FaceKey| {
-        let (e, f) = (line_edge(geo, e)?, planar_face(geo, f)?);
+        let (e, f) = (geo.line_edge(e)?, planar_face(geo, f)?);
         let along = e.dir.get().dot(f.normal);
         bounded(e.p0 + e.dir.get() * ((f.origin - e.p0).dot(f.normal) / along))
     };
     match (p, q) {
         (EntityId::Vertex(v), _) | (_, EntityId::Vertex(v)) => geo.vmap.get(&v).copied(),
         (EntityId::Edge(a), EntityId::Edge(b)) => {
-            let (a, b) = (line_edge(geo, a)?, line_edge(geo, b)?);
+            let (a, b) = (geo.line_edge(a)?, geo.line_edge(b)?);
             let k = a.dir.get().dot(b.dir.get());
             let w = a.p0 - b.p0;
             let s = (k * b.dir.get().dot(w) - a.dir.get().dot(w)) / (T::one() - k.powi(2));
@@ -2107,7 +2103,7 @@ fn bounded<T: Real>(p: Point3<T>) -> Option<Point3<T>> {
 fn ends<T: Real>(geo: &Geo<T>, cell: EntityId) -> Vec<Point3<T>> {
     match cell {
         EntityId::Vertex(v) => geo.vmap.get(&v).copied().into_iter().collect(),
-        EntityId::Edge(e) => line_edge(geo, e).map_or_else(Vec::new, |e| vec![e.p0, e.p1]),
+        EntityId::Edge(e) => geo.line_edge(e).map_or_else(Vec::new, |e| vec![e.p0, e.p1]),
         _ => Vec::new(),
     }
 }
@@ -2482,7 +2478,10 @@ fn face_cone<T: geom::StoresFoot>(
                         .edge(e)
                         .and_then(|edge| edge.certified())
                         .ok_or(Unread::Unbuilt)?;
-                    let (carrier, span) = crate::straight_edge::carrier_read(body, e, curve);
+                    let CarrierRead {
+                        curve: carrier,
+                        params: span,
+                    } = crate::straight_edge::carrier_read(body, e, curve);
                     let t = carrier
                         .param_near(q, geom::mid_param(span.0, span.1))
                         .ok_or(Unread::Unbuilt)?;
@@ -3914,6 +3913,20 @@ impl<T: Real> Geo<T> {
         self.edges.iter().find(|d| d.key == e)
     }
 
+    /// The line edges bounding `f`.
+    fn sides_of(&self, f: FaceKey) -> impl Iterator<Item = &EdgeGeo<T>> + '_ {
+        self.edges
+            .iter()
+            .filter(move |e| e.f_plus == f || e.f_minus == f)
+    }
+
+    /// The faces whose boundary holds `v`.
+    fn faces_of(&self, v: VertexKey) -> Vec<FaceKey> {
+        self.vertex_faces
+            .get(&v)
+            .map_or_else(Vec::new, |fs| fs.iter().copied().collect())
+    }
+
     /// Whether `a` and `b` are one vertex or sit on one point — the
     /// structural rung of D1 tier 3′ ("same surface or point key"): an
     /// op's copies of one vertex share its point, and so do the cones of
@@ -3930,20 +3943,6 @@ impl<T: Real> Geo<T> {
     /// vertex (`boolean::reduce::PendingRow`). The census reads keys,
     /// not lineage, so it cannot tell a pinch from a value decision and
     /// does not ask for the record.
-    /// The line edges bounding `f`.
-    fn sides_of(&self, f: FaceKey) -> impl Iterator<Item = &EdgeGeo<T>> + '_ {
-        self.edges
-            .iter()
-            .filter(move |e| e.f_plus == f || e.f_minus == f)
-    }
-
-    /// The faces whose boundary holds `v`.
-    fn faces_of(&self, v: VertexKey) -> Vec<FaceKey> {
-        self.vertex_faces
-            .get(&v)
-            .map_or_else(Vec::new, |fs| fs.iter().copied().collect())
-    }
-
     fn same_point(&self, a: VertexKey, b: VertexKey) -> bool {
         a == b
             || matches!(
@@ -7165,18 +7164,13 @@ fn meetings<T: geom::StoresFoot>(
     let chord = geom::Curve3::line(a, UnitVec3::squared(b - a));
     let own = stored.map(|curve| crate::straight_edge::carrier_read(body, side.key, curve));
     let (boundary, at) = match (edge, &own) {
-        (LoopEdge::Straight(_), Some((carrier, span))) => {
-            (CarrierSpan::new(carrier, *span), CutAt::Crossing(side.key))
-        }
+        (LoopEdge::Straight(_), Some(read)) => (read.span(), CutAt::Crossing(side.key)),
         (LoopEdge::Straight(_), None) => (
             CarrierSpan::new(&chord, (T::zero(), (b - a).norm())),
             CutAt::Crossing(side.key),
         ),
-        (LoopEdge::Conic(_) | LoopEdge::Spiric(_) | LoopEdge::Spline(_), Some((carrier, span))) => {
-            (
-                CarrierSpan::new(carrier, *span),
-                CutAt::CurvedCrossing(side.key),
-            )
+        (LoopEdge::Conic(_) | LoopEdge::Spiric(_) | LoopEdge::Spline(_), Some(read)) => {
+            (read.span(), CutAt::CurvedCrossing(side.key))
         }
         (LoopEdge::Conic(_) | LoopEdge::Spiric(_) | LoopEdge::Spline(_), None) => {
             return Err(CrossRefusal::Unsupported(ContainError::LoopUnreadable(
@@ -8625,13 +8619,14 @@ fn curved_edge_at<T: Decide>(
         return Err(unread);
     };
     let (f_plus, f_minus) = sides.faces();
-    let (carrier, (t0, t1)) = crate::straight_edge::carrier_read(body, edge, curve);
+    let read = crate::straight_edge::carrier_read(body, edge, curve);
+    let (carrier, (t0, t1)) = (&read.curve, read.params);
     let Ok((dir, _)) = carrier.deriv(t).checked_direction() else {
         return Err(unread);
     };
     let ends = body.edges.get(edge).ok_or(unread)?;
     // An image runs on the parameter its edge stores.
-    let stored = crate::straight_edge::stored_parameter(curve, (t0, t1), t);
+    let stored = crate::straight_edge::stored_parameter(curve, &read, t);
     let chart = |face: FaceKey, half: HalfEdgeKey| {
         let surface = body.face(face)?.surface().ok()?;
         surface.spline_chart()?;
@@ -8644,7 +8639,7 @@ fn curved_edge_at<T: Decide>(
         f_minus,
         dir,
         from: carrier.eval(t0),
-        arm: geom_brep::edge_extent_inf(&carrier, t0, t1).length(),
+        arm: geom_brep::edge_extent_inf(carrier, t0, t1).length(),
         charts: [chart(f_plus, ends.he_plus), chart(f_minus, ends.he_minus)],
     })
 }
@@ -11095,7 +11090,7 @@ pub(crate) use curved::{EdgeSpan, edge_span, runs_along_whole};
 pub use finding_solids::census_finding_solids;
 pub(crate) mod depth_gap;
 mod face_pair;
-pub(crate) use face_pair::faces_apart;
+pub(crate) use face_pair::{faces_apart, faces_parted};
 #[cfg(test)]
 mod depth_gap_fuzz;
 mod in_plane;
@@ -15789,7 +15784,7 @@ impl<'b, T: crate::props::AtRestPolicy> RecordConfirm<'b, T> {
 /// lanes do not read; [`EdgesUnread::NotOne`] where the interiors share no
 /// run and meet at more than one point, or at points the reading did not
 /// settle are all of them. A run with a meeting beside it, or an end left
-/// undecided there, is [`EdgesMeeting::Along`], not `alone`: its escalation
+/// undecided there, is [`EdgesMeeting::Along`], not `only_runs`: its escalation
 /// is on the log where the caller asks for the whole ([`MeetingAsked`]).
 fn edges_meet<T: geom::StoresFoot>(
     body: &Body<T>,
@@ -15835,7 +15830,7 @@ fn edges_meet<T: geom::StoresFoot>(
             // ([`geom_brep::curve_pair::Meetings::undecided`]).
             Some(Some(Meeting::Overlap(span, _))) => read(EdgesMeeting::Along {
                 run: Run::Lines(span),
-                alone: true,
+                only_runs: true,
             }),
             Some(None) => read(EdgesMeeting::Nowhere),
             None => Err(first_finding(errors)),
@@ -15845,13 +15840,13 @@ fn edges_meet<T: geom::StoresFoot>(
         None => Err(first_finding(errors)),
         Some((mut all, settled)) => match all.first() {
             None => read(EdgesMeeting::Nowhere),
-            // The run is listed first, by its witness, and what lies
+            // The run is listed first, by a point in it, and what lies
             // beside it after.
             Some(m) if m.overlap => {
-                let alone = settled && all.iter().all(|m| m.overlap);
+                let only_runs = settled && all.iter().all(|m| m.overlap);
                 read(EdgesMeeting::Along {
                     run: Run::Curved(all.swap_remove(0)),
-                    alone,
+                    only_runs,
                 })
             }
             Some(_) if settled && all.len() == 1 => {
@@ -15923,13 +15918,15 @@ pub(crate) enum EdgesMeeting<T: Real> {
     Nowhere,
     /// Along a run of one line or one curve.
     Along {
-        /// The run.
+        /// The run, or one of the two that two arcs of a circle or an
+        /// ellipse share where together they pass a turn.
         run: Run<T>,
-        /// Whether the run is all of their meeting. `false` where they also
-        /// meet at a point beside it (one spline's crossing of itself), or
-        /// where the reading did not settle that they do not: a reader that
-        /// answers for the whole of the pair's meeting does not answer.
-        alone: bool,
+        /// Whether they meet along runs and nowhere else: not that `run` is
+        /// their only one. `false` where they also meet at a point beside
+        /// one (one spline's crossing of itself), or where the reading did
+        /// not settle that they do not: a reader that answers for the whole
+        /// of the pair's meeting does not answer.
+        only_runs: bool,
     },
     /// At exactly one point.
     Point(PointMeeting<T>),
@@ -16131,6 +16128,7 @@ pub struct RecordedAtRest {
 /// How many passes of [`record_at_rest`]'s census may mint records: one
 /// to find the touches, and two more for what a recorded touch exposes.
 /// A touch found after them stays a finding.
+// work-bound: cap — a touch found later stays a finding: the body is finished no higher than `Bar::Tier3`, with that finding handed back beside it
 const MINTING_PASSES: usize = 3;
 
 /// Two groups, the lesser first.
@@ -16777,7 +16775,7 @@ fn shared_interior_witness<T: geom_brep::ScalarLanes>(
             let curve = body.proven_edge(e).certified()?;
             // The parameter the touches' arcs run on, which a straight edge
             // does not store.
-            let (_, (t0, t1)) = crate::straight_edge::carrier_read(body, e, curve);
+            let (t0, t1) = crate::straight_edge::carrier_read(body, e, curve).params;
             Some((curve.mid_point(), ProbeAt::Edge(e, geom::mid_param(t0, t1))))
         });
         probes.extend(
@@ -16832,7 +16830,7 @@ fn shared_interior_witness<T: geom_brep::ScalarLanes>(
 }
 
 /// The parameters `met`, the meetings of `x` and `y`, cuts each at: every
-/// meeting's, a shared run's witness and those beside the run included. A
+/// meeting's, a shared run's point and those beside the run included. A
 /// cut inside a run only parts it in two, and one left out would leave a
 /// piece whose middle does not speak for it.
 fn cuts_of<T: Decide>(
@@ -23421,7 +23419,13 @@ mod tests {
             let read =
                 edges_meet(&body, &snapshot(&body), (a, b), MeetingAsked::Whole, band()).unwrap();
             assert!(
-                matches!(read.meeting, EdgesMeeting::Along { alone: true, .. }),
+                matches!(
+                    read.meeting,
+                    EdgesMeeting::Along {
+                        only_runs: true,
+                        ..
+                    }
+                ),
                 "the pair's"
             );
             assert!(curved_overlap(&body, a, b, band()).is_some(), "a tie's");
@@ -26880,7 +26884,10 @@ mod curved_edge_edge {
                     .get_curve_geom(body.get_edge(edge).unwrap().curve)
                     .unwrap();
                 let curve = curve.certified().unwrap();
-                let (carrier, (t0, t1)) = crate::straight_edge::carrier_read(&body, edge, curve);
+                let CarrierRead {
+                    curve: carrier,
+                    params: (t0, t1),
+                } = crate::straight_edge::carrier_read(&body, edge, curve);
                 let part = if carrier.eval(t0).x < 0.5 { 0.25 } else { 0.75 };
                 let t = t0 + (t1 - t0) * part;
                 Ok((super::curved_edge_at(&body, edge, t)?, carrier.eval(t)))
@@ -26937,8 +26944,10 @@ mod curved_edge_edge {
         let curve = body
             .get_curve_geom(body.get_edge(a).unwrap().curve)
             .unwrap();
-        let (carrier, (t0, t1)) =
-            crate::straight_edge::carrier_read(&body, a, curve.certified().unwrap());
+        let CarrierRead {
+            curve: carrier,
+            params: (t0, t1),
+        } = crate::straight_edge::carrier_read(&body, a, curve.certified().unwrap());
         let t = t0 + (t1 - t0) * 0.5;
         let at = carrier.eval(t);
         let mut read = super::curved_edge_at(&body, a, t).unwrap();
@@ -26982,7 +26991,10 @@ mod curved_edge_edge {
                 .get_curve_geom(body.get_edge(edge).unwrap().curve)
                 .unwrap();
             let curve = curve.certified().unwrap();
-            let (carrier, (t0, t1)) = crate::straight_edge::carrier_read(&body, edge, curve);
+            let CarrierRead {
+                curve: carrier,
+                params: (t0, t1),
+            } = crate::straight_edge::carrier_read(&body, edge, curve);
             let t = t0 + (t1 - t0) * 0.25;
             let read = super::curved_edge_at(&body, edge, t).unwrap();
             let side = usize::from(read.f_plus != top);
@@ -30569,7 +30581,10 @@ mod edge_halves_rows {
             })
             .expect("a box has a line edge");
         let curve = body.edge(e).unwrap().certified().unwrap();
-        let (carrier, (t0, t1)) = crate::straight_edge::carrier_read(&body, e, curve);
+        let crate::straight_edge::CarrierRead {
+            curve: carrier,
+            params: (t0, t1),
+        } = crate::straight_edge::carrier_read(&body, e, curve);
         let q = a + (b - a) * 0.25;
         let t = carrier.param_near(q, geom::mid_param(t0, t1)).unwrap();
         let (to_t1, to_t0) = super::edge_halves(&body, e, (&carrier, (t0, t1)), t, q).unwrap();
@@ -30901,13 +30916,13 @@ mod edges_meet_rows {
                     edges_meet(&body, &snapshot(&body), (one, two), asked, band())
                 });
                 let Ok(EdgePairReading {
-                    meeting: EdgesMeeting::Along { alone, .. },
+                    meeting: EdgesMeeting::Along { only_runs, .. },
                     ..
                 }) = read
                 else {
                     panic!("the arcs share a run: {short} zeros short, {asked:?}")
                 };
-                assert_eq!(alone, !undecided, "{short} zeros short, {asked:?}");
+                assert_eq!(only_runs, !undecided, "{short} zeros short, {asked:?}");
                 assert_eq!(
                     log.recorded().escalations.is_empty(),
                     !undecided || asked == MeetingAsked::Whether,
@@ -30919,6 +30934,32 @@ mod edges_meet_rows {
             read::<f64>(short);
             read::<geom_core::Interval>(short);
         }
+    }
+
+    /// **Two arcs with two runs meet along runs and nowhere else**
+    /// ([`EdgesMeeting::Along`]): a unit circle's arcs that together pass a
+    /// turn overlap at both ends, and the one run handed on does not say that
+    /// it is the only one.
+    #[test]
+    fn two_arcs_past_a_turn_meet_along_runs_alone() {
+        let circle = geom::Curve3::<f64>::circle(
+            Point3::origin(),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(1.0),
+            Vec3::unit_x(),
+        );
+        let mut body = Body::<f64>::new();
+        let one = lone(&mut body, &circle, (0.0, 4.0));
+        let two = lone(&mut body, &circle, (3.0, core::f64::consts::TAU + 1.0));
+        let asked = MeetingAsked::Whole;
+        let read = edges_meet(&body, &snapshot(&body), (one, two), asked, band());
+        assert!(matches!(
+            read.expect("the pair reads").meeting,
+            EdgesMeeting::Along {
+                only_runs: true,
+                ..
+            }
+        ));
     }
 
     /// **A meeting the walk did not settle is not the one point.** A unit
@@ -31410,7 +31451,13 @@ mod shallow_runs {
         let read = edges_meet(&body, &snapshot(&body), (a, b), MeetingAsked::Whole, band())
             .expect("the pair reads");
         assert!(
-            matches!(read.meeting, EdgesMeeting::Along { alone: true, .. }),
+            matches!(
+                read.meeting,
+                EdgesMeeting::Along {
+                    only_runs: true,
+                    ..
+                }
+            ),
             "the pair meets along a run and nowhere else"
         );
     }
