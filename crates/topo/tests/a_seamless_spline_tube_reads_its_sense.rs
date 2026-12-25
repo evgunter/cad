@@ -241,6 +241,28 @@ fn at_a_dual_a_seamless_spline_tubes_wall_reads_its_side() {
 /// (`work/restfront/a-wrong-sense-spline-wall-whose-windings-the-strip-form-does-not-read-passes-check-6.md`).
 #[test]
 fn a_cup_whose_loop_winds_its_wall_reads_no_side_and_refuses() {
+    let (body, wall) = cup(false);
+    assert_eq!(validate_closed(&body), Ok(()), "tiers 1 and 2");
+    let findings = validate_geometric(&body, tol()).err().unwrap_or_default();
+    assert!(
+        matches!(
+            findings[..],
+            [
+                ValidationError::SplineSideUnread {
+                    face,
+                    why: topo::SplineSideWhy::Chain(topo::pcurves::SplineTrimGap::NoClosedLift),
+                },
+                ValidationError::ChartSingularityUndecided { face: at, .. },
+            ] if face == wall && at == wall
+        ),
+        "{findings:?}"
+    );
+}
+
+/// The tube with its roof drawn to a point, on a plane floor, and its wall:
+/// one loop, the rim, which winds the wall; with `wrapped`, a wrap edge runs
+/// from the rim up to the point, so that a vertex stands at it.
+fn cup(wrapped: bool) -> (Body<f64>, FaceKey) {
     let h = 2.0;
     let tube = wall(h, Round::U);
     let control = (tube.control().iter())
@@ -279,6 +301,17 @@ fn a_cup_whose_loop_winds_its_wall_reads_no_side_and_refuses() {
             tol(),
         )
         .unwrap();
+    if wrapped {
+        let (foot, point) = (Point3::new(1.0, 0.0, 0.0), Point3::new(0.0, 0.0, h));
+        let mut leg = EdgeCurveSpec::line_between(foot, point);
+        let (t0, t1) = (leg.param_start, leg.param_end);
+        leg.description = EdgeDescriptionSpec::wrap_iso(key, 0.0, 0.0, 1.0, t0, t1);
+        let at = MevSite::Fan {
+            he1: floor.he_plus,
+            he2: floor.he_plus,
+        };
+        body.mev(at, point, leg, tol()).unwrap();
+    }
     let down = Surface::Plane {
         frame: geom::Frame::new(Point3::origin(), Vec3::new(0.0, 0.0, -1.0), Vec3::unit_x()),
     };
@@ -286,20 +319,28 @@ fn a_cup_whose_loop_winds_its_wall_reads_no_side_and_refuses() {
     body.set_face_surfaces_describing(vec![floor], &[], tol())
         .unwrap();
     topo::mint_pcurves(&mut body, tol()).unwrap();
+    (body, seed.face)
+}
+
+/// **A cup whose point is a vertex passes tier 3 but for its side**: a wrap
+/// edge runs up its wall to the point, its tip on the chart's collapsed side,
+/// so no singularity stands off a vertex, and check 6 is alone in refusing it
+/// at the door that makes no check 7. Its joints' windings do not sum to
+/// zero, the collapsed side being no edge.
+///
+/// *Breaks if* the wall's side is read: then the row holds the honest cup to
+/// `Ok` here, and its flip to `CurvedSenseInverted`.
+#[test]
+fn a_cup_with_a_vertex_at_its_point_is_refused_for_its_side_alone() {
+    let (body, wall) = cup(true);
     assert_eq!(validate_closed(&body), Ok(()), "tiers 1 and 2");
-    let findings = validate_geometric(&body, tol()).err().unwrap_or_default();
-    assert!(
-        matches!(
-            findings[..],
-            [
-                ValidationError::SplineSideUnread {
-                    face,
-                    why: topo::SplineSideWhy::Chain(topo::pcurves::SplineTrimGap::NoClosedLift),
-                },
-                ValidationError::ChartSingularityUndecided { face: at, .. },
-            ] if face == seed.face && at == seed.face
-        ),
-        "{findings:?}"
+    let found = topo::geometric(&body, tol()).map(|_| ()).err();
+    assert_eq!(
+        found.unwrap_or_default(),
+        [ValidationError::SplineSideUnread {
+            face: wall,
+            why: topo::SplineSideWhy::Chain(topo::pcurves::SplineTrimGap::NoClosedLift),
+        }]
     );
 }
 
