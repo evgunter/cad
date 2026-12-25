@@ -115,7 +115,7 @@ pub(super) enum Posed {
     AxisOffset = 9,
     /// [`Real::sphere_offset`] over `at`, `o` and `r` (seven operands).
     SphereOffset = 10,
-    /// [`Real::direction_angle`], over `y`, `x` and `ρ`.
+    /// [`Real::direction_angle`], over `y` and `x`.
     DirectionAngle = 11,
     /// [`Real::cone_foot`]'s offset along the first axis, over `at`,
     /// `by`, `apex`, `k` and `slope` (thirteen operands).
@@ -305,7 +305,7 @@ pub(super) fn number<T: Real>(op: SymOp, payload: u64, x: &[T]) -> Option<T> {
             (Posed::SphereOffset, _) => {
                 T::sphere_offset([x[0], x[1], x[2]], [x[3], x[4], x[5]], x[6])
             }
-            (Posed::DirectionAngle, _) => x[0].direction_angle(x[1], x[2]),
+            (Posed::DirectionAngle, _) => x[0].direction_angle(x[1]),
             (Posed::ConeRadialX, _) => cone_foot(x).radial[0],
             (Posed::ConeRadialY, _) => cone_foot(x).radial[1],
             (Posed::ConeRadialZ, _) => cone_foot(x).radial[2],
@@ -694,9 +694,10 @@ impl<T: Real> Sym<T> {
 
     /// [`Real::direction_angle`]: a reading over the angle of the unit
     /// direction, `atan2(y/ρ, x/ρ)`.
-    pub(super) fn posed_direction_angle(y: Self, x: Self, rho: Self) -> Self {
+    pub(super) fn posed_direction_angle(y: Self, x: Self) -> Self {
+        let rho = (x.powi(2) + y.powi(2)).sqrt();
         let plain = (y / rho).atan2(x / rho);
-        Self::reading(Posed::DirectionAngle, plain, &[y, x, rho])
+        Self::reading(Posed::DirectionAngle, plain, &[y, x])
     }
 
     /// [`Real::sin_of_a_twelfth`]: a reading over the `Sin` node of

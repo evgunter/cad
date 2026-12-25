@@ -1495,7 +1495,7 @@ impl Real for Interval {
     }
 
     /// `atan2`, which answers a box that holds the origin uncertified.
-    fn direction_angle(self, x: Self, _rho: Self) -> Self {
+    fn direction_angle(self, x: Self) -> Self {
         self.atan2(x)
     }
 

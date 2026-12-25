@@ -1377,9 +1377,9 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
     }
 
     /// The value `T`'s, the derivative `atan2`'s.
-    fn direction_angle(self, x: Self, rho: Self) -> Self {
+    fn direction_angle(self, x: Self) -> Self {
         Self {
-            value: self.value.direction_angle(x.value, rho.value),
+            value: self.value.direction_angle(x.value),
             ..self.atan2(x)
         }
     }

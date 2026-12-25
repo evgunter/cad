@@ -4999,8 +4999,8 @@ impl Real for Probe {
         Self(Real::atan2(self.0, x.0))
     }
 
-    fn direction_angle(self, x: Self, rho: Self) -> Self {
-        Self(self.0.direction_angle(x.0, rho.0))
+    fn direction_angle(self, x: Self) -> Self {
+        Self(self.0.direction_angle(x.0))
     }
 
     fn min(self, other: Self) -> Self {

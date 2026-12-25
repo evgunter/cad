@@ -5962,8 +5962,8 @@ impl<T: Real> Real for Sym<T> {
         Sym::meeting(first, second)
     }
 
-    fn direction_angle(self, x: Self, rho: Self) -> Self {
-        Self::posed_direction_angle(self, x, rho)
+    fn direction_angle(self, x: Self) -> Self {
+        Self::posed_direction_angle(self, x)
     }
 
     fn atan2(self, x: Self) -> Self {
@@ -8389,7 +8389,7 @@ mod tests {
                 let (one, two) = (Sym::from_f64(1.0), Sym::from_f64(2.0));
                 let square = x * x + y * y;
                 let rho = square.sqrt();
-                let phi = y.direction_angle(x, rho);
+                let phi = y.direction_angle(x);
                 let (s, c) = phi.sin_cos();
                 let (s2, c2) = (two * phi).sin_cos();
                 let other = p("t", 0.4).asin();
@@ -8431,8 +8431,7 @@ mod tests {
         let (rows, counts) = with_session(budget(), || {
             let (l, b) = (p("lambda", 0.0), p("b", 1.0e-4));
             let one = Sym::from_f64(1.0);
-            let (y, x) = (l * l * b, l * l);
-            let angle = y.direction_angle(x, (x * x + y * y).sqrt());
+            let angle = (l * l * b).direction_angle(l * l);
             [
                 how(angle.sin_cos().1 - one / (one + b * b).sqrt()),
                 how(angle - angle),
