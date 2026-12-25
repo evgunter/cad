@@ -441,6 +441,10 @@ impl Bench {
                 let edit = super::recounted(doc, recount)?;
                 self.staged_edits(|run| apply(run, edit))
             }
+            SessionOp::SetVariable { var, value } => {
+                let edit = super::value_edit(doc, *var, *value);
+                self.staged_edits(|run| apply(run, edit))
+            }
             _ => unreachable!("no failure offers this act: {op:?}"),
         }
     }
