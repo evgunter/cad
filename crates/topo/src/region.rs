@@ -1033,10 +1033,10 @@ pub(crate) trait Region<T: Decide> {
     /// path is no measure of `p`'s distance from the edge it crosses, so
     /// the paths never answer it.
     ///
-    /// Any edge holding `p` answers, whatever an earlier edge read, and the
-    /// record holds that answer under `question`
-    /// ([`geom_core::ladder::climb_any`]): an edge read in band is kept by its standing
-    /// ([`RegionRefusal::refusal`]), refusing only where no edge holds `p`.
+    /// Any edge holding `p` answers, whatever an earlier edge read
+    /// ([`geom_core::ladder::climb_any`]). An edge read in band is kept by
+    /// its standing ([`RegionRefusal::refusal`]), and refuses only where no
+    /// edge holds `p`. The record holds the answer alone, under `question`.
     ///
     /// # Errors
     ///

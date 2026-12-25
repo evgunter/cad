@@ -1885,37 +1885,11 @@ pub fn point_in_solid_faces<T: Decide + crate::props::AtRestPolicy>(
         return Err(PointInSolidError::ZeroVolumeBody);
     }
     // ---- Boundary pre-pass: q on any face ⇒ OnBoundary. ----
-    // A ladder over the faces ([`climb`], [`Answering::Any`]: every face
-    // holding `q` says the same `OnBoundary`), so a face read in band
-    // refuses only where no later face holds `q`, each refusal kept by
-    // its standing ([`PointInSolidError::refusal`]). Each face's
-    // geometry is built as the pass reaches it, so a point on an earlier
-    // face answers before a later face is resolved.
-    //
-    // One question (`SolidPointRead::Boundary`), whose record is where `q`
-    // stands. **The faces' geometry outlives it**: the rays read what
-    // building it decided, so where `q` is off every face, and all of it
-    // was built, those decisions are recorded after the answer. Where a
-    // face holds `q` nothing reads them, and how many were built is the
-    // route: a box reaches a later face than its member does.
-    let mut geos: FaceGeos<T> = Vec::with_capacity(faces.len());
-    let mut built: Vec<Detached> = Vec::with_capacity(faces.len());
-    // `ask`, since the attempt hands the geometry out beside its answer.
-    let before = ask(
-        SolidPointRead::Boundary,
-        || {
-            let read = pre_pass(sel, q, (&mut geos, &mut built), band, tol);
-            if !matches!(read, Ok(BeforeRays::On | BeforeRays::Off)) {
-                built.drain(..).for_each(splice);
-            }
-            read.map(Answered::<BeforeRays, ()>::bare)
-        },
-        |_| AttemptEnd::Unread,
-    )?;
-    match before.answer {
+    let (before, geos) = before_rays(sel, q, band, tol)?;
+    match before {
         BeforeRays::On => return Ok(SolidContainment::OnBoundary),
         BeforeRays::Settled(side) => return Ok(side.into()),
-        BeforeRays::Off => built.into_iter().for_each(splice),
+        BeforeRays::Off => {}
     }
 
     // ---- Closest-hit ray sweep over the fixed schedule. ----
@@ -1940,10 +1914,58 @@ pub fn point_in_solid_faces<T: Decide + crate::props::AtRestPolicy>(
     .map(SolidContainment::from)
 }
 
+/// **Where `q` stands to a selection before any ray**, and the faces' query
+/// geometry where it is off them all.
+///
+/// A ladder over the faces ([`climb`], [`Answering::Any`]: every face
+/// holding `q` says the same), so a face read in band refuses only where no
+/// later face holds `q`, each refusal kept by its standing
+/// ([`PointInSolidError::refusal`]). Each face's geometry is built as the
+/// pass reaches it, so a point on an earlier face answers before a later
+/// face is resolved.
+///
+/// One question (`SolidPointRead::Boundary`), whose record is where `q`
+/// stands. **The faces' geometry outlives it**: the rays read what building
+/// it decided (whether a spline face's chart closes), so where `q` is off
+/// every face those decisions are recorded after the answer. Where a face
+/// holds `q` nothing reads them, and how many were built is the route: a
+/// box reaches a later face than its member does.
+///
+/// # Errors
+///
+/// As [`point_in_solid_faces`].
+pub(crate) fn before_rays<T: Decide + crate::props::AtRestPolicy>(
+    sel: &SolidFaces<'_, T>,
+    q: Point3<T>,
+    band: Band,
+    tol: Tol,
+) -> Result<(BeforeRays, FaceGeos<T>), PointInSolidError> {
+    let faces = sel.faces().len();
+    let mut geos: FaceGeos<T> = Vec::with_capacity(faces);
+    let mut built: Vec<Detached> = Vec::with_capacity(faces);
+    // `ask`, since the attempt hands the geometry out beside its answer.
+    let before = ask(
+        SolidPointRead::Boundary,
+        || {
+            let read = pre_pass(sel, q, (&mut geos, &mut built), band, tol);
+            if !matches!(read, Ok(BeforeRays::On | BeforeRays::Off)) {
+                built.drain(..).for_each(splice);
+            }
+            read.map(Answered::<BeforeRays, ()>::bare)
+        },
+        |_| AttemptEnd::Unread,
+    )?
+    .answer;
+    if before == BeforeRays::Off {
+        built.into_iter().for_each(splice);
+    }
+    Ok((before, geos))
+}
+
 /// Where a point stands to a selection before any ray
-/// ([`point_in_solid_faces`]).
+/// ([`before_rays`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum BeforeRays {
+pub(crate) enum BeforeRays {
     /// On some face.
     On,
     /// Off every face.
@@ -1970,8 +1992,7 @@ impl geom_core::k_stats::Answer for BeforeRays {
     }
 }
 
-/// The boundary pre-pass of [`point_in_solid_faces`]: the ladder over the
-/// faces. Each face's geometry goes to `geos` as the pass reaches it, and
+/// The ladder over the faces that [`before_rays`] asks as one question. Each face's geometry goes to `geos` as the pass reaches it, and
 /// what building it decided to `built`, for the caller to record or let go.
 #[expect(
     clippy::disallowed_methods,

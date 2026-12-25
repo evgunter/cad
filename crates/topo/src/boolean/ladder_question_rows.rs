@@ -99,23 +99,17 @@ fn rays_within_records_what_every_member_records() {
                 })
             })
             .collect();
-        let half = draw.pick(&[1e-10, 1e-8, 1e-6, 1e-4]);
+        let half = draw.half(Tol::witness());
         trial(
             &mut tally,
-            half,
+            (half, Tol::witness()),
             |p| rays(p, &bounds),
             |p| rays(p, &bounds),
             || format!("{bounds:?} ±{half:e}"),
         );
     }
     eprintln!("rays_within: {tally:?}");
-    assert!(tally.answered > 1000, "{tally:?}");
-    assert_eq!(
-        (tally.wrong, tally.refused, tally.parted),
-        (0, 0, 0),
-        "{:?}",
-        tally.shown
-    );
+    tally.holds("rays_within", 1000);
 }
 
 /// `partner_side` of a cone of `lifts` rays, each off the face by
@@ -189,10 +183,10 @@ fn partner_side_records_what_every_member_records() {
             draw.pick(&[true, false]),
             draw.pick(&[0.0, 0.5 * eps]),
         );
-        let half = draw.pick(&[1e-10, 1e-8, 1e-6, 1e-4]);
+        let half = draw.half(Tol::witness());
         trial(
             &mut tally,
-            half,
+            (half, Tol::witness()),
             |p| {
                 let got = side(p, &lifts, datum);
                 if let Some(s) = &got {
@@ -205,13 +199,9 @@ fn partner_side_records_what_every_member_records() {
         );
     }
     eprintln!("partner_side: {said:?} {tally:?}");
-    assert!(tally.answered > 1000, "{tally:?}");
-    assert_eq!(
-        (tally.wrong, tally.refused, tally.parted),
-        (0, 0, 0),
-        "{:?}",
-        tally.shown
-    );
+    // A bound's side in the band's gap, on the partner's own distance, is
+    // read on beside its escalation.
+    tally.holds_beside("partner_side", 1000);
 }
 
 /// The corners' ladder, over corners of `z = 0` about one point and the
@@ -267,23 +257,17 @@ fn any_corner_meets_records_what_every_member_records() {
                 })
             })
             .collect();
-        let half = draw.pick(&[1e-10, 1e-8, 1e-6, 1e-4]);
+        let half = draw.half(Tol::witness());
         trial(
             &mut tally,
-            half,
+            (half, Tol::witness()),
             |p| meets(p, &bounds),
             |p| meets(p, &bounds),
             || format!("{bounds:?} ±{half:e}"),
         );
     }
     eprintln!("any_corner_meets: {tally:?}");
-    assert!(tally.answered > 1000, "{tally:?}");
-    assert_eq!(
-        (tally.wrong, tally.refused, tally.parted),
-        (0, 0, 0),
-        "{:?}",
-        tally.shown
-    );
+    tally.holds("any_corner_meets", 1000);
 }
 
 /// **A bound that comes to lie on the face is a turn of the record**

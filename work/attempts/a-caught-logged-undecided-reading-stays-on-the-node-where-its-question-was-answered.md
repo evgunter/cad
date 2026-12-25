@@ -71,3 +71,13 @@ lane)
   shown" ends**: at five of the sites that PR converted it ended in a refusal
   that claims to have read nothing, and the reading had to be put back there
   (`OneSided::rests`).
+
+- 2026-12-25 — **Three more places where the escalation stands beside an
+  answer**, named by PR 10891's review and its rows
+  (`Tally::holds_beside`, whose claim turns red once a site leaves none).
+  The plane arm of `solid_contain.rs`'s `face_holds` catches the elevation
+  in band and reads the point off the face by its foot (the unit brick,
+  `q = (5e-9, 2, 0.5)`). `curve_pair.rs`'s `ringed_by` does for a distance
+  read near inside the gap, as well as for an open ring.
+  `vtxfac.rs`'s `partner_side` does for a bound read on at its descent
+  (`topo::BoundSideRead::ChordSide`).

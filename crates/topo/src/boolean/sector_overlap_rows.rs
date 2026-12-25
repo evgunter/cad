@@ -1,15 +1,15 @@
 //! **Two coplanar corners' overlap, a box of it against its members**
-//! ([`super::sector_overlap`], and the crescents it asks for where bounds
-//! tie): corners of `z = 0` whose bounds stand about the axes, some of them
-//! leaving on an arc.
+//! ([`super::sector_overlap`]), and the crescents it asks for where bounds
+//! tie ([`super::crescent`]): corners of `z = 0` whose bounds stand about
+//! the axes, some of them leaving on an arc.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use super::{BoolSector, BoundSupport, Corner, sector_overlap};
+use super::{BoolSector, BoundSupport, Corner, crescent, sector_overlap};
 use crate::boolean::ReductionContacts;
 use crate::boolean::overlap::ladder_question_rows::sector;
 use geom_brep::ConicBend;
-use geom_core::test_support::members::{Draw, Tally, trial};
-use geom_core::{Band, Decide, Tol, Vec3};
+use geom_core::test_support::members::{self, Draw, Tally, trial};
+use geom_core::{Decide, Tol, Vec3};
 
 /// A bound: the quarter it leaves toward, its angle's `c + k p` off that,
 /// and its bend's, an arc's, where it has one.
@@ -62,7 +62,7 @@ fn read<T: geom_brep::ScalarLanes>(p: T, [a, b]: [[Bound; 2]; 2]) -> Option<bool
         sectors: core::slice::from_ref(sector),
         sector,
     };
-    let band = Band::linear(Tol::witness()).unwrap();
+    let band = members::band(Tol::witness());
     sector_overlap(of(&a), of(&b), &ReductionContacts::default(), band).ok()
 }
 
@@ -76,18 +76,13 @@ fn a_corner_overlap_records_what_every_member_records() {
             let first = draw.pick(&[0usize, 1, 2, 3]);
             [first, first + 1].map(|turn| {
                 let off = (draw.near(Tol::witness()), draw.pick(&[0.0, 0.0, 1.0, -1.0]));
-                let bend = draw.pick(&[None, None, Some(1.0), Some(-1.0), Some(0.0)]);
-                (
-                    turn,
-                    off,
-                    bend.map(|b| (b + draw.near(Tol::witness()), draw.pick(&[0.0, 1.0]))),
-                )
+                (turn, off, None)
             })
         });
-        let half = draw.pick(&[1e-10, 1e-8, 1e-6, 1e-4]);
+        let half = draw.half(Tol::witness());
         trial(
             &mut tally,
-            half,
+            (half, Tol::witness()),
             |p| {
                 let got = read(p, pose);
                 *said.entry(got).or_insert(0) += 1;
@@ -99,4 +94,100 @@ fn a_corner_overlap_records_what_every_member_records() {
     }
     eprintln!("sector_overlap: {said:?} {tally:?}");
     tally.holds("sector_overlap", 1000);
+}
+
+/// [`crescent`] over every pair of the corners' bounds. The overlap asks it
+/// of the pairs that tied, which these corners, carrying no curves, never
+/// hand it.
+fn opens<T: geom_brep::ScalarLanes>(p: T, [a, b]: [[Bound; 2]; 2]) -> Option<bool> {
+    let body = crate::Body::<T>::new();
+    let (a, b) = (corner(p, a), corner(p, b));
+    let of = |sector| Corner {
+        body: &body,
+        sectors: core::slice::from_ref(sector),
+        sector,
+    };
+    let tied = [(true, true), (true, false), (false, true), (false, false)];
+    let contacts = ReductionContacts::default();
+    crescent(
+        of(&a),
+        of(&b),
+        &tied,
+        &contacts,
+        members::band(Tol::witness()),
+    )
+    .ok()
+}
+
+/// The first quarter against a corner under `+x`: the fourth quarter, or a
+/// sliver both of whose bounds tie with `+x`, so that two pairs are read.
+fn under(sliver: bool, bends: [(f64, f64); 2]) -> [[Bound; 2]; 2] {
+    let inside = if sliver {
+        -0.3 * Tol::witness().eps()
+    } else {
+        0.0
+    };
+    let from = if sliver { 4 } else { 3 };
+    let [one, two] = bends;
+    [
+        [(0, (0.0, 0.0), Some((0.0, 0.0))), (1, (0.0, 0.0), None)],
+        [
+            (from, (inside, 0.0), Some(one)),
+            (4, (inside, 0.0), Some(two)),
+        ],
+    ]
+}
+
+#[test]
+fn a_crescent_records_what_every_member_records() {
+    let mut draw = Draw(0x1050_3002);
+    let mut tally = Tally::default();
+    let mut said = std::collections::BTreeMap::new();
+    for _ in 0..12_000 {
+        let bends = [(); 2].map(|()| {
+            let bend = draw.pick(&[0.0, 0.0, 1.0, -1.0]) + 2.0 * draw.near(Tol::witness());
+            (bend, draw.pick(&[0.0, 0.0, 2.0, -2.0]))
+        });
+        let pose = under(draw.pick(&[true, false]), bends);
+        let half = draw.half(Tol::witness());
+        trial(
+            &mut tally,
+            (half, Tol::witness()),
+            |p| {
+                let got = opens(p, pose);
+                *said.entry(got).or_insert(0) += 1;
+                got
+            },
+            |p| opens(p, pose),
+            || format!("{pose:?} ±{half:e}"),
+        );
+    }
+    eprintln!("crescent: {said:?} {tally:?}");
+    tally.holds("crescent", 1000);
+}
+
+/// **A crescent is an overlap where it opens, none where it closes**, and
+/// one in band refuses only where no other opens: answers that no box
+/// against its members can tell apart, since a misreading moves them alike.
+#[test]
+fn a_crescent_opens_past_one_in_band() {
+    let in_band = 10.0 * Tol::witness().eps();
+    let at = |sliver, one, two| {
+        let [first, other] = under(sliver, [(one, 0.0), (two, 0.0)]);
+        let read = [[first, other], [other, first]].map(|pose| opens(0.0, pose));
+        assert_eq!(read[0], read[1], "{sliver} {one} {two}");
+        read[0]
+    };
+    for (bend, said) in [
+        (1.0, Some(true)),
+        (-1.0, Some(false)),
+        (0.0, Some(false)),
+        (in_band, None),
+    ] {
+        assert_eq!(at(false, 0.0, bend), said, "{bend}");
+        assert_eq!(at(true, -1.0, bend), said, "{bend}");
+        assert_eq!(at(true, bend, -1.0), said, "{bend}");
+        assert_eq!(at(true, bend, 1.0), Some(true), "{bend}");
+        assert_eq!(at(true, 1.0, bend), Some(true), "{bend}");
+    }
 }

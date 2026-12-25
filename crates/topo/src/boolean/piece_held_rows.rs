@@ -84,18 +84,12 @@ fn piece_held_records_what_every_member_records() {
         let pose = (at, dx, dy);
         trial(
             &mut tally,
-            half,
+            (half, Tol::witness()),
             |p| read(p, (&i, top, corner), pose),
             |p| read(p, (&f, top, corner), pose),
             || format!("{pose:?} ±{half:e}"),
         );
     }
     eprintln!("piece_held: {tally:?}");
-    assert!(tally.answered > 300, "{tally:?}");
-    assert_eq!(
-        (tally.wrong, tally.refused, tally.parted),
-        (0, 0, 0),
-        "{:?}",
-        tally.shown
-    );
+    tally.holds("piece_held", 300);
 }

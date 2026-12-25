@@ -460,7 +460,7 @@ const QUESTIONS: &[(geom_core::Predicate, &str)] = &[
     ),
     (
         geom_brep::MeetRead::Ringed.erased(),
-        "whether two edges' crossing is one already found",
+        "whether an edge's end stands where the edge is already found to meet a face's surface",
     ),
     (
         vtxfac::PartnerSideRead::Side.erased(),

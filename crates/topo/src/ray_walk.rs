@@ -657,9 +657,10 @@ impl<T: Decide> RaySpace<T> for Point2<T> {
 /// The boundary pre-pass: is `q` within the band of any closed
 /// segment of the cycle `verts`?
 ///
-/// Run once, before any ray: a `true` here is the `OnBoundary`
-/// verdict, the one thing recorded (under `question`), and it is also what licenses [`ray_verdict`] to treat a
-/// zero advance as a grazing retry rather than a real answer.
+/// Run once, before any ray. A `true` here is the `OnBoundary` verdict, and
+/// the record holds that answer alone, under `question`. It also licenses
+/// [`ray_verdict`] to treat a zero advance as a grazing retry rather than a
+/// real answer.
 ///
 /// # Errors
 ///

@@ -7,11 +7,11 @@ use crate::Body;
 use crate::entity::HalfEdgeKey;
 use crate::props::AtRestPolicy;
 use geom_core::test_support::RawEnds as _;
-use geom_core::test_support::members::{Draw, Tally, trial};
+use geom_core::test_support::members::{self, Draw, Tally, trial};
 use geom_core::{Band, Decide, Interval, Point3, Tol, Vec3};
 
 fn band() -> Band {
-    Band::linear(Tol::witness()).unwrap()
+    members::band(Tol::witness())
 }
 
 #[test]
@@ -30,10 +30,10 @@ fn a_vertex_on_the_axis_records_what_every_member_records() {
         let levers: Vec<(f64, f64)> = (0..n)
             .map(|_| (draw.near(Tol::witness()), draw.pick(&[0.0, 0.0, 1.0, -1.0])))
             .collect();
-        let half = draw.pick(&[1e-10, 1e-8, 1e-6, 1e-4]);
+        let half = draw.half(Tol::witness());
         trial(
             &mut tally,
-            half,
+            (half, Tol::witness()),
             |p| read(p, &levers),
             |p| read(p, &levers),
             || format!("{levers:?} ±{half:e}"),
@@ -149,10 +149,10 @@ fn a_slits_sides_record_what_every_member_records() {
         });
         let lean = draw.pick(&[0.0, 0.5, 1.0, 1.0]) + draw.near(Tol::witness());
         let pose = (lean, draw.pick(&[0.0, 1.0, -1.0]));
-        let half = draw.pick(&[1e-10, 1e-8, 1e-6, 1e-4]);
+        let half = draw.half(Tol::witness());
         trial(
             &mut tally,
-            half,
+            (half, Tol::witness()),
             |p| {
                 let got = read(p, &i[on], sides, pose);
                 *said.entry(got.clone()).or_insert(0) += 1;
@@ -164,4 +164,27 @@ fn a_slits_sides_record_what_every_member_records() {
     }
     eprintln!("sides_turn: {said:?} {tally:?}");
     tally.holds("sides_turn", 300);
+}
+
+/// **A side on the axis meets it, where the other does not come back**, and
+/// one off it comes back: the answer that no box against its members can
+/// tell from `Once`, since a misreading moves them alike.
+#[test]
+fn a_side_on_the_axis_meets_it() {
+    let unit = (0.0, 1.0);
+    let brick = crate::test_support_fixtures::brick::<f64>(unit, unit, unit, Tol::witness());
+    let turn = |one, two| read(0.0, &brick, [one, two].map(Side::Strut), (0.0, 0.0));
+    let that = |said: &'static str| {
+        let turn = &turn;
+        move |&k: &usize| turn(k, k).as_deref() == Some(said)
+    };
+    let on: Vec<usize> = (0..4).filter(that("MeetsAxis")).collect();
+    let back: Vec<usize> = (0..4).filter(that("Back")).collect();
+    // One strut at the origin, two on the wall about it, the last off it.
+    assert_eq!((on.len(), back.len()), (1, 2), "{on:?} {back:?}");
+    for off in back {
+        for read in [turn(on[0], off), turn(off, on[0])] {
+            assert_eq!(read.as_deref(), Some("Back"), "{off}");
+        }
+    }
 }

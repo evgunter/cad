@@ -10,7 +10,7 @@ use crate::entity::FaceKey;
 use crate::props::AtRestPolicy;
 use crate::test_support_fixtures::{CylFrame, cyl_wall_sheet};
 use geom_brep::curve_face::carrier_distance::MedialDistance;
-use geom_core::test_support::members::{Draw, Tally, trial};
+use geom_core::test_support::members::{self, Draw, Off, Tally, off, trial};
 use geom_core::{Band, Decide, Interval, Point3, Real as _, Tol, Vec3};
 
 fn wall<T: Decide + AtRestPolicy>() -> (Body<T>, FaceKey) {
@@ -21,22 +21,11 @@ fn wall<T: Decide + AtRestPolicy>() -> (Body<T>, FaceKey) {
 }
 
 fn band() -> Band {
-    Band::linear(Tol::witness()).unwrap()
-}
-
-/// `at + c + k p`.
-type Off = (f64, f64, f64);
-
-fn off<T: Decide>(p: T, (at, c, k): Off) -> T {
-    T::from_f64(at) + T::from_f64(c) + T::from_f64(k) * p
+    members::band(Tol::witness())
 }
 
 fn moved(draw: &mut Draw, at: f64) -> Off {
-    (
-        at,
-        draw.near(Tol::witness()),
-        draw.pick(&[0.0, 0.0, 1.0, -1.0]),
-    )
+    draw.moved(at, Tol::witness())
 }
 
 #[test]
@@ -57,10 +46,10 @@ fn a_ball_clear_of_a_boundary_records_what_every_member_records() {
             moved(&mut draw, z),
             moved(&mut draw, z),
         ];
-        let half = draw.pick(&[1e-10, 1e-8, 1e-6, 1e-4]);
+        let half = draw.half(Tol::witness());
         trial(
             &mut tally,
-            half,
+            (half, Tol::witness()),
             |p| {
                 let (foot, radius, rho) = ball(p, pose);
                 let got = ball_clear_of_boundary(&i.0, i.1, foot, radius, rho, band()).ok();
@@ -76,8 +65,12 @@ fn a_ball_clear_of_a_boundary_records_what_every_member_records() {
     }
     eprintln!("ball: {said:?} {tally:?}");
     tally.holds("ball_clear_at", 500);
+    assert!(tally.open > 100, "{tally:?}");
 }
 
+/// An undecided cluster answers "not off" beside its escalation, so the box
+/// is no leaf's to certify on ([`Tally::open`]). A site that dropped the
+/// escalation would answer so where a member reads the cluster off.
 #[test]
 fn an_edges_touches_off_a_face_record_what_every_member_records() {
     // A line square to the axis, touching the wall about azimuth `u`.
@@ -110,10 +103,10 @@ fn an_edges_touches_off_a_face_record_what_every_member_records() {
             moved(&mut draw, z),
             moved(&mut draw, out),
         ];
-        let half = draw.pick(&[0.1, 0.6, 3.0, 10.0, 1e3]) * Tol::witness().eps();
+        let half = draw.half(Tol::witness());
         trial(
             &mut tally,
-            half,
+            (half, Tol::witness()),
             |p| {
                 let (line, span) = (line(p, pose), (Interval::zero(), Interval::from_f64(0.6)));
                 let whole = geom_brep::curve_pair::Span::new(&line, span);
@@ -131,4 +124,5 @@ fn an_edges_touches_off_a_face_record_what_every_member_records() {
     }
     eprintln!("off_face: {said:?} {tally:?}");
     tally.holds("off_face", 30);
+    assert!(tally.open > 10, "{tally:?}");
 }

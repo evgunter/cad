@@ -25,15 +25,16 @@ fn a_ringed_point_records_what_every_member_records() {
         let found: Vec<(f64, f64)> = (0..n)
             .map(|_| (draw.near(Tol::witness()), draw.pick(&[0.0, 0.0, 1.0, -1.0])))
             .collect();
-        let half = draw.pick(&[1e-10, 1e-8, 1e-6, 1e-4]);
+        let half = draw.half(Tol::witness());
         trial(
             &mut tally,
-            half,
+            (half, Tol::witness()),
             |p| read(p, &found),
             |p| read(p, &found),
             || format!("{found:?} ±{half:e}"),
         );
     }
     eprintln!("ringed_by: {tally:?}");
-    tally.holds("ringed_by", 1000);
+    // A distance in the gap, or an open ring, answers beside its escalation.
+    tally.holds_beside("ringed_by", 1000);
 }

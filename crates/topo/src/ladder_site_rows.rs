@@ -13,34 +13,15 @@ use crate::props::AtRestPolicy;
 use crate::rows::TestRead;
 use crate::test_support_fixtures::{self as fixtures, CylFrame, Stored};
 use geom_core::test_support::RawEnds as _;
-use geom_core::test_support::members::{Draw, Tally, trial};
+use geom_core::test_support::members::{self, Draw, Off, Tally, off, trial};
 use geom_core::{Band, Decide, Point2, Point3, Tol, Vec3};
 
 fn band() -> Band {
-    Band::linear(Tol::witness()).unwrap()
+    members::band(Tol::witness())
 }
 
-/// `at + c + k p`.
-type Off = (f64, f64, f64);
-
-fn off<T: Decide>(p: T, (at, c, k): Off) -> T {
-    T::from_f64(at) + T::from_f64(c) + T::from_f64(k) * p
-}
-
-/// `at`, moved about the band, still or with the parameter.
 fn moved(draw: &mut Draw, at: f64) -> Off {
-    (
-        at,
-        draw.near(Tol::witness()),
-        draw.pick(&[0.0, 0.0, 1.0, -1.0]),
-    )
-}
-
-/// A box's half width: some of them hold members a reading decides and
-/// members it reads in band, on one side of the band.
-fn half(draw: &mut Draw) -> f64 {
-    let eps = Tol::witness().eps();
-    draw.pick(&[0.1 * eps, 0.6 * eps, 3.0 * eps, 10.0 * eps, 1e-6, 1e-4])
+    draw.moved(at, Tol::witness())
 }
 
 /// `body` with the `n`-th stored `value` of `arena` put at `to[n]`, and any
@@ -90,10 +71,10 @@ fn a_polygons_boundary_pass_records_what_every_member_records() {
                 (moved(&mut draw, x), moved(&mut draw, y))
             })
             .collect();
-        let half = half(&mut draw);
+        let half = draw.half(Tol::witness());
         trial(
             &mut tally,
-            half,
+            (half, Tol::witness()),
             |p| read(p, &verts),
             |p| read(p, &verts),
             || format!("{verts:?} ±{half:e}"),
@@ -103,8 +84,11 @@ fn a_polygons_boundary_pass_records_what_every_member_records() {
     tally.holds("ray_walk::on_boundary", 1000);
 }
 
+/// A wall's edges alone: a path read after them would refuse where an
+/// undecided edge was dropped, and hide it.
 #[test]
-fn a_walls_boundary_pass_records_what_every_member_records() {
+fn a_walls_edges_record_what_every_member_records() {
+    use crate::region::Region as _;
     fn wall<T: Decide + AtRestPolicy>() -> (Body<T>, crate::FaceKey) {
         let mut body = Body::<T>::new();
         let frame = CylFrame::canonical(1.0);
@@ -116,75 +100,95 @@ fn a_walls_boundary_pass_records_what_every_member_records() {
         p: T,
         (body, face): &(Body<T>, crate::FaceKey),
         (u, z): (Off, Off),
-    ) -> Option<Option<bool>> {
+    ) -> Option<bool> {
         let u = off(p, u);
         let at = Point3::new(u.cos(), u.sin(), off(p, z));
         crate::ruled_region::ruled_face_region(body, *face)
             .unwrap()
             .unwrap()
-            .contains(at, band())
+            .on_boundary(crate::ruled_region::RuledRegionRead::OnBoundary, at, band())
             .ok()
     }
     let (f, i) = (wall::<f64>(), wall::<geom_core::Interval>());
     let mut draw = Draw(0x1050_2002);
     let mut tally = Tally::default();
-    for _ in 0..1_000 {
+    for _ in 0..4_000 {
         let u = draw.pick(&[0.0, 0.7, 1.5]);
         let z = draw.pick(&[0.0, 0.5, 1.0]);
         let pose = (moved(&mut draw, u), moved(&mut draw, z));
-        let half = half(&mut draw);
+        let half = draw.half(Tol::witness());
         trial(
             &mut tally,
-            half,
+            (half, Tol::witness()),
             |p| read(p, &i, pose),
             |p| read(p, &f, pose),
             || format!("{pose:?} ±{half:e}"),
         );
     }
     eprintln!("wall: {tally:?}");
-    tally.holds("Region::on_boundary", 300);
+    tally.holds("Region::on_boundary", 500);
 }
 
+/// A solid's boundary pre-pass alone: a ray read after it would refuse where
+/// an undecided face was dropped, and hide it. Poses stand often on a face
+/// or an edge outright, which answers past a face whose carrier is read in
+/// band.
 #[test]
 fn a_solids_boundary_pass_records_what_every_member_records() {
     fn read<T: Decide + AtRestPolicy>(p: T, body: &Body<T>, q: [Off; 3]) -> Option<String> {
         let [x, y, z] = q.map(|c| off(p, c));
-        crate::point_in_solid(body, Point3::new(x, y, z), band(), Tol::witness())
+        let sel = crate::SolidFaces::of_body(body).unwrap();
+        let q = Point3::new(x, y, z);
+        crate::solid_contain::before_rays(&sel, q, band(), Tol::witness())
             .ok()
-            .map(|at| format!("{at:?}"))
+            .map(|(at, _)| format!("{at:?}"))
     }
     let unit = (0.0, 1.0);
-    let f = fixtures::brick::<f64>(unit, unit, unit, Tol::witness());
-    let i = fixtures::brick::<geom_core::Interval>(unit, unit, unit, Tol::witness());
-    let mut draw = Draw(0x1050_2003);
-    let mut tally = Tally::default();
-    let mut said = std::collections::BTreeMap::new();
-    for _ in 0..3_000 {
-        // Often on a face or an edge outright, which answers past a face
-        // whose carrier is read in band.
-        let q = [(); 3].map(|()| {
-            let at = draw.pick(&[0.0, 0.4, 1.0]);
-            if draw.pick(&[true, false]) {
-                (at, 0.0, 0.0)
-            } else {
-                moved(&mut draw, at)
-            }
-        });
-        let half = half(&mut draw);
-        trial(
-            &mut tally,
-            half,
-            |p| {
-                let got = read(p, &i, q);
-                *said.entry(got.clone()).or_insert(0) += 1;
-                got
-            },
-            |p| read(p, &f, q),
-            || format!("{q:?} ±{half:e}"),
-        );
-    }
+    let brick = (
+        fixtures::brick::<f64>(unit, unit, unit, Tol::witness()),
+        fixtures::brick::<geom_core::Interval>(unit, unit, unit, Tol::witness()),
+    );
+    let (tally, said) = restated_trials(
+        (0x1050_2003, 6_000),
+        brick,
+        |draw| {
+            [(); 3].map(|()| {
+                let at = draw.pick(&[0.0, 0.4, 1.0]);
+                draw.held_or_moved(at, Tol::witness())
+            })
+        },
+        read,
+        read,
+    );
     eprintln!("solid: {said:?} {tally:?}");
     tally.holds("point_in_solid_faces", 500);
+}
+
+/// **What building a face's geometry decided is on the record where the rays
+/// go on from it, and nowhere else**: a spline face decides whether its
+/// chart closes. A point off the solid leaves that after the pre-pass's
+/// answer, and one that an earlier or a later face holds does not.
+#[test]
+fn a_spline_faces_chart_is_on_the_record_where_the_rays_read_it() {
+    let (body, _) = fixtures::domed_cube();
+    let closures = |q: Point3<f64>| {
+        let bracket = geom_core::k_stats::Bracket::open();
+        let at = crate::point_in_solid(&body, q, band(), Tol::witness()).unwrap();
+        let said = bracket.finish().verdicts;
+        let of = |v: &geom_core::k_stats::Verdict| {
+            geom_core::decision::Decision::of(v.predicate)
+                .is_some_and(|_: geom_brep::ChartClosure| true)
+        };
+        (at, said.iter().filter(|v| of(v)).count())
+    };
+    let faces: Vec<_> = body
+        .vertices()
+        .map(|(_, v)| *body.get_point(v.point).unwrap())
+        .collect();
+    let corner = faces[0];
+    let far = corner + Vec3::new(30.0, 40.0, 50.0);
+    assert_eq!(closures(corner), (crate::SolidContainment::OnBoundary, 0));
+    assert_eq!(closures(far), (crate::SolidContainment::Out, 2));
 }
 
 #[test]
@@ -223,10 +227,10 @@ fn a_loops_plane_records_what_every_member_records() {
     for _ in 0..6_000 {
         let z = moved(&mut draw, 1.0);
         let q = [0.4, 0.3, 1.0].map(|at| moved(&mut draw, at));
-        let half = half(&mut draw);
+        let half = draw.half(Tol::witness());
         trial(
             &mut tally,
-            half,
+            (half, Tol::witness()),
             |p| {
                 let got = read(p, (&i, top), (z, q));
                 *said.entry(got.clone()).or_insert(0) += 1;
@@ -257,10 +261,10 @@ where
     let mut said = std::collections::BTreeMap::new();
     for _ in 0..trials {
         let pose = pose(&mut draw);
-        let half = half(&mut draw);
+        let half = draw.half(Tol::witness());
         trial(
             &mut tally,
-            half,
+            (half, Tol::witness()),
             |p| {
                 let got = over(p, &i, pose);
                 *said.entry(format!("{got:?}")).or_insert(0) += 1;

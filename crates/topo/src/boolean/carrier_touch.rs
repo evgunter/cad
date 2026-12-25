@@ -178,9 +178,12 @@ pub(super) fn off_face<T: geom_brep::ScalarLanes + Bounds>(
         return Ok(false);
     };
     // Every cluster off the face, an identity: any cluster not certified
-    // off answers `false`, whatever an earlier cluster read. A cluster in
-    // band is kept by its standing ([`BooleanError::refusal`]), refusing
-    // only where every other is off.
+    // off answers `false`, whatever an earlier cluster read. A cluster whose
+    // ball is left undecided against the boundary is one of those, "not
+    // shown off", and its escalation stands beside the answer, so no leaf
+    // certifies on it. A cluster that refuses in band is kept by its
+    // standing ([`BooleanError::refusal`]), refusing only where every other
+    // is off; no row reaches one, for the reason at `off`.
     // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
     climb_every(
         CarrierTouchRead::OffFace,

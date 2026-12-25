@@ -716,10 +716,10 @@ mod rim_pinned_rows {
             let rows: Vec<(f64, f64)> = (0..n)
                 .map(|_| (draw.near(Tol::witness()), draw.pick(&[0.0, 0.0, 1.0, -1.0])))
                 .collect();
-            let half = draw.pick(&[1e-10, 1e-8, 1e-6, 1e-4]);
+            let half = draw.half(Tol::witness());
             trial(
                 &mut tally,
-                half,
+                (half, Tol::witness()),
                 |p| read(p, &rows),
                 |p| read(p, &rows),
                 || format!("{rows:?} ±{half:e}"),
