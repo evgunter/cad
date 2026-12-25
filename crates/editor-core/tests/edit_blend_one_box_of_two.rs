@@ -9,8 +9,8 @@
 use core::f64::consts::PI;
 
 use editor_core::{
-    EvalOptions, NameRef, NameTable, Node, ProfileDoc, RecipeNodeId, RoleSeg, StableName,
-    names::EntityKey, names::Entry,
+    EvalOptions, NameTable, Node, ProfileDoc, RecipeNodeId, StableName, names::EntityKey,
+    names::Entry,
 };
 
 use crate::corpus;
@@ -130,24 +130,8 @@ fn blend_one_box(
         (v - want).abs() <= 1e-12 * want,
         "{label}: V = {v}, closed form {want}"
     );
-    // The blend re-roots each name it carries under its own node, and
-    // the entity it resolves to is the one it named before.
-    let carried: Vec<(StableName, EntityKey)> = carried
-        .into_iter()
-        .map(|(n, k)| {
-            (
-                fixture::minted(
-                    n.kind,
-                    blended,
-                    RoleSeg::From {
-                        read: fixture::out(&doc, union),
-                        of: NameRef::new(n),
-                    },
-                ),
-                k,
-            )
-        })
-        .collect();
+    // The blend passes each name on, and the entity it resolves to is
+    // the one it named before.
     let mut after = named(t, &body, false);
     after.sort_by(|x, y| x.0.cmp(&y.0));
     let mut want = carried;

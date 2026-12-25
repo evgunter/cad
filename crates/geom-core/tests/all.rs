@@ -83,6 +83,8 @@ mod a_two_sided_reading_is_the_bands_alone;
 mod a_value_with_no_expression_is_named_where_it_was_minted;
 #[path = "admission_families.rs"]
 mod admission_families;
+#[path = "agreeing_ladder_members_fuzz.rs"]
+mod agreeing_ladder_members_fuzz;
 #[path = "ambiguity_k_env.rs"]
 mod ambiguity_k_env;
 #[path = "band_tolerance.rs"]
