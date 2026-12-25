@@ -13,7 +13,7 @@ use geom_core::{Affine3, Bounds, Decide, Dual64, Point2, Point3, Real, RigidMoti
 use profile::{Profile, SketchPlane, test_support::bulge_loop};
 use sweep::{ExtrudeSide, Extrusion, extrude};
 use topo::boolean::{BooleanOp, SweepStrategy, boolean_op_with};
-use topo::{AtRestBody, Body, FinishedBody as _};
+use topo::{Body, FinishedBody as _, LeafBody as _};
 
 /// The gap's middle direction from the wedge's axis: the diagonal.
 const GAP: f64 = core::f64::consts::FRAC_PI_4;
@@ -96,7 +96,7 @@ fn turned<T: Decide + topo::AtRestPolicy>(body: &Body<T>, about: Vec3<f64>, by: 
     moved(body, geom_core::test_support::rigid(&turn, Tol::witness()))
 }
 
-fn finished<T: Decide + topo::AtRestPolicy>(body: &Body<T>) -> AtRestBody<T> {
+fn finished<T: Decide + topo::AtRestPolicy>(body: &Body<T>) -> T::Finished {
     sweep::test_support::at_rest(body, Tol::witness())
 }
 
