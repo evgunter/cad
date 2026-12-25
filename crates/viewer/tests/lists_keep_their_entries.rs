@@ -4283,3 +4283,933 @@ fn boxes_of(
     }
     found
 }
+
+mod review_10573 {
+    #![allow(clippy::print_stderr)]
+    use super::*;
+    use pncad::prelude::BooleanOp;
+
+    fn vol(session: &DocSession) -> String {
+        let tol = Tol::witness();
+        let Some((doc, ev)) = session.landed_pair() else { return "not landed".into() };
+        match pncad::document::product(doc, ev, tol) {
+            Err(e) => format!("NO PRODUCT: {e}"),
+            Ok(body) if body.points().next().is_none() => "EMPTY BODY".into(),
+            Ok(body) => {
+                let body = topo::Built::of(pncad::topo::Body::clone(&body));
+                match pncad::topo::finish(body, tol) {
+                    Err(e) => format!("tier3 {e:?}"),
+                    Ok(b) => format!("{:.3e}", pncad::topo::test_support::pinned_volume("m", &b, tol).volume),
+                }
+            }
+        }
+    }
+    fn state(session: &DocSession) -> String {
+        let doc = session.committed_doc();
+        let slot = doc.product().and_then(|v| doc.operation_of(v)).map(|n| format!("{n}"));
+        format!("vol {} | slot {slot:?} | listed {:?} | outside {:?} | at rest {:?}", vol(session), listed(doc), outside(session), session.at_rest())
+    }
+    fn go(session: &mut DocSession, what: &str, op: SessionOp) -> Option<RecipeNodeId> {
+        let out = session.perform(op);
+        session.pump();
+        if let Some(r) = &out.refusal {
+            eprintln!("  {what}: REFUSED {:?}", format!("{r:?}").chars().take(300).collect::<String>());
+        } else {
+            eprintln!("  {what}: {}", state(session));
+        }
+        out.made
+    }
+    fn reopened(session: &DocSession) -> DocSession {
+        let tol = Tol::witness();
+        let text = pncad::document::save(session.committed_doc(), tol).expect("saves");
+        let mut s = common::inline_without_door(pncad::document::load(&text, tol).expect("opens"), tol);
+        s.pump();
+        s
+    }
+    fn chamfer_of(session: &DocSession, family: RecipeNodeId, i: u32) -> SessionOp {
+        let ev = session.evaluation().expect("landed");
+        let read = session.committed_doc().output(family, 0).expect("family");
+        let edge = pncad::select::all_edges(ev, family).into_iter().find(|name| {
+            pncad::select::member_entity(ev, read, name).is_some_and(|(at, _)| at == [i]) && format!("{name:?}").contains("LateralEdge")
+        }).expect("edge");
+        SessionOp::AddChamfer { target: family, distance: len(0.002), selection: vec![edge] }
+    }
+    fn fillet_of(session: &DocSession, family: RecipeNodeId, i: u32) -> SessionOp {
+        let SessionOp::AddChamfer { target, distance, selection } = chamfer_of(session, family, i) else { panic!() };
+        SessionOp::AddFillet { target, radius: distance, selection }
+    }
+    const DEL: fn(RecipeNodeId) -> SessionOp = |node| SessionOp::DeleteNode { node };
+
+    #[test]
+    fn v1_gestures() {
+        let stage = stage();
+        let (family, b) = (stage.family, stage.b);
+        for (what, spec) in [
+            ("union", BooleanSpec::Union(vec![member(family, 0), b.into()])),
+            ("b first", BooleanSpec::Union(vec![b.into(), member(family, 0)])),
+            ("intersect", BooleanSpec::Intersect(vec![member(family, 0), b.into()])),
+            ("from", BooleanSpec::Subtract { from: member(family, 0), tool: vec![b.into()] }),
+            ("tool", BooleanSpec::Subtract { from: b.into(), tool: vec![member(family, 0)] }),
+            ("two members", BooleanSpec::Union(vec![member(family, 0), member(family, 2), b.into()])),
+        ] {
+            let mut s = making(&stage.doc, family.into());
+            eprintln!("V1 {what}: {}", state(&s));
+            let op = combine(&s, spec);
+            let made = go(&mut s, "press", op);
+            for n in [4, 2, 0] {
+                let mut t = common::inline_without_door(recounted(s.committed_doc(), family, n), Tol::witness());
+                t.pump();
+                eprintln!("  count {n}: {}", state(&t));
+            }
+            let Some(made) = made else { continue };
+            go(&mut s, "delete", DEL(made));
+            go(&mut s, "undo", SessionOp::Undo);
+            go(&mut s, "redo", SessionOp::Redo);
+            let mut s = reopened(&s);
+            eprintln!("  reopened: {}", state(&s));
+            go(&mut s, "add member 0 back", SessionOp::AddToProduct { node: family, body: Some(0) });
+            go(&mut s, "take member 0 out", SessionOp::TakeFromProduct { node: family, body: Some(0) });
+        }
+    }
+
+    /// Each member featured in turn, then deleted in each order.
+    #[test]
+    fn v5_orders() {
+        let stage = stage();
+        let family = stage.family;
+        for order in [[0usize, 1], [1, 0]] {
+            let mut s = making(&stage.doc, family.into());
+            let first = s.committed_doc().clone();
+            eprintln!("V5 order {order:?}: {}", state(&s));
+            let op = chamfer_of(&s, family, 0);
+            let c0 = go(&mut s, "chamfer 0", op).expect("made");
+            let op = fillet_of(&s, family, 1);
+            let c1 = go(&mut s, "fillet 1", op).expect("made");
+            for i in order {
+                go(&mut s, &format!("delete of {i}"), DEL([c0, c1][i]));
+            }
+            eprintln!("  document as it was: {}; product read same {}", s.committed_doc().bit_eq(&first), s.committed_doc().product() == first.product());
+        }
+        // All three taken, then the count goes up.
+        let mut s = making(&stage.doc, family.into());
+        for i in 0..3 {
+            let op = chamfer_of(&s, family, i);
+            go(&mut s, &format!("V4 chamfer {i}"), op);
+        }
+        let mut t = common::inline_without_door(recounted(s.committed_doc(), family, 4), Tol::witness());
+        t.pump();
+        eprintln!("V4 count 4: {}", state(&t));
+    }
+
+    /// The feature of a member alone in the product, deleted.
+    #[test]
+    fn v3_lone_feature_in_the_slot() {
+        let stage = stage();
+        let family = stage.family;
+        let mut s = common::inline_without_door(stage.doc.clone(), Tol::witness());
+        s.pump();
+        let op = fillet_of(&s, family, 1);
+        let f = go(&mut s, "V3 fillet of 1", op).expect("made");
+        go(&mut s, "add to product", SessionOp::AddToProduct { node: f, body: None });
+        let out = s.perform(DEL(f));
+        eprintln!("V3 delete: {}", out.refusal.as_ref().map_or("lands".into(), |r| pncad_said(&s, r)));
+        s.pump();
+        eprintln!("V3 after: {}", state(&s));
+    }
+    fn pncad_said(s: &DocSession, r: &Refusal) -> String {
+        format!("{} [[{}]]", viewer::nodes::said_in(s.committed_doc(), &r.said(pncad::document::Speaker::of(s.committed_doc()), None)), format!("{r:?}").chars().take(200).collect::<String>())
+    }
+
+    /// A list that leaves a member out and lists it by itself last.
+    #[test]
+    fn v6_a_list_of_all_but_one_and_that_one() {
+        let tol = Tol::witness();
+        for (what, entries) in [
+            ("less 0 then 0", (|f| vec![Spell::less(BodyRead::plain(f), vec![vec![Formula::count(0)]]), Spell::One(member(f, 0))]) as fn(RecipeNodeId) -> Vec<Entry>),
+            ("0 then less 0", |f| vec![Spell::One(member(f, 0)), Spell::less(BodyRead::plain(f), vec![vec![Formula::count(0)]])]),
+            ("two halves", |f| vec![Spell::less(BodyRead::plain(f), vec![vec![Formula::count(0)]]), Spell::less(BodyRead::plain(f), vec![vec![Formula::count(1)], vec![Formula::count(2)]])]),
+        ] {
+            let mut session = common::inline_without_door(Doc::empty_derived("group", tol), tol);
+            let a = common::xy_box_in(&mut session, A);
+            let across = session_insert(&mut session, row(a.into(), TargetAxis::X, 3, STEP));
+            let (doc, list) = listing(session.committed_doc(), Bodies::Spelled(entries(across)));
+            let mut s = common::inline_without_door(doc, tol);
+            s.pump();
+            eprintln!("V6 {what}");
+            go(&mut s, "add the list", SessionOp::AddToProduct { node: list, body: None });
+            eprintln!("  list entries {:?}", viewer::lists::entries(s.committed_doc(), list).iter().map(|e| format!("{:?}", e.reads)).collect::<Vec<_>>());
+            // In the world: the slot reads the list itself.
+            let stage = stage();
+            let (doc, list) = listing(&stage.doc, Bodies::Spelled(entries(stage.family)));
+            let mut s = making(&doc, list.into());
+            eprintln!("V6 world {what}: {}", state(&s));
+            for i in 0..3 {
+                let spec = BooleanSpec::Union(vec![member(stage.family, i), stage.beside.into()]);
+                let op = combine(&s, spec);
+                go(&mut s, &format!("union of {i}"), op);
+                s.perform(SessionOp::Undo);
+                s.pump();
+            }
+            go(&mut s, "each cut", { let mut t = making(&doc, list.into()); combine_each(&mut t, stage.family, stage.b) });
+        }
+    }
+
+    /// The family in another space, listed less one, brought into the world.
+    #[test]
+    fn v7_brought_in() {
+        let tol = Tol::witness();
+        let stage = stage();
+        let family = stage.family;
+        for (what, entries) in [
+            ("less 0", vec![Spell::less(BodyRead::plain(family), vec![vec![Formula::count(0)]])]),
+            ("less 0, 0", vec![Spell::less(BodyRead::plain(family), vec![vec![Formula::count(0)]]), Spell::One(member(family, 0))]),
+        ] {
+            for shelled in [false, true] {
+                let (doc, list) = listing(&stage.doc, Bodies::Spelled(entries.clone()));
+                let mut s = making(&doc, list.into());
+                if shelled {
+                    let shell = Node::shell(member(family, 0), len(0.002), Vec::new());
+                    let (doc, _) = common::inserted(s.committed_doc(), shell, tol);
+                    s = common::inline_without_door(doc, tol);
+                }
+                let (doc, space) = common::inserted(s.committed_doc(), Node::Space, tol);
+                let away = DocEdit::SetParam {
+                    node: family,
+                    slot: pncad::document::SlotId::Operand(pncad::document::OperandSlot::Space),
+                    value: pncad::document::SlotValue::Read(space.into()),
+                    fresh: Vec::new(),
+                };
+                let doc = pncad::document::apply(&doc, &away, tol).expect("leaves");
+                let mut s = common::inline_without_door(doc.doc, tol);
+                s.pump();
+                go(&mut s, &format!("V7 {what} shelled {shelled}: into world"), SessionOp::ProductIntoWorld);
+            }
+        }
+    }
+
+    /// What reads a fillet of a member, by reader, on delete.
+    #[test]
+    fn v8_readers_of_a_deleted_feature() {
+        let stage = stage();
+        let family = stage.family;
+        let mut s = making(&stage.doc, family.into());
+        let op = fillet_of(&s, family, 1);
+        let f = go(&mut s, "V8 fillet", op).expect("made");
+        let plane = common::cut_across(&s, stage.beside, A[2] / 2.0);
+        for (what, op) in [
+            ("split", SessionOp::AddSplit { target: f.into(), plane: plane.clone() }),
+            ("subtract", combine(&s, BooleanSpec::Subtract { from: f.into(), tool: vec![stage.b.into()] })),
+            ("tool", combine(&s, BooleanSpec::Subtract { from: stage.beside.into(), tool: vec![f.into()] })),
+            ("union", combine(&s, BooleanSpec::Union(vec![f.into(), stage.b.into()]))),
+            ("pattern", row(f.into(), TargetAxis::Y, 2, 0.05)),
+        ] {
+            let mut s = common::inline_without_door(s.committed_doc().clone(), Tol::witness());
+            s.pump();
+            let made = go(&mut s, what, op);
+            let n = s.committed_doc().ids().len();
+            let out = s.perform(DEL(f));
+            eprintln!("   delete: {}", out.refusal.as_ref().map_or("lands".into(), |r| pncad_said(&s, r)));
+            s.pump();
+            eprintln!("   reader live {:?}; nodes {n} -> {}; {}", made.map(|m| s.committed_doc().node(m).is_some()), s.committed_doc().ids().len(), state(&s));
+        }
+    }
+
+    /// The tool at each op with a click, for the seat a click takes.
+    #[test]
+    fn v9_combine_through_a_variable_index() {
+        let stage = stage();
+        let family = stage.family;
+        let tol = Tol::witness();
+        let def = pncad::document::VarDecl::Free(pncad::document::FreeVar::Count { value: 0 });
+        let name = pncad::document::VarName::new("which").expect("a name");
+        let doc = pncad::document::apply(&stage.doc, &DocEdit::DeclareVar { name: name.clone(), def }, tol).expect("declares").doc;
+        let mut s = making(&doc, family.into());
+        let var = s.committed_doc().var_named("which").expect("named");
+        let read = BodyRead::indexed(family, vec![Formula::var(var, pncad::document::Dimension::Count)]);
+        let spec = BooleanSpec::Union(vec![read, stage.b.into()]);
+        let op = SessionOp::AddBoolean { spec, relates: Vec::new() };
+        go(&mut s, "V9 union of xs[which]", op);
+        eprintln!("  entries {:?}", viewer::lists::of_the_product(s.committed_doc()).iter().map(|e| format!("{:?}", e.written.kept)).collect::<Vec<_>>());
+        let _ = BooleanOp::Union;
+    }
+
+    /// Every member featured, then every feature deleted.
+    #[test]
+    fn w1_all_three_and_back() {
+        let stage = stage();
+        let family = stage.family;
+        for order in [[0usize, 1, 2], [2, 1, 0]] {
+            let mut s = making(&stage.doc, family.into());
+            let mut made = Vec::new();
+            for i in 0..3 {
+                let op = chamfer_of(&s, family, i);
+                made.push(go(&mut s, &format!("W1 chamfer {i}"), op).expect("made"));
+            }
+            for i in order {
+                go(&mut s, &format!("delete of {i}"), DEL(made[i]));
+            }
+            let mut t = common::inline_without_door(recounted(s.committed_doc(), family, 4), Tol::witness());
+            t.pump();
+            eprintln!("  W1 count 4 after: {}", state(&t));
+        }
+    }
+    /// The group door over a list in its own space that spells one family twice.
+    #[test]
+    fn w2_group_door() {
+        let tol = Tol::witness();
+        let key = |i| vec![Formula::count(i)];
+        for (what, entries) in [
+            ("less 0 then 0", (|f| vec![Spell::less(BodyRead::plain(f), vec![vec![Formula::count(0)]]), Spell::One(member(f, 0))]) as fn(RecipeNodeId) -> Vec<Entry>),
+            ("0 then less 0", |f| vec![Spell::One(member(f, 0)), Spell::less(BodyRead::plain(f), vec![vec![Formula::count(0)]])]),
+            ("less 0", |f| vec![Spell::less(BodyRead::plain(f), vec![vec![Formula::count(0)]])]),
+            ("written out", |f| (0..3).map(|i| Spell::One(member(f, i))).collect()),
+        ] {
+            for body in [0, 1] {
+                for copied in [false, true] {
+                    let mut session = common::inline_without_door(Doc::empty_derived("group", tol), tol);
+                    let a = common::xy_box_in(&mut session, A);
+                    let across = session_insert(&mut session, row(a.into(), TargetAxis::X, 3, STEP));
+                    let (mut doc, list) = listing(session.committed_doc(), Bodies::Spelled(entries(across)));
+                    if copied {
+                        doc = common::inserted(&doc, common::world_place(list.into()), tol).0;
+                    }
+                    let mut s = common::inline_without_door(doc, tol);
+                    s.pump();
+                    go(&mut s, &format!("W2 {what} copied {copied}: add member {body}"), SessionOp::AddToProduct { node: across, body: Some(body) });
+                    eprintln!("     entries {:?}", viewer::lists::entries(s.committed_doc(), list).iter().map(|e| format!("{:?}", e.reads)).collect::<Vec<_>>());
+                }
+            }
+        }
+        let _ = key;
+    }
+    /// The whole family, as V7, for comparison.
+    #[test]
+    fn w3_whole_family_brought_in() {
+        let tol = Tol::witness();
+        let stage = stage();
+        let family = stage.family;
+        let mut s = making(&stage.doc, family.into());
+        let shell = Node::shell(member(family, 0), len(0.002), Vec::new());
+        let (doc, _) = common::inserted(s.committed_doc(), shell, tol);
+        let (doc, space) = common::inserted(&doc, Node::Space, tol);
+        let away = DocEdit::SetParam {
+            node: family,
+            slot: pncad::document::SlotId::Operand(pncad::document::OperandSlot::Space),
+            value: pncad::document::SlotValue::Read(space.into()),
+            fresh: Vec::new(),
+        };
+        s = common::inline_without_door(pncad::document::apply(&doc, &away, tol).expect("leaves").doc, tol);
+        s.pump();
+        go(&mut s, "W3 whole", SessionOp::ProductIntoWorld);
+    }
+
+    /// A split of one member, read through a source, the slot reading the family.
+    #[test]
+    fn x1_split_of_a_member() {
+        let stage = stage();
+        let family = stage.family;
+        let mut s = making(&stage.doc, family.into());
+        let plane = common::cut_across(&s, stage.beside, A[2] / 2.0);
+        let target = Operand::source(member(family, 1));
+        go(&mut s, "X1 split", SessionOp::AddSplit { target, plane });
+    }
+
+    /// Every member combined in turn with a body, the combines deleted.
+    #[test]
+    fn y1_combines_used_up_and_deleted() {
+        let tol = Tol::witness();
+        let stage = stage();
+        let family = stage.family;
+        for order in [[0usize, 1, 2], [2, 0, 1]] {
+            let mut doc = stage.doc.clone();
+            let mut tools = Vec::new();
+            for i in 0..3 {
+                let mut t = common::inline_without_door(doc.clone(), tol);
+                let b = common::xy_box_in(&mut t, B);
+                let (d, c) = common::world_copy(t.committed_doc(), b, tol);
+                doc = drawn::pinned(d, c, &drawn::translated([AT[0] + STEP * f64::from(i), 0.0, 0.0]));
+                tools.push(c);
+            }
+            let mut s = making(&doc, family.into());
+            let mut made = Vec::new();
+            for i in 0..3 {
+                let op = combine(&s, BooleanSpec::Union(vec![member(family, i as i64), tools[i].into()]));
+                made.push(go(&mut s, &format!("Y1 union {i}"), op).expect("made"));
+            }
+            for i in order { go(&mut s, &format!("delete {i}"), DEL(made[i])); }
+            let mut t = common::inline_without_door(recounted(s.committed_doc(), family, 4), tol);
+            t.pump();
+            eprintln!("  count 4: {}", state(&t));
+            for body in [None, Some(1)] {
+                let mut u = common::inline_without_door(s.committed_doc().clone(), tol);
+                u.pump();
+                let out = u.perform(SessionOp::AddToProduct { node: family, body });
+                eprintln!("  add {body:?}: {}", out.refusal.as_ref().map_or("lands".into(), |r| pncad_said(&u, r)));
+                u.pump();
+                eprintln!("   {}", state(&u));
+            }
+            go(&mut s, "take out", SessionOp::TakeFromProduct { node: family, body: None });
+            go(&mut s, "add", SessionOp::AddToProduct { node: family, body: None });
+        }
+    }
+    /// A family of one, combined, filleted, recounted.
+    #[test]
+    fn y2_a_family_of_one() {
+        let stage = stage();
+        let doc = recounted(&stage.doc, stage.family, 1);
+        for deleted in [false, true] {
+            let mut s = making(&doc, stage.family.into());
+            let op = chamfer_of(&s, stage.family, 0);
+            let made = go(&mut s, "Y2 chamfer", op).expect("made");
+            if deleted { go(&mut s, "delete", DEL(made)); }
+            let mut t = common::inline_without_door(recounted(s.committed_doc(), stage.family, 2), Tol::witness());
+            t.pump();
+            eprintln!("  count 2: {}", state(&t));
+        }
+        let mut s = making(&doc, stage.family.into());
+        let op = combine(&s, BooleanSpec::Union(vec![stage.family.into(), stage.b.into()]));
+        go(&mut s, "Y2 union of the family whole", op);
+    }
+    /// The same list in its own space, two families' members interleaved.
+    #[test]
+    fn y3_two_halves_grouped() {
+        let tol = Tol::witness();
+        let c = |i| vec![Formula::count(i)];
+        let mut session = common::inline_without_door(Doc::empty_derived("group", tol), tol);
+        let a = common::xy_box_in(&mut session, A);
+        let f = session_insert(&mut session, row(a.into(), TargetAxis::X, 3, STEP));
+        for (what, entries) in [
+            ("less0, less 1 2", vec![Spell::less(BodyRead::plain(f), vec![c(0)]), Spell::less(BodyRead::plain(f), vec![c(1), c(2)])]),
+            ("less0, less1, 2", vec![Spell::less(BodyRead::plain(f), vec![c(0)]), Spell::less(BodyRead::plain(f), vec![c(1)]), Spell::One(member(f, 2))]),
+            ("2, less 0", vec![Spell::One(member(f, 2)), Spell::less(BodyRead::plain(f), vec![c(0)])]),
+            ("less all, 1", vec![Spell::less(BodyRead::plain(f), vec![c(0), c(1), c(2)]), Spell::One(member(f, 1))]),
+        ] {
+            for body in [None, Some(0), Some(1), Some(2)] {
+                let (doc, list) = listing(session.committed_doc(), Bodies::Spelled(entries.clone()));
+                let doc = common::inserted(&doc, common::world_place(list.into()), tol).0;
+                let mut s = common::inline_without_door(doc, tol);
+                s.pump();
+                go(&mut s, &format!("Y3 {what}: add {body:?}"), SessionOp::AddToProduct { node: f, body });
+                eprintln!("     entries {:?}", viewer::lists::entries(s.committed_doc(), list).iter().map(|e| format!("{:?}", e.reads)).collect::<Vec<_>>());
+            }
+        }
+    }
+
+    /// `…xs less …` and the members written out answer a random press alike.
+    fn alike(seed0: u64, runs: u64) {
+        let tol = Tol::witness();
+        let st = stage();
+        let f = st.family;
+        let mut tally: BTreeMap<String, usize> = BTreeMap::new();
+        let mut bad = 0;
+        for seed in seed0..seed0 + runs {
+            let mut x = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
+            let mut r = |n: u64| { x ^= x << 13; x ^= x >> 7; x ^= x << 17; (x >> 20) % n };
+            let set = |bits: u64| -> Vec<i64> { (0..3).filter(|i| bits >> i & 1 == 1).collect() };
+            // (members shown, with b, with beside) of two lists.
+            let shape: Vec<(Vec<i64>, bool, bool)> = (0..2).map(|_| (set(1 + r(7)), r(3) == 0, r(3) == 0)).collect();
+            let kind = r(4);
+            let read = |k: u64| match k { 0..=2 => member(f, k as i64), 3 => BodyRead::from(st.b), 4 => BodyRead::from(st.beside), _ => BodyRead::from(f) };
+            let a = r(6);
+            let mut b = r(5);
+            if b == a || (a == 5 && b < 3) { b = 3; }
+            if a == b { continue; }
+            let op = r(3);
+            let spec = || match op {
+                0 => BooleanSpec::Union(vec![read(a), read(b)]),
+                1 => BooleanSpec::Intersect(vec![read(a), read(b)]),
+                _ => BooleanSpec::Subtract { from: read(a), tool: vec![read(b)] },
+            };
+            let mut said = Vec::new();
+            for spliced in [true, false] {
+                let list = |doc: &Doc<ProfileProgram>, (at, with_b, with_d): &(Vec<i64>, bool, bool)| {
+                    let mut e: Vec<Entry> = if spliced {
+                        let out = (0..3).filter(|i| !at.contains(i)).map(|i| vec![Formula::count(i)]).collect();
+                        vec![Spell::less(BodyRead::plain(f), out)]
+                    } else { at.iter().map(|&i| Spell::One(member(f, i))).collect() };
+                    if *with_b { e.push(one(st.b)); }
+                    if *with_d { e.push(one(st.beside)); }
+                    listing(doc, Bodies::Spelled(e))
+                };
+                let (doc, m) = list(&st.doc, &shape[0]);
+                let (doc, l) = list(&doc, &shape[1]);
+                let (doc, top) = match kind {
+                    0 => common::inserted(&doc, Node::Subtract { from: BodyRead::plain(Operand::Node(m)), tool: Bodies::Spelled(vec![one(l)]) }, tol),
+                    1 => common::inserted(&doc, Node::Intersect { members: Bodies::Spelled(vec![one(l), one(m)]) }, tol),
+                    2 => common::inserted(&doc, Node::Subtract { from: BodyRead::from(st.beside), tool: Bodies::Spelled(vec![one(l)]) }, tol),
+                    _ => (doc, m),
+                };
+                let edit = DocEdit::SetProduct { product: Some(top.into()) };
+                let doc = pncad::document::apply(&doc, &edit, tol).expect("slot").doc;
+                let mut s = common::inline_without_door(doc, tol);
+                s.pump();
+                let offer = s.combine_offer(&spec());
+                let word = match offer.op {
+                    Err(why) => { let t = format!("{why:?}"); 
+                        let k = ["ShapesItself", "Shapes", "ReadByTheProduct", "ReadBy", "Emptied", "CutAway", "Cuts", "Built"].into_iter().find(|k| t.contains(&format!("why: {k}")));
+                        k.map_or_else(|| t.split([' ', '(', '{']).next().unwrap_or("").to_owned(), ToOwned::to_owned) }
+                    Ok(op) => {
+                        let out = s.perform(op);
+                        s.pump();
+                        if let Some(e) = out.refusal { format!("PRESS REFUSED {}", format!("{e:?}").chars().take(60).collect::<String>()) }
+                        else {
+                            let v = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| vol(&s))).unwrap_or_else(|_| "unmeasured".into());
+                            let v = if v.starts_with("NO PRODUCT") { "NO PRODUCT".to_owned() } else { v };
+                            let out: Vec<_> = outside(&s).iter().filter(|n| **n == f || **n == st.b || **n == st.beside).map(|n| if *n == f { "f" } else if *n == st.b { "b" } else { "d" }).collect();
+                            format!("lands {v} outside {out:?}")
+                        }
+                    }
+                };
+                said.push(word);
+            }
+            let key = said[0].split(' ').next().unwrap_or("").to_owned();
+            *tally.entry(key).or_default() += 1;
+            if said[0] != said[1] { bad += 1; eprintln!("DIFF seed {seed} kind {kind} m {:?} l {:?} op {op} reads {a},{b}: {said:?}", shape[0], shape[1]); }
+        }
+        eprintln!("ALIKE from {seed0}: {bad} differ; {tally:?}");
+    }
+    #[test] fn z1() { alike(5000, 60); }
+    #[test] fn z2() { alike(6000, 60); }
+    #[test] fn z3() { alike(7000, 60); }
+    #[test] fn z4() { alike(8000, 60); }
+
+    /// The family read whole by a union, shown by a list that meets one member.
+    #[test]
+    fn z5_whole_family_against_a_member() {
+        let tol = Tol::witness();
+        let st = stage();
+        let f = st.family;
+        for (what, entries) in [("spliced", vec![all(f)]), ("written out", (0..3).map(|i| Spell::One(member(f, i))).collect())] {
+            let (doc, l) = listing(&st.doc, Bodies::Spelled(entries));
+            let node = Node::Intersect { members: Bodies::Spelled(vec![one(l), Spell::One(member(f, 1))]) };
+            let (doc, x) = common::inserted(&doc, node, tol);
+            let mut s = making(&doc, x.into());
+            eprintln!("Z5 {what}: {}", state(&s));
+            let offer = s.combine_offer(&BooleanSpec::Union(vec![f.into(), st.b.into()]));
+            match offer.op {
+                Err(why) => eprintln!("  held {}", format!("{why:?}").chars().take(200).collect::<String>()),
+                Ok(op) => { go(&mut s, "press", op); }
+            }
+        }
+    }
+    fn act(s: &mut DocSession, node: RecipeNodeId, body: Option<u32>) -> String {
+        let var = viewer::world::body_read(s.committed_doc(), node, body).and_then(|r| viewer::world::read_var(s.committed_doc(), &r));
+        let Some(var) = var else { return "no body".into() };
+        let doc = s.committed_doc();
+        let held = viewer::world::product_holds(doc, var, body) || viewer::group::holds_in_product(doc, var, body);
+        let out = held.then(|| viewer::group::take_out_label(doc, var, body));
+        let act = s.tried_out(|s| s.product_act(node, body)).answer;
+        format!("held {held} take {out:?} add {:?}", act.map(|a| (a.label, a.joins, a.held)))
+    }
+    fn take(node: RecipeNodeId, body: Option<u32>) -> SessionOp { SessionOp::TakeFromProduct { node, body } }
+    fn add(node: RecipeNodeId, body: Option<u32>) -> SessionOp { SessionOp::AddToProduct { node, body } }
+    fn shown_now(s: &DocSession) -> BTreeMap<(RecipeNodeId, u32), usize> { times_shown(s.committed_doc()) }
+
+    #[test]
+    fn a1_add_one_of_none() {
+        let st = stage();
+        let f = st.family;
+        for with in [false, true] {
+            let mut s = if with { making(&st.doc, st.beside.into()) } else { let mut s = common::inline_without_door(st.doc.clone(), Tol::witness()); s.pump(); s };
+            eprintln!("A1 never in, beside {with}: member 1 {}", act(&mut s, f, Some(1)));
+            eprintln!("      graph {}", act(&mut s, f, None));
+            go(&mut s, "add member 1", add(f, Some(1)));
+        }
+        let mut s = making(&st.doc, f.into());
+        for i in 0..3 { eprintln!("  before take {i}: {}", act(&mut s, f, Some(i))); go(&mut s, &format!("take {i}"), take(f, Some(i))); }
+        eprintln!("  all out: member 1 {}", act(&mut s, f, Some(1)));
+        go(&mut s, "add member 1", add(f, Some(1)));
+        // One left out.
+        let mut s = making(&st.doc, f.into());
+        eprintln!("A1 graph on a whole family: {}", act(&mut s, f, None));
+        go(&mut s, "take 1", take(f, Some(1)));
+        eprintln!("  graph now {}\n  member 0 {}\n  member 1 {}", act(&mut s, f, None), act(&mut s, f, Some(0)), act(&mut s, f, Some(1)));
+        // The list's order when the one goes and comes, written out.
+        let (doc, list) = listing(&st.doc, Bodies::Spelled(vec![one(st.beside), Spell::One(member(f, 0)), Spell::One(member(f, 1))]));
+        let mut s = making(&doc, list.into());
+        go(&mut s, "written out: take 0", take(f, Some(0)));
+        go(&mut s, "add 0", add(f, Some(0)));
+        go(&mut s, "add 2", add(f, Some(2)));
+        go(&mut s, "add family", add(f, None));
+    }
+
+    #[test]
+    fn a2_counts_after_a_hand() {
+        let st = stage();
+        let f = st.family;
+        for (what, outs) in [("2 out", vec![2]), ("all out beside d", vec![0, 1, 2])] {
+            let (doc, list) = listing(&st.doc, Bodies::Spelled(vec![one(st.beside), all(f)]));
+            let mut s = making(&doc, list.into());
+            for i in outs { go(&mut s, &format!("A2 {what}: take {i}"), take(f, Some(i))); }
+            let mut s = reopened(&s);
+            for n in [4, 2] {
+                let mut t = common::inline_without_door(recounted(s.committed_doc(), f, n), Tol::witness());
+                t.pump();
+                eprintln!("  count {n}: {}", state(&t));
+                eprintln!("    graph {}", act(&mut t, f, None));
+                eprintln!("    member 0 {}", act(&mut t, f, Some(0)));
+                go(&mut t, "   add family", add(f, None));
+                let up = recounted(t.committed_doc(), f, 3);
+                let mut u = common::inline_without_door(up, Tol::witness());
+                u.pump();
+                eprintln!("    back to 3: {}", state(&u));
+            }
+            go(&mut s, "undo nothing", SessionOp::Undo);
+        }
+    }
+
+    #[test]
+    fn a4_a_member_a_feature_reads() {
+        let st = stage();
+        let f = st.family;
+        for what in ["union", "chamfer", "tool", "from"] {
+            let mut s = making(&st.doc, f.into());
+            let op = match what {
+                "union" => combine(&s, BooleanSpec::Union(vec![member(f, 1), st.beside.into()])),
+                "tool" => combine(&s, BooleanSpec::Subtract { from: st.b.into(), tool: vec![member(f, 1)] }),
+                "from" => combine(&s, BooleanSpec::Subtract { from: member(f, 1), tool: vec![st.beside.into()] }),
+                _ => chamfer_of(&s, f, 1),
+            };
+            go(&mut s, &format!("A4 {what}"), op);
+            let doc = s.committed_doc();
+            let pic = viewer::world::Picture::of(doc, &s.run_standing());
+            eprintln!("  member 1 drawn {}", pic.drawn.iter().any(|d| d.draws(f, 1)));
+            eprintln!("  member 1 {}", act(&mut s, f, Some(1)));
+            eprintln!("  graph {}", act(&mut s, f, None));
+            go(&mut s, "add member 1", add(f, Some(1)));
+            eprintln!("  member 1 {}", act(&mut s, f, Some(1)));
+            go(&mut s, "take member 1", take(f, Some(1)));
+            go(&mut s, "take member 0", take(f, Some(0)));
+            eprintln!("  graph {}", act(&mut s, f, None));
+            go(&mut s, "add family", add(f, None));
+        }
+    }
+
+    #[test]
+    fn a5_two_lists() {
+        let st = stage();
+        let f = st.family;
+        let (doc, l1) = listing(&st.doc, Bodies::Spelled(vec![all(f)]));
+        for (what, entries) in [
+            ("nested", vec![one(l1), one(st.beside)]),
+            ("nested and beside", vec![one(l1), Spell::less(BodyRead::plain(f), (0..3).map(|i| vec![Formula::count(i)]).collect()), one(st.beside)]),
+            ("two entries", vec![Spell::less(BodyRead::plain(f), vec![vec![Formula::count(0)]]), Spell::less(BodyRead::plain(f), vec![vec![Formula::count(1)], vec![Formula::count(2)]]), one(st.beside)]),
+            ("shown twice", vec![all(f), Spell::One(member(f, 1)), one(st.beside)]),
+        ] {
+            let (doc, top) = listing(&doc, Bodies::Spelled(entries));
+            let mut s = making(&doc, top.into());
+            eprintln!("A5 {what}: {}", state(&s));
+            for i in 0..3 {
+                eprintln!("  member {i} {}", act(&mut s, f, Some(i)));
+                for (w, op) in [("take", take(f, Some(i))), ("add", add(f, Some(i)))] {
+                    let was = shown_now(&s);
+                    let n = go(&mut s, &format!("{w} {i}"), op).is_some();
+                    let _ = n;
+                    let now = shown_now(&s);
+                    if now != was { eprintln!("     times shown of the family {:?}", now.iter().filter(|((n, _), _)| *n == f).map(|((_, b), t)| (*b, *t)).collect::<Vec<_>>()); s.perform(SessionOp::Undo); s.pump(); }
+                }
+            }
+        }
+    }
+
+    /// A group in its own space, with a name held on one member's face.
+    #[test]
+    fn a6_a_group_with_a_name_on_another_member() {
+        let tol = Tol::witness();
+        let mut session = common::inline_without_door(Doc::empty_derived("group", tol), tol);
+        let a = common::xy_box_in(&mut session, A);
+        let across = session_insert(&mut session, row(a.into(), TargetAxis::X, 3, STEP));
+        let hollow = session_insert(&mut session, SessionOp::AddShell { target: a, thickness: len(0.002), open: Vec::new() });
+        let (doc, list) = listing(session.committed_doc(), Bodies::Spelled(vec![all(across), one(hollow)]));
+        let (doc, copy) = common::inserted(&doc, common::world_place(list.into()), tol);
+        let mut s = making(&doc, copy.into());
+        let ev = s.evaluation().expect("landed");
+        let mut faces: BTreeMap<u32, pncad::prelude::StableName> = BTreeMap::new();
+        for name in pncad::select::all_faces(ev, copy) {
+            if let (n, Some(b)) = viewer::group::body_picked(&doc, copy, Some(0), Some(&name)) && n == across { faces.entry(b).or_insert(name); }
+        }
+        eprintln!("A6 members with faces {:?}", faces.keys().collect::<Vec<_>>());
+        // A shell of the copy open at a face of member 2 holds a name there.
+        let open = faces.get(&2).cloned().expect("a face of member 2");
+        let doc2 = common::inserted(&doc, Node::shell(BodyRead::plain(Operand::Node(copy)), len(0.001), vec![open]), tol).0;
+        let edit = DocEdit::SetProduct { product: Some(copy.into()) };
+        let doc2 = pncad::document::apply(&doc2, &edit, tol).expect("slot").doc;
+        let mut t = common::inline_without_door(doc2, tol);
+        t.pump();
+        for (w, s) in [("no name held", &mut s), ("a name on member 2", &mut t)] {
+            for i in [1, 2] {
+                eprintln!("  {w}: member {i} {}", act(s, across, Some(i)));
+                let out = s.perform(take(across, Some(i)));
+                eprintln!("   take {i}: {}", out.refusal.as_ref().map_or("lands".into(), |r| pncad_said(s, r)));
+                if out.refusal.is_none() { s.perform(SessionOp::Undo); }
+                s.pump();
+            }
+            eprintln!("  {w}: graph {}", act(s, across, None));
+        }
+    }
+
+    /// A grid (a pattern of a pattern), its members by hand and by combine.
+    #[test]
+    fn a7_grid() {
+        let st = stage();
+        let mut s = common::inline_without_door(st.doc.clone(), Tol::witness());
+        s.pump();
+        let grid = go(&mut s, "A7 grid", row(st.family.into(), TargetAxis::Y, 2, 0.05));
+        let Some(grid) = grid else { return };
+        go(&mut s, "add the grid", add(grid, None));
+        eprintln!("  members {:?}", viewer::world::members_of(s.committed_doc(), grid));
+        for i in [0, 3, 5] {
+            eprintln!("  member {i} {}", act(&mut s, grid, Some(i)));
+            go(&mut s, &format!("take {i}"), take(grid, Some(i)));
+        }
+        eprintln!("  graph {}", act(&mut s, grid, None));
+        let mut s = reopened(&s);
+        go(&mut s, "add 3", add(grid, Some(3)));
+        go(&mut s, "add the rest", add(grid, None));
+        let key = viewer::world::members_of(s.committed_doc(), grid).expect("a family")[0].clone();
+        let mut made = Vec::new();
+        for at in viewer::world::members_of(s.committed_doc(), grid).expect("a family") {
+            let op = combine(&s, BooleanSpec::Union(vec![viewer::combine::member_read(grid, &at), st.beside.into()]));
+            if made.len() < 2 { made.push(go(&mut s, &format!("combine {at:?}"), op).expect("made")); s.perform(SessionOp::Undo); s.pump(); }
+        }
+        let op = combine(&s, BooleanSpec::Union(vec![viewer::combine::member_read(grid, &key), st.b.into()]));
+        let u = go(&mut s, "combine the first", op).expect("made");
+        go(&mut s, "delete it", DEL(u));
+        eprintln!("  member 0 {}", act(&mut s, grid, Some(0)));
+        go(&mut s, "add it back", add(grid, Some(0)));
+    }
+
+    /// The family in its own space, brought to the world by the door.
+    #[test]
+    fn a8_through_a_copy() {
+        let tol = Tol::witness();
+        let mut s = common::inline_without_door(Doc::empty_derived("own", tol), tol);
+        let a = common::xy_box_in(&mut s, A);
+        let across = session_insert(&mut s, row(a.into(), TargetAxis::X, 3, STEP));
+        s.pump();
+        eprintln!("A8 member 1 {}", act(&mut s, across, Some(1)));
+        go(&mut s, "add member 1", add(across, Some(1)));
+        for n in s.committed_doc().ids() { let v = viewer::world::members_of(s.committed_doc(), n).map(|m| m.len()); if v.is_some() { eprintln!("   family {n}: {v:?} space world {}", s.committed_doc().node_space(n) == Some(VarId::WORLD)); } }
+        for node in s.committed_doc().ids() {
+            if viewer::world::members_of(s.committed_doc(), node).is_none() { continue; }
+            for body in [None, Some(1)] { eprintln!("  {node} {body:?}: {}", act(&mut s, node, body)); }
+            let was = s.committed_doc().clone();
+            go(&mut s, "take 1", take(node, Some(1)));
+            if !s.committed_doc().bit_eq(&was) { go(&mut s, "add 1", add(node, Some(1))); }
+        }
+    }
+
+    /// Shells of members, deleted in both orders after members by hand.
+    #[test]
+    fn a9_shells() {
+        let st = stage();
+        let f = st.family;
+        for order in [[0usize, 1], [1, 0]] {
+            let mut s = making(&st.doc, f.into());
+            let mut made = Vec::new();
+            for i in 0..2 {
+                let (doc, _) = (s.committed_doc().clone(), 0);
+                let ev = s.evaluation().expect("landed");
+                let read = doc.output(f, 0).expect("family");
+                let cap = pncad::select::all_faces(ev, f).into_iter().find(|n| pncad::select::member_entity(ev, read, n).is_some_and(|(at, _)| at == [i]) && format!("{n:?}").contains("Cap(End)")).expect("cap");
+                made.push(go(&mut s, &format!("A9 shell {i}"), SessionOp::AddShell { target: f, thickness: len(0.002), open: vec![cap] }).expect("made"));
+            }
+            go(&mut s, "take 2", take(f, Some(2)));
+            for i in order { go(&mut s, &format!("delete {i}"), DEL(made[i])); }
+            eprintln!("  graph {}", act(&mut s, f, None));
+            go(&mut s, "add family", add(f, None));
+        }
+    }
+
+    /// Random presses: each take or add of one member moves that one and
+    /// no other, its label names it, and undo and a file keep the document.
+    fn walk(seed0: u64, runs: u64) {
+        let tol = Tol::witness();
+        let st = stage();
+        let f = st.family;
+        let (mut steps, mut bad): (usize, BTreeMap<String, usize>) = (0, BTreeMap::new());
+        for seed in seed0..seed0 + runs {
+            let mut x = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
+            let mut r = |n: u64| { x ^= x << 13; x ^= x >> 7; x ^= x << 17; (x >> 20) % n };
+            let mut doc = st.doc.clone();
+            let start = r(4);
+            let slot: Operand = match start {
+                0 => f.into(),
+                1 => { let (d, l) = listing(&doc, Bodies::Spelled(vec![one(st.beside), all(f)])); doc = d; l.into() }
+                2 => { let (d, l) = listing(&doc, Bodies::Spelled(vec![Spell::One(member(f, 2)), one(st.beside)])); doc = d; l.into() }
+                _ => st.beside.into(),
+            };
+            let doc = pncad::document::apply(&doc, &DocEdit::SetProduct { product: Some(slot) }, tol).expect("slot").doc;
+            let mut s = common::inline_without_door(doc, tol);
+            s.pump();
+            let mut trail = format!("start {start}");
+            let mut feats: Vec<RecipeNodeId> = Vec::new();
+            for _ in 0..6 {
+                steps += 1;
+                let i = u32::try_from(r(3)).expect("small");
+                let kind = r(7);
+                let was = shown_now(&s);
+                let before = s.committed_doc().clone();
+                let var = before.output(f, 0).expect("family");
+                let (op, label, what) = match kind {
+                    0 | 1 | 2 => (take(f, Some(i)), viewer::group::take_out_label(&before, var, Some(i)), format!("take {i}")),
+                    3 | 4 => { let l = s.tried_out(|s| s.product_act(f, Some(i))).answer.map(|a| a.named).unwrap_or_default(); (add(f, Some(i)), l, format!("add {i}")) }
+                    5 => { let spec = BooleanSpec::Union(vec![member(f, i64::from(i)), if r(2) == 0 { st.b.into() } else { st.beside.into() }]);
+                        match s.combine_offer(&spec).op { Ok(op) => (op, String::new(), format!("unite {i}")), Err(_) => continue } }
+                    _ => { let Some(n) = feats.pop() else { continue }; (DEL(n), String::new(), "delete".to_owned()) }
+                };
+                let out = s.perform(op);
+                s.pump();
+                trail += &format!(", {what}{}", if out.refusal.is_some() { " (refused)" } else { "" });
+                if out.refusal.is_some() {
+                    let has = was.get(&(f, i)).is_some_and(|n| *n > 0);
+                    if (kind <= 2 && has) || (matches!(kind, 3 | 4) && !has) { *bad.entry("refused wrongly".into()).or_default() += 1; eprintln!("W seed {seed}: {trail}: {:?}", out.refusal.map(|r| format!("{r:?}").chars().take(120).collect::<String>())); }
+                    continue;
+                }
+                if let (5, Some(m)) = (kind, out.made) { feats.push(m); }
+                let now = shown_now(&s);
+                let mut moved: Vec<u32> = (0..3).filter(|b| was.get(&(f, *b)).copied().unwrap_or(0) != now.get(&(f, *b)).copied().unwrap_or(0)).collect();
+                moved.sort_unstable();
+                let mut say = |k: &str, more: String| { let n = bad.entry(k.to_owned()).or_default(); *n += 1; if *n <= 4 { eprintln!("W {k} seed {seed}: {trail}: {more}"); } };
+                if kind <= 4 {
+                    if moved != [i] { say("moved others", format!("moved {moved:?}, label {label:?}")); }
+                    if !label.contains(&format!("[{i}]")) { say("label unnamed", format!("label {label:?}, moved {moved:?}")); }
+                }
+                if now.values().any(|n| *n > 1) && was.values().all(|n| *n < 2) { say("twice", format!("{now:?}").chars().take(80).collect()); }
+                let text = pncad::document::save(s.committed_doc(), tol).expect("saves");
+                if !pncad::document::load(&text, tol).expect("opens").bit_eq(s.committed_doc()) { say("file", String::new()); }
+                let after = s.committed_doc().clone();
+                s.perform(SessionOp::Undo);
+                if !s.committed_doc().bit_eq(&before) { say("undo", String::new()); }
+                s.perform(SessionOp::Redo);
+                if !s.committed_doc().bit_eq(&after) { say("redo", String::new()); }
+                s.pump();
+                if !now.is_empty() {
+                    let ok = s.landed_pair().is_some_and(|(d, e)| pncad::document::product(d, e, tol).is_ok());
+                    if !ok { say("no product", String::new()); }
+                }
+            }
+        }
+        eprintln!("WALK from {seed0}: {steps} steps, bad {bad:?}");
+    }
+    #[test] fn b1() { walk(0, 40); }
+    #[test] fn b2() { walk(1000, 40); }
+    #[test] fn b3() { walk(2000, 40); }
+    #[test] fn b4() { walk(3000, 40); }
+
+    /// Random takes and adds of members of a family that a group lists,
+    /// whole or split: what the list shows moves by the one asked for.
+    fn group_walk(seed0: u64, runs: u64, split: bool) {
+        let tol = Tol::witness();
+        let mut session = common::inline_without_door(Doc::empty_derived("group", tol), tol);
+        let a = common::xy_box_in(&mut session, A);
+        let across = session_insert(&mut session, row(a.into(), TargetAxis::X, 3, STEP));
+        session.pump();
+        let hollow = session_insert(&mut session, SessionOp::AddShell { target: a, thickness: len(0.002), open: Vec::new() });
+        session.pump();
+        let mut bad: BTreeMap<String, usize> = BTreeMap::new();
+        let mut steps = 0;
+        let mut fam = across;
+        if split {
+            let plane = common::cut_across(&session, a, A[2] / 2.0);
+            fam = session_insert(&mut session, SessionOp::EachMember(EachMember::Split { target: across.into(), plane }));
+            session.pump();
+        }
+        let ports: u8 = if split { 2 } else { 1 };
+        let mut e: Vec<Entry> = (0..ports).map(|p| Spell::all(BodyRead::plain(Operand::output(fam, p)))).collect();
+        if !split { e.push(one(hollow)); }
+        let (doc, list) = listing(session.committed_doc(), Bodies::Spelled(e));
+        let (doc, copy) = common::inserted(&doc, common::world_place(list.into()), tol);
+        let s0 = making(&doc, copy.into());
+        let picked: BTreeSet<_> = { let ev = s0.evaluation().expect("landed");
+            pncad::select::all_faces(ev, copy).into_iter().map(|n| viewer::group::body_picked(&doc, copy, Some(0), Some(&n))).filter(|(n, _)| *n == fam).map(|(_, b)| b).collect() };
+        eprintln!("GW split {split}: bodies picked {picked:?}");
+        let shown = |s: &DocSession| -> BTreeSet<u32> {
+            let d = s.committed_doc();
+            if d.product().is_none() { return BTreeSet::new(); }
+            viewer::lists::entries(d, list).iter().filter_map(|e| viewer::lists::shows(d, list, &e.reads)).filter(|r| r.node == fam).flat_map(|r| (0..6).filter(|b| r.covers.covers(*b)).collect::<Vec<_>>()).filter(|b| *b < 3 * u32::from(ports)).collect()
+        };
+        for seed in seed0..seed0 + runs {
+            let mut x = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
+            let mut r = |n: u64| { x ^= x << 13; x ^= x >> 7; x ^= x << 17; (x >> 20) % n };
+            let mut s = common::inline_without_door(s0.committed_doc().clone(), tol);
+            s.pump();
+            let mut trail = String::new();
+            for _ in 0..6 {
+                steps += 1;
+                let i = u32::try_from(r(3 * u64::from(ports))).expect("small");
+                let was = shown(&s);
+                let before = s.committed_doc().clone();
+                let taking = r(3) > 0;
+                let label = if taking { let v = viewer::world::read_var(&before, &viewer::world::body_read(&before, fam, Some(i)).expect("a read")).expect("var"); viewer::group::take_out_label(&before, v, Some(i)) }
+                    else { s.tried_out(|s| s.product_act(fam, Some(i))).answer.map(|a| a.label).unwrap_or_default() };
+                let out = s.perform(if taking { take(fam, Some(i)) } else { add(fam, Some(i)) });
+                s.pump();
+                trail += &format!(", {} {i}{}", if taking { "take" } else { "add" }, if out.refusal.is_some() { " (refused)" } else { "" });
+                let now = shown(&s);
+                let want: BTreeSet<u32> = { let mut w = was.clone(); if taking { w.remove(&i); } else { w.insert(i); } w };
+                let mut say = |k: &str, more: String| { let n = bad.entry(k.to_owned()).or_default(); *n += 1; if *n <= 3 { eprintln!("GW {k} seed {seed}{trail}: {more}"); } };
+                if out.refusal.is_some() { if want != was { say("refused", format!("{:?}", out.refusal).chars().take(140).collect()); } continue; }
+                if now != want { say("moved others", format!("{was:?} -> {now:?}, wanted {want:?}, label {label:?}")); }
+                s.perform(SessionOp::Undo);
+                if !s.committed_doc().bit_eq(&before) { say("undo", String::new()); }
+                s.perform(SessionOp::Redo);
+                s.pump();
+                if s.committed_doc().product().is_some() && !s.landed_pair().is_some_and(|(d, e)| pncad::document::product(d, e, tol).is_ok()) { say("no product", String::new()); }
+            }
+        }
+        eprintln!("GWALK split {split} from {seed0}: {steps} steps, bad {bad:?}");
+    }
+    #[test] fn g1() { group_walk(0, 14, false); }
+    #[test] fn g2() { group_walk(0, 14, true); }
+
+    /// A family in a group beside an unrelated body: used up by hand, or by
+    /// unions that are deleted, and asked for again.
+    #[test]
+    fn h1_used_up_in_a_group() {
+        let tol = Tol::witness();
+        let mut session = common::inline_without_door(Doc::empty_derived("group", tol), tol);
+        let a = common::xy_box_in(&mut session, A);
+        let d = common::xy_box_in(&mut session, D);
+        let across = session_insert(&mut session, row(a.into(), TargetAxis::X, 3, STEP));
+        session.pump();
+        let doc = session.committed_doc().clone();
+        let space = doc.node_space(across).expect("a space");
+        let mut doc = doc;
+        let mut stand = |at: [f64; 3]| {
+            let node = Node::place(BodyRead::plain(d), Operand::Var(space), pncad::document::stand().bundle());
+            let (next, copy) = common::inserted(&doc, node, tol);
+            doc = drawn::pinned(next, copy, &drawn::translated(at));
+            copy
+        };
+        let beside = stand([0.0, 0.2, 0.0]);
+        let tools: Vec<_> = (0..3).map(|i| stand([STEP * f64::from(i), 0.0, 0.0])).collect();
+        let (doc, list) = listing(&doc, Bodies::Spelled(vec![all(across), one(beside)]));
+        let (doc, copy) = common::inserted(&doc, common::world_place(list.into()), tol);
+        let entries = |s: &DocSession| viewer::lists::entries(s.committed_doc(), list).iter().filter_map(|e| viewer::lists::shows(s.committed_doc(), list, &e.reads)).map(|r| format!("{}{:?}", if r.node == across { "xs" } else if r.node == beside { "d" } else { "other" }, r.covers)).collect::<Vec<_>>().join(", ");
+        for by_hand in [true, false] {
+            let mut s = making(&doc, copy.into());
+            eprintln!("H1 by hand {by_hand}: vol {}", vol(&s));
+            if by_hand {
+                for i in 0..3 { let out = s.perform(take(across, Some(i))); s.pump(); eprintln!("  take {i} refused {}: vol {} [{}]", out.refusal.is_some(), vol(&s), entries(&s)); }
+            } else {
+                let mut made = Vec::new();
+                for i in 0..3 {
+                    let op = combine(&s, BooleanSpec::Union(vec![member(across, i as i64), tools[i].into()]));
+                    let out = s.perform(op); s.pump();
+                    made.push(out.made.expect("a union"));
+                }
+                eprintln!("  united: vol {} [{}]", vol(&s), entries(&s));
+                for m in made { let out = s.perform(DEL(m)); s.pump(); eprintln!("  delete refused {}: vol {} [{}]", out.refusal.is_some(), vol(&s), entries(&s)); }
+            }
+            for body in [Some(1), None] {
+                let mut t = common::inline_without_door(s.committed_doc().clone(), tol);
+                t.pump();
+                eprintln!("  {body:?} {}", act(&mut t, across, body));
+                let out = t.perform(add(across, body));
+                t.pump();
+                eprintln!("   add: {} | vol {} [{}]", out.refusal.as_ref().map_or("lands".into(), |r| pncad_said(&t, r)), vol(&t), entries(&t));
+            }
+        }
+    }
+}
