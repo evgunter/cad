@@ -2,10 +2,11 @@
 id: main-red-a-boxed-plates-volume-gives-no-bracket-at-the-read-door
 kind: issue
 title: main red: a boxed plate's volume gives no bracket at the read door, on four boxes of six
-status: dispatched
+status: closed
 opened: 2026-12-24
-priority: P1
+closed: 2026-12-24
 branch: boxfinish/a-boxed-plates-volume-gives-its-bracket
+priority: P1
 ---
 
 
@@ -39,3 +40,25 @@ expression moves, or where the first-order method declines or misses the value
 (`crates/geom-core/src/sym/read.rs`). Which of them it is was not read, nor
 which merge brought it: PR 10043's refusal hid the test's answer between
 `3b9a1d506a` and PR 10177.
+
+## Closed
+
+It was the first candidate: the value is not certified. `cylinder_shape`
+(`crates/geom-brep/src/props/curved.rs`, PR 9570) divides by the wall's
+anchor's distance from the axis, whose plain interval holds zero over a box
+this wide, so the sum's value is `(-∞, ∞)`, decorated `Trv`. No member
+divides by zero. `sym::read::bracket` gave up on an invalid value before it
+read the expression.
+
+An invalid value's bracket is now its expression's alone, read with every
+operation shown inside its domain at every member, as the sign read has done
+all along (E12: a value that moves is read through its expression, its
+validity and its range included). The row's expectation was right: over the
+first box the door reads `[0.952, 2.821]`, and the exact range is
+`[1.180, 2.623]`.
+
+On main `82e7d7199` three boxes were red and not four: `r [0.90, 0.98]`
+answers there, its value valid.
+
+What a refusal prints is still the value's own reading:
+`work/readreach/a-reported-measures-range-over-a-box-is-its-values-bracket.md`.

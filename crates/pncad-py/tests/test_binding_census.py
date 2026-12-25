@@ -1161,6 +1161,8 @@ BOUND_AS = {
     # `SectionIdFault` is what `EditError::SectionIdsRefused` carries,
     # and its arms cross at the carrier's second word.
     "SectionIdFault": "EditError.inner_variant",
+    # `StrutIdFault` is the same for `EditError::StrutIdsRefused`.
+    "StrutIdFault": "EditError.inner_variant",
     # `LoftFault` is what `EditError::LoftShape` carries, and its arms
     # cross at the carrier's second word.
     "LoftFault": "EditError.inner_variant",
@@ -1327,6 +1329,8 @@ BOUND_AS = {
     # THE "PLACE PART" GESTURE: the identity bundle — `Doc.place` with
     # no constraints.
     "stand": "Doc.place",
+    # A straight extrude's slide: `Node.extrude` with no `slide`.
+    "straight": "Node.extrude",
     # A profile drawn on a face, one recorded action answering the
     # profile: `OnFace`'s orientation, spin, slides and traced faces are
     # its keyword arguments, and the outcome is the document it leaves
@@ -1344,6 +1348,9 @@ BOUND_AS = {
     # A loft's later section: `Node.loft`'s `then` entries, a profile
     # and its `StationMove`s.
     "LoftSection": "Node.loft",
+    # A strut of a match: a `LoftMatch.struts` entry, its ends and the id
+    # it keeps.
+    "LoftStrut": "LoftMatch.struts",
     "PinRefusal": "EditError.variant",
     # What a frame fails to be a placement crosses as the refusal of
     # the door that met it, on `EditError.variant`.
@@ -1562,6 +1569,7 @@ BOUND_AS = {
     "NodeMap": "SplitOutcome.node_map",
     "StepMap": "SplitOutcome.step_map",
     "SectionMap": "SplitOutcome.section_map",
+    "StrutMap": "SplitOutcome.strut_map",
     # A profile's pieces cross as opaque text, one per canonical
     # segment, which is what the role-name doors take.
     "ProfilePieces": "Doc.pieces",
@@ -2569,6 +2577,8 @@ NOT_BOUND = {
     # sentence (which carries the regenerate recourse for a file from
     # before sections were minted); no Python door writes a save's ids.
     "SectionIdBreak": SHAPE,
+    # The same for the ids of its match's struts.
+    "StrutIdBreak": SHAPE,
     "OutputPort": SHAPE,
     "PortKind": SHAPE,
     # An operand's address and what it admits: Python names a refused
@@ -2738,6 +2748,11 @@ NOT_BOUND = {
     # corner it names on `EvaluationError.place` (`PathPlace`), and its
     # prose the failure's own `str()`.
     "PathSweepRefusal": SHAPE,
+    # `NodeErrorKind::LoftStrut`'s and `Skin`'s payloads: the fault crosses
+    # as `EvaluationError.inner_kind`, and which section, strut and piece in
+    # the failure's own `str()`.
+    "StrutFault": SHAPE,
+    "SkinSection": SHAPE,
     # `SnapshotError::InputList`'s payload: which of a node's own list
     # or designation rules a file broke. It crosses as its carrier does,
     # `PersistError.inner_variant == "input_list"` with the sentence in
@@ -2812,7 +2827,12 @@ NOT_BOUND = {
     # types, and Python one class: `Evaluation.canceled` and
     # `Evaluation.exhausted` are `Halted`'s two arms, and a method that
     # reads a node the run owes raises `node_not_evaluated`, which is
-    # `Owed`'s one arm and, with a standing's own, `NotStanding`'s.
+    # `Owed`'s arm for a run that stopped and, with a standing's own,
+    # `NotStanding`'s. The other arms are of a run that goes on, which
+    # `evaluate_seen` keeps in a `RunWatch` and Python never holds:
+    # `evaluate` answers at the run's end, and every answer is there.
+    "evaluate_seen": SHAPE,
+    "RunWatch": SHAPE,
     "Underway": SHAPE,
     "Halted": SHAPE,
     "Owed": SHAPE,
@@ -3059,6 +3079,9 @@ NOT_BOUND = {
     "chart_on_face": INTERIOR,
     "nearest_to_face": INTERIOR,
     "FaceUnread": INTERIOR,
+    # Where an extrude's far end stands from its profile, which the
+    # viewer draws a leaning extrude's line along: Python reads the body.
+    "extrude_translation": INTERIOR,
     "v2": SHAPE,
     "v3": SHAPE,
     "write_step": SHAPE,
@@ -3927,6 +3950,7 @@ NOT_BOUND = {
     # (`Verdict.refusal`, `needs_certifying_lane`) and its sentence.
     "EngineRefusal": SHAPE,
     "SelectionRefusal": SHAPE,
+    "BracketBudget": SHAPE,
     "CellBudget": SHAPE,
     "CellFloor": SHAPE,
     "NearPart": SHAPE,
@@ -4095,7 +4119,9 @@ MEMBERS_BOUND_AS = {
     # carried coincidence's from the part's document it holds.
     "CarriedAtRestFinding::route": "CarriedAtRestFinding.of",
     "CarriedAtRestFinding::held": "CarriedAtRestFinding.finding",
+    "CarriedAtRestFinding::read": "CarriedAtRestFinding.census",
     "CarriedInterference::route": "CarriedInterference.of",
+    "CarriedInterference::read": "CarriedInterference.census",
     "CarriedCoincidence::route": "CarriedCoincidence.of",
     "CarriedCoincidence::doc": "CarriedCoincidence.finding",
     # A carried overlap's bodies are said from the part's document too,
@@ -4416,6 +4442,7 @@ MEMBERS_NOT_BOUND = {
     "Center::c": SHAPE,
     "Center::winding": SHAPE,
     "Center::p": SHAPE,
+    "End::p": SHAPE,
     "Radius::r": SHAPE,
     "Radius::side": SHAPE,
     "Sweep::r": SHAPE,

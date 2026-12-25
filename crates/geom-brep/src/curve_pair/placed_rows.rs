@@ -70,7 +70,7 @@ fn both(x: &Curve3<f64>, y: &Curve3<f64>, eps: f64, expect: Expect) -> [Vec<Meet
 }
 
 /// **The walk's shallow crossing keeps its answer where the bound places
-/// it.** `y = 0.02x + x³` against the straight spline `y = 0` crosses at
+/// it.** `y = 0.01x + x³` against the straight spline `y = 0` crosses at
 /// the origin, and at ε = 1e-6 the angle is under what proves a crossing.
 /// The walk's witness is the middle of the cubic's span. At the crossing,
 /// and at `0.3ε` from it, the closest pair is proved within the zero band
@@ -80,7 +80,7 @@ fn an_undecided_meeting_beside_its_closest_pair_is_answered() {
     let eps = 1e-6;
     let y = cubic(-0.83, 0.9, [0.0; 4]);
     for off in [0.0, 0.3] {
-        let x = cubic(-1.0 + 2.0 * off * eps, 1.0, [0.02, 0.0, 1.0, 0.0]);
+        let x = cubic(-1.0 + 2.0 * off * eps, 1.0, [0.01, 0.0, 1.0, 0.0]);
         for found in both(&x, &y, eps, Expect::One) {
             assert!(
                 matches!(found[0].kind, MeetingKind::Undecided)
@@ -101,7 +101,7 @@ fn an_undecided_meeting_beside_its_closest_pair_is_answered() {
 #[test]
 fn an_undecided_meeting_off_its_closest_pair_escalates() {
     let eps = 1e-6;
-    let x = cubic(-1.0 + 2.0 * eps, 1.0, [0.02, 0.0, 1.0, 0.0]);
+    let x = cubic(-1.0 + 2.0 * eps, 1.0, [0.01, 0.0, 1.0, 0.0]);
     both(&x, &cubic(-0.83, 0.9, [0.0; 4]), eps, Expect::Spread);
 }
 
@@ -130,16 +130,18 @@ fn a_spline_touch_across_planes_refuses_on_its_spread() {
     }
 }
 
-/// **The walk's budget gives a touch no place either.** At radius `320ε` the
-/// two orders' witnesses stand `11ε` apart, and the walk runs out of pieces
-/// about the touch before it finishes. The refusal is the budget's, and it
-/// says that the two meet.
+/// **The walk's budget gives a touch no place either.** `y = 10x³` runs
+/// along the axis at the origin, within the band of it for 2 cm at
+/// ε = 1e-6, and its span's bend cuts that stretch into more pieces than
+/// the budget. A witness is found on it first. The refusal is the budget's,
+/// and it says that the two meet.
 ///
 /// Red where only a finished walk is held: `found` holds the witness.
 #[test]
 fn a_touch_the_walks_budget_ends_at_has_no_place() {
     let eps = 1e-6;
-    let [x, y] = touching(320.0 * eps);
+    let x = cubic(-1.0, 1.0, [0.0, 0.0, 10.0, 0.0]);
+    let y = cubic(-0.83, 0.9, [0.0; 4]);
     let (x, y) = (Span::new(&x, (0.0, 1.0)), Span::new(&y, (0.0, 1.0)));
     for (a, b) in [(&x, &y), (&y, &x)] {
         let refusal = meet(a, b, admitted(eps)).unwrap_err();

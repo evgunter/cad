@@ -4194,11 +4194,12 @@ pub(super) mod tests {
     /// then as wide as the wall.
     #[test]
     fn a_held_coordinate_is_read_at_its_value() {
+        let ends = |t: &[f64]| (t[0], t[t.len() - 1]);
         for (name, s) in &varied_nets() {
             let boxes = NurbsBoxes::new(s);
             let (du, dv) = (
-                s.knots_u_f64_interim().domain(),
-                s.knots_v_f64_interim().domain(),
+                ends(s.knot_values_u().values()),
+                ends(s.knot_values_v().values()),
             );
             for held_u in [true, false] {
                 let ((lo, hi), (a, b)) = if held_u { (du, dv) } else { (dv, du) };

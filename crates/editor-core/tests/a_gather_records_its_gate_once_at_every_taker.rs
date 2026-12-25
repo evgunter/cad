@@ -35,6 +35,7 @@ fn block(r: &mut Recorder, cx: f64) -> RecipeNodeId {
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(0.01),
+        slide: editor_core::straight(),
     })
 }
 
@@ -395,14 +396,14 @@ fn a_census_verdict_read_of_a_gather_logs_nothing_and_its_gate_runs_once() {
 }
 
 /// **A leaf is not parted by the pairs its wider boxes let through.** Over
-/// a leaf 0.06 rad wide at `-0.35` the census is handed pairs of edges and
+/// a leaf 0.1 rad wide at `-0.35` the census is handed pairs of edges and
 /// faces the witness's boxes pass by. It decides each apart, which leaves
 /// nothing on the record (`geom_core::k_stats::read_candidate`), so the
-/// leaf holds the witness's record. With the read
-/// door shut one such pair is undecided over the leaf and apart at the
-/// witness: its escalation stays, and the drive splits the leaf. Red with
-/// a pair read apart kept (more verdicts than the witness's), and with an
-/// undecided one dropped.
+/// leaf holds the witness's record. With the read door shut, some pairs of
+/// edges are undecided over the leaf and apart at the witness: each stays
+/// on the record with its escalation and its name, and the drive splits the
+/// leaf. Red with a pair read apart kept (more verdicts than the
+/// witness's), and with an undecided one dropped.
 #[test]
 fn a_wide_leaf_keeps_the_witness_record_past_the_pairs_its_boxes_let_through() {
     use editor_core::analysis::{BoxAxis, ParamBox};
@@ -416,7 +417,7 @@ fn a_wide_leaf_keeps_the_witness_record_past_the_pairs_its_boxes_let_through() {
         &EvalOptions::default(),
         tol,
     );
-    let (lo, hi) = (-0.38, -0.32);
+    let (lo, hi) = (-0.40, -0.30);
     let axes = std::collections::BTreeMap::from([(theta, BoxAxis::Varying { lo, hi })]);
     let opts = EvalOptions {
         param_box: Some(std::sync::Arc::new(ParamBox::from_axes(axes))),
@@ -431,11 +432,14 @@ fn a_wide_leaf_keeps_the_witness_record_past_the_pairs_its_boxes_let_through() {
                 evaluate(&doc, None, &CancelToken::new(), &opts, tol)
             })
             .0;
-        let at = |ev: &Evaluation<Sym<Interval>>| {
-            let stand = ev.stand(takers[0]).expect("the taker builds");
-            stand.escalations().len()
-        };
-        let escalations = at(&ev);
+        let stand = ev.stand(takers[0]).expect("the taker builds");
+        let escalations = stand.escalations().len();
+        let undecided = stand
+            .marks()
+            .iter()
+            .filter_map(geom_core::k_stats::Mark::candidate)
+            .filter(|(read, _)| *read == geom_core::k_stats::CandidateRead::Undecided)
+            .count();
         if door == "open" {
             assert_eq!(escalations, 0, "door open: the leaf decides everything");
             assert_eq!(
@@ -444,7 +448,10 @@ fn a_wide_leaf_keeps_the_witness_record_past_the_pairs_its_boxes_let_through() {
                 "door open: the leaf holds the witness's record"
             );
         } else {
-            assert!(escalations > 0, "door shut: the undecided pair stays");
+            assert!(
+                escalations > 0 && undecided > 0,
+                "door shut: an undecided pair stays: {escalations} escalations, {undecided} named"
+            );
         }
     }
 }
@@ -502,6 +509,7 @@ fn moved(
         let solid = r.insert(Node::Extrude {
             profile: p.into(),
             distance: len(*thick),
+            slide: editor_core::straight(),
         });
         let mut placed = fixture::turned_to(*place, &[]);
         if k >= first {
@@ -653,9 +661,12 @@ const OUT_OF_THE_NOTCH: (f64, f64) = (0.0085, 0.011);
 /// The other leg comes to a point, the slab's far end is cut aslant, and it
 /// stands out past the angle to the side, so that no corner of either solid
 /// passes a wall's plane or a reach of the other on the way: there a reading
-/// of the solids' own turns, and rightly. The leaves on both sides of the
-/// reach certify, and the one about the slide where the end stands level with
-/// the angle's point is left open, a reading there being in band.
+/// of the solids' own turns, and rightly. Where the end stands level with the
+/// angle's point the two are the slide's own distance from level apart, and
+/// that reading is in band while the distance is under `Kε`. So a leaf that
+/// is left open holds such a slide and is no wider than those slides are, or
+/// than the drive's leaves let it be, and every other leaf certifies, on both
+/// sides of the reach.
 ///
 /// Red with such a pair named as one that stands: the leaves past the reach
 /// are refused as a turn, though nothing touches there in either run.
@@ -670,23 +681,44 @@ fn a_slab_sliding_across_an_angles_leg_certifies_past_the_angles_reach() {
     ];
     let slab = vec![(0.0, 0.0), (0.012, 0.0), (0.012, 0.0196), (0.0, 0.034)];
     let parts = [(pointed, 0.01, [0.0; 3]), (slab, 0.01, [0.022, 0.0, 0.01])];
-    let (doc, _) = slid(&parts, TargetAxis::Y, -0.0095, (0.0, 0.0085));
+    let (at, reach) = (-0.0095, 0.0085);
+    let (doc, _) = slid(&parts, TargetAxis::Y, at, (0.0, reach));
     let config = DriveConfig {
         max_leaves: 16,
         ..DriveConfig::default()
     };
+    // The slide that brings the slab's far corner (y 34 mm) level with the
+    // angle's point (y 30 mm).
+    let level = 0.03 - (0.034 + at);
     let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
     let stop = editor_core::Stop::default();
-    let verdict = drive(&doc, &analyzed, &config, &stop, Tol::witness()).expect("it builds");
+    let tol = Tol::witness();
+    let verdict = drive(&doc, &analyzed, &config, &stop, tol).expect("it builds");
     let said = verdict.serialize();
-    assert_eq!(verdict.receipt().certified, 15, "{said}");
+    // Each leaf's ends, as slides from level.
+    let ends = |leaf: &editor_core::analysis::ParamBox| {
+        let (_, lo, hi) = leaf.varying().next().expect("one variable is driven");
+        (lo - level, hi - level)
+    };
+    let in_band = geom_core::Band::linear(tol).expect("a band").escalate();
+    // The narrowest leaf that so many leaves reach: one halved each time.
+    let halved = reach / f64::from(1_u32 << (config.max_leaves - 1));
+    let widest = (2.0 * in_band).max(halved) * (1.0 + 1e-6);
     for leaf in verdict.refused() {
-        let open = matches!(
-            leaf.reason,
-            editor_core::drive::RefusalReason::Budget { .. }
-        );
+        use editor_core::drive::RefusalReason as R;
+        let open = matches!(leaf.reason, R::Budget { .. } | R::SliverTerminal { .. });
         assert!(open, "a leaf is refused as decided: {said}");
+        let (lo, hi) = ends(&leaf.box_);
+        assert!(
+            lo <= in_band && hi >= -in_band && hi - lo <= widest,
+            "a leaf [{lo:e}, {hi:e}] from level is open: {said}"
+        );
     }
+    let certified: Vec<_> = verdict.certified().iter().map(|l| ends(&l.box_)).collect();
+    assert!(
+        certified.iter().any(|&(_, hi)| hi <= 0.0) && certified.iter().any(|&(lo, _)| lo >= 0.0),
+        "both sides of the reach certify: {said}"
+    );
     assert!(said.contains("containment false"), "{said}");
 }
 

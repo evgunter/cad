@@ -55,10 +55,7 @@ fn lune_prism(s: f64) -> Body<f64> {
         .expect("the lune validates");
     extrude(
         &profile,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         tol(),
     )
     .unwrap()
