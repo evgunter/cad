@@ -276,10 +276,12 @@ fn cut_of_corners(at: Corners, deg: f64) -> Cut {
             (deg - from).rem_euclid(360.0) < to - from
         }
     };
+    // Each side of the ray, `w < 0` first.
+    let [rod, bore] = [at.rod, at.bore].map(|fan| [-1.0, 1.0].map(|w| over(fan, w)));
+    let (low, high) = (height(s, c), height(c, s));
     Box::new(move |[x, w]| {
-        let rod = over(at.rod, w) && x < height(s, c);
-        let bore = over(at.bore, w) && x > height(c, s);
-        (rod || bore) != at.hollow
+        let side = usize::from(w > 0.0);
+        ((rod[side] && x < low) || (bore[side] && x > high)) != at.hollow
     })
 }
 
@@ -288,12 +290,15 @@ fn cut_of_corners(at: Corners, deg: f64) -> Cut {
 /// in the one region it rests in.
 fn cut_of_lune(void: bool, kissing: bool, deg: f64) -> Cut {
     let c = (deg - 10.0).to_radians().cos().powi(2);
+    let on = |end: f64| (deg - end).abs() < 1e-9;
+    // Each side of the ray, `w < 0` first.
+    let first = [-1.0, 1.0].map(|w| (deg > 10.0 && deg < 100.0) || (on(10.0) && w > 0.0));
+    let second =
+        [-1.0, 1.0].map(|w| kissing && ((deg > 100.0 && deg < 190.0) || (on(190.0) && w < 0.0)));
+    let around = if kissing { void } else { (deg < 180.0) == void };
     Box::new(move |[x, w]| {
-        let on = |end: f64| (deg - end).abs() < 1e-9;
-        let first = (deg > 10.0 && deg < 100.0) || (on(10.0) && w > 0.0);
-        let second = kissing && ((deg > 100.0 && deg < 190.0) || (on(190.0) && w < 0.0));
-        let gap = first && x > -c && x < -c / 2.0 || second && x > c / 2.0 && x < c;
-        let around = if kissing { void } else { (deg < 180.0) == void };
+        let side = usize::from(w > 0.0);
+        let gap = first[side] && x > -c && x < -c / 2.0 || second[side] && x > c / 2.0 && x < c;
         around != gap
     })
 }
