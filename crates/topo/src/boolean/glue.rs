@@ -531,7 +531,8 @@ fn ruled(kinds: (geom::SurfaceKind, geom::SurfaceKind)) -> bool {
 }
 
 /// **The cross pairs whose face boxes overlap**, each face's carrier one
-/// `keep` admits, in `a`'s face order and `b`'s within each: read off the
+/// `keep` admits (a pending one is admitted by none), in `a`'s face order
+/// and `b`'s within each: read off the
 /// trees the operands hold, and marked under the caller's `site`.
 pub(super) fn overlapping_pairs<T: geom_brep::ScalarLanes>(
     site: geom_core::k_stats::QuerySite,
@@ -539,7 +540,7 @@ pub(super) fn overlapping_pairs<T: geom_brep::ScalarLanes>(
     b: &Indexed<'_, T>,
     keep: impl Fn(&geom::Surface<T>) -> bool,
 ) -> Vec<(FaceKey, FaceKey)> {
-    let kept = |body: &Body<T>, f| keep(body.proven_face(f).expect_described());
+    let kept = |body: &Body<T>, f| body.proven_face(f).surface().is_ok_and(&keep);
     // A loose box only adds pairs the carrier ladder reads and leaves apart.
     a.boxes()
         .faces()
