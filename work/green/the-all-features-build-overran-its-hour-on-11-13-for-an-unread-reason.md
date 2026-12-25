@@ -36,9 +36,11 @@ nothing.
 
 **Done (VIGIL, 2026-12-25, PR 11196).** Both, by the shared build's own script
 (`scripts/capped-build.sh`), and test crates at opt-level 0. Tried hosted before
-the merge (run 51829945343): the build finished in 43 minutes, paging 11.8 GB,
-and the suite ran 23,384 tests in 4, all passing but two that `main-red-*` rows
-already hold.
+the merge (runs 51829945343 and 51836987974): the build finished in 43 and 32
+minutes, paging 11.8 and 11.4 GB, and the suite ran 23,384 tests in 4, all
+passing but two that `main-red-*` rows already hold. On one 4-core box, 15 GB
+and 10 GB of swap, the build takes 3,922 s as it was and 1,636 s with the test
+crates at opt 0, and the suite 235 and 208 s.
 
 The history follows.
 
