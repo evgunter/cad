@@ -5266,7 +5266,7 @@ fn classify_chart_region(
         ChartRegionError::LoopWinds { .. } => (
             "a face's boundary runs round its surface, so it bounds no region of the \
              unrolled chart",
-            geom_core::KERNEL_LIMIT_RECOURSE,
+            NOT_YET_ENDING,
         ),
         ChartRegionError::ArmUnbounded { .. } => (
             "a face reaches a pole, apex or fold of its surface",

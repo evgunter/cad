@@ -691,7 +691,7 @@ impl ChartRegionError {
                 f,
                 "chart-region: loop {loop} of face {face} runs round the surface, so it \
                  bounds no region of the unrolled chart. {}",
-                geom_core::KERNEL_LIMIT_RECOURSE
+                geom_core::NOT_YET_ENDING
             ),
             Self::PeriodFold => write!(
                 f,
@@ -4893,6 +4893,11 @@ mod tests {
             // by the carrier and not by a clause of its own.
             if matches!(arm, ChartRegionError::Escalated(_)) {
                 assert!(msg.contains(geom_core::COINCIDENCE_RECOURSE), "{msg}");
+                continue;
+            }
+            // A reading not built has no act to name, and says so.
+            if matches!(arm, ChartRegionError::LoopWinds { .. }) {
+                assert!(msg.ends_with(geom_core::NOT_YET_ENDING), "{msg}");
                 continue;
             }
             let lower = msg.to_lowercase();

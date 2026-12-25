@@ -3445,10 +3445,6 @@ pub(crate) mod standing_tests {
             "a seam branch the chart region does not read",
         ),
         (
-            "CensusUnsupported/ChartRegion/LoopWinds",
-            "a loop that runs round its surface, which bounds no region of the chart",
-        ),
-        (
             "WitnessCellCapExceeded",
             "the witness's cell cap; simpler boundaries avoid it",
         ),
