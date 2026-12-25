@@ -57,28 +57,37 @@
 //! a span because its foot does — reads a certificate instead
 //! ([`Curve3::clear_of`]).
 //!
-//! **A foot has no bare parameter.** The point's parameter is read only
-//! where something certifies it: [`OnCarrier::On`] (the gap, lengthened
-//! by the foot's reach, in the band's zero) or [`Foot::nearest`] (the
-//! kind). [`Foot::seed`] is the parameter as found, for a further search,
-//! and certifies nothing. `On` certifies the point up to the band's zero
-//! for every candidate the foot's admission holds: the carrier passes
-//! within the zero of it at each. It certifies the branch too only where
-//! the carrier's branches are decided apart. A carrier that comes within
-//! the zero of itself near the point (a hairpin narrower than the zero)
-//! reads `On` on either branch, so a reader of the branch's own geometry
-//! (a tangent) rests on the carrier's branches being apart, not on `On`.
-//! Which of two candidate feet was kept is compared outside the log
-//! (`FootRead::Nearer`, ledger row F32). *Not yet* true of every member of
-//! a box: the kept foot's parameter and reach say nothing of the other
-//! branch, where a member may have its own
+//! **A foot has no bare parameter.** The point's parameter is read only where
+//! something certifies it: [`OnCarrier::On`] (the gap, lengthened by the
+//! foot's reach, in the band's zero, or the exact distance to the nearest
+//! point) or [`Foot::nearest`] (the kind). [`Foot::seed`] is the parameter as
+//! found, for a further search, and certifies nothing. `On` certifies the
+//! point up to the band's zero for every candidate the foot's admission
+//! holds: the carrier passes within the zero of it at each. It certifies the
+//! branch too only where the carrier's branches are decided apart. A carrier
+//! that comes within the zero of itself near the point (a hairpin narrower
+//! than the zero) reads `On` on either branch, so a reader of the branch's
+//! own geometry (a tangent) rests on the carrier's branches being apart, not
+//! on `On`. Which of two candidate feet was kept is compared outside the log
+//! (`FootRead::Nearer`, ledger row F32). *Not yet* true of every member of a
+//! box: the kept foot's parameter and reach say nothing of the other branch,
+//! where a member may have its own
 //! (`work/boxfinish/a-tie-between-two-feet-hands-on-one-branchs-parameter-with-a-reach-that-misses-the-other.md`).
 //!
 //! **On the carrier** is decided on the foot's gap, zero in the band
-//! (`CarrierRead::Gap`). **Off the carrier** is decided only on a lower
-//! bound on the point's distance from the whole carrier, past the band
-//! (`CarrierRead::Clear`), so a poor foot can cost an escalation but
-//! never a wrong `Off`. The lower bound, per kind:
+//! (`CarrierRead::Gap`). On a line and a circle, where the foot is the
+//! nearest point ([`Foot::nearest`]), it is decided on the exact distance
+//! too, over a box where the gap is undecided and its enclosure reaches the
+//! zero ([`geom_core::Indeterminate::encloses_a_zero`]): the two are one
+//! number at every member, and either can be the one that is shown zero (a
+//! circle's foot goes through its angle and back, its distance through a
+//! root). A gap that is decided, that lies in the band at a point scalar,
+//! or that is no number leaves the distance no parameter to answer at (a
+//! seed many turns away names a point its own rounding off). **Off the
+//! carrier** is decided only on a lower bound on the point's distance from
+//! the whole carrier, past the band (`CarrierRead::Clear`), so a poor foot
+//! can cost an escalation but never a wrong `Off`. The lower bound, per
+//! kind:
 //!
 //! - a line and a circle: the exact distance;
 //! - an ellipse: `2|F|/(g + √(g² + 4|F|/s²))` in its plane, with the
@@ -298,22 +307,24 @@ impl<'c, T: Decide> Foot<'c, T> {
         }
     }
 
-    /// `|q − C(t)|`, an upper bound on the point's distance from the
-    /// carrier, whether or not a foot was found there, since it is the
-    /// distance to one point of it: what [`Self::on_carrier`] decides `On`
-    /// on. It is no lower bound even at an admitted foot, which can be a far
-    /// branch's: a reader that asks whether the point is farther than some
-    /// length asks the whole carrier ([`Curve3::clear_by_or`]).
+    /// `|q − C(t)|`, an upper bound on the point's distance from the carrier,
+    /// whether or not a foot was found there, since it is the distance to one
+    /// point of it: what [`Self::on_carrier`] reads first, and decides `On`
+    /// on but where the exact distance does. It is no lower bound even at an
+    /// admitted foot, which can be a far branch's: a reader that asks whether
+    /// the point is farther than some length asks the whole carrier
+    /// ([`Curve3::clear_by_or`]).
     pub fn gap(&self) -> T {
         self.gap
     }
 
-    /// **Whether the point lies on the carrier** (module docs): on by the
-    /// gap at the foot, off by a lower bound on its distance from the
-    /// whole carrier. One question of the reader door
-    /// ([`geom_core::k_stats::read_in_turn_with`], `CarrierRead::On`):
-    /// the gap is read, then the bound where the gap is no answer, and
-    /// the record holds the answer ([`At`]) and neither reading.
+    /// **Whether the point lies on the carrier** (module docs): on by the gap
+    /// at the foot, or by the exact distance where the foot is the nearest
+    /// point and the gap over a box may be zero, off by a lower bound on its
+    /// distance from the whole carrier. One question of the reader door
+    /// ([`geom_core::k_stats::read_in_turn_with`], `CarrierRead::On`): the
+    /// gap is read, then the bound where the gap is no answer, and the record
+    /// holds the answer ([`At`]) and neither reading.
     ///
     /// # Errors
     ///
@@ -337,23 +348,23 @@ impl<'c, T: Decide> Foot<'c, T> {
     /// foot.
     fn placed(
         (carrier, q): (&'c Curve3<T>, Point3<T>),
-        found: impl FnOnce() -> Self,
+        found: impl Fn() -> Self,
         band: Band,
     ) -> Result<OnCarrier<T>, CarrierRefusal>
     where
         T: StoresFoot,
     {
         /// The two readings, in their order.
-        enum Reading<F> {
-            Gap(F),
+        enum Reading {
+            Gap,
             Bound,
         }
         let read = read_in_turn_with(
             CarrierRead::On,
-            [Reading::Gap(found), Reading::Bound],
-            |reading, _| {
+            [Reading::Gap, Reading::Bound],
+            |reading, earlier| {
                 let read = match reading {
-                    Reading::Gap(found) => {
+                    Reading::Gap => {
                         let foot = found();
                         foot.read_gap(band).map_err(|unread| {
                             let mut ended = unread.ended();
@@ -366,7 +377,19 @@ impl<'c, T: Decide> Foot<'c, T> {
                             ended
                         })
                     }
-                    Reading::Bound => carrier.read_bound(q, band).map_err(Unread::ended),
+                    // The gap says only whether it may be zero. The
+                    // parameter is found again, in closed form.
+                    Reading::Bound => carrier
+                        .read_bound(q, band)
+                        .or_else(|bound| {
+                            let nearest = || {
+                                let found_again = carrier.foot_is_nearest()
+                                    && earlier.any(|_, gap: &Unread| gap.may_be_zero());
+                                found_again.then(&found).and_then(|foot| foot.nearest())
+                            };
+                            bound.on_at(nearest)
+                        })
+                        .map_err(Unread::ended),
                 };
                 Ok::<_, core::convert::Infallible>(read)
             },
@@ -488,6 +511,30 @@ impl Unread {
         Ended {
             ending,
             report: self,
+        }
+    }
+
+    /// Whether this is a gap left undecided over an enclosure that holds
+    /// distances in the band's zero ([`Indeterminate::encloses_a_zero`]).
+    /// A gap past the band, one in it at a point scalar, and one that is no
+    /// number are not: the point at the foot's parameter is not known to be
+    /// anywhere within the zero.
+    fn may_be_zero(&self) -> bool {
+        matches!(self, Self::Reading(Err(CarrierEscalation::Gap(gap))) if gap.encloses_a_zero())
+    }
+
+    /// The bound's reading as `On` at `nearest`, the point's nearest
+    /// parameter where there is one to answer with: the bound is then the
+    /// distance to the point there, and decides it where it is zero.
+    fn on_at<T>(self, nearest: impl FnOnce() -> Option<T>) -> Attempt<T> {
+        match self {
+            Self::Reading(Ok(Decided {
+                sign: Sign::Zero,
+                margin,
+            })) => nearest()
+                .map(|t| Answered::with(At::On { restarted: false }, (t, margin, FootReach(None))))
+                .ok_or(self),
+            _ => Err(self),
         }
     }
 
@@ -637,14 +684,14 @@ impl<T> FootParam<T> {
 /// Where [`Foot::on_carrier`] places a point.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum OnCarrier<T> {
-    /// Within the band of the carrier at the foot `t`; `margin` is the
-    /// gap reading's.
+    /// Within the band of the carrier at the foot `t`.
     On {
-        /// The point's parameter: the foot's, certified by a gap in the
-        /// band's zero, and which foot's. A closed carrier's is not reduced
+        /// The point's parameter: the foot's, certified by a distance in
+        /// the band's zero, and which foot's. A closed carrier's is not reduced
         /// to any branch.
         t: FootParam<T>,
-        /// The gap reading's margin.
+        /// The margin of the reading that answered: the gap's, or the
+        /// exact distance's on a line and a circle.
         margin: MarginDiag,
         /// How far along the carrier, in metres, another candidate the
         /// foot's check admits could lie from `t`'s point: the

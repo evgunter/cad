@@ -36,5 +36,10 @@ leaning wall beside a side of the other block, and it is not traced here.
 Measured on main `8bc90969efe` with a scratch build of the router's cure, and
 without it.
 
+**Touches a hair off zero.** Turned coordinates leave a touch a rounding away
+from zero, so its expression is not the zero form. Of 1,500 symbolic pairs of
+edges the review of PR 10873 found 15 open at the router with that PR and
+closed before it, and 13 the other way. Whoever cures turned blocks meets it.
+
 **Done** when a turned pair certifies over a corner's slide at a width that a
 dimension's tolerance has, and a row holds it.
