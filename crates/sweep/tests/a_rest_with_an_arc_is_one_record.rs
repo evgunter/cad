@@ -181,8 +181,8 @@ fn recording_what_the_census_names_leaves_a_seat_with_an_arc_clean() {
         ),
     ];
     for (what, below, above) in seats {
-        let mut body = prism(below, 0.0);
-        topo::graft_disjoint(&mut body, &prism(above, 1.0)).unwrap();
+        let mut body = prism(below, 0.0, 1.0);
+        topo::graft_disjoint(&mut body, &prism(above, 1.0, 1.0)).unwrap();
         let mut records = topo::ContactRecords::default();
         let mut asked = 0;
         while let Err(left) = topo::validate_pseudomanifold(&body, &records, tol()) {
