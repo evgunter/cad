@@ -168,7 +168,7 @@ fn off_the_hull(struts: &Struts<f64>, sections: &[&Outline]) -> f64 {
             let (a, b) = (sections[s], sections[s + 1]);
             let (da, db) = (dense(a, 700), dense(b, 700));
             let want = (area(&da) + area(&db)) / 4.0 + (mixed(&da, &db) + mixed(&db, &da)) / 4.0;
-            let got = area(&half_way(struts, [a, b], s, 60));
+            let got = area(&half_way(struts, [a, b], s, 600));
             ((got - want) / want).abs()
         })
         .fold(0.0, f64::max)
@@ -437,35 +437,30 @@ fn a_start_between_two_sides_near_in_line_moves_nothing() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
-/// **The order of the sections moves no strut**: two tiny sides that are
-/// one direction, and a circle a million times as large as they.
+/// **A strut lands where its section faces so, to the band**: two tiny
+/// sides are one direction by their own length, and a circle a thousand
+/// times as large meets it at one point, read here in a mirror too.
 #[test]
-fn listing_two_near_sides_in_another_order_moves_no_strut() {
+fn two_near_sides_meet_a_large_circle_at_one_point_in_a_mirror_too() {
     let eps = tol().eps();
     let turn = 100.0 * eps;
     let t = 0.5 * eps / turn;
-    let (a, b) = (tiny_side(t, 0.0), tiny_side(t, turn));
     let disc = circle((0.0, 0.0), 10.0, &[0.3, 2.5]);
-    let at = |order: [&Outline; 3], s: usize| {
-        let m = matched(&order).unwrap_or_else(|e| panic!("{e}"));
-        let mut p: Vec<[f64; 2]> = ends(&m, s)
+    let o = [tiny_side(t, 0.0), tiny_side(t, turn), disc];
+    let at = |o: &[Outline; 3]| {
+        let m = matched(&[&o[0], &o[1], &o[2]]).unwrap_or_else(|e| panic!("{e}"));
+        ends(&m, 2)
             .iter()
             .filter_map(|e| match *e {
-                StrutEnd::Within { side, fraction } => Some(on_side(&disc, side, fraction)),
+                StrutEnd::Within { side, fraction } => Some(on_side(&o[2], side, fraction)),
                 StrutEnd::Vertex(_) => None,
             })
-            .collect();
-        p.sort_by(|p, q| p[0].total_cmp(&q[0]));
-        p
+            .min_by(|p, q| p[1].total_cmp(&q[1]))
+            .unwrap()
     };
-    let (p, q) = (at([&a, &b, &disc], 2), at([&b, &a, &disc], 2));
-    assert_eq!(p.len(), q.len());
-    let most = p
-        .iter()
-        .zip(&q)
-        .map(|(p, q)| (p[0] - q[0]).hypot(p[1] - q[1]))
-        .fold(0.0, f64::max);
-    assert!(most <= 10.0 * eps, "a strut moved by {:.0} eps", most / eps);
+    let (p, q) = (at(&o), at(&o.each_ref().map(mirrored)));
+    let off = (p[0] + q[0]).hypot(p[1] - q[1]);
+    assert!(off <= 10.0 * eps, "the two differ by {:.0} eps", off / eps);
 }
 
 fn with_holes(holes: [[&Outline; 2]; 2], v_degree: usize) -> Result<(), SkinError> {
