@@ -743,9 +743,10 @@ pub struct ReadPast<T> {
     pub roots: Vec<T>,
     /// Each root's bracket, in the roots' order.
     pub brackets: Vec<Bisected<T>>,
-    /// **Whether the walk read a point of the turn on the surface**: a root, or
-    /// a cut whose residual decided zero, at every member. It says nothing of
-    /// where: on the span, off it, or in a window.
+    /// **Whether the walk read a point of the turn on the surface**: a cut
+    /// whose residual decided zero, so zero at every member. It says nothing of
+    /// where: on the span, off it, or in a window. A root is not one: its
+    /// bracket's ends read off the surface, on either side.
     pub touched: bool,
     /// The windows, each with what refused it and, where it is one
     /// root's slack about it, that root ([`Located`]).
@@ -866,7 +867,7 @@ type Piece<T> = (((T, Sign), (T, Sign)), Wanting);
 struct Walk<T> {
     roots: Vec<T>,
     brackets: Vec<Bisected<T>>,
-    /// Whether a point of the turn is on the surface ([`ReadPast::touched`]).
+    /// Whether a cut read on the surface ([`ReadPast::touched`]).
     touched: bool,
     touches: Vec<Touch<T>>,
     refused: Vec<UnsettledPiece<T>>,
@@ -1540,7 +1541,7 @@ fn walk_the_turn<N: geom_core::decision::Names, T: Decide>(
         Ok(Some(why)) => return Err(why),
         Err(_) => return Err(Box::new((Unsettled::Exhausted.into(), Left::open(all)))),
     }
-    let touched = touched.get() || !roots.is_empty();
+    let touched = touched.get();
     if !refused.is_empty() {
         // The count inside a window is unknown: the turn's parity and
         // degree are not read.
