@@ -1,0 +1,25 @@
+# Review probes for PR 10930: outside the workspace, built by path.
+[package]
+name = "r1-probe"
+version = "0.0.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[workspace]
+
+[features]
+head = []
+
+[dependencies]
+sweep = { path = "../crates/sweep", features = ["test-support"] }
+topo = { path = "../crates/topo", features = ["sweep-testing", "test-support"] }
+geom = { path = "../crates/geom" }
+geom-core = { path = "../crates/geom-core" }
+mesh = { path = "../crates/mesh" }
+step-export = { path = "../crates/step-export" }
+step-import = { path = "../crates/step-import" }
+
+[profile.release]
+debug-assertions = true
+debug = 0
