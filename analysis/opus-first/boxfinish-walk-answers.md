@@ -30,8 +30,8 @@ polish loses some). Fix pass: seven commits since 0205dd1fb55f94f154175e90e4217a
 eight findings and the style points worked.
 
 Reported 2026-12-25T11:24:33Z (the MAJOR sent ahead at 11:12:48Z), served by claude-opus-5-6 (the
-harness's `last_served_model` when its report arrived). Tokens: to be filled in when its last checks
-end. Verdict NOT-MERGEABLE-AS-IS; MAJOR 1 (DEMONSTRATED), MINOR 3, NOTE 3; rubric 4 / 3 / 4. It ran
+harness's `last_served_model` when its report arrived). Tokens, read at 11:38Z from the harness,
+its checks after the report included: output 102,570 / cache write 354,683 / cache read 17,269,515 / input 112. Verdict NOT-MERGEABLE-AS-IS; MAJOR 1 (DEMONSTRATED), MINOR 3, NOTE 3; rubric 4 / 3 / 4. It ran
 probes, draws, eleven faults and a trial merge with PR 11050. The report is in
 `boxfinish-walk-answers-review-2.md`.
 
@@ -46,3 +46,8 @@ Adjudication (the orchestrator's, unblinded):
   draw refuses (ARGUED DOWN: other rows cover it, as the report says).
 
 What it raised that the first did not: M1, m1, m2, m3 and all its notes.
+
+After the report (11:37Z), on its trial merge with 11050: 116 answered readings over `Sym<Interval>`
+boxes, none different from a member's, all at corners; a crossing inside both spans is untested there.
+Wild places: 19 wrong of 642 answered without 11050, 1 of 625 with it. Real steps: nothing lost; 24 of
+the 26 new answers kept; 7 of 2,700 readings that main answers are refused on `OneStretch`.
