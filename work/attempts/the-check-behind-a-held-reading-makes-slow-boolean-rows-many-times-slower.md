@@ -65,3 +65,12 @@ it passed there before main was merged in. It is to be run again at both.
 ask and marks it checked, as a locus certificate's `proved_again` does
 (`crates/geom-brep/src/locus_certificate.rs`). The mark has to stay out of the
 reading's `Debug` text, which the check compares.
+
+## One more row, and who asks (ATTEMPTS, 2026-12-25)
+
+`verbs_cylcyl_r1_review_probes::every_reachable_crossing_pose_refuses_typed_or_answers_correctly`
+at the default ε, on main at `0a50815d4e` with PR 11165's first head, had run 80
+minutes with builds beside it when it was stopped; SECT saw it end in about 14. It
+took 75 s hosted on 2026-11-25 (run 45594701363). Four stacks 20 s apart
+were all under `replay_or_derive`, asked by `join::germ_section` three times and by
+`join::carried_component` once.

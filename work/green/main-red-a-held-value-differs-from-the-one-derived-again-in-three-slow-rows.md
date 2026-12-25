@@ -2,9 +2,11 @@
 id: main-red-a-held-value-differs-from-the-one-derived-again-in-three-slow-rows
 kind: issue
 title: main red: a held value differs from the one derived again, in two sweep slow rows and one viewer row
-status: open
+status: closed
 opened: 2026-12-25
 priority: P1
+closed: 2026-12-25
+pr: 11163
 ---
 
 
@@ -128,15 +130,17 @@ own derivation made, so a release build reads the right one there.
 **Left to do**: compare a deferred zero as deferred, whatever its index, and
 run the seven rows. The two `editor-core` rows and the donut rows were not run.
 
-## Two `editor-core` rows that unite a bolt and a plate (2026-12-25, MSOLVE)
+## Closed: the seven viewer rows and the two `editor-core` rows are green (2026-12-25, UX)
 
-`flag_and_pivot_structural::a_bolt_pivot_mated_to_its_hole_is_seated_and_fitted_by_it`
-and `::a_shaft_off_the_mated_axis_but_for_its_numbers_is_a_finding` (both of
-PR 11099) panic at `k_stats.rs:4374` with main merged in, through
-`SectionTable`. With the digits of `ZeroWord(n)` left out of the comparison in
-`crates/topo/src/kept_reading.rs`, in a local build only, both pass, and so do
-two rows of `kept_proofs`
-(`a_line_of_another_profile_is_cut_with_the_profile_that_draws_it`,
-`a_mate_elsewhere_onto_identity_copies_is_what_a_row_is_offered_an_edit_by`),
-which were bisected to PR 10503's merge, `a2fb41414`. So in these four a
-deferred zero's index is all that parts the texts.
+PR 11163 gives a deferred zero the same text whatever its entry's number is
+(`ZeroWord`, `crates/geom-core/src/predicate.rs`). With it, on main at
+`a11ada5e387`, the seven viewer rows and the two `editor-core` rows pass.
+
+- **The merge that turned the viewer rows is PR 10503's**: all seven pass on
+  its first parent, `3db1595eee8`, and fail on `a2fb4141477`.
+- **The number was the only difference.** The two texts of the boss joined to
+  its plate were written out and compared whole, and with the number alone left
+  out of the comparison all seven rows pass on `a2fb4141477`. So a release build
+  got no other answer here.
+- **Not run**: the rows that cut a donut with a Boolean. The nightly has them,
+  and one that is still red is a row of its own.

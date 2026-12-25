@@ -88,7 +88,7 @@ fn mev_disp(t0: f64, t1: f64) -> Disp {
             r#loop: seed.r#loop,
         },
         b,
-        EdgeCurveSpec::arc_of_circle(c, t0, t1).unwrap(),
+        EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(c), t0, t1).unwrap(),
         tol,
     );
     match r {
