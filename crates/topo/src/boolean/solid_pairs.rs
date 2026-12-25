@@ -337,3 +337,45 @@ impl Links {
         out.into_values().collect()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::panic)]
+
+    use geom_core::Tol;
+
+    use super::{OperandRecords, PairStands, SolidPairs, SweepStrategy};
+    use crate::test_support::meeting::{Pose, posed_boxes};
+
+    /// **The four answers**, of bricks beside the unit cube with no record
+    /// between the two: clear of it, on its side,
+    /// through it, and four ε off its side.
+    #[test]
+    fn a_pair_of_solids_stands_in_one_of_four_ways() {
+        let tol = Tol::witness();
+        let gap = 1.0 + 4.0 * tol.eps();
+        let stands = |x: (f64, f64)| {
+            let cube = [(0.0, 1.0); 3];
+            let pair = [cube, [x, (0.0, 1.0), (0.0, 1.0)]];
+            let body = posed_boxes("a pair", &pair, &Pose::rest(), tol);
+            let records = OperandRecords::default();
+            let pairs = SolidPairs::<f64>::of(&body, &records, SweepStrategy::Realized, tol);
+            pairs.unwrap().read([0, 1]).unwrap()
+        };
+        for (x, want) in [
+            ((1.1, 2.0), "Apart"),
+            ((1.0, 2.0), "Touching"),
+            ((0.5, 2.0), "Overlapping"),
+            ((gap, 2.0), "Undecided"),
+        ] {
+            let read = stands(x);
+            let is = match read {
+                PairStands::Apart => "Apart",
+                PairStands::Touching => "Touching",
+                PairStands::Overlapping => "Overlapping",
+                PairStands::Undecided(_) => "Undecided",
+            };
+            assert_eq!(is, want, "{x:?}: {read:?}");
+        }
+    }
+}

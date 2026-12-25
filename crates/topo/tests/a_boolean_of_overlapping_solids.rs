@@ -534,20 +534,28 @@ fn a_cut_by_pieces_that_overlap_and_rest_builds_in_every_order() {
 }
 
 /// **A pair of the tool's pieces is asked nothing where it does not meet in
-/// the target**: two bricks four ε apart, which no reading tells apart,
-/// outside it.
+/// the target**: two bricks outside it, four ε apart, which no reading tells
+/// apart, or twelve ε into each other, an overlap that their union refuses to
+/// build. A cut of a target that holds the two refuses.
 #[test]
-fn a_pair_undecided_outside_the_target_is_not_read() {
-    let gap = 4.0 * Tol::witness().eps();
-    let tool = [
-        [(0.0, 1.0), (0.0, 1.0), (-2.0, 1.0)],
-        [(1.0 + gap, 2.0), (0.0, 1.0), (-2.0, -1.0)],
-    ];
-    let target = [[(-1.0, 3.0), (-1.0, 2.0), (0.0, 2.0)]];
-    let cut = op(BooleanOp::Subtract, &bricks(&target), &bricks(&tool)).expect("the cut builds");
-    let (solids, shells, volume) = measured(&cut);
-    assert_eq!((solids, shells), (1, 1));
-    assert!((volume - 23.0).abs() < 1e-9, "{volume}");
+fn a_pair_that_meets_outside_the_target_is_neither_read_nor_united() {
+    for gap in [4.0, -12.0].map(|k| k * Tol::witness().eps()) {
+        let tool = bricks(&[
+            [(0.0, 1.0), (0.0, 1.0), (-2.0, 1.0)],
+            [(1.0 + gap, 2.0), (0.0, 1.0), (-2.0, -1.0)],
+        ]);
+        let from = |z: f64| brick(&[(-1.0, 3.0), (-1.0, 2.0), (z, 2.0)]);
+        let cut = op(BooleanOp::Subtract, &from(0.0), &tool).expect("the cut builds");
+        let (solids, shells, volume) = measured(&cut);
+        assert_eq!((solids, shells), (1, 1), "{gap}");
+        assert!((volume - 23.0).abs() < 1e-9, "{gap}: {volume}");
+        let holding = op(BooleanOp::Subtract, &from(-3.0), &tool);
+        assert!(
+            holding.is_err(),
+            "{gap}: {:?}",
+            holding.map(|r| measured(&r))
+        );
+    }
 }
 
 /// **A record between two pieces does not say that they overlap nowhere**: a

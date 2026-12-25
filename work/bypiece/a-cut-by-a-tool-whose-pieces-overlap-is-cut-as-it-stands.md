@@ -47,9 +47,8 @@ the kernel's limit, not the model's.
 **Confirmed by a run, and not only a refusal.** On main a cut by two
 crossing bricks builds one solid of volume 2.405 where 5.752 is right, or
 refuses in the join. The tool's overlapping solids are now united first, as
-its resting ones are (`crates/topo/README.md`, `[topo.cut-material]`): two
-solids with no face record between them are certified apart or judged by
-their own union.
+its resting ones are (`crates/topo/README.md`, `[topo.cut-material]`). How two
+of them stand is read, and not taken from the records between them.
 
 A document's cut whose result keeps a vertex where the pieces' skins cross
 still refuses, in its names:

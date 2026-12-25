@@ -124,15 +124,16 @@ fn a_cut_by_drums_that_share_a_lens_drills_their_material() {
 
 /// **Round pieces that only touch are cut out as they stand**: balls that
 /// kiss, a ball and a rod, two rods that cross, each pair tangent at a point,
-/// inside a block. The at-rest census decides none of these, and their own
-/// meet refuses: a direction along which one ends where the other begins says
-/// that they hold nothing in common. Red where every pair not certified apart
-/// is united, which the union refuses.
+/// inside a block. The at-rest census decides none of these, and the ball and
+/// the rod, tangent off the rod's seam, refuse their own meet too: a direction
+/// along which one ends where the other begins says that they hold nothing in
+/// common. Red where every pair not certified apart is united, which the union
+/// refuses.
 #[test]
 fn a_cut_by_round_pieces_that_kiss_leaves_a_cavity_each() {
     let tol = Tol::witness();
-    let ball = |x: f64| {
-        let ball = sweep::test_support::ball_poled_z_at(0.4, Vec3::new(x, 0.0, 0.0), tol);
+    let ball = |x: f64, y: f64| {
+        let ball = sweep::test_support::ball_poled_z_at(0.4, Vec3::new(x, y, 0.0), tol);
         finished("a ball", ball, tol)
     };
     let of_a_ball = 4.0 / 3.0 * PI * 0.064;
@@ -150,10 +151,10 @@ fn a_cut_by_round_pieces_that_kiss_leaves_a_cavity_each() {
     );
     let block = block([-2.0; 3], [2.0; 3]);
     for (what, x, y, less) in [
-        ("two balls", ball(0.0), ball(0.8), 2.0 * of_a_ball),
+        ("two balls", ball(0.0, 0.0), ball(0.8, 0.0), 2.0 * of_a_ball),
         (
             "a ball and a rod",
-            ball(0.8),
+            ball(0.8 * 0.6_f64.cos(), 0.8 * 0.6_f64.sin()),
             rod.clone(),
             of_a_ball + of_a_rod,
         ),
