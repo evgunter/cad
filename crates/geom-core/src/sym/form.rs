@@ -1371,10 +1371,22 @@ fn rationalize_constants(mut num: Poly, keys: Keys, cx: Cx) -> Option<(Poly, Key
 /// the ring's coefficient bound — every input the answer reads.
 type GcdKey = (u128, u128, usize, u64);
 
+/// One remembered gcd ([`settle_gcd`]).
+#[derive(Clone)]
+struct SettledGcd {
+    /// The gcd, or that none was found.
+    g: Option<Poly>,
+    /// Whether it ran out of work, noted again on a hit ([`fell_short`]).
+    short: bool,
+    /// Whether the ring's bound stopped it, noted again on a hit
+    /// ([`ring_stopped`]).
+    stopped: bool,
+}
+
 std::thread_local! {
     /// [`settle_gcd`]'s answers on this thread, each with whether the
     /// work ran out computing it.
-    static SETTLE_GCDS: core::cell::RefCell<std::collections::HashMap<GcdKey, (Option<Poly>, bool, bool)>> =
+    static SETTLE_GCDS: core::cell::RefCell<std::collections::HashMap<GcdKey, SettledGcd>> =
         core::cell::RefCell::default();
 }
 
@@ -1402,7 +1414,8 @@ fn settle_gcd(num: &Poly, k: &Poly, budget: SymBudget) -> Option<Poly> {
         budget.max_work(),
         super::rational::coeff_bound(),
     );
-    let (g, short, stopped) = match SETTLE_GCDS.with(|m| m.borrow().get(&key).cloned()) {
+    let SettledGcd { g, short, stopped } = match SETTLE_GCDS.with(|m| m.borrow().get(&key).cloned())
+    {
         Some(hit) => hit,
         None => {
             let mut work = gcd_work(budget);
@@ -1413,7 +1426,11 @@ fn settle_gcd(num: &Poly, k: &Poly, budget: SymBudget) -> Option<Poly> {
             if g.is_some() {
                 RING_STOPS.set(stops);
             }
-            let entry = (g, work.exhausted(), ring_stops() != stops);
+            let entry = SettledGcd {
+                g,
+                short: work.exhausted(),
+                stopped: ring_stops() != stops,
+            };
             SETTLE_GCDS.with(|m| {
                 let mut m = m.borrow_mut();
                 if m.len() >= SETTLE_GCDS_CAP {
