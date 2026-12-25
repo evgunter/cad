@@ -616,6 +616,8 @@ mod r1_mate3_probes;
 mod r2_mate3_probes;
 #[path = "r2_mesh1_donut_probes.rs"]
 mod r2_mesh1_donut_probes;
+#[path = "rays_near_the_bands_edges_read_what_their_members_read.rs"]
+mod rays_near_the_bands_edges_read_what_their_members_read;
 #[path = "rehome_rings_lune.rs"]
 mod rehome_rings_lune;
 #[path = "review_4704_flush_round_oracle.rs"]
@@ -630,6 +632,8 @@ mod review_5956_r2_probes;
 mod review_approx_through_a_motion;
 #[path = "review_arm_vs_reach_probes.rs"]
 mod review_arm_vs_reach_probes;
+#[path = "review_band_rays.rs"]
+mod review_band_rays;
 #[path = "review_copy_out_1.rs"]
 mod review_copy_out_1;
 #[path = "review_r2_vv_probes.rs"]

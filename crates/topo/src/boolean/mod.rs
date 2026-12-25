@@ -814,7 +814,6 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::Order
             | R::Vertex
             | R::Edge
-            | R::EdgeStraddle
             | R::EdgeSpan
             | R::Winding
             | R::MetEdgeRepresents
@@ -893,12 +892,9 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
         use crate::boolean::vtxfac::VertexGlueUnraisedRead as R;
-        return Some(match read {
-            R::HeldCarrierDatum => {
-                "whether a face lies on the carrier of a face its pierce point's vertex bounds"
-            }
-            R::PierceApexPlane => return None,
-        });
+        return match read {
+            R::PierceApexPlane => None,
+        };
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
         use crate::rows::SlitRead as R;
