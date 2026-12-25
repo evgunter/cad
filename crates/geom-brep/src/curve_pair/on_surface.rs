@@ -3238,6 +3238,23 @@ mod tests {
         }
     }
 
+    /// **A reach is taken from the end's clearance in metres, as the
+    /// clearance is**: on a circle of radius 3, a point 150 nm round from the
+    /// end of an arc, whose reach of 45 nm moves its turn by up to π times
+    /// that and leaves less than the band. Red where the reach's turn is not
+    /// metered, a third of its length here.
+    #[test]
+    fn a_reach_is_metered_as_its_edges_clearance_is() {
+        let circle = Curve3::circle(Point3::origin(), z(), geom_core::Size::fixture(3.0), x());
+        let edge = OnSurface::edge(key(), &circle, (-6.0, 0.0));
+        let place = |reach| {
+            let band = Band::new(1e-9, 1e-8).unwrap();
+            edge.place(circle.eval(-5e-8), Some(reach), band)
+        };
+        assert!(matches!(place(4.5e-8), Err(MeetRefusal::Place(_))));
+        assert!(matches!(place(1e-8), Ok(Some(_))));
+    }
+
     /// **A point in band of an edge's end for its reach is refused, and not
     /// finally** (E6): over a box, a point 50 nm round a unit circle from
     /// the end of an arc, whose reach of 13 nm moves its turn by up to π

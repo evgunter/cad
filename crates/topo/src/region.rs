@@ -2794,6 +2794,66 @@ mod tests {
         assert!(off_leg(&line, y, None, AT, b()), "the middle alone");
     }
 
+    /// **An open end is read off the leg at the farthest candidate alone**
+    /// ([`Leg::short_of_end`]): a landing 20 nm short of an open end, within
+    /// 20 nm of what it stands for, may be at the end or 40 nm short of it.
+    /// It is set aside, and not off the leg. Within 0.5 nm of the end at its
+    /// farthest it is off. Red where the nearest candidate is read there.
+    #[test]
+    fn a_landing_short_of_an_open_end_for_its_reach_is_not_off_the_leg() {
+        let mut line = leg(x_line(), Some(1.0)).values();
+        if let Some(end) = &mut line.end {
+            end.open = true;
+        }
+        let read = |short: f64, reach: f64| {
+            let y = Point3::new(1.0 - short, 0.0, 0.0);
+            line.place(y, Some(MeetingReach::Space(reach)), AT, b())
+        };
+        let got = read(2e-8, 2e-8);
+        assert!(matches!(got, Err(RayFault::InBand(_))), "{got:?}");
+        assert!(matches!(read(0.0, 5e-10), Ok(None)));
+    }
+
+    /// **A landing whose reach shares its parameter is split, and decided
+    /// on a narrower box**, at `Sym`: a landing at `x` whose reach is `x/2`.
+    /// At every member the nearest candidate stands `x/2` ahead of the start.
+    /// Over `[24, 60]` nm the reach is read at its most, 30 nm, and the
+    /// landing at its least, 24 nm: refused, and not finally. Over
+    /// `[30, 33]` nm it is on the leg. Red where the refusal is final.
+    #[test]
+    fn a_landing_that_shares_a_parameter_with_its_reach_is_split() {
+        use geom_core::sym::{ParamSymbol, SymBudget, SymRules, with_session_rules};
+        use geom_core::{Interval, Real as _, Sym};
+        type S = Sym<Interval>;
+        let budget = SymBudget {
+            max_terms: 256,
+            max_degree: 64,
+        };
+        let read = |lo: f64, hi: f64| {
+            with_session_rules(budget, SymRules::shipped(), || {
+                let over = Interval::from_bounds(lo, hi);
+                let x = S::param_over(ParamSymbol::new(1), over, lo, hi);
+                let leg = Leg {
+                    course: Places::Line(geom::Line {
+                        origin: Point3::origin(),
+                        dir: geom_core::UnitVec3::exact_x(),
+                    }),
+                    end: None,
+                };
+                let y = Point3::new(x, S::zero(), S::zero());
+                let reach = MeetingReach::Space(x * S::from_f64(0.5));
+                match leg.place(y, Some(reach), AT, b()) {
+                    Ok(on) => Ok(on.is_some()),
+                    Err(RayFault::InBand(RegionRefusal::Escalated(d))) => Err(d.terminal_sliver),
+                    Err(other) => panic!("{other:?}"),
+                }
+            })
+            .0
+        };
+        assert_eq!(read(2.4e-8, 6e-8), Err(false));
+        assert_eq!(read(3e-8, 3.3e-8), Ok(true));
+    }
+
     /// **A landing in band for its reach is no final refusal** (E6): over a
     /// box, a landing 13.1 nm ahead of the leg's start, or short of its
     /// end, within 10 nm of what it stands for. A smaller box's reach is

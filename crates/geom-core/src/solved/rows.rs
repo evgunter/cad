@@ -411,28 +411,21 @@ fn an_absent_reach_proves_a_zero_and_a_reach_of_zero_does_not() {
 }
 
 /// **A reach combines from above, and one that bounds nothing stays so**:
-/// a sum is no less than the real one, the larger of two is the larger,
-/// and one that is no bound (negative, infinite, no number) reads no sign,
-/// alone or combined. Red with the sum rounded to nearest (`0.1 + 0.2` and
-/// a float step), and with the larger of a reach and no number the reach.
+/// a sum is no less than the real one, and one that is no bound (negative,
+/// infinite, no number) reads no sign, alone or combined. Red with the sum
+/// rounded to nearest, a reach's with a reach or with a room.
 #[test]
 fn a_reach_combines_from_above_and_no_bound_stays_none() {
     let reach = Reach::metres;
     // `1 + 2⁻⁵⁴` rounds to 1, under the real sum.
     let tiny = 2.0_f64.powi(-54);
     assert_eq!(reach(1.0).plus(reach(tiny)), reach(1.0_f64.next_up()));
-    for (a, b) in [(1.0, 2.0), (2.0, 1.0)] {
-        assert_eq!(reach(a).larger(reach(b)), reach(2.0));
-    }
+    let left = Margin::of(0.0).less_reach_in(1.0, Some(reach(tiny)));
+    assert_eq!(left.at_f64(), 1.0_f64.next_down());
     assert_eq!(Reach::both(None, Some(reach(1.0))), Some(reach(1.0)));
     assert_eq!(Reach::both(None, None), None);
     for none in [-1.0, f64::INFINITY, f64::NAN] {
-        let combined = [
-            reach(none),
-            reach(none).plus(reach(1.0)),
-            reach(none).larger(reach(1.0)),
-            reach(1.0).larger(reach(none)),
-        ];
+        let combined = [reach(none), reach(none).plus(reach(1.0))];
         for held in combined {
             let read = decide_reaching(SolvedAsked::SolvedRow, Margin::of(1.0), Some(held), band());
             assert!(
@@ -474,4 +467,83 @@ fn a_reach_read_off_a_value_is_its_upper_end_over_the_box() {
         band(),
     );
     assert!(matches!(read, Err(d) if d.margin.is_invalid()), "{read:?}");
+}
+
+/// **A room is not put back with the reach that is spent out of it**: 5 nm
+/// moved in a room of 5.5 nm. Less a reach of 5 nm it reads −4.5 nm, in the
+/// band, and less one of 0.1 nm it reads zero, so the first is not final,
+/// though the 5 nm alone are in the band. In a room of 0.5 nm it is in the
+/// band at every smaller reach, which is final, and so it is past the room
+/// the other way. Red where the room goes to zero with the reach. (PR
+/// 11007's review.)
+#[test]
+fn a_room_is_not_put_back_with_the_reach() {
+    let band = Band::new(1e-9, 1e-8).expect("a band");
+    let read = |room: f64, reach: f64| {
+        let reach = Some(Reach::metres(reach));
+        let at = |x: f64| Margin::of(Interval::from_f64(x));
+        [
+            at(-5e-9).less_reach_in(room, reach),
+            at(5e-9).plus_reach_in(-room, reach.map(|_| Reach::metres(0.0))),
+        ]
+        .map(|m| {
+            crate::k_stats::decide_reported(SolvedAsked::SolvedRow, m, band)
+                .err()
+                .map(|d| d.erased().terminal_sliver)
+        })
+    };
+    assert_eq!(read(5.5e-9, 1e-10)[0], None, "a smaller reach decides");
+    assert_eq!(read(5.5e-9, 5e-9)[0], Some(false));
+    assert_eq!(read(5e-10, 1e-9), [Some(true); 2]);
+}
+
+/// **No final refusal is decided by a smaller box and a smaller reach**, at
+/// each of the three readings, over a grid of boxes about the band and of
+/// reaches. Red where a refusal under a reach is final for the band the
+/// moved margin lies in. (PR 11007's review.)
+#[test]
+fn a_final_refusal_is_never_decided_by_a_smaller_box() {
+    const Z: f64 = 1e-9;
+    let band = Band::new(Z, 10.0 * Z).expect("a band");
+    let row = SolvedAsked::SolvedRow;
+    let read = |(lo, hi): (f64, f64), reach: f64| {
+        let value = Interval::from_bounds(lo, hi);
+        let reach = Some(Reach::metres(reach));
+        let signed = decide_reaching_signed(row, value, reach, band).err();
+        let signed = signed.map(|d| d.diag().terminal_sliver);
+        if lo < 0.0 {
+            return [None, None, signed];
+        }
+        let nearest = decide_reaching(row, Margin::of(value), reach, band).err();
+        let farthest = decide_lengthened(row, Margin::of(value), reach, band).err();
+        [
+            nearest.map(|d| d.terminal_sliver),
+            farthest.map(|d| d.erased().terminal_sliver),
+            signed,
+        ]
+    };
+    let at = |k: i32| f64::from(k) * 0.5 * Z;
+    let mut finals = 0;
+    for lo in -30..=30 {
+        for width in [0, 1, 7] {
+            for reach in 0..=30 {
+                let refused = read((at(lo), at(lo + width)), at(reach));
+                for (door, _) in (0..).zip(refused).filter(|(_, d)| *d == Some(true)) {
+                    finals += 1;
+                    for x in lo..=lo + width {
+                        for smaller in (0..=reach).step_by(3) {
+                            let member = read((at(x), at(x)), at(smaller))[door];
+                            assert!(
+                                member.is_some(),
+                                "door {door}: [{lo}, {}] under {reach} is final, and {x} \
+                                 under {smaller} decides",
+                                lo + width
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(finals > 1000, "{finals}");
 }

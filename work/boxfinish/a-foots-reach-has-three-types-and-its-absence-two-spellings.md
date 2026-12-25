@@ -45,7 +45,7 @@ Found by the second review of PR 10008.
 `geom_core::solved::Reach` is the one type, and every reading in `solved.rs`
 takes it as an `Option`. A length computed at the scalar becomes one by
 `Reach::of`, which each scalar answers for itself (`Decide::reach_over`).
-What was `Reach` (across and along together) is `Admission`. The zero tests
+What was `Reach` (across and along together) is `CandidateBound`. The zero tests
 in `replace_face` are gone: a span end, a closed form and a held point hand
 on `None` from where they are made.
 

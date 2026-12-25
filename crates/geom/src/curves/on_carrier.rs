@@ -203,7 +203,8 @@ pub struct Foot<'c, T: Real> {
 /// certify nothing. The parameter is not handed out: a caller has it only
 /// inside a reading ([`Self::read_by`]), whose answer is then what it
 /// stores. The foot as an answer is [`Curve3::settle_foot`]'s, another type.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug)]
+#[cfg_attr(any(test, feature = "test-support"), derive(PartialEq))]
 #[must_use = "a place decides nothing until it is read"]
 pub struct Sought<T> {
     t: T,
@@ -636,7 +637,8 @@ impl<T> FootParam<T> {
 }
 
 /// Where [`Foot::on_carrier`] places a point.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug)]
+#[cfg_attr(any(test, feature = "test-support"), derive(PartialEq))]
 pub enum OnCarrier<T> {
     /// Within the band of the carrier at the foot `t`; `margin` is the
     /// gap reading's.

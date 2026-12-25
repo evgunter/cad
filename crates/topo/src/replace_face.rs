@@ -8038,6 +8038,41 @@ mod read_ends_rows {
         .expect("a corner on the carrier reads");
         assert_eq!((p.spec.param_start, p.spec.param_end), (0.5, 0.5));
     }
+
+    /// **An end is within ε at every candidate its foot admits**: a corner
+    /// a straight spline passes by a little less than the 2ε that reads
+    /// coincident, by less than the float step its foot's bracket is long.
+    /// The foot's own gap is within ε, and another candidate's need not be:
+    /// it escalates. Ten times that nearer, it reads. Red where the ends are
+    /// read at their feet alone.
+    #[test]
+    fn an_end_is_within_eps_at_every_candidate_of_its_foot() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let read = |short: f64| {
+            let net = geom::NurbsCurve3::new(
+                geom_core::KnotVector::unit_segment(core::num::NonZeroUsize::MIN),
+                vec![Point3::origin(), Point3::new(1.0, 0.0, 0.0)],
+                vec![1.0; 2],
+            )
+            .unwrap();
+            let corner = Point3::new(0.3, 2.0 * band.zero() - short, 0.0);
+            read_ends(
+                &mut plan(Curve3::Nurbs(std::sync::Arc::new(net))),
+                &std::collections::BTreeMap::from([(VertexKey::default(), corner)]),
+                None,
+                band,
+                tol,
+                <f64 as crate::AtRestPolicy>::spline_foot(),
+            )
+        };
+        let got = read(1e-18);
+        assert!(
+            matches!(got, Err(ReplaceFaceError::Escalated { .. })),
+            "{got:?}"
+        );
+        assert!(read(1e-14).is_ok(), "{:?}", read(1e-14));
+    }
 }
 
 /// [`place_on_pair`]: a corner put on its section's node.

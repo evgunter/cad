@@ -868,6 +868,16 @@ fn two_crossings_are_parted_for_every_candidate_or_refuse() {
         every.meetings,
         every.refused
     );
+    // One and a half reaches apart: within the two together, and past
+    // either alone. Red where one of the two is dropped.
+    let (a, b) = (0.4, 0.4 + 1.5e-6);
+    let both = place(&span, &[a, b], &[along(a), along(b)], &apart, band());
+    assert!(
+        both.meetings.is_empty() && matches!(both.refused[..], [(_, PlaceWhy::Reach)]),
+        "within both reaches together: {:?} {:?}",
+        both.meetings,
+        both.refused
+    );
     let far = place(
         &span,
         &[0.3, 0.7],

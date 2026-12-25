@@ -93,7 +93,7 @@ use geom_core::bisect::{Budget, Step, bisect_within};
 use geom_core::interval::{certified_hi, certified_lo, dot, max_bound};
 use geom_core::k_stats::{Wanting, one_sided};
 use geom_core::solved::{
-    Admission, Admitted, Checked, Reach, Unadmitted, decide_admit, decide_reaching,
+    Admitted, CandidateBound, Checked, Reach, Unadmitted, decide_admit, decide_reaching,
 };
 use geom_core::spline::Knots;
 use geom_core::work::{Allowed, Cap, Counted};
@@ -179,7 +179,7 @@ pub struct ChartMeeting<T: Real> {
     /// What that check bounded: along, the span's length over the box
     /// the walk proved the meeting the one solution of, which every
     /// parameter the meeting could be stored at lies in.
-    pub reach: Admission,
+    pub bound: CandidateBound,
     /// The chart point, `(u, v)`: the place the meeting was read at, an
     /// `f64` beside the stored `t` (`geom-core` README, DL5.2: a place
     /// is never a `T`).
@@ -1435,8 +1435,8 @@ pub fn settle<T: geom_core::Certifies>(
                     SplineFaceRefusal::Fault(BOX_MISSES_ITS_MIDDLE)
                 })
             })?;
-        let (t, reach) = t.into_parts();
-        let along = reach.along();
+        let (t, bound) = t.into_parts();
+        let along = bound.along();
         let mut at_end = false;
         for end in ends {
             at_end |= gap_as(SplineFaceRead::RootAtEnd, point, end, along)? == Sign::Zero;
@@ -1449,14 +1449,14 @@ pub fn settle<T: geom_core::Certifies>(
                 SplineFaceRead::RootsApart,
                 point,
                 before.point,
-                Reach::both(along, before.reach.along()),
+                Reach::both(along, before.bound.along()),
             )? == Sign::Zero
         {
             return Err(Unsettled::Tangency.into());
         }
         out.push(ChartMeeting {
             t,
-            reach,
+            bound,
             uv: (um, vm),
             point,
         });

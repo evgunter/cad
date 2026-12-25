@@ -53,10 +53,12 @@ review of PR 10008, by unit probes; no document is known to reach either.
 ## Closed
 
 A reach is a margin's term (`Margin::less_reach`, `plus_reach`), so finality
-reads the value alone; `settle_reported`'s slack goes in the same way, and so
-does the reach in `OnSurface::place`'s clearance from an edge's ends, a
-caller this row did not list. A bound that a smaller box may move either way
-goes in by `Margin::less_unsettled`, under which nothing is final:
-`height_against_tube`, the run box and `bound_within_eps`. The last of the
-three was never called final: its margin is `ε` less the gap, so with the
-gap put back it is `ε`, which reads zero.
+reads the value alone. So does the reach in `OnSurface::place`'s clearance
+from an edge's ends, a caller this row did not list. `topo::link`'s slack,
+which is no reach, goes in as a bound (`Held::bound_read`), under which
+nothing is final. A bound that a smaller box may move either way goes in by
+`Margin::less_unsettled`, under which nothing is final either:
+`height_against_tube`, the run box, `bound_within_eps`, and `one_record`'s
+limb, the number an edge's certificate drew, which this row did not list. The
+third was never called final: its margin is `ε` less the gap, so with the gap
+put back it is `ε`, which reads zero.

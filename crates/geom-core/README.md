@@ -172,8 +172,8 @@ re-posed.
 How far along another candidate lies has one type, `solved::Reach`, which
 every such reading takes. It is a bound, so only a margin's term reads its
 number. A place with no other candidate has none, which is not a reach of
-zero: over a bound no margin is proved zero. It shrinks with the box, so a
-refusal under it is final only where the reading alone is in the band.
+zero: over a bound no margin is proved zero. It may shrink with the box, so
+a refusal under it is final only where the reading alone is in the band.
 
 **Where a crossing stands against a feature** (an end, a trim edge,
 another root), its root searched or in closed form, is asked in a form

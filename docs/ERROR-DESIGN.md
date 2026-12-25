@@ -186,8 +186,8 @@ which is a rule of the kernel, held by a test.
   it reads none, no split can help, and the leaf refuses naming the
   node.
 - **A leaf is refused as a sliver, and not split, only where no smaller
-  leaf could decide its question.** Under a bound that shrinks with the box
-  (a reach, a pad) that is where the reading alone lies in the band, and
+  leaf could decide its question.** Under a bound that may shrink with the
+  box (a reach, a pad) that is only where the reading alone lies in the band, and
   under one that a smaller box may move either way it is nowhere
   (`geom_core::Margin::less`, `less_unsettled`).
 - **A spent budget refuses**, naming the node it stopped on.

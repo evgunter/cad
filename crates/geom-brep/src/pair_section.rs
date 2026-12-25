@@ -5032,12 +5032,14 @@ impl<T: Decide> CarriedComponent<T> {
             let moved = Margin::of(-(self.carrier.eval(at) - self.carrier.eval(t)).norm());
             geom_core::k_stats::steer(
                 SectionSiteRead::SiteFootWindow,
-                match Reach::both(along, reach) {
-                    Some(reach) if !geom::one_foot::mutant("window-without-reach") => {
-                        moved.less_reach_in(window, reach)
-                    }
-                    _ => moved.less(-window),
-                },
+                moved.less_reach_in(
+                    window,
+                    if geom::one_foot::mutant("window-without-reach") {
+                        None
+                    } else {
+                        Reach::both(along, reach)
+                    },
+                ),
                 "F66",
             )
         });
@@ -5494,9 +5496,8 @@ fn clear_of<T: Decide>(
     }
     // The foot the witness stands for lies within twice the zero of it, and
     // the foot's own candidates within their reach of that.
-    let of_witness = Reach::metres(2.0 * band.zero());
-    let reach = along.map_or(of_witness, |along| of_witness.plus(along));
-    let past = |meter| span.end_gap(t, end, meter).plus_reach(reach);
+    let of_witness = 2.0 * band.zero();
+    let past = |meter| span.end_gap(t, end, meter).plus_reach_in(of_witness, along);
     let far = decide_nonzero_reported(SectionSiteRead::SiteInSpanPast, past(GapMeter::Clear), band)
         .map_err(|e| SiteRefusal::undecided(e.erased()))?;
     if far.0 == NonzeroSign::Negative {
@@ -5865,6 +5866,21 @@ mod wiring {
             )),
             "a walk with no speed bound is a limit of the reading"
         );
+    }
+
+    /// **A site past its arc's stop is excluded only past its foot's reach
+    /// of it** ([`super::clear_of`]): a foot 50 nm past the stop of a unit
+    /// circle's arc, another candidate for which may lie 100 nm off, inside.
+    /// With no other candidate it is off the arc. Red where the reading past
+    /// the end leaves the foot's reach out.
+    #[test]
+    fn a_site_past_its_arcs_stop_is_excluded_only_past_its_foots_reach() {
+        let (component, ..) = a_shallow_foot_on_the_unit_circle(0.0, 0.5);
+        let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
+        let read = |reach| component.within_span(1.0 + 5e-8, reach, band);
+        let reach = Some(geom_core::solved::Reach::metres(1e-7));
+        assert!(read(reach).is_err(), "{:?}", read(reach));
+        assert_eq!(read(None), Ok(None));
     }
 
     /// **A site past an arc's end is excluded only past the witness's

@@ -203,8 +203,11 @@ impl<T: Real> Held<T> {
         }
     }
 
-    /// How far along the carrier another candidate could stand from the
-    /// proposed one: the bracket's length, or a span end's arc.
+    /// How far along the carrier the **crossing** could stand from the
+    /// proposed parameter: the bracket's length, or a span end's arc. A
+    /// reader that places what stands on the curve there asks this
+    /// ([`Place::reach`]). Not the bound on what may be stored, for which an
+    /// end has no other candidate ([`Self::along`]).
     pub(crate) fn reach(&self) -> T {
         match self {
             Self::Composite(bracket) => bracket.reach(),
@@ -217,7 +220,9 @@ impl<T: Real> Held<T> {
         }
     }
 
-    /// The reach along the carrier ([`Along`]).
+    /// The bracket every **parameter the door stores** lies in ([`Along`]):
+    /// an end's is the end alone, with no reach. Not how far off the
+    /// crossing itself could be, which an end's arc bounds ([`Self::reach`]).
     pub(super) fn along(&self) -> Along<T> {
         match self {
             Self::Composite(bracket) => Along::whole(bracket.length(), bracket.ends()),
@@ -289,7 +294,7 @@ impl<T: Decide> Along<T> {
 
 // sole-bounds: payload — `metres` reads a searched crossing's reach along its carrier at its
 // bracket's upper end, into the f64 its storing door bounds the other candidates by
-// (`solved::Admission`) and stops; nothing branches on it here. A poisoned one is a NaN, which the
+// (`solved::CandidateBound`) and stops; nothing branches on it here. A poisoned one is a NaN, which the
 // storing door refuses (`Unadmitted::Unbounded`)
 impl<T: geom_core::Bounds> Along<T> {
     /// **The reach in metres**, an upper bound read off the scalar's
