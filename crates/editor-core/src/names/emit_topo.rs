@@ -893,9 +893,13 @@ impl Joined {
     ///
     /// An edge that closes starts and ends at its one vertex whichever way
     /// it runs, so no way is read: the plane touches the operand edge there,
-    /// or the vertex is no crossing. One that lies along whole operand edges
-    /// and does not close ends at the operand's own vertices, and holds no
-    /// crossing.
+    /// or the vertex is no crossing.
+    ///
+    /// One that lies along whole operand edges and does not close is read as
+    /// holding no crossing. *Not yet* true of a bore's rim that the plane
+    /// touches: its material side is pinched to two cusps there, so the rim
+    /// runs whole from one vertex of the touch to the other
+    /// (`work/borders/a-cut-that-touches-a-bores-rim-refuses-its-names-as-a-kernel-bug.md`).
     ///
     /// # Errors
     ///
