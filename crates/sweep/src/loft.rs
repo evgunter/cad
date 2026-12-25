@@ -180,7 +180,7 @@ pub struct Lofted<T: topo::AtRestPolicy, B = <T as topo::AtRestPolicy>::Leaf> {
     /// the segment, slabs in stacking order. A segment is one wall however
     /// wide its arcs, so a lofted circle is as many walls as its author
     /// drew arcs. Only a wall that is not held over one weight
-    /// (`crate::skin::body_walls`) is cut, at every C⁰ knot its skinned
+    /// (`crate::skin::body_walls` names the three kinds) is cut, at every C⁰ knot its skinned
     /// surface carries in `u`: the joints between the sub-arcs that an arc
     /// wider than the ceiling is written in (`crate::skin::segment_curve`),
     /// in any section. At v-degree ≥ 2, and

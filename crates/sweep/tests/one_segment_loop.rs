@@ -689,8 +689,9 @@ fn a_lofted_one_segment_section_is_one_wall_with_a_wrap_strut() {
 /// degree ≥ 2 the wall's `v` column carries the sections' chord-length
 /// parameters, and on many of these stacks some have no reflection
 /// about `[0, 1]` that is an `f64` (`1 − fl(1/3)` is not one). Every
-/// stack builds at every degree up to 3 it supports, as one wall per slab
-/// with no C⁰ knot in it, closed
+/// stack builds at every degree up to 3 it supports, as one wall, and at
+/// degree 1 through three sections or more as four quarter walls per slab
+/// (`sweep::skin::body_walls`), with no C⁰ knot in any, closed
 /// (tier 2), and its volume enclosure holds the cylinder's `π·h`, at
 /// every ε, whether or not the quadrature reached its target there.
 #[test]
@@ -743,7 +744,8 @@ fn every_one_segment_circle_stack_builds_at_every_degree() {
                 "{what}: face {k:?} carries no C⁰ knot in u"
             );
         }
-        assert_eq!(walls, slabs, "{what}: one wall per slab");
+        let pieces = if slabs > 1 { 4 } else { 1 };
+        assert_eq!(walls, pieces * slabs, "{what}: walls per slab");
         assert_eq!(validate(&lofted.body), Ok(()), "{what}: tier 1");
         assert_eq!(validate_closed(&lofted.body), Ok(()), "{what}: tier 2");
         let m = topo::mass_properties(

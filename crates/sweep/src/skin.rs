@@ -2460,10 +2460,8 @@ fn section_degrees<T: Real>(curves: &[Vec<Vec<NurbsCurve3<T>>>], l: usize, j: us
 /// `stated` v knots where the parameters are stated shares
 /// ([`skin_with`]). `curves` are the section curves the strips were made
 /// compatible from, `[section][loop][segment]`. A wall past the exact
-/// form's limit keeps its joints in its knots ([`one_weight`]). At v-degree
-/// 1 the body's walls are the slabs, each of two sections and under the
-/// limit, so the one surface through every section that this gives is held
-/// exactly as far as the products' binomials are.
+/// form's limit keeps its joints in its knots ([`one_weight`]), and so does
+/// every wall at v-degree 1 through three sections or more ([`body_walls`]).
 fn skin_strips<T: SpanLocate>(
     validated: Vec<ValidatedProfile<T>>,
     curves: &[Vec<Vec<NurbsCurve3<T>>>],
@@ -2472,10 +2470,7 @@ fn skin_strips<T: SpanLocate>(
     params: &[T],
     stated: Option<&Knots<T>>,
 ) -> Result<LoftGeometry<T>, SkinError> {
-    let limit = match v_degree {
-        1 => geom_core::spline::pieces::BINOMIAL_EXACT_MAX,
-        _ => EXACT_WALL_DEGREE,
-    };
+    let stacked = v_degree == 1 && params.len() >= 3;
     let walls = strips
         .iter()
         .enumerate()
@@ -2483,7 +2478,11 @@ fn skin_strips<T: SpanLocate>(
             lp.iter()
                 .enumerate()
                 .map(|(j, strip)| {
-                    let held = one_weight(strip, &section_degrees(curves, l, j), limit)?;
+                    let held = if stacked {
+                        None
+                    } else {
+                        one_weight(strip, &section_degrees(curves, l, j), EXACT_WALL_DEGREE)?
+                    };
                     skin_with(held.as_deref().unwrap_or(strip), v_degree, params, stated)
                         .map(Arc::new)
                 })
@@ -2630,19 +2629,25 @@ fn stated_knots<T: SpanLocate>(
 /// the segment is held flat in the slab, where it has no wall.
 ///
 /// **A wall interpolates its sections' points** ([`one_weight`]), and no
-/// joint between an arc's pieces is a crease of it: a segment has one wall
-/// per slab. `curves` are the section curves the strips were made
-/// compatible from, `[section][loop][segment]`. A slab's wall is written
-/// from its own two sections alone, so a joint or an angle that only
-/// another section has costs it nothing. The v parameters are read off the
+/// joint between an arc's pieces is a crease of it: a segment has one
+/// wall. `curves` are the section curves the strips were made compatible
+/// from, `[section][loop][segment]`. The v parameters are read off the
 /// compatible strips.
 ///
-/// **Two kinds of segment keep the compatible strips' own weights and
-/// joints**, and the loft cuts their walls at each joint: one whose exact
-/// form passes [`EXACT_WALL_DEGREE`], and one with a joint pinned in a slab
-/// where it has a wall. There the two sections touch inside the segment,
-/// so one wall over it would pinch to a point inside its own chart, and the
-/// cut is what makes that point a corner.
+/// **Three kinds of segment keep the compatible strips' own weights and
+/// joints**, and the loft cuts their walls at each joint:
+/// - one whose exact form passes [`EXACT_WALL_DEGREE`];
+/// - one with a joint pinned in a slab where it has a wall. There the two
+///   sections touch inside the segment, so one wall over it would pinch to
+///   a point inside its own chart, and the cut is what makes that point a
+///   corner;
+/// - one at v-degree 1 through three sections or more. A slab there is
+///   ruled between two sections' points whatever their weights are, so it
+///   is the same surface; and the slabs meet at an interior section in a
+///   crease, which can turn from convex to concave along an arc as it does
+///   round a bend. An edge has to end where its crease turns, and the
+///   joints are the only places where the loft ends one
+///   (`work/loftmatch/the-loft-door-builds-bodies-with-a-mixed-dihedral-along-a-ruled-seam.md`).
 ///
 /// # Errors
 ///
@@ -2677,26 +2682,7 @@ pub(crate) fn body_walls<T: SpanLocate>(
                         .any(|i| (0..slabs).any(|s| joint(l, j, i, s) && !flat(l, j, s)));
                     let degrees = section_degrees(curves, l, j);
                     if v_degree == 1 && slabs >= 2 {
-                        let held = if touches {
-                            None
-                        } else {
-                            strip
-                                .windows(2)
-                                .enumerate()
-                                .map(|(s, pair)| {
-                                    let raw = [&curves[s][l][j], &curves[s + 1][l][j]];
-                                    one_weight(
-                                        &slab_pair(raw, pair)?,
-                                        &degrees[s..s + 2],
-                                        EXACT_WALL_DEGREE,
-                                    )
-                                })
-                                .collect::<Result<Option<Vec<_>>, _>>()?
-                        };
-                        return match held {
-                            Some(pairs) => pairs.iter().map(|p| section_slab(p)).collect(),
-                            None => strip.windows(2).map(section_slab).collect(),
-                        };
+                        return strip.windows(2).map(section_slab).collect();
                     }
                     let held = if touches {
                         None
@@ -2710,28 +2696,6 @@ pub(crate) fn body_walls<T: SpanLocate>(
         })
         .collect::<Result<_, _>>()?;
     Ok((walls, params))
-}
-
-/// **A slab's two section curves, made compatible with each other alone**:
-/// `raw` the sections' own curves, `pair` the same two in the strip that
-/// every section shares, whose end points are the corners as the door
-/// wrote them ([`pin_strips`]).
-fn slab_pair<T: SpanLocate>(
-    raw: [&NurbsCurve3<T>; 2],
-    pair: &[NurbsCurve3<T>],
-) -> Result<Vec<NurbsCurve3<T>>, SkinError> {
-    let ended = raw
-        .into_iter()
-        .zip(pair)
-        .map(|(c, held)| {
-            let mut control = c.control().to_vec();
-            let (n, held) = (control.len() - 1, held.control());
-            control[0] = held[0];
-            control[n] = held[held.len() - 1];
-            NurbsCurve3::new(c.knot_values().clone(), control, c.weights().to_vec()).map_err(built)
-        })
-        .collect::<Result<Vec<_>, _>>()?;
-    make_compatible(&ended)
 }
 
 /// The ruled wall between two section curves of one compatible strip,

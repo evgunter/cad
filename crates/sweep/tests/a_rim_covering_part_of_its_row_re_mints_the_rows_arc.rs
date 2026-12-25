@@ -213,9 +213,8 @@ fn a_whole_rim_re_mints_the_closed_form() {
 /// parent's arc: the first starting at its corner, the second ending at
 /// its other one. The re-minted body measures the unsplit volume, or
 /// stops short of the resolution as the unsplit body does, and meshes
-/// watertight: the loft cuts its wall at each sub-arc joint, so the rim
-/// is one sub-arc and neither half holds a joint for the chord schedule
-/// to land on.
+/// watertight. The rim is an arc of three sub-arcs on one wall, so each
+/// half holds one of its joints and ends inside the middle sub-arc.
 #[test]
 fn both_halves_of_a_split_rim_re_mint_the_parents_row() {
     let mut body = bulged_prism();
@@ -238,8 +237,8 @@ fn both_halves_of_a_split_rim_re_mint_the_parents_row() {
     };
     assert_eq!(
         geom_brep::iso_arc_spans(breaks),
-        1,
-        "the rim is one sub-arc"
+        3,
+        "the rim is three sub-arcs"
     );
     let mesh = mesh::tessellate(
         &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),

@@ -583,7 +583,7 @@ fn shelling_the_vase_refuses_at_a_walls_fit_and_its_cap_moves_alone_onto_a_wall_
             );
         }
     }
-    assert_eq!(rims, 4, "each wall meets the moved cap along one rim");
+    assert_eq!(rims, 2, "each wall meets the moved cap along one rim");
     let alone = topo::test_support::completed(alone, Tol::witness()).expect("the rows complete");
     let rows = alone
         .pcurves()
@@ -597,7 +597,7 @@ fn shelling_the_vase_refuses_at_a_walls_fit_and_its_cap_moves_alone_onto_a_wall_
                 if line.axis == geom_brep::ChartAxis::V && (line.value - row).abs() < 1e-9)
         })
         .count();
-    assert_eq!(rows, 4, "each wall carries its rim on its row v = {row}");
+    assert_eq!(rows, 2, "each wall carries its rim on its row v = {row}");
     // The moved cap measures: a disc of the rims' radius in `z = |d|`,
     // facing `−z`, so its flux about the shell's reference `q` is
     // `(q_z − z)·πr²`. The rims hold the circle to 1e-12 at the points

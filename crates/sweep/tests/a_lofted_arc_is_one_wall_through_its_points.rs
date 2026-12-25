@@ -360,22 +360,19 @@ fn a_loft_past_the_limit_still_builds() {
     assert!(apart > 1e-6, "another surface between them, by {apart:e}");
 }
 
-/// **At v-degree 1 each slab is written from its own two sections**: a
-/// slab between two sections of one narrow angle is a quadratic, whatever
-/// the third section holds, and the body's volume is the slabs' own.
+/// **A stack at v-degree 1 is the definition's body, cut at its arcs'
+/// joints.** Each slab is ruled between two sections' points whatever
+/// their weights are, so its volume is the definition's for those two; the
+/// 170° arc's joint cuts the side in both slabs, since the slabs' crease can
+/// turn along an arc and an edge ends only at a joint
+/// (`sweep::skin::body_walls`).
 #[test]
-fn each_slab_is_written_from_its_own_sections() {
+fn a_stack_at_degree_one_is_the_definitions_slabs() {
     let tol = Tol::witness();
     let c = with_arcs("60, 60, 170 degrees", &[60.0, 60.0, 170.0], 2);
     let l = loft_body::<f64>(&c.sections, &stacked_at(&c.zs), 1, tol).expect("the slabs build");
-    let degrees: Vec<usize> = l.side_faces[0][1][0]
-        .iter()
-        .map(|f| match l.body.face_surface(f.unwrap()) {
-            Ok(geom::Surface::Nurbs(n)) => n.knot_values_u().degree(),
-            other => panic!("a wall is a spline: {other:?}"),
-        })
-        .collect();
-    assert_eq!(degrees, vec![2, 5]);
+    let walls: Vec<usize> = l.side_faces[0][1].iter().map(Vec::len).collect();
+    assert_eq!(walls, vec![2, 2], "two pieces of the side, two slabs each");
     let want: f64 = (0..2)
         .map(|s| {
             let slab = Case {

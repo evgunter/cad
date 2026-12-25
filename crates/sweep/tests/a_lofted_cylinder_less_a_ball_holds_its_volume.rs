@@ -1,6 +1,6 @@
 //! **A closed body on a rational wall whose rim no row holds measures its
 //! volume.** The lofted cylinder (`sweep::test_support::lofted_cylinder`:
-//! the unit circle over `z ∈ [0, 2]`, four rational quarter walls whose
+//! the unit circle over `z ∈ [0, 2]`, two rational half walls whose
 //! weights vary around the circle and not along the loft) less a ball
 //! centred on its axis at `(0, 0, 2)`, of radius `R`, wide enough to
 //! swallow the top cap. The ball's sphere cuts every wall in a curve no
@@ -63,8 +63,8 @@ fn a_lofted_cylinder_less_a_ball_on_its_axis_holds_its_closed_form() {
     };
     assert_eq!(
         rational_fitted_faces(&kept.body),
-        4,
-        "every quarter wall is cut, each on its rational chart with a fit"
+        2,
+        "every half wall is cut, each on its rational chart with a fit"
     );
     let measured = topo::mass_properties(&kept.body, t, topo::test_support::pinned_resolution(t))
         .unwrap_or_else(|e| panic!("the cut cylinder measures: {e}"));

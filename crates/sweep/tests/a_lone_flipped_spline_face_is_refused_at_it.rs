@@ -102,7 +102,7 @@ fn every_spline_face_reads_its_side_and_a_lone_flip_is_refused_at_it() {
     let bodies: [(&str, topo::Body<f64>, usize); 4] = [
         ("the wavy loft", wavy(), 4),
         ("the saddle", saddle(), 1),
-        ("the lofted cylinder", lofted_cylinder(2.0, t), 4),
+        ("the lofted cylinder", lofted_cylinder(2.0, t), 2),
         ("the swept elbow", swept_elbow(t), 1),
     ];
     for (name, body, at_least) in bodies {

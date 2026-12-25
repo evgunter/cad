@@ -198,7 +198,7 @@ fn loft_of<T: geom_core::Decide + topo::AtRestPolicy>(bulges: &[T], degree: usiz
 /// `skin::one_weight_tests::a_wall_over_unlike_arcs_is_a_function_of_the_angle`:
 /// the build's certificates over it are minutes at `Sym`.)
 fn re_values_with_the_first_bulge(rest: &[f64], degree: usize, pieces: usize) {
-    let (b0, b1) = (0.9, 0.92);
+    let (b0, b1) = (0.6, 0.62);
     let symbol = ParamSymbol::new(0xb21);
     let budget = SymBudget {
         max_terms: 4096,
@@ -268,7 +268,7 @@ fn re_values_with_the_first_bulge(rest: &[f64], degree: usize, pieces: usize) {
 /// bulge.
 #[test]
 fn a_loft_joint_and_a_cut_inside_a_sub_arc_are_functions_of_the_bulge() {
-    re_values_with_the_first_bulge(&[0.7, 0.5, 0.3], 2, 2);
+    re_values_with_the_first_bulge(&[0.55, 0.5, 0.4], 2, 2);
 }
 
 /// How many times each theorem was read, by its node.

@@ -1137,8 +1137,8 @@ fn a_spline_cap_pierced_inside_a_partners_face_refuses_on_the_fallback() {
 }
 
 /// The union of a lofted solid of revolution standing on a brick, its
-/// rim the join, as every pose of these rows builds it: one solid of 11
-/// faces, 24 edges and 16 vertices. A sliver face, edge or vertex of
+/// rim the join, as every pose of these rows builds it: one solid of 9
+/// faces, 18 edges and 12 vertices. A sliver face, edge or vertex of
 /// ε's scale minted at the rim moves a count.
 fn one_solid_of_the_rim_join(what: &str, body: &topo::Body<f64>) {
     let counts = (
@@ -1149,7 +1149,7 @@ fn one_solid_of_the_rim_join(what: &str, body: &topo::Body<f64>) {
     );
     assert_eq!(
         counts,
-        (1, 11, 24, 16),
+        (1, 9, 18, 12),
         "{what}: (solids, faces, edges, vertices)"
     );
 }

@@ -101,7 +101,7 @@ impl<T: SpanLocate> RowSpans<T> {
             // The span's last active coefficient is its knot's index.
             let first = next.checked_sub(p + 1)?;
             let over = (pair[0].0, pair[1].0);
-            let cut = |c: &Vec<T>| span_row(c.get(first..=first + p)?, &knots, first, over);
+            let cut = |c: &Vec<T>| span_row(c.get(first..=first + p)?, knots, first, over);
             let [x, y, z] = homogeneous.coords.each_ref().map(cut);
             forms.push(Form {
                 coords: [x?, y?, z?],

@@ -19,7 +19,7 @@ use geom_core::{Arc2, Point2, Tol};
 use profile::test_support::bulge_loop;
 use profile::{ProfileLoop, RawLoop, Segment};
 use sweep::test_support::{brick, finished, stacked_at};
-use sweep::{Lofted, Section, loft_body};
+use sweep::{Lofted, Section, SketchLine, SketchSegment, loft_body};
 use topo::{Body, ContactRecords};
 
 fn tol() -> Tol {
@@ -31,7 +31,8 @@ fn tol() -> Tol {
 enum Shape {
     /// A square of half-side `r`.
     Square,
-    /// A circle of radius `r` as two half-turn arcs.
+    /// A circle of radius `r` as two half-turn arcs, each two
+    /// rational-quadratic sub-arcs in the skin.
     Circle,
     /// A circle of radius `r` as one full-turn segment (D1).
     FullTurn,
@@ -70,6 +71,46 @@ impl Shape {
             Self::Circle => 2,
             Self::FullTurn => 1,
         }
+    }
+
+    /// Walls per slab: one per segment, cut at every sub-arc joint, so
+    /// one per span of each segment's skinned curve
+    /// ([`sweep::segment_curve`]), read off its knots.
+    fn walls(self) -> usize {
+        let p = Point2::new;
+        let arc = |a, b, sweep| SketchSegment::Arc {
+            a,
+            b,
+            arc: Arc2 {
+                centre: p(0.0, 0.0),
+                radius: 1.0,
+                sweep,
+            },
+        };
+        let corners = [p(-1.0, -1.0), p(1.0, -1.0), p(1.0, 1.0), p(-1.0, 1.0)];
+        let segments: Vec<SketchSegment<f64>> = match self {
+            Self::Square => (0..4)
+                .map(|i| {
+                    SketchSegment::Line(
+                        SketchLine::through(corners[i], corners[(i + 1) % 4])
+                            .expect("two distinct points"),
+                    )
+                })
+                .collect(),
+            Self::Circle => vec![
+                arc(p(1.0, 0.0), p(-1.0, 0.0), PI),
+                arc(p(-1.0, 0.0), p(1.0, 0.0), PI),
+            ],
+            Self::FullTurn => vec![arc(p(1.0, 0.0), p(1.0, 0.0), TAU)],
+        };
+        assert_eq!(segments.len(), self.segments(), "{self:?}'s segments");
+        segments
+            .into_iter()
+            .map(|s| {
+                let curve = sweep::segment_curve(s).expect("the segment converts");
+                curve.knot_values().runs().count() - 1
+            })
+            .sum()
     }
 }
 
@@ -191,8 +232,8 @@ fn every_square_loft_the_row_measured_meshes() {
     the_row_grid(Shape::Square, |n| n == 3 || n == 9);
 }
 
-/// The two-arc circle's grid (each wall a half turn), at rest at three
-/// sections.
+/// The two-arc circle's grid (each wall two rational quarter arcs in
+/// `u`), at rest at three sections.
 #[test]
 fn every_circle_loft_the_row_measured_meshes() {
     the_row_grid(Shape::Circle, |n| n == 3);
@@ -284,9 +325,8 @@ fn a_degree_one_loft_that_changes_scale_is_its_frusta() {
     );
 }
 
-/// The structure: `[loop][segment][sub-arc][slab]` walls, one sub-arc a
-/// segment however wide its arc, each a single span in `v` on its own
-/// surface; one straight strut per slab; each interior
+/// The structure: `[loop][segment][sub-arc][slab]` walls, each a single span in
+/// `v` on its own surface; one straight strut per slab; each interior
 /// section a ring on the placed sketch segments, between the walls of
 /// the slabs it divides; `V − E + F = 2`.
 #[test]
@@ -301,7 +341,7 @@ fn the_walls_struts_and_rings_are_one_per_slab() {
         assert_eq!(lofted.side_faces[0].len(), segs, "{what}: segments");
         let mut keys = Vec::new();
         let subs: Vec<&Vec<_>> = lofted.side_faces[0].iter().flatten().collect();
-        assert_eq!(subs.len(), shape.segments(), "{what}: one wall a segment");
+        assert_eq!(subs.len(), shape.walls(), "{what}: the sub-arc walls");
         for (j, walls) in subs.iter().enumerate() {
             assert_eq!(walls.len(), slabs, "{what}: wall {j}'s slabs");
             for &w in *walls {
@@ -322,7 +362,7 @@ fn the_walls_struts_and_rings_are_one_per_slab() {
         keys.dedup();
         assert_eq!(
             keys.len(),
-            shape.segments() * slabs,
+            shape.walls() * slabs,
             "{what}: one surface per wall"
         );
         let joints = lofted.joint_edges[0].iter().flatten();
@@ -438,7 +478,7 @@ fn the_walls_struts_and_rings_are_one_per_slab() {
         assert_eq!(chi, 2, "{what}: V − E + F, ({v}, {e}, {f})");
         assert_eq!(
             f,
-            2 + shape.segments() * slabs,
+            2 + shape.walls() * slabs,
             "{what}: two caps and the walls"
         );
     }
@@ -596,10 +636,14 @@ fn a_degree_one_path_sweep_is_one_wall_per_slab() {
 }
 
 /// **An arc whose sub-arc count differs across the sections lofts at
-/// degree 1.** Each slab's wall holds its two sections over one weight, so
-/// an arc written in one piece is a row beside one written in two, and a
-/// bulge-0 section's line is a row over an arc's weight. Every case builds,
-/// is at rest, and meshes to its integrated volume at each δ.
+/// degree 1.** The arc wall carries every section's sub-arc structure,
+/// so the loft cuts it at every section's joints, and the narrow
+/// interior arc reaches each of its walls refined there: a sub-arc whose
+/// end weights are not one value, the same arc through its change of
+/// parameter, which its arc rim's image states (`Pcurve::IsoArc`'s
+/// `ends`). A bulge-0 section's line is cut at the same joints, so no
+/// rim crosses a crease. Every case builds, is at rest, and meshes to
+/// its integrated volume at each δ.
 #[test]
 fn an_interior_arc_refined_by_its_neighbours_lofts() {
     let corners = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)];
