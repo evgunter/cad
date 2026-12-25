@@ -1955,9 +1955,10 @@ Flagged, NOT fixed here (dispositions):
   enclosure arm is measured in
   `work/charttail/a-station-far-from-the-origin-reads-indeterminate-on-its-own-carrier-and-panics.md`.
   `Held::is_off` asks the same reading of a point another decision settled
-  on a curved face's carrier, in every build (PR 10706): definitely off
-  answers `OffCarrier`, which its callers report as a defect, and zero or in
-  band changes nothing, so it finds a defect and decides nothing.
+  on a curved face's carrier (PR 10706), which matters where debug
+  assertions are off and the check does not panic first: definitely off
+  answers `OffCarrier`, which its callers refuse on, and zero or in band
+  changes nothing, so it finds a defect and decides nothing.
   Logged, the K counts would turn on whether debug assertions are on.
   Deciding the premise in every build moves outcomes, and is
   `work/onecopy/a-point-held-on-a-carrier-is-placed-without-reading-its-offset.md`'s

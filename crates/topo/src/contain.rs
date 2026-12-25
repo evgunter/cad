@@ -1031,8 +1031,8 @@ fn off_its_plane<N: geom_core::decision::Names, T: geom_brep::ScalarLanes>(
 /// debug assertions are on, then the placement every point gets. An
 /// analytic curved face reads its carrier only for a point nothing has
 /// settled ([`crate::held::Held::is_settled`]); a settled one is
-/// `OffCarrier` where it reads definitely off, in every build, and in band
-/// is placed. A spline face reads its carrier always,
+/// placed in band, and is `OffCarrier` where it reads definitely off (with
+/// debug assertions on, the check has panicked on it). A spline face reads its carrier always,
 /// since the point's foot on it is what places it. What `OffCarrier` means
 /// at a held point is the caller's to say, at the call.
 ///

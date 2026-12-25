@@ -12,8 +12,9 @@ cost: M
 holds a point on a face's carrier, and named what would flip the choice to
 deciding: a trusting site that reads a point non-`Zero`. That has happened
 (`the-boolean-holds-another-cells-point-on-a-carrier-by-construction`). Its
-sites now state the premise that is true, and the premise is still only a
-debug check.
+sites now state the premise that is true. The premise is only a debug check,
+but for a settled point on a curved face that reads definitely off it: where
+debug assertions are off, that is `OffCarrier` too, and its callers refuse.
 
 **What is settled is not asked again (PR 10706).** The premise a site states
 is one of two. `Held::settled`: another quantity decided the point `Zero`, or
@@ -41,6 +42,15 @@ about these points, and a plane's.
 - **The dispatch written by hand**: `place`
   (`crates/topo/src/cell_region.rs:357`) checks a held station and then
   matches plane against curved itself, beside `placement_on_carrier`.
+- **Which premise a site states is held by few rows.** Turned to `in_band`
+  one at a time, `settled` at ten sites reds none of the unit rows that the
+  review of PR 10706 ran, nor, at the five it also ran end to end, any
+  operation of a cut torus: `curved_midpoint`, `landing`,
+  `ends_of_a_lying_curve` and `factored_crossing` (`boolean/reduce.rs`),
+  `fate::lies` and `fate::rehome`, `overlap`, `rim_wedge`, the census's
+  `placed` and `ops::piece_reading`. A site sorted wrongly would refuse a
+  point in band that is settled, or place one that is not, and no row would
+  say so.
 - **`Held::decided` takes any margin.** Nothing ties it to the surface the
   point is then checked against. `one_run_vertices` handed it a margin
   decided on the cut plane for a face wearing another plane, and the split

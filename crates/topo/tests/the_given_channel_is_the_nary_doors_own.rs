@@ -100,8 +100,8 @@ fn a_rest_touch_is_the_unions_one_verdict_and_glues_as_given() {
     );
     let step = &built.steps[0];
     // The step records the given touch's row, which restates the
-    // judgement's, and still decides the brick's four bottom corners on
-    // the cube's top, by value.
+    // judgement's, and still records the brick's four bottom corners on
+    // the cube's top: there by the glue, each quoting its own offset.
     let top = topo::RowCell::Input {
         input: topo::Operand::A,
         cell: topo::Cell::Face(face_at_z(&a, 1.0)),
