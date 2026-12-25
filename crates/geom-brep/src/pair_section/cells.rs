@@ -1,6 +1,8 @@
-//! **A fitted arc's cells**: where on the wall a point of the arc can
-//! stand, and so the region a site is read on the arc in and the region
-//! two arcs are held apart by ([`apart`]).
+//! **A fitted arc's cells**: where a point of the arc can stand, and so
+//! the region a site is read on the arc in and the region two arcs are
+//! held apart by ([`apart`]). They are read alike for a spline wall
+//! against an implicit partner ([`OneWall`]) and for two spline walls
+//! ([`TwoWalls`]); what follows is said of the first.
 //!
 //! Limb 3 holds the section in the windows of the arc's chart tube one
 //! arc, a piece of it in each, each window cut to the wall's knot
@@ -10,6 +12,11 @@
 //! the partner's form puts wholly past the band holds none of them, nor
 //! any site: it is cleared. The arc's cells are the cut windows less
 //! their cleared parts ([`Enclosure`]), a node's own box kept whole.
+//!
+//! Between two walls limb 3 proves the same over a chain of boxes of the
+//! two charts together, so a cell is a box of both: every point of the arc
+//! in it is a point of each wall over its own sides of the box. A cell the
+//! two walls' images stand farther apart over than the band holds none.
 //!
 //! - **The pad** of a cell is the farthest its image stands from the
 //!   carrier, read against the whole carrier, and the arc's the widest
@@ -26,13 +33,14 @@ use geom_core::interval::certified_hi;
 use geom_core::work::{Allowed, Cap, Counted, Counter};
 use geom_core::{Band, Bounds as _, Ends, Interval, Point3, Real};
 
-use super::super::{
-    CarriedComponent, CarryError, CarryRefusal, ComponentShape, LoopTubeRefusal, NoCarrier, PadBox,
-    PadsStop, TubeRun, Winding, farthest, parts, winds, witness_reach,
+use super::spline_implicit::Bracketed;
+use super::{
+    CarriedComponent, CarryError, CarryRefusal, ClassCarrier, ComponentShape, LoopTubeRefusal,
+    NoCarrier, PadBox, PadsStop, TubeRun, Winding, farthest, parts, winds, witness_reach,
 };
-use super::Bracketed;
 use crate::ssi::enclose::{Box3, NurbsBoxes};
 use crate::ssi::exhaust::UvRect;
+use crate::ssi::four::Box4;
 use crate::ssi::pose::Anchor;
 use crate::ssi::{SsiBranch, SsiTube};
 
@@ -90,13 +98,17 @@ const REFINE_PER_CELL: usize = 16;
 /// and twenty-eight does at [`REFINE_PER_CELL`].
 const REFINE_FLOOR: usize = 1 << 11;
 
-/// One cell of an arc: a chart rectangle inside a cut window of its
-/// tube, an enclosure of its image on the wall, the farthest that stands
+/// The cells after a round of halving, and which of them stay in the scan
+/// ([`Enclosure::halved`]).
+type Halved<R> = (Vec<Cell<R>>, Vec<usize>);
+
+/// One cell of an arc: a rectangle `R` of the walls' charts ([`Walls`])
+/// inside a cut window of its tube, an enclosure of its image, the farthest that stands
 /// from the carrier, the window it is a part of, and the node whose box
 /// it is.
 #[derive(Clone, Copy)]
-struct Cell {
-    rect: UvRect,
+struct Cell<R> {
+    rect: R,
     image: Box3,
     pad: f64,
     /// The carrier point its pad was read nearest, by index.
@@ -122,8 +134,26 @@ fn halves_of(rect: UvRect, pads: (f64, f64)) -> Option<[UvRect; 2]> {
     }
 }
 
-/// What a cell is imaged, cleared and read by.
-struct Reader<'a> {
+/// **The walls a fitted arc's cells are read on**: what a cell is a
+/// rectangle of, how it is halved, and what of its image can hold a point
+/// of the arc.
+pub(super) trait Walls {
+    /// A cell's rectangle in the walls' charts.
+    type Rect: Copy;
+
+    /// `rect` halved ([`halves_of`]).
+    fn halves_of(&self, rect: Self::Rect) -> Option<[Self::Rect; 2]>;
+
+    /// An enclosure of `rect`'s image, met with `within`, an enclosure of
+    /// a rectangle holding it. Never cleared.
+    fn enclosed(&self, rect: Self::Rect, within: Option<Box3>) -> Result<Box3, CarryError>;
+
+    /// [`Self::enclosed`], `None` where the image is cleared.
+    fn image(&self, rect: Self::Rect, within: Option<Box3>) -> Result<Option<Box3>, CarryError>;
+}
+
+/// One wall against an implicit partner.
+pub(super) struct OneWall<'a> {
     boxes: NurbsBoxes<'a, f64>,
     partner: Bracketed<'a>,
     /// With the partner's lift, the distance from the partner past which a
@@ -133,9 +163,83 @@ struct Reader<'a> {
     /// it of the partner, and a cell holding a point of the image is never
     /// cleared.
     past: f64,
-    samples: Vec<Point3<Interval>>,
     /// The tube's pads along `u` and `v`, in chart units.
     pads: (f64, f64),
+}
+
+/// Two spline walls: a cell is a box of the product of their charts. Its
+/// image is what the first wall's enclosure holds within [`Self::past`] of
+/// the second's, and it is cleared where that is nothing.
+pub(super) struct TwoWalls<'a> {
+    boxes: [NurbsBoxes<'a, f64>; 2],
+    /// The distance between the walls past which a cell is cleared, as
+    /// [`OneWall::past`].
+    past: f64,
+    /// The tube's pads along each coordinate, in its chart's units.
+    pads: [f64; 4],
+}
+
+impl TwoWalls<'_> {
+    /// Wall `i`'s enclosure over its own sides of `rect`, for a reader that
+    /// decides on it ([`NurbsBoxes::rect_box_unless`]).
+    fn on(&self, i: usize, rect: Box4, decides: impl Fn(Box3) -> bool) -> Result<Box3, CarryError> {
+        let (u, v) = (rect.0[2 * i], rect.0[2 * i + 1]);
+        let window = UvRect { u, v }
+            .window()
+            .ok_or_else(|| unread(LoopTubeRefusal::NotFinite))?;
+        Ok(self.boxes[i].rect_box_unless(window, decides))
+    }
+}
+
+impl Walls for TwoWalls<'_> {
+    type Rect = Box4;
+
+    /// Halved across the coordinate it is longest along in pads, the first
+    /// on a tie, at a midpoint strictly inside.
+    fn halves_of(&self, rect: Box4) -> Option<[Box4; 2]> {
+        let cut = |k: usize| {
+            let (lo, hi) = rect.0[k];
+            let mid = geom::mid_param(lo, hi);
+            (lo < mid && mid < hi).then_some((k, mid))
+        };
+        let long = |k: usize| (rect.0[k].1 - rect.0[k].0) / self.pads[k];
+        let (k, mid) = (0..4).filter_map(cut).reduce(|best, next| {
+            if long(next.0) > long(best.0) {
+                next
+            } else {
+                best
+            }
+        })?;
+        let (mut lo, mut hi) = (rect, rect);
+        lo.0[k].1 = mid;
+        hi.0[k].0 = mid;
+        Some([lo, hi])
+    }
+
+    fn enclosed(&self, rect: Box4, within: Option<Box3>) -> Result<Box3, CarryError> {
+        let first = self.on(0, rect, |_| false)?;
+        Ok(within.map_or(first, |w| first.meet_enclosure(w)))
+    }
+
+    /// `within` is what the second wall left of the first's image over a
+    /// box holding this one, so a cell whose image on the first misses it
+    /// holds no point of the arc.
+    fn image(&self, rect: Box4, within: Option<Box3>) -> Result<Option<Box3>, CarryError> {
+        let first = self.on(0, rect, |_| false)?;
+        if within.is_some_and(|w| first.definitely_disjoint(w)) {
+            return Ok(None);
+        }
+        let first = within.map_or(first, |w| first.meet_enclosure(w));
+        let apart = |b: Box3| first.definitely_disjoint(b.pad(self.past));
+        let second = self.on(1, rect, apart)?.pad(self.past);
+        Ok((!first.definitely_disjoint(second)).then(|| first.meet_enclosure(second)))
+    }
+}
+
+/// What a cell is imaged, cleared and read by.
+struct Reader<W> {
+    walls: W,
+    samples: Vec<Point3<Interval>>,
     /// The anchor the pair is read about, whose world grid each cell's
     /// image is put on before it is read ([`Reader::cell`]).
     grid: Anchor,
@@ -145,7 +249,56 @@ fn unread(why: LoopTubeRefusal) -> CarryError {
     CarryError::Refused(CarryRefusal::TubeUnread(why))
 }
 
-impl<'a> Reader<'a> {
+impl OneWall<'_> {
+    /// Whether the partner's form, in metres over `image`, lies wholly
+    /// past [`Self::past`]: no point of `image` stands within that of the
+    /// partner. The form's own `f` is read, the distance
+    /// padded by its lift (`ImplicitForm::plus_lift`'s rule for a
+    /// distance). A refused enclosure, or a lift that is no number,
+    /// clears nothing.
+    fn clears(&self, image: Box3) -> bool {
+        let form = self.partner.form;
+        let q = form.framed(image);
+        let metres = form.floor_metres(form.value(q), q);
+        let cut = self.past + certified_hi(form.lift().abs());
+        metres.ends().is_some_and(|m| m.lo() > cut || m.hi() < -cut)
+    }
+
+    /// [`Self::enclosed`] for a reader that decides on it: read on the
+    /// wall's first-order box where `decides` takes that reading
+    /// ([`NurbsBoxes::rect_box_unless`]).
+    fn enclosed_unless(
+        &self,
+        rect: UvRect,
+        within: Option<Box3>,
+        decides: impl Fn(Box3) -> bool,
+    ) -> Result<Box3, CarryError> {
+        let uv = rect
+            .window()
+            .ok_or_else(|| unread(LoopTubeRefusal::NotFinite))?;
+        let held = |b: Box3| within.map_or(b, |w| b.meet_enclosure(w));
+        Ok(held(self.boxes.rect_box_unless(uv, |b| decides(held(b)))))
+    }
+}
+
+impl Walls for OneWall<'_> {
+    type Rect = UvRect;
+
+    fn halves_of(&self, rect: UvRect) -> Option<[UvRect; 2]> {
+        halves_of(rect, self.pads)
+    }
+
+    fn enclosed(&self, rect: UvRect, within: Option<Box3>) -> Result<Box3, CarryError> {
+        self.enclosed_unless(rect, within, |_| false)
+    }
+
+    fn image(&self, rect: UvRect, within: Option<Box3>) -> Result<Option<Box3>, CarryError> {
+        let image = self.enclosed_unless(rect, within, |b| self.clears(b))?;
+        Ok((!self.clears(image)).then_some(image))
+    }
+}
+
+impl<W: Walls> Reader<W> {
     /// The reader of the branch `b`'s cells on `net` against `partner`
     /// at `band`, its tube's rung `rung` and pads `pads`, with the
     /// witness `carrier(mid)` as an enclosure: the carrier's points stand
@@ -155,10 +308,8 @@ impl<'a> Reader<'a> {
     fn new(
         b: &SsiBranch,
         carrier: &geom::NurbsCurve3<f64>,
-        (net, grid): (&'a NurbsSurface<f64>, Anchor),
-        partner: Bracketed<'a>,
-        (rung, pads): (f64, (f64, f64)),
-        band: Band,
+        (walls, grid): (W, Anchor),
+        rung: f64,
     ) -> (Self, Point3<Interval>) {
         // from_f64: concrete — a parameter of an f64 carrier, held exactly
         let lift = Interval::from_f64;
@@ -184,57 +335,12 @@ impl<'a> Reader<'a> {
             })
             .collect();
         let reader = Self {
-            boxes: NurbsBoxes::new(net),
-            partner,
-            past: band.escalate().max(2.0 * b.certificate().hull_sup),
+            walls,
             samples,
-            pads,
             grid,
         };
         let witness = lifted.eval(lift(geom::mid_param(b.params().0, b.params().1)));
         (reader, witness)
-    }
-
-    /// Whether the partner's form, in metres over `image`, lies wholly
-    /// past [`Self::past`]: no point of `image` stands within that of the
-    /// partner. The form's own `f` is read, the distance
-    /// padded by its lift (`ImplicitForm::plus_lift`'s rule for a
-    /// distance). A refused enclosure, or a lift that is no number,
-    /// clears nothing.
-    fn clears(&self, image: Box3) -> bool {
-        let form = self.partner.form;
-        let q = form.framed(image);
-        let metres = form.floor_metres(form.value(q), q);
-        let cut = self.past + certified_hi(form.lift().abs());
-        metres.ends().is_some_and(|m| m.lo() > cut || m.hi() < -cut)
-    }
-
-    /// An enclosure of `rect`'s image on the wall, met with `within`, an
-    /// enclosure of a rectangle holding it.
-    fn enclosed(&self, rect: UvRect, within: Option<Box3>) -> Result<Box3, CarryError> {
-        self.enclosed_unless(rect, within, |_| false)
-    }
-
-    /// [`Self::enclosed`] for a reader that decides on it: read on the
-    /// wall's first-order box where `decides` takes that reading
-    /// ([`NurbsBoxes::rect_box_unless`]).
-    fn enclosed_unless(
-        &self,
-        rect: UvRect,
-        within: Option<Box3>,
-        decides: impl Fn(Box3) -> bool,
-    ) -> Result<Box3, CarryError> {
-        let uv = rect
-            .window()
-            .ok_or_else(|| unread(LoopTubeRefusal::NotFinite))?;
-        let held = |b: Box3| within.map_or(b, |w| b.meet_enclosure(w));
-        Ok(held(self.boxes.rect_box_unless(uv, |b| decides(held(b)))))
-    }
-
-    /// [`Self::enclosed`], `None` where the image is cleared.
-    fn image(&self, rect: UvRect, within: Option<Box3>) -> Result<Option<Box3>, CarryError> {
-        let image = self.enclosed_unless(rect, within, |b| self.clears(b))?;
-        Ok((!self.clears(image)).then_some(image))
     }
 
     /// A carrier point near `b` in the farthest-point sense, by index,
@@ -274,11 +380,11 @@ impl<'a> Reader<'a> {
     /// one carrier point, here one walked to from the `hint`th.
     fn cell(
         &self,
-        (rect, image): (UvRect, Box3),
+        (rect, image): (W::Rect, Box3),
         hint: usize,
         window: usize,
         node: Option<usize>,
-    ) -> Result<Cell, CarryError> {
+    ) -> Result<Cell<W::Rect>, CarryError> {
         // The image on the world's grid about the anchor, before its pad
         // is read (`ssi::pose`, the write-back rule).
         let image = self
@@ -308,14 +414,14 @@ impl<'a> Reader<'a> {
     /// ones dropped; `None` where it has none.
     fn halves(
         &self,
-        (rect, image): (UvRect, Box3),
-    ) -> Result<Option<Vec<(UvRect, Box3)>>, CarryError> {
-        let Some(cut) = halves_of(rect, self.pads) else {
+        (rect, image): (W::Rect, Box3),
+    ) -> Result<Option<Vec<(W::Rect, Box3)>>, CarryError> {
+        let Some(cut) = self.walls.halves_of(rect) else {
             return Ok(None);
         };
         let mut out = Vec::with_capacity(2);
         for r in cut {
-            if let Some(i) = self.image(r, Some(image))? {
+            if let Some(i) = self.walls.image(r, Some(image))? {
                 out.push((r, i));
             }
         }
@@ -324,8 +430,8 @@ impl<'a> Reader<'a> {
 }
 
 /// **A fitted arc's cells** (module docs), with what reads them.
-pub(super) struct Enclosure<'a> {
-    reader: Reader<'a>,
+pub(super) struct Enclosure<W: Walls> {
+    reader: Reader<W>,
     /// The witness `carrier(mid)`, enclosed.
     witness: Point3<Interval>,
     /// Each window's parameter range on the carrier (a run of its
@@ -334,7 +440,7 @@ pub(super) struct Enclosure<'a> {
     /// Which windows are a node's box.
     node_windows: Vec<bool>,
     /// The cells, in their windows' order.
-    cells: Vec<Cell>,
+    cells: Vec<Cell<W::Rect>>,
     /// The nodes the arc's ends stand at, start first.
     ends: [Option<usize>; 2],
     hull_sup: f64,
@@ -342,7 +448,7 @@ pub(super) struct Enclosure<'a> {
     at: f64,
 }
 
-impl<'a> Enclosure<'a> {
+impl<'a> Enclosure<OneWall<'a>> {
     /// [`Self::first_on`] at the world's anchor.
     #[cfg(test)]
     pub(super) fn first(
@@ -408,22 +514,108 @@ impl<'a> Enclosure<'a> {
         }
         let windows = crate::ssi::certify::chart_tube(pcurve, (pad_u, pad_v), nodes, layout)
             .ok_or_else(|| unread(LoopTubeRefusal::Uncertified))?;
-        let (reader, witness) = Reader::new(
-            b,
-            carrier,
-            (net, grid),
+        let walls = OneWall {
+            boxes: NurbsBoxes::new(net),
             partner,
-            (rung, (pad_u, pad_v)),
-            band,
-        );
-        let domain = reader.boxes.domain();
+            past: band.escalate().max(2.0 * b.certificate().hull_sup),
+            pads: (pad_u, pad_v),
+        };
+        let domain = walls.boxes.domain();
+        let windows = windows
+            .iter()
+            .map(|w| {
+                Some(Window {
+                    rect: crate::ssi::one_arc::meet(w.rect, domain)?,
+                    ends: w.ends,
+                    mid: w.mid,
+                    node: w.node,
+                })
+            })
+            .collect::<Option<Vec<_>>>()
+            .ok_or(CarryError::Desync(
+                "a window of a certified chart tube lies off the wall's knot rectangle",
+            ))?;
+        Self::over(b, carrier, (walls, grid), &windows, rung, ends)
+    }
+}
+
+/// One window of a tube, cut to the walls' rectangles.
+struct Window<R> {
+    rect: R,
+    ends: (f64, f64),
+    mid: f64,
+    node: bool,
+}
+
+impl<'a> Enclosure<TwoWalls<'a>> {
+    /// **The first reading of a spline pair's branch's cells**, `na` and
+    /// `nb` the walls it was fitted on, about the anchor `grid`: the boxes
+    /// of its two-chart tube ([`crate::ssi::certify::pair_tube_windows`])
+    /// cut to the two knot rectangles. No such branch ends at a node.
+    ///
+    /// # Errors
+    ///
+    /// [`CarryError::Desync`] for a branch with no two-chart tube, or one
+    /// whose box lies off the walls; [`CarryRefusal::TubeUnread`] where the
+    /// tube or a cell's image does not read.
+    pub(super) fn first_two(
+        b: &SsiBranch,
+        (na, nb): (&'a NurbsSurface<f64>, &'a NurbsSurface<f64>),
+        grid: Anchor,
+        band: Band,
+    ) -> Result<Self, CarryError> {
+        let (SsiTube::TwoChart { rung, pad_a, pad_b }, Some(pa), Some(pb)) = (
+            b.certificate().tube,
+            b.pcurve_a.as_ref(),
+            b.pcurve_b.as_ref(),
+        ) else {
+            return Err(CarryError::Desync(
+                "a spline pair's branch holds no two-chart tube on its two pcurves",
+            ));
+        };
+        let carrier = &*b.locus().net();
+        let domain = Box4::of_charts(na, nb);
+        let windows = crate::ssi::certify::pair_tube_windows((pa, pb), (pad_a, pad_b))
+            .ok_or_else(|| unread(LoopTubeRefusal::Uncertified))?
+            .into_iter()
+            .map(|(rect, ends)| {
+                Some(Window {
+                    rect: rect.meet(domain)?,
+                    ends,
+                    mid: geom::mid_param(ends.0, ends.1),
+                    node: false,
+                })
+            })
+            .collect::<Option<Vec<_>>>()
+            .ok_or(CarryError::Desync(
+                "a window of a two-chart tube lies off the walls' knot rectangles",
+            ))?;
+        let walls = TwoWalls {
+            boxes: [NurbsBoxes::new(na), NurbsBoxes::new(nb)],
+            past: band.escalate().max(2.0 * b.certificate().hull_sup),
+            pads: [pad_a.0, pad_a.1, pad_b.0, pad_b.1],
+        };
+        Self::over(b, carrier, (walls, grid), &windows, rung, [None, None])
+    }
+}
+
+impl<W: Walls> Enclosure<W> {
+    /// The first reading over `windows`, each already cut to the walls'
+    /// rectangles.
+    fn over(
+        b: &SsiBranch,
+        carrier: &geom::NurbsCurve3<f64>,
+        (walls, grid): (W, Anchor),
+        windows: &[Window<W::Rect>],
+        rung: f64,
+        ends: [Option<usize>; 2],
+    ) -> Result<Self, CarryError> {
+        let (reader, witness) = Reader::new(b, carrier, (walls, grid), rung);
         let last_sample = reader.samples.len() - 1;
         let last = windows.len() - 1;
         let mut cells = Vec::new();
         for (k, w) in windows.iter().enumerate() {
-            let whole = crate::ssi::one_arc::meet(w.rect, domain).ok_or(CarryError::Desync(
-                "a window of a certified chart tube lies off the wall's knot rectangle",
-            ))?;
+            let whole = w.rect;
             // The carrier point at the middle of the window's parameter range.
             #[allow(
                 clippy::cast_possible_truncation,
@@ -438,11 +630,11 @@ impl<'a> Enclosure<'a> {
                     _ if k == last => ends[1],
                     _ => None,
                 };
-                let image = reader.enclosed(whole, None)?;
+                let image = reader.walls.enclosed(whole, None)?;
                 cells.push(reader.cell((whole, image), hint, k, node)?);
                 continue;
             }
-            let Some(image) = reader.image(whole, None)? else {
+            let Some(image) = reader.walls.image(whole, None)? else {
                 continue;
             };
             let mut open = vec![((whole, image), 0u32)];
@@ -476,15 +668,15 @@ impl<'a> Enclosure<'a> {
 
     /// Whether `c` can be halved: it is no node's box, kept whole, and
     /// its rectangle has a midpoint strictly inside along an axis.
-    fn halves(&self, c: &Cell) -> bool {
-        c.node.is_none() && halves_of(c.rect, self.reader.pads).is_some()
+    fn halves(&self, c: &Cell<W::Rect>) -> bool {
+        c.node.is_none() && self.reader.walls.halves_of(c.rect).is_some()
     }
 
     /// The cells with those marked in `meets` that can be halved halved,
     /// the cleared halves dropped; beside them the indices of the halves
     /// and of the cells marked in `near`, which stay in the next round's
     /// scan whether or not they were halved.
-    fn halved(&self, meets: &[bool], near: &[bool]) -> Result<(Vec<Cell>, Vec<usize>), CarryError> {
+    fn halved(&self, meets: &[bool], near: &[bool]) -> Result<Halved<W::Rect>, CarryError> {
         let mut cells = Vec::with_capacity(self.cells.len() + meets.len());
         let mut active = Vec::new();
         for (k, c) in self.cells.iter().enumerate() {
@@ -515,7 +707,7 @@ impl<'a> Enclosure<'a> {
     /// from the carrier, and no less than the carrier's limb-2 bound, so
     /// the carrier lies within it of each surface too
     /// ([`CarriedComponent::pad`], closeness).
-    fn site_pad(&self, c: &Cell) -> f64 {
+    fn site_pad(&self, c: &Cell<W::Rect>) -> f64 {
         c.pad.max(self.hull_sup)
     }
 
@@ -527,8 +719,7 @@ impl<'a> Enclosure<'a> {
     /// the widest of theirs, and its reach: the farthest the cells of a
     /// window whose span holds the witness's parameter stand from the
     /// witness, the least over such windows (`pair_section::witness_reach`).
-    /// A loop's winding about the partner is read over its windows
-    /// ([`Self::winding`]); an open arc claims none.
+    /// What it winds about is `winding`'s, read over its windows.
     ///
     /// # Errors
     ///
@@ -537,11 +728,11 @@ impl<'a> Enclosure<'a> {
     /// parameter range holds the witness; [`CarryRefusal::PadShort`] where the limb-2
     /// bound is no number; [`CarryRefusal::TubeUnread`] where the
     /// witness or a cell's image does not read.
-    pub(super) fn carried(
+    fn carried_with(
         &self,
         b: &SsiBranch,
         shape: ComponentShape,
-        partner_first: bool,
+        winding: impl Fn(&Self, &[Vec<Box3>]) -> Result<[bool; 2], CarryError>,
     ) -> Result<CarriedComponent<f64>, CarryError> {
         let of_window = |k: usize| -> Vec<Box3> {
             self.cells
@@ -576,11 +767,7 @@ impl<'a> Enclosure<'a> {
             .map(|k| windows[k].as_slice())
             .collect();
         let reach = witness_reach(self.witness, &holding)?;
-        let about_partner = shape == ComponentShape::Loop && self.winding(b, &windows)?.essential();
-        let winds = [
-            about_partner && partner_first,
-            about_partner && !partner_first,
-        ];
+        let winds = winding(self, &windows)?;
         let not_finite = || unread(LoopTubeRefusal::NotFinite);
         let boxes = self
             .cells
@@ -612,7 +799,34 @@ impl<'a> Enclosure<'a> {
     }
 }
 
-impl Enclosure<'_> {
+impl Enclosure<TwoWalls<'_>> {
+    /// [`Self::carried_with`], winding about neither wall: a loop is
+    /// closed in both charts, so its image on each wall is a circuit of
+    /// the wall's rectangle, which bounds there.
+    pub(super) fn carried(
+        &self,
+        b: &SsiBranch,
+        shape: ComponentShape,
+    ) -> Result<CarriedComponent<f64>, CarryError> {
+        self.carried_with(b, shape, |_, _| Ok([false, false]))
+    }
+}
+
+impl Enclosure<OneWall<'_>> {
+    /// [`Self::carried_with`], a loop's winding about the partner read
+    /// over its windows ([`Self::winding`]); an open arc claims none.
+    pub(super) fn carried(
+        &self,
+        b: &SsiBranch,
+        shape: ComponentShape,
+        partner_first: bool,
+    ) -> Result<CarriedComponent<f64>, CarryError> {
+        self.carried_with(b, shape, |e, windows| {
+            let about = shape == ComponentShape::Loop && e.winding(b, windows)?.essential();
+            Ok([about && partner_first, about && !partner_first])
+        })
+    }
+
     /// **How the loop `b` winds about the partner**
     /// (`pair_section::winds`), read over its `windows`' cells, each
     /// window's hulled and widened by the carrier's limb-2 bound. Limb 3
@@ -640,7 +854,7 @@ impl Enclosure<'_> {
             })
             .collect();
         winds::winding(
-            self.reader.partner.surface,
+            self.reader.walls.partner.surface,
             b.carrier(),
             b.params(),
             &pieces,
@@ -709,21 +923,39 @@ pub(super) fn stand(a: Box3, b: Box3, node_boxes: &[Box3], by: f64) -> Stand {
 
 /// **A listed component as the carry reads it**: a fitted arc's cells,
 /// or their refusal, or why the component has no carrier.
-pub(super) enum Listed<'a> {
+pub(super) enum Listed<W: Walls> {
     /// An arc to mint, or a loop.
-    Arc(Result<Box<Enclosure<'a>>, CarryError>),
+    Arc(Result<Box<Enclosure<W>>, CarryError>),
     /// A component that carries none.
     Bare(NoCarrier),
 }
 
-impl<'a> Listed<'a> {
+impl<W: Walls> Listed<W> {
     /// An arc with its first reading, or that reading's refusal.
-    pub(super) fn arc(first: Result<Enclosure<'a>, CarryError>) -> Self {
+    pub(super) fn arc(first: Result<Enclosure<W>, CarryError>) -> Self {
         Self::Arc(first.map(Box::new))
     }
 
+    /// **What the listed component carries**: why it has no carrier, or
+    /// what `carry` makes of its cells, refused where they did not read or
+    /// where `meet` says the arc was not held apart ([`apart`]).
+    pub(super) fn carrier(
+        self,
+        meet: Option<CarryRefusal>,
+        carry: impl FnOnce(&Enclosure<W>) -> Result<CarriedComponent<f64>, CarryError>,
+    ) -> ClassCarrier<f64> {
+        let arc = match self {
+            Self::Bare(why) => return ClassCarrier::Unminted(why),
+            Self::Arc(arc) => arc,
+        };
+        ClassCarrier::Fitted(Box::new(arc.and_then(|cells| match meet {
+            Some(refusal) => Err(CarryError::Refused(refusal)),
+            None => carry(&cells),
+        })))
+    }
+
     /// The arc's cells, where it is an arc whose cells read.
-    fn cells(&self) -> Option<&Enclosure<'a>> {
+    fn cells(&self) -> Option<&Enclosure<W>> {
         match self {
             Self::Arc(Ok(e)) => Some(e.as_ref()),
             _ => None,
@@ -744,7 +976,7 @@ struct Swept {
 }
 
 impl Swept {
-    fn along_x(e: &Enclosure<'_>, order: Vec<usize>) -> Self {
+    fn along_x<W: Walls>(e: &Enclosure<W>, order: Vec<usize>) -> Self {
         let read: Option<Vec<(usize, Ends)>> = order
             .iter()
             .map(|&k| Some((k, e.cells[k].image.x.ends()?)))
@@ -794,7 +1026,7 @@ struct Scan {
 
 impl Scan {
     /// How every two arcs' `active` cells stand, each widened by `by`.
-    fn of(arcs: &[Listed<'_>], active: &[Vec<usize>], by: f64) -> Self {
+    fn of<W: Walls>(arcs: &[Listed<W>], active: &[Vec<usize>], by: f64) -> Self {
         let flags = || -> Vec<Vec<bool>> {
             arcs.iter()
                 .map(|a| vec![false; a.cells().map_or(0, |e| e.cells.len())])
@@ -819,14 +1051,14 @@ impl Scan {
                     .collect();
                 // Only a cell within the reach of the other arc's cells'
                 // hull can stand within it of one of them.
-                let hull = |e: &Enclosure<'_>, live: &[usize]| {
+                let hull = |e: &Enclosure<W>, live: &[usize]| {
                     live.iter().map(|&k| e.cells[k].image).reduce(Box3::hull)
                 };
                 let (Some(hull_a), Some(hull_b)) = (hull(a, &active[i]), hull(b, &active[j]))
                 else {
                     continue;
                 };
-                let within = |e: &Enclosure<'_>, live: &[usize], other: Box3| -> Vec<usize> {
+                let within = |e: &Enclosure<W>, live: &[usize], other: Box3| -> Vec<usize> {
                     live.iter()
                         .copied()
                         .filter(|&k| !widened_apart(e.cells[k].image, other, by))
@@ -864,7 +1096,7 @@ impl Scan {
     }
 
     /// How many meeting cells can be halved.
-    fn halvable(&self, arcs: &[Listed<'_>]) -> usize {
+    fn halvable<W: Walls>(&self, arcs: &[Listed<W>]) -> usize {
         arcs.iter()
             .zip(&self.meets)
             .filter_map(|(a, m)| Some((a.cells()?, m)))
@@ -914,9 +1146,9 @@ impl Scan {
 /// components refuses (`PairSection::carry` collects every component's
 /// result), so no arc is carried on an apartness that arc was left out
 /// of.
-pub(super) fn apart(arcs: &mut [Listed<'_>], band: Band) -> Vec<Option<CarryRefusal>> {
+pub(super) fn apart<W: Walls>(arcs: &mut [Listed<W>], band: Band) -> Vec<Option<CarryRefusal>> {
     let by = band.escalate();
-    let count = |a: &Listed<'_>| a.cells().map_or(0, |e| e.cells.len());
+    let count = |a: &Listed<W>| a.cells().map_or(0, |e| e.cells.len());
     let mut active: Vec<Vec<usize>> = arcs.iter().map(|a| (0..count(a)).collect()).collect();
     let first: usize = arcs.iter().map(count).sum();
     let mut work = Counter::new(Allowed::fixed(Cap::new(

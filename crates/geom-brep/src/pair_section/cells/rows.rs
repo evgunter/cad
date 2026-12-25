@@ -9,9 +9,9 @@ use geom::{NurbsCurve2, NurbsCurve3, NurbsSurface, Surface};
 use geom_core::spline::KnotVector;
 use geom_core::{Band, Interval, Point2, Point3, Tol, Vec3};
 
-use super::super::carry_rows::{band, pt, rod, rod_arcs, wall};
-use super::super::{Bracketed, SplineImplicitPose};
-use super::{Enclosure, Listed, Stand, apart, stand};
+use super::super::spline_implicit::carry_rows::{band, pt, rod, rod_arcs, wall};
+use super::super::spline_implicit::{Bracketed, SplineImplicitPose};
+use super::{Enclosure, Listed, OneWall, Stand, apart, stand};
 use crate::pair_section::{
     CarriedComponent, CarryError, CarryRefusal, ComponentEnds, ComponentShape, PadBox, PadsStop,
     TubeRun,
@@ -54,19 +54,19 @@ fn open() -> ComponentShape {
     }
 }
 
-fn cells<'e, 'a>(arc: &'e Listed<'a>) -> &'e Enclosure<'a> {
+fn cells<'e, 'a>(arc: &'e Listed<OneWall<'a>>) -> &'e Enclosure<OneWall<'a>> {
     arc.cells().expect("the arc's cells read")
 }
 
 /// Every cell's chart rectangle, arc by arc: what a refinement moves.
-fn rects(arcs: &[Listed<'_>]) -> Vec<crate::ssi::exhaust::UvRect> {
+fn rects(arcs: &[Listed<OneWall<'_>>]) -> Vec<crate::ssi::exhaust::UvRect> {
     arcs.iter()
         .flat_map(|a| cells(a).cells.iter().map(|c| c.rect))
         .collect()
 }
 
 /// The arc's component, carried.
-fn carried(arc: &Listed<'_>, b: &SsiBranch) -> CarriedComponent<f64> {
+fn carried(arc: &Listed<OneWall<'_>>, b: &SsiBranch) -> CarriedComponent<f64> {
     cells(arc)
         .carried(b, open(), true)
         .expect("the arc carries")
@@ -335,7 +335,7 @@ fn the_boxes_of_two_carried_arcs_share_no_widened_point() {
                 tight,
             ))
         };
-        let mut both: Vec<Listed<'_>> = branches.iter().map(first).collect();
+        let mut both: Vec<Listed<OneWall<'_>>> = branches.iter().map(first).collect();
         let meets = apart(&mut both, tight);
         assert!(
             meets.iter().all(Option::is_none),
@@ -375,7 +375,7 @@ fn two_arcs_within_the_band_of_each_other_stall_and_carry_neither() {
         form: &form,
     };
     let first = |b| Listed::arc(Enclosure::first(b, pose.net(), partner, [None, None], wide));
-    let mut arcs: Vec<Listed<'_>> = branches.iter().map(first).collect();
+    let mut arcs: Vec<Listed<OneWall<'_>>> = branches.iter().map(first).collect();
     let meets = apart(&mut arcs, wide);
     assert_eq!(
         stops(&meets),
@@ -411,7 +411,7 @@ fn two_arcs_that_narrow_and_never_part_end_at_the_work_bound() {
         form: &form,
     };
     let first = |b| Listed::arc(Enclosure::first(b, pose.net(), partner, [None, None], wide));
-    let mut arcs: Vec<Listed<'_>> = branches.iter().map(first).collect();
+    let mut arcs: Vec<Listed<OneWall<'_>>> = branches.iter().map(first).collect();
     assert_eq!(
         stops(&apart(&mut arcs, wide)),
         [PadsStop::Work; 2],
@@ -451,12 +451,12 @@ fn two_arcs_are_refined_until_they_read_apart_and_a_point_reads_as_it_does_alone
             tight,
         ))
     };
-    let mut alone: Vec<Listed<'_>> = vec![first(&branches[0])];
+    let mut alone: Vec<Listed<OneWall<'_>>> = vec![first(&branches[0])];
     assert!(
         apart(&mut alone, tight).iter().all(Option::is_none),
         "an arc alone stands apart"
     );
-    let mut both: Vec<Listed<'_>> = branches.iter().map(first).collect();
+    let mut both: Vec<Listed<OneWall<'_>>> = branches.iter().map(first).collect();
     let meets = apart(&mut both, tight);
     assert!(
         meets.iter().all(Option::is_none),
@@ -519,7 +519,7 @@ fn the_work_bound_grows_with_the_sections_first_reading() {
                 tight,
             ))
         };
-        let mut arcs: Vec<Listed<'_>> = branches.iter().map(first).collect();
+        let mut arcs: Vec<Listed<OneWall<'_>>> = branches.iter().map(first).collect();
         let before = rects(&arcs);
         let meets = apart(&mut arcs, tight);
         assert!(
@@ -779,7 +779,7 @@ fn two_arcs_a_rung_and_a_tenth_apart_are_carried_each_point_on_its_own() {
                 windows < spans as usize,
                 "{what}: the chain lays runs, {windows} windows over {spans} spans"
             );
-            let mut arcs: Vec<Listed<'_>> = lines
+            let mut arcs: Vec<Listed<OneWall<'_>>> = lines
                 .iter()
                 .map(|b| Listed::arc(Enclosure::first(b, &net, partner, [None, None], band())))
                 .collect();
@@ -816,9 +816,9 @@ fn two_arcs_a_rung_and_a_tenth_apart_are_carried_each_point_on_its_own() {
 /// records [`crate::ssi::ChartLayout::Spans`]. The cells read one
 /// window per span ([`Enclosure::first`]), the witness is bracketed in
 /// the span window that holds the pcurve's middle
-/// ([`super::super::witness_window`]), and, with a node's box at its end,
+/// ([`super::super::spline_implicit::witness_window`]), and, with a node's box at its end,
 /// the node's ray is read off the span window before it
-/// ([`super::super::before_node`]): each the chain per span, not the
+/// ([`super::super::spline_implicit::before_node`]): each the chain per span, not the
 /// runs.
 ///
 /// Red against: any of the three readers laying runs whatever the
@@ -859,7 +859,8 @@ fn each_reader_lays_a_certificate_laid_per_span_per_span() {
         spans.iter().map(|w| w.ends).collect::<Vec<_>>(),
         "the cells read the chain per span"
     );
-    let (_, window) = super::super::witness_window(&b).expect("a window holds the middle");
+    let (_, window) =
+        super::super::spline_implicit::witness_window(&b).expect("a window holds the middle");
     let mid = geom::mid_param(b.params().0, b.params().1);
     let held = spans
         .iter()
@@ -896,7 +897,7 @@ fn each_reader_lays_a_certificate_laid_per_span_per_span() {
         "the window before the node's box is a run of several spans"
     );
     assert_eq!(
-        super::super::before_node(&noded, 1),
+        super::super::spline_implicit::before_node(&noded, 1),
         Ok(before(ChartLayout::Spans)),
         "the node's ray is read off the span window before its box"
     );
