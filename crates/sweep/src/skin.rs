@@ -1157,6 +1157,276 @@ fn one_form<T: SpanLocate>(
     Ok(false)
 }
 
+/// **How far a section's error moves a skin**: per section `k`, a bound of
+/// `|L_k(v)|` over the loft, `L_k` the interpolation's own basis (the skin is
+/// `Σ L_k(v)·P_k(u)`), and how far a wall may lie from the one its sections
+/// define.
+struct Spread {
+    reach: Vec<f64>,
+    within: f64,
+}
+
+impl Spread {
+    /// Over the parameters and knots that the skin interpolates at. `L_k` is
+    /// the spline through 1 at section `k` and 0 at the others, and a spline
+    /// is nowhere past its largest coefficient. A wall may take half of ε:
+    /// its rims are certified within ε of the sections' own arcs, and other
+    /// things are paid there too.
+    ///
+    /// # Errors
+    ///
+    /// The interpolation's own.
+    fn of<T: SpanLocate>(
+        params: &[T],
+        v_degree: usize,
+        stated: Option<&Knots<T>>,
+        tol: Tol,
+    ) -> Result<Self, SkinError> {
+        let k = params.len();
+        let one = |i: usize| (0..k).map(move |j| if i == j { T::one() } else { T::zero() });
+        let rows: Vec<Vec<T>> = (0..k).map(|i| one(i).collect()).collect();
+        let (_, basis) = match stated {
+            Some(knots) => interpolate_columns_over(params, knots.clone(), &rows),
+            None => interpolate_columns_in(params, v_degree, &rows),
+        }
+        .map_err(|e| SkinError::Fit(Built::new(e)))?;
+        let reach = (0..k)
+            .map(|i| {
+                basis
+                    .iter()
+                    .map(|row| greatest(row[i].abs()))
+                    .fold(0.0, f64::max)
+            })
+            .collect();
+        Ok(Self {
+            reach,
+            within: 0.5 * tol.eps(),
+        })
+    }
+}
+
+/// The greatest value `x` stands for, `+∞` where it certifies none.
+fn greatest<T: SpanLocate>(x: T) -> f64 {
+    (x.structure_ends()).map_or(f64::INFINITY, geom_core::Ends::hi)
+}
+
+/// **[`one_weight`], and past the limit the fit that needs least**: sections
+/// whose arcs are nearly of one angle written over one weight.
+///
+/// Up to the limit nothing is fitted, and the wall is exact. Past it, a
+/// section's curve gives way to a neighbour's, turned and scaled onto its own
+/// chord ([`onto_chord`]): it runs between the same two points, over the
+/// neighbour's weights, and lies off the section by a distance that is
+/// bounded over every span ([`apart`]). The wall lies off its definition by no
+/// more than the sum of those, each times how far its section reaches
+/// ([`Spread`]). The sections that cost least give way first, until the
+/// degree is within the limit; where that sum passes what a wall may take,
+/// the answer is `None`, as [`one_weight`]'s. So two angles that differ by a
+/// rounding, as two computed from one outline do, build the wall that one
+/// angle builds.
+///
+/// **Where a weight carries more than its value** (a derivative, a symbol)
+/// the neighbour's would carry another, so there the wall is exact at the
+/// degree it takes. It lies within the same distance of the `f64` one.
+///
+/// # Errors
+///
+/// [`one_weight`]'s.
+fn one_weight_within<T: SpanLocate>(
+    strip: &[NurbsCurve3<T>],
+    degrees: &[usize],
+    limit: usize,
+    spread: &Spread,
+) -> Result<Option<Vec<NurbsCurve3<T>>>, SkinError> {
+    let past = one_weight(strip, degrees, limit);
+    if !matches!(past, Ok(None)) {
+        return past;
+    }
+    let Some(Fitted { rows, .. }) = fitted(strip, degrees, limit, spread)? else {
+        return Ok(None);
+    };
+    let plain = |c: &NurbsCurve3<T>| {
+        (c.weights().iter())
+            .all(|&w| (w.point_value()).is_some_and(|v| w.same_in_every_channel(T::from_f64(v))))
+    };
+    if strip.iter().all(plain) {
+        return Ok(Some(rows));
+    }
+    one_weight(
+        strip,
+        degrees,
+        geom_core::spline::pieces::BINOMIAL_EXACT_MAX,
+    )
+}
+
+/// A section that gives way: which, its curve over the neighbour's weights,
+/// and how far that lies from its own.
+type GaveWay<T> = (usize, NurbsCurve3<T>, f64);
+
+/// A strip within the limit of degree, and how far a skin through its rows
+/// can lie from one through the sections.
+struct Fitted<T: Real> {
+    rows: Vec<NurbsCurve3<T>>,
+    /// A bound, read by the rows that hold it against what is measured.
+    #[cfg_attr(not(test), allow(dead_code))]
+    off: f64,
+}
+
+/// [`one_weight_within`]'s fit of a strip past the limit; `None` where it
+/// would lie farther off than `spread` allows.
+///
+/// # Errors
+///
+/// [`one_weight`]'s.
+fn fitted<T: SpanLocate>(
+    strip: &[NurbsCurve3<T>],
+    degrees: &[usize],
+    limit: usize,
+    spread: &Spread,
+) -> Result<Option<Fitted<T>>, SkinError> {
+    let same = |a: &NurbsCurve3<T>, b: &NurbsCurve3<T>| {
+        (a.weights().iter().zip(b.weights())).all(|(&x, &y)| x.same_structure(y))
+    };
+    let arc = |c: &NurbsCurve3<T>, d: usize| {
+        d > 1
+            && !c
+                .weights()
+                .iter()
+                .all(|&w| w.same_structure(c.weights()[0]))
+    };
+    // Each section's stand-in, itself until it gives way.
+    let mut stand: Vec<usize> = (0..strip.len())
+        .map(|k| (0..k).find(|&j| same(&strip[j], &strip[k])).unwrap_or(k))
+        .collect();
+    let mut curves: Vec<NurbsCurve3<T>> = strip.to_vec();
+    let mut moved = vec![0.0; strip.len()];
+    loop {
+        let firsts: Vec<usize> = (0..strip.len())
+            .filter(|&k| stand[k] == k && arc(&strip[k], degrees[k]))
+            .collect();
+        // The weight `gone` that costs least to give up, for `to`'s.
+        let mut best: Option<(f64, usize, Vec<GaveWay<T>>)> = None;
+        for &gone in &firsts {
+            for &to in firsts.iter().filter(|&&to| to != gone) {
+                let moves: Option<Vec<_>> = (0..strip.len())
+                    .filter(|&k| stand[k] == gone)
+                    .map(|k| {
+                        let near = onto_chord(&strip[to], &strip[k])?;
+                        let off = apart(&strip[k], &near)?;
+                        Some((k, near, off))
+                    })
+                    .collect();
+                let Some(moves) = moves else { continue };
+                let cost: f64 = (0..strip.len())
+                    .map(|k| {
+                        let off = moves.iter().find(|m| m.0 == k).map_or(moved[k], |m| m.2);
+                        // An unmoved section costs nothing, however far it reaches.
+                        if off > 0.0 {
+                            off * spread.reach[k]
+                        } else {
+                            0.0
+                        }
+                    })
+                    .sum();
+                if best.as_ref().is_none_or(|b| cost < b.0) {
+                    best = Some((cost, to, moves));
+                }
+            }
+        }
+        let Some((cost, to, moves)) = best else {
+            return Ok(None);
+        };
+        if cost.is_nan() || cost > spread.within {
+            return Ok(None);
+        }
+        for (k, near, off) in moves {
+            (stand[k], curves[k], moved[k]) = (to, near, off);
+        }
+        if let Some(rows) = one_weight(&curves, degrees, limit)? {
+            return Ok(Some(Fitted { rows, off: cost }));
+        }
+    }
+}
+
+/// `arc` turned and scaled onto the chord of `onto`, over its own weights:
+/// the ends are `onto`'s, stored. `None` where either has no chord, or runs
+/// straight along it.
+fn onto_chord<T: SpanLocate>(
+    arc: &NurbsCurve3<T>,
+    onto: &NurbsCurve3<T>,
+) -> Option<NurbsCurve3<T>> {
+    let last = arc.control().len() - 1;
+    let from_chord = |c: &NurbsCurve3<T>| {
+        let start = c.control()[0];
+        let chord = c.control()[last] - start;
+        chord
+            .norm_squared()
+            .structure_positive()
+            .then_some((start, chord))
+    };
+    let ((a, along), (b, chord)) = (from_chord(arc)?, from_chord(onto)?);
+    let square = |c: &NurbsCurve3<T>, i: usize, start: Point3<T>, chord: Vec3<T>| {
+        let v = c.control()[i] - start;
+        v - chord * (v.dot(chord) / chord.norm_squared())
+    };
+    // The direction square to the chord is read off the control point that
+    // stands farthest from it, the same one of both.
+    let far = (1..last).max_by(|&i, &j| {
+        let height = |i| greatest(square(arc, i, a, along).norm_squared());
+        height(i).total_cmp(&height(j))
+    })?;
+    let (up, over) = (square(arc, far, a, along), square(onto, far, b, chord));
+    if !(up.norm_squared().structure_positive() && over.norm_squared().structure_positive()) {
+        return None;
+    }
+    let scale = chord.norm() / along.norm();
+    let over = over * (scale / over.norm());
+    let up = up * (T::one() / up.norm());
+    let mut control: Vec<Point3<T>> = (arc.control().iter())
+        .map(|&q| {
+            let v = q - a;
+            b + chord * (v.dot(along) / along.norm_squared()) + over * v.dot(up)
+        })
+        .collect();
+    (control[0], control[last]) = (onto.control()[0], onto.control()[last]);
+    NurbsCurve3::new(onto.knot_values().clone(), control, arc.weights().to_vec()).ok()
+}
+
+/// **A bound of the distance between two compatible curves at one
+/// parameter**, over the whole of them: on each span the difference is a
+/// quotient of polynomials, and is nowhere past the largest quotient of their
+/// Bernstein coefficients.
+fn apart<T: SpanLocate>(one: &NurbsCurve3<T>, other: &NurbsCurve3<T>) -> Option<f64> {
+    let p = one.degree();
+    let origin = one.control()[0];
+    let spans = (one.control().len() - 1) / p;
+    let rows = |c: &NurbsCurve3<T>, i: usize| -> ([Vec<T>; 3], Vec<T>) {
+        let net = i * p..=(i + 1) * p;
+        let w = c.weights()[net.clone()].to_vec();
+        let along = |f: &dyn Fn(Vec3<T>) -> T| -> Vec<T> {
+            (c.control()[net.clone()].iter().zip(&w))
+                .map(|(&q, &w)| f(q - origin) * w)
+                .collect()
+        };
+        ([along(&|v| v.x), along(&|v| v.y), along(&|v| v.z)], w)
+    };
+    let mut worst = 0.0_f64;
+    for i in 0..spans {
+        let ((a, u), (b, v)) = (rows(one, i), rows(other, i));
+        let below = times(&u, &v);
+        let off: [Vec<T>; 3] = core::array::from_fn(|c| {
+            (times(&a[c], &v).into_iter().zip(times(&b[c], &u)))
+                .map(|(x, y)| x - y)
+                .collect()
+        });
+        for (j, &e) in below.iter().enumerate() {
+            let d = Vec3::new(off[0][j], off[1][j], off[2][j]);
+            worst = worst.max(greatest(d.norm() / e));
+        }
+    }
+    worst.is_finite().then_some(worst)
+}
+
 /// The Bernstein product, at degrees far below the ceiling its door has.
 fn times<T: Real>(x: &[T], y: &[T]) -> Vec<T> {
     geom_core::spline::derivative::row_product(x, y).unwrap_or_else(|| {
@@ -2044,6 +2314,7 @@ pub fn loft_geometry<L: SectionLoop>(
         v_degree,
         params,
         None,
+        tol,
     )
 }
 
@@ -2432,6 +2703,7 @@ fn section_degrees<T: Real>(curves: &[Vec<Vec<RimCurve<T>>>], l: usize, j: usize
 /// ([`skin_with`]). `curves` are the section curves the strips were made
 /// compatible from, `[section][loop][segment]`. A wall past the exact
 /// form's limit keeps its joints in its knots ([`one_weight`]).
+#[allow(clippy::too_many_arguments)] // one parameter per named quantity
 fn skin_strips<T: SpanLocate>(
     validated: Vec<ValidatedProfile<T>>,
     struts: Struts<T>,
@@ -2440,6 +2712,7 @@ fn skin_strips<T: SpanLocate>(
     v_degree: usize,
     params: &[T],
     stated: Option<&Knots<T>>,
+    tol: Tol,
 ) -> Result<LoftGeometry<T>, SkinError> {
     // At v-degree 1 the body's walls are the slabs, each of two sections and
     // under the limit, so this one surface through all of them is held as far
@@ -2448,6 +2721,7 @@ fn skin_strips<T: SpanLocate>(
         1 => geom_core::spline::pieces::BINOMIAL_EXACT_MAX,
         _ => EXACT_WALL_DEGREE,
     };
+    let spread = Spread::of(params, v_degree, stated, tol)?;
     let walls = strips
         .iter()
         .enumerate()
@@ -2455,7 +2729,8 @@ fn skin_strips<T: SpanLocate>(
             lp.iter()
                 .enumerate()
                 .map(|(j, strip)| {
-                    let held = one_weight(strip, &section_degrees(curves, l, j), limit)?;
+                    let degrees = section_degrees(curves, l, j);
+                    let held = one_weight_within(strip, &degrees, limit, &spread)?;
                     skin_with(held.as_deref().unwrap_or(strip), v_degree, params, stated)
                         .map(Arc::new)
                 })
@@ -2637,6 +2912,7 @@ pub(crate) fn body_walls<T: SpanLocate>(
     joint: &dyn Fn(usize, usize, usize, usize) -> bool,
     flat: &dyn Fn(usize, usize, usize) -> bool,
     columns: &[Vec<Vec<usize>>],
+    tol: Tol,
 ) -> Result<(WallGrid<T>, Vec<T>), SkinError> {
     pin_strips(&mut strips, pinned, joint, columns)?;
     let params = section_parameters(&strips, shares)?;
@@ -2644,6 +2920,7 @@ pub(crate) fn body_walls<T: SpanLocate>(
         .filter(|_| !(v_degree == 1 && params.len() >= 3))
         .map(|shares| stated_knots::<T>(shares, v_degree))
         .transpose()?;
+    let spread = Spread::of(&params, v_degree, stated.as_ref(), tol)?;
     let walls = strips
         .iter()
         .enumerate()
@@ -2689,7 +2966,8 @@ pub(crate) fn body_walls<T: SpanLocate>(
                     let held = if touches || whole_turn {
                         None
                     } else {
-                        one_weight(&rows, &section_degrees(curves, l, j), EXACT_WALL_DEGREE)?
+                        let degrees = section_degrees(curves, l, j);
+                        one_weight_within(&rows, &degrees, EXACT_WALL_DEGREE, &spread)?
                     };
                     let rows = held.as_deref().unwrap_or(&rows);
                     skin_with(rows, v_degree, &params, stated.as_ref()).map(|w| vec![Arc::new(w)])
@@ -2940,6 +3218,7 @@ pub fn sweep_geometry<L: SectionLoop>(
         v_degree,
         &shares.iter().map(Share::get).collect::<Vec<_>>(),
         Some(&stated_knots(shares, v_degree)?),
+        tol,
     )
 }
 
@@ -3525,7 +3804,7 @@ mod still_step_tests {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod one_weight_tests {
     use super::*;
     use geom_core::dual::Dual64;
@@ -3660,6 +3939,231 @@ mod one_weight_tests {
             form([a, b, a, c])
         });
         assert!(matches!(got, Ok(true)), "one symbol is one weight: {got:?}");
+    }
+
+    /// The arc on the chord from `(1, −1)` to `(1, 1)`, bulging out of the
+    /// square to its left, at height `z`: a loft's side between fixed
+    /// corners.
+    fn side(sweep: f64, z: f64) -> NurbsCurve3<f64> {
+        let half = 0.5 * sweep;
+        let a = Point2::new(1.0, -1.0);
+        let arc = Arc2 {
+            centre: Point2::new(1.0 - half.cos() / half.sin(), 0.0),
+            radius: 1.0 / half.sin(),
+            sweep,
+        };
+        let b = arc.point_from(a, 1.0);
+        segment_curve(SketchSegment::Arc { a, b, arc })
+            .unwrap()
+            .map_points(|p| Point3::new(p.x, p.y, z))
+    }
+
+    /// The wall that the sections define, `Σ L_k(v)·P_k(u)`, with nothing of
+    /// a wall's own net: each section by its own curve, each `L_k` as the
+    /// interpolant of a one among zeros.
+    fn defined(
+        strip: &[NurbsCurve3<f64>],
+        params: &[f64],
+        v_degree: usize,
+    ) -> impl Fn(f64, f64) -> Point3<f64> {
+        let k = params.len();
+        let rows: Vec<Vec<f64>> = (0..k)
+            .map(|i| (0..k).map(|j| f64::from(u8::from(i == j))).collect())
+            .collect();
+        let (knots, basis) = interpolate_columns_in(params, v_degree, &rows).unwrap();
+        let along: Vec<NurbsCurve3<f64>> = (0..k)
+            .map(|i| {
+                let net = basis
+                    .iter()
+                    .map(|row| Point3::new(row[i], 0.0, 0.0))
+                    .collect();
+                NurbsCurve3::new(knots.clone(), net, vec![1.0; k]).unwrap()
+            })
+            .collect();
+        let strip = strip.to_vec();
+        move |u, v| {
+            let sum = strip.iter().zip(&along).fold(Vec3::zero(), |sum, (c, l)| {
+                sum + (c.eval(u) - Point3::origin()) * l.eval(v).x
+            });
+            Point3::origin() + sum
+        }
+    }
+
+    /// The farthest `wall` is measured from what its sections define.
+    fn measured(
+        wall: &NurbsSurface<f64>,
+        strip: &[NurbsCurve3<f64>],
+        params: &[f64],
+        v_degree: usize,
+    ) -> f64 {
+        let defined = defined(strip, params, v_degree);
+        let mut worst = 0.0_f64;
+        for i in 0..=48 {
+            for j in 0..=40 {
+                let (u, v) = (f64::from(i) / 48.0, f64::from(j) / 40.0);
+                worst = worst.max(wall.eval(u, v).distance(defined(u, v)));
+            }
+        }
+        worst
+    }
+
+    /// **A rounding in one angle does not change the wall.** Four sections of
+    /// three angles are at the limit, and a fourth angle passes it. Where it
+    /// is the first one's but for its last bits, as when two sections compute
+    /// one angle apart, the wall is still the one that the sections define;
+    /// where the arc is three ε away it is a fourth angle, and the strip is
+    /// past the limit. Red where the weights are counted bit for bit alone:
+    /// one last bit then answers `None`, and the loft builds the other
+    /// surface, up to 2.9e-2 away.
+    #[test]
+    fn a_rounding_in_one_angle_does_not_change_the_wall() {
+        let tol = Tol::witness();
+        let params = [0.0, 1.0 / 3.0, 2.0 / 3.0, 1.0];
+        let spread = Spread::of(&params, 3, None, tol).unwrap();
+        for pose in [
+            [60.0, 170.0, 110.0, 60.0],
+            [90.0, 30.0, 60.0, 90.0],
+            [30.0, 50.0, 40.0, 30.0],
+        ] {
+            let angles = pose.map(f64::to_radians);
+            // The wall whose last angle is `last`, and how far it is from
+            // what those sections define.
+            let built = |last: f64| {
+                let curves: Vec<_> = [angles[0], angles[1], angles[2], last]
+                    .into_iter()
+                    .zip(0u8..)
+                    .map(|(t, z)| side(t, f64::from(z)))
+                    .collect();
+                let strip = make_compatible(&curves).unwrap();
+                let held =
+                    one_weight_within(&strip, &[2; 4], EXACT_WALL_DEGREE, &spread).unwrap()?;
+                let wall = skin_with(&held, 3, &params, None).unwrap();
+                let off = measured(&wall, &strip, &params, 3);
+                Some((wall, off))
+            };
+            let bits = |n: usize| (0..n).fold(angles[0], |t, _| t.next_up());
+            // The angle whose arc stands `by` farther out at its crown.
+            let out = |by: f64| angles[0] + by * 4.0 * (0.25 * angles[0]).cos().powi(2);
+            let (one, off) = built(angles[0]).expect("three angles are within the limit");
+            assert!(off < 1e-13, "{pose:?}: {off:e}");
+            for (what, last) in [("1 bit", bits(1)), ("4 bits", bits(4))] {
+                let (wall, off) = built(last).unwrap_or_else(|| panic!("{pose:?}, {what}"));
+                assert_eq!(wall.knot_values_u().degree(), one.knot_values_u().degree());
+                assert!(
+                    off < 1e-13,
+                    "{pose:?}, {what}: {off:e} off its sections' wall"
+                );
+                let moved = apart(&wall, &one);
+                assert!(moved < 1e-13, "{pose:?}, {what}: moved by {moved:e}");
+            }
+            for by in [0.05, 0.1, 0.25, 0.5] {
+                if let Some((_, off)) = built(out(by * tol.eps())) {
+                    assert!(off <= spread.within + 1e-13, "{pose:?}, {by} ε: {off:e}");
+                } else {
+                    assert!(
+                        by > 0.1,
+                        "{pose:?}: {by} ε is well within what a wall may take"
+                    );
+                }
+            }
+            assert!(
+                built(out(3.0 * tol.eps())).is_none(),
+                "{pose:?}: a fourth angle"
+            );
+        }
+    }
+
+    /// **The bound on a fitted wall holds**, over random counts of sections,
+    /// spacings, radii and angles: no sampled point lies farther from what the
+    /// sections define, and the bound is not idle. The nudges are far over ε,
+    /// so what is measured is the fit and not its rounding. Red where a
+    /// section's error is not multiplied by how far it reaches, or where one
+    /// that gave way twice is charged for its last step alone.
+    #[test]
+    fn a_fitted_walls_bound_holds_over_random_lofts() {
+        let mut seed = 0x9e37_79b9_7f4a_7c15_u64;
+        let mut draw = |lo: f64, hi: f64| {
+            seed = seed
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            #[allow(clippy::cast_precision_loss)]
+            let unit = (seed >> 11) as f64 / (1u64 << 53) as f64;
+            lo + (hi - lo) * unit
+        };
+        let (mut tight, mut fits) = (0.0_f64, 0);
+        for case in 0..150 {
+            let n = 5 + case % 6;
+            let v_degree = 2 + case % 2;
+            let mut params = vec![0.0];
+            for _ in 1..n {
+                let step = draw(0.15, 1.0);
+                params.push(params.last().unwrap() + step);
+            }
+            let whole = *params.last().unwrap();
+            params.iter_mut().for_each(|p| *p /= whole);
+            params[n - 1] = 1.0;
+            let base = [draw(0.4, 1.5), draw(0.4, 1.5)];
+            let curves: Vec<_> = (0..n)
+                .map(|k| {
+                    let sweep = base[k % 2] + draw(-1e-4, 1e-4);
+                    arc(draw(0.5, 1.5), sweep, 3.0 * params[k])
+                })
+                .collect();
+            let strip = make_compatible(&curves).unwrap();
+            let mut spread = Spread::of(&params, v_degree, None, Tol::witness()).unwrap();
+            spread.within = 1.0;
+            let Some(got) = fitted(&strip, &vec![2; n], EXACT_WALL_DEGREE, &spread).unwrap() else {
+                panic!("case {case}: nothing is fitted");
+            };
+            let wall = skin_with(&got.rows, v_degree, &params, None).unwrap();
+            let off = measured(&wall, &strip, &params, v_degree);
+            assert!(
+                off <= got.off,
+                "case {case}: {off:e} past the bound {:e}",
+                got.off
+            );
+            tight = tight.max(off / got.off);
+            fits += 1;
+        }
+        assert_eq!(fits, 150);
+        assert!(
+            tight > 0.2,
+            "the bound is within five times the worst: {tight}"
+        );
+    }
+
+    /// **A loft given from its other end is the same wall**, to what a wall
+    /// may take from each end.
+    #[test]
+    fn a_fitted_wall_is_one_from_either_end() {
+        let tol = Tol::witness();
+        let params = [0.0, 0.2, 0.5, 0.6, 1.0];
+        let nudge = 0.02 * tol.eps();
+        let sweeps = [1.0, 0.7, 1.0 + nudge, 1.3, 0.7 - nudge];
+        let build = |back: bool| {
+            let mut curves: Vec<_> = (sweeps.iter().zip(params))
+                .map(|(&t, v)| arc(1.0, t, 2.0 * v))
+                .collect();
+            let mut at: Vec<f64> = params.to_vec();
+            if back {
+                curves.reverse();
+                at = at.iter().rev().map(|v| 1.0 - v).collect();
+            }
+            let strip = make_compatible(&curves).unwrap();
+            let spread = Spread::of(&at, 3, None, tol).unwrap();
+            let held = one_weight_within(&strip, &[2; 5], EXACT_WALL_DEGREE, &spread)
+                .unwrap()
+                .expect("three angles but for a rounding");
+            skin_with(&held, 3, &at, None).unwrap()
+        };
+        let (there, back) = (build(false), build(true));
+        for i in 0..=24 {
+            for j in 0..=24 {
+                let (u, v) = (f64::from(i) / 24.0, f64::from(j) / 24.0);
+                let gap = there.eval(u, v).distance(back.eval(u, 1.0 - v));
+                assert!(gap <= tol.eps() + 1e-13, "at {u}, {v}: {gap:e}");
+            }
+        }
     }
 
     /// **How a section is written moves no point of a wall**, at given

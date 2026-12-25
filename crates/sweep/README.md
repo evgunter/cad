@@ -218,12 +218,29 @@ within the certified bound of the sections' curves.
   form that the rule picks runs out, the other must not end well inside its
   budget.
 
-**Whether two arcs have one angle is economy and not a decision.** Taking
-equal angles for different ones gives the same surface at a higher degree. So
-they are one only where their weights are the same value, with no tolerance,
-in the value and in every derivative or symbol beside it. **Where the limit
-hangs on it, it is a decision**: past the limit the wall is another surface.
-So over a box that leaves open how many angles there are, and with it which
+**Up to the limit, whether two arcs have one angle is economy and not a
+decision.** Taking equal angles for different ones gives the same surface at a
+higher degree. So they are one only where their weights are the same value,
+with no tolerance, in the value and in every derivative or symbol beside it.
+
+**Past the limit, a rounding in an angle must not change the wall.** Two
+sections often compute one angle apart by its last bits, and that alone can
+take a loft past the limit. So the first fit tried is the least one
+(`skin::one_weight_within`): a section whose arc is nearly a neighbour's is
+written over the neighbour's weight, as the neighbour's arc turned and scaled
+onto its own chord, so that its two ends stay where they are. The wall is then
+off its definition by at most `Σ sup|L_k| · e_k`, where `e_k` bounds how far
+section `k`'s curve moved. It is taken only where that sum is at most half of
+ε. **What it adds up to:** the wall lies within ε/2 of the exact one, and each
+rim within ε of its section's own arc. The rim's certificate measures the
+finished row against the arc, so the half is inside that ε and not beside it.
+
+**The one step there is** stands where that sum passes half of ε: about where
+two arcs stand ε/2 apart, less where a section reaches far along the loft.
+Beyond it they are two angles, and a loft past the limit has another wall
+until the general fit lands.
+
+**Over a box** that leaves open how many angles there are, and with it which
 side of the limit the loft is on, the loft refuses as undecided
 (`SkinError::WallFormUndecided`). A narrower box settles it, or one symbol for
 the angles that are one.
@@ -235,6 +252,8 @@ the angles that are one.
   limit a wall interpolates the sections' *weighted* control points, which is
   another surface between them: a wide arc whose angle changes creases there,
   and the loft refuses.
+- The least fit above is a plain spline surface, not an `Approx` that holds
+  its sections (the same row).
 - The spacing `v` of three sections or more is still read off their control
   points, so a section written in more pieces moves the body between the
   sections (`work/lathe/a-lofts-spacing-reads-its-sections-control-points.md`).

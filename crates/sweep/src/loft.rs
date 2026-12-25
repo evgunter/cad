@@ -1180,6 +1180,7 @@ fn loft_walls<T: Decide + topo::AtRestPolicy>(
         &|l, j, i, s| pinned.joint_at(l, j, i, s),
         &|l, j, s| pinned.flat(l, j, s),
         &joints,
+        tol,
     )
     .map_err(LoftError::Skin)?;
     Ok((walls, section_params, pinned))

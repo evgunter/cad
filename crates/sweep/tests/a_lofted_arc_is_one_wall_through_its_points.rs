@@ -324,6 +324,53 @@ fn every_wall_is_the_interpolant_of_its_sections_points() {
     }
 }
 
+/// **A last bit in one bulge does not change the body.** Four sections of
+/// three angles are at the limit of degree, and four angles pass it. Where
+/// the fourth is the first but for its last bits, the wall is still one, of
+/// the same degree, and the body has the definition's volume. Red where equal
+/// angles are told bit for bit alone: the arc is then two walls or another
+/// surface, and the first body measures 14.7034 for 14.6800.
+#[test]
+fn a_last_bit_in_one_bulge_does_not_change_the_body() {
+    for (sweeps, degree) in [
+        ([60.0, 170.0, 110.0, 60.0], 7),
+        ([90.0, 30.0, 60.0, 90.0], 6),
+        ([30.0, 50.0, 40.0, 30.0], 6),
+    ] {
+        for bits in [0, 1, 4] {
+            let mut case = with_arcs("three angles and a rounding", &sweeps, degree);
+            let bulge = (0..bits).fold((sweeps[3].to_radians() / 4.0).tan(), |b, _| b.next_up());
+            case.sections[3] = vec![bulge_loop(vec![
+                (Point2::new(-1.0, -1.0), 0.0),
+                (Point2::new(1.0, -1.0), bulge),
+                (Point2::new(1.0, 1.0), 0.0),
+                (Point2::new(-1.0, 1.0), 0.0),
+            ])];
+            let l = build(&case);
+            assert_eq!(
+                l.side_faces[0][1].len(),
+                1,
+                "{sweeps:?}, {bits} bits: one wall"
+            );
+            let face = l.side_faces[0][1][0][0].unwrap();
+            let Ok(geom::Surface::Nurbs(wall)) = l.body.face_surface(face) else {
+                panic!("a wall is a spline")
+            };
+            assert_eq!(
+                wall.knot_values_u().degree(),
+                degree,
+                "{sweeps:?}, {bits} bits"
+            );
+            let want = defined_volume(&case, &l.section_params, (0.0, 1.0));
+            let (got, pad) = volume(&l.body);
+            assert!(
+                (got - want).abs() <= pad + 1e-12 && pad < 1e-4,
+                "{sweeps:?}, {bits} bits: {got} ± {pad} against {want}"
+            );
+        }
+    }
+}
+
 /// **Each body's volume is the definition's**, within its own certified
 /// half-width, and it finishes: `loft_body` hands back a body at rest.
 #[test]
