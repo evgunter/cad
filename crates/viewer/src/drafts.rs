@@ -2830,11 +2830,8 @@ impl Drafts {
             }
         }
         let drawn = |key| {
-            rows.iter().any(|row| {
-                row.key() == key
-                    && !row.struck()
-                    && crate::placement::offset_role(row.kind()).is_some()
-            })
+            rows.iter()
+                .any(|row| row.key() == key && !row.struck() && row.offset_role().is_some())
         };
         let gone = self.placement_fields.retain(|field| match field {
             PlacementField::Value(_) => true,
@@ -3302,6 +3299,8 @@ pub(crate) enum CommitFault {
     Refused(Arc<Refusal>),
     /// A pattern row's default spacing could not be written.
     Spacing(crate::combine::RowSpacingFault),
+    /// What a default or a check is read off has no result yet.
+    Waits(crate::nodes::Waits),
 }
 
 impl CommitFault {
@@ -3315,7 +3314,8 @@ impl CommitFault {
             | Self::Unmatched(_)
             | Self::Unmeasured(_)
             | Self::Unentered { .. }
-            | Self::Refused(_) => true,
+            | Self::Refused(_)
+            | Self::Waits(_) => true,
             Self::Dimension(_) | Self::Program(_) | Self::Traced(_) | Self::Spacing(_) => false,
         }
     }
@@ -3332,6 +3332,7 @@ impl CommitFault {
                     _ => Tone::Actionable,
                 },
             ),
+            Self::Waits(waits) => (pncad::document::Said(waits, by).sentence(), Tone::Advisory),
             _ => (self.to_string().into(), Tone::Advisory),
         }
     }
@@ -3352,6 +3353,12 @@ impl From<RecordedProgramError> for CommitFault {
 impl From<crate::combine::RowSpacingFault> for CommitFault {
     fn from(fault: crate::combine::RowSpacingFault) -> Self {
         Self::Spacing(fault)
+    }
+}
+
+impl From<crate::nodes::Waits> for CommitFault {
+    fn from(waits: crate::nodes::Waits) -> Self {
+        Self::Waits(waits)
     }
 }
 
@@ -3379,6 +3386,7 @@ impl std::fmt::Display for CommitFault {
             Self::Traced(error) => error.fmt(f),
             Self::Refused(refusal) => refusal.fmt(f),
             Self::Spacing(fault) => fault.fmt(f),
+            Self::Waits(waits) => waits.fmt(f),
         }
     }
 }

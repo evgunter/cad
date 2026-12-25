@@ -287,6 +287,7 @@ pub(crate) mod loop_crossing;
 pub mod loop_points;
 pub(crate) mod loop_side;
 pub(crate) mod loop_winding;
+mod made;
 pub(crate) mod meeting;
 pub mod merge_faces;
 pub mod mirror;
@@ -314,6 +315,7 @@ pub(crate) mod policy_lane;
 pub mod props;
 pub mod provenance;
 pub mod query;
+pub(crate) mod ray_order;
 pub(crate) mod ray_walk;
 pub mod readback;
 pub mod replace_face;
@@ -1072,8 +1074,8 @@ pub mod test_support {
 
     /// Every crossing of `ray` with the solid holding `face`,
     /// its faces in an order turned left by `turn` and reversed where
-    /// asked, as `(from, to, count, sideless)` (`side_reader`): the probes
-    /// read a whole ray's count off it.
+    /// asked, as `(from, to, count, sideless)` (`side_reader`). Every place
+    /// along the ray is read, where a count reads only those it reaches.
     pub fn ray_counts(
         body: &Body<f64>,
         face: crate::FaceKey,
@@ -2095,6 +2097,7 @@ pub use geom_core::Reflection;
 pub use held::HeldRead;
 pub use injective::InjectiveRead;
 pub use link::LinkRead;
+pub use made::{FinishedMade, Made, MadeRead, SolidDescent};
 pub use mirror::mirror_body;
 pub use offset_axial::OffsetAxialRead;
 pub use offset_derive::OffsetDeriveRead;

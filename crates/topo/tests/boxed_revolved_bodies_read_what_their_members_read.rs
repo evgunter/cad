@@ -92,7 +92,8 @@ fn body<T: Decide + AtRestPolicy>(kind: Kind, a: T, b: T, tol: Tol) -> (Body<T>,
             geom_core::Size::fixture(r),
             x,
         );
-        EdgeCurveSpec::arc_of_circle(circle, T::zero(), T::tau()).unwrap()
+        EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(circle), T::zero(), T::tau())
+            .unwrap()
     };
     let cap = |at: T, normal: Vec3<T>| FaceSurface::New {
         surface: Surface::Plane {

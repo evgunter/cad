@@ -191,7 +191,7 @@ fn coned(stub: &Body<f64>, off: f64, tol: Tol) -> Result<Body<f64>, EulerOpError
                         pair: SurfacePair::new(cone, wall),
                         selector: CurveSelector::Witness(carrier.eval(0.5)),
                     },
-                    carrier: Curve3::Nurbs(Arc::new(carrier)),
+                    carrier: geom_brep::StatedCurve::new(Curve3::Nurbs(Arc::new(carrier))),
                     param_start: 0.0,
                     param_end: 1.0,
                 }),
