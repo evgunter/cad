@@ -1158,7 +1158,9 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
         use crate::separating::SeparatingRead as R;
         return Some(match read {
             R::Axis | R::Normal => geom_core::DIRECTION_LENGTH_SUBJECT,
-            R::Gap => "how far apart two faces lie along a direction that turns with them",
+            R::Gap | R::Apart => {
+                "how far apart two faces lie along a direction that turns with them"
+            }
             // Off the log (ledger row F61): no refusal carries it.
             R::SameAxis => return None,
         });
@@ -8417,7 +8419,7 @@ const UNREAD_FIRST_FACE: BooleanError = BooleanError::ClassificationInvariant {
 };
 
 /// [`boolean_reduce_declared_strategy`]'s node pairs ([`node::holds_nodes`]).
-const NODE_PAIRS: geom_core::k_stats::QuerySite = geom_core::k_stats::QuerySite::new(
+const NODE_PAIRS: geom_core::k_stats::SearchSite = geom_core::k_stats::SearchSite::new(
     "bool_node_pairs",
     "the cylinder, cone and sphere face pairs whose boxes meet, read for their nodes",
 );
@@ -8458,13 +8460,14 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
                 point_touch::on_lane,
                 band,
             )?;
-            for (fa, fb) in pairs {
+            for (place, (fa, fb)) in pairs {
                 if decls.pairs.iter().any(|d| d.a == fa && d.b == fb) {
                     continue;
                 }
-                if let Some(touch) =
-                    point_touch::touch_of((a_operand, fa), (b_operand, fb), above, band)?
-                {
+                let touch = geom_core::k_stats::try_candidate(point_touch::PAIRS, place, || {
+                    point_touch::touch_of((a_operand, fa), (b_operand, fb), above, band)
+                })?;
+                if let Some(touch) = touch {
                     verified.record_point_touch(touch);
                 }
             }
@@ -11227,8 +11230,7 @@ impl refusal_routes::CoincidenceQuestion for crate::rim_wedge::RimWedgeRead {
             | Self::CoverOrder
             | Self::CoverTurn
             | Self::RimTraversal
-            | Self::RimAxisSense
-            | Self::CoverOnLocus => Coincide::Rim,
+            | Self::RimAxisSense => Coincide::Rim,
         }
     }
 }
