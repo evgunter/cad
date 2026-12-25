@@ -3164,3 +3164,14 @@ PR 10972's own runs are all green at its frozen head, so only its review is out.
 - PRs 10970 and 10972 are both under review.
 - Main came in at 04:27Z. DESIGN's change there is a *Not yet* note of PERF's,
   about the index of a body's faces, and changes no rule of ours.
+
+### 2026-12-25 04:37Z: the shared cap goes to designers, and four rows get their bands (SCALAR orchestrator)
+
+- **Unit 8 of the reached-cap row, a design fork**: what a bound on work
+  belongs to. Three designers by the draw, on one statement
+  (`briefs/designer-a-shared-cap.md` @ `8fbe06e7550`, `scalar/briefs`). It goes
+  before the units that hand the allowance from the public calls to nearly every
+  cap, since what is handed down is what it decides.
+- **Bands:** a run that winds round a whole wall P3 (latent, and no body is known
+  to reach it), a thin prism through a pipe P3 (it refuses, by name), the turn
+  rows' quick readings P4, two blend reach rows at an ε of 1e-6 P4.
