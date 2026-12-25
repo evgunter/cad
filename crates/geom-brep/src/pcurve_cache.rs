@@ -336,6 +336,8 @@ geom_core::decisions! {
         Domain,
         /// The image runs the column forward or back.
         SeamSense,
+        /// An arc's row ends on the point it starts on: one full turn.
+        ArcRowCloses,
     }
 }
 

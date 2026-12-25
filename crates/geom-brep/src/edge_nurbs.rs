@@ -1640,18 +1640,21 @@ pub fn arc_rim_measured<T: Decide>(
             // The turn between the row's ends, in `(0, τ]`: a row that ends
             // on the point it starts on is one full turn.
             let (first, last) = (*row.control().first()?, *row.control().last()?);
-            if crate::chart_singularity::one_stored_row(&[first, last]) {
-                T::tau()
-            } else {
-                let (first, last) = (first - center, last - center);
-                let (a, b) = if forward {
-                    (first, last)
-                } else {
-                    (last, first)
-                };
-                let between = crate::pcurve_cache::Azimuth::of(axis.dot(a.cross(b)), a.dot(b));
-                let read = between.principal(band);
-                read.select_le_zero(read + T::tau(), read)
+            let apart = geom_core::Margin::of(first.distance(last));
+            match geom_core::k_stats::decide(IsoImageRead::ArcRowCloses, apart, band) {
+                Ok(Sign::Zero) => T::tau(),
+                Ok(Sign::Positive) => {
+                    let (first, last) = (first - center, last - center);
+                    let (a, b) = if forward {
+                        (first, last)
+                    } else {
+                        (last, first)
+                    };
+                    let between = crate::pcurve_cache::Azimuth::of(axis.dot(a.cross(b)), a.dot(b));
+                    let read = between.principal(band);
+                    read.select_le_zero(read + T::tau(), read)
+                }
+                Ok(Sign::Negative) | Err(_) => return None,
             }
         };
         let corner = if forward {
