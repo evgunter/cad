@@ -10,12 +10,12 @@ def prof(doc,V):
         p=p.line_to(T) if b==0 else p.arc_to(Bulge(T,b))
     return doc.insert(Node.profile(p))
 def build(s,feat=True):
-    H=1.0; r=s['r']; doc=Doc()
+    H=1.0; r=s['r']; doc=Doc(); pose=s.get('pose')
     if s.get('pocket'):
         host=poly(doc,[(-4,-4),(4,-4),(4,4),(-4,4)],3); tool=doc.insert(Node.extrude(prof(doc,s['V']),L(3))); b=sub(doc,host,at(doc,tool,host,z=1.0)); z=1.0; end='"Start"'
     else: tool=b=doc.insert(Node.extrude(prof(doc,s['V']),L(H))); z=H; end='"End"'
     t0=str(tool)
-    if feat:
+    for s in ([s]+s.get('more',[]) if feat else []):
         f=s['foot']; k=s['kind']
         if k=='through': b=sub(doc,b,at(doc,poly(doc,f,4),b,z=-2))
         elif k in('leanhole','leanpost'):
@@ -24,6 +24,8 @@ def build(s,feat=True):
         elif k=='post': b=doc.insert(Node.union([b,at(doc,poly(doc,f,1.0+.5),b,z=z-.5)]))
         elif k=='blind': b=sub(doc,b,at(doc,poly(doc,f,2-s['t1']),b,z=H-2))
         else: b=sub(doc,b,at(doc,poly(doc,f,s['t2']-s['t1']),b,z=H-s['t2']))
+    if pose:
+        b=doc.place(b,doc.world,Placed.unmated(placing.moves(doc,placing.axes_at(*pose))))
     ev=evaluate(doc); B=ev.value(b).body(); B.validate()
     E=[e for e in ev.all_edges(b) if re.search(r'"node": ?"%s[^"]*","path": ?\[\{"RimEdge": ?\[%s'%(re.escape(ID(tool)),end),e if isinstance(e,str) else json.dumps(e))]
     return doc,b,ev,B,E,z
@@ -42,6 +44,11 @@ def section(s,t):
         p=[s['c'].real+x*a[0]+y*b[0],s['c'].imag+x*a[1]+y*b[1],x*a[2]+y*b[2]]; k=(-t-p[2])/W[2]; out.append((p[0]+k*W[0],p[1]+k*W[1]))
     return out
 def judge(s):
+    J=[judge1(dict(s,more=[])) ]+[judge1(dict(q,V=s['V'],r=s['r'],verb=s['verb'])) for q in s.get('more',[])]
+    for w in('crosses','near','swallowed','clear'):
+        k=[j for j in J if j[0]==w]
+        if k: return min(k,key=lambda j:j[1])
+def judge1(s):
     S,ch=chain(s['V'],s['r']); r=s['r']; k=s['kind']
     if k[:4]=='lean':
         T=[0.0] if k=='leanpost' else [r*i/24 for i in range(25)]
@@ -68,6 +75,21 @@ def blend(s,feat):
 def job(sd):
     R=random.Random(sd); s=scene(R); s['seed']=sd
     s['t2']=s['t1']+R.uniform(.05,.9)*s['r'] if s['kind']=='void' else None
+    if os.environ.get('TURN'):
+        g=lambda:tuple(R.gauss(0,1) for _ in range(3)); s['pose']=((R.uniform(-9,9),R.uniform(-9,9),R.uniform(-9,9)),g(),g())
+    if os.environ.get('PAIR'):
+        S,ch=chain(s['V'],s['r']); P=complex(*s['V'][s['corner']][:2]); r=s['r']; s['pocket']=False
+        if s['kind']!='post': s['t1']=max(s['t1'],.02*r); s['kind']='void'; s['t2']=s['t1']+R.uniform(.05,.6)*r
+        c0=sum(complex(*p) for p in s['foot'])/4; w0=abs(complex(*s['foot'][0])-c0)
+        for _ in range(80):
+            c=P+cmath.rect(r*R.uniform(.05,2.4),R.uniform(0,2*math.pi)); w=R.choice([.02,.2])*r*R.uniform(.7,1.3); a=R.uniform(0,1.5)
+            f=[(round((c+cmath.rect(w/math.sqrt(2),a+math.pi/2*j)).real,6),round((c+cmath.rect(w/math.sqrt(2),a+math.pi/2*j)).imag,6)) for j in range(4)]
+            if min(ch[0].dist(complex(*p)) for p in f)<.004 or abs(c-c0)<w+w0+.01: continue
+            q=dict(foot=f,kind='void' if s['kind']=='post' else 'post',t1=0.0,t2=None)
+            if q['kind']=='void': q['t1']=R.uniform(.02,.97)*r; q['t2']=q['t1']+R.uniform(.05,.6)*r
+            else: pass
+            s['more']=[q]; break
+        else: return s,'?',0,'NOPAIR',0.0
     if os.environ.get('LEAN'):
         for _ in range(60):
             q=dict(s); lean(q,R); S,ch=chain(q['V'],q['r'])
