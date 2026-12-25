@@ -95,3 +95,5 @@ Exercised: Q1, Q2, Q3, Q4, Q5, Q7. Not exercised: Q6, Q8. **(\*)** marks those t
 
 - After the runs, `cargo fmt` reflowed the row files and I removed one geom-core row (the edge ends at infinity, reported under claim 2). The pushed files were not rebuilt after that.
 - The geom-brep and topo rows sit in the files they test, because the functions are private.
+
+**Correction by the reviewer (02:56Z):** the branch holds six rows, not five: three in `geom-core`, two in `geom-brep`, one in `topo`. The `geom-core` rows were rebuilt as pushed; the others were not rebuilt after `cargo fmt`. Verdict and findings are unchanged.
