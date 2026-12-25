@@ -183,6 +183,9 @@ geom_core::decisions! {
         CarriedAtSeat,
         /// A carried branch leaves along its germ.
         CarriedLeave,
+        /// Which side of the run a ring that it does not cross lies on, asked
+        /// of the ring's vertices together.
+        RingSide,
         /// A carried branch runs forward.
         CarriedForward,
         /// An edge between two sites is the section.
@@ -6416,10 +6419,12 @@ fn ring_side<T: geom_brep::ScalarLanes>(
         ))
     };
     let vertices = body.loop_vertices(ring).ok_or_else(|| corrupt_loop(ring))?;
-    match loop_side::side_of_a_loop_the_division_does_not_cross(vertices, read) {
-        Climb::Answered { answer, .. } => Ok(if answer? { RingSide::In } else { RingSide::Out }),
-        Climb::Passed => Ok(RingSide::OnRun),
-        Climb::Undecided(e) => Err(JoinError::RingHoming(e)),
+    let asked = ChordJoinRead::RingSide;
+    match loop_side::side_of_a_loop_the_division_does_not_cross(asked, vertices, read) {
+        Ok(Some(true)) => Ok(RingSide::In),
+        Ok(Some(false)) => Ok(RingSide::Out),
+        Ok(None) => Ok(RingSide::OnRun),
+        Err(e) => Err(JoinError::RingHoming(e)),
     }
 }
 

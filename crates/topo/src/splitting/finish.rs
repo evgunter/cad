@@ -128,6 +128,9 @@ geom_core::decisions! {
     pub enum SplitFinishRead {
         /// Which side the edge's middle is on.
         EdgeSide,
+        /// Which side of the plane a shell that no section touches lies on,
+        /// asked of its vertices and curved edges together.
+        ShellSide,
     }
 }
 
@@ -2965,6 +2968,13 @@ impl ShellSides {
 /// where no later reading decides a side. `None` where every reading
 /// is ON.
 ///
+/// One question, [`SplitFinishRead::ShellSide`], whose answer is the side,
+/// Positive above and Negative below. **The premise**: the plane crosses the
+/// shell nowhere, since every crossing is a section's, so a side read at one
+/// point is the shell's, and over a box every member's. A curved edge is read
+/// only where every vertex is ON, and that a vertex has a verdict at all is
+/// asserted: one without would be a point of the shell that nothing read.
+///
 /// [`Answering::Any`]: geom_core::ladder::Answering::Any
 fn shell_side<T: Decide>(
     body: &Body<T>,
@@ -2973,6 +2983,8 @@ fn shell_side<T: Decide>(
     plane: &super::SplitPlane<T>,
     band: geom_core::Band,
 ) -> Result<Option<PlaneSide>, SplitFinishError> {
+    use geom_core::Sign;
+    use geom_core::k_stats::{Answered, AttemptEnd, ask};
     use geom_core::ladder::{Answering, Climb, Rung, climb};
     enum Reading<T: Decide> {
         Vertex(VertexKey),
@@ -3009,30 +3021,54 @@ fn shell_side<T: Decide>(
             }
         }
     }
-    // any-climb: pin — an_in_band_edge_refuses_typed_only_where_no_edge_decides
-    match climb(
-        Answering::Any,
-        vertices.into_iter().chain(edges),
-        |reading| match reading {
-            Reading::Vertex(v) => match sides.get(v) {
-                Some(&side @ (PlaneSide::Above | PlaneSide::Below)) => Rung::Answers(side),
-                Some(PlaneSide::On) | None => Rung::Passes,
+    let read = || {
+        // any-climb: pin — an_in_band_edge_refuses_typed_only_where_no_edge_decides
+        climb(
+            Answering::Any,
+            vertices.into_iter().chain(edges),
+            |reading| match reading {
+                Reading::Vertex(v) => match sides.get(v) {
+                    Some(&side @ (PlaneSide::Above | PlaneSide::Below)) => Rung::Answers(side),
+                    on => {
+                        debug_assert!(on.is_some(), "a vertex of an uncut shell has no verdict");
+                        Rung::Passes
+                    }
+                },
+                Reading::Edge(edge, carrier, span) => Rung::decide(
+                    SplitFinishRead::EdgeSide,
+                    geom_core::Margin::of(edge_mid_offset(&carrier, span, plane)),
+                    band,
+                    |d| (d.sign != geom_core::Sign::Zero).then(|| PlaneSide::of_sign(d.sign)),
+                )
+                .map_kept(|diag| (edge, diag)),
             },
-            Reading::Edge(edge, carrier, span) => Rung::decide(
-                SplitFinishRead::EdgeSide,
-                geom_core::Margin::of(edge_mid_offset(&carrier, span, plane)),
-                band,
-                |d| (d.sign != geom_core::Sign::Zero).then(|| PlaneSide::of_sign(d.sign)),
-            )
-            .map_kept(|diag| (edge, diag)),
+        )
+    };
+    let side = ask(
+        SplitFinishRead::ShellSide,
+        || {
+            match read() {
+                Climb::Answered {
+                    answer: PlaneSide::Above,
+                    ..
+                } => Ok(Sign::Positive),
+                Climb::Answered {
+                    answer: PlaneSide::Below,
+                    ..
+                } => Ok(Sign::Negative),
+                Climb::Answered {
+                    answer: PlaneSide::On,
+                    ..
+                }
+                | Climb::Passed => Ok(Sign::Zero),
+                Climb::Undecided(kept) => Err(kept),
+            }
+            .map(Answered::<Sign, ()>::bare)
         },
-    ) {
-        Climb::Answered { answer, .. } => Ok(Some(answer)),
-        Climb::Passed => Ok(None),
-        Climb::Undecided((edge, diag)) => {
-            Err(SplitFinishError::WholeBodySideEscalated { edge, diag })
-        }
-    }
+        |&(_, diag)| AttemptEnd::Undecided(diag),
+    )
+    .map_err(|(edge, diag)| SplitFinishError::WholeBodySideEscalated { edge, diag })?;
+    Ok((side.answer != Sign::Zero).then(|| PlaneSide::of_sign(side.answer)))
 }
 
 /// The section's frame ([`section_loops::chord_frame`] of the below

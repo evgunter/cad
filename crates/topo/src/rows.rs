@@ -557,6 +557,9 @@ geom_core::decisions! {
         WedgeBend,
         /// That side read at its arm's two bounds disagrees.
         WedgeBendStraddle,
+        /// Which side of the cut that made a face a ring falls on, asked of
+        /// the ring's vertices together.
+        RingSide,
     }
 }
 

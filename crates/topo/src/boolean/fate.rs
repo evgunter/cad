@@ -489,7 +489,8 @@ impl super::refusal_routes::OneQuestion for FateRead {
             | Self::WedgeStraight
             | Self::WedgeStraddle
             | Self::WedgeBend
-            | Self::WedgeBendStraddle => super::BooleanDecision::Coincidence(
+            | Self::WedgeBendStraddle
+            | Self::RingSide => super::BooleanDecision::Coincidence(
                 super::Coincide::Sectors,
                 super::DeclarationRead::Moot,
             ),
@@ -1272,49 +1273,47 @@ fn rehome<T: geom_brep::ScalarLanes>(
         // `chord_join::paths_rung`. A vertex on the boundary passes; a
         // limit and a vertex in band are kept, ranked, and refuse only
         // where no vertex places the ring.
-        let placed = side_of_a_loop_the_division_does_not_cross(vertices, |v| {
-            let Some(p) = body
-                .get_vertex(v)
-                .and_then(|v| body.get_point(v.point))
-                .copied()
-            else {
-                return Rung::Aborts(Err(desync("a ring's vertex has no point")));
-            };
-            // On the carrier `new` shares as closely as the operand's own
-            // reading, or the contact that minted it, puts it.
-            let held = crate::held::Held::in_band(p);
-            let at =
-                crate::contain::placement_on_carrier(body, new, held, band).map(|(at, _, _)| {
-                    match at {
-                        // OffCarrier → Out.
-                        super::CurvedPlacement::OffCarrier => Some(super::FaceContainment::Out),
-                        super::CurvedPlacement::Trim(at) => at,
+        let placed =
+            side_of_a_loop_the_division_does_not_cross(FateRead::RingSide, vertices, |v| {
+                let Some(p) = body
+                    .get_vertex(v)
+                    .and_then(|v| body.get_point(v.point))
+                    .copied()
+                else {
+                    return Rung::Aborts(Err(desync("a ring's vertex has no point")));
+                };
+                // On the carrier `new` shares as closely as the operand's own
+                // reading, or the contact that minted it, puts it.
+                let held = crate::held::Held::in_band(p);
+                let at = crate::contain::placement_on_carrier(body, new, held, band).map(
+                    |(at, _, _)| {
+                        match at {
+                            // OffCarrier → Out.
+                            super::CurvedPlacement::OffCarrier => Some(super::FaceContainment::Out),
+                            super::CurvedPlacement::Trim(at) => at,
+                        }
+                    },
+                );
+                match at {
+                    Ok(Some(super::FaceContainment::In)) => Rung::Answers(Ok(true)),
+                    Ok(Some(super::FaceContainment::Out)) => Rung::Answers(Ok(false)),
+                    // The face was just made by the driver: one that does not
+                    // resolve is a desync.
+                    Err(super::ContainError::StaleFace(face)) => {
+                        crate::contain::driver_face_stale(face)
                     }
-                });
-            match at {
-                Ok(Some(super::FaceContainment::In)) => Rung::Answers(Ok(true)),
-                Ok(Some(super::FaceContainment::Out)) => Rung::Answers(Ok(false)),
-                // The face was just made by the driver: one that does not
-                // resolve is a desync.
-                Err(super::ContainError::StaleFace(face)) => {
-                    crate::contain::driver_face_stale(face)
+                    // Every other refusal is kept, or aborts, as the door's
+                    // refusal states it is ([`super::ContainError::refusal`]).
+                    Err(e) => geom_core::ladder::rung_or_abort(e.refusal(), contained(e, ""), Err),
+                    // On the new face's boundary, or a curved region with no
+                    // verdict: the vertex says nothing.
+                    Ok(_) => Rung::Passes,
                 }
-                // Every other refusal is kept, or aborts, as the door's
-                // refusal states it is ([`super::ContainError::refusal`]).
-                Err(e) => geom_core::ladder::rung_or_abort(e.refusal(), contained(e, ""), Err),
-                // On the new face's boundary, or a curved region with no
-                // verdict: the vertex says nothing.
-                Ok(_) => Rung::Passes,
-            }
-        });
-        match placed {
-            Climb::Answered { answer, .. } => {
-                if answer? {
-                    moved.push(ring);
-                }
-            }
-            Climb::Undecided(escalated) => return Err(escalated.into()),
-            Climb::Passed => return Err(Limit::RingUnplaced.into()),
+            });
+        match placed? {
+            Some(true) => moved.push(ring),
+            Some(false) => {}
+            None => return Err(Limit::RingUnplaced.into()),
         }
     }
     for ring in moved {
