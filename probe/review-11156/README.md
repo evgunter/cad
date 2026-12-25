@@ -13,3 +13,6 @@
 - `REVIEW_M=<switch>[,<switch>]`, read at run time by the patched sources:
   `audit`, `nearest` (main's order), `lastpair`, `noheld`, `nokeep`,
   `chordonly`, `aimlast`, `anytie`, `hookdead`.
+- `crates/sweep/examples/review_tube_box.rs <0|1|2>`: the square tube and the
+  ball over a box of its height, width or bore, against four members. Slow at
+  a height of 0.3: stop it by a timeout.
