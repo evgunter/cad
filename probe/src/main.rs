@@ -138,7 +138,7 @@ fn main() {
     std::panic::set_hook(Box::new(|_| {}));
     let a: Vec<String> = std::env::args().collect();
     println!("eps {}", tol().eps());
-    match a[1].as_str() { "wrong" => wrong(), "second" => second(), "sample" => sample(), "recourse" => recourse(), "inward" => inward(), "interval" => interval(), "grade" => grade(), "names" => names(), x => panic!("{x}") }
+    match a[1].as_str() { "wrong" => wrong(), "second" => second(), "sample" => sample(), "recourse" => recourse(), "inward" => inward(), "interval" => interval(), "grade" => grade(), "names" => names(), "angles" => angles(), "straight" => straight(), x => panic!("{x}") }
 }
 /// 1: every shape, sizes by share of the largest, both verbs.
 fn wrong() {
@@ -244,4 +244,18 @@ fn names() {
             // each named foot stands under its own vertex
             for (v, src) in &a.naming.turn_feet { let (p, q) = (pt(&a.body, *v), pt(&b, *src)); assert!((p.x - q.x).hypot(p.y - q.y) < 1e-8 && (q.z - p.z - 0.3 * s.max).abs() < 1e-8, "foot {i}") } } }
     println!("names ok");
+}
+
+/// 5b: corners `off` degrees off tangent, by shape and size: which fillets refuse.
+fn angles() {
+    for (what, f) in [("bite", Box::new(|a: f64| block(1.0, a.cos(), true)) as Box<dyn Fn(f64) -> Shape>), ("bump", Box::new(|a: f64| block(1.0, -a.cos(), false))), ("segment", Box::new(|a: f64| segment(360.0 - 2.0 * a.to_degrees())))] {
+        for off in [3.0_f64, 5.0, 8.0, 12.0, 17.0, 20.0, 25.0, 30.0, 45.0, 60.0, 90.0] { let s = f(off.to_radians()).turn(0.17); let Ok(b) = guard(|| build(&s.o, 1.0)) else { continue }; let e = rim(&b, 1.0, &s.pick);
+            let mut row = String::new(); for size in [0.0005, 0.001, 0.002, 0.003, 0.006, 0.01, 0.02, 0.04, 0.07, 0.12, 0.2] { let t = |fl| match guard(|| blend(&b, &e, fl, size)) { Ok(Ok(_)) => '.', Ok(Err(BlendError::UnbuiltEnd(UnbuiltEnd::SeamUnread { .. }))) => 'U', Ok(Err(_)) => 'x', Err(_) => 'P' }; row.push(t(true)); row.push(t(false)); row.push(' '); }
+            println!("{what} off {off}: {row}"); } }
+}
+/// 3b: straight-sided controls past the inradius, and the quarter disc.
+fn straight() {
+    for (n, o, picks) in [("right triangle", vec![(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)], [0.25, 0.29, 0.3, 0.32, 0.4]), ("quarter disc", vec![(0.0, 0.0, 0.0), (1.0, 0.0, bulge(90.0)), (0.0, 1.0, 0.0)], [0.4, 0.414, 0.4145, 0.43, 0.49]), ("half disc two edges", vec![(-1.0, 0.0, 0.0), (1.0, 0.0, bulge(180.0))], [0.4, 0.49, 0.499, 0.51, 0.6]), ("quarter annulus", vec![(1.0, 0.0, 0.0), (2.0, 0.0, bulge(90.0)), (0.0, 2.0, 0.0), (0.0, 1.0, -bulge(90.0))], [0.3, 0.45, 0.49, 0.51, 0.55]), ("D plate", vec![(0.0, -1.0, 0.0), (1.5, -1.0, bulge(100.0)), (1.5, 1.0, 0.0), (0.0, 1.0, 0.0)], [0.3, 0.7, 0.9, 0.99, 1.01])] {
+        let b = build(&o, 1.5); let p: Vec<P> = o.iter().map(|v| (v.0, v.1)).collect(); let e = rim(&b, 1.5, &p);
+        for f in [true, false] { for s in picks { println!("{n} fillet={f} {s}: {}", match guard(|| blend(&b, &e, f, s)) { Ok(Ok(o)) => format!("builds {:?}", sound(&o.body).map_err(|e| e.chars().take(200).collect::<String>())), Ok(Err(x)) => x.to_string().chars().take(260).collect(), Err(p) => p }) } } }
 }
