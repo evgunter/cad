@@ -172,6 +172,10 @@ pub(super) fn apart_in_plane<T: geom_brep::ScalarLanes>(
 /// An edge of its body.
 type Edge<'b, T> = (&'b Body<T>, EdgeKey);
 
+/// Whether two edges are apart, `None` where one has no cover
+/// ([`crate::separating::parted`]).
+type EdgesApart<'r, T> = dyn Fn(Edge<'_, T>, Edge<'_, T>) -> Option<bool> + 'r;
+
 /// A face's levered outward normal ([`planar_axis`]) and its reach
 /// diagonal's length, the scale its in-plane slope is read against.
 fn normal<T: geom_brep::ScalarLanes>(
@@ -189,7 +193,7 @@ fn normal<T: geom_brep::ScalarLanes>(
 fn standing<T: geom_brep::ScalarLanes>(
     (x, a, la): (&Body<T>, FaceKey, &[Loop<T>]),
     (body, b, lb): (&Body<T>, FaceKey, &[Loop<T>]),
-    edges_apart: &dyn Fn(Edge<'_, T>, Edge<'_, T>) -> Option<bool>,
+    edges_apart: &EdgesApart<'_, T>,
     band: Band,
 ) -> Option<bool> {
     let face = x.proven_face(a);

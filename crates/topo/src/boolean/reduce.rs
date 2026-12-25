@@ -10499,12 +10499,14 @@ mod settle_in_face_rows {
     use super::{ContactAcc, InFace, PendingRow, settle_in_face};
     use crate::boolean::{Cell, Operand, VfContact};
     use crate::test_support_fixtures::{CylFrame, cyl_wall_sheet};
-    use geom_core::{Band, Point3, Tol};
+    use geom_core::k_stats::{Bracket, CandidateRead, Mark};
+    use geom_core::{Band, Point3, Tol, Vec3};
 
     /// The edge–face records the settling leaves of the line from `from`
     /// to `to`, each given as its angle and height on the unit wall over
-    /// angles `(0, 3)` and heights `(0, 1)`, its ends recorded inside it.
-    fn recorded(from: (f64, f64), to: (f64, f64)) -> usize {
+    /// angles `(0, 3)` and heights `(0, 1)`, its ends recorded inside it;
+    /// and what the search names the pair.
+    fn recorded(from: (f64, f64), to: (f64, f64)) -> (usize, Option<CandidateRead>) {
         let tol = Tol::witness();
         let mut y = crate::body::Body::<f64>::new();
         let face = cyl_wall_sheet(
@@ -10515,14 +10517,24 @@ mod settle_in_face_rows {
             tol,
         );
         let at = |(a, z): (f64, f64)| Point3::new(a.cos(), a.sin(), z);
+        settled((&y, face), at(from), at(to))
+    }
+
+    /// [`recorded`] of the line from `from` to `to` against `y`'s `face`.
+    fn settled(
+        (y, face): (&crate::body::Body<f64>, crate::entity::FaceKey),
+        from: Point3<f64>,
+        to: Point3<f64>,
+    ) -> (usize, Option<CandidateRead>) {
+        let tol = Tol::witness();
         let mut x = crate::body::Body::<f64>::new();
-        let seed = x.mvfs(at(from), geom_brep::FaceSense::ALONG).unwrap();
+        let seed = x.mvfs(from, geom_brep::FaceSense::ALONG).unwrap();
         let line = x
             .mev_line(
                 crate::construction::MevSite::Lone {
                     r#loop: seed.r#loop,
                 },
-                at(to),
+                to,
                 tol,
             )
             .unwrap();
@@ -10547,16 +10559,43 @@ mod settle_in_face_rows {
             mark,
             face,
         });
-        settle_in_face([&x, &y], &mut acc, Band::linear(tol).unwrap()).unwrap();
-        acc.finish().unwrap().0.rows().count() - 2
+        let bracket = Bracket::open();
+        settle_in_face([&x, y], &mut acc, Band::linear(tol).unwrap()).unwrap();
+        let record = bracket.finish();
+        assert!(record.escalations.is_empty(), "the name alone says it");
+        let named = record.marks.iter().find_map(Mark::candidate);
+        let rows = acc.finish().unwrap().0.rows().count() - 2;
+        (rows, named.map(|(read, _)| read))
     }
 
     /// A ruling lies in the wall; a chord of it has both ends there too and
     /// lies in no face.
     #[test]
     fn a_ruling_is_recorded_and_a_chord_is_not() {
-        assert_eq!(recorded((1.0, 0.25), (1.0, 0.75)), 1, "a ruling");
-        assert_eq!(recorded((0.5, 0.25), (2.0, 0.25)), 0, "a chord");
+        let stands = Some(CandidateRead::Stands);
+        assert_eq!(recorded((1.0, 0.25), (1.0, 0.75)), (1, stands), "a ruling");
+        assert_eq!(recorded((0.5, 0.25), (2.0, 0.25)), (0, None), "a chord");
+    }
+
+    /// **A piece whose carrier is not read against the face is unread**, and
+    /// is not passed by as one off it: a line past a cone's apex, a thousandth
+    /// of a radian off a ruling, whose two roots spread there past the band
+    /// (`PoseRefusal::Meter`). It leaves no escalation, so its name is all
+    /// that keeps a leaf from certifying past it. Red where the search answers
+    /// the pair clear.
+    #[test]
+    fn a_piece_no_reading_places_is_unread() {
+        let half = core::f64::consts::FRAC_PI_4;
+        let cone = geom::Surface::Cone {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            half_angle: geom::HalfAngle::fixture(half),
+        };
+        let (y, face) = super::spline_face_rows::sheet_on(cone, (0.2, 1.4));
+        let beside = 0.9 * Band::linear(Tol::witness()).unwrap().zero();
+        let (sin, cos) = (half + 1e-3).sin_cos();
+        let at = |s: f64| Point3::new(s * sin + beside * cos, 0.0, s * cos - beside * sin);
+        let unread = Some(CandidateRead::Unread);
+        assert_eq!(settled((&y, face), at(0.0), at(1.0)), (0, unread));
     }
 }
 
@@ -10656,9 +10695,6 @@ mod spline_face_rows {
     fn spline_sheet(u: (f64, f64)) -> (Body<f64>, FaceKey) {
         use geom::surfaces::nurbs::NurbsSurface;
         use geom_core::spline::KnotVector;
-        let tol = Tol::witness();
-        let mut body = Body::<f64>::new();
-        let face = cyl_wall_sheet(&mut body, CylFrame::canonical(1.0), u, (0.0, 1.0), tol);
         let kv = KnotVector::unit_segment(core::num::NonZeroUsize::new(1).unwrap());
         let control = vec![
             Point3::new(1.0, 0.0, 0.0),
@@ -10667,7 +10703,14 @@ mod spline_face_rows {
             Point3::new(0.0, 1.0, 1.0),
         ];
         let patch = NurbsSurface::new(kv.clone(), kv, control, vec![1.0; 4]).unwrap();
-        let surface = Surface::Nurbs(std::sync::Arc::new(patch));
+        sheet_on(Surface::Nurbs(std::sync::Arc::new(patch)), u)
+    }
+
+    /// That sheet, its face re-labelled onto `surface`.
+    pub(super) fn sheet_on(surface: Surface<f64>, u: (f64, f64)) -> (Body<f64>, FaceKey) {
+        let tol = Tol::witness();
+        let mut body = Body::<f64>::new();
+        let face = cyl_wall_sheet(&mut body, CylFrame::canonical(1.0), u, (0.0, 1.0), tol);
         body.lifting_rechart_refusals_for_tests(|body| {
             body.set_face_surfaces_describing(
                 vec![crate::construction::Rechart::new(
