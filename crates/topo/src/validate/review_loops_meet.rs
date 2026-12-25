@@ -1,6 +1,10 @@
 //! Review probes of the question `AtRestRead::LoopsMeet`: arcs, slots, short
 //! edges, near-cocircular arcs and one loop against itself, box against
 //! members, and the door against its arms run on the open record (main's door).
+//!
+//! `rv_one_circle_undecided` is RED on the reviewed head, and is the finding:
+//! a box reads two loops apart where members refuse. Mutants of the arms and
+//! of the door are behind `RV_MUTANT` (`rv` in `validate.rs`).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 use std::collections::BTreeMap;
 
@@ -50,7 +54,11 @@ fn corners<T: Decide>(pieces: &[Piece], len: &dyn Fn(At) -> T) -> Vec<Drawn<T>> 
         match *p {
             Pt(x, y) => out.push((Point3::new(len(x), len(y), T::zero()), None)),
             Arc((x, y), r, from, to, joined) => {
-                let z = if to > from { T::one() } else { T::zero() - T::one() };
+                let z = if to > from {
+                    T::one()
+                } else {
+                    T::zero() - T::one()
+                };
                 let sign = if to > from { 1.0 } else { -1.0 };
                 let circle = geom::Curve3::circle(
                     Point3::new(len(x), len(y), T::zero()),
@@ -144,9 +152,7 @@ fn build<T: Decide + crate::props::AtRestPolicy>(
     let len = |(at, speed): At| T::from_f64(at) + T::from_f64(speed) * s;
     let outer = corners(outline, &len);
     let mut body = Body::<T>::new();
-    let seed = body
-        .mvfs(outer[0].0, geom_brep::FaceSense::ALONG)
-        .ok()?;
+    let seed = body.mvfs(outer[0].0, geom_brep::FaceSense::ALONG).ok()?;
     let at = chain(&mut body, seed.r#loop, &outer, tol)?;
     let outer_loop = body.get_half_edge(at).unwrap().parent_loop;
     let face = body.get_loop(outer_loop).unwrap().face;
@@ -215,9 +221,8 @@ fn both<T: geom::StoresFoot>(b: &Built<T>) -> [(RingOuterVerdict, Recorded); 2] 
         let oc = loop_cycle_of(body, *outer).unwrap();
         let rc = loop_cycle_of(body, ring).unwrap_or_default();
         let ov = body.loop_vertices(*outer).unwrap_or_default();
-        strokes_contact(body, (&rv, &rc), (&ov, &oc), band()).unwrap_or_else(|| {
-            ring_outer_meeting(body, *outer, ring, z(), &rc, &oc, band())
-        })
+        strokes_contact(body, (&rv, &rc), (&ov, &oc), band())
+            .unwrap_or_else(|| ring_outer_meeting(body, *outer, ring, z(), &rc, &oc, band()))
     });
     [head, main]
 }
@@ -290,7 +295,11 @@ fn round(rng: &mut fuzz::Rng, p: &[(At, At)], radius: f64, eps: f64, plain: bool
                 (cy.0 + radius * (v.1 - u.1), cy.1),
             );
             let from = (-v.1).atan2(-v.0).to_degrees().round();
-            let turn = if u.0 * v.1 - u.1 * v.0 > 0.0 { 90.0 } else { -90.0 };
+            let turn = if u.0 * v.1 - u.1 * v.0 > 0.0 {
+                90.0
+            } else {
+                -90.0
+            };
             out.push(Arc(c, k(radius), from, from + turn, false));
         } else if square && pick == 3 && rng.below(3) == 0 {
             // A chamfer of a few bands: a short edge.
@@ -306,7 +315,11 @@ fn round(rng: &mut fuzz::Rng, p: &[(At, At)], radius: f64, eps: f64, plain: bool
 
 /// A slot along x or y from its two centres.
 fn slot(c0: (At, At), long: f64, r: f64, upright: bool, quarter: bool) -> Vec<Piece> {
-    let (dx, dy, a) = if upright { (0.0, long, 0.0) } else { (long, 0.0, -90.0) };
+    let (dx, dy, a) = if upright {
+        (0.0, long, 0.0)
+    } else {
+        (long, 0.0, -90.0)
+    };
     let c1 = ((c0.0.0 + dx, c0.0.1), (c0.1.0 + dy, c0.1.1));
     if quarter {
         return vec![
@@ -459,7 +472,8 @@ fn rv_hunt_two_loops() {
             let clear = rec.verdicts.iter().map(|v| v.sign).collect::<Vec<_>>();
             note(format!("apart {clear:?}"));
         }
-        let fin = |v: &RingOuterVerdict| matches!(v, RingOuterVerdict::Escalated(e) if e.terminal_sliver);
+        let fin =
+            |v: &RingOuterVerdict| matches!(v, RingOuterVerdict::Escalated(e) if e.terminal_sliver);
         for i in -4..=4 {
             let s = half * f64::from(i) / 4.0;
             let Some([(own, left), (mown, _)]) = build(&out, Some(&hole), s).map(|b| both(&b))
@@ -547,7 +561,9 @@ fn rv_hunt_own_loop() {
                 }
             };
             if !ok {
-                bad.push(format!("{draw}: {out:?} ±{half:e} box {said:?} member {s:e} {mine:?}"));
+                bad.push(format!(
+                    "{draw}: {out:?} ±{half:e} box {said:?} member {s:e} {mine:?}"
+                ));
             }
         }
     }
@@ -566,44 +582,51 @@ fn rv_hunt_own_loop() {
 fn rv_one_circle_undecided() {
     let eps = band().zero();
     let mut broke = Vec::new();
+    let turn = (0.5 * eps).to_degrees();
     for gap in [10.2, 10.5, 10.8] {
         for sag in [-1.0, 1.0] {
-            // The middle arc's circle is `0.9 to 1.1` zeros larger or smaller.
-            let r2 = (2.0 + sag * eps, sag);
-            let c = (k(0.0), k(0.0));
-            let out = vec![
-                Arc(c, k(2.0), 100.0, 260.0, true),
-                Arc(c, r2, 260.0, 440.0, true),
-                Arc(c, k(2.0), 440.0, 460.0, true),
-            ];
-            // Inside, nearest the odd arc at angle 0.
-            let r = 0.5;
-            let inner = 2.0 + sag.min(0.0) * eps;
-            let hole = Hole::Disc((k(inner - gap * eps - r), k(0.0)), k(r));
-            let half = 0.1 * eps;
-            let Some([(said, rec), (msaid, mrec)]) =
-                boxed(half, |s| build(&out, Some(&hole), s).map(|b| both(&b)))
-            else {
-                eprintln!("RV circle gap {gap} sag {sag}: box not built");
-                continue;
-            };
-            eprintln!(
-                "RV circle gap {gap} sag {sag}: box {said:?} left {}; main {} left {:?}",
-                rec.escalations.len(),
-                word(&msaid),
-                mrec.escalations
-                    .iter()
-                    .map(|e| e.source.predicate)
-                    .collect::<Vec<_>>()
-            );
-            for i in -4..=4 {
-                let s = half * f64::from(i) / 4.0;
-                match build(&out, Some(&hole), s).map(|b| both(&b)) {
-                    None => eprintln!("   member {s:e} not built"),
-                    Some([(own, _), _]) => {
-                        eprintln!("   member {s:e}: {own:?}");
-                        if word(&said) == "apart" && word(&own) != "apart" {
-                            broke.push((gap, sag, i));
+            for right in [true, false] {
+                // Two quarter arcs on one circle, and a half on one of the same
+                // radius whose centre stands `0.9 to 1.1` zeros off, its ends
+                // turned to the first's.
+                let c = (k(0.0), k(0.0));
+                let c2 = ((sag * eps, sag), k(0.0));
+                let out = vec![
+                    Arc(c, k(2.0), 90.0, 180.0, true),
+                    Arc(c, k(2.0), 180.0, 270.0, true),
+                    Arc(c2, k(2.0), -90.0 - sag * turn, 90.0 + sag * turn, true),
+                ];
+                let r = 0.5;
+                let wall = if right { 2.0 + sag * eps } else { 2.0 };
+                let x = wall - gap * eps - r;
+                let hole = Hole::Disc((k(if right { x } else { -x }), k(0.0)), k(r));
+                let half = 0.1 * eps;
+                let named = format!("gap {gap} sag {sag} right {right}");
+                let Some([(said, rec), (msaid, mrec)]) =
+                    boxed(half, |s| build(&out, Some(&hole), s).map(|b| both(&b)))
+                else {
+                    eprintln!("RV circle {named}: box not built");
+                    continue;
+                };
+                eprintln!(
+                    "RV circle {named}: box {} left {}; main {} left {:?}",
+                    word(&said),
+                    rec.escalations.len(),
+                    word(&msaid),
+                    mrec.escalations
+                        .iter()
+                        .map(|e| e.source.predicate)
+                        .collect::<Vec<_>>()
+                );
+                for i in -4..=4 {
+                    let s = half * f64::from(i) / 4.0;
+                    match build(&out, Some(&hole), s).map(|b| both(&b)) {
+                        None => eprintln!("   member {s:e} not built"),
+                        Some([(own, _), _]) => {
+                            eprintln!("   member {s:e}: {own:?}");
+                            if word(&said) == "apart" && word(&own) != "apart" {
+                                broke.push((named.clone(), i));
+                            }
                         }
                     }
                 }
@@ -613,16 +636,69 @@ fn rv_one_circle_undecided() {
     assert!(broke.is_empty(), "box apart, member not: {broke:?}");
 }
 
+/// **Two rounded edges of one loop that share no corner, and a pair that does**:
+/// what the record says of a loop with an arc in it, and with none.
+#[test]
+fn rv_own_loop_answers() {
+    let square = |r: f64| {
+        let p = [
+            (k(0.0), k(0.0)),
+            (k(2.0), k(0.0)),
+            (k(2.0), k(1.0)),
+            (k(0.0), k(1.0)),
+        ];
+        if r == 0.0 {
+            p.map(|(x, y)| Pt(x, y)).to_vec()
+        } else {
+            vec![
+                Pt(p[0].0, p[0].1),
+                Pt(p[1].0, p[1].1),
+                Arc((k(2.0 - r), k(1.0 - r)), k(r), 0.0, 90.0, false),
+                Pt(p[3].0, p[3].1),
+            ]
+        }
+    };
+    let said = |out: &[Piece]| {
+        let (v, rec) = own(&build::<f64>(out, None, 0.0).unwrap());
+        (
+            word(&v),
+            rec.verdicts.iter().map(|v| v.sign).collect::<Vec<_>>(),
+        )
+    };
+    assert_eq!(said(&square(0.0)), ("apart", vec![Sign::Negative]));
+    assert_eq!(said(&square(0.3)), ("apart", vec![Sign::Zero]));
+    // With no plane to read it in, nothing is asked.
+    let (mut body, outer, _) = build::<f64>(&square(0.0), None, 0.0).unwrap();
+    let face = body.get_loop(outer).unwrap().face;
+    let wall = body.add_surface(
+        crate::test_support_fixtures::CylFrame::canonical(1.0).surface(Tol::witness()),
+    );
+    body.faces.get_mut(face).unwrap().surface = wall;
+    let (v, rec) = own(&(body, outer, None));
+    eprintln!("RV own loop off a plane: {} {:?}", word(&v), rec.verdicts);
+}
+
 /// The author's slot, a round end level with a wall, box and members.
 #[test]
 fn rv_slot_level_with_a_wall() {
-    let l = [(0.0, 0.0), (5.0, 0.0), (5.0, 2.0), (4.0, 2.0), (4.0, 3.0), (0.0, 3.0)]
-        .map(|(x, y)| Pt(k(x), k(y)));
+    let l = [
+        (0.0, 0.0),
+        (5.0, 0.0),
+        (5.0, 2.0),
+        (4.0, 2.0),
+        (4.0, 3.0),
+        (0.0, 3.0),
+    ]
+    .map(|(x, y)| Pt(k(x), k(y)));
     for quarter in [false, true] {
         let hole = Hole::Loop(slot((m(2.6), k(1.0)), 1.0, 0.4, false, quarter));
         let [(said, rec), (_, main)] =
             boxed(1e-3, |s| build(&l, Some(&hole), s).map(|b| both(&b))).unwrap();
-        eprintln!("RV slot {said:?} {:?}; main left {}", rec.verdicts, main.escalations.len());
+        eprintln!(
+            "RV slot {said:?} {:?}; main left {}",
+            rec.verdicts,
+            main.escalations.len()
+        );
         assert_eq!(word(&said), "apart");
         assert_eq!(rec.verdicts.len(), 1);
         assert_eq!(rec.verdicts[0].sign, Sign::Negative);
