@@ -186,7 +186,7 @@ mod driven {
             }),
             ("a verb chosen", 1, |d| {
                 let at = verb_of(d, 5);
-                pick(d, at, "line of length");
+                pick(d, at, "head at angle");
             }),
             ("a target changed", 1, |d| {
                 let at = *places(d, "point").last().expect("a target");

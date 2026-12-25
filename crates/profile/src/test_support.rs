@@ -77,17 +77,29 @@ pub fn way_in(state: TipState) -> Option<Vec<Step<f64>>> {
     let beyond = Step::At(Point2::new(-5.0, 25.0));
     Some(match state {
         TipState::Entry => return None,
-        TipState::Open => vec![fillet],
-        TipState::Angle => vec![fillet, Step::Angle(1.5)],
-        TipState::PlainPoint => vec![fillet, beyond],
+        TipState::Open => vec![Step::Tangent, fillet],
+        TipState::Angle => vec![Step::Tangent, fillet, Step::Angle(1.5)],
+        TipState::PlainPoint => vec![Step::Tangent, fillet, beyond],
         TipState::DirectedPoint => vec![],
-        TipState::DirectedPlain => vec![fillet, beyond, Step::Angle(0.75 * core::f64::consts::PI)],
+        TipState::DirectedPlain => vec![
+            Step::Tangent,
+            fillet,
+            beyond,
+            Step::Angle(0.75 * core::f64::consts::PI),
+        ],
         TipState::DirectedIncoming => vec![Step::Turn(0.5)],
-        TipState::RadiusArrival => vec![arrival(radius)],
-        TipState::RadiusArrivalAt => vec![arrival(radius), Step::At(Point2::new(10.0, 10.0))],
-        TipState::RadiusArrivalDir => vec![arrival(radius), Step::Angle(1.5)],
-        TipState::ViaArrival => vec![arrival(via(Target::Point(Point2::new(10.0, 10.0))))],
-        TipState::ViaArrivalStart => vec![arrival(via(Target::Start))],
+        TipState::RadiusArrival => vec![Step::Tangent, arrival(radius)],
+        TipState::RadiusArrivalAt => vec![
+            Step::Tangent,
+            arrival(radius),
+            Step::At(Point2::new(10.0, 10.0)),
+        ],
+        TipState::RadiusArrivalDir => vec![Step::Tangent, arrival(radius), Step::Angle(1.5)],
+        TipState::ViaArrival => vec![
+            Step::Tangent,
+            arrival(via(Target::Point(Point2::new(10.0, 10.0)))),
+        ],
+        TipState::ViaArrivalStart => vec![Step::Tangent, arrival(via(Target::Start))],
         TipState::ArcOnto => vec![Step::ArcOnto(Target::Point(Point2::new(20.0, 10.0)))],
         TipState::ArcOntoStart => vec![Step::ArcOnto(Target::Start)],
         TipState::Closed => vec![
@@ -97,28 +109,29 @@ pub fn way_in(state: TipState) -> Option<Vec<Step<f64>>> {
     })
 }
 
-/// **A program that leaves the tip in `state`**: the shortest lead
-/// that takes each state, then [`way_in`]. The fused and fillet ways
-/// in follow `at, angle 0`, which puts the tip at the origin heading
-/// `+x`; `turn`, `arc_onto` and the closing legs need a leg end, `at`
-/// then a leg to `(10, 0)`.
+/// **A program that leaves the tip in `state`**: the shortest lead that
+/// takes each state, then [`way_in`]. The fused and fillet ways in take
+/// their bearing from `at, angle 0`, which puts the tip at the origin
+/// heading `+x`, in place of the `tangent` that they take at a leg's end;
+/// `turn`, `arc_onto` and the closing legs need a leg end, `at` then a leg
+/// to `(10, 0)`.
 #[must_use]
 pub fn prefix(state: TipState) -> Vec<Step<f64>> {
     let at = Step::At(Point2::new(0.0, 0.0));
-    let lead = match state {
+    match state {
         TipState::Entry => return Vec::new(),
         TipState::PlainPoint => return vec![at],
         TipState::DirectedPlain => return vec![at, Step::Angle(0.0)],
-        TipState::DirectedPoint
-        | TipState::DirectedIncoming
-        | TipState::ArcOnto
-        | TipState::ArcOntoStart
-        | TipState::Closed => {
-            vec![at, Step::LineTo(Target::Point(Point2::new(10.0, 0.0)))]
+        _ => {}
+    }
+    let way = way_in(state).unwrap_or_default();
+    match way.split_first() {
+        Some((Step::Tangent, rest)) => [&prefix(TipState::DirectedPlain), rest].concat(),
+        _ => {
+            let leg = Step::LineTo(Target::Point(Point2::new(10.0, 0.0)));
+            [vec![at, leg], way].concat()
         }
-        _ => prefix(TipState::DirectedPlain),
-    };
-    [lead, way_in(state).unwrap_or_default()].concat()
+    }
 }
 
 /// The ellipse arm of a match whose fixtures hold none.
@@ -390,6 +403,7 @@ pub fn arc_verb_loop<T: crate::ArcCarrierScalar>(
                 .unwrap()
                 .line(l(1.0), t)
                 .unwrap()
+                .tangent()
                 .arc_fillet(
                     crate::Radius {
                         r: q,
