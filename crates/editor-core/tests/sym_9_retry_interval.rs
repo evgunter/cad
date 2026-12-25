@@ -59,7 +59,8 @@ use std::time::Instant;
 
 use editor_core::analysis::{AnalysisPolicy, ParamBox, analyzed_box};
 use editor_core::drive::{DEFAULT_SYM_MAX_DEGREE, DEFAULT_SYM_MAX_TERMS};
-use editor_core::{CancelToken, EvalOptions, ProfileDoc, evaluate};
+use editor_core::test_support::evaluate;
+use editor_core::{CancelToken, EvalOptions, ProfileDoc};
 use geom_core::sym::report::{
     DecisionShape, ShapeOutcome, name_param, start_shape_report, take_shape_report,
 };
@@ -374,7 +375,7 @@ fn sym_9_what_each_retry_recovers() {
         let held = geom_core::sym::profile::take_profile().retry_forms;
         let dt = t0.elapsed();
         let table = split(&shapes);
-        let moved: BTreeMap<&str, ([u64; 2], [u64; 2])> = table
+        let moved: BTreeMap<geom_core::Predicate, ([u64; 2], [u64; 2])> = table
             .iter()
             .filter(|(p, row)| base.get(*p).is_none_or(|b| b != *row))
             .map(|(p, row)| (*p, (*base.get(p).unwrap_or(&[0; 2]), *row)))
@@ -535,7 +536,7 @@ fn rungs() -> [SymRetry; 2] {
 }
 
 /// Per predicate, the decisions `run` proves that `none` leaves numeric.
-fn gained(none: &[DecisionShape], run: &[DecisionShape]) -> BTreeMap<&'static str, u64> {
+fn gained(none: &[DecisionShape], run: &[DecisionShape]) -> BTreeMap<geom_core::Predicate, u64> {
     assert_eq!(
         run.len(),
         none.len(),
@@ -621,7 +622,10 @@ fn sym_9_the_rule_g_rung_closes_the_pads_frozen_decisions() {
 }
 
 /// What the rule-G attempt closes on the pad's leaf at [`LADDER_TERMS`].
-const PAD_RULE_G_CLOSES: [(&str, u64); 2] = [("arc_span", 1), ("carrier_matches_mapped_source", 4)];
+const PAD_RULE_G_CLOSES: [(geom_core::Predicate, u64); 2] = [
+    (profile::Gate::ArcSpan.erased(), 1),
+    (geom_brep::CertifyRead::MappedSource.erased(), 4),
+];
 
 /// **The bracket's leaf needs no rung.** R2's filleted bracket at
 /// `1e1·ε`, its whole-box leaf replayed with no ladder, with each rung
@@ -668,8 +672,10 @@ fn sym_9_the_brackets_leaf_needs_no_rung() {
 /// at both budgets (each touch was decided at `Interval`, outside this
 /// tally, and is now proved `Zero` at `Sym`), and at [`LADDER_TERMS`]
 /// one of its forms freezes on the way (`frozen` 20 -> 21); no verdict
-/// moves.
+/// moves. 86 of `numeric` are the stored extent's reading
+/// (`SessionBoxRead::StoredReach`), one for each edge certified, at every
+/// ε; what else moved since is `work/green/`'s `sym_9` row's.
 const BRACKET_LEAF: [(usize, [u64; 4]); 2] = [
-    (DEFAULT_SYM_MAX_TERMS, [1437, 2166, 0, 4]),
-    (LADDER_TERMS, [1435, 2168, 0, 21]),
+    (DEFAULT_SYM_MAX_TERMS, [1457, 2280, 0, 4]),
+    (LADDER_TERMS, [1455, 2282, 0, 20]),
 ];

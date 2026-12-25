@@ -2,12 +2,14 @@
 id: the-revolve-axis-is-not-drawn
 kind: issue
 title: a revolve's axis is only numbers in Properties - not drawn, not pickable, and not re-pointable at a datum once made
-status: parked
+status: closed
 opened: 2026-12-10
 priority: P1
 cost: H
-blocked_on: [a-revolves-axis-line-holds-a-point2-and-a-direction2]
+branch: ux/axis-pick
 refs: [a-profile-cannot-be-re-seated-on-a-datum]
+closed: 2026-12-24
+pr: 10292
 ---
 
 ## Finding
@@ -147,7 +149,7 @@ The axis is drawn by PR 8981 (`ux/viewport`). The re-seat on a datum,
 which waits on nothing, is its own row,
 `a-profile-cannot-be-re-seated-on-a-datum`. What is left here (the
 axis as a line of the profile, its pick, re-pointing, no default axis)
-waits on SELFREF's chain ending in
+waits on SELFREF's
 `work/selfref/a-revolves-axis-line-holds-a-point2-and-a-direction2.md`,
 so the row is parked on it.
 
@@ -165,3 +167,17 @@ picked, and hidden with the profile's outline.
 
 Still open: the axis as a line of the profile (the design above), the
 kernel half, and the pick.
+
+## Asked for again (2026-12-23)
+
+A person making a sphere from a half disc: "you can't (as far as i can
+tell) select the axis to rotate around by just clicking the straight
+part of the semicircle, and instead have to figure out where it is".
+That click is this row's `Along { piece }`.
+
+The kernel half no longer waits for the whole SELFREF chain: U7 is
+worked first (its row says why). The viewer's pick follows it.
+
+## Closed (2026-12-24)
+
+PR 10323 (the document) and PR 10292 (the window). A revolve turns about a line of its profile, which it follows. Revolve asks for the line: a click on a straight side or on the x or y axis of the profile makes it, and a line that will not do says why on its hover. A revolve that is there has its axis as a row, with Re-pick… and Flip. A datum is taken by seating the profile on it, whose axes are then the datum's.

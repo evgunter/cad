@@ -2,8 +2,9 @@
 id: m6-carried-items-register
 kind: issue
 title: M6 carried-items register — every carried/re-banked item from the ratified exit walk, with owners and sequencing
-status: open
+status: closed
 opened: 2026-08-08
+closed: 2026-12-24
 refs: [161, 178, 214, 222, 226, 239, 243]
 priority: P4
 cost: E
@@ -69,3 +70,18 @@ against the code-quality K–X fences. Id, body and header are unchanged;
 the directory is the claim (`work/README.md`). Any `## Home` section
 above naming `work/issues/` is superseded by this line and is kept as
 the record of why the file was parked there.
+
+## Closed (2026-12-24, tracker clean-up): not wanted
+
+A second copy of state that is kept elsewhere, which its own closing
+rule meets. The lily walls are held by `demos/tour/src/lily.rs`, whose
+probes panic when a pinned wall starts to build. The sense-gate
+residuals, the lint gate and wall 4 name the rows that own them or are
+done, and the dimensional debt is
+`decide-flagged-dimensional-debt-inventory`. The canal blend is CANAL's
+program, the validity currency is built (`topo::AtRestBody`), and the
+other M5 frontiers reopen when a consumer asks, by their own text.
+
+Two items have no row and are dropped, because each waits on something
+that has not come: the latency refresh (a lull) and the ε = 1e-6 blind
+window (a production corpus at that scale).

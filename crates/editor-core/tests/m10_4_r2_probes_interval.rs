@@ -46,11 +46,12 @@ use editor_core::stackup::{
     BindingViolation, Chamber, Rss, Sensitivity, SensitivityOutcome, SensitivityRefusal,
     Unavailable, sensitivities, stackup,
 };
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, CapEnd, Dimension, Distribution, DocEdit, EvalOptions, Evaluation, Formula,
     FreeValue, FreeVar, LoopProgram, MeasurePrimitive, Node, ProfileDoc, ProfileProgram,
     ProgramStep, ProgramTarget, RecipeNodeId, RoleSeg, SitedRef, VarId, VarName,
-    analysis::seed_env, evaluate, expr::ParamValue,
+    analysis::seed_env, expr::ParamValue,
 };
 use geom_core::interval::Interval;
 use geom_core::{CertifiedEnclosure, Dual64, Tol};
@@ -1109,7 +1110,9 @@ fn the_shared_prior_does_not_move_the_hull() {
                 let Ok(value) = ev.reading(&s.doc, s.measure) else {
                     panic!("a certified leaf measures")
                 };
-                CertifiedEnclosure::certified_bracket(value).expect("certified")
+                CertifiedEnclosure::certified_bracket(value)
+                    .expect("certified")
+                    .pair()
             },
         );
         let (l, h) = bracket;

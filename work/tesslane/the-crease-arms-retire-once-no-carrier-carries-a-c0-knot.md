@@ -34,3 +34,5 @@ Filed by the TESS orchestrator at the ruling.
 - 2026-11-02 — moved from TESSLATTICE to TESSSIZE by `git mv` when TESSLATTICE merged into TESSSIZE, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and TESSLATTICE had fallen far under it).
 
 - 2026-11-14 — moved from TESSSIZE to TESSLANE by `git mv` when TESS and TESSSIZE merged into their successor TESSLANE (`docs/doc-ledger/tess-and-tesssize-leave-the-tracker.md`), id and body unchanged.
+
+- 2026-12-23 — (SECTARMS) A face may lie across its closed chart's seam ([topology]: a seam is a property of a face, not a place on its surface), and the mesher reads such a face on the chart's net repeated past the seam (`FaceBounds::lay`), whose seam is a knot of full multiplicity inside the domain. So `mesh::trimmed`'s `Creases` and `mesh::chords`' crease crossings have a caller that the tier-3 rule does not remove, and do not retire with the others. `a-trim-edge-close-beside-a-crease-leaves-it-no-mesh-point` says what would let a C¹ seam do without them.

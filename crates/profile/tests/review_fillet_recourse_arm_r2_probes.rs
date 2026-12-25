@@ -9,11 +9,11 @@
 //! Second, the reachability question the arm rests on. A gate recorded
 //! as having no in-band witness through the public door has one:
 //!
-//! - **`fillet_corner_turn`** is levered: its margin is `sin(phi) * arm`
+//! - **`profile::Gate::FilletCornerTurn`** is levered: its margin is `sin(phi) * arm`
 //!   with `arm = min(leg extent, carrier radius)`, so a corner at a
 //!   DEFINITE turn whose leg is short lands in the band exactly as a
 //!   near-tangency does — and unlike a near-tangency it is not
-//!   pre-empted by `path_carrier_meet`, because the raw carriers cross
+//!   pre-empted by `profile::Gate::PathCarrierMeet`, because the raw carriers cross
 //!   at 64 degrees. Every length-shaped gate on the same request reads
 //!   the arm itself, which is above the band.
 //!
@@ -32,7 +32,7 @@ fn tol() -> Tol {
     Tol::witness()
 }
 
-fn predicate_of(err: &PathError<f64>) -> Option<&'static str> {
+fn predicate_of(err: &PathError<f64>) -> Option<geom_core::Predicate> {
     match err {
         PathError::Escalated { source, .. } => source.predicate,
         _ => None,
@@ -41,7 +41,12 @@ fn predicate_of(err: &PathError<f64>) -> Option<&'static str> {
 
 /// The refusal names the corner it was resolving, carries the gate's own
 /// sentence, and carries no coincidence recourse.
-fn carries_its_own_recourse(err: &PathError<f64>, predicate: &str, sentence: &str, what: &str) {
+fn carries_its_own_recourse(
+    err: &PathError<f64>,
+    predicate: geom_core::Predicate,
+    sentence: &str,
+    what: &str,
+) {
     assert_eq!(predicate_of(err), Some(predicate), "{what}: {err}");
     let shown = err.to_string();
     assert!(
@@ -171,25 +176,25 @@ fn r2_the_reachable_clearance_verdicts_render_their_own_sentence() {
     let eps = tol().eps();
     carries_its_own_recourse(
         &line_arc_3(1.5 - 2.5 * eps).expect_err("the line x circle clearance is in band"),
-        "fillet_offset_line_circle",
+        profile::Gate::FilletOffsetLineCircle.erased(),
         FILLET_NO_CORNER_RECOURSE,
         "line x circle",
     );
     carries_its_own_recourse(
         &lobes(2.0, 2.0, 1.0 - 2.5 * eps).expect_err("the external clearance is in band"),
-        "fillet_offset_circles_external",
+        profile::Gate::FilletOffsetCirclesExternal.erased(),
         FILLET_NO_CORNER_RECOURSE,
         "circles external",
     );
     carries_its_own_recourse(
         &mixed_3(1.5 - 2.5 * eps).expect_err("the internal clearance is in band"),
-        "fillet_offset_circles_internal",
+        profile::Gate::FilletOffsetCirclesInternal.erased(),
         FILLET_NO_CORNER_RECOURSE,
         "circles internal",
     );
     carries_its_own_recourse(
         &lobes(2.0, 2.0, 2.0 + 5.0 * eps).expect_err("the enclosing gate is in band"),
-        "fillet_enclosing_carrier",
+        profile::Gate::FilletEnclosingCarrier.erased(),
         FILLET_ENCLOSING_RECOURSE,
         "enclosing carrier",
     );
@@ -200,7 +205,7 @@ fn r2_the_reachable_clearance_verdicts_render_their_own_sentence() {
     builds_and_validates(lobes(2.0, 2.0, 0.4), "enclosing, radius moved downward");
 }
 
-/// **A definite turn on a short leg escalates `fillet_corner_turn` in
+/// **A definite turn on a short leg escalates `profile::Gate::FilletCornerTurn` in
 /// band through the public door**, so the turn sentence is rendered to a
 /// caller. The margin is `sin(phi) * arm`: at `sin(phi) = 0.9` and an
 /// arm of `10.5 eps` it is `9.45 eps`, inside the band, while the arm
@@ -215,7 +220,7 @@ fn r2_a_definite_turn_on_a_short_leg_renders_the_turn_sentence() {
         .expect_err("the levered turn margin is in band");
     carries_its_own_recourse(
         &err,
-        "fillet_corner_turn",
+        profile::Gate::FilletCornerTurn.erased(),
         FILLET_TURN_INBAND_RECOURSE,
         "a 64-degree corner on a 10.5-eps leg",
     );
@@ -229,7 +234,7 @@ fn r2_a_definite_turn_on_a_short_leg_renders_the_turn_sentence() {
 /// lever arm, so every way of putting it in the band puts a
 /// length-shaped gate on the same request in the band too: a short
 /// straight leg is the ray-order window's margin, a short arc extent is
-/// `path_corner_reach_arc`'s. Reported per configuration rather than
+/// `profile::Gate::PathCornerReachArc`'s. Reported per configuration rather than
 /// asserted as a universal, which a sweep cannot be.
 #[test]
 fn r2_the_arm_gate_is_shadowed_by_a_gate_of_the_same_magnitude() {
@@ -242,12 +247,12 @@ fn r2_the_arm_gate_is_shadowed_by_a_gate_of_the_same_magnitude() {
             .expect_err("an in-band arc extent cannot resolve a corner");
         assert_ne!(
             predicate_of(&err),
-            Some("fillet_corner_arm"),
+            Some(profile::Gate::FilletCornerArm.erased()),
             "the arm gate answered first at extent {extent:e}: {err}"
         );
         assert_eq!(
             predicate_of(&err),
-            Some("path_corner_reach_arc"),
+            Some(profile::Gate::PathCornerReachArc.erased()),
             "the shadowing gate at extent {extent:e}: {err}"
         );
     }

@@ -536,15 +536,19 @@ fn a_dip_that_ends_at_a_crease_is_read() {
 
 /// **A departure is asked one question from either end**: an arc of all
 /// but `gap` of a turn leaves a plane by each of its ends, and both ends
-/// are meetings of it. Each has a side, whatever the gap: in the band, the
-/// ends are not asked to be one point.
+/// are meetings of it. Each has a side while the end stands within the
+/// band's zero of the plane: in the band, the ends are not asked to be one
+/// point. An end that stands in the band's gap off the plane is a meeting
+/// the crossing reading does not decide, and the departure from it refuses
+/// under that reading.
 #[test]
 fn a_nearly_closed_arc_departs_by_both_ends() {
-    use crate::curve_face::carrier_distance::departed;
+    use crate::curve_face::carrier_distance::{ANY_READING, DepartureRefusal, departed};
     let up = Vec3::unit_z();
     let floor = plane(Point3::origin(), up);
     let mut refused = Vec::new();
-    for gap in [0.0, 0.5, 5.0, 50.0] {
+    // At a gap of 50ε the arc's far end stands 2.5ε off the plane.
+    for (gap, in_gap) in [(0.0, false), (0.5, false), (5.0, false), (50.0, true)] {
         // A unit circle leaving the plane at 0.05.
         let (s, c) = 0.05f64.sin_cos();
         let ahead = Vec3::unit_x() * c + up * s;
@@ -558,8 +562,14 @@ fn a_nearly_closed_arc_departs_by_both_ends() {
         let params = (0.0, std::f64::consts::TAU - gap * ZERO);
         for from in [SpanEnd::Start, SpanEnd::Stop] {
             let span = crate::curve_pair::Span::new(&circle, params);
-            let read = departed(&span, from, &floor, band());
-            if read.is_err() {
+            let read = departed(ANY_READING, &span, from, &floor, band());
+            let wants_refusal = in_gap && from == SpanEnd::Stop;
+            let got = match &read {
+                Ok(_) => !wants_refusal,
+                Err(DepartureRefusal::Cross(_)) => wants_refusal,
+                Err(_) => false,
+            };
+            if !got {
                 refused.push(format!("gap {gap}ε, {from:?}: {read:?}"));
             }
         }

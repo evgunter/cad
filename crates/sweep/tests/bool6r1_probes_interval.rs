@@ -58,7 +58,7 @@ fn an_interior_slab_at_the_band_edges_decides_the_same_at_interval() {
             tol,
         )
         .map(|_| ());
-        let want = geom_core::k_stats::decide("loft_stacking", Margin::of(step), band);
+        let want = geom_core::k_stats::decide(sweep::LoftRead::Stacking, Margin::of(step), band);
         match (want, &got) {
             // The door passes it. The skin's interior knot is then a
             // chord-length parameter, an enclosure at `Interval` that no

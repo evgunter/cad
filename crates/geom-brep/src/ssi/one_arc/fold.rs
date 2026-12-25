@@ -28,11 +28,12 @@
 //! a simple crossing of `∂R`, wherever on the cone it lies.
 
 use geom::Surface;
-use geom_core::{Bounds, CertifiedBounds, Interval};
+use geom_core::interval::{certified_hi, certified_lo};
+use geom_core::{Bounds, CertifiedBounds, Ends, Interval, SpanLocate as _};
 
 use super::super::enclose::{Box3, implicit_enclosure, implicit_gradient_enclosure};
 use super::super::section::sign;
-use super::{inside, meet_sides, misses, narrow, pt, side, stalled, with_side};
+use super::{end_of, inside, meet_sides, misses, narrow, pt, side, stalled, with_side};
 
 /// How far the box of the plane a fold is read over reaches past the
 /// piece's image there ([`Fold::over`]) on each side, as a fraction of
@@ -76,13 +77,16 @@ fn inward((axis, hi): (usize, bool)) -> Step {
 /// The interval hull of two certified intervals; `None` where either is
 /// refused.
 fn join(a: Interval, b: Interval) -> Option<Interval> {
-    (a.is_certified() && b.is_certified())
-        .then(|| Interval::from_bounds(a.lo().min(b.lo()), a.hi().max(b.hi())))
+    let (a, b) = (a.ends()?, b.ends()?);
+    Some(Interval::from_bounds(
+        a.lo().min(b.lo()),
+        a.hi().max(b.hi()),
+    ))
 }
 
 /// The middle of a certified interval.
 fn mid(i: Interval) -> f64 {
-    geom::mid_param(i.lo(), i.hi())
+    i.middle().unwrap_or(f64::NAN)
 }
 
 impl Fold {
@@ -105,8 +109,7 @@ impl Fold {
         let mut c = [0.0; 3];
         for (a, ca) in c.iter_mut().enumerate() {
             *ca = match held.iter().find(|h| h.0 == a) {
-                Some(&(_, true)) => side(r, a).hi(),
-                Some(&(_, false)) => side(r, a).lo(),
+                Some(&(_, hi)) => end_of(side(r, a), hi),
                 None => mid(side(piece, a)),
             };
         }
@@ -161,9 +164,7 @@ impl Fold {
     pub(crate) fn about_piece(&self, piece: Box3) -> Option<[Interval; 2]> {
         let w = self.over(piece);
         let grow = |i: Interval| {
-            if !i.is_certified() {
-                return None;
-            }
+            let i = i.ends()?;
             let h = REACH * (i.hi() - i.lo());
             (h > 0.0 && h.is_finite()).then(|| Interval::from_bounds(i.lo() - h, i.hi() + h))
         };
@@ -179,13 +180,13 @@ impl Fold {
         let det = pt(o0[0]) * pt(o1[1]) - pt(o0[1]) * pt(o1[0]);
         let a = (pt(o1[1]) * w[0] - pt(o1[0]) * w[1]) / det;
         let b = (pt(o0[0]) * w[1] - pt(o0[1]) * w[0]) / det;
-        if !(a.is_certified() && b.is_certified()) {
+        let (Some(a), Some(b)) = (a.ends(), b.ends()) else {
             return Err(());
-        }
+        };
         if a.hi() < 0.0 || b.hi() < 0.0 {
             return Ok(None);
         }
-        let clip = |i: Interval| Interval::from_bounds(i.lo().max(0.0), i.hi());
+        let clip = |i: Ends| Interval::from_bounds(i.lo().max(0.0), i.hi());
         let mut x = Box3 {
             x: pt(self.c[0]),
             y: pt(self.c[1]),
@@ -361,15 +362,22 @@ impl Fold {
         }
         let off_cone = (0..3).any(|a| {
             [false, true].into_iter().any(|hi| {
-                let bound = if hi { side(r, a).hi() } else { side(r, a).lo() };
+                let bound = end_of(side(r, a), hi);
                 let s = side(q, a);
-                !self.faces.contains(&(a, hi)) && s.lo() <= bound && bound <= s.hi()
+                !self.faces.contains(&(a, hi))
+                    && certified_lo(s) <= bound
+                    && bound <= certified_hi(s)
             })
         });
         if off_cone {
             return false;
         }
         let at = self.over(q);
-        (0..2).all(|i| at[i].is_certified() && w[i].lo() <= at[i].lo() && at[i].hi() <= w[i].hi())
+        (0..2).all(|i| {
+            at[i]
+                .ends()
+                .zip(w[i].ends())
+                .is_some_and(|(at, w)| w.lo() <= at.lo() && at.hi() <= w.hi())
+        })
     }
 }

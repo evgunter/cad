@@ -224,8 +224,9 @@ mod at_intervals {
     use crate::shared::surf::table;
     use geom::{Curve3, Surface};
     use geom_brep::{EdgeCurve, EdgeCurveSpec, EdgeDescriptionSpec};
+    use geom_core::test_support::RawEnds as _;
     use geom_core::test_support::fixture_lever;
-    use geom_core::{Band, Bounds, Point3, Vec3};
+    use geom_core::{Band, Point3, Vec3};
 
     /// The rows' own band, fixed rather than the run's — a row about the
     /// meter must not become a row about the matrix point it drew.

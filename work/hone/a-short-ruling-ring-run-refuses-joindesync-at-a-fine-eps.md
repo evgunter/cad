@@ -5,6 +5,7 @@ title: a ring run along a short ruling refuses JoinDesync 'ring-run winding is d
 status: open
 opened: 2026-10-16
 priority: P2
+cost: M
 ---
 
 Filed by TANG (U2p review, PR 5203), split out of
@@ -45,3 +46,9 @@ true area falls inside the zero band at the finer ε. Either the
 reading is wrong, or a definite Zero here is a degenerate input that
 deserves a typed refusal with a recourse, not a desync.
 
+- 2026-12-23 — a Zero no longer asks a tie by itself. A run that a record
+  shows going back along its chord is known first (`join::folds_back`), a
+  Zero on a run of straight edges whose corners stand within ε of its
+  chord goes back along it too (`join::corners_on_chord`), and any other
+  Zero refuses, still a `JoinDesync`. The poses above were not run again;
+  the question stands.

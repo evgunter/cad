@@ -257,8 +257,20 @@ opt 1:
 The times are one 4-vCPU container's, with the tests run in parallel. The
 2026-11-02 trial (`work/green/kernel-shard-long-pole-is-one-test-binary.md`)
 put every crate's harness at opt 0, saw 14 tests cross 1 s, and was not taken;
-none of these three harnesses has one over 0.7 s. Editing one of the 46 tests
-at 0.25 s or over now meets the 0.25 s bar. sweep's harness compiles in 12 s at opt 1 and
+none of these three harnesses has one over 0.7 s. The 0.25 s bar
+applies to every fast test in a file that a PR edits, so a PR near one of
+these tests can be red for a test it did not write.
+
+Read again over 7,569 fast tests the same evening, each run alone and scaled
+by the speed reference: about 40 cost 0.25 s or more, against about 5 at
+opt 1. The time is in calls that opt 0 does not inline (`SlotMap::get`,
+`Option::map`, `memcpy` of large frames), spread flat, so what a test can do
+is move its own hot loop into `test-utils`, which builds at opt 1
+(`test_utils::source::holds` took topo's `the_rungs_are_decided_in_one_place`
+from 0.49 s to under 0.17 s here). Flags do not close the gap: on geom-brep's
+48 slowest, MIR inlining at opt 0 took the sum from 10.4 s to 9.8 s, and opt 1
+without LLVM's passes to 8.9 s for 89 s of compile against 54 s. Opt 1 is
+6.0 s, for 119 s. sweep's harness compiles in 12 s at opt 1 and
 is left there.
 
 ## 4. Operational traps found along the way

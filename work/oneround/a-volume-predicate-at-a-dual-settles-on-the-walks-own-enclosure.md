@@ -13,7 +13,7 @@ Found by the review of `the-piece-sort-reads-shell-roles-at-a-dual-on-the-value-
 
 ## The finding
 
-`deciding_walk` (`topo::props`) settles a predicate read off the volume enclosure: `Settle::AtMost`, `Settle::AtLeast`, `Settle::Contains`. At a certifying scalar it confirms a settlement on the round's interval re-derivation (`Round::interval_volume`). At a dual `interval_volume` is `None` (`T::quad_lane()` holds no values), so it takes the `None => step(round.props().enclosure())` arm: it settles on the walk's own enclosure, with neither a re-derivation nor the stated rounding bound that `certify_role`'s `None` arm reads a role against. Whether a volume is at most a bound is the sign of `V − bound`, so this is a sign read with no lane, against PR 9016's rule that no sign read is lane-free.
+`deciding_walk` (`topo::props`) settles a predicate read off the volume enclosure: `Settle::AtMost`, `Settle::AtLeast`, `Settle::Contains`. At a scalar that rounds it confirms a settlement on the round's interval re-derivation (`topo::props::rederive`). At a dual (`volume_sign` is `VolumeSignRead::AtBase`, since `T::quad_lane()` holds no values) it takes the `step(round.props().enclosure())` arm: it settles on the walk's own enclosure, with no re-derivation and nothing read at the base. Whether a volume is at most a bound is the sign of `V − bound`, so this is a sign read with no lane, against PR 9016's rule that no sign read is lane-free.
 
 `SignCertificate::outward_volume` falls back the same way at a dual: it reports the walk's own enclosure, one ulp out each side, as the bracket `MassPropsError::Undecided` and check 7's `VolumeSignUnresolved` carry.
 
@@ -31,3 +31,11 @@ A sign taken by comparing a volume number by hand matches no pattern that review
 ## The shape of a fix
 
 The same as the roles': at a dual, settle the predicate at the base on the body copied out. Or refuse it at a dual by type, as `mass_properties` does. The switch (`work/boxfinish/a-replay-finish-admits-a-body-the-builds-own-finish-refuses.md`) leaves no structural certificate at a dual to measure, so the public door's half closes there by bound; `measure_to`'s does not.
+
+## The claims are the base's (2026-12-23)
+
+`deciding_walk` is `claim_walk` now, and at a dual it asks the claim of the
+base's body copied out (`AtRestPolicy::claim_at_base`), as the roles do. So
+no `Settle::AtMost`, `AtLeast` or `Contains` settles on a lane-free read.
+What is left of this row is `SignCertificate::outward_volume`, which still
+reports a dual's own enclosure, and the reviewer's blind spot.

@@ -128,7 +128,9 @@
 //! cross by type (each certifying crate pins its own).
 //!
 //! **An `Arc` maps to a new `Arc`**: two holders of one payload hold
-//! two images. A holder whose readers name a payload by its address
+//! two images, but where the payload holds its own brackets and the walk
+//! reads them ([`crate::lift::HoldsBrackets`]: a carrier's spline), which
+//! is one image for every holder. A holder whose readers name a payload by its address
 //! (one spline surface under two surface slots,
 //! `geom::Surface::shares_content_by`) keeps that sharing in its own map
 //! (`topo::copy_out`'s surface slots).
@@ -252,7 +254,7 @@ impl Included for crate::RigidMotion<f64> {}
 /// use geom_core::Bounds;
 /// use geom_core::scalar_map::{Included, Reads};
 /// let d = geom_core::UnitVec3::<f64>::exact_x().included::<geom_core::Interval>();
-/// assert_eq!(d.read_brackets().get().x.lo(), 1.0);
+/// assert_eq!(d.read_brackets().get().x.ends().unwrap().lo(), 1.0);
 /// ```
 pub trait Reads<T: Real>: MapScalar<T> {
     /// **Each number's point value, NaN where it has none**
@@ -277,7 +279,7 @@ pub trait Reads<T: Real>: MapScalar<T> {
         self.walked(&crate::lift::Middles::new())
     }
 
-    /// **Each number's bracket's lower end** ([`crate::Bounds::lo`]):
+    /// **Each number's bracket's lower end** ([`crate::Bounds::ends`]):
     /// at a point scalar the record itself, at an enclosure its lower
     /// corner, NaN at poison.
     fn lower_ends(&self) -> Self::At<f64>
@@ -549,6 +551,16 @@ pub fn numbers<T: Real, X: MapScalar<T>>(x: &X) -> Vec<T> {
     let seen = core::cell::RefCell::new(Vec::new());
     let _ = x.walked(&crate::lift::Listing(&seen));
     seen.into_inner()
+}
+
+/// **`x` as the data of a form chosen on `zero`**: every number it holds
+/// marked with that Zero ([`crate::Decide::resting_on`]), and none moved.
+#[must_use]
+pub fn resting_on<T: crate::Decide, X: MapScalar<T, At<T> = X>>(
+    x: &X,
+    zero: crate::MarginDiag,
+) -> X {
+    x.walked(&crate::lift::Resting(zero))
 }
 
 /// **Every scalar `x` holds, in its map's order, each as its `Debug`**

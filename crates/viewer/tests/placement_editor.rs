@@ -335,19 +335,19 @@ fn a_vanished_pick_degrades_the_tool_one_step_typed() {
             ..
         }
     ));
-    // The notice says the pick in the panel's words on the frame
-    // before — the copy as the document spoke it when it was picked —
-    // though the document that dropped it no longer holds it.
+    // The notice says the copy as the document spoke it when it was
+    // picked, though the document that dropped it no longer holds it. The
+    // part went from the run with its last copy, so the face is said by
+    // its kind and not in the part's words.
     // The shelf's underside is the start cap of the part's own extrude,
-    // a node the assembly does not hold, picked on the shelf's instance:
-    // words, its tag on hover (G4).
-    let said = "the start cap of a node not in this document, on Instance";
+    // on the shelf's instance: words, its tag on hover (G4).
+    let said = "Instance's copy of the start cap of Extrude";
     assert!(held_line.ends_with(&format!("to: {said}")), "{held_line:?}");
     assert_eq!(
         viewer::nodes::said(
             &Said(&events[0], viewer::frame::landed_speaker(Some((doc, eval)))).sentence()
         ),
-        format!("the mate 1 to pick ({said}) no longer resolves; the tool dropped it")
+        "the mate 1 to pick (Instance's copy of a face) no longer resolves; the tool dropped it"
     );
     let row = &tool.rows()[0];
     assert_eq!(
@@ -1240,7 +1240,7 @@ fn a_mate_row_names_the_picked_node_as_the_panel_does() {
         viewer::frame::landed_speaker(session.landed_pair()),
     ));
     assert!(
-        panel.contains("on Instance") && !panel.contains("post"),
+        panel.contains("on: Instance's copy of ") && !panel.contains("post"),
         "the panel says the node by the landed label: {panel}"
     );
 }

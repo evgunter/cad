@@ -12,7 +12,7 @@
 //!
 //! The door reads `L` against `T` by the line × torus door's ladder
 //! ([`super::line_quadric::line_torus_roots`]). It keeps each root on the
-//! oval's side (`spiric_plane_oval_side`, the root's offset along
+//! oval's side (`SpiricOvalRead::Side`, the root's offset along
 //! `m = axis × û` from the axis's projection), and names each kept root by
 //! the spiric's own parameter, within half a turn of the span's middle.
 //! A count the band cannot hold refuses: the count read again on the
@@ -35,7 +35,7 @@
 //! the oval lies wholly between two neighbouring lines or past both outer
 //! ones, and any one of its points decides which (the door reads the
 //! span's middle; the choice carries nothing): its distance across `L`
-//! read against `escalate/s` (`spiric_plane_oval_in_band`). Between them,
+//! read against `escalate/s` (`SpiricOvalRead::InBand`). Between them,
 //! every height of the oval off `Q` lies within the escalation, and the
 //! reading refuses. So no meeting is answered for an oval with a height
 //! off `Q` under the escalation, at any tilt the door reads.
@@ -66,11 +66,15 @@ use super::line_quadric::line_torus_roots;
 use crate::curve_pair::{MeetFault, Span};
 use crate::roots::{RootRefusal, Roots, Unsettled};
 
-/// The row a root of the line is decided on the oval's side under.
-const OVAL_SIDE: &str = "spiric_plane_oval_side";
-
-/// The row an oval no line meets is decided past the band's lines under.
-const OVAL_IN_BAND: &str = "spiric_plane_oval_in_band";
+geom_core::decisions! {
+    /// Where a line crosses a spiric's oval.
+    pub enum SpiricOvalRead {
+        /// Which side of the oval a root lies on.
+        Side,
+        /// An oval no line meets stands past the band.
+        InBand,
+    }
+}
 
 /// **The spiric × plane method**: the span's parameters at which `line`
 /// (the pose's `P ∩ Q`, with `across` its unit square to it in `P` and
@@ -135,8 +139,12 @@ fn spiric_roots<T: Decide>(
     // and any point's side of the moved lines is the whole oval's.
     if found.is_empty() {
         let across_line = (span.carrier().eval(mid) - line.origin).dot(across);
-        match decide(OVAL_IN_BAND, Margin::of(across_line.abs() - shift), band)
-            .map_err(MeetFault::Escalated)?
+        match decide(
+            SpiricOvalRead::InBand,
+            Margin::of(across_line.abs() - shift),
+            band,
+        )
+        .map_err(|e| MeetFault::Escalated(e.erased()))?
         {
             Sign::Positive => {}
             Sign::Zero | Sign::Negative => return Err(MeetFault::Unsettled(Unsettled::Tangency)),
@@ -147,7 +155,7 @@ fn spiric_roots<T: Decide>(
 
 /// **Where `line`, a line of the span's own plane, meets the span's oval**:
 /// its roots against the torus, each decided on the oval's side of the
-/// axis's projection (`spiric_plane_oval_side`). The line lies in the
+/// axis's projection (`SpiricOvalRead::Side`). The line lies in the
 /// plane, so a root's offset along `m = â × û` from the axis's projection
 /// is its distance from that projection, and the ovals stand at least
 /// `√((R − r)² − offset²)` from it, past the band wherever the regime is:
@@ -188,8 +196,9 @@ fn on_the_oval<T: Decide>(
     let mut out = Vec::new();
     for t in ts {
         let y = line.origin + line.dir.get() * t;
-        match decide(OVAL_SIDE, Margin::of((y - center).dot(m)), band)
-            .map_err(MeetFault::Escalated)?
+        // question-mark: not-a-search — every root is kept or dropped by its own side.
+        match decide(SpiricOvalRead::Side, Margin::of((y - center).dot(m)), band)
+            .map_err(|e| MeetFault::Escalated(e.erased()))?
         {
             Sign::Positive => out.push(y),
             Sign::Negative => {}
@@ -522,19 +531,47 @@ mod tests {
         Ok(Some(want.len()))
     }
 
+    /// Which reading `cross` refuses `curve` over `span` against the plane
+    /// on, where it refuses on an end that stands in the band's gap off
+    /// it, escalated (C5: an end the band reads in its gap owns no
+    /// meeting, and a root whose run to it the band does not read
+    /// escalates over that run): the run's question whether its end is
+    /// off, or the end pass's own reading of the end.
+    fn refused_on_a_gap_end(
+        curve: &Curve3<f64>,
+        span: (f64, f64),
+        origin: Point3<f64>,
+        normal: Vec3<f64>,
+    ) -> Option<geom_core::Predicate> {
+        use super::super::carrier_distance::EndRunRead;
+        let Err(refusal) = cross(&Span::new(curve, span), &plane(origin, normal), band()) else {
+            return None;
+        };
+        [span.0, span.1].into_iter().find_map(|t| {
+            let off = (curve.eval(t) - origin).dot(normal.normalize()).abs();
+            let in_gap = off > band().zero() && off <= band().escalate();
+            [EndRunRead::Off.erased(), EndRunRead::At.erased()]
+                .into_iter()
+                .find(|&p| in_gap && refusal.escalated_over(t, p))
+        })
+    }
+
     /// **A plane all but parallel to the spiric's** (`[simple.conditioned]`):
     /// tilted by θ from 1e-2 down to 3e-8 about two axes of the oval's
     /// plane, each through a line that crosses the oval twice. The line
     /// where the planes meet is read in the oval's own plane, so a meeting
     /// stands off the exact one by the planes' own conditioning, `1/θ`, and
     /// no worse: every tilt answers both meetings, each on the plane to
-    /// within the band's zero and at the oracle's crossing along the oval.
+    /// within the band's zero and at the oracle's crossing along the oval,
+    /// but where an end of the arc stands in the band's gap off the plane
+    /// (two poses about `m`, at θ 1e-7 and 3e-8): there it refuses on that
+    /// end.
     #[test]
     fn a_plane_near_the_spirics_own_answers_to_its_digits() {
         let tilts = [
             1e-2, 3e-3, 1e-3, 3e-4, 1e-4, 3e-5, 1e-5, 3e-6, 1e-6, 3e-7, 1e-7, 3e-8,
         ];
-        let mut wrong = Vec::new();
+        let (mut wrong, mut at_a_gap_end) = (Vec::new(), Vec::new());
         for theta in tilts {
             let (sin, cos) = f64::sin_cos(theta);
             for (label, origin, normal) in [
@@ -551,11 +588,20 @@ mod tests {
             ] {
                 match read_against_oracle(origin, normal) {
                     Ok(Some(2)) => {}
+                    Ok(None) => match refused_on_a_gap_end(&oval(), SPAN, origin, normal) {
+                        Some(reading) => at_a_gap_end.push(reading),
+                        None => wrong.push(format!("θ {theta}, {label}: Ok(None)")),
+                    },
                     other => wrong.push(format!("θ {theta}, {label}: {other:?}")),
                 }
             }
         }
         assert!(wrong.is_empty(), "{wrong:#?}");
+        assert_eq!(
+            at_a_gap_end,
+            [super::super::carrier_distance::EndRunRead::Off.erased(); 2],
+            "refused on an end in the gap, on its root's run"
+        );
     }
 
     /// **A near miss in the band is no miss** (`[simple.conditioned]`):
@@ -784,14 +830,17 @@ mod tests {
     /// refuses, and every gap of twice it or more answers the oracle's
     /// crossings, except where the line × torus ladder itself refuses on
     /// one of the door's lines (its band about the tube's top and bottom
-    /// circles is wide, `line_torus_roots`). The review's poses are pinned
+    /// circles is wide, `line_torus_roots`), and where an end of the arc
+    /// stands in the band's gap off the plane, which refuses on that end
+    /// (C5): on the root's run to it, or, where a point of that run is
+    /// decided off, on the end's own reading. The review's poses are pinned
     /// beside the sweep.
     #[test]
     fn an_oval_wholly_inside_the_band_off_the_plane_refuses() {
         let escalate = band().escalate();
         let span = (-3.1, 3.1);
         let mut wrong = Vec::new();
-        let mut excused = 0;
+        let (mut excused, mut at_a_gap_end) = (0, Vec::new());
         for (torus, long) in [
             ((5.0, 0.1, 4.85), true),
             ((5.0, 0.05, 4.94), true),
@@ -859,6 +908,14 @@ mod tests {
                                     {
                                         excused += 1;
                                     }
+                                    Ok(None) => {
+                                        match refused_on_a_gap_end(&curve, span, origin, normal) {
+                                            Some(reading) => at_a_gap_end.push(reading),
+                                            None => wrong.push(format!(
+                                                "{label}: a gap {gap} past it read Ok(None)"
+                                            )),
+                                        }
+                                    }
                                     got => wrong
                                         .push(format!("{label}: a gap {gap} past it read {got:?}")),
                                 }
@@ -873,6 +930,18 @@ mod tests {
             eprintln!("torus {torus:?}: arm {arm}, {wholly} ovals wholly in band");
         }
         eprintln!("{excused} past the band refused on the ladder's own band");
+        // Refused on the root's run to the end, or, where a point of that
+        // run is decided off, on the end's own reading (`cross`'s end pass).
+        let on = |p: geom_core::Predicate| at_a_gap_end.iter().filter(|&&r| r == p).count();
+        let (off, at) = (
+            super::super::carrier_distance::EndRunRead::Off,
+            super::super::carrier_distance::EndRunRead::At,
+        );
+        assert_eq!(
+            (on(off.erased()), on(at.erased()), at_a_gap_end.len()),
+            (6, 2, 8),
+            "past the band, refused on an end in the gap: {at_a_gap_end:?}"
+        );
         // The review's poses: torus (5, 0.1) at 4.85, the plane through
         // the oval's lowest point 0.02 of the escalation under it.
         let torus = (5.0, 0.1, 4.85);

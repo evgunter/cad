@@ -151,10 +151,17 @@ fn a_peg_in_one_segment_of_a_bore_moves_only_its_wall_in_both_orders() {
 
     let sum = volume(&bore) + volume(&peg);
     for (order, x, y) in [("peg ∪ bore", &peg, &bore), ("bore ∪ peg", &bore, &peg)] {
-        let u = boolean_body(
+        let out = boolean_body(
             topo::union(x, y, tol).unwrap_or_else(|e| panic!("{order}: the union builds: {e:?}")),
-        )
-        .body;
+        );
+        // The bore's seam runs on from one of its faces to the next: at the
+        // vertex they share the census reads no edge lying in a face.
+        assert_eq!(
+            topo::validate_pseudomanifold(&out.body, out.contacts(), tol),
+            Ok(()),
+            "{order}: at rest"
+        );
+        let u = out.body;
         let v = volume(&u);
         assert!(
             (v - sum).abs() <= eps,

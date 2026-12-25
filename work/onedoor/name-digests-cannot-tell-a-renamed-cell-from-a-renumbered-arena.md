@@ -2,8 +2,9 @@
 id: name-digests-cannot-tell-a-renamed-cell-from-a-renumbered-arena
 kind: issue
 title: Name digests cannot tell a name that moved to another cell from an arena that renumbered, so every key-only move is settled by a hand dump
-status: open
+status: closed
 opened: 2026-11-13
+closed: 2026-12-24
 priority: P2
 ---
 
@@ -33,3 +34,7 @@ The cited tell, `m10_p_fence`'s ids-masked row, covers geometry, not which cell 
 Then a key-only move turns only the keyed word red, and the key-free word proves the names held. A rename turns both red. Re-blessing the keyed word needs no human dump, and the comments recording dumps can go.
 
 The class covers `lib_g16`, `perf2` and the seat4, seat7 and seat8 document digests.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+The digests feed no arena key now. `lib_g16_corpus_name_digests` hashes `fixture::digest::name_shapes` ("no arena key, no mint id and no geometry"), and `fixture/digest.rs` reads each cell by its geometry, so a renumbered arena moves neither and a name on another cell moves the second.

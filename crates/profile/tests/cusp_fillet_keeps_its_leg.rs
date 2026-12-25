@@ -14,6 +14,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Interval, Point2, Tol};
 use profile::{
     ArcSweep, Center, ClosedLoop, ConstructedProfile, PathError, ProfileError, Segment,
@@ -47,6 +48,7 @@ fn kinds(c: &ClosedLoop<f64>) -> Vec<&'static str> {
         .map(|s| match s {
             Segment::Line => "line",
             Segment::Arc(_) => "arc",
+            &profile::Segment::Ellipse(_) => profile::test_support::no_ellipse_arc(),
         })
         .collect()
 }

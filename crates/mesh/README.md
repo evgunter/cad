@@ -136,6 +136,16 @@ point is on, a triangle between them can fold, and that rim then drops
 its division point, if the piece left is still within bound
 (`trimmed.rs`, "The clearance's means").
 
+**A face past its chart's seam is meshed on the chart's net repeated.** A
+closed chart is its knot rectangle repeated (`crates/geom-brep/README.md`,
+C4), so where a face's boundary runs past a seam, the mesher reads the
+net repeated over the laps it touches (`geom_brep::chart_over`), and the
+bound over each lap is the chart's own. The seam between two laps is a
+crease of that net, as nothing says that the wall is smooth across it, so
+a boundary has a chord point where it crosses one. *Not yet*: a trim edge
+close beside a crease can leave it no point inside
+(`work/tesslane/a-trim-edge-close-beside-a-crease-leaves-it-no-mesh-point.md`).
+
 ## Where a body touches itself
 
 `[mesh.ties]`

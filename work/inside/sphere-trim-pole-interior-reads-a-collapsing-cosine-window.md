@@ -2,10 +2,11 @@
 id: sphere-trim-pole-interior-reads-a-collapsing-cosine-window
 kind: issue
 title: sphere_chart_trim asks whether a pole lies inside a meridian edge on the cosine-window margin, which reads Zero for a pole definitely inside a narrow edge
-status: open
+status: closed
 opened: 2026-10-25
 priority: P3
 cost: M
+closed: 2026-12-23
 ---
 
 
@@ -71,3 +72,9 @@ goes red under the old sign at ε 1e-9 and 1e-12.
 The same chord form serves `bool_sphere_trim_pole_interior`, levered by
 `R`, with its margin then a distance. It is not changed there: the path
 is INSIDE's.
+
+## Closed (`boxes/one-chart-window`, 2026-12-23)
+
+`sphere_chart_trim` and its predicate `bool_sphere_trim_pole_interior` are
+deleted. The latitudes of a meridian edge are its stored chart image's, so
+nothing asks whether a pole is inside its span.

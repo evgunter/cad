@@ -19,16 +19,16 @@
 //!   A curved wall is read clear only where its tangent plane at the
 //!   vertex is not parallel to the plane besides.
 //!
-//! [`COPLANAR`] names two readings, by what it decides: how far any point of a
+//! [`SplitFaceRead::Coplanar`] names two readings, by what it decides: how far any point of a
 //! face stands off the plane, for the first; the sine of a curved wall's
 //! normal, for the second, which a wall in the plane never comes to.
 //!
 //! Neither is in band, and refused. The refusal names the row it was read
-//! on: a plane face's under [`COPLANAR`] (its stand-off range reaching
-//! past `ε` and not past `Kε`) or [`COPLANAR_FLOOR`] (past `Kε` and its
-//! floor in the band); a curved wall's under [`COPLANAR`] (its normal's
-//! sine in the band), [`CLEAR`] (a point known on it read in the band,
-//! and none past it) or [`COPLANAR_STRADDLE`] (every point known on it
+//! on: a plane face's under [`SplitFaceRead::Coplanar`] (its stand-off range reaching
+//! past `ε` and not past `Kε`) or [`SplitFaceRead::CoplanarFloor`] (past `Kε` and its
+//! floor in the band); a curved wall's under [`SplitFaceRead::Coplanar`] (its normal's
+//! sine in the band), [`SplitFaceRead::Clear`] (a point known on it read in the band,
+//! and none past it) or [`SplitFaceRead::CoplanarStraddle`] (every point known on it
 //! read zero, its sine apart).
 //!
 //! This module holds the verdicts, the reach and the door: each verdict's
@@ -49,22 +49,26 @@ use crate::face_reach::{FaceRegionUnread, UncoveredFace, face_extent, face_regio
 use crate::sector_face::SectorCarrier;
 use crate::star::{Star, StarFace};
 
-/// The row a face is read in the split plane or along it on: the far end
-/// of any face's stand-off range ([`FaceClaims`]); and, of a face not in
-/// the plane, the sine between a curved wall's normal at the vertex and
-/// the plane's, and `rules::apex_reading`'s sine along a bound out of a
-/// cone's apex.
-pub(super) const COPLANAR: &str = "split_sector_coplanar";
-
-/// The row a face's stand-off range's floor is decided on.
-const COPLANAR_FLOOR: &str = "split_sector_coplanar_floor";
-
-/// The row a point known on a face is read clear of the plane on.
-const CLEAR: &str = "split_sector_clear";
-
-/// The row a face whose normal reads apart from the plane's, with no
-/// known point of it read past the band, refuses on.
-pub(super) const COPLANAR_STRADDLE: &str = "split_sector_coplanar_straddle";
+geom_core::decisions! {
+    /// Where a face at a vertex on the split plane lies against the plane.
+    pub enum SplitFaceRead {
+        /// The face is in the plane, or along it at the vertex.
+        ///
+        /// The far end of any face's stand-off range ([`FaceClaims`]); and,
+        /// of a face not in the plane, the sine between a curved wall's
+        /// normal at the vertex and the plane's, and
+        /// `rules::apex_reading`'s sine along a bound out of a cone's
+        /// apex.
+        Coplanar,
+        /// Every point of the face stands clear of the plane.
+        CoplanarFloor,
+        /// A point known on the face stands clear of the plane.
+        Clear,
+        /// The face's normal reads apart from the plane's, with no known
+        /// point of it read past the band.
+        CoplanarStraddle,
+    }
+}
 
 /// **Every point of a face against the split plane**: the face's region,
 /// and what the All door proved over it, or its refusal in band.
@@ -115,8 +119,8 @@ impl<T: geom_brep::ScalarLanes> FaceClaims<T> {
         }
     }
 
-    /// `face`'s claim, asked on first call: under [`COPLANAR`] and
-    /// [`COPLANAR_FLOOR`].
+    /// `face`'s claim, asked on first call: under [`SplitFaceRead::Coplanar`] and
+    /// [`SplitFaceRead::CoplanarFloor`].
     ///
     /// # Errors
     ///
@@ -131,7 +135,7 @@ impl<T: geom_brep::ScalarLanes> FaceClaims<T> {
             let claim = match geom_brep::claim::all_points_as(
                 &region,
                 &self.against,
-                [COPLANAR, COPLANAR_FLOOR],
+                [SplitFaceRead::Coplanar, SplitFaceRead::CoplanarFloor],
                 self.band,
             ) {
                 Ok(all) => Ok(all),
@@ -464,12 +468,12 @@ impl Unclear {
     /// The refusal of a face whose normal read apart from the plane's at
     /// `tilt` with no known point of it past the band: a known point's
     /// read in the band, else the tilt and a known point's Zero
-    /// straddling the band ([`COPLANAR_STRADDLE`]).
+    /// straddling the band ([`SplitFaceRead::CoplanarStraddle`]).
     pub(super) fn refusal(self, tilt: MarginDiag, band: Band) -> Indeterminate {
         match (self.in_band, self.zero) {
             (Some(diag), _) => diag,
             (None, Some(zero)) => geom_core::k_stats::straddle(
-                COPLANAR_STRADDLE,
+                SplitFaceRead::CoplanarStraddle,
                 Decided {
                     sign: Sign::Zero,
                     margin: zero,
@@ -479,7 +483,8 @@ impl Unclear {
                     margin: tilt,
                 },
                 band,
-            ),
+            )
+            .erased(),
             (None, None) => unreachable!(
                 "a face's region knows at least the vertex the star is read at, and the Some \
                  door read it"
@@ -489,7 +494,7 @@ impl Unclear {
 }
 
 /// **The points known on `region` read against `plane`** by the Some
-/// door ([`geom_brep::claim::some_point_as`], [`CLEAR`]): a [`ClearFace`]
+/// door ([`geom_brep::claim::some_point_as`], [`SplitFaceRead::Clear`]): a [`ClearFace`]
 /// holding the first point past the band on each side, or why none was.
 pub(super) fn clear_of<T: Decide>(
     region: &Reach<T>,
@@ -508,7 +513,7 @@ pub(super) fn clear_of<T: Decide>(
         zero: None,
     };
     for &point in region.known() {
-        match geom_brep::claim::some_point_as(region, point, &against, CLEAR, band) {
+        match geom_brep::claim::some_point_as(region, point, &against, SplitFaceRead::Clear, band) {
             Ok(claim) => {
                 let slot = match claim.side() {
                     Some(NonzeroSign::Negative) => &mut clear.below,
@@ -548,7 +553,7 @@ pub(super) fn clear_of<T: Decide>(
 /// - Any other plane face: [`FaceAlignment::Clear`] where the All door
 ///   proved it past the band, or the Some door does at a known point.
 /// - Any other curved wall: the sine between its normal at the vertex and
-///   the plane's, levered at its reach ([`COPLANAR`]):
+///   the plane's, levered at its reach ([`SplitFaceRead::Coplanar`]):
 ///   [`FaceAlignment::Tangent`] where it decides zero; else the Some
 ///   door at its known points.
 ///
@@ -557,13 +562,13 @@ pub(super) fn clear_of<T: Decide>(
 /// The [`Indeterminate`] of a face in band, under the row it was read on:
 ///
 /// - a plane face's stand-off range in the band with no known point past
-///   it: the All door's, under [`COPLANAR`] (the range's far end in the
-///   band) or [`COPLANAR_FLOOR`] (the far end past it, the floor in it);
-/// - a curved wall's sine in the band, under [`COPLANAR`];
+///   it: the All door's, under [`SplitFaceRead::Coplanar`] (the range's far end in the
+///   band) or [`SplitFaceRead::CoplanarFloor`] (the far end past it, the floor in it);
+/// - a curved wall's sine in the band, under [`SplitFaceRead::Coplanar`];
 /// - a curved wall's sine past the band with no known point past it
 ///   ([`Unclear::refusal`]): a known point's read in the band, under
-///   [`CLEAR`], else the sine and a known point's Zero, under
-///   [`COPLANAR_STRADDLE`].
+///   [`SplitFaceRead::Clear`], else the sine and a known point's Zero, under
+///   [`SplitFaceRead::CoplanarStraddle`].
 pub(super) fn face_alignment<T: Decide>(
     reach: &FaceReach<T>,
     plane: &SplitPlane<T>,
@@ -600,7 +605,7 @@ pub(super) fn face_alignment<T: Decide>(
 /// **How a face stands against the split plane, read as a curved wall**
 /// ([`face_alignment`]'s arm for one): tangent where the sine between its
 /// normal at the vertex and the plane's, levered at its reach
-/// ([`COPLANAR`]), decides zero; else clear at a known point past the
+/// ([`SplitFaceRead::Coplanar`]), decides zero; else clear at a known point past the
 /// band.
 ///
 /// # Errors
@@ -612,12 +617,13 @@ pub(super) fn wall_alignment<T: Decide>(
     band: Band,
 ) -> Result<FaceAlignment<T>, Indeterminate> {
     let at = geom_brep::normal_alignment(
-        COPLANAR,
+        SplitFaceRead::Coplanar,
         plane.normal.get(),
         reach.normal,
         reach.above,
         band,
-    )?;
+    )
+    .map_err(geom_core::Escalation::erased)?;
     let tilt = match at {
         NormalAlignment::Parallel(normal) => {
             return Ok(FaceAlignment::Tangent(TangentAtVertex { normal }));

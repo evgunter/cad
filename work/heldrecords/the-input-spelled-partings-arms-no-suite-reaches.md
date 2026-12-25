@@ -4,7 +4,7 @@ kind: issue
 title: The input-spelled parting row's arms no suite reaches: face lineage, crossed-edge pieces, the join's chords, the direct-view edge, the re-entry re-spells, and the curved-floor proof
 status: open
 opened: 2026-12-07
-priority: P2
+priority: P3
 cost: M
 refs: [the-partings-read-back-leaves-a-lineage-it-does-not-follow, editor-core-cannot-name-a-partings-result-cell-row]
 ---
@@ -60,3 +60,5 @@ input cells (as `crates/sweep/tests/a_curved_keel_on_the_floor_builds_its_slit_f
 `a_keel_across_the_floor_names_the_vs_keel_on_the_slabs_floor` does for
 an arc on a plane), and for the last, a document whose curved-floor
 parting row the door proves or names unproven with its reason.
+
+Re-banded P2 → P3 (2026-12-24, tracker clean-up): unreached arms with no known failure are missing coverage.

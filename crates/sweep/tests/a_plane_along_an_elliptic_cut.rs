@@ -133,12 +133,16 @@ fn a_plane_within_the_band_of_an_elliptic_cap_reads_its_edges_on() {
         assert!(
             verdicts
                 .iter()
-                .any(|v| v.predicate == "split_sector_coplanar" && v.sign == Sign::Zero),
+                .any(|v| v.predicate == topo::SplitFaceRead::Coplanar.erased()
+                    && v.sign == Sign::Zero),
             "{label}: the cap is proved in the plane"
         );
         let bent: Vec<_> = verdicts
             .iter()
-            .filter(|v| v.predicate.starts_with("conic_"))
+            .filter(|v| {
+                <geom_brep::ConicBendRead as geom_core::decision::Decision>::of(v.predicate)
+                    .is_some()
+            })
             .collect();
         assert!(bent.is_empty(), "{label}: no edge's bend is read: {bent:?}");
     }
@@ -162,7 +166,9 @@ fn a_plane_tangent_along_the_ruling_reads_the_elliptic_edges_by_their_bend() {
     );
     let below = verdicts
         .iter()
-        .filter(|v| v.predicate == "conic_bend_side" && v.sign == Sign::Negative)
+        .filter(|v| {
+            v.predicate == geom_brep::ConicBendRead::Side.erased() && v.sign == Sign::Negative
+        })
         .count();
     assert!(
         below >= 2,

@@ -113,6 +113,7 @@ fn shape<T: Real>(kind: SegmentKind<T>) -> char {
     match kind {
         SegmentKind::Line { .. } => 'L',
         SegmentKind::Arc { turn, .. } => turned(turn),
+        SegmentKind::Ellipse { .. } => profile::test_support::no_ellipse_arc(),
     }
 }
 
@@ -261,7 +262,7 @@ fn the_lift_to_dual_equals_validating_at_dual() {
 
 #[test]
 fn the_lift_to_interval_equals_validating_at_interval() {
-    use geom_core::Bounds;
+    use geom_core::test_support::RawEnds as _;
     lift_equals_revalidation::<geom_core::Interval>(&[("lo", |i| i.lo()), ("hi", |i| i.hi())]);
 }
 

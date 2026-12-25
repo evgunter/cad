@@ -2,8 +2,9 @@
 id: far-placement-zero-dispute-cells-can-be-satisfied-by-freezes
 kind: issue
 title: The far-placement table's zero-dispute cells at Sym<f64> can be satisfied by freezes
-status: open
+status: closed
 opened: 2026-10-13
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -48,3 +49,7 @@ Two things to know before measuring:
   contradiction is a `debug_assert!`, and the assert over a form it
   cannot see whole cannot fire either. The same columns count those
   checks (both witness kinds charge them), so the same share applies.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+The table has no dispute cells left to be blind. Every far cell in `crates/sweep/tests/sym11_far_placement_rows.rs` now refuses `OutsideSessionBox` before a theorem is disputed, and the contradiction check left the decision path for the test instrument `geom_core::sym::contradiction`, whose receipt asserts that forms were checked. What is left of that file is `the-far-placement-mechanism-is-reached-only-past-the-session-box`.

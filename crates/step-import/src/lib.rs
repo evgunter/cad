@@ -25,8 +25,9 @@
 //!
 //! 1. **Substrate** ([`parse`]): Part 21 tokenization and entity
 //!    resolution. Reals parse with `str::parse::<f64>` — the writer's
-//!    printer round-trips to identical bits, so downstream exact `==`
-//!    comparisons are legitimate on own-corpus files.
+//!    printer round-trips every value but `-0.0` to identical bits, and
+//!    that one to `0.0`, so downstream exact `==` comparisons are
+//!    legitimate on own-corpus files.
 //! 2. **Interpretation** ([`entities`], [`interpret`], [`geometry`]):
 //!    each AP214 record is read as the kernel description it is evidence
 //!    of, at the file's band ([`interpret::file_band`]). A placement is
@@ -134,9 +135,11 @@
 //! for `e` the larger of ε_in and the run's ε ([`interpret::file_band`]),
 //! with `[verdicts]`' three arms. A lane choice (which kind a carrier
 //! is) takes its closed form at Zero; a structural act (one record, a
-//! vertex at the seam) acts at Zero, keeps apart past the band, and
-//! refuses in it, naming what would decide it. One pass still reads ε_in
-//! as a raw distance, the C⁰-knot split
+//! vertex at the seam) acts at Zero, keeps apart past the band, and in it
+//! refuses where something is built on the answer, naming what would
+//! decide it: two records undecided as one stay two where their faces
+//! share no edge. One pass still reads ε_in as a raw distance, the C⁰-knot
+//! split
 //! (`work/importgate/the-c0-knot-split-reads-eps-in-raw-not-at-the-file-band.md`).
 //! What interpretation moves is on the result's move ledger
 //! ([`StepImport::normalizations`]), never in the body. Certification
@@ -166,10 +169,10 @@
 //! chart's pcurve mint accepts; `RevolvedPoint` for arc rims, whose
 //! degree-1 chart image the certificate's hull refuses, on rational
 //! walls minting nothing — the native rational body's own state).
-//! Multi-ring NURBS faces keep refusing typed at the curved-face ring
-//! gate (no NURBS chart inversion — stage-1 recognition territory,
-//! named there), as do spline sub-types the writer never emits
-//! (knots-implied `QUASI_UNIFORM_CURVE` and kin).
+//! A NURBS face with more than one bound refuses typed (a spline chart
+//! has no closed-form inverse to read how a bound winds), as do spline
+//! sub-types the writer never emits (knots-implied `QUASI_UNIFORM_CURVE`
+//! and kin).
 //!
 //! **Coverage is bounded by what the writer can emit** (#207): the
 //! loft/sweep skin's chord-length fit drifts unit weights on any
@@ -191,13 +194,13 @@
 //! The subset above is what the writer emits. What translators emit
 //! is a *dialect* of it, and reading files nobody here authored is
 //! the only way to learn which differences are real. `tests/wild/`
-//! holds twenty-three license-verified foreign files (see the crate's
+//! holds twenty-six license-verified foreign files (see the crate's
 //! `NOTICE`); six widenings came out of them, none of which relaxes
 //! what the reader is willing to BELIEVE:
 //!
 //! - **Lexical** ([`parse`]): a string literal folded across a raw
-//!   newline at column 72 splices back into one word; CRLF; comments
-//!   inside entity records. `\X2\` control directives stay refused.
+//!   newline at column 72; CRLF; comments inside entity records. A
+//!   string is kept undecoded (`parse::UndecodedString`).
 //! - **Units** ([`units`], [`entities`]): `CONVERSION_BASED_UNIT`
 //!   resolves through the conversion expression THE FILE states —
 //!   inch and degree both, never a table of what an inch is — and the
@@ -226,22 +229,25 @@
 //!   half-edge direction; no carrier is ever reversed.
 //!
 //! What the wild states that this reader still refuses is named at
-//! the point of refusal: a curved face carrying a genuine interior
-//! ring, which this reader adopts on no curved chart yet — `topo`
-//! measures one on a cone wall and on a cylinder or torus wall bounded
-//! by rims and rulings, and no other — and edges whose built description does
-//! not certify. Open CASCADE's
-//! seamless periodic band NORMALIZES since
-//! M7-5: cylinder and torus bands take the seam re-mint
-//! ([`NormalizationKind::SeamlessPeriodicBand`]); band shapes on
-//! other charts keep a typed refusal naming that re-mint as the
-//! recourse.
+//! the point of refusal, among them edges whose built description does
+//! not certify.
+//!
+//! **A curved face with several bounds** is read off how each bound winds
+//! its surface's axis: bounds that wind nothing nest, one outer and the
+//! rest its interior rings; two that wind oppositely are the rims of a
+//! seamless band, re-minted with a seam
+//! ([`NormalizationKind::SeamlessPeriodicBand`]); one that winds a cone or
+//! a sphere alone is the rim of a cap. Any of the three may hold interior
+//! rings. On a sphere no bound is outer by the geometry, so a file may state
+//! any of them outer, or none. Bounds that name no one region refuse typed,
+//! as does a spline face with more than one bound.
 
 #![cfg_attr(not(test), deny(clippy::disallowed_methods))]
 mod adopt;
 mod assemble;
 mod build;
 mod chart;
+mod classes;
 // `chart`'s randomized sweep, in a module of its own so the per-file test
 // gate can skip it without skipping `chart`'s deterministic rows.
 #[cfg(test)]
@@ -265,7 +271,8 @@ mod snap;
 mod units;
 
 pub use error::{
-    AdoptionAttempt, AdoptionCandidate, BuiltEntity, SingularityBand, StepImportError,
+    AdoptionAttempt, AdoptionCandidate, BuildQuestion, BuiltEntity, SingularityBand,
+    StepImportError,
 };
 pub use interpret::Reading as InterpretationReading;
 pub use interpret::Refusal as InterpretationRefusal;
@@ -410,7 +417,9 @@ pub enum NormalizationKind {
     /// The minted wrap edge is the surface's own meridian
     /// (`geom::pole_form`) at the azimuth of the face's boundary point
     /// nearest the singular point (ties going to the least turn from the
-    /// surface's `u_ref`), so it meets the boundary there first; that
+    /// surface's `u_ref`), so it meets the boundary there first, or at an
+    /// azimuth clear of the face's interior rings where one of them
+    /// spans that one; that
     /// edge is split there for every face sharing it. A wrap tip the
     /// file states (Open CASCADE's full cone and sphere cap) is adopted
     /// as stated, with no record. What the file leaves undecidable, or
@@ -426,25 +435,28 @@ pub enum NormalizationKind {
         /// Where the file put the point.
         found: SingularityFound,
     },
-    /// A **seamless periodic band** (M7-5): a cylinder or torus
-    /// lateral face stated as its two full-period rim bounds with NO
+    /// A **seamless periodic band**: a cylinder, cone, sphere or torus
+    /// face stated as its two full-period rim bounds with NO
     /// seam generator between them (Open CASCADE never splits a
     /// periodic face on export). The kernel's face model has one outer
     /// loop plus rings, and a ring that winds the chart's period is a
     /// loop whose chart walk does not close on its start
     /// (`topo::loop_windings`), so the band cannot adopt as stated. Re-minted as the kernel's
     /// own shape for the same locus:
-    /// ONE single-loop face whose loop walks one rim, the minted seam
-    /// generator (the surface's u_ref ruling for a cylinder, its u_ref
-    /// meridian arc for a torus), the other rim, and the generator
-    /// again reversed — the seam edge used twice, exactly what a
-    /// natively revolved wall carries. Where a rim has no vertex at
-    /// the u_ref azimuth it is split there first, and the split
+    /// ONE face whose outer loop walks one rim, the minted seam
+    /// generator (the surface's ruling or its meridian arc), the other
+    /// rim, and the generator again reversed — the seam edge used
+    /// twice, exactly what a natively revolved wall carries. Interior
+    /// rings the file states stay rings of that face. The generator
+    /// stands at the surface's u_ref azimuth, or, where that does not
+    /// read clear of every ring, at the clearest middle of the gaps
+    /// between them; rings that leave none refuse typed. Where a
+    /// rim has no vertex there it is split first, and the split
     /// propagates to every face sharing that rim. The face's winding
     /// is DERIVED (each rim's chart-u direction against `same_sense`);
-    /// an orientation-inverted cylinder band refuses typed pre-body,
-    /// and a torus band's winding × sense pair selects which of the
-    /// two v-intervals between its rims the face covers.
+    /// an orientation-inverted cylinder, cone or sphere band refuses
+    /// typed pre-body, and a torus band's winding × sense pair selects
+    /// which of the two v-intervals between its rims the face covers.
     SeamlessPeriodicBand,
     /// **A net side the file states one point, made exactly that
     /// point** (`[import]` healing, `[extensibility]`): every control
@@ -541,17 +553,19 @@ pub enum NormalizationKind {
     },
     /// **Two surface records of one locus, made one** (`[import]`,
     /// `crates/topo/README.md` `[topo.one-record]`): on one solid, the
-    /// faces on `joined` read as lying on `kept`'s surface at the file's
-    /// band, decided at the faces, and the two face one way, so they take
-    /// `kept`, the earlier record in the file. Keyed by the first face on `joined`; its
+    /// two are of one set, records whose faces facing one way read as one
+    /// locus at the file's band, and `kept` is the earliest in the file
+    /// that every face of the set's other records reads on, so `joined`'s
+    /// faces take it. Keyed by the first face on `joined`; its
     /// census pair is empty, since no face, edge or vertex changes.
     OneRecord {
-        /// The surface record kept (the earlier in the file).
+        /// The surface record kept (the earliest in the file that holds the
+        /// set).
         kept: u64,
         /// The surface record its faces left.
         joined: u64,
-        /// The move (metres): a bound on the farthest a face on either
-        /// record lies from the other's surface.
+        /// The move (metres): a bound on the farthest a face on `joined`
+        /// lies from `kept`'s surface.
         moved_by: f64,
     },
     /// **A surface the snap catalogue moved** (`[import]`, D7 step 3): a
@@ -951,6 +965,9 @@ impl StepImport {
 /// Imports a Part 21 exchange file (crate docs for subset and
 /// pipeline).
 ///
+/// `file` is the file's bytes, as [`std::fs::read`] gives them. They need
+/// not be UTF-8.
+///
 /// # Errors
 ///
 /// [`StepImportError`] — malformed syntax, dangling references,
@@ -959,11 +976,29 @@ impl StepImport {
 /// ladder cannot certify, or a body the kernel's shared at-rest gate
 /// refuses ([`StepImportError::TierInvalid`]). A body the gate admits
 /// whose volume is wide at this ε is NOT an error: it imports, and its
-/// caller measures it through `StepImport::Solid`'s `certificate`. Files written by
-/// `step_export::step_string` from finished kernel bodies import
-/// cleanly.
+/// caller measures it through `StepImport::Solid`'s `certificate`.
+///
+/// A file `step_export::step_string` writes from a finished body, imported
+/// at the tolerance the body was built at, comes back within ε of it and
+/// not record for record: two records that read one locus come back as one
+/// ([`NormalizationKind::OneRecord`]), and two left undecided come back as
+/// two where their faces share no edge. Two shapes of finished body are
+/// known to refuse instead: faces stepped by less than ε over a rise of
+/// more, where no record holds them all
+/// (`work/importgate/a-kernel-built-staircase-of-sub-eps-steps-does-not-re-import.md`),
+/// and two faces folded a few ε past the band along a shared edge
+/// (`work/importgate/an-extruded-prism-folded-just-past-the-band-does-not-re-import.md`).
 pub fn import_step(
-    text: &str,
+    file: impl AsRef<[u8]>,
+    options: &ImportOptions,
+    tol: Tol,
+) -> Result<StepImport, StepImportError> {
+    import_bytes(file.as_ref(), options, tol)
+}
+
+/// [`import_step`], compiled once whatever its caller holds the bytes in.
+fn import_bytes(
+    bytes: &[u8],
     options: &ImportOptions,
     tol: Tol,
 ) -> Result<StepImport, StepImportError> {
@@ -972,7 +1007,7 @@ pub fn import_step(
     {
         return Err(StepImportError::InvalidEpsOverride { value: eps });
     }
-    let file = parse::parse_file(text)?;
+    let file = parse::parse_file(bytes)?;
     let model = entities::resolve(&file, options.eps_in, tol)?;
     // What the import is reported as read at, and what the assembled body's
     // refusals are worded at: the coarsest of its parts'.
@@ -1097,6 +1132,7 @@ pub fn import_step(
                     StepImportError::Instance {
                         solid: spec.id,
                         source: Box::new(source),
+                        file,
                     }
                 })?;
                 // The A7 record, minted where the instance is: `index`

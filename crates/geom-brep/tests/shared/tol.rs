@@ -16,7 +16,9 @@
 //! `axis_rows_read_as_one_sum.rs` (`narrow`, `z .. 1.2·z`),
 //! `m5_pr7_ssi.rs` (a named ε with the run's
 //! K), `pcurve_conic.rs` (twice — a fixed 1e-9 .. 1e-8) and
-//! `pcurve_spiric.rs` (`wide_band`, `100·ε` through `Band::linear_at`).
+//! `pcurve_spiric.rs` (`wide_band`, `100·ε` through `Band::linear_at`)
+//! and `a_cylinder_face_reads_no_datum_at_a_lever.rs` (the default
+//! `1e-9` through `Band::linear_at`, so a strip 200 km out still parses).
 //! Each says at its own site why
 //! it is pinned to the row's scale rather than to ε, and a shared home
 //! must not make them follow ε by accident. `pcurve_p1b_r2_probes.rs`

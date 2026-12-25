@@ -12,10 +12,7 @@ refs: [9047]
 Found by PR 9047's review (`boxfinish/anchor-place`). At `Sym<Interval>`
 the slide steps its place back as its own unknown, one per coordinate
 wider than a point (`geom_brep::extent::anchor_step`, DL5.2's place row).
-So every curved face's measure mints up to three unknowns per call, and
-`topo::props::rounding_bound` mints three more where it anchors the
-stored surface again
-(`the-stated-rounding-bound-reads-the-slid-origin-back-as-a-point`).
+So every curved face's measure mints up to three unknowns per call.
 A margin whose expression runs through a slid datum cannot cancel those
 unknowns: its normal form freezes there, and the decision falls to the
 interval channel. Main minted a literal, which cancelled as a constant.
@@ -33,5 +30,5 @@ decisions they reach would make it visible.
 
 ## 2026-12-21: two of the premises moved
 
-- `topo::props::rounding_bound` mints nothing now. Since PR 9716 it takes no place and runs only where the quad lane is `None` (the duals, whose `anchor_place` is `None`). The "three more" above is history.
+- The stated rounding bound no longer mints three more per face where it anchored the stored surface again: PR 9716 took its place away, and PR 9907 deleted it.
 - Since PR 9653, the slide's place enters as a `SymOp::Place` node (`Real::from_place`). It is still an unknown of its own to the identity test, so a normal form through the slid datum still freezes there. But the read door now takes it at its number, so a margin decided by the read door no longer falls to the interval channel at a place. Whether this row's cost remains, and how much of it, is unmeasured since. Re-take `demo-tour certified` before working it. (BOXFINISH orchestrator)

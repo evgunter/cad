@@ -12,10 +12,12 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use geom_core::test_support::RawEnds as _;
 use geom_core::test_support::fixture_lever;
 use std::sync::Arc;
 
 use crate::shared::fixture::quarter_cylinder_wall;
+use crate::shared::limb::assert_records;
 use crate::shared::tol::{band, eps};
 use geom::{Curve3, NurbsCurve3, NurbsSurface, Surface};
 use geom_brep::keys::SurfaceKey;
@@ -790,6 +792,16 @@ fn the_door_certifies_a_closed_form_carrier_on_a_spline_pair() {
             Surface::Nurbs(Arc::new(flat_wall())),
         ),
     ] {
+        let lane_alone = match (&a, &b) {
+            (Surface::Nurbs(a), Surface::Nurbs(b)) => {
+                nurbs_pair_limbs(&line, (0.0, 1.0), a, b, fixture_lever(1.0), band())
+            }
+            (plane, Surface::Nurbs(b)) => {
+                plane_nurbs_limbs(&line, (0.0, 1.0), plane, b, fixture_lever(1.0), band())
+            }
+            _ => unreachable!("each pair's second operand is a wall"),
+        }
+        .unwrap_or_else(|e| panic!("{name}: the lane alone certifies: {e:?}"));
         let (arena, spec) = door_spec(a, b, line.clone(), (0.0, 1.0));
         let edge = EdgeCurve::certify(
             spec,
@@ -805,6 +817,11 @@ fn the_door_certifies_a_closed_form_carrier_on_a_spline_pair() {
             edge.certificate().max_residual <= eps(),
             "{name}: within ε: {:e}",
             edge.certificate().max_residual
+        );
+        assert_records(
+            edge.certificate(),
+            &[lane_alone.on_locus_max, lane_alone.hull_sup],
+            name,
         );
     }
     let (t0, t1) = (0.1, 1.4);
@@ -832,6 +849,11 @@ fn the_door_certifies_a_closed_form_carrier_on_a_spline_pair() {
         edge.certificate().max_residual <= eps(),
         "the circle within ε: {:e}",
         edge.certificate().max_residual
+    );
+    let bound = edge.certificate().limb_sup;
+    assert!(
+        foot <= bound && bound > 0.0 && bound <= eps(),
+        "the circle's bound is over its own foot {foot:e}, and within ε: {bound:e}"
     );
 }
 
@@ -868,11 +890,11 @@ fn a_promoted_line_certifies_where_its_spline_did_on_the_same_image() {
             lane,
         )
         .unwrap_or_else(|e| panic!("{:?} certifies: {e}", carrier.kind()));
-        bounds.push(edge.certificate().max_residual);
+        bounds.push(edge.certificate().limb_sup);
     }
     println!("spline, then line: bounds {bounds:?}");
     assert!(
-        bounds.iter().all(|b| *b <= eps()) && (bounds[0] - bounds[1]).abs() <= 1e-14,
+        bounds.iter().all(|b| *b > 0.0 && *b <= eps()) && (bounds[0] - bounds[1]).abs() <= 1e-14,
         "the same bound, within ε and within roundoff of each other: {bounds:?}"
     );
     let fitted = geom_brep::FittedLane::<f64>::certified();
@@ -926,8 +948,9 @@ fn itv(x: f64) -> geom_core::interval::Interval {
 /// the default ε, and above it at 1e-6 and 1e-12).
 #[test]
 fn the_closed_forms_reach_the_same_verdict_at_interval() {
+    use geom_core::Real as _;
     use geom_core::interval::Interval;
-    use geom_core::{Bounds as _, Real as _};
+    use geom_core::test_support::RawEnds as _;
     let one = Interval::from_f64(1.0);
     let lifted = |p: (f64, f64)| (itv(p.0), itv(p.1));
     let line = diagonal();

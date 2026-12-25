@@ -130,8 +130,9 @@ fn posed<T: Scalar>(body: &topo::AtRestBody<T>) -> Vec<(&'static str, topo::AtRe
         tol(),
     )
     .unwrap();
-    let mirrored = topo::test_support::completed(topo::mirror_body(body, &across).unwrap(), tol())
-        .expect("the mirror image's rows complete");
+    let mirrored =
+        topo::test_support::completed(topo::mirror_body(body, &across, tol()).unwrap(), tol())
+            .expect("the mirror image's rows complete");
     vec![
         ("as built", body.clone()),
         ("turned", rigid("turned", [2.0, 3.0, 6.0], 0.9, [0.0; 3])),
@@ -186,20 +187,21 @@ fn a_lens_cell_wide_past_its_ball_is_embedded_in_every_pose_at_f64() {
 
 #[test]
 fn a_lens_cell_wide_past_its_ball_is_embedded_in_every_pose_at_interval() {
-    // Pinned red at ε 1e-12: the boolean refuses `B ∖ A` before any pose
-    // is asked, a minted edge's line-chart incidence read in an
-    // enclosure 8.5e-15 past the band's zero
+    // Pinned red at the least ε (main pinned it at 1e-12, on a minted
+    // edge 3v1): the boolean refuses `B ∖ A` before any pose is asked, a
+    // keyed edge's line-chart incidence read in an enclosure about
+    // 1.3e-12 past the band's zero (measured at 1.37e-12)
     // (`work/embedchart/the-lens-witness-does-not-build-at-interval-at-1e-12.md`).
     test_utils::pinned_red::row(
         tol().eps(),
-        &[1e-12],
+        &[test_utils::least_eps()],
         "the lens witness at Interval",
         &[
-            "B ∖ A builds, got Err(CrossingInsertion { operand: A, edge: EdgeKey(3v1)",
-            "DescriptionUncertified { edge: Minted",
-            "Enclosure { lo: 0.0, hi: 1.0085265955705096e-12",
-            "band: Band { zero: 1e-12, escalate: 1e-11 }",
-            "predicate: Some(\"pcurve_line_chart_incident\")",
+            "B ∖ A builds, got Err(CrossingInsertion { operand: A, edge: EdgeKey(7v1)",
+            "DescriptionUncertified { edge: Keyed(EdgeKey(7v1))",
+            "Enclosure { lo: 0.0, hi: 2.6558755195153543e-12",
+            "band: Band { zero: 1.37e-12, escalate: 1.37e-11 }",
+            "predicate: Some(\"geom_brep::ChartIncidence::Line\")",
         ],
         || every_pose_is_embedded::<Interval>("Interval"),
     );

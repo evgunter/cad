@@ -21,7 +21,8 @@ use core::f64::consts::PI;
 use geom_brep::props::{FaceContribution, LiftedEnd, LoopEdge, PropsError, curved_face_holding};
 use geom_core::interval::middle_of;
 use geom_core::scalar_map::Reads;
-use geom_core::{Bounds, Interval, Point2, Point3, Tol, Vec2};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, Point2, Point3, Tol, Vec2};
 use profile::test_support::bulge_loop;
 use sweep::{Revolution, RevolveAxis, revolve};
 

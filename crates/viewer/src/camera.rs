@@ -641,6 +641,70 @@ impl Camera {
         Self::new(centre, distance, self.yaw, self.pitch, self.fov_y, radius)
     }
 
+    /// **This camera drawn straight back until every one of `points` is
+    /// in its picture**, or as it is where they all are: its target, angle
+    /// and field of view as they are, and its eye no further off than the
+    /// points ask, with [`FRAMING_MARGIN`] to spare. What was in the
+    /// picture round the target stays in it.
+    ///
+    /// # Errors
+    ///
+    /// [`CameraError::NotFinite`] for an aspect or a point that is no
+    /// number, [`CameraError::UnusableBounds`] for a non-positive aspect,
+    /// and [`CameraError::Unfittable`] where the zoom band's ceiling is
+    /// nearer than the points ask.
+    pub fn drawn_back_to_show(
+        &self,
+        points: &[Point3<f64>],
+        aspect: f64,
+    ) -> Result<Self, CameraError> {
+        finite("aspect", aspect)?;
+        if aspect <= 0.0 {
+            return Err(CameraError::UnusableBounds);
+        }
+        let half_v = pncad::geom_core::Real::tan(self.fov_y * 0.5);
+        let half_h = half_v * aspect;
+        // The least distance that shows every point within `spare` times
+        // the half-angles' tangents, and the furthest point's reach.
+        let asked = |spare: f64| {
+            points.iter().fold((0.0_f64, 0.0_f64), |(far, reach), &p| {
+                let from = p - self.target;
+                let across = from.dot(self.right()).abs() / (half_h * spare);
+                let along = from.dot(self.up()).abs() / (half_v * spare);
+                let toward = from.dot(self.direction_to_eye());
+                let clear = toward / (1.0 - NEAR_FACTOR);
+                (
+                    far.max((toward + across.max(along)).max(clear)),
+                    reach.max(from.dot(from).sqrt()),
+                )
+            })
+        };
+        let (shows_at, _) = asked(1.0);
+        if shows_at <= self.distance {
+            return Ok(*self);
+        }
+        let (distance, reach) = asked(FRAMING_MARGIN.recip());
+        finite("distance", distance)?;
+        let radius = self.scene_radius.max(reach);
+        let max_distance = band_ceiling(radius);
+        if distance > max_distance {
+            return Err(CameraError::Unfittable {
+                required: distance,
+                max_distance,
+                aspect,
+                fov_y: self.fov_y,
+            });
+        }
+        Self::new(
+            self.target,
+            distance,
+            self.yaw,
+            self.pitch,
+            self.fov_y,
+            radius,
+        )
+    }
+
     /// This camera with its target moved by `by`, its angle, distance and
     /// scene as they are: what follows a body the picture draws elsewhere.
     ///
@@ -1334,6 +1398,52 @@ mod tests {
             std::f64::consts::FRAC_PI_4,
             scene_radius,
         )
+    }
+
+    /// **A camera that shows every point stays as it is, and one that
+    /// does not draws straight back, no further than the points ask**:
+    /// from the distance it stops at, half as far shows less. Red if it
+    /// moves where nothing is asked, turns, pans or comes nearer, or goes
+    /// off to a whole fit's distance.
+    #[test]
+    fn drawn_back_only_where_a_point_is_outside_and_no_further_than_it_asks() {
+        let camera = camera_at(1.0).expect("a camera");
+        let shows = |camera: &Camera, at: Point3<f64>| {
+            camera
+                .projector(1.0)
+                .and_then(|seen| seen.project(at))
+                .expect("projects")
+                .is_some_and(|[x, y, _]| x.abs() <= 1.0 && y.abs() <= 1.0)
+        };
+        // Half a unit up, in a picture half of 0.41 high at distance 1.
+        let (inside, outside) = (Point3::new(0.0, 0.0, 0.3), Point3::new(0.0, 0.0, 0.5));
+        assert!(
+            shows(&camera, inside) && !shows(&camera, outside),
+            "the premise"
+        );
+        assert_eq!(camera.drawn_back_to_show(&[inside], 1.0), Ok(camera));
+        assert_eq!(camera.drawn_back_to_show(&[], 1.0), Ok(camera));
+
+        let back = camera
+            .drawn_back_to_show(&[inside, outside], 1.0)
+            .expect("draws back");
+        assert!(shows(&back, outside) && shows(&back, inside));
+        assert!(back.target().equals_exactly(camera.target()));
+        assert_eq!(
+            (back.yaw(), back.pitch(), back.fov_y()),
+            (camera.yaw(), camera.pitch(), camera.fov_y()),
+        );
+        let asked = 0.5 / (std::f64::consts::FRAC_PI_8).tan();
+        assert!(
+            asked <= back.distance() && back.distance() < 1.5 * asked,
+            "{} for {asked}",
+            back.distance()
+        );
+        assert!(camera.drawn_back_to_show(&[outside], f64::NAN).is_err());
+        assert_eq!(
+            camera.drawn_back_to_show(&[outside], 0.0),
+            Err(CameraError::UnusableBounds)
+        );
     }
 
     /// A radius past `f64::MAX / MAX_DISTANCE_FACTOR` is finite and

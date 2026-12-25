@@ -2,7 +2,8 @@
 id: the-python-materializers-answer-empty-for-a-failed-node-and-the-stub-does-not-say
 kind: issue
 title: Evaluation.all_faces / all_edges / all_vertices answer [] for a node that failed, and the stub does not say so
-status: open
+status: closed
+closed: 2026-12-24
 opened: 2026-11-22
 priority: P3
 cost: E
@@ -29,3 +30,8 @@ What closes it:
 - or have the Python doors raise the node's standing, as `Evaluation.value` does, for a node with no value.
 
 Which of the two is a binding-contract choice for BIND.
+
+## Closed
+
+The stub says that each `all_*` answers an empty list for a node with no
+value, and where to read why.

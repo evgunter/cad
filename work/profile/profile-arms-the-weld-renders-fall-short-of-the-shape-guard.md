@@ -2,12 +2,11 @@
 id: profile-arms-the-weld-renders-fall-short-of-the-shape-guard
 kind: issue
 title: ProfileError's ArcBelowSceneResolution renders 117 words, and InconsistentArc states its repair unlabelled
-status: parked
+status: closed
 opened: 2026-10-20
+closed: 2026-12-24
 priority: P4
 cost: E
-blocked_on: [profile-refusals-say-what-they-mean]
-rides_with: profile-refusals-say-what-they-mean
 ---
 
 
@@ -56,3 +55,7 @@ Moved from `work/paths/` to PROFILEPROSE (`work/profileprose/`) when PATHS close
 PROFILEPROSE folded into PROFILETAIL; its refusal-text rows travel as one unit. This row is that unit's spec for its part and closes with its own evidence when the unit lands.
 
 Moved from PROFILETAIL to PROFILE on 2026-11-20, by `git mv`, when PROFILETAIL merged into PROFILE: PROFILETAIL held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one PROFILE carries.
+
+## Closed (2026-12-24, tracker clean-up): merged into `profile-refusals-say-what-they-mean`
+
+It was a passenger of that unit, one lane and one PR; its spec is now a section there.

@@ -2,8 +2,9 @@
 id: the-reach-inversion-check-logs-escalations-that-decide-nothing
 kind: issue
 title: geom-brep: checked_above's undecided reach_inversion readings land in the escalation log though they decide nothing
-status: open
+status: closed
 opened: 2026-12-01
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -86,3 +87,11 @@ were found by review. Done when a gate or a census holds it, or a ruling
 says review is the guard.
 
 - 2026-12-22: moved from ONEROUND (`work/oneround/`) to LEVER by `git mv`, id unchanged, when ONEROUND split along its question (Ev, in chat, 2026-12-22).
+
+- 2026-12-23 (`boxes/one-chart-window`): the third successor is gone.
+  `cover::sphere_window` is deleted, and the window that replaced it
+  decides nothing at a band.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`checked_above` and its reading are gone, PR 7262 superseded the escalation at each of its successors, and `sphere_window`, the third, is deleted. The row stayed open only for a gate on the class, which nobody has specified in the three weeks since; a new instance is a finding of its own.

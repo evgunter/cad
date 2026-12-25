@@ -2,8 +2,9 @@
 id: declared-pair-verdict-answers-an-unreachable-distinct
 kind: issue
 title: topo: declared_pair_verdict answers the declared rung's unreachable Distinct verdict as 'do not merge'
-status: open
+status: closed
 opened: 2026-09-30
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -53,3 +54,7 @@ Moved from TOPO to TOPOTAIL when TOPO dropped to P2 and split on its priority se
 Stage 4 F (`declared-pairs-retire`) retired every boolean declaration: no author can declare a pair, the glue is what the margins decide, and the declare offer, the flush detector and the carried declarations are gone. What this row waited on has fired; re-read it against that tree.
 
 - 2026-11-02 — moved from TOPOTAIL to TOPO by `git mv` when TOPOTAIL merged into TOPO, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and TOPOTAIL had fallen far under it).
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+Stage 4 F retired declared pairs. `declared_pair_verdict` and the `Distinct` verdict it answered are gone from `crates/`.

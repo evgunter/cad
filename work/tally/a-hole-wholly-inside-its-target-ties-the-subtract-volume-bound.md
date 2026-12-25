@@ -1,7 +1,7 @@
 ---
 id: a-hole-wholly-inside-its-target-ties-the-subtract-volume-bound
 kind: issue
-title: The tour's cut plate, its holes subtracted wholly inside the blank, certifies no box even at 1e-9 of the study, though the subtract volume tie that first refused it no longer decides anything
+title: The tour's cut plate certifies no leaf of its real study (±0.05 mm, 512 leaves), where the uncut plate certifies 211
 status: open
 opened: 2026-10-03
 priority: P1
@@ -97,3 +97,7 @@ Measured by SCALAR's PR 9203 (`one-foot-on-a-carrier`, the one admission of a ca
 3. **The real study does not move.** ±0.05 mm, σ = 0.01 mm, 512 leaves, parallel: **0 certified**, 512 refused, every refusal the leaf budget (`Budget(Leaves { max_leaves: 512 })`, 511 splits); the stackup refuses `NothingCertified`. The uncut study certifies 211 at this budget (the tour's stop 1).
 
 This row stays open. The tour's plate document waits on the real study (`reachhold/the-plate-document-never-cuts-its-holes`), and that study still certifies nothing.
+
+## What is left (2026-12-24, tracker clean-up)
+
+The volume tie the id names is gone (PR 5842) and the `1e-9` whole box certifies (PR 9203), so "What" and "Cause, measured" above are history. The live defect is item 3 of the 2026-12-14 section: the real study certifies nothing. The last measurement had `period_near_mark` as the one predicate over the band.

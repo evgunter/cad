@@ -31,6 +31,9 @@
 //!   later step, the schedule's window for that step holds the owner
 //!   ([`window_holds`]).
 //!
+//! Whatever becomes of the chain, [`chain_so_far`] walks the same chain as
+//! far as it goes ([`so_far_agrees`]).
+//!
 //! Any other geometry refusal ends the comparison for that chain: it
 //! says nothing about the shape past it. The run asserts it compared
 //! enough closed chains and order refusals that a generator change
@@ -48,8 +51,8 @@ use geom_core::{Point2, Sign, Tol};
 use profile::{
     ArcData, ArcForm, ArcMode, ArcSide, ArcSweep, PathErrorKind, ReplayErrorKind, Segment,
     ShapeFault, ShapeFaultKind, SpecForms, Step, StepForm, Target, TargetKind, TipState, Verb,
-    arc_specs_at, chain_shape, path_shape, replay, replay_open, replay_open_recording,
-    replay_recording,
+    arc_specs_at, chain_shape, chain_so_far, path_shape, replay, replay_open,
+    replay_open_recording, replay_recording,
 };
 use test_utils::fuzz::Rng;
 
@@ -97,11 +100,7 @@ fn spec(r: &mut Rng, mode: ArcMode, k: Option<TargetKind>) -> ArcData<f64> {
         },
         ArcMode::Center => ArcData::Center {
             c: pt(r),
-            winding: if r.below(2) == 0 {
-                ArcSweep::Ccw
-            } else {
-                ArcSweep::Cw
-            },
+            winding: either_way(r),
             target: t,
         },
         ArcMode::Sweep => ArcData::Sweep {
@@ -116,6 +115,38 @@ fn spec(r: &mut Rng, mode: ArcMode, k: Option<TargetKind>) -> ArcData<f64> {
         },
     }
 }
+fn either_way(r: &mut Rng) -> ArcSweep {
+    if r.below(2) == 0 {
+        ArcSweep::Ccw
+    } else {
+        ArcSweep::Cw
+    }
+}
+
+/// An `ellipse` whose semi-axes are apart, either the longer.
+fn whole_ellipse_step(r: &mut Rng) -> Step<f64> {
+    let (x, y) = [(1.0, 0.0), (0.0, 1.0), (3.0, 4.0)][r.below(3)];
+    Step::Ellipse {
+        centre: pt(r),
+        along: geom_core::Vec2::new(x, y),
+        a: r.range(0.5, 2.0),
+        b: [0.25, 3.0][r.below(2)],
+    }
+}
+
+/// An `ellipse_to` of this form, along one of the axes or a 3-4-5
+/// direction, with a factor on either side of 1.
+fn ellipse_step(r: &mut Rng, winding: ArcSweep, k: TargetKind) -> Step<f64> {
+    let (x, y) = [(1.0, 0.0), (0.0, 1.0), (0.6, 0.8)][r.below(3)];
+    Step::EllipseTo {
+        c: pt(r),
+        along: geom_core::Vec2::new(x, y),
+        factor: [0.5, 1.6, 2.0][r.below(3)],
+        winding,
+        target: tgt(r, k),
+    }
+}
+
 fn pick_spec(r: &mut Rng, forms: &SpecForms) -> ArcData<f64> {
     let f = forms.forms();
     let (m, k) = f[r.below(f.len())];
@@ -142,6 +173,10 @@ fn step(r: &mut Rng, verb: Verb, state: TipState) -> Step<f64> {
         Verb::ContinueTo => {
             let k = anyk(r);
             Step::ContinueTo(tgt(r, k))
+        }
+        Verb::EllipseTo => {
+            let (winding, k) = (either_way(r), anyk(r));
+            ellipse_step(r, winding, k)
         }
         Verb::TangentArcTo => {
             let k = anyk(r);
@@ -180,6 +215,7 @@ fn step(r: &mut Rng, verb: Verb, state: TipState) -> Step<f64> {
             n: r.below(5),
             phase: 0.0,
         },
+        Verb::Ellipse => whole_ellipse_step(r),
         Verb::Rectangle => Step::Rectangle {
             centre: pt(r),
             width: r.range(0.5, 2.0),
@@ -237,6 +273,7 @@ fn redrawn(r: &mut Rng, step: &Step<f64>) -> Step<f64> {
         StepForm::LineTo(k) => Step::LineTo(tgt(r, k)),
         StepForm::ContinueTo(k) => Step::ContinueTo(tgt(r, k)),
         StepForm::ArcTo(a) => Step::ArcTo(spec_of(r, a)),
+        StepForm::EllipseTo(winding, k) => ellipse_step(r, winding, k),
         StepForm::TangentArcTo(k) => Step::TangentArcTo(tgt(r, k)),
         StepForm::ArcOnto(k) => Step::ArcOnto(tgt(r, k)),
         StepForm::Fillet => Step::Fillet {
@@ -267,6 +304,7 @@ fn redrawn(r: &mut Rng, step: &Step<f64>) -> Step<f64> {
             n,
             phase: 0.0,
         },
+        StepForm::Ellipse => whole_ellipse_step(r),
         StepForm::Rectangle => Step::Rectangle {
             centre: pt(r),
             width: r.range(0.5, 2.0),
@@ -832,6 +870,41 @@ fn compare(r: &mut Rng, steps: &[Step<f64>], end: End) -> Result<Compared, Strin
     }
 }
 
+/// **The walk of a chain as far as it goes is the whole walk's**: where
+/// the chain closes, its shape, and nothing stops it; where it does not,
+/// what [`chain_shape`] refuses it with, over the shape of the steps
+/// before that one. Every piece that a leg end before the stop has drawn
+/// by the replay is in it, since those are the pieces a name is told
+/// against.
+fn so_far_agrees(steps: &[Step<f64>]) -> Result<(), String> {
+    let forms: Vec<StepForm> = steps.iter().map(Step::form).collect();
+    let (shape, stopped) = chain_so_far(&forms);
+    let whole = match (chain_shape(&forms), stopped) {
+        (Ok(whole), None) => whole == shape,
+        (Err(fault), Some(stopped)) => {
+            fault == stopped && chain_so_far(&forms[..fault.step]).0 == shape
+        }
+        _ => false,
+    };
+    if !whole {
+        return Err(format!(
+            "the walk so far is another walk: {steps:?}\n{shape:?}"
+        ));
+    }
+    let reached = stopped.map_or(steps.len(), |fault| fault.step);
+    for end in 1..=reached {
+        if let Ok((_, record)) = replay_open_recording(&steps[..end], Tol::witness())
+            && let Some(lost) = (record.pieces.iter()).find(|p| !shape.pieces().contains(p))
+        {
+            return Err(format!(
+                "the steps before {end} draw {lost}, which the walk so far does not hold: \
+                 {steps:?}\n{shape:?}"
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// The next step of a chain grown at `state` after `steps`: a verb
 /// the table admits there, steered toward a continuation half the time
 /// ([`continuing`]).
@@ -880,6 +953,14 @@ fn a_chains_shape_walks_what_its_replay_walks() {
         let mut state = TipState::Entry;
         for _ in 0..9 {
             steps.push(grown(&mut r, state, &steps));
+            // A step after one that stops the walk changes nothing.
+            let mut after = steps.clone();
+            after.push(steps[r.below(steps.len())]);
+            for steps in [&steps, &after] {
+                if let Err(what) = so_far_agrees(steps) {
+                    panic!("{what}\n{}", test_utils::fuzz::replay());
+                }
+            }
             match compare(&mut r, &steps, End::Path) {
                 Ok(Compared::Drawn(_, left)) => {
                     open += 1;
@@ -924,6 +1005,53 @@ fn a_chains_shape_walks_what_its_replay_walks() {
         "[chain-shape-random] continuing joints held, by construction: {continuing_joints:?}; \
          scheduled pieces a fit left undrawn: {undrawn}; order refusals of a path: {open_orders}; \
          fillet refusals filed in their window: {windows}"
+    );
+}
+
+/// **A chain is wrong only where nothing written next makes it right**
+/// ([`profile::path::prefix::Short`]): of a chain that replays, as a
+/// loop or as a path, no prefix is wrong read as the same. Red if a
+/// prefix's own end, or the anchor its last side is drawn to, refuses
+/// what a later step settles.
+#[test]
+fn no_prefix_of_a_chain_that_replays_is_wrong() {
+    use profile::path::prefix::{read_loop, read_path};
+    let tol = Tol::witness();
+    let mut r = test_utils::fuzz::start("chain-prefix-verdict");
+    let chains = test_utils::fuzz::scaled(4_000);
+    let mut held = [0, 0];
+    for _ in 0..chains {
+        let mut steps: Vec<Step<f64>> = Vec::new();
+        let mut state = TipState::Entry;
+        for _ in 0..9 {
+            steps.push(grown(&mut r, state, &steps));
+            let short = |end: usize, whole: usize| match whole {
+                0 => read_loop(&steps[..end], tol).err(),
+                _ => read_path(&steps[..end], tol).err(),
+            };
+            for (whole, held) in held.iter_mut().enumerate() {
+                if short(steps.len(), whole).is_some() {
+                    continue;
+                }
+                *held += steps.len() - 1;
+                for end in 1..steps.len() {
+                    if let Some(short) = short(end, whole).filter(|short| !short.is_unfinished()) {
+                        panic!(
+                            "{steps:?} replays, and its first {end} steps are wrong: {}\n{}",
+                            short.refused,
+                            test_utils::fuzz::replay()
+                        );
+                    }
+                }
+            }
+            let Some(next) = grows(&steps) else { break };
+            state = next;
+        }
+    }
+    assert!(
+        held.iter().all(|&held| held >= chains / 20),
+        "{held:?} prefixes of loops and of paths over {chains} chains: the generator no longer \
+         reaches them"
     );
 }
 
@@ -1362,11 +1490,12 @@ fn each_continuation_the_shape_reads_is_the_replays_construction() {
 }
 
 /// **What a drawn piece lies on**: a straight segment's line, through
-/// its ends, or an arc's circle.
+/// its ends, an arc's circle, or an ellipse's own.
 #[derive(Clone, Copy, Debug)]
 enum Carrier {
     Line(Point2<f64>, Point2<f64>),
     Circle(Point2<f64>, f64),
+    Ellipse(geom_core::Ellipse2<f64>),
 }
 
 impl Carrier {
@@ -1374,6 +1503,7 @@ impl Carrier {
         match segment {
             Segment::Line => Self::Line(from, to),
             Segment::Arc(a) => Self::Circle(a.centre, a.radius),
+            Segment::Ellipse(e) => Self::Ellipse(*e),
         }
     }
 
@@ -1391,6 +1521,12 @@ impl Carrier {
             }
             (Self::Circle(c, r), Self::Circle(d, q)) => {
                 c.distance(d) + (r - q).abs() <= 1e-9 * (1.0 + r)
+            }
+            (Self::Ellipse(e), Self::Ellipse(f)) => {
+                let turn = (e.principal.get() - f.principal.get()).norm();
+                let size = (e.semi_u - f.semi_u).abs() + (e.semi_v - f.semi_v).abs();
+                e.centre.distance(f.centre) + size + turn * e.semi_max()
+                    <= 1e-9 * (1.0 + e.semi_max())
             }
             _ => false,
         }
@@ -1440,6 +1576,7 @@ fn legs_named(steps: &[Step<f64>], shape: &profile::ChainShape) -> Result<usize,
                 | StepForm::LineTo(_)
                 | StepForm::ContinueTo(_)
                 | StepForm::ArcTo(_)
+                | StepForm::EllipseTo(..)
                 | StepForm::TangentArcTo(_)
                 | StepForm::ArcOnto(_)
                 | StepForm::FarEndTo

@@ -66,3 +66,7 @@ at the nightly and by `probe.yml`, not on every pull request.
 census's forced reading, run over the viewer and
 `interval-transcendentals` too, in place of the pin), key the
 certification sites by function, and say or close (iv).
+
+## Merged from `system-libm-scopes-counts-is-a-per-file-copy-of-every-disallowed-methods-scope` (2026-12-24, tracker clean-up)
+
+A second cost of the pin in (iii): it counts every `allow`/`expect` of `clippy::disallowed_methods`, whatever listed method the scope is for. So each new hazard site written the way `scripts/gates/README.md` prescribes edits `system-libm-scopes.counts`, the exact count per file that the same README says a census never compares against (PR 9047 added `crates/topo/src/props.rs 3`, for no libm call).

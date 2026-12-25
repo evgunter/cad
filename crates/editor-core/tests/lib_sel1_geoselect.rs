@@ -23,10 +23,11 @@
 use crate::corpus;
 use crate::fixture;
 
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, CapEnd, Cmp, CurveKind, CurveKindSet, Dimension, EntityKind, EvalOptions,
     GeomPred, NamePat, Node, ProfileDoc, RecipeNodeId, SegPat, SegTag, SelectRefusal, Selector,
-    SurfaceKindSet, VarEnv, evaluate, select, select_where,
+    SurfaceKindSet, VarEnv, select, select_where,
 };
 use geom::SurfaceKind;
 
@@ -361,10 +362,8 @@ fn an_in_band_margin_refuses_typed() {
     )
     .expect_err("an in-band margin is a refusal, not a filter outcome");
     match refusal {
-        SelectRefusal::InBand {
-            name, predicate, ..
-        } => {
-            assert_eq!(predicate, editor_core::SEL_PLANE_DISTANCE);
+        SelectRefusal::InBand { name, read, .. } => {
+            assert_eq!(read, editor_core::SelectionRead::PlaneDistance);
             assert_eq!(name.kind, EntityKind::Vertex);
         }
         other => panic!("expected InBand, got {other:?}"),

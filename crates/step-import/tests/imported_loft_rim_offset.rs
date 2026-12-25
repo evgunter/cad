@@ -111,8 +111,14 @@ fn an_imported_lofts_cap_rims_are_derived_when_the_cap_moves() {
         "the imported rims lie on the z = 1 cap: {:?}",
         before.iter().map(mid_z).collect::<Vec<_>>()
     );
-    topo::replace_face_offset(&mut body, cap, -0.05, Tol::witness())
-        .expect("the imported loft's cap moves inward");
+    topo::replace_face_offset(
+        &mut body,
+        cap,
+        -0.05,
+        Tol::witness(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("the imported loft's cap moves inward");
     let moved = body.get_face(cap).unwrap().surface;
     assert_ne!(
         moved, cap_surface,
@@ -127,7 +133,7 @@ fn an_imported_lofts_cap_rims_are_derived_when_the_cap_moves() {
                 geom_brep::EdgeDescription::Chart(c)
                     if c.surface != moved
                         && matches!(body.get_surface(c.surface), Ok(geom::Surface::Nurbs(_)))
-                        && matches!(c.pcurve, geom_brep::Pcurve::IsoLine { .. })
+                        && matches!(*c.pcurve, geom_brep::Pcurve::IsoLine { .. })
             ) && !rim.authority().is_declared()
                 && on(mid_z(rim), 0.95),
             "the moved rim is its wall's iso at z = 0.95: {:?} at z = {}",

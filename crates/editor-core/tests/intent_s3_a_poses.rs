@@ -21,14 +21,16 @@ use crate::fixture::{self, ang, len, scl};
 use editor_core::analysis::{AnalysisPolicy, ParamBox, analyzed_box};
 use editor_core::eval::bound_pose;
 use editor_core::pose::{PoseConstruction, PoseDef, PoseReadFault, PoseRole, RoleRead};
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, CapEnd, Dimension, Distribution, DocEdit, EditError, EvalOptions, Evaluation,
     Formula, FreeVar, LoopProgram, Node, NodeErrorKind, Operand, OperandSlot, PoseValue,
     ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg, SlotKind, UnitSym, VarId, VarKind, VarName,
-    all_faces, evaluate, face_carrier_kind,
+    all_faces, face_carrier_kind,
 };
 use geom::SurfaceKind;
-use geom_core::{Bounds, Decide, Decided, Interval, Sign, Sym, Tol, UnitVec3};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Decide, Decided, Interval, Sign, Sym, Tol, UnitVec3};
 
 fn eval(doc: &ProfileDoc) -> Evaluation<f64> {
     evaluate::<f64>(
@@ -358,11 +360,15 @@ fn headed_revolve(width: f64) -> (ProfileDoc, RecipeNodeId) {
         doc,
         Node::Revolve {
             profile: profile.into(),
-            axis_through: [
-                Formula::zero(Dimension::Length),
-                Formula::zero(Dimension::Length),
-            ],
-            axis_heading: Formula::named(VarName::from_static("h"), Dimension::Angle),
+            axis: editor_core::Pose2Def::moved(
+                editor_core::SketchAxis::X,
+                [
+                    Formula::zero(Dimension::Length),
+                    Formula::zero(Dimension::Length),
+                ],
+                Formula::named(VarName::from_static("h"), Dimension::Angle),
+            )
+            .into(),
             angle: ang(std::f64::consts::TAU),
         },
     );
@@ -1117,7 +1123,7 @@ fn the_family_meet_spans_the_intersection_in_general_position() {
     use geom_core::{Point3, Vec3};
     let band = geom_core::predicate::Band::linear(Tol::witness()).expect("a band");
     let unit = |x: f64, y: f64, z: f64| {
-        UnitVec3::new(Vec3::new(x, y, z), topo::query::POSE_UNIT_NORM, band).unwrap()
+        UnitVec3::new(Vec3::new(x, y, z), topo::PoseQueryRead::UnitNorm, band).unwrap()
     };
     // One general placing per side: no two of these directions are
     // parallel or perpendicular, and neither point lies on the other

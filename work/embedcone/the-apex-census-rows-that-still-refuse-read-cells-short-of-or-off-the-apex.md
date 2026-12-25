@@ -84,7 +84,7 @@ signed only** (2): `a_cone_apex_on_an_edge::an_edge_along_the_axis_holds_a_quart
 side), `a_plane_moved_to_a_cone_apex::a_cap_moved_off_a_frustum_wedge_apex_plans_its_wall_edge`.
 
 **D. A part `Local` away from the apex** (6), at the cover or a corner:
-- `a_cone_apex_on_an_edge::an_edge_ending_just_off_the_apex_refuses_box_first_and_builds_cone_first`:
+- `a_cone_apex_on_an_edge::an_edge_ending_just_off_the_apex_builds_either_way_round`:
   cone `5v3` `u ∈ (3.54043, 3.54350)`, `v ∈ (−0.63667, −0.63598)`, at
   the corner of ruling `4v5` (`XLo`) and circle `8v1` (`YHi`) at `6v1`:
   `sides_are_the_faces` finds the ruling's range `[−0.6364, 0]` short of
@@ -161,7 +161,7 @@ asks does, as in the census; an ask ends at its first refusal.
 | `r1_apex_down` | B | 834 | 20 | B 8, B′ 8, S 4 (2 at the last arm, 2 whose last pair is A-shaped, 63,740 last-arm `Local`s in each) |
 | `an_edge_along_the_axis_holds_a_quarter_of_the_cones_top` | C | 189 | 29 | C 13, D 16 |
 | `a_cap_moved_off_a_frustum_wedge_apex_plans_its_wall_edge` | C | 9 | 4 | C 4 |
-| `an_edge_ending_just_off_the_apex_refuses_box_first_and_builds_cone_first` | D | 10 | 0 | holds |
+| `an_edge_ending_just_off_the_apex_builds_either_way_round` | D | 10 | 0 | holds |
 | `an_edge_across_the_apex_holds_half_the_cones_top` | D | 189 | 16 | D 16 |
 | `an_80_degree_cones_top_against_a_box_clear_of_its_rim_builds` | D | 63 | 6 | D 6 |
 | `a_small_box_whose_side_holds_the_wrap_seam_builds_every_op` | D | 13 | 4 | C 4 |
@@ -413,9 +413,9 @@ filed:
 **Sites that still read a rate over the box**, the same class and not
 changed here, in `crates/topo/src/injective.rs`: `tied_read` (the tied
 side's departure), `plane_side` (the plane's own side departure),
-`sign_on`'s `Zero::Corner` sine `n.dot(fxy)`, and `curving`. Filed as
-one class, a liveness question rather than soundness:
-`work/embed/a-linear-separators-rate-or-sine-is-still-read-over-the-box-at-four-sites.md`.
+`sign_on`'s `Zero::Corner` sine `n.dot(fxy)`, and `curving`. They are
+one class, a liveness question rather than soundness, on
+`work/embed/a-presentations-rate-along-a-cell-reads-the-charts-partials-in-world-coordinates-before-the-separators-gradient.md`.
 
 - 2026-12-10 — (lane `embedcone/apex-planes`, PR 8840) **Moved:** a
   linear separator's rate along a chart axis is met with its centred
@@ -500,7 +500,7 @@ axis did not make the pair: the walk stops at its first refusal, which
 on main is the ruling's departure; signed beside the ruling, it walks on
 to this pair. Filed as
 `a-cone-plane-cell-pair-touching-beside-the-apex-is-never-read-as-touching-and-halves-along-the-ruling-to-the-depth-floor`
-(EMBEDWALK's walk ground).
+(closed: fixed).
 
 ## The thousandth sliver now holds (2026-12-10, EMBEDWALK, PR 8769)
 

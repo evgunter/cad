@@ -7,7 +7,7 @@
 //! pockets), R2 generalization (6/8 collinear sites, mixed lanes, the
 //! U-family under all ops), ring-lane role-order robustness (was the
 //! `residual_side_in` probe; issue #93 replaced it with the intrinsic
-//! `ring_run_ccw` winding rule — probes on the other operand's
+//! `ring_run_turn` winding rule — probes on the other operand's
 //! boundary, nested pockets, ring+transversal same face), boundary-on-boundary refusal honesty
 //! (UnpairedLooseEnds {4}/{8} + sharp perturbation boundary + null-edge
 //! dump), THE DIE (21 pips, exact oracle), and the standing sweeps
@@ -777,7 +777,7 @@ fn e_collinear_mixed_with_transversal() {
     // re-homing probe — a verbatim record of the diagnostic as
     // observed, so the name is the one that shipped then; the
     // degeneracy question it names now reports as
-    // `point_in_loop_segment` —
+    // `topo::LoopRead::PolygonSegment` —
     // `point_in_loop`'s boundary pre-pass divided by
     // a ZERO-LENGTH segment length (null scaffolding is legal in
     // mid-join loops), NaN-poisoning the foot distance. Degenerate
@@ -840,7 +840,7 @@ fn e_uslab_all_ops() {
 
 // =====================================================================
 // F. Ring-lane role-order robustness (originally the residual_side_in
-// probe; issue #93 replaced it with the intrinsic ring_run_ccw winding
+// probe; issue #93 replaced it with the intrinsic ring_run_turn winding
 // rule — these remain black-box attacks on the ring lane).
 // =====================================================================
 

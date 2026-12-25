@@ -2,8 +2,9 @@
 id: main-red-three-sweep-slow-rows-no-row-holds-at-de72f1dfce
 kind: issue
 title: Three sweep slow rows are red on main at de72f1dfce with payloads no open row holds
-status: open
+status: closed
 opened: 2026-12-06
+closed: 2026-12-24
 ---
 
 
@@ -40,3 +41,7 @@ the code under them). Run: `cargo nextest run -p sweep -E
 
 The CurveAlike `TiedVertexUnread` pair (the first two) may be one cause;
 not looked into.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+The rim row's refusal is pinned (`work/embedcorner/a-rim-shared-along-an-arc-ties-its-ends-at-higher-order-and-the-union-refuses.md`, closed 2026-12-10), and the torus square was re-stated by PR 9006 (`main-red-a-torus-section-read-square-refuses-on-a-ring-homing-escalation-at-the-default-eps`'s closing). The keel's `CurveAlike` stop is gone: `a_curved_keel_in_the_plane_splits_sound_and_sections_with_no_spur` asks that each split finish on the lips' record, and its sister row says tier 3 hands the pair on.

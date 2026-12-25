@@ -185,8 +185,10 @@ which is a rule of the kernel, held by a test.
   greatest relative width among those the first undecided node reads. If
   it reads none, no split can help, and the leaf refuses naming the
   node.
-- **A sliver is refused, never refined**: an enclosure wholly inside
-  `(ε, Kε)` stays there however small the leaf.
+- **A leaf is refused as a sliver, and not split, only where no smaller
+  leaf could decide its question.** *Not yet* for a margin read over a
+  reach carried at the scalar, or under a bound that can grow on a smaller
+  box (`work/boxfinish/a-leaf-is-refused-as-final-where-a-split-could-decide-it.md`).
 - **A spent budget refuses**, naming the node it stopped on.
 
 **A reader that tries several sufficient readings owns its attempts.**
@@ -221,8 +223,8 @@ asked: is the body's boundary free of self-intersection, and is
 - **`Holds`**: certified over the whole leaf and all pairs of cells.
 - **`Violated`**: at one parameter point and one pair of points, decided
   at `f64`.
-- **`Refused`**: a sliver or a spent budget. `d − c` is a margin like
-  any other.
+- **`Refused`**: a sliver or a spent budget. For a clearance the sliver
+  is on the violating side alone (DESIGN `[verdicts.bound]`).
 
 Leaves are subdivided in parameters, and inside each the faces are
 subdivided in their own domains, candidate pairs coming from interval
@@ -304,8 +306,11 @@ loses exactly its uses. It prunes nothing, and its advisory entries say
 
 An assertion is a requirement recorded in the document, versioned with
 it, as a test suite is. A value and its bound are scalar variables of
-one dimension. **It checks and never places**, so a failing one is a
-report and stops no build.
+one dimension. How a length is held against its bound is DESIGN
+`[verdicts.bound]`. A claim on a volume also states its tolerance, a
+third variable of that dimension (DESIGN `[tolerance.measure]`). **It
+checks and never places**, so a failing one is a report and stops no
+build.
 
 What is derived is cached under the content it was read from: the
 recipe, the box, ε and K.
@@ -444,7 +449,7 @@ as rational functions of `X` and `sqrt(1 + X²)`, which the range of
   parameter (`work/tier/real-margin-dependency-widening.md`);
 - **an identity the algebra does not yet reach**: a form past the term
   budget, or with a coefficient outside the exact ring
-  (`work/tier/symbolic-tier-census.md`).
+  (`work/tier/plate-ceiling-is-now-the-scaffold-pushforward.md`).
 
 ## Open
 

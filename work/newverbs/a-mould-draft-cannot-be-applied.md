@@ -2,10 +2,11 @@
 id: a-mould-draft-cannot-be-applied
 kind: issue
 title: no draft: a part's walls cannot be tilted for a mould
-status: open
+status: parked
 opened: 2026-12-23
 priority: P0
 cost: H
+blocked_on: [the-viewer-has-a-draft-tool]
 ---
 
 Draft tilts selected walls a small angle away from a pull direction, so a

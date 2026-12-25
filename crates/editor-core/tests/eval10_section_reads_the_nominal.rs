@@ -239,7 +239,7 @@ fn a_seed_on_a_section_radius_moves_the_lofted_wall() {
 /// ends would fall outside it.
 #[test]
 fn a_box_over_a_section_width_lofts_the_family_it_spans() {
-    use geom_core::Bounds;
+    use geom_core::test_support::RawEnds as _;
     let (doc, loft) = square_loft_doc(0.5);
     let w = 0.01;
     let mut axes = BTreeMap::new();
@@ -261,7 +261,7 @@ fn a_box_over_a_section_width_lofts_the_family_it_spans() {
         .map(|(_, p)| [p.x, p.y, p.z].map(|c| (c.lo(), c.hi())))
         .collect();
     for offset in [-w, 0.0, w] {
-        let member = editor_core::evaluate::<f64>(
+        let member = editor_core::test_support::evaluate::<f64>(
             &doc,
             None,
             &editor_core::CancelToken::new(),

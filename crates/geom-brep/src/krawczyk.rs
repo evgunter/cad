@@ -13,7 +13,7 @@
 //! matrix in `J(X)` is invertible.
 
 use geom_core::interval::certification::Certification;
-use geom_core::{Bounds, Interval};
+use geom_core::{Bounds, Ends, Interval};
 
 /// The determinant of a 3×3 interval matrix.
 pub(crate) fn det3(m: [[Interval; 3]; 3]) -> Interval {
@@ -46,9 +46,9 @@ pub(crate) fn mag(v: Interval) -> f64 {
     Certification::mag(v)
 }
 
-/// The midpoint of each enclosure of `v`.
+/// The midpoint of each enclosure of `v`, NaN where it has none.
 pub(crate) fn midpoint<const N: usize>(v: &[Interval; N]) -> [f64; N] {
-    v.map(|c| geom::bracket_mid((c.lo(), c.hi())))
+    v.map(geom_core::interval::middle_of)
 }
 
 /// The midpoint of each enclosure of `m`.
@@ -115,10 +115,7 @@ pub(crate) fn image(
             }
             v = v + yj * d[c];
         }
-        if !v.is_certified() {
-            return None;
-        }
-        out[r] = (v.lo(), v.hi());
+        out[r] = v.ends()?.pair();
     }
     Some(out)
 }
@@ -180,17 +177,17 @@ pub(crate) fn solution_reach(
             row = row + Interval::point(mag(v));
         }
         let syf = (0..3).fold(Interval::point(0.0), |acc, k| acc + syr[k] * f[k]);
-        if !(row.is_certified() && syf.is_certified()) {
+        if !syf.is_certified() {
             return None;
         }
-        q = q.max(row.hi());
+        q = q.max(row.ends()?.hi());
         reach = reach.max(mag(syf));
     }
     if q >= 1.0 {
         return None;
     }
     let bound = Interval::point(reach) / (Interval::point(1.0) - Interval::point(q));
-    bound.is_certified().then(|| bound.hi())
+    bound.ends().map(Ends::hi)
 }
 
 #[cfg(test)]

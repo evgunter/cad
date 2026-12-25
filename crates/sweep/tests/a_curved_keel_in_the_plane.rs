@@ -80,12 +80,8 @@ fn a_curved_keel_in_the_plane_splits_sound_and_sections_with_no_spur() {
                     tol(),
                 );
                 lips_recorded(&what, &body, &plane);
-                let cut = plane_section(
-                    &finished("the body", topo::Body::clone(&body.clone()), tol()),
-                    &plane,
-                    tol(),
-                )
-                .unwrap_or_else(|e| panic!("{what}: the section refused: {e:?}"));
+                let cut = plane_section(&body.clone(), &plane, tol())
+                    .unwrap_or_else(|e| panic!("{what}: the section refused: {e:?}"));
                 let [region] = cut.regions.as_slice() else {
                     panic!("{what}: {} regions, not one", cut.regions.len());
                 };

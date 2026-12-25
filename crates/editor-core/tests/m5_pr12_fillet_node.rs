@@ -23,7 +23,8 @@ use crate::corpus;
 use crate::fixture;
 
 use corpus::{body_of, cone, die_fillet, eval, failures};
-use editor_core::{CancelToken, EvalOptions, EvalOutcome, evaluate};
+use editor_core::test_support::evaluate;
+use editor_core::{CancelToken, EvalOptions};
 use geom_core::Tol;
 
 /// A rounded box of side `L` at radius `r`: core + 6 slabs + 12
@@ -50,7 +51,6 @@ fn die_fillet_evaluates_green_and_meters_the_closed_form() {
     let ev = eval::<f64>(&d.doc);
     let bad = failures(&ev);
     assert!(bad.is_empty(), "die_fillet:\n{}", bad.join("\n"));
-    assert_eq!(ev.outcome, EvalOutcome::Completed);
     assert_eq!(ev.order.len(), d.len());
 
     let body = topo::test_support::finished(
@@ -249,11 +249,11 @@ fn an_inadmissible_radius_fails_the_node_typed() {
 /// HISTORY: the battery's clearance screen seeded its gap with
 /// `T::from_f64(f64::INFINITY)`. That is NaI at the certified interval
 /// scalar, NaI absorbs through `min`, and the margin reaching `decide`
-/// was NaN — so `fillet3_face_clearance` escalated `Invalid` for every
+/// was NaN — so `sweep::blend::BlendDecision::FaceClearance` escalated `Invalid` for every
 /// prism, the whole fillet op was outside the Interval lane, and
 /// `die_fillet` had to sit BESIDE the corpus registry rather than in
 /// it. The consequence the CI gate surfaced is the one that matters:
-/// a `fillet3_*` family that records ZERO samples in the K corpus,
+/// a `BlendDecision` family that records ZERO samples in the K corpus,
 /// which is a new predicate family with no telemetry at all.
 ///
 /// The fix is to seed the gap from the first sampled pair instead of

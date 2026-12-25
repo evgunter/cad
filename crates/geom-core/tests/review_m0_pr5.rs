@@ -466,7 +466,7 @@ fn f64_powi2_is_bit_identical_to_multiplication() {
 // ---------------------------------------------------------------------
 
 mod dual_interval {
-    use geom_core::real::Bounds;
+    use geom_core::test_support::RawEnds as _;
     use geom_core::{Interval, MarginDiag};
 
     use super::*;

@@ -2,8 +2,9 @@
 id: circle-root-walks-decide-sides-on-the-bare-residual
 kind: issue
 title: The circle-root subdivision doors decide a piece's side, the ON test and the bisection on the residual's bare value, with no rounding bound
-status: open
+status: closed
 opened: 2026-10-10
+closed: 2026-12-24
 priority: P3
 cost: E
 refs: [degree-2-subdivision-doors-carry-no-root-slack-meter, 4522]
@@ -46,3 +47,7 @@ meters already refuse most such poses.
 Moved from HONEROOT to GERM on 2026-11-20, by `git mv`, when HONEROOT merged into GERM: HONEROOT held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one GERM carries.
 
 - 2026-11-24 (sectcone, PR 7637): the ruling charts named under "The shape of a fix" (`section_cert/ruling.rs`, `shrunk`) are retired; the cone pairs are the section value's sweep (`geom_brep::pair_section::ruling`), which decides its signs at the band through `k_stats`. The precedent the fix cites is gone; the walk's own question stands.
+
+## Closed (2026-12-24, tracker clean-up): not wanted
+
+The fix asked for shrinks the residual by its running rounding bound. DESIGN `[simple.conditioned]` (Ev's rule on PR 8299) has nothing at `f64` charge its rounding: an ill-conditioned formula is re-posed instead. The walks against a torus, a sphere and a wall now step a distance (`conic_distance::walk`, PR 9591). The cone's half-angle ladder is left, whose re-posing is held by `work/oneround/site-rounding-charges-owed-a-re-posing.md`.

@@ -4,6 +4,9 @@ kind: issue
 title: work.py lint cannot see a row whose status is review while its pr has merged
 status: open
 opened: 2026-09-21
+priority: P4
+design: true
+cost: E
 ---
 
 
@@ -60,3 +63,5 @@ from memory. This row is the mechanical half only.
 
 **Where**: `scripts/work.py`'s `lint`, and the `status`/`pr`/`branch`
 frontmatter keys `work/README.md` defines.
+
+- 2026-12-24 (tracker clean-up): banded P4 and priced E, having had neither. It is tracker hygiene, and no kernel answer rests on it. The open choice is the forge or the local branch proxy.

@@ -83,7 +83,7 @@ use geom_brep::EdgeCurveSpec;
 
 /// **A ruled link whose two ends are plane caps**, read off the
 /// source body before any mutation. The battery classified each end
-/// (`fillet3_cap_transverse`); this token reads the structure that
+/// (`BlendDecision::CapTransverse`); this token reads the structure that
 /// classification rests on and refuses where the body disagrees with
 /// the verdict.
 pub(in crate::blend) struct RuledPlan<'a, T: Real> {

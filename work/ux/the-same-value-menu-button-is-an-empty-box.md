@@ -2,11 +2,13 @@
 id: the-same-value-menu-button-is-an-empty-box
 kind: issue
 title: the button beside "same value as" is drawn as an empty box, because the app's fonts hold no ▾
-status: dispatched
+status: closed
 opened: 2026-12-23
 priority: P3
 cost: E
 branch: ux/variable-offer
+closed: 2026-12-23
+pr: 10092
 ---
 
 
@@ -26,3 +28,7 @@ checked on a desktop window.
 ## What would close it
 
 The arrow drawn as the other menus draw theirs.
+
+## Closed (2026-12-23)
+
+PR 10092. The arrow is drawn as the pickers draw theirs. A test asks the fonts for every character that the viewer writes.

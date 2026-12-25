@@ -16,11 +16,11 @@ Found reviewing PR 5545 (`cleave/fate-cut-ends-at-a-slit-tip`).
 `BooleanError::SlitFaceGlued` (`crates/topo/src/boolean/mod.rs`) is
 raised on three paths, its `gap` (`SlitFaceGap`) naming which:
 
-- `RingRun`: `join.rs` `pinch_ray_refusal`, where `choose_roles` refuses a ring
-  run that encloses no area through a slit's tip (the calls in the
-  section loop, `join.rs` ~1420), on a lane `glued_slit_roles` does not
-  take (a curved face's ring lane);
-- `ArcsSeparate`: `join.rs` `glued_slit_roles`, where `best_arc` finds both arcs
+- `RingRun`: `join.rs` `choose_roles`, on a ring run of a cylinder's wall
+  that folds back through a slit's tip (`folds_back`), closed along a
+  section plane;
+- `ArcsSeparate`: `join.rs` `RoleLane::resolve`, on such a run of any other
+  face's ring, where `best_arc` finds both arcs
   separating a pending pair (`Capture::Separates`);
 - `TipUnread`: `fate.rs` `tip_wraps`, where a fate cut ends at a corner whose two
   straight bounds leave along one ray and the loop's turns are not read:
@@ -55,3 +55,10 @@ and `tip_wraps` on a curved face); a slit in a planar face whose
 outline carries an arc, flush with a face that the op drops.
 
 - 2026-11-03 — moved from CLEAVE to CLEAVETAIL by `git mv` when CLEAVE closed, id and body unchanged (CLEAVE had no dispatchable row above P2 left, and CLEAVETAIL is its own tail on the same ground; Ev, in chat).
+- 2026-12-23 — the two sites above are named as they stand after SCALAR's
+  `a-run-that-folds-back-is-known-by-its-zero-area-and-an-errors-text`.
+  Unit rows of `join.rs` reach both on hand-made rings
+  (`folded_run_rows::a_run_that_folds_back_takes_the_records_order`,
+  `ArcsSeparate`;
+  `folded_run_rows::a_walls_run_along_a_ruling_and_back_takes_the_ties_order`,
+  `RingRun`). No scene through the public doors reaches either.

@@ -117,8 +117,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::layout::{SavedFrame, SavedKey};
+use crate::spaces::Stands;
 use pncad::document::{
-    Doc, Evaluation, Frame, OperandSlot, ProfileProgram, RecipeNodeId, SpokenSpace, VarId, VarKind,
+    Doc, Evaluation, Frame, OperandSlot, ProfileProgram, RecipeNodeId, VarId, VarKind,
 };
 use pncad::geom_core::{Affine3, Tol};
 
@@ -135,7 +136,7 @@ use crate::world::{Drawn, RunStanding, Shown};
 /// it has a label, its kind as the document holds it and tag when it has
 /// none (`"shelf" (N)`, `InstantiatePart N`) — and never writes the
 /// subject's kind in its own words. A frame's withdrawal names the
-/// node whose probe moved it and its space, said as [`SpokenSpace`]
+/// node whose probe moved it and its space, said as [`Stands`]
 /// says it ([`AdmissionFault::NoSuchSpace`], [`AdmissionFault::NotShown`]),
 /// and a space is said through the node minting it.
 /// An id the document does not hold has no kind and reads **"node N"**
@@ -222,7 +223,7 @@ pub enum AdmissionFault {
     /// of it to hide.
     NotASpace {
         /// The variable, as the document said it.
-        space: Box<SpokenSpace>,
+        space: Box<Stands>,
     },
     /// The node builds a body the picture does not draw: an operation
     /// reads it as a body, and draws it there. A free-move is opened on
@@ -277,7 +278,7 @@ pub enum AdmissionFault {
         node: crate::nodes::Named,
         /// The space it is drawn in now, as the document held it;
         /// `None` where its frame reaches no space.
-        into: Option<Box<SpokenSpace>>,
+        into: Option<Box<Stands>>,
     },
     /// The body a gesture was opened on is now in another space than the
     /// one the gesture moves: an edit re-targeted it. The gesture goes
@@ -287,7 +288,7 @@ pub enum AdmissionFault {
         /// The node the gesture was opened on, as the document held it.
         node: crate::nodes::Named,
         /// The space its body is in now, as the document held it.
-        into: Box<SpokenSpace>,
+        into: Box<Stands>,
     },
     /// The space a frame was drawn for is gone from the document — the
     /// `new_space()` or the construction minting it was deleted, or an
@@ -299,7 +300,7 @@ pub enum AdmissionFault {
         /// it.
         node: crate::nodes::Named,
         /// The space, as the document that last held it said it.
-        space: Box<SpokenSpace>,
+        space: Box<Stands>,
     },
     /// The space a frame was drawn for, or a probe is asked of, is not
     /// shown ([`crate::world::shown_spaces`]): it holds no body the
@@ -310,7 +311,7 @@ pub enum AdmissionFault {
         /// document held it.
         node: crate::nodes::Named,
         /// The space, as the document held it.
-        space: Box<SpokenSpace>,
+        space: Box<Stands>,
     },
 }
 
@@ -328,17 +329,7 @@ impl core::fmt::Display for AdmissionFault {
                 )
             }
             Self::NotASpace { space } => {
-                write!(
-                    f,
-                    "{space} is not a space of the document",
-                    space = crate::nodes::said(
-                        // docless-speaker: admitted — a display fault's `Display` saying the spaces
-                        // it carries, each already spoken by the document that raised it
-                        // (`Doc::spoken_space`): the speaker adds no words to a spoken space, only
-                        // the document its mentions link in
-                        &pncad::document::Said(&space, pncad::document::Speaker::TAG).sentence()
-                    )
-                )
+                write!(f, "{space} is not a space of the document")
             }
             Self::NotDrawn { node } => write!(
                 f,
@@ -373,14 +364,7 @@ impl core::fmt::Display for AdmissionFault {
             } => write!(
                 f,
                 "{node} is now drawn on a frame in {into}, so its own free-move is gone. It \
-                 moves with {into} now",
-                into = crate::nodes::said(
-                    // docless-speaker: admitted — a display fault's `Display` saying the spaces it
-                    // carries, each already spoken by the document that raised it
-                    // (`Doc::spoken_space`): the speaker adds no words to a spoken space, only the
-                    // document its mentions link in
-                    &pncad::document::Said(&into, pncad::document::Speaker::TAG).sentence()
-                )
+                 moves with {into} now"
             ),
             Self::DrawnOnAFrame { node, into: None } => write!(
                 f,
@@ -389,38 +373,17 @@ impl core::fmt::Display for AdmissionFault {
             Self::MovedSpace { node, into } => write!(
                 f,
                 "{node} is now in {into}, not the space the free-move was drawn for, so \
-                 that free-move is gone. A free-move of {node} moves the space it is in now",
-                into = crate::nodes::said(
-                    // docless-speaker: admitted — a display fault's `Display` saying the spaces it
-                    // carries, each already spoken by the document that raised it
-                    // (`Doc::spoken_space`): the speaker adds no words to a spoken space, only the
-                    // document its mentions link in
-                    &pncad::document::Said(&into, pncad::document::Speaker::TAG).sentence()
-                )
+                 that free-move is gone. A free-move of {node} moves the space it is in now"
             ),
             Self::NoSuchSpace { node, space } => write!(
                 f,
                 "{node} was free-moved in {space}, which is not in the document, so that \
-                 free-move is gone",
-                space = crate::nodes::said(
-                    // docless-speaker: admitted — a display fault's `Display` saying the spaces it
-                    // carries, each already spoken by the document that raised it
-                    // (`Doc::spoken_space`): the speaker adds no words to a spoken space, only the
-                    // document its mentions link in
-                    &pncad::document::Said(&space, pncad::document::Speaker::TAG).sentence()
-                )
+                 free-move is gone"
             ),
             Self::NotShown { node, space } => write!(
                 f,
                 "{node}'s free-move moves {space}, which is not shown — every body in it is \
-                 read by an operation and drawn there — so there is no picture of it to move",
-                space = crate::nodes::said(
-                    // docless-speaker: admitted — a display fault's `Display` saying the spaces it
-                    // carries, each already spoken by the document that raised it
-                    // (`Doc::spoken_space`): the speaker adds no words to a spoken space, only the
-                    // document its mentions link in
-                    &pncad::document::Said(&space, pncad::document::Speaker::TAG).sentence()
-                )
+                 read by an operation and drawn there — so there is no picture of it to move"
             ),
         }
     }
@@ -449,11 +412,11 @@ impl AdmissionFault {
             Self::Stranded { node } => Self::Stranded { node: again(node) },
             Self::DrawnOnAFrame { node, into } => Self::DrawnOnAFrame {
                 node: again(node),
-                into: into.map(|into| Box::new(doc.spoken_space(into.id()))),
+                into: into.map(|into| Box::new(Stands::at(doc, into.id()))),
             },
             Self::MovedSpace { node, into } => Self::MovedSpace {
                 node: again(node),
-                into: Box::new(doc.spoken_space(into.id())),
+                into: Box::new(Stands::at(doc, into.id())),
             },
             // The space is said as the document that last held it said
             // it.
@@ -463,7 +426,7 @@ impl AdmissionFault {
             },
             Self::NotShown { node, space } => Self::NotShown {
                 node: again(node),
-                space: Box::new(doc.spoken_space(space.id())),
+                space: Box::new(Stands::at(doc, space.id())),
             },
         }
     }
@@ -576,8 +539,14 @@ pub enum DisplayFault {
     WrongFreeMove,
 }
 
-impl core::fmt::Display for DisplayFault {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+impl DisplayFault {
+    /// The fault's words, a finding's ending read at `at`
+    /// ([`pncad::topo::NotFinished`] reads its own at rest).
+    fn write(
+        &self,
+        f: &mut core::fmt::Formatter<'_>,
+        at: Option<pncad::geom_brep::recourse::ReadAt>,
+    ) -> core::fmt::Result {
         match self {
             Self::Admission(fault) => write!(f, "{fault}"),
             Self::NonRigidFrame { determinant } => write!(
@@ -588,11 +557,13 @@ impl core::fmt::Display for DisplayFault {
             Self::PastSessionBox { findings } => write!(
                 f,
                 "the session box refuses the free-move, since nothing is moved outside it: \
-                 {findings}"
+                 {}",
+                pncad::geom_brep::recourse::read_at(findings, at)
             ),
             Self::UnmovablePicture { findings } => write!(
                 f,
-                "the free-move cannot be asked where it would draw the picture: {findings}"
+                "the free-move cannot be asked where it would draw the picture: {}",
+                pncad::geom_brep::recourse::read_at(findings, at)
             ),
             Self::NonFinitePlacement => write!(
                 f,
@@ -610,6 +581,8 @@ impl core::fmt::Display for DisplayFault {
         }
     }
 }
+
+pncad::geom_brep::ended_by_write!(DisplayFault);
 
 impl core::error::Error for DisplayFault {}
 
@@ -654,7 +627,7 @@ pub fn space_hide_check(doc: &Doc<ProfileProgram>, space: VarId) -> Result<(), A
     match doc.var(space).map(pncad::document::Var::kind) {
         Some(VarKind::Space) => Ok(()),
         _ => Err(AdmissionFault::NotASpace {
-            space: Box::new(doc.spoken_space(space)),
+            space: Box::new(Stands::at(doc, space)),
         }),
     }
 }
@@ -875,11 +848,11 @@ fn held_check(
         match (unstanding, key) {
             (Unstanding::Gone, FrameKey::Space(space)) => AdmissionFault::NoSuchSpace {
                 node,
-                space: Box::new(doc.spoken_space(space)),
+                space: Box::new(Stands::at(doc, space)),
             },
             (Unstanding::NotShown, FrameKey::Space(space)) => AdmissionFault::NotShown {
                 node,
-                space: Box::new(doc.spoken_space(space)),
+                space: Box::new(Stands::at(doc, space)),
             },
             // A profile's frame is held on the profile itself.
             (Unstanding::Gone | Unstanding::NotShown, FrameKey::Profile(profile)) => {
@@ -889,7 +862,7 @@ fn held_check(
             }
             (Unstanding::Framed(into), _) => AdmissionFault::DrawnOnAFrame {
                 node,
-                into: into.map(|into| Box::new(doc.spoken_space(into))),
+                into: into.map(|into| Box::new(Stands::at(doc, into))),
             },
         }
     })
@@ -960,7 +933,7 @@ impl Unheld {
             Unstanding::Gone => Self::Gone,
             Unstanding::NotShown => Self::NotShown,
             Unstanding::Framed(into) => Self::Framed {
-                into: into.map(|into| crate::spaces::Stands::at(doc, into).name()),
+                into: into.map(|into| Stands::at(doc, into).name()),
             },
         }
     }
@@ -1048,7 +1021,7 @@ fn gesture_check(
         Ok(found) if found == key => Ok(()),
         Ok(FrameKey::Space(found)) => Err(AdmissionFault::MovedSpace {
             node: crate::nodes::Named::of(doc, node),
-            into: Box::new(doc.spoken_space(found)),
+            into: Box::new(Stands::at(doc, found)),
         }),
         // Whether a profile is free is fixed at its insert (its
         // `ProfileProgram::on`, which no edit writes), so only a
@@ -1057,7 +1030,7 @@ fn gesture_check(
         Ok(FrameKey::Profile(_)) => Ok(()),
         Err(Unplaced::World) => Err(AdmissionFault::MovedSpace {
             node: crate::nodes::Named::of(doc, node),
-            into: Box::new(doc.spoken_space(VarId::WORLD)),
+            into: Box::new(Stands::at(doc, VarId::WORLD)),
         }),
         Err(Unplaced::Copies(in_spaces)) => Err(AdmissionFault::DrawnInSpaces(in_spaces)),
         Err(Unplaced::Refused) if answers == Answers::Structural => Ok(()),
@@ -1282,13 +1255,16 @@ fn outline_reach_points(
 ) -> Result<Vec<pncad::geom_core::Point3<f64>>, BoxRefusal> {
     use crate::sketch::OutlineDrawing;
     use pncad::geom_core::{Point3, Vec3};
-    let arcs: Vec<pncad::geom_core::Arc2<f64>> = match &drawing.kind {
+    // Each arc's circle, or a circle that holds it: its centre and radius.
+    let circles: Vec<(pncad::geom_core::Point2<f64>, f64)> = match &drawing.kind {
         // A datum's square is sized on screen, not in the document
         // ([`crate::sketch::ShownDatum`]): only its origin is a place.
         OutlineDrawing::Datum => {
             return Ok(vec![map.transform_point(drawing.plane.frame().origin())]);
         }
-        OutlineDrawing::StandIn(mark) => mark.arcs.clone(),
+        OutlineDrawing::StandIn(mark) | OutlineDrawing::Unfinished(mark) => (mark.arcs.iter())
+            .map(|curve| (curve.centre(), curve.reach()))
+            .collect(),
         OutlineDrawing::Profile => {
             let Some(pncad::document::ValuePayload::Profile(profile)) =
                 eval.value(drawing.node).map(|value| &value.payload)
@@ -1298,14 +1274,17 @@ fn outline_reach_points(
             (profile.validated.loops().iter())
                 .flat_map(|lp| lp.segments())
                 .filter_map(|segment| match segment.kind {
-                    pncad::profile::SegmentKind::Arc { arc, .. } => Some(arc),
+                    pncad::profile::SegmentKind::Arc { arc, .. } => Some((arc.centre, arc.radius)),
+                    pncad::profile::SegmentKind::Ellipse { ellipse, .. } => {
+                        Some((ellipse.centre, ellipse.semi_max()))
+                    }
                     pncad::profile::SegmentKind::Line { .. } => None,
                 })
                 .collect()
         }
     };
     let lit = match &drawing.kind {
-        OutlineDrawing::StandIn(mark) => mark.points().collect(),
+        OutlineDrawing::StandIn(mark) | OutlineDrawing::Unfinished(mark) => mark.points().collect(),
         OutlineDrawing::Profile | OutlineDrawing::Datum => Vec::new(),
     };
     let mut points: Vec<Point3<f64>> = (drawing.loops.iter())
@@ -1317,13 +1296,9 @@ fn outline_reach_points(
         .map(|p| map.transform_point(p))
         .collect();
     let plane = drawing.plane.frame();
-    for arc in arcs {
-        let centre = map.transform_point(plane.transform_point(Point3::new(
-            arc.centre.x,
-            arc.centre.y,
-            0.0,
-        )));
-        let r = arc.radius;
+    for (centre, r) in circles {
+        let centre =
+            map.transform_point(plane.transform_point(Point3::new(centre.x, centre.y, 0.0)));
         for axis in [
             Vec3::new(r, 0.0, 0.0),
             Vec3::new(0.0, r, 0.0),
@@ -1425,6 +1400,17 @@ pub struct DisplayView {
     /// on screen is then drawn at a stated size in metres
     /// ([`crate::sketch::DATUM_HALF_UNSEEN`]).
     pub screen: Option<crate::screen::View>,
+}
+
+/// The part of a [`DisplayView`] that bodies are drawn by
+/// ([`DisplayView::of_bodies`]), its fields as they are there.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BodiesView {
+    moved: BTreeMap<FrameKey, Frame>,
+    moved_nodes: BTreeMap<RecipeNodeId, Frame>,
+    hidden_drawn: Vec<crate::world::Drawn>,
+    shown_drawn: Vec<crate::world::Drawn>,
+    previewed_placement: Option<PreviewedPlacement>,
 }
 
 /// **The copies drawn where the placement editor's draft stands them**,
@@ -1610,6 +1596,19 @@ impl DisplayView {
             frame.map(Frame::affine),
             previewed.map(PreviewedCopy::carry),
         )
+    }
+
+    /// **What of the view says where a body is drawn, and whether it is**:
+    /// what a mark measured off drawn bodies stands for
+    /// ([`DisplayView::display_map`], [`DisplayView::hides`]).
+    pub fn of_bodies(&self) -> BodiesView {
+        BodiesView {
+            moved: self.moved.clone(),
+            moved_nodes: self.moved_nodes.clone(),
+            hidden_drawn: self.hidden_drawn.clone(),
+            shown_drawn: self.shown_drawn.clone(),
+            previewed_placement: self.previewed_placement.clone(),
+        }
     }
 
     /// Whether the picture drops body `body` of `node`: a hidden
@@ -1869,12 +1868,24 @@ struct Probe {
     node: RecipeNodeId,
 }
 
-/// **A committed free-move frame**, and the node whose gesture
-/// committed it, which a withdrawal names.
+/// **A committed free-move frame**, the node whose gesture committed it,
+/// which a withdrawal names, and who wrote it.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Moved {
     frame: Frame,
     node: RecipeNodeId,
+    by: MovedBy,
+}
+
+/// **Who wrote a display frame.** One that goes is news where a person's
+/// work goes with it, and nothing where an insert set the part down clear
+/// of the rest and nobody has moved it since.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MovedBy {
+    /// An "Add part…" gesture.
+    Insert,
+    /// A person's free-move.
+    Person,
 }
 
 /// **The one home** for hide and free-move state (the seam-friction
@@ -2128,8 +2139,14 @@ impl DisplayState {
     /// (IDENTITY DI5), written by the session where its gesture's
     /// history step puts it ([`crate::session::DocSession`]).
     pub(crate) fn place_space(&mut self, space: VarId, node: RecipeNodeId, frame: Frame) {
-        self.moves
-            .insert(FrameKey::Space(space), Moved { frame, node });
+        self.moves.insert(
+            FrameKey::Space(space),
+            Moved {
+                frame,
+                node,
+                by: MovedBy::Insert,
+            },
+        );
         self.revision += 1;
     }
 
@@ -2177,7 +2194,7 @@ impl DisplayState {
                             .filter(|node| drawn.contains(node) && stands(node))
                             .or_else(|| drawn.iter().copied().find(stands))
                             .unwrap_or(held.node);
-                        let said = crate::spaces::Stands::at(doc, space).name();
+                        let said = Stands::at(doc, space).name();
                         let witness_said = crate::nodes::name_of(doc, witness);
                         (
                             SavedKey::Space {
@@ -2196,13 +2213,15 @@ impl DisplayState {
                     key,
                     frame: held.frame,
                     said,
+                    by: held.by,
                 }
             })
             .collect()
     }
 
     /// **Restore the frames a layout saved** over the document just
-    /// opened, and answer the ones it cannot hold, each with why.
+    /// opened, and answer the ones it cannot hold, each with why: one a
+    /// person moved, since an insert's own is no work ([`MovedBy`]).
     ///
     /// A frame belongs to its picture while its key still names one —
     /// the one rule every held frame is asked by ([`frame_standing`];
@@ -2261,10 +2280,12 @@ impl DisplayState {
                         Moved {
                             frame: saved.frame,
                             node,
+                            by: saved.by,
                         },
                     );
                     self.revision += 1;
                 }
+                Err(_) if saved.by == MovedBy::Insert => {}
                 Err(why) => dropped.push(Unrestored {
                     key,
                     said: saved.said.clone(),
@@ -2467,6 +2488,7 @@ impl DisplayState {
                     Moved {
                         frame,
                         node: probed.node,
+                        by: MovedBy::Person,
                     },
                 );
             }
@@ -2506,7 +2528,9 @@ impl DisplayState {
     /// a value gesture's scratch prunes through
     /// [`DisplayState::prune_structural`] instead.
     ///
-    /// **Returns the [`PruneReport`]** — every withdrawn display fact,
+    /// **Returns the [`PruneReport`]** — every withdrawn display fact
+    /// that a person set (a frame an insert wrote is dropped unsaid,
+    /// [`MovedBy`]),
     /// each carrying the fault that withdrew it, so a caller reports
     /// what happened and why rather than inferring either. The faults
     /// come from the same predicates that decide: the decision and its
@@ -2558,17 +2582,25 @@ impl DisplayState {
     ) -> PruneReport {
         let shown = crate::world::shown_spaces(doc, standing);
         let mut superseded = Vec::new();
+        let stood = self.moves.len();
         self.moves
             .retain(|&key, held| match held_check(doc, &shown, key, held.node) {
                 Ok(()) => true,
                 Err(cause) => {
-                    superseded.push(Withdrawn {
-                        held: Held::Node(held.node),
-                        cause,
-                    });
+                    if held.by == MovedBy::Person {
+                        superseded.push(Withdrawn {
+                            held: Held::Node(held.node),
+                            cause,
+                        });
+                    }
                     false
                 }
             });
+        // A frame an insert wrote goes with nothing said, and the picture
+        // is drawn again without it.
+        if self.moves.len() != stood {
+            self.revision += 1;
+        }
         let dropped_toggle = |on: bool| {
             self.toggled
                 .iter()

@@ -4,6 +4,8 @@ kind: issue
 title: A decision taken in debug builds only writes a Sym session's receipt that a release build lacks (six sites, site_rows' kept-image assertion among them)
 status: open
 opened: 2026-11-22
+cost: M
+priority: P3
 ---
 
 
@@ -73,3 +75,7 @@ only the tier's walks does not show it. And a site of the shape of 2 and
 `debug_assert!` conditions spells: it is found only by reading each
 `cfg!(debug_assertions)` early return and `#[cfg(debug_assertions)]`
 statement, as above, and a new one is found by nothing.
+
+## Clean-up (2026-12-24)
+
+Banded P3, tooling that prevents silent bugs: a debug build's receipt differs from a release build's, and no answer does. Priced M.

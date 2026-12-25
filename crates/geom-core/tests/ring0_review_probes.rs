@@ -23,9 +23,9 @@ test_utils::gated_to![
     "interval-transcendentals/src/",
 ];
 
-use geom_core::Bounds;
 use geom_core::Interval;
 use geom_core::interval::certification::Certification;
+use geom_core::test_support::RawEnds as _;
 use interval_transcendentals::{DInterval, Decoration};
 
 const INF: f64 = f64::INFINITY;

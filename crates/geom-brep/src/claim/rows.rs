@@ -13,6 +13,20 @@ use test_utils::fuzz;
 
 use super::*;
 
+geom_core::decisions! {
+    /// What the rows ask the claims' doors under.
+    pub enum RowsRead {
+        /// The far end of an every-point range.
+        Far,
+        /// Its floor.
+        Floor,
+        /// A known point's reading.
+        Some,
+        /// Every point on one side.
+        Side,
+    }
+}
+
 fn band() -> Band {
     Band::linear(Tol::witness()).unwrap()
 }
@@ -23,7 +37,7 @@ fn all(
     against: &Surface<f64>,
     band: Band,
 ) -> Result<All<f64>, AllRefused> {
-    all_points_as(reach, against, ["claim_rows_far", "claim_rows_floor"], band)
+    all_points_as(reach, against, [RowsRead::Far, RowsRead::Floor], band)
 }
 
 /// The Some door, decided as the rows' own name.
@@ -33,7 +47,7 @@ fn some(
     against: &Surface<f64>,
     band: Band,
 ) -> Result<SomeNonzero<f64>, SomeRefused> {
-    some_point_as(reach, point, against, "claim_rows_some", band)
+    some_point_as(reach, point, against, RowsRead::Some, band)
 }
 
 fn p(x: f64, y: f64, z: f64) -> Point3<f64> {
@@ -116,7 +130,7 @@ fn polygon(vs: &[Point3<f64>]) -> Arc<Reach<f64>> {
 fn a_face_is_on_a_side_or_zero_where_its_cover_is() {
     let band = band();
     let on = |reach: &Arc<Reach<f64>>, against: &Surface<f64>, side| {
-        all_points_on_side_as(reach, against, side, "claim_rows_side", band)
+        all_points_on_side_as(reach, against, side, RowsRead::Side, band)
     };
     let (below, above) = (NonzeroSign::Negative, NonzeroSign::Positive);
     for k in [0.0, 0.5, 5.0, 50.0, 1e6] {
@@ -980,7 +994,7 @@ fn the_doors_at_the_interval_scalar() {
     let got = all_points_as(
         &part(q(0.0, 0.0, 1.0), 2.0),
         &ground,
-        ["claim_rows_far", "claim_rows_floor"],
+        [RowsRead::Far, RowsRead::Floor],
         band,
     );
     let Ok(All::Nonzero(apart)) = got else {
@@ -1037,13 +1051,7 @@ fn between(
     on: &Surface<f64>,
     against: &Surface<f64>,
 ) -> Result<All<f64>, AllRefused> {
-    all_points_between(
-        reach,
-        on,
-        against,
-        ["claim_rows_far", "claim_rows_floor"],
-        band(),
-    )
+    all_points_between(reach, on, against, [RowsRead::Far, RowsRead::Floor], band())
 }
 
 /// **A strip of the unit cylinder about `z` as its region**: `z` from 0

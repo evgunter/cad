@@ -1,6 +1,6 @@
 //! **Two coplanar ellipses are one curve when they are one locus**, at
 //! any rotation of their frames, and two loci apart by more than the
-//! band are not (the pose's one-curve reading, `curve_pair_pose_one_curve`,
+//! band are not (the pose's one-curve reading, `geom_brep::EdgePairPose::OneCurve`,
 //! on the Procrustes bound `pose::one_curve_gap`).
 //!
 //! A frame turned by `δφ` moves a point of the parametrization by about
@@ -101,7 +101,7 @@ fn assert_two(label: &str, e: &Curve3<f64>, f: &Curve3<f64>, band: Band, definit
         let one_curve_escalated = matches!(
             got,
             Err(PoseRefusal::Closed(MeetFault::Escalated(d)))
-                if d.predicate == Some("curve_pair_pose_one_curve")
+                if d.predicate == Some(geom_brep::EdgePairPose::OneCurve.erased())
         );
         assert!(
             !one && !(definite && one_curve_escalated),

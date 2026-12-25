@@ -27,12 +27,8 @@ const PI: f64 = core::f64::consts::PI;
 /// Volume and surface area of the built body.
 fn props(t: &Revolved<f64>) -> (f64, f64) {
     let tol = Tol::witness();
-    let p = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(&t.body), tol),
-        tol,
-        topo::test_support::pinned_resolution(tol),
-    )
-    .unwrap();
+    let p =
+        topo::mass_properties(&t.body, tol, topo::test_support::pinned_resolution(tol)).unwrap();
     (p.enclosure.volume, p.enclosure.surface_area)
 }
 
@@ -190,7 +186,9 @@ fn the_c_profile_revolves_to_a_column_with_a_cavity() {
         "the pocket is the degenerate no-crossing arm: got {crossing:?}"
     );
     assert!(
-        verdicts.iter().any(|v| v.predicate == "axis_gap"),
+        verdicts
+            .iter()
+            .any(|v| v.predicate == sweep::RevolveRead::AxisGap.erased()),
         "the gap order is decided through the funnel"
     );
     assert_all_tiers(&t.body);
@@ -652,6 +650,13 @@ fn loop_zeros_maps_cover_every_face() {
 /// and the bands keep swept order. (A shorter kink, 15–60ε, refuses
 /// on a single-run outer shell as well: that defect is filed on its own
 /// row, not this one's.)
+///
+/// A kink `s·ε` off a wall of the revolve's profile leans that wall by
+/// about `s·ε` over its 1.2 m, so its cone stores an apex about
+/// `0.6/(s·ε)` m away, far past the rounding reach. The session-box door
+/// does not ask a cone's apex (`geom::cover::stored`), so both kinks
+/// build at the default ε and coarser. At the least ε both stop first at
+/// the filed attachment defect below.
 #[test]
 fn a_kink_in_a_pocket_has_the_outer_loops_reading() {
     let eps = eps();
@@ -680,9 +685,16 @@ fn a_kink_in_a_pocket_has_the_outer_loops_reading() {
             // The kink's collapsed run fails attachment at some ε, on a
             // single-run shell as well:
             // work/lathe/a-near-collinear-kink-on-a-full-revolve-refuses-as-a-kernel-defect.md.
+            // Matched whole enough that the edge door's extent refusal
+            // ("the minted edge's description does not certify: the edge
+            // cannot be read: its carrier stores …") cannot pass as it.
             Err(e)
-                if e.render(geom_brep::recourse::Reading::Build)
-                    .contains("description does not certify") =>
+                if !format!("{e:?}").contains("PastRoundingReach")
+                    && e.render(geom_brep::recourse::Reading::Build).contains(
+                        "description does not certify: the unified conventional residual at sample",
+                    )
+                    && e.render(geom_brep::recourse::Reading::Build)
+                        .contains("definitely exceeds the tolerance band") =>
             {
                 println!(
                     "SKIPPED at ε {eps:e}: {what}: the filed kink attachment defect: {e_at}",

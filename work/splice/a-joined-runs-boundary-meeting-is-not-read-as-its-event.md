@@ -6,7 +6,6 @@ status: open
 opened: 2026-12-21
 priority: P1
 cost: M
-design: true
 ---
 
 
@@ -44,3 +43,7 @@ Whether the boundary meeting between the root and the end can be handed back fro
 
 - 2026-12-23 — P1, from P2: measured poses refuse, and
   `crates/geom-brep/README.md` C5 states the gap beside its rule.
+
+## Ruled (Ev, PR 10433, 2026-12-24: "sounds good!")
+
+Where the span meets a member of the face's boundary on the run between a joined root and its end, apart from the end, it meets that member there and is split there, whichever side of the boundary the root falls on; each piece's end owns what its own run joins. C5's crossing-side clause in `crates/geom-brep/README.md` now says so. The build owns the face reading's joined path (`walk_joined`, `RunRead::toward_end`, `RUN_PAST_THE_BOUNDARY`), reading the boundary pass's meetings with their member and place as `on_the_trim` does for an inside crossing; the designers' notes on the silent siblings (a boundary meeting past the root, away from the end; a root inside a boundary meeting's own window) are in the SPLICE log's 2026-12-24 entry, and the build covers them under the same rule.

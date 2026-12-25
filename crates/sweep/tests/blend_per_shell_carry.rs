@@ -111,10 +111,10 @@ fn validate(what: &str, body: &Body<f64>) {
         .unwrap_or_else(|e| panic!("{what}: tier 3 refuses: {e:?}"));
 }
 
-fn volume(body: &Body<f64>) -> f64 {
+fn volume(body: &(impl topo::test_support::Finishing<Scalar = f64> + Clone)) -> f64 {
     topo::test_support::pinned_volume(
         "the measured body",
-        &topo::test_support::finished("the measured body", topo::Body::clone(body), tol()),
+        &topo::test_support::finished("the measured body", body.clone(), tol()),
         tol(),
     )
     .volume

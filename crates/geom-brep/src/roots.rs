@@ -142,7 +142,7 @@ pub enum Unsettled {
     /// inequality did not read definite.
     Meter {
         /// The check that refused: its predicate row.
-        row: &'static str,
+        row: geom_core::Predicate,
     },
     /// The walk ran past [`geom_core::bisect::PIECE_BUDGET`].
     Exhausted,
@@ -360,12 +360,12 @@ impl From<Indeterminate> for RootRefusal {
 /// # Errors
 ///
 /// The band's escalation when either end lies in its gap.
-pub fn spread_readings<T: Decide>(
-    row: &'static str,
+pub fn spread_readings<N: geom_core::decision::Names, T: Decide>(
+    row: N,
     value: T,
     spread: T,
     band: Band,
-) -> Result<(geom_core::Decided, geom_core::Decided), Indeterminate> {
+) -> Result<(geom_core::Decided, geom_core::Decided), N::Escalation> {
     let below = geom_core::k_stats::decide_reported(row, Margin::of(value - spread), band)?;
     let above = geom_core::k_stats::decide_reported(row, Margin::of(value + spread), band)?;
     Ok((below, above))
@@ -378,11 +378,11 @@ pub fn spread_readings<T: Decide>(
 /// # Errors
 ///
 /// The band's escalation when either end lies in its gap.
-pub fn rounded_readings<T: Decide>(
-    row: &'static str,
+pub fn rounded_readings<N: geom_core::decision::Names, T: Decide>(
+    row: N,
     read: geom_core::Rounded<T>,
     band: Band,
-) -> Result<(geom_core::Decided, geom_core::Decided), Indeterminate> {
+) -> Result<(geom_core::Decided, geom_core::Decided), N::Escalation> {
     let below = geom_core::k_stats::decide_reported(row, Margin::of(read.lower_end()), band)?;
     let above = geom_core::k_stats::decide_reported(row, Margin::of(read.upper_end()), band)?;
     Ok((below, above))

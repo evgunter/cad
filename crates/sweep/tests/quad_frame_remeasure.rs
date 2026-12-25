@@ -13,7 +13,8 @@ use core::f64::consts::PI;
 use crate::common::{arc_section, start_frame};
 use geom_brep::props::quad::{PatchNet, RVec3, mean_boundary_displacement, nurbs_patch_face};
 use geom_core::spline::KnotVector;
-use geom_core::{Band, Bounds, Interval, Point2, Point3, Real, RigidMotion, Tol, UnitVec3};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Band, Interval, Point2, Point3, Real, RigidMotion, Tol, UnitVec3};
 use profile::{ProfileLoop, SketchPlane, circle, circle_split};
 use sweep::{loft_body, sweep_body};
 use topo::{Body, ValidationError};
@@ -166,9 +167,16 @@ fn lofted_loop(
             #[allow(clippy::cast_precision_loss)]
             let s = i as f64 / (stations - 1) as f64;
             let (p, d) = spine.ders1((t1 - t0).mul_add(s, t0));
-            let aim = UnitVec3::new(d, "probe_tangent", band).unwrap();
+            let aim = UnitVec3::new(d, geom_core::test_support::StandIn::Reading, band).unwrap();
             SketchPlane::from_frame(
-                RigidMotion::from_aim_and_reference(p, aim, roll, "probe_roll", band).unwrap(),
+                RigidMotion::from_aim_and_reference(
+                    p,
+                    aim,
+                    roll,
+                    geom_core::test_support::StandIn::Reading,
+                    band,
+                )
+                .unwrap(),
             )
         })
         .collect();

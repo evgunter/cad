@@ -4,6 +4,8 @@ kind: issue
 title: A ruling read in band now images projected, and three consumers downstream refuse it (the run walk, the planar trim inventory, props' cylinder inventory)
 status: open
 opened: 2026-11-03
+priority: P2
+cost: H
 ---
 
 

@@ -25,7 +25,7 @@
 //!   sphere in a circle, always). What still stands between the lune
 //!   and `shell` is the PROPS inventory — the CAVITY's lens face,
 //!   bounded by the moved caps' off-centre sections, has no closed
-//!   form (`props_meridian_great`) — and that wall is pinned with its
+//!   form (`geom_brep::MeridianRead::Great`) — and that wall is pinned with its
 //!   payload below;
 //! - the KLEIN ELBOW (torus wall) mints its rims as well: its corners
 //!   through the carried-datum arm, and its rim EDGES through the
@@ -125,14 +125,19 @@ fn has_corner(body: &Body<f64>, rho: f64, h: f64, what: &str) {
 
 /// The sealed hollow, with tier 3 and the two-shell shape first.
 fn hollowed(what: &str, body: &Body<f64>) -> Body<f64> {
-    let out = topo::shell(&finished("the operand", body.clone(), tol()), T, tol())
-        .unwrap_or_else(|e| {
-            panic!(
-                "{what}: the axial door must hollow this, got {e_at}",
-                e_at = e.render(geom_brep::recourse::Reading::Build)
-            )
-        })
-        .body;
+    let out = topo::shell(
+        &finished("the operand", body.clone(), tol()),
+        T,
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .unwrap_or_else(|e| {
+        panic!(
+            "{what}: the axial door must hollow this, got {e_at}",
+            e_at = e.render(geom_brep::recourse::Reading::Build)
+        )
+    })
+    .body;
     assert_eq!(
         topo::validate_geometric(&out, tol()),
         Ok(()),
@@ -339,6 +344,7 @@ fn torax_the_torus_corners_survive_a_rigid_re_pose() {
             &finished("the operand", posed_first.clone(), tol()),
             T,
             tol(),
+            geom_core::WorkAllowance::ONE,
         )
         .unwrap_or_else(|e| {
             panic!(
@@ -446,6 +452,7 @@ fn torax_a_wall_thicker_than_the_tube_refuses_typed() {
         &finished("the operand", torus_barrel(), tol()),
         6.0 / 64.0,
         tol(),
+        geom_core::WorkAllowance::ONE,
     )
     .expect_err("a wall thicker than the tube has no cavity");
     println!(
@@ -502,6 +509,7 @@ fn torax_the_torus_arms_floor_is_the_ring_closing() {
         &finished("the operand", torus_barrel(), tol()),
         2.0 / 128.0,
         tol(),
+        geom_core::WorkAllowance::ONE,
     )
     .expect_err("an offset tube that reaches the major radius has no ring left");
     println!("[torax] the closed ring refuses: {e:?}");
@@ -570,14 +578,14 @@ fn lune(r: f64, turn: f64) -> Body<f64> {
 /// margin: −0.7068583470577036 } } } } }` — the span `−π·r′` of a rim
 /// whose inner-equator end `param_on` read on `atan2`'s branch cut. One
 /// door earlier it was the equator seams' re-author
-/// (`TogetherAxialEdge` on `EdgeKey(3v1)`, `offset_axial_reauthor_plane`),
-/// and before that the latitude mint's `offset_axial_centre`.
+/// (`TogetherAxialEdge` on `EdgeKey(3v1)`, `topo::OffsetAxialRead::ReauthorPlane`),
+/// and before that the latitude mint's `topo::OffsetAxialRead::Centre`.
 ///
 /// **What answers now.** The moved cap stands `t` off the axis and
 /// parallel to it, and cuts the moved torus in a SPIRIC — sampled
 /// below as the oval's own half-width against its half-height, which
 /// a circle would make equal — so the rim mints as `Curve3::Spiric`,
-/// its window read forward of its start (`offset_axial_edge_window`).
+/// its window read forward of its start (`topo::OffsetAxialRead::EdgeWindow`).
 /// The disc's two profile vertices revolve into `RevolvedPoint`-declared
 /// equator seams whose ends the moved caps turn about the axis, and the
 /// declarations follow the corners. The hollow assembles and passes
@@ -594,9 +602,14 @@ fn torax_the_klein_elbow_hollows_to_its_measured_volume() {
         (Point2::new(-r, 0.0), 1.0),
         (Point2::new(r, 0.0), 1.0),
     ])]);
-    let hollow = topo::shell(&finished("the operand", elbow.clone(), tol()), 0.05, tol())
-        .unwrap_or_else(|e| panic!("the elbow hollows, got {e:?}"))
-        .body;
+    let hollow = topo::shell(
+        &finished("the operand", elbow.clone(), tol()),
+        0.05,
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .unwrap_or_else(|e| panic!("the elbow hollows, got {e:?}"))
+    .body;
     let theta = core::f64::consts::FRAC_PI_2;
     assert_hollow_volume(
         "the klein elbow",
@@ -641,7 +654,7 @@ fn torax_the_klein_elbow_hollows_to_its_measured_volume() {
 /// **The old door, verbatim (measured at the unit's head before the
 /// fix):** `TogetherEdgeDisagreement { edge: EdgeKey(1v1), gap: 0.05 }`
 /// — the AXIS edge between the two caps, raised at the
-/// `offset_axial_edge_on_surface` meter: the pole arm had answered both
+/// `topo::OffsetAxialRead::EdgeOnSurface` meter: the pole arm had answered both
 /// corners ON the axis (`(ρ, h) = (0, ∓0.25)`) while both moved caps
 /// stood exactly `t = 0.05` m off it, so the minted axis line's
 /// midpoint missed each moved cap by the whole wall thickness. The rim
@@ -879,6 +892,7 @@ fn torax_the_sphere_lune_lifts_its_rims_onto_the_caps() {
             t,
             designated,
             tol(),
+            geom_core::WorkAllowance::ONE,
         )
     };
 
@@ -924,16 +938,17 @@ fn lune_cavity_volume(r: f64, t: f64) -> f64 {
 /// `shell` hollows the quarter-turn lune `body` to a tier-3 body whose
 /// wall is the quarter ball less [`lune_cavity_volume`].
 fn assert_hollow_lune(label: &str, body: &Body<f64>, r: f64, t: f64) {
-    let hollow = topo::shell(&finished("the operand", body.clone(), tol()), t, tol())
-        .unwrap_or_else(|e| panic!("{label}: the hollow builds, got {e:?}"))
-        .body;
-    assert_eq!(topo::validate_geometric(&hollow, tol()), Ok(()), "{label}");
-    let volume = topo::test_support::pinned_volume(
-        "the cavity's lens measures",
-        &topo::test_support::finished("the measured body", topo::Body::clone(&hollow), tol()),
+    let hollow = topo::shell(
+        &finished("the operand", body.clone(), tol()),
+        t,
         tol(),
+        geom_core::WorkAllowance::ONE,
     )
-    .volume;
+    .unwrap_or_else(|e| panic!("{label}: the hollow builds, got {e:?}"))
+    .body;
+    assert_eq!(topo::validate_geometric(&hollow, tol()), Ok(()), "{label}");
+    let volume =
+        topo::test_support::pinned_volume("the cavity's lens measures", &hollow, tol()).volume;
     let exact = core::f64::consts::PI * r * r * r / 3.0 - lune_cavity_volume(r, t);
     assert!(
         (volume - exact).abs() / exact < 1e-9,
@@ -954,7 +969,8 @@ fn assert_hollow_lune(label: &str, body: &Body<f64>, r: f64, t: f64) {
 fn torax_the_half_turn_lune_refuses_at_an_edge_of_its_one_cap() {
     let t = 0.05;
     let body = finished("the operand", lune(0.3, core::f64::consts::PI), tol());
-    let e = topo::shell(&body, t, tol()).expect_err("the door refuses an edge of the cap");
+    let e = topo::shell(&body, t, tol(), geom_core::WorkAllowance::ONE)
+        .expect_err("the door refuses an edge of the cap");
     println!(
         "[torax] the half-turn lune: {e_at}",
         e_at = e.render(geom_brep::recourse::Reading::Build)

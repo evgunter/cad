@@ -9,7 +9,7 @@
 //! not the zero form, the tier discharges the rest of the identity
 //! population and the macroscopic box still refuses — measured on
 //! `m10_3_driver_interval`'s slab at a ±0.05 band: 945 identities
-//! discharged, `carrier_endpoint_end` still indeterminate at `[0, 0.21]`.)
+//! discharged, `geom_brep::CertifyRead::EndpointEnd` still indeterminate at `[0, 0.21]`.)
 //!
 //! **Every form is in LOWEST TERMS** (ERROR-DESIGN E12's identity test):
 //! its denominator is a product of monic, square-free KEYS ([`Keys`](form::Keys))

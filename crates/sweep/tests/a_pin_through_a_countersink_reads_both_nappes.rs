@@ -14,7 +14,7 @@
 
 use core::f64::consts::PI;
 
-use geom_core::{Point2, Tol};
+use geom_core::{Band, Point2, Tol};
 use sweep::Revolution;
 use sweep::test_support::{finished, revolved_about_y};
 use topo::{AtRestBody, BooleanResult};
@@ -159,6 +159,51 @@ fn a_pin_through_a_downward_countersink_reads_the_other_nappe() {
             &format!("hi {hi}: pin − fr"),
             topo::subtract(&p, &fr, tol),
             pin_volume - common,
+        );
+    }
+}
+
+/// **A pair is not refused for the mirror nappe's circle, where neither
+/// body has material.** The frustum `r = 2y` over `y ∈ [0.1, 3]` and a
+/// radius-½ pin over `[0.2, y1]` meet along the circle at `y = ¼`. The pin's
+/// height is chosen so that the region the section is read over, the ball
+/// about the pin's box out by the sweep's pad, ends half the escalation
+/// short of the mirror circle's plane `y = −¼`, and then past it. Every op
+/// builds in both orders. Red where a station in band of the region's end
+/// refuses the pose: that end is no decision of the pair's.
+#[test]
+fn a_region_ending_at_the_mirror_circle_refuses_nothing() {
+    let tol = Tol::witness();
+    let band = Band::linear(tol).unwrap();
+    let (r, lo) = (0.5f64, 0.2);
+    let cone = |a: f64, b: f64| PI * 4.0 / 3.0 * (b.powi(3) - a.powi(3));
+    let rod = |a: f64, b: f64| PI * 0.25 * (b - a);
+    let fr = revolved(
+        "the frustum",
+        &[(0.0, 0.1), (0.2, 0.1), (6.0, 3.0), (0.0, 3.0)],
+    );
+    for short in [0.5, -0.5] {
+        // The box's half-diagonal `√(2r² + h²)` about its middle `lo + h`.
+        let end = topo::test_support::sweep_pad(band) + short * band.escalate();
+        let q = lo + 0.25 - end;
+        let hi = lo + (2.0 * r * r - q * q) / q;
+        let p = revolved("the pin", &[(0.0, lo), (r, lo), (r, hi), (0.0, hi)]);
+        let common = cone(lo, 0.25) + rod(0.25, hi);
+        let what = |op: &str| format!("{short} escalations short: {op}");
+        let both = cone(0.1, 3.0) + rod(lo, 0.25) - cone(lo, 0.25);
+        volume_of(&what("fr ∪ pin"), topo::union(&fr, &p, tol), both);
+        volume_of(&what("pin ∪ fr"), topo::union(&p, &fr, tol), both);
+        volume_of(&what("fr ∩ pin"), topo::intersect(&fr, &p, tol), common);
+        volume_of(&what("pin ∩ fr"), topo::intersect(&p, &fr, tol), common);
+        volume_of(
+            &what("fr − pin"),
+            topo::subtract(&fr, &p, tol),
+            cone(0.1, 3.0) - common,
+        );
+        volume_of(
+            &what("pin − fr"),
+            topo::subtract(&p, &fr, tol),
+            rod(lo, 0.25) - cone(lo, 0.25),
         );
     }
 }
