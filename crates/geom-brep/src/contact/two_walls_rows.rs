@@ -388,8 +388,8 @@ fn the_changes_of_two_walls_are_where_their_sine_changes_sign() {
             continue;
         };
         let walls = [
-            (&faces[0], Some(EdgeImage::held(a))),
-            (&faces[1], Some(EdgeImage::held(b))),
+            (&faces[0], Some(HeldImage::of(a))),
+            (&faces[1], Some(HeldImage::of(b))),
         ];
         let arm = geom_core::test_support::fixture_lever(reach);
         let arms = ContactArms {

@@ -71,7 +71,7 @@ use geom_core::test_support::RawEnds as _;
 use geom_core::{
     Band, Bounds, CertifiedBounds, Decide, Interval, Margin, Point2, Point3, Real, Sign, Tol,
 };
-use profile::{Open, Profile, ProfileLoop, RawLoop, SketchPlane, Start, ValidatedProfile};
+use profile::{End, Open, Profile, ProfileLoop, RawLoop, SketchPlane, Start, ValidatedProfile};
 use std::collections::BTreeSet;
 use sweep::test_support::revolved_about_y_at;
 use sweep::{Extrusion, Revolution, RevolveAxis, extrude, revolve, sweep_body};
@@ -1051,10 +1051,15 @@ fn lune() -> ProfileLoop<f64> {
         .unwrap()
         .turn(core::f64::consts::FRAC_PI_2, tol())
         .unwrap()
-        .tangent_arc_to(Point2::new(0.0, 0.0), tol())
+        .arc_to(
+            End {
+                p: Point2::new(0.0, 0.0),
+            },
+            tol(),
+        )
         .unwrap()
         .cusp()
-        .tangent_arc_to(Start, tol())
+        .arc_to(End { p: Start }, tol())
         .unwrap()
         .into()
 }
@@ -6549,9 +6554,13 @@ fn a_cylinder_cylinder_tee_builds_and_its_injectivity_holds_where_two_arcs_of_it
     match tee_at::<Interval>() {
         Ok(topo::BooleanResult::Body(iv)) => {
             // The same body as the `f64` lane's: as many faces, edges and
-            // vertices, and a volume enclosure, padded by the pinned
-            // resolution, that brackets the `f64` body's pinned volume,
-            // the enclosure itself no wider than 1e-9 of it.
+            // vertices, and a volume bracket that holds the `f64` body's
+            // pinned volume. Its closed-form faces' sum is no wider than
+            // 1e-9 of that. Its quadrature faces' share is allowed what the
+            // question allows: a resolution is a length, the mean
+            // displacement of the surface that the volume may be out by, so
+            // the half-width is that length times the area. A walk that
+            // stops short of its resolution is red here.
             use geom_core::test_support::RawEnds as _;
             fn counts<T: Real>(b: &Body<T>) -> (usize, usize, usize) {
                 (b.faces().count(), b.edges().count(), b.vertices().count())
@@ -6569,16 +6578,18 @@ fn a_cylinder_cylinder_tee_builds_and_its_injectivity_holds_where_two_arcs_of_it
                 topo::test_support::pinned_resolution(tol()),
             )
             .expect("interval props");
-            let (lo, hi) = (
-                m.enclosure.volume.lo() - m.enclosure.volume_pad,
-                m.enclosure.volume.hi() + m.enclosure.volume_pad,
-            );
+            let bracket = m.enclosure.volume_bracket();
+            let (lo, hi) = (bracket.lo(), bracket.hi());
+            let closed = m.enclosure.closed.volume;
+            let asked = topo::test_support::pinned_len(tol()) * m.enclosure.surface_area;
             assert!(
                 lo <= want
                     && want <= hi
-                    && m.enclosure.volume.hi() - m.enclosure.volume.lo()
-                        <= 1e-9 * want.abs().max(1.0),
-                "the tee: Interval volume [{lo}, {hi}] against f64 {want}, its enclosure less the pad no wider than 1e-9 of it"
+                    && closed.hi() - closed.lo() <= 1e-9 * want.abs().max(1.0)
+                    && m.enclosure.volume_pad <= asked,
+                "the tee: Interval volume [{lo}, {hi}] against f64 {want}, its closed sum \
+                 {closed:?} no wider than 1e-9 of it and its quadrature's ± {} within {asked:e}",
+                m.enclosure.volume_pad
             );
         }
         other => panic!(

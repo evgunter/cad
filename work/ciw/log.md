@@ -3316,3 +3316,4 @@ hours, so `an-intermediate-ci-mode-if-busy-mode-oscillates` is built and closed
 (PR 10007). `ci-busy.py` takes `busy`, `mindful` or `normal` in place of `on` and
 `off`. Coupled changes to `closure.yml` (a run that waited stands down in busy
 mode) and to `nightly.yml`'s `busy-mode` job.
+- 2026-12-24 — **From SMOOTH, a crossing on this program's ground:** `smooth/retire-tangent-arc-to` deletes the step `tangent_arc_to`: every call is `arc_to(End { p })`, on the same kernel, so no geometry moves. **Schema:** `ProgramStep::TangentArcTo` is gone, so a saved document that names it refuses `PersistError::Unreadable` with the regenerate recourse. `golden.cad` and `wire_rv_bytes.json` are re-blessed, and the suites that spelled the verb are respelled. (retire-tangent-arc-to lane)

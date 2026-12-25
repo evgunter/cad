@@ -1235,25 +1235,27 @@ impl Orders {
             )
     }
 
+    /// Whether `section` may go on from its place `now` to strut `next` in
+    /// `step` points.
+    fn may(&self, section: usize, now: usize, step: usize, next: usize, taken: &[bool]) -> bool {
+        let sharing = &self.sharing[section];
+        let points = sharing.len();
+        let start = self.place[section][0];
+        let to = now + step;
+        to % points == self.place[section][next]
+            && to <= start + points
+            && (step == 0 || now == start || sharing[now % points].iter().all(|&k| taken[k]))
+    }
+
     /// The ways to go on to strut `next` with every section at `at`, each
     /// the sections' new places: one but where a section is a single
     /// point, which it may stay at or go once round to.
     fn steps(&self, at: &[usize], next: usize, taken: &[bool]) -> Vec<Vec<usize>> {
         let mut ways = vec![Vec::with_capacity(at.len())];
         for (s, &now) in at.iter().enumerate() {
-            let points = self.sharing[s].len();
-            let start = self.place[s][0];
-            let may = |step: usize| {
-                let to = now + step;
-                to % points == self.place[s][next]
-                    && to <= start + points
-                    && (step == 0
-                        || now == start
-                        || self.sharing[s][now % points].iter().all(|&k| taken[k]))
-            };
             ways = [0, 1]
                 .into_iter()
-                .filter(|&step| may(step))
+                .filter(|&step| self.may(s, now, step, next, taken))
                 .flat_map(|step| {
                     ways.iter().map(move |way| {
                         let mut way = way.clone();
@@ -1301,10 +1303,16 @@ impl Orders {
             }
             if path.len() == n {
                 // Back at the first strut, every section once round.
-                let closes = self
-                    .steps(&path[n - 1].1, 0, &taken)
-                    .into_iter()
-                    .any(|to| to == end);
+                let closes =
+                    path[n - 1]
+                        .1
+                        .iter()
+                        .zip(&end)
+                        .enumerate()
+                        .all(|(s, (&now, &last))| {
+                            let step = last - now;
+                            step <= 1 && self.may(s, now, step, 0, &taken)
+                        });
                 if closes {
                     if found.is_some() {
                         return Found::Several;
@@ -1500,6 +1508,10 @@ mod tests {
             at(&[&[&[0]], &[&[0]]]),
             Ok((vec![vec![0], vec![0]], vec![0]))
         );
+        // Closing reads each section by itself, so a long stack of circles
+        // costs one reading a section.
+        let circle: &[&[usize]] = &[&[0]];
+        assert_eq!(at(&[circle; 64]), Ok((vec![vec![0]; 64], vec![0])));
     }
 
     /// **What the sections do not order refuses**: one strut listed twice;

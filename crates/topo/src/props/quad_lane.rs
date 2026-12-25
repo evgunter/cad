@@ -97,7 +97,7 @@ fn chan<T: Decide + Bounds + CertifiedEnclosure>(
 /// lifted point for point (a walk, which does no arithmetic),
 /// carried by `−centre` ([`translated_surface`], [`LoopEdge::carried`]),
 /// and handed to the same closed form the face walk runs
-/// (`super::closed_form_of`), whose flux about the moved origin is the
+/// (`super::carried_closed_form`), whose flux about the moved origin is the
 /// face's flux about `centre`. A plane is taken about `centre` directly
 /// ([`planar_face_about`]), and so is a cylinder, a torus or a spindle sheet
 /// ([`geom_brep::props::curved_face_about`]).
@@ -167,15 +167,8 @@ pub(super) fn closed_form<T: Decide + geom_core::CertifiedBounds>(
     {
         return Ok((read?, true));
     }
-    match moved_by(&surface, &loops, centre) {
-        Some((surface, moved_loops)) => {
-            let moved_held: Vec<Point3<Interval>> =
-                held.iter().map(|&p| moved_point(p, centre)).collect();
-            Ok((
-                super::closed_form_of(&surface, &moved_loops, &moved_held, sense, band)?,
-                true,
-            ))
-        }
+    match super::carried_closed_form(&surface, &loops, &held, sense, band, centre) {
+        Some(read) => Ok((read?, true)),
         None => {
             let about_origin = super::closed_form_of(&surface, &loops, &held, sense, band)?;
             about_centre(about_origin.flux, about_origin.area, Point3::origin())
@@ -2116,14 +2109,14 @@ fn unread_loops(why: crate::spline_trim::loops::LoopsUnread) -> PropsError {
             "a spline face's ring lies outside its outer loop — it is no hole in the face"
         }
         L::Unplaced(_) => "a spline face's ring has no decided place inside its outer loop",
-        L::Way(_, crate::spline_trim::ChartSideUnread::NoOneRegion) => {
+        L::Way(_, crate::spline_trim::SplineSideWhy::NoOneRegion) => {
             "a loop of a spline face with a hole crosses itself, so it bounds no one region"
         }
-        L::Way(_, crate::spline_trim::ChartSideUnread::RanOut(_)) => {
+        L::Way(_, crate::spline_trim::SplineSideWhy::RanOut(_)) => {
             "which way round a loop of a spline face with a hole runs is not decided — its \
              edges were cut into as many pieces as the reading may take"
         }
-        L::Way(_, crate::spline_trim::ChartSideUnread::NotFound(_)) => {
+        L::Way(_, crate::spline_trim::SplineSideWhy::NotFound(_)) => {
             "which way round a loop of a spline face with a hole runs is not decided — no \
              point was found that it winds round and that stands farther than the tolerance \
              from its every edge"

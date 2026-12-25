@@ -15,3 +15,5 @@ cost: M
 **Who meets it.** A document over a parameter box whose spline wall has an inner knot along a straight edge that changes length. No document is known to.
 
 **First step.** The fixture is in `a_moving_edges_walls_need_no_common_knots` (`crates/geom-brep/src/contact.rs`), which reads its images uncertified because of this: certify them there, with a memory cap.
+
+**An arc rim meets it too** (2026-12-24). A wall on a circle of radius 1 ± 1e-9, its row of two sub-arcs, passes 8 GB between `pick_arc_rim` and `PcurveCache::certify`, at a budget of 64 terms and degree 8 and at 4,096 and 128. On one sub-arc the same wall certifies in a tenth of a second. So the inner joint is what costs. The fixture is `read_stated` (`crates/geom-brep/src/contact/tests/arc_rim_rows.rs`), which states its images for this reason.

@@ -24,7 +24,7 @@ use geom::{Curve3, Surface};
 use geom_core::{Band, Decide, Indeterminate, NonzeroSign, Real, Vec3};
 
 use super::{
-    Along, BVec, Bern, ContactArms, ContactRead, DEPTH, Directions, EdgeImage, Piece, PieceRead,
+    Along, BVec, Bern, ContactArms, ContactRead, DEPTH, Directions, HeldImage, Piece, PieceRead,
     explore, row_pieces,
 };
 
@@ -85,7 +85,7 @@ fn vec_at<T: Real>(v: &BVec<T>, x: T) -> Vec3<T> {
 /// no single place: the sine jumps between two pieces, or passes through
 /// zero too flat for its slope to say where.
 pub(crate) fn changes_over<T: Decide>(
-    faces: [(&Surface<T>, Option<EdgeImage<'_, T>>); 2],
+    faces: [(&Surface<T>, Option<HeldImage<'_, T>>); 2],
     carrier: &Curve3<T>,
     span: (T, T),
     arms: ContactArms<T>,
@@ -137,7 +137,7 @@ fn place<T: Decide>(
     let whole = 1_u64 << DEPTH;
     first_cuts
         .iter()
-        .filter(|cut| !cut.open && (from.0..=to.0).contains(&cut.origin))
+        .filter(|cut| cut.open.is_none() && (from.0..=to.0).contains(&cut.origin))
         .find_map(|cut| {
             let lo = if cut.origin == from.0 { from.1 } else { 0 };
             let hi = if cut.origin == to.0 { to.1 } else { whole };
@@ -215,7 +215,7 @@ fn root<T: Decide>(sine: &Bern<T>, sign: NonzeroSign, (lo, hi): (u64, u64)) -> O
 ///
 /// The cover's own escalation.
 pub(crate) fn place_at<T: Decide>(
-    faces: [(&Surface<T>, Option<EdgeImage<'_, T>>); 2],
+    faces: [(&Surface<T>, Option<HeldImage<'_, T>>); 2],
     carrier: &Curve3<T>,
     span: (T, T),
     place: ChangePlace,
@@ -298,8 +298,8 @@ mod tests {
         let arm = geom_core::test_support::fixture_lever(T::one());
         changes_over(
             [
-                (&plus, Some(EdgeImage::held(&held[0]))),
-                (&minus, Some(EdgeImage::held(&held[1]))),
+                (&plus, Some(HeldImage::of(&held[0]))),
+                (&minus, Some(HeldImage::of(&held[1]))),
             ],
             &carrier,
             span,

@@ -211,6 +211,7 @@ pub fn path_error_tag(err: &PathError<f64>) -> &'static str {
         PathErrorKind::StretchEndOffEllipse => "stretch_end_off_ellipse",
         PathErrorKind::StretchNearCircle => "stretch_near_circle",
         PathErrorKind::DegenerateEllipseChord => "degenerate_ellipse_chord",
+        PathErrorKind::ClosesWithNothingDrawn => "closes_with_nothing_drawn",
         PathErrorKind::ArcMissesAuthoredPoint => "arc_misses_authored_point",
         PathErrorKind::ArcMissBelowSceneResolution => "arc_miss_below_scene_resolution",
         PathErrorKind::FarEndAnchorWithoutFillet => "far_end_anchor_without_fillet",
@@ -533,6 +534,7 @@ pub fn slot_id_tag(slot: &SlotId) -> &'static str {
         SlotId::Profile { .. } => "program",
         SlotId::Operand(operand) => operand_slot_tag(operand),
         SlotId::Index { .. } => "index",
+        SlotId::LeftOut { .. } => "left_out",
         SlotId::ValueSlide { .. } => "value_slide",
         SlotId::ValueSpin { .. } => "value_spin",
         SlotId::StationSlide { .. } => "station_slide",
@@ -621,6 +623,8 @@ pub fn input_fault_tag(fault: &pncad::document::InputFault) -> &'static str {
     match fault {
         F::IndexedFamily => "indexed_family",
         F::IndexRank { .. } => "index_rank",
+        F::LeftOutRank { .. } => "left_out_rank",
+        F::LeftOutTwice { .. } => "left_out_twice",
     }
 }
 
@@ -1085,6 +1089,7 @@ pub fn node_error_tag(class: NodeErrorClass) -> &'static str {
         // order, and an index whose count did not evaluate or evaluated
         // outside the counts an index holds.
         C::MemberOutOfRange => "member_out_of_range",
+        C::MemberLeftOut => "member_left_out",
         C::MemberRefused => "member_refused",
         C::TwoBinders => "two_binders",
         C::YieldsNothing => "yields_nothing",
@@ -1225,6 +1230,7 @@ pub fn node_inner_kind_tag(kind: &NodeErrorKind) -> Option<&'static str> {
         NodeErrorKind::PastSessionBox { .. } => None,
         NodeErrorKind::UnfinishedLeaf { .. } => None,
         NodeErrorKind::MemberOutOfRange { .. } => None,
+        NodeErrorKind::MemberLeftOut { .. } => None,
         // The member's own refusal crosses in the message.
         NodeErrorKind::MemberRefused { .. } => None,
         NodeErrorKind::TwoBinders { .. } => None,
@@ -2130,7 +2136,6 @@ pub fn naming_error_tag(err: &NamingError) -> &'static str {
         NamingError::SeamVertexPartners { .. } => "seam_vertex_partners",
         NamingError::ChordOffRim { .. } => "chord_off_rim",
         NamingError::MemberEdgeTied { .. } => "member_edge_tied",
-        NamingError::ClosedCarrierUnread { .. } => "closed_carrier_unread",
         NamingError::CarrierUnplaced { .. } => "carrier_unplaced",
         NamingError::PartnerUnread { .. } => "partner_unread",
         NamingError::SharedRim { found, .. } => rim_share_tag(found),
@@ -2139,6 +2144,7 @@ pub fn naming_error_tag(err: &NamingError) -> &'static str {
         NamingError::UnsupportedJoin { shape, .. } => join_shape_tag(shape),
         NamingError::UnsupportedUnionName { shape, .. } => union_name_shape_tag(shape),
         NamingError::HoldingsUnread { .. } => "holdings_unread",
+        NamingError::LostRegionsUnread(_) => "lost_regions_unread",
         // The PRECISION-LIMIT arms: a lever the model holds, neither a
         // kernel bug nor a missing rule.
         NamingError::WayInZeroBand { shape, .. } => way_shape_tag(shape),
@@ -2974,6 +2980,7 @@ pub fn at_rest_evidence_tag(evidence: &AtRestEvidence) -> &'static str {
         AtRestEvidence::Malformed(_) => "malformed",
         AtRestEvidence::InsideArrival(_) => "inside_arrival",
         AtRestEvidence::NotGathered(_) => "not_gathered",
+        AtRestEvidence::CapReached { .. } => "cap_reached",
         AtRestEvidence::Carried(_) => "carried",
     }
 }
@@ -3201,7 +3208,8 @@ pub fn hit_test_error_tag(err: &HitTestError) -> &'static str {
 }
 
 /// The stable tag for a node's standing, under the ladder's own words:
-/// `node_not_evaluated`, `node_failed`, `node_poisoned`.
+/// `node_not_evaluated`, `node_failed`, `node_poisoned`,
+/// `node_members`.
 ///
 /// The one spelling the hit test, the pick index, the name lookup and
 /// the read-back doors answer with, so a caller that branches on a
@@ -3238,7 +3246,7 @@ pub fn name_lookup_error_tag(err: &NameLookupError) -> &'static str {
 
 /// The stable tag for a pick-index build refusal.
 ///
-/// Three arms FORWARD rather than wrap, the
+/// Two arms FORWARD rather than wrap, the
 /// [`interrogate_error_tag`] convention: the
 /// standing arrives under [`node_standing_tag`]'s words, and a
 /// tessellation refusal arrives under the tessellator's own tag,
@@ -3551,6 +3559,7 @@ pub fn validation_error_tag(err: &ValidationError) -> &'static str {
         ValidationError::LoopTurnUncertified { .. } => "loop_turn_uncertified",
         ValidationError::LoopEnclosesNothing { .. } => "loop_encloses_nothing",
         ValidationError::CurvedSenseInverted { .. } => "curved_sense_inverted",
+        ValidationError::SplineSideUnread { .. } => "spline_side_unread",
         ValidationError::SeamRegionOvercovered { .. } => "seam_region_overcovered",
         ValidationError::SeamRegionCoverUnresolved { .. } => "seam_region_cover_unresolved",
         ValidationError::ChartSingularityNotAVertex { .. } => "chart_singularity_not_a_vertex",
