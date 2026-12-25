@@ -208,13 +208,21 @@ geom_core::decisions! {
     }
 }
 
-impl super::refusal_routes::CoincidenceQuestion for VertexFaceRead {
-    fn coincidence(self) -> Coincide {
+impl VertexFaceRead {
+    /// The coincidence an undecided reading is raised under.
+    #[must_use]
+    pub const fn question(self) -> Coincide {
         match self {
             Self::Plane => Coincide::VertexOnFace,
             Self::Curved => Coincide::VertexOnCurvedFace,
             Self::Covered => Coincide::VertexOnCoveredFace,
         }
+    }
+}
+
+impl super::refusal_routes::CoincidenceQuestion for VertexFaceRead {
+    fn coincidence(self) -> Coincide {
+        self.question()
     }
 }
 
@@ -1490,7 +1498,7 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 band,
                 trim,
             };
-            let named = EdgeEnds::of(x_is, face, [u, v]);
+            let named = EdgeEnds::of(x_is, (face, VertexFaceRead::Plane), [u, v]);
             let refused = |why| {
                 plane_refused(
                     why,
@@ -3001,15 +3009,15 @@ fn junction_window<T: Decide + crate::props::AtRestPolicy>(
     surface: &geom::Surface<T>,
     carrier: &geom::Curve3<T>,
     span: (T, T),
-    end: geom_brep::curve_face::end_root::SpanEnd,
+    end: geom_brep::curve_pair::SpanEnd,
     declared: &super::GluedPairs<T>,
     band: Band,
 ) -> Result<Option<geom_brep::curve_face::end_root::EndWindow<T>>, BooleanError> {
-    use geom_brep::curve_face::end_root::SpanEnd;
+    use geom_brep::curve_pair::SpanEnd;
     let ((first, p0), (last, p1)) = edge_ends(x, edge_key)?;
     let p = match end {
         SpanEnd::Start => p0,
-        SpanEnd::End => p1,
+        SpanEnd::Stop => p1,
     };
     let refused = |why| match why {
         // One end of a closed edge leaves the rim the other way from the
@@ -3418,7 +3426,7 @@ fn junction_end_held<T: Decide>(
 struct JunctionEnd<'a, T: geom_core::Real> {
     carrier: &'a geom::Curve3<T>,
     span: (T, T),
-    end: geom_brep::curve_face::end_root::SpanEnd,
+    end: geom_brep::curve_pair::SpanEnd,
     p: Point3<T>,
     surface: &'a geom::Surface<T>,
     rim: crate::rim_wedge::Rim<T>,
@@ -3499,7 +3507,8 @@ fn junction_end_window<T: Decide>(
     q: &JunctionEnd<'_, T>,
     band: Band,
 ) -> Result<Option<geom_brep::curve_face::end_root::EndWindow<T>>, JunctionEndUnsettled> {
-    use geom_brep::curve_face::end_root::{EndRootRefusal, SpanEnd, end_window};
+    use geom_brep::curve_face::end_root::{EndRootRefusal, end_window};
+    use geom_brep::curve_pair::SpanEnd;
     let in_band = |decision, diag| JunctionEndUnsettled::InBand(decision, diag);
     let no_window = JunctionEndUnsettled::Gap(super::JunctionEndGap::Window);
     let no_lane = || {
@@ -3530,7 +3539,7 @@ fn junction_end_window<T: Decide>(
     };
     let (t_end, toward) = match q.end {
         SpanEnd::Start => (q.span.0, T::one()),
-        SpanEnd::End => (q.span.1, -T::one()),
+        SpanEnd::Stop => (q.span.1, -T::one()),
     };
     let (_, d) = q.carrier.ders1(t_end);
     let along = (d * toward).normalize();
@@ -3612,12 +3621,12 @@ fn junction_side_premises<T: Decide>(spread: T, rim_radius: T, reach: T) -> bool
 /// The rest of `[t0, t1]` past the window at `end`, which ends at `at`.
 fn past_the_window<T: geom_core::Real>(
     (t0, t1): (T, T),
-    end: geom_brep::curve_face::end_root::SpanEnd,
+    end: geom_brep::curve_pair::SpanEnd,
     at: T,
 ) -> (T, T) {
     match end {
-        geom_brep::curve_face::end_root::SpanEnd::Start => (at, t1),
-        geom_brep::curve_face::end_root::SpanEnd::End => (t0, at),
+        geom_brep::curve_pair::SpanEnd::Start => (at, t1),
+        geom_brep::curve_pair::SpanEnd::Stop => (t0, at),
     }
 }
 
@@ -3805,7 +3814,7 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
     band: Band,
     tol: Tol,
 ) -> Result<CurvedEvent<T>, BooleanError> {
-    use geom_brep::curve_face::end_root::SpanEnd;
+    use geom_brep::curve_pair::SpanEnd;
     let (edge_key, edge) = (view.key(), view.record());
     let ((u, pu), (v, pv)) = edge_ends(x, edge_key)?;
     let surface = y.proven_face(face).expect_described().clone();
@@ -3843,7 +3852,9 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
     // them is one a declaration settles.
     let covers = edge_covers(x, x_is, edge, face, declared);
     let covered = !covers.is_empty();
-    let named = EdgeEnds::of(x_is, face, [u, v]);
+    // A covered arc's crossings are read with no end named
+    // ([`covered_posture`]), so every end here is read as `side` reads it.
+    let named = EdgeEnds::of(x_is, (face, VertexFaceRead::Curved), [u, v]);
     // Whether a point of the edge whose residual against `face`'s
     // carrier decided `sign` lies where some parent's cover certifies it.
     let admitted = |sign| covers.iter().any(|c| c.admits(sign));
@@ -4342,7 +4353,7 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
             let end = if s1 == Sign::Zero {
                 SpanEnd::Start
             } else {
-                SpanEnd::End
+                SpanEnd::Stop
             };
             let window = junction_window(
                 (x, x_is, edge_key, edge),
@@ -4503,10 +4514,10 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                     band,
                 )
             };
-            let (wu, wv) = (window(SpanEnd::Start)?, window(SpanEnd::End)?);
+            let (wu, wv) = (window(SpanEnd::Start)?, window(SpanEnd::Stop)?);
             let span = (wu.map_or(t0, |w| w.at), wv.map_or(t1, |w| w.at));
             let mut rest = named;
-            for (end, w) in [(SpanEnd::Start, wu), (SpanEnd::End, wv)] {
+            for (end, w) in [(SpanEnd::Start, wu), (SpanEnd::Stop, wv)] {
                 if w.is_some() {
                     rest = rest.windowed(end);
                 }
@@ -6501,6 +6512,11 @@ fn spline_wall_event<T: Decide + Bounds + crate::props::AtRestPolicy>(
         diag,
     };
     let covered = !covers.is_empty();
+    let side = if covered {
+        VertexFaceRead::Covered
+    } else {
+        VertexFaceRead::Curved
+    };
     let answer = spline_cross(
         (x, x_is, edge_key),
         (face, surface),
@@ -6515,7 +6531,7 @@ fn spline_wall_event<T: Decide + Bounds + crate::props::AtRestPolicy>(
     let SplineRead { verdict, refusal } = spline_verdict(
         (x, x_is, edge_key),
         (y, face, surface),
-        (carrier, params, EdgeEnds::of(x_is, face, [u, v])),
+        (carrier, params, EdgeEnds::of(x_is, (face, side), [u, v])),
         answer,
         band,
         (&located, BooleanDecision::ConeRoots),
@@ -6536,11 +6552,6 @@ fn spline_wall_event<T: Decide + Bounds + crate::props::AtRestPolicy>(
         SpanVerdict::Unsettled if refusal.is_none() => return Err(frontier()),
         _ => {}
     }
-    let side = if covered {
-        VertexFaceRead::Covered
-    } else {
-        VertexFaceRead::Curved
-    };
     let refused = refusal.is_some();
     let mut ends = [None, None];
     let mut sides = [Sign::Zero; 2];
@@ -7017,7 +7028,8 @@ fn crossing_refused<T: Decide>(
 
 /// **The vertices at a span's ends, for a refusal of one of them**
 /// ([`geom_brep::curve_face::CrossWhy::End`]): the edge's operand, the face
-/// it is read against, and the vertex at each end, the start's first.
+/// it is read against, how the lane reads a vertex against that face, and
+/// the vertex at each end, the start's first.
 /// `None` at an end that is no vertex's: where a stretch beside a smooth
 /// junction's rim is taken off the edge, the rest of the span begins at the
 /// window's own bound, and moving a vertex is no lever on what is read
@@ -7026,25 +7038,33 @@ fn crossing_refused<T: Decide>(
 pub(super) struct EdgeEnds {
     operand: Operand,
     face: FaceKey,
+    read: VertexFaceRead,
     vertices: [Option<VertexKey>; 2],
 }
 
 impl EdgeEnds {
-    /// Both ends of an edge of `operand`, against `face` of the other.
-    pub(super) fn of(operand: Operand, face: FaceKey, vertices: [VertexKey; 2]) -> Self {
+    /// Both ends of an edge of `operand`, against `face` of the other,
+    /// where a vertex is read as `read`.
+    pub(super) fn of(
+        operand: Operand,
+        (face, read): (FaceKey, VertexFaceRead),
+        vertices: [VertexKey; 2],
+    ) -> Self {
         Self {
             operand,
             face,
+            read,
             vertices: vertices.map(Some),
         }
     }
 
     /// These, with a window taken off the end `at`.
-    fn windowed(mut self, at: geom_brep::curve_face::end_root::SpanEnd) -> Self {
+    fn windowed(mut self, at: geom_brep::curve_pair::SpanEnd) -> Self {
+        use geom_brep::curve_pair::SpanEnd;
         let [start, stop] = &mut self.vertices;
         *match at {
-            geom_brep::curve_face::end_root::SpanEnd::Start => start,
-            geom_brep::curve_face::end_root::SpanEnd::End => stop,
+            SpanEnd::Start => start,
+            SpanEnd::Stop => stop,
         } = None;
         self
     }
@@ -7055,6 +7075,7 @@ impl EdgeEnds {
         Self {
             operand: Operand::A,
             face: FaceKey::default(),
+            read: VertexFaceRead::Plane,
             vertices: [None; 2],
         }
     }
@@ -7071,6 +7092,7 @@ impl EdgeEnds {
             operand: self.operand,
             vertex,
             face: self.face,
+            read: self.read,
         }))
     }
 }
@@ -11729,7 +11751,7 @@ mod junction_end_rows {
     //! latitude `z = ½`, the cone tangent to it there above), where a small
     //! circle of the sphere can leave the rim at any angle `β`.
     use super::*;
-    use geom_brep::curve_face::end_root::SpanEnd;
+    use geom_brep::curve_pair::SpanEnd;
     use geom_core::Tol;
 
     fn band() -> Band {
@@ -11767,7 +11789,7 @@ mod junction_end_rows {
             &JunctionEnd {
                 carrier: &ruling,
                 span: (0.0, 2.0),
-                end: SpanEnd::End,
+                end: SpanEnd::Stop,
                 p: Point3::new(1.0, 0.0, 2.0),
                 surface: &bend,
                 rim: rim(Point3::new(0.0, 0.0, 2.0), 1.0),
@@ -11947,7 +11969,7 @@ mod junction_end_rows {
                 },
             );
             let log = geom_core::k_stats::Bracket::open();
-            for end in [SpanEnd::Start, SpanEnd::End] {
+            for end in [SpanEnd::Start, SpanEnd::Stop] {
                 let got = junction_window(
                     (&drum, Operand::A, key, &edge),
                     (&drum, wall),
@@ -11974,7 +11996,7 @@ mod junction_end_rows {
                 geom_core::Size::fixture(circle.radius() * T::from_f64(0.5)),
                 u,
             );
-            let got = [SpanEnd::Start, SpanEnd::End]
+            let got = [SpanEnd::Start, SpanEnd::Stop]
                 .into_iter()
                 .try_for_each(|end| {
                     junction_window(
@@ -12020,7 +12042,7 @@ mod junction_end_rows {
         let read = |end| ice_cream_past(0.5, 1.0, (turn, end), band()).1;
         let first = read(SpanEnd::Start);
         assert!(matches!(first, Ok(Some(_))), "{first:?}");
-        let last = read(SpanEnd::End);
+        let last = read(SpanEnd::Stop);
         assert!(
             matches!(
                 last,
@@ -12120,7 +12142,7 @@ mod junction_end_rows {
         let q = JunctionEnd {
             carrier: &ruling,
             span: (0.0, 2.0),
-            end: SpanEnd::End,
+            end: SpanEnd::Stop,
             p: Point3::new(1.0, 0.0, 2.0),
             surface: &bend,
             rim: rim(Point3::new(0.0, 0.0, 2.0), 1.0),
@@ -12208,7 +12230,7 @@ mod junction_end_rows {
                 &JunctionEnd {
                     carrier: &ruling,
                     span: (0.0, 2.0),
-                    end: SpanEnd::End,
+                    end: SpanEnd::Stop,
                     p: Point3::new(0.0, 1.0, 2.0),
                     surface: &bend,
                     rim: rim(Point3::new(0.0, 0.0, 2.0), 1.0),
@@ -12260,7 +12282,7 @@ mod junction_end_rows {
             &JunctionEnd {
                 carrier: &ruling,
                 span: (0.0, 2.0),
-                end: SpanEnd::End,
+                end: SpanEnd::Stop,
                 p: Point3::new(1.0, 0.0, 2.0),
                 surface: &bend,
                 rim: rim(Point3::new(1.0 - tight, 0.0, 2.0), tight),

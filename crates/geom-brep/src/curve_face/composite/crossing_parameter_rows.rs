@@ -11,7 +11,7 @@ use geom::{NurbsCurve3, Surface};
 use geom_core::spline::KnotVector;
 use geom_core::{Band, Interval, Point3, Vec3};
 
-use crate::curve_face::cross::{PlaceWhy, place};
+use crate::curve_face::cross::{PlaceWhy, WindowOf, place};
 use crate::curve_face::{Along, CrossWhy, OnSpan, cross};
 use crate::curve_pair::{MeetFault, Span};
 use crate::roots::Unsettled;
@@ -466,9 +466,12 @@ fn at_interval_the_readers_answer_as_at_f64_or_refuse() {
             .refused
             .iter()
             .any(|(_, why)| matches!(why, PlaceWhy::Reach | PlaceWhy::End(_)))
-            || walked.windows.iter().any(|(_, fault, _)| matches!(
-                fault,
-                MeetFault::Unsettled(Unsettled::Reach | Unsettled::Tangency) | MeetFault::Touch(_)
+            || walked.windows.iter().any(|(_, of)| matches!(
+                of,
+                WindowOf::Stretch(
+                    MeetFault::Unsettled(Unsettled::Reach | Unsettled::Tangency)
+                        | MeetFault::Touch(_)
+                )
             )),
         "and a window refuses by the end's reading or the reach: {:?} {:?}",
         placed.refused,

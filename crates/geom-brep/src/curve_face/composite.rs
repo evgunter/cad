@@ -42,10 +42,11 @@ use geom::Surface;
 use geom_core::canonical_form::CanonicalSurface;
 use geom_core::{Indeterminate, Interval, Point3, Vec3};
 
+use crate::curve_pair::SpanEnd;
 use crate::pcurve_cache::projected::Meters;
 use crate::roots::Unsettled;
 
-/// Why the arm gave no answer ([`CompositeRefusal::fault`]).
+/// Why the arm gave no answer, or left a window ([`CompositeRefusal::whose`]).
 #[derive(Clone, Copy, Debug)]
 pub enum CompositeRefusal {
     /// A decision the arm must read definite fell in the band's gap:
@@ -53,6 +54,8 @@ pub enum CompositeRefusal {
     /// crease, or a piece's end, or every share of a piece, read in the gap
     /// where the carrier comes within the band of the surface.
     Escalated(Indeterminate),
+    /// A span end's own point read in the band's gap of the surface.
+    EndInGap(SpanEnd, Indeterminate),
     /// The walk reached a limit, or a reading it has no arm for:
     /// [`Unsettled::Tangency`] (the carrier decided within the zero band
     /// of the surface along a piece, at every share, or at a knot it
@@ -84,7 +87,8 @@ pub enum CompositeRefusal {
 impl CompositeRefusal {
     /// **What the refusal is to a reader of the curve × face table**: the
     /// one home of the mapping, read by every reader through the table's
-    /// window ([`super::CrossWhy::Method`]).
+    /// window ([`super::CrossWhy::Method`], and [`super::CrossWhy::End`]
+    /// for [`Self::EndInGap`]).
     ///
     /// - [`Self::Escalated`] is a band reading where the carrier comes
     ///   within the band of the surface: [`MeetFault::Touch`](crate::curve_pair::MeetFault::Touch), a meeting
@@ -109,15 +113,16 @@ impl CompositeRefusal {
     ///   a kernel fault every reader fails loud on (a classification
     ///   invariant at the Boolean, a fault at the split).
     #[must_use]
-    pub fn fault(self) -> crate::curve_pair::MeetFault {
+    pub(super) fn whose<T>(self) -> super::cross::WindowOf<T> {
         use crate::curve_pair::MeetFault;
-        match self {
+        super::cross::WindowOf::Stretch(match self {
+            Self::EndInGap(end, diag) => return super::cross::WindowOf::End(end, diag),
             Self::Escalated(diag) => MeetFault::Touch(diag),
             Self::Unsettled(why) => MeetFault::Unsettled(why),
             Self::FaceDegenerate(datum) => MeetFault::SurfaceUnread { datum },
             Self::Unread(pose) => MeetFault::Unsupported { pose },
             Self::Contradiction(readings) => MeetFault::Contradiction { readings },
-        }
+        })
     }
 }
 

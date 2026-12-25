@@ -219,10 +219,9 @@ pub(super) fn line_method<T: Decide>(
                 } else {
                     walked.windows.push((
                         (t - slack, t + slack),
-                        MeetFault::Unsettled(Unsettled::Meter {
+                        WindowOf::Stretch(MeetFault::Unsettled(Unsettled::Meter {
                             row: LineQuadricRead::ConeRootSlack.erased(),
-                        }),
-                        WindowOf::Stretch,
+                        })),
                     ));
                 }
             }

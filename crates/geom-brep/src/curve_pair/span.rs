@@ -1431,8 +1431,10 @@ impl<'a, T: Decide> Span<'a, T> {
     /// escalates on the chord as it would alone ([`RootUnplaced::Band`]).
     /// Either quotes, of the readings it turns on (the uncertain runs',
     /// and the chord's where that is in the gap), the one that binds first
-    /// (`MarginDiag::binds_before`), so the tolerance it offers decides
-    /// them all, and says whose it is ([`RootGap`]). A run [`RunReading::Unread`] joins
+    /// (`MarginDiag::binds_before`), and says whose it is ([`RootGap`]): a
+    /// tolerance that decides that one decides them all, so a refusal
+    /// that offers one offers one for all, and what the refusal names is
+    /// what the last of them to be decided asks. A run [`RunReading::Unread`] joins
     /// nothing, and the root is placed by its chords.
     ///
     /// # Errors
@@ -1516,8 +1518,8 @@ impl<'a, T: Decide> Span<'a, T> {
         match (first, gap) {
             // The place turns on a chord in the gap and on a run too: the
             // root escalates on its chord, as it would alone, and the
-            // refusal quotes the reading that binds, so the tolerance it
-            // offers decides both.
+            // refusal quotes the reading that binds: no tolerance decides
+            // it and leaves the other open.
             (Err(chord), Some(gap)) if gap.diag().margin.binds_before(chord.margin) => {
                 Err(RootUnplaced::Band(gap))
             }

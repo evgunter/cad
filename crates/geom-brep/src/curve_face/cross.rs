@@ -1250,32 +1250,33 @@ pub(super) struct Walked<T> {
     /// What holds each root where a search found the roots, in their
     /// order ([`Held`]); empty where they are closed forms.
     pub(super) held: Vec<Held<T>>,
-    /// Each window with its fault, and whose it is ([`WindowOf`]).
+    /// Each window with whose it is and what refused it ([`WindowOf`]).
     pub(super) windows: Vec<WalkWindow<T>>,
 }
 
-/// A window of [`Walked`]: where its meetings lie, what refused it, and
-/// whose it is.
-pub(super) type WalkWindow<T> = ((T, T), MeetFault, WindowOf<T>);
+/// A window of [`Walked`]: where its meetings lie, and whose it is.
+pub(super) type WalkWindow<T> = ((T, T), WindowOf<T>);
 
-/// **Whose a walk's window is.**
+/// **Whose a walk's window is, with what refused it.**
 #[derive(Clone, Copy, Debug)]
 pub(super) enum WindowOf<T> {
-    /// A stretch the walk could not read.
-    Stretch,
-    /// One root's slack ([`crate::half_angle::Located`]).
-    Root(crate::half_angle::Located<T>),
-    /// A span end's, whose own point the band reads in its gap of the
-    /// surface: the window's fault is that reading.
-    End(SpanEnd),
+    /// A stretch the walk could not read, on the method's fault.
+    Stretch(MeetFault),
+    /// One root's slack ([`crate::half_angle::Located`]), on the method's
+    /// fault.
+    Root(crate::half_angle::Located<T>, MeetFault),
+    /// A span end's, on the reading of its own point in the band's gap of
+    /// the surface.
+    End(SpanEnd, Indeterminate),
 }
 
-/// What a walk's window over `of` says: the end's where its fault is that
-/// end's own reading ([`WindowOf::End`]), otherwise the method's.
-fn window_why<T>(door: Door, fault: MeetFault, of: &WindowOf<T>) -> CrossWhy {
-    match (of, fault) {
-        (&WindowOf::End(end), MeetFault::Escalated(diag)) => CrossWhy::End { door, end, diag },
-        _ => CrossWhy::Method { door, fault },
+impl<T> WindowOf<T> {
+    /// What the window says of `door`: its end's, or the method's.
+    fn why(&self, door: Door) -> CrossWhy {
+        match *self {
+            Self::Stretch(fault) | Self::Root(_, fault) => CrossWhy::Method { door, fault },
+            Self::End(end, diag) => CrossWhy::End { door, end, diag },
+        }
     }
 }
 
@@ -1291,18 +1292,6 @@ impl<T: Decide> Walked<T> {
             held: Vec::new(),
             windows: Vec::new(),
         }
-    }
-
-    /// A window the method refused, a stretch of the span.
-    pub(super) fn push_window(&mut self, (window, fault): ((T, T), MeetFault)) {
-        self.windows.push((window, fault, WindowOf::Stretch));
-    }
-
-    /// The window over the span's `end`, whose own point read in the gap
-    /// on `diag`.
-    pub(super) fn push_end(&mut self, end: SpanEnd, window: (T, T), diag: Indeterminate) {
-        self.windows
-            .push((window, MeetFault::Escalated(diag), WindowOf::End(end)));
     }
 
     /// No root yet of a search: its roots are pushed each with its
@@ -1330,10 +1319,15 @@ impl<T: Decide> Walked<T> {
 
     /// Nothing local: one window over the whole span `params`.
     pub(super) fn whole(params: (T, T), fault: MeetFault) -> Self {
+        Self::windowed(params, WindowOf::Stretch(fault))
+    }
+
+    /// [`Self::whole`], the window being `of`'s.
+    pub(super) fn windowed(params: (T, T), of: WindowOf<T>) -> Self {
         Self {
             roots: Vec::new(),
             held: Vec::new(),
-            windows: vec![(super::ascending(params), fault, WindowOf::Stretch)],
+            windows: vec![(super::ascending(params), of)],
         }
     }
 
@@ -1374,11 +1368,15 @@ impl<T: Decide> Walked<T> {
                     .into_iter()
                     .map(|(window, why, located)| match why {
                         RootRefusal::Fault(fault) => Err(fault.readings()),
-                        why => Ok((
-                            window,
-                            why.into(),
-                            located.map_or(WindowOf::Stretch, WindowOf::Root),
-                        )),
+                        why => {
+                            let fault = why.into();
+                            Ok((
+                                window,
+                                located.map_or(WindowOf::Stretch(fault), |root| {
+                                    WindowOf::Root(root, fault)
+                                }),
+                            ))
+                        }
                     })
                     .collect::<Result<_, _>>()?,
             }),
@@ -1393,7 +1391,7 @@ impl<T: Decide> Walked<T> {
     fn widened(&self, span: &Span<'_, T>, band: Band) -> impl Iterator<Item = WalkWindow<T>> {
         self.windows
             .iter()
-            .map(move |&(window, fault, of)| (super::widened(span, window, band), fault, of))
+            .map(move |&(window, of)| (super::widened(span, window, band), of))
     }
 
     /// **The located roots whose slack misses the span**, taken out of
@@ -1403,8 +1401,8 @@ impl<T: Decide> Walked<T> {
     /// other window stays as the walk made it.
     fn past_ends(mut self, span: &Span<'_, T>, band: Band) -> (Self, Vec<PastEnd<T>>) {
         let mut past = Vec::new();
-        self.windows.retain(|&(window, fault, of)| match of {
-            WindowOf::Root(root)
+        self.windows.retain(|&(window, of)| match of {
+            WindowOf::Root(root, fault)
                 if super::on_span(span, super::widened(span, window, band), band).is_empty() =>
             {
                 past.push((root, fault));
@@ -1419,12 +1417,12 @@ impl<T: Decide> Walked<T> {
     /// where it meets the span ([`super::on_span`]: W3, at every turn), in
     /// the method's order.
     #[cfg(test)]
-    pub(super) fn on_span(&self, span: &Span<'_, T>, band: Band) -> Vec<((T, T), MeetFault)> {
+    pub(super) fn on_span(&self, span: &Span<'_, T>, band: Band) -> Vec<WalkWindow<T>> {
         self.widened(span, band)
-            .flat_map(|(window, fault, _)| {
+            .flat_map(|(window, of)| {
                 super::on_span(span, window, band)
                     .into_iter()
-                    .map(move |piece| (piece, fault))
+                    .map(move |piece| (piece, of))
             })
             .collect()
     }
@@ -1615,9 +1613,9 @@ pub fn cross<T: crate::ScalarLanes>(
     let (walked, past) = walked.past_ends(span, band);
     let windows = walked
         .widened(span, band)
-        .map(|(window, fault, of)| Undecided {
+        .map(|(window, of)| Undecided {
             window,
-            why: window_why(door, fault, &of),
+            why: of.why(door),
         })
         .collect::<Vec<_>>();
     let placed = place_past(span, (&walked.roots, &walked.reaches()), &past, &on, band);

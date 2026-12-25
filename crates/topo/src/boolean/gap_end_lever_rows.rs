@@ -14,10 +14,12 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use super::curved_lane_spline_rows::{spline_sheet, wall};
+use super::curved_lane_spline_rows::{cover_all, spline_sheet, sweep_declared, wall};
 use super::planar_lane_carrier_rows::{sweep_a, sweep_under};
-use super::{EdgeEnds, factored_crossing};
-use crate::boolean::{BooleanDecision, BooleanError, EndAtFace, Operand};
+use super::{EdgeEnds, VertexFaceRead, factored_crossing};
+use crate::boolean::{
+    BooleanDecision, BooleanError, CoverSide, DeclarationRead, EndAtFace, Operand,
+};
 use crate::entity::{EntityId, FaceKey, VertexKey};
 use crate::gap_end_fixtures::{
     GAP, Seat, assert_the_ends_own, band, ends_at, flattened_cube, stood_off,
@@ -75,7 +77,26 @@ fn assert_the_vertexs(what: &str, a: &Body<f64>, (b, face): (&Body<f64>, FaceKey
     let Err(err) = sweep_a(a, b) else {
         panic!("{what}: an end in the gap refuses");
     };
-    assert_refused(what, &err, (Operand::A, v), face);
+    let read = match b.proven_face(face).expect_described() {
+        geom::Surface::Plane { .. } => VertexFaceRead::Plane,
+        _ => VertexFaceRead::Curved,
+    };
+    assert_refused(what, &err, (Operand::A, v), (face, read));
+}
+
+/// What a refusal of a vertex against a face read as `read` ends on: the
+/// move, and against a curved face the tolerance [`GAP`] gives.
+fn recourse(read: VertexFaceRead) -> String {
+    let apart = "Recourse: move the parts so they clearly meet or clearly stand apart there";
+    match read {
+        VertexFaceRead::Plane => apart.to_owned(),
+        VertexFaceRead::Curved => {
+            format!("{apart}, or, if this gap is intended, tighten the tolerance below ")
+        }
+        VertexFaceRead::Covered => {
+            "Recourse: move the parts so the vertex lies clearly on that face".to_owned()
+        }
+    }
 }
 
 /// As [`assert_the_vertexs`], of a refusal in hand.
@@ -83,7 +104,7 @@ fn assert_refused(
     what: &str,
     err: &BooleanError,
     (operand, vertex): (Operand, VertexKey),
-    face: FaceKey,
+    (face, read): (FaceKey, VertexFaceRead),
 ) {
     let (BooleanError::Escalated { decision, diag }
     | BooleanError::CurvedPierceEscalated { decision, diag, .. }) = err
@@ -94,6 +115,7 @@ fn assert_refused(
         operand,
         vertex,
         face,
+        read,
     };
     assert_eq!(*decision, BooleanDecision::EdgeEnd(end), "{what}: {err:?}");
     assert_the_ends_own(what, diag);
@@ -102,11 +124,21 @@ fn assert_refused(
         text.contains(&format!(
             "whether a vertex of one solid lies on a face of the other is undecided: {}. ",
             diag.payload()
-        )) && text.ends_with(
-            "Recourse: move the parts so they clearly meet or clearly stand apart there"
-        ) && !text.contains("crossing"),
+        )) && text.contains(&recourse(read))
+            && !text.contains("crossing"),
         "{what}: {text}"
     );
+    // The words the vertex's own refusal has, on this reading.
+    let vertexs = BooleanError::Escalated {
+        decision: BooleanDecision::Coincidence(read.question(), DeclarationRead::Moot),
+        diag: *diag,
+    };
+    let own = BooleanError::Escalated {
+        decision: *decision,
+        diag: *diag,
+    };
+    let said = |e: &BooleanError| e.render(geom_brep::recourse::Reading::Build);
+    assert_eq!(said(&own), said(&vertexs), "{what}");
     let cited: Vec<_> = err.site().iter().map(|e| (e.side, e.key)).collect();
     for cite in [
         (operand, EntityId::Vertex(vertex)),
@@ -220,6 +252,23 @@ fn a_dipping_splines_gap_end_is_its_vertexs() {
     }
 }
 
+/// **A covered spline's**: under a one-sided cover the vertex is asked
+/// whether it lies on the face, and is moved onto it, since the contact
+/// declared is against standing apart. Red where the end keeps the uncovered
+/// face's question.
+#[test]
+fn a_covered_splines_gap_end_asks_the_covered_vertexs_question() {
+    let [_, (_, b, face, seat)] = seats();
+    let gap = GAP * band().zero();
+    let control = [(0.0, 0.0), (0.2, 0.02), (0.4, 0.1)].map(|(x, h)| seat.point(x, 0.0, gap + h));
+    let (mut a, _, _) = spline_sheet(control, [1.0; 3], seat.tangents[1]);
+    let v = stood_off(&mut a, control[0], -seat.normal);
+    let declared = cover_all(&a, &b, CoverSide::Off(geom_core::Sign::Positive));
+    let err = sweep_declared(&a, &b, &declared).expect_err("an end in the gap refuses");
+    let read = (face, VertexFaceRead::Covered);
+    assert_refused("a covered spline", &err, (Operand::A, v), read);
+}
+
 /// **An end of an equal cylinder pair's edge against a bisector plane**
 /// ([`factored_crossing`]), which stands for the partner wall there: a rim
 /// arc of the unit wall about `z`, its near end `0.1` rad from the node
@@ -256,7 +305,12 @@ fn a_partner_edges_gap_end_off_a_bisector_plane_is_its_vertexs() {
     )
     .err()
     .expect("an end in the gap refuses");
-    assert_refused("the partner's rim", &err, (Operand::B, v), partner);
+    assert_refused(
+        "the partner's rim",
+        &err,
+        (Operand::B, v),
+        (partner, VertexFaceRead::Curved),
+    );
 
     // The same rim as the swept edge's, against the partner wall itself.
     let mut other = Body::<f64>::new();
@@ -285,7 +339,12 @@ fn a_partner_edges_gap_end_off_a_bisector_plane_is_its_vertexs() {
         ..Default::default()
     };
     let err = sweep_under(&y, &other, &declared).expect_err("an end in the gap refuses");
-    assert_refused("the swept rim", &err, (Operand::A, v), first_face(&other));
+    assert_refused(
+        "the swept rim",
+        &err,
+        (Operand::A, v),
+        (first_face(&other), VertexFaceRead::Curved),
+    );
 }
 
 /// **An end that is no vertex's keeps the crossing's decision**: where a
@@ -295,7 +354,6 @@ fn a_partner_edges_gap_end_off_a_bisector_plane_is_its_vertexs() {
 /// vertex, or takes the other end's name.
 #[test]
 fn a_windowed_end_names_no_vertex() {
-    use geom_brep::curve_face::end_root;
     let b = band();
     let diag = f64::midpoint(b.zero(), b.escalate())
         .sign_within(b)
@@ -312,7 +370,7 @@ fn a_windowed_end_names_no_vertex() {
     );
     let (round, side) = wall(1.0, 1.0, 1.2, (-1.0, 1.0));
     let surface = round.proven_face(side).expect_described().clone();
-    let whole = EdgeEnds::of(Operand::A, face, [u, v]);
+    let whole = EdgeEnds::of(Operand::A, (face, VertexFaceRead::Curved), [u, v]);
     let read = |named, end| {
         let why = CrossWhy::End {
             door: Door::LineRoots,
@@ -329,13 +387,14 @@ fn a_windowed_end_names_no_vertex() {
             operand: Operand::A,
             vertex,
             face,
+            read: VertexFaceRead::Curved,
         })
     };
     let roots = BooleanDecision::WallRoots(crate::boolean::WallRung::Discriminant);
     for (windowed, want) in [
         (whole, [named(u), named(v)]),
-        (whole.windowed(end_root::SpanEnd::Start), [roots, named(v)]),
-        (whole.windowed(end_root::SpanEnd::End), [named(u), roots]),
+        (whole.windowed(SpanEnd::Start), [roots, named(v)]),
+        (whole.windowed(SpanEnd::Stop), [named(u), roots]),
     ] {
         let got = [SpanEnd::Start, SpanEnd::Stop].map(|end| read(windowed, end));
         assert_eq!(got, want);

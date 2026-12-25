@@ -411,7 +411,7 @@ pub(super) fn conic_quadric_method<T: Decide>(
                     windows: refused
                         .roots
                         .iter()
-                        .map(|&t| ((t - slack, t + slack), fault, WindowOf::Stretch))
+                        .map(|&t| ((t - slack, t + slack), WindowOf::Stretch(fault)))
                         .collect(),
                 }
             }

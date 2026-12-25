@@ -158,7 +158,7 @@ pub(super) fn factored_crossing<T: Decide + crate::props::AtRestPolicy>(
         Some(
             super::plane_refused::<T>(
                 why,
-                super::EdgeEnds::of(x_is, face, [u, v]),
+                super::EdgeEnds::of(x_is, (face, super::VertexFaceRead::Curved), [u, v]),
                 |diag| BooleanError::Escalated {
                     decision: BooleanDecision::Coincidence(
                         Coincide::EdgeOnCurvedFace,
@@ -572,7 +572,7 @@ pub(super) fn passes<T: geom_brep::ScalarLanes>(
     // planar lane reads one, reading no declaration; what the band cannot
     // part leaves the edge unread.
     let refused = |why| {
-        let named = super::EdgeEnds::of(y_is, wall, [u, v]);
+        let named = super::EdgeEnds::of(y_is, (wall, super::VertexFaceRead::Curved), [u, v]);
         super::plane_refusal(why, named, |diag| BooleanError::Escalated {
             decision: BooleanDecision::Coincidence(
                 Coincide::EdgeOnCurvedFace,

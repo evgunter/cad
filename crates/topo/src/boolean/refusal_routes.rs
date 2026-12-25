@@ -135,10 +135,10 @@ pub enum BooleanDecision {
     Crossing(CrossingDecision),
     /// Whether an end of an edge of one solid lies on a face of the other,
     /// read on the edge's own curve there
-    /// ([`geom_brep::curve_face::CrossWhy::End`]): the question
-    /// [`Coincide::VertexOnFace`] asks of the vertex, whose words and lever
-    /// it takes, and which is asked again of the curve because a vertex
-    /// stands within the tolerance of its edges and not on them.
+    /// ([`geom_brep::curve_face::CrossWhy::End`]): the question the sweep
+    /// asks of the vertex there ([`EndAtFace::question`]), whose words and
+    /// ending it takes, and which is asked again of the curve because a
+    /// vertex stands within the tolerance of its edges and not on them.
     EdgeEnd(EndAtFace),
     /// A reading the result's gate took of a pair the operation recorded
     /// (`[topology.tiers]`'s confirmation, [`crate::CensusEscalation`]):
@@ -353,6 +353,17 @@ pub struct EndAtFace {
     pub vertex: crate::entity::VertexKey,
     /// The face, of the other solid.
     pub face: crate::entity::FaceKey,
+    /// The reading the sweep takes of the vertex against that face, which
+    /// the face chooses.
+    pub read: super::VertexFaceRead,
+}
+
+impl EndAtFace {
+    /// The coincidence asked of the vertex, and so of the end.
+    #[must_use]
+    pub const fn question(self) -> Coincide {
+        self.read.question()
+    }
 }
 
 /// **What a coincidence's door read of the face pair's declaration
@@ -1347,18 +1358,6 @@ impl MarginQuestion for geom_brep::LocusMargin {
 }
 
 impl BooleanDecision {
-    /// The key [`crate::test_support::offer_key`] gives this decision: a
-    /// coincidence's drops what its door read of the declaration, and an
-    /// edge end's which end it is.
-    #[must_use]
-    pub fn offer_key(self) -> String {
-        match self {
-            Self::Coincidence(which, _) => format!("Coincidence({which:?})"),
-            Self::EdgeEnd(_) => "EdgeEnd".to_owned(),
-            other => format!("{other:?}"),
-        }
-    }
-
     /// The decision a pierce point's face normal escalated on.
     pub(crate) const fn of_normal(decision: NormalDecision) -> Self {
         match decision {
@@ -1420,7 +1419,7 @@ impl BooleanDecision {
                 "whether a point lies inside a face, on its boundary, or outside it"
             }
             Self::Crossing(decision) => decision.subject(),
-            Self::EdgeEnd(_) => Coincide::VertexOnFace.subject(),
+            Self::EdgeEnd(end) => end.question().subject(),
             Self::VertexOnVertex => "whether two vertices coincide",
             Self::SplitPointOnCircle => "whether a split point lies on the circle it was placed on",
             Self::LoopTurn(why) => why.subject(),
@@ -1570,10 +1569,7 @@ impl BooleanDecision {
                 Ending::Lever(crate::boolean::placement_lever(None))
             }
             Self::Crossing(decision) => Ending::Sized(decision.sized()),
-            // The vertex was read before its edge's end, in the zero band
-            // or off, so a smaller tolerance may bring it into the band, as
-            // the question's own lever says.
-            Self::EdgeEnd(_) => Coincide::VertexOnFace.ending(),
+            Self::EdgeEnd(end) => end.question().ending(),
             // Both definite verdicts pass (the vertices meet, or lie
             // apart); a negative distance is not a verdict.
             Self::VertexOnVertex => sized(
@@ -2001,11 +1997,17 @@ pub(in crate::boolean) mod tests {
                     .map(BooleanDecision::Crossing)
                     .collect(),
                 BooleanDecisionKind::EdgeEnd => {
-                    vec![BooleanDecision::EdgeEnd(super::EndAtFace {
-                        operand: Operand::A,
-                        vertex: VertexKey::default(),
-                        face: crate::entity::FaceKey::default(),
-                    })]
+                    <crate::VertexFaceRead as geom_core::decision::Decision>::ALL
+                        .iter()
+                        .map(|&read| {
+                            BooleanDecision::EdgeEnd(super::EndAtFace {
+                                operand: Operand::A,
+                                vertex: VertexKey::default(),
+                                face: crate::entity::FaceKey::default(),
+                                read,
+                            })
+                        })
+                        .collect()
                 }
                 BooleanDecisionKind::VertexOnVertex => vec![BooleanDecision::VertexOnVertex],
                 BooleanDecisionKind::SplitPointOnCircle => {
@@ -2609,12 +2611,17 @@ pub(in crate::boolean) mod tests {
                     SizedPass::NonNegative,
                 ),
             ),
-            // The vertex's own question, and its lever, of its edge's end.
-            BooleanDecision::EdgeEnd(_) => (
-                "whether a vertex of one solid lies on a face of the other",
-                Ending::Lever(
-                    "Recourse: move the parts so they clearly meet or clearly stand apart there",
+            // Its vertex's own question, as the face chooses it.
+            BooleanDecision::EdgeEnd(end) => want(
+                BooleanDecision::Coincidence(
+                    match end.read {
+                        crate::VertexFaceRead::Plane => Coincide::VertexOnFace,
+                        crate::VertexFaceRead::Curved => Coincide::VertexOnCurvedFace,
+                        crate::VertexFaceRead::Covered => Coincide::VertexOnCoveredFace,
+                    },
+                    DeclarationRead::Moot,
                 ),
+                readable,
             ),
             BooleanDecision::SplitPointOnCircle => (
                 "whether a split point lies on the circle it was placed on",

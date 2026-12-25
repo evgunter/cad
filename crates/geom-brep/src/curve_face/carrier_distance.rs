@@ -381,12 +381,8 @@ fn reading<T: Decide>(
     let line = ConvexLine::of(surface, carrier);
     let rho = reach(surface);
     let dist = |q| height(surface, q);
-    let (alone, both) = ([run.end], [run.end, run.root]);
-    let ends = if root == Root::Held && line.is_some() {
-        &alone[..]
-    } else {
-        &both[..]
-    };
+    let read_root = !(root == Root::Held && line.is_some());
+    let ends = (run.end, read_root.then_some(run.root));
     let pieces = || walk_within(dist, rho, carrier, run, most, band);
     let inner = |open| between_ends(line, (run, root), pieces, open, band);
     ends_then(dist, carrier, ends, inner, band)
@@ -883,7 +879,7 @@ pub(crate) fn run_on_plane<T: Decide>(
     let rho = MedialDistance::Unbounded;
     let pieces = || walk_pieces(dist, rho, carrier, run.ascending(), JOIN_BUDGET, band);
     let inner = |open| between_ends(line, (run, Root::Read), pieces, open, band);
-    ends_then(dist, carrier, &[run.end, run.root], inner, band) == RunReading::On
+    ends_then(dist, carrier, (run.end, Some(run.root)), inner, band) == RunReading::On
 }
 
 /// A circle's centre, read through its readings: its point at `0`, back
@@ -1109,20 +1105,20 @@ pub fn run_within_reading<T: Decide>(
     run: Run<T>,
     band: Band,
 ) -> RunReading {
-    let ends = [run.end, run.root];
+    let ends = (run.end, Some(run.root));
     let most = Allowed::fixed(RUN_BUDGET).limit();
     let pieces = |_| walk_pieces(&dist, rho, carrier, run.ascending(), most, band);
-    ends_then(&dist, carrier, &ends, pieces, band)
+    ends_then(&dist, carrier, ends, pieces, band)
 }
 
 /// **A run read at `ends`, then by `pieces` for what lies between them**
 /// ([`run_within_reading`]), handed the reading of an end in the band's
-/// gap where there is one. The first of `ends` is [`Run::end`]; a root the
-/// reader holds on the surface is not among them.
+/// gap where there is one: [`Run::end`] and the root, `None` where the
+/// reader holds that on the surface.
 fn ends_then<T: Decide>(
     dist: impl Fn(Point3<T>) -> Option<(T, Vec3<T>)>,
     carrier: &geom::Curve3<T>,
-    ends: &[T],
+    (end, root): (T, Option<T>),
     pieces: impl FnOnce(Option<geom_core::Indeterminate>) -> Between,
     band: Band,
 ) -> RunReading {
@@ -1132,7 +1128,7 @@ fn ends_then<T: Decide>(
     // (C5: a run with a point in the gap, an end included, joins neither
     // way).
     let ended = |ending| Err(Ended { ending, report: () });
-    let off = k_stats::read_in_turn(EndRunRead::Off, ends.iter().copied(), |t| {
+    let off = k_stats::read_in_turn(EndRunRead::Off, [end].into_iter().chain(root), |t| {
         let read = dist(carrier.eval(t)).map(|(dist, _)| end_at(dist, band));
         Ok::<_, core::convert::Infallible>(match read {
             Some(RunReading::Off) => Ok(Sign::Positive),
