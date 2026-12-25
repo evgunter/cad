@@ -784,7 +784,9 @@ impl<'a> Cx<'a> {
 ///   FUNCTIONS, not about any value, and `trig::fold` never runs a
 ///   zeroth halving. An arcsine's `sqrt(1 − X²)`, which is zero at
 ///   `X = ±1`, stands in numerators alone, and its halves are
-///   `cos(φ/2ʲ) ≥ cos(π/4)`, ends included.
+///   `cos(φ/2ʲ) ≥ cos(π/4)`, ends included. A direction's
+///   `sqrt(X² + Y²)` is minted only where its argument is positive by
+///   its form, and no fraction of its angle is folded.
 /// - **(iii) the root relation's denominators.** `sqrt(X)² → X` puts
 ///   `X`'s denominator under the result, and a root key `s` below the
 ///   line squared is `X` turned over: a denominator already in the DAG

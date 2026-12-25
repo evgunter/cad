@@ -8440,6 +8440,187 @@ mod tests {
         assert_eq!(rows, ["numeric"; 2], "{counts:?}");
     }
 
+    /// A drawn term of an angle: which function, of which operands, times
+    /// which multiple `k / 2ᵐ`.
+    #[derive(Clone, Copy, Debug)]
+    struct Term {
+        of: usize,
+        with: usize,
+        k: i32,
+        m: u32,
+    }
+
+    /// What a drawn closed form gets wrong.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    enum Broken {
+        Nothing,
+        /// A half's cosine with the other sign.
+        HalfSign,
+        /// An arcsine's cosine as `√(1 + X²)`.
+        WrongRoot,
+        /// The angle's own sign dropped from its sine.
+        Even,
+        /// `atan2`'s operands exchanged.
+        Exchanged,
+    }
+
+    /// The angle of `t` and its `(sin, cos)` by hand, over the parameters
+    /// `v`: every base the rule knows, a bare `atan2` of two parameters and
+    /// one of a direction that a parameter shrinks to no length, whose two
+    /// quotients are written with that parameter cancelled.
+    fn drawn_term<T: Real>(t: Term, v: [T; 3], broken: Broken) -> (T, (T, T)) {
+        let n = T::from_f64;
+        let one = T::one();
+        let [p, q, r] = v;
+        let x = [p, q, p * q, (one + p) / n(2.0), one - r * r][t.with % 5];
+        let root = |x: T| {
+            if broken == Broken::WrongRoot {
+                (one + x * x).sqrt()
+            } else {
+                (one - x * x).sqrt()
+            }
+        };
+        let turned = |s: T, c: T| match broken {
+            Broken::Exchanged => (c, s),
+            _ => (s, c),
+        };
+        let (angle, (s, c)) = match t.of % 6 {
+            0 => {
+                let h = (one + x * x).sqrt();
+                (x.atan(), (x / h, one / h))
+            }
+            1 => (x.asin(), (x, root(x))),
+            // A square root's: the half chord of a circle's root.
+            2 => {
+                let rho = x * x / (one + x * x);
+                (rho.sqrt().asin(), (rho.sqrt(), (one - rho).sqrt()))
+            }
+            3 => {
+                let h = (q * q + r * r).sqrt();
+                (q.direction_angle(r), turned(q / h, r / h))
+            }
+            4 => {
+                let h = (q * q + r * r).sqrt();
+                (q.atan2(r), turned(q / h, r / h))
+            }
+            _ => {
+                let h = (one + q * q).sqrt();
+                let l = r * r;
+                ((l * q).atan2(l), turned(q / h, one / h))
+            }
+        };
+        let (mut angle, mut s, mut c) = (angle, s, c);
+        for _ in 0..t.m {
+            let half = ((one + c) / n(2.0)).sqrt();
+            angle = angle / n(2.0);
+            s = s / (n(2.0) * half);
+            c = if broken == Broken::HalfSign {
+                -half
+            } else {
+                half
+            };
+        }
+        let (mut sk, mut ck) = (T::zero(), one);
+        for _ in 0..t.k.unsigned_abs() {
+            (sk, ck) = (sk * c + ck * s, ck * c - sk * s);
+        }
+        if t.k < 0 && broken != Broken::Even {
+            sk = -sk;
+        }
+        (angle * n(f64::from(t.k)), (sk, ck))
+    }
+
+    /// `sin` and `cos` of the drawn sum and a turn of `eighths·π/4`, less the
+    /// closed forms by hand.
+    fn drawn_gap<T: Real>(terms: &[Term], eighths: i32, v: [T; 3], broken: Broken) -> [T; 2] {
+        let turn = T::pi() * T::from_f64(f64::from(eighths) / 4.0);
+        let (mut angle, (mut s, mut c)) = (turn, turn.sin_cos());
+        for (i, &t) in terms.iter().enumerate() {
+            let broken = if i == 0 { broken } else { Broken::Nothing };
+            let (a, (st, ct)) = drawn_term(t, v, broken);
+            angle = angle + a;
+            (s, c) = (s * ct + c * st, c * ct - s * st);
+        }
+        let (sin, cos) = angle.sin_cos();
+        [sin - s, cos - c]
+    }
+
+    /// **No identity that a form proves fails at a member where it has a
+    /// value.** Drawn sums of the inverse functions' multiples and turns of
+    /// `π`, their sine and cosine against closed forms by hand, half of
+    /// them broken in one place. The question is put to the expression
+    /// ([`Expression::proves_zero`]), which reads no value, so a proof is a
+    /// claim of every member: each is enclosed at the origin, at `±1`,
+    /// beside both, and at drawn points, and a certified enclosure holds
+    /// the zero.
+    #[test]
+    fn rule_d_proves_no_drawn_identity_that_fails_at_a_member() {
+        use crate::real::Expression as _;
+        let mut rng = test_utils::fuzz::Rng::from_seed(test_utils::fuzz::seed());
+        let special = [0.0, 1.0, -1.0, 1e-9, -1e-9, 1.0 - 1e-9, -1.0 + 1e-9];
+        let broken = [
+            Broken::HalfSign,
+            Broken::WrongRoot,
+            Broken::Even,
+            Broken::Exchanged,
+        ];
+        let (mut proven, mut kept) = ([0usize; 6], 0usize);
+        for _ in 0..test_utils::fuzz::scaled(600) {
+            let terms: Vec<Term> = (0..1 + rng.below(2))
+                .map(|_| Term {
+                    of: rng.below(6),
+                    with: rng.below(5),
+                    k: [1, 2, 3, -1, -2][rng.below(5)],
+                    m: [0, 0, 0, 1, 2][rng.below(5)],
+                })
+                .collect();
+            let eighths = i32::try_from(rng.below(8)).unwrap();
+            let how = if rng.below(2) == 0 {
+                Broken::Nothing
+            } else {
+                broken[rng.below(4)]
+            };
+            let (claims, _) = with_session(budget(), || {
+                let v = [p("p", 0.3), p("q", 0.4), p("r", 0.5)];
+                drawn_gap(&terms, eighths, v, how)
+                    .map(|gap| gap.expression().and_then(|e| e.proves_zero()).is_some())
+            });
+            if claims == [false; 2] {
+                kept += 1;
+                continue;
+            }
+            if how == Broken::Nothing {
+                for t in &terms {
+                    proven[t.of] += 1;
+                }
+            }
+            for at in 0..60 {
+                let mut draw = |i: usize| {
+                    if at < 40 && (at >> i) & 1 == 0 {
+                        special[rng.below(special.len())]
+                    } else {
+                        2.0 * rng.unit() - 1.0
+                    }
+                };
+                let v = [draw(0), draw(1), draw(2)];
+                let gap = drawn_gap(&terms, eighths, v.map(Interval::from_f64), how);
+                for (claimed, gap) in claims.into_iter().zip(gap) {
+                    let holds = |e: crate::Ends| e.lo() <= 0.0 && e.hi() >= 0.0;
+                    assert!(
+                        !claimed || gap.certified_bracket().is_none_or(holds),
+                        "proven zero and {gap:?} at {v:?}: {terms:?} + {eighths}·π/4, {how:?}"
+                    );
+                }
+            }
+        }
+        // Every base is proven somewhere, but the two whose direction may have
+        // no length.
+        assert!(
+            proven[..4].iter().all(|&n| n > 0) && proven[4..] == [0, 0],
+            "{proven:?}, {kept} kept"
+        );
+    }
+
     /// **Nothing folds at an argument that is not `q·atan(X)`**: an
     /// `atan2` of no decided length, an `atan` plus a constant, a non-dyadic multiple, a
     /// product of two `atan`s — each a TRUE identity of the reals that
