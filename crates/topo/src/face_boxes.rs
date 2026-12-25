@@ -54,6 +54,7 @@ pub struct FaceBoxes {
 
 /// The most rings a planar face's region is read off without their
 /// boxes: a tree's leaf, which tests as many.
+// work-bound: construction — a face of more rings is asked through the tree of their boxes, another route to one answer
 const WALKED_RINGS: usize = bvh::LEAF_SIZE;
 
 /// **The boxes of a face's rings**, padded as the faces' are, each the

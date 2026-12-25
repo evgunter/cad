@@ -160,9 +160,8 @@ fn seams(body: &Body<f64>, wall: FaceKey) -> Vec<HalfEdgeKey> {
 /// flat wall re-charted onto its plane stretched `in_band()` past each
 /// seam: the stated column at each chart boundary sits inside the band
 /// at the probe, and the column the start's foot names holds exactly.
-/// Each seam takes that interior column. (Its certification, a band's
-/// width from the chart boundary, is the seam class's own question and
-/// escalates there; this row is the pick's.)
+/// Each seam takes that interior column, which certifies: a band's width
+/// from the chart boundary the seam class reads it by the collapse.
 #[test]
 fn a_seam_inside_a_chart_a_hair_wider_takes_its_interior_column() {
     let body = semicircle_prism::<f64>();
@@ -210,6 +209,15 @@ fn a_seam_inside_a_chart_a_hair_wider_takes_its_interior_column() {
             "{h:?}: the column the foot names, {inset:e} inside the boundary: {}",
             line.value
         );
+        let edge = wider.get_half_edge(h).unwrap().edge;
+        let curve = wider
+            .get_curve_geom(wider.get_edge(edge).unwrap().curve)
+            .and_then(topo::CurveGeom::certified)
+            .unwrap();
+        let (t0, t1) = curve.params();
+        let surface = wider.face_surface(flat).unwrap();
+        geom_brep::PcurveCache::certify(image, t0, t1, curve.carrier(), surface, band())
+            .unwrap_or_else(|e| panic!("{h:?}: the interior column certifies: {e:?}"));
     }
 }
 
