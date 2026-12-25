@@ -1614,8 +1614,11 @@ decisions are:
 - **A turn that no mate fixes is the least turn**, so that a mate moves
   the copy no more than it must.
 - **A new row with an empty seat is not part of the placement yet**, and
-  stops nothing. A row that was loaded and lost its pick holds the
-  draft, because leaving it out would delete the mate.
+  stops nothing. But a pick that is wrong holds the draft until it is
+  replaced or its row removed: one that the row's kind does not read, or
+  two on one side that make no pose together. A row that was loaded and
+  lost its pick holds the draft too, because leaving it out would delete
+  the mate.
 - **A flag is a flat face and a line in it, a pivot an axis and a point
   on it**, each picked on each part. The line is an edge of the face, or a
   second flat face, which is how "this side level with that side" is
@@ -1633,10 +1636,14 @@ decisions are:
   refuses that. A plane and a flag open opposed. A pivot opens in the
   sense that sets its flat faces against each other: a face picked, or the
   one that a rim bounds, whichever way the rim's own axis runs. Where a
-  side has no such face, it opens as an axis does.
+  side has no such face, as a cone has not, it opens as an axis does. *Not
+  yet* by which side of a cone the material is on
+  (`work/ux/a-cones-pivot-opens-by-its-axis-and-may-land-head-down.md`).
 - **A row holds one sense**, wherever the bundle wrote its flips, so a
-  seat picked again leaves the copy the way up it was. The sides are
-  written as they were until something on them changes.
+  seat picked again leaves the copy the way up it was. A pivot keeps how
+  its sides' flat faces look at each other, since another rim's axis may
+  run the other way. The sides are written as they were until something on
+  them changes.
 - **An offset runs out of the target's face**, or along a pivot's axis the
   way that its arrow points. It is offered only where the direction can be
   named: not on a flag that is itself a variable.

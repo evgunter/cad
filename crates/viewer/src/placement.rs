@@ -2556,6 +2556,11 @@ pub struct MateRow {
     /// The sense given: whether `to` is turned round. `None` while none
     /// was, and the row reads as it opened ([`Self::opens`]).
     flip: Option<bool>,
+    /// **The sides the sense was given over**, `on` and `to`, where one has
+    /// been seated anew since. Two rims' axes may run opposite ways where
+    /// their faces look one way, so the sense is kept as how those faces
+    /// look at each other ([`Self::flip`]).
+    over: Option<Box<[MateSideDraft; 2]>>,
     /// **The sense a row given none opened in**: the one agreeing with a
     /// direction the mates before it fix ([`opening_senses`]). It stands
     /// when those mates leave, so removing one turns no copy over, until
@@ -2606,6 +2611,7 @@ impl MateRow {
             kind,
             unread: false,
             flip: None,
+            over: None,
             opens: None,
             on: MateSideDraft::default(),
             to: MateSideDraft::default(),
@@ -2662,6 +2668,7 @@ impl MateRow {
             kind,
             unread: read.is_none(),
             flip: senses(kind).map(|_| as_written.flip),
+            over: None,
             opens: None,
             on: written(&mate.on, on, Some(DrawnBody::new(placement, 0))),
             to: written(&mate.to, to, None),
@@ -2746,25 +2753,38 @@ impl MateRow {
     /// none was, the one it opened in, its kind's own where the mates
     /// before it say nothing of it, and, of a pivot, the one that sets the
     /// flat faces its sides are read at against each other
-    /// ([`Self::faces_meet`]); never for a kind with no sense.
+    /// ([`Self::faces_meet`]); never for a kind with no sense. A sense given
+    /// stands for how the faces look at each other, where both sides have
+    /// one, and for the turn itself elsewhere.
     #[must_use]
     pub fn flip(&self) -> bool {
-        senses(self.kind).is_some()
-            && self.flip.or(self.opens).unwrap_or_else(|| {
-                !self.datum && self.faces_meet().unwrap_or(opens_turned(self.kind))
-            })
+        if senses(self.kind).is_none() {
+            return false;
+        }
+        let turn = self.faces_meet([&self.on, &self.to]);
+        let Some(given) = self.flip else {
+            return self
+                .opens
+                .unwrap_or_else(|| !self.datum && turn.unwrap_or(opens_turned(self.kind)));
+        };
+        let over = self.over.as_deref();
+        let was = over.and_then(|[on, to]| self.faces_meet([on, to]));
+        match (was, turn) {
+            (Some(was), Some(turn)) => given == (was == turn),
+            _ => given,
+        }
     }
 
     /// **Whether a pivot is turned round for its sides' flat faces to meet**,
     /// outward normal against outward normal, where each side is read at one
     /// flat face: the face itself, or the one its rim bounds. `None` where a
     /// side is read at none, or a rim bounds two.
-    fn faces_meet(&self) -> Option<bool> {
-        let with = |side| self.side(side).pivot_faces();
+    fn faces_meet(&self, [on, to]: [&MateSideDraft; 2]) -> Option<bool> {
+        let with = |given| self.reads(given).pivot_faces();
         // Each says whether its face looks along the axis it gives; the
         // axes mated the same way, the faces look opposite ways where the
         // two differ.
-        Some(with(MateSide::On)? == with(MateSide::To)?)
+        Some(with(on)? == with(to)?)
     }
 
     /// How far the row's `to` stands off along its own direction, `None`
@@ -2786,11 +2806,16 @@ impl MateRow {
     /// The row's side, as its kind reads it.
     #[must_use]
     pub fn side(&self, side: MateSide) -> MateSideView<'_> {
+        self.reads(match side {
+            MateSide::On => &self.on,
+            MateSide::To => &self.to,
+        })
+    }
+
+    /// `given`, as the row's kind reads it.
+    fn reads<'r>(&'r self, given: &'r MateSideDraft) -> MateSideView<'r> {
         MateSideView {
-            given: match side {
-                MateSide::On => &self.on,
-                MateSide::To => &self.to,
-            },
+            given,
             kind: self.kind,
             carriers: &self.carriers,
         }
@@ -2816,8 +2841,16 @@ impl MateRow {
         self.seat(side, MateSideDraft::Given(holds));
     }
 
-    /// `side` holding `given`, and the sense the row opens in read again.
+    /// `side` holding `given`: the sense given kept over what the sides
+    /// held ([`Self::over`]), and the one the row opens in read again.
     fn seat(&mut self, side: MateSide, given: MateSideDraft) {
+        // The sides as they are, unless they say less than those held.
+        let known = self.faces_meet([&self.on, &self.to]).is_some();
+        let bare = |over: &[MateSideDraft; 2]| over.iter().any(MateSideDraft::holds_nothing);
+        if self.flip.is_some() && (known || self.over.as_deref().is_none_or(bare)) {
+            self.flip = Some(self.flip());
+            self.over = Some(Box::new([self.on.clone(), self.to.clone()]));
+        }
         *self.side_mut(side) = given;
         self.opens = None;
     }
@@ -2827,7 +2860,12 @@ impl MateRow {
     /// it. Answers whether any is another than before.
     fn read_carriers(&mut self, doc: &Doc<ProfileProgram>, ev: &Evaluation<f64>) -> bool {
         let mut read = Carriers::default();
-        for (side, given) in [(MateSide::On, &self.on), (MateSide::To, &self.to)] {
+        let over = self.over.iter().flat_map(|over| {
+            let [on, to] = &**over;
+            [(MateSide::On, on), (MateSide::To, to)]
+        });
+        let now = [(MateSide::On, &self.on), (MateSide::To, &self.to)];
+        for (side, given) in now.into_iter().chain(over) {
             for held in given.entities() {
                 let Some((_, entity)) = held.read_by(doc, Some(ev), side) else {
                     continue;
@@ -2873,7 +2911,9 @@ impl MateRow {
     /// given an entity**: no part of the
     /// placement yet, so the bundle leaves it out and the rest of the
     /// draft commits without it. One given an entity its kind does not
-    /// read is refused ([`PlacementError::KindDoesNotRead`]). A loaded row whose pick was lost is
+    /// read is refused ([`PlacementError::KindDoesNotRead`]), and so is one
+    /// given two on a side that make no pose
+    /// ([`PlacementError::NoneBeside`]). A loaded row whose pick was lost is
     /// never incomplete: it is a mate of the bundle, and leaving it out
     /// would delete it, so its empty seat holds the draft
     /// ([`PlacementError::SeatEmpty`]).
@@ -5798,6 +5838,8 @@ impl PlacementEditor {
                 if row.kind == kind {
                     return false;
                 }
+                row.flip = row.flip.map(|_| row.flip());
+                row.over = None;
                 row.kind = kind;
                 row.opens = None;
             }
@@ -5809,6 +5851,7 @@ impl PlacementEditor {
                     return false;
                 }
                 row.flip = Some(flip);
+                row.over = None;
             }
             Change::Offset(at, by) => {
                 let Some(row) = draft.rows.get_mut(at) else {
