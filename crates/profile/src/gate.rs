@@ -23,7 +23,7 @@ use crate::validate::{
 /// corner the caller asked to round.
 const FILLET_CORNER_SUBJECT: &str = "the fillet at this corner";
 
-/// The lever of an undecided declared straight continuation.
+/// The lever of a directed straight leg whose target is undecided.
 const CONTINUATION_TARGET_LEVER: &str = "move the target onto the run's line";
 
 /// The lever of an undecided authored leg extent.
@@ -213,8 +213,8 @@ gates! {
     PathCircleRadius => Sized(COINCIDENCE_RECOURSE), "whether a circle's radius is zero";
     /// A declared target's lateral miss from the tip's direction.
     PathCollinearTarget => Sized(COINCIDENCE_RECOURSE), "whether a declared target lies on the tip's line";
-    /// A declared continuation target's lateral miss from its run's line.
-    PathContinuationTargetOffset => Sized(CONTINUATION_TARGET_LEVER), "whether a declared straight continuation's target lies on its run's line";
+    /// A directed straight leg's target's lateral miss from its run's line.
+    PathContinuationTargetOffset => Sized(CONTINUATION_TARGET_LEVER), "whether a straight leg's target lies on its run's line";
     /// Where the corner sits along a STRAIGHT side's carrier — forward of the incoming anchor, or back from the arrival's.
     PathCornerAdvance => Sized(COINCIDENCE_RECOURSE), "whether the corner lies ahead of its anchor on a straight side";
     /// The same window on a CIRCULAR carrier: the swept extent from the anchor forward to the corner, levered to metres.
@@ -272,7 +272,7 @@ gates! {
     SegmentDirectionAxis => Lever(COINCIDENCE_RECOURSE), "which way a direction along an axis points";
     /// How far apart two straight segments' projections lie along the first one's line.
     SegmentGap => Sized(COINCIDENCE_RECOURSE), "whether two straight segments lie apart along one of them";
-    /// The question a pair of segments is asked: Negative clear of each other but at a corner they share, Positive meeting at a point, Zero along a length.
+    /// The question a pair of segments is asked: Negative clear of each other but at a corner they share, Positive meeting at a point, Zero along a length. An answer over a box holds of every member by itself: each reading that it rests on is shown over the whole box, and one that is not stays on the record beside it.
     SegmentsMeet => Lever(COINCIDENCE_RECOURSE), "whether two segments meet anywhere but at a corner they share";
     /// How two segments that meet at a point meet there: Positive crossing, Zero tangent, Negative at an end of one.
     SegmentsMeetHow => Lever(COINCIDENCE_RECOURSE), "whether two segments cross, touch along a tangent, or meet at an end";

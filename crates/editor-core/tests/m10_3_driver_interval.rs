@@ -308,7 +308,10 @@ fn the_parameter_door_widens_exactly_the_declared_axes() {
     let (radius, depth) = fixture::in_session(|| {
         let env =
             var_env_over::<Sym<Interval>, _>(&doc, &box_).expect("the box binds at Sym<Interval>");
-        let value = |name: &str| match env.bindings[&doc.var_named(name).expect("declared")] {
+        let value = |name: &str| match *env
+            .binding(doc.var_named(name).expect("declared"))
+            .expect("bound")
+        {
             ParamValue::Continuous { value, .. } => value.value(),
             ParamValue::Count(_) => panic!("{name} is continuous"),
         };

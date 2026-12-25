@@ -25,7 +25,31 @@ answer, never which") rules out.
 
 The mark is stored too: unmarked, where more work may read a crease.
 `SPAN_HALVINGS` and `SPAN_STATIONS` (`crates/geom-brep/src/edge_wedge.rs`) reach
-the same arm, by reading alone.
+the same arm, by reading alone. So does `PAIRINGS`
+(`crates/geom-brep/src/contact.rs`): past it the cut escalates as
+`ContactRead::RowPairings`, which `contact_class` puts at `WedgeRung::Span`.
+
+So do `QUOTIENT_WORK_MAX` (`crates/geom-brep/src/patch_bound.rs`), where a spline
+wall's normal turn is not bounded, and `WINDOW_COPIES` (`chart_cover.rs`), by
+reading alone. **`QUOTIENT_WORK_MAX` was seen by running**, at `0d2888ab584`: a
+flat unit-square floor, exact at every degree, beside a cylinder of radius 10,
+with the walk of
+`a_spline_faces_agreeing_stations_certify_a_class_only_under_its_bound`. It is the
+first input on which more *work* answers there, and the escalation says nothing
+of a bound that ran out:
+
+| Floor's degree and `u` spans | At 22 000 | At 40 000 |
+|---|---|---|
+| (18, 1), 22 spans | crease | crease |
+| (19, 1), 21 spans | crease | crease |
+| (19, 1), 22 spans | unread, at `Span` | crease |
+| (18, 18), 1 span | crease | crease |
+| (19, 19), 1 span | unread, at `Span` | crease |
+
+**A limit that is no work does it too, and at a lower degree**: `contact.rs`
+`Coeffs::times` forms no product past degree 56 (`BINOMIAL_EXACT_MAX`), so a wall
+of degree 16 along its row on a plane is unread. The same floor against an
+upright plane reads a crease at degree (1, 14) and is at `Span` at (1, 16).
 
 ## Why P2
 
@@ -48,6 +72,9 @@ Below sin(angle) the rulings at the arc's crown turn down, so a body between the
 first column and the last is truly mixed, and stands. To run it, on the branch
 `scalar/review-a-spent-bound-picks-nothing-r`: `DEPTH_PROBE=11 cargo test -p sweep
 --test all probe_depth -- --nocapture`.
+
+`QUOTIENT_WORK_MAX` does not raise the rank: it takes a wall of degree 19 or more,
+and no whole body was built that stands on it.
 
 ## What `Span` holds
 
@@ -73,6 +100,23 @@ Among the 6 are lofts whose tests hold that they build
 spent cause refuses bodies that stand today. A piece whose arm is not read is
 halved to the end as well, so not every one of the 25 is a question that more
 work would answer: that is not told apart here. The slow tests were not counted.
+
+**Counted again** at `0d2888ab584` over the fast sets of `geom-brep` (4085 tests)
+and `sweep` (3125), every reading and not one a test:
+
+- Check 4 ended at `Span` 13 times in some 247 000 readings, all in 4 tests of
+  `sweep`. 11 stopped at `READS`: 4 edges each in
+  `a_corner_pinned_through_three_sections_builds` and
+  `a_corner_pinned_through_a_cubic_solve_stays_one_point`, and 3 in
+  `a_sweep_turning_about_a_profile_edge_builds_its_wedge`. 2 stopped at `DEPTH`,
+  one edge read twice in
+  `a_pinned_corners_wall_is_embedded_at_interval_as_built_and_far_out`.
+- **More work answers none of the 13**: with `DEPTH` 16 and `READS` 40 000 they end
+  the same. On these bodies the cause is a margin that is no number (a norm not
+  bounded off zero), and not the cap.
+- `PAIRINGS` was never passed: `geom-brep` reads 34 open cuts, of 12 pairings at
+  most, and `sweep` none. `SPAN_HALVINGS` and `SPAN_STATIONS` were spent in
+  `geom-brep`'s own tests alone.
 
 ## Where it goes
 

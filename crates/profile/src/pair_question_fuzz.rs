@@ -1,5 +1,6 @@
 //! **A box that answers a pair answers as every member does, and leaves
-//! what each leaves** (`validate::judge_pair`): a counterexample search. A
+//! what each leaves, and either order of the two segments does alike**
+//! (`validate::judge_pair`): a counterexample search. A
 //! loop of a few corners and a segment beside it, lines and arcs, some
 //! moving with one parameter, many of them drawn level with another, along
 //! a coordinate axis or along another's line, or an edge of the band off
@@ -145,6 +146,23 @@ fn a_box_answers_a_pair_as_every_member_does() {
             .collect();
         let of_the_loop =
             (0..loop_of).flat_map(|i| (i + 1..loop_of).map(move |j| ((0, i), (0, j))));
+        // Which segment is named first changes neither the answer nor the
+        // record. At the band's very edge the two orders round apart, and one
+        // may leave a reading undecided, which is no other answer.
+        for (s, member) in &members {
+            for i in 0..loop_of {
+                let (one, left) = read(member, ((0, i), (1, 0)), band);
+                let (other, right) = read(member, ((1, 0), (0, i)), band);
+                assert!(
+                    left.verdicts == right.verdicts
+                        || !left.escalations.is_empty()
+                        || !right.escalations.is_empty(),
+                    "{corners:?} at {s:e}, segment {i} and the one beside: {one} with {left:?}, \
+                     and the other way {other} with {right:?} — {}",
+                    fuzz::replay()
+                );
+            }
+        }
         for pair in of_the_loop.chain((0..loop_of).map(|i| ((0, i), (1, 0)))) {
             let (said, record) = read(&over, pair, band);
             if !record.escalations.is_empty() {
