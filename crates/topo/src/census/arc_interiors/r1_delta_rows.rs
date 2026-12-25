@@ -1,0 +1,449 @@
+//! Probes of review R1 on PR 10814's fix pass. They print and do not assert.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::print_stdout)]
+
+use std::collections::BTreeMap;
+
+use super::*;
+
+/// A curve leaving `q` at angle `th`, turning left at `k`, for a length.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Leaf {
+    th: f64,
+    k: f64,
+    len: f64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Shape {
+    Corner(Leaf, Leaf),
+    Edge(Leaf),
+}
+
+fn dir(th: f64) -> Vec3<f64> {
+    let (_, _, u, v) = frame();
+    u * th.cos() + v * th.sin()
+}
+
+fn eps() -> f64 {
+    Tol::witness().eps()
+}
+
+fn full(k: f64) -> f64 {
+    if k == 0.0 { 0.3 } else { (0.8 / k.abs()).min(0.3) }
+}
+
+fn leaf(th: f64, k: f64) -> Leaf {
+    Leaf { th, k, len: full(k) }
+}
+
+impl Leaf {
+    fn carrier(self, q: Point3<f64>, out: bool, before: f64) -> (Curve3<f64>, (f64, f64)) {
+        let (_, n, ..) = frame();
+        let len = self.len;
+        if self.k == 0.0 {
+            let d = if out { dir(self.th) } else { -dir(self.th) };
+            let c = Curve3::line(q, geom_core::UnitVec3::squared(d));
+            return (c, if out { (-before, len) } else { (-len, before) });
+        }
+        let r = 1.0 / self.k.abs();
+        let center = q + dir(self.th + 0.5 * PI) * (1.0 / self.k);
+        let turn = if (self.k > 0.0) == out { n } else { -n };
+        let x = (q - center).normalize();
+        let c = Curve3::circle(center, turn, geom_core::Size::fixture(r), x);
+        (c, if out { (-before / r, len / r) } else { (-len / r, before / r) })
+    }
+    fn angle(self, rho: f64) -> f64 {
+        self.th + (0.5 * rho * self.k).clamp(-1.0, 1.0).asin()
+    }
+}
+
+impl Shape {
+    fn rays(self) -> [Leaf; 2] {
+        match self {
+            Shape::Corner(a, b) => [a, b],
+            Shape::Edge(l) => [l, Leaf { th: l.th + PI, k: -l.k, len: l.len }],
+        }
+    }
+    fn add(self, body: &mut Body<f64>, q: Point3<f64>) -> (FaceKey, FaceContainment) {
+        let add = super::arc_end_rows::add_two_arcs;
+        match self {
+            Shape::Corner(from, to) => {
+                let f = add(body, [to.carrier(q, false, 0.0), from.carrier(q, true, 0.0)]);
+                let v = face_vertices(body, f)
+                    .into_iter()
+                    .find(|&v| (*body.get_point(body.vertices[v].point).unwrap() - q).norm() < 1e-2 * eps())
+                    .unwrap();
+                (f, FaceContainment::OnVertex(v))
+            }
+            Shape::Edge(l) => {
+                let by = l.carrier(q, true, l.len);
+                let end = by.0.eval(by.1.1);
+                let away = Curve3::line(end, geom_core::UnitVec3::squared(dir(l.th + 0.5 * PI + 0.3)));
+                let f = add(body, [by, (away, (0.0, 0.4))]);
+                let e = body
+                    .proven_face(f)
+                    .edge_set()
+                    .into_iter()
+                    .find(|&e| (body.proven_edge(e).certified().unwrap().mid_point() - q).norm() < 1e-2 * eps())
+                    .unwrap();
+                (f, FaceContainment::OnEdge(e))
+            }
+        }
+    }
+}
+
+fn wrap(x: f64) -> f64 {
+    (x + PI).rem_euclid(2.0 * PI) - PI
+}
+
+/// What two rays do while both run, by their distance at every radius.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Pair {
+    Tie,
+    Side(f64, f64),
+    Gap,
+}
+
+fn pair(a: Leaf, b: Leaf) -> Pair {
+    let top = a.len.min(b.len);
+    let mut rho = 0.5 * eps();
+    let (mut most, mut before) = (0.0f64, [0.0f64; 2]);
+    loop {
+        let r = rho.min(top);
+        let d = wrap(b.angle(r) - a.angle(r));
+        let off = 2.0 * r * (0.5 * d.abs()).sin();
+        most = most.max(off);
+        if off > 10.5 * eps() {
+            // What it did on the other side before, in the band.
+            return if before[usize::from(d < 0.0)] > 0.8 * eps() { Pair::Gap } else { Pair::Side(d.signum(), r) };
+        }
+        let side = &mut before[usize::from(d > 0.0)];
+        *side = side.max(off);
+        if r >= top {
+            break;
+        }
+        rho *= 1.05;
+    }
+    if most < 0.9 * eps() { Pair::Tie } else { Pair::Gap }
+}
+
+/// Whether the two share material by the point: `None` where a pair is in
+/// the band's gap, or no one radius shows every pair as it first parts.
+fn truth(x: Shape, y: Shape) -> Option<bool> {
+    let ([a, b], [c, d]) = (x.rays(), y.rays());
+    let rays = [a, b, c, d];
+    let mut class = [0, 1, 2, 3];
+    let mut at = 0.0f64;
+    let mut pairs = Vec::new();
+    for i in 0..4 {
+        for j in i + 1..4 {
+            // One edge's own two halves.
+            let same = matches!((x, y, i, j), (Shape::Edge(_), _, 0, 1) | (_, Shape::Edge(_), 2, 3));
+            match pair(rays[i], rays[j]) {
+                _ if same => {}
+                Pair::Gap => return None,
+                Pair::Tie => {
+                    let (one, other) = (class[i], class[j]);
+                    class.iter_mut().filter(|c| **c == other).for_each(|c| *c = one);
+                }
+                Pair::Side(way, r) => {
+                    at = at.max(r);
+                    pairs.push((i, j, way));
+                }
+            }
+        }
+    }
+    if class[0] == class[1] || class[2] == class[3] {
+        return None;
+    }
+    let angle = |i: usize| {
+        let longest = (0..4).filter(|&j| class[j] == class[i]).max_by(|&j, &k| rays[j].len.total_cmp(&rays[k].len));
+        rays[longest.unwrap()].angle(at)
+    };
+    let seen = |&(i, j, way): &(usize, usize, f64)| {
+        class[i] != class[j] && {
+            let off = wrap(angle(j) - angle(i));
+            off.signum() == way || off.abs() > 2.9
+        }
+    };
+    if !pairs.iter().all(seen) {
+        return None;
+    }
+    let tau = 2.0 * PI;
+    let past = |i: usize, j: usize| if class[i] == class[j] { 0.0 } else { (angle(j) - angle(i)).rem_euclid(tau) };
+    let (one, off, two) = (past(0, 1), past(0, 2), past(2, 3));
+    Some(one.min(off + two) - off > 1e-12 || one.min(off + two - tau) > 1e-12)
+}
+
+fn read(x: Shape, y: Shape, angles: Angles) -> [Result<bool, ConesUnread>; 2] {
+    let (c, _, _, v) = frame();
+    let q = c + v;
+    let mut body = Body::<f64>::new();
+    let fx = x.add(&mut body, q);
+    let fy = y.add(&mut body, q);
+    let geo = snapshot(&body);
+    [[fx, fy], [fy, fx]].map(|pair| {
+        let axis = crate::face_normal::face_outward_normal(&body, pair[0].0).unwrap().vec();
+        cones_meet(&body, &geo, pair, (q, angles), axis, Facing::Same, band(), &mut Vec::new())
+    })
+}
+
+/// The first round's poses.
+#[test]
+fn r1_first_rounds_poses() {
+    let e = eps();
+    let x = (2.0 * 0.9 * e / 1.5).sqrt();
+    let horn = Shape::Corner(leaf(2.5 * x, -2.5), leaf(x, -1.0));
+    let (c, _, _, v) = frame();
+    let q = c + v;
+    for m in [1.05, 1.2, 1.5, 1.8, 2.1, 2.4] {
+        let line = Shape::Edge(leaf(m * x, 0.0));
+        let mut body = Body::<f64>::new();
+        let (fh, at_h) = horn.add(&mut body, q);
+        let (fl, at_l) = line.add(&mut body, q);
+        let geo = snapshot(&body);
+        let FaceContainment::OnVertex(tip) = at_h else { unreachable!() };
+        for pair in [(fh, fl), (fl, fh)] {
+            let cells = (EntityId::Vertex(tip), EntityId::Face(fl));
+            let closure = in_overlap_closure(&body, &geo, pair, cells, Spot::Corner(q), band(), &mut Vec::new());
+            let pass = super::arc_end_rows::vertex_pass_answers(&body, pair, tip, at_l);
+            let faces = face_interiors_meet(&body, &geo, pair.0, pair.1, Facing::Same, band());
+            println!("F1 m {m}: want false; cones {:?} closure {closure:?} pass {pass:?} faces {faces:?}", read(horn, line, Angles::Asked));
+        }
+    }
+    let a = (e / 1e-9).sqrt();
+    let allbut = Shape::Corner(leaf(0.0, 0.0), leaf(7.443045079676443e-6 * a, -4.053665634235722));
+    println!("F2 want true; {:?}", read(allbut, Shape::Edge(leaf(0.0, 0.0)), Angles::Asked));
+    let notch = Shape::Corner(leaf(0.0, 0.5883508186004175), leaf(0.0, 0.0));
+    println!("F2b want true; {:?}", read(notch, Shape::Edge(leaf(PI, 0.0)), Angles::Asked));
+}
+
+struct Rng(u64);
+impl Rng {
+    fn f(&mut self) -> f64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        (self.0 >> 11) as f64 / (1u64 << 53) as f64
+    }
+    fn of(&mut self, n: usize) -> usize {
+        (self.f() * n as f64) as usize
+    }
+    fn log(&mut self, lo: f64, hi: f64) -> f64 {
+        lo * (hi / lo).powf(self.f())
+    }
+}
+
+/// Corners and edges at one point, most sides near one line, some of the
+/// edges stopping within a few arcs. `R1_TIGHT` is the least radius in `ε`.
+#[test]
+fn r1_survey() {
+    let get = |name: &str, or: f64| std::env::var(name).map_or(or, |s| s.parse().unwrap());
+    let (n, seed, tight) = (get("R1_N", 4000.0) as usize, get("R1_SEED", 1.0) as u64, get("R1_TIGHT", 1e5));
+    let e = eps();
+    let mut rng = Rng(0x9E37_79B9_7F4A_7C15 ^ (seed * 7919));
+    let mut table = BTreeMap::<(Option<bool>, String), usize>::new();
+    let mut shown = 0;
+    for _ in 0..n {
+        let mut leaf = |rng: &mut Rng, base: f64| {
+            let r = rng.log(tight * e, 2.0);
+            let k = match rng.of(4) { 0 => 0.0, 1 => 1.0 / r, 2 => -1.0 / r, _ => (if rng.f() < 0.5 { 1.0 } else { -1.0 }) / rng.log(0.05, 2.0) };
+            let bend = k.abs().max(0.5);
+            let arc = (2.0 * e / bend).sqrt();
+            let th = base + (2.0 * rng.f() - 1.0) * arc * bend * [0.0, 1.0, 1.0, 5.0][rng.of(4)];
+            let len = if rng.f() < 0.4 { rng.log(0.3, 30.0) * arc } else { full(k) };
+            Leaf { th, k, len: len.min(full(k)).max(15.0 * e) }
+        };
+        let mut shape = |rng: &mut Rng| {
+            let base = |rng: &mut Rng| match rng.of(6) { 0..=2 => 0.0, 3 | 4 => PI, _ => 2.0 * PI * rng.f() };
+            let b = base(rng);
+            if rng.f() < 0.3 {
+                Shape::Edge(leaf(rng, b))
+            } else {
+                let a = base(rng);
+                Shape::Corner(leaf(rng, a), leaf(rng, b))
+            }
+        };
+        let (x, y) = (shape(&mut rng), shape(&mut rng));
+        let want = truth(x, y);
+        let Ok([got, old]) = std::panic::catch_unwind(|| [Angles::Asked, Angles::Decided].map(|a| read(x, y, a))) else {
+            *table.entry((want, "panic".into())).or_default() += 1;
+            continue;
+        };
+        for (g, o) in got.into_iter().zip(old) {
+            let word = |g: Result<bool, ConesUnread>| match (g, want) {
+                (Ok(g), Some(w)) if g == w => "right",
+                (Ok(_), Some(_)) => "WRONG",
+                (Ok(_), None) => "said",
+                _ => "unread",
+            };
+            *table.entry((want, format!("now {} tangents {}", word(g), word(o)))).or_default() += 1;
+        }
+        if got[0] != got[1] && got.iter().all(Result::is_ok) {
+            println!("ORDERS DISAGREE {got:?}\n   {x:?}\n   {y:?}");
+        }
+        if want.is_some() && got.iter().any(|g| g.is_ok() && g.ok() != want) && shown < 12 {
+            shown += 1;
+            let ([a, b], [c, d]) = (x.rays(), y.rays());
+            let r = [a, b, c, d];
+            let mut pairs = String::new();
+            for i in 0..4 { for j in i + 1..4 { pairs += &format!("{i}{j}:{:?} ", pair(r[i], r[j])); } }
+            println!("WRONG want {want:?} now {got:?} was {old:?}\n   {x:?}\n   {y:?}\n   {pairs}");
+        }
+    }
+    for (k, n) in table {
+        println!("T {k:?} {n}");
+    }
+}
+
+/// Four lines out of a point, each direction in a box, against its members.
+#[test]
+fn r1_boxed_lines_answer_as_their_members() {
+    use geom_core::Interval;
+    fn side<T: geom_core::Real>(d: Vec3<T>) -> crate::validate::WedgeSide<T> {
+        let one = geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(T::one()));
+        crate::validate::WedgeSide::of(&crate::star::corner::Leaving::fixture_from(d, one, Point3::new(T::zero(), T::zero(), T::zero())))
+    }
+    fn ask<T: geom::StoresFoot>(ds: [Vec3<T>; 4]) -> Result<bool, ConesUnread> {
+        let (body, zero) = (Body::<T>::new(), T::zero());
+        let geo = snapshot(&body);
+        let o = Point3::new(zero, zero, zero);
+        let ray = |d: Vec3<T>| Ray { side: side(d), runs: Runs::Line(o, geom_core::UnitVec3::squared(d)), ahead: true };
+        let leaving = Leaving {
+            body: &body,
+            geo: &geo,
+            axis: Vec3::new(zero, zero, T::one()),
+            angles: Angles::Asked,
+            band: Band::linear(Tol::witness()).unwrap(),
+            escalated: core::cell::Cell::default(),
+        };
+        let [a, b, c, d] = ds.map(ray);
+        leaving.corners_meet(Corner { from: a, to: b }, Corner { from: c, to: d }, &mut Vec::new())
+    }
+    let mut rng = Rng(4242);
+    let mut table = BTreeMap::<(String, &str), usize>::new();
+    let mut shown = 0;
+    for _ in 0..60_000 {
+        let w = [1e-3, 0.02, 0.1, 0.2, 0.3, 0.45][rng.of(6)];
+        let th: [f64; 4] = core::array::from_fn(|_| 2.0 * PI * rng.f());
+        let boxed = ask(th.map(|t| {
+            let iv = |x: f64| Interval::from_bounds(x - w, x + w);
+            Vec3::new(iv(t.cos()), iv(t.sin()), Interval::from_f64(0.0))
+        }));
+        let key = match boxed {
+            Err(_) => "refused",
+            Ok(said) => {
+                let denied = (0..40).find_map(|i| {
+                    let m = th.map(|t| {
+                        let mut by = || w * if i % 2 == 0 { if rng.f() < 0.5 { -1.0 } else { 1.0 } } else { 2.0 * rng.f() - 1.0 };
+                        Vec3::new(t.cos() + by(), t.sin() + by(), 0.0)
+                    });
+                    ask(m).is_ok_and(|a| a != said).then_some(m)
+                });
+                if let Some(m) = denied {
+                    if shown < 4 {
+                        shown += 1;
+                        println!("DENIED w {w} box {said} angles {th:?} member {:?}", m.map(|m| m.y.atan2(m.x)));
+                    }
+                    "DENIED by a member"
+                } else {
+                    "held"
+                }
+            }
+        };
+        *table.entry((format!("{w}"), key)).or_default() += 1;
+    }
+    for (k, n) in table {
+        println!("T {k:?} {n}");
+    }
+}
+
+/// Two circles that touch, about a point in a box, against its members, down
+/// to how one leaves the point beside the other.
+#[test]
+fn r1_boxed_touches_answer_as_their_members() {
+    use geom_core::Interval;
+    fn circle<T: geom_core::Real>(y: T, r: f64) -> Curve3<T> {
+        let f = T::from_f64;
+        let (z, o) = (T::zero(), T::one());
+        Curve3::circle(Point3::new(z, y, z), Vec3::new(z, z, o), geom_core::Size::fixture(f(r)), Vec3::new(o, z, z))
+    }
+    fn ask<T: geom::StoresFoot>(ends: [(T, T); 2], ats: [T; 2], y: T, r: f64, ways: [bool; 2]) -> String {
+        let course = |curve, (lo, hi), at| touch_arc::Course { curve, span: (lo, hi), at, stops: true };
+        let a = course(circle(T::zero(), 1.0), ends[0], ats[0]);
+        let b = course(circle(y, r), ends[1], ats[1]);
+        let band = Band::linear(Tol::witness()).unwrap();
+        match touch_arc::about(&a, &b, band) {
+            touch_arc::About::Touch(p) => match touch_arc::beside(&p, [&a, &b], ways, Vec3::new(T::zero(), T::zero(), T::one()), band) {
+                Ok(l) => format!("{l:?}"),
+                Err(_) => "unread".into(),
+            },
+            touch_arc::About::Tangents => "tangents".into(),
+            touch_arc::About::Along => "one curve".into(),
+            touch_arc::About::Undecided => "unread".into(),
+        }
+    }
+    let e = eps();
+    let mut rng = Rng(31337);
+    let mut table = BTreeMap::<(String, &str), usize>::new();
+    for _ in 0..4000 {
+        let r = rng.log(0.01, 0.8);
+        let kiss = rng.f() < 0.5;
+        let bend = if kiss { 1.0 / r + 1.0 } else { 1.0 / r - 1.0 };
+        let reach = (2.0 * e / bend).sqrt();
+        let x = reach * (2.0 * rng.f() - 1.0);
+        let (y0, touch) = if kiss { (1.0 + r, 1.5 * PI) } else { (1.0 - r, 0.5 * PI) };
+        let dy = 0.6 * e * (2.0 * rng.f() - 1.0);
+        let w = [1.0, 0.3, 0.1, 1e-2][rng.of(4)];
+        let rate = if kiss { 1.0 / r } else { -1.0 / r };
+        // Both leave towards `+x`, for lengths of some arcs.
+        let (la, lb) = (rng.log(0.3, 30.0) * reach, rng.log(0.3, 30.0) * reach);
+        let ways = [false, kiss];
+        let build = |j: [f64; 5]| {
+            let s = 0.5 * PI - x + j[0] * w * reach;
+            let t = touch + x * rate + j[1] * w * reach / r;
+            let ea = 0.5 * PI - x - la + j[2] * w * reach;
+            let eb = touch + (x + lb) * rate + j[3] * w * reach / r;
+            (s, t, ea, eb, y0 + dy + 0.3 * j[4] * w * e)
+        };
+        let member = |j| {
+            let (s, t, ea, eb, y) = build(j);
+            let b = if kiss { (t, eb) } else { (eb, t) };
+            ask::<f64>([(ea, s), b], [s, t], y, r, ways)
+        };
+        let iv = |i: usize| {
+            let mut lo = [0.0; 5];
+            let mut hi = [0.0; 5];
+            lo[i] = -1.0;
+            hi[i] = 1.0;
+            let pick = |(s, t, ea, eb, y): (f64, f64, f64, f64, f64)| [s, t, ea, eb, y][i];
+            Interval::from_bounds(pick(build(lo)), pick(build(hi)))
+        };
+        let (s, t, ea, eb) = (iv(0), iv(1), iv(2), iv(3));
+        let b = if kiss { (t, eb) } else { (eb, t) };
+        let boxed = ask::<Interval>([(ea, s), b], [s, t], iv(4), r, ways);
+        let key = if boxed == "unread" {
+            "refused"
+        } else {
+            let mut against = None;
+            for i in 0..24 {
+                let j: [f64; 5] = core::array::from_fn(|_| if i % 2 == 0 { if rng.f() < 0.5 { -1.0 } else { 1.0 } } else { 2.0 * rng.f() - 1.0 });
+                let m = member(j);
+                if m != boxed && m != "unread" {
+                    against = Some(m);
+                }
+            }
+            match against {
+                Some(m) => {
+                    println!("DENIED w {w} box {boxed} member {m} kiss {kiss} r {r} x {} la {} lb {} arcs dy {} eps", x / reach, la / reach, lb / reach, dy / e);
+                    "DENIED by a member"
+                }
+                None => "held",
+            }
+        };
+        *table.entry((format!("{w}"), key)).or_default() += 1;
+    }
+    for (k, n) in table {
+        println!("T {k:?} {n}");
+    }
+}

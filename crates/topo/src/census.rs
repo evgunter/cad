@@ -2446,7 +2446,7 @@ impl<T: geom::StoresFoot> Leaving<'_, T> {
         }
         // A sign that escalated, the first of them kept for the question.
         let unread = |cause: Indeterminate| {
-            let first = self.escalated.take().unwrap_or(cause);
+            let first = if geom_brep::r1(29) { cause } else { self.escalated.take().unwrap_or(cause) };
             self.escalated.set(Some(first));
             Leave::Unread
         };
@@ -2475,7 +2475,8 @@ impl<T: geom::StoresFoot> Leaving<'_, T> {
                 }
             }
             // The two leave the touch opposite ways.
-            touch_arc::About::Touch(_) => Leave::Round(None),
+            touch_arc::About::Touch(_) if !geom_brep::r1(27) => Leave::Round(None),
+            touch_arc::About::Touch(_) => round(),
             touch_arc::About::Undecided if !near => Leave::Open,
             _ if !near => round(),
             touch_arc::About::Tangents => by_tangents(),
@@ -3036,7 +3037,7 @@ fn materials_meet<T: geom::StoresFoot>(
         }
         MeetingKind::Undecided => Err(ConesUnread::Undecided),
         MeetingKind::Crossing => cones(Angles::Decided),
-        MeetingKind::Along => cones(Angles::Asked),
+        MeetingKind::Along => cones(if geom_brep::r1(30) { Angles::Decided } else { Angles::Asked }),
         MeetingKind::AtEnd => census_fault(
             format_args!("edges {edges:?}"),
             "a meeting on both edges' interiors reads at an end of one",
@@ -27724,6 +27725,8 @@ pub(crate) mod arc_interiors {
 
     #[cfg(test)]
     mod arc_end_rows;
+    #[cfg(test)]
+    mod r1_delta_rows;
 
     /// The frame: a centre off the origin, the plane's normal and `u`
     /// off the axes, and `v = normal × u`.

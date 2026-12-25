@@ -154,7 +154,7 @@ impl<T: Decide> Course<T> {
 pub(crate) fn bend_slowly<T: geom::StoresFoot>(a: &Course<T>, b: &Course<T>, band: Band) -> bool {
     use geom::carrier_speed::curvature_hi;
     let turn = (curvature_hi(&a.curve) + curvature_hi(&b.curve)) * band.zero_width().at::<T>();
-    proved(
+    geom_brep::r1(13) || proved(
         TouchArcRead::BendsSlowly,
         Margin::sign_of(T::from_f64(0.0625) - turn),
         "the pair is asked for a touch whatever its directions are",
@@ -248,10 +248,13 @@ fn parts<T: geom::StoresFoot>(
     ways: [bool; 2],
     band: Band,
 ) -> Result<bool, Option<Indeterminate>> {
+    if geom_brep::r1(9) {
+        return Ok(true);
+    }
     let mut gap: Option<T> = None;
     let of_each = [(parting, a, b), (&parting.swapped(), b, a)];
     for ((parting, on, by), ahead) in of_each.into_iter().zip(ways) {
-        if !on.stops {
+        if !on.stops && !geom_brep::r1(16) {
             continue;
         }
         let [(before, _), (after, _)] = parting.ends;
@@ -264,17 +267,17 @@ fn parts<T: geom::StoresFoot>(
                 "the other way is asked",
             )
         };
-        if shown(run - out) {
+        if !geom_brep::r1(11) && shown(run - out) {
             continue;
         }
-        if !shown(out - run) || !shown(parting.inside_first_by(on.at, on.curve.period())) {
+        if !geom_brep::r1(11) && !geom_brep::r1(15) && !shown(out - run) || !geom_brep::r1(12) && !shown(parting.inside_first_by(on.at, on.curve.period())) {
             return Err(None);
         }
         let end = on.curve.eval(on.end(ahead));
         let other = Span::new(&by.curve, by.span);
         let foot = by.curve.eval(other.foot(end, by.at, band).seed());
         let off = (end - foot).norm();
-        gap = Some(gap.map_or(off, |least| least.min(off)));
+        gap = Some(gap.map_or(off, |least| if geom_brep::r1(10) { least.max(off) } else { least.min(off) }));
     }
     let Some(gap) = gap else {
         return Ok(true);
@@ -333,7 +336,7 @@ pub(crate) fn reads<T: geom::StoresFoot, E: From<TouchUnsaid>>(
 ) -> Result<bool, E> {
     let [a, b] = courses;
     let touch = |parting| Ok(shares(sides, &parting, courses, (axis, facing), band)?);
-    if let Ok(Some(parting)) = holding(met.iter().copied(), settled, &[a.round(), b.round()]) {
+    if !geom_brep::r1(32) && let Ok(Some(parting)) = holding(met.iter().copied(), settled, &[a.round(), b.round()]) {
         return touch(parting);
     }
     match about(a, b, band) {
@@ -439,7 +442,7 @@ pub(crate) fn shares<T: geom::StoresFoot>(
         (0, 1) | (2, 3) => Leave::Round(None),
         _ if (ways[i] == ways[j]) == parting.alike() => {
             let leave = beside(parting, courses, [ways[i], ways[j]], axis, band);
-            leave.unwrap_or(Leave::Unread)
+            leave.unwrap_or(if geom_brep::r1(17) { Leave::Along } else { Leave::Unread })
         }
         _ => Leave::Round(None),
     })

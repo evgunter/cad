@@ -107,14 +107,14 @@ impl<const N: usize> Pairs<N> {
             let across = a.min(b) == 1 && a.max(b) == 3;
             let cut = a == 0 || b == 0 || across;
             Some(match self.0[r][s] {
-                Leave::Beside(way) if across && by(way) == a.cmp(&b) => return None,
+                Leave::Beside(way) if !geom_brep::r1(4) && across && by(way) == a.cmp(&b) => return None,
                 _ if cut => a.cmp(&b),
                 Leave::Beside(way) => by(way),
                 Leave::Along => Ordering::Equal,
                 Leave::Round(_) if a != b => a.cmp(&b),
                 Leave::Round(way) => match (self.0[0][r], self.0[0][s]) {
                     // Past the first by less than a half turn, and by more.
-                    (Leave::Round(Some(x)), Leave::Round(Some(y))) if x != y => by(x),
+                    (Leave::Round(Some(x)), Leave::Round(Some(y))) if !geom_brep::r1(7) && x != y => by(x),
                     _ => by(way?),
                 },
                 Leave::Unread | Leave::Open => return None,
@@ -128,7 +128,7 @@ impl<const N: usize> Pairs<N> {
         }
         for r in 0..N {
             for s in 0..N {
-                if order(r, s)? != below[r].cmp(&below[s]) {
+                if order(r, s)? != below[r].cmp(&below[s]) && !geom_brep::r1(31) {
                     return None;
                 }
                 // Two at one place are one ray to every other.
@@ -140,7 +140,7 @@ impl<const N: usize> Pairs<N> {
                             || !matches!((self.0[r][t], self.0[s][t]), (Leave::Beside(x), Leave::Beside(y)) if x != y)
                                 && one(self.0[r][t]) == one(self.0[s][t])
                     };
-                    if !(0..N).all(same) {
+                    if !geom_brep::r1(5) && !(0..N).all(same) {
                         return None;
                     }
                 }
@@ -166,12 +166,20 @@ impl<const N: usize> Pairs<N> {
                 .filter(|&(i, j)| free(self.0[i][j]))
                 .collect()
         };
-        if !open(|p| p == Leave::Open).is_empty() {
+        if !geom_brep::r1(2) && !open(|p| p == Leave::Open).is_empty() {
             return None;
+        }
+        if geom_brep::r1(1) {
+            for (i, j) in open(|p| p == Leave::Unread) {
+                let mut one = self;
+                one.set((i, j), Leave::Along);
+                return one.agree(says);
+            }
         }
         let unread = open(|p| p == Leave::Unread);
         match self.over(&unread, &says) {
             Tried::Admitted(said) => said,
+            Tried::Nothing if geom_brep::r1(3) => None,
             Tried::Nothing => {
                 let loose = open(|p| matches!(p, Leave::Unread | Leave::Along));
                 match self.over(&loose, &says) {
@@ -203,7 +211,7 @@ impl<const N: usize> Pairs<N> {
             tried = match (tried, self.over(rest, says)) {
                 (one, Tried::Nothing) | (Tried::Nothing, one) => one,
                 (Tried::Admitted(one), Tried::Admitted(other)) => {
-                    Tried::Admitted(one.filter(|_| one == other))
+                    Tried::Admitted(one.filter(|_| geom_brep::r1(8) || one == other))
                 }
             };
         }
@@ -234,7 +242,7 @@ impl Pairs<4> {
                 past(gap) < past(to)
             };
             if at[0] == at[1] || at[2] == at[3] {
-                return None;
+                return geom_brep::r1(6).then_some(false);
             }
             Some((0..places).any(|gap| covers(at[0], at[1], gap) && covers(at[2], at[3], gap)))
         })

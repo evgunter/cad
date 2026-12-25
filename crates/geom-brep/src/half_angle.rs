@@ -890,11 +890,14 @@ pub fn certified_subdivision_touching<N: geom_core::decision::Names, T: Decide>(
     // A piece is reported by its middle, so a turn either way may lie on the
     // arc too.
     let off_arc = |(lo, hi): (T, T)| {
-        [-1, 0, 1].into_iter().all(|k| {
+        crate::r1(22) || [-1, 0, 1].into_iter().filter(|&k| !crate::r1(23) || k == 0).all(|k| {
             let by = Period::<T>::angle().times(k);
             past(lo + by - t1) || past(t0 - (hi + by))
         })
     };
+    if crate::r1(24) {
+        return Err(why);
+    }
     let read = walk(true)?;
     if !read.refused.iter().all(|&(window, _, _)| off_arc(window)) {
         return Err(why);
@@ -902,7 +905,7 @@ pub fn certified_subdivision_touching<N: geom_core::decision::Names, T: Decide>(
     Ok(Touching {
         roots: Roots::of(&read.roots).ok_or(RootFault::ImpossibleCount)?,
         touches: read.touches,
-        whole: false,
+        whole: crate::r1(25),
     })
 }
 

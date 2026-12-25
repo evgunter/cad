@@ -72,8 +72,11 @@ fn window<'a, T: Decide>(
     /// The most doublings: from a few bands to past any coordinate.
     const DOUBLINGS: u32 = 80;
     let carrier = span.carrier();
-    let round = carrier.conic().is_some();
-    let clear = crate::half_angle::clear_of_a_touch::<T>(band);
+    if crate::r1(19) && carrier.conic().is_some() {
+        return Span::new(carrier, (at - T::pi(), at + T::pi())).endless();
+    }
+    let round = carrier.conic().is_some() && !crate::r1(20);
+    let clear = crate::half_angle::clear_of_a_touch::<T>(band) * T::from_f64(if crate::r1(18) { 0.05 } else if crate::r1(28) { 0.5 } else { 1.0 });
     let first = clear / geom::carrier_speed::speed_sup(carrier).get();
     let two = T::from_f64(2.0);
     let out = |way: T| {
