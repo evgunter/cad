@@ -987,6 +987,20 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
         let t1 =
             forward_window(&carrier, (t0_old, t1_old), t0, t1, edge, band).map_err(|refused| {
                 match refused {
+                    ReplaceFaceError::MovedCornersPass { edge, .. }
+                        if crate::replace_face::review_mutant() == 20 =>
+                    {
+                        ReplaceFaceError::TogetherAxialEdge {
+                            edge,
+                            what: "an edge whose moved ends read as one point of its curve, or in reverse, so it \
+                                   has no forward span left",
+                        }
+                    }
+                    ReplaceFaceError::MovedCornersPass { edge, .. }
+                        if crate::replace_face::review_mutant() == 6 =>
+                    {
+                        ReplaceFaceError::MovedCornersPass { edge, used_up: None }
+                    }
                     ReplaceFaceError::MovedCornersPass { edge, .. } => {
                         let used_up = crate::replace_face::used_up(body, edge, point_at, band);
                         ReplaceFaceError::MovedCornersPass { edge, used_up }

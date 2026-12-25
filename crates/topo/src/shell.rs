@@ -1112,7 +1112,10 @@ impl<T: Real> AsShelled<'_, T> {
             } => write!(
                 f,
                 "a wall this thick leaves {face} no width: the walls on either side of it meet \
-                 across it. Recourse: {THINNER_WALL}"
+                 across it. {}", match crate::replace_face::review_mutant() {
+                    9 => "There is no way through yet",
+                    _ => "Recourse: use a thinner wall",
+                 }
             ),
             R::MovedCornersPass { used_up: None, .. } => write!(
                 f,
@@ -4720,6 +4723,11 @@ fn offset_door<T: geom_brep::ScalarLanes>(
 /// a record of `body`, and its links resolve.
 #[track_caller]
 fn offending_face<T: Real>(body: &Body<T>, error: &ReplaceFaceError<T>) -> Option<FaceKey> {
+    if let (10, ReplaceFaceError::MovedCornersPass { edge, .. }) =
+        (crate::replace_face::review_mutant(), error)
+    {
+        return Some(body.face_of_linked(proven(&body.edges, *edge, EntityId::Edge).he_plus));
+    }
     let face_of_he = |he| Some(body.face_of_linked(he));
     match error {
         ReplaceFaceError::StaleFace { face }

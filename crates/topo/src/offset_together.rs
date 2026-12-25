@@ -452,12 +452,14 @@ pub(crate) fn offset_planes_together_staged<T: Decide + crate::props::AtRestPoli
             let t0 = moved.param(p_start);
             // The walls at the edge's two ends moved in to or past each
             // other, so it has no length forward to end on.
+            let review = crate::replace_face::review_mutant();
             match decide(OffsetTogetherRead::EdgeRun, Margin::of(t1 - t0), band) {
+                _ if matches!(review, 5 | 20) => {}
                 Ok(Sign::Positive) => {}
                 Ok(Sign::Zero | Sign::Negative) => {
                     return Err(ReplaceFaceError::MovedCornersPass {
                         edge,
-                        used_up: crate::replace_face::used_up(body, edge, point_at, band),
+                        used_up: if review == 8 { None } else { crate::replace_face::used_up(body, edge, point_at, band) },
                     });
                 }
                 Err(source) => {

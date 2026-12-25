@@ -300,6 +300,23 @@ pub enum EndGap<T> {
     Bound(f64),
 }
 
+/// REVIEW PROBE: which mutant runs (see REPORT.md); 0 is the head.
+pub static REVIEW_MUTANT: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(255);
+
+/// REVIEW PROBE: the mutant, from `REVIEW_MUTANT` in the environment at first.
+#[allow(clippy::disallowed_methods, clippy::expect_used)]
+pub fn review_mutant() -> u8 {
+    use core::sync::atomic::Ordering::Relaxed;
+    match REVIEW_MUTANT.load(Relaxed) {
+        255 => {
+            let m = std::env::var("REVIEW_MUTANT").map_or(0, |m| m.parse().expect("a mutant"));
+            REVIEW_MUTANT.store(m, Relaxed);
+            m
+        }
+        m => m,
+    }
+}
+
 /// **A face that a move leaves no width**
 /// ([`ReplaceFaceError::MovedCornersPass`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -1350,7 +1367,7 @@ impl<T: Real> ReplaceFaceError<T> {
             } => write!(
                 f,
                 "the move leaves {face} no width: the faces on either side of it move in past \
-                 each other. Recourse: use a smaller offset"
+                 each other. {}", if review_mutant() == 15 { "There is no way through yet" } else { "Recourse: use a smaller offset" }
             ),
             Self::MovedCornersPass { used_up: None, .. } => f.write_str(
                 "the move carries two corners of a face past each other along the edge between \
@@ -2722,7 +2739,7 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
                 let at = |v| moved.get(&v).copied();
                 return Err(ReplaceFaceError::MovedCornersPass {
                     edge: plan.edge,
-                    used_up: used_up(body, plan.edge, at, band),
+                    used_up: if review_mutant() == 7 { None } else { used_up(body, plan.edge, at, band) },
                 });
             }
         } else if rooted(plan.start) || rooted(plan.end) {
@@ -6175,6 +6192,11 @@ fn moved_region<T: Decide>(
 /// long as the band, and which way it runs is not known.
 fn turned_over<T: Decide>(plan: &EdgePlan<T>, band: Band) -> Result<bool, ReplaceFaceError<T>> {
     let spec = &plan.spec;
+    if matches!(review_mutant(), 4 | 20)
+        && !matches!(spec.carrier, Curve3::Nurbs(_) | Curve3::Periodic(_))
+    {
+        return Ok(false);
+    }
     let speed = spec.carrier.ders1(spec.param_start).1.norm();
     let run = Margin::of((spec.param_end - spec.param_start) * speed);
     decide(ReplaceFaceRead::MovedEdgeRun, run, band)
@@ -6203,6 +6225,10 @@ pub(crate) fn used_up<T: Decide>(
     at: impl Fn(VertexKey) -> Option<Point3<T>>,
     band: Band,
 ) -> Option<UsedUp<T>> {
+    let mutant = review_mutant();
+    if matches!(mutant, 3 | 20) {
+        return None;
+    }
     let (a, b) =
         crate::readback::edge_sides_of(body, edge, proven(&body.edges, edge, EntityId::Edge))
             .faces();
@@ -6241,17 +6267,25 @@ pub(crate) fn used_up<T: Decide>(
         Some(matches!(
             widths,
             Ok((Sign::Positive, Sign::Zero | Sign::Negative))
-        ))
+        ) && !(mutant == 12 && matches!(widths, Ok((_, Sign::Zero)))))
     };
-    let face = [a, b]
-        .into_iter()
-        .find(|&face| turned(face) == Some(true))?;
+    let order = if mutant == 11 { [b, a] } else { [a, b] };
+    let found = order.into_iter().find(|&face| turned(face) == Some(true));
+    let face = match mutant {
+        1 => found.map(|f| if f == a { b } else { a })?,
+        2 => a,
+        _ => found?,
+    };
     let (start, end) = crate::query::edge_ends(body, edge);
     let point = |v| body.point_of(v, proven(&body.vertices, v, EntityId::Vertex));
     Some(UsedUp {
         face,
         kind: body.proven_face(face).expect_described().kind(),
-        across: point(start).distance(point(end)),
+        across: if mutant == 14 {
+            at(start).unwrap_or_else(|| point(start)).distance(at(end).unwrap_or_else(|| point(end)))
+        } else {
+            point(start).distance(point(end))
+        },
     })
 }
 

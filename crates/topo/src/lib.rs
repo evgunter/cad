@@ -2024,6 +2024,7 @@ pub use readback::{
     CarrierKind, EdgeSide, EdgeSides, EulerCounts, EulerParityError, Pose, ReadbackError,
 };
 pub use replace_face::ReplaceFaceRead;
+pub use replace_face::{REVIEW_MUTANT, review_mutant};
 pub use replace_face::{
     EndGap, MovedEdgeCause, OffsetOutcome, ReplaceFaceError, UsedUp, replace_face_offset,
     replace_faces_offset,
