@@ -50,7 +50,7 @@ fn main(){ let a:Vec<String>=std::env::args().collect(); let eps:f64=a[1].parse(
       if run&&!runlb&& (noub){bad.push(format!("{w}:FALSE-RUN"))}
       if !run&&runlb{bad.push(format!("{w}:MISSED-RUN"))}
       if run { let p=m.points.iter().find(|p|matches!((p.on_a,p.on_b),(Hit::On{..},Hit::On{..}))).unwrap();
-        for (h,k,iv,en) in [(if flip{p.on_b}else{p.on_a},&k1,ia,e1),(if flip{p.on_a}else{p.on_b},&k2,ib,e2)]{ let Hit::On{t,..}=h else{unreachable!()}; let t=theta(k,t); if en{continue}
+        for (h,k,iv,en) in [(if flip{p.on_b}else{p.on_a},&k1,ia,e1),(if flip{p.on_a}else{p.on_b},&k2,ib,e2)]{ let Hit::On{t,..}=h else{unreachable!()}; {let (pl,ph)=own(k,iv);let m=0.5*(pl+ph);let r=if en{PI+1e-9}else{0.5*(ph-pl)};if (t-m).abs()>r{bad.push(format!("{w}:TURN-OFF"))}} let t=theta(k,t); if en{continue}
           let ok=(-3..=3).any(|j|{let t=t+TAU*j as f64; (t-iv.0)*sp(iv.0)>(if mode.starts_with("near"){1.0}else{3.9})*eps&&(iv.1-t)*sp(iv.1)>(if mode.starts_with("near"){1.0}else{3.9})*eps || ((t-iv.0).min(iv.1-t)>1e-6)});
           if !ok{bad.push(format!("{w}:POINT-OFF"))} } }
       else { for (o,l) in ov.iter().zip(&ls){ if *l<2e-3*eps {continue}

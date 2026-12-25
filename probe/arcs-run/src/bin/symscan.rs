@@ -9,7 +9,7 @@ fn main(){let a:Vec<String>=std::env::args().collect();let mut g=Rng(a[1].parse(
  let(mut n,mut f,mut fclean,mut refu,mut mem)=(0,0,0,0,0);while st.elapsed().as_secs_f64()<secs{
  let a0=g.pick(&[0.,-0.5,0.3,1.5707963]);let wa=g.r(0.3,4.);let(g1,g2)=(g.pick(&[1e-3,0.05,0.3]),g.pick(&[1e-3,0.05,0.3]));if wa+g1+g2>6.0{continue}
  let v=g.pick(&[0.9,-0.9,0.6])*1e-9;let mut off=[0.;4];match g.n(4){0=>off[0]=v,1=>off[1]=v,2=>off[2]=v,_=>off[3]=v*1.4}
- let p=(a0,a0+wa,a0+wa+g1,a0+TAU-g2,off,g.n(2)==0,g.pick(&[0.,0.8,-1.2,3.0]));let w=g.r(0.1,0.7);
+ let p=(a0,a0+wa,a0+wa+g1,a0+TAU-g2,off,g.n(2)==0,g.pick(&[0.,0.8,-1.2,3.0]));let w=if a.len()>3{g.lg(a[3].parse().unwrap(),a[4].parse().unwrap())}else{g.r(0.1,0.7)};
  let r=with_session_retry(SymBudget{max_terms:4096,max_degree:128},SymRules::shipped(),SymRetry::kept_atom(),||go(Sym::param_over(ParamSymbol::new(1),Interval::from_bounds(-w,w),-w,w),&p)).0;n+=1;
  for s in [-w,-0.4*w,0.,0.5*w,w]{if go::<f64>(s,&p).iter().any(|x|x.0==Some(true)){mem+=1}}
  for (i,x) in r.iter().enumerate(){match x.0{None=>refu+=1,Some(true)=>{f+=1;if x.1==0{fclean+=1} if f<=3{println!("FALSE-RUN sym order {i} w={w:.3} {p:?} open={} {}",x.1,x.2)}},_=>{}}}}

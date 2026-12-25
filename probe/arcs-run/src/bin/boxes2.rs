@@ -22,7 +22,7 @@ fn run<T:StoresFoot+E2>(p:&P,s:T,band:Band)->[Out;2]{let k=T::from_f64;let z=k(0
 fn main(){let a:Vec<String>=std::env::args().collect();let eps:f64=a[1].parse().unwrap();let mut g=Rng(a[2].parse().unwrap());let secs:f64=a[3].parse().unwrap();let sym=a[4]=="sym";let what=a[5].as_str();let e=10.*eps;let band=Band::new(eps,e).unwrap();
  let st=std::time::Instant::now();let(mut n,mut cl,mut op,mut refu,mut runs,mut nones)=(0,0,0,0,0,0);let mut why=std::collections::BTreeMap::<String,usize>::new();let mut bad=std::collections::BTreeMap::<&str,usize>::new();
  while st.elapsed().as_secs_f64()<secs{
-  let (ea,eb)=match what{"circ"|"wide"=>{let r=g.pick(&[0.5,5.28]);(r,r)},_=>*[(1.5,0.5),(15.,0.5),(5.,1.),(30.,0.5)].get(g.n(4)).unwrap()};
+  let (ea,eb)=match what{"circ"|"wide"|"vast"=>{let r=g.pick(&[0.5,5.28]);(r,r)},_=>*[(1.5,0.5),(15.,0.5),(5.,1.),(30.,0.5)].get(g.n(4)).unwrap()};
   let v=eps*g.pick(&[0.9,-0.9,0.6,-0.6]);let mut off=[0.;5]; if g.n(4)!=0{match g.n(6){0=>off[1]=v,1=>off[0]=v,2=>off[2]=v,3=>off[3]=v,4=>off[4]=v*0.7/ea,_=>{off[1]=v*0.3;off[2]=v*0.2;off[3]=-v*0.2;off[4]=v*0.15/ea}}}
   let sp=|t:f64|((ea*t.sin()).powi(2)+(eb*t.cos()).powi(2)).sqrt();
   let th=g.pick(&[0.,PI/2.,1.,-0.5]); let th2=th+match g.n(5){0=>PI/2.,1=>PI,2=>TAU-g.lg(3.*eps/sp(th),0.3),3=>g.r(3.2,6.2),_=>g.r(0.02,3.)};
@@ -30,7 +30,7 @@ fn main(){let a:Vec<String>=std::env::args().collect();let eps:f64=a[1].parse().
   let ib=match g.n(5){0|1|2=>(th2-o1*eps/sp(th2),th+TAU+o2*eps/sp(th)),3=>{let s=g.r(th,th2);(s,s+g.lg(3.*eps/sp(s),2.))},_=>{let s=th+g.r(-3.,3.);(s,s+g.r(0.1,6.2))}};
   if ib.1<=ib.0||ib.1-ib.0>TAU{continue}
   let p=P{a:ea,b:eb,ia:(th,th2),ib,mode:g.n(5),down:g.n(2)==0,q:g.n(4)as i32,off};
-  let mut w=if what=="wide"{g.lg(1e-3,if p.mode==1{0.5}else{2.5})}else{g.lg(0.03*eps/ea,0.03)}; if p.mode==2{w=(eps-off[1].abs()).max(0.05*eps)*g.r(0.05,0.9)*if off[2..].iter().any(|x|*x!=0.)||off[0]!=0.{0.1}else{1.0}}
+  let mut w=if what=="vast"||what=="vastell"{g.lg(0.5,if p.mode==1{0.9}else{4.5})}else if what=="wide"||what=="wideell"{g.lg(1e-3,if p.mode==1{0.5}else{2.5})}else{g.lg(0.03*eps/ea,0.03)}; if p.mode==2{w=(eps-off[1].abs()).max(0.05*eps)*g.r(0.05,0.9)*if off[2..].iter().any(|x|*x!=0.)||off[0]!=0.{0.1}else{1.0}}
   if p.mode==3{w=w.min(0.9*(TAU-(th2-th))).min(0.9*(th2-th)); if w<=0.{continue}} let (lo,hi)=(-w,w); n+=1;
   let bx=if sym{with_session_retry(SymBudget{max_terms:4096,max_degree:128},SymRules::shipped(),SymRetry::kept_atom(),||run::<B>(&p,Sym::param_over(ParamSymbol::new(1),Interval::from_bounds(lo,hi),lo,hi),band)).0}else{run::<Interval>(&p,Interval::from_bounds(lo,hi),band)};
   let ms:Vec<f64>=[0.,lo,hi].into_iter().chain((0..8).map(|_|g.r(lo,hi))).collect();
@@ -43,6 +43,6 @@ fn main(){let a:Vec<String>=std::env::args().collect();let eps:f64=a[1].parse().
     if r&&mx<e-3.*eps{say("FALSE-RUN")} if !r&&mx>e+3.*eps{say("MISSED")}
     if b.open.is_empty(){ if m.log!=b.log{say(if m.log.iter().any(|x|x.contains("ArcsRun"))&&b.log.iter().any(|x|x.contains("ArcsRun")){"RECORD-DIFF-RUN"}else{"RECORD-DIFF-POSE"})}else if m.run!=b.run{say("ANS-DIFF")}}
     else if let Some(x)=m.run{ if x.0!=r{say("MEMBER-PARTS")}}
-    if let(true,Some(t))=(r,b.ta){let t=if p.mode==4{t}else{t}; let ok=ov.iter().any(|o|len(ea,eb,o.0,o.1)>e-3.*eps&&{let m=0.5*(o.0+o.1);let sl=3.*eps/eb+1e-9;(-2..=2).any(|j|{let q=TAU*j as f64;t.0+q<=m+sl&&t.1+q>=m-sl})}); if !ok{say("POINT-ELSEWHERE")}}
+    if let(true,Some(t))=(r,b.ta){let t=if p.mode==4{t}else{t}; let ok=ov.iter().any(|o|len(ea,eb,o.0,o.1)>e-3.*eps&&{let m=0.5*(o.0+o.1);let sl=3.*eps/eb+1e-9;{let q=if m<ia.0-sl{TAU}else if m>ia.1+sl{-TAU}else{0.};t.0<=m+q+sl&&t.1>=m+q-sl}}); if !ok{say("POINT-ELSEWHERE")} if let Some(u)=b.tb{let o=PI/2.*p.q as f64;let ok=ov.iter().any(|v|len(ea,eb,v.0,v.1)>e-3.*eps&&{let m=0.5*(v.0+v.1);let m=if p.down{o-m}else{m-o};let (l,h)=if p.down{(o-ibb.1,o-ibb.0)}else{(ibb.0-o,ibb.1-o)};let sl=3.*eps/eb+1e-9;(-2..=2).any(|j|{let m=m+TAU*j as f64;m>=l-sl&&m<=h+sl&&u.0<=m+sl&&u.1>=m-sl})});if !ok{say("TB-ELSEWHERE")}} if t.1-t.0>=TAU-1e-6{say("NOTE-POINT-WHOLE-TURN")}}
    }}}
  println!("eps {eps:e} sym {sym} {what}: boxes {n}, clean {cl} open {op} refused {refu}; runs {runs} none {nones}; bad {bad:?}; opens {why:?}");}
