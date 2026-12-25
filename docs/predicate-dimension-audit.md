@@ -2024,10 +2024,7 @@ Flagged, NOT fixed here (dispositions):
   on the record). Positive takes
   `gx` as the joined edge's far parameter; otherwise the far end is read
   off the carrier (`joined_spec`: the foot of the last of `gone`'s stations,
-  walked from `tw`). `carried_by_bits` asks the same under this row of
-  a piece stated apart whose numbers are equal (`Curve3::same_content`),
-  which only a scalar of plain constants can tell. What keeps it off the logged
-  doors is that **both outcomes name one parameter**: on the carrier
+  walked from `tw`). What keeps it off the logged doors is that **both outcomes name one parameter**: on the carrier
   `gone` lies on, the reading off the carrier returns `gx` up to
   rounding, on a clamped spline within its domain, which `gone` lies in.
   Pinned by

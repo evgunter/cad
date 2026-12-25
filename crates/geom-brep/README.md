@@ -977,18 +977,19 @@ numbers are cited from code.
 3. **Splitting an edge** divides its interval and keeps its carrier
    (`EdgeCurve::split_specs`): both pieces hold the one statement of the
    curve (`StatedCurve`). So do the chords cut from one reading of a
-   section, whichever way each runs, and a plane split reads a wall's
-   section once for all the faces on it. The join of two edges asks whether
-   they hold one statement, and does not measure that they are one curve,
-   so a box joins them where its witness does (`src/stated_curve.rs` says
-   which doors keep the statement). A spline can pass one point twice, so
-   there it also reads that the two meet on the curve at one place.
+   section, whichever way each runs. A plane split asks each face what it
+   is cut in over the face's own reach, and holds one conic for all the
+   faces of a wall. The join of two edges asks whether they hold one
+   statement. That is no measurement, so a box joins them where its witness
+   does (`src/stated_curve.rs` says which doors keep the statement). A
+   spline can pass one point twice, so there it also reads that the two
+   meet on the curve at one place. Two edges stated apart are walked onto
+   each other at every scalar, equal numbers or not.
    *Not yet*: a section is read again by the Boolean for each chord
    (`work/boxfinish/a-boolean-reads-a-plane-pairs-section-once-for-each-chord.md`),
-   and some doors move each edge's curve by itself. Two edges so made hold two
-   statements, and only equal numbers, which a box cannot compare, tell
-   that they are one
-   (`work/boxfinish/a-door-that-states-one-curve-twice-leaves-a-box-walking-a-join-its-witness-carries.md`).
+   and some doors move each edge's curve by itself
+   (`work/boxfinish/an-offset-and-a-blend-state-one-curve-once-for-each-edge.md`).
+   Two edges so made are walked, which a wide box can leave undecided.
 4. **Contact** between bodies is in `crates/topo/README.md`.
 5. **Merging faces** joins runs on one surface by the same ladder, on a
    margined verdict. A curved run that closes its chart's

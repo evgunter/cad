@@ -61,8 +61,8 @@
 //!   lies on the other's carrier run on through the vertex: by
 //!   structure where they are pieces of one stated carrier, else read
 //!   at each one's stations, so the answer does not hang on which edge
-//!   the join keeps. A spline carrier on either side, not the other's
-//!   by content, has no run on read, and its join refuses typed. A
+//!   the join keeps. A spline carrier on either side, stated apart from the
+//!   other, has no run on read, and its join refuses typed. A
 //!   tangency piece beside an `OnPair` one is one seam the must-carry
 //!   rule described two ways over two spans, so it joins the same way.
 //!
@@ -1135,8 +1135,8 @@ impl<'b, T: Decide> Piece<'b, T> {
 
     /// `other`'s far parameter where it is this carrier's own run on
     /// through `w`: by the one statement the two are pieces of
-    /// ([`carried_far`]), or, stated apart, by equal numbers
-    /// ([`carried_by_bits`]).
+    /// ([`carried_far`]). `None` where they are stated apart, whatever their
+    /// numbers.
     ///
     /// # Errors
     ///
@@ -1144,11 +1144,7 @@ impl<'b, T: Decide> Piece<'b, T> {
     fn carried(&self, other: &Piece<'_, T>, band: Band) -> Result<Option<T>, Indeterminate> {
         let (kept, gone) = (self.carrier(), other.carrier());
         let at = (other.at_w, other.at_far);
-        if kept.states_as(gone) {
-            carried_far(kept, self.at_w, self.starts_at_w, gone, at, band)
-        } else {
-            Ok(carried_by_bits(kept, self.at_w, self.starts_at_w, gone, at))
-        }
+        carried_far(kept, self.at_w, self.starts_at_w, gone, at, band)
     }
 
     /// `other`'s far parameter where this carrier runs on through `w` over
@@ -1308,8 +1304,7 @@ enum OneCarrier<T> {
     /// Every station of each edge read on the other's carrier, past the
     /// vertex; the Zero is the most any station misses by.
     On { far: T, zero: geom_core::MarginDiag },
-    /// A clamped spline on either side, neither one statement with the
-    /// other nor its equal by content. A station read off a spline can lie
+    /// A clamped spline on either side, stated apart from the other. A station read off a spline can lie
     /// past the spline's end, so that reading does not say that the two
     /// edges are two loci
     /// (work/splice/a-spline-join-beside-another-carrier-has-no-far-parameter).
@@ -1870,44 +1865,6 @@ fn carried_far<T: Decide>(
     let past = if backward { tw - far } else { far - tw };
     let pick = geom_core::k_stats::respell(EdgeJoinRead::CarriedFar, Margin::of(past), "F39");
     Ok(matches!(pick, geom_core::k_stats::Pick::Positive).then_some(far))
-}
-
-/// **`gone`'s far parameter, carried by equal numbers**: where `gone`, stated
-/// apart from `kept`, is `kept`'s carrier by content
-/// ([`geom::Curve3::same_content`]), or that carrier run back, and stands at
-/// `kept`'s parameter `tw` at the vertex. `None` otherwise, or where its far
-/// end does not lie past `tw` away from `kept`. At a scalar whose values are
-/// not plain constants (an interval wider than a point, a derivative, a
-/// symbol) nothing carries, so a box walks here where its witness does not.
-///
-/// *Not yet* deleted: some doors still state one curve once for each edge
-/// on it, and a sliver's cut refuses at `f64` where the join then walks one
-/// onto the other
-/// (`work/boxfinish/a-door-that-states-one-curve-twice-leaves-a-box-walking-a-join-its-witness-carries.md`).
-fn carried_by_bits<T: Decide>(
-    carrier: &geom::Curve3<T>,
-    tw: T,
-    backward: bool,
-    gone: &geom::Curve3<T>,
-    (gw, gx): (T, T),
-) -> Option<T> {
-    let at_tw = |gw: T| {
-        matches!(
-            (gw.plain_constant(), tw.plain_constant()),
-            (Some(x), Some(y)) if x == y
-        )
-    };
-    let run_back = || carrier.same_content(&gone.reversed());
-    let gx = if at_tw(gw) && carrier.same_content(gone) {
-        gx
-    } else if at_tw(-gw) && run_back() {
-        -gx
-    } else {
-        return None;
-    };
-    let past = if backward { tw - gx } else { gx - tw };
-    let pick = geom_core::k_stats::respell(EdgeJoinRead::CarriedFar, Margin::of(past), "F39");
-    matches!(pick, geom_core::k_stats::Pick::Positive).then_some(gx)
 }
 
 /// **The far parameter of a join that is not closed, short of a whole
@@ -3416,7 +3373,7 @@ mod class_zero_rows {
     //! the parallel at `z = ½`, the lower on a circle through the same
     //! two points tilted about `x` by `tilt` (at zero tilt the same
     //! parallel, written with another reference direction, so the two
-    //! carriers are not one by content). Joined, the two arcs are one
+    //! carriers are stated apart). Joined, the two arcs are one
     //! closed rim, and each was read on the chart's parallels: the join
     //! hands back the Zero that reading's class gates decided, never the
     //! incidence test's; definite, the tilt keeps the two
@@ -3662,7 +3619,7 @@ mod class_zero_rows {
     /// `v ∈ [0, 0.4]`, its ruling at `u = U0` split at `v = 0.2` and the
     /// upper piece restated on its own line through the split point,
     /// parallel to the axis and `off` out from the wall, so the two
-    /// carriers are not one by content.
+    /// carriers are stated apart.
     fn ruled<T: Decide + crate::props::AtRestPolicy>(off: f64, tol: Tol) -> Body<T> {
         let c = T::from_f64;
         let mut body = Body::<T>::new();

@@ -7109,6 +7109,94 @@ mod tests {
         body.get_edge(made.edge).unwrap().he_plus
     }
 
+    /// What two faces of one unit wall are each cut in by the plane `x = 1/2`
+    /// leaned by `lean`, as the face reads it over its own reach and as the
+    /// split does ([`CutFace::section`]), each `None` where it refuses. The
+    /// first holds the least key and reaches one from its crossing, no part of
+    /// the second farther along the axis from there; the second reaches two
+    /// from its own.
+    fn cut_of_two_faces<T>(lean: f64) -> [[Option<SectionCase<T>>; 2]; 2]
+    where
+        T: crate::props::AtRestPolicy + geom_brep::ScalarLanes,
+    {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let lift = |x: f64, y: f64, z: f64| Vec3::new(x, y, z).map(T::from_f64);
+        let surface = geom::Surface::Cylinder {
+            frame: geom::Frame::new(Point3::origin(), lift(0.0, 0.0, 1.0), lift(1.0, 0.0, 0.0)),
+            radius: geom::Radius::fixture_at(1.0, tol),
+        };
+        let mut body = crate::Body::<T>::new();
+        let mut face = |azimuth: f64, from: f64, to: f64| {
+            let at = |z: f64| Point3::origin() + lift(azimuth.cos(), azimuth.sin(), z);
+            let seed = body.mvfs(at(from), geom_brep::FaceSense::ALONG).unwrap();
+            let wall = crate::construction::FaceSurface::New {
+                surface: surface.clone(),
+                sense: geom_brep::FaceSense::ALONG,
+            };
+            body.set_face_surface(seed.face, wall).unwrap();
+            let site = crate::construction::MevSite::Lone {
+                r#loop: seed.r#loop,
+            };
+            body.mev_line(site, at(to), tol).unwrap();
+            (seed.face, seed.vertex)
+        };
+        let faces = [face(1.0, 0.0, 1.0), face(2.0, 1.0, -1.0)];
+        let normal = UnitVec3::squared(lift(1.0, 0.0, lean));
+        let origin = Point3::origin() + lift(0.5, 0.0, 0.0);
+        let cuts = cut_faces(&body, &surface, &faces, band);
+        let plane = geom_brep::PlaneSite::new(origin, normal);
+        [0, 1].map(|i| {
+            let (face, at) = faces[i];
+            let reach = section_reach(&body, at, face, (&surface, None), band).unwrap();
+            let own = plane_wall_case(face, band, &plane, &surface, reach).ok();
+            let cut = cuts[i].section((origin, normal), band).ok();
+            [own, cut.map(|read| read.case.clone())]
+        })
+    }
+
+    /// **A wall leaves nothing open that a face of it decided, and says a
+    /// conic of no face that reads rulings**, for a lean from far under the
+    /// band to far past it, at `f64` and over an enclosure. Red where the
+    /// wall's conic is read at its reach from the one crossing, half the
+    /// second face's; and where the wall's reading says what each face is
+    /// cut in.
+    #[test]
+    fn a_wall_reads_a_conic_wherever_a_face_of_it_does() {
+        fn series<T>()
+        where
+            T: crate::props::AtRestPolicy + geom_brep::ScalarLanes,
+        {
+            let zero = Band::linear(Tol::witness()).unwrap().zero();
+            let kind = |case: &Option<SectionCase<T>>| match case {
+                Some(SectionCase::Conic(_)) => "conic",
+                Some(SectionCase::Straight(_)) => "rulings",
+                Some(SectionCase::Tangent(_) | SectionCase::Loops { .. }) => "other",
+                None => "open",
+            };
+            let (mut parted, mut shared) = (0, 0);
+            for step in -12..36 {
+                let lean = zero * 2.0_f64.powf(f64::from(step) / 3.0);
+                let faces = cut_of_two_faces::<T>(lean);
+                for [own, cut] in &faces {
+                    assert_eq!(kind(own), kind(cut), "{} at {lean:e}", T::NAME);
+                }
+                let [[_, first], [_, second]] = &faces;
+                match (first, second) {
+                    (Some(SectionCase::Conic(a)), Some(SectionCase::Conic(b))) => {
+                        shared += 1;
+                        assert!(a.carrier.states_as(&b.carrier), "{} at {lean:e}", T::NAME);
+                    }
+                    (a, b) => parted += usize::from(kind(a) != kind(b)),
+                }
+            }
+            assert!(parted > 0, "{}: a reach enters what a face reads", T::NAME);
+            assert!(shared > 0, "{}: a conic is one statement", T::NAME);
+        }
+        series::<f64>();
+        series::<geom_core::Interval>();
+    }
+
     /// **A wall's section reads at its base vertex, wherever the wall's
     /// origin is stored.** Row C's unit wall and the plane `x = 1`
     /// tangent to it along the base vertex's ruling, the axis tilted
