@@ -1459,13 +1459,7 @@ pub fn cross<T: crate::ScalarLanes>(
         Ok(found) => &found.meetings,
         Err(refusal) => &refusal.found,
     };
-    cull.settle(
-        !found.is_empty()
-            || matches!(
-                pose,
-                Ok(Pose::Lies(_) | Pose::Tangent(_) | Pose::Through(_))
-            ),
-    );
+    cull.settle(!found.is_empty() || pose.as_ref().is_ok_and(Pose::meets));
     answer
 }
 

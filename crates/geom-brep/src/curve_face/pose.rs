@@ -148,6 +148,17 @@ pub enum Pose<T: Real> {
     Isolated(Form<T>),
 }
 
+impl<T: Real> Pose<T> {
+    /// **Whether the pose itself has a point of the carrier on the surface.**
+    /// `Isolated` says no: its roots are not found yet, and there may be none.
+    pub(super) const fn meets(&self) -> bool {
+        match self {
+            Self::Lies(_) | Self::Tangent(_) | Self::Through(_) => true,
+            Self::Apart | Self::Isolated(_) => false,
+        }
+    }
+}
+
 /// **A double root the pose decided** ([`Pose::Tangent`]).
 #[derive(Clone, Copy, Debug)]
 pub struct Touch<T: Real> {
@@ -416,10 +427,7 @@ pub fn pose<T: ScalarLanes>(
     band: Band,
 ) -> Result<Pose<T>, Undecided<T, PoseRefusal>> {
     let (read, cull) = posed(span, surface, band);
-    cull.settle(matches!(
-        read,
-        Ok(Pose::Lies(_) | Pose::Tangent(_) | Pose::Through(_))
-    ));
+    cull.settle(read.as_ref().is_ok_and(Pose::meets));
     read
 }
 
@@ -455,6 +463,8 @@ pub(super) fn posed<T: ScalarLanes>(
     }
     let (read, record) = geom_core::k_stats::detached(|| arm(span, surface, way, band));
     if matches!(read, Ok(Pose::Apart)) && record.recorded().escalations.is_empty() {
+        // Spliced under a step and not dropped, so that the rungs' K samples
+        // still reach the sink.
         geom_core::k_stats::step(
             "the rungs show the span apart, which the record says once",
             || geom_core::k_stats::splice(record),
@@ -469,7 +479,8 @@ pub(super) fn posed<T: ScalarLanes>(
 
 /// **The ball cull where it did not show the conic clear** ([`culled`]):
 /// off the record until the answer behind it is known ([`Cull::settle`]).
-/// `None` where nothing was read, or nothing is left to settle.
+/// `None` leaves nothing to settle: the surface has no such bound, or the
+/// answer is `Apart` and on the record already ([`posed`]).
 #[must_use = "a cull that did not show may be what a member answered by"]
 pub(super) struct Cull(Option<geom_core::k_stats::OneSided>);
 
