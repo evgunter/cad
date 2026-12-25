@@ -87,15 +87,19 @@ fn a_plug_in_a_frames_hole_meets_the_plate_they_are_flush_with() {
         united(&frame.body, &plug).body,
         united(&plug, &frame.body).body,
     ] {
+        let mut joined = 0;
         for pair in [(&lump, &plate), (&plate, &lump)] {
             for (op, volume) in [
                 (topo::BooleanOp::Union, 54.0),
                 (topo::BooleanOp::Intersect, 8.0 - 4.5 + 2.25),
             ] {
-                let n = one_body_in_every_order(op, pair, Some(volume));
-                assert!(n >= 8, "the hole's outline and the plug's are joined: {n}");
+                joined += one_body_in_every_order(op, pair, Some(volume));
             }
         }
+        // One of each operation's two ways round keeps an operand whole and
+        // joins nothing. The other joins the outlines of the frame, its hole
+        // and the plug.
+        assert_eq!(joined, 2 * 12);
     }
 }
 
