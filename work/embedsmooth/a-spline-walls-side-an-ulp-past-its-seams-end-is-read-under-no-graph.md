@@ -59,16 +59,26 @@ its side lay on its edge, so on a spline chart it was read under no graph at
 any depth. The ulp is only the width of the joint's one enclosure
 (`Use::image`), and no reader compared two values of it.
 
-The corner is now presented by the wedge at the vertex whose side is the seam's
-own edge (`injective.rs`'s `wedge_on_edge`): the side starts at the joint's
-reading and ends short of the edge's far end, and the wedge's other side leans
-past the vertex by the slope the cut leans at. The gap was not a rounding, so
-nothing is conceded for one.
+The corner's rectangle now carries a second cover of the same part of the face,
+the wedge at the vertex whose side is the seam's own edge (`injective.rs`'s
+`wedge_on_edge`): the side starts at the joint's reading and ends short of the
+edge's far end, and the wedge's other side leans past the vertex by the slope
+the cut leans at. The planes and graphs through the shared cell read the wedge,
+since they need a side that is the edge; every other reader reads the rectangle
+(`Presented::on_its_edge`). The gap was not a rounding, and nothing is
+conceded for one. What is conceded is the vertex's own band: where the cut's
+stored edge starts within ε of the vertex and not at it, the wedge starts at
+the vertex, as `present_plane_corner`'s does.
+
+The wedge is not presented in the rectangle's place, because the quadric
+between two spline walls reads a rectangle of the chart: the lofted wedge-0
+kiss, cut across, refused `SecondOrder` under the wedge alone.
 
 `Embedded` at f64, ε 1e-9, as built and moved half a metre, below the cut and
 above it: the degree-1 loft cut level at `0.6z` and leaning 0.3 rad at `0.5z`,
 and the degree-2 loft turned 0.2, 0.5 and 0.78 rad cut level at `0.6z`. None
 stops at another refusal. Pinned by
 `self_intersection_proves_injectivity::a_ruled_loft_cut_across_its_seams_is_embedded`
-and `a_flared_loft_cut_across_its_seams_is_embedded`, and in the chart by
+and `a_flared_loft_cut_across_its_seams_is_embedded`, the kiss by
+`a_lofted_kiss_cut_across_holds_by_the_quadric_at_its_end`, and in the chart by
 `presentation_rows::a_spline_charts_line_corner_is_read_by_its_edges_own_side`.
