@@ -7086,3 +7086,15 @@ differ in whose finality speaks. That is the lane's next PR.
   with its reviewer again.
 - PR 11002 (a walk's answers): its second review is done, three small fixes
   taken; it waits for PR 11050.
+
+## 2026-12-25 ~15:55Z — a union on a shared rim certifies, in review
+
+- PR 11148: a path that answers a point's side keeps nothing that its windows
+  left open. A half ball on a rod certifies over the rod's length, in one leaf
+  to a half-width of 1e-6. Read whole, right; its FULL review is out.
+- Ledger numbers handed out: F90 to PR 11148, F91 to the aim over two
+  segments.
+- PR 11138 (whether a run stands clear is asked first): its review found the
+  crate's own drawn row red for one seed in ten, box against member. Its cause
+  as read: an answer named by what a walk touched off the run. Back with its
+  author.
