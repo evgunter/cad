@@ -129,3 +129,60 @@ fn five_wedges_less_a_slab_are_one_body_in_either_order() {
         ],
     );
 }
+
+/// **A plug with its corners inside the sides of a frame's hole is named
+/// whole where a plate is taken from the two.** They touch the plate's top and
+/// take nothing from it, so the result is the lump, whichever was united
+/// first, and the plate's top is divided for the names alone: each of its
+/// pieces under the plug and the frame is held by the face on it. The hole's
+/// ring has every corner off the plug, and the plug every corner on the hole:
+/// where the plug is a finished ring when the hole is cut, no chord is owed at
+/// it and its own edges say its side.
+///
+/// Red where a ring's own edges are not asked: the two faces are then
+/// [`topo::UncutFace`]s, and nothing names what holds them.
+#[test]
+fn a_plug_in_a_frames_hole_is_named_piece_by_piece() {
+    let upright = |profile: &[(f64, f64)], z: (f64, f64)| {
+        let body = topo::test_support::prism_z::<f64>(profile, z.0, z.1, tol()).body;
+        sweep::test_support::finished("a prism", body, tol())
+    };
+    let square = |half: f64| [(half, 0.0), (0.0, half), (-half, 0.0), (0.0, -half)];
+    let built = |of: Result<BooleanResult<f64>, _>| match of {
+        Ok(BooleanResult::Body(built)) => built,
+        other => panic!("{other:?}"),
+    };
+    let through = upright(&square(1.5), (0.0, 3.0));
+    let frame = built(topo::subtract(
+        &upright(&square(2.0), (1.0, 2.0)),
+        &through,
+        tol(),
+    ))
+    .body;
+    let corner = 0.75;
+    let plug = upright(
+        &[
+            (corner, corner),
+            (-corner, corner),
+            (-corner, -corner),
+            (corner, -corner),
+        ],
+        (1.0, 2.0),
+    );
+    let plate = upright(
+        &[(-3.0, -3.0), (3.0, -3.0), (3.0, 3.0), (-3.0, 3.0)],
+        (0.0, 1.0),
+    );
+    let mut first = None;
+    for (which, a, b) in [
+        ("the frame first", &frame, &plug),
+        ("the plug first", &plug, &frame),
+    ] {
+        let lump = built(topo::union(a, b, tol())).body;
+        let less = built(topo::subtract(&lump, &plate, tol()));
+        assert_eq!(less.naming.uncut, [], "{which}");
+        assert_eq!(less.naming.substituted.len(), 2, "{which}");
+        let got = shape(&less);
+        assert_eq!(&got, first.get_or_insert_with(|| shape(&less)), "{which}");
+    }
+}
