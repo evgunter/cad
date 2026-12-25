@@ -7263,3 +7263,17 @@ what it keeps, the range in which a member's own answer can lie.**
 
 **PR 11138**: what a clearance answers is now truly further than the tolerance at every tolerance allowed. The room it kept for rounding had cost 217
 answers at `f64` at the least tolerance, against main.
+
+## 2026-12-25 20:23Z — PRs 11217, 11221 and 11155 merged; PR 11211 in review
+
+- **PR 11155 merged** (f070351d4f1): which side a complex lies on is one question on the record. A plate whose hole
+  moves or grows certifies whole once it is cut. Its review left a P1 row on a class: a candidate that witness and
+  leaf both leave unread is certified over (`a-candidate-that-witness-and-leaf-both-leave-unread-is-certified-over`).
+- **PR 11217 merged** (f0c54b3c50b): the small fixes of PR 11065's re-review, which I had merged without.
+- **PR 11211 is in a single FULL review** at 273703a0cb8: a reading over a reach is one decision at one door. Ruled:
+  a landing past a leg's open end by less than the band's edge is off the leg at `f64` too.
+- **The arcsine unit is three parts** (the fold, the split of the sum, the azimuth spelled over its length) and writes
+  no decided sign in place of a magnitude: other readers make the same magnitude as a distance, and the two then no
+  longer cancel (rows, PR 11221).
+- **A corner that a round leaves**: the cure (the sine between a line in and another edge asked before the meeting
+  that divides by it) is read and right, on my own reading. It goes to its own PR.
