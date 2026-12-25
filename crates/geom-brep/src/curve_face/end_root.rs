@@ -1110,4 +1110,79 @@ mod rows {
             Err(EndRootRefusal::NoLane)
         ));
     }
+
+    /// Review row: **a box whose window is shown at half the run answers over a
+    /// member whose window is the run, and which refuses**. A flare's arc on a
+    /// wall, a quarter turn and `past` long: the member's window ends at the
+    /// quarter turn, and what is left past it is in band. The box holds the
+    /// radius at which the whole run stops being shown, halves, and has the
+    /// other half of the arc left.
+    #[test]
+    fn review_a_window_shown_over_a_box_is_no_answer_for_a_member_shown_the_run() {
+        use geom_core::Interval;
+        use geom_core::test_support::members::{Tally, trial};
+        let b = band();
+        let tol = Tol::witness();
+        fn read<T: Decide>(rho: T, past: f64, out: bool) -> Option<bool> {
+            let f = T::from_f64;
+            let side = if out { T::one() } else { -T::one() };
+            let arc = Curve3::circle(
+                Point3::new(T::one() + side * rho, T::zero(), T::zero()),
+                Vec3::unit_y(),
+                geom_core::Size::fixture(rho),
+                Vec3::unit_x() * -side,
+            );
+            let wall = Surface::Cylinder {
+                frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                radius: geom::Radius::fixture(T::one(), Tol::witness()),
+            };
+            let span = (T::zero(), f(core::f64::consts::FRAC_PI_2) + f(past));
+            let b = Band::linear(Tol::witness()).unwrap();
+            // Whether anything is left is the answer handed on.
+            end_window(&arc, span, SpanEnd::Start, &wall, b)
+                .ok()
+                .map(|w| w.whole)
+        }
+        let mut tally = Tally::default();
+        for out in [true, false] {
+            // Where the run stops being shown: read at a span well past a quarter
+            // turn, whose far end says which window was found.
+            let halved = |rho: f64| read(rho, 5.0 * b.zero() / rho, out).is_some();
+            let mut rho = 0.05;
+            while rho < 4.0 {
+                let next = rho * 1.05;
+                if halved(rho) != halved(next) {
+                    let (mut lo, mut hi) = (rho, next);
+                    for _ in 0..60 {
+                        let mid = f64::midpoint(lo, hi);
+                        if halved(mid) == halved(lo) {
+                            lo = mid;
+                        } else {
+                            hi = mid;
+                        }
+                    }
+                    println!("out {out}: turns at {lo}, halved below: {}", halved(rho));
+                    // The middle is on the side that halves.
+                    let way = if halved(rho) { -1.0 } else { 1.0 };
+                    for half in [0.1, 1.0, 10.0, 1e3] {
+                        let half = half * b.zero();
+                        let mid = lo + way * half * 0.5;
+                        for past in [2.0, 5.0, 9.0] {
+                            let past = past * b.zero() / lo;
+                            trial(
+                                &mut tally,
+                                (half, tol),
+                                |p| read(Interval::from_f64(mid) + p, past, out),
+                                |p| read(mid + p, past, out),
+                                || format!("out {out} radius {mid} past {past:e} ±{half:e}"),
+                            );
+                        }
+                    }
+                }
+                rho = next;
+            }
+        }
+        println!("{tally:?}");
+        tally.holds("a window over a box", 1);
+    }
 }
