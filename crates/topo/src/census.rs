@@ -18048,6 +18048,45 @@ mod tests {
         assert_eq!(pass.answered.len(), 2, "{:?}", pass.answered);
     }
 
+    /// Review probe: two touches of a region-refused pair, the pair's
+    /// finding counted.
+    #[test]
+    fn zz_a_region_refused_pair_is_reported_once_for_two_touches() {
+        let (body, _) = near_flush_seat();
+        let geo = snapshot(&body);
+        let mut declared = Declared::index(&geo, &ContactRecords::default());
+        let [fa, fb] = [0, 1].map(|i| {
+            body.solids()
+                .nth(i)
+                .and_then(|(s, _)| body.faces_of_solid(s)?.first().copied())
+                .unwrap()
+        });
+        let pair = UnreadPair {
+            a: fa,
+            b: fb,
+            reason: Undecidable::MayOverlap,
+            read: UnreadOf::Area(AreaUnread::Region(
+                crate::chart_region::ChartRegionError::ChartDivergence { detail: "probe" },
+            )),
+        };
+        declared.add_unread(std::slice::from_ref(&pair));
+        let mut reads = PairReads::reporting();
+        for i in 0..3 {
+            declared.absorb(
+                &mut reads,
+                (VERTEX_FACE, [i, 0]),
+                (EntityId::Vertex(geo.verts[i].0), EntityId::Face(fb)),
+                || ([fa], [fb]),
+                |out| {
+                    out.undecided(in_band(CensusRead::VertexFace.erased()));
+                    CandidateRead::Stands
+                },
+            );
+        }
+        let (errors, _) = reads.into_findings();
+        assert_eq!(errors.len(), 1, "{errors:?}");
+    }
+
     /// **A touch two unread pairs name is the one that may hide an
     /// overlap's** (`Declared::absorb`). A vertex bounding two faces of
     /// one solid, each an unread pair with one face of the other: the

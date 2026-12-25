@@ -73,7 +73,7 @@ fn table(b: &Body<f64>, s: &[SolidKey], es: &[ValidationError]) -> BTreeMap<(usi
     t
 }
 
-fn turn(b: &Body<f64>, axis: usize, n: i32, d: i32) -> Body<f64> {
+fn turn(b: &Body<f64>, axis: usize, n: i64, d: u64) -> Body<f64> {
     let a = [
         geom_core::UnitVec3::exact_x(),
         geom_core::UnitVec3::exact_y(),
