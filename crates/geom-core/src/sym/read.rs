@@ -442,9 +442,9 @@ fn unsettled(
 /// where both enclose one real over one box; after a bracket the
 /// session held was moved (a value made over the old bracket, its
 /// expression read over the new one) a `Zero` stands only where `e`
-/// alone reads it. That covers a claim's `Zero` ([`Against`]), which
-/// takes the lower end alone: the value held no claim, so the end that
-/// does is a method's.
+/// alone reads it. That covers the `Zero` of a reading that asks for no
+/// sign ([`Against`]): the value did not answer it, so an end that does is
+/// a method's.
 fn settled(sess: &Session, x: Interval, e: Interval, against: Against) -> Option<Decided> {
     // read-door: door — the intersection with a method's enclosure
     let decided = x.sign_within(against).ok()?;
@@ -1481,8 +1481,8 @@ mod tests {
 
     /// **A margin asked whether it is shown positive asks for no proof**
     /// ([`crate::k_stats::shown`]): one that is zero at every member is not
-    /// shown, and the identity test is asked nothing. Red where it is asked as a
-    /// decision is.
+    /// shown, and the identity test is asked nothing. Red where it is asked
+    /// as a decision is.
     #[test]
     fn a_margin_asked_whether_it_is_shown_positive_asks_for_no_proof() {
         let ((shown, counts), _) = shipped(|| {

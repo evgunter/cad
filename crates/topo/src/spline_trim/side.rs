@@ -120,6 +120,7 @@ geom_core::decisions! {
 /// points it is asked about. What each edge starts as is not counted: a face
 /// of many edges is no more work to show clear than its size, and the points
 /// tried are bounded.
+// work-bound: cap — the side is not decided, and the bound is named (`SplineSideWhy::RanOut`)
 pub(crate) const PIECES: Cap = Cap::new(
     &Counted {
         name: "spline_side_pieces",
@@ -130,6 +131,7 @@ pub(crate) const PIECES: Cap = Cap::new(
 
 /// How often a piece of a chain is halved before a point beside it is
 /// given up: the bits of its coordinates.
+// work-bound: floor — a piece halved this often is `2⁻⁶⁰` of its chain, far under the band: a point still not clear of it is not clear of the edge, and is passed over
 const HALVED: usize = 60;
 
 /// The most periods that a point is moved by: a chart that takes more has
@@ -151,9 +153,11 @@ const NEAR_A_SEAM: f64 = 1e-12;
 const RUNS_ON: f64 = 1.0 - 1e-4;
 
 /// The chords that the search reads a curved edge as.
+// work-bound: unspendable — every chord is read, and which points are tried turns on how many
 const CHORDS: usize = 16;
 
 /// How often the search moves a parameter towards an edge's nearest point.
+// work-bound: construction — a point's clearance reads greater than it is, so another point may be tried first; the side is certified at whichever is found
 const FOOT_STEPS: usize = 6;
 
 /// **An edge of a loop in space**: its carrier over its span, and the

@@ -84,7 +84,7 @@ use geom_brep::LeverBounds;
 #[cfg(test)]
 use geom_brep::enters_material;
 use geom_brep::{EntersMaterial, OutwardNormal, PlaneDesc};
-use geom_core::ladder::{Answering, Climb, Rung, climb, climb_agreeing, climb_every};
+use geom_core::ladder::{Answering, Climb, Rung, climb, climb_agreeing, climb_any, climb_every};
 use geom_core::scalar_map::MapScalar as _;
 use geom_core::{Band, Decide, Decided, Held, Lever, Margin, Point3, Sign, Vec3};
 
@@ -117,6 +117,12 @@ use crate::link::metric::Reading;
 geom_core::decisions! {
     /// How the corners two faces leave at one vertex meet.
     pub enum SectorPairRead {
+        /// Two coplanar corners overlap, asked of their bounds and, where
+        /// those tie, of the crescents between them.
+        Overlap,
+        /// Some pair of two corners' bounds opens a crescent, asked of every
+        /// tied pair together.
+        CrescentOpens,
         /// Which side of a corner's wall a direction is on.
         Wall,
         /// A tied germ is in the face's plane.
@@ -178,7 +184,9 @@ geom_core::decisions! {
 impl super::refusal_routes::OneQuestion for SectorPairRead {
     fn question(self) -> BooleanDecision {
         let which = match self {
-            Self::Wall
+            Self::Overlap
+            | Self::CrescentOpens
+            | Self::Wall
             | Self::RunsIntoBend
             | Self::CrescentAcross
             | Self::Crescent
@@ -3069,16 +3077,19 @@ fn sector_overlap<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<bool, BooleanError> {
     let (sa, sb) = (a.sector, b.sector);
-    match bounds_overlap(sa, sb, band)? {
-        BoundsOverlap::Overlap => Ok(true),
-        BoundsOverlap::Touch => Ok(false),
-        BoundsOverlap::Tied(_)
-            if sa.bend.shape() != FaceShape::Plane || sb.bend.shape() != FaceShape::Plane =>
-        {
-            Ok(false)
+    // One question: which pairs of bounds tied is the route to it.
+    geom_core::k_stats::asked_bare(SectorPairRead::Overlap, || {
+        match bounds_overlap(sa, sb, band)? {
+            BoundsOverlap::Overlap => Ok(true),
+            BoundsOverlap::Touch => Ok(false),
+            BoundsOverlap::Tied(_)
+                if sa.bend.shape() != FaceShape::Plane || sb.bend.shape() != FaceShape::Plane =>
+            {
+                Ok(false)
+            }
+            BoundsOverlap::Tied(pairs) => crescent(a, b, &pairs, contacts, band),
         }
-        BoundsOverlap::Tied(pairs) => crescent(a, b, &pairs, contacts, band),
-    }
+    })
 }
 
 /// What [`bounds_overlap`] reads of two coplanar sectors.
@@ -3288,23 +3299,21 @@ fn crescent<T: Decide>(
         };
         every_holds([&parallel as &dyn Fn() -> _, &across, &run, &opened])
     };
-    // A ladder over the four pairs of bounds ([`climb`],
-    // [`Answering::Any`]: a theorem, any pair that opens a crescent is an
-    // overlap), so a pair read in band is kept and refuses only where no
-    // other pair opens one ([`BooleanError::refusal`]).
+    // Any of the four pairs of bounds that opens a crescent is an overlap,
+    // so a pair read in band is kept and refuses only where no other pair
+    // opens one ([`BooleanError::refusal`]).
     let bounds = |s: &BoolSector<T>| [(true, s.start, s.start_reach), (false, s.end, s.end_reach)];
     let pairs = bounds(a)
         .into_iter()
         .flat_map(|x| bounds(b).map(|y| (x, y)))
         .filter(|((a_start, ..), (b_start, ..))| tied.contains(&(*a_start, *b_start)));
     // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
-    match climb(Answering::Any, pairs, |p| {
-        Rung::holds(pair(p), (), BooleanError::refusal)
-    }) {
-        Climb::Answered { answer, .. } => answer.map(|()| true),
-        Climb::Passed => Ok(false),
-        Climb::Undecided(e) => Err(e),
-    }
+    climb_any(
+        SectorPairRead::CrescentOpens,
+        pairs,
+        pair,
+        BooleanError::refusal,
+    )
 }
 
 /// **Whether every one of a conjunction's readings holds**, as a
@@ -8609,3 +8618,7 @@ mod edge_on_carrier_rows {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "sector_overlap_rows.rs"]
+mod sector_overlap_rows;

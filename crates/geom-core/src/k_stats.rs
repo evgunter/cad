@@ -6,8 +6,9 @@
 //! Every decision the kernel makes goes through one funnel, [`decide`]:
 //! it notes the predicate's static name in a thread-local, classifies
 //! the margin through [`Decide`] (`sign_within`, or `hull_bound_within`
-//! for a margin marked [`HullBound`](crate::HullBound), or `pick_within`
-//! for a pick off the record),
+//! for a margin marked [`HullBound`](crate::HullBound), or
+//! `sign_within` asked for a side alone, for a pick off the record and for
+//! [`shown`]),
 //! and attaches the name to any indeterminate outcome. Each deciding
 //! crate re-exports or wraps this funnel as its single greppable
 //! `sign_within` call site (the `geom-brep` funnel pattern), so a
@@ -17,7 +18,8 @@
 //! Every classifying door — [`decide`], [`decide_reported`],
 //! [`decide_flagged`], [`decide_magnitude`], the
 //! gates ([`decide_positive`], [`decide_negative`], [`decide_nonzero`]),
-//! the one-sided doors ([`decide_bound`], [`decide_bound_flagged`]), and
+//! the one-sided doors ([`decide_bound`], [`decide_bound_flagged`]), the
+//! band's own ([`decide_past`]), and
 //! the least-band doors [`prove`] (a proof's inequality, logged) and
 //! [`respell`] and [`steer`] (a pick off the record, unlogged) —
 //! delegates to one private body, `classify_as`. The name write and the verdict
@@ -571,8 +573,9 @@ impl Drop for Named {
 }
 
 /// The one classification body, and the one place a door reads a margin.
-/// [`classify`] is this with the escalation left as classified, and
-/// [`classify_bound`] with the band read as a claim's; a row whose
+/// [`classify`] is this with the escalation left as classified,
+/// [`classify_bound`] with the band read as a claim's and [`decide_past`]
+/// with it read for its far edge; a row whose
 /// refusal quotes another reading of the same decision
 /// ([`decide_across`]'s far row, which quotes the bracket's floor) has it
 /// minted as `quote` restates it. `quote` keeps the predicate, the band
@@ -946,7 +949,8 @@ fn record_verdict(verdict: Verdict) {
 /// the requirement a predicate puts on an answer the funnel gave
 /// definitely; [`straddle`], for two decided bounds on one quantity
 /// that straddle the band; and [`read_in_turn`], for a question no
-/// attempt answered.
+/// attempt answered; and [`InBandSign::escalate`], for a length read
+/// within the band whose reader stops on its sign.
 ///
 /// It is not the only place the channel is WRITTEN: [`splice`] extends
 /// it with a [`detached`] run's escalations, which this function minted
@@ -1404,6 +1408,38 @@ pub fn unlogged_but_escalations<R>(
         });
     }
     out
+}
+
+/// **What a run left undecided**, held by [`undecided_in`] for the readings
+/// that later rest on what the run made.
+#[derive(Clone, Debug)]
+pub struct Undecided(Vec<Escalation>);
+
+impl Undecided {
+    /// Records the escalations in the scope open now, in the order they
+    /// were made. Any number of readings may rest on one run, each in a
+    /// scope of its own, so each records them.
+    pub fn stand(&self) {
+        relog(&Recorded {
+            verdicts: Vec::new(),
+            escalations: self.0.clone(),
+            marks: Vec::new(),
+        });
+    }
+}
+
+/// **A run whose value outlives the scope it is read in**: `work`'s value,
+/// and what it left undecided where it left anything. The run records as it
+/// would by itself. A cache that hands the value to a second reading has it
+/// record the rest too ([`Undecided::stand`]): the first reading's scope may
+/// have been set aside, and the escalations with it.
+pub fn undecided_in<R>(work: impl FnOnce() -> R) -> (R, Option<Undecided>) {
+    let scope = Bracket::open();
+    let out = work();
+    let recorded = scope.finish();
+    relog(&recorded);
+    let left = recorded.escalations;
+    (out, (!left.is_empty()).then_some(Undecided(left)))
 }
 
 /// **One check named for the recorder and NOT logged**: [`unlogged`]
@@ -2150,6 +2186,146 @@ fn classify_bound<T: Decide>(
     })
 }
 
+/// **Which side of the band's far edge a length lies on** ([`decide_past`]).
+#[derive(Clone, Debug, PartialEq)]
+pub enum BandSide {
+    /// At the band's escalation or more: definitely there.
+    Past,
+    /// Short of it, and the length's sign with it, which the reading did
+    /// not ask for.
+    Within(InBandSign),
+}
+
+/// **The sign of a length read within the band** ([`decide_past`]), as
+/// [`decide`] reads it and off the record: a zero, or open. The reading
+/// that it comes with does not rest on it.
+///
+/// A reader that stops on an open sign has only [`Self::escalate`] to
+/// refuse with: nothing else here hands out the reading, and that puts it
+/// on the record.
+#[derive(Clone, Debug, PartialEq)]
+pub struct InBandSign(Option<Indeterminate>);
+
+impl InBandSign {
+    /// Whether the length is a decided zero.
+    #[must_use]
+    pub const fn is_zero(&self) -> bool {
+        self.0.is_none()
+    }
+
+    /// **Escalates on the open sign**: its escalation goes on this thread's
+    /// open frame and is handed back, for a reader that met the length as
+    /// within the band and then cannot answer beside one. `None` for a
+    /// zero, which leaves none.
+    pub fn escalate(self) -> Option<Indeterminate> {
+        self.0.map(record_escalation)
+    }
+}
+
+/// **Whether a length lies past the band** (DESIGN `[verdicts]`): the
+/// question of a reader that does one thing for every length within the
+/// band, wherever in it, as a ray does that meets each edge it passes
+/// there. The band forbids deciding a sign inside it, and this asks for
+/// none:
+///
+/// - past, where every member is `escalate` or more;
+/// - within, where every member is less;
+/// - undecided, where the members lie on both sides of `escalate`, which a
+///   smaller box may decide, or the length is invalid.
+///
+/// For a reader that answers differently for a zero and a length in the
+/// sliver band, the question is the length's sign, and [`decide`]'s. The
+/// length is a magnitude, on [`decide_magnitude`]'s precondition.
+///
+/// **What it leaves** is one verdict or one escalation under `name`:
+/// [`Sign::Positive`] past the band and [`Sign::Zero`] within it. A length
+/// within it is classified once more, for the sign it carries
+/// ([`InBandSign`]), which leaves nothing on the record and no sample.
+///
+/// **Its sample is evidence about K**, unlike a claim's
+/// ([`decide_bound`]): K·ε is the one threshold it is read against, and
+/// another K moves a length near it to the other answer. So a length
+/// within the band is a `SampleOutcome::Within`, and past ε
+/// `tools/k-lint` counts it with the margins in band, which is what it is,
+/// whatever its reader made of it.
+///
+/// # Errors
+///
+/// An enclosure across the band's escalation, never terminal, or an
+/// invalid length.
+///
+/// # Panics
+///
+/// On a definite `Negative`, which the precondition rules out.
+pub fn decide_past<T: Decide, A: MarginTerms, N: Names>(
+    name: N,
+    length: Margin<T, A>,
+    band: Band,
+) -> Result<BandSide, N::Escalation> {
+    past_by(name, band, |against| length.sign_within(against))
+}
+
+/// **[`decide_past`] of a length known by a floor and an upper bound**, one
+/// decision over the two: [`decide_measured`]'s, asked where the length lies
+/// against the band and not whether it is zero.
+///
+/// - The upper bound `within` the band shows the length within it, and
+///   nothing else shows that: a floor short of the band does not say how
+///   long the length is.
+/// - The `floor` past the band shows the length past it, and nothing else
+///   does. It is read only where the upper bound has not answered.
+/// - Otherwise it is undecided, over the two ends.
+///
+/// So over a box a floor read loosely costs nothing where the upper bound
+/// answers at every member. The floor is held in `T`, where
+/// [`Margin::floor`] takes an `f64`. A poisoned one shows nothing.
+///
+/// # Errors
+///
+/// [`decide_past`]'s, over the two ends.
+pub fn decide_past_between<T: Decide, N: Names>(
+    name: N,
+    floor: T,
+    within: Margin<T, UpperBound>,
+    band: Band,
+) -> Result<BandSide, N::Escalation> {
+    past_by(name, band, |against| {
+        within.measured_within(|| floor, against)
+    })
+}
+
+/// The one body of the doors that ask whether a length lies past the band,
+/// `read` its reading against what is asked: the side, and where it is
+/// within, its sign, off the record.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, home: the sign of a length that was read for its side of the band"
+)]
+fn past_by<N: Names>(
+    name: N,
+    band: Band,
+    read: impl Fn(Against) -> Result<Decided, Indeterminate>,
+) -> Result<BandSide, N::Escalation> {
+    let predicate = name.predicate();
+    let Decided { sign, margin } =
+        classify_as(predicate, || read(Against::past(band)), |source| source)
+            .map_err(|e| name.escalation(e, Mint(())))?;
+    Ok(match sign {
+        Sign::Positive => BandSide::Past,
+        Sign::Zero => {
+            let (sign, _) = detached(|| read(band.into()));
+            BandSide::Within(InBandSign(
+                sign.err().map(|open| open.with_predicate(predicate)),
+            ))
+        }
+        Sign::Negative => unreachable!(
+            "`{predicate}` decided a length Negative (margin {margin:e}, band ({:e}, {:e}))",
+            band.zero(),
+            band.escalate()
+        ),
+    })
+}
+
 /// **Whether a floor on a distance shows a miss** ([`decide_miss`]). It is
 /// not a sign: a floor that shows no miss does not say that the distance is
 /// zero.
@@ -2289,7 +2465,7 @@ pub enum Pick {
     /// The margin is decided negative.
     Negative,
     /// The margin reads zero, or straddles zero undecided. The two are one
-    /// answer, so no proof tells them apart ([`Decide::pick_within`]). The door
+    /// answer, so no proof tells them apart. The door
     /// picks nothing here: the caller names its own tie rule at its site,
     /// and a rule that reads one candidate at a tie whatever the order
     /// is the caller's to argue (a difference of two readings is
@@ -2309,7 +2485,7 @@ pub enum Pick {
 /// samples still reach the sink under `name`.
 ///
 /// At [`crate::Sym`] the margin is asked for no proof
-/// ([`Decide::pick_within`]): a zero is a [`Pick::Tie`] whether or not it
+/// ([`Asks::Side`](crate::sym::Asks::Side)): a zero is a [`Pick::Tie`] whether or not it
 /// is proven, and so is a margin left undecided.
 pub fn respell<T: Decide, A: MarginTerms>(
     name: impl Names,
@@ -2367,7 +2543,11 @@ fn pick_off_the_record<T: Decide, A: MarginTerms>(
     band: Band,
 ) -> Pick {
     let key = name.predicate();
-    match unlogged(row, || classify_as(key, || margin.pick_within(band), |e| e)).map(|d| d.sign) {
+    match unlogged(row, || {
+        classify_quoting(key, margin, Against::a_side(band), |e| e)
+    })
+    .map(|d| d.sign)
+    {
         Ok(Sign::Positive) => Pick::Positive,
         Ok(Sign::Negative) => Pick::Negative,
         Ok(Sign::Zero) | Err(_) => Pick::Tie,
@@ -3565,12 +3745,15 @@ pub fn prove_one_sided<T: Decide, A: MarginTerms, N: Names>(
 /// one answer here, "not shown", and `why` says what is asked then.
 ///
 /// So at [`crate::Sym`] the margin is asked for no proof
-/// ([`Decide::pick_within`]): the identity test shows a zero, and never a
-/// positive sign.
+/// ([`Asks::Side`](crate::sym::Asks::Side)): the identity test shows a zero,
+/// and never a positive sign.
 ///
-/// A test that only prunes a search, on whose outcome no answer rests, is
-/// [`one_sided`]. A site to which a zero or a negative sign says more than
-/// "not shown" is one for [`decide`].
+/// **What it leaves off, the caller owes elsewhere**: where the answer is
+/// "not shown", what is asked then is on the record under its own name, and
+/// tells the two answers apart. A question asked one way and then the other
+/// under one name is [`proved`]'s. A test that only prunes a search, on whose
+/// outcome no answer rests, is [`one_sided`]. A site to which a zero or a
+/// negative sign says more than "not shown" is one for [`decide`].
 pub fn shown<T: Decide, A: MarginTerms, N: Names>(
     name: N,
     margin: Margin<T, A>,
@@ -3579,7 +3762,7 @@ pub fn shown<T: Decide, A: MarginTerms, N: Names>(
 ) -> bool {
     let _ = why;
     let frame = Bracket::open();
-    let read = classify_as(name.predicate(), || margin.pick_within(band), |e| e);
+    let read = classify_quoting(name.predicate(), margin, Against::a_side(band), |e| e);
     let recorded = frame.finish();
     let shown = matches!(read, Ok(decided) if decided.sign == Sign::Positive);
     if shown {
@@ -3588,18 +3771,29 @@ pub fn shown<T: Decide, A: MarginTerms, N: Names>(
     shown
 }
 
-/// **Whether `margin` is proved positive** ([`shown`], at the least band, as
-/// [`prove`] reads a proof's inequality), for a question of
+/// **Whether `margin` is proved positive** ([`prove`]), for a question of
 /// two ways that is asked one way and then the other: which way two curves
-/// run, which side of an arc a point is on. "Not proved" either way is the
-/// caller's to say, and `why` says what is asked then. A test that only
-/// prunes a search is [`prove_one_sided`].
+/// run, which side of an arc a point is on. The sign shown is on the record,
+/// since the answer is read off it, and an undecided one is not: "not
+/// proved" either way is the caller's to say, and `why` says what is asked
+/// then. A test that only prunes a search is [`prove_one_sided`].
+///
+/// A zero and a negative sign stay on the record, which [`shown`] leaves off.
+/// A question that is answered the second way has shown its first way
+/// negative, and that sign is all that says so: without it both answers
+/// leave one record, a positive sign, and a leaf where the answer has turned
+/// reads as the witness did.
 pub fn proved<T: Decide, A: MarginTerms, N: Names>(
     name: N,
     margin: Margin<T, A>,
     why: &'static str,
 ) -> bool {
-    shown(name, margin, Band::least(), why)
+    let read = prove_one_sided(name, margin, why);
+    let shown = read.shows_positive();
+    if read.undecided().is_none() {
+        let _ = read.rests();
+    }
+    shown
 }
 
 /// **Appends a recording's channels to this thread's open frame**, for
@@ -4006,6 +4200,11 @@ fn open_frames() -> usize {
 pub enum SampleOutcome {
     /// A definite sign.
     Definite(Sign),
+    /// **Short of the band's escalation**, asked for nothing else
+    /// ([`decide_past`]): a zero, or in the sliver band, where the length
+    /// answers and its sign would not. The threshold it was read against is
+    /// the escalation, so it is evidence about K.
+    Within,
     /// The margin landed in the ambiguity band.
     Indeterminate,
     /// The margin was poisoned (NaN).
@@ -4033,10 +4232,11 @@ impl SampleOutcome {
     /// prove the list is complete, so adding one without listing it
     /// here reds a test rather than leaving a silent hole in whatever
     /// derives from it.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Definite(Sign::Negative),
         Self::Definite(Sign::Zero),
         Self::Definite(Sign::Positive),
+        Self::Within,
         Self::Indeterminate,
         Self::Invalid,
         Self::Symbolic,
@@ -4060,6 +4260,7 @@ impl SampleOutcome {
             Self::Definite(Sign::Negative) => "negative",
             Self::Definite(Sign::Zero) => "zero",
             Self::Definite(Sign::Positive) => "positive",
+            Self::Within => "within",
             Self::Indeterminate => "indeterminate",
             Self::Invalid => "invalid",
             Self::Symbolic => "symbolic",
@@ -4444,6 +4645,10 @@ impl Real for Probe {
         }
     }
 
+    fn sphere_offset(at: [Self; 3], o: [Self; 3], r: Self) -> Self {
+        Self(f64::sphere_offset(at.map(|x| x.0), o.map(|x| x.0), r.0))
+    }
+
     fn tube_stand(
         rho: Self,
         at: [Self; 3],
@@ -4634,6 +4839,9 @@ impl Decide for Probe {
         let against = against.into();
         let outcome = self.0.sign_within(against);
         let sample = match &outcome {
+            Ok(decided) if against.asks_past() && decided.sign == Sign::Zero => {
+                SampleOutcome::Within
+            }
             Ok(decided) => SampleOutcome::Definite(decided.sign),
             Err(e) => SampleOutcome::of_undecided(e),
         };
@@ -4938,6 +5146,7 @@ mod tests {
                 SampleOutcome::Definite(Sign::Negative)
                 | SampleOutcome::Definite(Sign::Zero)
                 | SampleOutcome::Definite(Sign::Positive)
+                | SampleOutcome::Within
                 | SampleOutcome::Indeterminate
                 | SampleOutcome::Invalid
                 | SampleOutcome::Symbolic => true,
