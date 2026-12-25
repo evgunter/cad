@@ -1,0 +1,72 @@
+diff --git a/crates/topo/src/chart_region.rs b/crates/topo/src/chart_region.rs
+index e5b711684df..7fc8c00f944 100644
+--- a/crates/topo/src/chart_region.rs
++++ b/crates/topo/src/chart_region.rs
+@@ -2563,7 +2563,7 @@ fn decomposition_witness<T: Decide + Bounds>(
+     // Cause 3 is the segment cap, and it is an EXHAUSTION rather
+     // than a decline: the arrangement is never walked, so nothing was
+     // looked at and no probe was issued.
+-    if segments.len() > WITNESS_SEGMENT_CAP {
++    if segments.len() > crate::probe_dials::SEGMENTS.load(core::sync::atomic::Ordering::Relaxed) {
+         return WitnessOutcome::SegmentCapExceeded {
+             segments: segments.len(),
+         };
+diff --git a/crates/topo/src/lean.rs b/crates/topo/src/lean.rs
+index 4ccc15fecaf..b9594b202b8 100644
+--- a/crates/topo/src/lean.rs
++++ b/crates/topo/src/lean.rs
+@@ -703,7 +703,7 @@ impl<'a, T: geom_brep::ScalarLanes> Below<'a, T> {
+     fn along(&self, x: Point3<T>, along: Vec3<T>, clear: T, keeping: impl Fn(T) -> Option<T>) -> T {
+         let mut advanced = T::zero();
+         let mut room = clear;
+-        for _ in 0..BALLS {
++        for _ in 0..crate::probe_dials::BALLS.load(core::sync::atomic::Ordering::Relaxed) {
+             let most = advanced + room;
+             if let Some(kept) = keeping(most) {
+                 advanced = advanced.max(claimed(most * kept));
+diff --git a/crates/topo/src/lib.rs b/crates/topo/src/lib.rs
+index 811eb7304ef..6c6015d6822 100644
+--- a/crates/topo/src/lib.rs
++++ b/crates/topo/src/lib.rs
+@@ -276,6 +276,19 @@ pub mod instance;
+ pub(crate) mod iso;
+ pub mod joint;
+ mod lean;
++/// probe
++pub mod probe_dials {
++    use core::sync::atomic::{AtomicU32, AtomicUsize};
++    /// p
++    pub static BALLS: AtomicU32 = AtomicU32::new(8);
++    /// p
++    pub static GROWN_ON: AtomicUsize = AtomicUsize::new(16);
++    /// p
++    pub static LOOKED: AtomicUsize = AtomicUsize::new(256);
++    /// p
++    pub static SEGMENTS: AtomicUsize = AtomicUsize::new(128);
++}
++
+ pub(crate) mod line_runs;
+ pub(crate) mod lineage;
+ pub mod link;
+diff --git a/crates/topo/src/loop_winding/turn.rs b/crates/topo/src/loop_winding/turn.rs
+index 95d96ebab44..28ff5ae394c 100644
+--- a/crates/topo/src/loop_winding/turn.rs
++++ b/crates/topo/src/loop_winding/turn.rs
+@@ -621,7 +621,7 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
+     /// The sides that a point is looked for from ([`LOOKED`]).
+     fn looked(&self) -> impl Iterator<Item = usize> + use<T> {
+         let n = self.sides.len();
+-        (0..n).step_by(n.div_ceil(LOOKED))
++        (0..n).step_by(n.div_ceil(crate::probe_dials::LOOKED.load(core::sync::atomic::Ordering::Relaxed)))
+     }
+ 
+     /// **The turn, off a point searched for** (module docs).
+@@ -687,7 +687,7 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
+         for i in self.looked() {
+             let (mid, _) = outlines[i].place(MIDDLE);
+             let room = self.others(outlines, (i, MIDDLE), mid);
+-            keep_most(&mut roomy, GROWN_ON, (room, i));
++            keep_most(&mut roomy, crate::probe_dials::GROWN_ON.load(core::sync::atomic::Ordering::Relaxed), (room, i));
+         }
+         let mut deep = TURNS.map(|turn| (turn, Vec::new()));
+         for &(_, i) in &roomy {
