@@ -715,6 +715,8 @@ fn runs_cover<T: geom::StoresFoot>(
         let (t0, t1) = run.params();
         let slowest = geom::carrier_speed::speed_inf_between(run.carrier(), t0, t1);
         let length = Margin::metered(t1 - t0, slowest);
+        // question-mark: not-a-search — every run is asked, and none answers for another: which
+        // runs there are is owed before any carries a place.
         if decide(LoopTurnRead::RunLength, length, band)? == Sign::Positive {
             long.push((run, ends));
         }
