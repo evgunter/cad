@@ -88,9 +88,9 @@ impl Fold {
 
     /// Reads the fold against the `x` axis in both orders at the zero `z`:
     /// every crossing, a leg's two ends on either side of the line or an end
-    /// of the polyline on it, is within the escalation of a meeting answered.
-    /// How many orders answered.
-    fn read(&self, z: f64) -> usize {
+    /// of the polyline on it, is within the escalation of a meeting answered,
+    /// where the pair is answered at all.
+    fn read(&self, z: f64) {
         let e = 10.0 * z;
         let corners = self.corners(e);
         let mut there = vec![0.0, corners[5].1];
@@ -110,9 +110,9 @@ impl Fold {
         let long = 1.3 * corners[5].1.max(1e-3) - self.from;
         let (a, b) = (Span::new(&line, (0.0, long)), Span::new(&fold, (0.0, 1.0)));
         let band = Band::new(z, e).unwrap();
-        let answered = [(&a, &b), (&b, &a)].map(|(p, q)| {
+        for (p, q) in [(&a, &b), (&b, &a)] {
             let Ok(met) = meet(p, q, band) else {
-                return 0;
+                continue;
             };
             for x in &there {
                 assert!(
@@ -121,9 +121,7 @@ impl Fold {
                     met.points
                 );
             }
-            1
-        });
-        answered.iter().sum()
+        }
     }
 }
 

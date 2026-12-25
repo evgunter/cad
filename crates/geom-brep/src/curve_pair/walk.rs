@@ -1028,8 +1028,8 @@ fn crossed_beside<T: Decide>(pair: &PairAt<'_, '_, '_, T>, band: Band) -> bool {
 /// carriers, is proved within the band's zero of it ([`PairAt::beside`]).
 /// `false` where that is not proved, which says nothing.
 ///
-/// [`placed`] reads the same distance and asks for less, the escalation of
-/// twice it: it holds a meeting that is answered, and two readings of one may
+/// [`placed`] reads the same distance and asks for more, twice it within the
+/// zero: it holds a meeting that is answered, and two readings of one may
 /// stand on either side of the closest pair. This one is of a single meeting
 /// and its own root.
 fn at_its_root<T: Decide>(pair: &PairAt<'_, '_, '_, T>, band: Band) -> bool {
@@ -1069,9 +1069,11 @@ enum Witnessed<T> {
 /// **What the witness `(s, t)`, a point of both spans, has found** (module
 /// docs, "A meeting stands at its root"): a meeting already found where one
 /// answers for it, and otherwise the crossing beside it, where the two curves
-/// are proved to cross there ([`crossed_beside`]). How far the polish got is
-/// not asked: the pair is read where it ends, and answers for its stretch only
-/// if it is shown to stand at its root ([`Answers::of`]).
+/// are proved to cross there ([`crossed_beside`]). That proof is what makes the
+/// polished pair the witness's own: the steps converge to that crossing and to
+/// no other. How far they got is not asked: the pair is read where it ends, and
+/// answers for its stretch only if it is shown to stand at its root
+/// ([`Answers::of`]).
 fn witnessed<T: geom::StoresFoot>(
     listed: &mut Listed<'_, '_, '_, T>,
     (s, t): (T, T),
