@@ -10,6 +10,7 @@
 test_utils::gated_to![
     "crates/topo/src/census.rs",
     "crates/topo/src/census/curved.rs",
+    "crates/topo/src/ray_order.rs",
     "crates/topo/src/touch_arc.rs",
     "crates/topo/src/validate.rs",
     "crates/geom-brep/src/curve_pair.rs",
@@ -1256,6 +1257,22 @@ fn a_touch_that_the_pass_left_open_is_the_carriers_to_say() {
             assert_eq!(read, Ok(small.below), "{small:?}, {x:e}");
         }
     }
+}
+
+/// **A kiss beside a corner of sixty degrees shares nothing.** One face is the
+/// wedge from a line `b` to a line `a`, a little over sixty degrees. The other
+/// is all the rest, from a unit circle that kisses `a` round to `b`. At their
+/// point the circle's direction leans past `a` towards `b`, so it is within
+/// sixty degrees of `b` and `a` is not. Red where `b`'s order against the circle
+/// is taken from that and says on which side of `a` the circle runs.
+#[test]
+fn a_kiss_beside_a_corner_of_sixty_degrees_shares_nothing() {
+    let lean = Tol::witness().eps().sqrt();
+    let leaf = |th, bend| Leaf { th, bend };
+    let (a, b) = (leaf(0.0, 0.0), leaf(-PI / 3.0 - 0.5 * lean, 0.0));
+    let wedge = Shape::Corner(b, a);
+    let rest = Shape::Corner(leaf(-lean, 1.0), b);
+    assert_eq!(shapes_meet([wedge, rest], [0.5; 2]), [Ok(false); 2]);
 }
 
 /// **An edge that bends within the band and passes another in it leaves their

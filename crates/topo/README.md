@@ -175,10 +175,11 @@ from the order of their edges round it (`census.rs` `corners_meet`,
 by what they do as they run, and not by their directions alone. Where a
 touch's arc holds the point, the touch says which side the one runs on
 (C5, `crates/geom-brep/README.md`), and two edges of which one ends before
-they are a band apart run together. Two corners share material where a gap
-between two successive edges is in both. A pair that nothing reads is
-tried each way that the other pairs admit, and the answer stands only
-where every way gives it.
+they are a band apart run together. Two corners share material where a
+stretch between two edges that do not run together is in both. Every
+order of the edges is tried, and one stands where all the pairs can be as
+they are read, each direction up to thirty degrees off, which is as far
+as a touch turns one. The answer is what every order that stands gives.
 
 A touch inside a sphere's or a cylinder's face has a reading, but no
 body reaches it, because the pair refuses first (same row). Elsewhere

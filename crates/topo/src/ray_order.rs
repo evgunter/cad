@@ -3,32 +3,47 @@
 //!
 //! A corner of a face is the sweep between two of its edges, so whether two
 //! corners share material is a question of order alone: four rays about a
-//! point, and which gaps between successive ones each corner covers. A pair
-//! of rays leaves in one of a few ways ([`Leave`]), and the order is put
-//! together from those. No ray is read against a corner's middle, and two rays that
-//! leave nearly opposite ways are asked for no sign: what lies between them
-//! orders them.
+//! point, and what lies between which of them each corner covers. A pair of
+//! rays leaves in one of a few ways ([`Leave`]), and the order is put together
+//! from those. No ray is read against a corner's middle, and two rays that leave
+//! nearly opposite ways are asked for no sign: what lies between them orders
+//! them.
 //!
-//! **Why a shared gap is enough.** A gap stands between two rays that are
-//! [`Leave::Beside`] one another or [`Leave::Round`]. The first part by more
-//! than the band while both run, by the reading that says so
-//! (`crate::touch_arc::parts`, or a sign levered at the lesser reach), and
-//! the second stand sixty degrees apart. So a gap is wider than the band, and
-//! what is thinner is [`Leave::Along`], which leaves none.
+//! **The pairs are read each by itself, and the order is what all of them
+//! allow** ([`Pairs::agree`]). Every order of the rays is tried, and one stands
+//! where angles exist that put every two as their reading has them. What every
+//! order that stands answers is the answer, so a pair that is not read matters
+//! only where the answer turns on it.
 //!
-//! **A pair that is not read is tried each way that a body could have it.**
-//! The orders tried are those that all the other pairs admit, and where every
-//! one gives the same answer the pair did not matter ([`Pairs::agree`]).
-
-use core::cmp::Ordering;
+//! **A direction is a twelfth of the turn loose.** Two that touch are ordered
+//! by the touch, which can be the reverse of the order of their directions
+//! there. The two directions are then less than thirty degrees apart: a gap that
+//! bends by `κ` and is in the zero `ζ` at the point, and at its least no deeper
+//! than that, has a slope of at most `√(4κζ)`, a half where `κζ` is a sixteenth
+//! (`crate::touch_arc::bend_slowly`). So a third ray can be read within sixty
+//! degrees of one of them and further round from the other. Angles in the
+//! rays' own order that are nearest their directions are off by half the
+//! greatest reversal, so every two are as far apart as their directions to
+//! within thirty degrees. [`Leave::ways`] allows that, and no reading of a third
+//! ray is taken for its order against the two.
+//!
+//! **What the two corners share is a stretch from one ray to another.** It is
+//! nothing where the two rays run together ([`Leave::Along`]). Else it is
+//! something: the two part by more than the band while both run, by the reading
+//! that says so (`crate::touch_arc::parts`, or a sign levered at the lesser
+//! reach), or they stand sixty degrees apart. No lever is asked of those, so
+//! between two edges a dozen `ε` long there may be no more than the band.
+//! Running together is not transitive, since each two are allowed the band, so
+//! either of two that do may be the first, and each has a place of its own.
 
 use geom_core::NonzeroSign;
 
 /// How one ray leaves a point against another, about the reader's normal.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Leave {
-    /// Within sixty degrees of it, and to one side: counterclockwise
-    /// (Positive) or clockwise. The two part by more than the band.
+    /// Within sixty degrees of it by their directions, and to one side:
+    /// counterclockwise (Positive) or clockwise. The two part by more than the
+    /// band. The side need not be their directions' (module docs).
     Beside(NonzeroSign),
     /// The two leave together, and never part by more than the band while
     /// both run.
@@ -47,39 +62,112 @@ pub(crate) enum Leave {
     Open,
 }
 
-impl Leave {
-    /// The ways that a pair which is not read may be: each is tried, and every
-    /// member of a box has it one of them. None for one that is read, and for
-    /// one that is open, which leaves no order.
-    fn ways(self) -> Vec<Self> {
-        match self {
-            Self::Unread => vec![
-                Self::Beside(NonzeroSign::Positive),
-                Self::Along,
-                Self::Beside(NonzeroSign::Negative),
-            ],
-            Self::Wide(way) => vec![Self::Beside(way), Self::Round(Some(way))],
-            Self::Beside(_) | Self::Along | Self::Round(_) | Self::Open => Vec::new(),
+/// The whole turn, in the units of [`Apart`].
+const TURN: i32 = 12;
+
+/// **One way that two rays may stand**: how far the second is round from the
+/// first, counterclockwise, in twelfths of the turn, the least and the most.
+#[derive(Clone, Copy, Debug)]
+struct Apart {
+    least: i32,
+    most: i32,
+    /// Whether the two run together.
+    along: bool,
+}
+
+/// Two that run together, the second counterclockwise of the first, and
+/// clockwise.
+const ALONG: [Apart; 2] = [Apart::of(0, 2).along(), Apart::of(10, TURN).along()];
+
+impl Apart {
+    const fn of(least: i32, most: i32) -> Self {
+        Self {
+            least,
+            most,
+            along: false,
+        }
+    }
+
+    const fn along(self) -> Self {
+        Self {
+            along: true,
+            ..self
         }
     }
 }
 
 impl Leave {
-    /// The first ray against the second, given the second against the first.
-    pub(crate) fn flipped(self) -> Self {
+    /// The ways that the two may stand: a twelfth of the turn past what the
+    /// reading says of their directions, either way (module docs). None for a
+    /// pair that is open, which leaves no order.
+    fn ways(self) -> Vec<Apart> {
+        use NonzeroSign::{Negative, Positive};
         match self {
-            Self::Beside(way) => Self::Beside(way.flip()),
-            Self::Round(way) => Self::Round(way.map(NonzeroSign::flip)),
-            Self::Wide(way) => Self::Wide(way.flip()),
-            Self::Along | Self::Unread | Self::Open => self,
+            Self::Open => Vec::new(),
+            Self::Along => ALONG.to_vec(),
+            Self::Beside(Positive) => vec![Apart::of(0, 3)],
+            Self::Beside(Negative) => vec![Apart::of(9, TURN)],
+            Self::Unread => vec![Apart::of(0, 3), Apart::of(9, TURN), ALONG[0], ALONG[1]],
+            Self::Wide(Positive) => vec![Apart::of(0, 6)],
+            Self::Wide(Negative) => vec![Apart::of(6, TURN)],
+            Self::Round(Some(Positive)) => vec![Apart::of(1, 7)],
+            Self::Round(Some(Negative)) => vec![Apart::of(5, 11)],
+            Self::Round(None) => vec![Apart::of(3, 9)],
         }
     }
 }
 
-/// How each of `N` rays leaves against each other: `self.0[i][j]` is ray `j`
-/// against ray `i`.
+/// How each of `N` rays leaves against each other: ray `j` against ray `i`,
+/// for `i` before `j`.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Pairs<const N: usize>([[Leave; N]; N]);
+
+/// **An order of the rays round the point**, with what runs together in it.
+struct Order<const N: usize> {
+    /// Each ray's place, counterclockwise from the first.
+    at: [usize; N],
+    /// Whether the way counterclockwise from ray `i` to ray `j` is no more than
+    /// the two running together.
+    hair: [[bool; N]; N],
+}
+
+impl<const N: usize> Order<N> {
+    /// How many places `to` is past `from`.
+    fn past(&self, from: usize, to: usize) -> usize {
+        (self.at[to] + N - self.at[from]) % N
+    }
+
+    /// Whether the sweep from one ray to another goes on past the place of
+    /// `ray`.
+    fn sweeps(&self, [from, to]: [usize; 2], ray: usize) -> bool {
+        self.past(from, ray) < self.past(from, to)
+    }
+}
+
+/// What the orders tried so far say.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Said {
+    /// None was admitted.
+    Nothing,
+    /// Each says this.
+    All(bool),
+    /// Two say different things, or one says nothing.
+    Apart,
+}
+
+impl Said {
+    fn and(self, other: Self) -> Self {
+        match (self, other) {
+            (Self::Nothing, one) | (one, Self::Nothing) => one,
+            (one, other) if one == other => one,
+            _ => Self::Apart,
+        }
+    }
+}
+
+/// The most that each ray's angle is past each other's: `[i][j]` is ray `j`'s
+/// past ray `i`'s, both from the first ray on.
+type Most<const N: usize> = [[i32; N]; N];
 
 impl<const N: usize> Pairs<N> {
     /// The pairs as `leave(i, j)` says each, for `i` before `j`.
@@ -87,205 +175,135 @@ impl<const N: usize> Pairs<N> {
         let mut pairs = Self([[Leave::Along; N]; N]);
         for i in 0..N {
             for j in i + 1..N {
-                pairs.set((i, j), leave(i, j));
+                pairs.0[i][j] = leave(i, j);
             }
         }
         pairs
     }
 
-    fn set(&mut self, (i, j): (usize, usize), leave: Leave) {
-        self.0[i][j] = leave;
-        self.0[j][i] = leave.flipped();
-    }
-
-    /// **The rays' places round the point**, counterclockwise from the first,
-    /// two that run together at one place; `None` where no order has every
-    /// pair as it is, and never for one that is not known: each pair is read
-    /// ([`Self::agree`]).
-    fn places(&self) -> Option<[usize; N]> {
-        // Where the ray stands past the first: with it, just past it, further
-        // round, or just short of it again.
-        let sector = |r: usize| -> Option<u32> {
-            match self.0[0][r] {
-                _ if r == 0 => Some(0),
-                Leave::Along => Some(0),
-                Leave::Beside(NonzeroSign::Positive) => Some(1),
-                Leave::Round(_) => Some(2),
-                Leave::Beside(NonzeroSign::Negative) => Some(3),
-                Leave::Wide(_) | Leave::Unread | Leave::Open => None,
-            }
-        };
-        let by = |way| match way {
-            NonzeroSign::Positive => Ordering::Less,
-            NonzeroSign::Negative => Ordering::Greater,
-        };
-        let order = |r: usize, s: usize| -> Option<Ordering> {
-            if r == s {
-                return Some(Ordering::Equal);
-            }
-            let (a, b) = (sector(r)?, sector(s)?);
-            // Either side of the first ray, where the round is cut. Two that
-            // stand just past it and just short of it are apart, and the one
-            // past it is the later.
-            let across = a.min(b) == 1 && a.max(b) == 3;
-            let cut = a == 0 || b == 0 || across;
-            Some(match self.0[r][s] {
-                Leave::Beside(way) if across && by(way) == a.cmp(&b) => return None,
-                _ if cut => a.cmp(&b),
-                Leave::Beside(way) => by(way),
-                Leave::Along => Ordering::Equal,
-                Leave::Round(_) if a != b => a.cmp(&b),
-                Leave::Round(way) => {
-                    // How far past the first, by thirds of the turn: before
-                    // the opposite way, about it, and after.
-                    let third = |r: usize| -> u32 {
-                        match self.0[0][r] {
-                            Leave::Round(Some(NonzeroSign::Positive)) => 0,
-                            Leave::Round(Some(NonzeroSign::Negative)) => 2,
-                            _ => 1,
-                        }
-                    };
-                    match (third(r).cmp(&third(s)), way) {
-                        (apart, None) if apart.is_ne() => apart,
-                        (apart, Some(_)) if third(r).abs_diff(third(s)) == 2 => apart,
-                        // Two in one third are not opposite.
-                        (_, way) => by(way?),
-                    }
-                }
-                Leave::Wide(_) | Leave::Unread | Leave::Open => return None,
-            })
-        };
-        let mut below = [0; N];
-        for (r, below) in below.iter_mut().enumerate() {
-            for s in 0..N {
-                *below += usize::from(order(s, r)? == Ordering::Less);
-            }
-        }
-        for r in 0..N {
-            for s in 0..N {
-                if order(r, s)? != below[r].cmp(&below[s]) {
-                    return None;
-                }
-                // Two at one place are one ray to every other.
-                let one = |p: Leave| matches!(p, Leave::Along);
-                if below[r] == below[s] && r != s {
-                    let same = |t: usize| {
-                        t == r
-                            || t == s
-                            || !matches!((self.0[r][t], self.0[s][t]), (Leave::Beside(x), Leave::Beside(y)) if x != y)
-                                && one(self.0[r][t]) == one(self.0[s][t])
-                    };
-                    if !(0..N).all(same) {
-                        return None;
-                    }
-                }
-            }
-        }
-        // From how many rays stand before each to how many places do.
-        Some(below.map(|b| (0..b).filter(|b| below.contains(b)).count()))
-    }
-
     /// **What `says` answers at every order that the pairs admit**: `None`
     /// where two orders answer apart, one does not answer, or none is
-    /// admitted.
+    /// admitted, and wherever a pair is open.
     ///
-    /// Each pair not read is tried each way that it may be ([`Leave::ways`]).
-    /// One that is open is not, so the answer is `None`. Running together is no transitive reading, since each allows the
-    /// band. So where no order has every pair as it is, a pair that runs
-    /// together is tried to either side too: the two part by less than the
-    /// band, and either may be first.
-    pub(crate) fn agree(self, says: impl Fn(&[usize; N]) -> Option<bool>) -> Option<bool> {
-        let open = |free: fn(Leave) -> bool| -> Vec<(usize, usize)> {
-            (0..N)
-                .flat_map(|i| (i + 1..N).map(move |j| (i, j)))
-                .filter(|&(i, j)| free(self.0[i][j]))
-                .collect()
-        };
-        if !open(|p| p == Leave::Open).is_empty() {
+    /// An order is admitted where every ray can be given an angle, in the order
+    /// of the places, that puts each two as one of their ways has them
+    /// ([`Leave::ways`]).
+    fn agree(&self, says: impl Fn(&Order<N>) -> Option<bool>) -> Option<bool> {
+        let pairs: Vec<_> = (0..N)
+            .flat_map(|i| (i + 1..N).map(move |j| (i, j)))
+            .collect();
+        if pairs.iter().any(|&(i, j)| self.0[i][j] == Leave::Open) {
             return None;
         }
-        let unread = open(|p| !p.ways().is_empty());
-        match self.over(&unread, &says) {
-            Tried::Admitted(said) => said,
-            Tried::Nothing => {
-                let loose = open(|p| p == Leave::Along || !p.ways().is_empty());
-                match self.over(&loose, &says) {
-                    Tried::Admitted(said) => said,
-                    Tried::Nothing => None,
-                }
+        let mut said = Said::Nothing;
+        for code in 0..N.pow(N as u32) {
+            let mut left = code;
+            let at = [(); N].map(|()| {
+                let place = left % N;
+                left /= N;
+                place
+            });
+            if at[0] != 0 || !(0..N).all(|place| at.contains(&place)) {
+                continue;
             }
+            let most = at.map(|from| at.map(|to| if from < to { TURN } else { 0 }));
+            let mut order = Order {
+                at,
+                hair: [[false; N]; N],
+            };
+            said = said.and(self.over(&pairs, &mut order, most, &says));
+        }
+        match said {
+            Said::All(said) => Some(said),
+            Said::Nothing | Said::Apart => None,
         }
     }
 
-    /// The answers of `says` with the pairs of `free` tried each way.
+    /// What `says` answers in this order, with the pairs of `left` still to be
+    /// put as each of their ways.
     fn over(
-        mut self,
-        free: &[(usize, usize)],
-        says: &impl Fn(&[usize; N]) -> Option<bool>,
-    ) -> Tried {
-        let Some((&pair, rest)) = free.split_first() else {
-            return self
-                .places()
-                .map_or(Tried::Nothing, |places| Tried::Admitted(says(&places)));
+        &self,
+        left: &[(usize, usize)],
+        order: &mut Order<N>,
+        most: Most<N>,
+        says: &impl Fn(&Order<N>) -> Option<bool>,
+    ) -> Said {
+        let Some((&(i, j), left)) = left.split_first() else {
+            return says(order).map_or(Said::Apart, Said::All);
         };
-        let mut tried = Tried::Nothing;
-        let (i, j) = pair;
-        // A tie loosened is tried as one that is not read.
-        let ways = match self.0[i][j] {
-            Leave::Along => Leave::Unread.ways(),
-            leave => leave.ways(),
-        };
-        for way in ways {
-            self.set(pair, way);
-            tried = match (tried, self.over(rest, says)) {
-                (one, Tried::Nothing) | (Tried::Nothing, one) => one,
-                (Tried::Admitted(one), Tried::Admitted(other)) => {
-                    Tried::Admitted(one.filter(|_| one == other))
-                }
-            };
+        let mut said = Said::Nothing;
+        for way in self.0[i][j].ways() {
+            // Angles are from the first ray on, so a ray placed before another
+            // is a turn further round from it.
+            let round = if order.at[i] < order.at[j] { 0 } else { TURN };
+            let most = tighter(most, (i, j), way.most - round);
+            let most = tighter(most, (j, i), round - way.least);
+            // A ray that has to be past itself has no angle.
+            if (0..N).any(|r| most[r][r] < 0) {
+                continue;
+            }
+            let on = way.most <= TURN / 2;
+            order.hair[i][j] = way.along && on;
+            order.hair[j][i] = way.along && !on;
+            said = said.and(self.over(left, order, most, says));
+            if said == Said::Apart {
+                break;
+            }
         }
-        tried
+        said
     }
 }
 
-/// What the orders tried said ([`Pairs::over`]).
-enum Tried {
-    /// No order was admitted.
-    Nothing,
-    /// Some were, and this is what all of them say, `None` where they do not
-    /// say one thing.
-    Admitted(Option<bool>),
+/// `most` with ray `j`'s angle no more than `by` past ray `i`'s, and what that
+/// says of every other two through them.
+fn tighter<const N: usize>(most: Most<N>, (i, j): (usize, usize), by: i32) -> Most<N> {
+    let mut out = most;
+    for (r, out) in out.iter_mut().enumerate() {
+        for (s, out) in out.iter_mut().enumerate() {
+            *out = (*out).min(most[r][i] + by + most[j][s]);
+        }
+    }
+    out
 }
 
 impl Pairs<4> {
     /// **Whether two corners share material**: the first the sweep
     /// counterclockwise from ray 0 to ray 1, the second from ray 2 to ray 3.
-    /// They do where one gap between successive rays is in both (module docs).
-    /// `None` where the pairs do not say, and for a corner whose own two
-    /// bounds run together, which is nothing or the whole turn.
-    pub(crate) fn corners_share(self) -> Option<bool> {
-        self.agree(|at| {
-            let places = at.iter().max().map_or(0, |most| most + 1);
-            let covers = |from: usize, to: usize, gap: usize| {
-                let past = |place: usize| (place + places - from) % places;
-                past(gap) < past(to)
-            };
-            if at[0] == at[1] || at[2] == at[3] {
+    /// They do where a stretch is in both whose two ends do not run together
+    /// (module docs). `None` where the pairs do not say, and for a corner whose
+    /// own two bounds run together, which is nothing or the whole turn.
+    pub(crate) fn corners_share(&self) -> Option<bool> {
+        self.agree(|order| {
+            let hair = |[from, to]: [usize; 2]| order.hair[from][to];
+            let corners = [[0, 1], [2, 3]];
+            if corners
+                .iter()
+                .any(|&[from, to]| hair([from, to]) || hair([to, from]))
+            {
                 return None;
             }
-            Some((0..places).any(|gap| covers(at[0], at[1], gap) && covers(at[2], at[3], gap)))
+            // What both sweep starts where one does inside the other, and ends
+            // where the first of them ends.
+            let [one, other] = corners;
+            Some([(one, other), (other, one)].iter().any(|&(starts, over)| {
+                let from = starts[0];
+                let first = order.past(from, starts[1]) < order.past(from, over[1]);
+                let to = if first { starts[1] } else { over[1] };
+                order.sweeps(over, from) && !hair([from, to])
+            }))
         })
     }
 }
 
 impl Pairs<3> {
     /// **Whether ray 2 is strictly inside the corner** swept counterclockwise
-    /// from ray 0 to ray 1. `None` as [`Pairs::corners_share`].
-    pub(crate) fn holds(self) -> Option<bool> {
-        self.agree(|at| {
-            let places = at.iter().max().map_or(0, |most| most + 1);
-            let past = |place: usize| (place + places - at[0]) % places;
-            (at[0] != at[1]).then(|| at[2] != at[0] && past(at[2]) < past(at[1]))
+    /// from ray 0 to ray 1, and runs with neither. `None` as
+    /// [`Pairs::corners_share`].
+    pub(crate) fn holds(&self) -> Option<bool> {
+        self.agree(|order| {
+            let hair = |from: usize, to: usize| order.hair[from][to];
+            (!hair(0, 1) && !hair(1, 0))
+                .then(|| order.sweeps([0, 1], 2) && !hair(0, 2) && !hair(2, 1))
         })
     }
 }
@@ -299,11 +317,6 @@ mod tests {
 
     /// Two angles as a pair of rays exactly read.
     fn exact(a: f64, b: f64) -> Leave {
-        read(a, b, 5.0 * PI / 6.0)
-    }
-
-    /// [`exact`], no side said from `most` round on.
-    fn read(a: f64, b: f64, most: f64) -> Leave {
         let off = (b - a + PI).rem_euclid(TAU) - PI;
         let way = if off > 0.0 {
             NonzeroSign::Positive
@@ -314,68 +327,118 @@ mod tests {
             Leave::Along
         } else if off.abs() < PI / 3.0 {
             Leave::Beside(way)
-        } else if off.abs() < most {
+        } else if off.abs() < 5.0 * PI / 6.0 {
             Leave::Round(Some(way))
         } else {
             Leave::Round(None)
         }
     }
 
-    /// Whether two sweeps share more than a bound, by their overlap.
-    fn sweeps_share([a, b, c, d]: [f64; 4]) -> bool {
-        let (one, off, two) = (
-            (b - a).rem_euclid(TAU),
-            (c - a).rem_euclid(TAU),
-            (d - c).rem_euclid(TAU),
-        );
-        one.min(off + two) - off > 1e-9 || one.min(off + two - TAU) > 1e-9
+    /// A ray of the model: which cluster it is in, its place there, and its
+    /// direction.
+    #[derive(Clone, Copy, Debug)]
+    struct Ray {
+        cluster: usize,
+        rank: usize,
+        angle: f64,
     }
 
-    /// Every fourth ray at one of these: steps that put pairs in each kind,
-    /// and one hair off each of the axes.
-    fn angles() -> Vec<f64> {
-        let mut out: Vec<f64> = (0..6).map(|i| f64::from(i) * TAU / 6.0 + 0.1).collect();
-        out.extend([0.0, 1.0, 2.0, 3.0].map(|q| q * 0.5 * PI));
-        out.extend([1e-3, PI + 1e-3]);
-        out
+    /// Places a cluster is from the next, far past its own.
+    const APART: usize = 100;
+
+    /// How the model's ray `y` leaves against `x`. Two of one cluster within
+    /// sixty degrees go by their places, whatever their directions say, and run
+    /// together where those are one apart or none.
+    fn modelled(x: Ray, y: Ray) -> Leave {
+        let off = (y.angle - x.angle + PI).rem_euclid(TAU) - PI;
+        if x.cluster != y.cluster || off.abs() >= PI / 3.0 {
+            return exact(x.angle, y.angle);
+        }
+        match x.rank.abs_diff(y.rank) {
+            0 | 1 => Leave::Along,
+            _ if y.rank > x.rank => Leave::Beside(NonzeroSign::Positive),
+            _ => Leave::Beside(NonzeroSign::Negative),
+        }
     }
 
-    /// **Corners read pair by pair share what their sweeps do**, at every four
-    /// of the angles above, and a ray is inside a corner where it is in its
-    /// sweep. Red where a pair kind is ordered wrongly.
+    /// **No answer denies the rays, and few refuse where every pair is read.**
+    /// Rays stand in clusters, and within one their order is not that of their
+    /// directions, which are up to twenty degrees apart, as those of edges in
+    /// one touch's arc are. Some pairs are left unread. Two corners share where
+    /// both sweep two places or more, and a ray is inside a corner two places
+    /// or more from its bounds. Red where a reading of a third ray is taken for
+    /// its order against two that touch, where running together is taken for one
+    /// place, and where a stretch between two that do is taken for material.
     #[test]
-    fn corners_share_what_their_sweeps_do() {
-        let angles = angles();
-        let mut asked = 0;
-        for &a in &angles {
-            for &b in &angles {
-                if exact(a, b) == Leave::Along {
-                    continue;
-                }
-                for &c in &angles {
-                    let held = Pairs::<3>::of(|i, j| exact([a, b, c][i], [a, b, c][j])).holds();
-                    let past = (c - a).rem_euclid(TAU);
-                    let inside =
-                        past > 1e-9 && past < (b - a).rem_euclid(TAU) - 1e-9 && TAU - past > 1e-9;
-                    assert_eq!(held, Some(inside), "{a} {b} holds {c}");
-                    for &d in &angles {
-                        if exact(c, d) == Leave::Along {
-                            continue;
-                        }
-                        let rays = [a, b, c, d];
-                        // The opposite way begins to say nothing somewhere
-                        // from past two thirds of the half turn to five sixths.
-                        for most in [2.0 * PI / 3.0 + 1e-9, 5.0 * PI / 6.0] {
-                            let said =
-                                Pairs::<4>::of(|i, j| read(rays[i], rays[j], most)).corners_share();
-                            assert_eq!(said, Some(sweeps_share(rays)), "{rays:?}");
-                        }
-                        asked += 1;
-                    }
+    fn corners_answer_as_rays_whose_directions_mislead() {
+        let mut state = 0x9e37_79b9_7f4a_7c15_u64;
+        let mut below = |n: usize| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            usize::try_from(state >> 33).unwrap() % n
+        };
+        let (mut answered, mut whole, mut refused) = (0, 0, 0);
+        for _ in 0..4_000 {
+            let clusters = 1 + below(4);
+            // In twenty-fourths of the turn, three apart or more.
+            let mut centres = vec![below(24)];
+            while centres.len() < clusters {
+                let centre = below(24);
+                let clear = |&c: &usize| (3..=21).contains(&((centre + 24 - c) % 24));
+                if centres.iter().all(clear) {
+                    centres.push(centre);
                 }
             }
+            centres.sort_unstable();
+            let rays = [(); 4].map(|()| {
+                let cluster = below(clusters);
+                let lean = f64::from(u32::try_from(below(2_001)).unwrap()) / 100.0 - 10.0;
+                Ray {
+                    cluster,
+                    rank: below(5),
+                    angle: f64::from(u32::try_from(centres[cluster]).unwrap()) * TAU / 24.0
+                        + lean.to_radians(),
+                }
+            });
+            let turn = clusters * APART;
+            let past = |from: usize, to: usize| {
+                let at = |r: usize| rays[r].cluster * APART + rays[r].rank;
+                (at(to) + turn - at(from)) % turn
+            };
+            let hidden = if below(4) == 0 { below(64) } else { 0 };
+            let leave = |i: usize, j: usize| {
+                if hidden >> (i * (5 - i) / 2 + j - 1 - i) & 1 == 1 {
+                    Leave::Unread
+                } else {
+                    modelled(rays[i], rays[j])
+                }
+            };
+            let tied = |i: usize, j: usize| past(i, j).min(past(j, i)) < 2;
+            let mut check = |said: Option<bool>, truth: bool| match said {
+                Some(said) => {
+                    assert_eq!(said, truth, "{rays:?}, unread {hidden:b}");
+                    answered += 1;
+                }
+                None if hidden == 0 => refused += 1,
+                None => {}
+            };
+            if !tied(0, 1) {
+                whole += usize::from(hidden == 0);
+                let inside = past(0, 2) < past(0, 1) && past(0, 2).min(past(2, 1)) >= 2;
+                check(Pairs::<3>::of(leave).holds(), inside);
+            }
+            if !tied(0, 1) && !tied(2, 3) {
+                whole += usize::from(hidden == 0);
+                let both = |from: usize, to: usize, [on, end]: [usize; 2]| {
+                    past(on, from) < past(on, end) && past(from, to).min(past(from, end)) >= 2
+                };
+                let share = both(0, 1, [2, 3]) || both(2, 3, [0, 1]);
+                check(Pairs::<4>::of(leave).corners_share(), share);
+            }
         }
-        assert!(asked > 15_000, "{asked}");
+        assert!(answered > 3_500, "{answered}");
+        assert!(refused * 40 < whole, "{refused} of {whole}");
     }
 
     /// **A pair that is not read refuses only where it matters.** Two corners
@@ -418,35 +481,33 @@ mod tests {
         assert_eq!(three.holds(), None);
     }
 
-    /// **A pair that lies either side of sixty degrees is tried as each.** By
-    /// degrees from the first ray, the last stands thirty-five short of it in
-    /// the first pose, and no order has it further. In the second, the second
-    /// stands a hundred and forty short, and the two readings answer apart. Red
-    /// where either is taken for one of the two.
+    /// **A pair that lies either side of sixty degrees is tried as each.** The
+    /// nearer way alone answers in the first pose and the further one alone in
+    /// the second, and in neither does the pair. Red where it is taken for one
+    /// of the two.
     #[test]
     fn a_pair_either_side_of_sixty_is_tried_as_each() {
         let (on, back) = (NonzeroSign::Positive, NonzeroSign::Negative);
-        let said = |wide: (usize, usize), rest: [Leave; 5]| {
-            let mut rest = rest.into_iter();
-            Pairs::<4>::of(|i, j| {
-                if (i, j) == wide {
-                    Leave::Wide(back)
-                } else {
-                    rest.next().unwrap()
-                }
+        let said = |first: Leave, [second, third]: [Leave; 2]| {
+            Pairs::<3>::of(|i, j| match (i, j) {
+                (0, 1) => first,
+                (0, 2) => second,
+                _ => third,
             })
-            .corners_share()
+            .holds()
         };
-        let round = |way| Leave::Round(Some(way));
-        let (none, on_it, short) = (Leave::Round(None), Leave::Beside(on), Leave::Beside(back));
-        assert_eq!(
-            said((0, 3), [on_it, none, none, short, round(on)]),
-            Some(false)
-        );
-        assert_eq!(
-            said((0, 1), [round(back), short, round(on), round(on), on_it]),
-            None
-        );
+        let (near, far) = (Leave::Beside(on), Leave::Round(Some(on)));
+        let poses = [
+            ([far, far], [Some(false), None]),
+            (
+                [Leave::Round(None), Leave::Beside(back)],
+                [None, Some(true)],
+            ),
+        ];
+        for (rest, each) in poses {
+            assert_eq!([said(near, rest), said(far, rest)], each);
+            assert_eq!(said(Leave::Wide(on), rest), None);
+        }
     }
 
     /// **A pair that is open leaves no order**, whatever the rest say: a ray

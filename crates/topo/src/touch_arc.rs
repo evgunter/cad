@@ -146,10 +146,11 @@ impl<T: Decide> Course<T> {
 
 /// **Whether two curves leave a point of both by directions that tell a touch
 /// from a right angle.** Within the arc of a touch the two have turned from each
-/// other by about `√(2zκ)`, `z` their gap at the point and `κ` how fast the two
-/// bend together. That is under twenty degrees where `κ` times the band's zero
-/// is under a sixteenth, as it is for any edge that bends no tighter than thirty
-/// times the zero. A tighter one can turn by a right angle and more within the
+/// other by at most `√(2κ(z + d))`, `z` their gap at the point, `d` how far they
+/// cross at the touch and `κ` how fast the two bend together. Both lengths are
+/// in the band's zero, so that is under thirty degrees where `κ` times the zero
+/// is under a sixteenth, as it is for two edges that bend no tighter than
+/// thirty-two times the zero. A tighter one can turn by a right angle and more within the
 /// band, and its direction says nothing until a touch is ruled out.
 pub(crate) fn bend_slowly<T: geom::StoresFoot>(a: &Course<T>, b: &Course<T>, band: Band) -> bool {
     use geom::carrier_speed::curvature_hi;

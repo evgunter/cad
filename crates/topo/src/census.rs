@@ -2402,23 +2402,24 @@ impl<T: geom::StoresFoot> Leaving<'_, T> {
     /// directions, which are far from a tie there, and two nearly opposite are
     /// not ordered: what stands between them says that. Each of the two is
     /// proved, and over a box that is neither both are tried
-    /// ([`Leave::Wide`]). Where one bends so
-    /// tightly that it turns that far within the band, a touch is ruled out
-    /// first ([`touch_arc::bend_slowly`]). Two that leave within sixty degrees
+    /// ([`Leave::Wide`]). Where one bends so tightly that it turns far within
+    /// the band ([`touch_arc::bend_slowly`]), a touch is ruled out first, and
+    /// two in one's arc are not ordered: how far their directions are off is
+    /// past what the order allows ([`crate::ray_order`]). Two that leave within sixty degrees
     /// are ordered by what they do as they run:
     ///
     /// - one edge twice runs along itself;
     /// - two lines, and two curves whose tangents are proved to say it, by the
     ///   sign of the angle levered at the reach, the lesser of the two. It is
     ///   how far apart the two get, and one in the zero is no parting;
-    /// - two within the arc of a touch, by the touch
+    /// - two within the arc of a touch that they leave alike, by the touch
     ///   ([`touch_arc::beside`]). The angle between two curves that touch runs
     ///   from nothing to about `√(2zκ)` either way over the arc, so where in it
     ///   the point is moves that angle's sign, and it says nothing.
     ///
     /// [`Leave::Unread`] where a sign escalated, or no reading decided whether
     /// a touch holds the point, and [`Leave::Open`] where none did of two that
-    /// leave further round by a bend too tight to order them.
+    /// leave further round by a bend too tight to order them, or a touch does.
     fn of(&self, x: Ray<T>, y: Ray<T>) -> Leave {
         let (dx, dy) = (x.side.dir().get(), y.side.dir().get());
         let shown = |read: CensusRead, by: T| {
@@ -2488,19 +2489,21 @@ impl<T: geom::StoresFoot> Leaving<'_, T> {
         let (Some(on_x), Some(on_y)) = (x.runs.course(self.body), y.runs.course(self.body)) else {
             return if near { Leave::Unread } else { Leave::Open };
         };
-        if !near && touch_arc::bend_slowly(&on_x, &on_y, self.band) {
+        let slow = touch_arc::bend_slowly(&on_x, &on_y, self.band);
+        if !near && slow {
             return round();
         }
         match touch_arc::about(&on_x, &on_y, self.band) {
-            touch_arc::About::Touch(parting) if (x.ahead == y.ahead) == parting.alike() => {
+            touch_arc::About::Touch(parting) if slow && (x.ahead == y.ahead) == parting.alike() => {
                 let ways = [x.ahead, y.ahead];
                 match touch_arc::beside(&parting, [&on_x, &on_y], ways, self.axis, self.band) {
                     Ok(leave) => leave,
                     Err(why) => why.map_or(Leave::Unread, unread),
                 }
             }
-            // The two leave the touch opposite ways.
-            touch_arc::About::Touch(_) => Leave::Round(None),
+            // Too tight for the order to hold what their directions are off by,
+            // which no slow two that leave a touch opposite ways and near are.
+            touch_arc::About::Touch(_) => Leave::Open,
             touch_arc::About::Undecided if !near => Leave::Open,
             _ if !near => round(),
             touch_arc::About::Tangents => by_tangents(),
