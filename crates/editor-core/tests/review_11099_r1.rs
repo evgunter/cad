@@ -786,8 +786,19 @@ fn r1_one_flag_in_two_copies_is_two_flags() {
 /// Claim 11, as a person meets it: every finding of the default checks.
 #[test]
 fn r1_the_findings_of_a_seat_on_a_rounded_plate() {
-    for rounded in [false, true] {
+    for (rounded, holed) in [(false, false), (true, false), (false, true)] {
         let (doc, mut base) = bx(empty("r1_round_seat"), [4.0, 3.0, 1.0]);
+        let doc = if holed {
+            let rect = LoopProgram::Rectangle { centre: [len(2.0), len(1.5)], width: len(4.0), height: len(3.0) };
+            let hole = LoopProgram::Circle { centre: [len(3.5), len(2.5)], radius: len(0.2) };
+            let program = ProfileProgram { loops: vec![rect, hole], ids: Vec::new(), on: None };
+            let (doc, profile) = fixture::insert(doc, Node::Profile(program));
+            let (doc, plate) = fixture::insert(doc, Node::Extrude { profile: profile.into(), distance: len(1.0), slide: editor_core::straight() });
+            base = plate;
+            doc
+        } else {
+            doc
+        };
         let (mut doc, foot) = bx(doc, [2.0, 1.5, 0.5]);
         if rounded {
             let corner = Cells::of(&doc, base).edge([4.0, 3.0, 0.0], UP);
@@ -801,7 +812,7 @@ fn r1_the_findings_of_a_seat_on_a_rounded_plate() {
         let (doc, _) = fixture::mated(doc, c, fixture::mate(on, fixture::flip(to)), &[(Coord::Slide(None), len(0.3))]);
         let ev = fixture::run(&doc, &EvalOptions::default());
         let report = editor_core::run_checks(&doc, &ev, &editor_core::ChecksConfig::default(), &editor_core::Stop::default(), geom_core::Tol::witness()).unwrap();
-        eprintln!("rounded={rounded}: {} findings, {} rows", report.findings.len(), at_rest_rows(&doc, &ev).len());
+        eprintln!("rounded={rounded} holed={holed}: {} findings, {} rows", report.findings.len(), at_rest_rows(&doc, &ev).len());
         for f in &report.findings {
             eprintln!("   {:?} {}", f.check, f.to_string().chars().take(110).collect::<String>().replace('\n', " "));
         }
