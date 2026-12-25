@@ -55,7 +55,8 @@ stay spelled by hand for a reason each:
   An extent-or-rename of this bullet's class; repoint it with the rest.
 
 Blind spot of the shapes: a rename spelled through a local helper or a
-multi-line loop; `rim_wedge.rs`'s four floors wait on PR 6443.
+multi-line loop; `rim_wedge.rs`'s four floors are gone
+(`boxfinish/a-rims-cuts-have-an-order`).
 
 ## Closed by `onecopy/half-open-angles`
 
