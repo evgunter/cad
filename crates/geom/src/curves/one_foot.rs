@@ -954,27 +954,22 @@ pub trait StoresFoot: Decide + sealed::Sealed {
         band: Band,
     ) -> Result<(Self, Reach), FootRefusal>;
 
-    /// **`found` with the tangents of the equations it solves**, each value
-    /// bit for bit: `step` reads a step to the solution from `found` held
-    /// fixed, whose own value is dropped and whose tangent is `found`'s. A
-    /// scalar that carries no tangent gives `found` back and never calls
-    /// `step`.
+    /// **`found`, a root on the value channel, at `Self` with the tangents
+    /// of the equations it solves**: `step` reads a step to the solution
+    /// from `found` held fixed, whose own value is dropped and whose tangent
+    /// is `found`'s, each value bit for bit. A scalar that carries no tangent
+    /// gives `found` back and never calls `step`. A search
+    /// so hands its root out as a value, and the root stands at `Self` with
+    /// the tangent `step` gives it and never with another.
+    ///
+    /// **What the caller owes** is that `step` is that of the equations
+    /// `found` solves or, for a number that is a function of such a root,
+    /// that number read at the root's own tangent. A step that hands back
+    /// what it was given claims that the root stands still, and nothing
+    /// here can tell.
     ///
     /// Nothing refuses: a step with no bound, over a divisor that is zero or
     /// straddles it, gives a tangent that is not real (ERROR-DESIGN E9).
-    #[must_use]
-    fn carried<const N: usize>(
-        found: [Self; N],
-        step: impl FnOnce([Self; N]) -> [Self; N],
-    ) -> [Self; N] {
-        let _ = step;
-        found
-    }
-
-    /// **`found`, a root a search on the value channel handed out, at
-    /// `Self` with the tangents of the equations it solves**: [`Self::carried`]
-    /// for a root that has not been at `Self` yet, so none stands there with
-    /// a tangent that is not its own.
     #[must_use]
     fn found<const N: usize>(
         found: [Self::Value; N],
@@ -1135,13 +1130,6 @@ where
             Ok(Sign::Zero) => Err(FootRefusal::FlatSlope(None)),
             Err(diag) => Err(FootRefusal::FlatSlope(Some(diag.erased()))),
         }
-    }
-
-    fn carried<const N: usize>(
-        found: [Self; N],
-        step: impl FnOnce([Self; N]) -> [Self; N],
-    ) -> [Self; N] {
-        Self::found(found.map(|x| x.value), step)
     }
 
     fn found<const N: usize>(

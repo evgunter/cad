@@ -4780,7 +4780,7 @@ impl<T: Decide> CarriedComponent<T> {
     where
         T: geom::StoresFoot,
     {
-        let [t] = T::carried([t], |[t]| {
+        let [t] = T::found([t.without_tangent()], |[t]| {
             let (c, d) = self.carrier.ders1(t);
             let w = p - c;
             [w.dot(d) / (d.dot(d) - w.dot(self.carrier.deriv2(t)))]

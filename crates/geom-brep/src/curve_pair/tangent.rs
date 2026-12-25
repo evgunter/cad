@@ -3,7 +3,7 @@
 //! On the way to a meeting a tangent can be lost: a polish runs on the value
 //! channel (`super::polish`; [`closest_pair`] gives its pair the tangents
 //! back), and a subdivision's root and a walk's witness are constants. So it is read here, from the equations the
-//! meeting solves, at parameters held fixed ([`geom::StoresFoot::carried`]).
+//! meeting solves, at parameters held fixed ([`geom::StoresFoot::found`]).
 //! No value moves, and a scalar with no tangent reads nothing.
 //!
 //! **Which equations** is the candidate's [`Root`], said by the reading that
@@ -56,7 +56,7 @@
 //! nothing refuses** (E9; DUAL-DESIGN DL6, its last line): a derivative
 //! decides nothing, and most readers of a meeting never read it.
 
-use geom_core::{Band, Decide, Point3, Vec3};
+use geom_core::{Band, Decide, Point3, Real, Vec3};
 
 use super::polish::Hold;
 use super::{Hit, Meeting, Parting, Root, Span};
@@ -106,26 +106,41 @@ pub(super) fn meeting<T: geom::StoresFoot>(
             Hit::On { t, margin: m },
         ) => {
             let step = |[s, t]: [T; 2]| contact(a, b, (s, t), n);
-            inside(T::carried([s, t], step), [margin, m])
+            inside(
+                T::found([s, t].map(Real::without_tangent), step),
+                [margin, m],
+            )
         }
         (Root::Crossing, Hit::On { t: s, margin }, Hit::On { t, margin: m }) => {
             let step = |[s, t]: [T; 2]| crossing(a, b, (s, t)).0;
-            inside(T::carried([s, t], step), [margin, m])
+            inside(
+                T::found([s, t].map(Real::without_tangent), step),
+                [margin, m],
+            )
         }
         (Root::Unread, Hit::On { t: s, margin }, Hit::On { t, margin: m }) => {
             let step = |[s, t]: [T; 2]| at_an_angle((a, b), (s, t), (s, t), band);
-            inside(T::carried([s, t], step), [margin, m])
+            inside(
+                T::found([s, t].map(Real::without_tangent), step),
+                [margin, m],
+            )
         }
         (Root::Beside, Hit::On { t: s, margin }, Hit::On { t, margin: m }) => {
             let step = |[s, t]: [T; 2]| at_an_angle((a, b), (s, t), polished(a, b, (s, t)), band);
-            inside(T::carried([s, t], step), [margin, m])
+            inside(
+                T::found([s, t].map(Real::without_tangent), step),
+                [margin, m],
+            )
         }
     };
     // The point is the first curve's there, so it moves as that does.
-    let [x, y, z] = T::carried([point.x, point.y, point.z], |_| {
-        let p = a.carrier().eval(a.at(on_a));
-        [p.x, p.y, p.z]
-    });
+    let [x, y, z] = T::found(
+        [point.x, point.y, point.z].map(Real::without_tangent),
+        |_| {
+            let p = a.carrier().eval(a.at(on_a));
+            [p.x, p.y, p.z]
+        },
+    );
     Meeting {
         point: Point3::new(x, y, z),
         on_a,
@@ -139,7 +154,7 @@ pub(super) fn meeting<T: geom::StoresFoot>(
 /// the curve's radius there is past the gap; a curve that small beside its
 /// own centre has no foot to follow, and its tangent is not real.
 fn beside_a_point<T: geom::StoresFoot>(span: &Span<'_, T>, t: T, q: Point3<T>) -> T {
-    let [t] = T::carried([t], |[t]| [foot_step(span, t, q)]);
+    let [t] = T::found([t.without_tangent()], |[t]| [foot_step(span, t, q)]);
     t
 }
 
@@ -217,8 +232,10 @@ fn at_an_angle<T: geom::StoresFoot>(
 ) -> [T; 2] {
     let angle = super::walk::angle_past_turning(a, b, held, band);
     let apart = angle.min(crossing(a, b, held).1);
-    T::carried([at.0, at.1], |[s, t]| crossing(a, b, (s, t)).0)
-        .map(|x| apart.select_le_zero(geom_core::poison(), x))
+    T::found([at.0, at.1].map(Real::without_tangent), |[s, t]| {
+        crossing(a, b, (s, t)).0
+    })
+    .map(|x| apart.select_le_zero(geom_core::poison(), x))
 }
 
 /// The root the walk's witness `(s, t)` stands beside.
