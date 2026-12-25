@@ -834,6 +834,7 @@ fn a_dimension_reaches_refusal_prose_as_a_word_not_as_its_variant() {
             slot: SlotId::Radius,
             expected: editor_core::SlotKind::Is(editor_core::VarKind::Length),
             found: Dimension::Angle,
+            read: profile::ReadAs::Loops,
         },
         &["needs a length expression", "got an angle"],
         &dumps,
@@ -2111,7 +2112,7 @@ fn a_parting_says_where_and_claims_no_cause() {
 fn the_path_and_upstream_scopes_state_which_one_answered() {
     use editor_core::{resolve::RecipeEditRef, resolve::UpstreamCause};
     use geom_core::predicate::Sign;
-    let count = SlotId::VDegree.label();
+    let count = SlotId::VDegree.label(profile::ReadAs::Loops);
     let path = [
         (
             Diagnosis::PredicateFlip {
@@ -2868,6 +2869,7 @@ fn a_slot_refusal_addresses_its_slot_in_the_slot_vocabulary() {
                 slot,
                 expected: editor_core::SlotKind::Is(editor_core::VarKind::Length),
                 found,
+                read: profile::ReadAs::Loops,
             },
             words,
             &also_banned,

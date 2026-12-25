@@ -1894,11 +1894,12 @@ impl<'a> Speaker<'a> {
 
     /// **The slot `slot` of the node `node`, called what its row is**
     /// ([`Node::slot_label`]), where this speaker holds the node; by its
-    /// address alone ([`SlotId::label`]) where it does not.
+    /// address alone ([`SlotId::label`]), as a profile's, where it does
+    /// not.
     pub(crate) fn slot(self, node: RecipeNodeId, slot: SlotId) -> String {
         (self.doc.and_then(|doc| doc.slot_label(node, slot)))
             .or_else(|| self.kept?.slot_label(node, slot))
-            .unwrap_or_else(|| slot.label())
+            .unwrap_or_else(|| slot.label(profile::ReadAs::Loops))
     }
 
     /// [`Self::slot`] of the node the enclosing sentence is about
@@ -1906,7 +1907,7 @@ impl<'a> Speaker<'a> {
     pub(crate) fn slot_here(self, slot: SlotId) -> String {
         match self.subject {
             Some(node) => self.slot(node, slot),
-            None => slot.label(),
+            None => slot.label(profile::ReadAs::Loops),
         }
     }
 

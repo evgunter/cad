@@ -29,6 +29,7 @@ from pncad import (
     DocEdit,
     DocRef,
     EditError,
+    End,
     PersistError,
     StlError,
     EntityKind,
@@ -231,6 +232,12 @@ NamePat.any().kind = EntityKind.Edge  # ty: error
 # they are not among the modes a bare point admits: the pair is a
 # missing row of the matrix, not a refusal.
 Open.at((0 * mm, 0 * mm)).arc_to(Sweep(1 * mm, ArcSide.Left, 90 * deg))  # ty: error
+
+# `End` takes the bound direction, so a bare point does not admit it,
+# and it is no arrival mode; a leg end carries on with `.tangent()`.
+Open.at((0 * mm, 0 * mm)).arc_to(End((5 * mm, 5 * mm)))  # ty: error
+Open.at((0 * mm, 0 * mm)).line_to((5 * mm, 0 * mm)).arc_to(End((5 * mm, 5 * mm)))  # ty: error
+Open.at((0 * mm, 0 * mm)).toward(1.0, 0.0).fillet_arc(1 * mm, End((5 * mm, 5 * mm)))  # ty: error
 
 # An ellipse's arc is a leg of its own and no arc spec, so no `arc_to`
 # and no fillet takes one.
