@@ -13,7 +13,7 @@ cost: M
 A bolt stands on a plate and hangs over the plate's edge. The two are put
 together as an `Assemble`, which is cut from a block that holds the point
 where the bolt's bottom rim crosses the plate's top rim. The names refuse
-(`SeamVertexShape::FusedToolPoint`): "... is a point where two parts of the
+(`SeamVertexShape::FusedToolPoint`): "... stands where parts of the
 cutting tool meet. Recourse: unite the tool's parts first, and cut with the
 union". That way round builds. So does a cut that does not hold the point
 (`a_bolt_over_its_plates_edge_refuses_only_where_the_block_holds_the_crossing`,
@@ -41,3 +41,5 @@ code. This row takes that point over.
 The classes that the union read at a point it made reach the cut's naming in
 the tool's own keys. The cut is then named, with one set of names in every
 order of the parts, and the *Not yet* in `[topo.cut-material]` comes out.
+The rows that pin the refusal read `PARTS_MEET` in the test file above, and
+turn over to the names.

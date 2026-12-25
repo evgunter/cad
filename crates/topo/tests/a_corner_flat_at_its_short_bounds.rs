@@ -138,7 +138,7 @@ fn a_long_edge_beside_a_corner_flat_at_its_short_bounds_is_classed_where_it_runs
                     if at(v) != meet {
                         continue;
                     }
-                    let edge = own.get_edge(row.edge).unwrap();
+                    let edge = own.get_edge(row.edge(&r.naming).of().unwrap()).unwrap();
                     let plus = own.get_half_edge(edge.he_plus).unwrap();
                     let far = if row.starts {
                         own.get_half_edge(plus.next).unwrap().start

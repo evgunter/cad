@@ -320,7 +320,7 @@ fn classes_hold(
         if at(p) != meet {
             continue;
         }
-        let edge = own.get_edge(row.edge).unwrap();
+        let edge = own.get_edge(row.edge(&r.naming).of().unwrap()).unwrap();
         let plus = own.get_half_edge(edge.he_plus).unwrap();
         let far = if row.starts {
             own.get_half_edge(plus.next).unwrap().start
@@ -1440,7 +1440,7 @@ fn through_glued_faces(pose: &Pose, &(label, along, corners, by_corner): &GluedP
             let Ok(p) = readback::vertex_point(&x, row.vertex) else {
                 return false;
             };
-            let edge = x.get_edge(row.edge).unwrap();
+            let edge = x.get_edge(row.edge(&r.naming).of().unwrap()).unwrap();
             let plus = x.get_half_edge(edge.he_plus).unwrap();
             let ends = [plus.start, x.get_half_edge(plus.next).unwrap().start]
                 .map(|v| at(readback::vertex_point(&x, v).unwrap()));
@@ -1872,7 +1872,7 @@ fn builds_or_refuses(
             if at(p) != meet {
                 continue;
             }
-            let edge = own.get_edge(row.edge).unwrap();
+            let edge = own.get_edge(row.edge(&r.naming).of().unwrap()).unwrap();
             let plus = own.get_half_edge(edge.he_plus).unwrap();
             let far = if row.starts {
                 own.get_half_edge(plus.next).unwrap().start

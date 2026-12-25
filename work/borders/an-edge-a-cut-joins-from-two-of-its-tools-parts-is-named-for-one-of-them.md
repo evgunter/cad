@@ -23,6 +23,11 @@ Measured at `f64` on main's naming and on the fix of
 `a-block-cut-by-a-bolt-assembled-on-its-plate-panics-or-refuses-its-names`,
 which changes none of these names.
 
+That fix does make two scenes build that panicked or refused before, and so lets a
+document save names that follow the order. Two bars make an L, 0..1 × 0..0.2 ×
+0..1 and 0..0.5 × 0.2..1 × 0..1, cut from the block -0.2..1.2 × -0.2..1.2 with
+z 0.4..1.6 or -0.4..0.6. The two orders give two sets of names.
+
 P1: names must not follow the order of the members, and one of equal blocks
 stacked is a plain tool.
 
@@ -38,7 +43,7 @@ the tool's table. The rule is N2's (`crates/editor-core/src/names/README.md`,
 
 ## Next
 
-`topo::FusedEdge` is where the naming is told what an edge of the fused tool
+`topo::OperandEdge` is where the naming is told what an edge of the fused tool
 is. Give it the case of an edge joined of several of the tool's, with all of
 them, and name it `Merged`. That changes names that a saved document may
 hold, so say which.

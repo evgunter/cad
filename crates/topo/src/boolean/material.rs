@@ -20,7 +20,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::holdings::{Held, Holdings};
 use super::nary::ToolMaterial;
-use super::ops::{BooleanBody, FusedEdge, KilledSplits, OperandKeys};
+use super::ops::{BooleanBody, FusedEdge, FusedTool, KilledSplits, OperandKeys};
 use super::{BooleanError, Cell, Operand, OperandRecords};
 use crate::body::Body;
 use crate::coincidence::{Backing, RowCell};
@@ -202,8 +202,15 @@ pub(super) struct Through {
     vertices: BTreeMap<VertexKey, VertexKey>,
     /// A face the union minted → the tool's face it is a piece of.
     pieces: BTreeMap<FaceKey, FaceKey>,
-    /// An edge the union minted → the edge it was split from.
+    /// Every edge of the material that is neither one of the tool's nor a
+    /// seam ([`Self::seams`]).
+    made: BTreeSet<EdgeKey>,
+    /// An edge the union minted → the tool's edge it is a piece of, or,
+    /// where its lineage reaches none, the edge it was split from.
     hops: BTreeMap<EdgeKey, Hop>,
+    /// An edge the union minted → the edge its record says it was split
+    /// from, one split up: a piece of a piece leads to the piece.
+    parents: BTreeMap<EdgeKey, Hop>,
     /// Each face of the material → the tool's faces whose area it holds.
     held: BTreeMap<FaceKey, BTreeSet<FaceKey>>,
     /// The material's edges along which the union fused two of the
@@ -515,16 +522,24 @@ impl Through {
                 edges.remove(&e);
             }
         }
-        let mut hops = BTreeMap::new();
+        let (mut hops, mut parents) = (BTreeMap::new(), BTreeMap::new());
+        let mut made = BTreeSet::new();
         for (e, _) in fused.edges() {
             if seams.contains_key(&e) || edges.contains_key(&e) {
                 continue;
             }
-            if let Some(&(edge, alone)) = split_of.get(&e) {
-                hops.insert(e, Hop::Tool { edge, alone });
-            } else if let Some(parent) = fused.split_parent(e) {
-                hops.insert(e, Hop::Material(parent));
-            }
+            made.insert(e);
+            let parent = fused.split_parent(e).map(|up| match edges.get(&up) {
+                Some(&edge) => Hop::Tool {
+                    edge,
+                    alone: !many_edges.contains(&up),
+                },
+                None => Hop::Material(up),
+            });
+            let tools = split_of.get(&e);
+            let hop = tools.map(|&(edge, alone)| Hop::Tool { edge, alone });
+            hops.extend(hop.or(parent).map(|hop| (e, hop)));
+            parents.extend(parent.map(|up| (e, up)));
         }
         // Each seam the union split off an edge lies along it; each
         // vertex it minted lies on every edge of the tool its own edges
@@ -570,7 +585,9 @@ impl Through {
             edges,
             vertices,
             pieces,
+            made,
             hops,
+            parents,
             held: held_by,
             seams,
             seam_edges,
@@ -595,7 +612,9 @@ impl Through {
             edges: body.edges().map(|(e, _)| (e, e)).collect(),
             vertices: body.vertices().map(|(v, _)| (v, v)).collect(),
             pieces: BTreeMap::new(),
+            made: BTreeSet::new(),
             hops: BTreeMap::new(),
+            parents: BTreeMap::new(),
             held: body
                 .faces()
                 .map(|(f, _)| (f, BTreeSet::from([f])))
@@ -652,7 +671,9 @@ impl Through {
             edges,
             vertices,
             pieces,
+            made,
             hops,
+            parents,
             held,
             seams,
             seam_edges,
@@ -707,13 +728,17 @@ impl Through {
                 .into_iter()
                 .filter_map(|(u, t)| Some((keys.vertex(u)?, t))),
         );
-        self.hops.extend(hops.into_iter().filter_map(|(u, hop)| {
+        self.made
+            .extend(made.into_iter().filter_map(|e| keys.edge(e)));
+        let rekeyed = |(u, hop)| {
             let hop = match hop {
                 Hop::Material(up) => Hop::Material(keys.edge(up)?),
                 Hop::Tool { .. } => hop,
             };
             Some((keys.edge(u)?, hop))
-        }));
+        };
+        self.hops.extend(hops.into_iter().filter_map(rekeyed));
+        self.parents.extend(parents.into_iter().filter_map(rekeyed));
         self.many_edges
             .extend(many_edges.into_iter().filter_map(|e| keys.edge(e)));
         self.many_vertices
@@ -815,7 +840,7 @@ impl Through {
 
     /// As [`Self::face`], for an edge: a minted one's lineage is a hop
     /// ([`Self::hops`], the cut's own) or a seam ([`Self::seams`]),
-    /// which the restated naming tells apart (`BooleanNaming::fused_edges`).
+    /// which the restated naming tells apart (`BooleanNaming::operand_edge`).
     fn edge(&self, e: EdgeKey) -> EdgeKey {
         self.edges.get(&e).copied().unwrap_or(e)
     }
@@ -824,6 +849,34 @@ impl Through {
     /// ([`Self::crossings`]) or the cut's own.
     fn vertex(&self, v: VertexKey) -> VertexKey {
         self.vertices.get(&v).copied().unwrap_or(v)
+    }
+
+    /// The last edge of the material that [`Self::hops`] leads `e` to.
+    ///
+    /// # Panics
+    ///
+    /// Where the hops cycle, which the records they copy never do.
+    fn hop_root(&self, e: EdgeKey) -> EdgeKey {
+        let up = |k| match self.hops.get(&k) {
+            Some(&Hop::Material(up)) => Some(up),
+            Some(Hop::Tool { .. }) | None => None,
+        };
+        crate::split_lineage_root(e, up, |_| false).unwrap_or_else(|cycle| {
+            unreachable!(
+                "{cycle}: the read-back's hops are the material's SplitEdge records, which \
+                 never cycle (`Provenance::SplitEdge`)"
+            )
+        })
+    }
+
+    /// The tool's edge that `e`, an edge the union minted, is a piece of.
+    /// `None` where its lineage reaches none.
+    fn piece_of(&self, e: EdgeKey) -> Option<EdgeKey> {
+        let at = self.hop_root(e);
+        match self.hops.get(&at) {
+            Some(&Hop::Tool { edge, .. }) => Some(edge),
+            _ => self.seam_edges.get(&at).or(self.edges.get(&at)).copied(),
+        }
     }
 
     /// The tool's cell an operand-B cell of the cut stands for, as a row
@@ -858,16 +911,7 @@ impl Through {
                 Images::of(Cell::Face(at), alone)
             }
             Cell::Edge(e) => {
-                let up = |k| match self.hops.get(&k) {
-                    Some(&Hop::Material(up)) => Some(up),
-                    Some(Hop::Tool { .. }) | None => None,
-                };
-                let at = crate::split_lineage_root(e, up, |_| false).unwrap_or_else(|cycle| {
-                    unreachable!(
-                        "{cycle}: the read-back's hops are the material's SplitEdge \
-                         records, which never cycle (`Provenance::SplitEdge`)"
-                    )
-                });
+                let at = self.hop_root(e);
                 if let Some(&Hop::Tool { edge, alone }) = self.hops.get(&at) {
                     return Some(Images::of(
                         Cell::Edge(edge),
@@ -961,7 +1005,7 @@ impl Through {
             edge_joins: _,
             killed_lineage: _,
             carved_lineage: _,
-            fused_edges: _,
+            fused_tool: _,
         } = &out.naming;
         let n = &mut out.naming;
         for (s, _) in &mut n.graft_faces {
@@ -1031,21 +1075,31 @@ impl Through {
                 *y = self.vertex(*y);
             }
         }
-        let pieces = self
-            .hops
-            .keys()
-            .filter_map(|&e| match self.read(Cell::Edge(e))? {
-                (Cell::Edge(t), ..) if tool.get_edge(t).is_some() => Some((e, FusedEdge::Piece(t))),
-                _ => None,
-            });
+        let made = self.made.iter().map(|&e| {
+            let of = self.piece_of(e);
+            (e, of.map_or(FusedEdge::Unread, FusedEdge::Piece))
+        });
         let seams = self.seams.iter().map(|(&e, sides)| {
             let sides = sides.each_ref().map(|s| s.iter().copied().collect());
             (e, FusedEdge::Seam(sides))
         });
-        n.fused_edges = pieces.chain(seams).collect();
-        n.carved_lineage[1] = core::mem::take(&mut n.carved_lineage[1])
-            .into_iter()
-            .map(|(e, up)| (self.edge(e), self.edge(up)))
+        let edges = made.chain(seams).collect();
+        n.fused_tool = Some(FusedTool { edges });
+        // One split up each, as the clone's own records and the discard
+        // rows' chains say it: every reader asks for one parent of an edge.
+        let carved = core::mem::take(&mut n.carved_lineage[1]);
+        n.carved_lineage[1] = self
+            .parents
+            .iter()
+            .map(|(&e, &up)| match up {
+                Hop::Material(up) => (e, self.edge(up)),
+                Hop::Tool { edge, .. } => (e, edge),
+            })
+            .chain(
+                carved
+                    .into_iter()
+                    .map(|(e, up)| (self.edge(e), self.edge(up))),
+            )
             .collect();
         let rc = &mut n.reduction_contacts;
         rc.rekey(Operand::B, |c| match c {

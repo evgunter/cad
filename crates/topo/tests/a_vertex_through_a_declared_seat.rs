@@ -517,7 +517,10 @@ fn a_wall_vertexs_edges_are_in_the_seat_on_both_sides() {
             assert_eq!(c.operand, operand, "{what}: the post's edge {c:?}");
             assert_eq!(c.class, SideCode::In, "{what}: In the seat, {c:?}");
         }
-        let mut sides: Vec<_> = classes.iter().map(|c| (c.edge, c.starts)).collect();
+        let mut sides: Vec<_> = classes
+            .iter()
+            .map(|c| (c.edge(&r.naming), c.starts))
+            .collect();
         sides.sort();
         sides.dedup();
         assert_eq!(

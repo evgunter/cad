@@ -456,29 +456,71 @@ pub struct BooleanNaming {
     /// operand's carve of its discarded shells killed that held a
     /// `SplitEdge` record, A's then B's, in each operand's clone keys as
     /// [`Self::discards`] (`boolean::discard`'s `carved_lineage`). Only
-    /// the section path carves.
+    /// the section path carves. Where a cut fused its tool, B's holds each
+    /// piece that the fusing split off as well, under the edge it was split
+    /// from: the piece before it, or the tool's edge
+    /// ([`Self::operand_edge`] says the tool's edge of every one).
     pub carved_lineage: [BTreeMap<EdgeKey, EdgeKey>; 2],
     /// Where a cut read its tool as material (`crates/topo/README.md`,
-    /// `[topo.cut-material]`): each edge of B's clone that the fusing of
-    /// the tool's solids made, in B's clone keys, and what it is of the
-    /// tool ([`FusedEdge`]). A seam may keep the key of the tool's edge it
-    /// lies along, and is no less a seam, so a reader asks here before it
-    /// asks the tool. Every other field that names such an edge names it
-    /// by the same key.
-    pub fused_edges: BTreeMap<EdgeKey, FusedEdge>,
+    /// `[topo.cut-material]`), what the fusing of the tool's solids made
+    /// of its edges; `None` where the tool was read as it stands. A key of
+    /// B's clone in any other field may be an edge that the fusing made, so
+    /// it is read by [`Self::operand_edge`].
+    pub fused_tool: Option<FusedTool>,
 }
 
-/// What an edge that a cut's fused tool holds and the tool does not is of
-/// the tool ([`BooleanNaming::fused_edges`]).
+/// **Each edge that the fusing of a cut's tool made**, in B's clone keys,
+/// and what it is of the tool: every edge of the fused body that is none
+/// of the tool's own has an entry, one that no reading tells
+/// ([`FusedEdge::Unread`]) included. Empty where the solids fused with no
+/// edge made.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FusedTool {
+    pub(super) edges: BTreeMap<EdgeKey, FusedEdge>,
+}
+
+/// What an edge that the fusing made is of the tool ([`FusedTool`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum FusedEdge {
+pub(super) enum FusedEdge {
     /// A piece of this edge of the tool, running the same way.
     Piece(EdgeKey),
-    /// A seam along which two of the tool's solids were fused, between
-    /// faces that share no edge of the tool: the tool's faces that the
-    /// face on each side of it holds, the side whose loop runs the seam
-    /// as stored first.
+    /// [`OperandEdge::Seam`], with its sides.
     Seam([Vec<FaceKey>; 2]),
+    /// [`OperandEdge::Unread`].
+    Unread,
+}
+
+/// What an edge of an operand's clone is of the operand
+/// ([`BooleanNaming::operand_edge`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum OperandEdge<'n> {
+    /// This edge of the operand, or a piece of it, running the same way.
+    Of(EdgeKey),
+    /// A seam along which a cut fused two of its tool's solids, between
+    /// faces that share no edge of the tool.
+    Seam {
+        /// The seam, by its own key in the clone.
+        seam: EdgeKey,
+        /// The tool's faces that the face on each side of it holds, the
+        /// side whose loop runs the seam as stored first.
+        sides: &'n [Vec<FaceKey>; 2],
+    },
+    /// An edge that the fusing made and that is neither: a join ran one of
+    /// the tool's edges and a seam together, and the edge kept the seam's
+    /// key.
+    Unread,
+}
+
+impl OperandEdge<'_> {
+    /// The operand's edge it is or is a piece of. `None` for an edge that
+    /// the fusing of the tool made of no one edge.
+    #[must_use]
+    pub fn of(self) -> Option<EdgeKey> {
+        match self {
+            Self::Of(edge) => Some(edge),
+            Self::Seam { .. } | Self::Unread => None,
+        }
+    }
 }
 
 impl Default for BooleanNaming {
@@ -518,7 +560,7 @@ impl Default for BooleanNaming {
             edge_joins: Default::default(),
             killed_lineage: Default::default(),
             carved_lineage: Default::default(),
-            fused_edges: BTreeMap::new(),
+            fused_tool: None,
         }
     }
 }
@@ -585,6 +627,36 @@ impl KilledSplits {
 }
 
 impl BooleanNaming {
+    /// **The one read of an operand's edge out of its clone's keys**: what
+    /// edge `edge` of `operand`'s clone is of the operand. A seam of a
+    /// fused tool may keep the key of the tool's edge it lies along, and is
+    /// no less a seam, so a key is asked here and never of the operand.
+    /// `edge` is an edge the reduction began with, and not a piece the
+    /// reduction split off one.
+    #[must_use]
+    pub fn operand_edge(&self, operand: Operand, edge: EdgeKey) -> OperandEdge<'_> {
+        match self.fused(operand, edge) {
+            None => OperandEdge::Of(edge),
+            Some(&FusedEdge::Piece(of)) => OperandEdge::Of(of),
+            Some(FusedEdge::Seam(sides)) => OperandEdge::Seam { seam: edge, sides },
+            Some(FusedEdge::Unread) => OperandEdge::Unread,
+        }
+    }
+
+    /// Whether the fusing of a cut's tool made `edge` of `operand`'s clone,
+    /// so that [`Self::operand_edge`] alone says what it is.
+    #[must_use]
+    pub fn made_by_fusing(&self, operand: Operand, edge: EdgeKey) -> bool {
+        self.fused(operand, edge).is_some()
+    }
+
+    fn fused(&self, operand: Operand, edge: EdgeKey) -> Option<&FusedEdge> {
+        match operand {
+            Operand::A => None,
+            Operand::B => self.fused_tool.as_ref()?.edges.get(&edge),
+        }
+    }
+
     /// **The one read of a result key back to its operand**: which
     /// operand the result key `k` belongs to, its key in that operand's
     /// space, and whether it was read back through the graft rows (`inv`,
@@ -1678,7 +1750,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
         reduction_contacts,
         discards,
         carved_lineage: fin.carved_lineage,
-        fused_edges: BTreeMap::new(),
+        fused_tool: None,
         substituted,
         uncut: Vec::new(),
         edge_classes,

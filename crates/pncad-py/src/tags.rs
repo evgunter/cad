@@ -2084,6 +2084,7 @@ pub fn seam_sides_shape_tag(shape: &SeamSidesShape) -> &'static str {
         SeamSidesShape::NotTwoFaces => "unsupported_seam_sides_not_two_faces",
         SeamSidesShape::NameSpellsTwoSeams => "unsupported_seam_sides_name_spells_two_seams",
         SeamSidesShape::WithinOneOperand => "unsupported_seam_sides_within_one_operand",
+        SeamSidesShape::FusedToolEdge => "unsupported_seam_sides_fused_tool_edge",
         SeamSidesShape::InsideOneParent => "unsupported_seam_sides_inside_one_parent",
     }
 }

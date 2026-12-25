@@ -59,6 +59,36 @@ fn beside(
     fixture::slid(doc, of, body, [0.0, 0.0, z])
 }
 
+/// The section of a box of these extents along x and y.
+fn oblong([x0, x1]: [f64; 2], [y0, y1]: [f64; 2]) -> Vec<(f64, f64)> {
+    vec![(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+}
+
+/// A prism on `section` from one z to the other, in `of`'s space.
+fn laid_out(
+    doc: ProfileDoc,
+    of: RecipeNodeId,
+    section: Vec<(f64, f64)>,
+    [z0, z1]: [f64; 2],
+) -> (ProfileDoc, RecipeNodeId) {
+    let (doc, profile) = on_frame(
+        doc,
+        [0.0; 3],
+        [1.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0],
+        vec![section],
+    );
+    let (doc, body) = put(
+        doc,
+        Node::Extrude {
+            profile: profile.into(),
+            distance: len(z1 - z0),
+            slide: editor_core::straight(),
+        },
+    );
+    fixture::slid(doc, of, body, [0.0, 0.0, z0])
+}
+
 /// Inserts `node` as written: the fixture's `insert` makes a world
 /// placement join the product, and these rows say what the product is.
 fn put(doc: ProfileDoc, node: editor_core::AuthoredNode) -> (ProfileDoc, RecipeNodeId) {
@@ -674,6 +704,11 @@ fn a_seat_as_a_cuts_tool_is_read_as_its_material() {
     );
 }
 
+/// How a cut that holds a point where two of its tool's parts meet refuses
+/// (`work/borders/a-cut-that-keeps-a-point-its-tools-parts-make-is-not-named.md`).
+const PARTS_MEET: &str = "stands where parts of the cutting tool meet. Recourse: unite the \
+                          tool's parts first, and cut with the union";
+
 /// **A cut by `parts` put together as an `Assemble`**, in one document:
 /// the assembly, its cut from `from`, and `from` cut by the union of the
 /// same parts, which is the same material.
@@ -707,6 +742,34 @@ impl Fused {
             parts.push(part);
         }
         parts.push(plate);
+        Self::less(doc, parts, from)
+    }
+
+    /// `parts` and `from`, each by its extents along x, y and z.
+    fn of_boxes(label: &str, parts: &[[[f64; 2]; 3]], from: [[f64; 2]; 3]) -> Self {
+        let prism = |[x, y, z]: [[f64; 2]; 3]| (oblong(x, y), z);
+        let parts = parts.iter().copied().map(prism).collect();
+        Self::of_prisms(label, parts, prism(from))
+    }
+
+    /// `parts` and `from`, each by its section and its extent along z.
+    fn of_prisms(
+        label: &str,
+        parts: Vec<(Vec<(f64, f64)>, [f64; 2])>,
+        from: (Vec<(f64, f64)>, [f64; 2]),
+    ) -> Self {
+        let (mut doc, frame) = block(doc(label), [0.0; 2], 1.0, 1.0);
+        let mut laid = Vec::new();
+        for (section, z) in parts.into_iter().chain([from]) {
+            let part;
+            (doc, part) = laid_out(doc, frame, section, z);
+            laid.push(part);
+        }
+        let from = laid.pop().expect("the block is the last laid out");
+        Self::less(doc, laid, from)
+    }
+
+    fn less(doc: ProfileDoc, parts: Vec<RecipeNodeId>, from: RecipeNodeId) -> Self {
         let subtract = |doc, tool: RecipeNodeId| {
             put(
                 doc,
@@ -737,7 +800,10 @@ impl Fused {
     /// The document with the assembly's parts the other way round, every
     /// node keeping its id.
     fn turned(&self) -> ProfileDoc {
-        let parts: Vec<_> = self.parts.iter().rev().copied().collect();
+        self.ordered(self.parts.iter().rev().copied().collect())
+    }
+
+    fn ordered(&self, parts: Vec<RecipeNodeId>) -> ProfileDoc {
         fixture::step(
             self.doc.clone(),
             DocEdit::SetMembers {
@@ -969,17 +1035,115 @@ fn a_bolt_over_its_plates_edge_refuses_only_where_the_block_holds_the_crossing()
     let bolt = [([1.05, 0.0, 0.2], 0.2, 0.5)];
     let holds = Fused::of("dprime3-over", &bolt, ([1.0, 0.2, 0.1], 0.1, 0.3));
     for why in holds.refusals() {
-        assert!(
-            why.ends_with(
-                "is a point where two parts of the cutting tool meet. Recourse: unite the tool's \
-                 parts first, and cut with the union"
-            ),
-            "{why}"
-        );
+        assert!(why.ends_with(PARTS_MEET), "{why}");
     }
     for y in [-0.6, 0.6] {
         let beyond = Fused::of("dprime3-beyond", &bolt, ([1.0, y, 0.1], 0.1, 0.3));
         beyond.names("beyond the bolt");
+    }
+}
+
+/// **A bar over the edges of what it lies on.** Its long bottom edges cross
+/// a support's rim more than once, so uniting the parts splits each of them
+/// again and again: a piece is split off a piece. A block that holds the
+/// bar's end alone is named. One that holds the bar's whole length keeps a
+/// support's top in two pieces, and refuses
+/// (`work/borders/a-cut-by-two-parts-of-one-width-refuses-as-a-kernel-bug.md`).
+///
+/// *Breaks if* a piece of a piece is given two parents, which panics: the
+/// record of its split says the piece before it, and the tool's edge it is
+/// read back to is another.
+#[test]
+fn a_bar_over_its_supports_edges_is_a_piece_of_a_piece() {
+    let bar = [[-2.0, 2.0], [-0.2, 0.2], [0.2, 0.4]];
+    let support = |x: [f64; 2]| [x, [-0.5, 0.5], [0.0, 0.2]];
+    let one = [bar, support([-1.0, 1.0])];
+    let three = [
+        bar,
+        support([-1.5, -1.0]),
+        support([-0.25, 0.25]),
+        support([1.0, 1.5]),
+    ];
+    for (label, parts) in [("one", &one[..]), ("three", &three[..])] {
+        let clear = [[1.6, 2.5], [-0.4, 0.4], [0.1, 0.3]];
+        Fused::of_boxes("dprime3-bar", parts, clear).names(label);
+        let wide = [[-3.0, 3.5], [-0.4, 0.4], [0.1, 0.3]];
+        for why in Fused::of_boxes("dprime3-bar-wide", parts, wide).refusals() {
+            assert!(
+                why.contains("a piece of a face held as several borders no recorded discard"),
+                "{label}: {why}"
+            );
+        }
+    }
+}
+
+/// **A part flush with its plate's edge.** The part's foot runs along the
+/// plate's rim for a part of it, so the fusing splits the rim and joins a
+/// piece of it to the part's edge.
+///
+/// *Breaks if* such an edge is given two parents, which panics.
+#[test]
+fn a_part_flush_with_its_plates_edge_is_named_in_both_orders() {
+    let plate = [[-0.6, 0.6], [-0.6, 0.6], [0.0, 0.2]];
+    let part = [[-0.3, 0.4], [0.2, 0.6], [0.2, 0.4]];
+    let from = [[-2.0, 2.0], [-2.0, 2.0], [-0.1, 0.35]];
+    Fused::of_boxes("dprime3-flush", &[plate, part], from).names("flush");
+}
+
+/// **A part whose wall is flush with two others** leaves an edge along both
+/// an edge of the tool and a seam, which is told as neither
+/// (`topo::OperandEdge::Unread`). An order of the parts that keeps the
+/// tool's key for it builds, and one that keeps the seam's refuses by name
+/// (`work/borders/a-cut-names-an-edge-its-tools-parts-join-in-some-orders-only.md`).
+///
+/// *Breaks if* an edge that the fusing made has no entry in the naming,
+/// which panics where the edge is read as the tool's own.
+#[test]
+fn an_edge_the_fusing_joined_builds_or_refuses_by_name_in_every_order() {
+    let ell = vec![
+        (0.0, 0.0),
+        (1.0, 0.0),
+        (1.0, 0.2),
+        (0.5, 0.2),
+        (0.5, 1.0),
+        (0.0, 1.0),
+    ];
+    let parts = vec![
+        (oblong([0.0, 1.0], [0.0, 0.2]), [0.0, 1.0]),
+        (oblong([0.0, 0.5], [0.2, 1.0]), [0.0, 1.0]),
+        (ell, [1.0, 2.0]),
+    ];
+    for (label, z) in [("below", [0.4, 0.6]), ("above", [1.3, 1.6])] {
+        let from = (oblong([0.3, 0.8], [0.1, 0.6]), z);
+        let cut = Fused::of_prisms("dprime3-ell", parts.clone(), from);
+        let mut tables = Vec::new();
+        for [i, j, k] in [
+            [0, 1, 2],
+            [0, 2, 1],
+            [1, 0, 2],
+            [1, 2, 0],
+            [2, 0, 1],
+            [2, 1, 0],
+        ] {
+            let ev = run(
+                &cut.ordered([i, j, k].map(|n| cut.parts[n]).to_vec()),
+                &EvalOptions::default(),
+            );
+            let Some(refused) = ev.node_error(cut.cut) else {
+                tables.push(fixture::table(&ev, cut.cut).clone());
+                continue;
+            };
+            let why = refused.kind.to_string();
+            assert!(
+                why.ends_with(
+                    "where parts of the cutting tool meet. Recourse: unite the tool's parts \
+                     first, and cut with the union"
+                ),
+                "{label} {i}{j}{k}: {why}"
+            );
+        }
+        assert!(!tables.is_empty(), "{label}: no order builds");
+        assert!(tables.iter().all(|t| *t == tables[0]), "{label}: one table");
     }
 }
 

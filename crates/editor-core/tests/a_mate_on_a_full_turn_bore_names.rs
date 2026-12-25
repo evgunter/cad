@@ -186,7 +186,10 @@ fn a_mate_on_a_full_turn_bore_names() {
                         .iter()
                         .filter(|r| (r.operand, r.vertex) == (shaft_side, v))
                     {
-                        edges.entry(r.edge).or_insert_with(Vec::new).push(r.class);
+                        edges
+                            .entry(r.edge(naming))
+                            .or_insert_with(Vec::new)
+                            .push(r.class);
                     }
                     for pieces in edges.values_mut() {
                         pieces.sort();

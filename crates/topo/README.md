@@ -466,7 +466,7 @@ of the tool's inner touches can reach the result. So:
   (`boolean/material.rs`). An edge that the union made has no such cell,
   so the naming is told what each is: a piece of an edge of the tool, or a
   seam between two of its solids, with the tool's faces on either side
-  (`BooleanNaming::fused_edges`). *Not yet*: a point that the union made
+  (`BooleanNaming::operand_edge`). *Not yet*: a point that the union made
   is not told, and a cut that keeps one refuses its names
   (`work/borders/a-cut-that-keeps-a-point-its-tools-parts-make-is-not-named.md`).
 

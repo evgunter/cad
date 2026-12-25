@@ -60,8 +60,8 @@ struct HalfNames {
 
 /// Chases an edge through `SplitEdge` birth records
 /// (`topo::split_lineage_root`), STOPPING at the first key `stop` holds of:
-/// one the operand's table names, or that its fused tool holds
-/// (`topo::BooleanNaming::fused_edges`). The table is the identity
+/// one the operand's table names, or that the fusing of a cut's tool made
+/// (`topo::BooleanNaming::made_by_fusing`). The table is the identity
 /// boundary: records deeper than the operand's own entities belong to
 /// earlier ops (a union's rim fragment must not chase past its own
 /// union-level name into its grand-parent).
@@ -2271,9 +2271,9 @@ fn name_boolean_edges<T: Decide>(
     // the kill dropped (`topo::KilledSplits`). A walk that leaves the graft rows
     // is a record the graft did not forward, and refuses.
     //
-    // B's walk stops at the first edge of the fused tool, which
-    // `fused_edges` reads before the tool's own table does: a seam can
-    // keep the key of the tool's edge it lies along.
+    // The walk stops at the first edge that the fusing of the tool made
+    // too, and the naming says what that is: a seam can keep the key of
+    // the tool's edge it lies along.
     let killed = topo::KilledSplits::of(naming);
     let root_of = |e: EdgeKey| -> Result<EdgeRoot, NamingError> {
         let mut at = e;
@@ -2284,9 +2284,8 @@ fn name_boolean_edges<T: Decide>(
         }
         let (side, space) = operand_key(naming, inv_edges, at);
         let (op, k) = side.of(a, b);
-        let on_b = side.operand() == topo::Operand::B;
         let named = |k: EdgeKey| op.table.name_of(&ent(0, EntityKey::Edge(k))).is_some();
-        let stop = |k: EdgeKey| (on_b && naming.fused_edges.contains_key(&k)) || named(k);
+        let stop = |k: EdgeKey| naming.made_by_fusing(side.operand(), k) || named(k);
         let root = match space {
             KeySpace::Arena => chase_edge_until(body, &killed.arena, stop, k),
             KeySpace::Graft => {
@@ -2298,11 +2297,11 @@ fn name_boolean_edges<T: Decide>(
                 chase_edge_until(b.body, &killed.graft_b, stop, kb)
             }
         };
-        Ok(match naming.fused_edges.get(&root).filter(|_| on_b) {
-            Some(topo::FusedEdge::Seam(_)) => EdgeRoot::Fused,
-            Some(&topo::FusedEdge::Piece(of)) => EdgeRoot::Operand(OpSide::B(of)),
-            None if named(root) => EdgeRoot::Operand(side.with(root)),
-            None => EdgeRoot::Unnamed,
+        Ok(match naming.operand_edge(side.operand(), root) {
+            topo::OperandEdge::Seam { .. } => EdgeRoot::Fused,
+            topo::OperandEdge::Unread => EdgeRoot::Unread,
+            topo::OperandEdge::Of(of) if named(of) => EdgeRoot::Operand(side.with(of)),
+            topo::OperandEdge::Of(_) => EdgeRoot::Unnamed,
         })
     };
 
@@ -2328,10 +2327,19 @@ fn name_boolean_edges<T: Decide>(
         }
         // Two faces of one operand meet where they share no edge of it in
         // a union, and along a seam where a cut read its tool as its
-        // material (`topo::BooleanNaming::fused_edges`): there too they
-        // are the seam of the pieces' material.
-        let union = op == topo::BooleanOp::Union
-            || (!naming.fused_edges.is_empty() && matches!(root_of(e)?, EdgeRoot::Fused));
+        // material (`topo::OperandEdge::Seam`): there too they are the
+        // seam of the pieces' material.
+        let gaps = if op == topo::BooleanOp::Union {
+            Gaps::Seams
+        } else if naming.fused_tool.is_none() {
+            Gaps::None
+        } else {
+            match root_of(e)? {
+                EdgeRoot::Fused => Gaps::Seams,
+                EdgeRoot::Unread => Gaps::Untold,
+                EdgeRoot::Operand(_) | EdgeRoot::Unnamed => Gaps::None,
+            }
+        };
         // A merged face beside an unmerged one. Where the merged face
         // holds a face of the other operand, the chord is a seam between
         // the merged face's parent and the unmerged face's. Where it
@@ -2348,7 +2356,7 @@ fn name_boolean_edges<T: Decide>(
             let pairs: Vec<(FaceKey, FaceKey)> = held.iter().map(|&c| (c, fd)).collect();
             let shared = held.contains(&fd).then_some(fd);
             let pick = rim_among(body, e, ctx, &pairs, bnd)?;
-            Ok(match one_operand_chord(pick, e, ctx, shared, union)? {
+            Ok(match one_operand_chord(pick, e, ctx, shared, gaps)? {
                 OneOperand::Rim(rim) => same(side, rim),
                 OneOperand::Gap => seam(merged_side(m), plain(d)?, Some(side)),
             })
@@ -2371,7 +2379,7 @@ fn name_boolean_edges<T: Decide>(
                 let shared = c0.iter().find(|f| c1.contains(f)).copied();
                 let ctx = OpSide::on(x, ()).of(a, b).0;
                 let pick = rim_among(body, e, ctx, &pairs, bnd)?;
-                return Ok(match one_operand_chord(pick, e, ctx, shared, union)? {
+                return Ok(match one_operand_chord(pick, e, ctx, shared, gaps)? {
                     OneOperand::Rim(rim) => same(x, rim),
                     OneOperand::Gap => seam(merged_side(m0), merged_side(m1), Some(x)),
                 });
@@ -2408,7 +2416,7 @@ fn name_boolean_edges<T: Decide>(
         let ctx = d0.of(a, b).0;
         let pick = rim_among(body, e, ctx, &[(f0, f1)], bnd)?;
         Ok(
-            match one_operand_chord(pick, e, ctx, (f0 == f1).then_some(f0), union)? {
+            match one_operand_chord(pick, e, ctx, (f0 == f1).then_some(f0), gaps)? {
                 OneOperand::Rim(rim) => same(side, rim),
                 OneOperand::Gap => seam(plain(d0)?, plain(d1)?, Some(side)),
             },
@@ -2666,8 +2674,11 @@ enum EdgeRoot {
     /// This edge, which its operand's table names.
     Operand(OpSide<EdgeKey>),
     /// A seam along which a cut fused its tool's solids
-    /// (`topo::FusedEdge::Seam`), an edge of neither operand.
+    /// (`topo::OperandEdge::Seam`), an edge of neither operand.
     Fused,
+    /// An edge that the fusing made and nothing tells of the tool
+    /// (`topo::OperandEdge::Unread`).
+    Unread,
     /// No edge of an operand: one the boolean minted.
     Unnamed,
 }
@@ -2888,7 +2899,9 @@ fn name_boolean_vertices<T: Decide>(
                     .copied()
                     .filter(|r| {
                         naming.edge_classes.iter().any(|row| {
-                            OpSide::on(row.operand, row.edge) == *r
+                            let (operand, edge) = r.of_operand();
+                            row.operand == operand
+                                && row.edge(naming) == topo::OperandEdge::Of(edge)
                                 && keys.contains(&(row.operand, row.vertex))
                         })
                     })
@@ -3123,7 +3136,7 @@ fn name_boolean_vertices<T: Decide>(
             let bounded = bounded_by(edge_keys.iter().copied(), a, b);
             for (&name, &(s0, s1)) in &one_operand {
                 let Some(sense) = fused_sense(v, &fused_at_v, [s0, s1], side_holds)? else {
-                    let shape = if naming.fused_edges.is_empty() {
+                    let shape = if naming.fused_tool.is_none() {
                         SeamVertexShape::OneOperandSeam
                     } else {
                         SeamVertexShape::FusedToolPoint
@@ -3290,10 +3303,11 @@ fn name_boolean_vertices<T: Decide>(
             }
             // A seam JUNCTION (M4 PR 5: declared merges can consume
             // every operand-descended edge at a crossing): the vertex
-            // where k ≥ 2 seam LINES meet and no operand edge does. N2
-            // counts a seam as a line of a vertex's name only at a union,
-            // so here no line is an edge and the name is the path of the
-            // lines' Seam segments, in the canonical form's order.
+            // where k ≥ 2 seam LINES of the two operands' faces meet and
+            // no operand edge or fused seam does. N2 counts such a seam as
+            // a line of a vertex's name only at a union, so here no line
+            // is an edge and the name is the path of the lines' Seam
+            // segments, in the canonical form's order.
             ([], [], ..) if seam_lines.len() >= 2 => {
                 let name = canonical::form(StableName {
                     kind: EntityKind::Vertex,
@@ -3692,7 +3706,7 @@ struct EdgeSense {
 /// One seam along which a cut fused its tool, with pieces the boolean
 /// classified at a result vertex ([`senses_at`]).
 struct FusedSense<'n> {
-    /// The tool's faces on each side of it (`topo::FusedEdge::Seam`).
+    /// The tool's faces on each side of it (`topo::OperandEdge::Seam`).
     faces: &'n [Vec<FaceKey>; 2],
     /// Whether its pieces before the vertex and after it lie in the
     /// body's closed material.
@@ -3717,13 +3731,12 @@ struct FusedSense<'n> {
 /// the vertex holds pieces of one edge on both sides of the other
 /// operand; [`NamingError::Emission`] where it holds no classified piece
 /// ([`UNCLASSIFIED_SIDE`]); [`NamingError::UnsupportedSeamVertex`] where a
-/// classified edge of a fused tool is neither the tool's own nor one
-/// `fused_edges` lists.
+/// classified edge of a fused tool is one that nothing tells of the tool
+/// (`topo::OperandEdge::Unread`), or ends at the vertex.
 ///
 /// # Panics
 ///
-/// Where a classified edge of an operand that no cut fused is one its
-/// table does not name.
+/// Where a classified edge is one its operand's table does not name.
 fn senses_at<'n, T: Decide>(
     node: RecipeNodeId,
     naming: &'n topo::BooleanNaming,
@@ -3758,17 +3771,15 @@ fn senses_at<'n, T: Decide>(
         if !keys.contains(&(row.operand, row.vertex)) {
             continue;
         }
-        let made = match row.operand {
-            topo::Operand::A => None,
-            topo::Operand::B => naming.fused_edges.get(&row.edge),
-        };
-        let at = match made {
-            Some(topo::FusedEdge::Seam(faces)) => {
+        let at = match row.edge(naming) {
+            topo::OperandEdge::Of(edge) => sides.entry((row.operand, edge)).or_default(),
+            topo::OperandEdge::Seam { seam, sides: faces } => {
                 let of = [BTreeSet::new(), BTreeSet::new()];
-                &mut fused.entry(row.edge).or_insert(FusedSense { faces, of }).of
+                &mut fused.entry(seam).or_insert(FusedSense { faces, of }).of
             }
-            Some(&topo::FusedEdge::Piece(of)) => sides.entry((row.operand, of)).or_default(),
-            None => sides.entry((row.operand, row.edge)).or_default(),
+            // Its line would drop out of the crossing unseen, so the point
+            // is not named.
+            topo::OperandEdge::Unread => return Err(fused_tool_point(v)),
         };
         at[usize::from(row.starts)].insert(row.class != topo::SideCode::Out);
     }
@@ -3779,22 +3790,16 @@ fn senses_at<'n, T: Decide>(
             topo::Operand::B => b,
         };
         let Some(name) = op.table.name_of(&ent(0, EntityKey::Edge(edge))) else {
-            // An edge that the fusing made and `fused_edges` could not
-            // tell of the tool. Its line would drop out of the crossing
-            // unseen, so the point is not named.
-            if side == topo::Operand::B && !naming.fused_edges.is_empty() {
-                return Err(fused_tool_point(v));
-            }
             unreachable!(
                 "operand edge {edge:?} of {side:?}, classified at result vertex {v:?}, is not \
-                 named: `topo::EdgePieceClass` holds an operand's own edge key, and an \
+                 named: `topo::EdgePieceClass::edge` reads an operand's own edge, and an \
                  operand's table is total over its body"
             )
         };
         // An edge of a fused tool that the boolean classed on one side only
         // ends here, at a point the fusing made.
         if side == topo::Operand::B
-            && !naming.fused_edges.is_empty()
+            && naming.fused_tool.is_some()
             && (before.is_empty() || after.is_empty())
         {
             return Err(fused_tool_point(v));
@@ -3815,7 +3820,7 @@ fn senses_at<'n, T: Decide>(
     Ok((out, fused.into_values().collect()))
 }
 
-/// The refusal of a point that a cut made as it fused its tool.
+/// The refusal of a point where the parts of a cut's fused tool meet.
 fn fused_tool_point(vertex: VertexKey) -> NamingError {
     NamingError::UnsupportedSeamVertex {
         vertex,
@@ -4976,6 +4981,19 @@ fn merged_chord_rim<T: Decide>(
     }
 }
 
+/// What a chord off every rim between two faces of one operand is.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Gaps {
+    /// The seam of what filled the gap between them, or of two parts of a
+    /// fused tool.
+    Seams,
+    /// Nothing says: the chord lies along an edge of a fused tool that is
+    /// told as neither a seam nor the tool's.
+    Untold,
+    /// No such chord is made.
+    None,
+}
+
 /// What a chord between faces of one operand is ([`one_operand_chord`]).
 enum OneOperand {
     /// A piece of that operand's rim.
@@ -4985,13 +5003,17 @@ enum OneOperand {
 }
 
 /// **What a chord between faces of one operand reads as**, from its
-/// [`RimPick`] over the pairs it may lie between, at the op `union` or
-/// not, `shared` the operand face on both sides of it if one is.
+/// [`RimPick`] over the pairs it may lie between, `gaps` what a gap between
+/// the faces is there, `shared` the operand face on both sides of it if one
+/// is.
 ///
 /// - One rim holding it is a piece of that rim; an escalation refuses.
 /// - A union's chord between DISTINCT faces lying within no rim is
 ///   where the other operand filled the gap between them and was
-///   consumed: their seam ([`OneOperand::Gap`]).
+///   consumed: their seam ([`OneOperand::Gap`]). So is one along a seam of
+///   a cut's fused tool.
+/// - One along an edge of a fused tool that nothing tells of the tool
+///   refuses there ([`SeamSidesShape::FusedToolEdge`]).
 /// - Pieces of one face (`shared`) lying off its rims are pieces the
 ///   output stage's merge left apart (a group it skipped,
 ///   `topo`'s `finish_output`), which a correct result holds and no rule
@@ -5001,18 +5023,21 @@ enum OneOperand {
 ///
 /// # Errors
 ///
-/// The pick's own refusal, an escalation, or [`NamingError::ChordOffRim`].
+/// The pick's own refusal, an escalation, [`NamingError::ChordOffRim`], or
+/// [`NamingError::UnsupportedSeamSides`].
 fn one_operand_chord<T: Decide>(
     pick: RimPick,
     chord: EdgeKey,
     op: &OperandCtx<'_, T>,
     shared: Option<FaceKey>,
-    union: bool,
+    gaps: Gaps,
 ) -> Result<OneOperand, NamingError> {
     match pick {
         RimPick::Holds(rim) => Ok(OneOperand::Rim(rim)),
         RimPick::Escalated(err) => Err(err),
-        RimPick::Off | RimPick::NoRim(_) | RimPick::Several(_) if union && shared.is_none() => {
+        RimPick::Off | RimPick::NoRim(_) | RimPick::Several(_)
+            if gaps == Gaps::Seams && shared.is_none() =>
+        {
             Ok(OneOperand::Gap)
         }
         RimPick::Off => match shared {
@@ -5020,6 +5045,10 @@ fn one_operand_chord<T: Decide>(
                 edge: chord,
                 node: op.node,
                 face,
+            }),
+            None if gaps == Gaps::Untold => Err(NamingError::UnsupportedSeamSides {
+                edge: chord,
+                shape: SeamSidesShape::FusedToolEdge,
             }),
             None => unreachable!(
                 "chord {chord:?} between distinct faces of operand {:?} lies off the one rim each \

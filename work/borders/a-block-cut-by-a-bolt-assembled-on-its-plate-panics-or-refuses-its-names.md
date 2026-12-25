@@ -76,10 +76,14 @@ of a fused seam and never panics.
 
 The kernel now says what each edge that the fusing made is: a piece of an
 edge of the tool, or a seam between two of its solids, with the tool's faces
-on either side (`BooleanNaming::fused_edges`). The naming reads that one map
+on either side (`BooleanNaming::operand_edge`). The naming asks that one read
 where it guessed three times, and a fused seam at a vertex is one of the
 vertex's lines. All 96 poses build, with one set of names in both member
 orders and the united tool's volume.
 
-What still refuses is a point that the fusing itself made
-(`a-cut-that-keeps-a-point-its-tools-parts-make-is-not-named`).
+Two things of the fused tool still refuse, by name: a point that the fusing
+itself made (`a-cut-that-keeps-a-point-its-tools-parts-make-is-not-named`),
+and an edge that it joined of a part's edge and a seam, which refuses in some
+orders of the parts
+(`a-cut-names-an-edge-its-tools-parts-join-in-some-orders-only`). Neither
+panics.
