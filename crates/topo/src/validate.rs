@@ -6818,6 +6818,7 @@ impl ValidationError {
                 // "no way through yet", row 2.
                 Merge::UnsupportedConfiguration { .. }
                 | Merge::PeriodClosure { .. }
+                | Merge::CapWithNoVertex { .. }
                 | Merge::NeighbourNetsUndecided { .. } => Ok(Refusal::Limit),
                 // The class reading's own standing: its worst cell's margin
                 // in band, in band definite, a limit unread.
@@ -13610,10 +13611,13 @@ pub fn validate_pseudomanifold_certificate_structural<
 /// A deciding door's gate raises the meetings tier 3 finds that its
 /// records do not state, and refuses them unrecorded: two edges leaving a
 /// vertex along one carrier, and a planar face's boundary touching itself.
-/// It searches for no other
+/// The gate of a door that reads what it made searches the cells it made
+/// too, against the operand's other pieces
+/// ([`crate::AtRestPolicy::finish_made`]), and records what it finds there.
+/// No other meeting is searched for
 /// (`work/heldrecords/the-gate-raises-no-unbacked-meeting-until-the-census-reads-what-doors-build.md`),
-/// so tier 3′ here is tier 3′ over what the body holds and those
-/// meetings and, at a `⊔`, between its arrivals.
+/// so tier 3′ here is tier 3′ over what the body holds, those meetings and
+/// the made cells' and, at a `⊔`, between its arrivals.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Bar {
     /// **Tier 3.** The body holds no record the census confirmed
@@ -13815,6 +13819,82 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
             kept: crate::finish::KeptTier3::new(sign, facts),
             held: None,
             boxes: crate::face_boxes::HeldBoxes::default(),
+        })
+    }
+
+    /// **[`Self::validate`], then the cells the door made read against the
+    /// operand's other pieces** ([`crate::AtRestPolicy::finish_made`]):
+    /// the census of those pairs alone ([`crate::census::census_of_made`])
+    /// as the deciding operation ([`crate::census::record_at_rest`]), each
+    /// solid a group of its own. A touch it records joins the body's
+    /// records, citing its row past the door's own.
+    ///
+    /// The body's bar stays its records': tier 3′ where every one of them
+    /// was confirmed, which a touch recorded beside a pair left unread is
+    /// not known to be.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::validate`].
+    pub(crate) fn validate_made(
+        built: crate::finish::Built<T>,
+        made: &crate::Made,
+        tol: Tol,
+    ) -> Result<crate::FinishedMade<T>, Vec<ValidationError>> {
+        let mut finished = Self::validate(built, tol)?;
+        let Some(cells) = &made.cells else {
+            return Ok(crate::FinishedMade {
+                body: finished,
+                read: crate::MadeRead::default(),
+            });
+        };
+        let solids: std::collections::BTreeMap<_, u32> = finished
+            .body
+            .solids()
+            .map(|(solid, _)| solid)
+            .zip(0..)
+            .collect();
+        let band = linear_band(tol)?;
+        let region = Some(CertifiedLanes::<T>::held().region);
+        let (body, records) = (&finished.body, &finished.records);
+        let confirmed = records.rows().len();
+        let recorded = crate::census::record_at_rest(
+            body,
+            records,
+            |records| {
+                crate::census::census_of_made(body, (records, confirmed), band, tol, region, cells)
+            },
+            &|solid| solids.get(&solid).copied(),
+            band,
+        );
+        // The census numbers its rows from 0, and the door lists them past
+        // its own.
+        let minted = recorded
+            .records
+            .recited(|backing| match backing {
+                crate::Backing::Decided(k) => vec![crate::Backing::Decided(made.rows_before + k)],
+                carried @ crate::Backing::Carried { .. } => vec![carried],
+            })
+            .unwrap_or_else(|k| unreachable!("record {k} cites a row, renumbered"));
+        let mut unread = recorded.findings;
+        unread.extend(cells.undescended());
+        // A touch recorded beside a finding may be one no pass confirmed
+        // ([`crate::census::RecordedAtRest::records`]).
+        if !minted.is_empty() {
+            if !unread.is_empty() {
+                finished.bar = Bar::Tier3;
+            } else if confirmed == 0 {
+                finished.bar = Bar::Tier3Prime;
+            }
+        }
+        finished.records.extend(minted.rows().iter().cloned());
+        Ok(crate::FinishedMade {
+            body: finished,
+            read: crate::MadeRead {
+                rows: recorded.rows,
+                unread,
+                descent: cells.descent().clone(),
+            },
         })
     }
 

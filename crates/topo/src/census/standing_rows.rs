@@ -334,7 +334,7 @@ fn census_record(body: &Body<f64>) -> (Vec<crate::ValidationError>, [usize; 2], 
         region,
         super::CensusStrategy::Realized,
         None,
-        None,
+        super::Asked::Every,
         Some(&mut trace),
     );
     let log = bracket.finish();
