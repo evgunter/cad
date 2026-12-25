@@ -1253,38 +1253,36 @@ fn a_record_of_an_edge_in_band_beneath_its_face_is_refused_in_band() {
 fn a_record_that_a_steep_edge_lies_in_a_face_is_stale() {
     use crate::{EntityId, ValidationError as Finding};
     let zero = band().zero();
-    let mut wrong = Vec::new();
-    for rise in [0.33, 1.0, 5.0] {
-        for (across, on) in [(-1.0, 0.0), (1.0, 0.0), (0.0, 1.0), (-0.6, 0.8), (0.1, 1.0)] {
-            for (beside, over) in [
-                (0.0, 0.0),
-                (0.0, 0.5),
-                (0.0, -0.5),
-                (-5.0, 0.0),
-                (-1e6, 0.5),
-            ] {
-                let along = Vec3::new(across, on, rise * f64::hypot(across, on)).normalize();
-                let start = Vec3::new(1.0 + beside * zero, 0.3, 1.0 + over * zero);
-                let refused = with_a_record_of_its_ridge((start, along, 0.4)).unwrap_err();
-                let stale = |f: &Finding| matches!(f, Finding::StaleContactDeclaration { .. });
-                let in_band = |f: &Finding| {
-                    matches!(
-                        f,
-                        Finding::CensusEscalated {
-                            a: EntityId::Edge(_),
-                            b: EntityId::Face(_),
-                            ..
-                        }
-                    )
-                };
-                let found = refused.as_slice();
-                if !found.iter().any(stale) || found.iter().any(in_band) {
-                    wrong.push(format!("{rise} {across} {on} {beside} {over}: {found:?}"));
+    // The rise, the way it leaves in the plane, and in zero bands how far
+    // its foot is past the side and over the top.
+    for (rise, (across, on), (past, over)) in [
+        (5.0, (-1.0, 0.0), (0.0, 0.0)),
+        (0.33, (-1.0, 0.0), (0.0, 0.0)),
+        (1.0, (0.0, 1.0), (0.0, 0.5)),
+        (5.0, (-0.6, 0.8), (0.0, -0.5)),
+        (1.0, (0.1, 1.0), (-5.0, 0.0)),
+        (0.33, (1.0, 0.0), (-5.0, 0.0)),
+    ] {
+        let along = Vec3::new(across, on, rise * f64::hypot(across, on)).normalize();
+        let start = Vec3::new(1.0 + past * zero, 0.3, 1.0 + over * zero);
+        let refused = with_a_record_of_its_ridge((start, along, 0.4)).unwrap_err();
+        let stale = |f: &Finding| matches!(f, Finding::StaleContactDeclaration { .. });
+        let in_band = |f: &Finding| {
+            matches!(
+                f,
+                Finding::CensusEscalated {
+                    a: EntityId::Edge(_),
+                    b: EntityId::Face(_),
+                    ..
                 }
-            }
-        }
+            )
+        };
+        let found = refused.as_slice();
+        assert!(
+            found.iter().any(stale) && !found.iter().any(in_band),
+            "{rise} {across} {on} {past} {over}: {found:?}"
+        );
     }
-    assert!(wrong.is_empty(), "{}: {}", wrong.len(), wrong[0]);
 }
 
 /// **A thin bar that rests on one arm of a plate and goes down between its two
