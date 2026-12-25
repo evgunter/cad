@@ -1203,3 +1203,7 @@ mod a_block_clear_of_a_cube_certifies_whole;
 mod review_10701_b;
 #[path = "review_10701_b_time.rs"]
 mod review_10701_b_time;
+#[path = "review_11151_one_solid.rs"]
+mod review_11151_one_solid;
+#[path = "review_11151_probes.rs"]
+mod review_11151_probes;
