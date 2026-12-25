@@ -108,6 +108,7 @@ use super::{AtomInfo, INDET_PI, Session, SymOp, indet_atom, mint_atom, unary_at_
 
 /// The most pair rewrites one node's form takes before it is left as it
 /// was.
+// work-bound: unsettled — it decides the form that a node takes, and whether more can lose a proof is not known (work/scalar/a-reached-cap-has-no-typed-refusal-of-its-own)
 const STEPS: usize = 4096;
 
 /// A rational as the integer fraction `p / s`, `s > 0`, where both fit a

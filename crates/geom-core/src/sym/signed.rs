@@ -64,6 +64,7 @@ use crate::interval::certification::Certification;
 /// The most terms a candidate root may grow to before `poly_sqrt` gives
 /// up: a real residual's root is a handful of terms, and the bound keeps
 /// a non-square polynomial from being chased term by term.
+// work-bound: unsettled — it decides the form that a node takes, and whether more can lose a proof is not known (work/scalar/a-reached-cap-has-no-typed-refusal-of-its-own)
 const ROOT_TERMS: usize = 64;
 
 /// Every indeterminate id of `p`, sorted.
@@ -217,6 +218,7 @@ fn pi_bracket() -> Interval {
 /// candidate norms of a tilted frame add two more; past that the cost
 /// of one node's read is the cost of a sub-tree, and declining is the
 /// conservative direction.
+// work-bound: unsettled — it decides the form that a node takes, and whether more can lose a proof is not known (work/scalar/a-reached-cap-has-no-typed-refusal-of-its-own)
 const ENCLOSE_DEPTH: usize = 8;
 
 fn ring_abs(x: Interval) -> Interval {

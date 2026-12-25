@@ -60,14 +60,14 @@ CLASSES_RE='^(cap|construction|floor|unspendable|unsettled)$'
 # itself.
 help_text() {
   cat <<'TXT'
-Each constant above is an integer in a crate where every one says what happens when it is spent: when a loop has used that many steps, pieces or tries. Write the answer on the line above the `const` (below any `#[…]`), in one of five words, with the reason:
+Each constant above is an integer in a crate where every one says what happens when it is spent: when a loop has used that many steps, pieces or tries. If yours bounds no loop at all (a degree, a size, a seed), the answer is `unspendable`, as in the example. Write it on the line above the `const` (below any `#[…]`), in one of five words, with the reason:
   cap           the question is refused or left open; say how that is told
   construction  another value, route or representative is taken; say which
   floor         more work would change nothing
-  unspendable   it cannot be: it always runs in full, another bound ends the loop first (name it), or it bounds no loop at all, such as a degree or a size
+  unspendable   it cannot be: it always runs in full, another bound ends the loop first (name it), or it bounds no loop
   unsettled     you read it and cannot tell; name the open work/<program>/<row> that asks
 For example:
-  // work-bound: unspendable — a degree, and no loop is bounded by it
+  // work-bound: unspendable — no loop: a degree
   const MAX_DEGREE: usize = 8;
 Why: a cap may be raised by whoever calls the kernel, and a construction may not, since raising it would change the geometry (docs/DESIGN.md [failure]).
 TXT
@@ -96,6 +96,7 @@ INT = r"(?:[iu](?:8|16|32|64|128|size)|(?:\w+::)*NonZero(?:<\w+>|\w+))"
 WORK = r"(?:\w+::)*(?:Cap|Budget)"
 CONST = re.compile(
     r"\bconst\s+(\w+)\s*:\s*(&?\s*(?:'static\s+)?\[\s*" + INT + r"\s*(?:;[^\]]*)?\]|" + INT + "|" + WORK + r")\s*=(?!=)")
+TEST_ONLY = re.compile(r"#\[cfg\(test\)\]\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?\Z")
 NUMBER = r"\d[\d_]*(?:[iu](?:8|16|32|64|128|size))?"
 REPEAT = re.compile(r"\bfor\s+_\w*\s+in\s+\(?\s*[^{;]*?\.\.=?\s*" + NUMBER + r"\s*(?:\)[^{;]*)?\{")
 
@@ -104,7 +105,7 @@ def sites(text):
     """The line, the name and the kind of each site."""
     for m in CONST.finditer(text):
         # A const generic's default is a parameter and no constant.
-        if text[:m.start()].rstrip()[-1:] in ("<", ","):
+        if text[:m.start()].rstrip()[-1:] in ("<", ",") or TEST_ONLY.search(text, 0, m.start()):
             continue
         name, row = m.group(1), text.rfind("\n", 0, m.start(1)) + 1
         ordinal = len(re.findall(r"(?<!\w)" + re.escape(name) + r"(?!\w)", text[row:m.end(1)]))
@@ -224,7 +225,7 @@ REPEATS=(
 )
 
 plant_near_misses() {
-  plant geom '// const A: usize = 8;\npub const S: &str = "const B: usize = 8;";\nconst F: f64 = 0.5;\nconst P: Counted = Counted { name: "p", unit: "q" };\ntrait T { const C: usize; }\nstruct D<const E: usize = 3>;\nfn g<T, const H: usize>(n: usize) {\n    for _ in 0..n { h(); }\n    for i in 0..3 { k(i); }\n}\n/// work-bound: said in prose\nfn m() {}\n#[cfg(test)]\nmod tests {\n    const J: usize = 8;\n    fn t() { for _ in 0..64 { g(); } }\n}' "$1"
+  plant geom '// const A: usize = 8;\npub const S: &str = "const B: usize = 8;";\nconst F: f64 = 0.5;\nconst P: Counted = Counted { name: "p", unit: "q" };\ntrait T { const C: usize; }\nstruct D<const E: usize = 3>;\nfn g<T, const H: usize>(n: usize) {\n    for _ in 0..n { h(); }\n    for i in 0..3 { k(i); }\n}\n/// work-bound: said in prose\nfn m() {}\n#[cfg(test)]\npub(crate) const K: usize = 8;\n#[cfg(test)]\nmod tests {\n    const J: usize = 8;\n    fn t() { for _ in 0..64 { g(); } }\n}' "$1"
   printf 'const N: usize = 8;\n' > "$1/crates/geom/src/net_rows.rs"
   plant clean 'const N: usize = 8;\nfn f() { for _ in 0..64 { g(); } }' "$1"
 }

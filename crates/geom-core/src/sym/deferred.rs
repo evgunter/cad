@@ -144,6 +144,7 @@ static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0)
 
 /// The last number an entry can carry: the margin's word spends three
 /// values on "none", "proven" and "unasked".
+// work-bound: unspendable — no loop: the last number a word holds, past which a zero has no entry and reads as unproven
 const LAST: u32 = u32::MAX - 3;
 
 fn push(list: &mut HashMap<u32, Pending>, entry: Pending) -> Option<u32> {

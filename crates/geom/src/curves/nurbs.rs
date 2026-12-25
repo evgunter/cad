@@ -222,6 +222,7 @@ fn proved_below<T: SpanLocate>(x: T, y: T) -> bool {
 /// the reach (on other nets a finer schedule can read lower: each
 /// piece takes its own direction, so refinement is not monotone), and
 /// `tests/curves/piece_coverage_meter.rs` that every piece is read.
+// work-bound: unspendable — every piece is read
 const SPEED_PIECE_SPLITS: usize = 32;
 
 /// **What a curve remembers of itself**: its rate meters, its rounding

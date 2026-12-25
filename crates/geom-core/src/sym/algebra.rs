@@ -238,6 +238,7 @@ fn apply(f: &Form, sq: &Square, cx: Cx) -> Option<Form> {
 /// reintroduce strictly-older atoms), so a real residual reduces in a
 /// handful; a form that needs more than this is a pathological product
 /// the budget would freeze anyway, and freezing early bounds the cost.
+// work-bound: unsettled — it decides the form that a node takes, and whether more can lose a proof is not known (work/scalar/a-reached-cap-has-no-typed-refusal-of-its-own)
 const REDUCE_STEPS: usize = 256;
 
 /// **The atom algebra over one residual** (module docs): apply rules A

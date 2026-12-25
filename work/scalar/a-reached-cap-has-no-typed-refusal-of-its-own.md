@@ -494,8 +494,15 @@ Not settled:
   `take(COPIES + 3)` of `Tiling::of`: a larger cap can turn an answer into a
   refusal (`validate.rs` check 6 reads `if let Ok(side)`, so a spent ladder
   exempts the face), and a tile is dropped with no word.
-- the caps of the symbolic tier
-  (`work/sym/coefficient-ring-width-is-not-monotone-in-reach.md`).
+- the caps of the symbolic tier, which are marked `unsettled` in the code.
+  Freezing fewer nodes can lose a proof as well as find one: measured for
+  `COEFF_BITS`, in `work/sym/coefficient-ring-width-is-not-monotone-in-reach.md`
+  (closed), and `WORK_PER_TERM` freezes a node the same way. Whether more can lose
+  one is not known for the others that decide a node's form: `REDUCE_STEPS`,
+  `EARLY_STEPS`, `EARLY_AB_TERMS`, `ALIAS_DEPTH`, `ATOM_DEPTH`, `ENCLOSE_DEPTH`,
+  `ROOT_TERMS`, `MAX_MULTIPLE`, `MAX_HALVINGS` and `sym/turn.rs` `STEPS`.
+  `SymBudget`'s own numbers are fields, which
+  the gate does not see.
 
 **Bounds added since the list was read.** By the same search over the diff from
 `101e25b51`:
@@ -741,3 +748,31 @@ could change. Nothing that builds or refuses changes.
 - **`Unproven::Floor` holds a `RefusalReason`**, whose type can hold a budget
   though none is put there now, so the budget arms in `pncad-py`'s `budget()`
   and in the viewer stay.
+
+## Unit 6: a bound says what it is, and a gate asks (2026-12-25)
+
+`scripts/gates/work-bound-says-what-it-is.sh` asks every integer constant in the
+crates that it covers what happens when it is spent, in a marker at its
+definition: `// work-bound: CLASS — REASON`, with the class `cap`,
+`construction`, `floor`, `unspendable` or `unsettled`. A loop that repeats a bare
+number of times has to name it. The gate's header has the classes and what it
+cannot see.
+
+- **The subject is the constant and not the loop.** Most bounds reach their loop
+  as an argument: of the 282 rows of the list in the five crates that name an
+  integer constant or a `Cap`, a search for loops sees 177.
+- **Covered:** `geom-core`, `geom` and `sweep`, 98 constants. `geom-brep` is next
+  and `topo` after it. There, the phrase "**Part of the construction, and no
+  cap**" still stands in the docs, and nothing checks it.
+- **A `Cap` takes a marker as well**, since some of them pick a construction
+  (`UNBROKEN_ROUNDS`, `UNBROKEN_KNOTS`).
+- **A site that is `unsettled` names this row**, and the gate reds when the row
+  closes: whoever closes it settles them, or gives them a row of their own.
+- **What is left to move onto `Cap`** is each `cap` that is still a bare integer.
+  The gate's green line counts them by crate.
+- **Classed by reading here, and not on the list:** `NEAREST_MAX_PIECES`
+  (construction: the nearest run reached is returned, and a spline wall's path
+  starts from its foot), `nearest_on.rs` `FOOT_STEPS` (construction), `PATIENCE`
+  (a floor), `FLOOR_READS` (a cap), and the three counts of `min_norm.rs`
+  (construction: a direction). `PIECE_BUDGET` is a cap in `curve_pair/span.rs`
+  too: spent there, it widens the stretch that a refusal leaves undecided.
