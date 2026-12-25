@@ -12,7 +12,7 @@ PR 11129 made the result gate read the *flat* opposed pairs of two pieces of one
 
 Only a pair certified to share no area passes. The measure that was asked for: **an operand that `validate_pseudomanifold` passes never refuses here.**
 
-**Known and not a finding**: a loose peg with a spline wall in a round bore refuses, and is itself a finding at rest (`work/atrest/a-loose-spline-peg-in-a-round-bore-is-not-certified-apart.md`). Two pieces that touch along a line or at a point of a curved face build, and carry the operand's own at-rest finding with them. The region door's reading of the rest of a torus is PR 11121's.
+**Known and not a finding**, from PR 11129's review, and mended on its own branch: two round-sided faces that stand apart sideways with their planes opposed and in band refuse as unread; the row of a sliver of a fixed 5e-9 is red at 1e-6 and 1.37e-12. Also known: a loose peg with a spline wall in a round bore refuses, and is itself a finding at rest (`work/atrest/a-loose-spline-peg-in-a-round-bore-is-not-certified-apart.md`). Two pieces that touch along a line or at a point of a curved face build, and carry the operand's own at-rest finding with them. The region door's reading of the rest of a torus is PR 11121's.
 
 ## Claims to falsify
 
@@ -23,7 +23,7 @@ Only a pair certified to share no area passes. The measure that was asked for: *
 5. **`DoorOne::Unparted`** is new to two other readers, `one_side` and `planar_face_pairs`, where such a pair was `Neither` and so `Clear`. Does either now report or read otherwise? Compare the decision log and the findings over a few spline bodies between the two trees.
 6. **At a dual** the answer is the base's, for a curved seat as for a flat one. `RestAsked` now indexes keys and not a snapshot's faces: does the copy at the base scalar hold the same keys on every route?
 7. **Time.** Every face is in the search now and not the planar ones alone. An operand of many solids of many curved faces (forty threaded pins in one plate, or the nearest you can build) joined to one bar: what does the gate cost beside the op?
-8. **The refusal's sentence and its recourse**, if a `-fixes` branch has changed the latter by then: does the offer work in every scene that raises it?
+8. **The refusal's sentence and its recourse.** The PR changes the offer of both refusals to "do the operation with one of those pieces at a time, or keep what joins them off one of them". The lane tried it on 13 pairs. Does each half work in every scene of yours that raises either refusal, with a body that validates at the end? Where the first piece's result meets the second piece, does the op build the seat, or refuse with an offer that leads back here?
 
 ## Style
 
