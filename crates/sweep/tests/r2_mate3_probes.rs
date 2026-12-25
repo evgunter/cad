@@ -14,7 +14,7 @@
 
 use geom_core::Point3;
 use geom_core::{Point2, Tol};
-use profile::{Open, Profile, SketchPlane, Start};
+use profile::{End, Open, Profile, SketchPlane, Start};
 use sweep::ExtrudeSide;
 use sweep::{Extrusion, extrude};
 
@@ -30,10 +30,15 @@ fn lune() -> profile::ClosedLoop<f64> {
         .unwrap()
         .turn(std::f64::consts::FRAC_PI_2, tol)
         .unwrap()
-        .tangent_arc_to(Point2::new(0.0, 0.0), tol)
+        .arc_to(
+            End {
+                p: Point2::new(0.0, 0.0),
+            },
+            tol,
+        )
         .unwrap()
         .cusp()
-        .tangent_arc_to(Start, tol)
+        .arc_to(End { p: Start }, tol)
         .unwrap()
 }
 
@@ -50,10 +55,7 @@ fn r2_cusp_profile_extrudes_and_passes_at_rest() {
         .expect("the .cusp() profile validates: the joint is DECLARED");
     let ext = extrude(
         &validated,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         tol,
     )
     .expect("extrude BUILDS the cusp solid");

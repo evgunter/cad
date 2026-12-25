@@ -145,7 +145,7 @@ fn a_chamfer_junction_refusal_speaks_as_the_chamfer() {
         verb: BlendKind::Chamfer,
         error: BlendError::UnsupportedChain {
             edge,
-            detail: "two consecutive links of a chain lie on the same two faces, and no carve \
+            detail: "two consecutive chain links lie on the same two faces, and no carve \
                      fuses them",
         },
     };
@@ -393,10 +393,7 @@ fn l_bracket() -> Body<f64> {
         .expect("an L is a valid profile");
     extrude(
         &profile,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("an L-bracket extrudes")

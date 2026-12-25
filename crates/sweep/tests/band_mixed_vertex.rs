@@ -74,14 +74,14 @@ pub(crate) fn plate_boss(inset: f64) -> Body<f64> {
     realized(BooleanOp::Union, &plate, &boss, tol())
 }
 
-/// **A curved link alone at a mixed vertex refuses as at a uniform
-/// one**, both verbs: the arc root of a quarter-cylinder boss on a
-/// plate ends at vertices where the boss's convex vertical edges meet
-/// the concave root, and it refuses exactly as the same arc does at a
-/// lone quarter-cylinder's uniform corner — its own arm's refusal,
-/// never the mixed corner's.
+/// **A curved link alone at a mixed vertex ends as a straight one
+/// does**, both verbs: the arc root of a quarter-cylinder boss on a
+/// plate is one of its corner's pair, so its foot on the plate stands
+/// past the boss's walls and in the plate's face, and refuses, where a
+/// lone quarter-cylinder's arc is cut off in its two walls, which hold
+/// the arc's axis, at Pappus's volume.
 #[test]
-fn a_curved_link_alone_at_a_mixed_vertex_refuses_as_at_a_uniform_one() {
+fn a_curved_link_alone_at_a_mixed_vertex_ends_as_a_straight_one_does() {
     let bulge = (core::f64::consts::PI / 8.0).tan();
     let quarter = || {
         vec![
@@ -102,18 +102,26 @@ fn a_curved_link_alone_at_a_mixed_vertex_refuses_as_at_a_uniform_one() {
     let lone = prism_at(quarter(), 0.0, 1.5, tol());
     let lone_arc = edge(&lone, [2.0, 0.5, 0.0], [1.0, 1.5, 0.0]);
     for verb in [Verb::Chamfer, Verb::Fillet] {
-        let mixed = verb.run(&body, &[arc]).map(|_| ()).unwrap_err();
-        let uniform = verb.run(&lone, &[lone_arc]).map(|_| ()).unwrap_err();
-        assert_eq!(
-            core::mem::discriminant(&mixed),
-            core::mem::discriminant(&uniform),
-            "{verb:?}: as at a uniform vertex: {mixed:?} vs {uniform:?}"
-        );
+        let inset = match verb {
+            Verb::Chamfer => D / 3.0,
+            Verb::Fillet => {
+                D * (10.0 - 3.0 * core::f64::consts::PI) / (3.0 * (4.0 - core::f64::consts::PI))
+            }
+        };
+        let got = verb.run(&body, &[arc]).map(|_| ());
         assert!(
-            !mixed
-                .render(geom_brep::recourse::Reading::Build)
-                .contains(FILLET3_MIXED_CORNER_RECOURSE),
-            "{verb:?}: not the mixed corner's recourse: {mixed:?}"
+            matches!(
+                got,
+                Err(BlendError::UnbuiltEnd(UnbuiltEnd::FootInsideAFace { .. }))
+            ),
+            "{verb:?}: the boss's arc root, got {got:?}"
+        );
+        carve(
+            &lone,
+            &[lone_arc],
+            verb,
+            verb.section() * core::f64::consts::FRAC_PI_2 * (1.0 - inset),
+            "the lone quarter's arc",
         );
     }
 }
@@ -161,9 +169,9 @@ fn the_l_bars_inside_edge_carves_at_the_certified_scalar() {
             topo::test_support::pinned_resolution(tol),
         )
         .expect("interval props");
-        (p.enclosure.volume, p.enclosure.volume_pad)
+        p.enclosure.volume_bracket()
     };
-    let (v0, pad0) = volume(&body);
+    let v0 = volume(&body);
     for verb in [Verb::Chamfer, Verb::Fillet] {
         let out = match verb {
             Verb::Chamfer => chamfer_edges(&body, &[inside], iv(D), tol),
@@ -177,17 +185,16 @@ fn the_l_bars_inside_edge_carves_at_the_certified_scalar() {
             &[inside],
             "the L-bar's inside edge at Interval",
         );
-        let (v1, pad1) = volume(&out.body);
+        let v1 = volume(&out.body);
         let added = v1 - v0;
-        let pad = pad0 + pad1;
         let truth = verb.section();
         assert!(
-            added.lo() - pad <= truth && truth <= added.hi() + pad,
-            "{verb:?}: ΔV {added:?} ± {pad} brackets {truth}"
+            added.lo() <= truth && truth <= added.hi(),
+            "{verb:?}: ΔV {added:?} brackets {truth}"
         );
         assert!(
-            added.hi() - added.lo() + 2.0 * pad < 1e-5,
-            "{verb:?}: the enclosure is a claim: {added:?} ± {pad}"
+            added.hi() - added.lo() < 1e-5,
+            "{verb:?}: the enclosure is a claim: {added:?}"
         );
     }
 }

@@ -97,10 +97,10 @@ pub fn with_deferred_session<R>(
 /// The hook `Sym`'s decisions call with the numeric channel's answer
 /// and what the margin's number says of its node: `None` outside a deferring session, where
 /// the decision goes on to the tier; inside one, that answer, a `Zero`'s
-/// margin stamped with its place on the list. A claim's `Zero`
-/// ([`Against`](crate::predicate::Against)) is listed as any other and
-/// asked for by no one: its door answers without the margin, so there is
-/// nothing to ask by.
+/// margin stamped with its place on the list. The `Zero` of a reading that
+/// asks for no sign ([`Against`](crate::predicate::Against)) is listed as
+/// any other and asked for by no one: its door hands out no margin to ask
+/// by.
 pub(super) fn defer(
     node: SymId,
     rests: Rests,
@@ -144,6 +144,7 @@ static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0)
 
 /// The last number an entry can carry: the margin's word spends three
 /// values on "none", "proven" and "unasked".
+// work-bound: cap — a zero past it gets no entry, and its margin reads as unproven
 const LAST: u32 = u32::MAX - 3;
 
 fn push(list: &mut HashMap<u32, Pending>, entry: Pending) -> Option<u32> {

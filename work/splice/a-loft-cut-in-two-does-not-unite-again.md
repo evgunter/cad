@@ -71,7 +71,9 @@ meet 14. Halves that don't match were not run:
 8. **The class a glue leaves on one record**, in `one_record::worst_cell`
    (`ClassUnheld`). It bounds the moved wall's distance from the kept one
    and then reads each vertex and edge of the moved face against the kept
-   record, and a spline has neither reading.
+   record, and a spline has neither reading. The merge meets it once more at
+   the cut edge, which came with the half whose wall is kept: its
+   certificate names that record and not the moved face's.
 9. **Which loop of a cut face is inside**, in `join::loop_roles`
    (`SectionLoopUndecided`): the barrel and the round barrel cut in z. One
    loop's region is the cut face, which lies on the other half and reads
@@ -113,8 +115,26 @@ meet 14. Halves that don't match were not run:
     `LineUnread::Contradicted`): the twist cut by the notch at 1e-9 and
     1e-12, and the round barrel cut in y and by the notch at 1e-12. An edge
     reads on one side of the partner's face along its extent and on the
-    other at its point. Not looked into. The prototype steps past this
-    reading in part, so its own step may be what refuses.
+    other at its point. Traced on the twist at 1e-9, with every other stop
+    answered: the glue's record puts a cut edge on the partner's wall
+    (`sectors::Departed::Rides`), and the line cone measures the same edge
+    again (`link::Cone::reads_given_departed`). The edge is a fit whose end
+    tangent leaves the wall's tangent plane by 2.9e-8 over the edge's
+    length, so the cone decides it off and the two are read as a
+    contradiction. The round barrel's at 1.37e-12 is the same, 1.4e-11 off.
+    Each such edge is certified within ε of the wall.
+15. **A loft cut twice**, in the interior-loop guard again
+    (`CurvedPairUnsupported`, two splines), with PR 10458 in: the barrel and
+    the twist, cut at two heights into three pieces
+    (`work/splice/a-loft-cut-twice-does-not-unite-again.md`).
+16. **Two lofts built apart that share a wall**, in the join
+    (`EulerOpError::DescriptionUncertified` on a minted edge,
+    `CertifyError::Row` with `RowRefusal::Image`): the row that states the
+    edge on its two walls is not the edge on them. The two lofts of
+    `sweep`'s `lofts_sharing_a_wall_unite_subtract_and_do_not_overlap` met
+    it, without 1. No cut loft has met it. The join copies each side edge of
+    the wall, the second copy run back, and kept the row on the parameter
+    the edge had.
 
 2 and 3 are answered, and 6, 7 and 9: `sectors::one_run`,
 `join::ends_facing`, and `spline_region::none_within`, by which a spline
@@ -127,12 +147,27 @@ and no union of a cut loft's halves has reached them outside the prototype.
 1 and 8 rest on one reading of two spline faces as one surface, by the
 distance between their nets (`crates/topo/README.md`;
 `work/sectarms/two-faces-on-one-spline-surface-are-not-read-as-one.md`). PR
-10428 makes that reading and answers 8 by it. The crossing stage's use of
+10428 makes that reading and answers 8 by it at the glue; at the merge the
+cut edge is read by the certificate that names the kept record
+(`one_record::spline_cells_hold`). The crossing stage's use of
 it, 1, comes after PR 10440. 10 looks answerable by showing that the merge
 dissolves the edge. 12 is answered by reading the wall's period off its
-net's two sides (`topo::merge_faces`, `simply_connected`), and has not been
-met on a cut loft outside the prototype. 13 is answered by PR 10458. 14 has
-no answer yet. All of 4 and on are met only once 1 is answered.
+net's two sides (`topo::merge_faces`, `simply_connected`), and had not been
+met on a cut loft outside the prototype before the measurement below, which
+has it in. 13 is answered by PR 10458. 16 is answered by `geom_brep::Pcurve::run_back`,
+which restates the row with the edge (`chord_join::run_back`). 14 and 15
+have no answer yet. The
+answers to 6, 7, 9 and 12 are on main. All of 4 and on are met only once 1 is
+answered.
+
+Measured 2026-12-24 on PRs 10392, 10706, 10489, 10732, 10458 and 10531
+together with the reading of 8 at the merge, no stop stepped past: three
+lofts of three stations (half widths 1, 1.2, 1, square and with bulged
+sides, and a square turned 0.2 rad a station), each cut in z, in y and by a
+notch, both operand orders. At 1e-6 all 18 unite, at 1e-9 16 and at 1.37e-12
+14, each to the loft's volume, 6 faces, 12 edges and 8 vertices, with a
+closed mesh. The others are the twist's notch at both, and the round
+barrel's at 1.37e-12, at 14.
 
 ## Done when
 

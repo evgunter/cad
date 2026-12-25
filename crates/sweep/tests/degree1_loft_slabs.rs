@@ -140,7 +140,14 @@ fn heights(n: usize, spacing: &str) -> Vec<f64> {
 /// scale `scale(i)`.
 fn loft(shape: Shape, zs: &[f64], scale: impl Fn(usize) -> f64) -> Lofted<f64> {
     let sections: Vec<Section> = (0..zs.len()).map(|i| shape.section(scale(i))).collect();
-    loft_body::<f64>(&sections, &stacked_at(zs), 1, tol()).unwrap_or_else(|e| {
+    loft_body::<f64>(
+        &sections,
+        &stacked_at(zs),
+        &sweep::LoftMatch::InOrder,
+        1,
+        tol(),
+    )
+    .unwrap_or_else(|e| {
         panic!(
             "{shape:?} at {zs:?}: the degree-1 loft builds: {e_at}",
             e_at = e.render(geom_brep::recourse::Reading::Build)
@@ -287,7 +294,14 @@ fn a_degree_one_loft_that_changes_scale_is_its_frusta() {
     let hs = [1.0, 0.7, 1.2];
     let zs = [0.0, 0.8, 2.0];
     let sections: Vec<Section> = hs.iter().map(|&s| holed(s)).collect();
-    let lofted = loft_body::<f64>(&sections, &stacked_at(&zs), 1, tol()).unwrap_or_else(|e| {
+    let lofted = loft_body::<f64>(
+        &sections,
+        &stacked_at(&zs),
+        &sweep::LoftMatch::InOrder,
+        1,
+        tol(),
+    )
+    .unwrap_or_else(|e| {
         panic!(
             "the holed square lofts: {e_at}",
             e_at = e.render(geom_brep::recourse::Reading::Build)
@@ -369,7 +383,7 @@ fn the_walls_struts_and_rings_are_one_per_slab() {
         for (j, struts) in lofted.seam_edges[0].iter().chain(joints).enumerate() {
             assert_eq!(struts.len(), slabs, "{what}: vertex {j}'s struts");
             for &e in struts {
-                let e = e.unwrap();
+                let e = e.own().unwrap();
                 let c = body.stored_curve(e).unwrap();
                 let Curve3::Nurbs(net) = c.carrier() else {
                     panic!("{what}: strut {e:?} is a wall's boundary column")
@@ -490,7 +504,14 @@ fn a_higher_degree_loft_keeps_one_wall_per_segment() {
     let zs = heights(4, "uniform");
     let sections: Vec<Section> = (0..4).map(|_| Shape::Square.section(1.0)).collect();
     for degree in [2, 3] {
-        let lofted = loft_body::<f64>(&sections, &stacked_at(&zs), degree, tol()).unwrap();
+        let lofted = loft_body::<f64>(
+            &sections,
+            &stacked_at(&zs),
+            &sweep::LoftMatch::InOrder,
+            degree,
+            tol(),
+        )
+        .unwrap();
         for walls in lofted.side_faces[0].iter().flatten() {
             assert_eq!(walls.len(), 1, "degree {degree}: one wall per segment");
         }
@@ -667,7 +688,14 @@ fn an_interior_arc_refined_by_its_neighbours_lofts() {
         let sections: Vec<Section> = bulges.iter().map(|&b| section(b)).collect();
         #[allow(clippy::cast_precision_loss)]
         let zs: Vec<f64> = (0..bulges.len()).map(|i| i as f64).collect();
-        let lofted = loft_body::<f64>(&sections, &stacked_at(&zs), 1, tol()).unwrap_or_else(|e| {
+        let lofted = loft_body::<f64>(
+            &sections,
+            &stacked_at(&zs),
+            &sweep::LoftMatch::InOrder,
+            1,
+            tol(),
+        )
+        .unwrap_or_else(|e| {
             panic!(
                 "{what}: degree 1 lofts the refined arc rim: {e_at}",
                 e_at = e.render(geom_brep::recourse::Reading::Build)
@@ -721,6 +749,7 @@ fn an_arc_refined_at_non_uniform_breaks_lofts_at_degree_two_with_mixed_seams() {
     let built = sweep::test_support::loft_body_construction::<f64>(
         &sections,
         &stacked_at(&[0.0, 1.0, 2.0]),
+        &sweep::LoftMatch::InOrder,
         2,
         tol(),
     )
@@ -730,7 +759,13 @@ fn an_arc_refined_at_non_uniform_breaks_lofts_at_degree_two_with_mixed_seams() {
         4,
         "the arc wall is cut at ⅓, ½ and ⅔"
     );
-    let refused = loft_body::<f64>(&sections, &stacked_at(&[0.0, 1.0, 2.0]), 2, tol());
+    let refused = loft_body::<f64>(
+        &sections,
+        &stacked_at(&[0.0, 1.0, 2.0]),
+        &sweep::LoftMatch::InOrder,
+        2,
+        tol(),
+    );
     assert!(
         matches!(&refused, Err(sweep::LoftError::NotFinished { findings })
         if findings.as_slice().iter().all(|f| {
@@ -782,4 +817,54 @@ fn an_interior_line_rim_is_one_row_of_both_slab_walls() {
         }
     }
     assert_eq!(rims, 8, "two interior rings of four rims");
+}
+
+/// **An arc rim between two slabs reads one class with its stored images
+/// and without them**: a disc lofted straight up through three sections and
+/// one lofted out and in again, its interior section's arcs a smooth join
+/// and a crease. With every image taken away an edge's is derived, and its
+/// derivation certifies an arc's. Red (undecided) where that certificate is
+/// dropped before the contact reader, which alone reads a smooth join.
+#[test]
+fn an_arc_rim_between_slabs_reads_alike_without_its_stored_images() {
+    use topo::construction::Construct as _;
+    let band = geom_core::Band::linear(tol()).unwrap();
+    for (shape, middle, smooth) in [
+        (Shape::Circle, 1.0, true),
+        (Shape::Circle, 1.4, false),
+        (Shape::FullTurn, 1.0, true),
+        (Shape::FullTurn, 1.4, false),
+    ] {
+        let lofted = loft(
+            shape,
+            &[0.0, 1.0, 2.0],
+            |i| if i == 1 { middle } else { 1.0 },
+        );
+        let stored = lofted.body.into_body();
+        let mut bare = stored.clone();
+        let rows: Vec<_> = bare.pcurves().map(|(he, _)| he).collect();
+        for he in rows {
+            bare.detach_pcurve(he);
+        }
+        let rims: Vec<_> = stored
+            .edges()
+            .filter(|&(e, _)| {
+                let curve = stored.edge(e).unwrap().certified().unwrap();
+                matches!(curve.carrier(), Curve3::Circle(..)) && curve.carrier().eval(0.0).z == 1.0
+            })
+            .map(|(e, _)| e)
+            .collect();
+        assert!(!rims.is_empty(), "the middle section's arcs");
+        for e in rims {
+            for (what, body) in [("stored", &stored), ("derived", &bare)] {
+                let got = topo::edge_wedge(body, e, band).expect("a certified edge");
+                let reads = match got {
+                    geom_brep::WedgeVerdict::Seam { .. } => smooth,
+                    geom_brep::WedgeVerdict::Crease { .. } => !smooth,
+                    _ => false,
+                };
+                assert!(reads, "{shape:?} {what}, middle {middle}: {got:?}");
+            }
+        }
+    }
 }

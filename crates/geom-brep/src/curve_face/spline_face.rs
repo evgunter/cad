@@ -89,11 +89,14 @@ use core::num::NonZeroUsize;
 
 use geom::curves::boxes::ArcWindow;
 use geom::{Conic, ConicPoly, Curve3, NurbsSurface};
-use geom_core::bisect::{Budget, PIECE_BUDGET, Step, bisect_within};
+use geom_core::bisect::{Budget, Step, bisect_within};
 use geom_core::interval::{certified_hi, certified_lo, dot, max_bound};
 use geom_core::k_stats::{Wanting, one_sided};
-use geom_core::solved::{Admitted, Checked, Reach, Unadmitted, decide_admit, decide_reaching};
+use geom_core::solved::{
+    Admitted, CandidateBound, Checked, Reach, Unadmitted, decide_admit, decide_reaching,
+};
 use geom_core::spline::Knots;
+use geom_core::work::{Allowed, Cap, Counted};
 use geom_core::{
     Band, Bounds, CertifiedBounds, Decide, Ends, Indeterminate, Interval, Margin, Point3, Real,
     Sign, Vec3,
@@ -104,6 +107,13 @@ use crate::krawczyk::{
 };
 use crate::roots::{Unsettled, unadmitted};
 use crate::ssi::enclose::{NurbsBoxes, UvWindow};
+
+/// What the walk of a span and a chart counts: [`Budget::past`] those it
+/// starts from is its cap.
+const SPAN_CHART_BOXES: Counted = Counted {
+    name: "span_chart_boxes",
+    unit: "boxes of a span and a chart",
+};
 
 geom_core::decisions! {
     /// What an edge's crossings of a spline face read, box by box.
@@ -142,7 +152,7 @@ pub enum SplineFaceRefusal {
     /// [`Unsettled::Tangency`] (two meetings decided at one point),
     /// [`Unsettled::Meter`] (a meeting does not resolve onto the chart to
     /// the band), [`Unsettled::Reach`] (the span's speed bounds no reach
-    /// for it) or [`Unsettled::Exhausted`].
+    /// for it) or [`Unsettled::Spent`].
     Unsettled(Unsettled),
     /// The arm could not read the pair: the carrier is a spiric, or a
     /// scalar, a knot or a speed of the carrier or the chart did not
@@ -169,7 +179,7 @@ pub struct ChartMeeting<T: Real> {
     /// What that check bounded: along, the span's length over the box
     /// the walk proved the meeting the one solution of, which every
     /// parameter the meeting could be stored at lies in.
-    pub reach: Reach,
+    pub bound: CandidateBound,
     /// The chart point, `(u, v)`: the place the meeting was read at, an
     /// `f64` beside the stored `t` (`geom-core` README, DL5.2: a place
     /// is never a `T`).
@@ -209,8 +219,8 @@ const GROWTH: [f64; 5] = [4096.0, 512.0, 64.0, 8.0, 1.0];
 /// `f64` resolution from any box; a narrowing that stops sooner leaves a
 /// wider box holding the same one solution.
 ///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
-/// the crossing's stored parameter is read off the box it reached.
+/// The crossing's stored parameter is read off the box it reached.
+// work-bound: construction — the crossing's stored parameter is read off the box reached
 const NARROWINGS: u32 = 64;
 
 /// How far a box at the floor is grown, in its own sides, for the test
@@ -1091,7 +1101,11 @@ pub fn isolate<T: CertifiedBounds>(
     // Every block is a root read once, so the budget walls the
     // refinement past them: the span's knot spans times the chart's
     // cells, thousands on a carrier fitted at a fine band.
-    let mut budget = Budget::new(PIECE_BUDGET.saturating_add(blocks.len()));
+    let cap = Allowed::fixed(Cap::new(
+        &SPAN_CHART_BOXES,
+        Budget::past(blocks.len()).left(),
+    ));
+    let mut budget = Budget::new(cap.limit());
     let walked = bisect_within(pieces, &mut budget, |(x, block): (Cell, Cell)| {
         if held(&found, &ends, x) {
             return Step::Settled;
@@ -1217,7 +1231,9 @@ pub fn isolate<T: CertifiedBounds>(
     });
     match walked {
         // The walk left what it cut for want of as it ran out.
-        Err(geom_core::bisect::Exhausted) => return Err(Unsettled::Exhausted.into()),
+        Err(geom_core::bisect::Exhausted) => {
+            return Err(Unsettled::Spent(cap.ran_out(cap.limit())).into());
+        }
         Ok(Some(refusal)) => return Err(refusal),
         Ok(None) => {}
     }
@@ -1335,8 +1351,10 @@ impl geom_core::solved::Encloses for MeetingBox {
 
     /// The span's length over the box: its speed times its width, rounded
     /// outward.
-    fn length(&self) -> f64 {
-        certified_hi(exact(self.speed) * (exact(self.within.1) - exact(self.within.0)))
+    fn length(&self) -> Option<f64> {
+        Some(certified_hi(
+            exact(self.speed) * (exact(self.within.1) - exact(self.within.0)),
+        ))
     }
 }
 
@@ -1396,7 +1414,7 @@ pub fn settle<T: geom_core::Certifies>(
     band: Band,
 ) -> Result<Vec<ChartMeeting<T>>, SplineFaceRefusal> {
     let (a, b) = isolated.span;
-    let gap_as = |row, p: Point3<T>, q: Point3<T>, reach: f64| {
+    let gap_as = |row, p: Point3<T>, q: Point3<T>, reach: Option<Reach>| {
         decide_reaching(row, Margin::of((p - q).norm()), reach, band)
             .map_err(SplineFaceRefusal::Escalated)
     };
@@ -1417,8 +1435,8 @@ pub fn settle<T: geom_core::Certifies>(
                     SplineFaceRefusal::Fault(BOX_MISSES_ITS_MIDDLE)
                 })
             })?;
-        let (t, reach) = t.into_parts();
-        let along = reach.along();
+        let (t, bound) = t.into_parts();
+        let along = bound.along();
         let mut at_end = false;
         for end in ends {
             at_end |= gap_as(SplineFaceRead::RootAtEnd, point, end, along)? == Sign::Zero;
@@ -1431,14 +1449,14 @@ pub fn settle<T: geom_core::Certifies>(
                 SplineFaceRead::RootsApart,
                 point,
                 before.point,
-                along + before.reach.along(),
+                Reach::both(along, before.bound.along()),
             )? == Sign::Zero
         {
             return Err(Unsettled::Tangency.into());
         }
         out.push(ChartMeeting {
             t,
-            reach,
+            bound,
             uv: (um, vm),
             point,
         });

@@ -29,7 +29,7 @@ use pncad::profile::{
 };
 use viewer::props::Notation;
 use viewer::session::{DocSession, SessionOp};
-use viewer::sketch::{self, LoopEnd, PreviewError, admits_at, preview};
+use viewer::sketch::{self, LoopEnd, PreviewError, ReadAs, admits_at, preview};
 
 /// The flattening tolerance the rows read at — a tenth of a
 /// millimetre, fine enough that a circle's points land on it to well
@@ -195,6 +195,7 @@ fn an_illegal_walk_refuses_at_the_preview_and_when_evaluated() {
                 state: TipState::PlainPoint,
                 verb: Some(Verb::Tangent),
                 after: Some(Verb::At),
+                read: ReadAs::Loops,
             }
         ),
         "{refusal}",
@@ -213,6 +214,65 @@ fn an_illegal_walk_refuses_at_the_preview_and_when_evaluated() {
 
     let (loop_, error, unfinished) = held(&template, tol);
     assert_eq!((loop_, error.raised_at(), unfinished), (0, 1, false));
+}
+
+/// **An arc that takes a direction, written where none is bound, is
+/// told what gives it one**, by the preview and by the evaluation of the
+/// document alike, and each step that they name lets the chain through.
+#[test]
+fn an_arc_by_its_end_off_a_leg_is_told_to_continue_smoothly() {
+    let tol = Tol::witness();
+    let chain = |before: Option<Step<f64>>| {
+        let mut steps = vec![
+            Step::At(Point2::new(0.0, 0.0)),
+            Step::LineTo(Target::Point(Point2::new(0.02, 0.0))),
+        ];
+        steps.extend(before);
+        steps.extend([
+            Step::ArcTo(ArcData::End {
+                target: Target::Point(Point2::new(0.02, 0.02)),
+            }),
+            Step::LineTo(Target::Start),
+        ]);
+        steps
+    };
+    let shown = |steps: &[Step<f64>]| preview(SketchPlane::xy(), &[steps.to_vec()], tol, CHORD);
+    let evaluated = |steps: &[Step<f64>]| {
+        let mut session = session(tol);
+        let out = session.perform(SessionOp::AddProfile {
+            loops: vec![shape(steps)],
+        });
+        let profile = out.made.expect("the op makes the profile");
+        session.pump();
+        let (_, ev) = session.landed_pair().expect("landed");
+        ev.node_error(profile).map(|e| e.kind.to_string())
+    };
+    let ended = |steps: &[Step<f64>]| shown(steps).expect("the leg draws").loops[0].end.clone();
+    let LoopEnd::Refused(cut) = ended(&chain(None)) else {
+        panic!("no direction is bound")
+    };
+    for said in [
+        cut.refusal.to_string(),
+        evaluated(&chain(None)).expect("evaluation refuses it too"),
+    ] {
+        assert!(
+            said.contains(
+                "Recourse: for an arc by \"sweep\", \"arc length\" or \"end\", first continue \
+                 smoothly (`tangent`) or give a direction (`angle`, `toward` or `turn`)"
+            ),
+            "{said}"
+        );
+    }
+    for before in [
+        Step::Tangent,
+        Step::Angle(0.3),
+        Step::Toward { dx: 1.0, dy: 0.2 },
+        Step::Turn(0.3),
+    ] {
+        let steps = chain(Some(before));
+        assert!(ended(&steps).closes(), "{before:?}");
+        assert_eq!(evaluated(&steps), None, "{before:?}");
+    }
 }
 
 /// **A chain that has not closed yet draws, and the document holds
@@ -314,6 +374,7 @@ fn an_unclosable_chain_reports_the_refusal_for_the_program_that_was_written() {
                 state: TipState::DirectedPlain,
                 verb: None,
                 after: Some(Verb::Angle),
+                read: ReadAs::Loops,
             }
         ),
         "{refusal}",
@@ -497,12 +558,12 @@ fn every_verbs_starting_step_names_that_verb() {
 /// it held a copy of the kernel's step rather than the step itself.
 ///
 /// A square whose left side is cut at its midpoint and continued with
-/// `continue_to`, and whose entry sits mid-way along the bottom side,
+/// `.tangent().line_to`, and whose entry sits mid-way along the bottom side,
 /// so the closing leg arrives continuing the side the entry leaves
 /// along: a TANGENT seam, which is refused unless the target declares
 /// it.
 #[test]
-fn continue_to_and_the_declared_arrival_author_through_the_door() {
+fn a_declared_continuation_and_the_declared_arrival_author_through_the_door() {
     let tol = Tol::witness();
     let steps = vec![
         Step::At(Point2::new(0.005, 0.0)),
@@ -510,7 +571,8 @@ fn continue_to_and_the_declared_arrival_author_through_the_door() {
         Step::LineTo(Target::Point(Point2::new(0.01, 0.01))),
         Step::LineTo(Target::Point(Point2::new(0.0, 0.01))),
         Step::LineTo(Target::Point(Point2::new(0.0, 0.005))),
-        Step::ContinueTo(Target::Point(Point2::new(0.0, 0.0))),
+        Step::Tangent,
+        Step::LineTo(Target::Point(Point2::new(0.0, 0.0))),
         Step::LineTo(Target::StartArriving),
     ];
     let drawn = preview(SketchPlane::xy(), std::slice::from_ref(&steps), tol, CHORD)
@@ -523,7 +585,7 @@ fn continue_to_and_the_declared_arrival_author_through_the_door() {
     // carried by the loop it cut short, which draws every step before
     // the refused close.
     let mut undeclared = steps.clone();
-    undeclared[6] = Step::LineTo(Target::Start);
+    undeclared[7] = Step::LineTo(Target::Start);
     let cut = preview(SketchPlane::xy(), &[undeclared], tol, CHORD)
         .expect("the steps before an undeclared seam still draw");
     let refusal = cut.loops[0]
@@ -533,7 +595,7 @@ fn continue_to_and_the_declared_arrival_author_through_the_door() {
     assert!(
         matches!(
             refusal,
-            PreviewError::Geometry { step: 6, rendered, .. } if rendered.to_string().contains("arrives_tangent")
+            PreviewError::Geometry { step: 7, rendered, .. } if rendered.to_string().contains("arrives_tangent")
         ),
         "{refusal}",
     );
@@ -542,7 +604,7 @@ fn continue_to_and_the_declared_arrival_author_through_the_door() {
         .iter()
         .map(|&at| cut.loops[0].points[at])
         .collect();
-    // Through the `continue_to`: the drawn tip is where the refused
+    // Through the continuation: the drawn tip is where the refused
     // close leaves from.
     assert_eq!(
         before,
@@ -594,7 +656,7 @@ fn a_fillet_refused_at_the_close_names_its_own_step_at_the_preview_and_the_door(
     assert!(
         matches!(
             &refusal,
-            PreviewError::Geometry { loop_: 0, step: 2, kind: PathErrorKind::FilletArcFlattenedInStorage, rendered }
+            PreviewError::Geometry { loop_: 0, step: 2, kind: PathErrorKind::FilletArcFlattenedInStorage, read: ReadAs::Loops, rendered }
                 if rendered.to_string().starts_with(
                     "step 2's fillet, not stored at the close: "
                 )
@@ -655,8 +717,8 @@ fn a_complete_loop_verb_is_admitted_only_at_the_entry() {
 /// **An arc-spec verb is offered wherever its row is, and lands in a
 /// form its row takes.** The combo used to judge `arc_to` by one fixed
 /// starting spec — `Radius`, which no `arc_to` row admits — so it was
-/// greyed at every tip. At a leg end (a `tangent_arc_to`'s end, the
-/// middle of a `B`) it is offered and starts endpoint-full; over a
+/// greyed at every tip. At a leg end (an `arc_to(End)`'s end, the
+/// middle of a `B`) it is offered and starts self-aiming; over a
 /// bound direction it starts endpoint-free; and either way the chain
 /// it lands in replays without a lattice refusal at that step.
 #[test]
@@ -665,22 +727,26 @@ fn an_arc_spec_verb_starts_in_a_form_its_row_takes() {
     let leg_end = vec![
         Step::At(Point2::new(0.0, 0.0)),
         Step::Angle(0.0),
-        Step::TangentArcTo(Target::Point(Point2::new(0.0, 0.01))),
+        Step::ArcTo(ArcData::End {
+            target: Target::Point(Point2::new(0.0, 0.01)),
+        }),
     ];
     let directed = vec![Step::At(Point2::new(0.0, 0.0)), Step::Angle(0.0)];
-    for (prefix, want) in [
-        (&leg_end, TipState::DirectedPoint),
-        (&directed, TipState::DirectedPlain),
+    let at_a_leg_end = [Verb::ArcTo, Verb::ArcFillet, Verb::ArcFilletArc];
+    let along_a_direction = [
+        Verb::ArcTo,
+        Verb::FilletArc,
+        Verb::ArcFillet,
+        Verb::ArcFilletArc,
+    ];
+    for (prefix, want, verbs) in [
+        (&leg_end, TipState::DirectedPoint, &at_a_leg_end[..]),
+        (&directed, TipState::DirectedPlain, &along_a_direction[..]),
     ] {
         let at = prefix.len();
         let state = sketch::tip_state_at(prefix, at, tol);
         assert_eq!(state, Some(want));
-        for verb in [
-            Verb::ArcTo,
-            Verb::FilletArc,
-            Verb::ArcFillet,
-            Verb::ArcFilletArc,
-        ] {
+        for &verb in verbs {
             assert!(admits_at(state, verb).is_ok(), "{verb} at {want:?}");
             let mut chain = prefix.clone();
             chain.push(sketch::fresh_step_at(verb, state));
@@ -760,7 +826,8 @@ fn an_arc_whose_radius_is_not_a_number_refuses_at_the_preview() {
             refusal,
             PreviewError::Unflattenable {
                 loop_: 0,
-                vertex: 0
+                vertex: 0,
+                ..
             }
         ),
         "{refusal}",
@@ -858,6 +925,7 @@ fn an_undrawable_arcs_refusal_says_which_vertex_and_why() {
     let refusal = PreviewError::Unflattenable {
         loop_: 2,
         vertex: 7,
+        read: sketch::ReadAs::Loops,
     };
     let sentence = refusal.to_string();
     assert!(sentence.contains("loop 2"), "{sentence}");
@@ -901,7 +969,8 @@ fn a_vertex_past_the_exponent_range_refuses_at_the_preview() {
             refusal,
             PreviewError::Unflattenable {
                 loop_: 0,
-                vertex: 1
+                vertex: 1,
+                ..
             }
         ),
         "{refusal}",
@@ -1042,7 +1111,8 @@ fn a_vertexs_second_coordinate_is_asked_the_question_too() {
             refusal,
             PreviewError::Unflattenable {
                 loop_: 0,
-                vertex: 1
+                vertex: 1,
+                ..
             }
         ),
         "{refusal}",

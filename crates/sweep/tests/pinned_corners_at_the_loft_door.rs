@@ -103,7 +103,7 @@ fn a_full_turns_pinned_vertex_builds() {
         turn([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], 0.5),
     ];
     let ps = places(&ms, tol);
-    let lofted = loft_body::<f64>(&vec![circle(); 2], &ps, 1, tol)
+    let lofted = loft_body::<f64>(&vec![circle(); 2], &ps, &sweep::LoftMatch::InOrder, 1, tol)
         .unwrap_or_else(|e| panic!("the full turn with a pinned vertex lofts: {e:?}"));
     assert!(
         lofted.side_faces[0][0]
@@ -115,7 +115,7 @@ fn a_full_turns_pinned_vertex_builds() {
     assert_eq!(lofted.side_faces[0][0].len(), 4, "four quarter walls");
     assert_eq!(
         lofted.seam_edges[0][0],
-        [None],
+        [sweep::Seam::Pinned],
         "no strut at the pinned vertex"
     );
     assert_eq!(topo::validate_closed(&lofted.body), Ok(()), "tier 2");
@@ -166,7 +166,7 @@ fn a_corner_pinned_in_one_slab_only_refuses_naming_it() {
         ],
         tol,
     );
-    match loft_body::<f64>(&vec![square(); 3], &ps, 2, tol) {
+    match loft_body::<f64>(&vec![square(); 3], &ps, &sweep::LoftMatch::InOrder, 2, tol) {
         Err(LoftError::PinnedCorner {
             loop_index: 0,
             at: PinnedSite::Corner(0),
@@ -201,7 +201,7 @@ fn a_joint_pinned_in_one_slab_only_refuses_at_degree_two_and_builds_at_one() {
         ],
         tol,
     );
-    match loft_body::<f64>(&vec![dee(); 3], &ps, 2, tol) {
+    match loft_body::<f64>(&vec![dee(); 3], &ps, &sweep::LoftMatch::InOrder, 2, tol) {
         Err(LoftError::PinnedCorner {
             loop_index: 0,
             at:
@@ -214,15 +214,15 @@ fn a_joint_pinned_in_one_slab_only_refuses_at_degree_two_and_builds_at_one() {
         }) => {}
         other => panic!("expected PinnedCorner naming the semicircle's joint, got {other:?}"),
     }
-    let lofted = loft_body::<f64>(&vec![dee(); 3], &ps, 1, tol)
+    let lofted = loft_body::<f64>(&vec![dee(); 3], &ps, &sweep::LoftMatch::InOrder, 1, tol)
         .unwrap_or_else(|e| panic!("at v-degree 1 each slab is its own wall: {e:?}"));
     assert_eq!(
         lofted.joint_edges[0][1][0],
-        [None, lofted.joint_edges[0][1][0][1]],
+        [sweep::Seam::Pinned, lofted.joint_edges[0][1][0][1]],
         "no strut at the joint in the pinning slab"
     );
     assert!(
-        lofted.joint_edges[0][1][0][1].is_some(),
+        lofted.joint_edges[0][1][0][1].own().is_some(),
         "and a strut in the moving one"
     );
     assert_eq!(topo::validate_closed(&lofted.body), Ok(()), "tier 2");
@@ -249,7 +249,7 @@ fn a_corner_in_band_escalates_naming_it() {
         ],
         tol,
     );
-    match loft_body::<f64>(&vec![square(); 3], &ps, 2, tol) {
+    match loft_body::<f64>(&vec![square(); 3], &ps, &sweep::LoftMatch::InOrder, 2, tol) {
         Err(
             e @ LoftError::CornerEscalated {
                 loop_index: 0,
@@ -264,7 +264,7 @@ fn a_corner_in_band_escalates_naming_it() {
             );
             let msg = e.render(geom_brep::recourse::Reading::Build);
             assert!(
-                msg.contains("whether loft sections 1 and 2 hold corner 0 of loop 0 at one point"),
+                msg.contains("whether loft sections 1 and 2 hold the strut that starts wall 0 of loop 0 at one point"),
                 "{msg}"
             );
         }
@@ -303,7 +303,7 @@ fn sections_that_meet_beyond_their_pinned_corners_refuse_naming_the_segments() {
         ("slid hinge", 3, &slid, 2, [seg(0), seg(0)]),
         ("crossing sections", 2, &crossing, 1, [seg(1), seg(1)]),
     ] {
-        match loft_body::<f64>(&vec![square(); n], ps, v, tol) {
+        match loft_body::<f64>(&vec![square(); n], ps, &sweep::LoftMatch::InOrder, v, tol) {
             Err(
                 e @ LoftError::SectionsTouch {
                     slab: 0,
@@ -340,7 +340,13 @@ fn a_lens_turned_about_its_chord_stacks_against_itself() {
         let two = places(&[Affine3::identity(), about(0.8)], tol);
         for (what, ps, v) in [("three sections", &three, 2), ("a wedge", &two, 1)] {
             for (ridge, keel) in [(0.8, 0.3), (0.5, 0.5)] {
-                match loft_body::<f64>(&vec![lens(ridge, keel); ps.len()], ps, v, tol) {
+                match loft_body::<f64>(
+                    &vec![lens(ridge, keel); ps.len()],
+                    ps,
+                    &sweep::LoftMatch::InOrder,
+                    v,
+                    tol,
+                ) {
                     Err(LoftError::ReversedStacking { slab: 0 }) => {}
                     other => panic!(
                         "lens ({ridge}, {keel}) turned {sense}, {what}: expected \
@@ -382,6 +388,7 @@ fn an_elbow_whose_planes_meet_outside_the_circle_builds_from_any_start() {
             let out = loft_body::<f64>(
                 &vec![circle(1.0, start.to_radians()); n],
                 &places(&ms, tol),
+                &sweep::LoftMatch::InOrder,
                 v,
                 tol,
             );
@@ -429,7 +436,8 @@ fn a_tilted_d_whose_arc_rows_step_back_builds_unless_its_wall_turns_through_its_
                     ],
                     tol,
                 );
-                let out = loft_body::<f64>(&vec![d.clone(); 2], &ps, 1, tol);
+                let out =
+                    loft_body::<f64>(&vec![d.clone(); 2], &ps, &sweep::LoftMatch::InOrder, 1, tol);
                 builds_unless_mixed(
                     &out,
                     bulge > 0.0 && mixed.contains(&(th, h)),
@@ -465,7 +473,7 @@ fn a_tilted_d_with_a_crease_hidden_between_stations_refuses_that_edge_mixed() {
         ],
         tol,
     );
-    let out = loft_body::<f64>(&vec![d; 2], &ps, 1, tol);
+    let out = loft_body::<f64>(&vec![d; 2], &ps, &sweep::LoftMatch::InOrder, 1, tol);
     let Err(LoftError::NotFinished { findings }) = &out else {
         panic!("the tilted D refuses its mixed quarters: {:?}", out.err());
     };
@@ -514,7 +522,8 @@ fn a_fillet_of_a_spline_beside_crease_reads_its_class() {
         ],
         tol,
     );
-    let built = loft_body::<f64>(&vec![d; 2], &ps, 1, tol).expect("the tilted D builds");
+    let built = loft_body::<f64>(&vec![d; 2], &ps, &sweep::LoftMatch::InOrder, 1, tol)
+        .expect("the tilted D builds");
     let base: Vec<_> = built
         .body
         .edges()
@@ -621,7 +630,7 @@ fn a_step_in_band_escalates_on_the_base_normal() {
         ],
         tol,
     );
-    match loft_body::<f64>(&vec![square(); 2], &ps, 1, tol) {
+    match loft_body::<f64>(&vec![square(); 2], &ps, &sweep::LoftMatch::InOrder, 1, tol) {
         Err(LoftError::StackingEscalated { slab: 0, source }) => {
             assert_eq!(source.predicate, Some(sweep::LoftRead::Stacking.erased()));
         }
@@ -651,7 +660,13 @@ fn an_outer_loop_held_with_a_hole_moving_in_its_plane_has_no_step() {
         ]
     };
     let ps = places(&[Affine3::identity(), Affine3::identity()], tol);
-    match loft_body::<f64>(&[ring(-2.0), ring(2.0)], &ps, 1, tol) {
+    match loft_body::<f64>(
+        &[ring(-2.0), ring(2.0)],
+        &ps,
+        &sweep::LoftMatch::InOrder,
+        1,
+        tol,
+    ) {
         Err(LoftError::DegenerateStacking { slab: 0 }) => {}
         other => panic!("expected DegenerateStacking, got {other:?}"),
     }
@@ -739,7 +754,8 @@ fn a_d_turned_about_its_carriers_tangent_off_the_arc_builds() {
                     ],
                     tol,
                 );
-                let out = loft_body::<f64>(&vec![d_east(); 2], &ps, 1, tol);
+                let out =
+                    loft_body::<f64>(&vec![d_east(); 2], &ps, &sweep::LoftMatch::InOrder, 1, tol);
                 assert!(
                     out.is_ok(),
                     "tilt {tilt}, turn {angle}, d {d}: {:?}",
@@ -774,7 +790,13 @@ fn a_tilted_circle_elbow_just_clear_of_its_tangent_builds_unless_its_wall_turns(
                     &[Affine3::identity(), turn([1.0 + d, 0.0, 0.0], axis, angle)],
                     tol,
                 );
-                let out = loft_body::<f64>(&vec![circle(1.0, 45f64.to_radians()); 2], &ps, 1, tol);
+                let out = loft_body::<f64>(
+                    &vec![circle(1.0, 45f64.to_radians()); 2],
+                    &ps,
+                    &sweep::LoftMatch::InOrder,
+                    1,
+                    tol,
+                );
                 builds_unless_mixed(
                     &out,
                     mixed.contains(&(tilt, angle)),
@@ -831,9 +853,13 @@ fn a_circle_elbows_pinched_wall_is_embedded() {
                     &[Affine3::identity(), turn([1.0 + d, 0.0, 0.0], axis, angle)],
                     tol,
                 );
-                let Ok(out) =
-                    loft_body::<f64>(&vec![circle(1.0, 45f64.to_radians()); 2], &ps, 1, tol)
-                else {
+                let Ok(out) = loft_body::<f64>(
+                    &vec![circle(1.0, 45f64.to_radians()); 2],
+                    &ps,
+                    &sweep::LoftMatch::InOrder,
+                    1,
+                    tol,
+                ) else {
                     continue;
                 };
                 asked += 1;
@@ -861,6 +887,7 @@ fn a_circle_elbows_pinched_wall_is_embedded() {
                             b,
                             shared: SharedCell::Edge(ref e),
                             arm: CertificateArm::Departure,
+                            ..
                         }) if is(a, "1v1") && is(b, "6v1") && is(e, "12v1")
                     );
                 if !(matches!(report.verdict, Embedding::Embedded) || cap_against_wall) {
@@ -887,13 +914,13 @@ fn a_circle_elbows_pinched_wall_is_embedded() {
 /// a cap along its rim (probed at 1.001: `(n_cap × n_wall)·τ̂` from +0.41
 /// through −0.26), and every spelling refuses it `MixedDihedral`. Turned
 /// 0.4 about the axis at 1.001 the crease turns too, to −0.048 between
-/// 0.02 and 0.1 rad from the point nearest the axis: the least band
-/// decides that turn and every spelling refuses, and at a wider band it
-/// stays undecided and every spelling builds, its edge unmarked.
+/// 0.02 and 0.1 rad from the point nearest the axis: at ε = 1e-9 and
+/// under it that turn is decided and every spelling refuses, and at a wider
+/// band it stays undecided and every spelling builds, its edge unmarked.
 #[test]
 fn an_elbow_reads_alike_from_every_spelling() {
     let tol = Tol::witness();
-    let fine = tol.eps() <= test_utils::least_eps();
+    let fine = tol.eps() <= 1e-9;
     for tilt in [0.0f64, 0.3] {
         for off in [1.001, 1.02, 1.05, 1.2] {
             for angle in [0.1, 0.4, 1.2] {
@@ -910,7 +937,8 @@ fn an_elbow_reads_alike_from_every_spelling() {
                             (p(a), bulge),
                             (p(a + core::f64::consts::PI), bulge),
                         ])];
-                        let out = loft_body::<f64>(&vec![c; 2], &ps, 1, tol);
+                        let out =
+                            loft_body::<f64>(&vec![c; 2], &ps, &sweep::LoftMatch::InOrder, 1, tol);
                         builds_unless_mixed(
                             &out,
                             tilt > 0.0
@@ -947,7 +975,13 @@ fn two_lines_leaving_a_shared_corner_along_one_ray_touch() {
         &[Affine3::identity(), turn([0.0; 3], [1.0, 0.0, 0.0], 0.5)],
         tol,
     );
-    match loft_body::<f64>(&[tri(2.0, 1.0), tri(1.0, 1.0)], &ps, 1, tol) {
+    match loft_body::<f64>(
+        &[tri(2.0, 1.0), tri(1.0, 1.0)],
+        &ps,
+        &sweep::LoftMatch::InOrder,
+        1,
+        tol,
+    ) {
         Err(
             e @ LoftError::SectionsTouch {
                 slab: 0,
@@ -988,7 +1022,7 @@ fn the_earliest_slab_names_the_refusal() {
         tol,
     );
     for v in [1, 2] {
-        match loft_body::<f64>(&vec![square(); 3], &ps, v, tol) {
+        match loft_body::<f64>(&vec![square(); 3], &ps, &sweep::LoftMatch::InOrder, v, tol) {
             Err(LoftError::ReversedStacking { slab: 0 }) => {}
             other => panic!("v {v}: expected ReversedStacking at slab 0, got {other:?}"),
         }

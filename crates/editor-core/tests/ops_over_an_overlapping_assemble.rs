@@ -351,6 +351,100 @@ fn crossed_bars_assembled_keep_both_bars_with_one_finding() {
     assert_eq!(interference(&doc, asm, 0), 1, "the overlap, once");
 }
 
+/// The records of `id`'s body as a reader takes it, finished: at Interval a
+/// `⊔`'s census runs there and not at the `⊔`.
+fn records_taken<T: geom_core::Decide + topo::AtRestPolicy>(
+    ev: &Evaluation<T>,
+    id: RecipeNodeId,
+) -> usize {
+    let taken = framed(ev, id, 0)
+        .holding()
+        .finished(Tol::witness())
+        .unwrap_or_else(|e| panic!("{id:?}'s body finishes: {e:?}"));
+    topo::FinishedBody::records(&*taken).rows().len()
+}
+
+/// The at-rest rows the checks report of the product `id`, and its records
+/// at f64 and at Interval.
+fn touches(doc: &ProfileDoc, id: RecipeNodeId) -> (Vec<topo::Relation>, usize, usize) {
+    let doc = doc
+        .apply(
+            &editor_core::DocEdit::SetProduct {
+                product: Some(id.into()),
+            },
+            Tol::witness(),
+        )
+        .expect("the product is set")
+        .doc;
+    let ev = crate::blocks::run(&doc);
+    let report = editor_core::run_checks(
+        &doc,
+        &ev,
+        &editor_core::ChecksConfig::default(),
+        &editor_core::Stop::default(),
+        Tol::witness(),
+    )
+    .unwrap_or_else(|e| panic!("the checks run: {e}"));
+    let rows = fixture::rests_said(&report)
+        .into_iter()
+        .map(|(_, row)| row.relation)
+        .collect();
+    let interval = crate::corpus::eval::<Interval>(&doc);
+    (rows, records_taken(&ev, id), records_taken(&interval, id))
+}
+
+/// **A touch beside an overlap is said, and so is the overlap**
+/// (`[assertions]`: no outcome of the census is silence). A bridge over a
+/// slab, one foot sunk into it and the other resting on it: one
+/// interference finding, and one contact with its record, at f64 and at
+/// Interval. The crossed bars overlap and touch nowhere, so they report no
+/// contact and hold no record. Red if the overlap silences the rest. A
+/// touch that is the overlap's own shadow is
+/// `census_records_what_it_decides::a_corner_line_inside_an_overlap_is_not_recorded`'s.
+#[test]
+fn a_foot_at_rest_beside_a_foot_that_sank_is_one_contact_and_one_interference() {
+    let doc = ProfileDoc::empty_derived("a-foot-beside-an-overlap", Tol::witness());
+    let (doc, slab) = block(doc, (0.0, 3.0), (0.0, 1.0), 1.0);
+    let (doc, slab) = stand(doc, slab);
+    // The bridge stands across y, between z 0.25 and 0.75: its feet reach
+    // down to the slab's wall at y = 1, one 0.2 past it.
+    let outline = vec![
+        (0.25, 0.8),
+        (0.75, 0.8),
+        (0.75, 1.5),
+        (2.25, 1.5),
+        (2.25, 1.0),
+        (2.75, 1.0),
+        (2.75, 2.0),
+        (0.25, 2.0),
+    ];
+    let (doc, outline) = insert(doc, Node::Profile(fixture::desc(vec![outline])));
+    let (doc, bridge) = insert(
+        doc,
+        Node::Extrude {
+            profile: outline.into(),
+            distance: len(0.5),
+            slide: editor_core::straight(),
+        },
+    );
+    let (doc, bridge) = fixture::slid(doc, slab, bridge, [0.0, 0.0, 0.25]);
+    let (doc, asm) = insert(
+        doc,
+        Node::Assemble {
+            members: Bodies::spelled(vec![slab.into(), bridge.into()]),
+        },
+    );
+    assert_eq!(interference(&doc, asm, 0), 1);
+    assert_eq!(
+        touches(&doc, asm),
+        (vec![topo::Relation::SameOpposite], 1, 1)
+    );
+
+    let (doc, _, _, crossed) = crossed("crossed-bars-touch-nowhere");
+    assert_eq!(interference(&doc, crossed, 0), 1);
+    assert_eq!(touches(&doc, crossed), (vec![], 0, 0));
+}
+
 /// **A split of the crossed bars keeps each bar's pieces apart, and
 /// the `⊔`'s one finding** (the rule's point 1): split across x at 0.25
 /// and across z at 0.5, each side holds one piece of each bar at their
@@ -600,6 +694,7 @@ fn ell(doc: ProfileDoc) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     stand(doc, l)
@@ -612,7 +707,7 @@ fn ell(doc: ProfileDoc) -> (ProfileDoc, RecipeNodeId) {
 /// 7068); today the blend's clearance gate reads the block's wall
 /// against the fillet and refuses, at f64 and at Interval. The L
 /// filleted alone builds. Moves under
-/// `work/band/a-fillet-reaching-a-neighbouring-piece-refuses-its-face-clearance.md`.
+/// `work/bypiece/a-fillet-reaching-a-neighbouring-piece-refuses-its-face-clearance.md`.
 #[test]
 fn a_fillet_reaching_the_neighbouring_piece_refuses_today() {
     let doc = ProfileDoc::empty_derived("fillet-reaches", Tol::witness());
@@ -750,11 +845,9 @@ fn a_split_of_a_rod_filling_a_tubes_bore_keeps_each_section_its_own() {
 /// one solid of one shell. The same split with the rod clear of the
 /// floor edge builds the same way.
 ///
-/// At Interval the split refuses in its join (`OrderEscalated`), with or
-/// without the rod through the floor edge, and with a rod apart from the
-/// block too, while the holed block alone builds there: the join's
-/// reading of a two-solid operand under this plane, before any nesting
-/// (`work/bypiece/a-split-of-two-solids-by-a-turned-plane-refuses-its-join-order-at-interval.md`).
+/// At Interval each side holds its two solids too. Red there if the join
+/// orders crossings of different faces: two of them, on the two solids,
+/// share a coordinate of the plane, computed apart.
 #[test]
 fn a_split_through_a_pockets_floor_edge_inside_a_rod_keeps_the_slit_its_own() {
     // The block above x + z = 3.5 is 39.5 less the pocket's 2, below
@@ -796,10 +889,12 @@ fn a_split_through_a_pockets_floor_edge_inside_a_rod_keeps_the_slit_its_own() {
                 "{what}: the ⊔'s one finding"
             );
         }
-        let why = at_interval(&doc, cut, 0).expect_err("refused at Interval");
-        assert!(
-            why.contains("Split(Join(OrderEscalated"),
-            "{what}: at Interval the refusal is the join's: {why}"
-        );
+        for port in [0, 1] {
+            assert_eq!(
+                at_interval(&doc, cut, port),
+                Ok(2),
+                "{what}, side {port}: the solids at Interval"
+            );
+        }
     }
 }

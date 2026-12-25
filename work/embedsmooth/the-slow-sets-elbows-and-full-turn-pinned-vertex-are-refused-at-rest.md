@@ -34,8 +34,9 @@ through three sections at v-degree 2, the apex of
 
 **Why, so far** (prints of each undecided edge's arm, local, at the
 default ε). The full turn's pinned vertex reads no crossing arm on any of
-its four arc rims, as `a-ruled-walls-collapsed-corner-reads-no-crossing-arm`
-says of a collapsed arc wall. The elbow rows are not that: all but a few
+its four arc rims. Two of them read one since a vanishing ruling's factor
+is divided out; the other two are
+`a-pinned-arcs-control-points-part-by-an-ulp-beside-its-corner`. The elbow rows are not that: all but a few
 of their undecided arc rims read an arm, so there it is the sine that is
 undecided. An elbow just clear of its tangent has rims whose reading is
 in band or unsettled near the touch, as the rows' own doc says, which
@@ -46,3 +47,18 @@ elbow is was not established.
 expected outcome is restated with the reason (an in-band crossing
 refuses).
 
+## 2026-12-25: one elbow is decided now, and its row still expects a build
+
+Found by LOFTMATCH (PR 10577). On plain main at `ec1128c116`, default eps
+(run 51712085198), `an_elbow_reads_alike_from_every_spelling` fails at tilt
+0.3, axis at 1.001, turn 0.4, start 0, bulge 1: the loft refuses
+`MixedDihedral` on both rims. The row expects that refusal at the least eps
+alone, and at the default eps a crease that stays undecided and builds. So
+the contact reader now decides at the default eps the turn that the row's
+own doc measured, to -0.048 near the axis. The other spellings after the
+first were not run. It passed on PR 10577's branch over main at
+`0dacb05a92`, so what moved it is between the two.
+
+Every spelling refuses alike at 1e-9 and at the least eps. At 1e-6 the turn
+is still undecided and every spelling builds, so the row's `fine` condition
+stays, and now reads eps ≤ 1e-9.

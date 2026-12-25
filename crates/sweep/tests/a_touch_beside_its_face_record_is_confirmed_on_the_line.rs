@@ -288,6 +288,7 @@ fn a_meeting_the_faces_trim_leaves_out_is_not_a_touch() {
         let pair = (edge_mid(&p.body, at), p.wall);
         let faces = [(p.wall, p.cap)];
         topo::test_support::edge_face_record_confirms(&p.body, pair, &faces, tol())
+            .map_err(Box::new)
     };
     let gap = 3.0 * Band::linear(tol()).unwrap().zero();
     let p = pose(&disc(0.7), &boss(vec![rim(0.0)], 1.0), 1.0);
@@ -298,7 +299,10 @@ fn a_meeting_the_faces_trim_leaves_out_is_not_a_touch() {
     let p = pose(&disc(0.8 + gap), &boss(vec![rim(0.0)], 1.0), 1.0);
     let up = alone(&p, UP);
     assert!(
-        matches!(up, Err(ValidationError::CensusEscalated { .. })),
+        matches!(
+            up.as_ref().map_err(|e| &**e),
+            Err(ValidationError::CensusEscalated { .. })
+        ),
         "the upper arc, in band of the wall's end: {up:?}"
     );
     let turn = geom_core::Arc2 {
@@ -440,7 +444,8 @@ fn a_touch_divided_by_an_operation_keeps_its_records() {
 }
 
 /// Where the edge or vertex `cell` passes `(1, 0, z)`, each `z` once: an
-/// edge where `y` changes sign along it, or is zero at an end.
+/// edge where `y` changes sign along it, or is zero at an end. Of an edge
+/// along the ruling, its two ends.
 fn passes_the_ruling_at(body: &Body<f64>, cell: Cell) -> Vec<f64> {
     let on = |p: Point3<f64>| (p.x - 1.0).hypot(p.y) < 1e-9;
     let mut at: Vec<f64> = Vec::new();
@@ -463,7 +468,11 @@ fn passes_the_ruling_at(body: &Body<f64>, cell: Cell) -> Vec<f64> {
                     .filter(|&p| on(p))
                     .map(|p| p.z),
             );
-            // A crossing right on a sample; an edge along the ruling has none.
+            if runs_along_the_ruling(body, e) {
+                at.sort_by(f64::total_cmp);
+                return at;
+            }
+            // A crossing right on a sample.
             for w in samples.windows(3) {
                 if w[0].y * w[2].y < 0.0 && on(w[1]) {
                     at.push(w[1].z);
@@ -491,12 +500,24 @@ fn passes_the_ruling_at(body: &Body<f64>, cell: Cell) -> Vec<f64> {
     at
 }
 
+/// Whether `edge` lies along the ruling: its ends and its middle are on it.
+fn runs_along_the_ruling(body: &Body<f64>, edge: EdgeKey) -> bool {
+    let curve = body.get_edge(edge).unwrap().curve;
+    let curve = body.get_curve_geom(curve).unwrap().certified().unwrap();
+    let (t0, t1) = curve.params();
+    [t0, 0.5 * (t0 + t1), t1].into_iter().all(|t| {
+        let p = curve.carrier().eval(t);
+        (p.x - 1.0).hypot(p.y) < 1e-9
+    })
+}
+
 /// **`body` records a touch at each of `ends` on the ruling `x = 1`,
 /// `y = 0`, and at no other point of it**. A record is placed by the
-/// vertex it holds, else by what its two edges both pass, else by where
-/// the inside of its edge passes the ruling. The face of a record is not
-/// read, nor the edge beside a vertex, and a face–face record places
-/// nothing: whether a record's two cells meet is the gate's reading.
+/// vertex it holds, else by what its two edges both pass, an edge along the
+/// ruling passing all of it between its ends, else by where the inside of
+/// its edge passes the ruling. The face of a record is not read, nor the
+/// edge beside a vertex, and a face–face record places nothing: whether a
+/// record's two cells meet is the gate's reading.
 fn bounded_at(what: &str, body: &AtRestBody<f64>, ends: &[f64]) {
     let near = |a: f64, b: f64| (a - b).abs() < 1e-9;
     let mut found: Vec<f64> = Vec::new();
@@ -505,10 +526,17 @@ fn bounded_at(what: &str, body: &AtRestBody<f64>, ends: &[f64]) {
         let point = [a, b].into_iter().find(|c| matches!(c, Cell::Vertex(_)));
         found.extend(match (point, a, b) {
             (Some(v), ..) => at(v),
-            (None, Cell::Edge(_), Cell::Edge(_)) => {
-                let other = at(b);
-                let both = |z: &f64| other.iter().any(|&w| near(*z, w));
-                at(a).into_iter().filter(both).collect()
+            (None, Cell::Edge(x), Cell::Edge(y)) => {
+                // Whether edge `e`, which passes the ruling at `ends`,
+                // passes it at `z`.
+                let passes = |e, ends: &[f64], z: f64| match (runs_along_the_ruling(body, e), ends)
+                {
+                    (true, &[lo, hi]) => (lo - 1e-9..=hi + 1e-9).contains(&z),
+                    _ => ends.iter().any(|&w| near(z, w)),
+                };
+                let (p, q) = (at(a), at(b));
+                let both = |&z: &f64| passes(x, &p, z) && passes(y, &q, z);
+                p.iter().chain(&q).copied().filter(both).collect()
             }
             // Of an edge and a face, the meetings inside the edge.
             (None, Cell::Edge(e), Cell::Face(_)) | (None, Cell::Face(_), Cell::Edge(e)) => {
@@ -681,21 +709,19 @@ fn a_cut_through_a_touchs_end_keeps_it_or_refuses() {
 
 /// **A split across a line touch that lies along a seam records its new
 /// end on each side** (C3). A slanted plane leaves walls whose halves the
-/// split merges, so the seam that the touch was recorded on goes, and the
-/// cut's vertex with it into the section's edge. Two discs with the seam
-/// on the ruling in one wall and in both, the boss beside a disc, and the
-/// rod beside a disc with the seam in neither wall and in each, in each
-/// order of the union: each side holds its old end and the new one. A cap that touches a disc along the disc's own seam does not
-/// read once the seam is gone, and refuses.
+/// split merges, so the seam goes, and the cut's vertex with it into the
+/// section's edge. Each body holds its old end and the new one on each
+/// side, whichever of the two has a seam on the ruling.
 ///
-/// Mutant: an edge's minted vertices read off its pieces' ends on each
-/// side, red: neither side of the discs records the cut. The merge has
-/// taken the seam's two pieces, so there is no end left to read.
+/// Mutants: an edge's minted vertices read off its pieces' ends on each
+/// side, red at the two discs, since the merge has taken the seam's pieces.
+/// The seam's record in the cap left out of the face pairs that the rim is
+/// read beside, red at the boss on the disc's seam, which refuses `Unread`.
 #[test]
 fn a_split_across_a_seams_touch_records_the_new_end_on_each_side() {
     let (on, off, all) = (0.0, PI / 2.0, (0.0, 1.0));
     let part = (0.2, 0.6);
-    let boss = done(boss(vec![rim(0.0)], 1.0));
+    let [boss, turned] = [0.0, PI / 2.0].map(|at| done(boss(vec![rim(at)], 1.0)));
     let c = core::f64::consts::FRAC_1_SQRT_2;
     let normal = UnitVec3::squared(Vec3::new(0.0, c, c));
     let union = |a, b| match topo::union(a, b, tol()) {
@@ -722,6 +748,20 @@ fn a_split_across_a_seams_touch_records_the_new_end_on_each_side() {
         ("one seam", &seamed, &beside[0], [0.0, 1.0], &[0.5, 0.8][..]),
         ("both seams", &seamed, &beside[1], [0.0, 1.0], &[0.5, 0.8]),
         ("the boss", &plain, &boss, [0.2, 0.8], &[0.5]),
+        (
+            "the boss, the disc's seam",
+            &seamed,
+            &boss,
+            [0.2, 0.8],
+            &[0.5],
+        ),
+        (
+            "the boss turned, the disc's seam",
+            &seamed,
+            &turned,
+            [0.2, 0.8],
+            &[0.5],
+        ),
         ("the rod", &plain, &beside[2], [0.2, 0.8], &[0.5]),
         ("the rod's seam", &plain, &beside[3], [0.2, 0.8], &[0.5]),
         (
@@ -744,14 +784,69 @@ fn a_split_across_a_seams_touch_records_the_new_end_on_each_side() {
             }
         }
     }
-    let got = split(&union(&seamed, &boss), 0.5);
-    assert!(
-        matches!(
-            &got,
-            Err(topo::SplitError::Finish(topo::SplitFinishError::Carry {
-                refusal: topo::CarryRefusal::Unread { .. }
-            }))
-        ),
-        "the boss on the disc's seam: {got:?}"
-    );
+}
+
+/// **A cut through a touch's end records the end on a side that keeps
+/// nothing else of the touch** (C3), where the touch lay along the disc's
+/// seam. The boss on the disc's seam, in each order of the union, cut
+/// through each end by a plane tilted 45° along `y` and by one less steep,
+/// which merges the seam only on the side that keeps the end alone. A split
+/// records the whole touch on its other side. A block takes one side away,
+/// by a subtract or an intersection.
+///
+/// Mutant: the seam's record in the cap naming the wall and the cap only
+/// where the two confirm as a face–face record, red: at the less steep tilt
+/// and at each block, no side holds a stretch of the line and the merged
+/// seam, and the rim refuses `Unread`.
+#[test]
+fn a_side_left_only_the_end_of_a_seams_touch_records_it() {
+    let [lo, hi] = [0.2, 0.8];
+    let seamed = round(0.0, 1.0, 0.0, (0.0, 1.0));
+    let boss = done(boss(vec![rim(0.0)], 1.0));
+    let made = |what: &str, got| match got {
+        Ok(BooleanResult::Body(b)) => b.body,
+        other => panic!("{what}: {other:?}"),
+    };
+    // The block on the side of the plane through `at` that `n` points to.
+    let block = |at: Point3<f64>, n: Vec3<f64>| {
+        let n = n.normalize();
+        let u = Vec3::unit_x().cross(n);
+        let plane = sketch_from_axes(at, u, n.cross(u), tol());
+        let rect = crate::line_contact_support::rect(-5.0, -5.0, 5.0, 5.0);
+        done(extruded(plane, vec![rect], 5.0, tol()))
+    };
+    for (order, a, b) in [
+        ("disc first", &seamed, &boss),
+        ("disc second", &boss, &seamed),
+    ] {
+        let touching = made(order, topo::union(a, b, tol()));
+        for tilt in [1.0, 0.3] {
+            for (z, past) in [(hi, 1.0), (lo, -1.0)] {
+                let what = format!("{order}, tilt {tilt}, through {z}");
+                let origin = Point3::new(1.0, 0.0, z);
+                // Out of the touch, past its end.
+                let out = Vec3::new(0.0, tilt, 1.0) * past;
+                let normal = UnitVec3::squared(out);
+                let plane = topo::splitting::SplitPlane { origin, normal };
+                let sides = topo::split(&touching, &plane, tol())
+                    .unwrap_or_else(|e| panic!("{what}: {e:?}"));
+                let [end, rest] = [&sides.above, &sides.below].map(|s| s.body().unwrap());
+                bounded_at(&format!("{what}, the end's side"), end, &[z]);
+                bounded_at(&format!("{what}, the other side"), rest, &[lo, hi]);
+                for (op, got) in [
+                    (
+                        "less",
+                        topo::subtract(&touching, &block(origin, -out), tol()),
+                    ),
+                    (
+                        "meet",
+                        topo::intersect(&touching, &block(origin, out), tol()),
+                    ),
+                ] {
+                    let what = format!("{what}, {op}");
+                    bounded_at(&what, &made(&what, got), &[z]);
+                }
+            }
+        }
+    }
 }

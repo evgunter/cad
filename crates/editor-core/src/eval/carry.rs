@@ -33,7 +33,7 @@ use crate::coincide::CitedInput;
 /// **A body value's at-rest result**, as its copies carry it.
 ///
 /// A family's (the bodies its read gathers) is its members' together: their
-/// findings, each once; their parts, summed; and each member's own
+/// findings, each once per part row; their parts, summed; and each member's own
 /// carry ([`Self::members`]), whose records are keyed in that member's
 /// arena. It holds no records, pieces or census of its own.
 #[derive(Debug, Clone)]
@@ -116,21 +116,6 @@ impl<T: topo::AtRestPolicy + Decide> Default for Carry<T> {
 }
 
 impl<T: topo::AtRestPolicy + Decide> Carry<T> {
-    /// **Whether a reader of this carry can run a door's census**
-    /// ([`crate::product::Census`]): it carries one, or pieces a census
-    /// reads, itself or on a member. A census runs where a reader first
-    /// asks for it, and its symbolic record is counted there alone, so
-    /// which reader counts it is a fact about the run, not about any one
-    /// node's inputs.
-    pub(crate) fn touches_census(&self) -> bool {
-        self.census.is_some()
-            || self.pieces.is_some()
-            || self
-                .members
-                .as_ref()
-                .is_some_and(|members| members.iter().any(Self::touches_census))
-    }
-
     /// **What a value that carries its source's carries** (D10
     /// `[placement.placement]`), the one door every copy's carry goes
     /// through, and a mirror's image's: this carry's records, each
@@ -285,30 +270,16 @@ impl<T: topo::AtRestPolicy + Decide> Carry<T> {
     }
 
     /// **What a family whose members carry `members` carries**: their
-    /// findings, each once (the members of a family of copies carry
-    /// their source's, which it reports once, as the source's); their
+    /// findings, each once per part row
+    /// ([`crate::checks::at_rest::CarriedFindings::take_in`]: the members
+    /// of a family of copies carry their source's); their
     /// parts, summed; each member's carry as its own; and no records,
     /// pieces or census of its own. Its body is a door's census only
     /// where every member's is.
     pub(crate) fn of_family(members: Vec<Self>) -> Self {
         let mut findings = crate::checks::at_rest::CarriedFindings::default();
         for member in &members {
-            let of = member.findings.as_ref();
-            for row in &of.interference {
-                if !findings.interference.contains(row) {
-                    findings.interference.push(row.clone());
-                }
-            }
-            for row in &of.at_rest {
-                if !findings.at_rest.contains(row) {
-                    findings.at_rest.push(row.clone());
-                }
-            }
-            for row in &of.coincidences {
-                if !findings.coincidences.contains(row) {
-                    findings.coincidences.push(row.clone());
-                }
-            }
+            findings.take_in(&member.findings);
         }
         Self {
             citing: Citing::Own,
@@ -435,4 +406,63 @@ fn moved_pieces<T: topo::AtRestPolicy + Decide>(
         by: pieces.by,
         pieces: moved,
     })))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Carry;
+    use crate::checks::at_rest as a;
+    use std::sync::Arc;
+
+    /// **A family's members' findings are put together by the rule a
+    /// report reads them by**: a part whose list holds two equal rows has
+    /// two in a family of its copies, and the members after the first add
+    /// none.
+    ///
+    /// Two equal rows are two findings of one census that name no entity,
+    /// or door rows; a document that yields them is not at hand, so the
+    /// rows are written here.
+    ///
+    /// *Breaks if* `of_family` drops a row for equalling one of its own
+    /// list.
+    #[test]
+    fn a_family_keeps_two_equal_findings_of_one_part() {
+        let doc = Arc::new(crate::ProfileDoc::empty_derived(
+            "two-equal-findings",
+            geom_core::Tol::witness(),
+        ));
+        let route = a::Route {
+            through: crate::RecipeNodeId::new(0, 1),
+            of: doc.id(),
+            via: Vec::new(),
+        };
+        let pin = crate::ContentPin([7; 32]);
+        let unread = a::CarriedAtRestFinding {
+            route: route.clone(),
+            pin,
+            read: crate::VarId::WORLD,
+            finding: a::AtRestEvidence::NoLane(topo::ValidationError::NegativeVolume {
+                solid: topo::SolidKey::default(),
+            }),
+            held: Arc::default(),
+        };
+        let rows = a::CarriedCoincidenceRows {
+            route,
+            pin,
+            rows: a::DocRows {
+                doc: a::PinnedDoc::forged(doc),
+                sets: Arc::from([]),
+            },
+        };
+        let member = Carry::<f64> {
+            findings: Arc::new(a::CarriedFindings {
+                interference: Vec::new(),
+                at_rest: vec![unread.clone(), unread],
+                coincidences: vec![rows.clone(), rows],
+            }),
+            ..Carry::default()
+        };
+        let family = Carry::of_family(vec![member.clone(), member.clone(), member.clone()]);
+        assert_eq!(family.findings, member.findings);
+    }
 }

@@ -21,7 +21,7 @@ use super::{
     Uncovered, Unknown,
 };
 use crate::curves::NurbsCurve3;
-use crate::{Conic, Curve3, Frame, Line, Surface, SurfaceKind};
+use crate::{ConeSlope, Conic, Curve3, Frame, Line, Surface, SurfaceKind};
 
 test_utils::gated_to![
     "crates/geom/src/curves/boxes.rs",
@@ -766,8 +766,15 @@ fn trim_rows(part: Trim, label: &str) {
             let tan = rng.range(0.05, 3.0);
             check(&Case {
                 name: format!("frustum #{case}"),
-                at_f64: Cover::frustum(center, unit_at(axis), tan, window).unwrap(),
-                at_iv: Cover::frustum(ipt(center), unit_at(ivec(axis)), iv(tan), iwin).unwrap(),
+                at_f64: Cover::frustum(center, unit_at(axis), ConeSlope::fixture(tan), window)
+                    .unwrap(),
+                at_iv: Cover::frustum(
+                    ipt(center),
+                    unit_at(ivec(axis)),
+                    ConeSlope::fixture(iv(tan)),
+                    iwin,
+                )
+                .unwrap(),
                 samples: solid(&|t: f64| t.abs() * tan, center),
                 dirs: dirs.clone(),
                 sites: sites.clone(),
@@ -1050,7 +1057,7 @@ fn the_lattice_keeps_what_was_proved_and_what_was_not_known() {
         (
             Surface::Cone {
                 frame: crate::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                half_angle: crate::HalfAngle::fixture(0.3),
+                slope: crate::ConeSlope::fixture_half_angle(0.3),
             },
             SurfaceKind::Cone,
         ),
@@ -1227,7 +1234,7 @@ fn a_negative_radius_occupies_what_its_magnitude_or_its_locus_names() {
         "a slab across its axis",
     );
     near(
-        Cover::frustum(o, unit_at(z), -0.5, window)
+        Cover::frustum(o, unit_at(z), ConeSlope::fixture(0.5), window)
             .unwrap()
             .support(x),
         1.0,
@@ -1297,8 +1304,14 @@ fn a_non_finite_datum_builds_no_cover() {
         "an infinite slab radius"
     );
     assert!(
-        Cover::frustum(o, unit_at(z), nan, window).is_none(),
-        "a NaN cone half-angle"
+        Cover::frustum(
+            Point3::new(nan, 0.0, 0.0),
+            unit_at(z),
+            ConeSlope::fixture(0.5),
+            window
+        )
+        .is_none(),
+        "a cone's NaN apex"
     );
     for (curve, kind) in [
         (
@@ -1958,7 +1971,7 @@ fn a_cover_proposes_the_sites_it_is_measured_about() {
         _ => None,
     };
     let wall = Cover::wall(&frame, 0.8, &within).unwrap();
-    let cone = Cover::cone(&frame, 0.3, &within).unwrap();
+    let cone = Cover::cone(&frame, crate::ConeSlope::fixture_half_angle(0.3), &within).unwrap();
     for (name, cover) in [("wall", &wall), ("cone", &cone)] {
         let sites = cover.about();
         assert_eq!(sites.len(), 1, "the {name} proposes one site");
@@ -2025,7 +2038,13 @@ fn diagonal_cone() -> (Cover<f64>, Vec3<f64>, Vec3<f64>) {
     let axis = Vec3::new(1.0, 1.0, 0.0).normalize();
     let across = Vec3::new(1.0, -1.0, 0.0).normalize();
     let window = ParamWindow::new(0.0, 1.0);
-    let cone = Cover::frustum(Point3::origin(), unit_at(axis), 1.0, window).unwrap();
+    let cone = Cover::frustum(
+        Point3::origin(),
+        unit_at(axis),
+        ConeSlope::fixture(1.0),
+        window,
+    )
+    .unwrap();
     (cone, axis, across)
 }
 
@@ -2139,18 +2158,18 @@ fn a_cones_frustum_holds_its_surface_on_any_frame() {
     let apex = Point3::new(0.5, -1.0, 2.0);
     let unit = Frame::new(apex, Vec3::unit_z(), Vec3::unit_x());
     let within = Cover::segment(apex + Vec3::unit_z(), apex + Vec3::unit_z() * 2.0).unwrap();
-    let cone = Cover::cone(&unit, 0.3, &within).unwrap();
+    let cone = Cover::cone(&unit, crate::ConeSlope::fixture_half_angle(0.3), &within).unwrap();
     let reach = cone.support(Vec3::unit_x()) - apex.x;
     assert!(
         (reach - 2.0 * 0.3f64.tan()).abs() < 1e-14,
         "the frustum reaches 2·tan α: {reach}"
     );
     let skew = Frame::new(apex, Vec3::new(0.2, 0.1, 1.28), Vec3::new(1.1, 0.3, 0.25));
-    let alpha = -0.4f64;
+    let slope = crate::ConeSlope::fixture_half_angle(0.4);
     let axis = skew.axis().normalize();
     let height = |p: Point3<f64>| (p - apex).dot(axis);
     let within = Cover::segment(apex + axis * 0.5, apex + axis * 1.5).unwrap();
-    let cone = Cover::cone(&skew, alpha, &within).unwrap();
+    let cone = Cover::cone(&skew, slope, &within).unwrap();
     let steps = [-1.0, 0.0, 1.0];
     let dirs: Vec<Vec3<f64>> = steps
         .iter()
@@ -2161,7 +2180,7 @@ fn a_cones_frustum_holds_its_surface_on_any_frame() {
         })
         .filter(|e| e.norm_squared() > 0.0)
         .collect();
-    let (s_a, c_a) = alpha.sin_cos();
+    let (s_a, c_a) = slope.sin_cos();
     let mut held = 0;
     for i in 0..400 {
         let u = TAU * f64::from(i) / 400.0;
@@ -3001,4 +3020,54 @@ fn a_region_widened_by_a_length_moves_every_bound_out_by_it() {
 
 fn far_point() -> Point3<f64> {
     Point3::new(3.0, -1.0, 0.5)
+}
+
+/// **A loop's cover over a window ends where the window does, motion and
+/// all**: at a dual the first piece's net starts at the loop's point at the
+/// window's start and the last ends at its end's, each with the tangent the
+/// loop reads there, over a window inside the two turns, one whole turns
+/// off, one that starts at a knot and one over the base turn. Red where the
+/// view's end is a number: the piece then ends still.
+#[test]
+fn a_loops_cover_ends_with_its_windows_motion() {
+    use crate::cover::{Node, Piece, SPLINE_PIECES};
+    let points: Vec<Point3<f64>> = (0..11)
+        .map(|i| {
+            let a = core::f64::consts::TAU * f64::from(i) / 11.0;
+            Point3::new(2.0 * a.cos(), a.sin(), 0.3 * (2.0 * a).cos())
+        })
+        .collect();
+    let plain = crate::PeriodicNurbs3::interpolate(&points).unwrap();
+    let knot = plain.turn_breaks()[4];
+    let of = plain.fixture_at(Dual::constant);
+    let carrier = Curve3::Periodic(std::sync::Arc::new(of.clone()));
+    // The pieces are the last thing the cover is met with, hulled in order.
+    fn pieces(node: &Node<Dual<f64>>) -> Vec<&[Point3<Dual<f64>>]> {
+        match node {
+            Node::Meet(chain) => pieces(chain.rest.last().unwrap()),
+            Node::Hull(chain) => core::iter::once(&*chain.first)
+                .chain(&chain.rest)
+                .flat_map(pieces)
+                .collect(),
+            Node::Piece(Piece::Net(net)) => vec![net],
+            other => panic!("a loop's cover is made of nets: {other:?}"),
+        }
+    }
+    for (a, b) in [(0.13, 0.71), (6.2, 6.9), (knot, knot + 0.3), (0.0, 1.0)] {
+        let (lo, hi) = (Dual::new(a, 1.0), Dual::new(b, -0.5));
+        let cover = carrier.cover_over(ParamWindow::new(lo, hi)).unwrap();
+        let nets = pieces(&cover.0);
+        assert!(nets.len() >= SPLINE_PIECES as usize, "{}", nets.len());
+        let (first, last) = (nets[0], nets[nets.len() - 1]);
+        for (p, t) in [(first[0], lo), (last[last.len() - 1], hi)] {
+            let q = of.eval(t);
+            for (p, q) in [(p.x, q.x), (p.y, q.y), (p.z, q.z)] {
+                assert!(
+                    (p.value - q.value).abs() < 1e-12 && (p.deriv - q.deriv).abs() < 1e-9,
+                    "[{a}, {b}] at {t:?}: {p:?}, the loop's {q:?}"
+                );
+            }
+            assert!(q.y.deriv.abs() + q.x.deriv.abs() > 0.1, "the end moves");
+        }
+    }
 }

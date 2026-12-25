@@ -35,6 +35,7 @@ fn read(steps: &[Step<f64>]) -> (usize, Option<[f64; 2]>, String) {
             let legs = lp.vertices.len() - usize::from(!lp.end.closes());
             let kind = match &lp.end {
                 LoopEnd::Closed => "closed",
+                LoopEnd::Open => "open",
                 LoopEnd::Unfinished(_) => "unfinished",
                 LoopEnd::Refused(_) => "refused",
             };
@@ -233,6 +234,7 @@ fn review_time_a_long_path() {
     let mut late = round.clone();
     late[196] = Step::Angle(0.0);
     let mut fused = sharp.clone();
+    fused.push(Step::Tangent);
     fused.push(Step::ArcFillet {
         spec: ArcData::Radius {
             r: 0.1,

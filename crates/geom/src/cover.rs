@@ -45,7 +45,7 @@ use bvh::Aabb;
 use geom_core::{Bounds, Ends, Point3, Real, RigidMotion, UnitVec3, Vec3};
 
 use crate::curves::boxes::ArcWindow;
-use crate::{Conic, CurveKind, Ellipse, Frame, Line, SurfaceKind};
+use crate::{ConeSlope, Conic, CurveKind, Ellipse, Frame, Line, SurfaceKind};
 
 mod carrier;
 #[cfg(test)]
@@ -964,28 +964,28 @@ impl<T: Real> Cover<T> {
 
     /// **A cone's surface over the heights `within` spans**: the points
     /// `apex + v·(cos α·axis + sin α·ρ(u))` of the cone on `frame`
-    /// (`apex` its origin), for any frame and either sign of `α`, whose
+    /// (`apex` its origin), for any frame, whose
     /// height along the unit axis lies in `within`'s range along it
     /// ([`Cover::range_along`]), as the frustum ([`Cover::frustum`]) it
     /// lies in. A point `v` along a generator stands
     /// `t = v·(cos α·|axis| + sin α·ρ(u)·â)` high and `|v·sin α|·|ρ(u)|`
     /// off the axis at most, so its offset is within `|t|·tan` with
-    /// `tan = |sin α|·ρ_off / (cos α·|axis| − |sin α|·tilt)` (Gram bounds),
-    /// `|tan α|` for a unit orthogonal frame. The frustum is measured
+    /// `tan = k·ρ_off / (|axis| − k·tilt)` (Gram bounds), `k = tan α` the
+    /// slope, which it is for a unit orthogonal frame. The frustum is measured
     /// about the axis ([`Cover::about`]) and lies at no level about it.
     /// `None` for a datum, or a bound of `within`, that is not a finite
     /// number, an axis of zero length among them, or where the
     /// generators are not decided to climb (a denominator not decided
     /// positive).
-    pub fn cone(frame: &Frame<T>, half_angle: T, within: &Self) -> Option<Self> {
+    pub fn cone(frame: &Frame<T>, slope: ConeSlope<T>, within: &Self) -> Option<Self> {
         let unit = UnitVec3::squared(frame.axis());
         let axis = unit.get();
         let (lo, hi) = within.range_along(frame.origin(), axis);
         let window = ParamWindow::new(lo, hi);
         let radial = OffAxis::of(frame, axis);
-        let (sin, cos) = half_angle.sin_cos();
-        let climb = cos * frame.axis().norm() - sin.abs() * radial.tilt;
-        let tan = climb.select_le_zero(geom_core::poison(), sin.abs() * radial.off.1 / climb);
+        let slope = slope.get();
+        let climb = frame.axis().norm() - slope * radial.tilt;
+        let tan = climb.select_le_zero(geom_core::poison(), slope * radial.off.1 / climb);
         (finite_frame(frame) && finite_vec(axis) && finite(&[tan]) && window.finite()).then(|| {
             Self::piece(Piece::Frustum(Frustum {
                 axis: Line {
@@ -999,25 +999,21 @@ impl<T: Real> Cover<T> {
     }
 
     /// The cone frustum: every point `apex + t·axis + w` with `w ⊥ axis`,
-    /// `|w| ≤ |t·tan_half_angle|` and `t` in `window`. `None` for a datum
-    /// that is not a finite number.
+    /// `|w| ≤ |t|·tan α` for the opening `slope`, and `t` in `window`.
+    /// `None` for a datum that is not a finite number.
     pub fn frustum(
         apex: Point3<T>,
         axis: UnitVec3<T>,
-        tan_half_angle: T,
+        slope: ConeSlope<T>,
         window: ParamWindow<T>,
     ) -> Option<Self> {
-        (finite_point(apex)
-            && finite_vec(axis.get())
-            && finite(&[tan_half_angle])
-            && window.finite())
-        .then(|| {
+        (finite_point(apex) && finite_vec(axis.get()) && window.finite()).then(|| {
             Self::piece(Piece::Frustum(Frustum {
                 axis: Line {
                     origin: apex,
                     dir: axis,
                 },
-                tan: tan_half_angle.abs(),
+                tan: slope.get().abs(),
                 window,
             }))
         })
@@ -2471,9 +2467,7 @@ fn points_farthest<T: Real>(points: &[Point3<T>], site: &Site<T>) -> T {
 /// The nearest the pieces of a held arc stand from `site`, each within its
 /// bulge's length of its chord ([`HeldArc::nearest_from`]).
 fn chords_near<T: Real>(chords: &[(Point3<T>, Point3<T>, T); 4], site: &Site<T>) -> T {
-    let near = |(x0, x1, bulge): (Point3<T>, Point3<T>, T)| {
-        (segment_nearest(x0, x1, site) - bulge).max(T::zero())
-    };
+    let near = |(x0, x1, bulge)| tube_nearest((x0, x1), bulge, site);
     chords[1..]
         .iter()
         .fold(near(chords[0]), |least, &chord| least.min(near(chord)))
@@ -2487,6 +2481,60 @@ fn held_arc_nearest<T: Real>(
     q: Point3<T>,
 ) -> T {
     chords_near(chords, &Site::Point(q)).max(gauge.distance_below(q))
+}
+
+/// **The nearest a curve within `bulge` of its chord stands from `site`**:
+/// the chord's nearest less the bulge, never below zero. The one home of the
+/// tube round a chord: a held arc's pieces and a curve's stretches
+/// ([`crate::NearestOn`]) are each held in one.
+pub(crate) fn tube_nearest<T: Real>(
+    (from, to): (Point3<T>, Point3<T>),
+    bulge: T,
+    site: &Site<T>,
+) -> T {
+    (segment_nearest(from, to, site) - bulge).max(T::zero())
+}
+
+/// The points a stretch of a curve is held by, beside its own two ends
+/// ([`stretch_hull`]).
+pub(crate) enum StretchHull<'a, T: Real> {
+    /// The hull of these and the ends holds it.
+    Net(&'a [Point3<T>]),
+    /// A spline's, where no knot span holds the stretch's start.
+    Unread,
+    /// A conic or a spiric turns on no net: its second derivative bounds
+    /// how far it stands off its chord.
+    Turns,
+}
+
+/// **What holds a stretch of `held` that begins at `from` and leaves no knot
+/// span**: a line its two ends alone, and a spline, at positive weights, the
+/// controls of that span. `curve` is `held` at `f64`, whose knots find it.
+pub(crate) fn stretch_hull<'a, T: Real>(
+    curve: &crate::Curve3<f64>,
+    held: &'a crate::Curve3<T>,
+    from: f64,
+) -> StretchHull<'a, T> {
+    use crate::Curve3;
+    match (curve, held) {
+        (Curve3::Line(_), _) => StretchHull::Net(&[]),
+        // The span that starts at the stretch's start, or holds it: a middle
+        // may round up to the next span's start.
+        (Curve3::Nurbs(n), Curve3::Nurbs(held)) => match n.span_at(from) {
+            Some(span) => StretchHull::Net(&held.control()[span.window()]),
+            None => StretchHull::Unread,
+        },
+        _ => StretchHull::Turns,
+    }
+}
+
+/// The distance of `p` from the whole of a line; `None` for any other kind,
+/// which is read in stretches.
+pub(crate) fn whole_line_distance<T: Real>(curve: &crate::Curve3<T>, p: Point3<T>) -> Option<T> {
+    match curve {
+        crate::Curve3::Line(line) => Some(line.distance(p)),
+        _ => None,
+    }
 }
 
 /// The segment's nearest point's distance: the clamped foot of the site on
