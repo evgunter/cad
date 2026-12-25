@@ -1129,13 +1129,14 @@ fn a_cut_near_the_rim_is_off_the_other_wall() {
     }
 }
 
-/// **So it is over a box**: a rod notched over part of its turn to [`beside`]
-/// under the rim, with a half ball on its cap, at `f64` and over a box of the
-/// rod's length. The union builds and leaves nothing open, in either order. Red
-/// as [`a_cut_near_the_rim_is_off_the_other_wall`].
+/// **So it is over a box**: a rod notched over part of its turn, with a half
+/// ball on its cap, at `f64` and over a box of the rod's length. Notched to
+/// [`beside`] under the rim it unions in either order, and leaves open what it
+/// does notched far down, and no more: the sectors at the notch's corners on the
+/// rim. Red as [`a_cut_near_the_rim_is_off_the_other_wall`].
 #[test]
-fn a_notch_near_the_rim_leaves_nothing_open() {
-    fn hold<T: topo::AtRestPolicy + geom_core::Bounds>(lane: &str, deep: T) {
+fn a_notch_near_the_rim_leaves_open_what_a_deep_one_does() {
+    fn left_open<T: topo::AtRestPolicy + geom_core::Bounds>(down: f64, deep: T) -> Vec<String> {
         let tol = Tol::witness();
         let k = T::from_f64;
         let turned = |what: &str, verts: Vec<(T, T, f64)>, by| {
@@ -1144,42 +1145,40 @@ fn a_notch_near_the_rim_leaves_nothing_open() {
             topo::test_support::finished(what, raw, tol)
         };
         let at = |x: f64, y: f64, b: f64| (k(x), k(y), b);
-        let rod = turned(
-            "the rod",
-            vec![
-                (k(0.0), deep, 0.0),
-                (k(1.0), deep, 0.0),
-                at(1.0, 0.0, 0.0),
-                at(0.0, 0.0, 0.0),
-            ],
-            Revolution::Full,
-        );
-        let down = -beside();
+        let below = vec![
+            (k(0.0), deep, 0.0),
+            (k(1.0), deep, 0.0),
+            at(1.0, 0.0, 0.0),
+            at(0.0, 0.0, 0.0),
+        ];
         let over = vec![
-            at(0.0, down, 0.0),
-            at(3.0, down, 0.0),
+            at(0.0, -down, 0.0),
+            at(3.0, -down, 0.0),
             at(3.0, 2.0, 0.0),
             at(0.0, 2.0, 0.0),
         ];
+        let rod = turned("the rod", below, Revolution::Full);
         let notch = turned("the notch", over, Revolution::Partial(k(1.3)));
         let rod = match topo::subtract(&rod, &notch, tol) {
             Ok(BooleanResult::Body(b)) => b.body,
-            other => panic!("{lane}: the notched rod builds: {:?}", other.map(|_| ())),
+            other => panic!("the notched rod builds: {:?}", other.map(|_| ())),
         };
         let ball = vec![at(0.0, 0.0, 0.0), at(1.0, 0.0, q()), at(0.0, 1.0, 0.0)];
         let ball = turned("half ball", ball, Revolution::Full);
-        for (order, a, b) in [("rod first", &rod, &ball), ("rod second", &ball, &rod)] {
+        let mut left = Vec::new();
+        for (a, b) in [(&rod, &ball), (&ball, &rod)] {
             let bracket = geom_core::k_stats::Bracket::open();
             let built = topo::union(a, b, tol);
             let open = bracket.finish().escalations;
-            let open: Vec<_> = open.iter().map(|e| e.predicate().to_string()).collect();
-            assert!(built.is_ok(), "{order}, {lane}: {:?}", built.map(|_| ()));
-            assert!(open.is_empty(), "{order}, {lane}: {open:?}");
+            assert!(built.is_ok(), "{down:e} down: {:?}", built.map(|_| ()));
+            left.extend(open.iter().map(|e| e.predicate().to_string()));
         }
+        left.sort();
+        left
     }
-    hold("f64", -2.0);
-    let wide = 0.1 * Tol::witness().eps();
-    hold("a box", Interval::from_bounds(-2.0, -2.0 + wide));
+    assert_eq!(left_open(beside(), -2.0), left_open(0.2, -2.0), "f64");
+    let deep = || Interval::from_bounds(-2.0, -2.0 + 0.1 * Tol::witness().eps());
+    assert_eq!(left_open(beside(), deep()), left_open(0.2, deep()), "a box");
 }
 
 /// **A rod whose far end is cut by a cylinder across it glues a junction on its

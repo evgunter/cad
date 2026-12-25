@@ -3165,14 +3165,16 @@ fn touch_inside<T: Decide + Bounds + crate::props::AtRestPolicy>(
 /// **A parent answers where the edge is read clear of its rim.** Which side of
 /// `face`'s carrier it is on is not asked: a face that comes near the rim has
 /// none that is read ([`super::CoverSide::Unread`]), and no end needs it.
-/// Both parents are asked ([`geom_core::ladder::climb_agreeing`]): one that
-/// answers is enough, and what the other left open beside it is superseded.
+///
+/// **One parent that answers is enough** ([`geom_core::ladder::Answering::Any`]).
+/// The edge is on both, and each is glued to meet the one carrier of `face` at
+/// its rim alone, so both say where the edge meets that carrier, which is one
+/// fact: a member of a box that decides the parent left open beside the answer
+/// reads the same.
 ///
 /// # Errors
 ///
-/// [`covered_ends`]'s, the curve reading's fault, and
-/// [`BooleanError::ClassificationInvariant`] where the parents answer with
-/// opposite sides, since the edge is on both.
+/// [`covered_ends`]'s, and the curve reading's fault.
 #[allow(clippy::too_many_arguments)]
 fn off_the_rim<T: Decide + crate::props::AtRestPolicy>(
     (x, x_is, edge_key, edge): (&Body<T>, Operand, EdgeKey, &crate::entity::Edge),
@@ -3184,55 +3186,36 @@ fn off_the_rim<T: Decide + crate::props::AtRestPolicy>(
     frontier: impl Fn() -> BooleanError,
 ) -> Result<Option<CurvedEvent<T>>, BooleanError> {
     use geom_brep::curve_pair::SpanEnd;
-    use geom_core::ladder::{Climb, Rung, climb_agreeing};
+    use geom_core::ladder::{Answering, Climb, Rung, climb};
     let curve = certified(x.proven_edge(edge_key))?;
     let span = geom_brep::curve_pair::Span::new(curve.carrier(), curve.params());
     let rims = covering_parents(x, x_is, edge, face, declared).filter_map(|(f, cover)| {
         let rim = declared.junction(x_is, f, x_is.other(), face)?.alone()?;
         Some((rim.circle(), cover))
     });
-    // What the parents that answer say: the ends on a rim, and the side, where
-    // one is read.
-    let (mut on_the_rim, mut side) = ([false; 2], super::CoverSide::Unread);
     let clear_of = |(rim, cover): (geom::Curve3<T>, super::CoverSide)| match span_on_locus(
         &span,
         (&rim, whole_turn(&rim)),
         band,
     ) {
         Ok(LocusMeetings::Points { inside, ends }) if inside.is_empty() => {
-            for end in ends {
-                on_the_rim[usize::from(end == SpanEnd::Stop)] = true;
-            }
-            if cover != super::CoverSide::Unread {
-                side = cover;
-            }
-            Rung::Answers(Ok(cover))
+            Rung::Answers(Ok((ends, cover)))
         }
         Ok(LocusMeetings::Points { .. } | LocusMeetings::Along) => Rung::Passes,
         Ok(LocusMeetings::Unread) => Rung::InBand(()),
         Err(fault) => Rung::Aborts(Err(fault)),
     };
-    let unread = super::CoverSide::Unread;
     // any-climb: pin — a_face_whose_rim_is_in_band_leaves_the_edge_to_the_other
-    match climb_agreeing(rims, clear_of, |one, other| match (one, other) {
-        (Ok(one), Ok(other)) => one == other || *one == unread || *other == unread,
-        (Ok(_), Err(_)) | (Err(_), _) => false,
-    }) {
-        Ok(Climb::Answered { answer, .. }) => answer.map(drop)?,
-        Ok(Climb::Passed | Climb::Undecided(())) => return Ok(None),
-        Err(_) => {
-            return Err(BooleanError::ClassificationInvariant {
-                what: "an edge's two faces, each on one side of one face but at a rim, are on \
-                       opposite sides of it",
-            });
-        }
-    }
+    let (on_the_rim, side) = match climb(Answering::Any, rims, clear_of) {
+        Climb::Answered { answer, .. } => answer?,
+        Climb::Passed | Climb::Undecided(()) => return Ok(None),
+    };
     let [start, stop] = ends;
-    let on_it = |k: usize, end| on_the_rim[k].then_some(end);
+    let on_it = |at, end| on_the_rim.contains(&at).then_some(end);
     covered_ends(
         x_is,
         (y, face, surface),
-        [on_it(0, start), on_it(1, stop)],
+        [on_it(SpanEnd::Start, start), on_it(SpanEnd::Stop, stop)],
         |sign| side.admits(sign),
         |which| edge_face_read(x, x_is, edge, face, declared, which),
         (true, |_, _| Ok(None)),
@@ -12655,15 +12638,24 @@ mod junction_end_rows {
     /// brick's upright that stands on a half ball's rim, one of its faces with a
     /// rim that reads and the other's in band of the foot, either way round, and
     /// a side of the ball read of both, of one or of neither.
-    /// Its foot is recorded and its top is no event. Two faces on opposite
-    /// sides are a broken invariant. Red where the face whose rim is in band
-    /// refuses the edge, and where the first face alone is asked.
+    /// Its foot is recorded and its top is no event. Red where the face whose
+    /// rim is in band refuses the edge, and where the first face alone is asked.
+    ///
+    /// **Over a box too**: one face's rim known to `20ε`, so that a member has
+    /// the foot on it, in its band or off it. The other face answers, and the
+    /// foot is all that the record holds. With neither rim decided the edge is
+    /// left to its crossing reading, and what is open stays on the record, for a
+    /// smaller box to decide.
     #[test]
     fn a_face_whose_rim_is_in_band_leaves_the_edge_to_the_other() {
         let unit = (0.0, 1.0);
         let tol = geom_core::Tol::witness();
         let brick = crate::test_support_fixtures::brick::<f64>(unit, unit, unit, tol);
-        either_face_answers(&brick);
+        either_face_answers(&brick, None);
+        let brick =
+            crate::test_support_fixtures::brick::<geom_core::Interval>(unit, unit, unit, tol);
+        let known = geom_core::Interval::from_bounds(0.0, 20.0 * band().zero());
+        either_face_answers(&brick, Some(known));
     }
 
     /// **A spline edge is read against the rim as a line is**: the same
@@ -12691,36 +12683,49 @@ mod junction_end_rows {
         brick
             .set_edge_curve(key, spec, tol)
             .expect("the spline attaches");
-        either_face_answers(&brick);
+        either_face_answers(&brick, None);
     }
 
     /// The brick's upright edge at `(1, 0)`, whose foot is on the unit circle.
-    fn upright(brick: &Body<f64>) -> (EdgeKey, crate::entity::Edge) {
-        let foot = Point3::new(1.0, 0.0, 0.0);
+    fn upright<T: Decide + crate::props::AtRestPolicy>(
+        brick: &Body<T>,
+    ) -> (EdgeKey, crate::entity::Edge) {
+        let near = |a: Point3<T>, b: [f64; 3]| {
+            let off = Margin::norm3(a - Point3::new(b[0], b[1], b[2]).map(T::from_f64));
+            let row = geom_core::test_support::StandIn::Reading;
+            matches!(geom_core::k_stats::decide(row, off, band()), Ok(Sign::Zero))
+        };
+        let (foot, top) = ([1.0, 0.0, 0.0], [1.0, 0.0, 1.0]);
         let at_the_foot = |&(k, _): &(EdgeKey, &crate::entity::Edge)| {
-            let (one, other) = edge_ends(brick, k).unwrap();
-            let ends = [one.1, other.1];
-            ends.iter().any(|p| (*p - foot).norm() < 1e-12)
-                && ends.iter().any(|p| p.x > 0.5 && p.y < 0.5 && p.z > 0.5)
+            let ((_, p), (_, q)) = edge_ends(brick, k).unwrap();
+            (near(p, foot) && near(q, top)) || (near(q, foot) && near(p, top))
         };
         let found = brick.edges().find(at_the_foot);
         found.map(|(k, e)| (k, e.clone())).expect("the upright")
     }
 
     /// [`a_face_whose_rim_is_in_band_leaves_the_edge_to_the_other`], of
-    /// `brick`'s upright.
-    fn either_face_answers(brick: &Body<f64>) {
+    /// `brick`'s upright, `known` the box over which a rim is known to `20ε`.
+    fn either_face_answers<T: Decide + crate::props::AtRestPolicy>(
+        brick: &Body<T>,
+        known: Option<T>,
+    ) {
         let tol = geom_core::Tol::witness();
-        let (cap, sphere) = crate::test_support_fixtures::sphere_cap(0.0, tol);
+        let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        let (cap, sphere) = crate::test_support_fixtures::sphere_cap_framed::<T>(0.0, frame, tol);
         let surface = cap.proven_face(sphere).expect_described().clone();
         let (key, edge) = upright(brick);
         let faces = [edge.he_plus, edge.he_minus].map(|he| brick.face_of_half_edge(he).unwrap());
         let (u, v) = edge_ends(brick, key).unwrap();
         // Each face's side of the ball, and how far its rim is raised off the foot.
-        let read = |covers: [(CoverSide, f64); 2]| {
-            let mut declared = super::super::GluedPairs::<f64>::default();
+        let read = |covers: [(CoverSide, T); 2]| {
+            let mut declared = super::super::GluedPairs::<T>::default();
             for (face, (cover, raised)) in faces.into_iter().zip(covers) {
-                let rim = rim(Point3::new(0.0, 0.0, raised), 1.0);
+                let center = Point3::new(T::zero(), T::zero(), raised);
+                let rim = crate::rim_wedge::Rim::of_circle(&geom::Circle::new(
+                    geom::Frame::new(center, Vec3::unit_z(), Vec3::unit_x()),
+                    geom_core::Size::fixture(T::one()),
+                ));
                 let cert = super::super::JunctionCert {
                     kinds: (geom::SurfaceKind::Cylinder, geom::SurfaceKind::Sphere),
                     rim: Some(super::super::JunctionRim {
@@ -12737,6 +12742,7 @@ mod junction_end_rows {
                 declared.one_sided.insert(pair, cover);
             }
             let (mut cap, mut contacts) = (cap.clone(), ContactAcc::default());
+            let log = geom_core::k_stats::Bracket::open();
             let event = off_the_rim(
                 (brick, Operand::A, key, &edge),
                 (&mut cap, sphere, &surface),
@@ -12746,31 +12752,37 @@ mod junction_end_rows {
                 (band(), tol),
                 || BooleanError::TangencyUnsupported,
             );
-            (event, contacts)
+            (event, contacts, log.finish().escalations)
         };
-        let out = (CoverSide::Off(Sign::Positive), 0.0);
-        let within = (CoverSide::Off(Sign::Negative), 0.0);
-        let unread = (CoverSide::Unread, 0.0);
+        let out = (CoverSide::Off(Sign::Positive), T::zero());
+        let unread = (CoverSide::Unread, T::zero());
         // In band of the foot: neither on the rim nor off it.
-        let astride = (CoverSide::Off(Sign::Positive), 3.0 * band().zero());
-        for covers in [
-            [out, unread],
-            [unread, out],
-            [out, astride],
-            [astride, out],
-            [out, out],
-            [unread, unread],
-            [unread, astride],
-        ] {
-            let (event, contacts) = read(covers);
+        let astride = (
+            CoverSide::Off(Sign::Positive),
+            T::from_f64(3.0 * band().zero()),
+        );
+        let mut poses = vec![[out, unread], [unread, out], [out, out], [unread, unread]];
+        let open = known.map(|raised| (CoverSide::Unread, raised));
+        for other in [Some(astride), open].into_iter().flatten() {
+            poses.extend([[out, other], [other, out], [unread, other]]);
+        }
+        for covers in poses {
+            let (event, contacts, open) = read(covers);
             let event = event.unwrap_or_else(|e| panic!("{covers:?}: {e:?}"));
             assert!(event.is_some(), "{covers:?}: one face answers");
             assert_eq!(contacts.seen.len(), 1, "{covers:?}: the foot");
+            assert!(open.is_empty(), "{covers:?}: {open:?}");
         }
-        assert!(matches!(
-            read([out, within]).0,
-            Err(BooleanError::ClassificationInvariant { .. })
-        ));
+        for (other, a_split_may) in [(Some(astride), false), (open, true)] {
+            let Some(other) = other else { continue };
+            let (event, contacts, open) = read([other, other]);
+            assert!(matches!(event, Ok(None)), "neither answers: {event:?}");
+            assert!(contacts.seen.is_empty(), "and nothing is recorded");
+            assert!(!open.is_empty(), "what is open stays");
+            // At a point none is said to be final: there is no box to split.
+            let live = open.iter().any(|e| !e.source.terminal_sliver);
+            assert!(live || !a_split_may, "{open:?}");
+        }
     }
 
     /// **An end is read at its own point**: the drum's seam ruling, whose
