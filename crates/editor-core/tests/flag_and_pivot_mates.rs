@@ -755,6 +755,8 @@ fn a_pivot_mate_seats_a_rim_on_a_rim_and_leaves_the_spin() {
     let b = bolted("pivot_seat");
     let mut runs = Vec::new();
     let (foot, mouth) = (b.bolt_rim(2.0), b.rim());
+    let to = stands(&b.doc, b.stood);
+    let centre = to.transform_point(p(HOLE));
     for sense in [MateSense::Same, MateSense::Opposed] {
         let mut turned = Vec::new();
         for spin in [0.0, 0.7] {
@@ -773,8 +775,7 @@ fn a_pivot_mate_seats_a_rim_on_a_rim_and_leaves_the_spin() {
                 sensed: Some(Sensed { sense, orient }),
             };
             let (doc, _) = fixture::mated(b.doc.clone(), b.copy, mate, &[(Coord::SPIN, ang(spin))]);
-            let (at, to) = (stands(&doc, b.copy), stands(&doc, b.stood));
-            let centre = to.transform_point(p(HOLE));
+            let at = stands(&doc, b.copy);
             assert!(
                 close(
                     at.transform_point(p([0.0, 0.0, 2.0])) - centre,
@@ -819,7 +820,8 @@ fn a_flag_or_a_pivot_refuses_a_second_mate_and_a_value_it_does_not_leave() {
             fixture::axis(cell(b.stood, &hole)),
         )
     };
-    let seated = || fixture::same(b.bolt_rim(0.0), b.rim());
+    let (foot, mouth) = (b.bolt_rim(0.0), b.rim());
+    let seated = || fixture::same(foot.clone(), mouth.clone());
     let spin = || (Coord::SPIN, Formula::zero(editor_core::Dimension::Angle));
     let slide = |c: Coord<Operand>| (c, Formula::zero(editor_core::Dimension::Length));
     let over = |doc: &ProfileDoc, copy, mates, values| {
