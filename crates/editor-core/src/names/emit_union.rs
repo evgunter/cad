@@ -214,6 +214,10 @@ impl SegRewrite for KeyMinted {
         Ok(s)
     }
 
+    fn strut(&mut self, s: StrutId) -> Result<StrutId, Self::Error> {
+        Ok(s)
+    }
+
     fn carried(&mut self, level: super::Level<'_>) -> Result<Carry, Self::Error> {
         Ok(if level.name.node == self.cut {
             Carry::Replace(self.keyed(&NameRef::new(level.name.clone())))
@@ -383,6 +387,10 @@ impl SegRewrite for PassOn<'_> {
     type Error = core::convert::Infallible;
 
     fn section(&mut self, s: SectionId) -> Result<SectionId, Self::Error> {
+        Ok(s)
+    }
+
+    fn strut(&mut self, s: StrutId) -> Result<StrutId, Self::Error> {
         Ok(s)
     }
 
