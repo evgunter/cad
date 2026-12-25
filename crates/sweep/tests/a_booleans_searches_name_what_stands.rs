@@ -178,7 +178,7 @@ fn a_unions_searches_name_the_candidates_that_stand() {
             rod(true),
             rod(false),
             &[
-                ("bool_node_pairs", &[[0, 1], [1, 0]]),
+                ("bool_node_pairs", &[[2, 3], [3, 2]]),
                 (
                     "bool_reduce_edge_faces",
                     &[
