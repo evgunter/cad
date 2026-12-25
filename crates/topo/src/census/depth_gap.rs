@@ -679,6 +679,7 @@ mod tests {
     /// aim between the two.
     #[test]
     fn a_tie_between_segments_aims_at_the_first_at_every_scalar() {
+        use geom_core::Real as _;
         use geom_core::interval::Interval;
         use geom_core::test_support::RawEnds as _;
         let r: f64 = 8e-4;
@@ -728,17 +729,17 @@ mod tests {
     /// the kept offset's.
     #[test]
     fn a_box_logs_an_aim_only_where_every_member_has_one() {
+        use geom_core::Real as _;
         use geom_core::interval::Interval;
-        use geom_core::test_support::RawEnds as _;
         let r: f64 = 8e-4;
         let zero = Interval::from_f64(0.0);
         let first = (Interval::from_f64(r), zero);
-        for (least, aim) in [(0.0, false), (0.5 * r, true)] {
-            let second = (zero, Interval::from_bounds(least, 2.0 * r));
+        for (least, most, aim) in [(0.0, 2.0 * r, false), (0.9 * r, 1.2 * r, true)] {
+            let second = (zero, Interval::from_bounds(least, most));
             let (boxed, logged) = aims::<Interval>(&[first, second]);
             assert_eq!(boxed.len(), usize::from(aim), "from {least:e}: {boxed:?}");
             let mut member_logs = Vec::new();
-            for y in [least, r, 2.0 * r] {
+            for y in [least, r, most] {
                 let (point, logged) = aims::<f64>(&[(r, 0.0), (0.0, y)]);
                 assert_eq!(point.len(), usize::from(y > 0.0), "at {y:e}");
                 member_logs.push(logged);
