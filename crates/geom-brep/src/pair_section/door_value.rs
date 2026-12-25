@@ -13,20 +13,24 @@
 //!   meet the double cone in circles about the common axis, each one
 //!   loop, the whole circle ([`ClassCarrier::Closed`]), winding about the
 //!   cone (it meets every generator once) and, for a torus, about the
-//!   torus too, as a coaxial cylinder's parallels do. Every circle lies
-//!   on the bounded side, so each crossing circle is listed whatever the
-//!   region. The closed form reads its rows at that side's ball levered
-//!   from the apex, the reach of every circle. A tangent circle is
-//!   classification data ([`ClassCarrier::Tangent`]), listed with its
-//!   reach row among the section's verdicts where the region is not
-//!   decided clear of it ([`super::locus_listed`]): one past the region
-//!   lies past every face the operation holds. A partner through the apex (a root station at it, decided
-//!   `Zero`) is an apex touch, the cone's form definite on the partner's
-//!   tangent plane there (a sphere centred on the axis is square to it at
-//!   the apex): a point with no carrier ([`NoCarrier::ApexTouch`]), its
-//!   station's margin the apex coincidence, named by that row
-//!   ([`Coincident::SphereThroughApex`], `SectionPoseRead::ConeSphereStation`;
-//!   [`Coincident::TorusThroughApex`], `SectionPoseRead::ConeTorusStation`).
+//!   torus too, as a coaxial cylinder's parallels do. The closed form
+//!   reads its rows at the bounded side's ball levered from the apex,
+//!   which holds every circle, whatever the region. A crossing circle is
+//!   listed whatever the region. A tangent circle is classification data
+//!   ([`ClassCarrier::Tangent`]), and it is listed, and the reach row that
+//!   decided it stands among the section's verdicts, only where the
+//!   region is not decided clear of the circle's own ball
+//!   ([`super::locus_listed`]), each circle with its own row: one past
+//!   the region lies past every face the operation holds. A partner
+//!   through the apex (a root station at it, decided `Zero`) is an apex
+//!   touch, the cone's form definite on the partner's tangent plane there
+//!   (a sphere centred on the axis is square to it at the apex): a point
+//!   with no carrier ([`NoCarrier::ApexTouch`]), its station's margin the
+//!   apex coincidence, named by that row
+//!   ([`Coincident::SphereThroughApex`],
+//!   `SectionPoseRead::ConeSphereStation`;
+//!   [`Coincident::TorusThroughApex`],
+//!   `SectionPoseRead::ConeTorusStation`), listed whatever the region.
 //! - **Two cones of one aperture on parallel axes**
 //!   ([`ClosedDoor::ConeConeParallel`]) meet in one plane's conic on
 //!   either ([`super::cones::parallel_plane`]: the plane computed, its
@@ -49,7 +53,7 @@
 use geom::{Curve3, Surface};
 use geom_core::{Band, Decide, Point3, Real, Sign};
 
-use super::cylinders::{Occupant, RegionPlacement, closed_form_ball, placement};
+use super::cylinders::closed_form_ball;
 use super::{
     ClassCarrier, ClosedDoor, Coincident, ComponentEnds, ComponentShape, Components, NoCarrier,
     PairPose, PairSection, PairSide, SectionComponent, SectionDecision, ZeroVerdict, side_ball,
@@ -301,8 +305,7 @@ fn parallel<T: Decide>(
         (
             PlaneConeSection::TiltedEllipse(c) | PlaneConeSection::AxisNormalCircle(c),
             Sign::Negative,
-        ) => (placement(Occupant::ball(closed_form_ball(c)), region, band)
-            != RegionPlacement::Outside)
+        ) => super::locus_listed(Some(region), closed_form_ball(c), band)
             .then(|| {
                 SectionComponent::closed_form(
                     ComponentShape::Loop,

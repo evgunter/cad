@@ -564,19 +564,20 @@ pub(super) fn tangent_component<T: Real>(
 
 /// The tangent loop of a coaxial pose the arm reads `Zero`, carrying the
 /// parallel the pose certifies ([`ClassCarrier::Tangent`]), where it is
-/// listed: `None` where `region` is decided clear of the parallel
-/// ([`super::locus_listed`]), which takes its tangency with it
-/// ([`super::where_reached`]).
+/// listed, beside whether it is: none where `region` is decided clear of
+/// the parallel ([`super::listed_locus`]), which takes its tangency with
+/// it ([`super::where_reached`]).
 fn tangent_parallel_component<T: Decide>(
     parallel: Option<Curve3<T>>,
     winds: [bool; 2],
     region: Option<ExtentBall<T>>,
     band: Band,
-) -> Option<SectionComponent<T>> {
+) -> (Vec<SectionComponent<T>>, bool) {
     let parallel = parallel.unwrap_or_else(|| {
         unreachable!("a coaxial pose whose tube or wall row reads Zero names its tangent parallel")
     });
-    super::locus_listed(region, super::cylinders::closed_form_ball(&parallel), band).then(|| {
+    let ball = super::cylinders::closed_form_ball(&parallel);
+    super::listed_locus(region, ball, band, || {
         SectionComponent::closed_form(
             ComponentShape::Loop,
             winds,
@@ -875,8 +876,9 @@ pub(super) fn sphere_torus<T: Decide>(
     let ring = pose.ring;
     let torus_first = !pose.sphere_first;
     let mut decided = Vec::new();
-    let mut listed = true;
-    let components = match pose.stance {
+    // Each arm answers its loops beside whether its tangent parallel,
+    // where the pose stands on one, is listed.
+    let (components, listed) = match pose.stance {
         StStance::Coaxial { coaxial, tube } => {
             decided.push(ZeroVerdict {
                 decision: SectionDecision::Coincidence(Coincident::SphereTorus),
@@ -886,15 +888,15 @@ pub(super) fn sphere_torus<T: Decide>(
             match tube.0 {
                 Sign::Positive => {
                     let ca = (pose.center - ring.center).dot(ring.axis.get());
-                    crossing_parallels(ring, (T::zero(), ca, pose.radius), winds)?
+                    (
+                        crossing_parallels(ring, (T::zero(), ca, pose.radius), winds)?,
+                        true,
+                    )
                 }
                 Sign::Zero => {
-                    let tangent =
-                        tangent_parallel_component(pose.tangent_parallel()?, winds, region, band);
-                    listed = tangent.is_some();
-                    tangent.into_iter().collect()
+                    tangent_parallel_component(pose.tangent_parallel()?, winds, region, band)
                 }
-                Sign::Negative => Vec::new(),
+                Sign::Negative => (Vec::new(), true),
             }
         }
         StStance::Apart => {
@@ -912,12 +914,13 @@ pub(super) fn sphere_torus<T: Decide>(
                         );
                         vec![c.clone(), c]
                     };
-                    match torus_arms::sphere_arm(radii, &meridian, pose.radius, band)
+                    let loops = match torus_arms::sphere_arm(radii, &meridian, pose.radius, band)
                         .map_err(pinched)?
                     {
                         SphereParts::AroundAxis | SphereParts::AroundTube => essential(),
                         SphereParts::Parts(parts) => in_order(parts, torus_first),
-                    }
+                    };
+                    (loops, true)
                 }
                 TorusGap::Tangent { .. } => {
                     let touch = match torus_arms::sphere_arm(radii, &meridian, pose.radius, band) {
@@ -926,7 +929,10 @@ pub(super) fn sphere_torus<T: Decide>(
                         }
                         _ => None,
                     };
-                    vec![tangent_component(touch, order(torus_first, [false, false]))]
+                    (
+                        vec![tangent_component(touch, order(torus_first, [false, false]))],
+                        true,
+                    )
                 }
             }
         }
@@ -1144,14 +1150,19 @@ pub(super) fn cylinder_torus<T: Decide>(
     let torus_first = !pose.cylinder_first;
     let (axis, radii, rc) = (ring.frame().axis_line(), ring.radii(), pose.radius);
     let mut decided = Vec::new();
-    let mut listed = true;
+    // A touch's loop with no carrier: listed whatever the region.
     let tangent = |touch| {
-        Components::Counted(vec![tangent_component(
-            touch,
-            order(torus_first, [false, false]),
-        )])
+        (
+            Components::Counted(vec![tangent_component(
+                touch,
+                order(torus_first, [false, false]),
+            )]),
+            true,
+        )
     };
-    let components = match (pose.stance, pose.gap) {
+    // Each arm answers its loops beside whether its tangent parallel,
+    // where the pose stands on one, is listed.
+    let (components, listed) = match (pose.stance, pose.gap) {
         (CtStance::Coaxial { coaxial, wall }, _) => {
             decided.push(ZeroVerdict {
                 decision: SectionDecision::Coincidence(Coincident::CylinderTorus),
@@ -1162,34 +1173,32 @@ pub(super) fn cylinder_torus<T: Decide>(
                 Sign::Positive => {
                     let dr = rc - ring.big_r();
                     let t = ((ring.r() - dr.abs()) * (ring.r() + dr.abs())).sqrt();
-                    Components::Counted(
-                        [t, T::zero() - t]
-                            .into_iter()
-                            .map(|z| {
-                                SectionComponent::closed_form(
-                                    ComponentShape::Loop,
-                                    winds,
-                                    None,
-                                    ClassCarrier::Closed(ring.parallel(pose.radius_size, z)),
-                                )
-                            })
-                            .collect(),
-                    )
+                    let parallels = [t, T::zero() - t]
+                        .into_iter()
+                        .map(|z| {
+                            SectionComponent::closed_form(
+                                ComponentShape::Loop,
+                                winds,
+                                None,
+                                ClassCarrier::Closed(ring.parallel(pose.radius_size, z)),
+                            )
+                        })
+                        .collect();
+                    (Components::Counted(parallels), true)
                 }
                 Sign::Zero => {
-                    let tangent =
+                    let (listing, listed) =
                         tangent_parallel_component(pose.tangent_parallel(), winds, region, band);
-                    listed = tangent.is_some();
-                    Components::Counted(tangent.into_iter().collect())
+                    (Components::Counted(listing), listed)
                 }
-                Sign::Negative => Components::Counted(Vec::new()),
+                Sign::Negative => (Components::Counted(Vec::new()), true),
             }
         }
         (CtStance::Parallel { e, toward, slack }, TorusGap::Transverse) => {
             let parts =
                 torus_arms::parallel_cylinder_arm(axis, radii, (e, slack), toward, rc, band)
                     .map_err(pinched)?;
-            Components::Counted(in_order(parts, torus_first))
+            (Components::Counted(in_order(parts, torus_first)), true)
         }
         (CtStance::Parallel { e, toward, slack }, TorusGap::Tangent { .. }) => {
             let touch = match torus_arms::parallel_cylinder_arm(
@@ -1216,10 +1225,10 @@ pub(super) fn cylinder_torus<T: Decide>(
         (CtStance::Square(wall), TorusGap::Transverse) => {
             let parts = torus_arms::square_cylinder_arm(axis, radii, &wall, rc, band)
                 .map_err(arm_refused)?;
-            Components::Counted(in_order(parts, torus_first))
+            (Components::Counted(in_order(parts, torus_first)), true)
         }
         (CtStance::Square(_) | CtStance::General, TorusGap::Tangent { .. }) => tangent(None),
-        (CtStance::General, TorusGap::Transverse) => Components::Marched,
+        (CtStance::General, TorusGap::Transverse) => (Components::Marched, true),
     };
     decided.extend(super::where_reached(pose.tangency(), listed));
     Ok(PairSection {

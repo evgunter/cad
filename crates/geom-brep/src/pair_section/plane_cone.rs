@@ -203,8 +203,7 @@ pub(super) fn plane_cone<T: Decide>(
     let mut nodes = Vec::new();
     let components: Vec<SectionComponent<T>> = match &pose.section {
         PlaneConeSection::TiltedEllipse(c) | PlaneConeSection::AxisNormalCircle(c) => {
-            (placement(Occupant::ball(closed_form_ball(c)), region, band)
-                != RegionPlacement::Outside)
+            super::locus_listed(Some(region), closed_form_ball(c), band)
                 .then(|| {
                     SectionComponent::closed_form(
                         ComponentShape::Loop,

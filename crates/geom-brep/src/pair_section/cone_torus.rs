@@ -470,21 +470,17 @@ pub fn cone_torus<T: Decide>(
         }
         None => {}
     }
-    let mut listed = true;
-    let components = match pose.stance {
+    let (components, listed) = match pose.stance {
         KtStance::Coaxial { .. } | KtStance::Apex(_) => {
             unreachable!("`unmarched` answers every pose but an apart one")
         }
         KtStance::Apart(TorusGap::Tangent { .. }) => {
-            listed = super::locus_listed(region, pose.ball(), band);
-            Components::Counted(
-                listed
-                    .then(|| super::torus::tangent_component(None, [false, false]))
-                    .into_iter()
-                    .collect(),
-            )
+            let (listing, listed) = super::listed_locus(region, pose.ball(), band, || {
+                super::torus::tangent_component(None, [false, false])
+            });
+            (Components::Counted(listing), listed)
         }
-        KtStance::Apart(TorusGap::Transverse) => Components::Marched,
+        KtStance::Apart(TorusGap::Transverse) => (Components::Marched, true),
     };
     Ok(PairSection {
         lever: crate::uniform_curvature_arm(&pose.torus),

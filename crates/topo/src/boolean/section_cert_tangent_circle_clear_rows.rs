@@ -15,55 +15,12 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use super::search_kit::band;
+use super::search_kit::{band, classified, cone, p, plane, sphere, torus, wall};
 use super::*;
 use core::f64::consts::{FRAC_1_SQRT_2, FRAC_PI_4};
 use geom::Surface;
 use geom_core::test_support::Placed;
 use geom_core::{Point3, Vec3};
-
-fn p(x: f64, y: f64, z: f64) -> Point3<f64> {
-    Point3::new(x, y, z)
-}
-
-fn frame(at: Placed, origin: Point3<f64>, axis: Vec3<f64>) -> geom::Frame<f64> {
-    let axis = at.vec(axis.normalize());
-    geom::Frame::new(at.point(origin), axis, axis.orthonormal_basis().0)
-}
-
-fn plane(at: Placed, origin: Point3<f64>, normal: Vec3<f64>) -> Surface<f64> {
-    Surface::Plane {
-        frame: frame(at, origin, normal),
-    }
-}
-
-fn wall(at: Placed, origin: Point3<f64>, axis: Vec3<f64>, r: f64) -> Surface<f64> {
-    Surface::Cylinder {
-        frame: frame(at, origin, axis),
-        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
-    }
-}
-
-fn cone(at: Placed, apex: Point3<f64>, axis: Vec3<f64>, alpha: f64) -> Surface<f64> {
-    Surface::Cone {
-        frame: frame(at, apex, axis),
-        half_angle: geom::HalfAngle::fixture(alpha),
-    }
-}
-
-fn sphere(at: Placed, centre: Point3<f64>, r: f64) -> Surface<f64> {
-    Surface::Sphere {
-        frame: frame(at, centre, Vec3::unit_z()),
-        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
-    }
-}
-
-fn torus(at: Placed, centre: Point3<f64>, axis: Vec3<f64>, big_r: f64, r: f64) -> Surface<f64> {
-    Surface::Torus {
-        frame: frame(at, centre, axis),
-        ring: geom::RingTorus::fixture(big_r, r, geom_core::Tol::witness()),
-    }
-}
 
 /// **The guard's reading of a pair the section table holds**
 /// (`ops::pair_verdict`): the table's read of `f` against `g` over
@@ -84,25 +41,13 @@ fn held(f: &Surface<f64>, g: &Surface<f64>, region: ExtentBall<f64>) -> Section<
 /// A route the guard reads a pair by.
 type Guard = fn(&Surface<f64>, &Surface<f64>, ExtentBall<f64>) -> Section<f64>;
 
-/// The guard's reading of a pair the table does not hold, through the
-/// section certificate's classifier ([`super::classify`]).
-fn unheld(f: &Surface<f64>, g: &Surface<f64>, region: ExtentBall<f64>) -> Section<f64> {
-    super::classify(
-        f,
-        g,
-        &geom_brep::Reach::Ball(region),
-        Some(region),
-        Some(geom_brep::SsiLane::marched()),
-        band(),
-    )
-}
-
 /// **One pose**: its two surfaces in the base frame, the nearest point
 /// of the ball the arm reads its tangent locus in to the clear side, the
-/// outward direction there, a point of the locus, and whether the
+/// outward direction there, a point of the locus, whether the
 /// certificate's own classifier reads it on the value when the table
 /// does not hold it (the coaxial cone pairs and plane × torus are read on
-/// classifiers of their own there).
+/// classifiers of their own there), and the row that decides its
+/// tangency, which names the guard's R-tan.
 struct Pose {
     label: &'static str,
     pair: fn(Placed) -> (Surface<f64>, Surface<f64>),
@@ -110,6 +55,7 @@ struct Pose {
     out: Vec3<f64>,
     on: Point3<f64>,
     unheld_on_the_value: bool,
+    tangency: geom_core::Predicate,
 }
 
 fn poses() -> Vec<Pose> {
@@ -128,6 +74,7 @@ fn poses() -> Vec<Pose> {
             out: Vec3::unit_x(),
             on: p(0.0, 1.0, 1.0),
             unheld_on_the_value: false,
+            tangency: geom_brep::SectionPoseRead::ConeSphereReach.erased(),
         },
         Pose {
             label: "a torus on the cone's axis, tangent along a circle (the door)",
@@ -141,6 +88,7 @@ fn poses() -> Vec<Pose> {
             out: Vec3::unit_x(),
             on: p(0.0, -1.5, 1.5),
             unheld_on_the_value: false,
+            tangency: geom_brep::SectionPoseRead::ConeTorusReach.erased(),
         },
         Pose {
             label: "a plane on the torus's cap",
@@ -154,6 +102,7 @@ fn poses() -> Vec<Pose> {
             out: Vec3::unit_y(),
             on: p(-2.0, 0.0, 0.5),
             unheld_on_the_value: false,
+            tangency: geom_brep::SectionPoseRead::PlaneTorusCap.erased(),
         },
         Pose {
             label: "a sphere on the torus's axis, tangent to its tube along a parallel",
@@ -167,6 +116,7 @@ fn poses() -> Vec<Pose> {
             out: Vec3::unit_x(),
             on: p(0.0, st_touch.x, st_touch.z),
             unheld_on_the_value: true,
+            tangency: geom_brep::TorusPairRead::SphereTube.erased(),
         },
         Pose {
             label: "a wall on the torus's axis, tangent to its outer equator",
@@ -180,6 +130,7 @@ fn poses() -> Vec<Pose> {
             out: -Vec3::unit_x(),
             on: p(0.0, 2.5, 0.0),
             unheld_on_the_value: true,
+            tangency: geom_brep::TorusPairRead::CoaxialWall.erased(),
         },
         Pose {
             label: "a torus off the cone's axis, its tube touching the cone",
@@ -199,6 +150,7 @@ fn poses() -> Vec<Pose> {
             out: Vec3::unit_x(),
             on: p(2.5, 0.0, 2.5),
             unheld_on_the_value: true,
+            tangency: geom_brep::ConeTorusRead::Gap.erased(),
         },
         Pose {
             label: "a sphere on the wall's axis, tangent along its equator",
@@ -212,6 +164,7 @@ fn poses() -> Vec<Pose> {
             out: -Vec3::unit_y(),
             on: p(1.0, 0.0, 0.3),
             unheld_on_the_value: true,
+            tangency: geom_brep::CsDecision::WallReach.erased(),
         },
         Pose {
             label: "a sphere through the wall's far ruling, its figure-eight",
@@ -225,6 +178,7 @@ fn poses() -> Vec<Pose> {
             out: Vec3::unit_z(),
             on: p(-1.0, 0.0, 0.0),
             unheld_on_the_value: true,
+            tangency: geom_brep::CsDecision::FarReach.erased(),
         },
     ]
 }
@@ -254,7 +208,7 @@ fn a_tangent_circle_the_region_is_clear_of_reads_apart() {
             let near = ExtentBall::fixture(at.point(pose.on), 2.0);
             for (order, f, g) in [("a, b", &a, &b), ("b, a", &b, &a)] {
                 let routes: &[(&str, Guard)] = if pose.unheld_on_the_value {
-                    &[("held", held), ("unheld", unheld)]
+                    &[("held", held), ("unheld", classified)]
                 } else {
                     &[("held", held)]
                 };
@@ -270,9 +224,8 @@ fn a_tangent_circle_the_region_is_clear_of_reads_apart() {
                     }
                     match guard(f, g, near) {
                         Section::Tangent(name) => {
-                            assert_ne!(
-                                name,
-                                geom_core::UNNAMED_PREDICATE,
+                            assert_eq!(
+                                name, pose.tangency,
                                 "{what}: reached, R-tan named by the arm's tangency"
                             );
                         }
