@@ -494,7 +494,7 @@ fn on_a_placed_plate(tag: &str) -> (DocSession, RecipeNodeId, RecipeNodeId, Reci
     (session, plate, place, copy)
 }
 
-fn plate_and_bolt(tag: &str) -> (DocSession, RecipeNodeId, RecipeNodeId) {
+pub(crate) fn plate_and_bolt(tag: &str) -> (DocSession, RecipeNodeId, RecipeNodeId) {
     let tol = Tol::witness();
     let mut session = common::inline_without_door(Doc::empty_derived(tag, tol), tol);
     let plate = common::xy_box_in(&mut session, [0.04, 0.04, 0.005]);
@@ -504,7 +504,11 @@ fn plate_and_bolt(tag: &str) -> (DocSession, RecipeNodeId, RecipeNodeId) {
 }
 
 /// A copy of `bolt` rested on `plate`'s top in the plate's space.
-fn rested(session: &mut DocSession, plate: RecipeNodeId, bolt: RecipeNodeId) -> RecipeNodeId {
+pub(crate) fn rested(
+    session: &mut DocSession,
+    plate: RecipeNodeId,
+    bolt: RecipeNodeId,
+) -> RecipeNodeId {
     let copy = placed(session, bolt);
     rest_in(session, plate, bolt, copy);
     copy
@@ -1170,7 +1174,7 @@ fn pressed_again(session: &mut DocSession, node: RecipeNodeId) -> (String, Vec<R
 
 /// Another copy of `body`, its source the one its other placements read,
 /// added to the product.
-fn another_in_product(session: &mut DocSession, body: RecipeNodeId) -> RecipeNodeId {
+pub(crate) fn another_in_product(session: &mut DocSession, body: RecipeNodeId) -> RecipeNodeId {
     let place = placed(session, body);
     add(session, place);
     place
