@@ -51,3 +51,10 @@ After the report (11:37Z), on its trial merge with 11050: 116 answered readings 
 boxes, none different from a member's, all at corners; a crossing inside both spans is untested there.
 Wild places: 19 wrong of 642 answered without 11050, 1 of 625 with it. Real steps: nothing lost; 24 of
 the 26 new answers kept; 7 of 2,700 readings that main answers are refused on `OneStretch`.
+
+## The second review's last check, 2026-12-25 15:15Z
+
+At 01cb23afef, on PR 11050's head: APPROVE-WITH-FIXES, to land after PR
+11050. New: 0 MAJOR, 1 MINOR (a doc comment that states a relation the
+wrong way round), 2 NOTE. All three TAKEN. Its earlier M1, m1, m2 and m3
+are closed. The text is at the end of `boxfinish-walk-answers-review-2.md`.

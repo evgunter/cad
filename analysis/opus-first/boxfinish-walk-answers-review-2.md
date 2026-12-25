@@ -77,3 +77,58 @@ Exercised: Q1, Q2, Q3, Q4, Q5, Q7.
 - **Ran**: my draws on this head and on main; the folds on this head, main, PR 11050 and the trial merge; boxes on this head and main; 11 faults, switched at run time, on 39 rows (all 39 pass without one); the first review's `witness`, `two`, `named` and `cost`.
 - **Only read**: the proof, `pose.rs`'s two sections, `tangent.rs`, `span.rs` in part, `k_stats.rs`'s doors, the tracker rows. I did not check the hosted runs or the body's 168,000-reading table.
 - My test builds left out about 100 unrelated row modules, for time.
+
+
+---
+
+# PR 11002 at 01cb23afef, last check of the delta
+
+**Verdict: APPROVE-WITH-FIXES, to land after PR 11050.** The one fix is a wrong doc comment (new MINOR below). I found no lost crossing, none listed twice, and none named at a wrong place.
+
+Harness: `review/walk-answers-second` at d208b1664a. "11050" below is 036e4bcfc8.
+
+## 1. Folds, draws and boxes again
+
+- **Folds:** 0 lost, all refuse. 1e-9: 8,000 folds alone, and the 71 that main loses with far legs and rounded. 1e-6: 2,000 alone, and the first 500 with every far leg and rounding.
+- **Real steps:** 0 lost in about 5,900 answers at 1e-9, 2,000 at 1e-6 and 4,400 at 1e-12. No pieces that the rule settled held a crossing not joined to its meeting.
+- **Random polish places:** 0 lost in 666 answers over all families. On the new witness family nearly everything refuses (4 answered of 2,642), so that says little.
+- **Against 11050 alone**, 5,400 readings: 0 that it answers and this refuses, 0 answered otherwise, 160 newly answered.
+- **Boxes:** 212 answered readings at bare `Interval` and 92 at `Sym`, each against 17 members. None differed, and no member refused.
+
+## 2. `witnessed` without its two checks: sound
+
+- By reading: `crossed_beside` proves one crossing within `r`, on a curvature bound that takes in the change of speed, so the steps converge there. If one did jump, it could list only a true meeting. The witness settles no pieces, so its own crossing is still walked.
+- By trying: a new family (9) puts the line's middle up to 1.2 zeros over the sine from a crossing, on curves with creases, near-stops and folds. Of its 3,200 readings against 11050, 11050 names 292 crossings past the zero from their root, and this head none.
+- The `is_err` branch does look unreachable, as the lane says: the pieces are the pair itself, so the run is zero and the window bounds a reach.
+
+## 3. `Answers::answer` over a box: found no such box
+
+The window is proved over the whole enclosure of the run, so it holds at each member, and the upper end is the right one to keep. The new row goes red when the lower end is kept.
+
+## 4. Mutants (90 rows: `answered_rows`, `fold_rows`, `walk::tests`, `joint_rows`, `found_meeting_rows`)
+
+| mutant | rows red |
+|---|---|
+| the run kept by its lower end | 1, the new row |
+| no one-sided window | 6 |
+| the strayed witness not offered where it stands | 0, as the body says |
+| a witness polished without being held to the spans | 0, and no answer of the 3,200 changes |
+| a witness polished with no crossing proved beside it | 0, but 90 of the 3,200 change from a refusal to an answer |
+
+## New
+
+- **MINOR, sure, by reading: the paragraph added to `at_its_root` is false.** It says that `placed` "asks for less, the escalation of twice it". `placed` calls `spread_held(two * off)`, which passes only where that reads in the band's **zero**. So it asks for **more**: half the distance that `at_its_root` allows. The reason given after it, two readings on either side, fits the stricter test.
+- **NOTE, sure: no row pins the `crossed_beside` test**, and dropping it only added answers: none of the 90 lost a crossing. That is no proof that it can go. It may be worth a row, or a line on what it is for.
+- **NOTE, sure: `Fold::read` returns how many orders answered, and nothing reads it.** Every fold that I ran refuses here, so the row passes on refusals alone. It does go red with 11050's cure undone, by the body's table, which I did not repeat.
+
+## My earlier findings
+
+- **M1 (MAJOR): closed**, by holding 11050. It would open again if this landed without it.
+- **m1 (the body, and the row with no known pose): closed.** The body now states the fold, and says that the shell row has it. I did not reread that row.
+- **m2 (`step_taken`'s doc): closed.** It promises nothing now and says where the step is metred.
+- **m3 (faults with no red row): closed.** The upper end and the zero are pinned, and the two backstopped checks are out of the code. The nearest-first choice is still unpinned, which is right for a matter of cost.
+- **Notes: the fault table and the witness's "answers for nothing" are closed.** I did not recheck the "seven of 13" in the bent-corner row.
+- **Style:** `Listed`, `speeds`, the repeated polish, `polish.rs`'s readers, the paragraph on `Found` and the span bullet are closed. `at_its_root` beside `placed` is **not closed**: they now name each other, but with the wrong relation.
+- **Still open, and the body says so:** no crossing inside both spans is answered over a box at the drive's scalar, so claim 7 rests on corners there.
+
+I did not run full suites, and did not check the body's 84,000-reading table, its loft drives or its star plates.
