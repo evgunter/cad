@@ -1339,7 +1339,9 @@ pub enum ChecksError {
     /// A body the connectedness check counts, a `⊔`'s arrival or the
     /// product, has no value in this evaluation, and its standing says why
     /// and where the repair is — the [`crate::product()`] posture: a report
-    /// over a partial evaluation would claim more than was checked.
+    /// over a partial evaluation would claim more than was checked. So
+    /// does any node that the evaluation was not asked for
+    /// ([`NodeStanding::NotAsked`]).
     Placement(NodeStanding),
     /// The evaluation, or the subject, is of ANOTHER document (DI3).
     ///
@@ -1715,6 +1717,9 @@ pub fn run_checks_at_rest_on<
         && let Some(refusal) = pairing(gathered.document)
     {
         return Err(refusal);
+    }
+    if let Some(left_out) = ev.partial() {
+        return Err(ChecksError::Placement(left_out));
     }
     let mut report = ChecksReport {
         document: doc.id(),

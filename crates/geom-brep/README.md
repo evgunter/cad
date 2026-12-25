@@ -479,6 +479,9 @@ it, and answers where they meet.
   says so. *Not yet*: of two conics the second's ends are the feet of the
   first's, and can fall short of clear
   ([row](../../work/ovoid/of-two-conics-the-seconds-arc-about-a-touch-is-the-feet-of-the-firsts.md)).
+  *Not yet*: where a span ends within the arc, the meeting is one at that
+  end, and gives neither the arc nor whether the two are tangent there
+  ([row](../../work/atrest/an-edge-that-stops-inside-a-kisss-arc-reads-shared-material.md)).
 - **The ends come first**, each read against the other span.
 - **The table is given points and no topology.** Two edges that share a
   vertex are found to meet there because their ends do. A caller that
@@ -979,6 +982,9 @@ numbers are cited from code.
    exactly, or whose seam's two rows differ in weight, which refuses
    `QuadratureUnsupported`
    (`work/quad/a-rational-wall-whose-knots-round-a-lap-on-has-no-volume-across-its-seam.md`).
+   *Not yet*: a rational wall whose degrees and spans ask more than about
+   ten seconds of work, which refuses `WallCostly`
+   (`work/quad/a-rational-wall-past-ten-seconds-of-work-refuses-for-its-cost.md`).
    A boundary over more than sixteen laps refuses too, as no face's.
 8. **Linear algebra** is the kernel's own, with a fixed order of
    elimination (`geom-core/src/linalg`), since the result has to repeat
