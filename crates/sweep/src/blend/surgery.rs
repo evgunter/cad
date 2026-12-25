@@ -216,7 +216,7 @@ use geom_brep::{
 };
 use geom_core::k_stats::TestSite;
 use geom_core::period::Within;
-use geom_core::{Band, Bounds, Decide, InfSpeed, Margin, Point3, Real, Sign, Vec3};
+use geom_core::{Band, Bounds, Decide, Margin, Point3, Real, Sign, Vec3};
 use topo::construction::{FaceSurface, MefSite, MekrSite};
 use topo::{
     Body, EdgeKey, EntityId, FaceKey, HalfEdgeKey, LoopKey, ShellKey, SurfaceKey, VertexKey,
@@ -6282,8 +6282,9 @@ pub(super) fn arc_window<T: Decide + Bounds>(
 /// run back where `p1` reads before `p0`, the same locus.
 ///
 /// Where neither way is known to run forward, the gap from the one end to the
-/// other is asked (`BlendDecision::EdgeRun`), metered at the run's average
-/// speed, the chord over the gap, so its margin is a length.
+/// other is asked (`BlendDecision::EdgeRun`), metered at the carrier's least
+/// speed, so its margin is a length. The chord over the gap is no speed here:
+/// two ends at one place have neither.
 ///
 /// # Errors
 ///
@@ -6311,12 +6312,11 @@ fn run_between<T: Decide + Bounds>(
     if forward(behind) {
         return Ok((back, behind.0, behind.1));
     }
-    let gap = ahead.1 - ahead.0;
-    let speed = InfSpeed::new((p1 - p0).norm() / gap.abs());
+    let least = geom::carrier_speed::speed_inf(&curve);
     classify_reported(
         BlendSite::edge(edge),
         BlendDecision::EdgeRun,
-        Margin::metered(gap, speed),
+        Margin::metered(ahead.1 - ahead.0, least),
         band,
     )?;
     Err(disagrees(
@@ -6908,8 +6908,9 @@ mod tests {
                 both,
                 Err(super::BlendError::Escalated {
                     decision: super::BlendDecision::EdgeRun,
+                    source,
                     ..
-                })
+                }) if source.margin != geom_core::MarginDiag::INVALID
             ),
             "the box of both: {both:?}"
         );
