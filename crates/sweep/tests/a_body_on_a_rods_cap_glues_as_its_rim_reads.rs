@@ -218,7 +218,7 @@ fn a_half_ball_on_the_rods_cap_glues_a_junction() {
         &rod(),
         &half_ball(),
         (Cylinder, Sphere),
-        RimDoor::PartingRim,
+        RimDoor::AloneAtRim,
     );
 }
 
@@ -698,7 +698,7 @@ fn a_rod_cut_on_a_slant_unions_with_a_body_on_its_cap() {
     for (d, s) in [(1.0, 0.3), (0.1, 0.05), (near, 0.3)] {
         let rod = slanted_rod(d, s);
         let mut tops = vec![
-            ("half ball", half_ball(), Sphere, ball, RimDoor::PartingRim),
+            ("half ball", half_ball(), Sphere, ball, RimDoor::AloneAtRim),
             (
                 "quarter ball",
                 quarter_ball(),
@@ -735,7 +735,7 @@ fn a_rod_cut_by_a_cylinder_across_it_glues_a_junction_on_its_cap() {
         &[p(-1.5, -2.5, 1.0), p(1.5, -2.5, 1.0)],
     ));
     for (what, top, wall, glued) in [
-        ("half ball", half_ball(), Sphere, RimDoor::PartingRim),
+        ("half ball", half_ball(), Sphere, RimDoor::AloneAtRim),
         ("bell", bell(), Torus, RimDoor::Junction),
     ] {
         door(what, &rod, &top, (Cylinder, wall), glued);
@@ -847,7 +847,7 @@ fn a_rims_reading_decides_over_a_box() {
             ],
         );
         for (what, top, wall, glued) in [
-            ("half ball", &half_ball, Sphere, RimDoor::PartingRim),
+            ("half ball", &half_ball, Sphere, RimDoor::AloneAtRim),
             ("bell", &bell, Torus, RimDoor::Junction),
         ] {
             let what = format!("{what}, a box {width:e} wide");
@@ -887,14 +887,14 @@ fn a_half_ball_wider_and_turned_within_the_zero_glues_a_junction() {
         &rod(),
         &ball,
         (Cylinder, Sphere),
-        RimDoor::PartingRim,
+        RimDoor::AloneAtRim,
     );
     door(
         "ball first",
         &ball,
         &rod(),
         (Sphere, Cylinder),
-        RimDoor::PartingRim,
+        RimDoor::AloneAtRim,
     );
 }
 

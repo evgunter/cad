@@ -1552,6 +1552,23 @@ pub(crate) struct BoundCurve<T: geom_core::Real, W> {
     /// where nothing is glued, where the sectors were built against no
     /// partner vertex, and on a divider, which is no edge.
     pub recorded: Vec<W>,
+    /// The rims it stands beside: one for each junction of a face it lies on
+    /// with a face of the partner vertex, whichever of its two faces that is.
+    /// Empty where [`Self::recorded`] is, for want of a glue.
+    pub rims: Vec<BesideRim<T, W>>,
+}
+
+/// **A junction of a face a curve lies on**, as the curve's departure reads
+/// it: the partner's `face`, the `rim`, and the `side` of `face`'s carrier
+/// the curve's own face is on, everywhere but at the rim.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct BesideRim<T: geom_core::Real, W> {
+    /// The partner's face.
+    pub face: W,
+    /// The rim both faces end on.
+    pub rim: crate::rim_wedge::Rim<T>,
+    /// The sign of `face`'s residual on the curve's own face.
+    pub side: geom_core::Sign,
 }
 
 impl<T: geom_core::Real, W: PartialEq> BoundCurve<T, W> {

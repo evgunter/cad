@@ -3077,13 +3077,19 @@ impl<T: crate::props::AtRestPolicy> GluedPairs<T> {
             // station round the rim, so the two carriers are tangent along
             // the circle, and the row is a fact of a carrier pair tangent
             // along a circle (each a global side of the other), whatever
-            // the faces do there. It claims no touch.
+            // the faces do there. Where the pose shows the two about one
+            // axis they meet at the circle alone, each on one side of the
+            // other, whatever the kinds ([`JunctionCert::alone`]). It claims
+            // no touch.
             .chain(verified.junction.iter().flat_map(|(&(fa, fb), cert)| {
                 let (x, y) = (tagged(Operand::A, fa), tagged(Operand::B, fb));
                 let (ka, kb) = cert.kinds;
+                let alone = cert.alone.is_some();
                 [
-                    tangency_certifies_side(ka, kb).then_some(((x, y), CoverSide::Unread)),
-                    tangency_certifies_side(kb, ka).then_some(((y, x), CoverSide::Unread)),
+                    (alone || tangency_certifies_side(ka, kb))
+                        .then_some(((x, y), CoverSide::Unread)),
+                    (alone || tangency_certifies_side(kb, ka))
+                        .then_some(((y, x), CoverSide::Unread)),
                 ]
                 .into_iter()
                 .flatten()
@@ -3167,50 +3173,48 @@ impl<T: crate::props::AtRestPolicy> GluedPairs<T> {
         Self::key(o1, f1, o2, f2).and_then(|key| self.extent.get(&key)?.across)
     }
 
-    /// **What the glue says of a bound of `f1`'s against `f2`**, the pair
-    /// operand-tagged ([`sectors::GluedBeside`]). Glued `Tangent` along a
-    /// locus the door kept, the touch ([`sectors::touch_side`]): its shared
-    /// run ([`Self::shared_run`]) and what the caller holds of it. Glued a
-    /// junction whose kinds prove a side, the rim and that side
-    /// ([`Self::cover`]). `None` for any other pair, for a side no reading
-    /// names, and for a tangent pair that shares no length of its locus,
-    /// whose bounds read as any pair's ([`sectors::SecondArm::OwnReach`]).
-    pub(in crate::boolean) fn beside(
+    /// **The (operand-tagged) pair as a glued touch**, for a bound of
+    /// `f1`'s read against `f2` ([`sectors::touch_side`]): its shared
+    /// run ([`Self::shared_run`]) and what the caller holds of it; `None`
+    /// where the pair is not glued `Tangent` along a locus the door kept,
+    /// or its faces share no length of it, whose bounds read as any
+    /// pair's ([`sectors::SecondArm::OwnReach`]).
+    pub(in crate::boolean) fn touch(
         &self,
         o1: Operand,
         f1: FaceKey,
         o2: Operand,
         f2: FaceKey,
-    ) -> Option<sectors::GluedBeside<T>> {
-        match self.class_of(o1, f1, o2, f2)? {
-            GlueClass::Tangent => {}
-            GlueClass::Junction => {
-                let CoverSide::Off(side) = self.cover(o1, f1, o2, f2)? else {
-                    return None;
-                };
-                let rim = self.junction(o1, f1, o2, f2)?.rim?;
-                return Some(sectors::GluedBeside::Rim { rim, side });
-            }
-            GlueClass::Rest | GlueClass::Continuation => return None,
+    ) -> Option<sectors::TangentTouch<T>> {
+        if self.class_of(o1, f1, o2, f2) != Some(GlueClass::Tangent) {
+            return None;
         }
         let run = self.shared_run(o1, f1, o2, f2)?;
         if matches!(run, GluedRun::NoLength) {
             return None;
         }
-        Some(sectors::GluedBeside::Touch(sectors::TangentTouch {
+        Some(sectors::TangentTouch {
             run,
             read: self.read(&[(o1, f1, o2, f2)], Coincide::TangentSide, &[]),
-        }))
+        })
     }
 
-    /// **What the glue says of an A face and a B face**, both ways round
-    /// ([`sectors::GluedFaces`]): of A's bounds against B's face, and of B's
-    /// against A's ([`Self::beside`]).
-    pub(in crate::boolean) fn glued_faces(&self, a: FaceKey, b: FaceKey) -> sectors::GluedFaces<T> {
-        sectors::GluedFaces::of(
-            self.beside(Operand::A, a, Operand::B, b),
-            self.beside(Operand::B, b, Operand::A, a),
-        )
+    /// **The rim `f1` and `f2` were glued a junction on, and the side of
+    /// `f2`'s carrier `f1` is on**, where the glue holds one
+    /// ([`Self::cover`]): what an edge of `f1` leaves the rim by
+    /// ([`crate::bound_side::BesideRim`]). Directed, as the cover is.
+    pub(in crate::boolean) fn beside_rim(
+        &self,
+        o1: Operand,
+        f1: FaceKey,
+        o2: Operand,
+        f2: FaceKey,
+    ) -> Option<(crate::rim_wedge::Rim<T>, Sign)> {
+        let rim = self.junction(o1, f1, o2, f2)?.rim?;
+        match self.cover(o1, f1, o2, f2)? {
+            CoverSide::Off(side) => Some((rim, side)),
+            CoverSide::On | CoverSide::Unread => None,
+        }
     }
 
     /// Whether the (operand-tagged) pair is a `Rest` or continuation
@@ -3280,8 +3284,8 @@ impl<T: crate::props::AtRestPolicy> GluedPairs<T> {
     }
 
     /// The junction the (operand-tagged) pair was glued as, if it was: its rim,
-    /// where the two faces touch along it, and whether it parts them
-    /// ([`JunctionCert::parting_rim`]).
+    /// where the two faces touch along it, and whether their carriers meet
+    /// there alone ([`JunctionCert::alone`]).
     pub(in crate::boolean) fn junction(
         &self,
         o1: Operand,
@@ -8798,6 +8802,7 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
         let [a_sectors, b_sectors] = sectors::pair_sectors(
             [(&a, c.a, &tips[0]), (&b, c.b, &tips[1])],
             |fa, fb| declared.verified_one_carrier(Operand::A, fa, Operand::B, fb),
+            |own, f, other| declared.beside_rim(own, f, own.other(), other),
             band,
         )?;
         // A touching vertex whose partner runs along the face, which
@@ -8857,7 +8862,7 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
             [&a_sectors, &b_sectors],
             &contacts,
             |fa, fb| declared.glued_use((Operand::A, &a, fa), (Operand::B, &b, fb)),
-            |fa, fb| declared.glued_faces(fa, fb),
+            |fa, fb| declared.touch(Operand::A, fa, Operand::B, fb),
             band,
         )?;
         // A partner along the touched face, its side unread, refuses
@@ -9492,6 +9497,7 @@ fn verify_glued_contacts<T: geom_brep::ScalarLanes>(
                     JunctionCert {
                         kinds: junction.kinds,
                         rim: Some(junction.rim),
+                        alone: junction.alone,
                         touch: junction.touch,
                     },
                 );
@@ -9505,6 +9511,7 @@ fn verify_glued_contacts<T: geom_brep::ScalarLanes>(
                     JunctionCert {
                         kinds: (kind(a, fa), kind(b, fb)),
                         rim: None,
+                        alone: None,
                         touch: crate::rim_wedge::Touch::default(),
                     },
                 );
@@ -9816,16 +9823,12 @@ pub(in crate::boolean) struct JunctionCert<T: Real> {
     /// The rim, or none for a given junction whose record carries no
     /// circle.
     pub(in crate::boolean) rim: Option<crate::rim_wedge::Rim<T>>,
+    /// The rim, where the two carriers meet along it and nowhere else
+    /// ([`GluedJunction::alone`]).
+    pub(in crate::boolean) alone: Option<crate::rim_wedge::Rim<T>>,
     /// Where along the rim the junction was glued
     /// ([`crate::rim_wedge::Touch`]); empty for a given junction.
     pub(in crate::boolean) touch: crate::rim_wedge::Touch<T>,
-}
-
-impl<T: Real> JunctionCert<T> {
-    /// The rim, where it parts the two faces ([`crate::rim_wedge::Touch::parts`]).
-    pub(in crate::boolean) fn parting_rim(&self) -> Option<crate::rim_wedge::Rim<T>> {
-        self.rim.filter(|_| self.touch.parts(self.kinds))
-    }
 }
 
 /// What [`GluedPairs`] keeps of a glued tangency: its carriers' kinds
@@ -10631,6 +10634,14 @@ pub(in crate::boolean) struct GluedJunction<T: Real> {
     pub(in crate::boolean) kinds: (geom::SurfaceKind, geom::SurfaceKind),
     /// The circle both faces end on.
     pub(in crate::boolean) rim: crate::rim_wedge::Rim<T>,
+    /// The rim, where the two carriers meet along it and nowhere else: their
+    /// pose shows them about one axis and tangent there
+    /// ([`geom_brep::coaxial_tangent`]). So an edge on either meets the
+    /// other's carrier where it meets the rim's circle, or nowhere, however far
+    /// round or past the rim the two faces run. `None` where the pose does not
+    /// show it, which claims nothing: a tube that leaves a bend smoothly has
+    /// another axis, and may cross the bend's carrier farther on.
+    pub(in crate::boolean) alone: Option<crate::rim_wedge::Rim<T>>,
     /// Where along it they both end, leaving it on opposite sides.
     pub(in crate::boolean) touch: crate::rim_wedge::Touch<T>,
     /// The rim's identity margin ([`crate::rim_wedge::shared_rim`]), the
@@ -10765,7 +10776,9 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
                     let routing =
                         rim_routing((a, fa, &sa, sense_a), (b, fb, &sb, sense_b), rim, band);
                     let faces = [(fa, &sa), (fb, &sb)];
-                    if let Some(junction) = junction_of(a, b, faces, rim, &routing, identity, band)
+                    if let Some(junction) =
+                        junction_of(a, b, faces, (rim, meet), &routing, identity, band)
+                            .map_err(Refused)?
                     {
                         return Ok(DistinctGlue::Junction(junction));
                     }
@@ -10977,8 +10990,8 @@ fn nested_rim<T: geom_brep::ScalarLanes>(
 pub enum RimDoor {
     /// Glued a rim junction.
     Junction,
-    /// Glued a rim junction whose rim parts the two faces.
-    PartingRim,
+    /// Glued a rim junction whose two carriers meet at the rim alone.
+    AloneAtRim,
     /// Glued a tangency.
     Tangent,
     /// Read as no tangency (a crossing, a corner all round, a ruling).
@@ -11035,9 +11048,7 @@ pub fn rim_door<T: crate::props::AtRestPolicy>(
                 b.proven_face(fb).expect_described().kind(),
             );
             let door = match verify_distinct(a, fa, b, fb, DeclarationRead::Moot, band) {
-                Ok(DistinctGlue::Junction(glued)) if glued.touch.parts(glued.kinds) => {
-                    RimDoor::PartingRim
-                }
+                Ok(DistinctGlue::Junction(glued)) if glued.alone.is_some() => RimDoor::AloneAtRim,
                 Ok(DistinctGlue::Junction(_)) => RimDoor::Junction,
                 Ok(DistinctGlue::Tangent(_)) => RimDoor::Tangent,
                 Err(TangencyFailure::NotTangent) => RimDoor::NotTangent,
@@ -11068,31 +11079,44 @@ pub fn rim_door<T: crate::props::AtRestPolicy>(
 /// door then reads the rim as it would without the junction, so nothing
 /// here refuses: what an undecided routing means is the table's, and
 /// the routing's after it ([`route_rim`]).
+///
+/// Of a junction, whether the two carriers meet at the rim alone is asked
+/// here once, of their pose read across `meet` ([`GluedJunction::alone`]). A
+/// pose in band shows nothing, and stays open on the record.
+///
+/// # Errors
+///
+/// The pose reading's broken invariant ([`coaxial_circle`]).
 fn junction_of<T: crate::props::AtRestPolicy>(
     a: &Body<T>,
     b: &Body<T>,
     [(fa, sa), (fb, sb)]: [(FaceKey, &geom::Surface<T>); 2],
-    rim: crate::rim_wedge::Rim<T>,
+    (rim, meet): (crate::rim_wedge::Rim<T>, geom_brep::ExtentBall<T>),
     routing: &RimRead,
     margin: MarginDiag,
     band: Band,
-) -> Option<GluedJunction<T>> {
+) -> Result<Option<GluedJunction<T>>, BooleanError> {
     if !matches!(routing, Ok(crate::rim_wedge::RimRouting::Seam)) {
-        return None;
+        return Ok(None);
     }
     let Ok((crate::rim_wedge::Departure::Opposite, touch)) =
         crate::rim_wedge::touch(a, fa, b, fb, rim, band)
     else {
-        return None;
+        return Ok(None);
     };
-    (crate::rim_wedge::rim_edges_convex(a, fa, rim, band)
-        && crate::rim_wedge::rim_edges_convex(b, fb, rim, band))
-    .then_some(GluedJunction {
+    if !crate::rim_wedge::rim_edges_convex(a, fa, rim, band)
+        || !crate::rim_wedge::rim_edges_convex(b, fb, rim, band)
+    {
+        return Ok(None);
+    }
+    let alone = matches!(coaxial_circle((sa, sb), meet, band)?, Ok(Some(_)));
+    Ok(Some(GluedJunction {
         kinds: (sa.kind(), sb.kind()),
         rim,
+        alone: alone.then_some(rim),
         touch,
         margin,
-    })
+    }))
 }
 
 /// The ruling's table's routing of a shared rim, or the escalation that

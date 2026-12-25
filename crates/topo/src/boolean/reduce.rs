@@ -2820,8 +2820,8 @@ fn locus_meetings<T: Decide + crate::props::AtRestPolicy>(
 /// it has none ([`one_approach_a_meeting`]): every approach the edge holds
 /// is then at a meeting inside it, or runs out through an end, which is on
 /// the carrier. Elsewhere, and with no meetings read (of two faces tangent
-/// along a rim they both end on, and of a junction whose rim does not part
-/// them, [`off_the_rim`]), every stretch has to be off the face.
+/// along a rim they both end on, and of a junction whose carriers are not
+/// shown to meet at its rim alone, [`off_the_rim`]), every stretch has to be off the face.
 ///
 /// # Errors
 ///
@@ -2911,19 +2911,28 @@ fn touch_inside<T: Decide + Bounds + crate::props::AtRestPolicy>(
     }
 }
 
-/// **What a covered arc of `x` meets of `face` where a rim parts its parent
-/// from it** ([`super::JunctionCert::parting_rim`]): the two faces have the rim
-/// in common and nothing else, so the arc meets `face` where it meets the rim,
-/// and its crossings of `face`'s carrier are not asked for. The rim bounds the
-/// parent all the way round, so the arc meets it at its own ends alone, and
-/// they are its whole incidence ([`covered_ends`]). `None` where no such rim is
-/// there, or the arc is not read clear of it between its ends: the arc's
-/// crossing reading then answers.
+/// **What a covered arc of `x` meets of `face` where a parent of it was glued to
+/// `face` a junction, and the two carriers meet at the rim alone**
+/// ([`super::JunctionCert::alone`]): the arc lies on its parent's carrier, so it
+/// meets `face`'s where it meets the rim's circle, and its crossings of that
+/// carrier are not asked for. How far either face runs is not asked either: a
+/// point of the circle is placed in `face`'s trim, as any end on its carrier is.
+/// An arc clear of the circle between its ends meets it there alone, and they are
+/// its whole incidence ([`covered_ends`]). `None` where no such rim is there, or
+/// the arc is not read clear of it between its ends: the arc's crossing reading
+/// then answers.
+///
+/// Either parent answers, and what one left open beside another that answers is
+/// superseded.
 ///
 /// # Errors
 ///
 /// [`covered_ends`]'s, and the curve reading's fault.
 #[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, an-edge-is-on-both-its-faces: each of an edge's two parents answers the one question of where the edge meets the rim; where one decides, the answer does not rest on what the other left open"
+)]
 fn off_the_rim<T: Decide + crate::props::AtRestPolicy>(
     (x, x_is, edge_key, edge): (&Body<T>, Operand, EdgeKey, &crate::entity::Edge),
     (y, face, surface): (&mut Body<T>, FaceKey, &geom::Surface<T>),
@@ -2933,28 +2942,38 @@ fn off_the_rim<T: Decide + crate::props::AtRestPolicy>(
     (band, tol): (Band, Tol),
     frontier: impl Fn() -> BooleanError,
 ) -> Result<Option<CurvedEvent<T>>, BooleanError> {
-    let parted = covering_parents(x, x_is, edge, face, declared).find_map(|(f, side)| {
-        let rim = declared
-            .junction(x_is, f, x_is.other(), face)?
-            .parting_rim()?;
-        Some((rim.circle(), side))
-    });
-    let Some((rim, cover)) = parted else {
-        return Ok(None);
-    };
+    use geom_core::k_stats::{detached, splice, splice_superseded};
     let curve = certified(x.proven_edge(edge_key))?;
     let span = geom_brep::curve_pair::Span::new(curve.carrier(), curve.params());
-    match span_on_locus(&span, (&rim, whole_turn(&rim)), band)? {
-        LocusMeetings::Points { inside, .. } if inside.is_empty() => {}
-        LocusMeetings::Points { .. } | LocusMeetings::Along | LocusMeetings::Unread => {
-            return Ok(None);
+    let reads: Vec<_> = covering_parents(x, x_is, edge, face, declared)
+        .filter_map(|(f, side)| {
+            let rim = declared.junction(x_is, f, x_is.other(), face)?.alone?;
+            Some((rim.circle(), side))
+        })
+        .map(|(rim, side)| {
+            let (met, log) = detached(|| span_on_locus(&span, (&rim, whole_turn(&rim)), band));
+            let clear =
+                matches!(&met, Ok(LocusMeetings::Points { inside, .. }) if inside.is_empty());
+            (met.map(|_| clear.then_some(side)), log)
+        })
+        .collect();
+    let answered = reads.iter().any(|(read, _)| matches!(read, Ok(Some(_))));
+    let mut covers = Vec::new();
+    for (read, log) in reads {
+        match read {
+            Ok(None) if answered => splice_superseded(log),
+            _ => splice(log),
         }
+        covers.extend(read?);
+    }
+    if covers.is_empty() {
+        return Ok(None);
     }
     covered_ends(
         x_is,
         (y, face, surface),
         ends,
-        |sign| cover.admits(sign),
+        |sign| covers.iter().all(|cover| cover.admits(sign)),
         |which| edge_face_read(x, x_is, edge, face, declared, which),
         (true, |_, _| Ok(None)),
         contacts,
@@ -12099,6 +12118,7 @@ mod junction_end_rows {
                 super::super::JunctionCert {
                     kinds: (geom::SurfaceKind::Cylinder, geom::SurfaceKind::Sphere),
                     rim: Some(rim),
+                    alone: Some(rim),
                     touch: crate::rim_wedge::Touch::of(
                         rim,
                         crate::rim_wedge::Stretch::Whole,
@@ -12167,14 +12187,15 @@ mod junction_end_rows {
         assert_eq!(value, asked::<geom_core::Interval>(), "the same readings");
     }
 
-    /// **An edge that leaves a parting rim has its end on the other face read**:
-    /// a drum stands on a half ball's flat side, the rim they share parting the
-    /// wall from the ball, and the wall's seam runs up from it. Its foot is
+    /// **An edge that leaves a rim the two carriers meet at alone has its end on the
+    /// other face read**:
+    /// a drum stands on a half ball's flat side, the wall and the ball meeting at the rim
+    /// they share alone, and the wall's seam runs up from it. Its foot is
     /// recorded against the ball, and its top is off on the cover's side and no
     /// event. Red where the ends are not read. With the cover on the other side
     /// the top is a crossing that it rules out, and the arm refuses.
     #[test]
-    fn an_edge_that_leaves_a_parting_rim_has_its_foot_recorded() {
+    fn an_edge_that_leaves_a_junctions_rim_has_its_foot_recorded() {
         let tol = geom_core::Tol::witness();
         let drum = crate::test_support_fixtures::seamed_drum::<f64>(1.0, 1.0, tol);
         let (cap, sphere) = crate::test_support_fixtures::sphere_cap(0.0, tol);
@@ -12200,6 +12221,7 @@ mod junction_end_rows {
                 super::super::JunctionCert {
                     kinds: (geom::SurfaceKind::Cylinder, geom::SurfaceKind::Sphere),
                     rim: Some(rim),
+                    alone: Some(rim),
                     touch: crate::rim_wedge::Touch::of(
                         rim,
                         crate::rim_wedge::Stretch::Whole,
@@ -12227,7 +12249,7 @@ mod junction_end_rows {
             (event, contacts)
         };
         let (event, contacts) = read(Sign::Positive);
-        let event = event.unwrap().expect("the rim parts the two faces");
+        let event = event.unwrap().expect("the two meet at the rim alone");
         assert!(
             !matches!(event, CurvedEvent::None),
             "the foot is an incidence"
@@ -12284,6 +12306,7 @@ mod junction_end_rows {
             super::super::JunctionCert {
                 kinds: (geom::SurfaceKind::Cylinder, geom::SurfaceKind::Sphere),
                 rim: Some(rim),
+                alone: Some(rim),
                 touch: crate::rim_wedge::Touch::of(
                     rim,
                     crate::rim_wedge::Stretch::Whole,
