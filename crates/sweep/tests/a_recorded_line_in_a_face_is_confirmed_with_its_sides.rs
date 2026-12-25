@@ -22,7 +22,7 @@ use core::f64::consts::PI;
 use crate::line_contact_support::{circle, rect, tol};
 use crate::mate2_common::boolean_body;
 
-use geom_core::{Band, Point2, Point3, Vec3};
+use geom_core::{Band, Decide, Point2, Point3, Vec3};
 use profile::test_support::bulge_loop;
 use profile::{ProfileLoop, SketchPlane};
 use sweep::Revolution;
@@ -414,6 +414,100 @@ fn a_wall_back_through_the_bore_it_left_refuses() {
             "{what}: {found:?}"
         );
     }
+}
+
+/// The block with a unit bore and its square plug grafted, the plug's side at
+/// `y = 0.8` running `past` the bore's wall at its far end.
+fn plugged<T: Decide + topo::AtRestPolicy>(past: T) -> Body<T> {
+    let c = geom_core::test_support::fixture::<T>;
+    let at = |x: f64, y: f64| Point2::new(c(x), c(y));
+    let on = |z: f64| SketchPlane::xy_at(Point3::new(c(0.0), c(0.0), c(z)));
+    let block = [(-2.0, -2.0), (2.0, -2.0), (2.0, 2.0), (-2.0, 2.0)];
+    let bore = vec![(at(0.0, 1.0), c(1.0)), (at(0.0, -1.0), c(1.0))];
+    let loops = vec![bulge_loop(corners(&block)), bulge_loop(bore)];
+    let mut body = extruded(on(0.0), loops, c(1.0), tol());
+    let mut side = corners(&[(0.6, 0.8), (-0.6, 0.8), (-0.6, -0.8), (0.6, -0.8)]);
+    side[1].0.x = side[1].0.x - past;
+    let plug = extruded(on(0.2), vec![bulge_loop(side)], c(0.6), tol());
+    topo::graft_disjoint(&mut body, &plug).unwrap();
+    body
+}
+
+/// The plug's edge at `(0.6, 0.8)`, its ends, and the bore's face that holds it.
+type Contact = (EdgeKey, [VertexKey; 2], FaceKey);
+
+/// Whether the gate finishes [`plugged`] beside its contact's records, and how
+/// many readings it leaves undecided.
+fn plugged_gate<T: Decide + topo::AtRestPolicy>(past: T, contact: Contact) -> (bool, usize) {
+    let body = plugged(past);
+    let (edge, ends, face) = contact;
+    let line = (Cell::Edge(edge), Cell::Face(face));
+    let ends = ends.map(|v| (Cell::Vertex(v), Cell::Face(face)));
+    let records = topo::test_support::records(&body, core::iter::once(line).chain(ends));
+    let frame = geom_core::k_stats::Bracket::open();
+    let read = topo::finish(Built::of(body).recording(records), tol());
+    let left = frame.finish().escalations;
+    (read.is_ok(), left.len())
+}
+
+/// **A box over which a wall may come back through its bore does not read at
+/// rest alone**: a plug's side runs past the bore, by less than the reading
+/// calls through at one end of some boxes and by more at the other. No box that
+/// finishes with nothing open holds a member that refuses, and every box clear
+/// of that turn, by less than its own width, finishes so. Red where the
+/// undecided reading is dropped, or where every one is kept.
+#[test]
+fn a_box_whose_wall_may_come_back_leaves_it_undecided() {
+    use geom_core::sym::{ParamSymbol, SymBudget, SymRules, with_session_rules};
+    use geom_core::{Interval, Sym};
+    let eps = Band::linear(tol()).unwrap().zero();
+    // Every scalar's body has one set of keys, so the contact is found at `f64`.
+    let twin = plugged(0.0);
+    let line = [0.2, 0.8].map(|z| Point3::new(0.6, 0.8, z));
+    let on = |v: VertexKey| {
+        let at = *twin.get_point(twin.get_vertex(v).unwrap().point).unwrap();
+        line.iter().any(|&p| (at - p).norm() < 1e-6)
+    };
+    let edges = twin
+        .edges()
+        .map(|(e, _)| (e, twin.edge_vertices(e).unwrap()));
+    let (edge, (a, b)) = edges
+        .into_iter()
+        .find(|&(_, (a, b))| on(a) && on(b))
+        .unwrap();
+    let mid = line[0] + (line[1] - line[0]) * 0.5;
+    let holds = |&f: &FaceKey| {
+        let read = topo::test_support::face_holds(&twin, f, mid, Band::linear(tol()).unwrap());
+        matches!(read, Ok(Some(topo::FaceContainment::In)))
+    };
+    let face = twin.faces().map(|(f, _)| f).find(holds).unwrap();
+    let contact = (edge, [a, b], face);
+
+    let member = |past: f64| plugged_gate(past * eps, contact).0;
+    let over = |lo: f64, hi: f64| {
+        let (lo, hi) = (lo * eps, hi * eps);
+        let budget = SymBudget {
+            max_terms: 256,
+            max_degree: 16,
+        };
+        let read = || {
+            let symbol = ParamSymbol::new(test_utils::symbol_id("past"));
+            let past = Sym::param_over(symbol, Interval::from_bounds(lo, hi), lo, hi);
+            plugged_gate(past, contact)
+        };
+        with_session_rules(budget, SymRules::shipped(), read).0
+    };
+    let mut finished = 0;
+    for (lo, hi) in [(10.0, 14.0), (30.0, 34.0), (38.0, 44.0), (41.0, 60.0)] {
+        let clean = over(lo, hi) == (true, 0);
+        let rest = [lo, f64::midpoint(lo, hi), hi].map(member);
+        assert!(
+            !clean || rest == [true; 3],
+            "{lo} to {hi} finishes over {rest:?}"
+        );
+        finished += usize::from(clean);
+    }
+    assert!(finished >= 2, "{finished} boxes finish");
 }
 
 /// The unit bore, its wall opened by a keyway about `-x` over `z`.

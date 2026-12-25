@@ -70,6 +70,24 @@ pub(crate) enum FaceUnread {
     Fault(&'static str),
 }
 
+impl FaceUnread {
+    /// The reading in band that left the run unread: a station placed in band
+    /// of the face's boundary, or the boundary pass meeting the line in band;
+    /// `None` for any other.
+    pub(crate) fn reading(self) -> Option<geom_core::Indeterminate> {
+        use geom_brep::curve_face::BoundaryRefusal;
+        use geom_brep::curve_pair::MeetKind;
+        match self {
+            Self::Placement(crate::contain::ContainError::Escalated { diag, .. })
+            | Self::Boundary(
+                BoundaryRefusal::Escalated(diag)
+                | BoundaryRefusal::Met(MeetKind::Escalated(diag) | MeetKind::Touch(diag)),
+            ) => Some(diag),
+            _ => None,
+        }
+    }
+}
+
 /// **Whether a tangent line runs through two faces' interiors**
 /// ([`line_runs_through_faces`], the one reading): some run of it
 /// over `overlap` lies strictly inside both faces.
