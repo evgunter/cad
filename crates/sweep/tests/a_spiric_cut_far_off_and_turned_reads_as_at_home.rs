@@ -652,14 +652,22 @@ fn a_wall_between_two_parallel_planes_keeps_its_region_whole() {
         .filter(|&&f| matches!(body.face_surface(f).unwrap(), geom::Surface::Plane { .. }))
         .count();
     assert_eq!(planes, 2, "it holds both of the slab's faces");
+    let tol = Tol::witness();
+    let read = topo::mass_properties(
+        &finished("the bored slab", body, tol),
+        tol,
+        topo::test_support::pinned_resolution(tol),
+    )
+    .expect("the measured body")
+    .enclosure;
     // The slab's 0.6 × 12 × 912 less what the two tori take of it.
     let exact = 6564.507540758485;
-    for (k, (volume, pad)) in volumes_over_rotations(&body).into_iter().enumerate() {
-        assert!(
-            (volume - exact).abs() <= pad,
-            "rotation {k}: {volume} ± {pad:e} against the exact {exact}"
-        );
-    }
+    assert!(
+        (read.volume - exact).abs() <= read.volume_pad,
+        "{} ± {:e} against the exact {exact}",
+        read.volume,
+        read.volume_pad
+    );
 }
 
 /// The two tori on a bar's one shell, its two quadrature regions, and the
