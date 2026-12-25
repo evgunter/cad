@@ -221,9 +221,8 @@ fn a_lens_is_read_on_each_analytic_chart() {
 
 /// **An analytic face whose side is not read refuses, once**: a lens 1.5ε
 /// across has no point clear of its edges. A cylinder's face is refused as
-/// that. A cone's is named by the chart-singularity arm, which does not tell
-/// whether its apex is in it. A sphere's is read off the poles, whatever its
-/// width.
+/// that. A cone's and a sphere's are named by the chart-singularity arm, which
+/// does not tell whether an apex or a pole is in them, and by it alone.
 ///
 /// *Breaks if* an unread analytic side passes, is refused as inverted, or is
 /// refused beside the finding that says why.
@@ -236,39 +235,31 @@ fn check_6_refuses_an_analytic_side_that_it_does_not_read() {
         "{:?}",
         check_6(&body)
     );
-    let body = On::Cone.lens(thin);
-    let said = read(&body);
     let unread = |side: &Result<Sign, ChartSideUnread>| {
         matches!(
             side,
             Err(ChartSideUnread::Refused(CurvedSideWhy::NotFound(_)))
         )
     };
-    assert!(said.iter().all(unread), "{said:?}");
-    let found = crate::validate_geometric(&body, Tol::witness()).unwrap_err();
-    for at in faces(&body) {
-        let on_it: Vec<_> = found
-            .iter()
-            .filter(|e| match e {
-                ValidationError::ChartSingularityUndecided { face, .. }
-                | ValidationError::CurvedSideUnread { face, .. }
-                | ValidationError::CurvedSenseInverted { face } => *face == at,
-                _ => false,
-            })
-            .collect();
-        assert!(
-            matches!(
-                on_it[..],
-                [ValidationError::ChartSingularityUndecided { .. }]
-            ),
-            "{on_it:?}"
-        );
+    for on in [On::Cone, On::Sphere] {
+        let body = on.lens(thin);
+        let said = read(&body);
+        assert!(said.iter().all(unread), "{on:?}: {said:?}");
+        let found = crate::validate_geometric(&body, Tol::witness()).unwrap_err();
+        for at in faces(&body) {
+            let singular = found.iter().any(|e| {
+                matches!(e, ValidationError::ChartSingularityUndecided { face, .. } if *face == at)
+            });
+            let sided = found.iter().any(|e| {
+                matches!(
+                    e,
+                    ValidationError::CurvedSideUnread { face, .. }
+                    | ValidationError::CurvedSenseInverted { face } if *face == at
+                )
+            });
+            assert!(singular && !sided, "{on:?}, {at:?}: {found:?}");
+        }
     }
-    let found = check_6(&On::Sphere.lens(thin));
-    assert!(
-        matches!(found[..], [ValidationError::CurvedSenseInverted { .. }]),
-        "{found:?}"
-    );
 }
 
 /// **The reader serves the interval scalar as it serves `f64`**: a drum's
