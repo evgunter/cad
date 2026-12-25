@@ -1367,6 +1367,13 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
     let null_copies = super::null_copy_rows(&red.null_edges);
     let copies = Descendants::null_copies(&red.null_edges);
     let along = connected.along.clone();
+    if super::probe_on() {
+        for (side, body, op) in [(0, &red.a, a), (1, &red.b, b)] {
+            for &(e, c) in &along[side] {
+                eprintln!("  ALONG {} member-edge {} now {} chord {}", ["a", "b"][side], super::probe_edge(op, body.split_root(e, |_| false).unwrap_or(e)), super::probe_edge(body, e), super::probe_edge(body, c));
+            }
+        }
+    }
     let scaffold = [
         connected.completed.iter().map(|p| p.a_face).collect(),
         connected.completed.iter().map(|p| p.b_face).collect(),

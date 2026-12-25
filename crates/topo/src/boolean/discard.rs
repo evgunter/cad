@@ -101,7 +101,19 @@ impl<T: geom_core::Real> LostRegions<T> {
                 .any(|d| d.operand == operand && matches!(d.region, RegionCell::Face(_)))
                 .then(|| (Arc::new(clone_of(operand)), op.holds_turned(operand)))
         });
-        Self { operands, parted }
+        let it = Self { operands, parted };
+        if super::probe_on() {
+            for d in discards {
+                let r = it.of(d);
+                let what = match d.region {
+                    RegionCell::Line(e) => format!("line {}", super::probe_edge(r.body(), e)),
+                    RegionCell::Face(f) => r.body().face(f).map(|v| v.edges().into_iter().map(|e| super::probe_edge(r.body(), e.edge) + &format!(" from {:?}; ", r.body().split_root(e.edge, |_| false).ok())).collect::<String>()).unwrap_or_default(),
+                };
+                let b: Vec<_> = d.bordered.iter().chain(&d.bordered_through).map(|s| s.edge).collect();
+                eprintln!("  LOST {:?} {:?} borders {:?} :: {}", d.operand, d.region, b, what);
+            }
+        }
+        it
     }
 
     /// The region that `row`, a discard row of the same boolean, lost.

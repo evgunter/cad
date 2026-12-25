@@ -305,6 +305,14 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
                         Cell::Vertex(v) => Some(*v),
                         Cell::Edge(_) | Cell::Face(_) => None,
                     }));
+                    if std::env::var("PROBE").is_ok() {
+                        let pt = |v: VertexKey| body.get_vertex(v).and_then(|d| body.get_point(d.point)).map(|p| format!("{p:?}")).unwrap_or("dead".into());
+                        eprintln!("  READ {:?} {:?} own {edge:?} ends {u:?} {} / {w:?} {} settle {us:?} {ws:?}", row.operand, row.region, pt(u), pt(w));
+                        for a in &us { for b in &ws { if let (Cell::Vertex(a), Cell::Vertex(b)) = (*a, *b) {
+                            let k = (a.min(b), a.max(b));
+                            eprintln!("      between {a:?} {b:?}: seams {:?} any {:?}", edges.get(&k), any_by_ends.get(&k));
+                        }}}
+                    }
                     for (&u, &w) in us.iter().flat_map(|u| ws.iter().map(move |w| (u, w))) {
                         let between = match (u, w) {
                             (Cell::Vertex(u), Cell::Vertex(w)) => edges.get(&(u.min(w), u.max(w))),

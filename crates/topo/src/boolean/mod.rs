@@ -8959,6 +8959,20 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
     // germs run along folds Out in each of them (`recl::Reversed`).
     // Read before the insertion moves any edge's end onto a copy.
     let ee = touch_rows(&a, &b, &vv, &line_touches)?;
+    if probe_on() {
+        for r in &ee {
+            eprintln!("  TOUCH a {} b {}", probe_edge(&a, r.a), probe_edge(&b, r.b));
+        }
+        for (_, a_s, b_s, records, raw, _) in classified.iter() {
+            for (r, w) in records.iter().zip(raw) {
+                let (x, y) = (recl::edge_edge_bound(w, a_s, b_s, true), recl::edge_edge_bound(w, a_s, b_s, false));
+                if let (Some(x), Some(y)) = (x, y) {
+                    let of = |body: &Body<T>, h| body.get_half_edge(h).map(|h| probe_edge(body, h.edge)).unwrap_or_default();
+                    eprintln!("  GERM {} a {} b {}", if r.survives() { "kept" } else { "folded" }, of(&a, x), of(&b, y));
+                }
+            }
+        }
+    }
     let edge_germs: Vec<[Vec<HalfEdgeKey>; 2]> = classified
         .iter()
         .map(|(_, a_s, b_s, records, raw, _)| {
@@ -14172,4 +14186,11 @@ mod result_refused_rows {
             "a fault beside it: every finding: {refused:?}"
         );
     }
+}
+
+pub(crate) fn probe_on() -> bool { std::env::var("PROBE").is_ok() }
+/// The edge's two ends, as text.
+pub(crate) fn probe_edge<T: Real>(b: &Body<T>, e: crate::entity::EdgeKey) -> String {
+    let p = |v| b.get_vertex(v).and_then(|d| b.get_point(d.point)).map(|p| format!("{:?}", p.to_array().map(|c| c))).unwrap_or_default();
+    b.edge_vertices(e).map(|(u, w)| format!("{e:?} {}-{}", p(u), p(w))).unwrap_or_else(|| format!("{e:?} dead"))
 }

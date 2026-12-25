@@ -797,6 +797,7 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
                 NaryOp::Subtract => (a, b, BooleanOp::Union),
                 NaryOp::Union | NaryOp::Intersect => (a, b, op.op()),
             };
+            if super::probe_on() { eprintln!(" JUDGE {a} {b}"); }
             let judgement = boolean_op_given(
                 pair_op,
                 members[a].body,
@@ -865,6 +866,7 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
             .as_ref()
             .map(|handed| handed.iter().map(|(pair, _)| pair.clone()).collect());
         let inputs = BooleanInputs::of(acc, members[member].body);
+        if super::probe_on() { eprintln!(" STEP {member}"); }
         let stepped = boolean_op_given(
             op.op(),
             acc,
