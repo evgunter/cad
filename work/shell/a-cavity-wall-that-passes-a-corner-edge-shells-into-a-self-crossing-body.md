@@ -72,14 +72,10 @@ or two, on any carrier. So:
 At 0.8° the crossing range is 0.06 to 0.08, and at 1.1° it is 0.03 to 0.07.
 With the foot or the top opened, each pose reads as it does closed.
 
-**One sound body refused on the way.** At ε = 1e-6 a quarter-turned
-vessel with a torus wall came back `MovedEdgesUnread` from the axial door:
-a rim and the section arc that leaves it at a corner. The walk of two
-curves stops cutting a piece at a floor, and where the floor lay between
-the band's two widths (7.7 µm there) no piece was ever decided to be
-within it, so the walk cut one down to no length until its budget was
-spent (`stops`, `crates/geom-brep/src/curve_pair/walk.rs`). It now stops
-at a piece that is within the band.
+**The walk under the reading had to end.** At ε = 1e-6 a quarter-turned
+vessel with a torus wall came back `MovedEdgesUnread` from the door for
+solids about one axis, because the walk of two curves cut one piece down
+to no length until its budget was spent. PR 10798 mended that walk.
 
 **What the reading does not see** is a hole carried whole past its face's
 outline, which meets no edge of it. Tier 3 refuses that body (its check 9).

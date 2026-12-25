@@ -181,7 +181,7 @@ fn lofted_loop(
         })
         .collect();
     let sections = vec![section.to_vec(); stations];
-    loft_body::<f64>(&sections, &places, vdeg, tol())
+    loft_body::<f64>(&sections, &places, &sweep::LoftMatch::InOrder, vdeg, tol())
         .unwrap()
         .body
         .into_body()
@@ -292,6 +292,7 @@ fn arc_prism_at(s: f64, dx: f64) -> Body<f64> {
     loft_body::<f64>(
         &[arc_section(s), arc_section(s)],
         &[0.0, 1.0].map(|h| SketchPlane::xy_at(Point3::new(dx * s, 0.0, h * s))),
+        &sweep::LoftMatch::InOrder,
         1,
         tol(),
     )

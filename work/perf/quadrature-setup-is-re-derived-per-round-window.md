@@ -159,3 +159,26 @@ On a 9 × 9-span conic wall, release: set-up 0.18 to 0.20 s and area pass 0.47 s
 The waste one level up, between the questions asked of one body, is `work/quad/each-question-re-derives-a-trimmed-faces-setup-and-first-round.md`.
 
 Band P4 → P3 (2026-12-24) with the merged row, which was P3.
+
+## Counted on lofted walls after a cut (LATHE, `lathe/spline-repeats`, 2026-12-24)
+
+Asks for a trimmed rational wall's set-up (`props/quad/trimmed.rs`,
+`Chart::of`) against the distinct questions, a question being the net and
+the trim box. Release, one run each, seconds inclusive:
+
+| body | operation | asks | distinct | set-up | the whole |
+|---|---|---|---|---|---|
+| lofted circle to circle, notched | the measure | 10 | 2 | 0.29 s | 0.6 s |
+| the same, pocketed | the measure | 12 | 2 | 0.31 s | 1.6 s |
+| the lily's leaf with its stem | the union | 6 | 2 | 3.0 s | 81 s |
+| the same | the measure | 12 | 2 | 5.9 s | 9.8 s |
+
+So on the leaf, whose two walls have many spans, five sixths of the set-up
+is a repeat, and it is half of the measure. The bodies are
+`crates/sweep/examples/loft_probe.rs` on `lathe/loft-probe` (`circ2`,
+`lily`).
+
+**Proposed: P1** (LATHE, 2026-12-24), for this row's owner to decide. A
+Boolean on a spline wall and the measure of its result are slow, and this
+set-up is 5.9 of the 9.8 s of the leaf's measure, asked 12 times for 2
+distinct questions.
