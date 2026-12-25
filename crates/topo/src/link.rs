@@ -4219,11 +4219,14 @@ impl<T: Decide> Link<T> {
     /// signed distance from the ball's sphere; it refuses the
     /// segment only where no read candidate is that near.
     ///
-    /// **Its derivative.** At a point scalar a candidate is read where
-    /// it stands, and its tangent is that of the pieces nearest it (each
-    /// piece's offset differentiated with the point held still), weighted
-    /// by point values only and grafted onto the value read, which stays
-    /// the `f64` one. One piece nearest, or two at a double root, give the
+    /// **Its derivative.** The least is a found value, and its tangent is
+    /// the envelope's ([`geom::StoresFoot::found`]): that of the pieces
+    /// nearest it, each piece's offset differentiated with the least's own
+    /// root held fixed, weighted by values only. A root's own tangent never
+    /// reaches the least: it is the share's along the segment, which has no
+    /// bound at a double root. Only a dual reads for a tangent, and what it
+    /// decides there picks a tangent and moves no value and no refusal. One
+    /// piece nearest, or two at a double root, give the
     /// envelope's. Two whose runs along the segment are decidedly opposite
     /// (a kink) give `λ·b_i + (1 − λ)·b_j`, `λ = a_j / (a_j − a_i)` of their
     /// runs `a` and own derivatives `b`: the tie's motion, bounded by the
@@ -4253,11 +4256,10 @@ impl<T: Decide> Link<T> {
     ///
     /// A candidate's refusal of [`Link::offset`] that no nearer reading
     /// settles, or a link with no wedge.
-    pub fn lowest_on(
-        &self,
-        (x0, x1): (Point3<T>, Point3<T>),
-        band: Band,
-    ) -> Result<T, LinkRefusal> {
+    pub fn lowest_on(&self, (x0, x1): (Point3<T>, Point3<T>), band: Band) -> Result<T, LinkRefusal>
+    where
+        T: geom::StoresFoot,
+    {
         let e = x1 - x0;
         let two = T::from_f64(2.0);
         let rd = Reading::carried_out(band);
@@ -4447,10 +4449,6 @@ impl<T: Decide> Link<T> {
         // A point scalar reads a candidate as the point it is; an
         // enclosure keeps every point it stands for.
         let point_of = |t: T| t.point_value();
-        // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — Link::lowest_on: a
-        //   closed-form root held still, so a piece's offset there carries the piece's own
-        //   derivative and no more; its reader reads the tangent, so it is no place
-        let still = |t: T| point_of(t).map(T::from_computed);
         let flip = |sign: Option<Sign>| match sign {
             Some(Sign::Positive) => Some(Sign::Negative),
             Some(Sign::Negative) => Some(Sign::Positive),
@@ -4491,9 +4489,15 @@ impl<T: Decide> Link<T> {
                 )
             }
         };
-        // The tangents a candidate at the point `x`, read `d` from
-        // the boundary with offset `v`, may carry ("Its derivative",
-        // above), each grafted onto `v`; none where one piece is nearest.
+        // `v`'s value with the tangent `w` reads.
+        let found = |v: T, w: T| {
+            let [v] = T::found([v.without_tangent()], |_| [w]);
+            v
+        };
+        // The offsets a candidate at the point `x` of a root held fixed,
+        // read `d` from the boundary with offset `v`, may be read as
+        // ("Its derivative", above), each of `v`'s value; none where one
+        // piece is nearest.
         let admissible = |x: Point3<T>, d: T, v: T, outside: bool| {
             let mut nearest: Vec<TiePiece> = every
                 .iter()
@@ -4523,8 +4527,6 @@ impl<T: Decide> Link<T> {
             if smooth {
                 return out;
             }
-            let base = still(v);
-            let graft = |w: T| Some(grafted(base?, w, still(w)?));
             let (start, end) = (
                 joined(Distance::apart(x, x0)),
                 joined(Distance::apart(x, x1)),
@@ -4539,8 +4541,8 @@ impl<T: Decide> Link<T> {
                     Some(Sign::Positive) => start,
                     Some(Sign::Negative) => end,
                 };
-                if alone {
-                    out.extend(graft(oi));
+                if alone && point_of(oi).is_some() {
+                    out.push(found(v, oi));
                 }
                 for &(oj, aj, sj) in &read[i + 1..] {
                     let opposite = matches!(
@@ -4548,33 +4550,40 @@ impl<T: Decide> Link<T> {
                         (Some(Sign::Positive), Some(Sign::Negative))
                             | (Some(Sign::Negative), Some(Sign::Positive))
                     );
-                    if let (true, Some(ai), Some(aj)) = (opposite, still(ai), still(aj)) {
-                        let l = aj / (aj - ai);
-                        out.extend(graft(oi * l + oj * (T::one() - l)));
+                    if opposite && [oi, oj, ai, aj].iter().all(|&w| point_of(w).is_some()) {
+                        // The pieces' share of the tie, fixed as the root is.
+                        let share = aj / (aj - ai);
+                        let [tie, _] = T::found([v, share].map(T::without_tangent), |[_, l]| {
+                            [oi * l + oj * (T::one() - l), share]
+                        });
+                        out.push(tie);
                     }
                 }
             }
             out
         };
-        // Each candidate read: its point, its offset, which side it is
-        // read on, and, at a point scalar, its distance and whether it
-        // stands outside (what its tangent is read from).
+        // Each candidate read where its root stands.
         let mut read: Vec<Candidate<T>> = Vec::new();
-        let mut refused: Vec<(Point3<T>, T, LinkRefusal)> = Vec::new();
+        let mut refused: Vec<(T, Point3<T>, T, LinkRefusal)> = Vec::new();
         for t in ts {
             if t.is_poison() || !t.is_bounded() {
                 continue;
             }
-            let at = still(t);
-            let x = on_segment(at.unwrap_or(t));
-            let got = self.reading(x, rd);
-            match got {
+            let x = on_segment(t);
+            match self.reading(x, rd) {
                 Ok((d, held)) => {
-                    let outside = held != Some(true);
-                    let v = if outside { d } else { -d };
-                    read.push((x, v, held, at.map(|_| (d, outside))));
+                    let v = signed(d, held);
+                    read.push(Candidate {
+                        t,
+                        x,
+                        v,
+                        held,
+                        d,
+                        refused: false,
+                    });
                 }
                 Err(why) => refused.push((
+                    t,
                     x,
                     self.distance(x, rd)
                         .ok_or(LinkRefusal::Unread(TouchUnread::Corrupt))?,
@@ -4582,39 +4591,79 @@ impl<T: Decide> Link<T> {
                 )),
             }
         }
-        for (x, d, why) in refused {
-            let held = read.iter().find_map(|&(y, _, held, _)| {
+        for (t, x, d, why) in refused {
+            let held = read.iter().find_map(|c| {
                 let ball = Round::sphere(x, d, true);
-                let inside = Distance::at(&ball, y)
+                let inside = Distance::at(&ball, c.x)
                     .and_then(|o| metric::sign_as(LinkRead::OffsetBall, o, band))
                     == Some(Sign::Negative);
-                if inside { held } else { None }
+                if inside { c.held } else { None }
             });
-            match held {
-                Some(true) => read.push((x, -d, held, None)),
-                Some(false) => read.push((x, d, held, None)),
-                None => return Err(why),
+            if held.is_none() {
+                return Err(why);
             }
+            let v = signed(d, held);
+            read.push(Candidate {
+                t,
+                x,
+                v,
+                held,
+                d,
+                refused: true,
+            });
         }
         let least = read
             .iter()
-            .map(|&(_, v, _, _)| v)
+            .map(|c| c.v)
             .reduce(T::min)
             .ok_or(LinkRefusal::Unread(TouchUnread::Corrupt))?;
-        // At a point scalar the least's tangent is its candidate's (the
-        // first whose value is the least's, the one `T::min` keeps): the
-        // pieces nearest it, picked among the admissible. Only that one
-        // is read for them.
+        // A candidate's offset with its root held fixed.
+        let fixed = |c: &Candidate<T>| {
+            let [v, _] = T::found([c.v, c.t].map(T::without_tangent), |[_, t]| {
+                let x = on_segment(t);
+                let d = if c.refused {
+                    self.distance(x, rd)
+                } else {
+                    self.reading(x, rd).ok().map(|(d, _)| d)
+                };
+                [signed(d.unwrap_or(c.d), c.held), c.t]
+            });
+            v
+        };
+        // The least's tangent, its value kept. At a point scalar it is its
+        // candidate's (the first whose value is the least's, the one
+        // `T::min` keeps): the pieces nearest it, picked among the
+        // admissible. Only that one is read for them. Elsewhere it is the
+        // least over the candidates, each point's root fixed.
         let least_at = point_of(least);
         let kept = read
             .iter()
-            .find(|&&(_, v, _, _)| least_at.is_some() && point_of(v) == least_at);
-        Ok(match kept {
-            Some(&(x, v, _, Some((d, outside)))) => {
-                pick_admissible(admissible(x, d, v, outside)).unwrap_or(least)
-            }
-            _ => least,
-        })
+            .find(|c| least_at.is_some() && point_of(c.v) == least_at)
+            .filter(|c| !c.refused && point_of(c.t).is_some());
+        let [least] = T::found([least.without_tangent()], |_| {
+            [match kept {
+                Some(c) => {
+                    let [tied, _] = T::found([c.v, c.t].map(T::without_tangent), |[v, t]| {
+                        let outside = c.held != Some(true);
+                        let read = admissible(on_segment(t), c.d, v, outside);
+                        [pick_admissible(read).unwrap_or_else(|| fixed(c)), c.t]
+                    });
+                    tied
+                }
+                None => read
+                    .iter()
+                    .map(|c| {
+                        if point_of(c.t).is_some() {
+                            fixed(c)
+                        } else {
+                            c.v
+                        }
+                    })
+                    .reduce(T::min)
+                    .unwrap_or(least),
+            }]
+        });
+        Ok(least)
     }
 
     /// **`q`'s distance from the cone's boundary**: the least, over every
@@ -4740,11 +4789,27 @@ fn off_ray<T: Decide>(q: Point3<T>, apex: Point3<T>, r: Point3<T>, band: Band) -
     )
 }
 
-/// A candidate [`Link::lowest_on`] read: its point, its offset, the side
-/// it is read on ([`Link::reading`]'s), and, at a point scalar, its
-/// distance and whether it stands outside, which its tangent is read
-/// from.
-type Candidate<T> = (Point3<T>, T, Option<bool>, Option<(T, bool)>);
+/// A candidate [`Link::lowest_on`] read.
+struct Candidate<T: Real> {
+    /// Its root along the segment.
+    t: T,
+    /// Its point.
+    x: Point3<T>,
+    /// Its offset.
+    v: T,
+    /// The side it is read on ([`Link::reading`]'s).
+    held: Option<bool>,
+    /// Its distance from the boundary.
+    d: T,
+    /// Whether its own side refused, and `held` is a nearer candidate's.
+    refused: bool,
+}
+
+/// The distance `d` signed by the side it is read on ([`Link::reading`]'s):
+/// negative in the material.
+fn signed<T: Real>(d: T, held: Option<bool>) -> T {
+    if held == Some(true) { -d } else { d }
+}
 
 /// A ray's line as [`Link::lowest_on`] reads it along a segment: its
 /// squared distance's `[t², t, 1]` coefficients, and the sectors whose
@@ -4760,16 +4825,8 @@ enum TiePiece {
     TiedRay(usize),
 }
 
-/// **`base`'s value carrying `w`'s tangent alone**, `still_w` being `w`
-/// read as a point: `base − (still_w − w)`. The value is `base`'s bit for
-/// bit, a `−0` included (`w`'s value less itself is `+0`, and `x − (+0)`
-/// is `x` at every `x`, where `−0 + (+0)` would be `+0`).
-fn grafted<T: Real>(base: T, w: T, still_w: T) -> T {
-    base - (still_w - w)
-}
-
 /// **The least's tangent among the admissible ones** at a candidate of
-/// [`Link::lowest_on`], each carrying the candidate's value: their
+/// [`Link::lowest_on`], each of the candidate's value: their
 /// `T::max`, which at equal values keeps the first listed, not the
 /// greatest tangent. Two or three admissible (a pair's tie and each piece alone)
 /// read one side's derivative. With four or more (a pyramid's apex on
@@ -7395,9 +7452,9 @@ mod tests {
     ///   `plain_constant(`, `enclosure_hull(`, `structure_nonzero(`) is read
     ///   only at fourteen named call sites, each
     ///   occurring once: four in `Link::lowest_on` (a candidate that is no
-    ///   bounded number is skipped; a candidate's location, the least's
-    ///   own candidate, its value and the tangent grafted onto it, and a
-    ///   pair's runs read as points, through one `point_of`; a band
+    ///   bounded number is skipped; a candidate's root, the least's own
+    ///   candidate, and a piece's offset and a pair's runs read as points,
+    ///   through one `point_of`; a band
     ///   joining two points of a point segment), three in
     ///   `Round::lowest_on` (the same skip, the whole segment standing in
     ///   where an enclosure has no bounded least, and a point scalar then
@@ -7496,7 +7553,8 @@ mod tests {
             open..balanced_end(module, open).expect("its closing brace")
         };
         let metric = body("\npub(crate) mod metric");
-        let lowest_on = body("\n    pub fn lowest_on(\n");
+        let lowest_on =
+            body("\n    pub fn lowest_on(&self, (x0, x1): (Point3<T>, Point3<T>), band: Band)");
         let round_lowest = body(
             "\n    pub fn lowest_on(&self, (x0, x1): (Point3<T>, Point3<T>)) -> Result<T, AtTheAxis>",
         );

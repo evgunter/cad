@@ -1732,3 +1732,68 @@ fn four_admissible_tangents_read_one_between_the_sides() {
         t.notes.join("\n")
     );
 }
+
+/// **A least at an end moves as its end does, whichever root reads it**: a
+/// turned block's corner, a segment falling by some `1e-4` toward its top
+/// face and ending on the plane of a side one, whose crossing is a root
+/// within rounding of that end and reads the lower of the two on some
+/// turns. The derivative
+/// is the end's own motion off the top face. Red if a root's own tangent
+/// reaches the least: the crossing slides along the segment, which falls.
+#[test]
+fn a_least_at_an_end_moves_as_the_end_does() {
+    let b = band();
+    let mut r = Rng(test_utils::fuzz::pinned(
+        "link_cone_oracle_end",
+        0x2468_ace0_1357_9bdf,
+    ));
+    let mut bad = Vec::new();
+    for i in 0..400 {
+        let turn = rot(&mut r);
+        let m = |v: V| turn[0] * v.x + turn[1] * v.y + turn[2] * v.z;
+        let link: Link<Dual<f64>> = corner(1.0).turned(turn).link();
+        let (yl, low) = (r.r(-0.8, -0.2), r.r(0.1, 0.3));
+        let high = low + 1e-4 * r.r(0.5, 2.0);
+        let q0 = m(Vec3::new(r.r(-0.9, -0.2), yl, high));
+        let q1 = m(Vec3::new(0.0, yl, low));
+        let (d0, d1) = (r.v(), r.v());
+        let want = d1.dot(m(z()));
+        match link.lowest_on((dp(q0, d0), dp(q1, d1)), b) {
+            Ok(g) if (g.value - low).abs() <= 1e-12 && (g.deriv - want).abs() <= 1e-9 => {}
+            got => bad.push(format!("#{i}: {got:?}, the end moves {want}")),
+        }
+    }
+    assert!(bad.is_empty(), "{} of 400:\n{}", bad.len(), bad.join("\n"));
+}
+
+/// **A tie's share does not move with the pieces it weighs**: a block's
+/// corner with its faces in the order `x, z, y`, a segment short beside the
+/// band's inverse where `x` and `y` tie and `z` stands a quarter of the
+/// band's zero off them, falling as `y` does. The tangent read is the first
+/// pair's, `x` and `z` at their share of a half. Red if the share's own
+/// tangent reaches the least: it is the moves over the run, and what the
+/// two offsets differ by, which the band alone bounds, does not cancel it.
+#[test]
+fn a_ties_share_is_held_as_its_root_is() {
+    let b = differences_band();
+    let eps = geom_core::tolerance::DEFAULT_EPS;
+    let link: Link<Dual<f64>> = corner_in_order([0, 2, 1]).link();
+    let mut r = Rng(test_utils::fuzz::pinned(
+        "link_cone_oracle_share",
+        0x0f1e_2d3c_4b5a_6978,
+    ));
+    let mut bad = Vec::new();
+    for i in 0..64 {
+        let run = eps * r.r(2e2, 2e3);
+        let mid = Vec3::new(-0.5, -0.5, -0.5 - 0.25 * eps);
+        let half = Vec3::new(run, -run, -run) * 0.5;
+        let (d0, d1) = (r.v(), r.v());
+        let moved = (d0 + d1) * 0.5;
+        let want = (moved.x + moved.z) * 0.5;
+        match link.lowest_on((dp(mid - half, d0), dp(mid + half, d1)), b) {
+            Ok(g) if (g.value + 0.5).abs() <= 1e-12 && (g.deriv - want).abs() <= 1e-6 => {}
+            got => bad.push(format!("#{i}, run {run:e}: {got:?}, the tie moves {want}")),
+        }
+    }
+    assert!(bad.is_empty(), "{} of 64:\n{}", bad.len(), bad.join("\n"));
+}

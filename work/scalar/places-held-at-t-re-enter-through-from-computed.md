@@ -80,3 +80,13 @@ gone, and `Link::lowest_on` is the one left:
   enter as places (`run_window`). A foot clamped at one takes the tangent
   of the foot's equation. No dual marches a component, so the row for it
   builds one by hand.
+
+**2026-12-25 (`scalar/the-lowest-point-on-a-link-holds-its-root-still`).**
+The last is gone. `Link::lowest_on` reads each candidate where its root
+stands, tangent and all, and hands out the least alone through
+`StoresFoot::found`: the least's tangent is the envelope's, formed inside
+the door's step, where the root and a tie's share are held fixed. At
+`f64` and `Sym` no tangent is read for, so the 6 to 26 decisions a call
+asked to pick one are not asked; they came last, and what is left is the
+old record's prefix on eleven segments at four scalars. At `Sym` the
+least is now an expression of its root and holds no unknown.
