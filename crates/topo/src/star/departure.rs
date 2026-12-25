@@ -55,9 +55,10 @@ pub(crate) enum Behind<T: Real> {
 
 impl<T: Decide> Departure<T> {
     /// **The one door**: how orbit half-edge `he` leaves `vertex`, its
-    /// start. A line by its chord to its far vertex; a curved edge by its
-    /// walk tangent there, its bend and its arc; either's reach read off
-    /// its cover from the vertex ([`crate::cover::departure_reach`]).
+    /// start. A line by its course ([`crate::straight_edge`]); a curved
+    /// edge by its walk tangent there, its bend and its arc; either's reach
+    /// read off its cover from the vertex
+    /// ([`crate::cover::departure_reach`]).
     ///
     /// # Errors
     ///
@@ -78,7 +79,8 @@ impl<T: Decide> Departure<T> {
             .unwrap_or_else(|| unreachable!("{he:?}'s edge is certified, so its reach is read"));
         let (dir, behind) = if curve.carrier().as_line().is_some() {
             (
-                UnitVec3::chord(p_far - base).0,
+                crate::straight_edge::heading(body, he)
+                    .unwrap_or_else(|| unreachable!("{he:?}'s edge is certified and straight")),
                 Behind::LineEdge { base, far: p_far },
             )
         } else {
