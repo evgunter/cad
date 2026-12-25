@@ -6593,3 +6593,16 @@ pair was not the one its row guessed: the shelf and the top end level by constru
 about does.** Known sites left: `topo`'s check 9 (`gaps_apart`), which stopped none of 32 extruded sketches.
 Two things I could not settle by reading went to the reviewer: a certificate that is asked at `f64` in
 more places than its proof covered and charges no rounding, and an overlap measured along either segment.
+
+### 2026-12-25 06:35Z — PR 11011's review: one MAJOR, and a wrong `f64` answer that main has
+
+- **M1** as logged at 06:24Z, demonstrated on 44 of 24,000 draws. No document is known to certify
+  wrongly by it: both callers in `topo` read the first-order direction beside it. All taken.
+- **On main already:** `carrier_distance::departure`, asked from the far end of a span of one whole turn
+  that starts at a root, reads the side of the wrong meeting where the conic has a second root: 547 of
+  3,647 such readings at `f64`, by up to 1.9 m. The seam's meeting is named as the start and stands on
+  the copy near the stop. Cured in the same PR if small. Whether a document reaches it is asked.
+- **Class: a type that hands on "what was left open" has to tell what the reader avoided from what it
+  used.** `Unrested::past` took both together, and a sentence at the call stood in for the proof.
+- 64,000 clean draws of the closed-box search said nothing of the one reader that drops readings on an
+  answer, since it was never drawn.
