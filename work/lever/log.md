@@ -74,3 +74,7 @@ Append-only. Newest last. Times are `date -u`.
   - `claim::met` logs its question at the box lane only, so the two lanes' records part. It is to ask at both.
   - A pair of spheres proven by the symbols reads unproven, since the door's margin is now a range's end. The replay gets a reading for spheres, as it has for planes and cylinders.
 - 2026-12-25 05:00Z — **PR 10639's second fix pass is in** (`e2821ec52ab`): 132,120 cuts at three ε, none newly landed, 26 lost at the band's edge. Its reviewer reads the fix; the slow rows and the demos run beside it.
+- 2026-12-25 05:35Z — **`topo` and `geom-brep`'s 1,315 slow rows are done on PR 7948's branch**: four more reds against main, from three causes.
+  - `a_plane_sliver_is_refused_by_its_far_part_by_name` (two rows): tier 3 refuses the wedge itself, as its two faces are not told apart. That is PR 10863's question 1, so the rows wait for the answer.
+  - `a_seat_divided_along_a_ring_or_met_with_a_seat_refuses_at_the_carry`: an orientation is read at margin 0 between faces read as one plane. Being traced.
+  - `a_needle_cavity_builds_at_every_definite_width_and_holds_it_as_a_void`: the branch builds a pose that the row pins as refused. A gain if the body holds; being checked.
