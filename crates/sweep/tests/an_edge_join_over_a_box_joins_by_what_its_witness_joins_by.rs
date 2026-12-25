@@ -138,6 +138,38 @@ fn a_cut_that_touches_a_rim_leaves_one_record_over_a_box() {
     }
 }
 
+/// Touches whose section crosses the wall's seam, so its two arcs lie in two
+/// faces of the one wall.
+const ACROSS_THE_SEAM: [(f64, f64); 2] = [(0.7, 0.4), (0.1, 0.4)];
+
+/// How many readings of a point on a carrier `record` holds: what a join
+/// that walks one edge onto the other leaves.
+fn walked(record: &Recorded) -> usize {
+    record
+        .verdicts
+        .iter()
+        .filter(|v| format!("{v:?}").contains("CarrierRead"))
+        .count()
+}
+
+/// **Two arcs of one section in two faces of one wall join by its statement
+/// too**: the split reads a wall's section once. Red where it reads the
+/// section again for each face, when the join walks one arc onto the other
+/// and a box leaves it undecided.
+#[test]
+fn a_cut_that_crosses_the_walls_seam_joins_by_the_walls_one_section() {
+    for pose in ACROSS_THE_SEAM {
+        assert_eq!(walked(&cut::<f64>(1.0, pose)), 0, "{pose:?}: no walk");
+    }
+    if !ends_certify_over_an_enclosure() {
+        return test_utils::vacuity::stood_down(
+            "a cut that crosses the wall's seam, over a box",
+            "at this ε the cut's own ends are undecided there, before any join",
+        );
+    }
+    over_a_box(ACROSS_THE_SEAM[0], 1e-6);
+}
+
 /// The first edge of `body` on a `kind`.
 fn first_on<T: Decide>(body: &Body<T>, kind: CurveKind) -> EdgeKey {
     let on = |e: &EdgeKey| certified(body, *e).carrier().kind() == kind;
@@ -218,11 +250,7 @@ where
     let record = record.finish();
     assert_eq!(joins.len(), 1, "{kind:?} at {}: one join", T::NAME);
     assert!(record.escalations.is_empty(), "{kind:?} at {}", T::NAME);
-    record
-        .verdicts
-        .iter()
-        .filter(|v| format!("{v:?}").contains("CarrierRead"))
-        .count()
+    walked(&record)
 }
 
 /// **A split edge is joined back by its parent's statement, over a box as at
