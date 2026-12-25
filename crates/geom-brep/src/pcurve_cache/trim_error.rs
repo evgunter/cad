@@ -1,6 +1,6 @@
 //! **How far a spline face's trim, read as its row's image, may lie from
 //! the edge** ([`PcurveCache::trim_error`]): the row's check 4 taken at
-//! [`Interval`].
+//! [`Interval`](geom_core::Interval).
 
 use std::sync::Arc;
 
