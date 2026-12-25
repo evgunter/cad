@@ -218,29 +218,31 @@ fn an_answer_to_an_earlier_document_is_dropped() {
     assert!(held.is_some(), "it is in the product already");
 }
 
-/// **An act pressed after it was tried works out nothing again.** The body
-/// is put in the product, which its finding offers and tries. Red if a trial
-/// keeps nothing for the document's runs.
+/// **An act pressed after it was tried works out nothing again**, though
+/// another was tried after it: each of two bodies is put in the product,
+/// which their findings offer and try. Red if a trial keeps nothing for the
+/// document's runs, or if the next trial takes its place.
 #[test]
 fn a_tried_act_is_pressed_for_nothing() {
-    let (mut session, [near, _], log) = blocks();
-    let add = SessionOp::AddToProduct {
-        node: near,
-        body: None,
-    };
-    session.tried_out(draw_checks);
-    let tried = asked(&log)
-        .into_iter()
-        .flatten()
-        .any(|question| matches!(question, Question::Act((op, Some(_))) if *op == add));
-    assert!(tried, "its finding offers it");
-    let landed = session.committed_doc().clone();
-    let pressed = session.perform(add);
-    assert!(pressed.refusal.is_none(), "{:?}", pressed.refusal);
-    session.pump();
-    let nodes = |doc: &Doc<_>| doc.ids().len();
-    assert!(nodes(session.committed_doc()) > nodes(&landed));
-    assert_eq!(session.evaluation().expect("landed").recomputed, 0);
+    for body in 0..2 {
+        let (mut session, bodies, log) = blocks();
+        let add = |node| SessionOp::AddToProduct { node, body: None };
+        session.tried_out(draw_checks);
+        let tried = asked(&log);
+        for node in bodies {
+            let tried = tried.iter().flatten().any(
+                |question| matches!(question, Question::Act((op, Some(_))) if *op == add(node)),
+            );
+            assert!(tried, "its finding offers it");
+        }
+        let nodes = |doc: &Doc<_>| doc.ids().len();
+        let before = nodes(session.committed_doc());
+        let pressed = session.perform(add(bodies[body]));
+        assert!(pressed.refusal.is_none(), "{:?}", pressed.refusal);
+        session.pump();
+        assert!(nodes(session.committed_doc()) > before);
+        assert_eq!(session.evaluation().expect("landed").recomputed, 0);
+    }
 }
 
 /// **A new document lets go of the old one's run**, though an act was tried

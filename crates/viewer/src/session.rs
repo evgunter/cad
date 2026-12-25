@@ -8248,11 +8248,11 @@ impl DocSession {
     }
 
     /// **Where `doc`, a scratch document, stands every copy**, solved
-    /// over the document's kept results; refused as its commit would be, where the
-    /// history cannot hold it, and where `placement`'s does not stand. Of
-    /// a run that stopped it is every copy that settled, and `placement`'s
-    /// in any case, run by itself, over the run `prior`, where that run had
-    /// not reached it.
+    /// over the document's kept results; refused as its commit would be,
+    /// where the history cannot hold it, and where `placement`'s does not
+    /// stand. Of a run that stopped it is every copy that settled, and
+    /// `placement`'s in any case, run by itself, over the run `prior`, where
+    /// that run had not reached it.
     fn stood(
         &self,
         doc: &Doc<ProfileProgram>,
