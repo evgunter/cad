@@ -31,6 +31,7 @@ pub mod measure;
 pub mod members;
 mod memo;
 pub(crate) mod parts;
+mod ports;
 
 use crate::say;
 use crate::sentence;
@@ -62,6 +63,7 @@ pub use counters::EvalCounters;
 pub(crate) use framed::{Frame, GraftIn};
 pub use framed::{Framed, Held};
 pub use memo::{ContentBits, ContentKey, KeyHasher, NamingKey};
+pub(crate) use ports::{NodePorts, OutputPorts};
 pub use site::{NaryAt, NotNamed, Site, SiteEntry, SiteName, SiteOn, SiteOperand};
 pub(crate) use topo::Seat;
 use underway::Left;
@@ -198,7 +200,7 @@ pub struct Evaluation<T: topo::AtRestPolicy + Decide> {
     pub env: crate::expr::VarEnv<T>,
     /// Each output variable of the evaluated document and the port that
     /// defines it: what [`Self::table`] reads a variable through.
-    reads: Arc<BTreeMap<crate::VarId, (RecipeNodeId, u8)>>,
+    reads: Arc<OutputPorts>,
     /// Each source of the evaluated document reading an output whole, and
     /// that output's port ([`crate::Doc::source_ports`]): a source's table
     /// is its body's.
@@ -372,9 +374,10 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
     /// document.
     pub fn output_var(&self, node: RecipeNodeId, port: u8) -> Option<crate::VarId> {
         self.reads
+            .of_node(node)
             .iter()
-            .find(|(_, at)| **at == (node, port))
-            .map(|(&var, _)| var)
+            .find(|(at, _)| *at == port)
+            .map(|&(_, var)| var)
     }
 
     /// **The variables of `node` that carry names**, in port order: one
@@ -382,14 +385,12 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
     /// each port its members hold bodies at, the family of bodies its
     /// read gathers there ([`FamilyResult::bodies`]).
     pub fn named_outputs(&self, node: RecipeNodeId) -> Vec<crate::VarId> {
-        let mut ports: Vec<(u8, crate::VarId)> = self
-            .reads
+        self.reads
+            .of_node(node)
             .iter()
-            .filter(|&(&var, &(at, _))| at == node && self.output_names(var).is_some())
-            .map(|(&var, &(_, port))| (port, var))
-            .collect();
-        ports.sort_unstable();
-        ports.into_iter().map(|(_, var)| var).collect()
+            .map(|&(_, var)| var)
+            .filter(|&var| self.output_names(var).is_some())
+            .collect()
     }
 
     /// **The variable `at` names**: a read as it is; a node named alone
@@ -1755,10 +1756,12 @@ impl Evaluation<f64> {
             .into_iter()
             .map(|(id, value)| (id, Arc::new(NodeResult::Ok(value))))
             .collect();
-        let reads = nodes
-            .keys()
-            .map(|&node| (Self::hand_read(node), (node, 0)))
-            .collect();
+        let reads = OutputPorts::hand_built(
+            nodes
+                .keys()
+                .map(|&node| (Self::hand_read(node), (node, 0)))
+                .collect(),
+        );
         Self {
             epoch: crate::eval::Epoch::mint(),
             document,
@@ -5285,6 +5288,18 @@ pub trait ProfileLane: profile_lane::Sealed {
         None
     }
 
+    /// **`nominal`, sharing what it holds with `env`** where the two bind
+    /// alike ([`crate::shared_map::SharedMap`]), so that each node asks
+    /// whether they do ([`Self::is_first_pass`]) of what its member bound,
+    /// and not of the document's variables. `nominal` as it is on every
+    /// scalar that is never the first pass.
+    fn nominal_env(
+        _env: &crate::expr::VarEnv<Self>,
+        nominal: crate::expr::VarEnv<f64>,
+    ) -> crate::expr::VarEnv<f64> {
+        nominal
+    }
+
     /// **This lane's results as the nominal document's**, where this
     /// lane is the first pass ([`Self::pass_one`]'s condition): what a
     /// profile reading a trace resolves its first pass off
@@ -5344,6 +5359,17 @@ impl ProfileLane for f64 {
         binds_nominal(params, nominal).then_some(chain)
     }
 
+    fn nominal_env(
+        env: &crate::expr::VarEnv<f64>,
+        nominal: crate::expr::VarEnv<f64>,
+    ) -> crate::expr::VarEnv<f64> {
+        if binds_nominal(env, &nominal) {
+            env.clone()
+        } else {
+            nominal
+        }
+    }
+
     #[allow(private_interfaces)] // the trait's own
     fn nominal_results<'r>(
         results: &'r results::Results<'_, f64>,
@@ -5368,14 +5394,9 @@ fn binds_nominal(params: &crate::expr::VarEnv<f64>, nominal: &crate::expr::VarEn
         (ParamValue::Count(n), ParamValue::Count(m)) => n == m,
         _ => false,
     };
-    params.bindings.len() == nominal.bindings.len()
-        && params
-            .bindings
-            .iter()
-            .zip(&nominal.bindings)
-            .all(|((v, a), (w, b))| v == w && same(a, b))
-        && params.refused == nominal.refused
-        && params.written == nominal.written
+    params.bindings.same_by(&nominal.bindings, same)
+        && params.refused.same_by(&nominal.refused, |a, b| a == b)
+        && params.written.same_by(&nominal.written, |(), ()| true)
 }
 
 /// `f64` wearing a counter, and a lane of its own: its second pass
@@ -7038,7 +7059,7 @@ where
     // The NOMINAL environment, built beside the lane one and carried
     // with it as `wire::LaneEnv::nominal` — what it is and who reads
     // it is stated there; why the key owes it, at `tag::slot`.
-    let nominal_env = doc.var_env::<f64>();
+    let nominal_env = T::nominal_env(&env, doc.var_env::<f64>());
     // A profile reading a face's trace resolves its first pass off the
     // nominal document's bodies (`wire::trace`), as every program
     // expression resolves off the nominal environment: a lane that is
@@ -7288,7 +7309,7 @@ where
                 .collect(),
             order,
             env: env.clone(),
-            reads: Arc::new(doc.output_ports()),
+            reads: Arc::new(OutputPorts::of(doc)),
             sourced: Arc::new(doc.source_ports()),
             spaces: Arc::new(doc.spaces()),
             sym_table: geom_core::sym::table(),
@@ -7728,7 +7749,7 @@ where
         part_evaluations: 0,
         appearance: resolved_appearance,
         env: doc.var_env::<T>(),
-        reads: Arc::new(doc.output_ports()),
+        reads: Arc::new(OutputPorts::of(doc)),
         sourced: Arc::new(doc.source_ports()),
         spaces: Arc::new(doc.spaces()),
         parts_sym: Vec::new(),

@@ -1630,13 +1630,14 @@ fn expression_evaluation_tags_are_stable() {
     );
     let count = counts
         .var_env::<f64>()
-        .bindings
-        .into_values()
+        .values()
+        .map(|(_, &value)| value)
         .next()
         .expect("counts binds its variable");
     let mut wrong = lengths.var_env::<f64>();
-    for value in wrong.bindings.values_mut() {
-        *value = count;
+    let held: Vec<_> = wrong.values().map(|(var, _)| var).collect();
+    for var in held {
+        wrong.bind(var, count);
     }
     assert_eq!(
         tag(&eval(&read, &wrong).expect_err("the kinds disagree")),
