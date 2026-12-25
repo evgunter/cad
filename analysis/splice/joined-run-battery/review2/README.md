@@ -17,3 +17,6 @@ Not built by the workspace. Both go in `crates/topo/src/boolean/` as modules of
 `an_edge_that_ends_on_a_faces_corner_leaves_no_record_that_it_lies_there` in
 `planar_lane_rows.rs` on this branch is red at `38a672ecf` and green at
 `e3f2b0808`, at ε 1e-6, 1e-9 and 1.37e-12.
+
+- `rv10_side_gone`: a ridge that rests on a brick and leaves over its side, then a
+  second brick flush with the first, which takes the side away.
