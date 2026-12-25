@@ -14,7 +14,7 @@
 //! first whether the pair can stand for another than its pieces' (`walk`'s
 //! `strayed`); the pose's basin is proved, or the pose refuses. And over a box
 //! the polish lands at one place and a member's at another, so the ring is
-//! asked about every place where a member's can lie ([`Along::strays`]).
+//! asked about every place where a member's can lie ([`Along::members`]).
 //!
 //! **It runs on the value channel** (`T: Decide<Value = T>`), so no pair
 //! leaves it with a tangent that is not true: its callers read it through
@@ -295,7 +295,7 @@ impl<T: Decide> Along<T> {
     /// [`Self::beside`] as a length, asked of the search and not of the pair, so
     /// nothing of it is on the record: `+∞` where it bounds none, or where that
     /// is not decided.
-    pub(super) fn strays(&self, gap: T, curvature: T, span: T) -> T {
+    pub(super) fn members(&self, gap: T, curvature: T, span: T) -> T {
         let unbounded = T::from_f64(f64::INFINITY);
         if !geom_core::is_finite_length(curvature) {
             return unbounded;
@@ -413,7 +413,7 @@ pub(super) fn bound<N: geom_core::Names, T: Decide>(
             .map_or_else(|| T::from_f64(f64::NEG_INFINITY), |h| h - bend),
         reach,
         bend,
-        strays: T::from_f64(f64::INFINITY),
+        members: T::from_f64(f64::INFINITY),
         spans: super::pose::WindowSpans::MayPass,
     })
 }
@@ -450,7 +450,7 @@ pub(super) fn undecided<T: Decide>() -> WindowBound<T> {
         floor: T::from_f64(f64::NEG_INFINITY),
         reach: T::from_f64(f64::INFINITY),
         bend: T::from_f64(f64::INFINITY),
-        strays: T::from_f64(f64::INFINITY),
+        members: T::from_f64(f64::INFINITY),
         spans: super::pose::WindowSpans::MayPass,
     }
 }

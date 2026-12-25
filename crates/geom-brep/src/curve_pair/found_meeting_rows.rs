@@ -486,7 +486,7 @@ fn a_candidate_in_an_open_ring_is_held_or_off() {
                     floor: k(f64::NEG_INFINITY),
                     reach: k(f64::INFINITY),
                     bend: k(f64::INFINITY),
-                    strays: Boxed::from_f64(f64::INFINITY),
+                    members: Boxed::from_f64(f64::INFINITY),
                     spans: WindowSpans::Held,
                 }),
                 root: crate::curve_pair::Root::Own,
@@ -543,7 +543,7 @@ fn an_open_ring_passed_leaves_no_escalation() {
                     floor: k(floor),
                     reach: k(f64::INFINITY),
                     bend: k(f64::INFINITY),
-                    strays: Boxed::from_f64(f64::INFINITY),
+                    members: Boxed::from_f64(f64::INFINITY),
                     spans: WindowSpans::Held,
                 }),
                 root: crate::curve_pair::Root::Own,
@@ -1406,7 +1406,7 @@ fn an_undecided_witness_refuses_no_run_that_another_finds() {
 }
 
 /// **A member's pair can leave the ring where the box's holds both its
-/// points** ([`super::Found::answers_for`]): a line that ends on a flat ellipse
+/// points** (`Seat`): a line that ends on a flat ellipse
 /// and leans on it by 2.4e-3, slid across by a twelfth of the zero. The box's own
 /// pair is a gap of less than that from the meeting at the end, and the members
 /// of its lower part refuse. Red where a box's pair is not charged for how far a

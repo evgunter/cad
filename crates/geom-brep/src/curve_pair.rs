@@ -844,26 +844,59 @@ fn one_member<T: Decide>() -> bool {
 /// **Where a candidate stands**: a point read on both spans, or a polished
 /// pair's two, one on each span with a gap between.
 ///
-/// A meeting's ring holds it where it holds every point of it. A pair with one
-/// point at a meeting and the other a gap away is another place on the second
-/// curve, and may be all that is read of a second meeting there.
+/// A meeting's ring holds it where it holds every point of it, at every member.
+/// A pair with one point at a meeting and the other a gap away is another place
+/// on the second curve, and may be all that is read of a second meeting there.
+/// And a box's search ends at one place, and its member's at another as far off
+/// as the gap over the sine, `members` ([`WindowBound::members`]).
 #[derive(Clone, Copy, Debug)]
 struct Seat<T: geom_core::Real> {
     point: Point3<T>,
-    other: Option<Point3<T>>,
+    /// A polished pair's second point, and how far from the pair a member's can
+    /// lie.
+    pair: Option<(Point3<T>, T)>,
 }
 
 impl<T: geom_core::Real> From<Point3<T>> for Seat<T> {
     fn from(point: Point3<T>) -> Self {
-        Self { point, other: None }
+        Self { point, pair: None }
     }
 }
 
 impl<T: Decide> Seat<T> {
-    /// How far the farthest of its points lies from the meeting `m`.
-    fn distance_to(&self, m: Point3<T>) -> T {
+    /// Its own farthest point's distance from the meeting `m`.
+    fn own(self, m: Point3<T>) -> T {
         let own = (m - self.point).norm();
-        self.other.map_or(own, |q| own.max((m - q).norm()))
+        self.pair.map_or(own, |(q, _)| own.max((m - q).norm()))
+    }
+
+    /// The ring's reading of `distance` from a meeting, against the band's far
+    /// edge.
+    fn near(distance: T, band: Band) -> FarEdge {
+        far_edge(MeetRead::Same, geom_core::Margin::of(distance), band)
+    }
+
+    /// **How far every member's lies from the meeting `m`**, where its own is
+    /// short of the far edge: `None` where that says it. **A point scalar is its
+    /// own one member** ([`one_member`]), whose pair this is, however far off the
+    /// curves' free crossing lies: past an end that the pair is held at, it is no
+    /// pair of the spans.
+    fn members(self, m: Point3<T>, band: Band) -> Option<FarEdge> {
+        let (_, members) = self.pair.filter(|_| !one_member::<T>())?;
+        let own = self.own(m);
+        Some(geom_core::k_stats::step(
+            "the ring's own reading is on the record, and one left open is held apart",
+            || Self::near(own.enclosure_hull(own + members), band),
+            |_| true,
+        ))
+    }
+
+    /// It and every member's, against the ring of the meeting `m`.
+    fn against(self, m: Point3<T>, band: Band) -> FarEdge {
+        match Self::near(self.own(m), band) {
+            FarEdge::Short(near) => self.members(m, band).unwrap_or(FarEdge::Short(near)),
+            read => read,
+        }
     }
 }
 
@@ -877,10 +910,17 @@ fn ring<T: Decide>(
     band: Band,
 ) -> Ring {
     let seat = seat.into();
+    ring_by(found, |m| seat.against(m, band))
+}
+
+/// [`ring`], each meeting's distance as `read` reads it.
+fn ring_by<T: Decide>(
+    found: impl IntoIterator<Item = Point3<T>>,
+    read: impl Fn(Point3<T>) -> FarEdge,
+) -> Ring {
     let mut open: Option<OpenDistance> = None;
     for (at, m) in found.into_iter().enumerate() {
-        let distance = geom_core::Margin::of(seat.distance_to(m));
-        match (far_edge(MeetRead::Same, distance, band), &mut open) {
+        match (read(m), &mut open) {
             (FarEdge::Past(_), _) => {}
             (FarEdge::Open(more), Some(open)) => open.records.extend(more.records),
             (FarEdge::Open(first), None) => open = Some(first),
@@ -935,20 +975,34 @@ fn points_of<T: geom_core::Real>(found: &[Meeting<T>]) -> impl Iterator<Item = P
 
 /// The first refusal of `held` that no meeting of `points` answers for: one
 /// that no meeting's ring holds ([`Seat`]), or one left open, which stands.
+///
+/// **A box's refusal is answered by its own pair's place, and said open where a
+/// member's can lie past the ring** ([`Seat::members`]). A refusal on a meter has
+/// no reading of its own on the log, so the box would answer in silence what that
+/// member refuses.
 fn first_unanswered<T: Decide>(
     held: &[(Seat<T>, MeetFault)],
     points: &[Meeting<T>],
     band: Band,
 ) -> Option<MeetFault> {
-    held.iter()
-        .find(|(q, _)| match ring(points_of(points), *q, band) {
-            Ring::In(_) => false,
-            Ring::Out => true,
+    let answers = |seat: &Seat<T>| {
+        let own = |m| Seat::near(seat.own(m), band);
+        match ring_by(points_of(points), own) {
+            Ring::Out => false,
             Ring::Open(open) => {
                 open.stands();
+                false
+            }
+            Ring::In(at) => {
+                if let Some(FarEdge::Open(member)) = seat.members(points[at].point, band) {
+                    member.stands();
+                }
                 true
             }
-        })
+        }
+    };
+    held.iter()
+        .find(|(seat, _)| !answers(seat))
         .map(|&(_, fault)| fault)
 }
 
@@ -1029,11 +1083,12 @@ impl<T: Decide> Pair<T> {
         Self { on_a, on_b, ta, tb }
     }
 
-    /// Where it stands, by both its points.
-    fn seat(&self) -> Seat<T> {
+    /// Where it stands, by both its points, and by how far from it a member's
+    /// pair can lie.
+    fn seat(&self, members: T) -> Seat<T> {
         Seat {
             point: self.on_a,
-            other: Some(self.on_b),
+            pair: Some((self.on_b, members)),
         }
     }
 
@@ -1302,19 +1357,15 @@ impl<T: Decide> Found<T> {
             self.offer((a, b), (pair.on_a, c.root), || on_both(how).0, band);
             return;
         };
-        let seat = pair.seat();
+        let seat = pair.seat(bound.members);
         let open = match self.ring(seat, band) {
             Ring::Out => None,
             Ring::Open(open) => Some(open),
-            Ring::In(at) => match self.answers_for(at, seat, bound.strays, band) {
-                FarEdge::Short(_) => {
-                    how.supersede();
-                    self.stands_for(at, c.root);
-                    return;
-                }
-                FarEdge::Past(_) => None,
-                FarEdge::Open(open) => Some(open),
-            },
+            Ring::In(at) => {
+                how.supersede();
+                self.stands_for(at, c.root);
+                return;
+            }
         };
         let floor = geom_core::k_stats::decide_reported(
             EdgePairPose::Closest,
@@ -1352,28 +1403,6 @@ impl<T: Decide> Found<T> {
     /// Where `seat` stands to the ring of the meetings found.
     fn ring(&self, seat: impl Into<Seat<T>>, band: Band) -> Ring {
         ring(points_of(&self.points), seat, band)
-    }
-
-    /// **Whether the ring of the found meeting `at` holds the closest pair of
-    /// every member**, `seat` a polished pair's in it and `strays` how far from
-    /// it a member's can lie ([`WindowBound::strays`]). A box's search ends at
-    /// one place, and its member's at another as far off as the gap over the
-    /// sine; where nothing bounds that, the ring is open. **A point scalar is its
-    /// own one member, whose pair this is**, however far off the curves' free
-    /// crossing lies: past an end that the pair is held at, it is no pair of the
-    /// spans.
-    fn answers_for(&self, at: usize, seat: Seat<T>, strays: T, band: Band) -> FarEdge {
-        let own = seat.distance_to(self.points[at].point);
-        let distance = if one_member::<T>() {
-            own
-        } else {
-            own.enclosure_hull(own + strays)
-        };
-        geom_core::k_stats::step(
-            "the ring's own reading is on the record, and one left open is held apart",
-            || far_edge(MeetRead::Same, geom_core::Margin::of(distance), band),
-            |_| true,
-        )
     }
 
     /// **The found meeting `at` stands for a candidate of `root` in its
@@ -2025,6 +2054,8 @@ mod placed_rows;
 #[cfg(test)]
 mod plane_rows;
 #[cfg(test)]
+mod review_strayed_b_rows;
+#[cfg(test)]
 mod ringed_question_rows;
 #[cfg(test)]
 mod router_question_rows;
@@ -2046,5 +2077,3 @@ mod touch_spread_rows;
 mod two_arc_rows;
 #[cfg(test)]
 mod two_projections_rows;
-#[cfg(test)]
-mod review_strayed_b_rows;
