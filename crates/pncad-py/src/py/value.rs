@@ -70,7 +70,8 @@ fn capped_attr(py: Python<'_>, kind: &d::NodeErrorKind) -> PyResult<Py<PyAny>> {
     }
 }
 
-/// **A cap a refused node reached** (`EvaluationError.capped`): the
+/// **A cap a refused node reached** (`EvaluationError.capped`, and
+/// `AtRestEvidence.capped` for a node of a part): the
 /// search was still narrowing its answer when the work it was allowed ran
 /// out, so allowing more may answer it.
 ///
@@ -80,7 +81,7 @@ fn capped_attr(py: Python<'_>, kind: &d::NodeErrorKind) -> PyResult<Py<PyAny>> {
 /// `work_factor=` was, and a retry passes a larger one.
 #[pyclass(frozen, eq, hash, module = "pncad", skip_from_py_object)]
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
-pub(crate) struct ReachedCap(pncad::geom_core::descent::Capped);
+pub(crate) struct ReachedCap(pub(crate) pncad::geom_core::descent::Capped);
 
 #[pymethods]
 impl ReachedCap {
@@ -2116,26 +2117,24 @@ impl Evaluation {
     /// **The coincidences `node` decided from values** (D10), in
     /// decision order, a `⊔`'s census's rows between its members among
     /// them, each with what the coincidence door decided about it. A
-    /// node with no value raises as [`Self::value`] does; a door the
+    /// family answers its members' rows, whatever they yield; a node
+    /// that did not build raises as [`Self::value`] does; a door the
     /// run's `cancel=` token stopped raises `ChecksError` `canceled`, as
     /// `run_checks` does.
     fn coincidences(&self, py: Python<'_>, node: &NodeId) -> PyResult<Vec<Coincidence>> {
-        self.value(py, node)?;
+        // The stand, not the value: a family may be no one value, and
+        // its rows are its members'.
+        let rows = self.stand(py, *node)?.coincidences();
         let ev = self.at(py, node.0.into())?;
-        let Some(value) = ev.value(node.0) else {
-            return Ok(Vec::new());
-        };
         let proofs = d::coincide::prove(
             &self.doc,
-            &[(node.0, &*value.coincidences)],
+            &[(node.0, &**rows)],
             ev.parts_as_read().as_ref(),
             Tol::witness(),
             &self.stop,
         )
         .map_err(|canceled| super::checks::checks_err(py, &d::ChecksError::Canceled(canceled)))?;
-        value
-            .coincidences
-            .iter()
+        rows.iter()
             .zip(proofs.into_iter().flatten())
             .map(|(row, proof)| Coincidence::new(py, row, &proof, &self.doc))
             .collect()

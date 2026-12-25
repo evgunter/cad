@@ -20,6 +20,7 @@ use super::carrier_distance::{Run, RunReading};
 use super::pose::{Formed, Pose, PoseRefusal, Touch};
 use super::{Door, Undecided, route};
 use crate::curve_pair::{MeetFault, RootGap, RootPlace, RootUnplaced, Span, SpanEnd};
+use crate::half_angle::Left;
 use crate::roots::{RootRefusal, Unsettled};
 
 geom_core::decisions! {
@@ -1253,10 +1254,14 @@ pub(super) struct Walked<T> {
     pub(super) held: Vec<Held<T>>,
     /// Each window with whose it is and what refused it ([`WindowOf`]).
     pub(super) windows: Vec<WalkWindow<T>>,
+    /// Whether the walk read a point of the whole carrier on the surface
+    /// ([`crate::half_angle::ReadPast::touched`]).
+    touched: bool,
 }
 
-/// A window of [`Walked`]: where its meetings lie, and whose it is.
-pub(super) type WalkWindow<T> = ((T, T), WindowOf<T>);
+/// A window of [`Walked`]: where its meetings lie, whose it is, and what its
+/// walk left undecided off the record ([`crate::half_angle::UnsettledPiece`]).
+pub(super) type WalkWindow<T> = ((T, T), WindowOf<T>, Left);
 
 /// **Whose a walk's window is, with what refused it.**
 #[derive(Clone, Copy, Debug)]
@@ -1318,9 +1323,144 @@ impl<T> From<super::composite::CompositeRefusal> for WindowOf<T> {
     }
 }
 
-/// A located root whose slack misses the span, with its window's fault,
-/// for [`place`] to read against the span's ends ([`Walked::past_ends`]).
-pub(super) type PastEnd<T> = (crate::half_angle::Located<T>, MeetFault);
+/// A located root whose slack misses the span, with its window's fault and
+/// what that window rests on, for [`place`] to read against the span's ends
+/// ([`Walked::past_ends`]).
+pub(super) type PastEnd<T> = (crate::half_angle::Located<T>, MeetFault, Left);
+
+/// **A window beside what a refusal on it rests on**, off the record until
+/// the refusal is made ([`Unrested`]). A reading that put its own undecided
+/// readings on the record hands a window that holds none.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Standing<T: Real> {
+    window: Undecided<T, CrossWhy>,
+    left: Left,
+}
+
+impl<T: Real> Standing<T> {
+    /// A refusal on the window, which rests on what it holds.
+    fn rests(self) -> Undecided<T, CrossWhy> {
+        self.left.rests();
+        self.window
+    }
+}
+
+impl<T: Real> From<Undecided<T, CrossWhy>> for Standing<T> {
+    fn from(window: Undecided<T, CrossWhy>) -> Self {
+        Self {
+            window,
+            left: Left::on_the_record(),
+        }
+    }
+}
+
+/// **A crossing refusal whose windows still hold what they rest on.** Two
+/// doors open it, and neither shows a window and leaves its readings behind:
+/// the refusal stands ([`Self::rests`]), or a reader reads past its windows
+/// ([`Self::past`]).
+#[must_use = "a refusal's windows hold readings that are not on the record yet"]
+pub(super) struct Unrested<T: Real> {
+    found: Vec<Meeting<T>>,
+    windows: Vec<Standing<T>>,
+    beside_ends: Vec<BesideEnd<T>>,
+}
+
+impl<T: Real> Unrested<T> {
+    /// A refusal over one window, whose readings are on the record.
+    fn over(window: Undecided<T, CrossWhy>) -> Self {
+        Self {
+            found: Vec::new(),
+            windows: vec![window.into()],
+            beside_ends: Vec::new(),
+        }
+    }
+
+    /// **The refusal stands**, and rests on what each window holds.
+    pub(super) fn rests(self) -> CrossRefusal<T> {
+        CrossRefusal {
+            found: self.found,
+            windows: self.windows.into_iter().map(Standing::rests).collect(),
+            beside_ends: self.beside_ends,
+        }
+    }
+
+    /// **A reader that may answer past the windows**, from the meetings outside
+    /// them and from where they lie. What its answer rests on is what it did
+    /// with each ([`Past`]). Where it refuses, it rests on them all.
+    ///
+    /// # Errors
+    ///
+    /// `read`'s.
+    pub(super) fn past<R, E>(
+        self,
+        read: impl FnOnce(Vec<Meeting<T>>, &[Seen<T>]) -> Result<Past<R, Seen<T>>, E>,
+    ) -> Result<R, E> {
+        let seen: Vec<_> = self.windows.into_iter().map(Seen).collect();
+        match read(self.found, &seen) {
+            Ok(Past::Short(answer)) => Ok(answer),
+            Ok(Past::Over { answer, window, to }) => {
+                window.0.left.stepped_over(to);
+                Ok(answer)
+            }
+            Err(why) => {
+                for Seen(standing) in seen {
+                    standing.left.rests();
+                }
+                Err(why)
+            }
+        }
+    }
+}
+
+/// **A refusal's window as a reader past it sees it** ([`Unrested::past`]): where
+/// it lies and why, and what it holds out of reach. A reader makes none, so the
+/// one that it says it stepped over is one that it was shown.
+#[derive(Clone, Copy)]
+pub(super) struct Seen<T: Real>(Standing<T>);
+
+/// A stretch that a crossing reading could not read. `Infallible` is the one of a
+/// reading that answered, which has none.
+pub(super) trait Unread<T: Real>: Copy {
+    /// Where it lies, and why.
+    fn window(&self) -> &Undecided<T, CrossWhy>;
+}
+
+impl<T: Real> Unread<T> for Seen<T> {
+    fn window(&self) -> &Undecided<T, CrossWhy> {
+        &self.0.window
+    }
+}
+
+impl<T: Real> Unread<T> for core::convert::Infallible {
+    fn window(&self) -> &Undecided<T, CrossWhy> {
+        match *self {}
+    }
+}
+
+#[cfg(test)]
+impl<T: Real> Unread<T> for Undecided<T, CrossWhy> {
+    fn window(&self) -> &Undecided<T, CrossWhy> {
+        self
+    }
+}
+
+/// **An answer read past a refusal's windows** ([`Unrested::past`]), by what
+/// the reader did with them.
+pub(super) enum Past<R, W> {
+    /// It stopped short of every window: their meetings are past what it read, at
+    /// every member, and it rests on none.
+    Short(R),
+    /// It stepped over one, and stopped short of the others. A member may read
+    /// its own first stretch inside it, so the answer rests on that window, but
+    /// where the window keeps to the side answered ([`Left::stepped_over`]).
+    Over {
+        answer: R,
+        /// The window.
+        window: W,
+        /// The side of the surface answered, `None` where it is no side.
+        to: Option<Sign>,
+    },
+}
 
 impl<T: Decide> Walked<T> {
     /// Closed-form roots, every one read.
@@ -1329,7 +1469,13 @@ impl<T: Decide> Walked<T> {
             roots,
             held: Vec::new(),
             windows: Vec::new(),
+            touched: false,
         }
+    }
+
+    /// A window whose method put what it left undecided on the record.
+    pub(super) fn push_window(&mut self, (window, of): ((T, T), WindowOf<T>)) {
+        self.windows.push((window, of, Left::on_the_record()));
     }
 
     /// No root yet of a search: its roots are pushed each with its
@@ -1365,7 +1511,8 @@ impl<T: Decide> Walked<T> {
         Self {
             roots: Vec::new(),
             held: Vec::new(),
-            windows: vec![(super::ascending(params), of)],
+            windows: vec![(super::ascending(params), of, Left::on_the_record())],
+            touched: false,
         }
     }
 
@@ -1399,21 +1546,20 @@ impl<T: Decide> Walked<T> {
     ) -> Result<Self, &'static str> {
         match found {
             Ok(walk) => Ok(Self {
+                touched: walk.touched,
                 roots: walk.roots,
                 held: walk.brackets.into_iter().map(Held::Bisected).collect(),
                 windows: walk
                     .refused
                     .into_iter()
-                    .map(|(window, why, located)| match why {
+                    .map(|piece| match piece.why {
                         RootRefusal::Fault(fault) => Err(fault.readings()),
                         why => {
-                            let fault = why.into();
-                            Ok((
-                                window,
-                                located.map_or(WindowOf::Stretch(fault), |root| {
-                                    WindowOf::Root(root, fault)
-                                }),
-                            ))
+                            let (window, fault) = (piece.window, why.into());
+                            let of = piece.located.map_or(WindowOf::Stretch(fault), |root| {
+                                WindowOf::Root(root, fault)
+                            });
+                            Ok((window, of, piece.left()))
                         }
                     })
                     .collect::<Result<_, _>>()?,
@@ -1429,7 +1575,7 @@ impl<T: Decide> Walked<T> {
     fn widened(&self, span: &Span<'_, T>, band: Band) -> impl Iterator<Item = WalkWindow<T>> {
         self.windows
             .iter()
-            .map(move |&(window, of)| (super::widened(span, window, band), of))
+            .map(move |&(window, of, open)| (super::widened(span, window, band), of, open))
     }
 
     /// **The located roots whose slack misses the span**, taken out of
@@ -1439,11 +1585,11 @@ impl<T: Decide> Walked<T> {
     /// other window stays as the walk made it.
     fn past_ends(mut self, span: &Span<'_, T>, band: Band) -> (Self, Vec<PastEnd<T>>) {
         let mut past = Vec::new();
-        self.windows.retain(|&(window, of)| match of {
+        self.windows.retain(|&(window, of, open)| match of {
             WindowOf::Root(root, fault)
                 if super::on_span(span, super::widened(span, window, band), band).is_empty() =>
             {
-                past.push((root, fault));
+                past.push((root, fault, open));
                 false
             }
             _ => true,
@@ -1457,10 +1603,10 @@ impl<T: Decide> Walked<T> {
     #[cfg(test)]
     pub(super) fn on_span(&self, span: &Span<'_, T>, band: Band) -> Vec<WalkWindow<T>> {
         self.widened(span, band)
-            .flat_map(|(window, of)| {
+            .flat_map(|(window, of, open)| {
                 super::on_span(span, window, band)
                     .into_iter()
-                    .map(move |piece| (piece, of))
+                    .map(move |piece| (piece, of, open))
             })
             .collect()
     }
@@ -1554,26 +1700,40 @@ pub fn cross<T: crate::ScalarLanes>(
     surface: &geom::Surface<T>,
     band: Band,
 ) -> Result<Crossings<T>, CrossRefusal<T>> {
+    unrested(span, surface, band).map_err(Unrested::rests)
+}
+
+/// **[`cross`]'s answer, its refusal's windows still holding what they rest
+/// on** ([`Unrested`]): for a reader that may answer past them.
+///
+/// # Errors
+///
+/// [`cross`]'s, unrested.
+pub(super) fn unrested<T: crate::ScalarLanes>(
+    span: &Span<'_, T>,
+    surface: &geom::Surface<T>,
+    band: Band,
+) -> Result<Crossings<T>, Unrested<T>> {
     let (pose, cull) = super::pose::posed(span, surface, band);
+    let mut touched = false;
     let answer = pose
-        .map_err(|undecided| CrossRefusal {
-            found: Vec::new(),
-            beside_ends: Vec::new(),
-            windows: vec![Undecided {
+        .map_err(|undecided| {
+            Unrested::over(Undecided {
                 window: undecided.window,
                 why: CrossWhy::Pose(undecided.why),
-            }],
+            })
         })
-        .and_then(|pose| met(span, surface, pose, band));
+        .and_then(|pose| met(span, surface, pose, &mut touched, band));
     let found = match &answer {
         Ok(found) => &found.meetings,
-        Err(refusal) => &refusal.found,
+        Err(unrested) => &unrested.found,
     };
-    cull.settle(!found.is_empty() || pose.as_ref().is_ok_and(Pose::meets));
+    cull.settle(touched || !found.is_empty() || pose.as_ref().is_ok_and(Pose::meets));
     answer
 }
 
 /// **[`cross`]'s meetings under a decided `pose`**, by the door's one method.
+/// `touched` is set where its walk read a point of the carrier on the surface.
 ///
 /// # Errors
 ///
@@ -1582,8 +1742,9 @@ fn met<T: crate::ScalarLanes>(
     span: &Span<'_, T>,
     surface: &geom::Surface<T>,
     pose: Pose<T>,
+    touched: &mut bool,
     band: Band,
-) -> Result<Crossings<T>, CrossRefusal<T>> {
+) -> Result<Crossings<T>, Unrested<T>> {
     let door = route(span.carrier().kind(), surface.kind()).door;
     let params = span.params();
     // The end rule's run, read on this surface three ways on every door
@@ -1608,13 +1769,16 @@ fn met<T: crate::ScalarLanes>(
                 // at `Kε` covers part of the span (`pose`'s `reaches`,
                 // decided definitely positive at some turn): that part is
                 // the window ([`finish`] holds it to the span).
-                windows.push(Undecided {
-                    window: touch.reach,
-                    why: CrossWhy::Method {
-                        door,
-                        fault: MeetFault::Unsettled(Unsettled::Tangency),
-                    },
-                });
+                windows.push(
+                    Undecided {
+                        window: touch.reach,
+                        why: CrossWhy::Method {
+                            door,
+                            fault: MeetFault::Unsettled(Unsettled::Tangency),
+                        },
+                    }
+                    .into(),
+                );
             }
             owed_ends(
                 span,
@@ -1670,12 +1834,16 @@ fn met<T: crate::ScalarLanes>(
             Door::Spiric | Door::Sheet => desync(),
         },
     };
+    *touched = walked.touched;
     let (walked, past) = walked.past_ends(span, band);
     let windows = walked
         .widened(span, band)
-        .map(|(window, of)| Undecided {
-            window,
-            why: of.why(door),
+        .map(|(window, of, left)| Standing {
+            window: Undecided {
+                window,
+                why: of.why(door),
+            },
+            left,
         })
         .collect::<Vec<_>>();
     let placed = place_past(span, (&walked.roots, &walked.reaches()), &past, &on, band);
@@ -1748,7 +1916,7 @@ fn owed_ends<T: Decide>(
     door: Door,
     meetings: &[(Meeting<T>, T)],
     apex: Option<super::pose::Singular<T>>,
-    windows: &mut Vec<Undecided<T, CrossWhy>>,
+    windows: &mut Vec<Standing<T>>,
     band: Band,
 ) {
     let metered = super::escalation_reach(span, band).is_some();
@@ -1764,7 +1932,7 @@ fn owed_ends<T: Decide>(
     let at = |end: SpanEnd| ends[index(end)];
     let pieces: Vec<(T, T)> = windows
         .iter()
-        .flat_map(|w| super::on_span(span, w.window, band))
+        .flat_map(|w| super::on_span(span, w.window.window, band))
         .collect();
     // A window holds `t` where `t` stands past neither of its edges by
     // more than the band's zero (`WindowRead::Gap`). Where no gap meters
@@ -1834,10 +2002,13 @@ fn owed_ends<T: Decide>(
                 }),
             },
         };
-        windows.push(Undecided {
-            window: super::widened(span, (t, t), band),
-            why,
-        });
+        windows.push(
+            Undecided {
+                window: super::widened(span, (t, t), band),
+                why,
+            }
+            .into(),
+        );
     }
 }
 
@@ -1850,16 +2021,16 @@ type RunReader<'a, T> = dyn Fn(Run<T>) -> RunReading + 'a;
 /// neither widened over a meeting nor merged with another window, so it
 /// holds that one root and nothing else.
 fn carrying<T: Real>(
-    mut refusal: CrossRefusal<T>,
+    mut refusal: Unrested<T>,
     sources: &[Option<usize>],
     beside: Vec<BesideEnd<T>>,
-) -> CrossRefusal<T> {
+) -> Unrested<T> {
     refusal.beside_ends = beside
         .into_iter()
         .filter_map(|b| {
             let at = sources.iter().position(|s| *s == Some(b.source))?;
             Some(BesideEnd {
-                window: refusal.windows[at].window,
+                window: refusal.windows[at].window.window,
                 ..b
             })
         })
@@ -1877,16 +2048,14 @@ fn line_patch_method<T: Decide>(
     pose: Pose<T>,
     on: &dyn Fn(Run<T>) -> RunReading,
     band: Band,
-) -> Result<Crossings<T>, CrossRefusal<T>> {
+) -> Result<Crossings<T>, Unrested<T>> {
     use super::line_patch::{PatchRefusal, read};
     let door = Door::SplineFace;
-    let whole = |fault| CrossRefusal {
-        found: Vec::new(),
-        beside_ends: Vec::new(),
-        windows: vec![Undecided {
+    let whole = |fault| {
+        Unrested::over(Undecided {
             window: super::ascending(span.params()),
             why: CrossWhy::Method { door, fault },
-        }],
+        })
     };
     let (&geom::Curve3::Line(line), Some(chart)) = (span.carrier(), surface.spline_chart()) else {
         return Err(whole(MeetFault::Desync));
@@ -1924,8 +2093,9 @@ fn line_patch_method<T: Decide>(
                 fault: u.fault,
             },
         })
+        .map(Standing::from)
         .chain(placed)
-        .collect();
+        .collect::<Vec<_>>();
     finish(span, pose, meetings, windows, band)
 }
 
@@ -1934,18 +2104,24 @@ fn line_patch_method<T: Decide>(
 /// at every turn); a found meeting the band cannot read outside a window
 /// is taken into it, so no found meeting lies in one; then windows that
 /// overlap or touch within the band are one ([`merged_tracked`]).
+///
+/// **A window off the span leaves nothing**: its meetings are the carrier's
+/// and not the span's, at every member, since the gap that shows it off
+/// (`WindowRead::Gap`) is read on the window that holds every member's. A
+/// gap left undecided keeps the window, which then rests on that gap too.
+/// Windows made one hold what each held.
 pub(super) fn finish<T: Decide>(
     span: &Span<'_, T>,
     pose: Pose<T>,
     meetings: Vec<(Meeting<T>, T)>,
-    windows: Vec<Undecided<T, CrossWhy>>,
+    windows: Vec<impl Into<Standing<T>>>,
     band: Band,
-) -> Result<Crossings<T>, CrossRefusal<T>> {
+) -> Result<Crossings<T>, Unrested<T>> {
     finish_tracked(span, pose, meetings, windows, band).map_err(|(refusal, _)| refusal)
 }
 
 /// A refusal beside each of its windows' sources ([`finish_tracked`]).
-type Tracked<T> = (CrossRefusal<T>, Vec<Option<usize>>);
+type Tracked<T> = (Unrested<T>, Vec<Option<usize>>);
 
 /// [`finish`], each window of the refusal beside the index of the window
 /// handed in that it is, where it is that window as the reading made it:
@@ -1955,18 +2131,20 @@ pub(super) fn finish_tracked<T: Decide>(
     span: &Span<'_, T>,
     pose: Pose<T>,
     meetings: Vec<(Meeting<T>, T)>,
-    windows: Vec<Undecided<T, CrossWhy>>,
+    windows: Vec<impl Into<Standing<T>>>,
     band: Band,
 ) -> Result<Crossings<T>, Tracked<T>> {
-    let mut windows: Vec<(Undecided<T, CrossWhy>, Option<usize>)> = windows
+    let mut windows: Vec<(Standing<T>, Option<usize>)> = windows
         .into_iter()
         .enumerate()
         .flat_map(|(source, w)| {
+            let Standing { window: w, left } = w.into();
             let pieces = super::on_span(span, w.window, band);
             let whole = (pieces.len() == 1).then_some(source);
-            pieces
-                .into_iter()
-                .map(move |window| (Undecided { window, why: w.why }, whole))
+            pieces.into_iter().map(move |window| {
+                let window = Undecided { window, why: w.why };
+                (Standing { window, left }, whole)
+            })
         })
         .collect();
     if windows.is_empty() {
@@ -1981,13 +2159,22 @@ pub(super) fn finish_tracked<T: Decide>(
         let window = super::ascending(span.params());
         let why = windows
             .iter()
-            .map(|(w, _)| w.why)
+            .map(|(w, _)| w.window.why)
             .find(|why| why.fault().is_some())
-            .unwrap_or(windows[0].0.why);
+            .unwrap_or(windows[0].0.window.why);
+        // The one window over them all takes in whatever lies between them.
+        let first = windows[0].0.left;
+        let left = windows[1..]
+            .iter()
+            .fold(first, |left, (w, _)| left.then(w.left));
+        let left = left.crossed();
         return Err((
-            CrossRefusal {
+            Unrested {
                 found: Vec::new(),
-                windows: vec![Undecided { window, why }],
+                windows: vec![Standing {
+                    window: Undecided { window, why },
+                    left,
+                }],
                 beside_ends: Vec::new(),
             },
             vec![None],
@@ -1997,15 +2184,16 @@ pub(super) fn finish_tracked<T: Decide>(
     let mut found = Vec::with_capacity(meetings.len());
     for (meeting, t) in meetings {
         match windows.iter().position(|(w, _)| {
-            super::undecided_over(core::slice::from_ref(w), (t, t), speed, band).is_some()
+            super::undecided_over(core::slice::from_ref(&w.window), (t, t), speed, band).is_some()
         }) {
             // Taken into the window as a window of its own escalation
             // about it (W2), held to the span.
             Some(k) => {
                 let (w, source) = &mut windows[k];
-                let (lo, hi) = w.window;
+                let (lo, hi) = w.window.window;
                 let (t0, t1) = super::ascending(span.params());
-                w.window = ((t - reach).max(t0).min(lo), (t + reach).min(t1).max(hi));
+                w.window.window = ((t - reach).max(t0).min(lo), (t + reach).min(t1).max(hi));
+                w.left = w.left.crossed();
                 *source = None;
             }
             None => found.push(meeting),
@@ -2013,7 +2201,7 @@ pub(super) fn finish_tracked<T: Decide>(
     }
     let (windows, sources) = merged_tracked(span, windows, band).into_iter().unzip();
     Err((
-        CrossRefusal {
+        Unrested {
             found,
             windows,
             beside_ends: Vec::new(),
@@ -2030,9 +2218,10 @@ pub(super) fn merged<T: Decide>(
     windows: Vec<Undecided<T, CrossWhy>>,
     band: Band,
 ) -> Vec<Undecided<T, CrossWhy>> {
-    merged_tracked(span, windows.into_iter().map(|w| (w, None)).collect(), band)
+    let standing = windows.into_iter().map(|w| (w.into(), None)).collect();
+    merged_tracked(span, standing, band)
         .into_iter()
-        .map(|(w, _)| w)
+        .map(|(w, _)| w.window)
         .collect()
 }
 
@@ -2047,20 +2236,34 @@ pub(super) fn merged<T: Decide>(
 /// in it is), which a merge drops.
 fn merged_tracked<T: Decide>(
     span: &Span<'_, T>,
-    windows: Vec<(Undecided<T, CrossWhy>, Option<usize>)>,
+    windows: Vec<(Standing<T>, Option<usize>)>,
     band: Band,
-) -> Vec<(Undecided<T, CrossWhy>, Option<usize>)> {
+) -> Vec<(Standing<T>, Option<usize>)> {
     let speed = span.speed_inf().get();
     let positive = |gap: T| matches!(super::window_gap(gap, speed, band), Ok(Sign::Positive));
     let before =
         |a: &Undecided<T, CrossWhy>, b: &Undecided<T, CrossWhy>| positive(b.window.0 - a.window.1);
-    let mut out: Vec<(Undecided<T, CrossWhy>, Option<usize>)> = Vec::with_capacity(windows.len());
-    for (mut window, mut source) in windows {
+    let mut out: Vec<(Standing<T>, Option<usize>)> = Vec::with_capacity(windows.len());
+    for (
+        Standing {
+            mut window,
+            mut left,
+        },
+        mut source,
+    ) in windows
+    {
         while let Some(k) = out
             .iter()
-            .position(|(o, _)| !before(o, &window) && !before(&window, o))
+            .position(|(o, _)| !before(&o.window, &window) && !before(&window, &o.window))
         {
-            let (held, _) = out.remove(k);
+            let (
+                Standing {
+                    window: held,
+                    left: held_left,
+                },
+                _,
+            ) = out.remove(k);
+            left = held_left.then(left);
             let why = match (held.why.fault(), window.why.fault()) {
                 (Some(_), _) => held.why,
                 (None, Some(_)) => window.why,
@@ -2078,9 +2281,9 @@ fn merged_tracked<T: Decide>(
         }
         let at = out
             .iter()
-            .position(|(o, _)| before(&window, o))
+            .position(|(o, _)| before(&window, &o.window))
             .unwrap_or(out.len());
-        out.insert(at, (window, source));
+        out.insert(at, (Standing { window, left }, source));
     }
     out
 }
@@ -2152,6 +2355,10 @@ const ORDER_CONTRADICTS: &str =
 /// own).
 type Item<T> = (T, OnSpan<<T as Real>::Value>, Point3<T>, usize, T);
 
+/// Why a root placed past the span leaves nothing on the record: a member
+/// may find one there where the box refuses a window off the span.
+const PAST_THE_SPAN: &str = "a root past the span is the carrier's and not the span's";
+
 /// An end's run while the roots are placed ([`place`]): the first root
 /// it joins and its parameter, the hull of every joined root's parameter,
 /// and whether it joins several.
@@ -2159,13 +2366,15 @@ type JoinedRun<T> = ((usize, T), (T, T), bool);
 
 /// [`Placed::read`]'s answer: each meeting with its parameter, and the
 /// windows.
-type Read<T> = (Vec<(Meeting<T>, T)>, Vec<Undecided<T, CrossWhy>>);
+type Read<T> = (Vec<(Meeting<T>, T)>, Vec<Standing<T>>);
 
 /// **The roots placed on the span** ([`place`]): the meetings, ascending,
 /// and the roots it could not place, each with its window.
 pub(super) struct Placed<T: Real> {
     pub(super) meetings: Vec<(T, OnSpan<T::Value>)>,
-    pub(super) refused: Vec<((T, T), PlaceWhy<T>)>,
+    /// Each with what its window holds: a located root's what its walk left,
+    /// and any other's on the record.
+    pub(super) refused: Vec<((T, T), PlaceWhy<T>, Left)>,
     /// Each meeting's root, by its index among the roots placed, and the
     /// parameter and point its place is at.
     roots: Vec<(usize, T, Point3<T>)>,
@@ -2258,21 +2467,26 @@ impl<T: Decide> Placed<T> {
         let windows = self
             .refused
             .into_iter()
-            .map(|(window, why)| Undecided {
-                window,
-                why: {
-                    let method = |fault| CrossWhy::Method { door, fault };
-                    match why {
-                        PlaceWhy::End(gap) => CrossWhy::unplaced(door, Some(gap)),
-                        PlaceWhy::Unjoined(gap, _) => CrossWhy::unplaced(door, gap),
-                        PlaceWhy::Located(fault) => method(fault),
-                        PlaceWhy::Reach => method(MeetFault::Unsettled(Unsettled::Reach)),
-                        PlaceWhy::Apart(diag) => method(MeetFault::Touch(diag)),
-                        PlaceWhy::Together(_) => method(MeetFault::Unsettled(Unsettled::Tangency)),
-                        PlaceWhy::Contradiction(readings) => {
-                            method(MeetFault::Contradiction { readings })
+            .map(|(window, why, left)| Standing {
+                left,
+                window: Undecided {
+                    window,
+                    why: {
+                        let method = |fault| CrossWhy::Method { door, fault };
+                        match why {
+                            PlaceWhy::End(gap) => CrossWhy::unplaced(door, Some(gap)),
+                            PlaceWhy::Unjoined(gap, _) => CrossWhy::unplaced(door, gap),
+                            PlaceWhy::Located(fault) => method(fault),
+                            PlaceWhy::Reach => method(MeetFault::Unsettled(Unsettled::Reach)),
+                            PlaceWhy::Apart(diag) => method(MeetFault::Touch(diag)),
+                            PlaceWhy::Together(_) => {
+                                method(MeetFault::Unsettled(Unsettled::Tangency))
+                            }
+                            PlaceWhy::Contradiction(readings) => {
+                                method(MeetFault::Contradiction { readings })
+                            }
                         }
-                    }
+                    },
                 },
             })
             .collect();
@@ -2356,6 +2570,7 @@ pub(super) fn place_past<T: Decide>(
     let widened = |window: (T, T)| super::widened(span, window, band);
     let mut inside: Vec<Item<T>> = Vec::new();
     let mut refused = Vec::new();
+    let on_the_record = Left::on_the_record();
     let mut end_roots = Vec::new();
     // Each end's run: the first root it joins, the hull of every joined
     // root's parameter, and that root's parameter while it is the only
@@ -2366,19 +2581,26 @@ pub(super) fn place_past<T: Decide>(
     let read = |x: T| span.place_root(on_copy(x, mid), |_, run| on(run), band);
     let mut located = Vec::new();
     // Each located root's refusal, by the end it reaches.
-    let mut beside: Vec<(SpanEnd, (T, T), MeetFault)> = Vec::new();
+    let mut beside: Vec<(SpanEnd, (T, T), MeetFault, Left)> = Vec::new();
     let found = roots.iter().map(|&root| (root, None));
-    let past_ends = past.iter().map(|&(l, fault)| (l.root(), Some((l, fault))));
+    let past_ends = past
+        .iter()
+        .map(|&(l, fault, open)| (l.root(), Some((l, fault, open))));
     for (index, (root, past_end)) in found.chain(past_ends).enumerate() {
         let t = on_copy(root, mid);
         let stated = match past_end {
-            Some((l, _)) => Some(Along::whole(l.length(), l.ends())),
+            Some((l, ..)) => Some(Along::whole(l.length(), l.ends())),
             None => reaches.get(index).copied(),
         };
         let placed = match past_end {
-            Some((l, fault)) => {
+            Some((l, fault, open)) => {
                 let (lo, hi) = l.ends();
-                match located_place(span, [read(root), read(lo), read(hi)], (lo, hi)) {
+                let readings = geom_core::k_stats::step(
+                    PAST_THE_SPAN,
+                    || [root, lo, hi].map(&read),
+                    |places| places.iter().all(|at| matches!(at, Ok(RootPlace::Past))),
+                );
+                match located_place(span, readings, (lo, hi)) {
                     Ok(at) => {
                         if matches!(at, RootPlace::Joined(_)) {
                             located.push((index, l));
@@ -2390,23 +2612,35 @@ pub(super) fn place_past<T: Decide>(
                         let a = span.on_turn(t);
                         for (end, (lo, hi)) in windows {
                             let by = on_copy(lo, a) - lo;
-                            beside.push((end, widened((lo + by, hi + by)), fault));
+                            beside.push((end, widened((lo + by, hi + by)), fault, open));
                         }
                         continue;
                     }
                 }
             }
-            None => place_by_runs(span, t, on, band).and_then(|at| match stated {
-                Some(along) => every_candidates(span, (t, at), along, band),
-                None => Ok(at),
-            }),
+            None => geom_core::k_stats::step(
+                PAST_THE_SPAN,
+                || {
+                    place_by_runs(span, t, on, band).and_then(|at| match stated {
+                        Some(along) => every_candidates(span, (t, at), along, band),
+                        None => Ok(at),
+                    })
+                },
+                |at| matches!(at, Ok(RootPlace::Past)),
+            ),
         };
         // The parameters every candidate of the root lies in.
         let (lo, hi) = stated.map_or((t, t), Along::over);
         match placed {
             Ok(RootPlace::Inside) => inside.push((t, OnSpan::Inside, carrier.eval(t), index, t)),
             Ok(RootPlace::End(end)) => {
-                inside.push((t, OnSpan::End(end), carrier.eval(t), index, t));
+                // Ordered at its end: on a whole turn the root's own copy may
+                // stand beside the other, which is the same point.
+                let at = match end {
+                    SpanEnd::Start => t0,
+                    SpanEnd::Stop => t1,
+                };
+                inside.push((on_copy(t, at), OnSpan::End(end), carrier.eval(t), index, t));
             }
             Ok(RootPlace::Joined(joins)) => {
                 for (end, run) in joins.ends() {
@@ -2439,7 +2673,7 @@ pub(super) fn place_past<T: Decide>(
                     }
                     _ => (lo, hi),
                 };
-                refused.push((widened((lo, hi)), why));
+                refused.push((widened((lo, hi)), why, on_the_record));
             }
         }
     }
@@ -2449,13 +2683,15 @@ pub(super) fn place_past<T: Decide>(
     // band of the end's point, a point of the run, and is the same
     // meeting, so the run is never dropped for it.
     // An end a run joins a root to holds its meeting whatever else stands
-    // there: a located root's refusal reaching that end is not owed.
+    // there: a located root's refusal reaching that end is not owed, and what
+    // its walk left undecided goes with it. That was how near the root lies to
+    // where it was read, and the end's run is on the surface at every member.
     let held = joined.map(|run| run.is_some());
     refused.extend(
         beside
             .into_iter()
             .filter(|&(end, ..)| !held[usize::from(end == SpanEnd::Stop)])
-            .map(|(_, window, fault)| (window, PlaceWhy::Located(fault))),
+            .map(|(_, window, fault, left)| (window, PlaceWhy::Located(fault), left)),
     );
     for ((end, (at, point)), run) in [SpanEnd::Start, SpanEnd::Stop]
         .into_iter()
@@ -2504,19 +2740,19 @@ pub(super) fn place_past<T: Decide>(
             };
             match apart {
                 Ok(EveryCandidate::Within) => {
-                    refused.push((window, PlaceWhy::Together(before.0)));
+                    refused.push((window, PlaceWhy::Together(before.0), on_the_record));
                     ordered.remove(at - 1);
                     continue 'next;
                 }
                 Ok(EveryCandidate::Apart) => {}
                 // Apart at some candidates and one at others.
                 Ok(EveryCandidate::Neither) => {
-                    refused.push((window, PlaceWhy::Reach));
+                    refused.push((window, PlaceWhy::Reach, on_the_record));
                     ordered.remove(at - 1);
                     continue 'next;
                 }
                 Err(diag) => {
-                    refused.push((window, PlaceWhy::Apart(diag.erased())));
+                    refused.push((window, PlaceWhy::Apart(diag.erased()), on_the_record));
                     ordered.remove(at - 1);
                     continue 'next;
                 }
@@ -2531,12 +2767,16 @@ pub(super) fn place_past<T: Decide>(
                 // Apart past the band by their chord, which is at most
                 // their arc: level along the span is a contradiction.
                 Ok(Sign::Zero) => {
-                    refused.push((window, PlaceWhy::Contradiction(ORDER_CONTRADICTS)));
+                    refused.push((
+                        window,
+                        PlaceWhy::Contradiction(ORDER_CONTRADICTS),
+                        on_the_record,
+                    ));
                     ordered.remove(at - 1);
                     continue 'next;
                 }
                 Err(diag) => {
-                    refused.push((window, PlaceWhy::Apart(diag.erased())));
+                    refused.push((window, PlaceWhy::Apart(diag.erased()), on_the_record));
                     ordered.remove(at - 1);
                     continue 'next;
                 }
@@ -2744,7 +2984,8 @@ fn every_candidates<T: Decide>(
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod beside_end_index_rows {
     use super::{
-        BesideEnd, Door, Held, PlaceWhy, Placed, Pose, Undecided, carrying, finish_tracked,
+        BesideEnd, Door, Held, Left, PlaceWhy, Placed, Pose, Standing, Undecided, carrying,
+        finish_tracked,
     };
     use crate::curve_face::CrossWhy;
     use crate::curve_pair::{MeetFault, RootGap, Span};
@@ -2777,7 +3018,11 @@ mod beside_end_index_rows {
         .unwrap_err();
         Placed {
             meetings: Vec::new(),
-            refused: vec![((lo, hi), PlaceWhy::End(RootGap::Root(diag)))],
+            refused: vec![(
+                (lo, hi),
+                PlaceWhy::End(RootGap::Root(diag)),
+                Left::on_the_record(),
+            )],
             roots: Vec::new(),
             end_roots: vec![(0, 0, t, line.eval(t))],
             located: Vec::new(),
@@ -2810,12 +3055,15 @@ mod beside_end_index_rows {
             &span,
             Pose::Apart,
             meetings,
-            walk.into_iter().chain(ends).collect(),
+            walk.into_iter()
+                .map(Standing::from)
+                .chain(ends)
+                .collect::<Vec<_>>(),
             band(),
         ) else {
             panic!("three windows refuse");
         };
-        let refusal = carrying(refusal, &sources, beside);
+        let refusal = carrying(refusal, &sources, beside).rests();
         let [carried]: [BesideEnd<f64>; 1] = refusal.beside_ends.try_into().unwrap();
         assert_eq!(
             carried.window(),
@@ -2856,8 +3104,189 @@ mod beside_end_index_rows {
             sources.iter().all(Option::is_none),
             "no piece is the window whole: {sources:?}"
         );
-        let refusal = carrying(refusal, &sources, beside);
+        let refusal = carrying(refusal, &sources, beside).rests();
         assert!(refusal.beside_ends.is_empty(), "nothing is carried");
+    }
+}
+
+/// **What a window rests on reaches the refusal whatever the window goes
+/// through** ([`Standing`]): made one with another, spread over a span that no
+/// gap meters, or a located root's at an end.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod standing_rows {
+    use super::{
+        Door, Left, Meeting, MeetingKind, OnSpan, Past, Place, PlaceWhy, Pose, Standing, Undecided,
+        finish_tracked, place_past,
+    };
+    use crate::curve_face::CrossWhy;
+    use crate::curve_face::carrier_distance::RunReading;
+    use crate::curve_pair::{MeetFault, Span};
+    use crate::roots::Unsettled;
+    use geom::Curve3;
+    use geom_core::k_stats::{Bracket, Wanting, decide};
+    use geom_core::{Band, Margin, Point3, Sign, Vec3};
+
+    fn band() -> Band {
+        Band::new(1e-9, 1e-8).unwrap()
+    }
+
+    /// A window left with one reading in the band's gap.
+    fn left_open() -> Left {
+        let ((), open) = Wanting::reading("a row's reading in the gap", || {
+            let row = geom_core::test_support::StandIn::Reading;
+            assert!(decide(row, Margin::of(5e-9), band()).is_err());
+        });
+        Left::open(open)
+    }
+
+    fn window(over: (f64, f64), left: Left) -> Standing<f64> {
+        Standing {
+            window: Undecided {
+                window: over,
+                why: CrossWhy::Method {
+                    door: Door::ConicQuadric,
+                    fault: MeetFault::Unsettled(Unsettled::Tangency),
+                },
+            },
+            left,
+        }
+    }
+
+    /// How many windows a refusal on `windows` has, and how many readings it
+    /// leaves open.
+    fn refused(span: &Span<'_, f64>, windows: Vec<Standing<f64>>) -> (usize, usize) {
+        let Err((refusal, _)) = finish_tracked(span, Pose::Apart, vec![], windows, band()) else {
+            panic!("a window on the span refuses");
+        };
+        let log = Bracket::open();
+        let windows = refusal.rests().windows.len();
+        (windows, log.finish().escalations.len())
+    }
+
+    /// Red where windows made one keep what one of them held alone.
+    #[test]
+    fn windows_made_one_rest_on_what_each_held() {
+        let line = Curve3::line(Point3::origin(), geom::stated_direction(Vec3::unit_x()));
+        let span = Span::new(&line, (0.0, 1.0));
+        let none = Left::on_the_record();
+        for held in [[left_open(), none], [none, left_open()]] {
+            let windows = vec![window((0.2, 0.5), held[0]), window((0.4, 0.7), held[1])];
+            assert_eq!(refused(&span, windows), (1, 1));
+        }
+        let apart = vec![
+            window((0.2, 0.3), left_open()),
+            window((0.6, 0.7), left_open()),
+        ];
+        assert_eq!(refused(&span, apart), (2, 2));
+    }
+
+    /// A window stepped over to a side leaves nothing where all that it is made
+    /// of keeps to that side. Red where the side of one part, or of a window that
+    /// took a crossing in, is taken for the whole's.
+    #[test]
+    fn a_window_keeps_to_a_side_only_where_all_of_it_does() {
+        let line = Curve3::line(Point3::origin(), geom::stated_direction(Vec3::unit_x()));
+        let span = Span::new(&line, (0.0, 1.0));
+        let (above, below) = (Sign::Positive, Sign::Negative);
+        let keeps = |side| left_open().keeping(side);
+        let crossing = (
+            Meeting {
+                place: Place::Solved {
+                    t: 0.45,
+                    point: line.eval(0.45),
+                },
+                on_span: OnSpan::Inside,
+                kind: MeetingKind::Cross,
+                chart: None,
+            },
+            0.45,
+        );
+        for (first, second, meetings, open) in [
+            (keeps(above), keeps(above), vec![], 0),
+            (keeps(below), keeps(below), vec![], 1),
+            (keeps(above), keeps(below), vec![], 1),
+            (keeps(below), keeps(above), vec![], 1),
+            (keeps(above), left_open(), vec![], 1),
+            (left_open(), keeps(above), vec![], 1),
+            (keeps(above), keeps(above), vec![crossing], 1),
+        ] {
+            let windows = vec![window((0.2, 0.5), first), window((0.4, 0.7), second)];
+            let Err((refusal, _)) = finish_tracked(&span, Pose::Apart, meetings, windows, band())
+            else {
+                panic!("a window on the span refuses");
+            };
+            let log = Bracket::open();
+            let stepped: Result<(), ()> = refusal.past(|_, windows| {
+                assert_eq!(windows.len(), 1);
+                Ok(Past::Over {
+                    answer: (),
+                    window: windows[0],
+                    to: Some(above),
+                })
+            });
+            assert_eq!(stepped, Ok(()));
+            let left = log.finish().escalations.len();
+            assert_eq!(left, open, "{first:?} and {second:?}");
+        }
+    }
+
+    /// The half of a hairpin past its turn, which no gap meters: every window is
+    /// the whole span. Red where the one window drops what each held, and where it
+    /// keeps to the side that each part kept to.
+    #[test]
+    fn the_whole_spans_window_rests_on_what_each_held() {
+        use geom_core::spline::{KnotVector, Knots};
+        let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+        let net = [[-0.27, 0.0, 0.09], [0.63, 5e-4, -0.21], [-1.47, 1e-3, 0.49]];
+        let net = geom::NurbsCurve3::new(
+            Knots::from(knots),
+            net.map(|[x, y, z]| Point3::new(x, y, z)).to_vec(),
+            vec![1.0; 3],
+        );
+        let c = Curve3::Nurbs(std::sync::Arc::new(net.unwrap()));
+        let span = Span::new(&c, (0.3, 1.0));
+        assert!(crate::curve_face::escalation_reach(&span, band()).is_none());
+        let none = Left::on_the_record();
+        for held in [[left_open(), none], [none, left_open()]] {
+            let windows = vec![window((0.4, 0.5), held[0]), window((0.8, 0.9), held[1])];
+            assert_eq!(refused(&span, windows), (1, 1));
+        }
+        // What lies between them is in the one window too, and no part showed
+        // that it keeps to their side.
+        let above = left_open().keeping(Sign::Positive);
+        let windows = vec![window((0.4, 0.5), above), window((0.8, 0.9), above)];
+        let Err((refusal, _)) = finish_tracked(&span, Pose::Apart, vec![], windows, band()) else {
+            panic!("a window on the span refuses");
+        };
+        let log = Bracket::open();
+        let stepped: Result<(), ()> = refusal.past(|_, windows| {
+            Ok(Past::Over {
+                answer: (),
+                window: windows[0],
+                to: Some(Sign::Positive),
+            })
+        });
+        assert_eq!(stepped, Ok(()));
+        assert_eq!(log.finish().escalations.len(), 1);
+    }
+
+    /// A root located past the stop whose slack reaches back to it: its place
+    /// turns on where in the slack it stands. Red where the window at the stop
+    /// is handed on with nothing of what the walk held.
+    #[test]
+    fn a_located_roots_window_at_an_end_keeps_what_its_walk_held() {
+        let line = Curve3::line(Point3::origin(), geom::stated_direction(Vec3::unit_x()));
+        let span = Span::new(&line, (0.0, 1.0));
+        let located = crate::half_angle::Located::stated(1.1, 0.1);
+        let fault = MeetFault::Unsettled(Unsettled::Tangency);
+        let past = [(located, fault, left_open())];
+        let placed = place_past(&span, (&[], &[]), &past, &|_| RunReading::Off, band());
+        assert!(!placed.refused.is_empty(), "the root's place is not read");
+        for (window, why, left) in placed.refused {
+            assert!(matches!(why, PlaceWhy::Located(_)), "{window:?}: {why:?}");
+            assert!(left.undecided().is_some(), "{window:?}");
+        }
     }
 }
 
@@ -2868,7 +3297,7 @@ mod beside_end_index_rows {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod owed_ends_rows {
-    use super::{Door, Meeting, MeetingKind, OnSpan, Place, Undecided, owed_ends};
+    use super::{Door, Meeting, MeetingKind, OnSpan, Place, Standing, Undecided, owed_ends};
     use crate::curve_face::CrossWhy;
     use crate::curve_face::carrier_distance::{Run, RunReading};
     use crate::curve_pair::{MeetFault, Span, SpanEnd};
@@ -2935,14 +3364,16 @@ mod owed_ends_rows {
         beside: &[(f64, f64)],
     ) -> Vec<(SpanEnd, CrossWhy)> {
         let span_ = Span::new(c, span);
-        let mut windows: Vec<Undecided<f64, CrossWhy>> = beside
+        let mut windows: Vec<Standing<f64>> = beside
             .iter()
-            .map(|&window| Undecided {
-                window,
-                why: CrossWhy::Method {
-                    door: Door::PlaneCrossing,
-                    fault: MeetFault::Unsettled(Unsettled::Tangency),
-                },
+            .map(|&window| {
+                Standing::from(Undecided {
+                    window,
+                    why: CrossWhy::Method {
+                        door: Door::PlaneCrossing,
+                        fault: MeetFault::Unsettled(Unsettled::Tangency),
+                    },
+                })
             })
             .collect();
         owed_ends(
@@ -2956,7 +3387,8 @@ mod owed_ends_rows {
         );
         windows[beside.len()..]
             .iter()
-            .map(|w| {
+            .map(|standing| {
+                let w = &standing.window;
                 // Each window is the escalation about its end.
                 let about = geom::mid_param(w.window.0, w.window.1);
                 let end = if (about - span.0).abs() < (about - span.1).abs() {
@@ -3015,13 +3447,13 @@ mod owed_ends_rows {
         assert!(span.speed_inf().get() < 0.0);
         let off = |_: Run<f64>| RunReading::Off;
         let mut windows = Vec::new();
-        let pass = |windows: &mut Vec<Undecided<f64, CrossWhy>>| {
+        let pass = |windows: &mut Vec<Standing<f64>>| {
             let on = (&plane(), &off as &dyn Fn(Run<f64>) -> RunReading);
             owed_ends(&span, on, Door::PlaneCrossing, &[], None, windows, band());
         };
         pass(&mut windows);
         assert!(
-            matches!(&windows[..], [w] if w.window == (0.3, 1.0)),
+            matches!(&windows[..], [w] if w.window.window == (0.3, 1.0)),
             "{windows:?}"
         );
         pass(&mut windows);

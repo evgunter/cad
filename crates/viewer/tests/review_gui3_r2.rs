@@ -816,14 +816,20 @@ fn both_seam_implementations_coalesce_two_submits_into_one_result() {
             doc: Arc::new(doc.clone()),
             tol,
             resolver: None,
-            seed: None,
+            kept: (
+                pncad::document::KeptResults::default(),
+                pncad::document::RunOf::Committed,
+            ),
         });
         seam.submit(EvalRequest {
             generation: Generation::FIRST.next(),
             doc: Arc::new(doc.clone()),
             tol,
             resolver: None,
-            seed: None,
+            kept: (
+                pncad::document::KeptResults::default(),
+                pncad::document::RunOf::Committed,
+            ),
         });
         let mut results = Vec::new();
         for _ in 0..10_000 {
@@ -841,7 +847,7 @@ fn both_seam_implementations_coalesce_two_submits_into_one_result() {
     };
 
     let inline = count_results(&mut InlineEvaluator::new());
-    let threaded = count_results(&mut ThreadEvaluator::spawn().expect("the worker starts"));
+    let threaded = count_results(&mut ThreadEvaluator::new());
     assert_eq!(
         inline,
         vec![Generation::FIRST.next()],

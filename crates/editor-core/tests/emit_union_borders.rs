@@ -2959,6 +2959,42 @@ fn a_top_parted_along_a_line_cites_the_slants_that_part_it() {
     assert_right("a keel", &read, &[("p:z=2.00", slants)]);
 }
 
+/// **A wall two grooves meet in is cited on both sides of the second.** `a`
+/// and `b` cut grooves from below whose tips meet at `(3, 3, 2)`. `b` leaves
+/// two slivers of `a`'s end wall at `y = 3`, one each side of it, and each
+/// meets `b`'s slant and the bottom. The corner at the tips is held as
+/// several vertices, and one tool's corner there was fused into the other's
+/// before that one was split, so a slant's edge ends at a copy that the
+/// fused corner itself never had.
+#[test]
+fn slivers_of_a_wall_between_two_grooves_cite_the_slant_they_meet() {
+    let keel = |x0, x1, y1| Mem::Side(vec![(3.0, 2.0), (x0, -1.0), (x1, -1.0)], y1, 4.0);
+    let (doc, ids, labels) = labelled(
+        "slivers_between_two_grooves",
+        vec![
+            ("p", b((0.0, 8.0), (0.0, 6.0), (0.0, 2.0))),
+            ("a", keel(1.0, 5.0, 3.0)),
+            ("b", keel(1.5, 4.5, 7.0)),
+        ],
+    );
+    for order in [[1, 2], [2, 1]] {
+        let tool = order.iter().map(|&i| ids[i].into()).collect();
+        let (doc, node) = insert(
+            doc.clone(),
+            Node::Subtract {
+                from: ids[0].into(),
+                tool: editor_core::Bodies::spelled(tool),
+            },
+        );
+        let sliver = w(&["b:slant", "p:z=0.00"]);
+        assert_eq!(
+            read_splits(&doc, node, &labels).unwrap()["a:y=3.00"],
+            [sliver.clone(), sliver],
+            "tools in the order {order:?}"
+        );
+    }
+}
+
 /// `members`, the first the root, each labelled.
 fn labelled(label: &'static str, members: Vec<(&'static str, Mem)>) -> Members {
     let (doc, ids) = placed(ProfileDoc::empty_derived(label, Tol::witness()), &members);

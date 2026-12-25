@@ -187,6 +187,8 @@ mod named_source;
 mod narrow_window;
 #[path = "one_mate.rs"]
 mod one_mate;
+#[path = "pattern_of_a_pattern.rs"]
+mod pattern_of_a_pattern;
 #[path = "placement_editor.rs"]
 mod placement_editor;
 #[path = "range_reading.rs"]
@@ -298,6 +300,8 @@ mod requirement_broken_review;
 mod review_10080;
 #[path = "review_10160_viewer.rs"]
 mod review_10160_viewer;
+#[path = "review_11044.rs"]
+mod review_11044;
 #[path = "review_6302.rs"]
 mod review_6302;
 #[path = "review_9792.rs"]

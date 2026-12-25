@@ -492,7 +492,7 @@ pub enum SsiError {
         /// axis that comes nearest its face, in metres.
         depth: f64,
     },
-    /// The Krawczyk operator proved no crossing tangency of the cone
+    /// The Krawczyk operator proved no crossing tangency of the
     /// pair alone, a node of the section the sweep listed, in any cube
     /// about the point the section lists it at, from the march's cube
     /// down to the band's seed reach ([`crossing::tangency_in`]), and read
@@ -507,7 +507,7 @@ pub enum SsiError {
         /// What the narrowest cube read, at the band's seed reach.
         reading: CrossingRefusal,
     },
-    /// The Krawczyk operator proved the one tangency of the cone pair in
+    /// The Krawczyk operator proved the one tangency of the pair in
     /// a cube about a point the section lists a crossing tangency at a
     /// touch ([`crossing::tangency_in`]): the section's sweep decided the
     /// surfaces' form there indefinite, the operator definite, and the two
