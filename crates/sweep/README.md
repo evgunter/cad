@@ -479,6 +479,16 @@ way the Boolean has to serve that band against that feature, and may
 refuse. A feature born with the edge has no reorder, and the sentence
 says so.
 
+**At a corner each band's own reach ends square to its edge, at the edge's
+end**, or for two straight bands at the other wall's plane where the face
+lies on this side of it. What the two take beside the vertex past that is
+one region, stated at every corner of two bands that round alike, straight
+or round, pointing out or in: under the shared face, short of both trims,
+outside both bands, and no farther from the vertex than their seam goes
+(`reach::turn_reach`, which says why nothing else goes). No round wall's
+carrier bounds a band: it runs on past the wall, with material on either
+side.
+
 *Not yet:* a mixed corner's reach holds some air that its patch leaves,
 so a feature there refuses as a bound
 (`work/band/a-mixed-corners-reach-holds-the-air-its-patch-leaves.md`).
@@ -565,11 +575,16 @@ where the two walls lean alike off the shared face.
 - **The trims of the whole request have to go round what is left of a
   face.** Past the size at which the face between the bands closes, each
   corner and each band can still be read: a triangle's three bands meet in
-  pairs at any size. So the trims are read together, whatever the rims are:
-  each has to run the way that its edge does, and no two may cross but at
-  the corner they share. The refusal, `FaceCloses`, names the size at which
-  they stop doing so, which for a triangle is its incircle's radius, and
-  `BandsApart` names it too where it is the less.
+  pairs at any size. So on each flat face where two requested edges meet at
+  a corner the trims are read together, straight and round: each has to run
+  the way that its edge does, and no two may cross but at the corner they
+  share. The refusal, `FaceCloses`, names the size at which they stop doing
+  so, which for a triangle is its incircle's radius, and the least where
+  more faces than one close. `BandsApart` names it too where it is the less.
+  Left out are a face whose requested edges are all tangent to one another
+  or a whole circle, a side that is cut off at an end face or ends at a
+  corner of mixed convexity, and a band that has gone right over a hole,
+  whose trims cross nothing: other checks read those.
 - **All three edges beside a round rim** take the fillet's patch, as
   between planes: the ball at rest stands one radius below the trims'
   crossing, touches the shared face there and both walls, and all three

@@ -568,8 +568,9 @@ pub(crate) struct Component<T: Real> {
     pub essential_g: bool,
     /// One point of the component, in closed form, on a marched loop's
     /// carrier, or a spline section's wall point, within `pad` of the
-    /// component.
-    pub witness: Option<Point3<T>>,
+    /// component. A place, on the value channel: the certificate reads where
+    /// it lies, and hands it to no one.
+    pub witness: Option<Point3<T::Value>>,
     /// It reaches a side of the named face's chart rectangle in a
     /// channel that chart does not close, and no collapsed side (W1′);
     /// `F` where it reaches both faces' (one is enough).
@@ -600,7 +601,7 @@ impl<T: Real> Component<T> {
             unbounded,
             essential_f,
             essential_g,
-            witness,
+            witness: witness.map(|w| w.map(T::without_tangent)),
             reaches: None,
             pad: 0.0,
         }
@@ -650,8 +651,9 @@ pub(crate) struct Touch<T: Real> {
     /// The margin decided `Zero`.
     pub name: geom_core::Predicate,
     /// The touch: the actual pose's deepest point, on both carriers
-    /// within the margin. Each arm says which point it reads.
-    pub at: Point3<T>,
+    /// within the margin, on the value channel as a witness is. Each arm
+    /// says which point it reads.
+    pub at: Point3<T::Value>,
     /// Whether it is two cones' touch at their common apex, which
     /// [`certify_section_pair`] clears as the vertex pair's ([`Cleared::TouchAtVertex`]).
     pub apex: bool,
@@ -817,7 +819,7 @@ impl<T: Real> Section<T> {
     /// **A touch**, the one way the arms build one: the margin decided
     /// `Zero` that names it, its point, and whether it is two cones'
     /// common apex ([`Touch`]).
-    fn touch(name: geom_core::Predicate, at: Point3<T>, apex: bool) -> Self {
+    fn touch(name: geom_core::Predicate, at: Point3<T::Value>, apex: bool) -> Self {
         Section::Touch(Touch { name, at, apex })
     }
 }
@@ -1158,7 +1160,7 @@ fn torus_plane<T: Decide>(
             .then(|| meridian.touch(near, band))
             .flatten()
         {
-            Some(at) => Section::touch(row, at, false),
+            Some(at) => Section::touch(row, at.map(T::without_tangent), false),
             None => Section::Tangent(row),
         },
         Err(geom_brep::PtPinch::Zero {
@@ -1299,7 +1301,7 @@ fn cone_pair<T: Decide>(
                         if tan.undecided.is_none()
                             && tan.name == SectionCertRead::ConeApexes.erased() =>
                     {
-                        Section::touch(tan.name, apex, true)
+                        Section::touch(tan.name, apex.map(T::without_tangent), true)
                     }
                     Err(tan) => tan.into(),
                 },
@@ -1420,7 +1422,8 @@ fn cone_cone<T: Decide>(
             }
         }
         if lines == 0 {
-            return Section::touch(FanRead::ShareApex.erased(), one.apex, true);
+            let at = one.apex.map(T::without_tangent);
+            return Section::touch(FanRead::ShareApex.erased(), at, true);
         }
         let c = Component::closed_form(true, [false, false], None);
         return Section::Components {
@@ -1986,7 +1989,7 @@ pub(super) fn of_carried<T: Decide>(
                 unbounded: !c.closed(),
                 essential_f: c.winds[0],
                 essential_g: c.winds[1],
-                witness: Some(c.witness),
+                witness: Some(c.witness.map(T::without_tangent)),
                 reaches: None,
                 pad: c.reach,
             })
@@ -2012,7 +2015,7 @@ pub(crate) fn certify_section_pair<T: Decide>(
     evented: bool,
     band: Band,
     mut describes: impl FnMut(Side) -> Sheet,
-    mut place: impl FnMut(Point3<T>, Band) -> [Option<FaceContainment>; 2],
+    mut place: impl FnMut(Point3<T::Value>, Band) -> [Option<FaceContainment>; 2],
 ) -> Result<Vec<Cleared>, Refusal> {
     let (parts, single) = match section {
         Section::Components { parts, single } => (parts, *single),

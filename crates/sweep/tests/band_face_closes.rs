@@ -315,3 +315,137 @@ fn a_pockets_floor_closes_and_its_mouth_does_not() {
         assert!((below - limit).abs() < 2e-9, "{verb:?}: {below}");
     }
 }
+
+/// The straight outline through `v`.
+fn straight(v: &[(f64, f64)]) -> Outline {
+    v.iter().map(|&(x, y)| (x, y, 0.0)).collect()
+}
+
+/// **Where two faces close, the least size is told**, whichever was made
+/// first: two triangular bosses on one block, their incircles 1 and 0.5.
+#[test]
+fn of_two_faces_that_close_the_least_size_is_told() {
+    let block = straight(&[(-1.0, -1.0), (9.0, -1.0), (9.0, 5.0), (-1.0, 5.0)]);
+    let bosses = [
+        straight(&[(0.0, 0.0), (4.0, 0.0), (0.0, 3.0)]),
+        straight(&[(6.0, 0.0), (8.0, 0.0), (6.0, 1.5)]),
+    ];
+    for order in [[0, 1], [1, 0]] {
+        let mut body = at_rest(&prism::<f64>(&block, at_height(-1.0), 1.5), tol());
+        for i in order {
+            let boss = at_rest(&prism::<f64>(&bosses[i], at_height(0.0), 4.0), tol());
+            let made = topo::boolean::union(&body, &boss, tol()).unwrap();
+            body = at_rest(&made.body().expect("a body").body, tol());
+        }
+        let rims = edges_where(&body, |p| (p.z - 4.0).abs() < 1e-9);
+        assert_eq!(rims.len(), 6, "FIXTURE: both rims");
+        let back: Vec<EdgeKey> = rims.iter().rev().copied().collect();
+        for verb in VERBS {
+            for edges in [&rims, &back] {
+                verb.apply::<f64>(&body, edges, 0.49).expect("under both");
+                for size in [0.6, 1.1] {
+                    let (below, _) =
+                        closes(verb.apply::<f64>(&body, edges, size)).expect("it closes");
+                    assert!(
+                        (below - 0.5).abs() < 2e-9,
+                        "{order:?} {verb:?} {size}: {below}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// **A face with a hole builds no body past the size at which its two loops
+/// of trims meet.** The hole's corner points at a side, 0.6 from it: its
+/// trims' crossing stands `√2` of the size nearer, and the side's the size.
+/// Past twice that the two have traded places. The reach may refuse first.
+#[test]
+fn a_face_with_a_hole_refuses_past_where_its_loops_meet() {
+    let block = at_rest(
+        &prism::<f64>(
+            &straight(&[(-2.0, -2.0), (2.0, -2.0), (2.0, 2.0), (-2.0, 2.0)]),
+            at_height(0.0),
+            4.0,
+        ),
+        tol(),
+    );
+    let hole = at_rest(
+        &prism::<f64>(
+            &straight(&[(1.4, 0.0), (0.0, 1.4), (-1.4, 0.0), (0.0, -1.4)]),
+            at_height(-1.0),
+            6.0,
+        ),
+        tol(),
+    );
+    let made = topo::boolean::subtract(&block, &hole, tol()).unwrap();
+    let body = at_rest(&made.body().expect("a body").body, tol());
+    let rims = edges_where(&body, |p| (p.z - 4.0).abs() < 1e-9);
+    assert_eq!(rims.len(), 8, "FIXTURE: both rims");
+    let limit = 0.6 / (1.0 + 2.0_f64.sqrt());
+    for verb in VERBS {
+        let out = verb.apply::<f64>(&body, &rims, 0.5 * limit).expect("under");
+        mesh::tessellate(&out.body, 0.01, tol()).expect("it meshes");
+        for share in [1.001, 1.3, 2.0, 2.5, 3.5] {
+            let got = verb.apply::<f64>(&body, &rims, share * limit);
+            assert!(
+                matches!(
+                    got,
+                    Err(BlendError::UnbuiltEnd(UnbuiltEnd::FaceCloses { .. })
+                        | BlendError::FaceClearance { .. }
+                        | BlendError::FaceClearanceUncertified { .. })
+                ),
+                "{verb:?} at {share} of the limit: {:?}",
+                got.map(|_| "built")
+            );
+        }
+    }
+}
+
+/// **A side and an arc that all but touch are told as that**: a 2 by 1 plate
+/// whose top bows in by an arc of 60°, which leaves `√3 - 1` between them. A
+/// chamfer within a few tolerances under half that is refused for its trims,
+/// and not by the checks of the finished body, whose words name no size. A
+/// fillet's reach refuses first, as it does the chamfer past the size.
+#[test]
+fn an_arc_and_a_side_that_all_but_touch_say_so() {
+    let limit = 0.5 * (3.0_f64.sqrt() - 1.0);
+    let o = vec![
+        (0.0, 0.0, 0.0),
+        (2.0, 0.0, 0.0),
+        (2.0, 1.0, -arc(60.0)),
+        (0.0, 1.0, 0.0),
+    ];
+    let (body, rim) = plate(&o);
+    let eps = tol().eps();
+    let chamfer = |under: f64| Verb::Chamfer.apply::<f64>(&body, &rim, limit - under);
+    holds("bowed in", (&body, &rim), Verb::Chamfer, 0.98 * limit, &o);
+    chamfer(100.0 * eps).expect("a hundred tolerances under it");
+    for k in [3.0, 1.0] {
+        let got = chamfer(k * eps).map(|_| "built");
+        assert!(
+            matches!(
+                got,
+                Err(BlendError::Escalated {
+                    decision: BlendDecision::FaceTrims,
+                    ..
+                })
+            ),
+            "{k} tolerances under it: {got:?}"
+        );
+    }
+    for k in [0.1, 0.0] {
+        let (below, _) = closes(chamfer(k * eps)).expect("it closes");
+        assert!((below - limit).abs() < 2e-9 + eps, "{below}, not {limit}");
+    }
+    for verb in VERBS {
+        for past in [0.1 * eps, eps, 3.0 * eps, 10.0 * eps, 1e-3] {
+            let got = verb.apply::<f64>(&body, &rim, limit + past);
+            assert!(
+                !matches!(got, Ok(_) | Err(BlendError::NotFinished { .. })),
+                "{verb:?} {past} past it: {:?}",
+                got.map(|_| "built")
+            );
+        }
+    }
+}
