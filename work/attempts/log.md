@@ -325,3 +325,9 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 2026-12-25, 01:05Z
 
 - **PR 10503 frozen at f0b9040738, and its fix pass under a single full review** beside its last slow rows. Fast sets green there: geom-core and topo 8,239, sweep 3,124, editor-core 3,627, and every tilted-cut row. The orchestrator's four points are in it.
+
+2026-12-25, 01:25Z
+
+- **PR 10913 (`group_nappe` answers only where every face decides) read and accepted**; it merges when its hosted run ends. Filed at P1, since both public doors refuse behind the wrong answer.
+- **PR 10855 frozen at 8eb4cbe85c, under a single full review** in a session of its own (branch `attempts/review-link-readings`). Where no reference of a cone reads, it now always escalates: its caller builds on with the vertex unread, so an unanswered question could have certified.
+- Seen by that lane at `f64`, and main's: corners overlapping by 9 ε along a shared face's plane can read outside for a direction inside one of them. That is out of contract under `[topology.tiers]`, which no gate asks yet; the lane now tries it through a Boolean.
