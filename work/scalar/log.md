@@ -4002,3 +4002,12 @@ build and takes ten seconds.
 - **PR 11127's merge does not wait for the comparison of its 109 rows' decisions**: a decision that moved is mended on main. The panic of "wedge and rod, its place boxed 1e-4" was seen without PR 11163, and is tried again with it before a row is filed.
 - **A lesson for briefs**: nextest runs no doc test, and the `compile_fail` rows are doc tests. A type that gains or loses a trait or a constructor needs `cargo test --doc -p <crate>`. PR 11127 kept a scalar map on two bounds that such a row forbids, and only that run showed it.
 - **The search for the merge that moved `boss_union`'s replay** is down to the merges between PR 11082 (`2453a5c3d31`, good) and PR 11044 (`63afd60f145`, bad).
+
+### 2026-12-25 17:54Z: the full review of PR 11161, and PR 11137's mutants (SCALAR orchestrator)
+
+- **PR 11161 (curved seats), full review: NOT-MERGEABLE-AS-IS** at `b2561a70fa5`, one MAJOR, `briefs/reports/review-pr-11161.md` on `scalar/briefs`. Two carriers were taken for "no shared area", which is false inside the band: a coin turned in its bore, a washer in a slow taper, a cone against a cylinder, and a long flat bar (PR 11129's arm). The fix was built while the review ran: `off_surface::carriers_part` parts a pair only where each face has a point past the band from the other's surface. The list is `fix-a-curved-seat-is-not-joined.md`: a row for each cause with a sound neighbour, rows for three arms that no test held, and the recourse.
+- **A recourse is tried at the scene in band too.** "One piece at a time" was tried on exact seats, where it is true. For the coin turned 3 ε all four orders refuse. A margin's refusal keeps the margin's own recourse, alone.
+- **For briefs**: a doc that says "two surfaces share a line at most" is asked what it says inside the band.
+- PR 11137's reviewer ran 18 mutants, 12 red. Two of the green ones want a row (a closed surface's undecided turn, and the facing at the in-band premise); both are with the lane. Reviewer closed.
+- Two notes on others' rows: LEVER's (two more consumers of a false `Apart`, one of them flat) and TOPO's (`Revert` says "no way through yet" where one piece at a time builds).
+- PR 11106 has main with PR 10814 merged locally, main's side standing in both files. Its rows and one full run are under way.
