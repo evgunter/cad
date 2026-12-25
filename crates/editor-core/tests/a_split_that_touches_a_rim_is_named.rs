@@ -251,7 +251,11 @@ fn a_touch_at_a_bosss_foot_is_outside_the_pinched_half() {
                     Some(RoleSeg::CrossingVertex { sense, .. })
                         if matches!(sense, Sense::Inside | Sense::Outside) =>
                     {
-                        Some((sense.clone(), entry.entities().len()))
+                        let held = match entry {
+                            Entry::Unique(_) => 1,
+                            Entry::Tied(held) => held.len(),
+                        };
+                        Some((sense.clone(), held))
                     }
                     _ => None,
                 })

@@ -1242,7 +1242,8 @@ impl<'a, T: geom_core::Decide> Flush<'a, T> {
     /// [`NamingError::PartnerUnread`] where no such judgement classed a
     /// side because one read no partner of the member's vertex at `v`
     /// ([`topo::UnreadPartner`]); [`NamingError::BandVerdictsDisagree`]
-    /// where two pieces of the line are classified at `v`;
+    /// where two pieces of the line are classified at `v`, or one member
+    /// is said to hold a side of `v` and not to;
     /// [`NamingError::Emission`] where no judgement classed a side
     /// otherwise.
     fn sense_against(
@@ -1296,11 +1297,20 @@ impl<'a, T: geom_core::Decide> Flush<'a, T> {
         };
         let mut sides: [Option<bool>; 2] = [None, None];
         let mut piece = BTreeSet::new();
+        // One member has one side of the edge there: two that differ are
+        // of two crossings nearer than the band, and neither is `v`'s.
+        let mut said: BTreeMap<(usize, bool), bool> = BTreeMap::new();
         for c in &pair_senses.classes {
             if !rows.contains_key(&c.edge) || !here(c.member, c.other, c.at)? {
                 continue;
             }
             piece.insert(c.edge);
+            if *said.entry((c.other, c.starts)).or_insert(c.inside) != c.inside {
+                return Err(NamingError::BandVerdictsDisagree {
+                    vertex: v,
+                    shape: DisagreeShape::PiecesAtOneVertex,
+                });
+            }
             let side = &mut sides[usize::from(c.starts)];
             *side = Some(side.unwrap_or(false) | c.inside);
         }
@@ -3931,6 +3941,67 @@ mod tests {
         assert!(matches!(
             flush.sense_against(other, &line, &others, &pair_senses),
             Err(NamingError::Emission { what }) if what == UNCLASSIFIED_SIDE
+        ));
+    }
+
+    /// **Two crossings of one member at one point refuse**: the edge enters
+    /// the member and leaves it again within the band, so what lies beside
+    /// the one lies in it and beside the other out of it. The same crossing
+    /// read twice says one thing, and is read. *Breaks if* the two are read as
+    /// one crossing with the member on both sides.
+    #[test]
+    fn two_crossings_of_one_member_at_one_point_refuse() {
+        let g = CitedGroup::new();
+        let empty = NameTable::new();
+        let [five] = g.members();
+        let members = [
+            five,
+            Member {
+                read: crate::VarId::new(1, 2),
+                body: &g.member_body,
+                table: &empty,
+            },
+        ];
+        let bnd = geom_core::Band::new(1e-9, 1e-6).unwrap();
+        let flush = Flush::of(g.union, &g.body, &members, &Parents::empty(), bnd).unwrap();
+        let [here, _] = g.along;
+        let RoleSeg::From { of, .. } = &member_edge(g.union, 5).path[0] else {
+            unreachable!("member_edge is one From segment")
+        };
+        let line = (members[0].read, NameRef::new((**of).clone()));
+        let row = members[0].table.lookup(line.1.name()).unwrap();
+        let EntityKey::Edge(edge) = row.entities()[0].key else {
+            unreachable!("a member edge's row names an edge")
+        };
+        let class = |starts, inside| PairClass {
+            member: 0,
+            other: 1,
+            edge,
+            at: vertex_point(&g.body, here),
+            starts,
+            inside,
+        };
+        let others = BTreeSet::from([members[1].read]);
+        let read = |classes| {
+            let senses = PairSenses {
+                classes,
+                unread: Vec::new(),
+            };
+            flush
+                .sense_against(here, &line, &others, &senses)
+                .map(|(sense, _)| sense)
+        };
+        let enters = || [class(false, false), class(true, true)];
+        let leaves = || [class(false, true), class(true, false)];
+        let twice = enters().into_iter().chain(enters()).collect();
+        assert_eq!(read(twice).unwrap(), Sense::Enters);
+        let in_and_out = enters().into_iter().chain(leaves()).collect();
+        assert!(matches!(
+            read(in_and_out),
+            Err(NamingError::BandVerdictsDisagree {
+                shape: DisagreeShape::PiecesAtOneVertex,
+                ..
+            })
         ));
     }
 
