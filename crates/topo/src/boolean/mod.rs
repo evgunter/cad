@@ -13526,28 +13526,33 @@ mod tests {
 
     /// **A point that the box leaves open past the other side goes beside one
     /// that decides**, and the certificate is what carries it: a rod and a ball
-    /// of one radius known to a millionth, about one axis. The rod's wall is
-    /// outside the ball at every member. A tenth of a millimetre past the rim the
-    /// box's reading of it reaches a millionth inside the ball, and a radius
-    /// past the rim it is decided outside. The box answers outside with nothing
-    /// open, and so does each member drawn from it, none of whose points reads
-    /// inside.
+    /// of one radius known to a thousand ε, about one axis. The rod's wall is
+    /// outside the ball at every member. A little past the rim the box's reading
+    /// of it reaches past the band inside the ball, and a radius past the rim it
+    /// is decided outside. The box answers outside with nothing open, and so does
+    /// each member drawn from it, none of whose points reads inside.
     #[test]
     fn a_point_open_past_the_other_side_goes_beside_one_that_decides() {
-        fn residuals<T: Decide>(radius: T) -> [T; 2] {
+        fn residuals<T: Decide>(radius: T, near: f64) -> [T; 2] {
             let (origin, axis) = (geom_core::Point3::origin(), geom_core::Vec3::unit_z());
             let ball = geom::Surface::Sphere {
                 frame: geom::Frame::new(origin, axis, geom_core::Vec3::unit_x()),
                 radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
             };
-            [1e-4, 1.0].map(|z| {
+            [near, 1.0].map(|z| {
                 let p = geom_core::Point3::new(radius, T::zero(), T::from_f64(z));
                 geom_brep::implicit_residual(&ball, p)
             })
         }
         let band = Band::linear(geom_core::Tol::witness()).unwrap();
-        let half = 1e-6;
-        let whole = residuals(geom_core::Interval::from_bounds(1.0 - half, 1.0 + half));
+        // The box's width reads past the band, and the near point stands
+        // `near²/2` outside, a hundredth of it.
+        let half = 1e3 * band.zero();
+        let near = 0.1 * (2.0 * half).sqrt();
+        let whole = residuals(
+            geom_core::Interval::from_bounds(1.0 - half, 1.0 + half),
+            near,
+        );
         let ends = whole.map(|r| geom_core::Bounds::ends(r).unwrap());
         let ends = ends.map(|e| (e.lo(), e.hi()));
         assert!(
@@ -13561,7 +13566,7 @@ mod tests {
         }
         let mut rng = test_utils::fuzz::start("cover-side-members");
         for _ in 0..test_utils::fuzz::scaled(500) {
-            let member = residuals(1.0 + half * rng.range(-1.0, 1.0));
+            let member = residuals(1.0 + half * rng.range(-1.0, 1.0), near);
             assert!(
                 member[0] > -band.zero(),
                 "{member:?}\n{}",
