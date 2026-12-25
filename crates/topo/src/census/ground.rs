@@ -159,16 +159,14 @@ fn along_faces<T: Decide>(
     let cross = sheets[0].normal.cross(sheets[1].normal);
     let sin = cross.norm();
     // The two tangent planes cross, decided before anything divides by the
-    // sine they cross at: the point the edge's extent along the second face,
-    // square to the line, stands that far by the sine off the first's plane.
+    // sine they cross at: how far a point the edge's extent along the second
+    // face, square to the line, stands off the first's plane.
     let apart = metric::rise_sign(
         (LinkRead::Plane, LinkRead::PlaneStraddle),
         geom_brep::LeverBounds::Exact(extent),
-        (sheets[0].normal * sin, sheets[0].normal),
+        (leaning(&sheets), sheets[0].normal),
         Reading::plain(band),
     );
-    #[cfg(test)]
-    eprintln!("DBG apart {apart:?} sin {sin:?} extent {extent:?}");
     match apart {
         Some(Sign::Positive | Sign::Negative) => {}
         Some(Sign::Zero) => return along_tangency(&sheets, carrier, p, (t, far), (extent, band)),
@@ -215,6 +213,15 @@ fn along_faces<T: Decide>(
         });
     }
     None
+}
+
+/// A unit direction that stands off the first sheet's plane by the sine
+/// between the two sheets' planes, as the second's steepest does. It is one
+/// where the two are parallel, too, and there lies in the plane.
+fn leaning<T: Decide>(sheets: &[Sheet<'_, T>; 2]) -> Vec3<T> {
+    let [first, second] = sheets.each_ref().map(|s| s.normal);
+    let flat = first.orthonormal_basis().0;
+    first * first.cross(second).norm() + flat * first.dot(second)
 }
 
 /// **[`along_faces`] where the two faces have one tangent plane at the
@@ -282,10 +289,6 @@ fn along_tangency<T: Decide>(
         } else {
             false
         };
-        #[cfg(test)]
-        eprintln!(
-            "DBG run {run:?} stretch {stretch:?} a {a:?} b {b:?} c {c:?} bulge {bulge:?} here {here:?} strays {strays:?} tilt {tilt:?} turn {turning:?} holds {holds}"
-        );
         if holds {
             read = Some((along, across, (a, b, c), bulge));
         } else if read.is_some() {
@@ -300,12 +303,10 @@ fn along_tangency<T: Decide>(
         band,
         |l| {
             let bulges = metric::Distance::departure(metric::Departure::Parted(m * bulge), m, l);
-            let parts = metric::Distance::departure(metric::Departure::Rise(m * tilt), m, l);
+            let parts = metric::Distance::departure(metric::Departure::Rise(leaning(sheets)), m, l);
             (bulges, Reading::plain(band).charged(parts))
         },
     );
-    #[cfg(test)]
-    eprintln!("DBG crosses {crosses:?} bulge {bulge:?}");
     if crosses.ok().map(|d| d.sign) != Some(Sign::Positive) {
         return None;
     }
