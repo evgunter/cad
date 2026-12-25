@@ -286,6 +286,11 @@ fn split<T: Decide>(
 /// How far `chart`'s unit normal turns across the seam of its closed
 /// channel `axis` at `beside` of the other, in radians: an angle `θ` whose
 /// unit normals' chord is `2 sin(θ/2)` is at most a right angle times it.
+///
+/// `dihedral_side`'s `one_normal` reads the same chord at one point and
+/// decides whether the seam is smooth there. This is a length to add to other
+/// turns, so it is an angle and not decided, and a side with no normal is
+/// poison in the sum, where `one_normal` refuses it by name.
 fn turn_across<T: Decide>(chart: &NurbsSurface<T>, axis: ChartAxis, beside: T) -> T {
     use geom::RunSide;
     let knots = match axis {

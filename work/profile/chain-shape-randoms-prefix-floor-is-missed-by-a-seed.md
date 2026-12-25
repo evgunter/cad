@@ -4,6 +4,8 @@ kind: issue
 title: chain_shape_random's floor on prefixes reached is a twentieth of its chains, and a seed reaches 198 of the 200
 status: open
 opened: 2026-12-25
+priority: P3
+cost: E
 ---
 
 `crates/profile/tests/chain_shape_random.rs`,

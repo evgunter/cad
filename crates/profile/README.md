@@ -226,11 +226,11 @@ the path door and validation share (`Gate::PathJunctionTurn`,
   but at a corner they share (`Gate::SegmentsMeet`), and the record holds
   that answer alone. Which reading settles it (their projections lie
   apart, one stands to one side of the other, their carriers miss) turns
-  as two walls draw level, with nothing meeting. A cheap reading that
-  shows a pair clear is asked first at every scalar, so a box and its
-  members take one route, and where it shows nothing the pair is read in
-  full. An undecided reading that an arc's pair answers past stays beside
-  the answer, unless it is proved that no member refuses there.
+  as two walls draw level, with nothing meeting. The readings that may
+  show a pair clear are asked first, each past its own rounding, and where
+  they show nothing the pair is read in full. A box that answers clear
+  does so for every member (`validate::judge_pair`). An undecided reading
+  that an arc's pair answers past stays beside the answer.
 - **A loop's orientation is the sign of its area**, held against no
   tolerance (DESIGN `[tolerance.margins]`). How thin a loop may be is the
   simplicity pass's question, and a loop that passes it is real however

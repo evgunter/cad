@@ -215,7 +215,7 @@ fn arms(wall: &Wall, partner: Partner) -> [f64; 2] {
     walked((wall, partner, 0.0), lane, |walk| {
         [CellResolution::Span, CellResolution::Sixteenths].map(|cut| {
             let read = walk.crossing_arm(reach(1.0), cut);
-            read.arm.unwrap().length()
+            read.arm.unwrap().length().ends().unwrap().lo()
         })
     })
 }
