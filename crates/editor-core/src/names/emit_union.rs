@@ -2095,10 +2095,13 @@ impl<T: geom_core::Real> PairSenses<T> {
     ///
     /// A classified piece, and a vertex read no partner of, is placed at
     /// the result vertex its operand key settles on
-    /// ([`topo::Settler::settle`]). A key that lies at no
-    /// vertex of the result holds no piece of it: one the result never
-    /// received (a B key the graft left out, discarded material whose
-    /// vertex died with no row), or one settled inside an edge or a face.
+    /// ([`topo::Settler::settle`]), or, where the output stage took that
+    /// vertex out, at the point it had (`dissolved`): the crossing stands
+    /// though this result glues or joins over it, and the finished body
+    /// may hold the vertex, where another member keeps the glue or the
+    /// join from being made. A key the result never received holds no
+    /// piece of it: a B key the graft left out, discarded material whose
+    /// vertex died with no row.
     ///
     /// # Errors
     ///
@@ -2109,7 +2112,10 @@ impl<T: geom_core::Real> PairSenses<T> {
         a: usize,
         b: usize,
         naming: &topo::BooleanNaming,
-        body: &topo::Body<T>,
+        (body, dissolved): (
+            &topo::Body<T>,
+            &BTreeMap<topo::VertexKey, geom_core::Point3<T>>,
+        ),
     ) -> Result<(), NamingError> {
         let grafted: BTreeMap<topo::VertexKey, topo::VertexKey> =
             naming.graft_vertices.iter().copied().collect();
@@ -2127,9 +2133,15 @@ impl<T: geom_core::Real> PairSenses<T> {
                 topo::OperandKeys::Absent => None,
             };
             let Some(key) = key else { return Ok(None) };
-            let v = match settler.settle(key) {
-                Ok(topo::Cell::Vertex(v)) => v,
-                Ok(topo::Cell::Edge(_) | topo::Cell::Face(_)) => return Ok(None),
+            let at = match settler.settle(key) {
+                Ok(topo::Cell::Vertex(v)) => vertex_point(body, v),
+                Ok(topo::Cell::Edge(_) | topo::Cell::Face(_)) => {
+                    let v = naming.vertex_merges.survivor(key);
+                    let Some(&at) = dissolved.get(&v) else {
+                        return Ok(None);
+                    };
+                    at
+                }
                 // No fusion and no row moved the key: it is a vertex the
                 // result never held.
                 Err(topo::SettleError::Dead { vertex, reached })
@@ -2140,7 +2152,7 @@ impl<T: geom_core::Real> PairSenses<T> {
                 }
                 Err(e) => return Err(NamingError::from(e)),
             };
-            Ok(Some((member, other, vertex_point(body, v))))
+            Ok(Some((member, other, at)))
         };
         for row in &naming.edge_classes {
             let Some((member, other, at)) = place(row.operand, row.vertex)? else {

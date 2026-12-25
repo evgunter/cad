@@ -1601,6 +1601,9 @@ fn runs_at<T: geom_core::Real>(
 ///
 /// A half that holds no piece there says `Outside` only where the other is
 /// seen to hold both: a piece whose record is lost reads as none too.
+/// *Not yet* right for a bore's rim, whose half holds the touch as two
+/// vertices of one piece each
+/// (`work/borders/a-cut-that-touches-a-bores-rim-refuses-its-names-as-a-kernel-bug.md`).
 ///
 /// # Errors
 ///
@@ -5855,7 +5858,9 @@ mod tests {
 
     /// **A touch is said where a half is seen to hold both pieces**, and a
     /// half that holds none says it on the other's word alone. *Breaks if* a
-    /// lost piece reads as a touch from outside.
+    /// lost piece reads as a touch from outside. Two copies of one piece each
+    /// refuse with the lost records, though a bore's touched rim is held so
+    /// (`work/borders/a-cut-that-touches-a-bores-rim-refuses-its-names-as-a-kernel-bug.md`).
     #[test]
     fn a_split_touch_is_said_only_where_one_half_holds_both_pieces() {
         use Sense::{Enters, Leaves};

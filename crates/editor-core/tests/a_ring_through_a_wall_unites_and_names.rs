@@ -877,20 +877,6 @@ fn a_rings_cap_and_a_block_name_alike_in_both_orders() {
             let ev = run(&doc, union);
             (names(&ev, union), volume(&ev, union))
         });
-        for n in cap_first
-            .0
-            .keys()
-            .filter(|n| !block_first.0.contains_key(*n))
-        {
-            eprintln!("DBG only cap-first {n}");
-        }
-        for n in block_first
-            .0
-            .keys()
-            .filter(|n| !cap_first.0.contains_key(*n))
-        {
-            eprintln!("DBG only block-first {n}");
-        }
         assert_eq!(cap_first.0, block_first.0, "seam at {seam}");
         close(cap_first.1, block_first.1, "the two orders");
     }

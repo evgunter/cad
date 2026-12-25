@@ -44,7 +44,9 @@ back whole, runs from one to the other.
   here two copies hold one each.
 
 The unit row `a_split_touch_is_said_only_where_one_half_holds_both_pieces` pins
-that second reading, against a lost record passing for a touch. So the cure has
+that second reading as intended, against a lost record passing for a touch, and
+the doc of `crossing_sense` argues the same way. Both state as a rule what the
+bore meets as a defect, so both change with the cure. The cure has
 to tell two cusps from a crossing whose other piece's record was lost, and has
 to give the two cusp vertices names that differ.
 

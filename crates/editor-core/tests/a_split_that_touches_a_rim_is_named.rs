@@ -101,10 +101,23 @@ fn rod(doc: ProfileDoc, rim: Rim) -> (ProfileDoc, RecipeNodeId) {
 fn touched(rim: Rim, [psi, phi]: [f64; 2]) -> (ProfileDoc, RecipeNodeId) {
     let doc = ProfileDoc::empty_derived("a_rim_touched", Tol::witness());
     let (doc, rod) = rod(doc, rim);
+    split_at_the_touch(doc, rod, 1.0, [psi, phi])
+}
+
+/// The split of `target` by the plane that touches the circle of `radius`
+/// about `z` on `z = 0`, at azimuth `phi`, and leans `psi` off the upright
+/// plane there.
+fn split_at_the_touch(
+    doc: ProfileDoc,
+    target: RecipeNodeId,
+    radius: f64,
+    [psi, phi]: [f64; 2],
+) -> (ProfileDoc, RecipeNodeId) {
     let ((sp, cp), (sf, cf)) = (psi.sin_cos(), phi.sin_cos());
     // The rim's tangent, and the line down the lean: their cross product is
     // the normal, which leaves the wall and leans up.
-    let at = axes_at([cf, sf, 0.0], [-sf, cf, 0.0], [-sp * cf, -sp * sf, cp]);
+    let on = [radius * cf, radius * sf, 0.0];
+    let at = axes_at(on, [-sf, cf, 0.0], [-sp * cf, -sp * sf, cp]);
     let placed = editor_core::Placed::of(&doc, Vec::new(), moves_at(&at));
     let world = Operand::Var(editor_core::VarId::WORLD);
     let (doc, datum) = insert(doc, Node::datum(world, placed.bundle()));
@@ -112,7 +125,7 @@ fn touched(rim: Rim, [psi, phi]: [f64; 2]) -> (ProfileDoc, RecipeNodeId) {
     insert(
         doc,
         Node::Split {
-            target: rod.into(),
+            target: target.into(),
             tool: RoleRead::through(Operand::Var(frame), PoseRole::Xy),
         },
     )
@@ -186,6 +199,71 @@ fn a_touch_is_inside_the_half_that_holds_the_rim() {
                 .map(|side| on_the_plane(&names(&ev, split, side)));
             assert_eq!(found, [[1, 0, 0], [0; 3]], "{rim:?} at {pose:?}");
         }
+    }
+}
+
+/// **A touch from outside is two vertices of the other half, tied**: the
+/// plane touches the foot of a boss on a plate and leans over the boss, so
+/// the half above it is pinched there, into the plate on one side of the
+/// touch and the boss on the other. The half below holds the foot's rim on
+/// both sides, `Inside`. *Breaks if* a half that holds no piece of the rim
+/// refuses beside one that holds both.
+#[test]
+fn a_touch_at_a_bosss_foot_is_outside_the_pinched_half() {
+    for lean in [0.3, 0.9] {
+        let doc = ProfileDoc::empty_derived("a_boss_touched", Tol::witness());
+        let flat = |z| axes_at([0.0, 0.0, z], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
+        let square = [(-2.0, -2.0), (2.0, -2.0), (2.0, 2.0), (-2.0, 2.0)];
+        let mut members = Vec::new();
+        let mut doc = doc;
+        for (outline, z, height) in [
+            (LoopProgram::polygon(square).unwrap(), -0.5, 0.5),
+            (
+                LoopProgram::Circle {
+                    centre: [len(0.0), len(0.0)],
+                    radius: len(0.5),
+                },
+                0.0,
+                1.0,
+            ),
+        ] {
+            let (with, section) = profile(doc, outline);
+            let (with, solid) = insert(
+                with,
+                Node::Extrude {
+                    profile: section.into(),
+                    distance: len(height),
+                    slide: editor_core::straight(),
+                },
+            );
+            let (with, placed) = in_world(with, solid, &flat(z), Tol::witness());
+            members.push(Operand::Node(placed).into());
+            doc = with;
+        }
+        let members = editor_core::Bodies::spelled(members);
+        let (doc, stood) = insert(doc, Node::Union { members });
+        let (doc, split) = split_at_the_touch(doc, stood, 0.5, [lean, 0.4]);
+        let ev = run(&doc, split);
+        let touches = [SplitHalf::Below, SplitHalf::Above].map(|side| {
+            let mut found: Vec<(Sense, usize)> = half(&ev, split, side)
+                .iter()
+                .filter_map(|(name, entry)| match name.path.first() {
+                    Some(RoleSeg::CrossingVertex { sense, .. })
+                        if matches!(sense, Sense::Inside | Sense::Outside) =>
+                    {
+                        Some((sense.clone(), entry.entities().len()))
+                    }
+                    _ => None,
+                })
+                .collect();
+            found.sort();
+            found
+        });
+        assert_eq!(
+            touches,
+            [vec![(Sense::Inside, 1)], vec![(Sense::Outside, 2)]],
+            "a lean of {lean}"
+        );
     }
 }
 
