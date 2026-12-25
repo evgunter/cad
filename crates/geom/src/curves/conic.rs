@@ -2212,8 +2212,26 @@ impl<T: Real> Ellipse<T> {
     where
         T: Decide,
     {
+        let (axis, far) = self.seam_across(theta);
+        if far {
+            axis.half_turned_where(T::one())
+        } else {
+            axis
+        }
+    }
+
+    /// **[`Self::seamed_across`] in its two choices**: this ellipse seamed
+    /// on the axis its own numbers pick, one statement for every `theta`,
+    /// and whether the end `theta` picks is that seam's far one
+    /// ([`Self::half_turned`]). One held on its arc comes back as it is,
+    /// at its near end.
+    #[must_use]
+    pub fn seam_across(&self, theta: T) -> (Self, bool)
+    where
+        T: Decide,
+    {
         if let Held::Arc { .. } = self.held {
-            return *self;
+            return (*self, false);
         }
         let (sin, cos) = theta.sin_cos();
         let minor = matches!(
@@ -2232,9 +2250,20 @@ impl<T: Real> Ellipse<T> {
             (*self, cos)
         };
         match respell(ConicRead::SeamEnd, Margin::of(along), "F52") {
-            Pick::Negative => axis.half_turned_where(T::one()),
-            Pick::Positive | Pick::Tie => axis,
+            Pick::Negative => (axis, true),
+            Pick::Positive | Pick::Tie => (axis, false),
         }
+    }
+
+    /// **This ellipse with its seam a half turn on**, one held at its
+    /// centre: the point at `t` is this one's at `t + π`. Exact: the
+    /// seam's axes change sign and no number is rounded. `None` for one
+    /// held on its arc, whose parameter's zero is its anchor: turning its
+    /// frame moves no parameter ([`Self::restatements`]), so there is no
+    /// seam to turn.
+    #[must_use]
+    pub fn half_turned(&self) -> Option<Self> {
+        matches!(self.held, Held::Centre).then(|| self.half_turned_where(T::one()))
     }
 
     /// `(sin, cos)` of the eccentric anomaly at the parameter `theta`, and

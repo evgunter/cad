@@ -40,3 +40,13 @@ the kernel's limit, not the model's.
   door is a signed count, not parity (`solid_contain`'s module doc), so
   a point inside both pieces should read In; the seamed path classifies
   by sections and was not read.
+
+## The result gate sees such a pair and does not ask it (2026-12-25)
+
+Where an op makes one solid of two pieces of an operand, the gate asks whether
+their flat faces rest on each other (`crates/topo/src/boolean/ops.rs`,
+`Held::joined`; `crates/topo/src/census.rs`, `joined_rest`). It asks pairs that face
+each other. Two pieces that overlap can also leave two faces in one plane that face
+the **same** way and share an area, and the same search meets them: `opposed_rest`
+passes them by as aligned. Read in the code, not run. That would be a cheap refusal
+of the overlaps that show so, and not of one whose walls only cross.

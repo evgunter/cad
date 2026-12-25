@@ -212,9 +212,10 @@ pub use names::{
     SegTag, SelectRefusal, SelectionRead, Selector, Sense, ShortTie, Side, Spelled, SplitHalf,
     StableName, SurfaceKindSet, TagPat, UnionNameShape, WayShape, Whose, all_bodies, all_edges,
     all_faces, all_vertices, attribute, band, band_rim, boundary_corners, carried, denotation,
-    edge_carrier_kind, edge_frame, entity_measure, entity_pose, face_carrier_kind, face_frame,
-    family_entity, leaf_role, member_entity, member_table, meridian_vertex, one_body, role_leaf,
-    select, select_member, select_where, select_where_member, vertex_position,
+    edge_carrier_kind, edge_facing, edge_frame, entity_measure, entity_pose, entity_pose_beside,
+    face_carrier_kind, face_frame, family_entity, leaf_role, member_entity, member_table,
+    meridian_vertex, one_body, role_leaf, select, select_member, select_where, select_where_member,
+    vertex_position,
 };
 pub use node::{
     AuthoredNode, Axis3, ConstraintId, InputFault, InterfaceCrossing, InterfaceRecord, ListFault,
@@ -222,7 +223,7 @@ pub use node::{
     SectionId, SectionIdFault, SitedFace, SitedRef, SlotDimension, SlotId, StationMove, StepArg,
     StepId, StrutId, StrutIdFault, TubeWindow, straight,
 };
-pub use operand::{Bodies, BodyRead, Operand, OperandSlot, SlotKind, Spell};
+pub use operand::{Bodies, BodyRead, Operand, OperandSlot, SlotKind, Spell, key_covers};
 pub use parse::{ParseError, VarNameFault, VarNameReason, parse_formula};
 pub use part::{PartResolver, ResolveFailure, ResolveFault};
 pub use persist::{

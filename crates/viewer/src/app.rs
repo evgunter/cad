@@ -7365,7 +7365,7 @@ mod properties_pane_tests {
                     ui,
                     &mut held,
                     reads,
-                    &unmeasured,
+                    (unmeasured.coord.name(), &unmeasured),
                     None,
                     &mut Vec::new(),
                 );
@@ -29933,7 +29933,7 @@ mod properties_pane_tests {
                         let taken: Vec<_> = editor(&mut driven)
                             .pairs(0)
                             .iter()
-                            .map(|pair| pair.gives)
+                            .map(|pair| pair.gives.clone())
                             .collect();
                         let said = format!("{kind}, frame {frame}, {landed}");
                         assert_eq!(taken, vec![gives; want.1], "{said}");
@@ -30227,6 +30227,69 @@ mod properties_pane_tests {
             assert!(
                 rect.distance_to_pos(at) < 60.0,
                 "at the pointer: {rect:?}, {at:?}"
+            );
+        }
+
+        /// **A flag's line and a pivot's axis are drawn before the click that
+        /// gives them**: beside a held face, a hovered edge draws the line
+        /// with its arrow the way the flag's line runs, the face on its left,
+        /// a second face hovered the line it cuts the first in, and a hovered
+        /// corner the face's normal through it, with a dot there. Clicked, the
+        /// same is drawn as held. A pivot offers its own face's corners alone.
+        ///
+        /// *Red if* the second pick draws what it gives alone (an edge's own
+        /// direction, a second plane's circle, a bare point).
+        #[test]
+        fn a_flags_line_and_a_pivots_axis_are_drawn_before_their_click() {
+            const MID: f64 = CLEARANCE_SIDE / 2.0;
+            let near = |a: f64, b: f64| (a - b).abs() < CLEARANCE_SIDE * 1.0e-4;
+            let on_the_front = |line: &[[f64; 3]]| {
+                let [a, b, ..] = line else {
+                    panic!("a line: {line:?}");
+                };
+                assert!(
+                    [a, b]
+                        .iter()
+                        .all(|end| near(end[1], 0.0) && near(end[2], CLEARANCE_HEIGHT)),
+                    "along the top's front edge: {line:?}"
+                );
+                assert!(a[0] < b[0], "seen from above, the top is on its left");
+            };
+            for over in [RIGHT_FRONT, [RIGHT + MID, 0.0, CLEARANCE_HEIGHT / 2.0]] {
+                let mut driven = siding(VarKind::Flag);
+                click_on(&mut driven, RIGHT_TOP);
+                on_the_front(&drawn_over(&mut driven, over, EdgeLane::OfferedSecond));
+                click_on(&mut driven, over);
+                on_the_front(&in_lane(&driven, EdgeLane::GivenSecond));
+            }
+
+            let mut driven = siding(VarKind::Pivot);
+            click_on(&mut driven, RIGHT_TOP);
+            driven.select(Selection::None);
+            driven.quiet();
+            let asked = in_lane(&driven, EdgeLane::Candidate);
+            let foot = [RIGHT_CORNER[0], RIGHT_CORNER[1], 0.0];
+            let at = |corner: [f64; 3]| {
+                asked
+                    .iter()
+                    .any(|end| (0..3).all(|axis| near(end[axis], corner[axis])))
+            };
+            assert!(at(RIGHT_CORNER) && !at(foot), "the top's own: {asked:?}");
+            let line = drawn_over(&mut driven, RIGHT_CORNER, EdgeLane::OfferedSecond);
+            let [a, b, ..] = line.as_slice() else {
+                panic!("an axis: {line:?}");
+            };
+            assert!(
+                [a, b]
+                    .iter()
+                    .all(|end| near(end[0], RIGHT_CORNER[0]) && near(end[1], 0.0))
+                    && a[2] < b[2],
+                "the face's normal through the corner: {line:?}"
+            );
+            let dot = &line[line.len() - 2..];
+            assert!(
+                dot.iter().all(|end| near(end[2], RIGHT_CORNER[2])),
+                "and a dot on the corner: {line:?}"
             );
         }
 
@@ -30967,10 +31030,10 @@ mod properties_pane_tests {
                             let kind =
                                 pncad::select::face_carrier_kind(eval, var, &name).expect("a kind");
                             let corners = index.patch_corners(id, &display);
-                            let axis = give(face.clone().into(), Gives::Axis);
-                            let plane = give(face.clone().into(), Gives::Plane);
-                            let point = give(face.clone().into(), Gives::Point);
-                            let direction = give(face.clone().into(), Gives::Direction);
+                            let axis = give(face.clone().into(), &Gives::Axis);
+                            let plane = give(face.clone().into(), &Gives::Plane);
+                            let point = give(face.clone().into(), &Gives::Point);
+                            let direction = give(face.clone().into(), &Gives::Direction);
                             tally += 1;
                             let mut fault = |said: String| {
                                 bad.push(format!("{node:?}/{body} {kind:?}: {said}"))
@@ -31077,7 +31140,7 @@ mod properties_pane_tests {
                             body,
                         };
                         let line = index.edge_polyline_for(id, &display);
-                        let axis = give(pick.clone().into(), Gives::Axis);
+                        let axis = give(pick.clone().into(), &Gives::Axis);
                         tally += 1;
                         if axis.is_empty() {
                             continue;
@@ -31216,7 +31279,7 @@ mod properties_pane_tests {
                     let display = driven.app.display_view();
                     let eval = driven.app.session.evaluation().expect("landed");
                     let legs =
-                        crate::marks::given(index, &display, eval, witness(), &pair.what, gives);
+                        crate::marks::given(index, &display, eval, witness(), &pair.what, &gives);
                     // An axis is its line first, a plane its normal last.
                     let line = match kind {
                         VarKind::Axis => legs.first_chunk(),
@@ -31450,7 +31513,8 @@ mod properties_pane_tests {
                     node,
                     body: 0,
                 };
-                let asked = tool.point_candidates(doc, [corner(rider), corner(copy)].into_iter());
+                let asked =
+                    tool.point_candidates(doc, None, [corner(rider), corner(copy)].into_iter());
                 assert_eq!(asked, [corner(copy)], "the rider's corner is not asked for");
                 let over = Hovered::Vertex(corner(rider));
                 assert_eq!(tool.offered(landed, &over), None);
@@ -31691,7 +31755,7 @@ mod properties_pane_tests {
                         .on(),
                     );
                     let legs =
-                        crate::marks::given(index, &display, eval, witness(), &what, Gives::Plane);
+                        crate::marks::given(index, &display, eval, witness(), &what, &Gives::Plane);
                     let [round @ .., _, _] = legs.as_slice() else {
                         continue;
                     };
@@ -31826,7 +31890,7 @@ mod properties_pane_tests {
                         eval,
                         witness(),
                         &what_read,
-                        Gives::Plane,
+                        &Gives::Plane,
                     );
                     let (round, [centre, _]) = crate::test_support::drawn_plane(&legs)
                         .unwrap_or_else(|| panic!("{what}: a circle"));
@@ -32459,7 +32523,7 @@ mod properties_pane_tests {
                             Hovered::Outline(_) => {}
                         }
                         let lit = after.active().map_or_else(Vec::new, |at| after.pairs(at));
-                        let legs = |pair: &crate::marks::Paired| match pair.gives {
+                        let legs = |pair: &crate::marks::Paired| match &pair.gives {
                             Some(gives) => crate::marks::given(
                                 index,
                                 &display,

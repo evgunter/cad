@@ -363,7 +363,17 @@ pub struct NaryStep<T: crate::props::AtRestPolicy> {
     /// exactly the member faces whose area it holds, or why that could
     /// not be read (module docs).
     pub holdings: Holdings,
+    /// Per discard row of [`Self::body`]'s naming whose region several member
+    /// faces hold between them, the part that each holds
+    /// ([`super::HeldPart`]), or why it could not be read; empty for a region
+    /// that one member face holds whole.
+    pub parts: Vec<LostParts<T>>,
 }
+
+/// The parts of one lost region, by the member face that holds each
+/// ([`NaryStep::parts`]).
+pub type LostParts<T> =
+    BTreeMap<MemberFace, Result<super::HeldPart<T>, super::overlap::OverlapRefusal>>;
 
 impl<T: crate::props::AtRestPolicy> NaryStep<T> {
     /// The judged rows the step's row `row` restates; `None` for a row
@@ -907,11 +917,13 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
             )
         });
         holdings = lift(op, &holdings, member, &body, members, band);
+        let parts = lost_parts(op, &body, &holdings, members, band);
         steps.push(NaryStep {
             member,
             body,
             restated,
             holdings: holdings.clone(),
+            parts,
         });
     }
     Ok(())
@@ -1269,6 +1281,32 @@ fn lift<T: Decide + crate::AtRestPolicy>(
     Holdings::from_parts(faces, lost, uncut)
 }
 
+/// The parts of each region that `step` lost, in the order of its discard rows
+/// ([`NaryStep::parts`]), whose member faces `holdings` gives.
+fn lost_parts<T: Decide + crate::AtRestPolicy>(
+    op: NaryOp,
+    step: &BooleanBody<T>,
+    holdings: &Holdings,
+    members: &[NaryMember<'_, T>],
+    band: Band,
+) -> Vec<LostParts<T>> {
+    let parts = |(row, held): (&super::DiscardRow, &Held)| {
+        let several = held.faces().filter(|faces| faces.len() > 1);
+        let Some(faces) = several else {
+            return BTreeMap::new();
+        };
+        let region = step.lost.of(row);
+        let part = |&m: &MemberFace| {
+            let cell = RegionCell::Face(m.1);
+            let face = CarrierRegion::new(members[m.0].body, cell, op.holds_turned(m.0));
+            (m, super::HeldPart::of(region.region(), face, band))
+        };
+        faces.iter().map(part).collect()
+    };
+    let rows = step.naming.discards.iter();
+    rows.zip(holdings.lost_rows()).map(parts).collect()
+}
+
 /// [`judged_pairs`]' search.
 const JUDGED_PAIRS: SearchSite = SearchSite::new(
     "nary_judged_pairs",
@@ -1277,11 +1315,12 @@ const JUDGED_PAIRS: SearchSite = SearchSite::new(
 
 /// **Whether a judgement found its two members meeting**: it is clear
 /// where the two stand apart, so that the fold takes nothing from it. It
-/// glues no pair, records no coincidence and classifies no edge of either
-/// member, and what it built is the two side by side, or the kept body
-/// whole. A member inside the other is no such pair. It is the judgement
-/// that [`nary_boolean_apart`] leaves out for a pair certified apart, whose
-/// run is the same without it.
+/// glues no pair, records no coincidence, classifies no edge of either
+/// member and lists no vertex whose partner it could not read, and what it
+/// built is the two side by side, or the kept body whole. A member inside
+/// the other is no such pair. It is the judgement that
+/// [`nary_boolean_apart`] leaves out for a pair certified apart, whose run
+/// is the same without it.
 fn judged_read<T: AtRestPolicy>(op: BooleanOp, body: &super::BooleanBody<T>) -> CandidateRead {
     use super::BooleanResultKind as Kind;
     // Whole, so that a field to come is weighed here. The body and its
@@ -1295,6 +1334,9 @@ fn judged_read<T: AtRestPolicy>(op: BooleanOp, body: &super::BooleanBody<T>) -> 
         verdicts,
         holdings: _,
         lost: _,
+        // Asked for only at the vertex of an edge class or of an unread
+        // partner, and a pair apart has neither.
+        dissolved: _,
     } = body;
     let side_by_side = match op {
         BooleanOp::Union => *kind == Kind::Assembly,
@@ -1304,7 +1346,8 @@ fn judged_read<T: AtRestPolicy>(op: BooleanOp, body: &super::BooleanBody<T>) -> 
     let apart = side_by_side
         && verdicts.is_empty()
         && coincidences.is_empty()
-        && naming.edge_classes.is_empty();
+        && naming.edge_classes.is_empty()
+        && naming.unread_partners.is_empty();
     CandidateRead::of(!apart)
 }
 
@@ -1554,7 +1597,7 @@ fn tool_parts<T: Decide + AtRestPolicy>(
             (true, true) => {
                 return Err(BooleanError::TouchesItself {
                     operand: Operand::B,
-                    record: carried.record,
+                    record: Some(carried.record),
                     faces: [x, y],
                 });
             }

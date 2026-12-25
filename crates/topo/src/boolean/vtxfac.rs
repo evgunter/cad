@@ -393,7 +393,9 @@ impl<V: Decide> PierceDatum<V> {
     /// ([`super::sectors::given_side`]): a held face at an edge-edge
     /// site, over the distance its line cone gives it
     /// ([`crate::link::Cone::given_reading`]), a bound unparted from it on
-    /// it.
+    /// it. Such a face holds the line, so it is a plane
+    /// (`recl::HeldFace::holds`), and no charge of it is at a bound: handed
+    /// nothing where one escalated, the cone would read the side uncharged.
     pub(super) fn given<T: geom_core::Real<Value = V>>(
         self,
         dir: Vec3<T>,
@@ -1165,7 +1167,8 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
         // An edge, or a divider's section of its face, leaving the vertex
         // reads its side by where it goes past it
         // ([`super::sectors::departure_code`]); a bound with no departure
-        // by its direction, charged, refusing where the charge ties it.
+        // by its direction, charged, refusing where the charge ties it (at
+        // a lever that is read) or leaves it undecided.
         let departs = match (
             on_wall[k].or(on_wall[(k + n - 1) % n]),
             s.carried.as_deref(),
@@ -1301,7 +1304,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
             let lump = super::sectors::junction_lump(
                 declared
                     .junction(piercing, s.face, pierced_op, contact.face)
-                    .and_then(|glued| glued.rim),
+                    .and_then(super::JunctionCert::rim),
                 p,
                 (pierced_body, contact.face),
                 piercing,
@@ -1638,7 +1641,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
                 .sections
                 .carried((body_a, cells.0.0), (body_b, cells.0.1))
             {
-                let in_plane = match &section.components()[k].carrier() {
+                let in_plane = match section.components()[k].carrier().curve() {
                     geom::Curve3::Ellipse(e) => e
                         .axis()
                         .normalize()
@@ -3970,7 +3973,8 @@ fn held_reads<T: Decide + crate::props::AtRestPolicy>(
                     int.norm(),
                     lever,
                     arm.length(),
-                )),
+                ))
+                .lower_bound(),
                 band,
             )?;
             if let Some(refused) = geom_brep::recourse::Refused::of(decided, band) {
