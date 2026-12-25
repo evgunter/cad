@@ -1443,9 +1443,10 @@ impl<T: Decide> Found<T> {
     /// left undecided beside a run is not held here: [`closed`] says it on
     /// the answer.
     ///
-    /// **On one spline that is what reads a short overlap** (C5). Two lines
-    /// and two conics are read by that length ([`Pose::Run`],
-    /// [`runs_along`]). No longer
+    /// Two lines and two conics are read by the length of their overlap
+    /// ([`Pose::Run`], [`runs_along`]).
+    ///
+    /// **On one spline that is what reads a short overlap** (C5). No longer
     /// than the escalation, its two ends are one meeting. Where its middle
     /// reads inside both spans, which takes about twice that, it is a run.
     /// Between, it is two meetings, the point halfway in the gap of both. A

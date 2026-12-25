@@ -157,15 +157,15 @@ fn an_overlap_beside_an_end_that_moves_is_measured_from_the_other() {
 }
 
 /// **A length that its rounding leaves on either side of the escalation
-/// refuses**, though the ends answer: an overlap of the escalation itself.
-/// Red where it is read as no run.
+/// refuses**, though the ends answer: a span of the escalation's own length
+/// inside the other. Red where it is read as no run.
 #[test]
 fn an_overlap_at_the_escalation_refuses() {
     for band in bands() {
         for flip in [false, true] {
             let pair = Pair {
                 long: 33.0,
-                second: (33.0 - band.escalate(), 40.0),
+                second: (16.0, 16.0 + band.escalate()),
                 off: 0.0,
                 lean: 0.0,
                 turned: 0.0,
