@@ -386,10 +386,23 @@ fn passes<T: geom::StoresFoot>(
         return Passes::Clear;
     }
     let ray = ray.line();
-    let Approach { near, on, s } = match approach(span, &ray, seed, band) {
+    let Approach { near, on, own } = match approach(span, &ray, seed, band) {
         Ok(found) => found,
         Err(s) => return Passes::Inside(s, Err(unsettled(band))),
     };
+    let s = ray.param(own.map_or(on, |(_, on)| on));
+    // The members pass the edge each at its own place, so the ends are asked
+    // of all of them, and the distance at the one place.
+    if let Some((near, on)) = own
+        && near.point_value().is_none()
+    {
+        let ends = sealed(|| span.span().read(on, near, band));
+        if at_an_end(ends.look()) {
+            let _ = ends.splice();
+            return Passes::End(s);
+        }
+        let _ = ends.stepped("no member is in band of an end; the distance is read at one place");
+    }
     let read = sealed(|| span.span().read(on, near, band));
     let settled = read.recorded().escalations.is_empty();
     // The gap at the foot, an upper bound on the point's distance.
@@ -422,9 +435,7 @@ fn passes<T: geom::StoresFoot>(
         // In band of an end, or undecided against one, whatever the
         // carrier read: the ray passes within reach of its vertex, a
         // graze, which refuses the ray rather than answering it.
-        Ok(Reading::End(_)) | Err(SpanRefusal::Place(_) | SpanRefusal::Both(_)) => {
-            Passes::End(ray.param(on))
-        }
+        Ok(Reading::End(_)) | Err(SpanRefusal::Place(_) | SpanRefusal::Both(_)) => Passes::End(s),
         // The refusal may be a lower bound's on the point's distance; the
         // gap at the foot is an upper one.
         Err(SpanRefusal::Carrier(refused)) => match refused.escalation() {
@@ -482,14 +493,26 @@ fn seed_is_past<T: geom::StoresFoot>(
     past.answers(ShownBy::Positive).is_some()
 }
 
+/// Whether `read` is in band of an end of the span, or undecided against one.
+fn at_an_end<T: Decide>(
+    read: &Result<geom_brep::curve_pair::Reading<T>, geom_brep::curve_pair::SpanRefusal>,
+) -> bool {
+    use geom_brep::curve_pair::{Reading, SpanRefusal};
+    matches!(
+        read,
+        Ok(Reading::End(_)) | Err(SpanRefusal::Place(_) | SpanRefusal::Both(_))
+    )
+}
+
 /// Where a ray comes nearest an edge ([`approach`]).
 struct Approach<T: geom_core::Real> {
     /// The place on the edge the ray is read at.
     near: T,
     /// The ray's nearest point to that place.
     on: Point3<T>,
-    /// Where along the ray it passes the edge, over every member.
-    s: T,
+    /// The members' own places on the edge, and the ray's nearest points to
+    /// them. `None` where the ray runs exactly along the edge's tangent.
+    own: Option<(T, Point3<T>)>,
 }
 
 /// The most places [`approach`] tries. The tangent step doubles the digits
@@ -514,13 +537,13 @@ const SETTLED: f64 = 0.25;
 /// and edge each time, so beside a shallow ray it stops short, at a place
 /// that depends on the seed.
 ///
-/// **The ray is read at that one place, and `s` covers every member's own.**
+/// **The ray is read at that one place, and `own` holds every member's.**
 /// Any place on the edge is a fair one to bound the ray's distance from. But
-/// where along the ray each member passes the edge moves with the box, by
-/// many times its width on a shallow ray, so `s` is taken one tangent step
-/// more, over the box. That is first order: it leaves out how far the edge
-/// curves away from its tangent over the members' places, by the square of
-/// the box
+/// each member passes the edge at a place of its own, which moves by many
+/// times the box's width on a shallow ray. So `own` is taken one step of
+/// Newton's more, over the box, the edge's curvature in it. That is first
+/// order: it leaves out how the slope changes over the members' places, by
+/// the square of the box
 /// (`work/attempts/a-ray-is-read-clear-of-a-curved-edge-at-a-closest-approach-nothing-shows.md`).
 /// The step also carries a dual's derivative, which the place, a value,
 /// does not.
@@ -558,6 +581,14 @@ fn approach<T: geom::StoresFoot>(
         let on = on(t);
         (value(ray.param(on)), value((carrier.eval(t) - on).norm()))
     };
+    // The tangent step with the edge's curvature in it: Newton's, for where
+    // the distance from the ray is stationary.
+    let turned = |t: T| {
+        let (tau, d) = (carrier.deriv(t), ray.dir.get());
+        let apart = on(t) - carrier.eval(t);
+        let slope = tau.dot(tau) - tau.dot(d).powi(2) - carrier.deriv2(t).dot(apart);
+        tau.dot(apart) / slope
+    };
     let runs_along = |t: T| {
         let (tau, d) = (carrier.deriv(t), ray.dir.get());
         (tau.dot(tau) - tau.dot(d).powi(2)).point_value() == Some(0.0)
@@ -578,12 +609,14 @@ fn approach<T: geom::StoresFoot>(
                 if nearer < gap {
                     near = next;
                 }
-                let on = on(near);
-                let (step, along) = tangent(near);
-                let s = ray.param(on) + along * step;
-                return s
+                let own = held(near + turned(near));
+                return own
                     .structure_ends()
-                    .map(|_| Approach { near, on, s })
+                    .map(|_| Approach {
+                        near,
+                        on: on(near),
+                        own: Some((own, on(own))),
+                    })
                     .ok_or(unsettled);
             }
             // Close to the nearest place the gap moves by less than its
@@ -599,11 +632,10 @@ fn approach<T: geom::StoresFoot>(
         // place beside this one is nearer. Over a box the slope is never
         // that, and nothing covers the members' places.
         if (at - s).abs() <= SETTLED * band.zero() && runs_along(near) {
-            let on = on(near);
             return Ok(Approach {
                 near,
-                on,
-                s: ray.param(on),
+                on: on(near),
+                own: None,
             });
         }
         if nearer >= gap {

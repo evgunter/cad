@@ -4,10 +4,11 @@
 
 use super::review_rows::{KINDS, Pose, edge, posed, span_of};
 use super::{Passes, approach, passes};
+use crate::census::EdgeSpan;
 use geom::Curve3;
 use geom_core::k_stats::Bracket;
 use geom_core::test_support::members::Draw;
-use geom_core::{Band, Dual64, Interval, Real, Vec3};
+use geom_core::{Band, Dual64, Interval, Point3, Real, Vec3};
 
 const ZERO: f64 = 1e-9;
 
@@ -34,6 +35,17 @@ fn beside(draw: &mut Draw, carrier: &Curve3<f64>, (t0, t1): (f64, f64), sine: f6
         tau,
     };
     (pose, 0.5 + 9.0 * share(draw))
+}
+
+/// Where along the ray every member passes the edge.
+fn advance<T: geom::StoresFoot>(
+    span: &EdgeSpan<T>,
+    ray: &geom::Ray<T>,
+    seed: Point3<T>,
+) -> Option<T> {
+    let line = ray.line();
+    let found = approach(span, &line, seed, band()).ok()?;
+    Some(line.param(found.own?.1))
 }
 
 /// The angles between ray and edge the rows are drawn at, as sines.
@@ -93,8 +105,8 @@ fn a_ray_is_read_where_it_passes_nearest_the_edge() {
 
 /// **Over a box the advance holds every member's own**: the aim moves off the
 /// edge or along it, and each of nine members passes the edge, by its own
-/// search, inside the box's reading of where. Red where the box takes the
-/// advance of its middle's place alone.
+/// search, inside the box's reading of where. Red where the
+/// box takes its middle's place for every member's.
 #[test]
 fn a_boxs_advance_holds_where_each_member_passes_the_edge() {
     let mut draw = Draw(0xa990_0002);
@@ -110,20 +122,20 @@ fn a_boxs_advance_holds_where_each_member_passes_the_edge() {
                 let half = draw.pick(&[0.01, 0.1, 1.0]) * ZERO;
                 let which = draw.pick(&[0, 2]);
                 let mid = [off * ZERO, 0.0, 0.0];
-                let mut over = mid.map(|x| Interval::from_bounds(x, x));
-                over[which] = Interval::from_bounds(mid[which] - half, mid[which] + half);
-                let (ray, seed) = posed(&pose, over);
-                let Ok(found) = approach(&boxed, &ray.line(), seed, band()) else {
+                let mut aim = mid.map(|x| Interval::from_bounds(x, x));
+                aim[which] = Interval::from_bounds(mid[which] - half, mid[which] + half);
+                let (ray, seed) = posed(&pose, aim);
+                let Some(over) = advance(&boxed, &ray, seed) else {
                     continue;
                 };
-                let ends = geom_core::Bounds::ends(found.s).unwrap();
+                let ends = geom_core::Bounds::ends(over).unwrap();
                 held += 1;
                 wide += usize::from(ends.width() > ZERO);
                 for k in -4..=4 {
                     let mut m = mid;
                     m[which] += half * f64::from(k) / 4.0;
                     let (ray, seed) = posed(&pose, m);
-                    let own = approach(&at, &ray.line(), seed, band()).ok().unwrap().s;
+                    let own = advance(&at, &ray, seed).unwrap();
                     // A settled place lies within ε/4 of the nearest.
                     let slack = 0.25 * ZERO;
                     assert!(
@@ -156,14 +168,14 @@ fn a_duals_advance_has_the_passages_slope() {
                     let mut m = mid;
                     m[which] += by;
                     let (ray, seed) = posed(&pose, m);
-                    approach(&at, &ray.line(), seed, band()).ok().unwrap().s
+                    advance(&at, &ray, seed).unwrap()
                 };
                 let step = 1e-6;
                 let slope = (own(step) - own(-step)) / (2.0 * step);
                 let mut m = mid.map(Dual64::from_f64);
                 m[which] = Dual64::variable(mid[which]);
                 let (ray, seed) = posed(&pose, m);
-                let s = approach(&dual, &ray.line(), seed, band()).ok().unwrap().s;
+                let s = advance(&dual, &ray, seed).unwrap();
                 let tangent = s.deriv;
                 let size = 1.0 + slope.abs();
                 assert!(
@@ -183,9 +195,9 @@ fn a_duals_advance_has_the_passages_slope() {
 #[test]
 fn a_ray_all_but_along_an_edge_is_set_aside_undecided() {
     let pose = Pose {
-        base: edge::<f64>(0).carrier().eval(0.0),
+        base: edge::<f64>(0).carrier().eval(0.3),
         u: Vec3::unit_x(),
-        d: (Vec3::unit_y() + Vec3::unit_z() * 1e-12).normalize(),
+        d: (Vec3::unit_y() + Vec3::new(0.6, 0.0, 0.8) * 3e-8).normalize(),
         tau: Vec3::unit_y(),
     };
     let mid = [5.0 * ZERO, 0.0, 0.0];
