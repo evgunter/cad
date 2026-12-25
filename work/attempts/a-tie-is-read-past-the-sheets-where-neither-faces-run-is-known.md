@@ -16,9 +16,10 @@ Left by `a-long-edge-over-a-tied-seam-is-named-by-a-wedge-that-no-solid-holds`
 `star::run::face_run` says how far a face runs along a corner's divider. It
 gives `None` for:
 
-- a whole turn's quarters (a slit's tip), which the walk does not ask it of;
-- a curved edge that leaves the vertex itself, but for a circle in a planar
-  face;
+- a spiric edge (an askew cut through a torus) that leaves the vertex itself,
+  and a spline that leaves it with a first piece bent back over the ray;
+- on a curved face, a circle or an ellipse that leaves the vertex and comes back
+  to the ray, seen square to the tangent plane: the face is seen folded there;
 - an edge with no cover, null scaffolding among them;
 - an edge whose meeting is not placed ahead of the vertex, over a box.
 
@@ -30,26 +31,35 @@ edge's class, and with it a persistent name, can be wrong.
 ## What was tried (2026-12-25, ε 1e-9)
 
 Two solids leaning into or off each other by under ε as far as they run, met,
-cut and united with a tool 30 long over their shared corner, against the same
-over flush solids. Each count is of pairs whose classes differ, of all drawn;
-some refuse, the same ones either way.
+cut and united with a tool 30 long over their shared vertex, against the same
+over flush solids. Each count is of pairs whose classes differ, of those where
+both build. In most poses a wrong class turns up under one of the two leans
+alone.
 
 | Pose | On `main` | With the cure |
 |---|---|---|
-| two stacked blocks, a convex corner | 64 of 480 | 0 |
-| the same on an L, its reflex corner, three shapes | 52 of 1,440 | 0 |
-| two walls with a hole drilled through both | 32 of 192 | 0 |
-| a wall on a cylinder against a planar one | 32 of 192 | 0 |
-| two such walls back to back | 32 of 192 | 0 |
-| one in its socket | 24 of 192 | 0 |
-| two discs, and two stadiums, stacked, at a point of the rim | 0 of 384 | 0 |
+| two stacked blocks, a convex corner | 98 of 562 | 0 |
+| the same, a reflex corner, four shapes | 37 of 682 | 0 |
+| two planar walls side by side | 26 of 104 | 0 |
+| the same with a hole drilled through both, or one | 64 of 256 | 0 |
+| a wall on a cylinder against a planar one, against such a one, in its socket | 88 of 352 | 0 |
+| the same two with their tops cut askew, at the ellipse and below it | 305 of 1,388 | 0 |
+| a cone's wall in its socket, against its tangent plane, and stacked on another | 253 of 2,320 | 0 |
+| a rod cut askew, at a point of the ellipse | 12 of 48 | 0 |
+| two lofts on a flat side, at its spline edge, and on a side that is a spline surface | 55 of 228 | 0 |
+| two slits' tips foot to foot | 42 of 472 | 0 |
+| a slit's tip over a block's corner | 0 of 684 | 0 |
+| two discs, and two stadiums, stacked, at a point of the rim | 0 of 228 | 0 |
 
-The reflex corners, the drilled walls and the last two pairs were wrong with a
-first version of the cure, which knew a run only across a straight corner of a
-planar face with straight edges. So `face_run` reads them now.
+Reflex corners, drilled and curved walls, the ellipse, the splines and the slits
+were wrong with some earlier version of the cure, which did not yet read that
+boundary. So the list above is what to suspect, though no wrong class is known
+at any of it.
 
-Not driven: a slit's tip, a cone's wall, and a corner where a spline or an
-ellipse leaves the vertex. No wrong class is known at any of them.
+**What the drive could not reach.** With a slit's tip over a face that has no
+vertex there, every pair refuses over flush solids too (`VertexReadTwice`). Of
+the rest, 99 pairs in 100 refuse at a rod's ellipse, 85 at a spline and 78 at a
+cone's wall, as many as on `main`.
 
 ## Done when
 

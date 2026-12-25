@@ -8,8 +8,6 @@ priority: P0
 cost: M
 ---
 
-
-
 Found by the review of PR 10855 (its M1) at the cone, and driven to a name on
 `main` at `45ca89f55d`.
 
