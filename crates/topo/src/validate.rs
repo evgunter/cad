@@ -407,7 +407,7 @@ use geom_brep::recourse::{
     defect_ending,
 };
 use geom_brep::{CertCheck, CertifyError, SideLength};
-use geom_core::k_stats::{CandidateRead, read_candidate};
+use geom_core::k_stats::{CandidateRead, Wanting, one_sided, read_candidate};
 use geom_core::ladder::{Aborts, Refusal};
 use geom_core::one_line::on_one_line;
 use geom_core::tolerance::SESSION_BOX_EXTENT;
@@ -12089,43 +12089,49 @@ impl RingOuterVerdict {
     }
 
     /// **Two loops' answer, given their edge pairs' in turn**: the first
-    /// contact, else the first pair not decided, else disjoint.
+    /// contact, else the first pair not decided, else disjoint. A contact is
+    /// definite, and answers whatever a pair before it left undecided.
     fn of_pairs(pairs: impl IntoIterator<Item = Self>) -> Self {
-        let mut undecided = None;
-        for found in pairs {
-            match found {
-                Self::Disjoint => {}
-                Self::Contact(_) => return found,
-                Self::Escalated(_) | Self::Unread(_) => {
-                    undecided.get_or_insert(found);
+        let (found, left) = Wanting::reading(
+            "a meeting is definite at every member, and answers for the loops whatever another pair does",
+            || {
+                let mut undecided = None;
+                for found in pairs {
+                    match found {
+                        Self::Disjoint => {}
+                        Self::Contact(_) => return found,
+                        Self::Escalated(_) | Self::Unread(_) => {
+                            undecided.get_or_insert(found);
+                        }
+                    }
                 }
-            }
+                undecided.unwrap_or(Self::Disjoint)
+            },
+        );
+        if !matches!(found, Self::Contact(_)) {
+            left.rests();
         }
-        undecided.unwrap_or(Self::Disjoint)
+        found
     }
 }
 
-/// **What [`AtRestRead::LoopsMeet`] answers.** The shape of a meeting is no
-/// part of it: it names a refusal ([`RingContact`]), and nothing is built on
-/// it.
+/// **What [`AtRestRead::LoopsMeet`] answers.** The record says whether they
+/// meet and not in what shape: every reader takes one meeting for another but
+/// to name it in a refusal, and nothing is built on it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum LoopsMeet {
-    /// Nowhere: every pair of their edges was read.
+    /// Nowhere that an arm reads (check 9's recorded residue is the rest).
+    /// Which edges an arm reads is their kinds', the same at every member.
     Clear,
-    /// Nowhere that an arm reads, with an edge or a face that none does
-    /// (check 9's recorded residue). Its callers take it for apart, as they
-    /// did before the record told the two from each other.
-    ClearAsRead,
-    /// Somewhere.
-    Meet,
+    /// Somewhere, in the named shape.
+    Meet(RingContact),
 }
 
 impl geom_core::k_stats::Answer for LoopsMeet {
     fn says(self) -> geom_core::k_stats::Says {
         match self {
             Self::Clear => Sign::Negative,
-            Self::ClearAsRead => Sign::Zero,
-            Self::Meet => Sign::Positive,
+            Self::Meet(_) => Sign::Positive,
         }
         .says()
     }
@@ -12133,101 +12139,52 @@ impl geom_core::k_stats::Answer for LoopsMeet {
 
 /// **Whether two loops meet, asked as one question**
 /// ([`AtRestRead::LoopsMeet`]): `read`'s verdict, the record holding the
-/// answer and not the arms that gave it. `all_read` says whether an arm reads
-/// every pair of their edges, by their kinds alone.
+/// answer and not the arms that gave it.
 ///
 /// Which arm clears a pair, and by which of its gates, follows from where the
 /// edges' lines and circles run, and turns as a hole draws level with a wall
 /// that it stands metres from.
 ///
-/// **A box that reads two loops apart has every member read them so**, and one
-/// that reads a meeting has no member read them apart, whatever it read past. (A
-/// meeting at the band's very edge may round past it at a member, which then
-/// refuses as undecided. Both refuse.)
-/// - *A gate read past beside a definite miss of the other gate* (arms 2 and
-///   3, the carrier beside the trim): at each member the first may turn out
-///   either way, and the second misses.
-/// - *A gap or a side read past* ([`lines_meet`]): one edge's two ends stand
-///   definitely to one side of the other, or the gap on the other axis shows
-///   the two apart, and so at each member.
-/// - *Whether the carriers reach each other* ([`segments_meet`]): with that
-///   undecided, every point where they could meet at any member (the foot and
-///   the two chord ends, over the box) is read, and each stands definitely
-///   past one of the two trims.
-/// - *A pair read past beside a pair that meets*: a meeting is definite, and
-///   answers whatever another pair does.
-///
-/// So an answer leaves nothing undecided beside it. A refusal rests on all
-/// that was: it is final only where every one of those is.
-fn whether_loops_meet(all_read: bool, read: impl FnOnce() -> RingOuterVerdict) -> RingOuterVerdict {
-    use geom_core::k_stats::{Answered, AttemptEnd, Wanting, ask};
-    // Handed out beside the answer: it names a refusal, and no build reads it.
-    let mut met = None;
-    let answer = ask(
+/// **A box that reads two loops apart, with nothing left undecided, has every
+/// member read them so**, and one that reads a meeting has no member read them
+/// apart. (A meeting at the band's very edge may round past it at a member,
+/// which then refuses as undecided. Both refuse.) A reading that an arm goes
+/// past while undecided is dropped where it is gone past, and the reason is
+/// given there: [`vertex_on_edge_interior`], [`strokes_contact`]'s arm 3,
+/// [`lines_meet`], [`segments_meet`], [`meet_at`], [`window`],
+/// [`RingOuterVerdict::of_pairs`]. Any other stands on the record beside the
+/// answer. A refusal rests on all that was left, and is final only where every
+/// one of those is.
+fn whether_loops_meet(read: impl FnOnce() -> RingOuterVerdict) -> RingOuterVerdict {
+    use geom_core::k_stats::{Answered, AttemptEnd, ask_of_several};
+    let answer = ask_of_several(
         AtRestRead::LoopsMeet,
-        || {
-            let (read, left) = Wanting::reading(
-                "loops read apart are apart at every member whatever was read past, and a refusal rests on it",
-                read,
-            );
-            let answer = match read {
-                RingOuterVerdict::Disjoint if all_read => LoopsMeet::Clear,
-                RingOuterVerdict::Disjoint => LoopsMeet::ClearAsRead,
-                RingOuterVerdict::Contact(contact) => {
-                    met = Some(contact);
-                    LoopsMeet::Meet
-                }
-                RingOuterVerdict::Escalated(source) => {
-                    let open = left.rests().is_some_and(|left| !left.terminal_sliver);
-                    return Err(RingOuterVerdict::Escalated(
-                        if source.terminal_sliver && open {
-                            source.a_split_may_decide()
-                        } else {
-                            source
-                        },
-                    ));
-                }
-                unread @ RingOuterVerdict::Unread(_) => {
-                    let _ = left.rests();
-                    return Err(unread);
-                }
-            };
-            Ok(Answered::<LoopsMeet, ()>::bare(answer))
+        || match read() {
+            RingOuterVerdict::Disjoint => Ok(Answered::<_, ()>::bare(LoopsMeet::Clear)),
+            RingOuterVerdict::Contact(contact) => Ok(Answered::bare(LoopsMeet::Meet(contact))),
+            refused @ (RingOuterVerdict::Escalated(_) | RingOuterVerdict::Unread(_)) => {
+                Err(refused)
+            }
         },
         |refused| match refused {
             RingOuterVerdict::Escalated(source) => AttemptEnd::Undecided(*source),
-            // A meter that did not settle, which a narrower box may.
+            // No margin to record. A walk that ran out may end on a narrower
+            // box; a limit of the reader's does not, and costs a drive the
+            // splits it makes in vain.
             _ => AttemptEnd::Unsettled,
         },
+        |refused| match refused {
+            RingOuterVerdict::Escalated(source) => {
+                RingOuterVerdict::Escalated(source.a_split_may_decide())
+            }
+            other => other,
+        },
     );
-    match answer {
-        Ok(_) => met.map_or(RingOuterVerdict::Disjoint, RingOuterVerdict::Contact),
+    match answer.map(|read| read.answer) {
+        Ok(LoopsMeet::Clear) => RingOuterVerdict::Disjoint,
+        Ok(LoopsMeet::Meet(contact)) => RingOuterVerdict::Contact(contact),
         Err(refused) => refused,
     }
-}
-
-/// Whether an arm of [`ring_outer_contact`] reads every pair of an edge of
-/// `ring_cycle` and one of `outer_cycle`, by what they lie on. A ring with no
-/// edge is a point, which arms 1 and 2 read against lines and circles, in a
-/// plane or out of one.
-fn arms_read_every_pair<T: Decide>(
-    body: &Body<T>,
-    planar: bool,
-    ring_cycle: &[HalfEdgeKey],
-    outer_cycle: &[HalfEdgeKey],
-) -> bool {
-    if ring_cycle.is_empty() {
-        return outer_cycle
-            .iter()
-            .all(|&he| meet_segment(body, he).is_some());
-    }
-    let read = |&he: &HalfEdgeKey| {
-        body.half_edges
-            .get(he)
-            .and_then(|half| certified_carrier(body, half.edge))
-            .is_some_and(|curve| reads_carrier(curve.carrier().kind()))
-    };
-    planar && ring_cycle.iter().chain(outer_cycle).all(read)
 }
 
 /// The first contact between `ring` and the outer loop `outer` of the
@@ -12278,8 +12235,7 @@ pub(crate) fn ring_outer_contact_about_as<T: geom::StoresFoot>(
     };
     let ring_cycle = loop_cycle_of(body, ring).unwrap_or_default();
     let outer_vertices = body.loop_vertices(outer).unwrap_or_default();
-    let all_read = arms_read_every_pair(body, normal.is_some(), &ring_cycle, &outer_cycle);
-    whether_loops_meet(all_read, || {
+    whether_loops_meet(|| {
         strokes_contact(
             body,
             (&ring_vertices, &ring_cycle),
@@ -12329,23 +12285,11 @@ pub(crate) fn loop_own_contact<T: geom::StoresFoot>(
             Some((he, half.edge, [half.start, end]))
         })
         .collect();
-    let pairs = || {
-        (edges.iter().enumerate())
-            .flat_map(|(i, a)| edges[i + 1..].iter().map(move |b| (a, b)))
-            .filter(|((_, ea, _), (_, eb, _))| ea != eb && (moved(*ea) || moved(*eb)))
-    };
-    // Two edges that share a vertex are read off their other ends, which
-    // settles two straight ones alone.
-    let straight = |he| matches!(meet_segment(body, he), Some((_, MeetSegment::Line { .. })));
-    let all_read = pairs().all(|(&(ha, _, va), &(hb, _, vb))| {
-        if va.iter().any(|v| vb.contains(v)) {
-            straight(ha) && straight(hb)
-        } else {
-            arms_read_every_pair(body, true, &[ha], &[hb])
-        }
-    });
-    let read = || {
-        RingOuterVerdict::of_pairs(pairs().map(|(&(ha, _, va), &(hb, _, vb))| {
+    let pairs = (edges.iter().enumerate())
+        .flat_map(|(i, a)| edges[i + 1..].iter().map(move |b| (a, b)))
+        .filter(|((_, ea, _), (_, eb, _))| ea != eb && (moved(*ea) || moved(*eb)));
+    whether_loops_meet(|| {
+        RingOuterVerdict::of_pairs(pairs.map(|(&(ha, _, va), &(hb, _, vb))| {
             let apart = |of: [VertexKey; 2], from: [VertexKey; 2]| -> Vec<VertexKey> {
                 of.into_iter().filter(|v| !from.contains(v)).collect()
             };
@@ -12358,8 +12302,7 @@ pub(crate) fn loop_own_contact<T: geom::StoresFoot>(
                 }
             })
         }))
-    };
-    whether_loops_meet(all_read, read)
+    })
 }
 
 /// Arms 1 to 3 of [`ring_outer_contact`] between two sets of vertices and
@@ -12498,37 +12441,50 @@ fn strokes_contact<T: geom::StoresFoot>(
             // sample definitely past the trim means no shared arc,
             // whatever the other gate's band says. Only then does an
             // in-band margin on either escalate.
-            let mut locus_unsure = None;
-            let mut off_locus = false;
-            for &p in &samples {
-                match ogeom.carrier().on_carrier(p, ogeom.sample_param(4), band) {
-                    Ok(geom::OnCarrier::On { .. }) => {}
-                    Ok(geom::OnCarrier::Off) => {
-                        off_locus = true;
-                        break;
+            let (locus, locus_left) = Wanting::reading(
+                "a sample definitely off the locus shows that no locus is shared, whatever another sample reads, and samples all past the trim that no arc is, whatever the locus reads",
+                || {
+                    let mut unsure = None;
+                    for &p in &samples {
+                        match ogeom.carrier().on_carrier(p, ogeom.sample_param(4), band) {
+                            Ok(geom::OnCarrier::On { .. }) => {}
+                            Ok(geom::OnCarrier::Off) => return None,
+                            Err(refusal) => {
+                                unsure =
+                                    unsure.or_else(|| Some(RingOuterVerdict::of_carrier(refusal)));
+                            }
+                        }
                     }
-                    Err(refusal) => {
-                        locus_unsure =
-                            locus_unsure.or_else(|| Some(RingOuterVerdict::of_carrier(refusal)));
-                    }
-                }
-            }
-            if off_locus {
+                    Some(unsure)
+                },
+            );
+            let Some(locus_unsure) = locus else {
                 continue;
-            }
-            let mut inside = false;
-            let mut trim_unsure = None;
-            for &p in &samples {
-                match edge_trim(oseg, p, band) {
-                    Window::In => inside = true,
-                    Window::Out => {}
-                    Window::Unsure(source) => trim_unsure = trim_unsure.or(Some(source)),
-                }
-            }
+            };
+            let ((inside, trim_unsure), trim_left) = Wanting::reading(
+                "one sample inside the trim shows a shared arc, wherever another sample stands",
+                || {
+                    let (mut inside, mut unsure) = (false, None);
+                    for &p in &samples {
+                        match edge_trim(oseg, p, band) {
+                            Window::In => inside = true,
+                            Window::Out => {}
+                            Window::Unsure(source) => unsure = unsure.or(Some(source)),
+                        }
+                    }
+                    (inside, unsure)
+                },
+            );
             if !inside && trim_unsure.is_none() {
+                trim_left.rests();
                 continue;
             }
-            let trim_unsure = trim_unsure.filter(|_| !inside);
+            let (trim_unsure, trim_left) = if inside {
+                (None, Wanting::default())
+            } else {
+                (trim_unsure, trim_left)
+            };
+            locus_left.then(trim_left).rests();
             if let Some(unsure) =
                 locus_unsure.or_else(|| trim_unsure.map(RingOuterVerdict::Escalated))
             {
@@ -12573,14 +12529,23 @@ fn vertex_on_edge_interior<T: geom::StoresFoot>(
     // though arm 1 has read the vertex against the edge's ends: a vertex can
     // stand on the edge at a place that is in band from its end, and its
     // straight distance from that end be past the band.
-    match geom.carrier().on_carrier(p, geom.sample_param(4), band) {
-        Ok(geom::OnCarrier::Off) => Ok(None),
-        on_locus => match (on_locus, edge_trim(segment, p, band)) {
-            (_, Window::Out) => Ok(None),
-            (Err(refusal), _) => Err(RingOuterVerdict::of_carrier(refusal)),
-            (_, Window::Unsure(source)) => Err(RingOuterVerdict::Escalated(source)),
-            (Ok(_), Window::In) => Ok(Some(edge)),
-        },
+    let (on_locus, left) = Wanting::reading(
+        "a vertex definitely past the trim is nowhere on the edge, at a member where it is on the edge's carrier as at one where it is not",
+        || geom.carrier().on_carrier(p, geom.sample_param(4), band),
+    );
+    if matches!(on_locus, Ok(geom::OnCarrier::Off)) {
+        left.rests();
+        return Ok(None);
+    }
+    let trim = edge_trim(segment, p, band);
+    if matches!(trim, Window::Out) {
+        return Ok(None);
+    }
+    left.rests();
+    match (on_locus, trim) {
+        (Err(refusal), _) => Err(RingOuterVerdict::of_carrier(refusal)),
+        (_, Window::Unsure(source)) => Err(RingOuterVerdict::Escalated(source)),
+        (Ok(_), Window::In | Window::Out) => Ok(Some(edge)),
     }
 }
 
@@ -12966,6 +12931,11 @@ fn meet_segment<T: Real>(body: &Body<T>, he: HalfEdgeKey) -> Option<(EdgeKey, Me
     Some((edge, segment))
 }
 
+/// Why arm 5 goes past an undecided reading of whether two carriers reach each
+/// other: the points where they could meet, at any member, are the candidates
+/// it hands to [`meet_at`], read over the box.
+const WHERE_CARRIERS_MEET: &str = "every point where the carriers could meet is read against both trims, and one that is past either is no meeting whether or not the carriers reach it";
+
 /// Whether two edges share a point, as arm 5 decides it.
 enum EdgePair {
     /// Definitely not.
@@ -13029,35 +12999,19 @@ fn segments_meet<T: geom::StoresFoot>(
             let h = (center - foot).norm();
             let radius = radius.get();
             let half_chord = ((radius - h) * (radius + h)).max(T::zero()).sqrt();
-            let (existence, candidates) =
-                match decide(AtRestRead::RingMeetReach, Margin::of(radius - h), band) {
-                    Ok(Sign::Negative) => return EdgePair::Apart,
-                    Ok(Sign::Positive) => (
-                        None,
-                        vec![foot + e.get() * half_chord, foot - e.get() * half_chord],
-                    ),
-                    // Tangent within the band: the foot is the touching
-                    // point, and the two chord ends — as far apart as
-                    // `√(2·r·band)` — are asked as well, so a crossing
-                    // this shallow cannot slip past a trim the foot
-                    // itself misses.
-                    Ok(Sign::Zero) => (
-                        None,
-                        vec![
-                            foot,
-                            foot + e.get() * half_chord,
-                            foot - e.get() * half_chord,
-                        ],
-                    ),
-                    Err(source) => (
-                        Some(source.erased()),
-                        vec![
-                            foot,
-                            foot + e.get() * half_chord,
-                            foot - e.get() * half_chord,
-                        ],
-                    ),
-                };
+            let (reach, existence) = Wanting::reading(WHERE_CARRIERS_MEET, || {
+                decide(AtRestRead::RingMeetReach, Margin::of(radius - h), band)
+            });
+            let ends = [foot + e.get() * half_chord, foot - e.get() * half_chord];
+            let candidates = match reach {
+                Ok(Sign::Negative) => return EdgePair::Apart,
+                Ok(Sign::Positive) => ends.to_vec(),
+                // Tangent within the band, or not decided: the foot is the
+                // touching point, and the two chord ends (as far apart as
+                // `√(2·r·band)`) are asked as well, so a crossing this
+                // shallow cannot slip past a trim the foot itself misses.
+                Ok(Sign::Zero) | Err(_) => vec![foot, ends[0], ends[1]],
+            };
             meet_at(
                 existence,
                 &candidates,
@@ -13072,26 +13026,33 @@ fn segments_meet<T: geom::StoresFoot>(
         ) => {
             let (c1, c2) = (arc_centre(&k1), arc_centre(&k2));
             let circles = circles_of(c1, k1.radius(), c2, k2.radius());
-            let (existence, tangent) = match circle_pair(circles, band) {
+            let (sit, existence) =
+                Wanting::reading(WHERE_CARRIERS_MEET, || circle_pair(circles, band));
+            let tangent = match sit {
                 Ok(CirclePair::Apart | CirclePair::Nested) => return EdgePair::Apart,
-                Ok(CirclePair::Crossing) => (None, false),
-                Ok(CirclePair::ExternallyTangent | CirclePair::InternallyTangent) => (None, true),
-                Err(source) => (Some(source), true),
+                Ok(CirclePair::Crossing) => false,
+                Ok(CirclePair::ExternallyTangent | CirclePair::InternallyTangent) | Err(_) => true,
             };
             let d = circles.d();
             if tangent {
-                // Concentric within the band with radii equal within
-                // it is ONE circle, and two arcs of one circle share a
-                // point only if an end of one lies in the other's
-                // trim — a vertex on a vertex (arm 1) or on an edge's
-                // interior (arm 2, both directions), all reported
-                // before this arm runs. So the pair is apart; the
-                // direction to a touching point is undefined there
-                // anyway, and this is settled before dividing by it.
+                // Concentric within the band, with radii that are not told
+                // apart, is ONE circle as far as the band reads: every point
+                // of the one lies within the straddle of the other. Two arcs
+                // of it that share a stretch have an end of one along the
+                // other, a vertex that arm 1 or arm 2 (both directions) has
+                // read there or refused on before this arm runs. Two whole
+                // circles always do. So the pair is apart, whatever the radii
+                // read (`existence` is dropped); the direction to a touching
+                // point is undefined there anyway, and this is settled before
+                // dividing by it.
                 match decide(AtRestRead::RingMeetCentres, Margin::of(d), band) {
                     Ok(Sign::Positive) => {}
                     Ok(Sign::Zero | Sign::Negative) => return EdgePair::Apart,
-                    Err(source) => return EdgePair::Unsure(existence.unwrap_or(source.erased())),
+                    Err(source) => {
+                        let first = existence.undecided();
+                        existence.rests();
+                        return EdgePair::Unsure(first.unwrap_or(source.erased()));
+                    }
                 }
             }
             // The radical line's foot on the centre line, and the
@@ -13126,7 +13087,9 @@ fn segments_meet<T: geom::StoresFoot>(
 /// either one's axis (the **`AtRestRead::RingMeetGap`** row, [`lines_meet`]):
 /// on `a`'s unit `ea` first, then on `b`'s `eb` where `a`'s did not
 /// decide. Either axis apart holds every pair of points apart, so the
-/// reading is the pair's, whichever segment is named first.
+/// reading is the pair's, whichever segment is named first. Where neither
+/// shows them apart, what was undecided comes back beside `false`, for a
+/// refusal of the pair to rest on.
 fn gaps_apart<T: Decide>(
     (ea, a): (
         geom_core::Vec3<T>,
@@ -13137,12 +13100,21 @@ fn gaps_apart<T: Decide>(
         (geom_core::Point3<T>, geom_core::Point3<T>),
     ),
     band: Band,
-) -> bool {
-    let apart = |unit, first, second| {
-        let along = on_one_line(unit, first, second);
-        decide(AtRestRead::RingMeetGap, Margin::of(along.apart()), band) == Ok(Sign::Positive)
-    };
-    apart(ea, a, b) || apart(eb, b, a)
+) -> (bool, Wanting) {
+    let mut left = Wanting::default();
+    for (unit, first, second) in [(ea, a, b), (eb, b, a)] {
+        let gap = one_sided(
+            AtRestRead::RingMeetGap,
+            Margin::of(on_one_line(unit, first, second).apart()),
+            band,
+            "a gap shown on one axis holds the two apart, and one shown on neither leaves the pair to the sides and spans",
+        );
+        if gap.shows_positive() {
+            return (true, Wanting::default());
+        }
+        left.note(&gap);
+    }
+    (false, left)
 }
 
 /// A straight edge's two ends and the way it runs from the first.
@@ -13171,9 +13143,15 @@ fn lines_meet<T: Decide>(
     band: Band,
 ) -> EdgePair {
     let (ea, eb) = (ea.get(), eb.get());
-    if gaps_apart((ea, (a0, a1)), (eb, (b0, b1)), band) {
+    let (apart, gaps) = gaps_apart((ea, (a0, a1)), (eb, (b0, b1)), band);
+    if apart {
         return EdgePair::Apart;
     }
+    // A refusal rests on the gap too: a narrower box may show it.
+    let refused = |left: Wanting, source| {
+        gaps.then(left).rests();
+        EdgePair::Unsure(source)
+    };
     let side = |p: geom_core::Point3<T>, o: geom_core::Point3<T>, e: geom_core::Vec3<T>| {
         decide(
             AtRestRead::RingMeetSide,
@@ -13182,8 +13160,15 @@ fn lines_meet<T: Decide>(
         )
         .map_err(Escalation::erased)
     };
-    let on_a = [side(b0, a0, ea), side(b1, a0, ea)];
-    let on_b = [side(a0, b0, eb), side(a1, b0, eb)];
+    let ((on_a, on_b), left) = Wanting::reading(
+        "one edge's two ends definitely to one side of the other hold the two apart, wherever another end stands",
+        || {
+            (
+                [side(b0, a0, ea), side(b1, a0, ea)],
+                [side(a0, b0, eb), side(a1, b0, eb)],
+            )
+        },
+    );
     let separated = |pair: &[Result<Sign, Indeterminate>; 2]| {
         matches!(
             pair,
@@ -13194,8 +13179,9 @@ fn lines_meet<T: Decide>(
         return EdgePair::Apart;
     }
     if let Some(&Err(source)) = on_a.iter().chain(&on_b).find(|r| r.is_err()) {
-        return EdgePair::Unsure(source);
+        return refused(left, source);
     }
+    left.rests();
     let collinear =
         |pair: &[Result<Sign, Indeterminate>; 2]| matches!(pair, [Ok(Sign::Zero), Ok(Sign::Zero)]);
     // How far `[p0, p1]` reaches into `[o0, o1]` along `e`, a point of
@@ -13213,11 +13199,15 @@ fn lines_meet<T: Decide>(
             Err(source) => EdgePair::Unsure(source.erased()),
         }
     };
+    let on_one = |o, e, p| match overlap(AtRestRead::RingMeetOverlap, o, e, p) {
+        EdgePair::Unsure(source) => refused(Wanting::default(), source),
+        decided => decided,
+    };
     if collinear(&on_a) {
-        return overlap(AtRestRead::RingMeetOverlap, (a0, a1), ea, (b0, b1));
+        return on_one((a0, a1), ea, (b0, b1));
     }
     if collinear(&on_b) {
-        return overlap(AtRestRead::RingMeetOverlap, (b0, b1), eb, (a0, a1));
+        return on_one((b0, b1), eb, (a0, a1));
     }
     // An end on the other's line meets it only where the other's span
     // holds it, read as a point span along the other's axis.
@@ -13227,60 +13217,89 @@ fn lines_meet<T: Decide>(
         (on_b[0], (b0, b1), eb, a0),
         (on_b[1], (b0, b1), eb, a1),
     ];
-    let mut open = None;
-    let mut on_line = false;
-    for (on, span, e, p) in ends {
-        if !matches!(on, Ok(Sign::Zero)) {
-            continue;
+    let (read, left) = Wanting::reading(
+        "an end definitely held by the other's span is a meeting, wherever another end stands",
+        || {
+            let mut open = None;
+            let mut on_line = false;
+            for (on, span, e, p) in ends {
+                if !matches!(on, Ok(Sign::Zero)) {
+                    continue;
+                }
+                on_line = true;
+                match overlap(AtRestRead::RingMeetEnd, span, e, (p, p)) {
+                    EdgePair::Meet => return EdgePair::Meet,
+                    EdgePair::Unsure(source) => open = open.or(Some(source)),
+                    EdgePair::Apart => {}
+                }
+            }
+            match open {
+                Some(source) => EdgePair::Unsure(source),
+                None if on_line => EdgePair::Apart,
+                None => EdgePair::Meet,
+            }
+        },
+    );
+    match read {
+        EdgePair::Unsure(source) => refused(left, source),
+        EdgePair::Meet => EdgePair::Meet,
+        EdgePair::Apart => {
+            left.rests();
+            EdgePair::Apart
         }
-        on_line = true;
-        match overlap(AtRestRead::RingMeetEnd, span, e, (p, p)) {
-            EdgePair::Meet => return EdgePair::Meet,
-            EdgePair::Unsure(source) => open = open.or(Some(source)),
-            EdgePair::Apart => {}
-        }
-    }
-    match open {
-        Some(source) => EdgePair::Unsure(source),
-        None if on_line => EdgePair::Apart,
-        None => EdgePair::Meet,
     }
 }
 
 /// Arm 5's verdict on candidate meeting points of two edges' carriers:
-/// a candidate inside both trims is a meeting. `existence` is the
-/// escalation, if any, of the margin that said the carriers meet at
-/// all — with one, a candidate inside both trims is `Unsure` rather
+/// a candidate inside both trims is a meeting. `existence` holds the
+/// margin that said whether the carriers meet at all, where it is
+/// undecided: with one, a candidate inside both trims is `Unsure` rather
 /// than a meeting, and a candidate definitely past either trim is
 /// still ruled out, which is what keeps a near-tangency far from both
 /// edges from escalating.
 fn meet_at<T: geom::StoresFoot>(
-    existence: Option<Indeterminate>,
+    existence: Wanting,
     candidates: &[geom_core::Point3<T>],
     first: MeetSegment<T>,
     second: MeetSegment<T>,
     band: Band,
 ) -> EdgePair {
     let mut open: Option<Indeterminate> = None;
+    let mut wanting = existence;
     for &p in candidates {
-        let wa = window(first, p, band);
-        if matches!(wa, Window::Out) {
-            continue;
-        }
-        let diag = match (wa, window(second, p, band)) {
-            (_, Window::Out) => continue,
-            (Window::In, Window::In) => match existence {
+        let ((wa, wb), left) = Wanting::reading(
+            "a point definitely past either edge's trim is no meeting, wherever it stands on the other, and one definitely inside both is a meeting, wherever another point stands",
+            || {
+                let wa = window(first, p, band);
+                let past = matches!(wa, Window::Out);
+                (
+                    wa,
+                    if past {
+                        Window::Out
+                    } else {
+                        window(second, p, band)
+                    },
+                )
+            },
+        );
+        let unsure = match (wa, wb) {
+            (Window::Out, _) | (_, Window::Out) => continue,
+            (Window::In, Window::In) => match existence.undecided() {
                 None => return EdgePair::Meet,
                 Some(source) => source,
             },
             (Window::Unsure(source), _) | (_, Window::Unsure(source)) => {
-                existence.unwrap_or(source)
+                existence.undecided().unwrap_or(source)
             }
-            (Window::Out, _) => continue,
         };
-        open = open.or(Some(diag));
+        wanting = wanting.then(left);
+        open = open.or(Some(unsure));
     }
-    open.map_or(EdgePair::Apart, EdgePair::Unsure)
+    let Some(source) = open else {
+        return EdgePair::Apart;
+    };
+    wanting.rests();
+    EdgePair::Unsure(source)
 }
 
 /// Whether `p`, a point on `segment`'s carrier, lies inside its trim —
@@ -13306,24 +13325,37 @@ fn window<T: geom::StoresFoot>(
         MeetSegment::Line { a, b, dir } => {
             let len = (b - a).norm();
             let s0 = geom::Line { origin: a, dir }.param(p);
-            let spans = [
-                decide(AtRestRead::RingMeetSpan, Margin::of(s0), band),
-                decide(AtRestRead::RingMeetSpan, Margin::of(len - s0), band),
-            ];
+            let (spans, left) = Wanting::reading(
+                "a point definitely past one end is off the edge, wherever it stands against the other",
+                || {
+                    [
+                        decide(AtRestRead::RingMeetSpan, Margin::of(s0), band),
+                        decide(AtRestRead::RingMeetSpan, Margin::of(len - s0), band),
+                    ]
+                },
+            );
             if spans.iter().any(|s| matches!(s, Ok(Sign::Negative))) {
                 return Window::Out;
             }
+            left.rests();
             match spans.iter().find_map(|s| s.err()) {
                 Some(source) => Window::Unsure(source.erased()),
                 None => Window::In,
             }
         }
         MeetSegment::Arc { circle, t0, t1 } => {
-            match geom_brep::curve_pair::place_nearest(circle, (t0, t1), p, band) {
-                Ok(geom_brep::curve_pair::Place::Inside | geom_brep::curve_pair::Place::End(_)) => {
-                    Window::In
-                }
-                Ok(geom_brep::curve_pair::Place::Past) => Window::Out,
+            use geom_brep::curve_pair::{Place, place_nearest};
+            let (place, left) = Wanting::reading(
+                "a point at either end reads inside, so which end it is at answers nothing",
+                || place_nearest(circle, (t0, t1), p, band),
+            );
+            if let Ok(Place::End(_)) = place {
+                return Window::In;
+            }
+            left.rests();
+            match place {
+                Ok(Place::Inside | Place::End(_)) => Window::In,
+                Ok(Place::Past) => Window::Out,
                 Err(source) => Window::Unsure(source),
             }
         }
@@ -15434,6 +15466,8 @@ mod gap_rows;
 
 #[cfg(test)]
 mod loops_meet_rows;
+#[cfg(test)]
+mod review_loops_meet;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]

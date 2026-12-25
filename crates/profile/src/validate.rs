@@ -208,7 +208,7 @@ use core::fmt;
 
 use crate::gate::{Escalation, Gate};
 use geom_core::k_stats::{
-    Answer, Answered, AttemptEnd, Ended, Says, Wanting, ask, decide, prove, read_in_turn_with,
+    Answer, Answered, AttemptEnd, Ended, Says, ask_of_several, decide, prove, read_in_turn_with,
 };
 use geom_core::ladder::{Answering, Refusal, Rung, climb};
 use geom_core::{
@@ -2675,35 +2675,19 @@ pub(crate) fn judge_pair<T: Decide>(
         &[]
     };
     let pair = (&loop_segs[li][si], &loop_segs[lj][sj]);
-    // A refusal's reading is final only where all that the pair left
-    // undecided is, in what the caller is told as on the record.
-    let read = ask(
+    let read = ask_of_several(
         Gate::SegmentsMeet,
-        || {
-            let (read, left) = Wanting::reading(
-                "the pair's readings are its question's, and what they leave open is kept below",
-                || meeting(pair, ends, band),
-            );
-            let open = left.rests().is_some_and(|left| !left.terminal_sliver);
-            read.map(Answered::<Meeting, ()>::bare)
-                .map_err(|refusal| match refusal {
-                    PairRefusal::Escalated(e) => {
-                        let source = *e.source();
-                        let source = if source.terminal_sliver && open {
-                            source.a_split_may_decide()
-                        } else {
-                            source
-                        };
-                        Some((e.decision(), source))
-                    }
-                    PairRefusal::EllipseUnbuilt => None,
-                })
+        || match meeting(pair, ends, band) {
+            Ok(meeting) => Ok(Answered::<Meeting, ()>::bare(meeting)),
+            Err(PairRefusal::Escalated(e)) => Err(Some((e.decision(), *e.source()))),
+            Err(PairRefusal::EllipseUnbuilt) => Err(None),
         },
         |refusal| {
             refusal.map_or(AttemptEnd::Unread, |(_, source)| {
                 AttemptEnd::Undecided(source)
             })
         },
+        |refusal| refusal.map(|(gate, source)| (gate, source.a_split_may_decide())),
     );
     let non_simple = |kind| {
         Err(ProfileError::NonSimple {
