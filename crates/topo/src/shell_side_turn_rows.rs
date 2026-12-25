@@ -163,7 +163,9 @@ fn a_slits_sides_record_what_every_member_records() {
         );
     }
     eprintln!("sides_turn: {said:?} {tally:?}");
-    tally.holds("sides_turn", 300);
+    // An edge's image reads its class past one in band
+    // (`geom_brep::ChartClass::RadialMoving`), beside its escalation.
+    tally.holds_beside("sides_turn", 300);
 }
 
 /// **A side on the axis meets it, where the other does not come back**, and

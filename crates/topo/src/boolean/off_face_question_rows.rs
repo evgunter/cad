@@ -11,7 +11,7 @@ use crate::props::AtRestPolicy;
 use crate::test_support_fixtures::{CylFrame, cyl_wall_sheet};
 use geom_brep::curve_face::carrier_distance::MedialDistance;
 use geom_core::test_support::members::{self, Draw, Off, Tally, off, trial};
-use geom_core::{Band, Decide, Interval, Point3, Tol, Vec3};
+use geom_core::{Band, Decide, Interval, Point3, Real as _, Tol, Vec3};
 
 fn wall<T: Decide + AtRestPolicy>() -> (Body<T>, FaceKey) {
     let mut body = Body::<T>::new();
@@ -84,19 +84,18 @@ fn an_edges_touches_off_a_face_record_what_every_member_records() {
         let reach = T::from_f64(0.3);
         geom::Curve3::line(touch - along * reach, geom_core::UnitVec3::squared(along))
     }
-    fn read<T: geom_brep::ScalarLanes + geom_core::Bounds>(
-        p: T,
-        (body, face): &(Body<T>, FaceKey),
-        pose: [Off; 3],
-        [one, two]: [(f64, f64); 2],
-    ) -> Option<bool> {
-        let surface = CylFrame::canonical(1.0).surface::<T>(Tol::witness());
-        let line = line(p, pose);
-        let at = |(a, b): (f64, f64)| (T::from_f64(a), T::from_f64(b));
-        let span = geom_brep::curve_pair::Span::new(&line, at((0.0, 0.6)));
-        let rho = MedialDistance::Bounded(T::one());
-        let runs = (vec![at(one), at(two)], rho);
-        super::every_cluster_off(body, (*face, &surface), &span, runs, band()).ok()
+    // The ladder's reading at one scalar, called at each.
+    macro_rules! read {
+        ($p:expr, $wall:expr, $pose:expr, $runs:expr, $t:ty) => {{
+            let (body, face) = $wall;
+            let surface = CylFrame::canonical(1.0).surface::<$t>(Tol::witness());
+            let line = line::<$t>($p, $pose);
+            let at = |(a, b): (f64, f64)| (<$t>::from_f64(a), <$t>::from_f64(b));
+            let span = geom_brep::curve_pair::Span::new(&line, at((0.0, 0.6)));
+            let rho = MedialDistance::Bounded(<$t>::one());
+            let runs = ($runs.map(at).to_vec(), rho);
+            super::every_cluster_off(body, (*face, &surface), &span, runs, band()).ok()
+        }};
     }
     let (f, i) = (wall::<f64>(), wall::<Interval>());
     let mut draw = Draw(0x1050_6002);
@@ -117,11 +116,11 @@ fn an_edges_touches_off_a_face_record_what_every_member_records() {
             &mut tally,
             (half, Tol::witness()),
             |p| {
-                let got = read(p, &i, pose, runs);
+                let got = read!(p, &i, pose, runs, Interval);
                 *said.entry(got).or_insert(0) += 1;
                 got
             },
-            |p| read(p, &f, pose, runs),
+            |p| read!(p, &f, pose, runs, f64),
             || format!("{pose:?} ±{half:e}"),
         );
     }

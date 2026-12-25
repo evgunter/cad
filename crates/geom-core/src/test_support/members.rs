@@ -5,6 +5,7 @@
 //! ladder as one question draws poses of it and reads them through
 //! [`trial`], in rows beside the site.
 
+use super::fixture;
 use crate::k_stats::Bracket;
 use crate::{Band, Decide, Interval, Tol};
 
@@ -13,7 +14,7 @@ pub type Off = (f64, f64, f64);
 
 /// Where `place` stands at the parameter `p`.
 pub fn off<T: Decide>(p: T, (at, c, k): Off) -> T {
-    T::from_f64(at) + T::from_f64(c) + T::from_f64(k) * p
+    fixture::<T>(at) + fixture::<T>(c) + fixture::<T>(k) * p
 }
 
 /// The band of a length at `tol`.

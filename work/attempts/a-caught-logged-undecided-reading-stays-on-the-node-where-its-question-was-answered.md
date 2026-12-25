@@ -72,7 +72,7 @@ lane)
   that claims to have read nothing, and the reading had to be put back there
   (`OneSided::rests`).
 
-- 2026-12-25 — **Three more places where the escalation stands beside an
+- 2026-12-25 — **Five more places where the escalation stands beside an
   answer**, named by PR 10891's review and its rows
   (`Tally::holds_beside`; `ringed_by`'s and `partner_side`'s rows turn red
   once no member leaves one).
@@ -81,4 +81,7 @@ lane)
   `q = (5e-9, 2, 0.5)`). `curve_pair.rs`'s `ringed_by` does for a distance
   read near inside the gap, as well as for an open ring.
   `vtxfac.rs`'s `partner_side` does for a bound read on at its descent
-  (`topo::BoundSideRead::ChordSide`).
+  (`topo::BoundSideRead::ChordSide`). `face_reading.rs`'s `gap_clears` does
+  for a boundary member's gap in band, read as not clear. And an edge's image in
+  a chart does, under `shell.rs`'s `sides_turn`, for a carrier whose class is
+  read past one in band (`geom_brep::ChartClass::RadialMoving`).
