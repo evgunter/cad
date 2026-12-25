@@ -48,7 +48,7 @@ may serve only as a test-only differential oracle.
 **At `Sym<f64>` nothing refutes at all** (2026-12-25, found by LATHE, PR
 11061). The point reading (`sym/point.rs`), which refutes a non-identity
 before the climb, is asked only where the scalar's witness is exact
-(`sym.rs`, `decide_noted`, reads `T::WITNESS`), so a replay at `Sym<f64>`
+(`sym.rs`, `decide_sign`, reads `T::WITNESS`), so a replay at `Sym<f64>`
 climbs for every margin that the number reads in band. Measured on a loft at
 bulges 3.0 and 2.9 with each arc one wall (`lathe/loft-exact-wall`, the
 walls' stretch held as one number): 60 s, of which 53 are 20 verdicts on the
