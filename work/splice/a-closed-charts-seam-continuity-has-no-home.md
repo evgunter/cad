@@ -2,11 +2,12 @@
 id: a-closed-charts-seam-continuity-has-no-home
 kind: issue
 title: No statement of a closed chart's seam continuity exists beside crease_runs, so a tangent-continuous seam reads as a crease
-status: dispatched
+status: closed
 opened: 2026-10-26
 priority: P1
 cost: E
 branch: splice/closed-seam-continuity
+closed: 2026-12-25
 refs: [the-side-of-a-spline-face-is-read-by-no-dihedral]
 ---
 
@@ -65,3 +66,20 @@ wall's seam meets it, and the seam is tangent continuous.
 No verb makes a wall that closes on itself today (a loft writes four quarter
 walls; what is left is `FaceSurface::New` and a STEP file), so this is P1
 and not P0.
+
+## Closed (SPLICE, 2026-12-25)
+
+`geom_brep::chart_normal_at` decides a closed chart's seam at the point it
+reads, by the chart's two oriented normals there (`dihedral_side`'s
+`one_normal`, `SideRead::CreaseFold`, over the reach), and not beside
+`crease_runs`: no knot says how two ends meet. A smooth seam reads its one
+normal and the shorter of the two sides' arms. A corner, a fold back and a
+pole refuse as before, and a turn in the band refuses with its own margin.
+The reproduction above builds with its closed-form volume
+(`a_wall_split_evenly_about_its_seam_is_cut_clear_of_it`), and
+`a_c1_seam_escalates_for_want_of_a_seam_continuity_reading` is
+`a_smooth_seam_reads_its_one_side`.
+
+`classify_seam` and `interior_crease_at` also read a point past the seam a
+period back. They read the last span's extension there, which gave a
+definite wrong class on a curved wall.
