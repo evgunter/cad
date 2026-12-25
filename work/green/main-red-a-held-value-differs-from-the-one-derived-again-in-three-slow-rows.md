@@ -51,3 +51,11 @@ derived one agree, and the three rows are green.
   10503: `sweep`
   `band_open_mixed_chain_shapes::a_curved_mate_with_a_ring_below_the_strip_blends`.
   That PR touches no held value. Not run on main itself.
+
+## Two more rows, quicker than the others (2026-12-25, ATREST)
+
+`editor-core::all intent_s5_c_quietable::a_headed_press_fit_is_not_quietable`
+(2.6 s) and
+`editor-core::all intent_s5_c_quietable::an_overlap_past_a_spheres_carrier_is_loud`
+(3.8 s) panic at the same pin on main's own crates at `3d0e66187bb`, at the
+default ε. Both were green with main at `7eee77bcf1c`.
