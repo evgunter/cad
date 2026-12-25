@@ -342,15 +342,12 @@ fn drive_of(
 /// **A leaf counts the union's gate once per taker, and its counting once
 /// per reader** (`docs/predicate-dimension-audit.md` F34): the leaves of a
 /// drive over a union with two readers, each of which counts it and takes
-/// it, and over a mirror of the union. The numbers are pinned, since each
-/// reader leaves the same where all are wrong alike: with the gate counted
-/// in the counting as well, the first leaf of the union's drive counts some
-/// 2,700 symbolic and 4,300 numeric decisions more. A kernel change that
-/// adds or drops a decision moves them by a few, in every leaf alike.
-///
-/// Before the counting was in every reader's record, only the first reader
-/// held it, and the numeric column was one counting less in each leaf: 7076
-/// in that leaf.
+/// it, and over a mirror of the union. Each reader leaves the same where all
+/// are wrong alike, so the counts are held near numbers written here: with
+/// the gate counted in the counting as well, the first leaf of the union's
+/// drive counts some 2,700 symbolic and 4,300 numeric decisions more, and
+/// with a gate that no taker enters, as many fewer. A kernel change that adds
+/// or drops a decision moves them by a few, which a twentieth leaves room for.
 #[test]
 fn a_drives_leaves_count_a_gate_once_per_taker() {
     use editor_core::drive::MemoDial;
@@ -366,20 +363,21 @@ fn a_drives_leaves_count_a_gate_once_per_taker() {
         let total = v.decisions();
         (leaves, (total.symbolic, total.numeric))
     };
-    assert_eq!(
-        counted(false),
-        (
-            vec![(4471, 7095), (4015, 6518), (4471, 7095), (4471, 7095)],
-            (6033, 9616)
-        )
-    );
-    assert_eq!(
-        counted(true),
-        (
-            vec![(3725, 5818), (3269, 5241), (3725, 5818), (3725, 5818)],
-            (5287, 8339)
-        )
-    );
+    let near = |got: (u64, u64), about: (u64, u64)| {
+        got.0.abs_diff(about.0) <= about.0 / 20 && got.1.abs_diff(about.1) <= about.1 / 20
+    };
+    for (mirror, whole, other, total) in [
+        (false, (4471, 7095), (4015, 6518), (6033, 9616)),
+        (true, (3725, 5818), (3269, 5241), (5287, 8339)),
+    ] {
+        let (leaves, sum) = counted(mirror);
+        let said = format!("mirrored {mirror}: {leaves:?}, {sum:?}");
+        assert_eq!(leaves.len(), 4, "{said}");
+        assert!(near(leaves[0], whole), "{said}");
+        assert!(near(leaves[1], other), "{said}");
+        assert_eq!([leaves[2], leaves[3]], [leaves[0]; 2], "{said}");
+        assert!(near(sum, total), "{said}");
+    }
 }
 
 /// **A leaf that builds the mirror itself, and is served its first reader**:

@@ -455,7 +455,8 @@ fn stretches_on_shared_ends(bb: &topo::BooleanBody<f64>) -> usize {
         .discards
         .iter()
         .flat_map(|d| d.bordered.iter().chain(&d.bordered_through))
-        .filter(|&&(u, w)| {
+        .filter(|s| {
+            let (u, w) = s.ends;
             let (Some(u), Some(w)) = (settle(u), settle(w)) else {
                 return false;
             };
