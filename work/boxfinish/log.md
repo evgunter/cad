@@ -7185,3 +7185,17 @@ neither side of the edge it stands on is clear: 7 to 13 splits, then the refusal
 
 A merge pushed with its conflict markers in a test file (PR 11148) went unseen, since a draft PR compiles nothing. Seen by reading the
 lane's own resolution (`git show --remerge-diff`). `git diff --check` finds it before the commit.
+
+## 2026-12-25, ~17:55Z — what pairs of plain solids do over a box
+
+PR 11047 (two flat faces that stand clear) is in main (0015ead908).
+
+**A survey through the editor's drive** (main dd5bc9d18e, 13 poses of two primitives, one length boxed): two certify at ±1e-3 (a plate and a
+square tube, turned or tilted), one more at ±1e-6 (a box and a rod), one refuses at `f64`. The stoppers, and where each is held:
+- the records part between `SolidPointRead::Read` and `LoopRead::ConicWound` (box and rod): PR 11155;
+- `SpanRead::EndChord` over `[0, w²]`, and probably `VertexFaceRead::Plane` at ± w² (box and ball, ball and square tube): the angle that goes
+  through `atan2` and back, `work/conic/a-circles-closed-foot-…` (P1). Its prototype rule runs on these poses next;
+- a section that is marched, so has no lane over a box (crossing rods): `work/tier/param-box-certification-of-implicit-quantities.md` (P2, design);
+- `ConicQuadricRead::SubSide` as wide as the box (ball and rod off centre): `work/sectarms/a-donut-and-drum-…`, not traced;
+- `ContainRead::CurvedCarrier` (parallel rods) and `ContainRead::Edge` (crossing rods, a radius boxed): no row yet, being traced.
+**The rows of this program came from documents that were at hand. A table of plain pairs says more of what a user meets first.**
