@@ -84,6 +84,7 @@ struct Side<T: geom_core::Real> {
 struct Sides<T: geom_core::Real> {
     normal: Vec3<T>,
     sides: Vec<Side<T>>,
+    band: Band,
 }
 
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: decides only
@@ -95,6 +96,7 @@ impl<T: Decide + Bounds> Sides<T> {
         body: &Body<T>,
         chains: &[Chain<T, B>],
         face: FaceKey,
+        band: Band,
     ) -> Result<Option<Self>, BlendError> {
         let surface = body
             .face_surface(face)
@@ -187,7 +189,11 @@ impl<T: Decide + Bounds> Sides<T> {
         let turns = sides
             .iter()
             .any(|s| s.meets.iter().any(|m| matches!(m, End::Turn(_))));
-        Ok(turns.then_some(Self { normal, sides }))
+        Ok(turns.then_some(Self {
+            normal,
+            sides,
+            band,
+        }))
     }
 
     /// The trim at the share `k` of its setback, by how far out it stands.
@@ -277,6 +283,16 @@ impl<T: Decide + Bounds> Sides<T> {
     fn crossed(&self, i: usize, j: usize, k: T) -> Option<T> {
         let rims = [self.sides[i].rim, self.sides[j].rim];
         let w = [self.out(i, k), self.out(j, k)];
+        // Circles about one centre never cross: they are pieces of one, cut
+        // where its wall is, or stand one inside the other.
+        if let [
+            SeamRim::Circle { center: a, .. },
+            SeamRim::Circle { center: b, .. },
+        ] = rims
+            && certified_lo(a.distance(b)) <= self.band.zero()
+        {
+            return None;
+        }
         let corner = match self.joint(i, j) {
             Joint::Whole => return None,
             Joint::One(e) => Some(e),
@@ -372,8 +388,9 @@ fn faces<T: geom_core::Real, B>(chains: &[Chain<T, B>]) -> Vec<FaceKey> {
     faces
 }
 
-/// **The largest size at which every face's trims go round it**, no more than
-/// `size`, at which some corner's do not cross.
+/// **The largest size at which every face's trims go round it**, at most
+/// `corner`, under which the trims of some corner cross and at `size` do not:
+/// `corner` itself where they go round every face just under it.
 ///
 /// # Errors
 ///
@@ -383,14 +400,17 @@ fn faces<T: geom_core::Real, B>(chains: &[Chain<T, B>]) -> Vec<FaceKey> {
 pub(super) fn largest<T: Decide + Bounds, B: Banded<T>>(
     body: &Body<T>,
     chains: &[Chain<T, B>],
-    size: T,
+    (size, corner): (T, f64),
+    band: Band,
 ) -> Result<f64, BlendError> {
-    let mut least = f64::INFINITY;
+    let share = (corner / certified_lo(size)).clamp(0.0, 1.0);
+    let under = ((share * f64::from(SHARES)) as u32).saturating_sub(1);
+    let mut least = corner;
     for face in faces(chains) {
-        if let Some(sides) = Sides::of(body, chains, face)? {
-            if !sides.open(SHARES) {
-                least = least.min(sides.largest(size));
-            }
+        if let Some(sides) = Sides::of(body, chains, face, band)?
+            && !sides.open(under)
+        {
+            least = least.min(sides.largest(size));
         }
     }
     Ok(least)
@@ -415,7 +435,7 @@ pub(super) fn stay_open<T: Decide + Bounds, B: Banded<T>>(
 ) -> Result<(), BlendError> {
     let decision = BlendDecision::FaceTrims;
     for face in faces(chains) {
-        let Some(sides) = Sides::of(body, chains, face)? else {
+        let Some(sides) = Sides::of(body, chains, face, band)? else {
             continue;
         };
         for (edge, reading) in sides.readings(T::one()) {
