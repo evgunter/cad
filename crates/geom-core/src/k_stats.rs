@@ -1650,6 +1650,18 @@ pub fn undecided_in<R>(work: impl FnOnce() -> R) -> (R, Option<Undecided>) {
     (out, (!left.is_empty()).then_some(Undecided(left)))
 }
 
+/// **Whether a run left anything undecided on the frame open now**, beside
+/// its value. The run records in that frame as it would by itself, so a
+/// reading that several runs share ([`leave_once`]) is still left once: one
+/// that an earlier run left open there does not count against this one, and
+/// the record holds it already. `false` where no frame is open.
+pub fn leaves_open<R>(work: impl FnOnce() -> R) -> (R, bool) {
+    let open = || FRAMES.with(|f| f.borrow().last().map(|top| top.recorded.escalations.len()));
+    let before = open();
+    let out = work();
+    (out, open() > before)
+}
+
 /// **One check named for the recorder and NOT logged**: [`unlogged`]
 /// around a single classification. Its sites are a ruled decision that
 /// is not part of what a certificate states, such as `geom_brep`'s

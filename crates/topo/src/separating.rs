@@ -34,7 +34,7 @@
 
 use geom::cover::{Cover, CoverSpan};
 use geom_core::k_stats::{
-    AttemptEnd, Ended, Unanswered, Wanting, answered, check_unlogged, read_in_turn, undecided_in,
+    AttemptEnd, Ended, Unanswered, Wanting, answered, check_unlogged, leaves_open, read_in_turn,
     unlogged, unlogged_but_escalations,
 };
 use geom_core::{Band, Decide, Margin, Point3, Real, Sign, UnitVec3, Vec3};
@@ -300,8 +300,8 @@ impl Screen {
     /// `answers` says `false` of a pair that it reads clear and holds for a
     /// later question: a member that the test clears holds nothing.
     pub(crate) fn read<R>(self, read: impl FnOnce() -> R, answers: impl FnOnce(&R) -> bool) -> R {
-        let (out, open) = undecided_in(read);
-        if open.is_some() || !answers(&out) {
+        let (out, open) = leaves_open(read);
+        if open || !answers(&out) {
             let _ = self.0.rests();
         }
         out
@@ -698,6 +698,28 @@ mod tests {
             let (_, open) = candidate(-1e-3, behind);
             assert!(!open.contains(&apart), "a member: {open:?}");
         }
+    }
+
+    /// **A reading that two pairs share is left once**, though each pair reads
+    /// it behind a screen of its own. Red where the reading behind a screen
+    /// runs in a frame of its own, which leaves a copy for each pair.
+    #[test]
+    fn a_reading_two_screened_pairs_share_is_left_once() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let shared = crate::kept_reading::Kept::new();
+        let derive = || decide(SeparatingRead::Normal, Margin::of(1.0), band).unwrap();
+        let bracket = Bracket::open();
+        for at in 0..2 {
+            read_candidate(SEARCH, [0, at], || {
+                let read = || {
+                    shared.get(derive);
+                    CandidateRead::Stands
+                };
+                let screen = screened(|| false).unwrap();
+                (screen.read(read, |read| read.answered()), ())
+            });
+        }
+        assert_eq!(bracket.finish().verdicts.len(), 1);
     }
 
     /// **A pair shown apart is read no further.** Red where the reading behind

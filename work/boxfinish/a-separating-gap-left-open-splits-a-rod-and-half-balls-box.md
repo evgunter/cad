@@ -59,16 +59,19 @@ between the two anchors, which is the same direction, it does not: that axis is 
 rod's half-length, divided by its norm, and it reads `[0.999, 1.001]` at 1e-3. So a wide box reads the
 gap within 1.5e-3 either way. No direction parts the pair, one is undecided, and the question stays open.
 
-**A design, not built: one question for the pair.** Both callers ask what the pair holds
-(`k_stats::read_candidate`), and the separating test is only its first reading. Shown apart, the pair is
-clear and is read no further. Not shown apart, it is read whole, and that answer is the pair's:
+**What closed it: one question for the pair.** Both callers ask what the pair holds
+(`k_stats::read_candidate`), and the separating test is a screen in front of it
+(`separating::screened`). Shown apart, the pair is clear and is read no further. Not shown apart, it is
+read whole (`Screen::read`), and that answer is the pair's:
 
 - **clear**: a member that was parted answers the same;
 - **it stands**: the two share a point at every member, so no member was parted;
 - **it does not answer, or leaves something open**: a member that was parted would have gone on, so the
-  separating test's own reading stays beside it.
+  test's own undecided reading stays beside it.
 
-So where the pair is answered, the record holds the answer and nothing of the test, decided or not. One
-door for both callers, in `separating.rs`. To check before it is built: an edge read as lying on a
-face's carrier with nothing recorded is clear, and yet it is held for later splits
-(`LyingIn`), which a parted member does not do.
+An edge read as lying in a face with nothing recorded, along a boundary with nothing recorded, or as a
+deferred touch does not answer: a vertex that a later split mints on it is read against that face
+(`read_lying_in`), which may refuse, and a parted member never comes there.
+
+The bell leaves nothing open at 1e-3, on main without the branch above. The half ball's two gaps go the
+same way, and the rays' readings stay.
