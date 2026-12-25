@@ -359,7 +359,8 @@ use crate::sweep_trace::SweepPairs;
 use crate::touch_arc::{self, Facing, Halves, TouchUnsaid};
 
 use crate::link::{
-    ChordReach, CurvedUnread, FaceSector, Germ, Hold, Link, Planar, TouchUnread, TouchVerdict, rest,
+    ChordReach, CrossingReach, CurvedUnread, FaceSector, Germ, Hold, Link, Planar, RestReach,
+    TouchUnread, TouchVerdict, rest,
 };
 #[cfg(test)]
 use crate::link::{PieceAt, Sector, face_piece};
@@ -6275,13 +6276,9 @@ fn wedges_answer_alone<T: geom_brep::ScalarLanes>(
 /// edge is a ruling of standing in as its chord across the edge
 /// ([`Link::chord_on_edge`]).
 ///
-/// A chord read at the ruled face's own lever answers for a rest alone:
-/// the arc keeps off the face's plane, however little of that plane the
-/// face covers. A crossing is taken only from a chord no longer than the
-/// face runs from `p` ([`ChordReach::Over`], [`ChordReach::Level`]), since
-/// past the face's end the arc may be deep under its plane where over the
-/// face it stands within the band (`src/link/README.md`, the chord
-/// reading).
+/// The chord is read as far out as a rest allows ([`RestReach`]) and then
+/// as far as a crossing does ([`CrossingReach`]); no other verdict comes
+/// of either (`src/link/README.md`, the chord reading).
 fn touch_reading<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
@@ -6296,32 +6293,31 @@ fn touch_reading<T: geom_brep::ScalarLanes>(
     ) {
         (Ok(a), Ok(b)) => rest::judge(&a, &b, band),
         (Err(why), Ok(b)) if why.curved_unread() => {
-            let read = |reach| match Link::chord_on_edge(body, geo, edge, face, p, reach, band) {
-                Ok(a) => rest::judge(&a, &b, band),
-                Err(v) => v.into(),
-            };
-            let own = read(ChordReach::Own);
+            let filled = b.filled();
             // Review mutants, chosen by RV_MUT.
             let mu = crate::link::review_mutant();
             if mu == 5 {
-                let near = read(ChordReach::Over(b.filled()));
-                if matches!(near, TouchVerdict::Rest(_)) {
-                    return near;
+                let near = CrossingReach::Filled(filled);
+                if let Ok(a) = Link::chord_on_edge(body, geo, edge, face, p, near, band) {
+                    if let TouchVerdict::Rest(r) = rest::judge(&a, &b, band) {
+                        return TouchVerdict::Rest(r);
+                    }
                 }
             }
-            if matches!(own, TouchVerdict::Rest(_)) || mu == 1 {
-                return own;
-            }
-            let filled = b.filled();
-            let crosses = [ChordReach::Over(filled), ChordReach::Level(filled)]
-                .into_iter()
-                .take(if mu == 4 { 1 } else { 2 })
-                .skip(usize::from(mu == 11))
-                .any(|reach| read(reach) == TouchVerdict::Crossing);
-            match own {
-                _ if crosses => TouchVerdict::Crossing,
-                TouchVerdict::Crossing => TouchVerdict::Unread(TouchUnread::InBand),
-                unread => unread,
+            let crosses = |reach| {
+                let level = matches!(reach, CrossingReach::Level(_));
+                !(mu == 4 && level || mu == 11 && !level)
+                    && Link::read_by_chord(body, geo, (edge, face), (p, &b), reach, band)
+            };
+            match Link::read_by_chord(body, geo, (edge, face), (p, &b), RestReach, band) {
+                Ok(rest) => TouchVerdict::Rest(rest),
+                Err(_)
+                    if crosses(CrossingReach::Filled(filled))
+                        || crosses(CrossingReach::Level(filled)) =>
+                {
+                    TouchVerdict::Crossing
+                }
+                Err(why) => why.into(),
             }
         }
         (Err(v), _) | (_, Err(v)) => v.into(),
@@ -6445,11 +6441,18 @@ mod edge_in_face_agreement {
     /// is a ruling of, leaving it along `(cos t, sin t)` in `(y, z)` and
     /// bending toward `−z` where `down`, a quarter turn to `a`.
     fn slab_and_ruled_spike(t: f64, rho: f64, down: bool, b: (f64, f64)) -> Body<f64> {
+        spike_on_a_slab(2.0, t, rho, down, b)
+    }
+
+    /// [`slab_and_ruled_spike`] over a slab that runs `half` to each side
+    /// of the apex.
+    fn spike_on_a_slab(half: f64, t: f64, rho: f64, down: bool, b: (f64, f64)) -> Body<f64> {
         let tol = Tol::witness();
         let mut body = Body::<f64>::new();
+        let (y0, y1) = (2.0 - half, 2.0 + half);
         along_x(
             &mut body,
-            &[(0.0, 0.0), (4.0, 0.0), (4.0, 1.0), (0.0, 1.0)],
+            &[(y0, 0.0), (y1, 0.0), (y1, 1.0), (y0, 1.0)],
             (0.0, 4.0),
         );
         let (h, bend) = {
@@ -6492,6 +6495,36 @@ mod edge_in_face_agreement {
         crate::instance::graft_disjoint(&mut body, &spike).unwrap();
         body.merge_all_solids().unwrap();
         body
+    }
+
+    /// **A wall that comes back through the top is no rest.** A cylinder
+    /// wall of radius `0.2` rises from the apex at `0.05` and bends down,
+    /// back through the top `0.02` out. Over a slab `0.03` wide on each side
+    /// a crossing's point is `0.015` out, still above the top, and the wall
+    /// is in the slab before its side: the touch is in the band. Over the
+    /// wide slab it crosses, and a wall that bends up rests on either. Red
+    /// if a rest is taken from a chord read no farther out than a crossing.
+    #[test]
+    fn a_wall_that_comes_back_within_the_top_is_no_rest() {
+        let read =
+            |half: f64, down: bool| both(&spike_on_a_slab(half, 0.05, 0.2, down, (1.8, 1.6))).0;
+        assert_eq!(
+            read(0.03, true),
+            TouchVerdict::Unread(TouchUnread::InBand),
+            "back through a narrow top"
+        );
+        assert_eq!(
+            read(2.0, true),
+            TouchVerdict::Crossing,
+            "through a wide one"
+        );
+        for half in [0.03, 2.0] {
+            let up = read(half, false);
+            assert!(
+                matches!(up, TouchVerdict::Rest(_)),
+                "bends up, {half}: {up:?}"
+            );
+        }
     }
 
     /// **A cylinder wall leaving the top at a tilt inside the window
@@ -10813,12 +10846,6 @@ impl Undecided {
         matches!(self, Self::CurvedWithinReach | Self::NoSoundReach)
     }
 
-    /// Whether this is a curved touch that no reading reaches
-    /// ([`TouchUnread::curved_unread`]).
-    fn is_curved_unread(self) -> bool {
-        matches!(self, Self::Touch(why) if why.curved_unread())
-    }
-
     /// Whether this is a touch the local analysis could not decide —
     /// a reason that waits in `blocks` for a decided one.
     fn is_undecided_touch(self) -> bool {
@@ -11291,13 +11318,17 @@ fn at_rest_fault(why: &crate::face_normal::NormalAtError) -> bool {
 }
 
 impl TouchUnread {
-    /// **A touch left unread, as arm 2 keeps it**: its reason, aborting
-    /// by the cause's own standing ([`Self::refusal`]), read here before
+    /// **A touch left unread, as arm 2 keeps it**: its reason, by the
+    /// cause's own standing ([`Self::refusal`]), read here before
     /// [`Self::undecided`] names it. The one reading of that standing:
-    /// [`Self::unrest`] and [`Self::scan`] are this, carried.
+    /// [`Self::unrest`] and [`Self::scan`] are this, carried. A curved
+    /// touch that no reading reaches ([`Self::curved_unread`]) aborts the
+    /// ladder that reads its own touch, and is no fault of the body: it
+    /// says nothing of the pair's other sites.
     fn backstop_standing(self) -> Kept {
         match self.refusal() {
             Ok(_) => Kept::Waits(self.undecided()),
+            Err(Aborts) if self.curved_unread() => Kept::Unreached(self.undecided()),
             Err(Aborts) => Kept::Aborts(self.undecided()),
         }
     }
@@ -11306,6 +11337,7 @@ impl TouchUnread {
     fn unrest<T: Real>(self) -> Unrest<T> {
         match self.backstop_standing() {
             Kept::Waits(why) => Unrest::Undecided(why),
+            Kept::Unreached(why) => Unrest::Unreached(why),
             Kept::Aborts(why) => Unrest::Aborts(why),
         }
     }
@@ -11314,6 +11346,7 @@ impl TouchUnread {
     fn scan<T: Real>(self) -> Scan<T> {
         match self.backstop_standing() {
             Kept::Waits(why) => Scan::Undecided(why),
+            Kept::Unreached(why) => Scan::Unreached(why),
             Kept::Aborts(why) => Scan::Aborts(why),
         }
     }
@@ -11648,9 +11681,13 @@ enum Unrest<T: Real> {
     Crossing(Point3<T>),
     /// No side read, for the reason named.
     Undecided(Undecided),
-    /// No side read, for the reason named, whose own standing aborts
-    /// ([`TouchUnread::refusal`], or a crossing read with no point, a
-    /// kernel defect): read before the reason is named, since naming
+    /// No side read, a curved touch that no reading here reaches
+    /// ([`TouchUnread::curved_unread`]).
+    Unreached(Undecided),
+    /// No side read, for the reason named, a fault: its own standing
+    /// aborts ([`TouchUnread::refusal`]) and no curved reading is what is
+    /// missing, or a crossing was read with no point (a kernel defect).
+    /// Read before the reason is named, since naming
     /// maps a cause onto a reason that does not carry it
     /// ([`TouchUnread::undecided`]: `Corrupt` is `CorruptInstance`).
     Aborts(Undecided),
@@ -11672,19 +11709,22 @@ enum Blocked<T: Real> {
 }
 
 /// A reason a touch left unread keeps the pair undecided, with its
-/// standing ([`TouchUnread::backstop_standing`]): it waits for a decided reading, or
-/// it aborts the pair's reading at once.
+/// standing ([`TouchUnread::backstop_standing`]): it waits for a decided
+/// reading; it is a curved touch that no reading reaches, which waits for a
+/// crossing alone; or it is a fault, which ends the pair's reading at once.
 #[derive(Clone, Copy, Debug)]
 enum Kept {
     Waits(Undecided),
+    Unreached(Undecided),
     Aborts(Undecided),
 }
 
 /// One reading [`blocked`] ranks: a touch read as a crossing at the point
-/// carried, a reason whose standing aborts ([`Unrest::Aborts`]), or a
-/// reason the pair stays undecided.
+/// carried, a curved touch that no reading reaches ([`Unrest::Unreached`]),
+/// a fault ([`Unrest::Aborts`]), or a reason the pair stays undecided.
 enum Scan<T: Real> {
     Crossing(TouchSite, Point3<T>),
+    Unreached(Undecided),
     Aborts(Undecided),
     Undecided(Undecided),
 }
@@ -11693,22 +11733,23 @@ enum Scan<T: Real> {
 /// first crossing or fault, whichever is scanned first, ends the
 /// reading. A crossing decides the pair; a fault ([`Scan::Aborts`]) is
 /// reported as itself, whatever a later reading would be, so no decided
-/// touch hides it. **A curved touch that no reading reaches
-/// ([`TouchUnread::curved_unread`]) is no fault**, though it stops the
-/// reading of its own touch: a crossing elsewhere decides the pair whatever
-/// this one is, and it refuses ahead of every other reason. Failing all of
-/// these, the first other reason refuses ahead of the first touch the
-/// analysis could not decide, which waits. Reads `scans` only up to the
+/// touch hides it. **A curved touch that no reading reaches is no fault**
+/// ([`Scan::Unreached`]): two solids that cross at one site overlap
+/// whatever another site is, so it waits for a crossing or a fault, and
+/// refuses ahead of every other reason. Failing all of these, the first
+/// other reason refuses ahead of the first touch the analysis could not
+/// decide, which waits. Reads `scans` only up to the
 /// reading that ends it.
 fn blocked<T: Real>(scans: impl IntoIterator<Item = Scan<T>>) -> Option<Blocked<T>> {
-    let (mut curved, mut other, mut undecided_touch) = (None, None, None);
+    let (mut unreached, mut other, mut undecided_touch) = (None, None, None);
     for scan in scans {
         match scan {
             Scan::Crossing(site, at) => return Some(Blocked::Crossing(site, at)),
-            Scan::Aborts(_) if crate::link::review_mutant() == 8 => {}
-            Scan::Aborts(why) if why.is_curved_unread() && crate::link::review_mutant() != 7 => {
-                curved = curved.or(Some(why));
+            Scan::Unreached(_) if crate::link::review_mutant() == 8 => {}
+            Scan::Unreached(why) if crate::link::review_mutant() == 7 => {
+                return Some(Blocked::Undecided(why));
             }
+            Scan::Unreached(why) => unreached = unreached.or(Some(why)),
             Scan::Aborts(why) => return Some(Blocked::Undecided(why)),
             Scan::Undecided(why) if why.is_undecided_touch() => {
                 undecided_touch = undecided_touch.or(Some(why));
@@ -11716,7 +11757,10 @@ fn blocked<T: Real>(scans: impl IntoIterator<Item = Scan<T>>) -> Option<Blocked<
             Scan::Undecided(why) => other = other.or(Some(why)),
         }
     }
-    curved.or(other).or(undecided_touch).map(Blocked::Undecided)
+    unreached
+        .or(other)
+        .or(undecided_touch)
+        .map(Blocked::Undecided)
 }
 
 /// **What a standing finding between a solid pair's two solids scans
@@ -11731,6 +11775,7 @@ fn between_scan<T: Real>(
     let why = match said {
         Said::Touch(site) => match touch(site)? {
             Unrest::Crossing(at) => return Some(Scan::Crossing(site, at)),
+            Unrest::Unreached(why) => return Some(Scan::Unreached(why)),
             Unrest::Aborts(why) => return Some(Scan::Aborts(why)),
             Unrest::Undecided(why) => why,
         },
@@ -11750,11 +11795,10 @@ fn between_scan<T: Real>(
 }
 
 /// **What a recorded or shared site scans as** in [`blocked`], its touch
-/// read as `at`: a crossing wherever it stands; a fault that aborts
-/// (a kernel defect, or two readings of one fact that disagree)
-/// wherever it stands, since no declaration vouches for one; and a
-/// reason that waits, or a curved germ no reading here reaches
-/// ([`TouchUnread::curved_unread`]), only where the site is read
+/// read as `at`: a crossing wherever it stands; a fault (a kernel
+/// defect, or two readings of one fact that disagree) wherever it
+/// stands, since no declaration vouches for one; and a reason that
+/// waits, or a curved touch no reading here reaches, only where the site is read
 /// `strict` (a shared key, or a record not taken on its word). Where a
 /// declaration vouches for the site, those are taken on its word: a
 /// designed curved contact is what one declares.
@@ -11764,7 +11808,7 @@ fn site_scan<T: Real>(site: TouchSite, strict: bool, at: Option<Unrest<T>>) -> O
         // A declaration vouches for a curved touch the analysis cannot
         // read: that is what declaring a designed curved contact is for.
         // It vouches for no fault.
-        Unrest::Aborts(why) if !strict && why.is_curved_unread() => None,
+        Unrest::Unreached(why) => strict.then_some(Scan::Unreached(why)),
         Unrest::Aborts(why) => Some(Scan::Aborts(why)),
         Unrest::Undecided(why) => strict.then_some(Scan::Undecided(why)),
     }
@@ -11772,9 +11816,9 @@ fn site_scan<T: Real>(site: TouchSite, strict: bool, at: Option<Unrest<T>>) -> O
 
 /// **What blocks a solid pair, from its findings and then its sites**
 /// ([`blocked`]): a pair's standing findings are scanned ahead of its
-/// recorded and shared sites, so a finding that aborts ends the reading
-/// before any site is read, and a crossing at a site decides past every
-/// finding that waits.
+/// recorded and shared sites, so a fault among the findings ends the
+/// reading before any site is read, and a crossing at a site decides past
+/// every finding that is no fault.
 fn pair_blocked<T: Real>(
     findings: impl IntoIterator<Item = Scan<T>>,
     sites: impl IntoIterator<Item = Scan<T>>,
@@ -11830,27 +11874,27 @@ mod blocked_rows {
         between_scan(said, |_| at, |_, _| false).unwrap_or_else(|| unreachable!("{said:?}"))
     }
 
-    /// **A fault is reported at once**, ahead of a decided crossing scanned
-    /// after it and of any other reason: the ladder's one meaning of an
-    /// abort. A curved touch no reading reaches is no fault: a crossing
-    /// after it decides, and nothing else is reported ahead of it. A touch
-    /// that does not abort still waits behind any other reason, and a
-    /// crossing scanned first still decides.
+    /// **A fault is reported ahead of a decided crossing scanned after it,
+    /// and a curved touch that no reading reaches waits for one**: a fault
+    /// says that the body is broken, the other only that nothing here reads
+    /// that touch. A fault after it is still reported, and no other reason
+    /// is reported ahead of it. A touch in band waits behind any other
+    /// reason, and a crossing scanned first decides.
     #[test]
-    fn an_aborting_touch_is_reported_ahead_of_a_later_crossing() {
+    fn a_fault_hides_a_later_crossing_and_an_unread_curved_touch_does_not() {
         assert_eq!(
             reads(vec![Scan::Aborts(Undecided::CorruptInstance), crossing()]),
             Read::Undecided(Undecided::CorruptInstance),
             "a fault scanned before a decided crossing"
         );
         assert_eq!(
-            reads(vec![Scan::Aborts(CURVED), crossing()]),
+            reads(vec![Scan::Unreached(CURVED), crossing()]),
             Read::Crossing,
             "an unread curved touch scanned before a decided crossing"
         );
         assert_eq!(
             reads(vec![
-                Scan::Aborts(CURVED),
+                Scan::Unreached(CURVED),
                 Scan::Aborts(Undecided::CorruptInstance)
             ]),
             Read::Undecided(Undecided::CorruptInstance),
@@ -11859,13 +11903,13 @@ mod blocked_rows {
         assert_eq!(
             reads(vec![
                 Scan::Undecided(Undecided::Unexamined),
-                Scan::Aborts(CURVED)
+                Scan::Unreached(CURVED)
             ]),
             Read::Undecided(CURVED),
             "an unread curved touch after another reason"
         );
         assert_eq!(
-            reads(vec![crossing(), Scan::Aborts(CURVED)]),
+            reads(vec![crossing(), Scan::Unreached(CURVED)]),
             Read::Crossing,
             "a crossing scanned first"
         );
@@ -11875,7 +11919,7 @@ mod blocked_rows {
                 Scan::Undecided(Undecided::Unexamined)
             ]),
             Read::Undecided(Undecided::Unexamined),
-            "a touch that does not abort waits behind another reason"
+            "a touch in band waits behind another reason"
         );
         assert_eq!(
             reads(vec![Scan::Undecided(WAITS)]),
@@ -11885,24 +11929,30 @@ mod blocked_rows {
         assert_eq!(reads(vec![]), Read::Clear, "nothing read");
     }
 
-    /// **A touch aborts by its cause's own standing**
+    /// **A touch left unread is kept by its cause's own standing**
     /// ([`TouchUnread::refusal`]), read before the cause is named as the
     /// backstop's reason: `Corrupt`, named `CorruptInstance`, aborts
-    /// though no `Undecided::Touch` carries it. No list of names: every
-    /// cause the enum iterates, and a normal fault (not iterated).
+    /// though no `Undecided::Touch` carries it. Of the causes that abort
+    /// their own touch's ladder, a curved one is kept apart from the
+    /// faults. No list of names: every cause the enum iterates, and a
+    /// normal fault (not iterated).
     #[test]
-    fn a_touch_aborts_by_its_causes_standing() {
+    fn a_touch_is_kept_by_its_causes_standing() {
         let causes = TouchUnread::iter().chain(
             [crate::face_normal::NormalAbort::KernelFault]
                 .into_iter()
                 .map(TouchUnread::NormalFault),
         );
         for why in causes {
-            assert_eq!(
-                matches!(why.backstop_standing(), Kept::Aborts(_)),
-                why.refusal().is_err(),
-                "{why:?}"
-            );
+            let kept = why.backstop_standing();
+            let as_its_cause = match why.refusal() {
+                Ok(_) => matches!(kept, Kept::Waits(_)),
+                Err(_) if matches!(why, TouchUnread::Curved(_)) => {
+                    matches!(kept, Kept::Unreached(_))
+                }
+                Err(_) => matches!(kept, Kept::Aborts(_)),
+            };
+            assert!(as_its_cause, "{why:?}: {kept:?}");
         }
         assert!(
             matches!(
@@ -11970,15 +12020,15 @@ mod blocked_rows {
             "a reason that waits, on its word"
         );
         assert!(
-            site_scan(site(), false, Some(Unrest::<f64>::Aborts(CURVED))).is_none(),
+            site_scan(site(), false, Some(Unrest::<f64>::Unreached(CURVED))).is_none(),
             "an unreadable curved germ, on its word: a designed curved contact"
         );
         assert!(
             matches!(
-                site_scan(site(), true, Some(Unrest::<f64>::Aborts(CURVED))),
-                Some(Scan::Aborts(_))
+                site_scan(site(), true, Some(Unrest::<f64>::Unreached(CURVED))),
+                Some(Scan::Unreached(_))
             ),
-            "the same, read strictly, aborts"
+            "the same, read strictly, is kept"
         );
         assert!(
             matches!(
@@ -11992,7 +12042,7 @@ mod blocked_rows {
     /// **A pair's findings are scanned before its sites**
     /// ([`pair_blocked`]): a finding whose touch aborts ends the reading
     /// ahead of a crossing at a site, and a crossing read by a finding
-    /// decides ahead of a site that aborts.
+    /// decides ahead of a site at fault.
     #[test]
     fn a_pairs_findings_are_scanned_before_its_sites() {
         let aborting = finding(
@@ -12009,9 +12059,12 @@ mod blocked_rows {
             Some(Unrest::Crossing(Point3::new(0.0, 0.0, 0.0))),
         );
         assert_eq!(
-            read(pair_blocked([crossed], [Scan::Aborts(CURVED)])),
+            read(pair_blocked(
+                [crossed],
+                [Scan::Aborts(Undecided::CorruptInstance)]
+            )),
             Read::Crossing,
-            "a finding's crossing ahead of a site that aborts"
+            "a finding's crossing ahead of a site at fault"
         );
     }
 }
@@ -13426,6 +13479,25 @@ impl<T: geom_brep::ScalarLanes> Link<T> {
         Self::of(p, sectors)
     }
 
+    /// **What the edge's link by chords says against the planar face's, at
+    /// `p` inside the edge**, `at` naming that point and the face's link:
+    /// the verdict that `reach` licenses, and no other. The one reader of
+    /// [`Self::chord_on_edge`].
+    fn read_by_chord<R: ChordReach<T>>(
+        body: &Body<T>,
+        geo: &Geo<T>,
+        (edge, floor): (EdgeKey, FaceKey),
+        at: (Point3<T>, &Self),
+        reach: R,
+        band: Band,
+    ) -> R::Read {
+        let (p, face) = at;
+        R::read(
+            Self::chord_on_edge(body, geo, edge, floor, p, reach, band)
+                .map(|link| rest::judge(&link, face, band)),
+        )
+    }
+
     /// **The link at a point `p` inside a line edge with a face that is a
     /// cylinder or cone the edge is a ruling of**, against the planar
     /// face `floor` the edge lies in: each such face as its chord, read out
@@ -13438,7 +13510,7 @@ impl<T: geom_brep::ScalarLanes> Link<T> {
         e: EdgeKey,
         floor: FaceKey,
         p: Point3<T>,
-        reach: ChordReach<T>,
+        reach: impl ChordReach<T>,
         band: Band,
     ) -> Result<Self, TouchUnread> {
         use crate::link::Ruled;
@@ -14497,7 +14569,7 @@ fn backstop_instance_containment<T: Decide + crate::props::AtRestPolicy + Bounds
     // `records_on_their_word` is the declared-only pair's reading (the
     // loop's argument says why): its records are read only for a
     // decided crossing, and a record the analysis cannot read is taken
-    // on its word, except where the reading is a fault that aborts (a
+    // on its word, except where the reading is a fault (a
     // kernel defect, or two readings of one fact that disagree), which
     // no declaration vouches for, and which ends the pair's reading at
     // once as anywhere else ([`site_scan`]). A face-pair record is read by no analysis here: it
@@ -14519,7 +14591,7 @@ fn backstop_instance_containment<T: Decide + crate::props::AtRestPolicy + Bounds
         let between = |x: EntityId, y: EntityId| straddles(sa, sb, x, y);
         // The pair's findings, in order, then its recorded and shared
         // sites, read lazily: [`blocked`] stops at the first crossing or
-        // abort, so no later touch is read.
+        // fault, so no later touch is read.
         let findings = standing_errors.iter().filter_map(|e| {
             let what = match Named::of(e) {
                 Named::Nothing => Some(Undecided::Unexamined),
@@ -22804,30 +22876,35 @@ mod tests {
     /// pinned where their links are built; a piece in band, a curved
     /// face and a corrupt topology have no link-level fixture, so their
     /// row of `TouchUnread::refusal` is pinned as written: the piece in
-    /// band waits, the other two abort.
+    /// band waits, the curved face is kept as unreached, and the corrupt
+    /// topology aborts.
     #[test]
     fn the_unreached_unread_reasons_refuse_as_their_own_kinds() {
-        for (why, kind, aborts) in [
+        for (why, want) in [
             (
                 TouchUnread::PieceInBand,
-                Undecided::Touch(TouchUnread::PieceInBand),
-                false,
+                Kept::Waits(Undecided::Touch(TouchUnread::PieceInBand)),
             ),
             (
                 TouchUnread::Curved(CurvedUnread::Unreadable),
-                Undecided::Touch(TouchUnread::Curved(CurvedUnread::Unreadable)),
-                true,
+                Kept::Unreached(Undecided::Touch(TouchUnread::Curved(
+                    CurvedUnread::Unreadable,
+                ))),
             ),
-            (TouchUnread::Corrupt, Undecided::CorruptInstance, true),
+            (
+                TouchUnread::Corrupt,
+                Kept::Aborts(Undecided::CorruptInstance),
+            ),
         ] {
             let got = TouchSides::Unread(why).unrest(None::<Point3<f64>>);
             assert!(
-                match got {
-                    Some(Unrest::Undecided(got)) => !aborts && got == kind,
-                    Some(Unrest::Aborts(got)) => aborts && got == kind,
+                match (got, want) {
+                    (Some(Unrest::Undecided(got)), Kept::Waits(want))
+                    | (Some(Unrest::Unreached(got)), Kept::Unreached(want))
+                    | (Some(Unrest::Aborts(got)), Kept::Aborts(want)) => got == want,
                     _ => false,
                 },
-                "{why:?}"
+                "{why:?}: {got:?}"
             );
         }
     }
@@ -31642,13 +31719,16 @@ pub fn review_touches<T: geom_brep::ScalarLanes>(
                 let mut each = Vec::new();
                 if let Ok(b) = Link::touch_in_face(body, &geo, f.key, c.mid, band) {
                     let n = b.filled();
-                    for r in [ChordReach::Own, ChordReach::Over(n), ChordReach::Level(n)] {
-                        each.push(
-                            match Link::chord_on_edge(body, &geo, e.key, f.key, c.mid, r, band) {
-                                Ok(a) => format!("{:?}", rest::judge(&a, &b, band)),
-                                Err(v) => format!("{v:?}"),
-                            },
-                        );
+                    let mut said = |a: Result<Link<T>, TouchUnread>| {
+                        each.push(match a {
+                            Ok(a) => format!("{:?}", rest::judge(&a, &b, band)),
+                            Err(v) => format!("{v:?}"),
+                        });
+                    };
+                    let (k, g, m) = (e.key, f.key, c.mid);
+                    said(Link::chord_on_edge(body, &geo, k, g, m, RestReach, band));
+                    for r in [CrossingReach::Filled(n), CrossingReach::Level(n)] {
+                        said(Link::chord_on_edge(body, &geo, k, g, m, r, band));
                     }
                 }
                 out.push((c.mid, format!("{v:?}"), each));

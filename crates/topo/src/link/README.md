@@ -287,27 +287,45 @@ A cylinder is the same all along its ruling. A cone's sections scale
 about its apex, which `F` holds. So the reading holds where the apex is
 off the edge, and the dip then at most doubles, to `z/(2K)`.
 
-*How far out `q` stands is a bound of its own for each verdict*
-(`ChordReach`), since `F` may be a face that ends short of `q`, of the
-same solid or of another.
+*Each verdict has a reach of its own* (`ChordReach`), and a reading says
+nothing but the verdict of its reach. `F` may be a face that ends short of
+`q`, of the same solid or of another.
 
-- *At rest*, `ℓ` is half the lesser of the arc's own clearance and `ρ`.
-  The argument above puts the arc on the empty side of `F`'s whole
-  *plane*, to within the band, so where `F` ends does not matter.
-- *A crossing* needs `q` over `F` itself. The arc falls away as the
-  square of the distance, and its chord as the distance, so a chord drawn
-  in to `F`'s end stands far deeper there than the arc does. A post `2r`
-  wide under the crown of a wide bore would read as in the bore's wall,
-  where the two overlap by `r²/2ρ`, inside the band. So `ℓ` is also at most
-  half the radius about `p` that `F` fills. If `q` is then decidedly
-  behind `F`, it is a point of the one boundary inside the other's
-  material. If both the tangent and `q` read zero, the sheet lies on `F` as
-  far as `F` was read, and it refuses.
-- *A crossing that the arc comes back from* has its `q` past the dip, on
-  `F`'s other side. So it is looked for once more, with `q` no farther
-  than where the arc runs level with `F`. There the dip is deepest.
+- *At rest* (`RestReach`), `ℓ` is half the lesser of the arc's own
+  clearance and `ρ`. The argument above puts the arc on the empty side of
+  `F`'s whole *plane*, to within the band, so where `F` ends does not
+  matter. A `q` nearer than that is no rest: the arc may come back through
+  `F` past it.
+- *A crossing* (`CrossingReach`) needs `q` over `F` itself, so `ℓ` is also
+  at most half the radius about `p` that `F` fills. The arc falls away as
+  the square of the distance, and its chord as the distance, so a chord
+  drawn in to `F`'s end stands far deeper there than the arc does. A post
+  `2r` wide under the crown of a wide bore would read as in the bore's
+  wall, where the two overlap by `r²/2ρ`, inside the band.
 
-A crossing found only at the first of these is in the band.
+*A crossing needs `q` behind `F`, and not the tangent.* The arc starts at
+`p` in `F`'s plane, to within `z`, and none of it to `q` is farther from
+`p` than `q` is, so it is over `F`. If `q` is decidedly behind, the arc goes in through `F`: at `p`,
+or, where its tangent leaves `F` outward, at the one other point where a
+circle meets `F`'s line. Right behind `F` there is the other solid's
+material, and the arc bounds its own solid's material, so the two
+materials meet. This holds however thin the other solid
+is behind `F`, where `q` itself may stand past it. It asks nothing of the
+tangent, which may be off `F`, in the band or behind.
+
+A crossing is looked for twice, since one `q` can miss it:
+
+- as far out as the bounds above allow, which finds a wall that goes in and
+  stays in;
+- no farther than where the arc runs level with `F`, its deepest, which
+  finds a wall that dips in and is back out before the first `q`.
+
+If both the tangent and `q` read zero, the sheet lies on `F` as far as `F`
+was read, and it refuses.
+
+*Not yet*: `F`'s fill is one radius for both sides of the edge, so near
+`F`'s end on one side a crossing on the other may go unread
+(`work/censusread/an-edge-near-a-faces-end-reads-its-far-side-no-farther.md`).
 
 ## Causes of a refusal
 

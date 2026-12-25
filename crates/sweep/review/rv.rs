@@ -301,6 +301,77 @@ fn section(g: &mut Rng) -> Sec {
 
 /// Arc-walled prisms on polygonal prisms.
 fn cylinders<T: Decide + CertifiedPolicy + CertifiedBounds>(seed: u64, n: usize, gate: bool) {
+    cylinders_from::<T>(seed, n, gate, false)
+}
+
+/// How far out a wall leaving at `th` up and bending down by `rho` stands
+/// `z` under the plane, times a factor about one.
+fn back(g: &mut Rng, rho: f64, th: f64, z: f64) -> f64 {
+    let c = rho * th.sin();
+    let k = if g.b() { g.r(0.3, 1.5) } else { g.log(0.1, 30.0) };
+    k * (c + (c * c + 2.0 * rho * z).sqrt())
+}
+
+/// Walls that leave the top level or upward and bend back down past its end
+/// or near it, on a block cut in under its top.
+fn returning(g: &mut Rng, z: f64) -> (Sec, Sec) {
+    let wall = |g: &mut Rng| {
+        let th = if g.u() < 0.25 { 0.0 } else { g.log(1e-7, 0.6) };
+        let rho = g.log(0.03, 5.0);
+        let phi = g.log(0.02, 2.0).max(3.0 * th).min(th + 1.4).min(2.0 / rho);
+        let ch = 2.0 * rho * (phi / 2.0).sin();
+        let d = th - phi / 2.0;
+        let w = back(g, rho, th, z);
+        ((ch * d.cos(), ch * d.sin()), (phi / 4.0).tan(), w)
+    };
+    let h = g.log(0.4, 2.0) + 0.6;
+    let (e, b, w2) = wall(&mut *g);
+    let mut a: Sec = vec![(0.0, 0.0, -b), (e.0, e.1, 0.0), (e.0, h, 0.0)];
+    let w1 = match (g.u() * 3.0) as u32 {
+        0 => {
+            a.push((0.0, h, 0.0));
+            g.log(1e-4, 1.0)
+        }
+        1 => {
+            let x = g.log(0.01, 1.0);
+            a.extend([(-x, h, 0.0), (-x, x * g.log(1e-3, 1.0), 0.0)]);
+            g.log(1e-4, 1.0)
+        }
+        _ => {
+            let (e, b, w) = wall(&mut *g);
+            a.extend([(-e.0, h, 0.0), (-e.0, e.1, -b)]);
+            w
+        }
+    };
+    let d = g.log(1e-6, 1.0);
+    let cut = |g: &mut Rng| if g.b() { 0.0 } else { g.r(0.0, 0.45) * (w1 + w2) };
+    let b: Sec = vec![
+        (-w1, 0.0, 0.0),
+        (-w1 + cut(&mut *g), -d, 0.0),
+        (w2 - cut(&mut *g), -d, 0.0),
+        (w2, 0.0, 0.0),
+    ];
+    if g.b() {
+        return (a, b);
+    }
+    let flip = |s: &Sec| -> Sec {
+        let n = s.len();
+        (0..n)
+            .map(|k| {
+                let i = (n - k) % n;
+                (-s[i].0, s[i].1, s[(i + n - 1) % n].2)
+            })
+            .collect()
+    };
+    (flip(&a), flip(&b))
+}
+
+fn cylinders_from<T: Decide + CertifiedPolicy + CertifiedBounds>(
+    seed: u64,
+    n: usize,
+    gate: bool,
+    directed: bool,
+) {
     let z = Band::linear(tol()).unwrap().zero();
     let kz = Band::linear(tol()).unwrap().escalate();
     let mut g = Rng(seed);
@@ -337,6 +408,19 @@ fn cylinders<T: Decide + CertifiedPolicy + CertifiedBounds>(seed: u64, n: usize,
                 (w2, 0.0, 0.0),
             ];
         }
+        let (a, b, w1, w2) = if directed {
+            let (a, b) = returning(&mut g, z);
+            let (w1, w2) = (-b[0].0, b[b.len() - 1].0);
+            // A mirrored block starts at its own first corner.
+            let (lo, hi) = b
+                .iter()
+                .filter(|v| v.1 == 0.0)
+                .fold((0.0f64, 0.0f64), |x, v| (x.0.min(v.0), x.1.max(v.0)));
+            let _ = (w1, w2);
+            (a, b, -lo, hi)
+        } else {
+            (a, b, w1, w2)
+        };
         let plane = |z0: f64| {
             sketch_from_axes(
                 Point3::new(T::zero(), T::zero(), T::from_f64(z0)),
@@ -486,6 +570,29 @@ fn fuzz_cylinders() {
         .unwrap_or(1);
     cylinders::<f64>(s, count(6000), false)
 }
+fn seed(d: u64) -> u64 {
+    std::env::var("RV_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or(d)
+}
+#[test]
+fn directed_cylinders() {
+    cylinders_from::<f64>(seed(1), count(6000), false, true)
+}
+#[test]
+fn directed_cylinders_interval() {
+    cylinders_from::<Interval>(seed(2), count(2000), false, true)
+}
+#[test]
+fn directed_cones() {
+    cones_from::<f64>(seed(3), count(3000), true)
+}
+#[test]
+fn directed_cones_interval() {
+    cones_from::<Interval>(seed(4), count(600), true)
+}
+#[test]
+fn directed_plans() {
+    plans_from(seed(5), count(4000), true)
+}
 #[test]
 fn fuzz_cylinders_gate() {
     cylinders::<f64>(77, 4000, true)
@@ -497,6 +604,9 @@ fn fuzz_cylinders_interval() {
 
 /// Cones and cylinders revolved, whole or part, on polygonal prisms.
 fn cones<T: Decide + CertifiedPolicy + CertifiedBounds>(seed: u64, n: usize) {
+    cones_from::<T>(seed, n, false)
+}
+fn cones_from<T: Decide + CertifiedPolicy + CertifiedBounds>(seed: u64, n: usize, directed: bool) {
     let z = Band::linear(tol()).unwrap().zero();
     let kz = Band::linear(tol()).unwrap().escalate();
     let mut g = Rng(seed);
@@ -519,7 +629,7 @@ fn cones<T: Decide + CertifiedPolicy + CertifiedBounds>(seed: u64, n: usize) {
         };
         let flip = g.b();
         let (lo, hi) = if flip { (hi, lo) } else { (lo, hi) };
-        let bore = g.b();
+        let bore = directed || g.b();
         let out = lo.max(hi) + g.log(0.01, 1.0);
         let sec: Vec<P2> = if bore {
             vec![(lo, 0.0), (out, 0.0), (out, 1.0), (hi, 1.0)]
@@ -535,7 +645,9 @@ fn cones<T: Decide + CertifiedPolicy + CertifiedBounds>(seed: u64, n: usize) {
             v
         };
         if bore && (lo == 0.0 || hi == 0.0) { /* the wall meets the axis */ }
-        let part = if g.u() < 0.5 {
+        let part = if directed {
+            Some(g.r(0.2, 3.0))
+        } else if g.u() < 0.5 {
             Some(g.r(0.2, 6.0))
         } else {
             None
@@ -575,6 +687,33 @@ fn cones<T: Decide + CertifiedPolicy + CertifiedBounds>(seed: u64, n: usize) {
             let x = g.r(0.05, 0.9);
             [x, x + g.r(0.02, 0.95 - x + 0.04)]
         };
+        // Directed: the bore's wall leaves the top level or upward and comes
+        // back down near the top's end; the run is often close by the apex.
+        let (mut turn, mut b2, mut run) = (turn, b2, run);
+        if directed {
+            if g.b() {
+                let x = g.log(1e-4, 0.3);
+                let y = (x * g.log(1.1, 30.0)).min(1.0 - 1e-3);
+                run = if hi < lo { [1.0 - y, 1.0 - x] } else { [x, y] };
+                if run[1] <= run[0] {
+                    continue;
+                }
+            }
+            let th = if g.u() < 0.25 { 0.0 } else { g.log(1e-7, 0.6) };
+            turn = PI + if g.b() { th } else { -th };
+            let rho = lo + (hi - lo) * (run[0] + run[1]) / 2.0;
+            let mut w = || {
+                if g.u() < 0.7 {
+                    back(&mut g, rho, th, z)
+                } else {
+                    g.log(1e-4, 1.0)
+                }
+            };
+            let (w1, w2) = (w(), w());
+            let d = g.log(1e-6, 1.0);
+            b2 = vec![(-w1, 0.0, 0.0), (-w1, -d, 0.0), (w2, -d, 0.0), (w2, 0.0, 0.0)];
+        }
+        let (w1, w2) = (-b2[0].0, b2[3].0);
         // The frame of the block's top.
         let radial = Vec3::new(1.0, 0.0, 0.0);
         let round = Vec3::new(0.0, 0.0, -1.0);
@@ -657,9 +796,11 @@ fn cones<T: Decide + CertifiedPolicy + CertifiedBounds>(seed: u64, n: usize) {
                 }
             };
             let slope = hi - lo;
-            for j in 0..13 {
+            for j in 0..17 {
                 let y = if j == 0 {
                     p.y
+                } else if j > 12 {
+                    run[0] + (run[1] - run[0]) * [0.02, 0.25, 0.75, 0.98][j - 13]
                 } else {
                     let o = [1e-3, 1e-2, 0.05, 0.1, 0.2, 0.4][(j - 1) / 2];
                     p.y + if j % 2 == 0 { o } else { -o }
@@ -777,6 +918,9 @@ fn fuzz_cones_interval() {
 
 /// Arc-walled prisms on plates of a non-convex outline, holed or not.
 fn plans(seed: u64, n: usize) {
+    plans_from(seed, n, false)
+}
+fn plans_from(seed: u64, n: usize, directed: bool) {
     let z = Band::linear(tol()).unwrap().zero();
     let mut g = Rng(seed);
     let (mut rest, mut cross, mut unread, mut bad, mut built) = (0, 0, 0, 0, 0);
@@ -810,6 +954,32 @@ fn plans(seed: u64, n: usize) {
             None
         };
         let d = g.log(0.01, 1.0);
+        // Directed: a slot in a wide top, where the wall comes back down.
+        let (a, plan, hole, d) = if directed {
+            let (a, b) = returning(&mut g, z);
+            let (lo, hi) = b
+                .iter()
+                .filter(|v| v.1 == 0.0)
+                .fold((0.0f64, 0.0f64), |x, v| (x.0.min(v.0), x.1.max(v.0)));
+            let far = a.iter().map(|v| v.0.abs()).fold(0.0, f64::max);
+            let end = |g: &mut Rng, w: f64| if g.b() { far + 0.1 } else { w * g.r(1.05, 4.0) };
+            let right = g.b();
+            let (x0, x1) = if right { (hi, end(&mut g, hi)) } else { (-end(&mut g, -lo), lo) };
+            let (o0, o1) = if right {
+                (lo, x1.max(far) + 0.5)
+            } else {
+                (x0.min(-far) - 0.5, hi)
+            };
+            let (y0, y1) = if g.b() { (-1.2, 0.2) } else { (-g.r(0.55, 0.9), -g.r(0.1, 0.45)) };
+            (
+                a,
+                vec![(o0, -1.5, 0.0), (o1, -1.5, 0.0), (o1, 0.5, 0.0), (o0, 0.5, 0.0)],
+                Some(vec![(x0, y0, 0.0), (x0, y1, 0.0), (x1, y1, 0.0), (x1, y0, 0.0)]),
+                g.log(1e-5, 1.0),
+            )
+        } else {
+            (a, plan, hole, d)
+        };
         let plane = sketch_from_axes(
             Point3::new(0.0, -d, 0.0),
             Vec3::new(1.0, 0.0, 0.0),

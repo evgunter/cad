@@ -117,20 +117,6 @@ fn seam_crosses(found: &[ValidationError]) -> bool {
     })
 }
 
-/// Whether the census refused the two solids as undecided.
-fn undecided(found: &[ValidationError]) -> bool {
-    found.iter().any(|e| {
-        matches!(
-            e,
-            ValidationError::CensusUndecidable {
-                a: topo::EntityId::Solid(_),
-                b: topo::EntityId::Solid(_),
-                ..
-            }
-        )
-    })
-}
-
 /// Whether the census decided that the two overlap, by any reading.
 fn overlap(found: &[ValidationError]) -> bool {
     seam_crosses(found)
@@ -152,85 +138,132 @@ const PAST_THE_ROD: [f64; 2] = [-0.5, 1.5];
 const WITHIN_THE_ROD: [f64; 2] = [0.25, 0.75];
 const RUNS: [[f64; 2]; 2] = [PAST_THE_ROD, WITHIN_THE_ROD];
 
-/// The angles from the wall's tangent to the block's top at which the rod
-/// is sunk: its axis half a radius over the top, in it, half a radius
-/// under it, and the whole rod under it, its wall tangent to the top.
-const SUNK: [f64; 4] = [PI / 3.0, PI / 2.0, 2.0 * PI / 3.0, PI];
+/// The wall's radius square to the seam, at the seam's middle.
+fn across([lo, hi]: Wall) -> f64 {
+    0.5 * (lo + hi) * (1.0 + (lo - hi).powi(2)).sqrt()
+}
 
-fn a_sunk_rod_overlaps_wherever_its_seam_stands<T>()
+/// The turn that sinks the rod `depth` below the block's top.
+fn sinks(wall: Wall, depth: f64) -> f64 {
+    2.0 * (0.5 * depth / across(wall)).sqrt().asin()
+}
+
+/// Turns of the block that sink the rod in it by more than the band, over
+/// the whole range of them: from four of the band's escalations deep, by
+/// factors of ten, to the rod half sunk; twelve even steps to the whole rod
+/// under the top; and the whole rod but for a turn that falls by factors of
+/// ten to less than any band, and to nothing.
+fn sunk(wall: Wall) -> Vec<f64> {
+    let least = sinks(wall, 4.0 * Band::linear(tol()).unwrap().escalate());
+    let rising = (0..)
+        .map(|k| least * 10f64.powi(k))
+        .take_while(|turn| *turn < PI / 2.0);
+    let even = (1..=12).map(|k| PI * f64::from(k) / 12.0);
+    let falling = (1..=13).map(|k| PI - 10f64.powi(-k));
+    rising.chain(even).chain(falling).collect()
+}
+
+fn a_sunk_rod_overlaps_whatever_its_turn<T>()
 where
     T: Decide + CertifiedPolicy + CertifiedBounds,
 {
     for (what, wall) in WALLS {
         let rod = rod::<T>(wall);
         for run in RUNS {
-            for turn in SUNK {
+            for turn in sunk(wall) {
                 let at = format!("{what}, over {run:?}, turned {turn}");
                 let aligned = found(&block(wall, 0.0, turn, 1.0, run), &rod);
                 assert!(seam_in_top(&aligned), "{at}: the seam lies in the top");
-                assert!(seam_crosses(&aligned), "{at}, aligned: {aligned:?}");
-                let turned = found(&block(wall, 1.0, turn, 1.0, run), &rod);
-                assert!(!seam_in_top(&turned), "{at}: the seam is off the top");
-                assert!(overlap(&turned), "{at}, off the seam: {turned:?}");
+                assert!(seam_crosses(&aligned), "{at}: {aligned:?}");
             }
         }
     }
 }
 
-/// **A rod sunk in a block overlaps it wherever its seam stands**: in the
-/// block's top the seam's own touch decides it, and elsewhere another
-/// reading does. Red if the ruled wall is not read.
-///
-/// *Not yet* where the seam ends inside the top: an end's touch, which
-/// nothing reads, ends the pair's reading ahead of the seam's, and the pair
-/// is refused undecided
-/// (`work/censusread/an-unread-seam-end-hides-the-overlap-its-seam-decides.md`).
+/// **A rod sunk in a block by more than the band, its seam in the block's
+/// top, is read at the seam to overlap it**, whatever the turn between the
+/// wall and the top. Red if the ruled wall is not read, if a crossing needs
+/// the wall's tangent to agree with its point, if it is read at one reach
+/// alone, or if the seam's unread ends in the top hide it.
 #[test]
-fn a_sunk_rod_overlaps_its_block_wherever_its_seam_stands() {
-    a_sunk_rod_overlaps_wherever_its_seam_stands::<f64>();
+fn a_sunk_rod_overlaps_its_block_whatever_its_turn_about_its_seam() {
+    a_sunk_rod_overlaps_whatever_its_turn::<f64>();
 }
 
 #[test]
-fn a_sunk_rod_overlaps_its_block_wherever_its_seam_stands_on_interval() {
-    a_sunk_rod_overlaps_wherever_its_seam_stands::<Interval>();
+fn a_sunk_rod_overlaps_its_block_whatever_its_turn_about_its_seam_on_interval() {
+    a_sunk_rod_overlaps_whatever_its_turn::<Interval>();
 }
 
-/// **A rod barely sunk, its seam in the top, overlaps.** On one side of
-/// the seam the wall dips into the block and is back out of it before the
-/// chord's point, or rises out and is back in. The dip is a thousand of
-/// the band's escalation deep, and then a tenth of the band's zero, which
-/// decides nothing. Red if the wall is read at its own lever alone.
+/// **Where its seam stands makes no odds to a sunk rod**: it overlaps the
+/// block with the seam in the top, where the seam's touch says so, and with
+/// the seam a radian round from it, where another reading does. The rod's
+/// axis is half a radius over the top, in it, and half a radius under it,
+/// and then the whole rod is under it, its wall tangent to it.
 #[test]
-fn a_barely_sunk_rod_overlaps_its_block() {
+fn a_sunk_rod_overlaps_its_block_with_its_seam_in_the_top_or_off_it() {
     fn at<T: Decide + CertifiedPolicy + CertifiedBounds>() {
-        let band = Band::linear(tol()).unwrap();
         for (what, wall) in WALLS {
             let rod = rod::<T>(wall);
-            // `ρ(1 − cos θ)` deep, `ρ` the wall's radius square to the
-            // seam at its middle.
-            let slant = (1.0 + (wall[0] - wall[1]).powi(2)).sqrt();
-            let rho = 0.5 * (wall[0] + wall[1]) * slant;
-            let turned = |depth: f64| (2.0 * depth / rho).sqrt();
-            let deep = 1e3 * band.escalate();
-            for turn in [turned(deep), PI - turned(deep)] {
-                let found = found(&block(wall, 0.0, turn, 1.0, WITHIN_THE_ROD), &rod);
-                assert!(seam_crosses(&found), "{what}, turned {turn}: {found:?}");
+            for run in RUNS {
+                for turn in [PI / 3.0, PI / 2.0, 2.0 * PI / 3.0, PI] {
+                    for (seam, in_top) in [(0.0, true), (1.0, false)] {
+                        let found = found(&block(wall, seam, turn, 1.0, run), &rod);
+                        let at = format!("{what}, over {run:?}, turned {turn}, seam at {seam}");
+                        assert_eq!(seam_in_top(&found), in_top, "{at}");
+                        assert!(overlap(&found), "{at}: {found:?}");
+                    }
+                }
             }
-            let turn = turned(0.1 * band.zero());
-            let found = found(&block(wall, 0.0, turn, 1.0, WITHIN_THE_ROD), &rod);
-            assert!(!overlap(&found), "{what}, turned {turn}: {found:?}");
         }
     }
     at::<f64>();
     at::<Interval>();
 }
 
-/// **A rod at rest on a block along its seam overlaps nothing, and the
-/// seam reads a rest**: with no record the pair stays undecided, by its
-/// other touches, and with the seam's own records the gate, which reads the
-/// same sides, finishes the body. Red if the seam refuses or crosses.
+/// **A rod that dips by less than the band decides no overlap**: by a tenth
+/// of the band's zero. Red if a dip in the band is read as a crossing.
 #[test]
-fn a_rod_resting_along_its_seam_overlaps_nothing() {
+fn a_rod_that_dips_within_the_band_is_read_to_overlap_nothing() {
+    fn at<T: Decide + CertifiedPolicy + CertifiedBounds>() {
+        for (what, wall) in WALLS {
+            let turn = sinks(wall, 0.1 * Band::linear(tol()).unwrap().zero());
+            for run in RUNS {
+                let found = found(&block(wall, 0.0, turn, 1.0, run), &rod::<T>(wall));
+                assert!(!overlap(&found), "{what}, over {run:?}: {found:?}");
+            }
+        }
+    }
+    at::<f64>();
+    at::<Interval>();
+}
+
+/// The seam's touches with the top among `found`, as contacts to record.
+fn touches(found: &[ValidationError]) -> Vec<(Cell, Cell)> {
+    found
+        .iter()
+        .filter_map(|e| match e {
+            ValidationError::UnrecordedContact { contact, .. } => match *contact {
+                CensusContact::EdgeFaceOverlap { edge, face } => {
+                    Some((Cell::Edge(edge), Cell::Face(face)))
+                }
+                CensusContact::VertexOnFace { vertex, face } => {
+                    Some((Cell::Vertex(vertex), Cell::Face(face)))
+                }
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect()
+}
+
+/// **A rod at rest on a block along its seam is read to overlap it nowhere,
+/// and is finished with that touch recorded.** With no record the pair stays
+/// undecided, by its other touches. The gate reads the sides of the records
+/// that it is given, so it shows the seam's rest, and not that nothing else
+/// overlaps. Red if the seam refuses or crosses.
+#[test]
+fn a_rod_resting_along_its_seam_reads_a_rest() {
     fn at<T: Decide + CertifiedPolicy + CertifiedBounds>() {
         for (what, wall) in WALLS {
             let rod = rod::<T>(wall);
@@ -242,21 +275,9 @@ fn a_rod_resting_along_its_seam_overlaps_nothing() {
                 if run != PAST_THE_ROD {
                     continue;
                 }
-                let touches = found.iter().filter_map(|e| match e {
-                    ValidationError::UnrecordedContact { contact, .. } => match *contact {
-                        CensusContact::EdgeFaceOverlap { edge, face } => {
-                            Some((Cell::Edge(edge), Cell::Face(face)))
-                        }
-                        CensusContact::VertexOnFace { vertex, face } => {
-                            Some((Cell::Vertex(vertex), Cell::Face(face)))
-                        }
-                        _ => None,
-                    },
-                    _ => None,
-                });
                 let mut body = block;
                 topo::graft_disjoint(&mut body, &rod).unwrap();
-                let records = topo::test_support::records(&body, touches);
+                let records = topo::test_support::records(&body, touches(&found));
                 let gated = topo::finish(Built::of(body).recording(records), tol());
                 assert!(gated.is_ok(), "{what}: {:?}", gated.err());
             }
