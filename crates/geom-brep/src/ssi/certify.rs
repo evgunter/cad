@@ -2034,7 +2034,7 @@ struct Cover<T: Real> {
 /// partition of unity), and at a rung, the parts those spans are halved
 /// into ([`Self::at`]). The carrier is read and never changed: a part is
 /// a piece of the same curve over half the span.
-struct CoverBase<'a, T: CertifiedBounds> {
+pub(crate) struct CoverBase<'a, T: CertifiedBounds> {
     carrier: &'a NurbsCurve3<T>,
     /// The first cover's links.
     links: Vec<Link<T>>,
@@ -2046,7 +2046,7 @@ struct CoverBase<'a, T: CertifiedBounds> {
 impl<'a, T: Decide + Bounds + CertifiedEnclosure> CoverBase<'a, T> {
     /// A refused insertion chain gives an EMPTY cover, which limb 3
     /// reads as a definite refusal (no box, so nothing banked).
-    fn of(carrier: &'a NurbsCurve3<T>) -> Self {
+    pub(crate) fn of(carrier: &'a NurbsCurve3<T>) -> Self {
         let mut out = Self {
             carrier,
             links: Vec::new(),
@@ -5262,7 +5262,7 @@ impl CubeEnd {
 /// [`node_cube_half`]: super::march::node_cube_half
 // bounds: rung3 — M6-2, the SSI rung-3 certificate: limb 3's node end at a cone's apex or a
 //   crossing tangency
-fn cube_ends<T: Decide + Bounds + CertifiedEnclosure>(
+pub(crate) fn cube_ends<T: Decide + Bounds + CertifiedEnclosure>(
     base: &CoverBase<'_, T>,
     (s1, s2): (&Surface<T>, &Surface<T>),
     (band, extent): (Band, f64),
@@ -5300,6 +5300,10 @@ fn cube_ends<T: Decide + Bounds + CertifiedEnclosure>(
         && [s1, s2]
             .iter()
             .any(|s| matches!(s, Surface::Cone { .. } | Surface::Torus { .. }));
+    #[cfg(test)]
+    let crossings = crossings
+        && !(super::crossing::probe_is(2)
+            && [s1, s2].iter().any(|s| matches!(s, Surface::Torus { .. })));
     let crossing = |cube: Box3| super::crossing::tangency_in(s1, s2, cube, band);
     core::array::from_fn(|k| {
         let Some((link, end)) = base.end(k) else {

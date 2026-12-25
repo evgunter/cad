@@ -91,6 +91,18 @@ enum Kind {
     },
 }
 
+/// REVIEW toggles: 1 = torus Hessian read at the box's middle, 2 = main's
+/// roster (no torus) in `cube_ends`.
+#[cfg(test)]
+pub(crate) static PROBE: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(0);
+#[cfg(test)]
+pub(crate) fn probe_is(v: u8) -> bool {
+    PROBE.load(core::sync::atomic::Ordering::SeqCst) == v
+}
+#[cfg(test)]
+#[path = "probe_11019.rs"]
+mod probe_11019;
+
 /// A symmetric 3×3 matrix, enclosed.
 type Matrix = [[Interval; 3]; 3];
 
@@ -200,6 +212,10 @@ impl Form {
     /// `½∇²F` over `p`.
     fn half_hessian(&self, p: &[Interval; 3]) -> Matrix {
         let zero = Interval::point(0.0);
+        #[cfg(test)]
+        let middle = midpoint(p).map(Interval::point);
+        #[cfg(test)]
+        let p = if probe_is(1) { &middle } else { p };
         let (diagonal, axial, q) = match self.kind {
             Kind::Quadric { c, .. } => (c, zero - self.s, None),
             Kind::Torus { apart, four_big_sq } => {
