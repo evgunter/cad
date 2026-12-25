@@ -1738,6 +1738,7 @@ fn loops_stand_apart<T: geom_brep::ScalarLanes>(
 
 /// The cell pairs the clearance engine may read for one pair of faces: a
 /// recorded run dial, and exhausting it refuses.
+// work-bound: cap — refuses with the engine's `CellBudget::Pairs`
 const PAIR_MAX_CELL_PAIRS: usize = 65_536;
 
 impl<T: geom_brep::ScalarLanes> Wall<T> {

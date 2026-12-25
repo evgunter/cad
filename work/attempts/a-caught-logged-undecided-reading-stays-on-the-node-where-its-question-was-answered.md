@@ -84,3 +84,18 @@ lane)
   Dropping all of them is wrong: a box then answers a pair as a crossing
   that a member reads as a touch (the mutant is in the PR of
   `an-l-whose-inner-wall-moves-leaves-two-segments-gap-open`). (BOXFINISH)
+
+- 2026-12-25 — **Five more places where the escalation stands beside an
+  answer**, named by PR 10891's review and its rows
+  (`Tally::holds_beside`; `ringed_by`'s and `partner_side`'s rows turn red
+  once no member leaves one).
+  The plane arm of `solid_contain.rs`'s `face_holds` catches the elevation
+  in band and reads the point off the face by its foot (the unit brick,
+  `q = (5e-9, 2, 0.5)`); that one the boundary pass drops where every face is
+  off the point (ledger row F78). `curve_pair.rs`'s `ringed_by` does for a distance
+  read near inside the gap, as well as for an open ring.
+  `vtxfac.rs`'s `partner_side` does for a bound read on at its descent
+  (`topo::BoundSideRead::ChordSide`). `face_reading.rs`'s `gap_clears` does
+  for a boundary member's gap in band, read as not clear. And an edge's image in
+  a chart does, under `shell.rs`'s `sides_turn`, for a carrier whose class is
+  read past one in band (`geom_brep::ChartClass::RadialMoving`).
