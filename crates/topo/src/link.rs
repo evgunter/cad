@@ -2870,14 +2870,8 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
                 if k == t {
                     continue;
                 }
-                match self.crossing(
-                    s,
-                    sides[k],
-                    q,
-                    w.as_far_as(&self.sectors[t], s),
-                    reach[k],
-                    rd,
-                ) {
+                let near = w.as_far_as(&self.sectors[t], s);
+                match self.crossing(s, sides[k], q, (w, near), reach[k], rd) {
                     Ok(crossed) => held ^= crossed != 0,
                     Err(why) => {
                         return refused(Unread::Arc {
@@ -2912,17 +2906,23 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
     /// if any, lies on the stretch of the arc where the plane can then be
     /// met: not crossed only where that whole stretch misses the sector
     /// ([`Sector::misses`]). Unsettled where that does not decide.
+    ///
+    /// `w`'s side of the plane is read at `near`, `w` no farther out than
+    /// the two sheets run ([`Picture::as_far_as`]). A decided side is `w`'s
+    /// at every extent, so the arc is drawn to `w` as it stands; one read
+    /// zero is within the band there alone, and the stretch ends at `near`.
     fn crossing(
         &self,
         s: &Sector<T, R>,
         sq: Option<Sign>,
         q: R,
-        w: R,
+        (w, near): (R, R),
         reach: Option<T>,
         rd: R::On,
     ) -> Result<i32, Unsettled<T>> {
         let p = self.p;
-        let at_w = self.settle_side(s, w, rd)?;
+        let at_w = self.settle_side(s, near, rd)?;
+        let w = if at_w == Sign::Zero { near } else { w };
         let (oq, ow) = (q.offset(p, s.outward), w.offset(p, s.outward));
         let oq = match sq {
             Some(Sign::Positive) => oq.abs(),
@@ -3006,7 +3006,7 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
                 Against::Off(reach) => (None, reach),
                 Against::Inside | Against::Bound => return None,
             };
-            n += self.crossing(s, sq, q, w, reach, rd).ok()?;
+            n += self.crossing(s, sq, q, (w, w), reach, rd).ok()?;
         }
         Some(n)
     }
