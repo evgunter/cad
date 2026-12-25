@@ -2,7 +2,10 @@
 //! (C5's crossing tangency, C2's node end): where the section crosses
 //! itself off a cone's apex, the node is a zero of the pair's tangency
 //! system, and its box is claimed by the zero that the operator proves
-//! alone in it.
+//! alone in it. The cone pairs' crossing is listed at a closed form
+//! (`RuledCone::crossing`), which does not say that no other tangency is
+//! near: the zero alone in its box says so, and is a certified point for
+//! the arcs to end at.
 //!
 //! Each surface is the zero set of one polynomial `F`, read off its stored
 //! data as every enclosure here reads it ([`super::enclose`]), with its
