@@ -547,8 +547,8 @@ impl<T: Real> Cell<T> {
         Self::between([phi, phi], [end, end])
     }
 
-    /// The cell `[lo, hi]` whose ends entered as `ends`: the cosine and sine read at its ends, widened
-    /// to `±1` where the cell holds a turning point of either, a turning
+    /// The cell `[lo, hi]` whose ends entered as `ends`: the cosine and
+    /// sine read at its ends, widened to `±1` where the cell holds a turning point of either, a turning
     /// point on a cut held by both cells. A cell's ends and each turning
     /// point's constant are compared exactly. A cell whose ends lie on one
     /// side of a constant is monotone up to the true turning point, which
