@@ -229,8 +229,8 @@ impl Stated {
         };
         let (on, to, flipped) = crate::mate::poses_equated(doc, mate);
         let held = sides(doc, placement, [on, to], tol);
-        self.equate(placement, kind, &held, flipped);
-        if on.role.is_none() && to.role.is_none() {
+        self.equate(placement, kind, &held, flipped && !fault("flip_lost"));
+        if on.role.is_none() && to.role.is_none() && !fault("no_roles") {
             self.roles(doc, (placement, kind), [on.read, to.read], flipped, tol);
         }
         for held in held.iter().flatten() {
@@ -252,7 +252,7 @@ impl Stated {
                     maker,
                     kind,
                     poses: [a, b].map(|held| held.at.clone()),
-                    opposite: opposite ^ a.turned ^ b.turned,
+                    opposite: opposite ^ (a.turned && !fault("cut_flip_lost")) ^ (b.turned && !fault("cut_flip_lost")),
                     stood: [a.stood, b.stood],
                 });
             }
@@ -286,7 +286,7 @@ impl Stated {
                 continue;
             }
             // A point has no sense, so no statement gives it one.
-            let over = flipped && role.flip_reverses().unwrap_or(false);
+            let over = flipped && role.flip_reverses().unwrap_or(fault("point_reverses"));
             self.equate(maker, role.kind(), &held, over);
         }
     }
@@ -309,7 +309,7 @@ impl Stated {
             return;
         };
         let before = (written.iter())
-            .find(|w| w.spelled == spelled && w.at.maps == held.at.maps)
+            .find(|w| w.spelled == spelled && (fault("alike_any_copy") || w.at.maps == held.at.maps))
             .cloned();
         match before {
             // One that the edited document may hold without the other is
@@ -684,6 +684,7 @@ pub(super) fn pose_at<P: crate::program::ProfilePayload>(
         (PoseDef::Point { of }, None)
         | (PoseDef::Pivot { of }, Some(PoseRole::Point))
         | (PoseDef::PivotAt { vertex: of, .. }, Some(PoseRole::Point)) => entity(*of),
+        (PoseDef::PivotAt { face, .. }, Some(PoseRole::Axis)) if fault("vertex_axis_is_its_faces") => axis(*face),
         (PoseDef::Axis { of }, None) | (PoseDef::Pivot { of }, Some(PoseRole::Axis)) => axis(*of),
         (
             PoseDef::Flag { face: of, .. }
@@ -852,7 +853,7 @@ fn side<P: crate::program::ProfilePayload>(
         .any(|&(_, how)| how == crate::mate::Copying::Own);
     let mut read: Vec<Held> = copies
         .into_iter()
-        .filter(|&copy| crate::mate::reads_in(doc, placement, side, body, copy))
+        .filter(|&copy| (fault("any_copy_holds") && side == MateSide::To) || crate::mate::reads_in(doc, placement, side, body, copy))
         .map(|(p, how)| match how {
             crate::mate::Copying::Own if at.maps.first() != Some(&Map::World(p)) => {
                 held(copied(p), None)
@@ -982,3 +983,8 @@ pub(crate) fn meet_by_construction<P: crate::program::ProfilePayload>(
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #[path = "stated_rows.rs"]
 mod stated_rows;
+
+/// REVIEW ONLY: whether the fault `name` is planted.
+pub(super) fn fault(name: &str) -> bool {
+    std::env::var("SR_FAULT").is_ok_and(|on| on == name)
+}

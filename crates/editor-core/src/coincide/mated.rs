@@ -239,7 +239,8 @@ pub(super) fn against(
             }
             _ => return None,
         };
-        settles(proven(zeros, reach, band)?).then_some(shown)
+        let rests = proven(zeros, reach, band)?;
+        (super::stated::fault("settle") || settles(rests)).then_some(shown)
     })
 }
 
@@ -346,7 +347,7 @@ fn one_plane(
             let mut zeros: Vec<Zero> = sines(na, f).into();
             zeros.extend(sines(nb, g));
             zeros.push(Zero::Angle(one(na.dot(f), nb.dot(g), turned == same)));
-            zeros.push(off([*p, *q]));
+            if !super::stated::fault("height") { zeros.push(off([*p, *q])); }
             zeros
         }
         _ => return None,
@@ -360,7 +361,7 @@ fn about((origin, dir): (Point3<Lane>, Vec3<Lane>), pose: &PoseValue<Lane>) -> O
         return None;
     };
     let off = (origin - *point).cross(axis.get());
-    let mut zeros: Vec<Zero> = sines(dir, axis.get()).into();
+    let mut zeros: Vec<Zero> = if super::stated::fault("tilt") { Vec::new() } else { sines(dir, axis.get()).into() };
     zeros.extend([off.x, off.y, off.z].map(Zero::Length));
     Some(zeros)
 }
