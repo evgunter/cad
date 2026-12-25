@@ -143,6 +143,55 @@ reached, since a larger cap would not help it.
    - *When:* after unit 2, whose runs show how far the questions stay
      from their caps. Until then unit 1 hands the allowance down as one
      opaque value, so that a pool changes what is in it and no signature.
+   - *Weighed 2026-12-25* by three designers, who agree: a cap for each
+     question, shared by its parts and by no other question. Asked on `[ev]`
+     PR 11000. What the weighing gives the units under either answer is below
+     ("What the weighing of a shared cap gives the units").
+
+## What the weighing of a shared cap gives the units (2026-12-25)
+
+From the second reports of the three designers (`briefs/fork-pool/` on
+`scalar/briefs`). None of it waits on PR 11000's answer. The reasoning about
+kept answers was read off the code and shown by no run, since no factor
+reaches a memoized reading today.
+
+- **What is stored, compared or keyed holds the factor.** `WorkAllowance` is
+  only handed down by value, and loses `PartialEq`, `Eq` and `Hash`, so that
+  the compiler keeps the way open for it to borrow a stop, or a shared count.
+  `RanOut` then cannot hold an `Allowed`. The sites: `Replay::gate`
+  (`finish.rs`), `injective.rs`, `bound_side.rs`, `solid_contain.rs`.
+- **A kept answer keeps its need**, and is served only where the allowance
+  covers it. Otherwise a run at 4 leaves an answer in a thread's memo
+  (`geom_brep::memo`) that a run at 1 gets on that thread and is refused on
+  another, against `[determinism]`.
+- **A kept refusal keeps its factor**, and is served at that factor alone.
+- **A hit costs the question what a miss would**, as a decision replayed from
+  a memo is counted already. Otherwise what a question spends, and so whether
+  it is refused, follows what was kept.
+- **A depth is a floor only where a finer reading could not narrow the
+  question.** Any other depth is a cap in disguise, and becomes the count that
+  it implies: halvings that keep one piece add up, and halvings that keep both
+  do not (`PAIR_BOUNDARY_DEPTH`, `patch_halvings`, `ROW_DEPTH`). To call one a
+  floor would tell the caller that more work cannot help, which is false.
+- **Where a step asks searches of its own, the outer cap counts what they
+  spend.** Otherwise a factor of 2 doubles both counts, and the worst case
+  grows fourfold. The case met is on `embedgate/gate`
+  (`the-at-rest-gate-grows-without-bound-on-a-near-tangent-sliver`), whose
+  answer is `Budgets::max_decisions`.
+- **A refusal within one question names what is undecided**, and says what
+  spent the cap where that is another part. It does not name the first part on
+  the list (`a-budget-spent-before-the-walk-names-the-first-pair-not-the-one-that-spent-it`).
+- **The docs of `work_factor` say that a run at 2 may take far more than twice
+  as long.** The twisted loft was refused in 2 s at 1, and built in 400 s at 2.
+- **Order:** the ruling sweep goes first. The roughly 750 signatures under the
+  wall's image wait until a caller is shown to meet those caps, or until a stop
+  inside an operation has been weighed: doubling every cap gained very few
+  answers in the runs above, so the stop may be the better reason to thread
+  them at all.
+- **A stop inside an operation** is
+  `work/doctail/a-long-operation-reports-no-progress-and-cannot-be-cancelled.md`.
+  Its P2 rests on nobody being known to need it. If PR 11000 says that the wait
+  is the caller's to end, the rule rests on it, and its band is looked at again.
 
 ## Unit 1 (built 2026-12-23)
 
@@ -507,7 +556,10 @@ Not settled:
 - `spline_trim`'s `CHART_RUNGS`, `AREA_PIECES`, `TILE_READS` and the
   `take(COPIES + 3)` of `Tiling::of`: a larger cap can turn an answer into a
   refusal (`validate.rs` check 6 reads `if let Ok(side)`, so a spent ladder
-  exempts the face), and a tile is dropped with no word.
+  exempts the face), and a tile is dropped with no word. (Gone, 2026-12-25:
+  the side is read at a point, by none of the four, and the one cap of that
+  reading, `spline_trim::side`'s `PIECES`, refuses as
+  `SplineSideWhy::RanOut`.)
 - **`ALIAS_DEPTH` and `ENCLOSE_DEPTH` of the symbolic tier**, marked
   `unsettled`: whether more can lose a proof of the drive's is not known. The
   symbolic question (`sym/question.rs`) reads neither, since the rules that they

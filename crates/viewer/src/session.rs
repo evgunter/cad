@@ -52,6 +52,7 @@
 //!
 //! Module kind: **driver** (`crates/viewer/README.md`, The drivers).
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -60,9 +61,9 @@ use pncad::document::pose::{PoseRole, RoleRead};
 use pncad::document::{
     CheckId, ChecksError, ChecksReport, ContentPin, Dimension, DimensionError, Doc, DocEdit,
     DocRef, DocumentId, EditError, EvalOptions, Evaluation, Formula, Frame, FreeValue, FreeVar,
-    Halted, HeldNodes, HeldVersion, Label, LoopProgram, Maintenance, Node, Operand, OperandSlot,
-    PartResolver, ProductError, ProfileProgram, RecipeNodeId, Recorded, Recording, SlotId, StepId,
-    VarId, VarName, apply, parse_formula,
+    Halted, HeldNodes, HeldVersion, KeptResults, Label, LoopProgram, Maintenance, Node, Operand,
+    OperandSlot, PartResolver, ProductError, ProfileProgram, RecipeNodeId, Recorded, Recording,
+    RunOf, SlotId, StepId, VarId, VarName, apply, parse_formula,
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::StableName;
@@ -635,6 +636,12 @@ pub struct DocSession {
     /// it — one value, so that replacing that document is one
     /// assignment ([`DocSession::clear_for_new_document`]).
     derived: Derived,
+    /// **The results of the document's runs, kept for its next**
+    /// ([`EvalRequest::kept`]): the seam's, and those that a takeover takes
+    /// beside it.
+    kept: KeptResults<f64>,
+    /// The document they are of.
+    kept_of: DocumentId,
     /// What the document is called and where it lives.
     backing: Backing,
     /// Layer-3 display state — hide and free-move — with its one home
@@ -793,6 +800,9 @@ pub struct DocSession {
     /// **Why each copy asked of has no space of its own to go to**
     /// ([`DocSession::own_space_held`]), per moment.
     own_spaces: RunMemo<RecipeNodeId, Option<std::borrow::Cow<'static, str>>>,
+    /// What a press bends at each corner asked of ([`Current::bend`]), per
+    /// moment.
+    bends: RunMemo<crate::recourse::BendAsked, Option<crate::recourse::Bend>>,
     /// What the act that brings the product into the world is called, or
     /// its steps, per moment.
     into_world: RunMemo<(), Result<String, String>>,
@@ -1176,18 +1186,6 @@ impl<'a> Current<'a> {
         pncad::document::Speaker::of(self.doc()).within(&*self.run.evaluation)
     }
 
-    /// [`crate::sketch::bends_at_corner`] of this run.
-    pub(crate) fn bends_at(self, corner: (RecipeNodeId, usize)) -> Vec<crate::sketch::CornerBend> {
-        crate::sketch::bends_at_corner(
-            self.doc(),
-            &self.run.evaluation,
-            corner,
-            self.session.notation(),
-            self.session.tol(),
-        )
-        .unwrap_or_default()
-    }
-
     /// The run's standing ([`DocSession::run_standing`]).
     pub fn run_standing(self) -> &'a crate::world::RunStanding {
         &self.run.standing
@@ -1553,7 +1551,7 @@ pub struct Witnessed<'a> {
 /// findings over the landed product and every `⊔` beside it, counted
 /// (`CheckId::AtRest` in the landing's checks report). Nothing at rest
 /// refuses, so the badge says what the check found: overlaps between
-/// copies, loud and quiet, and the findings the census could not look at.
+/// copies, loud and quiet, and the findings the check could not look at.
 ///
 /// Taken wherever the product gathered and the checks ran, whatever
 /// the document instantiates: the census is each `⊔`'s, and a `⊔` of
@@ -1567,7 +1565,7 @@ pub struct AtRestBadge {
     pub loud: usize,
     /// The interference findings an assertion quiets.
     pub quiet: usize,
-    /// The findings the census could not look at, which nothing quiets.
+    /// The findings the check could not look at, which nothing quiets.
     pub could_not_look: usize,
 }
 
@@ -1697,6 +1695,7 @@ impl DocSession {
         let mut session = Self {
             // The `request_eval` below writes it before anything reads it.
             requested_resolver: None,
+            kept_of: doc.id(),
             history: History::new(doc, tol).unwrap_or_else(|error| {
                 unreachable!("a session opens on a document the validator takes: {error}")
             }),
@@ -1712,6 +1711,7 @@ impl DocSession {
             generation: Generation::FIRST,
             exhausted: None,
             derived: Derived::none(),
+            kept: KeptResults::default(),
             backing: Backing::Untitled,
             display: DisplayState::new(),
             landed_withdrawals: Vec::new(),
@@ -1744,6 +1744,7 @@ impl DocSession {
             trial_bench: None,
             product_acts: RunMemo::default(),
             own_spaces: RunMemo::default(),
+            bends: RunMemo::default(),
             into_world: RunMemo::default(),
             drawn_alike: KeyedMemo::default(),
             axis_lines: KeyedMemo::default(),
@@ -2790,9 +2791,9 @@ impl DocSession {
     /// this function**: [`DocSession::request_eval`] bumps the
     /// generation on EVERY submit, so `!busy()` means the newest
     /// generation submitted is the one that landed; and both seams
-    /// keep at most one request outstanding
-    /// (`crates/viewer/src/evalseam.rs`, the module header), so a
-    /// landed newest generation leaves the seam nothing to be doing.
+    /// answer [`EvalService::busy`] for the run submitted last alone, so
+    /// that one's landing leaves neither busy, though a run that it
+    /// replaced may still be finishing an operation.
     /// The second is a property of the two implementations rather than
     /// of [`EvalService`], which is why the arm is executed by a row
     /// holding a seam that reports work anyway
@@ -4427,13 +4428,7 @@ impl DocSession {
     /// A count written to an index redefines its count
     /// ([`props::index_count_edit`]).
     fn set_variable(&mut self, var: VarId, value: SlotValue) -> OpOutcome {
-        if let SlotValue::Count(count) = value
-            && let Some(edit) =
-                props::index_count_edit(self.committed_doc(), var, Formula::count(count))
-        {
-            return self.commit_written(edit);
-        }
-        self.commit_written(props::variable_edit(var, value))
+        self.commit_written(value_edit(self.committed_doc(), var, value))
     }
 
     /// The notation door: rewrite a declared variable's display unit,
@@ -4868,6 +4863,7 @@ impl DocSession {
     /// the history, and this one is the one that acts.
     fn step(&mut self, direction: Step) -> OpOutcome {
         let left = self.history.current();
+        let pinned = parts::pinned(self.history.doc());
         let moved = match direction {
             Step::Undo => self.history.undo(),
             Step::Redo => self.history.redo(),
@@ -4908,6 +4904,11 @@ impl DocSession {
         let pruned = self
             .display
             .prune(self.history.doc(), &self.run_standing(), None);
+        // A part's version that comes back may have moved on in its file,
+        // and its build be held still, so that no run asks for it.
+        if !parts::pinned(self.history.doc()).is_subset(&pinned) {
+            self.reread_store(None);
+        }
         self.request_eval_back();
         OpOutcome {
             selects: self.selection_stepped(direction, left),
@@ -5442,6 +5443,7 @@ impl DocSession {
         self.inserts.clear();
         self.presses.clear();
         self.stepped = None;
+        self.trial_bench = None;
         self.forget_priced_delete();
         // A bundle's scratch solve names a placement of the outgoing
         // document, which the incoming one may hold by the same id.
@@ -6096,8 +6098,11 @@ impl DocSession {
     /// `{k in xs: op(xs[k])}`, the creation inserted with its seat for
     /// one body reading the member at the indices of the binder the
     /// family is yielded from, and every output it defines added to
-    /// that binder's yields ([`DocEdit::yielding_more`], as the pattern
-    /// tool's pattern of a pattern). A subtract takes each member over
+    /// that binder's yields ([`DocEdit::yielding_more`]). It has one result
+    /// for each member and so the family's own keys, where a pattern of a
+    /// pattern has several for each: its keys have one index more, and a
+    /// binder's yields all have the binder's keys, so it is in a binder of
+    /// its own ([`Self::add_pattern`]). A subtract takes each member over
     /// where a list shows it ([`Takeover`]). A mirror's image is a body
     /// beside the one it is of, so it takes nothing over; nor does a split,
     /// whose halves the viewport cannot draw
@@ -6273,15 +6278,17 @@ impl DocSession {
         let input = as_body(self.committed_doc(), input);
         self.require_placeable(&input)?;
         let doc = self.committed_doc();
-        let index = combine::fresh_index(doc);
         let target = self.home_space(&input)?;
-        // A pattern of a pattern is one binder (D10 `[repetition]`): its
-        // index comes after the inner binder's, and it places each
-        // member, `{i, j: place(xs[i])}`, which the binder yields.
-        let (inner, inner_indices) = family_binder(doc, &input).unzip();
-        let inner_indices = inner_indices.unwrap_or_default();
-        let source = member_at(input.clone(), &inner_indices);
-        let after = inner_indices.last().copied();
+        // A pattern of a pattern places each member of it, `{i in 0..N, k
+        // in 0..M: place(xs[i])}`, in a binder of its own
+        // ([`combine::KeyBinder`]).
+        let combine::KeyBinder {
+            edits: keys,
+            indices,
+            next: index,
+            ..
+        } = keys_of(doc, &input).map_err(Refusal::Dimension)?;
+        let source = member_at(input.clone(), &indices);
         let placement = match rule {
             PatternRuleSpec::Linear { direction, spacing } => {
                 let (along, across) = match direction {
@@ -6323,26 +6330,44 @@ impl DocSession {
             }
         };
         let placement = placement.map_err(Refusal::Dimension)?;
-        let declare = move |run: &mut Recording<'_, ProfileProgram>| {
-            run.declare(
+        let after = indices.last().cloned();
+        // A family's copies go where each member was; one fused body, and the
+        // copies of one, where what they are made of was.
+        let of_family = !indices.is_empty() && output == PatternOutputChoice::Instances;
+        let makes = if of_family {
+            Makes::Copies
+        } else {
+            Makes::Joined
+        };
+        let takeover = self.takeover_of(&[input.into()], makes)?;
+        Ok(taking_over(takeover, move |run| {
+            for edit in keys {
+                run.apply(edit)?;
+            }
+            let own = run.declare(
                 index,
                 pncad::pattern::index_def(Formula::count(count), after.as_ref()),
-            )
-        };
-        let takeover = self.takeover(&input.into())?;
-        Ok(taking_over(takeover, move |run| {
-            let index = declare(run)?;
+            )?;
             let row = run.insert(placement)?;
-            // The binder yields the copies (D10 `[repetition]`), after
-            // what it yields already.
+            // The binder yields the copies (D10 `[repetition]`).
             let copy = run
                 .doc()
                 .output(row, 0)
                 .unwrap_or_else(|| unreachable!("a placement defines its copy"));
-            let binder = inner.unwrap_or(index);
+            let first = indices
+                .first()
+                .and_then(|name| run.doc().var_named(name.as_str()));
+            let binder = first.unwrap_or(own);
             run.apply(DocEdit::yielding_more(run.doc(), binder, &[copy]))?;
             match output {
                 // Several bodies, the family itself.
+                PatternOutputChoice::Instances if of_family => Ok(Wrote {
+                    listed: Results::Copies {
+                        family: Operand::Node(row),
+                        count,
+                    },
+                    ..Wrote::one(row)
+                }),
                 PatternOutputChoice::Instances => Ok(Wrote {
                     listed: Results::One(vec![pncad::document::Spell::all(
                         pncad::document::BodyRead::plain(Operand::Node(row)),
@@ -6357,6 +6382,86 @@ impl DocSession {
                 }
             }
         }))
+    }
+
+    /// **What a pattern of the family `read` brings into the lists that do
+    /// not show it whole**, said before the press: which copies, and what a
+    /// count changed later does there. `None` where every list that shows
+    /// any of it shows all, as the family.
+    pub fn pattern_in_lists(&self, read: &Operand, output: PatternOutputChoice) -> Option<String> {
+        let doc = self.committed_doc();
+        let read = as_body(doc, read.clone());
+        family_binder(doc, &read)?;
+        let var = crate::world::read_var(doc, &read)?;
+        let (family, _) = crate::world::read_output(doc, &read)?;
+        let of = crate::nodes::name_of(doc, family);
+        let plan = Takeover::of(doc, [&read.into()], Makes::Copies).plan;
+        let own = crate::world::products_own_list(doc);
+        let the_product = |list| list == RecipeNodeId::WORLD || own == Some(list);
+        // The lists' names, the product's first, and whether they are several.
+        let named = |lists: Vec<RecipeNodeId>| -> Option<(String, bool)> {
+            let product = lists.iter().any(|&list| the_product(list));
+            let others: BTreeSet<String> = (lists.iter())
+                .filter(|&&list| !the_product(list))
+                .map(|&list| crate::nodes::name_of(doc, list))
+                .collect();
+            let names: Vec<String> = product
+                .then(|| "the product".to_owned())
+                .into_iter()
+                .chain(others)
+                .collect();
+            (!names.is_empty()).then(|| (crate::nodes::listed(&names), names.len() > 1))
+        };
+        let said = match output {
+            PatternOutputChoice::Instances => {
+                let written = named(plan.written_out()).map(|(lists, several)| {
+                    let (lists_it, gets) = if several {
+                        ("list", "get")
+                    } else {
+                        ("lists", "gets")
+                    };
+                    format!(
+                        "{lists} {lists_it} members of {of} one by one and {gets} the copies of \
+                         those, one by one: a larger count typed later adds none there."
+                    )
+                });
+                let out = named(plan.left_out()).map(|(lists, several)| {
+                    let leaves = if several { "leave" } else { "leaves" };
+                    format!(
+                        "{lists} {leaves} out members of {of}, and now their copies: a larger \
+                         count typed later adds copies of those too."
+                    )
+                });
+                written.into_iter().chain(out).collect::<Vec<_>>()
+            }
+            PatternOutputChoice::Fused => {
+                let source = |var| doc.through_sources(var).read;
+                let is_it = |read| source(read) == source(var);
+                let lacks = |&list: &RecipeNodeId| {
+                    let entries = if the_product(list) {
+                        crate::lists::of_the_product(doc)
+                    } else {
+                        crate::lists::entries(doc, list)
+                    };
+                    crate::lists::members_shown(doc, (list, &entries), var, &is_it)
+                        .is_some_and(|(count, shown)| u32::try_from(shown.len()) != Ok(count))
+                };
+                let mut lists = plan.of_the_family();
+                lists.retain(lacks);
+                let lists = named(lists).map(|(lists, several)| {
+                    let does = if several { "do" } else { "does" };
+                    format!(
+                        "the fused body holds the copies of every member of {of}, those that \
+                         {lists} {does} not show too."
+                    )
+                });
+                lists.into_iter().collect()
+            }
+        };
+        (!said.is_empty()).then(|| {
+            let said: Vec<String> = said.iter().map(|said| capitalised(said)).collect();
+            said.join(" ")
+        })
     }
 
     /// **The read a pattern's picked geometry is, and the direction it
@@ -6504,14 +6609,14 @@ impl DocSession {
     ///
     /// # Errors
     ///
-    /// [`Refusal::WrongNodeKind`] for a read that is no body, and
-    /// [`Refusal::StepClear`] where the run landed is not the committed
+    /// [`Refusal::WrongNodeKind`] for a read that is no body,
+    /// [`Refusal::SeveralBodies`] for a family that is no pattern's copies,
+    /// and [`Refusal::StepClear`] where the run landed is not the committed
     /// document's ([`Self::current`]) or the body has no width to
     /// measure.
     pub fn step_clear_of(&self, input: &Operand) -> Result<f64, Arc<Refusal>> {
         let input = as_body(self.committed_doc(), input.clone());
-        self.require_read(&input, NodeKindWanted::Body)
-            .map_err(Arc::new)?;
+        self.require_placeable(&input).map_err(Arc::new)?;
         let read = crate::world::read_output(self.committed_doc(), &input);
         let (doc, eval) = self
             .run_for(read.map(|(node, _)| node))
@@ -6628,7 +6733,7 @@ impl DocSession {
         let doc = self.committed_doc();
         let (onto, onto_node) = repoint_refusal(doc, source, onto, self.tol)?;
         let resolver = self.run_resolver();
-        let prior = self.memo();
+        let kept = self.kept.clone();
         // A split's halves carry the body's entities as themselves: the
         // takeover looks for a name's successor in them too.
         let intact = split_halves_read(doc, onto_node);
@@ -6641,13 +6746,13 @@ impl DocSession {
                     &crate::evalseam::options(&resolver),
                     &pncad::document::CancelToken::new(),
                 ),
-                prior.as_deref(),
+                Some(&kept),
                 held,
             )?;
             Ok(Made {
                 node: onto_node,
                 moved: taken.moved,
-                seed: taken.evaluation.take().map(crate::evalseam::Seed::of),
+                seed: taken.evaluation.take(),
             })
         }))
     }
@@ -6684,7 +6789,7 @@ impl DocSession {
         let doc = self.committed_doc();
         let takeover = Takeover {
             reads: TakeoverReads {
-                prior: self.memo(),
+                kept: Some(self.kept.clone()),
                 resolver: self.run_resolver(),
             },
             ..Takeover::of(doc, reads, makes)
@@ -8286,12 +8391,11 @@ impl DocSession {
     /// **A staged run, recorded**: the whole run is one history state,
     /// so one user action is one undo.
     ///
-    /// `seed` is an evaluation the run of the recorded document may
-    /// start from ([`crate::evalseam::EvalRequest::seed`]).
+    /// `seed` is what the action evaluated of the document on the way.
     fn record_run(
         &mut self,
         staged: Recorded<ProfileProgram>,
-        seed: Option<crate::evalseam::Seed>,
+        seed: Option<pncad::document::Answered>,
     ) -> OpOutcome {
         let Recorded {
             doc,
@@ -8334,9 +8438,9 @@ impl DocSession {
         self.forward_from = self.generation;
     }
 
-    /// [`Self::request_eval`], the run starting from `seed` where one is
-    /// given ([`EvalRequest::seed`]).
-    fn request_eval_from(&mut self, seed: Option<crate::evalseam::Seed>) {
+    /// [`Self::request_eval`], where `seed` is what the action that made
+    /// the document evaluated of it.
+    fn request_eval_from(&mut self, seed: Option<pncad::document::Answered>) {
         // **Every route that changes the shown document passes here**,
         // which is why the range run is stopped and its reading dropped
         // here: a commit, a gesture preview, an undo, an open, a new
@@ -8359,6 +8463,11 @@ impl DocSession {
         // ONE clone of the shown document per request, which the session
         // and the request share.
         let requested = Arc::new(self.doc().clone());
+        // Another document's results serve this one nothing.
+        if self.kept_of != requested.id() {
+            self.kept_of = requested.id();
+            self.kept = KeptResults::default();
+        }
         // A door's evaluation of this document answers the names that
         // followed its takeover until this run lands
         // ([`Self::name_run`]).
@@ -8366,9 +8475,8 @@ impl DocSession {
             // The door's run answers names of the shown document only
             // where it is a run of that document: a door whose last
             // round wrote rebinds, or a run the action went on past (a
-            // label, a combine's deletes), ran on an earlier one, which
-            // the run of this one only starts from.
-            Some(seed) if **seed.answers() == *requested => {
+            // label, a combine's deletes), ran on an earlier one.
+            Some(seed) if **seed.doc() == *requested => {
                 self.derived.seeded = Some(SeededRun {
                     generation: self.generation,
                     doc: Arc::clone(&requested),
@@ -8407,7 +8515,13 @@ impl DocSession {
             doc: Arc::clone(&requested),
             tol: self.tol,
             resolver: self.requested_resolver.clone(),
-            seed,
+            kept: (
+                self.kept.clone(),
+                match self.derived.scratch {
+                    Some(_) => RunOf::Preview,
+                    None => RunOf::Committed,
+                },
+            ),
         });
     }
 }
@@ -8551,7 +8665,7 @@ type Creating = Box<
 struct Made {
     node: RecipeNodeId,
     moved: pncad::document::Moved,
-    seed: Option<crate::evalseam::Seed>,
+    seed: Option<pncad::document::Answered>,
 }
 
 /// **What a creating door's action wrote** ([`taking_over`]): the node
@@ -8877,13 +8991,10 @@ impl Takeover {
                 &crate::evalseam::options(&self.reads.resolver),
                 &pncad::document::CancelToken::new(),
             ),
-            self.reads.prior.as_deref(),
+            self.reads.kept.as_ref(),
             held,
         )?;
-        // The door's run, which carries the document it ran on and the
-        // resolver it ran under: the seed the run of the recorded document
-        // starts from.
-        let seed = taken.evaluation.take().map(crate::evalseam::Seed::of);
+        let seed = taken.evaluation.take();
         Ok(Made {
             node: made,
             moved: taken.moved,
@@ -8936,16 +9047,15 @@ fn spliced(
 }
 
 /// **What a takeover reads the result's table under**: the session's
-/// evaluation options, and its landed run as the memo
-/// ([`DocSession::takeover`]). The default (no resolver, no memo) is a
+/// evaluation options, over the document's kept results
+/// ([`DocSession::takeover`]). The default (no resolver, no results) is a
 /// [`Takeover`]'s until the session gives it its own.
 #[derive(Default, Clone)]
 struct TakeoverReads {
     /// The resolver the door's evaluation runs under: its options are
-    /// this resolver's ([`crate::evalseam::options`]), and its seed
-    /// carries it ([`crate::evalseam::Seed`]).
+    /// this resolver's ([`crate::evalseam::options`]).
     resolver: Option<Arc<dyn PartResolver>>,
-    prior: Option<Arc<Evaluation<f64>>>,
+    kept: Option<KeptResults<f64>>,
 }
 
 /// **The body `node` defines, as a read**: its first `Body` output (a
@@ -9023,9 +9133,41 @@ fn family_binder(doc: &Doc<ProfileProgram>, read: &Operand) -> Option<(VarId, Ve
     Some((binder, doc.binder_indices(binder)))
 }
 
+/// `said` with a capital, to begin a sentence.
+fn capitalised(said: &str) -> String {
+    let mut letters = said.chars();
+    match letters.next() {
+        Some(first) => first.to_uppercase().chain(letters).collect(),
+        None => String::new(),
+    }
+}
+
+/// The edit that gives `var` the value `value`: an index's count is
+/// redefined, and a free variable's value written.
+fn value_edit(doc: &Doc<ProfileProgram>, var: VarId, value: SlotValue) -> DocEdit<ProfileProgram> {
+    let count = match value {
+        SlotValue::Count(count) => props::index_count_edit(doc, var, Formula::count(count)),
+        _ => None,
+    };
+    count.unwrap_or_else(|| props::variable_edit(var, value))
+}
+
+/// **The binder a pattern of `read` repeats in** ([`combine::KeyBinder`]): over
+/// the keys of the family that `read` reads, and over none for one body.
+pub(crate) fn keys_of(
+    doc: &Doc<ProfileProgram>,
+    read: &Operand,
+) -> Result<combine::KeyBinder, pncad::document::DimensionError> {
+    let indices = family_binder(doc, read).map(|(_, indices)| indices);
+    combine::KeyBinder::family(doc, &indices.unwrap_or_default())
+}
+
 /// **`read` at the member its binder's own `indices` name**, `xs[k]`;
 /// `read` as it is with none.
-fn member_at(read: Operand, indices: &[VarId]) -> pncad::document::BodyRead<Formula> {
+fn member_at(
+    read: Operand,
+    indices: &[impl pncad::pattern::IndexRead],
+) -> pncad::document::BodyRead<Formula> {
     if indices.is_empty() {
         pncad::document::BodyRead::plain(read)
     } else {
@@ -9033,7 +9175,7 @@ fn member_at(read: Operand, indices: &[VarId]) -> pncad::document::BodyRead<Form
             read,
             indices
                 .iter()
-                .map(|&at| Formula::var(at, pncad::document::Dimension::Count))
+                .map(pncad::pattern::IndexRead::count_read)
                 .collect(),
         )
     }
@@ -9980,10 +10122,14 @@ fn space_evaluation<'a>(derived: &'a Derived, history: &History) -> Option<&'a E
 fn placeable(doc: &Doc<ProfileProgram>, read: &Operand) -> Result<(), Refusal> {
     let copies =
         crate::world::read_output(doc, read).is_some_and(|(node, _)| moves_copies(doc, node));
-    if copies && admits_read(doc, read, NodeKindWanted::Instances) {
-        return Ok(());
+    let family = admits_read(doc, read, NodeKindWanted::Instances);
+    match crate::world::read_output(doc, read) {
+        _ if copies && family => Ok(()),
+        Some((node, _)) if family => Err(Refusal::SeveralBodies {
+            node: doc.spoken(node),
+        }),
+        _ => required_read(doc, read, NodeKindWanted::Body),
     }
-    required_read(doc, read, NodeKindWanted::Body)
 }
 
 /// **Whether `node`'s value is a placement's copy**: a placement or
@@ -10188,6 +10334,8 @@ impl core::fmt::Debug for DocSession {
             exhausted,
             requested_resolver: _,
             derived,
+            kept,
+            kept_of: _,
             backing,
             display: _,
             landed_withdrawals: _,
@@ -10220,6 +10368,7 @@ impl core::fmt::Debug for DocSession {
             trial_bench: _,
             product_acts: _,
             own_spaces: _,
+            bends: _,
             into_world: _,
             drawn_alike: _,
             axis_lines: _,
@@ -10239,6 +10388,7 @@ impl core::fmt::Debug for DocSession {
                 "gesture",
                 &gesture.held().map(|_| format_args!("<Gesture>")),
             )
+            .field("kept", kept)
             .field("backing", backing)
             .field(
                 "resolver",
