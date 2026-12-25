@@ -1,0 +1,74 @@
+diff --git a/crates/sweep/src/blend/battery.rs b/crates/sweep/src/blend/battery.rs
+index f6a24a451cd..94a5f3c2bfa 100644
+--- a/crates/sweep/src/blend/battery.rs
++++ b/crates/sweep/src/blend/battery.rs
+@@ -2515,7 +2515,7 @@ pub fn run_battery_for<T: topo::AtRestPolicy + Bounds>(
+                     }
+                     Some(BandEnd::Patch(Some(m))) if !mixed.contains(&m) => mixed.push(m),
+                     Some(BandEnd::RoundPatch(c))
+-                        if !round_corners.iter().any(|r| r.vertex == v) =>
++                        if super::zz_fault(5) || !round_corners.iter().any(|r| r.vertex == v) =>
+                     {
+                         round_corners.push(*c);
+                     }
+@@ -2933,7 +2933,7 @@ fn round_corner_at<T: topo::AtRestPolicy + Bounds>(
+     // along the wall's normal, which is the same all the way to the centre.
+     let toward = match rims[0].convexity {
+         Convexity::Convex => radius,
+-        Convexity::Concave => -radius,
++        Convexity::Concave => if super::zz_fault(4) { radius } else { -radius },
+     };
+     let foot = |wall: FaceKey| {
+         outward(body, wall, centre)
+diff --git a/crates/sweep/src/blend/mod.rs b/crates/sweep/src/blend/mod.rs
+index 88851ec3874..21c7615ba17 100644
+--- a/crates/sweep/src/blend/mod.rs
++++ b/crates/sweep/src/blend/mod.rs
+@@ -1718,6 +1718,12 @@ pub const NEARLY_TANGENT_RECOURSE: &str = "make the two edges tangent at the cor
+ /// (`work/band/a-round-corner-over-walls-that-lean-refuses.md`). Held to it
+ /// by `band_round_turn::walls_that_lean_differently_refuse`.
+ pub const WALLS_LEAN_APART_RECOURSE: &str = "stand both walls square to the face the edges share";
++/// Review probe.
++#[must_use]
++pub fn zz_fault(n: u32) -> bool {
++    static F: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
++    *F.get_or_init(|| std::env::var("FAULT").ok().and_then(|f| f.parse().ok()).unwrap_or(0)) == n
++}
+ /// The recourse of [`UnbuiltEnd::RoundMixedCorner`]. Held to it by
+ /// `band_round_patch::a_mixed_corner_with_a_round_rim_says_so`.
+ pub const ROUND_MIXED_CORNER_RECOURSE: &str = "leave out the edge that rounds the opposite way";
+diff --git a/crates/sweep/src/blend/reach.rs b/crates/sweep/src/blend/reach.rs
+index 2248c1a852d..d37b807ee2c 100644
+--- a/crates/sweep/src/blend/reach.rs
++++ b/crates/sweep/src/blend/reach.rs
+@@ -2400,7 +2400,7 @@ fn corner_reach<T: Decide + Bounds>(
+                     (c, ball.frame, pv + (c - pv) * T::from_f64(0.25))
+                 }
+             };
+-            bounds.push((Role::Band, Bound::OutsideBall { o: c, r: size }));
++            if !(super::zz_fault(3) && round.is_some()) { bounds.push((Role::Band, Bound::OutsideBall { o: c, r: size })); }
+             // Every extreme point of the corner's material — the vertex,
+             // the feet, where each edge meets its band's end plane — lies
+             // within the centre's distance from the vertex, and on the
+@@ -4029,7 +4029,7 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
+         .iter()
+         .filter(|t| t.meet.seam.is_some())
+         .map(|t| t.vertex)
+-        .chain(rounds.iter().map(|c| c.vertex))
++        .chain(rounds.iter().filter(|_| !super::zz_fault(2)).map(|c| c.vertex))
+         .collect();
+     let taken: Vec<LoopKey> = unclear
+         .taken()
+diff --git a/crates/sweep/src/blend/surgery.rs b/crates/sweep/src/blend/surgery.rs
+index dc7f6a5e795..dbc84c0a1b0 100644
+--- a/crates/sweep/src/blend/surgery.rs
++++ b/crates/sweep/src/blend/surgery.rs
+@@ -674,7 +674,7 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
+         .filter(|b| !is_ruled(b.first().link()))
+         .collect();
+ 
+-    for o in planar.iter().filter(|o| o.link().arm.is_ruled()) {
++    for o in planar.iter().filter(|o| o.link().arm.is_ruled() && !super::zz_fault(1)) {
+         super::open::ruled::curved_supports_ringless(source, o.link())?;
+     }
+ 

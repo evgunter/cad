@@ -1,0 +1,29 @@
+diff --git a/crates/sweep/src/blend/mod.rs b/crates/sweep/src/blend/mod.rs
+index 88851ec3874..21c7615ba17 100644
+--- a/crates/sweep/src/blend/mod.rs
++++ b/crates/sweep/src/blend/mod.rs
+@@ -1718,6 +1718,12 @@ pub const NEARLY_TANGENT_RECOURSE: &str = "make the two edges tangent at the cor
+ /// (`work/band/a-round-corner-over-walls-that-lean-refuses.md`). Held to it
+ /// by `band_round_turn::walls_that_lean_differently_refuse`.
+ pub const WALLS_LEAN_APART_RECOURSE: &str = "stand both walls square to the face the edges share";
++/// Review probe.
++#[must_use]
++pub fn zz_fault(n: u32) -> bool {
++    static F: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
++    *F.get_or_init(|| std::env::var("FAULT").ok().and_then(|f| f.parse().ok()).unwrap_or(0)) == n
++}
+ /// The recourse of [`UnbuiltEnd::RoundMixedCorner`]. Held to it by
+ /// `band_round_patch::a_mixed_corner_with_a_round_rim_says_so`.
+ pub const ROUND_MIXED_CORNER_RECOURSE: &str = "leave out the edge that rounds the opposite way";
+diff --git a/crates/sweep/src/blend/reach.rs b/crates/sweep/src/blend/reach.rs
+index 2248c1a852d..abeae63ed6a 100644
+--- a/crates/sweep/src/blend/reach.rs
++++ b/crates/sweep/src/blend/reach.rs
+@@ -4054,6 +4054,7 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
+             reaches.extend(past_turn_reach(body, t, [a, b])?);
+         }
+     }
++    if super::zz_fault(6) { past.extend(rounds.iter().map(|c| c.vertex)); }
+     let sections = section_vertices(body, chains)?;
+     for (ci, link) in &all {
+         let (carrier, t0, t1) = carrier_of(body, link.edge())?;
