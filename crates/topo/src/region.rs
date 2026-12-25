@@ -750,12 +750,13 @@ pub(crate) fn landings<T: geom_brep::ScalarLanes, D: Legs<T>>(
     leg: &Leg<T, D::Course>,
     band: Band,
 ) -> Result<Vec<Landing<T>>, Fault> {
-    let (landings, unread) =
-        settled(|windowed| meetings(door, &uncovered(edge), leg, windowed, band))?;
-    match unread.into_iter().next() {
-        Some(unread) => Err(unread.fault),
-        None => Ok(landings),
-    }
+    settled(|windowed| {
+        let (landings, unread) = meetings(door, &uncovered(edge), leg, windowed, band)?;
+        match unread.into_iter().next() {
+            Some(unread) => Err(unread.fault),
+            None => Ok(landings),
+        }
+    })
 }
 
 /// Asks each of `points`, which `contains` places alone, beside each other
@@ -852,9 +853,7 @@ fn one_side_along<N: geom_core::Names, T: Decide>(
     reason = "reader door, superseded: the crossing reading past an edge not decided clear"
 )]
 fn decided_clear(clear: impl FnOnce() -> bool) -> bool {
-    let (clear, log) = geom_core::k_stats::detached(clear);
-    geom_core::k_stats::splice_superseded(log);
-    clear
+    geom_core::k_stats::sealed(clear).superseded()
 }
 
 /// **Whether an edge `apart` metres or farther from a leg is decided clear of
