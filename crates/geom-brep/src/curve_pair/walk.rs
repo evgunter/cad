@@ -925,7 +925,19 @@ impl<T: Decide> Listed<'_, '_, '_, T> {
         let off = |m: &Answers<'_, '_, '_, T>| m.off([s, t], speeds);
         (self.answers.iter_mut())
             .min_by(|m, n| off(m).total_cmp(&off(n)))
-            .is_some_and(|meeting| meeting.answer(pieces, band))
+            .is_some_and(|meeting| {
+                let shown = meeting.answer(pieces, band);
+                #[cfg(test)]
+                if shown {
+                    let m = |x: T| x.middle().unwrap_or(f64::NAN);
+                    answer_log::record((
+                        (m(pieces.0.a), m(pieces.0.b)),
+                        (m(pieces.1.a), m(pieces.1.b)),
+                        (meeting.middle[0], meeting.middle[1]),
+                    ));
+                }
+                shown
+            })
     }
 }
 
@@ -1157,6 +1169,25 @@ fn read_polished<T: geom::StoresFoot>(
         root: super::Root::Unread,
     };
     found.read_pair(ra.span, rb.span, candidate, (on_a, on_b), band);
+}
+
+/// Review probe: the pieces that a found meeting answered for.
+#[cfg(test)]
+pub(super) mod answer_log {
+    use core::cell::RefCell;
+    pub(in super::super) type Answered = ((f64, f64), (f64, f64), (f64, f64));
+    std::thread_local! {
+        static LOG: RefCell<Option<Vec<Answered>>> = const { RefCell::new(None) };
+    }
+    pub(in super::super) fn during<R>(f: impl FnOnce() -> R) -> (R, Vec<Answered>) {
+        LOG.set(Some(Vec::new()));
+        let out = f();
+        (out, LOG.take().unwrap_or_default())
+    }
+    #[allow(dead_code)]
+    pub(super) fn record(a: Answered) {
+        LOG.with_borrow_mut(|l| l.as_mut().map(|l| l.push(a)));
+    }
 }
 
 /// **The stops' polished pairs, logged for the guard row**
