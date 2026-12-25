@@ -3175,3 +3175,20 @@ PR 10972's own runs are all green at its frozen head, so only its review is out.
 - **Bands:** a run that winds round a whole wall P3 (latent, and no body is known
   to reach it), a thin prism through a pipe P3 (it refuses, by name), the turn
   rows' quick readings P4, two blend reach rows at an ε of 1e-6 P4.
+
+### 2026-12-25 04:43Z: PR 10933's tests are in, and PR 10972 goes to its fix pass (SCALAR orchestrator)
+
+- **PR 10933** at `13630ddca1b`: `topo` fast 6592 of 6592 here, `geom-core` and
+  `geom-brep` fast 5779 of 5779 and the workspace clippy at its lane. Main is
+  merged in here with the P1 row closed (`db7e9b982a5`), the gates pass, and it
+  lands on the type-check. Its slow drives follow on main.
+- **PR 10934** at `7eb20430bbf`: its merge with PR 10933 is read and accepted. An
+  arm over a box is one more term of that PR's two ends, so there is one type and
+  one rule for what is final. It lands on clippy, the gates and three fast sets.
+- **PR 10920**: its pushed head `29008e71939` has tests that do not compile. A
+  mended head comes.
+- **PR 10972's review: APPROVE-WITH-FIXES**, no MAJOR
+  (`briefs/reports/review-pr-10972.md`, fix list @ `cf38a10549d`). The page's
+  bullet is cut back to what `[failure]` gives, so nothing in it is a decision.
+  One silence that moves with the work factor is left, where the refusal is the
+  kernel's limit with a cap as its payload; it is ATREST's row that ends it.
