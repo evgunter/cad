@@ -404,23 +404,19 @@ fn a_foot_at_rest_beside_a_foot_that_sank_is_one_contact_and_one_interference() 
     let doc = ProfileDoc::empty_derived("a-foot-beside-an-overlap", Tol::witness());
     let (doc, slab) = block(doc, (0.0, 3.0), (0.0, 1.0), 1.0);
     let (doc, slab) = stand(doc, slab);
-    // The bridge's outline, drawn in x and z and extruded along −y.
-    let (doc, outline) = fixture::on_frame(
-        doc,
-        [0.0, 0.75, 0.0],
-        [1.0, 0.0, 0.0],
-        [0.0, 0.0, 1.0],
-        vec![vec![
-            (0.25, 0.8),
-            (0.75, 0.8),
-            (0.75, 1.5),
-            (2.25, 1.5),
-            (2.25, 1.0),
-            (2.75, 1.0),
-            (2.75, 2.0),
-            (0.25, 2.0),
-        ]],
-    );
+    // The bridge stands across y, between z 0.25 and 0.75: its feet reach
+    // down to the slab's wall at y = 1, one 0.2 past it.
+    let outline = vec![
+        (0.25, 0.8),
+        (0.75, 0.8),
+        (0.75, 1.5),
+        (2.25, 1.5),
+        (2.25, 1.0),
+        (2.75, 1.0),
+        (2.75, 2.0),
+        (0.25, 2.0),
+    ];
+    let (doc, outline) = insert(doc, Node::Profile(fixture::desc(vec![outline])));
     let (doc, bridge) = insert(
         doc,
         Node::Extrude {
@@ -429,7 +425,7 @@ fn a_foot_at_rest_beside_a_foot_that_sank_is_one_contact_and_one_interference() 
             slide: editor_core::straight(),
         },
     );
-    let (doc, bridge) = stand(doc, bridge);
+    let (doc, bridge) = fixture::slid(doc, slab, bridge, [0.0, 0.0, 0.25]);
     let (doc, asm) = insert(
         doc,
         Node::Assemble {

@@ -884,7 +884,7 @@ fn a_touch_beside_a_quieted_overlap_is_its_own_loud_finding() {
         !finding
             .evidence
             .iter()
-            .any(|e| matches!(e, ValidationError::UnrecordedContact { .. })),
+            .any(|e| topo::census_contact_row(e).is_some()),
         "the foot's touches are no evidence of the overlap: {:?}",
         finding.evidence
     );

@@ -17,7 +17,11 @@ use geom_core::Tol;
 use std::collections::BTreeMap;
 use topo::{Backing, Body, Cited, Cites, Contact, ContactRecords, SolidKey, ValidationError};
 
-fn census(body: &Body<f64>) -> impl FnMut(&ContactRecords) -> Vec<ValidationError> + '_ {
+/// The scalars a row runs at.
+trait Scalar: geom_core::CertifiedBounds + topo::CertifiedPolicy {}
+impl<T: geom_core::CertifiedBounds + topo::CertifiedPolicy> Scalar for T {}
+
+fn census<T: Scalar>(body: &Body<T>) -> impl FnMut(&ContactRecords) -> Vec<ValidationError> + '_ {
     |records| {
         topo::validate_pseudomanifold(body, records, Tol::witness())
             .err()
@@ -26,7 +30,7 @@ fn census(body: &Body<f64>) -> impl FnMut(&ContactRecords) -> Vec<ValidationErro
 }
 
 /// Each solid its own group.
-fn by_solid(body: &Body<f64>) -> BTreeMap<SolidKey, u32> {
+fn by_solid<T: Scalar>(body: &Body<T>) -> BTreeMap<SolidKey, u32> {
     body.solids().map(|(s, _)| s).zip(0..).collect()
 }
 
@@ -399,7 +403,7 @@ fn a_pierce_between_two_groups_stays_a_finding() {
 /// The census over two blocks, each its own group, recorded
 /// (`record_at_rest`), and the flush pairs between them
 /// (`AtRestPolicy::flush_at_rest`).
-fn at_rest(body: &Body<f64>) -> (topo::RecordedAtRest, topo::FlushAtRest) {
+fn at_rest<T: Scalar>(body: &Body<T>) -> (topo::RecordedAtRest, topo::FlushAtRest) {
     let groups = by_solid(body);
     let recorded = topo::record_at_rest(
         body,
@@ -409,7 +413,7 @@ fn at_rest(body: &Body<f64>) -> (topo::RecordedAtRest, topo::FlushAtRest) {
         geom_core::Band::linear(geom_core::Tol::witness()).expect("the witness band"),
     );
     let band = geom_core::Band::linear(Tol::witness()).unwrap();
-    let flush = <f64 as topo::AtRestPolicy>::flush_at_rest(
+    let flush = <T as topo::AtRestPolicy>::flush_at_rest(
         body,
         &|s| groups.get(&s).copied(),
         band,
@@ -420,8 +424,8 @@ fn at_rest(body: &Body<f64>) -> (topo::RecordedAtRest, topo::FlushAtRest) {
 
 /// A flat base, its top at `y = 1`, and over it a prism on `ring`, narrower
 /// than the base, as two solids of one body.
-fn over_a_base(ring: &[(f64, f64)]) -> Body<f64> {
-    let prism = |ring: &[(f64, f64)], z0, z1| common::prism_z::<f64>(ring, z0, z1, Tol::witness());
+fn over_a_base<T: Scalar>(ring: &[(f64, f64)]) -> Body<T> {
+    let prism = |ring: &[(f64, f64)], z0, z1| common::prism_z::<T>(ring, z0, z1, Tol::witness());
     let base = [(0.0, 0.0), (3.0, 0.0), (3.0, 1.0), (0.0, 1.0)];
     let mut body = prism(&base, 0.0, 1.0).body;
     let over = prism(ring, 0.25, 0.75);
@@ -430,7 +434,7 @@ fn over_a_base(ring: &[(f64, f64)]) -> Body<f64> {
 }
 
 /// Whether `recorded` still says the two solids overlap.
-fn says_an_overlap(body: &Body<f64>, recorded: &topo::RecordedAtRest) -> bool {
+fn says_an_overlap<T: Scalar>(body: &Body<T>, recorded: &topo::RecordedAtRest) -> bool {
     recorded
         .findings
         .iter()
@@ -445,6 +449,16 @@ fn says_an_overlap(body: &Body<f64>, recorded: &topo::RecordedAtRest) -> bool {
 /// anything of the sunk one.
 #[test]
 fn a_foot_that_rests_is_recorded_beside_one_that_sank() {
+    a_foot_beside_one_that_sank::<f64>();
+}
+
+/// [`a_foot_that_rests_is_recorded_beside_one_that_sank`], at Interval.
+#[test]
+fn a_foot_that_rests_is_recorded_beside_one_that_sank_at_interval() {
+    a_foot_beside_one_that_sank::<geom_core::Interval>();
+}
+
+fn a_foot_beside_one_that_sank<T: Scalar>() {
     let flat: &[(f64, f64)] = &[(2.25, 1.0), (2.75, 1.0)];
     let ridge: &[(f64, f64)] = &[(2.25, 1.2), (2.5, 1.0), (2.75, 1.2)];
     for right in [flat, ridge] {
@@ -452,7 +466,7 @@ fn a_foot_that_rests_is_recorded_beside_one_that_sank() {
             let mut ring = vec![(0.25, left), (0.75, left), (0.75, 1.5), (2.25, 1.5)];
             ring.extend(right);
             ring.extend([(2.75, 2.0), (0.25, 2.0)]);
-            over_a_base(&ring)
+            over_a_base::<T>(&ring)
         };
         let (clear, sunk) = (bridge(1.2), bridge(0.8));
         let (alone, _) = at_rest(&clear);
@@ -460,7 +474,7 @@ fn a_foot_that_rests_is_recorded_beside_one_that_sank() {
         assert!(!alone.records.is_empty(), "the premise: the foot rests");
         let (beside, _) = at_rest(&sunk);
         assert!(says_an_overlap(&sunk, &beside), "{:?}", beside.findings);
-        assert_eq!(beside.records, alone.records);
+        assert_eq!(beside.records, alone.records, "{:?}", beside.findings);
         assert_eq!(beside.rows, alone.rows);
     }
 }
@@ -473,7 +487,17 @@ fn a_foot_that_rests_is_recorded_beside_one_that_sank() {
 /// said once the head's records answer for touches it was read off.
 #[test]
 fn a_heads_underside_is_recorded_round_a_shank_that_sank() {
-    let body = over_a_base(&[
+    a_head_round_a_shank::<f64>();
+}
+
+/// [`a_heads_underside_is_recorded_round_a_shank_that_sank`], at Interval.
+#[test]
+fn a_heads_underside_is_recorded_round_a_shank_that_sank_at_interval() {
+    a_head_round_a_shank::<geom_core::Interval>();
+}
+
+fn a_head_round_a_shank<T: Scalar>() {
+    let body = over_a_base::<T>(&[
         (1.25, 0.5),
         (1.75, 0.5),
         (1.75, 1.0),
