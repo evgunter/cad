@@ -812,8 +812,10 @@ mod tests {
     /// each piece's box padded past the radius and its parts the narrow
     /// boxes of the pieces beside it. Twelve either way is 140° of the ring,
     /// which a plane through the axis leaves on one side; twenty is 230°,
-    /// which none does. Red where the parts are not read, and where one
-    /// part on the side is taken for all.
+    /// which none does; and a part that holds the axis stands on no side of
+    /// it. Red where the parts are not read, where one part on the side is
+    /// taken for all, and where a part that reaches the side is taken for
+    /// one that lies on it.
     #[test]
     fn a_piece_is_read_by_its_parts_on_one_side_of_the_axis() {
         let ring = polygon(64, |s| {
@@ -833,6 +835,12 @@ mod tests {
         assert_eq!(
             winding(&wall(), &ring, (0.0, 1.0), &wide, &beside(20)),
             Err(WindsRefusal::Unseparated)
+        );
+        let itself: Vec<Vec<Box3>> = wide.iter().map(|(b, ..)| vec![*b]).collect();
+        assert_eq!(
+            winding(&wall(), &ring, (0.0, 1.0), &wide, &itself),
+            Err(WindsRefusal::Unseparated),
+            "each piece's one part holds the axis"
         );
     }
 

@@ -154,28 +154,27 @@ impl RationalEdgeQ {
 }
 
 /// A Bernstein row on `[0, 1]` as the power form about `½`:
-/// `Σ dⱼ vʲ` with `v = u − ½`, in interval arithmetic. First the power
-/// form about `0`, `cₖ = C(p, k)·Σᵢ (−1)^(k−i)·C(k, i)·bᵢ`, then the shift
-/// `dⱼ = Σ_{k≥j} C(k, j)·2^(j−k)·cₖ`, every factor exact or
-/// the enclosure of its integer ([`binomial_at`]).
+/// `Σ dⱼ vʲ` with `v = u − ½`, in interval arithmetic. `dⱼ` is the row's
+/// `j`-th differences read at the middle, `C(p, j)·Σᵢ C(p−j, i)·2^(j−p)·Δʲbᵢ`:
+/// a mean of them, so a coefficient rounds as one difference does, `2ʲ·C(p, j)`
+/// of the row's rounding, and the form `2ᵖ` of it over the span. (Taken about
+/// `0` and shifted to the middle it is `3ᵖ`.) Every factor is exact or the
+/// enclosure of its integer ([`binomial_at`]).
 fn centred_power(row: &[Interval]) -> Vec<Interval> {
     let p = row.len() - 1;
-    let c: Vec<Interval> = (0..=p)
-        .map(|k| {
-            let sum = (0..=k).fold(Interval::zero(), |acc, i| {
-                let sign = if (k - i) % 2 == 0 { 1.0 } else { -1.0 };
-                acc + row[i] * (pt(sign) * binomial_at(k, i))
-            });
-            sum * binomial_at(p, k)
-        })
-        .collect();
+    let mut differences = row.to_vec();
     (0..=p)
         .map(|j| {
-            (j..=p).fold(Interval::zero(), |acc, k| {
-                #[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
-                let half = 0.5f64.powi((k - j) as i32);
-                acc + c[k] * (binomial_at::<Interval>(k, j) * pt(half))
-            })
+            if j > 0 {
+                differences = differences.windows(2).map(|w| w[1] - w[0]).collect();
+            }
+            let left = p - j;
+            #[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
+            let share = pt(0.5f64.powi(left as i32));
+            let mean = (differences.iter().enumerate()).fold(Interval::zero(), |acc, (i, &d)| {
+                acc + d * (binomial_at::<Interval>(left, i) * share)
+            });
+            mean * binomial_at(p, j)
         })
         .collect()
 }

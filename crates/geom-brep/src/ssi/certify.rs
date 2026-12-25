@@ -2982,8 +2982,52 @@ struct SpanHull {
 /// first, `None` at an end that is not a node ([`SsiTube::Chart`]).
 pub(crate) type NodeHalves = [Option<(f64, f64)>; 2];
 
-/// Each nonempty span of the pcurve ([`SpanHull`]). `None` when any
-/// span's hull is refused ([`chart_tube`], [`span_windows`]).
+/// **A pcurve's homogeneous channels**, which a part of a span is
+/// restricted from ([`Self::part`]): `w·u`, `w·v` and the weights `w`.
+struct ChartRows {
+    channels: [Vec<Interval>; 2],
+    weights: Vec<Interval>,
+}
+
+impl ChartRows {
+    fn of<T: geom_core::CertifiedBounds>(pcurve: &NurbsCurve2<T>) -> Self {
+        let weights: Vec<Interval> = pcurve
+            .weights()
+            .iter()
+            .map(|&w| Interval::from_certified(w))
+            .collect();
+        let coords = pcurve.certified_coords();
+        let channels = [0, 1].map(|k: usize| {
+            (coords[k].iter().zip(&weights))
+                .map(|(&c, &w)| c * w)
+                .collect()
+        });
+        Self { channels, weights }
+    }
+
+    /// The control hull of the pcurve over `[a, b]` in its span `index`: its
+    /// Bézier points there. `None` where a row does not read.
+    fn part(&self, kv: &KnotVector, index: usize, (a, b): (f64, f64)) -> Option<UvRect> {
+        let row = |channel: &[Interval]| {
+            kv.with_coeffs(channel)?
+                .span(index)?
+                .restrict((Interval::from_certified(a), Interval::from_certified(b)))
+                .ok()
+        };
+        let w = row(&self.weights)?;
+        let hull = |channel: &[Interval]| least_and_greatest(&dehomogenize(&row(channel)?, &w)?);
+        Some(UvRect {
+            u: hull(&self.channels[0])?,
+            v: hull(&self.channels[1])?,
+        })
+    }
+}
+
+/// Each nonempty span of the pcurve ([`SpanHull`]), in the hull of its own
+/// Bézier points: the hull of its window's control points takes in the spans
+/// beside it, a quintic's two on each side, and a span whose points do not
+/// read has that one. `None` when any span's hull is refused ([`chart_tube`],
+/// [`span_windows`]).
 fn span_hulls<T: geom_core::CertifiedBounds>(
     pcurve: &NurbsCurve2<T>,
 ) -> Option<(&KnotVector, Vec<SpanHull>)> {
@@ -2993,6 +3037,7 @@ fn span_hulls<T: geom_core::CertifiedBounds>(
     // knots are both the pcurve's, so the count is `NurbsCurve2::new`'s
     // fact and the refusal arm is unreachable by construction.
     let (cu, cv) = kv.with_coeffs(&coords[0]).zip(kv.with_coeffs(&coords[1]))?;
+    let rows = ChartRows::of(pcurve);
     let mut out = Vec::new();
     for index in kv.first_span()..=kv.last_span() {
         // Emptiness check and window construction are one step; both
@@ -3004,7 +3049,7 @@ fn span_hulls<T: geom_core::CertifiedBounds>(
         let (u, v) = (hu.ends()?.pair(), hv.ends()?.pair());
         let (a, b) = (kv.knots()[index], kv.knots()[index + 1]);
         out.push(SpanHull {
-            hull: UvRect { u, v },
+            hull: rows.part(kv, index, (a, b)).unwrap_or(UvRect { u, v }),
             mid: geom::mid_param(a, b),
             ends: (a, b),
         });
@@ -3038,32 +3083,12 @@ fn halved_toward<T: geom_core::CertifiedBounds>(
     }
     let index = (kv.first_span()..=kv.last_span())
         .find(|&i| kv.knots()[i] <= lo && hi <= kv.knots()[i + 1])?;
-    let coords = pcurve.certified_coords();
-    let weights: Vec<Interval> = pcurve
-        .weights()
-        .iter()
-        .map(|&w| Interval::from_certified(w))
-        .collect();
-    let part = |(a, b): (f64, f64)| -> Option<SpanHull> {
-        let row = |channel: &[Interval]| {
-            kv.with_coeffs(channel)?
-                .span(index)?
-                .restrict((Interval::from_certified(a), Interval::from_certified(b)))
-                .ok()
-        };
-        let w = row(&weights)?;
-        let hull = |channel: &[Interval]| -> Option<(f64, f64)> {
-            let homogeneous: Vec<Interval> =
-                channel.iter().zip(&weights).map(|(&c, &w)| c * w).collect();
-            least_and_greatest(&dehomogenize(&row(&homogeneous)?, &w)?)
-        };
+    let rows = ChartRows::of(pcurve);
+    let part = |ends: (f64, f64)| -> Option<SpanHull> {
         Some(SpanHull {
-            hull: UvRect {
-                u: hull(&coords[0])?,
-                v: hull(&coords[1])?,
-            },
-            mid: geom::mid_param(a, b),
-            ends: (a, b),
+            hull: rows.part(kv, index, ends)?,
+            mid: geom::mid_param(ends.0, ends.1),
+            ends,
         })
     };
     let (low, high) = (part((lo, mid))?, part((mid, hi))?);
@@ -6786,8 +6811,51 @@ mod tests {
     /// two of which stand a span away on either side: it is over twice as
     /// long.
     #[test]
-    #[allow(clippy::unwrap_used)]
     fn a_link_is_as_long_as_its_own_span() {
+        let curve = quarter_circle();
+        let cover = super::CoverBase::of(&curve);
+        assert!(cover.links.len() >= 8, "{}", cover.links.len());
+        for link in &cover.links {
+            let arc = (link.span.1 - link.span.0) * core::f64::consts::FRAC_PI_2;
+            let width = link.raw.width();
+            assert!(width < 1.1 * arc, "{:?}: {width} on {arc}", link.span);
+        }
+    }
+
+    /// **The narrow rung's links are short however long the spans are**,
+    /// each a part of its own span, the parts end to end; and a node end's
+    /// link is its cube's, so it stays whole. On [`quarter_circle`], whose
+    /// box is a metre across and whose spans are a fifth of that. Red where
+    /// the links are not cut, and where a node's is.
+    #[test]
+    fn the_narrow_rungs_links_are_short_and_a_nodes_stays_whole() {
+        let curve = quarter_circle();
+        let spans: Vec<(f64, f64)> = (super::CoverBase::of(&curve).links.iter())
+            .map(|l| l.span)
+            .collect();
+        let short = |nodes| super::CoverBase::of(&curve).shortened(nodes).links;
+        for (nodes, whole) in [([None, None], 0), ([Some(0.1), None], 1)] {
+            let links = short(nodes);
+            assert_eq!(
+                links[0].span == spans[0],
+                whole == 1,
+                "the first link's span: {:?}",
+                links[0].span
+            );
+            assert!(links.windows(2).all(|w| w[0].span.1 == w[1].span.0));
+            for link in &links[whole..] {
+                // Even parts of a span are not quite as long as each other.
+                let width = link.raw.width();
+                assert!(width < 1.1 * super::NARROW_LINK, "{:?}: {width}", link.span);
+            }
+        }
+        let links = short([None, Some(0.1)]);
+        assert_eq!(links.last().map(|l| l.span), spans.last().copied());
+    }
+
+    /// A quarter of the unit circle on eight even quintic spans.
+    #[allow(clippy::unwrap_used)]
+    fn quarter_circle() -> geom::NurbsCurve3<f64> {
         use geom::NurbsCurve3;
         use geom_core::spline::KnotVector;
 
@@ -6805,14 +6873,7 @@ mod tests {
             .collect();
         let kv = KnotVector::clamped(knots, 5).unwrap();
         let on = geom::Collocation::on(&sites, kv).unwrap();
-        let curve = NurbsCurve3::<f64>::interpolate_on(&points, &on).unwrap();
-        let cover = super::CoverBase::of(&curve);
-        assert!(cover.links.len() >= 8, "{}", cover.links.len());
-        for link in &cover.links {
-            let arc = (link.span.1 - link.span.0) * core::f64::consts::FRAC_PI_2;
-            let width = link.raw.width();
-            assert!(width < 1.1 * arc, "{:?}: {width} on {arc}", link.span);
-        }
+        NurbsCurve3::<f64>::interpolate_on(&points, &on).unwrap()
     }
 
     /// **The tube's box chain encloses the described carrier, at `f64`

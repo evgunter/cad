@@ -5450,10 +5450,10 @@ mod tests {
 
     /// **A span too short to halve to the cap is refused as one halved to
     /// it is.** A cone's generator run into its apex, the apex stated at
-    /// neither end, its last knot `6e-11` short of its end, as a carrier
+    /// neither end, its last knot `1e-14` short of its end, as a carrier
     /// graded toward a node has: that span holds no sector however it is
-    /// halved, and its parameters run out of values between them before
-    /// [`MAX_REFINE`] halvings. Red if the halving goes on: the piece it
+    /// halved, and its parameters run out of values between them after some
+    /// seven halvings, of the [`MAX_REFINE`] there are. Red if the halving goes on: the piece it
     /// cuts has one parameter for both ends, and its breaks are no knot
     /// vector.
     #[test]
@@ -5467,7 +5467,7 @@ mod tests {
             ),
             slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
         };
-        for last in [0.5, 1.0 - 6e-11] {
+        for last in [0.5, 1.0 - 1e-14] {
             let at = |t: f64| Point3::new(1.0 - t, 0.0, 1.0 - t);
             let knots = KnotVector::clamped(vec![0.0, 0.0, last, 1.0, 1.0], 1).unwrap();
             let net =
