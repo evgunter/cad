@@ -492,6 +492,93 @@ fn the_lens_read_grows_with_the_holes_not_their_square() {
     assert_eq!(many, 16 * one, "the pairs read on 16 holes against 1");
 }
 
+/// **A region is answered with the boundary points it holds, each by its
+/// place among the face's.** On every face of a perforated plate and of a
+/// frustum, at a δ whose rims' chains are longer than a run: the points
+/// are the walk's, each identity once at its first place, and every
+/// chord's region hands on exactly the ones a read of each point's own box
+/// finds, in that order, as does the region a chord with no box reads. A
+/// walk that takes every edge again, as a seam's is taken, has the same
+/// points.
+#[test]
+fn a_region_is_answered_with_the_points_it_holds() {
+    for (what, body) in [("plate", perforated(2)), ("frustum", frustum(0.1))] {
+        let (made, chains) = cut_at(&body, 1e-3, MAX_LENS_ROUNDS);
+        made.expect("the lens passes");
+        let routes = crate::tessellate::Routes::witness(&body);
+        let mut culled = 0;
+        for face in super::faces_read(&body, &routes).expect("the faces") {
+            let mut once = Vec::new();
+            for &(ek, _) in &face.walk {
+                let chain = &chains[&ek];
+                for (i, &p) in chain.points().iter().enumerate() {
+                    if once.iter().all(|&(id, _)| id != chain.id(ek, i)) {
+                        once.push((chain.id(ek, i), p));
+                    }
+                }
+            }
+            let boundary = super::Boundary::of(&face.walk, &chains);
+            let bits = |of: &[(super::Id, Point3<f64>)]| -> Vec<_> {
+                of.iter()
+                    .map(|&(id, p)| (id, [p.x, p.y, p.z].map(f64::to_bits)))
+                    .collect()
+            };
+            assert!(
+                bits(&boundary.points) == bits(&once),
+                "{what}: the points, each once"
+            );
+            let again = super::Boundary::of(&[&face.walk[..], &face.walk[..]].concat(), &chains);
+            assert!(
+                bits(&again.points) == bits(&once),
+                "{what}: an edge walked again adds no point"
+            );
+            assert_eq!(
+                boundary.meeting(&bvh::Aabb::poison()),
+                (0..once.len()).collect::<Vec<_>>(),
+                "{what}: a poison region holds every point"
+            );
+            for &(ek, _) in &face.walk {
+                let chain = &chains[&ek];
+                for j in 0..chain.ts().len() - 1 {
+                    let region = super::lens_region(chain, j, super::sagitta(chain, j));
+                    let held: Vec<usize> = (0..once.len())
+                        .filter(|&k| holds(&region, once[k].1))
+                        .collect();
+                    assert_eq!(boundary.meeting(&region), held, "{what}: chord {j}");
+                    culled += once.len() - held.len();
+                }
+            }
+        }
+        assert!(culled > 0, "{what}: the regions leave points out");
+    }
+}
+
+/// **A point that does not certify is answered to every region, and alone
+/// of its run**: with one coordinate of one point inside a rim's chain NaN,
+/// a region far from the face is handed that point and no other.
+#[test]
+fn a_poison_point_is_answered_without_its_run() {
+    let body = perforated(1);
+    let (made, mut chains) = cut_at(&body, 1e-3, MAX_LENS_ROUNDS);
+    made.expect("the lens passes");
+    let routes = crate::tessellate::Routes::witness(&body);
+    let faces = super::faces_read(&body, &routes).expect("the faces");
+    let (face, ek) = faces
+        .iter()
+        .find_map(|face| {
+            let long = |ek: &EdgeKey| chains[ek].points.len() > 2 * super::RUN;
+            Some((face, face.walk.iter().map(|&(ek, _)| ek).find(long)?))
+        })
+        .expect("a rim's chain is longer than a run");
+    let i = super::RUN / 2;
+    chains.get_mut(&ek).expect("the rim").points[i].y = f64::NAN;
+    let boundary = super::Boundary::of(&face.walk, &chains);
+    let far = bvh::Aabb::from_points([Point3::new(1e3, 1e3, 1e3)]).expect("a finite point");
+    let met = boundary.meeting(&far);
+    let met: Vec<_> = met.iter().map(|&k| boundary.points[k].0).collect();
+    assert!(met == [super::Id::Chord(ek, i)], "the poison point alone");
+}
+
 /// **The budget refuses typed when it is spent.** The frustum's cut takes
 /// one round, so a budget of none refuses `ChordLensUncut` on its cone face
 /// and its large rim, and a budget of one passes; the forty holes' four

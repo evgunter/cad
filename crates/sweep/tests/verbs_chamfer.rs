@@ -310,7 +310,7 @@ fn a_curved_support_refuses_with_the_chamfers_own_sentence() {
     );
     let text = err.render(geom_brep::recourse::Reading::Build);
     assert!(
-        text.starts_with("chamfer:") && text.contains("both planes"),
+        text.starts_with("chamfer:") && text.contains("between two planes"),
         "the refusal speaks as the chamfer: {text}"
     );
 }

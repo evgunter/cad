@@ -273,7 +273,7 @@ fn carve_and_check(source: &AtRestBody<f64>, side: &Side, what: &str) {
         );
     }
     assert_eq!(
-        verdict.end_faces.len(),
+        verdict.end_faces.iter().count(),
         4,
         "{what}: each crease is cut off at both caps"
     );

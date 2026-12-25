@@ -2276,6 +2276,7 @@ fn node_error_tags_are_the_published_words() {
         PieceShape => "piece_shape",
         UnresolvedRead => "unresolved_read",
         AxisPiece => "axis_piece",
+        LoftStrut => "loft_strut",
         SelectResolve => "select_resolve",
         EmptyOperand => "empty_operand",
         NotFinished => "not_finished",
@@ -4320,6 +4321,7 @@ fn every_slot_word_reads_back_to_the_slot_it_names() {
                     word,
                     "program"
                         | "station_slide"
+                        | "strut_fraction"
                         | "station_spin"
                         | "value_slide"
                         | "value_spin"

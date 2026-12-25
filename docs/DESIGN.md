@@ -866,8 +866,8 @@ tiers".
   that ([topology.census]). *Not yet:* the search misses such a point in
   some thin loops, which are then refused
   (`work/scalar/the-search-for-a-loops-point-misses-pockets-and-moves-with-the-first-edge.md`),
-  and on a spline face's chart the turn is read off the loop's mean width
-  (`work/scalar/a-mean-width-or-thickness-is-not-a-distance-margin.md`).
+  and on a spline face it misses one in some loops of over a thousand edges
+  (`work/scalar/the-search-for-a-spline-faces-point-is-not-proved-to-find-one.md`).
 
 **Validity tiers.** `[topology.tiers]` Each tier is what a body at it
 promises, and holds the tier before it.

@@ -124,6 +124,7 @@ fn arc_loft_slid(r: &mut Recorder, by: Formula) -> RecipeNodeId {
                 by,
             }],
         }],
+        matching: editor_core::LoftMatch::InOrder,
         v_degree: Formula::count(1),
         first_id: None,
     })

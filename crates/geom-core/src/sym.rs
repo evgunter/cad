@@ -5944,6 +5944,10 @@ impl<T: Bounds> Bounds for Sym<T> {
     fn ends(self) -> Option<crate::Ends> {
         self.own_number().ends()
     }
+
+    fn on_value<H: crate::BracketHalf<Self::Value>>(half: H) -> H::Out {
+        T::on_value(crate::bracket_half::UnderTheTier(half))
+    }
 }
 
 /// Certification delegates: whether the computation was defined on the
@@ -6058,7 +6062,7 @@ pub enum Asks {
     /// A value of the construction: asked wherever its number reads no
     /// definite sign, a `Zero` included, which it may prove.
     Value,
-    /// A bound over a stretch: asked last ([`Decide::hull_bound_within`]).
+    /// A bound over a stretch: never asked ([`Decide::hull_bound_within`]).
     HullBound,
 }
 
@@ -6102,25 +6106,22 @@ impl<T: Decide> Sym<T> {
             (Ok(_), Asks::HullBound) => true,
             (Ok(decided), Asks::Value) => decided.sign != Sign::Zero,
         };
-        // A bound's own order, and why it moves no verdict:
-        // `Decide::hull_bound_within`.
-        let unasked = |d: Decided| match (asks, d.sign) {
-            (Asks::HullBound, Sign::Zero) => Decided {
-                margin: d.margin.as_unasked(),
-                ..d
-            },
-            _ => d,
-        };
-        let settled = if stands {
-            numeric.ok()
-        } else if asks == Asks::HullBound {
-            self.over_its_box()
-                .and_then(|over| read::read_first_order(self.node(), over, against))
-        } else {
-            None
-        };
-        if let Some(decided) = settled {
-            let decided = Ok(unasked(decided));
+        if stands || asks == Asks::HullBound {
+            // A bound is read by the first-order enclosure at most, and a
+            // zero of it asks for no proof: `Decide::hull_bound_within`.
+            let read = if stands {
+                None
+            } else {
+                self.over_its_box()
+                    .and_then(|over| read::read_first_order(self.node(), over, against))
+            };
+            let decided = read.unwrap_or(numeric).map(|d| match (asks, d.sign) {
+                (Asks::HullBound, Sign::Zero) => Decided {
+                    margin: d.margin.as_unasked(),
+                    ..d
+                },
+                _ => d,
+            });
             count_decision(false);
             report::record(&decided, false, None, self.own_number().enclosure_probe());
             return decided;
@@ -6166,7 +6167,6 @@ impl<T: Decide> Sym<T> {
             && let Some(over) = self.over_its_box()
             && let Some(read) = read::read(self.node(), over, against)
         {
-            let read = read.map(unasked);
             if read.is_ok() {
                 report::record(&read, false, None, self.own_number().enclosure_probe());
                 return read;
