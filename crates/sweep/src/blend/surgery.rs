@@ -7833,7 +7833,7 @@ mod tests {
                     1,
                     "{label} {kind:?}: predicate 4 reads the junction tangent"
                 );
-                let band = OpenBand::admit(body, chain, &verdict.end_faces)
+                let band = OpenBand::admit(body, chain, &verdict.end_faces, &verdict.turns)
                     .expect("the open door admits a host junction");
                 let [hj] = band.junctions() else {
                     panic!("{label} {kind:?}: one host junction");
@@ -7933,7 +7933,7 @@ mod tests {
             let [chain] = &verdict.chains[..] else {
                 panic!("{kind:?}: the halves walk into one chain");
             };
-            let got = OpenBand::admit(&pinch, chain, &verdict.end_faces).err();
+            let got = OpenBand::admit(&pinch, chain, &verdict.end_faces, &verdict.turns).err();
             assert!(
                 matches!(
                     &got,

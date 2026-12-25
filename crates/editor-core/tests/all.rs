@@ -171,6 +171,8 @@ mod band_mixed_corner_names;
 mod band_planar_cut_off_names;
 #[path = "band_planar_mitre_names.rs"]
 mod band_planar_mitre_names;
+#[path = "band_round_turn_names.rs"]
+mod band_round_turn_names;
 #[path = "band_run_wall_names.rs"]
 mod band_run_wall_names;
 #[path = "binder_split_halves.rs"]

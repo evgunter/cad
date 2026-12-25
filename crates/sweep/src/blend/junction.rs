@@ -1201,7 +1201,7 @@ mod tests {
         let [chain] = &verdict.chains[..] else {
             panic!("one chain, got {}", verdict.chains.len());
         };
-        let open = OpenBand::admit(&body, chain, &verdict.end_faces)
+        let open = OpenBand::admit(&body, chain, &verdict.end_faces, &verdict.turns)
             .expect("the open door admits the run");
         let opens: Vec<AdmittedOpen<'_, f64>> = open.links().collect();
         let plans: Vec<_> = open

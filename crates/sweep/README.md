@@ -29,6 +29,7 @@ The six predicates of the battery are CURVED-DESIGN C8, in
 | The chain model: `Link`, `Chain`, `Junction`, `ChainClosure`; the walk into chains (`walk_chains`) and the break at turns | `crates/sweep/src/blend/chain.rs` |
 | The trihedron two edges make at a vertex (`Trihedron`), read seeded by two links or about its third edge, and why a reading fails (`Misread`) | `crates/sweep/src/blend/trihedron.rs` |
 | The band-end model predicate 6 hands the plans: the per-end verdict (`BandEnd`), `EndSection`, `Turn`, `TurnMeet`, `TurnRunOut`, `Overrun`, the mixed corner (`MixedVertex`) | `crates/sweep/src/blend/band_end.rs` |
+| The seam of two bands at a turn, a round rim among them: the rims' offsets and where they cross, the conic, the fit | `crates/sweep/src/blend/seam.rs` |
 | Analytic arms: sheet derivation, `BlendArm`, chamfer strip and frustum, corner ball | `crates/sweep/src/blend/arms.rs` |
 | Admission tokens (holding the value is the fact) | `crates/sweep/src/blend/admit.rs` |
 | Assembly front doors, `Blended` result type, octant charts | `crates/sweep/src/blend/build.rs` |
@@ -456,14 +457,39 @@ decides which face that is. At a vertex of three edges between planes:
   A face that misses the axis by a hair holds it where the section
   stands within the tolerance of the face, however far off the axis is.
   Any other plane cuts it in a curve with no stored carrier, and refuses
-  `ObliqueEndFace`. Such a band meets no neighbour in a mitre or a patch
-  (`work/band/a-round-rim-ends-at-no-mitre-and-no-patch.md`).
+  `ObliqueEndFace`
+  (`work/band/a-round-rim-ends-at-no-oblique-or-curved-face.md`).
+
+**Two bands meet where their trims' offsets agree, whatever the two rims
+are.** Each band leaves the face the two edges share at its trim, and at
+one depth below it both have moved back out by one offset. So, seen square
+to that face, the seam is the curve equally far from the two rims: the
+mitre plane's trace between two lines, a parabola between a line and an
+arc, an ellipse or a hyperbola between two arcs. It runs from the trims'
+crossing to where the bands end, which is one point of the third edge
+where the two walls lean alike off the shared face.
+
+- Between two chamfers the seam is a conic, held exactly. Between two
+  fillets with an arc among them it has a closed form and no curve kind of
+  its own, so it is fitted through its own points and certified against
+  both bands, up to the point on the shared face where the two bands touch.
+- **The seam is the one that the corner grows into.** As the size grows the
+  trims' crossing leaves the vertex, and where the two trims come apart
+  there is no corner of that size. The size at which they do is known, and
+  the refusal, `BandsApart`, names it. For the segment of a disc it is half
+  the segment's height.
+- *Not yet*, beside a round rim: walls that lean off the shared face, alike
+  or not (`work/band/a-round-corner-over-walls-that-lean-refuses.md`); the
+  patch of three requested edges
+  (`work/band/a-corner-of-three-requested-edges-with-a-round-rim-builds-no-patch.md`);
+  and a turn on a curved shared face
+  (`work/band/a-round-rim-and-the-upright-edge-at-its-end-meet-in-no-mitre.md`).
 
 **A chain runs on where its links are tangent** (predicate 4), and at a
-definite turn between plane–plane links it is two chain ends. Tangency
-is what lets one band run through, and between plane–plane links it is
-no condition on the request. A definite turn at a curved link refuses
-`ChainNotG1`.
+definite turn it is two chain ends. Tangency is what lets one band run
+through, and is no condition on the request. *Not yet*: a definite turn at
+a round link builds only where the two edges round alike and share a flat
+face, and at a ruled link not at all. Each refuses `ChainNotG1`.
 
 - **A junction of links on different supports**, a line into an arc, is
   one more station: each link keeps its own band face, and the two share
@@ -487,6 +513,8 @@ site:
 | `RunOut` | the edge runs on smoothly into one that was not requested, which it names |
 | `CurvedEndFace` | the end face is not a plane. A fillet's section there has in general no stored carrier |
 | `ObliqueEndFace` | the end face of a band about a circular rim does not hold the rim's axis |
+| `BandsApart` | at a corner with a round rim, the two bands' trims no longer cross on the face they share |
+| `WallsLeanApart` | at a corner with a round rim, the two walls lean differently off that face |
 | `FootInsideAFace` | a foot lands inside a support and not on its rim |
 | `FeetCross` | two ends' feet cross along one edge |
 | `Valence`, `DependentNormals`, `Seam`, `Indeterminate` | the vertex is not a trihedron that can be read |
