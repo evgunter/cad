@@ -2596,6 +2596,54 @@ mod tests {
 
     const AT: geom_core::test_support::StandIn = geom_core::test_support::StandIn::Reading;
 
+    /// **What a crossing reading left open in its windows goes with the path's
+    /// answer, and stays where there is none** ([`settled`]). The leg's own
+    /// reading, open beside it, stays either way, and so does what a reading
+    /// left open that refused over no window. Red where a window's record is
+    /// spliced as it is read, or dropped whatever the path came to, or where
+    /// the path drops more than its windows'.
+    #[test]
+    fn a_path_that_answers_keeps_nothing_its_windows_left_open() {
+        use crate::sphere_region::SphereRegionRead as Read;
+        use geom_core::k_stats::Bracket;
+        let open = |name: Read| {
+            let _ = decide(name, Margin::of(5e-9), b()).unwrap_err();
+        };
+        let (window, own, placed) = (Read::Order, Read::Component, Read::At);
+        let read = |answers: bool| {
+            let bracket = Bracket::open();
+            let _ = settled(|windowed| {
+                let refused = windowed.held::<(), f64>(|| {
+                    open(window);
+                    Err(MeetRefusal::Windows {
+                        across: None,
+                        found: Vec::new(),
+                        windows: Vec::new(),
+                    })
+                });
+                assert!(matches!(refused, Err(MeetRefusal::Windows { .. })));
+                open(own);
+                let met = windowed.held::<(), f64>(|| {
+                    open(placed);
+                    Err(MeetRefusal::NoSquare)
+                });
+                assert!(matches!(met, Err(MeetRefusal::NoSquare)));
+                if answers {
+                    Ok(())
+                } else {
+                    Err(RayFault::Graze)
+                }
+            });
+            let left = bracket.finish().escalations;
+            [window, own, placed].map(|name| {
+                let of = |e: &geom_core::Predicate| *e == name.erased();
+                left.iter().filter(|e| of(&e.predicate())).count()
+            })
+        };
+        assert_eq!(read(true), [0, 1, 1], "an answer");
+        assert_eq!(read(false), [1, 1, 1], "a graze");
+    }
+
     /// **What pairs as a slit** ([`mark_slits`]): two edges of one cycle,
     /// one carrier and one span, run opposite ways. Run the same way, on
     /// another cycle, over another span, or on a carrier stated otherwise
