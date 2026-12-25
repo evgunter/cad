@@ -56,6 +56,7 @@ fn prism<T: AtRestPolicy>() -> Body<T> {
     sweep::test_support::loft_body_on_nets::<T>(
         &sweep::test_support::lift_sections::<T>(&[square(), square(), square()]),
         &sweep::test_support::lift_places::<T>(&places, geom_core::Tol::witness()),
+        &sweep::LoftMatch::InOrder,
         2,
         Tol::witness(),
     )

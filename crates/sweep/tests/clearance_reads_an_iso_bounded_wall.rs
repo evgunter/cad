@@ -81,8 +81,14 @@ fn column(cx: f64) -> Lofted<I> {
         rect(-1.0, 1.0, -1.5, 1.5),
         rect(-1.0, 1.0, -1.0, 1.0),
     ];
-    sweep::test_support::loft_body_on_nets::<I>(&sections, &places, 2, Tol::witness())
-        .expect("the column lofts at Interval")
+    sweep::test_support::loft_body_on_nets::<I>(
+        &sections,
+        &places,
+        &sweep::LoftMatch::InOrder,
+        2,
+        Tol::witness(),
+    )
+    .expect("the column lofts at Interval")
 }
 
 /// A wall's chart point at the middle of its knot domain, or its chart's
@@ -309,6 +315,7 @@ fn a_sweep_wall_against_a_plane_holds_above_the_gap_and_violates_below_it() {
     let slab = loft_body::<f64>(
         &[rect(x0, x1, -0.5, 0.5), rect(x0, x1, -0.5, 0.5)],
         &[level(top - 0.5), level(top)],
+        &sweep::LoftMatch::InOrder,
         1,
         Tol::witness(),
     )
@@ -426,6 +433,7 @@ fn pillow(cx: f64) -> Lofted<f64> {
     loft_body::<f64>(
         &[section(0.15), section(0.2), section(0.12)],
         &places,
+        &sweep::LoftMatch::InOrder,
         2,
         Tol::witness(),
     )

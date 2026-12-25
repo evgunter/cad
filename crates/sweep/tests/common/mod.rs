@@ -317,6 +317,9 @@ pub mod touch_union;
 /// The 7–15 Gauss–Kronrod panel the volume oracles integrate with.
 pub mod quadrature;
 
+/// What a rod or a second donut in general pose adds to a donut, read
+/// line by line: a truth that reads no kernel code.
+pub mod donut_lines;
 /// The volume of a boolean of the donut and a straight rod, sliced along
 /// the donut's axis: a truth that reads no kernel code.
 pub mod donut_slices;
@@ -599,6 +602,7 @@ pub fn quintic_prism() -> Body<f64> {
     sweep::loft_body::<f64>(
         &[sq(1.0), sq(1.05), sq(1.15), sq(1.3), sq(1.5), sq(1.75)],
         &stacked(&[0.0, 0.4, 0.8, 1.2, 1.6, 2.0], s),
+        &sweep::LoftMatch::InOrder,
         5,
         Tol::witness(),
     )
@@ -621,6 +625,7 @@ pub fn square_prism() -> Body<f64> {
     sweep::test_support::loft_body_on_nets::<f64>(
         &[sq(), sq()],
         &stacked(&[0.0, 2.0], 1.0),
+        &sweep::LoftMatch::InOrder,
         1,
         Tol::witness(),
     )
@@ -643,6 +648,7 @@ pub fn arc_prism() -> Body<f64> {
     sweep::loft_body::<f64>(
         &[arc_section(1.0), arc_section(1.0), arc_section(1.0)],
         &stacked(&[0.0, 1.0, 2.0], 1.0),
+        &sweep::LoftMatch::InOrder,
         2,
         Tol::witness(),
     )

@@ -557,15 +557,27 @@ fn a_370_degree_flat_ribbon_reads_violated() {
 /// is the body the loft stores.
 fn carvetail<T: Scalar>() -> sweep::Lofted<T, Body<T>> {
     let (sections, places) = carvetail_sections();
-    sweep::test_support::loft_body_on_nets_construction::<T>(&sections, &places, 1, tol())
-        .expect("the carvetail lofts")
+    sweep::test_support::loft_body_on_nets_construction::<T>(
+        &sections,
+        &places,
+        &sweep::LoftMatch::InOrder,
+        1,
+        tol(),
+    )
+    .expect("the carvetail lofts")
 }
 
 /// [`carvetail`] as the loft stores it: wall 0 on the plane `y = 0`.
 fn flat_walled_carvetail<T: Scalar>() -> sweep::Lofted<T, Body<T>> {
     let (sections, places) = carvetail_sections();
-    sweep::test_support::loft_body_construction::<T>(&sections, &places, 1, tol())
-        .expect("the carvetail lofts")
+    sweep::test_support::loft_body_construction::<T>(
+        &sections,
+        &places,
+        &sweep::LoftMatch::InOrder,
+        1,
+        tol(),
+    )
+    .expect("the carvetail lofts")
 }
 
 /// [`carvetail`]'s two pentagons and their planes.
@@ -1054,9 +1066,15 @@ fn an_embedded_triangle_loft_holds() {
         };
         let sections = [tri(1.0, 0.0), tri(0.6, 0.3)];
         let places = [0.0, 1.0].map(|z| plane_at(&SketchPlane::xy_at(Point3::new(0.0, 0.0, z))));
-        sweep::test_support::loft_body_construction::<T>(&sections, &places, 1, tol())
-            .expect("the triangles loft")
-            .body
+        sweep::test_support::loft_body_construction::<T>(
+            &sections,
+            &places,
+            &sweep::LoftMatch::InOrder,
+            1,
+            tol(),
+        )
+        .expect("the triangles loft")
+        .body
     }
     holds_at_both("the triangle loft", loft::<f64>(), loft::<Interval>());
 }
@@ -1122,9 +1140,15 @@ fn a_declared_wedge_0_kiss_holds_by_the_second_order_arm() {
 fn a_lofted_wedge_0_kiss_holds_by_the_quadric_between_its_walls() {
     let loft = |top: SketchPlane<f64>| {
         let sections = [vec![lune()], vec![lune()]];
-        sweep::loft_body::<f64>(&sections, &[SketchPlane::xy(), top], 1, tol())
-            .expect("the lune lofts")
-            .body
+        sweep::loft_body::<f64>(
+            &sections,
+            &[SketchPlane::xy(), top],
+            &sweep::LoftMatch::InOrder,
+            1,
+            tol(),
+        )
+        .expect("the lune lofts")
+        .body
     };
     let up = SketchPlane::xy_at(Point3::new(0.0, 0.0, 1.0));
     let turned = SketchPlane::from_frame(geom_core::test_support::rigid(
@@ -1144,6 +1168,7 @@ fn a_lofted_wedge_0_kiss_holds_by_the_quadric_between_its_walls() {
     let interval = sweep::test_support::loft_body_construction::<Interval>(
         &[lifted(&[lune()]), lifted(&[lune()])],
         &[SketchPlane::xy(), up].map(|p| plane_at(&p)),
+        &sweep::LoftMatch::InOrder,
         1,
         tol(),
     );
@@ -7440,9 +7465,15 @@ fn a_twisted_loft_holds_along_its_seams_at_both_scalars() {
         top.rotate_left(1);
         let sections = lift_sections::<T>(&[quad(PRISM_SQUARE), quad(PRISM_TRAPEZOID), quad(top)]);
         let places = lift_places::<T>(&stacked_at(&[0.0, 1.0, 2.0]), tol());
-        sweep::test_support::loft_body_construction::<T>(&sections, &places, 2, tol())
-            .expect("the twisted sections loft")
-            .body
+        sweep::test_support::loft_body_construction::<T>(
+            &sections,
+            &places,
+            &sweep::LoftMatch::InOrder,
+            2,
+            tol(),
+        )
+        .expect("the twisted sections loft")
+        .body
     }
     /// Each seam's receipt and depth, every one holding, nothing
     /// refused, well under the depth budget.
@@ -11969,11 +12000,11 @@ fn a_ball_through_a_split_cylinders_wall_and_cut_cap_at_its_section_crosses() {
 /// side kept. Every cut through the wall alone states one closed
 /// ellipse. A cut out through a cap states one arc, or two where the
 /// wall's wrap edge cuts it. A section held on its arc is not re-seamed
-/// ([`geom::Ellipse::seamed_across`]), so two arcs minted from one
-/// statement are that statement (101), never a half or a quarter turn;
-/// the other 10 are two statements of one locus, each arc's section held
-/// at its own anchor, and every point of one lies on the other to a few
-/// `u` of its size (`work/conic/one-plane-and-wall-read-at-two-reaches-store-two-statements-of-one-locus.md`).
+/// ([`geom::Ellipse::seamed_across`]), and the split reads a wall's
+/// section once, before it divides the wall, so the two arcs of each of
+/// the 111 are one statement. Red where a chord reads the section again
+/// over the wall as an earlier chord left it: some pairs are then two
+/// statements of one locus, each held at its own anchor.
 /// No split refuses. The counts are pinned as measured, so the row goes
 /// red when the split's statements move, whichever way.
 #[test]
@@ -12053,7 +12084,7 @@ fn a_splits_section_is_one_ellipse_through_the_wall_and_one_or_two_arcs_through_
     }
     assert_eq!(
         (one, wall, cap, rest),
-        ([864, 177], 0, [101, 0, 0, 10], 0),
+        ([864, 177], 0, [111, 0, 0, 0], 0),
         "one ellipse [through the wall alone, through a cap]; two arcs through the wall alone; \
          two arcs through a cap [one seam, a half turn, a quarter turn, other]; the rest"
     );
@@ -12740,11 +12771,16 @@ fn moved_vase(k: f64, raise: f64) -> Body<f64> {
         .iter()
         .map(|z| SketchPlane::xy_at(Point3::new(0.0, 0.0, k * z + raise)))
         .collect::<Vec<_>>();
-    let mut body =
-        sweep::loft_body::<f64>(&[circle(1.0), circle(1.3), circle(1.0)], &places, 2, tol())
-            .expect("the vase lofts")
-            .body
-            .into_body();
+    let mut body = sweep::loft_body::<f64>(
+        &[circle(1.0), circle(1.3), circle(1.0)],
+        &places,
+        &sweep::LoftMatch::InOrder,
+        2,
+        tol(),
+    )
+    .expect("the vase lofts")
+    .body
+    .into_body();
     let (cap, d) = body
         .faces()
         .find_map(|(f, _)| match body.face_surface(f) {

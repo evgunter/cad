@@ -37,10 +37,16 @@ fn line_prism() -> Body<f64> {
             v(0.0, 2.0),
         ])]
     };
-    sweep::test_support::loft_body_on_nets::<f64>(&[sq(), sq()], &stacked_at(&[0.0, 1.0]), 1, tol())
-        .expect("the prism builds")
-        .body
-        .into_body()
+    sweep::test_support::loft_body_on_nets::<f64>(
+        &[sq(), sq()],
+        &stacked_at(&[0.0, 1.0]),
+        &sweep::LoftMatch::InOrder,
+        1,
+        tol(),
+    )
+    .expect("the prism builds")
+    .body
+    .into_body()
 }
 
 /// A bulged-profile prism: one profile edge is an arc, so that wall's
@@ -54,6 +60,7 @@ fn bulged_prism() -> Body<f64> {
     sweep::test_support::loft_body_on_nets::<f64>(
         &[bulged(), bulged()],
         &stacked_at(&[0.0, 1.0]),
+        &sweep::LoftMatch::InOrder,
         1,
         tol(),
     )
@@ -77,10 +84,16 @@ fn bulged() -> sweep::Section {
 /// seams between the arc's wall and a plane are columns of the arc wall's
 /// chart alone, each described by its iso image there.
 fn arc_wall_between_planes() -> Body<f64> {
-    sweep::loft_body::<f64>(&[bulged(), bulged()], &stacked_at(&[0.0, 1.0]), 1, tol())
-        .expect("the bulged prism builds")
-        .body
-        .into_body()
+    sweep::loft_body::<f64>(
+        &[bulged(), bulged()],
+        &stacked_at(&[0.0, 1.0]),
+        &sweep::LoftMatch::InOrder,
+        1,
+        tol(),
+    )
+    .expect("the bulged prism builds")
+    .body
+    .into_body()
 }
 
 fn kind(p: &Pcurve<f64>) -> &'static str {

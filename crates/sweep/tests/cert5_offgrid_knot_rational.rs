@@ -88,8 +88,14 @@ fn blade(n: usize, v_degree: usize) -> sweep::Lofted<f64> {
             ))
         })
         .collect();
-    sweep::test_support::loft_body_on_nets::<f64>(&sections, &places, v_degree, Tol::witness())
-        .expect("the blade lofts")
+    sweep::test_support::loft_body_on_nets::<f64>(
+        &sections,
+        &places,
+        &sweep::LoftMatch::InOrder,
+        v_degree,
+        Tol::witness(),
+    )
+    .expect("the blade lofts")
 }
 
 /// The two honest outcomes, as `m8_3_rational_volume.rs` names them.

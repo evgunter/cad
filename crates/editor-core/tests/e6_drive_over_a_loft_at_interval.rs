@@ -85,6 +85,7 @@ fn loft_doc(
                 by: len(1.0),
             }],
         }],
+        matching: editor_core::LoftMatch::InOrder,
         v_degree: Formula::count(1),
         first_id: None,
     });
@@ -281,6 +282,7 @@ fn drive_a_middle_section(half: f64) -> (Receipt, Vec<RefusalReason>) {
     r.insert(Node::Loft {
         first: first.into(),
         then: vec![up(middle, 1.0), up(last, 2.0)],
+        matching: editor_core::LoftMatch::InOrder,
         v_degree: Formula::count(2),
         first_id: None,
     });

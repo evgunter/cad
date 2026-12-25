@@ -110,9 +110,17 @@ Today's means are three matches.
 - `struts`: the author's own list. Each end is a vertex, a station, or a
   side and a fraction along it by arc length.
 
-What is not built: a loft holds no match yet. It pairs the sections'
-pieces in written order and refuses unequal counts
-(`work/loftmatch/plan.md`).
+A strut's end within a side cuts the section's own curve there, so the
+rims of the walls on both sides of it are pieces of that curve and not
+approximations of it. A list of struts is a set: its order moves nothing.
+
+*Not yet:* `wrap`
+(`work/loftmatch/a-wrapped-loft-needs-walls-whose-rim-is-one-point.md`),
+and two struts through one point of a section, which refuse. A station
+counts as a vertex
+(`work/lathe/loft-corresponds-sections-by-segment-not-by-run.md`), and so
+does each joint of the two arcs that a `circle` is drawn as
+(`work/profile/circle-lowers-to-one-segment.md`).
 
 ### What a loft's wall is
 
@@ -198,7 +206,8 @@ kind is asked for there.
   net. The net is the wall either way, so nothing refuses
   (`[verdicts.consumers]`).
 - **The loft ends with the merge**, as a partial revolve does. So slabs of
-  one plane are one face, and their seams on one line one edge. The loft
+  one plane are one face, and their seams on one line one edge, and a
+  strut that cuts a flat side leaves no seam there. The loft
   reads no pair itself; `Lofted::closing_merge` reports what was glued.
 - *Not yet*: a cylinder or a cone
   (`work/sectarms/a-lofts-cylinder-or-cone-wall-is-stored-as-a-spline.md`).
@@ -440,7 +449,7 @@ taper to nothing. The ball cap is the presumptive first when a consumer
 comes. How each end is chosen, and any setback, are left for that
 design.
 
-## Where a straight band ends, and where it turns
+## Where a band ends, and where it turns
 
 **A band ends where it meets the face it runs into**, and the request
 decides which face that is. At a vertex of three edges between planes:
@@ -469,6 +478,14 @@ decides which face that is. At a vertex of three edges between planes:
   band.
 - **A ruled band**, about a straight spine between curved supports, is
   cut off the same way by the one plane face at its end.
+- **A band about a circular rim**, a torus or a frustum, is cut off
+  where the end face holds the rim's axis, as a revolve's cut face does:
+  the section there is the ball's circle, or the frustum's generator.
+  A face that misses the axis by a hair holds it where the section
+  stands within the tolerance of the face, however far off the axis is.
+  Any other plane cuts it in a curve with no stored carrier, and refuses
+  `ObliqueEndFace`. Such a band meets no neighbour in a mitre or a patch
+  (`work/band/a-round-rim-ends-at-no-mitre-and-no-patch.md`).
 
 **A chain runs on where its links are tangent** (predicate 4), and at a
 definite turn between plane–plane links it is two chain ends. Tangency
@@ -482,9 +499,6 @@ no condition on the request. A definite turn at a curved link refuses
   must share it, or it refuses `UnsupportedChain`.
 - **Links on one support pair, across a cut** between two faces of one
   surface, are one band face.
-- **On an open chain, a torus or frustum link is carved only between two
-  junctions.** At an end it refuses
-  (`work/band/an-end-torus-link-cut-off-in-its-meridian-plane-is-unbuilt.md`).
 - **Every strip is metered within its own link's window**, so an edge
   that only passes the window does not refuse.
 - **Closed rims of one request share faces freely**, whatever their
@@ -500,6 +514,7 @@ site:
 |---|---|
 | `RunOut` | the edge runs on smoothly into one that was not requested, which it names |
 | `CurvedEndFace` | the end face is not a plane. A fillet's section there has in general no stored carrier |
+| `ObliqueEndFace` | the end face of a band about a circular rim does not hold the rim's axis |
 | `FootInsideAFace` | a foot lands inside a support and not on its rim |
 | `FeetCross` | two ends' feet cross along one edge |
 | `Valence`, `DependentNormals`, `Seam`, `Indeterminate` | the vertex is not a trihedron that can be read |

@@ -81,9 +81,21 @@ impl Loft {
         let sections: Vec<Section> = self.radii.iter().enumerate().map(station).collect();
         let places = stacked_at(&[0.0, 1.0, 2.0]);
         let built = if self.nets {
-            sweep::test_support::loft_body_on_nets::<f64>(&sections, &places, self.degree, tol())
+            sweep::test_support::loft_body_on_nets::<f64>(
+                &sections,
+                &places,
+                &sweep::LoftMatch::InOrder,
+                self.degree,
+                tol(),
+            )
         } else {
-            sweep::loft_body::<f64>(&sections, &places, self.degree, tol())
+            sweep::loft_body::<f64>(
+                &sections,
+                &places,
+                &sweep::LoftMatch::InOrder,
+                self.degree,
+                tol(),
+            )
         };
         let body = built.expect("the loft builds").body.into_body();
         finished("the loft", body, tol())
@@ -382,10 +394,16 @@ fn knotted() -> AtRestBody<f64> {
             vec![square]
         })
         .collect();
-    let body = sweep::loft_body::<f64>(&sections, &stacked_at(&[0.0, 1.0, 2.0, 3.0]), 2, tol())
-        .expect("the loft builds")
-        .body
-        .into_body();
+    let body = sweep::loft_body::<f64>(
+        &sections,
+        &stacked_at(&[0.0, 1.0, 2.0, 3.0]),
+        &sweep::LoftMatch::InOrder,
+        2,
+        tol(),
+    )
+    .expect("the loft builds")
+    .body
+    .into_body();
     finished("the loft", body, tol())
 }
 
@@ -497,11 +515,16 @@ fn a_leaning_wall_cut_a_few_eps_from_its_knot_is_two_halves() {
             vec![square]
         })
         .collect();
-    let body =
-        sweep::loft_body::<f64>(&sections, &stacked_at(&[0.0, 1.0, 2.0, 3.0, 4.0]), 2, tol())
-            .expect("the loft builds")
-            .body
-            .into_body();
+    let body = sweep::loft_body::<f64>(
+        &sections,
+        &stacked_at(&[0.0, 1.0, 2.0, 3.0, 4.0]),
+        &sweep::LoftMatch::InOrder,
+        2,
+        tol(),
+    )
+    .expect("the loft builds")
+    .body
+    .into_body();
     let loft = finished("the loft", body, tol());
     let volume = |body: &AtRestBody<f64>| {
         topo::mass_properties(body, tol(), topo::test_support::pinned_resolution(tol()))

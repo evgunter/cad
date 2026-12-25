@@ -59,8 +59,14 @@ fn build(
     v_degree: usize,
 ) -> Lofted<f64> {
     let tol = Tol::witness();
-    loft_body::<f64>(sections, &places(ms, tol), v_degree, tol)
-        .unwrap_or_else(|e| panic!("{what}: the loft builds, got {e}"))
+    loft_body::<f64>(
+        sections,
+        &places(ms, tol),
+        &sweep::LoftMatch::InOrder,
+        v_degree,
+        tol,
+    )
+    .unwrap_or_else(|e| panic!("{what}: the loft builds, got {e}"))
 }
 
 /// `(V, E, F)` of the body.
@@ -263,6 +269,7 @@ fn the_two_section_wedge_builds_as_its_prism() {
     let on_nets = sweep::test_support::loft_body_on_nets::<f64>(
         &vec![square(); 2],
         &places(&[Affine3::identity(), hinge(0.5)], Tol::witness()),
+        &sweep::LoftMatch::InOrder,
         1,
         Tol::witness(),
     )
@@ -525,6 +532,7 @@ fn a_collapsed_side_inside_an_edge_is_refused_at_rest() {
     let mut lofted = sweep::test_support::loft_body_on_nets_construction::<f64>(
         &vec![square(); 2],
         &places(&ms, tol),
+        &sweep::LoftMatch::InOrder,
         1,
         tol,
     )
@@ -770,6 +778,7 @@ fn each_wall_of_the_wedge_flipped_alone_is_refused_at_the_sense_gate() {
     let l = sweep::test_support::loft_body_on_nets::<f64>(
         &vec![square(); 2],
         &places(&[Affine3::identity(), hinge(0.5)], tol),
+        &sweep::LoftMatch::InOrder,
         1,
         tol,
     )

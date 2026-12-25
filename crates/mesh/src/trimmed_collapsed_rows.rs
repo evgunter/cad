@@ -44,6 +44,7 @@ fn loft(sections: usize, ms: &[Affine3<f64>], v_degree: usize) -> AtRestBody<f64
     sweep::test_support::loft_body_on_nets::<f64>(
         &vec![section; ms.len()],
         &rigid_places(ms, tol),
+        &sweep::LoftMatch::InOrder,
         v_degree,
         tol,
     )

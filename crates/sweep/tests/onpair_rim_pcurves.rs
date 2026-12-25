@@ -40,6 +40,7 @@ fn prism(bulge: f64) -> Body<f64> {
     sweep::test_support::loft_body_on_nets::<f64>(
         &[profile(), profile()],
         &stacked_at(&[0.0, 1.0]),
+        &sweep::LoftMatch::InOrder,
         1,
         tol(),
     )

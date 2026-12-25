@@ -172,10 +172,16 @@ fn straight_arc_prism() -> topo::Body<f64> {
         SketchPlane::xy_at(Point3::new(0.0, 0.0, 1.0)),
         SketchPlane::xy_at(Point3::new(0.0, 0.0, 2.0)),
     ];
-    sweep::test_support::loft_body_on_nets::<f64>(&sections, &places, 2, Tol::witness())
-        .expect("the straight arc prism builds")
-        .body
-        .into_body()
+    sweep::test_support::loft_body_on_nets::<f64>(
+        &sections,
+        &places,
+        &sweep::LoftMatch::InOrder,
+        2,
+        Tol::witness(),
+    )
+    .expect("the straight arc prism builds")
+    .body
+    .into_body()
 }
 
 /// The arc prism lofted through a middle place offset `+x`: its arc wall
@@ -199,10 +205,16 @@ fn offset_arc_prism() -> topo::Body<f64> {
         SketchPlane::xy_at(Point3::new(0.5, 0.0, 1.0)),
         SketchPlane::xy_at(Point3::new(0.0, 0.0, 2.0)),
     ];
-    sweep::test_support::loft_body_on_nets::<f64>(&sections, &places, 2, Tol::witness())
-        .expect("the offset arc prism builds")
-        .body
-        .into_body()
+    sweep::test_support::loft_body_on_nets::<f64>(
+        &sections,
+        &places,
+        &sweep::LoftMatch::InOrder,
+        2,
+        Tol::witness(),
+    )
+    .expect("the offset arc prism builds")
+    .body
+    .into_body()
 }
 
 /// The **INTEGRAL** mixed prism (M7-8 union ruling, option (c)): the
@@ -233,10 +245,16 @@ fn offset_square_prism() -> topo::Body<f64> {
         SketchPlane::xy_at(Point3::new(0.5, 0.0, 1.0)),
         SketchPlane::xy_at(Point3::new(0.0, 0.0, 2.0)),
     ];
-    sweep::test_support::loft_body_on_nets::<f64>(&sections, &places, 2, Tol::witness())
-        .expect("the offset square prism builds")
-        .body
-        .into_body()
+    sweep::test_support::loft_body_on_nets::<f64>(
+        &sections,
+        &places,
+        &sweep::LoftMatch::InOrder,
+        2,
+        Tol::witness(),
+    )
+    .expect("the offset square prism builds")
+    .body
+    .into_body()
 }
 
 /// **The integral twin, first-class end to end** (M7-8 union ruling,

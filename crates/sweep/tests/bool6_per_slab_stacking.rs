@@ -53,6 +53,7 @@ fn arc_spine_lofted(curl: f64, stations: usize) -> Result<Lofted<f64>, LoftError
     sweep::test_support::loft_body_on_nets::<f64>(
         &vec![spine_section(); stations],
         &arc_spine_places(curl, stations),
+        &sweep::LoftMatch::InOrder,
         spine_degree(stations),
         Tol::witness(),
     )
@@ -199,7 +200,13 @@ fn a_spine_curled_past_pi_still_faces_out_everywhere() {
 #[test]
 fn a_reversed_middle_slab_refuses_naming_its_pair() {
     let places = stacked_at(&[0.0, 1.0, 0.5, 2.0]);
-    match loft_body::<f64>(&four_sections(), &places, 2, Tol::witness()) {
+    match loft_body::<f64>(
+        &four_sections(),
+        &places,
+        &sweep::LoftMatch::InOrder,
+        2,
+        Tol::witness(),
+    ) {
         Err(LoftError::ReversedStacking { slab }) => assert_eq!(
             slab, 1,
             "the refusal must name the pair that reverses (sections 1 and 2)"
@@ -218,7 +225,13 @@ fn a_reversed_middle_slab_refuses_naming_its_pair() {
 fn a_sliver_middle_slab_refuses_naming_its_pair() {
     let sliver = 0.5 * Tol::witness().eps();
     let places = stacked_at(&[0.0, 1.0, 1.0 + sliver, 2.0]);
-    match loft_body::<f64>(&four_sections(), &places, 2, Tol::witness()) {
+    match loft_body::<f64>(
+        &four_sections(),
+        &places,
+        &sweep::LoftMatch::InOrder,
+        2,
+        Tol::witness(),
+    ) {
         Err(LoftError::DegenerateStacking { slab }) => assert_eq!(
             slab, 1,
             "the refusal must name the sliver pair (sections 1 and 2)"
@@ -238,7 +251,13 @@ fn a_sliver_middle_slab_refuses_naming_its_pair() {
 fn an_ambiguous_middle_slab_escalates_carrying_its_pair() {
     let tol = Tol::witness();
     let places = stacked_at(&[0.0, 1.0, 1.0 + band_midpoint(tol), 2.0]);
-    match loft_body::<f64>(&four_sections(), &places, 2, tol) {
+    match loft_body::<f64>(
+        &four_sections(),
+        &places,
+        &sweep::LoftMatch::InOrder,
+        2,
+        tol,
+    ) {
         Err(LoftError::CornerEscalated { slab, source, .. }) => {
             assert_eq!(slab, 1, "the escalation must carry the ambiguous pair");
             assert_eq!(
@@ -261,10 +280,23 @@ fn an_ambiguous_middle_slab_escalates_carrying_its_pair() {
 fn the_two_section_loft_is_one_slab() {
     let sections = vec![loft_prism_sections()[0].clone(); 2];
     assert!(
-        loft_body::<f64>(&sections, &stacked_at(&[0.0, 1.0]), 1, Tol::witness()).is_ok(),
+        loft_body::<f64>(
+            &sections,
+            &stacked_at(&[0.0, 1.0]),
+            &sweep::LoftMatch::InOrder,
+            1,
+            Tol::witness()
+        )
+        .is_ok(),
         "the forward two-section loft builds"
     );
-    match loft_body::<f64>(&sections, &stacked_at(&[0.0, -1.0]), 1, Tol::witness()) {
+    match loft_body::<f64>(
+        &sections,
+        &stacked_at(&[0.0, -1.0]),
+        &sweep::LoftMatch::InOrder,
+        1,
+        Tol::witness(),
+    ) {
         Err(LoftError::ReversedStacking { slab }) => assert_eq!(slab, 0, "its one slab is slab 0"),
         other => panic!("expected ReversedStacking naming slab 0, got {other:?}"),
     }
@@ -279,7 +311,13 @@ fn the_two_section_loft_is_one_slab() {
 fn a_slab_verdict_ignores_the_sections_it_does_not_touch() {
     for last in [2.0, 40.0] {
         let places = stacked_at(&[0.0, 1.0, 0.5, last]);
-        match loft_body::<f64>(&four_sections(), &places, 2, Tol::witness()) {
+        match loft_body::<f64>(
+            &four_sections(),
+            &places,
+            &sweep::LoftMatch::InOrder,
+            2,
+            Tol::witness(),
+        ) {
             Err(LoftError::ReversedStacking { slab }) => assert_eq!(
                 slab, 1,
                 "slab 1's verdict is its own; the last section sat at {last}"
@@ -341,15 +379,21 @@ fn facing_down_at(z: f64) -> SketchPlane<f64> {
 fn a_top_section_facing_down_refuses_naming_the_far_section() {
     let tol = Tol::witness();
     let sections = vec![loft_prism_sections()[0].clone(); 2];
-    let forward = loft_body::<f64>(&sections, &stacked_at(&[0.0, 1.0]), 1, tol)
-        .expect("the forward two-section loft builds");
+    let forward = loft_body::<f64>(
+        &sections,
+        &stacked_at(&[0.0, 1.0]),
+        &sweep::LoftMatch::InOrder,
+        1,
+        tol,
+    )
+    .expect("the forward two-section loft builds");
     assert_eq!(
         topo::validate_geometric(&forward.body, tol),
         Ok(()),
         "the forward twin passes tier 3"
     );
     let places = [stacked_at(&[0.0])[0], facing_down_at(1.0)];
-    match loft_body::<f64>(&sections, &places, 1, tol) {
+    match loft_body::<f64>(&sections, &places, &sweep::LoftMatch::InOrder, 1, tol) {
         Err(e @ LoftError::FarSectionNotForward { slab }) => {
             assert_eq!(slab, 0, "the loft's one slab is slab 0");
             let text = e.render(geom_brep::recourse::Reading::Build);
@@ -374,7 +418,13 @@ fn an_interior_section_facing_back_refuses_at_slab_0s_far_check() {
         facing_down_at(1.0),
         facing_down_at(0.5),
     ];
-    match loft_body::<f64>(&loft_prism_sections(), &places, 2, Tol::witness()) {
+    match loft_body::<f64>(
+        &loft_prism_sections(),
+        &places,
+        &sweep::LoftMatch::InOrder,
+        2,
+        Tol::witness(),
+    ) {
         Err(LoftError::FarSectionNotForward { slab }) => assert_eq!(
             slab, 0,
             "slab 0's far section (section 1) is where the stack turns"
@@ -400,11 +450,23 @@ fn a_far_section_edge_on_refuses_and_one_in_band_escalates() {
             turned_about_x(Vec3::new(0.0, 0.0, 2.0), margin / 2.0),
         ]
     };
-    match loft_body::<f64>(&sections, &places(0.5 * tol.eps()), 1, tol) {
+    match loft_body::<f64>(
+        &sections,
+        &places(0.5 * tol.eps()),
+        &sweep::LoftMatch::InOrder,
+        1,
+        tol,
+    ) {
         Err(LoftError::FarSectionNotForward { slab }) => assert_eq!(slab, 0, "slab 0"),
         other => panic!("expected FarSectionNotForward for a Zero far margin, got {other:?}"),
     }
-    match loft_body::<f64>(&sections, &places(band_midpoint(tol)), 1, tol) {
+    match loft_body::<f64>(
+        &sections,
+        &places(band_midpoint(tol)),
+        &sweep::LoftMatch::InOrder,
+        1,
+        tol,
+    ) {
         Err(LoftError::FarStackingEscalated { slab, source }) => {
             assert_eq!(slab, 0, "the escalation carries slab 0");
             assert_eq!(
@@ -441,7 +503,13 @@ fn the_inside_out_y_prism_refuses_at_the_far_check() {
         quad([(-0.5, -0.5), (0.5, -0.5), (0.5, 0.5), (-0.5, 0.5)]),
     ];
     let places = [stacked_at(&[0.0])[0], tilted];
-    match loft_body::<f64>(&sections, &places, 1, Tol::witness()) {
+    match loft_body::<f64>(
+        &sections,
+        &places,
+        &sweep::LoftMatch::InOrder,
+        1,
+        Tol::witness(),
+    ) {
         Err(LoftError::FarSectionNotForward { slab }) => assert_eq!(slab, 0, "slab 0"),
         other => panic!("expected FarSectionNotForward naming slab 0, got {other:?}"),
     }
@@ -467,7 +535,13 @@ fn an_embedded_hood_with_a_downturned_top_is_refused_by_the_far_decide() {
         quad([(-5.0, -5.0), (5.0, -5.0), (5.0, 5.0), (-5.0, 5.0)]),
         quad([(-2.0, -2.0), (2.0, -2.0), (2.0, 2.0), (-2.0, 2.0)]),
     ];
-    match loft_body::<f64>(&sections, &[stacked_at(&[0.0])[0], top], 1, Tol::witness()) {
+    match loft_body::<f64>(
+        &sections,
+        &[stacked_at(&[0.0])[0], top],
+        &sweep::LoftMatch::InOrder,
+        1,
+        Tol::witness(),
+    ) {
         Err(LoftError::FarSectionNotForward { slab: 0 }) => {}
         other => panic!("expected the far decide's refusal at slab 0, got {other:?}"),
     }

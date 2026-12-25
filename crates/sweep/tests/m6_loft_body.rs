@@ -34,8 +34,14 @@ fn shape_iii_sections() -> (Vec<Section>, Vec<SketchPlane<f64>>) {
 #[test]
 fn shape_iii_loft_body_is_tier3_valid_at_rest() {
     let (sections, places) = shape_iii_sections();
-    let lofted =
-        loft_body::<f64>(&sections, &places, 2, Tol::witness()).expect("shape (iii) loft builds");
+    let lofted = loft_body::<f64>(
+        &sections,
+        &places,
+        &sweep::LoftMatch::InOrder,
+        2,
+        Tol::witness(),
+    )
+    .expect("shape (iii) loft builds");
     let body = &lofted.body;
     assert_eq!(topo::validate(body), Ok(()), "tier 1");
     assert_eq!(topo::validate_closed(body), Ok(()), "tier 2 (watertight)");
@@ -46,7 +52,14 @@ fn shape_iii_loft_body_is_tier3_valid_at_rest() {
 #[test]
 fn loft_walls_store_exact_iso_pcurves() {
     let (sections, places) = shape_iii_sections();
-    let lofted = loft_body::<f64>(&sections, &places, 2, Tol::witness()).expect("loft builds");
+    let lofted = loft_body::<f64>(
+        &sections,
+        &places,
+        &sweep::LoftMatch::InOrder,
+        2,
+        Tol::witness(),
+    )
+    .expect("loft builds");
     let body = &lofted.body;
     // Every half-edge of a wall on its net carries a stored cache; the
     // planar faces (the caps, and the two walls whose corners keep to one
@@ -115,7 +128,14 @@ fn face_outer_cycle(body: &topo::Body<f64>, face: &topo::Face) -> Option<Vec<top
 #[test]
 fn shape_iii_volume_matches_the_derived_closed_form() {
     let (sections, places) = shape_iii_sections();
-    let lofted = loft_body::<f64>(&sections, &places, 2, Tol::witness()).expect("loft builds");
+    let lofted = loft_body::<f64>(
+        &sections,
+        &places,
+        &sweep::LoftMatch::InOrder,
+        2,
+        Tol::witness(),
+    )
+    .expect("loft builds");
     let m = topo::mass_properties(
         &lofted.body,
         Tol::witness(),
@@ -190,7 +210,7 @@ fn shape_iii_volume_matches_the_derived_closed_form() {
 fn the_cut_loft_builds_and_takes_the_cutters_part() {
     let t = Tol::witness();
     let (sections, places) = shape_iii_sections();
-    let loft = loft_body::<f64>(&sections, &places, 2, t)
+    let loft = loft_body::<f64>(&sections, &places, &sweep::LoftMatch::InOrder, 2, t)
         .expect("loft builds")
         .body;
     let cutter = {
@@ -266,6 +286,7 @@ mod certified {
         let lofted = loft_body::<Interval>(
             &sweep::test_support::lift_sections::<Interval>(&sections),
             &sweep::test_support::lift_places::<Interval>(&places, geom_core::Tol::witness()),
+            &sweep::LoftMatch::InOrder,
             2,
             Tol::witness(),
         )

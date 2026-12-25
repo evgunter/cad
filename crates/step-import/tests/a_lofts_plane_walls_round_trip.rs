@@ -91,9 +91,15 @@ fn a_lofts_plane_walls_come_back_as_planes() {
         ),
     ];
     for (name, sections, zs, degree, want) in rows {
-        let native = sweep::loft_body::<f64>(&sections, &stacked_at(zs), degree, tol)
-            .unwrap_or_else(|e| panic!("{name}: the loft builds: {e}"))
-            .body;
+        let native = sweep::loft_body::<f64>(
+            &sections,
+            &stacked_at(zs),
+            &sweep::LoftMatch::InOrder,
+            degree,
+            tol,
+        )
+        .unwrap_or_else(|e| panic!("{name}: the loft builds: {e}"))
+        .body;
         assert_eq!(kinds(&native), want, "{name}: the loft's own kinds");
         let text = step_export::step_string(&native, &step_export::StepOptions::default(), tol)
             .unwrap_or_else(|e| panic!("{name} exports: {e}"));

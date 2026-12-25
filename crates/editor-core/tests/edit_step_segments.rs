@@ -541,8 +541,8 @@ fn a_reversed_loop_from_any_corner_names_the_walls_its_steps_bound() {
 // 2b. A loft: every section's steps name the walls they bound
 // ------------------------------------------------------------------
 //
-// A loft publishes ONE ref per wall, and the skin pairs canonical
-// segment `k` of every section into wall `k`. The canonical form keeps
+// A loft publishes ONE ref per wall, and matched in order wall `k` lies
+// on canonical segment `k` of every section. The canonical form keeps
 // each loop's authored start and hole order, so wall `k` is every
 // section's own canonical segment `k`, and the ordinary door — asked
 // with each section's OWN naming anchor — answers any section. The rows
@@ -592,6 +592,7 @@ fn loft_of_loops(
         Node::Loft {
             first: ids[0].into(),
             then,
+            matching: editor_core::LoftMatch::InOrder,
             v_degree: Formula::count(1),
             first_id: None,
         },
@@ -3539,6 +3540,9 @@ fn every_arc_mode_carries_a_radius_in_both_vocabularies_or_in_neither() {
             side: profile::ArcSide::Left,
             len: len(1.5),
         },
+        ProgramArcData::End {
+            target: ProgramTarget::Point([len(2.0), len(1.0)]),
+        },
     ];
     for spec in modes {
         let carries = match &spec {
@@ -3547,7 +3551,8 @@ fn every_arc_mode_carries_a_radius_in_both_vocabularies_or_in_neither() {
             | ProgramArcData::ArcLen { .. } => true,
             ProgramArcData::Bulge { .. }
             | ProgramArcData::Via { .. }
-            | ProgramArcData::Center { .. } => false,
+            | ProgramArcData::Center { .. }
+            | ProgramArcData::End { .. } => false,
         };
 
         // `profile`'s side, read off the resolved spec itself. No

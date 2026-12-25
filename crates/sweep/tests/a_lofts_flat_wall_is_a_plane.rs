@@ -51,12 +51,14 @@ fn loft(
     places: &[SketchPlane<f64>],
     degree: usize,
 ) -> Lofted<f64> {
-    loft_body::<f64>(sections, places, degree, tol()).unwrap_or_else(|e| {
-        panic!(
-            "{what}: the loft builds: {}",
-            e.render(geom_brep::recourse::Reading::Build)
-        )
-    })
+    loft_body::<f64>(sections, places, &sweep::LoftMatch::InOrder, degree, tol()).unwrap_or_else(
+        |e| {
+            panic!(
+                "{what}: the loft builds: {}",
+                e.render(geom_brep::recourse::Reading::Build)
+            )
+        },
+    )
 }
 
 /// Faces on planes and faces on nets, and no face on anything else.
@@ -506,7 +508,13 @@ fn an_enclosure_reads_the_same_kinds() {
                     let kinds = planes_and_nets(&loft(pose, &sections, &places, degree).body);
                     let sections = lift_sections::<Interval>(&sections);
                     let places = lift_places::<Interval>(&places, tol());
-                    let held = match loft_body_construction(&sections, &places, degree, tol()) {
+                    let held = match loft_body_construction(
+                        &sections,
+                        &places,
+                        &sweep::LoftMatch::InOrder,
+                        degree,
+                        tol(),
+                    ) {
                         Ok(held) => held,
                         Err(e) => {
                             assert!(tol().eps() < 1e-10, "{pose}, {size}: {e}");
@@ -548,6 +556,7 @@ fn slab_walls_glue_beside_a_net_at_every_scalar() {
         let lofted = sweep::test_support::loft_body_construction::<T>(
             &sweep::test_support::lift_sections::<T>(&sections),
             &sweep::test_support::lift_places::<T>(&stacked_at(&[0.0, 1.0, 2.0]), tol()),
+            &sweep::LoftMatch::InOrder,
             1,
             tol(),
         )
@@ -627,6 +636,7 @@ fn two_plane_walls_a_sliver_apart_refuse_typed() {
     let slabs = loft_body::<f64>(
         &[square(1.0), leaned, square(1.0)],
         &stacked_at(&[0.0, 1.0, 2.0]),
+        &sweep::LoftMatch::InOrder,
         1,
         tol(),
     );
@@ -659,6 +669,7 @@ fn two_plane_walls_a_sliver_apart_refuse_typed() {
     let sides = loft_body::<f64>(
         &[vec![five.clone()], vec![five]],
         &stacked_at(&[0.0, 12.0]),
+        &sweep::LoftMatch::InOrder,
         1,
         tol(),
     );
