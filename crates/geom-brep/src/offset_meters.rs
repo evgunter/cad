@@ -1214,8 +1214,8 @@ impl FinerCells {
 
 /// **How finely a rational chart is cut where an edge's crossing reads its
 /// arm** ([`ChartArmCells::beside_edge`]). Either cut's cells enclose the
-/// whole chart, so the arm read off either bounds the chart's from below; the
-/// finer one is seldom shorter, and costs many times as much. An integral
+/// whole chart, so the arm read off either bounds the chart's from below. The
+/// finer cells enclose it more tightly, for many times the cost. An integral
 /// chart is read off its span cells at both.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EdgeArmCut {

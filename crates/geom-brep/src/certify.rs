@@ -3692,8 +3692,8 @@ type SplineDoor<T> = fn(
 
 /// **A chart's curvature-arm reader** ([`NurbsLane::chart_arm`]), as a
 /// value a walk holds ([`crate::WedgeWalk::bounded_by`]) to bound a spline
-/// face's arm over an edge: the chart's cells at the cut asked, built once, and how a
-/// coordinate at `T` is read where the arm is read
+/// face's arm over an edge: the chart's cells at the cut asked, built once,
+/// and how a coordinate at `T` is read where the arm is read
 /// ([`crate::ChartArmCells::arm`]).
 pub type ArmReader<T> =
     fn(&geom::NurbsSurface<T>, crate::EdgeArmCut) -> Result<ArmCells<T>, crate::ChartArmRefusal>;

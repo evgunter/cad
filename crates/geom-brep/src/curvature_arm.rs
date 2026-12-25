@@ -127,9 +127,9 @@ pub(crate) fn arms_along<T: geom_core::Decide>(
 }
 
 /// **A spline chart's curvature arm bounded from below over an edge**:
-/// `read` (the lane's [`crate::NurbsLane::chart_arm`]) once, off the chart's
-/// cells at `cut`, at the
-/// middle of `carrier` over `span`, every cell counted at its distance
+/// `read` (the lane's [`crate::NurbsLane::chart_arm`]) once, off the
+/// chart's cells at `cut` ([`crate::EdgeArmCut`]), at the middle of
+/// `carrier` over `span`, every cell counted at its distance
 /// from there less the carrier's length from the middle to its farther
 /// end ([`crate::ChartArmCells::arm_within`]): no cell is nearer any point
 /// of the edge than that, so the arm bounds the chart's at every point of
