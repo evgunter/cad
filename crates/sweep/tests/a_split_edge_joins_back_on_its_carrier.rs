@@ -475,29 +475,10 @@ fn a_spline_beside_a_piece_of_another_net_joins_where_its_own_runs_on() {
             panic!("a spline child");
         };
         let (_, second) = net.split_at(0.37).unwrap();
-        let restate = |body: &mut Body<f64>, e: EdgeKey, net: Arc<_>, (a, b): (f64, f64)| {
-            let geom_brep::EdgeDescription::Intersection { pair, .. } =
-                *certified(body, e).description()
-            else {
-                panic!("a rim arc is its faces' intersection");
-            };
-            let carrier = geom::Curve3::Nurbs(net);
-            let witness = carrier.mid_point(a, b);
-            let spec = topo::EdgeCurveSpec {
-                description: geom_brep::EdgeDescriptionSpec::Intersection {
-                    pair,
-                    selector: geom_brep::CurveSelector::Witness(witness),
-                },
-                carrier,
-                param_start: a,
-                param_end: b,
-            };
-            body.set_edge_curve(e, spec, tol).unwrap();
-        };
-        restate(&mut body, split.new_edge, Arc::new(second), (0.37, 1.0));
+        restated(&mut body, split.new_edge, Arc::new(second), (0.37, 1.0));
         if ends_at < 1.0 {
             let (first, _) = net.split_at(ends_at).unwrap();
-            restate(&mut body, top[0], Arc::new(first), (0.0, 0.37));
+            restated(&mut body, top[0], Arc::new(first), (0.0, 0.37));
         }
         assert_eq!(
             topo::joinable_vertices(&body, band).unwrap(),
@@ -525,6 +506,83 @@ fn a_spline_beside_a_piece_of_another_net_joins_where_its_own_runs_on() {
         assert!(a == 0.0 && (b - 1.0).abs() <= 1e-12, "over ({a}, {b})");
         assert_eq!(cells(&body), whole);
     }
+}
+
+/// **Of two nets that both run on through the vertex, the one that reaches
+/// the other's far end is kept**, whichever edge the arena lists first: a
+/// split rim arc with one child, then the other, restated on a net that
+/// runs past the vertex and ends short of the far end. With both short, no
+/// net reaches and the join refuses typed. Red where the second edge is
+/// kept unasked.
+#[test]
+fn of_two_nets_through_a_vertex_the_one_that_reaches_is_kept() {
+    let tol = Tol::witness();
+    let band = Band::linear(tol).unwrap();
+    for short in [[true, false], [false, true], [true, true]] {
+        let (mut body, top) = spline_rimmed_disc(4, |ends, _| rational_quarter(ends));
+        let whole = cells(&body);
+        let split = body.split_edge(top[0], 0.37, tol).unwrap();
+        let geom::Curve3::Nurbs(net) = certified(&body, top[0]).carrier().clone() else {
+            panic!("a spline child");
+        };
+        let children = [top[0], split.new_edge];
+        if short[0] {
+            let (to, _) = net.split_at(0.6).unwrap();
+            restated(&mut body, children[0], Arc::new(to), (0.0, 0.37));
+        }
+        if short[1] {
+            let (_, from) = net.split_at(0.2).unwrap();
+            restated(&mut body, children[1], Arc::new(from), (0.37, 1.0));
+        }
+        let joined = body.join_edges(band, tol);
+        let Some(reaches) = short.iter().position(|s| !s) else {
+            assert!(
+                matches!(
+                    joined,
+                    Err(topo::BooleanError::JoinCarrierUnsupported {
+                        carrier: geom::CurveKind::Nurbs,
+                        closed: false,
+                        ..
+                    })
+                ),
+                "{joined:?}"
+            );
+            continue;
+        };
+        let joins = joined.unwrap_or_else(|e| panic!("{short:?}: {e:?}"));
+        assert_eq!((joins.len(), joins[0].kept), (1, children[reaches]));
+        let (a, b) = certified(&body, children[reaches]).params();
+        assert!(
+            a.abs() <= 1e-12 && (b - 1.0).abs() <= 1e-12,
+            "{short:?}: over ({a}, {b})"
+        );
+        assert_eq!(cells(&body), whole, "{short:?}");
+    }
+}
+
+/// Restates `e` on `net` over `(a, b)`, as its two faces' intersection.
+fn restated(
+    body: &mut Body<f64>,
+    e: EdgeKey,
+    net: Arc<geom::NurbsCurve3<f64>>,
+    (a, b): (f64, f64),
+) {
+    let geom_brep::EdgeDescription::Intersection { pair, .. } = *certified(body, e).description()
+    else {
+        panic!("a rim arc is its faces' intersection");
+    };
+    let carrier = geom::Curve3::Nurbs(net);
+    let witness = carrier.mid_point(a, b);
+    let spec = topo::EdgeCurveSpec {
+        description: geom_brep::EdgeDescriptionSpec::Intersection {
+            pair,
+            selector: geom_brep::CurveSelector::Witness(witness),
+        },
+        carrier,
+        param_start: a,
+        param_end: b,
+    };
+    body.set_edge_curve(e, spec, Tol::witness()).unwrap();
 }
 
 fn cells(body: &Body<f64>) -> (usize, usize) {
