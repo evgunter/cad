@@ -242,6 +242,7 @@ fn arc_of_program<S>(spec: &ProgramArcData<S>) -> ArcShape {
         } => A::Center(*winding, target_of_program(target)),
         ProgramArcData::Sweep { side, .. } => A::Sweep(*side),
         ProgramArcData::ArcLen { side, .. } => A::ArcLen(*side),
+        ProgramArcData::End { target } => A::End(target_of_program(target)),
     }
 }
 

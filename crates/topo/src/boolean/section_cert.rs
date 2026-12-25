@@ -56,6 +56,14 @@
 //! leaves one face across an edge that crosses the other (S), or it is
 //! within the band of an edge (S′).
 //!
+//! **Two implicit faces**, neither a plane's, are asked the same question
+//! by the same rule (`geom_brep`'s `faces::read_implicit`), and it leaves no
+//! loop to an edge, so S′ is not leaned on there. The surfaces' closed forms
+//! cost far less than the faces' reading, and each of the two is a proof
+//! whatever the other says, so there the faces are asked only before a march
+//! would be run, and where the surfaces' reading refuses, short of a
+//! certified loop (`ops::pair_verdict`).
+//!
 //! # The witnesses, per component
 //!
 //! - **W0, apart**: the section has no component: a closed form counts
@@ -875,11 +883,28 @@ pub(crate) fn classify<T: crate::props::AtRestPolicy>(
         lane,
         band,
         geom_brep::KnownPair::default(),
+        &|| false,
     )
 }
 
+/// **The faces before a march**: `marched`, but where `cleared` holds. The
+/// two faces then clear the pair already, and its section is left unmarched
+/// for the caller to answer (`ops::pair_verdict`).
+pub(super) fn unless_cleared<T: Real>(
+    cleared: &dyn Fn() -> bool,
+    marched: impl FnOnce() -> Section<T>,
+) -> Section<T> {
+    if cleared() {
+        Section::Unmarched
+    } else {
+        marched()
+    }
+}
+
 /// [`classify`] with what the boolean knows of a spline pair handed in
-/// (`known`, read by the spline pair's arm alone).
+/// (`known`, read by the spline pair's arm alone), and `cleared`, asked
+/// before an implicit pair is marched ([`unless_cleared`]).
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn classify_known<T: crate::props::AtRestPolicy>(
     f: &geom::Surface<T>,
     g: &geom::Surface<T>,
@@ -888,9 +913,12 @@ pub(crate) fn classify_known<T: crate::props::AtRestPolicy>(
     lane: Option<T::SsiLane>,
     band: Band,
     known: geom_brep::KnownPair<T>,
+    cleared: &dyn Fn() -> bool,
 ) -> Section<T> {
     use geom::Surface as S;
-    let marched = move |s: &geom_brep::PairSection<T>| of_carried(s.carry(lane, band).as_ref());
+    let marched = move |s: &geom_brep::PairSection<T>| {
+        unless_cleared(cleared, || of_carried(s.carry(lane, band).as_ref()))
+    };
     match (f, g) {
         // Served, its coaxial pose read here on the value's pose.
         (S::Torus { .. }, S::Cone { .. }) | (S::Cone { .. }, S::Torus { .. }) => {
@@ -1705,7 +1733,7 @@ pub(super) fn of_pair_section<T: Decide>(
         }
         &Err(SectionError::Spent(cap)) => return Section::Spent(cap),
         &Err(SectionError::Pinched { predicate }) => return Section::Tangent(predicate),
-        // A cone's aperture or seam guard decided `Zero` over the region:
+        // A cone's aperture guard decided `Zero` over the region:
         // a margin in the band's zero, which a tighter band may part.
         Err(SectionError::ConeAtTheBand { .. }) => {
             return Section::Tangent(SectionCertRead::ConeAtTheBand.erased());

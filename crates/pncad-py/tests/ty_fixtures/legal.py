@@ -47,6 +47,7 @@ from pncad import (
     Lean,
     ContentPin,
     CurveKind,
+    End,
     CheckFinding,
     Maintenance,
     FreeVar,
@@ -58,6 +59,7 @@ from pncad import (
     Doc,
     DocEdit,
     EditError,
+    PathDirectedPoint,
     PersistError,
     StlError,
     DocRef,
@@ -114,6 +116,9 @@ from pncad import (
     Severity,
     Chain,
     Orientation,
+    ArcSide,
+    PathOpen,
+    Radius,
     Start,
     Stretched,
     AuthoredStep,
@@ -504,6 +509,19 @@ declared_stadium: ClosedLoop = (
     .line(2 * m)
     .tangent()
     .tangent_arc_to(Start.arrives_tangent())
+)
+ended: PathDirectedPoint = (
+    Open.at((0 * m, 0 * m)).angle(0 * deg).arc_to(End((1 * m, 1 * m)))
+)
+ended_shut: ClosedLoop = ended.tangent().arc_to(End(Start))
+ended_declared: ClosedLoop = ended.tangent().arc_to(End(Start.arrives_tangent()))
+_directed = Open.at((0 * m, 0 * m)).angle(0 * deg)
+rounded_end: PathOpen = _directed.arc_fillet(End((1 * m, 1 * m)), 0.1 * m)
+rounded_radius: PathOpen = _directed.arc_fillet(Radius(1 * m, ArcSide.Left), 0.1 * m)
+rounded_arrival: PathDirectedPoint = _directed.arc_fillet_arc(
+    End((1 * m, 1 * m)),
+    0.1 * m,
+    Center((-1 * m, 0.5 * m), ArcSweep.Ccw, (-1 * m, 2.5 * m)),
 )
 
 # LIB-PYPU: the group boolean and its placement vocabulary. Lengths
