@@ -1764,6 +1764,8 @@ fn stretches<T: geom::StoresFoot>(
             let read = if stands == of {
                 compare(MeetRead::Order, t, s)
             } else {
+                // question-mark: not-a-search — a sort: every order is owed before any neighbours
+                // are asked.
                 Some(decided(t, s)?)
             };
             match read {
@@ -1771,6 +1773,7 @@ fn stretches<T: geom::StoresFoot>(
                 // `t` lies past this one and before the one at `at`, which is
                 // listed first.
                 Some(_) if at < k => {
+                    // question-mark: not-a-search — a sort: the open order that two were listed in.
                     decided(a.at(order[at].0.on_a), s)?;
                     return Err(MeetFault::Contradiction {
                         readings: "three meetings read in no one order",
