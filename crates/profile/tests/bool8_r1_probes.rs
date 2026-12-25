@@ -675,7 +675,7 @@ fn probe_exhaustive_third_spelling_hunt_across_the_seam() {
                     // which computes a direction and classifies it, and
                     // the declared one, which takes the ray. Every
                     // other closer the table owns (`arc_to(Start)`,
-                    // `tangent_arc_to(Start)`, `fillet(..).to(Start)`)
+                    // `arc_to(End { p: Start })`, `fillet(..).to(Start)`)
                     // mints an ARC, which is not this outline.
                     attempts += 1;
                     if let Ok(tag) = try_author(&ring, Closer::LineTo, t) {

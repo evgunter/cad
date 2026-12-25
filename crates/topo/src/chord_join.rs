@@ -3733,10 +3733,18 @@ impl<T: Decide> SegmentCurve<T> {
     }
 }
 
+/// An arc rim's image has no restatement on its carrier run back. No lane
+/// hands one in: it is a row of a spline chart along a circle, and beside
+/// a spline a circle is minted as the join's scaffold ([`along_edge_spec`]).
+const ARC_RIM_BACK: &str = "a crossing stated as an arc rim of its walls, run back";
+
 /// `spec` run back: the same locus from its other end
 /// ([`geom::Curve3::reversed`]). A scaffold names its start point's trajectory, so it is
 /// re-stated from the other end; any other description is read as
-/// [`chord_description`] reads it.
+/// [`chord_description`] reads it. An image a crossing's selector states
+/// is a function of the carrier's parameter, so it is run back with it
+/// ([`geom_brep::Pcurve::run_back`]): an iso line and an analytic chart's
+/// row restate, and an arc rim refuses ([`ARC_RIM_BACK`]).
 fn run_back<T: Decide>(
     spec: &EdgeCurveSpec<T>,
     face: FaceKey,
@@ -3755,7 +3763,19 @@ fn run_back<T: Decide>(
              carries no scaffold, and only lines and circles are minted as one)",
         )),
         description => Ok(EdgeCurveSpec {
-            description: chord_description(description, face, chart)?,
+            description: match chord_description(description, face, chart)? {
+                geom_brep::EdgeDescriptionSpec::Intersection { pair, selector } => {
+                    geom_brep::EdgeDescriptionSpec::Intersection {
+                        pair,
+                        selector: selector.try_map_images(
+                            pair,
+                            |_, image| image.run_back().ok_or(ARC_RIM_BACK).map_err(invariant),
+                            || invariant("a shared row's image, run back, is no row"),
+                        )?,
+                    }
+                }
+                other => other,
+            },
             carrier,
             param_start: t0,
             param_end: t1,
@@ -6617,6 +6637,78 @@ mod tests {
     use geom_core::Tol;
 
     use geom_core::{Point3, Vec3};
+
+    /// **A crossing run back restates its rows, and refuses an arc rim by
+    /// name** ([`run_back`]): the shared row's images on an edge over
+    /// `[0, 1]` are read at `−t` over `[−1, 0]`, in the pair's order, a
+    /// witness stands, and an arc rim's image states no run back.
+    #[test]
+    fn a_crossing_run_back_restates_its_rows() {
+        use geom_brep::{CurveSelector, EdgeDescriptionSpec, Pcurve, SharedRow, Structural};
+        let key = |n: u64| SurfaceKey::from(slotmap::KeyData::from_ffi((1 << 32) | n));
+        let (own, other) = (key(1), key(2));
+        let pair = geom_brep::SurfacePair::new(own, other);
+        let o = Point3::new(1.0, 2.0, 3.0);
+        let run = |selector| {
+            let spec = EdgeCurveSpec {
+                description: EdgeDescriptionSpec::Intersection { pair, selector },
+                carrier: geom::Curve3::line(o, geom_core::UnitVec3::squared(Vec3::unit_z())),
+                param_start: 0.0,
+                param_end: 1.0,
+            };
+            run_back(&spec, FaceKey::default(), Some(own))
+        };
+        let row = |a, b| {
+            let row = SharedRow::new(pair, (own, a), (other, b)).unwrap();
+            CurveSelector::Structural(Structural::SharedRow(row))
+        };
+        let up = Pcurve::iso_column(0.0, (0.0, 1.0), (0.0, 1.0));
+        let down = Pcurve::iso_column(1.0, (1.0, 0.0), (0.0, 1.0));
+        let back = run(row(up.clone(), down.clone())).unwrap();
+        assert_eq!((back.param_start, back.param_end), (-1.0, 0.0));
+        let EdgeDescriptionSpec::Intersection {
+            pair: kept,
+            selector: CurveSelector::Structural(Structural::SharedRow(rows)),
+        } = &back.description
+        else {
+            panic!("a shared row stays one: {:?}", back.description);
+        };
+        assert_eq!(*kept, pair);
+        for (image, was) in [(own, &up), (other, &down)] {
+            let image = rows.image_on(pair, image).unwrap();
+            for t in [-1.0, -0.25, 0.0] {
+                assert_eq!(
+                    format!("{:?}", image.eval(t)),
+                    format!("{:?}", was.eval(-t))
+                );
+            }
+        }
+        let back = run(CurveSelector::Witness(o)).unwrap();
+        assert!(
+            matches!(
+                back.description,
+                EdgeDescriptionSpec::Intersection {
+                    selector: CurveSelector::Witness(p),
+                    ..
+                } if p.same_bits(o)
+            ),
+            "a witness is a point of the locus"
+        );
+        let rim = Pcurve::IsoArc {
+            line: geom_brep::ChartLine::row(0.0),
+            g0: 0.0,
+            gd: 1.0,
+            t0: 0.0,
+            angle: 1.0,
+            breaks: geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+            ends: Box::default(),
+        };
+        let refused = run(row(rim.clone(), rim));
+        assert!(
+            matches!(&refused, Err(JoinError::SectionInvariant { what, .. }) if *what == ARC_RIM_BACK),
+            "{refused:?}"
+        );
+    }
 
     /// A body with one cylinder face (unit radius about z) and two
     /// vertices on the tilted section ellipse this fixture's own plane

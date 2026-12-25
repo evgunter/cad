@@ -1508,7 +1508,7 @@ pub mod test_support {
         body: &Body<f64>,
         settle: crate::Settle<f64>,
         tol: geom_core::Tol,
-    ) -> Result<(crate::Stop, crate::VolumeEnclosure<f64>), String> {
+    ) -> Result<(crate::Stop, crate::VolumeEnclosure), String> {
         let band = geom_core::Band::linear(tol).map_err(|e| format!("{e:?}"))?;
         let faces = crate::query::all_faces(body);
         let question = settle.within(pinned_budget());
@@ -2034,7 +2034,7 @@ pub fn mint_pcurves_of<T: AtRestPolicy>(
     pcurves::mint_pcurves_of(body, faces, tol)
 }
 pub use props::{
-    AtRestPolicy, Budget, CertifiedPolicy, DraftDoor, DraftDoorOf, HoldsAt, MassMeasurement,
+    AtRestPolicy, Budget, CertifiedPolicy, DraftDoor, DraftDoorOf, HoldsAt, Mass, MassMeasurement,
     MassProperties, MassPropsError, QuadLane, QuadLaneOf, Question, Settle, SettleVerdict,
     ShellClassification, ShellClassifyError, ShellClassifyPayload, ShellDoor, ShellDoorOf,
     ShellRole, SignCertificate, SignLimit, Stop, Unmet, VolumeEnclosure, classify_shells,
@@ -2085,7 +2085,7 @@ pub use euler::VertexJoinRead;
 pub use face_boxes::{FaceBox, FaceBoxes};
 pub use face_normal::FaceNormalRead;
 pub use finish::{
-    AssembleError, Assembled, BOX_SCALAR_LEAVES_ARE_FINISHED, Built, CensusDecision,
+    AssembleError, Assembled, Assembling, BOX_SCALAR_LEAVES_ARE_FINISHED, Built, CensusDecision,
     CensusEscalation, Censused, CensusedLeaf, Completed, CompletedAssembled, FindingFamily,
     FinishedBody, HeldKind, KeptVerdict, KernelOnly, LeafBody, LeafCensus, MoveError, NotFinished,
     Replay, finish, finish_assembled, points_in_session_box, session_box_at, take,

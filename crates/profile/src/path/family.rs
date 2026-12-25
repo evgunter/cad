@@ -145,8 +145,8 @@ use super::verbs::{
 };
 use super::{
     Core, Curve, Drawn, Emitted, Flavor, HasAng, HasPos, Incoming, NoAng, NoPos, Open, PAIRED,
-    PartialPath, PathError, Plain, SeamArrival, Start, TangentArcTarget, Tip, UnitVec2,
-    WithIncoming, in_state, leg_end_tip, linear_band, seam_joint,
+    PartialPath, PathError, Plain, SeamArrival, Start, Tip, UnitVec2, WithIncoming, in_state,
+    leg_end_tip, linear_band, seam_joint,
 };
 
 // ------------------------------------------------------------------
@@ -1922,7 +1922,7 @@ impl<T: geom_core::Decide, F: Flavor> PointLeg<T, F> for verbs::Bulge<T, Start> 
 
 /// The SHARP arc seam with its arrival DECLARED. The bulge fixes the
 /// arc's end tangent, so nothing is overdetermined: the spec constructs
-/// and the target checks, exactly as on `tangent_arc_to`.
+/// and the target checks, exactly as for [`End`].
 impl<T: geom_core::Decide, F: Flavor> PointLeg<T, F> for verbs::Bulge<T, super::ArrivesTangent> {
     type Out = Result<ClosedLoop<T>, PathError<T>>;
     fn leg_from(mut path: PartialPath<T, HasPos<F>, NoAng>, spec: Self, tol: Tol) -> Self::Out {
@@ -2083,14 +2083,38 @@ impl<T: ArcCarrierScalar, F: Flavor> DirectedLeg<T, F> for ArcLen<T> {
     }
 }
 
-impl<T: ArcCarrierScalar, F: Flavor, Tgt: TangentArcTarget<T, F>> DirectedLeg<T, F> for End<Tgt> {
-    type Out = Tgt::Out;
+impl<T: ArcCarrierScalar, F: Flavor> DirectedLeg<T, F> for End<Point2<T>> {
+    type Out = Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T>>;
     fn to_wire(&self) -> ArcData<T> {
         ArcData::End {
-            target: self.p.to_wire(),
+            target: Target::Point(self.p),
         }
     }
     fn leg_from(path: PartialPath<T, HasPos<F>, HasAng>, spec: Self, tol: Tol) -> Self::Out {
-        Tgt::tangent_arc_from(path, spec.p, tol)
+        path.arc_end_at_point(spec.p, tol)
+    }
+}
+
+impl<T: ArcCarrierScalar, F: Flavor> DirectedLeg<T, F> for End<Start> {
+    type Out = Result<ClosedLoop<T>, PathError<T>>;
+    fn to_wire(&self) -> ArcData<T> {
+        ArcData::End {
+            target: Target::Start,
+        }
+    }
+    fn leg_from(path: PartialPath<T, HasPos<F>, HasAng>, _spec: Self, tol: Tol) -> Self::Out {
+        path.arc_end_at_start(SeamArrival::Undeclared, tol)
+    }
+}
+
+impl<T: ArcCarrierScalar, F: Flavor> DirectedLeg<T, F> for End<super::ArrivesTangent> {
+    type Out = Result<ClosedLoop<T>, PathError<T>>;
+    fn to_wire(&self) -> ArcData<T> {
+        ArcData::End {
+            target: Target::StartArriving,
+        }
+    }
+    fn leg_from(path: PartialPath<T, HasPos<F>, HasAng>, _spec: Self, tol: Tol) -> Self::Out {
+        path.arc_end_at_start(SeamArrival::Checked, tol)
     }
 }

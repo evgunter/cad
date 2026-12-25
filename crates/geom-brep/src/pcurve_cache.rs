@@ -1646,6 +1646,36 @@ impl<T: Real> Pcurve<T> {
         }
     }
 
+    /// **This image read on its carrier run back**
+    /// ([`geom::Curve3::reversed`], whose point at `t` is the carrier's at
+    /// `−t`): `q(t) = p(−t)`, for an iso line and a harmonic image, whose
+    /// restatement negates each term odd in `t` and rounds nothing. `None`
+    /// for every other image, a harmonic one that holds a conic's height
+    /// ([`Channel::Along`]) among them.
+    #[must_use]
+    pub fn run_back(&self) -> Option<Self> {
+        let channel = |c: &Channel<T>| match *c {
+            Channel::Angle { phase, winding } => Some(Channel::Angle {
+                phase,
+                winding: -winding,
+            }),
+            Channel::Free { c, a, b, l } => Some(Channel::Free { c, a, b: -b, l: -l }),
+            Channel::Along(_) => None,
+        };
+        match self {
+            Pcurve::Harmonic { u, v } => Some(Pcurve::Harmonic {
+                u: channel(u)?,
+                v: channel(v)?,
+            }),
+            Pcurve::IsoLine { line, at0, rate } => Some(Pcurve::IsoLine {
+                line: *line,
+                at0: *at0,
+                rate: -*rate,
+            }),
+            _ => None,
+        }
+    }
+
     /// **The chart line an iso image stores** ([`HeldLine`]): what an
     /// [`Pcurve::IsoLine`] or an [`Pcurve::IsoArc`] stores as its
     /// [`ChartLine`], with the rate it moves along it. `None` for every
@@ -16886,6 +16916,9 @@ mod fitted_arm_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod plane_net_rows;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod run_back_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 pub(crate) mod spline_door_rows;
