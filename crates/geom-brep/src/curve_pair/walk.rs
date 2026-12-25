@@ -71,50 +71,52 @@
 //! # A found meeting answers for its stretch
 //!
 //! A piece pair is settled by a meeting already found where that meeting's
-//! window over the two pieces bounds a reach and the bend over it is at most
-//! `e/4` ([`Answers`]): every pair of the pieces within the band's
-//! escalation `e` is then in one stretch with the meeting, and a stretch
-//! with one meeting is that meeting (C5). Nothing is polished, so nothing
-//! rests on where a parameter as wide as a box puts a point.
+//! window over the two pieces bounds a reach ([`Answers`]): every pair of the
+//! pieces within the band's escalation `e` is then in one stretch with the
+//! meeting, and a stretch with one meeting is that meeting (C5). Nothing is
+//! polished, so nothing rests on where a parameter as wide as a box puts a
+//! point.
 //!
-//! Let `(s, t)` be the meeting's parameters, `w` the gap there, `|w| < e`,
-//! and `(α, β)` the arcs from them to a pair of the pieces within `e`,
-//! `m = max(|α|, |β|)`. The window (`pose`'s module docs, "The gap's lower
-//! bound") holds every pair of the pieces and every pair between them and
-//! the meeting. Its basin leaves `σ = g − K·span > K·span`, its move puts
-//! `m ≤ m₋`, and `b = K·m₋²/2` is the bend.
+//! Let `(s, t)` be the meeting's parameters, `w` the gap there, and `(α, β)`
+//! the arcs from them to a pair of the pieces within `e`, `m = max(|α|, |β|)`.
+//! The window (`pose`'s module docs, "The gap's lower bound") holds every pair
+//! of the pieces and every pair between them and the meeting. With `x = σ_w +
+//! e`, its basin leaves the sine `σ = g − K·span > K·span`, and its move is
+//! that `2K·x < σ²` and puts `m ≤ m₋`, so `b = K·m²/2` is under `x`.
 //!
-//! - **The gap is known, and not measured again.** A meeting is a point read
-//!   within the zero of each span. A point read at a span's end is within the
-//!   zero of the end as the span names it, which is within the zero of its
-//!   carrier's own ([`Span::joined`]), so the two carriers' points at `s` and
-//!   `t` are at most three zeros apart. Measured at `s` and `t` over a box
-//!   the gap is as wide as a parameter there is.
+//! - **The gap is known, and not measured again.** A meeting is listed where
+//!   its point is read within the zero of each span (`read_both` for an end
+//!   or a witness, `pair_both` for a polished pair). A point read at a span's
+//!   end is within the zero of the end as the span names it, which is within
+//!   the zero of its carrier's own ([`Span::joined`]). So `|w|` is at most
+//!   three zeros. Measured at `s` and `t` over a box the gap is as wide as a
+//!   parameter there is.
 //! - **The way there is a stretch.** Let `D(τ)` be the difference of the two
-//!   points at `(τα, τβ)`, `τ ∈ [0, 1]`. It is `L(τ) + r(τ)`, `L` affine and
-//!   `|r| ≤ b`, so `|L|` is at most `max(|w|, e + b)` and
-//!   `|D| ≤ e + 2b ≤ 3e/2 = P` all the way.
+//!   points at `(τα, τβ)`, `τ ∈ [0, 1]`. `|D″| ≤ K·m²`, so `D` stands off the
+//!   chord between its two ends by at most `K·m²/8 = b/4`, and `|D|` is at
+//!   most `x + x/4` all the way.
 //! - `D′` is `uα − vβ` turned by at most `K·m²`, so
-//!   `|D′| ≥ (g − K·m)·m ≥ σ·m`, and `|D″| ≤ K·m²`. So `|D|²/2` has a second
-//!   derivative of at least `|D′|² − |D|·|D″| ≥ m²(σ² − K·P)`.
-//! - `m₋ ≥ e/σ`, so `b ≤ e/4` gives `K ≤ σ²/(2e)`, and `K·P ≤ 3σ²/4 < σ²`.
-//!   So `|D|` is convex enough to be no greater on the way than at the
-//!   greater of its two ends: within `e` for a pair within `e`, and within
-//!   the band's zero for a pair within it. Such a pair is on the meeting's
-//!   own stretch, and one within the zero is the meeting again.
+//!   `|D′| ≥ (g − K·m)·m ≥ σ·m`, and `|D|²/2` has a second derivative of at
+//!   least `|D′|² − |D|·|D″| ≥ m²(σ² − 5K·x/4) > 0`. So `|D|` is no greater on
+//!   the way than at one of its two ends: a pair within `e` is joined to the
+//!   meeting within `e`, or no further apart than the meeting itself was
+//!   read, and one within the zero is the meeting again.
 //! - **It leaves neither span**, since both of its ends are on both. The
 //!   meeting is at each span's end or inside it, a point past an end being no
-//!   meeting, and the pieces are cut from the spans. A span is an interval of
-//!   its parameter, so it holds every parameter between. On a closed carrier
-//!   the meeting may be named a turn from the piece, and the way between them
-//!   is then all the way round: a closed curve turns by `2π` at least, so
-//!   `K·span` is past `g/2` there and no basin is proved. A curve that comes
-//!   back to the point that it left is the same.
+//!   meeting, and on a closed carrier it is named on the span's own turn
+//!   ([`Span::branch`]). The pieces are cut from the spans. A span is an
+//!   interval of its parameter, so it holds every parameter between. A
+//!   meeting named at another foot of its point, outside the span
+//!   (`work/cpair/a-point-inside-a-span-is-reported-at-a-parameter-outside-it.md`),
+//!   answers for nothing in it: a curve that comes back to a point turns by
+//!   half a turn at least on the way, so `K·span` is past `g/2` and no basin
+//!   is proved.
 //!
 //! No end is asked for: any found meeting answers, a witness or a pair the
 //! walk itself polished as well as an end. One held at an end of each span
 //! reads one-sided where the two-sided window bounds no reach, as a polished
-//! pair does ([`window`]), and the argument is the same with `g` its own.
+//! pair does ([`window`]), and the argument is the same with `g` its own and
+//! `|w|` for `σ_w`.
 //!
 //! **Nothing of it is on the record.** Which pieces a meeting answers for
 //! turns on how wide the pieces and the box are, and which meeting is asked
@@ -170,8 +172,7 @@ use crate::curve_pair::span::SpanRead;
 use geom::{Curve3, CurveKind, OnCarrier, ParamSide, PieceStep};
 use geom_core::bisect::{Step, bisect};
 use geom_core::k_stats::{
-    Answer, Answered, AttemptEnd, Pick, Says, choose, decide, decide_reported, prove, proved,
-    straddle,
+    Answer, Answered, AttemptEnd, Pick, Says, choose, decide, decide_reported, proved, straddle,
 };
 use geom_core::{Band, Decide, Margin, MarginDiag, Point3, Sign, SupSpeed, Vec3};
 
@@ -225,9 +226,6 @@ geom_core::decisions! {
         ReturnApart,
         /// A piece is wider than the walk stops at.
         Piece,
-        /// The curves bend too little over a found meeting's window for a
-        /// pair there to be off its stretch.
-        Answered,
     }
 }
 
@@ -781,11 +779,9 @@ struct Answers {
 
 impl Answers {
     /// Whether the meeting at `(s, t)` answers for the pieces `pa` and `pb`:
-    /// its window over them bounds a reach, and over that reach the carriers
-    /// bend by at most a quarter of the band's escalation
-    /// (`PairWalkRead::Answered`), as its own gap is, at most three of the
-    /// band's zeros (module docs). `false` where
-    /// that is not proved, which says nothing.
+    /// its window over them bounds a reach, its gap at most three of the
+    /// band's zeros (module docs, "The gap is known"). `false` where that is
+    /// not proved, which says nothing.
     fn answer<T: Decide>(
         &mut self,
         (ra, pa, s): (&Read<'_, '_, T>, Piece<T>, T),
@@ -808,12 +804,7 @@ impl Answers {
             || {
                 let known = band.zero_width().at::<T>() * T::from_f64(3.0);
                 let bound = window_over((ra, s), (rb, t), (span, Some(known)), band);
-                if !geom_core::is_finite_length(bound.reach) {
-                    return false;
-                }
-                let most = (bound.bend * T::from_f64(4.0)).max(known);
-                let room = Margin::of(band.escalate_width().at::<T>() - most);
-                matches!(prove(PairWalkRead::Answered, room), Ok(Sign::Positive))
+                geom_core::is_finite_length(bound.reach)
             },
             |_| true,
         );
