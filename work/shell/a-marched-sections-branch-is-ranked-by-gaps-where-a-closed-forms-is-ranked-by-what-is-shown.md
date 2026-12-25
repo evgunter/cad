@@ -30,3 +30,15 @@ a proof, and it is one question with two readings.
 What would close it: the marched pick ranks by the reading that `nearer`
 makes, over the component's own run, and the two share it. A row begins
 the search on a loop's axis of symmetry.
+
+## Done
+
+Both picks go through `shown_nearest` (`crates/topo/src/offset_derive.rs`), which
+ranks two branches by `nearer` over each one's own run. The row is
+`offset_derive::branches::a_component_whose_foot_is_not_found_is_ranked_by_what_is_shown`.
+
+What still rests on a foot: whether a component is a candidate at all. Its turn
+about the surfaces, and whether it runs with the edge, are read at the least of
+its knot spans' feet (`passes_nearest`), which is not shown to be its nearest
+point. A foot at a wrong place could drop the right loop there. The three points
+have to agree, as before.
