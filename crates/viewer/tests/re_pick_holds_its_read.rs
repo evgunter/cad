@@ -121,8 +121,10 @@ fn split_each(tol: Tol) -> Doc<ProfileProgram> {
 }
 
 /// **What the tool opens on writes what the slot reads**, over every
-/// document of the corpus, and one with a split of each member. The only slots it opens empty on are the planes
-/// that are a pose moved off a face or an edge, which no pick writes.
+/// document of the corpus, and one with a split of each member. The only
+/// slots it opens empty on are those that no pick writes: the planes that
+/// are a pose moved off a face or an edge, and the read by which each
+/// member's split reads its own.
 ///
 /// *Breaks if* a read is turned into the pick of another entity or body:
 /// the read committed is then another.
@@ -136,8 +138,11 @@ fn what_the_tool_opens_on_writes_what_the_slot_reads() {
     opened_over(&mut opened, "a split of each member", &split_each(tol), tol);
     let moved =
         |line: &String| line.contains("tool: Pose(Slide") || line.contains("tool: Pose(Spin");
+    // Each member's split reads its own member, which no one pick writes.
+    let own =
+        |line: &String| line.starts_with("a split of each member ") && line.contains(" target: ");
     assert!(
-        opened.empty.iter().all(moved),
+        opened.empty.iter().all(|line| moved(line) || own(line)),
         "{}",
         opened.empty.join("\n")
     );
