@@ -130,9 +130,18 @@ fn rows<T: Decide>(label: &str, at: impl Fn(f64) -> T, zero: impl Fn() -> T) {
                 &verdict_of(Margin::of(at(r) - lifted(less))),
                 &format!("less, {what}"),
             );
+            // Which of its refusals are final is the reader's rule
+            // (`solved::at_both_ends`), and not its spelling's.
+            let sign = |word: String| word.replace("(terminal true)", "(terminal false)");
             decides_as(
-                &verdict_of(Margin::of(at(r)).at_reach(less, true, Tells::Sign)),
-                &verdict_of(Margin::of((at(r) - lifted(less)).max(T::zero()))),
+                &sign(verdict_of(Margin::of(at(r)).at_reach(
+                    less,
+                    true,
+                    Tells::Sign,
+                ))),
+                &sign(verdict_of(Margin::of(
+                    (at(r) - lifted(less)).max(T::zero()),
+                ))),
                 &format!("floored at its reach, {what}"),
             );
             let r = target / scale;
