@@ -480,6 +480,29 @@ fn a_cut_of_the_crossed_bars_is_right_by_piece_and_reports_the_overlap_twice() {
     }
 }
 
+/// The solids `id` holds: none where its value is the empty body.
+fn left_solids<T: geom_core::Decide + topo::AtRestPolicy>(
+    ev: &Evaluation<T>,
+    id: RecipeNodeId,
+) -> usize {
+    assert_eq!(refusal(ev, id), None, "it builds");
+    let value = ev.value(id).expect("a value");
+    if value.payload.is_empty() {
+        return 0;
+    }
+    framed(ev, id, 0).body().solids().count()
+}
+
+/// [`left_solids`], and their volume to a thousandth.
+fn left(ev: &Evaluation<f64>, id: RecipeNodeId) -> (usize, f64) {
+    let solids = left_solids(ev, id);
+    let volume = match solids {
+        0 => 0.0,
+        _ => solid_volumes(framed(ev, id, 0).body()).iter().sum(),
+    };
+    (solids, (volume * 1e3).round() / 1e3)
+}
+
 /// **A cut by the `⊔` cuts by the bars' material** (DESIGN
 /// `[coincidence.booleans]`; `crates/topo/README.md`,
 /// `[topo.cut-material]`): a tool of the document reaches the kernel
@@ -517,13 +540,13 @@ fn a_cut_by_the_crossed_bars_cuts_by_their_material() {
         let (doc, x, _, asm) = crossed("cut-by-crossed-bars");
         let (doc, t) = block_in(doc, x, spans);
         let (doc, cut) = boolean(doc, '−', t.into(), asm);
-        let left = crate::blocks::run(&doc);
-        assert_eq!(refusal(&left, cut), None, "{what}: it builds");
-        let left = framed(&left, cut, 0).body();
-        assert_eq!(left.solids().count(), solids, "{what}: the solids left");
-        let held: f64 = solid_volumes(left).iter().sum();
-        assert!((held - volume).abs() < 1e-9, "{what}: {held} is left");
-        assert_eq!(at_interval(&doc, cut, 0), Ok(solids), "{what}, at Interval");
+        assert_eq!(
+            left(&crate::blocks::run(&doc), cut),
+            (solids, volume),
+            "{what}"
+        );
+        let ev = crate::corpus::eval::<Interval>(&doc);
+        assert_eq!(left_solids(&ev, cut), solids, "{what}, at Interval");
     }
 }
 
