@@ -2027,7 +2027,9 @@ pub(crate) fn decide_cover<T: Decide>(
     // is decided, and else by the first's: each piece's is decided, but not
     // always by means that decide the one. The first's margin is then a
     // decided one and not the verdict's tightest, which may be another
-    // piece's.
+    // piece's. The one decision's recording is dropped on that ground alone
+    // (ledger row F86): a caller for which no piece is recorded in its place
+    // splices it.
     let take_all = |one: &dyn Fn() -> bool| {
         let one = geom_core::k_stats::sealed(one);
         if *one.look() {

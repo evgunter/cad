@@ -3625,7 +3625,10 @@ Notes (verified honest, kept for the design conversation):
   refutes nothing (`locus.rs` `definite_over_in_band`).
 
   **Kind: answer.** The answer is the reading's that is taken, by its own
-  record. The one left was undecided, or does not bear on it.
+  record. The one left was undecided, or does not bear on it. That rests on
+  another being taken, in each of these: every caller of `first_road` goes
+  on to a longer reading, and whatever is read after a contact not taken is
+  recorded by itself.
 
   **Carried as `k_stats::Sealed::dropped_under("F84")`.**
 
@@ -3647,7 +3650,8 @@ Notes (verified honest, kept for the design conversation):
 
   **Kind: search.** The pieces that are kept are decided again in the
   caller's frame, in their own order (`record`), and one left undecided is
-  the refusal.
+  the refusal. The one decision of them all is dropped only since the first
+  piece's reading is recorded in its place.
 
   **Carried as `k_stats::Sealed::dropped_under("F86")`.**
 
