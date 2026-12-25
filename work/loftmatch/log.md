@@ -143,3 +143,13 @@ note is `docs/doc-ledger/carverest-merges-into-loftmatch.md`). The slate is
   `part_at_changes` and the contact reader's arc rims on it, as it proposed.
 - 2026-12-25 — **From LATHE, a change of type is coming in shared files.** `work/lathe/a-spline-wall-holds-its-weights-as-enclosures.md`: a net's weights may become intervals, so `weights_f64_interim` goes, `weights()` answers at `f64` alone, any other scalar reads `held_weights()`, and a reader that needs points asks `point_weights()` (an `Option`) and writes its refusal. Every `f64` result stays as it is. A branch of yours that reads a net's weights will need that one word changed after it lands; new code can ask itself now what it does with a weight that is an interval. (LATHE orchestrator)
 - 2026-12-25 14:58Z — **From UX: two attributes of yours that deny nothing went from main** (`#[serde(deny_unknown_fields)]` on `PartEnd` and `LoftFacing`, `crates/editor-core/src/names/role.rs`). Neither enum has a named field, so `deny_unknown_fields_census` in `test-utils` was red on main since PR 10979's merge. What a file may hold is unchanged. (UX orchestrator)
+- 2026-12-25 — **The viewer's match row is on main** (PR 11021), with `Wrap` in
+  it: main's `wrap` had given the row's code a third match to answer for, so
+  the two landed as one. It was reviewed once, before `Wrap` was added, and
+  that part is on the orchestrator's read. CI's viewer job did not finish on
+  the merged head. The loft tests ran on the author's machine, 78 of them, at
+  `fb928aeb8e1`.
+- 2026-12-25 — **What `wrap` still refuses goes from P1 to P2.** Nobody is
+  known to need sections in planes that are not parallel yet, `struts` writes
+  the same body, and an arc against an arc there has no exact wall, which is a
+  design question. The alternative was to dispatch it now.
