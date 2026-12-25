@@ -417,8 +417,15 @@ impl<T: Decide + Bounds> Sides<T> {
     }
 }
 
-/// The plane-supporting faces of `chains`, each once.
-fn faces<T: geom_core::Real, B>(chains: &[Chain<T, B>]) -> Vec<FaceKey> {
+/// The requested sides of each support of `chains` that has any to read
+/// ([`Sides::of`]).
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: decides only
+// through classify; a bracket read only to report a refusal or to pick
+fn faces<T: Decide + Bounds, B: Banded<T>>(
+    body: &Body<T>,
+    chains: &[Chain<T, B>],
+    band: Band,
+) -> Result<Vec<Sides<T>>, BlendError> {
     let mut faces: Vec<FaceKey> = chains
         .iter()
         .flat_map(Chain::links)
@@ -427,6 +434,9 @@ fn faces<T: geom_core::Real, B>(chains: &[Chain<T, B>]) -> Vec<FaceKey> {
     faces.sort_unstable();
     faces.dedup();
     faces
+        .into_iter()
+        .filter_map(|face| Sides::of(body, chains, face, band).transpose())
+        .collect()
 }
 
 /// **The largest size at which every face's trims go round it**, at most
@@ -447,10 +457,8 @@ pub(super) fn largest<T: Decide + Bounds, B: Banded<T>>(
     let share = (corner / certified_lo(size)).clamp(0.0, 1.0);
     let under = ((share * f64::from(SHARES)) as u32).saturating_sub(1);
     let mut least = corner;
-    for face in faces(chains) {
-        if let Some(sides) = Sides::of(body, chains, face, band)?
-            && !sides.open(under)
-        {
+    for sides in faces(body, chains, band)? {
+        if !sides.open(under) {
             least = least.min(sides.largest(size));
         }
     }
@@ -478,10 +486,7 @@ pub(super) fn stay_open<T: Decide + Bounds, B: Banded<T>>(
     let decision = BlendDecision::FaceTrims;
     let mut first: Option<(f64, UnbuiltEnd)> = None;
     let mut in_band = None;
-    for face in faces(chains) {
-        let Some(sides) = Sides::of(body, chains, face, band)? else {
-            continue;
-        };
+    for sides in faces(body, chains, band)? {
         let mut closes = None;
         for (edge, reading) in sides.readings(T::one()) {
             match classify_reported(BlendSite::Chain, decision, Margin::of(reading), band) {
