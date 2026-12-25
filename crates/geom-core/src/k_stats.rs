@@ -433,7 +433,6 @@ where
 /// recorded work on threads of its own takes it once, before it starts
 /// them, and runs that work inside [`Self::run`].
 #[derive(Clone)]
-#[cfg_attr(not(feature = "test-support"), derive(Debug))]
 pub struct Spawner {
     role: Role,
     attempts: usize,

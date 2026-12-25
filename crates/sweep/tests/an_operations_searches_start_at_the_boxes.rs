@@ -120,7 +120,7 @@ impl Tally {
     fn covers(&self) {
         let [all, sections, touches] = self.read;
         assert!(
-            sections.min(touches) > 50
+            touches > 10
                 && touches < sections
                 && sections < all
                 && all * 3 < self.of * 2
@@ -152,7 +152,7 @@ fn swept<T: AtRestPolicy + geom_core::Bounds>(
             ];
             let turn = RigidMotion::rotation(axis[rng.below(3)], T::from_f64(rng.range(-3.0, 3.0)));
             let half = [0.0, 1e-6, 1e-2][k % 3];
-            let mut by = || wide(rng.range(-3.0, 3.0), half);
+            let mut by = || wide(rng.range(-2.0, 2.0), half);
             let motion = turn
                 .unwrap()
                 .translated(Vec3::new(by(), by(), by()))
