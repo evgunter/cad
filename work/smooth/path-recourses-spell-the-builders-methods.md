@@ -2,11 +2,13 @@
 id: path-recourses-spell-the-builders-methods
 kind: issue
 title: path refusals' recourses spell the builder's methods (.tangent(), line(len), Start.arrives_tangent()), which the viewer shows to an author who picks verbs
-status: dispatched
+status: closed
 opened: 2026-12-10
 priority: P2
 cost: E
 branch: smooth/recourses
+closed: 2026-12-25
+pr: 11115
 ---
 
 
