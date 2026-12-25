@@ -684,3 +684,7 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 - **The red of PR 10525 is cured on its lane's tree**: an edge whose end a member may be inside of waits at the near bound of all that a met edge would take. No member refuses beside a clean box in 900 with it, 54 to 66 of about 1,100 without; `f64` is unmoved. No wrong certificate of a whole question was found without it (687 boxes, 3,435 members), so the fault stayed within one ray, as far as the draw shows. Two members that answered otherwise in one run are still to be read.
 - **The two red rows change what they ask**, on terms: a ray's refusal and side stay, and the record is compared for the whole walk over the same bodies, where a leaf reads it. The reason, and a fault that reddens them, go with it.
 - SPLICE met the slowness that PR 11182 mends, on a main from before it, and times its rows again.
+
+2026-12-25, 22:06Z
+
+- **PR 11234 is reviewed: not mergeable as it is**, 3 MAJOR, 3 MINOR, 7 NOTE, with red rows for each MAJOR on `attempts/review-one-sided-door` (the report is there too). The door held under attack and nothing is worse than on main. Two claims do not hold: the walk that it mends still certifies over members that refuse, on a spline whose span ends about a knot and through `offset_derive`'s `nearer`; and `end_root`'s window, called a proof, certifies in 24 of 24 purpose-made boxes over a member that refuses. Main has all three. Every bad member refuses and none answers otherwise. A fix pass, then a second review of what it changes.
