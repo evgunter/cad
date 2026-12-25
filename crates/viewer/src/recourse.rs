@@ -501,10 +501,12 @@ pub enum Question {
     IntoWorld,
     /// Whether an act lands, and answers its failure.
     Act(ActAsked),
+    /// Whether the loft an op makes, or matches again, builds.
+    Loft(Box<SessionOp>),
 }
 
 /// **A [`Question`]'s answer**, with the key it was asked under.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub enum Answered {
     /// `None` for a node with no body.
     Door(BodyAsked, Option<ProductAct>),
@@ -514,6 +516,8 @@ pub enum Answered {
     IntoWorld(Result<String, String>),
     /// Whether it does.
     Act(ActAsked, bool),
+    /// Where its sections stand, and why it does not build.
+    Loft(Box<SessionOp>, crate::loftmatch::Tried),
 }
 
 /// **What a trial found of an act**, as an offer is drawn off it.

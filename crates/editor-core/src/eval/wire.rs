@@ -6851,6 +6851,31 @@ fn kernel_match<T: Decide>(
     Ok(sweep::LoftMatch::Struts(struts))
 }
 
+/// **Where the sections of the loft `node` stand**, first to last, over
+/// the document's nominal values: each section's plane in the first
+/// section's own coordinates, as [`wire_loft`] skins them, whether or not
+/// the loft builds. `None` for a node that is no loft, or a station whose
+/// numbers do not make a plane.
+#[doc(hidden)]
+#[must_use]
+pub fn loft_section_planes<P: crate::program::ProfilePayload>(
+    doc: &crate::Doc<P>,
+    node: RecipeNodeId,
+) -> Option<Vec<RigidMotion<f64>>> {
+    let found @ crate::Node::Loft { then, .. } = doc.node(node)? else {
+        return None;
+    };
+    let vals = slots::eval_slots(doc, found, doc.nominal_env()).ok()?;
+    core::iter::once(Some(profile::SketchPlane::xy()))
+        .chain(
+            then.iter()
+                .enumerate()
+                .map(|(after, at)| station_plane(after + 1, &at.station, &vals).ok()),
+        )
+        .map(|plane| plane.map(|plane| plane.frame()))
+        .collect()
+}
+
 /// **Section `section`'s plane**: the first section's, carried by the
 /// station's moves in order, each a slide along or a spin about one of
 /// the first section's own axes through its origin.

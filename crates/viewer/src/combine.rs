@@ -3942,9 +3942,17 @@ pub fn member_read(read: impl Into<Operand>, at: &[i64]) -> pncad::document::Bod
 /// which every count of sections admits. A station's SHAPE (which
 /// moves, along which axes) is not edited here: only
 /// `DocEdit::SetLoftSections` re-writes it.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+///
+/// **It holds the match too** ([`crate::loftmatch::MatchDraft`]), and is
+/// opened on a loft there is to edit that ([`Self::of`]): the sections are
+/// the loft's then, and a pick changes none of them.
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct LoftTool {
     sections: Vec<SpokenNode>,
+    matching: crate::loftmatch::MatchDraft,
+    /// The loft whose match is edited, and the match it had as the tool
+    /// opened; `None` while one is made.
+    of: Option<(SpokenNode, crate::loftmatch::MatchDraft)>,
 }
 
 /// **How far each later loft section stands from the one before it**,
@@ -3961,9 +3969,80 @@ pub fn loft_step(longest: Option<f64>, unit: pncad::quantity::LengthUnit) -> f64
 }
 
 impl LoftTool {
-    /// Feed one node pick: the next section, in skin order.
+    /// **The tool that edits the match of `loft`**; `None` for a node that
+    /// is no loft of profiles `doc` holds.
+    #[must_use]
+    pub fn of(doc: &Doc<ProfileProgram>, loft: RecipeNodeId) -> Option<Self> {
+        let Node::Loft { first, then, .. } = doc.node(loft)? else {
+            return None;
+        };
+        let sections = core::iter::once(first)
+            .chain(then.iter().map(|section| &section.profile))
+            .map(|&profile| Some(doc.spoken(doc.defined_by(profile)?.0)))
+            .collect::<Option<_>>()?;
+        let matching = crate::loftmatch::MatchDraft::of(doc, loft)?;
+        Some(Self {
+            sections,
+            of: Some((doc.spoken(loft), matching.clone())),
+            matching,
+        })
+    }
+
+    /// **The tool as `doc` leaves it, where its loft changed under it**: the
+    /// one opened on the loft again, or none for a loft that is gone.
+    /// `None` where the loft is as it was, or one is being made.
+    #[must_use]
+    pub(crate) fn reopened(&self, doc: &Doc<ProfileProgram>) -> Option<Option<Self>> {
+        let (_, was) = self.of.as_ref()?;
+        let now = Self::of(doc, self.loft()?);
+        let stands = now.as_ref().is_some_and(|now| {
+            now.picks() == self.picks()
+                && (now.of.as_ref()).is_some_and(|(_, now)| now.stated(None) == was.stated(None))
+        });
+        (!stands).then_some(now)
+    }
+
+    /// **What of the match a person made here, said for what closing the
+    /// tool loses**: the struts of a loft being made, and that the match of
+    /// one there is was changed.
+    pub(crate) fn match_made(&self, by: Speaker<'_>) -> Option<(usize, Sentence)> {
+        match &self.of {
+            Some((loft, was)) => (*was != self.matching).then(|| {
+                (
+                    1,
+                    pncad::document::sentence!("the match of ", by.mention(loft)),
+                )
+            }),
+            None => {
+                let struts = self.matching.struts().len();
+                let s = if struts == 1 { "" } else { "s" };
+                (struts > 0).then(|| (struts, format!("{struts} strut{s}").into()))
+            }
+        }
+    }
+
+    /// The loft whose match is edited, where the tool is open on one.
+    pub fn loft(&self) -> Option<RecipeNodeId> {
+        self.of.as_ref().map(|(loft, _)| loft.id())
+    }
+
+    /// The match drafted.
+    pub fn matching(&self) -> &crate::loftmatch::MatchDraft {
+        &self.matching
+    }
+
+    /// The match drafted, to change it.
+    pub fn matching_mut(&mut self) -> &mut crate::loftmatch::MatchDraft {
+        &mut self.matching
+    }
+
+    /// Feed one node pick: the next section, in skin order. The sections
+    /// of a loft there is stay as they are.
     pub fn pick(&mut self, doc: &Doc<ProfileProgram>, node: RecipeNodeId) {
-        self.sections.push(doc.spoken(node));
+        if self.of.is_none() {
+            self.sections.push(doc.spoken(node));
+            self.matching.section_added();
+        }
     }
 
     /// Drop the first section that is `node`. Answers whether one was.
@@ -3971,6 +4050,7 @@ impl LoftTool {
         let at = self.sections.iter().position(|held| held.id() == node);
         if let Some(at) = at {
             self.sections.remove(at);
+            self.matching.section_dropped(at);
         }
         at.is_some()
     }
@@ -3980,9 +4060,9 @@ impl LoftTool {
         self.sections.iter().map(SpokenNode::id).collect()
     }
 
-    /// Drop every section.
+    /// Drop every section, and the match of them.
     pub fn clear(&mut self) {
-        self.sections.clear();
+        *self = Self::default();
     }
 
     /// **The panel's held-picks line**: `section 1`, `section 2`, … in
@@ -4009,21 +4089,21 @@ impl LoftTool {
     /// The survival step ([`crate::seats`]): a section whose node left
     /// the document leaves the list, and the sections after it close up.
     pub fn reconcile(&mut self, doc: &Doc<ProfileProgram>) -> Vec<SeatEvent> {
-        let (kept, gone): (Vec<_>, Vec<_>) = core::mem::take(&mut self.sections)
-            .into_iter()
-            .partition(|node| doc.node(node.id()).is_some());
-        self.sections = kept;
-        gone.into_iter()
-            .map(|node| SeatEvent::PickLost {
+        let mut gone = Vec::new();
+        while let Some(at) = (self.sections.iter()).position(|node| doc.node(node.id()).is_none()) {
+            gone.push(SeatEvent::PickLost {
                 seat: Seat::LoftSection,
-                node,
-            })
-            .collect()
+                node: self.sections.remove(at),
+            });
+            self.matching.section_dropped(at);
+        }
+        gone
     }
 
     /// The held sections spoken again from `doc` ([`Seats::respeak`]).
     pub fn respeak(&mut self, doc: &Doc<ProfileProgram>) {
-        for node in &mut self.sections {
+        let of = self.of.as_mut().map(|(loft, _)| loft);
+        for node in self.sections.iter_mut().chain(of) {
             *node = node.respoken(doc);
         }
     }
@@ -4049,7 +4129,8 @@ impl LoftTool {
 /// **The loft the loft tool commits** ([`SessionOp::AddLoft`]): through
 /// `first` and then `then` in skin order, each later section slid
 /// [`loft_step`] further along the first's own `z` than the one before
-/// (the sections' `longest` side, metres), written in `notation`'s length unit, at v degree 1.
+/// (the sections' `longest` side, metres), written in `notation`'s length
+/// unit, at v degree 1, matched by `matching`.
 ///
 /// # Errors
 ///
@@ -4059,6 +4140,7 @@ pub fn loft_op(
     first: RecipeNodeId,
     then: &[RecipeNodeId],
     longest: Option<f64>,
+    matching: pncad::document::LoftMatch<Formula>,
     notation: crate::props::Notation,
 ) -> Result<SessionOp, pncad::document::DimensionError> {
     use crate::props::WorkingNotation as _;
@@ -4086,6 +4168,7 @@ pub fn loft_op(
     Ok(SessionOp::AddLoft {
         first,
         then,
+        matching,
         v_degree: Formula::count(1),
     })
 }

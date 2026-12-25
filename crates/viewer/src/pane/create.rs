@@ -142,7 +142,7 @@ pub(crate) fn assertion_claim_rows(
 
 /// **A radio row whose every choice says on hover what a person would
 /// use it for** (`meaning`), each drawn as `label`.
-fn radio_row<T: Copy + PartialEq>(
+pub(super) fn radio_row<T: Copy + PartialEq>(
     ui: &mut egui::Ui,
     name: &str,
     held: &mut T,
@@ -1498,11 +1498,6 @@ pub(crate) const REMOVED: &str = "removed";
 
 /// The label on the button that puts a removed mate row back.
 pub(crate) const PUT_BACK: &str = "put back";
-/// What the loft panel says of its picks.
-const LOFT_PICKS: &str = "pick two or more profiles, in the recipe graph or by their outlines, in the \
-     order the skin runs through them: each later one stands a step further up the first one's z. \
-     Only the first may be drawn on a face; the later ones are free profiles";
-
 /// What the sweep panel says of its picks.
 const SWEEP_PICKS: &str = "pick a profile, and the path that carries it, by their outlines or in \
      the recipe graph, in either order. The body starts at the profile's own origin, square to \
@@ -1633,7 +1628,9 @@ pub(crate) type ClickWork<'a> =
     Box<dyn FnOnce(&Drafts, Notation) -> Result<SessionOp, CommitFault> + 'a>;
 
 /// **An op formed before the click**, as the work a commit row takes.
-fn formed<'a>(op: Result<SessionOp, impl Into<CommitFault>>) -> Result<ClickWork<'a>, CommitFault> {
+pub(super) fn formed<'a>(
+    op: Result<SessionOp, impl Into<CommitFault>>,
+) -> Result<ClickWork<'a>, CommitFault> {
     let op = op.map_err(Into::into)?;
     Ok(Box::new(move |_, _| Ok(op)))
 }
@@ -1643,7 +1640,7 @@ fn formed<'a>(op: Result<SessionOp, impl Into<CommitFault>>) -> Result<ClickWork
 /// whole circle or ellipse, so the bound is never narrower than the
 /// profile. `None` for a value that is no profile's, or a profile with no
 /// loops.
-fn profile_extent(value: &pncad::document::NodeValue<f64>) -> Option<[[f64; 2]; 2]> {
+pub(super) fn profile_extent(value: &pncad::document::NodeValue<f64>) -> Option<[[f64; 2]; 2]> {
     let pncad::document::ValuePayload::Profile(profile) = &value.payload else {
         return None;
     };
@@ -3716,59 +3713,6 @@ impl ViewerBehavior<'_> {
         }
     }
 
-    /// **The loft tool's panel**: the sections held in skin order
-    /// ([`crate::combine::LoftTool`]), and the one committed edit,
-    /// withheld while fewer than two are held. The commit writes each
-    /// later section's station as one slide along the first's `z`, a
-    /// step further than the one before
-    /// ([`crate::combine::loft_op`]); its numbers are slot rows of the
-    /// loft from there.
-    pub(crate) fn loft_tool_ui(&mut self, ui: &mut egui::Ui) {
-        let Some(tool) = self.tools.loft() else {
-            return;
-        };
-        let line = tool.line(frame::landed_speaker(self.session.landed_pair()));
-        let held = Some((tool.picks().len(), Picked::Sections));
-        let session = self.session;
-        let longest = move |sections: &[RecipeNodeId]| {
-            let evaluation = session.evaluation()?;
-            sections
-                .iter()
-                .filter_map(|&node| profile_extent(evaluation.value(node)?))
-                .filter_map(crate::sketch::longer_side)
-                .reduce(f64::max)
-        };
-        let work = tool
-            .sections()
-            .map_err(CommitFault::from)
-            .map(|(first, then)| {
-                let work: ClickWork<'_> = Box::new(move |_, notation| {
-                    let all: Vec<RecipeNodeId> = core::iter::once(first)
-                        .chain(then.iter().copied())
-                        .collect();
-                    Ok(crate::combine::loft_op(
-                        first,
-                        &then,
-                        longest(&all),
-                        notation,
-                    )?)
-                });
-                work
-            });
-        crate::widgets::message(ui, ToolKind::Loft.says(&LOFT_PICKS));
-        picks_line_ui(
-            ui,
-            ("line", 0),
-            &line,
-            self.session.doc(),
-            &self.theme,
-            self.ops,
-        );
-        if self.tool_commit_row(ui, ToolKind::Loft, held, work) {
-            self.tools.clear_picks();
-        }
-    }
-
     /// **The sweep tool's panel**: the profile and the path held
     /// ([`crate::combine::SweepTool`]), and the one committed edit,
     /// withheld while either seat is open. The sweep is inserted at a
@@ -3834,7 +3778,7 @@ impl ViewerBehavior<'_> {
     /// **`op`, a creation, as a commit row's work**: withheld over what
     /// the session would refuse its press with
     /// ([`crate::session::DocSession::creation_refusal`]).
-    fn judged<'a>(
+    pub(super) fn judged<'a>(
         &self,
         op: Result<SessionOp, impl Into<CommitFault>>,
     ) -> Result<ClickWork<'a>, CommitFault> {

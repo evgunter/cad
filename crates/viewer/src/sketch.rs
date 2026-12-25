@@ -2748,6 +2748,70 @@ pub fn profile_lines(
         .collect()
 }
 
+/// **The sections of a loft where it stands them**, a section a list of
+/// sides, loop by loop ([`crate::loftmatch::Side`]): `planes` are theirs in
+/// the first section's own coordinates ([`crate::loftmatch::Tried`]), and
+/// the first section's drawing carries them all, as it carries the loft.
+/// `None` until every one of `profiles` has a value to draw and a plane.
+///
+/// Drawn at the first place the picture shows the first section: a point
+/// picked there is the same point of the loft wherever a copy shows it.
+#[must_use]
+pub fn loft_sections(
+    doc: &Doc<ProfileProgram>,
+    evaluation: &Evaluation<f64>,
+    profiles: &[RecipeNodeId],
+    planes: &[pncad::geom_core::RigidMotion<f64>],
+    display: &crate::display::DisplayView,
+    chord: f64,
+) -> Option<Vec<Vec<crate::loftmatch::Side>>> {
+    if planes.len() != profiles.len() {
+        return None;
+    }
+    let value_of = |profile| match &evaluation.value(profile)?.payload {
+        ValuePayload::Profile(value) => Some(value),
+        _ => None,
+    };
+    let &first = profiles.first()?;
+    let onto = value_of(first)?.drawn_frame();
+    let shown = crate::world::shown_spaces(doc, &crate::world::RunStanding::of(evaluation));
+    let (space, copy, placing) = shown_placings(doc, evaluation, &shown, doc.node_space(first))
+        .into_iter()
+        .next()?;
+    let map = display.outline_map(crate::display::FrameKey::drawn(space, first), copy);
+    profiles
+        .iter()
+        .zip(planes)
+        .map(|(&profile, &plane)| {
+            let pieces = &value_of(profile)?.pieces;
+            let drawn = drawing(doc, evaluation, chord, profile)?.ok()?;
+            let plane = SketchPlane::from_frame(plane);
+            let carry = |[x, y]: [f64; 2]| {
+                let p = plane.to_world(Point2::new(x, y));
+                let p = placing.transform_point(onto.map_or(p, |onto| onto.transform_point(p)));
+                map.map_or(p, |map| map.transform_point(p))
+            };
+            Some(
+                drawn
+                    .loops
+                    .iter()
+                    .enumerate()
+                    .flat_map(|(loop_, lp)| (0..lp.vertices.len()).map(move |leg| (loop_, lp, leg)))
+                    .map(|(loop_, lp, leg)| crate::loftmatch::Side {
+                        loop_,
+                        vertex: pieces
+                            .vertex(loop_, leg)
+                            .and_then(|vertex| vertex.piece().drawn()),
+                        piece: pieces.edge(loop_, leg).and_then(|edge| edge.drawn()),
+                        reversed: pieces.reversed.get(loop_).copied().unwrap_or_default(),
+                        points: leg_points(lp, leg).into_iter().map(carry).collect(),
+                    })
+                    .collect(),
+            )
+        })
+        .collect()
+}
+
 /// **A revolve's angle as it evaluates** under the document's
 /// variables ([`crate::props::formula_row`]), radians; `None` where it
 /// has no one value.
