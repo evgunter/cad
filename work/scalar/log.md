@@ -3623,3 +3623,16 @@ build and takes ten seconds.
   unresolved. It merges after the region door reads the rest of a torus.
 - **The P0 rest** is written. The confirming run: of 13,703 tests, one is newly
   red, the round boss that is declared by three vertices.
+
+### 2026-12-25 10:48Z: a loop's view is cut at the ends it is asked for (SCALAR orchestrator)
+
+- **PR 11080** is up and in a single full review at `441e1df6f24`. The two-turn
+  opening moves by the whole turns first, and the cut is made at the caller's
+  ends in `T`, so `restated` is gone. A knot at an end's place that moves
+  otherwise is left outside the view. Measured against the loop at `Interval`,
+  the worst error is 0.42 ulp of the parameter times the top speed (0.61
+  before). The review is asked whether `cut.rs` and `split_at` are now two
+  implementations of one insertion, and whether a stored reading ends at its
+  edge's vertex, tangent and all.
+- `from_computed` leaves the dual by type after this one, PR 11077 and the
+  witness row.
