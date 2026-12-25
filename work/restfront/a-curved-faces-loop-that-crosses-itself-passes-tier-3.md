@@ -30,7 +30,7 @@ loop crosses itself in the chart, which they build with their ring reader
 curved surfaces.
 
 - 2026-12-25 — **A verb reached it.** A triangular prism's whole top rim,
-  filleted past the triangle's incircle, built until `band/round-rim-corner`
+  filleted past the triangle's incircle, built until `band/round-rim-corner-carve`
   closed that at the blend
   (`a-triangles-whole-rim-filleted-past-its-incircle-builds-a-body-that-no-mesh-accepts`):
   each of the three bands is a face on a cylinder whose trim ran backwards,

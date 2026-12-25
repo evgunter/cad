@@ -7,7 +7,7 @@ priority: P0
 cost: M
 opened: 2026-12-25
 closed: 2026-12-25
-branch: band/round-rim-corner
+branch: band/round-rim-corner-carve
 ---
 
 ## What a user meets
