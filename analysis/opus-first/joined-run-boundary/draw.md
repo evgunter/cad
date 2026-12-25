@@ -21,3 +21,4 @@
   - The added question under C, 15:05Z to 15:21Z: no finding. Output 12,246; cache write 20,454; cache read 3,403,057; input 16.
   - Third confirmation, of that one question alone, dispatched 15:37Z on `e3768aff454`, before the lane's own report.
   - Third confirmation, 15:35Z to 16:00Z on `e3768aff454` (`confirmation-3.md`): CONFIRMED, no finding. Output 12,378; cache write 21,983; cache read 3,058,750; input 13.
+- Merged 16:21Z as `46556a5b3c1`. **Later escape** (protocol rule 10): the third fix pass's reading refuses the carry of records past an edge that only touches a face. Found by BORDERS in two slow rows of editor-core, 17:10Z. No review raised it: the second reviewer counted such refusals in its last confirmation and set them aside under the brief's "a refusal in band where main says stale is no finding". The mend is PR 11174; the second reviewer looks at it (`after-merge-11174-1.md`, 18:25Z to 19:21Z, output 27,119).
