@@ -1127,3 +1127,218 @@ fn a_record_holds_the_end_its_check_decided_on() {
         }
     }
 }
+
+/// The member of [`moved_pair`]'s family at `x`: its carrier, its image and
+/// its chart, at `f64`.
+fn member(
+    moved: Moved,
+    carrier: &Curve3<f64>,
+    x: f64,
+    band: Band,
+) -> (Curve3<f64>, Pcurve<f64>, Surface<f64>) {
+    let Curve3::Nurbs(n) = carrier else {
+        panic!("a spline carrier")
+    };
+    let by = match moved {
+        Moved::Together => Vec3::new(x, 0.0, 0.0),
+        Moved::AlongTheAxis => Vec3::new(0.0, 0.0, x),
+    };
+    let carried = Curve3::Nurbs(Arc::new(n.map_points(|p| p + by)));
+    let Surface::Cylinder { frame, radius } = cylinder() else {
+        unreachable!()
+    };
+    let (image, s) = match moved {
+        Moved::Together => (
+            projected::project(carrier, None, &cylinder(), band).unwrap(),
+            Surface::Cylinder {
+                frame: frame.translated(by),
+                radius,
+            },
+        ),
+        Moved::AlongTheAxis => (
+            projected::project(&carried, None, &cylinder(), band).unwrap(),
+            cylinder(),
+        ),
+    };
+    (carried, Pcurve::Projected(Box::new(image)), s)
+}
+
+/// The most `|S(P(t)) − C(t)|` over a dense sample of the member at `x`.
+fn sampled_miss(moved: Moved, carrier: &Curve3<f64>, x: f64, band: Band) -> f64 {
+    let (c, p, s) = member(moved, carrier, x, band);
+    (0..=400)
+        .map(|k| {
+            let t = f64::from(k) / 400.0;
+            let q = p.eval(t);
+            c.eval(t).distance(s.eval(q.x, q.y))
+        })
+        .fold(0.0, f64::max)
+}
+
+/// `carrier` with every control's radial part scaled by `1 + by`.
+fn puffed(carrier: &Curve3<f64>, by: f64) -> Curve3<f64> {
+    let Curve3::Nurbs(n) = carrier else {
+        panic!("a spline carrier")
+    };
+    Curve3::Nurbs(Arc::new(
+        n.map_points(|p| Point3::new(p.x * (1.0 + by), p.y * (1.0 + by), p.z)),
+    ))
+}
+
+/// **The end that a record holds bounds the residual at every member of
+/// its box**, sampled over the box and along each member. Red where the
+/// record holds a lower end.
+#[test]
+fn a_records_end_holds_at_every_member_of_its_box() {
+    let band = Band::new(1e-3, 1e-2).unwrap();
+    for (what, carrier) in [("quarter", quarter()), ("bulge", bulge(1e-4))] {
+        for (moved, w) in [
+            (Moved::AlongTheAxis, 1e-3),
+            (Moved::AlongTheAxis, 1e-1),
+            (Moved::Together, 1e-5),
+            (Moved::Together, 1e-4),
+        ] {
+            let held = moved_pair(moved, &carrier, (0.0, w), band)
+                .0
+                .unwrap_or_else(|e| panic!("{what} {moved:?} over [0, {w:e}]: {e:?}"));
+            for k in 0..=8 {
+                let x = w * f64::from(k) / 8.0;
+                let miss = sampled_miss(moved, &carrier, x, band);
+                assert!(miss > 1e-6, "{what} {moved:?}: a miss to bound: {miss:e}");
+                assert!(
+                    miss <= held * (1.0 + 1e-9),
+                    "{what} {moved:?} over [0, {w:e}] holds {held:e}, and {x:e} is off by {miss:e}"
+                );
+            }
+        }
+    }
+}
+
+/// **A pair truly off its chart by twice the band's zero never
+/// certifies**, over any box that it is moved along the axis by.
+#[test]
+fn a_pair_off_by_twice_the_band_refuses_over_every_box() {
+    let band = Band::new(1e-3, 1e-2).unwrap();
+    for (what, carrier) in [("quarter", quarter()), ("bulge", bulge(1e-4))] {
+        let off = puffed(&carrier, 2.0 * band.zero());
+        assert!(sampled_miss(Moved::AlongTheAxis, &off, 0.0, band) >= 1.9 * band.zero());
+        for w in [0.0, 1e-6, 1e-4, 1e-2, 1e-1] {
+            let (read, signs, _) = moved_pair(Moved::AlongTheAxis, &off, (0.0, w), band);
+            assert!(read.is_err(), "{what} over [0, {w:e}] certified: {read:?}");
+            assert!(signs.is_empty(), "{what}, {w:e}: {signs:?}");
+        }
+    }
+}
+
+/// **A box wider than its chart is an open question too**
+/// (`[tolerance.recourse]` (iv)): the pair of
+/// [`a_pair_translated_over_a_box_is_never_refused_as_a_miss`], one shape
+/// that certifies at every member, over boxes from a tenth of the
+/// cylinder's radius to four of them. The fidelity term divides by
+/// `r − incidence − d`, a lower bound on a radius that an upper bound on the
+/// incidence goes into, and one below zero shows no miss. Red where that
+/// floor is decided on the side that it does not bound: the check then
+/// answers `ResidualExceeded`, and the floor's definite sign is on the
+/// record.
+#[test]
+fn a_pair_over_a_box_wider_than_its_chart_is_never_refused_as_a_miss() {
+    let band = Band::new(1e-3, 1e-2).unwrap();
+    for (what, carrier) in [("quarter", quarter()), ("bulge", bulge(1e-4))] {
+        for w in [0.1, 0.5, 0.6, 1.0, 4.0] {
+            for x in [0.0, 0.5 * w, w] {
+                let (read, _, _) = moved_pair(Moved::Together, &carrier, (x, x), band);
+                assert!(read.is_ok(), "{what} at {x} certifies: {read:?}");
+            }
+            let (read, _, _) = moved_pair(Moved::Together, &carrier, (0.0, w), band);
+            assert!(
+                matches!(read, Err(PcurveCertifyError::Escalated { .. })),
+                "{what} over [0, {w}] is one shape translated: {read:?}"
+            );
+        }
+    }
+}
+
+/// A verdict whose envelope is `envelope`, passed at `band` as a lane
+/// passes one, and its record.
+fn recorded_envelope(
+    envelope: geom_core::Sym<geom_core::Interval>,
+    band: Band,
+) -> PcurveCertificate<geom_core::Sym<geom_core::Interval>> {
+    let held = Held::read(envelope);
+    envelope_verdict(held, band, || PcurveCheck::Envelope).unwrap();
+    PcurveVerdict::closed(
+        0,
+        Real::zero(),
+        held,
+        crate::pcurve_cache::EnvelopeStatement::MapResidualProjected,
+    )
+    .certificate(band)
+}
+
+/// `|(x + 3)(x − 3) − x² + 9|`: zero by identity, with a bracket and a
+/// first-order enclosure that both widen with the box.
+fn nothing_moving(x: geom_core::Sym<geom_core::Interval>) -> geom_core::Sym<geom_core::Interval> {
+    let three = Real::from_f64(3.0);
+    ((x + three) * (x - three) - x * x + three * three).abs()
+}
+
+/// Runs `f` on a parameter over `[0, w]` at `Sym<Interval>`.
+fn over_a_box<R>(w: f64, f: impl FnOnce(geom_core::Sym<geom_core::Interval>) -> R) -> R {
+    use geom_core::{Interval, ParamSymbol, Sym, SymBudget};
+    let budget = SymBudget {
+        max_terms: 4096,
+        max_degree: 64,
+    };
+    geom_core::sym::with_session(budget, || {
+        let x = Sym::param_over(ParamSymbol::new(1), Interval::from_bounds(0.0, w), 0.0, w);
+        f(x)
+    })
+    .0
+}
+
+/// **A record holds its envelope's upper end, and no more than its own
+/// band's zero.** An envelope that moves over the box from nothing to half
+/// the zero is held at its greatest; one that is zero by identity, its
+/// bracket wider than the band, is held within the zero of the band it
+/// passed at. Red where the record holds the lower end, and where it reads
+/// past the band.
+#[test]
+fn a_record_holds_the_upper_end_and_no_more_than_its_bands_zero() {
+    for zero in [1e-9, 1e-3] {
+        let band = Band::new(zero, 10.0 * zero).unwrap();
+        let moving = over_a_box(0.5 * zero, |x| recorded_envelope(x, band).envelope);
+        assert!(
+            moving >= 0.5 * zero && moving <= 0.5 * zero * (1.0 + 1e-9),
+            "an envelope up to {:e} is held at {moving:e}",
+            0.5 * zero
+        );
+        let none = over_a_box(0.1, |x| recorded_envelope(nothing_moving(x), band).envelope);
+        assert!(
+            (0.0..=zero).contains(&none),
+            "zero by identity is held at {none:e}, past {zero:e}"
+        );
+    }
+}
+
+/// **A pair that is on its chart by identity is on it for the record's
+/// reader too**: `topo`'s `one_record` adds the envelope to a gap that is
+/// zero by identity (`Margin::of(gap).less(-envelope)`) and decides the sum
+/// at the same band. Red where a zero by identity is stored as the whole
+/// zero of the band, which leaves a reader nothing to add.
+#[test]
+fn an_envelope_zero_by_identity_leaves_its_reader_the_band() {
+    let band = Band::linear(geom_core::Tol::witness()).unwrap();
+    for w in [0.0, 1e-3, 1e-2] {
+        let sum = over_a_box(w, |x| {
+            let nothing = nothing_moving(x);
+            let envelope = recorded_envelope(nothing, band).envelope;
+            decide(
+                EnvelopeRead::Term,
+                Margin::of(nothing).less(-envelope),
+                band,
+            )
+            .map_err(|e| e.erased().margin)
+        });
+        assert_eq!(sum, Ok(geom_core::Sign::Zero), "over [0, {w:e}]");
+    }
+}
