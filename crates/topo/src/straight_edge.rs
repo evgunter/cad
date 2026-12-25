@@ -115,18 +115,22 @@ mod tests {
     /// faces, whose normals have no cross product, does not. Red with the
     /// direction taken from whichever two plane faces an edge lies between.
     #[test]
-    fn an_edge_between_coplanar_faces_has_no_planes_direction::<AsStored, _>() {
+    fn an_edge_between_coplanar_faces_has_no_planes_direction() {
         let tol = geom_core::Tol::witness();
         let brick =
             crate::test_support_fixtures::brick::<f64>((0.0, 1.0), (0.0, 2.0), (0.0, 3.0), tol);
         for (edge, _) in brick.edges() {
             let (a, b) = ends(&brick, edge).unwrap();
-            let dir = planes_direction::<AsStored, _>(&brick, edge).expect("two planes cross at it");
+            let dir =
+                planes_direction::<AsStored, _>(&brick, edge).expect("two planes cross at it");
             assert!((b - a).cross(dir.get()).norm() < 1e-15, "{edge:?}");
         }
         let (pillow, _) = crate::tier3_tests::coplanar_pillow(tol);
         for (edge, _) in pillow.edges() {
-            assert!(planes_direction::<AsStored, _>(&pillow, edge).is_none(), "{edge:?}");
+            assert!(
+                planes_direction::<AsStored, _>(&pillow, edge).is_none(),
+                "{edge:?}"
+            );
         }
     }
 }

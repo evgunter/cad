@@ -581,7 +581,10 @@ fn a_ring_of_a_parted_null_edge_is_a_gap_and_no_point_ring() {
                 "{what}: the lift refuses the gap"
             );
             assert!(
-                !matches!(crate::region::boundary::<crate::read_as::AsStored, _>(&body, face, &[]), Ok(Some(_))),
+                !matches!(
+                    crate::region::boundary::<crate::read_as::AsStored, _>(&body, face, &[]),
+                    Ok(Some(_))
+                ),
                 "{what}: the region gather reads no boundary past the gap"
             );
         }
