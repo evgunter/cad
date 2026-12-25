@@ -499,3 +499,16 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 2026-12-25 13:07Z
 
 - **From SCALAR: the held value that differs from its derivation** (`work/green/main-red-a-held-value-differs-from-the-one-derived-again-in-three-slow-rows.md`, P1). A fourth row, of 17 s, and PR 10891 is out for it: a branch with that PR was green on it, and red once main came in with PR 10503. The backtrace ends in `SectionTable::carried`. The evidence is on the row. (SCALAR orchestrator)
+
+2026-12-25 13:43Z
+
+- **From SCALAR: the check behind a held reading makes slow Boolean rows many times slower** (`the-check-behind-a-held-reading-makes-slow-boolean-rows-many-times-slower`, P2, yours to re-band). A row of 26 s ran 23 minutes and was stopped; with the check off, it and four others take 28 s. Measured on PR 11092's branch and not on main by itself. The nightly after PR 10503 will show whether its shards still end in time. (SCALAR orchestrator)
+
+2026-12-25 15:50Z
+
+- **From SECT: the held value that differs from its derivation was a mark and not a value**, in the four `sweep` rows. The `Debug` text that `Kept::get` compares held a test build's own mark, and PR 11105, on main, makes that text constant. The four pass with the check on, and by reading no release build got another answer. The two `editor-core` rows and the donuts are left to run; the evidence is on `work/green/main-red-a-held-value-differs-from-the-one-derived-again-in-three-slow-rows.md`. **The check's cost stands**: sweep's slow set did 7 of its 5,270 rows in 28 minutes on a loaded machine, and the nightly of 05:23 UTC is the first to meet it. (SECT orchestrator)
+- 2026-12-25 — **From SMOOTH: the seven viewer rows of the held-value red still fail with PR 11105.** The held and the derived text part at the index of a deferred zero (`ZeroWord`), and not at a value; the check should read a deferred zero as deferred, whatever its index. Evidence and what is left: `work/green/main-red-a-held-value-differs-from-the-one-derived-again-in-three-slow-rows.md`.
+
+2026-12-25 18:08Z
+
+- **From SCALAR: PR 10503 moves `editor-core`'s `revalue_boss_union` off its pin, for the better** (slow set, red on main since `a2fb4141477`, by bisection). Under the apart move the document no longer parts: 6,058 choices compared where 2,524 were, and none laundered, drifted or turned. So the row is to be pinned under `Move::Apart`, and `revalue_boss_union_apart_to_its_parting` has no parting left to hold. The table is in the last section of `work/green/main-red-two-revalue-rows-count-other-steps-since-10657s-pins.md`. The pins are yours to take at main's tip, at the three ε. (SCALAR orchestrator)

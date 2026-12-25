@@ -115,7 +115,7 @@ fn certify_as<T: geom_core::Certifies + geom_core::CertifiedBounds>(
     let keys = surfaces.map(|s| arena.insert(s));
     let spec = EdgeCurveSpec {
         description: describe(keys),
-        carrier: c.clone(),
+        carrier: geom_brep::StatedCurve::new(c.clone()),
         param_start: t0,
         param_end: t1,
     };
@@ -355,7 +355,7 @@ fn a_schedule_defect_refuses_as_itself() {
             pair: SurfacePair::new(k1, k2),
             selector: geom_brep::CurveSelector::Witness(c.eval(0.5)),
         },
-        carrier: c.clone(),
+        carrier: geom_brep::StatedCurve::new(c.clone()),
         param_start: t0,
         param_end: t1,
     };
@@ -406,7 +406,7 @@ fn rest_re_derives_an_analytic_rung3_edges_certificate() {
             pair: SurfacePair::new(k1, k2),
             selector: geom_brep::CurveSelector::Witness(c.eval(0.5)),
         },
-        carrier: c.clone(),
+        carrier: geom_brep::StatedCurve::new(c.clone()),
         param_start: 0.0,
         param_end: 1.0,
     };
@@ -536,7 +536,7 @@ fn certify_over(
             pair: SurfacePair::new(k1, k2),
             selector: geom_brep::CurveSelector::Witness(c.eval(0.5 * (t0 + t1))),
         },
-        carrier: c.clone(),
+        carrier: geom_brep::StatedCurve::new(c.clone()),
         param_start: t0,
         param_end: t1,
     };
@@ -849,7 +849,7 @@ fn certify_kept(
             pair: SurfacePair::new(k1, k2),
             selector: geom_brep::CurveSelector::Witness(c.eval(0.5 * (t0 + t1))),
         },
-        carrier: c.clone(),
+        carrier: geom_brep::StatedCurve::new(c.clone()),
         param_start: t0,
         param_end: t1,
     };
@@ -966,7 +966,7 @@ fn a_mapped_edges_locus_is_derived_again_where_the_map_moved_it() {
     let moved_carrier = Curve3::Nurbs(Arc::new(moved_net.clone()));
     let (d0, d1) = moved_net.domain();
     let moved = edge.carried(
-        moved_carrier.clone(),
+        geom_brep::StatedCurve::new(moved_carrier.clone()),
         1.0,
         geom_brep::EdgeDescription::Intersection {
             pair: edge.description().pair().expect("an intersection's pair"),
@@ -1076,7 +1076,7 @@ fn attach_reaching<T: geom_core::Certifies + geom_core::CertifiedBounds>(
             pair: SurfacePair::new(k1, k2),
             selector: geom_brep::CurveSelector::Witness(carrier.mid_point(t0, t1)),
         },
-        carrier: carrier.clone(),
+        carrier: geom_brep::StatedCurve::new(carrier.clone()),
         param_start: t0,
         param_end: t1,
     };
@@ -1094,7 +1094,8 @@ fn attach_reaching<T: geom_core::Certifies + geom_core::CertifiedBounds>(
 
 /// **A split child reads its parent's certificate, and the two scalars
 /// record it alike**: the flat quarter split beside a joint, and a
-/// millionth of its span from its end. Each child is
+/// millionth of its span from its end, or `20 ε` of it where that is
+/// more, so that the short child is an edge at every ε. Each child is
 /// attached with its parent's certificate, reads it once and derives
 /// nothing, at `f64` and over a box, and holds the proof of the whole. Its
 /// frame holds, in one run, every decision the limbs record over the
@@ -1106,7 +1107,11 @@ fn a_split_child_reads_its_parents_proof_and_records_alike_at_both_scalars() {
     use geom_brep::Certified;
     use geom_brep::locus_certificate::counts;
     use geom_core::k_stats::{Bracket, Recorded};
-    fn children<T: geom_core::Certifies + geom_core::CertifiedBounds>() -> Vec<Recorded> {
+    // The quarter is 1.57 m long, so the piece is over 30 ε.
+    let short_share = (20.0 * geom_core::Tol::witness().eps()).max(1e-6);
+    fn children<T: geom_core::Certifies + geom_core::CertifiedBounds>(
+        short_share: f64,
+    ) -> Vec<Recorded> {
         let t = T::from_f64;
         let carrier = Curve3::Nurbs(Arc::new(bulged(8, 0.0).fixture_at(t)));
         let on = || (cylinder_z::<T>(), plane::<T>());
@@ -1119,7 +1124,7 @@ fn a_split_child_reads_its_parents_proof_and_records_alike_at_both_scalars() {
         let proof = bracket.finish();
         assert!(!proof.verdicts.is_empty(), "the limbs record decisions");
         let mut frames = Vec::new();
-        for at in [0.3751, 1.0 - 1e-6] {
+        for at in [0.3751, 1.0 - short_share] {
             for piece in [(0.0, at), (at, 1.0)] {
                 let bracket = Bracket::open();
                 let before = counts::of(Certified::Locus);
@@ -1155,7 +1160,10 @@ fn a_split_child_reads_its_parents_proof_and_records_alike_at_both_scalars() {
         }
         frames
     }
-    let (value, boxed) = (children::<f64>(), children::<Interval>());
+    let (value, boxed) = (
+        children::<f64>(short_share),
+        children::<Interval>(short_share),
+    );
     for (k, (v, b)) in value.iter().zip(&boxed).enumerate() {
         assert_eq!(v, b, "child {k} records alike at the two scalars");
     }
@@ -1278,7 +1286,7 @@ fn door_then_rest<T: geom_core::Decide>(
             pair: SurfacePair::new(k1, k2),
             selector: geom_brep::CurveSelector::Witness(c.eval(T::from_f64(0.5 * (d0 + d1)))),
         },
-        carrier: c.clone(),
+        carrier: geom_brep::StatedCurve::new(c.clone()),
         param_start: t0,
         param_end: t1,
     };

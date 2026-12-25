@@ -20,6 +20,7 @@ pub mod captions;
 pub mod create;
 pub mod graph;
 pub(crate) mod hold;
+pub(crate) mod loft;
 pub mod profile;
 pub mod properties;
 pub mod status;

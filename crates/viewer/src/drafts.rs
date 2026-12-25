@@ -2354,6 +2354,8 @@ impl Drafts {
             },
             ToolKind::Part => "Part",
             ToolKind::Assertion => "Assertion",
+            // A match written on a loft there is creates no node.
+            ToolKind::Loft if tools.edited_node().is_some() => return None,
             ToolKind::Loft => "Loft",
             ToolKind::Sweep => "Sweep",
             ToolKind::Shell => "Shell",
@@ -2828,11 +2830,8 @@ impl Drafts {
             }
         }
         let drawn = |key| {
-            rows.iter().any(|row| {
-                row.key() == key
-                    && !row.struck()
-                    && crate::placement::offset_role(row.kind()).is_some()
-            })
+            rows.iter()
+                .any(|row| row.key() == key && !row.struck() && row.offset_role().is_some())
         };
         let gone = self.placement_fields.retain(|field| match field {
             PlacementField::Value(_) => true,
@@ -3276,6 +3275,9 @@ pub(crate) struct TraceShown {
 pub(crate) enum CommitFault {
     /// A pick the commit needs is not held, or not read yet.
     Seat(SeatError),
+    /// The match is not stated, or not one the loft builds by: what is
+    /// still asked for, the match row saying the rest.
+    Unmatched(String),
     /// The measure chosen is not taken over what the seats hold, or not
     /// known to be yet.
     Unmeasured(crate::combine::Unmeasured),
@@ -3297,6 +3299,8 @@ pub(crate) enum CommitFault {
     Refused(Arc<Refusal>),
     /// A pattern row's default spacing could not be written.
     Spacing(crate::combine::RowSpacingFault),
+    /// What a default or a check is read off has no result yet.
+    Waits(crate::nodes::Waits),
 }
 
 impl CommitFault {
@@ -3306,7 +3310,12 @@ impl CommitFault {
     /// click would be refused over is said at the click.
     pub(crate) fn withholds(&self) -> bool {
         match self {
-            Self::Seat(_) | Self::Unmeasured(_) | Self::Unentered { .. } | Self::Refused(_) => true,
+            Self::Seat(_)
+            | Self::Unmatched(_)
+            | Self::Unmeasured(_)
+            | Self::Unentered { .. }
+            | Self::Refused(_)
+            | Self::Waits(_) => true,
             Self::Dimension(_) | Self::Program(_) | Self::Traced(_) | Self::Spacing(_) => false,
         }
     }
@@ -3323,6 +3332,7 @@ impl CommitFault {
                     _ => Tone::Actionable,
                 },
             ),
+            Self::Waits(waits) => (pncad::document::Said(waits, by).sentence(), Tone::Advisory),
             _ => (self.to_string().into(), Tone::Advisory),
         }
     }
@@ -3346,6 +3356,12 @@ impl From<crate::combine::RowSpacingFault> for CommitFault {
     }
 }
 
+impl From<crate::nodes::Waits> for CommitFault {
+    fn from(waits: crate::nodes::Waits) -> Self {
+        Self::Waits(waits)
+    }
+}
+
 impl From<Arc<Refusal>> for CommitFault {
     fn from(refusal: Arc<Refusal>) -> Self {
         Self::Refused(refusal)
@@ -3362,6 +3378,7 @@ impl std::fmt::Display for CommitFault {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Seat(error) => error.fmt(f),
+            Self::Unmatched(why) => f.write_str(why),
             Self::Unmeasured(why) => why.fmt(f),
             Self::Unentered { field, text } => f.write_str(&unentered(field, text)),
             Self::Dimension(error) => error.fmt(f),
@@ -3369,6 +3386,7 @@ impl std::fmt::Display for CommitFault {
             Self::Traced(error) => error.fmt(f),
             Self::Refused(refusal) => refusal.fmt(f),
             Self::Spacing(fault) => fault.fmt(f),
+            Self::Waits(waits) => waits.fmt(f),
         }
     }
 }

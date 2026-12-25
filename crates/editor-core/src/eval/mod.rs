@@ -50,9 +50,13 @@ pub(crate) use wire::Arrivals;
 pub(crate) use wire::DECISION_WORDS;
 pub use wire::EvalRead;
 pub(crate) use wire::no_body;
-pub(crate) use wire::pose::{entity_pose, read_directly_off, read_off_cell, read_pose};
+pub(crate) use wire::pose::{
+    entity_pose, entity_pose_beside, read_directly_off, read_off_cell, read_pose,
+};
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) use wire::projected_table;
+#[doc(hidden)]
+pub use wire::{loft_section_planes, loft_struts};
 
 pub(crate) use wire::unit as unit_direction;
 pub(crate) use wire::{View, measure_between, reference_body_in, resolve_name};
@@ -62,7 +66,7 @@ pub(crate) use anchor::{PieceLines, derive_naming, validated_naming};
 pub use carry::{Carry, Citing};
 pub use class::NodeErrorClass;
 pub use counters::EvalCounters;
-pub(crate) use framed::{Frame, GraftIn};
+pub(crate) use framed::{DecidedPairs, Frame, GraftIn};
 pub use framed::{Framed, Held};
 pub use kept::RunOf;
 pub use memo::{ContentBits, ContentKey, KeyHasher, NamingKey};
@@ -1449,6 +1453,18 @@ impl<'v, T: topo::AtRestPolicy + Decide> Stand<'v, T> {
         }
     }
 
+    /// What its door could not read of the cells it made
+    /// ([`NodeValue::unread`]), a family's members' in member order.
+    pub(crate) fn unread(self) -> Vec<(u8, topo::ValidationError)> {
+        match self {
+            Self::Value(v) => v.unread.to_vec(),
+            Self::Family(f) => {
+                let members = f.members.members.iter();
+                members.flat_map(|(_, v)| v.unread.to_vec()).collect()
+            }
+        }
+    }
+
     /// Its verdict log ([`NodeValue::verdicts`]).
     #[must_use]
     pub fn verdicts(self) -> &'v Arc<VerdictLog> {
@@ -1526,6 +1542,13 @@ pub struct NodeValue<T: topo::AtRestPolicy + Decide> {
     /// value: one taken from a prior or a store brings the need it was
     /// made with. No key reads it. **Not persisted.**
     pub need: geom_core::WorkNeed,
+    /// **What the node's door could not read of the cells it made**
+    /// against its result's other solids (`docs/DESIGN.md`
+    /// `[topology.tiers]`), each with the output it is of: the at-rest
+    /// check reports them against that output
+    /// ([`crate::checks::at_rest`]). They are this node's, so no copy of
+    /// its body carries them. **Not persisted.**
+    pub(crate) unread: Arc<[(u8, topo::ValidationError)]>,
     /// **The family a member stands for**, in one member's view of its
     /// family ([`members`]): what a read of the family whole sees. Its
     /// family opens in `wire::reads` alone, where the node's list of
@@ -1625,6 +1648,7 @@ impl<T: topo::AtRestPolicy + Decide> NodeValue<T> {
             outputs: out.outputs.into(),
             carry: out.carry,
             coincidences: out.coincidences,
+            unread: out.unread,
             family: None,
             verdicts: Arc::new(Vec::new()),
             escalations: Arc::new(Vec::new()),
@@ -1658,6 +1682,7 @@ impl NodeValue<f64> {
             outputs: vec![OutputNames::new(Arc::new(table), Arc::new(groups))].into(),
             carry: Carry::default(),
             coincidences: Arc::new([]),
+            unread: Arc::new([]),
             verdicts: Arc::new(verdicts),
             escalations: Arc::new(vec![]),
             marks: Arc::default(),
@@ -2505,13 +2530,13 @@ impl PathSweepRefusal {
                 f,
                 "the section is not wholly outside the bend of {}: a corner pivots the \
                  section about the axis through the path there, and the section reaches to \
-                 or across it. Recourse: go on there by \"{}\" and \"{}\", or round \
-                 the corner by \"{}\", at a radius past the section's reach inside the \
+                 or across it. Recourse: go on there by {} and {}, or round \
+                 the corner by {}, at a radius past the section's reach inside the \
                  bend",
                 PathPlace::CornerAfter { after: *after }.spelled(source.leg().unwrap_or(*after)),
-                profile::Verb::Tangent.phrase(),
-                profile::Verb::ArcTo.phrase(),
-                profile::Verb::Fillet.phrase(),
+                profile::Verb::Tangent.noun(),
+                profile::Verb::ArcTo.noun(),
+                profile::Verb::Fillet.noun(),
             ),
             Self::Bend { .. } => self.write_bend(f, geom_core::Notation::CANONICAL),
             Self::Build { place, source } => match place {
@@ -5163,7 +5188,11 @@ impl Stop {
 
     /// `opts`, held to this stop's budget and allowance, and searching for no
     /// remedy ([`EvalOptions::remedies`]): the door reads its runs for its own
-    /// answer, and nobody is shown their refusals' levers.
+    /// answer, and a refused blend's size is said by the run that draws it.
+    ///
+    /// *Not yet* where only the door's run refuses the blend: a certified
+    /// clearance's sentence is read by a person, and names no size
+    /// (`work/ux/a-blend-refused-only-by-the-certifying-run-names-no-size.md`).
     #[must_use]
     pub fn options(&self, opts: EvalOptions) -> EvalOptions {
         EvalOptions {
@@ -7300,10 +7329,10 @@ where
             prior: Prior::run(rebuilt.as_ref()),
             ..Request::default()
         };
-        geom_core::k_stats::detached(|| {
+        geom_core::k_stats::sealed(|| {
             evaluate_at_descent::<f64>(doc, request, cancel, &nominal_opts, tol)
         })
-        .0
+        .dropped_under("F83")
     })
     .map(Arc::new);
     // Over a box, a clearance's pairs are verified at the box's
@@ -7328,10 +7357,10 @@ where
                 scope,
                 ..Request::default()
             };
-            let ev = geom_core::k_stats::detached(|| {
+            let ev = geom_core::k_stats::sealed(|| {
                 evaluate_at_descent::<f64>(doc, request, cancel, &midpoint_opts, tol)
             })
-            .0;
+            .dropped_under("F83");
             (ev, crate::clearance::witness_point(leaf))
         });
     let witness = match (&midpoint_ev, &nominal_ev) {
@@ -8849,9 +8878,10 @@ where
     let unresolved = |program: &crate::ProfileProgram,
                       traces: Option<&crate::trace::Traces<'_, f64>>,
                       kind: &NodeErrorKind| {
-        let (loops, _aside) = geom_core::k_stats::detached(|| {
+        let loops = geom_core::k_stats::sealed(|| {
             program.resolve_each_loop_with(op_env.lane.nominal, traces, doc)
-        });
+        })
+        .dropped_under("F83");
         wire::StepsRefused::unresolved(kind.clone(), loops, tol)
     };
     // What a refused path wrote, drawn in its place: it stands on no
@@ -9259,6 +9289,7 @@ where
                     outputs: out.outputs.into(),
                     carry: out.carry,
                     coincidences: out.coincidences,
+                    unread: out.unread,
                     motion: out.motion,
                     need: out.need,
                     family: None,
@@ -10440,6 +10471,7 @@ where
                         }
                     }
                 }
+                crate::LoftMatch::Wrap => h.write_tag(2),
             }
             // Each section's id, `None` (an unminted section, which no
             // document holds) keyed apart from every id.
@@ -11391,8 +11423,10 @@ fn seg_content_tag(tag: SegTag) -> u8 {
         S::LoftSectionVertex => 56,
         S::SubArc => 62,
         S::SubArcJoint => 61,
-        S::PastStrut => 65,
         S::AtStrut => 66,
+        // 65 was a part past a listed strut's, retired for `Between`.
+        S::Between => 67,
+        S::AtFacing => 68,
         S::Leg => 63,
         S::LegJoint => 64,
         S::Band => 7,
@@ -11443,7 +11477,7 @@ fn seg_content_tag(tag: SegTag) -> u8 {
 /// Feeds one role segment: its word from [`seg_content_tag`], then the
 /// payload its variant carries.
 fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
-    use crate::names::{CapEnd, LoftRim, MeridianEnd, Qualifier, RoleSeg};
+    use crate::names::{CapEnd, LoftFacing, LoftRim, MeridianEnd, PartEnd, Qualifier, RoleSeg};
     let cap = |c: CapEnd| match c {
         CapEnd::End => 1u8,
         CapEnd::Start => 2,
@@ -11532,6 +11566,25 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
             role(h, *r);
         }
     };
+    // What a wrapped loft's strut faces as: which, then its locator.
+    let faces = |h: &mut SegFeed<'a>, at: &LoftFacing| match at {
+        LoftFacing::Side(e) => {
+            h.write_tag(0);
+            pe(h, e);
+        }
+        LoftFacing::ArcStart(e) => {
+            h.write_tag(1);
+            pe(h, e);
+        }
+        LoftFacing::ArcEnd(e) => {
+            h.write_tag(2);
+            pe(h, e);
+        }
+        LoftFacing::Vertex(v) => {
+            h.write_tag(3);
+            pv(h, v);
+        }
+    };
     let qual = |h: &mut SegFeed<'a>, q: &'a Qualifier| {
         h.write_tag(match q {
             Qualifier::Borders(..) => 3,
@@ -11606,8 +11659,28 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
             h.write_id(s.0);
             pv(h, v);
         }
-        RoleSeg::PastStrut(s) | RoleSeg::AtStrut(s) => {
+        RoleSeg::AtStrut(s) => {
             h.write_id(s.0);
+        }
+        RoleSeg::Between(from, to) => {
+            for end in [from, to] {
+                match end {
+                    PartEnd::Vertex => h.write_tag(0),
+                    PartEnd::Strut(s) => {
+                        h.write_tag(1);
+                        h.write_id(s.0);
+                    }
+                    PartEnd::Facing(s, at) => {
+                        h.write_tag(2);
+                        h.write_id(s.0);
+                        faces(h, at);
+                    }
+                }
+            }
+        }
+        RoleSeg::AtFacing(s, at) => {
+            h.write_id(s.0);
+            faces(h, at);
         }
         RoleSeg::SubArc(q) | RoleSeg::SubArcJoint(q) | RoleSeg::Leg(q) | RoleSeg::LegJoint(q) => {
             h.write_u64(u64::from(*q));
