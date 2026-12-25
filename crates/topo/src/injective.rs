@@ -4567,7 +4567,8 @@ fn tied_flat(
 /// parting differ by so little that their edges' bends could carry the one
 /// across the other within ε: the depth the tie's second order concedes, read
 /// off that difference as a rate. Their corners there overlap in one tangent
-/// plane, to that depth.
+/// plane, to that depth. A lean is a cosine, so the angle between the two is at
+/// most the leans' difference over the lesser of their sines off the plane.
 ///
 /// **No smaller cell parts them**, so the pair is refused at once. Two sheets
 /// that lean `δ` apart and bend apart by `κ` stand `δ·s + κ·s²/2` apart at
@@ -4604,9 +4605,9 @@ fn tangent_sheets(
     let least = |bend: Interval| least_curvature(bend).unwrap_or(0.0);
     let bends = x.bend_at.iter().zip(y.bend_at.iter());
     let kappa = bends.map(|(a, b)| least(b - a)).fold(0.0, f64::max);
+    let angle = (y.lean - x.lean) / x.sine.min(y.sine);
     let row = InjectiveRead::SecondOrder;
-    x.side == y.side
-        && crate::order_two::depth_within(row, y.lean - x.lean, kappa, 1.0, band).is_some()
+    x.side == y.side && crate::order_two::depth_within(row, angle, kappa, 1.0, band).is_some()
 }
 
 /// **A face's tied side that is its zero curve, read past the vertex**
