@@ -552,7 +552,7 @@ fn a_round_wall_back_through_a_plate_overlaps_it_past_the_band() {
             0.0,
         )
     };
-    let deep = dipping(1e3 * band.zero() * band.escalate());
+    let deep = dipping(1e3 * band.escalate());
     let found = gate(&deep, 2);
     assert!(
         matches!(found[..], [ValidationError::TouchInterference { .. }]),

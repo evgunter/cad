@@ -189,7 +189,7 @@ fn a_barely_sunk_rod_overlaps_its_block() {
             let slant = (1.0 + (wall[0] - wall[1]).powi(2)).sqrt();
             let rho = 0.5 * (wall[0] + wall[1]) * slant;
             let turned = |depth: f64| (2.0 * depth / rho).sqrt();
-            let deep = 1e3 * band.zero() * band.escalate();
+            let deep = 1e3 * band.escalate();
             for turn in [turned(deep), PI - turned(deep)] {
                 let found = found(&block(wall, 0.0, turn, 1.0, RUNS[0]), &rod);
                 assert!(seam_crosses(&found), "{what}, turned {turn}: {found:?}");
@@ -263,7 +263,7 @@ fn a_narrow_post_is_read_over_its_own_top() {
             let clear = found(&post(narrow), &sleeve);
             assert!(seam_in_top(&clear), "{what}: the seam lies in the top");
             assert!(!overlap(&clear), "{what}, in the band: {clear:?}");
-            let sunk = found(&post(1e3 * band.zero() * band.escalate()), &sleeve);
+            let sunk = found(&post(1e3 * band.escalate()), &sleeve);
             assert!(overlap(&sunk), "{what}, past it: {sunk:?}");
         }
         for (what, wall) in WALLS {

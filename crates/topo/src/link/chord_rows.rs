@@ -327,7 +327,8 @@ fn an_arc_in_the_face_to_its_chord_refuses_degenerate() {
 /// stands half as far off as the plane's face is said to run, or at the
 /// wall's own lever `½` where the face runs farther. The one tilted by
 /// `0.05` into the plane comes back through it `0.1` out: read level with
-/// the plane its point is `0.05` out, where it is deepest. An arc in the
+/// the plane its point is `0.05` out, where it is deepest (a little farther
+/// on the cone, whose circle is aslant to the section). An arc in the
 /// plane as far as it is read stands in as a sheet there. Red if a reach
 /// does not hold the lever in.
 #[test]
@@ -348,6 +349,12 @@ fn a_chord_for_a_crossing_stops_where_the_planes_face_does() {
                     .unwrap_or_else(|why| panic!("{what} at {p:?}: {why:?}"))
                     .lever
             };
+            // The cone's circle is aslant to the section square to the edge
+            // by the half-angle, and meets the tilt steeper by its cosine.
+            let level = match carrier {
+                Carrier::Cylinder => 0.05,
+                Carrier::Cone(alpha) => (0.05_f64.tan() / alpha.cos()).atan(),
+            };
             for (tilt, reach, want) in [
                 (0.0, ChordReach::Own, 0.5),
                 (0.0, ChordReach::Over(4.0), 0.5),
@@ -357,7 +364,7 @@ fn a_chord_for_a_crossing_stops_where_the_planes_face_does() {
                     ChordReach::Over(1e-2 * band().zero().sqrt()),
                     5e-3 * band().zero().sqrt(),
                 ),
-                (-0.05, ChordReach::Level(4.0), 2.0 * f64::sin(0.025)),
+                (-0.05, ChordReach::Level(4.0), 2.0 * (0.5 * level).sin()),
                 (-0.05, ChordReach::Level(0.02), 0.01),
             ] {
                 let got = lever(tilt, reach);
