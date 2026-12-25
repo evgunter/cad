@@ -432,8 +432,8 @@ fn two_rests_round_one_loop_refuse_though_they_share_an_area() {
 /// **Which loop of a face is stored as outer is a choice on a closed
 /// surface**, and a patch with a hole whose outer loop is the hole's is
 /// refused as the rest is: that loop's polygon is what the face leaves out.
-/// Stored the other way round the same face is not the rest: it shares an area
-/// with a face on it, and one inside its hole is undecided, for its ring.
+/// Stored the other way round the same face is not the rest, and refuses for
+/// its ring: the door certifies no area against a face in it or beside it.
 #[test]
 fn a_patch_whose_outer_loop_is_its_holes_is_refused() {
     let around = ((1.1, 3.0), (-0.2, 1.4));
@@ -442,16 +442,14 @@ fn a_patch_whose_outer_loop_is_its_holes_is_refused() {
         let (inside, i, _) = cut(out, INSIDE, FaceSense::ALONG);
         let (on, o, _) = cut(out, on_the_face, FaceSense::ALONG);
         let (body, face) = holed(out, HOLE, around, false);
-        assert_eq!(
-            read((&body, face), (&on, o)),
-            Ok(ChartOverlap::PositiveArea)
-        );
-        let got = read((&body, face), (&inside, i));
-        assert!(
-            matches!(&got, Err(ChartRegionError::Escalated(diag))
-                if diag.predicate == Some(ChartRegionRead::Area.erased())),
-            "{got:?}"
-        );
+        for other in [(&inside, i), (&on, o)] {
+            let got = read((&body, face), other);
+            assert!(
+                matches!(&got, Err(ChartRegionError::Escalated(diag))
+                    if diag.predicate == Some(ChartRegionRead::Area.erased())),
+                "{got:?}"
+            );
+        }
         let (body, face) = holed(out, HOLE, around, true);
         for other in [(&inside, i), (&on, o)] {
             let got = read((&body, face), other);
