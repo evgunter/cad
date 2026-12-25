@@ -1077,8 +1077,9 @@ fn nearest<T: geom::StoresFoot>(
 
 /// **The one of `reached` shown to pass nearest `mid`**, with what the
 /// caller reads of it, free of nothing ([`argmin_decided`]): the pick of a
-/// section's branch, closed ([`nearest`]) or marched ([`continuing_at`]). Which of two is
-/// nearer is one question (`OffsetDeriveRead::SectionNearer`, [`nearer`]).
+/// section's branch, closed ([`nearest`]) or marched ([`continuing_at`]).
+/// Which of two is nearer is one question
+/// (`OffsetDeriveRead::SectionNearer`, [`nearer`]).
 /// None is [`SectionVerdict::NoBranch`]; two left in contention refuse, a
 /// decided tie as [`SectionVerdict::BranchesTied`], an in-band pair on its
 /// margin, and two of which neither is shown nearer as
@@ -1371,9 +1372,10 @@ const SPAN_STEPS: u32 = 8;
 /// of the two surfaces' normals, which an offset keeps, and the crossings
 /// either side of one run the other way. Of the candidates the one shown
 /// nearest over its whole run is taken ([`shown_nearest`]). None running
-/// with the edge is [`SectionVerdict::NoBranch`]. How far one may stand is the ball's own
-/// bound: it is the old edge's, inflated by how far the section may slide
-/// (`replace_face`'s `moved_region`), and lists nothing past it.
+/// with the edge is [`SectionVerdict::NoBranch`]. How far one may stand is
+/// the ball's own bound: it is the old edge's, inflated by how far the
+/// section may slide (`replace_face`'s `moved_region`), and lists nothing
+/// past it.
 ///
 /// A surface with no implicit form has neither normal nor residual here,
 /// and its section is refused as the value's answer
