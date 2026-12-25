@@ -4078,9 +4078,9 @@ impl crate::spoken::Say for NodeErrorKind {
             }
             Self::PoseRead { pose, fault } => write!(
                 f,
-                "{} {pose} read off geometry found none: {fault}. Recourse: read it off \
-                 geometry whose carrier has one",
-                crate::sentence::article(&pose.to_string())
+                "{} {pose} read off geometry found none: {fault}. Recourse: {}",
+                crate::sentence::article(&pose.to_string()),
+                fault.recourse()
             ),
             Self::PoseDegenerate { construction } => say!(f, Said(&construction, by)),
             Self::PoseScalar { var: _, source } => say!(
@@ -9509,6 +9509,10 @@ mod tag {
             SLIDE = 11,
             SPIN = 12,
             FACE_CHART = 13,
+            FLAG = 14,
+            CUT = 15,
+            PIVOT = 16,
+            PIVOT_AT = 17,
         }
         /// The role a pose read reads through
         /// ([`crate::pose::PoseRole`]), a plain read's included.
@@ -9523,6 +9527,10 @@ mod tag {
             ZX = 8,
             NORMAL = 9,
             DIRECTION = 10,
+            PIVOT_AXIS = 11,
+            PIVOT_POINT = 12,
+            FLAG_PLANE = 13,
+            FLAG_LINE = 14,
         }
         /// A union's or an intersect's argument form: a family read
         /// whole, or reads spelled.
