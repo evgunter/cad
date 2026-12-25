@@ -25,7 +25,7 @@
 //! over a wide box its remainder would leave the joint open. Two joints are
 //! the turn's two, and leave none.
 
-use geom::{Curve3, Nearest, StoresFoot};
+use geom::{Curve3, StoresFoot};
 use geom_core::decision::Escalation;
 use geom_core::k_stats::{
     Answer, Answered, AttemptEnd, Says, Value, ask, decide_reported, step, straddle,
@@ -185,8 +185,9 @@ fn run_of<T: StoresFoot>(
 ///
 /// A box of the point that reaches the circle's axis holds every angle, and
 /// reads as the whole turn about `near`. A point on the axis has none to give,
-/// and needs none: it is within the zero of the circle, so the circle's whole
-/// length, `2π` radii, is short of the escalation at ten times the zero.
+/// and none comes here: it is within the zero of the circle, so the circle is
+/// no larger than that, and the pose refuses the pair (`EdgePairPose::Sense`,
+/// levered by the two circles' reach, reads zero).
 ///
 /// Where no foot is admitted, over a box, it is the point's azimuth. The point
 /// is within the two carriers' gap `d` of `on`, so in `on`'s unit coordinates
@@ -204,7 +205,7 @@ fn end_along<T: StoresFoot>(
     let q = of.carrier().eval(t);
     let k = conic_of(on.carrier())?;
     let azimuth = angle_beside(on.carrier(), q, near);
-    if !matches!(on.carrier().nearest(q, near), Nearest::Unread) {
+    if on.carrier().foot_is_nearest() {
         return Ok((azimuth, Off::none()));
     }
     // A pose holds only a band: the session box stands for the run's `R`.
@@ -310,7 +311,9 @@ fn copies<T: StoresFoot>(
                 // Within one turn of the first's middle, it and the copies a
                 // turn to either side are all that can overlap: the next is a
                 // turn or more away, and the two spans reach half a turn each.
-                // Over a box that is asked, on a period of two turns.
+                // Over a box that is asked, on a period of two turns. `near`
+                // names it half a turn from the first's middle at most, and this
+                // mark is a whole one away, so naming it again moves no point.
                 let middle = b.carrier().eval(geom::mid_param(b0, b1));
                 let from = geom::mid_param(a0, a1);
                 let at = conic_of(a.carrier())?.azimuth(middle).near(from);
@@ -413,10 +416,8 @@ mod rows {
     /// reads as the whole turn about the place asked near, uncharged.
     #[test]
     fn a_box_that_reaches_the_axis_is_the_whole_turn() {
-        let [zero, one, three, near] = [0.0, 1.0, 3.0, 1.5].map(|x| Interval::from_bounds(x, x));
-        let (up, along) = (Vec3::new(zero, zero, one), Vec3::new(one, zero, zero));
-        let at = Point3::new(zero, zero, zero);
-        let c = geom::Curve3::circle(at, up, Size::fixture(one), along);
+        let [zero, three, near] = [0.0, 3.0, 1.5].map(|x| Interval::from_bounds(x, x));
+        let c = still(false);
         let whole = Span::new(&c, (zero, three));
         let t = Interval::from_bounds(0.0, 6.0);
         let band = Band::new(1e-9, 1e-8).unwrap();
@@ -428,6 +429,75 @@ mod rows {
         );
         assert!(place.hi() - place.lo() < 2.0 * pi + 1e-9, "{place:?}");
         assert!(off.charge.hi() == 0.0 && off.reach == 0.0, "{off:?}");
+    }
+
+    /// The unit circle, or the ellipse `1.5` by `0.5`, over intervals.
+    fn still(thin: bool) -> geom::Curve3<Interval> {
+        let [zero, half, one, long] = [0.0, 0.5, 1.0, 1.5].map(|x| Interval::from_bounds(x, x));
+        let (up, along) = (Vec3::new(zero, zero, one), Vec3::new(one, zero, zero));
+        let at = Point3::new(zero, zero, zero);
+        if thin {
+            let frame = geom::Frame::new(at, up, along);
+            let [a, b] = [long, half].map(Size::fixture);
+            geom::Curve3::Ellipse(geom::Ellipse::new(frame, a, b))
+        } else {
+            geom::Curve3::circle(at, up, Size::fixture(one), along)
+        }
+    }
+
+    /// **The three copies hold every one that a member has, however far the
+    /// first is moved**: an arc `6.2` long moved by `± 3.3`, and one that
+    /// stands. At the far member the copy they share a stretch on is two turns
+    /// from the one named nearest the first's own place in the box. Red where
+    /// that name stands as `near` gives it.
+    #[test]
+    fn the_copies_hold_every_one_a_member_has() {
+        let c = still(false);
+        let (zero, moved) = (
+            Interval::from_bounds(0.0, 0.0),
+            Interval::from_bounds(-3.3, 3.3),
+        );
+        let about = |mid: Interval, half: f64| {
+            let half = Interval::from_bounds(half, half);
+            (mid - half, mid + half)
+        };
+        let (at, tau) = (-3.1, core::f64::consts::TAU);
+        let a = Span::new(&c, about(zero + moved, 3.1));
+        let b = Span::new(&c, about(Interval::from_bounds(at, at), 3.1));
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let copies = super::copies((&a, &b), super::Sense::Same, &[], band).unwrap();
+        for member in [-3.3, 0.0, 3.3] {
+            for turns in [-2.0, -1.0, 0.0, 1.0, 2.0] {
+                let mid = at + turns * tau;
+                let lo = (member - 3.1_f64).max(mid - 3.1);
+                let hi = (member + 3.1_f64).min(mid + 3.1);
+                if hi < lo {
+                    continue;
+                }
+                let holds = |x: Interval, t: f64| x.lo() <= t + 1e-9 && t - 1e-9 <= x.hi();
+                let held = copies.iter().any(|c| holds(c.lo, lo) && holds(c.hi, hi));
+                assert!(held, "at {member}, {turns} turns on: {lo}..{hi}");
+            }
+        }
+    }
+
+    /// **A foot is on every member's copy**: an ellipse's foot is one place,
+    /// and where the place it is asked near is boxed by a whole turn, one
+    /// member's copy is a turn from another's. Red where the foot is named by
+    /// [`geom_core::period::Period::near`].
+    #[test]
+    fn a_foot_asked_near_a_box_of_a_turn_is_on_every_members_copy() {
+        let c = still(true);
+        let point = |t: f64| Interval::from_bounds(t, t);
+        let whole = Span::new(&c, (point(0.0), point(3.0)));
+        let tau = core::f64::consts::TAU;
+        let near = Interval::from_bounds(1.0, 1.0 + tau);
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let read = |near| end_along((&whole, &whole), (point(1.0), near), band).unwrap();
+        let (foot, _) = read(point(1.0));
+        assert!(foot.hi() - foot.lo() < 1e-9, "a foot is found: {foot:?}");
+        let (place, _) = read(near);
+        assert!(place.lo() <= 1.0 && 1.0 + tau <= place.hi(), "{place:?}");
     }
 
     /// **How far an end could be off is taken from the length below and added

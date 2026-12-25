@@ -250,8 +250,10 @@ pub struct Meetings<T: geom_core::Real> {
     /// the shared run of that curve. `points` are the ends that meet, where
     /// the whole spans are one curve, and then one point of the run, inside
     /// both spans: a place the reader picked, which says that there is a
-    /// run and not where. Two arcs that together pass a full turn share two
-    /// runs, and one is named. Where the spans share no run of the curve
+    /// run and not where. Over a box each of its parameters can be boxed as
+    /// wide as a turn, which holds every member's and places none. Two arcs
+    /// that together pass a full turn share two runs, and one is named.
+    /// Where the spans share no run of the curve
     /// ([`Self::shares_a_run`]) they are the ends that meet, or none.
     pub shared: Option<Sense>,
     /// The meetings at a point, each read on both spans and each the one
