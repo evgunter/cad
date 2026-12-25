@@ -2127,6 +2127,72 @@ mod corner_rows {
         assert!(matches!(boxed, Ok(None)) && !open, "{boxed:?}, open {open}");
     }
 
+    /// Review probe (claim 3): the origin against corners drawn within a few
+    /// zeros of it, two or three together, over boxes and symbolic boxes, in
+    /// drawn listing order. No reading may panic; a name is true of every
+    /// sampled member; and "at none" is every member's.
+    #[test]
+    fn review_corner_draws() {
+        use geom_core::{ParamSymbol, Sym, SymBudget};
+        use test_utils::fuzz;
+        let zero = band().zero_width().at::<f64>();
+        let mut rng = fuzz::start("review corners");
+        let mut tally = [0usize; 4];
+        for k in 0..fuzz::scaled(3000) {
+            // Corner `i` moves with the one parameter: `c + s·p`, `p` a box.
+            let n = 2 + rng.below(3);
+            let half = zero * 10f64.powf(rng.range(-2.0, 1.5));
+            let mut coord = || {
+                let far = zero * 10f64.powf(rng.range(-1.5, 1.5));
+                (rng.range(-1.0, 1.0) * far, rng.range(-1.0, 1.0))
+            };
+            let laws: Vec<[(f64, f64); 2]> = (0..n).map(|_| [coord(), coord()]).collect();
+            fn at<T: StoresFoot>(laws: &[[(f64, f64); 2]], p: T) -> Vec<Point3<T>> {
+                laws.iter()
+                    .map(|l| {
+                        let c = |(a, s): (f64, f64)| T::from_f64(a) + T::from_f64(s) * p;
+                        Point3::new(c(l[0]), c(l[1]), T::zero())
+                    })
+                    .collect()
+            }
+            fn told<T: StoresFoot>(corners: &[Point3<T>]) -> (Option<Option<usize>>, bool) {
+                let loops = [FaceLoop { edges: &[], corners }];
+                let o = Point3::new(T::zero(), T::zero(), T::zero());
+                let (read, record) = detached(|| place_on_boundary(&loops, o, band()));
+                let open = !record.recorded().escalations.is_empty();
+                let read = match read {
+                    Ok(Some(Lies::AtVertex { edge, .. })) => Some(Some(edge)),
+                    Ok(None) => Some(None),
+                    Ok(Some(_)) => unreachable!("no edge is handed"),
+                    Err(_) => None,
+                };
+                (read, open)
+            }
+            let bx = Interval::from_bounds(-half, half);
+            let plain = told(&at(&laws, bx));
+            let budget = SymBudget { max_terms: 64, max_degree: 8 };
+            let (sym, _) = geom_core::sym::with_session(budget, || {
+                let id = ParamSymbol::new(test_utils::symbol_id("review_corner"));
+                told(&at(&laws, Sym::param_over(id, bx, -half, half)))
+            });
+            for (which, (read, open)) in [plain, sym].into_iter().enumerate() {
+                tally[which * 2 + usize::from(read.is_some())] += 1;
+                assert_eq!(read.is_none(), open, "draw {k}: {read:?} open {open}");
+                for j in 0..=8 {
+                    let p = half * (f64::from(j) / 4.0 - 1.0);
+                    let members = at(&laws, p);
+                    let d = |i: usize| (members[i] - Point3::origin()).norm();
+                    match read {
+                        Some(Some(i)) => assert!(d(i) <= zero * (1.0 + 1e-9), "draw {k}: {i} at {}", d(i)),
+                        Some(None) => assert!((0..n).all(|i| d(i) > zero), "draw {k}"),
+                        None => {}
+                    }
+                }
+            }
+        }
+        println!("[corners] interval refused/told, sym refused/told: {tally:?}");
+    }
+
     /// A box all within the zero of one corner names it, by one verdict.
     #[test]
     fn a_box_at_a_corner_names_it() {

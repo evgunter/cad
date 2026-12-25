@@ -1688,3 +1688,123 @@ fn two_conics_crossings_come_in_one_order_on_either_side_of_the_tie() {
     }
     println!("which is the steeper, by draw: {sides:?}");
 }
+
+/// Review probe (F33): one line for each draw of two conics through two
+/// points, circles and ellipses, near tangent and steep, spans cut to hold
+/// one crossing, both, or an end at one; run with `CAD_FORCE=F33:pos` and
+/// `F33:neg` and compared line by line.
+#[test]
+fn review_f33_dump() {
+    let mut rng = fuzz::start("review f33");
+    for k in 0..6000 {
+        let v = |rng: &mut fuzz::Rng| {
+            Vec3::new(rng.range(-1.0, 1.0), rng.range(-1.0, 1.0), rng.range(-1.0, 1.0))
+        };
+        let (m, along) = (Point3::origin() + v(&mut rng) * 3.0, v(&mut rng).normalize());
+        // Half the chord: down to near tangent.
+        let h = 10f64.powf(rng.range(-6.0, 0.3));
+        let first = turned(u_for(along), along, rng.range(0.0, TAU));
+        let second = turned(first, along, rng.range(0.05, PI - 0.05));
+        let hits = [m + along * h, m - along * h];
+        let conic = |rng: &mut fuzz::Rng, off: Vec3<f64>| {
+            let round = rng.unit() < 0.5;
+            let r = h * 10f64.powf(rng.range(0.001, 3.0));
+            let flip = if rng.unit() < 0.5 { -1.0 } else { 1.0 };
+            let n = along.cross(off) * flip;
+            let (c, d, a, b) = if round {
+                let d = (r * r - h * h).sqrt();
+                (Curve3::circle(m + off * d, n, geom_core::Size::fixture(r), off), d, r, r)
+            } else {
+                let b = r;
+                let d = b * rng.range(0.0, 0.95);
+                let a = h / (1.0 - (d / b).powi(2)).sqrt();
+                let c = Curve3::Ellipse(geom::Ellipse::new(
+                    geom::Frame::new(m + off * d, n, off),
+                    geom_core::Size::fixture(b),
+                    geom_core::Size::fixture(a),
+                ));
+                (c, d, a, b)
+            };
+            let up = along.dot(n.cross(off)) * h / a;
+            let at = [up, -up].map(|y| y.atan2(-d / b).rem_euclid(TAU));
+            for (t, q) in at.into_iter().zip(hits) {
+                assert!((c.eval(t) - q).norm() < 1e-6 * r.max(1.0), "the crossing's parameter");
+            }
+            let far = 0.5 * (at[0] + at[1]);
+            let span = match rng.below(5) {
+                // One end at a crossing, holding or not the other.
+                0 => (at[0], at[0] + rng.range(0.3, 6.0)),
+                1 => (at[1] - rng.range(0.3, 6.0), at[1]),
+                // One crossing between.
+                2 => (far, far + rng.range(1.0, 3.1)),
+                _ => {
+                    let s = rng.range(0.0, TAU);
+                    (s, s + rng.range(0.5, 6.2))
+                }
+            };
+            (c, span)
+        };
+        let (a, sa) = conic(&mut rng, first);
+        let (b, sb) = conic(&mut rng, second);
+        let hit = |h: &Hit<f64>| match h {
+            Hit::On { t, .. } => format!("{:.4}", t.rem_euclid(TAU)),
+            Hit::End(e) => format!("{e:?}"),
+        };
+        let line = match read((&a, sa), (&b, sb), band()) {
+            Err(e) => format!("refused {:.0}", format!("{e:?}")),
+            Ok(met) => met
+                .points
+                .iter()
+                .map(|p| {
+                    let which = usize::from((p.point - hits[1]).norm() < (p.point - hits[0]).norm());
+                    format!("#{which} {} {} {}", hit(&p.on_a), hit(&p.on_b),
+                        format!("{:?}", p.kind).split([' ', '(', '{']).next().unwrap())
+                })
+                .collect::<Vec<_>>()
+                .join(" | "),
+        };
+        println!("[f33] {k} h={h:.1e} {line}");
+    }
+}
+
+/// Review probe (F33, at its tie): two circles through one point `P` of
+/// their planes' line, each cutting that line as obliquely as the other
+/// (`h/r` alike, so the pick between them ties to rounding), one up to ten
+/// million times the other's size. The two meet at `P`, inside both spans.
+#[test]
+fn review_f33_tied() {
+    let mut rng = fuzz::start("review f33 tied");
+    for k in 0..20_000 {
+        let v = |rng: &mut fuzz::Rng| {
+            Vec3::new(rng.range(-1.0, 1.0), rng.range(-1.0, 1.0), rng.range(-1.0, 1.0))
+        };
+        let along = v(&mut rng).normalize();
+        let p = Point3::origin() + v(&mut rng);
+        let first = turned(u_for(along), along, rng.range(0.0, TAU));
+        let second = turned(first, along, 10f64.powf(rng.range(-3.0, 0.4)));
+        let s = 10f64.powf(rng.range(-4.0, -0.01));
+        let big = 10f64.powf(rng.range(0.0, 7.0));
+        let circle = |rng: &mut fuzz::Rng, r: f64, off: Vec3<f64>| {
+            let side = |rng: &mut fuzz::Rng| if rng.unit() < 0.5 { -1.0 } else { 1.0 };
+            let (h, d) = (s * r, (1.0 - s * s).sqrt() * r * side(rng));
+            let c = p + along * (h * side(rng)) + off * d;
+            let out = (p - c).normalize();
+            let n = along.cross(off).normalize() * side(rng);
+            // `P` stands at the parameter one radian.
+            let u = turned(out, n, -1.0);
+            (Curve3::circle(c, n, geom_core::Size::fixture(r), u), (0.0, 2.0))
+        };
+        let (a, sa) = circle(&mut rng, big, first);
+        let (b, sb) = circle(&mut rng, 1.0, second);
+        let off = [&a, &b].map(|c| (c.eval(1.0) - p).norm()).into_iter().fold(0.0, f64::max);
+        let (x, y) = if rng.unit() < 0.5 { ((&a, sa), (&b, sb)) } else { ((&b, sb), (&a, sa)) };
+        let said = match read(x, y, band()) {
+            Err(_) => "refused".to_owned(),
+            Ok(m) => {
+                let at = m.points.iter().filter(|q| (q.point - p).norm() < 1e-7 / s).count();
+                format!("{} points, {at} at P", m.points.len())
+            }
+        };
+        println!("[tied] {k} big={big:.1e} s={s:.1e} off={off:.1e} : {said}");
+    }
+}

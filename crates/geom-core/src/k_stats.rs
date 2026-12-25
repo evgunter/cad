@@ -2183,11 +2183,12 @@ fn pick_off_the_record<T: Decide, A: MarginTerms>(
     band: Band,
 ) -> Pick {
     let key = name.predicate();
-    match unlogged(row, || classify(key, margin, band)).map(|d| d.sign) {
+    let pick = match unlogged(row, || classify(key, margin, band)).map(|d| d.sign) {
         Ok(Sign::Positive) => Pick::Positive,
         Ok(Sign::Negative) => Pick::Negative,
         Ok(Sign::Zero) | Err(_) => Pick::Tie,
-    }
+    };
+    forced(row, &format!("{key:?}"), pick)
 }
 
 /// [`decide`], keeping the reporting margin the classifier decided on
@@ -5626,4 +5627,35 @@ mod ending_rows {
         assert_eq!(last(Some(1.0), true, sliver), [false]);
         assert_eq!(last(Some(1.0), false, sliver), [false]);
     }
+}
+
+/// PROBE: CAD_FORCE="F46:flip" or "F72/listing:tie", comma-separated.
+fn forced(row: &str, key: &str, pick: Pick) -> Pick {
+    static F: std::sync::OnceLock<Vec<(String, String, String)>> = std::sync::OnceLock::new();
+    static HIT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let list = F.get_or_init(|| {
+        std::env::var("CAD_FORCE").unwrap_or_default().split(',').filter(|x| !x.is_empty()).map(|x| {
+            let (r, m) = x.split_once(':').unwrap();
+            let (r, k) = r.split_once('/').unwrap_or((r, ""));
+            (r.to_string(), k.to_string(), m.to_string())
+        }).collect()
+    });
+    for (r, k, m) in list {
+        if r == row && key.contains(k.as_str()) {
+            let n = HIT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            if n == 0 { eprintln!("FORCED {row} {key}"); }
+            return match (m.as_str(), pick) {
+                ("flip", Pick::Positive) => Pick::Negative,
+                ("flip", Pick::Negative) => Pick::Positive,
+                ("flip", Pick::Tie) => Pick::Tie,
+                ("tie", _) => Pick::Tie,
+                ("pos", _) => Pick::Positive,
+                ("neg", _) => Pick::Negative,
+                ("tiepos", Pick::Tie) => Pick::Positive,
+                ("tieneg", Pick::Tie) => Pick::Negative,
+                (_, p) => p,
+            };
+        }
+    }
+    pick
 }

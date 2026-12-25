@@ -352,3 +352,57 @@ fn the_hollows_hold_whole() {
         );
     }
 }
+
+/// Review probe (claim 5): hollows over base-to-top ratios and walls, each
+/// with its hyperbolas' weights, its mesh's size and what each cost.
+#[test]
+fn review_f36_draws() {
+    let mut rng = 0x9E37_79B9_u64;
+    let mut unit = || {
+        rng = rng.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        (rng >> 33) as f64 / (1u64 << 31) as f64
+    };
+    let mut cases: Vec<Cavity> = Vec::new();
+    for ratio in [2.0, 5.0, 10.0, 30.0, 100.0, 300.0, 1000.0] {
+        for share in [0.02, 0.2, 0.4] {
+            let r1 = 1.0 / ratio;
+            cases.push(Cavity { r0: 1.0, r1, h: 2.0, turn: FRUSTUM.turn, t: r1 * share });
+        }
+    }
+    for _ in 0..24 {
+        let ratio = 2.0 * 500.0_f64.powf(unit());
+        let (r1, h) = (1.0 / ratio, 0.3 + 4.0 * unit());
+        let turn = 0.6 + 5.0 * unit();
+        cases.push(Cavity { r0: 1.0, r1, h, turn, t: r1 * (0.02 + 0.6 * unit()) });
+    }
+    let shard = |k: usize| std::env::var("SHARD").map_or(true, |s| {
+        let (i, n) = s.split_once('/').unwrap();
+        k % n.parse::<usize>().unwrap() == i.parse::<usize>().unwrap()
+    });
+    for (k, c) in cases.into_iter().enumerate().filter(|(k, _)| shard(*k)) {
+        let at = std::time::Instant::now();
+        let built = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| c.hollowed::<f64>()));
+        let took = at.elapsed().as_secs_f64();
+        let head = format!("[f36] {k:02} ratio {:.0} t {:.2e} h {:.2} turn {:.2} {took:.2}s", 1.0 / c.r1, c.t, c.h, c.turn);
+        match built {
+            Err(_) => println!("{head}: PANIC"),
+            Ok(Err(e)) => println!("{head}: refused {}", e.render(geom_brep::recourse::Reading::Build).to_string().chars().take(150).collect::<String>()),
+            Ok(Ok(body)) => {
+                let w: Vec<f64> = body.edges().filter_map(|(_, e)| match body.get_curve_geom(e.curve)?.certified()?.carrier() {
+                    geom::Curve3::Nurbs(n) => Some(n.weights().iter().copied().fold(0.0, f64::max)),
+                    _ => None,
+                }).collect();
+                let mut out = format!("{head}: weights {w:.2?}");
+                for delta in [1e-2, 1e-3] {
+                    let at = std::time::Instant::now();
+                    let m = mesh::tessellate(&body, delta, tol());
+                    out += &match m {
+                        Ok(m) => format!("; mesh {delta:.0e} {} tris {:.2}s", m.patches.iter().map(|p| p.triangles.len()).sum::<usize>(), at.elapsed().as_secs_f64()),
+                        Err(e) => format!("; mesh {delta:.0e} REFUSED {:.160}", format!("{e:?}")),
+                    };
+                }
+                println!("{out}");
+            }
+        }
+    }
+}
