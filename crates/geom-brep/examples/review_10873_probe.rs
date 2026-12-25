@@ -133,6 +133,7 @@ fn near(rng: &mut fuzz::Rng, far: bool) -> (Seg<f64>, Seg<f64>, &'static str) {
         4 => rng.range(1e-9, 2e-8),
         _ => rng.log_uniform(1e-10, 1e-6),
     };
+    let gap = if std::env::var_os("TIGHT").is_some() { [E, 1e-9][rng.below(2)] + rng.range(-4e-12, 4e-12) } else { gap };
     let dir = match rng.below(5) {
         0 => x,
         1 => y,
@@ -200,9 +201,9 @@ fn probe_boxes() {
     let mut seeds = fuzz::Rng::from_seed(fuzz::seed() ^ 0x55);
     for i in 0..n {
         rng = fuzz::Rng::from_seed(seeds.next_u64());
-        let far = rng.below(3) == 0;
+        let far = rng.below(3) == 0 || std::env::var_os("TIGHT").is_some();
         let (a, b, kind) = near(&mut rng, far);
-        let half = if rng.below(4) == 0 { 0.0 } else { rng.log_uniform(1e-13, if std::env::var_os("PROBE_WILD").is_some() { 10.0 } else { 1e-2 }) };
+        let half = if std::env::var_os("TIGHT").is_some() { rng.log_uniform(1e-14, 1e-11) } else if rng.below(4) == 0 { 0.0 } else { rng.log_uniform(1e-13, if std::env::var_os("PROBE_WILD").is_some() { 10.0 } else { 1e-2 }) };
         let ends = [a.0, a.1, b.0, b.1];
         let mut wide = |x: f64| {
             let h = if rng.below(3) == 0 { half } else { 0.0 };
@@ -307,6 +308,69 @@ fn main() {
     match std::env::args().nth(1).as_deref() {
         Some("dump") => probe_dump_f64(),
         Some("boxes") => probe_boxes(),
+        Some("sym") => probe_sym(),
         _ => probe_price(),
     }
+}
+
+type S = geom_core::Sym<Interval>;
+
+/// A pair whose ends move by one or two parameters, at any scalar.
+fn moved<T: geom::StoresFoot>(ends: [Point3<f64>; 4], by: &[(usize, usize, Vec3<f64>)], t: [T; 2]) -> (Seg<T>, Seg<T>) {
+    let mut e = ends.map(|p| p.map(T::from_f64));
+    for &(end, k, d) in by {
+        e[end] = e[end] + Vec3::new(T::from_f64(d.x), T::from_f64(d.y), T::from_f64(d.z)) * t[k];
+    }
+    ((e[0], e[1]), (e[2], e[3]))
+}
+
+/// Symbolic boxes, as a leaf runs them: an edge's end sliding along its own
+/// line, or another way, or two of them. Every member's screens are the box's,
+/// and its overlap where the box records one.
+fn probe_sym() {
+    use geom_core::sym::{ParamSymbol, SymBudget, SymRetry, SymRules, with_session_retry};
+    let mut f = std::io::BufWriter::new(std::fs::File::create(std::env::var("PROBE_OUT").unwrap()).unwrap());
+    let n: usize = std::env::var("PROBE_N").unwrap().parse().unwrap();
+    let mut seeds = fuzz::Rng::from_seed(fuzz::seed() ^ 0x77);
+    let (mut quiet, mut screens, mut overlaps, mut touching) = (0, 0, 0, 0);
+    for i in 0..n {
+        let mut rng = fuzz::Rng::from_seed(seeds.next_u64());
+        let far = rng.below(4) == 0;
+        let (a, b, kind) = near(&mut rng, far);
+        let ends = [a.0, a.1, b.0, b.1];
+        let half = [rng.log_uniform(1e-10, 1e-7), rng.log_uniform(1e-7, 1e-3)][rng.below(2)];
+        let mut by = Vec::new();
+        for k in 0..1 + rng.below(2) {
+            let end = rng.below(4);
+            let own = ends[end ^ 1] - ends[end];
+            let own = own * (1.0 / own.norm());
+            let d = match rng.below(4) { 0 => Vec3::new(0.0, 0.0, 1.0), 1 => Vec3::new(rng.range(-1., 1.), rng.range(-1., 1.), 0.0), _ => own };
+            by.push((end, k, d));
+            if rng.below(3) == 0 { by.push((end ^ 1, k, d)); }
+        }
+        let budget = SymBudget { max_terms: 4096, max_degree: 128 };
+        let (over, _) = with_session_retry(budget, SymRules::shipped(), SymRetry::kept_atom(), || {
+            let t = [1, 2].map(|k| S::param_over(ParamSymbol::new(k), Interval::from_bounds(-half, half), -half, half));
+            let (a, b) = moved::<S>(ends, &by, t);
+            posed(a, b)
+        });
+        let of = |r: &Vec<String>| r.iter().filter(|v| v.contains("Overlap")).cloned().collect::<Vec<_>>();
+        let mut seen: Vec<String> = Vec::new();
+        for k in 0..40 {
+            let mut one = || match if k == 0 { 2 } else { rng.below(4) } { 0 => -half, 1 => half, 2 => 0.0, _ => rng.range(-half, half) };
+            let t = [one(), one()];
+            let (a, b) = moved::<f64>(ends, &by, t);
+            let m = posed(a, b);
+            let word = format!("{:?}", m.0);
+            if !seen.contains(&word) { seen.push(word); }
+            if over.2 == 0 {
+                if m.0 != over.0 { screens += 1; if screens < 8 { println!("SCREENS PART {i} {kind} {half:e}: box {:?} member {:?} {ends:?} {by:?} t {t:?}", over.0, m.0); } break; }
+                if !of(&over.3).is_empty() && of(&over.3) != of(&m.3) { overlaps += 1; if overlaps < 8 { println!("OVERLAP PARTS {i} {kind} {half:e}: box {:?} member {:?} {ends:?} {by:?} t {t:?}", of(&over.3), of(&m.3)); } break; }
+            }
+        }
+        quiet += usize::from(over.2 == 0);
+        touching += usize::from(over.2 == 0 && over.0[0] == Some(Sign::Zero));
+        writeln!(f, "{i} {kind} {half:e} {:?} {} {}\t{}\t{ends:?} {by:?}", over.0, over.1, over.2, format!("{seen:?}").replace(' ', "")).unwrap();
+    }
+    println!("sym: quiet {quiet} of {n}, {touching} of them not apart; screens part {screens}, overlap parts {overlaps}");
 }

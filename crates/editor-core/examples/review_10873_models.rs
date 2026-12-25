@@ -176,11 +176,28 @@ fn main() {
                 let deep = [0.5, 1.0, 0.375][rng.below(3)];
                 let (r0, r1) = (along(p, u, t0), along(p, u, t1));
                 let mut b = vec![r0, r1, along(r1, n, deep), along(r0, n, deep)];
+                let near = std::env::var_os("NEAR").is_some();
+                let mut lift = 0.0;
+                if near {
+                    // Off by a part of the zero, or leaning sides from the shared ends, or both.
+                    let kind = rng.below(4);
+                    let d = [3e-10, -3e-10, 7e-10, -7e-10][rng.below(4)];
+                    match kind {
+                        0 => for q in &mut b { *q = along(*q, n, d); },
+                        1 => for q in &mut b { *q = along(*q, u, d); },
+                        2 => lift = d.abs(),
+                        _ => {}
+                    }
+                    if kind == 3 || rng.below(3) == 0 {
+                        b[2] = along(b[2], u, [0.3, -0.3, 0.75][rng.below(3)] * deep);
+                        b[3] = along(b[3], u, [0.3, -0.3, -0.75][rng.below(3)] * deep);
+                    }
+                }
                 if area(&b) < 0.0 { b.reverse(); }
                 let k = rng.below(4);
                 b.rotate_left(k);
                 let h = [1.0, 1.0, 0.5][rng.below(3)];
-                ps = vec![Prism { pts: sq.to_vec(), moved: vec![], z: 0.0, h: 1.0 }, Prism { pts: b, moved: vec![], z: 0.0, h }];
+                ps = vec![Prism { pts: sq.to_vec(), moved: vec![], z: 0.0, h: 1.0 }, Prism { pts: b, moved: vec![], z: lift, h }];
                 let k = rng.below(2);
                 let c = rng.below(4);
                 let o = if rng.below(2) == 0 { (c + 1) % 4 } else { (c + 3) % 4 };
