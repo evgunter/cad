@@ -866,7 +866,7 @@ pub(crate) struct Landing<T: Real> {
     /// Whether the pair is no two images of the record's cells, but the
     /// cells that own its touch by the end rule ([`landings`]): `at` is then
     /// the pair's cells in its own order, on cells no lineage row names.
-    pub(crate) owned: bool,
+    pub(in crate::boolean) owned: bool,
     /// Whether the two are cells the op minted, one on each of the
     /// record's cells, meeting at a point (D1): only a cut that made
     /// both, or an op that decides the meeting at its door, backs one.
@@ -898,8 +898,9 @@ pub(crate) struct Confirms<'b, T: crate::props::AtRestPolicy> {
 
 impl<'b, T: crate::props::AtRestPolicy> Confirms<'b, T> {
     /// **Which cells of `body`, side `side`, hold the touch of `pair`**, a
-    /// pair of images of a record's cells: `pair` itself where the op `grew`
-    /// neither image, unread, and otherwise as the end rule places it
+    /// pair of images of a record's cells: `pair` itself, unread, where the
+    /// op `grew` neither image or the pair is not an edge's with another edge
+    /// or a face, and otherwise as the end rule places it
     /// ([`crate::census::RecordConfirm::restated`], beside `faces`). The one
     /// question that [`landings`] and the boolean's vertex groups
     /// (`ops::carry_rows`) both ask.
@@ -914,7 +915,9 @@ impl<'b, T: crate::props::AtRestPolicy> Confirms<'b, T> {
         (pair, faces): (Contact, &crate::census::TouchingFaces),
         read: (geom_core::Band, Option<T::RegionLane>),
     ) -> Result<Restated, crate::ValidationError> {
-        if !grew {
+        // Canonical order: a pair with an edge in it and no vertex.
+        let on_an_edge = matches!(pair.cells(), [Cell::Edge(_), _]);
+        if !(grew && on_an_edge) {
             return Ok(Restated::Stands);
         }
         self.of(side, body, read).restated(pair, faces)
@@ -1213,6 +1216,7 @@ pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
                     let mut meeting = None;
                     let grew = !both_minted
                         && (lineage.grew(cells[0], a_image) || lineage.grew(cells[1], b_image));
+                    // question-mark: not-a-search — a row lands on every pair of its images, so each has to be placed.
                     match confirms
                         .restated((s, body), grew, (pair, &beside[s]), (band, region))
                         .map_err(|_| unread_pair())?
