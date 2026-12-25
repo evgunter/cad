@@ -366,7 +366,7 @@ fn crossings_past_an_end_never_read_as_meeting() {
 enum Said {
     Cross,
     Run,
-    Apart,
+    Nowhere,
     Undecided,
 }
 
@@ -389,7 +389,7 @@ fn says<T: geom::StoresFoot>(
     match run {
         Some(Some(false)) => Said::Cross,
         Some(Some(true)) => Said::Run,
-        Some(None) => Said::Apart,
+        Some(None) => Said::Nowhere,
         None => Said::Undecided,
     }
 }
@@ -470,7 +470,7 @@ impl Deciding {
         });
         match read {
             Said::Cross => may[0],
-            Said::Apart => may[1],
+            Said::Nowhere => may[1],
             Said::Undecided => must == [false; 2],
             Said::Run => false,
         }
@@ -548,7 +548,7 @@ impl Stands {
             Said::Cross if !self.inside || self.apart > eps + slack => {
                 Some("a crossing of two apart")
             }
-            Said::Apart if self.inside && self.apart < eps - slack && near > K * eps + slack => {
+            Said::Nowhere if self.inside && self.apart < eps - slack && near > K * eps + slack => {
                 Some("no crossing where they cross")
             }
             Said::Run if self.ends.iter().filter(|&&d| d < eps + slack).count() < 2 => {
@@ -721,7 +721,7 @@ fn an_edge_beyond_the_others_end_is_no_crossing() {
         let second = ([1.0 + 100.0 * eps, 3.0 * eps, 0.0], [2.0, 1e3 * eps, 0.0]);
         for (p, q) in every_way(first, second) {
             let [chain, boxed, ..] = four_say(p, q, band);
-            assert_eq!([chain, boxed], [Said::Apart; 2], "ε {eps:e}");
+            assert_eq!([chain, boxed], [Said::Nowhere; 2], "ε {eps:e}");
         }
     }
 }
@@ -757,7 +757,7 @@ fn a_t_contact_at_a_small_angle_is_no_crossing() {
         }
         for (p, q) in every_way(a, b) {
             let [chain, chain_boxed, table, table_boxed] = four_say(p, q, band);
-            assert_eq!([chain, chain_boxed, table], [Said::Apart; 3], "pair {i}");
+            assert_eq!([chain, chain_boxed, table], [Said::Nowhere; 3], "pair {i}");
             assert_ne!(table_boxed, Said::Cross, "pair {i}");
         }
     }
