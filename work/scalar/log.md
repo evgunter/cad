@@ -3133,3 +3133,11 @@ Nothing of ours is reviewed in this container now: PRs 10970 and 10972 have sess
 Its lane went over the 46 again and seven were no caps. Two readers in `topo` take an answer where a cap left them none, both by reading and with no input known: `boolean/glue.rs` puts two faces that nothing shows apart on one record, and `opposed_area` in `census.rs` drops the region door's refusal, so a rest is recorded by the touches of its cells. They have a new row, `a-reached-cap-picks-whether-two-faces-are-glued-and-how-a-rest-is-recorded`. I asked for `unsettled` on that row for the five constants, so that the gate asks again when it closes; for P2, unless the pick gives a wrong body; and for the reader that decides at a cover's longer lever, which may be the bound fork's case.
 
 PR 10972's Python suite passes at its frozen head: 1,150 tests, 2 skipped.
+
+## 2026-12-25 04:13Z: PR 10959 merged, and its lane has the wall island's row
+
+`geom-brep`'s bounds say what they are (`50bf234ecbf`). The fix pass took all eleven items and found one more by looking from the other end: `geom`'s `INVERT_MAX_CELLS` refuses an image, and the section's branch is marched in its place, so it is `construction`. The five gates that the change touches ran green at the merged head.
+
+The lane goes on to `a-wall-islands-turn-is-read-where-a-movement-within-epsilon-turns-it-over` (P1, E), which came to main in a merge and which I had not placed. At one fuzz seed the reader of a loop's turn answers where a movement within ε turns the loop over. It says first whether the reader's proof or the test's movement is false. Brief `briefs/a-wall-islands-turn-at-one-draw.md`.
+
+PR 10977 at `1725a31951`: the five caps whose refusal a reader drops are `unsettled` on their row, which is P2, since the pair is already decided one carrier and a wrong pick moves a face under ε. Two cover bounds are `unsettled` on LEVER's `a-definite-sign-over-a-face-is-levered-past-its-displacement-arm`, which names their reader.
