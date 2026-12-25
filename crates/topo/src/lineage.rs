@@ -324,6 +324,12 @@ impl Lineage {
         self.glues
     }
 
+    /// The faces the op's merges took other cells into, read through its
+    /// joins: each grew past the cell it was.
+    pub(crate) fn grown(&self) -> impl Iterator<Item = Cell> + '_ {
+        self.merged.values().map(|&by| self.joined(by))
+    }
+
     /// `cell`'s fate: its row, else held by itself.
     #[must_use]
     pub fn fate(&self, cell: Cell) -> Fate {
@@ -506,6 +512,33 @@ impl SourceGeometry {
         self.cells
             .get(&cell)
             .is_some_and(|s| Shape::of(result, image).as_ref() == Some(s))
+    }
+
+    /// Whether `piece`, a cell of `result`, is the same kind of cell as
+    /// input cell `cell` on the same carrier, however bounded.
+    pub(crate) fn on_carrier_of<T: geom_core::Real>(
+        &self,
+        cell: Cell,
+        piece: Cell,
+        result: &crate::Body<T>,
+    ) -> bool {
+        match (self.cells.get(&cell), Shape::of(result, piece)) {
+            (Some(Shape::Vertex(a)), Some(Shape::Vertex(b))) => *a == b,
+            (Some(Shape::Edge(a, _)), Some(Shape::Edge(b, _))) => *a == b,
+            (
+                Some(Shape::Face {
+                    surface: a,
+                    sense: of_a,
+                    ..
+                }),
+                Some(Shape::Face {
+                    surface: b,
+                    sense: of_b,
+                    ..
+                }),
+            ) => *a == b && *of_a == of_b,
+            _ => false,
+        }
     }
 }
 

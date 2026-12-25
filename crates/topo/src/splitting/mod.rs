@@ -1568,21 +1568,36 @@ where
     // What the split minted on the plane, each recorded on the side
     // holding it, citing the operand cell's ON row.
     let minted = sides.minted_contacts(&mints, &mut coincidences, band)?;
+    let lineage = sides.lineage().clone();
     drop(sides);
-    let at_rest = |side, part: Option<Body<F::Scalar>>, records, minted| match part {
-        Some(body) => <F::Scalar as crate::props::AtRestPolicy>::finish(
-            crate::Built::of(body).recording(records).recording(minted),
-            tol,
-        )
-        .map(finish::SplitPart::Body)
-        .map_err(|findings| SplitError::from(SplitFinishError::at_rest(side, findings))),
-        None => Ok(finish::SplitPart::Empty),
+    // Each side's gate reads the cells the cut made on it once against
+    // the side's other pieces. Its rows follow the split's own, the above
+    // side's first.
+    let at_rest = |side, part: Option<Body<F::Scalar>>, records, minted, rows: usize| {
+        let Some(body) = part else {
+            return Ok((finish::SplitPart::Empty, crate::MadeRead::default()));
+        };
+        let made = crate::Made::of(operand, &lineage, &body, rows);
+        let built = crate::Built::of(body).recording(records).recording(minted);
+        <F::Scalar as crate::props::AtRestPolicy>::finish_made(built, &made, tol)
+            .map(|crate::FinishedMade { body, read }| (finish::SplitPart::Body(body), read))
+            .map_err(|findings| SplitError::from(SplitFinishError::at_rest(side, findings)))
     };
+    let own = coincidences.len();
+    let (above, above_made) = at_rest(PlaneSide::Above, above, carried.above, minted.above, own)?;
+    let (below, below_made) = at_rest(
+        PlaneSide::Below,
+        below,
+        carried.below,
+        minted.below,
+        own + above_made.rows.len(),
+    )?;
     Ok(SplitResult {
-        above: at_rest(PlaneSide::Above, above, carried.above, minted.above)?,
-        below: at_rest(PlaneSide::Below, below, carried.below, minted.below)?,
+        above,
+        below,
         naming,
         coincidences,
+        made: [above_made, below_made],
     })
 }
 

@@ -2109,12 +2109,20 @@ fn gather_into<T: Decide + AtRestPolicy>(
         .filter(|(_, (source, ..))| source.censused)
         .map(|(group, _)| crate::names::to_u32(group, GRAFTED_WITHIN_U32))
         .collect();
-    if !decided.is_empty() {
-        census.retain(|finding| {
-            crate::checks::at_rest::finding_group(&*aggregate, &groups, finding)
-                .is_none_or(|group| !decided.contains(&group))
-        });
-    }
+    census.retain(|finding| {
+        crate::checks::at_rest::finding_group(&*aggregate, &groups, finding)
+            .is_none_or(|group| !decided.contains(&group))
+    });
+    // So is a meeting between two solids of an arrival whose doors decided
+    // those alone (a split's side, a shell).
+    census.retain(|finding| {
+        let Some((a, b)) = topo::census_finding_solids(&*aggregate, finding) else {
+            return true;
+        };
+        a == b
+            || crate::checks::at_rest::finding_group(&*aggregate, &groups, finding)
+                .is_none_or(|group| !grafted[group as usize].0.body.solids_decided())
+    });
     Ok(Product {
         sym: Arc::default(),
         document,

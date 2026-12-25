@@ -310,6 +310,9 @@ impl Held<f64> {
 pub struct Framed<T: topo::AtRestPolicy> {
     body: Held<T>,
     frame: Frame<T>,
+    /// **Whether its doors decided every meeting between two of its
+    /// solids** ([`Self::solids_decided`]).
+    solids_decided: bool,
 }
 
 impl<T: topo::AtRestPolicy> Framed<T> {
@@ -339,7 +342,31 @@ impl<T: topo::AtRestPolicy> Framed<T> {
 
     /// `body` in `frame`.
     pub(crate) fn held(body: Held<T>, frame: Frame<T>) -> Self {
-        Self { body, frame }
+        Self {
+            body,
+            frame,
+            solids_decided: false,
+        }
+    }
+
+    /// This, whose doors `decided` every meeting between two of its solids.
+    pub(crate) fn deciding_solids(self, decided: bool) -> Self {
+        Self {
+            solids_decided: decided,
+            ..self
+        }
+    }
+
+    /// **Whether its doors decided every meeting between two of its
+    /// solids**: a split's side's and a shell's, whose door read the cells
+    /// it made against the other solids and carried the rest as its
+    /// operand's door decided them (`docs/DESIGN.md` `[topology.tiers]`,
+    /// "An op answers only for what it made"). A census reading such a body
+    /// as one arrival discards what it finds between them, and keeps what
+    /// it finds of one solid. A body whose every meeting a door decided
+    /// says so on its carry ([`super::Carry::censused`]).
+    pub(crate) fn solids_decided(&self) -> bool {
+        self.solids_decided
     }
 
     /// **The body, in its own coordinates.** A reader that relates it to
@@ -432,6 +459,7 @@ impl<T: topo::AtRestPolicy> Framed<T> {
         Ok(Self {
             body: self.body.clone(),
             frame: self.frame.moved(motion)?,
+            solids_decided: self.solids_decided,
         })
     }
 

@@ -75,8 +75,9 @@ pub(crate) use carried::{DocInterference, DocRows, PartRow, Pinned, carried_find
 pub enum AtRestEvidence {
     /// A pair between two arrivals the census had no lane for or left
     /// undecided, or a touch between them it could not clear (kept as a
-    /// finding, not a row: [`topo::record_at_rest`]). The census's own
-    /// verdict.
+    /// finding, not a row: [`topo::record_at_rest`]); or such a pair of a
+    /// cell a split or a shell made and another solid of its result
+    /// ([`topo::MadeRead::unread`]). The census's own verdict.
     NoLane(ValidationError),
     /// The gathered body fails a check of its own structure or geometry.
     Malformed(ValidationError),
@@ -169,8 +170,13 @@ impl crate::spoken::Say for CouldNotLook {
 /// The check reports these, and a part's instance carries them across
 /// the seam as the part's own report. What a document's parts carried
 /// up is no census of its own ([`carried_findings`]).
+///
+/// Then what each door that reads the cells it made could not read
+/// ([`crate::eval::NodeValue`]'s `unread`), against that door's output,
+/// whoever reads it.
 pub(crate) fn own_readings<'p, P: crate::program::ProfilePayload, T: LocalizeLane>(
     doc: &'p Doc<P>,
+    evaluation: &'p Evaluation<T>,
     product: Option<&'p Product<T>>,
     assembles: &'p [crate::product::AssembleGather<T>],
     tol: Tol,
@@ -195,6 +201,18 @@ pub(crate) fn own_readings<'p, P: crate::program::ProfilePayload, T: LocalizeLan
             };
             Some((read, reading))
         })
+        .chain(doc.ids().into_iter().flat_map(move |id| {
+            let unread = evaluation
+                .stand(id)
+                .map_or_else(|_| Vec::new(), crate::eval::Stand::unread);
+            unread.into_iter().filter_map(move |(port, error)| {
+                let reading = Reading {
+                    interference: Vec::new(),
+                    could_not_look: vec![AtRestEvidence::NoLane(error)],
+                };
+                Some((doc.output(id, port)?, reading))
+            })
+        }))
 }
 
 /// **The at-rest check's reading of one gather**: the census's verdicts

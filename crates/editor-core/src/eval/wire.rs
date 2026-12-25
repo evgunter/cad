@@ -66,6 +66,9 @@ pub(crate) struct OpOut<T: topo::AtRestPolicy + Decide> {
     /// The least work factor at which the op would have answered
     /// (`NodeValue::need`).
     pub need: geom_core::WorkNeed,
+    /// The pairs its gate could not read of the cells the op made
+    /// (`NodeValue::unread`).
+    pub unread: Arc<[(u8, topo::ValidationError)]>,
 }
 
 impl<T: topo::AtRestPolicy + Decide> OpOut<T> {
@@ -78,6 +81,7 @@ impl<T: topo::AtRestPolicy + Decide> OpOut<T> {
             coincidences: Arc::new([]),
             motion: None,
             need: geom_core::WorkNeed::ONE,
+            unread: Arc::new([]),
         }
     }
 
@@ -179,6 +183,49 @@ impl<T: topo::AtRestPolicy + Decide> OpOut<T> {
     ) -> Result<Self, NodeErrorKind> {
         let named = crate::coincide::name_rows(rows, inputs).map_err(NodeErrorKind::Naming)?;
         Ok(self.with_coincidences(named))
+    }
+
+    /// This output with what its door's gate decided of the cells it made,
+    /// `made[port]` over output `port`: each touch a row past the op's own,
+    /// its cells named as that output names them, and each pair left
+    /// unread kept for the at-rest check.
+    ///
+    /// # Errors
+    ///
+    /// [`NodeErrorKind::Naming`] where a row's cell has no name.
+    fn reading_made<P>(
+        self,
+        doc: &crate::doc::Doc<P>,
+        id: RecipeNodeId,
+        made: Vec<topo::MadeRead>,
+    ) -> Result<Self, NodeErrorKind> {
+        let mut rows = self.coincidences.to_vec();
+        let mut unread = Vec::new();
+        for (port, read) in (0u8..).zip(made) {
+            unread.extend(read.unread.into_iter().map(|finding| (port, finding)));
+            if read.rows.is_empty() {
+                continue;
+            }
+            let output = doc.output(id, port).unwrap_or_else(|| {
+                unreachable!("{id:?} built its output {port}, which it defines")
+            });
+            rows.extend(
+                crate::coincide::name_made(
+                    read.rows,
+                    (
+                        output,
+                        u32::from(port),
+                        self.outputs[usize::from(port)].table(),
+                    ),
+                )
+                .map_err(NodeErrorKind::Naming)?,
+            );
+        }
+        Ok(Self {
+            coincidences: rows.into(),
+            unread: unread.into(),
+            ..self
+        })
     }
 
     /// This output, whose op needed `need` of its caps.
@@ -3016,6 +3063,16 @@ fn wire_blend<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     .recording(&out.coincidences, &inputs)
 }
 
+/// **Whether a door that reads the cells it made decides every meeting
+/// between two solids of its result**: where none was left undecided
+/// between two of its operand's, `value` holding it as `operand`.
+fn solids_decided<T: topo::AtRestPolicy + Decide>(
+    value: &super::NodeValue<T>,
+    operand: &super::Framed<T>,
+) -> bool {
+    value.carry.censused || operand.solids_decided() || operand.body().solids().nth(1).is_none()
+}
+
 /// **The shell's lowering**: read the open faces in designation order,
 /// build the kernel verb, run it through the seat's shell door, emit
 /// names from the birth record under THIS node's id. The thickness slot
@@ -3042,7 +3099,7 @@ fn wire_blend<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
 fn wire_shell<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     id: RecipeNodeId,
     open: &Selected<topo::FaceKey>,
-    (_, results): (&crate::doc::Doc<ProfileProgram>, &View<'_, T>),
+    (doc, results): (&crate::doc::Doc<ProfileProgram>, &View<'_, T>),
     vals: &SlotValues<T>,
     tol: Tol,
     allowance: geom_core::WorkAllowance,
@@ -3055,7 +3112,9 @@ fn wire_shell<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
         .finished(tol)
         .map_err(NodeErrorKind::unfinished(target))?;
     let thickness = slot_scalar(vals, crate::verbs::shell::SHELL_SLOTS.size_slot);
-    let target_table = read_table(value_as(results, target, super::family::BODY)?);
+    let target_value = value_as(results, target, super::family::BODY)?;
+    let target_table = read_table(target_value);
+    let decided = solids_decided(target_value, &operand);
     // Designation order: the first designated face of a chart carries
     // its rim.
     let faces: Vec<topo::FaceKey> = open.ents.iter().map(|&(_, face)| face).collect();
@@ -3070,21 +3129,22 @@ fn wire_shell<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     let out = built
         .run_shell(&body, tol, allowance, door)
         .map_err(verb_refused)?;
-    let (body, need) = (out.body, out.need);
+    let (body, need, made) = (out.body, out.need, out.made);
     let table = names::name_shell(id, target, target_read, &target_table, &body, &out.record)
         .map_err(NodeErrorKind::Naming)?;
-    Ok(OpOut::plain(
-        ValuePayload::Body(super::Framed::in_frame(
-            Arc::new(body),
-            operand.frame().clone(),
-        )),
+    OpOut::plain(
+        ValuePayload::Body(
+            super::Framed::in_frame(Arc::new(body), operand.frame().clone())
+                .deciding_solids(decided),
+        ),
         table,
     )
     .needing(need)
     .holding(
         super::Citing::Own,
         vec![crate::coincide::CitedInput::Read(target_read)],
-    ))
+    )
+    .reading_made(doc, id, vec![made])
 }
 
 /// **The draft's lowering**: the walls, the neutral plane and the pull
@@ -4186,7 +4246,7 @@ fn wire_split<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     id: RecipeNodeId,
     (target_read, target): (crate::VarId, RecipeNodeId),
     (tool, tool_read): (pose::Posed<T>, crate::pose::RoleRead<crate::VarId>),
-    (_, results): (&crate::doc::Doc<ProfileProgram>, &View<'_, T>),
+    (doc, results): (&crate::doc::Doc<ProfileProgram>, &View<'_, T>),
     tol: Tol,
 ) -> OpResult<T> {
     // A split of ∅ is ∅ on both sides.
@@ -4212,14 +4272,17 @@ fn wire_split<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
         below,
         record: naming,
         coincidences,
+        made,
     } = verbs::Split { plane }
         .run_split(&body, tol)
         .map_err(verb_refused)?;
+    let target_value = value_as(results, target, super::family::BODY)?;
+    let target_table = read_table(target_value);
+    let decided = solids_decided(target_value, &operand);
     let side = |part: SplitPart<T>| match part {
-        SplitPart::Body(b) => SplitSide::Body(super::Framed::in_frame(
-            Arc::new(b),
-            operand.frame().clone(),
-        )),
+        SplitPart::Body(b) => SplitSide::Body(
+            super::Framed::in_frame(Arc::new(b), operand.frame().clone()).deciding_solids(decided),
+        ),
         SplitPart::Empty => SplitSide::Empty,
     };
     let above = side(above);
@@ -4228,7 +4291,6 @@ fn wire_split<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
         SplitSide::Body(b) => Some(b.holding().clone()),
         SplitSide::Empty => None,
     };
-    let target_table = read_table(value_as(results, target, super::family::BODY)?);
     let (ab, bb) = (as_body(&above), as_body(&below));
     let emitted = names::name_split(
         id,
@@ -4251,14 +4313,16 @@ fn wire_split<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
             )
         })
         .collect();
-    split_out(ValuePayload::Split { above, below }, outputs, target_read).recording(
-        &coincidences,
-        &crate::coincide::RowInputs {
-            a: (target_read, &target_table),
-            b: None,
-            tool: Some(tool_read),
-        },
-    )
+    split_out(ValuePayload::Split { above, below }, outputs, target_read)
+        .recording(
+            &coincidences,
+            &crate::coincide::RowInputs {
+                a: (target_read, &target_table),
+                b: None,
+                tool: Some(tool_read),
+            },
+        )?
+        .reading_made(doc, id, made.into())
 }
 
 /// A split's two halves and their names: each side's carry at its
@@ -4352,6 +4416,7 @@ fn wire_mirror<T: Decide + topo::AtRestPolicy>(
         // where it stands.
         ValuePayload::Body(
             super::Framed::held(image, body.frame().clone())
+                .deciding_solids(body.solids_decided())
                 .asked_where_it_stands(super::StoodBy::Reflection, tol)?,
         ),
         Arc::new(table),

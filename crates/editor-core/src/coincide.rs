@@ -257,6 +257,51 @@ impl NamedCoincidence {
 pub(crate) const ROW_CELL_NOT_IN_TABLE: &str =
     "a coincidence row names a cell its input's table does not name";
 
+/// **The touches a door's gate recorded of the cells it made**
+/// ([`topo::MadeRead::rows`]), each cell named as the door's output reads
+/// it: `output`, whose body is output body `body` of `table`. The cells are
+/// the door's own, so no input of it names them.
+///
+/// # Errors
+///
+/// [`NamingError::Emission`] ([`ROW_CELL_NOT_IN_TABLE`]) for a cell
+/// `table` does not name.
+pub(crate) fn name_made(
+    rows: Vec<topo::OwnRow>,
+    (output, body, table): (crate::VarId, u32, &NameTable),
+) -> Result<Vec<NamedCoincidence>, NamingError> {
+    rows.into_iter()
+        .map(|row| {
+            let cells = row
+                .every_cell()
+                .map(|cell| {
+                    let key = match cell {
+                        topo::Cell::Vertex(v) => EntityKey::Vertex(v),
+                        topo::Cell::Edge(e) => EntityKey::Edge(e),
+                        topo::Cell::Face(f) => EntityKey::Face(f),
+                    };
+                    let name = table.name_of(&EntityRef { body, key }).cloned();
+                    name.map(|name| NamedCell::Entity {
+                        input: output,
+                        name,
+                    })
+                    .ok_or(NamingError::Emission {
+                        what: ROW_CELL_NOT_IN_TABLE,
+                    })
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            Ok(NamedCoincidence {
+                cells,
+                relation: row.relation,
+                site: row.site,
+                margin: row.margin,
+                discharge: row.discharge,
+                origin: RowOrigin::Node,
+            })
+        })
+        .collect()
+}
+
 /// A meeting that resolves to fewer than two cells.
 const MEET_OF_ONE: &str = "a coincidence meeting resolves to fewer than two cells";
 

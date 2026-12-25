@@ -826,6 +826,9 @@ struct Class {
     /// The arrival each item came by, where the census reads by arrival
     /// ([`OwnPairs`]); empty where it does not.
     arrivals: Vec<Option<u32>>,
+    /// Each item, with the solid it is of, where the census reads what a
+    /// door made ([`Candidates::made`]); empty where it does not.
+    cells: Vec<(crate::Cell, Option<crate::SolidKey>)>,
     /// `None` where every pair is a candidate (the idealized strategy).
     tree: Option<Bvh>,
 }
@@ -840,6 +843,7 @@ impl Class {
         Self {
             boxes,
             arrivals: Vec::new(),
+            cells: Vec::new(),
             tree,
         }
     }
@@ -972,6 +976,11 @@ struct Candidates {
     curved: Vec<EdgeKey>,
     /// The faces [`Trees::every_face`] indexes, in its order.
     every_face: Vec<FaceKey>,
+    /// **What a door made**, where this is the read of it
+    /// ([`census_of_made`]): the pair sweeps and the face-pair arms then
+    /// read no pair but those it reads
+    /// ([`crate::made::MadeCells::reads`]). `None` reads every pair.
+    made: Option<crate::made::MadeCells>,
 }
 
 /// **The candidates one run of the pair sweeps reads** ([`sweep_pairs`]):
@@ -1006,6 +1015,10 @@ impl PairCandidates<'_> {
                 out.retain(|&j| answering.arrival(j) != own);
             }
             PairScope::AllButOwn(_) => {}
+        }
+        if let Some(made) = &self.all.made {
+            let cell = *candidate(&asking.cells, i);
+            out.retain(|&j| made.reads(cell, *candidate(&answering.cells, j)));
         }
         out
     }
@@ -1224,6 +1237,7 @@ impl Candidates {
             },
             curved,
             every_face,
+            made: None,
         }
     }
 
@@ -1238,6 +1252,34 @@ impl Candidates {
         trees.faces.arrivals = geo.faces.iter().map(|f| face(f.key)).collect();
         trees.curved.arrivals = self.curved.iter().map(|&e| edge(e)).collect();
         trees.every_face.arrivals = self.every_face.iter().map(|&f| face(f)).collect();
+    }
+
+    /// These, reading only the pairs that `made` reads ([`Self::made`]):
+    /// each item with the solid it is of ([`Class::cells`]).
+    fn of_made<T: Real>(
+        mut self,
+        body: &Body<T>,
+        geo: &Geo<T>,
+        made: &crate::made::MadeCells,
+    ) -> Self {
+        use crate::Cell::{Edge, Face, Vertex};
+        let of = |cell| (cell, census_cell_solid(body, cell));
+        let trees = &mut self.trees;
+        trees.verts.cells = geo.verts.iter().map(|&(v, _)| of(Vertex(v))).collect();
+        trees.edges.cells = geo.edges.iter().map(|e| of(Edge(e.key))).collect();
+        trees.faces.cells = geo.faces.iter().map(|f| of(Face(f.key))).collect();
+        trees.curved.cells = self.curved.iter().map(|&e| of(Edge(e))).collect();
+        trees.every_face.cells = self.every_face.iter().map(|&f| of(Face(f))).collect();
+        self.made = Some(made.clone());
+        self
+    }
+
+    /// Whether the face-pair arms read `a` against `b` ([`Self::made`]).
+    fn reads_faces<T: Real>(&self, body: &Body<T>, a: FaceKey, b: FaceKey) -> bool {
+        let of = |f| (crate::Cell::Face(f), body.solid_of_face(f));
+        self.made
+            .as_ref()
+            .is_none_or(|made| made.reads(of(a), of(b)))
     }
 
     /// A class over `boxes` under this run's strategy — the door the
@@ -1297,6 +1339,116 @@ pub(crate) fn census_of_arrivals<T: Decide + crate::props::AtRestPolicy + Bounds
         Some(own),
         None,
     )
+}
+
+/// **The census of the cells a door made, against the other solids of
+/// its result** ([`record_at_rest`]'s pass at that door's gate): every
+/// pair of cells of two solids that `made` reads, and no other, so a pair
+/// the door carried is not read again. `contacts` holds the records the
+/// gate confirmed already, the first `confirmed` of them, and those this
+/// read has recorded since, which it confirms.
+///
+/// **For a door that added no material** (a split, a shell). Each solid
+/// of its result lies within a solid of its operand, so where two of them
+/// overlap, the operand's did: an overlap found here is that old one, and
+/// nothing is said of it. A touch is read for sides where it stands
+/// ([`read_touch`]): two materials that meet there are the old overlap
+/// again, a rest is handed on for its record, and one that does not read
+/// is said undecided.
+///
+/// The arm that places one solid in another's material
+/// ([`backstop_instance_containment`]) is not asked: it answers of
+/// overlaps alone.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the census's BVH pre-filter,
+// spatial-index driver code over the C10 tree
+pub(crate) fn census_of_made<T: Decide + crate::props::AtRestPolicy + Bounds>(
+    body: &Body<T>,
+    (contacts, confirmed): (&ContactRecords, usize),
+    band: Band,
+    region: Option<T::RegionLane>,
+    made: &crate::made::MadeCells,
+) -> Vec<ValidationError> {
+    let geo = snapshot(body);
+    let mut declared = Declared::index(&geo, contacts);
+    let cands = Candidates::build(body, &geo, band, CensusStrategy::Realized, None)
+        .of_made(body, &geo, made);
+    let mut found = planar_face_pairs(body, &geo, band, region, &cands);
+    let curved = curved_same_side_pairs(body, &geo, band, &cands, None);
+    found.same_side.extend(curved.overlap);
+    found.apart.extend(curved.apart);
+    declared.confirm(
+        body,
+        &geo,
+        band,
+        region,
+        found.opposed.iter().chain(&found.same_side),
+    );
+    declared.add_unread(&found.unread);
+    let pairs = PairCandidates {
+        all: &cands,
+        reads: PairScope::Every,
+    };
+    let mut reads = PairReads::reporting();
+    sweep_pairs(body, &geo, &declared, band, &pairs, &mut reads, None);
+    let (mut errors, mut pass) = reads.into_findings();
+    drop_shadows(body, &geo, band, &mut pass, &mut errors);
+    report_found_pairs(&found.opposed, &declared, &mut errors);
+    sweep_conformal_patches(body, &geo, &declared, (band, region), &cands, &mut errors);
+    name_unread_areas(&found.unread, &mut errors);
+    let reaches = backstop_reaches(body, &geo, band, &mut errors);
+    backstop_face_proximity(
+        body,
+        &geo,
+        &declared,
+        &found.same_side,
+        &found.apart,
+        &reaches,
+        band,
+        &cands,
+        None,
+        &mut errors,
+    );
+    let ties = Ties::of(&declared, &errors);
+    let read = core::cell::RefCell::new(std::collections::BTreeMap::new());
+    let mut out: Vec<ValidationError> = errors
+        .into_iter()
+        .filter_map(|finding| {
+            if census_interference_solids(body, &finding).is_some() {
+                return None;
+            }
+            let ValidationError::UnrecordedContact { contact, .. } = &finding else {
+                return Some(finding);
+            };
+            let Some(site) = TouchSite::of(contact) else {
+                return Some(finding);
+            };
+            match read_touch(body, &geo, &ties, &read, site, band) {
+                None => Some(finding),
+                Some(Unrest::Crossing(_)) => None,
+                Some(Unrest::Undecided(why) | Unrest::Aborts(why)) => {
+                    let (a, b) = site.entities();
+                    Some(ValidationError::CensusUndecidable {
+                        a,
+                        b,
+                        what: why.what(),
+                        fault: why.fault(),
+                        reason: Undecidable::MayOverlap,
+                    })
+                }
+            }
+        })
+        .collect();
+    let mut recorded = ContactRecords::default();
+    recorded.extend(contacts.rows().iter().skip(confirmed).cloned());
+    confirm_records(
+        body,
+        &geo,
+        &recorded,
+        band,
+        (region, Reading::Record, Among::Records(&declared)),
+        &mut out,
+    );
+    out
 }
 
 /// The differential door: the census under `strategy`, with every
@@ -1422,7 +1574,7 @@ fn census_with<T: Decide + crate::props::AtRestPolicy + Bounds>(
     let (mut errors, mut pass) = reads.into_findings();
     drop_shadows(body, &geo, band, &mut pass, &mut errors);
     report_found_pairs(&found.opposed, &declared, &mut errors);
-    sweep_conformal_patches(body, &geo, &declared, band, region, &mut errors);
+    sweep_conformal_patches(body, &geo, &declared, (band, region), &cands, &mut errors);
     sweep_same_solid_tangent_lines(body, &declared, band, &cands, &mut errors);
     sweep_self_touch_points(body, &geo, &declared, band, &mut errors);
     name_unread_areas(&found.unread, &mut errors);
@@ -9047,7 +9199,7 @@ fn planar_face_pairs<T: crate::props::AtRestPolicy>(
             else {
                 continue;
             };
-            if sa == sb {
+            if sa == sb || !cands.reads_faces(body, fa.key, fb.key) {
                 continue;
             }
             // Clear where the two carriers are decided two, or the faces are
@@ -9197,7 +9349,7 @@ fn curved_same_side_pairs<T: geom_brep::ScalarLanes>(
             let (Some(sa), Some(sb)) = (body.solid_of_face(fa), body.solid_of_face(fb)) else {
                 continue;
             };
-            if sa == sb {
+            if sa == sb || !cands.reads_faces(body, fa, fb) {
                 continue;
             }
             let mut read = || {
@@ -9948,8 +10100,8 @@ fn sweep_conformal_patches<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     geo: &Geo<T>,
     declared: &Declared,
-    band: Band,
-    region: Option<T::RegionLane>,
+    (band, region): (Band, Option<T::RegionLane>),
+    cands: &Candidates,
     errors: &mut Vec<ValidationError>,
 ) {
     // The scope is the WHOLE body's curved faces, deliberately: a
@@ -9966,6 +10118,9 @@ fn sweep_conformal_patches<T: crate::props::AtRestPolicy>(
     for (_, group) in by_key.iter() {
         for (i, &fa) in group.iter().enumerate() {
             for &fb in &group[i + 1..] {
+                if !cands.reads_faces(body, fa, fb) {
+                    continue;
+                }
                 let (da, db) = (
                     proven(&body.faces, fa, EntityId::Face),
                     proven(&body.faces, fb, EntityId::Face),
@@ -13826,6 +13981,9 @@ fn backstop_face_proximity<T: Decide + crate::props::AtRestPolicy + Bounds>(
             let b = candidate(reaches, j);
             if a.solid == b.solid || !a.verts.is_disjoint(&b.verts) {
                 continue; // same instance / structural adjacency
+            }
+            if !cands.reads_faces(body, a.face, b.face) {
+                continue; // carried by the door whose gate this is
             }
             if a.planar && b.planar && a.line_bounded && b.line_bounded {
                 continue; // both boundaries in the snapshot — the exact sweeps' pair

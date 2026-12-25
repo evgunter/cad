@@ -233,6 +233,79 @@ fn interference(doc: &ProfileDoc, id: RecipeNodeId, port: u8) -> usize {
     fixture::interference(&findings).len()
 }
 
+/// What the checks report over `doc` with `id`'s output `port` its
+/// product, but for its variables nothing uses: how many overlaps, each
+/// pair no check could read with the body it was reported over, and the
+/// at-rest touches left unproven, each by the outputs its cells are read
+/// at.
+struct Reported {
+    interference: usize,
+    unread: Vec<(editor_core::FindingSubject, String)>,
+    touches: Vec<Vec<editor_core::VarId>>,
+}
+
+fn reported(doc: &ProfileDoc, id: RecipeNodeId, port: u8) -> Reported {
+    let doc = doc
+        .apply(
+            &editor_core::DocEdit::SetProduct {
+                product: Some(Operand::Output { node: id, port }),
+            },
+            Tol::witness(),
+        )
+        .unwrap_or_else(|e| panic!("the product slot takes {id:?}: {e:?}"))
+        .doc;
+    let ev = crate::blocks::run(&doc);
+    let report = editor_core::run_checks(
+        &doc,
+        &ev,
+        &editor_core::ChecksConfig::default(),
+        &editor_core::Stop::default(),
+        Tol::witness(),
+    )
+    .unwrap_or_else(|e| panic!("the checks run: {e}"));
+    let mut out = Reported {
+        interference: fixture::interference(&report.findings).len(),
+        unread: Vec::new(),
+        touches: Vec::new(),
+    };
+    for finding in report.findings {
+        match finding.evidence {
+            editor_core::CheckEvidence::AtRest { evidence } => {
+                out.unread.push((finding.subject, format!("{evidence:?}")));
+            }
+            editor_core::CheckEvidence::UnprovenCoincidence { row, .. }
+                if row.site == topo::DecisionSite::CensusAtRest =>
+            {
+                out.touches.push(
+                    row.cells
+                        .iter()
+                        .map(|cell| match cell {
+                            editor_core::coincide::NamedCell::Entity { input, .. } => *input,
+                            other => panic!("a touch at rest is between two cells: {other:?}"),
+                        })
+                        .collect(),
+                );
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+/// `id`'s output `port` read as the product says the `⊔`'s one overlap
+/// and nothing else of the pieces: no pair its census could not read, and
+/// no touch.
+fn assert_only_the_old_overlap(what: &str, doc: &ProfileDoc, id: RecipeNodeId, port: u8) {
+    let said = reported(doc, id, port);
+    assert_eq!(said.interference, 1, "{what}: the ⊔'s one finding");
+    assert!(said.unread.is_empty(), "{what}: unread: {:?}", said.unread);
+    assert!(
+        said.touches.is_empty(),
+        "{what}: touches: {:?}",
+        said.touches
+    );
+}
+
 /// `id`'s output `port` built, at f64 and at Interval, as `solids`
 /// solids of total volume `volume` (read at f64).
 fn assert_built(
@@ -370,13 +443,108 @@ fn a_split_of_the_crossed_bars_keeps_each_bars_pieces_and_the_one_finding() {
         for (port, volume) in [(0, above), (1, below)] {
             let what = format!("{what}, side {port}");
             assert_built(&what, &doc, cut, port, 2, volume);
+            assert_only_the_old_overlap(&what, &doc, cut, port);
+        }
+    }
+}
+
+/// **A split through the line two bars' skins cross along leaves two
+/// stubs touching there, recorded by the split** (the rule's point 2, at
+/// a door that takes the `⊔` whole): the crossed bars split by the plane
+/// `x + y = 1`, through their corner line at (0.5, 0.5). Above, what is
+/// left of each bar meets the other's only along that line, from z 0.25
+/// to 1, on an edge the cut made on each: the side holds the touch and its
+/// two ends, each record citing a row of the split's own, and the check
+/// reports each row over the split's output. Below, the bars overlap as
+/// they did, and nothing new is said of it. Red with no made-cell read (no
+/// record), and on a read that takes every pair of the side for made (the
+/// side below reports what the `⊔` did).
+#[test]
+fn a_split_through_a_corner_line_of_the_crossed_bars_records_the_touch_it_makes() {
+    let (doc, _, _, asm) = crossed("crossed-bars-corner");
+    let tool = fixture::plane_on_frame(&doc, asm, [0.5, 0.5, 0.5], [1.0, 1.0, 0.0]);
+    let (doc, cut) = insert(
+        doc,
+        Node::Split {
+            target: asm.into(),
+            tool,
+        },
+    );
+    let above = at_f64(&doc, cut, 0).unwrap_or_else(|why| panic!("above: refused: {why}"));
+    assert_eq!(above.solids, 2, "above: a stub of each bar");
+    let rows = above.records.rows();
+    let edges = rows
+        .iter()
+        .filter(|r| matches!(r.record.cells(), [Cell::Edge(_), Cell::Edge(_)]))
+        .count();
+    assert_eq!(
+        (edges, rows.len()),
+        (1, 3),
+        "the line and its ends: {rows:?}"
+    );
+    let ev = crate::blocks::run(&doc);
+    let listed = &ev.value(cut).expect("the split built").coincidences;
+    for r in rows {
+        for b in r.cites.iter() {
+            let Backing::Decided(k) = b else {
+                panic!("above: a touch the split made cites {b:?}");
+            };
             assert_eq!(
-                interference(&doc, cut, port),
-                1,
-                "{what}: the ⊔'s one finding"
+                listed[k as usize].site,
+                topo::DecisionSite::CensusAtRest,
+                "above: the row a touch cites"
             );
         }
     }
+    let said = reported(&doc, cut, 0);
+    let output = doc.output(cut, 0).expect("the split's side above");
+    assert_eq!(
+        said.touches,
+        vec![vec![output; 2]; 3],
+        "above: each touch is the split's, read at its output"
+    );
+    assert_eq!(said.interference, 1, "above: the ⊔'s one finding");
+    assert!(said.unread.is_empty(), "above: {:?}", said.unread);
+    assert_eq!(at_interval(&doc, cut, 0), Ok(2), "above, at Interval");
+
+    let below = at_f64(&doc, cut, 1).unwrap_or_else(|why| panic!("below: refused: {why}"));
+    assert_eq!((below.solids, below.records.len()), (2, 0), "below");
+}
+
+/// **A split's touch follows its body into a later op and a copy**: the
+/// side above of the split through the corner line, shelled. The shell
+/// carries the three records and reads none of the pair again, and the
+/// check says the three touches once, as the split's.
+#[test]
+fn a_shell_of_a_split_side_carries_the_touch_the_split_made() {
+    let (doc, _, _, asm) = crossed("crossed-bars-corner-shell");
+    let tool = fixture::plane_on_frame(&doc, asm, [0.5, 0.5, 0.5], [1.0, 1.0, 0.0]);
+    let (doc, cut) = insert(
+        doc,
+        Node::Split {
+            target: asm.into(),
+            tool,
+        },
+    );
+    let (doc, s) = insert(
+        doc,
+        Node::Shell {
+            thickness: len(0.05),
+            open: Operand::select(Operand::Output { node: cut, port: 0 }, Vec::new()),
+        },
+    );
+    let built = at_f64(&doc, s, 0).unwrap_or_else(|why| panic!("the shell: refused: {why}"));
+    assert_eq!(built.solids, 2, "the shell of each stub");
+    let rows = built.records.rows();
+    assert_eq!(rows.len(), 3, "the split's touches: {rows:?}");
+    assert!(
+        rows.iter()
+            .all(|r| r.cites.iter().all(|b| matches!(b, Backing::Carried { .. }))),
+        "each is carried: {rows:?}"
+    );
+    let said = reported(&doc, s, 0);
+    assert_eq!(said.touches.len(), 3, "each touch once: {:?}", said.touches);
+    assert!(said.unread.is_empty(), "{:?}", said.unread);
 }
 
 /// **A split of a tee whose end lies inside its neighbour splits each
@@ -565,7 +733,7 @@ fn a_shell_of_the_crossed_bars_hollows_each_bar_at_f64_and_at_interval() {
         Ok(vec![2, 2]),
         "Interval: each bar an outer shell and its cavity"
     );
-    assert_eq!(interference(&whole, s, 0), 1, "the ⊔'s one finding");
+    assert_only_the_old_overlap("the shell of the ⊔", &whole, s, 0);
 }
 
 /// **A fillet of the crossed bars clear of the neighbour keeps the
