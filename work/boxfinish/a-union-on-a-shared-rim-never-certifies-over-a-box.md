@@ -112,46 +112,38 @@ not from that reading. The answer is right and the attempts stay on the record. 
 ERROR-DESIGN E6, and ATTEMPTS'
 `a-caught-logged-undecided-reading-stays-on-the-node-where-its-question-was-answered`.
 
-**Proposed, not built, in this order:**
+**The junction's own readings are gone (2026-12-25).** PR 10878 asks a covered arc once.
+PR 10942 lets the ball cull and the two planes' screen rest only where they decide. The
+unit that updates this row reads an edge at a whole rim against the rim, and its departure
+from the side that the glue holds.
 
-1. The look ahead asks only what it uses, whether the edge lies on the carrier, off the one
-   `cross` that the arm reads again just after. To check: that no trim reading can change
-   that answer. It takes out the first row, and one of two identical walks.
-2. The covered posture, `touch_inside` and the departure each own their attempts: one
-   answer on the record, under one name in both lanes, and an undecided reading live only
-   where the arm refuses on it.
-3. Count again, and then drive the document.
+| left open by the union, rod and half ball | `f64` | a box of no width |
+|---|---|---|
+| before the three | 171 | 527 |
+| after | 0 | 136 |
 
-## Where the work stands (2026-12-24), for whoever goes on
+`f64` and the box then hold the same verdicts by name, 4,773 each. The 136 are none of the
+junction's. A stack trace puts them in rays that check the result, where a ray's crossing
+is placed in a wall's region: `WindowRead::Gap` 88, `EndRunRead::Off` 16,
+`SpanRead::EndChord` 16, `EndRunRead::At` 8, `SphereRegionRead::Order` 8. They came with
+main between 2026-12-24 21:00Z and 2026-12-25 01:30Z.
 
-- **PR 10838** (`boxfinish/a-rims-cuts-have-an-order`, at `6b71a57559`) gives the cuts
-  their order. It is in review, and frozen until the review is in. For its fix pass:
-  - `a_touch_rests_on_no_first_cut`, `the_places_of_a_rims_cuts_rest_on_no_zero` and
-    `a_touch_over_an_enclosure_has_its_members_record` draw at a seed that varies and
-    assert a floor on what they saw. `docs/prompts/implementer-discipline.md` section 8
-    wants two tests of each: the search without the floor, and each kind as a written
-    fixture.
-  - `touch_of` returns the first face's refusal of a piece before it reads the second. A
-    piece one face definitely does not hold is `Off` whatever the other reads: read both.
-  - **A new refusal, by reading, not built.** `Places::over` compares two cuts as points.
-    Each is on the rim to within the zero, so two at one angle and off it to opposite
-    sides stand up to two zeros apart, which is in band. Main compared their angles, and
-    read one place. Compare the points of the rim nearest them, there and in
-    `Touch::holds` (`AtStop`).
-- **PR 10819** (`boxfinish/a-closed-edge-at-a-junction-has-no-which-end`, another lane's)
-  cures the two stops above. It calls `rim_wedge::Touch::of` in its old form. The merge
-  shows no conflict and does not compile, so whichever lands second mends it.
-  `boxfinish/a-half-ball-on-a-rod-certifies` holds both, mended.
-- **Next, on that branch:** the half ball's open readings, in the table. Which are live and
-  which superseded, and what the first live one asks. A page on the cause and the cure goes
-  to the orchestrator before anything is built. The bell's `EndRootRead`, and one of its
-  `Clearance` readings, are the closed-edge lane's.
-- **To count them:** open a `geom_core::k_stats::Bracket` round `topo::union`, and count
-  its `escalations` by `source.predicate`, at `f64` and at `Interval`, on the bodies of
-  `a_rims_reading_decides_over_a_box`. Whether a leaf splits on what is left is
-  `crates/editor-core/src/drive.rs`'s.
-- **Read, not traced:** the `Order` readings are exact comparisons of two parameters, which
-  an enclosure of one value cannot tell from itself. `stretch_reading.rs`'s callers
-  (`before`, `earlier`, `later`) take an undecided one as "not proved", and go on.
+**No leaf certifies on today's main.** The same document, each width with one leaf:
+
+| half-width | main of 2026-12-24, 21:00Z, with the three | main of 2026-12-25, 01:30Z, with the three |
+|---|---|---|
+| 1e-10, 1e-6, 1e-5 | certified, about 15 s | refused, 250 to 360 s |
+| 1e-4 | two leaves certify | refused, 247 s |
+| 1e-3 | sixteen leaves certify | not driven |
+
+What refuses it, and where the time goes, is
+`a-leafs-time-over-a-rod-and-half-ball-goes-to-discharging-the-signs-that-place-a-ray-crossing`.
+The bell and a part of a rim are
+`a-junction-with-a-torus-or-on-part-of-a-rim-is-read-off-the-surface`. A turned frame is
+`which-conic-is-read-across-the-other-parts-a-box-from-its-members`.
+
+**The driven row is written and not landed**, since it is red: `git show
+9afd22c3117:crates/editor-core/tests/a_half_ball_on_a_rod_certifies_interval.rs`. It goes
+in the slow set.
 
 **Closes when** the document above certifies a leaf of positive width.
