@@ -650,7 +650,6 @@ fn touch_of<T: geom_brep::ScalarLanes>(
         }
         read.extend(Piece::of(covers));
     }
-    held.whole = held.pieces.len() == places.stops.len();
     if let Some(departure) = of_pieces(read)? {
         return Ok((departure, held));
     }
@@ -806,8 +805,6 @@ pub(crate) struct Touch<T: Real> {
     /// read.
     round: Option<RimStart<T>>,
     pieces: Vec<(Stretch<T>, geom_core::Sign)>,
-    /// Whether the stretches are the rim, all the way round.
-    whole: bool,
 }
 
 /// One stretch of a touch along a rim.
@@ -847,7 +844,6 @@ impl<T: Real> Touch<T> {
                 .iter()
                 .map(|&(lo, hi, sign)| (Stretch::Between(stop(lo), stop(hi)), sign))
                 .collect(),
-            whole: false,
         }
     }
 
@@ -862,7 +858,6 @@ impl<T: Real> Touch<T> {
         Self {
             round: Some(RimStart::from(rim, zero)),
             pieces: vec![(stretch, sign)],
-            whole: matches!(stretch, Stretch::Whole),
         }
     }
 }
@@ -872,7 +867,6 @@ impl<T: Real> Default for Touch<T> {
         Self {
             round: None,
             pieces: Vec::new(),
-            whole: false,
         }
     }
 }
@@ -893,30 +887,6 @@ pub(crate) enum OnTouch {
     },
     /// On two stretches ridden opposite ways, where they meet.
     Opposed,
-}
-
-impl<T: Real> Touch<T> {
-    /// **Whether the rim parts the two faces**, of carriers of these `kinds`:
-    /// they have the rim in common and nothing else, so an edge of either meets
-    /// the other face where it meets the rim, or nowhere, however near the
-    /// other's *carrier* it runs beside it.
-    ///
-    /// Both faces end on the rim all the way round, so it runs through the
-    /// inside of neither. On a sphere and on a cylinder the rim's plane cuts
-    /// the carrier in two along the rim alone, so each face lies whole on one
-    /// side of that plane. They leave the rim on opposite sides, so they lie on
-    /// opposite sides of the plane, and the rim is all they can share. That
-    /// asks nothing of where the two carriers meet: with radii a little apart
-    /// within the band they cross beside the rim, and the faces part all the
-    /// same.
-    ///
-    /// Not so on a torus, whose circle need not cut it in two: a face may come
-    /// round to the plane again from its far side. Nor on part of a rim: where
-    /// one face holds no edge on it, the other may run on past it.
-    pub(crate) fn parts(&self, kinds: (geom::SurfaceKind, geom::SurfaceKind)) -> bool {
-        use geom::SurfaceKind::{Cylinder, Sphere};
-        self.whole && matches!(kinds, (Sphere, Cylinder) | (Cylinder, Sphere))
-    }
 }
 
 impl<T: Decide> Touch<T> {
@@ -2558,7 +2528,12 @@ mod coplanar_circle_rows {
         };
         let edge = |k: geom::Circle<f64>, (t0, t1): (f64, f64), reach: f64| {
             let carrier = geom::Curve3::Circle(k);
-            let spec = geom_brep::EdgeCurveSpec::arc_of_circle(carrier.clone(), t0, t1).unwrap();
+            let spec = geom_brep::EdgeCurveSpec::arc_of_circle(
+                geom_brep::StatedCurve::new(carrier.clone()),
+                t0,
+                t1,
+            )
+            .unwrap();
             geom_brep::EdgeCurve::certify(
                 spec,
                 carrier.eval(t0),
@@ -2618,11 +2593,11 @@ mod coplanar_circle_rows {
         }
     }
 
-    /// **An edge that stands apart from the rim has no cut, though the
-    /// meeting reader does not say so**: part of an ellipse inside the rim.
-    /// The whole ellipse comes within ten zeros of the rim at each end of
-    /// its long axis; the edge stops 7 mm short of the one and 27 mm short
-    /// of the other. The reader refuses the pair.
+    /// **An edge that stands apart from the rim has no cut, whatever the rest
+    /// of its curve does**: part of an ellipse inside the rim. The whole
+    /// ellipse comes within ten zeros of the rim at each end of its long axis,
+    /// where the meeting reader refuses the two; the edge stops 7 mm short of
+    /// the one and 27 mm short of the other.
     #[test]
     fn an_ellipse_apart_from_the_rim_is_not_left_unread() {
         use geom_brep::curve_pair::{Span, meet};
@@ -2639,12 +2614,12 @@ mod coplanar_circle_rows {
         let span = (0.5, 3.0);
         assert!(
             meet(
-                &Span::new(&ellipse, span),
+                &Span::new(&ellipse, Locus::<f64>::period()),
                 &Span::new(&rim.circle(), Locus::<f64>::period()),
                 band
             )
             .is_err(),
-            "the reader refuses the pair, or this row reads nothing past it"
+            "the reader refuses the whole curves, or the edge's part is no part of the question"
         );
         let got = crossings(&ellipse, span, rim, band);
         assert!(matches!(&got, Ok(Some(cuts)) if cuts.is_empty()), "{got:?}");
@@ -2669,7 +2644,12 @@ mod coplanar_circle_rows {
             Vec3::unit_x(),
         );
         let (t0, t1) = (theta - 0.02, theta + 0.03);
-        let spec = geom_brep::EdgeCurveSpec::arc_of_circle(carrier.clone(), t0, t1).unwrap();
+        let spec = geom_brep::EdgeCurveSpec::arc_of_circle(
+            geom_brep::StatedCurve::new(carrier.clone()),
+            t0,
+            t1,
+        )
+        .unwrap();
         let edge = geom_brep::EdgeCurve::certify(
             spec,
             carrier.eval(t0),
@@ -3094,7 +3074,6 @@ mod first_cut_rows {
             let touch = Touch {
                 round: Some(RimStart::from(rim, rim.point_at(T::zero()))),
                 pieces: vec![(stretch, geom_core::Sign::Positive)],
-                whole,
             };
             touch.holds(rim.point_at(T::from_f64(angle)), band).unwrap()
         }
