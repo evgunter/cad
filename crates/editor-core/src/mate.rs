@@ -7,8 +7,8 @@
 //! geometry: no space has roles it can read. The kind is the primitive: `Frame`–`Frame`
 //! coincides, `Axis`–`Axis` is coaxial, `Plane`–`Plane` rests,
 //! `Point`–`Point` is a ball, `Direction`–`Direction` is parallel,
-//! `Pivot`–`Pivot` seats a rim on a rim and `Flag`–`Flag` rests two
-//! faces with an edge of each on one line.
+//! `Pivot`–`Pivot` seats a rim on a rim and `Flag`–`Flag` lays two
+//! faces in one plane with an edge of each on one line.
 //! A plane, axis, pivot or direction mate holds its sense, same or
 //! opposed, beside its orientation ([`Sensed`]); a point, a flag or a
 //! frame mate holds neither, and a flag or a frame turned over is a

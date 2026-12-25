@@ -950,8 +950,15 @@ fn flag_in_body<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
         .map(crate::mate::solve::on_its_axis)
         .map_err(DirectionRefusal::node_error)?;
     let run = if along { run } else { -run };
+    // An edge may stand off its face's plane by up to the tolerance, so
+    // the flag stands on the line's foot there: its plane is the one a
+    // plane pose of the same face reads.
+    let on_face = topo::readback::face_pose(body, face)
+        .map_err(readback)?
+        .origin;
+    let n = normal.get();
     let at = RigidMotion::from_aim_and_reference(
-        line.origin,
+        line.origin - n * (line.origin - on_face).dot(n),
         normal,
         run.get(),
         topo::PoseQueryRead::UnitNorm,
