@@ -198,13 +198,9 @@ where
     let Some(outer) = cycles.first().cloned().flatten() else {
         return Ok(false);
     };
-    // The reach's bounds enclose the material, where a curved support leaves
-    // it no core.
-    let bounds: Vec<&Bound<T::Value>> = if reach.core.is_empty() {
-        reach.bounds.iter().map(|(_, b)| b).collect()
-    } else {
-        reach.core.iter().collect()
-    };
+    // All that the band may add: its core is only the part that is known to be
+    // material whole, and stops short of a corner's patch.
+    let bounds: Vec<&Bound<T::Value>> = reach.bounds.iter().map(|(_, b)| b).collect();
     let zero = band.zero_width().at::<T::Value>();
     // Within a convex far side, to the zero width.
     let past = |g: &Bound<T::Value>, x| certified_lo(g.at(x) + zero) >= 0.0;
@@ -384,7 +380,6 @@ where
     };
     sure_below(PLACE_WITHIN, depth, band)
         && request.leaves(solid, &(at, at))
-        && request.keeps(reach.chain, place)
         && matches!(
             topo::point_in_solid_of(body, solid, box_corner(at), band, tol),
             Ok(topo::SolidContainment::In | topo::SolidContainment::OnBoundary)

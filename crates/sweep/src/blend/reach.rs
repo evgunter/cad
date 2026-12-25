@@ -4012,9 +4012,6 @@ impl Pieces {
 struct AmongPieces<'a, T: Real> {
     pieces: &'a Pieces,
     reaches: &'a [Stretch<T>],
-    /// Per reach, whether a chain of it takes material off: a convex band's,
-    /// and a mixed corner's patch.
-    takes: &'a [bool],
 }
 
 impl<T: Real> Clone for AmongPieces<'_, T> {
@@ -4026,8 +4023,7 @@ impl<T: Real> Clone for AmongPieces<'_, T> {
 impl<T: Real> Copy for AmongPieces<'_, T> {}
 
 // sole-bounds: selection — `leaves` reads the certified ends of two boxes, which say whether they may
-// meet, and `keeps` whether a place is certainly out of a region. Where either does not certify, a
-// certain overlap loses its certainty, never the other way
+// meet; one that may costs a certain overlap its certainty, never the other way
 impl<T: Bounds> AmongPieces<'_, T> {
     /// **Whether the request leaves what `solid` has in the box `at` as it
     /// is**: a band changes its own piece within its reach alone, so nothing
@@ -4039,18 +4035,6 @@ impl<T: Bounds> AmongPieces<'_, T> {
         !self.reaches.iter().filter(on_it).any(|r| {
             let (rlo, rhi) = (r.lo.to_array(), r.hi.to_array());
             (0..3).all(|k| !(hi[k] < certified_lo(rlo[k]) || certified_hi(rhi[k]) < lo[k]))
-        })
-    }
-
-    /// **Whether no reach takes back what chain `ci`'s band adds at `x`**: at a
-    /// mixed corner the patch cuts the band's fill back, and the result there
-    /// is as it was.
-    fn keeps(&self, ci: usize, x: Point3<T>) -> bool {
-        let piece = self.pieces.own(ci);
-        let mut taking = self.reaches.iter().zip(self.takes).filter(|(_, t)| **t);
-        taking.all(|(r, _)| {
-            self.pieces.own(r.chain) != piece
-                || r.bounds.iter().any(|(_, b)| certified_lo(b.at(x)) > 0.0)
         })
     }
 }
@@ -4368,18 +4352,9 @@ where
         Some((edge, _)) => Meet::Edge(edge),
         None => meet_of(r.chain),
     };
-    let takes: Vec<bool> = reaches
-        .iter()
-        .map(|r| {
-            r.chains
-                .iter()
-                .any(|&x| convexity_of(x) == Convexity::Convex)
-        })
-        .collect();
     let request = AmongPieces {
         pieces: &pieces,
         reaches: &reaches,
-        takes: &takes,
     };
     let mut neighbours = Neighbours::default();
     for (at_reach, (reach, &sheet)) in reaches.iter().zip(&sheets).enumerate() {
@@ -4585,9 +4560,7 @@ where
             );
             let overlaps = match topo::point_in_solid_of(body, solid, at, band, tol) {
                 Ok(topo::SolidContainment::Out) => continue,
-                Ok(topo::SolidContainment::In) => {
-                    request.leaves(solid, &here) && request.keeps(ci, place)
-                }
+                Ok(topo::SolidContainment::In) => request.leaves(solid, &here),
                 // A face of the solid through the place was read above; what is
                 // left is a containment that did not read.
                 Ok(topo::SolidContainment::OnBoundary) | Err(_) => false,

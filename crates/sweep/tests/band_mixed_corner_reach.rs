@@ -561,6 +561,60 @@ fn a_feature_in_what_the_patch_leaves_as_it_was_is_read_as_a_bound() {
     }
 }
 
+/// **An overlap is said for certain only of what the result holds.** The odd
+/// edge is short, so that the patch at its foot cuts back the fill that its
+/// band alone would add over much of its length. A small island stands in
+/// that air or in what is left of the fill, at places up the edge and out from
+/// it. Where the overlap is said
+/// for certain, a corner of the island is in the L's own solid of the result.
+/// Red where a point is taken as added that the patch takes back, and where
+/// the fill below the band's core is taken as none.
+#[test]
+fn an_island_beside_a_short_odd_edge_overlaps_only_what_the_result_holds() {
+    let half = 1e-3;
+    let (mut held, mut free) = (0, 0);
+    for h in [0.12, 0.15, 0.2] {
+        for verb in VERBS {
+            for out in [0.0147, 0.0334] {
+                for up in [0.3, 0.5, 0.7] {
+                    let (x, z) = ((out - half, out + half), up * h);
+                    let island = brick::<f64>(x, x, (z - half, z + half), tol());
+                    let body = realized(BooleanOp::Union, &l_prism::<f64>(h), &island, tol());
+                    let what = format!("h {h} {verb:?}, {out} out, {up} up");
+                    let built = verb
+                        .run(&body, &l_corner(&body, h), S)
+                        .unwrap_or_else(|e| panic!("{what}: builds, got {e:?}"));
+                    let band = Band::linear(tol()).expect("the witness band");
+                    // The island is the solid that holds its own corner.
+                    let own = built
+                        .body
+                        .solids()
+                        .map(|(k, _)| k)
+                        .max_by_key(|&k| built.body.faces_of_solid(k).map_or(0, |f| f.len()))
+                        .expect("two solids");
+                    let corner = |k: usize| {
+                        let side = |bit: usize| if k & bit == 0 { -half } else { half };
+                        geom_core::Point3::new(out + side(1), out + side(2), z + side(4))
+                    };
+                    let inside = (0..8).any(|k| {
+                        topo::point_in_solid_of(&built.body, own, corner(k), band, tol())
+                            == Ok(topo::SolidContainment::In)
+                    });
+                    let told = said(&built.made);
+                    if inside {
+                        held += 1;
+                        assert_eq!(told, Said::Overlap, "{what}: in the fill");
+                    } else {
+                        free += 1;
+                        assert_ne!(told, Said::Overlap, "{what}: in the air");
+                    }
+                }
+            }
+        }
+    }
+    assert!(held > 0 && free > 0, "both are read: {held} in, {free} out");
+}
+
 /// **The inset witness's fillet at every ε row**, fast enough for the
 /// per-PR gate: the boss `0.25` tall fillets at `Interval` to tier 3
 /// at every row, the tightest included (its closed form is the slow
