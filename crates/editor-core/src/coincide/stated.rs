@@ -8,13 +8,14 @@
 //! cell, except that a band a revolve mints is about the revolve's own
 //! `axis` output, which is that rung's "projection of one
 //! construction" ([`axis_of`]; the revolve's caps are not); a revolve's
-//! `axis` output is itself; any other pose is the pose, through the
-//! role it is read through. Each mate of a pinning bundle equates its
-//! two sides' keys, each read in every copy that holds it where the
-//! mate reads it ([`crate::mate::reads_in`]), with the sense its flips
-//! state ([`crate::mate::poses_equated`]); [`Stated`] closes those
-//! statements transitively. Rung one and the replay read this one
-//! class function.
+//! `axis` output is itself; a flag's plane and a pivot's axis and point
+//! are those of the cell each is read off ([`pose_at`]); any other pose is
+//! the pose, through the role it is read through. Each mate of a pinning
+//! bundle equates its two sides' keys, and those of each role the two
+//! poses offer, each read in every copy that holds it where the mate reads
+//! it ([`crate::mate::reads_in`]), with the sense its flips state
+//! ([`crate::mate::poses_equated`]); [`Stated`] closes those statements
+//! transitively. Rung one and the replay read this one class function.
 
 use super::{Construction, Map, Origin, construction};
 use crate::names::RoleSeg;
@@ -50,8 +51,14 @@ impl Key {
         }
     }
 
+    /// `kind`, read off `at`.
+    pub(super) fn of(kind: crate::VarKind, at: Construction) -> Self {
+        Self { kind, at }
+    }
+
     /// The pose this is a role of, with the role: a frame's `z`, say, is
-    /// one with another's where the two frames are.
+    /// one with another's where the two frames are, and opposite it where
+    /// they are turned over and the flip reverses that role.
     fn framed(&self) -> Option<(crate::pose::PoseRole, Self)> {
         let Origin::Pose(read, Some(role)) = &self.at.origin else {
             return None;
@@ -100,9 +107,8 @@ pub(crate) struct Stated {
 pub(crate) trait Mates {
     /// **Whether `a` and `b` are one pose read twice**, and their sense
     /// (`Some(true)` where opposite): one key, or two in one class, or
-    /// two reads through one role of two frames (or planes, or axes) in
-    /// one class with no flip between them. `None` where the mates
-    /// state no such thing.
+    /// two reads through one role of two frames (or flags, or planes) in
+    /// one class. `None` where the mates state no such thing.
     fn sense(&self, a: &Key, b: &Key) -> Option<bool>;
 
     /// **Every key in `key`'s class**, with its sense against `key`:
@@ -114,6 +120,56 @@ pub(crate) trait Mates {
     /// read in a copy. `None` where no mate reaches the key, or its
     /// class holds no pose: the key is read off its cell alone.
     fn reached(&self, key: &Key) -> Option<crate::VarId>;
+}
+
+/// **Whether a pose turned over turns over what `role` reads of it**
+/// ([`crate::pose::RoleRead::flip_reverses`]); a point has no sense.
+fn reverses(role: crate::pose::PoseRole) -> bool {
+    crate::pose::RoleRead::<crate::VarId> {
+        read: crate::VarId::WORLD,
+        role: Some(role),
+    }
+    .flip_reverses()
+    .unwrap_or(false)
+}
+
+/// **How a flag or a pivot is written**: which definition, and each cell
+/// it reads by the body and the name it is selected by. Two written alike
+/// are one pose. Names and not constructions are compared: a split's two
+/// halves hold their section edges by one construction, and the faces of
+/// the two lie on its two sides.
+type Spelled = (
+    core::mem::Discriminant<crate::pose::PoseDef>,
+    Vec<(crate::VarId, Vec<crate::names::StableName>)>,
+);
+
+/// A flag or a pivot a mate reads, as it is written.
+#[derive(Clone, Debug)]
+struct Written {
+    /// The placement that holds the mate.
+    maker: RecipeNodeId,
+    spelled: Spelled,
+    key: Key,
+}
+
+/// How the flag or pivot `read` is written, where it reads cells alone.
+fn spelled<P>(
+    doc: &crate::doc::Doc<P>,
+    read: crate::pose::RoleRead<crate::VarId>,
+) -> Option<Spelled> {
+    use crate::pose::PoseDef;
+    let def = doc.var(read.read)?.def().pose()?;
+    let cells: Vec<crate::VarId> = match def {
+        PoseDef::Flag { face, edge } => vec![*face, *edge],
+        PoseDef::Pivot { of } => vec![*of],
+        PoseDef::PivotAt { face, vertex } => vec![*face, *vertex],
+        _ => return None,
+    };
+    let cells = (cells.into_iter()).map(|cell| {
+        let select = doc.selection(cell).filter(|s| !s.body.is_indexed())?;
+        Some((select.body.read, select.names.clone()))
+    });
+    Some((core::mem::discriminant(def), cells.collect::<Option<_>>()?))
 }
 
 impl Stated {
@@ -132,8 +188,8 @@ impl Stated {
         doc: &crate::doc::Doc<P>,
         tol: geom_core::Tol,
     ) -> Self {
-        use crate::mate::MateSide;
         let mut stated = Self::default();
+        let mut written = Vec::new();
         for placement in doc.placements() {
             let Some(bundle) = doc.node(placement).and_then(crate::mate::solve::bundle_of) else {
                 continue;
@@ -142,29 +198,92 @@ impl Stated {
                 continue;
             }
             for mate in bundle.iter().filter_map(crate::mate::Constraint::mate) {
-                let Some(kind) = crate::mate::side_kind(doc, mate.on) else {
+                stated.mated(doc, placement, mate, &mut written, tol);
+            }
+        }
+        stated
+    }
+
+    /// **What one mate of `placement` states**: that its two poses are
+    /// one, and so is each pose the two determine alike, which is a role
+    /// of both (a flag's plane, a pivot's axis and point). A role that
+    /// neither side reads off anything but the pose is one with the
+    /// other's where the poses are ([`Key::framed`]), and is not said.
+    ///
+    /// Two sides that read one pose by two definitions written alike are
+    /// one pose too (`written`, the poses met so far).
+    fn mated<P: crate::program::ProfilePayload>(
+        &mut self,
+        doc: &crate::doc::Doc<P>,
+        placement: RecipeNodeId,
+        mate: &crate::mate::Mate,
+        written: &mut Vec<Written>,
+        tol: geom_core::Tol,
+    ) {
+        use crate::mate::MateSide;
+        use crate::pose::{PoseRole, RoleRead};
+        let Some(kind) = crate::mate::side_kind(doc, mate.on) else {
+            return;
+        };
+        let (on, to, flipped) = crate::mate::poses_equated(doc, mate);
+        let plain = on.role.is_none() && to.role.is_none();
+        let roles = (PoseRole::ALL.into_iter()).filter(|role| plain && role.of() == kind);
+        for role in core::iter::once(None).chain(roles.map(Some)) {
+            let sides = [(MateSide::On, on), (MateSide::To, to)].map(|(at, read)| {
+                let role = role.or(read.role);
+                let read = RoleRead { role, ..read };
+                (read, side(doc, placement, at, read, tol))
+            });
+            let [(on, ons), (to, tos)] = &sides;
+            let own = |read: &RoleRead<crate::VarId>, held: &[Held]| {
+                (held.iter()).all(|held| held.at.origin == Origin::Pose(read.read, read.role))
+            };
+            if role.is_some() && own(on, ons) && own(to, tos) {
+                continue;
+            }
+            let kind = role.map_or(kind, PoseRole::kind);
+            let over = flipped && role.is_none_or(reverses);
+            for a in ons {
+                for b in tos {
+                    self.state(Statement {
+                        maker: placement,
+                        poses: [a, b].map(|held| Key::of(kind, held.at.clone())),
+                        opposite: over ^ a.turned ^ b.turned,
+                        stood: [a.stood, b.stood],
+                    });
+                }
+            }
+            for (read, held) in [(on, ons), (to, tos)] {
+                let Some(spelled) = role.is_none().then(|| spelled(doc, *read)).flatten() else {
                     continue;
                 };
-                let (on, to, flipped) = crate::mate::poses_equated(doc, mate);
-                let on = side(doc, placement, MateSide::On, on, tol);
-                let to = side(doc, placement, MateSide::To, to, tol);
-                let key = |at: &Construction| Key {
-                    kind,
-                    at: at.clone(),
-                };
-                for (a, a_stood) in &on {
-                    for (b, b_stood) in &to {
-                        stated.state(Statement {
-                            maker: placement,
-                            poses: [key(a), key(b)],
-                            opposite: flipped,
-                            stood: [*a_stood, *b_stood],
-                        });
+                for held in held {
+                    let here = Written {
+                        maker: placement,
+                        spelled: spelled.clone(),
+                        key: Key::of(kind, held.at.clone()),
+                    };
+                    let alike = (written.iter())
+                        .find(|w| w.spelled == here.spelled && w.key.at.maps == here.key.at.maps);
+                    match alike.cloned() {
+                        // One the edited document may hold without the
+                        // other is stated by each ([`Completed::stands`]).
+                        Some(before) if before.key != here.key => {
+                            for maker in [before.maker, placement] {
+                                self.state(Statement {
+                                    maker,
+                                    poses: [before.key.clone(), here.key.clone()],
+                                    opposite: false,
+                                    stood: [None; 2],
+                                });
+                            }
+                        }
+                        Some(_) => {}
+                        None => written.push(here),
                     }
                 }
             }
         }
-        stated
     }
 
     /// Takes `statement` in.
@@ -252,10 +371,10 @@ impl Mates for Stated {
         {
             return Some(pa != pb);
         }
-        // A role read of two poses one class equates, unflipped.
+        // A role read of two poses one class equates.
         match (a.framed(), b.framed()) {
             (Some((ra, ba)), Some((rb, bb))) if ra == rb && a.kind == b.kind => {
-                (self.sense(&ba, &bb) == Some(false)).then_some(false)
+                self.sense(&ba, &bb).map(|over| over && reverses(ra))
             }
             _ => None,
         }
@@ -413,52 +532,98 @@ fn axis_output<P>(doc: &crate::doc::Doc<P>, node: RecipeNodeId) -> Option<crate:
     doc.output(node, u8::try_from(port).ok()?)
 }
 
+/// **A pose where it is read**.
+pub(super) struct PoseAt {
+    /// Its construction.
+    at: Construction,
+    /// Whether it is turned over against that construction.
+    turned: bool,
+    /// The body it is read off, `None` for one read off no body.
+    pub(super) body: Option<crate::VarId>,
+}
+
 /// **A pose read where it stands, and the body it is read off**: a
 /// face's plane or a carrier's centre is its cell's construction, a
 /// carrier's axis its cell's axis ([`axis_of`]), read off the
 /// selection's body; a revolve's `axis` output is itself, read off the
-/// revolve's body; any other pose is itself through its role, read off
-/// no body. `None` where the selection is not one entity or the walk
-/// stops.
-fn pose_at<P: crate::program::ProfilePayload>(
+/// revolve's body; a flag or a pivot is itself, read off its first cell's
+/// body. A role of one is what the definition read it off: a flag's plane
+/// its face's, or the plane it cuts; a pivot's axis and point its cell's.
+/// Any other pose is itself through its role, read off no body. `None`
+/// where the selection is not one entity or the walk stops.
+pub(super) fn pose_at<P: crate::program::ProfilePayload>(
     doc: &crate::doc::Doc<P>,
     read: crate::pose::RoleRead<crate::VarId>,
     tol: geom_core::Tol,
-) -> Option<(Construction, Option<crate::VarId>)> {
-    use crate::pose::PoseDef;
-    let pose = |role| Construction {
-        origin: Origin::Pose(read.read, role),
-        maps: Vec::new(),
+) -> Option<PoseAt> {
+    use crate::pose::{PoseDef, PoseRole};
+    let own = |body| PoseAt {
+        at: Construction {
+            origin: Origin::Pose(read.read, read.role),
+            maps: Vec::new(),
+        },
+        turned: false,
+        body,
     };
-    if read.role.is_some() {
-        return Some((pose(read.role), None));
-    }
     // A member read's construction is its member's, which the walk
     // from the family does not reach by the member's own name.
+    let select = |of: crate::VarId| doc.selection(of).filter(|select| !select.body.is_indexed());
     let entity = |of: crate::VarId| {
-        let select = doc
-            .selection(of)
-            .filter(|select| !select.body.is_indexed())?;
+        let select = select(of)?;
         let [name] = select.names.as_slice() else {
             return None;
         };
-        let at = construction(doc, select.body.read, name, tol).ok()?;
-        Some((at, select.body.read))
+        Some(PoseAt {
+            at: construction(doc, select.body.read, name, tol).ok()?,
+            turned: false,
+            body: Some(select.body.read),
+        })
     };
-    match doc.var(read.read).map(crate::Var::def)? {
-        crate::var::VarDef::Pose(PoseDef::Plane { face }) => {
-            entity(*face).map(|(at, body)| (at, Some(body)))
+    let axis = |of| {
+        entity(of).map(|cell| PoseAt {
+            at: axis_of(doc, &cell.at),
+            ..cell
+        })
+    };
+    let body = |of| select(of).map(|select| select.body.read);
+    let def = doc.var(read.read).map(crate::Var::def)?;
+    match (def, read.role) {
+        (crate::var::VarDef::Pose(PoseDef::Plane { face }), None)
+        | (crate::var::VarDef::Pose(PoseDef::Flag { face, .. }), Some(PoseRole::Plane)) => {
+            entity(*face)
         }
-        crate::var::VarDef::Pose(PoseDef::Point { of }) => {
-            entity(*of).map(|(at, body)| (at, Some(body)))
+        (crate::var::VarDef::Pose(PoseDef::Cut { pose, .. }), role) => {
+            let (plane, turned) = crate::mate::unwound(doc, *pose);
+            let cut = pose_at(doc, plane, tol)?;
+            if role != Some(PoseRole::Plane) {
+                return Some(own(cut.body));
+            }
+            Some(PoseAt {
+                turned: cut.turned ^ turned,
+                ..cut
+            })
         }
-        crate::var::VarDef::Pose(PoseDef::Axis { of }) => {
-            entity(*of).map(|(at, body)| (axis_of(doc, &at), Some(body)))
+        (crate::var::VarDef::Pose(PoseDef::Point { of }), None)
+        | (crate::var::VarDef::Pose(PoseDef::Pivot { of }), Some(PoseRole::Point))
+        | (crate::var::VarDef::Pose(PoseDef::PivotAt { vertex: of, .. }), Some(PoseRole::Point)) => {
+            entity(*of)
         }
-        crate::var::VarDef::Output { node, .. } if axis_output(doc, *node) == Some(read.read) => {
-            Some((pose(None), doc.output(*node, 0)))
+        (crate::var::VarDef::Pose(PoseDef::Axis { of }), None)
+        | (crate::var::VarDef::Pose(PoseDef::Pivot { of }), Some(PoseRole::Axis)) => axis(*of),
+        (
+            crate::var::VarDef::Pose(
+                PoseDef::Flag { face: of, .. }
+                | PoseDef::Pivot { of }
+                | PoseDef::PivotAt { face: of, .. },
+            ),
+            _,
+        ) => Some(own(body(*of))),
+        (crate::var::VarDef::Output { node, .. }, None)
+            if axis_output(doc, *node) == Some(read.read) =>
+        {
+            Some(own(doc.output(*node, 0)))
         }
-        _ => Some((pose(None), None)),
+        _ => Some(own(None)),
     }
 }
 
@@ -539,6 +704,17 @@ impl Mates for Completed<'_> {
     }
 }
 
+/// **A mate side's pose in one copy that holds it** ([`side`]).
+struct Held {
+    /// Its construction there.
+    at: Construction,
+    /// Whether it is turned over against that construction.
+    turned: bool,
+    /// The copy that holds it for standing by the identity bundle
+    /// ([`Statement::stood`]).
+    stood: Option<RecipeNodeId>,
+}
+
 /// **The constructions of the copies a mate side is read in**: the
 /// side's pose where it stands ([`pose_at`]), in each copy of its body
 /// that holds it where a mate of `placement` reads it
@@ -547,20 +723,21 @@ impl Mates for Completed<'_> {
 /// `Place` that copies it. A body no placement outputs stands where it
 /// was built, which is where its `to` side reads it too; a pose read
 /// off no body is read in `placement`'s copy on its `on` side and where
-/// it stands on its `to` side. Empty where the walk stops. Beside each,
-/// the copy that holds it for standing by the identity bundle
-/// ([`Statement::stood`]).
+/// it stands on its `to` side. Empty where the walk stops. A pose of no
+/// cell's construction is under the copy it is read off, so its first map
+/// is the copy that holds it, as a cell's is.
 fn side<P: crate::program::ProfilePayload>(
     doc: &crate::doc::Doc<P>,
     placement: RecipeNodeId,
     side: crate::mate::MateSide,
     read: crate::pose::RoleRead<crate::VarId>,
     tol: geom_core::Tol,
-) -> Vec<(Construction, Option<RecipeNodeId>)> {
+) -> Vec<Held> {
     use crate::mate::MateSide;
-    let Some((at, body)) = pose_at(doc, read, tol) else {
+    let Some(PoseAt { at, turned, body }) = pose_at(doc, read, tol) else {
         return Vec::new();
     };
+    let held = |at, stood| Held { at, turned, stood };
     let copied = |p: RecipeNodeId| Construction {
         origin: at.origin.clone(),
         maps: core::iter::once(Map::World(p))
@@ -575,27 +752,52 @@ fn side<P: crate::program::ProfilePayload>(
             MateSide::On if !own => copied(placement),
             MateSide::On | MateSide::To => at,
         };
-        return vec![(at, None)];
+        return vec![held(at, None)];
     };
     let copies = crate::mate::copies_of(doc, body);
     let built = !copies
         .iter()
         .any(|&(_, how)| how == crate::mate::Copying::Own);
-    let mut read: Vec<(Construction, Option<RecipeNodeId>)> = copies
+    let mut read: Vec<Held> = copies
         .into_iter()
         .filter(|&copy| crate::mate::reads_in(doc, placement, side, body, copy))
         .map(|(p, how)| match how {
-            crate::mate::Copying::Own => (at.clone(), None),
+            crate::mate::Copying::Own if at.maps.first() != Some(&Map::World(p)) => {
+                held(copied(p), None)
+            }
+            crate::mate::Copying::Own => held(at.clone(), None),
             // Its own copy it moves; any other holds the pose standing.
             crate::mate::Copying::Whole | crate::mate::Copying::Member => {
-                (copied(p), (p != placement).then_some(p))
+                held(copied(p), (p != placement).then_some(p))
             }
         })
         .collect();
     if side == MateSide::To && built {
-        read.push((at, None));
+        read.push(held(at, None));
     }
     read
+}
+
+/// **The poses the mates of the copy `copy` read in it**, each with its
+/// kind and its construction there. None where the bundle states nothing
+/// ([`Stated::of`]).
+pub(super) fn held_on<P: crate::program::ProfilePayload>(
+    doc: &crate::doc::Doc<P>,
+    copy: RecipeNodeId,
+    tol: geom_core::Tol,
+) -> Vec<(crate::VarKind, Construction)> {
+    let bundle = doc.node(copy).and_then(crate::mate::solve::bundle_of);
+    let Some(bundle) = bundle.filter(|b| crate::mate::solve::admits(doc, copy, b)) else {
+        return Vec::new();
+    };
+    (bundle.iter().filter_map(crate::mate::Constraint::mate))
+        .filter_map(|mate| Some((crate::mate::side_kind(doc, mate.on)?, mate)))
+        .flat_map(|(kind, mate)| {
+            let (on, _, _) = crate::mate::poses_equated(doc, mate);
+            let held = side(doc, copy, crate::mate::MateSide::On, on, tol);
+            held.into_iter().map(move |held| (kind, held.at))
+        })
+        .collect()
 }
 
 /// **The axis a frame's `z` is along, by construction**: the axis a
@@ -618,10 +820,7 @@ pub(crate) fn frame_z<P: crate::program::ProfilePayload>(
         None => (doc.var(read.read).map(crate::Var::kind) == Some(crate::VarKind::Axis))
             .then(|| pose_at(doc, *read, tol))
             .flatten()
-            .map(|(at, _)| Key {
-                kind: crate::VarKind::Axis,
-                at,
-            }),
+            .map(|pose| Key::of(crate::VarKind::Axis, pose.at)),
     };
     let crate::var::VarDef::Pose(def) = doc.var(frame).map(crate::Var::def)? else {
         return None;
@@ -659,7 +858,7 @@ pub(crate) fn meet_by_construction<P: crate::program::ProfilePayload>(
         Some(crate::var::VarDef::Pose(def)) if read.role.is_none() => Some(def),
         _ => None,
     };
-    let plane = |read| pose_at(doc, read, tol).map(|(at, _)| Key::plane(&at));
+    let plane = |read| pose_at(doc, read, tol).map(|pose| Key::plane(&pose.at));
     [(a, b), (b, a)].into_iter().find_map(|(held, spun)| {
         let PoseDef::Spin { pose, about, .. } = def(spun)? else {
             return None;

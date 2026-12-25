@@ -26,20 +26,24 @@ use geom_core::test_support::RawEnds as _;
 
 type Slide = (Coord<Operand>, Formula);
 
-fn v(at: [f64; 3]) -> Vec3<f64> {
+pub(crate) fn v(at: [f64; 3]) -> Vec3<f64> {
     Vec3::new(at[0], at[1], at[2])
 }
 
-fn p(at: [f64; 3]) -> Point3<f64> {
+pub(crate) fn p(at: [f64; 3]) -> Point3<f64> {
     Point3::origin() + v(at)
 }
 
-fn close(a: Vec3<f64>, b: Vec3<f64>) -> bool {
+pub(crate) fn close(a: Vec3<f64>, b: Vec3<f64>) -> bool {
     (a - b).norm() < 1e-9
 }
 
 /// The prism of height `height` over `outline`, on its own `xy`.
-fn prism(doc: ProfileDoc, outline: &[(f64, f64)], height: f64) -> (ProfileDoc, RecipeNodeId) {
+pub(crate) fn prism(
+    doc: ProfileDoc,
+    outline: &[(f64, f64)],
+    height: f64,
+) -> (ProfileDoc, RecipeNodeId) {
     let (doc, profile) = fixture::insert(doc, Node::Profile(fixture::desc(vec![outline.to_vec()])));
     fixture::insert(
         doc,
@@ -52,7 +56,7 @@ fn prism(doc: ProfileDoc, outline: &[(f64, f64)], height: f64) -> (ProfileDoc, R
 }
 
 /// A cylinder of radius `r` and height `height` about its own `z`.
-fn rod(doc: ProfileDoc, r: f64, height: f64) -> (ProfileDoc, RecipeNodeId) {
+pub(crate) fn rod(doc: ProfileDoc, r: f64, height: f64) -> (ProfileDoc, RecipeNodeId) {
     let (doc, profile) = fixture::insert(
         doc,
         Node::Profile(ProfileProgram {
@@ -75,19 +79,19 @@ fn rod(doc: ProfileDoc, r: f64, height: f64) -> (ProfileDoc, RecipeNodeId) {
 }
 
 /// An empty document.
-fn empty(name: &str) -> ProfileDoc {
+pub(crate) fn empty(name: &str) -> ProfileDoc {
     ProfileDoc::empty_derived(name, Tol::witness())
 }
 
 /// The names of a body's cells, by where they lie in its own
 /// coordinates.
-struct Cells {
+pub(crate) struct Cells {
     body: RecipeNodeId,
-    ev: editor_core::Evaluation<f64>,
+    pub(crate) ev: editor_core::Evaluation<f64>,
 }
 
 impl Cells {
-    fn of(doc: &ProfileDoc, body: RecipeNodeId) -> Self {
+    pub(crate) fn of(doc: &ProfileDoc, body: RecipeNodeId) -> Self {
         Self {
             body,
             ev: fixture::run(doc, &EvalOptions::default()),
@@ -95,7 +99,7 @@ impl Cells {
     }
 
     /// The flat face through `at` whose outward normal is `n`.
-    fn face(&self, at: [f64; 3], n: [f64; 3]) -> StableName {
+    pub(crate) fn face(&self, at: [f64; 3], n: [f64; 3]) -> StableName {
         editor_core::all_faces(&self.ev, self.body)
             .into_iter()
             .find(|name| {
@@ -110,7 +114,7 @@ impl Cells {
     }
 
     /// The edge through `at` along or about `dir`.
-    fn edge(&self, at: [f64; 3], dir: [f64; 3]) -> StableName {
+    pub(crate) fn edge(&self, at: [f64; 3], dir: [f64; 3]) -> StableName {
         editor_core::all_edges(&self.ev, self.body)
             .into_iter()
             .find(|name| {
@@ -125,7 +129,7 @@ impl Cells {
     }
 
     /// The vertex at `at`.
-    fn vertex(&self, at: [f64; 3]) -> StableName {
+    pub(crate) fn vertex(&self, at: [f64; 3]) -> StableName {
         editor_core::all_vertices(&self.ev, self.body)
             .into_iter()
             .find(|name| {
@@ -137,37 +141,37 @@ impl Cells {
 }
 
 /// A cell of `body`, named.
-fn cell(body: RecipeNodeId, name: &StableName) -> Operand {
+pub(crate) fn cell(body: RecipeNodeId, name: &StableName) -> Operand {
     Operand::select(Operand::output(body, 0), vec![name.clone()])
 }
 
-fn pose(def: PoseDef<Operand, Formula>) -> Operand {
+pub(crate) fn pose(def: PoseDef<Operand, Formula>) -> Operand {
     Operand::Pose(Box::new(def))
 }
 
-fn plane(body: RecipeNodeId, face: &StableName) -> Operand {
+pub(crate) fn plane(body: RecipeNodeId, face: &StableName) -> Operand {
     fixture::plane(cell(body, face))
 }
 
-fn flag(body: RecipeNodeId, face: &StableName, edge: &StableName) -> Operand {
+pub(crate) fn flag(body: RecipeNodeId, face: &StableName, edge: &StableName) -> Operand {
     pose(PoseDef::Flag {
         face: cell(body, face),
         edge: cell(body, edge),
     })
 }
 
-fn cut(plane: Operand, by: Operand) -> Operand {
+pub(crate) fn cut(plane: Operand, by: Operand) -> Operand {
     pose(PoseDef::Cut {
         pose: plane.into(),
         by: by.into(),
     })
 }
 
-fn pivot(body: RecipeNodeId, of: &StableName) -> Operand {
+pub(crate) fn pivot(body: RecipeNodeId, of: &StableName) -> Operand {
     pose(PoseDef::Pivot { of: cell(body, of) })
 }
 
-fn pivot_at(body: RecipeNodeId, face: &StableName, vertex: &StableName) -> Operand {
+pub(crate) fn pivot_at(body: RecipeNodeId, face: &StableName, vertex: &StableName) -> Operand {
     pose(PoseDef::PivotAt {
         face: cell(body, face),
         vertex: cell(body, vertex),
@@ -176,7 +180,7 @@ fn pivot_at(body: RecipeNodeId, face: &StableName, vertex: &StableName) -> Opera
 
 /// Each of `defs` evaluated, where a split of `body` reads it: a slide
 /// of the body's own `xy` runs along what its role gives.
-fn values(
+pub(crate) fn values(
     doc: &ProfileDoc,
     body: RecipeNodeId,
     defs: &[(Operand, PoseRole)],
@@ -220,7 +224,7 @@ fn values(
 }
 
 /// [`values`] of one definition.
-fn value(
+pub(crate) fn value(
     doc: &ProfileDoc,
     body: RecipeNodeId,
     def: &Operand,
@@ -230,7 +234,7 @@ fn value(
 }
 
 /// A flag's line, side and normal, and a point of the line.
-fn flag_parts(value: Result<PoseValue<f64>, NodeErrorKind>) -> [Vec3<f64>; 4] {
+pub(crate) fn flag_parts(value: Result<PoseValue<f64>, NodeErrorKind>) -> [Vec3<f64>; 4] {
     let Ok(PoseValue::Flag(flag)) = value else {
         panic!("a flag, not {value:?}")
     };
@@ -248,13 +252,13 @@ fn flag_parts(value: Result<PoseValue<f64>, NodeErrorKind>) -> [Vec3<f64>; 4] {
 }
 
 /// A loose copy of `body` in the world.
-fn copy_of(doc: ProfileDoc, body: RecipeNodeId) -> (ProfileDoc, RecipeNodeId) {
+pub(crate) fn copy_of(doc: ProfileDoc, body: RecipeNodeId) -> (ProfileDoc, RecipeNodeId) {
     let read = BodyRead::plain(Operand::output(body, 0));
     fixture::insert(doc, fixture::stood(read))
 }
 
 /// Where `placement`'s copy stands.
-fn stands(doc: &ProfileDoc, placement: RecipeNodeId) -> Affine3<f64> {
+pub(crate) fn stands(doc: &ProfileDoc, placement: RecipeNodeId) -> Affine3<f64> {
     let poses = fixture::solve(doc, &EvalOptions::default(), Tol::witness());
     if let Some(fault) = poses.fault(placement) {
         panic!("the placement refused: {fault}");
@@ -263,7 +267,7 @@ fn stands(doc: &ProfileDoc, placement: RecipeNodeId) -> Affine3<f64> {
 }
 
 /// Why `placement` refused.
-fn refused(doc: &ProfileDoc, placement: RecipeNodeId) -> MateFault {
+pub(crate) fn refused(doc: &ProfileDoc, placement: RecipeNodeId) -> MateFault {
     let poses = fixture::solve(doc, &EvalOptions::default(), Tol::witness());
     poses
         .fault(placement)
@@ -273,7 +277,7 @@ fn refused(doc: &ProfileDoc, placement: RecipeNodeId) -> MateFault {
 
 /// `mates` and `values` written whole onto `placement`: what the door
 /// answers.
-fn written(
+pub(crate) fn written(
     doc: &ProfileDoc,
     placement: RecipeNodeId,
     mates: Vec<Mate<Formula>>,
@@ -290,7 +294,7 @@ fn written(
 /// The base: an L in plan, `4 × 3` with its corner notched to a tread at
 /// `y = 1` and a riser at `x = 1`, one high, stood in the world turned by
 /// 0.4 about `z` and moved. The body and its copy.
-const BASE: [(f64, f64); 6] = [
+pub(crate) const BASE: [(f64, f64); 6] = [
     (0.0, 0.0),
     (4.0, 0.0),
     (4.0, 1.0),
@@ -299,7 +303,7 @@ const BASE: [(f64, f64); 6] = [
     (0.0, 3.0),
 ];
 
-fn stood_base(doc: ProfileDoc) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
+pub(crate) fn stood_base(doc: ProfileDoc) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
     let (doc, base) = prism(doc, &BASE, 1.0);
     let (doc, copy) = copy_of(doc, base);
     let values = editor_core::Placed::unmated(vec![
@@ -314,7 +318,7 @@ fn stood_base(doc: ProfileDoc) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
 }
 
 /// A block `2 × 1.5 × 0.5` on its own `xy`: the body a row seats.
-fn block(doc: ProfileDoc) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
+pub(crate) fn block(doc: ProfileDoc) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
     let (doc, body) = prism(doc, &[(0.0, 0.0), (2.0, 0.0), (2.0, 1.5), (0.0, 1.5)], 0.5);
     let (doc, copy) = copy_of(doc, body);
     (doc, body, copy)
@@ -322,7 +326,7 @@ fn block(doc: ProfileDoc) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
 
 /// Whether the plane `(a, n)` of a copy at `at` lies on the plane `(b,
 /// m)` of one at `to`, the two normals the same way or `opposed`.
-fn on_plane(
+pub(crate) fn on_plane(
     (at, a, n): (&Affine3<f64>, [f64; 3], [f64; 3]),
     (to, b, m): (&Affine3<f64>, [f64; 3], [f64; 3]),
     opposed: bool,
@@ -342,7 +346,7 @@ fn on_plane(
 /// and lies on the line's other side at the one that is not, where the
 /// wall's material is the other way.
 #[test]
-fn a_flag_lies_on_its_faces_side_of_the_edge() {
+pub(crate) fn a_flag_lies_on_its_faces_side_of_the_edge() {
     let (doc, body) = prism(empty("flag_reads"), &BASE, 1.0);
     let cells = Cells::of(&doc, body);
     let n = BASE.len();
@@ -404,7 +408,7 @@ fn a_flag_lies_on_its_faces_side_of_the_edge() {
 
 /// `profile` turned whole about the line along its `y` through `(0.25, 0)`,
 /// and the face of it on a `kind`.
-fn turned(
+pub(crate) fn turned(
     name: &str,
     profile: ProfileProgram<Formula>,
     kind: geom::SurfaceKind,
@@ -427,7 +431,7 @@ fn turned(
 /// **A pivot of a cone stands at its apex, and of a torus at its
 /// centre**, each on the axis the body turns about.
 #[test]
-fn a_cone_and_a_torus_each_give_a_pivot() {
+pub(crate) fn a_cone_and_a_torus_each_give_a_pivot() {
     let cone = fixture::desc(vec![vec![(0.25, 0.0), (1.25, 0.0), (0.25, 2.0)]]);
     let tube = ProfileProgram {
         loops: vec![LoopProgram::Circle {
@@ -457,7 +461,7 @@ fn a_cone_and_a_torus_each_give_a_pivot() {
 /// **A pivot of a rim, and of a face with its vertex**: a circular edge's
 /// centre and axis, and the outward normal through the vertex.
 #[test]
-fn a_pivot_is_an_axis_with_a_point_on_it() {
+pub(crate) fn a_pivot_is_an_axis_with_a_point_on_it() {
     let (doc, rod) = rod(empty("pivot_reads"), 0.5, 2.0);
     let (doc, body, _) = block(doc);
     let (round, flat) = (Cells::of(&doc, rod), Cells::of(&doc, body));
@@ -486,7 +490,7 @@ fn a_pivot_is_an_axis_with_a_point_on_it() {
 
 /// **A read its cells do not determine refuses, by name.**
 #[test]
-fn a_flag_or_a_pivot_its_cells_do_not_give_refuses() {
+pub(crate) fn a_flag_or_a_pivot_its_cells_do_not_give_refuses() {
     let (doc, rod) = rod(empty("flag_refusals"), 0.5, 2.0);
     let (doc, body, copy) = block(doc);
     let (doc, other) = copy_of(doc, body);
@@ -597,7 +601,7 @@ fn a_flag_or_a_pivot_its_cells_do_not_give_refuses() {
 /// the base's own edge as its face runs, whichever way up the target was
 /// written.
 #[test]
-fn a_flag_mate_seats_a_block_flush_and_slides_it_along_the_edge() {
+pub(crate) fn a_flag_mate_seats_a_block_flush_and_slides_it_along_the_edge() {
     let (doc, base, stood) = stood_base(empty("flag_seat"));
     let (doc, body, copy) = block(doc);
     let (under, over) = (Cells::of(&doc, base), Cells::of(&doc, body));
@@ -652,7 +656,7 @@ fn a_flag_mate_seats_a_block_flush_and_slides_it_along_the_edge() {
 /// so its flip says which side of the line the foot lies on, and the mate
 /// admits it.
 #[test]
-fn a_foot_on_a_plate_stands_level_with_a_side_or_against_a_fence() {
+pub(crate) fn a_foot_on_a_plate_stands_level_with_a_side_or_against_a_fence() {
     let (doc, base, stood) = stood_base(empty("cut_seat"));
     let (doc, body, copy) = block(doc);
     let (under, over) = (Cells::of(&doc, base), Cells::of(&doc, body));
@@ -699,17 +703,17 @@ fn a_foot_on_a_plate_stands_level_with_a_side_or_against_a_fence() {
 
 /// A plate `4 × 3 × 1` with a hole of radius 0.5 through its middle,
 /// stood in the world moved and turned, and a bolt of that radius.
-struct Bolted {
-    doc: ProfileDoc,
-    plate: RecipeNodeId,
-    stood: RecipeNodeId,
-    bolt: RecipeNodeId,
-    copy: RecipeNodeId,
+pub(crate) struct Bolted {
+    pub(crate) doc: ProfileDoc,
+    pub(crate) plate: RecipeNodeId,
+    pub(crate) stood: RecipeNodeId,
+    pub(crate) bolt: RecipeNodeId,
+    pub(crate) copy: RecipeNodeId,
 }
 
-const HOLE: [f64; 3] = [2.0, 1.5, 1.0];
+pub(crate) const HOLE: [f64; 3] = [2.0, 1.5, 1.0];
 
-fn bolted(name: &str) -> Bolted {
+pub(crate) fn bolted(name: &str) -> Bolted {
     let mut program = fixture::desc(vec![vec![(0.0, 0.0), (4.0, 0.0), (4.0, 3.0), (0.0, 3.0)]]);
     program.loops.push(LoopProgram::Circle {
         centre: [len(HOLE[0]), len(HOLE[1])],
@@ -744,13 +748,13 @@ fn bolted(name: &str) -> Bolted {
 
 impl Bolted {
     /// The plate's hole's upper rim, on its copy.
-    fn rim(&self) -> Operand {
+    pub(crate) fn rim(&self) -> Operand {
         let rim = Cells::of(&self.doc, self.plate).edge(HOLE, [0.0, 0.0, 1.0]);
         pivot(self.stood, &rim)
     }
 
     /// The bolt's rim at height `z`.
-    fn bolt_rim(&self, z: f64) -> Operand {
+    pub(crate) fn bolt_rim(&self, z: f64) -> Operand {
         let rim = Cells::of(&self.doc, self.bolt).edge([0.0, 0.0, z], [0.0, 0.0, 1.0]);
         pivot(self.bolt, &rim)
     }
@@ -760,7 +764,7 @@ impl Bolted {
 /// in a hole's mouth, centre on centre and coaxial, its sense saying which
 /// way the bolt runs, and its spin turning it in place about the hole.
 #[test]
-fn a_pivot_mate_seats_a_rim_on_a_rim_and_leaves_the_spin() {
+pub(crate) fn a_pivot_mate_seats_a_rim_on_a_rim_and_leaves_the_spin() {
     let b = bolted("pivot_seat");
     let mut runs = Vec::new();
     let (foot, mouth) = (b.bolt_rim(2.0), b.rim());
@@ -814,7 +818,7 @@ fn a_pivot_mate_seats_a_rim_on_a_rim_and_leaves_the_spin() {
 /// a plane do on one bolt. Nor does either leave a freedom that is not its
 /// own.
 #[test]
-fn a_flag_or_a_pivot_refuses_a_second_mate_and_a_value_it_does_not_leave() {
+pub(crate) fn a_flag_or_a_pivot_refuses_a_second_mate_and_a_value_it_does_not_leave() {
     let b = bolted("second_mates");
     let cells = Cells::of(&b.doc, b.bolt);
     let plate = Cells::of(&b.doc, b.plate);
@@ -899,7 +903,7 @@ fn a_flag_or_a_pivot_refuses_a_second_mate_and_a_value_it_does_not_leave() {
 /// **A pivot mate holds its sense and a flag mate holds none**, each
 /// refused the other way.
 #[test]
-fn a_pivot_mate_holds_a_sense_and_a_flag_mate_none() {
+pub(crate) fn a_pivot_mate_holds_a_sense_and_a_flag_mate_none() {
     let b = bolted("senses");
     let (doc, body, copy) = block(b.doc.clone());
     let block = Cells::of(&doc, body);
@@ -946,7 +950,7 @@ fn a_pivot_mate_holds_a_sense_and_a_flag_mate_none() {
 /// by the number that way; square to it, or a little off it, the value
 /// refuses where it evaluates.
 #[test]
-fn a_flags_slide_reads_a_direction_along_its_line() {
+pub(crate) fn a_flags_slide_reads_a_direction_along_its_line() {
     let (doc, base, stood) = stood_base(empty("flag_read_slide"));
     let (doc, body, copy) = block(doc);
     let (under, over) = (Cells::of(&doc, base), Cells::of(&doc, body));
@@ -1001,7 +1005,7 @@ fn a_flags_slide_reads_a_direction_along_its_line() {
 /// pivot carries centre to centre; each writes the number that places the
 /// copy there.
 #[test]
-fn a_gesture_keeps_the_freedom_a_flag_or_a_pivot_leaves() {
+pub(crate) fn a_gesture_keeps_the_freedom_a_flag_or_a_pivot_leaves() {
     let (doc, base, stood) = stood_base(empty("flag_gesture"));
     let (doc, body, copy) = block(doc);
     let moved = editor_core::Placed::of(
@@ -1078,7 +1082,7 @@ fn a_gesture_keeps_the_freedom_a_flag_or_a_pivot_leaves() {
 }
 
 /// A length or an angle of the document's own.
-fn named(
+pub(crate) fn named(
     doc: ProfileDoc,
     name: &str,
     dimension: editor_core::Dimension,
@@ -1100,7 +1104,7 @@ fn named(
 /// along its line, by a flag sliding along a read direction, by a flag cut
 /// from two faces, and by a pivot. The base is stood by `stand` of the
 /// variable `q`, the slides are the variable `s` and the spin is `t`.
-struct Driven {
+pub(crate) struct Driven {
     doc: ProfileDoc,
     copies: [RecipeNodeId; 4],
 }
@@ -1186,7 +1190,7 @@ impl Driven {
 /// own value**, where the target's line lies along an axis of the space
 /// and where it does not: a dual run beside the difference of two values.
 #[test]
-fn a_flag_and_a_pivot_mate_carry_a_turning_targets_tangent() {
+pub(crate) fn a_flag_and_a_pivot_mate_carry_a_turning_targets_tangent() {
     let driven = Driven::new(editor_core::Dimension::Angle, |q| {
         vec![
             (Coord::slide(TargetAxis::X), len(0.3)),
@@ -1230,7 +1234,7 @@ fn a_flag_and_a_pivot_mate_carry_a_turning_targets_tangent() {
 /// **Each kind's mate encloses its members over a box** in which the
 /// target moves and the value varies.
 #[test]
-fn a_flag_and_a_pivot_mate_enclose_each_member_of_a_box() {
+pub(crate) fn a_flag_and_a_pivot_mate_enclose_each_member_of_a_box() {
     let driven = Driven::new(editor_core::Dimension::Length, |q| {
         vec![
             (Coord::slide(TargetAxis::X), q.clone()),
@@ -1278,7 +1282,7 @@ fn a_flag_and_a_pivot_mate_enclose_each_member_of_a_box() {
 /// **A copy slid along an axis of the space stands there at its slide
 /// alone**, with none of what a box of the target adds.
 #[test]
-fn a_flags_slide_along_an_axis_reads_no_box_of_its_target() {
+pub(crate) fn a_flags_slide_along_an_axis_reads_no_box_of_its_target() {
     let driven = Driven::new(editor_core::Dimension::Length, |q| {
         vec![(Coord::slide(TargetAxis::X), q)]
     });
@@ -1302,7 +1306,7 @@ fn a_flags_slide_along_an_axis_reads_no_box_of_its_target() {
 
 /// Each placement's motion at scalar `T`: its three axes and its
 /// translation.
-fn lane<T: editor_core::test_support::AnyEvaluate>(
+pub(crate) fn lane<T: editor_core::test_support::AnyEvaluate>(
     doc: &ProfileDoc,
     placements: [RecipeNodeId; 4],
     o: &EvalOptions,
@@ -1332,7 +1336,7 @@ fn lane<T: editor_core::test_support::AnyEvaluate>(
 /// holds a sense refuses to read the plane of either, and the cutting
 /// plane turned over is no flip of the flag.
 #[test]
-fn a_plane_turned_over_in_a_cut_turns_the_flag_over() {
+pub(crate) fn a_plane_turned_over_in_a_cut_turns_the_flag_over() {
     let (doc, base, stood) = stood_base(empty("cut_flips"));
     let (doc, body, copy) = block(doc);
     let (under, over) = (Cells::of(&doc, base), Cells::of(&doc, body));
@@ -1387,7 +1391,7 @@ fn a_plane_turned_over_in_a_cut_turns_the_flag_over() {
 /// refuses a pivot's axis, and a flag's plane and line, read through a
 /// flip, and admits a pivot's point, which has no sense.
 #[test]
-fn a_sensed_mate_refuses_a_role_of_a_flag_or_a_pivot_turned_over() {
+pub(crate) fn a_sensed_mate_refuses_a_role_of_a_flag_or_a_pivot_turned_over() {
     let (doc, base, stood) = stood_base(empty("role_flips"));
     let (doc, body, copy) = block(doc);
     let (under, over) = (Cells::of(&doc, base), Cells::of(&doc, body));
@@ -1441,7 +1445,7 @@ fn a_sensed_mate_refuses_a_role_of_a_flag_or_a_pivot_turned_over() {
 /// of three edges, and carried by a copy, the line, side, normal and point
 /// each beside the pose moved here.
 #[test]
-fn a_flag_and_a_pivot_are_moved_whole() {
+pub(crate) fn a_flag_and_a_pivot_are_moved_whole() {
     let (doc, base, stood) = stood_base(empty("flag_moves"));
     let under = Cells::of(&doc, base);
     let top = under.face([0.0, 0.0, 1.0], [0.0, 0.0, 1.0]);
@@ -1528,7 +1532,7 @@ fn a_flag_and_a_pivot_are_moved_whole() {
 /// **A spin beside a pivot mate is told unobservable where the copy is
 /// round about the hole's axis**, and not where it is a block.
 #[test]
-fn a_round_copys_spin_beside_a_pivot_is_unobservable() {
+pub(crate) fn a_round_copys_spin_beside_a_pivot_is_unobservable() {
     let b = bolted("pivot_unobserved");
     let seated = fixture::same(b.bolt_rim(0.0), b.rim());
     let (doc, _) = fixture::mated(b.doc.clone(), b.copy, seated, &[]);
@@ -1556,7 +1560,7 @@ fn a_round_copys_spin_beside_a_pivot_is_unobservable() {
 /// **A mate reading each role of a flag and a pivot saves and loads as
 /// itself.**
 #[test]
-fn each_role_is_saved_and_loaded() {
+pub(crate) fn each_role_is_saved_and_loaded() {
     let (doc, base, stood) = stood_base(empty("roles_saved"));
     let (doc, body, copy) = block(doc);
     let (doc, lid) = copy_of(doc, body);
@@ -1619,7 +1623,7 @@ fn each_role_is_saved_and_loaded() {
 
 /// **A document holding each definition saves and loads as itself.**
 #[test]
-fn each_definition_is_saved_and_loaded() {
+pub(crate) fn each_definition_is_saved_and_loaded() {
     let (doc, base, stood) = stood_base(empty("flag_saved"));
     let (doc, body, copy) = block(doc);
     let (doc, rod) = rod(doc, 0.5, 2.0);

@@ -111,6 +111,7 @@ mod ask;
 mod cut;
 mod edit;
 mod kept;
+mod mated;
 mod replay;
 mod stated;
 mod whole;
@@ -1370,6 +1371,45 @@ fn left_of<P: crate::program::ProfilePayload>(
     });
     let axes = component.map(|left| axes(doc, stated, walked, left));
     (component, axes)
+}
+
+/// **What the recipe says of a row that the replay reads it by.**
+#[derive(Clone, Debug, Default)]
+struct Reading {
+    /// Whether the mates make the two cells' axes one.
+    axis: bool,
+    /// A traced sweep whose heading is left to the replay.
+    heading: Option<Heading>,
+    /// The poses the mates make one, each beside one of the two cells.
+    mated: Vec<mated::Mated>,
+}
+
+impl Reading {
+    /// What `doc` and its mates say of `row`.
+    fn of(
+        doc: &crate::ProfileDoc,
+        stated: &dyn stated::Mates,
+        row: &Decided,
+        walked: &Walked,
+        traced: Traced,
+        tol: geom_core::Tol,
+    ) -> Self {
+        Self {
+            axis: axes_one(doc, stated, walked),
+            heading: match traced {
+                Traced::HeadingUnread(heading) => Some(heading),
+                Traced::No | Traced::Stated => None,
+            },
+            mated: mated::of(doc, stated, row, walked, tol),
+        }
+    }
+
+    /// The operations the replay reads by it, beside the cells' own.
+    fn reads(&self, doc: &crate::ProfileDoc) -> Vec<RecipeNodeId> {
+        let heading = (self.heading.into_iter()).flat_map(|h| [h.sweep, h.profile]);
+        let mated = self.mated.iter().flat_map(|mated| mated.reads(doc));
+        heading.chain(mated).collect()
+    }
 }
 
 /// Whether a row's two cells' axes are one by the mates.

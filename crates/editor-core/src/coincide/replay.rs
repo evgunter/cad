@@ -72,7 +72,8 @@ use geom_core::{Band, BandError, Sym, SymBudget, SymRules, Tol};
 use topo::FaceKey;
 
 use super::{
-    Canceled, Component, Decided, Heading, NamedCell, Recourse, Rung, Unreplayed, cut::Cut,
+    Canceled, Component, Decided, Heading, NamedCell, Reading, Recourse, Rung, Unreplayed,
+    cut::Cut, mated,
 };
 use crate::eval::{EvalOptions, Halted, ReadEvaluation, Underway};
 use crate::names::{EntityKey, EntityRef, Entry};
@@ -135,7 +136,7 @@ pub fn with_replay_session<R>(
 
 /// The scalar the door replays at: `f64` arithmetic, every variable a
 /// symbol.
-type Lane = Sym<f64>;
+pub(super) type Lane = Sym<f64>;
 
 /// **What the replay leaves of a row it does not prove**.
 #[derive(Clone, Debug, PartialEq)]
@@ -394,9 +395,8 @@ impl Session<'_> {
 
     /// **Whether what `row`'s cells are read in proves it**: the rung
     /// that does, or what they leave the node that decided it, which is
-    /// to be asked ([`Self::by_its_node`]). Its axes are one by the mates where
-    /// `stated`, its heading unread where `heading`. Asked of a row the
-    /// first rung leaves, whose node stands on no part.
+    /// to be asked ([`Self::by_its_node`]). Asked of a row the first rung
+    /// leaves, whose node stands on no part.
     ///
     /// Both rungs are read off the bodies the cells came in through, so
     /// the operation that decided the row is not replayed.
@@ -408,19 +408,19 @@ impl Session<'_> {
         &self,
         cut: &Arc<Cut>,
         row: &Decided,
-        (stated, heading): (bool, Option<Heading>),
+        read: &Reading,
     ) -> Result<Result<Rung, FromCells>, Canceled> {
         // Neither rung reads any other row.
         let one = matches!(
             row.relation,
             topo::Relation::SameOriented | topo::Relation::SameOpposite
         );
-        if heading.is_none() && !one {
+        if read.heading.is_none() && !one {
             return Ok(Err(FromCells::default()));
         }
-        let readers = cells_read(cut.doc(), row, heading).into_iter().collect();
+        let readers = cells_read(cut.doc(), row, read).into_iter().collect();
         let replay = self.replay(cut, readers, None)?;
-        Ok(self.read_cells((cut.doc(), &replay), row, (stated, heading)))
+        Ok(self.read_cells((cut.doc(), &replay), row, read))
     }
 
     /// [`Self::by_its_cells`], read off `replay`. One that ran out before
@@ -429,10 +429,10 @@ impl Session<'_> {
         &self,
         (doc, replay): (&crate::ProfileDoc, &Replay),
         row: &Decided,
-        read: (bool, Option<Heading>),
+        read: &Reading,
     ) -> Result<Rung, FromCells> {
         replay
-            .over(&cells_read(doc, row, read.1), |ev| {
+            .over(&cells_read(doc, row, read), |ev| {
                 self.cells_prove((doc, ev), row, read)
             })
             .unwrap_or_else(|| Err(FromCells::default()))
@@ -443,7 +443,7 @@ impl Session<'_> {
         &self,
         (doc, ev): (&crate::ProfileDoc, &ReadEvaluation<Lane>),
         row: &Decided,
-        (stated, heading): (bool, Option<Heading>),
+        read: &Reading,
     ) -> Result<Rung, FromCells> {
         // A run whose tolerance makes no band takes no decision.
         let Ok(band) = self.band else {
@@ -452,7 +452,8 @@ impl Session<'_> {
         // The document's own Zeros: each mark is read off the bodies this
         // replay built.
         let standing = Standing::of((doc, ev), row, pose_kinds(ev, row));
-        if heading
+        if read
+            .heading
             .and_then(|heading| {
                 swept_along(doc, ev, heading, pair_arm(ev, row, band)?, band, self.tol)
             })
@@ -465,7 +466,13 @@ impl Session<'_> {
             ..FromCells::default()
         };
         let read_gap = |read: Option<Rests>| read.and_then(|read| gap(doc, read));
-        match carrier_verdict(ev, row, band, stated) {
+        let shown = against(ev, doc, row, read, band, self.tol);
+        if let Some(mated::Against::Plane(read)) = shown
+            && standing.settle(read).is_ok()
+        {
+            return Ok(Rung::MarginIdentity);
+        }
+        match carrier_verdict(ev, row, band, stated_axis(read, shown)) {
             Some(Ok(read)) => match standing.settle(read) {
                 Ok(()) => Ok(Rung::CarrierVerdict),
                 Err(left) => Err(settled(left)),
@@ -506,8 +513,8 @@ impl Session<'_> {
         at_node((cut.doc(), &replay), at, cells, self.cancel)
     }
 
-    /// **The carrier verdict on an at-rest row's two copies**, its axes
-    /// one by the mates where `stated`, the copies' parts resolved
+    /// **The carrier verdict on an at-rest row's two copies**, or the two
+    /// read against the pose the mates make one, the copies' parts resolved
     /// through `resolver`: the census is not re-run, so nothing else is
     /// read of it.
     ///
@@ -518,16 +525,16 @@ impl Session<'_> {
         &self,
         cut: &Arc<Cut>,
         row: &Decided,
-        stated: bool,
+        read: &Reading,
         resolver: Option<Arc<dyn crate::part::PartResolver>>,
     ) -> Result<Proved, Canceled> {
-        let readers = cells_of(cut.doc(), row);
+        let readers = cells_read(cut.doc(), row, read);
         let replay = self.replay(cut, readers.iter().copied().collect(), resolver)?;
         if self.cancel.is_canceled() {
             return Err(Canceled);
         }
         let proven = replay.over(&readers, |ev| {
-            prove_at_rest((cut.doc(), ev), row, stated, self.band)
+            prove_at_rest((cut.doc(), ev), row, read, (self.band, self.tol))
         });
         Ok(proven.unwrap_or_else(|| Err(Left::unread(Unreplayed::Exhausted))))
     }
@@ -570,7 +577,7 @@ impl Session<'_> {
         &self,
         (doc, replay): (&crate::ProfileDoc, &Replay),
         (node, row): (RecipeNodeId, &Decided),
-        read: (bool, Option<Heading>),
+        read: &Reading,
     ) -> Option<Result<Rung, FromCells>> {
         asks(doc, node, row).then(|| self.read_cells((doc, replay), row, read))
     }
@@ -638,15 +645,15 @@ pub(super) fn reads_of(
 }
 
 /// What the cells' own rungs read of `row` ([`Session::by_its_cells`]).
-fn cells_read(
+pub(super) fn cells_read(
     doc: &crate::doc::Doc<ProfileProgram>,
     row: &Decided,
-    heading: Option<Heading>,
+    read: &Reading,
 ) -> Vec<RecipeNodeId> {
     let mut readers = cells_of(doc, row);
-    // The heading's extrude is a cell's own node or upstream of it, and is
-    // asked for by name because the proof reads it.
-    readers.extend(heading.into_iter().flat_map(|h| [h.sweep, h.profile]));
+    // Each is a cell's own node or upstream of it, and is asked for by name
+    // because the proof reads it.
+    readers.extend(read.reads(doc));
     readers
 }
 
@@ -701,8 +708,8 @@ pub(super) fn stands_on_a_part(doc: &crate::doc::Doc<ProfileProgram>, node: Reci
 fn prove_at_rest(
     (doc, ev): (&crate::doc::Doc<ProfileProgram>, &ReadEvaluation<Lane>),
     row: &Decided,
-    stated: bool,
-    band: Result<Band, BandError>,
+    read: &Reading,
+    (band, tol): (Result<Band, BandError>, Tol),
 ) -> Proved {
     let reads = pose_kinds(ev, row);
     let left = |why| {
@@ -719,7 +726,13 @@ fn prove_at_rest(
     let Ok(band) = band else {
         return left(Unreplayed::Refused);
     };
-    match carrier_verdict(ev, row, band, stated) {
+    let shown = against(ev, doc, row, read, band, tol);
+    if let Some(mated::Against::Plane(read)) = shown
+        && standing.settle(read).is_ok()
+    {
+        return Ok(Rung::MarginIdentity);
+    }
+    match carrier_verdict(ev, row, band, stated_axis(read, shown)) {
         Some(Ok(read)) => standing.settle(read).map(|()| Rung::CarrierVerdict),
         Some(Err(CarrierFail::Undischarged(why, ball))) => {
             Err(standing.open(numeric(why), None, ball))
@@ -899,6 +912,9 @@ geom_core::decisions! {
         /// [`one_cylinder`]'s axis parallelism: the axes' tilt
         /// `|da × db|`, levered at the pair's reach.
         OneCylinderAxis,
+        /// What differs between a row's two carriers, each read against
+        /// the pose the mates make one ([`mated::against`]).
+        AgainstAMatedPose,
     }
 }
 
@@ -975,6 +991,38 @@ fn pair_arm(
     let computing = crate::eval::Framed::computing_among([a, b])?;
     let (a_at, b_at) = (computing.seat(a).ok()?, computing.seat(b).ok()?);
     topo::boolean::carrier_pair_arm((a_at, fa), (b_at, fb), band).ok()
+}
+
+/// **`row`'s two faces read against the poses the mates make one**
+/// ([`mated::against`]), angles levered at the faces' own reach by its
+/// upper end, as [`swept_along`]'s are.
+fn against(
+    ev: &ReadEvaluation<Lane>,
+    doc: &crate::doc::Doc<ProfileProgram>,
+    row: &Decided,
+    read: &Reading,
+    band: Band,
+    tol: Tol,
+) -> Option<mated::Against> {
+    if read.mated.is_empty() {
+        return None;
+    }
+    let arm = pair_arm(ev, row, band)?;
+    let reach = geom_core::Lever::unsourced(geom_core::interval::certified_hi(arm.length()));
+    mated::against(ev, doc, row, &read.mated, (reach, band), tol)
+}
+
+/// The Zeros that make a row's two axes one apart from the replay's own
+/// reading of them: none for two that the mates state one, and those that
+/// lay both on the axis of one mated pose. `None` where neither does.
+fn stated_axis(read: &Reading, shown: Option<mated::Against>) -> Option<Rests> {
+    if read.axis {
+        return Some(Rests::NONE);
+    }
+    match shown {
+        Some(mated::Against::Axis(rests)) => Some(rests),
+        Some(mated::Against::Plane(_)) | None => None,
+    }
 }
 
 /// A traced face's axis, where it is on a cylinder, carried into the
@@ -1089,14 +1137,14 @@ fn unestablished(why: Unestablished) -> (Unreplayed, Recourse) {
 ///
 /// Two cylinders are also read by their axis and the numbers a rigid
 /// motion keeps ([`one_cylinder`]), the axis as the mates state it
-/// where `stated` (`[placement.placement]`: the door "reads by what its
-/// mates state and replays where they state nothing"), so not as the
-/// fold builds it. Either reading proves the row.
+/// where `stated` holds the Zeros of that (`[placement.placement]`: the
+/// door "reads by what its mates state and replays where they state
+/// nothing"), so not as the fold builds it. Either reading proves the row.
 fn carrier_verdict(
     ev: &ReadEvaluation<Lane>,
     row: &Decided,
     band: Band,
-    stated: bool,
+    stated: Option<Rests>,
 ) -> Option<Result<Rests, CarrierFail>> {
     let wanted = match row.relation {
         topo::Relation::SameOriented => CarrierRelation::SameOriented,
@@ -1163,7 +1211,7 @@ fn one_cylinder(
     (b, fb): (topo::Seat<'_, Lane>, FaceKey),
     wanted: CarrierRelation,
     band: Band,
-    stated: bool,
+    stated: Option<Rests>,
 ) -> Option<Result<Rests, CarrierFail>> {
     use geom_brep::CarrierDesc::Cylinder;
     let (
@@ -1191,7 +1239,7 @@ fn one_cylinder(
     // and the kernel decide one cylinder's data alike. Where the mates
     // state the axis, nothing is read over the extent, and the radii's
     // difference is read as it stands.
-    let components = if stated {
+    let components = if stated.is_some() {
         vec![(
             Component::Radius,
             ReplayRead::OneCylinderRadius,
@@ -1219,7 +1267,7 @@ fn one_cylinder(
             ),
         ]
     };
-    let (mut stands, mut left) = (Some(Rests::NONE), None);
+    let (mut stands, mut left) = (Some(stated.unwrap_or(Rests::NONE)), None);
     for (component, name, margin) in components {
         let decided = geom_core::k_stats::decide_reported(name, margin, band).ok();
         let why = decided.map_or(Err(deferred::Undischarged::Otherwise), |d| {
@@ -1393,7 +1441,7 @@ mod tests {
                         (topo::Seat::own(&b), fb),
                         CarrierRelation::SameOriented,
                         band,
-                        false,
+                        None,
                     )
                 },
             )
@@ -1464,7 +1512,7 @@ mod tests {
                         (topo::Seat::own(&b), fb),
                         CarrierRelation::SameOriented,
                         band,
-                        false,
+                        None,
                     );
                     (read, arm)
                 },

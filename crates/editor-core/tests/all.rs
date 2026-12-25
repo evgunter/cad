@@ -347,6 +347,8 @@ mod fix_loop_polygon_expr;
 mod fix_pattern_mate_crossing;
 #[path = "flag_and_pivot_mates.rs"]
 mod flag_and_pivot_mates;
+#[path = "flag_and_pivot_structural.rs"]
+mod flag_and_pivot_structural;
 #[path = "fork7_shared_is_named.rs"]
 mod fork7_shared_is_named;
 #[path = "g_family_of_booleans.rs"]
