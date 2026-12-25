@@ -1293,7 +1293,7 @@ pub enum SeamEscalation {
 /// a spline chart's arm at the seam's point over the reach
 /// ([`crate::chart_curvature_arm`]); where it reads none, that lower end
 /// is poison. The bound is an `f64`, so the fold's lower end is
-/// [`Held`](geom_core::Held).
+/// [`Held`].
 ///
 /// A spline face's arm is bracketed rather than read: it lies between
 /// that lower bound and the reach, the fold's own ceiling. The seam reads

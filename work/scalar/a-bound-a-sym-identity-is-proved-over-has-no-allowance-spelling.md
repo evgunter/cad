@@ -21,3 +21,17 @@ Each margin door that takes an `f64` (`Margin::less`, `less_floored`, `levered_a
 ## The change
 
 For `replay.rs`: a door for a positive constant factor of the model, once the `from_f64` split says what one is. For limb 2 and the touch: a margin door for a bracket of two bounds with an identity (`Margin::bracket(floor, upper).free_identity(..)`), decided at the scalar as the hull is today.
+
+## `swept_along` needs no literal, 2026-12-25
+
+Measured for `scalar/held-is-arithmetic-over-a-bound`: both levers, the
+power of two as a constant and `Margin::levered_at` over the reach itself,
+read on every component that the rows of `intent_s6_c_trace`,
+`intent_s6_d_tangency` and `intent_s6_e_traced_on_a_face` ask. 37
+components in 13 rows; 33 discharge under both levers and 4 under
+neither, one for one. A sine whose form is zero stays zero under an
+unknown factor, so the first bullet's premise does not hold at this site,
+and it takes the allowance. Not read: the rows of `coincidence_door` that
+a 280 s run did not reach.
+
+What is left here is the hull of two bounds, `edge_nurbs::identity_bracket`.

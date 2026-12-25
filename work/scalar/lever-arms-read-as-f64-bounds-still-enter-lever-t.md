@@ -90,7 +90,7 @@ went in and leaves only as a margin or an `f64` end.
 |---|---|---|
 | `RigidMotion::least_turn`, `least_turn_selected`, `turned_onto` | the turn's arm, against the pole chord and against the conditioning | `Lever<f64>`: `Margin::levered_at`, and `Margin::sign_of(..).less(..)` |
 | `mate/value.rs` `Chart::read` | the bundle's arm | hands its `f64` arm on |
-| `coincide/replay.rs` `swept_along` | a pair's reach | `Margin::levered_at`; the rounding to a power of two is gone with the lift |
+| `coincide/replay.rs` `swept_along` | a pair's reach | `Margin::levered_at`; the rounding to a power of two is gone with the lift, and no proof with it ([measured](a-bound-a-sym-identity-is-proved-over-has-no-allowance-spelling.md)) |
 | `profile/src/sugar.rs` `arc_fillet_trims`, `least_turn_minted` | none: the run's rounding reach is a constant | `RoundingReach::at` |
 | `curvature_arm.rs` `chart_arm_over`, `chart_curvature_arm` | a spline chart's arm | `Option<Lever<f64>>` |
 | `dihedral.rs` `classify_seam`'s arm gate, `contact.rs` `LazyArm` | that arm, folded with readings and multiplied by a sine | `Held` |
