@@ -729,6 +729,34 @@ fn two_splines_of_a_shaft_at_an_angle_read_the_side_they_leave_on() {
     }
 }
 
+/// **Two great rims of touching shafts read as they stand on the wall**,
+/// farther round than a wall's plane is read from where it is framed: they
+/// part along the wall's normal, to neither side.
+#[test]
+fn two_rims_past_a_walls_reach_part_along_the_normal() {
+    for r in [3.0, 300.0, 900.0] {
+        let rim = |centre: f64, from| {
+            let at = Point3::new(centre, 0.0, 0.0);
+            let (up, out) = (Vec3::unit_z(), Vec3::unit_x());
+            let mut half = edge(
+                Curve3::circle(at, up, Size::fixture(r), out),
+                std::f64::consts::PI,
+            );
+            half.from = from;
+            half
+        };
+        let (near, far) = (rim(0.0, SpanEnd::Start), rim(2.0 * r, SpanEnd::Stop));
+        let mut shaft = unit_cylinder();
+        if let Surface::Cylinder { radius, .. } = &mut shaft {
+            *radius = geom::Radius::fixture(r, geom_core::Tol::witness());
+        }
+        for (a, b) in [(&near, &far), (&far, &near)] {
+            let got = read_on(&shaft, Vec3::unit_x(), a, b);
+            assert!(matches!(got, Ok(EdgeSide::Over(_))), "{r}: {got:?}");
+        }
+    }
+}
+
 /// **An edge that comes back beside the point is not read by how it
 /// leaves**: what is read about the point is a side of the whole edge only
 /// where the rest of it stays away.

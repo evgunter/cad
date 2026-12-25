@@ -529,20 +529,35 @@ pub fn edge_side<T: crate::ScalarLanes>(
         Ok(walked)
     };
     let walked = match whole() {
-        // Of the whole edges nothing reads the pair: about the point their
-        // own directions may.
-        Ok(Walked::Spent) | Err(EdgeSideRefusal::Unread(_))
-            if let Some(found) = about_the_point(
-                [&values[shorter_first.0], &values[shorter_first.1]],
-                told(shorter_first),
-                normal,
-                band,
-            ) =>
-        {
-            roles = shorter_first;
-            Walked::Read {
-                upto: SHARES,
-                found: Some(found),
+        // Nothing reads the pair so far. A plane that holds both has no reach
+        // to keep them in, which a wall has, and about the point the edges'
+        // own directions may tell.
+        unread @ (Ok(Walked::Spent) | Err(EdgeSideRefusal::Unread(_))) => {
+            let pair = (&values[shorter_first.0], &values[shorter_first.1]);
+            let told = told(shorter_first);
+            let in_plane = || {
+                let n = if planar {
+                    None
+                } else {
+                    common_plane(&values, at, band)
+                }?;
+                in_one_plane((pair.0, pair.1, told), n, face, band)
+                    .ok()
+                    .filter(|walked| matches!(walked, Walked::Read { .. }))
+            };
+            let read = in_plane().or_else(|| {
+                let found = about_the_point([pair.0, pair.1], told, normal, band)?;
+                Some(Walked::Read {
+                    upto: SHARES,
+                    found: Some(found),
+                })
+            });
+            match read {
+                Some(read) => {
+                    roles = shorter_first;
+                    read
+                }
+                None => unread?,
             }
         }
         walked => walked?,
