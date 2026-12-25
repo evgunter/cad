@@ -622,3 +622,99 @@ fn a_fold_beside_a_walls_point_is_refused() {
         );
     }
 }
+
+fn arcs(rng: &mut Rng, n: u32, r: f64, start: f64, jag: f64, bulged: bool) -> ProfileLoop<f64> {
+    let step = core::f64::consts::TAU / f64::from(n);
+    profile::test_support::bulge_loop(
+        (0..n)
+            .map(|k| {
+                let a = start + step * (f64::from(k) + rng.within(-0.2, 0.2) * jag);
+                let r = r * (1.0 + rng.within(-0.4, 0.4) * jag);
+                let b = if bulged && jag == 0.0 {
+                    (step / 4.0).tan()
+                } else if bulged {
+                    rng.within(-0.1, 0.3)
+                } else {
+                    0.0
+                };
+                (Point2::new(r * a.cos(), r * a.sin()), b)
+            })
+            .collect(),
+    )
+}
+
+/// A drawn stack that keeps a mixed edge.
+#[test]
+fn rb_stack_22() {
+    let mut rng = Rng(900_022);
+    let n = 3 + (rng.unit() * 4.0) as u32;
+    let k = 2 + (rng.unit() * 2.0) as usize;
+    let degree = if k == 3 {
+        1 + (rng.unit() * 2.0) as usize
+    } else {
+        1
+    };
+    let hole = rng.unit() < 0.25;
+    let twist = if rng.unit() < 0.5 { 0.2 } else { 1.2 };
+    let sections: Vec<Vec<ProfileLoop<f64>>> = (0..k)
+        .map(|_| {
+            let (r, t) = (rng.within(0.6, 1.4), rng.within(-twist, twist));
+            let jag = if rng.unit() < 0.5 { 1.0 } else { 0.0 };
+            let bulged = rng.unit() < 0.5;
+            println!("[s22] r {r} t {t} jag {jag} bulged {bulged}");
+            let inner = arcs(&mut rng, n, r, t, jag, bulged);
+            if hole {
+                vec![arcs(&mut rng, 4, 5.0, 0.1, 0.0, true), inner]
+            } else {
+                vec![inner]
+            }
+        })
+        .collect();
+    println!("[s22] n {n} k {k} degree {degree} hole {hole}");
+    let z: Vec<f64> = (0..k)
+        .map(|i| 1.3 * i as f64 + if i == 2 { 0.4 } else { 0.0 })
+        .collect();
+    let tol = Tol::witness();
+    match loft_body::<f64>(&sections, &stacked_at(&z), &LoftMatch::InOrder, degree, tol) {
+        Ok(_) => println!("[s22] builds"),
+        Err(e) => println!("[s22] {e} :: {e:?}"),
+    }
+    let whole =
+        sweep::test_support::loft_body_unparted::<f64>(&sections, &stacked_at(&z), degree, tol)
+            .unwrap();
+    // The inner loop's walls about each strut: the sine and the cosine of
+    // the turn, off the walls' own jets.
+    println!("[s22] params {:?}", whole.section_params);
+    for l in 0..2 {
+        for j in 0..whole.side_faces[l].len() {
+            let m = whole.side_faces[l].len();
+            let chart = |w: usize, last: bool| {
+                let parts = &whole.side_faces[l][w];
+                let f = if last { parts.last() } else { parts.first() }.unwrap()[0].unwrap();
+                let surface = whole
+                    .body
+                    .get_surface(whole.body.get_face(f).unwrap().surface)
+                    .unwrap()
+                    .clone();
+                surface
+            };
+            let (a, b) = (chart((j + m - 1) % m, true), chart(j, false));
+            let mut row = Vec::new();
+            let mut last = 0.0;
+            for i in 0..=4000 {
+                let v = f64::from(i) / 4000.0;
+                let (p, q) = (a.jet(1.0, v).du, b.jet(0.0, v).du);
+                let sine = (p.x * q.y - p.y * q.x) / (p.norm() * q.norm());
+                if i > 0 && (sine > 0.0) != (last > 0.0) || i % 500 == 0 {
+                    row.push(format!(
+                        "{v:.4}: {sine:.3e} cos {:.2}",
+                        p.dot(q) / (p.norm() * q.norm())
+                    ));
+                }
+                last = sine;
+            }
+            println!("[s22] loop {l} strut {j}: {row:?}");
+        }
+    }
+    panic!("report");
+}
