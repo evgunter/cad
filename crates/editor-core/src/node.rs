@@ -242,7 +242,7 @@ pub enum StepArg {
     PointX,
     /// That point's y.
     PointY,
-    /// A leg target's x (`line_to`, `arc_to`'s endpoint-full modes,
+    /// A leg target's x (`line_to`, `arc_to`'s modes with an endpoint,
     /// `ellipse_to`, `tangent_arc_to`, `arc_onto` — the `Point` target
     /// form).
     TargetX,

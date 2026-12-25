@@ -416,6 +416,12 @@ pub enum ProgramArcData<S = crate::VarId> {
         /// The arc length.
         len: S,
     },
+    /// `End { p }` — the arc along the bound heading, its shape derived
+    /// at replay.
+    End {
+        /// The authored endpoint (`Start` closes).
+        target: ProgramTarget<S>,
+    },
 }
 
 /// One loop's program: a CHAIN step list, or one of the complete-loop
@@ -2072,10 +2078,10 @@ pub(crate) fn program_index(i: usize) -> u32 {
 /// step's first (or only) spec, its `arrival` twin on a fused step's
 /// second spec.
 ///
-/// EVERY spec role has a twin, including the three whose modes are not
+/// EVERY spec role has a twin, including those whose modes are not
 /// arrival modes (§2c: `family::ArrivalSpec` is implemented for
 /// `Radius`, `Via` and `Center` alone, so no recording surface can put
-/// a `Bulge`, `Sweep` or `ArcLen` in second position). The role table
+/// a `Bulge`, `Sweep`, `ArcLen` or `End` in second position). The role table
 /// is total over the data type, and a hand-built step may carry one:
 /// without its own twin such a spec's argument would share the
 /// incoming spec's role, which addresses the incoming argument twice
@@ -2156,6 +2162,7 @@ macro_rules! spec_roles {
                 $out.push((carrier_radius_role(second), r));
                 $out.push((twin(second, A::ArcLenVal, A::ArcLenVal2), len));
             }
+            S::End { target } => target_roles!(target, second, $out),
         }
     }};
 }
@@ -2721,6 +2728,9 @@ where
             r: res(r)?,
             side: *side,
             len: res(len)?,
+        },
+        ProgramArcData::End { target } => profile::ArcData::End {
+            target: res_target(target, res)?,
         },
     })
 }
@@ -3519,7 +3529,7 @@ impl ProfileProgram {
     /// loop. A CHAIN answers one pair per recorded emission.
     ///
     /// An arc no radius argument drew — a bulge, a through-point, a
-    /// centre — is absent from the result, which is an answer and not
+    /// centre, an end along the heading — is absent from the result, which is an answer and not
     /// a gap: nothing here claims an edge is drawn at a radius, so
     /// nothing downstream attaches a spelling to an edge that is not.
     ///
@@ -4261,13 +4271,15 @@ fn spec_bit_eq<L: crate::expr::LeafSet>(
                 len: lb,
             },
         ) => ra.bit_eq(rb) && sa == sb && la.bit_eq(lb),
+        (S::End { target: ta }, S::End { target: tb }) => target_bit_eq(ta, tb),
         (
             S::Radius { .. }
             | S::Bulge { .. }
             | S::Via { .. }
             | S::Center { .. }
             | S::Sweep { .. }
-            | S::ArcLen { .. },
+            | S::ArcLen { .. }
+            | S::End { .. },
             _,
         ) => false,
     }
@@ -4557,6 +4569,9 @@ impl<S> ProgramArcData<S> {
                 r: f(r)?,
                 side: *side,
                 len: f(len)?,
+            },
+            ProgramArcData::End { target } => ProgramArcData::End {
+                target: target.try_map_slots(f)?,
             },
         })
     }
@@ -5195,6 +5210,9 @@ fn spec_lit(spec: &profile::ArcData<f64>) -> Result<ProgramArcData<Formula>, Rec
             r: len_lit(*r)?,
             side: *side,
             len: len_lit(*len)?,
+        },
+        profile::ArcData::End { target } => ProgramArcData::End {
+            target: target_lit(target)?,
         },
     })
 }
