@@ -8210,7 +8210,12 @@ fn crossing_run<T: Decide>(
 /// Review probe: which mutant is on.
 fn rb_mut() -> u32 {
     static M: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
-    *M.get_or_init(|| std::env::var("RB_MUT").ok().and_then(|s| s.parse().ok()).unwrap_or(0))
+    *M.get_or_init(|| {
+        std::env::var("RB_MUT")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(0)
+    })
 }
 
 /// The part of `w` square to `y`'s line.
@@ -31264,7 +31269,12 @@ mod shallow_runs {
         for angle in [1e-7, 1e-6, 1e-5, 1e-4, 1e-3, 1e-2, 0.3] {
             for overlap in [0.3, 0.9, 3.0, 30.0, 300.0, 3000.0, 3e5] {
                 for at in [-0.5, 0.02, 0.3, 0.5, 0.97, 1.5, 3.0] {
-                    for (depth, z) in [(0.3, (0.0, 1.0)), (-0.3, (0.0, 1.0)), (-0.3, (-1.0, 0.0)), (0.3, (-1.0, 0.0))] {
+                    for (depth, z) in [
+                        (0.3, (0.0, 1.0)),
+                        (-0.3, (0.0, 1.0)),
+                        (-0.3, (-1.0, 0.0)),
+                        (0.3, (-1.0, 0.0)),
+                    ] {
                         let pose = (angle, overlap, at);
                         let (mut body, [ta, tb], a) = pair(pose, depth, z);
                         let b = near_side(&body, a);
@@ -31286,10 +31296,13 @@ mod shallow_runs {
                             continue;
                         }
                         tally[1] += 1;
-                        let found = crate::validate_pseudomanifold(&body, &ContactRecords::default(), tol);
+                        let found =
+                            crate::validate_pseudomanifold(&body, &ContactRecords::default(), tol);
                         let Err(found) = found else {
                             tally[2] += 1;
-                            println!("[rb] BODY PASSES {pose:?} depth {depth} z {z:?}: old {old} new cross {crosses}");
+                            println!(
+                                "[rb] BODY PASSES {pose:?} depth {depth} z {z:?}: old {old} new cross {crosses}"
+                            );
                             continue;
                         };
                         let ends = [ea.v0, ea.v1, eb.v0, eb.v1];
@@ -31305,23 +31318,53 @@ mod shallow_runs {
                             },
                             _ => false,
                         });
-                        let escalated = found.iter().any(|e| matches!(e, ValidationError::CensusEscalated { .. }));
+                        let escalated = found
+                            .iter()
+                            .any(|e| matches!(e, ValidationError::CensusEscalated { .. }));
                         let crossed = found.iter().any(|e| matches!(e, ValidationError::UnrecordedContact { contact: CensusContact::EdgeEdgeCross { a: x, b: y, .. }, .. } if [*x, *y] == [a, b] || [*x, *y] == [b, a]));
                         if of_an_end {
                             tally[3] += 1;
                         } else if escalated {
                             tally[4] += 1;
                         } else {
-                            println!("[rb] BODY NO END FINDING {pose:?} depth {depth} z {z:?}: old {old} new cross {crosses} met {} crossed {crossed}; {} findings", new.is_some(), found.len());
+                            println!(
+                                "[rb] BODY NO END FINDING {pose:?} depth {depth} z {z:?}: old {old} new cross {crosses} met {} crossed {crossed}; {} findings",
+                                new.is_some(),
+                                found.len()
+                            );
                             if tally[1] % 17 == 1 {
-                                let short = |e: &ValidationError| { let t = format!("{e:?}"); t.chars().take(420).collect::<String>() };
-                                println!("   a {a:?} ends {:?} {:?} p {:?} {:?}; b {b:?} ends {:?} {:?} p {:?} {:?}", ea.v0, ea.v1, ea.p0, ea.p1, eb.v0, eb.v1, eb.p0, eb.p1);
-                                println!("   new reading: {}", match &new { Some(None) => "none", Some(Some(Meeting::Overlap(..))) => "overlap", Some(Some(Meeting::Cross(..))) => "cross", None => "undecided" });
-                                for e in &found { println!("   ONE RECORD: {}", short(e)); }
+                                let short = |e: &ValidationError| {
+                                    let t = format!("{e:?}");
+                                    t.chars().take(420).collect::<String>()
+                                };
+                                println!(
+                                    "   a {a:?} ends {:?} {:?} p {:?} {:?}; b {b:?} ends {:?} {:?} p {:?} {:?}",
+                                    ea.v0, ea.v1, ea.p0, ea.p1, eb.v0, eb.v1, eb.p0, eb.p1
+                                );
+                                println!(
+                                    "   new reading: {}",
+                                    match &new {
+                                        Some(None) => "none",
+                                        Some(Some(Meeting::Overlap(..))) => "overlap",
+                                        Some(Some(Meeting::Cross(..))) => "cross",
+                                        None => "undecided",
+                                    }
+                                );
+                                for e in &found {
+                                    println!("   ONE RECORD: {}", short(e));
+                                }
                                 let (plain, _, _) = pair(pose, depth, z);
-                                match crate::validate_pseudomanifold(&plain, &ContactRecords::default(), tol) {
+                                match crate::validate_pseudomanifold(
+                                    &plain,
+                                    &ContactRecords::default(),
+                                    tol,
+                                ) {
                                     Ok(_) => println!("   TWO RECORDS: passes"),
-                                    Err(es) => for e in &es { println!("   TWO RECORDS: {}", short(e)); },
+                                    Err(es) => {
+                                        for e in &es {
+                                            println!("   TWO RECORDS: {}", short(e));
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -31329,7 +31372,9 @@ mod shallow_runs {
                 }
             }
         }
-        println!("[rb] body probe: [read, old != new, body passes, an end's finding, escalation only, not on one record] {tally:?}");
+        println!(
+            "[rb] body probe: [read, old != new, body passes, an end's finding, escalation only, not on one record] {tally:?}"
+        );
     }
 
     /// The pose of the first two rows: an overlap of thirty zeros, crossed

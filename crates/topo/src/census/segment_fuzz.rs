@@ -1265,7 +1265,12 @@ fn rb_ends<T: geom::StoresFoot>(a: (V, V), b: (V, V), band: Band) -> Option<bool
     let mut errors = Vec::new();
     let mut undecided = false;
     for (p, q) in [(a.0, b.0), (a.0, b.1), (a.1, b.0), (a.1, b.1)] {
-        match gap_zero_reading(CensusRead::VertexVertex, Margin::norm3(p - q), band, &mut errors) {
+        match gap_zero_reading(
+            CensusRead::VertexVertex,
+            Margin::norm3(p - q),
+            band,
+            &mut errors,
+        ) {
             Some(Some(_)) => return Some(true),
             Some(None) => {}
             None => undecided = true,
@@ -1356,20 +1361,32 @@ fn rb_probe_wide() {
                             shown += 1;
                             println!(
                                 "[rb] BAD reader {k} order {o} eps {eps:e} far {far}: {why}: {what}\n   a {:?}\n   b {:?}\n   ends(seg) {:?} lines {:?} apart {:e} inside {}",
-                                orders[o].0, orders[o].1, stands.ends, lines, stands.apart, stands.inside
+                                orders[o].0,
+                                orders[o].1,
+                                stands.ends,
+                                lines,
+                                stands.apart,
+                                stands.inside
                             );
                         }
                     }
                 }
                 let first = reads[0][k];
                 let definite = |s: Said| s != Said::Undecided;
-                if reads.iter().any(|x| definite(x[k]) && definite(first) && x[k] != first) {
+                if reads
+                    .iter()
+                    .any(|x| definite(x[k]) && definite(first) && x[k] != first)
+                {
                     bad[k][2] += 1;
                     if shown < 12 {
                         shown += 1;
                         println!(
                             "[rb] FLIP reader {k} eps {eps:e} far {far}: {:?}: {what}\n   a {ea:?}\n   b {eb:?}\n   ends(seg) {:?} lines {:?} apart {:e} inside {}",
-                            reads.iter().map(|x| x[k]).collect::<Vec<_>>(), stands.ends, lines, stands.apart, stands.inside
+                            reads.iter().map(|x| x[k]).collect::<Vec<_>>(),
+                            stands.ends,
+                            lines,
+                            stands.apart,
+                            stands.inside
                         );
                     }
                 } else if reads.iter().any(|x| x[k] != first) {
@@ -1390,22 +1407,32 @@ fn rb_probe_wide() {
                         lone[s][1] += 1;
                         let screen = {
                             let p = |v: V| Point3::new(v[0], v[1], v[2]);
-                            let (sa, sb) = (segment((p(ea.0), p(ea.1))), segment((p(eb.0), p(eb.1))));
+                            let (sa, sb) =
+                                (segment((p(ea.0), p(ea.1))), segment((p(eb.0), p(eb.1))));
                             parallel_reading(&sa, &sb, band, &mut Vec::new()).is_none()
                         };
                         if screen {
                             lone[s][2] += 1;
                         } else if shown_lone < 4 {
                             shown_lone += 1;
-                            println!("[rb] LONE scalar {s} eps {eps:e} far {far}: chain undecided, passes 1-2 all no: {what}\n   a {ea:?}\n   b {eb:?}\n   ends(seg) {:?} lines {:?} apart {:e} inside {}", stands.ends, lines, stands.apart, stands.inside);
+                            println!(
+                                "[rb] LONE scalar {s} eps {eps:e} far {far}: chain undecided, passes 1-2 all no: {what}\n   a {ea:?}\n   b {eb:?}\n   ends(seg) {:?} lines {:?} apart {:e} inside {}",
+                                stands.ends, lines, stands.apart, stands.inside
+                            );
                         }
                     }
                 }
-                if chain == Said::Undecided && !stands.in_the_gap(eps) && !lines.iter().any(|&d| d > 0.99 * eps && d < 1.5 * K * eps) {
+                if chain == Said::Undecided
+                    && !stands.in_the_gap(eps)
+                    && !lines.iter().any(|&d| d > 0.99 * eps && d < 1.5 * K * eps)
+                {
                     idle[s] += 1;
                     if shown_lone < 8 {
                         shown_lone += 1;
-                        println!("[rb] IDLE scalar {s} eps {eps:e} far {far}: {what}\n   a {ea:?}\n   b {eb:?}\n   ends(seg) {:?} lines {:?} apart {:e} inside {}", stands.ends, lines, stands.apart, stands.inside);
+                        println!(
+                            "[rb] IDLE scalar {s} eps {eps:e} far {far}: {what}\n   a {ea:?}\n   b {eb:?}\n   ends(seg) {:?} lines {:?} apart {:e} inside {}",
+                            stands.ends, lines, stands.apart, stands.inside
+                        );
                     }
                 }
                 if chain == Said::Apart && ends == Some(false) && stands.apart < eps - slack_t {
@@ -1413,9 +1440,12 @@ fn rb_probe_wide() {
                 }
             }
             // The whole reading: passes 1 and 2 beside the chain.
-            for (s, got) in [rb_whole::<f64>(ea, eb, band), rb_whole::<Interval>(ea, eb, band)]
-                .into_iter()
-                .enumerate()
+            for (s, got) in [
+                rb_whole::<f64>(ea, eb, band),
+                rb_whole::<Interval>(ea, eb, band),
+            ]
+            .into_iter()
+            .enumerate()
             {
                 match got {
                     Some(true) => {
@@ -1424,7 +1454,10 @@ fn rb_probe_wide() {
                             whole_bad[s][0] += 1;
                             if shown < 16 {
                                 shown += 1;
-                                println!("[rb] WHOLE scalar {s} eps {eps:e} far {far}: meets, apart {:e}: {what}\n   a {ea:?}\n   b {eb:?}", stands.apart);
+                                println!(
+                                    "[rb] WHOLE scalar {s} eps {eps:e} far {far}: meets, apart {:e}: {what}\n   a {ea:?}\n   b {eb:?}",
+                                    stands.apart
+                                );
                             }
                         }
                     }
@@ -1434,7 +1467,10 @@ fn rb_probe_wide() {
                             whole_bad[s][1] += 1;
                             if shown < 16 {
                                 shown += 1;
-                                println!("[rb] WHOLE scalar {s} eps {eps:e} far {far}: apart, but {:e}: {what}\n   a {ea:?}\n   b {eb:?}\n   ends(seg) {:?} lines {:?} inside {}", stands.apart, stands.ends, lines, stands.inside);
+                                println!(
+                                    "[rb] WHOLE scalar {s} eps {eps:e} far {far}: apart, but {:e}: {what}\n   a {ea:?}\n   b {eb:?}\n   ends(seg) {:?} lines {:?} inside {}",
+                                    stands.apart, stands.ends, lines, stands.inside
+                                );
                             }
                         }
                     }
@@ -1458,7 +1494,13 @@ fn rb_probe_t() {
     let mut r = test_utils::fuzz::start("rb_probe_t");
     let n = rb_env("RB_N", 2000.0) as usize;
     for lmax in [1.0, 10.0, 100.0] {
-        for (eps, far) in [(1e-6, 1.0), (1e-9, 1.0), (1e-9, 900.0), (1e-12, 1.0), (1e-12, 100.0)] {
+        for (eps, far) in [
+            (1e-6, 1.0),
+            (1e-9, 1.0),
+            (1e-9, 900.0),
+            (1e-12, 1.0),
+            (1e-12, 100.0),
+        ] {
             let band = Band::new(eps, K * eps).unwrap();
             let mut cross = [[0usize; 4]; 2];
             let mut shown = 0;
@@ -1471,7 +1513,10 @@ fn rb_probe_t() {
                 let b = turned(&mut r, a, phi);
                 let sb = r.range(0.1, 0.9) * lb;
                 let eb = (add(x, b, -sb), add(x, b, lb - sb));
-                for (which, ea) in [(x, add(x, a, la)), (add(x, a, -la), x)].into_iter().enumerate() {
+                for (which, ea) in [(x, add(x, a, la)), (add(x, a, -la), x)]
+                    .into_iter()
+                    .enumerate()
+                {
                     let stands = Stands::of(ea, eb);
                     if stands.nearest_end() > 0.5 * eps {
                         continue;
@@ -1481,13 +1526,18 @@ fn rb_probe_t() {
                             cross[which][k] += 1;
                             if shown < 2 && k == 2 {
                                 shown += 1;
-                                println!("[rbt] table cross at a T: eps {eps:e} far {far} phi {phi:e} la {la:e} lb {lb:e}\n   a {ea:?}\n   b {eb:?}");
+                                println!(
+                                    "[rbt] table cross at a T: eps {eps:e} far {far} phi {phi:e} la {la:e} lb {lb:e}\n   a {ea:?}\n   b {eb:?}"
+                                );
                             }
                         }
                     }
                 }
             }
-            println!("[rbt] lmax {lmax} eps {eps:e} far {far}: of {n}, crossings read at a T [chain f64, chain iv, table f64, table iv], a's start on b: {:?}, a's far end on b: {:?}", cross[0], cross[1]);
+            println!(
+                "[rbt] lmax {lmax} eps {eps:e} far {far}: of {n}, crossings read at a T [chain f64, chain iv, table f64, table iv], a's start on b: {:?}, a's far end on b: {:?}",
+                cross[0], cross[1]
+            );
         }
     }
 }

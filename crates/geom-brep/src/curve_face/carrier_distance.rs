@@ -1070,11 +1070,20 @@ pub fn run_on_curve<T: Decide>(
         let end = square(carrier.eval(run.end) - line.origin);
         let root = end + turn * (run.root - run.end);
         static M: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
-        let m = *M.get_or_init(|| std::env::var("RB_MUT").ok().and_then(|s| s.parse().ok()).unwrap_or(0));
+        let m = *M.get_or_init(|| {
+            std::env::var("RB_MUT")
+                .ok()
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(0)
+        });
         if m == 6 {
             return false;
         }
-        let most = if m == 3 { end.norm().min(root.norm()) } else { end.norm().max(root.norm()) };
+        let most = if m == 3 {
+            end.norm().min(root.norm())
+        } else {
+            end.norm().max(root.norm())
+        };
         return recorded_run(|| run_piece_within(most, band), |within| *within);
     }
     // `P`'s normal, square to the line: a conic run's own plane normal with

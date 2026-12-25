@@ -327,7 +327,11 @@ fn rb_body_probe2() {
         }
     };
     for phi in [1e-6f64, 1e-4, 1e-2] {
-        for (x_e, cname) in [(0.2, "E over a's middle"), (1.0 - 20.0 * eps, "E 20 eps short of a's end"), (1.2, "E past a's end, a's end under b")] {
+        for (x_e, cname) in [
+            (0.2, "E over a's middle"),
+            (1.0 - 20.0 * eps, "E 20 eps short of a's end"),
+            (1.2, "E past a's end, a's end under b"),
+        ] {
             for (h, dname) in [
                 (30.0 * eps, "30 eps clear"),
                 (3.0 * eps, "3 eps clear (band)"),
@@ -361,11 +365,18 @@ fn rb_body_probe2() {
                 };
                 let geo = snapshot(&body);
                 let at_z1 = |p: &Point3<f64>| p.z == 1.0;
-                let top: Vec<_> = geo.edges.iter().filter(|g| at_z1(&g.p0) && at_z1(&g.p1)).collect();
+                let top: Vec<_> = geo
+                    .edges
+                    .iter()
+                    .filter(|g| at_z1(&g.p0) && at_z1(&g.p1))
+                    .collect();
                 let find = |x0: f64, x1: f64| {
                     top.iter().find(|g| {
                         let xs = [g.p0.x, g.p1.x];
-                        xs.contains(&x0) && xs.contains(&x1) && g.p0.y.abs() < 0.1 && g.p1.y.abs() < 0.1
+                        xs.contains(&x0)
+                            && xs.contains(&x1)
+                            && g.p0.y.abs() < 0.1
+                            && g.p1.y.abs() < 0.1
                     })
                 };
                 let (Some(ea), Some(eb)) = (find(-1.0, 1.0), find(q.0, e.0)) else {
@@ -374,7 +385,8 @@ fn rb_body_probe2() {
                     continue;
                 };
                 let place = ee_lines_closest(ea, eb);
-                let old = place.reach.iter().flatten().all(|&[lo, _]| lo > k_eps) && place.gap[1] <= eps;
+                let old =
+                    place.reach.iter().flatten().all(|&[lo, _]| lo > k_eps) && place.gap[1] <= eps;
                 let one = on_one_plane_record(&body, ea, eb);
                 let mut errors = Vec::new();
                 let new = match lines_meeting(&body, ea, eb, band(), &mut errors) {
@@ -389,7 +401,11 @@ fn rb_body_probe2() {
                     Some(Some(_)) => "CROSS",
                     None => "undecided",
                 };
-                let census = match crate::validate_pseudomanifold(&body, &ContactRecords::default(), tol()) {
+                let census = match crate::validate_pseudomanifold(
+                    &body,
+                    &ContactRecords::default(),
+                    tol(),
+                ) {
                     Ok(_) => "PASSES".to_string(),
                     Err(es) => {
                         let mut kinds: Vec<String> = es.iter().map(&kind).collect();
@@ -408,7 +424,9 @@ fn rb_body_probe2() {
                     }
                     Err(_) => "finish panics".to_string(),
                 };
-                println!("[rb2] phi {phi:e} {cname}, {dname}: one record {one}; place said cross {old}; chain {new}; table {table}\n      census: {census}\n      door: {door}");
+                println!(
+                    "[rb2] phi {phi:e} {cname}, {dname}: one record {one}; place said cross {old}; chain {new}; table {table}\n      census: {census}\n      door: {door}"
+                );
             }
         }
     }
