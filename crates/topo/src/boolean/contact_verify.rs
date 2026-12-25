@@ -1627,7 +1627,7 @@ mod tests {
                 pair: geom_brep::SurfacePair::new(k1, k2),
                 witness: carrier.eval(geom_core::mid_param(*t0, *t1)),
             },
-            carrier: carrier.clone(),
+            carrier: geom_brep::StatedCurve::new(carrier.clone()),
             param_start: *t0,
             param_end: *t1,
         };
