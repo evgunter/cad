@@ -295,6 +295,14 @@ fn a_hole_that_reaches_the_outline_at_one_end_is_undecided() {
     assert!(matches!(end, RingOuterVerdict::Contact(_)), "{end:?}");
 }
 
+/// **A box answers two loops as every member of it does**, over drawn
+/// outlines and holes, often level with a corner or an edge of the band off
+/// it. A box that reads the pair apart has each of nine members read it
+/// apart and leave the box's record. A box that reads a meeting has no
+/// member read the pair apart, and a member that reads the meeting too
+/// leaves the box's record. Red where a box certifies over a member that
+/// answers otherwise, and where the pair's record is a fact of the member
+/// and not of the box.
 #[test]
 fn a_box_answers_two_loops_as_every_member_does() {
     let band = Band::linear(Tol::witness()).unwrap();
@@ -401,11 +409,11 @@ fn a_box_answers_two_loops_as_every_member_does() {
             let s = half * f64::from(i) / 4.0;
             let (own, left) = read(&holed(&outline, &hole, s), true);
             // A meeting at the band's very edge may round past it at a member,
-            // which then refuses too: never apart.
-            let holds = if meets {
-                answer(&own) != Some(false)
-            } else {
-                answer(&own) == Some(false) && left.verdicts == record.verdicts
+            // which then refuses too: never apart. Where the member answers,
+            // it answers alike and leaves the box's record.
+            let holds = match answer(&own) {
+                Some(own) => own == meets && left.verdicts == record.verdicts,
+                None => meets,
             };
             assert!(
                 holds,
