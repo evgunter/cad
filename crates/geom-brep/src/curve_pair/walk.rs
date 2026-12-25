@@ -925,13 +925,11 @@ fn read_polished<T: geom::StoresFoot>(
 /// - **The pieces hold no meeting**: no two points of them are within the zero.
 /// - **What they hold is one stretch with the pair.** Run both parameters
 ///   evenly from the pair to a meeting of the pieces. The two points then part
-///   by no more than the pair's own gap `g`, the meeting's `z`, and
-///   `(A·w² + B·v²)/8`: `w` and `v` are the parameters run on each carrier, to
-///   the far end of its piece at most, and `A` and `B` bound `|C″|` over just
-///   those, as a curve keeps within `A·w²/8` of the even run along its chord.
-///   Nor by more than `g + 2·span`, however the two turn, every point of the
-///   pieces lying within `span` metres of the pair along its carrier. That is
-///   short of the band's far edge.
+///   by no more than the greater of the pair's own gap `g` and the meeting's
+///   `z`, and how far each carrier stands from the even run along its own chord.
+///   Over `w` of its parameter, to the far end of its piece at most, that is
+///   `A·w²/8`, `A` a bound on `|C″|` over just those; and half the arc's length,
+///   however it turns. That is short of the band's far edge.
 ///
 /// Where the window bounds a reach its basin is proved, which holds one stretch
 /// at most.
@@ -949,13 +947,14 @@ fn strayed<T: geom::StoresFoot>(
         read.shows_positive()
     };
     let (own, route) = Wanting::reading(why, || {
-        let span = window_span((ra, pa, s), (rb, pb, t));
-        // From the pair to the far end of its piece, on each carrier.
-        let (to_a, to_b) = (pa.out_to(s), pb.out_to(t));
-        let bend = (ra.accel_over(to_a) * to_a.half().powi(2)
-            + rb.accel_over(to_b) * to_b.half().powi(2))
-            * T::from_f64(0.5);
-        let part = bend.min(span * T::from_f64(2.0));
+        // How far a carrier stands from the even run along its chord, over the
+        // arc from the pair to the far end of its piece.
+        let part = |r: &Read<'_, '_, T>, p: Piece<T>, u: T| {
+            let arc = p.out_to(u);
+            let bend = r.accel_over(arc) * arc.half().powi(2) * T::from_f64(0.5);
+            bend.min(r.reach(arc))
+        };
+        let part = part(ra, pa, s) + part(rb, pb, t);
         let gap = (ra.curve().eval(s) - rb.curve().eval(t)).norm();
         shown(far - zero - gap - part)
             || any_apart_by((ra, pa), (rb, pb), |bound| shown(bound - zero))
