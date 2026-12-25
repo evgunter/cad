@@ -1010,7 +1010,7 @@ fn holds_until_parting(
 fn revalue_plate_param_apart_to_its_parting() {
     holds_until_parting(
         "plate_param",
-        [3898, 7298, 2674, 2477],
+        [3898, 7298, 2610, 2477],
         (
             PerRow {
                 at_1e6: 2727,

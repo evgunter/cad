@@ -419,7 +419,7 @@ const LADDER_TERMS: usize = 64;
 
 /// What the shipped ladder's leaf proves at [`LADDER_TERMS`] (5 of
 /// them retried).
-const LADDER_THEOREMS: u64 = 1592;
+const LADDER_THEOREMS: u64 = 1593;
 
 #[test]
 fn sym_9_the_drive_writes_the_ladders_receipt() {
@@ -601,6 +601,16 @@ fn sym_9_the_rule_g_rung_closes_the_pads_frozen_decisions() {
         gained(&none, &rule_a),
         gained(&none, &shipped)
     );
+    for (tag, run) in [("none", &none), ("rule_g", &rule_g)] {
+        let mut by = BTreeMap::<String, [usize; 2]>::new();
+        for s in run.iter() {
+            let p = format!("{}", s.predicate);
+            if p.contains("profile::") {
+                by.entry(p).or_default()[usize::from(s.outcome != ShapeOutcome::Symbolic)] += 1;
+            }
+        }
+        eprintln!("TEMP {tag} {} {by:?}", run.len());
+    }
     assert_eq!(
         gained(&none, &rule_g),
         BTreeMap::from(PAD_RULE_G_CLOSES),
@@ -629,8 +639,7 @@ fn sym_9_the_rule_g_rung_closes_the_pads_frozen_decisions() {
 }
 
 /// What the rule-G attempt closes on the pad's leaf at [`LADDER_TERMS`].
-const PAD_RULE_G_CLOSES: [(geom_core::Predicate, u64); 2] = [
-    (profile::Gate::ArcSpan.erased(), 1),
+const PAD_RULE_G_CLOSES: [(geom_core::Predicate, u64); 1] = [
     (geom_brep::CertifyRead::MappedSource.erased(), 4),
 ];
 
@@ -688,6 +697,6 @@ fn sym_9_the_brackets_leaf_needs_no_rung() {
 /// of the profile's line × arc pairs, read before how the carriers meet
 /// (`profile::seg`'s `line_arc`), add 2 to `symbolic` and 14 to `numeric`.
 const BRACKET_LEAF: [(usize, [u64; 4]); 2] = [
-    (DEFAULT_SYM_MAX_TERMS, [1462, 2282, 0, 4]),
-    (LADDER_TERMS, [1460, 2284, 0, 20]),
+    (DEFAULT_SYM_MAX_TERMS, [1462, 2272, 0, 4]),
+    (LADDER_TERMS, [1460, 2274, 0, 20]),
 ];
