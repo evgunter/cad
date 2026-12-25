@@ -96,8 +96,8 @@ pub use param::{bracket_mid, mid_param};
 pub use predicate::{
     Allowance, Arithmetic, Band, BandError, BandField, BandWidth, COINCIDENCE_RECOURSE, Culprit,
     DAMAGED_FILE_ENDING, DEFAULT_K, DIRECTION_LENGTH_SUBJECT, Decide, Decided, EdgeReach,
-    EndingKind, ErrorTextReading, FileCoincidence, Floor, Held, HeldHullBound, HeldTerms,
-    HullBound, Indeterminate, IndeterminatePayload, IndeterminateUnder, InfSpeed,
+    EndingKind, ErrorTextReading, FileCoincidence, Floor, Held, HeldHullBound, HeldLowerBound,
+    HeldTerms, HullBound, Indeterminate, IndeterminatePayload, IndeterminateUnder, InfSpeed,
     KERNEL_DEFECT_ENDING, KERNEL_LIMIT_LAST_RESORT, KERNEL_LIMIT_RECOURSE,
     KERNEL_OR_FILE_DEFECT_ENDING, Lever, MOVE_RECOURSE, Margin, MarginDiag, MarginKind,
     MarginTerms, MissReading, MissSource, MissTerms, MissingRecourse, NOT_YET_ENDING, NonzeroSign,

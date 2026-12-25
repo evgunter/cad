@@ -2280,7 +2280,7 @@ fn piece_sector<T: Decide>(
     let b = image.frame_box(k, t0, t1);
     if !image
         .positivity()
-        .positive(ProjectedRead::Sector, b.x.0, band)
+        .positive(ProjectedRead::Sector, Held::read(b.x.0), band)
         .map_err(Escalation::erased)?
     {
         return Ok(Some(SectorChannel::Azimuth));
@@ -2308,9 +2308,11 @@ fn piece_sector<T: Decide>(
 fn choose_quarters<T: Decide>(image: &mut ProjectedImage<T>, k: usize, t0: T, t1: T, band: Band) {
     let reading = image.positivity();
     let read = move |x: T| {
-        geom_core::k_stats::detached(|| reading.positive(ProjectedRead::Sector, x, band))
-            .0
-            .unwrap_or(false)
+        geom_core::k_stats::detached(|| {
+            reading.positive(ProjectedRead::Sector, Held::read(x), band)
+        })
+        .0
+        .unwrap_or(false)
     };
     let clear = |x: T| {
         geom_core::k_stats::detached(|| positive_as(ProjectedRead::Sector, Margin::of(x), band))
@@ -3157,9 +3159,7 @@ impl Meters<geom_core::Interval> {
                     Self::Cone { locus, .. } => point(axial_floor(z, locus)),
                     _ => point(0.0),
                 };
-                return self.over_at(f, rho.0, axial, point(0.0), |lever| {
-                    positive(lever, Lever::Divisor)
-                });
+                return self.over_at(f, rho.0, axial, |lever| positive(lever, Lever::Divisor));
             }
         };
         // `M² − r²` over the box: its least value where `ρ + R` keeps one
@@ -3174,7 +3174,7 @@ impl Meters<geom_core::Interval> {
         let sigma = geom::meridian_side(major);
         let (one, half) = (point(1.0), point(0.5));
         let outer = ((one + sigma) * least - (one - sigma) * most) * half;
-        let d = tube_miss(f, positive(outer, Lever::Divisor)?, minor, point(0.0));
+        let d = tube_miss(f, positive(outer, Lever::Divisor)?, minor);
         positive(minor * rho.0 - d * major.abs(), Lever::Side)?;
         Ok(d)
     }
@@ -3304,8 +3304,7 @@ pub(crate) enum Positivity {
     /// without an apex end.
     Metres,
     /// By its sign alone ([`Margin::sign_of`] against
-    /// [`Band::enclosure_sign`]; a hull walk's `f64` bound the same way,
-    /// [`Positivity::positive_bound`]), as the focal section's `1 − |β|` is: an
+    /// [`Band::enclosure_sign`]), as the focal section's `1 − |β|` is: an
     /// image with an apex end, whose pieces and parts by the apex lie
     /// within the band of the axis by construction (the march's spans
     /// there are `1e-7` long), so a metre reading refuses them at every ε
@@ -3316,52 +3315,22 @@ pub(crate) enum Positivity {
 
 impl Positivity {
     /// Whether `value` decides positive under this reading (`band` the
-    /// run's, read by [`Self::Metres`] alone).
+    /// run's, read by [`Self::Metres`] alone). `value` is a reading, or a
+    /// number that every bound in it pulls down ([`Margin::lower_bound`]):
+    /// a reading answers either way, and a bound that is not positive
+    /// leaves the question open, since it does not show that what it
+    /// bounds is not.
     fn positive<N: geom_core::decision::Names, T: Decide>(
-        self,
-        name: N,
-        value: T,
-        band: Band,
-    ) -> Result<bool, N::Escalation> {
-        match self {
-            Self::Metres => positive_as(name, Margin::of(value), band),
-            Self::Sign => positive_as(name, Margin::sign_of(value), Band::enclosure_sign()),
-        }
-    }
-
-    /// [`Self::positive`] of a number a hull bound may have gone into
-    /// ([`Margin::held`]): the same rule, its sign reading as
-    /// [`Self::positive_bound`]'s.
-    fn positive_held<N: geom_core::decision::Names, T: Decide>(
         self,
         name: N,
         value: Held<T>,
         band: Band,
     ) -> Result<bool, N::Escalation> {
-        positive_as(name, Margin::held(value), self.held_against(band))
-    }
-
-    /// The band a bound is held against under this reading.
-    fn held_against(self, band: Band) -> Band {
-        match self {
+        let against = match self {
             Self::Metres => band,
             Self::Sign => Band::enclosure_sign(),
-        }
-    }
-
-    /// [`Self::positive`] of an `f64` lower bound off the hull walk (a
-    /// piece's `x′` lower end), the same rule: in metres against the run's
-    /// band, or by its sign alone against [`Band::enclosure_sign`], under
-    /// which no tolerance, and so no length, is held against it. It holds
-    /// or is undecided ([`Margin::at_least`]): a lower bound that is not
-    /// positive does not show that the piece reaches the axis.
-    fn positive_bound<N: geom_core::decision::Names, T: Decide>(
-        self,
-        name: N,
-        x: f64,
-        band: Band,
-    ) -> Result<(), N::Escalation> {
-        geom_core::k_stats::decide_positive(name, Margin::<T>::at_least(x), self.held_against(band))
+        };
+        positive_as(name, Margin::held(value).lower_bound(), against)
     }
 }
 
@@ -3397,7 +3366,7 @@ fn checked<R>(
     }
 }
 
-/// [`Positivity::positive_held`] of `value` as a check-4 verdict ([`checked`]): `value`
+/// [`Positivity::positive`] of `value` as a check-4 verdict ([`checked`]): `value`
 /// when it decides positive.
 fn require_positive_as<N: geom_core::decision::Names, T: Decide>(
     name: N,
@@ -3421,7 +3390,7 @@ fn require_positive_read<N: geom_core::decision::Names, T: Decide>(
     refused: PcurveCertifyError,
 ) -> Result<Held<T>, PcurveCertifyError> {
     checked(
-        reading.positive_held(name, value, band).map_err(N::erase),
+        reading.positive(name, value, band).map_err(N::erase),
         check,
         at,
         refused,
@@ -3448,7 +3417,7 @@ fn holds<T: Decide, A: geom_core::MarginTerms>(
 
 /// Piece `k`'s sector condition off the hull: its azimuth channel,
 /// decided positive under the image's reading (`reading`,
-/// [`ProjectedImage::positivity`], through [`Positivity::positive_bound`]),
+/// [`ProjectedImage::positivity`], through [`Positivity::positive`]),
 /// and on a torus its tube channel, in metres. A bound that is not
 /// positive leaves the sector undecided, and so does one that the hull
 /// could not certify, which is NaN.
@@ -3459,18 +3428,20 @@ pub(super) fn hull_sector<T: Decide>(
     reading: Positivity,
     band: Band,
 ) -> Result<(), PcurveCertifyError> {
-    let shown = |reading: Positivity, x_lo| {
-        reading
-            .positive_bound::<_, T>(ProjectedRead::Sector, x_lo, band)
-            .map_err(|cause| PcurveCertifyError::Escalated {
-                check: super::general(PcurveCheck::Sector),
-                sample: u32::try_from(k).unwrap_or(u32::MAX),
-                cause: cause.erased(),
-            })
+    let shown = |reading: Positivity, x_lo, channel| {
+        checked(
+            reading
+                .positive(ProjectedRead::Sector, Held::<T>::bound(x_lo), band)
+                .map_err(Escalation::erased),
+            PcurveCheck::Sector,
+            k,
+            sector_refused(k, channel),
+            (),
+        )
     };
-    shown(reading, piece.x_lo)?;
+    shown(reading, piece.x_lo, SectorChannel::Azimuth)?;
     if matches!(chart, ProjectedChart::Torus { .. }) {
-        shown(Positivity::Metres, piece.tube_lo)?;
+        shown(Positivity::Metres, piece.tube_lo, SectorChannel::Tube)?;
     }
     Ok(())
 }
@@ -3502,11 +3473,10 @@ fn axial_floor(z: (f64, f64), locus: Locus) -> f64 {
 /// The torus's distance `|m − r|` of a part whose `|f|` is at most `f`
 /// from the tube of radius `minor`, `outer` the least of the form's other
 /// factor over the part. The core's distance is at least `r` less the
-/// first bound on the miss, and at least `zero`, which the caller spells
-/// (an [`geom_core::Arithmetic`] has no constant).
-fn tube_miss<S: geom_core::Arithmetic>(f: S, outer: S, minor: S, zero: S) -> S {
+/// first bound on the miss, and at least zero.
+fn tube_miss<S: geom_core::Arithmetic>(f: S, outer: S, minor: S) -> S {
     let first = f / (minor * outer);
-    f / ((minor + (minor - first).max(zero)) * outer)
+    f / ((minor + (minor - first).max(S::integer(0))) * outer)
 }
 
 /// The distance of an angle from the nearest point of `shift + pℤ`, `p`
@@ -3600,8 +3570,7 @@ impl<S> WholeMeters<S> {
 impl<S: geom_core::Arithmetic> Meters<S> {
     /// An upper bound in metres on the distance of a part whose `|f|` is
     /// at most `f`, whose `ρ` is at least `rho` and, on a cone, whose `σz`
-    /// is at least `axial` (read there alone). `zero` is the scalar's own,
-    /// for the torus's reading ([`tube_miss`]). Each lever it divides by is
+    /// is at least `axial` (read there alone). Each lever it divides by is
     /// `positive`'s answer on it first, since the division needs it
     /// positive: on a cone `ρ cos α + (σz) sin α`, on a torus
     /// `(ρ + R)² − r²` through the length `ρ + R − r` that carries its
@@ -3613,7 +3582,6 @@ impl<S: geom_core::Arithmetic> Meters<S> {
         f: S,
         rho: S,
         axial: S,
-        zero: S,
         positive: impl Fn(S) -> Result<S, E>,
     ) -> Result<S, E> {
         Ok(match self {
@@ -3627,7 +3595,7 @@ impl<S: geom_core::Arithmetic> Meters<S> {
             // decided, so a positive lever reads positive at every scale.
             Self::Torus { major, minor } => {
                 positive(rho + major - minor)?;
-                tube_miss(f, (rho + major).powi(2) - minor.powi(2), minor, zero)
+                tube_miss(f, (rho + major).powi(2) - minor.powi(2), minor)
             }
             Self::Spindle { .. } => {
                 unreachable!("a sheet is read in certification arithmetic alone")
@@ -3969,6 +3937,7 @@ fn apex_cuts<T: Decide>(
 /// A part's reach, `√(ρ_max² + |z|_max²)`: the farthest its points are
 /// from the chart's origin, the apex on a cone.
 fn part_reach_of<T: Real>(span: &SpanHull) -> Held<T> {
+    // Not at file level, where its names are ambiguous with `Real`'s at `Interval`.
     use geom_core::Arithmetic as _;
     let (_, far) = abs_z(span.z);
     let (rho_hi, z_hi) = (Held::bound(span.rho_hi), Held::bound(far));
@@ -4019,6 +3988,7 @@ pub(super) struct ApexRead<T: Real> {
 impl<T: Real> ApexRead<T> {
     /// The parts' incidence, the apex parts' whole bound among them.
     fn incidence(&self) -> Held<T> {
+        // Not at file level, where its names are ambiguous with `Real`'s at `Interval`.
         use geom_core::Arithmetic as _;
         self.apex_part.max(self.rest)
     }
@@ -4065,6 +4035,7 @@ fn apex_reading<T: Decide>(
     twin: &Surface<T>,
     band: Band,
 ) -> Result<ApexRead<T>, PcurveCertifyError> {
+    // Not at file level, where its names are ambiguous with `Real`'s at `Interval`.
     use geom_core::Arithmetic as _;
     let refuse = |why| PcurveCertifyError::ImageMismatch {
         image: PcurveKind::Projected,
@@ -4264,6 +4235,7 @@ fn net_incidence_past<T: Decide>(
     skip: &[usize],
     reading: Positivity,
 ) -> Result<(Held<T>, Held<T>), PcurveCertifyError> {
+    // Not at file level, where its names are ambiguous with `Real`'s at `Interval`.
     use geom_core::Arithmetic as _;
     let refuse = |why| PcurveCertifyError::ImageMismatch {
         image: PcurveKind::Projected,
@@ -4307,7 +4279,7 @@ fn net_incidence_past<T: Decide>(
             Meters::Cone { locus, .. } => Held::bound(axial_floor(span.z, locus)),
             _ => zero,
         };
-        let disp = meters.over_at(f, rho, axial, zero, |lever| {
+        let disp = meters.over_at(f, rho, axial, |lever| {
             require_positive_read(
                 reading,
                 ProjectedRead::Lever,
@@ -4566,10 +4538,9 @@ pub(crate) fn line_off_cylinder_sup<T: Real>(q0: Vec3<T>, q1: Vec3<T>, r: T) -> 
     let chord = (q1.x - q0.x).powi(2) + (q1.y - q0.y).powi(2);
     let terms = radial_sq(q0) + radial_sq(q1) + r.powi(2) + chord;
     let big = segment_form_sup(form(q0), form(q1), chord, terms);
-    let Ok(sup) =
-        Meters::Cylinder { radius: r }.over_at(big, T::zero(), T::zero(), T::zero(), |x| {
-            Ok::<T, core::convert::Infallible>(x)
-        });
+    let Ok(sup) = Meters::Cylinder { radius: r }.over_at(big, T::zero(), T::zero(), |x| {
+        Ok::<T, core::convert::Infallible>(x)
+    });
     sup
 }
 
@@ -4662,7 +4633,7 @@ fn closed_form_meters<T: Decide>(
     part: usize,
     band: Band,
 ) -> Result<T, PcurveCertifyError> {
-    meters.over_at(f, rho, axial, T::zero(), |lever| {
+    meters.over_at(f, rho, axial, |lever| {
         require_positive_as(
             ProjectedRead::Lever,
             Held::read(lever),
@@ -4805,6 +4776,7 @@ pub(super) fn projected_envelope<T: Decide>(
     lane: Option<impl crate::FittedLaneOf<T>>,
     parts: super::Parts,
 ) -> Result<(EnvelopeTerms<T>, super::ImageName), PcurveCertifyError> {
+    // Not at file level, where its names are ambiguous with `Real`'s at `Interval`.
     use geom_core::Arithmetic as _;
     let mut terms = EnvelopeTerms::new();
     let refuse = |why| PcurveCertifyError::ImageMismatch {
@@ -5406,8 +5378,7 @@ pub(super) fn run_projected_checks<T: Decide>(
             terms
                 .first_over(band)
                 .map_or(PcurveCheck::Envelope, PcurveCheck::EnvelopeTerm)
-        })?;
-        Ok(envelope)
+        })
     };
     // A curved chart's net, with a fitted door to read it through, is
     // read first with each knot span in the parts its own turn needs

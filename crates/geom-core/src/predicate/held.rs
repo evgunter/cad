@@ -2,8 +2,8 @@
 //! number a decision reads where a bound meets more than one reading.
 
 use super::{
-    Against, Decide, Decided, HeldBound, HullBound, Indeterminate, Lever, Margin, MarginTerms,
-    UpperBound, sealed,
+    Against, Decide, Decided, HeldBound, HullBound, Indeterminate, Lever, Margin, MarginDiag,
+    MarginTerms, Sign, UpperBound, sealed,
 };
 use crate::real::Real;
 use core::ops::{Add, Div, Mul, Neg, Sub};
@@ -23,6 +23,9 @@ pub trait Arithmetic:
     + Div<Output = Self>
     + Neg<Output = Self>
 {
+    /// [`Real::integer`]: the constant a formula over either writes.
+    #[must_use]
+    fn integer<N: crate::Integer>(n: N) -> Self;
     /// [`Real::min`].
     #[must_use]
     fn min(self, other: Self) -> Self;
@@ -41,6 +44,10 @@ pub trait Arithmetic:
 }
 
 impl<T: Real> Arithmetic for T {
+    fn integer<N: crate::Integer>(n: N) -> Self {
+        Real::integer(n)
+    }
+
     fn min(self, other: Self) -> Self {
         Real::min(self, other)
     }
@@ -258,6 +265,10 @@ impl<T: Real> Neg for Held<T> {
 }
 
 impl<T: Real> Arithmetic for Held<T> {
+    fn integer<N: crate::Integer>(n: N) -> Self {
+        Self::read(Real::integer(n))
+    }
+
     fn min(self, other: Self) -> Self {
         self.with(other, Real::min)
     }
@@ -314,6 +325,30 @@ impl sealed::Sealed for HeldHullBound {
 
 impl MarginTerms for HeldHullBound {}
 
+/// [`HeldTerms`] of a margin whose bounds all pull it down
+/// ([`Margin::lower_bound`]).
+#[derive(Debug, Clone, Copy)]
+pub struct HeldLowerBound(HeldTerms);
+
+impl sealed::Sealed for HeldLowerBound {
+    fn sign_of<T: Decide>(self, reading: T, against: Against) -> Result<Decided, Indeterminate> {
+        let read = self.0.sign_of(reading, against);
+        let HeldTerms(bounded) = self.0;
+        let floor = match read {
+            Ok(d) if !bounded || d.sign == Sign::Positive => return Ok(d),
+            Err(e) if !bounded => return Err(e),
+            Ok(d) => d.margin,
+            Err(e) => e.margin,
+        };
+        let ends = floor
+            .hull(MarginDiag::value(f64::INFINITY))
+            .unwrap_or(MarginDiag::INVALID);
+        Err(Indeterminate::over_ends(ends, against))
+    }
+}
+
+impl MarginTerms for HeldLowerBound {}
+
 impl<T: Real> Margin<T> {
     /// Door: [`Margin::of`] a [`Held`] length.
     pub fn held(x: Held<T>) -> Margin<T::Value, HeldTerms> {
@@ -343,10 +378,33 @@ impl<T: Real> Margin<T, HeldTerms> {
     /// [`Margin::at_most`] of a bound that was computed. A `Zero` that the
     /// scalar proves of the reading is kept, and a reading past the band
     /// is undecided between zero and it, and never final.
+    ///
+    /// [`Margin::at_most`] takes the `f64` that a bound ends at, which is
+    /// read before the decision: a magnitude that is zero by identity would
+    /// lose its proof there, and be decided on its bracket, which can stand
+    /// far wider than the band. A bound still held is decided through this
+    /// door, and kept as an `f64` after.
     pub fn upper_bound(self) -> Margin<T, UpperBound> {
         Margin {
             reading: self.reading,
             terms: UpperBound(()),
+        }
+    }
+
+    /// **This margin, whose reading every bound in it pulls down**: the
+    /// mirror of [`Margin::upper_bound`], and [`Margin::at_least`] of a
+    /// bound that was computed. It decides `Positive`, or is undecided over
+    /// ends that reach up without end, and never final: a floor that is not
+    /// positive shows nothing of the number above it. Where no bound went
+    /// in, the reading is the number and keeps every answer.
+    ///
+    /// The caller owes the direction: an upper bound is subtracted or
+    /// divided by, and a lower one added, or multiplied by what is not
+    /// negative.
+    pub fn lower_bound(self) -> Margin<T, HeldLowerBound> {
+        Margin {
+            reading: self.reading,
+            terms: HeldLowerBound(self.terms),
         }
     }
 }

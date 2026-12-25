@@ -625,7 +625,7 @@ fn check_4(
         band,
         Some(crate::FittedLane::certified()),
     )
-    .map(|found| found.envelope.hi());
+    .map(|found| found.envelope.envelope.hi());
     (read, image, span_memo::counts().1 - before)
 }
 
@@ -1059,7 +1059,7 @@ fn moved_pair(
             .iter()
             .filter(|v| v.predicate == EnvelopeRead::Envelope.erased());
         (
-            read.map(|found| found.certificate(band).envelope),
+            read.map(|found| found.certificate().envelope),
             envelope.map(|v| v.sign).collect(),
             r.escalations.iter().map(|e| e.source).collect(),
         )

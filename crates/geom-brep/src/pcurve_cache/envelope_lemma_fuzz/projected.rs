@@ -717,7 +717,7 @@ fn a_spindle_toruss_bound_asks_its_lever_positive() {
         minor: 2.0,
     };
     assert_eq!(
-        spindle.over_at(1e-3, 0.5, 0.0, 0.0, ask),
+        spindle.over_at(1e-3, 0.5, 0.0, ask),
         Err(-0.5),
         "the lever's length ρ + R − r = −½ at ρ = ½ is refused"
     );
@@ -725,7 +725,7 @@ fn a_spindle_toruss_bound_asks_its_lever_positive() {
         major: 2.0,
         minor: 1.0,
     };
-    let bound = ring.over_at(1e-3, 0.5, 0.0, 0.0, ask);
+    let bound = ring.over_at(1e-3, 0.5, 0.0, ask);
     assert!(
         bound.is_ok_and(|m| m > 0.0),
         "a ring torus's lever is positive and its bound is: {bound:?}"

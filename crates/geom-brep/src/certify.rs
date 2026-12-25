@@ -6347,7 +6347,7 @@ fn stated_bound<T: geom_core::Certifies + geom_core::CertifiedEnclosure>(
         outer,
     };
     crate::PcurveCache::certify_stated_bound(door, span, &spec.carrier, surface, band, fitted)
-        .map(|found| found.certificate(band))
+        .map(|found| found.certificate())
         .map_err(|e| stated_refusal(e, surface, &spec.carrier))
 }
 

@@ -4152,10 +4152,10 @@ pub struct PcurveCertificate<T: Real> {
     /// chart — read [`Self::statement`] before quoting this number.
     ///
     /// It is a bound, one number for the whole box, so it is kept as an
-    /// `f64` and never becomes a `T` (`geom-core` README, DL5.2): the
-    /// upper end that check 4 decided on, read where the decision read it
-    /// ([`Held::ends`]), and no more than the band's zero, which that
-    /// verdict says of it at every member.
+    /// `f64` and never becomes a `T` (`geom-core` README, DL5.2): an upper
+    /// end of the number that check 4 decided ([`Held::ends`]), and no more
+    /// than that verdict says of it at every member: the band's zero, or
+    /// nothing where it is zero by identity.
     pub envelope: f64,
     /// Which sup-norm [`Self::envelope`] bounds.
     pub statement: EnvelopeStatement,
@@ -4180,17 +4180,59 @@ impl<T: Real> PcurveCertificate<T> {
 pub struct PcurveVerdict<T: Real> {
     samples: u32,
     max_residual: T,
-    envelope: Held<T>,
+    envelope: PassedEnvelope<T>,
     statement: EnvelopeStatement,
 }
 
+/// **An envelope that check 4 has passed**: its number, and what the
+/// verdict says of it. Made by the decision alone
+/// ([`PassedEnvelope::at`]), so none is held that did not pass.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct PassedEnvelope<T: Real> {
+    envelope: Held<T>,
+    /// No member of the box is past this: the zero of the band it passed
+    /// at, or `0` where the scalar proved it zero.
+    cap: f64,
+}
+
+impl<T: Decide> PassedEnvelope<T> {
+    /// Decides `envelope`, an upper bound on a miss, under `name` at
+    /// `band`: `Zero` passes, and anything else is undecided
+    /// ([`Margin::upper_bound`]).
+    fn at<N: geom_core::decision::Names>(
+        name: N,
+        envelope: Held<T>,
+        band: Band,
+    ) -> Result<Self, N::Escalation> {
+        let zero =
+            geom_core::k_stats::decide_reported(name, Margin::held(envelope).upper_bound(), band)?;
+        let cap = if zero.margin.proven() {
+            0.0
+        } else {
+            band.zero()
+        };
+        Ok(Self { envelope, cap })
+    }
+}
+
+impl<T: CertifiedEnclosure> PassedEnvelope<T> {
+    /// The `f64` that a record keeps: the number's certified upper end, or
+    /// the verdict's cap where that is less. The two are read apart: where
+    /// the envelope is zero by identity its bracket was not what decided,
+    /// and can stand far wider than the band.
+    fn upper_end(self) -> f64 {
+        self.envelope
+            .ends()
+            .map_or(self.cap, |ends| ends.hi().min(self.cap))
+    }
+}
+
 impl<T: Real> PcurveVerdict<T> {
-    /// A verdict whose envelope is its own statement's bound, which
-    /// check 4 has passed ([`envelope_verdict`]).
+    /// A verdict whose envelope is its own statement's bound.
     pub(crate) fn closed(
         samples: u32,
         max_residual: T,
-        envelope: Held<T>,
+        envelope: PassedEnvelope<T>,
         statement: EnvelopeStatement,
     ) -> Self {
         Self {
@@ -4203,21 +4245,13 @@ impl<T: Real> PcurveVerdict<T> {
 }
 
 impl<T: CertifiedEnclosure> PcurveVerdict<T> {
-    /// **The record of these checks**, which passed at `band`. Its
-    /// envelope is the end that check 4 decided on. The verdict bounds the
-    /// envelope by the band's zero at every member of the box, so the
-    /// record holds no more than that: where the envelope is zero by
-    /// identity, no bracket was read, and its bracket can stand wider than
-    /// what was decided.
-    pub(crate) fn certificate(self, band: Band) -> PcurveCertificate<T> {
-        let decided = band.zero();
+    /// **The record of these checks** ([`PcurveCertificate::envelope`] says
+    /// what it keeps of the envelope).
+    pub(crate) fn certificate(self) -> PcurveCertificate<T> {
         PcurveCertificate {
             samples: self.samples,
             max_residual: self.max_residual,
-            envelope: self
-                .envelope
-                .ends()
-                .map_or(decided, |ends| ends.hi().min(decided)),
+            envelope: self.envelope.upper_end(),
             statement: self.statement,
         }
     }
@@ -6091,11 +6125,10 @@ struct RowVerdict<T: Real> {
 }
 
 impl<T: CertifiedEnclosure> RowVerdict<T> {
-    /// The record of these checks at `band`
-    /// ([`PcurveVerdict::certificate`]).
-    fn certificate(self, band: Band) -> RowCertificate<T> {
+    /// The record of these checks ([`PcurveVerdict::certificate`]).
+    fn certificate(self) -> RowCertificate<T> {
         RowCertificate {
-            certificate: self.verdict.certificate(band),
+            certificate: self.verdict.certificate(),
             support: self.support,
         }
     }
@@ -7303,7 +7336,7 @@ impl<T: geom_core::Certifies + CertifiedEnclosure> PcurveCache<T> {
                 band,
                 fitted,
             )
-            .map(|found| found.certificate(band));
+            .map(|found| found.certificate());
         }
         // Read as the door its kind names runs: a projected row's checks
         // alone ([`PcurveCache::certify_projected`]); every other kind's
@@ -7482,7 +7515,7 @@ impl<T: geom_core::Certifies + CertifiedEnclosure> PcurveCache<T> {
                 shown,
             ),
         };
-        let derive = move || checks().map(|found| found.certificate(band));
+        let derive = move || checks().map(|found| found.certificate());
         crate::locus_certificate::read_or_derive(
             Certified::Row,
             held.and_then(|held| self.held_for(held, carrier, surface, band, lane.is_some()))
@@ -7584,7 +7617,7 @@ impl<T: Real, L: crate::FittedLaneOf<T>> geom_core::CertifyHalf<T> for RowAtRest
             }
             RowDoor::ClosedForm(pcurve, read) => {
                 closed_form_record(pcurve, read.span, read.carrier, read.surface, read.band)
-                    .map(|found| found.certificate(read.band))
+                    .map(|found| found.certificate())
             }
             RowDoor::Stated(pcurve, lane, read) => PcurveCache::stated_record(
                 pcurve,
@@ -7594,7 +7627,7 @@ impl<T: Real, L: crate::FittedLaneOf<T>> geom_core::CertifyHalf<T> for RowAtRest
                 read.band,
                 lane,
             )
-            .map(|found| found.certificate(read.band)),
+            .map(|found| found.certificate()),
             RowDoor::Restated(row, lane, read) => row.restated_record(
                 T::held(&row.certified),
                 read.carrier,
@@ -8446,7 +8479,7 @@ fn run_harmonic_checks<T: Decide>(
     // Not folded into `max_residual`: that field is the sampled max,
     // and the two statements stay separate (the certificate's field
     // docs).
-    envelope_verdict(envelope, band, || {
+    let envelope = envelope_verdict(envelope, band, || {
         terms
             .and_then(|terms| terms.first_over(band))
             .map_or(PcurveCheck::Envelope, PcurveCheck::EnvelopeTerm)
@@ -9448,17 +9481,13 @@ fn envelope_verdict<T: Decide>(
     envelope: Held<T>,
     band: Band,
     named: impl FnOnce() -> PcurveCheck,
-) -> Result<(), PcurveCertifyError> {
-    decide(
-        EnvelopeRead::Envelope,
-        Margin::held(envelope).upper_bound(),
-        band,
-    )
-    .map(|_zero| ())
-    .map_err(|cause| PcurveCertifyError::Escalated {
-        check: general(named()),
-        sample: 0,
-        cause: cause.erased(),
+) -> Result<PassedEnvelope<T>, PcurveCertifyError> {
+    PassedEnvelope::at(EnvelopeRead::Envelope, envelope, band).map_err(|cause| {
+        PcurveCertifyError::Escalated {
+            check: general(named()),
+            sample: 0,
+            cause: cause.erased(),
+        }
     })
 }
 
@@ -9846,12 +9875,14 @@ fn run_focal_section_checks<T: Decide>(
     // The 3-D envelope cannot see a whole period of either channel, so
     // the row's placement is its own pair of terms (`placement_terms`).
     let placement = placement_terms(pcurve, ImageName::Derived, (t0, t1), carrier, surface, band)?;
+    // A closed form of the image's fields, the chart's data and the
+    // carrier, each at `T`: no `f64` bound is in it.
     let envelope = Held::read(
         focal_section_envelope(&image, carrier, surface, v_sup, (t0, t1))
             + placement.0
             + placement.1,
     );
-    envelope_verdict(envelope, band, || {
+    let envelope = envelope_verdict(envelope, band, || {
         placement_check(placement, band, PcurveCheck::Envelope)
     })?;
 
@@ -10550,8 +10581,10 @@ fn run_spiric_checks_as<T: Decide>(
     // so the row's placement is its own pair of terms
     // (`placement_terms`); the cap's plane has none to read.
     let placement = placement_terms(pcurve, ImageName::Derived, (t0, t1), carrier, surface, band)?;
+    // A closed form of the chart torus and the carrier, its arm a cover's
+    // radius computed from them at `T`: no `f64` bound is in it.
     let envelope = Held::read(envelope + placement.0 + placement.1);
-    envelope_verdict(envelope, band, || {
+    let envelope = envelope_verdict(envelope, band, || {
         placement_check(placement, band, PcurveCheck::Envelope)
     })?;
 
@@ -11111,7 +11144,7 @@ pub(crate) fn run_fitted_checks<T: geom_core::Certifies>(
     // for the same reason: a certificate whose own bound exceeds ε is
     // not a certificate. It is NOT folded into `max_residual` (the
     // sampled max and the sup bound stay separate statements).
-    envelope_verdict(hull_sup, band, || PcurveCheck::Envelope)?;
+    let envelope = envelope_verdict(hull_sup, band, || PcurveCheck::Envelope)?;
     // The bound reads the chart in its cover, where every copy of the image
     // is one curve, so it cannot see which copy the row is.
     let [off_u, off_v] = crate::chart_cover::off_placement(image, span, surface, band);
@@ -11125,7 +11158,7 @@ pub(crate) fn run_fitted_checks<T: geom_core::Certifies>(
     Ok(PcurveVerdict::closed(
         CERT_SAMPLES,
         max_residual,
-        hull_sup,
+        envelope,
         EnvelopeStatement::MapResidualComposite,
     ))
 }
@@ -11518,8 +11551,9 @@ fn run_iso_arc_checks<T: Decide>(
         slack_span,
         band,
     )?;
-    let envelope = Held::read(envelope);
-    envelope_verdict(envelope, band, || PcurveCheck::Envelope)?;
+    // The hull is of a control net held at `T`, and each slack a reading of
+    // the chart's: no `f64` bound is in the envelope.
+    let envelope = envelope_verdict(Held::read(envelope), band, || PcurveCheck::Envelope)?;
 
     Ok(PcurveVerdict::closed(
         CERT_SAMPLES,
@@ -12001,8 +12035,9 @@ fn run_iso_checks<T: Decide>(
 
     // ---- Check 4: the control-difference hull envelope, by class. ----
     let envelope = iso_envelope(payload, (line, at0, rate), (t0, t1), carrier, band)?;
-    let envelope = Held::read(envelope);
-    envelope_verdict(envelope, band, || PcurveCheck::Envelope)?;
+    // The hull is of a control net held at `T`, and each slack a reading of
+    // the chart's: no `f64` bound is in the envelope.
+    let envelope = envelope_verdict(Held::read(envelope), band, || PcurveCheck::Envelope)?;
 
     Ok(PcurveVerdict::closed(
         CERT_SAMPLES,

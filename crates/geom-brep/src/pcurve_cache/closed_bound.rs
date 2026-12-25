@@ -660,13 +660,12 @@ pub(super) fn verdict<T: Decide>(
     span: EdgeSpan<T>,
     band: Band,
     miss: impl Fn(T) -> T,
-) -> Result<T, PcurveCertifyError> {
-    let undecided = match geom_core::k_stats::decide(
-        ClosedBoundRead::Bound,
-        Margin::held(geom_core::Held::read(bound)).upper_bound(),
-        band,
-    ) {
-        Ok(_zero) => return Ok(bound),
+) -> Result<super::PassedEnvelope<T>, PcurveCertifyError> {
+    // A sum of the residual's coefficients, each at `T`: no `f64` bound is
+    // in it.
+    let bound = geom_core::Held::read(bound);
+    let undecided = match super::PassedEnvelope::at(ClosedBoundRead::Bound, bound, band) {
+        Ok(passed) => return Ok(passed),
         Err(cause) => cause,
     };
     let (lo, hi) = span.outer;
@@ -775,7 +774,7 @@ pub(super) fn certify<T: Decide>(
     Ok(super::PcurveVerdict::closed(
         0,
         T::zero(),
-        geom_core::Held::read(bound),
+        bound,
         super::EnvelopeStatement::MapResidualClosedForm,
     ))
 }

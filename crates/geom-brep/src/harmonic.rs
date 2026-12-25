@@ -41,7 +41,7 @@ pub(crate) fn harmonic_sup<T: Real>(a: Vec3<T>, b: Vec3<T>) -> T {
 /// `sup_t |a·cos t + b·sin t| = √(a² + b²)`, exactly.
 pub(crate) fn harmonic_sup_scalar<T: Real>(a: T, b: T) -> T {
     #[cfg(test)]
-    if let Some(mutant) = mutant::scalar(a, b, T::one() + T::one()) {
+    if let Some(mutant) = mutant::scalar(a, b) {
         return mutant;
     }
     root_of_squares(a, b)
@@ -50,7 +50,7 @@ pub(crate) fn harmonic_sup_scalar<T: Real>(a: T, b: T) -> T {
 /// [`harmonic_sup_scalar`] of a pair a bound may have gone into.
 pub(crate) fn harmonic_sup_held<T: Real>(a: Held<T>, b: Held<T>) -> Held<T> {
     #[cfg(test)]
-    if let Some(mutant) = mutant::scalar(a, b, Held::read(T::one() + T::one())) {
+    if let Some(mutant) = mutant::scalar(a, b) {
         return mutant;
     }
     root_of_squares(a, b)
@@ -95,7 +95,8 @@ mod mutant {
         }
     }
 
-    pub(super) fn scalar<N: Arithmetic>(a: N, b: N, two: N) -> Option<N> {
+    pub(super) fn scalar<N: Arithmetic>(a: N, b: N) -> Option<N> {
+        let two = N::integer(2);
         match NAME? {
             "scalar" => Some(a.abs() + b.abs()),
             "scalar-max" => Some(a.abs().max(b.abs())),

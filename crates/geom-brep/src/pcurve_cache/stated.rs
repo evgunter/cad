@@ -245,11 +245,11 @@ impl<T: Decide> PcurveCache<T> {
         )?;
         let chart = super::FittedChart::Patch(surface, class);
         let sup = Held::bound(lane.fitted_certificate(carrier, &net, chart, span.params, band)?);
-        super::envelope_verdict(sup, band, || PcurveCheck::Envelope)?;
+        let envelope = super::envelope_verdict(sup, band, || PcurveCheck::Envelope)?;
         Ok(PcurveVerdict::closed(
             CERT_SAMPLES,
             max_residual,
-            sup,
+            envelope,
             EnvelopeStatement::MapResidualComposite,
         ))
     }
@@ -296,7 +296,7 @@ fn sampled<T: Decide>(
     Ok(PcurveVerdict::closed(
         CERT_SAMPLES,
         max_residual,
-        Held::read(T::zero()),
+        super::envelope_verdict(Held::read(T::zero()), band, || PcurveCheck::Envelope)?,
         EnvelopeStatement::MapResidualComposite,
     ))
 }
