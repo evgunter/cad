@@ -25,7 +25,10 @@ over `cos(Δθ/4)` (`seg::span_excludes` states it and charges it, for the
 screens alone).
 
 Both arcs' ends lie in the session box; the centre does not. The same reading at
-radii inside the box was not seen to part, in 6 million pairs.
+radii inside the box was not seen to part, in 6 million pairs. Of 4.5 million
+pairs of loops of two to four at that ε, 256 part by order, among them pairs
+that read a crossing one way round and a touch the other: every one has an arc
+of radius 2.8e4 m or more.
 
 **Done** when no pair reads clear that crosses past the band, whatever its
 radius, or such an arc refuses by name.
