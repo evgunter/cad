@@ -441,8 +441,11 @@ impl ViewerBehavior<'_> {
         }
         let drawn = drawn_on_ui(ui, self.session, node, tol, self.ops);
         if let Some(tool) = repick.or(drawn) {
+            // A member's names are the family's, which the last run that has
+            // the reader has too.
+            let run = (self.session.picked_in(node)).or_else(|| self.session.evaluation());
             self.tools
-                .open_repick(tool.reading(self.session.committed_doc(), self.session.evaluation()));
+                .open_repick(tool.reading(self.session.committed_doc(), run));
         }
     }
 
@@ -1530,6 +1533,7 @@ impl ViewerBehavior<'_> {
             answer: act,
             waits: unread,
         } = self.session.product_act(node, body);
+        let unread = unread.map(|waits| waits.said(doc));
         // What the body's standing says and the button that changes it
         // are blocks apart (`pane::hold`): the sentence arriving moves
         // no button under the pointer.
@@ -1556,8 +1560,8 @@ impl ViewerBehavior<'_> {
             }) else {
                 return taken;
             };
-            let waits = if let Some(unread) = unread {
-                Some(unread.words())
+            let waits = if unread.is_some() {
+                unread.as_deref()
             } else if !crate::world::has_a_body_to_add(doc, &standing, node, body) {
                 Some(PRODUCT_WAITS_FOR_A_VALUE)
             } else if held.is_none() && !crate::world::is_drawn(doc, &standing, node) {

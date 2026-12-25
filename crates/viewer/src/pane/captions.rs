@@ -36,7 +36,7 @@ use pncad::geom_core::Point3;
 use crate::camera::{Camera, Projector};
 use crate::display::DisplayView;
 use crate::input::ViewportSize;
-use crate::pickindex::{DrawnFace, InPlace, PickIndex};
+use crate::pickindex::{DrawnFace, InPlace, PickIndex, Waited};
 use crate::session::LandedRun;
 use crate::spaces::Stands;
 
@@ -48,6 +48,9 @@ const GAP: f32 = 8.0;
 /// author made it.
 pub(super) const WIDTH: f32 = 260.0;
 
+/// What the picture marks as waiting ([`PickIndex::waiting`]).
+type Waiting = BTreeMap<(RecipeNodeId, u32), Waited>;
+
 /// **What a caption is about**, in the order captions are placed: a
 /// space first, since nothing else on the picture says it, where a
 /// stand-in's words go to its line.
@@ -57,8 +60,8 @@ pub(super) enum About<'a> {
     Space(VarId),
     /// The bodies of a stand-in.
     StandIn(InPlace<'a>),
-    /// The bodies of a node that is being worked out again.
-    Held(RecipeNodeId),
+    /// The bodies drawn for a node that is being worked out.
+    Waited(Waited),
 }
 
 impl About<'_> {
@@ -72,7 +75,7 @@ impl About<'_> {
                 (doc.var(space).is_some()).then(|| Stands::at(doc, space).within())
             }
             Self::StandIn(stand_in) => stand_in.said(doc),
-            Self::Held(node) => held_said(run, node),
+            Self::Waited(waited) => waited_said(run, waited),
         }
     }
 
@@ -81,43 +84,51 @@ impl About<'_> {
         match self {
             Self::Space(_) => None,
             Self::StandIn(stand_in) => Some(stand_in.node),
-            Self::Held(node) => Some(node),
+            Self::Waited(waited) => Some(waited.node()),
         }
     }
 }
 
-/// **What the last body of `node` is, drawn while `run` has not got to a
-/// new one**: `fillet, as it was, until plate is worked out`.
-fn held_said(run: &LandedRun, node: RecipeNodeId) -> Option<Sentence> {
+/// **What a body is, drawn while `run` has not got to that of the node it
+/// waits for**: `fillet, as it was, until plate is worked out`, or, for a
+/// node that never had one, `fillet, waiting until plate is worked out`.
+fn waited_said(run: &LandedRun, waited: Waited) -> Option<Sentence> {
     let (doc, _) = run.pair();
+    let node = waited.node();
     doc.node(node)?;
-    let mut said = pncad::document::sentence!(Speaker::of(doc).node(node), ", as it was");
+    let mut said = pncad::document::sentence!(Speaker::of(doc).node(node));
+    let again = matches!(waited, Waited::Again(_));
+    if again {
+        said.append(Sentence::from(", as it was".to_owned()));
+    }
     match run.owed(node) {
         Some(owed) => match crate::nodes::owed_said(doc, owed) {
             Some(until) => {
-                said.append(Sentence::from(", ".to_owned()));
+                let waits = if again { ", " } else { ", waiting " };
+                said.append(Sentence::from(waits.to_owned()));
                 said.append(until);
             }
             None => said.append(Sentence::from(", being worked out".to_owned())),
         },
-        // It has its result, and that is not in the picture yet.
-        None => said.append(Sentence::from(", its new shape being drawn".to_owned())),
+        // It has its result, and that is not in the picture yet, or a later
+        // run works it out.
+        None => said.append(Sentence::from(", being worked out".to_owned())),
     }
     Some(said)
 }
 
 /// **What is said on the picture of the bodies `display` shows**, spaces
-/// aside: the stand-ins, and those of `marked` nodes from before.
+/// aside: the stand-ins, and those `waiting` for a node.
 pub(super) fn standing<'a>(
     index: &'a PickIndex,
     display: &DisplayView,
-    marked: &BTreeSet<RecipeNodeId>,
+    waiting: &Waiting,
 ) -> BTreeSet<About<'a>> {
-    let held = (index.shown_held(display).map(|part| part.node()))
-        .filter(|node| marked.contains(node))
-        .map(About::Held);
+    let waits = (waiting.iter())
+        .filter(|&(&(node, body), _)| !display.hides(node, body))
+        .map(|(_, &waited)| About::Waited(waited));
     let stand_ins = index.shown_in_place(display).into_iter();
-    stand_ins.map(About::StandIn).chain(held).collect()
+    stand_ins.map(About::StandIn).chain(waits).collect()
 }
 
 /// **A drawn face as the viewport sees it**: the space its body stands
@@ -126,7 +137,7 @@ pub(super) fn standing<'a>(
 struct Face<'a> {
     space: Option<VarId>,
     stands_in: Option<InPlace<'a>>,
-    from_before: Option<RecipeNodeId>,
+    waited: Option<Waited>,
     held: egui::Rect,
     of: DrawnFace,
 }
@@ -137,7 +148,7 @@ impl Face<'_> {
         match about {
             About::Space(space) => self.space == Some(space),
             About::StandIn(stand_in) => self.stands_in == Some(stand_in),
-            About::Held(node) => self.from_before == Some(node),
+            About::Waited(waited) => self.waited == Some(waited),
         }
     }
 }
@@ -279,12 +290,8 @@ impl Eye {
 }
 
 /// Whether anything `index` draws under `display` is captioned.
-pub(super) fn any(
-    index: &PickIndex,
-    display: &DisplayView,
-    marked: &BTreeSet<RecipeNodeId>,
-) -> bool {
-    index.mixes_spaces(display) || !standing(index, display, marked).is_empty()
+pub(super) fn any(index: &PickIndex, display: &DisplayView, waiting: &Waiting) -> bool {
+    index.mixes_spaces(display) || !standing(index, display, waiting).is_empty()
 }
 
 /// What the picture shows of `index` under `display`, `None` where
@@ -292,10 +299,10 @@ pub(super) fn any(
 fn seen<'a>(
     index: &'a PickIndex,
     display: &DisplayView,
-    marked: &BTreeSet<RecipeNodeId>,
+    waiting: &Waiting,
     eye: Eye,
 ) -> Option<Seen<'a>> {
-    if !any(index, display, marked) {
+    if !any(index, display, waiting) {
         return None;
     }
     let mixed = index.mixes_spaces(display);
@@ -303,13 +310,12 @@ fn seen<'a>(
         faces: Vec::new(),
         captioned: BTreeMap::new(),
     };
-    for (body, part) in index.drawn_boxes(display).iter().enumerate() {
+    for (body, part) in index.drawn_boxes(display, waiting).iter().enumerate() {
         let space = part
             .space
             .filter(|&space| mixed && space != VarId::WORLD)
             .map(About::Space);
         let stand_in = part.stands_in.map(About::StandIn);
-        let held_of = part.held.filter(|node| marked.contains(node));
         for face in &part.faces {
             let Some(held) = eye.boxed(&face.corners) else {
                 continue;
@@ -317,11 +323,11 @@ fn seen<'a>(
             seen.faces.push(Face {
                 space: part.space,
                 stands_in: part.stands_in,
-                from_before: part.held,
+                waited: part.waited,
                 held,
                 of: face.of,
             });
-            for about in [space, stand_in, held_of.map(About::Held)]
+            for about in [space, stand_in, part.waited.map(About::Waited)]
                 .into_iter()
                 .flatten()
             {
@@ -564,7 +570,7 @@ impl crate::app::ViewerBehavior<'_> {
             return said_there;
         };
         let (doc, _) = run.pair();
-        let Some(seen) = seen(index, display, self.marked, eye) else {
+        let Some(seen) = seen(index, display, self.waiting, eye) else {
             return said_there;
         };
         let rect = eye.rect;
@@ -652,7 +658,7 @@ mod tests {
         Face {
             space: Some(space),
             stands_in: None,
-            from_before: None,
+            waited: None,
             held,
             of: crate::pickindex::DrawnFace::default(),
         }
@@ -752,7 +758,7 @@ mod tests {
         let placed = |others: &[Face<'_>], boxes: &[Rect]| {
             let mut faces = vec![Face {
                 stands_in: Some(stand_in),
-                from_before: None,
+                waited: None,
                 ..drawn(SPACE, own)
             }];
             faces.extend(others);
@@ -1064,7 +1070,7 @@ mod tests {
                     .expect("a camera");
                     let eye = Eye::new(&camera, rect, size, 1.0).expect("a view");
                     let seen =
-                        super::seen(&index, &display, &std::collections::BTreeSet::new(), eye)
+                        super::seen(&index, &display, &std::collections::BTreeMap::new(), eye)
                             .expect("the bar is in its own space");
                     let wanted: Vec<_> = seen
                         .captioned

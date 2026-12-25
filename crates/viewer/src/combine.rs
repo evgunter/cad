@@ -703,14 +703,16 @@ impl PlaneSeat {
         }
     }
 
-    /// The plane, unless it is a face that `eval` reads as curved.
+    /// The plane, unless it is a face that `eval` reads as curved. The panel
+    /// waits for a face that `eval` has no body for
+    /// (`ViewerBehavior::read_flat`).
     ///
     /// # Errors
     ///
     /// [`SeatError::CurvedPlane`] for one.
     fn require_flat(&self, eval: Option<&Evaluation<f64>>) -> Result<(), SeatError> {
         match (self.face(), eval) {
-            (Some(face), Some(eval)) if !crate::onface::is_flat(face, eval) => {
+            (Some(face), Some(eval)) if crate::onface::is_flat(face, eval) == Some(false) => {
                 Err(SeatError::CurvedPlane { role: self.role })
             }
             _ => Ok(()),
@@ -2960,7 +2962,7 @@ impl core::fmt::Display for Unmeasured {
         match self {
             Self::Kind(error) => error.fmt(f),
             Self::Refused(why) => f.write_str(why),
-            Self::Waits(waits) => f.write_str(waits.words()),
+            Self::Waits(waits) => waits.fmt(f),
         }
     }
 }
@@ -3530,7 +3532,7 @@ impl StepClearFault {
         at: Option<pncad::geom_brep::recourse::ReadAt>,
     ) -> core::fmt::Result {
         match self {
-            Self::Waits(waits) => f.write_str(waits.words()),
+            Self::Waits(waits) => core::fmt::Display::fmt(waits, f),
             Self::NoValue { standing, held } => write!(
                 f,
                 "there is no body to copy: {}",

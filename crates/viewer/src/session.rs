@@ -746,10 +746,15 @@ pub struct DocSession {
     pairs: crate::generation::RunMemo<combine::FacePair, Option<combine::PairRead>>,
     /// **The door's judgement of the placement editor's last bundle**
     /// ([`DocSession::bundle_judgement`]), kept per generation and op, and
-    /// by whether a whole run is landed, which it stands more copies from:
-    /// the panel, the picture and the op's own landing ask it of one
-    /// change, and a scratch solve is a whole evaluation.
-    bundles: crate::generation::GenerationMemo<SessionOp, BundleJudgement, (Generation, bool)>,
+    /// by the copies that the landed run has, which it stands
+    /// ([`DocSession::copies_settled`]): the panel, the picture and the
+    /// op's own landing ask it of one change, and a scratch solve is a whole
+    /// evaluation.
+    bundles: crate::generation::GenerationMemo<
+        SessionOp,
+        BundleJudgement,
+        (Generation, Option<(Generation, usize)>),
+    >,
     /// **The generation the committed document was last submitted at**:
     /// what an answer read off that document is kept by. A gesture's
     /// previews mint generations and leave it.
@@ -1329,17 +1334,15 @@ pub struct LandedRun {
     /// How many answers have settled into this run: with its generation,
     /// which state of it a reader read.
     settled: u32,
-    /// **The run this is as far as it got**, where that is not all of it:
-    /// it goes on, or it stopped short. `evaluation` then holds the nodes
-    /// that settled, and this says of each of the others why it has no
-    /// result.
-    underway: Option<pncad::document::Underway<f64>>,
-    /// **Whether a later run replaced it** before it landed: what it has no
-    /// result for, that one works out.
-    overtaken: bool,
+    /// How far the run had got.
+    reach: Reach,
     /// What the run before said of each node that this one has no result
     /// for yet; empty for a run that has stopped, which will have none.
     before: Arc<std::collections::BTreeMap<RecipeNodeId, NodeRow>>,
+    /// For each node that this run has no result for, the last run landed
+    /// that had one: what a pick of it was made in. A run is held while some
+    /// node has no later result.
+    had: Arc<std::collections::BTreeMap<RecipeNodeId, Arc<Evaluation<f64>>>>,
     /// What is drawn of a node this run has no result for yet: none, of a
     /// run that has stopped.
     last: crate::pickindex::LastDrawn,
@@ -1359,6 +1362,34 @@ pub struct LandedRun {
     /// asks the same** ([`LandedRun::certified`]): said while this
     /// landing's own are owed.
     kept: Vec<pncad::analysis::ClearanceAnswer>,
+}
+
+/// **How far a landed run had got, and what becomes of the rest.** Where it
+/// is not all of a run, [`LandedRun::evaluation`] holds the nodes that
+/// settled, and the run held here says of each other why it has no result.
+#[derive(Debug, Clone)]
+pub enum Reach {
+    /// Every node of the document that was shown has its result.
+    Whole,
+    /// It goes on, and lands again.
+    OnItsWay(pncad::document::Underway<f64>),
+    /// It was stopped: nothing works out the rest, nor checks what there is.
+    Stopped(pncad::document::Underway<f64>),
+    /// A later run replaced it, and works out the rest.
+    Overtaken(pncad::document::Underway<f64>),
+    /// A later run replaced it, though it had got to every node: a step on
+    /// the way to the document shown, and nothing is checked of it.
+    OvertakenWhole,
+}
+
+impl Reach {
+    /// The run, where it is not all of one.
+    fn run(&self) -> Option<&pncad::document::Underway<f64>> {
+        match self {
+            Self::OnItsWay(run) | Self::Stopped(run) | Self::Overtaken(run) => Some(run),
+            Self::Whole | Self::OvertakenWhole => None,
+        }
+    }
 }
 
 impl LandedRun {
@@ -1383,39 +1414,44 @@ impl LandedRun {
         self.part
     }
 
-    /// Whether every node has its result.
-    pub fn is_whole(&self) -> bool {
-        self.underway.is_none()
+    /// How far it had got.
+    pub fn reach(&self) -> &Reach {
+        &self.reach
     }
 
-    /// Whether more of it is still to come, from it or from the run that
-    /// replaced it: it is not whole, and nobody stopped it.
+    /// Whether it is all there is of the document that was asked for: every
+    /// node has its result, and no later run replaced it.
+    pub fn is_whole(&self) -> bool {
+        matches!(self.reach, Reach::Whole)
+    }
+
+    /// Whether what it has no result for is still to come, from it or from
+    /// the run that replaced it.
     pub fn goes_on(&self) -> bool {
-        (self.underway.as_ref()).is_some_and(|run| self.overtaken || run.halted().is_none())
+        matches!(self.reach, Reach::OnItsWay(_) | Reach::Overtaken(_))
     }
 
     /// Whether a later run replaced it before it landed.
     pub fn overtaken(&self) -> bool {
-        self.overtaken
+        matches!(self.reach, Reach::Overtaken(_) | Reach::OvertakenWhole)
     }
 
     /// The nodes with no result here, in the document's order.
     pub fn owes(&self) -> impl Iterator<Item = RecipeNodeId> + '_ {
-        (self.underway.iter())
-            .flat_map(|run| (run.order().iter().copied()).filter(|&node| run.owed(node).is_some()))
+        (self.reach.run().into_iter())
+            .flat_map(|run| run.order().iter().copied())
+            .filter(|&node| crate::world::is_owed(&self.evaluation, node))
     }
 
     /// **Why `node` has no result here**; `None` where it has one, or
     /// where the document does not hold it.
     pub fn owed(&self, node: RecipeNodeId) -> Option<pncad::document::Owed> {
-        let owed = self.underway.as_ref()?.owed(node)?;
+        use pncad::document::Owed;
+        let run = (self.reach.run()).filter(|_| crate::world::is_owed(&self.evaluation, node))?;
+        let owed = run.owed(node)?;
         // The run that replaced it has it still to do.
-        let next = self.overtaken && owed == pncad::document::Owed::Stopped;
-        Some(if next {
-            pncad::document::Owed::Queued
-        } else {
-            owed
-        })
+        let next = self.overtaken() && owed == Owed::Stopped;
+        Some(if next { Owed::Queued } else { owed })
     }
 
     /// What a reader of `node`'s result waits for ([`Self::owed`]).
@@ -1435,9 +1471,27 @@ impl LandedRun {
         Some(nodes::own_error(id, &self.evaluation).is_none())
     }
 
-    /// Whether its product and its checks are in.
+    /// Whether there is nothing more to hear of its product and its checks:
+    /// they are in, or nothing checks it.
     pub fn checked(&self) -> bool {
-        self.gather.is_some()
+        match self.reach {
+            Reach::Whole => self.gather.is_some(),
+            Reach::Stopped(_) => true,
+            Reach::OnItsWay(_) | Reach::Overtaken(_) | Reach::OvertakenWhole => false,
+        }
+    }
+
+    /// Why nothing checks it, where nothing does.
+    pub fn unchecked(&self) -> Option<&'static str> {
+        let Reach::Stopped(run) = &self.reach else {
+            return None;
+        };
+        Some(match run.halted() {
+            Some(Halted::Exhausted { .. }) => {
+                "nothing is checked: the evaluation ran out of its budget"
+            }
+            Some(Halted::Canceled) | None => "nothing is checked: the evaluation was canceled",
+        })
     }
 
     /// [`DocSession::checks`], of this run.
@@ -1475,6 +1529,7 @@ impl LandedRun {
             Clearances::None => None,
             Clearances::Certifying => Some(kept().unwrap_or(nodes::Certified::Certifying)),
             Clearances::Stopped => Some(kept().unwrap_or(nodes::Certified::Stopped)),
+            Clearances::NotRun => Some(kept().unwrap_or(nodes::Certified::NotRun)),
             Clearances::OutOfBudget(sentence) => Some(nodes::Certified::OutOfBudget {
                 sentence: sentence.clone(),
             }),
@@ -1502,7 +1557,7 @@ impl LandedRun {
         }
         let answers = match &self.clearances {
             Clearances::Settled(answers) => answers,
-            Clearances::Certifying | Clearances::Stopped => &self.kept,
+            Clearances::Certifying | Clearances::Stopped | Clearances::NotRun => &self.kept,
             Clearances::None | Clearances::OutOfBudget(_) => return Vec::new(),
         };
         // One with no value keeps no answer.
@@ -1532,6 +1587,8 @@ enum Clearances {
     /// The next request stopped the certify job before it answered: the
     /// landing stands, and nothing is certifying it.
     Stopped,
+    /// The landing is of a run that was stopped, which nothing certifies.
+    NotRun,
     /// The certify job ran out of its member budget before it answered:
     /// the row's sentence, with the recourse.
     OutOfBudget(pncad::document::Sentence),
@@ -1586,16 +1643,28 @@ impl core::fmt::Debug for LandedRun {
             kept,
             door,
             settled,
-            underway,
+            reach,
             part,
             before: _,
+            had: _,
             last: _,
-            overtaken: _,
         } = self;
         let mut out = f.debug_struct("LandedRun");
         out.field("generation", generation);
         out.field("part", part);
-        out.field("whole", &underway.is_none());
+        out.field(
+            "reach",
+            &format_args!(
+                "{}",
+                match reach {
+                    Reach::Whole => "whole",
+                    Reach::OnItsWay(_) => "on its way",
+                    Reach::Stopped(_) => "stopped",
+                    Reach::Overtaken(_) => "overtaken",
+                    Reach::OvertakenWhole => "overtaken whole",
+                }
+            ),
+        );
         match gather.as_deref() {
             None => out.field("gather", &format_args!("<owed>")),
             Some(Ok(Gathered { at_rest, body: _ })) => out
@@ -2142,10 +2211,19 @@ impl DocSession {
     /// or, where that has none, the shown document's run as far as it has
     /// got, once it has the node's result.
     fn name_run_of(&self, node: RecipeNodeId) -> Option<(&Doc<ProfileProgram>, &Evaluation<f64>)> {
-        self.name_run().or_else(|| {
+        self.name_run_of_held(node)
+            .map(|(doc, evaluation)| (doc.as_ref(), evaluation))
+    }
+
+    /// [`Self::name_run_of`], its document as held.
+    fn name_run_of_held(
+        &self,
+        node: RecipeNodeId,
+    ) -> Option<(&Arc<Doc<ProfileProgram>>, &Evaluation<f64>)> {
+        self.name_run_held().or_else(|| {
             let run = (self.derived.landed.as_ref())
                 .filter(|run| run.generation == self.generation && run.owed(node).is_none())?;
-            Some(run.pair())
+            Some((&run.doc, run.evaluation.as_ref()))
         })
     }
 
@@ -2275,13 +2353,13 @@ impl DocSession {
     /// none. Called after every operation and every landing.
     fn judge_selection(&mut self) {
         let asked = match self.derived.selection.seat_node() {
-            Some(node) => self.name_run_of(node),
-            None => self.name_run(),
+            Some(node) => self.name_run_of_held(node),
+            None => self.name_run_held(),
         };
         let Some((asked, _)) = asked else {
             return;
         };
-        let asked = Some(Arc::new(asked.clone()));
+        let asked = Some(Arc::clone(asked));
         let resolution = match &self.derived.selection {
             Selection::Face(face) => self.entity_resolution(face.node, face.body, &face.name),
             Selection::Edge(edge) => self.entity_resolution(edge.node, edge.body, &edge.name),
@@ -2547,13 +2625,15 @@ impl DocSession {
     }
 
     /// **The evaluation that a pick on `node` is read in**: the landed
-    /// one, once it has the node's result, and until then the last whole
-    /// run's, which the pick was made in.
-    fn picked_in(&self, node: RecipeNodeId) -> Option<&Evaluation<f64>> {
+    /// one, once it has the node's result, and until then the last landed
+    /// that had, whole or not. The pick was made in that one, or its name
+    /// has been judged in it since: nothing takes a pick of a body from
+    /// before, so a node is picked in the last run that has it.
+    pub(crate) fn picked_in(&self, node: RecipeNodeId) -> Option<&Evaluation<f64>> {
         let landed = self.derived.landed.as_ref()?;
         match landed.owed(node) {
             None => Some(&landed.evaluation),
-            Some(_) => self.derived.whole.as_deref(),
+            Some(_) => landed.had.get(&node).map(Arc::as_ref),
         }
     }
 
@@ -2659,6 +2739,15 @@ impl DocSession {
             None => Ok(run.pair()),
             Some(waits) => Err(waits),
         }
+    }
+
+    /// How many copies the landed run has got to, and which run it is, while
+    /// that is part of one: in a run they only get more.
+    fn copies_settled(&self) -> Option<(Generation, usize)> {
+        let run = (self.derived.landed.as_ref()).filter(|run| !run.is_whole())?;
+        let copies = run.doc.placements();
+        let settled = copies.iter().filter(|&&copy| run.owed(copy).is_none());
+        Some((run.generation, settled.count()))
     }
 
     /// Whether the landed run is part of one.
@@ -3679,9 +3768,9 @@ impl DocSession {
             kept,
             door: None,
             settled: 0,
-            underway: None,
-            overtaken: false,
+            reach: Reach::Whole,
             before: Arc::default(),
+            had: Arc::default(),
             last: crate::pickindex::LastDrawn::default(),
             part,
         }));
@@ -3780,6 +3869,32 @@ impl DocSession {
         }
     }
 
+    /// The last run landed that had each node that `run` has no result for
+    /// ([`LandedRun::had`]).
+    fn had_before(
+        &self,
+        generation: Generation,
+        run: &pncad::document::Underway<f64>,
+    ) -> Arc<std::collections::BTreeMap<RecipeNodeId, Arc<Evaluation<f64>>>> {
+        let Some(landed) = &self.derived.landed else {
+            return Arc::default();
+        };
+        // The nodes a run has no result for only get fewer.
+        if landed.generation == generation {
+            return Arc::clone(&landed.had);
+        }
+        let had = |id: RecipeNodeId| match landed.owed(id) {
+            Some(_) => landed.had.get(&id).cloned(),
+            None => (landed.doc.node(id).is_some()).then(|| Arc::clone(&landed.evaluation)),
+        };
+        Arc::new(
+            (run.order().iter())
+                .filter(|&&id| run.owed(id).is_some())
+                .filter_map(|&id| Some((id, had(id)?)))
+                .collect(),
+        )
+    }
+
     /// **What was said last of each node that `run` has no result for yet**:
     /// by the landed run, or, where that had none either, by the one before.
     fn said_before(
@@ -3837,21 +3952,35 @@ impl DocSession {
             return;
         };
         let overtaken = generation != self.generation;
-        let (evaluation, underway) = match run {
+        let (evaluation, reach) = match run {
+            // The shown document's own, whole, lands by [`Self::land`].
             Ok(evaluation) => {
                 self.derived.whole = Some(Arc::clone(&evaluation));
-                (evaluation, None)
+                (evaluation, Reach::OvertakenWhole)
             }
-            Err(run) => (Arc::new(run.reads_settled().into_evaluation()), Some(run)),
+            Err(run) => {
+                let evaluation = Arc::new(run.reads_settled().into_evaluation());
+                let reach = match (overtaken, run.halted()) {
+                    (true, _) => Reach::Overtaken(run),
+                    (false, None) => Reach::OnItsWay(run),
+                    (false, Some(_)) => Reach::Stopped(run),
+                };
+                (evaluation, reach)
+            }
         };
-        let stopped = (underway.as_ref()).is_some_and(|run| run.halted().is_some());
-        let (last, before) = match &underway {
+        let (last, before) = match &reach {
+            Reach::OnItsWay(run) | Reach::Overtaken(run) => {
+                (last.while_it_goes_on(), self.said_before(generation, run))
+            }
             // Nothing works out what a stopped run has no result for: its
-            // place is its inputs'. The run after works out what one that
-            // it replaced has none for.
-            Some(run) if overtaken || !stopped => (last, self.said_before(generation, run)),
-            _ => (crate::pickindex::LastDrawn::default(), Arc::default()),
+            // place is its inputs'.
+            Reach::Stopped(_) | Reach::Whole | Reach::OvertakenWhole => {
+                (crate::pickindex::LastDrawn::default(), Arc::default())
+            }
         };
+        let had = (reach.run()).map_or_else(Arc::default, |run| self.had_before(generation, run));
+        // Nothing checks a stopped run, nor certifies it.
+        let stopped = matches!(reach, Reach::Stopped(_));
         if overtaken {
             // The run named by was of the document shown, and this is not.
             if self.derived.names == Names::Landed {
@@ -3861,27 +3990,26 @@ impl DocSession {
         let kept = (self.derived.landed.as_ref())
             .map_or_else(Vec::new, |before| before.answers_kept(&doc, &evaluation));
         let clearances = match states_a_clearance(&doc) {
+            true if stopped => Clearances::NotRun,
             true => Clearances::Certifying,
             false => Clearances::None,
         };
         self.derived.landed = Some(Arc::new(LandedRun {
-            standing: crate::world::RunStanding::in_part(&evaluation, |node| {
-                !last.of_node(node).is_empty()
-            }),
+            standing: last.standing(&doc, &evaluation),
             last,
             before,
+            had,
             evaluation,
             generation,
-            overtaken,
             gather: None,
-            checks: Some(owed_report(&doc)),
+            checks: (!stopped).then(|| owed_report(&doc)),
             checks_refused: None,
             names_parts: instantiates_a_part(&doc),
             clearances,
             kept,
             door: None,
             settled: 0,
-            underway,
+            reach,
             part: self.next_part(generation),
             doc,
         }));
@@ -8195,7 +8323,7 @@ impl DocSession {
     /// stands every copy**, kept per generation and op, so the panel,
     /// the picture and the op's landing solve one change once.
     pub fn bundle_judgement(&self, op: &SessionOp) -> BundleJudgement {
-        let at = (self.generation, !self.lands_part_way());
+        let at = (self.generation, self.copies_settled());
         self.bundles.get_or(at, op, || match op {
             SessionOp::SetBundle {
                 placement,
@@ -10960,6 +11088,22 @@ mod tests {
             super::shortest_edge(ev, block, 1).is_none(),
             "no second output"
         );
+    }
+
+    /// **A verdict of the selection holds the document it was asked over**,
+    /// and copies none: one is taken in every frame.
+    ///
+    /// *Red if* judging the selection clones the document.
+    #[test]
+    fn judging_the_selection_copies_no_document() {
+        let tol = Tol::witness();
+        let doc = pncad::document::Doc::empty_derived("idle", tol);
+        let mut session = super::DocSession::inline(doc, tol);
+        session.pump();
+        session.pump();
+        let landed = Arc::clone(&session.derived.landed.as_ref().expect("landed").doc);
+        let (_, _, asked) = session.derived.verdict.as_ref().expect("a verdict");
+        assert!(Arc::ptr_eq(asked.as_ref().expect("a document"), &landed));
     }
 
     /// **The hide admission is asked of the document the op reads, not

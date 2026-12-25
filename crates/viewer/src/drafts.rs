@@ -3396,7 +3396,7 @@ impl std::fmt::Display for CommitFault {
             Self::Traced(error) => error.fmt(f),
             Self::Refused(refusal) => refusal.fmt(f),
             Self::Spacing(fault) => fault.fmt(f),
-            Self::Waits(waits) => f.write_str(waits.words()),
+            Self::Waits(waits) => waits.fmt(f),
         }
     }
 }

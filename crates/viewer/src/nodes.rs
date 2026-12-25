@@ -349,19 +349,10 @@ pub enum Waits {
 }
 
 impl Waits {
-    /// The words a greyed control says it in, where no document is to hand
-    /// to name the node by.
-    pub fn words(self) -> &'static str {
-        match self {
-            Self::Run => "the last change has not been evaluated yet",
-            Self::Node {
-                owed: pncad::document::Owed::Stopped,
-                ..
-            } => "what it reads was not worked out: the evaluation was stopped",
-            Self::Node { .. } => "what it reads is still being worked out",
-            Self::Trial => "checking what this would do",
-        }
-    }
+    /// The words for [`Self::Run`].
+    pub const RUN: &'static str = "the last change has not been evaluated yet";
+    /// The words for [`Self::Trial`].
+    pub const TRIAL: &'static str = "checking what this would do";
 
     /// **The words a greyed control says it in**, naming the node of `doc`
     /// that is worked out now, or that was not.
@@ -377,8 +368,10 @@ impl Waits {
 impl pncad::document::Say for Waits {
     fn say(&self, f: &mut Sentence, by: Speaker<'_>) -> core::fmt::Result {
         use pncad::document::Owed;
-        let Self::Node { node, owed } = *self else {
-            return f.write_str(self.words());
+        let (node, owed) = match *self {
+            Self::Run => return f.write_str(Self::RUN),
+            Self::Trial => return f.write_str(Self::TRIAL),
+            Self::Node { node, owed } => (node, owed),
         };
         let (node, rest) = match owed {
             Owed::Stopped => (node, "was not worked out: the evaluation was stopped"),
@@ -386,6 +379,15 @@ impl pncad::document::Say for Waits {
             Owed::Running | Owed::Queued => (node, "is still being worked out"),
         };
         pncad::document::say!(f, by.node(node), " ", rest)
+    }
+}
+
+/// Its words where no document is to hand.
+impl core::fmt::Display for Waits {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
+        // its spelling with no document, which no pane paints
+        display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -603,9 +605,10 @@ impl Requirement<'_> {
                 judged,
                 kind: match &cleared.answer {
                     Certified::Answered(answer) => Some(core::mem::discriminant(answer)),
-                    Certified::Certifying | Certified::Stopped | Certified::OutOfBudget { .. } => {
-                        None
-                    }
+                    Certified::Certifying
+                    | Certified::Stopped
+                    | Certified::NotRun
+                    | Certified::OutOfBudget { .. } => None,
                 },
                 measured: cleared.pair().map(|pair| pair.distance.to_bits()),
                 members: None,
@@ -952,6 +955,9 @@ pub enum Certified {
     /// nothing certifies this landing: it is certified again when a
     /// landing answers, which a cancelled request never does.
     Stopped,
+    /// The landing is of an evaluation that was stopped, and nothing
+    /// certifies it.
+    NotRun,
     /// The certify job ran out of its member budget before it answered:
     /// `sentence` says so, with the recourse.
     OutOfBudget {
@@ -968,6 +974,11 @@ pub enum Certified {
 pub const CERTIFY_STOPPED: &str = "pending until the next evaluation lands: a newer one was asked \
      for before this requirement was certified. Recourse: Re-evaluate if that evaluation was \
      cancelled";
+
+/// What a row says under it that nothing certifies, because the evaluation
+/// it is of was stopped.
+pub const CERTIFY_NOT_RUN: &str = "not certified: the evaluation was stopped. Recourse: \
+     Re-evaluate";
 
 /// **The pair a clearance answer drew on**, where it has one: the pair
 /// that proves an upper bound (`Within`) or violates a lower one
@@ -1005,7 +1016,7 @@ impl Cleared {
         use pncad::analysis::ClearanceOutcome as O;
         match &self.answer {
             Certified::Certifying | Certified::Stopped => Judged::Pending,
-            Certified::OutOfBudget { .. } => Judged::Undecided,
+            Certified::NotRun | Certified::OutOfBudget { .. } => Judged::Undecided,
             Certified::Answered(answer) => match answer {
                 O::Holds | O::Within(_) => Judged::Holds,
                 O::Violated(_) | O::Crosses(_) | O::Exceeded => Judged::Broken,
@@ -1051,6 +1062,7 @@ impl Cleared {
             }
             Certified::Certifying
             | Certified::Stopped
+            | Certified::NotRun
             | Certified::OutOfBudget { .. }
             | Certified::Answered(
                 O::Holds | O::Refused { .. } | O::OverMembers { .. } | O::Unanswered { .. },
@@ -1070,6 +1082,7 @@ impl Cleared {
                 | O::Unanswered { sentence },
             ) => Some(sentence.clone()),
             Certified::Stopped => Some(CERTIFY_STOPPED.into()),
+            Certified::NotRun => Some(CERTIFY_NOT_RUN.into()),
             Certified::OutOfBudget { sentence } => Some(sentence.clone()),
             Certified::Certifying
             | Certified::Answered(
@@ -1101,6 +1114,7 @@ impl Cleared {
             }
             Certified::Certifying
             | Certified::Stopped
+            | Certified::NotRun
             | Certified::OutOfBudget { .. }
             | Certified::Answered(
                 O::Holds
@@ -1117,7 +1131,10 @@ impl Cleared {
     pub fn pair(&self) -> Option<&pncad::analysis::PairOfPoints> {
         match &self.answer {
             Certified::Answered(answer) => witness_pair(answer),
-            Certified::Certifying | Certified::Stopped | Certified::OutOfBudget { .. } => None,
+            Certified::Certifying
+            | Certified::Stopped
+            | Certified::NotRun
+            | Certified::OutOfBudget { .. } => None,
         }
     }
 }

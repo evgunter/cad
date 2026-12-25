@@ -2975,8 +2975,8 @@ impl ViewerBehavior<'_> {
 
     /// **Whether a datum of `kind` is seated on `face` by its first mate
     /// row**: a plane or an axis on a face whose carrier has one
-    /// ([`pncad::document::pose::Carrier::has`]), read off the landed
-    /// evaluation; a frame on none, which a face alone does not fix. A
+    /// ([`pncad::document::pose::Carrier::has`]), read off the last run
+    /// that has the face's body, as its pick is; a frame on none, which a face alone does not fix. A
     /// face it does not read is not fed to the row, so the editor opens
     /// empty rather than holding a pick it cannot measure.
     fn datum_reads(
@@ -2984,7 +2984,10 @@ impl ViewerBehavior<'_> {
         kind: pncad::document::VarKind,
         face: &crate::session::FaceSelection,
     ) -> bool {
-        let Some((doc, ev)) = self.session.landed_pair() else {
+        let (Some((doc, _)), Some(ev)) = (
+            self.session.landed_pair(),
+            self.session.picked_in(face.node),
+        ) else {
             return false;
         };
         // Read where it is drawn, else where it was minted, where that is a

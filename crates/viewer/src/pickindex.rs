@@ -1472,7 +1472,12 @@ impl PictureKey {
 /// not got to the node yet: what stands in its place meanwhile
 /// ([`PickIndex::held`]). Shared: the meshes are the picture's it is of.
 #[derive(Clone, Debug, Default)]
-pub struct LastDrawn(std::sync::Arc<BTreeMap<RecipeNodeId, (Generation, Vec<NodePick>)>>);
+pub struct LastDrawn {
+    bodies: std::sync::Arc<BTreeMap<RecipeNodeId, (Generation, Vec<NodePick>)>>,
+    /// Whether the run it is handed with goes on: what a run that has
+    /// stopped did not get to, nothing works out.
+    goes_on: bool,
+}
 
 impl LastDrawn {
     /// What `index` draws: its own bodies, and the ones held.
@@ -1485,34 +1490,67 @@ impl LastDrawn {
             let (_, bodies) = last.entry(part.node()).or_insert((of, Vec::new()));
             bodies.push(part.clone());
         }
-        Self(std::sync::Arc::new(last))
+        Self {
+            bodies: std::sync::Arc::new(last),
+            goes_on: false,
+        }
+    }
+
+    /// This, for a run that goes on.
+    #[must_use]
+    pub fn while_it_goes_on(self) -> Self {
+        Self {
+            goes_on: true,
+            ..self
+        }
+    }
+
+    /// The standing of `eval`, a run of `doc`, with this drawn beside it.
+    pub(crate) fn standing(
+        &self,
+        doc: &Doc<ProfileProgram>,
+        eval: &Evaluation<f64>,
+    ) -> crate::world::RunStanding {
+        if self.goes_on {
+            crate::world::RunStanding::in_part(doc, eval, |node| self.pictures(node))
+        } else {
+            crate::world::RunStanding::of(eval)
+        }
+    }
+
+    /// Whether some body of `node` was drawn.
+    fn pictures(&self, node: RecipeNodeId) -> bool {
+        self.bodies.contains_key(&node)
     }
 
     /// These, and `newer`'s of each node that has one there.
     #[must_use]
     pub fn under(&self, newer: &Self) -> Self {
-        let mut last = (*self.0).clone();
-        for (&node, (of, bodies)) in newer.0.iter() {
+        let mut last = (*self.bodies).clone();
+        for (&node, (of, bodies)) in newer.bodies.iter() {
             if last.get(&node).is_none_or(|(held, _)| held < of) {
                 last.insert(node, (*of, bodies.clone()));
             }
         }
-        Self(std::sync::Arc::new(last))
+        Self {
+            bodies: std::sync::Arc::new(last),
+            goes_on: self.goes_on,
+        }
     }
 
     /// The oldest run that a body here is of.
     pub fn oldest(&self) -> Option<Generation> {
-        self.0.values().map(|(of, _)| *of).min()
+        self.bodies.values().map(|(of, _)| *of).min()
     }
 
     /// The run that the bodies drawn of `node` are of.
     pub fn run_of(&self, node: RecipeNodeId) -> Option<Generation> {
-        Some(self.0.get(&node)?.0)
+        Some(self.bodies.get(&node)?.0)
     }
 
     /// The bodies drawn of `node`, none where it had none.
     pub fn of_node(&self, node: RecipeNodeId) -> &[NodePick] {
-        (self.0.get(&node)).map_or(&[], |(_, bodies)| bodies.as_slice())
+        (self.bodies.get(&node)).map_or(&[], |(_, bodies)| bodies.as_slice())
     }
 }
 
@@ -1569,6 +1607,9 @@ pub struct PickIndex {
     /// ([`crate::world::Picture::stands_in_for`]), by node and body,
     /// each with the readers with no value it stands in for.
     stand_ins: BTreeMap<(RecipeNodeId, u32), Vec<RecipeNodeId>>,
+    /// The parts drawn for a reader that has no body yet, each with those
+    /// readers ([`crate::world::Picture::awaited_by`]).
+    awaited: BTreeMap<(RecipeNodeId, u32), Vec<RecipeNodeId>>,
     /// The standing of the run this index was built from, which its
     /// picture reads.
     run_standing: crate::world::RunStanding,
@@ -1748,12 +1789,13 @@ impl PickIndex {
         // built once, for the bodies some drawing of it covers — a family
         // less the members read alone, a `⊔`'s piece alone. A body two
         // drawings cover is one part.
-        let run_standing = beside.standing(eval);
+        let run_standing = beside.standing(doc, eval);
         let picture = crate::world::Picture::showing(doc, &run_standing, key.shown());
         let mut held = Vec::new();
         let mut held_of = BTreeMap::new();
         let mut outside = BTreeSet::new();
         let mut stand_ins = BTreeMap::new();
+        let mut awaited = BTreeMap::new();
         for node in picture.nodes() {
             if let Some(space) = doc.node_space(node) {
                 spaces.insert(node, space);
@@ -1784,6 +1826,10 @@ impl PickIndex {
                         let readers = picture.stands_in_for(node, body);
                         if !readers.is_empty() {
                             stand_ins.insert((node, body), readers);
+                        }
+                        let readers = picture.awaited_by(node, body);
+                        if !readers.is_empty() {
+                            awaited.insert((node, body), readers);
                         }
                         parts.push(part);
                     }
@@ -1828,6 +1874,7 @@ impl PickIndex {
             spaces,
             outside,
             stand_ins,
+            awaited,
             run_standing,
             face_boxes: std::sync::OnceLock::new(),
         })
@@ -2068,18 +2115,46 @@ impl PickIndex {
         Some(InPlace { node, readers })
     }
 
-    /// **The first node with no result yet that `node` is drawn in the
-    /// place of**, `owed` saying which have none: a tool does not take what
-    /// is drawn there ([`PickError::NotYet`]).
-    pub fn in_place_of_one_owed(
+    /// **The first node with no body here yet that `picked` is drawn in the
+    /// place of**: a tool does not take what is drawn there
+    /// ([`PickError::NotYet`]), since it would be let go of when that body
+    /// comes. It is what this picture lacks that counts, and not what the
+    /// run has. A node picked by its box is itself, wherever it is drawn.
+    pub fn in_place_of_one_awaited(
         &self,
-        node: RecipeNodeId,
-        owed: impl Fn(RecipeNodeId) -> bool,
+        picked: &crate::session::Selection,
     ) -> Option<RecipeNodeId> {
-        (self.stand_ins.iter())
-            .filter(|((of, _), _)| *of == node)
-            .flat_map(|(_, readers)| readers.iter().copied())
-            .find(|&reader| owed(reader))
+        if matches!(picked, crate::session::Selection::Node(_)) {
+            return None;
+        }
+        let on = picked.seat_node()?;
+        let (_, readers) = (self.awaited.iter()).find(|((of, _), _)| *of == on)?;
+        readers.first().copied()
+    }
+
+    /// The nodes with no body yet that something is drawn for.
+    pub fn awaits(&self) -> impl Iterator<Item = RecipeNodeId> {
+        self.awaited.values().flatten().copied()
+    }
+
+    /// **What is drawn here that is not of the document as it stands**, and
+    /// what for: each body held, and each drawn for a node with no body
+    /// yet, where that node is one of `marked`; and, in the picture of a run
+    /// that a later one replaced (`overtaken`), each body of a `marked` node.
+    pub fn waiting(
+        &self,
+        marked: &BTreeSet<RecipeNodeId>,
+        overtaken: bool,
+    ) -> BTreeMap<(RecipeNodeId, u32), Waited> {
+        let own = (self.parts.iter()).filter(|_| overtaken);
+        let before = (self.held.iter().chain(own))
+            .filter(|part| marked.contains(&part.node()))
+            .map(|part| ((part.node(), part.body()), Waited::Again(part.node())));
+        let first = self.awaited.iter().filter_map(|(&at, readers)| {
+            let reader = readers.iter().find(|reader| marked.contains(reader))?;
+            Some((at, Waited::First(*reader)))
+        });
+        first.chain(before).collect()
     }
 
     /// **The stand-ins `display` shows**, in node order: the bodies of a
@@ -2243,7 +2318,7 @@ impl PickIndex {
         display: &DisplayView,
         focus: &BTreeSet<u32>,
     ) -> Result<SceneMesh, SceneError> {
-        self.scene_marked(display, focus, &BTreeSet::new(), &BTreeSet::new())
+        self.scene_marked(display, focus, &BTreeSet::new(), &BTreeMap::new())
     }
 
     /// [`PickIndex::scene_focused`], marking the patches in `site` — a
@@ -2257,7 +2332,7 @@ impl PickIndex {
         display: &DisplayView,
         focus: &BTreeSet<u32>,
         site: &BTreeSet<u32>,
-        faded: &BTreeSet<RecipeNodeId>,
+        waiting: &BTreeMap<(RecipeNodeId, u32), Waited>,
     ) -> Result<SceneMesh, SceneError> {
         let mut parts: Vec<ScenePart<'_>> = Vec::with_capacity(self.parts.len());
         for part in &self.parts {
@@ -2279,12 +2354,12 @@ impl PickIndex {
                 ),
                 outside: self.is_outside(part.node(), part.body()),
                 stand_in: self.stands_in_for(part.node(), part.body()).is_some(),
-                faded: false,
+                faded: waiting.contains_key(&(part.node(), part.body())),
             });
         }
         parts.extend(self.shown_held(display).map(|part| ScenePart {
             outside: self.is_outside(part.node(), part.body()),
-            faded: faded.contains(&part.node()),
+            faded: waiting.contains_key(&(part.node(), part.body())),
             probe: display.space_frame(part.node()),
             placed: crate::scene::composed(display.preview_carry(part.node()), in_space_of(part)),
             ..ScenePart::plain(part.mesh(), &[])
@@ -2318,20 +2393,23 @@ impl PickIndex {
     /// where the picture draws them: what a label over the picture stands
     /// clear of. The boxes are measured off the meshes once per index,
     /// when first asked for.
-    pub fn drawn_boxes(&self, display: &DisplayView) -> Vec<DrawnBoxes<'_>> {
+    pub fn drawn_boxes(
+        &self,
+        display: &DisplayView,
+        waiting: &BTreeMap<(RecipeNodeId, u32), Waited>,
+    ) -> Vec<DrawnBoxes<'_>> {
         let boxes = self
             .face_boxes
             .get_or_init(|| self.every().enumerate().map(face_boxes).collect());
         self.every()
             .zip(boxes)
-            .enumerate()
-            .filter(|(_, (part, _))| !display.hides(part.node(), part.body()))
-            .map(|(at, (part, faces))| {
+            .filter(|(part, _)| !display.hides(part.node(), part.body()))
+            .map(|(part, faces)| {
                 let map = drawn(display, part);
                 DrawnBoxes {
                     space: self.spaces.get(&part.node()).copied(),
                     stands_in: self.stands_in_for(part.node(), part.body()),
-                    held: (at >= self.parts.len()).then(|| part.node()),
+                    waited: waiting.get(&(part.node(), part.body())).copied(),
                     faces: faces
                         .iter()
                         .map(|face| FaceBox {
@@ -4073,6 +4151,25 @@ fn drawn_target<'a>(display: &DisplayView, part: &'a NodePick) -> PickTarget<'a>
     part.target().drawn(display.display_map(part.node()))
 }
 
+/// **The node that a drawn body waits for** ([`PickIndex::waiting`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Waited {
+    /// It is the last body of this node, which is being worked out again.
+    Again(RecipeNodeId),
+    /// It is what this node reads, which has had no body yet.
+    First(RecipeNodeId),
+}
+
+impl Waited {
+    /// The node being worked out.
+    #[must_use]
+    pub fn node(self) -> RecipeNodeId {
+        match self {
+            Self::Again(node) | Self::First(node) => node,
+        }
+    }
+}
+
 /// **A node drawn in place of those that read it and have no value**
 /// ([`PickIndex::stands_in_for`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -4112,9 +4209,8 @@ pub struct DrawnBoxes<'a> {
     pub space: Option<VarId>,
     /// What it stands in for, where it is a stand-in.
     pub stands_in: Option<InPlace<'a>>,
-    /// Its node, where it is the last body of one that has no result yet
-    /// ([`PickIndex::held`]).
-    pub held: Option<RecipeNodeId>,
+    /// What it waits for, where it is marked as waiting.
+    pub waited: Option<Waited>,
     /// Per face, a box holding it, where the picture draws it.
     pub faces: Vec<FaceBox>,
 }
@@ -4433,7 +4529,7 @@ fn to_tessellate(
         last,
         waiting: BTreeSet::new(),
     };
-    let picture = crate::world::Picture::showing(doc, &beside.standing(eval), key.shown());
+    let picture = crate::world::Picture::showing(doc, &beside.standing(doc, eval), key.shown());
     let mut waiting = Vec::new();
     for node in picture.nodes() {
         let bodies = picture.indices(doc, node);
@@ -4469,7 +4565,7 @@ pub(crate) fn bodies_to_draw(
         last,
         waiting: BTreeSet::new(),
     };
-    let picture = crate::world::Picture::showing(doc, &beside.standing(eval), shown);
+    let picture = crate::world::Picture::showing(doc, &beside.standing(doc, eval), shown);
     let mut drawn = Vec::new();
     for node in picture.nodes() {
         let wanted = picture.indices(doc, node);
@@ -4508,10 +4604,13 @@ impl Beside<'_> {
     }
 
     /// The standing the picture reads.
-    fn standing(&self, eval: &Evaluation<f64>) -> crate::world::RunStanding {
-        let pictured = |node| !self.last.of_node(node).is_empty();
-        crate::world::RunStanding::in_part(eval, pictured)
-            .lacking((self.waiting.iter().copied()).filter(|&node| !pictured(node)))
+    fn standing(
+        &self,
+        doc: &Doc<ProfileProgram>,
+        eval: &Evaluation<f64>,
+    ) -> crate::world::RunStanding {
+        (self.last.standing(doc, eval))
+            .awaiting((self.waiting.iter().copied()).filter(|&node| !self.last.pictures(node)))
     }
 }
 

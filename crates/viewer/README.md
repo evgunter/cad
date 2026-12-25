@@ -754,7 +754,12 @@ cannot do without, gathers for itself.
 **A run lands as far as it has got, once a frame, until it is whole**
 (`DocSession::show_part_way`). `LandedRun` then holds the results that
 are in, and why each other node has none (`LandedRun::owed`: it is
-running, it is next, it waits for another, or the run was stopped). Each
+running, it is next, it waits for another, or the run was stopped).
+`session::Reach` is the one account of how far it is: whole, on its way,
+stopped, or replaced by a later run, in part or whole. What is owed of it,
+whether anything checks or certifies it, and whether the opening δ is
+settled by it, are each a match on that. Nothing checks a stopped run, and
+the Checks window says why. Each
 such landing has a mark of its own (`generation::Landed`, the run and
 which of its landings), and what is kept by the run is kept by that.
 
@@ -763,14 +768,23 @@ which of its landings), and what is kept by the run is kept by that.
   name it. A reader of every node asks `whole_run`; one that asks each
   node by itself, `run_so_far`. The product, the checks and the prune of
   the display state read every node, so they come with the last landing.
-- **A pick is read in the run it was made in** until its node has a new
-  result: the last whole run is kept beside the one on its way.
+- **A pick is read in the last run that has its node's result**
+  (`LandedRun::had`), whole or not, which is the one it was made in: a
+  body from before takes no pick.
 - **An owed node's place shows the last body it finished**
   (`PickIndex::held`), beside the index's parts and never one of them.
   Drawing, the ray, zoom to fit and the captions know of it, and nothing
   else can be handed it. `app::drawn` counts how long each has been out
   of date, from when the document was changed after it, and marks it
   after a glance (`app::drawn::GLANCE`).
+- **A node that is owed is not one that failed**, whether or not it ever
+  had a body (`world::RunStanding::awaits`). With none to hold, what it
+  reads is drawn as it stood and unmarked, for a glance; then it is marked
+  and said as what waits, in a held body's look and words
+  (`PickIndex::waiting`). It is never a stand-in, which is what is drawn
+  for a node that nothing works out. No tool takes it, by a click or as
+  what the tool opens on, until the picture has the node's own body
+  (`PickIndex::in_place_of_one_awaited`).
 - **What a run finished is shown even when a later one has replaced it**
   (`Landing::Overtaken`), until the later one has something: the
   operation that an edit finds running ends anyway, and in a drag of a
@@ -780,7 +794,9 @@ which of its landings), and what is kept by the run is kept by that.
   Each body is priced before it is meshed for the first time, together
   with those drawn. While a document opens δ only gets coarser, and the
   whole run is priced from the δ that was asked for, as if it had landed
-  in one.
+  in one. A held body is meshed already and is not priced, so the picture
+  may hold one budget's worth of them beside another's of new ones, until
+  the new ones replace them.
 - In the browser the evaluator answers whole, so a run there has one
   landing.
 

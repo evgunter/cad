@@ -522,9 +522,8 @@ impl SceneMesh {
     /// reads, where that failure stands, drawn in the site's own lane.
     pub const FLAG_SITE: u32 = 16;
 
-    /// The per-corner flag marking a body from before the document as it
-    /// stands, whose node is being worked out again
-    /// ([`crate::pickindex::PickIndex::held`]): drawn faded.
+    /// The per-corner flag marking a body drawn for a node that is being
+    /// worked out ([`crate::pickindex::PickIndex::waiting`]): drawn faded.
     pub const FLAG_FADED: u32 = 32;
 
     /// **The picture with no parts in it**: what a document that

@@ -7719,7 +7719,7 @@ fn cut_button(ui: &mut egui::Ui, label: &str, checked: bool, room: f32) -> bool 
         .x
         + 2.0 * ui.spacing().button_padding.x;
     let cut = wide > room;
-    let why = crate::nodes::Waits::Trial.words();
+    let why = crate::nodes::Waits::TRIAL;
     let blocked = match (checked, cut) {
         (false, _) => None,
         (true, false) => Some(why.to_owned()),
@@ -7842,7 +7842,7 @@ fn offer_labelled(
         }
         Offer::Checking(label) => {
             let button = egui::Button::new(label.as_str()).wrap();
-            gated_button(ui, button, Some(crate::nodes::Waits::Trial.words()), None);
+            gated_button(ui, button, Some(crate::nodes::Waits::TRIAL), None);
             None
         }
         Offer::Unoffered(act) => {
@@ -7853,7 +7853,7 @@ fn offer_labelled(
             trial_words(
                 ui,
                 act.words(),
-                Some(crate::nodes::Waits::Trial.words().to_owned()),
+                Some(crate::nodes::Waits::TRIAL.to_owned()),
                 theme,
             );
             None

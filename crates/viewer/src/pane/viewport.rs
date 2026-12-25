@@ -1995,11 +1995,13 @@ struct SlantDrawn(
     crate::generation::GenerationMemo<
         (PictureKey, crate::display::BodiesView, RecipeNodeId),
         Vec<[f32; 3]>,
+        crate::generation::Landed,
     >,
 );
 
 impl SlantDrawn {
-    /// The line `node` runs along, where it is a leaning extrude.
+    /// The line `node` runs along, where it is a leaning extrude; none
+    /// while the run has no result for it, whose body it is drawn across.
     fn of(
         &self,
         index: &PickIndex,
@@ -2007,9 +2009,12 @@ impl SlantDrawn {
         session: &crate::session::DocSession,
         node: RecipeNodeId,
     ) -> Vec<[f32; 3]> {
-        let (Some(landed), Some(run)) = (session.landed_pair(), session.landed_generation()) else {
+        let (Some(landed), Some(run)) = (session.landed_pair(), session.landed()) else {
             return Vec::new();
         };
+        if session.waits_for(node).is_some() {
+            return Vec::new();
+        }
         let key = (index.key(), display.of_bodies(), node);
         self.0.get_or(run, &key, || {
             marks::slant_line(index, display, landed, node)
@@ -2694,9 +2699,7 @@ impl ViewerBehavior<'_> {
                 // select-pick: admitted — reads which node the viewport's own pick is of
                 if let Ok(SessionOp::Select(selection)) = &op
                     && self.tools.open_kind().is_some()
-                    && let Some(run) = self.session.landed_run().filter(|run| run.goes_on())
-                    && let Some(on) = selection.seat_node()
-                    && let Some(node) = index.in_place_of_one_owed(on, |id| run.owed(id).is_some())
+                    && let Some(node) = index.in_place_of_one_awaited(selection)
                 {
                     op = Err(crate::pickindex::PickError::NotYet { node });
                 }
@@ -2822,7 +2825,7 @@ impl ViewerBehavior<'_> {
         // not what a hover marks, which comes and goes with the pointer.
         let captioned = self
             .pictured
-            .is_some_and(|index| super::captions::any(index, &display, self.marked));
+            .is_some_and(|index| super::captions::any(index, &display, self.waiting));
         let outlines = if captioned {
             [
                 &framed.profiles,
@@ -2983,7 +2986,7 @@ impl ViewerBehavior<'_> {
         let steps = self.step_overlay(ui, rect, viewport, pixels_per_point);
         let index = self.pictured.filter(|_| captioned);
         let stand_ins = index.map_or_else(BTreeSet::new, |index| {
-            super::captions::standing(index, &display, self.marked)
+            super::captions::standing(index, &display, self.waiting)
         });
         let line = corner_places(rect, ui.style())
             .and_then(|places| places.stand_ins)

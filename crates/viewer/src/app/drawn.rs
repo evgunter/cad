@@ -19,7 +19,7 @@ use pncad::document::RecipeNodeId;
 use crate::frame::{self, Badge, CheckRow};
 use crate::generation::Generation;
 use crate::nodes::NodeRow;
-use crate::pickindex::{LastDrawn, PickIndex, PictureKey};
+use crate::pickindex::{LastDrawn, PickIndex, PictureKey, Waited};
 use crate::recourse::Offer;
 use crate::session::{Current, DocSession, LandedRun};
 
@@ -73,6 +73,8 @@ pub(super) struct ChecksSaid {
     pub(super) reported: bool,
     /// The Checks window's rows.
     pub(super) rows: Vec<CheckRow>,
+    /// Why nothing checks the run, where nothing does.
+    pub(super) unchecked: Option<&'static str>,
     /// Its line for the checks of the report that still run.
     pub(super) pending: Option<String>,
     /// Its line for the checks turned off.
@@ -255,7 +257,7 @@ impl Drawn {
 
     /// **Take which nodes are behind the document**, which is `document`'s:
     /// those that `landed` has no result for yet, while it goes on, those
-    /// whose last body stands in the place of one it has, and, where a later
+    /// whose last body, or what they read, stands in the place of one it has, and, where a later
     /// run replaced it, those that were.
     pub(super) fn await_nodes(&mut self, landed: Option<&Arc<LandedRun>>, document: Generation) {
         self.shown.entry(document).or_insert(self.now);
@@ -272,6 +274,7 @@ impl Drawn {
                 held.map(pncad::select::NodePick::node)
                     .filter(|&node| self.last.run_of(node) != Some(run.generation())),
             );
+            behind.extend(self.index.iter().flat_map(|index| index.awaits()));
         }
         self.awaited.retain(|node, _| behind.contains(node));
         for node in behind {
@@ -302,19 +305,13 @@ impl Drawn {
         &self.marked
     }
 
-    /// **The nodes whose bodies the picture draws faded**: the marked ones,
-    /// where what is drawn of them is held from before, or is of a run that
-    /// was replaced.
-    pub(super) fn faded(&self) -> BTreeSet<RecipeNodeId> {
-        let Some(index) = &self.index else {
-            return BTreeSet::new();
-        };
+    /// **The bodies the picture draws faded, and what each waits for**:
+    /// those drawn for a marked node.
+    pub(super) fn waiting(&self) -> BTreeMap<(RecipeNodeId, u32), Waited> {
         let overtaken = self.run().is_some_and(LandedRun::overtaken);
-        (index.held().iter())
-            .chain(index.parts().iter().filter(|_| overtaken))
-            .map(pncad::select::NodePick::node)
-            .filter(|node| self.marked.contains(node))
-            .collect()
+        (self.index.as_ref()).map_or_else(BTreeMap::new, |index| {
+            index.waiting(&self.marked, overtaken)
+        })
     }
 
     /// Let the index go until the next frame, for a row to plant a fault in
@@ -404,6 +401,7 @@ impl Drawn {
         self.said.of = of;
         self.said.refused = refusal_of(run);
         self.said.reported = run.checks().is_some();
+        self.said.unchecked = run.unchecked();
         self.said.rows = run.checks().map_or_else(Vec::new, |report| {
             frame::check_rows_after(report, (doc, evaluation), current, &self.said.rows)
         });

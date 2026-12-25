@@ -19,6 +19,12 @@ use crate::test_support::{PacedEvaluator, inserted, len, rectangle};
 /// The frames after which a wait is said, and some.
 const PAST_A_GLANCE: usize = 8;
 
+/// The frames of a glance.
+const A_GLANCE: usize = 4;
+
+const FADED: u32 = crate::scene::SceneMesh::FLAG_FADED;
+const STAND_IN: u32 = crate::scene::SceneMesh::FLAG_STAND_IN;
+
 /// A 40 mm plate with a 10 mm slot cut out of it, and a 20 mm block 60 mm
 /// to its right.
 struct Bench {
@@ -45,6 +51,7 @@ fn block_of(
     let extrude = Node::Extrude {
         profile: profile.into(),
         distance: len(d),
+        slide: pncad::document::straight(),
     };
     inserted(&doc, extrude, tol)
 }
@@ -148,6 +155,49 @@ impl Bench {
         self.driver.session().node_row(node).expect("a row").status
     }
 
+    /// The marks of the bodies drawn, each set of them that some corner of
+    /// the picture wears, that of the selection aside.
+    fn shades(&self) -> BTreeSet<u32> {
+        let flags = self.driver.scene().flags().iter();
+        flags
+            .map(|flags| flags & !crate::scene::SceneMesh::FLAG_FOCUS)
+            .collect()
+    }
+
+    /// **Frames while `node`, which has had no body, is worked out**, held
+    /// for `held` of them, and until its body is there. In each the picture
+    /// shows `stands` and no failure; what it is drawn for is marked and said
+    /// from a glance on, not before.
+    fn a_first_body(&mut self, node: RecipeNodeId, held: usize, stands: &BTreeSet<RecipeNodeId>) {
+        let at_rest = self.shades();
+        self.paced.hold(Some(node));
+        for frame in 0..held + 20 {
+            if frame == held {
+                self.paced.hold(None);
+            }
+            self.frames(1);
+            let at = format!("held for {held}, frame {frame}");
+            assert!(!self.says("in place of"), "{at}");
+            let [drawn, last] = self.drawn();
+            let shades = self.shades();
+            assert!(shades.iter().all(|f| f & STAND_IN == 0), "{at}: {shades:?}");
+            if drawn.contains(&node) {
+                assert!(frame >= held, "{at}: the premise");
+                assert!(shades.iter().all(|f| f & FADED == 0), "{at}: {shades:?}");
+                assert!(!self.says("being worked out"), "{at}");
+                return;
+            }
+            assert_eq!(&(&drawn | &last), stands, "{at}");
+            // The frame the wait began in is the first.
+            let marked = frame >= A_GLANCE;
+            assert_eq!(shades.iter().any(|f| f & FADED != 0), marked, "{at}");
+            assert_eq!(self.says("being worked out"), marked, "{at}");
+            let plain: BTreeSet<_> = shades.iter().map(|f| f & !FADED).collect();
+            assert_eq!(plain, at_rest, "{at}");
+        }
+        panic!("its body never came");
+    }
+
     fn click_at(&mut self, [x, y, z]: [f64; 3]) {
         self.press(self.driver.at_point(Point3::new(x, y, z)).expect("in view"));
     }
@@ -244,11 +294,7 @@ fn a_quick_edit_shows_no_mark_and_never_an_input() {
     let mut bench = Bench::at_rest();
     bench.heights(15.0);
     let nodes: BTreeSet<_> = [bench.cut, bench.block].into();
-    let shades = |bench: &Bench| {
-        let flags = bench.driver.scene().flags().iter();
-        flags.copied().collect::<BTreeSet<_>>()
-    };
-    let at_rest = shades(&bench);
+    let at_rest = bench.shades();
     let space = "in the space of";
     assert!(bench.says(space), "the premise");
     let mut held_at_all = false;
@@ -261,7 +307,7 @@ fn a_quick_edit_shows_no_mark_and_never_an_input() {
         assert_eq!(bench.row(bench.cut), RowStatus::Ok, "frame {frame}");
         assert!(!bench.says("as it was"), "frame {frame}");
         assert!(bench.says(space), "frame {frame}");
-        assert_eq!(shades(&bench), at_rest, "frame {frame}");
+        assert_eq!(bench.shades(), at_rest, "frame {frame}");
     }
     assert!(held_at_all, "the premise");
 }
@@ -318,6 +364,11 @@ fn an_opening_document_draws_the_inputs_until_the_body_is_there() {
     let mut stood_in = false;
     for frame in 0..60 {
         bench.frames(1);
+        assert!(!bench.says("in place of"), "frame {frame}");
+        assert!(
+            bench.shades().iter().all(|f| f & STAND_IN == 0),
+            "frame {frame}"
+        );
         let Some(index) = bench.driver.app.drawn.index() else {
             assert_eq!(reached, [None; 3], "a picture went away at frame {frame}");
             continue;
@@ -531,6 +582,12 @@ fn a_drag_of_a_slow_body_draws_each_one_it_finished() {
             );
             let is_marked = bench.driver.app.drawn.marked().contains(&bench.cut);
             assert!(is_marked || !marked, "{at}: the mark blinks");
+            assert_eq!(
+                bench.shades().iter().any(|f| f & FADED != 0),
+                is_marked,
+                "{at}"
+            );
+            assert_eq!(bench.says("as it was, being worked out"), is_marked, "{at}");
             marked |= is_marked;
         }
         assert_eq!(top(&bench, bench.block), mm, "step {step}");
@@ -685,3 +742,137 @@ fn a_document_opens_part_by_part_at_the_tolerance_its_whole_opens_at() {
     drawn.retain(|&at| at > FINE);
     assert_eq!(drawn.len(), 3, "one for each ring that comes: {parts:?}");
 }
+
+/// **The line of a leaning extrude waits for its body**: while the extrude
+/// is worked out again there is none, and it comes with the body.
+///
+/// *Red if* the line is drawn across the bodies beside it meanwhile.
+#[test]
+fn the_line_of_a_leaning_extrude_waits_for_its_body() {
+    let mut bench = Bench::at_rest();
+    let tol = Tol::witness();
+    let doc = Doc::empty_derived("as-it-leans", tol);
+    let (doc, beside) = block_of(&doc, [0.2, 0.0], [0.02, 0.02, 0.02]);
+    let (doc, profile) = inserted(&doc, rectangle([0.0, 0.0], 0.02, 0.02), tol);
+    let leaning = Node::Extrude {
+        profile: profile.into(),
+        distance: len(0.02),
+        slide: [len(0.005), len(0.0)],
+    };
+    let (doc, leaning) = inserted(&doc, leaning, tol);
+    bench.driver.app.session = DocSession::new(doc, tol, Box::new(bench.paced.clone()));
+    bench.driver.app.picks = crate::pickcache::PickCache::inline();
+    bench.driver.app.document_replaced();
+    bench.driver.settle().expect("settles");
+    let session = &mut bench.driver.app;
+    session.perform_batch(vec![SessionOp::Select(Selection::Node(leaning))]);
+    bench.driver.settle().expect("settles");
+    let line = |bench: &Bench| {
+        let app = &bench.driver.app;
+        let marks = crate::pane::viewport::frame_marks(
+            app.picks.index(),
+            &app.display_view(),
+            &app.session,
+            &app.tools,
+            app.profile_drawn.create,
+            app.row_hovered,
+            &[],
+            &app.planes,
+        );
+        marks.edges().selected_outline.len()
+    };
+    assert!(line(&bench) > 0, "the premise");
+    bench.paced.hold(Some(leaning));
+    bench.driver.app.perform_batch(vec![SessionOp::SetSlot {
+        node: leaning,
+        slot: SlotId::Distance,
+        value: crate::props::SlotValue::Continuous(0.03),
+    }]);
+    bench.until_held();
+    bench.frames(PAST_A_GLANCE);
+    assert_eq!(bench.drawn(), [[beside].into(), [leaning].into()]);
+    assert_eq!(line(&bench), 0);
+    bench.paced.hold(None);
+    bench.driver.settle().expect("settles");
+    assert!(line(&bench) > 0);
+}
+
+/// **A node made on a drawn body changes nothing until its own is there, and
+/// is no failure**: held for one frame, for less than a glance and for more.
+///
+/// *Red if* what a node with no body yet reads is marked as standing in for
+/// one that failed, or before a glance, or is said as anything but what is
+/// being worked out.
+#[test]
+fn a_node_made_on_a_drawn_body_is_waited_for_and_is_no_failure() {
+    for held in [1, A_GLANCE - 1, 2 * A_GLANCE] {
+        let mut bench = Bench::at_rest();
+        let shell = SessionOp::AddShell {
+            target: bench.cut,
+            thickness: len(0.001),
+            open: Vec::new(),
+        };
+        let before = bench.driver.session().doc().ids();
+        bench.driver.app.perform_batch(vec![shell]);
+        let now = bench.driver.session().doc().ids();
+        let made = (now.iter()).find(|id| !before.contains(id));
+        let made = *made.expect("the shell is made");
+        let stands = [bench.cut, bench.block].into();
+        bench.a_first_body(made, held, &stands);
+    }
+}
+
+/// **A cut that an undo brings back is waited for as one that is made**: the
+/// picture has no last body of it.
+///
+/// *Red if* its inputs are marked as standing in for a failed cut.
+#[test]
+fn a_cut_that_an_undo_brings_back_is_waited_for_and_is_no_failure() {
+    let mut bench = Bench::at_rest();
+    let delete = SessionOp::DeleteNode { node: bench.cut };
+    bench.driver.app.perform_batch(vec![delete]);
+    bench.driver.settle().expect("settles");
+    let stands = &BTreeSet::from(bench.inputs) | &[bench.block].into();
+    assert_eq!(bench.drawn()[0], stands, "the premise");
+    bench.driver.app.perform_batch(vec![SessionOp::Undo]);
+    bench.a_first_body(bench.cut, 2 * A_GLANCE, &stands);
+}
+
+/// **What the product holds keeps its shade while the product is worked
+/// out**, and each held body is the whole of its place: a list is drawn as
+/// what it holds, and what an owed body reads is not drawn beside it.
+///
+/// *Red if* an edit marks the bodies of a list as standing in for it, or
+/// draws what a held body is made of beside it.
+#[test]
+fn what_the_product_holds_keeps_its_shade_while_it_is_worked_out() {
+    let mut bench = Bench::at_rest();
+    for node in [bench.cut, bench.block] {
+        let add = SessionOp::AddToProduct { node, body: None };
+        bench.driver.app.perform_batch(vec![add]);
+        bench.driver.settle().expect("settles");
+    }
+    assert_eq!(
+        bench.shades(),
+        [0].into(),
+        "the premise: all in the product"
+    );
+    // The copies in the world: the cut is not drawn, being the one of them's.
+    let at_rest = bench.drawn()[0].clone();
+    assert!(!at_rest.contains(&bench.cut), "the premise: a chain");
+    bench.paced.hold(Some(bench.cut));
+    bench.heights(15.0);
+    for frame in 0..2 * A_GLANCE {
+        bench.frames(1);
+        let [drawn, held] = bench.drawn();
+        assert_eq!(&drawn | &held, at_rest, "frame {frame}");
+        let plain: BTreeSet<_> = bench.shades().iter().map(|f| f & !FADED).collect();
+        assert_eq!(plain, [0].into(), "frame {frame}");
+        assert!(!bench.says("in place of"), "frame {frame}");
+    }
+    bench.paced.hold(None);
+    bench.driver.settle().expect("settles");
+    assert_eq!(bench.shades(), [0].into());
+}
+
+mod which_run;

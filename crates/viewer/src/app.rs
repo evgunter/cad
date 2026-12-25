@@ -47,7 +47,7 @@
 //!
 //! Module kind: **driver** (`crates/viewer/README.md`, The drivers).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use editor_core::appearance::Rgba8;
@@ -745,7 +745,7 @@ pub struct ViewerApp {
     /// (`marks::site`): a scene is a function of these too.
     scene_site: BTreeSet<u32>,
     /// The nodes whose last body the scene on screen draws faded.
-    scene_faded: BTreeSet<pncad::document::RecipeNodeId>,
+    scene_waiting: BTreeMap<(pncad::document::RecipeNodeId, u32), crate::pickindex::Waited>,
     /// **Where every failure's site is lit, this frame** (`marks::site`):
     /// computed once, in [`ViewerApp::sync_scene`], and handed to the
     /// scene, the edge lane, the hover and the failed rows.
@@ -1578,7 +1578,7 @@ impl ViewerApp {
             scene_display: None,
             scene_focus: BTreeSet::new(),
             scene_site: BTreeSet::new(),
-            scene_faded: BTreeSet::new(),
+            scene_waiting: BTreeMap::new(),
             site: marks::SiteMark::default(),
             planes: crate::pane::viewport::PlanesDrawn::default(),
             scene_placing: None,
@@ -1875,7 +1875,7 @@ impl ViewerApp {
         self.drawn
             .await_nodes(self.session.landed_run(), self.session.generation());
         self.session.mark_awaited(self.drawn.marked().clone());
-        let faded = self.drawn.faded();
+        let waiting = self.drawn.waiting();
         // The scene is a function of (index, display state, focus): a
         // display or selection change over a current index still owes
         // exactly one rebuild.
@@ -1923,7 +1923,7 @@ impl ViewerApp {
             && self.scene_display == Some(display_revision)
             && self.scene_focus == focus
             && self.scene_site == site
-            && self.scene_faded == faded
+            && self.scene_waiting == waiting
             && self.scene_placing == placing
         {
             return;
@@ -1946,13 +1946,13 @@ impl ViewerApp {
         } else {
             Vec::new()
         };
-        match index.scene_marked(&view, &focus, &site, &faded) {
+        match index.scene_marked(&view, &focus, &site, &waiting) {
             Ok(mesh) => {
                 self.scene_of = Some(index.key());
                 self.scene_display = Some(display_revision);
                 self.scene_focus = focus;
                 self.scene_site = site;
-                self.scene_faded = faded;
+                self.scene_waiting = waiting;
                 self.scene_placing = placing;
                 self.scene = Arc::new(mesh);
                 self.follow_the_edited(stands, from);
@@ -1988,7 +1988,7 @@ impl ViewerApp {
                 self.scene_display = Some(display_revision);
                 self.scene_focus = focus;
                 self.scene_site = site;
-                self.scene_faded = faded;
+                self.scene_waiting = waiting;
                 self.scene_placing = placing;
                 self.scene_fault = Some(error);
                 // The index stays the one to try, and minted no id of the
@@ -2255,7 +2255,7 @@ impl ViewerApp {
         self.scene_display = None;
         self.scene_focus = BTreeSet::new();
         self.scene_site = BTreeSet::new();
-        self.scene_faded = BTreeSet::new();
+        self.scene_waiting = BTreeMap::new();
         self.revision = self.revision.wrapping_add(1);
     }
 
@@ -3095,7 +3095,7 @@ impl ViewerApp {
                         ui.label(if self.drawn.checking() {
                             "the checks are running"
                         } else {
-                            "nothing has been checked yet"
+                            said.unchecked.unwrap_or("nothing has been checked yet")
                         });
                     }
                     None => {}
@@ -4158,7 +4158,7 @@ impl eframe::App for ViewerApp {
                     scene: &self.scene,
                     index: self.picks.index(),
                     pictured: self.drawn.index().map(|index| &**index),
-                    marked: &self.scene_faded,
+                    waiting: &self.scene_waiting,
                     scene_key: self.drawn.key(),
                     indexing: self.picks.index_seam(self.fit.as_ref()),
                     revision: self.revision,
@@ -4282,6 +4282,15 @@ impl eframe::App for ViewerApp {
         if self.tools.opening() {
             ui.ctx().request_repaint();
         }
+        let index = self.drawn.index();
+        let refused = (self.tools)
+            .refuse_opening(|picked| index.and_then(|index| index.in_place_of_one_awaited(picked)));
+        if let Some(node) = refused
+            && let Some(pair) = self.session.landed_pair()
+        {
+            let refusal = crate::pickindex::PickError::NotYet { node };
+            self.notices.push(frame::pick_refusal(&refusal, pair));
+        }
         let declined = self.tools.feed_drawn(
             self.session.doc(),
             self.picks.index_or_why(self.fit.as_ref()),
@@ -4384,9 +4393,10 @@ pub(crate) struct ViewerBehavior<'a> {
     /// The index the picture is made of, there also while none is held for
     /// the landed run: what the captions, which are about the picture, read.
     pub(crate) pictured: Option<&'a PickIndex>,
-    /// The nodes whose last body the picture draws faded, each captioned as
-    /// a body from before.
-    pub(crate) marked: &'a BTreeSet<pncad::document::RecipeNodeId>,
+    /// The bodies the picture draws faded, each captioned as what it waits
+    /// for.
+    pub(crate) waiting:
+        &'a BTreeMap<(pncad::document::RecipeNodeId, u32), crate::pickindex::Waited>,
     /// The index identity the `scene` above carries (`ViewerApp::
     /// scene_key`), for the reads of `index` that are about the
     /// PICTURE rather than about the document.
@@ -33966,7 +33976,7 @@ mod properties_pane_tests {
         fn the_patterns_commit_waits_for_the_run_and_says_so() {
             use crate::forms::PatternLayoutChoice;
             use crate::tools::ToolKind;
-            let why = crate::nodes::Waits::Run.words();
+            let why = crate::nodes::Waits::RUN;
             // Inline, so the run is cancelled before it begins: a worker may
             // be done with the plate by then.
             let mut driven = Driven::with_seams(Vec::new(), |app| {
