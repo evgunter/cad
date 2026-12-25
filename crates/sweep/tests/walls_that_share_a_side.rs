@@ -36,15 +36,24 @@ const fn square(half: f64, turn: f64, bulge: f64) -> Square {
 
 /// The loft through three square sections at `zs`, quadratic along `z`.
 fn loft(sections: [Square; 3], zs: [f64; 3]) -> AtRestBody<f64> {
-    let sections = sections.map(|s| {
-        let (sin, cos) = s.turn.sin_cos();
-        let corners = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)];
-        let at = |(x, y): (f64, f64)| {
-            let p = Point2::new(s.half * (x * cos - y * sin), s.half * (x * sin + y * cos));
-            (p, s.bulge)
-        };
-        vec![bulge_loop(corners.map(at).to_vec())]
-    });
+    outlines(
+        sections.map(|s| {
+            let (sin, cos) = s.turn.sin_cos();
+            let corners = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)];
+            let at = |(x, y): (f64, f64)| {
+                let p = Point2::new(s.half * (x * cos - y * sin), s.half * (x * sin + y * cos));
+                (p, s.bulge)
+            };
+            corners.map(at)
+        }),
+        zs,
+    )
+}
+
+/// The loft through three sections of four vertices at `zs`, quadratic
+/// along `z`, each vertex with the bulge of the side it starts.
+fn outlines(sections: [[(Point2<f64>, f64); 4]; 3], zs: [f64; 3]) -> AtRestBody<f64> {
+    let sections = sections.map(|s| vec![bulge_loop(s.to_vec())]);
     let lofted = sweep::loft_body::<f64>(
         &sections,
         &stacked_at(&zs),
@@ -170,11 +179,17 @@ fn a_round_loft_turning_square_shares_its_seams_alone() {
 /// `low` and `high` stacked, united in both orders: ten faces, eight walls
 /// and two caps, of the two volumes' sum.
 fn stacked_unite(what: &str, low: &AtRestBody<f64>, high: &AtRestBody<f64>) {
+    unite_as(what, low, high, 10);
+}
+
+/// `low` and `high` stacked, united in both orders: this many faces, of the
+/// two volumes' sum.
+fn unite_as(what: &str, low: &AtRestBody<f64>, high: &AtRestBody<f64>, faces: usize) {
     let read = |what, b: &AtRestBody<f64>| pinned_volume(what, b, tol());
     let (l, h) = (read("low", low), read("high", high));
     for (order, a, b) in [("low ∪ high", low, high), ("high ∪ low", high, low)] {
         let whole = body(what, topo::union(a, b, tol()));
-        assert_eq!(whole.faces().count(), 10, "{what}, {order}");
+        assert_eq!(whole.faces().count(), faces, "{what}, {order}");
         let v = read(what, &whole);
         let pad = v.volume_pad + l.volume_pad + h.volume_pad + 1e-12;
         assert!(
@@ -213,4 +228,121 @@ fn a_round_loft_stacked_turned_on_another_unites() {
         let high = round([1.0, 1.2, 1.0], turn, [1.0, 1.5, 2.0]);
         stacked_unite(&format!("turned {turn}"), &low, &high);
     }
+}
+
+/// The square loft the bosses stand on.
+fn plinth() -> AtRestBody<f64> {
+    loft(
+        [1.0, 1.3, 1.0].map(|h| square(h, 0.0, 0.0)),
+        [0.0, 0.5, 1.0],
+    )
+}
+
+/// A loft on `z = 1` over `[0, 1] × [y0, y1]`: its wall at `x = 1` stands on
+/// part of the [`plinth`]'s.
+fn boss(y0: f64, y1: f64) -> AtRestBody<f64> {
+    let m = 0.1 * (y1 - y0);
+    let rect = |x: f64, y0: f64, y1: f64| {
+        [(0.0, y0), (x, y0), (x, y1), (0.0, y1)].map(|(x, y)| (Point2::new(x, y), 0.0))
+    };
+    let foot = rect(1.0, y0, y1);
+    outlines([foot, rect(1.2, y0 - m, y1 + m), foot], [1.0, 1.5, 2.0])
+}
+
+/// **A boss on part of a wall's straight side unites**: its corners stand
+/// inside the side. In the middle, and off it, where the image of the boss's
+/// edge ends a rounding short of its own side.
+#[test]
+fn a_boss_on_part_of_a_side_unites() {
+    let low = plinth();
+    for (what, y0, y1) in [("middle", -0.5, 0.5), ("off", -0.3, 0.65)] {
+        unite_as(what, &low, &boss(y0, y1), 11);
+    }
+}
+
+/// **A boss flush with a corner of the plinth unites**, with that corner to
+/// a third of ε either way as well: one of the side's two ways from the
+/// boss's corner is then shorter than the band, and the two read as a shared
+/// corner.
+#[test]
+fn a_boss_flush_with_a_corner_unites() {
+    let (low, slide) = (plinth(), 0.3 * tol().eps());
+    for y1 in [1.0, 1.0 + slide, 1.0 - slide] {
+        unite_as(&format!("{y1:?}"), &low, &boss(0.2, y1), 11);
+    }
+}
+
+/// **A boss whose edge ends near the plinth's corner unites to the right
+/// volume or refuses**, inside the corner and past it, at half a zero of the
+/// band, 3 and 30, in either order.
+#[test]
+fn a_boss_nearly_flush_with_a_corner_is_right_or_refused() {
+    let low = plinth();
+    let read = |what, b: &AtRestBody<f64>| pinned_volume(what, b, tol());
+    let l = read("low", &low);
+    for k in [0.5, -0.5, 3.0, -3.0, 30.0, -30.0] {
+        let high = boss(0.2, 1.0 + k * tol().eps());
+        let h = read("high", &high);
+        for (order, a, b) in [("low ∪ high", &low, &high), ("high ∪ low", &high, &low)] {
+            let Ok(whole) = topo::union(a, b, tol()) else {
+                println!("{k} zeros, {order}: refused");
+                continue;
+            };
+            println!("{k} zeros, {order}: built");
+            let v = read(order, &body(order, Ok(whole)));
+            let pad = v.volume_pad + l.volume_pad + h.volume_pad + 1e-12;
+            let off = (v.volume - l.volume - h.volume).abs();
+            assert!(
+                off <= pad,
+                "{k} zeros, {order}: {off:e} off, within {pad:e}"
+            );
+        }
+    }
+}
+
+/// **Two bosses on one side unite**, one after the other.
+#[test]
+fn two_bosses_on_one_side_unite() {
+    let one = body("one", topo::union(&plinth(), &boss(-0.8, -0.2), tol()));
+    unite_as("two", &one, &boss(0.1, 0.7), 16);
+}
+
+/// **Two square lofts slid along a side unite**: each has a corner on a side
+/// of the other.
+#[test]
+fn a_loft_slid_along_a_side_unites() {
+    let slid = [1.0, 1.2, 1.0]
+        .map(|h| [(-h, -h), (h, -h), (h, h), (-h, h)].map(|(x, y)| (Point2::new(x, y + 0.4), 0.0)));
+    unite_as("slid", &plinth(), &outlines(slid, [1.0, 1.5, 2.0]), 12);
+}
+
+/// **A boss on part of an arc side unites**: the side's chart runs unevenly
+/// along the arc, so where the boss's corners stand on it is read off the
+/// edge's image and not off how far along they are.
+#[test]
+fn a_boss_on_part_of_an_arc_side_unites() {
+    let bulge = 0.3_f64;
+    // The arc from (1, -1) to (1, 1).
+    let r = (1.0 + bulge * bulge) / (2.0 * bulge);
+    let centre = 1.0 + bulge - r;
+    let bowed = |h: f64| {
+        [(-h, -h, 0.0), (h, -h, bulge), (h, h, 0.0), (-h, h, 0.0)]
+            .map(|(x, y, b)| (Point2::new(x, y), b))
+    };
+    let low = outlines([1.0, 1.2, 1.0].map(bowed), [0.0, 0.5, 1.0]);
+    let (from, to) = (0.05_f64, 0.47_f64);
+    let on = |t: f64, g: f64| (centre + r * g * t.cos(), r * g * t.sin());
+    let high = outlines(
+        [1.0, 1.1, 1.0].map(|g| {
+            let ((x0, y0), (x1, y1)) = (on(from, g), on(to, g));
+            [
+                (Point2::new(-0.2, y0), 0.0),
+                (Point2::new(x0, y0), ((to - from) / 4.0).tan()),
+                (Point2::new(x1, y1), 0.0),
+                (Point2::new(-0.2, y1), 0.0),
+            ]
+        }),
+        [1.0, 1.5, 2.0],
+    );
+    unite_as("arc", &low, &high, 11);
 }

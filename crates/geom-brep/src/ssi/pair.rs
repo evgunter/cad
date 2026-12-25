@@ -72,6 +72,14 @@
 //!   through the corner no such signs are read, and the cell is read by
 //!   the walls being apart: every solution in it is the corner to ε, no
 //!   branch starts there, and the corner is a region.
+//! - **A corner that stands on a side** ([`PairStand`]): a corner of one
+//!   rectangle at a point inside a side of the other's, as where a boss
+//!   stands on part of a wall's edge. The walls leave the corner's two
+//!   sides and the side it stands on one way each, and the side runs on
+//!   both ways, so it is two cells, one each way along the side, each read
+//!   as a shared corner's by the walls being apart. Where both read, every
+//!   solution in them is the corner to ε, and it is a
+//!   [`PairRegion::Stand`]; otherwise its pieces are left to the walk.
 //!
 //! A row the caller does not hand in, or a cover or corner the reading
 //! does not certify, refuses as an unresolved face does.
@@ -125,10 +133,8 @@ pub struct Section<'a> {
     /// The boundary pass, once a reading has run it.
     pass: OnceCell<Pass>,
     banked: Banked<Box4>,
-    /// The rows handed in as known.
-    rows: Vec<PairRow>,
-    /// The corners handed in as known.
-    corners: Vec<PairCorner>,
+    /// What was handed in as known.
+    known: PairKnown,
 }
 
 /// What the boundary pass decided: the crossings, the regions of the
@@ -260,6 +266,34 @@ impl PairRow {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PairCorner(pub [ChartCorner; 2]);
 
+/// **A corner of one chart that stands on a side of the other's**, handed
+/// in as a known solution: where a vertex the caller has at that corner
+/// lies inside an edge along that side.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PairStand<T> {
+    /// The chart whose corner stands on the other's side.
+    pub of: BoundaryChart,
+    /// That corner.
+    pub corner: ChartCorner,
+    /// The other chart's side.
+    pub side: ChartSide,
+    /// Where along the side it stands, in the chart's coordinate. The
+    /// reading takes how far the walls are apart there as it finds it, so a
+    /// place that is off only widens what it must refuse.
+    pub at: T,
+}
+
+/// **What two charts share, handed in as known** ([`Section::of_known`]).
+#[derive(Clone, Debug, Default)]
+pub struct PairKnown {
+    /// The shared rows.
+    pub rows: Vec<PairRow>,
+    /// The shared corners.
+    pub corners: Vec<PairCorner>,
+    /// The corners of one that stand on a side of the other.
+    pub stands: Vec<PairStand<f64>>,
+}
+
 /// A region of the product's boundary the reading certified from what
 /// was handed in (module docs).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -276,6 +310,9 @@ pub enum PairRegion {
         /// Chart `a`'s corner, then chart `b`'s.
         corners: [ChartCorner; 2],
     },
+    /// A handed-in corner of one chart that stands on a side of the
+    /// other's: the section in its cells is that point.
+    Stand(PairStand<f64>),
 }
 
 /// **The whole reading with its regions** ([`Section::read_all`]).
@@ -293,8 +330,7 @@ impl core::fmt::Debug for Section<'_> {
             lane,
             pass,
             banked,
-            rows: _,
-            corners: _,
+            known: _,
         } = self;
         f.debug_struct("Section")
             .field("domain", &lane.domain)
@@ -332,10 +368,10 @@ impl<'a> Section<'a> {
         domain: SsiDomain,
         band: Band,
     ) -> Result<Self, SsiError> {
-        Self::of_known(s1, s2, domain, band, (Vec::new(), Vec::new()))
+        Self::of_known(s1, s2, domain, band, PairKnown::default())
     }
 
-    /// **[`Section::of`] with `rows` and `corners` handed in as known**
+    /// **[`Section::of`] with what the charts share handed in as `known`**
     /// (module docs): taken at construction, so no reading runs the
     /// boundary pass without them.
     ///
@@ -347,7 +383,7 @@ impl<'a> Section<'a> {
         s2: &'a NurbsSurface<f64>,
         domain: SsiDomain,
         band: Band,
-        (rows, corners): (Vec<PairRow>, Vec<PairCorner>),
+        known: PairKnown,
     ) -> Result<Self, SsiError> {
         let mut section = Self::of_charted(
             (s1, ChartedNurbs::mint),
@@ -355,8 +391,7 @@ impl<'a> Section<'a> {
             domain,
             band,
         )?;
-        section.rows = rows;
-        section.corners = corners;
+        section.known = known;
         Ok(section)
     }
 
@@ -423,8 +458,7 @@ impl<'a> Section<'a> {
             },
             pass: OnceCell::new(),
             banked: Banked::new(Self::tube_of),
-            rows: Vec::new(),
-            corners: Vec::new(),
+            known: PairKnown::default(),
         })
     }
 }
@@ -507,7 +541,7 @@ impl<'a> PairLane<'a> {
 
     /// The boundary pass (module docs): every crossing, in face order
     /// and as each face's walk found them.
-    fn boundary_pass(&self, rows: &[PairRow], corners: &[PairCorner]) -> Result<Pass, SsiError> {
+    fn boundary_pass(&self, known: &PairKnown) -> Result<Pass, SsiError> {
         let pair = self.boxes();
         let r = Box4::of_charts(self.a.surface(), self.b.surface());
         let unresolved = |cause| SsiError::PairBoundaryUnresolved {
@@ -516,12 +550,12 @@ impl<'a> PairLane<'a> {
         };
         let rungs = self.cover_rungs(r)?;
         let mut pass = Pass::default();
-        for row in rows {
+        for row in &known.rows {
             pass.cells.extend(self.beside(row, &rungs)?);
             pass.regions.push(PairRegion::Side { sides: row.sides });
         }
         let covers = pass.cells.clone();
-        for &PairCorner(corners) in corners {
+        for &PairCorner(corners) in &known.corners {
             let at: [f64; 4] = core::array::from_fn(|k| {
                 let end = match (k % 2, corners[k / 2]) {
                     (0, c) => c.u,
@@ -577,6 +611,12 @@ impl<'a> PairLane<'a> {
                 pass.regions.push(PairRegion::Corner { corners });
             }
             pass.cells.push(cell);
+        }
+        for &stand in &known.stands {
+            if let Some(cells) = self.beside_stand(stand, r, &rungs) {
+                pass.cells.extend(cells);
+                pass.regions.push(PairRegion::Stand(stand));
+            }
         }
         let roots =
             face_roots_outside(&pair, r, PAIR_BOUNDARY_PIECES, &pass.cells).map_err(unresolved)?;
@@ -640,6 +680,7 @@ impl<'a> PairLane<'a> {
     /// piece's sign.
     fn row_cover(&self, row: &PairRow, rungs: &[[f64; 4]]) -> Result<Vec<Box4>, SsiError> {
         let [(along_a, held_a), (along_b, held_b)] = row.axes();
+        let (reaches, over) = self.side_ends(row);
         // Read across chart `a`'s coordinate along the row alone (module
         // docs): the chord's other components are dropped.
         let read = |lo: f64, hi: f64| {
@@ -647,7 +688,11 @@ impl<'a> PairLane<'a> {
                 let at = |t: f64| {
                     let p = row.images[i].eval(t);
                     let c = if k == 0 { p.x } else { p.y };
-                    (c, c)
+                    let end = [row.span.0, row.span.1].iter().position(|&e| e == t);
+                    match end.filter(|_| 2 * i + k == along_a) {
+                        Some(n) => (c.min(reaches[n]), c.max(reaches[n])),
+                        None => (c, c),
+                    }
                 };
                 [at(lo), at(hi)]
             };
@@ -662,7 +707,7 @@ impl<'a> PairLane<'a> {
         let low = |i: usize| row.sides[i].end == ChartEnd::Low;
         let apart = |jacobian| {
             let held = [(held_a, low(0)), (held_b, low(1))];
-            super::apart::row_reach(jacobian, held, along_b, row.gap)
+            super::apart::row_reach(jacobian, held, along_b, row.gap + over)
                 .is_some_and(|reach| self.on_the_shared(reach))
         };
         let walls = (self.a.surface(), self.b.surface());
@@ -698,6 +743,41 @@ impl<'a> PairLane<'a> {
         })
     }
 
+    /// **Chart `a`'s coordinate along the row that its cover runs to**, at
+    /// the start and the end of its span, and the most that carries it past
+    /// the row, in metres: the side's own end where the row's is proved to
+    /// be it, and the row's end otherwise.
+    ///
+    /// An image's end is its map's value, which can stand a rounding short
+    /// of the side's end, and the cells past the row start at the side's: a
+    /// cover that stopped at the image's would leave a strip in no box. The
+    /// row's state is taken as its end's over the strip, so what the walls
+    /// stand apart there grows by the strip's own length, which the caller
+    /// adds to the row's gap. Chart `b`'s coordinate needs none of this: the
+    /// cover is widened along it.
+    fn side_ends(&self, row: &PairRow) -> ([f64; 2], f64) {
+        let [(along, _), _] = row.axes();
+        let (lo, hi) = Box4::of_charts(self.a.surface(), self.b.surface()).0[along];
+        let mut over = 0.0_f64;
+        let reaches = [row.span.0, row.span.1].map(|t| {
+            let p = row.images[0].eval(t);
+            let c = if along == 0 { p.x } else { p.y };
+            for end in [lo, hi] {
+                let short = SupSpeed::new(self.speeds[along]).to_meters((end - c).abs());
+                if proved(
+                    BoundaryRead::RowEnd,
+                    Margin::of(self.band.zero() - short),
+                    "the cover ends where the row does, and the strip past it is the walk's",
+                ) {
+                    over = over.max(short);
+                    return end;
+                }
+            }
+            c
+        });
+        (reaches, over)
+    }
+
     /// **The cells past a row's ends** where one wall's side stops along
     /// the other's: there the first wall is met by the second's corner,
     /// a state all four coordinates of which leave one way, as at a
@@ -706,7 +786,6 @@ impl<'a> PairLane<'a> {
     /// that reads; the gap is the residual there, so a chart that does not
     /// stop reads none. An end nothing reads leaves its pieces to the walk.
     fn end_caps(&self, row: &PairRow, rungs: &[[f64; 4]]) -> Vec<Box4> {
-        let pair = self.boxes();
         let r = Box4::of_charts(self.a.surface(), self.b.surface());
         let axes = row.axes();
         let state = |t: f64| -> [f64; 4] {
@@ -735,27 +814,71 @@ impl<'a> PairLane<'a> {
                 // Whether each coordinate leaves the state upward.
                 let up: [bool; 4] =
                     core::array::from_fn(|k| if k == on { ahead(k) } else { at[k] == r.0[k].0 });
-                let [x, y, z] = self.sys.residual(&at);
-                let gap = geom_core::Vec3::new(x, y, z).norm();
-                caps.extend(rungs.iter().find_map(|width| {
-                    let cell = Box4(core::array::from_fn(|k| {
-                        let (lo, hi) = r.0[k];
-                        if up[k] {
-                            (at[k], (at[k] + width[k]).min(hi))
-                        } else {
-                            ((at[k] - width[k]).max(lo), at[k])
-                        }
-                    }));
-                    if cell.0[on].0 >= cell.0[on].1 {
-                        return None;
-                    }
-                    super::apart::corner_reach(pair.jacobian_closed(cell), up, gap)
-                        .is_some_and(|reach| self.on_the_shared(reach))
-                        .then_some(cell)
-                }));
+                caps.extend(self.apart_cell(at, up, r, rungs));
             }
         }
         caps
+    }
+
+    /// **The cell from the state `at`**, each coordinate leaving it upward
+    /// where `up`, at the widest of `rungs` over which the walls are read
+    /// apart but for that state ([`super::apart::corner_reach`]). `None`
+    /// where none reads, or where the cell has no width along a coordinate.
+    fn apart_cell(&self, at: [f64; 4], up: [bool; 4], r: Box4, rungs: &[[f64; 4]]) -> Option<Box4> {
+        let pair = self.boxes();
+        let [x, y, z] = self.sys.residual(&at);
+        let gap = geom_core::Vec3::new(x, y, z).norm();
+        rungs.iter().find_map(|width| {
+            let cell = Box4(core::array::from_fn(|k| {
+                let (lo, hi) = r.0[k];
+                if up[k] {
+                    (at[k], (at[k] + width[k]).min(hi))
+                } else {
+                    ((at[k] - width[k]).max(lo), at[k])
+                }
+            }));
+            if !cell.0.iter().all(|(lo, hi)| lo < hi) {
+                return None;
+            }
+            super::apart::corner_reach(pair.jacobian_closed(cell), up, gap)
+                .is_some_and(|reach| self.on_the_shared(reach))
+                .then_some(cell)
+        })
+    }
+
+    /// The two cells beside a handed-in stand, one each way along the side
+    /// it stands on (module docs), or `None` where either does not read.
+    fn beside_stand(
+        &self,
+        stand: PairStand<f64>,
+        r: Box4,
+        rungs: &[[f64; 4]],
+    ) -> Option<[Box4; 2]> {
+        let (corner, side) = match stand.of {
+            BoundaryChart::First => (0, 2),
+            BoundaryChart::Second => (2, 0),
+        };
+        let (held, on) = match stand.side.fixed {
+            ChartAxis::U => (side, side + 1),
+            ChartAxis::V => (side + 1, side),
+        };
+        let ends = [
+            (corner, stand.corner.u),
+            (corner + 1, stand.corner.v),
+            (held, stand.side.end),
+        ];
+        let (mut at, mut up) = ([0.0; 4], [false; 4]);
+        for (k, end) in ends {
+            up[k] = end == ChartEnd::Low;
+            at[k] = if up[k] { r.0[k].0 } else { r.0[k].1 };
+        }
+        at[on] = stand.at;
+        let way = |ahead| {
+            up[on] = ahead;
+            self.apart_cell(at, up, r, rungs)
+        };
+        let [back, ahead] = [false, true].map(way);
+        Some([back?, ahead?])
     }
 
     /// Whether `reach`, the farthest a solution beside a shared row or
@@ -887,9 +1010,7 @@ impl Section<'_> {
 
     /// The boundary pass, run once.
     fn pass(&self) -> Result<&Pass, SsiError> {
-        passed(&self.pass, || {
-            self.lane.boundary_pass(&self.rows, &self.corners)
-        })
+        passed(&self.pass, || self.lane.boundary_pass(&self.known))
     }
 
     /// The tube a certified branch proved, as ℝ⁴ boxes: the product of
@@ -938,7 +1059,7 @@ impl Section<'_> {
         if let Some(i) = self.banked.holding(&x) {
             return Ok(&self.banked.branches[i]);
         }
-        let crossings = passed(&self.pass, || lane.boundary_pass(&self.rows, &self.corners))?;
+        let crossings = passed(&self.pass, || lane.boundary_pass(&self.known))?;
         let i = self.banked.through(&lane.ends(), x, &crossings.crossings)?;
         Ok(&self.banked.branches[i])
     }
@@ -980,7 +1101,7 @@ impl Section<'_> {
         let ends = lane.ends();
 
         // ---- the open branches, between the crossings not yet ended ----
-        let pass = passed(&self.pass, || lane.boundary_pass(&self.rows, &self.corners))?.clone();
+        let pass = passed(&self.pass, || lane.boundary_pass(&self.known))?.clone();
         for branch in ends.branches(&self.banked.open(&pass.crossings))? {
             self.banked.bank(branch);
         }
@@ -1034,7 +1155,11 @@ impl Section<'_> {
     pub(super) fn row_cells(&self) -> Result<Vec<Vec<Box4>>, SsiError> {
         let lane = &self.lane;
         let rungs = lane.cover_rungs(Box4::of_charts(lane.a.surface(), lane.b.surface()))?;
-        self.rows.iter().map(|r| lane.beside(r, &rungs)).collect()
+        self.known
+            .rows
+            .iter()
+            .map(|r| lane.beside(r, &rungs))
+            .collect()
     }
 }
 
@@ -1303,7 +1428,7 @@ mod tests {
         let section = Section::of(&level, &tube, domain, band).unwrap();
         let lane = &section.lane;
         let pass = lane
-            .boundary_pass(&section.rows, &section.corners)
+            .boundary_pass(&section.known)
             .expect("the loop's two crossings are read");
         assert_eq!(pass.crossings.len(), 2, "{:?}", pass.crossings);
         let at = |i: usize| {
@@ -1341,7 +1466,7 @@ mod tests {
         let section = Section::of(&level, &tube, domain, band).unwrap();
         let lane = &section.lane;
         let pass = lane
-            .boundary_pass(&section.rows, &section.corners)
+            .boundary_pass(&section.known)
             .expect("the loop's two crossings are read");
         let branches = lane.ends().branches(&pass.crossings).expect("the loop");
         assert_eq!(branches.len(), 1);
@@ -1385,7 +1510,7 @@ mod tests {
             &enters,
             domain,
             band,
-            (Vec::new(), vec![super::PairCorner([low, low])]),
+            (Vec::new(), vec![super::PairCorner([low, low])]).into(),
         )
         .unwrap();
         let pass = section.pass().expect("the pass reads the corner");
@@ -1560,7 +1685,7 @@ mod r2_line_rows {
     use geom_core::spline::KnotVector;
     use geom_core::{Band, Point3};
 
-    use super::{Section, line_row};
+    use super::{PairKnown, Section, line_row};
     use crate::ssi::{BranchEnd, SsiDomain};
 
     /// `z = k·y·(y − δ)` over the unit square, a biquadratic (exact).
@@ -1607,10 +1732,19 @@ mod r2_line_rows {
             extent: 80.0,
             floor_scale: 1.0,
         };
-        let r = Section::of_known(&a, &b, domain, band, (vec![row], Vec::new()))
-            .unwrap()
-            .read_all()
-            .expect("the pair reads");
+        let r = Section::of_known(
+            &a,
+            &b,
+            domain,
+            band,
+            PairKnown {
+                rows: vec![row],
+                ..PairKnown::default()
+            },
+        )
+        .unwrap()
+        .read_all()
+        .expect("the pair reads");
         let open = r
             .outcome
             .branches
@@ -1661,9 +1795,18 @@ mod r2_line_rows {
         };
         // The boundary pass reads the covers before it walks a face, so
         // the pass alone answers.
-        let pass = Section::of_known(&a, &b, domain, band, (vec![row], Vec::new()))
-            .unwrap()
-            .crossings();
+        let pass = Section::of_known(
+            &a,
+            &b,
+            domain,
+            band,
+            PairKnown {
+                rows: vec![row],
+                ..PairKnown::default()
+            },
+        )
+        .unwrap()
+        .crossings();
         assert!(
             matches!(
                 pass,
@@ -1693,6 +1836,7 @@ mod r2_ellipse_rows {
     use geom_core::{Band, Point3};
 
     use super::{Section, line_row};
+    use crate::ssi::PairKnown;
     use crate::ssi::{BranchEnd, SsiDomain, SsiError};
     use geom_core::spline::pieces::binomial_rounded as binomial;
 
@@ -1759,9 +1903,18 @@ mod r2_ellipse_rows {
             extent: 80.0,
             floor_scale: 1.0,
         };
-        let read = Section::of_known(&a, &b, domain, band, (vec![row], Vec::new()))
-            .unwrap()
-            .read_all();
+        let read = Section::of_known(
+            &a,
+            &b,
+            domain,
+            band,
+            PairKnown {
+                rows: vec![row],
+                ..PairKnown::default()
+            },
+        )
+        .unwrap()
+        .read_all();
         match read {
             Ok(r) => {
                 let loops = r

@@ -433,7 +433,7 @@ fn scan_with(
         a,
         b,
         &crate::boolean::section_table::SectionTable::default(),
-        &[],
+        crate::boolean::spline_known::SplineSettled::default(),
         band(),
         ops::SectionPath::Crossings,
         ops::Exempt::Nothing,
