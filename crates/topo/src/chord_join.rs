@@ -7445,6 +7445,19 @@ mod tests {
         let band = Band::new(1e-9, 1e-8).unwrap();
         let mut body = crate::Body::<f64>::new();
         let rim = rim_run(&mut body, 0.0, core::f64::consts::PI);
+        let face = body.face_of_linked(rim);
+        let wall = geom::Surface::Cylinder {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(1.0, Tol::witness()),
+        };
+        body.set_face_surface(
+            face,
+            crate::construction::FaceSurface::New {
+                surface: wall,
+                sense: geom_brep::FaceSense::ALONG,
+            },
+        )
+        .unwrap();
         let verdict = |normal: Vec3<f64>, leave: Vec3<f64>| {
             let plane = crate::test_support::split_plane(Point3::origin(), normal, Tol::witness());
             let ctx = SectionCtx {
@@ -7452,7 +7465,6 @@ mod tests {
                 normal: plane.normal,
                 plane_key: None,
             };
-            let face = body.face_of_linked(rim);
             let before = body.get_half_edge(rim).unwrap().prev;
             let leave = Leave {
                 at: [(before, leave); 2],
