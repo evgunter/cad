@@ -1820,4 +1820,5 @@ fn what_a_document_says_of_a_fold() {
         },
     );
     println!("three: {}", said(&doc, loft).1);
+    panic!("printed");
 }
