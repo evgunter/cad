@@ -259,6 +259,23 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
             .chain(&naming.graft_dead_edges)
             .copied()
             .collect();
+        // An edge that an operand's carve killed lost its record the same
+        // way, and a kept piece may have been split off it.
+        for (keys, carved) in [naming.a_keys, naming.b_keys]
+            .into_iter()
+            .zip(&naming.carved_lineage)
+        {
+            let in_result = |e: &EdgeKey| match keys {
+                topo::OperandKeys::Direct => Some(*e),
+                topo::OperandKeys::Grafted => grafted.get(e).copied(),
+                topo::OperandKeys::Absent => None,
+            };
+            for (g, f) in carved {
+                if let Some((g, f)) = in_result(g).zip(in_result(f)) {
+                    note_split(&mut self.split_from, g, f);
+                }
+            }
+        }
         // Each row read before any row's meets, which reach this step's
         // whole seams too.
         let mut read = Vec::with_capacity(naming.discards.len());

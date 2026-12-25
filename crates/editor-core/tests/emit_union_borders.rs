@@ -2959,6 +2959,55 @@ fn a_top_parted_along_a_line_cites_the_slants_that_part_it() {
     assert_right("a keel", &read, &[("p:z=2.00", slants)]);
 }
 
+/// The tool orders of `from − tools` over `members`, each read as
+/// [`read_splits`] does.
+fn cut_by_order((doc, ids, labels): &Members) -> Vec<(Vec<usize>, SplitsRead)> {
+    permutations(&(1..ids.len()).collect::<Vec<_>>())
+        .into_iter()
+        .map(|order| {
+            let tool = order.iter().map(|&i| ids[i].into()).collect();
+            let (doc, node) = insert(
+                doc.clone(),
+                Node::Subtract {
+                    from: ids[0].into(),
+                    tool: editor_core::Bodies::spelled(tool),
+                },
+            );
+            (order, read_splits(&doc, node, labels))
+        })
+        .collect()
+}
+
+/// **A wall that a later cut parts still cites what an earlier cut left it
+/// at.** The groove `a` leaves its slant at the block's bottom, along one edge
+/// from `y = 2` to `5`. The post `c` then takes the middle of the slant, and
+/// the far piece's edge was split off the middle's, which died with it. Both
+/// pieces meet the bottom, in either order of the tools, and with a second
+/// groove `b` beside `a`.
+#[test]
+fn a_slant_that_a_post_parts_cites_the_bottom_on_both_sides() {
+    let groove =
+        |xs: [f64; 3], y1, dy| Mem::Side(vec![(xs[0], 2.0), (xs[1], -1.0), (xs[2], -1.0)], y1, dy);
+    let p = ("p", b((0.0, 8.0), (0.0, 6.0), (0.0, 2.0)));
+    let a = ("a", groove([4.0, 2.0, 5.5], 5.0, 3.0));
+    let second = ("b", groove([3.0, 1.0, 4.0], 4.0, 1.0));
+    let c = ("c", b((4.0, 5.0), (3.0, 4.0), (0.0, 3.0)));
+    for (label, members) in [
+        ("two tools", vec![p.clone(), a.clone(), c.clone()]),
+        ("three tools", vec![p, a, second, c]),
+    ] {
+        let at = labelled("a_slant_that_a_post_parts", members);
+        for (order, read) in cut_by_order(&at) {
+            let read = read.unwrap();
+            let far = |set: &Vec<String>| set.contains(&"c:y=4.00".to_owned());
+            let bottom = |set: &&Vec<String>| set.contains(&"p:z=0.00".to_owned());
+            let slants: Vec<_> = read["a:slant"].iter().filter(|s| far(s)).collect();
+            assert!(!slants.is_empty(), "{label} {order:?}: {read:?}");
+            assert!(slants.iter().all(bottom), "{label} {order:?}: {slants:?}");
+        }
+    }
+}
+
 /// **A wall two grooves meet in is cited on both sides of the second.** `a`
 /// and `b` cut grooves from below whose tips meet at `(3, 3, 2)`. `b` leaves
 /// two slivers of `a`'s end wall at `y = 3`, one each side of it, and each
