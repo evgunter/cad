@@ -6911,8 +6911,10 @@ fn kernel_match<T: Decide>(
     vals: &SlotValues<T>,
 ) -> Result<sweep::LoftMatch<T>, NodeErrorKind> {
     use crate::LoftStrutEnd as E;
-    let crate::LoftMatch::Struts(struts) = matching else {
-        return Ok(sweep::LoftMatch::InOrder);
+    let struts = match matching {
+        crate::LoftMatch::InOrder => return Ok(sweep::LoftMatch::InOrder),
+        crate::LoftMatch::Wrap => return Ok(sweep::LoftMatch::Wrap),
+        crate::LoftMatch::Struts(struts) => struts,
     };
     let struts = struts
         .iter()
