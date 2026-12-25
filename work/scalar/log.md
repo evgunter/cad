@@ -3512,3 +3512,14 @@ build and takes ten seconds.
   `descend` reads, and `sectors::cut_ray`, which names a ray by the side that
   the bound does not show.
 - **PR 11058**'s lane has confirmed that it is on the fix pass.
+
+### 2026-12-25 09:54Z: the cone pair's crossing is in review (SCALAR orchestrator)
+
+- **PR 11072** (`53fed01e8d7`), the first of the ruling sweep's two: a cone's
+  crossing with its partner is formed from the two surfaces, and the angle that
+  the sweep found only picks between two rulings. Over 48 booleans the bodies are
+  the same and each asks one more decision, the pick; a ball asks none. A single
+  full review (`briefs/review-a-cone-pairs-crossing.md`), pointed at what the
+  PR's walk leaves out: it is of one ruled cone, at 45° and unit size, and the
+  pick's margin has that cone's sine in it.
+- The ruling sweep itself, the P1, is being built on top and waits for nothing.
