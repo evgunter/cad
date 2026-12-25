@@ -395,6 +395,93 @@ fn c1_random_cuts() {
     println!("built {built}, to look at {wrong}");
 }
 
+/// Claim 1: random cuts. `TORUS_SEEDS=a..b`.
+#[test]
+fn c1b_random_planes() {
+    let tol = Tol::witness();
+    let (from, to) = std::env::var("TORUS_SEEDS")
+        .ok()
+        .and_then(|s| {
+            let (a, b) = s.split_once("..")?;
+            Some((a.parse().ok()?, b.parse().ok()?))
+        })
+        .unwrap_or((0_u64, 6_u64));
+    let (mut built, mut wrong) = (0, 0);
+    for seed in from..to {
+        let mut s = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ 0xD1B5_4A32_D192_ED03;
+        let mut next = move || {
+            s ^= s << 13;
+            s ^= s >> 7;
+            s ^= s << 17;
+            (s >> 11) as f64 / (1u64 << 53) as f64
+        };
+        let mut body = donut(1.5, 0.5, tol);
+        let cuts = 1 + (next() * 3.0) as usize;
+        let mut told = Vec::new();
+        for _ in 0..cuts {
+            let tool = if next() < 0.0 {
+                // A rod somewhere through the tube, tilted.
+                let (th, rho) = (next() * 2.0 * PI, 0.08 + 0.25 * next());
+                let (tilt, rad) = (0.8 * (next() - 0.5), 1.2 + 0.6 * next());
+                told.push(format!("rod th {th:.3} rho {rho:.3} tilt {tilt:.3} at {rad:.3}"));
+                let m = Affine3::rotation_about_axis(
+                    Point3::new(0.0, 0.0, 0.0),
+                    Vec3::new(0.0, 1.0, 0.0),
+                    th,
+                ) * Affine3::translation(Vec3::new(rad, -2.0, -2.0 * tilt.tan()))
+                    * Affine3::rotation_about_axis(
+                        Point3::new(0.0, 0.0, 0.0),
+                        Vec3::new(1.0, 0.0, 0.0),
+                        -PI / 2.0 + tilt,
+                    );
+                prism(
+                    rigid_places(&[m], tol)[0],
+                    vec![p(-rho, 0.0, 1.0), p(rho, 0.0, 1.0)],
+                    4.5,
+                    tol,
+                )
+            } else {
+                // A half space at a random pose.
+                let (th, tilt, off) = (next() * 2.0 * PI, 0.0 * next(), 0.2 + 1.7 * next());
+                told.push(format!("plane th {th:.3} tilt {tilt:.3} off {off:.3}"));
+                let m = Affine3::rotation_about_axis(
+                    Point3::new(0.0, 0.0, 0.0),
+                    Vec3::new(0.0, 1.0, 0.0),
+                    th,
+                ) * Affine3::rotation_about_axis(
+                    Point3::new(0.0, 0.0, 0.0),
+                    Vec3::new(0.0, 0.0, 1.0),
+                    tilt,
+                ) * Affine3::translation(Vec3::new(0.0, 0.0, -5.0));
+                prism(
+                    rigid_places(&[m], tol)[0],
+                    vec![p(off, -5.0, 0.0), p(off + 6.0, -5.0, 0.0), p(off + 6.0, 5.0, 0.0), p(off, 5.0, 0.0)],
+                    10.0,
+                    tol,
+                )
+            };
+            match join(&body, &tool, &Op::Less, tol) {
+                Ok(b) => body = b,
+                Err(e) => told.push(format!("SKIPPED {}", &e[..e.len().min(60)])),
+            }
+        }
+        let faces = torus_faces(&body);
+        let good = topo::validate_geometric(&body, tol);
+        let bad = topo::validate_geometric(&turned(&body, tol), tol);
+        let over = matches!(&bad, Err(e) if e.iter().any(|e| matches!(e, ValidationError::SeamRegionOvercovered { .. })));
+        let only = matches!(&bad, Err(e) if e.iter().all(|e| matches!(e, ValidationError::SeamRegionOvercovered { .. })));
+        built += 1;
+        let flag = if good.is_err() || (!over && faces.len() > 1) { wrong += 1; "LOOK" } else { "ok" };
+        println!(
+            "{flag} seed {seed}: {told:?}\n   torus faces {}, true {}, turned over {over} (only {only}) {}",
+            faces.len(),
+            good.as_ref().map_or_else(|e| format!("{:?}", e.iter().map(short).collect::<Vec<_>>()), |()| "passes".into()),
+            if over { String::new() } else { format!("{:?}", bad.map_err(|e| e.iter().map(short).collect::<Vec<_>>())) },
+        );
+    }
+    println!("built {built}, to look at {wrong}");
+}
+
 /// Claim 4: a split ring, revolved: all of the ring but a slot.
 #[test]
 fn c4_split_ring_revolved() {
@@ -444,6 +531,149 @@ fn c4_split_ring_sawn() {
         match join(&ring, &saw, &Op::Less, tol) {
             Ok(b) => say(&what, &b, tol),
             Err(e) => println!("[{what}] {e}"),
+        }
+    }
+}
+
+/// Claims 3, 4, 11: rings of one arc-bounded region, far off and small, and
+/// a ring of three torus faces.
+#[test]
+fn c3_far_small_and_three_faces() {
+    let tol = Tol::witness();
+    println!("eps {:e}", tol.eps());
+    let far = |b: &Body<f64>, d: f64| {
+        topo::transform_rigid(
+            b,
+            &geom_core::RigidMotion::translation(Vec3::new(d, 0.7 * d, -0.3 * d)).unwrap(),
+        )
+        .unwrap()
+    };
+    let ring = |major: f64, minor: f64, angle: f64| {
+        revolved_about_y(
+            vec![p(major, -minor, 1.0), p(major, minor, 1.0)],
+            Revolution::Partial(angle),
+            tol,
+        )
+    };
+    for (major, minor, angle, d) in [
+        (0.05, 0.005, 3.0, 400.0),
+        (0.005, 0.0005, 3.0, 400.0),
+        (0.001, 0.0002, 5.0, 400.0),
+        (0.001, 0.0002, 5.0, 0.0),
+        (300.0, 5.0, 5.0, 0.0),
+    ] {
+        both(&format!("R {major} r {minor} over {angle}, {d} off"), &far(&ring(major, minor, angle), d), tol);
+    }
+    // Three arcs round the tube, whole and part of the ring.
+    let (r, t) = (0.5_f64, 2.0 * PI / 3.0);
+    let bulge = (t / 4.0).tan();
+    let tube: Vec<_> = (0..3)
+        .map(|k| {
+            let a = 0.3 + t * f64::from(k);
+            p(1.5 + r * a.cos(), r * a.sin(), bulge)
+        })
+        .collect();
+    both("a donut of three torus faces", &revolved_about_y(tube.clone(), Revolution::Full, tol), tol);
+    both("5 rad of a ring of three", &revolved_about_y(tube, Revolution::Partial(5.0), tol), tol);
+}
+
+/// Claim 4: the least hole the Boolean drills and the gate passes.
+#[test]
+fn c4_least_hole() {
+    let tol = Tol::witness();
+    println!("eps {:e}", tol.eps());
+    for (major, minor, rho) in [
+        (1.5, 0.5, 0.0001),
+        (1.5, 0.5, 0.0002),
+        (1.5, 0.5, 0.0003),
+        (1.5, 0.5, 0.001),
+        (1.5, 0.5, 0.006),
+        (1.5, 0.5, 0.02),
+        (0.05, 0.005, 0.001),
+        (0.18, 0.015, 0.0025),
+    ] {
+        let cut = rod(rho, (major, -2.0 * minor, 0.2 * minor), 4.0 * minor, tol);
+        let what = format!("donut R {major} r {minor}, hole {rho}");
+        match join(&donut(major, minor, tol), &cut, &Op::Less, tol) {
+            Ok(b) => say(&what, &b, tol),
+            Err(e) => println!("[{what}] {}", &e[..e.len().min(150)]),
+        }
+    }
+}
+
+/// Claim 13: one solid with two torus regions of one face each.
+#[test]
+fn c13b_two_bulges() {
+    let tol = Tol::witness();
+    let d = donut(1.5, 0.5, tol);
+    let hex = |a: f64, m: Affine3<f64>| {
+        prism(
+            rigid_places(&[m], tol)[0],
+            vec![
+                p(-a, 0.0, 0.0),
+                p(-1.0, -2.5, 0.0),
+                p(1.0, -2.5, 0.0),
+                p(a, 0.0, 0.0),
+                p(1.0, 2.5, 0.0),
+                p(-1.0, 2.5, 0.0),
+            ],
+            2.0,
+            tol,
+        )
+    };
+    let about = |th: f64, y: f64| {
+        Affine3::translation(Vec3::new(0.0, y, 0.0))
+            * Affine3::rotation_about_axis(Point3::new(0.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0), th)
+    };
+    for (what, tool) in [
+        ("hex, plane +", hex(1.8, about(PI / 2.0, 1.0))),
+        ("hex, plane -", hex(1.8, about(-PI / 2.0, -1.0))),
+        ("hex 1.75", hex(1.75, about(PI / 2.0, 1.0))),
+    ] {
+        for (order, a, b) in [("donut first", &d, &tool), ("prism first", &tool, &d)] {
+            match join(a, b, &Op::Union, tol) {
+                Ok(b) => {
+                    let what = format!("{what}, {order}");
+                    both(&what, &b, tol);
+                    let faces = torus_faces(&b);
+                    say(&format!("{what}: one bit turned"), &flip(&b, &faces[..1], tol), tol);
+                    say(&format!("{what}: both bits turned"), &flip(&b, &faces, tol), tol);
+                    return;
+                }
+                Err(e) => println!("[{what}, {order}] {}", &e[..e.len().min(160)]),
+            }
+        }
+    }
+}
+
+/// Grooves: a torus region whose sound bit is false.
+#[test]
+fn c1c_groove() {
+    let tol = Tol::witness();
+    let block = |y0: f64, y1: f64| {
+        prism(
+            SketchPlane::xy_at(Point3::new(0.0, 0.0, -3.0)),
+            vec![p(-3.1, y0, 0.0), p(3.0, y0, 0.0), p(3.0, y1, 0.0), p(-3.1, y1, 0.0)],
+            6.2,
+            tol,
+        )
+    };
+    let d = donut(1.5, 0.5, tol);
+    for (what, b) in [
+        ("a groove 0.6 deep", join(&block(-2.0, 0.1), &d, &Op::Less, tol)),
+        ("a block round half a donut", {
+            let half = prism(
+                SketchPlane::xy_at(Point3::new(0.0, 0.0, -3.0)),
+                vec![p(-3.1, -1.2, 0.0), p(0.3, -1.2, 0.0), p(0.3, 1.1, 0.0), p(-3.1, 1.1, 0.0)],
+                6.2,
+                tol,
+            );
+            join(&half, &d, &Op::Less, tol)
+        }),
+    ] {
+        match b {
+            Ok(b) => both(what, &b, tol),
+            Err(e) => println!("[{what}] {}", &e[..e.len().min(200)]),
         }
     }
 }
