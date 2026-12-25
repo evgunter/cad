@@ -9004,7 +9004,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                         }));
                         continue;
                     }
-                    Ok(geom_brep::curve_pair::on_surface::CoSurface::Touch) => {
+                    Ok(geom_brep::curve_pair::on_surface::CoSurface::Touch(_)) => {
                         return Err(uncertified());
                     }
                     // A stretch of the arc read in band: the cut-in's own
