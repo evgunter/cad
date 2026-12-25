@@ -11205,7 +11205,7 @@ mod spline_face_rows {
         let pierce = CurvedEvent::Pierce {
             t: 0.5,
             p: Point3::new(1.0, 0.0, 0.5),
-            at: super::StandsOn::In(None),
+            at: super::StandsOn::In(super::MintedBy::Crossing),
             plane: None,
             chart: None,
             on_edge: None,
