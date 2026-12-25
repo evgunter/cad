@@ -70,6 +70,40 @@ show, by reading:
 |---|---|---|
 | `bound_side::read` | clear of the charge | Zero, as a tie, which descends and refuses as uncertified on a spline face; Negative, as a definite charge refusal |
 | `sectors::cut_ray` | off the line | Zero or past it, as "along the line": **this one goes on**, and names the ray |
+| `link::metric::settle_held` | past the slack | nothing: a sign is kept only where the distance less the slack keeps it, and two ends decided apart refuse as `Refusal::Slack`. Main's caller since PR 11007; stays on `HeldTerms`, whose answers either way it uses |
+
+## A computed floor answers one side, 2026-12-25
+
+The same fault stood in check 4's floors and levers, which are readings
+less a bound held in `Held<T>`: `Positivity::positive_held` refused one
+below zero as a definite miss. `Margin::lower_bound` decides them now
+(`crates/geom-core/src/predicate/held.rs`): positive, or undecided. The
+Lipschitz floors (`Reach`) are so for a net, a circle and a line, whose
+bounds are formed at `T` (`Held::bound_read`), and the apex parts' floor
+(`ApexFloor`) and a net's levers are.
+
+**Left in `projected.rs`:** the sectors and levers of a closed form
+(`piece_sector`, `closed_form_meters`),
+floors over a piece's box at `T` that are entered as readings. One not
+positive is `SectorRefused`, told at rest as an image that "runs into its
+chart's singular set", which is more than such a floor shows, and at a mint
+as `LaneGap::Pose`. Leaving it undecided moves what a mint answers, so it
+needs its own look and is not taken here.
+
+The lists above are left too, on plain margins.
+
+## What an open answer costs
+
+- **A bound that is the distance itself loses its answer.**
+  `Margin::upper_bound` drops its far side whatever went into it, where
+  `lower_bound` keeps every answer that no bound went into. Two coaxial
+  cylinders part by exactly `carrier_eq::displacement_over`, and at 20ε the
+  class says "not shown to stand on it" where it could say "off". The means
+  exists: a distance measured at one place beside the bound
+  (`k_stats::decide_measured`).
+- **`ClassReading::Bounded`'s lever can be the wrong one.** It offers to
+  tighten ε below the gap between the faces. Two equal nets with one vertex
+  slid along them have no gap.
 
 ## Done when
 

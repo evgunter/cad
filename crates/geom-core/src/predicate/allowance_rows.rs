@@ -27,6 +27,7 @@
 use super::*;
 use crate::interval::Interval;
 use crate::real::Real;
+use crate::solved::Reach;
 use crate::sym::{Sym, SymBudget, with_session};
 use crate::test_support::RawEnds as _;
 use crate::test_support::fixture_lever;
@@ -670,6 +671,36 @@ fn a_bounds_refusal_is_terminal_only_where_every_smaller_bound_is_in_band() {
             verdict_of(Margin::of(at(-5e-9)).less(-1e-8)),
             false,
             "less: across the zero from it",
+        ),
+        (
+            verdict_of(Margin::of(at(5e-9)).less_unsettled(2e-9)),
+            false,
+            "a bound that can grow: in band at zero too, and past it at a larger one",
+        ),
+        (
+            verdict_of(Margin::of(at(5e-9)).less_reach_floored(Reach::metres(2e-9))),
+            true,
+            "floored: in band at zero too",
+        ),
+        (
+            verdict_of(Margin::of(at(5e-9)).either_way(Reach::metres(2e-8))),
+            true,
+            "either way: in band alone, however far the reach",
+        ),
+        (
+            verdict_of(Margin::of(at(-5e-9)).either_way(Reach::metres(2e-8))),
+            true,
+            "either way: the same, below",
+        ),
+        (
+            verdict_of(Margin::of(at(1.2e-8)).either_way(Reach::metres(5e-9))),
+            false,
+            "either way: past the band alone",
+        ),
+        (
+            verdict_of(Margin::of(at(1.2e-8)).within(Reach::metres(5e-9))),
+            false,
+            "within: the same of a distance",
         ),
         (
             verdict_of(Margin::levered_at(at(5e-9), fixture_lever(1.0))),

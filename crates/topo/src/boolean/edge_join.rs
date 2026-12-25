@@ -1145,7 +1145,7 @@ struct StationOn<T> {
     t: T,
     /// How far along, in metres, another candidate could lie
     /// ([`geom::OnCarrier::On`]).
-    reach: Option<f64>,
+    reach: Option<geom_core::solved::Reach>,
     zero: geom_core::MarginDiag,
 }
 
@@ -1196,7 +1196,7 @@ fn past<T: Decide>(
         return Ok(order == Sign::Positive);
     };
     let least = geom::carrier_speed::speed_inf_between(carrier, at, station.t);
-    let arc = Margin::metered(beyond, least).less_between(-reach, reach);
+    let arc = Margin::metered(beyond, least).either_way(reach);
     let read = decide_reported(row, arc, band).map_err(Escalation::erased)?;
     match read.sign {
         Sign::Positive => Ok(true),
@@ -1750,7 +1750,7 @@ fn short_of_a_turn<T: Decide>(
     carrier: &geom::Curve3<T>,
     (t0, t1): (T, T),
     backward: bool,
-    (read, reach): (T, Option<f64>),
+    (read, reach): (T, Option<geom_core::solved::Reach>),
     far: geom_core::Point3<T>,
     band: Band,
 ) -> Option<T> {
@@ -1772,7 +1772,7 @@ fn short_of_a_turn<T: Decide>(
     let room = Margin::metered(room, least);
     let row = EdgeJoinRead::FarShortOfATurn;
     let short = match reach {
-        Some(reach) => geom_core::k_stats::decide(row, room.less(reach), band),
+        Some(reach) => geom_core::k_stats::decide(row, room.less_reach(reach), band),
         None => geom_core::k_stats::decide(row, room, band),
     };
     if matches!(short, Ok(Sign::Positive)) {
@@ -2398,7 +2398,8 @@ mod carry {
             let step = 1e-3 / geom::carrier_speed::speed_at_any(&c, 0.4);
             for (up, beyond) in [(false, false), (false, true), (true, false), (true, true)] {
                 let t = if up == beyond { 0.4 + step } else { 0.4 - step };
-                let past = |reach| {
+                let past = |reach: Option<f64>| {
+                    let reach = reach.map(geom_core::solved::Reach::metres);
                     let station = super::StationOn { t, reach, zero };
                     super::past(&c, station, 0.4, up, band)
                 };
@@ -2437,8 +2438,9 @@ mod carry {
                     let short = TAU - arc / least;
                     if backward { -short } else { short }
                 };
-                let held = |arc: f64, reach| {
+                let held = |arc: f64, reach: Option<f64>| {
                     let read = far(arc);
+                    let reach = reach.map(geom_core::solved::Reach::metres);
                     super::short_of_a_turn(&c, kept, backward, (read, reach), c.eval(read), band)
                 };
                 let label = format!("least {least}, backward {backward}");
@@ -4709,6 +4711,41 @@ mod spline_face {
             }
         }
         assert_eq!(on_plus.len(), 2, "the wall on each side of the edge");
+    }
+
+    /// **A vertex on a closed wall's smooth seam joins**: the rim across the
+    /// seam of a straight closed wall, split on the seam, reads the wall's
+    /// one normal there from both its edges, square to the end it bounds.
+    /// The joined rim runs past the seam as the one split did, and the body
+    /// finishes.
+    #[test]
+    fn a_vertex_on_a_smooth_seam_of_the_wall_joins() {
+        use crate::test_support_closed_wall::{barrel_solid, straight_barrel};
+        let tol = Tol::witness();
+        let mut body = barrel_solid(&straight_barrel(), (0.2, 0.7), tol);
+        let rim = body
+            .edges()
+            .map(|(e, _)| e)
+            .find(|&e| {
+                let (t0, t1) = body.edge(e).unwrap().certified().unwrap().params();
+                t0 < 1.0 && 1.0 < t1
+            })
+            .expect("a rim across the seam");
+        let edges = body.edges().count();
+        // Stated as the booleans state it, its faces' intersection.
+        let band = Band::linear(tol).unwrap();
+        super::super::describe_edges(&mut body, [rim], &[], band, tol)
+            .unwrap_or_else(|e| panic!("the rim is described: {e:?}"));
+        let w = body.split_edge(rim, 1.0, tol).unwrap().vertex;
+        let p = body.get_point(body.get_vertex(w).unwrap().point).unwrap();
+        assert!((p.x - 1.0).abs() < 1e-15 && p.y.abs() < 1e-15, "{p:?}");
+        let split = (body, w);
+        assert_eq!(says(&split), Says::Joins);
+        let mut body = split.0;
+        let joined = body.join_edges(band, tol).expect("the join");
+        assert_eq!(joined.len(), 1);
+        let whole = crate::test_support::finished("the joined wall", body, tol);
+        assert_eq!(whole.edges().count(), edges);
     }
 
     /// The wall holds one of the two edges and curls away under the other,
