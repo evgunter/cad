@@ -1980,6 +1980,7 @@ mod tests {
             Node::Extrude {
                 profile: profile.into(),
                 distance: Formula::var(depth, Dimension::Length),
+                slide: pncad::document::straight(),
             },
             tol,
         );

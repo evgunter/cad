@@ -156,6 +156,7 @@ fn a_lofted_box_is_the_extruded_box() {
             let depth = Extrusion::Distance {
                 side: ExtrudeSide::Along,
                 depth: size,
+                slide: geom_core::Vec2::zero(),
             };
             let extruded = extrude(&profile, depth, tol())
                 .expect("the box extrudes")
@@ -467,6 +468,7 @@ fn a_collinear_vertex_leaves_the_extrusions_faces() {
     let depth = Extrusion::Distance {
         depth: 2.0,
         side: ExtrudeSide::Along,
+        slide: geom_core::Vec2::zero(),
     };
     let extruded = extrude(&profile, depth, tol()).expect("the outline extrudes");
     let lofted = loft(
@@ -691,5 +693,54 @@ fn two_plane_walls_a_sliver_apart_refuse_typed() {
     assert!(
         said.contains("wall that starts at") && said.contains("the wall that ends there"),
         "both walls are named: {said}"
+    );
+}
+
+/// **A wall from a line to a corner is a triangle, stored as its plane**,
+/// and one from an arc to a corner keeps its net, which is a cone's: a
+/// rectangle under a circle, and three triangles each turned half round on
+/// the last, whose walls come to corners on both sides of the section
+/// between them.
+#[test]
+fn a_wall_that_comes_to_a_corner_is_its_triangle() {
+    use sweep::test_support::{rectangle_to_circle, vertex_struts};
+    let (sections, places, struts) = rectangle_to_circle(4.0, 6.0);
+    let hull = loft_body::<f64>(&sections, &places, &struts, 1, tol()).expect("the hull builds");
+    assert_eq!(planes_and_nets(&hull.body), (2 + 4, 4));
+
+    let triangle = |s: f64| polygon(&[(s, 0.0), (-0.5 * s, s), (-0.5 * s, -s)]);
+    let (alternate, turned): (&[usize], &[usize]) = (&[0, 1, 1, 2, 2, 3], &[2, 2, 3, 3, 4, 4]);
+    let stack = loft_body::<f64>(
+        &[triangle(2.0), triangle(-2.0), triangle(2.0)],
+        &stacked_at(&[0.0, 2.0, 4.0]),
+        &vertex_struts(&[&[(3, alternate), (3, turned), (3, alternate)]]),
+        1,
+        tol(),
+    )
+    .expect("the two slabs build");
+    assert_eq!(planes_and_nets(&stack.body), (2 + 12, 0));
+    // Each slab is the prismatoid on its two triangles, by Simpson over the
+    // area, whose middle section is a hexagon: the mean of the triangles'
+    // areas and their mixed one.
+    let area = |p: [(f64, f64); 3], q: [(f64, f64); 3]| {
+        (0..3)
+            .map(|i| {
+                let ((ax, ay), (bx, by)) = (p[i], p[(i + 1) % 3]);
+                // The support of `q` along the side's outward normal.
+                let (nx, ny) = (by - ay, ax - bx);
+                0.5 * q
+                    .map(|(x, y)| x * nx + y * ny)
+                    .into_iter()
+                    .fold(f64::MIN, f64::max)
+            })
+            .sum::<f64>()
+    };
+    let corners = |s: f64| [(s, 0.0), (-0.5 * s, s), (-0.5 * s, -s)];
+    let (p, q) = (corners(2.0), corners(-2.0));
+    let want = 2.0 * 2.0 / 3.0 * (area(p, p) + area(p, q) + area(q, q));
+    let (got, pad) = volume(&finished("the stack", stack.body.into_body(), tol()));
+    assert!(
+        (got - want).abs() <= pad + 1e-9 * want,
+        "{got} ± {pad} against {want}"
     );
 }

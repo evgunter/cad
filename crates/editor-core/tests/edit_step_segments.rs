@@ -56,9 +56,9 @@ use crate::fixture;
 
 use editor_core::test_support::evaluate;
 use editor_core::{
-    CancelToken, CanonicalSegment, CapEnd, EvalOptions, Evaluation, Formula, LoopProgram, Node,
-    ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, RoleSeg,
-    StepSegmentsError, ValuePayload, WrittenAt, names::EntityKey, names::Entry,
+    CancelToken, CanonicalSegment, CapEnd, EvalOptions, Evaluation, Formula, LoftRim, LoopProgram,
+    Node, ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId,
+    RoleSeg, StepSegmentsError, ValuePayload, WrittenAt, names::EntityKey, names::Entry,
 };
 use fixture::{insert, len, len2, on_frame, tol};
 use geom_core::{Point2, Vec2};
@@ -388,6 +388,7 @@ fn prism(id: &str, points: Vec<(f64, f64)>) -> (ProfileDoc, RecipeNodeId, Recipe
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     (doc, profile, ext)
@@ -637,7 +638,7 @@ fn loft_wall(
     };
     let seg = RoleSeg::LoftWall(
         (slab..=slab + 1)
-            .map(|k| Some((sids[k], piece(sections[k])?)))
+            .map(|k| Some((sids[k], LoftRim::Side(piece(sections[k])?))))
             .collect::<Option<Vec<_>>>()?,
     );
     match ev.table_at(loft)?.lookup(&fixture::fname(loft, seg))? {
@@ -1882,6 +1883,7 @@ fn arc_prism(
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     (doc, profile, ext, exprs)
@@ -2180,6 +2182,7 @@ fn a_fillets_radius_reaches_its_arcs_wall() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let ev = run(&doc);
@@ -2291,6 +2294,7 @@ fn an_arrival_steps_fillet_arc_is_answered_and_its_via_arc_is_not() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let ev = run(&doc);
@@ -2562,6 +2566,7 @@ fn rotated_arc_prism(
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     (doc, profile, ext, vec![r1, r2])
@@ -2959,6 +2964,7 @@ fn a_one_radius_fused_step_attaches_to_its_fillet_arc() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let ev = run(&doc);
@@ -3063,6 +3069,7 @@ fn a_fused_steps_three_radii_each_reach_their_own_wall() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let ev = run(&doc);

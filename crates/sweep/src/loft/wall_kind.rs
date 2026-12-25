@@ -15,7 +15,8 @@
 //! led there.
 //!
 //! **The plane** ([`is_plane`]) is the kind of a wall whose every piece is a
-//! line. Its normal is the direction of the wall's area vector, half the
+//! line. A slab from a line to a corner is the triangle of its three
+//! points, which is one with nothing to read but its normal. Its normal is the direction of the wall's area vector, half the
 //! cross product of a slab's diagonals, so the two readings that follow
 //! are lengths:
 //!
@@ -36,7 +37,8 @@
 //! off the plane stored for it, which passes through their mean.
 
 use super::LoftRead;
-use crate::swept::{SweptSeg, Unit3, decide};
+use crate::strut::RimPiece;
+use crate::swept::{SweptKind, Unit3, decide};
 use geom::{NurbsSurface, Surface};
 use geom_core::k_stats::{AttemptEnd, Ended, read_in_turn};
 use geom_core::linalg::{UnitVec3, UnitVec3Error};
@@ -44,11 +46,12 @@ use geom_core::{Band, Decide, Margin, Point3, RigidMotion, Sign, Vec3};
 
 /// **One section's piece of a wall**, as [`wall_kind`] reads it.
 pub(super) struct SectionPiece<'a, T: Decide> {
-    /// The piece's traversal in its sketch.
-    pub(super) seg: &'a SweptSeg<T>,
+    /// The piece's traversal in its sketch, or the corner that the section
+    /// gives the wall for its rim.
+    pub(super) rim: &'a RimPiece<T>,
     /// Its start and end, placed.
     pub(super) ends: [Point3<T>; 2],
-    /// A line's direction, placed; `None` for an arc.
+    /// A line's direction, placed; `None` for an arc and for a corner.
     pub(super) run: Option<Unit3<T>>,
 }
 
@@ -61,6 +64,11 @@ pub(super) fn wall_kind<T: Decide>(
     net: &NurbsSurface<T>,
     band: Band,
 ) -> Option<Surface<T>> {
+    // A corner is a rim of a slab alone (`CornerRimDegree`): a wall ruled
+    // from a line to it.
+    if pieces.len() != 2 && pieces.iter().any(|p| p.rim.side().is_none()) {
+        return None;
+    }
     let lines: Option<Vec<Line<T>>> = pieces.iter().map(Line::of).collect();
     plane_or_net(&lines?, net, band)
 }
@@ -108,29 +116,34 @@ enum Form {
     Net,
 }
 
-/// A section's line piece: its ends, direction and length.
+/// A section's line piece, or the corner it gives the wall.
 struct Line<T: Decide> {
     ends: [Point3<T>; 2],
-    run: Vec3<T>,
-    length: T,
+    /// A line's direction and length, `None` for a corner.
+    along: Option<(Vec3<T>, T)>,
 }
 
 impl<T: Decide> Line<T> {
     fn of(piece: &SectionPiece<'_, T>) -> Option<Self> {
-        let crate::swept::SweptKind::Line { stride } = piece.seg.kind.get() else {
-            return None;
+        let along = match piece.rim {
+            RimPiece::Corner(_) => None,
+            RimPiece::Side(seg) => {
+                let SweptKind::Line { stride } = seg.kind.get() else {
+                    return None;
+                };
+                Some((piece.run?.get(), stride.length()))
+            }
         };
         Some(Self {
             ends: piece.ends,
-            run: piece.run?.get(),
-            length: stride.length(),
+            along,
         })
     }
 }
 
 /// **The plane through the wall over `lines`**, whatever stands off it: the
 /// wall's area vector its normal, the corners' mean its origin, the first
-/// piece its chart's `u`.
+/// line its chart's `u`.
 fn the_plane<T: Decide>(lines: &[Line<T>], band: Band) -> Result<RigidMotion<T>, UnitVec3Error> {
     // Twice the slabs' area vectors over the diagonals that lever them,
     // so the vector normalized is a height.
@@ -150,7 +163,11 @@ fn the_plane<T: Decide>(lines: &[Line<T>], band: Band) -> Result<RigidMotion<T>,
         .iter()
         .fold(Vec3::zero(), |sum, &p| sum + (p - from))
         / T::integer(corners.len());
-    let along = lines[0].ends[1] - lines[0].ends[0];
+    let first = lines
+        .iter()
+        .find(|l| l.along.is_some())
+        .unwrap_or_else(|| unreachable!("a wall has a side on one section at least"));
+    let along = first.ends[1] - first.ends[0];
     RigidMotion::from_aim_and_reference(from + mean, normal, along, LoftRead::WallFrame, band)
         .map_err(|e| e.error)
 }
@@ -178,8 +195,12 @@ fn is_plane<T: Decide>(
             // The diagonals are parallel to the plane, so a side falls by
             // what the other rises, `h = L₀·d₀·n = −L₁·d₁·n`, and the fourth
             // corner stands `2h` off the plane of the rest.
-            let area = (near.run - far.run).dot(n) * near.length * far.length * T::integer(2);
-            if !flat(Margin::over_lever(area, near.length + far.length))? {
+            let (Some((d0, l0)), Some((d1, l1))) = (near.along, far.along) else {
+                // The triangle of a line and a corner.
+                return Ok(true);
+            };
+            let area = (d0 - d1).dot(n) * l0 * l1 * T::integer(2);
+            if !flat(Margin::over_lever(area, l0 + l1))? {
                 return Ok(false);
             }
             [0, 1].map(|side| vec![near.ends[side], far.ends[side]])
@@ -240,8 +261,7 @@ mod tests {
                 let step = point(b) - point(a);
                 Line {
                     ends: [point(a), point(b)],
-                    run: step / step.norm(),
-                    length: step.norm(),
+                    along: (a != b).then(|| (step / step.norm(), step.norm())),
                 }
             })
             .collect();
@@ -290,6 +310,21 @@ mod tests {
         let (o, n) = (frame.origin(), frame.axis());
         assert_eq!([o.x, o.y, o.z], [1.0, 0.0, 0.5]);
         assert_eq!([n.x, n.y, n.z], [0.0, -1.0, 0.0]);
+    }
+
+    /// A slab from a line to a corner, on either section, is the plane of
+    /// its three points, facing along its net.
+    #[test]
+    fn a_line_to_a_corner_is_the_plane_of_its_three_points() {
+        let (a, b, tip) = ([0.0, 0.0, 0.0], [2.0, 0.0, 0.0], [0.5, 0.0, 1.0]);
+        for (wall, normal) in [([[a, b], [tip; 2]], -1.0), ([[tip; 2], [a, b]], 1.0)] {
+            let Some(Surface::Plane { frame }) = read(&wall) else {
+                panic!("a triangle is a plane")
+            };
+            let (n, u) = (frame.axis(), frame.u_ref());
+            assert_eq!([n.x, n.y, n.z], [0.0, normal, 0.0]);
+            assert_eq!([u.x, u.y, u.z], [1.0, 0.0, 0.0]);
+        }
     }
 
     /// [`LoftRead::WallFlat`] through two sections is the fourth corner's
@@ -401,8 +436,7 @@ mod tests {
             let a = Point3::new(at(0.0), at(0.0), at(z));
             Line {
                 ends: [a, a + run * length],
-                run,
-                length,
+                along: Some((run, length)),
             }
         };
         let flat = net(&[
