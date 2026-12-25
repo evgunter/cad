@@ -54,33 +54,33 @@ enum Hole {
 type Lane = Sym<Interval>;
 type Built<T> = (Body<T>, LoopKey, Option<LoopKey>);
 
-/// The corners of `pieces`, and the arc from corner `i` on, as a carrier and
-/// its span.
-type Drawn<T> = (Point3<T>, Option<(geom::Curve3<T>, T, T)>);
+/// An arc's carrier and span.
+type Span<T> = (geom::Curve3<T>, T, T);
+
+/// The corners of `pieces`, and the arc from corner `i` on, as drawn and
+/// turned about, since an edge is minted either way along it.
+type Drawn<T> = (Point3<T>, Option<[Span<T>; 2]>);
+
 fn corners<T: Decide>(pieces: &[Piece], len: &dyn Fn(At) -> T) -> Vec<Drawn<T>> {
     let mut out = Vec::new();
     for p in pieces {
         match *p {
             Pt(x, y) => out.push((Point3::new(len(x), len(y), T::zero()), None)),
             Arc((x, y), r, from, to, joined) => {
-                let z = if to > from {
-                    T::one()
-                } else {
-                    T::zero() - T::one()
-                };
                 let sign = if to > from { 1.0 } else { -1.0 };
-                let circle = geom::Curve3::circle(
-                    Point3::new(len(x), len(y), T::zero()),
-                    Vec3::new(T::zero(), T::zero(), z),
-                    geom_core::Size::fixture(len(r)),
-                    Vec3::new(T::one(), T::zero(), T::zero()),
-                );
-                let (t0, t1) = (
-                    T::from_f64((sign * from).to_radians()),
-                    T::from_f64((sign * to).to_radians()),
-                );
-                let (a, b) = (circle.eval(t0), circle.eval(t1));
-                out.push((a, Some((circle, t0, t1))));
+                let about = |sign: f64, (t0, t1): (f64, f64)| {
+                    let circle = geom::Curve3::circle(
+                        Point3::new(len(x), len(y), T::zero()),
+                        Vec3::new(T::zero(), T::zero(), T::from_f64(sign)),
+                        geom_core::Size::fixture(len(r)),
+                        Vec3::new(T::one(), T::zero(), T::zero()),
+                    );
+                    let at = |degrees: f64| T::from_f64((sign * degrees).to_radians());
+                    (circle, at(t0), at(t1))
+                };
+                let (ahead, back) = (about(sign, (from, to)), about(-sign, (to, from)));
+                let (a, b) = (ahead.0.eval(ahead.1), ahead.0.eval(ahead.2));
+                out.push((a, Some([ahead, back])));
                 if !joined {
                     out.push((b, None));
                 }
@@ -93,27 +93,12 @@ fn corners<T: Decide>(pieces: &[Piece], len: &dyn Fn(At) -> T) -> Vec<Drawn<T>> 
 fn arc_on<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     edge: EdgeKey,
-    (carrier, t0, t1): (geom::Curve3<T>, T, T),
+    (carrier, t0, t1): Span<T>,
     tol: Tol,
 ) -> Option<()> {
-    let spec =
-        geom_brep::EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(carrier), t0, t1)?;
+    let carrier = geom_brep::StatedCurve::new(carrier);
+    let spec = geom_brep::EdgeCurveSpec::arc_of_circle(carrier, t0, t1)?;
     body.set_edge_curve(edge, spec, tol).ok().map(|_| ())
-}
-
-fn backward<T: Decide>((carrier, t0, t1): (geom::Curve3<T>, T, T)) -> (geom::Curve3<T>, T, T) {
-    let geom::Curve3::Circle(c) = &carrier else {
-        unreachable!()
-    };
-    #[allow(clippy::disallowed_methods)]
-    let centre = c.frame().origin();
-    let turned = geom::Curve3::circle(
-        centre,
-        c.axis() * (T::zero() - T::one()),
-        geom_core::Size::fixture(c.radius()),
-        Vec3::new(T::one(), T::zero(), T::zero()),
-    );
-    (turned, T::zero() - t1, T::zero() - t0)
 }
 
 fn chain<T: Decide + crate::props::AtRestPolicy>(
@@ -144,9 +129,8 @@ fn chain<T: Decide + crate::props::AtRestPolicy>(
         .ok()?;
     edges.push(closed.edge);
     for (&edge, d) in edges.iter().zip(drawn) {
-        if let Some(arc) = d.1.clone() {
-            arc_on(body, edge, arc.clone(), tol)
-                .or_else(|| arc_on(body, edge, backward(arc), tol))?;
+        if let Some([ahead, back]) = d.1.clone() {
+            arc_on(body, edge, ahead, tol).or_else(|| arc_on(body, edge, back, tol))?;
         }
     }
     Some(closed.he_plus)
