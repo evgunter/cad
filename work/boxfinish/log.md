@@ -6800,3 +6800,42 @@ differ in whose finality speaks. That is the lane's next PR.
 - **ATTEMPTS has the star plates' generator and seeds** (`boxfinish/probe-star-plates`). The traced draw 1:43 was open on
   main alone, not on both trees as our entry in their row says; they were told on PR 11002.
 - All lanes are at work, none quiet for an hour. RESTFRONT's PRs 10868 and 10099 have not moved; nothing waits on them.
+
+### 2026-12-25 ~11:00Z
+
+- **A `min` over expressions loses an identity.** PR 11024's fix pass read
+  one margin for a pair's touches, the farthest's distance from its nearest
+  shared corner. A circle's two halves touch at both corners, and through
+  `min` and `max` the algebra no longer saw each distance as zero, so a circle
+  with its centre and radius over a box was refused. Main asks each touch
+  against each corner. Its own slow row caught it on a hosted probe; two
+  readings (the reviewer's, on an earlier head, and mine) did not. Cured by a
+  ladder over touches and corners (`touches_past_corners`, 6fecd520c45), read.
+  What a reader should ask of any margin made by `min` or `max`: which of the
+  readings it stands for was an identity.
+- **PR 11076** (a straight edge leaves its corner on its course) read whole at
+  3739615c4b8, right; my read is its review. It gains 1 of 1,600 draws and
+  loses none. `face_reading` stays on the stored line, since the body keeps
+  what is solved from its parameter: P2 row in the PR.
+- **PR 11079** (a pick asks for no proof) read whole at 3c42c3f6e86, right:
+  3,858,305 picks asked both ways, none differs. It clashes with main, which
+  brought its own `predicate::Asked` (Sign, Claim, Past) beside the PR's.
+  Told to make the pick one more thing that `Against` asks, so that its wrapper
+  type and `Decide::pick_within` go. The door `shown` (a cull asks whether it
+  is shown positive) is read at 72782681325, right, and stacks on it.
+- **A wall's section is read once** (P1,
+  `a-split-reads-one-walls-section-once-for-each-face-of-the-wall`): GO after
+  PR 11065's fix pass. One table by surface, filled before the first chord,
+  its lever the union of the wall's faces that the plane crosses. 123 walls and
+  240 borderline cuts moved no class. The Boolean's 27 circles are a unit of
+  their own, to be filed with it. SHELL is told on PR 10461.
+- **PR 11002** (a found meeting answers for its stretch): fix pass read whole,
+  frozen at b8c389a48f0; the second review runs since 10:14Z. It does not wait
+  for ATTEMPTS' PR 11050 unless a loss with real steps is found; the harness
+  that found two with random steps is theirs to use (`boxfinish/probe-walk-wild`).
+- **Read and right, waiting for their lanes' last runs**: PR 10984 at
+  ad3b3b36643 (second reading APPROVE), PR 11007 at 45a40a567b4, PR 11017 at
+  31b60542c7e. The last two compile with main da1eed6f350.
+- PR 11011's closure run is red for fast rows over the 1 s bar alone (16,856
+  pass); the drift check owns those.
+- The standing docs were read again at 10:21Z and 10:32Z, after compactions.
