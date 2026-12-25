@@ -110,6 +110,7 @@
 pub use cone_torus::ConeTorusRead;
 pub use gap::GapSweepRead;
 use geom::{Curve3, NurbsCurve3, Surface, SurfaceKind};
+use geom_core::k_stats::{Pick, choose, choose_at};
 use geom_core::scalar_map::MapScalar as _;
 use geom_core::{
     Band, Decide, Decided, Indeterminate, Margin, MarginDiag, Point3, Real, Sign, Vec3,
@@ -153,7 +154,9 @@ pub use plane_torus::{
     PlaneTorusMeridian, PlaneTorusPose, PtCut, PtPinch, PtStance, plane_torus_closed_form,
 };
 pub use ruling::RulingRead;
-pub use spline_implicit::{FaceEnds, FacesDeclined, FacesRead, RingAngles, SplineImplicitPose};
+pub use spline_implicit::{
+    FaceChart, FaceEnds, FacesDeclined, FacesRead, ImplicitFace, RingAngles, SplineImplicitPose,
+};
 pub use spline_pair::{KnownPair, KnownRow, SplinePairPose};
 pub use torus::{
     AxisPose, CtStance, CylinderTorusPose, Ring, SphereTorusPose, StStance, TorusGap,
@@ -199,6 +202,42 @@ geom_core::decisions! {
         SiteInSpanPastNear,
         /// The two bounds of one overshoot disagree.
         SiteInSpanPastStraddle,
+    }
+}
+
+geom_core::decisions! {
+    /// **What a section's reading picks between sound candidates**: no
+    /// answer rests on a pick, so each is read off the log (ledger row F72
+    /// in `docs/predicate-dimension-audit.md`).
+    pub enum SectionChoice {
+        /// Which side of a region an occupant stands on, so which listing
+        /// of a pair's components is taken (`cylinders::placement`).
+        Listing,
+        /// Whether a generator reaches past the apex, one way or the other.
+        GeneratorSpan,
+        /// Whether a cone × cylinder circle is clear of the region.
+        CircleReach,
+        /// Which way an apex's second ruling is turned to stand
+        /// counterclockwise of its first.
+        ApexTurn,
+        /// Which surface an apex node says is above in its sector 0.
+        ApexAbove,
+        /// Which of an apex's two rulings an arc's azimuth is nearer.
+        ApexRuling,
+        /// Which nappe an arc through an apex lies on.
+        ApexNappe,
+    }
+}
+
+impl SectionChoice {
+    /// The pick by a length against `band`.
+    pub(crate) fn by_length<T: Decide>(self, length: T, band: Band) -> Pick {
+        choose_at(self, Margin::of(length), "F72", band)
+    }
+
+    /// The pick by the sign of a quantity that is no length.
+    fn by_sign<T: Decide>(self, quantity: T) -> Pick {
+        choose(self, Margin::sign_of(quantity), "F72")
     }
 }
 
@@ -1591,12 +1630,17 @@ fn domain_about(center: Point3<f64>, half_extent: f64, extent: f64) -> SsiDomain
 /// Zero whose neighbouring zero set is bounded in band
 /// ([`SsiError::SideCoincidence`] undecided); that refusal decided Zero
 /// instead is a defect `side_region` asserts against, and is
-/// [`SectionError::Unaccounted`] by name; and any other refusal, the
-/// reading's incapacity among them, is [`SectionError::Unaccounted`],
+/// [`SectionError::Unaccounted`] by name; a cap of the kernel's that ran
+/// out ([`SsiError::ran_out`]) is that cap
+/// ([`SectionError::Spent`]); and any other refusal,
+/// the reading's incapacity among them, is [`SectionError::Unaccounted`],
 /// carrying its cause.
 pub(crate) fn whole_reading_refused(e: SsiError) -> SectionError {
     if let Some(predicate) = e.tangency() {
         return SectionError::Pinched { predicate };
+    }
+    if let Some(cap) = e.ran_out() {
+        return SectionError::Spent(cap);
     }
     match e {
         SsiError::Escalated { cause, .. } | SsiError::CertificateEscalated { cause, .. } => {
@@ -3166,9 +3210,15 @@ pub struct SsiLane<T: geom_core::Certifies> {
     /// Whether a closed loop of a spline wall and an implicit surface's
     /// section can lie inside both faces ([`FacesRead`]).
     faces: fn(&SplineImplicitPose<T>, &FaceEnds<T>, Band) -> FacesRead,
+    /// [`Self::faces`] of two implicit surfaces' faces.
+    implicit_faces: fn(TwoFaces<'_, T>, Band) -> FacesRead,
     /// How far a tube's boxes reach along a direction.
     extents_along: ExtentsAlong<T>,
 }
+
+/// Two faces on implicit surfaces, as [`SsiLaneOf::implicit_faces`] reads
+/// them.
+type TwoFaces<'a, T> = [(&'a geom::Surface<T>, &'a ImplicitFace<T>); 2];
 
 /// [`SsiLaneOf::extents_along`]'s body.
 type ExtentsAlong<T> = fn((Point3<T>, Vec3<T>), &[TubeBox]) -> Vec<(f64, f64)>;
@@ -3190,6 +3240,7 @@ impl SsiLane<f64> {
             whole: spline_implicit::whole,
             spline_pair: spline_pair::section,
             faces: spline_implicit::faces_read,
+            implicit_faces: spline_implicit::implicit_faces_read,
             extents_along,
         }
     }
@@ -3228,7 +3279,7 @@ fn extents_along((from, along): (Point3<f64>, Vec3<f64>), boxes: &[TubeBox]) -> 
 ///
 /// ```compile_fail,E0277
 /// use geom_brep::{
-///     CarryError, FaceEnds, FacesRead, FittedCarrier, PairSection, SectionError,
+///     CarryError, FaceEnds, FacesRead, FittedCarrier, ImplicitFace, PairSection, SectionError,
 ///     SplineImplicitPose, SplinePairPose,
 /// };
 /// use geom_core::Band;
@@ -3248,6 +3299,9 @@ fn extents_along((from, along): (Point3<f64>, Vec3<f64>), boxes: &[TubeBox]) -> 
 ///         unimplemented!()
 ///     }
 ///     fn faces(self, _p: &SplineImplicitPose<f64>, _f: &FaceEnds<f64>, _b: Band) -> FacesRead {
+///         unimplemented!()
+///     }
+///     fn implicit_faces(self, _p: [(&geom::Surface<f64>, &ImplicitFace<f64>); 2], _b: Band) -> FacesRead {
 ///         unimplemented!()
 ///     }
 ///     fn extents_along(
@@ -3306,6 +3360,14 @@ pub trait SsiLaneOf<T: Real>:
     /// inside both faces, `face` the implicit one's ends.
     fn faces(self, pose: &SplineImplicitPose<T>, face: &FaceEnds<T>, band: Band) -> FacesRead;
 
+    /// Whether a closed loop of two implicit surfaces' section can lie
+    /// inside both faces.
+    fn implicit_faces(
+        self,
+        pair: [(&geom::Surface<T>, &ImplicitFace<T>); 2],
+        band: Band,
+    ) -> FacesRead;
+
     /// **How far each box of a tube the march found reaches** along the
     /// direction `along.1` from the point `along.0`: certified bounds on
     /// `along.1·(q − along.0)` over the box's points `q`, to decide
@@ -3351,6 +3413,14 @@ impl<T: geom_core::Certifies> SsiLaneOf<T> for SsiLane<T> {
         (self.faces)(pose, face, band)
     }
 
+    fn implicit_faces(
+        self,
+        pair: [(&geom::Surface<T>, &ImplicitFace<T>); 2],
+        band: Band,
+    ) -> FacesRead {
+        (self.implicit_faces)(pair, band)
+    }
+
     fn extents_along(self, along: (Point3<T>, Vec3<T>), boxes: &[TubeBox]) -> Vec<(f64, f64)> {
         (self.extents_along)(along, boxes)
     }
@@ -3390,6 +3460,14 @@ impl<T: Real> SsiLaneOf<T> for geom_core::NoLane {
     }
 
     fn faces(self, _pose: &SplineImplicitPose<T>, _face: &FaceEnds<T>, _band: Band) -> FacesRead {
+        match self {}
+    }
+
+    fn implicit_faces(
+        self,
+        _pair: [(&geom::Surface<T>, &ImplicitFace<T>); 2],
+        _band: Band,
+    ) -> FacesRead {
         match self {}
     }
 
@@ -4006,12 +4084,12 @@ impl CarryRefusal {
         use core::fmt::Display;
         let defect: &dyn Display = &geom_core::KERNEL_DEFECT_ENDING;
         match self {
-            Self::March(e) => write!(f, "{}", crate::recourse::read_at(e, at)),
+            Self::March(e) => write!(f, "{}", crate::recourse::read_at(&*e.as_section(), at)),
             Self::SideRow(e) => write!(
                 f,
                 "the section runs along a side of a spline wall within the band, and that \
                  side's row was not certified as its arc: {}",
-                crate::recourse::read_at(e, at)
+                crate::recourse::read_at(&*e.as_section(), at)
             ),
             Self::Unminted(why) => write!(f, "{}. {}", why.sentence(), why.recourse()),
             Self::NoLane { scalar } => write!(
@@ -4147,6 +4225,39 @@ impl CarryError {
 }
 
 crate::ended_by_write!(CarryError);
+
+impl CarryRefusal {
+    /// **The cap this refusal stands on**, for a reader that tells a
+    /// construction not written from one whose work ran out: the march's,
+    /// or a side row's certificate's ([`SsiError::ran_out`]); `None` for
+    /// every other cause.
+    #[must_use]
+    pub const fn ran_out(&self) -> Option<geom_core::work::RanOut> {
+        match self {
+            Self::March(e) | Self::SideRow(e) => e.ran_out(),
+            Self::Unminted(_)
+            | Self::NoLane { .. }
+            | Self::Winds(_)
+            | Self::PadShort { .. }
+            | Self::TubeUnread(_)
+            | Self::PadsMeet { .. }
+            | Self::Unwalked(_)
+            | Self::CutEndsOnTwoArcs { .. } => None,
+        }
+    }
+}
+
+impl CarryError {
+    /// [`CarryRefusal::ran_out`]; `None` for a reading in the band or a
+    /// fault.
+    #[must_use]
+    pub const fn ran_out(&self) -> Option<geom_core::work::RanOut> {
+        match self {
+            Self::Refused(refusal) => refusal.ran_out(),
+            Self::Escalated(_) | Self::Desync(_) => None,
+        }
+    }
+}
 
 /// **Which stop ended two arcs' refinement** ([`CarryRefusal::PadsMeet`],
 /// `spline_implicit::cells::apart`): the two a refining loop stops on
@@ -5661,6 +5772,12 @@ mod wiring {
             super::spline_implicit::faces_read as fn(_, _, _) -> _,
         ) {
             return Err("faces is not `spline_implicit::faces_read`");
+        }
+        if !std::ptr::fn_addr_eq(
+            SsiLane::marched().implicit_faces,
+            super::spline_implicit::implicit_faces_read as fn(_, _) -> _,
+        ) {
+            return Err("implicit_faces is not `spline_implicit::implicit_faces_read`");
         }
         Ok(())
     }
@@ -7650,6 +7767,102 @@ mod wiring {
             Ok(()),
             "`SsiLane::marched()` holds something other than its march"
         );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
+mod whole_reading_rows {
+    use super::{CarryError, CarryRefusal, SectionError, whole_reading_refused};
+    use crate::{ConeTorusRefusal, SsiError, TorusPoseRefusal, WallImageStop};
+    use geom_core::work::{Allowed, Cap, Counted};
+
+    /// Two walls' boundary pass out of its `pieces`.
+    fn face_pieces(pieces: usize) -> SsiError {
+        SsiError::PairBoundaryUnresolved {
+            pieces,
+            cause: crate::ssi::PairBoundaryCause::Budget,
+        }
+    }
+
+    /// **A cap that ran out under a section's reading or its march is that
+    /// cap**, by its token, and neither the reading's incapacity nor a
+    /// construction not written.
+    #[test]
+    fn a_cap_that_ran_out_under_a_section_stays_that_cap() {
+        const CAP: Cap = Cap::new(
+            &Counted {
+                name: "a_rows_rounds",
+                unit: "rounds",
+            },
+            4,
+        );
+        let out = Allowed::fixed(CAP).ran_out(4);
+        for e in [
+            SsiError::WallImage(WallImageStop::Spent(out)),
+            SsiError::SectionSpent(out),
+        ] {
+            assert!(
+                matches!(whole_reading_refused(e.clone()), SectionError::Spent(got) if got == out),
+                "{e:?}"
+            );
+            for held in [CarryRefusal::March(e.clone()), CarryRefusal::SideRow(e)] {
+                assert_eq!(CarryError::Refused(held).ran_out(), Some(out));
+            }
+        }
+        // A pose's sweep out of its cells is the section's cap and the
+        // march's.
+        let (torus, cone) = (TorusPoseRefusal::Spent(out), ConeTorusRefusal::Spent(out));
+        for said in [torus.clone().into(), cone.clone().into()] {
+            assert!(
+                matches!(&said, SectionError::Spent(got) if *got == out),
+                "{said:?}"
+            );
+        }
+        for said in [
+            SsiError::of_torus_pose(crate::ssi::TorusPair::TorusTorus, torus),
+            SsiError::of_cone_torus_pose(cone),
+        ] {
+            assert_eq!(said.ran_out(), Some(out), "{said:?}");
+        }
+        // The search's counts are the kernel's to a reader of a section.
+        for (e, name) in [
+            (SsiError::CellBudget { budget: 7 }, "section_search_cells"),
+            (face_pieces(7), "pair_boundary_pieces"),
+        ] {
+            let SectionError::Spent(got) = whole_reading_refused(e) else {
+                panic!("{name} spent are a cap")
+            };
+            assert_eq!((got.cap().name(), got.allowed()), (name, 7));
+        }
+        let off = SsiError::WallImage(WallImageStop::AmbiguousBranch { t: 0.0, apart: 1.0 });
+        assert_eq!(off.ran_out(), None);
+        assert!(matches!(
+            whole_reading_refused(off),
+            SectionError::Unaccounted { .. }
+        ));
+    }
+
+    /// **A carried section whose march ran out of the search's cells says
+    /// that cap**, as the section itself does (`whole_reading_refused`),
+    /// and ends on it: neither's reader names the domain.
+    #[test]
+    fn a_march_out_of_the_searchs_cells_is_a_spent_cap_to_its_carrier() {
+        let cells = SsiError::CellBudget { budget: 7 };
+        let carried = CarryError::Refused(CarryRefusal::March(cells)).ran_out();
+        assert_eq!(carried.map(|out| out.allowed()), Some(7));
+        for held in [
+            CarryRefusal::March(SsiError::CellBudget { budget: 7 }),
+            CarryRefusal::SideRow(SsiError::CellBudget { budget: 7 }),
+            CarryRefusal::March(face_pieces(7)),
+        ] {
+            let text = held.render(crate::recourse::Reading::Build);
+            assert!(
+                text.contains("the kernel's bound of 7 ")
+                    && text.ends_with(geom_core::KERNEL_LIMIT_RECOURSE),
+                "{text}"
+            );
+        }
     }
 }
 

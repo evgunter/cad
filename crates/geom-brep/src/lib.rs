@@ -56,6 +56,7 @@
 #![cfg_attr(not(test), deny(clippy::disallowed_methods))]
 #[cfg(test)]
 mod admission_family_rows;
+mod aperture;
 pub mod boundary_move;
 pub mod carrier_eq;
 mod carrier_image;
@@ -184,7 +185,7 @@ pub use certify::{
     EdgeCurve, EdgeCurveSpec, ForwardReading, IntersectionDraft, Kept, NurbsLane, NurbsLaneOf,
     RowRefusal, SpanTurn, SplineFoot, SplineFootAt, SplineFootOf, StatedImage, StatedSpan,
     StraightEdge, WindingReading, WindowReader, certify_side_row, folded_parallelism, is_side_row,
-    line_through, sample_param, schedule_param,
+    line_through, sample_param, schedule_param, side_row,
 };
 pub use certify::{CertifyRead, IntervalSpan, SharedRowRead, StoredRootRead};
 pub use chart_cover::repeated::{ChartOver, chart_over};
@@ -193,7 +194,7 @@ pub use chart_singularity::ChartSingularityRead;
 pub use conic_bend::ConicBendRead;
 pub use conic_bend::{BendBounds, ConicBend, ConicDeparture, conic_bend_side, curvature_vector};
 pub use conic_distance::ConicDistanceRead;
-pub use contact::ContactRead;
+pub use contact::{ContactRead, EdgeOnRow};
 pub use curvature_arm::{
     chart_curvature_arm, circle_curvature_arm, curvature_lever_arm, parallel_curvature_arm,
     uniform_curvature_arm, within_carrier_bend,
@@ -217,8 +218,8 @@ pub use dihedral::{
     DIHEDRAL_ARM_NOUN, DIHEDRAL_WEDGE_ROWS, Dihedral, DihedralClass, GradientAlignment,
     MATERIAL_PAIRING, MATERIAL_PAIRING_CLAUSE, MaterialPairing, MixedStations,
     MustCarryDescription, MustCarryEscalation, MustCarryRefusal, MustCarryRung, MustCarryVerdict,
-    PairRefusal, RestLocus, SeamEscalation, SeamFace, SecondOrder, SmoothJoin, Station, Tangency,
-    WedgeEnd, WedgeEscalation, WedgeRung, classify_dihedral, classify_dihedral_reported,
+    PairRefusal, RestLocus, SeamEscalation, SeamFace, SecondOrder, SmoothJoin, SpanCap, Station,
+    Tangency, WedgeEnd, WedgeEscalation, WedgeRung, classify_dihedral, classify_dihedral_reported,
     classify_seam, folded_lever, folded_lever_arm, gradient_alignment, material_kappa_rel,
     must_carry_description, must_carry_over_edge, must_carry_reads, reask_chart, reask_pair,
     rest_locus, tangent_second_order,
@@ -231,12 +232,12 @@ pub use dihedral_side::{
 pub use dihedral_side::{SideRead, WedgeChartRead};
 pub use edge_nurbs::NurbsTransversality;
 pub use edge_nurbs::{
-    AnalyticRung3Refusal, ArcRimRefusal, CARRIER_DOMAIN_RECOURSE, CarrierDomainFault,
-    CarrierDomainRefusal, HullStop, PlaneNurbsIncidence, PlaneNurbsLimbs, PlaneNurbsRefusal,
-    Rung3Limb, TouchMargin, analytic_edge_limbs, analytic_rung3, arc_rim_candidates,
-    arc_rim_measured, curved_nurbs_limbs, first_within, is_analytic, nurbs_pair_limbs,
-    pick_arc_rim, plane_nurbs_incidence, plane_nurbs_limbs, probe_pick, sub_arc_angle_at_fraction,
-    sub_arc_at, sub_arc_fraction_at_angle, sub_arc_joint, sub_arc_joint_part, sub_arc_tan_quarter,
+    AnalyticRung3Refusal, ArcRimRefusal, BoundStop, CARRIER_DOMAIN_RECOURSE, CarrierDomainFault,
+    CarrierDomainRefusal, PlaneNurbsIncidence, PlaneNurbsLimbs, PlaneNurbsRefusal, Rung3Limb,
+    TouchMargin, analytic_edge_limbs, analytic_rung3, arc_rim_candidates, arc_rim_measured,
+    curved_nurbs_limbs, first_within, is_analytic, nurbs_pair_limbs, pick_arc_rim,
+    plane_nurbs_incidence, plane_nurbs_limbs, probe_pick, sub_arc_angle_at_fraction, sub_arc_at,
+    sub_arc_fraction_at_angle, sub_arc_joint, sub_arc_joint_part, sub_arc_tan_quarter,
 };
 pub use edge_wedge::{
     Bend, SideImage, WedgeClass, WedgeRefusal, WedgeVerdict, WedgeWalk, edge_wedge_over,
@@ -325,14 +326,14 @@ pub use pair_section::{
     CarryRefusal, CcDecision, CcNode, CcStance, ChartReach, ClassCarrier, ClosedDoor,
     ClosedSection, CoaxialTangent, Coincident, ComponentEnds, ComponentShape, Components,
     ConeTorusPose, ConeTorusRefusal, CsDecision, CsStance, CtStance, CylinderCylinderPose,
-    CylinderSpherePose, CylinderTorusPose, DoorForm, DoorPose, DoorReach, FaceEnds, FacesDeclined,
-    FacesRead, FittedCarrier, Gap, KnownPair, KnownRow, KtQuestion, KtStance, LoopTubeRefusal,
-    NoCarrier, NodeEnd, NodeEnds, NodeLine, NodeSet, PadBox, PadsStop, PairPose, PairSection,
-    PairSide, PieceUncovered, PlaneConePose, PlaneTorusMeridian, PlaneTorusPose, PoseRefusal,
-    PtCut, PtPinch, PtStance, RaySense, Reached, RegionPlacement, Ring, RingAngles,
-    SectionComponent, SectionDecision, SectionNode, SectionPick, SectionRead, SiteFoot, SiteMargin,
-    SiteQuestion, SiteReading, SiteRefusal, SpanEnd, SphereTorusPose, SplineImplicitPose,
-    SplinePairPose, SquareWall, SsiLane, SsiLaneOf, StStance, TorusCoincidence,
+    CylinderSpherePose, CylinderTorusPose, DoorForm, DoorPose, DoorReach, FaceChart, FaceEnds,
+    FacesDeclined, FacesRead, FittedCarrier, Gap, ImplicitFace, KnownPair, KnownRow, KtQuestion,
+    KtStance, LoopTubeRefusal, NoCarrier, NodeEnd, NodeEnds, NodeLine, NodeSet, PadBox, PadsStop,
+    PairPose, PairSection, PairSide, PieceUncovered, PlaneConePose, PlaneTorusMeridian,
+    PlaneTorusPose, PoseRefusal, PtCut, PtPinch, PtStance, RaySense, Reached, RegionPlacement,
+    Ring, RingAngles, SectionComponent, SectionDecision, SectionNode, SectionPick, SectionRead,
+    SiteFoot, SiteMargin, SiteQuestion, SiteReading, SiteRefusal, SpanEnd, SphereTorusPose,
+    SplineImplicitPose, SplinePairPose, SquareWall, SsiLane, SsiLaneOf, StStance, TorusCoincidence,
     TorusCoincidenceRead, TorusData, TorusDatum, TorusDisplacement, TorusGap, TorusPoseRefusal,
     TorusQuestion, TorusTorusPose, TtStance, TubeBox, Turn, Winding, WindsRefusal, ZeroKind,
     ZeroVerdict, axis_pose, coaxial_tangent, coaxial_tangent_circle, coaxial_tangent_kinds,
@@ -364,7 +365,7 @@ pub use pcurve_cache::{
     chart_stretch_sup_v, chart_sup_arms_at, check_channels, harmonic_form_of, harmonic_range,
     incidence_ended_unwitnessed, iso_arc_skew, iso_arc_spans, minted_refusal, read_edge_incidence,
     read_edge_incidence_held, read_incidence, read_point_incidence, read_point_incidence_held,
-    reads_singular_ends, ruling_miss, span_piece, spline_net_closes,
+    reads_singular_ends, ruling_miss, span_piece, spline_net_closes, spline_net_opens,
 };
 pub use pcurve_cache::{
     ChartClass, ChartClosure, ChartIncidence, ClosedBoundRead, EnvelopeRead, FocalSectionRead,

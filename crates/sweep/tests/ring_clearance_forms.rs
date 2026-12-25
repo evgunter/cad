@@ -191,8 +191,7 @@ fn the_bosss_top_outer_rim_carves_on_a_ringed_host() {
 /// rim and the top outer rim each plan as an ANNULUS on the merged flat
 /// top: the dome cap is one face across its seam, so its rim's crossing
 /// is the cap's one seam and the plan walks the ring as a one-edge
-/// annulus. Two annuli on a shared support are what the shared-support
-/// gate admits, so ONE call builds one tier-3-valid solid whose volume
+/// annulus. ONE call builds one tier-3-valid solid whose volume
 /// delta is the SUM of the two closed forms, on both material sides, and
 /// the two calls in order build the same cells at the same sum.
 #[test]

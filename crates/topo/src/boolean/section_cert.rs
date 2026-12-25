@@ -56,6 +56,14 @@
 //! leaves one face across an edge that crosses the other (S), or it is
 //! within the band of an edge (S′).
 //!
+//! **Two implicit faces**, neither a plane's, are asked the same question
+//! by the same rule (`geom_brep`'s `faces::read_implicit`), and it leaves no
+//! loop to an edge, so S′ is not leaned on there. The surfaces' closed forms
+//! cost far less than the faces' reading, and each of the two is a proof
+//! whatever the other says, so there the faces are asked only before a march
+//! would be run, and where the surfaces' reading refuses, short of a
+//! certified loop (`ops::pair_verdict`).
+//!
 //! # The witnesses, per component
 //!
 //! - **W0, apart**: the section has no component: a closed form counts
@@ -630,6 +638,8 @@ pub(crate) enum Section<T: Real> {
     /// The components are the march's, and the march, or the reading of
     /// a marched loop, refused: R-march.
     Unmarched,
+    /// The section's reading ran out of a cap of the kernel's: R-spent.
+    Spent(geom_core::work::RanOut),
 }
 
 /// **A touch of two carriers**: a margin decided `Zero` on an arm whose
@@ -676,7 +686,6 @@ pub(crate) enum Cleared {
 /// Why a pair refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 // The roster the refusal censuses read (test builds only).
-#[cfg_attr(test, derive(strum::EnumIter))]
 pub(crate) enum Refusal {
     /// R-reach: no arm.
     Reach,
@@ -701,6 +710,10 @@ pub(crate) enum Refusal {
     /// R-march: the pair's components are the march's, and the march or
     /// the reading of its loops refused.
     Unmarched,
+    /// R-spent: the reading that counts the components ran out of a cap of
+    /// the kernel's, which reads no margin in the band. Both paths raise it
+    /// as the section's own refusal ([`super::ops::spent_section`]).
+    Spent(geom_core::work::RanOut),
 }
 
 /// **W2's answer about one face**: whether every closed curve in its
@@ -721,9 +734,15 @@ pub(crate) enum Sheet {
 }
 
 impl Refusal {
-    /// The sentence the no-crossings path's refusal carries.
-    pub(crate) fn what(self) -> &'static str {
-        match self {
+    /// The sentence the no-crossings path's refusal carries, or the cap
+    /// that ran out, which carries none of its own: the section's refusal
+    /// of it does ([`geom_brep::SectionError::Spent`]).
+    ///
+    /// # Errors
+    ///
+    /// [`Self::Spent`]'s cap.
+    pub(crate) fn what(self) -> Result<&'static str, geom_core::work::RanOut> {
+        Ok(match self {
             Self::Reach => {
                 "a curved face's box overlaps a face of the other solid, no crossing layer saw \
                  an event, and the pair has no section classification (an oblique or \
@@ -772,7 +791,8 @@ impl Refusal {
                  closed form counts, and the march that lists them refused, so no crossing \
                  layer's silence can be read against them"
             }
-        }
+            Self::Spent(cap) => return Err(cap),
+        })
     }
 }
 
@@ -863,11 +883,28 @@ pub(crate) fn classify<T: crate::props::AtRestPolicy>(
         lane,
         band,
         geom_brep::KnownPair::default(),
+        &|| false,
     )
 }
 
+/// **The faces before a march**: `marched`, but where `cleared` holds. The
+/// two faces then clear the pair already, and its section is left unmarched
+/// for the caller to answer (`ops::pair_verdict`).
+pub(super) fn unless_cleared<T: Real>(
+    cleared: &dyn Fn() -> bool,
+    marched: impl FnOnce() -> Section<T>,
+) -> Section<T> {
+    if cleared() {
+        Section::Unmarched
+    } else {
+        marched()
+    }
+}
+
 /// [`classify`] with what the boolean knows of a spline pair handed in
-/// (`known`, read by the spline pair's arm alone).
+/// (`known`, read by the spline pair's arm alone), and `cleared`, asked
+/// before an implicit pair is marched ([`unless_cleared`]).
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn classify_known<T: crate::props::AtRestPolicy>(
     f: &geom::Surface<T>,
     g: &geom::Surface<T>,
@@ -876,9 +913,12 @@ pub(crate) fn classify_known<T: crate::props::AtRestPolicy>(
     lane: Option<T::SsiLane>,
     band: Band,
     known: geom_brep::KnownPair<T>,
+    cleared: &dyn Fn() -> bool,
 ) -> Section<T> {
     use geom::Surface as S;
-    let marched = move |s: &geom_brep::PairSection<T>| of_carried(s.carry(lane, band).as_ref());
+    let marched = move |s: &geom_brep::PairSection<T>| {
+        unless_cleared(cleared, || of_carried(s.carry(lane, band).as_ref()))
+    };
     match (f, g) {
         // Served, its coaxial pose read here on the value's pose.
         (S::Torus { .. }, S::Cone { .. }) | (S::Cone { .. }, S::Torus { .. }) => {
@@ -1643,7 +1683,8 @@ fn cone_sphere<T: Decide>(cone: &Cone<T>, cs: Point3<T>, rho: T, band: Band) -> 
 /// **A pair the section value builds** ([`geom_brep::pair_section()`]),
 /// classified from it, its first surface `F`: a tangency it decided is a
 /// [`Touch`] at the point where the section is one point and R-tan
-/// otherwise; a pose question undecided, a closed-form count that
+/// otherwise; a count whose sweep ran out of its cap, R-spent; a pose
+/// question undecided, a closed-form count that
 /// pinches, and two tori decided one, R-tan, named by the decision; a
 /// crossing the closed form cannot order R-order; a radius not definitely
 /// positive, decided or not, R-reach: an operand's size is no tangency, and the pair has no arm
@@ -1690,8 +1731,9 @@ pub(super) fn of_pair_section<T: Decide>(
         Err(SectionError::ApexStandOff(diag)) => {
             return Section::Tangent(diag.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE));
         }
+        &Err(SectionError::Spent(cap)) => return Section::Spent(cap),
         &Err(SectionError::Pinched { predicate }) => return Section::Tangent(predicate),
-        // A cone's aperture or seam guard decided `Zero` over the region:
+        // A cone's aperture guard decided `Zero` over the region:
         // a margin in the band's zero, which a tighter band may part.
         Err(SectionError::ConeAtTheBand { .. }) => {
             return Section::Tangent(SectionCertRead::ConeAtTheBand.erased());
@@ -1915,14 +1957,16 @@ pub(super) fn bounding<'a, T: Decide>(
 /// middle point, within its reach of the component, so W3 places it with
 /// that pad ([`Component::pad`]); and the march's count is certified, so
 /// a lone loop is W4's. At
-/// a scalar with no march it is R-lane; a march or loop reading that
-/// refused is R-march.
+/// a scalar with no march it is R-lane; one whose reading ran out of a
+/// cap of the kernel's is R-spent ([`geom_brep::CarryError::ran_out`]); a
+/// march or loop reading that refused otherwise is R-march.
 pub(super) fn of_carried<T: Decide>(
     carried: Result<&geom_brep::CarriedSection<T>, &geom_brep::CarryError>,
 ) -> Section<T> {
     use geom_brep::{CarryError, CarryRefusal};
     let section = match carried {
         Ok(section) => section,
+        Err(e) if let Some(cap) = e.ran_out() => return Section::Spent(cap),
         Err(CarryError::Refused(CarryRefusal::NoLane { scalar })) => {
             return Section::NoLane(scalar);
         }
@@ -2009,6 +2053,7 @@ pub(crate) fn certify_section_pair<T: Decide>(
         Section::Intractable => return Err(Refusal::Reach),
         Section::NoLane(scalar) => return Err(Refusal::NoLane(scalar)),
         Section::Unmarched => return Err(Refusal::Unmarched),
+        &Section::Spent(cap) => return Err(Refusal::Spent(cap)),
     };
     let mut out = Vec::with_capacity(parts.len());
     for c in parts {
