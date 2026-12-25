@@ -720,6 +720,9 @@ struct RemovedPlace {
     /// The row removed: a loaded one stands struck out until its removal
     /// lands, a new one has left the draft.
     row: crate::placement::RowKey,
+    /// Whether its removal has landed and another pair of its mate goes by
+    /// its key now.
+    gone: bool,
     /// Where the row stood in the draft, and how many rows not removed
     /// stood before it.
     at: usize,
@@ -739,8 +742,13 @@ impl RemovedPlace {
     /// it, or its row is put back. A frame's later passes draw what its
     /// first one found, the layout between them being no one's to point
     /// at.
-    fn held(ctx: &egui::Context, tool: &PlacementEditor) -> Option<Self> {
-        let held = ctx.data(|data| data.get_temp::<Self>(Self::id()))?;
+    fn held(
+        ctx: &egui::Context,
+        tool: &PlacementEditor,
+        renamed: &[(crate::placement::RowKey, crate::placement::RowKey)],
+    ) -> Option<Self> {
+        let mut held = ctx.data(|data| data.get_temp::<Self>(Self::id()))?;
+        held.gone |= (renamed.iter()).any(|(was, now)| *now == held.row && was != now);
         let here = tool
             .door()
             .is_some_and(|door| door.placement == held.placement);
@@ -751,7 +759,7 @@ impl RemovedPlace {
         let back = tool
             .rows()
             .iter()
-            .any(|row| row.key() == held.row && !row.struck());
+            .any(|row| row.key() == held.row && !row.struck() && !held.gone);
         if here && under && !back {
             return Some(held);
         }
@@ -766,7 +774,8 @@ impl RemovedPlace {
     /// Where the place is among `rows`: at the struck row while it
     /// stands, else after the rows that stood before it and still do.
     fn among(&self, rows: &[crate::placement::MateRow]) -> usize {
-        if let Some(at) = rows.iter().position(|row| row.key() == self.row) {
+        if let Some(at) = (rows.iter().position(|row| row.key() == self.row)).filter(|_| !self.gone)
+        {
             return at;
         }
         (0..=self.at.min(rows.len()))
@@ -1124,6 +1133,28 @@ pub(crate) fn dropped_equation(
     }
 }
 
+/// **What `proposal` lets go of, said as it lands**
+/// ([`crate::placement::PlacementProposal::lets_go`]): each number or
+/// formula by the name of what it set; `None` where nothing goes.
+fn goes_said(
+    doc: &pncad::document::Doc<pncad::document::ProfileProgram>,
+    notation: Notation,
+    proposal: &crate::placement::PlacementProposal,
+) -> Option<String> {
+    let said: Vec<String> = (proposal.lets_go().into_iter())
+        .map(|(name, by)| {
+            let written = crate::placement::value_text(doc, by);
+            crate::props::formula_equation(doc, by, Some(name), &written, notation).to_string()
+        })
+        .collect();
+    (!said.is_empty()).then(|| {
+        format!(
+            "the mates now set where the copy stands in place of {}",
+            said.join(", ")
+        )
+    })
+}
+
 /// Whether the reading at `nth` is the last of `off_target` in its space,
 /// the panel's order: where what is said of the space stands.
 fn last_in_its_space(
@@ -1156,6 +1187,32 @@ pub(crate) fn mate_offset_row(
     let Some(role) = row.offset_role() else {
         return (None, false);
     };
+    let field = PlacementField::Offset(row.key());
+    offset_number(
+        ui,
+        held,
+        reads,
+        (field, "offset", role, row.offset()),
+        again,
+        notices,
+    )
+}
+
+/// An offset's number, `by`, along `role` of what it stands off
+/// ([`mate_offset_row`]).
+fn offset_number(
+    ui: &mut egui::Ui,
+    held: &mut PlacementFields,
+    reads: PlacementReads<'_>,
+    (field, name, role, by): (
+        PlacementField,
+        &'static str,
+        pncad::document::pose::PoseRole,
+        Option<&Formula>,
+    ),
+    again: Option<String>,
+    notices: &mut Vec<frame::Message>,
+) -> (Option<Result<Option<Formula>, RefusedNumber>>, bool) {
     let hover = match role {
         pncad::document::pose::PoseRole::Normal | pncad::document::pose::PoseRole::Plane => {
             "how far `to` stands off along its face's outward normal"
@@ -1170,9 +1227,9 @@ pub(crate) fn mate_offset_row(
         ui,
         held,
         PlacementNumber {
-            field: PlacementField::Offset(row.key()),
-            name: "offset",
-            by: row.offset().unwrap_or(&none),
+            field,
+            name,
+            by: by.unwrap_or(&none),
             dimension: Dimension::Length,
             hover: Some(hover),
             again,
@@ -1901,6 +1958,10 @@ impl ViewerBehavior<'_> {
     pub(crate) fn place_tool_ui(&mut self, ui: &mut egui::Ui) {
         // A new row's sense follows the mates before it: kept by the draft
         // before its controls show it.
+        let mut renamed = Vec::new();
+        if let Some(tool) = self.tools.placement_mut() {
+            renamed = tool.take_landed_as();
+        }
         if let Some(tool) = self.tools.placement_mut()
             && let Some(landed) = self.session.placement_proposal(tool)
             && let Ok(proposal) = &*landed.proposed
@@ -1917,7 +1978,7 @@ impl ViewerBehavior<'_> {
         // never shown or committed on this one's rows.
         self.drafts.sync_placement_door(tool.editing());
         let doc = self.session.committed_doc();
-        let gone = self.drafts.retain_placement_offsets(&tool, doc);
+        let gone = self.drafts.retain_placement_offsets(&tool, &renamed, doc);
         self.notices
             .extend(gone.iter().map(crate::offer::TextGone::notice));
         let mut edited = tool.clone();
@@ -2002,7 +2063,7 @@ impl ViewerBehavior<'_> {
             .map(|(doc, ev)| tool.off_target(doc, ev))
             .unwrap_or_default();
         let relating = self.session.relating_shown(&tool);
-        let removed = RemovedPlace::held(ui.ctx(), &tool);
+        let removed = RemovedPlace::held(ui.ctx(), &tool, &renamed);
         let empty = removed.as_ref().map(|removed| removed.among(tool.rows()));
         // Made once every row is drawn: a new row removed leaves the draft
         // at once, and each row's change names it by its place.
@@ -2010,10 +2071,11 @@ impl ViewerBehavior<'_> {
         for (at, row) in tool.rows().iter().enumerate() {
             if let Some(removed) = removed.as_ref().filter(|_| empty == Some(at)) {
                 removed.draw(ui);
-                if row.key() == removed.row {
+                if row.key() == removed.row && !removed.gone {
                     continue;
                 }
             }
+            self.whole_mate_ui(ui, &tool, &mut edited, at);
             let drawn = mate_row_frame(ui, tool.active() == Some(at)).show(ui, |ui| {
                 ui.set_min_width(ui.available_width());
                 self.mate_row_ui(
@@ -2043,6 +2105,7 @@ impl ViewerBehavior<'_> {
             RemovedPlace {
                 placement: door.placement,
                 row: rows[at].key(),
+                gone: false,
                 at,
                 live_before: rows[..at].iter().filter(|row| !row.struck()).count(),
                 rect,
@@ -2182,7 +2245,7 @@ impl ViewerBehavior<'_> {
             Some(Err(
                 crate::placement::PlacementError::KindDoesNotRead { row, .. }
                 | crate::placement::PlacementError::SeatEmpty { row, .. },
-            )) if edited.let_go(*row).is_some() => {}
+            )) if edited.let_go(row.row).is_some() => {}
             Some(Err(error)) => {
                 let error = landed.as_ref().map_or_else(
                     || error.clone(),
@@ -2210,6 +2273,19 @@ impl ViewerBehavior<'_> {
                 |op| self.session.bundle_door(op),
             )
         };
+        // What the change lets go of is said as it lands: the rows that said
+        // it are gone with it.
+        if formed.is_some()
+            && let Some(landed) = self.session.placement_proposal(&edited)
+            && let Ok(proposal) = &*landed.proposed
+            && let Some(said) = goes_said(landed.doc, *self.notation, proposal)
+        {
+            self.notices.push(frame::Message::new(
+                frame::Subject::Document,
+                said,
+                frame::Retold::Never,
+            ));
+        }
         // The viewport draws the draft off the same value; where the
         // draft draws nothing it draws the document, a committed change
         // still landing included (`ViewerApp::placement_preview`).
@@ -2237,9 +2313,10 @@ impl ViewerBehavior<'_> {
             // and the door refuses nothing else of a draft that holds one.
             crate::placement::HeldDraft::Refused(_) if !off_target.is_empty() => None,
             crate::placement::HeldDraft::Refused(refusal) => Some((
-                pending(match &way_out.opposite {
-                    Some(opposite) => Sentence::from(opposite.to_string()),
-                    None => refusal.said(Speaker::of(self.session.doc()), None),
+                pending(match (&way_out.opposite, &way_out.why) {
+                    (Some(opposite), _) => Sentence::from(opposite.to_string()),
+                    (None, Some(why)) => Sentence::from(why.to_string()),
+                    (None, None) => refusal.said(Speaker::of(self.session.doc()), None),
                 }),
                 Tone::Actionable,
             )),
@@ -2275,7 +2352,7 @@ impl ViewerBehavior<'_> {
             if let Some(one) = &way_out.one
                 && ui.button(one.label()).on_hover_text(one.hover()).clicked()
             {
-                one.put(self.session.committed_doc(), &mut edited);
+                one.put(&mut edited);
                 // The draft it leaves is offered by the next frame.
                 ui.ctx().request_repaint();
             }
@@ -2316,6 +2393,72 @@ impl ViewerBehavior<'_> {
         ui.separator();
     }
 
+    /// **What a mate that says several pairs says over them**, drawn before
+    /// its first: its number and kind, and the offset of the whole of it,
+    /// where it was written with one. Nothing for any other row.
+    fn whole_mate_ui(
+        &mut self,
+        ui: &mut egui::Ui,
+        tool: &PlacementEditor,
+        edited: &mut PlacementEditor,
+        at: usize,
+    ) {
+        let rows = tool.rows();
+        let (row, numbered) = (&rows[at], tool.numbered(at));
+        let Some(kind) = row.mate_kind().filter(|_| numbered.pair == Some(1)) else {
+            return;
+        };
+        let (Some(id), Some(door)) = (row.loaded(), tool.door()) else {
+            return;
+        };
+        super::hold::block(ui, ("mate whole", id), |ui| {
+            let word = MATE_KINDS
+                .iter()
+                .find(|(of, _)| *of == kind)
+                .map_or("", |(_, word)| word);
+            ui.label(format!(
+                "mate {}: one {word} mate, of these pairs",
+                numbered.mate
+            ))
+            .on_hover_text(
+                "The first pair is held exactly, and each one after it says only what is \
+                     still open. Pick two more to add one; remove one to let go of what it says.",
+            );
+        });
+        let Some(role) = crate::placement::offset_role(kind).filter(|_| row.has_whole_offset())
+        else {
+            return;
+        };
+        let field = PlacementField::WholeOffset(id);
+        let entry = crate::drafts::EntryField::Placed {
+            placement: door.placement,
+            field: field.clone(),
+        };
+        let again = self.drafts.reenter(&entry);
+        let reads = PlacementReads {
+            placement: door.placement,
+            doc: self.session.committed_doc(),
+            landed: self.session.landed_pair().map(|(doc, _)| doc),
+            notation: *self.notation,
+            theme: &self.theme,
+        };
+        let (change, _) = super::hold::block(ui, ("mate whole offset", id), |ui| {
+            offset_number(
+                ui,
+                &mut self.drafts.placement_fields,
+                reads,
+                (field, "offset of the whole mate", role, row.whole_offset()),
+                again,
+                self.notices,
+            )
+        });
+        match change {
+            Some(Ok(by)) => edited.set_whole_offset(at, by),
+            Some(Err(refused)) => self.typed_refused(entry, refused),
+            None => {}
+        }
+    }
+
     /// **One mate row of the placement editor**, `row` at `at` in the
     /// draft: its kind; its `remove` and its sense; its offset; its picks;
     /// and what the draft says of it. A row struck out and not yet landed
@@ -2338,7 +2481,7 @@ impl ViewerBehavior<'_> {
         let key = row.key();
         super::hold::block(ui, ("mate kind", key), |ui| {
             crate::widgets::row(ui, |ui| {
-                let name = format!("mate {}", at + 1);
+                let name = tool.numbered(at).to_string();
                 if row.struck() {
                     let kind = MATE_KINDS
                         .iter()
@@ -2379,7 +2522,22 @@ impl ViewerBehavior<'_> {
                 removing = crate::widgets::losing(ui, "remove row", key, |ui| {
                     ui.small_button(crate::pane::properties::REMOVE_CONSTRAINT)
                 });
-                if let Some(senses) = crate::placement::senses(row.kind()) {
+                // A flag's line and a frame's point go alone, the faces or
+                // the axes staying mated.
+                if let Some(second) = row.second() {
+                    let does = format!(
+                        "Keeps the {}s mated, and lets go of the {second}s.",
+                        row.first()
+                    );
+                    let button = ui.small_button(format!("remove {second}"));
+                    if button.on_hover_text(does).clicked() {
+                        edited.focus(at);
+                        edited.take_second(at);
+                    }
+                }
+                if let Some(senses) =
+                    crate::placement::senses(row.kind()).filter(|_| tool.chooses_sense(at))
+                {
                     for (label, flip) in senses {
                         let does = crate::placement::sense_does(row.kind(), flip);
                         let radio = ui.radio(row.flip() == flip, label);
@@ -2443,6 +2601,21 @@ impl ViewerBehavior<'_> {
                 crate::widgets::message_toned(ui, unused, &self.theme, Tone::Advisory);
             }
         });
+        super::hold::block(ui, ("mate apart", key), |ui| {
+            let landed = self.session.placement_proposal(tool);
+            let apart = landed.and_then(|landed| {
+                let proposal = (*landed.proposed).as_ref().ok()?;
+                proposal.apart.iter().find(|(row, _)| *row == at).copied()
+            });
+            if let Some((_, by)) = apart {
+                crate::widgets::message_toned(
+                    ui,
+                    crate::one_mate::said_apart_by(by),
+                    &self.theme,
+                    Tone::Advisory,
+                );
+            }
+        });
         super::hold::block(ui, ("mate incomplete", key), |ui| {
             if tool.incomplete(at) {
                 crate::widgets::message_toned(ui, INCOMPLETE_MATE, &self.theme, Tone::Advisory);
@@ -2453,7 +2626,7 @@ impl ViewerBehavior<'_> {
             .position(|(reading, _)| *reading == crate::placement::Reading::Mate(at))
         {
             let of = (off_target[nth].1, last_in_its_space(off_target, nth));
-            let what = format!("mate {}'s to", at + 1);
+            let what = format!("{}'s to", tool.numbered(at));
             let what = (&*what, format!("mate {key:?}"));
             self.off_target_row(ui, tool, relating, edited, what, of);
         }
@@ -2676,7 +2849,7 @@ impl ViewerBehavior<'_> {
                 body = crate::placement::said_body(doc, here.body.node, &here.body.read)
             );
             if super::hold::block(ui, key("here"), |ui| press(ui, place)) {
-                edited.land(here.op.clone());
+                edited.land(here.op.clone(), here.wrote.clone());
                 self.ops.push(here.op.clone());
             }
             if let Some(leaves) = &here.leaves {

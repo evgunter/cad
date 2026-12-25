@@ -258,7 +258,10 @@ fn the_second_offer_lands_on_ordinary_bodies() {
         let (here, mut tools) = found.unwrap_or_else(|| panic!("{kind}: the second offer"));
         let before = s.committed_doc().clone();
         let states = s.history().len();
-        tools.placement_mut().expect("open").land(here.op.clone());
+        tools
+            .placement_mut()
+            .expect("open")
+            .land(here.op.clone(), here.wrote.clone());
         let out = s.perform(here.op.clone());
         assert!(out.refusal.is_none(), "{kind}: {:?}", out.refusal);
         s.pump();
@@ -642,7 +645,10 @@ fn an_offer_waits_for_the_run_and_the_landing() {
     assert!(answered.here.is_some(), "answered again");
 
     // A change of the draft's own landing.
-    tools.placement_mut().expect("open").land(here.op);
+    tools
+        .placement_mut()
+        .expect("open")
+        .land(here.op, here.wrote);
     assert!(s.relating(tools.placement().expect("open")).is_none());
     assert_eq!(shown(&s, &tools), Some((answered, false)));
 }

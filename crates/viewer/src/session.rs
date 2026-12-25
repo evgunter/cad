@@ -996,6 +996,9 @@ pub struct PlaceHere {
     pub body: crate::placement::OffTargetBody,
     /// The one act.
     pub op: SessionOp,
+    /// The rows each of its mates says
+    /// ([`crate::placement::PlacementProposal::wrote`]).
+    pub wrote: Vec<Vec<usize>>,
     /// What it leaves behind, if anything.
     pub leaves: Option<String>,
 }
@@ -8851,6 +8854,7 @@ impl DocSession {
         });
         match tried {
             Ok((copy, proposal, Tried::Lands(leaves))) => {
+                let wrote = proposal.wrote();
                 let op = SessionOp::PlaceAndSetBundle {
                     body: body.read.clone(),
                     into,
@@ -8860,7 +8864,12 @@ impl DocSession {
                     target: proposal.target,
                     constraints: proposal.bundle,
                 };
-                relating.here = Some(PlaceHere { body, op, leaves });
+                relating.here = Some(PlaceHere {
+                    body,
+                    op,
+                    wrote,
+                    leaves,
+                });
             }
             // It writes to nothing already there, so it breaks nothing.
             Ok((_, _, Tried::Breaks(_) | Tried::StillHeld)) => {}
@@ -8910,7 +8919,7 @@ impl DocSession {
         savable(&after.doc, self.tol)?;
         let ran = self.try_out(&after.doc, kept).map_err(stopped)?;
         let stood = Self::standing_at(&after.doc, placement, ran, kept)?.evaluation;
-        draft.land(proposal.op());
+        draft.land(proposal.op(), proposal.wrote());
         let _ = draft.landed(&after.doc);
         let then = draft
             .proposal(&after.doc, &stood, self.tol)

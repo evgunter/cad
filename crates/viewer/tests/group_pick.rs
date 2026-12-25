@@ -392,7 +392,10 @@ fn placing_the_picked_body_here_writes_only_the_copy_and_the_mate() {
     let states = session.history().len();
     let here = relating(&session, &tools).here.expect("the second offer");
     assert_eq!(here.body.node, wide);
-    tools.placement_mut().expect("open").land(here.op.clone());
+    tools
+        .placement_mut()
+        .expect("open")
+        .land(here.op.clone(), here.wrote.clone());
     let outcome = session.perform(here.op.clone());
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     session.pump();
@@ -605,7 +608,10 @@ fn an_offer_that_one_press_would_not_land_is_not_made() {
     let (mut session, mut tools, placed, _) =
         held_from_the_world("group-pick-written", |_, _| {}, tol);
     let here = relating(&session, &tools).here.expect("the second offer");
-    tools.placement_mut().expect("open").land(here.op.clone());
+    tools
+        .placement_mut()
+        .expect("open")
+        .land(here.op.clone(), here.wrote.clone());
     assert!(session.perform(here.op.clone()).refusal.is_none());
     session.pump();
     let _ = tools.answered(&here.op, None, true, session.committed_doc());
@@ -616,8 +622,8 @@ fn an_offer_that_one_press_would_not_land_is_not_made() {
     let side = |body: RecipeNodeId| {
         pncad::select::all_faces(session.evaluation().expect("landed"), body)
             .into_iter()
-            .find(|name| !matches!(name.path[..], [pncad::prelude::RoleSeg::Cap(_)]))
-            .expect("a wall")
+            .find(|name| matches!(name.path[..], [pncad::prelude::RoleSeg::Cap(_)]))
+            .expect("an end")
     };
     for (node, body) in [(placed, small), (other, other)] {
         let face = FaceSelection {
@@ -628,7 +634,7 @@ fn an_offer_that_one_press_would_not_land_is_not_made() {
         assert!(editor.pick(session.doc(), face).is_none());
     }
     // The written mate reads the world, so the placement cannot leave it;
-    // and a second plane repeats an equation of the first, so the mate
+    // and a second plane parallel to the first adds nothing to it, so the mate
     // would not stand on the copy either. Each says what stopped it.
     let offers = session.relating(editor).expect("held between two spaces");
     assert!(

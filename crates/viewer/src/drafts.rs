@@ -198,6 +198,8 @@ pub(crate) enum PlacementField {
     /// ([`crate::placement::MateRow::key`]), which stays the row's as the
     /// rows before it leave.
     Offset(crate::placement::RowKey),
+    /// The offset of a whole mate that says several pairs.
+    WholeOffset(pncad::document::ConstraintId),
 }
 
 /// **The texts the fields `Of` names refused**, at most one a field,
@@ -1896,7 +1898,10 @@ impl Drafts {
                 // A new row's is in no document yet, and a value's freedom
                 // is the draft's to list ([`Self::retain_placement_values`]).
                 (Some(_), PlacementField::Value(_) | PlacementField::Offset(Err(_))) => true,
-                (Some(held), PlacementField::Offset(Ok(id))) => held.iter().any(|at| at.id == *id),
+                (
+                    Some(held),
+                    PlacementField::Offset(Ok((id, _))) | PlacementField::WholeOffset(id),
+                ) => held.iter().any(|at| at.id == *id),
             };
             for (_, text) in self.placement_fields.refused.take_gone(stands) {
                 gone(said.clone(), text, bundle.is_some());
@@ -2713,7 +2718,7 @@ impl Drafts {
     ) -> Vec<TextGone> {
         let gone = self.placement_fields.retain(|field| match field {
             PlacementField::Value(coord) => coords.is_none_or(|coords| coords.contains(coord)),
-            PlacementField::Offset(_) => true,
+            PlacementField::Offset(_) | PlacementField::WholeOffset(_) => true,
         });
         self.placement_texts_gone(gone, doc)
     }
@@ -2807,10 +2812,11 @@ impl Drafts {
     pub(crate) fn retain_placement_offsets(
         &mut self,
         tool: &crate::placement::PlacementEditor,
+        renamed: &[(crate::placement::RowKey, crate::placement::RowKey)],
         doc: &Doc<ProfileProgram>,
     ) -> Vec<TextGone> {
         let rows = tool.rows();
-        for &(was, now) in tool.landed_as() {
+        if !renamed.is_empty() {
             let held = &mut self.placement_fields;
             let fields = held.refused.fields_mut();
             let dragged = held.dragged.iter_mut().map(|(field, _)| field);
@@ -2824,8 +2830,10 @@ impl Drafts {
                     EntryField::Slot { .. } | EntryField::Variable(_) => None,
                 });
             for field in fields.chain(dragged).chain(asked) {
-                if *field == PlacementField::Offset(was) {
-                    *field = PlacementField::Offset(now);
+                if let PlacementField::Offset(key) = field
+                    && let Some((_, now)) = renamed.iter().find(|(was, _)| was == key)
+                {
+                    *key = *now;
                 }
             }
         }
@@ -2836,6 +2844,9 @@ impl Drafts {
         let gone = self.placement_fields.retain(|field| match field {
             PlacementField::Value(_) => true,
             PlacementField::Offset(key) => drawn(*key),
+            PlacementField::WholeOffset(id) => rows
+                .iter()
+                .any(|row| row.loaded() == Some(*id) && row.has_whole_offset()),
         });
         self.placement_texts_gone(gone, doc)
     }

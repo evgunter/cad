@@ -1716,7 +1716,9 @@ decisions are:
 - **The value rows are derived**: exactly the freedoms that the live
   mates leave, read where the copy stands. A number that a person typed
   is kept while its freedom lasts. One whose freedom goes is said, and
-  never dropped in silence.
+  never dropped in silence: a change lands as it is made, so what it lets
+  go of (each number that is not zero, variable, expression and offset) is
+  said on the status line as it lands.
 - **A turn that no mate fixes is the least turn**, so that a mate moves
   the copy no more than it must.
 - **A new row with an empty seat is not part of the placement yet**, and
@@ -1756,16 +1758,46 @@ decisions are:
 - **A new row opens in the sense that agrees with a mate before it**,
   whatever their kinds and whichever side was picked first. The mates
   that stay are asked in turn, then the landed ones being removed, and
-  the first that fixes the row's direction answers; where none does, the
-  row opens in its kind's own sense. A sense that a person chose is never
+  the first that fixes the row's direction answers; where none does, a row
+  that joins a mate opens the way it stands (below), and any other in its
+  kind's own sense. A sense that a person chose is never
   changed.
-- **A mate that repeats an equation is refused where it is written**,
-  whether it agrees or not. Two that ask the copy to face opposite ways
-  are said to, with the sense that would agree where one would. Where one mate says what
-  two refused ones do (a flag, a pivot or a frame, which the kernel's
-  `finer_mate` builds), a button offers it, but only where one press lands
-  and the copy then holds both (`src/one_mate.rs`). A value it leaves, a
-  turn or a slide, stays a value.
+- **A second pair of picks makes the mate finer** (DESIGN
+  `[placement.placement]`, `[variables.poses]`). A row that repeats an
+  equation of a mate before it becomes a pair of that mate as it is
+  completed, in one undo step, where the kernel has one mate that holds
+  both: `finer_mate` decides that and the order, and the viewer keeps no
+  table of kinds. A bracket's foot is rested on a plate, and then the
+  bracket's side and the plate's side are picked: one mate, of two pairs.
+  - **A row a pair.** A mate that says several pairs opens as a row for
+    each, numbered `mate 1 pair 2`, however it was made and whoever wrote
+    it (the kernel's `said_apart`). Each is picked again, turned, stood off
+    and removed by itself. Removing the last gives back the mate before it.
+    A mate of no such form is one row, as it was. The line of a flag picked
+    by its edges, and the point of a frame, have a `remove` of their own.
+  - **A mate that nothing in it changed is written back as it was read.**
+    An edited one is made again of its pairs. A pair given another pick or
+    sense is asked whether the one mate still holds it. An offset, or a
+    removal beside it, asks nothing.
+  - **A pair opens the way it stands**, once the copy is seated on the mate
+    before it: two faces that look the same way are brought level, and two
+    that look at each other are set against each other. A pair whose sense
+    the mate does not read (what a pivot or a frame is cut by) has none to
+    choose.
+  - **An offset is its pair's own, and its row shows it.** One of the whole
+    of a pivot or a frame is shown over its pairs, where the document has
+    one.
+  - **Where the parts' angles part after the mate was made**, the first
+    pair is held and the row of the other says by how much it is off.
+    The editor measures that for its words alone.
+- **Two mates that no one mate says are refused where they are written**,
+  whether they agree or not, and the panel says which of these it is
+  (`src/one_mate.rs`): the second adds nothing, whose recourse is an
+  assertion; the two parts' angles differ, by how much; or this tolerance
+  cannot tell. Two that ask the copy to face opposite ways are said to, with
+  the sense that would agree where one would, and one press takes it. Where
+  one of the two says both, one press keeps it alone. A button is offered
+  only where the draft then lands.
 - **A change that lands selects the placement**, as any commit selects
   what it wrote. A pick that a row takes answers the row and leaves the
   selection as it is; one that no row takes selects. Where nothing is
