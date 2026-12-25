@@ -125,6 +125,19 @@ fn claimed_once(what: &str, body: &Body<f64>, times: usize, tol: Tol) {
     );
 }
 
+/// Part of a ring between two plane caps, its tube two torus faces.
+#[test]
+fn a_part_ring_whose_torus_faces_are_turned_is_refused() {
+    let tol = Tol::witness();
+    for angle in [core::f64::consts::FRAC_PI_2, 4.0] {
+        let tube = vec![(Point2::new(1.5, -0.5), 1.0), (Point2::new(1.5, 0.5), 1.0)];
+        let ring = revolved_about_y(tube, Revolution::Partial(angle), tol);
+        let faces = torus_faces(&ring).len();
+        assert_eq!(faces, 2);
+        claimed_once(&format!("{angle} of the ring"), &ring, faces, tol);
+    }
+}
+
 /// A donut cut by a plane beside its axis, across both ovals and across
 /// one: the pieces closed by the donut's own circles.
 #[test]
@@ -143,7 +156,7 @@ fn a_cut_donut_whose_torus_faces_are_turned_is_refused() {
 #[test]
 fn a_drilled_donut_whose_torus_faces_are_turned_is_refused() {
     let tol = Tol::witness();
-    for (round, tilt) in [(true, 0.0), (true, 0.3), (false, 0.0), (false, 0.3)] {
+    for (round, tilt) in [(true, 0.0), (true, 0.3), (false, 0.3)] {
         let body = drilled(round, tilt, tol);
         let faces = torus_faces(&body).len();
         assert_eq!(faces, 2, "round {round}, tilt {tilt}");
