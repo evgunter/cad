@@ -3303,8 +3303,14 @@ mod tests {
                 };
                 let mut toward_two = unit_at(j + 1, 0.28);
                 toward_two[(j + 2) % 3] = -0.96;
+                // Oblique to every axis, on the copy's side of the pole.
+                let side = if (flat(oblique)[j] < 0.0) == back {
+                    1.0
+                } else {
+                    -1.0
+                };
                 let targets = [
-                    [flat(oblique), flat(toward)],
+                    [flat(oblique * side), flat(toward)],
                     [unit_at(j + 2, 1.0), {
                         let mut w = unit_at(j, 0.8);
                         w[(j + 1) % 3] = -0.6;
