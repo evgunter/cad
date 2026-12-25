@@ -128,3 +128,8 @@ rayon = { workspace = true }
 [[test]]
 name = "all"
 path = "tests/all.rs"
+
+# A review probe, on this branch alone.
+[[test]]
+name = "rev_c"
+path = "tests/rev_c_scenes.rs"
