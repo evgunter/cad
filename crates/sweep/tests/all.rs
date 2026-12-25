@@ -126,6 +126,8 @@ mod a_corner_between_ellipse_arcs_is_held;
 mod a_corner_cut_on_a_far_wall_reads_its_sections_width;
 #[path = "a_corner_walls_slices_stay_simple.rs"]
 mod a_corner_walls_slices_stay_simple;
+#[path = "a_corner_where_an_arc_ends_past_the_turn_is_on_no_record.rs"]
+mod a_corner_where_an_arc_ends_past_the_turn_is_on_no_record;
 #[path = "a_covered_curve_touching_twice.rs"]
 mod a_covered_curve_touching_twice;
 #[path = "a_crossings_path_cut_in_is_made_only_where_its_closing_is_total.rs"]
@@ -194,6 +196,8 @@ mod a_line_contact_fuses_its_caps_whatever_rings_they_hold;
 mod a_line_edges_carrier_ends_at_its_vertices;
 #[path = "a_loft_computes_its_walls_in_t.rs"]
 mod a_loft_computes_its_walls_in_t;
+#[path = "a_loft_through_a_smooth_section_is_creased.rs"]
+mod a_loft_through_a_smooth_section_is_creased;
 #[path = "a_loft_wall_runs_from_a_side_to_a_corner.rs"]
 mod a_loft_wall_runs_from_a_side_to_a_corner;
 #[path = "a_lofted_cylinder_less_a_ball_holds_its_volume.rs"]

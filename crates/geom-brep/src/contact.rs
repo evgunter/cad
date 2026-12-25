@@ -1297,20 +1297,20 @@ fn bound_or_identity<T: Decide>(
     margin: impl FnOnce() -> Option<T>,
     band: Band,
 ) -> Result<Magnitude, Indeterminate> {
-    use geom_core::k_stats::{detached, splice};
-    let (read, recording) = detached(bound);
-    if let (Err(_), Some(identity)) = (&read, identity) {
-        let (proven, recording) = detached(|| {
+    use geom_core::k_stats::sealed;
+    let read = sealed(bound);
+    if let (Err(_), Some(identity)) = (read.look(), identity) {
+        let proven = sealed(|| {
             let margin = Margin::of(margin()?.free_identity(identity));
             Some(crate::dihedral::decide_magnitude(name, margin, band))
         });
-        if matches!(proven, Some(Ok(Magnitude::Zero))) {
-            splice(recording);
+        if matches!(proven.look(), Some(Ok(Magnitude::Zero))) {
+            let (_proven, _undecided) = (proven.splice(), read.dropped_under("F84"));
             return Ok(Magnitude::Zero);
         }
+        let _unproven = proven.dropped_under("F84");
     }
-    splice(recording);
-    read
+    read.splice()
 }
 
 /// **A sine's magnitude decided within the band at the touch's reach**:
@@ -1609,13 +1609,14 @@ fn with_zeros<T: Decide>(
 }
 
 /// `work`'s value, its decisions dropped: a piece explored, or a factor
-/// found, whose own decision is taken again where the verdict records it.
+/// found, whose own decision is taken again where the verdict records it
+/// (ledger row F86).
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, dropped: each piece is explored aside and its recording dropped; the verdict's own decisions are taken again in the caller's frame (`record`), a touch's deciding factor found aside first, and a lean conceded stands on no record (`decide_cover`)"
+    reason = "reader door, dropped: each piece is explored aside (ledger row F86); the verdict's own decisions are taken again in the caller's frame (`record_undecided`, `most_parted`), a touch's deciding factor found aside first, and a lean conceded stands on no record (`decide_cover`)"
 )]
 fn aside<R>(work: impl FnOnce() -> R) -> R {
-    geom_core::k_stats::detached(work).0
+    geom_core::k_stats::sealed(work).dropped_under("F86")
 }
 
 /// **Whether halving a piece could settle neither of `sides`**, for what
@@ -1705,7 +1706,7 @@ fn parting<T: Decide>(
 /// past the band toward `side`.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, dropped: the one decision of every piece is taken aside, and spliced whole where it is decided; else its recording is dropped and the first piece's own decision stands"
+    reason = "reader door, dropped: the one decision of every piece is taken aside, and spliced whole where it is decided; else its recording is dropped (ledger row F86) and the first piece's own decision stands"
 )]
 fn most_parted<T: Decide>(
     read: &[(Piece<T>, PieceRead)],
@@ -1724,11 +1725,12 @@ fn most_parted<T: Decide>(
         .into_iter()
         .reduce(geom_core::Arithmetic::max)
         .unwrap_or(first);
-    let (decided, recording) = geom_core::k_stats::detached(|| crosses(most, band));
-    if matches!(decided, Ok(true)) {
-        geom_core::k_stats::splice(recording);
+    let decided = geom_core::k_stats::sealed(|| crosses(most, band));
+    if matches!(decided.look(), Ok(true)) {
+        let _recorded = decided.splice();
         return Some(most);
     }
+    let _undecided = decided.dropped_under("F86");
     let _recorded = crosses(first, band);
     Some(first)
 }
@@ -1851,7 +1853,7 @@ fn record_undecided<T: Decide>(
 /// [`record_undecided`] hands it back.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, dropped: the one decision of every touch is taken aside, and spliced whole where it is decided; else its recording is dropped and the first piece's own decision stands"
+    reason = "reader door, dropped: the one decision of every touch is taken aside, and spliced whole where it is decided; else its recording is dropped (ledger row F86) and the first piece's own decision stands"
 )]
 pub(crate) fn decide_cover<T: Decide>(
     first: Vec<Piece<T>>,
@@ -1998,11 +2000,13 @@ pub(crate) fn decide_cover<T: Decide>(
         }
         // A reading of an open cut that does not stand is no part of it.
         let read: Vec<_> = read.into_iter().filter(|(_, got)| touches(*got)).collect();
-        let one = || all_touch(&read, arms, faces, band);
-        let (decided, recording) = geom_core::k_stats::detached(one);
-        if decided {
-            geom_core::k_stats::splice(recording);
-        } else if let Some((p, _)) = read.first()
+        let decided = geom_core::k_stats::sealed(|| all_touch(&read, arms, faces, band));
+        if *decided.look() {
+            let _recorded = decided.splice();
+            return Ok(Contact::Touching);
+        }
+        let _undecided = decided.dropped_under("F86");
+        if let Some((p, _)) = read.first()
             && let Ok(norms) = norm_bounds(p)
             && let Some(f) = factors(p, arms, faces)
                 .iter()
@@ -3602,14 +3606,10 @@ fn least_and_most<T: Real>((lo, hi): (T, T), (a, b): (T, T)) -> (T, T) {
 )]
 fn gathered<T: Decide>(edge: &EdgeSpans<'_, T>, curves: &[Vec<T>], band: Band) -> Vec<Cut<T>> {
     use geom_core::Sign;
-    use geom_core::k_stats::{detached, splice, splice_superseded};
     let place = |from: T, to: T| {
-        let (placed, log) = detached(|| edge.place(from, to, band));
-        match placed {
-            Ok(_) => splice(log),
-            Err(_) => splice_superseded(log),
-        }
-        placed.ok()
+        geom_core::k_stats::sealed(|| edge.place(from, to, band))
+            .splice_where(Result::is_ok)
+            .ok()
     };
     let mut every: Vec<(f64, usize, usize)> = curves
         .iter()
@@ -4296,7 +4296,7 @@ fn wall<'a, T: Real>(
 /// not taken leaves nothing on the record: the turn bound's stands alone.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, dropped: a spline carrier's or an arc row's reading that is not taken leaves nothing on the record, neither an escalation nor a touch decided and not used, and the turn bound is read in its place; one that is taken is spliced whole"
+    reason = "reader door, dropped: a spline carrier's or an arc row's reading that is not taken leaves nothing on the record (ledger row F84), neither an escalation nor a touch decided and not used, and the turn bound is read in its place; one that is taken is spliced whole"
 )]
 pub(crate) fn contact_over<T: Decide>(
     faces: Along<'_, T>,
@@ -4317,16 +4317,16 @@ pub(crate) fn contact_over<T: Decide>(
     if !(fitted || arc) {
         return read();
     }
-    let (read, recording) = geom_core::k_stats::detached(read);
-    let answers = match &read {
+    let read = geom_core::k_stats::sealed(read);
+    let answers = match read.look() {
         None | Some(Err(_)) => false,
         Some(Ok(Contact::Touching)) => !fitted,
         Some(Ok(Contact::Crossing(_) | Contact::Crossings | Contact::Mixed { .. })) => true,
     };
     if answers {
-        geom_core::k_stats::splice(recording);
-        read
+        read.splice()
     } else {
+        let _not_taken = read.dropped_under("F84");
         None
     }
 }
