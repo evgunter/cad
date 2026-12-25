@@ -2847,7 +2847,7 @@ mod tests {
                 match leg.place(y, Some(reach), AT, b()) {
                     Ok(on) => Ok(on.is_some()),
                     Err(RayFault::InBand(RegionRefusal::Escalated(d))) => Err(d.terminal_sliver),
-                    Err(other) => panic!("{other:?}"),
+                    Err(other) => unreachable!("{other:?}"),
                 }
             })
             .0
