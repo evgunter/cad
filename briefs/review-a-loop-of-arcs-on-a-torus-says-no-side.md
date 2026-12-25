@@ -21,6 +21,10 @@ Common brief: `briefs/reviewer-common.md`. Rows: `work/scalar/a-loop-of-arcs-on-
 9. **A spindle sheet keeps its reading**: it reads a side still, by its apexes. Do its rows and its doc say why it does and the ring torus does not, and is that true of a sheet's patch that touches no apex?
 10. **The text.** `ValidationError::CurvedSenseInverted`, `SeamRegionOvercovered` and the volume's errors, read by a user whose donut is refused. `NegativeVolume` for a notched donut with its bit turned: does it help?
 
+11. **A seam region's refused census is reported now**, by check 7 as `VolumeUncomputable`, "where nothing else is wrong". Which sound body does that newly refuse? The author knows none that reaches it, and its row hands the refusal over by hand. Is a refusal that is dropped where something else *is* wrong ever the finding that a user needed?
+
+Known, measured by the author, and not to be found again: a torus face with a plane's *section* in its loop (a fillet with one end cut by a plane parallel to the axis) passes with a wrong bit, since no closed form reads it; that is on EMBEDGATE's row. A STEP fillet with `same_sense` flipped is refused by the import. Say only whether main answers these two the same.
+
 Known and accepted: a region of one torus face cannot be counted; two regions that share no edge are not counted together (a row); no Boolean builds a loop that winds both channels; the mesher refuses the rest (a row).
 
 ## Style lane
