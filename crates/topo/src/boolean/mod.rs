@@ -389,6 +389,58 @@ pub use voids::{
 /// Zero, so no flip can name it.
 const QUESTIONS: &[(geom_core::Predicate, &str)] = &[
     (
+        crate::containment::LoopRead::OnPolygon.erased(),
+        "whether a point lies on a loop's edges",
+    ),
+    (
+        crate::containment::LoopRead::InPlane.erased(),
+        "whether a loop and a point lie in one plane",
+    ),
+    (
+        crate::chart_region::ChartRegionRead::OnBoundary.erased(),
+        "whether a point lies on a face's outline",
+    ),
+    (
+        crate::sphere_region::SphereRegionRead::OnBoundary.erased(),
+        "whether a point lies on a sphere face's boundary",
+    ),
+    (
+        crate::torus_region::TorusRegionRead::OnBoundary.erased(),
+        "whether a point lies on a torus face's boundary",
+    ),
+    (
+        crate::ruled_region::RuledRegionRead::OnBoundary.erased(),
+        "whether a point lies on a cylinder or cone face's boundary",
+    ),
+    (
+        crate::contain::ContainRead::OneCircle.erased(),
+        "whether a loop's edges all lie on one circle",
+    ),
+    (
+        crate::rim_wedge::RimWedgeRead::RimExists.erased(),
+        "whether two faces end on one circle",
+    ),
+    (
+        crate::offset_nappe::OffsetNappeRead::GroupNappe.erased(),
+        "which side of its apex a cone's faces lie on",
+    ),
+    (
+        crate::shell::ShellRead::SidesTurn.erased(),
+        "whether both sides of a cut wind round the face's axis",
+    ),
+    (
+        crate::shell::ShellRead::MeetsAxis.erased(),
+        "whether a boundary passes through the face's axis",
+    ),
+    (
+        carrier_touch::CarrierTouchRead::OffFace.erased(),
+        "whether an edge's touches of a surface all lie off the face",
+    ),
+    (
+        face_reading::FaceReadingRead::BallClear.erased(),
+        "whether a face's boundary is clear of a crossing",
+    ),
+    (
         overlap::OverlapRead::CornerMeets.erased(),
         "whether a corner of one face meets an edge of the other",
     ),
@@ -399,6 +451,18 @@ const QUESTIONS: &[(geom_core::Predicate, &str)] = &[
     (
         crate::sector_shape::WithinSectorRead::RayWithin.erased(),
         "whether a direction lies within two corners at once",
+    ),
+    (
+        sectors::SectorPairRead::Overlap.erased(),
+        "whether two corners in one plane overlap",
+    ),
+    (
+        sectors::SectorPairRead::CrescentOpens.erased(),
+        "whether two corners overlap between edges that leave tangent",
+    ),
+    (
+        geom_brep::MeetRead::Ringed.erased(),
+        "whether an edge's end stands where the edge is already found to meet a face's surface",
     ),
     (
         vtxfac::PartnerSideRead::Side.erased(),
@@ -719,7 +783,13 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
         use geom_brep::MeetRead as R;
         return Some(match read {
             R::Same | R::Stretch => "how two edges' carriers meet",
-            R::PairGap | R::EndOff | R::Window | R::WindowContact | R::OverGap | R::Order => {
+            R::Ringed
+            | R::PairGap
+            | R::EndOff
+            | R::Window
+            | R::WindowContact
+            | R::OverGap
+            | R::Order => {
                 return None;
             }
         });
@@ -867,7 +937,9 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::Crescent
             | R::RunAhead
             | R::BoundsParallel
-            | R::EdgesCollinear => return None,
+            | R::EdgesCollinear
+            | R::CrescentOpens
+            | R::Overlap => return None,
         });
     }
     if let Some(sectors::SectorUnaskedRead::DividerSection) =
@@ -1111,7 +1183,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
                 "whether a face's boundary edge stands clear of the ball that holds a \
              crossing's run to its edge's end"
             }
-            R::BallInReach => return None,
+            R::BallInReach | R::BallClear => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -1136,7 +1208,8 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::SplineEnd
             | R::SplineClear
             | R::SplineOn
-            | R::SplineLeaf => return None,
+            | R::SplineLeaf
+            | R::OneCircle => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -1155,13 +1228,14 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::SplineClear
             | R::SplineOn
             | R::SplineLeaf => BooleanDecision::CONTAINMENT_UNNAMED.subject(),
-            R::Parallel | R::Corner => return None,
+            R::Parallel | R::Corner | R::OnBoundary => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
         use crate::torus_region::TorusRegionRead as R;
         return Some(match read {
-            R::Read
+            R::OnBoundary
+            | R::Read
             | R::Component
             | R::At
             | R::Corner
@@ -1184,7 +1258,8 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
         use crate::ruled_region::RuledRegionRead as R;
         return Some(match read {
-            R::Read
+            R::OnBoundary
+            | R::Read
             | R::SplineEnd
             | R::SplineClear
             | R::SplineOn
@@ -1235,7 +1310,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::SplineSide
             | R::SplineTurn
             | R::SplineAdvance => BooleanDecision::CONTAINMENT_UNNAMED.subject(),
-            R::Plane | R::Query => return None,
+            R::Plane | R::Query | R::OnPolygon | R::InPlane => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -11143,7 +11218,8 @@ fn rim_routing<T: crate::props::AtRestPolicy>(
 impl refusal_routes::CoincidenceQuestion for crate::rim_wedge::RimWedgeRead {
     fn coincidence(self) -> Coincide {
         match self {
-            Self::Radius
+            Self::RimExists
+            | Self::Radius
             | Self::Center
             | Self::AxisParallel
             | Self::CoverPlace
