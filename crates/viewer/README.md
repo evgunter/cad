@@ -1845,9 +1845,9 @@ when it goes, nothing is said, unless a person has moved the part since.
   - **An operation on each member** puts each result in its own member's
     place, and brings in none that the list did not show, a member it
     leaves out among them. A list that shows none of the members it leaves
-    alone, the tool's entry included. A mirror's images are bodies beside
-    the family's, and take no place. *Not yet* for a split, whose halves
-    are not drawn (`work/doors/a-split-of-each-member-is-not-drawn.md`).
+    alone, the tool's entry included. A split puts both halves of a member
+    there. A mirror's images are bodies beside the family's, and take no
+    place.
   - **A pattern of a family** brings into a list the copies of what that
     list held, and no others: of the whole family, all of them; of a member
     alone, that member's. A member that the list leaves out stays out with
