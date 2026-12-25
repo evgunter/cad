@@ -1088,14 +1088,15 @@ impl<T: crate::real::Real> Lever<T> {
         Self(T::from_f64(crate::tolerance::SESSION_BOX_EXTENT))
     }
 
-    /// **The session box's far distance from `at`**: no point of the box
-    /// stands farther from it ([`crate::tolerance::session_box_reach_from`]).
-    /// The arm of a tilt whose datum is read at `at` and whose verdict is
-    /// used over the whole box, where [`Self::session_box`] is the box's
-    /// half side and falls short of its corners.
+    /// **The session box's far distance from `at`**: the box's corners
+    /// stand `√3` of its half side from the world's origin, and `at` its own
+    /// distance from there, so no point of the box is farther from it than
+    /// the two together. The arm of a tilt whose datum is read at `at` and
+    /// whose verdict is used over the whole box; [`Self::session_box`] is
+    /// the half side, short of the corners.
     #[must_use]
     pub fn session_box_from(at: crate::Point3<T>) -> Self {
-        let corner = T::from_f64(crate::tolerance::session_box_reach_from(0.0));
+        let corner = Self::session_box().0 * T::integer(3).sqrt();
         Self(corner + (at - crate::Point3::origin()).norm())
     }
 

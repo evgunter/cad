@@ -3433,7 +3433,7 @@ Notes (verified honest, kept for the design conversation):
   `topo/src/boolean/trace.rs` `plane_misses`, a plane or a cylinder
   carrier, under `TraceRead::PlaneMisses`: how far the carrier stands off
   the sketch's plane over the whole session box, from below
-  (`clearance_over_the_box`): its distance at the sketch's own point, less
+  (`stand_off`): its distance at the sketch's own point, less
   the sine of the lean between them levered at the box's far distance from
   that point. A length, so `Margin::of` fits it. Past the band the trace is
   empty, and the step refuses `NoTrace`.

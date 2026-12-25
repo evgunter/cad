@@ -747,47 +747,52 @@ fn a_parallel_plane_is_shown_to_miss_only_past_the_band() {
 /// `lean`, so the trace is `off/sin(lean)` from the point: inside the box
 /// it is a trace (`false`), past three of the box's diagonals from the
 /// point it is none (`true`). Between the two either answer is sound,
-/// and the grid holds none.
+/// and the grid holds none. The longest in the box runs across it, from
+/// `950` on one side to `950` on the other.
+///
+/// *Breaks if* the lean is levered at less than the box's far distance
+/// from the point (its half side, or its corner's distance from the
+/// origin), or read with a sign.
 #[test]
 fn a_grid_of_leant_planes_is_shown_to_miss_only_past_the_box() {
     let eps = band().zero();
     let far = 3.0 * geom_core::tolerance::SESSION_BOX_DIAGONAL;
+    let grid = [20.0 * eps, 1e3 * eps, 1e-3, 1.0]
+        .into_iter()
+        .flat_map(|off| [1e-2, 1.0, 50.0, 900.0, 1900.0, far, 1e2 * far].map(|met| (off, met)))
+        .filter(|(off, met)| off / met <= 0.5);
     let mut told = [0_u32; 2];
-    for off in [20.0 * eps, 1e3 * eps, 1e-3, 1.0] {
-        for met in [1e-2, 1.0, 50.0, 900.0, far, 1e2 * far] {
-            let lean = off / met;
-            if lean > 0.5 {
-                continue;
-            }
-            let want = met >= far;
-            for slid in [0.0, -1.0, 1.0, 250.0] {
-                let (sin, cos) = (lean, (1.0 - lean * lean).sqrt());
-                // The carriers stand still; the plane passes `off` from
-                // each at its point and leans toward it along `x`.
-                let floor = Surface::Plane {
-                    frame: frame_at(
-                        Point3::new(slid, slid, 0.0),
-                        Vec3::new(0.0, 0.0, 1.0),
-                        Vec3::new(1.0, 0.0, 0.0),
-                    ),
-                };
-                let what = format!("{off} off, met {met} along, slid {slid}");
-                let normal = Vec3::new(sin, 0.0, cos);
-                assert_eq!(
-                    misses(&floor, Point3::new(0.0, 0.0, off), normal, &what),
-                    want,
-                    "plane {what}"
+    for (off, met) in grid {
+        let lean = off / met;
+        let want = met >= far;
+        let (sin, cos) = (lean, (1.0 - lean * lean).sqrt());
+        // The plane's point, back from the box's middle by half the way.
+        let back = if want { 0.0 } else { met / -2.0 };
+        for (slid, face) in [0.0, -1.0, 1.0, 250.0]
+            .into_iter()
+            .flat_map(|slid| [(slid, 1.0), (slid, -1.0)])
+        {
+            let what = format!("{off} off, met {met} along, slid {slid}, faced {face}");
+            let floor = Surface::Plane {
+                frame: frame_at(
+                    Point3::new(slid, slid, 0.0),
+                    Vec3::new(0.0, 0.0, 1.0),
+                    Vec3::new(1.0, 0.0, 0.0),
+                ),
+            };
+            let (at, normal) = (Point3::new(back, 0.0, off), Vec3::new(sin, 0.0, cos) * face);
+            assert_eq!(misses(&floor, at, normal, &what), want, "plane {what}");
+            told[usize::from(want)] += 1;
+            for r in [1e-3, 0.5] {
+                let (at, normal) = (
+                    Point3::new(r + off, 0.0, back),
+                    Vec3::new(cos, 0.0, sin) * face,
                 );
-                told[usize::from(want)] += 1;
-                for r in [1e-3, 0.5] {
-                    let normal = Vec3::new(cos, 0.0, sin);
-                    let at = Point3::new(r + off, 0.0, 0.0);
-                    assert_eq!(
-                        misses(&pin(r, slid), at, normal, &what),
-                        want,
-                        "pin of radius {r}, {what}"
-                    );
-                }
+                assert_eq!(
+                    misses(&pin(r, slid), at, normal, &what),
+                    want,
+                    "pin of radius {r}, {what}"
+                );
             }
         }
     }

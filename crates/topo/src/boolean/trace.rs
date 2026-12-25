@@ -734,11 +734,7 @@ fn crossing<T: Decide>(
 ///
 /// Neither moves with where the carrier stores its origin along itself:
 /// `(o − point)·n` and `q` do not.
-pub(crate) fn clearance_over_the_box<T: Decide>(
-    surface: &Surface<T>,
-    point: Point3<T>,
-    normal: Vec3<T>,
-) -> Option<T> {
+fn stand_off<T: Decide>(surface: &Surface<T>, point: Point3<T>, normal: Vec3<T>) -> Option<T> {
     let (stand, lean) = match surface {
         Surface::Plane { frame } => {
             let n = frame.axis();
@@ -764,11 +760,11 @@ pub(crate) fn clearance_over_the_box<T: Decide>(
 /// decide for themselves).
 ///
 /// It is shown to miss a plane or a cylinder that stands off it past the
-/// band over the whole session box ([`clearance_over_the_box`]). One it
-/// leans toward is met somewhere, so what is asked is whether that is in
-/// the box, and a miss that is not shown is no refusal: the claim is read
-/// off the log ([`geom_core::k_stats::steer_at`], ledger row F79). It is
-/// shown to miss a sphere or a torus it passes beyond (past the support
+/// band over the whole session box ([`stand_off`]). One it leans toward
+/// is met somewhere, and the question is whether that is in the box. A
+/// miss that is not shown is no refusal, so the claim is read off the log
+/// ([`geom_core::k_stats::steer_at`], ledger row F79). It is shown to miss
+/// a sphere or a torus it passes beyond (past the support
 /// of the carrier's cover along the normal on the plane's side,
 /// [`Surface::cover`]), and never a cone, whose carrier is double
 /// whichever nappe the face holds: a plane that misses a face's nappe
@@ -787,12 +783,10 @@ pub fn plane_misses<T: Decide>(
     band: Band,
 ) -> Result<bool, TraceFault> {
     match surface {
-        Surface::Plane { .. } | Surface::Cylinder { .. } => Ok(clearance_over_the_box(
-            surface, point, normal,
-        )
-        .is_some_and(|clear| {
-            steer_at(TraceRead::PlaneMisses, Margin::of(clear), "F79", band) == Pick::Positive
-        })),
+        Surface::Plane { .. } | Surface::Cylinder { .. } => Ok(stand_off(surface, point, normal)
+            .is_some_and(|off| {
+                steer_at(TraceRead::PlaneMisses, Margin::of(off), "F79", band) == Pick::Positive
+            })),
         Surface::Sphere { .. } | Surface::Torus { .. } => {
             let cover = surface.cover().map_err(|refusal| {
                 let (_, what) = refusal.unknowns()[0];
@@ -811,6 +805,82 @@ pub fn plane_misses<T: Decide>(
                 carrier: surface.kind(),
             })
         }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::expect_used)]
+mod clearance_rows {
+    //! The admission floor's family at the clearance (the geom-core
+    //! README, "Float rounding"), on the harness and draws of
+    //! [`crate::admission_family_rows`].
+    use super::stand_off;
+    use crate::admission_family_rows::{admits, floor, point, vector};
+    use geom::Surface;
+    use geom_core::test_support::RawEnds;
+    use geom_core::{Decide, Interval, Vec3};
+    use test_utils::admission::{
+        Draw, Held, Reading, at_corners, family, in_the_box, up_to_the_box,
+    };
+
+    /// **How far a plane or a cylinder stands off a sketch's plane over the
+    /// session box** ([`stand_off`]): the carrier through `q`
+    /// along `b` (the cylinder of radius `l0`), the plane through `p` with
+    /// normal `a`.
+    fn clearances<T: Decide>(d: &Draw) -> Vec<T> {
+        let axis = Vec3::new(d.b[0], d.b[1], d.b[2]);
+        let frame = geom::Frame::new(point::<f64>(d.q), axis, axis.orthonormal_basis().0);
+        [
+            Surface::Plane { frame },
+            Surface::Cylinder {
+                frame,
+                radius: geom::Radius::fixture(d.lengths[0], geom_core::Tol::witness()),
+            },
+        ]
+        .into_iter()
+        .map(|carrier| {
+            let carrier: Surface<T> = carrier.fixture_at(geom_core::lift::Stated(T::from_f64));
+            stand_off(&carrier, point(d.p), vector(d.a)).expect("a plane or a cylinder")
+        })
+        .collect()
+    }
+
+    /// **The clearance family holds the floor at the diagonal**, so a far
+    /// cylinder's distance less its radius, two lengths of the carrier's own
+    /// size that cancel where the plane grazes the wall, is read on the right
+    /// side of the band for every carrier the session-box door admits.
+    #[test]
+    fn the_clearance_family_holds_its_reading_within_the_floor_at_the_diagonal() {
+        let f = floor();
+        let lengths = |rng: &mut test_utils::fuzz::Rng| [rng.log_uniform(1e-3, 1e3), 0.0, 0.0];
+        let radii = |[radius, _, _]: [f64; 3]| [0.0, radius];
+        let held = |d: &Draw| -> Vec<Reading> {
+            clearances::<f64>(d)
+                .into_iter()
+                .zip(clearances::<Interval>(d))
+                .map(|(value, e)| Reading {
+                    value,
+                    lo: e.lo(),
+                    hi: e.hi(),
+                })
+                .collect()
+        };
+        family(
+            &f,
+            "clearance over the box",
+            Held::ToTheBudget,
+            lengths,
+            |rng, l| at_corners(&f, &admits, rng, l, radii(l)),
+            held,
+        );
+        family(
+            &f,
+            "clearance over the box, in the box",
+            Held::ToTheBudget,
+            up_to_the_box(lengths),
+            |rng, l| in_the_box(&f, &admits, rng, l, radii(l)),
+            held,
+        );
     }
 }
 
