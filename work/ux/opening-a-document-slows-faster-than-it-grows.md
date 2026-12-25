@@ -2,9 +2,10 @@
 id: opening-a-document-slows-faster-than-it-grows
 kind: issue
 title: Opening a document slows faster than the document grows: 400 patterns take ten times as long as 100
-status: open
+status: closed
 opened: 2026-12-24
 priority: P2
+closed: 2026-12-25
 ---
 
 Seen in the review of PR 10401 (2026-12-24), in the real app through
@@ -79,3 +80,15 @@ once for each part of it:
 - **The ray that reads whether a solid is inside out read every edge of
   the body**, of whichever solid: 43% of the evaluation at 400, once the
   first was gone.
+
+## Closed
+
+Each of the four is asked once, and so is a fifth: the check of a family's
+names walked the family's table for each member. An open of 400 patterns
+takes about 3.7 s where it took 31 s, and four times the patterns, the
+bodies or the copies take about four times as long, up to 400 of them.
+PR 10879 has the table.
+
+What still slows faster than it grows is one family of n copies, from a
+few hundred on:
+`work/ux/a-family-of-n-members-is-read-whole-for-each-member.md`.
