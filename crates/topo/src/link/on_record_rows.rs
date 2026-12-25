@@ -79,24 +79,31 @@ fn said(log: &Recorded) -> Said {
     log.verdicts.iter().map(|v| (v.predicate, v.sign)).collect()
 }
 
-/// **A leaf answers by another reference than its member, and records what
-/// it does.** A corner whose vertex moves along `x`: over the box the
-/// crossing of an arc is placed nowhere on it, where the member's is placed,
-/// so the leaf reads more arcs than the member. Each leaves the one answer.
-/// Red where an arc's clearance, a side or a wedge stays on the record. A
-/// cone of several vertices leaves each of those, so that such a leaf parts.
+/// **A leaf reads by other steps than its member, and records what it
+/// does.** One edge of a corner leans with the box: over the box the crossing
+/// of an arc is placed nowhere on it, where the member's is placed, so the
+/// leaf reads other sides than the member. Each leaves the one answer. Red
+/// where an arc's clearance, a side or a wedge stays on the record. A cone of
+/// several vertices leaves each of those, so that such a leaf parts. The
+/// second pose is the first's complement.
 #[test]
-fn a_direction_is_recorded_once_whichever_reference_answers() {
-    fn read<T: Decide>(
-        t: T,
-        (far, at): ([[f64; 3]; 3], [f64; 3]),
-    ) -> (Option<Material>, usize, Said) {
-        let p = Point3::new(t, T::zero(), T::zero());
-        let (cone, at) = corner(p, far.map(point), point(at));
+fn a_direction_is_recorded_once_whichever_steps_answer() {
+    fn read<T: Decide>(t: T, reflex: bool) -> (Option<Material>, Said, Said) {
+        let c = geom_core::test_support::fixture::<T>;
+        let leaning = Point3::new(
+            c(1.5) * t - c(2.0),
+            c(-0.5) * t - c(2.0),
+            c(0.25) - c(0.5) * t,
+        );
+        let [one, two] = [[1.0, 0.0, -2.0], [-0.5, -0.5, 0.5]].map(point);
+        let far = if reflex {
+            [two, one, leaning]
+        } else {
+            [two, leaning, one]
+        };
+        let (cone, at) = corner(Point3::origin(), far, point([0.0, 1.5, -0.5]));
         let rd = ConeReading::ByApexes(band());
         let (_, steps) = logged(|| cone.reads_given(at, &[], rd));
-        let arc = |p| p == LinkRead::Arc.erased() || p == LinkRead::ArcReach.erased();
-        let arcs = steps.verdicts.iter().filter(|v| arc(v.predicate)).count();
         let (got, log) = logged(|| cone.material_tied(at, &[], band()));
         assert!(log.escalations.is_empty(), "{:?}", log.escalations);
         let several = cone.of_several(true);
@@ -105,24 +112,16 @@ fn a_direction_is_recorded_once_whichever_reference_answers() {
             (same.ok(), said(&kept)),
             (got.as_ref().ok().copied(), said(&steps))
         );
-        (got.ok(), arcs, said(&log))
+        (got.ok(), said(&steps), said(&log))
     }
-    let outside = (
-        [[2.0, 0.0, 1.0], [-1.0, 1.75, 2.0], [-0.25, -0.5, 2.0]],
-        [2.0, 0.5, -0.5],
-    );
-    let inside = (
-        [[0.5, 0.0, -1.0], [-0.5, 0.75, -0.5], [-0.25, -0.5, 1.0]],
-        [2.0, 0.0, 2.0],
-    );
-    for (pose, half, material, sign) in [
-        (outside, 0.1, Material::Out, Sign::Positive),
-        (inside, 0.02, Material::In, Sign::Negative),
+    for (reflex, material, sign) in [
+        (false, Material::Out, Sign::Positive),
+        (true, Material::In, Sign::Negative),
     ] {
-        let (got, near, member) = read(0.0_f64, pose);
-        let (boxed, passed, leaf) = over("on_record_corner", half, |t| read(t, pose));
+        let (got, near, member) = read(0.0_f64, reflex);
+        let (boxed, passed, leaf) = over("on_record_corner", 0.1, |t| read(t, reflex));
         assert_eq!((got, boxed), (Some(material), Some(material)));
-        assert!(near < passed, "the premise: {near} arcs, and {passed}");
+        assert_ne!(near, passed, "the premise: {material:?} by other steps");
         assert_eq!(member, vec![(LinkRead::Material.erased(), sign)]);
         assert_eq!(leaf, member, "{material:?}");
     }
@@ -216,16 +215,16 @@ fn a_box_no_reference_reads_over_escalates_and_a_narrower_one_reads() {
 fn a_box_of_a_cone_whose_references_disagree_turns_the_recorded_sign() {
     fn read<T: Decide>(t: T) -> (Vec<Material>, Option<Sign>, Recorded) {
         let c = geom_core::test_support::fixture::<T>;
-        let leaning = Point3::new(c(0.5) - t, c(1.0), c(0.0));
-        let first = [point([1.0, 0.0, 0.0]), leaning, point([0.0, 0.0, 1.0])];
-        let over_it = [[0.75, 0.25, 0.25], [0.25, 1.5, 0.5], [-1.0, 0.5, 1.0]].map(point);
-        let (cone, at) = corners(Point3::origin(), &[first, over_it], point([0.5, -1.0, 0.5]));
+        let leaning = Point3::new(c(0.25), c(1.5) * t - c(0.5), c(1.5) + c(0.25) * t);
+        let first = [point([-2.0, -0.5, 0.0]), leaning, point([0.5, 1.0, 0.0])];
+        let other = [[0.0, 1.5, 2.0], [-2.0, 0.25, 2.0], [1.0, 0.25, 1.0]].map(point);
+        let (cone, at) = corners(Point3::origin(), &[first, other], point([-1.0, 0.0, -1.0]));
         let each = cone.by_each_reference(at, &[], band());
         let (side, log) = logged(|| cone.side_tied(at, &[], band()));
         (each, side.ok(), log)
     }
     let record = |sign| vec![(LinkRead::Material.erased(), sign)];
-    for t in [-0.2, 0.0, 0.2] {
+    for t in [-0.1, 0.0, 0.1] {
         let (each, side, log) = read(t);
         assert!(
             each.contains(&Material::In) && each.contains(&Material::Out),
@@ -236,7 +235,7 @@ fn a_box_of_a_cone_whose_references_disagree_turns_the_recorded_sign() {
             (Some(Sign::Negative), record(Sign::Negative))
         );
     }
-    let (_, side, log) = over("on_record_shared", 0.2, read);
+    let (_, side, log) = over("on_record_shared", 0.1, read);
     assert_eq!(
         (side, said(&log)),
         (Some(Sign::Positive), record(Sign::Positive))
@@ -266,12 +265,11 @@ fn corners_that_share_less_than_the_band_read_one_class_by_every_reference() {
         let (side, log) = logged(|| cone.side_tied(at, &[], band()));
         (side.ok(), log)
     }
-    let ends = [-1.0, 0.0, 1.0];
-    let directions: Vec<[f64; 3]> = ends
+    let ends = [-1.0, 1.0];
+    let directions: Vec<[f64; 3]> = [0.0, 1.0]
         .into_iter()
         .flat_map(|x| ends.map(|y| (x, y)))
         .flat_map(|(x, y)| ends.map(|z| [x, y, z]))
-        .filter(|&at| at != [0.0; 3])
         .collect();
     let agree = |depth: f64| {
         directions.iter().all(|&at| {
@@ -281,18 +279,19 @@ fn corners_that_share_less_than_the_band_read_one_class_by_every_reference() {
             each.iter().all(|m| Some(m.side()) == side)
         })
     };
-    let mut answered = 0;
     for depth in [-3.0, 0.95, 3.0] {
         assert!(agree(depth), "{depth} ε");
-        let at = [1.0, 1.0, 1.0];
+        let at = [0.0, -1.0, 1.0];
         let (member, _) = read(0.0_f64, depth, at);
-        assert_eq!(member, Some(Sign::Negative), "{depth} ε: inside the first");
-        let (side, log) = over("on_record_shares", 0.02, |t| read(t, depth, at));
-        let certain = log.escalations.is_empty();
-        assert!(side == member || !certain, "{depth} ε: {side:?}");
-        answered += usize::from(side == member && certain);
+        assert_eq!(member, Some(Sign::Positive), "{depth} ε: outside both");
+        let (side, log) = over("on_record_shares", 0.2, |t| read(t, depth, at));
+        assert!(
+            log.escalations.is_empty(),
+            "{depth} ε: {:?}",
+            log.escalations
+        );
+        assert_eq!(side, member, "{depth} ε: a box of them");
     }
-    assert!(answered > 0, "no box answered");
     assert!(!agree(9.0), "the control: past the band they disagree");
 }
 

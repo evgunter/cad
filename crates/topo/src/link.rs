@@ -6547,6 +6547,8 @@ mod dir_fuzz;
 mod oracle_rows;
 #[cfg(test)]
 mod round_rows;
+#[cfg(test)]
+mod zz_draw;
 
 #[cfg(test)]
 mod apex_rows;
