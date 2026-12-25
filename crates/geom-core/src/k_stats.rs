@@ -4769,6 +4769,10 @@ impl crate::spline::SpanLocate for Probe {
         crate::spline::SpanLocate::point_value(self.0)
     }
 
+    fn same_in_every_channel(self, other: Self) -> bool {
+        crate::spline::SpanLocate::same_in_every_channel(self.0, other.0)
+    }
+
     fn plain_constant(self) -> Option<f64> {
         crate::spline::SpanLocate::plain_constant(self.0)
     }

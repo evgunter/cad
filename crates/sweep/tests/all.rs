@@ -196,6 +196,8 @@ mod a_line_edges_carrier_ends_at_its_vertices;
 mod a_loft_computes_its_walls_in_t;
 #[path = "a_loft_wall_runs_from_a_side_to_a_corner.rs"]
 mod a_loft_wall_runs_from_a_side_to_a_corner;
+#[path = "a_lofted_arc_is_one_wall_through_its_points.rs"]
+mod a_lofted_arc_is_one_wall_through_its_points;
 #[path = "a_lofted_cylinder_less_a_ball_holds_its_volume.rs"]
 mod a_lofted_cylinder_less_a_ball_holds_its_volume;
 #[path = "a_lofted_lens_blade_certifies_its_sign.rs"]
@@ -1846,6 +1848,8 @@ mod a_rest_on_a_cut_in_piece_lands_on_it;
 mod a_rod_through_a_lofted_wall;
 #[path = "a_rods_wall_at_a_node_is_read_as_a_notch.rs"]
 mod a_rods_wall_at_a_node_is_read_as_a_notch;
+#[path = "a_seam_that_turns_is_two_edges.rs"]
+mod a_seam_that_turns_is_two_edges;
 #[path = "a_slid_extrude_is_its_prism.rs"]
 mod a_slid_extrude_is_its_prism;
 #[path = "a_station_frame_is_minted_to_its_floor.rs"]

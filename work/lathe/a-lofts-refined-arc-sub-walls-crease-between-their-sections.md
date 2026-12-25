@@ -14,7 +14,7 @@ Filed by EMBEDSMOOTH (PR 9264), from Review B's M9.
 ## Measured
 
 `crates/sweep/tests/degree1_loft_slabs.rs`'s
-`an_arc_refined_at_non_uniform_breaks_lofts_at_degree_two_with_mixed_seams`
+`an_arc_refined_at_non_uniform_breaks_lofts_at_degree_two_with_creased_seams`
 lofts three sections at v-degree 2 whose +x side is one circular arc
 (bulges `tan(π/8)`, `tan 50°`, `tan 30°`, so one, three and two
 sub-arcs), cut at `⅓`, `½` and `⅔` into four walls. In every section the
@@ -196,6 +196,16 @@ The model's 80° crease on 300°, 200°, 340°, against 8.41° measured, is
 spacing along the loft: the kernel spaces the sections by chord length, and
 the same skin at even spacing creases 81.8°.
 
+## The body builds now (2026-12-24)
+
+An edge of a loft ends where its walls turn from convex to concave
+(DESIGN `[topology.conventions]`), so the row's fixture is no longer
+refused as `MixedDihedral`: its seams are parted where their crease turns,
+and the loft hands back a legal body whose walls crease where the author
+drew one smooth arc. So the defect is silent, and "Effect" above no longer
+holds. The pin is `degree1_loft_slabs::an_arc_refined_at_non_uniform_breaks_lofts_at_degree_two_with_creased_seams`,
+red the day the seams are smooth.
+
 ## The two forms timed side by side (2026-12-24, `lathe/loft-probe`)
 
 Seconds, "a Boolean that cuts the wall's cap rim (the lily: its union) / the mass after it". eps 1e-9, medians of three unless marked, one machine; runs vary by up to a third (the lily's fit by more). "Switches on" is four savings in the readers. Three reuse a value already computed; the uniform weight changes the bounds, and that they still enclose is sampled and not proved. The mass keeps its u-slice between v nodes, the arm's cells are memoized, a uniform weight stays at degree 0 along v, and the edge certificate is memoized with its record replayed.
@@ -251,3 +261,36 @@ answers under "The design question" are superseded. In order of building:
 An ordinary loft's Boolean takes about twice as long on the exact wall as on
 today's (circ2, 9.7 s against 4.9) without the savings in the readers, so
 those land first (PR of `lathe/spline-repeats`, and SECT's PR 10717).
+
+## Built (2026-12-25)
+
+Item 1 of the above. The rule and its *Not yet* are in
+`crates/sweep/README.md`, "What a loft's wall is" and "Where a loft's walls
+are cut"; the form is `skin::one_weight`, and the limit is
+`skin::EXACT_WALL_DEGREE`. 60°, 170° and 110° builds at ε 1e-6, 1e-9 and
+1e-12 with the volume of the definition, worked out from the outlines.
+
+**The cost**, CPU milliseconds in release at ε 1e-9, main `33f0eec76` (with
+PRs 10431, 10836, 10837 and 10717) and then the branch, medians of three
+interleaved runs on one machine:
+
+| Body | Finish | Mass | Cut across a rim | Mass after | Pocket | Mass after |
+|---|---|---|---|---|---|---|
+| circ2: a circle of two half turns, three radii | 401, 507 | 986, 1144 | 2583, 5139 | 1230, 2780 | 3907, 8478 | 2768, 3371 |
+| full: circles of one arc | 413, 482 | 982, 1144 | 1974, 5900 | 1175, 3808 | 2758, 9188 | 1265, 4008 |
+| row: 60°, 170°, 110° | refused, 625 | –, 1293 | –, 9074 | –, 3689 | –, 12698 | –, 7065 |
+| same30: arcs of 30°, no raise | 133, 129 | 113, 112 | 1501, 1439 | 161, 153 | 1942, 1897 | 265, 261 |
+
+So a Boolean on a wide wall takes 2.0 to 3.3 times main's, and not the twice
+that was expected. Most of the growth is the trimmed volume quadrature, then
+the certificates of the section's edges. The lily, past the limit, was timed
+on an earlier main and cost the same on both. Where an angle is a symbol a
+wide wall costs far more:
+`a-wall-over-unlike-arcs-costs-minutes-to-certify-at-sym`.
+
+**Left, each with its row:** the fit past the limit
+(`the-fitted-wall-of-a-loft-past-the-readers-degree`), a loft pinned at a
+joint inside an arc
+(`a-loft-whose-sections-touch-inside-an-arc-is-cut-at-its-writing`), and the
+spacing of the sections, which still reads control points
+(`a-lofts-spacing-reads-its-sections-control-points`).

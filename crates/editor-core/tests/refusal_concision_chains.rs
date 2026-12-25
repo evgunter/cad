@@ -787,7 +787,7 @@ mod kernel {
         /// `MatchError`'s arms, for the `Skin/Match/` rows.
         pub(super) const MATCH_ERROR: MatchError = [
             LoopCounts, VertexCounts, VertexWithoutStrut, EndCount, NoSuchLoop, NoSuchEnd,
-            EndNotWithin, EndUndecided, StrutTwice, WallsUndecided, EndsUndecided, StrutsCross,
+            EndNotWithin, EndUndecided, StrutTwice, WallsUndecided, EndsUndecided, StrutsCross, WallsFold,
         ];
     }
 
@@ -823,7 +823,7 @@ mod kernel {
             SectionRim, SectionNotFinite, PlacementNotFinite, ReversedStacking, DegenerateStacking,
             PinnedCorner, CornerEscalated, JointEscalated, SectionsTouch,
             ClearanceUndecided, ClearanceFault, FarSectionNotForward, FarStackingEscalated,
-            StackingEscalated, NotFinished, CornerRimFlat,
+            StackingEscalated, NotFinished, CornerRimFlat, TurnUndecided,
         ];
     }
 
@@ -4108,6 +4108,42 @@ fn skin_arms() -> Vec<(&'static str, sweep::SkinError)> {
                 loop_index: 0,
             },
         ),
+        tried(
+            "Match/WallsFold",
+            M::WallsFold {
+                sections: [1, 2],
+                loop_index: 0,
+                at: sweep::WallsMeet::Strut { strut: 1 },
+                pinched: false,
+                opposed: Some([1, 2]),
+                join: Some(2),
+            },
+        ),
+        tried(
+            "Match/WallsFold(a pinch, no match known)",
+            M::WallsFold {
+                sections: [1, 2],
+                loop_index: 0,
+                at: sweep::WallsMeet::Strut { strut: 1 },
+                pinched: true,
+                opposed: Some([1, 2]),
+                join: None,
+            },
+        ),
+        tried(
+            "Match/WallsFold(a cap)",
+            M::WallsFold {
+                sections: [1, 2],
+                loop_index: 0,
+                at: sweep::WallsMeet::Cap {
+                    section: 2,
+                    wall: 1,
+                },
+                pinched: false,
+                opposed: None,
+                join: None,
+            },
+        ),
         (
             "StrutsShareASlab",
             E::StrutsShareASlab {
@@ -4302,6 +4338,15 @@ fn loft() -> Vec<(String, NodeErrorKind)> {
                 at: sweep::PinnedSite::Segment(12),
                 slab: 10,
                 moving: 11,
+            },
+        ),
+        (
+            "TurnUndecided",
+            E::TurnUndecided {
+                slab: 1,
+                loop_index: 0,
+                at: sweep::WallsMeet::Strut { strut: 1 },
+                source: diag(),
             },
         ),
         (

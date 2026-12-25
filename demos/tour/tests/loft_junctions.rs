@@ -64,7 +64,7 @@ mod tests {
     #[test]
     fn the_rim_tangent_lofts_junctions_are_touching_shared_rows() {
         let body = rim_tangent_loft::<f64>(Tol::witness()).into_body();
-        assert_eq!(junctions("rim-tangent loft", &body), (8, 0, 8, 0));
+        assert_eq!(junctions("rim-tangent loft", &body), (4, 0, 4, 0));
     }
 
     #[test]

@@ -150,7 +150,9 @@ fn closed_form(spec: &EdgeSpec, built: &Curve3<f64>) -> Option<f64> {
     Some(bound)
 }
 
-/// Whether two splines are one bit for bit: knots, controls and weights.
+/// Whether two splines are one bit for bit: knots, controls and weights. A
+/// knot at zero is one knot in either sign, since running a column back
+/// negates it.
 pub(crate) fn bitwise_twin(a: &NurbsCurve3<f64>, b: &NurbsCurve3<f64>) -> bool {
     let bits3 = |p: &Point3<f64>| [p.x.to_bits(), p.y.to_bits(), p.z.to_bits()];
     same_basis(a, b)
@@ -161,14 +163,16 @@ pub(crate) fn bitwise_twin(a: &NurbsCurve3<f64>, b: &NurbsCurve3<f64>) -> bool {
 }
 
 /// Whether two splines have one basis bit for bit: degree, knots and
-/// weights, and so as many controls.
+/// weights, and so as many controls. A knot at zero is one knot in either
+/// sign.
 fn same_basis(a: &NurbsCurve3<f64>, b: &NurbsCurve3<f64>) -> bool {
     let same = |x: &[f64], y: &[f64]| {
         x.len() == y.len() && x.iter().zip(y).all(|(x, y)| x.to_bits() == y.to_bits())
     };
     let (ka, kb) = (a.knots_f64_interim(), b.knots_f64_interim());
     ka.degree() == kb.degree()
-        && same(ka.knots(), kb.knots())
+        && ka.knots().len() == kb.knots().len()
+        && ka.knots().iter().zip(kb.knots()).all(|(x, y)| x == y)
         && same(a.weights(), b.weights())
         && a.control().len() == b.control().len()
 }

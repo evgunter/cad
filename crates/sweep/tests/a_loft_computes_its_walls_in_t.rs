@@ -51,6 +51,17 @@ fn loft<T: geom_core::Decide + topo::AtRestPolicy>(b: T) -> Lofted<T> {
     .expect("the arc-sided prism lofts")
 }
 
+/// [`loft`] with its edges left whole: the build alone.
+fn unparted<T: geom_core::Decide + topo::AtRestPolicy>(b: T) -> Lofted<T, topo::Body<T>> {
+    let places = [
+        SketchPlane::xy(),
+        SketchPlane::xy_at(Point3::new(T::zero(), T::zero(), T::one())),
+    ];
+    let sections = [section(b), section(b)];
+    sweep::test_support::loft_body_unparted::<T>(&sections, &places, 1, Tol::witness())
+        .expect("the arc-sided prism builds")
+}
+
 /// Where the wall's net holds pole `iu` of section `iv` (u-major).
 fn pole<T: Real>(wall: &geom::NurbsSurface<T>, iu: usize, iv: usize) -> usize {
     iu * wall.control_counts().1 + iv
@@ -114,14 +125,24 @@ fn a_lofted_arc_wall_is_a_function_of_the_sections_bulge_row() {
             // (a constant re-values with no parameter bound): the arc rims'
             // weight margins and the class's other checks over the arc.
             let none = |_: ParamSymbol| None::<f64>;
-            let rim_zeros: Vec<_> = decisions
+            let rim_zeros = |decisions: &[geom_core::sym::revalue::Decision]| -> Vec<_> {
+                decisions
+                    .iter()
+                    .filter(|d| d.predicate == geom_brep::IsoImageRead::Boundary.erased())
+                    .filter(|d| d.sign == Some(geom_core::Sign::Zero))
+                    .filter(|d| revalue(d.node, &none).is_none())
+                    .map(|d| (d.node, d.proven))
+                    .collect()
+            };
+            let rim_theorems: Vec<bool> = rim_zeros(&decisions)
                 .iter()
-                .filter(|d| d.predicate == geom_brep::IsoImageRead::Boundary.erased())
-                .filter(|d| d.sign == Some(geom_core::Sign::Zero))
-                .filter(|d| revalue(d.node, &none).is_none())
+                .map(|&(_, proven)| proven)
                 .collect();
-            let rim_theorems: Vec<bool> = rim_zeros.iter().map(|d| d.proven).collect();
-            let build_reads = reads_per_theorem(rim_zeros.iter().map(|d| d.node));
+            // Counted on the build alone: the loft then reads each rim's
+            // walls along it, to end the rim where they turn, and a rim's
+            // image is checked there again.
+            let (_, built) = record(|| unparted(S::param(symbol, b0)));
+            let build_reads = reads_per_theorem(rim_zeros(&built).iter().map(|&(node, _)| node));
             // The `loop_windings` door walks the wall's loop again: its
             // rows the arc-rim lane choice certified are not certified twice.
             let face = lofted.side_faces[0][1][0][0].unwrap();
@@ -185,43 +206,41 @@ fn a_lofted_arc_wall_is_a_function_of_the_sections_bulge_row() {
     );
 }
 
-/// Two sections at `z = 0` and `z = 1` whose arcs bulge `below` and
-/// `above`.
-fn loft_between<T: geom_core::Decide + topo::AtRestPolicy>(below: T, above: T) -> Lofted<T> {
-    let places = [
-        SketchPlane::xy(),
-        SketchPlane::xy_at(Point3::new(T::zero(), T::zero(), T::one())),
-    ];
+/// Sections at `z = 0, 1, …` whose arcs bulge as `bulges` says.
+fn loft_of<T: geom_core::Decide + topo::AtRestPolicy>(bulges: &[T], degree: usize) -> Lofted<T> {
+    let sections: Vec<_> = bulges.iter().map(|&b| section(b)).collect();
+    let places: Vec<_> = (0u32..)
+        .zip(bulges)
+        .map(|(k, _)| {
+            SketchPlane::xy_at(Point3::new(T::zero(), T::zero(), T::from_f64(f64::from(k))))
+        })
+        .collect();
     loft_body::<T>(
-        &[section(below), section(above)],
+        &sections,
         &places,
         &sweep::LoftMatch::InOrder,
-        1,
+        degree,
         Tol::witness(),
     )
-    .expect("the two arc-sided prisms loft")
+    .expect("the arc-sided prisms loft")
 }
 
-/// **A loft cuts an arc of three sub-arcs at its joints and inside its
-/// sub-arcs, in the sections' scalar.** The lower section's arc sweeps
-/// `4·atan 2`, a convex bulge of three sub-arcs, and the upper's a half turn,
-/// two, so the wall's creases are `1/3`, `1/2` and `2/3`: the lower arc
-/// is cut at its own two joints (the part `k/m` of its sweep, the
-/// skin's) and once inside its middle sub-arc (`k + ½` and the angle
-/// from the middle), the upper at its joint and inside both sub-arcs.
-/// At `Sym`, with the lower bulge a parameter, the build cuts the same
-/// four walls and each wall's weights and poles re-value with the bulge
-/// to the `f64` build's at the other bulge. Red if either cut is not a
-/// function of the bulge, or the build refuses a section of three
-/// sub-arcs.
-#[test]
-fn a_loft_joint_and_a_cut_inside_a_sub_arc_are_functions_of_the_bulge() {
-    let (b0, b1, above) = (2.0, 2.1, 1.0);
+/// At `Sym`, with the sections' bulges a parameter less `less`, the build lays
+/// the arc on `pieces` walls, as at `f64`, and each wall's weights and poles
+/// re-value with the bulge to the `f64` build's at the other bulge. (One
+/// wall over unlike arcs is held at the skin,
+/// `skin::one_weight_tests::a_wall_over_unlike_arcs_is_a_function_of_the_angle`:
+/// the build's certificates over it are minutes at `Sym`.)
+fn re_values_with_the_bulge(less: &[f64], degree: usize, pieces: usize) {
+    let (b0, b1) = (0.9, 0.92);
     let symbol = ParamSymbol::new(0xb21);
+    // Nothing here is proved: the expressions are read back, and a budget
+    // for proofs costs the build minutes.
     let budget = SymBudget {
-        max_terms: 4096,
-        max_degree: 128,
+        max_terms: 0,
+        max_degree: 0,
     };
+    let bulges = |b: f64| -> Vec<f64> { less.iter().map(|k| b - k).collect() };
     let wall = |lofted: &Lofted<f64>, q: usize| match lofted
         .body
         .face_surface(lofted.side_faces[0][1][q][0].expect("a wall"))
@@ -230,12 +249,15 @@ fn a_loft_joint_and_a_cut_inside_a_sub_arc_are_functions_of_the_bulge() {
         Surface::Nurbs(n) => n.as_ref().clone(),
         other => panic!("a lofted wall is a NURBS surface, got {other:?}"),
     };
-    let built = loft_between::<f64>(b1, above);
-    let pieces = built.side_faces[0][1].len();
-    assert_eq!(pieces, 4, "creases at 1/3, 1/2 and 2/3 cut four walls");
+    let built = loft_of::<f64>(&bulges(b1), degree);
+    assert_eq!(built.side_faces[0][1].len(), pieces, "walls over the arc");
     let at_b1 = |s: ParamSymbol| (s == symbol).then_some(b1);
     let (revalued, _) = with_session(budget, || {
-        let lofted = loft_between::<S>(S::param(symbol, b0), S::from_f64(above));
+        let at_s: Vec<S> = less
+            .iter()
+            .map(|&k| S::param(symbol, b0) - S::from_f64(k))
+            .collect();
+        let lofted = loft_of::<S>(&at_s, degree);
         assert_eq!(lofted.side_faces[0][1].len(), pieces);
         (0..pieces)
             .map(|q| {
@@ -272,6 +294,19 @@ fn a_loft_joint_and_a_cut_inside_a_sub_arc_are_functions_of_the_bulge() {
             );
         }
     }
+}
+
+/// **A loft past the limit of degree cuts an arc at its joints and inside
+/// its sub-arcs, in the sections' scalar.** Four arcs of four angles, three
+/// of two sub-arcs and one of one, are more than one wall takes, so the arc
+/// is cut in half: the first three at their own joint (the part `k/m` of
+/// the sweep, the skin's) and the last inside its one sub-arc (`k + ½` and
+/// the angle from the middle). The bulges step evenly, where the wall that
+/// interpolates weighted points creases least at the cut, and builds. Red if
+/// the cut is not a function of the bulge.
+#[test]
+fn a_loft_joint_and_a_cut_inside_a_sub_arc_are_functions_of_the_bulge() {
+    re_values_with_the_bulge(&[0.0, 0.2, 0.4, 0.6], 2, 2);
 }
 
 /// How many times each theorem was read, by its node.
@@ -864,12 +899,12 @@ fn a_loft_at_a_dual_carries_the_tangent_through_the_solve() {
 
 /// **A v-degree-1 slab is its two sections' rows.** Four arc-sided
 /// squares whose bulges differ, unevenly stacked, at `f64`: on the arc
-/// wall the weights vary from section to section. Each slab's wall is
-/// the skinned wall through every section ([`sweep::loft_geometry`])
-/// on its span, adjacent slabs hold their shared section's row bit for
-/// bit, poles and weights, and each row is the section curve's own (the
-/// skin's homogeneous lane held `(P·w)/w` there, which is `P` to
-/// rounding).
+/// wall the sections' own weights differ. Each slab's wall is the skinned
+/// wall through every section ([`sweep::loft_geometry`]) on its span,
+/// though each slab is held over its own two sections' weights and the one
+/// wall over all four. Adjacent slabs hold their shared section as one row
+/// of points: bit for bit, poles and weights, where the segment is a line,
+/// and to rounding where it is an arc.
 #[test]
 fn a_degree_one_slab_is_the_skinned_wall_on_its_span() {
     let sections = [section(0.2), section(0.35), section(0.3), section(0.1)];
@@ -914,8 +949,15 @@ fn a_degree_one_slab_is_the_skinned_wall_on_its_span() {
             }
             if s < 2 {
                 let above = wall(j, s + 1);
-                let rows = slab.control_counts().0;
-                for iu in 0..rows {
+                for iu in 0..=32 {
+                    let u = f64::from(iu) / 32.0;
+                    let miss = (slab.eval(u, 1.0) - above.eval(u, 0.0)).norm();
+                    assert!(miss <= 1e-14, "wall {j}, section {}: {miss:e}", s + 1);
+                }
+                if j == 1 {
+                    continue;
+                }
+                for iu in 0..slab.control_counts().0 {
                     let (top, bottom) = (pole(&slab, iu, 1), pole(&above, iu, 0));
                     let bits = |p: Point3<f64>| p.to_array().map(f64::to_bits);
                     assert_eq!(

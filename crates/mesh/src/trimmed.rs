@@ -4945,15 +4945,15 @@ pub(super) mod tests {
         );
     }
 
-    /// The chord row, on the lofted cylinder: the loft cuts each
-    /// semicircle's wall at its sub-arc joint, so every rim is one
-    /// quarter arc whose chord schedule needs no joint point, and no
-    /// wall's cell grid holds a crease, so the chart lane takes no
-    /// crease line on any of them. The crease arm itself is pinned on
+    /// The chord row, on the lofted cylinder: each semicircle's wall is
+    /// written with no joint in its knots, so no rim's chord schedule needs
+    /// a joint point, though its arc has two sub-arcs, and no wall's cell
+    /// grid holds a crease, so the chart lane takes no crease line on any of
+    /// them. The crease arm itself is pinned on
     /// hand-built grids (`creases_in_both_directions_refuse` and the
     /// `nurbs_cert` rows); no built face reaches it.
     #[test]
-    fn the_lofted_cylinders_quarter_walls_carry_no_crease() {
+    fn the_lofted_cylinders_half_walls_carry_no_crease() {
         use std::collections::HashMap;
         let body = sweep::test_support::lofted_cylinder(1.0, geom_core::Tol::witness());
         let mut positions = Vec::new();
@@ -4985,7 +4985,7 @@ pub(super) mod tests {
                 matches!(curve.carrier(), geom::Curve3::Circle(..))
             })
             .count();
-        assert_eq!(rims, 8, "four quarter arcs per section");
+        assert_eq!(rims, 4, "two half circles per section");
         let mut walls = 0;
         for (fk, _) in body.faces() {
             let surface = body.face_surface(fk).unwrap();
@@ -5000,7 +5000,7 @@ pub(super) mod tests {
             );
             walls += 1;
         }
-        assert_eq!(walls, 4, "four quarter walls");
+        assert_eq!(walls, 2, "two half walls");
     }
 
     /// The ingredient test #678's fan needs, pinned on its own: a mesh

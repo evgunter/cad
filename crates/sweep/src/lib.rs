@@ -187,7 +187,9 @@ pub use skin::{
     segment_curve, skin, skin_on, skin_parameters, sweep_geometry, sweep_places,
 };
 
-pub use strut::{LoftMatch, MatchError, MatchSite, Rim, Round, Strut, StrutEnd, StrutRead, Struts};
+pub use strut::{
+    LoftMatch, MatchError, MatchSite, Rim, Round, Strut, StrutEnd, StrutRead, Struts, WallsMeet,
+};
 pub use swept::CosurfaceRead;
 
 pub mod blend;
@@ -223,11 +225,12 @@ mod restatement_census {
 
     /// Each call of a door in [`DOORS`], by file and door: a loft strut,
     /// as the column of both walls it parts or its one wall's boundary
-    /// iso (`loft.rs`), and a blend's contact edge on
-    /// the carrier its surgery builds (`blend/surgery.rs`).
+    /// iso, and a full turn's strut as its wall's column run back
+    /// (`loft.rs`), and a blend's contact edge on the carrier its surgery
+    /// builds (`blend/surgery.rs`).
     const COMPUTED: [(&str, &str, usize); 2] = [
         ("blend/surgery.rs", "set_edge_curve", 1),
-        ("loft.rs", "set_edge_curve", 1),
+        ("loft.rs", "set_edge_curve", 2),
     ];
 
     #[test]

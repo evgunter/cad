@@ -163,6 +163,27 @@ that stops many crossed four-sided walls never fires.
 *Not yet:* a Boolean that cuts the apex off such a wall refuses
 (`work/restfront/a-spline-wall-cut-clear-of-its-collapsed-side-refuses-at-rest.md`).
 
+### A seam that turns
+
+**An edge of a loft ends where the corner along it turns from convex to
+concave and its two faces lie flat** (DESIGN `[topology.conventions]`).
+So a strut can be two edges or more, with a vertex between each two, and
+so can a wall's rim on a cap or on an interior section. The loft states
+each edge whole and hands it to the one operation that cuts
+(`topo::construction::Construct::part_at_changes`), whose answer, an
+`EdgeRun`, is what `Lofted` holds for every strut, joint and rim. Each
+piece is then stated as the whole edge was.
+
+**Where the faces do not lie flat there the match refuses**
+(`MatchError::WallsFold`), before anything is cut. At v-degree 1 a wall
+leaves its strut in a blend of the ways its two rims run there, so the
+cause is a side joined to one that runs opposite to it: the walls fold
+through each other, or at the boundary of that a wall pinches to nothing.
+The refusal names the two sections and those two sides. For a match in
+order it also names a match that builds, one where at every strut the ways
+its walls' rims run fit within a half turn, so that no blend of them is
+opposed or vanishes.
+
 ### What a loft's wall is
 
 **A wall interpolates the points that correspond, and nothing else about
@@ -178,10 +199,11 @@ on both sides, as an arc is all along.
 form, and only past that a fit certified to lie within ε of it.** The exact
 form is one rational surface: every section is brought to one common
 weight, which moves none of its points. Its degree around the section grows
-with the sections whose arcs differ in angle, today by two for each, and
-one more where the arc is wide enough to be written in pieces. Past the
+with the sections whose arcs differ in angle, today by two for each, one
+more where the arc is wide enough to be written in pieces, and one more
+where a straight side of one section meets an arc of another. Past the
 degree at which every reader of the finish and of a Boolean meets its own
-target, the wall is an `Approx` surface: it holds the sections as what it
+target (`skin::EXACT_WALL_DEGREE`, today 7), the wall is an `Approx` surface: it holds the sections as what it
 approximates, passes through each strut exactly, and its cap rims lie
 within the certified bound of the sections' curves.
 
@@ -196,11 +218,21 @@ within the certified bound of the sections' curves.
   form that the rule picks runs out, the other must not end well inside its
   budget.
 
-*Not yet*: the kernel interpolates weighted control points, so a wide arc
-creases between its sections and the loft refuses
-(`work/lathe/a-lofts-refined-arc-sub-walls-crease-between-their-sections.md`).
-And there is no fit, nor the set of lofts that holds the limit to its rule
-(`work/lathe/the-fitted-wall-of-a-loft-past-the-readers-degree.md`).
+**Whether two arcs have one angle is economy and not a decision.** Taking
+equal angles for different ones gives the same surface at a higher degree. So
+they are one only where their weights are the same value, with no tolerance,
+in the value and in every derivative or symbol beside it.
+
+*Not yet*:
+
+- There is no fit, nor the set of lofts that holds the limit to its rule
+  (`work/lathe/the-fitted-wall-of-a-loft-past-the-readers-degree.md`). Past the
+  limit a wall interpolates the sections' *weighted* control points, which is
+  another surface between them: a wide arc whose angle changes creases there,
+  and the loft refuses.
+- The spacing `v` of three sections or more is still read off their control
+  points, so a section written in more pieces moves the body between the
+  sections (`work/lathe/a-lofts-spacing-reads-its-sections-control-points.md`).
 
 ### Where a loft's walls are cut
 
@@ -210,9 +242,15 @@ And there is no fit, nor the set of lofts that holds the limit to its rule
 - **Around a section**, only where a section's own curve has a joint that
   is not smooth by its knots. An arc has none, however wide: it is written
   with one more degree in place of the joints between its rational pieces.
-  So a lofted circle is as many walls as its author drew arcs. *Not yet*
-  (the same row): today an arc wider than about 95.6° is written as several
-  pieces and cut between them, so a lofted circle is four walls.
+  So a lofted circle is as many walls as its author drew arcs. *Not yet*:
+  two kinds of segment are still cut at every such joint
+  (`skin::body_walls`), since as one wall they would lose a body that builds
+  today:
+  - one whose wall is past the limit of degree, above;
+  - one whose two sections touch at a point between an arc's pieces. One
+    wall would pinch to a point inside its chart, and the match has no strut
+    there to cut it at
+    (`work/lathe/a-loft-whose-sections-touch-inside-an-arc-is-cut-at-its-writing.md`).
 - **Along the loft**, at each interior section when the v-degree is 1:
   one wall per segment per *slab*, the stretch between two sections. At
   a higher degree one smooth wall spans them all.

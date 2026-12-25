@@ -1530,9 +1530,9 @@ pub fn loft_prism(tol: Tol) -> Body<f64> {
 /// at `z = 0` and `z = h`, skinned straight at degree 1 — π·h m³.
 ///
 /// Each semicircle is two rational quarter arcs joined at a knot of
-/// multiplicity two ([`segment_curve`]), and the loft cuts each wall at
-/// that joint, so the body has four quarter walls and none carries a
-/// crease ([`lofted_cylinder_walls`] keeps the creased surfaces).
+/// multiplicity two ([`segment_curve`]), and the loft writes each wall with
+/// that joint out of its knots, so the body has two half walls and neither
+/// carries a crease ([`lofted_cylinder_walls`] keeps the creased surfaces).
 pub fn lofted_cylinder(h: f64, tol: Tol) -> Body<f64> {
     let (sections, places) = lofted_cylinder_sections(h);
     crate::loft_body::<f64>(&sections, &places, &crate::LoftMatch::InOrder, 1, tol)
@@ -1541,23 +1541,26 @@ pub fn lofted_cylinder(h: f64, tol: Tol) -> Body<f64> {
         .into_body()
 }
 
-/// **[`lofted_cylinder`]'s two skinned surfaces, uncut**
-/// ([`crate::loft_geometry`]): each semicircle's surface carries a C⁰
-/// crease in `u` at `x = 0`, the sub-arc joint the body is cut at. A
+/// **[`lofted_cylinder`]'s two walls over the semicircles' own nets**
+/// ([`crate::skin::skin`] of [`segment_curve`]): each surface carries a C⁰
+/// crease in `u` at `x = 0`, the joint between the arc's two pieces. A
 /// creased net for the readers whose crease arms no built face reaches.
 pub fn lofted_cylinder_walls(h: f64, tol: Tol) -> Vec<Arc<NurbsSurface<f64>>> {
-    let (sections, places) = lofted_cylinder_sections(h);
-    crate::loft_geometry(
-        &sections,
-        &places,
-        &crate::LoftMatch::InOrder,
-        1,
-        &[0.0, 1.0],
-        tol,
-    )
-    .expect("the circle skins")
-    .walls
-    .remove(0)
+    let _ = tol;
+    [1.0, -1.0]
+        .map(|x: f64| {
+            let (a, b) = (Point2::new(x, 0.0), Point2::new(-x, 0.0));
+            let arc = geom_core::Arc2 {
+                centre: Point2::new(0.0, 0.0),
+                radius: 1.0,
+                sweep: core::f64::consts::PI,
+            };
+            let curve = segment_curve(geom_brep::SketchSegment::Arc { a, b, arc })
+                .expect("the semicircle converts");
+            let rows = [0.0, h].map(|z| curve.map_points(|p| Point3::new(p.x, p.y, z)));
+            Arc::new(crate::skin::skin(&rows, 1).expect("the semicircle skins"))
+        })
+        .into()
 }
 
 /// The unit circle as two semicircles at `z = 0` and `z = h`.
@@ -3120,6 +3123,47 @@ pub fn loft_body_construction<T: geom_core::Decide + topo::AtRestPolicy>(
 ) -> Result<crate::Lofted<T, topo::Body<T>>, crate::LoftError> {
     crate::loft::loft_body_construction(sections, places, matching, v_degree, tol)
         .map(|lofted| completed_loft(lofted, tol))
+}
+
+/// [`loft_body_construction`] matched in order, with no edge read for a
+/// turn: the door to a loft whose walls fold through each other, which
+/// the loft refuses.
+///
+/// # Errors
+///
+/// The door's own, short of reading the turns.
+///
+/// # Panics
+///
+/// Where the built body's rows do not complete.
+pub fn loft_body_unparted<T: geom_core::Decide + topo::AtRestPolicy>(
+    sections: &[crate::skin::Section<impl crate::skin::SectionLoop<T>>],
+    places: &[profile::SketchPlane<T>],
+    v_degree: usize,
+    tol: geom_core::Tol,
+) -> Result<crate::Lofted<T, topo::Body<T>>, crate::LoftError> {
+    crate::loft::loft_body_unparted(sections, places, v_degree, tol)
+        .map(|lofted| completed_loft(lofted, tol))
+}
+
+/// **A 40 × 30 rectangle at `z = 0` under a centred circle of radius 8
+/// at `z = 10`**, the circle drawn as four arcs, its first joint `phase`
+/// degrees round from `+x`, and matched in order from the rectangle's
+/// lower left corner. How far that corner's joint is turned past it
+/// decides the walls' seams: at -135 no seam turns, at -30 each turns from
+/// convex to concave where its walls lie flat, at 0 a wall pinches there
+/// and at 45 the walls fold.
+#[must_use]
+pub fn rectangle_to_split_circle(phase: f64) -> (Vec<Section>, Vec<SketchPlane<f64>>) {
+    let rectangle = [(-20.0, -15.0), (20.0, -15.0), (20.0, 15.0), (-20.0, 15.0)]
+        .map(|(x, y)| (Point2::new(x, y), 0.0));
+    let quarter = core::f64::consts::FRAC_PI_2;
+    let circle = [0.0, 1.0, 2.0, 3.0].map(|k| {
+        let (sin, cos) = Real::sin_cos(phase.to_radians() + quarter * k);
+        (Point2::new(8.0 * cos, 8.0 * sin), Real::tan(quarter / 4.0))
+    });
+    let sections = [rectangle, circle].map(|chain| vec![bulge_loop(chain.to_vec())]);
+    (sections.to_vec(), stacked_at(&[0.0, 10.0]))
 }
 
 /// **A 20 × 10 rectangle at `z = 0` under a centred circle of radius

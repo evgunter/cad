@@ -798,9 +798,12 @@ reader.
   apart afterwards. One operation cuts, for whichever door gives the edge
   its description. It returns the pieces in order and the vertex between
   them, which is what names them. A crease that goes flat and returns to
-  its own side has not changed, and has no vertex there. *Not yet:* it is
-  not built
-  (`work/loftmatch/the-loft-door-builds-bodies-with-a-mixed-dihedral-along-a-ruled-seam.md`).
+  its own side has not changed, and has no vertex there. Today's means:
+  the reading is `WedgeWalk::changes`, on a row of a spline chart against
+  another row or a plane, and the cut is `topo`'s `part_at_changes`,
+  which the loft calls. *Not yet:* any other door, and an edge between
+  two analytic faces
+  (`work/loftmatch/only-a-lofts-edges-end-where-their-faces-turn.md`).
 - **Where the sine itself closes at an end, the faces close at the
   vertex**, flat or folded. A fold is the vertex's tie, read at the
   vertex ([topology.tiers]). Where only the sine's arm closes, as on a
@@ -809,9 +812,15 @@ reader.
   the stations suggest. The methods are today's means: a trigonometric
   polynomial along a line or conic, a polynomial per knot span along a
   spline carrier, a polynomial between breakpoints along a row of spline
-  charts (an iso line, or an arc rim in the half-angle of its circle), and
+  charts (an iso line, or an arc rim in the half-angle of its circle)
+  beside another chart, a plane, or for an arc rim a sphere, a cylinder, a
+  cone or a torus, and
   the turn bound for any crease these do not decide (`contact`,
-  `ssi::row_crossing`, `edge_wedge`'s `WedgeWalk`). A spline carrier is a fit,
+  `ssi::row_crossing`, `edge_wedge`'s `WedgeWalk`). *Not yet*: a wall's line
+  or spline row beside a curved analytic face, and any row beside a
+  spindle, have only the turn bound
+  (`work/embedsmooth/a-walls-line-or-spline-row-beside-a-curved-face-has-its-class-from-the-turn-bound.md`).
+  A spline carrier is a fit,
   on its faces within its tolerance and not by construction, so along one
   only a crease is read and never a tangency.
   A span is read only once the edge is decided to run along it and each

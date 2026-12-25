@@ -1875,6 +1875,7 @@ pub(super) mod tests {
                 R::LoftSectionVertex(SectionId::new(3, 3), v()),
                 R::SubArc(1),
                 R::SubArcJoint(2),
+                R::Turn(crate::names::EdgeTurnTo::Convex),
                 R::PastStrut(StrutId::new(5, 5)),
                 R::AtStrut(StrutId::new(6, 6)),
                 R::Leg(3),

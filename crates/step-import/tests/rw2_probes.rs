@@ -72,10 +72,10 @@ fn native_arc_loft() -> topo::AtRestBody<f64> {
 
 /// Probe 2: every minted `IsoArc` on the arc prism and the arc loft,
 /// sampled densely (1009 points, plus 21-point windows of width 1e-6
-/// inside each end, where the half-circle prism's quarter walls meet at
-/// the sub-arc JOIN): `|S(P(t)) − C(t)|` must be within the cache's own
-/// certified statement (envelope + sampled max) at every point, and
-/// every `IsoArc` is one sub-arc.
+/// inside each end and either side of each sub-arc JOIN, which the
+/// half-circle prism's walls hold inside them): `|S(P(t)) − C(t)|` must
+/// be within the cache's own certified statement (envelope + sampled
+/// max) at every point.
 #[test]
 fn probe_dense_isoarc_residuals_at_joins() {
     let bodies = [
@@ -107,6 +107,7 @@ fn probe_dense_isoarc_residuals_at_joins() {
     ];
     let mut seen = 0usize;
     let mut joins = 0usize;
+    let mut halves = 0usize;
     for (who, body) in &bodies {
         for (hek, cache) in body.pcurves() {
             let geom_brep::Pcurve::IsoArc { breaks, .. } = cache.pcurve() else {
@@ -152,13 +153,21 @@ fn probe_dense_isoarc_residuals_at_joins() {
             for i in 0..=1008 {
                 check(t0 + (t1 - t0) * (f64::from(i) / 1008.0));
             }
-            assert_eq!(spans, 1, "{who}: a minted IsoArc is one sub-arc");
-            // The ends' neighbourhoods, where a join now lies.
-            for j in 0..=20i32 {
-                check(t0 + f64::from(j) * 1e-6);
-                check(t1 - f64::from(j) * 1e-6);
+            let sub_arcs = if who == &"half-circle prism" { 2 } else { 1 };
+            assert_eq!(spans, sub_arcs, "{who}: a minted IsoArc's sub-arcs");
+            // The neighbourhoods of the ends and of the joins between.
+            for k in 0..=sub_arcs {
+                #[allow(clippy::cast_precision_loss)]
+                let at = t0 + (t1 - t0) * (k as f64 / sub_arcs as f64);
+                for j in -20..=20i32 {
+                    let t = at + f64::from(j) * 1e-6;
+                    if (t0..=t1).contains(&t) {
+                        check(t);
+                    }
+                }
+                joins += 1;
             }
-            joins += 2;
+            halves += usize::from(sub_arcs == 2);
             println!(
                 "RW2 probe 2: {who} IsoArc ({spans} sub-arcs) worst residual {worst:e} \
                  vs certified {bound:e}"
@@ -166,7 +175,12 @@ fn probe_dense_isoarc_residuals_at_joins() {
         }
     }
     assert!(seen >= 4, "expected at least 4 minted IsoArcs, saw {seen}");
-    assert_eq!(joins, 2 * seen, "both ends of every IsoArc sampled");
+    assert!(halves > 0, "no IsoArc runs through a join");
+    assert_eq!(
+        joins,
+        2 * seen + halves,
+        "every IsoArc's ends and joins sampled"
+    );
 }
 
 /// Probe 3: the FOREIGN-segmentation attack on the carrier-keyed

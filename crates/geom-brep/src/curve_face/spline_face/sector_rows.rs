@@ -197,3 +197,45 @@ fn an_end_at_a_corner_of_the_chart_is_cleared_on_its_rim_edge() {
         );
     }
 }
+
+/// The flat triangle `(0, 0), (1, 0), (1, 1)` in `z = 0`, its whole row
+/// `u = 0` the one point at the origin: a loft's wall at a pinned corner.
+fn fan() -> NurbsSurface<f64> {
+    let k = || KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+    let control = [(0.0, 0.0), (0.0, 0.0), (1.0, 0.0), (1.0, 1.0)]
+        .map(|(x, y)| Point3::new(x, y, 0.0))
+        .to_vec();
+    NurbsSurface::new(k(), k(), control, vec![1.0; 4]).unwrap()
+}
+
+/// **A span leaving a row that is one point, away from the face, is
+/// cleared**, at either end of the span; one leaving along the face is not.
+/// The two rims of a pinned circle's halves meet so. Without the sector
+/// over the whole row there is no direction along the rim to read, and the
+/// walk refuses at its floor.
+#[test]
+fn a_line_leaving_a_collapsed_row_away_from_the_face_is_cleared() {
+    let read = |dir: Vec3<f64>, toward: bool| {
+        let line = if toward {
+            Curve3::line(Point3::origin() - dir * 0.5, geom::stated_direction(dir))
+        } else {
+            Curve3::line(Point3::origin(), geom::stated_direction(dir))
+        };
+        crate::NurbsLane::<f64>::certified().chart_meetings(&line, (0.0, 0.5), &fan(), band())
+    };
+    for toward in [false, true] {
+        let way = |d: Vec3<f64>| if toward { -d } else { d };
+        let away = read(way(Vec3::new(-0.8, 0.0, 0.6)), toward);
+        assert!(matches!(away.as_deref(), Ok([])), "away: {away:?}");
+        let flat = read(way(-Vec3::unit_x()), toward);
+        assert!(
+            matches!(flat.as_deref(), Ok([])),
+            "in its plane, away: {flat:?}"
+        );
+        let on = read(way(Vec3::new(0.8, 0.6, 0.0)), toward);
+        assert!(
+            matches!(on, Err(SplineFaceRefusal::Unsettled(_))),
+            "along the face: {on:?}"
+        );
+    }
+}

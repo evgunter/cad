@@ -748,7 +748,7 @@ fn loft_hole_walls_face_out_of_the_plate() {
     assert_eq!(topo::validate(&lofted.body), Ok(()), "tier 1");
     assert_eq!(topo::validate_closed(&lofted.body), Ok(()), "tier 2");
     let twin = extruded_twin(&loops, 1.0);
-    assert_walls_face_out(&lofted, &twin_oracle(&twin), &MID_CHART, 0.05, 8);
+    assert_walls_face_out(&lofted, &twin_oracle(&twin), &MID_CHART, 0.05, 6);
 }
 
 /// **A tapered loft agrees with the verified prism.** Every row above

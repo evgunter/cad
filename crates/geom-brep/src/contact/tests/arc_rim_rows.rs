@@ -6,25 +6,25 @@ use super::*;
 
 /// A wall whose row is the unit circle from the angle 0 to `angle`.
 #[derive(Clone, Debug)]
-struct Rim {
-    angle: f64,
+pub(super) struct Rim {
+    pub(super) angle: f64,
     /// The end weight at each joint of its sub-arcs.
     ends: Vec<f64>,
     /// How each control point leaves the row: out along the radius there,
     /// along the arc and up.
-    steps: Vec<[f64; 3]>,
+    pub(super) steps: Vec<[f64; 3]>,
     /// The far row's weights, over the row's own.
     far: Vec<f64>,
     /// Each control point's stray off the arc.
     stray: Vec<[f64; 3]>,
     /// Reversed along the row, and across it. An arc rim is a row of its
     /// chart and never a column.
-    pose: [bool; 2],
+    pub(super) pose: [bool; 2],
 }
 
 impl Rim {
     /// A wall of `arcs` sub-arcs that leaves the arc by `step` all along.
-    fn of(angle: f64, arcs: usize, step: [f64; 3]) -> Self {
+    pub(super) fn of(angle: f64, arcs: usize, step: [f64; 3]) -> Self {
         let n = 2 * arcs + 1;
         Self {
             angle,
@@ -41,7 +41,7 @@ impl Rim {
     }
 
     /// The wall, scaled by `r` about the arc's centre.
-    fn surface<T: Decide>(&self, r: T) -> Surface<T> {
+    pub(super) fn surface<T: Decide>(&self, r: T) -> Surface<T> {
         let arcs = self.arcs();
         let half = 0.5 * self.angle / arcs as f64;
         let (mut control, mut weights) = (Vec::new(), Vec::new());
@@ -91,7 +91,7 @@ impl Rim {
     }
 }
 
-fn unit<T: Decide>(r: T) -> Curve3<T> {
+pub(super) fn unit<T: Decide>(r: T) -> Curve3<T> {
     Curve3::circle(
         p([0.0; 3]),
         v([0.0, 0.0, 1.0]),
@@ -102,7 +102,7 @@ fn unit<T: Decide>(r: T) -> Curve3<T> {
 
 /// The certified image of the arc from `ends.0` to `ends.1` on `wall`, or
 /// `None` where it is not certified.
-fn image<T: Decide>(
+pub(super) fn image<T: Decide>(
     wall: &Rim,
     surface: &Surface<T>,
     carrier: &Curve3<T>,

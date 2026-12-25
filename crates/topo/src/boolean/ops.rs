@@ -1278,6 +1278,15 @@ impl SeamEdges {
         }
     }
 
+    /// The pieces cut off seam edges are seam edges ([`part_at_turns`]).
+    fn turned(&mut self, pieces: &TurnedPieces) {
+        for &(piece, whole) in pieces {
+            if self.held.contains(&whole) {
+                self.extend([piece]);
+            }
+        }
+    }
+
     fn retain(&mut self, keep: impl Fn(&EdgeKey) -> bool) {
         self.listed.retain(&keep);
         self.held.retain(keep);
@@ -1472,6 +1481,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
         edge_joins,
         mut killed_lineage,
         class_zeros,
+        turned,
     } = finish_output(
         &mut body,
         &mut desc,
@@ -1492,6 +1502,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
         band,
     )?;
     let mut read_back = ReadBack::new(|c| output_input_end(c, &ledger, views, &desc, [a, b]));
+    read_back.minted_edges(&turned)?;
     coincidences.extend(join_rows(&class_zeros, &read_back));
     share_recorded_points(&mut body, (&contacts, &coincidences), views, tol)?;
     let (parted, contacts) = super::slit::part_riders(
@@ -1508,7 +1519,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
         &mut body,
         &parted,
         contacts,
-        &mut seam_edges,
+        (&mut seam_edges, &mut read_back),
         &mut killed_lineage,
         band,
         tol,
@@ -1690,11 +1701,11 @@ fn fallback_lost<T: Decide + AtRestPolicy>(
 /// the merged faces cannot place; [`BooleanError::JoinDesync`] for a
 /// record landing on two cells the merge minted.
 #[allow(clippy::too_many_arguments)] // the stage's inputs, as `finish_output`'s
-fn merge_after_parting<T: Decide + AtRestPolicy>(
+fn merge_after_parting<T: Decide + AtRestPolicy, F: Fn(Cell) -> Result<End, Unspelled>>(
     body: &mut Body<T>,
     parted: &[super::slit::Parted],
     contacts: ContactRecords,
-    seam_edges: &mut SeamEdges,
+    (seam_edges, read_back): (&mut SeamEdges, &mut ReadBack<F>),
     killed_lineage: &mut BTreeMap<EdgeKey, EdgeKey>,
     band: Band,
     tol: Tol,
@@ -1702,7 +1713,7 @@ fn merge_after_parting<T: Decide + AtRestPolicy>(
     if parted.is_empty() {
         return Ok((contacts, None));
     }
-    let split_from = crate::lineage::split_records(body);
+    let mut split_from = crate::lineage::split_records(body);
     let mut merged = body.merge_coplanar_faces_unjoined(tol)?;
     if merged.groups.is_empty() {
         return Ok((contacts, None));
@@ -1716,7 +1727,10 @@ fn merge_after_parting<T: Decide + AtRestPolicy>(
             .flat_map(|g| g.killed_edges.iter().copied()),
     );
     seam_edges.retain(|&e| body.get_edge(e).is_some());
-    describe_minted_edges(body, &seam_edges.listed, &merged, band, tol)?;
+    let turned = describe_minted_edges(body, &seam_edges.listed, &merged, band, tol)?;
+    seam_edges.turned(&turned);
+    split_from.extend(turned.iter().copied());
+    read_back.minted_edges(&turned)?;
     let recorded: BTreeSet<VertexKey> = contacts
         .rows()
         .iter()
@@ -3814,6 +3828,9 @@ pub(super) struct OutputStage {
     pub(super) killed_lineage: BTreeMap<EdgeKey, EdgeKey>,
     /// The class Zeros the joins acted on ([`join_rows`]).
     pub(super) class_zeros: Vec<super::edge_join::ClassZero>,
+    /// The pieces cut off an edge where its faces turn
+    /// ([`part_at_turns`]).
+    pub(super) turned: TurnedPieces,
 }
 
 /// **The boolean's output stage**, the one every result path takes
@@ -3859,9 +3876,10 @@ pub(super) fn finish_output<T: Decide + crate::props::AtRestPolicy>(
             );
         }
     });
-    // One snapshot of the records serves every stage: nothing between
-    // the closing and the join mints an edge that survives it.
-    let split_from = crate::lineage::split_records(body);
+    // One snapshot of the records serves every stage: the one stage between
+    // the closing and the join that mints an edge that survives it is the
+    // cut at a turn, which adds its own.
+    let mut split_from = crate::lineage::split_records(body);
     // The zip names the section struts it keeps (`ZipReport::struts`),
     // not a seam edge its gluing leaves with one face on both sides,
     // which the closing deletes as well: each candidate once, the named
@@ -3920,7 +3938,9 @@ pub(super) fn finish_output<T: Decide + crate::props::AtRestPolicy>(
             .flat_map(|g| g.killed_edges.iter().copied()),
     );
     desc.absorb_merge(&merged)?;
-    describe_minted_edges(body, &seam_edges.listed, &merged, band, tol)?;
+    let turned = describe_minted_edges(body, &seam_edges.listed, &merged, band, tol)?;
+    seam_edges.turned(&turned);
+    split_from.extend(turned.iter().copied());
     let slivers = super::slit::merge_slivers(body, band, tol)?;
     crate::lineage::record_killed_lineage(
         &mut killed_lineage,
@@ -3947,6 +3967,7 @@ pub(super) fn finish_output<T: Decide + crate::props::AtRestPolicy>(
         edge_joins,
         killed_lineage,
         class_zeros,
+        turned,
     })
 }
 
@@ -4070,16 +4091,60 @@ fn record_carried_minted<T: Real>(body: &Body<T>, fate: &crate::Fate) {
 /// merge door SKIPPED), never a post-hoc scan of the body. The
 /// merge-kept faces' boundaries are the door's own: it re-describes
 /// them before it returns ([`Body::merge_coplanar_faces`]).
-/// Each worklist edge is described by [`describe_edges`].
+///
+/// **An edge ends where the way its two faces meet changes** (DESIGN
+/// `[topology.conventions]`): each worklist edge is first cut wherever its
+/// faces turn from convex to concave ([`part_at_turns`]), and each piece is
+/// then described by [`describe_edges`]. Returns the pieces the cuts
+/// minted.
 pub(super) fn describe_minted_edges<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     seam_edges: &[crate::entity::EdgeKey],
     merged: &crate::merge_faces::MergeCoplanarOutcome,
     band: Band,
     tol: Tol,
-) -> Result<(), BooleanError> {
+) -> Result<TurnedPieces, BooleanError> {
     let worklist = describe_worklist(body, seam_edges, merged);
-    describe_edges(body, worklist, &merged.skipped, band, tol).map_err(of_describe)
+    let (worklist, turned) = part_at_turns(body, worklist, band, tol)?;
+    describe_edges(body, worklist, &merged.skipped, band, tol).map_err(of_describe)?;
+    Ok(turned)
+}
+
+/// **The pieces [`part_at_turns`] minted**: each with the edge it was cut
+/// off, which keeps its key as the first piece.
+pub(super) type TurnedPieces = Vec<(EdgeKey, EdgeKey)>;
+
+/// **`worklist` with every edge cut where its two faces turn from convex to
+/// concave or back** ([`Body::part_at_changes`]), each piece in its edge's
+/// place, and the pieces minted. An edge whose faces do not lie flat where
+/// they turn, or whose turn is not decided, stays whole: its description
+/// and tier 3 say what is wrong with it.
+///
+/// # Errors
+///
+/// [`BooleanError::Euler`], a cut's own refusal.
+fn part_at_turns<T: Decide + crate::props::AtRestPolicy>(
+    body: &mut Body<T>,
+    worklist: Vec<EdgeKey>,
+    band: Band,
+    tol: Tol,
+) -> Result<(Vec<EdgeKey>, TurnedPieces), BooleanError> {
+    let (mut pieces, mut turned) = (Vec::with_capacity(worklist.len()), Vec::new());
+    for edge in worklist {
+        match body.part_at_changes(edge, band, tol) {
+            Ok(run) => {
+                pieces.extend(run.pieces());
+                turned.extend(run.pieces().skip(1).map(|piece| (piece, edge)));
+            }
+            Err(crate::PartingRefusal::Split(e)) => return Err(BooleanError::from(e)),
+            Err(
+                crate::PartingRefusal::NotFlat { .. } | crate::PartingRefusal::Undecided { .. },
+            ) => {
+                pieces.push(edge);
+            }
+        }
+    }
+    Ok((pieces, turned))
 }
 
 /// [`describe_minted_edges`]' worklist: the seam edges that survived
@@ -6340,6 +6405,16 @@ impl<F: Fn(Cell) -> Result<End, Unspelled>> ReadBack<F> {
         row: (EdgeKey, EdgeKey),
     ) -> Result<(), crate::lineage::RowRefusal> {
         self.edges.push(row)
+    }
+
+    /// Records the pieces cut off an edge where its faces turn, each minted
+    /// from that edge ([`part_at_turns`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::minted_edge`].
+    fn minted_edges(&mut self, pieces: &TurnedPieces) -> Result<(), crate::lineage::RowRefusal> {
+        pieces.iter().try_for_each(|&row| self.minted_edge(row))
     }
 
     /// Records that the parting divided face `new` off `from`.
@@ -9636,6 +9711,7 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 edge_joins,
                 mut killed_lineage,
                 class_zeros,
+                turned,
             } = finish_output(
                 &mut body,
                 &mut desc,
@@ -9662,6 +9738,7 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
             let mut read_back = ReadBack::new(|c| {
                 output_input_end(c, &ledger, views, &desc, [a_pristine, b_pristine])
             });
+            read_back.minted_edges(&turned)?;
             coincidences.extend(join_rows(&class_zeros, &read_back));
             share_recorded_points(&mut body, (&contacts, &coincidences), views, tol)?;
             let (parted, contacts) = super::slit::part_riders(
@@ -9678,7 +9755,7 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 &mut body,
                 &parted,
                 contacts,
-                &mut seam_edges,
+                (&mut seam_edges, &mut read_back),
                 &mut killed_lineage,
                 band,
                 tol,
@@ -10021,6 +10098,7 @@ fn finish_fallback<T: Decide + Bounds + AtRestPolicy>(
         edge_joins,
         killed_lineage,
         class_zeros,
+        turned,
     } = finish_output(
         &mut body,
         &mut desc,
@@ -10044,10 +10122,10 @@ fn finish_fallback<T: Decide + Bounds + AtRestPolicy>(
         [&red.a, &red.b],
         band,
     )?;
-    coincidences.extend(join_rows(
-        &class_zeros,
-        &ReadBack::new(|c| output_input_end(c, &ledger, [&a_view, &b_view], &desc, inputs)),
-    ));
+    let mut read_back =
+        ReadBack::new(|c| output_input_end(c, &ledger, [&a_view, &b_view], &desc, inputs));
+    read_back.minted_edges(&turned)?;
+    coincidences.extend(join_rows(&class_zeros, &read_back));
     share_recorded_points(
         &mut body,
         (&contacts, &coincidences),

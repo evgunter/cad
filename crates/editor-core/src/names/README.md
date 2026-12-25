@@ -237,9 +237,21 @@ would rename everything after an insertion.
   seam, a vertex). So sliding a strut along its side, or listing the
   struts in another order, renames nothing, and adding or dropping one
   renames only what it starts.
-- **A loft's sub-arc pieces** add `SubArc(q)` and `SubArcJoint(q)` to
-  the whole's name, and an edit that changes a sub-arc count renumbers
-  them. *Not yet:* a one-segment pattern does not match a piece
+- **A loft's edge that turns.** Where a seam or a rim ends because its
+  faces turn from convex to concave there (DESIGN
+  `[topology.conventions]`), the vertex is the edge's name and the way it
+  turns, `Turn(Convex)` or `Turn(Concave)`: a seam's from the first
+  section on, a rim's as its loop is walked. Its pieces are pieces of the
+  edge, named by their ends (N2). So neither says how many turns there
+  are, and a turn that slides along the edge renames nothing. A seam that
+  does not turn keeps its name, and a reference to it fails once it does,
+  with both pieces offered (N5). Two turns the same way along one edge
+  tie.
+- **A loft's sub-arc pieces.** A lofted arc is one wall with the
+  segment's own name. Where a loft still cuts it
+  (`crates/sweep/README.md`, "Where a loft's walls are cut"), its pieces
+  add `SubArc(q)` and `SubArcJoint(q)` to the whole's name, and an edit
+  that changes a sub-arc count renumbers them. *Not yet:* a one-segment pattern does not match a piece
   (`work/refs/an-exact-length-selector-misses-a-loft-walls-sub-arc-pieces.md`).
 - **Path sweep legs.** Extrude's names, each composed with the leg it is
   on (`Leg(k)`, `LegJoint(k)`). Legs count as the sweep reads the path,

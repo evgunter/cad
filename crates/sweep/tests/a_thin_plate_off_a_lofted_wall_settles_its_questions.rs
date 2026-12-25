@@ -149,7 +149,7 @@ fn thin_plate(tol: Tol) -> (AtRestBody<f64>, [Vec<topo::FaceKey>; 2], topo::Body
         .partition(|&f| plate.face_surface(f).unwrap().spline_chart().is_some());
     caps.sort_unstable();
     walls.sort_unstable();
-    assert_eq!((caps.len(), walls.len()), (2, 4), "h {h:e}: caps and walls");
+    assert_eq!((caps.len(), walls.len()), (2, 2), "h {h:e}: caps and walls");
     let reverted = plate.revert().unwrap();
     (plate, [caps, walls], reverted)
 }
@@ -160,9 +160,9 @@ fn thin_plate(tol: Tol) -> (AtRestBody<f64>, [Vec<topo::FaceKey>; 2], topo::Body
 /// [`topo::Body::revert`]:
 ///
 /// - every face's sense then turned back: both caps (`LoopRoleInverted`)
-///   and all four walls (`CurvedSenseInverted`);
+///   and both walls (`CurvedSenseInverted`);
 /// - only the walls' senses turned back, the caps agreeing with their
-///   loops: the four walls alone.
+///   loops: the two walls alone.
 ///
 /// Check 6 comes first because check 7 has no side to read until it
 /// passes: a ray takes a face's side from its sense and the volume takes it

@@ -604,19 +604,74 @@ fn set_members_on_a_loft_keeps_its_section_ids() {
     assert_eq!(section_ids(&repointed, loft), section_ids(&doc, loft));
 }
 
-/// **A lofted half turn names its quarter walls after the whole.** Two
-/// half discs (a half turn closed by its diameter) lofted: the skin cuts
-/// the half turn's wall at its sub-arc joint (`crates/sweep/README.md`,
-/// "Walls"), so its wall, rims and joint are named after that segment's
-/// own name — two `SubArc` walls and one `SubArcJoint` seam, two
-/// `SubArc` rims and one `SubArcJoint` cap vertex an end — the
-/// diameter's wall keeps its plain name, and a piece is said before its
-/// whole. Broken by a cut wall named as its whole (two faces, one name)
-/// or left unnamed.
+/// **A lofted half turn is one wall, named as its whole segment**, and it
+/// keeps its name whatever its arc does. The skin writes a half turn in two
+/// pieces, which is how the arc is written and no part of the loft
+/// (`crates/sweep/README.md`, "Where a loft's walls are cut"). The second
+/// half disc's bulge set to 0.8 keeps that count and to 1.2 makes it three,
+/// and no name moves. Broken by a wall cut at a joint of the writing.
 #[test]
-fn a_lofted_half_turn_names_its_quarter_walls_after_the_whole() {
+fn a_lofted_half_turn_is_named_whole_whatever_its_arc() {
+    let (doc, profiles, loft) = half_disc_loft(&[(1.0, 1.0), (0.8, 1.0)], 1);
+    let before = names(&doc, loft);
+    let pieces = |all: &BTreeSet<StableName>| {
+        all.iter()
+            .filter(|n| {
+                n.path
+                    .iter()
+                    .any(|s| matches!(s, RoleSeg::SubArc(_) | RoleSeg::SubArcJoint(_)))
+            })
+            .count()
+    };
+    assert_eq!(pieces(&before), 0, "{before:#?}");
+    assert_eq!(
+        before
+            .iter()
+            .filter(|n| matches!(n.path.as_slice(), [RoleSeg::LoftWall(_)]))
+            .count(),
+        2,
+        "the half turn's wall and the diameter's"
+    );
+    for b in [0.8, 1.2] {
+        let doc = doc
+            .apply(
+                &DocEdit::SetParam {
+                    node: profiles[1],
+                    slot: SlotId::Profile {
+                        loop_: 0,
+                        step: 1,
+                        arg: editor_core::StepArg::Bulge,
+                    },
+                    value: SlotValue::Formula(fixture::scl(b)),
+                    fresh: Vec::new(),
+                },
+                Tol::witness(),
+            )
+            .expect("the bulge set")
+            .doc;
+        assert_eq!(names(&doc, loft), before, "bulge {b} renames nothing");
+    }
+}
+
+/// **A half turn that is still cut names its pieces after the whole.** Four
+/// half discs at v-degree 2, their bulges a rounding apart, so that the
+/// exact wall would pass the limit of degree and the loft keeps the wall it
+/// cuts at the joint between the arc's two pieces: two `SubArc` walls and
+/// one `SubArcJoint` seam, two `SubArc` rims and one `SubArcJoint` cap vertex
+/// an end. The diameter's wall keeps its plain name, and a piece is said
+/// before its whole. Broken by a cut wall named as its whole (two faces, one
+/// name) or left unnamed.
+#[test]
+fn a_cut_half_turn_names_its_pieces_after_the_whole() {
     use editor_core::{CapEnd, EntityKind};
-    let (doc, _, loft) = half_disc_loft();
+    let near = |k: f64| 1.0 + k * 1e-14;
+    let discs = [
+        (1.0, near(0.0)),
+        (0.9, near(1.0)),
+        (1.1, near(2.0)),
+        (0.8, near(3.0)),
+    ];
+    let (doc, _, loft) = half_disc_loft(&discs, 2);
     let all = names(&doc, loft);
     let count = |kind: EntityKind, head: fn(&RoleSeg) -> bool, part: fn(&RoleSeg) -> bool| {
         all.iter()
@@ -673,27 +728,30 @@ fn a_lofted_half_turn_names_its_quarter_walls_after_the_whole() {
     );
 }
 
-/// Two half discs (a half turn of bulge 1 closed by its diameter) of
-/// radii 1 and 0.8, lofted at degree 1, section `k` at `z = k`.
-fn half_disc_loft() -> (ProfileDoc, Vec<RecipeNodeId>, RecipeNodeId) {
+/// Discs cut by a chord on the x axis, each a (half chord, bulge), lofted at
+/// `v_degree`, section `k` at `z = k`.
+fn half_disc_loft(
+    discs: &[(f64, f64)],
+    v_degree: i64,
+) -> (ProfileDoc, Vec<RecipeNodeId>, RecipeNodeId) {
     use editor_core::{ProgramArcData, ProgramStep, ProgramTarget};
-    let half_disc = |r: f64| {
+    let half_disc = |(r, b): (f64, f64)| {
         LoopProgram::Chain(vec![
             ProgramStep::At(fixture::len2([r, 0.0])),
             ProgramStep::ArcTo(ProgramArcData::Bulge {
                 target: ProgramTarget::Point(fixture::len2([-r, 0.0])),
-                b: fixture::scl(1.0),
+                b: fixture::scl(b),
             }),
             ProgramStep::LineTo(ProgramTarget::Start),
         ])
     };
     let mut doc = ProfileDoc::empty_derived("lofted-half-turn-names", Tol::witness());
     let mut profiles = Vec::new();
-    for r in [1.0, 0.8] {
+    for &disc in discs {
         let (d, p) = insert(
             doc,
             Node::Profile(editor_core::ProfileProgram {
-                loops: vec![half_disc(r)],
+                loops: vec![half_disc(disc)],
                 ids: Vec::new(),
                 on: None,
             }),
@@ -706,77 +764,14 @@ fn half_disc_loft() -> (ProfileDoc, Vec<RecipeNodeId>, RecipeNodeId) {
         Node::Loft {
             first: profiles[0].into(),
             first_id: None,
-            then: vec![up(profiles[1], 1.0)],
+            then: profiles[1..]
+                .iter()
+                .zip(1..)
+                .map(|(&p, k)| up(p, f64::from(k)))
+                .collect(),
             matching: editor_core::LoftMatch::InOrder,
-            v_degree: Formula::count(1),
+            v_degree: Formula::count(v_degree),
         },
     );
     (doc, profiles, loft)
-}
-
-/// The sub-arc indices of `all`'s quarter-wall faces, `[LoftWall(..),
-/// SubArc(q)]`, sorted.
-fn sub_arc_walls(all: &BTreeSet<StableName>) -> Vec<u32> {
-    let mut qs: Vec<u32> = all
-        .iter()
-        .filter_map(|n| match n.path.as_slice() {
-            [RoleSeg::LoftWall(_), RoleSeg::SubArc(q)] => Some(*q),
-            _ => None,
-        })
-        .collect();
-    qs.sort_unstable();
-    qs
-}
-
-/// **A sub-arc's name holds while every section's sub-arc count holds,
-/// and the pieces renumber when one changes.** The second half disc's
-/// bulge set to 0.8 keeps its arc at two sub-arcs, so every name is
-/// published again. Set to 1.2, its arc sweeps about 200°, three
-/// sub-arcs, and the wall is cut at `⅓`, `½` and `⅔`: four pieces, and
-/// `SubArc(1)` still published but now the second of four
-/// (`work/refs/a-lofted-segments-sub-arc-pieces-are-named-by-position.md`).
-/// Broken by a name keyed on a value the edit moves, or by pieces that do
-/// not follow the cut.
-#[test]
-fn a_sub_arc_name_holds_while_the_counts_hold_and_renumbers_when_they_change() {
-    let (doc, profiles, loft) = half_disc_loft();
-    let before = names(&doc, loft);
-    let bulge = |b: f64| {
-        doc.apply(
-            &DocEdit::SetParam {
-                node: profiles[1],
-                slot: SlotId::Profile {
-                    loop_: 0,
-                    step: 1,
-                    arg: editor_core::StepArg::Bulge,
-                },
-                value: SlotValue::Formula(fixture::scl(b)),
-                fresh: Vec::new(),
-            },
-            Tol::witness(),
-        )
-        .expect("the bulge set")
-        .doc
-    };
-    assert_eq!(sub_arc_walls(&before), [0, 1], "two quarter walls");
-    assert_eq!(
-        names(&bulge(0.8), loft),
-        before,
-        "a bulge that keeps the sub-arc counts renames nothing"
-    );
-    let after = names(&bulge(1.2), loft);
-    assert_eq!(sub_arc_walls(&after), [0, 1, 2, 3], "cut at ⅓, ½ and ⅔");
-    let second = before
-        .iter()
-        .find(|n| {
-            matches!(
-                n.path.as_slice(),
-                [RoleSeg::LoftWall(_), RoleSeg::SubArc(1)]
-            )
-        })
-        .expect("the second quarter wall");
-    assert!(
-        after.contains(second),
-        "the second piece's name is published again, on the second of four"
-    );
 }

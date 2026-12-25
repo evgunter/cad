@@ -105,4 +105,4 @@ Every case this row names now builds.
 
 ## Closed (2026-12-24, tracker clean-up): fixed
 
-The last section above records that every case this row names builds. `crates/sweep/tests/degree1_loft_slabs.rs` pins it: `an_interior_arc_refined_by_its_neighbours_lofts` and `an_arc_refined_at_non_uniform_breaks_lofts_at_degree_two_with_mixed_seams`.
+The last section above records that every case this row names builds. `crates/sweep/tests/degree1_loft_slabs.rs` pins it: `an_interior_arc_refined_by_its_neighbours_lofts` and `an_arc_whose_end_corners_turn_refuses_at_its_struts_alone`.
