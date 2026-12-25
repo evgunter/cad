@@ -10961,6 +10961,11 @@ enum Named {
     Nothing,
 }
 
+pub(crate) fn mutant(name: &str) -> bool {
+    static M: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    M.get_or_init(|| std::env::var("MUT").ok()).as_deref() == Some(name)
+}
+
 impl Named {
     fn of(e: &ValidationError) -> Self {
         match e {
@@ -10990,6 +10995,7 @@ impl Named {
             ValidationError::CensusUnsupported { subject, .. }
             | ValidationError::CensusLaneUnsupported { subject } => match *subject {
                 CensusSubject::Entity(id) => Self::One(id),
+                CensusSubject::CellOfPair { cell, .. } if mutant("cell_one") => Self::One(cell),
                 CensusSubject::CellOfPair { a, b, .. } => Self::Two(a, b, Said::Unread),
                 CensusSubject::FacePair(f, g) => {
                     Self::Two(EntityId::Face(f), EntityId::Face(g), Said::Unexamined)
@@ -11001,6 +11007,7 @@ impl Named {
                 reason: Undecidable::ThinInBand,
                 ..
             } => Self::Two(*a, *b, Said::InBand),
+            ValidationError::CensusEscalated { .. } if mutant("main_reach") => Self::Nothing,
             ValidationError::CensusEscalated { a, b, .. } => Self::Two(*a, *b, Said::Unread),
             ValidationError::CensusUndecidable {
                 a,
@@ -11663,6 +11670,7 @@ fn between_scan<T: Real>(
         // a decided crossing elsewhere.
         Said::CurvedTouch => Undecided::CurvedTouch,
         Said::FacePair(a, b) => (!confirmed(a, b)).then_some(Undecided::CurvedTouch)?,
+        Said::Unread if mutant("between_none") => return None,
         Said::Unexamined | Said::Unread => Undecided::Unexamined,
         Said::InBand => return None,
     };
@@ -14323,7 +14331,7 @@ fn backstop_instance_containment<T: Decide + crate::props::AtRestPolicy + Bounds
     // record is the only trace of it).
     let meets_found = |standing_errors: &[ValidationError], sa: SolidKey, sb: SolidKey| -> bool {
         standing_errors.iter().any(|e| match Named::of(e) {
-            Named::Two(_, _, Said::Unread) => false,
+            Named::Two(_, _, Said::Unread) if !mutant("unread_meets") => false,
             Named::Two(x, y, _) => straddles(sa, sb, x, y),
             Named::One(_) | Named::Nothing => false,
         })
@@ -14408,6 +14416,7 @@ fn backstop_instance_containment<T: Decide + crate::props::AtRestPolicy + Bounds
                 }
                 Named::Two(x, y, said) if owns(x) && solid_of_entity(x) == solid_of_entity(y) => {
                     match said {
+                        Said::Unread if mutant("same_solid_none") => None,
                         Said::Touch(TouchSite::EdgeCross(..))
                         | Said::Pierce
                         | Said::Wedges(None) => Some(Undecided::Crossing),

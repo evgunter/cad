@@ -549,3 +549,110 @@ fn two_pins_of_one_document_are_two_part_rows() {
         );
     }
 }
+
+// ---- review probe
+fn stood(x: f64, z: f64) -> Frame {
+    let third = |x: f64, y: f64, z: f64| [x / 3.0, y / 3.0, z / 3.0];
+    axes_at([x, 0.0, z], third(2.0, 1.0, 2.0), third(-2.0, 2.0, 1.0))
+}
+
+fn kinds(own: &[AtRestEvidence]) -> Vec<String> {
+    own.iter()
+        .map(|e| {
+            let d = format!("{e:?}");
+            format!("{} :: {e}", d.chars().take(60).collect::<String>())
+        })
+        .collect()
+}
+
+/// The block at 0 and a cube stood on a corner over `x`, `lift` over 1.
+fn apart_part(label: &str, x: f64, lift: f64) -> ProfileDoc {
+    let doc = ProfileDoc::empty_derived(label, Tol::witness());
+    let (doc, _) = block(doc, (0.0, 0.0, 0.0), 0.5, 1.0);
+    block_on(doc, (0.1, 0.1), 0.1, 0.2, &stood(x, 1.0 + lift)).0
+}
+
+#[test]
+fn zz_between_two_copies_of_one_part() {
+    let part = apart_part("zz-two", 3.0, in_band_gap());
+    let own = gate(&part, &EvalOptions::default()).unwrap().could_not_look;
+    assert!(own.is_empty(), "part is clean: {:?}", kinds(&own));
+    let (doc, _, opts) = instantiating("zz-two-host", &part, 2);
+    let outer = gate(&doc, &opts).unwrap();
+    println!("{:#?}", kinds(&outer.could_not_look));
+    assert!(outer.could_not_look.iter().any(|e| matches!(
+        e,
+        AtRestEvidence::NoLane(topo::ValidationError::CensusEscalated { .. })
+    )));
+    // two documents down
+    let mut store = PartStore::new();
+    let p = crate::fixture::assemble_world_copies(part);
+    store.insert(p.clone(), Tol::witness());
+    let mid = crate::fixture::assemble_world_copies(doc);
+    let mid_ref = store.insert(mid, Tol::witness());
+    let opts = with_resolver(store);
+    let top = ProfileDoc::empty_derived("zz-two-top", Tol::witness());
+    let (top, _) = insert_pinned(top, crate::fixture::mated_instance(mid_ref), &opts);
+    let r = gate(&top, &opts).unwrap();
+    println!("TOP {:#?}", kinds(&r.could_not_look));
+    assert_eq!(r.could_not_look.len(), outer.could_not_look.len());
+    assert_eq!(r.carried_at_rest().len(), r.could_not_look.len());
+}
+
+#[test]
+fn zz_between_the_parts_solid_and_the_hosts() {
+    // the part's own cube escalates over its own block, and the host's
+    // cube over the part's block too.
+    let part = on_a_corner("zz-host-part", in_band_gap());
+    let own = gate(&part, &EvalOptions::default()).unwrap().could_not_look;
+    let (doc, _, opts) = instantiating("zz-host", &part, 1);
+    let f = {
+        let third = |x: f64, y: f64, z: f64| [x / 3.0, y / 3.0, z / 3.0];
+        axes_at(
+            [0.4, 0.4, 1.0 + in_band_gap()],
+            third(2.0, 1.0, 2.0),
+            third(-2.0, 2.0, 1.0),
+        )
+    };
+    let (doc, _) = block_on(doc, (0.05, 0.05), 0.05, 0.1, &f);
+    let outer = gate(&doc, &opts).unwrap();
+    println!("own {:#?}\nouter {:#?}", kinds(&own), kinds(&outer.could_not_look));
+    assert_eq!(outer.carried_at_rest().len(), own.len());
+    assert!(outer.could_not_look.iter().any(|e| matches!(
+        e,
+        AtRestEvidence::NoLane(topo::ValidationError::CensusEscalated { .. })
+    )));
+}
+
+/// Nested `⊔` in one document.
+#[test]
+fn zz_a_turned_copy_reads_what_the_part_did_not() {
+    let eps = Tol::witness().eps();
+    let band = geom_core::Band::linear(Tol::witness()).unwrap();
+    println!("band {band:?} eps {eps:e}");
+    let hi = 10.0 * eps;
+    let mut seen = 0;
+    for k in 0..12 {
+        let part = on_a_corner(&format!("zz-turn-part{k}"), hi * (1.0 + 2e-8 * f64::from(k)));
+        let own = gate(&part, &EvalOptions::default()).unwrap().could_not_look;
+        let mut store = PartStore::new();
+        let p = crate::fixture::assemble_world_copies(part.clone());
+        let r = store.insert(p, Tol::witness());
+        let opts = with_resolver(store);
+        for a in 1..8 {
+            let t = 0.37 * f64::from(a);
+            let (s, c) = geom_core::Real::sin_cos(t);
+            let f = axes_at([50.0, 70.0, 30.0], [c, s, 0.0], [-s * 0.6, c * 0.6, 0.8]);
+            let doc = ProfileDoc::empty_derived(&format!("zz-turn-{k}-{a}"), Tol::witness());
+            let (doc, id) = insert(doc, crate::fixture::mated_instance(r));
+            let doc = pin(doc, id, &f, &opts);
+            let outer = gate(&doc, &opts).unwrap();
+            if own.len() != outer.could_not_look.len() {
+                seen += 1;
+                println!("k {k} a {a}: own {} outer {:?}", own.len(), kinds(&outer.could_not_look));
+            }
+        }
+        println!("k {k} own {:?}", kinds(&own));
+    }
+    println!("SEEN {seen}");
+}

@@ -37,6 +37,7 @@ pub fn census_finding_solids<T: Real>(
             crate::census_cell_solid(body, *a)?,
             crate::census_cell_solid(body, *b)?,
         ),
+        E::CensusEscalated { .. } if super::mutant("esc_none") => return None,
         E::CensusUndecidable { a, b, .. } | E::CensusEscalated { a, b, .. } => (
             crate::census_entity_solid(body, *a)?,
             crate::census_entity_solid(body, *b)?,
@@ -82,6 +83,11 @@ pub fn census_finding_solids<T: Real>(
                 // The pair, and never the cell alone: a part's own census
                 // reads its cell for no pair that crosses to another part,
                 // so a finding placed by the cell would be discarded unheard.
+                crate::CensusSubject::CellOfPair { cell, .. } if super::mutant("place_cell") => (
+                    crate::census_entity_solid(body, *cell)?,
+                    crate::census_entity_solid(body, *cell)?,
+                ),
+                crate::CensusSubject::CellOfPair { .. } if super::mutant("place_none") => return None,
                 crate::CensusSubject::CellOfPair { a, b, .. } => (
                     crate::census_entity_solid(body, *a)?,
                     crate::census_entity_solid(body, *b)?,

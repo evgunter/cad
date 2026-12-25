@@ -73,7 +73,7 @@ impl PairReads {
             // An unread pair is one finding however many touches of its
             // cells it answers for, each a pair of its own.
             let answered = |e: &_| matches!(e, ValidationError::CensusUndecidable { .. });
-            found.retain(|e| !(answered(e) && findings.contains(e)));
+            found.retain(|e| super::mutant("no_retain") || !(answered(e) && findings.contains(e)));
             findings.extend(found);
             came
         };
