@@ -441,3 +441,35 @@ fn p7_the_last_row_left_is_not_the_family() {
     println!("p7 list stays: {}; slot is the family: {}", after.node(list).is_some(), after.product() == doc.output(world, 0));
     assert!(after.node(list).is_some(), "the row is no family for the slot to read");
 }
+
+/// The piece count over a row: a union, an intersection and a gather of it.
+#[test]
+fn p8_the_piece_count_over_a_row() {
+    let (doc, body) = block();
+    let (doc, of, _) = grid(doc, body, vec![count(3), count(2)]);
+    for (what, entries) in [
+        ("whole", vec![entry(of, &[], &[])]),
+        ("a row", vec![entry(of, &[1], &[])]),
+        ("less a row", vec![entry(of, &[], &[vec![1]])]),
+    ] {
+        let members = Bodies::Spelled(entries);
+        let nodes = [
+            ("union", Node::Union { members: members.clone() }),
+            ("gather", Node::Assemble { members }),
+        ];
+        for (made, node) in nodes {
+            let (doc, list) = insert(doc.clone(), node);
+            let (doc, _) = fixture::place(doc, list);
+            let cfg = editor_core::ChecksConfig::default();
+            let said = editor_core::run_checks(
+                &doc,
+                &run(&doc),
+                &cfg,
+                &editor_core::Stop::default(),
+                Tol::witness(),
+            )
+            .map(|report| report.findings);
+            println!("p8 {made} of {what}: {}", format!("{said:?}").chars().take(600).collect::<String>());
+        }
+    }
+}
