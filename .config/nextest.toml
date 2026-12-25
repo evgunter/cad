@@ -700,9 +700,6 @@ failure-output = "immediate-final"
 # A split edge's description beside its rows: two prisms built once per
 # described edge (PR 7393's hosted run):
 #    0.68 s  sweep::all split_edge_loft_charts::a_split_edges_description_carries_the_parents_image
-# An edge that leans beside a round hole: a union and a subtraction built over
-# two boxes each (hosted):
-#    3.1 s  editor-core::all an_edge_leaning_beside_a_round_hole_interval::an_edge_leaning_beside_a_round_hole_leaves_no_question_of_its_own_open
 # Limb 2 at a parameter-family scalar, where the box's spread keeps its
 # first reading from clearing and its rounds decide
 # (work/shell/closed-form-limb-2-costs-milliseconds-per-curved-edge.md):
@@ -4738,7 +4735,6 @@ not (
   (binary_id(topo) & test(=clearance::depth_rows::no_wall_pair_is_parted_in_depth_past_its_sampled_distance)) |
   (binary_id(topo) & test(=clearance::seated_windows::a_trimmed_face_read_across_a_turn_sweeps_as_the_placed_face)) |
   (binary_id(topo) & test(=clearance::claim_rows::a_clearance_is_in_doubt_only_past_its_bound)) |
-  (binary_id(editor-core::all) & test(=an_edge_leaning_beside_a_round_hole_interval::an_edge_leaning_beside_a_round_hole_leaves_no_question_of_its_own_open)) |
   (binary_id(editor-core::all) & (test(=a_claim_is_in_doubt_only_past_its_bound_interval::a_length_is_in_doubt_only_past_its_bound) | test(=a_claim_is_in_doubt_only_past_its_bound_interval::a_clearance_is_in_doubt_only_past_its_bound_over_a_box) | test(=a_claim_is_in_doubt_only_past_its_bound_interval::a_bound_that_varies_with_the_gap_claims_no_violation))) |
   (binary_id(topo) & test(=clearance::seated_windows::a_cylinder_window_holds_its_face_and_ends_where_it_does_across_the_seam)) |
   (binary_id(sweep::all) & test(=a_conical_ended_football_revolves::the_near_horn_band_pair_is_embedded_within_a_small_budget)) |
