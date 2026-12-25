@@ -1202,7 +1202,9 @@ fn nurbs_iso_derive<T: AtRestPolicy>(
     };
     // The same pick over lines that measured feet place: proposals, so
     // what comes back is the first whose row's certificate admits it, with
-    // that certificate.
+    // that certificate. An undecided certificate passes on as an undecided
+    // probe does (D3): the image the schedule ends at has a certificate of
+    // its own.
     let measured_pick = |what: PcurveMintRead, candidates: Vec<MeasuredLine<T>>| {
         if candidates.is_empty() {
             return None;
