@@ -54,6 +54,10 @@ failure-output = "immediate-final"
 #   21.4 s  geom-brep m5_pr7_ssi::a_plane_grazing_a_far_wall_certifies_read_about_its_own_point
 #    6.8 s  geom-brep implicit_chart_section::a_far_plane_across_the_folded_strip_certifies_read_about_its_own_point
 #    3.4 s  geom-brep implicit_chart_section::a_far_planes_origin_is_re_posed_with_its_wall_at_every_door
+# The seam of two rolled bands to its node (this box, opt 1, each alone):
+#    8.3 s  geom-brep a_seam_of_two_bands_ends_at_its_node::a_seam_certifies_up_to_its_node
+#    1.5 s  geom-brep a_seam_of_two_bands_ends_at_its_node::a_carrier_through_the_node_refuses
+#    2.9 s  geom-brep a_seam_of_two_bands_ends_at_its_node::a_seam_ends_at_its_node_only_within_eps
 # The march's in-box rows that read a wall too large for its coordinates and a far quadric pair (same run):
 #   43.1 s  geom-brep m5_pr7_ssi::a_wall_too_large_for_its_coordinates_refuses_at_its_accounting
 #    0.5 s  geom-brep m5_pr7_ssi::a_far_quadric_pair_outside_the_box_refuses_by_its_step_budget
@@ -4941,6 +4945,7 @@ not (
   (binary_id(sweep::all) & test(=rest_nested_strut::a_horn_and_a_sector_at_a_fillets_joint_are_parted_in_every_pose)) |
   (binary_id(sweep::all) & test(=a_thin_slabs_end_face_is_read_whole::a_thin_slabs_end_faces_are_read_whole_in_every_pose)) |
   (binary_id(geom-brep::all) & (test(=m5_pr7_ssi::the_seven_rows_read_whole_through_pair_section_certify_where_the_pair_is) | test(=nurbs_nurbs_section::the_seven_rows_read_through_the_spline_pair_doors_certify_where_the_pair_is) | test(=m5_pr7_ssi::the_seven_in_box_rows_near_the_least_eps_certify_read_about_their_own_point) | test(=m5_pr7_ssi::a_wall_too_large_for_its_coordinates_refuses_at_its_accounting) | test(=m5_pr7_ssi::a_far_quadric_pair_outside_the_box_refuses_by_its_step_budget) | test(=m5_pr7_ssi::a_plane_grazing_a_far_wall_certifies_read_about_its_own_point) | test(=implicit_chart_section::a_far_plane_across_the_folded_strip_certifies_read_about_its_own_point) | test(=implicit_chart_section::a_far_planes_origin_is_re_posed_with_its_wall_at_every_door))) |
+  (binary_id(geom-brep::all) & (test(=a_seam_of_two_bands_ends_at_its_node::a_seam_certifies_up_to_its_node) | test(=a_seam_of_two_bands_ends_at_its_node::a_carrier_through_the_node_refuses) | test(=a_seam_of_two_bands_ends_at_its_node::a_seam_ends_at_its_node_only_within_eps))) |
   (binary_id(topo::all) & (test(=the_offset_door_reads_a_far_spline_pair_about_its_own_point::a_far_plane_and_wall_derive_their_section_about_their_own_point) | test(=the_offset_door_reads_a_far_spline_pair_about_its_own_point::a_far_wall_pair_derives_its_section_about_its_own_point))) |
   (binary_id(sweep::all) & test(=a_thin_slabs_end_face_is_read_whole::a_thin_slabs_end_faces_are_read_whole_in_every_pose_at_interval)) |
   (binary_id(sweep::all) & test(=a_thin_slabs_end_face_is_read_whole::a_slab_extruded_turned_at_the_bands_edge_refuses_at_its_finish)) |

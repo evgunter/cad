@@ -12,7 +12,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-test_utils::gated_to!["crates/geom-brep/src/ssi/"];
+test_utils::gated_to!["crates/geom-brep/src/ssi/", "crates/geom-brep/tests/shared/"];
 
 use core::f64::consts::FRAC_PI_2;
 
