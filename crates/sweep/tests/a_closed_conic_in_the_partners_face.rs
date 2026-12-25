@@ -2173,7 +2173,7 @@ fn a_tube_through_a_ball_across_its_wrap_edge_builds_every_op() {
                 want,
                 Ends::Sound,
                 ceiling,
-                &[],
+                [vi, va - vi, vb - vi],
             ));
         }
     }

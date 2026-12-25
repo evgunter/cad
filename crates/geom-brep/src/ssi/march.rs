@@ -1225,9 +1225,9 @@ pub(crate) fn node_cube_half(scale: f64, extent: f64) -> f64 {
 /// nearer (D9): the chart lane's [`NODE_SETTLE_FLOOR`] is the section's
 /// reach across a sample, `|∇φ|` times that distance, and this the
 /// distance itself, at the same count. It is the current means, not a
-/// principle: the fit's knots stand at the samples, so the arc's last
-/// span ends this near the node, and a span that short is the one the
-/// cube absorbs.
+/// principle: the carrier is graded down to the last sample
+/// (`Fitted::graded`), so the arc's last span ends this near the node, and
+/// a span that short is the one the cube absorbs.
 ///
 /// [`NODE_SETTLE_FLOOR`]: super::ends::NODE_SETTLE_FLOOR
 pub(crate) const NODE_SETTLE_FLOOR_R3: f64 = 64.0;

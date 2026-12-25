@@ -49,7 +49,7 @@ use core::f64::consts::PI;
 use sweep::ExtrudeSide;
 
 use crate::common::crossed_cylinders::{self as crossed, Cylinder, Op};
-use crate::common::differential::off_at_resolution;
+use crate::common::differential::{a_part_off, off_from_wrong};
 use crate::common::germ_pair::{cyl, repose, same_door, seams_off_the_pinch, spin, steinmetz};
 use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
 use profile::{Profile, SketchPlane};
@@ -259,20 +259,6 @@ fn every_pose_of_the_family_builds_at_its_closed_form() {
     }
 }
 
-/// **The unequal radii's guards**, `(ε row, half-width)`: four times the
-/// widest volume half-width its two unions measured at each ε
-/// (`2.6e-6`, `7.8e-10`, `1.05e-11`). A regression guard, not a soundness
-/// claim: the resolution's ceiling is hundreds of times wider or more.
-const UNEQUAL_GUARDS: &[(&str, f64)] = &[("1e-6", 1.1e-5), ("1e-9", 3.2e-9), ("least", 4.2e-11)];
-
-/// **The skew axes' guards**, as [`UNEQUAL_GUARDS`]: measured `1.4e-6`,
-/// `8.7e-10`, `2.83e-11`.
-const SKEW_GUARDS: &[(&str, f64)] = &[("1e-6", 5.8e-6), ("1e-9", 3.5e-9), ("least", 1.2e-10)];
-
-/// **The rod through the drum's guards**, as [`UNEQUAL_GUARDS`], over its
-/// four runs: measured `1.24e-7`, `4.0e-11`, `1.21e-12`.
-const ROD_GUARDS: &[(&str, f64)] = &[("1e-6", 5.0e-7), ("1e-9", 1.7e-10), ("least", 4.9e-12)];
-
 /// **The differentials the fences promise.** None of the three poses
 /// reaches the equal-radius ARM, which is what says that arm is a
 /// statement about intersecting equal-radius axes and not about
@@ -291,8 +277,8 @@ const ROD_GUARDS: &[(&str, f64)] = &[("1e-6", 5.0e-7), ("1e-9", 1.7e-10), ("leas
 ///   closed form, in both poses.
 ///
 /// The crossed poses' unions are each read at the pinned resolution's
-/// ceiling on their operands' area, guarded at their measured pads
-/// ([`UNEQUAL_GUARDS`], [`SKEW_GUARDS`]).
+/// ceiling on their operands' area, telling the volume from a body's one
+/// part of the pair off (`differential::a_part_off`).
 #[test]
 fn the_fenced_poses_keep_their_own_outcomes() {
     let tol = Tol::witness();
@@ -306,9 +292,7 @@ fn the_fenced_poses_keep_their_own_outcomes() {
 
     let unequal = spin(&cyl(0.6, 2.0), Vec3::new(1.0, 0.0, 0.0), PI / 2.0);
     let (big, small) = (upright(1.0), upright(0.6).under(quarter));
-    let want = crossed::volume(big, small, Op::Union);
-    let area = big.area() + small.area();
-    union_sound(&a, &unequal, (want, area, UNEQUAL_GUARDS), "unequal radii");
+    union_sound(&a, &unequal, (big, small), "unequal radii");
 
     // Displaced along the common perpendicular `â₁ × â₂ = x̂`: that is
     // the ONE direction that separates the two axes. Sliding the
@@ -323,9 +307,7 @@ fn the_fenced_poses_keep_their_own_outcomes() {
     let partner = upright(1.0)
         .under(quarter)
         .under(Affine3::translation(shift));
-    let want = crossed::volume(upright(1.0), partner, Op::Union);
-    let area = upright(1.0).area() + partner.area();
-    union_sound(&a, &skew, (want, area, SKEW_GUARDS), "skew axes");
+    union_sound(&a, &skew, (upright(1.0), partner), "skew axes");
 
     // Parallel axes, walls definitely crossing: the rim circle row,
     // whose cap discs are coplanar and glue.
@@ -441,7 +423,8 @@ fn same_door_matches_a_rejection_by_its_reading() {
 /// and never at the one-site loop's refusal.
 ///
 /// Each run is read at the pinned resolution's ceiling on the operands'
-/// area, guarded at its measured pad ([`ROD_GUARDS`]).
+/// area, telling its volume from a body's one part of the pair off
+/// (`differential::a_part_off`).
 #[test]
 fn a_rod_through_a_drum_wall_builds_at_its_sliced_volume() {
     let tol = Tol::witness();
@@ -490,27 +473,36 @@ fn a_rod_through_a_drum_wall_builds_at_its_sliced_volume() {
             truth(Op::Intersect),
         ),
     ] {
-        let off = off_at_resolution(r, want, tol, area, ROD_GUARDS);
+        let wrong = a_part_off(want, parts(drum_form, rod_form));
+        let off = off_from_wrong(r, want, tol, area, &wrong);
         assert!(off.is_none(), "{label}: {off:?}");
     }
 }
 
-/// The union of `a` and `b`, direct and re-posed, is SOUND at `want`
-/// on operands of surface area `area`, within `guards`
-/// (`differential::off_at_resolution`).
-fn union_sound(
-    a: &Body<f64>,
-    b: &Body<f64>,
-    (want, area, guards): (f64, f64, &[(&str, f64)]),
-    what: &str,
-) {
+/// The volumes of the pair's three parts, `A ∩ B`, `A ∖ B` and `B ∖ A`.
+fn parts(a: Cylinder, b: Cylinder) -> [f64; 3] {
+    [
+        (a, b, Op::Intersect),
+        (a, b, Op::Subtract),
+        (b, a, Op::Subtract),
+    ]
+    .map(|(x, y, op)| crossed::volume(x, y, op))
+}
+
+/// The union of `a` and `b`, direct and re-posed, is SOUND at the sliced
+/// volume of `forms`, the two solids they are, and tells it from a body's
+/// one part of the pair off (`differential::off_from_wrong`).
+fn union_sound(a: &Body<f64>, b: &Body<f64>, forms: (Cylinder, Cylinder), what: &str) {
+    let want = crossed::volume(forms.0, forms.1, Op::Union);
+    let area = forms.0.area() + forms.1.area();
+    let wrong = a_part_off(want, parts(forms.0, forms.1));
     let tol = Tol::witness();
     for (pose, a, b) in [
         ("direct", a.clone(), b.clone()),
         ("re-posed", repose(a), repose(b)),
     ] {
         let (a, b) = (finished("operand A", a, tol), finished("operand B", b, tol));
-        let off = off_at_resolution(topo::union(&a, &b, tol), want, tol, area, guards);
+        let off = off_from_wrong(topo::union(&a, &b, tol), want, tol, area, &wrong);
         assert!(off.is_none(), "{what}, {pose}: {off:?}");
     }
 }

@@ -465,6 +465,35 @@ mod tests {
         assert!((least(BranchEnd::Cut).1[1] - 0.03125).abs() < 1e-12);
     }
 
+    /// **A carrier's last span at a node ends no farther from it than the
+    /// last sample settled there** ([`Fitted::graded`]): an arc of
+    /// curvature 1 whose samples halve their distance from 1e-3 to under
+    /// 1e-7, as the march's do, and which a few spans fit. Red where the grading
+    /// stops at the branch's own node cube, 1e-4 or more: a short edge cut
+    /// at the node is then read over one span from its cube outward.
+    #[test]
+    fn a_carrier_is_graded_down_to_the_last_sample_at_a_node() {
+        let mut turns: Vec<f64> = (0..15).rev().map(|k| 1e-3 * 0.5_f64.powi(k)).collect();
+        turns.insert(0, 0.0);
+        turns.extend((2..=1000).map(|i| f64::from(i) * 1e-3));
+        let points: Vec<_> = turns.iter().map(|&t| arc(1.0)(t)).collect();
+        let end = BranchEnd::Node {
+            from: BranchTip::Node(0),
+            to: BranchTip::Cut,
+        };
+        let branch = Followed::through_samples(points.clone(), end).unwrap();
+        let (fitted, _) = branch.place(first_breaks(end), EPS).unwrap();
+        let graded = fitted.graded((end, 0), &points).unwrap();
+        let first = |f: &Fitted| f.net.knot_values().breakpoints().nth(1).unwrap();
+        let last_sample = branch.samples[1].t;
+        assert!(first(&fitted) > 1e3 * last_sample, "{}", first(&fitted));
+        assert!(
+            first(&graded) <= 1.2 * last_sample,
+            "{} against the sample at {last_sample}",
+            first(&graded)
+        );
+    }
+
     /// **A span at a cut end is short, and only there** ([`CUT_SPAN`]): a
     /// straight branch, which one span fits.
     #[test]

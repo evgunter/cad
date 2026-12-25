@@ -518,7 +518,7 @@ fn asked(body: &Body<f64>, faces: Vec<topo::FaceKey>) -> (topo::clearance::Embed
 /// splines stored ending past the tube's top and bottom, `v = ±π/2`. Each
 /// such bound of the extent is read at the line, every other as stored; and
 /// every pair of the body's torus faces is `Embedded`, in under 600 splits
-/// together (454 when written; the three pairs alone split 551 to refuse).
+/// together (402 when last read; the three pairs alone split 551 to refuse).
 /// Red if the lift asks for no row past a line, asks at the row's other end
 /// or of another vertex, or if the piece left out is not the shortest: three
 /// pairs then split to the depth floor and refuse.
@@ -535,11 +535,18 @@ fn a_spline_ending_past_the_seam_is_read_up_to_it_and_its_pairs_are_embedded() {
         return;
     }
     let (body, tori) = donut_in_the_moved_ball();
-    let band = geom_core::Band::linear(Tol::witness()).expect("a band");
+    let tol = Tol::witness();
+    let band = geom_core::Band::linear(tol).expect("a band");
+    // What an angle is worth on the donut, along `u` at its inner equator
+    // and along `v`: the splines are held to the walls within ε, so an end
+    // is stored no further than that past its line.
+    let radius = [0.4, 0.2];
     let lines = [
         0.0,
         core::f64::consts::FRAC_PI_2,
         -core::f64::consts::FRAC_PI_2,
+        // The bottom again, as a face the other side of the tube reads it.
+        3.0 * core::f64::consts::FRAC_PI_2,
     ];
     let mut past = [0, 0];
     for &face in &tori {
@@ -551,7 +558,8 @@ fn a_spline_ending_past_the_seam_is_read_up_to_it_and_its_pairs_are_embedded() {
                 if was < now {
                     let line = if was == stored[k].0 { now } else { was };
                     assert!(lines.contains(&line), "{face:?}: {stored:?} read {read:?}");
-                    assert!(now - was < 1e-11, "{face:?}: {stored:?} read {read:?}");
+                    let off = (now - was) * radius[k];
+                    assert!(off <= tol.eps(), "{face:?}: {off:e} m past, {read:?}");
                     past[k] += 1;
                 }
                 assert!(was <= now, "{face:?}: {stored:?} read {read:?}");

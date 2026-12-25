@@ -71,7 +71,8 @@ code to build on.
   points far apart are too rough for a quintic.
 - **No certificate changes, and none is weakened.** They judge whatever
   curve arrives. A pose that certifies today and refuses after is a
-  regression, and so is one whose answer gets looser.
+  regression. So is one whose stop is no longer `Met`, or that a caller can
+  no longer refine as far, or only at more work than main.
 
 Open, for the lane to measure: the degree (5 looks right, and 7 was no
 faster), how far inside ε to aim, and whether an edge that a file stated or

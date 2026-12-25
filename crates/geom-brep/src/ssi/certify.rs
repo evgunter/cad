@@ -3839,9 +3839,8 @@ pub enum OneArcRefusal {
     /// whose crossing stands off the cone within the band's escalation; no
     /// section row does. A section the count lists as noded at the apex has its
     /// partner's tangent plane cutting the cone in two rulings, where the
-    /// claim holds on a narrow enough cube, and the carrier's grading into
-    /// the cube leaves the end link a share of the widest
-    /// (`NODE_CUBE_GRADE_SHARE`); in the poses read, a partner whose claim
+    /// claim holds on a narrow enough cube, and the carrier is graded to
+    /// well inside the widest (`Fitted::graded`); in the poses read, a partner whose claim
     /// needs a cube narrower than that, near the critical tilt, holds a
     /// count's witness inside the widest cube first, which the march
     /// refuses

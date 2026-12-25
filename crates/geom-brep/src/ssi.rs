@@ -2819,13 +2819,6 @@ impl crate::carrier_image::ImageLane for SsiError {
     }
 }
 
-/// How deep into its node's cube an ℝ³ arc's grading reaches, as a
-/// share of the certificate's cube's half-width (D9;
-/// [`march::node_cube_half`]): past the cube's face, so the control hull
-/// of every span the cube does not absorb reads graded spans only, not
-/// the long span the fit leaves at the node.
-const NODE_CUBE_GRADE_SHARE: f64 = 1.0 / 4.0;
-
 /// A branch's fitted carrier ([`fit`]): a clamped spline where the branch
 /// has ends, a periodic one where it closed (C11).
 #[derive(Clone)]
@@ -2892,13 +2885,16 @@ impl Fitted {
     /// `level`, knots inserted ([`ends::node_grades`] over the fitted
     /// `points`' chords, at most the chart lane's [`ends::NODE_GRADES`]
     /// an end): the same curve, its spans shrinking toward the node down
-    /// to `deep` inside the cube, so each box of limb 3's chain there
+    /// to the last sample settled there, so each box of limb 3's chain
     /// stands a share of its distance from the node across, the share
-    /// halving with each level. Any other branch as it is.
+    /// halving with each level. A short edge cut from the branch at the
+    /// node has a cube as narrow as its own length makes it
+    /// ([`march::node_cube_half`]), well inside the branch's, and is read
+    /// over the spans in between. Any other branch as it is.
     fn graded(
         &self,
         (end, level): (BranchEnd, u32),
-        (points, deep): (&[Point3<f64>], f64),
+        points: &[Point3<f64>],
     ) -> Result<Self, SsiError> {
         let (BranchEnd::Node { from, to }, None, Some(&[a0, a1]), Some(&[b0, b1])) = (
             end,
@@ -2913,10 +2909,7 @@ impl Fitted {
             (from, to),
             level,
             &self.net.knot_values().breakpoints().collect::<Vec<_>>(),
-            (
-                [(a1 - a0).norm().max(deep), (b1 - b0).norm().max(deep)],
-                length,
-            ),
+            ([(a1 - a0).norm(), (b1 - b0).norm()], length),
             (ends::NODE_GRADES, self.net.degree()),
         );
         if add.is_empty() {
@@ -4593,12 +4586,10 @@ fn finish_r3(
             // read the tube there (`grades_on_r3`), up to
             // `ends::NODE_GRADE_LEVELS`, and refused by name where the last
             // level still cannot; every other refusal stands at once.
-            let deep =
-                NODE_CUBE_GRADE_SHARE * march::node_cube_half(band.escalate(), domain.extent);
             let noded = matches!(trace.end, BranchEnd::Node { .. });
             let mut level = 0;
             loop {
-                let carrier = fitted.graded((trace.end, level), (points, deep))?;
+                let carrier = fitted.graded((trace.end, level), points)?;
                 let lane = certify::Lane::Spatial {
                     pair: (a, b),
                     slab: domain.slab(),
