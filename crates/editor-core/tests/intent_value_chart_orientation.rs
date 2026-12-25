@@ -332,7 +332,7 @@ fn a_rest_spins_about_its_targets_direction_and_a_flip_on_a_side_refuses() {
         assert!(
             matches!(
                 fault,
-                MateFault::Reversed { side: s, write: editor_core::MateSense::Opposed, .. } if s == side
+                MateFault::Reversed { how: editor_core::mate::Reversal { side: s, write: editor_core::MateSense::Opposed, .. }, .. } if s == side
             ),
             "a flip on the {side:?} side refuses Reversed, naming the sense opposed: {fault:?}"
         );
@@ -468,8 +468,11 @@ fn a_standoff_runs_along_its_targets_own_direction() {
             matches!(
                 fault,
                 MateFault::Reversed {
-                    side: editor_core::MateSide::To,
-                    write: editor_core::MateSense::Opposed,
+                    how: editor_core::mate::Reversal {
+                        side: editor_core::MateSide::To,
+                        write: editor_core::MateSense::Opposed,
+                        ..
+                    },
                     ..
                 }
             ),
@@ -521,9 +524,12 @@ fn a_frames_flip_counts_through_a_plane_it_reverses() {
             matches!(
                 fault,
                 MateFault::Reversed {
-                    side: editor_core::MateSide::To,
-                    both: false,
-                    write: editor_core::MateSense::Same,
+                    how: editor_core::mate::Reversal {
+                        side: editor_core::MateSide::To,
+                        other: None,
+                        write: editor_core::MateSense::Same,
+                        ..
+                    },
                     ..
                 }
             ),
@@ -578,9 +584,12 @@ fn a_flip_on_each_side_keeps_the_sense() {
         matches!(
             fault,
             MateFault::Reversed {
-                side: editor_core::MateSide::On,
-                both: true,
-                write: editor_core::MateSense::Opposed,
+                how: editor_core::mate::Reversal {
+                    side: editor_core::MateSide::On,
+                    other: Some(_),
+                    write: editor_core::MateSense::Opposed,
+                    ..
+                },
                 ..
             }
         ),
@@ -685,10 +694,14 @@ fn a_side_a_load_hands_reversed_refuses_typed_at_evaluation() {
     let loaded = load(&handed, Tol::witness()).expect("the load door does not walk a side");
     match standing(&loaded, placement) {
         Err(MateFault::Reversed {
-            side: editor_core::MateSide::To,
+            how:
+                editor_core::mate::Reversal {
+                    side: editor_core::MateSide::To,
+                    other: None,
+                    write: editor_core::MateSense::Same,
+                    ..
+                },
             var,
-            both: false,
-            write: editor_core::MateSense::Same,
             ..
         }) => assert_eq!(var, flipped, "the fault names the variable the side reads"),
         other => panic!("the fold refuses the reversed side typed, got {other:?}"),
