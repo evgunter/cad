@@ -860,7 +860,7 @@ fn a_seam_fillet_between_touching_carriers_arrives_tangent_instead() {
     let tip = || {
         Open.at(Point2::new(0.0, 0.0))
             .line_to(Point2::new(2.0, 0.0), Tol::witness())
-            .and_then(|tip| tip.line_to(Point2::new(2.0, 2.0), Tol::witness()))
+            .and_then(|tip| tip.line_to(Point2::new(2.0, 3.0), Tol::witness()))
             .and_then(|tip| tip.line_to(Point2::new(0.0, 2.0), Tol::witness()))
             .expect("the legs before the arc")
     };
