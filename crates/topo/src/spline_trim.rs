@@ -833,8 +833,8 @@ struct TrimChart<T> {
 }
 
 /// A loop's chain and the deck it winds by ([`TrimChart::chain_wound`]).
-struct WoundChain<S> {
-    pieces: Vec<Piece<S>>,
+struct WoundChain<P> {
+    pieces: Vec<P>,
     /// [`Chain::rows`].
     rows: Vec<Range<usize>>,
     deck: Deck,
@@ -885,6 +885,58 @@ impl<T: Decide> TrimChart<T> {
             domain,
             start: [u0, v0],
             band,
+        })
+    }
+
+    /// The chart of a cylinder, a cone, a sphere or a spindle sheet
+    /// (`side::revolved`): closed round the axis and open along it, a
+    /// sphere's between its poles and a sheet's between its apexes. `None`
+    /// for any other surface.
+    fn revolved(surface: &Surface<T>, band: Band) -> Option<Self> {
+        let round = surface.angle_periods()?.0?.length();
+        let along = match surface {
+            Surface::Cylinder { .. } | Surface::Cone { .. } => f64::INFINITY,
+            Surface::Sphere { .. } => core::f64::consts::FRAC_PI_2,
+            Surface::Spindle { sheet, .. } => {
+                let (major, minor) = sheet.radii();
+                geom::sheet_apex(major, minor).v.value_channel()
+            }
+            Surface::Plane { .. }
+            | Surface::Torus { .. }
+            | Surface::Nurbs(_)
+            | Surface::Approx(_) => return None,
+        };
+        Some(Self {
+            periods: [Some(round), None],
+            domain: Rect {
+                u: (0.0, round.value_channel()),
+                v: (-along, along),
+            },
+            start: [T::zero(); 2],
+            band,
+        })
+    }
+
+    /// [`Self::chain_wound`] on such a chart, whose images are read as they
+    /// are stored.
+    ///
+    /// # Errors
+    ///
+    /// [`Self::chain_wound`]'s.
+    fn drawn(
+        &self,
+        body: &Body<T>,
+        lift: &Lift<T>,
+    ) -> Result<WoundChain<side::revolved::Drawn<T::Value>>, SplineTrimGap> {
+        use side::revolved::{Drawn, Image, Part};
+        self.wound(body, lift, |_, row| {
+            let (t0, t1) = row.params();
+            let image = Image {
+                pcurve: geom_core::scalar_map::MapScalar::projected(row.image.stored_form())?,
+                span: (t0.without_tangent(), t1.without_tangent()),
+                by: [T::Value::zero(); 2],
+            };
+            Some(vec![Drawn::Image(Arc::new(image), Part::WHOLE)])
         })
     }
 
@@ -947,7 +999,34 @@ impl<T: Decide> TrimChart<T> {
         &self,
         body: &Body<T>,
         lift: &Lift<T>,
-    ) -> Result<WoundChain<T::Value>, SplineTrimGap> {
+    ) -> Result<WoundChain<Piece<T::Value>>, SplineTrimGap> {
+        self.wound(body, lift, |i, row| {
+            // An iso image's two ends, in its edge's forward order, as
+            // the lift reads its joints: a corner's meet where a row
+            // meets a column.
+            let (entry, exit) = (lift.joint_point(i), lift.exit_point(i));
+            let ends = if row.plus {
+                [entry, exit]
+            } else {
+                [exit, entry]
+            };
+            image_pieces(row.image.stored_form(), row.params(), ends, self.start)
+        })
+    }
+
+    /// [`Self::chain_wound`] in the stretches `P` of a chart: `image` gives
+    /// row `i`'s stored image over its edge's span, forward, or `None` where
+    /// it has no such reading.
+    ///
+    /// # Errors
+    ///
+    /// [`Self::chain_wound`]'s.
+    fn wound<P: side::Stretch<T::Value>>(
+        &self,
+        body: &Body<T>,
+        lift: &Lift<T>,
+        image: impl Fn(usize, &crate::pcurves::LiftedRow<T>) -> Option<Vec<P>>,
+    ) -> Result<WoundChain<P>, SplineTrimGap> {
         let deck = self.winding(body, lift)?.deck;
         let period = |k: usize, n: i32| -> Result<T::Value, SplineTrimGap> {
             if n == 0 {
@@ -960,7 +1039,7 @@ impl<T: Decide> TrimChart<T> {
             return Err(SplineTrimGap::NoClosedLift);
         }
         let shift = [period(0, deck.u)?, period(1, deck.v)?];
-        let mut chain: Vec<Piece<T::Value>> = Vec::new();
+        let mut chain: Vec<P> = Vec::new();
         let mut rows = Vec::with_capacity(lift.rows().len());
         for (i, row) in lift.iter().enumerate() {
             if (row.lift.u != 0 && self.periods[0].is_none())
@@ -969,28 +1048,18 @@ impl<T: Decide> TrimChart<T> {
             {
                 return Err(SplineTrimGap::Moved);
             }
-            // An iso image's two ends, in its edge's forward order, as
-            // the lift reads its joints: a corner's meet where a row
-            // meets a column.
-            let (entry, exit) = (lift.joint_point(i), lift.exit_point(i));
-            let ends = if row.plus {
-                [entry, exit]
-            } else {
-                [exit, entry]
-            };
-            let mut run = image_pieces(row.image.stored_form(), row.params(), ends, self.start)
-                .ok_or(SplineTrimGap::NoPieces)?;
+            let mut run = image(i, row).ok_or(SplineTrimGap::NoPieces)?;
             // A fit read beside its deck element (DL5.3): the stored fit's
             // pieces moved by the translation the element names, whole
             // periods of channels the chart is decided closed in (refused
             // above otherwise), at the scalar, as a ring's are
-            // ([`Piece::shifted`]).
+            // ([`side::Stretch::shifted`]).
             if let Some((_, by)) = row.image.beside() {
                 let d = [T::without_tangent(by.x), T::without_tangent(by.y)];
                 run = run.iter().map(|p| p.shifted(d)).collect();
             }
             if !row.plus {
-                run = run.into_iter().rev().map(Piece::reversed).collect();
+                run = run.into_iter().rev().map(P::reversed).collect();
             }
             close_gap(
                 &mut chain,
@@ -1004,7 +1073,7 @@ impl<T: Decide> TrimChart<T> {
         let start = if deck == Deck::IDENTITY {
             start
         } else {
-            Piece::segment(start, start).shifted(shift).first()
+            P::segment(start, start).shifted(shift).first()
         };
         close_gap(&mut chain, start);
         Ok(WoundChain {
@@ -1137,8 +1206,8 @@ pub(crate) fn ring_decks<T: Decide>(
 /// face on [`Self::Refused`], and leaves the others to who says them.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum ChartSideUnread {
-    /// The face is not on a spline chart.
-    NotSpline,
+    /// The face is on a plane or a torus, which this reader has no chart of.
+    NoChart,
     /// The face has no outline ([`crate::NoOutline`]): it is one point, or a
     /// self-loop with no curve yet, which is tier 2's to refuse.
     NoOutline,
@@ -1151,11 +1220,11 @@ pub(crate) enum ChartSideUnread {
     /// band, another valid face.
     Unencoded,
     /// The side is not read, for a cause that no other check says.
-    Refused(SplineSideWhy),
+    Refused(CurvedSideWhy),
 }
 
-/// **Why a spline face's side is not read**, as check 6 refuses it
-/// ([`crate::ValidationError::SplineSideUnread`]).
+/// **Why a curved face's side is not read**, as check 6 refuses it
+/// ([`crate::ValidationError::CurvedSideUnread`]).
 ///
 /// **NOT carried to the façade's curated list, and that is a decision
 /// rather than an omission** (`scripts/payload-rung-sweep.py` names this
@@ -1171,7 +1240,7 @@ pub(crate) enum ChartSideUnread {
 /// sentence. When the façade carries it, delete this paragraph and the
 /// disposition row with it.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum SplineSideWhy {
+pub enum CurvedSideWhy {
     /// No point was found that the loops wind round and that stands farther
     /// than the tolerance from their every edge, with how far off the
     /// deepest one found stands. The loops may be too thin for one, or the
@@ -1201,7 +1270,7 @@ pub enum SplineSideWhy {
     Chain(SplineTrimGap),
 }
 
-impl SplineSideWhy {
+impl CurvedSideWhy {
     /// The ending, and with it the class a finding of it stands in. Only
     /// loops that bound no one region are a defect. A point that is not
     /// found is no size for the user to move: the sentence cannot say that
@@ -1226,7 +1295,7 @@ impl SplineSideWhy {
                 let ending = ending.as_deref();
                 ending.map_or_else(String::new, |ending| format!(". {ending}"))
             };
-            const SIDE: &str = "which side of a spline face its boundary encloses";
+            const SIDE: &str = "which side of a curved face its boundary encloses";
             match self {
                 Self::NotFound(gap) => {
                     let subject =
@@ -1235,7 +1304,7 @@ impl SplineSideWhy {
                 }
                 Self::NoOneRegion => write!(
                     f,
-                    "a spline face's boundary encloses no one region: it crosses itself, or a \
+                    "a curved face's boundary encloses no one region: it crosses itself, or a \
                      hole lies outside the outline or runs the same way round as it{}",
                     ended()
                 ),
@@ -1255,7 +1324,7 @@ impl SplineSideWhy {
 }
 
 /// What keeps a chain from being read, in the sentence of
-/// [`SplineSideWhy::Chain`].
+/// [`CurvedSideWhy::Chain`].
 const fn chain_said(gap: SplineTrimGap) -> &'static str {
     match gap {
         SplineTrimGap::Pending => "it has no surface yet, or an edge of it no curve",
@@ -1279,20 +1348,20 @@ impl ChartSideUnread {
     const fn of_chain(gap: SplineTrimGap) -> Self {
         match gap {
             SplineTrimGap::Pending => Self::Pending,
-            gap => Self::Refused(SplineSideWhy::Chain(gap)),
+            gap => Self::Refused(CurvedSideWhy::Chain(gap)),
         }
     }
 
     /// What check 6 refuses the face with; `None` where another says it.
-    pub(crate) const fn refused(self) -> Option<SplineSideWhy> {
+    pub(crate) const fn refused(self) -> Option<CurvedSideWhy> {
         match self {
             Self::Refused(why) => Some(why),
-            Self::NotSpline | Self::NoOutline | Self::Pending | Self::Unencoded => None,
+            Self::NoChart | Self::NoOutline | Self::Pending | Self::Unencoded => None,
         }
     }
 }
 
-impl From<side::SideUnread> for SplineSideWhy {
+impl From<side::SideUnread> for CurvedSideWhy {
     fn from(unread: side::SideUnread) -> Self {
         match unread {
             side::SideUnread::NotFound(gap) => Self::NotFound(gap),
@@ -1304,7 +1373,7 @@ impl From<side::SideUnread> for SplineSideWhy {
     }
 }
 
-/// **The side of a spline face its loops' traversal encodes**: the sign
+/// **The side of a curved face its loops' traversal encodes**: the sign
 /// of their winding in the face's chart round a point that stands clear of
 /// every edge in space ([`side`]). A loop that runs counterclockwise in
 /// `(u, v)` has its interior on the left about the chart normal
@@ -1331,22 +1400,43 @@ pub(crate) fn chart_side<T: Decide>(
 ) -> Result<Sign, ChartSideUnread> {
     let view = body.proven_face(face);
     let surface = view.surface().map_err(|_| ChartSideUnread::Pending)?;
-    let chart = surface.spline_chart().ok_or(ChartSideUnread::NotSpline)?;
+    let Some(chart) = surface.spline_chart() else {
+        let sheet = TrimChart::revolved(surface, band).ok_or(ChartSideUnread::NoChart)?;
+        let on = surface.value_view();
+        let chain = |lift: &Lift<T>| sheet.drawn(body, lift);
+        return face_side(view, &sheet, side::revolved::Revolved(&on), chain, band);
+    };
     let sheet = TrimChart::of(surface, chart, band).map_err(ChartSideUnread::of_chain)?;
+    let on = chart.value_view();
+    let chain = |lift: &Lift<T>| sheet.chain_wound(body, lift);
+    face_side(view, &sheet, side::Net::of(&on), chain, band)
+}
+
+/// [`chart_side`]'s reading of the face `view` on `sheet`, whose chart is
+/// `on` and whose loops' chains `chain` reads.
+///
+/// # Errors
+///
+/// [`chart_side`]'s, past the chart's own.
+fn face_side<T: Decide, C: side::Chart<T::Value>>(
+    view: crate::FaceView<'_, T>,
+    sheet: &TrimChart<T>,
+    on: C,
+    chain: impl Fn(&Lift<T>) -> Result<WoundChain<C::Stretch>, SplineTrimGap>,
+    band: Band,
+) -> Result<Sign, ChartSideUnread> {
+    let body = view.body();
     let area = view.area_loops().map_err(|_| ChartSideUnread::NoOutline)?;
     let mut read = Vec::new();
     for (lp, _) in area.cycles() {
         let lift = Lift::read(body, lp.key())
-            .map_err(|_| ChartSideUnread::Refused(SplineSideWhy::Unlifted))?;
-        let wound = sheet
-            .chain_wound(body, &lift)
-            .map_err(ChartSideUnread::of_chain)?;
+            .map_err(|_| ChartSideUnread::Refused(CurvedSideWhy::Unlifted))?;
+        let wound = chain(&lift).map_err(ChartSideUnread::of_chain)?;
         let rows = TrimChart::edges(body, &lift, &wound.rows).map_err(ChartSideUnread::of_chain)?;
         read.push((wound, rows));
     }
     let decks: Vec<_> = read.iter().map(|(wound, _)| wound.deck).collect();
     let strip = strip_channel(&decks, sheet.periods.map(|p| p.is_some()))?;
-    let chart = chart.value_view();
     let loops: Vec<_> = read
         .iter()
         .map(|(wound, rows)| side::Loop {
@@ -1354,22 +1444,22 @@ pub(crate) fn chart_side<T: Decide>(
             rows,
         })
         .collect();
-    loops_side(&sheet, &chart, &loops, strip, band).map_err(ChartSideUnread::Refused)
+    loops_side(sheet, on, &loops, strip, band).map_err(ChartSideUnread::Refused)
 }
 
-/// [`chart_side`]'s reading of `loops` on `sheet`, whose chart is `on`,
-/// winding the channel `strip` where they do not close.
+/// The side that `loops` on `sheet`, whose chart is `on`, bound, winding the
+/// channel `strip` where they do not close.
 ///
 /// # Errors
 ///
 /// [`chart_side`]'s, past the chart's and the chains' own.
-fn loops_side<T: Decide>(
+fn loops_side<T: Decide, C: side::Chart<T::Value>>(
     sheet: &TrimChart<T>,
-    on: &NurbsSurface<T::Value>,
-    loops: &[side::Loop<'_, T::Value>],
+    on: C,
+    loops: &[side::Loop<'_, T::Value, C::Stretch>],
     strip: Option<Channel>,
     band: Band,
-) -> Result<Sign, SplineSideWhy> {
+) -> Result<Sign, CurvedSideWhy> {
     let sheet = side::Sheet::of(
         on,
         (sheet.domain, sheet.start.map(T::without_tangent)),
@@ -2042,7 +2132,7 @@ impl<T: Decide, S: Decide<Value = S>> ChainPiece<T> for Piece<S> {
 /// Close the chain's gap to `to`: a segment from its last end, where
 /// that end is not `to` itself in homogeneous form, so the chain is
 /// continuous.
-fn close_gap<S: Decide<Value = S>>(chain: &mut Vec<Piece<S>>, to: Node<S>) {
+fn close_gap<S: Decide<Value = S>, P: side::Stretch<S>>(chain: &mut Vec<P>, to: Node<S>) {
     if let Some(last) = chain.last() {
         let from = last.last();
         let same = |a: S, b: S| {
@@ -2053,7 +2143,7 @@ fn close_gap<S: Decide<Value = S>>(chain: &mut Vec<Piece<S>>, to: Node<S>) {
             bits(a).is_some_and(|a| bits(b) == Some(a))
         };
         if !(0..3).all(|c| same(from[c], to[c])) {
-            chain.push(Piece::segment(from, to));
+            chain.push(P::segment(from, to));
         }
     }
 }

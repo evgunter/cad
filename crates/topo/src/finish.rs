@@ -2849,7 +2849,7 @@ impl ValidationError {
             | Self::LoopTurnUncertified { .. }
             | Self::LoopEnclosesNothing { .. }
             | Self::CurvedSenseInverted { .. }
-            | Self::SplineSideUnread { .. }
+            | Self::CurvedSideUnread { .. }
             | Self::SeamRegionOvercovered { .. }
             | Self::SeamRegionCoverUnresolved { .. }
             | Self::ChartSingularityNotAVertex { .. }
