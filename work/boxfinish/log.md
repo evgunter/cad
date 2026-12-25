@@ -7199,3 +7199,15 @@ square tube, turned or tilted), one more at ±1e-6 (a box and a rod), one refuse
 - `ConicQuadricRead::SubSide` as wide as the box (ball and rod off centre): `work/sectarms/a-donut-and-drum-…`, not traced;
 - `ContainRead::CurvedCarrier` (parallel rods) and `ContainRead::Edge` (crossing rods, a radius boxed): no row yet, being traced.
 **The rows of this program came from documents that were at hand. A table of plain pairs says more of what a user meets first.**
+
+## 2026-12-25, ~18:08Z — the join's order costs plain tubes, and two PRs wait for a third
+
+**PRs 11156 and 11167 are held.** Their re-check (85,700 operations on fresh seeds) finds no other solid, and 14 more documents that main builds
+and the pair refuses, six of them bored tubes against a ball or a cylinder; 52 the other way. The cause is a ring that no point of it places. A third
+unit (a held ring goes to the face that holds its partner halves) is stacked on them, and it runs the 14 now: the three land together, or the ring's
+own row is built first. **A pair of PRs whose own generator says "one lost" is asked again on a reviewer's seeds before it lands: over tubes the
+balance turned.**
+
+**PR 11065 went in without three small fixes of its re-review** (a row for a surviving mutant and two sentences of doc): the head that was merged was
+taken for the one that held them. They follow as a PR of their own. **"The fixes are in" is read off the diff since the reviewed head, not off the
+lane's branch being ahead of it.**
