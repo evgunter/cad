@@ -1,0 +1,103 @@
+diff --git a/crates/geom-brep/src/curve_face/conic_elliptic.rs b/crates/geom-brep/src/curve_face/conic_elliptic.rs
+index 2c06722c..5cdbac8d 100644
+--- a/crates/geom-brep/src/curve_face/conic_elliptic.rs
++++ b/crates/geom-brep/src/curve_face/conic_elliptic.rs
+@@ -107,7 +107,7 @@ impl<T: Decide> Form<T> {
+         // One of the two is the least size of `2G` on a side, and the other
+         // is under zero.
+         let off = lo.max(-hi);
+-        let reach = elliptic_reach(off.max(T::zero()), slope.max(T::zero()), self.least);
++        let reach = if std::env::var("RF").is_ok_and(|x| x.split(",").any(|x| x == "gfloor")) { off.max(T::zero()) } else { elliptic_reach(off.max(T::zero()), slope.max(T::zero()), self.least) };
+         off.select_le_zero(off.min(T::zero()), reach)
+     }
+ }
+@@ -138,7 +138,7 @@ pub fn rides<T: ScalarLanes>(
+         let read = one_sided(EdgeFacePose::Clearance, Margin::of(dist), band, WHY);
+         matches!(read.shows(), Some(Sign::Positive | Sign::Negative))
+     });
+-    if off {
++    if off || std::env::var("RF").is_ok_and(|x| x.split(",").any(|x| x == "ridesoff")) {
+         return Ok(None);
+     }
+     super::pose::within(span, wall, band)
+@@ -206,7 +206,7 @@ fn clear<T: Decide>(
+         let mut next = Vec::new();
+         for (a, b) in level {
+             let shown = test(form.floor((a, b)));
+-            if shown.shows_positive() {
++            if shown.shows_positive() || std::env::var("RF").is_ok_and(|x| x.split(",").any(|x| x == "midclear")) && !matches!(test(form.at(geom::mid_param(a, b))).shows(), Some(Sign::Zero) | None) {
+                 continue;
+             }
+             wanting.note(&shown);
+diff --git a/crates/geom-brep/src/elliptic_wall.rs b/crates/geom-brep/src/elliptic_wall.rs
+index 0a6fabab..626945e4 100644
+--- a/crates/geom-brep/src/elliptic_wall.rs
++++ b/crates/geom-brep/src/elliptic_wall.rs
+@@ -223,7 +223,7 @@ pub(crate) fn nearest<T: Decide>(
+         // the nearest and its normal may face away from the point: the side is
+         // the wall form's and the length its floor.
+         let past = dx.powi(2) + dy.powi(2) - found_within(section).powi(2);
+-        past.select_le_zero(dx * n + dy * m, signed(floor))
++        if std::env::var("RF").is_ok_and(|x| x.split(",").any(|x| x == "oldside")) { dx * n + dy * m } else if std::env::var("RF").is_ok_and(|x| x.split(",").any(|x| x == "leastmost")) { signed(far.max(floor)) } else { past.select_le_zero(dx * n + dy * m, signed(floor)) }
+     } else {
+         signed(floor)
+     };
+diff --git a/crates/topo/src/boolean/ops.rs b/crates/topo/src/boolean/ops.rs
+index 01f413ea..c1e435eb 100644
+--- a/crates/topo/src/boolean/ops.rs
++++ b/crates/topo/src/boolean/ops.rs
+@@ -2904,14 +2904,15 @@ fn walk_pairs<'r, T: Decide + Bounds + crate::props::AtRestPolicy + 'r>(
+             // Two kinds with no arm have no section to read, and the operand
+             // gate let the pair in on this proof that the two are apart
+             // ([`super::reduce::gate_operand_pairs`]).
++            let blind = std::env::var("RF").is_ok_and(|x| x.split(",").any(|x| x == "pairs"));
+             if !super::reduce::boolean_arm_exists(fa.surface.kind(), fb.surface.kind())
+-                && crate::census::faces_apart(
++                && (blind || crate::census::faces_apart(
+                     (a, fa.face),
+                     (b, fb.face),
+                     axes.of(a, b, band),
+                     pad,
+                     band,
+-                )
++                ))
+             {
+                 continue;
+             }
+diff --git a/crates/topo/src/boolean/reduce.rs b/crates/topo/src/boolean/reduce.rs
+index 05499853..701c3f70 100644
+--- a/crates/topo/src/boolean/reduce.rs
++++ b/crates/topo/src/boolean/reduce.rs
+@@ -711,7 +711,7 @@ pub(super) fn wants_an_arm(kind: geom::SurfaceKind, other: geom::SurfaceKind) ->
+     use geom::SurfaceKind as K;
+     match kind {
+         K::Plane | K::Cylinder | K::Sphere | K::Torus | K::Cone | K::Nurbs => false,
+-        K::EllipticCylinder => other != K::Plane,
++        K::EllipticCylinder => other != K::Plane && !std::env::var("RF").is_ok_and(|x| x.split(",").any(|x| x == "gate")),
+         K::Spheroid | K::Spindle | K::Approx => true,
+     }
+ }
+diff --git a/crates/topo/src/boolean/slit.rs b/crates/topo/src/boolean/slit.rs
+index ba796131..e7f5638b 100644
+--- a/crates/topo/src/boolean/slit.rs
++++ b/crates/topo/src/boolean/slit.rs
+@@ -2383,6 +2383,7 @@ fn conic_on_elliptic<T: geom_brep::ScalarLanes>(
+ ) -> Result<Placed, BooleanError> {
+     let span = geom_brep::curve_pair::Span::new(carrier, params);
+     match geom_brep::curve_face::conic_elliptic::rides(&span, wall, band) {
++        Ok(Some(_)) if std::env::var("RF").is_ok_and(|x| x.split(",").any(|x| x == "rideoff")) => Ok(Placed::Off),
+         Ok(Some(margin)) => Ok(Placed::On(margin)),
+         Ok(None) => Ok(Placed::Off),
+         Err(refused) => unposed(refused, Coincide::EdgeOnCurvedFace),
+diff --git a/crates/topo/src/census.rs b/crates/topo/src/census.rs
+index 0266c25b..0cd8496f 100644
+--- a/crates/topo/src/census.rs
++++ b/crates/topo/src/census.rs
+@@ -5962,6 +5962,7 @@ fn wall_comes_back<T: crate::props::AtRestPolicy>(
+     (span, p): ((T, T), Point3<T>),
+     band: Band,
+ ) -> ComesBack {
++    if std::env::var("RF").is_ok_and(|x| x == "backgate") { return ComesBack::No; }
+     let surface = |f| body.proven_face(f).expect_described();
+     let two = T::from_f64(2.0);
+     let few: T = band.escalate_width().times(geom_core::lit!(2.0)).at();

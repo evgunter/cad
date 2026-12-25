@@ -234,3 +234,112 @@ Read after the verdict, which stands.
 - `plane_misses`: right as said.
 - `a_box_across_a_leaned_post_and_the_round_base...` puts round and elliptic walls
   in one body apart from each other, which is what it can show. Read, not run.
+
+# Delta review, `84056a79b..8c2cbf04b`
+
+**APPROVE.** No MAJOR and no MINOR. No wrong body, side, or "clear" was found, and
+the review's items 1 to 8 are answered.
+
+**A correction of mine.** The first report said of `foot`'s readers that take the
+sign that "both hold". It was wrong: my port tested the sign inside the wall
+alone, and far outside a slender one it could be the wrong one. The lane found it.
+
+## 1. `Nearest { least, most, foot, normal }`
+
+`crates/geom-brep/examples/review_10976_delta.rs foot`, against the nearest point
+as the root of its own equation, itself held to a sampling of 100,000 points.
+1.5 M points: aspects 1.01 to 100, either axis the longer, semi-axes 1e-6 to 1e5,
+frames turned and moved; within half the reach, on the wall, at the evolute, near
+and on the axis, on the long axis, outside to 1,000 long axes. **None** on the wrong
+side, none with `least` over the distance or `most` under it, none with `most` under
+|q - foot|, and within half the reach the lengths and the normal exact to rounding.
+
+Readers, one by one: `end_reading`, `ends_then`, `off`, `between`, `departure` take
+`least`, for a side or for "off". `walk_pieces` takes `least` for off and `most`,
+through `piece_range(..).1`, for on. `Walk` takes `|least| - l` for clear. The balls
+(`off_face`, `run_clear_of_boundary`) and `piece_curl` take `most`.
+`face_outward_normal_at_foot` refuses past `found_within`. Right, each.
+
+`end_at` reads "on" where `least` is in the zero band, which is a floor taken for the
+distance. It is sound: past the depth found the floor was never inside eps, on walls
+down to a radius of 10 eps at the sharp end (2 M points, sampled outside the wall alone).
+
+NOTE: on the axis exactly, `foot` and `normal` are poison at `f64` (`least` and
+`most` are right). Its docs say so.
+
+## 2. `rides`, and 3. the miss
+
+`... conic`: 11,800 conics at the three eps: the wall's own sections moved, swollen
+and tilted by 0 to 1,000 eps, circles and ellipses at a clearance of 0.2 eps to
+1,000 eps, coaxial, across, in planes along the axis; whole turns and arcs down to a
+thousandth. No false "on", "off" or `Apart`. The nearest that is read apart stands
+1.003 K eps off, so the floor is in metres and is tight. Of those past 1.5 K eps
+none is refused. `... interval`: 700 circles, each a box of centres up to a
+centimetre wide, 14 members sampled of each: 572 apart, right of every member.
+
+NOTE: about a quarter of the conics that do lie within eps of the wall refuse with a
+`KernelLimit` of the within-band reader, and become `CarrierUnread`. Typed.
+
+Booleans (`review_10976_b round`): discs beside, on their side and inside, holed
+plates round and beside, round bases under, on top and through, about discs, lenses,
+obrounds and rings leaned 5 to 85 degrees, the rim's clearance from 0.6 through
+30, 3 and 0.3 eps and 0 to 0.1 across.
+
+| eps | poses | results held, all right |
+|---|---|---|
+| 1e-9 | 501 | 370 |
+| 1e-6 | 532 | 359 |
+| 1.37e-12 | 505 | 381 |
+| 1e-9, and at `Interval` beside it | 152 | 114, and 88 boxed, each holding the `f64` volume |
+
+Membership, the addition laws, and an empty meet held to 20,000 random points.
+
+**The gate hides the lane.** It refuses three results in four; of rims 5 cm clear
+and more, 532 results build and 900 refuse (the filed P1 row, which says so). So I
+opened it (`RF=gate`): 365 poses, the rims that touch and cross among them, went on
+to the lane and the guard. Still no wrong body. `CurvedPierceUnsupported`,
+`FallbackExtentUnsupported` and the guard refuse. The lane does not lean on the gate.
+
+## 4. The first campaign again, with the two lengths in place
+
+At 1e-9: slender, two seeds, 116 poses, 408 results; the lens 100 poses, 379; the
+lune 80 poses, 302. All right. Refused where the round twin builds: the lens none (54
+of 179 before), slender one pose (101000001, filed), the lune two, both a touch.
+
+## 5. Faults (`review-faults-delta.patch`)
+
+| fault | red |
+|---|---|
+| the floor `G` itself, not in metres (`gfloor`) | two rows of `conic_elliptic_rows`; no Boolean row |
+| a piece clear by its middle alone (`midclear`) | three of three there; no Boolean row, but refusals as the kernel's fault in the probe |
+| `rides` never on (`ridesoff`) | `a_conic_on_the_wall_lies_on_it` |
+| "on" answered as off in `slit` (`rideoff`) | no Boolean row, and no result of 416 moved to a wrong one |
+| the side along the found normal (`oldside`) | `a_turned_block_...`, `past_the_reach_...`, `a_piece_across_...` |
+| the greater length for the lesser (`leastmost`) | `past_the_reach_...`, `a_piece_across_...`; no Boolean row |
+| the roster opened (`gate`) | `a_bored_slab_...` |
+
+NOTE: with the gate opened, `leastmost` turns 12 results into `UnpairedLooseEnds`.
+So the pass over a wide window past the reach, latent before, is live behind the
+gate. When the gate's P1 row is done, that arm wants a Boolean row.
+
+## 6. The union that the rest gate refuses
+
+`POSE=2000042 review_10976 slender 2 60`. With `wall_comes_back` answering
+`ComesBack::No` (`RF=backgate`) and nothing else changed, the union comes out: its
+volume right to 5e-14, the area law kept, every random point right, and every other
+finding of the gate absent. The body is right, and it is that one reading alone.
+
+## Style
+
+- `held`, in the twins' file, now lets `BoundaryCrossesItselfUndecided` by for every
+  row, where only a corner of two walls needs it. The rows that have no such corner
+  hold less than they did. likely.
+- `found_within`'s docs give numbers (1e-10 at 0.8, a hundredth at 0.95) that no row
+  takes again. They agree with mine. unsure that it matters.
+- `boolean_arm_exists` and `wants_an_arm`: the order trap is gone. sure.
+
+## Not run
+
+The existing suites, `topo`'s unit rows (`rideoff` is `a_line_and_a_conic_...`'s to
+hold), demos, Python, the viewer, `Dual` and `Sym`, the base. The PR's gate has not
+run on this head: it is a draft.

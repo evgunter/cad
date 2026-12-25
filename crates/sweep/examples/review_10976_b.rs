@@ -4,7 +4,7 @@
 //! volume is an integral of exact slice areas, its membership is the winding
 //! number of its mesh, and its area holds the addition law.
 //!
-//! `review_10976_b <curved|chain|interval> <seed> <seconds> [filter]`
+//! `review_10976_b <curved|round|chain|interval> <seed> <seconds> [filter]`
 #![allow(clippy::all, clippy::pedantic, clippy::unwrap_used, clippy::expect_used, clippy::panic, missing_docs)]
 use geom_core::{Decide, Interval, Point2, Point3, Tol, Vec3};
 use profile::{Profile, SketchPlane, test_support::bulge_loop};
@@ -229,6 +229,41 @@ fn main() {
                         Ok(Ok(BooleanResult::Empty)) => { vol[op] = Some(0.0); note("empty".into(), String::new()) }
                         Ok(Ok(BooleanResult::Body(b))) => { vol[op] = mass(&b.body, tol).map(|m| m.0); match members(&b.body, &Solid::Op(op, Box::new(sa.clone()), Box::new(sb.clone())), tol, rng) { Ok((n, None)) => { points += n; note(format!("right {}", OPS[op]), String::new()) } Ok((_, Some(b))) => note("WRONG MEMBERSHIP".into(), format!("{} {b}", w())), Err(e) => note(format!("unread {e}"), w()) } } } }
                 if let [Some(u), Some(i), Some(x), Some(y)] = vol { let s = 1e-7 * (1.0 + mp.0 + mt.0) + 100.0 * eps * (mp.1 + mt.1); for (n, d) in [("union", u + i - mp.0 - mt.0), ("post", x + i - mp.0), ("tool", y + i - mt.0)] { if d.abs() > s { note(format!("LAW {n}"), format!("{what} off by {d:e}")); } } if i == 0.0 && sample_shared(&sa, &sb, &corners_of(&post), rng) { note("WRONG: they share points and the meet is empty".into(), what.clone()); } }
+            }
+            "round" => {
+                // Discs, holed plates and bases about a leaned post, the rim nearest the wall's
+                // level circle held at a clearance: a level slice of the post is its sketch, moved.
+                let zoo = ["disc", "lens", "obround", "ring", "disc-3"]; let (name, loops) = loop { let s = &all[rng.n(all.len())]; if zoo.contains(&s.0) { break s; } }; let slender = rng.n(4) == 0; let lean: f64 = if slender { rng.r(75.0, 85.0) } else { rng.r(5.0, 65.0) }; let z = rng.r(0.8, 2.5); let m = lean.to_radians().tan() * z; let v = [m * az.cos(), m * az.sin(), z];
+                let Some(post) = along(loops, v, still, tol) else { note("post unbuilt".into(), format!("{id}")); continue }; let pr = Prism { segs: segs(loops), v }; let sa = Solid::Pr(pr.clone(), still);
+                let gap = [0.6, 0.2, 0.05, 1e-3, 1e-5, 30.0 * eps, 3.0 * eps, 0.3 * eps, 0.0, -0.3 * eps, -30.0 * eps, -1e-3, -0.1][rng.n(13)]; let kind = ["disc beside", "hole round", "hole beside", "base under", "base on top", "through a round plate", "pin inside", "disc on its side"][rng.n(8)];
+                let circle = |x: f64, y: f64, r: f64| -> L { vec![(x + r, y, 1.0), (x - r, y, 1.0)] }; let big = 6.0 + m; let slab: L = vec![(-big, -big, 0.0), (big, -big, 0.0), (big, big, 0.0), (-big, big, 0.0)];
+                // The post's own unit circle about the origin at height h stands moved by k v.
+                let (h0, th) = (rng.r(0.15, 0.5) * z, rng.r(0.05, 0.4) * z); let phi = rng.r(0.0, 6.2831); let r = rng.r(0.2, 1.5);
+                // How far the slice moves over the tool's height; the clearance is held at the nearer face.
+                let k = if (m * (phi - az).cos()) > 0.0 { (h0 + th) / z } else { h0 / z }; let (ox, oy) = (k * v[0], k * v[1]);
+                let (tl, lo, hi): (Vec<L>, f64, f64) = match kind {
+                    "disc beside" => (vec![circle(ox + (1.0 + r + gap) * phi.cos(), oy + (1.0 + r + gap) * phi.sin(), r)], h0, h0 + th),
+                    "hole round" => { let mid = (h0 + 0.5 * th) / z; let rr = 1.0 + 0.5 * th / z * m + gap; (vec![slab.clone(), circle(mid * v[0], mid * v[1], rr)], h0, h0 + th) }
+                    "hole beside" => (vec![slab.clone(), circle(ox + (1.0 + r + gap) * phi.cos(), oy + (1.0 + r + gap) * phi.sin(), r)], h0, h0 + th),
+                    "base under" => (vec![circle(0.1 * phi.cos(), 0.1 * phi.sin(), 1.1 + gap + if rng.n(2) == 0 { 1.0 } else { 0.0 })], -rng.r(0.1, 3.0), if rng.n(2) == 0 { 0.0 } else { 0.1 * z }),
+                    "base on top" => (vec![circle(v[0], v[1], 1.0 + gap + if rng.n(2) == 0 { 1.0 } else { 0.0 })], z, z + rng.r(0.1, 2.0)),
+                    "through a round plate" => { let mid = (h0 + 0.5 * th) / z; (vec![circle(mid * v[0], mid * v[1], 1.0 + 0.5 * th / z * m + gap)], h0, h0 + th) }
+                    "pin inside" => { let mid = (h0 + 0.5 * th) / z; (vec![circle(mid * v[0], mid * v[1], (0.5 * rng.r(0.2, 1.0) - gap.max(0.0) * 0.2).max(0.02))], h0, h0 + th) }
+                    _ => (vec![circle(0.0, 0.0, r)], 0.0, th) };
+                let tm = if kind == "disc on its side" { let out = Vec3::new(phi.cos(), phi.sin(), 0.0); let mid = 0.5; let o = Vec3::new(mid * v[0], mid * v[1], mid * z) + out * (1.0 + r + 0.5 + gap); let u = geom_core::UnitVec3::new(out, geom_core::test_support::StandIn::Reading, geom_core::Band::linear(tol).unwrap()).unwrap(); geom_core::RigidMotion::rotation_then_translation(u, rng.r(1.2, 1.6), o).unwrap() } else { geom_core::RigidMotion::translation(Vec3::new(0.0, 0.0, lo)).unwrap() };
+                let tv = [0.0, 0.0, hi - lo]; let Some(t) = along(&tl, tv, tm, tol) else { note("tool unbuilt".into(), format!("{id}")); continue }; let sb = Solid::Pr(Prism { segs: segs(&tl), v: tv }, tm); let bucket = if gap > 1e-2 { "clear" } else if gap > 100.0 * eps { "near" } else if gap.abs() <= 100.0 * eps { "touching" } else { "crossing" };
+                let what = format!("#{id} {name} lean {lean:.1} v={v:?} {kind} gap {gap:e} r {r} at {h0}+{th}"); let (Some(mp), Some(mt)) = (mass(&post, tol), mass(&t, tol)) else { continue }; let mut vol = [None; 4];
+                let boxed = std::env::var("BOXED").is_ok().then(|| { let l: Vec<_> = tl.iter().map(|lp| bulge_loop(lp.iter().map(|&(x, y, b)| (Point2::new(<Interval as geom_core::Real>::from_f64(x), <Interval as geom_core::Real>::from_f64(y)), <Interval as geom_core::Real>::from_f64(b))).collect())).collect(); (kind != "disc on its side").then(|| catch_unwind(AssertUnwindSafe(|| { let i = <Interval as geom_core::Real>::from_f64; let p = Profile::new(SketchPlane::xy_at(Point3::new(i(0.0), i(0.0), i(lo))), l).validate(tol).unwrap(); let t = topo::take::<Interval>(&std::sync::Arc::new(sweep::extrude(&p, sweep::Extrusion::Vector(Vec3::new(i(0.0), i(0.0), i(hi - lo))), tol).unwrap().body), tol).unwrap(); let [w, _] = twins::<Interval>(&profile_of(loops, tol), v, tol); (w, t) })).ok()).flatten() }).flatten();
+                for op in 0..4 { let w = || format!("{what} {}", OPS[op]); let got = catch_unwind(AssertUnwindSafe(|| combine(op, &post, &t, tol)));
+                    let tag = match &got { Err(_) => "PANIC", Ok(Err(_)) => "refuses", _ => "builds" }; note(format!("[{bucket}] {kind}: {tag}"), String::new());
+                    match got { Err(_) => note("PANIC".into(), w()), Ok(Err(e)) => note(format!("refuses {}", key(&format!("{e:?}")).chars().take(60).collect::<String>()), format!("{} {}", w(), short(&format!("{e:?}"), 300))),
+                        Ok(Ok(BooleanResult::Empty)) => vol[op] = Some(0.0),
+                        Ok(Ok(BooleanResult::Body(b))) => { vol[op] = mass(&b.body, tol).map(|m| m.0); match members(&b.body, &Solid::Op(op, Box::new(sa.clone()), Box::new(sb.clone())), tol, rng) { Ok((n, None)) => { points += n; note(format!("right {}", OPS[op]), String::new()) } Ok((_, Some(b))) => note("WRONG MEMBERSHIP".into(), format!("{} {b}", w())), Err(e) => note(format!("unread {e}"), w()) } } }
+                    if let Some((wp, wt)) = &boxed { let (wp, wt): (&AtRestBody<Interval>, &AtRestBody<Interval>) = (wp, wt); let g = catch_unwind(AssertUnwindSafe(|| match op { 0 => topo::union(wp, wt, tol), 1 => topo::intersect(wp, wt, tol), 2 => topo::subtract(wp, wt, tol), _ => topo::subtract(wt, wp, tol) })); use geom_core::test_support::RawEnds as _;
+                        match (g, vol[op]) { (Err(_), _) => note("boxed PANIC".into(), w()), (Ok(Err(_)), Some(_)) => note("boxed refuses, f64 builds".into(), w()), (Ok(Err(_)), None) => note("boxed refuses too".into(), String::new()), (Ok(Ok(_)), None) => note("boxed builds, f64 refuses".into(), w()), (Ok(Ok(BooleanResult::Empty)), Some(x)) => if x > 1e-7 { note("boxed WRONG: EMPTY".into(), w()) } else { note("boxed right".into(), String::new()) }, (Ok(Ok(BooleanResult::Body(b))), Some(x)) => match topo::mass_properties(&b.body, tol, topo::test_support::pinned_resolution(tol)) { Err(_) => note("boxed no mass".into(), w()), Ok(m) => { let e = m.enclosure; let p = e.volume_pad + 1e-9; if x < e.volume.lo() - p || x > e.volume.hi() + p { note("boxed WRONG VOLUME".into(), format!("{} {x} {:?}", w(), e.volume)) } else { note("boxed right".into(), String::new()) } } } } }
+                }
+                let s = 1e-7 * (1.0 + mp.0 + mt.0) + 100.0 * eps * (mp.1 + mt.1); for (n, i, j, w) in [("union", 0, 1, mp.0 + mt.0), ("post", 2, 1, mp.0), ("tool", 3, 1, mt.0)] { if let (Some(x), Some(y)) = (vol[i], vol[j]) { if (x + y - w).abs() > s { note(format!("LAW {n}"), format!("{what} off by {:e}", x + y - w)); } } }
+                if vol[1] == Some(0.0) && sample_shared(&sa, &sb, &corners_of(&post), rng) { note("WRONG: they share points and the meet is empty".into(), what.clone()); }
             }
             "chain" => {
                 let (mut body, mut solid, mut trail) = (post, sa, format!("#{id} {name} v={v:?}"));
