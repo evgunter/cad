@@ -2,8 +2,10 @@
 id: an-off-the-record-pick-can-hide-a-member-that-took-the-other-candidate
 kind: issue
 title: k_stats::choose keeps a pick off the record, so a box can certify over a member that took the other candidate; its callers are not checked for it
-status: dispatched
+status: closed
 opened: 2026-12-23
+closed: 2026-12-24
+pr: 10884
 priority: P1
 cost: M
 branch: boxfinish/a-pick-off-the-record-holds-for-every-member
@@ -41,3 +43,11 @@ every answer reached from either is a bound for every member.
 
 **What done is.** `choose`'s doc states the condition, each ledger row says
 why its pick meets it, and one that does not is a decision.
+
+**Done.** `choose` is gone: `k_stats::respell` and `k_stats::steer` stand in
+its place, `k_stats::Pick` states the condition, each ledger row names its
+kind, and `flagged_census` checks the two against each other. One pick is
+known not to meet the condition and has its own row,
+`a-tie-between-two-feet-hands-on-one-branchs-parameter-with-a-reach-that-misses-the-other`.
+The picks inside a `k_stats::unlogged` scope were not read:
+`the-picks-made-inside-an-unlogged-scope-are-not-checked-for-a-member-that-took-the-other`.
