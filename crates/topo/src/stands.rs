@@ -645,14 +645,23 @@ struct Across<T: geom_core::Real> {
 /// candidate is `m + (s/2)·w`. The nearest meeting is no farther than
 /// the line's first exit from the face, so its candidate is inside the
 /// face however thin the face is; the others are hints the certifier
-/// may refuse. A meeting that is no number proposes nothing: the line runs
-/// along the other edge, at a point scalar and at every member of a box, one
-/// that does so at some members reading unbounded and undecided. A meeting
-/// decided not beyond the band proposes nothing either, and one undecided
-/// leaves the search open. Spiric and spline carriers yield
+/// may refuse. A meeting decided not beyond the band proposes nothing, and
+/// one undecided leaves the search open.
+///
+/// **A meeting that is no number proposes nothing**: the sine it divides by
+/// is exactly zero, and the line runs along the other edge. Over a box that
+/// is so only where the sine is that zero throughout. A box whose sine
+/// reaches zero, at some members or, as in a face that turns, at each of
+/// them by an identity its enclosure does not show, reads unbounded and is
+/// left undecided. An edge with no direction at its midpoint offers no line
+/// by the same rule: a direction is poison where its length is exactly zero,
+/// and one whose length reaches zero over a box is unbounded, and so are its
+/// meetings.
+///
+/// Spiric and spline carriers yield
 /// no meetings, so a face whose nearest boundary along every such line
 /// is one of them offers none; so does an edge with no certified
-/// carrier, or with no direction at its midpoint.
+/// carrier.
 fn across_edges<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
@@ -1229,5 +1238,68 @@ mod rung_three_rows {
         assert_eq!(read(10).1, 0);
         assert!(read(10).0.is_some(), "placed");
         assert_eq!(read(1_000), (None, 0));
+    }
+
+    /// Whether [`across_edges`] leaves a meeting undecided on the top face of
+    /// the prism over the unit square's corners as `at` places them, over the
+    /// parameter `[-1e-3, 1e-3]`.
+    fn open_over(
+        at: impl Fn(
+            geom_core::Sym<geom_core::Interval>,
+            [f64; 2],
+        ) -> [geom_core::Sym<geom_core::Interval>; 2],
+    ) -> bool {
+        use geom_core::{Interval, ParamSymbol, Real, Sym, SymBudget};
+        let budget = SymBudget {
+            max_terms: 256,
+            max_degree: 8,
+        };
+        let read = || {
+            let p = Sym::param_over(
+                ParamSymbol::new(test_utils::symbol_id("across_edges")),
+                Interval::from_bounds(-1e-3, 1e-3),
+                -1e-3,
+                1e-3,
+            );
+            let (tol, mut body) = (Tol::witness(), Body::new());
+            let ops = crate::test_support_fixtures::prism_ops(
+                &mut body,
+                &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
+                (0.0, 0.5),
+                |x, y, z| {
+                    let [x, y] = at(p, [x, y]);
+                    Point3::new(x, y, Sym::from_f64(z))
+                },
+                crate::test_support_fixtures::FaceGeometry::Certified,
+                tol,
+            );
+            let normal = Vec3::unit_z();
+            let band = Band::linear(tol).unwrap();
+            across_edges(&body, ops.seed.face, normal, band)
+                .unwrap()
+                .open
+        };
+        geom_core::sym::with_session(budget, read).0
+    }
+
+    /// **A line that runs along another edge at some members alone leaves the
+    /// search open**, and one that does so throughout proposes nothing. In
+    /// the quadrilateral `(0,0) (1,0) (1+p,1) (0,1)` the line in from the
+    /// first side runs along the second at `p = 0`; in the square that slides
+    /// by `p` each such line does at every `p`. A direction whose length
+    /// reaches zero over a box is no poison, so its lines are read too.
+    #[test]
+    fn a_line_parallel_at_some_members_alone_leaves_the_search_open() {
+        use geom_core::{Interval, Real, Sym};
+        let f = Sym::<Interval>::from_f64;
+        assert!(open_over(|p, [x, y]| [f(x) + p * f(x * y), f(y)]));
+        assert!(!open_over(|p, [x, y]| [f(x) + p, f(y)]));
+        let reaches_zero = Vec3::new(
+            Interval::from_bounds(-1.0, 1.0),
+            Interval::zero(),
+            Interval::zero(),
+        );
+        let w = UnitVec3::squared(reaches_zero).get();
+        assert!([w.x, w.y, w.z].iter().all(|c| !c.is_poison()), "{w:?}");
     }
 }

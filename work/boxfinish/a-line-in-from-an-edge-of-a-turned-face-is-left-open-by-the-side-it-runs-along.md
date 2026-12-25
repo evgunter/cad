@@ -4,7 +4,7 @@ kind: issue
 title: A line in from an edge of a turned face is left open by the side it runs along
 status: open
 opened: 2026-12-25
-priority: P3
+priority: P2
 cost: E
 ---
 
