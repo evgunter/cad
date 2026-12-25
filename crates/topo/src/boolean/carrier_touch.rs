@@ -88,11 +88,13 @@ use geom_brep::curve_face::carrier_distance::{piece_curl, piece_range, slope_alo
 use geom_brep::curve_pair::{MeetFault, Span};
 use geom_brep::roots::Unsettled;
 use geom_core::bisect::Step;
-use geom_core::ladder::{Answering, Climb, Rung, climb};
+use geom_core::ladder::climb_every;
 
 geom_core::decisions! {
     /// Where two carriers touch along an edge.
     pub enum CarrierTouchRead {
+        /// Every cluster of a span is off the face, asked of them together.
+        OffFace,
         /// A piece stands off the axis.
         PieceOffAxis,
         /// A piece is clear of the carrier.
@@ -110,6 +112,7 @@ geom_core::decisions! {
 /// such pair (a line against a torus, any of them against a quadric) is
 /// at most 4. A spiric or spline span meeting the carrier more often
 /// than that is not localized.
+// work-bound: cap — the window is not shown off the face, so the face reading refuses it, and a touch there is read as the face's
 const CLUSTER_BUDGET: usize = 8;
 
 /// **Whether every meeting of the window `(t0, t1)` of `span` with
@@ -137,26 +140,11 @@ pub(super) fn off_face<T: geom_brep::ScalarLanes + Bounds>(
     };
     let carrier = span.carrier();
     let speed = geom::carrier_speed::speed_sup(carrier);
-    let half = T::from_f64(0.5);
-    let escalate = band.escalate_width().at::<T>();
-    // A piece's ball: about its middle's foot on the carrier, holding
-    // every meeting of the piece within the band (module docs). The radius
-    // is a bound: a meeting's foot lies within `ℓ` of the middle's foot,
-    // up to the normal's turn across a piece `|dist|` off a carrier of
-    // reach ρ (`ℓ·|dist|/(ρ − |dist|)`), and a touch in band moves its
-    // foot by its own distance, at most `escalate`. `|dist|` and
-    // `escalate` keep the bound exact there; no row resolves either from
-    // `ℓ`, the sup-speed reach overstating a piece's own.
-    let ball = |(a, b): (T, T)| {
-        let (dist, foot, _) = distance(surface, carrier.eval((a + b) * half))?;
-        Some((
-            foot,
-            geom_core::bisect::reach(speed, (a, b)) + dist.abs() + escalate,
-        ))
-    };
+    let ball = |piece| cluster_ball(surface, carrier, speed, piece, band);
     // A piece certified off the face by its ball as it is read. A refusal
     // in band is no verdict, and leaves the piece to be read finer; a
-    // fault stops. No row reaches the refusal: the ball's foot is placed
+    // fault stops. Over a box the foot's place on its carrier refuses. No
+    // `f64` row reaches the refusal: the ball's foot is placed
     // only once every boundary member is decided clear of it past its
     // radius, itself at least `escalate`, so the placement's boundary
     // reading is past the band, and what is left is a ray walk's in-band
@@ -175,27 +163,66 @@ pub(super) fn off_face<T: geom_brep::ScalarLanes + Bounds>(
     let Some(clusters) = walk.clusters((t0, t1), off)? else {
         return Ok(false);
     };
-    // Every cluster off the face, an identity: any cluster not certified
-    // off answers `false`, whatever an earlier cluster read ([`climb`],
-    // [`Answering::Any`]). A cluster in band is kept by its standing
-    // ([`BooleanError::refusal`]), refusing only where every other is off.
+    every_cluster_off(y, (face, surface), span, (clusters, rho), band)
+}
+
+/// **Whether every one of `clusters`, runs of `span` about its meetings
+/// with `surface`, is off `face`** ([`cluster_off_face`]), `rho` the
+/// carrier's reach.
+///
+/// Any cluster not certified off answers `false`, whatever an earlier
+/// cluster read. A cluster that refuses in band is kept by its standing
+/// ([`BooleanError::refusal`]), refusing only where every other is off.
+///
+/// # Errors
+///
+/// As [`off_face`].
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the crossing layer's touch reading,
+// carrying the bound to call Walk and the edge prune
+fn every_cluster_off<T: geom_brep::ScalarLanes + Bounds>(
+    y: &Body<T>,
+    (face, surface): (FaceKey, &geom::Surface<T>),
+    span: &Span<'_, T>,
+    (clusters, rho): (Vec<(T, T)>, MedialDistance<T>),
+    band: Band,
+) -> Result<bool, BooleanError> {
+    let carrier = span.carrier();
+    let speed = geom::carrier_speed::speed_sup(carrier);
     // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
-    let not_off = climb(Answering::Any, clusters, |(a, b)| {
-        let Some((foot, radius)) = ball((a, b)) else {
-            return Rung::Answers(Ok(()));
-        };
-        Rung::holds(
-            cluster_off_face(y, (face, surface), span, (a, b), (foot, radius, rho), band)
-                .map(|off| !off),
-            (),
-            BooleanError::refusal,
-        )
-    });
-    match not_off {
-        Climb::Answered { answer, .. } => answer.map(|()| false),
-        Climb::Passed => Ok(true),
-        Climb::Undecided(e) => Err(e),
-    }
+    climb_every(
+        CarrierTouchRead::OffFace,
+        clusters,
+        |cluster| {
+            let Some((foot, radius)) = cluster_ball(surface, carrier, speed, cluster, band) else {
+                return Ok(false);
+            };
+            cluster_off_face(y, (face, surface), span, cluster, (foot, radius, rho), band)
+        },
+        BooleanError::refusal,
+    )
+}
+
+/// **A piece's ball**: about its middle's foot on the carrier, holding every
+/// meeting of the piece within the band (module docs); `None` where the
+/// middle has no one foot.
+///
+/// The radius is a bound: a meeting's foot lies within `ℓ` of the middle's
+/// foot, up to the normal's turn across a piece `|dist|` off a carrier of
+/// reach ρ (`ℓ·|dist|/(ρ − |dist|)`), and a touch in band moves its foot by
+/// its own distance, at most `escalate`. `|dist|` and `escalate` keep the
+/// bound exact there; no row resolves either from `ℓ`, the sup-speed reach
+/// overstating a piece's own.
+fn cluster_ball<T: Decide>(
+    surface: &geom::Surface<T>,
+    carrier: &geom::Curve3<T>,
+    speed: SupSpeed<T>,
+    (a, b): (T, T),
+    band: Band,
+) -> Option<(Point3<T>, T)> {
+    let (dist, foot, _) = distance(surface, carrier.eval((a + b) * T::from_f64(0.5)))?;
+    let escalate = band.escalate_width().at::<T>();
+    let radius = geom_core::bisect::reach(speed, (a, b)) + dist.abs() + escalate;
+    Some((foot, radius))
 }
 
 /// The radius the carrier's level sets part from a tangent curve over
@@ -484,7 +511,8 @@ pub(super) fn gap_clears<T: Decide>(gap: T, radius: T, band: Band) -> bool {
 /// ([`crate::containment::arc_distance_floor`]: a segment's
 /// or a circle arc's cover, any other carrier's cover and then its arc's
 /// pieces). A carrier with no cover over its span (a spline net carrying
-/// poison) is not clear.
+/// poison) is not clear, and nor is one whose pieces ran out of budget:
+/// `None`, since nothing says that the edge comes near.
 ///
 /// # Errors
 ///
@@ -498,11 +526,11 @@ pub(super) fn edge_clear_of_ball<T: Decide + Bounds>(
     at: Point3<T>,
     radius: T,
     band: Band,
-) -> Result<bool, BooleanError> {
+) -> Result<Option<bool>, BooleanError> {
     let pad = boxes::sweep_pad(band);
     // cover-reader: prunes — an edge box clear of the touch ball's box is clear at once, any other is decided on its floor: a bigger box costs that floor, and refuses only where the edge has none
     if !boxes::edge_box(y, edge, pad).overlaps(&boxes::centred_box(at, radius, pad)) {
-        return Ok(true);
+        return Ok(Some(true));
     }
     let curve = super::reduce::certified(y.proven_edge(edge))?;
     Ok(arc_clear_of_ball(
@@ -517,18 +545,23 @@ pub(super) fn edge_clear_of_ball<T: Decide + Bounds>(
 /// **Whether the arc `span` of `carrier` stays definitely farther than
 /// `radius` from `at`**: its distance floor
 /// ([`crate::containment::arc_distance_floor`]) decided past
-/// `radius`. A carrier with no cover over the span is not clear.
+/// `radius`. `None` for a carrier with no cover over the span, and where
+/// the arc's pieces ran out of budget.
 pub(super) fn arc_clear_of_ball<T: Decide>(
     carrier: &geom::Curve3<T>,
     span: (T, T),
     at: Point3<T>,
     radius: T,
     band: Band,
-) -> bool {
+) -> Option<bool> {
     crate::containment::arc_distance_floor(carrier, span, at)
-        .is_some_and(|floor| floor.clears(|gap| gap_clears(gap, radius, band)))
+        .and_then(|floor| floor.reads_clear(|gap| gap_clears(gap, radius, band)))
 }
 
 #[cfg(test)]
 #[path = "carrier_touch_rows.rs"]
 mod carrier_touch_rows;
+
+#[cfg(test)]
+#[path = "off_face_question_rows.rs"]
+mod off_face_question_rows;

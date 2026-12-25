@@ -32,7 +32,7 @@
 //! `an_aimed_ray_beside_a_boxed_cylinders_moving_rim`).
 
 use geom_core::k_stats::{BandSide, InBandSign};
-use geom_core::{Band, Decide, Indeterminate, Margin, Sign};
+use geom_core::{Band, Decide, Held, Indeterminate, Margin, Sign};
 
 use super::{Mark, PointInSolidError, RayRows};
 use crate::entity::FaceKey;
@@ -93,7 +93,8 @@ impl Reach {
         rows: RayRows<N>,
         band: Band,
     ) -> Self {
-        let far = Margin::of(far).upper_bound();
+        let far = Margin::held(Held::bound_read(far)).upper_bound();
+        let near = near.without_tangent();
         let read = geom_core::k_stats::decide_past_between(rows.edge(), near, far, band);
         Self::of(read.map_err(N::erase))
     }
@@ -105,7 +106,11 @@ impl Reach {
         upper: T,
         band: Band,
     ) -> Self {
-        let read = geom_core::k_stats::decide_past(name, Margin::of(upper).upper_bound(), band);
+        let read = geom_core::k_stats::decide_past(
+            name,
+            Margin::held(Held::bound_read(upper)).upper_bound(),
+            band,
+        );
         Self::of(read.map_err(N::erase))
     }
 

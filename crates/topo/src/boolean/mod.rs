@@ -389,6 +389,58 @@ pub use voids::{
 /// Zero, so no flip can name it.
 const QUESTIONS: &[(geom_core::Predicate, &str)] = &[
     (
+        crate::containment::LoopRead::OnPolygon.erased(),
+        "whether a point lies on a loop's edges",
+    ),
+    (
+        crate::containment::LoopRead::InPlane.erased(),
+        "whether a loop and a point lie in one plane",
+    ),
+    (
+        crate::chart_region::ChartRegionRead::OnBoundary.erased(),
+        "whether a point lies on a face's outline",
+    ),
+    (
+        crate::sphere_region::SphereRegionRead::OnBoundary.erased(),
+        "whether a point lies on a sphere face's boundary",
+    ),
+    (
+        crate::torus_region::TorusRegionRead::OnBoundary.erased(),
+        "whether a point lies on a torus face's boundary",
+    ),
+    (
+        crate::ruled_region::RuledRegionRead::OnBoundary.erased(),
+        "whether a point lies on a cylinder or cone face's boundary",
+    ),
+    (
+        crate::contain::ContainRead::OneCircle.erased(),
+        "whether a loop's edges all lie on one circle",
+    ),
+    (
+        crate::rim_wedge::RimWedgeRead::RimExists.erased(),
+        "whether two faces end on one circle",
+    ),
+    (
+        crate::offset_nappe::OffsetNappeRead::GroupNappe.erased(),
+        "which side of its apex a cone's faces lie on",
+    ),
+    (
+        crate::shell::ShellRead::SidesTurn.erased(),
+        "whether both sides of a cut wind round the face's axis",
+    ),
+    (
+        crate::shell::ShellRead::MeetsAxis.erased(),
+        "whether a boundary passes through the face's axis",
+    ),
+    (
+        carrier_touch::CarrierTouchRead::OffFace.erased(),
+        "whether an edge's touches of a surface all lie off the face",
+    ),
+    (
+        face_reading::FaceReadingRead::BallClear.erased(),
+        "whether a face's boundary is clear of a crossing",
+    ),
+    (
         overlap::OverlapRead::CornerMeets.erased(),
         "whether a corner of one face meets an edge of the other",
     ),
@@ -399,6 +451,18 @@ const QUESTIONS: &[(geom_core::Predicate, &str)] = &[
     (
         crate::sector_shape::WithinSectorRead::RayWithin.erased(),
         "whether a direction lies within two corners at once",
+    ),
+    (
+        sectors::SectorPairRead::Overlap.erased(),
+        "whether two corners in one plane overlap",
+    ),
+    (
+        sectors::SectorPairRead::CrescentOpens.erased(),
+        "whether two corners overlap between edges that leave tangent",
+    ),
+    (
+        geom_brep::MeetRead::Ringed.erased(),
+        "whether an edge's end stands where the edge is already found to meet a face's surface",
     ),
     (
         vtxfac::PartnerSideRead::Side.erased(),
@@ -719,7 +783,13 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
         use geom_brep::MeetRead as R;
         return Some(match read {
             R::Same | R::Stretch => "how two edges' carriers meet",
-            R::PairGap | R::EndOff | R::Window | R::WindowContact | R::OverGap | R::Order => {
+            R::Ringed
+            | R::PairGap
+            | R::EndOff
+            | R::Window
+            | R::WindowContact
+            | R::OverGap
+            | R::Order => {
                 return None;
             }
         });
@@ -867,7 +937,9 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::Crescent
             | R::RunAhead
             | R::BoundsParallel
-            | R::EdgesCollinear => return None,
+            | R::EdgesCollinear
+            | R::CrescentOpens
+            | R::Overlap => return None,
         });
     }
     if let Some(sectors::SectorUnaskedRead::DividerSection) =
@@ -1089,7 +1161,9 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
         use crate::separating::SeparatingRead as R;
         return Some(match read {
             R::Axis | R::Normal => geom_core::DIRECTION_LENGTH_SUBJECT,
-            R::Gap => "how far apart two faces lie along a direction that turns with them",
+            R::Gap | R::Apart => {
+                "how far apart two faces lie along a direction that turns with them"
+            }
             // Off the log (ledger row F61): no refusal carries it.
             R::SameAxis => return None,
         });
@@ -1114,7 +1188,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
                 "whether a face's boundary edge stands clear of the ball that holds a \
              crossing's run to its edge's end"
             }
-            R::BallInReach => return None,
+            R::BallInReach | R::BallClear => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -1139,7 +1213,8 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::SplineEnd
             | R::SplineClear
             | R::SplineOn
-            | R::SplineLeaf => return None,
+            | R::SplineLeaf
+            | R::OneCircle => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -1158,13 +1233,14 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::SplineClear
             | R::SplineOn
             | R::SplineLeaf => BooleanDecision::CONTAINMENT_UNNAMED.subject(),
-            R::Parallel | R::Corner => return None,
+            R::Parallel | R::Corner | R::OnBoundary => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
         use crate::torus_region::TorusRegionRead as R;
         return Some(match read {
-            R::Read
+            R::OnBoundary
+            | R::Read
             | R::Component
             | R::At
             | R::Corner
@@ -1187,7 +1263,8 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
         use crate::ruled_region::RuledRegionRead as R;
         return Some(match read {
-            R::Read
+            R::OnBoundary
+            | R::Read
             | R::SplineEnd
             | R::SplineClear
             | R::SplineOn
@@ -1238,7 +1315,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::SplineSide
             | R::SplineTurn
             | R::SplineAdvance => BooleanDecision::CONTAINMENT_UNNAMED.subject(),
-            R::Plane | R::Query => return None,
+            R::Plane | R::Query | R::OnPolygon | R::InPlane => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -4518,10 +4595,10 @@ pub enum BooleanError {
     /// pierced face's normal at, sits within the band of a crease or an
     /// irregular point of a spline face of `operand`: a line its
     /// chart's normal is not continuous across (an interior knot run of
-    /// multiplicity at least the degree, a closed chart's seam), where
-    /// the face has a normal on each side and the sector's side of the
-    /// line is not read, or a point where `S_u × S_v` vanishes (a pole),
-    /// where it has none. A vertex decided on the line or point and one
+    /// multiplicity at least the degree, a closed chart's seam its two
+    /// ends' normals are not decided one at), where the face has a normal on
+    /// each side and the sector's side of the line is not read, or a point
+    /// where `S_u × S_v` vanishes (a pole), where it has none. A vertex decided on the line or point and one
     /// whose distance from it the band cannot decide refuse alike: the
     /// arm has no escalating half, and the variant names no tolerance.
     ///
@@ -4538,10 +4615,11 @@ pub enum BooleanError {
         operand: Operand,
         /// The spline face.
         face: FaceKey,
-        /// The band the vertex's distance from the crease was classified
-        /// against.
+        /// The band the reading was classified against.
         band: Band,
-        /// That distance, as decided: zero, or in band.
+        /// The vertex's distance from the crease, as decided: zero, or in
+        /// band; or, in band, the turn of the normal across it, over the
+        /// reach.
         reading: geom_brep::CreaseReading,
     },
     /// A pierce of a spline face of `operand` read no bound on how
@@ -7519,7 +7597,8 @@ impl BooleanError {
             Self::ToolFuseRefused { why } => match why.as_ref() {
                 ToolFuseRefusal::Step(error) => write!(
                     f,
-                    "fusing the cut's resting tool pieces into one material refused: {error}",
+                    "fusing the cut's resting tool pieces into one material refused: {}",
+                    read_at(error, at),
                 ),
                 ToolFuseRefusal::Class {
                     kept,
@@ -7529,7 +7608,8 @@ impl BooleanError {
                     f,
                     "fusing the cut's resting tool pieces into one material refused on the \
                      class their faces make, read across pieces {kept} and {member} of the \
-                     fused group before any of them was joined: {error}",
+                     fused group before any of them was joined: {}",
+                    read_at(error, at),
                 ),
                 ToolFuseRefusal::Holding { .. } => write!(
                     f,
@@ -7862,9 +7942,9 @@ impl BooleanError {
                 other,
             } => write!(
                 f,
-                "an edge of {}'s face {face} lies on the other solid's face {other}, because \
-                 the edge's other face is glued to it, and {face} and {other} are not glued to \
-                 each other: a corner there is not read. {}",
+                "an edge of the {} solid's face {face} lies on the other solid's face \
+                 {other}, because the edge's other face is glued to it, and {face} and {other} \
+                 are not glued to each other: a corner there is not read. {}",
                 operand_word(*operand),
                 geom_core::NOT_YET_ENDING
             ),
@@ -8171,8 +8251,9 @@ pub fn sweep_split(
 /// the realized and idealized sweeps record the same contacts and make
 /// the same splits, which a trace of examined pairs alone cannot show
 /// (a face-free record is attributed to every face on its carrier). Runs
-/// with no glue, as [`sweep_traces`] does, at the recording
-/// scalar only: the comparison is of keys and counts, not of brackets.
+/// with no glue, where [`sweep_traces`] glues the pairs the boolean
+/// decides, and at the recording scalar only: the comparison is of keys
+/// and counts, not of brackets.
 ///
 /// # Errors
 ///
@@ -8340,8 +8421,8 @@ const UNREAD_FIRST_FACE: BooleanError = BooleanError::ClassificationInvariant {
     what: "a wall's second face is read before its first",
 };
 
-/// [`boolean_reduce_declared_strategy`]'s equal cylinder wall pairs.
-const NODE_PAIRS: geom_core::k_stats::QuerySite = geom_core::k_stats::QuerySite::new(
+/// [`boolean_reduce_declared_strategy`]'s node pairs ([`node::holds_nodes`]).
+const NODE_PAIRS: geom_core::k_stats::SearchSite = geom_core::k_stats::SearchSite::new(
     "bool_node_pairs",
     "the cylinder, cone and sphere face pairs whose boxes meet, read for their nodes",
 );
@@ -8382,13 +8463,14 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
                 point_touch::on_lane,
                 band,
             )?;
-            for (fa, fb) in pairs {
+            for (place, (fa, fb)) in pairs {
                 if decls.pairs.iter().any(|d| d.a == fa && d.b == fb) {
                     continue;
                 }
-                if let Some(touch) =
-                    point_touch::touch_of((a_operand, fa), (b_operand, fb), above, band)?
-                {
+                let touch = geom_core::k_stats::try_candidate(point_touch::PAIRS, place, || {
+                    point_touch::touch_of((a_operand, fa), (b_operand, fb), above, band)
+                })?;
+                if let Some(touch) = touch {
                     verified.record_point_touch(touch);
                 }
             }
@@ -11143,15 +11225,15 @@ fn rim_routing<T: crate::props::AtRestPolicy>(
 impl refusal_routes::CoincidenceQuestion for crate::rim_wedge::RimWedgeRead {
     fn coincidence(self) -> Coincide {
         match self {
-            Self::Radius
+            Self::RimExists
+            | Self::Radius
             | Self::Center
             | Self::AxisParallel
             | Self::CoverPlace
             | Self::CoverOrder
             | Self::CoverTurn
             | Self::RimTraversal
-            | Self::RimAxisSense
-            | Self::CoverOnLocus => Coincide::Rim,
+            | Self::RimAxisSense => Coincide::Rim,
         }
     }
 }

@@ -47,6 +47,7 @@ use crate::link::{CurvedUnread, TouchUnread};
 /// proof gives up: a pair that stands elsewhere is dropped uncounted. A run
 /// not proved within it is refused and never answered by the points. It says
 /// nothing of the two sheets, which may be sound and near each other.
+// work-bound: cap — the two edges' sides are not read: `ValidationError::CoincidentWedgesOverlapUndecided`, for `CurvedUnread::SheetsNotShownApart`
 const MOST_PAIRS: usize = 4096;
 
 /// **That no sheet of `a` meets a sheet of `b` where the two edges run
