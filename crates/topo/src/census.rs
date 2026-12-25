@@ -2429,6 +2429,10 @@ impl<T: geom::StoresFoot> Leaving<'_, T> {
             geom_core::k_stats::proved(read, past, "the next reading of the pair is asked")
         };
         let near = past(CensusRead::RaysNear, dx.dot(dy));
+        // 40: a trial, no order where a box is not proved far either.
+        if geom_brep::r1(40) && !near && !geom_core::k_stats::proved(CensusRead::RaysNear, Margin::sign_of(T::from_f64(0.5) - dx.dot(dy)), "trial") {
+            return Leave::Open;
+        }
         let round = || {
             let turn = self.axis.normalize().dot(dx.cross(dy));
             Leave::Round(if past(CensusRead::RaysRound, turn) {

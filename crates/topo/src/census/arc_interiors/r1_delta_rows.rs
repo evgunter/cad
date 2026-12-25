@@ -158,7 +158,9 @@ fn truth(x: Shape, y: Shape) -> Option<bool> {
     }
     let angle = |i: usize| {
         let longest = (0..4).filter(|&j| class[j] == class[i]).max_by(|&j, &k| rays[j].len.total_cmp(&rays[k].len));
-        rays[longest.unwrap()].angle(at)
+        // Held at its end: past it a tight edge would have come round.
+        let ray = rays[longest.unwrap()];
+        ray.angle(at.min(ray.len))
     };
     let seen = |&(i, j, way): &(usize, usize, f64)| {
         class[i] != class[j] && {
@@ -442,6 +444,169 @@ fn r1_boxed_touches_answer_as_their_members() {
             }
         };
         *table.entry((format!("{w}"), key)).or_default() += 1;
+    }
+    for (k, n) in table {
+        println!("T {k:?} {n}");
+    }
+}
+
+/// An ellipse, a circle or, with no semi-axes, a line along its major axis.
+#[derive(Clone, Copy, Debug)]
+struct Oval {
+    c: [f64; 2],
+    turn: f64,
+    a: f64,
+    b: f64,
+}
+
+impl Oval {
+    fn curve(self) -> Curve3<f64> {
+        let (p, n) = (Point3::new(self.c[0], self.c[1], 0.0), Vec3::new(0.0, 0.0, 1.0));
+        let u = Vec3::new(self.turn.cos(), self.turn.sin(), 0.0);
+        let size = geom_core::Size::fixture;
+        if self.a == 0.0 {
+            Curve3::line(p, geom_core::UnitVec3::squared(u))
+        } else if self.a == self.b {
+            Curve3::circle(p, n, size(self.a), u)
+        } else {
+            Curve3::ellipse(p, n, size(self.a), size(self.b), u).unwrap()
+        }
+    }
+    /// Signed distance to the left of the curve as it runs, exact for a line
+    /// and a circle and to second order for an ellipse, and the parameter.
+    fn left(self, q: Point3<f64>) -> (f64, f64) {
+        let (x, y) = (q.x - self.c[0], q.y - self.c[1]);
+        let (s, c) = self.turn.sin_cos();
+        let (x, y) = (x * c + y * s, y * c - x * s);
+        if self.a == 0.0 {
+            return (y, x);
+        }
+        if self.a == self.b {
+            return (self.a - x.hypot(y), y.atan2(x));
+        }
+        let mut t = (y / self.b).atan2(x / self.a);
+        for _ in 0..12 {
+            let (st, ct) = t.sin_cos();
+            let (dx, dy) = (x - self.a * ct, y - self.b * st);
+            let f = dx * -self.a * st + dy * self.b * ct;
+            let df = -(self.a * st).powi(2) - (self.b * ct).powi(2) - dx * self.a * ct - dy * self.b * st;
+            t -= f / df;
+        }
+        let (st, ct) = t.sin_cos();
+        let (nx, ny) = (-self.b * ct, -self.a * st);
+        (((x - self.a * ct) * nx + (y - self.b * st) * ny) / nx.hypot(ny), t)
+    }
+}
+
+/// How one edge leaves a point beside another in the arc of a touch, a near
+/// miss or a slight crossing, against the distances sampled along the run.
+#[test]
+fn r1_the_distance_at_the_first_end_answers_for_the_run() {
+    let get = |name: &str, or: f64| std::env::var(name).map_or(or, |s| s.parse().unwrap());
+    let (n, seed, tight) = (get("R1_N", 3000.0) as usize, get("R1_SEED", 1.0) as u64, get("R1_TIGHT", 1e4));
+    let e = eps();
+    let mut rng = Rng(0x55AA_1234_9876 ^ (seed * 6007));
+    let mut table = BTreeMap::<(String, String, String), usize>::new();
+    let mut shown = 0;
+    for _ in 0..n {
+        let oval = |rng: &mut Rng| {
+            let a = rng.log(tight * e, 2.0);
+            match rng.of(5) {
+                0 => Oval { c: [0.0; 2], turn: 0.0, a: 0.0, b: 0.0 },
+                1 | 2 => Oval { c: [0.0; 2], turn: 0.0, a, b: a },
+                _ => Oval { c: [0.0; 2], turn: 0.0, a, b: a * rng.log(0.1, 0.98) },
+            }
+        };
+        // Each set to pass the origin along +x or -x at a parameter of its own.
+        let mut placed = |rng: &mut Rng, up: f64| {
+            let bare = oval(rng);
+            let t = if bare.a == 0.0 { 0.0 } else { 2.0 * PI * rng.f() };
+            let (c, d) = (bare.curve(), bare.curve().deriv(t));
+            let back = rng.f() < 0.5;
+            let turn = if back { PI } else { 0.0 } - d.y.atan2(d.x);
+            let p = c.eval(t);
+            let (s, k) = turn.sin_cos();
+            let speed = d.norm();
+            (Oval { c: [-(p.x * k - p.y * s), up - (p.x * s + p.y * k)], turn, ..bare }, t, !back, speed)
+        };
+        let up = e * (3.0 * rng.f() - 1.5);
+        let ((one, ta, fa, va), (two, tb, fb, vb)) = (placed(&mut rng, 0.0), placed(&mut rng, up));
+        let (ca, cb) = (one.curve(), two.curve());
+        let bend = |c: &Curve3<f64>, t: f64, fwd: bool| {
+            let (d, dd) = (c.deriv(t), c.deriv2(t));
+            (d.x * dd.y - d.y * dd.x) / d.norm().powi(3) * if fwd { 1.0 } else { -1.0 }
+        };
+        let rel = (bend(&ca, ta, fa) - bend(&cb, tb, fb)).abs().max(1e-3);
+        let arc = (2.0 * e / rel).sqrt();
+        // The point: off the near pass along one, and its foot on the other.
+        let sign = |f: bool| if f { 1.0 } else { -1.0 };
+        let x = arc * (2.4 * rng.f() - 1.2);
+        let s0 = ta + sign(fa) * x / va;
+        let q = ca.eval(s0);
+        let near = |t: f64, by: f64| if two.a == 0.0 { t } else { by + wrap(t - by) };
+        let (gap0, foot) = two.left(q);
+        let t0 = near(foot, tb);
+        if gap0.abs() > 0.9 * e {
+            continue;
+        }
+        let (la, lb) = (rng.log(0.05, 40.0) * arc, rng.log(0.05, 40.0) * arc);
+        let cap = |l: f64, o: Oval| if o.a == 0.0 { l } else { l.min(0.8 * o.b) };
+        let (sa, sb) = (cap(la, one) / va, cap(lb, two) / vb);
+        let (ea, eb) = (s0 + sign(fa) * sa, t0 + sign(fb) * sb);
+        let course = |curve: &Curve3<f64>, at: f64, end: f64| touch_arc::Course { curve: curve.clone(), span: (at.min(end), at.max(end)), at, stops: true };
+        let (a, b) = (course(&ca, s0, ea), course(&cb, t0, eb));
+        let up_axis = Vec3::new(0.0, 0.0, 1.0);
+        let said = |a: &touch_arc::Course<f64>, b: &touch_arc::Course<f64>, ways: [bool; 2]| match touch_arc::about(a, b, band()) {
+            touch_arc::About::Touch(p) if (ways[0] == ways[1]) == p.alike() => match touch_arc::beside(&p, [a, b], ways, up_axis, band()) {
+                Ok(l) => format!("{l:?}"),
+                Err(_) => "unread".into(),
+            },
+            touch_arc::About::Touch(_) => "opposite".into(),
+            touch_arc::About::Undecided => "unread".into(),
+            touch_arc::About::Tangents => "tangents".into(),
+            touch_arc::About::Along => "one curve".into(),
+        };
+        // Which side of the first the second is on, sampled while both run.
+        let (mut most, mut first, mut wrong_side) = (0.0f64, 0.0f64, 0.0f64);
+        for i in 0..=4000 {
+            let t = s0 + (ea - s0) * f64::from(i) / 4000.0;
+            let (left, foot) = two.left(ca.eval(t));
+            if (near(foot, tb) - eb) * sign(fb) > 0.0 {
+                break;
+            }
+            // The first left of the second as it leaves is the second right of the first.
+            let by = -left * sign(fb);
+            most = most.max(by.abs());
+            if first == 0.0 && by.abs() > 10.0 * e {
+                first = by.signum();
+            }
+            if first == 0.0 {
+                wrong_side = if by > 0.0 { wrong_side.max(by) } else { wrong_side.min(by) };
+            }
+        }
+        let want = if most < 0.9 * e {
+            "Along".to_string()
+        } else if first == 0.0 {
+            "gap".into()
+        } else {
+            format!("Beside({})", if first > 0.0 { "Positive" } else { "Negative" })
+        };
+        let kind = |o: Oval| if o.a == 0.0 { "line" } else if o.a == o.b { "circle" } else { "ellipse" };
+        for (order, got) in [("ab", said(&a, &b, [fa, fb])), ("ba", said(&b, &a, [fb, fa]))] {
+            let want = match (order, want.as_str()) {
+                ("ba", "Beside(Positive)") => "Beside(Negative)",
+                ("ba", "Beside(Negative)") => "Beside(Positive)",
+                (_, w) => w,
+            };
+            let verdict = if got == "unread" || got == "tangents" { got.clone() } else if want == "gap" { format!("said {}", &got[..5]) } else if got == want { "right".into() } else { format!("WRONG {got}") };
+            if verdict.starts_with("WRONG") && shown < 10 {
+                shown += 1;
+                println!("{order} {verdict} want {want} most {} eps first {first} other side {} up {} x {} arcs la {} lb {} arcs\n   {one:?} {ta} {fa}\n   {two:?} {tb} {fb}", most / e, wrong_side / e, up / e, x / arc, la / arc, lb / arc);
+            }
+            let mut kinds = [kind(one), kind(two)];
+            kinds.sort_unstable();
+            *table.entry((kinds.join("/"), if want.starts_with("Beside") { "Beside".into() } else { want.into() }, verdict)).or_default() += 1;
+        }
     }
     for (k, n) in table {
         println!("T {k:?} {n}");
