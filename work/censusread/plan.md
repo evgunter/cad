@@ -19,8 +19,7 @@ once.
 | unit (branch `censusread/…`) | row | waits on |
 |---|---|---|
 | `edge-direction-error` | `a-self-touch-whose-edges-leave-off-the-tangent-plane-is-called-a-crossing` (P0) | |
-| `thorn-in-the-gap` | `a-thorn-inside-a-voids-gap-is-called-a-crossing` | the P0, whose readings it shares (`rest::lensed`) |
-| `ruled-edge-sides` | `touch-sites-read-no-side-for-an-edge-on-a-ruled-face` | |
+| `thorn-in-the-gap` | `a-thorn-inside-a-voids-gap-is-called-a-crossing` | stacked on the P0's branch, whose readings it shares (`rest::lensed`) |
 | `small-sine` | `a-crossing-read-of-two-edges-answers-wrongly-where-their-vertices-rounding-is-divided-by-a-small-sine` | |
 | `joined-touch` | `census-point-touch-re-places-a-joined-touch-by-its-chord` | |
 | `record-sides` | `the-edge-edge-and-point-record-confirms-read-no-material-sides`, with `a-confirmed-face-pair-swallows-the-crossing-lanes-side-verdict` | |
@@ -44,7 +43,7 @@ functions.
    and `confirm_edge_face`.
 3. **Material sides**: `the-edge-edge-and-point-record-confirms-read-no-material-sides`
    needs, for curved edges, the two arcs' wedges read.
-   `touch-sites-read-no-side-for-an-edge-on-a-ruled-face` is near them.
+   `two-ruled-sheets-meeting-along-or-across-an-edge-read-no-side` is near it.
 4. **The self-touch links**: `a-lens-candidate-dropped-in-band-refuses-unreadable`
    is one unit, on `second_order`'s `pair` and `along_a_line`; it holds
    the sheet on a whole tangent plane too. Beside them are `a-lens-of-the-wrong-kind-for-its-region-refuses-instead-of-crossing`,
