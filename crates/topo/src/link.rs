@@ -669,7 +669,10 @@ pub(crate) mod metric {
         d: Held<T>,
         r: Reading<T>,
     ) -> Result<Decided, Refusal<N::Escalation>> {
-        let got = decided_as(name, d, r.band).map_err(Refusal::InBand)?;
+        // A length with a bound in it is a charge at a lever that is one: a
+        // bound from below, so it is past the band or nothing is decided.
+        let got = crate::validate::decide_reported(name, margin(d).lower_bound(), r.band)
+            .map_err(Refusal::InBand)?;
         // The slack may shrink with the box, so it goes in as a bound: a
         // distance that it moves into the band was decided, and a smaller
         // slack leaves it so. A slack that no split shrinks (two points that
@@ -677,6 +680,15 @@ pub(crate) mod metric {
         let Some(slack) = r.slack.map(Held::bound_read) else {
             return Ok(got);
         };
+        // A bound that the slack takes back from past the band has shown
+        // nothing: no slack hid a side there, since a better bound may clear
+        // it. So it escalates as one that never cleared the band does. Asked
+        // of `d`, as the slack is a bound at every length.
+        if d.is_bound() {
+            return crate::validate::decide_reported(name, margin(d - slack).lower_bound(), r.band)
+                .map(|_| got)
+                .map_err(Refusal::InBand);
+        }
         let (moved, away) = match got.sign {
             Sign::Zero => return Ok(got),
             Sign::Positive => (d - slack, d + slack),
