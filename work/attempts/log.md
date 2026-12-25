@@ -394,3 +394,8 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 - **PR 10504**: accepted, its row written, its hosted run green but for three `sweep` rows red on main (`main-red-closure-yml-is-red-after-pr-10994-merged`). Before it could merge, main took SCALAR's PR 10933, which types a margin by the side it bounds. That is about the same two bounds, so the lane does the merge and decides which of the two spellings stays.
 - **Marking a PR ready in the same minute as a push loses the run**: the push's run still reads the PR as a draft, cancels the ready event's, skips everything and is green. Mark it ready first or a minute later, and look for `test (kernel)`.
 - The names P0's cure is PR 10991, a draft: a side is read no farther out than either sheet runs.
+
+2026-12-25, 05:35Z
+
+- **PR 10891** (ladders, group 1): fix pass accepted at e48014ea02, no second review. It conflicts with PERF's PR 10657, which builds a query's faces lazily and only near the point, so which faces are built is a route; its lane settles what that means for the record.
+- **The strayed polished pair is cured ahead of PR 10980**, as a PR of its own off main, H and dual as SHELL had set it. SHELL holds the row and is asked on PR 10418; BOXFINISH's PR 11002, at the same place, is told.
