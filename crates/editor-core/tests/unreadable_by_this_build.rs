@@ -27,7 +27,10 @@
 
 use crate::fixture;
 
-use editor_core::{Node, PersistError, ProfileDoc, REGENERATE_RECOURSE, load, save};
+use editor_core::{
+    LoopProgram, Node, PersistError, ProfileDoc, ProfileProgram, ProgramRefusal, ProgramStep,
+    ProgramTarget, REGENERATE_RECOURSE, load, save,
+};
 use fixture::{insert, len, on_frame};
 use geom_core::Tol;
 
@@ -120,6 +123,70 @@ fn a_step_named_tangent_arc_to_refuses_naming_it() {
             assert_eq!(msg.matches(REGENERATE_RECOURSE).count(), 1, "{msg}");
         }
         other => panic!("a step this build lacks must refuse unreadable, got {other:?}"),
+    }
+}
+
+/// **`ContinueTo` is no step**: a document that names it, for the leg
+/// `Tangent` and then `LineTo` draws, refuses by that name.
+#[test]
+fn a_step_named_continue_to_refuses_naming_it() {
+    let renamed = small().replacen("\"LineTo\":", "\"ContinueTo\":", 1);
+    assert_ne!(renamed, small(), "the square has a straight side");
+    match load(&renamed, Tol::witness()) {
+        Err(err @ PersistError::Unreadable { .. }) => {
+            let msg = err.to_string();
+            assert!(msg.contains("unknown variant `ContinueTo`"), "{msg}");
+            assert_eq!(msg.matches(REGENERATE_RECOURSE).count(), 1, "{msg}");
+        }
+        other => panic!("a step this build lacks must refuse unreadable, got {other:?}"),
+    }
+}
+
+/// **A stored `Line` straight off a leg's end refuses at load.** Every
+/// word of the document is one this build knows, so the parse passes it
+/// and the load door's check of the lattice names the step.
+///
+/// The bytes are a saved chain whose `Tangent` step is taken out, and
+/// the chain as saved loads.
+#[test]
+fn a_stored_line_off_a_leg_end_refuses_at_the_lattice() {
+    let doc = ProfileDoc::empty_derived("a-stored-line-off-a-leg-end", Tol::witness());
+    let (doc, _) = insert(
+        doc,
+        Node::Profile(ProfileProgram {
+            ids: Vec::new(),
+            on: None,
+            loops: vec![LoopProgram::Chain(vec![
+                ProgramStep::At([len(0.0), len(0.0)]),
+                ProgramStep::LineTo(ProgramTarget::Point([len(1.0), len(0.0)])),
+                ProgramStep::Tangent,
+                ProgramStep::Line(len(1.0)),
+                ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(1.0)])),
+                ProgramStep::LineTo(ProgramTarget::Start),
+            ])],
+        }),
+    );
+    let text = save(&doc, Tol::witness()).expect("saves");
+    load(&text, Tol::witness()).expect("the declared run loads");
+    let (header, mut v) = split(&text);
+    let profile = v["snapshot"]["nodes"]
+        .as_object_mut()
+        .and_then(|nodes| nodes.values_mut().find_map(|n| n.get_mut("Profile")))
+        .expect("the profile is an object");
+    let chain = profile["loops"][0]["Chain"].as_array_mut().unwrap();
+    assert_eq!(chain.remove(2), "Tangent");
+    profile["ids"][0].as_array_mut().unwrap().remove(2);
+    match load(&join(&header, &v), Tol::witness()) {
+        Err(PersistError::ProfileProgram { refusal, .. }) => assert_eq!(
+            *refusal,
+            ProgramRefusal::Transition {
+                loop_: 0,
+                step: 2,
+                state: profile::TipState::DirectedPoint,
+                verb: Some(profile::Verb::Line),
+            }
+        ),
+        other => panic!("a bare line off a leg end must refuse the program, got {other:?}"),
     }
 }
 
