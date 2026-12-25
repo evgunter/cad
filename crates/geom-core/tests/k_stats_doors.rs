@@ -32,8 +32,8 @@
 use geom_core::NonzeroSign;
 use geom_core::Tol;
 use geom_core::k_stats::{
-    Bracket, Escalation, Magnitude, OneSided, Recorded, Role, Verdict, Wanting, checking, decide,
-    decide_flagged, decide_magnitude, decide_negative, decide_nonzero, decide_positive,
+    Bracket, Escalation, Magnitude, OneSided, Recorded, Role, ShownBy, Verdict, Wanting, checking,
+    decide, decide_flagged, decide_magnitude, decide_negative, decide_nonzero, decide_positive,
     decide_reported, gate_measured, one_sided, prove_one_sided, proved, step,
 };
 use geom_core::{
@@ -132,6 +132,108 @@ fn a_test_read_aside_is_on_the_record_only_where_the_search_rests_on_it() {
     );
     assert_eq!(recorded.escalations, [Escalation { source }]);
     assert_eq!(source.predicate, Some(Asked::OneSided.erased()));
+}
+
+/// The sign that `answers` gives of `margin`, and how many escalations it
+/// leaves; it leaves no verdict.
+fn answered<T: geom_core::Decide>(margin: T, band: Band, by: ShownBy) -> (Option<Sign>, usize) {
+    let bracket = Bracket::open();
+    let got = one_sided(Asked::OneSided, Margin::of(margin), band, "a row's own").answers(by);
+    let left = bracket.finish();
+    assert!(left.verdicts.is_empty() && left.marks.is_empty());
+    (got, left.escalations.len())
+}
+
+/// **A test that answers leaves its reading exactly where some member would
+/// show it and the box does not**, read at the band's edges as a decision
+/// reads them: an end at the escalation is past it, one at the zero is in it,
+/// and one a float short of either is not. Red where the whole of every
+/// undecided reading is left, or none is, or an edge is read a float off.
+#[test]
+fn a_test_that_answers_leaves_what_parts_the_boxs_members() {
+    use ShownBy::{Negative, NonNegative, NonPositive, NonZero, Positive, Zero};
+    let b = band();
+    let (zero, past) = (b.zero(), b.escalate());
+    let mid = f64::midpoint(zero, past);
+    let over = |lo: f64, hi: f64, by| answered(Interval::from_bounds(lo, hi), b, by);
+    // Each end at an edge, a float short of it, and at a member there.
+    for (hi, parted) in [(past, 1), (past.next_down(), 0)] {
+        assert_eq!(over(mid, hi, Positive), (None, parted), "up to {hi:e}");
+        assert_eq!(over(-hi, -mid, Negative), (None, parted), "down to {hi:e}");
+        for by in [Positive, NonZero, NonNegative] {
+            let member = answered(hi, b, by).0;
+            assert_eq!(member.is_some(), parted == 1, "{by:?} at {hi:e}");
+        }
+    }
+    for (lo, parted) in [(zero, 1), (zero.next_up(), 0)] {
+        for by in [Zero, NonPositive] {
+            assert_eq!(over(lo, mid, by), (None, parted), "{by:?} from {lo:e}");
+            assert_eq!(answered(lo, b, by).0.is_some(), parted == 1);
+        }
+        assert_eq!(over(-mid, -lo, NonNegative), (None, parted));
+    }
+    // Undecided, and no member shows it: from the zero up into the band.
+    assert_eq!(over(0.0, mid, Positive), (None, 0));
+    assert_eq!(over(0.0, mid, Negative), (None, 0));
+    assert_eq!(over(0.0, mid, Zero), (None, 1));
+    // Wholly in the band, no sign shows it, whichever is asked.
+    for by in [Positive, Negative, Zero, NonZero, NonNegative, NonPositive] {
+        assert_eq!(over(mid, mid, by), (None, 0), "{by:?}");
+        assert_eq!(over(-1.0, 1.0, by), (None, 1), "{by:?}");
+    }
+    // Decided, it leaves nothing, shown or shown otherwise.
+    assert_eq!(over(1.0, 2.0, NonZero), (Some(Sign::Positive), 0));
+    assert_eq!(over(-2.0, -1.0, NonZero), (Some(Sign::Negative), 0));
+    assert_eq!(over(1.0, 2.0, NonPositive), (None, 0));
+    // A margin that cannot be read may be any.
+    let poisoned = Interval::from_bounds(-1.0, 1.0) / Interval::from_bounds(0.0, 0.0);
+    assert_eq!(answered(poisoned, b, Positive), (None, 1));
+}
+
+/// **A scalar that holds one number leaves nothing**, in the band or
+/// poisoned: `f64`, a dual of it, and the symbolic one over it. Red where the
+/// reading's own shape is asked, which a poison does not tell.
+#[test]
+fn a_test_that_answers_at_a_point_leaves_nothing() {
+    fn row<T: geom_core::Decide>() {
+        let b = band();
+        for m in [f64::midpoint(b.zero(), b.escalate()), f64::NAN] {
+            for by in [ShownBy::Positive, ShownBy::Zero, ShownBy::NonZero] {
+                assert_eq!(answered(T::from_f64(m), b, by), (None, 0), "{by:?} of {m}");
+            }
+        }
+        assert_eq!(
+            answered(T::from_f64(1.0), b, ShownBy::Positive),
+            (Some(Sign::Positive), 0)
+        );
+    }
+    row::<f64>();
+    row::<geom_core::Dual<f64>>();
+    row::<geom_core::Sym<f64>>();
+    // Over a box each leaves it.
+    let b = band();
+    let wide = Interval::from_bounds(0.0, 1.0);
+    assert_eq!(answered(wide, b, ShownBy::Positive), (None, 1));
+    let dual = geom_core::Dual::<Interval>::constant(wide);
+    assert_eq!(answered(dual, b, ShownBy::Positive), (None, 1));
+}
+
+/// **A test that prunes leaves nothing, whatever it straddles**, and gives
+/// only a sign that shows it.
+#[test]
+fn a_test_that_prunes_leaves_nothing() {
+    let b = band();
+    let run = |lo: f64, hi: f64| {
+        let bracket = Bracket::open();
+        let m = Margin::of(Interval::from_bounds(lo, hi));
+        let read = one_sided(Asked::OneSided, m, b, "a row's own");
+        let got = read.prunes(ShownBy::Positive, "a row's own");
+        assert_eq!(bracket.finish(), Recorded::default());
+        got
+    };
+    assert_eq!(run(1.0, 2.0), Some(Sign::Positive));
+    assert_eq!(run(-2.0, -1.0), None);
+    assert_eq!(run(-1.0, 1.0), None);
 }
 
 /// **What [`geom_core::k_stats::OneSided::rests`] leaves is what
