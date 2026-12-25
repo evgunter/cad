@@ -24,9 +24,19 @@ use crate::validate::{CensusUnsupportedCause, decide};
 // work-bound: construction — the run is certified to the last point halved to, short of where it ends
 const RUN_HALVINGS: usize = 20;
 
+/// Where a line edge rests in a curved face ([`run_in_curved_face`]).
+pub(super) struct Rests<T> {
+    /// Each run, as two lengths from the edge's start.
+    pub(super) runs: Vec<(T, T)>,
+    /// Whether the edge goes from the surface into the face's material over
+    /// another part of the face, beyond its boundary: a face that wraps round
+    /// to its own seam holds the edge on both sides of it.
+    pub(super) goes_in: bool,
+}
+
 /// **The runs of line edge `e` on curved face `face`'s surface that the face
-/// holds**, as two lengths from the edge's start each: empty where it holds
-/// none, or where the edge goes into the face's material.
+/// holds and that the edge rests in**, none where it goes from every one into
+/// the face's material.
 ///
 /// About each meeting of the edge with the surface, `cross`'s:
 ///
@@ -38,8 +48,9 @@ const RUN_HALVINGS: usize = 20;
 ///   in the face or out of it, as a line lying in the face is;
 /// - **the edge has to rest there.** What it does past the run is a question
 ///   of its own: an edge that the face still holds as it goes from the surface
-///   into the material crosses the face. It is read where the edge is decided
-///   off the surface, or where it leaves over the boundary first.
+///   into the material crosses the face there, and has no run. It is read where
+///   the edge is decided off the surface, or where it leaves over the boundary
+///   first.
 ///
 /// # Errors
 ///
@@ -52,12 +63,15 @@ pub(super) fn run_in_curved_face<T: crate::props::AtRestPolicy>(
     face: FaceKey,
     band: Band,
     errors: &PairFindings,
-) -> Result<Vec<(T, T)>, PairFindings> {
+) -> Result<Rests<T>, PairFindings> {
     let surface = body.proven_face(face).expect_described();
     let carrier = e.carrier();
     let span = Span::new(&carrier, (T::zero(), e.len));
     let Ok(found) = cross(&span, surface, band) else {
-        return Ok(Vec::new());
+        return Ok(Rests {
+            runs: Vec::new(),
+            goes_in: false,
+        });
     };
     // A meeting that this scalar does not store leaves its run unfound, and
     // the record unconfirmed.
@@ -71,7 +85,7 @@ pub(super) fn run_in_curved_face<T: crate::props::AtRestPolicy>(
         .collect();
     let at = at.unwrap_or_default();
     let halfway = |a: &Stored<T>, b: &Stored<T>| geom::mid_param(a.at(), b.at());
-    let mut runs = Vec::new();
+    let (mut runs, mut goes_in) = (Vec::new(), false);
     let mut open: Option<PairFindings> = None;
     for (i, from) in at.iter().enumerate() {
         let lo = i
@@ -141,13 +155,13 @@ pub(super) fn run_in_curved_face<T: crate::props::AtRestPolicy>(
             }
             let [a, b] = sides;
             if a? != b? {
-                return Ok(Vec::new());
+                goes_in = true;
             }
         }
     }
     match open {
         Some(unread) if runs.is_empty() => Err(unread),
-        _ => Ok(runs),
+        _ => Ok(Rests { runs, goes_in }),
     }
 }
 

@@ -14989,8 +14989,14 @@ fn confirm_edge_face<T: crate::props::AtRestPolicy>(
         (point::Read::Lies, None) => point::lies_in_face(body, edge, face, band, errors),
         (point::Read::Stale, Some(e)) => {
             match run_on_curved::run_in_curved_face(body, e, face, band, errors) {
-                Ok(runs) if runs.is_empty() => point::Read::Stale,
-                Ok(runs) => {
+                // One that also goes in, past the face's own boundary, is the
+                // parting's to divide there: a finished body holds none.
+                Ok(rests)
+                    if rests.runs.is_empty() || rests.goes_in && beside.records().is_some() =>
+                {
+                    point::Read::Stale
+                }
+                Ok(run_on_curved::Rests { runs, .. }) => {
                     if reading == Reading::Sides || beside.records().is_some() {
                         errors.extend(run_sides(body, geo, e, face, &runs, band));
                     }

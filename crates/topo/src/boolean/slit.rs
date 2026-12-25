@@ -567,7 +567,7 @@ where
         read.insert(edge);
         let mut parting = Vec::new();
         for LiesIn { face, held } in faces {
-            if let Some(tangent) = walls_inside(body, edge, face, band)? {
+            if let Some(tangent) = walls_inside(body, edge, (face, held.over), band)? {
                 parting.push((face, tangent, held.divides, held.lies));
             }
         }
@@ -744,9 +744,10 @@ where
     // (`work/nearpoint/a-zero-area-ring-in-a-cylinder-face-measures-degenerate.md`):
     // the partings there build only where, all made, the two edges of
     // each bound two faces of its surface, which the face is divided into.
+    let twinned: BTreeSet<EdgeKey> = parted.iter().flat_map(|p| [p.kept, p.minted]).collect();
     for &(kept, minted, surface) in &curved {
         let [a, b] = floors(body, [kept, minted], surface);
-        if a == b {
+        if a == b && !slits(body, a, [kept, minted], &twinned) {
             return Err(BooleanError::EdgeInFace {
                 edge: kept,
                 face: a,
@@ -896,6 +897,26 @@ where
     }
     read_back.debug_every_cell_reads_back(body);
     Ok((parted, kept))
+}
+
+/// Whether the two edges of a parting, both bounding `face`, are a slit of its
+/// outline: they run on one loop, the face's outer one, which bounds more than
+/// the edges partings made (`twinned`).
+fn slits<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    edges: [EdgeKey; 2],
+    twinned: &BTreeSet<EdgeKey>,
+) -> bool {
+    let outline = proven(&body.faces, face, EntityId::Face).outer;
+    let on_outline: BTreeSet<EdgeKey> = body
+        .proven_face(face)
+        .edges()
+        .into_iter()
+        .filter(|e| half(body, e.half).parent_loop == outline)
+        .map(|e| e.edge)
+        .collect();
+    edges.iter().all(|e| on_outline.contains(e)) && !on_outline.is_subset(twinned)
 }
 
 /// The face of `surface` each of `edges`, an edge a parting left, bounds
@@ -1775,22 +1796,26 @@ fn pole_beyond<T: Decide>(
 
 /// A face an edge lies in ([`riders`]).
 #[derive(Clone, Copy)]
-struct LiesIn {
+struct LiesIn<T> {
     /// The face.
     face: FaceKey,
     /// How it holds the edge ([`holding`]).
-    held: Held,
+    held: Held<T>,
 }
 
 /// **How a face holds an edge lying in it** ([`holding`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct Held {
+struct Held<T> {
     /// Whether [`divide`] divides the edge against it before it is
     /// parted.
     divides: bool,
     /// The margin of the reading that put the edge on the face's surface
     /// ([`Placed::On`]).
     lies: geom_core::MarginDiag,
+    /// The stretch of the edge that reading is of: the whole edge, or the
+    /// piece between two crossings that lies on the surface where the edge
+    /// does not.
+    over: (T, T),
 }
 
 /// Every edge of `body` lying in faces it does not bound, with those
@@ -1813,7 +1838,7 @@ fn riders<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     contacts: &ContactRecords,
     band: Band,
-) -> Result<Vec<(EdgeKey, Vec<LiesIn>)>, BooleanError> {
+) -> Result<Vec<(EdgeKey, Vec<LiesIn<T>>)>, BooleanError> {
     let vf: BTreeSet<(VertexKey, FaceKey)> = contacts.vertex_face().collect();
     let ve: BTreeSet<(VertexKey, EdgeKey)> = contacts.vertex_edge().collect();
     let ef: BTreeSet<(EdgeKey, FaceKey)> = contacts.edge_face().collect();
@@ -1975,7 +2000,7 @@ fn holding<T: crate::props::AtRestPolicy>(
     f: FaceKey,
     names: Names,
     band: Band,
-) -> Result<Option<Held>, BooleanError> {
+) -> Result<Option<Held<T>>, BooleanError> {
     let Some((carrier, (t0, t1))) = span_of(body, e) else {
         return Ok(None);
     };
@@ -2013,7 +2038,7 @@ fn holding<T: crate::props::AtRestPolicy>(
     };
     let lies = match on {
         Ok(Some(lies)) => lies,
-        Ok(None) => return Ok(None),
+        Ok(None) => return a_piece_held(body, (&carrier, (t0, t1)), named, (e, f), names, band),
         // Whether the edge lies on the surface matters only where both
         // its faces go into the face's material: where they do not, the
         // parting is not asked whatever the answer.
@@ -2028,7 +2053,7 @@ fn holding<T: crate::props::AtRestPolicy>(
                     ..
                 }
             );
-            return match walls_inside(body, e, f, band) {
+            return match walls_inside(body, e, (f, (t0, t1)), band) {
                 Ok(Some(_)) => unplaced(read),
                 // A definite `Crossed` cannot hold of an edge lying in
                 // the face's interior: a face of the edge leaving on the
@@ -2054,6 +2079,7 @@ fn holding<T: crate::props::AtRestPolicy>(
     let held = Held {
         divides: divided,
         lies,
+        over: (t0, t1),
     };
     if names.record {
         return Ok(Some(held));
@@ -2075,6 +2101,68 @@ fn holding<T: crate::props::AtRestPolicy>(
         Climb::Passed => Ok(None),
         Climb::Undecided(read) => unplaced(read),
     }
+}
+
+/// **[`holding`] of an edge whose carrier leaves `f`'s surface**: the merge
+/// makes one edge of a piece that lies in the face and one that goes on off
+/// it, so each piece between the crossings its records name is asked as a span
+/// of its own (C5: a span on the surface from end to end lies in it, whatever
+/// its curve does beyond). One that lies on the surface and that `f` holds is
+/// divided off first.
+///
+/// The piece may be so short that its midpoint is in the band of the crossing,
+/// and then its ends are asked: no boundary of the face crosses it. Where none
+/// is decided a record of the edge in the face answers, which is of this piece.
+///
+/// A piece whose place on the surface is not decided lies there in no record
+/// that the reduction made.
+fn a_piece_held<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    (carrier, (t0, t1)): (&geom::Curve3<T>, (T, T)),
+    named: &[&Contact],
+    (e, f): (EdgeKey, FaceKey),
+    names: Names,
+    band: Band,
+) -> Result<Option<Held<T>>, BooleanError> {
+    let along = Span::new(carrier, (t0, t1));
+    let Ok(at) = cuts(body, named, e, f, &along, band) else {
+        return Ok(None);
+    };
+    let ends: Vec<T> = core::iter::once(t0)
+        .chain(at.into_iter().rev())
+        .chain(core::iter::once(t1))
+        .collect();
+    if ends.len() < 3 {
+        return Ok(None);
+    }
+    for piece in ends.windows(2) {
+        let over = (piece[0], piece[1]);
+        let Ok(Placed::On(lies)) = carrier_on_surface(body, carrier, over, f, band) else {
+            continue;
+        };
+        let read = |s| match piece_reading(body, f, carrier.eval(s), band, DoorInBand::Containment)
+        {
+            Ok(PieceRead::In) => Ok(Some(true)),
+            Ok(PieceRead::NotIn) => Ok(Some(false)),
+            Ok(PieceRead::Unread(_)) | Err(BooleanError::Escalated { .. }) => Ok(None),
+            Err(other) => Err(other),
+        };
+        let mut placed = read(geom::mid_param(over.0, over.1))?;
+        for end in [over.0, over.1] {
+            // An end on the boundary says nothing of the piece.
+            if placed.is_none() && read(end)? == Some(true) {
+                placed = Some(true);
+            }
+        }
+        if placed.unwrap_or(names.record) {
+            return Ok(Some(Held {
+                divides: true,
+                lies,
+                over,
+            }));
+        }
+    }
+    Ok(None)
 }
 
 /// [`holding`]'s ladder over its pieces, in piece order, each read by
@@ -2773,8 +2861,8 @@ mod torus_rows {
 }
 
 /// Whether both faces of edge `e` leave its line on the material side of
-/// the face `f` it lies in (`SlitRead::RiderWallSide`): at the edge's
-/// midpoint, each face's direction into itself off the line (its
+/// the face `f` it lies in over the stretch `over` (`SlitRead::RiderWallSide`):
+/// at that stretch's midpoint, each face's direction into itself off the line (its
 /// outward normal crossed with its half's tangent: a face lies to the
 /// left of its half) against `f`'s outward normal there, levered at the
 /// edge's chord. `Some` where both go in, with whether either face is
@@ -2793,7 +2881,7 @@ mod torus_rows {
 fn walls_inside<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     e: EdgeKey,
-    f: FaceKey,
+    (f, over): (FaceKey, (T, T)),
     band: Band,
 ) -> Result<Option<bool>, BooleanError> {
     let refused = |gap| BooleanError::EdgeInFace {
@@ -2807,8 +2895,9 @@ fn walls_inside<T: geom_brep::ScalarLanes>(
     let edge = body.edge(e).ok_or_else(desync)?;
     let curve = edge.certified().ok_or_else(desync)?;
     let (t0, t1) = curve.params();
-    let mid = curve.mid_point();
-    let tangent = curve.carrier().deriv(geom::mid_param(t0, t1)).normalize();
+    let at = geom::mid_param(over.0, over.1);
+    let mid = curve.carrier().eval(at);
+    let tangent = curve.carrier().deriv(at).normalize();
     let normal = |read| {
         normal_read(
             read,
