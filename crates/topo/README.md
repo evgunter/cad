@@ -612,6 +612,11 @@ a cylinder's normal point inward.
   refuses, before anything changes.
 - **Whoever asks which way is out reads the signed normal**, or says in
   place why it does not matter. STEP's `same_sense` is this bit.
+- **Where two faces are compared in one chart, the bit says which way each
+  outer loop runs** (`chart_region.rs`, `ScaledFace::build`), and the loop's
+  area only checks it: one that shows the other way refuses. A whole wall of
+  a cylinder is compared by its heights alone there, which no order enters,
+  so a wrong bit on it is not seen.
 
 **The operator set.** `[topology.operators]` There are five pairs, each
 a maker and its undoer: `mvfs`/`kvfs`, `mev`/`kev`, `mef`/`kef`,
