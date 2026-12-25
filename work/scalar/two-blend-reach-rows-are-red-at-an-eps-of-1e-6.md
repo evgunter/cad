@@ -4,6 +4,8 @@ kind: issue
 title: Two rows of the blend reach's stop are red at an ε of 1e-6
 status: open
 opened: 2026-12-25
+priority: P4
+cost: E
 ---
 
 Red at `CAD_TOLERANCE_EPS=1e-6` on main at `39ec918e1e`, and green at 1e-9:
