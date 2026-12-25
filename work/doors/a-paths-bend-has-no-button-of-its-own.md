@@ -2,11 +2,14 @@
 id: a-paths-bend-has-no-button-of-its-own
 kind: issue
 title: viewer: a path's bend has no button of its own, and an arc picked from the menu does not go on from the leg before it
-status: open
+status: closed
 opened: 2026-12-25
 priority: P1
 cost: M
 refs: [a-paths-corner-is-rounded-only-by-rewriting-its-steps]
+branch: doors/a-bend-of-its-own
+closed: 2026-12-25
+pr: 10931
 ---
 
 Found by bending a pipe as somebody new to it, in the review of PR 10516.
