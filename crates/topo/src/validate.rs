@@ -666,6 +666,18 @@ pub enum Undecidable {
 pub enum CensusSubject {
     /// One entity, and the arm's subject is that entity alone.
     Entity(EntityId),
+    /// A cell the census could not read on the way to deciding the pair
+    /// `a`, `b`, unordered as [`Self::FacePair`] is: one of the two, or
+    /// one that bounds one of them. The refusal is the cell's, and what
+    /// it leaves undecided is the pair.
+    CellOfPair {
+        /// The cell that did not read.
+        cell: EntityId,
+        /// One cell of the pair.
+        a: EntityId,
+        /// The other.
+        b: EntityId,
+    },
     /// The candidate face pair, in the arm's own order. Unordered as
     /// a subject: `(a, b)` and `(b, a)` name one candidate, and
     /// [`PartialEq`] below is what makes that true rather than
@@ -686,12 +698,22 @@ impl PartialEq for CensusSubject {
         match (self, other) {
             (Self::Entity(x), Self::Entity(y)) => x == y,
             (Self::FacePair(a, b), Self::FacePair(c, d)) => (a, b) == (c, d) || (a, b) == (d, c),
+            (
+                Self::CellOfPair { cell: x, a, b },
+                Self::CellOfPair {
+                    cell: y,
+                    a: c,
+                    b: d,
+                },
+            ) => x == y && ((a, b) == (c, d) || (a, b) == (d, c)),
             // The mismatches spelled over the whole vocabulary rather
             // than swept up by a catch-all, so a variant added above
             // must be given its own arm (E0004) instead of silently
             // comparing unequal to itself, which would break the
             // reflexivity `Eq` below promises.
-            (Self::Entity(_), Self::FacePair(..)) | (Self::FacePair(..), Self::Entity(_)) => false,
+            (Self::Entity(_), Self::FacePair(..) | Self::CellOfPair { .. })
+            | (Self::FacePair(..), Self::Entity(_) | Self::CellOfPair { .. })
+            | (Self::CellOfPair { .. }, Self::Entity(_) | Self::FacePair(..)) => false,
         }
     }
 }
@@ -704,6 +726,7 @@ impl core::fmt::Display for CensusSubject {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::Entity(e) => write!(f, "{e}"),
+            Self::CellOfPair { cell, a, b } => write!(f, "{cell}, for the pair {a} / {b}"),
             Self::FacePair(a, b) => {
                 write!(
                     f,
@@ -2464,6 +2487,10 @@ pub enum ValidationError {
     /// end — is not asked and does not escalate: that pair is decided
     /// apart by the box answer, definitely, not skipped.
     CensusEscalated {
+        /// One cell of the pair the census was deciding.
+        a: EntityId,
+        /// The other.
+        b: EntityId,
         /// The classifier's diagnostic.
         cause: Indeterminate,
     },
@@ -3751,22 +3778,37 @@ impl UncoveredCause {
 // reads-at: at_rest — a payload's classified words, their ending dropped
 const PAYLOAD_WORDS: ReadAt = ReadAt::Run(Reading::AtRest);
 
-/// The subject of [`ValidationError::CensusEscalated`] on a pose.
-pub(crate) const BODY_TOUCH_SUBJECT: &str = "whether two parts of the body touch";
+/// The subject of [`ValidationError::CensusEscalated`] on a pose: whether
+/// the two cells it names touch, each by its kind (their keys ride in
+/// `Debug`).
+pub(crate) const fn cells_touch_subject(a: EntityId, b: EntityId) -> &'static str {
+    use EntityId::{Edge, Face, Vertex};
+    match (a, b) {
+        (Vertex(_), Vertex(_)) => "whether two vertices of the body touch",
+        (Vertex(_), Edge(_)) | (Edge(_), Vertex(_)) => {
+            "whether a vertex and an edge of the body touch"
+        }
+        (Vertex(_), Face(_)) | (Face(_), Vertex(_)) => {
+            "whether a vertex and a face of the body touch"
+        }
+        (Edge(_), Edge(_)) => "whether two edges of the body touch",
+        (Edge(_), Face(_)) | (Face(_), Edge(_)) => "whether an edge and a face of the body touch",
+        (Face(_), Face(_)) => "whether two faces of the body touch",
+        _ => "whether two parts of the body touch",
+    }
+}
 
 /// The subject of a contact certifier's escalation
 /// ([`ContactRefusal::Escalated`]).
 pub(crate) const FACES_TOUCH_SUBJECT: &str = "whether the faces touch";
 
-/// [`ValidationError::CensusEscalated`]'s subject and recourse: a pose
-/// too close to read, [`too_close`].
+/// [`ValidationError::CensusEscalated`]'s recourse: a pose too close to
+/// read, [`too_close`].
 ///
-/// The recourse is one [`geom_brep::recourse::End`], which the finding's
+/// It is one [`geom_brep::recourse::End`], which the finding's
 /// standing reads too ([`ValidationError::refusal`]).
-fn census_escalated_words(
-    cause: &Indeterminate,
-) -> (&'static str, geom_brep::recourse::End<'static>) {
-    (BODY_TOUCH_SUBJECT, too_close(&cause.margin))
+fn census_escalated_end(cause: &Indeterminate) -> geom_brep::recourse::End<'static> {
+    too_close(&cause.margin)
 }
 
 /// **The recourse the census ends an in-band reading with**, its
@@ -3780,7 +3822,7 @@ pub(crate) fn census_escalation_recourse(
     // reads-at: at_rest — a census reading of a result reads its body at rest
     let door = ReadAt::Run(Reading::AtRest);
     match escalation.decision {
-        D::Touch => census_escalated_words(&diag).1.render(door).into(),
+        D::Touch { .. } => census_escalated_end(&diag).render(door).into(),
         D::FacesTouch => classify_contact_lane(&ContactRefusal::Escalated { diag }, door)
             .1
             .into(),
@@ -3899,7 +3941,26 @@ const HOLES_APART: &str = "Recourse: keep the holes apart, or make them one hole
 fn subject_noun(subject: &CensusSubject) -> &'static str {
     match subject {
         CensusSubject::FacePair(..) => "a pair of faces",
-        CensusSubject::Entity(e) => entity_noun(*e),
+        CensusSubject::Entity(e) | CensusSubject::CellOfPair { cell: e, .. } => entity_noun(*e),
+    }
+}
+
+/// That a census subject could not be checked, and, of a cell read for a
+/// pair, against what.
+fn unchecked_clause(subject: &CensusSubject) -> String {
+    let what = subject_noun(subject);
+    match *subject {
+        CensusSubject::CellOfPair { cell, a, b } if cell == a || cell == b => {
+            let other = entity_noun(if cell == a { b } else { a });
+            format!("{what} could not be checked against {other}")
+        }
+        CensusSubject::CellOfPair { a, b, .. } => format!(
+            "{what} could not be checked, to tell {}",
+            cells_touch_subject(a, b)
+        ),
+        CensusSubject::Entity(_) | CensusSubject::FacePair(..) => {
+            format!("{what} could not be checked")
+        }
     }
 }
 
@@ -6324,23 +6385,15 @@ impl ValidationError {
             ),
             // Two long edges' ends read past their rounding: the
             // precision limit, whose recourse is no move apart.
-            Self::CensusEscalated { cause } => {
-                let (subject, recourse) = census_escalated_words(cause);
-                write!(
-                    f,
-                    concat!("{}", geom_core::undecided!(), "{}"),
-                    subject,
-                    tail(&recourse.render(door))
-                )
-            }
+            Self::CensusEscalated { a, b, cause } => write!(
+                f,
+                concat!("{}", geom_core::undecided!(), "{}"),
+                cells_touch_subject(*a, *b),
+                tail(&census_escalated_end(cause).render(door))
+            ),
             Self::CensusUnsupported { subject, cause } => {
                 let (why, recourse, _) = classify_census_cause(cause, door);
-                write!(
-                    f,
-                    "{} could not be checked: {why}{}",
-                    subject_noun(subject),
-                    tail(&recourse)
-                )
+                write!(f, "{}: {why}{}", unchecked_clause(subject), tail(&recourse))
             }
             Self::CensusLaneUnsupported { .. } => write!(
                 f,
@@ -6712,7 +6765,7 @@ impl ValidationError {
                 pinch_corner_end(&source.margin).standing(rest)
             }
             Self::LoopSelfMeetingUndecided { why, .. } => self_meeting_end(why).standing(rest),
-            Self::CensusEscalated { cause } => census_escalated_words(cause).1.standing(rest),
+            Self::CensusEscalated { cause, .. } => census_escalated_end(cause).standing(rest),
             Self::MergeUndecidedAtRest { refusal, .. } => match &**refusal {
                 Merge::Escalated { diag, .. } => Ok(Refusal::Margin(*diag)),
                 // Its words end in the edge-on-faces lever alone (a move),
@@ -16407,7 +16460,14 @@ mod tests {
             terminal_sliver: false,
         };
         let rows = [
-            ("census", ValidationError::CensusEscalated { cause }),
+            (
+                "census",
+                ValidationError::CensusEscalated {
+                    a: EntityId::Face(FaceKey::default()),
+                    b: EntityId::Face(FaceKey::default()),
+                    cause,
+                },
+            ),
             (
                 "chart region",
                 ValidationError::CensusUnsupported {
@@ -22732,6 +22792,8 @@ mod tests {
         assert!(!msg.contains("lower the tolerance"), "{msg}");
 
         let escalated = ValidationError::CensusEscalated {
+            a: EntityId::Face(FaceKey::default()),
+            b: EntityId::Face(FaceKey::default()),
             cause: Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).unwrap(),

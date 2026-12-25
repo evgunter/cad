@@ -3977,30 +3977,41 @@ fn every_validation_finding_carries_every_word_its_arm_has() {
 
     // The arm whose subject is ONE entity: the recourse is that
     // carrier's, so the kind of carrier is the word a caller acts on.
-    assert_eq!(
-        project(&ValidationError::CensusUnsupported {
-            subject: CensusSubject::Entity(EntityId::Edge(Default::default())),
-            // The cause is threaded, not read: this crate projects
-            // the SUBJECT and has no word for the cause yet, which is
-            // LIB's row. `what` is production's own string, from
-            // `topo::boolean::contact_verify`'s Rest-ladder arm.
-            cause: CensusUnsupportedCause::ContactLane(ContactRefusal::NotCertifiable {
-                what: "a glued face's surface kind is outside the Rest ladder's \
+    // One read for a pair says the same of its own carrier.
+    let edge = EntityId::Edge(Default::default());
+    for subject in [
+        CensusSubject::Entity(edge),
+        CensusSubject::CellOfPair {
+            cell: edge,
+            a: edge,
+            b: EntityId::Face(FaceKey::default()),
+        },
+    ] {
+        assert_eq!(
+            project(&ValidationError::CensusUnsupported {
+                subject,
+                // The cause is threaded, not read: this crate projects
+                // the SUBJECT and has no word for the cause yet, which is
+                // LIB's row. `what` is production's own string, from
+                // `topo::boolean::contact_verify`'s Rest-ladder arm.
+                cause: CensusUnsupportedCause::ContactLane(ContactRefusal::NotCertifiable {
+                    what: "a glued face's surface kind is outside the Rest ladder's \
                        inventory (plane, sphere, cylinder, torus, cone)",
-                reach: ContactReach::NoLane,
+                    reach: ContactReach::NoLane,
+                }),
             }),
-        }),
-        Finding {
-            variant: "census_unsupported",
-            subject_kind: Some("entity"),
-            entity_kind: Some("edge"),
-            contact_kind: None,
-            crossing_side: None,
-            stale_kind: None,
-            ring_contact_kind: None,
-            volume: None,
-        }
-    );
+            Finding {
+                variant: "census_unsupported",
+                subject_kind: Some("entity"),
+                entity_kind: Some("edge"),
+                contact_kind: None,
+                crossing_side: None,
+                stale_kind: None,
+                ring_contact_kind: None,
+                volume: None,
+            }
+        );
+    }
 
     // The arm whose subject is a candidate CONTACT: the recourse is
     // the declaration protocol instead, and both sides are faces by

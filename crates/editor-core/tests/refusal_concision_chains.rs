@@ -476,6 +476,12 @@ mod payloads {
 
     /// An in-band margin on a named predicate: the escalation a person
     /// meets most.
+    /// A face cell no body holds, for a finding whose sentence says only
+    /// what kind of cell it is.
+    pub(super) fn null_face() -> topo::EntityId {
+        topo::EntityId::Face(topo::FaceKey::default())
+    }
+
     pub(super) fn diag() -> Indeterminate {
         Indeterminate {
             margin: MarginDiag::value(3.0e-10),
@@ -3371,11 +3377,18 @@ fn split() -> Vec<(String, NodeErrorKind)> {
             F::ResultEscalated {
                 side: topo::PlaneSide::Above,
                 escalation: topo::CensusEscalation {
-                    decision: topo::CensusDecision::Touch,
+                    decision: topo::CensusDecision::Touch {
+                        a: null_face(),
+                        b: null_face(),
+                    },
                     cause: diag(),
                 },
                 findings: topo::NotFinished::for_tests(vec![
-                    topo::ValidationError::CensusEscalated { cause: diag() },
+                    topo::ValidationError::CensusEscalated {
+                        a: null_face(),
+                        b: null_face(),
+                        cause: diag(),
+                    },
                 ]),
             },
         ),
@@ -7937,7 +7950,11 @@ fn check_findings() -> Vec<(String, editor_core::CheckFinding)> {
     let inside_out = || topo::ValidationError::NegativeVolume {
         solid: topo::SolidKey::default(),
     };
-    let undecided = || topo::ValidationError::CensusEscalated { cause: diag() };
+    let undecided = || topo::ValidationError::CensusEscalated {
+        a: null_face(),
+        b: null_face(),
+        cause: diag(),
+    };
     use editor_core::coincide::Recourse as R;
     // Each kind of pose in its longest words: a face onto a face, and an
     // axis onto a pose another copy reads.

@@ -2186,7 +2186,11 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
             ),
             (
                 "CensusEscalated",
-                ValidationError::CensusEscalated { cause },
+                ValidationError::CensusEscalated {
+                    a: EntityId::Face(face),
+                    b: EntityId::Edge(edge),
+                    cause,
+                },
             ),
         ] {
             s.push((format!("{arm}{m}"), e));
@@ -2604,14 +2608,27 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
     }
     for (l, cause) in causes {
         // The subject each cause is raised on: a face pair for the
-        // chart-region and contact lanes, one face for the rest.
+        // chart-region and contact lanes, one face alone for the box, and
+        // the cell that did not read, of the pair it was read for, for the
+        // rest.
+        let (e, f) = (
+            EntityId::Edge(crate::entity::EdgeKey::default()),
+            EntityId::Face(face),
+        );
         let subject = match cause {
             CensusUnsupportedCause::ChartRegion(_) | CensusUnsupportedCause::ContactLane(_) => pair,
-            CensusUnsupportedCause::Containment(_) | CensusUnsupportedCause::FaceUnboundable => {
-                CensusSubject::Entity(EntityId::Face(face))
-            }
+            CensusUnsupportedCause::FaceUnboundable => CensusSubject::Entity(f),
+            CensusUnsupportedCause::Containment(_) => CensusSubject::CellOfPair {
+                cell: f,
+                a: e,
+                b: f,
+            },
             CensusUnsupportedCause::CurvedEdge(_) | CensusUnsupportedCause::Meeting(_) => {
-                CensusSubject::Entity(EntityId::Edge(crate::entity::EdgeKey::default()))
+                CensusSubject::CellOfPair {
+                    cell: e,
+                    a: e,
+                    b: f,
+                }
             }
         };
         s.push((l, ValidationError::CensusUnsupported { subject, cause }));

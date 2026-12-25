@@ -234,7 +234,7 @@ pub(crate) fn reading<P: crate::program::ProfilePayload, T: LocalizeLane>(
 
 /// **Which could-not-look finding a census verdict is**: inside one
 /// arrival, or a stale record of one ([`AtRestEvidence::InsideArrival`]);
-/// a census verdict between arrivals or naming none
+/// a census verdict between arrivals, or placed in none
 /// ([`AtRestEvidence::NoLane`]); or a finding about the gathered body's
 /// own structure ([`AtRestEvidence::Malformed`]), an arc end off its
 /// corner among them (two of the kernel's readings of one body
@@ -244,10 +244,9 @@ pub(crate) fn reading<P: crate::program::ProfilePayload, T: LocalizeLane>(
 /// `NoLane`: inside one arrival it is that arrival's door's record,
 /// contradicted, but between two no door at rest declares a contact
 /// (mates declare none), so it is a record the census could not square
-/// with what it read, which nothing the document says can answer. An
-/// escalation names no entity, so even inside a nested `⊔`'s arrival
-/// the discard cannot place it there, and it is `NoLane`
-/// (`work/censusread/an-escalated-census-finding-names-no-pair.md`).
+/// with what it read, which nothing the document says can answer. A face
+/// the census could not bound was examined against no other arrival, so
+/// it is `NoLane` wherever the face is.
 fn could_not_look<T: Decide>(
     body: &Body<T>,
     groups: &BTreeMap<SolidKey, u32>,

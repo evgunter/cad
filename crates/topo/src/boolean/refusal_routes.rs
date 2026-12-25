@@ -2035,7 +2035,10 @@ pub(in crate::boolean) mod tests {
                     .to_vec()
                 }
                 BooleanDecisionKind::Census => [
-                    crate::CensusDecision::Touch,
+                    crate::CensusDecision::Touch {
+                        a: crate::EntityId::Edge(EdgeKey::default()),
+                        b: crate::EntityId::Face(crate::entity::FaceKey::default()),
+                    },
                     crate::CensusDecision::FacesTouch,
                     crate::CensusDecision::RegionsOverlap,
                 ]
