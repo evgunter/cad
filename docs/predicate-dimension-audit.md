@@ -1667,7 +1667,8 @@ Flagged, NOT fixed here (dispositions):
     the same choice, through `Azimuth::principal_as`, for the spin a
     mate's chart reads at a box scalar and at a symbolic one. No outcome
     is a reading there because the spin is read only through its sine
-    and cosine, never renamed; that invariant's home is `box_atan2`'s doc.
+    and cosine and, where it is exactly zero, for how it moves, which are
+    the same under both names; that invariant's home is `box_atan2`'s doc.
 
   What keeps them off the logged doors is that no outcome is a reading:
   both copies name the same point, and an undecided decision picks a
