@@ -1005,10 +1005,11 @@ fn cut(spent: &mut Counter) -> Result<(), SideUnread> {
     Ok(())
 }
 
-/// The distance `d` as a refusal quotes it.
+/// The distance `d`, measured at the one point found, as a refusal quotes
+/// it: no bound of a longer one, so both ends are `d`.
 fn gap<S: Decide>(d: f64, band: Band) -> Indeterminate {
     let read =
-        geom_core::k_stats::decide_reported(SplineSideRead::Gap, Margin::<S>::bound(d), band);
+        geom_core::k_stats::decide_reported(SplineSideRead::Gap, Margin::<S>::between(d, d), band);
     match read {
         Ok(decided) => {
             let passes = match decided.sign {
