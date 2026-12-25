@@ -862,10 +862,14 @@ enum Joined {
     /// The cover lies along exactly one operand edge, and no other live
     /// edge of either side descends from it: the edge IS that operand
     /// edge, cut and joined back whole, and takes its own name.
-    Whole(Upstream),
+    Whole { up: Upstream, root: EdgeKey },
     /// The cover lies along several whole operand edges: the `Merged`
     /// set of their names.
-    Set { name: StableName, tied: bool },
+    Set {
+        name: StableName,
+        tied: bool,
+        roots: Vec<EdgeKey>,
+    },
     /// The cover lies along several operand edges, part of one or more
     /// of them: a piece of their `Merged` set, qualified by its ends
     /// where the half holds several.
@@ -881,6 +885,53 @@ enum Joined {
         tied: bool,
         parents: ParentEntities<EntityKey>,
     },
+}
+
+impl Joined {
+    /// The operand edges whose crossings joined edge `e` of `body` holds at
+    /// its ends, each with whether `e` runs its way.
+    ///
+    /// An edge that closes starts and ends at its one vertex whichever way
+    /// it runs, so no way is read: the plane touches the operand edge there,
+    /// or the vertex is no crossing. One that lies along whole operand edges
+    /// and does not close ends at the operand's own vertices, and holds no
+    /// crossing.
+    ///
+    /// # Errors
+    ///
+    /// [`EdgeCarrier::runs_with_as`]'s, and
+    /// [`NamingError::JoinedPieceOffRoot`] where `e` lies on no line of an
+    /// edge it is a piece of.
+    fn runs_along<T: Decide>(
+        &self,
+        e: EdgeKey,
+        body: &Body<T>,
+        target_body: &Body<T>,
+        bnd: geom_core::Band,
+    ) -> Result<Vec<(EdgeKey, bool)>, NamingError> {
+        let (roots, piece) = match self {
+            Self::Whole { root, .. } => (core::slice::from_ref(root), false),
+            Self::Set { roots, .. } => (roots.as_slice(), false),
+            Self::SetPiece { roots, .. } => (roots.as_slice(), true),
+            Self::Seam { .. } => (&[][..], false),
+        };
+        let (start, end) = edge_ends(body, e);
+        if start == end {
+            return Ok(roots.iter().map(|&r| (r, true)).collect());
+        }
+        if !piece {
+            return Ok(Vec::new());
+        }
+        let joined = EdgeCarrier::of_edge(body, e)?;
+        let mut runs = Vec::with_capacity(roots.len());
+        for &r in roots {
+            let same = EdgeCarrier::of_edge(target_body, r)?
+                .runs_with_as(&joined, NameRead::OnMemberEdge, bnd)?
+                .ok_or(NamingError::JoinedPieceOffRoot { edge: e })?;
+            runs.push((r, same));
+        }
+        Ok(runs)
+    }
 }
 
 /// The joined edges of both sides whose covers lie along whole operand
@@ -974,7 +1025,7 @@ fn split_joined_readings<T: Decide>(
         match roots.into_iter().collect::<Vec<_>>().as_slice() {
             [r] if whole(*r) => {
                 let up = upstream_name(target_table, target_node, ent(0, EntityKey::Edge(*r)))?;
-                out.insert(kept, Joined::Whole(up));
+                out.insert(kept, Joined::Whole { up, root: *r });
             }
             [_] => {} // a piece: the fragment pass names it
             several => {
@@ -987,14 +1038,11 @@ fn split_joined_readings<T: Decide>(
                 // Along part of an operand edge whose other parts live
                 // on: a piece of the set, told from its siblings by its
                 // ends, as a union's flush rim is.
+                let roots = several.to_vec();
                 let joined = if several.iter().all(|&r| whole(r)) {
-                    Joined::Set { name, tied }
+                    Joined::Set { name, tied, roots }
                 } else {
-                    Joined::SetPiece {
-                        name,
-                        tied,
-                        roots: several.to_vec(),
-                    }
+                    Joined::SetPiece { name, tied, roots }
                 };
                 out.insert(kept, joined);
             }
@@ -1171,14 +1219,19 @@ fn name_split_edges_vertices<T: Decide>(
         let mut pieces_of: BTreeMap<EdgeKey, Vec<(EdgeKey, bool)>> = BTreeMap::new();
         // Remaining edges: pass-through or crossing-cut fragments.
         for (e, _) in body.edges() {
+            if let Some(joined) = joined.get(&e) {
+                for (root, same) in joined.runs_along(e, body, target_body, bnd)? {
+                    pieces_of.entry(root).or_default().push((e, same));
+                }
+            }
             match joined.get(&e) {
                 // A joined edge whose cover lies along whole operand
                 // edges: the one's own name, or the set of them.
-                Some(Joined::Whole(up)) => {
+                Some(Joined::Whole { up, .. }) => {
                     tie.carry(up.clone(), ent(0, EntityKey::Edge(e)))?;
                     continue;
                 }
-                Some(Joined::Set { name, tied }) => {
+                Some(Joined::Set { name, tied, .. }) => {
                     put(t, tie, *tied, name.clone(), ent(0, EntityKey::Edge(e)))?;
                     continue;
                 }
@@ -1198,15 +1251,6 @@ fn name_split_edges_vertices<T: Decide>(
                     continue;
                 }
                 Some(Joined::SetPiece { name, tied, roots }) => {
-                    // It holds the crossings at its ends of the operand
-                    // edges it lies along, whichever way each runs.
-                    let joined = EdgeCarrier::of_edge(body, e)?;
-                    for &r in roots {
-                        let same = EdgeCarrier::of_edge(target_body, r)?
-                            .runs_with_as(&joined, NameRead::OnMemberEdge, bnd)?
-                            .ok_or(NamingError::JoinedPieceOffRoot { edge: e })?;
-                        pieces_of.entry(r).or_default().push((e, same));
-                    }
                     let parents =
                         BTreeSet::from([roots.iter().map(|&r| EntityKey::Edge(r)).collect()]);
                     let group = edge_groups
