@@ -241,7 +241,7 @@ impl<T: Real> Iv<T> {
 
     /// The enclosure's centre: a selection, not a bound.
     fn mid(self) -> T {
-        (self.lo + self.hi) * T::from_f64(0.5)
+        geom::mid_param(self.lo, self.hi)
     }
 
     fn of(a: T, b: T) -> Self {
