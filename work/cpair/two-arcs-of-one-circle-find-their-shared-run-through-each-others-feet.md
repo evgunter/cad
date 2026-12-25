@@ -46,4 +46,5 @@ one's do, with the same meetings at every scalar.
 (`crates/geom-brep/src/curve_pair/arcs_run.rs`): between the
 nearest points of the second arc's two ends on the first's circle, in closed form,
 and one foot of the run's own point, where there is a run. The feet of the
-middles, and of the first arc's ends, are gone from it. The turned pin was not timed again.
+middles, and of the first arc's ends, are gone from it. The turned
+pin takes 0.70 to 0.79 s, for 1.35 to 1.41 s before (three runs each).
