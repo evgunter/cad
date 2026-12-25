@@ -15,7 +15,7 @@ use geom_core::Tol;
 use geom_core::{Arc2, Point2, Real};
 use profile::RawLoop;
 use profile::{
-    ArcSweep, Center, ClosedLoop, ConstructedLoop, CornerReason, CornerRefusal, FilletLeg,
+    ArcSweep, Center, ClosedLoop, ConstructedLoop, CornerReason, CornerRefusal, End, FilletLeg,
     FilletLegCarrier, LegFit, Open, OverrunLegs, PathError, Profile, ProfileLoop, Segment,
     SketchPlane, Start, test_support::bulge_loop,
 };
@@ -736,7 +736,10 @@ pub fn assert_runs_ride_their_carriers(closed: &ClosedLoop<f64>) {
                         assert_eq!(sweep > 0.0, left, "{what} but winds against {side:?}");
                         if left { r } else { -r }
                     }
-                    ArcData::Via { q, .. } => through(q),
+                    ArcData::Via { q, .. }
+                    | ArcData::End {
+                        target: Target::Point(q),
+                    } => through(q),
                     ArcData::Bulge {
                         target: Target::Point(q),
                         b,
@@ -744,8 +747,8 @@ pub fn assert_runs_ride_their_carriers(closed: &ClosedLoop<f64>) {
                         assert_eq!(sweep > 0.0, b > 0.0, "{what} but winds against b = {b}");
                         through(q)
                     }
-                    ArcData::Bulge { target, .. } => {
-                        panic!("{what}: a bulge spec with a {target:?} target authors no circle")
+                    ArcData::Bulge { target, .. } | ArcData::End { target } => {
+                        panic!("{what}: {spec:?} at a {target:?} target authors no side")
                     }
                 };
                 // A centre on the fillet arc's left winds the side's
@@ -1322,6 +1325,40 @@ pub fn coverage_corpus() -> Vec<ClosedLoop<f64>> {
     )
     .unwrap();
 
+    // 22. A stadium whose caps are the arcs along the heading to a point
+    //     and home, and a D whose arc closes at a sharp seam.
+    let capped = Open
+        .at(Point2::new(0.0, 0.0))
+        .line_to(Point2::new(3.0, 0.0), Tol::witness())
+        .unwrap()
+        .tangent()
+        .arc_to(
+            End {
+                p: Point2::new(3.0, 2.0),
+            },
+            Tol::witness(),
+        )
+        .unwrap()
+        .tangent()
+        .line(3.0, Tol::witness())
+        .unwrap()
+        .tangent()
+        .arc_to(
+            End {
+                p: Start.arrives_tangent(),
+            },
+            Tol::witness(),
+        )
+        .unwrap();
+    let d_by_end = Open
+        .at(Point2::new(0.0, 0.0))
+        .line_to(Point2::new(0.0, -2.0), Tol::witness())
+        .unwrap()
+        .toward(1.0, 0.0, Tol::witness())
+        .unwrap()
+        .arc_to(End { p: Start }, Tol::witness())
+        .unwrap();
+
     vec![
         fused,
         walk,
@@ -1344,6 +1381,8 @@ pub fn coverage_corpus() -> Vec<ClosedLoop<f64>> {
         rectangle,
         elliptic,
         oval,
+        capped,
+        d_by_end,
     ]
 }
 

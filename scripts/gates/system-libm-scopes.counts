@@ -7,7 +7,7 @@ crates/editor-core/src/eval/wire.rs 4
 crates/editor-core/src/mate/reach.rs 1
 crates/editor-core/src/mate/solve.rs 1
 crates/geom-brep/src/certify.rs 4
-crates/geom-brep/src/contact.rs 3
+crates/geom-brep/src/contact.rs 5
 crates/geom-brep/src/curve_face.rs 1
 crates/geom-brep/src/curve_face/carrier_distance.rs 1
 crates/geom-brep/src/curve_face/circle_torus.rs 2
@@ -94,7 +94,7 @@ crates/topo/src/boolean/mod.rs 1
 crates/topo/src/boolean/ops.rs 2
 crates/topo/src/boolean/point_touch.rs 1
 crates/topo/src/cell_region.rs 1
-crates/topo/src/census.rs 3
+crates/topo/src/census.rs 4
 crates/topo/src/census/curved.rs 1
 crates/topo/src/census/depth_gap.rs 1
 crates/topo/src/chain_parity.rs 1
