@@ -212,6 +212,12 @@ impl<T: Decide> Dir<T> {
         })
     }
 
+    /// **This ray over its face's run** ([`Dir::run`]), and as it stands where
+    /// that is not known: what a reference on the face is drawn from.
+    pub(super) fn on_its_face(self) -> Self {
+        self.run.map_or(self, |run| self.at_extent(run))
+    }
+
     /// **This direction at another extent**, leaving where it leaves: a
     /// parity arc's reference or far end at the probe's extent or out at
     /// its own ([`super::picture::Picture::carried`]).

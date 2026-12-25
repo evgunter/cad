@@ -7,7 +7,10 @@
 
 use crate::blocks::{failure, run};
 use crate::fixture::{self, desc, insert, len, plane_on, table};
-use editor_core::{Bodies, BodyRead, Node, Operand, ProfileDoc, RecipeNodeId, RoleSeg, Sense};
+use editor_core::{
+    AuthoredNode, Bodies, BodyRead, Formula, Node, Operand, ProfileDoc, RecipeNodeId, RoleSeg,
+    Sense,
+};
 use geom_core::Tol;
 
 fn prism(doc: ProfileDoc, corners: Vec<(f64, f64)>, height: f64) -> (ProfileDoc, RecipeNodeId) {
@@ -112,7 +115,7 @@ fn senses(pose: Pose, lean: f64) -> Vec<Vec<Sense>> {
 }
 
 impl Verb {
-    fn of(self, target: BodyRead, tool: BodyRead) -> Node {
+    fn of(self, target: BodyRead<Formula>, tool: BodyRead<Formula>) -> AuthoredNode {
         match self {
             Self::Subtract => Node::Subtract {
                 from: target,

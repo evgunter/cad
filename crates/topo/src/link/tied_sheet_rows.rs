@@ -160,6 +160,52 @@ fn a_thin_corner_with_a_short_edge_is_read() {
     }
 }
 
+/// **A reference on a face cut across at a straight corner is drawn toward
+/// where the face runs.** The middle of a thin edge a fiftieth long: each
+/// long face leaves it both ways a hundredth, and runs 1 across it, where the
+/// two lie a thousand ε apart. Each face's divider is read over the hundredth
+/// its edges reach. Red where a reference is drawn over that length: it then
+/// leans to the thin edge, and the two faces are one there within the band.
+#[test]
+fn a_reference_beside_a_straight_corner_is_drawn_across_its_face() {
+    let half = 500.0 * band().zero();
+    let length = |l| LeverBounds::Exact(geom_core::test_support::fixture_lever(l));
+    let v = Vec3::new;
+    let edge = |z: f64| super::point_ray(Point3::origin(), Point3::origin() + v(0.0, 0.0, z));
+    let face = |side: f64, turned: f64| {
+        let across = v(1.0, side * half, 0.0);
+        let divider = crate::bound_side::BoundSupport::Bisector {
+            arm: geom_core::test_support::fixture_lever(0.01),
+            bend: Some(v(0.0, 0.0, 0.0)),
+            reach: crate::bound_side::DividerReach::Over(length(0.01)),
+            run: Some(length(1.0)),
+        };
+        Fan {
+            outward: v(-side * half, 1.0, 0.0).normalize() * side,
+            apex: Point3::origin(),
+            rays: vec![
+                edge(turned),
+                Dir::of_bound(across, divider).expect("a divider with a reach"),
+                edge(-turned),
+            ],
+        }
+    };
+    for swapped in [false, true] {
+        let mut faces = vec![face(1.0, 0.01), face(-1.0, -0.01)];
+        if swapped {
+            faces.reverse();
+        }
+        let cone = Cone::gathered(Point3::origin(), faces, Vec::new()).expect("a cone of faces");
+        for (q, want) in [
+            (v(-1.0, 0.5, 0.5), Material::Out),
+            (v(1.0, 0.0, 0.0), Material::In),
+        ] {
+            let at = super::point_ray(Point3::origin(), Point3::origin() + q);
+            assert_eq!(cone.reads_tied(at, &[], band()).ok(), Some(want), "{q:?}");
+        }
+    }
+}
+
 /// **The stretch an arc's end in band may meet a sheet on ends where that end
 /// was read.** A half-space's corner whose faces lie on one plane but for a
 /// dent, `10·zero` deep a tenth out, beside a short edge; read by directions
