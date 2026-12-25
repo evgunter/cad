@@ -125,7 +125,8 @@ use super::reduce::PendingRow;
 use super::section_cert::Refusal as SectionRefusal;
 use super::section_cert::Sheet;
 use super::shell_witness::{
-    ShellVerdict, check_mutual, debug_assert_contacts_undecisive, kept_shells, shell_verdict,
+    ShellVerdict, check_mutual, debug_assert_contacts_undecisive, held_once, kept_shells,
+    shell_verdict,
 };
 use super::voids;
 use super::zip::{Fusions, Seam, SeamCorrespondence, zip_seam, zip_split};
@@ -9432,6 +9433,8 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
         [(&red.a, &a_sides), (&red.b, &b_sides)],
         [a_pristine, b_pristine],
     )?;
+    held_once(op, (&red.a, &a_sides, Operand::A), b_pristine, band, tol)?;
+    held_once(op, (&red.b, &b_sides, Operand::B), a_pristine, band, tol)?;
     let a_keep = kept_shells(op, Operand::A, &a_sides);
     let b_keep = kept_shells(op, Operand::B, &b_sides);
     deferred.answered(

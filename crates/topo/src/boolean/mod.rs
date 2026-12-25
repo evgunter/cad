@@ -5075,6 +5075,20 @@ pub enum BooleanError {
         /// The record's two faces, keys of that operand.
         faces: [FaceKey; 2],
     },
+    /// **Two solids of `operand` overlap where the answer holds each of
+    /// them**: the operation acts on an assembly piece by piece
+    /// (`docs/DESIGN.md`, `[operations.operators]`), so material of the
+    /// other operand inside both belongs to the result twice, once with
+    /// each piece, and one run keeps it once.
+    ///
+    /// A limit: a meet whose operand's pieces overlap inside the other
+    /// operand's material, not built (row 2).
+    SolidsOverlap {
+        /// The operand whose solids overlap.
+        operand: Operand,
+        /// Two of them that hold one shell of the other operand.
+        solids: [crate::SolidKey; 2],
+    },
     /// **A cut's tool holds a meeting between two of its solids that
     /// its record does not say is an area**: the cut reads its tool as
     /// material, its solids fused on the face–face records between them
@@ -5095,9 +5109,9 @@ pub enum BooleanError {
         cells: [Cell; 2],
     },
     /// **A cut's tool's fuse refused**: the cut reads `B`, its solids
-    /// resting on each other, as their material, and the union of those
-    /// solids on their records refused, or what a face of that union
-    /// holds of `B`'s faces could not be read (`crates/topo/README.md`,
+    /// resting on each other or overlapping, as their material, and the
+    /// union of those solids refused, or what a face of that union holds of
+    /// `B`'s faces could not be read (`crates/topo/README.md`,
     /// `[topo.cut-material]`).
     ///
     /// Classed as the union's refusal is; a holding unread is a limit.
@@ -6075,6 +6089,8 @@ pub enum BooleanErrorKind {
     PartnerAlongFace,
     /// [`BooleanError::TouchesItself`].
     TouchesItself,
+    /// [`BooleanError::SolidsOverlap`].
+    SolidsOverlap,
     /// [`BooleanError::ToolSeatUnread`].
     ToolSeatUnread,
     /// [`BooleanError::ToolFuseRefused`].
@@ -6441,6 +6457,7 @@ impl BooleanError {
             Self::VertexReadTwice { .. } => BooleanErrorKind::VertexReadTwice,
             Self::PartnerAlongFace { .. } => BooleanErrorKind::PartnerAlongFace,
             Self::TouchesItself { .. } => BooleanErrorKind::TouchesItself,
+            Self::SolidsOverlap { .. } => BooleanErrorKind::SolidsOverlap,
             Self::ToolSeatUnread { .. } => BooleanErrorKind::ToolSeatUnread,
             Self::ToolFuseRefused { .. } => BooleanErrorKind::ToolFuseRefused,
             Self::NonManifoldResult { .. } => BooleanErrorKind::NonManifoldResult,
@@ -6543,7 +6560,9 @@ impl BooleanError {
                 ToolFuseRefusal::Step(error) | ToolFuseRefusal::Class { error, .. } => {
                     error.refusal()
                 }
-                ToolFuseRefusal::Holding { .. } => Ok(Refusal::Limit),
+                ToolFuseRefusal::Holding { .. } | ToolFuseRefusal::Touch { .. } => {
+                    Ok(Refusal::Limit)
+                }
             },
             Self::ResultInvalid { findings } => findings.refusal(),
             Self::ShellWitnessExhausted { first_in_band, .. } => first_in_band
@@ -6619,6 +6638,7 @@ impl BooleanError {
             | Self::SlitFaceClosesMidSlit { .. }
             | Self::LineWedges { .. }
             | Self::TouchesItself { .. }
+            | Self::SolidsOverlap { .. }
             | Self::ToolSeatUnread { .. } => Ok(Refusal::Limit),
             Self::SeamUnspanned { spent, .. } => Ok(geom_brep::recourse::span_standing(*spent)),
             Self::Band(_)
@@ -7509,6 +7529,13 @@ impl BooleanError {
                  of them",
                 operand_word(*operand),
             ),
+            Self::SolidsOverlap { operand, .. } => write!(
+                f,
+                "two pieces of the {} solid overlap, and the result holds material of the \
+                 other operand once with each of them; the Boolean cannot yet build both. \
+                 Recourse: intersect each piece in turn, or unite the pieces first",
+                operand_word(*operand),
+            ),
             Self::ToolSeatUnread {
                 record,
                 cells: [Cell::Face(_), Cell::Face(_)],
@@ -7529,7 +7556,7 @@ impl BooleanError {
             Self::ToolFuseRefused { why } => match why.as_ref() {
                 ToolFuseRefusal::Step(error) => write!(
                     f,
-                    "fusing the cut's resting tool pieces into one material refused: {error}",
+                    "fusing the cut's tool pieces into one material refused: {error}",
                 ),
                 ToolFuseRefusal::Class {
                     kept,
@@ -7537,16 +7564,23 @@ impl BooleanError {
                     error,
                 } => write!(
                     f,
-                    "fusing the cut's resting tool pieces into one material refused on the \
+                    "fusing the cut's tool pieces into one material refused on the \
                      class their faces make, read across pieces {kept} and {member} of the \
                      fused group before any of them was joined: {error}",
                 ),
                 ToolFuseRefusal::Holding { .. } => write!(
                     f,
-                    "the cut's tool is pieces resting on each other, which the Boolean fuses \
+                    "the cut's tool is pieces that meet each other, which the Boolean fuses \
                      into one material before it cuts, and which of the pieces' faces one fused \
                      face holds could not be read, so the cut cannot name the tool's faces it \
                      would cut along",
+                ),
+                ToolFuseRefusal::Touch { .. } => write!(
+                    f,
+                    "the cut's tool is pieces that overlap, and their material touches itself \
+                     where the tool records no touch, so the Boolean cannot yet carry that \
+                     touch into the cut. Recourse: unite the pieces first, or cut by each \
+                     piece in turn",
                 ),
             },
             Self::NonManifoldResult { .. } => write!(
@@ -11505,10 +11539,11 @@ pub(in crate::boolean) fn validate_carried<T: Real>(
 /// **Why a cut's tool's fuse refused** ([`BooleanError::ToolFuseRefused`]).
 #[derive(Debug, Clone)]
 pub enum ToolFuseRefusal {
-    /// The union's own refusal at a fold step, its operands the fold's
-    /// accumulation and the solid it joins, each in the keys of `B`'s
-    /// solids carved out of it: a seat the union has no glue arm for
-    /// refuses here, naming the carrier pair.
+    /// The union's own refusal: at a fold step, its operands the fold's
+    /// accumulation and the solid it joins, or where two of the solids are
+    /// judged for an overlap, its operands those two. Each is in the keys
+    /// of `B`'s solids carved out of it: a seat the union has no glue arm
+    /// for refuses here, naming the carrier pair.
     Step(BooleanError),
     /// The union's read of a class of the solids' faces its verdicts
     /// glue, before any fold step, refused ([`crate::NaryRefusal::Class`]):
@@ -11531,6 +11566,12 @@ pub enum ToolFuseRefusal {
         face: FaceKey,
         /// Why.
         refusal: HeldRefusal,
+    },
+    /// The union keeps a touch of its own boundary that no record of `B`
+    /// states, so the cut cannot say whose touch it carries.
+    Touch {
+        /// The touch's two cells, in the union's keys.
+        cells: [Cell; 2],
     },
 }
 
@@ -13939,6 +13980,7 @@ mod tests {
                 BooleanErrorKind::VertexReadTwice => "VertexReadTwice",
                 BooleanErrorKind::PartnerAlongFace => "PartnerAlongFace",
                 BooleanErrorKind::TouchesItself => "TouchesItself",
+                BooleanErrorKind::SolidsOverlap => "SolidsOverlap",
                 BooleanErrorKind::ToolSeatUnread => "ToolSeatUnread",
                 BooleanErrorKind::ToolFuseRefused => "ToolFuseRefused",
                 BooleanErrorKind::NonManifoldResult => "NonManifoldResult",

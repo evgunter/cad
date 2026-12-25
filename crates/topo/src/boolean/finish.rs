@@ -36,7 +36,8 @@ use super::combine::{GraftMap, graft_solid};
 use super::discard::{ChordsAcross, DiscardRow, discard_row};
 use super::join::CompletedPolygonPair;
 use super::shell_witness::{
-    ShellVerdict, check_mutual, debug_assert_contacts_undecisive, kept_shells, shell_verdict,
+    ShellVerdict, check_mutual, debug_assert_contacts_undecisive, held_once, kept_shells,
+    shell_verdict,
 };
 use super::zip::SeamCorrespondence;
 use super::{BooleanError, BooleanOp, BooleanReduction, Operand, SideCode};
@@ -268,6 +269,8 @@ pub(super) fn setopfinish<T: Decide + crate::props::AtRestPolicy>(
         [(&red.a, &a_verdicts), (&red.b, &b_verdicts)],
         [a_pristine, b_pristine],
     )?;
+    held_once(op, (&red.a, &a_verdicts, Operand::A), b_pristine, band, tol)?;
+    held_once(op, (&red.b, &b_verdicts, Operand::B), a_pristine, band, tol)?;
     let a_kept_shells = kept_shells(op, Operand::A, &a_verdicts);
     let b_kept_shells = kept_shells(op, Operand::B, &b_verdicts);
     if a_kept_shells.is_empty() || b_kept_shells.is_empty() {

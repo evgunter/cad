@@ -38,12 +38,14 @@
 //! operand.
 //!
 //! The ladder consults no record of contacts, at any dimension. A
-//! vertex the reduction recorded ON the other boundary is there by
-//! geometry, within the band's zero, and reads `OnBoundary`; a declared
-//! pair whose carriers sit in the band's sliver is refused by the
-//! reduction before any witness runs. So a recorded contact never reads
-//! decisively, which [`debug_assert_contacts_undecisive`] checks on
-//! every boolean that reaches the ladder.
+//! vertex the reduction recorded ON a solid of the other operand is there
+//! by geometry, within the band's zero, and that solid reads it
+//! `OnBoundary`; a declared pair whose carriers sit in the band's sliver
+//! is refused by the reduction before any witness runs. So a recorded
+//! contact never reads `Out`, and reads `In` only inside another solid of
+//! the operand, one overlapping the first, which
+//! [`debug_assert_contacts_undecisive`] checks on every boolean that
+//! reaches the ladder.
 //!
 //! When no witness decides, the first face a witness could not be read
 //! against is the refusal, as a ray walk ranks the limit that blocked a
@@ -90,7 +92,10 @@ use super::CarrierUse;
 use super::{BooleanError, BooleanOp, Operand, ReductionContacts, SettledPair, SideCode};
 use crate::body::Body;
 use crate::entity::{FaceKey, ShellKey, VertexKey};
-use crate::solid_contain::{BodyMaterial, PointInSolidError, SolidContainment, point_in_solid};
+use crate::solid_contain::{
+    BodyMaterial, PointInSolidError, SolidContainment, SolidFaces, point_in_solid_faces,
+    point_in_solid_of,
+};
 use crate::stands::{LadderRefusal, Strict, Witness, ladder};
 use geom_core::ladder::Ranked;
 
@@ -133,20 +138,10 @@ pub(super) fn complex_side<T: Decide + crate::props::AtRestPolicy>(
             .as_ref()
             .map_err(Clone::clone)
             .and_then(|material| material.place(q, band, tol));
-        Ok(
-            match Witness::of(read).map_err(|e| match e {
-                PointInSolidError::InsideOut => {
-                    inside_out_operand(other, other_operand, q, band, tol)
-                }
-                e => BooleanError::Containment(e),
-            })? {
-                Witness::Side(Strict::In) => Witness::Side(SideCode::In),
-                Witness::Side(Strict::Out) => Witness::Side(SideCode::Out),
-                Witness::On => Witness::On,
-                Witness::Blocked(e) => Witness::Blocked(e),
-                Witness::InBand(e) => Witness::InBand(e),
-            },
-        )
+        witnessed(read, |e| {
+            matches!(e, PointInSolidError::InsideOut)
+                .then(|| inside_out_operand(other, other_operand, q, band, tol))
+        })
     })
 }
 
@@ -167,7 +162,6 @@ pub(super) fn inside_out_operand<T: Decide + crate::props::AtRestPolicy>(
     band: Band,
     tol: Tol,
 ) -> BooleanError {
-    use crate::solid_contain::{SolidFaces, point_in_solid_faces};
     let mut errors = Vec::new();
     for (solid, _) in body.solids() {
         let sel = match SolidFaces::of(body, solid) {
@@ -354,6 +348,75 @@ pub(super) fn on_kept(op: BooleanOp, operand: Operand, verdict: CarrierUse) -> b
     super::tables::surviving_copy(op, verdict) == Some(operand)
 }
 
+/// **An `∩` holds each shell once**: no shell of `verdicts`, `operand`'s
+/// in `body`, that the meet keeps lies in two solids of `other`. The meet
+/// acts on `other` piece by piece, so such a shell belongs to two pieces
+/// of the result, and one run keeps it once. A solid the shell's witnesses
+/// do not decide it outside of counts as one that holds it.
+///
+/// # Errors
+///
+/// [`BooleanError::SolidsOverlap`]: a shell two solids hold; the ladder's
+/// refusals.
+pub(super) fn held_once<T: Decide + crate::props::AtRestPolicy>(
+    op: BooleanOp,
+    (body, verdicts, operand): (&Body<T>, &[Verdict], Operand),
+    other: &Body<T>,
+    band: Band,
+    tol: Tol,
+) -> Result<(), BooleanError> {
+    if op != BooleanOp::Intersect || other.solids().nth(1).is_none() {
+        return Ok(());
+    }
+    let solids: Vec<_> = other
+        .solids()
+        .map(|(solid, _)| Ok((solid, SolidFaces::of(other, solid)?)))
+        .collect::<Result<_, PointInSolidError>>()
+        .map_err(BooleanError::Containment)?;
+    for shell in kept_shells(op, operand, verdicts) {
+        let faces = &body
+            .get_shell(shell)
+            .ok_or(BooleanError::JoinDesync {
+                what: "a kept shell no longer resolves",
+            })?
+            .faces;
+        let mut holds = Vec::new();
+        for (solid, sel) in &solids {
+            let read = ladder(body, faces, band, |q| {
+                witnessed(point_in_solid_faces(sel, q, band, tol), |_| None)
+            })?;
+            if !matches!(read, Reading::Side(SideCode::Out)) {
+                holds.push(*solid);
+            }
+        }
+        if let [first, second, ..] = holds[..] {
+            return Err(BooleanError::SolidsOverlap {
+                operand: operand.other(),
+                solids: [first, second],
+            });
+        }
+    }
+    Ok(())
+}
+
+/// A witness's reading as the ladder takes it; a refusal of the whole
+/// query is `inside_out`'s where it says the solid is inside-out and the
+/// containment door's otherwise.
+fn witnessed(
+    read: Result<SolidContainment, PointInSolidError>,
+    inside_out: impl FnOnce(&PointInSolidError) -> Option<BooleanError>,
+) -> Result<Witness<SideCode>, BooleanError> {
+    let read =
+        Witness::of(read).map_err(|e| inside_out(&e).unwrap_or(BooleanError::Containment(e)))?;
+    Ok(match read {
+        Witness::Side(Strict::In) => Witness::Side(SideCode::In),
+        Witness::Side(Strict::Out) => Witness::Side(SideCode::Out),
+        Witness::On => Witness::On,
+        Witness::Blocked(e) => Witness::Blocked(e),
+        Witness::InBand(e) => Witness::InBand(e),
+    })
+}
+
 /// The shells of `verdicts` that `op` keeps for `operand`, in order.
 pub(super) fn kept_shells(op: BooleanOp, operand: Operand, verdicts: &[Verdict]) -> Vec<ShellKey> {
     verdicts
@@ -426,9 +489,10 @@ pub(super) fn check_mutual<T: Decide>(
 
 /// Every vertex the reduction recorded ON the other operand
 /// (`ReductionContacts::vv`, `ReductionContacts::on`) reads `OnBoundary` or
-/// in-band against it, never `In` or `Out` (module docs: the reason the
-/// ladder reads no contact record). Debug builds only; a refusal of the
-/// probe is not this check's question and is passed over.
+/// in-band against some solid of it, never `In` or `Out` against every one
+/// (module docs: the reason the ladder reads no contact record). Debug
+/// builds only; a refusal of the probe is not this check's question and is
+/// passed over.
 pub(super) fn debug_assert_contacts_undecisive<T: Decide + crate::props::AtRestPolicy>(
     contacts: &ReductionContacts,
     a: (&Body<T>, &Body<T>),
@@ -446,11 +510,13 @@ pub(super) fn debug_assert_contacts_undecisive<T: Decide + crate::props::AtRestP
         else {
             return;
         };
-        let read = point_in_solid(other, p, band, tol);
+        let mut reads = other
+            .solids()
+            .map(|(solid, _)| point_in_solid_of(other, solid, p, band, tol));
         debug_assert!(
-            !matches!(read, Ok(SolidContainment::In | SolidContainment::Out)),
+            reads.any(|read| !matches!(read, Ok(SolidContainment::In | SolidContainment::Out))),
             "a contact vertex of operand {operand:?} recorded ON the other operand reads \
-             decisively: {read:?}"
+             decisively against each solid of it"
         );
     };
     for c in contacts.vv() {

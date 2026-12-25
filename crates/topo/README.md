@@ -365,23 +365,36 @@ the *one-sided cover*:
   (`work/topo/an-edges-on-by-lying-assumes-its-own-faces-are-elsewhere.md`).
 
 **A cut reads its tool as material.** `[topo.cut-material]` A tool may
-be several solids that rest on each other. Then `t − (p ⊔ q)` is
-computed as `t − (p ∪ q)`: the solids are united first, on the records
-between them. This is sound because a cut removes material, and `⊔` and
-`∪` have the same material. Each touch is the tool's own decision,
-carried on and not decided again ([coincidence.booleans]). And nothing
-of the tool's inner touches can reach the result. So:
+be several solids that rest on each other or overlap. Then `t − (p ⊔ q)`
+is computed as `t − (p ∪ q)`: those solids are united first. This is
+sound because a cut removes material, and `⊔` and `∪` have the same
+material. Cut out as they stand, two solids that overlap would leave one
+cavity whose walls cross. Nothing of the tool's inner meetings can reach
+the result. So:
 
-- a planar face record between two solids is taken at its word, as a
-  `Rest`. A false one refuses where the union reads the glued faces, and
-  never builds;
-- a record that says less than that refuses `ToolSeatUnread`: one
-  between curved faces, which may be an area or a line, or one between
-  lower cells of two solids that are to be united. A solid that touches
-  itself over an area is `TouchesItself`, and a refusal of the union
-  itself is `ToolFuseRefused`;
+- a touch is the tool's own decision, carried on and not decided again
+  ([coincidence.booleans]). A planar face record between two solids is
+  taken at its word, as a `Rest`. A false one refuses where the union
+  reads the glued faces, and never builds;
+- an overlap is on no record, so it is read here. Two solids with no face
+  record between them are certified apart (`SolidSeparation`) or judged
+  by their own union, which is one solid where they overlap. Among solids
+  that an overlap joins the lower records are spent: that union decides
+  their meetings;
+- a record that says less than a planar face record refuses
+  `ToolSeatUnread`: one between curved faces, which may be an area or a
+  line, or one between lower cells of two solids that seats alone are to
+  unite. A solid that touches itself over an area is
+  `TouchesItself`, and a refusal of a union is `ToolFuseRefused`;
 - the result is told in the tool's own cells, and not in the union's
   (`boolean/material.rs`).
+
+**A point is asked of a body solid by solid.** `[topo.body-material]` A
+body's material is the union of its solids' materials (`BodyMaterial`).
+The point-in-solid door reads a side off the first boundary that a ray
+leaves or enters, so the faces it is handed have to bound one embedded
+region. The faces of two solids that overlap do not: a ray from inside
+one can enter the other before it leaves the first.
 
 **C5 — The gap between two faces is a signed length.** It is the
 distance from the outer face's surface to the point of the inner one

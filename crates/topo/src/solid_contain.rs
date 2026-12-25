@@ -5877,6 +5877,76 @@ mod infinity_rows {
     }
 }
 
+/// **A body's solids answer together** ([`BodyMaterial::place`]).
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod body_material_rows {
+    use super::{BodyMaterial, PointInSolidError, SolidContainment};
+    use crate::body::Body;
+    use geom_core::{Band, Point3, Tol};
+
+    /// Unit-high bricks over the `x` spans, y and z in [0, 1], each a
+    /// solid, and what `BodyMaterial` reads at (x, 0.5, 0.5).
+    fn reads(spans: &[(f64, f64)], x: f64) -> Result<SolidContainment, PointInSolidError> {
+        let tol = Tol::witness();
+        let unit = (0.0, 1.0);
+        let brick = |x| crate::test_support_fixtures::brick::<f64>(x, unit, unit, tol);
+        let mut body: Body<f64> = brick(spans[0]);
+        for &span in &spans[1..] {
+            crate::graft_disjoint_all_keyed(&mut body, &brick(span)).unwrap();
+        }
+        let q = Point3::new(x, 0.5, 0.5);
+        BodyMaterial::of(&body)
+            .unwrap()
+            .place(q, Band::linear(tol).unwrap(), tol)
+    }
+
+    /// A point in one of two overlapping solids alone is in the body, on
+    /// either side and in either order; one past both is out.
+    #[test]
+    fn a_point_in_one_of_two_overlapping_solids_is_in() {
+        for spans in [[(0.0, 2.0), (1.0, 3.0)], [(1.0, 3.0), (0.0, 2.0)]] {
+            for (x, want) in [
+                (0.5, SolidContainment::In),
+                (1.5, SolidContainment::In),
+                (2.5, SolidContainment::In),
+                (1.0, SolidContainment::In),
+                (3.0, SolidContainment::OnBoundary),
+                (3.5, SolidContainment::Out),
+            ] {
+                assert_eq!(reads(&spans, x), Ok(want), "{spans:?} at {x}");
+            }
+        }
+    }
+
+    /// A solid that holds the point answers past one ahead of it that
+    /// reads the point in band; a boundary that holds it does too; and
+    /// with neither, the reading in band refuses.
+    #[test]
+    fn a_solid_that_holds_the_point_answers_past_one_that_refuses_it() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let near = 1.0 + 0.5 * (band.zero() + band.escalate());
+        let first = (0.0, 1.0);
+        assert_eq!(
+            reads(&[first, (0.5, 3.0)], near),
+            Ok(SolidContainment::In),
+            "inside the second"
+        );
+        assert_eq!(
+            reads(&[first, (near, 3.0)], near),
+            Ok(SolidContainment::OnBoundary),
+            "on the second"
+        );
+        assert!(
+            matches!(
+                reads(&[first, (2.0, 3.0)], near),
+                Err(PointInSolidError::Escalated { .. })
+            ),
+            "clear of the second"
+        );
+    }
+}
+
 #[cfg(test)]
 #[path = "r1_probes.rs"]
 mod r1_probes;

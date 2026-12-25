@@ -1480,51 +1480,75 @@ impl<T: AtRestPolicy> ToolMaterial<T> {
     }
 }
 
-/// **The parts of the tool `tool` of a cut, read as its material**,
-/// where its solids rest on each other: `None` where no face–face record
-/// of `records` joins two of its solids, so the cut reads it as it stands.
+/// **The parts of the tool `tool` of a cut, read as its material**:
+/// `None` where no two of its solids rest on each other or overlap, so
+/// the cut reads it as it stands.
+///
+/// Two solids are joined where they share a seat or material:
+///
+/// - **a face–face record between them** is a seat, taken at its word: two
+///   planar faces a record holds apart lie on one plane with the materials
+///   on its two sides ([`crate::contact::area_record`]), one carrier with
+///   opposed senses, a [`GivenDecision::Rest`];
+/// - **a pair with no such record** is certified apart
+///   ([`crate::SolidSeparation`]) or judged by its own union, which is one
+///   solid where the two overlap and two where they do not. An overlap is
+///   on no record of a finished body (`docs/DESIGN.md`,
+///   `[topology.tiers]`), so it is read here.
 ///
 /// Every solid of the tool is a member, in the tool's solid order, and
-/// the fold ([`cut_by_material`]) unites them, each step given, on every
-/// pair of a face of the accumulation whose lineage holds one face of
-/// such a record and the joining member's other face, the record's
-/// meaning: two planar faces a record holds apart lie on one plane with
-/// the materials on its two sides ([`crate::contact::area_record`]), one
-/// carrier with opposed senses, a [`GivenDecision::Rest`]. No step
-/// decides a carrier pair of its own. A record within one solid rides
-/// with its member.
+/// the fold ([`cut_by_material`]) unites each joined group, each step
+/// given those verdicts, on every pair of a face of the accumulation whose
+/// lineage holds one face of a verdict and the joining member's other
+/// face. No step decides a carrier pair of its own. A record within one
+/// solid rides with its member.
 ///
 /// # Errors
 ///
 /// [`BooleanError::ToolSeatUnread`] for a record between two solids that
 /// is not one of two planar faces: of curved faces, which may be an area
-/// or a line tangency, or of lower cells.
+/// or a line tangency, or of lower cells of two solids that seats alone
+/// join.
+/// [`BooleanError::ToolFuseRefused`] where a pair's judgement refuses: the
+/// tool's material is unread there.
 /// [`BooleanError::ResultInvalid`] where a solid carved out of the
 /// finished tool does not finish, a kernel defect.
-fn tool_parts<T: Decide + AtRestPolicy>(
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the pair judgements through the
+// boolean door (boolean_op_given); reads no bracket of its own
+fn tool_parts<T: Decide + Bounds + AtRestPolicy>(
     tool: &T::Finished,
     records: &OperandRecords,
+    sweep: SweepStrategy,
     tol: Tol,
 ) -> Result<Option<ToolParts<T>>, BooleanError> {
     use super::Cell::Face;
-    let ff = records.face_face();
     let solids: Vec<crate::SolidKey> = tool.solids().map(|(s, _)| s).collect();
+    let n = solids.len();
     let place = |cell: super::Cell| {
         crate::census_cell_solid(tool, cell).and_then(|s| solids.iter().position(|&k| k == s))
     };
     let unread =
         |record: u32, cells: [super::Cell; 2]| BooleanError::ToolSeatUnread { record, cells };
-    // The face–face records: a planar one between two solids is a verdict,
-    // a curved one between two refuses, and a planar one inside one solid
+    // The records within each solid, and the lower-cell ones between two.
+    // A face–face record between two solids is a verdict where it is
+    // planar and refuses where it is curved; a planar one inside one solid
     // is a solid touching itself over an area, which no finished body is.
+    let mut own = vec![OperandRecords::default(); n];
+    let mut between = Vec::new();
+    for carried in records.lower() {
+        let [x, y] = carried.contact.cells();
+        match (place(x), place(y)) {
+            (Some(i), Some(j)) if i == j => own[i].push(*carried),
+            pair => between.push((*carried, pair)),
+        }
+    }
     let mut verdicts: Vec<PairVerdict<T>> = Vec::new();
-    for (carried, x, y) in ff {
+    for (carried, x, y) in records.face_face() {
         let cells = [Face(x), Face(y)];
         let (Some(i), Some(j)) = (place(cells[0]), place(cells[1])) else {
             continue;
         };
-        let area = crate::contact::area_record(tool, x, y);
-        match (i == j, area) {
+        match (i == j, crate::contact::area_record(tool, x, y)) {
             (true, true) => {
                 return Err(BooleanError::TouchesItself {
                     operand: Operand::B,
@@ -1532,7 +1556,7 @@ fn tool_parts<T: Decide + AtRestPolicy>(
                     faces: [x, y],
                 });
             }
-            (true, false) => {}
+            (true, false) => own[i].push(*carried),
             (false, false) => return Err(unread(carried.record, cells)),
             (false, true) => verdicts.push(PairVerdict {
                 a: i,
@@ -1543,12 +1567,67 @@ fn tool_parts<T: Decide + AtRestPolicy>(
             }),
         }
     }
-    if verdicts.is_empty() {
+    // A member is its solid carved out of the tool with its keys, holding
+    // the tool's records within it.
+    let member = |k: usize| {
+        let unread = || BooleanError::ClassificationInvariant {
+            what: "a finished tool's solid does not carve out of it",
+        };
+        let body = crate::carve::solids_alone(tool, &[solids[k]]).map_err(|_| unread())?;
+        let held = own[k].records(&body, 0).map_err(|_| unread())?;
+        T::finish(crate::Built::of(body).recording(held), tol).map_err(BooleanError::result_refused)
+    };
+    let seated: BTreeSet<(usize, usize)> = verdicts
+        .iter()
+        .map(|v| (v.a.min(v.b), v.a.max(v.b)))
+        .collect();
+    let mut overlapping: BTreeSet<(usize, usize)> = BTreeSet::new();
+    if n > 1 {
+        let separation = crate::SolidSeparation::of(tool, tol)?;
+        let judged = (0..n)
+            .flat_map(|i| (i + 1..n).map(move |j| (i, j)))
+            .filter(|pair| !seated.contains(pair))
+            .filter(|&(i, j)| separation.certify(solids[i], solids[j]).is_err());
+        for (place, (i, j)) in judged.enumerate() {
+            let (a, b) = (member(i)?, member(j)?);
+            let judgement = boolean_op_given::<T>(
+                BooleanOp::Union,
+                &a,
+                &b,
+                &BooleanInputs::of(&a, &b),
+                (None, None),
+                sweep,
+                tol,
+            )
+            .map_err(|error| BooleanError::ToolFuseRefused {
+                why: Box::new(super::ToolFuseRefusal::Step(error)),
+            })?;
+            let BooleanResult::Body(united) = judgement else {
+                unreachable!("the union of two finished solids holds each");
+            };
+            // Two solids that share material are one piece together, and
+            // two that only touch stay two.
+            if united.body.solids().nth(1).is_some() {
+                continue;
+            }
+            overlapping.insert((i, j));
+            verdicts.extend(united.verdicts.iter().map(|verdict| PairVerdict {
+                a: i,
+                b: j,
+                faces: (verdict.a(), verdict.b()),
+                decision: verdict.decision(),
+                row: Some(JudgedRow {
+                    judgement: place,
+                    row: verdict_row(&united.coincidences, verdict, (i, j)),
+                }),
+            }));
+        }
+    }
+    if seated.is_empty() && overlapping.is_empty() {
         return Ok(None);
     }
-    // The solids the fold fuses into one: those the verdicts join, each
-    // group folded on its own. A solid no verdict joins stands as it is.
-    let n = solids.len();
+    // The solids the fold fuses into one: those a seat or an overlap
+    // joins, each group folded on its own. Any other stands as it is.
     let mut group: Vec<usize> = (0..n).collect();
     let root = |group: &[usize], mut k: usize| {
         while group[k] != k {
@@ -1556,119 +1635,75 @@ fn tool_parts<T: Decide + AtRestPolicy>(
         }
         k
     };
-    for v in &verdicts {
-        let (ra, rb) = (root(&group, v.a), root(&group, v.b));
+    for &(i, j) in seated.iter().chain(&overlapping) {
+        let (ra, rb) = (root(&group, i), root(&group, j));
         group[ra.max(rb)] = ra.min(rb);
     }
     let roots: Vec<usize> = (0..n).map(|k| root(&group, k)).collect();
-    let fused = |k: usize| roots.iter().filter(|&&r| r == roots[k]).count() > 1;
-    // Each solid's group, by the group's first solid, and its place there.
-    let mut groups: Vec<Vec<usize>> = Vec::new();
-    let mut at: Vec<Option<(usize, usize)>> = vec![None; n];
-    for k in (0..n).filter(|&k| fused(k)) {
-        let g = match groups.iter().position(|g| roots[g[0]] == roots[k]) {
-            Some(g) => g,
-            None => {
-                groups.push(Vec::new());
-                groups.len() - 1
-            }
-        };
-        at[k] = Some((g, groups[g].len()));
-        groups[g].push(k);
-    }
-    // Each record within a fused solid rides with its member, one within a
-    // standing solid with that solid. A record between two solids that
-    // stay apart rides on the material, as a record of the `⊔` it stays.
-    // A lower-cell record between two solids one group fuses is a meeting
-    // inside the one solid they become, which no verdict states, and
-    // refuses.
-    let mut own: Vec<Vec<OperandRecords>> = groups
-        .iter()
-        .map(|g| vec![OperandRecords::default(); g.len()])
-        .collect();
-    let mut standing_records = OperandRecords::default();
+    // A record between two solids that stay apart rides on the material,
+    // as a record of the `⊔` it stays. One inside a group that an overlap
+    // joins is spent: that union decides its solids' meetings itself. One
+    // inside a group that seats alone join is a meeting inside the one
+    // solid they become, which no verdict states, and refuses.
+    let decides: BTreeSet<usize> = overlapping.iter().map(|&(i, _)| roots[i]).collect();
     let mut riding = OperandRecords::default();
-    let split = |cells: [super::Cell; 2], record: u32| match (place(cells[0]), place(cells[1])) {
-        (Some(i), Some(j)) if i == j => Ok(match at[i] {
-            Some((g, m)) => Ride::Member(g, m),
-            None => Ride::Standing,
-        }),
-        (Some(i), Some(j)) if fused(i) && roots[i] == roots[j] => Err(unread(record, cells)),
-        _ => Ok(Ride::Material),
-    };
-    for carried in records.lower() {
-        match split(carried.contact.cells(), carried.record)? {
-            Ride::Member(g, m) => own[g][m].push(*carried),
-            Ride::Standing => standing_records.push(*carried),
-            Ride::Material => riding.push(*carried),
-        }
-    }
-    for (carried, x, y) in records.face_face() {
-        if let (Some(i), Some(j)) = (place(Face(x)), place(Face(y)))
-            && i == j
-        {
-            match at[i] {
-                Some((g, m)) => own[g][m].push(*carried),
-                None => standing_records.push(*carried),
+    for (carried, pair) in between {
+        match pair {
+            (Some(i), Some(j)) if roots[i] == roots[j] => {
+                if !decides.contains(&roots[i]) {
+                    return Err(unread(carried.record, carried.contact.cells()));
+                }
             }
+            _ => riding.push(carried),
         }
     }
-    // A member is its solid carved out of the tool with its keys, holding
-    // the tool's records within it.
-    let carved = |keep: crate::SolidKey, within: &OperandRecords| {
-        let unread = || BooleanError::ClassificationInvariant {
-            what: "a finished tool's solid does not carve out of it",
-        };
-        let body = crate::carve::solids_alone(tool, &[keep]).map_err(|_| unread())?;
-        let held = within.records(&body, 0).map_err(|_| unread())?;
-        T::finish(crate::Built::of(body).recording(held), tol).map_err(BooleanError::result_refused)
-    };
-    let mut parts = Vec::with_capacity(groups.len());
-    for (g, own) in groups.iter().zip(own) {
-        let members = g
-            .iter()
-            .zip(&own)
-            .map(|(&k, within)| carved(solids[k], within))
-            .collect::<Result<Vec<_>, _>>()?;
-        let local = |k: usize| at[k].map_or(0, |(_, m)| m);
+    let mut groups = Vec::new();
+    let mut standing = Vec::new();
+    let mut standing_records = OperandRecords::default();
+    for k in (0..n).filter(|&k| roots[k] == k) {
+        let places: Vec<usize> = (0..n).filter(|&m| roots[m] == k).collect();
+        if places.len() == 1 {
+            standing.push(solids[k]);
+            for carried in own[k].rows() {
+                standing_records.push(*carried);
+            }
+            continue;
+        }
+        let local = |m: usize| places.iter().position(|&p| p == m);
         let verdicts = verdicts
             .iter()
-            .filter(|v| roots[v.a] == roots[g[0]])
-            .map(|v| PairVerdict {
-                a: local(v.a),
-                b: local(v.b),
-                faces: v.faces,
-                decision: v.decision,
-                row: None,
+            .filter_map(|v| {
+                Some(PairVerdict {
+                    a: local(v.a)?,
+                    b: local(v.b)?,
+                    faces: v.faces,
+                    decision: v.decision,
+                    row: v.row,
+                })
             })
             .collect();
-        parts.push(GroupParts { members, verdicts });
+        groups.push(GroupParts {
+            members: places
+                .iter()
+                .map(|&m| member(m))
+                .collect::<Result<_, _>>()?,
+            verdicts,
+        });
     }
     Ok(Some(ToolParts {
-        groups: parts,
-        standing: (0..n).filter(|&k| !fused(k)).map(|k| solids[k]).collect(),
+        groups,
+        standing,
         standing_records,
         riding,
     }))
 }
 
-/// Where a record of a cut's tool goes ([`tool_parts`]): with the member
-/// whose solid holds both its cells, or on the material.
-enum Ride {
-    /// With member `.1` of fused group `.0`.
-    Member(usize, usize),
-    /// With a solid that stands as it is.
-    Standing,
-    /// On the material, between two solids that stay apart.
-    Material,
-}
-
 /// **What a cut's tool is united from** ([`tool_parts`]): each group of
-/// its solids the verdicts join, the solids that stand as they are, and
+/// its solids that rest on each other or overlap, the solids that stand as they are, and
 /// the records between solids that stay apart.
 struct ToolParts<T: AtRestPolicy> {
     groups: Vec<GroupParts<T>>,
-    /// The solids no verdict joins, in the tool's solid order.
+    /// The solids nothing joins, in the tool's solid order.
     standing: Vec<crate::SolidKey>,
     /// The records within those solids, in the tool's keys.
     standing_records: OperandRecords,
@@ -1677,7 +1712,7 @@ struct ToolParts<T: AtRestPolicy> {
     riding: OperandRecords,
 }
 
-/// **One group of a cut's tool's solids the verdicts join**: its solids,
+/// **One group of a cut's tool's solids, joined**: its solids,
 /// each in the tool's keys, their own records, and the verdicts between
 /// them, by the members' places in the group.
 struct GroupParts<T: AtRestPolicy> {
@@ -1696,8 +1731,8 @@ impl<T: AtRestPolicy> GroupParts<T> {
 }
 
 /// **`b` as its material**: its parts united by the fold, read back to
-/// `b` ([`super::material::assembled`]); `None` where `b`'s solids do not
-/// rest on each other.
+/// `b` ([`super::material::assembled`]); `None` where no two of `b`'s
+/// solids rest on each other or overlap.
 ///
 /// # Errors
 ///
@@ -1711,7 +1746,7 @@ pub(super) fn tool_material<T: Decide + Bounds + AtRestPolicy>(
     tol: Tol,
 ) -> Result<Option<(T::Finished, OperandRecords, super::material::Through)>, BooleanError> {
     super::validate_carried(b, records, Operand::B)?;
-    let Some(parts) = tool_parts::<T>(b, records, tol)? else {
+    let Some(parts) = tool_parts::<T>(b, records, sweep, tol)? else {
         return Ok(None);
     };
     let ToolParts {
@@ -1767,19 +1802,18 @@ pub(super) fn tool_material<T: Decide + Bounds + AtRestPolicy>(
                 });
             }
         };
-        let through = super::material::Through::of(&material)?;
+        let through = super::material::Through::of(&material, records)?;
         folded.push((material, through));
     }
     super::material::assembled(b, &standing, &standing_records, folded, &riding, tol).map(Some)
 }
 
-/// **`a − b`, `b` read as its material**, where `b`'s solids rest on each
-/// other (`crates/topo/README.md`, `[topo.cut-material]`): the tool's
-/// parts ([`tool_parts`]) united by the fold, every step given the
-/// verdicts its records mean, then the ordinary cut by that material,
+/// **`a − b`, `b` read as its material**, where solids of `b` rest on
+/// each other or overlap (`crates/topo/README.md`, `[topo.cut-material]`):
+/// the tool's parts ([`tool_parts`]) united by the fold, every step given
+/// the verdicts between them, then the ordinary cut by that material,
 /// stated in the tool's own cells ([`super::material::Through`]). `None`
-/// where `b`'s solids do not rest on each other, and the cut reads `b`
-/// as it stands.
+/// where no two of `b`'s solids do, and the cut reads `b` as it stands.
 ///
 /// # Errors
 ///
@@ -1918,9 +1952,14 @@ mod tests {
                 "{}: the premise, the seat is one face–face record",
                 pose.label
             );
-            let parts = tool_parts::<f64>(&body, &recorded.records.carried(), tol)
-                .unwrap_or_else(|e| panic!("{}: the tool's parts: {e:?}", pose.label))
-                .unwrap_or_else(|| panic!("{}: its solids rest on each other", pose.label));
+            let parts = tool_parts::<f64>(
+                &body,
+                &recorded.records.carried(),
+                SweepStrategy::Realized,
+                tol,
+            )
+            .unwrap_or_else(|e| panic!("{}: the tool's parts: {e:?}", pose.label))
+            .unwrap_or_else(|| panic!("{}: its solids rest on each other", pose.label));
             let mut run = NaryRun {
                 judgements: Vec::new(),
                 steps: Vec::new(),

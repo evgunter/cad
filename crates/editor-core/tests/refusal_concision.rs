@@ -872,6 +872,21 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
             },
         ),
         (
+            "SolidsOverlap",
+            BooleanError::SolidsOverlap {
+                operand: Operand::A,
+                solids: [topo::SolidKey::default(); 2],
+            },
+        ),
+        (
+            "ToolFuseRefused (touch)",
+            BooleanError::ToolFuseRefused {
+                why: Box::new(topo::ToolFuseRefusal::Touch {
+                    cells: [topo::Cell::Edge(topo::EdgeKey::default()); 2],
+                }),
+            },
+        ),
+        (
             "ToolSeatUnread",
             BooleanError::ToolSeatUnread {
                 record: 0,
