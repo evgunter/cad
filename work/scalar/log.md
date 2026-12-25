@@ -4036,3 +4036,10 @@ build and takes ten seconds.
 - **The corner on record (P0), PR 1, read at `0e52b0c62d6`.** The wall is cleared by its least points: each part of it within the band of the plane holds a least point on its boundary or at a crest, and every one is above the plane or on record. The argument holds. One thing sent back: a check meant for a flat wall lying in the plane also refuses a dome on its rim and a whole ball at one point, whose whole boundary is on the plane. By reading, and to be probed first.
 - **For briefs**: a check that is there for one kind of face is asked what it says of each other kind that goes through it.
 - PR 11137's two added rows are read and accepted (`9b43ba230e0`). It waits for its last run.
+
+### 2026-12-25 18:29Z: A check that names turn red, and two rows that no body reaches (SCALAR orchestrator)
+
+- **PR 11127 did not bring the panic at `Sym`**: main at `e8039386cb8` panics on the same pairs. Every number is equal to the bit, and the coordinates of a section's witness have other names. The row went to ATTEMPTS, whose check it is.
+- **PR 11092's branch did not compile `topo`'s own rows** from `eac90355f33` to `d84df735dd7`, so the `topo` count in its body is of an older tree. The lane found it as I did, by the merge's clippy. Mended at `631e49727d7`; `topo` and `sweep` run there now. I had called the runs good without asking for a count.
+- **PR 11137: the two rows I accepted by reading were both red when run.** One is a triangle now and goes red as it should (`a3096c7c745`). The other described a pair of planes in band that the region door refuses first, on a tighter band, at three ε: it is gone, and CHARTTAIL has a P3 row for the arm that nothing reaches.
+- **For briefs**: a row is accepted when it has run, on both sides of its fault, and a count is asked for with the head that it was taken at.

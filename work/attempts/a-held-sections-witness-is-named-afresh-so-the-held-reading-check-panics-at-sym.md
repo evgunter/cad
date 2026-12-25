@@ -72,5 +72,10 @@ The merge that turned them is not named.
 The check passes where the two derivations agree up to the names that each
 minted, and still fails where they part otherwise: two places at one number
 swapped, or an expression over another place. Leaving every name out of the
-text would pass over those. One way is to derive again under the names that the
-first derivation had. A fast row subtracts two crossing rods at `Sym<f64>`.
+text would pass over those. Two ways, neither tried: derive again under the
+names that the first derivation had, or compare up to a renaming of what each
+minted, one partner to a name throughout. A fast row subtracts two crossing rods at `Sym<f64>`.
+
+Filed by SCALAR, from PR 11127's lane. PR 11182, which checks a held value once
+and not at each ask, leaves this as it is: the first check is the one that
+panics.
