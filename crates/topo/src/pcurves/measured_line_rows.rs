@@ -164,7 +164,7 @@ fn a_stated_map_at_a_foot_leads_the_closed_form() {
                 wrap: false,
                 declared: None,
             },
-            carrier: carrier.clone(),
+            carrier: geom_brep::StatedCurve::new(carrier.clone()),
             param_start: t0,
             param_end: t1,
         },

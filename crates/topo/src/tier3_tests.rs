@@ -737,7 +737,7 @@ fn pillow_with_carrier(
         split.edge,
         EdgeCurveSpec {
             description: geom_brep::EdgeDescriptionSpec::chart(chart),
-            carrier,
+            carrier: geom_brep::StatedCurve::new(carrier),
             param_start: t0,
             param_end: t1,
         },
@@ -1236,7 +1236,7 @@ fn a_planted_arc_past_a_turn_is_typed_at_rest() {
         Vec3::unit_x(),
     );
     let t1 = core::f64::consts::TAU + past;
-    let spec = EdgeCurveSpec::arc_of_circle(circle, 0.0, t1).unwrap();
+    let spec = EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(circle), 0.0, t1).unwrap();
     let (start, end) = (spec.carrier.eval(0.0), spec.carrier.eval(t1));
     let coarse = geom_core::Band::new(2.0 * past, 20.0 * past).unwrap();
     let planted = geom_brep::EdgeCurve::certify(
@@ -1321,7 +1321,7 @@ fn pillow_with_an_arc_past_a_turn_in(
         Vec3::unit_x(),
     );
     let t1 = core::f64::consts::TAU + past;
-    let arc = EdgeCurveSpec::arc_of_circle(circle, 0.0, t1).unwrap();
+    let arc = EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(circle), 0.0, t1).unwrap();
     let spec = match named {
         ArcChart::Pair => {
             let [f1, f2] = crate::wedge_reach::edge_faces(&body, split.edge);
@@ -1679,7 +1679,10 @@ fn a_drafted_chord_refused_its_span_is_typed() {
             pair: geom_brep::SurfacePair::new(own, theirs),
             selector: geom_brep::CurveSelector::Witness(Point3::new(0.5, 0.0, 0.0)),
         },
-        carrier: geom::Curve3::line(Point3::origin(), geom_core::UnitVec3::exact_x()),
+        carrier: geom_brep::StatedCurve::new(geom::Curve3::line(
+            Point3::origin(),
+            geom_core::UnitVec3::exact_x(),
+        )),
         param_start: 1.0,
         param_end: 0.0,
     };
@@ -2034,7 +2037,7 @@ fn edge_spec(body: &Body<f64>, edge: crate::entity::EdgeKey, kind: Carrier) -> E
     };
     EdgeCurveSpec {
         description,
-        carrier,
+        carrier: geom_brep::StatedCurve::new(carrier),
         param_start: t0,
         param_end: t1,
     }
@@ -4005,7 +4008,7 @@ pub(crate) fn half_disc(
                 pair: geom_brep::SurfacePair::new(s1, s2),
                 selector: geom_brep::CurveSelector::Witness(witness),
             },
-            carrier,
+            carrier: geom_brep::StatedCurve::new(carrier),
             param_start: 0.0,
             param_end: t1,
         };
