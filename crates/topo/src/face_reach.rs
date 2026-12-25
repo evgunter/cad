@@ -172,7 +172,7 @@ mod tests {
                         pair: geom_brep::SurfacePair::new(wall, rim_plane),
                         selector: geom_brep::CurveSelector::Witness(carrier.mid_point(0.0, t1)),
                     },
-                    carrier: carrier.clone(),
+                    carrier: geom_brep::StatedCurve::new(carrier.clone()),
                     param_start: 0.0,
                     param_end: t1,
                 },
