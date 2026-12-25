@@ -11,7 +11,7 @@ use crate::common;
 use pncad::document::{Doc, Operand, ProfileProgram, RecipeNodeId, VarId};
 use pncad::geom_core::Tol;
 use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
-use viewer::generation::{Settled, Waits};
+use viewer::nodes::{Settled, Waits};
 use viewer::recourse::ProductAct;
 use viewer::session::{DocSession, SessionOp};
 
@@ -118,7 +118,7 @@ fn leave_of(
 /// labels, and the findings after each press.
 fn pressed(session: &mut DocSession) -> Vec<(String, Vec<String>, usize)> {
     session
-        .tried_out(|session| viewer::test_support::product_commits(session.current()))
+        .tried_out(|session| viewer::test_support::product_commits(session.whole_run()))
         .into_iter()
         .enumerate()
         .map(|(at, viewer::recourse::Commit { label, op, .. })| {
@@ -1878,7 +1878,7 @@ fn a_fault_no_press_answers_says_the_steps() {
     assert!(session.product_fault().is_some(), "the premise");
     let ask = |session: &DocSession| {
         let ran = session
-            .current()
+            .whole_run()
             .and_then(viewer::session::Current::gather_refusal)
             .expect("a fault");
         viewer::recourse::offers(viewer::recourse::Failure::Run(ran)).drawn

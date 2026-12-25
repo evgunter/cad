@@ -271,10 +271,14 @@ impl<'a, T: Decide> ContactPlan<'a, T> {
                 .map_err(crate::blend::carrier_frame_refused(l.blend_site(), at))?;
                 let end = turn_on(&circle, to, through);
                 let circle = Curve3::Circle(circle);
-                let spec = EdgeCurveSpec::arc_of_circle(circle.clone(), T::zero(), end)
-                    .ok_or_else(|| {
-                        unbuilt_geometry(at, "the trim across a wall running on past an end")
-                    })?;
+                let spec = EdgeCurveSpec::arc_of_circle(
+                    geom_brep::StatedCurve::new(circle.clone()),
+                    T::zero(),
+                    end,
+                )
+                .ok_or_else(|| {
+                    unbuilt_geometry(at, "the trim across a wall running on past an end")
+                })?;
                 Ok((spec, ContactCarrier::TransverseVia(circle, point)))
             }
             _ => Err(unbuilt_geometry(

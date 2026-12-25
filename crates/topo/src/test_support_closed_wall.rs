@@ -145,9 +145,9 @@ pub(crate) fn rim(
     .unwrap();
     EdgeCurveSpec {
         description: EdgeDescriptionSpec::chart_image(key, Pcurve::General(Arc::new(image))),
-        carrier: Curve3::Nurbs(Arc::new(
+        carrier: geom_brep::StatedCurve::new(Curve3::Nurbs(Arc::new(
             NurbsCurve3::new(KnotVector::clamped(knots, 2).unwrap(), control, weights).unwrap(),
-        )),
+        ))),
         param_start: a,
         param_end: b,
     }
@@ -188,14 +188,14 @@ fn generator(
     let knots = [vec![0.0; count], vec![1.0; count]].concat();
     EdgeCurveSpec {
         description: EdgeDescriptionSpec::chart_image(key, upright(axis, u, (0.0, 1.0))),
-        carrier: Curve3::Nurbs(Arc::new(
+        carrier: geom_brep::StatedCurve::new(Curve3::Nurbs(Arc::new(
             NurbsCurve3::new(
                 KnotVector::clamped(knots, count - 1).unwrap(),
                 control.collect(),
                 vec![1.0; count],
             )
             .unwrap(),
-        )),
+        ))),
         param_start: 0.0,
         param_end: 1.0,
     }
@@ -423,9 +423,9 @@ fn iso_rim(
                 ChartAxis::V => Pcurve::iso_column(z, (a, b), (a, b)),
             },
         ),
-        carrier: Curve3::Nurbs(Arc::new(
+        carrier: geom_brep::StatedCurve::new(Curve3::Nurbs(Arc::new(
             NurbsCurve3::new(wall.knot_values_u().clone(), control, weights).unwrap(),
-        )),
+        ))),
         param_start: a,
         param_end: b,
     }
