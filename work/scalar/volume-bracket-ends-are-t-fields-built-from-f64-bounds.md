@@ -2,10 +2,12 @@
 id: volume-bracket-ends-are-t-fields-built-from-f64-bounds
 kind: issue
 title: MassProperties' volume bracket ends and quadrature midpoints are T fields built from f64 bounds
-status: open
+status: closed
 opened: 2026-11-20
 priority: P2
 cost: M
+closed: 2026-12-25
+pr: 10920
 ---
 
 Found building `a-bound-to-decide-against-never-becomes-a-t`, whose scope names these fields as `f64` fields (DL5.2, `crates/geom-core/README.md`).
@@ -49,3 +51,9 @@ midpoints and half-widths apart. So the enclosure is a few ulps of the faces'
 flux terms wider or narrower than it was: of 169 folds measured at `Interval`,
 131 were narrower, 21 equal and 17 wider, by at most `1.3e-15` m³. No body lost
 a sign. One would only where its volume is about `1e-16` of its own flux terms.
+
+## Closed by
+
+PR 10920, as "Built" above says. The sign's decision is PR 10933's
+`Margin::less_between`: where the ends of an `f64` volume straddle zero, the
+escalation says that there is no box to split.
