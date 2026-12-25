@@ -372,10 +372,6 @@ impl Windowed {
 /// # Errors
 ///
 /// `path`'s.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "reader door, superseded: what a crossing reading left open in its windows, beside the answer of a path that has decided each off its leg or farther than what it answers by"
-)]
 fn settled<R>(path: impl FnOnce(&mut Windowed) -> Result<R, Fault>) -> Result<R, Fault> {
     let mut windowed = Windowed::default();
     let read = path(&mut windowed);
