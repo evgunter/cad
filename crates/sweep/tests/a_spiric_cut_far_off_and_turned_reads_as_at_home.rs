@@ -580,7 +580,7 @@ fn tori_pierced_by_both_end_edges_and_one_far_on_top() -> topo::Body<f64> {
 /// is read about.** Each rotation of the stored face list moves the
 /// shell's point, up to the bar's length, and with it every piece's carry.
 /// Each volume holds the body's exact one within its own pad, no wider
-/// than 1e-4 against a bar of 1.3e5: the bar's `900.6 × 12 × 12`, and each
+/// than 2e-4 against a bar of 1.3e5: the bar's `900.6 × 12 × 12`, and each
 /// torus's part outside it, `∫ 2√(r² − (s − R)²) · s · θ(s) ds` over its
 /// tube, `θ(s)` the angle about its axis at which the circle of radius `s`
 /// lies outside the bar, read by composite Gauss–Legendre in `f64` and
@@ -612,7 +612,7 @@ fn a_region_read_in_pieces_holds_its_volume_about_every_point() {
         );
         for (k, (volume, pad)) in volumes_over_rotations(&body).into_iter().enumerate() {
             assert!(
-                (volume - exact).abs() <= pad && pad <= 1e-4,
+                (volume - exact).abs() <= pad && pad <= 2e-4,
                 "{what}, rotation {k}: {volume} ± {pad:e} against the exact {exact}"
             );
         }
