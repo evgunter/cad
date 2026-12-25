@@ -36,4 +36,14 @@ Rule 10's lines for single-reviewed units.
   of `MassProperties` to the façade and left `pncad-py`'s binding census
   (`crates/pncad-py/tests/test_binding_census.py`) red, two tests of
   fourteen, until PR 11033. The review did not raise it; it listed the
-  Python suite as not run. Another program saw it within the hour.
+  Python suite as not run. Another program saw it within the hour. Its fix
+  pass after the review also asked two slow rows' whole volume bracket within
+  1e-9, tighter than the reading's own resolution, and both were red until
+  PR 11036.
+- **2026-12-25, PR 10892** (SCALAR, M). Three `sweep` rows were red on main
+  from its merge until PR 11028: a seam in the band inside its chart's side
+  lost its line. The fix pass after the review did it (`7280c72ed75`, which
+  made a measured line enter by its row's certificate), and no `sweep` run
+  was asked for at the final commit. The review had asked for that change,
+  and had noted by reading that the mint "refuses there and does not fall
+  through to the general lane"; it named no row that would show it.

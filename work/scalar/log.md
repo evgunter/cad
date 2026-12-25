@@ -3390,3 +3390,13 @@ build and takes ten seconds.
 - For the briefs: a row over a banded choice tries the stretch next to the
   threshold too. A4 tried a quarter of the zero and three distances past it, and
   the gap was between them.
+
+### 2026-12-25 08:21Z: PR 11028 is merged (SCALAR orchestrator)
+
+- `aff0a06fae8`: the three `sweep` rows that PR 10892 broke hold again
+  (`sweep` 3132 of 3132 and `geom-brep` 4124 of 4124 at the merged head). The
+  gap under the band's zero is a P2 row in PCERT. I read the fix pass; the
+  escape line for PR 10892 is in `docs/OPUS-FIRST-LOG.md`, and PR 10920's has
+  its two bracket rows too.
+- The lane runs the edited files' slow rows after the merge, then opens the
+  cone pair's PR.
