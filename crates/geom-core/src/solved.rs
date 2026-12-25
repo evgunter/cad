@@ -95,7 +95,7 @@
 //! admitted with no bound on its other candidates.
 
 use crate::decision::Names;
-use crate::predicate::{Band, Decide, Decided, Indeterminate, Margin, Sign, Tells};
+use crate::predicate::{Band, Decide, Decided, Indeterminate, Margin, Sign};
 use crate::real::Certifies;
 
 /// **An admitted value with what its check bounded.** Only a door of
@@ -271,9 +271,7 @@ pub fn decide_lengthened<T: Decide, N: Names>(
 /// **A signed length read at an admitted value's point, decided for
 /// every candidate within `reach` of it** (metres), as
 /// [`decide_reaching`] decides a distance: one decision over `value` less
-/// `reach` and `value` and `reach` together ([`Margin::either_way_telling`]).
-/// `tells` says which signs the caller answers differently, and it reads no
-/// more of the sign handed back than that. `value` moves by at most the reach
+/// `reach` and `value` and `reach` together ([`Margin::either_way`]). `value` moves by at most the reach
 /// between two candidates' points (a distance, a component along a unit, a
 /// height). `None` is a value with no other candidate (a closed-form root, an
 /// edge's own end), read once.
@@ -288,12 +286,11 @@ pub fn decide_reaching_signed<T: Decide, N: Names>(
     value: T,
     reach: Option<Reach>,
     band: Band,
-    tells: Tells,
 ) -> Result<Sign, Indeterminate> {
     let value = Margin::of(value);
     match reach {
         None => crate::k_stats::decide(row, value, band),
-        Some(reach) => crate::k_stats::decide(row, value.either_way_telling(reach, tells), band),
+        Some(reach) => crate::k_stats::decide(row, value.either_way(reach), band),
     }
     .map_err(N::erase)
 }

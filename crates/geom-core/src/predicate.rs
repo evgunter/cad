@@ -1372,29 +1372,6 @@ pub use arm_ends::{ArmEnds, SupSpeedEnds};
 mod held;
 pub use held::{Arithmetic, Held, HeldHullBound, HeldLowerBound, HeldTerms};
 
-/// **What a question tells apart**, of the signs that a value may have
-/// ([`Margin::either_way_telling`]).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Tells {
-    /// Each sign from the others.
-    Sign,
-    /// A negative value from the rest.
-    Negative,
-    /// A positive value from the rest.
-    Positive,
-}
-
-impl Tells {
-    /// Whether the question answers the two signs alike.
-    fn alike(self, a: Sign, b: Sign) -> bool {
-        match self {
-            Self::Sign => a == b,
-            Self::Negative => (a == Sign::Negative) == (b == Sign::Negative),
-            Self::Positive => (a == Sign::Positive) == (b == Sign::Positive),
-        }
-    }
-}
-
 /// **The two ends of one quantity, of which a decision holds bounds**
 /// ([`Margin::at_most`], [`Margin::at_least`], [`Margin::between`],
 /// [`Margin::less_between`], [`Margin::levered_between`],
@@ -1416,13 +1393,8 @@ enum EndTerm {
     Less { lo: f64, hi: f64 },
     /// The reading at one candidate, for every candidate within `reach` of
     /// it ([`Reach`](crate::solved::Reach)); never negative where it is a
-    /// `distance`. The ends agree on a class of what the question tells
-    /// apart.
-    Reach {
-        reach: f64,
-        distance: bool,
-        tells: Tells,
-    },
+    /// `distance`.
+    Reach { reach: f64, distance: bool },
     /// The reading levered at an arm between two `f64` bounds.
     Scale { lo: f64, hi: f64 },
     /// [`EndTerm::Bare`]'s quantity with an identity attached: the reading
@@ -1459,13 +1431,9 @@ impl TwoEnds {
 
     /// [`EndTerm::Less`]'s decision: the reading less the upper bound is
     /// the margin's lower end, and the reading less the lower one its upper.
-    ///
-    /// The lower end alone answers in the highest class of what the question
-    /// `tells` apart, and the upper one in the lowest.
     fn less<T: Decide>(
         reading: T,
         (lo, hi): (f64, f64),
-        tells: Tells,
         against: Against,
     ) -> Result<Decided, Indeterminate> {
         let end = |b: f64| (reading - T::from_bound(HeldBound(b))).sign_within(against);
@@ -1475,12 +1443,12 @@ impl TwoEnds {
         }
         one_sample(|| {
             let lower = end(hi);
-            if matches!(lower, Ok(d) if tells.alike(d.sign, Sign::Positive)) {
+            if matches!(lower, Ok(d) if d.sign == Sign::Positive) {
                 return (0, lower);
             }
             let upper = end(lo);
             match (&lower, &upper) {
-                (_, Ok(u)) if tells.alike(u.sign, Sign::Negative) => return (1, upper),
+                (_, Ok(u)) if u.sign == Sign::Negative => return (1, upper),
                 // The end that the agreed sign rests on: a `Zero` on the
                 // farther from zero.
                 (Ok(l), Ok(u)) if l.sign == u.sign => {
@@ -1506,38 +1474,130 @@ impl TwoEnds {
     /// Anywhere else a reach of zero decides some member. The reading is the
     /// ends with the reach put back, and the sums round to nearest as
     /// [`Allowance::no_smaller_bound_decides`]'s do.
-    ///
-    /// **A side between two signs that answer alike ends nothing**: a smaller
-    /// reach can put an end into the band's zero, which answers there. A
-    /// reading that no reach moves is undecided on it all the same, and its
-    /// leaf is split to the budget.
     fn reaching<T: Decide>(
         reading: T,
         reach: f64,
         distance: bool,
-        tells: Tells,
         against: Against,
     ) -> Result<Decided, Indeterminate> {
-        Self::less(reading, (-reach, reach), tells, against).map_err(|e| {
-            let alone = e.margin.ends().is_some_and(|(lo, hi)| {
-                let (lo, hi) = (lo + reach, hi - reach);
-                let side = if lo > 0.0 {
-                    Sign::Positive
-                } else {
-                    Sign::Negative
-                };
-                MarginDiag::enclosure(lo, hi).in_one_sliver(against.band())
-                    && !tells.alike(side, Sign::Zero)
-            });
+        Self::less(reading, (-reach, reach), against).map_err(|e| {
+            let alone = reading_alone(e.margin, reach);
             Indeterminate {
                 margin: if distance {
                     e.margin.floored()
                 } else {
                     e.margin
                 },
-                terminal_sliver: alone,
+                terminal_sliver: alone.is_some_and(|alone| alone.in_one_sliver(against.band())),
                 ..e
             }
+        })
+    }
+}
+
+/// The reading alone, of `ends` that a `reach` moved it out to each way.
+fn reading_alone(ends: MarginDiag, reach: f64) -> Option<MarginDiag> {
+    let (lo, hi) = ends.ends()?;
+    Some(MarginDiag::enclosure(lo + reach, hi - reach))
+}
+
+/// **The one sign that a question asks for**, against the two others, which
+/// it answers alike ([`Margin::of_one_sign`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Asked {
+    Negative,
+    Positive,
+}
+
+impl Asked {
+    /// The sign.
+    pub(crate) const fn sign(self) -> Sign {
+        match self {
+            Self::Negative => Sign::Negative,
+            Self::Positive => Sign::Positive,
+        }
+    }
+
+    /// Whether one reading answers, `true` for the sign asked for. The sides
+    /// of the band meet only on that sign's side of zero: a reading in band on
+    /// the other side is not of it, at any member.
+    fn answered(self, read: &Result<Decided, Indeterminate>, band: Band) -> Option<bool> {
+        match read {
+            Ok(decided) => Some(decided.sign == self.sign()),
+            Err(open) => {
+                let (lo, hi) = open.margin.ends()?;
+                let rest = match self {
+                    Self::Negative => lo >= -band.zero,
+                    Self::Positive => hi <= band.zero,
+                };
+                rest.then_some(false)
+            }
+        }
+    }
+}
+
+impl<T: Decide> Margin<T> {
+    /// **Whether this length is of the sign `asked`, for every candidate
+    /// within `reach` of it**: [`crate::k_stats::decide_negative`]'s and
+    /// [`decide_whether_positive`](crate::k_stats::decide_whether_positive)'s
+    /// reading. The sign is `asked` or, for the two others, `Zero`: the answer
+    /// and not the end that it was read at, so a box leaves what its members
+    /// leave.
+    ///
+    /// **A refusal is final exactly where the length alone lies in a side of
+    /// the band whose two edges answer differently**, which is the side of
+    /// the sign asked for. No smaller reach then puts both ends in one
+    /// answer. A length anywhere else answers by itself, and so may a smaller
+    /// reach.
+    pub(crate) fn of_one_sign(
+        self,
+        asked: Asked,
+        reach: Option<crate::solved::Reach>,
+        against: Against,
+    ) -> Result<Decided, Indeterminate> {
+        let band = against.band();
+        let said = |yes: bool, read: &Result<Decided, Indeterminate>| Decided {
+            sign: if yes { asked.sign() } else { Sign::Zero },
+            margin: seen(read),
+        };
+        let Some(reach) = reach else {
+            let read = self.reading.sign_within(against);
+            return match asked.answered(&read, band) {
+                Some(yes) => Ok(said(yes, &read)),
+                None => read,
+            };
+        };
+        let reach = reach.get();
+        // The end that is of the sign asked for wherever a candidate is, and
+        // the one that is so only where each is.
+        let (some, each) = match asked {
+            Asked::Negative => (-reach, reach),
+            Asked::Positive => (reach, -reach),
+        };
+        let end = |b: f64| (self.reading + T::from_bound(HeldBound(b))).sign_within(against);
+        if reach.is_nan() {
+            return end(f64::NAN);
+        }
+        one_sample(|| {
+            let some = end(some);
+            if asked.answered(&some, band) == Some(false) {
+                return (0, Ok(said(false, &some)));
+            }
+            let each = end(each);
+            if asked.answered(&each, band) == Some(true) {
+                return (1, Ok(said(true, &each)));
+            }
+            let ends = seen(&some).hull(seen(&each)).unwrap_or(MarginDiag::INVALID);
+            let alone = reading_alone(ends, reach).and_then(|alone| {
+                let (lo, _) = alone.ends()?;
+                let side = (lo > 0.0) == (asked == Asked::Positive);
+                Some(side && alone.in_one_sliver(band))
+            });
+            let refused = Indeterminate {
+                terminal_sliver: alone == Some(true),
+                ..Indeterminate::over_ends(ends, against, T::WITNESS)
+            };
+            (0, Err(refused))
         })
     }
 }
@@ -1701,12 +1761,10 @@ mod sealed {
         ) -> Result<Decided, Indeterminate> {
             match self.0 {
                 EndTerm::Bare { lo, hi } => Self::bare::<T>((lo, hi), against),
-                EndTerm::Less { lo, hi } => Self::less(reading, (lo, hi), Tells::Sign, against),
-                EndTerm::Reach {
-                    reach,
-                    distance,
-                    tells,
-                } => Self::reaching(reading, reach, distance, tells, against),
+                EndTerm::Less { lo, hi } => Self::less(reading, (lo, hi), against),
+                EndTerm::Reach { reach, distance } => {
+                    Self::reaching(reading, reach, distance, against)
+                }
                 EndTerm::Scale { lo, hi } => Self::scaled(reading, (lo, hi), against),
                 // A point scalar holds no hull, and no identity with it.
                 EndTerm::Identity { lo, hi } => match T::WITNESS {
@@ -2120,41 +2178,22 @@ impl<T: crate::real::Real> Margin<T> {
     /// length alone lies in one side of the band, since the reach may
     /// shrink with the box, down to none.
     pub fn either_way(self, reach: crate::solved::Reach) -> Margin<T, TwoEnds> {
-        self.either_way_telling(reach, Tells::Sign)
-    }
-
-    /// [`Margin::either_way`] for a question that answers some signs alike:
-    /// decided where the two ends give signs of one class of what it `tells`
-    /// apart, as the sign of the end that the answer rests on. A caller reads
-    /// no more of that sign than its class. The refusal is final only where
-    /// the side of the band that this length lies in parts two classes.
-    pub fn either_way_telling(
-        self,
-        reach: crate::solved::Reach,
-        tells: Tells,
-    ) -> Margin<T, TwoEnds> {
-        self.at_every_candidate(reach, false, tells)
+        self.at_every_candidate(reach, false)
     }
 
     /// **This distance, read at one candidate, for every candidate within
     /// `reach` of it**: [`Margin::either_way`], its refusal said from zero
     /// up, since no distance is negative.
     pub fn within(self, reach: crate::solved::Reach) -> Margin<T, TwoEnds> {
-        self.at_every_candidate(reach, true, Tells::Sign)
+        self.at_every_candidate(reach, true)
     }
 
-    fn at_every_candidate(
-        self,
-        reach: crate::solved::Reach,
-        distance: bool,
-        tells: Tells,
-    ) -> Margin<T, TwoEnds> {
+    fn at_every_candidate(self, reach: crate::solved::Reach, distance: bool) -> Margin<T, TwoEnds> {
         Margin {
             reading: self.reading,
             terms: TwoEnds(EndTerm::Reach {
                 reach: reach.get(),
                 distance,
-                tells,
             }),
         }
     }

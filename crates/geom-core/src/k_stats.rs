@@ -251,8 +251,8 @@ use core::mem::ManuallyDrop;
 
 use crate::decision::{Mint, Names, Predicate};
 use crate::predicate::{
-    Against, Band, Decide, Decided, Indeterminate, Margin, MarginDiag, MarginTerms, MissTerms,
-    Sign, SizedPass, UpperBound,
+    Against, Asked, Band, Decide, Decided, Indeterminate, Margin, MarginDiag, MarginTerms,
+    MissTerms, Sign, SizedPass, UpperBound,
 };
 use crate::real::Real;
 // Only `Probe`'s impls name this.
@@ -2574,6 +2574,58 @@ pub fn decide_miss<T: Decide, A: MissTerms, N: Names>(
         Sign::Positive => Miss::Shown(decided.margin),
         Sign::Zero | Sign::Negative => Miss::NotShown,
     })
+}
+
+/// **Whether a signed length is negative, for every candidate within `reach`
+/// of the one it was read at**, against zero and positive together: decided
+/// and logged under `name` as [`decide`] logs, `Zero` for the rest. `None` is
+/// a length with no other candidate, read once.
+///
+/// It answers where the sign would not be told: a length on the other side of
+/// zero is not negative, in the band or past it.
+///
+/// # Errors
+///
+/// The band's escalation, over the two ends where the candidates do not
+/// answer alike. It is final exactly where the length alone lies in the
+/// negative side of the band.
+pub fn decide_negative<T: Decide, N: Names>(
+    name: N,
+    length: Margin<T>,
+    reach: Option<Reach>,
+    band: Band,
+) -> Result<bool, N::Escalation> {
+    decide_one_sign(name, length, reach, Asked::Negative, band)
+}
+
+/// **Whether a signed length is positive, for every candidate within `reach`
+/// of the one it was read at**, against zero and negative together:
+/// [`decide_negative`]'s mirror. [`decide_positive`] is a gate, which refuses
+/// what is not positive; here that is an answer.
+///
+/// # Errors
+///
+/// As [`decide_negative`]'s, on the positive side.
+pub fn decide_whether_positive<T: Decide, N: Names>(
+    name: N,
+    length: Margin<T>,
+    reach: Option<Reach>,
+    band: Band,
+) -> Result<bool, N::Escalation> {
+    decide_one_sign(name, length, reach, Asked::Positive, band)
+}
+
+fn decide_one_sign<T: Decide, N: Names>(
+    name: N,
+    length: Margin<T>,
+    reach: Option<Reach>,
+    asked: Asked,
+    band: Band,
+) -> Result<bool, N::Escalation> {
+    let read = || length.of_one_sign(asked, reach, band.into());
+    classify_as(name.predicate(), read, |source| source)
+        .map(|decided| decided.sign == asked.sign())
+        .map_err(|e| name.escalation(e, Mint(())))
 }
 
 /// **Whether a distance is zero, held from above and measured below**: the

@@ -40,8 +40,9 @@ use std::sync::OnceLock;
 use geom_brep::curve_pair::on_surface::{
     Charted, FamilyRefusal, MeetRefusal, MeetingReach, Met, OnSurface, Reached, Shape, SurfaceCurve,
 };
+use geom_core::k_stats::decide_whether_positive;
 use geom_core::solved::{Reach, decide_reaching_signed};
-use geom_core::{Band, Decide, Indeterminate, Margin, Point2, Point3, Sign, Tells, Vec3};
+use geom_core::{Band, Decide, Indeterminate, Margin, Point2, Point3, Sign, Vec3};
 
 use crate::Uncrossable;
 use crate::UncrossableCarrier;
@@ -1334,17 +1335,15 @@ impl<T: Decide, C: Placing<T>> Leg<T, C> {
             return Ok(true);
         };
         let image = image.map(Reach::of);
-        // At an open end `Zero` and `Negative` answer alike, off the leg.
-        let tells = if end.open {
-            Tells::Positive
-        } else {
-            Tells::Sign
-        };
         let row = geom_core::Handed(end.row);
-        match decide_reaching_signed(row, end.place - s, image, band, tells).map_err(in_band)? {
+        let short = end.place - s;
+        // At an open end `Zero` and `Negative` answer alike, off the leg.
+        if end.open {
+            return decide_whether_positive(row, Margin::of(short), image, band).map_err(in_band);
+        }
+        match decide_reaching_signed(row, short, image, band).map_err(in_band)? {
             Sign::Positive => Ok(true),
             Sign::Negative => Ok(false),
-            Sign::Zero if end.open => Ok(false),
             Sign::Zero => Err(RayFault::Graze),
         }
     }
@@ -1886,8 +1885,7 @@ impl<T: Decide> Places<T> {
         band: Band,
     ) -> Result<Option<Spread<T>>, Fault> {
         let decide = |value, reach: Option<T>| {
-            decide_reaching_signed(at, value, reach.map(Reach::of), band, Tells::Sign)
-                .map_err(in_band)
+            decide_reaching_signed(at, value, reach.map(Reach::of), band).map_err(in_band)
         };
         match self {
             Self::Round(circle) => {
@@ -2949,13 +2947,14 @@ mod tests {
         assert!(matches!(read(0.0, 5e-10), Ok(None)));
     }
 
-    /// **A landing just past an open end is split where its reach leaves it
-    /// open, and a smaller reach puts it off the leg**: 3 nm past, within
-    /// 4.5 nm, it may be on the leg or off it, and within 3 nm it is off or
-    /// at the end, which are alike there. Red where the first is final, as it
-    /// is where the question is taken to tell the end from what is past it.
+    /// **A landing by an open end is split for its reach where it stands past
+    /// the end, and is a sliver where it stands short of it**: 3 nm past,
+    /// within 4.5 nm, it may be on the leg or off it, and within 3 nm it is
+    /// off or at the end, which are alike there. 3 nm short, no reach tells it
+    /// from the end. Red where the first is final, as it is where the question
+    /// is taken to tell the end from what is past it.
     #[test]
-    fn a_landing_just_past_an_open_end_is_split_for_its_reach() {
+    fn a_landing_past_an_open_end_is_split_and_one_short_of_it_is_a_sliver() {
         use geom_core::{Interval, Real as _};
         let at = |x: f64| Interval::from_f64(x);
         let leg = Leg {
@@ -2969,16 +2968,18 @@ mod tests {
                 open: true,
             }),
         };
-        let read = |reach: f64| {
-            let y = Point3::new(at(1.0 + 3e-9), at(0.0), at(0.0));
+        let read = |past: f64, reach: f64| {
+            let y = Point3::new(at(1.0 + past), at(0.0), at(0.0));
             match leg.place(y, Some(MeetingReach::Space(at(reach))), AT, b()) {
                 Ok(on) => Ok(on.is_some()),
                 Err(RayFault::InBand(RegionRefusal::Escalated(d))) => Err(d.terminal_sliver),
                 Err(other) => unreachable!("{other:?}"),
             }
         };
-        assert_eq!(read(4.5e-9), Err(false));
-        assert_eq!(read(3e-9), Ok(false));
+        assert_eq!(read(3e-9, 4.5e-9), Err(false));
+        assert_eq!(read(3e-9, 3e-9), Ok(false));
+        assert_eq!(read(-3e-9, 4.5e-9), Err(true));
+        assert_eq!(read(-3e-9, 3e-9), Err(true));
     }
 
     /// **A landing whose reach shares its parameter is split, and decided

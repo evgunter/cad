@@ -52,14 +52,14 @@ with one record, and final by the reading alone. That PR put `decide_reaching`
 and `edge_join::past` on it. `decide_reaching_signed` and `within_eps_along`
 are on it now.
 
-It takes which signs the question answers alike (`Tells`), since two of these
-readings are no one sign over both ends: whether a gap is past ε, and whether a
-place is short of a leg's open end.
+Two readings are no one sign over both ends: whether a gap is past ε, and
+whether a place is short of a leg's open end. They ask for one sign against
+the rest, `k_stats::decide_negative` and `decide_whether_positive`.
 
 **"Final where the reading alone lies in the band" is too wide for those.** A
 landing 3 nm past a leg's open end, within 4.5 nm, may be on the leg or off it,
-and within 3 nm it is off. So the side of the band that the reading lies in has
-to part two of the question's answers.
+and within 3 nm it is off. So a refusal is final exactly where the reading alone
+lies in a side of the band whose two edges answer differently.
 
 **Two of the six ask something else.**
 
@@ -72,7 +72,8 @@ to part two of the question's answers.
 
 `within_span` and `clear_of` read two meters, and `curve_pair::arcs_run`
 `run_of` two lengths, one from below and one from above. None is one value at
-both its ends.
+both its ends. (`run_of` was also final on the first of those lengths alone,
+which grows on a smaller box; its own lane cures that as it rewrites it.)
 
 The two margin doors have [their own
 row](two-margin-doors-for-a-bound-are-told-apart-by-prose-alone.md).

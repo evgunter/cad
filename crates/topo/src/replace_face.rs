@@ -225,14 +225,14 @@ use geom::SurfaceKind;
 use geom::{Curve3, NurbsCurve3, NurbsSurface, Surface};
 use geom_brep::{EdgeCurveSpec, EdgeDescription, EdgeDescriptionSpec, Nappe, SurfacePair};
 use geom_core::decision::Escalation;
-use geom_core::k_stats::{decide, decide_reported};
+use geom_core::k_stats::{decide, decide_negative, decide_reported};
 use geom_core::ladder::{Answering, Climb, Kept, Rung, climb, decided};
 use geom_core::scalar_map::resting_on;
 use geom_core::solved::Reach;
 use geom_core::{
     Affine3, Band, BandError, COINCIDENCE_RECOURSE, Decide, Decided, Indeterminate,
     KERNEL_DEFECT_ENDING, KERNEL_OR_FILE_DEFECT_ENDING, MOVE_RECOURSE, Margin, MarginDiag,
-    NOT_YET_ENDING, Point3, Real, Sign, Tells, Tol, Vec3, WorkAllowance, WorkNeed,
+    NOT_YET_ENDING, Point3, Real, Sign, Tol, Vec3, WorkAllowance, WorkNeed,
 };
 
 use crate::attach::{Rechart, Redescription};
@@ -5010,9 +5010,8 @@ fn within_eps_along<T: Decide>(
     };
     // `ε − gap` is negative where the gap is past ε, and the question is only
     // whether it is.
-    let margin = margin.either_way_telling(along, Tells::Negative);
-    geom_core::k_stats::decide_reported(ReplaceFaceRead::VertexAgreement, margin, band)
-        .map(|d| !past_eps(&d))
+    decide_negative(ReplaceFaceRead::VertexAgreement, margin, Some(along), band)
+        .map(|past| !past)
         .map_err(Escalation::erased)
 }
 
@@ -9462,6 +9461,29 @@ mod corner_rows {
             matches!(pair(20.0 * eps, reach(4.0 * eps)), Ok(Some(_))),
             "past ε at every candidate"
         );
+    }
+
+    /// **A corner's disagreement under a reach is final where its gap alone is
+    /// between ε and the band's edge, and split where it is within ε**: a gap
+    /// of half ε within three of it may stand past ε, and within one it does
+    /// not. A gap in between is undecided under any reach. Red where every
+    /// refusal is final, and where none is.
+    #[test]
+    fn a_gap_within_eps_is_split_for_its_reach_and_one_between_is_a_sliver() {
+        use super::within_eps_along;
+        use geom_core::solved::Reach;
+        use geom_core::{Interval, Real as _};
+        let (tol, band) = (Tol::witness(), Band::linear(Tol::witness()).unwrap());
+        let eps = band.zero();
+        let read = |gap: f64, reach: f64| {
+            let reach = Some(Reach::metres(reach * eps));
+            within_eps_along(Interval::from_f64(gap * eps), reach, tol, band)
+                .map_err(|d| d.terminal_sliver)
+        };
+        assert_eq!(read(0.5, 3.0), Err(false));
+        assert_eq!(read(0.5, 1.0), Ok(true));
+        assert_eq!(read(4.0, 3.0), Err(true));
+        assert_eq!(read(4.0, 30.0), Err(true));
     }
 
     /// **Two ends of a corner's reach that are decided apart are its
