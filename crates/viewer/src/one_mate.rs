@@ -332,9 +332,11 @@ impl core::fmt::Display for Degrees {
         if degrees < 1e-4 {
             return f.write_str("less than 0.0001°");
         }
-        let places = (2.0 - degrees.log10().floor()).clamp(0.0, 6.0);
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-        let said = format!("{degrees:.*}", places as usize);
+        let (mut places, mut scaled) = (0, degrees);
+        while scaled < 100.0 && places < 6 {
+            (places, scaled) = (places + 1, scaled * 10.0);
+        }
+        let said = format!("{degrees:.places$}");
         let said = if said.contains('.') {
             said.trim_end_matches('0').trim_end_matches('.')
         } else {
@@ -834,7 +836,7 @@ fn heading(pose: &PoseValue<f64>) -> Option<UnitVec3<f64>> {
 
 /// The angle between two unit vectors, in radians.
 fn angle(a: Vec3<f64>, b: Vec3<f64>) -> f64 {
-    a.cross(b).norm().atan2(a.dot(b))
+    pncad::geom_core::Real::atan2(a.cross(b).norm(), a.dot(b))
 }
 
 /// **The directions a mate's sense turns round**, of one of its poses: a

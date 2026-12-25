@@ -7829,6 +7829,18 @@ fn together(
     })
 }
 
+/// `by` the other way: a number as the number, in its unit, and any other
+/// formula negated as it is written.
+fn negated(by: &Formula) -> Result<Formula, pncad::document::DimensionError> {
+    match by
+        .as_quantity()
+        .filter(|number| number.distribution().is_none())
+    {
+        Some(number) => Formula::literal_with_unit(-number.value(), by.dim(), number.unit()),
+        None => Formula::neg(by.clone()),
+    }
+}
+
 /// **`mate`, what is left of the mate `pair` was of, stood off by `by`** as
 /// the whole was: along its own direction, the way the whole's ran. Answers
 /// whether it is: not where no row left runs along it. `first` is its first
@@ -7878,7 +7890,7 @@ fn stand_off_whole(
     };
     let signed = match runs_on {
         Some(true) => by.clone(),
-        Some(false) => match Formula::neg(by.clone()) {
+        Some(false) => match negated(by) {
             Ok(by) => by,
             Err(_) => return false,
         },

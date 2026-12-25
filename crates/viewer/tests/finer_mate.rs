@@ -227,6 +227,16 @@ fn edges_and_holes_make_a_mate_finer_too() {
             }
         }
     }
+    // The block's front edge on the plate's rear one: the block is turned
+    // about, whichever way the two edges run, so both faces lie one side of
+    // the line.
+    let mut scene = Scene::blocks();
+    let mut tool = scene.mated(&[REST]);
+    let rear = scene.edge_named(LEFT, [0.0, HALF[LEFT], TOP], X);
+    let edges = vec![scene.front_edge(RIGHT, 0.0), scene.edge(LEFT, rear)];
+    scene.pick_pair(&mut tool, edges);
+    assert!(scene.holds(REST, -1.0) && scene.holds((FRONT, REAR), 1.0));
+
     // Two tubes, the axes read off their bores.
     let mut scene = Scene::tubes();
     let mut tool = scene.editor();
@@ -340,9 +350,8 @@ fn each_pair_is_edited_by_itself() {
     let mut tool = scene.mated(&[REST, RIGHT_LEVEL, FRONT_LEVEL]);
     // The second pair's side on the copy picked again: its other side.
     tool.focus(1);
-    let other = vec![scene.face(RIGHT, BACK_X), scene.face(LEFT, BACK_X)];
-    scene.give(&mut tool, vec![other[0].clone()]);
-    scene.give(&mut tool, vec![other[1].clone()]);
+    let other = scene.faces((BACK_X, BACK_X));
+    scene.give(&mut tool, other);
     scene.lands(&mut tool);
     assert!(scene.holds(REST, -1.0) && scene.holds(FRONT_LEVEL, 1.0));
     assert!(
@@ -443,7 +452,7 @@ fn what_a_finer_mate_lets_go_of_is_listed() {
     assert!(moved.abs() < 1e-3, "it slid {moved} along the side");
 
     // Zeros go unsaid.
-    let mut scene = Scene::blocks();
+    let scene = Scene::blocks();
     let mut tool = scene.editor();
     let picks = scene.faces(REST);
     scene.give(&mut tool, picks);
@@ -720,7 +729,7 @@ fn a_cut_written_by_hand_opens_and_is_kept() {
             }
         }
     }
-    // A frame turned over whole, and a cut beside a named plane.
+    // A frame turned over whole is one row, and one of three pairs three.
     let mut scene = Scene::blocks();
     let cut = |scene: &Scene, body: usize, over: bool| {
         let mut held = scene.selected(body, if body == LEFT { UP } else { DOWN });
@@ -735,6 +744,44 @@ fn a_cut_written_by_hand_opens_and_is_kept() {
         }
         held
     };
+    // One stood off as a whole along its `z`, which runs down where the first
+    // pair is opposed: each pair that goes leaves the copy as it stands, and
+    // the offset is the flag's where the first still says which way.
+    for (goes, kept) in [(2, true), (1, true), (0, false)] {
+        let mut scene = Scene::blocks();
+        let to = cut(&scene, LEFT, true);
+        let to = posed(PoseDef::Slide {
+            along: RoleRead::through(to.read.clone(), PoseRole::Z),
+            pose: to,
+            by: len(-0.004),
+        });
+        let on = cut(&scene, RIGHT, false);
+        scene.write(Mate {
+            on,
+            to,
+            sensed: None,
+        });
+        let stood = scene.at([0.0; 3]);
+        assert!((stood[2] - TOP - 0.004).abs() < 1e-9, "{stood:?}");
+        let mut tool = scene.editor();
+        assert_eq!(tool.rows().len(), 3);
+        tool.strike(goes, true);
+        let (doc, ev) = scene.session.landed_pair().expect("landed");
+        let proposal = tool
+            .proposal(doc, ev, scene.session.tol())
+            .expect("a bundle");
+        let gone: Vec<_> = (proposal.offsets_gone.iter())
+            .filter_map(Formula::literal_value)
+            .collect();
+        assert_eq!(gone, if kept { vec![] } else { vec![-0.004] }, "{goes}");
+        scene.lands(&mut tool);
+        let at = scene.at([0.0; 3]);
+        assert!(near(at, stood), "{goes} removed: {at:?}, not {stood:?}");
+        let by = scene.editor().rows()[0]
+            .offset()
+            .and_then(Formula::literal_value);
+        assert_eq!(by, kept.then_some(0.004), "{goes} removed");
+    }
     for (over, rows) in [(true, 1), (false, 3)] {
         let to = cut(&scene, LEFT, !over);
         let mate = Mate {
