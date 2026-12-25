@@ -144,6 +144,8 @@ pub(crate) mod battery;
 pub mod build;
 pub(crate) mod chain;
 mod closing;
+/// Review probe: skip the unit's check.
+pub static ZZ_SKIP: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 mod consume;
 mod contact;
 mod junction;

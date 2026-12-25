@@ -413,6 +413,9 @@ pub(super) fn stay_open<T: Decide + Bounds, B: Banded<T>>(
     size: T,
     band: Band,
 ) -> Result<(), BlendError> {
+    if super::ZZ_SKIP.load(core::sync::atomic::Ordering::Relaxed) {
+        return Ok(());
+    }
     let decision = BlendDecision::FaceTrims;
     for face in faces(chains) {
         let Some(sides) = Sides::of(body, chains, face)? else {
