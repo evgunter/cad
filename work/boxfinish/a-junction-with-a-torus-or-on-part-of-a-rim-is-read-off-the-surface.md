@@ -2,10 +2,11 @@
 id: a-junction-with-a-torus-or-on-part-of-a-rim-is-read-off-the-surface
 kind: issue
 title: An edge at a junction with a torus, or on part of a rim, is still read against the other surface
-status: open
+status: dispatched
 opened: 2026-12-25
 priority: P1
 cost: M
+branch: boxfinish/a-second-cuts-ties-are-ties
 ---
 
 
