@@ -2010,3 +2010,6 @@ fn beyond<T: Decide>(a: T, b: T, band: Band) -> Pick {
 #[cfg(test)]
 #[allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 mod rows;
+#[cfg(test)]
+#[allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
+mod review_rows;
