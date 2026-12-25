@@ -9,12 +9,12 @@ use std::collections::BTreeMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::Ordering::Relaxed;
 
-use geom_core::{Angle, Point2, Point3, RigidMotion, Tol, UnitVec3, Vec3};
+use geom_core::{Angle, Point2, Point3, RigidMotion, Tol, UnitVec3};
 use profile::SketchPlane;
 use profile::test_support::bulge_loop;
 use sweep::Revolution;
 use sweep::blend::{chamfer_edges, fillet_edges};
-use sweep::test_support::{block, extruded, finished, prism, prism_on, revolved_about_y, sketch_at};
+use sweep::test_support::{block, finished, prism, prism_on, revolved_about_y};
 use topo::{AtRestBody, Body, Draft, EdgeKey, FaceKey, NeutralPlane, ReplaceFaceError, ShellError};
 
 type P = [f64; 2];
@@ -565,7 +565,8 @@ fn review_volumes_near_the_limit() {
         let (w, d, c, h) = (g.r(2.0, 6.0), g.r(1.1, 2.0), g.r(0.3, 1.0), g.r(5.0, 8.0));
         let b = sharp(&[[c, 0.0], [w, 0.0], [w, d], [0.0, d], [0.0, c]], h);
         // The flat at x = 0 loses t at the wall and t(√2 − 1) at the cut.
-        let stop = ((d - c) / 2.0_f64.sqrt()).min(0.5 * d);
+        // The cut itself, c√2 long, loses t·tan 22.5° at each end.
+        let stop = ((d - c) / 2.0_f64.sqrt()).min(0.5 * d).min(c * 2.0_f64.sqrt() / (2.0 * (2.0_f64.sqrt() - 1.0)));
         for s in [0.3, 0.9, 0.999999] {
             let t = s * stop;
             let Ok(got) = shelled(&b, t, &[]) else { panic!("w {w} d {d} c {c} t {t} refuses") };
@@ -579,4 +580,190 @@ fn review_volumes_near_the_limit() {
     }
     println!("volumes: {n} walls, worst excess past the pad {worst:e}");
     assert!(worst < 1e-12);
+}
+
+fn named(b: &AtRestBody<f64>, t: f64) -> Option<(FaceKey, f64)> {
+    let Err(ShellError::Face { face, error }) = shelled(b, t, &[]) else { return None };
+    match *error {
+        ReplaceFaceError::MovedCornersPass { used_up: Some(u), .. } => Some((face, u.across)),
+        _ => None,
+    }
+}
+
+/// Which face is named, and which is where the other side is asked first.
+fn both_ways(what: &str, hi: f64, make: impl Fn() -> AtRestBody<f64>) {
+    let Some(b) = quiet(make) else {
+        println!("== {what}: NOT BUILT");
+        return;
+    };
+    let Some((lo, hi)) = quiet(|| limit(&b, hi, 24)).flatten() else {
+        println!("== {what}: no limit");
+        return;
+    };
+    let t = hi * 1.001;
+    let (one, two) = (named(&b, t), as_mutant(11, || named(&b, t)));
+    println!("== {what}: builds to {lo}; at {t}: {}", shelled(&b, t, &[]).map(|_| ()).map_or_else(|e| format!("[{}] {e}", about(&b, &e)), |_| "builds".into()));
+    if let (Some(one), Some(two)) = (one, two) && one.0 != two.0 {
+        let say = |f| about(&b, &ShellError::Face { face: f, error: Box::new(ReplaceFaceError::EmptyGroup) });
+        println!("   BOTH FACES TURN: head names [{}], the other is [{}]", say(one.0), say(two.0));
+    }
+}
+
+fn minus(a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> AtRestBody<f64> {
+    let topo::BooleanResult::Body(out) = topo::subtract(a, b, tol()).unwrap() else { panic!("no solid") };
+    out.body
+}
+fn meet(a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> AtRestBody<f64> {
+    let topo::BooleanResult::Body(out) = topo::intersect(a, b, tol()).unwrap() else { panic!("no solid") };
+    out.body
+}
+
+#[test]
+fn review_picks_and_tangent_edges() {
+    // Three bottom edges rounded: the flat's two short ends are both tangent to a round.
+    for d in [0.0045, 0.0055, 0.0065] {
+        case(&format!("60 by {} by 30 mm, front, left and right bottom edges rounded at 4 mm", d * 1e3), 0.01, || {
+            round(&finished("b", block::<f64>(0.06, d, 0.03, tol()), tol()), 0.004, |p, q| {
+                p.z.abs() + q.z.abs() < 1e-9 && !((p.y - d).abs() < 1e-9 && (q.y - d).abs() < 1e-9)
+            })
+        });
+    }
+    // A corner cut off in plan, and the bottom rounded all the way round.
+    case("a block with a cut corner, all its bottom edges rounded", 0.01, || {
+        round(&sharp(&[[0.0, 0.0], [0.057, 0.0], [0.06, 0.003], [0.06, 0.04], [0.0, 0.04]], 0.03), 0.004, |p, q| p.z.abs() + q.z.abs() < 1e-9)
+    });
+    // One side a little wider than the other.
+    for skew in [1e-6, 1e-5, 1e-4, 5e-4] {
+        case(&format!("a flat 1.5 mm wide at one end and {} mm wider at the other", skew * 1e3), 0.01, || {
+            round(&sharp(&[[0.0, 0.0], [0.06, 0.0], [0.06, 0.0055 + skew], [0.0, 0.0055]], 0.03), 0.004, |p, q| p.y.abs() + q.y.abs() + p.z.abs() + q.z.abs() < 1e-9)
+        });
+    }
+    // One corner section, made by several doors.
+    let c = f64::to_radians(40.0);
+    let (cx, cy) = (0.01 * c.cos(), 0.01 * c.sin());
+    let cutters = |z0: f64, h: f64| {
+        let over = finished("over", sweep::test_support::prism_at(vec![(Point2::new(-0.03, 0.008), 0.0), (Point2::new(0.03, 0.008), 0.0), (Point2::new(0.03, 0.03), 0.0), (Point2::new(-0.03, 0.03), 0.0)], z0, h, tol()), tol());
+        let (dx, dy) = (0.004 - cx, 0.008 - cy);
+        let k = 4.0;
+        let p0 = [cx - k * dx, cy - k * dy];
+        let p1 = [cx + k * dx, cy + k * dy];
+        let n = [-dy, dx].map(|v| -v * 8.0);
+        let slab = vec![p0, [p0[0] + n[0], p0[1] + n[1]], [p1[0] + n[0], p1[1] + n[1]], p1];
+        let area: f64 = (0..4).map(|i| { let (a, b) = (slab[i], slab[(i + 1) % 4]); a[0] * b[1] - a[1] * b[0] }).sum();
+        let slab: Vec<P> = if area > 0.0 { slab } else { slab.into_iter().rev().collect() };
+        let slant = finished("slant", sweep::test_support::prism_at(slab.iter().map(|&[x, y]| (Point2::new(x, y), 0.0)).collect(), z0, h, tol()), tol());
+        (over, slant)
+    };
+    let rod = || pr(&[([-0.01, 0.0], 1.0), ([0.01, 0.0], 1.0)], 0.05);
+    both_ways("shaft cut by two milling passes", 0.0095, || {
+        let (o, s) = cutters(-0.01, 0.07);
+        minus(&minus(&rod(), &o), &s)
+    });
+    both_ways("the same, the chamfer first", 0.0095, || {
+        let (o, s) = cutters(-0.01, 0.07);
+        minus(&minus(&rod(), &s), &o)
+    });
+    both_ways("the shaft's extrusion", 0.0095, || d_shaft_chamfered(0.004, 40.0));
+    for turn in [0.4, 1.0, 2.0] {
+        both_ways(&format!("a D-section with a cut corner swept round an axis by {turn}"), 0.0095, || {
+            let a = [-0.006, 0.008];
+            let big = 2.0 * PI + c - f64::atan2(a[1], a[0]);
+            turned(&[([cx + 0.06, cy], 0.0), ([0.064, 0.008], 0.0), ([0.054, 0.008], (big / 4.0).tan())], Revolution::Partial(turn))
+        });
+        both_ways(&format!("a half-round section with a small third side swept by {turn}"), 0.0095, || {
+            // A half disc on the axis side with its corner cut.
+            turned(&[([0.05, 0.0], 0.0), ([0.069, 0.0], 0.0), ([0.0699, 0.002], 0.75)], Revolution::Partial(turn))
+        });
+    }
+    both_ways("a shaft trimmed by one intersection", 0.0095, || {
+        let (o, s) = cutters(-0.01, 0.07);
+        minus(&minus(&finished("r", block::<f64>(0.001, 0.001, 0.001, tol()), tol()), &o), &s)
+    });
+    // The D-shaft with the end rounded or tilted, at the general door.
+    both_ways("the shaft met by a leaning slab", 0.0095, || {
+        let lean = finished("lean", prism_on(SketchPlane::from_frame(RigidMotion::axes_yz(Point3::new(-0.03, 0.0, 0.0))),
+            vec![(Point2::new(-0.03, 0.01), 0.0), (Point2::new(0.03, 0.013), 0.0), (Point2::new(0.03, 0.04), 0.0), (Point2::new(-0.03, 0.04), 0.0)], 0.06, tol()), tol());
+        meet(&d_shaft_chamfered(0.004, 40.0), &lean)
+    });
+    let _ = meet;
+}
+
+/// How often both faces beside the edge turn, over random three- to
+/// five-sided sections with a long arc, so that the order they are stored in picks.
+#[test]
+fn review_sweep_both_faces_turn() {
+    let mut g = Lcg(seed() ^ 31);
+    let (mut asked, mut both, mut cap) = (0, 0, 0);
+    for i in 0..count(40) {
+        let n = 2 + g.n(3);
+        // `n` straight sides over a part of the circle, and one arc for the rest.
+        let part = g.r(0.6, 2.6);
+        let mut cuts: Vec<f64> = (0..n - 1).map(|_| g.r(0.1, 0.9)).collect();
+        cuts.sort_by(f64::total_cmp);
+        let mut vs = vec![([1.0, 0.0], 0.0)];
+        for u in cuts {
+            let r = g.r(0.85, 0.99);
+            vs.push(([r * (u * part).cos(), r * (u * part).sin()], 0.0));
+        }
+        vs.push(([part.cos(), part.sin()], ((2.0 * PI - part) / 4.0).tan()));
+        let door = g.n(2);
+        let Some(b) = quiet(|| match door {
+            0 => pr(&vs, 6.0),
+            _ => turned(&vs.iter().map(|&([x, y], b)| ([x + 5.0, y], b)).collect::<Vec<_>>(), Revolution::Partial(1.5)),
+        }) else { continue };
+        let Some((_, hi)) = quiet(|| limit(&b, 0.98, 18)).flatten() else { continue };
+        let t = hi * 1.0005;
+        let Some(one) = named(&b, t) else { continue };
+        let Some(two) = as_mutant(11, || named(&b, t)) else { continue };
+        asked += 1;
+        if one.0 != two.0 {
+            both += 1;
+            let corners = ring(&b, one.0).len();
+            let other = ring(&b, two.0).len();
+            let is_cap = |f: FaceKey| {
+                let r = ring(&b, f);
+                if door == 0 { r.iter().all(|p| (p.z - r[0].z).abs() < 1e-9) } else { matches!(b.face_surface(f), Ok(geom::Surface::Plane { frame, .. }) if frame.axis().y.abs() < 1e-6) }
+            };
+            if is_cap(one.0) {
+                cap += 1;
+                println!("WRONG #{i} door {door} {vs:?} t={t}: names the end face ({corners} corners), across {}; the other has {other}", one.1);
+            }
+        }
+    }
+    println!("both faces turn in {both} of {asked} named; the head names the end face, which has not run out, in {cap}");
+}
+
+/// The public one-chart door, whose neighbours stand still.
+#[test]
+fn review_one_face_offset() {
+    let b = drafted(&finished("c", block::<f64>(0.04, 0.06, 0.04, tol()), tol()), 0.0, f64::to_radians(20.0));
+    let top = b.faces().map(|(f, _)| f).find(|&f| ring(&b, f).iter().all(|p| (p.z - 0.04).abs() < 1e-9)).unwrap();
+    for d in [0.001, 0.01, 0.02, 0.03] {
+        let mut body: Body<f64> = Body::clone(&b);
+        let got = topo::replace_face_offset(&mut body, top, d, tol(), geom_core::WorkAllowance::ONE);
+        println!("top out by {d}: {}", got.map(|_| ()).map_or_else(|e| e.to_string(), |_| "builds".into()));
+    }
+}
+
+/// The section whose cut corner runs out, turned: every wall asked, with the
+/// thin solid's volume to hold to an integral worked out elsewhere (`turned.py`).
+#[test]
+fn review_turned_d_section() {
+    let c = f64::to_radians(40.0);
+    let a = [-0.006, 0.008];
+    let big = 2.0 * PI + c - f64::atan2(a[1], a[0]);
+    let vs = [([0.01 * c.cos() + 0.06, 0.01 * c.sin()], 0.0), ([0.064, 0.008], 0.0), ([0.054, 0.008], (big / 4.0).tan())];
+    let b = turned(&vs, Revolution::Partial(1.0));
+    let whole = topo::mass_properties(&b, tol(), topo::test_support::pinned_resolution(tol())).unwrap().enclosure.volume;
+    println!("whole {whole}");
+    for i in 0..14 {
+        let t = 0.0070 + 0.00015 * i as f64;
+        match shelled(&b, t, &[]) {
+            Ok(s) => {
+                let v = topo::mass_properties(&s, tol(), topo::test_support::pinned_resolution(tol())).unwrap().enclosure;
+                println!("t={t:.5}: builds, cavity {:e} pad {:e}", whole - v.volume, v.volume_pad);
+            }
+            Err(e) => println!("t={t:.5}: {} {}", name_of(&e), e.to_string().chars().take(200).collect::<String>()),
+        }
+    }
 }
