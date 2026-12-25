@@ -2875,6 +2875,10 @@ NOT_BOUND = {
     "GeomRef": SHAPE,
     "Mat3": SHAPE,
     "MassPropsError": SHAPE,
+    # A volume and an area at one scalar, the type of the two sums that a
+    # `MassProperties` holds (`MassProperties::closed` in
+    # `MEMBERS_NOT_BOUND`): Python reads their report.
+    "Mass": SHAPE,
     # A certificate's bracket, which a Python caller never holds: the
     # certificate crosses only as the door that measures through it.
     "VolumeEnclosure": SHAPE,
@@ -4461,6 +4465,12 @@ MEMBERS_NOT_BOUND = {
     # through `ValidationFinding` where a body is validated; the finding
     # names its copies and site, which is what a caller acts on.
     "InterferenceFinding::evidence": SHAPE,
+    # A volume is a sum of closed forms at the scalar beside an enclosure
+    # of the rest, kept apart so that the first holds its tangent and its
+    # expression. Python's scalar is a float, which has neither: it reads
+    # the two together, as `volume` and `surface_area` with their pads.
+    "MassProperties::closed": SHAPE,
+    "MassProperties::quadrature": SHAPE,
     # The replay structure is the lattice's own bookkeeping; no Python
     # value is ever one.
     "ClosedLoop::structure": INTERIOR,
