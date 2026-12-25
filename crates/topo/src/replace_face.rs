@@ -4982,7 +4982,8 @@ fn corner_apart<T: Decide>(
 /// candidate within `along` of it** (metres; a stored crossing's reach):
 /// within where `gap + along` is, past where `gap − along` is, and
 /// otherwise undecided over the two, one decision under
-/// `ReplaceFaceRead::VertexAgreement`. With no reach it is [`gap_within_eps_along`]'s reading.
+/// `ReplaceFaceRead::VertexAgreement`. With no reach it is
+/// [`gap_within_eps_along`]'s reading.
 ///
 /// # Errors
 ///
@@ -5009,8 +5010,8 @@ fn within_eps_along<T: Decide>(
                 .map_err(source);
         }
     };
-    // `ε − gap` is negative where the gap is past ε, and the question is only
-    // whether it is.
+    // `ε − gap` is negative where the gap is past ε, and it is never past ε
+    // itself, so whether it is negative is the whole question.
     decide_whether_negative(ReplaceFaceRead::VertexAgreement, margin, Some(along), band)
         .map(|past| !past)
         .map_err(Escalation::erased)
@@ -5026,9 +5027,10 @@ fn within_eps_along<T: Decide>(
 /// 2ε reads coincident, one past ε + K·ε does not, and one between the
 /// two escalates by the predicate's name.
 ///
-/// [`within_eps_along`] for a re-anchor's gap: that reading of a gap whose point stands anywhere within `along` of the one
-/// it was read at, the one form every solved value with a reach is held
-/// to ε by (a corner's crossing, a carrier's foot).
+/// [`within_eps_along`] for a re-anchor's gap: that reading of a gap whose
+/// point stands anywhere within `along` of the one it was read at, the one
+/// form every solved value with a reach is held to ε by (a corner's crossing,
+/// a carrier's foot).
 ///
 /// # Errors
 ///

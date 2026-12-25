@@ -271,16 +271,14 @@ pub fn decide_lengthened<T: Decide, N: Names>(
 /// **A signed length read at an admitted value's point, decided for
 /// every candidate within `reach` of it** (metres), as
 /// [`decide_reaching`] decides a distance: one decision over `value` less
-/// `reach` and `value` and `reach` together ([`Margin::either_way`]). `value`
-/// moves by at most the reach between two candidates' points (a distance, a
-/// component along a unit, a height). `None` is a value with no other candidate (a closed-form root, an
-/// edge's own end), read once.
+/// the reach and plus it ([`Margin::either_way`]). `value` moves by at most
+/// the reach between two candidates' points (a distance, a component along a
+/// unit, a height). `None` is a value with no other candidate (a closed-form
+/// root, an edge's own end), read once.
 ///
 /// # Errors
 ///
-/// The band's escalation, over the two ends where they do not agree. Where
-/// those hold a zero ([`Indeterminate::encloses_a_zero`]), one candidate may
-/// be on what the length is read against and another off it.
+/// The band's escalation, over the two ends where they do not agree.
 pub fn decide_reaching_signed<T: Decide, N: Names>(
     row: N,
     value: T,

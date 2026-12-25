@@ -1556,7 +1556,9 @@ impl<T: Decide> Margin<T> {
     /// within `reach` of it**: [`crate::k_stats::decide_whether_negative`]'s
     /// and [`crate::k_stats::decide_whether_positive`]'s reading. The sign is
     /// `asked` or, for the two others, `Zero`: the answer, and not the sign of
-    /// the end that it was read at, so a box leaves what its members leave.
+    /// the end that it was read at, so a box leaves what its members leave (but
+    /// for a member within an ulp of an edge, which its own rounding can put
+    /// past it).
     ///
     /// **A refusal is final exactly where the length alone lies in a side of
     /// the band whose two edges answer differently**, which is the side of
@@ -1575,11 +1577,13 @@ impl<T: Decide> Margin<T> {
             margin: seen(read),
         };
         let Some(reach) = reach else {
-            let read = self.reading.sign_within(against);
-            return match asked.answered(&read, band) {
-                Some(yes) => Ok(said(yes, &read)),
-                None => read,
-            };
+            return one_sample(|| {
+                let read = self.reading.sign_within(against);
+                match asked.answered(&read, band) {
+                    Some(yes) => (0, Ok(said(yes, &read))),
+                    None => (0, read),
+                }
+            });
         };
         let reach = reach.get();
         // The end that is of the sign asked for wherever a candidate is, and

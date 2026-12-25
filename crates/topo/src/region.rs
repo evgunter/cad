@@ -551,9 +551,9 @@ pub(crate) fn level<T: Decide>(surface: &geom::Surface<T>, target: Point3<T>, ba
 ///
 /// # Errors
 ///
-/// A reading in band, a component in band, a touch, a tangency, or a section whose
-/// two bounds of a meeting's reach disagree ([`reached`]) sets the path
-/// aside as an [`UnreadMeeting`], but where it stands off the leg; a
+/// A reading in band, a component in band, a touch, a tangency, or a section
+/// left open over a meeting's reach ([`in_band`]) sets the path aside as an
+/// [`UnreadMeeting`], but where it stands off the leg; a
 /// limit of the ring composite's, a crossing it held with no
 /// reach it could bound among them, blocks it on the edge
 /// ([`RayFault::Blocked`]). A meeting the section reads on its bound at
@@ -3085,6 +3085,42 @@ mod tests {
         let got = read(2e-8, 2e-8);
         assert!(matches!(got, Err(RayFault::InBand(_))), "{got:?}");
         assert!(matches!(read(0.0, 5e-10), Ok(None)));
+    }
+
+    /// **A landing in the band past an open end is off the leg**, as one at the
+    /// end and one well past it are, with no reach and within one that keeps it
+    /// there, at `f64` and over a box. One in the band short of the end is
+    /// undecided. Red where the question is taken to tell the end from what is
+    /// past it.
+    #[test]
+    fn a_landing_in_band_past_an_open_end_is_off_the_leg() {
+        fn reads<T: Decide>(at: impl Fn(f64) -> T) {
+            let leg = Leg {
+                course: Places::Line(geom::Line {
+                    origin: Point3::origin(),
+                    dir: geom_core::UnitVec3::exact_x(),
+                }),
+                end: Some(End {
+                    place: at(1.0),
+                    row: AT.erased(),
+                    open: true,
+                }),
+            };
+            for reach in [None, Some(1e-10)] {
+                let reach = reach.map(|r| MeetingReach::Space(at(r)));
+                let read = |past: f64| {
+                    let y = Point3::new(at(1.0 + past), at(0.0), at(0.0));
+                    leg.place(y, reach, AT, b())
+                };
+                for past in [0.0, 5e-9, 3e-8] {
+                    assert!(matches!(read(past), Ok(None)), "{past:e} past, {reach:?}");
+                }
+                assert!(matches!(read(-5e-9), Err(RayFault::InBand(_))), "{reach:?}");
+                assert!(matches!(read(-3e-8), Ok(Some(_))), "{reach:?}");
+            }
+        }
+        reads::<f64>(|x| x);
+        reads(<geom_core::Interval as geom_core::Real>::from_f64);
     }
 
     /// **A landing by an open end is split for its reach where it stands past
