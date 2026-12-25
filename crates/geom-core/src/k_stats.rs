@@ -2242,6 +2242,31 @@ pub fn choose_at<T: Decide, A: MarginTerms>(
     }
 }
 
+/// **A margin quoted and not decided**: `margin` as `name`'s decision on
+/// `band` would have read it, for a report about a question something else
+/// has already answered. Outside the log under its ledger row, as
+/// [`choose`] is. The reading's sign, or that it did not decide, is not
+/// handed out, so nothing can turn on it; an undecided one is quoted like
+/// any other. What the margin does carry is whether the symbolic tier
+/// proved it zero ([`MarginDiag::proven`]), which only a classification
+/// says. Its K samples still reach the sink under `name`.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, home: a reading whose margin alone is handed out, to be quoted (its ledger row), outside the log"
+)]
+pub fn quote<T: Decide, A: MarginTerms>(
+    name: impl Names,
+    margin: Margin<T, A>,
+    band: Band,
+    ledger_row: &'static str,
+) -> MarginDiag {
+    let key = name.predicate();
+    match unlogged(ledger_row, || classify(key, margin, band)) {
+        Ok(read) => read.margin,
+        Err(undecided) => undecided.margin,
+    }
+}
+
 /// [`decide`], keeping the reporting margin the classifier decided on
 /// ([`Decided`]): for a decision whose refusal quotes it — a sized
 /// decision's tolerance offer (D4 ¶1 (i)), and a residual's definite

@@ -2966,19 +2966,6 @@ Flagged, NOT fixed here (dispositions):
   `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Rows:
   `geom-brep` `a_witness_is_taken_from_a_foot_inside_its_span` and
   `a_foot_a_box_leaves_undecided_never_parts_the_lanes_in_silence`.
-- **F68** (added by SECTARMS's glued-face unit)
-  `topo/src/boolean/reduce.rs` `quoted`: the offset, a length, of a corner
-  from the face it is glued on. The glue's record has put the corner there
-  (C4), so the reading decides nothing. It is taken for its margin, which
-  the corner's row quotes (`[coincidence.door]`), and its sign is dropped.
-  - Logged, an offset in band would leave an escalation on a node that was
-    never in doubt, and refining could not answer it: the corner may stand
-    its own face's error off the partner.
-
-  **Carried as `k_stats::unlogged("F68", ..)`**. Not a `decide_flagged`
-  site; `LEDGER_FLAGGED_SITES` does not move. Row: `topo`
-  `a_glued_faces_corners_bound_the_result_beside_a_corner_at_rest`.
-
 - **F68** (added by SECTARMS' cut beside a loft's knot)
   `contact_row_span_kept` — `geom-brep/src/contact.rs` `kept`: whether a
   stretch of a knot span at an end of a shared row's edge is read for
@@ -3130,6 +3117,21 @@ Flagged, NOT fixed here (dispositions):
   beside a volume that does not rest on it. **Carried as
   `k_stats::unlogged("F73", ..)`**, F31's compound form. Not a
   `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.
+
+- **F74** (added by SECTARMS's glued-face unit)
+  `topo/src/boolean/reduce.rs` `quoted`: the offset, a length, of a corner
+  from the face it is glued on. The glue's record has put the corner there
+  (C4), so the reading decides nothing. It is taken for its margin, which
+  the corner's row quotes (`[coincidence.door]`), with whether the symbolic
+  tier proved it zero. Its sign, or that it did not decide, stays inside
+  the door.
+  - Logged, an offset in band would leave an escalation on a node that was
+    never in doubt, and refining could not answer it: the corner may stand
+    its own face's error off the partner.
+
+  **Carried as `k_stats::quote(.., "F74")`**. Not a `decide_flagged`
+  site; `LEDGER_FLAGGED_SITES` does not move. Row: `topo`
+  `a_glued_faces_corners_bound_the_result_beside_a_corner_at_rest`.
 
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a

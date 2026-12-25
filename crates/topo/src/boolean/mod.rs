@@ -3226,7 +3226,7 @@ impl<T: crate::props::AtRestPolicy> GluedPairs<T> {
     /// `faces` is glued one carrier with it. The one reading of the record
     /// for an edge, by its two faces, a vertex, by those of its corners, and
     /// a pierced face's sectors, each by its own.
-    pub(crate) fn bounded_on(
+    pub(in crate::boolean) fn bounded_on(
         &self,
         x_is: Operand,
         faces: impl IntoIterator<Item = FaceKey>,

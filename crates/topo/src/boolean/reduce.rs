@@ -7801,19 +7801,10 @@ enum OnFace {
 
 /// **The margin a row quotes for a vertex the glue's record put on a
 /// face**: its offset `off`, read under the name that would have decided
-/// it, outside the log (ledger row F68). The sign is dropped and nothing
-/// turns on it, an offset in band included.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "reader door, dropped: the glue's record has decided the vertex, and the reading is quoted in its row alone (F68)"
-)]
+/// it, outside the log ([`geom_core::k_stats::quote`], ledger row F74).
+/// Nothing turns on it, an offset in band included.
 fn quoted<T: Decide>(name: VertexFaceRead, off: T, band: Band) -> MarginDiag {
-    geom_core::k_stats::unlogged("F68", || {
-        match geom_core::k_stats::decide_reported(name, Margin::of(off), band) {
-            Ok(read) => read.margin,
-            Err(undecided) => undecided.source().margin,
-        }
-    })
+    geom_core::k_stats::quote(name, Margin::of(off), band, "F74")
 }
 
 /// **A vertex at `p` held on a face's surface** by `on`. The glue's record
