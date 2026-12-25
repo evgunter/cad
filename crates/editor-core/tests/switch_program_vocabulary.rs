@@ -1258,7 +1258,7 @@ fn every_enumerated_slot_addresses_a_distinct_expression() {
         let SlotId::Profile { arg, .. } = slot else {
             panic!("a profile payload enumerated a non-profile slot: {slot:?}");
         };
-        let dim = env.bindings[var].dim();
+        let dim = env.binding(*var).expect("bound").dim();
         assert_eq!(
             dim,
             arg.dimension(),
@@ -1459,7 +1459,7 @@ fn every_enumerated_slot_resolves_into_the_field_its_role_names() {
         });
         *expr = probed;
         let mut env = env.clone();
-        env.bindings.insert(
+        env.bind(
             probed,
             editor_core::expr::ParamValue::Continuous {
                 dim: arg.dimension(),

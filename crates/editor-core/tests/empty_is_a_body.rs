@@ -465,7 +465,7 @@ fn an_assemble_of_a_family_that_holds_no_body_is_the_empty_value() {
     let (doc, spliced) = insert(
         doc,
         Node::Assemble {
-            members: Bodies::Spelled(vec![editor_core::Spell::All(editor_core::BodyRead::plain(
+            members: Bodies::Spelled(vec![editor_core::Spell::all(editor_core::BodyRead::plain(
                 Operand::Node(cut),
             ))]),
         },
