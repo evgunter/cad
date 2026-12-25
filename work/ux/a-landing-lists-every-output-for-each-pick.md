@@ -7,6 +7,7 @@ opened: 2026-12-24
 priority: P2
 cost: E
 closed: 2026-12-25
+pr: 10879
 ---
 
 `Evaluation::named_outputs` (`crates/editor-core/src/eval/mod.rs:365`)

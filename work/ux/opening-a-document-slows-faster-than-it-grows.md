@@ -6,6 +6,7 @@ status: closed
 opened: 2026-12-24
 priority: P2
 closed: 2026-12-25
+pr: 10879
 ---
 
 Seen in the review of PR 10401 (2026-12-24), in the real app through
