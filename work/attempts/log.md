@@ -611,3 +611,8 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 2026-12-25, 18:35Z
 
 - **PR 11053** pushed at cd06986c078 with the second review's fixes and main; I read the delta and take it. It merges on the lane's full checks and drives, and the hosted run. Main brought two new callers of the agreeing ladder, which now stay open over a box where a rung is in band on no margin; the drives say what that costs.
+
+2026-12-25, 18:52Z
+
+- **PR 11172's review**: APPROVE-WITH-FIXES, 2 MAJOR, 5 MINOR, 3 NOTE (rows on `attempts/review-loft-wall-cell`). A ball read clear over a box where a member stops one cell earlier and refuses: a wrong certificate, though no wrong solid follows by reading; it is cured before the merge, with a draw aimed at the stop. The other MAJOR is the way read at `f64` over a box, which this PR makes reachable at a trim's side: its evidence goes to that row. No second review; I read the delta. Figures: 59 min; output 55,238, cache read 9,585,638, cache write 242,199.
+- **PR 11053's hosted run** at cd06986c078: green but for one clippy line of ours and the three torus counts, which are main's. The lane mends the line.
