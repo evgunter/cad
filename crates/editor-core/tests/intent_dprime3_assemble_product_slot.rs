@@ -2037,3 +2037,48 @@ fn inside_an_uncensused_arrival_the_census_confirms_its_records() {
         "the touch is the union's row, reported at the union alone: {report}"
     );
 }
+
+/// Reviewer's probe: targets whose walls cut the fused foot's edges.
+#[test]
+fn zz_seat_cuts() {
+    let notches: [&[([f64; 2], f64)]; 9] = [
+        &[],
+        &[([0.2, 0.0], 0.05)],
+        &[([-0.2, 0.0], 0.05)],
+        &[([0.0, 0.2], 0.05)],
+        &[([0.0, -0.2], 0.05)],
+        &[([0.2, 0.1], 0.03), ([0.2, -0.1], 0.03)],
+        &[([0.2, 0.2], 0.06)],
+        &[([-0.2, -0.2], 0.06), ([0.2, 0.2], 0.06)],
+        &[([0.2, 0.0], 0.05), ([-0.2, 0.0], 0.05), ([0.0, 0.2], 0.05), ([0.0, -0.2], 0.05)],
+    ];
+    for at in [[0.0, 0.0], [0.33, 0.0], [-0.33, 0.0], [0.0, 0.33], [0.0, -0.33], [0.33, 0.31], [-0.33, 0.31], [0.33, -0.31], [-0.33, -0.31]] {
+        for (k, notch) in notches.iter().enumerate() {
+            for flip in [false, true] {
+                let docu = doc("zz-seat");
+                let (docu, plate) = block(docu, [0.0; 2], 1.0, 0.2);
+                let (docu, bolt) = beside(docu, plate, [0.0, 0.0, 0.2], 0.2, 1.0);
+                let ms = if flip { [plate, bolt] } else { [bolt, plate] };
+                let (docu, seat) = put(docu, Node::Assemble { members: spelled(&ms) });
+                let (mut docu, mut t) = beside(docu, plate, [at[0], at[1], 0.1], 0.4, 0.3);
+                for &([x, y], h) in *notch {
+                    let (d, n) = beside(docu, plate, [x, y, 0.0], h, 0.6);
+                    let (d, less) = put(d, Node::Subtract { from: t.into(), tool: n.into() });
+                    (docu, t) = (d, less);
+                }
+                let (docu, cut) = put(docu, Node::Subtract { from: t.into(), tool: seat.into() });
+                let r = std::panic::catch_unwind(|| {
+                    let ev = run(&docu, &EvalOptions::default());
+                    match ev.node_error(cut) {
+                        Some(e) => format!("REFUSED {}", e.kind),
+                        None => {
+                            let ties = fixture::table(&ev, cut).iter().filter(|(_, e)| !matches!(e, editor_core::names::Entry::Unique(_))).count();
+                            format!("ok F{} ties{ties}", body_of(&ev, cut).faces().count())
+                        }
+                    }
+                });
+                eprintln!("SEAT {at:?} n{k} flip{flip}: {}", r.unwrap_or_else(|_| "PANIC".into()));
+            }
+        }
+    }
+}
