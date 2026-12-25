@@ -256,11 +256,15 @@ outside every corner: where one is refused, the reason names the steps
 that would clear it, as the editor's menu does, and the path is edited
 where it stands, as a profile is. Where an arc written straight after a
 leg makes the corner, the refusal offers **bend smoothly there**: the arc
-gives way to a bend to its side, at its radius if that is larger than
-20 mm.
+goes on smoothly instead, with its own radius, side and turn, written to six figures. Where that
+radius is too tight for the section, the bend's is 20 mm, and the button
+says so. Where a later leg is refused next, it says that too.
 
 **Extrude** inserts its node at a default depth and selects it, so its
-values are edited in its rows.
+values are edited in its rows. It starts straight, its `slide x` and
+`slide y` reading 0. Once either is not zero, the picture draws the line
+that the extrude runs along, an arrow through its body, while it is
+selected (`marks::slant_line`).
 
 **Revolve…** asks for the line that the profile turns about, since no
 default is one that a person would keep. The picture offers the

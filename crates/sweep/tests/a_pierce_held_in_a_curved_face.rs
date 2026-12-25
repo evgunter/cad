@@ -90,16 +90,9 @@ fn extruded(
     let p = profile::Profile::new(plane, vec![lp])
         .validate(tol())
         .unwrap();
-    let body = extrude(
-        &p,
-        Extrusion::Distance {
-            depth,
-            side: ExtrudeSide::Along,
-        },
-        tol(),
-    )
-    .unwrap()
-    .body;
+    let body = extrude(&p, Extrusion::straight(depth, ExtrudeSide::Along), tol())
+        .unwrap()
+        .body;
     finished("the cylinder", body, tol())
 }
 
