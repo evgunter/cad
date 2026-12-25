@@ -5619,7 +5619,7 @@ fn in_member_space(
     let lies = row.relation == topo::Relation::OnCarrier
         && row.cells.iter().any(|cell| small(cell).is_some());
     if lies || row.relation == topo::Relation::Meet {
-        let said = saying_so(row.site, &slots, &entity, judged);
+        let said = saying_so(row.site, &slots, entity, judged);
         if !said.is_empty() {
             let named = |cell: &_| {
                 let cell = entity(Clone::clone(cell));
