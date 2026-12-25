@@ -673,8 +673,8 @@ pub(super) type OnRun<'a, T> = &'a dyn Fn(Run<T>) -> super::carrier_distance::Ru
 /// **`Apart`'s first stage on the conic arms: the ball cull**
 /// (`EdgeFacePose::Clearance`), one-sided. Shown, the span is apart from
 /// `surface` past the band; not shown, in band and short of clear alike, it
-/// hands on to the arm's rungs, which answer whole ([`posed`]). `None` where
-/// the surface has no such bound.
+/// hands on to the arm's rungs, which answer whole ([`clear_first`]). `None`
+/// where the surface has no such bound.
 ///
 /// The whole conic lies in the ball about its centre `m` whose radius
 /// `ℓ` is its larger semi-axis, so the cull is the carrier's, sound for
@@ -1646,9 +1646,9 @@ pub(crate) fn plane_conic_offset_as<N: geom_core::decision::Names, T: Decide>(
 /// tilt, reads it on the plane, for the reader, or `Apart`
 /// (`EdgeFacePose::PlaneOffset`); a tilt in its gap escalates, whether the
 /// section stands clear whatever the tilt being asked ahead of it
-/// ([`off_the_plane`]). Past the band, the planes meet in a line, and the span meets the plane where
-/// that line meets the oval: `Lies` is excluded, and the line is the
-/// method's ([`super::spiric_plane`]).
+/// ([`off_the_plane`]). Past the band, the planes meet in a line, and the
+/// span meets the plane where that line meets the oval: `Lies` is
+/// excluded, and the line is the method's ([`super::spiric_plane`]).
 fn spiric_plane<T: ScalarLanes>(
     span: &Span<'_, T>,
     surface: &geom::Surface<T>,
