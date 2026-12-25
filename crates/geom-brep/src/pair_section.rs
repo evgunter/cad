@@ -7373,7 +7373,8 @@ mod wiring {
     /// carrier points, within their spacing), and the pad stands well
     /// inside the hull-diameter bound; the witness lies in every such
     /// box whose span holds it, and its reach is no wider than one. The
-    /// winding's pieces are that chain, box for box. The tube is a
+    /// winding's pieces are that chain, box for box, and so are a loop's
+    /// runs. The tube is a
     /// second claim: its chain is the one the certificate counted, its
     /// rung is wider than the narrow one, and read off it the pad would
     /// be wider. A certificate whose limb-2 bound stands past the pad
@@ -7432,9 +7433,9 @@ mod wiring {
                     [None, None],
                 )
                 .expect("the tube's chain is the one the certificate counted");
-                assert_eq!(tube.runs.len(), wide.len(), "{what}: a run a tube box");
                 let chain = counted_narrow(&net, pair, narrow, [None, None])
                     .expect("the narrow chain is the one the certificate counted");
+                assert_eq!(tube.runs.len(), chain.len(), "{what}: a run a narrow box");
                 assert_eq!(
                     tube.narrow.iter().map(sides).collect::<Vec<_>>(),
                     chain.iter().map(sides).collect::<Vec<_>>(),
@@ -7591,8 +7592,9 @@ mod wiring {
     /// The chain a reader re-derives at the certificate's rung is that
     /// cover: it has the boxes the certificate counted, its spans tile
     /// the carrier's without a gap, and it is the same chain with the
-    /// pair in either order. The march's accounting closed on it, and
-    /// the carry reads it.
+    /// pair in either order. The march's accounting closed on it. A site
+    /// is sought over the narrow rung's boxes, which the certificate
+    /// counted beside it.
     #[test]
     fn a_halved_cover_is_the_chain_its_readers_bank() {
         use super::Tube;
@@ -7651,7 +7653,11 @@ mod wiring {
             let mid = 0.5 * (br.span().0 + br.span().1);
             let tube = Tube::of((&net, true), pair, br.certificate().limbs().unwrap(), mid)
                 .expect("the carry reads the tube");
-            assert_eq!(tube.runs.len(), chain.len(), "and reads that chain");
+            assert_eq!(
+                tube.runs.len(),
+                narrow.boxes as usize,
+                "and seats a site on the narrow rung's boxes"
+            );
         }
     }
 
