@@ -749,6 +749,29 @@ fn carried(label: &str, doc: &ProfileDoc) -> Option<[editor_core::StableName; 2]
     Some([pair.outer.face, pair.inner.face])
 }
 
+/// **`doc`'s one overlap is quietable, and what rests beside it is said on
+/// its own**: the relation of each contact between two copies, loud, that
+/// the checks report beside the overlap's finding.
+fn rests_beside(label: &str, doc: &ProfileDoc) -> Vec<topo::Relation> {
+    assert!(
+        carried(label, doc).is_some(),
+        "{label}: a contact of its own keeps no overlap loud"
+    );
+    report(doc)
+        .findings
+        .iter()
+        .filter_map(|f| match &f.evidence {
+            editor_core::CheckEvidence::UnprovenCoincidence { row, .. }
+                if row.site == topo::DecisionSite::CensusAtRest =>
+            {
+                assert_eq!(f.quiet, None, "{label}: nothing speaks for the contact");
+                Some(row.relation)
+            }
+            _ => None,
+        })
+        .collect()
+}
+
 /// Whether `found` holds, among its evidence, two edges that cross.
 fn holds_a_crossing(found: &[InterferenceFinding]) -> bool {
     found.iter().any(|f| {
@@ -1015,24 +1038,25 @@ fn press_with_arm(arm: Arm) -> ProfileDoc {
     in_world(doc, armed, &Frame::translation([0.0, 0.0, -0.5])).0
 }
 
-/// **A touch off the overlap keeps the fit loud, and one on another
+/// **A touch off the overlap is a finding of its own, and one on another
 /// overlap is that overlap's.** The pin's arm resting across the plate's
-/// edge touches it at a point no assertion over the bore speaks for, so
-/// the fit carries no pair; stood clear, it does. Sunk into the plate, the
+/// edge touches it at a point no assertion over the bore speaks for: the
+/// contact is said, loud, and the fit carries its pair as it does with the
+/// arm stood clear. Sunk into the plate, the
 /// ridge crosses the edge on the boundary of a second overlap, which no
 /// opposed pair bounds: that finding is loud and carries none, and the
 /// press beside it carries its own.
 ///
-/// *Breaks if* any two edges that cross are passed (the first case), or a
-/// touch on one overlap keeps another's finding loud (the last).
+/// *Breaks if* the contact goes unsaid beside the fit (the first case), or
+/// a touch on one overlap keeps another's finding loud (the last).
 #[test]
 fn a_crossing_is_spoken_for_only_on_an_overlap() {
     let verdicts = |arm| {
         let found = findings(&press_with_arm(arm));
         assert_eq!(
             holds_a_crossing(&found),
-            !matches!(arm, Arm::Clear),
-            "{arm:?}: whether the ridge crosses the edge"
+            matches!(arm, Arm::Sunk),
+            "{arm:?}: whether a crossing is the overlap's evidence"
         );
         let mut quietable: Vec<bool> = found
             .iter()
@@ -1044,8 +1068,18 @@ fn a_crossing_is_spoken_for_only_on_an_overlap() {
         quietable.sort_unstable();
         quietable
     };
-    assert_eq!(verdicts(Arm::Resting), [false]);
-    assert_eq!(verdicts(Arm::Clear), [true]);
+    for (arm, contacts) in [
+        (Arm::Resting, vec![topo::Relation::OnCarrier]),
+        (Arm::Clear, vec![]),
+    ] {
+        let label = format!("{arm:?}");
+        assert_eq!(
+            rests_beside(&label, &press_with_arm(arm)),
+            contacts,
+            "{label}"
+        );
+        assert_eq!(verdicts(arm), [true]);
+    }
     assert_eq!(verdicts(Arm::Sunk), [false, true]);
 }
 
@@ -1195,19 +1229,20 @@ fn upright() -> Frame {
     }
 }
 
-/// **A touch on the overlap's edge that is no part of it keeps the
-/// finding loud.** One part is a foot sunk 0.1 into a plate and, beside
+/// **A touch on the overlap's edge that is no part of it is a finding of
+/// its own.** One part is a foot sunk 0.1 into a plate and, beside
 /// it, a wedge whose edge rests on the plate's top along the line where
 /// the foot's side enters it. A bridge over both makes the part one
 /// pinched solid; without it the part is two. The wedge stands wholly
 /// above the top, and none of its faces bounds the overlap (D10
 /// `[assertions]`: "a touch of cells bounding those"), so a `Gap` between
-/// the top and the foot's underside says nothing of its contact.
+/// the top and the foot's underside quiets the overlap and says nothing of
+/// the wedge's contact, which stands loud beside it.
 ///
-/// *Breaks if* a touch is placed by its points alone, whatever cells it
-/// is of.
+/// *Breaks if* a touch on an overlap's edge is taken for part of it,
+/// whatever cells it is of.
 #[test]
-fn a_wedge_resting_beside_a_sunk_foot_keeps_it_loud() {
+fn a_wedge_resting_beside_a_sunk_foot_is_a_contact_of_its_own() {
     for bridged in [false, true] {
         let doc = ProfileDoc::empty_derived("s5c-q-wedge", Tol::witness());
         let (doc, plate) = prism(doc, vec![outline(1.0)], 1.0);
@@ -1229,19 +1264,21 @@ fn a_wedge_resting_beside_a_sunk_foot_keeps_it_loud() {
         );
         let (doc, _) = place(doc, plate);
         let (doc, _) = in_world(doc, part, &upright());
-        let [finding] = findings(&doc).try_into().expect("one finding");
-        assert!(finding.quieting.is_none(), "bridged {bridged}: {finding:?}");
+        let label = format!("bridged {bridged}");
+        let contacts = rests_beside(&label, &doc);
+        assert!(!contacts.is_empty(), "{label}: the wedge rests on the top");
     }
 }
 
-/// **A face resting inside the overlap's rim keeps the finding loud**: a
+/// **A face resting inside the overlap's rim is a finding of its own**: a
 /// block sunk 0.1 into a plate, its underside recessed by the same 0.1,
 /// so that the recess's floor lies against the plate's top with the
-/// overlap all round it.
+/// overlap all round it. The floor's contact stands loud beside the
+/// overlap, which a `Gap` quiets.
 ///
-/// *Breaks if* two faces lying against each other are passed.
+/// *Breaks if* two faces lying against each other go unsaid.
 #[test]
-fn a_face_resting_inside_the_overlaps_rim_keeps_it_loud() {
+fn a_face_resting_inside_the_overlaps_rim_is_a_contact_of_its_own() {
     let doc = ProfileDoc::empty_derived("s5c-q-recess", Tol::witness());
     let (doc, plate) = prism(doc, vec![outline(1.0)], 1.0);
     let (doc, block) = prism(doc, vec![outline(0.6)], 0.6);
@@ -1257,19 +1294,20 @@ fn a_face_resting_inside_the_overlaps_rim_keeps_it_loud() {
     );
     let (doc, _) = place(doc, plate);
     let (doc, _) = in_world(doc, block, &Frame::translation([0.0, 0.0, 0.9]));
-    let [finding] = findings(&doc).try_into().expect("one finding");
-    assert!(finding.quieting.is_none(), "{finding:?}");
+    let contacts = rests_beside("recess", &doc);
+    assert_eq!(contacts, [topo::Relation::SameOpposite]);
 }
 
-/// **A corner resting beside a sunk one keeps the finding loud.** One
+/// **A corner resting beside a sunk one is a finding of its own.** One
 /// block is sunk 0.1 into a plate; a second meets it along an upright
 /// line from the plate's top up, and rises from its lowest corner there.
 /// A bridge over both makes one pinched solid. The corner touches the top
-/// at the overlap's own vertex, and it is no part of the overlap.
+/// at the overlap's own vertex, and it is no part of the overlap: its
+/// contact stands loud beside it.
 ///
 /// *Breaks if* a vertex is placed by its point alone.
 #[test]
-fn a_corner_resting_beside_a_sunk_block_keeps_it_loud() {
+fn a_corner_resting_beside_a_sunk_block_is_a_contact_of_its_own() {
     let plain = |n| editor_core::BodyRead::plain(editor_core::Operand::Node(n));
     let boxed = |doc, x: (f64, f64), h| {
         let points = vec![(x.0, x.0), (x.1, x.0), (x.1, x.1), (x.0, x.1)];
@@ -1314,21 +1352,9 @@ fn a_corner_resting_beside_a_sunk_block_keeps_it_loud() {
         );
         let (doc, _) = place(doc, plate);
         let (doc, _) = in_world(doc, part, &Frame::translation([0.0, 0.0, 0.9]));
-        let found = findings(&doc);
-        let [finding] = &found[..] else {
-            panic!("one finding: {found:?}");
-        };
-        assert!(
-            finding.evidence.iter().any(|e| matches!(
-                e,
-                topo::ValidationError::UnrecordedContact {
-                    contact: topo::CensusContact::VertexOnFace { .. },
-                    ..
-                }
-            )),
-            "bridged {bridged}: the corner rests on the top"
-        );
-        assert!(finding.quieting.is_none(), "bridged {bridged}: {finding:?}");
+        let label = format!("bridged {bridged}");
+        let contacts = rests_beside(&label, &doc);
+        assert!(!contacts.is_empty(), "{label}: the corner rests on the top");
     }
 }
 
