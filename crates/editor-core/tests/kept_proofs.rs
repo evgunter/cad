@@ -19,7 +19,9 @@ use crate::blocks::block;
 use crate::fixture::resolver::{PartStore, with_resolver};
 use crate::fixture::{self, fname, insert, len, step};
 
-use editor_core::coincide::{self, KeptProofs, NamedCoincidence, Proof, Recourse, Unreplayed};
+use editor_core::coincide::{
+    self, KeptProofs, NamedCoincidence, Proof, Recourse, Rung, Unreplayed,
+};
 use editor_core::{
     Bodies, CancelToken, CapEnd, Coord, Dimension, DocEdit, DocRef, EvalOptions, Evaluation,
     Formula, FreeValue, FreeVar, Node, Operand, PartResolver, ProfileDoc, RecipeNodeId,
@@ -1049,6 +1051,59 @@ fn a_mate_elsewhere_onto_identity_copies_is_what_a_row_is_offered_an_edit_by() {
     let slide = r.doc.slots(mated)[0];
     let moved = write(&r.doc, mated, slide, len(30.0));
     assert_eq!(asked_after(&after, &Asked::of(&moved)), vec![]);
+}
+
+/// **A traced sweep's proof goes with what its extrude slides by**: a
+/// boss traced along a cylinder's wall, slid across the wall by the
+/// constant zero, by a variable that holds `0` today, by that variable
+/// less itself, and by the constant again, with one store kept.
+#[test]
+fn a_traced_sweeps_slide_written_and_written_back_is_proved_as_it_stands() {
+    use crate::intent_s6_c_trace::{RADIUS, boss_on, boss_steps, cylinder};
+    let (doc, standing) = cylinder(RADIUS, None);
+    let doc = declared(&doc, "s", 0.0);
+    let frame = crate::intent_s6_d_tangency::off_the_wall(&doc, standing);
+    let scene = boss_on(doc, standing, frame, boss_steps());
+    let (doc, _) = united(scene.doc, &[scene.cylinder, scene.boss]);
+    let slid = |by| {
+        let slot = SlotId::Slide(editor_core::SketchAxis::Y);
+        write(&doc, scene.boss, slot, by)
+    };
+    let zero = || Formula::zero(Dimension::Length);
+    let nothing = Formula::sub(named("s"), named("s")).expect("a length");
+    let by_its_drawing = Proof::Structural(Rung::SameConstruction);
+    let by_its_heading = Proof::Structural(Rung::MarginIdentity);
+    let steps = [
+        (slid(zero()), Some(&by_its_drawing), true),
+        (slid(named("s")), None, true),
+        (slid(nothing), Some(&by_its_heading), true),
+        (slid(zero()), Some(&by_its_drawing), false),
+        (slid(named("s")), None, false),
+    ];
+    let kept = KeptProofs::default();
+    for (k, (doc, proven, asked)) in steps.iter().enumerate() {
+        let now = Asked::of(doc);
+        let tangent: Vec<_> = (now.all().into_iter())
+            .filter(|&(n, k)| now.rows[n].1[k].relation == topo::Relation::SurfaceTangent)
+            .collect();
+        let [(node, row)] = tangent[..] else {
+            panic!("step {k}: one tangency, not {tangent:?}")
+        };
+        let unkept = now.unkept(&kept);
+        assert_eq!(unkept.contains(&(node, row)), *asked, "step {k}");
+        assert!(*asked || unkept.is_empty(), "step {k}: {unkept:?}");
+        let said = now.proved(&kept);
+        for fresh in [KeptProofs::default(), KeptProofs::uncut()] {
+            assert_eq!(said, now.proved(&fresh), "step {k}");
+        }
+        match (&said[node][row], proven) {
+            (Proof::Unproven { recourse, .. }, None) => {
+                assert_ne!(*recourse, Recourse::ReadTheAxis, "step {k}");
+            }
+            (said, Some(proven)) => assert_eq!(said, *proven, "step {k}"),
+            (said, None) => panic!("step {k}: {said:?}"),
+        }
+    }
 }
 
 /// **A line along a piece of another profile is cut with that profile**,
