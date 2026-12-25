@@ -1205,9 +1205,12 @@ impl<T: geom_core::CertifiedBounds> PeriodicNurbs3<T> {
         };
         let (lo, hi) = self.base_span();
         let middle = crate::mid_param(lo, hi);
+        // The turn is the period on from its start: `hi` rounds the period's
+        // sum, so `hi - lo` can be longer than a view admits.
         let past = self
-            .clamped_view((middle, middle + (hi - lo)))
-            .ok()
+            .period
+            .point_value()
+            .and_then(|period| self.clamped_view((middle, middle + period)).ok())
             .map(|turn| turn.project(p));
         match past {
             Some(mut past) => match past.best.as_mut() {
@@ -1534,6 +1537,30 @@ mod tests {
                 let foot = c.project(c.eval(lo + off)).best.unwrap();
                 assert!(foot.distance < 1e-14, "{} at {off}", foot.distance);
                 assert!((lo..=hi).contains(&foot.t), "{} at {off}", foot.t);
+            }
+        }
+    }
+
+    /// A foot beside the loop's start is found where the base turn's length
+    /// rounds longer than the period, so that the turn from its middle has
+    /// to be stated by the period.
+    #[test]
+    fn a_foot_beside_the_start_is_found_where_the_turn_rounds_long() {
+        let fit = PeriodicNurbs3::interpolate(&loop_points(19)).unwrap();
+        let (start, period) = (0.15_f64, 0.14_f64);
+        let knots: Vec<f64> = fit.knots.iter().map(|k| start + k * period).collect();
+        let c = PeriodicNurbs3::new(knots, fit.control.clone(), period).unwrap();
+        let (lo, hi) = c.base_span();
+        let middle = crate::mid_param(lo, hi);
+        assert!(
+            !c.admits_view((middle, middle + (hi - lo))),
+            "the base turn's own length is over a period here"
+        );
+        for c in [c.reversed(), c] {
+            let (lo, _) = c.base_span();
+            for off in [-1e-6, 1e-6] {
+                let foot = c.project(c.eval(lo + off)).best.unwrap();
+                assert!(foot.distance < 1e-9, "{} at {off}", foot.distance);
             }
         }
     }

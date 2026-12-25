@@ -127,7 +127,7 @@ pub(super) const MAX_MULTIPLE: i128 = 32;
 /// by `c₂ = cos(φ/2ʲ) > cos(π/4)`, which holds because every halving
 /// this loop performs has `j ≥ 1`; a zeroth halving would put `c₂` at
 /// `cos φ`, which `atan`'s range keeps positive but not away from
-/// zero. The cap below bounds `j` from ABOVE and is not what that
+/// zero. The number below bounds `j` from ABOVE and is not what that
 /// argument needs.
 ///
 /// The most halvings `m` in `q = k / 2ᵐ` this rule folds: the
@@ -139,7 +139,7 @@ pub(super) const MAX_MULTIPLE: i128 = 32;
 /// (R2's note: `3/8 = 1/4 + 1/8` refuses over every box). A fold that
 /// cannot be met by its own algebra is a missed cancellation, never a
 /// wrong one, but stating a schedule wider than the algebra closes is
-/// a claim the code does not keep, so the cap is the schedule's.
+/// a claim the code does not keep, so the number is the schedule's.
 ///
 /// **What the minted atoms are keyed on.** `sqrt(1 + X²)` is keyed on
 /// the form `1 + X·X` exactly as built here — the un-reduced square —
