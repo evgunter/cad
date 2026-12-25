@@ -206,3 +206,103 @@ fn a_box_the_router_answers_records_what_its_members_do() {
         "{decided} members were the router's"
     );
 }
+
+/// Audit draw: two segments end to end, leaning by about the band, so that
+/// whether the four ends are on one line turns inside the box.
+#[test]
+fn zz_audit_end_to_end_lines() {
+    use super::MeetingKind;
+    use geom_core::test_support::members::{Draw, Tally, off, trial};
+    use geom_core::{Decide, Tol};
+    type Off = (f64, f64, f64);
+    fn segment<T: Decide>(p: [Point3<T>; 2]) -> Option<(Curve3<T>, T)> {
+        let d = p[1] - p[0];
+        Some((Curve3::line(p[0], UnitVec3::squared(d)), d.norm()))
+    }
+    fn told<T: geom::StoresFoot>(
+        p: T,
+        (start, y0, y1, long): (Off, Off, Off, f64),
+    ) -> Option<String> {
+        let zero = T::zero();
+        let a = segment([Point3::new(-T::one(), zero, zero), Point3::origin()])?;
+        let b = segment([
+            Point3::new(off(p, start), off(p, y0), zero),
+            Point3::new(T::from_f64(long), off(p, y1), zero),
+        ])?;
+        let tol = Tol::witness();
+        let band = geom_core::Band::linear(tol).unwrap();
+        let met = super::meet(
+            &Span::new(&a.0, (zero, a.1)),
+            &Span::new(&b.0, (zero, b.1)),
+            band,
+        )
+        .ok()?;
+        let kinds: Vec<_> = met
+            .points
+            .iter()
+            .map(|m| match m.kind {
+                MeetingKind::Crossing => "crossing",
+                MeetingKind::Touch { .. } => "touch",
+                MeetingKind::AtEnd => "end",
+                MeetingKind::Along => "along",
+                MeetingKind::Undecided => "undecided",
+            })
+            .collect();
+        Some(format!("shared {:?} {kinds:?}", met.shared))
+    }
+    let tol = Tol::witness();
+    let eps = tol.eps();
+    let mut draw = Draw(0x0a0d_1703);
+    let mut tally = Tally::default();
+    let (mut certifying, mut past) = (0, 0);
+    let mut said = std::collections::BTreeMap::new();
+    for _ in 0..12_000 {
+        let place =
+            |draw: &mut Draw, of: &[f64]| (0.0, draw.pick(of) * eps, draw.pick(&[0.0, 1.0, -1.0]));
+        let start = place(&mut draw, &[0.0, 0.0, 0.5, -0.5, 5.0, -5.0, 12.0]);
+        let y0 = place(&mut draw, &[0.0, 0.0, 0.5, 0.95]);
+        let y1 = place(&mut draw, &[0.0, 0.5, 0.95, 1.05, 5.0, 9.5, 10.5, 30.0]);
+        let half = draw.pick(&[0.02, 0.2, 2.0, 12.0]) * eps;
+        let pose = (start, y0, y1, draw.pick(&[0.5, 1.0, 3.0]));
+        let run = |f: &dyn Fn() -> Option<String>| {
+            let bracket = Bracket::open();
+            let got = f();
+            (got, bracket.finish())
+        };
+        let (got, log) = run(&|| told(Interval::from_bounds(-half, half), pose));
+        let (mid, own) = run(&|| told(0.0, pose));
+        if got.is_some() && log.escalations.is_empty() && got == mid && log.verdicts == own.verdicts
+        {
+            certifying += 1;
+            let mut odd = None;
+            for k in -100..=100 {
+                let p = half * f64::from(k) / 100.0;
+                let (one, rec) = run(&|| told(p, pose));
+                if one != got {
+                    odd.get_or_insert((p, one, rec.verdicts == log.verdicts));
+                }
+            }
+            if let Some((p, one, alike)) = odd {
+                past += 1;
+                if past < 7 {
+                    println!(
+                        "CERTIFIES PAST {pose:?} ±{half:e}: box {got:?}, at {p:e} {one:?} (record alike: {alike})"
+                    );
+                }
+            }
+        }
+        trial(
+            &mut tally,
+            (half, tol),
+            |p| {
+                let got = told(p, pose);
+                *said.entry(got.clone()).or_insert(0) += 1;
+                got
+            },
+            |p| told(p, pose),
+            || format!("{pose:?} ±{half:e}"),
+        );
+    }
+    tally.shown.clear();
+    println!("certifying {certifying}, past another answer {past}; {said:?} {tally:?}");
+}

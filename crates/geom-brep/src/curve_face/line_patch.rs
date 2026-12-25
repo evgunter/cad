@@ -1583,6 +1583,102 @@ mod rows {
         }
     }
 
+    /// Audit draw: crossings beside the cuts, and beside a crest.
+    #[test]
+    fn zz_audit_patch_boxes_against_members() {
+        use geom_core::test_support::members::{Draw, Tally, off, trial};
+        fn wall_at<T: Decide>() -> NurbsSurface<T> {
+            let k = |x: f64| T::from_f64(x);
+            let mut control = Vec::new();
+            for y in [-1.0, 1.0] {
+                for (x, z) in [(1.0, 0.0), (1.75, 1.0), (1.0, 2.0)] {
+                    control.push(Point3::new(k(x), k(y), k(z)));
+                }
+            }
+            NurbsSurface::new(
+                Knots::new(
+                    [0.0, 1.0]
+                        .map(|t| (k(t), NonZeroUsize::new(2).unwrap()))
+                        .to_vec(),
+                    1,
+                )
+                .unwrap(),
+                Knots::new(
+                    [0.0, 1.0]
+                        .map(|t| (k(t), NonZeroUsize::new(3).unwrap()))
+                        .to_vec(),
+                    2,
+                )
+                .unwrap(),
+                control,
+                vec![k(1.0); 6],
+            )
+            .unwrap()
+        }
+        type Pose = ([(f64, f64, f64); 3], [f64; 3]);
+        fn count<T: Decide>(p: T, (o, d): Pose, band: Band) -> Option<Vec<Sign>> {
+            let [x, y, z] = o.map(|c| off(p, c));
+            let [dx, dy, dz] = d.map(T::from_f64);
+            let dir = UnitVec3::new(
+                Vec3::new(dx, dy, dz),
+                geom_core::test_support::StandIn::Reading,
+                band,
+            )
+            .ok()?;
+            let line = geom::Line {
+                origin: Point3::new(x, y, z),
+                dir,
+            };
+            let found = read(&line, (T::zero(), T::from_f64(6.0)), &wall_at::<T>(), band).ok()?;
+            let mut signs: Vec<_> = found.iter().map(|c| c.incidence).collect();
+            signs.sort_by_key(|s| *s == Sign::Positive);
+            Some(signs)
+        }
+        let tol = geom_core::Tol::witness();
+        let eps = tol.eps();
+        let band = Band::linear(tol).unwrap();
+        let mut draw = Draw(0x0a0d_1702);
+        let (mut cuts, mut crest) = (Tally::default(), Tally::default());
+        for n in 0..600 {
+            let (u, v) = (
+                draw.pick(&[0.25, 0.375, 0.5, 0.625]),
+                draw.pick(&[0.25, 0.375, 0.5, 0.75]),
+            );
+            let at = wall().eval(u, v);
+            let d = [1.0, draw.pick(&[0.0, 0.2]), draw.pick(&[0.0, -0.1])];
+            let half = draw.pick(&[0.3, 3.0, 12.0, 1e4]) * eps;
+            let k = |draw: &mut Draw| draw.pick(&[0.0, 1.0, -1.0]);
+            let pose = if n % 2 == 0 {
+                (
+                    [
+                        (at.x - 1.0, 0.0, 0.0),
+                        (at.y - d[1], draw.near(tol), k(&mut draw)),
+                        (at.z - d[2], draw.near(tol), k(&mut draw)),
+                    ],
+                    d,
+                )
+            } else {
+                let deep = draw.pick(&[1e3, 1e5, 1e7, 1e8]) * eps * draw.pick(&[-1.0, 1.0]);
+                (
+                    [
+                        (1.375, -deep, 1.0),
+                        (at.y, draw.near(tol), 0.0),
+                        (-1.0, 0.0, 0.0),
+                    ],
+                    [0.0, 0.0, 1.0],
+                )
+            };
+            trial(
+                if n % 2 == 0 { &mut cuts } else { &mut crest },
+                (half, tol),
+                |p| count(p, pose, band),
+                |p| count(p, pose, band),
+                || format!("{pose:?} ±{half:e}"),
+            );
+        }
+        println!("cuts: {cuts:#?}\ncrest: {crest:#?}");
+    }
+
     #[test]
     fn a_line_across_the_wall_crosses_it_once() {
         let l = line([0.0, 0.1, 1.1], [1.0, 0.0, 0.0]);

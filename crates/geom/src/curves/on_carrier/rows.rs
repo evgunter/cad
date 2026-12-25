@@ -2579,3 +2579,55 @@ fn a_circle_reads_on_over_a_box_by_whichever_of_its_two_distances_is_shown_zero(
         );
     }
 }
+
+/// Audit draw: a piece whose reach stands on the band's zero.
+#[test]
+fn zz_audit_walk_kept_a_reach_on_the_zero() {
+    use geom_core::test_support::members::{Draw, Tally, off, trial};
+    use geom_core::{Decide, Real, Tol};
+    fn line<T: Decide>() -> Curve3<T> {
+        Curve3::Line(crate::Line {
+            origin: Point3::origin(),
+            dir: geom_core::UnitVec3::exact_z(),
+        })
+    }
+    let tol = Tol::witness();
+    let eps = tol.eps();
+    let band = Band::linear(tol).unwrap();
+    let mut draw = Draw(0x0a0d_1701);
+    let mut tally = Tally::default();
+    for _ in 0..20_000 {
+        let depth = draw.pick(&[0, 1, 2, 5, 12]);
+        let pieces = f64::from(1u32 << depth) * 2.0;
+        let c = draw.pick(&[-0.3, -0.05, 0.0, 0.05, 0.3]) * eps;
+        let gap = eps * (9.4 + 2.2 * (draw.word() % 1000) as f64 / 1000.0);
+        let along = (draw.word() % 1000) as f64 / 1000.0;
+        let half = draw.pick(&[0.02, 0.2]) * eps;
+        fn read<T: Decide>(
+            p: T,
+            (pieces, eps, c, gap, along): (f64, f64, f64, f64, f64),
+            band: Band,
+        ) -> Option<bool> {
+            let long = off(p, (eps, c, 1.0)) * T::from_f64(pieces);
+            let q = Point3::new(
+                T::from_f64(gap),
+                T::zero(),
+                T::from_f64(along * pieces * eps),
+            );
+            match line::<T>().clear_of(q, (T::zero(), long), band) {
+                Ok(super::Clearance::Clear) => Some(true),
+                Ok(super::Clearance::Near(Ok(_))) => Some(false),
+                Ok(super::Clearance::Near(Err(_))) | Err(_) => None,
+            }
+        }
+        let at = (pieces, eps, c, gap, along);
+        trial(
+            &mut tally,
+            (half, tol),
+            |p| read(p, at, band),
+            |p| read(p, at, band),
+            || format!("depth {depth} c {c:e} gap {gap:e} along {along} ±{half:e}"),
+        );
+    }
+    println!("walk_kept: {tally:#?}");
+}
