@@ -103,10 +103,10 @@ and keeps no knot at an end's place. What it is and is not to the sites left:
   are owed: a public door, since it is private to `geom`'s curves, and a check
   that `analytic_rung3` reads a piece on the carrier's own knots, since
   `edge_piece` breaks its net at full multiplicity at each one.
-- `NurbsCurve3::split_at` and its `inserted`: a split wants both sides of one
-  parameter, and `between` keeps the one between two. The cut under it does
-  each side, so a split in `T` is a small addition. It is written for the 3D
-  curve only.
+- `split_at` and its `inserted`: **it runs on the same cut now**, on both sides
+  of its parameter, in 2D and 3D. The parameter is still a caller's `f64`
+  entered through `inserted`, so what is left there is its signature and its
+  callers.
 - `insert_knot` and `refine_knots`, the other callers of `inserted`: no. They
   leave the knot inside the net, and `between` clamps at it.
 - `projected.rs` `net_param` and `held_param`: no. They enter a parameter of an
