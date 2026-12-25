@@ -7290,3 +7290,21 @@ answers at `f64` at the least tolerance, against main.
   asked only what the 256-bit bound stopped. By its author's count 1,462 of 1,600 random operations certify, where
   1,350 did, none is lost, and the documents measured cost the same.
 - **The quarter ball's cure** is written, stacked on PR 11138: against a plane, a conic arc is bounded over its own run.
+
+## 2026-12-25 20:59Z — PR 11231 merged; slow probes are hours behind
+
+- **PR 11231 merged** (1173520bc21): an aim over a tie between two boundary segments keeps the first at every scalar
+  (ledger row F91). A pin on a ring's axis no longer keeps a drive from certifying. It was a blocker of the deletion.
+- **PR 11138's re-read: approve, with docs to fix.** About 14 million boxes and no false clear.
+- **PR 11233 read and right** (a curved pair that one direction parts leaves nothing open).
+- **Ruled, the wall's section** (row `a-split-reads-one-walls-section-once-…`): each face reads its class at its own
+  reach, and only the conic is the wall's. One class for the wall, at the union of the reaches, refuses a rod with a
+  waist that main splits.
+- **Ruled, a meeting's point over a box**: a reader may ask a side of the point only of a thing that is decided clear of
+  the second curve; else it asks the whole stretch where a member's meeting can lie. Stays P1 unless an operation is
+  found that writes such a record.
+- **A document that dies of memory** is now on file with its stack
+  (`after-two-arcs-are-left-unread-over-a-box-a-search-spends-seconds-and-settles-nothing`, raised to P1): the search past
+  shared ends writes each piece's points as new expressions, and the drive's table keeps them all.
+- **Slow probes wait about four hours**: five slots for every program, 20 runs waiting. Seven stale runs of ours are
+  cancelled. Rows that compare whole records are run by name on the lanes' own boxes meanwhile.

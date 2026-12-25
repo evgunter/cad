@@ -4,7 +4,7 @@ kind: issue
 title: Over a wide box, a circle's two halves left unread start a search that takes 8 seconds and settles nothing
 status: open
 opened: 2026-12-25
-priority: P2
+priority: P1
 cost: M
 ---
 
