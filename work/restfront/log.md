@@ -811,3 +811,13 @@ check 6's side reading ends as `NoOneRegion` where a spline face's loops wind
 round its clear points in two ways. That is evidence for
 `no-check-reads-whether-a-spline-faces-loop-crosses-itself`, and closes
 nothing.
+
+## 2026-12-25, 02:30Z: the re-read of 10556 finds one more sound solid refused
+
+The sum bounds the loops, and the cost is linear. But a sliver of 0.25 to 10
+zero bands before a knot, on a bend, stays a part of its own and is called
+too short, so a sound plate refuses. That is the same fault as the first
+review's: what counts as short followed the knots and not the curve. It is
+fixed before the merge, with noise legs at a cut beside it. Accepted as it
+stands: at `Interval`, control points held 1e-10 wide leave a near-double knot
+undecided.
