@@ -3257,11 +3257,16 @@ impl ViewerBehavior<'_> {
                             "the trace: ",
                             pncad::document::Said(fault, by)
                         );
+                        // A wait asks nothing of the person.
+                        let tone = match fault {
+                            crate::session::SketchTraceFault::Unevaluated => Tone::Advisory,
+                            _ => Tone::Actionable,
+                        };
                         let followed = crate::widgets::sentence(
                             ui,
                             &said,
                             self.session.doc(),
-                            Some((&self.theme, Tone::Actionable)),
+                            Some((&self.theme, tone)),
                         );
                         self.ops.extend(followed.map(SessionOp::Follow));
                     }
@@ -4124,8 +4129,8 @@ impl ViewerBehavior<'_> {
         };
         let keys = crate::session::keys_of(doc, &read).ok();
         let shared = keys.and_then(|keys| keys.said(doc));
-        let output = self.drafts.pattern_output;
-        let lists = self.session.pattern_in_lists(&read, output);
+        let fused = self.drafts.pattern_output == PatternOutputChoice::Fused;
+        let lists = fused.then(|| self.session.fused_in_lists(&read)).flatten();
         let said: Vec<String> = shared.into_iter().chain(lists).collect();
         if !said.is_empty() {
             crate::widgets::message(ui, said.join(" "));

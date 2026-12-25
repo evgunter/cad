@@ -289,7 +289,9 @@ fn disagreement(s: &Sample) -> Option<String> {
     let (foreign, own) = (s.foreign.is_some(), s.own.is_some());
     let wanted = match s.edge {
         Some(VerbatimKind::Copied) if !foreign => "rows headed by another node",
-        Some(VerbatimKind::Intact | VerbatimKind::Drafted) if !foreign || !own => {
+        Some(VerbatimKind::Intact | VerbatimKind::Drafted | VerbatimKind::Continued)
+            if !foreign || !own =>
+        {
             "rows headed by another node AND rows headed by itself"
         }
         None if foreign => "every row headed by itself",

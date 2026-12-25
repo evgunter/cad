@@ -38,3 +38,5 @@ So the row asks for that count and its pin is gone. It counts reads and not theo
 Left here: the sheath's 56 against 52.
 
 The sheath's row reads 40 on main at `b1937ce5c9` (2026-12-25, ATREST's PR 10814, which reads the same), under both the pin's 56 and the 52 that it asserts, so its pin is red. Which reads went is not traced.
+
+2026-12-25 (LATHE): the sheath on its blade now reads 40 checks, not 56, so its pin (56 against 52) fails: the same at c1fc8c4d34, 5d48996db2 and b0cdf9520a. Not bisected. Which 16 checks are gone, and whether another reader still makes them, was not looked at: that comes before the count is pinned again.

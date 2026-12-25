@@ -119,3 +119,20 @@ fn the_other_scalars_and_the_range_guard_agree() {
         assert_eq!(sym.value().to_bits(), want.to_bits(), "{q:?}: symbolic");
     }
 }
+
+/// **A box about the centre has a standing**: the centre stands a radius
+/// inside, whatever the signs in its box. A fillet's corner patch puts the
+/// lever of its anchor there, since the least corner of an octant's box is
+/// its sphere's centre. Red if a component's square is read as a product of
+/// two of its box, whose sum's root has a negative end.
+#[test]
+fn a_box_about_the_centre_stands_a_radius_inside() {
+    let (centre, r, pad) = ([0.7, 0.7, 1.7], 0.3, 1e-15);
+    let about = |v: [f64; 3]| v.map(|x| Interval::from_bounds(x - pad, x + pad));
+    let got = Interval::sphere_offset(about(centre), about(centre), Interval::from_f64(r));
+    assert!(got.is_certified(), "the centre's standing: {got:?}");
+    assert!(
+        got.lo() <= -r && got.hi() >= -r && got.hi() <= -r + 16.0 * pad,
+        "the centre's standing: {got:?}"
+    );
+}

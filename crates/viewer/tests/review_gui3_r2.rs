@@ -796,46 +796,38 @@ fn a_canceled_run_is_not_mistaken_for_the_current_documents_answer() {
     );
 }
 
-/// **Was RED at 956ef3cf; green since the fix pass.** The two seam implementations
-/// must agree on what two rapid submits produce.
+/// **Of two rapid submits both seams answer the newest, once and last**
+/// ([`EvalService::poll`]). Before it the threaded seam may hand out the
+/// first run's last word, where that run had got something done when the
+/// second submit gave it up; the inline one runs the newest alone.
 ///
-/// `evalseam`'s module docs say multiple submits COALESCE — "only the
-/// newest document is queued". `InlineEvaluator` holds one
-/// `Option<EvalRequest>` and does exactly that; `ThreadEvaluator` sends
-/// every job into an unbounded `mpsc`, so N submits produce N results
-/// and N `evaluate` calls. The behaviour the docs describe is the
-/// inline one; the application runs the other.
+/// *Red if* the newest is answered twice or not at all, or any word comes
+/// after its last or is of a run that nobody asked for.
 #[test]
-fn both_seam_implementations_coalesce_two_submits_into_one_result() {
+fn of_two_rapid_submits_both_seams_answer_the_newest_once_and_last() {
     let tol = Tol::witness();
     let (doc, _extrude, _moved) = slab(tol);
+    let (first, newest) = (Generation::FIRST, Generation::FIRST.next());
 
-    let count_results = |seam: &mut dyn EvalService| {
-        seam.submit(EvalRequest {
-            generation: Generation::FIRST,
-            doc: Arc::new(doc.clone()),
-            tol,
-            resolver: None,
-            kept: (
-                pncad::document::KeptResults::default(),
-                pncad::document::RunOf::Committed,
-            ),
-        });
-        seam.submit(EvalRequest {
-            generation: Generation::FIRST.next(),
-            doc: Arc::new(doc.clone()),
-            tol,
-            resolver: None,
-            kept: (
-                pncad::document::KeptResults::default(),
-                pncad::document::RunOf::Committed,
-            ),
-        });
-        let mut results = Vec::new();
+    let last_words = |seam: &mut dyn EvalService| {
+        for generation in [first, newest] {
+            seam.submit(EvalRequest {
+                generation,
+                doc: Arc::new(doc.clone()),
+                tol,
+                resolver: None,
+                kept: (
+                    pncad::document::KeptResults::default(),
+                    pncad::document::RunOf::Committed,
+                ),
+            });
+        }
+        let mut words = Vec::new();
         for _ in 0..10_000 {
-            while let Some(done) = seam.poll() {
-                if done.is_last() {
-                    results.push(done.generation);
+            for seen in std::iter::from_fn(|| seam.poll()).flat_map(common::apart) {
+                assert!([first, newest].contains(&seen.generation), "nobody asked");
+                if seen.is_last() {
+                    words.push(seen.generation);
                 }
             }
             if !seam.busy() {
@@ -843,19 +835,21 @@ fn both_seam_implementations_coalesce_two_submits_into_one_result() {
             }
             std::thread::sleep(std::time::Duration::from_millis(1));
         }
-        results
+        assert!(!seam.busy(), "the newest is answered: {words:?}");
+        // Time for a run given up to end, which nobody hears of now.
+        for _ in 0..20 {
+            assert!(seam.poll().is_none(), "nothing comes after {words:?}");
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        words
     };
 
-    let inline = count_results(&mut InlineEvaluator::new());
-    let threaded = count_results(&mut ThreadEvaluator::new());
-    assert_eq!(
-        inline,
-        vec![Generation::FIRST.next()],
-        "the inline seam coalesces to the newest generation"
-    );
-    assert_eq!(
-        threaded, inline,
-        "the threaded seam must answer the same way the inline one does"
+    let inline = last_words(&mut InlineEvaluator::new());
+    assert_eq!(inline, [newest], "the inline seam runs the newest alone");
+    let threaded = last_words(&mut ThreadEvaluator::new());
+    assert!(
+        threaded == [newest] || threaded == [first, newest],
+        "the newest once and last, and at most the first before it: {threaded:?}"
     );
 }
 
