@@ -62,3 +62,13 @@ it moves a body is to be shown.
   extruded 1 m, its lower half cut off by a slab. Over `s = 0 ± 1e-3`, 10 of 12 leaves certify, and the two beside the place where the
   lips draw level run out of leaves. Over ±1e-6 the subtract builds and leaves four escalations of `VertexFaceRead::Plane`. That it is a
   lip's corner against the plane of the other lip's end is inferred from the pose.
+
+## A plain sketch that may meet it (BOXFINISH, 2026-12-25)
+
+A 5 x 5 plate with two square holes, `[1,2] x [1,2]` and
+`[2+s,3+s] x [3,4]`, `s = 0 ± 1e-3`, extruded and cut across by a slab. Over
+the whole box it leaves `topo::VertexFaceRead::Plane` open four times: the
+side of the one hole at `x = 2` and the side of the other at `x = 2 + s` draw
+level a metre apart. By the pose, and not traced to its asker. The same
+document stops first at `profile::Gate::SegmentGap`, which is PR 11024's, so
+it shows this one alone only past that.
