@@ -386,10 +386,13 @@ fn apart_along<T: Decide>(
     // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a band, or a knob's
     //   override, held as f64: the band's sweep pad, a tolerance
     let gap = (yl - xh).max(xl - yh) - T::from_f64(2.0 * pad);
-    Some(matches!(
-        decide(SeparatingRead::Gap, Margin::of(gap), band),
-        Ok(Sign::Positive)
-    ))
+    Some(parts(gap, &[Sign::Positive], band))
+}
+
+/// Whether the gap between two items' supports along one direction is decided
+/// one of `ways`. One that is not decided parts nothing there.
+fn parts<T: Decide>(gap: T, ways: &[Sign], band: Band) -> bool {
+    decide(SeparatingRead::Gap, Margin::of(gap), band).is_ok_and(|sign| ways.contains(&sign))
 }
 
 /// **Whether one of `x`'s and `y`'s items lies no higher than the other
@@ -413,14 +416,9 @@ pub(crate) fn part_no_deeper<T: geom_brep::ScalarLanes>(
             |body, items: &[Item<T>]| support_along(body, items.iter().copied(), from, dir, band);
         let gap = of(x, xs)
             .zip(of(y, ys))
-            .map(|((xl, xh), (yl, yh))| Margin::of((yl - xh).max(xl - yh)));
-        let parts = gap.is_some_and(|gap| {
-            matches!(
-                decide(SeparatingRead::Gap, gap, band),
-                Ok(Sign::Zero | Sign::Positive)
-            )
-        });
-        Ok::<_, core::convert::Infallible>(if parts {
+            .map(|((xl, xh), (yl, yh))| (yl - xh).max(xl - yh));
+        let no_deeper = |gap| parts(gap, &[Sign::Zero, Sign::Positive], band);
+        Ok::<_, core::convert::Infallible>(if gap.is_some_and(no_deeper) {
             Ok(Sign::Positive)
         } else {
             Err(Ended {
@@ -429,8 +427,17 @@ pub(crate) fn part_no_deeper<T: geom_brep::ScalarLanes>(
             })
         })
     });
-    // reader_door: door — no direction read parts the two, and the caller reads the pair on
-    matches!(read, Ok(Ok(_)))
+    match read {
+        Ok(Ok(_)) => true,
+        // reader_door: door — the question's own escalation is on the record, and the caller reads the pair on
+        Ok(Err(Unanswered::Escalated { .. })) => false,
+        // reader_door: door — no direction read parts the two: that answer is recorded here, and the caller reads the pair on
+        Ok(Err(Unanswered::Unrecorded { .. })) => {
+            answered(SeparatingRead::NoDeeper, Sign::Negative);
+            false
+        }
+        Err(never) => match never {},
+    }
 }
 
 /// **The directions two curved carriers touch along**, by their placements
