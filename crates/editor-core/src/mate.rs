@@ -417,36 +417,68 @@ pub(crate) fn poses_equated<P>(
     (on, to, opposed != (on_flipped != to_flipped))
 }
 
+/// **The flips a sensed mate's side is refused for** ([`Reversal`]), of
+/// which one or the other is odd.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RefusedFlips {
+    /// Along its definition, up to a copy's carried pose.
+    pub outside: bool,
+    /// Inside a carried pose, of the plane a line is cut by or of the axis
+    /// a frame is built through.
+    pub beside: bool,
+}
+
 /// **The sides of a sensed mate that read their plane, axis, pivot or
-/// direction reversed** (D10 `[placement.mates]`), and the sense to
-/// write once each is read unflipped: an odd count of the flips that
-/// reverse what a side reads, along its definition in this document, up
-/// to a copy's carried pose, and two inside one
+/// direction reversed** (D10 `[placement.mates]`), and what to write
+/// instead ([`reversed_side`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Reversal {
+    /// The first such side.
+    pub side: MateSide,
+    /// Its flips.
+    pub flips: RefusedFlips,
+    /// The other side's, where it is reversed too.
+    pub other: Option<RefusedFlips>,
+    /// The sense to write once each flip refused is taken out.
+    pub write: MateSense,
+    /// Whether a copy that this mate already stood, before every flip was
+    /// counted, keeps its place only with its spin, and its slide along the
+    /// mate's own direction, negated: they are measured along the target's
+    /// direction with no flip.
+    pub negate: bool,
+}
+
+/// **How a sensed mate reads its sides reversed** ([`Reversal`]): an odd
+/// count of the flips that reverse what a side reads, along its definition
+/// in this document, up to a copy's carried pose, and two inside one
 /// ([`value::reversed_here`]). Any other flip inside a carried pose is that
-/// pose's own. The first such side, whether the
-/// other is reversed too, and the sense: the mate's own where both are,
-/// since the two flips cancel, the other where one is. `None` for a
-/// mate that holds no sense, and for one whose sides each read their
-/// own sense.
+/// pose's own. `None` for a mate that holds no sense, and for one whose
+/// sides each read their own sense.
 #[must_use]
-pub fn reversed_side<P>(
-    doc: &crate::doc::Doc<P>,
-    mate: &Mate,
-) -> Option<(MateSide, bool, MateSense)> {
+pub fn reversed_side<P>(doc: &crate::doc::Doc<P>, mate: &Mate) -> Option<Reversal> {
     let sense = mate.sense()?;
     let on = value::reversed_here(doc, mate.on);
     let to = value::reversed_here(doc, mate.to);
-    let side = match (on, to) {
-        (Some(_), _) => MateSide::On,
-        (None, Some(_)) => MateSide::To,
+    let (side, flips, other) = match (on, to) {
+        (Some(on), to) => (MateSide::On, on, to),
+        (None, Some(to)) => (MateSide::To, to, None),
         (None, None) => return None,
     };
-    let write = if on.unwrap_or(false) != to.unwrap_or(false) {
+    // Taking out both a flip outside a carried pose and one inside it
+    // leaves the side the way it reads.
+    let turns = |flips: RefusedFlips| flips.outside != flips.beside;
+    let write = if turns(flips) != other.is_some_and(turns) {
         sense.reversed()
     } else {
         sense
     };
-    Some((side, on.is_some() && to.is_some(), write))
+    Some(Reversal {
+        side,
+        flips,
+        other,
+        write,
+        negate: value::turned_the_other_way(doc, mate),
+    })
 }
 
 /// **How a placement copies the body a selection reads**
@@ -1440,14 +1472,10 @@ pub enum MateFault {
     Reversed {
         /// The mate.
         mate: MateRef,
-        /// The side.
-        side: MateSide,
-        /// The variable the side reads.
+        /// The variable the first reversed side reads.
         var: crate::VarId,
-        /// Whether the mate's other side reads its sense reversed too.
-        both: bool,
-        /// The sense to write, every reversed side read unflipped.
-        write: MateSense,
+        /// Which sides, by what flips, and what to write.
+        how: Reversal,
     },
     /// **A mate's pose did not evaluate**, in the evaluation layer's
     /// own words: the face it reads is gone or has no plane, a
@@ -1826,18 +1854,12 @@ impl crate::spoken::Say for MateFault {
                 )
             ),
             Self::Unoriented { mate, kind } => say!(f, mate_(*mate), unoriented_said(*kind)),
-            Self::Reversed {
-                mate,
-                side,
-                var,
-                both,
-                write,
-            } => say!(
+            Self::Reversed { mate, var, how } => say!(
                 f,
                 mate_(*mate),
-                format_args!("'s `{}` side reads ", side.name()),
+                format_args!("'s `{}` side reads ", how.side.name()),
                 by.read(*var),
-                reversed_said(*side, *both, *write)
+                reversed_said(how)
             ),
             // The refusal is the pose's own, drawn on the carried line.
             Self::SideUnevaluated { mate, side, .. } => say!(
@@ -1888,22 +1910,62 @@ fn unoriented_said(kind: crate::VarKind) -> String {
     }
 }
 
-/// What a sensed mate reading `side` reversed is refused for
+/// What a sensed mate reading a side reversed is refused for
 /// ([`MateFault::Reversed`]), after what the side reads.
-fn reversed_said(side: MateSide, both: bool, write: MateSense) -> String {
-    if both {
-        format!(
-            " reversed, and so does its `{}` side, each by an odd count of flips along its \
-             definition, and the mate holds the sense. Recourse: read both unflipped, and keep the \
-             sense {write}",
-            side.other().name()
-        )
+fn reversed_said(how: &Reversal) -> String {
+    const CUTTER: &str = "the plane its line is cut by, or of the axis its frame is built through";
+    let by = |flips: RefusedFlips| {
+        let outside = "by an odd count of flips along its definition";
+        match (flips.outside, flips.beside) {
+            (_, false) => outside.to_string(),
+            (false, true) => format!("by a flip, inside a copy's carried pose, of {CUTTER}"),
+            (true, true) => {
+                format!("{outside}, and by one more, inside a copy's carried pose, of {CUTTER}")
+            }
+        }
+    };
+    let out = |flips: RefusedFlips| match (flips.outside, flips.beside) {
+        (_, false) => "read it unflipped",
+        (false, true) => "take out that flip and no other",
+        (true, true) => "take out both, and no other flip inside the carried pose",
+    };
+    let (reversed, take_out) = match how.other {
+        None => (by(how.flips), out(how.flips).to_string()),
+        Some(other) if other == how.flips && !other.beside => (
+            format!(
+                "and so does its `{}` side, each {}",
+                how.side.other().name(),
+                by(other)
+            ),
+            "read both unflipped".to_string(),
+        ),
+        Some(other) => {
+            let (side, second) = (how.side.name(), how.side.other().name());
+            (
+                format!(
+                    "{}, and so does its `{second}` side, {}",
+                    by(how.flips),
+                    by(other)
+                ),
+                format!(
+                    "for `{side}`, {}; for `{second}`, {}",
+                    out(how.flips),
+                    out(other)
+                ),
+            )
+        }
+    };
+    let negate = if how.negate {
+        ". Where a document already stood a copy by this mate, negate its spin too, and its slide \
+         along the mate's own direction, or the copy moves"
     } else {
-        format!(
-            " reversed, by an odd count of flips along its definition, and the mate holds the \
-             sense. Recourse: read it unflipped, and write the sense {write}"
-        )
-    }
+        ""
+    };
+    format!(
+        " reversed, {reversed}, and the mate holds the sense. Recourse: {take_out}, and write the \
+         sense {}{negate}",
+        how.write
+    )
 }
 
 /// The article before a pose kind's word.

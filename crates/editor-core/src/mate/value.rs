@@ -159,8 +159,7 @@ pub(crate) fn against<P>(doc: &crate::doc::Doc<P>, mate: &super::Mate) -> bool {
 /// `[placement.mates]`), so it is refused: an odd count of flips along its
 /// definition in this document, walked as [`flipped`] walks it up to a
 /// copy's carried pose and no further, since a flip inside a carried pose
-/// is that pose's own. `Some` where it is, and in it whether what the side
-/// reads turns over once every flip refused is taken out.
+/// is that pose's own. `None` where no flip is refused.
 ///
 /// Inside a carried pose two flips are refused all the same, where they are
 /// odd ([`turned_beside`]): what cuts a line, and the axis a frame is built
@@ -170,20 +169,43 @@ pub(crate) fn against<P>(doc: &crate::doc::Doc<P>, mate: &super::Mate) -> bool {
 pub(crate) fn reversed_here<P>(
     doc: &crate::doc::Doc<P>,
     pose: crate::pose::RoleRead<crate::VarId>,
-) -> Option<bool> {
-    let own = odd_flips(doc, pose, false);
-    let beside = turned_beside(doc, pose, false);
-    (own || beside).then_some(own != beside)
+) -> Option<super::RefusedFlips> {
+    let flips = super::RefusedFlips {
+        outside: odd_flips(doc, pose, false),
+        beside: turned_beside(doc, pose, Beside::Carried),
+    };
+    (flips.outside || flips.beside).then_some(flips)
 }
 
-/// Whether the flips inside a carried pose along `pose`'s definition that
-/// turn a line over by what cuts it, or a frame by the axis it is built
-/// through, are odd ([`reversed_here`]). `carried` where `pose` is inside
-/// one.
+/// **Whether `mate` stood a copy that turned and slid the other way along
+/// its target**, before every flip was counted ([`reversed_here`]): its
+/// `to` reads reversed by a flip that was counted nowhere, inside a carried
+/// pose or not, and neither side was refused by those that were.
+pub(crate) fn turned_the_other_way<P>(doc: &crate::doc::Doc<P>, mate: &super::Mate) -> bool {
+    let uncounted = |pose| turned_beside(doc, pose, Beside::Everywhere);
+    let refused = |pose| {
+        let before = uncounted(pose) != turned_beside(doc, pose, Beside::Carried);
+        odd_flips(doc, pose, false) != before
+    };
+    uncounted(mate.to) && !refused(mate.on) && !refused(mate.to)
+}
+
+/// Which flips [`turned_beside`] counts.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Beside {
+    /// Those inside a carried pose alone.
+    Carried,
+    /// Every one.
+    Everywhere,
+}
+
+/// Whether the flips along `pose`'s definition that turn a line over by
+/// what cuts it, or a frame by the axis it is built through, are odd, of
+/// those that `count` counts.
 fn turned_beside<P>(
     doc: &crate::doc::Doc<P>,
     pose: crate::pose::RoleRead<crate::VarId>,
-    carried: bool,
+    count: Beside,
 ) -> bool {
     use crate::pose::{PoseDef, PoseRole};
     let Some(def) = doc.var(pose.read).and_then(|v| v.def().pose()) else {
@@ -192,20 +214,24 @@ fn turned_beside<P>(
     if pose.flip_reverses().is_none() {
         return false;
     }
-    let through = |next, carried| turned_beside(doc, next, carried);
-    // The flips inside a carried pose alone: one before it is refused as
-    // any other.
-    let beside = |next| odd_flips(doc, next, true) != (!carried && odd_flips(doc, next, false));
+    let beside = |next| {
+        let before = count == Beside::Carried && odd_flips(doc, next, false);
+        odd_flips(doc, next, true) != before
+    };
     match def {
         PoseDef::Cut { pose: cut, by } if pose.role == Some(PoseRole::Line) => {
-            through(*cut, carried) != beside(*by)
+            turned_beside(doc, *cut, count) != beside(*by)
         }
         PoseDef::Through { axis, .. } => pose.flip_reverses() == Some(true) && beside(*axis),
         _ => {
-            let carried = carried || matches!(def, PoseDef::Carried { .. });
+            // Inside a carried pose every flip counts.
+            let count = match def {
+                PoseDef::Carried { .. } => Beside::Everywhere,
+                _ => count,
+            };
             def.sensed_through(&pose)
                 .into_iter()
-                .fold(false, |odd, next| odd != through(next, carried))
+                .fold(false, |odd, next| odd != turned_beside(doc, next, count))
         }
     }
 }

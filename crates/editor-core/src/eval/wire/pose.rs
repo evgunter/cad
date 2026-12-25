@@ -28,8 +28,8 @@ use crate::mate::PoseSymmetry;
 use crate::names;
 use crate::node::Node;
 use crate::pose::{
-    AxisLine, Carrier, FlagLine, PoseConstruction, PoseDef, PoseRead, PoseReadFault, PoseValue,
-    RoleRead,
+    AxisLine, Carrier, CutOf, FlagLine, PoseConstruction, PoseDef, PoseRead, PoseReadFault,
+    PoseValue, RoleRead,
 };
 use crate::program::ProfileProgram;
 use crate::var::{VarDef, VarId, VarKind};
@@ -590,15 +590,23 @@ fn definition<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
                 unreachable!("the door admits a pair that makes a cut alone")
             };
             let refused = PoseConstruction::Cut { cut: which };
-            let value = match (held, cutter) {
-                (
-                    PoseValue::Plane { normal, offset },
-                    PoseValue::Plane {
-                        normal: across,
-                        offset: at,
-                    },
-                ) => {
-                    let line = meeting_line((normal, offset), (across, at), refused, b, || {
+            // The kinds are `which`'s, which the table read off them.
+            let unread = || -> ! { unreachable!("a cut's two kinds are the table's") };
+            let plane = |value: &PoseValue<T>| match *value {
+                PoseValue::Plane { normal, offset } => (normal, offset),
+                _ => unread(),
+            };
+            let axis = |value: &PoseValue<T>| match *value {
+                PoseValue::Axis(line) => line,
+                _ => unread(),
+            };
+            let cross = |line: &AxisLine<T>, (normal, offset)| {
+                crossing(line, normal, offset, b).map_err(|e| degenerate(e, refused.clone()))
+            };
+            let value = match which {
+                CutOf::PlaneByPlane => {
+                    let (first, second) = (plane(&held), plane(&cutter));
+                    let line = meeting_line(first, second, refused, b, || {
                         let Some(line) = crate::coincide::meet_by_construction(doc, *cut, *by, tol)
                         else {
                             return Ok(None);
@@ -608,29 +616,29 @@ fn definition<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
                         };
                         Ok(Some(line))
                     })?;
-                    flag_of_a_cut(normal, line, b)?
+                    flag_of_a_cut(first.0, line, b)?
                 }
-                (PoseValue::Plane { normal, offset }, PoseValue::Axis(line)) => PoseValue::Pivot {
-                    point: crossing(&line, normal, offset, b)
-                        .map_err(|e| degenerate(e, refused))?,
-                    dir: normal,
-                },
-                (PoseValue::Axis(line), PoseValue::Plane { normal, offset }) => PoseValue::Pivot {
-                    point: crossing(&line, normal, offset, b)
-                        .map_err(|e| degenerate(e, refused))?,
-                    dir: line.dir(),
-                },
-                (PoseValue::Flag(flag), PoseValue::Plane { normal, offset }) => {
-                    let at = crossing(&flag.line(), normal, offset, b)
-                        .map_err(|e| degenerate(e, refused))?;
-                    PoseValue::Frame(
-                        flag.frame()
-                            .standing_at(at)
-                            .map_err(NodeErrorKind::Motion)?,
-                    )
+                CutOf::PlaneByAxis => {
+                    let held = plane(&held);
+                    PoseValue::Pivot {
+                        point: cross(&axis(&cutter), held)?,
+                        dir: held.0,
+                    }
                 }
-                (held, cutter) => {
-                    unreachable!("no arithmetic for {} cut by {}", held.kind(), cutter.kind())
+                CutOf::AxisByPlane => {
+                    let held = axis(&held);
+                    PoseValue::Pivot {
+                        point: cross(&held, plane(&cutter))?,
+                        dir: held.dir(),
+                    }
+                }
+                CutOf::FlagByPlane => {
+                    let PoseValue::Flag(flag) = held else {
+                        unread()
+                    };
+                    let at = cross(&flag.line(), plane(&cutter))?;
+                    let at = flag.frame().standing_at(at);
+                    PoseValue::Frame(at.map_err(NodeErrorKind::Motion)?)
                 }
             };
             in_frame(frame, value)

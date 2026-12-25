@@ -1643,15 +1643,13 @@ pub(crate) fn admit_sides<P>(
     data: &super::Mate,
 ) -> Result<(), Box<MateFault>> {
     match super::reversed_side(doc, data) {
-        Some((side, both, write)) => Err(Box::new(MateFault::Reversed {
+        Some(how) => Err(Box::new(MateFault::Reversed {
             mate,
-            side,
-            var: match side {
+            var: match how.side {
                 super::MateSide::On => data.on.read,
                 super::MateSide::To => data.to.read,
             },
-            both,
-            write,
+            how,
         })),
         None => Ok(()),
     }

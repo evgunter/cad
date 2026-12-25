@@ -909,10 +909,17 @@ fn every_mate_fault_arm_projects_the_payload_it_carries() {
     carries(
         &F::Reversed {
             mate: m(1),
-            side: MateSide::To,
             var: pncad::document::VarId::new(0, 6),
-            both: false,
-            write: pncad::document::MateSense::Opposed,
+            how: pncad::document::Reversal {
+                side: MateSide::To,
+                flips: pncad::document::RefusedFlips {
+                    outside: true,
+                    beside: false,
+                },
+                other: None,
+                write: pncad::document::MateSense::Opposed,
+                negate: false,
+            },
         },
         &["mate", "side", "sense", "var"],
     );

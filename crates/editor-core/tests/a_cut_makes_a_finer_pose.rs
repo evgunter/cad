@@ -879,7 +879,7 @@ fn a_flip_once_uncounted_refuses_inside_a_carried_pose() {
         let placed = editor_core::Placed::of(&doc, vec![mate], Vec::new());
         let answer = written(&doc, copy, placed.mates, placed.values);
         let reversed = matches!(&answer, Err(EditError::MateRefused { fault, .. })
-            if matches!(**fault, MateFault::Reversed { write: MateSense::Opposed, .. }));
+            if matches!(**fault, MateFault::Reversed { how, .. } if how.write == MateSense::Opposed));
         assert!(reversed || answer.is_ok(), "{what}: {answer:?}");
         assert_eq!(reversed, refuses, "{what}");
     }
@@ -1198,48 +1198,378 @@ fn a_cuts_line_is_enclosed_as_closely_as_its_two_planes_give_it() {
     }
 }
 
-/// **What the advice of a refused flip keeps**: main at `9d271fca7` took a
-/// mate on the line of the top cut by the front turned over, and stood the
-/// copy where this says at a slide of 0.3 and a spin of 0.5. Read unflipped
-/// in the other sense, as the refusal says, the copy stands there with both
-/// numbers negated, and elsewhere with them kept.
+/// **The advice of a refused flip, followed, keeps the copy where it
+/// stood**: main at `9d271fca7` took a mate on the line of the top cut by
+/// the front turned over, and stood the copy where this says at a slide of
+/// 0.3 and a spin of 0.5.
 #[test]
-fn a_line_read_unflipped_keeps_the_copy_with_its_slide_and_spin_negated() {
+fn a_line_read_unflipped_stands_the_copy_where_main_did() {
     let (doc, base, stood) = stood_base(empty("mv_spin"));
     let (doc, body, copy) = block(doc);
     let at = Base::of(&doc, base);
     let edge = Cells::of(&doc, body).edge([0.0; 3], [1.0, 0.0, 0.0]);
-    let line = |turned| {
-        let front = flipped(plane(stood, &at.front), turned);
-        RoleRead::through(cut(plane(stood, &at.top), front), PoseRole::Line)
-    };
-    let own = || RoleRead::plain(axis(body, &edge));
-    let numbers = |by: f64| vec![(Coord::SLIDE, len(0.3 * by)), (Coord::SPIN, ang(0.5 * by))];
-    let refused = written(
-        &doc,
-        copy,
-        vec![fixture::same(own(), line(true))],
-        numbers(1.0),
-    );
-    let said = refused.expect_err("a flipped cutter").to_string();
-    assert!(
-        said.contains("read it unflipped, and write the sense opposed"),
-        "{said}"
-    );
+    let line = cut(plane(stood, &at.top), plane(stood, &at.front));
+    let to = RoleRead::through(line, PoseRole::Line);
+    let mate = fixture::opposed(RoleRead::plain(axis(body, &edge)), to);
     let main = [
         v([-0.921060994002885, -0.38941834230865047, 0.0]),
         v([0.34174674649032755, -0.808307066774345, 0.47942553860420306]),
         v([0.09761580867767422, -1.0012628358990183, 2.080066577841242]),
     ];
-    for (by, there) in [(-1.0, true), (1.0, false)] {
-        let mate = fixture::opposed(own(), line(false));
-        let doc = written(&doc, copy, vec![mate], numbers(by)).expect("as advised");
-        let at = stands(&doc, copy);
-        let off = [at.linear.c0, at.linear.c1, at.translation]
-            .into_iter()
-            .zip(main)
-            .map(|(now, main)| (now - main).norm())
-            .fold(0.0, f64::max);
-        assert_eq!(off < 1e-12, there, "{off} off at {by}");
+    let numbers = vec![(Coord::SLIDE, len(-0.3)), (Coord::SPIN, ang(-0.5))];
+    let doc = written(&doc, copy, vec![mate], numbers).expect("as advised");
+    let at = stands(&doc, copy);
+    for (now, main) in [at.linear.c0, at.linear.c1, at.translation]
+        .into_iter()
+        .zip(main)
+    {
+        assert!((now - main).norm() < 1e-12, "{now:?} beside {main:?}");
+    }
+}
+
+/// **Each refused flip's advice, followed, stands the copy where the mate
+/// asked**, over each shape a flip is refused in: the flips it names taken
+/// out and no other, the sense it says, and the slide and the spin negated
+/// where it says so. Held against the same line written the other way round
+/// with no flip, the front cut by the top, which main read as this mate
+/// was read there.
+#[test]
+fn the_advice_of_each_refused_flip_keeps_the_copy() {
+    use MateSense::{Opposed, Same};
+    let (doc, base, stood) = stood_base(empty("cut_advice"));
+    let (doc, body, copy) = block(doc);
+    let (at, over) = (Base::of(&doc, base), Cells::of(&doc, body));
+    let off = Cells::of(&doc, base).vertex([1.0, 3.0, 0.0]);
+    let line = |b, x: &StableName, y: &StableName, f: [bool; 2]| {
+        cut(flipped(plane(b, x), f[0]), flipped(plane(b, y), f[1]))
+    };
+    let of = |f| line(base, &at.top, &at.front, f);
+    let back = || line(base, &at.front, &at.top, [false; 2]);
+    let carried = |what: Operand| {
+        pose(PoseDef::Carried {
+            copy: Operand::output(stood, 0),
+            pose: what.into(),
+        })
+    };
+    let run = |what| RoleRead::through(what, PoseRole::Line);
+    let through = |along: Operand, turned| {
+        let axis = match turned {
+            true => pose(PoseDef::Flip { pose: run(along) }).into(),
+            false => run(along),
+        };
+        pose(PoseDef::Through {
+            axis,
+            point: fixture::point_of(cell(base, &off)).into(),
+        })
+    };
+    let up = |what| RoleRead::through(carried(what), PoseRole::Z);
+    let own = || RoleRead::plain(axis(body, &over.edge([0.0; 3], [1.0, 0.0, 0.0])));
+    let (low, near) = (
+        over.face([0.0; 3], [0.0, 0.0, -1.0]),
+        over.face([0.0; 3], [0.0, -1.0, 0.0]),
+    );
+    let (f, t) = (false, true);
+    let inside = "take out that flip and no other";
+    let unflip = "read it unflipped";
+    let there = |f| line(stood, &at.top, &at.front, f);
+    // Each: the two sides refused, the two advised, whether the advice
+    // negates, its words, and the mate it is to stand as.
+    let shapes = [
+        (
+            [own(), run(there([f, t]))],
+            [own(), run(there([f, f]))],
+            (t, unflip),
+            (own(), run(line(stood, &at.front, &at.top, [f; 2])), Same),
+        ),
+        (
+            [own(), run(carried(of([f, t])))],
+            [own(), run(carried(of([f, f])))],
+            (t, inside),
+            (own(), run(carried(back())), Same),
+        ),
+        (
+            [own(), run(carried(of([t, t])))],
+            [own(), run(carried(of([t, f])))],
+            (t, inside),
+            (own(), run(carried(back())), Opposed),
+        ),
+        (
+            [own(), up(through(of([f, f]), t))],
+            [own(), up(through(of([f, f]), f))],
+            (t, inside),
+            (own(), up(through(back(), f)), Same),
+        ),
+        (
+            [own(), up(fixture::flip(through(of([f, f]), t)))],
+            [own(), up(fixture::flip(through(of([f, f]), f)))],
+            (t, inside),
+            (own(), up(through(back(), f)), Opposed),
+        ),
+        // One flip outside and one inside: main refused this one.
+        (
+            [own(), run(fixture::flip(carried(of([f, t]))))],
+            [own(), run(carried(of([f, f])))],
+            (f, "take out both, and no other"),
+            (own(), run(carried(of([f, f]))), Same),
+        ),
+        // The copy's own side: the target's direction is as it was.
+        (
+            [run(line(body, &low, &near, [f, t])), run(there([f, f]))],
+            [run(line(body, &low, &near, [f, f])), run(there([f, f]))],
+            (f, unflip),
+            (
+                run(line(body, &near, &low, [f; 2])),
+                run(there([f, f])),
+                Same,
+            ),
+        ),
+        // Both sides, by different flips.
+        (
+            [
+                run(line(body, &low, &near, [f, t])),
+                run(carried(of([f, t]))),
+            ],
+            [
+                run(line(body, &low, &near, [f, f])),
+                run(carried(of([f, f]))),
+            ],
+            (
+                t,
+                "for `on`, read it unflipped; for `to`, take out that flip",
+            ),
+            (
+                run(line(body, &near, &low, [f; 2])),
+                run(carried(back())),
+                Same,
+            ),
+        ),
+    ];
+    let mated = |[on, to]: [RoleRead<Operand>; 2], sense, by: f64| {
+        let mate = Mate {
+            on,
+            to,
+            sensed: Some(Sensed::new(sense)),
+        };
+        let numbers = vec![(Coord::SLIDE, len(0.3 * by)), (Coord::SPIN, ang(0.5 * by))];
+        written(&doc, copy, vec![mate], numbers)
+    };
+    for (k, (refused, advised, (negated, words), (on, to, sense))) in shapes.into_iter().enumerate()
+    {
+        let answer = mated(refused, Same, 1.0).expect_err("a refused flip");
+        let EditError::MateRefused { fault, .. } = &answer else {
+            panic!("{k}: {answer:?}")
+        };
+        let MateFault::Reversed { how, .. } = **fault else {
+            panic!("{k}: {fault:?}")
+        };
+        let said = fault.to_string();
+        assert!(said.contains(words), "{k}: {said}");
+        assert_eq!(said.contains("negate its spin"), negated, "{k}: {said}");
+        assert_eq!(how.negate, negated, "{k}");
+        let by = if negated { -1.0 } else { 1.0 };
+        let now = mated(advised, how.write, by).expect("as advised");
+        let want = mated([on, to], sense, 1.0).expect("no flip");
+        let (now, want) = (stands(&now, copy), stands(&want, copy));
+        for (now, want) in [
+            (now.linear.c0, want.linear.c0),
+            (now.linear.c1, want.linear.c1),
+            (now.translation, want.translation),
+        ] {
+            assert!((now - want).norm() < 1e-9, "{k}: {now:?} beside {want:?}");
+        }
+    }
+}
+
+/// **A side that is a flip already, of a flag's plane read through its
+/// role, is said in a pair**: turned over again it is that plane, and no
+/// flip of a flip, which the door does not take. Written in place or held
+/// by a name, held or read for the rest, the copy stands as by the plain
+/// faces.
+#[test]
+fn a_side_turned_over_twice_is_the_side() {
+    let (doc, base, stood) = stood_base(empty("cut_twice"));
+    let (doc, body, copy) = block(doc);
+    let (at, over) = (Base::of(&doc, base), Cells::of(&doc, body));
+    let top = || plane(stood, &at.top);
+    let front = || plane(stood, &at.front);
+    let inner = cut(fixture::flip(top()), front());
+    let twice = pose(PoseDef::Flip {
+        pose: RoleRead::through(inner, PoseRole::Plane),
+    });
+    let bottom = || plane(body, &over.face([0.0; 3], [0.0, 0.0, -1.0]));
+    let near = plane(body, &over.face([0.0; 3], [0.0, -1.0, 0.0]));
+    let level = fixture::same(near, front());
+    // The same definition held by a mate the document has, read by its
+    // variable.
+    let (doc, other) = copy_of(doc, body);
+    let alone = editor_core::Placed::of(
+        &doc,
+        vec![fixture::opposed(bottom(), twice.clone())],
+        Vec::new(),
+    );
+    let doc = written(&doc, other, alone.mates, alone.values).expect("the door takes it");
+    let bundle = doc.node(other).and_then(|node| node.bundle());
+    let held = bundle.expect("a bundle").iter().find_map(|c| c.mate());
+    let held = Operand::Var(held.expect("its mate").to.read);
+    for to in [top(), twice, held] {
+        let rest = fixture::opposed(bottom(), to);
+        for pair in [[&rest, &level], [&level, &rest]] {
+            let [a, b] = pair.map(|m| Mating::from(m.clone()));
+            let one = said_as_one(&doc, &a, &b).expect("one mate");
+            let one = one.oriented(Orientation::IDENTITY);
+            let slide = vec![(Coord::SLIDE, len(0.25))];
+            let doc = written(&doc, copy, vec![one], slide).expect("a flag mate");
+            let (at, to) = (stands(&doc, copy), stands(&doc, stood));
+            let on_top = (&to, [0.0, 0.0, 1.0], [0.0, 0.0, 1.0]);
+            assert!(on_plane((&at, [0.0; 3], [0.0, 0.0, -1.0]), on_top, true));
+            let flush = (&to, [0.0; 3], [0.0, -1.0, 0.0]);
+            assert!(on_plane((&at, [0.0; 3], [0.0, -1.0, 0.0]), flush, false));
+        }
+    }
+}
+
+/// **A pair that needs no finer mate, or that no copy holds, is told so**:
+/// where one mate already holds what the other asks, it alone; and where an
+/// axis leans to its plane on one body and not on the other, that no copy
+/// holds both, which no frame mends.
+#[test]
+fn a_pair_one_mate_says_or_no_copy_holds_is_told_so() {
+    let outline = [(0.0, 0.0), (2.0, 0.0), (1.6, 1.5), (0.0, 1.5)];
+    let (doc, body) = prism(empty("cut_enough"), &outline, 1.0);
+    let (doc, stood) = copy_of(doc, body);
+    let at = Cells::of(&doc, body);
+    let foot = at.face([0.0; 3], [0.0, -1.0, 0.0]);
+    let up = |b| axis(b, &at.edge([0.0; 3], [0.0, 1.0, 0.0]));
+    let run = v([-0.4, 1.5, 0.0]) * (1.0 / 0.4_f64.hypot(1.5));
+    let lean = at.edge([2.0, 0.0, 0.0], [run.x, run.y, run.z]);
+    let level = fixture::same(plane(body, &foot), plane(stood, &foot));
+    let square = fixture::same(up(body), up(stood));
+    let pairs = |a: &Mate<Formula>, b: &Mate<Formula>| {
+        [[a, b], [b, a]].map(|pair| {
+            let [held, by] = pair.map(|m| Mating::from(m.clone()));
+            said_as_one(&doc, &held, &by).expect_err("no one mate")
+        })
+    };
+    for refused in pairs(&level, &level) {
+        assert!(
+            matches!(refused, NoFinerMate::OneSays { mate: Paired::Held }),
+            "{refused:?}"
+        );
+        assert!(refused.to_string().contains("write it alone"), "{refused}");
+    }
+    assert!(
+        said_as_one(&doc, &level.clone().into(), &square.into()).is_ok(),
+        "premise: square on both, a pivot"
+    );
+    for (on, to) in [
+        (axis(body, &lean), up(stood)),
+        (up(body), axis(stood, &lean)),
+    ] {
+        for refused in pairs(&level, &fixture::same(on, to)) {
+            assert!(matches!(refused, NoFinerMate::Misfit { .. }), "{refused:?}");
+        }
+    }
+}
+
+/// **A flag moved keeps its line as closely enclosed as the line moved
+/// alone is**, which no frame's squaring touches: slid, spun and carried,
+/// where the plane cut turns with a variable.
+#[test]
+fn a_moved_flags_line_is_enclosed_as_closely_as_the_line_moved() {
+    use crate::flag_and_pivot_mates::named;
+    use editor_core::Dimension::{Angle, Length};
+    use geom_core::test_support::RawEnds as _;
+    let (doc, _) = named(empty("cut_moved_box"), "q", Length, 0.0);
+    let (doc, s) = named(doc, "s", Length, 0.8);
+    let (doc, t) = named(doc, "t", Angle, 0.4);
+    let (doc, base) = prism(doc, &BASE, 1.0);
+    let (doc, stood) = copy_of(doc, base);
+    let placed = editor_core::Placed::unmated(vec![
+        (Coord::slide(TargetAxis::X), len(0.3)),
+        (Coord::spin(TargetAxis::X), ang(0.6)),
+        (Coord::spin(TargetAxis::Z), ang(0.37)),
+    ]);
+    let (doc, _) = fixture::write_bundle(doc, stood, placed.bundle());
+    let (doc, body, copy) = block(doc);
+    let (at, over) = (Base::of(&doc, base), Cells::of(&doc, body));
+    let edge = || axis(body, &over.edge([0.0; 3], [1.0, 0.0, 0.0]));
+    let flag = |b| {
+        let turned = spun(plane(b, &at.top), axis(b, &at.end), t.clone());
+        let moved = pose(PoseDef::Slide {
+            pose: plane(b, &at.front).into(),
+            along: RoleRead::through(plane(b, &at.front), PoseRole::Normal),
+            by: s.clone(),
+        });
+        cut(turned, moved)
+    };
+    type Moved<'a> = Box<dyn Fn(RoleRead<Operand>) -> Operand + 'a>;
+    let moves: [(&str, RecipeNodeId, Moved<'_>); 3] = [
+        (
+            "slid",
+            stood,
+            Box::new(|what| {
+                pose(PoseDef::Slide {
+                    pose: what,
+                    along: RoleRead::through(plane(stood, &at.riser), PoseRole::Normal),
+                    by: len(0.3),
+                })
+            }),
+        ),
+        (
+            "spun",
+            stood,
+            Box::new(|what| {
+                pose(PoseDef::Spin {
+                    pose: what,
+                    about: axis(stood, &at.back).into(),
+                    by: ang(0.3),
+                })
+            }),
+        ),
+        (
+            "carried",
+            base,
+            Box::new(|what| {
+                pose(PoseDef::Carried {
+                    copy: Operand::output(stood, 0),
+                    pose: what,
+                })
+            }),
+        ),
+    ];
+    let half = 0.01;
+    let widths = |to: RoleRead<Operand>| {
+        let mate = fixture::same(RoleRead::plain(edge()), to);
+        let placed = editor_core::Placed::of(&doc, vec![mate], Vec::new());
+        let doc = written(&doc, copy, placed.mates, placed.values).expect("the door admits it");
+        let driven = Driven {
+            doc,
+            copies: [copy],
+        };
+        let varying = editor_core::BoxAxis::Varying {
+            lo: -half,
+            hi: half,
+        };
+        let axes = ["s", "t"].map(|name| (driven.var(name), varying));
+        let boxed = EvalOptions {
+            param_box: Some(std::sync::Arc::new(editor_core::ParamBox::from_axes(
+                std::collections::BTreeMap::from(axes),
+            ))),
+            ..EvalOptions::default()
+        };
+        let [at] = driven.held(&boxed);
+        at.map(|b| b.hi() - b.lo())
+    };
+    for (what, on, moved) in moves {
+        let line = RoleRead::through(flag(on), PoseRole::Line);
+        let whole = widths(RoleRead::through(moved(flag(on).into()), PoseRole::Line));
+        let alone = widths(RoleRead::plain(moved(line)));
+        // The turn alone: a flag's foot is projected on its own line again.
+        for (k, (whole, alone)) in whole.into_iter().zip(alone).enumerate().take(9) {
+            assert!(
+                whole <= alone * 1.001 + 1e-13,
+                "{what}, entry {k}: {whole} beside {alone}"
+            );
+        }
     }
 }

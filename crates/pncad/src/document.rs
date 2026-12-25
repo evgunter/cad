@@ -559,6 +559,8 @@ pub use editor_core::mate::slides_across;
 /// The one mate that says what several say together, and the finer pose
 /// two reads make (D10 `[variables.poses]`).
 pub use editor_core::mate::{FinerOrder, NoFinerMate, Paired, finer_mate, finer_pose};
+/// How a sensed mate reads its sides reversed ([`MateFault::Reversed`]).
+pub use editor_core::mate::{RefusedFlips, Reversal};
 pub use editor_core::{
     Composing, Constraint, ConstraintKind, Coord, FrameMove, Mate, MateFault, MateRef, MateSense,
     MateSide, Mating, Member, NoChartWhy, OVERCONSTRAINED_RECOURSE, Orientation, PinRefusal,

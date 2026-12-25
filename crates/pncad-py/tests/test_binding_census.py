@@ -1334,6 +1334,10 @@ BOUND_AS = {
     "finer_mate": "Doc.finer_mate",
     "FinerOrder": "MateFault.finer_kind",
     "Paired": "NoFinerMate.which",
+    # A reversed side: its flips are said, and the side and the sense to
+    # write are read off the fault.
+    "Reversal": "MateFault.sense",
+    "RefusedFlips": "MateFault.sense",
     # THE "PLACE PART" GESTURE: the identity bundle — `Doc.place` with
     # no constraints.
     "stand": "Doc.place",

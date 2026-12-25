@@ -197,8 +197,10 @@ both. Its `variant` says why:
 - `axis_not_square`: the axis is not square to the plane, so a pivot would
   leave a turn that the plane mate does not. Write a frame through the
   axis and a point off it.
-- `mates_misfit`: the two faces stand at another angle on the block than
-  on the plate, so no copy holds both.
+- `mates_misfit`: what the two read stands at another angle or distance on
+  the block than on the plate, so no copy holds both.
+- `one_mate_enough`: one of the two already holds what the other asks.
+  Write that one alone; `which` names it.
 - The word that a mate refuses under alone, such as `mate_unoriented` for
   one with no sense. `which` says which of the two it is.
 

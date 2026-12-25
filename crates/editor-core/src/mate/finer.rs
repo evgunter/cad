@@ -90,12 +90,8 @@ pub enum NoFinerMate {
     Reversed {
         /// Which mate.
         mate: Paired,
-        /// The first such side.
-        side: MateSide,
-        /// Whether the other side is reversed too.
-        both: bool,
-        /// The sense to write once each is read unflipped.
-        write: MateSense,
+        /// Which sides, by what flips, and what to write.
+        how: super::Reversal,
     },
     /// A side the document's door does not take: a cell or a variable it
     /// does not hold.
@@ -122,9 +118,20 @@ pub enum NoFinerMate {
         /// Why.
         error: Box<NodeErrorKind>,
     },
+    /// The one mate has a side that the document's door does not take.
+    Unwritten {
+        /// The side.
+        side: MateSide,
+    },
+    /// One of the two already holds what the other asks.
+    OneSays {
+        /// Which one.
+        mate: Paired,
+    },
     /// The two ask the copy to face opposite ways, so no copy holds both.
     Opposite,
-    /// An axis and a plane not square to each other: a pivot leaves a turn
+    /// An axis and a plane not square to each other, at one angle on the
+    /// copy and on the target: a pivot leaves a turn
     /// that the plane mate does not.
     NotSquare,
     /// The two stand to each other otherwise on the copy than on the
@@ -149,8 +156,10 @@ impl NoFinerMate {
             | Self::Unoriented { mate, .. }
             | Self::Reversed { mate, .. }
             | Self::Unread { mate, .. }
-            | Self::Unevaluated { mate, .. } => Some(*mate),
+            | Self::Unevaluated { mate, .. }
+            | Self::OneSays { mate } => Some(*mate),
             Self::NoFinerPose { .. }
+            | Self::Unwritten { .. }
             | Self::Opposite
             | Self::NotSquare
             | Self::Misfit { .. }
@@ -162,12 +171,14 @@ impl NoFinerMate {
     #[must_use]
     pub fn side(&self) -> Option<MateSide> {
         match self {
-            Self::Reversed { side, .. }
-            | Self::Unread { side, .. }
+            Self::Reversed { how, .. } => Some(how.side),
+            Self::Unread { side, .. }
             | Self::Unevaluated { side, .. }
-            | Self::NoFinerPose { side, .. } => Some(*side),
+            | Self::NoFinerPose { side, .. }
+            | Self::Unwritten { side } => Some(*side),
             Self::KindsDiffer { .. }
             | Self::Unoriented { .. }
+            | Self::OneSays { .. }
             | Self::Opposite
             | Self::NotSquare
             | Self::Misfit { .. }
@@ -193,16 +204,11 @@ impl Say for NoFinerMate {
                 say!(f, the(mate), super::kinds_differ_said(*on, *to))
             }
             Self::Unoriented { mate, kind } => say!(f, the(mate), super::unoriented_said(*kind)),
-            Self::Reversed {
-                mate,
-                side,
-                both,
-                write,
-            } => say!(
+            Self::Reversed { mate, how } => say!(
                 f,
                 the(mate),
-                format_args!("'s `{}` side reads its pose", side.name()),
-                super::reversed_said(*side, *both, *write)
+                format_args!("'s `{}` side reads its pose", how.side.name()),
+                super::reversed_said(how)
             ),
             Self::Unread { mate, side } => say!(
                 f,
@@ -223,6 +229,19 @@ impl Say for NoFinerMate {
                 f,
                 format_args!("on the `{}` side, ", side.name()),
                 Said(&**error, by)
+            ),
+            Self::Unwritten { side } => say!(
+                f,
+                format_args!(
+                    "the one mate's `{}` side is no pose that a document stores. Recourse: read \
+                     the two mates off the faces and edges themselves",
+                    side.name()
+                )
+            ),
+            Self::OneSays { mate } => say!(
+                f,
+                the(mate),
+                " already holds what the other asks. Recourse: write it alone"
             ),
             Self::Opposite => f.write_str(
                 "the two mates ask the copy to face opposite ways, so no copy holds both. \
@@ -291,10 +310,21 @@ pub fn finer_mate(
     let Some(one) = said_together(doc, held, by) else {
         return Ok(None);
     };
+    let band = Band::linear(tol).ok();
+    let [first, second] = &asked;
+    let implies = |kept: &Asked, other: &Asked| {
+        let (kept, other) = ((&kept.on, &kept.to), (&other.on, &other.to));
+        band.and_then(|band| mate_implies(kept, other, band)) == Some(true)
+    };
+    for (which, kept, other) in [(Paired::Held, first, second), (Paired::By, second, first)] {
+        if implies(kept, other) {
+            return Err(NoFinerMate::OneSays { mate: which });
+        }
+    }
     let pose = |doc: &mut ProfileDoc, side| {
         let read = one.side(side);
         let var = crate::edit::mint_side(doc, seat(0, side), read)
-            .unwrap_or_else(|| unreachable!("a cut or a frame of two sides the door took"));
+            .ok_or(NoFinerMate::Unwritten { side })?;
         crate::eval::bound_pose(doc, ev, seat(0, side), var, tol).map_err(|error| {
             NoFinerMate::NoFinerPose {
                 side,
@@ -309,7 +339,7 @@ pub fn finer_mate(
     );
     let kind = to.kind();
     let undecided = NoFinerMate::Undecided { kind };
-    let Ok(band) = Band::linear(tol) else {
+    let Some(band) = band else {
         return Err(undecided);
     };
     for asked in &asked {
@@ -384,13 +414,8 @@ impl Asked {
                 kind: on,
             });
         }
-        if let Some((side, both, write)) = super::reversed_side(doc, &stored) {
-            return Err(NoFinerMate::Reversed {
-                mate: which,
-                side,
-                both,
-                write,
-            });
+        if let Some(how) = super::reversed_side(doc, &stored) {
+            return Err(NoFinerMate::Reversed { mate: which, how });
         }
         let pose = |side, var| {
             crate::eval::bound_pose(doc, ev, seat(nth, side), var, tol).map_err(|error| {
@@ -423,13 +448,62 @@ impl Asked {
             let asks = [on, dir].map(|dir| PoseValue::Direction { dir });
             mate_implies(one, (&asks[0], &asks[1]), band) == Some(true)
         };
+        // Whether the two lie at one angle on both sides, neither square: a
+        // frame about the pivot's axis towards this direction carries the
+        // copy's onto the target's.
+        let one_angle = || {
+            let about = |pose: &PoseValue<f64>, toward: geom_core::UnitVec3<f64>| {
+                let PoseValue::Pivot { point, dir } = pose else {
+                    return None;
+                };
+                let site = topo::PoseQueryRead::UnitNorm;
+                geom_core::RigidMotion::from_aim_and_reference(
+                    *point,
+                    *dir,
+                    toward.get(),
+                    site,
+                    band,
+                )
+                .ok()
+                .map(PoseValue::Frame)
+            };
+            let framed = about(one.0, on).zip(about(one.1, to));
+            let asks = [on, to].map(|dir| PoseValue::Direction { dir });
+            framed.is_some_and(|(on, to)| {
+                mate_implies((&on, &to), (&asks[0], &asks[1]), band) == Some(true)
+            })
+        };
         if faces(-to) {
             NoFinerMate::Opposite
-        } else if kind == K::Pivot && !faces(to) {
+        } else if one_angle() {
             NoFinerMate::NotSquare
         } else {
             NoFinerMate::Misfit { kind }
         }
+    }
+}
+
+/// What `side` turns over, where it is a flip read plainly, written in
+/// place or held by a variable.
+fn flipped_read(doc: &ProfileDoc, side: &RoleRead<Operand>) -> Option<RoleRead<Operand>> {
+    if side.role.is_some() {
+        return None;
+    }
+    let var = match &side.read {
+        Operand::Pose(def) => match &**def {
+            PoseDef::Flip { pose } => return Some(pose.clone()),
+            _ => return None,
+        },
+        Operand::Var(var) => *var,
+        Operand::Name(name) => doc.var_named(name.as_str())?,
+        _ => return None,
+    };
+    match doc.var(var)?.def().pose()? {
+        PoseDef::Flip { pose } => Some(RoleRead {
+            read: Operand::Var(pose.read),
+            role: pose.role,
+        }),
+        _ => None,
     }
 }
 
@@ -445,14 +519,17 @@ fn said_together(doc: &ProfileDoc, held: &Mating, by: &Mating) -> Option<Mating>
         Some((RoleRead::plain(made), of?))
     };
     let (on, of) = side(&held.on, &by.on)?;
+    // Turned over by a flip, or by the one it has taken out: the door takes
+    // no flip of a flip that reads through a role.
     let turned = |mate: &Mating| {
-        let opposed = mate.sensed.is_some_and(|s| s.sense == MateSense::Opposed);
-        match opposed {
-            true => RoleRead::plain(Operand::Pose(Box::new(PoseDef::Flip {
-                pose: mate.to.clone(),
-            }))),
-            false => mate.to.clone(),
+        if mate.sensed.is_none_or(|s| s.sense == MateSense::Same) {
+            return mate.to.clone();
         }
+        flipped_read(doc, &mate.to).unwrap_or_else(|| {
+            RoleRead::plain(Operand::Pose(Box::new(PoseDef::Flip {
+                pose: mate.to.clone(),
+            })))
+        })
     };
     let sensed = super::holds_sense(of);
     let whole = if sensed {

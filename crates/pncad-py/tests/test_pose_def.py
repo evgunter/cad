@@ -348,6 +348,11 @@ class TestAFlagAndAPivot(unittest.TestCase):
         with self.assertRaises(pncad.NoFinerMate) as caught:
             self.doc.finer_mate(rest, rest)
         refused = caught.exception
+        self.assertEqual((refused.variant, refused.which), ("one_mate_enough", "held"))
+        under = Mate(plane(self.body, top), plane(self.base, bottom), sense=MateSense.Opposed)
+        with self.assertRaises(pncad.NoFinerMate) as caught:
+            self.doc.finer_mate(rest, under)
+        refused = caught.exception
         self.assertEqual(
             (refused.variant, refused.which, refused.side, refused.error),
             ("no_finer_pose", None, pncad.MateSide.On, "pose_degenerate"),

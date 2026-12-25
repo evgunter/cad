@@ -1529,9 +1529,11 @@ impl PoseDef<crate::Operand, crate::Formula> {
     }
 }
 
-/// **A cut, by the kinds it is of** ([`cut_of`]): every reader that says
-/// something of each matches on it, so a cut added to the table is said
-/// everywhere or does not build.
+/// **A cut, by the kinds it is of** ([`cut_of`]). The kind it makes, the
+/// words of its refusal and its arithmetic match on it, so a cut added to
+/// the table has each or does not build. What a flip beneath it turns over
+/// is read by role ([`PoseDef::sensed_through`]), and is its author's to
+/// add.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CutOf {
     /// A plane cut by a plane, a flag.

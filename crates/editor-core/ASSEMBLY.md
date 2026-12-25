@@ -130,9 +130,13 @@ faces in one plane with an edge of each on one line.
   that a frame is built through. Those were not counted at first, and
   counted silently they would turn a copy the other way by the spin that
   its document already holds.
+- **A copy that a mate stood before those two were counted** keeps its
+  place once the flip is taken out only with its spin, and its slide along
+  the mate's own direction, negated. The refusal says so where it holds.
 - **Which mate says what two say** is `mate::finer_mate`. It evaluates
   both, and writes the one mate only where every place it leaves the copy
-  holds both. Else it says why: one of the two would refuse alone, they
+  holds both. Else it says why: one of the two would refuse alone, one is
+  enough, they
   face opposite ways, they stand to each other otherwise on the copy than
   on the target, or an axis is not square to its plane, where a pivot
   leaves a turn that the two fix.

@@ -238,16 +238,10 @@ pub fn mate_payload(fault: &MateFault) -> MateFaultPayload<'_> {
         },
         // A side reversed under a sensed mate, the variable it reads,
         // and the sense to write.
-        MateFault::Reversed {
-            mate,
-            side,
-            var,
-            write,
-            ..
-        } => MateFaultPayload {
+        MateFault::Reversed { mate, var, how } => MateFaultPayload {
             mate: Some(*mate),
-            side: Some(*side),
-            sense: Some(*write),
+            side: Some(how.side),
+            sense: Some(how.write),
             var: Some(*var),
             ..none
         },

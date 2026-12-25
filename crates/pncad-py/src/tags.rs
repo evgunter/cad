@@ -2348,6 +2348,8 @@ pub fn no_finer_mate_tag(refusal: &pncad::document::NoFinerMate) -> &'static str
         N::Unevaluated { .. } => node_error_tag(NodeErrorClass::MateSideUnevaluated),
         N::Unread { .. } => "mate_unread",
         N::NoFinerPose { .. } => "no_finer_pose",
+        N::Unwritten { .. } => "one_mate_unwritten",
+        N::OneSays { .. } => "one_mate_enough",
         N::Opposite => "mates_opposite",
         N::NotSquare => "axis_not_square",
         N::Misfit { .. } => "mates_misfit",

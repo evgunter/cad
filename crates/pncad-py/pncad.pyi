@@ -786,11 +786,13 @@ class NoFinerMate(PncadError):
     flag mate with one), `mate_kinds_differ`, `mate_reversed`,
     `mate_unread` (a side that reads what the document does not hold) and
     `mate_side_unevaluated`, with the `side` and the `error` tag of its
-    own refusal. For the two together: `no_finer_pose` (they do not cross
+    own refusal. For the two together: `one_mate_enough` (`which` holds
+    what the other asks: write it alone), `no_finer_pose` (they do not cross
     on `side`, `error`), `mates_opposite` (write the other sense in one of
     them), `axis_not_square` (a pivot leaves a turn that the plane mate
     does not: write a frame through the axis and a point), `mates_misfit`
-    (no copy holds both) and `mates_undecided` (within the tolerance).
+    (no copy holds both), `one_mate_unwritten` (a `side` that no document
+    stores) and `mates_undecided` (within the tolerance).
     An attribute is `None` where the reason has none."""
 
     variant: str
