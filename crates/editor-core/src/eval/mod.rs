@@ -8223,6 +8223,11 @@ fn recorded<T: topo::AtRestPolicy + Decide>(
         NodeResult::Ok(value) => {
             value.sym = Arc::new(record);
             value.carry.door_closed(id, &value.sym);
+            // A leaf the node made that is no door's: an image of one
+            // (a mirror's), whose gate is its own.
+            if let ValuePayload::Body(body) = &value.payload {
+                body.holding().door_closed(&value.sym);
+            }
         }
         NodeResult::Members(family) => fresh(family).sym = Arc::new(record),
         NodeResult::Failed(error) => error.sym = Arc::new(record),
@@ -8791,16 +8796,6 @@ where
             })
             .find(|v| v.content_key == content_key && v.naming_key == naming_key)
             .map(|v| NodeResult::Ok(v.clone())),
-        // A reader of a door's census is built in every leaf
-        // (`store::bars_the_store`).
-        NodePrior::Store(..)
-            if store::bars_the_store(stands.values().map(|stand| match stand {
-                Stand::Value(v) => &v.carry,
-                Stand::Family(family) => &family.carry,
-            })) =>
-        {
-            None
-        }
         NodePrior::Store(store, box_) => match store.take(id, content_key, naming_key, box_) {
             store::Taken::Held(result) => Some(result),
             store::Taken::Pending(pending) => {
