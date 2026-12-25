@@ -22,8 +22,10 @@ refused: near a tangency `f64` reads a crossing shallow, closes it by the band, 
 off the surface (`RootOn`, −1.0000e-9 at ε = 1e-9), where an enclosure closes it steep and answers. Dropping
 the bracket's readings let a box certify beside such a member.
 
-**What has to be settled first**: which of the two is right there. Either the enclosure asks the pose that
-`f64` asks (`posed` answers yes at every enclosure), or the shallow candidate is placed so that it reads on.
+**Settled on the same PR (11030)**: the enclosure asks the pose that `f64` asks (`walk.rs`, `posed`). Before,
+it closed a crossing steep where its members read it shallow, and answered beside members that refuse. On
+that cure no drawn box answered beside a refusing member. The bracket's and the slope's readings still stay
+on the record.
 
 **Also route, and still on the record**: which share `cut` takes, and so how many pieces' slopes and ends
 are read. Where a box and a member take different shares their records part, though the answers agreed in
