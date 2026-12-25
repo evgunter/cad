@@ -646,25 +646,33 @@ fn e6_measured() {
     );
 }
 
-/// What the re-pick tool holds as it opens on each slot of `n`, and
-/// whether the slot reads that.
+/// What the re-pick tool holds as it opens on each slot of `n`: written
+/// again, whether the slot reads what it read.
 fn repicks(s: &DocSession, n: RecipeNodeId) {
     use viewer::combine::RepickTool;
     let doc = s.committed_doc();
-    for (slot, var) in doc.node(n).expect("live").operand_rows() {
+    for (slot, _) in doc.node(n).expect("live").operand_rows() {
         let Some(tool) = RepickTool::aimed(doc, n, slot, t()) else {
             continue;
         };
         let tool = tool.reading(doc, s.evaluation());
+        let Some(pick) = tool.reads(doc, s.evaluation()) else {
+            println!("      re-pick {}: opens empty", slot.label());
+            continue;
+        };
+        let mut again = session(doc);
+        let refused = again
+            .perform(SessionOp::Repick {
+                node: n,
+                slot,
+                pick,
+            })
+            .refusal;
         println!(
-            "      re-pick {}: reads {:?} at {:?}; holds {}; op {:?}",
+            "      re-pick {}: refused {:?}; reads as before {}",
             slot.label(),
-            doc.defined_by(var).map(|(_, port)| port),
-            doc.node(n)
-                .and_then(|node| node.body_read(slot))
-                .map(|read| read.at.len()),
-            tool.reads(doc, s.evaluation()).is_some(),
-            tool.op(doc, s.evaluation()).err()
+            refused.map(|r| r.to_string()),
+            vol(&again) == vol(s) && shown(&again) == shown(s) && alone(&again, n) == alone(s, n)
         );
     }
 }
