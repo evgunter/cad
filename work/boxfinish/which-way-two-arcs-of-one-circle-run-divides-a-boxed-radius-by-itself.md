@@ -33,7 +33,7 @@ member, so its product turned nothing and only widened the cosine.
 
 ## Closed (2026-12-25)
 
-The sense is read off the two axes. Held by `geom-brep`
+The sense is read off the two axes (PR 11023). Held by `geom-brep`
 `curve_pair::two_arc_rows::two_halves_of_a_circle_are_read_over_a_wide_box_of_its_radius`, red with the product put back.
 
 A plate with one hole of radius `0.25 ± h` and its extrude, driven as a document (depth `0.5 ± 1e-6` m, at most 8 deep) on
