@@ -1,0 +1,166 @@
+scene B s90/o0
+ring t 1 0.3 90 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.75 3 1
+sub cap t k
+block b 0.9 0.1 -1 3 2 1
+union U cap b
+eval U
+scene B s90/o1
+ring t 1 0.3 90 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.75 3 1
+sub cap t k
+block b 0.9 0.1 -1 3 2 1
+union U b cap
+eval U
+scene E s0/o0
+ring t 1 0.3 0 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+ring u 1 0.3 40 -1.5 0 0 1 0 0 0 1 0
+block k2 -5 -3 -1 -0.7 3 1
+sub cap2 u k2
+block b -2 -0.5 0.05 3 0.4 1
+union U cap cap2 b
+eval U
+scene E s0/o2
+ring t 1 0.3 0 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+ring u 1 0.3 40 -1.5 0 0 1 0 0 0 1 0
+block k2 -5 -3 -1 -0.7 3 1
+sub cap2 u k2
+block b -2 -0.5 0.05 3 0.4 1
+union U cap2 cap b
+eval U
+scene E s0/o3
+ring t 1 0.3 0 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+ring u 1 0.3 40 -1.5 0 0 1 0 0 0 1 0
+block k2 -5 -3 -1 -0.7 3 1
+sub cap2 u k2
+block b -2 -0.5 0.05 3 0.4 1
+union U cap2 b cap
+eval U
+scene E s60/o0
+ring t 1 0.3 60 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+ring u 1 0.3 40 -1.5 0 0 1 0 0 0 1 0
+block k2 -5 -3 -1 -0.7 3 1
+sub cap2 u k2
+block b -2 -0.5 0.05 3 0.4 1
+union U cap cap2 b
+eval U
+scene E s60/o2
+ring t 1 0.3 60 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+ring u 1 0.3 40 -1.5 0 0 1 0 0 0 1 0
+block k2 -5 -3 -1 -0.7 3 1
+sub cap2 u k2
+block b -2 -0.5 0.05 3 0.4 1
+union U cap2 cap b
+eval U
+scene E s60/o3
+ring t 1 0.3 60 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+ring u 1 0.3 40 -1.5 0 0 1 0 0 0 1 0
+block k2 -5 -3 -1 -0.7 3 1
+sub cap2 u k2
+block b -2 -0.5 0.05 3 0.4 1
+union U cap2 b cap
+eval U
+scene G s0 tool2mr
+ring t 1 0.3 0 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block b 0.5 -2 -1 3 2 0.05
+block h 0.9 -0.2 -2 1 0.2 2
+sub S b h cap
+eval S
+scene Hg s0/o0
+ring t 1 0.3 0 0 0 0 1 0 0 0 1 0
+block w 0.6 -0.2 -1 2 0.2 1
+sub gap t w
+block b 0.2 -1 0.05 1.4 1 0.6
+union U gap b
+eval U
+scene Hg s0/o1
+ring t 1 0.3 0 0 0 0 1 0 0 0 1 0
+block w 0.6 -0.2 -1 2 0.2 1
+sub gap t w
+block b 0.2 -1 0.05 1.4 1 0.6
+union U b gap
+eval U
+scene Hg s180/o0
+ring t 1 0.3 180 0 0 0 1 0 0 0 1 0
+block w 0.6 -0.2 -1 2 0.2 1
+sub gap t w
+block b 0.2 -1 0.05 1.4 1 0.6
+union U gap b
+eval U
+scene Hg s180/o1
+ring t 1 0.3 180 0 0 0 1 0 0 0 1 0
+block w 0.6 -0.2 -1 2 0.2 1
+sub gap t w
+block b 0.2 -1 0.05 1.4 1 0.6
+union U b gap
+eval U
+scene I s0 r0.9/o0
+rev c 1.2 0.9 2 0 0 0 0
+block q -0.3 -2 0.6 0.4 2 1.3
+sub m c q
+block b 0.2 -0.5 1 2 0.7 1.6
+union U m b
+eval U
+scene I s0 r0.9/o1
+rev c 1.2 0.9 2 0 0 0 0
+block q -0.3 -2 0.6 0.4 2 1.3
+sub m c q
+block b 0.2 -0.5 1 2 0.7 1.6
+union U b m
+eval U
+scene J s0 r0.9/o0
+rev c 1.2 0.9 2 0 0 0 0
+block q 0.3 -0.2 1 2 0.3 3
+sub m c q
+ring b 1 0.2 30 0 0 0.5 1 0 0 0 1 0
+union U m b
+eval U
+scene J s0 r0.9/o1
+rev c 1.2 0.9 2 0 0 0 0
+block q 0.3 -0.2 1 2 0.3 3
+sub m c q
+ring b 1 0.2 30 0 0 0.5 1 0 0 0 1 0
+union U b m
+eval U
+scene I s90 r0.9/o0
+rev c 1.2 0.9 2 90 0 0 0
+block q -0.3 -2 0.6 0.4 2 1.3
+sub m c q
+block b 0.2 -0.5 1 2 0.7 1.6
+union U m b
+eval U
+scene I s90 r0.9/o1
+rev c 1.2 0.9 2 90 0 0 0
+block q -0.3 -2 0.6 0.4 2 1.3
+sub m c q
+block b 0.2 -0.5 1 2 0.7 1.6
+union U b m
+eval U
+scene J s90 r0.9/o0
+rev c 1.2 0.9 2 90 0 0 0
+block q 0.3 -0.2 1 2 0.3 3
+sub m c q
+ring b 1 0.2 30 0 0 0.5 1 0 0 0 1 0
+union U m b
+eval U
+scene J s90 r0.9/o1
+rev c 1.2 0.9 2 90 0 0 0
+block q 0.3 -0.2 1 2 0.3 3
+sub m c q
+ring b 1 0.2 30 0 0 0.5 1 0 0 0 1 0
+union U b m
+eval U
