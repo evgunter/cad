@@ -811,11 +811,13 @@ mod tests {
                 .iter()
                 .fold(f64::INFINITY, |x, b| x.min(b.min_x))
         };
-        assert!(least_x(&body).abs() < 1e-6);
+        // A box is padded by the band, which reaches 1e-6; the shift is 5.
+        let near = 1e-3;
+        assert!(least_x(&body).abs() < near);
         let shift = geom_core::Vec3::new(5.0, 0.0, 0.0).map(Dual64::from_f64);
         let motion = geom_core::RigidMotion::translation(shift).expect("a finite shift");
         let moved = crate::FinishedBody::moved(&body, &motion, tol).expect("the brick moves");
-        assert!((least_x(&moved) - 5.0).abs() < 1e-6);
+        assert!((least_x(&moved) - 5.0).abs() < near);
     }
 
     /// **Boxes are the band's they were padded at**: asked at a wider band,

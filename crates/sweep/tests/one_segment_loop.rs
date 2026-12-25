@@ -258,7 +258,7 @@ fn one_segment_circles_extrude_at_interval() {
                     .expect("the measured body")
                     .met()
                     .expect("the measured body")
-                    .volume;
+                    .volume_bracket();
                     assert!(
                         v.lo() <= want && want <= v.hi(),
                         "{what}: volume {v:?} does not hold the closed form {want}"
@@ -574,7 +574,7 @@ fn one_segment_circles_revolve_at_interval() {
                 .expect("the measured body")
                 .met()
                 .expect("the measured body")
-                .volume;
+                .volume_bracket();
                 assert!(
                     v.lo() <= want && want <= v.hi(),
                     "{what}: volume {v:?} does not hold the closed form {want}"
