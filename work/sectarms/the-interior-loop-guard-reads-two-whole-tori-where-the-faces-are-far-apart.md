@@ -2,10 +2,11 @@
 id: the-interior-loop-guard-reads-two-whole-tori-where-the-faces-are-far-apart
 kind: unit
 title: The interior-loop guard refuses on a near-touch of two tori outside both faces, and stops both joins of the Klein bottle
-status: open
+status: closed
 opened: 2026-12-23
 priority: P0
 cost: H
+closed: 2026-12-24
 ---
 
 Found by the lane that sweeps the Klein bottle's loop exactly
@@ -85,3 +86,29 @@ stops one door earlier, at the containment fallback's extent scan
 (`FallbackExtentUnsupported`, on the blend's torus), because the same march
 refuses. It takes 2.4, 5.6 and 25 s at ε 1e-6, 1e-9 and 1e-12. The guard's
 own door is pinned only by the tour's `klein::join_pinned`.
+
+## What the two faces' reading does here
+
+The guard asks two implicit faces themselves whether a closed loop can lie
+inside both (`crates/geom-brep/README.md`, "What the boolean's
+*interior-loop guard* asks"). Both of
+the bottle's joins build at the three ε. Of the 46 pairs that the guard
+reads there, 24 are put to the two faces and all clear, in 17 to 255 ms each
+(opt 1); the surfaces' closed forms clear the other 22.
+
+| | faces | ε 1e-6 | ε 1e-9 | ε 1e-12 |
+|---|---|---|---|---|
+| ∪ | 24 | 2.71488624749 ± 1.6e-7 | 2.71488624761 ± 3.3e-10 | 2.714886247608 ± 3.8e-11 |
+| ∖ | 18 | 2.12270998342 | 2.12270998354 ± 3.3e-10 | 2.122709983543 ± 3.7e-11 |
+
+**The extent scan is the same reading**: the no-crossings path certifies its
+pairs by the guard's own function (`pair_verdict`), so the two disjoint
+solids unite too, at the three ε in 0.25 s each
+(`two_disjoint_solids_with_nearly_touching_tori_unite`).
+
+The tour holds the two joins (`klein::joins_measure`).
+
+## Closed (2026-12-24)
+
+By PR 10298. What the faces' reading still leaves to refuse is
+`the-two-faces-reading-leaves-some-ends-of-a-face-unread`.

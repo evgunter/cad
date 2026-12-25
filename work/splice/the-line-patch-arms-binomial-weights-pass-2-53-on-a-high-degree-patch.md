@@ -2,10 +2,12 @@
 id: the-line-patch-arms-binomial-weights-pass-2-53-on-a-high-degree-patch
 kind: issue
 title: The line × patch arm's Bernstein product forms its binomial weights in f64 with no degree cap: inexact from patch degree 15, a panic from 63
-status: open
+status: closed
 opened: 2026-12-20
 priority: P3
 cost: E
+closed: 2026-12-24
+pr: 10431
 ---
 
 
@@ -22,3 +24,10 @@ Found by `splice/binomial-row`'s sweep (2026-12-20), closing `work/splice/the-co
 ## What it asks
 
 A typed refusal (`PatchRefusal`, as the composite arm refuses past `QUOTIENT_MAX_DEGREE`) for a chart whose products pass the exact binomials, or weights formed as enclosures (`derivative::row_product`'s exact numerators and one division). A row at the first degree that passes.
+
+## Closed
+
+PR 10431, by the row's second way: `Form::times` forms its weights and its
+divisors from `geom_core::spline::pieces::binomial_at`, an enclosure where
+no `f64` holds the integer, so no patch is refused for its degree and none
+panics. Held by `curve_face::line_patch::rows::a_forms_product_encloses_at_every_degree`.

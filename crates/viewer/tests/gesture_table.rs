@@ -115,7 +115,7 @@ use viewer::session::{
 /// `the_table_answers_for_every_op` checks the samples land on each
 /// exactly once — so a variant added without a sample fails, and one
 /// added without an answer does not compile.
-const OP_COUNT: usize = 88;
+const OP_COUNT: usize = 90;
 
 /// A document with a literal-driven extrude — a slot a gesture can
 /// actually open on, which the expression-driven fixture is not.
@@ -279,6 +279,9 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
             name: "view1b-fresh".to_owned(),
         },
         SessionOp::AddProfile { loops: vec![] },
+        SessionOp::AddPath {
+            chain: common::shape(&[pncad::profile::Step::At(pncad::geom_core::Point2::origin())]),
+        },
         SessionOp::AddDatum {
             space: pncad::document::VarId::WORLD,
             seat: None,
@@ -320,6 +323,11 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
                 }],
             )],
             v_degree: Formula::count(1),
+        },
+        SessionOp::AddSweep {
+            profile: node,
+            path: node,
+            heading: common::ang(0.0),
         },
         SessionOp::AddBoolean {
             spec: BooleanSpec::Union(vec![node.into(), node.into()]),
@@ -374,7 +382,7 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
         SessionOp::AcceptPartVersion {
             id: DocumentId::derive("view1b-no-such-part"),
         },
-        SessionOp::EditProfile {
+        SessionOp::EditSteps {
             node,
             base: pncad::document::ProfileProgram {
                 loops: vec![],
@@ -625,12 +633,14 @@ fn expected(op: &SessionOp) -> (usize, bool) {
         SessionOp::AddMate { .. } => (27, false),
         SessionOp::NewDocument { .. } => (28, false),
         SessionOp::AddProfile { .. } => (30, false),
+        SessionOp::AddPath { .. } => (88, false),
         SessionOp::AddDatum { .. } => (63, false),
         SessionOp::AddExtrude { .. } => (31, false),
         SessionOp::AddRevolve { .. } => (32, false),
         SessionOp::AddTube { .. } => (69, false),
         SessionOp::AddHollowTube { .. } => (70, false),
         SessionOp::AddLoft { .. } => (71, false),
+        SessionOp::AddSweep { .. } => (89, false),
         SessionOp::AddShell { .. } => (73, false),
         SessionOp::AddBoolean { .. } => (33, false),
         SessionOp::AddSplit { .. } => (34, false),
@@ -639,7 +649,7 @@ fn expected(op: &SessionOp) -> (usize, bool) {
         SessionOp::AddFillet { .. } => (38, false),
         SessionOp::AddChamfer { .. } => (39, false),
         SessionOp::AddInstance { .. } => (40, false),
-        SessionOp::EditProfile { .. } => (41, false),
+        SessionOp::EditSteps { .. } => (41, false),
         // The variable row's other two doors, both document edits
         // and both fenced for `SetVariable`'s reason.
         SessionOp::SetVariableUnit { .. } => (42, false),
@@ -1245,13 +1255,15 @@ fn cancels_a_gesture(op: &SessionOp) -> bool {
         | SessionOp::DrawOnFace { .. }
         | SessionOp::DrawOnDatum { .. }
         | SessionOp::AddProfile { .. }
+        | SessionOp::AddPath { .. }
         | SessionOp::AddDatum { .. }
-        | SessionOp::EditProfile { .. }
+        | SessionOp::EditSteps { .. }
         | SessionOp::AddExtrude { .. }
         | SessionOp::AddRevolve { .. }
         | SessionOp::AddTube { .. }
         | SessionOp::AddHollowTube { .. }
         | SessionOp::AddLoft { .. }
+        | SessionOp::AddSweep { .. }
         | SessionOp::AddBoolean { .. }
         | SessionOp::AddSplit { .. }
         | SessionOp::AddMirror { .. }
