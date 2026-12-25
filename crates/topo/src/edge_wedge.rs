@@ -34,7 +34,29 @@ pub fn edge_wedge_walk<T: crate::props::AtRestPolicy>(
     edge: EdgeKey,
     band: Band,
 ) -> Option<geom_brep::WedgeWalk<'_, T>> {
-    walk_of(body, edge, band).map(|read| read.walk)
+    walk_of(body, edge, band, uncertified).map(|read| read.walk)
+}
+
+/// **[`edge_wedge_walk`] of an edge of a body under construction**, whose
+/// rows its finish has yet to store: a spline face's derived image is
+/// certified here, as that finish will certify it, so the contact reader
+/// follows the edge along it. One that no certificate holds is walked as
+/// [`edge_wedge_walk`] walks it.
+pub(crate) fn edge_wedge_walk_certified<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    edge: EdgeKey,
+    band: Band,
+) -> Option<geom_brep::WedgeWalk<'_, T>> {
+    let curve = body.edge(edge)?.certified()?;
+    let (t0, t1) = curve.params();
+    let certified = |surface: &geom::Surface<T>, image: geom_brep::Pcurve<T>| {
+        match geom_brep::PcurveCache::certify(image.clone(), t0, t1, curve.carrier(), surface, band)
+        {
+            Ok(held) => geom_brep::SideImage::of_edge(held),
+            Err(_) => geom_brep::SideImage::derived(image),
+        }
+    };
+    walk_of(body, edge, band, certified).map(|read| read.walk)
 }
 
 /// **A spline face's image of its half-edge's curve**, the one every
@@ -52,6 +74,15 @@ pub(crate) fn spline_image<T: crate::props::AtRestPolicy>(
         .or_else(|| crate::pcurve_of(body, half_edge, band).ok())
 }
 
+/// A derived image as a body at rest is read: with no certificate
+/// ([`walk_of`]).
+fn uncertified<T: geom_core::Decide>(
+    _: &geom::Surface<T>,
+    image: geom_brep::Pcurve<T>,
+) -> geom_brep::SideImage<T> {
+    geom_brep::SideImage::derived(image)
+}
+
 /// An edge's walk with the sides it was built from.
 struct EdgeRead<'a, T: Decide> {
     walk: geom_brep::WedgeWalk<'a, T>,
@@ -60,11 +91,12 @@ struct EdgeRead<'a, T: Decide> {
 
 /// [`edge_wedge_walk`], keeping the sides. A spline face's image is the
 /// edge's stored pcurve row on it, else the one derived for the half-edge
-/// at rest ([`spline_image`]).
+/// at rest ([`spline_image`]), which `derived` hands to the walk.
 fn walk_of<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     edge: EdgeKey,
     band: Band,
+    derived: impl Fn(&geom::Surface<T>, geom_brep::Pcurve<T>) -> geom_brep::SideImage<T>,
 ) -> Option<EdgeRead<'_, T>> {
     let curve = body.edge(edge)?.certified()?;
     let sides = crate::readback::edge_sides(body, edge).ok()?;
@@ -84,7 +116,7 @@ fn walk_of<T: crate::props::AtRestPolicy>(
         // The contact reader reads a row along an image a certificate
         // holds, which is a stored one. A body whose row is missing has its
         // class at the stations and from the chart's turn bound alone.
-        spline_image(body, side.half_edge, band).map(geom_brep::SideImage::derived)
+        spline_image(body, side.half_edge, band).map(|image| derived(face.surface, image))
     };
     let images = (image(plus, sides.plus), image(minus, sides.minus));
     Some(EdgeRead {
@@ -170,7 +202,7 @@ fn levered<'a, T: crate::props::AtRestPolicy, V>(
     compose: impl FnOnce(&EdgeRead<'a, T>, geom_brep::ReachBounds<'_, T>) -> V,
 ) -> Option<(EdgeRead<'a, T>, V)> {
     let body = points.body();
-    let read = walk_of(body, edge, band)?;
+    let read = walk_of(body, edge, band, uncertified)?;
     let reach_read = points.edge(edge, band)?;
     let read_over = compose(&read, reach_read.bounds());
     Some((read, read_over))
@@ -201,7 +233,7 @@ pub(crate) fn edge_wedge_at<T: crate::props::AtRestPolicy>(
     reach: geom_brep::ReachBounds<'_, T>,
     band: Band,
 ) -> Option<geom_brep::WedgeVerdict> {
-    let read = walk_of(body, edge, band)?;
+    let read = walk_of(body, edge, band, uncertified)?;
     Some(verdict_of(
         body,
         &read,

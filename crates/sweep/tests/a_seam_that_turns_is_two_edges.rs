@@ -9,7 +9,7 @@ use geom_brep::{Convexity, MixedStations};
 use geom_core::{Bounds, Decide, Interval, Point2, Point3, Tol};
 use profile::test_support::bulge_loop;
 use profile::{ProfileLoop, RawLoop, SketchPlane};
-use sweep::test_support::{rectangle_to_split_circle, stacked_at};
+use sweep::test_support::{rectangle_to_split_circle, stacked_at, vertex_struts};
 use sweep::{LoftError, LoftMatch, Lofted, MatchError, Section, SkinError, Strut, StrutEnd};
 use sweep::{WallsMeet, loft_body};
 use topo::{AtRestBody, BooleanResult, EdgeKey, EdgeRun};
@@ -252,6 +252,130 @@ fn a_squares_corner_that_goes_in_turns_at_every_scalar() {
     }
     case::<f64>();
     case::<Interval>();
+}
+
+/// The square of side 2 under a triangle a unit up whose corner `p` takes
+/// the square's first side, so that side's wall is a triangle that comes to
+/// a point at `p`, and `leaves` is the way the triangle's side from `p`
+/// runs.
+fn square_to_corner(
+    p: [f64; 2],
+    leaves: [f64; 2],
+    last: [f64; 2],
+) -> Result<Lofted<f64>, LoftError> {
+    let polygon = |points: &[[f64; 2]]| {
+        let points = points.iter().map(|&[x, y]| Point2::new(x, y));
+        vec![ProfileLoop::polygon(points)]
+    };
+    let square = [[0.0, 0.0], [2.0, 0.0], [2.0, 2.0], [0.0, 2.0]];
+    let head = [p, [p[0] + leaves[0], p[1] + leaves[1]], last];
+    let ends: [(usize, &[usize]); 2] = [(4, &[0, 1, 2, 3]), (3, &[0, 0, 1, 2])];
+    loft_body::<f64>(
+        &[polygon(&square), polygon(&head)],
+        &stacked_at(&[0.0, 1.0]),
+        &vertex_struts(&[&ends]),
+        1,
+        Tol::witness(),
+    )
+}
+
+/// **A strut beside a wall that comes to a point turns as any other.** The
+/// pointed wall leaves its strut along the square's side `(2, 0)` at every
+/// height, however short, and its neighbour's side blends from `(0, 2)` to
+/// `leaves`. To `(1, −1)` they are one way at 2/3 of the height, so the
+/// strut is two edges there; to `(0, −1)` the neighbour pinches at 2/3, and
+/// to `(−1, −1)` it runs against the pointed wall there and folds, and both
+/// refuse. The body's volume is its slices', whose area is quadratic in the
+/// height.
+#[test]
+fn a_strut_to_a_walls_point_turns_flat_and_refuses_a_fold_and_a_pinch() {
+    let built = square_to_corner([0.5, 1.0], [1.0, -1.0], [1.5, 2.0]).expect("it lies flat");
+    let body = finished("a square to a triangle", &built);
+    let turns: Vec<Vec<_>> = built.seam_edges[0]
+        .iter()
+        .map(|slabs| slabs[0].as_ref().unwrap().turns().collect())
+        .collect();
+    assert_eq!(turns.iter().map(Vec::len).collect::<Vec<_>>(), [0, 1, 0, 0]);
+    let vertex = body.get_vertex(turns[1][0].vertex).unwrap();
+    let at = body.get_point(vertex.point).unwrap();
+    let want = Point3::new(1.0, 2.0 / 3.0, 2.0 / 3.0);
+    assert!((*at - want).norm() < 1e-9, "{at:?}");
+    let area = |h: f64| {
+        let foot = [[0.0, 0.0], [2.0, 0.0], [2.0, 2.0], [0.0, 2.0]];
+        let head = [[0.5, 1.0], [0.5, 1.0], [1.5, 0.0], [1.5, 2.0]];
+        let at = |k: usize| {
+            let (a, b): ([f64; 2], [f64; 2]) = (foot[k % 4], head[k % 4]);
+            [0, 1].map(|i| a[i] + (b[i] - a[i]) * h)
+        };
+        let twice = |k: usize| at(k)[0] * at(k + 1)[1] - at(k + 1)[0] * at(k)[1];
+        (0..4).map(twice).sum::<f64>() / 2.0
+    };
+    holds(
+        "a square to a triangle",
+        &body,
+        (area(0.0) + 4.0 * area(0.5) + area(1.0)) / 6.0,
+    );
+
+    for (what, p, leaves, last, pinch) in [
+        ("a pinch", [1.0, 1.5], [0.0, -1.0], [2.0, 2.0], true),
+        ("a fold", [1.0, 1.5], [-1.0, -1.0], [2.0, 2.0], false),
+    ] {
+        let out = square_to_corner(p, leaves, last);
+        let MatchError::WallsFold {
+            sections,
+            at,
+            pinched,
+            ..
+        } = folds(out)
+        else {
+            unreachable!("`folds` answers that refusal alone")
+        };
+        assert_eq!((sections, pinched), ([0, 1], pinch), "{what}");
+        assert!(
+            matches!(at, WallsMeet::Strut { strut: 1 }),
+            "{what}: {at:?}"
+        );
+    }
+}
+
+/// **A turn that runs into a wall's point claims no crease it has not.**
+/// The neighbour's side goes `by` below the pointed wall's way at the
+/// point, so the strut turns `by / (2 + by)` of its length short of it. A
+/// thousandth short it is still two edges. Nearer than the reader's last
+/// piece no sign is decided there, so the strut stays whole with its class
+/// open, which DESIGN allows of a stretch that is not decided
+/// (`work/loftmatch/only-a-lofts-edges-end-where-their-faces-turn.md`); and
+/// where the side stops short of that way the strut is convex whole.
+#[test]
+fn a_turn_beside_a_walls_point_is_cut_or_left_open() {
+    use geom_brep::WedgeVerdict;
+    let band = geom_core::Band::linear(Tol::witness()).unwrap();
+    for (by, want) in [
+        (
+            1e-1,
+            vec![Some(Convexity::Convex), Some(Convexity::Concave)],
+        ),
+        (
+            2e-3,
+            vec![Some(Convexity::Convex), Some(Convexity::Concave)],
+        ),
+        (1e-3, vec![None]),
+        (1e-5, vec![None]),
+        (0.0, vec![Some(Convexity::Convex)]),
+        (-1e-3, vec![Some(Convexity::Convex)]),
+    ] {
+        let built = square_to_corner([0.5, 1.0], [1.0, -by], [1.5, 2.0]).expect("it builds");
+        let run = built.seam_edges[0][1][0].as_ref().unwrap();
+        let read: Vec<Option<Convexity>> = run
+            .pieces()
+            .map(|edge| match topo::edge_wedge(&built.body, edge, band) {
+                Some(WedgeVerdict::Crease { convexity, .. }) => Some(convexity),
+                Some(WedgeVerdict::InBand(_)) => None,
+                other => panic!("{by:e}: {other:?}"),
+            })
+            .collect();
+        assert_eq!(read, want, "{by:e} past the pointed wall's way");
+    }
 }
 
 /// **A fold and a pinch refuse, naming the sides that run apart, and the

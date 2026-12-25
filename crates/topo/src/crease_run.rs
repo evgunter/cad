@@ -167,7 +167,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         edge: EdgeKey,
         band: Band,
     ) -> Option<Result<Vec<Change<T>>, WedgeEscalation>> {
-        let walk = crate::edge_wedge_walk(self, edge, band)?;
+        let walk = crate::edge_wedge::edge_wedge_walk_certified(self, edge, band)?;
         let points = FacePoints::of(self);
         let reach = points.edge(edge, band)?;
         walk.changes(reach.bounds(), band)

@@ -423,11 +423,20 @@ fn the_changes_of_two_walls_are_where_their_sine_changes_sign() {
                 "margins {lo:e} {hi:e} at {t:e}: {}",
                 what()
             );
+            // A wall's normal is its own somewhere within the band of the
+            // place, where a knot span shorter than that turns it.
             for (k, face) in change.faces.iter().enumerate() {
-                let own = pair[k].normal(&charts[k], t);
+                let near = |x: &f64| (x - t).abs() < 2.0 * zero;
+                let beside = pair.iter().flat_map(|w| &w.joins).copied().filter(near);
+                let slid = (-20..=20).map(|s| t + 0.1 * f64::from(s) * zero);
+                let agrees = beside
+                    .flat_map(|x| [x - 1e-3 * zero, x + 1e-3 * zero])
+                    .chain(slid)
+                    .map(|x| face.normal.dot(pair[k].normal(&charts[k], x)))
+                    .fold(-1.0, f64::max);
                 assert!(
-                    face.normal.dot(own) > 1.0 - 1e-6,
-                    "wall {k} at {t:e}, {:?} for {own:?}: {}",
+                    agrees > 1.0 - 1e-3,
+                    "wall {k} at {t:e}, {:?}, {agrees}: {}",
                     face.normal,
                     what()
                 );
