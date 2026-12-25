@@ -544,3 +544,9 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 
 - **The held-value red on main** (from PR 10503): the orchestrator read `attempts/kept-deferred` at 9d92253f0a and takes it without a further review, since it changes the check alone.
 - **PR 10991** (wrong lasting names): the lane's search of the poses left as "not known" found wrong classes at reflex corners, at walls with a hole drilled through both, and at round walls; all are 0 now, with nothing extra refused. The cure reaches further than the plan for it. Before it freezes, the lane drives an ellipse and a spline at the vertex, a cone's wall and a slit's tip.
+
+2026-12-25, 16:35Z
+
+- **PR 11018**: with a search that converges, the PR's own driven row refuses. The lane traced it: a crossing stands for a met edge only within K·ε along the ray, and the row passed because the old search stopped short. The rule should ask the crossing's distance from the edge. The orchestrator agrees, on six conditions; the first is that the edge's sides are read outside the whole stretch it then speaks for.
+- **PR 11030**: hosted run clean but for main's docs link, mended on main since. It waits for the lane's slow loft rows.
+- **Main's held-value red had two causes**: PR 11105 mended sweep's rows; ours mends editor-core's.
