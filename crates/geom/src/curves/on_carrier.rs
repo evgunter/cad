@@ -69,10 +69,9 @@
 //! than the zero) reads `On` on either branch, so a reader of the branch's
 //! own geometry (a tangent) rests on the carrier's branches being apart, not
 //! on `On`. Which of two candidate feet was kept is compared outside the log
-//! (`FootRead::Nearer`, ledger row F32). *Not yet* true of every member of a
-//! box: the kept foot's parameter and reach say nothing of the other branch,
-//! where a member may have its own
-//! (`work/boxfinish/a-tie-between-two-feet-hands-on-one-branchs-parameter-with-a-reach-that-misses-the-other.md`).
+//! (`FootRead::Nearer`, ledger row F32), and where a box does not say, the
+//! kept foot's reach covers the other's place, where a member may have its
+//! own.
 //!
 //! **On the carrier** is decided on the foot's gap, zero in the band
 //! (`CarrierRead::Gap`), for every candidate the foot's check admits, and
@@ -152,7 +151,7 @@ use geom_core::{
 };
 
 use super::Curve3;
-use super::one_foot::{FootUnsettled, StoresFoot};
+use super::one_foot::{FootUnsettled, HeldEnd, StoresFoot};
 
 geom_core::decisions! {
     /// **What a point is read against a carrier by** (module docs).
@@ -242,8 +241,10 @@ impl<T: Copy> Sought<T> {
 /// What holds a foot's parameter.
 #[derive(Clone, Copy, Debug)]
 enum Held {
-    /// The model: a closed form, or an end of the interval held at `T`.
+    /// The model: a closed form.
     Model,
+    /// The model too: an end of the interval the foot is held to, at `T`.
+    End(HeldEnd),
     /// The one admission ([`super::one_foot`]): every candidate its check admits
     /// lies within this reach along the carrier, `None` where it admits no
     /// other.
@@ -290,15 +291,62 @@ impl<'c, T: Decide> Foot<'c, T> {
     /// decided smaller**, `self` at a tie: the choice that the foot's own
     /// search makes (ledger row F32), for a reader holding feet found over
     /// several intervals (`geom-brep`'s site reading over its tube pieces).
-    /// *Not yet* true of every member of a box that ties: the kept foot's
-    /// place and reach miss the other's
-    /// (`work/boxfinish/a-tie-between-two-feet-hands-on-one-branchs-parameter-with-a-reach-that-misses-the-other.md`).
+    ///
+    /// **At a tie that a box leaves open, `self` stands for both**: a member
+    /// can keep either, so the reach grows to hold the other's place too
+    /// ([`Self::covering`]). What is then decided at `self` holds
+    /// at both, or stays open. A decided tie, which every tie at `f64` is, is
+    /// one that no member takes otherwise, and `self` is kept as it is; so is
+    /// it beside a gap that is no number, which certifies nothing.
     #[must_use]
     pub fn least(self, other: Self) -> Self {
-        if smaller(other.gap, self.gap) {
-            other
-        } else {
-            self
+        let ahead = self.gap - other.gap;
+        match steer(FootRead::Nearer, Margin::of(ahead), "F32") {
+            Pick::Positive => other,
+            Pick::Negative => self,
+            Pick::Tie if ahead.point_value().is_some() || ahead.is_poison() => self,
+            Pick::Tie => self.covering(&other),
+        }
+    }
+
+    /// **This foot, standing for `other` as well**: a member's foot is one of
+    /// the two, so it lies within this one's reach, or within the way along the
+    /// carrier to the other and the other's reach, and the reach becomes the
+    /// larger. Over a chain of ties it folds: every foot taken in lies within
+    /// the last reach, whichever was compared first, and the order moves only
+    /// how loose that is.
+    ///
+    /// The way is the carrier's greatest speed over the parameters' distance.
+    /// Where the carrier closes there are two ways and the shorter bound is
+    /// taken: it closes by its period, or, a clamped spline, by its two ends
+    /// where they are stated as one point. Two feet at one stated parameter
+    /// are one foot, and nothing grows; two that a box does not state as one
+    /// grow by a bound on the way between them, however short. A foot that
+    /// nothing admitted certifies nothing at either place.
+    fn covering(self, other: &Self) -> Self {
+        let apart = (self.t - other.t).abs();
+        if apart.point_value() == Some(0.0) || matches!(self.held, Held::Seed(_)) {
+            return self;
+        }
+        let turn = self.carrier.period().map_or_else(
+            || {
+                let (a, b) = self.carrier.domain();
+                let jump = (self.carrier.eval(a) - self.carrier.eval(b)).norm();
+                (jump.point_value() == Some(0.0)).then(|| b - a)
+            },
+            |turn| Some(turn.length()),
+        );
+        let speed = crate::carrier_speed::speed_sup(self.carrier).get();
+        let along = |apart: T| Reach::of(speed * apart);
+        let way = turn.map_or_else(
+            || along(apart),
+            |turn| along(apart).either(along((turn - apart).abs())),
+        );
+        let there = other.held.reach().map_or(way, |reach| way.plus(reach));
+        let reach = self.held.reach().map_or(there, |own| own.larger(there));
+        Self {
+            held: Held::Admitted(Some(reach)),
+            ..self
         }
     }
 
@@ -310,7 +358,7 @@ impl<'c, T: Decide> Foot<'c, T> {
     pub fn unsettled(&self) -> Option<FootUnsettled> {
         match self.held {
             Held::Seed(why) => why,
-            Held::Model | Held::Admitted(_) => None,
+            Held::Model | Held::End(_) | Held::Admitted(_) => None,
         }
     }
 
@@ -583,7 +631,7 @@ impl Held {
     fn reach(self) -> Option<Reach> {
         match self {
             Self::Admitted(reach) => reach,
-            Self::Model | Self::Seed(_) => None,
+            Self::Model | Self::End(_) | Self::Seed(_) => None,
         }
     }
 
@@ -591,7 +639,7 @@ impl Held {
     /// model's, or a check admitted it.
     fn certifies(self) -> bool {
         match self {
-            Self::Model | Self::Admitted(_) => true,
+            Self::Model | Self::End(_) | Self::Admitted(_) => true,
             Self::Seed(_) => super::one_foot::mutant("seed-admitted"),
         }
     }
@@ -1100,8 +1148,10 @@ impl<T: Decide> Curve3<T> {
             let at = self.foot_at(q, end);
             if !farther(at.gap, best.gap, band) {
                 let next = settled(at);
-                if smaller(next.gap, best.gap) {
-                    best = next;
+                // The one end found twice is one foot, however wide its
+                // parameter is.
+                if !matches!((best.held, next.held), (Held::End(a), Held::End(b)) if a == b) {
+                    best = best.least(next);
                 }
             }
         }
@@ -1149,7 +1199,7 @@ impl<T: Decide> Curve3<T> {
     where
         T: StoresFoot,
     {
-        use super::one_foot::{HeldEnd, Settled};
+        use super::one_foot::Settled;
         // A carrier's own foot holds only a band: the session box stands
         // for the run's `R` until a `Tol` reaches it.
         let box_reach = geom_core::tolerance::SESSION_BOX_EXTENT;
@@ -1176,7 +1226,7 @@ impl<T: Decide> Curve3<T> {
                     unreachable!("an end is found only where an interval is held")
                 };
                 Foot {
-                    held: Held::Model,
+                    held: Held::End(end),
                     ..self.foot_at(
                         q,
                         match end {
@@ -1271,7 +1321,7 @@ impl<T: Decide> Curve3<T> {
     where
         T: StoresFoot,
     {
-        use super::one_foot::{FootRefusal::FlatSlope, HeldEnd, Settled};
+        use super::one_foot::{FootRefusal::FlatSlope, Settled};
         let found = geom_core::k_stats::unlogged_but_escalations(
             "F55",
             || self.search_foot(q, seed, hold, band, rounding_reach),
@@ -1913,24 +1963,10 @@ fn at_a_point<T: Decide>(t: T) -> T {
 }
 
 /// Whether `a` is decided larger than `b` by more than the band's zero, off
-/// the log as [`smaller`] is: two gaps within the zero are one distance,
+/// the log as [`Foot::least`] is: two gaps within the zero are one distance,
 /// however they round.
 fn farther<T: Decide>(a: T, b: T, band: Band) -> bool {
     steer(FootRead::Nearer, Margin::of(a - b).less(band.zero()), "F32") == Pick::Positive
-}
-
-/// Whether `a` is decided smaller than `b`, off the log
-/// ([`geom_core::k_stats::steer`], ledger row F32). **At a tie the
-/// candidate already held is kept** (`a` is not smaller). The two can lie
-/// on two branches of a spline, and what a reader takes from the one kept
-/// ([`OnCarrier::On`]'s parameter and reach) is *not yet* true of a member
-/// that keeps the other
-/// (`work/boxfinish/a-tie-between-two-feet-hands-on-one-branchs-parameter-with-a-reach-that-misses-the-other.md`).
-fn smaller<T: Decide>(a: T, b: T) -> bool {
-    match steer(FootRead::Nearer, Margin::of(b - a), "F32") {
-        Pick::Positive => true,
-        Pick::Negative | Pick::Tie => false,
-    }
 }
 
 #[cfg(test)]

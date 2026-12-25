@@ -208,6 +208,26 @@ impl Reach {
         Self::metres(crate::interval::add_up(self.0, other.0))
     }
 
+    /// The larger of two reaches, for a place that stands for either of two:
+    /// what lies within one of them lies within it. One that bounds nothing
+    /// leaves it bounding nothing.
+    #[must_use]
+    pub const fn larger(self, other: Self) -> Self {
+        if self.0.is_nan() || other.0.is_nan() {
+            Self(f64::NAN)
+        } else {
+            Self(self.0.max(other.0))
+        }
+    }
+
+    /// The smaller of two reaches that bound one length from above, as two
+    /// ways to one place do: either is a bound, so no question is asked. One
+    /// that bounds nothing leaves the other.
+    #[must_use]
+    pub const fn either(self, other: Self) -> Self {
+        Self(self.0.min(other.0))
+    }
+
     /// Both of two reaches that a place may lack: `None` only where
     /// neither has another candidate.
     #[must_use]

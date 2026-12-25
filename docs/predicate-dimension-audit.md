@@ -1760,14 +1760,15 @@ Flagged, NOT fixed here (dispositions):
 
 - **F32** (added by ONECOPY's foot-certificate unit; renamed from
   `curve_foot_polish` when the polish became the one foot, PR 9203)
-  `curve_foot_nearer` — `geom/src/curves/on_carrier.rs` `smaller`, the
+  `curve_foot_nearer` — `geom/src/curves/on_carrier.rs` `Foot::least`, the
   tie-break between two candidate feet on an ellipse, a spiric oval or a
   spline: `b − a`, the difference of two gaps (metres). It keeps the
   nearer of a settled foot and an interval's end, of feet found over
   several intervals (`Foot::least`), and of a settled foot and its seed.
-  An undecided pick keeps the candidate already held, at `f64` and at
-  `Interval` alike, and two tied candidates can lie on different branches
-  of a spline: the pick moves the foot.
+  A tie keeps the candidate already held, at `f64` and at `Interval` alike,
+  and two tied candidates can lie on different branches of a spline: the pick
+  moves the foot. Where a box leaves the tie open, the kept foot stands for
+  both, its reach grown to hold the other's place (`Foot::covering`).
   What keeps it off the logged doors is that **no reader can rest on
   the pick**, by construction:
   - A foot has no bare parameter. The point's parameter is
@@ -1806,11 +1807,12 @@ Flagged, NOT fixed here (dispositions):
     and no box answers.
 
   **Kind: search.** A foot is a place to read from, and
-  `Foot::on_carrier` decides it. *Not yet* held where two feet stand on
-  two branches that lie within the zero of the point both: `On` hands on
-  the kept one's parameter, with a reach that does not cover the other,
-  so a box answers at one branch and a member at the other
-  (`work/boxfinish/a-tie-between-two-feet-hands-on-one-branchs-parameter-with-a-reach-that-misses-the-other.md`).
+  `Foot::on_carrier` decides it, for every candidate in its reach. A member
+  of a box that ties can keep the other foot, and the reach holds that one's
+  place too: `On` then needs both within the zero of the point along the
+  carrier, and two branches as near as that are one place to every reading
+  that a reach is asked of. Else the reading is open, or the walk's piece
+  answers it, which the record says.
 
   **Carried as `k_stats::steer(.., "F32")`**, its tie (a decided
   zero or an undecided difference) keeping the held candidate. Its K samples
@@ -2768,9 +2770,8 @@ Flagged, NOT fixed here (dispositions):
   `editor-core` `witness_premises_rows`.
 
   **Kind: search.** The place is one to read from, and whether the point
-  stands on the carrier there is its caller's question.
-  *Not yet* of two feet that a box ties, which can lie on different
-  branches (F32).
+  stands on the carrier there is its caller's question. Two feet that a box
+  ties are one with a reach over both (F32).
 
 - **F56** (added by SECTARMS' one image function, PR 7537)
   `geom-brep/src/ssi/certify.rs` `image_miss`, under
@@ -3712,7 +3713,7 @@ Notes (verified honest, kept for the design conversation):
 
   **Carried as `k_stats::Sealed::dropped_under("F89")`.**
 
-- **F90** (added with `k_stats::Sealed`) `geom-core/src/k_stats.rs` `past_by`,
+- **F92** (added with `k_stats::Sealed`) `geom-core/src/k_stats.rs` `past_by`,
   under every `decide_past` and `decide_past_between`: the sign of a length
   that was read for its side of the band, where it lies within. The margin is
   the question's own.
@@ -3723,4 +3724,4 @@ Notes (verified honest, kept for the design conversation):
   is open, never another sign. A reader that stops on an open one has only
   `InBandSign::escalate`, and that puts it on the record.
 
-  **Carried as `k_stats::Sealed::dropped_under("F90")`.**
+  **Carried as `k_stats::Sealed::dropped_under("F92")`.**

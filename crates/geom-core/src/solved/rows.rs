@@ -607,3 +607,23 @@ fn a_final_refusal_is_never_decided_by_a_smaller_box() {
     }
     assert!(finals > 1000, "{finals}");
 }
+
+/// **The larger of two reaches holds either's place, and the shorter of two
+/// bounds is a bound**: one that bounds nothing takes the first with it, and
+/// leaves the second to the other. Red where either takes the wrong one.
+#[test]
+fn a_reach_over_two_places_is_the_larger_and_over_two_ways_the_shorter() {
+    let (near, far, none) = (
+        Reach::metres(1e-9),
+        Reach::metres(2e-3),
+        Reach::metres(f64::INFINITY),
+    );
+    for (a, b) in [(near, far), (far, near)] {
+        assert_eq!(a.larger(b), far);
+        assert_eq!(a.either(b), near);
+    }
+    for (a, b) in [(near, none), (none, near)] {
+        assert!(a.larger(b).get().is_nan());
+        assert_eq!(a.either(b), near);
+    }
+}

@@ -458,6 +458,100 @@ fn a_seed_no_search_admitted_certifies_no_parameter() {
     );
 }
 
+/// **A box that ties two branches is on at neither alone**. A hairpin's
+/// branches lie 4e-10 apart, inside the zero, and the foot is held to
+/// `(0.01, 0.92)` from the near one. A member under the middle is on at the
+/// near branch, one over it at the far one, and the box of both hands on no
+/// place that a member does not have: it is not on at its own foot with a
+/// reach short of the other. Red where the kept foot of a tie keeps its own
+/// reach.
+#[test]
+fn a_box_that_ties_two_branches_covers_both() {
+    use geom_core::{Interval, Real};
+    let h = 4e-10;
+    let (c, p) = hairpin(h);
+    let held = |y: f64| {
+        let q = Point3::new(p.x, y, 0.0);
+        let on = c
+            .foot_within(q, (0.01, 0.92), 0.08, band())
+            .on_carrier(band());
+        let Ok(OnCarrier::On { t, .. }) = on else {
+            panic!("a member at {y:e} is on: {on:?}")
+        };
+        t.recorded()
+    };
+    assert!(held(1e-10) < 0.5, "a member under the middle");
+    assert!(held(3e-10) > 0.5, "a member over the middle");
+    let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
+    let at = Interval::from_f64;
+    let q = Point3::new(at(p.x), Interval::from_bounds(0.0, h), at(0.0));
+    let foot = ci.foot_within(q, (at(0.01), at(0.92)), at(0.08), band());
+    let on = foot.on_carrier(band());
+    assert!(
+        !matches!(
+            on,
+            Ok(OnCarrier::On {
+                t: super::FootParam::Own(_),
+                ..
+            })
+        ),
+        "the box is on at one branch alone: {on:?}"
+    );
+}
+
+/// **A tie at one place stays on**: between the two ends of a whole turn,
+/// which are one point, and between two pieces that both hold the foot. The
+/// box is on there, as its members are. Red where the way to the other foot
+/// is taken the long way round, and where the first foot is not on itself.
+#[test]
+fn a_tie_at_one_place_stays_on() {
+    use crate::curves::one_foot::HeldEnd;
+    use geom_core::{Interval, Real};
+    let at = Interval::from_f64;
+    let c = ellipse(3.0, 0.5);
+    let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
+    let turn = core::f64::consts::TAU;
+    for start in [0.3, 1.1, 2.0, 4.5] {
+        let q = boxed(c.eval(start), 1e-12);
+        let end = |end, t: f64| super::Foot {
+            held: super::Held::End(end),
+            ..ci.foot_at(q, at(t))
+        };
+        let piece =
+            |lo: f64, hi: f64| ci.foot_within(q, (at(lo), at(hi)), at(0.5 * (lo + hi)), band());
+        for (what, one, other) in [
+            (
+                "a turn's ends",
+                end(HeldEnd::Lo, start),
+                end(HeldEnd::Hi, start + turn),
+            ),
+            (
+                "two pieces",
+                piece(start - 0.4, start + 0.1),
+                piece(start - 0.1, start + 0.4),
+            ),
+        ] {
+            let kept = one.least(other);
+            assert!(
+                matches!(kept.held, super::Held::Admitted(Some(_))),
+                "{what} at {start} tie: {:?}",
+                kept.held
+            );
+            let on = kept.on_carrier(band());
+            assert!(
+                matches!(
+                    on,
+                    Ok(OnCarrier::On {
+                        t: super::FootParam::Own(_),
+                        ..
+                    })
+                ),
+                "{what} at {start}: {on:?}"
+            );
+        }
+    }
+}
+
 /// **Below the band's zero, `On` certifies the point and not the
 /// branch**. A hairpin whose branches lie 1e-10 apart, inside the 1e-9
 /// zero, reads `On` at the seed's branch (`t = 0.92`, the reversed
@@ -1541,7 +1635,7 @@ fn a_point_at_a_held_spline_end_reads_on_over_a_box() {
                 // Beyond the start, against the end's tangent.
                 let q = Point3::new(r - f(off), f(0.0), f(0.0));
                 let foot = c.foot_within(q, (f(0.0), f(1.0)), f(0.0), band());
-                assert!(matches!(foot.held, super::Held::Model), "{:?}", foot.held);
+                assert!(matches!(foot.held, super::Held::End(_)), "{:?}", foot.held);
                 name(foot.on_carrier(band()))
             })
             .0;
