@@ -2,8 +2,11 @@
 id: a-tie-between-two-feet-hands-on-one-branchs-parameter-with-a-reach-that-misses-the-other
 kind: issue
 title: A tie between two feet hands on one branch's parameter with a reach that misses the other, so a box is On at a place its members are not
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-25
+pr: 11169
+branch: boxfinish/a-pick-off-the-record-holds-for-every-member
 priority: P1
 cost: M
 ---
@@ -45,3 +48,15 @@ its end points where a clamped spline closes.
 
 What it costs is measured first: this is the one of the picks whose cure can
 lose a certificate that is right.
+
+## What was done
+
+At a tie that a box leaves open, the kept foot's reach grows to hold the other
+foot's place and reach too, by the way along the carrier (`Foot::covering`). The
+box of the table is no longer on at 0.08: its reading stays open there. No
+certificate was lost over the suites, since no tie of two places further apart
+than the zero was read on. A tie at `f64` is decided, so no answer moves there.
+
+A foot that is searched from one seed, on a carrier within the zero of itself,
+ties with nothing. Its branch stays the at-rest gate's to tell
+(`work/embedgate/the-at-rest-gate-certifies-embedding.md`).
