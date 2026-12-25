@@ -1,7 +1,8 @@
 //! **How far a face runs along a direction from a vertex of its boundary**
 //! ([`face_run`]): its first exit.
 
-use geom::Conic as _;
+use geom::cover::ParamWindow;
+use geom::{Conic as _, Curve3};
 use geom_core::{Decide, Point3, Vec3, structure_ascends, structure_nonzero};
 
 use crate::body::Body;
@@ -13,8 +14,8 @@ use crate::live::{EdgeView, Proven, UncheckedLoop};
 /// least distance at which the ray meets an edge of the face's boundary, seen
 /// square to that plane, bounded from both sides. `None` where that is not
 /// known: an edge whose meeting is not placed ahead of the vertex for every
-/// value it stands for, as a curved one that leaves the vertex is not, but for
-/// a circle in a planar face.
+/// value it stands for, or a curved one that leaves the vertex and is not read
+/// ([`Beside::leaving`]).
 ///
 /// A line edge with an end at the vertex's point meets the ray there alone
 /// and is passed over, as are the null edges a Boolean has hung at it. Which
@@ -64,7 +65,10 @@ pub(super) fn face_run<T: Decide>(
                 let edge = body.proven_edge(half.edge);
                 let forward = he == edge.record().he_plus;
                 let starts = body.resolve_vertex_point_key(half.start, Proven) == at;
-                Beside::leaving(edge, forward == starts, d).filter(|_| flat)?
+                match Beside::leaving(edge, forward == starts, (p, axes), flat)? {
+                    Some(edge) => edge,
+                    None => continue,
+                }
             } else {
                 Beside::curve(body, body.proven_edge(half.edge), p, axes)?
             };
@@ -131,24 +135,104 @@ impl<T: Decide> Beside<T> {
         })
     }
 
-    /// A circle in the ray's plane that leaves the ray's start, at the edge's
-    /// own `start` or its end: it meets the ray again, if the edge runs so far,
-    /// at the end of the chord it cuts off it, twice the way to its centre
-    /// along the ray. `None` for another curve.
-    fn leaving(edge: EdgeView<'_, T>, start: bool, d: Vec3<T>) -> Option<Self> {
+    /// A curved edge that leaves the ray's start, at its own `start` or its
+    /// end, where it meets the ray again: `Some(None)` where it does not, and
+    /// `None` where that is not read. Read for a circle and an ellipse
+    /// ([`Self::conic`]) and for a spline ([`Self::spline`]).
+    fn leaving(
+        edge: EdgeView<'_, T>,
+        start: bool,
+        (p, axes): (Point3<T>, (Vec3<T>, Vec3<T>)),
+        flat: bool,
+    ) -> Option<Option<Self>> {
         let curve = edge.certified()?;
         let (t0, t1) = curve.params();
-        let to_centre =
-            curve
-                .carrier()
-                .as_circle()?
-                .second_derivative_at(if start { t0 } else { t1 });
-        let chord = T::from_f64(2.0) * to_centre.dot(d);
-        Some(Self {
-            across: (T::zero(), T::zero()),
-            along: (chord, chord),
+        let at = if start { t0 } else { t1 };
+        let jet = match curve.carrier() {
+            Curve3::Circle(c) => (c.derivative_at(at), c.second_derivative_at(at)),
+            Curve3::Ellipse(e) => (e.derivative_at(at), e.second_derivative_at(at)),
+            spline => {
+                let mut nets = spline.spline_nets(ParamWindow::new(t0, t1))?;
+                if !start {
+                    nets.reverse();
+                    nets.iter_mut().for_each(|net| net.reverse());
+                }
+                return Self::spline(&nets, p, axes);
+            }
+        };
+        let away = if start { jet.0 } else { -jet.0 };
+        Self::conic((away, jet.1), t1 - t0, axes, flat)
+    }
+
+    /// A circle or an ellipse that leaves the ray's start with velocity `v`
+    /// and second derivative `c`, the way to its centre, and runs `span` of
+    /// its parameter `φ`: seen from the ray's start it stands at
+    /// `v·sin φ + c·(1 − cos φ)`, on the ray's line again where
+    /// `tan(φ/2) = −(v·across)/(c·across)`. Not met where the edge ends
+    /// before. A curved face's (`flat` false) that runs so far is seen folded
+    /// over itself, and is not read.
+    fn conic(
+        (v, c): (Vec3<T>, Vec3<T>),
+        span: T,
+        (across, d): (Vec3<T>, Vec3<T>),
+        flat: bool,
+    ) -> Option<Option<Self>> {
+        let zero = T::zero();
+        let (a, b) = (v.dot(across), c.dot(across));
+        let half = if structure_ascends(zero, a) {
+            a.atan2(-b)
+        } else if structure_ascends(a, zero) {
+            (-a).atan2(b)
+        } else {
+            return None;
+        };
+        if structure_ascends(span, T::from_f64(2.0) * half) {
+            return Some(None);
+        }
+        let (sin, cos) = half.sin_cos();
+        let t = T::from_f64(2.0) * sin * (v.dot(d) * cos + c.dot(d) * sin);
+        flat.then_some(Some(Self {
+            across: (zero, zero),
+            along: (t, t),
             placed: false,
-        })
+        }))
+    }
+
+    /// A spline that leaves the ray's start, by its pieces' nets from there.
+    /// The first piece never comes back to the ray's line where every point of
+    /// its net but the start lies on one side of it; `None` where they do not.
+    /// The others are read as covers are ([`Self::curve`]).
+    fn spline(
+        nets: &[Vec<Point3<T>>],
+        p: Point3<T>,
+        (across, d): (Vec3<T>, Vec3<T>),
+    ) -> Option<Option<Self>> {
+        let zero = T::zero();
+        let range = |net: &[Point3<T>], along: Vec3<T>| {
+            net.iter()
+                .map(|&q| (q - p).dot(along))
+                .map(|x| (x, x))
+                .reduce(|(lo, hi), (x, _)| (lo.min(x), hi.max(x)))
+        };
+        let (first, rest) = nets.split_first()?;
+        let (left, right) = range(first.get(1..)?, across)?;
+        if !structure_ascends(zero, left) && !structure_ascends(right, zero) {
+            return None;
+        }
+        let met = rest.iter().filter_map(|net| {
+            let (left, right) = range(net, across)?;
+            (!structure_ascends(zero, left) && !structure_ascends(right, zero))
+                .then(|| range(net, d))
+                .flatten()
+        });
+        Some(
+            met.reduce(|(lo, hi), (x, y)| (lo.min(x), hi.max(y)))
+                .map(|along| Self {
+                    across: (zero, zero),
+                    along,
+                    placed: false,
+                }),
+        )
     }
 }
 
@@ -176,6 +260,68 @@ mod tests {
         (0.5, 2.0),
         (0.0, 2.0),
     ];
+
+    /// **A circle or an ellipse that leaves the vertex is met at its chord**,
+    /// where it runs so far, and not where it ends before; an ellipse's in the
+    /// middle of its long side at twice its short radius, and askew where its
+    /// own equation says. Red with a circle's chord for both, with the edge
+    /// taken to turn however short it is, or with it read backwards.
+    #[test]
+    fn a_conic_is_met_at_its_chord_if_it_runs_so_far() {
+        use core::f64::consts::PI;
+        // x = 2·cos θ, y = sin θ, from (0, −1) at θ = −π/2.
+        let axes = |x: f64, y: f64| {
+            let d = Vec3::new(x, y, 0.0).normalize();
+            (Vec3::new(0.0, 0.0, 1.0).cross(d), d)
+        };
+        let up = Vec3::new(0.0, 1.0, 0.0);
+        let met = |away: f64, span: f64, (x, y): (f64, f64)| {
+            let v = Vec3::new(2.0 * away, 0.0, 0.0);
+            Beside::conic((v, up), span, axes(x, y), true)
+                .expect("the ray is off the edge")
+                .map(|e| e.along.0)
+        };
+        let whole = 2.0 * PI;
+        for away in [1.0, -1.0] {
+            assert!((met(away, whole, (0.0, 1.0)).unwrap() - 2.0).abs() < 1e-12);
+            // (t, t − 1)/√2 on x²/4 + y² = 1: 5t²/4 = 2t.
+            let askew = met(away, whole, (1.0, 1.0)).unwrap();
+            assert!((askew - 1.6 * 2.0_f64.sqrt()).abs() < 1e-12, "{askew}");
+        }
+        // The point (1.6, 0.6) is past θ = 0, a quarter turn on.
+        assert!(met(1.0, 0.5 * PI, (1.0, 1.0)).is_none());
+        assert!(met(1.0, 0.75 * PI, (1.0, 1.0)).is_some());
+        assert!(met(-1.0, 0.75 * PI, (1.0, 1.0)).is_none());
+        // Seen folded, a curved face's is not read; one that ends before is.
+        let v = Vec3::new(2.0, 0.0, 0.0);
+        let folded = |span| Beside::conic((v, up), span, axes(0.0, 1.0), false);
+        assert!(folded(whole).is_none());
+        assert!(matches!(folded(0.5 * PI), Some(None)));
+    }
+
+    /// **A spline that leaves the vertex is met no nearer than its nets**, and
+    /// not at all where they stay on one side; one whose first net does not is
+    /// not read. Red where the first net's own start counts, or where only the
+    /// first is read.
+    #[test]
+    fn a_spline_is_met_no_nearer_than_its_nets() {
+        let zero = Point3::new(0.0, 0.0, 0.0);
+        let axes = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0));
+        let net = |pts: &[(f64, f64)]| {
+            pts.iter()
+                .map(|&(x, y)| Point3::new(x, y, 0.0))
+                .collect::<Vec<_>>()
+        };
+        let first = net(&[(0.0, 0.0), (1.0, 0.5), (1.5, 1.0)]);
+        let read = |nets: &[Vec<Point3<f64>>]| {
+            Beside::spline(nets, zero, axes).map(|e| e.map(|e| e.along))
+        };
+        let off = net(&[(1.5, 1.0), (1.0, 2.0)]);
+        let back = net(&[(1.0, 2.0), (0.5, 2.5), (-1.0, 3.0)]);
+        assert_eq!(read(&[first.clone(), off.clone()]), Some(None));
+        assert_eq!(read(&[first, off, back]), Some(Some((2.0, 3.0))));
+        assert_eq!(read(&[net(&[(0.0, 0.0), (1.0, 0.5), (-1.0, 1.0)])]), None);
+    }
 
     fn notched<T: Decide + crate::props::AtRestPolicy>() -> Prism<T> {
         prism_z(&NOTCHED, 0.0, 1.0, Tol::witness())
@@ -243,8 +389,9 @@ mod tests {
     /// reach: the notched prism's cap at its straight corner to the far edge,
     /// 2 away, where the shorter edge reaches 0.75, and at the notch's corner
     /// to the square's, where it reaches 0.5. A half disc's cap runs from its
-    /// arc's start along the chord to the arc. From a cylinder wall's corner,
-    /// whose rim leaves it bending off the ray's plane, no run is known.
+    /// arc's start along the chord to the arc. A cylinder wall runs from its
+    /// corner to its far ruling, as its tangent plane sees it, and not back to
+    /// the rim that leaves the corner, seen edge-on.
     #[test]
     fn a_corners_divider_runs_as_far_as_its_face() {
         let p = notched::<f64>();
@@ -298,7 +445,8 @@ mod tests {
         );
         let out = Vec3::new(1.0, 0.0, 0.0);
         let along = Vec3::new(0.0, 1.0, 1.0).normalize();
-        let run = face_run(&wall, (face, out), start(&wall), along);
-        assert!(run.is_none(), "{run:?}");
+        let run = face_run(&wall, (face, out), start(&wall), along).expect("a cylinder's wall");
+        let far = 1.0_f64.sin() * 2.0_f64.sqrt();
+        assert!((run.below().length() - far).abs() < 1e-12, "{run:?}");
     }
 }
