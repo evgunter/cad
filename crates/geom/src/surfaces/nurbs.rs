@@ -525,6 +525,9 @@ pub struct NurbsSurface<T: Real> {
     /// The weights, held in `T` with their value channel
     /// ([`Weights`]; the curve's field of the same name says more).
     weights: Weights<T>,
+    /// The directions the net was written with one row of weights along
+    /// ([`NurbsSurface::over_one_column`]).
+    written: WrittenAlong,
     /// [`NurbsSurface::stretch_sup`], filled on first read outside a
     /// symbolic session; on the same terms as the curve's speed memos
     /// (nothing mutates the fields above after construction).
@@ -538,6 +541,27 @@ pub struct NurbsSurface<T: Real> {
     /// What [`NurbsSurface::with_rect_memo`] keeps; `None` keeps
     /// nothing.
     rects: Option<Arc<RectMemo>>,
+}
+
+/// **Along which directions a net's weights are known not to change, by
+/// how they were written**: one column was copied to every place along the
+/// direction, so a member of the surface takes one weight there. Two equal
+/// brackets do not say this, since a member may take two values in them.
+/// `false` says nothing: [`NurbsSurface::weights_constant_along`] still
+/// compares weights that are numbers.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct WrittenAlong {
+    u: bool,
+    v: bool,
+}
+
+impl WrittenAlong {
+    const fn transposed(self) -> Self {
+        Self {
+            u: self.v,
+            v: self.u,
+        }
+    }
 }
 
 /// A rectangle's bits, `[u.0, u.1, v.0, v.1]`: a key that two
@@ -568,6 +592,7 @@ impl<T: Real> core::fmt::Debug for NurbsSurface<T> {
             knots_v,
             control,
             weights,
+            written: _,
             stretch: _,
             axis_floors: _,
             area_floor: _,
@@ -612,11 +637,38 @@ impl<T: SpanLocate> NurbsSurface<T> {
             knots_v,
             control,
             weights: Weights::points(weights)?,
+            written: WrittenAlong::default(),
             stretch: OnceLock::new(),
             axis_floors: OnceLock::new(),
             area_floor: OnceLock::new(),
             rects: None,
         })
+    }
+
+    /// **A surface over one column of weights**: `column[iu]` is the weight
+    /// of every control of row `iu`, whatever `iv`, and is written there
+    /// once for all, so the weights do not change along `v` for any member,
+    /// also where they are intervals
+    /// ([`Self::weights_constant_along`]). The rest is [`Self::new`]'s.
+    ///
+    /// # Errors
+    ///
+    /// [`Self::new`]'s.
+    pub fn over_one_column(
+        knots_u: impl Into<Knots<T>>,
+        knots_v: impl Into<Knots<T>>,
+        control: Vec<Point3<T>>,
+        column: &[T],
+    ) -> Result<Self, SplineError> {
+        let knots_v = knots_v.into();
+        let nv = knots_v.structure().control_count();
+        let weights = column
+            .iter()
+            .flat_map(|&w| core::iter::repeat_n(w, nv))
+            .collect();
+        let mut made = Self::new(knots_u, knots_v, control, weights)?;
+        made.written.v = true;
+        Ok(made)
     }
 
     /// **Whether this patch is polynomial**: the one plain constant
@@ -787,6 +839,25 @@ impl<T: Real> NurbsSurface<T> {
         self.weights.as_points()
     }
 
+    /// **Whether the weights do not change along `u` (`along_u`) or `v`**,
+    /// for every member of the surface: the net was written with one column
+    /// ([`Self::over_one_column`]), or every weight is a number and they
+    /// compare equal along the direction. `false` where that is not shown,
+    /// two equal brackets included.
+    pub fn weights_constant_along(&self, along_u: bool) -> bool {
+        if if along_u { self.written.u } else { self.written.v } {
+            return true;
+        }
+        let Some(w) = self.point_weights() else {
+            return false;
+        };
+        let (nu, nv) = self.control_counts();
+        // Indexing justified: iu < nu, iv < nv (construction).
+        (0..nu).all(|iu| {
+            (0..nv).all(|iv| w[iu * nv + iv] == if along_u { w[iv] } else { w[iu * nv] })
+        })
+    }
+
     /// `(nu, nv)` — control counts per direction.
     pub fn control_counts(&self) -> (usize, usize) {
         (
@@ -810,7 +881,7 @@ impl<T: Real> NurbsSurface<T> {
         knots_u: Knots<T>,
         knots_v: Knots<T>,
         control: Vec<Point3<T>>,
-        weights: Weights<T>,
+        (weights, written): (Weights<T>, WrittenAlong),
     ) -> Self {
         let expected = knots_u.structure().control_count() * knots_v.structure().control_count();
         debug_assert!(
@@ -826,6 +897,7 @@ impl<T: Real> NurbsSurface<T> {
             knots_v,
             control,
             weights,
+            written,
             stretch: OnceLock::new(),
             axis_floors: OnceLock::new(),
             area_floor: OnceLock::new(),
@@ -859,7 +931,7 @@ impl<T: Real> NurbsSurface<T> {
             self.knots_u.walked(walk),
             self.knots_v.walked(walk),
             self.control.iter().map(|p| p.map(|x| walk.of(x))).collect(),
-            self.weights.walked(walk),
+            (self.weights.walked(walk), self.written),
         )
     }
 
@@ -893,7 +965,7 @@ impl<T: Real> NurbsSurface<T> {
             self.knots_u.clone(),
             self.knots_v.clone(),
             self.control.iter().map(|p| f(*p)).collect(),
-            self.weights.clone(),
+            (self.weights.clone(), self.written),
         )
     }
 
@@ -911,7 +983,7 @@ impl<T: Real> NurbsSurface<T> {
                 .enumerate()
                 .map(|(i, p)| f(i, *p))
                 .collect(),
-            self.weights.clone(),
+            (self.weights.clone(), self.written),
         )
     }
 
@@ -985,9 +1057,12 @@ impl<T: Real> NurbsSurface<T> {
             self.knots_v.clone(),
             self.knots_u.clone(),
             order.iter().map(|&i| self.control[i]).collect(),
-            self.weights
-                .selected(order)
-                .unwrap_or_else(|| unreachable!("a grid permutation of the net's own indices")),
+            (
+                self.weights
+                    .selected(order)
+                    .unwrap_or_else(|| unreachable!("a grid permutation of the net's own indices")),
+                self.written.transposed(),
+            ),
         )
     }
 
@@ -1027,9 +1102,12 @@ impl<T: Real> NurbsSurface<T> {
             self.knots_u.negated(),
             self.knots_v.clone(),
             order.iter().map(|&i| self.control[i]).collect(),
-            self.weights
-                .selected(order)
-                .unwrap_or_else(|| unreachable!("a grid permutation of the net's own indices")),
+            (
+                self.weights
+                    .selected(order)
+                    .unwrap_or_else(|| unreachable!("a grid permutation of the net's own indices")),
+                self.written,
+            ),
         )
     }
 
@@ -1129,9 +1207,13 @@ impl<T: Real> NurbsSurface<T> {
             knots_u,
             knots_v,
             control,
-            Weights::points(weights).unwrap_or_else(|e| {
-                unreachable!("a column's weights are points the plan admitted: {e}")
-            }),
+            (
+                Weights::points(weights).unwrap_or_else(|e| {
+                    unreachable!("a column's weights are points the plan admitted: {e}")
+                }),
+                // Weights here are numbers, which are compared.
+                WrittenAlong::default(),
+            ),
         )
     }
 }
