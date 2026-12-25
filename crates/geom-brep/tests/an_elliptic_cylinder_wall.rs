@@ -687,8 +687,8 @@ fn a_points_foot_is_the_wall_point_it_stands_off() {
 /// holds the axis and is well inside the wall. The oracle is the least of a
 /// dense sampling of the section.
 ///
-/// Mutant: the wall point's own ray taken where the enclosure holds the
-/// axis.
+/// Mutants: the wall point's own ray taken where the enclosure holds the
+/// axis; the residual's division by its gradient there.
 #[test]
 fn an_enclosure_holds_the_distance_from_the_wall_anywhere() {
     use geom_brep::curve_face::carrier_distance::foot;
@@ -735,6 +735,9 @@ fn an_enclosure_holds_the_distance_from_the_wall_anywhere() {
             let sign = got.sign_within(band()).expect(&what).sign;
             let side = if out { Sign::Positive } else { Sign::Negative };
             assert_eq!(sign, side, "{what}");
+            let residual = geom_brep::implicit_residual(&wide, boxed);
+            let sign = residual.sign_within(band()).expect(&what).sign;
+            assert_eq!(sign, side, "{what}: the residual");
         }
     }
 }
