@@ -2,10 +2,12 @@
 id: an-op-does-not-see-an-operands-unread-contact
 kind: issue
 title: A union joins two solids of one operand whose contact did not read, and says nothing
-status: open
+status: closed
 opened: 2026-12-25
 priority: P0
 cost: M
+closed: 2026-12-25
+pr: 11129
 ---
 
 `Held::apart` (`crates/topo/src/boolean/ops.rs`) refuses a result that holds both
@@ -46,3 +48,21 @@ record, or left unread,
 and the result gate refuses where one shell holds both faces. Or a finding of an
 operand is handed on as a finding of the result. The first refuses at the op that
 would build the crack, and needs the pairs to follow the op's lineage as records do.
+
+## Closed by PR 11129 (2026-12-25)
+
+Neither of the two ways: the result gate asks the faces, and no list of open pairs has
+to follow the op. Where a solid of the result holds faces of two solids of one operand
+(`CameFrom`, `crates/topo/src/boolean/ops.rs`), each opposed flat pair of them is read
+(`Held::joined`, `census::joined_rest`). A pair at rest refuses `TouchesItself`, and a
+pair whose reading does not decide refuses `JoinedRestUnread` with the reason. The three
+pairs of bars above now refuse in both operand orders, or build where the seat is clear
+of the op. The bars finish with 8 to 11 findings, not 9 to 12.
+
+No op in the fast sets of `sweep` and `editor-core` newly refuses: 24 ops there join two
+such pieces, and all 166 pairs that they ask read clear.
+
+**Left to other rows.** A curved seat still builds its crack:
+`a-cut-by-a-curved-seat-keeps-its-two-faces-held-apart-by-the-record` (PR 11161). Two
+long bars turned by a few tolerances on each other refuse a cut as a kernel defect:
+`work/parting/a-cut-by-two-bars-a-few-tolerances-off-their-seat-refuses-edge-in-face.md`.

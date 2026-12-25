@@ -644,9 +644,9 @@ pub trait ValueLanes:
     /// real number (DESIGN `[simple.conditioned]`): `f64`, the probe,
     /// and `Sym` and a dual over them, on their value channel. `false`
     /// where a sign is proved over an enclosure, which holds its own
-    /// rounding: `Interval`, and `Sym` and a dual over it. A pose that
-    /// governs a rounded sign (the ring composite's, `curve_face::composite`)
-    /// reads this; an enclosure's proved sign needs none.
+    /// rounding: `Interval`, and `Sym` and a dual over it. A question
+    /// whose answer a decision turns on is asked at both alike (the ring
+    /// composite's pose, `curve_face::composite`).
     const ROUNDED: bool;
 
     /// **The within-band reader** on this scalar's value channel, as
