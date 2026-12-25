@@ -28,7 +28,8 @@ jobs:
       CARGO_PROFILE_DEV_OPT_LEVEL: "1"
       CARGO_PROFILE_TEST_OPT_LEVEL: "1"
       HELD_OUT_FEATURES: topo/per-op-postcondition
-      # The test job's build (ci.yml): test crates at opt-level 0, libraries at 1.
+      # As in ci.yml's test job: integration tests and three unit-test
+      # harnesses build at opt-level 0 (the wrapper says which and why).
       RUSTC_WORKSPACE_WRAPPER: ${{ github.workspace }}/scripts/rustc-test-crates-opt0.sh
       RUST_MIN_STACK: "8388608"
     steps:
@@ -89,11 +90,12 @@ jobs:
       # the suite step rebuilds nothing; `nextest run --no-run` would also
       # list every binary, and a listing that blocks would read as the build.
       # Its memory is capped (scripts/capped-build.sh): bare, it lost the
-      # runner every night from 2026-12-15 on, before any test ran.
+      # runner on ten of the eleven nights to 2026-12-25 (the other left no
+      # log). Capped it took 43 minutes, and one runner takes up to 1.7 times another's time.
       - name: build
-        timeout-minutes: 60
+        timeout-minutes: 80
         run: |
-          scripts/capped-build.sh 20G 12G 14G \
+          scripts/capped-build.sh 20G 12G \
             cargo test --workspace --exclude viewer --features "${{ steps.features.outputs.list }}" \
             --no-run --message-format json-render-diagnostics > "$RUNNER_TEMP/build.json"
       # nextest's own listing, bounded: a listing that blocks or fails is red
