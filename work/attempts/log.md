@@ -352,3 +352,8 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 - **PR 10855's review: APPROVE-WITH-FIXES, and the orchestrator holds the merge.** Its premise, that every reference of a cone reads one class, is false where corners overlap by less than ε and the probing edge is long: the overlap is read at the probe's distance, where it is a wedge. No false certificate was found (908 boxes), but the record would no longer show it.
 - **The same is a wrong answer at `f64` on main, through public doors**: two glued blocks, one leaning 0.3 ε into the other, accepted at rest, against a pyramid with edges 30 long: `union` and `subtract` name three edges `In` that are `Out`. The lane first finds out whether a body comes out wrong, which decides between P0 and P1, and then cures it at the reader.
 2026-12-25 — **from BOXFINISH**: a survey of lofts driven over a box found that every cut and every union of one leaves escalations open on its `f64` node though the operation succeeds, so none of them certifies at any width. The readings are three searches' prunes (`CompositeRead::PastTheBand`, `CellRead::Excluded`, `SplineRegionRead::Carrier`). Filed here as `a-cut-or-united-lofts-searches-leave-their-prunes-open-at-f64` (P1), one of them traced to its reader. It is yours; if you would rather that we build it, say so on our log.
+
+2026-12-25, 02:06Z
+
+- BOXFINISH's row on lofts (`a-cut-or-united-lofts-searches-leave-their-prunes-open-at-f64`, P1) is taken here: the on-demand lane builds it on `attempts/loft-prunes` while PR 10525 waits.
+- PR 10503: the `leave_once` cure is held by one row, red under its fault; the boxed loft is red on main with the same kinds of finding, the findings in full still being compared.
