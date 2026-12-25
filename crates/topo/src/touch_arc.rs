@@ -9,7 +9,7 @@
 //!
 //! **An end that lies within the arc hides it.** Where one of the two edges
 //! stops there, the touch is the two curves' and no meeting of the edges. So
-//! a point is asked of the two carriers whole ([`about`]) wherever the edges'
+//! a point is asked of the two carriers, past the edges' ends ([`about`]), wherever the edges'
 //! own meetings give no touch that holds it.
 //!
 //! The overlap door's pieces ([`crate::boolean::overlap()`]) ask [`reads`]:
@@ -178,8 +178,9 @@ pub(crate) enum About<T: Real> {
 /// **What `a` and `b` do about a point of both**, read past the ends of
 /// either: a touch's arc is the carriers', and an edge can stop anywhere in
 /// it. So where the two are not proved at an angle
-/// ([`geom_brep::curve_pair::at_an_angle`]), the touches of the whole carriers
-/// are asked whether one's arc holds the point ([`holding`]).
+/// ([`geom_brep::curve_pair::at_an_angle`]), the touches that the
+/// carriers have by the point are asked whether one's arc holds it
+/// ([`holding`]).
 ///
 /// Off the verdict log as the census's meetings are (ledger row F54), its escalations on it where
 /// nothing was decided.

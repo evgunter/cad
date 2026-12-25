@@ -1326,3 +1326,151 @@ fn an_edge_runs_with_itself() {
     assert_eq!(leaving.of(ray(true), ray(true)), Leave::Along);
     assert_eq!(leaving.of(ray(true), ray(false)), Leave::Round(None));
 }
+
+/// What two corners between straight rays from one point share, each ray a
+/// metre long in the direction given, about the third axis.
+fn straight_corners<T: geom::StoresFoot>(rays: [Vec3<T>; 4]) -> Result<bool, ConesUnread> {
+    let zero = T::zero();
+    let (body, origin) = (Body::<T>::new(), Point3::new(zero, zero, zero));
+    let reach = geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(T::one()));
+    let [a, b, c, d] = rays.map(|dir| Ray {
+        side: crate::validate::WedgeSide::along(UnitVec3::squared(dir), reach),
+        runs: Runs::Line(origin, UnitVec3::squared(dir)),
+        ahead: true,
+    });
+    let leaving = Leaving {
+        body: &body,
+        geo: &snapshot(&body),
+        axis: Vec3::new(zero, zero, T::one()),
+        angles: Angles::Asked,
+        band: band(),
+        escalated: core::cell::Cell::default(),
+    };
+    let (x, y) = (Corner { from: a, to: b }, Corner { from: c, to: d });
+    leaving.corners_meet(x, y, &mut Vec::new())
+}
+
+/// **Corners of boxed directions answer as every member does**, or not at all:
+/// four rays at random round a point, each component of a direction boxed by a
+/// fiftieth and by a tenth, against members at the boxes' ends and inside. A
+/// box can lie either side of sixty degrees, where neither near nor far is
+/// proved. Red where what is not proved near is taken for far, and the first
+/// pose is one that a member then denies.
+#[test]
+fn corners_of_boxed_directions_answer_as_their_members() {
+    use geom_core::Interval;
+    let mut state = 0x9E37_79B9_7F4A_7C15_u64;
+    let mut random = || {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        (state >> 11) as f64 / (1_u64 << 53) as f64
+    };
+    for (width, least) in [(0.02, 600), (0.1, 60)] {
+        let mut answered = 0;
+        for k in 0..1000 {
+            let rays: [f64; 4] = if k == 0 {
+                [0.0897, 0.4668, 0.7927, 5.1863]
+            } else {
+                core::array::from_fn(|_| 2.0 * PI * random())
+            };
+            let about = |x: f64| Interval::from_bounds(x - width, x + width);
+            let boxed =
+                rays.map(|t| Vec3::new(about(t.cos()), about(t.sin()), Interval::from(0.0)));
+            let Ok(said) = straight_corners(boxed) else {
+                continue;
+            };
+            answered += 1;
+            for i in 0..12 {
+                let mut off = || {
+                    let r = 2.0 * random() - 1.0;
+                    width * if i % 2 == 0 { r.signum() } else { r }
+                };
+                let member = rays.map(|t| Vec3::new(t.cos() + off(), t.sin() + off(), 0.0));
+                let one = straight_corners(member);
+                assert!(
+                    one.is_err() || one == Ok(said),
+                    "{width}: {rays:?}, {member:?}"
+                );
+            }
+        }
+        assert!(answered >= least, "{width}: {answered} of 1000 answered");
+    }
+}
+
+/// **How far two edges part is asked where a touch lies inside both**: the
+/// abutting faces, their edges running as far either way from it as the two
+/// stand `gap` ε apart. In the band it is unread there too. Red where a pair
+/// that is not read is taken to run together.
+#[test]
+fn an_unread_run_from_a_touch_leaves_it_unread() {
+    let (c, _, _, v) = frame();
+    let q = c + v;
+    let [[_, outer], [inner, _]] = abutting();
+    // The one face under its edge, which runs back, and the other over its own.
+    let back = Leaf {
+        th: PI,
+        bend: -outer.bend,
+    };
+    for (gap, want) in [
+        (0.5, Ok(false)),
+        (5.0, Err(touch_arc::TouchUnsaid::Undecided)),
+        (30.0, Ok(true)),
+    ] {
+        let mut body = Body::<f64>::new();
+        let faces = [back, inner].map(|leaf| Shape::By(leaf).add(&mut body, q, abut_at(gap)));
+        let sides = faces.map(|(f, on)| {
+            let FaceContainment::OnEdge(e) = on else {
+                unreachable!("inside an edge")
+            };
+            (&body, f, e)
+        });
+        let courses = sides.map(|(b, _, e)| touch_arc::Course::of_edge(b, e, q, band()).unwrap());
+        let axis = crate::face_normal::face_outward_normal(&body, faces[0].0).unwrap();
+        let read = touch_arc::reads(
+            (&[], false),
+            sides,
+            [&courses[0], &courses[1]],
+            (axis.vec(), Facing::Same),
+            band(),
+            || -> Result<bool, touch_arc::TouchUnsaid> { unreachable!("not the corners") },
+        );
+        assert_eq!(read, want, "{gap} ε apart");
+    }
+}
+
+/// **A run that two edges share settles no angle**, where a meeting that
+/// crosses does: the abutting faces, at a point short of the touch, where the
+/// inner arc's tangent stands over the outer's, and both arcs run on through
+/// the touch until they are `80ε` apart the other way. Red where the corners at
+/// a run are read by their tangents, which says that the faces share nothing.
+#[test]
+fn a_shared_run_settles_no_angle() {
+    let (c, _, _, v) = frame();
+    let q = c + v;
+    let mut body = Body::<f64>::new();
+    let [[down, outer], [inner, up]] = abutting();
+    let short = |leaf: Leaf| Leaf {
+        th: -leaf.bend * abut_at(0.9),
+        ..leaf
+    };
+    let pair = [
+        Shape::Corner(down, short(outer)),
+        Shape::Corner(short(inner), up),
+    ]
+    .map(|shape| shape.add(&mut body, q, abut_at(100.0)));
+    let edges = pair.map(|(f, _)| arc_of(&body, f));
+    let axis = crate::face_normal::face_outward_normal(&body, pair[0].0).unwrap();
+    let geo = snapshot(&body);
+    let read = |kind| {
+        let spot = Spot::Meeting {
+            point: q,
+            edges: (edges[0], edges[1]),
+            kind,
+        };
+        let (axis, errors) = (axis.vec(), &mut Vec::new());
+        materials_meet(&body, &geo, pair, spot, axis, Facing::Same, band(), errors)
+    };
+    assert_eq!(read(MeetingKind::Along), Ok(true));
+    assert_eq!(read(MeetingKind::Crossing), Ok(false), "by the tangents");
+}

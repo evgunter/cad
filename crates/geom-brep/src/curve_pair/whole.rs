@@ -117,6 +117,7 @@ mod tests {
     use geom_core::Band;
 
     use super::super::meet_rows::{circle, line};
+    use super::super::pose::Pose;
     use super::super::{MeetingKind, Span, meet};
     use super::{at_an_angle, carriers_meet};
 
@@ -186,6 +187,12 @@ mod tests {
             let [a, b] = [&round, &long].map(|c| Span::new(c, (-0.3, 0.3)));
             let turn = |c| Span::new(c, (-PI, PI)).endless();
             assert!(meet(&turn(&round), &turn(&long), band).is_err());
+            // What is read past the far one is of the arc, and no pose of the
+            // whole curves.
+            for (one, two) in [(&a, &b), (&b, &a)] {
+                let pose = super::super::pose::pose(one, two, band);
+                assert!(matches!(pose, Ok(Pose::Generic(_))), "{pose:?}");
+            }
             for met in [
                 carriers_meet((&a, 0.0), (&b, 0.0), band),
                 carriers_meet((&b, 0.0), (&a, 0.0), band),

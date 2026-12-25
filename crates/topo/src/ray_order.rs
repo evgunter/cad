@@ -4,8 +4,8 @@
 //! A corner of a face is the sweep between two of its edges, so whether two
 //! corners share material is a question of order alone: four rays about a
 //! point, and which gaps between successive ones each corner covers. A pair
-//! of rays says one of four things ([`Leave`]), and the order is put together
-//! from those. No ray is read against a corner's middle, and two rays that
+//! of rays leaves in one of a few ways ([`Leave`]), and the order is put
+//! together from those. No ray is read against a corner's middle, and two rays that
 //! leave nearly opposite ways are asked for no sign: what lies between them
 //! orders them.
 //!
@@ -33,14 +33,40 @@ pub(crate) enum Leave {
     /// The two leave together, and never part by more than the band while
     /// both run.
     Along,
-    /// Sixty degrees round from it or more: which way round is the shorter,
-    /// and `None` within thirty degrees of the opposite way, where that says
-    /// nothing.
+    /// Sixty degrees round from it or more, which is proved and is not what is
+    /// left where nearer is not. `Some` is the shorter way round, up to a
+    /// hundred and fifty degrees that way, and `None` is within sixty degrees
+    /// of the opposite way, where the shorter way says nothing.
     Round(Option<NonzeroSign>),
+    /// Thirty to a hundred and fifty degrees round this way, over a box that
+    /// lies either side of sixty: `Beside` or `Round`.
+    Wide(NonzeroSign),
+    /// Sixty degrees round or more, this way, over a box that is not proved on
+    /// either side of where `Round` stops saying which.
+    Past(NonzeroSign),
     /// Within sixty degrees of it, and nothing decided which of the first two.
     Unread,
     /// Nothing decided even that. No order is read past one.
     Open,
+}
+
+impl Leave {
+    /// The ways that a pair which is not read may be: each is tried, and every
+    /// member of a box has it one of them. None for one that is read, and for
+    /// one that is open, which leaves no order.
+    fn ways(self) -> Vec<Self> {
+        let round = |way| Self::Round(Some(way));
+        match self {
+            Self::Unread => vec![
+                Self::Beside(NonzeroSign::Positive),
+                Self::Along,
+                Self::Beside(NonzeroSign::Negative),
+            ],
+            Self::Wide(way) => vec![Self::Beside(way), round(way)],
+            Self::Past(way) => vec![round(way), Self::Round(None)],
+            Self::Beside(_) | Self::Along | Self::Round(_) | Self::Open => Vec::new(),
+        }
+    }
 }
 
 impl Leave {
@@ -49,6 +75,8 @@ impl Leave {
         match self {
             Self::Beside(way) => Self::Beside(way.flip()),
             Self::Round(way) => Self::Round(way.map(NonzeroSign::flip)),
+            Self::Wide(way) => Self::Wide(way.flip()),
+            Self::Past(way) => Self::Past(way.flip()),
             Self::Along | Self::Unread | Self::Open => self,
         }
     }
@@ -89,7 +117,7 @@ impl<const N: usize> Pairs<N> {
                 Leave::Beside(NonzeroSign::Positive) => Some(1),
                 Leave::Round(_) => Some(2),
                 Leave::Beside(NonzeroSign::Negative) => Some(3),
-                Leave::Unread | Leave::Open => None,
+                Leave::Wide(_) | Leave::Past(_) | Leave::Unread | Leave::Open => None,
             }
         };
         let by = |way| match way {
@@ -117,7 +145,7 @@ impl<const N: usize> Pairs<N> {
                     (Leave::Round(Some(x)), Leave::Round(Some(y))) if x != y => by(x),
                     _ => by(way?),
                 },
-                Leave::Unread | Leave::Open => return None,
+                Leave::Wide(_) | Leave::Past(_) | Leave::Unread | Leave::Open => return None,
             })
         };
         let mut below = [0; N];
@@ -154,8 +182,8 @@ impl<const N: usize> Pairs<N> {
     /// where two orders answer apart, one does not answer, or none is
     /// admitted.
     ///
-    /// Each pair not read ([`Leave::Unread`]) is tried to either side and
-    /// along. Running together is no transitive reading, since each allows the
+    /// Each pair not read is tried each way that it may be ([`Leave::ways`]).
+    /// One that is open is in no order, so the answer is `None`. Running together is no transitive reading, since each allows the
     /// band. So where no order has every pair as it is, a pair that runs
     /// together is tried to either side too: the two part by less than the
     /// band, and either may be first.
@@ -166,14 +194,11 @@ impl<const N: usize> Pairs<N> {
                 .filter(|&(i, j)| free(self.0[i][j]))
                 .collect()
         };
-        if !open(|p| p == Leave::Open).is_empty() {
-            return None;
-        }
-        let unread = open(|p| p == Leave::Unread);
+        let unread = open(|p| !p.ways().is_empty());
         match self.over(&unread, &says) {
             Tried::Admitted(said) => said,
             Tried::Nothing => {
-                let loose = open(|p| matches!(p, Leave::Unread | Leave::Along));
+                let loose = open(|p| p == Leave::Along || !p.ways().is_empty());
                 match self.over(&loose, &says) {
                     Tried::Admitted(said) => said,
                     Tried::Nothing => None,
@@ -194,11 +219,13 @@ impl<const N: usize> Pairs<N> {
                 .map_or(Tried::Nothing, |places| Tried::Admitted(says(&places)));
         };
         let mut tried = Tried::Nothing;
-        for way in [
-            Leave::Beside(NonzeroSign::Positive),
-            Leave::Along,
-            Leave::Beside(NonzeroSign::Negative),
-        ] {
+        let (i, j) = pair;
+        // A tie loosened is tried as one that is not read.
+        let ways = match self.0[i][j] {
+            Leave::Along => Leave::Unread.ways(),
+            leave => leave.ways(),
+        };
+        for way in ways {
             self.set(pair, way);
             tried = match (tried, self.over(rest, says)) {
                 (one, Tried::Nothing) | (Tried::Nothing, one) => one,
@@ -350,6 +377,41 @@ mod tests {
         };
         assert_eq!(rays([0.0, 1.5, 0.0, 2.5], (0, 2)), Some(true));
         assert_eq!(rays([0.0, 1.5, 4.0, 0.0], (0, 3)), None);
+    }
+
+    /// **A corner whose own two bounds run together is not read**: it is
+    /// nothing, or the whole turn. Red where it is taken for nothing.
+    #[test]
+    fn a_corner_of_no_turn_says_nothing() {
+        let (on, back) = (NonzeroSign::Positive, NonzeroSign::Negative);
+        let four = Pairs::<4>::of(|i, j| match (i, j) {
+            (0, 1) => Leave::Along,
+            (0 | 1, 2) => Leave::Round(Some(on)),
+            (0 | 1, _) => Leave::Round(Some(back)),
+            _ => Leave::Round(None),
+        });
+        assert_eq!(four.corners_share(), None);
+        let three = Pairs::<3>::of(|i, j| match (i, j) {
+            (0, 1) => Leave::Along,
+            _ => Leave::Round(None),
+        });
+        assert_eq!(three.holds(), None);
+    }
+
+    /// **A pair that is open leaves no order**, whatever the rest say: a ray
+    /// across from a corner's two bounds, and open to one of them.
+    #[test]
+    fn an_open_pair_refuses() {
+        let said = |open: Leave| {
+            Pairs::<3>::of(|i, j| match (i, j) {
+                (0, 1) => Leave::Beside(NonzeroSign::Positive),
+                (0, 2) => Leave::Round(None),
+                _ => open,
+            })
+            .holds()
+        };
+        assert_eq!(said(Leave::Round(None)), Some(false));
+        assert_eq!(said(Leave::Open), None);
     }
 
     /// **Three rays that each run with the next, and the first and last not,

@@ -887,14 +887,10 @@ pub fn certified_subdivision_touching<N: geom_core::decision::Names, T: Decide>(
             "the piece is read as on the arc",
         )
     };
-    // A piece is reported by its middle, so a turn either way may lie on the
-    // arc too.
-    let off_arc = |(lo, hi): (T, T)| {
-        [-1, 0, 1].into_iter().all(|k| {
-            let by = Period::<T>::angle().times(k);
-            past(lo + by - t1) || past(t0 - (hi + by))
-        })
-    };
+    // A piece is reported with its middle within half a turn of the arc's. One
+    // past an end there and on the arc a turn round would have its middle past
+    // that half turn, so the one place is asked.
+    let off_arc = |(lo, hi): (T, T)| past(lo - t1) || past(t0 - hi);
     let read = walk(true)?;
     if !read.refused.iter().all(|&(window, _, _)| off_arc(window)) {
         return Err(why);

@@ -2405,7 +2405,9 @@ impl<T: geom::StoresFoot> Leaving<'_, T> {
     ///
     /// Two that leave sixty degrees apart or more are ordered by their
     /// directions, which are far from a tie there, and two nearly opposite are
-    /// not ordered: what stands between them says that. Where one bends so
+    /// not ordered: what stands between them says that. Each of the two is
+    /// proved, and over a box that is neither the ways left are tried
+    /// ([`Leave::Wide`], [`Leave::Past`]). Where one bends so
     /// tightly that it turns that far within the band, a touch is ruled out
     /// first ([`touch_arc::bend_slowly`]). Two that leave within sixty degrees
     /// are ordered by what they do as they run:
@@ -2424,25 +2426,49 @@ impl<T: geom::StoresFoot> Leaving<'_, T> {
     /// leave further round by a bend too tight to order them.
     fn of(&self, x: Ray<T>, y: Ray<T>) -> Leave {
         let (dx, dy) = (x.side.dir().get(), y.side.dir().get());
-        let past = |read: CensusRead, by: T| {
-            let past = Margin::sign_of(by - T::from_f64(0.5));
-            geom_core::k_stats::proved(read, past, "the next reading of the pair is asked")
+        let shown = |read: CensusRead, by: T| {
+            let by = Margin::sign_of(by);
+            geom_core::k_stats::proved(read, by, "the next reading of the pair is asked")
         };
-        let near = past(CensusRead::RaysNear, dx.dot(dy));
+        let half = T::from_f64(0.5);
+        let cosine = dx.dot(dy);
+        let near = shown(CensusRead::RaysNear, cosine - half);
+        // By directions, of two that are not proved near. Far is proved too:
+        // over a box neither may be.
         let round = || {
             let turn = self.axis.normalize().dot(dx.cross(dy));
-            Leave::Round(if past(CensusRead::RaysRound, turn) {
-                Some(NonzeroSign::Positive)
-            } else if past(CensusRead::RaysRound, -turn) {
-                Some(NonzeroSign::Negative)
-            } else {
-                None
-            })
+            let sides = [
+                (NonzeroSign::Positive, turn),
+                (NonzeroSign::Negative, -turn),
+            ];
+            let past_sixty = shown(CensusRead::RaysNear, half - cosine);
+            let to = |least: T| {
+                let mut sides = sides.into_iter();
+                sides.find(|&(_, turn)| shown(CensusRead::RaysRound, turn - least))
+            };
+            if let Some((way, _)) = to(half) {
+                return if past_sixty {
+                    Leave::Round(Some(way))
+                } else {
+                    Leave::Wide(way)
+                };
+            }
+            if shown(CensusRead::RaysNear, -half - cosine) {
+                return Leave::Round(None);
+            }
+            match to(T::zero()) {
+                Some((way, _)) if past_sixty => Leave::Past(way),
+                _ => Leave::Open,
+            }
         };
         if let (Runs::Edge(ex, _), Runs::Edge(ey, _)) = (x.runs, y.runs)
             && ex == ey
         {
-            return if near { Leave::Along } else { round() };
+            return if x.ahead == y.ahead {
+                Leave::Along
+            } else {
+                Leave::Round(None)
+            };
         }
         // A sign that escalated, the first of them kept for the question.
         let unread = |cause: Indeterminate| {

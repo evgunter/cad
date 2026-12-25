@@ -1865,6 +1865,8 @@ mod end_rule_rows;
 #[cfg(test)]
 pub(crate) mod far_graze_rows;
 #[cfg(test)]
+mod far_pass_rows;
+#[cfg(test)]
 mod found_meeting_rows;
 #[cfg(test)]
 mod in_one_plane_rows;
