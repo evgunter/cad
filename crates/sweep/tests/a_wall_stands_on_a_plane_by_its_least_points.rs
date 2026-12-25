@@ -229,6 +229,7 @@ fn a_round_wall_is_read_along_its_lowest_line() {
             ..Record::default()
         };
         all(&split, &[w], 1.5, &held, true, "the line is on record");
+        all(&split, &[w], 1.6, &held, false, "it is, and below");
         let held = Record {
             corners: ends(&split, line).to_vec(),
             ..Record::default()
@@ -292,11 +293,27 @@ fn a_rings_wall_is_read_along_its_lowest_circle() {
         .collect();
     assert_eq!(beside.len(), 2);
     for &w in &beside {
-        let held = Record {
-            edges: edges_at(&split, w, 1.2),
+        let edges = edges_at(&split, w, 1.2);
+        let low = (split.vertex_points())
+            .filter(|(_, p)| (p.z - 1.2).abs() < 1e-9)
+            .map(|(v, _)| v);
+        let mut held = Record {
+            corners: low.collect(),
+            edges,
             ..Record::default()
         };
+        assert_eq!(held.corners.len(), 2, "the two ends of the circle");
         all(&split, &[w], 1.2, &held, true, "the circle is on record");
+        all(&split, &[w], 1.22, &held, false, "it is, and below");
+        held.edges.clear();
+        all(
+            &split,
+            &[w],
+            1.2,
+            &held,
+            false,
+            "its two ends are, and not it",
+        );
     }
 }
 
@@ -380,7 +397,7 @@ fn a_foot_is_on_record_or_it_is_a_touch() {
 
 /// A tube with a spline wall that comes down between two high ends, the
 /// middle of its section 0.2 above its lowest line at 1.0: that line inside a
-/// wall, or a `keel` between two.
+/// wall (the loft makes two of each arc), or a `keel` between two.
 fn tube(keel: bool) -> Body<f64> {
     let path = [
         (0.0, 2.0, 0.6, -0.8),
@@ -398,7 +415,7 @@ fn tube(keel: bool) -> Body<f64> {
             ))
         })
         .collect();
-    let section = round((0.0, 0.0), 0.2, if keel { 0.0 } else { PI / 3.0 });
+    let section = round((0.0, 0.0), 0.2, if keel { 0.0 } else { PI / 6.0 });
     let sections: Vec<_> = (path.iter())
         .map(|_| vec![bulge_loop(corners(&section))])
         .collect();

@@ -373,3 +373,196 @@ fn a_descent_shared_among_cells_is_no_clear() {
         .collect();
     assert!(!clears_from(cells, 0.0), "{least:e}");
 }
+
+/// One Bézier cell of any degree with an end at either side, its heights in
+/// zeros of the band.
+fn bezier(zeros: &[f64]) -> NurbsCurve3<f64> {
+    let p = zeros.len() - 1;
+    let knots = [vec![0.0; p + 1], vec![1.0; p + 1]].concat();
+    let control = (zeros.iter().enumerate())
+        .map(|(i, &h)| Point3::new(i as f64, 0.0, h * band().zero()))
+        .collect();
+    let weights = vec![1.0; p + 1];
+    NurbsCurve3::new(KnotVector::clamped(knots, p).unwrap(), control, weights).unwrap()
+}
+
+/// **A control height read Zero is not nought**: a cell with several of them
+/// between two that are far above can touch the plane there, in its middle or
+/// after it has left its end.
+#[test]
+fn zeros_between_two_that_rise_are_no_clear() {
+    let whole = (0.0, 1.0);
+    let middle = [11.5, -0.95, -0.95, -0.95, -0.95, 11.5];
+    let low = bezier(&middle).eval(0.5).z / band().zero();
+    assert!(low.abs() < 1.0, "the premise: {low}");
+    assert!(!clears(&bezier(&middle), whole), "a touch in the middle");
+    // The same between two smooth sides, with no end near.
+    let mut cells = curve_cells(&bezier(&middle), whole).unwrap();
+    for cell in &mut cells {
+        cell.sides = [Side::Smooth, Side::Smooth, Side::End, Side::End];
+    }
+    assert!(!clears_from(cells, 0.0), "with no end near");
+    // Up from an end past the band, and back into it.
+    let back = bezier(&[0.0, 60.0, -30.0, -4.0, 4.0, 4.0, 60.0]);
+    let height = |k: i32| back.eval(f64::from(k) / 1e3).z / band().zero();
+    let up = (0..300).map(height).fold(f64::NEG_INFINITY, f64::max);
+    let down = (300..900).map(height).fold(f64::INFINITY, f64::min);
+    assert!(up > 10.0 && down < 1.0, "the premise: {up}, then {down}");
+    assert!(!clears(&back, whole), "up, and back");
+}
+
+/// **A curve that rises from its end comes back into the band only down to
+/// another**: the far side an end, it is one that has to be on record.
+#[test]
+fn a_curve_that_comes_back_is_no_clear_short_of_an_end() {
+    let c = bezier(&[0.0, 86.0, -0.95, -0.95, -0.89]);
+    let height = |k: i32| c.eval(f64::from(k) / 1e3).z / band().zero();
+    let up = (0..500).map(height).fold(f64::NEG_INFINITY, f64::max);
+    assert!(up > 30.0, "the premise: {up}");
+    assert!(clears(&c, (0.0, 1.0)), "from one end to the other");
+    let mut cells = curve_cells(&c, (0.0, 1.0)).unwrap();
+    cells[0].sides[1] = Side::Smooth;
+    assert!(!clears_from(cells, 0.0), "to where the curve runs on");
+}
+
+/// **A fall is taken off the end's height, and what is left is read against
+/// the band**: the cell falls by three quarters of a zero past its foot, which
+/// is in the band from an end on the plane and not from one half a zero down.
+#[test]
+fn what_a_cell_may_fall_is_told_and_read() {
+    let z = band().zero();
+    let foot = bezier(&[0.0, 5.0, 4.75, 40.0]);
+    let from = |ends: f64| {
+        let cell = curve_cells(&foot, (0.0, 1.0)).unwrap().remove(0);
+        cell.least((floor(), ends * z), band(), &mut Wanting::default())
+    };
+    let told = from(0.0).unwrap() / z;
+    assert!((told + 0.75).abs() < 1e-6, "{told}");
+    assert!(from(-0.5).is_none(), "one zero and a quarter down");
+    let whole = curve_cells(&foot, (0.0, 1.0)).unwrap();
+    let told = rises(whole, (floor(), 0.0), band()).unwrap() / z;
+    assert!((told + 0.75).abs() < 1e-6, "{told}");
+}
+
+/// How `cells` clear, counted: all High, High from an end, passed through,
+/// and down to an end; `None` where they do not.
+fn ways(mut open: Vec<Cell<f64>>, ends: f64) -> Option<[usize; 4]> {
+    let mut count = [0; 4];
+    let positive = |x: f64| x >= band().escalate();
+    while let Some(cell) = open.pop() {
+        if cell.patch.extent() <= band().escalate() {
+            return None;
+        }
+        let least = cell.least((floor(), ends), band(), &mut Wanting::default());
+        if least.is_none() {
+            open.extend(cell.halved());
+            continue;
+        }
+        let net = Heights::of(&cell.patch, floor());
+        let heights = net.heights();
+        let signs: Vec<_> = (heights.iter())
+            .map(|&h| match h {
+                h if h.abs() <= band().zero() => Some(Sign::Zero),
+                h if positive(h) => Some(Sign::Positive),
+                _ => None,
+            })
+            .collect();
+        let [low, high, ..] = cell.sides;
+        let rise: Vec<f64> = (net.rise(true).0.iter()).map(|&x| net.climb(x)).collect();
+        let way = if heights.iter().all(|&h| positive(h)) {
+            0
+        } else if heights.iter().all(|&h| h >= -band().zero())
+            && stops(&lines(&signs, 1).0, [low, high])
+        {
+            1
+        } else if rise.iter().all(|&x| positive(x)) || rise.iter().all(|&x| positive(-x)) {
+            2
+        } else {
+            3
+        };
+        count[way] += 1;
+    }
+    Some(count)
+}
+
+/// **What clears comes into the band from an end alone**: curves with their
+/// control heights at the scale of the band, half of them with a foot that is
+/// level or falls a little, against a fine sample; and every way of clearing
+/// is met.
+#[test]
+fn a_curve_that_clears_is_in_the_band_beside_its_ends_alone() {
+    let heights = [-0.95, 0.95, 0.0, 5.0, 11.5, 40.0, 200.0, -30.0];
+    let mut state = 0x9e37_79b9_7f4a_7c15_u64;
+    let mut next = |n: usize| {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        (state >> 33) as usize % n
+    };
+    let steps = [0.0, 0.0, -0.1, 0.1, 4.0, 4.0, 40.0];
+    let (mut cleared, mut refused, mut by_way) = (0, 0, [0; 4]);
+    for round in 0..4000 {
+        let p = 3 + next(4);
+        let net: Vec<f64> = if round % 2 == 0 {
+            (0..=p).map(|_| heights[next(heights.len())]).collect()
+        } else {
+            let mut at = 0.0;
+            let up = (0..p).map(|_| {
+                at += steps[next(steps.len())];
+                at
+            });
+            std::iter::once(0.0).chain(up).collect()
+        };
+        // An end below the plane is the vertex's to refuse.
+        if net[0] < -1.0 || net[p] < -1.0 {
+            continue;
+        }
+        let c = bezier(&net);
+        if !clears(&c, (0.0, 1.0)) {
+            refused += 1;
+            continue;
+        }
+        cleared += 1;
+        let ends = c.eval(0.0).z.min(c.eval(1.0).z);
+        let met = ways(curve_cells(&c, (0.0, 1.0)).unwrap(), ends).unwrap();
+        for (all, met) in by_way.iter_mut().zip(met) {
+            *all += met;
+        }
+        let sample: Vec<f64> = (0..=2000)
+            .map(|k| c.eval(f64::from(k) / 2e3).z / band().zero())
+            .collect();
+        for (k, _) in sample.iter().enumerate().filter(|&(_, &h)| h <= 1.0) {
+            let to = |part: &[f64]| part.iter().all(|&h| h <= 3.0 + 1e-6);
+            assert!(
+                to(&sample[..=k]) || to(&sample[k..]),
+                "{net:?}: in the band at {k} of 2000, off its ends"
+            );
+        }
+        assert!(
+            sample.iter().all(|&h| h >= -1.0 - 1e-6),
+            "{net:?}: below the band"
+        );
+    }
+    assert!(cleared > 500 && refused > 500, "{cleared} and {refused}");
+    println!("{cleared} clear and {refused} do not; cells by way: {by_way:?}");
+    assert!(by_way.iter().all(|&n| n > 100), "cells by way: {by_way:?}");
+}
+
+/// **A line within the band that crosses the wall from one end to another is
+/// no clear**, though a touch at either end is on record: nor is a wall that
+/// lies in the plane.
+#[test]
+fn a_line_or_an_area_on_the_plane_is_no_clear() {
+    // `(2v − 1)²` at every `u`: on the plane along `v = 0.5`.
+    let valley = net(1, |_, v| {
+        if (v - 0.5).abs() > 0.4 {
+            1.0
+        } else {
+            -1.0 / 3.0
+        }
+    });
+    assert!(!clears_from(valley, 0.0), "a line");
+    for cells in [1, 2, 3] {
+        assert!(!clears_from(net(cells, |_, _| 0.0), 0.0), "{cells}, level");
+    }
+}

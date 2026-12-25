@@ -14,11 +14,14 @@
 //! what the whole of a spline may fall below its ends has one allowance
 //! ([`rises`]).
 //!
+//! What is shown: a point of `W` within the band of `P` is joined to a touch
+//! on record by a way on `W` that stays within three zeros of `P`.
+//!
 //! `W` is compact, so each connected part of `W` where `h ≤ z` holds a
 //! local minimum of `h` on `W`. A local minimum is on `W`'s boundary, or at
-//! a critical point of `h` inside `W`. Where every one is decided above `P`
-//! or lies on a touch on record, every part of `W` within the band of `P`
-//! holds a touch on record. The parts read are:
+//! a critical point of `h` inside `W`, and every one has to be decided above
+//! `P` or lie on a touch on record; a spline's lead to one ([`rises`]). The
+//! parts read are:
 //!
 //! - **An edge of `W`** ([`edge_held`]). One that lies in `P` is a touch
 //!   along its length, and has to be on record as an edge ([`Held::edges`]).
@@ -44,8 +47,10 @@
 //! that goes below it beside `F` is not cleared, and neither is a wall on an
 //! approximating surface, an edge of a kind with no trough read that is not
 //! above `P` or on record, or a spline edge on record that touches `P` inside
-//! itself and does not lie in it. `false` says only that: arm 1 refuses the
-//! pair unless something else parts it.
+//! itself and does not lie in it. Nor is a spline that leaves `P` so level
+//! that the far side of the cell at its foot is not decided above `P`: under
+//! `Kε`, as `0.3·u⁴` is over the first of 80 cells or more. `false` says only
+//! that: arm 1 refuses the pair unless something else parts it.
 
 use geom::Surface;
 use geom_brep::{ChartAxis, ChartEnd, ChartSide};
@@ -295,9 +300,25 @@ fn boundary<T: geom_brep::ScalarLanes>(
         let cover = edge_cover(body, e).map_err(|_| Unshown::No)?;
         on.lowers_to(cover.range_along(over.origin, over.up).0.without_tangent());
     }
+    // Then every other edge that lies in the plane on record, for the same: an
+    // edge that ends on one is read with that end on record, whichever comes
+    // first.
+    for &e in edges.intersection(&held.edges) {
+        if on.edges.contains(&e) {
+            continue;
+        }
+        if let Some(least) = level_least(body, e, over, band)? {
+            on.edges.insert(e);
+            on.vertices.extend(ends(body, e));
+            on.lowers_to(least);
+        }
+    }
     let mut rises = false;
-    for &e in edges.difference(&held.seats) {
-        rises |= edge_held(body, e, over, held, &mut on, band)?;
+    for &e in &edges {
+        if !on.edges.contains(&e) {
+            edge_held(body, e, over, held, &mut on, band)?;
+            rises = true;
+        }
     }
     for (v, p) in lone {
         rises |= vertex_held((v, p), over, held, &mut on, band)?;
@@ -334,9 +355,36 @@ fn vertex_held<T: Decide>(
     }
 }
 
-/// **An edge that is no seat, read against the plane**: `true` where a point
-/// of it is above and every least point of it is above or on record, `false`
-/// where it lies in the plane on record, and refused otherwise.
+/// The least height of an edge that lies in the plane: `None` where it does
+/// not.
+fn level_least<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    e: EdgeKey,
+    over: Over<T>,
+    band: Band,
+) -> Shown<Option<T::Value>> {
+    // cover-reader: namesake — the critical points of an edge's height, and no cover
+    if let Some(Trough::Spline(curve, (t0, t1))) = trough_along(body, e, over.up) {
+        let span = (t0.value_channel(), t1.value_channel());
+        let cells = curve_cells(&curve.value_view(), span).ok_or(Unshown::No)?;
+        let over = over.values();
+        if !cells.iter().all(|c| c.is_level(over, band)) {
+            return Ok(None);
+        }
+        // Its inside may be lower than its ends are.
+        let heights = (cells.iter()).flat_map(|c| Heights::of(&c.patch, over).heights());
+        return Ok(heights.reduce(T::Value::min));
+    }
+    // cover-reader: refuses — a level edge's whole cover must be on the plane: a looser cover leaves the edge to be read as any other, which asks more of it
+    let cover = edge_cover(body, e).map_err(|_| Unshown::No)?;
+    let (lo, hi) = cover.range_along(over.origin, over.up);
+    let level = decide(StandsOnRead::EdgeLeast, Margin::of(lo), band)? == Sign::Zero
+        && decide(StandsOnRead::EdgeMost, Margin::of(hi), band)? == Sign::Zero;
+    Ok(level.then(|| lo.without_tangent()))
+}
+
+/// **An edge that does not lie in the plane on record, read against it**:
+/// a point of it is above, and every least point of it is above or on record.
 fn edge_held<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     e: EdgeKey,
@@ -344,69 +392,44 @@ fn edge_held<T: geom_brep::ScalarLanes>(
     held: &Held,
     on: &mut OnPlane<T>,
     band: Band,
-) -> Shown<bool> {
+) -> Shown {
     // cover-reader: namesake — the critical points of an edge's height, and no cover
     let trough = trough_along(body, e, over.up);
     let both = ends(body, e);
     if let Some(Trough::Spline(curve, (t0, t1))) = trough {
         // The curve's own cells say more than its cover, which goes below a
         // plane that the curve stands on.
-        let mut above = false;
         let mut least = None;
         for end in both {
             let height = over.height(end.1).without_tangent();
             least = Some(least.map_or(height, |l: T::Value| l.min(height)));
-            above |= vertex_held(end, over, held, on, band)?;
+            vertex_held(end, over, held, on, band)?;
         }
-        let cells = curve_cells(
-            &curve.value_view(),
-            (t0.value_channel(), t1.value_channel()),
-        );
-        let level = |cells: &Vec<Cell<T::Value>>| {
-            held.edges.contains(&e) && cells.iter().all(|c| c.is_level(over.values(), band))
-        };
-        let cells = cells.ok_or(Unshown::No)?;
-        if !above && level(&cells) {
-            // Its inside may be lower than its ends are.
-            for cell in &cells {
-                for height in Heights::of(&cell.patch, over.values()).heights() {
-                    on.lowers_to(height);
-                }
-            }
-            on.edges.insert(e);
-            return Ok(false);
-        }
+        let span = (t0.value_channel(), t1.value_channel());
+        let cells = curve_cells(&curve.value_view(), span).ok_or(Unshown::No)?;
         let least = least.ok_or(Unshown::No)?;
         let least = rises(cells, (over.values(), least), band).ok_or(Unshown::No)?;
         on.lowers_to(least);
-        return Ok(true);
+        return Ok(());
     }
     // cover-reader: refuses — an edge's cover's support must lie off the plane, or its whole range on it: a looser cover asks more of the edge and leaves the pair refused
     let cover = edge_cover(body, e).map_err(|_| Unshown::No)?;
     let (lo, hi) = cover.range_along(over.origin, over.up);
     on.lowers_to(lo.without_tangent());
     match decide(StandsOnRead::EdgeLeast, Margin::of(lo), band)? {
-        Sign::Positive => return Ok(true),
+        Sign::Positive => return Ok(()),
         Sign::Zero => {}
         Sign::Negative => return Err(Unshown::No),
     }
-    match decide(StandsOnRead::EdgeMost, Margin::of(hi), band)? {
-        Sign::Zero => {
-            show(held.edges.contains(&e))?;
-            on.edges.insert(e);
-            on.vertices.extend(both);
-            return Ok(false);
-        }
-        Sign::Positive => {}
-        Sign::Negative => return Err(Unshown::No),
-    }
+    // One that lies in the plane is off the record here.
+    show(decide(StandsOnRead::EdgeMost, Margin::of(hi), band)? == Sign::Positive)?;
     for end in both {
         vertex_held(end, over, held, on, band)?;
     }
     if let Trough::At(trough) = trough.ok_or(Unshown::No)? {
         trough_held(body, e, trough, over, held, on, band)?;
     }
-    Ok(true)
+    Ok(())
 }
 
 /// That the trough of a conic edge, the one inner point its height can be
@@ -616,23 +639,37 @@ fn inside_rises<T: Decide>(
 /// than the band's zero below the plane, and `None` where that is not shown,
 /// or where an inner point may touch the plane off the ends.
 ///
-/// A cell answers for its inner points in one of three ways ([`Cell::least`]):
+/// A cell answers for its inner points in one of three ways ([`Cell::least`]).
+/// A coefficient read Zero is at most the band's zero `z`, and one read
+/// Positive is above it.
 ///
-/// - **High**: its control heights are none below the plane, and enough of
-///   them above it that the height is nought on its ends alone.
+/// - **High**: its control heights are none below the plane, and along one
+///   channel they are Zero from an [`Side::End`], then Positive to the far
+///   side ([`stops`]). The signs of the height less `z` change once at most
+///   on every line along that channel, so what is within `z` there is one run
+///   from the end, and it stops inside the cell. All Positive, there is none,
+///   which is the one way for a cell with no end.
 /// - **Passed through**: the height rises strictly along one channel, all over
 ///   the cell, so no point of it is a least one. That holds across a
 ///   [`Side::Smooth`] side; on a [`Side::Crease`] only the rise along it is
 ///   read, which both cells share.
 /// - **Down to an end**: the height rises along one channel from an end, but
 ///   for falls that the band takes for nought. A point of it is no lower than
-///   the end is, less the whole of the fall.
+///   the end is, less the whole of the fall, and its way to the end climbs by
+///   no more than that. The far side is High itself, along its own channel, so
+///   no line within the band crosses the cell.
+///
+/// A coefficient read Zero says no more than that: a cell whose control
+/// heights are Zero between two that are Positive can touch the plane there.
+///
+/// **So what is within the band runs to an end.** The least point of a part
+/// of the wall within `z` is in a High cell, or in one that goes down to an
+/// end, or on an end. From there an end is reached within two zeros, and
+/// along a spline edge its vertex within three.
 ///
 /// **One allowance for the whole wall.** Only the last way allows a fall, and
-/// it is the last cell of any way down: the least point of the wall is in a
-/// high cell, or in a cell at an end, or on an end. So what is read against
-/// the band is one height, the end's less one cell's fall, however many cells
-/// there are.
+/// what is read against the band is one height, the end's less one cell's
+/// fall, however many cells there are.
 ///
 /// A cell that none answers for is halved, down to the band and up to
 /// [`MOST_CELLS`].
@@ -696,22 +733,33 @@ impl<T: Decide<Value = T>> Cell<T> {
         };
         let heights = net.heights();
         let signs: Vec<_> = heights.iter().map(|&h| sign(h)).collect();
-        if self.one_way(&signs, (pu + 1, pv + 1)) {
+        let stands = |s: &Option<Sign>| matches!(s, Some(Sign::Zero | Sign::Positive));
+        let (rows, columns) = lines(&signs, pv + 1);
+        if signs.iter().all(stands) && (stops(&rows, [ulo, uhi]) || stops(&columns, [vlo, vhi])) {
             return heights.into_iter().reduce(T::min);
         }
         for (along_u, degree, [low, high]) in [(true, pu, [ulo, uhi]), (false, pv, [vlo, vhi])] {
             if degree == 0 || low == Side::Crease || high == Side::Crease {
                 continue;
             }
-            let (form, size) = net.rise(along_u);
+            let (form, _) = net.rise(along_u);
             for (from, up) in [(low, true), (high, false)] {
                 let form = form.iter().map(|&x| if up { x } else { -x });
                 let climbs: Vec<T> = form.map(|x| net.climb(x)).collect();
-                let signs: Vec<_> = climbs.iter().map(|&x| sign(x)).collect();
-                if signs.iter().all(|&s| s == Some(Sign::Positive)) {
+                let rising: Vec<_> = climbs.iter().map(|&x| sign(x)).collect();
+                if (rising.iter()).all(|&s| s == Some(Sign::Positive)) {
                     return Some(ends);
                 }
-                if from != Side::End || !self.one_way(&signs, size) {
+                let across = if along_u { &columns } else { &rows };
+                let far = across.iter().map(|line| match up {
+                    true => vec![line[line.len() - 1]],
+                    false => vec![line[0]],
+                });
+                let ends_across = if along_u { [vlo, vhi] } else { [ulo, uhi] };
+                if from != Side::End
+                    || !rising.iter().all(stands)
+                    || !stops(&far.collect::<Vec<_>>(), ends_across)
+                {
                     continue;
                 }
                 let fall = climbs.into_iter().fold(T::zero(), |fall, x| fall.max(-x));
@@ -721,36 +769,6 @@ impl<T: Decide<Value = T>> Cell<T> {
             }
         }
         None
-    }
-
-    /// Whether the Bernstein form of `signs`, `n` by `m` and row-major in
-    /// `u`, is above nought at every point of the cell off its
-    /// [`Side::End`]s, a coefficient read Zero taken for nought.
-    fn one_way(&self, signs: &[Option<Sign>], (n, m): (usize, usize)) -> bool {
-        let way = Sign::Positive;
-        let at = |i: usize, j: usize| signs[i * m + j];
-        if signs
-            .iter()
-            .any(|&s| s != Some(Sign::Zero) && s != Some(way))
-        {
-            return false;
-        }
-        if !signs.contains(&Some(way)) {
-            return false;
-        }
-        let [ulo, uhi, vlo, vhi] = self.sides.map(|side| side != Side::End);
-        let (last_u, last_v) = (n - 1, m - 1);
-        let row = |i: usize| (0..m).any(|j| at(i, j) == Some(way));
-        let column = |j: usize| (0..n).any(|i| at(i, j) == Some(way));
-        let corner = |i: usize, j: usize| at(i, j) == Some(way);
-        (!ulo || row(0))
-            && (!uhi || row(last_u))
-            && (!vlo || column(0))
-            && (!vhi || column(last_v))
-            && (!(ulo && vlo) || corner(0, 0))
-            && (!(ulo && vhi) || corner(0, last_v))
-            && (!(uhi && vlo) || corner(last_u, 0))
-            && (!(uhi && vhi) || corner(last_u, last_v))
     }
 
     /// The cell's halves along each channel it has a degree in.
@@ -782,6 +800,35 @@ impl<T: Decide<Value = T>> Cell<T> {
             })
             .collect()
     }
+}
+
+/// The signs of one line of coefficients across a channel.
+type Line = Vec<Option<Sign>>;
+
+/// The rows of `signs`, row-major in `u` and `m` long, and its columns.
+fn lines(signs: &[Option<Sign>], m: usize) -> (Vec<Line>, Vec<Line>) {
+    let rows: Vec<Line> = signs.chunks(m).map(<[_]>::to_vec).collect();
+    let columns = (0..m).map(|j| rows.iter().map(|row| row[j]).collect());
+    let columns = columns.collect();
+    (rows, columns)
+}
+
+/// Whether the lines, in order along a channel between two sides, are
+/// Positive whole, or from a side that is a [`Side::End`] Zero whole, then at
+/// most one that is mixed, then Positive whole to the other side. The one
+/// mixed keeps the change of sign on every line along the channel to one.
+fn stops(lines: &[Line], [low, high]: [Side; 2]) -> bool {
+    let whole = |line: &Line, sign| line.iter().all(|&s| s == Some(sign));
+    let from = |side: Side, lines: &mut dyn Iterator<Item = &Line>| {
+        let mut left = lines.skip_while(|line| side == Side::End && whole(line, Sign::Zero));
+        let Some(next) = left.next() else {
+            return false;
+        };
+        let mut left = left.peekable();
+        (whole(next, Sign::Positive) || (side == Side::End && left.peek().is_some()))
+            && left.all(|line| whole(line, Sign::Positive))
+    };
+    from(low, &mut lines.iter()) || from(high, &mut lines.iter().rev())
 }
 
 /// A whole number as a constant.

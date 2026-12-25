@@ -256,13 +256,25 @@ fn poses(post: &Body<f64>) -> Vec<(String, Stood)> {
 }
 
 /// `post`'s lowest point is `sunk` below the plate's top, within `give`:
-/// lifted by so much and no less, nothing of the two touches.
+/// lifted by so much and no less, every wall of it is clear of the top.
 fn lowest(what: &str, post: &Body<f64>, sunk: f64, give: f64) {
+    let plate = plate();
+    let top = (plate.faces().map(|(f, _)| f))
+        .find(|&f| {
+            matches!(plate.face_surface(f), Ok(geom::Surface::Plane { frame })
+                if frame.axis().z.abs() > 0.9 && (frame.origin().z - 1.0).abs() < 1e-12)
+        })
+        .unwrap();
     let clear = |by: f64| {
-        let up = Affine3::translation(Vec3::new(0.0, 0.0, by));
-        let mut body = plate();
-        topo::graft_disjoint_all_keyed(&mut body, &moved(post, &up)).unwrap();
-        validate_pseudomanifold(&body, &ContactRecords::default(), tol()).is_ok()
+        let post = moved(post, &Affine3::translation(Vec3::new(0.0, 0.0, by)));
+        (post.faces()).all(|(w, _)| {
+            topo::test_support::stands_as_recorded(
+                (&post, w),
+                (&plate, top),
+                (&[], &[], &[]),
+                tol(),
+            )
+        })
     };
     assert!(clear(sunk + give), "{what}: it goes below {sunk}");
     assert!(!clear(sunk - give), "{what}: it does not reach {sunk}");
