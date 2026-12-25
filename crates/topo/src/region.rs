@@ -816,6 +816,12 @@ fn decided_zero<N: geom_core::Names, V: Decide>(value: V, row: N, band: Band) ->
 /// the face can be cleared of a leg that crosses its foot, and the side read
 /// is wrong
 /// (`work/inside/the-solid-doors-take-a-band-beside-the-tolerance-it-comes-from.md`).
+///
+/// **Which edges are passed over is on no record.** Every edge is asked under
+/// one name, so the signs do not say which one was shown clear. They need not:
+/// a path is an attempt of [`ray_walk::walk`], whose record is the side it
+/// answers and none of its readings, and that side is decided at every member
+/// whichever edges the path crossed to it.
 fn past_twice_the_band<N: geom_core::Names, V: Decide>(apart: V, row: N, band: Band) -> bool {
     let Ok(padded) = band.padded(band.escalate()) else {
         return false;

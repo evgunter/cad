@@ -371,6 +371,62 @@ fn a_closer_crossing_answers_past_a_touch() {
     assert!(matches!(read(1.3), Err(RayFault::Graze)), "{:?}", read(1.3));
 }
 
+/// **Which edges a path passed over is on no record of the point's side.**
+/// The cull is asked edge by edge under one name, so two points can each
+/// have one edge shown clear and cross another, and not the same one. A
+/// path runs as an attempt of [`region::walk`], and the walk's record is the
+/// side alone: of all these points, inside and out, those on one side leave
+/// one record, though the paths that answered them passed over different
+/// edges. Red where a path's own readings reach the walk's record.
+#[test]
+fn which_edges_a_path_passed_over_is_on_no_record() {
+    use geom_core::k_stats::Bracket;
+    let mut edges = THIN.patch((0.4, 1.6), (0.4, 1.6), true);
+    edges.extend(THIN.patch((0.8, 1.2), (0.8, 1.2), false));
+    let region = THIN.region(edges);
+    let mut routes = Vec::new();
+    let mut sides = Vec::new();
+    for at in [0.6, 1.0, 1.4, 2.5]
+        .iter()
+        .flat_map(|u| [(*u, 0.6), (*u, 1.0), (*u, 1.4)])
+    {
+        let foot = || THIN.foot(&region, at);
+        let bracket = Bracket::open();
+        let inside = region::walk(&region, foot(), &[], band()).unwrap();
+        let record = bracket.finish();
+        assert!(record.escalations.is_empty(), "{at:?}: {record:?}");
+        let [side] = &record.verdicts[..] else {
+            panic!("{at:?}: the side, and nothing else: {record:?}");
+        };
+        assert_eq!(side.sign == Sign::Positive, inside, "{at:?}");
+        assert_eq!(side.predicate, TorusRegionRead::Read.erased(), "{at:?}");
+        sides.push(inside);
+        // The path that answered, its own record: where among its readings an
+        // edge is shown clear.
+        let route = region::schedule(&region).find_map(|path| {
+            let bracket = Bracket::open();
+            let read = region::read_path(&region, foot(), path, band());
+            let route = bracket.finish().verdicts;
+            let clear = |v: &geom_core::k_stats::Verdict| {
+                v.predicate == TorusRegionRead::Component.erased() && v.sign == Sign::Positive
+            };
+            read.is_ok()
+                .then(|| route.iter().map(clear).collect::<Vec<_>>())
+        });
+        routes.push(route.unwrap());
+    }
+    assert!(sides.contains(&true) && sides.contains(&false), "{sides:?}");
+    let apart = |k: usize| (0..k).any(|j| sides[j] == sides[k] && routes[j] != routes[k]);
+    assert!(
+        routes.iter().any(|route| route.contains(&true)),
+        "no path passed an edge over: {routes:?}"
+    );
+    assert!(
+        (0..routes.len()).any(apart),
+        "every route is one: {routes:?}"
+    );
+}
+
 /// Whether a point of the torus is in the face.
 type Truth = Box<dyn Fn(Point3<f64>) -> bool>;
 
