@@ -2,10 +2,12 @@
 id: an-upper-bound-past-the-band-is-told-as-a-definite-refusal
 kind: issue
 title: Check 4's envelope is an upper bound, and past the band it refuses as a definite answer, which over a leaf is told as a proven flip
-status: open
+status: closed
 opened: 2026-12-24
 priority: P1
 cost: M
+closed: 2026-12-25
+pr: 10933
 ---
 
 Found by a designer weighing how a certified bound enters a margin
@@ -53,3 +55,29 @@ another question, with an answer type of its own. In work on
 
 `work/lever/a-spline-gaps-upper-bound-past-the-band-refuses-as-a-definite-evidence-miss.md`
 is the same fault in `step-import`.
+
+## Closed by PR 10933 (2026-12-25)
+
+A decision on a bound by itself holds the two ends of the quantity that it
+bounds (`Margin::at_most`, `at_least`, `between`, `less_between`), answers the
+sign on which both agree, and is otherwise one undecided escalation over them,
+which the drive splits. It is final only where both ends lie in one sliver of
+the band. `Margin::bound` and `bound_of` are gone, and the PR's body has every
+caller with what it could answer before and answers now. A miss is told where a
+point of the pair shows it (`k_stats::decide_measured`, `decide_miss`).
+
+The measured case is the row
+`a_pair_translated_over_a_box_is_never_refused_as_a_miss`. No document that was
+driven reaches it: the slid and widened lofts certify in one leaf, over boxes up
+to ±1e-2. So the cost by the drive stays a reading, and has no row.
+
+What is left stands on rows of its own:
+
+- `Margin::less` is one-sided in the same way:
+  `work/scalar/a-margin-less-a-bound-answers-the-side-the-bound-does-not-show.md`
+  (P1).
+- An image shown off its chart's rectangle is left undecided:
+  `work/scalar/an-image-shown-off-its-charts-rectangle-is-left-undecided.md`
+  (P3).
+- The projected lane's `Reach` and `ApexFloor` still refuse as a miss on a floor
+  that is not positive. PR 10923 makes both undecided.
