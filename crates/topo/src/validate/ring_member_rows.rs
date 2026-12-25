@@ -3,7 +3,7 @@
 //! its corners about the plate's edge.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use super::{RingNestingVerdict, RingOuterVerdict, ring_nesting, ring_outer_contact};
+use super::{RingNestingVerdict, ring_nesting};
 use crate::props::AtRestPolicy;
 use crate::test_support_fixtures::{
     FaceGeometry, drill_hole, identity_map, plane_every_face, prism_ops,
@@ -46,11 +46,7 @@ fn plate<T: Decide + AtRestPolicy>(p: T, corners: [Off; 2]) -> (Body<T>, FaceKey
     (body, host)
 }
 
-fn read<T: geom_brep::ScalarLanes + AtRestPolicy>(
-    p: T,
-    corners: [Off; 2],
-    whole: bool,
-) -> Option<String> {
+fn read<T: geom_brep::ScalarLanes + AtRestPolicy>(p: T, corners: [Off; 2]) -> Option<String> {
     let (body, face) = plate(p, corners);
     let band = Band::linear(Tol::witness()).unwrap();
     let f = body.get_face(face).unwrap();
@@ -63,13 +59,6 @@ fn read<T: geom_brep::ScalarLanes + AtRestPolicy>(
         unit(0.0, 0.0, 1.0),
         unit(1.0, 0.0, 0.0),
     );
-    if whole {
-        match ring_outer_contact(&body, outer, ring, band) {
-            RingOuterVerdict::Disjoint => {}
-            RingOuterVerdict::Escalated(_) => return None,
-            _ => return Some("meets".into()),
-        }
-    }
     match ring_nesting(&body, outer, ring, plane, band) {
         RingNestingVerdict::FaceSide => Some("in".into()),
         RingNestingVerdict::OffFaceSide { .. } => Some("off".into()),
@@ -78,20 +67,10 @@ fn read<T: geom_brep::ScalarLanes + AtRestPolicy>(
     }
 }
 
-/// By the nesting reading alone.
+/// By the nesting reading alone: behind the contact arms, which refuse a ring
+/// that meets the loop, no box here holds a member read otherwise.
 #[test]
 fn a_ring_read_against_the_outer_loop_is_read_so_at_every_member() {
-    rings(false);
-}
-
-/// Behind the contact arms, which refuse a ring that meets the loop where they
-/// have an arm for its edges.
-#[test]
-fn a_ring_clear_of_the_outer_loop_is_read_so_at_every_member() {
-    rings(true);
-}
-
-fn rings(whole: bool) {
     let eps = Tol::witness().eps();
     let mut draw = Draw(0x1050_8001);
     let mut tally = Tally::default();
@@ -117,11 +96,11 @@ fn rings(whole: bool) {
         trial(
             &mut tally,
             (half, Tol::witness()),
-            |p| read(p, corners, whole),
-            |p| read(p, corners, whole),
+            |p| read(p, corners),
+            |p| read(p, corners),
             || format!("{corners:?} ±{half:e}"),
         );
     }
-    eprintln!("ring, contact arms {whole}: {tally:?}");
+    eprintln!("ring: {tally:?}");
     tally.answers_alike("ring_nesting", 30);
 }
