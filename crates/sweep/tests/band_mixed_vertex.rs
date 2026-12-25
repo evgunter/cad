@@ -169,9 +169,9 @@ fn the_l_bars_inside_edge_carves_at_the_certified_scalar() {
             topo::test_support::pinned_resolution(tol),
         )
         .expect("interval props");
-        (p.enclosure.volume, p.enclosure.volume_pad)
+        p.enclosure.volume_bracket()
     };
-    let (v0, pad0) = volume(&body);
+    let v0 = volume(&body);
     for verb in [Verb::Chamfer, Verb::Fillet] {
         let out = match verb {
             Verb::Chamfer => chamfer_edges(&body, &[inside], iv(D), tol),
@@ -185,17 +185,16 @@ fn the_l_bars_inside_edge_carves_at_the_certified_scalar() {
             &[inside],
             "the L-bar's inside edge at Interval",
         );
-        let (v1, pad1) = volume(&out.body);
+        let v1 = volume(&out.body);
         let added = v1 - v0;
-        let pad = pad0 + pad1;
         let truth = verb.section();
         assert!(
-            added.lo() - pad <= truth && truth <= added.hi() + pad,
-            "{verb:?}: ΔV {added:?} ± {pad} brackets {truth}"
+            added.lo() <= truth && truth <= added.hi(),
+            "{verb:?}: ΔV {added:?} brackets {truth}"
         );
         assert!(
-            added.hi() - added.lo() + 2.0 * pad < 1e-5,
-            "{verb:?}: the enclosure is a claim: {added:?} ± {pad}"
+            added.hi() - added.lo() < 1e-5,
+            "{verb:?}: the enclosure is a claim: {added:?}"
         );
     }
 }

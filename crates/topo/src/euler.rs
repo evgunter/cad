@@ -6430,13 +6430,20 @@ mod tests {
                 )
             })
             .unwrap();
-        // Both checks run before the pcurve pass (check 8). The pillow
+        // Both checks run before check 6, which reads no side of the rowless
+        // spline face, and before the pcurve pass (check 8). The pillow
         // reads its rowless spline face as unminted, an image derivable
         // for every edge, and the split's circle, in the patch's plane,
         // has one too: its `General` image.
         let at = expected
             .iter()
-            .position(|e| matches!(e, crate::ValidationError::Pcurve { .. }))
+            .position(|e| {
+                matches!(
+                    e,
+                    crate::ValidationError::SplineSideUnread { .. }
+                        | crate::ValidationError::Pcurve { .. }
+                )
+            })
             .unwrap_or(expected.len());
         expected.splice(
             at..at,

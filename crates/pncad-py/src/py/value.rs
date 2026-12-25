@@ -70,7 +70,8 @@ fn capped_attr(py: Python<'_>, kind: &d::NodeErrorKind) -> PyResult<Py<PyAny>> {
     }
 }
 
-/// **A cap a refused node reached** (`EvaluationError.capped`): the
+/// **A cap a refused node reached** (`EvaluationError.capped`, and
+/// `AtRestEvidence.capped` for a node of a part): the
 /// search was still narrowing its answer when the work it was allowed ran
 /// out, so allowing more may answer it.
 ///
@@ -80,7 +81,7 @@ fn capped_attr(py: Python<'_>, kind: &d::NodeErrorKind) -> PyResult<Py<PyAny>> {
 /// `work_factor=` was, and a retry passes a larger one.
 #[pyclass(frozen, eq, hash, module = "pncad", skip_from_py_object)]
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
-pub(crate) struct ReachedCap(pncad::geom_core::descent::Capped);
+pub(crate) struct ReachedCap(pub(crate) pncad::geom_core::descent::Capped);
 
 #[pymethods]
 impl ReachedCap {
@@ -468,16 +469,16 @@ pub(crate) struct MassProperties {
     /// Total surface area, m².
     #[pyo3(get)]
     surface_area: f64,
-    /// Certified half-width of the volume enclosure.
+    /// Half-width of the quadrature faces' certified volume enclosure.
     #[pyo3(get)]
     volume_pad: f64,
-    /// Certified half-width of the area enclosure.
+    /// Half-width of the quadrature faces' certified area enclosure.
     #[pyo3(get)]
     area_pad: f64,
 }
 
 impl From<topo::MassProperties<f64>> for MassProperties {
-    /// The kernel's four fields, unchanged and unrounded — one
+    /// The kernel's four reported numbers, unchanged and unrounded — one
     /// crossing point, so the two measurement doors cannot answer
     /// differently shaped values.
     fn from(props: topo::MassProperties<f64>) -> Self {

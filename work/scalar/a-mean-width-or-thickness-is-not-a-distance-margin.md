@@ -462,10 +462,31 @@ of `n` straight edges, at opt 2 and ε 1e-9:
 A face that only its corners make wide pays nearly the refusal's price: a
 gear of 128 teeth reads in 67 ms and 135 ms.
 
-**Unread today, and passed by check 6:** 48 readings at each ε. 38 are of
+**Unread, and passed by check 6 until it refused them:** 48 readings at each ε. 38 are of
 faces whose rows do not lift, 4 of faces with no outline, 4 of faces whose
 windings do not sum to zero, and 2 of the two faces above. 47 of them are on
 bodies that another check refuses. The last is a scaffold whose outline is
 one point (`validate::offset_fit_door_rows::the_f64_door_re_derives_the_approx_face`),
 which tier 2 refuses. So no sound body in these suites holds a face whose
-side is not read. Check 6's refusal of them is what stands of this unit.
+side is not read.
+
+## Check 6 refuses a spline face whose side is not read (2026-12-25)
+
+`ValidationError::SplineSideUnread` holds the face and why
+(`topo::SplineSideWhy`): no clear point found, loops that bound no one
+region, a cap met, loops that do not lift, or a chain that does not close.
+What passes unread is what another check refuses (an outline of one point,
+tier 2's; a face with no surface yet, check 1's) and loops that encode no
+side (`Unencoded`).
+
+Counted again with the refusal in, over the same suites (13,935 tests, ε 1e-9
+and 1e-6 alike): 1,762 readings, 57 of them unread. 53 refuse, each on a body
+that another check refuses too. The other 4 are one-point outlines, of which
+one is on a body that passes tier 3, as it did, and that tier 2 refuses. So
+no body is refused for this alone. Six rows that list a refused body's
+findings gained this one, three of them slow.
+
+**What stands of this row** is units 5 and 6: `chart_region` still orients by
+a mean width, and so does every side and hole that `props` reads
+(`geom_brep`'s `props::curved::mean_width_side`), check 6's reading of a
+cylinder, cone, sphere or torus face among them.

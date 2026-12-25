@@ -5994,9 +5994,9 @@ mod tests {
     }
 
     /// **A chain with an unclosable tip is painted as the legs before
-    /// it, going on** — at every state no `line_to` leaves, as the
-    /// lattice table lists them. The steps that put the tip there are
-    /// not a leg anybody can draw yet, so what is painted is the two
+    /// it, going on** — at every state no straight close is aimed from
+    /// ([`crate::test_support::tips_no_close_is_aimed_from`]). The steps
+    /// that put the tip there are not a leg anybody can draw yet, so what is painted is the two
     /// legs, not a leg back to the start, and the tip keeps its
     /// arrowhead: the chain is unfinished, not refused.
     ///
@@ -6005,7 +6005,7 @@ mod tests {
     #[test]
     fn an_unclosable_tip_is_painted_as_the_legs_before_it_going_on() {
         let mut walked = Vec::new();
-        for state in crate::test_support::unclosable_tips() {
+        for state in crate::test_support::tips_no_close_is_aimed_from() {
             let Some(way_in) = ::profile::test_support::way_in(state) else {
                 assert_eq!(
                     state,
@@ -6034,10 +6034,13 @@ mod tests {
             assert_eq!(arrow, 2, "{state:?}: an arrowhead ahead of it");
             walked.push(state);
         }
-        assert!(
-            walked.contains(&pncad::profile::TipState::RadiusArrival),
-            "the census reads the table: {walked:?}"
-        );
+        for state in [
+            pncad::profile::TipState::RadiusArrival,
+            pncad::profile::TipState::DirectedPlain,
+            pncad::profile::TipState::DirectedIncoming,
+        ] {
+            assert!(walked.contains(&state), "{state:?} is walked: {walked:?}");
+        }
     }
 
     /// **A chain cut at an unclosable tip whose last leg lands on its

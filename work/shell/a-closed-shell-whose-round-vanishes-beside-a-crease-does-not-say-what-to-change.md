@@ -2,11 +2,13 @@
 id: a-closed-shell-whose-round-vanishes-beside-a-crease-does-not-say-what-to-change
 kind: issue
 title: A flat or a round that the wall thickness uses up refuses the shell with "There is no way through yet", where a thinner wall builds
-status: open
+status: review
 opened: 2026-12-24
 priority: P1
 cost: M
 refs: [a-box-with-rounded-bottom-edges-cannot-be-shelled-open]
+branch: shell/round-used-up
+pr: 10982
 ---
 
 ## Finding
