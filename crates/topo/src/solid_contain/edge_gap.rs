@@ -165,7 +165,7 @@ impl Reach {
     /// would keep every leaf from certifying.
     #[expect(
         clippy::disallowed_methods,
-        reason = "held run: the lower bound's, superseded where the upper bound shows the edge met, else spliced whole"
+        reason = "reader door, superseded: the lower bound's run, where the upper bound shows the edge met, else spliced whole"
     )]
     pub(super) fn of_line<N: geom_core::decision::Names, T: Decide>(
         [near, far]: [T; 2],
