@@ -118,6 +118,7 @@ use geom_core::spline::{
 /// per-cell partial readings every [`patch_cells`] consumer reads.
 /// Cutting is exact in ℝ, so it changes no geometry; it only narrows
 /// each piece's spread of coefficient ratios.
+// work-bound: unspendable — every piece is read, and how tight the bound is turns on how many
 pub const RATIONAL_CERT_SPLITS: usize = 16;
 
 /// A typed refusal of the patch-bound assembly (fail-loud). Each
@@ -183,8 +184,9 @@ fn quotient_work(p: usize, q: usize, cells: usize) -> usize {
 }
 
 /// The most work ([`quotient_work`]) the statement is read at: some ten
-/// to thirty seconds of CPU, by the machine and the shape. One Bézier wall comes to it at (100, 1), (24, 10) and
-/// (16, 16).
+/// to thirty seconds of CPU, by the machine and the shape. The first Bézier
+/// walls past it are of degree (101, 1), (24, 13) and (17, 17).
+// work-bound: unsettled — the mesh, the fit and the quadrature refuse, and a body at rest stands on the edge left unread (work/scalar/a-body-stands-whose-edge-check-4-ran-out-of-work-on)
 const QUOTIENT_WORK_MAX: usize = 22_000;
 
 /// **A rational patch the quotient statement is not read on, for its

@@ -118,6 +118,8 @@ pub enum NodeErrorClass {
     PastSessionBoxComputingFrame,
     /// [`NodeErrorKind::MemberOutOfRange`].
     MemberOutOfRange,
+    /// [`NodeErrorKind::MemberLeftOut`].
+    MemberLeftOut,
     /// [`NodeErrorKind::MemberRefused`].
     MemberRefused,
     /// [`NodeErrorKind::TwoBinders`].
@@ -287,6 +289,7 @@ impl NodeErrorKind {
                 super::StoodBy::ComputingFrame { .. } => C::PastSessionBoxComputingFrame,
             },
             Self::MemberOutOfRange { .. } => C::MemberOutOfRange,
+            Self::MemberLeftOut { .. } => C::MemberLeftOut,
             Self::MemberRefused { .. } => C::MemberRefused,
             Self::TwoBinders { .. } => C::TwoBinders,
             Self::YieldsNothing { .. } => C::YieldsNothing,

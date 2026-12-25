@@ -152,7 +152,7 @@ fn slab<T: Decide + topo::AtRestPolicy>(
 ) -> Extruded<T> {
     let profile = Profile::new(plane, vec![lp]).validate(tol()).unwrap();
     let side = ExtrudeSide::Along;
-    extrude(&profile, Extrusion::Distance { depth, side }, tol()).expect("the slab extrudes")
+    extrude(&profile, Extrusion::straight(depth, side), tol()).expect("the slab extrudes")
 }
 
 /// **A slab whose depth carries a box stores exact caps and walls**: the
@@ -1581,14 +1581,7 @@ fn turned_disc<T: Decide + topo::AtRestPolicy>(
         .validate(tol())
         .expect("the disc validates on its turned plane");
     let side = ExtrudeSide::Along;
-    extrude(
-        &profile,
-        Extrusion::Distance {
-            depth: c(radius),
-            side,
-        },
-        tol(),
-    )
+    extrude(&profile, Extrusion::straight(c(radius), side), tol())
 }
 
 /// **A disc on a plane turned by a boxed angle refuses at check 3**
@@ -1634,7 +1627,7 @@ fn verb_slab_stage(verb: &str, c: f64, half: f64, built: impl FnOnce(&Extruded<S
     };
     let side = ExtrudeSide::Along;
     let depth = lit(1.0);
-    match extrude(&profile, Extrusion::Distance { depth, side }, tol()) {
+    match extrude(&profile, Extrusion::straight(depth, side), tol()) {
         Err(ExtrudeError::NotFinished { findings }) => format!("finish: {findings:?}"),
         Err(e) => format!("door: {e:?}"),
         Ok(slab) => {
@@ -1688,7 +1681,7 @@ fn a_far_poses_table_bulge_is_refused_typed_at_the_door() {
         .validate(w)
         .expect("the far table validates");
     let (side, depth) = (ExtrudeSide::Along, 1.0);
-    let got = extrude(&validated, Extrusion::Distance { depth, side }, w)
+    let got = extrude(&validated, Extrusion::straight(depth, side), w)
         .map(|_| ())
         .map_err(|e| format!("{e:?}"));
     let refusal = got.expect_err("the door refuses the far arc's end");
@@ -1711,7 +1704,7 @@ fn verb_table_stage(verb: &str, c: f64, half: f64) -> String {
     };
     let side = ExtrudeSide::Along;
     let depth = lit(1.0);
-    match extrude(&profile, Extrusion::Distance { depth, side }, tol()) {
+    match extrude(&profile, Extrusion::straight(depth, side), tol()) {
         Err(ExtrudeError::NotFinished { findings }) => format!("finish: {findings:?}"),
         Err(e) => format!("door: {e:?}"),
         Ok(_) => "finished".to_owned(),
@@ -1946,7 +1939,7 @@ fn constructed_slab(lp: ConstructedLoop<f64>) -> Extruded<f64> {
         .validate(tol())
         .unwrap();
     let (side, depth) = (ExtrudeSide::Along, 1.0);
-    extrude(&profile, Extrusion::Distance { depth, side }, tol()).expect("the slab extrudes")
+    extrude(&profile, Extrusion::straight(depth, side), tol()).expect("the slab extrudes")
 }
 
 /// A three-arc circle of radius `r` about the origin, its first vertex

@@ -1073,6 +1073,7 @@ fn a_copy_with_no_value_is_left_to_its_tree_row_and_the_rest_draw() {
         Node::Extrude {
             profile: healthy_profile.into(),
             distance: common::len(0.008),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -1083,6 +1084,7 @@ fn a_copy_with_no_value_is_left_to_its_tree_row_and_the_rest_draw() {
             profile: broken_profile.into(),
             distance: Formula::div(common::len(0.008), common::scl(0.0))
                 .expect("length / scalar is a length"),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -1854,13 +1856,13 @@ fn a_badge_states_whether_a_reader_has_anything_to_do_about_it() {
         );
     }
 
-    // What the census could not look at is counted by finding, and
+    // What the check could not look at is counted by finding, and
     // "clear" is never said beside it.
     for (quiet, label) in [
-        (0, "at rest: 2 finding(s) the census could not look at"),
+        (0, "at rest: 2 finding(s) the check could not look at"),
         (
             3,
-            "at rest: interference: 0 loud, 3 quiet; 2 finding(s) the census could not look at",
+            "at rest: interference: 0 loud, 3 quiet; 2 finding(s) the check could not look at",
         ),
     ] {
         let blind = frame::at_rest_badge(Some(&AtRestBadge {
@@ -1868,11 +1870,11 @@ fn a_badge_states_whether_a_reader_has_anything_to_do_about_it() {
             quiet,
             could_not_look: 2,
         }))
-        .expect("a finding the census could not look at badges");
+        .expect("a finding the check could not look at badges");
         assert_eq!(
             blind.tone(),
             frame::Tone::Advisory,
-            "what the census could not look at is a finding, not a failure"
+            "what the check could not look at is a finding, not a failure"
         );
         assert_eq!(blind.label(), label);
     }
@@ -2739,6 +2741,7 @@ fn two_placements(tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeId, RecipeNodeId)
         Node::Extrude {
             profile: profile.into(),
             distance: common::len(0.01),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -3731,6 +3734,7 @@ fn an_unknown_parameter_refusal_offers_creation_and_keeps_the_text() {
         Node::Extrude {
             profile: profile.into(),
             distance: common::len(0.008),
+            slide: pncad::document::straight(),
         },
         tol,
     );

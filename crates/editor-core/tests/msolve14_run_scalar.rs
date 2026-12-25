@@ -102,6 +102,7 @@ fn block(label: &str, w: f64, h: f64) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(h),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -815,9 +816,9 @@ fn run_at<T: editor_core::test_support::AnyEvaluate>(
 /// row's old pin holds, and every solved pose, placement and fault is
 /// unchanged.
 const PINNED_CORPUS_DIGEST: [(&str, u64); 3] = [
-    ("1e-9", 0x6d82_369a_641b_f6dd),
-    ("1e-6", 0x478d_a3dd_10b0_f0c6),
-    ("least", 0x0bfc_0a5d_3a89_7026),
+    ("1e-9", 0x314d_94cb_7971_0518),
+    ("1e-6", 0x3564_247a_c5d0_7acc),
+    ("least", 0x506a_921e_17ae_7c11),
 ];
 
 /// **Each seat of the corpus stands on what it is seated on**: in the
@@ -929,6 +930,13 @@ fn each_seat_stands_on_what_it_is_seated_on() {
 /// `solve_digest` feeds was dumped on both sides of that merge at the
 /// three ε: every other pose, and every fault, space and refusal, is the
 /// same.
+///
+/// RE-PINNED when an extrude came to hold its far end's two slides: each
+/// extrude mints two more constants, so later ids move. All that the
+/// digest feeds was dumped on both sides, at the three ε, and the
+/// evaluations' own feed at 1e-9: with the ids stripped, every line is
+/// the same. An evaluation's digest moves too, since it ranks ids of one
+/// ordinal by their digests.
 ///
 /// In the slow set: the key-free evaluation digest reads every cell of
 /// every body the corpus builds (2.8 s on the hosted gate).

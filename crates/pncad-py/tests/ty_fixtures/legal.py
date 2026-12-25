@@ -204,13 +204,25 @@ walked = (
     .turn(90 * deg)
     .line(10 * mm)
     .tangent()
-    .tangent_arc_to((0 * mm, 20 * mm))
+    .arc_to(End((0 * mm, 20 * mm)))
     .arc_to(Via((-5 * mm, 10 * mm), (0 * mm, 5 * mm)))
     .arc_to(Center((0 * mm, 0 * mm), ArcSweep.Ccw, (5 * mm, 0 * mm)))
     .arc_to(Bulge((-5 * mm, 0 * mm), 0.5))
     .ellipse_to(Stretched((0 * mm, 0 * mm), (1.0, 0.0), 2.0, ArcSweep.Cw, (0 * mm, 2.5 * mm)))
     .tangent()
     .ellipse_to(Stretched((0 * mm, 0 * mm), (1.0, 0.0), 2.0, ArcSweep.Cw, (5 * mm, 0 * mm)))
+    .line_to(Start)
+)
+
+# A bound direction takes a straight leg to a point, and to the start.
+(
+    Open.at((0 * mm, 0 * mm))
+    .angle(0 * deg)
+    .line_to((20 * mm, 0 * mm))
+    .turn(90 * deg)
+    .line(10 * mm)
+    .line_to((0 * mm, 10 * mm))
+    .toward(0.0, -1.0)
     .line_to(Start)
 )
 
@@ -245,6 +257,14 @@ upright: NodeId = doc.insert(
             )
         ),
         Formula.length_in(2, m),
+    )
+)
+# An extrude leans by its far end's two slides, each a length or a formula.
+leaning: NodeId = doc.insert(
+    Node.extrude(
+        doc.insert(Node.polygon([(0 * m, 0 * m), (1 * m, 0 * m), (1 * m, 1 * m)])),
+        2 * m,
+        slide=(0.5 * m, Formula.length_in(1, m)),
     )
 )
 stood: NodeId = doc.place(
@@ -509,10 +529,21 @@ declared_stadium: ClosedLoop = (
     .angle(0 * deg)
     .line(2 * m)
     .tangent()
-    .tangent_arc_to(Start.arrives_tangent())
+    .arc_to(End(Start.arrives_tangent()))
 )
 ended: PathDirectedPoint = (
     Open.at((0 * m, 0 * m)).angle(0 * deg).arc_to(End((1 * m, 1 * m)))
+)
+aimed: PathDirectedPoint = (
+    Open.at((0 * m, 0 * m))
+    .angle(0 * deg)
+    .arc_to(Center((0 * m, 1 * m), ArcSweep.Ccw, (1 * m, 1 * m)))
+    .tangent()
+    .arc_to(Via((0 * m, 2 * m), (-1 * m, 1 * m)))
+)
+aimed_shut: ClosedLoop = aimed.tangent().arc_to(Bulge(Start, 0.41421356237309503))
+aimed_declared: ClosedLoop = aimed.tangent().arc_to(
+    Center((0 * m, 1 * m), ArcSweep.Ccw, Start.arrives_tangent())
 )
 ended_shut: ClosedLoop = ended.tangent().arc_to(End(Start))
 ended_declared: ClosedLoop = ended.tangent().arc_to(End(Start.arrives_tangent()))
@@ -620,6 +651,7 @@ both: Evaluation = evaluate(doc, resolver=store, prior=memoized)
 reused_nodes: int = both.reused
 recomputed_nodes: int = both.recomputed
 crossings: int = both.part_evaluations
+needed_factor: int = both.needed_work_factor()
 
 # LIB-G18b: the assembly authoring vocabulary. A reference becomes an
 # instance, a bundle of constraints places each copy, a mate says how

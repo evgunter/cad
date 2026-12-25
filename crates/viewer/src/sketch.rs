@@ -134,7 +134,6 @@ pub fn fresh_step(verb: Verb) -> Step<f64> {
             winding: ArcSweep::Ccw,
             target,
         },
-        Verb::TangentArcTo => Step::TangentArcTo(target),
         Verb::ArcOnto => Step::ArcOnto(target),
         Verb::Fillet => Step::Fillet { radius: 0.001 },
         Verb::FilletArc => Step::FilletArc {
@@ -798,7 +797,6 @@ fn step_targets(step: &ProgramStep<Formula>) -> Vec<&ProgramTarget<Formula>> {
         ProgramStep::LineTo(target)
         | ProgramStep::ContinueTo(target)
         | ProgramStep::EllipseTo { target, .. }
-        | ProgramStep::TangentArcTo(target)
         | ProgramStep::ArcOnto(target) => vec![target],
         ProgramStep::ArcTo(spec)
         | ProgramStep::FilletArc { spec, .. }
@@ -928,27 +926,303 @@ pub fn declare_cusp(
     step: usize,
 ) -> Option<crate::session::SessionOp> {
     let base = written_steps_of(doc, profile)?;
-    let mut loops = base.loops.clone();
-    let mut ids = base.kept_in_place();
-    let LoopProgram::Chain(steps) = loops.get_mut(loop_ as usize)? else {
+    let LoopProgram::Chain(steps) = base.loops.get(loop_ as usize)? else {
         return None;
     };
     if step == 0 || step >= steps.len() {
         return None;
     }
-    let ids_of = ids.get_mut(loop_ as usize)?;
-    if matches!(steps[step], ProgramStep::Turn(_)) {
-        steps[step] = ProgramStep::Cusp;
-        *ids_of.get_mut(step)? = None;
-    } else {
-        steps.insert(step, ProgramStep::Cusp);
-        ids_of.insert(step, None);
+    let turns = matches!(steps[step], ProgramStep::Turn(_));
+    let at = step..step + usize::from(turns);
+    steps_spliced(
+        (profile, base),
+        loop_ as usize,
+        vec![(at, vec![ProgramStep::Cusp])],
+    )
+}
+
+/// **The two steps of a path's bend after `steps`**, which end at the end
+/// of a leg: on along that leg's heading, and an arc of [`PATH_BEND`]
+/// through a quarter turn to the left, placed as a picked arc is
+/// ([`placed_step`]).
+#[must_use]
+pub fn bend(
+    steps: &[Step<f64>],
+    within: Option<[[f64; 2]; 2]>,
+    notation: Notation,
+    tol: Tol,
+) -> [Step<f64>; 2] {
+    let smooth = [steps, &[Step::Tangent]].concat();
+    let arc = (Verb::ArcTo, Some(TipState::DirectedIncoming), ReadAs::Path);
+    let around: (&[_], &[_]) = (&smooth, &[]);
+    [
+        Step::Tangent,
+        placed_step(arc, None, around, within, notation, tol),
+    ]
+}
+
+/// **The arcs of a swept path that leave a leg at a corner**, from the
+/// refused corner on, each as it is drawn: what a bend is made of.
+pub(crate) struct CornerArcs {
+    path: RecipeNodeId,
+    base: ProfileProgram<Formula>,
+    held: Vec<HeldStep>,
+    notation: Notation,
+    /// In the order of the path; there is at least one.
+    pub(crate) arcs: Vec<CornerArc>,
+}
+
+/// **One arc of [`CornerArcs`]**.
+pub(crate) struct CornerArc {
+    /// The drawn leg it is.
+    pub(crate) leg: usize,
+    /// The step it is written by.
+    step: usize,
+    radius: f64,
+    side: ArcSide,
+    turn: f64,
+}
+
+impl CornerArc {
+    /// Whether its bend can be given [`PATH_BEND`] for a wider one.
+    pub(crate) fn widens(&self) -> bool {
+        self.radius < PATH_BEND
+    }
+}
+
+impl CornerArcs {
+    /// [`PATH_BEND`] as the path's author writes a length.
+    pub(crate) fn wide(&self) -> String {
+        crate::props::written_text(PATH_BEND, self.notation.length.def())
+    }
+
+    /// **The edit that bends the first of them, one for each of `wide`**:
+    /// each goes on smoothly from the leg before it, with the side and the
+    /// turn it is drawn with, and its radius, or [`PATH_BEND`] where `wide`
+    /// says so.
+    pub(crate) fn bent(&self, wide: &[bool]) -> Option<crate::session::SessionOp> {
+        let unit = |arg| authored_unit(&self.held, arg, self.notation);
+        let written = (self.arcs.iter().zip(wide))
+            .map(|(arc, &wide)| {
+                let bend = Step::ArcTo(ArcData::Sweep {
+                    r: if wide { PATH_BEND } else { arc.radius },
+                    side: arc.side,
+                    angle: arc.turn,
+                });
+                let bent = [Step::Tangent, bend]
+                    .map(|step| HeldStep::fresh(step, self.notation, &unit))
+                    .into_iter()
+                    .collect::<Result<Vec<_>, _>>()
+                    .ok()?;
+                match HeldStep::program(&bent).ok()? {
+                    LoopProgram::Chain(bent) => Some((arc.step..arc.step + 1, bent)),
+                    _ => None,
+                }
+            })
+            .collect::<Option<Vec<_>>>()?;
+        steps_spliced((self.path, self.base.clone()), 0, written)
+    }
+}
+
+/// **The arcs that a press on `sweep`'s refusal bends** ([`CornerArcs`]):
+/// those of its committed path that leave a leg at a corner, from the
+/// corner after drawn leg `after` on. An arc counts where it is written
+/// straight after a leg and no expression drives it, which the edit would
+/// write a number over. `None` where the arc at `after` does not, or a step
+/// has no plain numbers.
+///
+/// The radius and the turn are read off what an arc draws, to six figures
+/// of the units that the path is written in, else `notation`'s: no form
+/// that an arc straight after a leg takes is written by either.
+pub(crate) fn corner_arcs(
+    doc: &Doc<ProfileProgram>,
+    evaluation: &Evaluation<f64>,
+    (sweep, after): (RecipeNodeId, usize),
+    notation: Notation,
+    tol: Tol,
+) -> Option<CornerArcs> {
+    let Node::Sweep { path, .. } = doc.node(sweep)? else {
+        return None;
+    };
+    let (path, _) = doc.defined_by(*path)?;
+    let ValuePayload::Path(chain) = &evaluation.value(path)?.payload else {
+        return None;
+    };
+    let base = written_steps_of(doc, path)?;
+    let held = held_rows(&base).pop()?;
+    let rows = crate::props::slot_rows(doc, path);
+    let steps = (held.iter().enumerate())
+        .map(|(step, held)| {
+            let reading = |arg| {
+                let slot = SlotId::Profile {
+                    loop_: 0,
+                    step: u32::try_from(step).ok()?,
+                    arg,
+                };
+                let value = rows.iter().find(|row| row.slot == slot)?.value.as_ref();
+                value.ok()?.one().map(|value| value.as_f64())
+            };
+            held.step(&reading, tol)
+        })
+        .collect::<Result<Vec<_>, _>>()
+        .ok()?;
+    let own = (profile_plane(), ReadAs::Path);
+    let (picture, _) = self::drawn(own, std::slice::from_ref(&steps), tol, LEG_MAP_CHORD);
+    let picture = picture.ok()?;
+    let owners = picture.loops.first()?.legs()?;
+    let unit = |arg| authored_unit(&held, arg, notation);
+    let written_in = Notation {
+        length: (unit(StepArg::TargetX).and_then(UnitDef::as_length)).unwrap_or(notation.length),
+        angle: (unit(StepArg::AngleVal).and_then(UnitDef::as_angle)).unwrap_or(notation.angle),
+    };
+    let driven = |(_, formula): &(_, Formula)| formula.literal_or_zero().is_none();
+    let arcs: Vec<CornerArc> = (chain.joints().enumerate())
+        .zip(chain.legs().skip(1))
+        .skip(after)
+        .filter_map(|((before, joint), leg)| {
+            let pncad::profile::JointKind::Corner { .. } = joint.kind else {
+                return None;
+            };
+            let pncad::profile::ConstructedSegment::Arc { arc, .. } = leg.segment else {
+                return None;
+            };
+            let step = *owners.get(before + 1)?;
+            let bends = steps[step].verb() == Verb::ArcTo
+                && tip_state_at(&steps, step, tol) == Some(TipState::DirectedPoint)
+                && !held[step].args().iter().any(driven);
+            bends.then(|| CornerArc {
+                leg: before + 1,
+                step,
+                radius: six_figures(arc.radius, written_in.length.def()),
+                side: if arc.sweep < 0.0 {
+                    ArcSide::Right
+                } else {
+                    ArcSide::Left
+                },
+                turn: six_figures(arc.sweep.abs(), written_in.angle.def()),
+            })
+        })
+        .collect();
+    (arcs.first()?.leg == after + 1).then_some(CornerArcs {
+        path,
+        base,
+        held,
+        notation: written_in,
+        arcs,
+    })
+}
+
+/// **Whether `sweep` is refused, as drawn, at the corner after drawn leg
+/// `after` of its path**, whatever refuses it first. The section pivots
+/// there about an axis through the path, so it is refused where the section
+/// reaches to that axis or past it, on the side that the corner turns to.
+/// `false` where that leg meets the next at no corner, or a value is
+/// missing.
+pub(crate) fn refused_at_corner(
+    doc: &Doc<ProfileProgram>,
+    evaluation: &Evaluation<f64>,
+    (sweep, after): (RecipeNodeId, usize),
+) -> bool {
+    let reaches = || {
+        let Node::Sweep { profile, path, .. } = doc.node(sweep)? else {
+            return None;
+        };
+        let ValuePayload::Path(chain) = &evaluation.value(doc.defined_by(*path)?.0)?.payload else {
+            return None;
+        };
+        let kind = chain.joints().nth(after)?.kind;
+        let pncad::profile::JointKind::Corner { .. } = kind else {
+            return None;
+        };
+        let (sine, _) = kind.turn()?;
+        let rows = crate::props::slot_rows(doc, sweep);
+        let heading = rows.iter().find(|row| row.slot == SlotId::Heading)?;
+        let heading = heading.value.as_ref().ok()?.one()?.as_f64();
+        // The path's left runs along the heading.
+        let inside = [
+            pncad::geom_core::Real::cos(heading),
+            pncad::geom_core::Real::sin(heading),
+        ]
+        .map(|along| along * sine.signum());
+        let profile = doc.defined_by(*profile)?.0;
+        let section = drawing(doc, evaluation, LEG_MAP_CHORD, profile)?.ok()?;
+        let mut points = section.loops.iter().flat_map(|drawn| &drawn.points);
+        Some(points.any(|at| at[0] * inside[0] + at[1] * inside[1] >= -LEG_MAP_CHORD))
+    };
+    reaches().unwrap_or(false)
+}
+
+/// **`value` to six figures of `unit`**: a round number of it stays short.
+fn six_figures(value: f64, unit: UnitDef) -> f64 {
+    let shown = unit.quotient(value);
+    #[allow(clippy::cast_possible_truncation)]
+    let first = libm::log10(shown.abs()).floor() as i32;
+    crate::props::from_written(crate::props::round_at(shown, first - 5), unit)
+}
+
+/// **The edit that puts each of `written` in the place of its steps** of
+/// loop `loop_` of `node`, whose program as written is `base`: every other
+/// step is kept in place. The places are in order and apart. `None` where
+/// the loop is no chain.
+fn steps_spliced(
+    (node, base): (RecipeNodeId, ProfileProgram<Formula>),
+    loop_: usize,
+    written: Vec<(core::ops::Range<usize>, Vec<ProgramStep<Formula>>)>,
+) -> Option<crate::session::SessionOp> {
+    let mut loops = base.loops.clone();
+    let mut ids = base.kept_in_place();
+    let LoopProgram::Chain(steps) = loops.get_mut(loop_)? else {
+        return None;
+    };
+    let ids_of = ids.get_mut(loop_)?;
+    // From the last, so that a place before one is still where it was.
+    for (at, written) in written.into_iter().rev() {
+        ids_of.splice(at.clone(), written.iter().map(|_| None));
+        steps.splice(at, written);
     }
     Some(crate::session::SessionOp::EditSteps {
-        node: profile,
+        node,
         base,
         loops,
         ids,
+    })
+}
+
+/// **The unit the author of `steps` writes `arg`'s quantity in**: the
+/// unit most of their arguments of that quantity read in
+/// ([`crate::props::rendering_unit`]), the working `notation`'s on a tie
+/// or where none has the quantity. A literal zero does not count, since
+/// it reads the same in every unit.
+pub(crate) fn authored_unit<'a>(
+    steps: impl IntoIterator<Item = &'a HeldStep>,
+    arg: StepArg,
+    notation: Notation,
+) -> Option<UnitDef> {
+    let dimension = arg.dimension();
+    let working = crate::props::rendering_unit(dimension, None, notation)?;
+    let mut counts: Vec<(UnitDef, usize)> = Vec::new();
+    for (each, formula) in steps.into_iter().flat_map(HeldStep::args) {
+        if each.dimension() != dimension || formula.literal_or_zero() == Some(0.0) {
+            continue;
+        }
+        let Some(unit) = crate::props::rendering_unit(dimension, formula.display_unit(), notation)
+        else {
+            continue;
+        };
+        match counts.iter_mut().find(|(seen, _)| *seen == unit) {
+            Some((_, count)) => *count += 1,
+            None => counts.push((unit, 1)),
+        }
+    }
+    let most = counts.iter().map(|(_, count)| *count).max().unwrap_or(0);
+    let leading: Vec<UnitDef> = counts
+        .into_iter()
+        .filter(|(_, count)| *count == most)
+        .map(|(unit, _)| unit)
+        .collect();
+    Some(match leading.as_slice() {
+        [one] => *one,
+        _ => working,
     })
 }
 
@@ -2080,9 +2354,8 @@ pub(crate) fn leg_steps(loops: &[Vec<Step<f64>>], tol: Tol) -> Vec<Option<Vec<us
     }
 }
 
-/// The chord [`leg_steps`] previews at: which step drew a leg does not
-/// depend on how finely its arcs are drawn.
-#[cfg(test)]
+/// The chord a loop is drawn at for its leg map alone: which step drew a
+/// leg does not depend on how finely its arcs are drawn.
 const LEG_MAP_CHORD: f64 = 1.0e-4;
 
 /// **The step a point of a drawn loop is on**: the leg holding the
@@ -3331,7 +3604,6 @@ pub fn fresh_step_at(verb: Verb, state: Option<TipState>) -> Step<f64> {
         | Step::LineTo(_)
         | Step::ContinueTo(_)
         | Step::EllipseTo { .. }
-        | Step::TangentArcTo(_)
         | Step::ArcOnto(_)
         | Step::Fillet { .. }
         | Step::FarEndTo(_)
@@ -3357,12 +3629,9 @@ enum LegPlace {
 /// arrival's roles, which `fillet corner onto arc` uses for its one leg.
 fn leg_places(verb: Verb) -> &'static [(LegPlace, bool)] {
     match verb {
-        Verb::LineTo
-        | Verb::ContinueTo
-        | Verb::ArcTo
-        | Verb::EllipseTo
-        | Verb::TangentArcTo
-        | Verb::ArcOnto => &[(LegPlace::Ends, false)],
+        Verb::LineTo | Verb::ContinueTo | Verb::ArcTo | Verb::EllipseTo | Verb::ArcOnto => {
+            &[(LegPlace::Ends, false)]
+        }
         Verb::FilletArc => &[(LegPlace::Ends, true)],
         Verb::ArcFillet => &[(LegPlace::Opens, false)],
         Verb::ArcFilletArc => &[(LegPlace::Opens, false), (LegPlace::Ends, true)],
@@ -3511,9 +3780,7 @@ fn turned(spec: &mut ArcData<f64>, side: ArcSide) {
 /// The legs a step draws to an end it writes, in its own order.
 fn legs(step: &Step<f64>) -> [Option<Leg>; 2] {
     match *step {
-        Step::LineTo(at) | Step::ContinueTo(at) | Step::TangentArcTo(at) | Step::ArcOnto(at) => {
-            [Some(Leg::To(at)), None]
-        }
+        Step::LineTo(at) | Step::ContinueTo(at) | Step::ArcOnto(at) => [Some(Leg::To(at)), None],
         Step::EllipseTo {
             winding, target, ..
         } => [Some(Leg::Ellipse(winding, target)), None],
@@ -3601,7 +3868,6 @@ impl<'a> Shared<'a> {
             | Step::Line(_)
             | Step::LineTo(_)
             | Step::ContinueTo(_)
-            | Step::TangentArcTo(_)
             | Step::ArcOnto(_)
             | Step::Fillet { .. }
             | Step::FarEndTo(_)
@@ -3649,7 +3915,6 @@ fn fresh_step_from(verb: Verb, state: Option<TipState>, was: &Step<f64>) -> Step
         Step::LineTo(at)
         | Step::ContinueTo(at)
         | Step::EllipseTo { target: at, .. }
-        | Step::TangentArcTo(at)
         | Step::ArcOnto(at) => to(at),
         Step::ArcTo(spec) | Step::FilletArc { spec, .. } | Step::ArcFillet { spec, .. } => {
             arc(0, spec);
@@ -3691,6 +3956,36 @@ pub const PATH_BEND: f64 = 2.0 * NOTHING_DRAWN;
 /// quarter, small enough to sit inside what it is measured on, large
 /// enough to see.
 pub const SCALED_SHARE: f64 = 0.25;
+
+/// **A profile's extent**, `[min, max]` in metres in its own
+/// coordinates: each loop's vertices and each arc's whole circle or
+/// ellipse, so the bound is never narrower than the profile. `None` for
+/// one with no loops.
+pub(crate) fn extent(profile: &pncad::profile::ValidatedProfile<f64>) -> Option<[[f64; 2]; 2]> {
+    span(profile.loops().iter().flat_map(|lp| {
+        let vertices = lp.vertices().iter().map(|p| [[p.x, p.y], [p.x, p.y]]);
+        let arcs = (lp.segments().iter()).filter_map(|s| carrier_extent(s.kind));
+        vertices.chain(arcs).collect::<Vec<_>>()
+    }))
+}
+
+/// The box of a segment's whole circle or ellipse, `[min, max]` in
+/// metres; `None` for a line, whose carrier has none.
+pub(crate) fn carrier_extent(kind: pncad::profile::SegmentKind<f64>) -> Option<[[f64; 2]; 2]> {
+    let (c, x, y) = match kind {
+        pncad::profile::SegmentKind::Line { .. } => return None,
+        pncad::profile::SegmentKind::Arc { arc, .. } => (arc.centre, arc.radius, arc.radius),
+        pncad::profile::SegmentKind::Ellipse { ellipse: e, .. } => {
+            let u = e.principal.get();
+            (
+                e.centre,
+                libm::hypot(e.semi_u * u.x, e.semi_v * u.y),
+                libm::hypot(e.semi_u * u.y, e.semi_v * u.x),
+            )
+        }
+    };
+    Some([[c.x - x, c.y - y], [c.x + x, c.y + y]])
+}
 
 /// **The box `boxes` span together**, `[min, max]`; `None` for none.
 pub fn span(boxes: impl IntoIterator<Item = [[f64; 2]; 2]>) -> Option<[[f64; 2]; 2]> {
@@ -3740,8 +4035,9 @@ pub fn placed_step(
 ///   the open end of a chain, a quarter turn left off the leg it ends
 ///   and as long (along `+x` off a lone `at`), so legs picked one after
 ///   another draw a square — the last of them closing on the start,
-///   [`Target::Start`], where it lands there. A `continue_to` runs on
-///   along the heading, the one ray it may land on.
+///   [`Target::Start`], where it lands there. A `continue_to`,
+///   and a `line_to` after a direction, runs on along the heading, the
+///   one ray it may land on.
 /// - A chain's first `at`, and a complete loop: on the origin, or the
 ///   middle of `within` (the profile's drawn extent).
 /// - A length, a radius, a corner: the leg it sits on, or the loop's or
@@ -3750,7 +4046,10 @@ pub fn placed_step(
 /// - A direction (`angle`, `toward`, `turn`): along the leg the row
 ///   splits, so the step after it still runs along it; off an open
 ///   end, the way a placed leg would aim. A side or a bulge: to the
-///   left.
+///   left. An `arc_to` off a direction bound before it, in a mode that
+///   fixes its own departure: the one arc that leaves along that
+///   direction to its end ([`Site::determines`]), so no number of `was`'s
+///   but that end is kept, and the way it turned where the end is new.
 ///
 /// Each placing is previewed in the loop, and the first that adds no
 /// refusal to it is the one written: bent the other way (into a
@@ -3797,7 +4096,8 @@ pub fn placed(
     let ends = was.map_or([None, None], |was| {
         Shared::legs(was, shape.verb()).map(|leg| leg.and_then(Leg::end))
     });
-    let shared = was.map(|was| Shared::of(was, tol));
+    let determined = site.determines(&shape);
+    let shared = (was.filter(|_| !determined)).map(|was| Shared::of(was, tol));
     let place = |placing, grid| {
         let step = site.place(shape, ends, placing, grid);
         (shared.as_ref()).map_or(step, |shared| shared.onto(step))
@@ -3824,12 +4124,23 @@ pub fn placed(
         return first;
     }
     let without = standing(None);
-    Placing::all()
-        .flat_map(|placing| grids.map(|grid| place(placing, grid)))
-        .find(|&step| {
-            let with = standing(Some(step));
-            with == Standing::Clean || with <= without
-        })
+    let turned = (was.filter(|_| determined))
+        .and_then(|was| Shared::legs(was, shape.verb())[0])
+        .and_then(Leg::turns);
+    let placed = |either_way: bool| {
+        Placing::all()
+            .flat_map(|placing| grids.map(|grid| place(placing, grid)))
+            .filter(|step| {
+                let turns = legs(step)[0].and_then(Leg::turns);
+                either_way || turned.is_none() || turns.is_none() || turns == turned
+            })
+            .find(|&step| {
+                let with = standing(Some(step));
+                with == Standing::Clean || with <= without
+            })
+    };
+    placed(false)
+        .or_else(|| turned.and_then(|_| placed(true)))
         .unwrap_or(first)
 }
 
@@ -3995,6 +4306,17 @@ impl Grid {
         });
         half.max(1.0e-9 * room)
     }
+}
+
+/// **An arc known by its end and the direction it leaves along**, in what
+/// each arc mode writes of it ([`Site::aimed`]).
+#[derive(Clone, Copy, Debug)]
+struct Aimed {
+    bulge: f64,
+    /// The point halfway along it.
+    through: [f64; 2],
+    centre: [f64; 2],
+    winding: ArcSweep,
 }
 
 /// **What is drawn around a row** ([`placed`]): where the chain before
@@ -4172,10 +4494,14 @@ impl Site {
                 side,
                 len: grid.size(PATH_BEND * FRAC_PI_2),
             }),
-            Step::TangentArcTo(Target::Point(_)) => {
+            Step::ArcTo(ArcData::End {
+                target: Target::Point(_),
+            }) => {
                 let ([x, y], [dx, dy]) = (self.pen?, self.heading?);
                 let end = [x + PATH_BEND * (dx - dy), y + PATH_BEND * (dy + dx)];
-                Step::TangentArcTo(Target::Point(self.landing(grid, end)))
+                Step::ArcTo(ArcData::End {
+                    target: Target::Point(self.landing(grid, end)),
+                })
             }
             _ => return None,
         })
@@ -4194,7 +4520,11 @@ impl Site {
         let size = grid.size(placing.share * self.size());
         let left = placing.side > 0.0;
         let side = if left { ArcSide::Left } else { ArcSide::Right };
-        let ahead = matches!(step, Step::ContinueTo(_));
+        let ahead = match step {
+            Step::ContinueTo(_) => true,
+            Step::LineTo(_) => self.bound,
+            _ => false,
+        };
         let target = self.target(placing, ahead);
         // The end's coordinates, for what is placed against it.
         let point = |nth: usize, at: &mut Target<f64>| {
@@ -4233,6 +4563,17 @@ impl Site {
             ]
         };
         let around = winding_to(side);
+        // An arc leg off a bound direction leaves along it, so its shape
+        // is what its end says, off the grid, whose nearest point would
+        // turn the departure.
+        let determined = self.determines(&shape);
+        let aimed = |at: &Target<f64>| {
+            let to = match at {
+                Target::Point(p) => [p.x, p.y],
+                Target::Start | Target::StartArriving => self.start?,
+            };
+            self.aimed(to).filter(|_| determined)
+        };
         let spec = |nth: usize, spec: &mut ArcData<f64>| match spec {
             ArcData::Radius { r, side: s } => {
                 *r = size;
@@ -4249,19 +4590,30 @@ impl Site {
             }
             ArcData::Bulge { target: at, b } => {
                 point(nth, at);
-                *b = placing.side * b.abs();
+                *b = (aimed(at).map(|arc| arc.bulge).filter(|b| b.is_finite()))
+                    .unwrap_or(placing.side * b.abs());
             }
             ArcData::Via { q, target: at } => {
                 let target = point(nth, at);
-                *q = self.landing(grid, self.bulge(target, placing.side));
+                *q = aimed(at)
+                    .filter(|arc| arc.through.iter().all(|x| x.is_finite()))
+                    .map_or_else(
+                        || self.landing(grid, self.bulge(target, placing.side)),
+                        |arc| Point2::from_array(arc.through),
+                    );
             }
             ArcData::Center {
                 c,
                 target: at,
                 winding,
             } => {
-                *c = self.landing(grid, middle(point(nth, at)));
-                *winding = around;
+                let target = point(nth, at);
+                (*c, *winding) = aimed(at)
+                    .filter(|arc| arc.centre.iter().all(|x| x.is_finite()))
+                    .map_or_else(
+                        || (self.landing(grid, middle(target)), around),
+                        |arc| (Point2::from_array(arc.centre), arc.winding),
+                    );
             }
             ArcData::End { target: at } => {
                 point(nth, at);
@@ -4294,10 +4646,7 @@ impl Site {
                 };
             }
             Step::Line(len) => *len = size,
-            Step::LineTo(at)
-            | Step::ContinueTo(at)
-            | Step::TangentArcTo(at)
-            | Step::ArcOnto(at) => {
+            Step::LineTo(at) | Step::ContinueTo(at) | Step::ArcOnto(at) => {
                 point(0, at);
             }
             Step::FarEndTo(at) => *at = self.landing(grid, target),
@@ -4367,6 +4716,46 @@ impl Site {
         let pen = self.pen();
         let at = self.target(placing, false);
         unit([at[0] - pen[0], at[1] - pen[1]]).unwrap_or([1.0, 0.0])
+    }
+
+    /// **Whether the direction bound here and `shape`'s end say all of
+    /// it**: an `arc_to` in a mode that fixes its own departure, which the
+    /// tip checks against that direction.
+    fn determines(&self, shape: &Step<f64>) -> bool {
+        self.bound
+            && matches!(
+                shape,
+                Step::ArcTo(ArcData::Bulge { .. } | ArcData::Via { .. } | ArcData::Center { .. })
+            )
+    }
+
+    /// **The arc that leaves along the bound direction to `to`**, in what
+    /// each mode writes of it. Where `to` stands on that direction's line
+    /// it is straight ahead, a bulge of zero about no finite centre, and
+    /// behind the tip no number is finite. `None` where no direction is
+    /// bound.
+    fn aimed(&self, to: [f64; 2]) -> Option<Aimed> {
+        let ([x, y], [hx, hy]) = (self.pen?, self.heading.filter(|_| self.bound)?);
+        let (dx, dy) = (to[0] - x, to[1] - y);
+        let chord = libm::hypot(dx, dy);
+        let along = hx * dx + hy * dy;
+        // What the arithmetic leaves of a target on the line is none.
+        let across = Some(hx * dy - hy * dx)
+            .filter(|across| across.abs() > 1.0e-12 * chord)
+            .unwrap_or(0.0);
+        // Half the sweep is the turn from the direction to the chord.
+        let bulge = across / (chord + along);
+        let off = 0.5 * along / across;
+        Some(Aimed {
+            bulge,
+            through: [x + 0.5 * (dx + bulge * dy), y + 0.5 * (dy - bulge * dx)],
+            centre: [x + 0.5 * dx - off * dy, y + 0.5 * dy + off * dx],
+            winding: if across > 0.0 {
+                ArcSweep::Ccw
+            } else {
+                ArcSweep::Cw
+            },
+        })
     }
 
     /// Where the step starts: the chain's end, else where a loop starts.
@@ -5366,6 +5755,97 @@ mod tests {
         );
     }
 
+    /// **A `line to` picked at the open end of a chain draws after a
+    /// direction**, wherever that points: a side that leaves an arc
+    /// smoothly, off the arc's level end and off a slanted one, and a leg
+    /// along a written angle.
+    #[test]
+    fn a_line_to_picked_at_an_open_end_after_a_direction_draws() {
+        let tol = Tol::witness();
+        let arc = |to: (f64, f64)| {
+            vec![
+                Step::At(Point2::new(0.0, 0.0)),
+                line_to(0.03, 0.0),
+                Step::Tangent,
+                Step::ArcTo(ArcData::End {
+                    target: Target::Point(Point2::new(to.0, to.1)),
+                }),
+                Step::Tangent,
+            ]
+        };
+        for mut steps in [
+            arc((0.03, 0.015)),
+            arc((0.04, 0.007)),
+            vec![Step::At(Point2::new(0.0, 0.0)), Step::Angle(0.7)],
+        ] {
+            let at = steps.len();
+            let state = super::tip_state_at(&steps, at, tol);
+            for (read, notation) in [
+                (super::ReadAs::Loops, Notation::CANONICAL),
+                (super::ReadAs::Loops, Notation::DEFAULT),
+                (super::ReadAs::Path, Notation::CANONICAL),
+                (super::ReadAs::Path, Notation::DEFAULT),
+            ] {
+                steps.truncate(at);
+                steps.push(super::placed_step(
+                    (Verb::LineTo, state, read),
+                    None,
+                    (&steps, &[]),
+                    None,
+                    notation,
+                    tol,
+                ));
+                assert_eq!(
+                    super::tip_state_at(&steps, at + 1, tol),
+                    Some(TipState::DirectedPoint),
+                    "{read:?}: {steps:?}"
+                );
+            }
+        }
+    }
+
+    /// **A `line to` put in mid-chain after a direction stays on its
+    /// ray**, read as loops and as a path, and the loop around it still
+    /// draws whole: after a joint declared tangent, and after a written
+    /// angle. With no direction before it, it is bent off the leg it
+    /// splits (the last row).
+    #[test]
+    fn a_line_to_put_in_after_a_direction_stays_on_its_ray() {
+        let tol = Tol::witness();
+        let at = Step::At(Point2::new(0.0, 0.0));
+        let start = Step::LineTo(Target::Start);
+        let smooth = [at, line_to(0.01, 0.0), Step::Tangent];
+        let side = [Step::Line(0.02), line_to(0.03, 0.03), start];
+        let angled = [at, Step::Angle(0.0)];
+        let bare = [at, line_to(0.01, 0.0)];
+        let corner = [line_to(0.03, 0.03), start];
+        type Row<'a> = (&'a [Step<f64>], &'a [Step<f64>], bool);
+        let rows: [Row<'_>; 3] = [
+            (&smooth, &side, true),
+            (&angled, &corner, true),
+            (&bare, &corner, false),
+        ];
+        for (before, after, on_the_ray) in rows {
+            let state = super::tip_state_at(before, before.len(), tol);
+            for read in [super::ReadAs::Loops, super::ReadAs::Path] {
+                let step = super::placed_step(
+                    (Verb::LineTo, state, read),
+                    None,
+                    (before, after),
+                    None,
+                    Notation::DEFAULT,
+                    tol,
+                );
+                let Step::LineTo(Target::Point(to)) = step else {
+                    panic!("{read:?}, a line to a point: {step:?}")
+                };
+                assert_eq!(to.y == 0.0, on_the_ray, "{read:?}, {before:?}: {step:?}");
+                let whole = [before, &[step], after].concat();
+                assert!(super::stands_clean(&whole, tol), "{read:?}: {whole:?}");
+            }
+        }
+    }
+
     /// **A step whose verb is changed keeps every number both verbs
     /// have**, whatever is drawn around it: a whole loop's centre and
     /// radius, a leg's end, an arc's centre, a corner's radius.
@@ -5421,7 +5901,6 @@ mod tests {
         let ends = |step: &Step<f64>| super::legs(step).map(|leg| leg.and_then(super::Leg::end));
         for (was, verb) in [
             (Step::LineTo(end), Verb::ContinueTo),
-            (Step::LineTo(end), Verb::TangentArcTo),
             (Step::LineTo(end), Verb::ArcTo),
             (Step::LineTo(end), Verb::ArcFillet),
             (Step::LineTo(end), Verb::FilletArc),
@@ -5657,6 +6136,102 @@ mod tests {
             "placed with a new refusal:\n{}",
             refused.join("\n")
         );
+    }
+
+    /// **An arc switched to a mode that fixes its own departure leaves
+    /// along the direction bound before it**, whichever way it turned and
+    /// wherever its end is moved, so the switch refuses nothing; and where
+    /// its end is new, it turns as it did. At an open end, of a path's
+    /// chain as of a loop's.
+    #[test]
+    fn an_arc_off_a_bound_direction_is_placed_along_it_in_every_mode() {
+        use super::{ArcMode, ReadAs, Standing};
+        use pncad::profile::ArcSide;
+        let tol = Tol::witness();
+        let p = |x, y| Point2::new(x, y);
+        let modes = [ArcMode::Bulge, ArcMode::Via, ArcMode::Center];
+        let clean = |before: &[Step<f64>], step: Step<f64>| {
+            let steps = [before, &[step]].concat();
+            let standing = Standing::of(&steps, tol, 1.0e-4);
+            assert_eq!(standing, Standing::Clean, "{step:?} after {before:?}");
+        };
+        let switched_as = |read, before: &[Step<f64>], was: Step<f64>, to: Step<f64>| {
+            let around = (before, &[][..]);
+            let now = super::replaced(&was, (&to, read), around, None, Notation::DEFAULT, tol)
+                .expect("the form moved");
+            clean(before, now);
+            now
+        };
+        let switched = |before: &[Step<f64>], was, to| switched_as(ReadAs::Loops, before, was, to);
+        let turned = [Step::At(p(0.0, 0.0)), line_to(0.013, 0.0), Step::Turn(0.7)];
+        let tangent = [&turned[..2], &[Step::Tangent]].concat();
+        for before in [&turned[..], &tangent] {
+            for (mode, side) in modes
+                .into_iter()
+                .flat_map(|m| [ArcSide::Left, ArcSide::Right].map(|s| (m, s)))
+            {
+                let was = Step::ArcTo(ArcData::Sweep {
+                    r: 0.004,
+                    side,
+                    angle: 1.1,
+                });
+                for read in [ReadAs::Loops, ReadAs::Path] {
+                    let to = Step::ArcTo(super::fresh_arc(mode));
+                    let now = switched_as(read, before, was, to);
+                    let turns = super::legs(&now)[0].and_then(super::Leg::turns);
+                    assert!(
+                        turns.is_none_or(|turns| turns == side),
+                        "{now:?} from {was:?}"
+                    );
+                }
+            }
+        }
+
+        // Its target switched home from a point on either side of the
+        // heading, and back.
+        let before = [
+            Step::At(p(0.0, 0.0)),
+            line_to(0.013, 0.0),
+            line_to(0.013, 0.007),
+            Step::Toward { dx: -1.0, dy: 0.0 },
+        ];
+        for (mode, y) in modes
+            .into_iter()
+            .flat_map(|m| [0.012, 0.003].map(|y| (m, y)))
+        {
+            let ended = Step::ArcTo(ArcData::End {
+                target: Target::Point(p(0.005, y)),
+            });
+            let was = switched(&before, ended, Step::ArcTo(super::fresh_arc(mode)));
+            let retargeted = |step: Step<f64>, target| {
+                let Step::ArcTo(mut spec) = step else {
+                    panic!("an arc stays an arc: {step:?}");
+                };
+                *spec.target_mut().expect("the mode writes an end") = target;
+                Step::ArcTo(spec)
+            };
+            let home = switched(&before, was, retargeted(was, Target::Start));
+            let away = super::fresh_target(pncad::profile::TargetKind::Point);
+            switched(&before, home, retargeted(home, away));
+        }
+
+        // An end straight ahead is a bulge of nothing.
+        for (before, end) in [
+            (&tangent[..], p(0.02, 0.0)),
+            (
+                &[turned[0], turned[1], Step::Angle(1.0)],
+                p(0.013 + 0.01 * 1.0_f64.cos(), 0.01 * 1.0_f64.sin()),
+            ),
+        ] {
+            let was = Step::ArcTo(ArcData::End {
+                target: Target::Point(end),
+            });
+            let now = switched(before, was, Step::ArcTo(super::fresh_arc(ArcMode::Bulge)));
+            assert!(
+                matches!(now, Step::ArcTo(ArcData::Bulge { b, .. }) if b == 0.0),
+                "{now:?}"
+            );
+        }
     }
 
     /// **Every verb's hover is its meaning, then the states it
@@ -6018,8 +6593,8 @@ mod tests {
 
     /// **A slot closing on an undeclared tangent seam is refused there,
     /// and one whose seam is declared closes with its closing arc drawn
-    /// as an arc**: `tangent_arc_to(Start)` at a tangent seam draws the
-    /// prefix; `tangent_arc_to(StartArriving)` closes, the closing cap
+    /// as an arc**: `arc_to(End { p: Start })` at a tangent seam draws the
+    /// prefix; the same arc to `StartArriving` closes, the closing cap
     /// reaching x = 15 mm.
     #[test]
     fn a_slot_closes_with_its_arc_only_where_its_seam_is_declared() {
@@ -6029,10 +6604,14 @@ mod tests {
             Step::At(p(0.020, 0.015)),
             Step::LineTo(pt(0.040, 0.015)),
             Step::Tangent,
-            Step::TangentArcTo(pt(0.040, 0.025)),
+            Step::ArcTo(ArcData::End {
+                target: pt(0.040, 0.025),
+            }),
             Step::Line(0.020),
             Step::Tangent,
-            Step::TangentArcTo(Target::Start),
+            Step::ArcTo(ArcData::End {
+                target: Target::Start,
+            }),
         ];
         let span = |loops: Vec<Vec<Step<f64>>>| {
             previewed(loops).map(|drawn| {
@@ -6046,7 +6625,9 @@ mod tests {
             })
         };
         let mut declared = typed.clone();
-        declared[6] = Step::TangentArcTo(Target::StartArriving);
+        declared[6] = Step::ArcTo(ArcData::End {
+            target: Target::StartArriving,
+        });
         let typed = span(vec![typed]).expect("the typed slot previews");
         assert!(
             typed.2.starts_with("Refused"),

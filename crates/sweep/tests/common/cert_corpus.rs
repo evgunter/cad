@@ -56,10 +56,7 @@ pub fn corpus<T: topo::AtRestPolicy>() -> Vec<(String, Body<T>)> {
     ]);
     let l_prism = extrude(
         &profile(l),
-        Extrusion::Distance {
-            depth: T::from_f64(1.0),
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(T::from_f64(1.0), ExtrudeSide::Along),
         tol,
     )
     .unwrap()
@@ -69,10 +66,7 @@ pub fn corpus<T: topo::AtRestPolicy>() -> Vec<(String, Body<T>)> {
     let c = bulge_loop(vec![v(-1.0, 0.0, 1.0), v(1.0, 0.0, 1.0)]);
     let cyl = extrude(
         &profile(c),
-        Extrusion::Distance {
-            depth: T::from_f64(2.0),
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(T::from_f64(2.0), ExtrudeSide::Along),
         tol,
     )
     .unwrap()

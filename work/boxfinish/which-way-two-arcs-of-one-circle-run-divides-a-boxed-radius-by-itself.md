@@ -2,8 +2,9 @@
 id: which-way-two-arcs-of-one-circle-run-divides-a-boxed-radius-by-itself
 kind: issue
 title: A hole whose radius is boxed from 1 cm to 49 cm is refused, because which way its two arcs run divides the radius by itself
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-25
 priority: P2
 cost: E
 ---
@@ -24,11 +25,26 @@ vector divides `r²` by itself, so the cosine is known only to `(r_hi / r_lo)⁴
 | 0.24 | refuses: `LoopSelfMeetingUndecided` on the hole's two arcs, in both caps, the margin in `[1.7e-9, 4.0e6]` |
 | from 0.245 | the extrude itself refuses before its finish (`SliverRim`) |
 
-The same at main `073347959b`, where the finish is asked of the taken body, and on the leaf switch's deletion, where the
-extrude asks it. So a drive splits such a box, and certifies the halves.
+Measured with main at `073347959b`, where the finish was asked of the extruded body (`topo::take`), and the same on the leaf
+switch's deletion, where the extrude asks it.
 
-**That the quotient is the cause is read off the code and not shown by a change.** The turn needs no length: the axes are
-units, and each semi-axis pair only gives a sign. `axis_a · axis_b` times that sign is the same answer.
+**The cause, shown by the change.** Which way a conic runs is its axis alone. A semi-axis is a `Size`, positive at every
+member, so its product turned nothing and only widened the cosine.
 
-Held by `sweep::all a_boxed_plates_volume_holds_every_members_exact_volume`, whose box `r` from 0.01 to 0.49 refuses here at
-1e-9; it goes red when the box finishes.
+## Closed (2026-12-25)
+
+The sense is read off the two axes (PR 11023). Held by `geom-brep`
+`curve_pair::two_arc_rows::two_halves_of_a_circle_are_read_over_a_wide_box_of_its_radius`, red with the product put back.
+
+A plate with one hole of radius `0.25 ± h` and its extrude, driven as a document (depth `0.5 ± 1e-6` m, at most 8 deep) on
+the deletion, with every drive certifying the whole box:
+
+| `h` | leaves and time before | after | main, which finishes no body there |
+|---|---|---|---|
+| 0.235 | 1, 0.6 s | 1, 0.6 s | 1, 0.3 s |
+| 0.24 | 2, 9.6 s | 1, 0.6 s | 1, 0.3 s |
+| 0.244 | 5, 35 s | 1, 0.6 s | 1, 0.3 s |
+| 0.246 | 11, 56 to 64 s | 2, 1.2 s | 2, 0.8 s |
+
+The time before was the search that runs once this reading refuses
+(`after-two-arcs-are-left-unread-over-a-box-a-search-spends-seconds-and-settles-nothing`).

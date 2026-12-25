@@ -131,21 +131,23 @@ geom_core::decisions! {
         Width,
         /// A window's gap leaves it an arc.
         Ring,
+        /// The window holds no meeting but the found ones.
+        HoldsOnly,
     }
 }
 
 /// The most turns of a window or a ring a span is read over.
 ///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
-/// a window that spends it is not certified, and its root is polished as
+/// A window that spends it is not certified, and its root is polished as
 /// one with no meeting found.
+// work-bound: construction — the window is not certified, and its root is polished as one with no meeting found
 const MAX_TURNS: usize = 64;
 
 /// The most pieces one walk of a window reads: an arc's ([`Window::pieces`]),
 /// a piece's against `b`'s span, and a point's against it.
 ///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
-/// spent, it picks the route that [`MAX_TURNS`] does.
+/// Spent, it picks the route that [`MAX_TURNS`] does.
+// work-bound: construction — as `MAX_TURNS`: the root is polished as one with no meeting found
 const WINDOW_PIECES: usize = 4096;
 
 /// What one window reads: the two conics, `a`'s span, `b`'s span,
@@ -565,6 +567,26 @@ impl<T: Decide> Window<'_, T> {
         positive(PairWindowRead::Ring, radius).then_some(radius)
     }
 
+    /// **[`Self::holds_only`], one answer on the record**
+    /// (`PairWindowRead::HoldsOnly`). It holds by what its pieces are shown to
+    /// be, so a piece that a longer reading settled, and how the arcs were
+    /// halved, are its route and leave nothing. Where it does not hold, the
+    /// root is polished instead, which a member it holds of does without: what
+    /// was left open stays.
+    pub(super) fn answers(&self, window: (T, T), joints: &[Joint<T>], band: Band) -> bool
+    where
+        T: geom::StoresFoot,
+    {
+        let holds = geom_core::k_stats::step(
+            "every piece of the window is shown clear or leaving a found meeting",
+            || self.holds_only(window, joints, band),
+            |holds| *holds,
+        );
+        let sign = if holds { Sign::Positive } else { Sign::Zero };
+        geom_core::k_stats::answered(PairWindowRead::HoldsOnly, sign);
+        holds
+    }
+
     /// **Whether the window `(lo, hi)` holds no meeting but the found
     /// `joints`**, none among them included (module docs). `false` where a
     /// reading cannot certify it: the root is then polished as with no
@@ -578,7 +600,7 @@ impl<T: Decide> Window<'_, T> {
     /// window's centre reduced there, up to the span's end: one or two on a
     /// span of at most a turn, wherever its parameters lie. A span longer
     /// than `MAX_TURNS` turns is not read (`false`).
-    pub(super) fn holds_only(&self, (lo, hi): (T, T), joints: &[Joint<T>], band: Band) -> bool
+    fn holds_only(&self, (lo, hi): (T, T), joints: &[Joint<T>], band: Band) -> bool
     where
         T: geom::StoresFoot,
     {

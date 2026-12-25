@@ -32,6 +32,7 @@ fn block(r: &mut Recorder, cx: f64) -> RecipeNodeId {
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(0.01),
+        slide: editor_core::straight(),
     })
 }
 
@@ -517,6 +518,7 @@ fn moved(
         let solid = r.insert(Node::Extrude {
             profile: p.into(),
             distance: len(*thick),
+            slide: editor_core::straight(),
         });
         let mut placed = fixture::turned_to(*place, &[]);
         if k >= first {

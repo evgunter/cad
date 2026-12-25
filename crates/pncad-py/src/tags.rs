@@ -123,7 +123,7 @@ use pncad::document::{
     InlineError, InterfaceCrossing, LeverRefusal, LineMove, LoftFault, Maintenance, MateFault,
     MetaVersionError, NoChartWhy, NodeErrorClass, NodeErrorKind, NodeStanding, Owed, ParseError,
     PersistError, PinRefusal, ProductReadFault, ProgramRefusal, ReachRefusal, RecordedProgramError,
-    ResolveFault, SectionIdFault, SlotId, SnapshotError, SplitError, StepHandleRefusal,
+    ResolveFault, SectionIdFault, SketchAxis, SlotId, SnapshotError, SplitError, StepHandleRefusal,
     StepIdFault, StrutFault, StrutIdFault, TargetAxis, Unlocalized, UpdateError,
 };
 use pncad::document::{LabelFault, PathFault, PathPlace, PathSweepRefusal};
@@ -211,6 +211,7 @@ pub fn path_error_tag(err: &PathError<f64>) -> &'static str {
         PathErrorKind::StretchEndOffEllipse => "stretch_end_off_ellipse",
         PathErrorKind::StretchNearCircle => "stretch_near_circle",
         PathErrorKind::DegenerateEllipseChord => "degenerate_ellipse_chord",
+        PathErrorKind::ClosesWithNothingDrawn => "closes_with_nothing_drawn",
         PathErrorKind::ArcMissesAuthoredPoint => "arc_misses_authored_point",
         PathErrorKind::ArcMissBelowSceneResolution => "arc_miss_below_scene_resolution",
         PathErrorKind::FarEndAnchorWithoutFillet => "far_end_anchor_without_fillet",
@@ -514,6 +515,10 @@ pub fn slot_id_tag(slot: &SlotId) -> &'static str {
             LineMove::Spin => "axis_spin",
         },
         SlotId::Distance => "distance",
+        SlotId::Slide(axis) => match axis {
+            SketchAxis::X => "slide_x",
+            SketchAxis::Y => "slide_y",
+        },
         SlotId::Radius => "radius",
         SlotId::ChamferDistance => "chamfer_distance",
         SlotId::ShellThickness => "shell_thickness",
@@ -529,6 +534,7 @@ pub fn slot_id_tag(slot: &SlotId) -> &'static str {
         SlotId::Profile { .. } => "program",
         SlotId::Operand(operand) => operand_slot_tag(operand),
         SlotId::Index { .. } => "index",
+        SlotId::LeftOut { .. } => "left_out",
         SlotId::ValueSlide { .. } => "value_slide",
         SlotId::ValueSpin { .. } => "value_spin",
         SlotId::StationSlide { .. } => "station_slide",
@@ -617,6 +623,8 @@ pub fn input_fault_tag(fault: &pncad::document::InputFault) -> &'static str {
     match fault {
         F::IndexedFamily => "indexed_family",
         F::IndexRank { .. } => "index_rank",
+        F::LeftOutRank { .. } => "left_out_rank",
+        F::LeftOutTwice { .. } => "left_out_twice",
     }
 }
 
@@ -1080,6 +1088,7 @@ pub fn node_error_tag(class: NodeErrorClass) -> &'static str {
         // order, and an index whose count did not evaluate or evaluated
         // outside the counts an index holds.
         C::MemberOutOfRange => "member_out_of_range",
+        C::MemberLeftOut => "member_left_out",
         C::MemberRefused => "member_refused",
         C::TwoBinders => "two_binders",
         C::YieldsNothing => "yields_nothing",
@@ -1219,6 +1228,7 @@ pub fn node_inner_kind_tag(kind: &NodeErrorKind) -> Option<&'static str> {
         // message.
         NodeErrorKind::PastSessionBox { .. } => None,
         NodeErrorKind::MemberOutOfRange { .. } => None,
+        NodeErrorKind::MemberLeftOut { .. } => None,
         // The member's own refusal crosses in the message.
         NodeErrorKind::MemberRefused { .. } => None,
         NodeErrorKind::TwoBinders { .. } => None,
@@ -1831,6 +1841,8 @@ pub fn skin_error_tag(err: &SkinError) -> &'static str {
     match err {
         SkinError::TooFewSections { .. } => "too_few_sections",
         SkinError::Match(refusal) => match_error_tag(refusal),
+        SkinError::StrutsShareASlab { .. } => "struts_share_a_slab",
+        SkinError::CornerRimDegree { .. } => "corner_rim_degree",
         SkinError::PlacementCount { .. } => "placement_count",
         SkinError::NotCompatible { .. } => "not_compatible",
         SkinError::Section { source, .. } | SkinError::Profile(source) => {
@@ -1866,7 +1878,8 @@ pub fn match_error_tag(err: &MatchError) -> &'static str {
         MatchError::NoSuchEnd { .. } => "no_such_strut_end",
         MatchError::EndNotWithin { .. } => "strut_end_not_within",
         MatchError::EndUndecided { .. } => "strut_end_undecided",
-        MatchError::EndsShared { .. } => "strut_ends_shared",
+        MatchError::StrutTwice { .. } => "strut_twice",
+        MatchError::WallsUndecided { .. } => "walls_undecided",
         MatchError::EndsUndecided { .. } => "strut_ends_undecided",
         MatchError::StrutsCross { .. } => "struts_cross",
     }
@@ -1938,6 +1951,7 @@ pub fn loft_error_tag(err: &LoftError) -> &'static str {
         LoftError::StackingEscalated { .. } => "stacking_escalated",
         LoftError::NotFinished { .. } => "not_finished",
         LoftError::PinnedCorner { .. } => "pinned_corner",
+        LoftError::CornerRimFlat { .. } => "corner_rim_flat",
         LoftError::CornerEscalated { .. } => "corner_escalated",
         LoftError::JointEscalated { .. } => "joint_escalated",
         LoftError::SectionsTouch { .. } => "sections_touch",
@@ -2127,6 +2141,7 @@ pub fn naming_error_tag(err: &NamingError) -> &'static str {
         NamingError::UnsupportedJoin { shape, .. } => join_shape_tag(shape),
         NamingError::UnsupportedUnionName { shape, .. } => union_name_shape_tag(shape),
         NamingError::HoldingsUnread { .. } => "holdings_unread",
+        NamingError::LostRegionsUnread(_) => "lost_regions_unread",
         // The PRECISION-LIMIT arms: a lever the model holds, neither a
         // kernel bug nor a missing rule.
         NamingError::WayInZeroBand { shape, .. } => way_shape_tag(shape),
@@ -2962,6 +2977,7 @@ pub fn at_rest_evidence_tag(evidence: &AtRestEvidence) -> &'static str {
         AtRestEvidence::Malformed(_) => "malformed",
         AtRestEvidence::InsideArrival(_) => "inside_arrival",
         AtRestEvidence::NotGathered(_) => "not_gathered",
+        AtRestEvidence::CapReached { .. } => "cap_reached",
         AtRestEvidence::Carried(_) => "carried",
     }
 }
@@ -3538,6 +3554,7 @@ pub fn validation_error_tag(err: &ValidationError) -> &'static str {
         ValidationError::LoopTurnUncertified { .. } => "loop_turn_uncertified",
         ValidationError::LoopEnclosesNothing { .. } => "loop_encloses_nothing",
         ValidationError::CurvedSenseInverted { .. } => "curved_sense_inverted",
+        ValidationError::SplineSideUnread { .. } => "spline_side_unread",
         ValidationError::SeamRegionOvercovered { .. } => "seam_region_overcovered",
         ValidationError::SeamRegionCoverUnresolved { .. } => "seam_region_cover_unresolved",
         ValidationError::ChartSingularityNotAVertex { .. } => "chart_singularity_not_a_vertex",

@@ -67,6 +67,7 @@ use geom_core::{Real, RigidMotion, Tol};
 use crate::body::Body;
 // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
 use crate::ContactRecords;
+use crate::face_boxes::HeldBoxes;
 use crate::finish::{FinishedBody, KeptVerdict, KernelOnly, MoveError, NotFinished};
 use crate::props::AtRestPolicy;
 
@@ -80,6 +81,9 @@ use crate::props::AtRestPolicy;
 pub struct OverBase<S: Real, B> {
     dual: Arc<Body<S>>,
     base: Arc<B>,
+    /// The dual body's face boxes, once a search has asked: its keys are
+    /// its own, not the base copy's.
+    boxes: HeldBoxes<S>,
 }
 
 impl<S: Real, B> Clone for OverBase<S, B> {
@@ -87,13 +91,18 @@ impl<S: Real, B> Clone for OverBase<S, B> {
         Self {
             dual: Arc::clone(&self.dual),
             base: Arc::clone(&self.base),
+            boxes: self.boxes.clone(),
         }
     }
 }
 
 impl<S: Real, B: fmt::Debug> fmt::Debug for OverBase<S, B> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let Self { dual, base } = self;
+        let Self {
+            dual,
+            base,
+            boxes: _,
+        } = self;
         f.debug_struct("OverBase")
             .field("dual", dual)
             .field("base", base)
@@ -144,6 +153,7 @@ where
         Ok(Self {
             base: Arc::new(base(copy)?),
             dual: Arc::new(dual),
+            boxes: HeldBoxes::default(),
         })
     }
 }
@@ -226,6 +236,7 @@ where
         body: OverBase {
             dual,
             base: Arc::new(censused.body),
+            boxes: HeldBoxes::default(),
         },
         rows: censused.rows,
         findings: censused.findings,
@@ -297,6 +308,7 @@ fn moved_pair<S: AtRestPolicy, B>(
     Ok(OverBase {
         dual: Arc::new(dual),
         base: Arc::new(base),
+        boxes: HeldBoxes::default(),
     })
 }
 
@@ -340,6 +352,10 @@ where
 
     fn kept_verdict(&self, _: KernelOnly) -> Option<KeptVerdict<S>> {
         None
+    }
+
+    fn held_boxes(&self, _: KernelOnly) -> &HeldBoxes<S> {
+        &self.boxes
     }
 
     fn moved_by(&self, iso: &crate::Isometry<S>, tol: Tol) -> Result<Self, MoveError> {

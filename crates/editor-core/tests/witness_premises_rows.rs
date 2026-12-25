@@ -112,6 +112,7 @@ fn round_beside_a_block(cone: bool) -> ProfileDoc {
     let block = r.insert(Node::Extrude {
         profile: block_p.into(),
         distance: len(0.5),
+        slide: editor_core::straight(),
     });
     let placed = placed_in(
         &mut r,
@@ -347,6 +348,7 @@ fn a_flip_on_a_body_with_a_round_hole_is_refused_named() {
     let block = r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     // Two tabs, so that one node decides a check before a choice. The
     // first join's result is finished, its checks decided, before the
@@ -372,6 +374,7 @@ fn a_flip_on_a_body_with_a_round_hole_is_refused_named() {
         let tab = r.insert(Node::Extrude {
             profile: tab_p.into(),
             distance: len(0.5),
+            slide: editor_core::straight(),
         });
         let placed = r.against(
             block,

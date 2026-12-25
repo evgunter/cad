@@ -32,6 +32,7 @@ fn extruded(
         Node::Extrude {
             profile: profile.into(),
             distance: len(depth),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -71,7 +72,7 @@ fn plate_and_pin_of(depth: f64) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
 fn cut(
     doc: ProfileDoc,
     plate: RecipeNodeId,
-    tool: Bodies<BodyRead<Formula>>,
+    tool: Bodies<Formula>,
 ) -> Vec<(NamedCoincidence, Proof)> {
     let (doc, cut) = insert(
         doc,

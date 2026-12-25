@@ -44,10 +44,7 @@ fn cylinder<T: Decide + topo::AtRestPolicy>() -> T::Finished {
     let profile = Profile::new(SketchPlane::<T>::xy(), vec![rim])
         .validate(tol())
         .unwrap();
-    let depth = Extrusion::Distance {
-        depth: c(1.0),
-        side: ExtrudeSide::Along,
-    };
+    let depth = Extrusion::straight(c(1.0), ExtrudeSide::Along);
     extrude(&profile, depth, tol()).unwrap().body
 }
 
