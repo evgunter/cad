@@ -2362,7 +2362,7 @@ impl CensusEscalation {
                     | Region::PeriodFold
                     | Region::CarrierTilt
                     | Region::TouchingBoundary
-                    | Region::DegenerateLoop { .. }
+                    | Region::SenseInverted { .. }
                     | Region::NoOutline(_)
                     | Region::ShortLoop { .. }
                     | Region::RayExhausted

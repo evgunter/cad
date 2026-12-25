@@ -486,7 +486,18 @@ one is on a body that passes tier 3, as it did, and that tier 2 refuses. So
 no body is refused for this alone. Six rows that list a refused body's
 findings gained this one, three of them slow.
 
-**What stands of this row** is units 5 and 6: `chart_region` still orients by
-a mean width, and so does every side and hole that `props` reads
-(`geom_brep`'s `props::curved::mean_width_side`), check 6's reading of a
-cylinder, cone, sphere or torus face among them.
+## A chart region is ordered by its face's sense (2026-12-25)
+
+Unit 5. `ChartRegionRead::Orientation` and `DegenerateLoop` are gone.
+`ScaledFace::build` (`crates/topo/src/chart_region.rs`) turns an outline by
+the face's sense, which for the second of two planes is told by how Door 1
+read the two to face each other (`CarrierPremise` holds it). The area checks
+the order against the loop reader's own bound (`turn_of_polygon`, 2ε times
+the outline's length) and never chooses it: past the bound the other way it
+refuses, `SenseInverted`, and within it the face goes on and no area is
+certified of it. A ring gives its `|2A|`, whatever its sign.
+
+**What stands of this row** is unit 6: every side and hole that `props` reads
+is still a mean width (`geom_brep`'s `props::curved::mean_width_side`), check
+6's reading of a cylinder, cone, sphere or torus face among them. It waits on
+the at-rest gate's embedding question.

@@ -2375,7 +2375,8 @@ fn cycle_first<T: Real>(body: &Body<T>, lk: crate::LoopKey) -> Option<crate::Hal
 
 /// The canonical unit cylinder's wall sheet over `[u0, u1] x [z0, z1]`
 /// on a bare key — `cyl` mints one when `None` and shares one when
-/// `Some` — with the wall face's sense set and no pcurve minted.
+/// `Some` — with the wall face's sense set, its loop wound to it
+/// ([`set_sheet_sense`]), and no pcurve minted.
 ///
 /// `crate::census` and `crate::chart_region` build their wall-sheet
 /// pairs through this spelling — which is what it is for, a window and
@@ -2399,7 +2400,7 @@ pub(crate) fn unit_cyl_sheet(
         (z0, z1),
         tol,
     );
-    body.set_face_sense(face, sense).unwrap();
+    set_sheet_sense(body, face, sense, tol);
     (face, cyl)
 }
 

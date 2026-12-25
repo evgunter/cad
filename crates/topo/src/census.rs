@@ -2261,7 +2261,7 @@ fn pair_region_verified<T: crate::props::AtRestPolicy>(
         // A refusal in band is on the attempt's frame, which the door reads.
         Err(_) => return Ok(Err(AttemptEnd::Unsettled)),
     }
-    let premise = crate::chart_region::CarrierPremise::Decided;
+    let premise = crate::chart_region::CarrierPremise::Decided(Facing::Opposite);
     match lane.declared_overlap(body, fa, body, fb, premise, band) {
         Ok(overlap) => Ok(Ok(area_sign(overlap))),
         Err(refusal) if ends_the_question(&refusal) => Err(refusal),
@@ -9326,7 +9326,7 @@ fn undecided_carriers<T: geom_brep::ScalarLanes>(
             Sink::Spread => unread(Undecidable::MayOverlap, UnreadOf::Spread),
         },
         CarrierRelation::SameOriented => {
-            let premise = crate::chart_region::CarrierPremise::InBand;
+            let premise = crate::chart_region::CarrierPremise::InBand(Facing::Same);
             match same_side_overlap(body, geo, read, fa, fb, premise, band) {
                 Ok(true) => UndecidedCarriers::Overlap(diag.margin),
                 Ok(false) => unread(Undecidable::ThinInBand, UnreadOf::Carrier),
@@ -9534,7 +9534,7 @@ fn aligned_area<T: geom_brep::ScalarLanes>(
     fb: &FaceGeo<T>,
     band: Band,
 ) -> Result<bool, AreaUnread> {
-    let premise = crate::chart_region::CarrierPremise::Decided;
+    let premise = crate::chart_region::CarrierPremise::Decided(Facing::Same);
     let also = AlsoReads {
         deduced: true,
         separation: true,
@@ -9589,7 +9589,7 @@ fn opposed_area<T: geom_brep::ScalarLanes>(
     use crate::chart_region::{CarrierPremise, ChartOverlap};
     let mut empty = false;
     for (x, y) in [(fa, fb), (fb, fa)] {
-        match read(x, y, CarrierPremise::Decided) {
+        match read(x, y, CarrierPremise::Decided(Facing::Opposite)) {
             Ok(ChartOverlap::PositiveArea) => return OpposedArea::Shared,
             Ok(ChartOverlap::Empty) => empty = true,
             // discard: not-a-search — the refusal is not passed over: with neither order's area
@@ -9724,7 +9724,7 @@ fn shared_interior<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<bool, SameSideUnread> {
     use InteriorReport as Report;
-    let exact = premise == crate::chart_region::CarrierPremise::Decided;
+    let exact = matches!(premise, crate::chart_region::CarrierPremise::Decided(_));
     let readings = [
         InteriorReading::Region { swapped: false },
         InteriorReading::Region { swapped: true },
@@ -17513,21 +17513,30 @@ fn confirm_patch<T: crate::props::AtRestPolicy>(
     // Read for presence, one carrier is the patch's whichever way the
     // senses point; two carriers hold no patch.
     let door = match reading {
-        Reading::Record | Reading::Sides => rest_door_one(body, face_a, face_b, band).map(|_| ()),
+        Reading::Record | Reading::Sides => {
+            rest_door_one(body, face_a, face_b, band).map(|_| Facing::Opposite)
+        }
         Reading::Presence => {
             rest_door(body, face_a, face_b, band).and_then(|verdict| match verdict {
                 crate::contact::RestVerdict::Ruled(crate::contact::RestRuling {
                     row: crate::contact::RestRow::TwoCarriers,
                     ..
                 }) => Err(stale.clone()),
-                _ => Ok(()),
+                crate::contact::RestVerdict::Ruled(crate::contact::RestRuling {
+                    row: crate::contact::RestRow::SensesAligned,
+                    ..
+                }) => Ok(Facing::Same),
+                crate::contact::RestVerdict::Rest(_) => Ok(Facing::Opposite),
             })
         }
     };
-    if let Err(error) = door {
-        errors.push(error);
-        return;
-    }
+    let facing = match door {
+        Ok(facing) => facing,
+        Err(error) => {
+            errors.push(error);
+            return;
+        }
+    };
     // Door 2 — region overlap in the pair's chart, definitely
     // positive (the PR-1 predicate through the region door the
     // pass holds), the chart being either the structural one or
@@ -17538,7 +17547,7 @@ fn confirm_patch<T: crate::props::AtRestPolicy>(
             face_a,
             body,
             face_b,
-            crate::chart_region::CarrierPremise::Decided,
+            crate::chart_region::CarrierPremise::Decided(facing),
             band,
         )
     }) {
@@ -19768,7 +19777,7 @@ mod tests {
             (v0, v1),
             Tol::witness(),
         );
-        body.set_face_sense(face, sense).unwrap();
+        crate::test_support_fixtures::set_sheet_sense(body, face, sense, Tol::witness());
         face
     }
 

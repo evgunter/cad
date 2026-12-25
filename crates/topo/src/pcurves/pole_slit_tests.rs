@@ -454,7 +454,10 @@ pub(crate) fn cylinder_patch_turned(
             he2: bottom.he_plus,
         },
         EdgeCurveSpec::line_between(p(0.0, 1.0), p(0.0, 0.0)),
-        FaceSurface::Inherit,
+        FaceSurface::Shared {
+            key: cylinder,
+            sense: geom_brep::FaceSense::AGAINST,
+        },
         tol,
     )
     .unwrap();
@@ -1081,7 +1084,7 @@ fn a_meridian_on_the_windows_cut_reads_the_same_either_side_of_it() {
                 f,
                 &bodies[b],
                 f,
-                crate::CarrierPremise::Decided,
+                crate::CarrierPremise::Decided(crate::Facing::Opposite),
                 band,
             )
         };
@@ -1138,17 +1141,18 @@ fn a_sphere_patch_anywhere_in_latitude_reads_in_the_charts_region() {
         let (u0, u1) = (0.0_f64, 1.0_f64);
         let mut body = Body::<f64>::new();
         let seed = body.mvfs(p(u0, va), geom_brep::FaceSense::ALONG).unwrap();
-        body.set_face_surface(
-            seed.face,
-            FaceSurface::New {
-                surface: Surface::Sphere {
-                    frame: geom::Frame::new(o, z, Vec3::unit_x()),
-                    radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+        let sphere = body
+            .set_face_surface(
+                seed.face,
+                FaceSurface::New {
+                    surface: Surface::Sphere {
+                        frame: geom::Frame::new(o, z, Vec3::unit_x()),
+                        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+                    },
+                    sense: geom_brep::FaceSense::ALONG,
                 },
-                sense: geom_brep::FaceSense::ALONG,
-            },
-        )
-        .unwrap();
+            )
+            .unwrap();
         let bottom = EdgeCurveSpec::arc_of_circle(
             circle(Point3::new(0.0, 0.0, va.sin()), z, va.cos(), rhat(u0)),
             0.0,
@@ -1211,7 +1215,10 @@ fn a_sphere_patch_anywhere_in_latitude_reads_in_the_charts_region() {
                 he2: b.he_plus,
             },
             left,
-            FaceSurface::Inherit,
+            FaceSurface::Shared {
+                key: sphere,
+                sense: geom_brep::FaceSense::AGAINST,
+            },
             tol,
         )
         .unwrap();
@@ -1227,8 +1234,14 @@ fn a_sphere_patch_anywhere_in_latitude_reads_in_the_charts_region() {
             );
         }
         for (f, _) in body.faces() {
-            let o =
-                crate::glued_pair_overlap(&body, f, &body, f, crate::CarrierPremise::Decided, band);
+            let o = crate::glued_pair_overlap(
+                &body,
+                f,
+                &body,
+                f,
+                crate::CarrierPremise::Decided(crate::Facing::Opposite),
+                band,
+            );
             assert!(
                 matches!(o, Ok(crate::ChartOverlap::PositiveArea)),
                 "{label}, {f:?}: {o:?}"

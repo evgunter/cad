@@ -72,7 +72,16 @@ fn overlaps(rod: &AtRestBody<f64>) -> Vec<Result<ChartOverlap, ChartRegionError>
     };
     walls(rod)
         .into_iter()
-        .map(|wall| glued_pair_overlap(rod, wall, &pad, hollow, CarrierPremise::Decided, band))
+        .map(|wall| {
+            glued_pair_overlap(
+                rod,
+                wall,
+                &pad,
+                hollow,
+                CarrierPremise::Decided(topo::Facing::Opposite),
+                band,
+            )
+        })
         .collect()
 }
 
