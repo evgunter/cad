@@ -99,6 +99,10 @@ pub const SESSION_BOX_EXTENT: f64 = 1e3;
 /// `√3·E` from the origin, and the point no farther than `distance`
 /// from it. The box read as a region about a point, for a reader with
 /// no geometry nearer in hand.
+///
+/// A stated `f64` bound, rounded up. [`crate::Lever::session_box_from`] is
+/// the same length as an arm, from a point held in `T`: it is computed in
+/// `T`, whose enclosure carries its rounding, and is no `f64` bound.
 #[must_use]
 pub fn session_box_reach_from(distance: f64) -> f64 {
     // Each step rounded up: `3f64.sqrt()` is below `√3`, and a rounded

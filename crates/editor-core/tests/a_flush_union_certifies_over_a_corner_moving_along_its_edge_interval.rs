@@ -18,8 +18,12 @@
 //!   box, and the chord is an identity where a point's distance from it is
 //!   asked. Red with the edge's line drawn along the planes' direction.
 //!
-//! *Not yet*: with both blocks turned off the axes no box certifies
-//! (`work/boxfinish/a-flush-union-turned-off-the-axes-certifies-over-no-box.md`).
+//! Turned off the axes by an angle that the document holds, the two blocks
+//! certify the same way. *Not yet*: at some angles the leaning wall reads as
+//! parallel to another at the nominal alone
+//! (`work/boxfinish/faces-parallel-at-the-nominal-alone-leave-every-leaf-that-holds-it-open.md`),
+//! and with rounded coordinates a corner stands a rounding off its line
+//! (`work/boxfinish/a-corner-typed-in-rounded-coordinates-reads-off-its-line-by-the-square-of-the-box.md`).
 //!
 //! The blocks are off centre: centred, the middles of their long edges meet
 //! at the nominal alone, and the record parts on whether they are one point.
@@ -165,6 +169,43 @@ fn a_flush_union_certifies_over_a_side_moving_along_both_its_edges() {
     let corners = [(0.3, 0.7), (2.3, 0.7), (2.3, 1.7), (0.3, 1.7)];
     let profile = rectangle(corners, &[1, 2]);
     certifies(profile, (2.3, 1e-3), ((0.675, 1.8), (0.7, 1.7)));
+}
+
+/// `points` turned about the origin by 0.3 rad, as formulas of the angle.
+fn turned(points: Vec<[Formula; 2]>) -> Vec<[Formula; 2]> {
+    let angle = Formula::angle_in(0.3, quantity::RAD).unwrap();
+    let (sin, cos) = (Formula::sin(angle.clone()), Formula::cos(angle));
+    let times = |k: &Formula, of: &Formula| Formula::mul(k.clone(), of.clone()).unwrap();
+    let (sin, cos) = (sin.unwrap(), cos.unwrap());
+    let turn = |[x, y]: [Formula; 2]| {
+        let across = Formula::sub(times(&cos, &x), times(&sin, &y)).unwrap();
+        [
+            across,
+            Formula::add(times(&sin, &x), times(&cos, &y)).unwrap(),
+        ]
+    };
+    points.into_iter().map(turn).collect()
+}
+
+/// **The same moves certify on a pair turned off the axes**: each corner, and
+/// the far side, sliding along a turned edge that both blocks lie on. Red with
+/// the coordinates written as the numbers they round to.
+#[test]
+fn a_turned_flush_union_certifies_over_the_same_moves() {
+    let square = [(0.0, 0.0), (2.0, 0.0), (2.0, 1.0), (0.0, 1.0)];
+    let off = [(0.3, 0.7), (2.3, 0.7), (2.3, 1.7), (0.3, 1.7)];
+    let flush = [(0.375, 0.0), (1.5, 0.0), (1.5, 1.0), (0.375, 1.0)];
+    let flush_off = [(0.675, 0.7), (1.8, 0.7), (1.8, 1.7), (0.675, 1.7)];
+    let corners = (0..4).map(|i| (square, vec![i], flush));
+    for (outer, moved, flush) in corners.chain([(off, vec![1, 2], flush_off)]) {
+        let doc = with_corner(outer[moved[0]].0);
+        let (doc, a) = extruded(doc, turned(rectangle(outer, &moved)), 1.0);
+        let (doc, b) = extruded(doc, turned(rectangle(flush, &[])), 1.0);
+        let (doc, b) = against(doc, a, b, &Frame::translation([0.0; 3]), Tol::witness());
+        let members = Bodies::spelled(vec![a.into(), b.into()]);
+        let (doc, union) = insert(doc, Node::Union { members });
+        holds_one_record(&format!("corners {moved:?} moving"), &doc, union, 1e-3);
+    }
 }
 
 /// **One side of a block slides in its own direction beside a still block that

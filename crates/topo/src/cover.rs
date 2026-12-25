@@ -230,17 +230,9 @@ fn and_proven<T: Real>(cover: FaceCovered<T>, constraint: Option<Cover<T>>) -> F
     reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a cover's constraint: spliced where it reads, superseded where it narrows nothing"
 )]
 fn constraint<X, E>(read: impl FnOnce() -> Result<X, E>) -> Option<X> {
-    let (read, log) = geom_core::k_stats::detached(read);
-    match read {
-        Ok(x) => {
-            geom_core::k_stats::splice(log);
-            Some(x)
-        }
-        Err(_) => {
-            geom_core::k_stats::splice_superseded(log);
-            None
-        }
-    }
+    geom_core::k_stats::sealed(read)
+        .splice_where(Result::is_ok)
+        .ok()
 }
 
 /// **The nearest a face stands from `site`**: a lower bound on the
@@ -544,7 +536,7 @@ fn face_cover_in<T: geom_brep::ScalarLanes>(
                 .and_then(|h| Cover::wall(frame, radius.get(), h));
             and_proven(base, wall)
         }
-        Surface::Cone { frame, half_angle } => {
+        Surface::Cone { frame, slope } => {
             let apex = if lifts && bounded && !cone_hull_may_miss_apex(body, face, surface, band) {
                 Apex::Off
             } else {
@@ -554,7 +546,7 @@ fn face_cover_in<T: geom_brep::ScalarLanes>(
             let frustum = hull
                 .as_ref()
                 .ok()
-                .and_then(|h| Cover::cone(frame, half_angle.get(), h));
+                .and_then(|h| Cover::cone(frame, *slope, h));
             and_proven(hull, frustum)
         }
         Surface::Sphere { .. } | Surface::Torus { .. } | Surface::Spindle { .. } => {
@@ -2606,16 +2598,16 @@ pub(crate) fn holds_points<T: Decide>(cover: &Cover<T>, points: &[Point3<T>], ba
         let scale = (p - Point3::origin()).norm() + far;
         // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         let near = geom_core::running::distance_toward_zero(near, scale);
-        let (read, log) = geom_core::k_stats::detached(|| {
+        let read = geom_core::k_stats::sealed(|| {
             geom_core::k_stats::decide_reported(
                 CoverRead::HoldsPoint,
                 geom_core::Margin::of(near),
                 band,
             )
-        });
+        })
         // This verdict is the answer's only record: a splice that dropped
         // it would let two runs answer differently unseen.
-        geom_core::k_stats::splice_superseded(log);
+        .superseded();
         !matches!(
             read,
             Ok(geom_core::Decided {
@@ -2864,6 +2856,35 @@ pub(crate) fn edge_cover_linked<T: SpanLocate>(
         edge_end_point(body, edge, record.he_minus, "he_minus"),
     );
     edge_cover_of(e.certified(), ends)
+}
+
+/// [`edge_cover`], read as `A` takes the body.
+///
+/// # Errors
+///
+/// As [`edge_cover_of`].
+///
+/// # Panics
+///
+/// As [`edge_cover`].
+pub(crate) fn edge_cover_as<A: crate::read_as::ReadAs<T, At: Decide>, T: Decide>(
+    body: &Body<T>,
+    edge: EdgeKey,
+) -> Result<Cover<A::At>, EdgeUncovered> {
+    let view = body.proven_edge(edge);
+    let record = view.record();
+    let ends = (
+        A::point(edge_end_point(body, edge, record.he_plus, "he_plus")),
+        A::point(edge_end_point(body, edge, record.he_minus, "he_minus")),
+    );
+    let curve = view.certified().ok_or(EdgeUncovered::Scaffold)?;
+    let span = match curve.cover_span() {
+        CoverSpan::Whole => CoverSpan::Whole,
+        CoverSpan::Window(ParamWindow { lo, hi }) => {
+            ParamWindow::new(A::scalar(lo), A::scalar(hi)).into()
+        }
+    };
+    edge_cover_over(&*A::curve(curve.carrier()), span, ends)
 }
 
 /// **Why an edge has no cover** ([`edge_cover_of`]). A reader states its
@@ -3220,7 +3241,7 @@ mod chart_window_slack_rows {
                     ends: None,
                 };
                 let w = window
-                    .finish(channels, RowAllowance::measured(at(envelope)))
+                    .finish(channels, RowAllowance::measured(envelope))
                     .expect("inside the guard");
                 assert!(w.v.is_none(), "{}: a cylinder reads no v", $lane);
                 let u = w.u.expect("a cylinder reads its u").turn.window();
@@ -3682,12 +3703,12 @@ pub(crate) mod face_support_rows {
                 pair: SurfacePair::new(sheet, plane),
                 selector: CurveSelector::Witness(on(u0 + FRAC_PI_2)),
             },
-            carrier: Curve3::circle(
+            carrier: geom_brep::StatedCurve::new(Curve3::circle(
                 c,
                 Vec3::unit_z(),
                 geom_core::Size::fixture(rho),
                 Vec3::unit_x(),
-            ),
+            )),
             param_start: u0,
             param_end: u0 + PI,
         };

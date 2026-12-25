@@ -91,6 +91,8 @@ test_utils::gated_to![
     "crates/topo/src/bound_side.rs",
     "crates/geom-core/src/predicate.rs",
     "crates/geom-core/src/tolerance.rs",
+    "crates/geom/src/surfaces/cone_slope.rs",
+    "crates/geom-core/src/exact.rs",
 ];
 
 use crate::boolean::SideCode;

@@ -138,7 +138,7 @@ pub(crate) fn line_runs_in_face<T: geom_brep::ScalarLanes, E>(
 /// A run inside the zero band is one cut met twice and is not read; a
 /// run in band is read, and may hold.
 ///
-/// Each station is read by both faces, as [`crate::census::in_both`]
+/// Each station is read by both faces, as `census::in_both`
 /// reads a point: either face deciding it out settles it (a face whose
 /// cuts are known), both in answers `true`. A station neither decides
 /// out but one leaves unread is held, and only where no station answers

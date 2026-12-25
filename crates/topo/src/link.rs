@@ -317,7 +317,7 @@ pub(crate) mod metric {
         /// the spread of the centre's.
         pub(crate) fn circle_off(
             axis: UnitVec3<T>,
-            half: geom::HalfAngle<T>,
+            half: geom::ConeSlope<T>,
             n: UnitVec3<T>,
             arm: geom_core::Lever<T>,
         ) -> [Self; 2] {
@@ -671,7 +671,11 @@ pub(crate) mod metric {
         r: Reading<T>,
     ) -> Result<Decided, Refusal<N::Escalation>> {
         let got = decided_as(name, d, r.band).map_err(Refusal::InBand)?;
-        let Some(slack) = r.slack.map(Held::read) else {
+        // The slack may shrink with the box, so it goes in as a bound: a
+        // distance that it moves into the band was decided, and a smaller
+        // slack leaves it so. A slack that no split shrinks (two points that
+        // the model leaves apart) costs the splits down to the budget.
+        let Some(slack) = r.slack.map(Held::bound_read) else {
             return Ok(got);
         };
         let (moved, away) = match got.sign {
@@ -848,6 +852,7 @@ pub(crate) mod metric {
 
 use metric::{ConeReading, Distance, Reading};
 use picture::Picture;
+use shared_run::ArcEnd;
 
 geom_core::decisions! {
     /// What the cones of two faces' directions about a point read of each
@@ -1038,8 +1043,11 @@ pub enum TouchUnread {
     /// admits none. A face whose surface or loops do not resolve reads
     /// [`Self::Corrupt`].)
     ///
-    /// An abort: no later face rescues a germ one face makes unreadable,
-    /// so it decides the outcome now. One control whatever the cause
+    /// An abort of the reading of this touch: no later face rescues a germ
+    /// one face makes unreadable, so it decides that reading now. It says
+    /// nothing of another touch, and is no fault of the body: the census's
+    /// backstop holds it for a crossing at another site of the pair, where
+    /// the other aborts end the pair's reading. One control whatever the cause
     /// ([`CurvedUnread`]): each aborts the planar reading and is what its
     /// callers read the tangent cones past ([`TouchUnread::curved_unread`]).
     /// The causes are named apart so a refusal says which it was, not to
@@ -1100,6 +1108,11 @@ pub enum TouchUnread {
 pub enum CurvedUnread {
     /// A curved face or edge the planar reading does not reach, as
     /// [`TouchUnread::Curved`] lists it, where no cause below is named.
+    ///
+    /// The cross-solid backstop's finding of this cause is what kept a body
+    /// from passing where the chart region read two walls in contact as
+    /// apart (`work/scalar/a-pair-on-a-wall-with-no-seam-is-read-apart-by-the-polygon-of-an-open-loop.md`):
+    /// building the reading takes that net away.
     #[default]
     Unreadable,
     /// A corner face has no tangent plane at the vertex: a cone's apex, or
@@ -2610,10 +2623,14 @@ impl<T: Decide> Cone<T, Dir<T>> {
     /// of one kind. A reference stands on its own sector, just behind it, and
     /// has material there where no two corners share any. One solid's corners
     /// share none past the band (DESIGN `[topology.tiers]`), and two sheets
-    /// within the band are read as one ([`Picture::as_far_as`]).
+    /// within the band are read as one as far as both run
+    /// ([`Cone::end_on_sheets`]).
     /// `boolean::cone_fuzz` holds each reference against an exact reading.
     /// *Not yet*: the gate does not ask whether a solid's boundary is
     /// embedded (`work/embedgate/the-at-rest-gate-certifies-embedding.md`).
+    /// *Nor yet* are two such sheets read as one where neither face's run is
+    /// known
+    /// (`work/attempts/a-tie-is-read-past-the-sheets-where-neither-faces-run-is-known.md`).
     /// Where the premise fails, nothing here refuses; a box that answers
     /// otherwise than its witness parts from it.
     ///
@@ -2673,7 +2690,10 @@ impl<T: Decide> Cone<T, Dir<T>> {
         match self.stands(q, given, (&[], &[]), rd) {
             Ok(Stands::Off(sides)) => self
                 .references(q, &sides)
-                .filter_map(|w| self.by_reference(q, &sides, w, rd).ok())
+                .filter_map(|w| {
+                    self.by_reference(q, &sides, w, rd, Self::end_on_sheets)
+                        .ok()
+                })
                 .collect(),
             _ => Vec::new(),
         }
@@ -2703,7 +2723,7 @@ impl<T: Decide> Cone<T, Dir<T>> {
         let rd = ConeReading::ByApexes(band);
         if self.several {
             return self
-                .reads_given_departed(q, given, (departed, unreferenced), rd)
+                .reads_with(q, given, (departed, unreferenced), rd, Self::end_on_sheets)
                 .map(tell);
         }
         let read = k_stats::read_in_turn_with(
@@ -2722,7 +2742,7 @@ impl<T: Decide> Cone<T, Dir<T>> {
                             Some(false),
                             "a gathered cone closes by construction"
                         );
-                        self.reads_given_departed(q, given, (departed, unreferenced), rd)
+                        self.reads_with(q, given, (departed, unreferenced), rd, Self::end_on_sheets)
                             .map(|material| Answered::<A, ()>::bare(tell(material)))
                             .map_err(|why| Ended {
                                 ending: crate::ray_walk::ending_of(why.refusal()),
@@ -2990,20 +3010,22 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
         given: &[(usize, Sign)],
         rd: R::On,
     ) -> Result<Material, Unread<T>> {
-        self.reads_given_departed(q, given, (&[], &[]), rd)
+        self.reads_with(q, given, (&[], &[]), rd, |w, _, _| ArcEnd::at(w))
     }
 
     /// [`Cone::reads_given`], the sides of the sectors `departed` given
     /// by their bounds' departures. A sector of `unreferenced` is crossed
     /// by every parity arc as any is, its face being the cone's, but is no
     /// arc's reference sector: the caller holds that nothing given decides
-    /// `q`'s side of it.
-    pub(crate) fn reads_given_departed(
+    /// `q`'s side of it. `end` is a reference on its sector as the end of
+    /// an arc that may cross another ([`ArcEnd`]).
+    fn reads_with(
         &self,
         q: R,
         given: &[(usize, Sign)],
         (departed, unreferenced): (&[usize], &[usize]),
         rd: R::On,
+        end: impl Fn(R, &Sector<T, R>, &Sector<T, R>) -> ArcEnd<R>,
     ) -> Result<Material, Unread<T>> {
         let sides = match self.stands(q, given, (departed, unreferenced), rd)? {
             Stands::At(material) => return Ok(material),
@@ -3024,7 +3046,7 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
         // decide, or a reference refused out at its reach.
         let mut in_band = sides.in_band;
         let climbed = climb(Answering::First, self.references(q, &sides), |w| match self
-            .by_reference(q, &sides, w, rd)
+            .by_reference(q, &sides, w, rd, &end)
         {
             Ok(material) => Rung::Answers(Ok(material)),
             Err(why) => match w.arc {
@@ -3185,14 +3207,15 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
         at: &Sides<T>,
         Reference { arc, on, side, w }: Reference<R>,
         rd: R::On,
+        end: impl Fn(R, &Sector<T, R>, &Sector<T, R>) -> ArcEnd<R>,
     ) -> Result<Material, Unread<T>> {
         let unread = |sector| move |why| Unread::Arc { sector, why };
         q.clears(self.p, w, arc, rd).map_err(unread(None))?;
         let mut held = side == Sign::Negative;
         for (k, s) in self.sectors.iter().enumerate().filter(|&(k, _)| k != on) {
-            let near = w.as_far_as(&self.sectors[on], s);
+            let end = end(w, &self.sectors[on], s);
             held ^= self
-                .crossing_to(s, at.sides[k], q, (w, near), at.reach[k], rd)
+                .crossing(s, at.sides[k], q, end, at.reach[k], rd)
                 .map_err(unread(Some(k)))?
                 != 0;
         }
@@ -3214,35 +3237,27 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
     /// if any, lies on the stretch of the arc where the plane can then be
     /// met: not crossed only where that whole stretch misses the sector
     /// ([`Sector::misses`]). Unsettled where that does not decide.
+    ///
+    /// `w`'s side is read where its end says ([`ArcEnd::read_at`]). A decided
+    /// side is `w`'s at every greater extent, so the arc is drawn to `w` as
+    /// it stands. One read zero is within the band there alone, and the
+    /// stretch ends there.
     fn crossing(
         &self,
         s: &Sector<T, R>,
         sq: Option<Sign>,
         q: R,
-        w: R,
-        reach: Option<T>,
-        rd: R::On,
-    ) -> Result<i32, Unsettled<T>> {
-        self.crossing_to(s, sq, q, (w, w), reach, rd)
-    }
-
-    /// [`Cone::crossing`], `w`'s side of the plane read at `near`, `w` no
-    /// farther out than the two sheets run ([`Picture::as_far_as`]). A
-    /// decided side is `w`'s at every extent, so the arc is drawn to `w` as
-    /// it stands; one read zero is within the band there alone, and the
-    /// stretch ends at `near`.
-    fn crossing_to(
-        &self,
-        s: &Sector<T, R>,
-        sq: Option<Sign>,
-        q: R,
-        (w, near): (R, R),
+        w: ArcEnd<R>,
         reach: Option<T>,
         rd: R::On,
     ) -> Result<i32, Unsettled<T>> {
         let p = self.p;
-        let at_w = self.settle_side(s, near, rd)?;
-        let w = if at_w == Sign::Zero { near } else { w };
+        let at_w = self.settle_side(s, w.read_at, rd)?;
+        let w = if at_w == Sign::Zero {
+            w.read_at
+        } else {
+            w.drawn_to
+        };
         let (oq, ow) = (q.offset(p, s.outward), w.offset(p, s.outward));
         let oq = match sq {
             Some(Sign::Positive) => oq.abs(),
@@ -3326,7 +3341,7 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
                 Against::Off(reach) => (None, reach),
                 Against::Inside | Against::Bound => return None,
             };
-            n += self.crossing(s, sq, q, w, reach, rd).ok()?;
+            n += self.crossing(s, sq, q, ArcEnd::at(w), reach, rd).ok()?;
         }
         Some(n)
     }
@@ -4087,6 +4102,81 @@ pub(crate) struct Ruled<T: Real> {
     pub(crate) clear: T,
 }
 
+/// **How far out a ruled face's arc is read, and the one verdict that a
+/// reading that far gives** ([`FaceSector::chord`]; `src/link/README.md`,
+/// the chord reading, has the argument for each). What a reading hands
+/// back is [`Self::Read`], so none is handed a verdict that its reach does
+/// not license.
+pub(crate) trait ChordReach<T: Decide>: Copy {
+    /// What a reading this far out says.
+    type Read;
+
+    /// Whether the arc's point decidedly behind the plane is enough, with
+    /// the tangent undecided or decided off it.
+    const TAKES_A_POINT_BEHIND: bool;
+
+    /// How far the arc's point may stand from `p`: `half`, half the length
+    /// given, of the wall's own (`own`) and of any other bound; `level` is
+    /// where the arc runs level with the plane.
+    fn lever(self, own: T, half: impl Fn(T) -> T, level: impl Fn() -> T) -> T;
+
+    /// What the judged stand-in says at this reach, or why it did not
+    /// stand.
+    fn read(judged: Result<TouchVerdict, TouchUnread>) -> Self::Read;
+}
+
+/// **The reach of a rest**: the wall's own lever, however little of its
+/// plane the other face covers. A crossing read here may lie past that
+/// face's end, so it is in the band.
+#[derive(Clone, Copy)]
+pub(crate) struct RestReach;
+
+impl<T: Decide> ChordReach<T> for RestReach {
+    type Read = Result<rest::Rest, TouchUnread>;
+    const TAKES_A_POINT_BEHIND: bool = false;
+
+    fn lever(self, own: T, half: impl Fn(T) -> T, _: impl Fn() -> T) -> T {
+        half(own)
+    }
+
+    fn read(judged: Result<TouchVerdict, TouchUnread>) -> Self::Read {
+        match judged? {
+            TouchVerdict::Rest(rest) => Ok(rest),
+            TouchVerdict::Crossing => Err(TouchUnread::InBand),
+            TouchVerdict::Unread(why) => Err(why),
+        }
+    }
+}
+
+/// **The reach of a crossing**, which reads whether there is one: `filled`
+/// is a radius about `p` that the other face fills, and the arc's point
+/// stands within half of it. A rest read here may end where the wall comes
+/// back through the face, so it reads as no crossing and nothing more.
+#[derive(Clone, Copy)]
+pub(crate) enum CrossingReach<T> {
+    /// As far out as the wall and `filled` allow.
+    Filled(T),
+    /// No farther than where the arc runs level with the plane, its
+    /// deepest: a crossing that the arc comes back from.
+    Level(T),
+}
+
+impl<T: Decide> ChordReach<T> for CrossingReach<T> {
+    type Read = bool;
+    const TAKES_A_POINT_BEHIND: bool = true;
+
+    fn lever(self, own: T, half: impl Fn(T) -> T, level: impl Fn() -> T) -> T {
+        match self {
+            Self::Filled(filled) => half(own.min(filled)),
+            Self::Level(filled) => half(own.min(filled)).min(level()),
+        }
+    }
+
+    fn read(judged: Result<TouchVerdict, TouchUnread>) -> bool {
+        matches!(judged, Ok(TouchVerdict::Crossing))
+    }
+}
+
 /// **A ruled face's chord** ([`FaceSector::chord`]): the sector that
 /// stands in for the face, and the lens between the face and the chord,
 /// as the unit directions square to the edge that bound it (the face's
@@ -4108,33 +4198,34 @@ impl<T: Decide> FaceSector<T> {
     ///
     /// The face's parallel circle through `p` leaves it along the face's
     /// tangent `h`, square to the edge, and reaches the face's real point
-    /// `q` at the lever `ℓ`, half the lesser of the face's clearance and
-    /// the circle's radius. `q` and the tangent point `p + h·ℓ` are read
-    /// against the plane: both decided alike, or the tangent Zero and `q`
-    /// decided, put the arc on `q`'s side (to within `z/(2K)` of the
-    /// plane, `z` the band's zero), and the face is read as the
+    /// `q` at the lever `ℓ`, at most half the lesser of the face's clearance
+    /// and the circle's radius, held in by `reach`. `q` and the tangent
+    /// point `p + h·ℓ` are read against the plane: both decided alike, or
+    /// the tangent Zero and `q` decided, put the arc on `q`'s side (to
+    /// within `z/(2K)` of the plane, `z` the band's zero). For a crossing
+    /// `q` behind the plane is enough, whatever the tangent reads
+    /// ([`ChordReach::TAKES_A_POINT_BEHIND`]). The face is then read as the
     /// half-plane from the edge through `q`, oriented as the face. Its
     /// ball is the distance from `p` to the carrier's ruling through `q`,
     /// inside which the face lies between its two rulings: the radius the
-    /// stand-in answers for. The fan's own chords stand `1.01·ℓ` off, so
-    /// the cap moves where a crossing is confirmed by a hundredth of the
-    /// lever on a cylinder and by the cone's shortfall on a cone; it is
-    /// kept as the honest radius, not for a verdict it changes.
-    /// The argument is `crates/topo/README.md`'s (tier 3′, the chord
-    /// reading); it needs every other sheet of the edge outside the lens
-    /// between the arc and the chord, which [`chords_clear`] reads before
+    /// stand-in answers for, which the fan's own chords stand past.
+    /// The argument is `src/link/README.md`'s (the chord reading); it needs
+    /// every other sheet of the edge outside the lens between the arc and
+    /// the chord, which [`chords_clear`] reads before
     /// it hands the stand-in out, and a cone's apex outside the edge.
     ///
     /// A face on another carrier, an edge off the carrier's ruling
     /// through `p`, or a cone's apex decidedly inside the edge, is
-    /// [`crate::CurvedUnread::Unreadable`]; a reading in band, or an arc decided
-    /// to cross the plane short of `q`, [`TouchUnread::InBand`]; the arc
-    /// lying in the plane to `q`, [`TouchUnread::Degenerate`]; a lever
-    /// that is not a positive number, [`TouchUnread::ChordScale`].
-    pub(crate) fn chord(
+    /// [`crate::CurvedUnread::Unreadable`]; a reading in band, or an arc
+    /// decided to cross the plane short of `q`, but for one read for a
+    /// crossing that ends behind it, [`TouchUnread::InBand`]; the arc lying
+    /// in the plane to `q`, [`TouchUnread::Degenerate`]; a lever that is not
+    /// a positive number, [`TouchUnread::ChordScale`].
+    pub(crate) fn chord<R: ChordReach<T>>(
         face: &Ruled<T>,
         p: Point3<T>,
         plane: Vec3<T>,
+        reach: R,
         band: Band,
     ) -> Result<RuledChord<T>, TouchUnread> {
         use Sign::{Negative, Positive, Zero};
@@ -4154,7 +4245,16 @@ impl<T: Decide> FaceSector<T> {
         let (along, m0) = (face.along, face.outward);
         let radial = p - centre;
         let rho = radial.norm();
-        let lever = face.clear.min(rho) * T::from_f64(0.5);
+        let lever = reach.lever(
+            face.clear.min(rho),
+            |length| length * T::from_f64(0.5),
+            || {
+                // The circle runs level with the plane at its two points
+                // farthest off it.
+                let across = (plane - axis.get() * axis.get().dot(plane)).normalize() * rho;
+                (radial - across).norm().min((radial + across).norm())
+            },
+        );
         if !geom_core::is_finite_length(lever) || geom_core::is_zero_length(lever, lever) {
             return Err(TouchUnread::ChordScale);
         }
@@ -4202,6 +4302,7 @@ impl<T: Decide> FaceSector<T> {
         match (side(p + h * lever), side(q)) {
             (Some(a @ (Positive | Negative)), Some(b)) if a == b => {}
             (Some(Zero), Some(Positive | Negative)) => {}
+            (_, Some(Negative)) if R::TAKES_A_POINT_BEHIND => {}
             (Some(Zero), Some(Zero)) => return Err(TouchUnread::Degenerate),
             _ => return Err(TouchUnread::InBand),
         }
@@ -4332,6 +4433,11 @@ pub(crate) fn clearance<T: Decide>(
 }
 
 impl<T: Decide> Link<T> {
+    /// The radius about the link's point that its faces' wedges fill.
+    pub(crate) fn filled(&self) -> T {
+        self.ball.ball
+    }
+
     /// **The link at vertex `v` of `body`**: every face around the
     /// vertex, a sector at each place its loops pass through `v`.
     ///
@@ -6560,6 +6666,7 @@ mod picture;
 mod second_order;
 #[cfg(test)]
 mod second_order_rows;
+mod shared_run;
 #[cfg(test)]
 mod tangent_rows;
 
@@ -7471,7 +7578,7 @@ mod tests {
                 &cone.sectors[0],
                 Some(Sign::Negative),
                 q,
-                w,
+                ArcEnd::at(w),
                 None,
                 Reading::plain(band)
             )
@@ -7545,11 +7652,12 @@ mod tests {
         // crossing read on the given side, behind the floor in, on it on
         // the floor.
         let departed = |given: Sign| {
-            cone.reads_given_departed(
+            cone.reads_with(
                 point_ray(O, p(-1.0, 0.3, 0.5)),
                 &[(0, given)],
                 (&[0], &[]),
                 plain.into(),
+                |w, _, _| ArcEnd::at(w),
             )
             .ok()
         };
@@ -8248,6 +8356,31 @@ mod clearance_rows {
     use geom_core::{Band, Interval, Point3, Real, Tol};
 
     use super::{ArcReach, Reading, Unsettled, metric::Distance};
+
+    /// **A distance its slack moves into the band is no final refusal**
+    /// (E6): 13.1 nm, decided, less a slack of 10 nm, which shrinks with
+    /// the box. Red where the slack is entered as a value. A distance in
+    /// band by itself is final, slack or none.
+    #[test]
+    fn a_distance_its_slack_moves_into_the_band_is_not_final() {
+        use super::metric::{Refusal, settle_reported};
+        let band = Band::new(1e-9, 1e-8).expect("a band");
+        let at = |x: f64| {
+            let p = |x| Point3::new(Interval::from_f64(x), Interval::zero(), Interval::zero());
+            let read = Reading::apart(band, Interval::from_f64(1e-8));
+            settle_reported(super::LinkRead::Ahead, Distance::apart(p(x), p(0.0)), read)
+        };
+        let moved = at(1.31e-8);
+        assert!(
+            matches!(&moved, Err(Refusal::Moved { why, .. }) if !why.erased().terminal_sliver),
+            "{moved:?}"
+        );
+        let own = at(5e-9);
+        assert!(
+            matches!(&own, Err(Refusal::InBand(why)) if why.erased().terminal_sliver),
+            "{own:?}"
+        );
+    }
 
     #[test]
     fn nearly_opposite_ends_read_the_segments_own_clearance() {

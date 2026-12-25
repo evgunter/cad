@@ -271,6 +271,7 @@ fn a_curved_bound_and_a_divider_are_read_over_their_reach_at_both_bounds() {
         arm: fixture_lever(5.0),
         bend: Some(Vec3::new(0.0, 0.0, 0.0)),
         reach,
+        run: None,
     };
     reads(
         Dir::of_bound(

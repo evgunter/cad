@@ -1,15 +1,15 @@
 //! **A split edge joins back on its own carrier** (`Body::join_edges`,
-//! `topo::boolean::edge_join`): a split restates its parent's carrier
-//! verbatim on both children, so the join carries the killed child's own
-//! end parameter as the far parameter, with no inverse and no period.
+//! `topo::boolean::edge_join`): both children of a split hold their
+//! parent's one statement of its curve, so the join carries the killed
+//! child's own end parameter as the far parameter, with no inverse and no
+//! period.
 //! One row per carrier kind splits an edge of a finished body at an
 //! interior parameter and joins it back: the one join takes the split
 //! vertex, and every edge's carrier and interval come back bit for bit.
 //! A reading off the carrier is no exact inverse of the split's
 //! parameter, which the grid row sees on every analytic kind. A spline
-//! carrier has no inverse at all, so its rows, open and closed, are the
-//! join's only path; a spline beside a piece of another carrier still
-//! refuses typed.
+//! beside a piece of another net reads the far end on its own, and refuses
+//! typed where it ends before it.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -63,7 +63,14 @@ fn splits_and_joins_back(what: &str, mut body: Body<f64>, edge: EdgeKey, t: f64)
     let band = Band::linear(tol).unwrap();
     let before = curves(&body);
     let (faces, vertices) = (body.faces().count(), body.vertices().count());
+    let parent = certified(&body, edge).stored_carrier().clone();
     let split = body.split_edge(edge, t, tol).unwrap();
+    for child in [edge, split.new_edge] {
+        assert!(
+            certified(&body, child).stored_carrier().states_as(&parent),
+            "{what}: a child holds its parent's statement"
+        );
+    }
     let joins = body.join_edges(band, tol).unwrap();
     assert_eq!(joins.len(), 1, "{what}: one join");
     assert_eq!(
@@ -135,6 +142,27 @@ fn each_analytic_carrier_kind_joins_a_split_edge_back_as_found() {
     let tube = tube();
     let rim = outer_top_rim(&tube);
     splits_and_joins_back("a closed rim (Circle)", tube.clone(), rim, mid(&tube, rim));
+}
+
+/// **A moved body's pieces of one curve are pieces of its image**, so a
+/// split edge that was moved before it is joined joins by its statement
+/// still. Red where the map states each edge's curve on its own.
+#[test]
+fn a_split_edge_moved_keeps_its_two_pieces_on_one_statement() {
+    let tol = Tol::witness();
+    let mut drum = drum_lower().into_body();
+    let rim = first_of(&drum, geom::CurveKind::Ellipse);
+    let split = drum.split_edge(rim, mid(&drum, rim), tol).unwrap();
+    let turn = geom_core::Affine3::rotation_about_axis(
+        Point3::new(0.3, -0.2, 0.5),
+        geom_core::Vec3::new(0.6, 0.0, 0.8),
+        0.7,
+    );
+    let turn = geom_core::test_support::rigid(&turn, tol);
+    let moved = topo::transform_rigid(&drum, &turn).unwrap();
+    let on = |body: &Body<f64>, e| certified(body, e).stored_carrier().clone();
+    assert!(on(&moved, rim).states_as(&on(&moved, split.new_edge)));
+    assert!(!on(&moved, rim).states_as(&on(&drum, rim)));
 }
 
 /// **A station on a wrap edge joins back** (DESIGN `[topology]`, the
@@ -347,7 +375,7 @@ fn spline_rimmed_disc(
                     pair,
                     selector: geom_brep::CurveSelector::Witness(witness),
                 },
-                carrier: geom::Curve3::Nurbs(Arc::new(net)),
+                carrier: geom_brep::StatedCurve::new(geom::Curve3::Nurbs(Arc::new(net))),
                 param_start: a,
                 param_end: b,
             },
@@ -439,7 +467,7 @@ fn as_one_span_spline(body: &mut Body<f64>, rim: EdgeKey) {
                 pair,
                 selector: geom_brep::CurveSelector::Witness(witness),
             },
-            carrier: geom::Curve3::Nurbs(Arc::new(net)),
+            carrier: geom_brep::StatedCurve::new(geom::Curve3::Nurbs(Arc::new(net))),
             param_start: 0.0,
             param_end: 1.0,
         },
@@ -456,54 +484,212 @@ fn a_closed_spline_edge_split_once_joins_back_into_one_closed_edge() {
     splits_and_joins_back("a closed rim (Nurbs)", body, rim, 0.37);
 }
 
+/// **A spline beside a piece on another net of its locus**: a split rim
+/// arc whose second child is restated on its own clamped piece of the
+/// carrier, creased at the split vertex, so the first child is kept. The
+/// far end is read on the first child's net where that net runs on to it,
+/// and the join gives the arc back; where the net ends before it, no
+/// parameter names the far end and the join refuses typed. Red where a
+/// clamped spline is not read, and where a station past its end is taken
+/// at the end.
 #[test]
-fn a_spline_beside_a_piece_of_another_carrier_refuses_typed() {
+fn a_spline_beside_a_piece_of_another_net_joins_where_its_own_runs_on() {
     let tol = Tol::witness();
     let band = Band::linear(tol).unwrap();
-    let (mut body, top) = spline_rimmed_disc(4, |ends, _| rational_quarter(ends));
-    let split = body.split_edge(top[0], 0.37, tol).unwrap();
-    // The second child restated on its own clamped piece of the
-    // carrier: one locus, a carrier of other values, creased at the
-    // split vertex, so the first child is kept and runs on.
-    let child = certified(&body, split.new_edge).clone();
-    let geom::Curve3::Nurbs(net) = child.carrier() else {
-        panic!("a spline child");
-    };
-    let (_, piece) = net.split_at(0.37).unwrap();
-    body.set_edge_curve(
-        split.new_edge,
-        topo::EdgeCurveSpec {
-            description: geom_brep::EdgeDescriptionSpec::Intersection {
-                pair: match child.description() {
-                    geom_brep::EdgeDescription::Intersection { pair, .. } => *pair,
-                    other => panic!("{other:?}"),
-                },
-                selector: geom_brep::CurveSelector::Witness(piece.eval(0.5 * (0.37 + 1.0))),
-            },
-            carrier: geom::Curve3::Nurbs(Arc::new(piece)),
-            param_start: 0.37,
-            param_end: 1.0,
-        },
-        tol,
+    for ends_at in [1.0, 0.6] {
+        let (mut body, top) = spline_rimmed_disc(4, |ends, _| rational_quarter(ends));
+        let whole = cells(&body);
+        let split = body.split_edge(top[0], 0.37, tol).unwrap();
+        let geom::Curve3::Nurbs(net) = certified(&body, top[0]).carrier().clone() else {
+            panic!("a spline child");
+        };
+        let (_, second) = net.split_at(0.37).unwrap();
+        restated(&mut body, split.new_edge, Arc::new(second), (0.37, 1.0));
+        if ends_at < 1.0 {
+            let (first, _) = net.split_at(ends_at).unwrap();
+            restated(&mut body, top[0], Arc::new(first), (0.0, 0.37));
+        }
+        assert_eq!(
+            topo::joinable_vertices(&body, band).unwrap(),
+            vec![split.vertex],
+            "to {ends_at}: the split vertex is joinable"
+        );
+        let joined = body.join_edges(band, tol);
+        if ends_at < 1.0 {
+            assert!(
+                matches!(
+                    joined,
+                    Err(topo::BooleanError::JoinCarrierUnsupported {
+                        edge,
+                        carrier: geom::CurveKind::Nurbs,
+                        closed: false,
+                    }) if edge == top[0]
+                ),
+                "{joined:?}"
+            );
+            continue;
+        }
+        let joins = joined.expect("the net runs on to the far end");
+        assert_eq!((joins.len(), joins[0].kept), (1, top[0]));
+        let (a, b) = certified(&body, top[0]).params();
+        assert!(a == 0.0 && (b - 1.0).abs() <= 1e-12, "over ({a}, {b})");
+        assert_eq!(cells(&body), whole);
+    }
+}
+
+/// **Of two nets that both run on through the vertex, the one that reaches
+/// the other's far end is kept**, whichever edge the arena lists first: a
+/// split rim arc with one child, then the other, restated on a net that
+/// runs past the vertex and ends short of the far end. With both short, no
+/// net reaches and the join refuses typed. Red where the second edge is
+/// kept unasked.
+#[test]
+fn of_two_nets_through_a_vertex_the_one_that_reaches_is_kept() {
+    let tol = Tol::witness();
+    let band = Band::linear(tol).unwrap();
+    for short in [[true, false], [false, true], [true, true]] {
+        let (mut body, top) = spline_rimmed_disc(4, |ends, _| rational_quarter(ends));
+        let whole = cells(&body);
+        let split = body.split_edge(top[0], 0.37, tol).unwrap();
+        let geom::Curve3::Nurbs(net) = certified(&body, top[0]).carrier().clone() else {
+            panic!("a spline child");
+        };
+        let children = [top[0], split.new_edge];
+        if short[0] {
+            let (to, _) = net.split_at(0.6).unwrap();
+            restated(&mut body, children[0], Arc::new(to), (0.0, 0.37));
+        }
+        if short[1] {
+            let (_, from) = net.split_at(0.2).unwrap();
+            restated(&mut body, children[1], Arc::new(from), (0.37, 1.0));
+        }
+        let joined = body.join_edges(band, tol);
+        let Some(reaches) = short.iter().position(|s| !s) else {
+            assert!(
+                matches!(
+                    joined,
+                    Err(topo::BooleanError::JoinCarrierUnsupported {
+                        carrier: geom::CurveKind::Nurbs,
+                        closed: false,
+                        ..
+                    })
+                ),
+                "{joined:?}"
+            );
+            continue;
+        };
+        let joins = joined.unwrap_or_else(|e| panic!("{short:?}: {e:?}"));
+        assert_eq!((joins.len(), joins[0].kept), (1, children[reaches]));
+        let (a, b) = certified(&body, children[reaches]).params();
+        assert!(
+            a.abs() <= 1e-12 && (b - 1.0).abs() <= 1e-12,
+            "{short:?}: over ({a}, {b})"
+        );
+        assert_eq!(cells(&body), whole, "{short:?}");
+    }
+}
+
+/// **A crease decides before reach**: of two nets, one creased at the vertex
+/// and running on over both edges, the other smooth there and short of the
+/// far end, the smooth one is still the one to keep, so the join refuses
+/// typed and names it; where the smooth one reaches too, it is kept. Either
+/// may be the edge the arena lists first. Red where reach is asked of a
+/// creased edge.
+#[test]
+fn a_net_creased_at_the_vertex_is_not_kept_for_its_reach() {
+    let tol = Tol::witness();
+    let band = Band::linear(tol).unwrap();
+    for creased in [0, 1] {
+        for short in [true, false] {
+            let (mut body, top) = spline_rimmed_disc(4, |ends, _| rational_quarter(ends));
+            let split = body.split_edge(top[0], 0.37, tol).unwrap();
+            let geom::Curve3::Nurbs(net) = certified(&body, top[0]).carrier().clone() else {
+                panic!("a spline child");
+            };
+            let children = [top[0], split.new_edge];
+            let over = [(0.0, 0.37), (0.37, 1.0)];
+            restated(
+                &mut body,
+                children[creased],
+                Arc::new(creased_at(&net, 0.37)),
+                over[creased],
+            );
+            let smooth = 1 - creased;
+            if short {
+                let cut = if smooth == 0 {
+                    net.split_at(0.6).unwrap().0
+                } else {
+                    net.split_at(0.2).unwrap().1
+                };
+                restated(&mut body, children[smooth], Arc::new(cut), over[smooth]);
+            }
+            let joined = body.join_edges(band, tol);
+            if short {
+                assert!(
+                    matches!(
+                        joined,
+                        Err(topo::BooleanError::JoinCarrierUnsupported {
+                            edge,
+                            carrier: geom::CurveKind::Nurbs,
+                            closed: false,
+                        }) if edge == children[smooth]
+                    ),
+                    "child {creased} creased: {joined:?}"
+                );
+                continue;
+            }
+            let joins = joined.unwrap_or_else(|e| panic!("child {creased} creased: {e:?}"));
+            assert_eq!((joins.len(), joins[0].kept), (1, children[smooth]));
+        }
+    }
+}
+
+/// `net`, a quadratic with no interior knot, with its knot at `t` doubled:
+/// the same curve, creased there by its knot structure.
+fn creased_at(net: &geom::NurbsCurve3<f64>, t: f64) -> geom::NurbsCurve3<f64> {
+    let (lo, hi) = net.knot_values().domain();
+    let (left, right) = net.split_at(t).unwrap();
+    let knots = vec![lo, lo, lo, t, t, hi, hi, hi];
+    let scale = left.weights()[2] / right.weights()[0];
+    let weights = [
+        left.weights().to_vec(),
+        right.weights()[1..].iter().map(|w| w * scale).collect(),
+    ];
+    geom::NurbsCurve3::new(
+        geom_core::spline::KnotVector::clamped(knots, 2).unwrap(),
+        [left.control(), &right.control()[1..]].concat(),
+        weights.concat(),
     )
-    .unwrap();
-    assert_eq!(
-        topo::joinable_vertices(&body, band).unwrap(),
-        vec![split.vertex],
-        "the split vertex is joinable"
-    );
-    let refusal = body.join_edges(band, tol).unwrap_err();
-    assert!(
-        matches!(
-            refusal,
-            topo::BooleanError::JoinCarrierUnsupported {
-                edge,
-                carrier: geom::CurveKind::Nurbs,
-                closed: false,
-            } if edge == top[0]
-        ),
-        "{refusal:?}"
-    );
+    .unwrap()
+}
+
+/// Restates `e` on `net` over `(a, b)`, as its two faces' intersection.
+fn restated(
+    body: &mut Body<f64>,
+    e: EdgeKey,
+    net: Arc<geom::NurbsCurve3<f64>>,
+    (a, b): (f64, f64),
+) {
+    let geom_brep::EdgeDescription::Intersection { pair, .. } = *certified(body, e).description()
+    else {
+        panic!("a rim arc is its faces' intersection");
+    };
+    let carrier = geom::Curve3::Nurbs(net);
+    let witness = carrier.mid_point(a, b);
+    let spec = topo::EdgeCurveSpec {
+        description: geom_brep::EdgeDescriptionSpec::Intersection {
+            pair,
+            selector: geom_brep::CurveSelector::Witness(witness),
+        },
+        carrier: geom_brep::StatedCurve::new(carrier),
+        param_start: a,
+        param_end: b,
+    };
+    body.set_edge_curve(e, spec, Tol::witness()).unwrap();
+}
+
+fn cells(body: &Body<f64>) -> (usize, usize) {
+    (body.edges().count(), body.vertices().count())
 }
 
 /// Splits `edge` at each of `fractions` of its interval, joins, and
@@ -625,7 +811,7 @@ fn a_spline_with_a_c0_knot_joins_across_it_and_keeps_the_vertex_split_at_it() {
                 pair,
                 selector: geom_brep::CurveSelector::Witness(net.eval(1.0)),
             },
-            carrier: geom::Curve3::Nurbs(Arc::new(net)),
+            carrier: geom_brep::StatedCurve::new(geom::Curve3::Nurbs(Arc::new(net))),
             param_start: 0.0,
             param_end: 2.0,
         },

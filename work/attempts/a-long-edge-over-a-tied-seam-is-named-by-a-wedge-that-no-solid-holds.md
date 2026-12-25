@@ -2,13 +2,13 @@
 id: a-long-edge-over-a-tied-seam-is-named-by-a-wedge-that-no-solid-holds
 kind: issue
 title: An edge far longer than two blocks that lie within the band of each other is classed at their seam as if a wedge of material stood between them, and its crossing gets the wrong persistent name
-status: open
+status: closed
 opened: 2026-12-25
 priority: P0
+closed: 2026-12-25
+pr: 10991
 cost: M
 ---
-
-
 
 Found by the review of PR 10855 (its M1) at the cone, and driven to a name on
 `main` at `45ca89f55d`.
@@ -63,3 +63,10 @@ of them with a tool of length 1. No volume and no count of cells differs.
   (0.3439, 0.8679, −0.3585), (0.7426, 0.1255, −0.6579) and
   (−0.2495, 0.1463, −0.9572). Not looked into.
 - **Solids that share more than the band allows** are `bypiece`'s.
+
+## Closed (PR 10991, 2026-12-25)
+
+A reference's side of another sheet is read no farther out than both sheets run
+along it (`link::Cone::end_on_sheets`). What is left has rows of its own:
+`a-tie-is-read-past-the-sheets-where-neither-faces-run-is-known` and
+`a-thin-corner-within-ten-bands-is-unread-by-a-long-edge`.

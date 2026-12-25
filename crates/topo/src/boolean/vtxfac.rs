@@ -92,6 +92,7 @@
 
 use crate::boolean::reduce::VertexFaceRead;
 use geom_brep::{OutwardNormal, SectionPick};
+use geom_core::k_stats::{CandidateRead, SearchSite, mark_search, read_candidate};
 use geom_core::ladder::{Answering, Differing, Evidence, Rung, climb_differing, climb_evidence};
 use geom_core::{Band, Decide, Margin, Point3, Sign, Vec3};
 
@@ -1301,7 +1302,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
             let lump = super::sectors::junction_lump(
                 declared
                     .junction(piercing, s.face, pierced_op, contact.face)
-                    .and_then(|glued| glued.rim),
+                    .and_then(super::JunctionCert::rim),
                 p,
                 (pierced_body, contact.face),
                 piercing,
@@ -1638,7 +1639,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
                 .sections
                 .carried((body_a, cells.0.0), (body_b, cells.0.1))
             {
-                let in_plane = match &section.components()[k].carrier() {
+                let in_plane = match section.components()[k].carrier().curve() {
                     geom::Curve3::Ellipse(e) => e
                         .axis()
                         .normalize()
@@ -3548,7 +3549,12 @@ fn node_run_sectors<T: geom_core::Real>(
     node: &geom_brep::SectionNode<T>,
     a_along: bool,
 ) -> [usize; 2] {
-    let inside = |i: usize| (node.above_in(i) == geom_brep::PairSide::First) == a_along;
+    // An apex is the pierce's and never the node pass's (`NodePair::mints`).
+    let above = |i: usize| {
+        node.above_in(i)
+            .unwrap_or_else(|| unreachable!("a node with runs is no cone's apex"))
+    };
+    let inside = |i: usize| (above(i) == geom_brep::PairSide::First) == a_along;
     let first = if inside(0) { 0 } else { 1 };
     [first, first + 2]
 }
@@ -3658,13 +3664,13 @@ pub(super) fn faces_holding_pierce<T: Decide + crate::props::AtRestPolicy>(
     // and every other refusal is kept until every later read is taken.
     let mut reads: Vec<HeldRead<T>> = Vec::new();
     let mut kept = Evidence::default();
-    for plan in plans {
+    for (nth, plan) in plans.iter().copied().enumerate() {
         let held = held_reads(
             sections,
             &*piercing_body,
             pierced_body,
             box_holds,
-            plan,
+            (nth, plan),
             band,
         )?;
         let climbed = climb_evidence(Answering::First, held, |read| {
@@ -3737,6 +3743,12 @@ struct HeldRead<T: geom_core::Real> {
     on: geom_core::MarginDiag,
 }
 
+/// [`held_reads`]' search.
+const HELD_PIERCES: SearchSite = SearchSite::new(
+    "bool_held_pierces",
+    "the faces of the piercing body that hold a pierce point",
+);
+
 /// [`faces_holding_pierce`]'s reading of `plan`'s point against every
 /// face of `piercing_body`, writing nothing: each face that holds the
 /// point, or that refuses. The outer error is the plan's own.
@@ -3745,7 +3757,7 @@ fn held_reads<T: Decide + crate::props::AtRestPolicy>(
     piercing_body: &Body<T>,
     pierced_body: &Body<T>,
     box_holds: &dyn Fn(crate::entity::FaceKey, geom_core::Point3<T>) -> bool,
-    plan: &RingPlan<T>,
+    (nth, plan): (usize, &RingPlan<T>),
     band: Band,
 ) -> Result<Vec<Result<HeldRead<T>, BooleanError>>, BooleanError> {
     let (p, piercing, pierced) = (plan.point, plan.piercing, plan.contact.face);
@@ -3999,10 +4011,22 @@ fn held_reads<T: Decide + crate::props::AtRestPolicy>(
             on,
         }))
     };
+    mark_search(HELD_PIERCES);
     Ok(faces
         .into_iter()
-        .filter(|face| !own.contains(face))
-        .filter_map(|face| read_face(face).transpose())
+        .enumerate()
+        .filter(|(_, face)| !own.contains(face))
+        .filter_map(|(at, face)| {
+            read_candidate(HELD_PIERCES, [nth, at], || {
+                let read = read_face(face).transpose();
+                let named = match &read {
+                    None => CandidateRead::Clear,
+                    Some(Ok(_)) => CandidateRead::Stands,
+                    Some(Err(_)) => CandidateRead::Unread,
+                };
+                (named, read)
+            })
+        })
         .collect())
 }
 
@@ -5669,6 +5693,7 @@ mod tests {
             arm: geom_core::test_support::fixture_lever(40.0),
             reach: DividerReach::Without(NoReach::CutWithoutFarSide),
             bend: Some(Vec3::new(0.0, 0.0, 0.0)),
+            run: None,
         };
         let got = octant_reads(
             [
@@ -7104,3 +7129,7 @@ mod vtxfac_review_rows;
 #[cfg(test)]
 #[path = "vtxfac_held_carrier_rows.rs"]
 mod vtxfac_held_carrier_rows;
+
+#[cfg(test)]
+#[path = "vtxfac_tied_solids_rows.rs"]
+mod vtxfac_tied_solids_rows;

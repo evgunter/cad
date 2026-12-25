@@ -20,17 +20,26 @@ use geom_core::{Interval, Sym, Tol};
 
 use crate::fixture::{fname, in_world_by, insert, len, prism, rest, space, step, turned_to};
 
-/// A 0.2 × 0.1 × 0.02 mm plate standing in the world turned about `x` to
-/// `tilt` short of upside down, and a 0.1 mm cube hung by its top from the
-/// plate's bottom, slid along `x` by the variable `slide`: the document and
-/// the cube's placement.
+/// The cube's side, which every length here is a multiple of: 0.1 mm at the
+/// default ε. It scales with ε, so that a tilt's levered chord stands where
+/// it stood in the band at every ε. An arm of one length for every ε would
+/// be past what the turn's conditioning admits at the least one, and the
+/// turn would refuse for its lever, however far from the pole.
+fn side() -> f64 {
+    1e5 * Tol::witness().eps()
+}
+
+/// A plate of 2 × 1 × 0.2 [`side`]s standing in the world turned about `x`
+/// to `tilt` short of upside down, and a cube hung by its top from the
+/// plate's bottom, slid along `x` by the variable `slide` (metres): the
+/// document and the cube's placement.
 fn hung(tilt: f64, slide: f64) -> (ProfileDoc, RecipeNodeId) {
     let doc = ProfileDoc::empty_derived("pole-at-the-shortest-arm", Tol::witness());
     let rectangle = |x: f64, y: f64| vec![(0.0, 0.0), (x, 0.0), (x, y), (0.0, y)];
-    let (doc, slab) = prism(doc, rectangle(2e-4, 1e-4), 2e-5);
+    let (doc, slab) = prism(doc, rectangle(2.0 * side(), side()), 0.2 * side());
     let turn = ang(core::f64::consts::PI - tilt);
     let (doc, plate) = in_world_by(doc, slab, turned_to([0.0; 3], &[(TargetAxis::X, turn)]));
-    let (doc, cube) = prism(doc, rectangle(1e-4, 1e-4), 1e-4);
+    let (doc, cube) = prism(doc, rectangle(side(), side()), side());
     let name = || VarName::from_static("slide");
     let (doc, _) = step(
         doc,
@@ -70,9 +79,9 @@ fn hung(tilt: f64, slide: f64) -> (ProfileDoc, RecipeNodeId) {
     insert(doc, node)
 }
 
-/// Whether the cube slid to `at` places at `f64`, or refuses the pole.
+/// Whether the cube slid by `at` sides places at `f64`, or refuses the pole.
 fn places(tilt: f64, at: f64) -> bool {
-    let (doc, cube) = hung(tilt, at);
+    let (doc, cube) = hung(tilt, at * side());
     let ev = crate::fixture::run(&doc, &EvalOptions::default());
     if ev.usable(cube).is_ok() {
         return true;
@@ -82,9 +91,11 @@ fn places(tilt: f64, at: f64) -> bool {
     false
 }
 
-/// Whether the cube places over the box `[lo, hi]` on its slide. Where it
-/// does not, it is the pole that is open, and a smaller box may decide it.
+/// Whether the cube places over the box `[lo, hi]` on its slide, in sides.
+/// Where it does not, it is the pole that is open, and a smaller box may
+/// decide it.
 fn places_over(tilt: f64, (lo, hi): (f64, f64)) -> bool {
+    let (lo, hi) = (lo * side(), hi * side());
     let (doc, cube) = hung(tilt, f64::midpoint(lo, hi));
     let slide = doc.var_named("slide").expect("the slide's variable");
     let half = (hi - lo) / 2.0;
@@ -125,11 +136,11 @@ fn places_over(tilt: f64, (lo, hi): (f64, f64)) -> bool {
 #[test]
 fn a_box_on_a_slide_places_only_where_its_shortest_member_does() {
     for tilt in [3e-5, 2.2e-5] {
-        assert!(!places(tilt, 0.0) && !places(tilt, 1e-5));
-        assert!(places(tilt, 5e-3) && places(tilt, 1e-2));
-        assert!(!places_over(tilt, (0.0, 1e-2)), "tilt {tilt}");
-        assert!(places_over(tilt, (5e-3, 1e-2)), "tilt {tilt}");
+        assert!(!places(tilt, 0.0) && !places(tilt, 0.1));
+        assert!(places(tilt, 50.0) && places(tilt, 100.0));
+        assert!(!places_over(tilt, (0.0, 100.0)), "tilt {tilt}");
+        assert!(places_over(tilt, (50.0, 100.0)), "tilt {tilt}");
     }
     // Far enough from the pole for every member.
-    assert!(places(5e-5, 0.0) && places_over(5e-5, (0.0, 1e-2)));
+    assert!(places(5e-5, 0.0) && places_over(5e-5, (0.0, 100.0)));
 }

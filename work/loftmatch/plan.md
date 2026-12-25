@@ -5,20 +5,20 @@ should a profile that is part straight and part curved.
 
 ## Order
 
-Units 1 and 2 are on main (PRs 10667, 10694), and so are 3's walls
-(PR 10577). `wrap`, 3's other half, is on `loftmatch/wrap`; 4 is PR 10888;
-5 is on `loftmatch/match-row`.
+Units 1, 2, 3 and 5 are on main (PRs 10667, 10694, 10577 with 10979, and
+11021). 4 is PR 10888, at its two reviews.
 
 1. `a-loft-between-a-rectangle-and-a-circle-refuses` (P0, H). The match
    as a required field, with `in_order` and `struts`.
 2. `open-rim-end-corner-of-a-partial-revolve-does-not-classify` (P0, M).
    Klein wall 2, in the blend's corner reader. No loft code.
-3. `a-wrapped-loft-needs-walls-whose-rim-is-one-point` (P1, H). First the
-   walls whose rim on one section is a point. `wrap` itself needs 1.
+3. The walls whose rim on one section is a point, and then `wrap`, which
+   needs 1. What it still refuses is
+   `a-wrapped-loft-needs-walls-whose-rim-is-one-point`, now in the tail.
 4. `the-loft-door-builds-bodies-with-a-mixed-dihedral-along-a-ruled-seam`
    (P1, H, design). Weighed by designers, then an `[ev]` PR. `in_order`
    and `struts` both make twisted walls, so the answer binds 1's bodies.
-5. `the-loft-tool-has-no-row-for-the-match` (P1, M). The viewer's row,
+5. `the-loft-tool-has-no-row-for-the-match` (closed). The viewer's row,
    after 1.
 
 `a-square-wire-spring-whose-wire-keeps-a-face-to-its-axis-cannot-be-written`
@@ -37,7 +37,12 @@ other's question, but whichever lands second is rebuilt on the first.
 ## The tail: P2 and below
 
 - **The match.**
-  `a-loft-creases-at-a-smooth-joint-whose-tangent-turns-between-its-sections`.
+  `a-loft-creases-at-a-smooth-joint-whose-tangent-turns-between-its-sections`,
+  `a-wrapped-loft-needs-walls-whose-rim-is-one-point` (planes that are not
+  parallel) and `a-station-or-a-strut-on-a-loft-hinge-refuses-as-a-kernel-defect`.
+- **The viewer's row.**
+  `undo-while-a-loft-tool-picks-points-undoes-the-document-and-not-the-last-point`
+  first, then the panel's row and the refusal's words.
 - **The chain walk.** `a-walked-chain-closes-at-a-corner-without-a-junction`,
   `corner-valence-reads-a-self-closed-edge-once`,
   `blend-an-edge-in-another-shell-moves-predicate-4-at-a-cavity-corner`

@@ -151,7 +151,12 @@ fn a_pair_cut_lights_its_tools_faces_on_its_stand_in() {
     );
 
     let scene = index
-        .scene_marked(&session.display_view(), &BTreeSet::new(), &mark.faces)
+        .scene_marked(
+            &session.display_view(),
+            &BTreeSet::new(),
+            &mark.faces,
+            &std::collections::BTreeMap::new(),
+        )
         .expect("a scene");
     let flagged: BTreeSet<u32> = scene
         .flags()

@@ -136,19 +136,6 @@ pub(crate) trait Picture<T: Decide>: Pictured<T> + Copy + core::fmt::Debug {
     /// rays' bisector's.
     fn references(self, b: Self, p: Point3<T>, q: Self, arc: ArcReach) -> [Option<Self>; 2];
 
-    /// **A parity arc's reference `self`, on sheet `on`, as the arc's
-    /// crossing of sheet `s` reads it**: no farther out than the least any
-    /// bound of either runs. Two sheets a corner ties lie within the band of
-    /// each other as far as both run, and part past it farther out, where
-    /// neither is. A reference read there, at the probe's distance, would
-    /// find between them a wedge of material, or a gap, that no solid holds.
-    /// Which way the arc leaves is one at every extent, so where it crosses
-    /// `s` does not move.
-    ///
-    /// A link of points is read in its ball, inside every sheet's reach
-    /// ([`PointBall`]), so its reference stays where it is.
-    fn as_far_as(self, on: &Sector<T, Self>, s: &Sector<T, Self>) -> Self;
-
     /// The probe `w` carried as a parity arc's end for the probe `q`.
     fn carried(self, p: Point3<T>, q: Self, arc: ArcReach) -> Self;
 
@@ -268,10 +255,6 @@ impl<T: Decide> Picture<T> for Point3<T> {
             (self - p).normalize() + (b - p).normalize(),
         ]
         .map(|c| Some(arc.reference(p, q, c, ray)))
-    }
-
-    fn as_far_as(self, _: &Sector<T, Self>, _: &Sector<T, Self>) -> Self {
-        self
     }
 
     fn carried(self, p: Point3<T>, q: Self, arc: ArcReach) -> Self {
@@ -452,27 +435,19 @@ impl<T: Decide> Picture<T> for Dir<T> {
         self.between(w, ox / (ox - oy))
     }
 
-    /// The base's two: the far points' sum, and the rays' unit bisector,
+    /// The base's two: the far points' sum, each ray's where its face ends
+    /// ([`Dir::on_its_face`]), and the rays' unit bisector,
     /// each at the probe's extent ([`ArcReach::Near`]) or out at the
     /// greater of that and the wedge's shorter ray's
     /// ([`ArcReach::Out`]), as the point picture carries its references.
     /// The probe's extent, used by a reference leaving another point,
     /// widens by the distance between the two ([`Dir::extent_at`]).
     fn references(self, b: Self, _: Point3<T>, q: Self, arc: ArcReach) -> [Option<Self>; 2] {
-        let centroid = self.mid(b);
-        let bisector = Dir::drawn(self, T::one() / self.sum_norm(), b, T::one() / b.sum_norm());
-        let ray = self.arm().min(b.arm());
+        let (a, b) = (self.on_its_face(), b.on_its_face());
+        let centroid = a.mid(b);
+        let bisector = Dir::drawn(a, T::one() / a.sum_norm(), b, T::one() / b.sum_norm());
+        let ray = a.arm().min(b.arm());
         [centroid, bisector].map(|c| c.map(|c| c.at_extent(arc_extent(arc, q.extent_at(c), ray))))
-    }
-
-    fn as_far_as(self, on: &Sector<T, Self>, s: &Sector<T, Self>) -> Self {
-        let reach = [on, s]
-            .into_iter()
-            .flat_map(|sheet| &sheet.wedges)
-            .flat_map(|&(a, b)| [a, b])
-            .map(|ray| ray.extent_at(self))
-            .fold(self.arm(), geom_brep::LeverBounds::min);
-        self.at_extent(reach)
     }
 
     /// The end `self` at the probe's extent ([`ArcReach::Near`]) or out at

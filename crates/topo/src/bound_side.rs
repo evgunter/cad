@@ -130,6 +130,9 @@ pub(crate) enum BoundSupport<T: geom_core::Real> {
         /// The extent a cone of directions reads it over, from below and
         /// from above, or why it has none (`star::walk::Divider`'s).
         reach: DividerReach<T>,
+        /// How far the face runs along the bisector, from below and from
+        /// above; `None` where that is not known (`star::walk::Divider`'s).
+        run: Option<geom_brep::LeverBounds<T>>,
     },
 }
 
@@ -244,6 +247,7 @@ impl<T: Decide> BoundSupport<T> {
         Self::Bisector {
             arm,
             reach: DividerReach::Over(geom_brep::LeverBounds::Exact(arm)),
+            run: Some(geom_brep::LeverBounds::Exact(arm)),
             bend: face.section(dir, n).map(|a| n * a),
         }
     }
@@ -255,6 +259,7 @@ impl<T: Decide> BoundSupport<T> {
         Self::Bisector {
             arm,
             reach: DividerReach::Over(geom_brep::LeverBounds::Exact(arm)),
+            run: Some(geom_brep::LeverBounds::Exact(arm)),
             bend: Some(Vec3::zero()),
         }
     }
@@ -1442,7 +1447,7 @@ pub(crate) struct BoundCarriers<T: geom_core::Real, W> {
 /// **A spline face's charge lever at a vertex, read when a charge first
 /// asks**: its chart's certified arm at the vertex over the farthest
 /// reach of the vertex's own bounds, on the value channel
-/// ([`geom_brep::ScalarLanes::chart_arm`], as a pierce of a spline face
+/// ([`geom_brep::ValueLanes::chart_arm`], as a pierce of a spline face
 /// reads it), or why none is read. A
 /// spline's least radius of curvature is poison, so this is the only
 /// lever it has. `who` names the face to a refusal.
@@ -1460,12 +1465,12 @@ pub(crate) struct ChartLever<T: geom_core::Real, W> {
     chart: SplineChart<T>,
     at: Point3<T>,
     reach: Option<T>,
-    /// The scalar's reader of the arm ([`geom_brep::ScalarLanes::chart_arm`]).
+    /// The scalar's reader of the arm ([`geom_brep::ValueLanes::chart_arm`]).
     arm_of: ChartArm<T>,
     read: std::sync::OnceLock<Result<f64, geom_brep::ChartArmRefusal>>,
 }
 
-/// [`geom_brep::ScalarLanes::chart_arm`] at `T`.
+/// [`geom_brep::ValueLanes::chart_arm`] at `T`.
 type ChartArm<T> = fn(
     &geom::NurbsSurface<<T as geom_core::Real>::Value>,
     Point3<<T as geom_core::Real>::Value>,
@@ -1552,6 +1557,24 @@ pub(crate) struct BoundCurve<T: geom_core::Real, W> {
     /// where nothing is glued, where the sectors were built against no
     /// partner vertex, and on a divider, which is no edge.
     pub recorded: Vec<W>,
+    /// The rims it stands beside: one for each junction of a face it lies on
+    /// with a face of the partner vertex. An edge lies on two faces, and either
+    /// may hold one; a divider lies on its sector's own. Empty where nothing is
+    /// glued, and where the sectors were built against no partner vertex.
+    pub rims: Vec<BesideRim<T, W>>,
+}
+
+/// **A junction of a face a curve lies on**, as the curve's departure reads
+/// it: the partner's `face`, the `rim`, and the `side` of `face`'s carrier
+/// the curve's own face is on, everywhere but at the rim.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct BesideRim<T: geom_core::Real, W> {
+    /// The partner's face.
+    pub face: W,
+    /// The rim both faces end on.
+    pub rim: crate::rim_wedge::Rim<T>,
+    /// The sign of `face`'s residual on the curve's own face.
+    pub side: geom_core::Sign,
 }
 
 impl<T: geom_core::Real, W: PartialEq> BoundCurve<T, W> {
@@ -1762,7 +1785,7 @@ mod tests {
         );
         let cone = geom::Surface::Cone {
             frame: geom::Frame::new(o, z, x),
-            half_angle: geom::HalfAngle::fixture(0.5),
+            slope: geom::ConeSlope::fixture_half_angle(0.5),
         };
         let apex = FaceDatum::of_face(
             OutwardNormal::from_chart(
@@ -2043,7 +2066,7 @@ mod tests {
                 "cone",
                 geom::Surface::Cone {
                     frame: geom::Frame::new(o, a, u),
-                    half_angle: geom::HalfAngle::fixture(0.5),
+                    slope: geom::ConeSlope::fixture_half_angle(0.5),
                 },
             ),
             (
@@ -2358,7 +2381,7 @@ mod tests {
         );
         let cone = geom::Surface::Cone {
             frame: geom::Frame::new(o, z, x),
-            half_angle: geom::HalfAngle::fixture(q),
+            slope: geom::ConeSlope::fixture_half_angle(q),
         };
         let p = pt(1.0, 0.0, 1.0);
         let n = v(1.0, 0.0, -1.0).normalize();
