@@ -2999,3 +2999,14 @@ APPROVE-WITH-FIXES at `7c28d94db99`; 16 mutants over up to 551 rows, 600 random 
 - **PR 10894**, after its merge: `editor-core` with `geom-brep` 7,692, `sweep`'s 296 slow blend rows, doctests and the demos' clippy, all green. Closed.
 - **PR 10934**: `swept_along` keeps `levered_at`. On 37 components in 13 rows both levers prove the same 33.
 - **The cone pair's closed form**: the pick of the ruling is a decision, and refuses on no pair of two walks at three ε. The signs meet at a second place as well, the partner's apex on the ruled cone. Of 82 crossings the stored values move by `1.3e-13` at most.
+
+## 2026-12-25 02:38Z: PR 10934's verdict, and a correction to the bound fork
+
+APPROVE-WITH-FIXES at `d96dcd13ae3`; no fault in `Held<T>`, so PR 10923 stands on it. One MAJOR, of the fork's own making and not the lane's: the least turn's pole is levered at an arm that is an upper bound over the box, so "not opposed" is claimed at the longest member's arm where a shorter member is `Opposed`. Main has the same at a tilt that is a point number (`work/onehome/a-charts-pole-verdict-over-a-slide-box-…`, P1); the PR widened it.
+
+**Decided:** the arm has two ends, in this PR, which closes that row. ONEHOME is handed back, and nobody held it. The fork's decision page (`briefs/fork-bound/decision.md`) says so at point 4. The lane goes through every other use of `levered_at` for the same.
+
+**Lesson.** Three designers, a lane and I read "the pole is `levered_at(chord, arm)`" against a principle one line above it that forbids it. A product with a bound is a bound: check each door of a decision against the principle that heads it, sign by sign.
+
+- **PR 10899** waits: main's extrude has a new field, and one of its rows did not build. The fix is one line and merged in; the merge is being type-checked.
+- **PR 10920**: one slow `sweep` row was red by the PR's own edit to the row (it read the closed sum for the whole volume at `Sym`). Its lane has the fix.
