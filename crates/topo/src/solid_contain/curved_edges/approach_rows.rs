@@ -188,33 +188,39 @@ fn a_duals_advance_has_the_passages_slope() {
     }
 }
 
-/// **A ray with no one nearest place is undecided at every scalar**: beside a
-/// line edge, in band of it and all but parallel to it, so that where it
-/// passes nearest is lost in rounding. It is neither met nor clear, and
+/// **Where no place settles the ray is undecided, at `f64` as over a box**:
+/// rays in band of an edge and all but parallel to it, some of whose nearest
+/// places are lost in rounding. Each of those is neither met nor clear, and
 /// leaves one escalation.
 #[test]
-fn a_ray_all_but_along_an_edge_is_set_aside_undecided() {
-    let pose = Pose {
-        base: edge::<f64>(0).carrier().eval(0.3),
-        u: Vec3::unit_x(),
-        d: (Vec3::unit_y() + Vec3::new(0.6, 0.0, 0.8) * 3e-8).normalize(),
-        tau: Vec3::unit_y(),
-    };
-    let mid = [5.0 * ZERO, 0.0, 0.0];
-    let at = {
-        let (ray, seed) = posed(&pose, mid);
-        let frame = Bracket::open();
-        let read = passes(&edge::<f64>(0), &ray, seed, band());
-        (matches!(read, Passes::Inside(_, Err(_))), frame.finish())
-    };
-    let over = {
-        let (ray, seed) = posed(&pose, mid.map(|x| Interval::from_bounds(x, x)));
-        let frame = Bracket::open();
-        let read = passes(&edge::<Interval>(0), &ray, seed, band());
-        (matches!(read, Passes::Inside(_, Err(_))), frame.finish())
-    };
-    for (aside, log) in [at, over] {
-        assert!(aside, "neither met nor clear");
-        assert_eq!((log.verdicts.len(), log.escalations.len()), (0, 1));
+fn a_ray_whose_nearest_place_is_lost_is_set_aside_undecided() {
+    let mut draw = Draw(0xa990_0004);
+    let (mut aside, mut boxed) = (0, 0);
+    for kind in 0..=5 {
+        let (at, wide) = (edge::<f64>(kind), edge::<Interval>(kind));
+        for _ in 0..test_utils::fuzz::scaled(40) {
+            let (pose, off) = beside(&mut draw, at.carrier(), span_of(kind), 1e-8);
+            let mid = [off * ZERO, 0.0, 0.0];
+            let (ray, seed) = posed(&pose, mid);
+            let lost = approach(&at, &ray.line(), seed, band()).is_err();
+            let frame = Bracket::open();
+            let read = passes(&at, &ray, seed, band());
+            let log = frame.finish();
+            if lost {
+                aside += 1;
+                assert!(matches!(read, Passes::Inside(_, Err(_))));
+                assert_eq!((log.verdicts.len(), log.escalations.len()), (0, 1));
+            }
+            let (ray, seed) = posed(&pose, mid.map(|x| Interval::from_bounds(x, x)));
+            let frame = Bracket::open();
+            let read = passes(&wide, &ray, seed, band());
+            boxed += usize::from(matches!(read, Passes::Inside(_, Err(_))));
+            assert!(
+                !frame.finish().escalations.is_empty() || !matches!(read, Passes::Clear),
+                "{} is read clear in band of it",
+                KINDS[kind]
+            );
+        }
     }
+    assert!(aside >= 10 && boxed >= 10, "{aside} and {boxed} set aside");
 }

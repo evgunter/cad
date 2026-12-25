@@ -532,7 +532,8 @@ const SETTLED: f64 = 0.25;
 /// it goes to where the edge's tangent line comes nearest the ray, and where
 /// that neither is nearer nor halves the way left, to the foot of the ray's
 /// point. It has settled where the next place lies within [`SETTLED`] of ε
-/// along the ray. An alternating
+/// along the ray. Over a box the ends of the seed's stretch have to settle
+/// at the same place as its middle, or none has. An alternating
 /// foot alone closes only the square of the sine of the angle between ray
 /// and edge each time, so beside a shallow ray it stops short, at a place
 /// that depends on the seed.
@@ -553,97 +554,159 @@ fn approach<T: geom::StoresFoot>(
     seed: Point3<T>,
     band: Band,
 ) -> Result<Approach<T>, T> {
-    let carrier = span.carrier();
-    let place = |x: T| x.middle().map(T::from_place);
-    let value = |x: T| x.middle().unwrap_or(f64::NAN);
-    let there = |p: Point3<T>| Some(Point3::new(place(p.x)?, place(p.y)?, place(p.z)?));
-    let foot = |on: Point3<T>, near: T| place(span.span().foot(there(on)?, near, band).seed());
-    // The tangent runs on past the edge's ends, and the edge does not.
-    let held = |t: T| {
-        if span.span().ended() {
-            let (t0, t1) = span.span().params();
+    let begun = ray.param(seed);
+    let search = Search { span, ray, band };
+    let (near, along) = search.settle(seed)?;
+    // Members start all along the seed's stretch, and a ray can pass an edge
+    // at two places: from either end of the stretch the search has to come
+    // to this one.
+    if let Some(ends) = begun.structure_ends()
+        && ends.width() > 0.0
+    {
+        for start in [ends.lo(), ends.hi()] {
+            let (other, _) = search.settle(ray.origin + ray.dir.get() * T::from_place(start))?;
+            if !search.beside(near, other) {
+                return Err(begun);
+            }
+        }
+    }
+    let on = search.on(near);
+    if along {
+        return Ok(Approach {
+            near,
+            on,
+            own: None,
+        });
+    }
+    let own = search.held(near + search.turned(near));
+    own.structure_ends()
+        .map(|_| Approach {
+            near,
+            on,
+            own: Some((own, search.on(own))),
+        })
+        .ok_or(begun)
+}
+
+/// The search of [`approach`]: an edge, a ray and the band it settles by.
+struct Search<'a, T: geom_core::Real> {
+    span: &'a crate::census::EdgeSpan<T>,
+    ray: &'a geom::Line<T>,
+    band: Band,
+}
+
+impl<T: geom::StoresFoot> Search<'_, T> {
+    /// The middle of `x`, a place; `None` where it has none.
+    fn place(x: T) -> Option<T> {
+        x.middle().map(T::from_place)
+    }
+
+    /// The ray's nearest point to the edge's place `t`.
+    fn on(&self, t: T) -> Point3<T> {
+        self.ray.foot(self.span.carrier().eval(t))
+    }
+
+    /// `t` within the span: a tangent runs on past the edge's ends, and the
+    /// edge does not.
+    fn held(&self, t: T) -> T {
+        if self.span.span().ended() {
+            let (t0, t1) = self.span.span().params();
             t.max(t0).min(t1)
         } else {
             t
         }
-    };
-    // The ray's nearest point to the edge's place `t`.
-    let on = |t: T| ray.foot(carrier.eval(t));
-    // From `t` to where the edge's tangent there comes nearest the ray, and
-    // how fast the ray's own nearest point moves with it.
-    let tangent = |t: T| {
-        let (tau, d) = (carrier.deriv(t), ray.dir.get());
-        let (speed, along) = (tau.dot(tau), tau.dot(d));
-        let apart = on(t) - carrier.eval(t);
-        (tau.dot(apart) / (speed - along * along), along)
-    };
-    let stands = |t: T| {
-        let on = on(t);
-        (value(ray.param(on)), value((carrier.eval(t) - on).norm()))
-    };
-    // The tangent step with the edge's curvature in it: Newton's, for where
-    // the distance from the ray is stationary.
-    let turned = |t: T| {
-        let (tau, d) = (carrier.deriv(t), ray.dir.get());
-        let apart = on(t) - carrier.eval(t);
+    }
+
+    /// The edge's place at the foot of `on`, sought from `near`.
+    fn foot(&self, on: Point3<T>, near: T) -> Option<T> {
+        let on = Point3::new(Self::place(on.x)?, Self::place(on.y)?, Self::place(on.z)?);
+        Self::place(self.span.span().foot(on, near, self.band).seed())
+    }
+
+    /// Where along the ray the place `t` stands, and how far from it.
+    fn stands(&self, t: T) -> (f64, f64) {
+        let on = self.on(t);
+        let value = |x: T| x.middle().unwrap_or(f64::NAN);
+        let gap = (self.span.carrier().eval(t) - on).norm();
+        (value(self.ray.param(on)), value(gap))
+    }
+
+    /// From `t` to where the edge's tangent there comes nearest the ray, and
+    /// how fast the ray's own nearest point moves with it.
+    fn tangent(&self, t: T) -> (T, T) {
+        let (tau, d) = (self.span.carrier().deriv(t), self.ray.dir.get());
+        let along = tau.dot(d);
+        let apart = self.on(t) - self.span.carrier().eval(t);
+        (tau.dot(apart) / (tau.dot(tau) - along * along), along)
+    }
+
+    /// The tangent step with the edge's curvature in it: Newton's, for where
+    /// the distance from the ray is stationary.
+    fn turned(&self, t: T) -> T {
+        let carrier = self.span.carrier();
+        let (tau, d) = (carrier.deriv(t), self.ray.dir.get());
+        let apart = self.on(t) - carrier.eval(t);
         let slope = tau.dot(tau) - tau.dot(d).powi(2) - carrier.deriv2(t).dot(apart);
         tau.dot(apart) / slope
-    };
-    let runs_along = |t: T| {
-        let (tau, d) = (carrier.deriv(t), ray.dir.get());
-        (tau.dot(tau) - tau.dot(d).powi(2)).point_value() == Some(0.0)
-    };
-    // How far along the ray the tangent step from `t` still goes.
-    let left = |t: T| {
-        let (step, along) = tangent(t);
-        value(along * step).abs()
-    };
-    let unsettled = ray.param(seed);
-    let mut near = foot(seed, span.middle()).ok_or(unsettled)?;
-    for _ in 0..PLACES {
-        let (s, gap) = stands(near);
-        let next = place(held(near + tangent(near).0));
-        if let Some(next) = next {
-            let (at, nearer) = stands(next);
-            if (at - s).abs() <= SETTLED * band.zero() {
-                if nearer < gap {
-                    near = next;
-                }
-                let own = held(near + turned(near));
-                return own
-                    .structure_ends()
-                    .map(|_| Approach {
-                        near,
-                        on: on(near),
-                        own: Some((own, on(own))),
-                    })
-                    .ok_or(unsettled);
-            }
-            // Close to the nearest place the gap moves by less than its
-            // rounding, and the step still says how far there is to go.
-            if nearer < gap || left(next) < 0.5 * left(near) {
-                near = next;
-                continue;
-            }
-        }
-        let next = foot(on(near), near).ok_or(unsettled)?;
-        let (at, nearer) = stands(next);
-        // The ray runs exactly along the tangent, and the foot stays: no
-        // place beside this one is nearer. Over a box the slope is never
-        // that, and nothing covers the members' places.
-        if (at - s).abs() <= SETTLED * band.zero() && runs_along(near) {
-            return Ok(Approach {
-                near,
-                on: on(near),
-                own: None,
-            });
-        }
-        if nearer >= gap {
-            break;
-        }
-        near = next;
     }
-    Err(ray.param(on(near)))
+
+    /// Whether the ray runs exactly along the edge's tangent at `t`. Over a
+    /// box the slope is never exactly that.
+    fn runs_along(&self, t: T) -> bool {
+        let (tau, d) = (self.span.carrier().deriv(t), self.ray.dir.get());
+        (tau.dot(tau) - tau.dot(d).powi(2)).point_value() == Some(0.0)
+    }
+
+    /// How far along the ray the tangent step from `t` still goes.
+    fn left(&self, t: T) -> f64 {
+        let (step, along) = self.tangent(t);
+        (along * step).middle().unwrap_or(f64::NAN).abs()
+    }
+
+    /// Whether two places are one: within [`SETTLED`] of ε along the ray.
+    fn within(&self, (a, b): (f64, f64), times: f64) -> bool {
+        (a - b).abs() <= times * SETTLED * self.band.zero()
+    }
+
+    /// Whether two settled places are the same one, each as far from it as a
+    /// settled place may lie.
+    fn beside(&self, a: T, b: T) -> bool {
+        self.within((self.stands(a).0, self.stands(b).0), 2.0)
+    }
+
+    /// The place the search from `seed` settles at, and whether the ray runs
+    /// exactly along the edge there; `Err`, the advance it stopped at.
+    fn settle(&self, seed: Point3<T>) -> Result<(T, bool), T> {
+        let begun = self.ray.param(seed);
+        let mut near = self.foot(seed, self.span.middle()).ok_or(begun)?;
+        for _ in 0..PLACES {
+            let (s, gap) = self.stands(near);
+            if let Some(next) = Self::place(self.held(near + self.tangent(near).0)) {
+                let (at, nearer) = self.stands(next);
+                if self.within((at, s), 1.0) {
+                    return Ok((if nearer < gap { next } else { near }, false));
+                }
+                // Close to the nearest place the gap moves by less than its
+                // rounding, and the step still says how far there is to go.
+                if nearer < gap || self.left(next) < 0.5 * self.left(near) {
+                    near = next;
+                    continue;
+                }
+            }
+            let next = self.foot(self.on(near), near).ok_or(begun)?;
+            let (at, nearer) = self.stands(next);
+            // The foot stays, and there is no slope to step by: no place
+            // beside this one is nearer.
+            if self.within((at, s), 1.0) && self.runs_along(near) {
+                return Ok((near, true));
+            }
+            if nearer >= gap {
+                break;
+            }
+            near = next;
+        }
+        Err(self.ray.param(self.on(near)))
+    }
 }
 
 /// **A passage with no place settled** ([`approach`]): its gap has no value,

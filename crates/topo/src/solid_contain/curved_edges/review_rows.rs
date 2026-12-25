@@ -305,7 +305,7 @@ fn a_box_met_in_band_holds_no_member_read_clear_at_its_seed() {
 fn a_box_read_clear_of_an_ellipse_holds_no_member_that_meets_it() {
     let band = Band::new(ZERO, 10.0 * ZERO).unwrap();
     let (at, boxed) = (edge::<f64>(5), edge::<Interval>(5));
-    let (mut certified, mut bad) = (0, Vec::new());
+    let mut bad = Vec::new();
     for i in 0..20 {
         let t = -0.45 + 0.045 * f64::from(i);
         let tau = at.carrier().deriv(t).normalize();
@@ -328,7 +328,6 @@ fn a_box_read_clear_of_an_ellipse_holds_no_member_that_meets_it() {
                 let Some(apart) = apart((&at, &boxed), &pose, (mid, 1, 1.3 * ZERO), band) else {
                     continue;
                 };
-                certified += 1;
                 let wrong = |&&(_, of_box, member): &&(f64, Said, Said)| {
                     of_box == Said::Clear && fold(member) == Said::Met
                 };
