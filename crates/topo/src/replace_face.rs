@@ -6184,8 +6184,8 @@ pub(crate) fn used_up<T: Decide>(
         let before: Vec<Point3<T>> = ring.iter().map(|&v| old(v)).collect();
         let after: Vec<Point3<T>> = ring
             .iter()
-            .map(|&v| Some(at(v).unwrap_or_else(|| old(v))))
-            .collect::<Option<_>>()?;
+            .map(|&v| at(v).unwrap_or_else(|| old(v)))
+            .collect();
         // Twice the area each ring goes round, and the old ring's length:
         // an area over a length is the width that is read.
         let round = |ring: &[Point3<T>]| {
