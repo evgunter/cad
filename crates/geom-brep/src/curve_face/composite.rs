@@ -46,7 +46,8 @@ use crate::curve_pair::SpanEnd;
 use crate::pcurve_cache::projected::Meters;
 use crate::roots::Unsettled;
 
-/// Why the arm gave no answer, or left a window ([`CompositeRefusal::whose`]).
+/// Why the arm gave no answer, or left a window. What each is to a reader
+/// of the table is `WindowOf`'s conversion from it.
 #[derive(Clone, Copy, Debug)]
 pub enum CompositeRefusal {
     /// A decision the arm must read definite fell in the band's gap:
@@ -82,48 +83,6 @@ pub enum CompositeRefusal {
     /// the ends' sides (the parity guard). A kernel fault, never the
     /// input's: no door may blame an operand for it.
     Contradiction(&'static str),
-}
-
-impl CompositeRefusal {
-    /// **What the refusal is to a reader of the curve × face table**: the
-    /// one home of the mapping, read by every reader through the table's
-    /// window ([`super::CrossWhy::Method`], and [`super::CrossWhy::End`]
-    /// for [`Self::EndInGap`]).
-    ///
-    /// - [`Self::Escalated`] is a band reading where the carrier comes
-    ///   within the band of the surface: [`MeetFault::Touch`](crate::curve_pair::MeetFault::Touch), a meeting
-    ///   in band, ranked by its margin, which a finer tolerance can
-    ///   settle. It is no placement's escalation about a root (which a
-    ///   reader may read off its window's centre): the window is the whole
-    ///   span;
-    /// - [`Self::Unsettled`] is the walk's limit or a reading it has no
-    ///   arm for (a tangency, a crease, the floor, the budget):
-    ///   [`MeetFault::Unsettled`](crate::curve_pair::MeetFault::Unsettled), with no margin;
-    /// - [`Self::FaceDegenerate`] is the face's own datum (a frame or a
-    ///   meter that does not read):
-    ///   [`MeetFault::SurfaceUnread`](crate::curve_pair::MeetFault::SurfaceUnread), a limit, which a reader may
-    ///   blame on the operand whose face it is;
-    /// - [`Self::Unread`] is a composite the arm could not form (a weight
-    ///   not shown positive, a carrier that does not cut to Bézier
-    ///   pieces, a degree that takes its rows past the range): [`MeetFault::Unsupported`](crate::curve_pair::MeetFault::Unsupported),
-    ///   a limit, and no word against the face, nor against a carrier,
-    ///   which a sound spline of a very high degree reaches;
-    /// - [`Self::Contradiction`] is the walk contradicting itself:
-    ///   [`MeetFault::Contradiction`](crate::curve_pair::MeetFault::Contradiction),
-    ///   a kernel fault every reader fails loud on (a classification
-    ///   invariant at the Boolean, a fault at the split).
-    #[must_use]
-    pub(super) fn whose<T: geom_core::Certifies>(self) -> super::cross::WindowOf<T> {
-        use crate::curve_pair::MeetFault;
-        super::cross::WindowOf::Stretch(match self {
-            Self::EndInGap(end, diag) => return super::cross::WindowOf::End(end, diag),
-            Self::Escalated(diag) => MeetFault::Touch(diag),
-            Self::Unsettled(why) => MeetFault::Unsettled(why),
-            Self::FaceDegenerate(datum) => MeetFault::SurfaceUnread { datum },
-            Self::Unread(pose) => MeetFault::Unsupported { pose },
-            Self::Contradiction(readings) => MeetFault::Contradiction { readings },
-        })
-    }
 }
 
 impl From<Unsettled> for CompositeRefusal {

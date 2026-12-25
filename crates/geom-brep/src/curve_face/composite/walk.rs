@@ -413,8 +413,9 @@ enum Meeting<T> {
 /// meeting it cannot read, is a window over that piece or that meeting's
 /// bracket, the walk reading on past it ([`read`]); a refusal of the
 /// whole reading (a composite that does not form, the budget, a fault)
-/// is one window over the span. Each fault is
-/// [`CompositeRefusal::fault`].
+/// is one window over the span. Each is a
+/// window by [`WindowOf`](crate::curve_face::cross::WindowOf)'s conversion
+/// from [`CompositeRefusal`].
 pub(in crate::curve_face) fn method<T: crate::ScalarLanes>(
     span: &Span<'_, T>,
     surface: &Surface<T>,
@@ -430,7 +431,7 @@ pub(in crate::curve_face) fn method<T: crate::ScalarLanes>(
         surface,
         band,
     )
-    .unwrap_or_else(|refusal| Walked::windowed(params, refusal.whose()))
+    .unwrap_or_else(|refusal| Walked::windowed(params, refusal.into()))
 }
 
 /// The walk over `[t0, t1]` (the module docs).
@@ -804,7 +805,7 @@ fn read<T: crate::ScalarLanes>(
     walked.windows.extend(
         windows
             .into_iter()
-            .map(|(window, refusal)| (window, owned(window, refusal).whose())),
+            .map(|(window, refusal)| (window, owned(window, refusal).into())),
     );
     Ok(walked)
 }
@@ -2152,7 +2153,7 @@ fn settle<T: Decide>(
             }
             Meeting::Touch(t, run, refusal) => (t, run, Err(refusal)),
             Meeting::Stretch(window, refusal) => {
-                walked.windows.push((window, refusal.whose()));
+                walked.windows.push((window, refusal.into()));
                 continue;
             }
             Meeting::Past => continue,
@@ -2184,13 +2185,13 @@ fn settle<T: Decide>(
                 };
             // An end's meeting at a crease is refused over its run; no row
             // reaches that case, which review PR 9249's census never did.
-            walked.windows.push((held, refusal.whose()));
+            walked.windows.push((held, refusal.into()));
             continue 'meetings;
         }
         let (bracket, end) = match proposal {
             Ok(found) => found,
             Err(refusal) => {
-                walked.windows.push((held, refusal.whose()));
+                walked.windows.push((held, refusal.into()));
                 continue;
             }
         };
@@ -2201,17 +2202,17 @@ fn settle<T: Decide>(
                 let refusal = CompositeRefusal::from(Unsettled::Meter {
                     row: CompositeRead::RootOn.erased(),
                 });
-                walked.windows.push((held, refusal.whose()));
+                walked.windows.push((held, refusal.into()));
             }
             // An end's point in the gap: the end's own meeting is
             // undecided, over the run that holds it.
             (Err(diag), Some(end)) => {
                 let refusal = CompositeRefusal::EndInGap(end, diag.erased());
-                walked.windows.push((held, refusal.whose()));
+                walked.windows.push((held, refusal.into()));
             }
             (Err(diag), None) => {
                 let refusal = CompositeRefusal::Escalated(diag.erased());
-                walked.windows.push((held, refusal.whose()));
+                walked.windows.push((held, refusal.into()));
             }
         }
     }

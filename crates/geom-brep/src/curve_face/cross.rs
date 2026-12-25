@@ -1280,6 +1280,43 @@ impl<T> WindowOf<T> {
     }
 }
 
+/// **What the ring composite's refusal is to a reader of the table**: the
+/// one home of the mapping.
+///
+/// - `EndInGap` is that end's, on its reading;
+/// - `Escalated` is a band reading where the carrier comes within the band
+///   of the surface: [`MeetFault::Touch`], a meeting in band, ranked by its
+///   margin, which a finer tolerance can settle. It is no placement's
+///   escalation about a root (which a reader may read off its window's
+///   centre): the window is the whole span;
+/// - `Unsettled` is the walk's limit or a reading it has no arm for (a
+///   tangency, a crease, the floor, the budget): [`MeetFault::Unsettled`],
+///   with no margin;
+/// - `FaceDegenerate` is the face's own datum (a frame or a meter that does
+///   not read): [`MeetFault::SurfaceUnread`], a limit, which a reader may
+///   blame on the operand whose face it is;
+/// - `Unread` is a composite the arm could not form (a weight not shown
+///   positive, a carrier that does not cut to Bézier pieces, a degree that
+///   takes its rows past the range): [`MeetFault::Unsupported`], a limit,
+///   and no word against the face, nor against a carrier, which a sound
+///   spline of a very high degree reaches;
+/// - `Contradiction` is the walk contradicting itself:
+///   [`MeetFault::Contradiction`], a kernel fault every reader fails loud on
+///   (a classification invariant at the Boolean, a fault at the split).
+impl<T> From<super::composite::CompositeRefusal> for WindowOf<T> {
+    fn from(refusal: super::composite::CompositeRefusal) -> Self {
+        use super::composite::CompositeRefusal as R;
+        Self::Stretch(match refusal {
+            R::EndInGap(end, diag) => return Self::End(end, diag),
+            R::Escalated(diag) => MeetFault::Touch(diag),
+            R::Unsettled(why) => MeetFault::Unsettled(why),
+            R::FaceDegenerate(datum) => MeetFault::SurfaceUnread { datum },
+            R::Unread(pose) => MeetFault::Unsupported { pose },
+            R::Contradiction(readings) => MeetFault::Contradiction { readings },
+        })
+    }
+}
+
 /// A located root whose slack misses the span, with its window's fault,
 /// for [`place`] to read against the span's ends ([`Walked::past_ends`]).
 pub(super) type PastEnd<T> = (crate::half_angle::Located<T>, MeetFault);
