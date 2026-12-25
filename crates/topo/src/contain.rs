@@ -23,6 +23,7 @@ use crate::containment::placement_sized;
 use crate::containment::{BoundaryRows, OffLoop, OnEdge, OnLoop, carrier_loop, carrier_loop_side};
 use crate::entity::{EdgeKey, EntityId, FaceKey, LoopKey, VertexKey};
 use crate::live::{AreaCycle, AreaLoops, CycleLoop, PointRing, proven};
+use crate::read_as::AsValue;
 use crate::region::{Placed, RegionRefusal};
 use crate::stands::Strict;
 use crate::validate::decide;
@@ -592,6 +593,7 @@ pub(crate) fn loop_placement<T: geom_brep::ScalarLanes>(
             ContainError::EmptyLoop(r#loop)
         }
     })?;
+    let (normal, q) = (normal.map(T::without_tangent), q.map(T::without_tangent));
     let read = match cycles_pre_pass(&[cycle], &[], q, band)? {
         PrePass::On(on, _) => return Ok(on),
         PrePass::Off(read) => read,
@@ -622,6 +624,23 @@ pub(crate) fn contfp_decided<T: geom_brep::ScalarLanes>(
     face: FaceKey,
     normal: Vec3<T>,
     q: Point3<T>,
+    band: Band,
+) -> Result<(FaceContainment, Option<MarginDiag>), ContainError> {
+    let (normal, q) = (normal.map(T::without_tangent), q.map(T::without_tangent));
+    contfp_by_value(body, face, normal, q, band)
+}
+
+/// [`contfp_decided`] of a point and a normal on the value channel, where
+/// it decides.
+///
+/// # Errors
+///
+/// As [`contfp`].
+fn contfp_by_value<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    normal: Vec3<T::Value>,
+    q: Point3<T::Value>,
     band: Band,
 ) -> Result<(FaceContainment, Option<MarginDiag>), ContainError> {
     let loops = face_loops(body, face)?;
@@ -748,10 +767,25 @@ pub(crate) fn loop_circle<T: Decide>(
 /// # Errors
 ///
 /// [`ContainError`] — sliver escalations or unwalkable topology.
-pub(super) fn curved_boundary_containment<T: geom::StoresFoot>(
+pub(super) fn curved_boundary_containment<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     q: Point3<T>,
+    band: Band,
+) -> Result<Option<(FaceContainment, MarginDiag)>, ContainError> {
+    boundary_by_value(body, face, q.map(T::without_tangent), band)
+}
+
+/// [`curved_boundary_containment`] of a point on the value channel, where
+/// it decides.
+///
+/// # Errors
+///
+/// As [`curved_boundary_containment`].
+fn boundary_by_value<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    q: Point3<T::Value>,
     band: Band,
 ) -> Result<Option<(FaceContainment, MarginDiag)>, ContainError> {
     let loops = face_loops(body, face)?;
@@ -784,11 +818,15 @@ pub(super) fn curved_boundary_containment<T: geom::StoresFoot>(
 /// holder and no later cell answers past it: a vertex's escalation
 /// refuses ahead of every edge, and one loop's ahead of every later loop,
 /// as [`crate::containment::CarrierLoop::place_off`] refuses ahead of a later edge.
-fn boundary_pre_pass<T: geom::StoresFoot>(
+///
+/// The loops are gathered as the body stores them and read on the value
+/// channel, `q`'s own: the answer is a selection (`geom-core` README,
+/// DL5.3).
+fn boundary_pre_pass<T: geom_brep::ScalarLanes>(
     loops: &AreaLoops<'_, T>,
-    q: Point3<T>,
+    q: Point3<T::Value>,
     band: Band,
-) -> Result<PrePass<T>, ContainError> {
+) -> Result<PrePass<T::Value>, ContainError> {
     let cycles: Vec<AreaCycle<'_, T>> = loops.cycles().map(|(lp, _)| lp).collect();
     cycles_pre_pass(&cycles, loops.point_rings(), q, band)
 }
@@ -796,12 +834,12 @@ fn boundary_pre_pass<T: geom::StoresFoot>(
 /// [`boundary_pre_pass`] over `cycles` and the point rings `points`,
 /// whatever face they bound: a face's whole boundary, or one loop of it
 /// ([`loop_placement`]).
-fn cycles_pre_pass<T: geom::StoresFoot>(
+fn cycles_pre_pass<T: geom_brep::ScalarLanes>(
     cycles: &[AreaCycle<'_, T>],
     points: &[PointRing<T>],
-    q: Point3<T>,
+    q: Point3<T::Value>,
     band: Band,
-) -> Result<PrePass<T>, ContainError> {
+) -> Result<PrePass<T::Value>, ContainError> {
     let vertices = cycles
         .iter()
         .flat_map(|&lp| loop_cycle_points(lp.cycle_loop()))
@@ -810,7 +848,8 @@ fn cycles_pre_pass<T: geom::StoresFoot>(
             points
                 .iter()
                 .flat_map(|ring| ring.vertices.iter().map(|&v| (v, ring.point))),
-        );
+        )
+        .map(|(v, p)| (v, p.map(T::without_tangent)));
     for (v, p) in vertices {
         // question-mark: which — the answer names which vertex holds the point.
         if let Some(margin) = one_vertex_at(ContainRead::Vertex, q, p, band)
@@ -823,19 +862,20 @@ fn cycles_pre_pass<T: geom::StoresFoot>(
     for &cycle in cycles {
         let lk = cycle.key();
         // question-mark: which — the per-loop place_off (its doc says so).
-        let OnLoop { lp, edge: i, on } = match carrier_loop(cycle, ROWS.conic(), band)?
-            .place_off(q, ROWS, band)
-            .map_err(|e| ContainError::Escalated {
-                decision: Some(LoopDecision::Boundary.into()),
-                escalation: e.escalation,
-                diag: e.diag,
-            })? {
-            Ok(off) => {
-                read.push((lk, off));
-                continue;
-            }
-            Err(on) => on,
-        };
+        let OnLoop { lp, edge: i, on } =
+            match carrier_loop::<AsValue, _, _>(cycle, ROWS.conic(), band)?
+                .place_off(q, ROWS, band)
+                .map_err(|e| ContainError::Escalated {
+                    decision: Some(LoopDecision::Boundary.into()),
+                    escalation: e.escalation,
+                    diag: e.diag,
+                })? {
+                Ok(off) => {
+                    read.push((lk, off));
+                    continue;
+                }
+                Err(on) => on,
+            };
         match on {
             OnEdge::On(margin) => {
                 return Ok(PrePass::On(FaceContainment::OnEdge(lp.keys[i]), margin));
@@ -862,7 +902,7 @@ fn cycles_pre_pass<T: geom::StoresFoot>(
                     lp.verts[i],
                     lp.verts[(i + 1) % lp.verts.len()],
                 );
-                let gap = |c: Point3<T>, v: Point3<T>| {
+                let gap = |c: Point3<T::Value>, v: Point3<T::Value>| {
                     decide_magnitude_reported(ContainRead::ArcEndVertex, Margin::norm3(v - c), band)
                         .map_err(|diag| ContainError::on(ContainDecision::ArcEnd, diag.erased()))
                 };
@@ -1038,10 +1078,69 @@ pub(crate) fn placement_on_carrier<T: geom_brep::ScalarLanes>(
     held: crate::held::Held<T>,
     band: Band,
 ) -> Result<ChartedPlacement, ContainError> {
-    if let Some(Ok(surface)) = body.face(face).map(|view| view.surface()) {
-        held.check(surface, band);
+    on_carrier_by_value(body, face, held.value(), band)
+}
+
+/// [`placement_on_carrier`] of a point on the value channel, where it
+/// decides: what a caller asks whose point is a place, or any number it
+/// holds without a tangent.
+///
+/// # Errors
+///
+/// The containment door's own refusal.
+#[track_caller]
+pub(crate) fn on_carrier_by_value<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    held: crate::held::Held<T::Value>,
+    band: Band,
+) -> Result<ChartedPlacement, ContainError> {
+    check_held(body, face, held, band);
+    unheld_by_value(body, face, held.point(), band)
+}
+
+/// **How many points of a pair's section were asked to be placed on its
+/// faces**, on one thread: a row about such a placement reads it.
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) mod witnesses {
+    use core::cell::Cell;
+
+    std::thread_local! {
+        static PLACED: Cell<usize> = const { Cell::new(0) };
     }
-    placement_unheld(body, face, held.point(), band)
+
+    /// One more is asked.
+    pub(crate) fn note() {
+        PLACED.set(PLACED.get() + 1);
+    }
+
+    /// How many were asked while `work` ran, and its value.
+    pub(crate) fn during<R>(work: impl FnOnce() -> R) -> (usize, R) {
+        let before = PLACED.get();
+        let out = work();
+        (PLACED.get() - before, out)
+    }
+}
+
+/// The premise of a point held on `face`'s carrier
+/// ([`crate::held::Held::check`]), where debug assertions are on. That
+/// check passes a spline by as well; it is asked here first, so that no
+/// spline surface is copied to its value for nothing.
+#[track_caller]
+fn check_held<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    held: crate::held::Held<T::Value>,
+    band: Band,
+) {
+    if !cfg!(debug_assertions) {
+        return;
+    }
+    if let Some(Ok(surface)) = body.face(face).map(|view| view.surface())
+        && geom_brep::is_analytic(surface)
+    {
+        held.check(&surface.value_view(), band);
+    }
 }
 
 /// **Where a point the caller holds on a curved `face`'s carrier lies in
@@ -1060,16 +1159,15 @@ pub(crate) fn interior_placement_on_carrier<T: geom_brep::ScalarLanes>(
     held: crate::held::Held<T>,
     band: Band,
 ) -> Result<CurvedPlacement, ContainError> {
-    if let Some(Ok(surface)) = body.face(face).map(|view| view.surface()) {
-        held.check(surface, band);
-    }
+    let held = held.value();
+    check_held(body, face, held, band);
     curved_interior_placement(body, face, held.point(), band).map(|(at, _)| at)
 }
 
 /// **Where a point lies against `face`, with nothing said of its
 /// carrier**: the dispatch of every placement, the plane's
 /// [`contfp_decided`] (with the face's stored normal, which it reads
-/// sign-blind) or the curved [`curved_face_placement_decided`], whose
+/// sign-blind) or the curved [`curved_face_by_value`], whose
 /// `OffCarrier` is a reading. A point the caller holds on the carrier
 /// goes through [`placement_on_carrier`].
 ///
@@ -1082,14 +1180,31 @@ pub(crate) fn placement_unheld<T: geom_brep::ScalarLanes>(
     q: Point3<T>,
     band: Band,
 ) -> Result<ChartedPlacement, ContainError> {
+    unheld_by_value(body, face, q.map(T::without_tangent), band)
+}
+
+/// [`placement_unheld`] of a point on the value channel. **Every placement
+/// decides here and below**: the face is gathered as the body stores it and
+/// read on the value channel ([`crate::read_as::AsValue`]), since where a
+/// point lies is a selection (`geom-core` README, DL5.3).
+///
+/// # Errors
+///
+/// The containment door's own refusal.
+fn unheld_by_value<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    q: Point3<T::Value>,
+    band: Band,
+) -> Result<ChartedPlacement, ContainError> {
     let view = body.face(face).ok_or(ContainError::StaleFace(face))?;
     match view.surface() {
         Ok(&geom::Surface::Plane { frame, .. }) => {
-            let normal = frame.axis();
-            contfp_decided(body, face, normal, q, band)
+            let normal = frame.axis().map(T::without_tangent);
+            contfp_by_value(body, face, normal, q, band)
                 .map(|(at, margin)| (CurvedPlacement::Trim(Some(at)), margin, None))
         }
-        _ => curved_face_placement_decided(body, face, q, band),
+        _ => curved_face_by_value(body, face, q, band),
     }
 }
 
@@ -1167,11 +1282,11 @@ pub(crate) fn curved_face_placement<T: geom_brep::ScalarLanes>(
     q: Point3<T>,
     band: Band,
 ) -> Result<CurvedPlacement, ContainError> {
-    curved_face_placement_decided(body, face, q, band).map(|(at, _, _)| at)
+    curved_face_by_value(body, face, q.map(T::without_tangent), band).map(|(at, _, _)| at)
 }
 
 /// A placement, the margin that decided a boundary verdict, and a
-/// spline face's in-trim foot ([`curved_face_placement_decided`]).
+/// spline face's in-trim foot ([`curved_face_by_value`]).
 pub(crate) type ChartedPlacement = (
     CurvedPlacement,
     Option<MarginDiag>,
@@ -1188,30 +1303,34 @@ pub(crate) type ChartedPlacement = (
 /// # Errors
 ///
 /// As [`curved_face_containment`].
-fn curved_face_placement_decided<T: geom_brep::ScalarLanes>(
+fn curved_face_by_value<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
-    q: Point3<T>,
+    q: Point3<T::Value>,
     band: Band,
 ) -> Result<ChartedPlacement, ContainError> {
-    if let Some((v, margin)) = curved_boundary_containment(body, face, q, band)? {
+    if let Some((v, margin)) = boundary_by_value(body, face, q, band)? {
         return Ok((CurvedPlacement::Trim(Some(v)), Some(margin), None));
     }
     curved_interior_placement(body, face, q, band).map(|(at, foot)| (at, None, foot))
 }
 
 /// [`curved_face_placement`] past the boundary pre-pass, with a spline
-/// face's in-trim foot ([`curved_face_placement_decided`]).
+/// face's in-trim foot ([`curved_face_by_value`]).
 fn curved_interior_placement<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
-    q: Point3<T>,
+    q: Point3<T::Value>,
     band: Band,
 ) -> Result<(CurvedPlacement, Option<crate::spline_region::Foot>), ContainError> {
     let view = body.proven_face(face);
     let surface = view.surface().map_err(|_| {
         ContainError::Curved(crate::solid_contain::PointInSolidError::PendingFace { face })
     })?;
+    if surface.spline_chart().is_some() {
+        return crate::spline_region::spline_face_placement(body, face, q, band);
+    }
+    let surface = &*surface.value_view();
     let analytic = match *surface {
         geom::Surface::Cylinder { frame, radius, .. } => {
             let (origin, axis) = (frame.origin(), frame.axis_unit());
@@ -1248,7 +1367,7 @@ fn curved_interior_placement<T: geom_brep::ScalarLanes>(
             torus_face_containment(body, face, carrier, q, band)
         }
         geom::Surface::Nurbs(_) | geom::Surface::Approx(_) => {
-            return crate::spline_region::spline_face_placement(body, face, q, band);
+            unreachable!("a spline chart took the spline arm above")
         }
         geom::Surface::Plane { .. } => Ok(CurvedPlacement::Trim(None)),
     };
@@ -1273,8 +1392,8 @@ fn curved_interior_placement<T: geom_brep::ScalarLanes>(
 fn sphere_face_containment<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
-    carrier: SphereCarrier<T>,
-    q: Point3<T>,
+    carrier: SphereCarrier<T::Value>,
+    q: Point3<T::Value>,
     band: Band,
 ) -> Result<CurvedPlacement, ContainError> {
     let SphereCarrier { center, radius } = carrier;
@@ -1295,7 +1414,7 @@ fn sphere_face_containment<T: geom_brep::ScalarLanes>(
 fn trimmed<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
-    q: Point3<T>,
+    q: Point3<T::Value>,
     band: Band,
 ) -> Result<CurvedPlacement, ContainError> {
     match FaceRegion::of(body, face).map_err(solid_err)? {
@@ -1416,8 +1535,8 @@ impl<T: Decide> TorusCarrier<T> {
 fn torus_face_containment<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
-    carrier: TorusCarrier<T>,
-    q: Point3<T>,
+    carrier: TorusCarrier<T::Value>,
+    q: Point3<T::Value>,
     band: Band,
 ) -> Result<CurvedPlacement, ContainError> {
     let elevation = carrier.elevation(q);
@@ -1446,8 +1565,8 @@ fn torus_face_containment<T: geom_brep::ScalarLanes>(
 fn ruled_face_containment<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
-    elevation: T,
-    q: Point3<T>,
+    elevation: T::Value,
+    q: Point3<T::Value>,
     band: Band,
 ) -> Result<CurvedPlacement, ContainError> {
     match decide(ContainRead::CurvedCarrier, Margin::of(elevation), band) {
@@ -1468,9 +1587,9 @@ fn ruled_face_containment<T: geom_brep::ScalarLanes>(
 /// ([`crate::region::Path::Joined`]).
 pub(crate) struct CycleSides<T: geom_core::Real> {
     face: FaceKey,
-    region: FaceRegion<T>,
+    region: FaceRegion<T::Value>,
     /// The points placed last, the latest at the end.
-    placed: Vec<Placed<T>>,
+    placed: Vec<Placed<T::Value>>,
 }
 
 /// How many points [`CycleSides`] keeps. The vertices of a face's cycles
@@ -1480,7 +1599,8 @@ pub(crate) struct CycleSides<T: geom_core::Real> {
 // work-bound: construction — a point that none kept joins is placed by the edges it crosses, another route to its side, which can refuse
 const PLACED: usize = 4;
 
-/// The region of a face on each kind of surface that has one.
+/// The region of a face on each kind of surface that has one, held on the
+/// value channel, where a point is placed in it.
 #[derive(Clone)]
 enum FaceRegion<T: geom_core::Real> {
     Sphere(crate::sphere_region::SphereFaceRegion<T>),
@@ -1496,8 +1616,8 @@ impl<T: geom_brep::ScalarLanes> FaceRegion<T> {
     /// # Errors
     ///
     /// A face with no surface yet, or the region's builder refusing.
-    fn of(
-        body: &Body<T>,
+    fn of<S: geom_brep::ScalarLanes<Value = T>>(
+        body: &Body<S>,
         face: FaceKey,
     ) -> Result<Option<Self>, crate::solid_contain::PointInSolidError> {
         use crate::{ruled_region, sphere_region, torus_region};
@@ -1507,13 +1627,13 @@ impl<T: geom_brep::ScalarLanes> FaceRegion<T> {
             .map_err(|_| crate::solid_contain::PointInSolidError::PendingFace { face })?;
         Ok(match surface {
             geom::Surface::Cylinder { .. } | geom::Surface::Cone { .. } => {
-                ruled_region::ruled_face_region(body, face)?.map(Self::Ruled)
+                ruled_region::ruled_face_region_as::<AsValue, _>(body, face)?.map(Self::Ruled)
             }
             geom::Surface::Sphere { .. } => {
-                sphere_region::sphere_face_region(body, face)?.map(Self::Sphere)
+                sphere_region::sphere_face_region_as::<AsValue, _>(body, face)?.map(Self::Sphere)
             }
             geom::Surface::Torus { .. } | geom::Surface::Spindle { .. } => {
-                torus_region::torus_face_region(body, face)?.map(Self::Torus)
+                torus_region::torus_face_region_as::<AsValue, _>(body, face)?.map(Self::Torus)
             }
             geom::Surface::Plane { .. } | geom::Surface::Nurbs(_) | geom::Surface::Approx(_) => {
                 None
@@ -1602,6 +1722,7 @@ impl<T: geom_brep::ScalarLanes> CycleSides<T> {
         q: Point3<T>,
         band: Band,
     ) -> Result<CurvedPlacement, ContainError> {
+        let q = q.map(T::without_tangent);
         let reading = self.region.contains_beside(q, &self.placed, band);
         if let Ok(Some(inside)) = reading {
             if self.placed.len() == PLACED {
