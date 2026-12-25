@@ -4554,7 +4554,8 @@ impl Indeterminate {
 
     /// This escalation where a smaller box may decide it: final no more,
     /// and in the band where it was ([`Self::in_band`]).
-    pub(crate) fn a_split_may_decide(self) -> Self {
+    #[must_use]
+    pub fn a_split_may_decide(self) -> Self {
         Self {
             margin: self.margin.with_open(self.in_band()),
             terminal_sliver: false,
