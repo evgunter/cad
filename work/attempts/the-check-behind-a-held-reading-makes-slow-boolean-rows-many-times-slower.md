@@ -34,3 +34,34 @@ rows that it did not reach, which is why this is not P4.
 
 **Done when** the check costs a slow row no multiple of its time: for example
 one check for each held reading and process, or a sample of the uses.
+
+## Main itself, and a slow set that does not finish (SECT, 2026-12-25)
+
+All on a machine of four cores with other builds beside it, the check on:
+
+- **All of `sweep` with its slow set**, on PR 11095's branch at `35b858f5c`
+  (which holds PR 10503) at the default ε, had finished 7 of its 5,270 rows
+  after 28 minutes, when it was stopped.
+  `cylinder_sphere_frame::a_ball_across_a_cylinder_wall_in_two_loops` took
+  1,169 s of them. That row was not timed with the check off.
+- **Main by itself:**
+  `germ_torus_components::two_donuts_in_general_pose_pass_the_germ_mint` at ε
+  1e-6 ran 1,186 s on main `7f737785e`, and then met the panic that PR 11105
+  mends. With that mend it had run 31 minutes without an answer when stopped.
+  On `sect/proof-reds`, before main was merged into it, it took 38 s.
+- **Where the time goes:** three stack samples of that row, a few seconds
+  apart, were all inside one derivation made again for the check:
+  `germ_section` > `carried` > `trial` > `PairSection::carry` >
+  `march_torus_torus`. The asks were not counted.
+
+PR 10503 merged at 11:26 UTC on 2026-12-25, after that night's nightly, so the
+one at 05:23 UTC on 2026-12-26 is the first to meet it.
+
+**What waits on this.** The donuts' row has no answer on main at ε 1e-6 or at
+the least ε since the check came. PR 11095 changed what it expects at 1e-6, and
+it passed there before main was merged in. It is to be run again at both.
+
+**A suggestion, not tried.** `Kept` checks a held reading on its first later
+ask and marks it checked, as a locus certificate's `proved_again` does
+(`crates/geom-brep/src/locus_certificate.rs`). The mark has to stay out of the
+reading's `Debug` text, which the check compares.

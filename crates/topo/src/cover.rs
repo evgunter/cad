@@ -230,17 +230,9 @@ fn and_proven<T: Real>(cover: FaceCovered<T>, constraint: Option<Cover<T>>) -> F
     reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a cover's constraint: spliced where it reads, superseded where it narrows nothing"
 )]
 fn constraint<X, E>(read: impl FnOnce() -> Result<X, E>) -> Option<X> {
-    let (read, log) = geom_core::k_stats::detached(read);
-    match read {
-        Ok(x) => {
-            geom_core::k_stats::splice(log);
-            Some(x)
-        }
-        Err(_) => {
-            geom_core::k_stats::splice_superseded(log);
-            None
-        }
-    }
+    geom_core::k_stats::sealed(read)
+        .splice_where(Result::is_ok)
+        .ok()
 }
 
 /// **The nearest a face stands from `site`**: a lower bound on the
@@ -2615,19 +2607,20 @@ pub(crate) fn holds_points<T: Decide>(cover: &Cover<T>, points: &[Point3<T>], ba
         // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         let near = geom_core::running::distance_toward_zero(near, scale);
         let near = geom_core::Margin::of(near);
-        let as_bound = geom_core::k_stats::detached(|| {
+        let as_bound = geom_core::k_stats::sealed(|| {
             geom_core::k_stats::decide_reported(CoverRead::HoldsPoint, near.hull_bound(), band)
         });
-        let (read, log) = if as_bound.0.is_ok() {
+        let taken = if as_bound.look().is_ok() {
             as_bound
         } else {
-            geom_core::k_stats::detached(|| {
+            let _ = as_bound.dropped_under("F84");
+            geom_core::k_stats::sealed(|| {
                 geom_core::k_stats::decide_reported(CoverRead::HoldsPoint, near, band)
             })
         };
         // This verdict is the answer's only record: a splice that dropped
         // it would let two runs answer differently unseen.
-        geom_core::k_stats::splice_superseded(log);
+        let read = taken.superseded();
         !matches!(
             read,
             Ok(geom_core::Decided {
