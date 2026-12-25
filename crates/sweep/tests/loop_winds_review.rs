@@ -24,7 +24,11 @@ fn tol() -> Tol {
     Tol::witness()
 }
 
+std::thread_local!(static UP_Z: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
+
+/// A box, `y` its extent along the wall's axis.
 fn bx(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> B {
+    let (y, z) = if UP_Z.get() { (z, y) } else { (y, z) };
     finished("box", brick::<f64>(x, y, z, tol()), tol())
 }
 
@@ -276,7 +280,7 @@ fn a_cone_with_a_seam() {
 }
 #[test]
 fn a_torus_belly_with_a_seam() {
-    let c = p(0.4, 0.5);
+    let c = p(0.8, 0.5);
     let (lo, hi) = (p(1.0, 0.0), p(1.0, 1.0));
     run("torus", &solid(1.0, 1.0, common::bulge(lo, hi, c)));
 }
@@ -285,4 +289,382 @@ fn a_sphere_zone_with_a_seam() {
     let c = p(0.0, 0.5);
     let (lo, hi) = (p(1.0, 0.0), p(1.0, 1.0));
     run("sphere", &solid(1.0, 1.0, common::bulge(lo, hi, c)));
+}
+
+fn up_z(name: &str, shape: Body<f64>) {
+    UP_Z.set(true);
+    run(name, &finished("shape", shape, tol()));
+}
+#[test]
+fn b_cylinder_with_no_seam() {
+    up_z("drum", topo::test_support::seamless_drum::<f64>(1.0, 1.0, tol()));
+}
+#[test]
+fn b_cone_with_no_seam() {
+    let (mut b, _) = topo::test_support::seamless_cone_band_on((-1.0, 1.0), 0.0, 1.0, tol());
+    topo::mint_pcurves(&mut b, tol()).unwrap();
+    up_z("cone band", b);
+}
+#[test]
+fn b_cone_with_its_apex() {
+    up_z("cone cap", topo::test_support::cone_cap(0.7, 0.95, tol()).0);
+}
+#[test]
+fn b_sphere_with_its_pole() {
+    up_z("sphere cap", topo::test_support::sphere_cap(0.95, tol()).0);
+}
+#[test]
+fn b_closed_spline_wall() {
+    let wall = topo::test_support::barrel(1.0, 0.0);
+    up_z("barrel", topo::test_support::barrel_solid(&wall, (0.25, 0.75), tol()));
+}
+
+/// Trims whose cuts no other family shares: octants from `from` (its
+/// parity is the family's), levels in twentieths.
+mod apart_cuts {
+    use super::*;
+    use crate::common::cavity::{prism, rod};
+
+    type Mask = [u32; 8];
+
+    fn mask(s: usize, k: usize, (l0, l1): (u32, u32)) -> Mask {
+        let mut m = [0; 8];
+        for i in 0..k {
+            for l in l0..l1 {
+                m[(s + i) % 8] |= 1 << l;
+            }
+        }
+        m
+    }
+    fn both(a: &Mask, f: impl Fn(u32, u32) -> u32, b: &Mask) -> Mask {
+        std::array::from_fn(|i| f(a[i], b[i]))
+    }
+    fn wedge(s: usize, k: usize, (l0, l1): (u32, u32)) -> B {
+        let z = |l: u32| match l {
+            0 => -5.0,
+            20 => 5.0,
+            l => f64::from(l) / 20.0,
+        };
+        let at = |i: usize| {
+            let t = (i as f64) * std::f64::consts::FRAC_PI_4;
+            p(6.0 * t.cos(), 6.0 * t.sin())
+        };
+        let mut poly: Vec<_> = (s..=s + k).map(at).collect();
+        match k {
+            8 => drop(poly.pop()),
+            4 => {}
+            _ => poly.push(p(0.0, 0.0)),
+        }
+        finished("wedge", prism(&poly, z(l0), z(l1)), tol())
+    }
+    struct Cut {
+        name: String,
+        body: B,
+        mask: Mask,
+    }
+    fn family(shape: &B, odd: usize) -> Vec<Cut> {
+        let o = odd as u32;
+        let mut out = Vec::new();
+        let mut lost = 0;
+        let slab = (odd == 1)
+            .then(|| got(intersect(shape, &wedge(0, 8, (1, 19)), tol())))
+            .flatten();
+        let (base, (lo, hi)) = match slab {
+            Some(slab) => (slab, (1, 19)),
+            None => (shape.clone(), (0, 20)),
+        };
+        let full = mask(0, 8, (lo, hi));
+        let mut put = |name: String, body: Option<B>, mask: Mask| match body {
+            Some(body) => out.push(Cut { name, body, mask }),
+            None => lost += 1,
+        };
+        put("whole".into(), Some(base.clone()), full);
+        for q in 0..4 {
+            let s = 2 * q + odd;
+            for k in [2, 4, 6] {
+                for l in [(4 + o, 12 + o), (lo, hi)] {
+                    put(
+                        format!("sector {s}+{k} {l:?}"),
+                        got(intersect(&base, &wedge(s, k, l), tol())),
+                        both(&full, |a, b| a & b, &mask(s, k, l)),
+                    );
+                }
+            }
+            for k in [2, 4] {
+                for l in [(6 + o, 10 + o), (12 + o, 20), (0, 8 - o)] {
+                    let m = both(&full, |a, b| a & !b, &mask(s, k, l));
+                    let one = got(subtract(&base, &wedge(s, k, l), tol()));
+                    put(format!("less {s}+{k} {l:?}"), one.clone(), m);
+                    if l != (0, 8 - o) {
+                        let t = (s + 2) % 8;
+                        let two = one.and_then(|b| {
+                            got(subtract(&b, &wedge(t, 2, (0, 4 + o)), tol()))
+                        });
+                        let m = both(&m, |a, b| a & !b, &mask(t, 2, (0, 4 + o)));
+                        put(format!("less {s}+{k} {l:?} and {t}+2 low"), two, m);
+                    }
+                }
+            }
+        }
+        println!("  family {odd}: {} lost {lost}", out.len());
+        out
+    }
+    pub fn compare(name: &str, shape: Body<f64>, halves: bool) {
+        println!("== {name}");
+        let shape = finished("shape", shape, tol());
+        let wall = wall_of(&shape);
+        let band = Band::linear(tol()).unwrap();
+        let (fa, fb) = (family(&shape, 0), family(&shape, 1));
+        let faces = |c: &Cut| -> Vec<(FaceKey, Mask)> {
+            super::walls_like(&c.body, &wall)
+                .into_iter()
+                .map(|f| {
+                    (f, c.mask)
+                })
+                .collect()
+        };
+        let (xa, xb): (Vec<_>, Vec<_>) =
+            (fa.iter().map(faces).collect(), fb.iter().map(faces).collect());
+        let mut table: BTreeMap<(bool, String), usize> = BTreeMap::new();
+        let mut bad = 0;
+        for (a, xa) in fa.iter().zip(&xa) {
+            assert!(halves || xa.len() < 2, "{} has {} walls", a.name, xa.len());
+            for (b, xb) in fb.iter().zip(&xb) {
+                let share = both(&a.mask, |a, b| a & b, &b.mask) != [0; 8];
+                for swap in [false, true] {
+                    let mut reads = Vec::new();
+                    for (f, _) in xa {
+                        for (g, _) in xb {
+                            let (x, y) = ((&a.body, *f), (&b.body, *g));
+                            let (x, y) = if swap { (y, x) } else { (x, y) };
+                            reads.push(glued_pair_overlap(
+                                x.0, x.1, y.0, y.1, CarrierPremise::Decided, band,
+                            ));
+                        }
+                    }
+                    let area = reads.contains(&Ok(ChartOverlap::PositiveArea));
+                    let apart = reads.iter().all(|r| *r == Ok(ChartOverlap::Empty));
+                    let said = if area {
+                        "PositiveArea".to_owned()
+                    } else if apart {
+                        "Empty".to_owned()
+                    } else {
+                        class(reads.iter().find(|r| r.is_err()).unwrap())
+                    };
+                    if share && apart || !share && area {
+                        bad += 1;
+                        if bad <= 5 {
+                            println!("  WRONG {said}: {} | {}", a.name, b.name);
+                        }
+                    }
+                    *table.entry((share, said)).or_insert(0) += 1;
+                }
+            }
+        }
+        for ((share, said), n) in table {
+            println!("  share {share:5} {said:16} {n}");
+        }
+        println!("  wrong {bad}");
+        assert_eq!(bad, 0, "{name}");
+    }
+    /// Plugs in sockets whose walls lie on one record with opposed senses:
+    /// what the at-rest census says of the two walls' pair.
+    fn one_record(name: &str, shape: Body<f64>) {
+        use topo::construction::{Construct, Rechart, Redescription};
+        println!("== {name}");
+        let shape = finished("shape", shape, tol());
+        let wall = wall_of(&shape);
+        let band = Band::linear(tol()).unwrap();
+        let less = |s: usize, k: usize, l: (u32, u32)| got(subtract(&shape, &wedge(s, k, l), tol()));
+        let full = mask(0, 8, (0, 20));
+        let minus = |m: &Mask| both(&full, |a, b| a & !b, m);
+        let and = |a: &Mask, b: &Mask| both(a, |a, b| a & b, b);
+        let mut plugs = vec![("whole".to_owned(), Some(shape.clone()), full)];
+        for (s, k, l) in [(0, 2, (12, 20)), (4, 4, (12, 20)), (2, 2, (0, 8)), (0, 4, (6, 10))] {
+            plugs.push((format!("less {s}+{k} {l:?}"), less(s, k, l), minus(&mask(s, k, l))));
+        }
+        let two = less(2, 2, (12, 20)).and_then(|b| got(subtract(&b, &wedge(2, 2, (0, 8)), tol())));
+        let m = and(&minus(&mask(2, 2, (12, 20))), &minus(&mask(2, 2, (0, 8))));
+        plugs.push(("two steps".into(), two, m));
+        for s in [0, 2, 4, 6] {
+            let l = (4, 16);
+            let b = got(intersect(&shape, &wedge(s, 2, l), tol()));
+            plugs.push((format!("sector {s}+2"), b, mask(s, 2, l)));
+        }
+        let mut sockets = Vec::new();
+        for (s, k, l) in [
+            (0, 8, (5, 9)), (0, 8, (0, 20)), (1, 2, (9, 11)), (3, 2, (9, 11)), (5, 2, (9, 11)),
+            (7, 2, (9, 11)), (1, 4, (9, 15)), (5, 6, (9, 15)), (3, 2, (17, 19)),
+        ] {
+            let b = got(subtract(&wedge(s, k, l), &shape, tol()));
+            sockets.push((format!("socket {s}+{k} {l:?}"), b, mask(s, k, l)));
+        }
+        let mut table: BTreeMap<String, usize> = BTreeMap::new();
+        for (pn, plug, pm) in &plugs {
+            for (sn, socket, sm) in &sockets {
+                let (Some(plug), Some(socket)) = (plug, socket) else {
+                    *table.entry("not built".into()).or_insert(0) += 1;
+                    continue;
+                };
+                let mut body: Body<f64> = (**plug).clone();
+                topo::graft_disjoint(&mut body, socket).unwrap();
+                let on = super::walls_like(&body, &wall);
+                let [a, b] = on[..] else {
+                    *table.entry(format!("{} walls", on.len())).or_insert(0) += 1;
+                    continue;
+                };
+                let key = body.get_face(a).unwrap().surface;
+                let sense = body.get_face(b).unwrap().sense;
+                let chart = Rechart::shared(key, b, sense);
+                let specs = Redescription::keeping_curves(
+                    body.carried_redescriptions(std::slice::from_ref(&chart)).unwrap(),
+                );
+                body.set_face_surfaces_describing(vec![chart], &specs, tol()).unwrap();
+                topo::mint_pcurves(&mut body, tol()).unwrap();
+                let share = and(pm, sm) != [0; 8];
+                let door = class(&chart_region_overlap(&body, a, &body, b, band));
+                let found = topo::validate_pseudomanifold(&body, &topo::ContactRecords::default(), tol())
+                    .err()
+                    .unwrap_or_default();
+                let of_pair: Vec<String> = found
+                    .iter()
+                    .filter(|f| {
+                        let t = format!("{f:?}");
+                        t.contains(&format!("{a:?}")) && t.contains(&format!("{b:?}"))
+                    })
+                    .map(|f| {
+                        let t = format!("{f:?}");
+                        if t.contains("ConformalPatch") {
+                            "conformal".into()
+                        } else {
+                            t.split([' ', '{', '(']).next().unwrap().to_owned()
+                        }
+                    })
+                    .collect();
+                let said = format!(
+                    "share {share:5} door {door:16} said of the pair {of_pair:?}{}",
+                    if found.is_empty() { " BODY PASSES" } else { "" }
+                );
+                if share && of_pair.is_empty() {
+                    let groups: BTreeMap<_, u32> = body.solids().map(|(s, _)| s).zip(0..).collect();
+                    let rec = topo::record_at_rest(
+                        &body,
+                        &topo::ContactRecords::default(),
+                        |r| topo::validate_pseudomanifold(&body, r, tol()).err().unwrap_or_default(),
+                        &|s| groups.get(&s).copied(),
+                    );
+                    println!(
+                        "  walls {a:?} {b:?}: recorded {} ({} face-face), left {:?}",
+                        rec.records.rows().len(),
+                        rec.records.face_face().count(),
+                        rec.findings
+                            .iter()
+                            .map(|f| format!("{f:?}").chars().take(130).collect::<String>())
+                            .collect::<Vec<_>>()
+                    );
+                }
+                if share && of_pair.is_empty() || share && found.is_empty() {
+                    println!("  SILENT: {pn} | {sn}: door {door}, findings {}", found.len());
+                }
+                *table.entry(said).or_insert(0) += 1;
+            }
+        }
+        for (k, n) in table {
+            println!("  {n:3} {k}");
+        }
+    }
+    #[test]
+    fn e_drum_on_one_record() {
+        one_record("drum", topo::test_support::seamless_drum::<f64>(1.0, 1.0, tol()));
+    }
+    #[test]
+    fn e_cone_on_one_record() {
+        let (mut b, _) = topo::test_support::seamless_cone_band_on((-1.0, 1.0), 0.0, 1.0, tol());
+        topo::mint_pcurves(&mut b, tol()).unwrap();
+        one_record("cone band", b);
+    }
+    #[test]
+    fn c_drum_with_no_seam() {
+        compare("drum", topo::test_support::seamless_drum::<f64>(1.0, 1.0, tol()), false);
+    }
+    #[test]
+    fn c_rod_in_two_halves() {
+        compare("rod", rod(p(0.0, 0.0), 1.0, 0.0, 1.0), true);
+    }
+    #[test]
+    fn c_cone_with_no_seam() {
+        let (mut b, _) = topo::test_support::seamless_cone_band_on((-1.0, 1.0), 0.0, 1.0, tol());
+        topo::mint_pcurves(&mut b, tol()).unwrap();
+        compare("cone band", b, false);
+    }
+}
+
+fn walls_like(body: &Body<f64>, want: &Surface<f64>) -> Vec<FaceKey> {
+    body.faces()
+        .map(|(f, _)| f)
+        .filter(|&f| body.face_surface(f).is_ok_and(|s| s.kind() == want.kind()))
+        .collect()
+}
+
+/// A cone's quadrant plug in a block's cone socket, their two walls on one
+/// surface record, asked of the at-rest census as an assembly is.
+#[test]
+fn d_a_cone_plug_in_its_socket_at_rest() {
+    use topo::construction::{Construct, Rechart};
+    let shape = solid(1.0, 0.5, 0.0);
+    let band = Band::linear(tol()).unwrap();
+    let mut tally: BTreeMap<String, usize> = BTreeMap::new();
+    for (s, k) in [(0, 1), (1, 1), (2, 1), (3, 1), (3, 2)] {
+        for (s2, k2) in [(0, 2), (1, 2), (2, 2), (3, 2)] {
+            let (Some(plug), Some(outer)) = (
+                sector(&shape, s, k, (0, 10)),
+                got(subtract(&half(s2, (0.2, 0.6)), &shape, tol())),
+            ) else {
+                continue;
+            };
+            assert_eq!(k2, 2);
+            let share = cells(s, k, (2, 6)) & cells(s2, k2, (2, 6)) != 0;
+            let mut both: Body<f64> = (*plug).clone();
+            topo::graft_disjoint(&mut both, &outer).unwrap();
+            let cones: Vec<_> = both
+                .faces()
+                .map(|(f, _)| f)
+                .filter(|&f| matches!(both.face_surface(f), Ok(Surface::Cone { .. })))
+                .collect();
+            let [a, b] = cones[..] else { panic!("two walls: {}", cones.len()) };
+            let key = both.get_face(a).unwrap().surface;
+            let sense = both.get_face(b).unwrap().sense;
+            let chart = Rechart::shared(key, b, sense);
+            let specs = topo::construction::Redescription::keeping_curves(
+                both.carried_redescriptions(std::slice::from_ref(&chart)).unwrap(),
+            );
+            both.set_face_surfaces_describing(vec![chart], &specs, tol()).unwrap();
+            topo::mint_pcurves(&mut both, tol()).unwrap();
+            let door = chart_region_overlap(&both, a, &both, b, band);
+            let groups: BTreeMap<_, u32> = both.solids().map(|(s, _)| s).zip(0..).collect();
+            let recorded = topo::record_at_rest(
+                &both,
+                &topo::ContactRecords::default(),
+                |r| topo::validate_pseudomanifold(&both, r, tol()).err().unwrap_or_default(),
+                &|s| groups.get(&s).copied(),
+            );
+            let left: Vec<String> = recorded
+                .findings
+                .iter()
+                .map(|f| format!("{f:?}").chars().take(170).collect())
+                .collect();
+            let face_face = recorded.records.face_face().count();
+            println!(
+                "plug {s}+{k} socket {s2}+2: share {share} door {} | records {} face-face {face_face} | findings {left:?}",
+                class(&door),
+                recorded.records.rows().len(),
+            );
+            *tally
+                .entry(format!("share {share} door {} face-face {face_face} findings {}", class(&door), left.len()))
+                .or_insert(0) += 1;
+        }
+    }
+    for (k, n) in tally {
+        println!("  {n:3} {k}");
+    }
 }

@@ -1149,6 +1149,16 @@ pub fn chart_region_overlap<T: Decide + CertifiedBounds>(
     face_b: FaceKey,
     band: Band,
 ) -> Result<ChartOverlap, ChartRegionError> {
+    review::logged("chart", || chart_region_overlap_inner(body_a, face_a, body_b, face_b, band))
+}
+
+fn chart_region_overlap_inner<T: Decide + CertifiedBounds>(
+    body_a: &Body<T>,
+    face_a: FaceKey,
+    body_b: &Body<T>,
+    face_b: FaceKey,
+    band: Band,
+) -> Result<ChartOverlap, ChartRegionError> {
     // 1. Chart identity (fixed gate order, D9: identity → inventory →
     //    arms → seam → machinery).
     let surface = declared_chart(body_a, face_a, body_b, face_b)?;
@@ -1283,6 +1293,19 @@ fn in_band_premise(band: Band) -> Band {
 /// ```
 // bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 pub fn glued_pair_overlap<T: geom_brep::ScalarLanes + CertifiedBounds>(
+    body_a: &Body<T>,
+    face_a: FaceKey,
+    body_b: &Body<T>,
+    face_b: FaceKey,
+    premise: CarrierPremise,
+    band: Band,
+) -> Result<ChartOverlap, ChartRegionError> {
+    review::logged("glued", || {
+        glued_pair_overlap_inner(body_a, face_a, body_b, face_b, premise, band)
+    })
+}
+
+fn glued_pair_overlap_inner<T: geom_brep::ScalarLanes + CertifiedBounds>(
     body_a: &Body<T>,
     face_a: FaceKey,
     body_b: &Body<T>,
@@ -2987,7 +3010,18 @@ fn loop_uv_polygon<T: Decide + Bounds>(
     // A loop that winds is an open chain in the chart. Joined end to start
     // it is a polygon of no region, and every reading below asks a region.
     let winding = lifted.as_ref().and_then(|(lift, _)| lift.winding());
-    if winding.is_some_and(|winding| !winding.is_zero()) {
+    let winds = winding.is_some_and(|winding| !winding.is_zero());
+    let outer = body.get_face(face).is_some_and(|f| f.outer == lk);
+    let refuses = !review::off()
+        && match review::mutant() {
+            "none" => false,
+            "outer" => winds && outer,
+            "cylinder" => winds && matches!(surface, Surface::Cylinder { .. }),
+            "negated" => winding.is_some_and(|winding| winding.is_zero()),
+            "after" => false,
+            _ => winds,
+        };
+    if refuses {
         return Err(ChartRegionError::LoopWinds { face, r#loop: lk });
     }
     for (i, he) in cycle.into_iter().enumerate() {
@@ -3043,6 +3077,9 @@ fn loop_uv_polygon<T: Decide + Bounds>(
             r#loop: lk,
             vertices: poly.len(),
         });
+    }
+    if winds && review::mutant() == "after" && !exact_zero(loop_measures(&poly).0) {
+        return Err(ChartRegionError::LoopWinds { face, r#loop: lk });
     }
     Ok((poly, axes))
 }
@@ -8198,5 +8235,45 @@ mod lane_rows {
                 }
             }
         }
+    }
+}
+
+/// Review instrumentation, never for a merge.
+mod review {
+    use super::{ChartOverlap, ChartRegionError};
+    use std::cell::Cell;
+    use std::io::Write;
+    use std::sync::OnceLock;
+    std::thread_local!(static OFF: Cell<bool> = const { Cell::new(false) });
+    pub(super) fn off() -> bool {
+        OFF.get()
+    }
+    pub(super) fn mutant() -> &'static str {
+        static M: OnceLock<String> = OnceLock::new();
+        M.get_or_init(|| std::env::var("REVIEW_MUTANT").unwrap_or_default())
+    }
+    pub(super) fn logged(
+        door: &str,
+        read: impl Fn() -> Result<ChartOverlap, ChartRegionError>,
+    ) -> Result<ChartOverlap, ChartRegionError> {
+        static L: OnceLock<Option<String>> = OnceLock::new();
+        let said = read();
+        if let Some(path) = L.get_or_init(|| std::env::var("REVIEW_LOG").ok()) {
+            let before = if matches!(said, Err(ChartRegionError::LoopWinds { .. })) {
+                OFF.set(true);
+                let (was, _) = geom_core::k_stats::detached(&read);
+                OFF.set(false);
+                format!("{was:?}")
+            } else {
+                "same".to_owned()
+            };
+            let t = std::thread::current();
+            let line = format!("{door}|{}|{said:?}|was {before}\n", t.name().unwrap_or("-"));
+            let f = std::fs::OpenOptions::new().create(true).append(true).open(path);
+            if let Ok(mut f) = f {
+                let _ = f.write_all(line.as_bytes());
+            }
+        }
+        said
     }
 }
