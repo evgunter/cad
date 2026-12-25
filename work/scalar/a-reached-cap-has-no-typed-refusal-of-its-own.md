@@ -716,6 +716,16 @@ could change. Nothing that builds or refuses changes.
   floor.
 - **`ReachSpent` is no `Refusal::Capped`**: no factor reaches it. It keeps
   `FaceClearance`'s recourse, the blend's own size.
+- **What no row pins** (part S's 25 mutants: 18 red, 1 equivalent, these 6
+  green), all in `sweep/blend/reach.rs`: the key of a poisoned middle,
+  `at_floor` in the edge's tightening test, `pending`'s stop, and the three
+  places in `band_reach` that collect what left an inside reading open.
+  `narrower` as each walk computes it has no row either, and no row spends a
+  cap on a body through `inside_bound` or `curve_in_core`: they are pinned at
+  the function alone.
+- **`Unproven::Floor` holds a `RefusalReason`**, whose type can hold a budget
+  though none is put there now, so the budget arms in `pncad-py`'s `budget()`
+  and in the viewer stay.
 
 ## Units 5 and 6: `topo` (part T, 2026-12-24)
 
