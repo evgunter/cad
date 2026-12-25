@@ -7716,8 +7716,8 @@ pub(crate) fn offer_controls_on_a_line(
 }
 
 /// A button no wider than `room`, its label whole on hover where it is
-/// cut, and what it `says` beside that; greyed with why while its act is being `checked`. Whether it was
-/// clicked.
+/// cut, and what it `says` beside that; greyed with why while its act is
+/// being `checked`. Whether it was clicked.
 fn cut_button(
     ui: &mut egui::Ui,
     (label, says): (&str, Option<&str>),
