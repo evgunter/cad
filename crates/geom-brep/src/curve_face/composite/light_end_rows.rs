@@ -406,6 +406,7 @@ fn a_fault_beside_a_light_end_is_the_whole_spans_why() {
             band(1e-9),
         )
         .unwrap_err();
+        let refusal = refusal.rests();
         let [ref whole] = refusal.windows[..] else {
             panic!("one window: {refusal:?}")
         };

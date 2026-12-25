@@ -3411,3 +3411,71 @@ build and takes ten seconds.
 - **PR 11000** has no answer yet, and nothing waits on it.
 - **The nightly** `51731502766`: each red job has a row, or is mended since. Its
   full suites still run.
+
+### 2026-12-25 08:54Z: PR 10977 is merged; PR 10923's last parts are read (SCALAR orchestrator)
+
+- **PR 10977** (`5a4d708e275`, 08:46Z): every integer constant of `topo` says
+  what happens when it is spent. Clippy, the format and all gates pass on the
+  merged tree. The doc check failed on main's own dead link in
+  `editor-core`, which PR 11055 mended while I was at it. Not run after the
+  merge: `topo`'s slow set.
+- **PR 10923**: I read the two parts that no review had seen, the
+  reconciliation with PR 10933's three verdicts and the two calls in
+  `edge_gap.rs`. Both are right. LATHE's note holds: the wall's stretch, which
+  meters the iso envelopes' slacks, is a bound formed at `T`, so the two sites
+  enter by `Held::bound_read` and say so. No verdict reads that mark. It merges
+  on its full run.
+- **The nightly** `51731502766`: five of ten full shards are in. No red in them
+  is new and ours. Six that no row names are on GREEN's slate
+  (`main-red-ten-slow-sweep-rows-no-row-holds-at-977a256b55`); in one, a pose
+  that refused now builds a body that nobody has read.
+
+### 2026-12-25 09:06Z: the ball through the apex is right, and three rows of ours are red off the default ε (SCALAR orchestrator)
+
+- **No fourth wrong answer.** The ball of radius 1.3 about (0, 0.8, 0)
+  through a conical hole's apex, which refused and now builds, agrees with
+  its closed-form volume and four points for every op, order and pose at
+  1e-9, 1e-6 and 1.37e-12. The row that pins the refusal is out of date.
+- **GREEN put three P1 rows on our slate**, each a test of PRs 10934 and
+  10940 that passes at the default ε alone: the box on a slide, the pole
+  over a box, the least on a link at a dual. They red other programs' CI.
+  One lane mends them with the ball's row (`scalar/four-rows-red-on-main`),
+  and first settles for two of them whether the fixture or the door is at
+  fault at the least ε. **For briefs: a row whose fixture has a length
+  beside ε runs at 1e-6 and at the least ε before it merges.**
+- **The nightly's nine shards of ten are read.** Two more reds are on no
+  row (GREEN's list has them), and three are in files that our PRs wrote;
+  those go to the same lane.
+
+### 2026-12-25 09:26Z: check 6's survey is in, and the reading is ruled (SCALAR orchestrator)
+
+- **Of 9,678 analytic curved face states in the fast sets, 73 that encode a
+  side go unread on sound bodies**: 56 torus faces (a spiric edge), 12
+  cylinder slivers (the lane's mean width in band), 5 cones (a hyperbola
+  edge). Two spheres are not settled; the rest encode none (whole spheres,
+  spindle sheets, seam regions).
+- **Ruled:** PR 10817's point reader takes the three kinds, after the closed
+  form and the lane, and an unread side refuses at every scalar. The lane
+  alone would leave 17 sound faces that could only refuse or go on unread.
+- **To be shown first:** a donut less a half space past its ring has the
+  rest of the torus as its face, round one contractible oval. That oval winds
+  round its hole −1 times, so the sign of the winding would call a sound face
+  inside-out. Brief `briefs/check-6-ruling-on-the-survey.md`.
+
+### 2026-12-25 09:41Z: check-in (SCALAR orchestrator)
+
+- **PR 10923**: the correction is read (`93896aedd3c`). The iso, focal and
+  spiric envelopes all enter as bounds, and each comment says which bound. It
+  merges on geom-brep's fast set, clippy and the gates.
+- **PR 11066**, the first half of
+  `a-margin-less-a-bound-answers-the-side-the-bound-does-not-show`: read, and
+  right as far as I can see. 87 readings in `sweep` and `topo` go from past to
+  undecided, and none turns. It adds the door that PR 10923 adds, so it takes
+  that one in first; then a single review.
+- **PR 11058** (P0): my message of 08:57Z had not reached its lane, which was
+  in one turn from before it. Sent again with an interrupt. **For the
+  orchestrator: a lane that waits on a long run in the foreground hears nothing.
+  A message without an answer after half an hour is looked into.**
+- **The nightly** `51731502766` is read whole: ten reds on no row, all in
+  GREEN's
+  `main-red-ten-slow-sweep-rows-no-row-holds-at-977a256b55`.
