@@ -64,6 +64,32 @@ fn a_search_of_pairs_marks_no_pair_it_hands_on() {
     assert_eq!(marks, [(NEAR.site(), MarkItem::Searched)]);
 }
 
+/// **Every pair near of two trees is asked as one tree is, item by item**:
+/// the marks are those of [`Bvh::within`] for each item in turn, an item
+/// that nothing is near among them, and so are the pairs, at any pad.
+#[test]
+fn the_pairs_near_leave_the_marks_of_each_item_asked_in_turn() {
+    let at = |x: f64| boxed([x, 0.0, 0.0], [x + 0.5, 1.0, 1.0]);
+    let of = [at(0.0), at(50.0), at(5.0), at(9.0), at(2.0), at(-40.0)];
+    let (a, b) = (
+        Bvh::build(&of),
+        Bvh::build(&[9.2, 0.2, 0.4, 5.9, 30.0].map(at)),
+    );
+    for pad in [0.0, 0.5, 3.0, -1.0, f64::NAN] {
+        let bracket = Bracket::open();
+        let pairs = a.pairs_within(NEAR, &b, pad);
+        let marks = bracket.finish().marks;
+        let bracket = Bracket::open();
+        let each: Vec<_> = of
+            .iter()
+            .enumerate()
+            .flat_map(|(i, x)| b.within(NEAR, x, pad).into_iter().map(move |j| (i, j)))
+            .collect();
+        assert_eq!(pairs, each, "pad {pad}");
+        assert_eq!(marks, bracket.finish().marks, "pad {pad}");
+    }
+}
+
 /// **A search marks that it ran and no candidate**: the record's list of
 /// one is the candidates that stand.
 #[test]
