@@ -115,9 +115,7 @@ mod tests {
     use super::*;
     use geom_core::test_support::RawEnds as _;
 
-    /// `Σ cₖ·xᵏ` of a Bernstein row's own polynomial about `at`, by its exact
-    /// coefficients there: the row of `(x + 1)·(x − 2)·…` would hide a
-    /// binomial, so the row is `(−1)ʲ·(1 + j)`.
+    /// The row `(−1)ʲ·(1 + j)`, whose differences vanish at no order.
     fn row(p: usize) -> Vec<Interval> {
         #[allow(clippy::cast_precision_loss)]
         (0..=p)

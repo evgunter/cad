@@ -92,8 +92,8 @@ fn size(g: &TaylorRows<CARRIED>, w: &TaylorRows<CARRIED>) -> f64 {
 
 /// `∫₀¹ G/w³` from the Bernstein rows of `G` and `w` (module docs), `None`
 /// where [`PANELS`] panels do not settle it. The panels it reads are counted
-/// in `read`, answered or not. Over a weight of one
-/// coefficient it is the mean of `G`'s row over the cube.
+/// in `read`, answered or not. Over a weight of one coefficient it is the
+/// mean of `G`'s row over the cube.
 pub(super) fn integral(g: &[Interval], w: &[Interval], read: &mut usize) -> Option<Interval> {
     if let [w] = w {
         let sum = g.iter().fold(Interval::zero(), |sum, &c| sum + c);
@@ -182,8 +182,7 @@ mod tests {
 
     /// `∫₀¹ (g₀ + g₁ξ + g₂ξ²)/(1 + a²ξ²)³ dξ`: with `b = 1 + a²`,
     /// `1/(4b²) + 3/(8b) + 3·atan(a)/(8a)` of `g₀`, `(1 − 1/b²)/(4a²)` of
-    /// `g₁`, and of `g₂` the first of these less `∫ dξ/(1 + a²ξ²)²`, over `a²`
-    /// and with its sign.
+    /// `g₁`, and of `g₂` `∫ dξ/(1 + a²ξ²)²` less the first of these, over `a²`.
     fn round([g0, g1, g2]: [f64; 3], a: f64) -> f64 {
         let b = 1.0 + a * a;
         let third = 0.25 / (b * b) + 0.375 / b + 0.375 * a.atan() / a;
@@ -194,9 +193,8 @@ mod tests {
     /// **The answer holds the closed form over a weight that is no line**, as
     /// every arc's is, to about its rounding: `G` of degree 0 to 2, raised to
     /// degree 13, over `1 + a²ξ²`, at weights up to a thousand to one. Red
-    /// where a coefficient above the first loses a term, where `w`'s or `G`'s
-    /// are taken at the panel's middle alone, and where the cube is read as a
-    /// square.
+    /// where a binomial is read as one, where `w`'s coefficients are taken at
+    /// the panel's middle alone, and where the cube is read as a square.
     #[test]
     fn an_integral_over_a_round_weight_holds_the_closed_form() {
         for a in [0.5f64, 1.0, 3.0, 10.0, 31.0] {
