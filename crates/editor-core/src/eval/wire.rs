@@ -21,6 +21,7 @@
 //! members; this layer names the
 //! judgements and the steps it returns ([`fold_members`]).
 
+use std::borrow::Cow;
 use std::sync::Arc;
 
 use geom_core::{
@@ -615,7 +616,12 @@ where
                 tol,
             ))
         }
-        Node::Loft { first, then, .. } => {
+        Node::Loft {
+            first,
+            then,
+            matching,
+            ..
+        } => {
             let sections = core::iter::once(*first)
                 .chain(then.iter().map(|section| section.profile))
                 .enumerate()
@@ -637,7 +643,9 @@ where
             let views = (0..sections.len())
                 .map(|i| seat_view(O::Section(i)))
                 .collect::<Result<Vec<_>, _>>()?;
-            constructed(wire_loft(id, &sections, &ids, &stations, &views, vals, tol))
+            constructed(wire_loft(
+                id, &sections, &ids, &stations, matching, &views, vals, tol,
+            ))
         }
         Node::Sweep { profile, path, .. } => {
             let operands = (at(O::Profile, *profile)?, at(O::Path, *path)?);
@@ -817,7 +825,7 @@ where
             // the band door first, as at every op that does.
             band(tol)?;
             let rows: Vec<(O, crate::VarId)> = members
-                .rows()
+                .seated()
                 .into_iter()
                 .map(|(seat, read)| (seat, read.read))
                 .collect();
@@ -827,19 +835,24 @@ where
                 .zip(&each)
                 .map(|(&(seat, read), (view, projected))| {
                     let of = at(seat, read)?;
-                    // A yield read whole is its family; one projected to a
-                    // member (`xs[i]`) is that member's one body.
-                    Ok((
-                        of,
-                        read,
-                        view,
-                        doc.yielding(read)
-                            .filter(|_| !projected)
-                            .map(|_| port_of(doc, read, of)),
-                    ))
+                    // A yield read whole is its family, less the members
+                    // its splice leaves out; one projected to a member
+                    // (`xs[i]`) is that member's one body.
+                    let family = match doc.yielding(read).filter(|_| !projected) {
+                        Some(_) => {
+                            let less = node.family_read(seat).unwrap_or_default();
+                            Some(family_less(
+                                of,
+                                family_read(view, of, port_of(doc, read, of))?,
+                                &left_out_values(vals, seat, less)?,
+                            )?)
+                        }
+                        None => None,
+                    };
+                    Ok((of, read, view, family))
                 })
                 .collect::<Result<Vec<_>, NodeErrorKind>>()?;
-            wire_assemble(id, &reads, tol)
+            wire_assemble(id, reads, tol)
         }
         // A space DENOTES NO BODY.
         Node::World | Node::Space => {
@@ -1628,7 +1641,7 @@ pub(super) fn gather_bodies<T: topo::AtRestPolicy + Decide>(
     port: u8,
 ) -> Result<super::FamilyBodies<T>, NodeErrorKind> {
     let members = &family.members;
-    let places = members
+    let places: Vec<super::FamilyPlace<T>> = members
         .members
         .iter()
         .map(|(at, member)| {
@@ -1637,19 +1650,33 @@ pub(super) fn gather_bodies<T: topo::AtRestPolicy + Decide>(
                 ..place
             })
         })
-        .collect::<Result<Vec<_>, _>>()?;
+        .collect::<Result<_, _>>()?;
+    family_of(family.node, &members.over, places)
+}
+
+/// **The family of bodies over `places`**, of the family `node` defines
+/// over the indices `over`: the one name table over them, each body
+/// named by its member's own index values, and their carries together.
+fn family_of<T: topo::AtRestPolicy + Decide>(
+    node: RecipeNodeId,
+    over: &Arc<[crate::VarId]>,
+    places: Vec<super::FamilyPlace<T>>,
+) -> Result<super::FamilyBodies<T>, NodeErrorKind> {
     let tables: Vec<(names::MemberAt, &NameTable)> = places
         .iter()
-        .map(|place| (members.member_at(&place.at), place.names.table()))
+        .map(|place| {
+            let at = over.iter().copied().zip(place.at.iter().copied());
+            (at.collect(), place.names.table())
+        })
         .collect();
     let raw: Vec<Option<&topo::Body<T>>> = places
         .iter()
         .map(|place| place.body.as_ref().map(super::Framed::body))
         .collect();
-    let table = names::name_family(family.node, &tables, &raw).map_err(NodeErrorKind::Naming)?;
+    let table = names::name_family(node, &tables, &raw).map_err(NodeErrorKind::Naming)?;
     let carry = super::Carry::of_family(places.iter().map(|place| place.carry.clone()).collect());
     Ok(super::FamilyBodies {
-        over: members.over.clone(),
+        over: Arc::clone(over),
         places,
         names: super::OutputNames::new(table, Arc::default()),
         carry,
@@ -1724,6 +1751,71 @@ fn family_read<'v, T: topo::AtRestPolicy + Decide>(
             Err(wrong_operand(value, at, super::family::FAMILY))
         }
     }
+}
+
+/// **`bodies`, `node`'s family, less its members at the index values
+/// `less`** (a list's `…xs less xs[k]`, D10 `[repetition]`): the members
+/// that stay, each at its own index values and by its own names.
+///
+/// # Errors
+///
+/// [`NodeErrorKind::MemberLeftOut`] for a key the family has no member at,
+/// and for two keys of one member.
+fn family_less<'v, T: topo::AtRestPolicy + Decide>(
+    node: RecipeNodeId,
+    bodies: &'v super::FamilyBodies<T>,
+    less: &[Vec<i64>],
+) -> Result<Cow<'v, super::FamilyBodies<T>>, NodeErrorKind> {
+    if less.is_empty() {
+        return Ok(Cow::Borrowed(bodies));
+    }
+    let refused = |key: &[i64], fault| NodeErrorKind::MemberLeftOut {
+        input: node,
+        at: key.to_vec(),
+        fault,
+    };
+    let mut out = std::collections::BTreeSet::new();
+    for key in less {
+        let place = (key.iter())
+            .map(|&v| u32::try_from(v).ok())
+            .collect::<Option<Vec<u32>>>()
+            .and_then(|at| bodies.position(&at))
+            .ok_or_else(|| refused(key, super::LeftOutFault::NoSuchMember))?;
+        if !out.insert(place) {
+            return Err(refused(key, super::LeftOutFault::Twice));
+        }
+    }
+    let places = (bodies.places.iter().enumerate())
+        .filter(|(i, _)| !out.contains(i))
+        .map(|(_, place)| place.clone())
+        .collect();
+    family_of(node, &bodies.over, places).map(Cow::Owned)
+}
+
+/// **The index values of each member the family read at `seat` leaves
+/// out** ([`SlotId::LeftOut`]), `less` holding the keys as stored. A
+/// family that is the whole argument leaves none out.
+fn left_out_values<T>(
+    vals: &SlotValues<T>,
+    seat: crate::OperandSlot,
+    less: &[Vec<crate::VarId>],
+) -> Result<Vec<Vec<i64>>, NodeErrorKind> {
+    let (crate::OperandSlot::Member(i) | crate::OperandSlot::Cut(i)) = seat else {
+        return Ok(Vec::new());
+    };
+    let entry = spelled_place(i)?;
+    (0u32..)
+        .zip(less)
+        .map(|(key, at)| {
+            (0u32..)
+                .zip(at)
+                .map(|(k, _)| {
+                    let slot = SlotId::LeftOut { entry, key, k };
+                    slots::count(vals, slot).ok_or(NodeErrorKind::MissingSlot { slot })
+                })
+                .collect()
+        })
+        .collect()
 }
 
 /// **A family of bodies read whole, as its bodies** (a splice, `…xs`, an
@@ -2532,51 +2624,9 @@ fn wire_profile<T: crate::mate::SolveScalar + geom_core::Bounds + super::Profile
         pieces: pre.pieces.clone(),
         lines,
         edge_radii: edge_radii(program, pre),
-        forms: written_forms(program, pre),
         frame,
         frame_datum,
     }))
-}
-
-/// **How each canonical loop is written** ([`ProfileValue::forms`]), a
-/// block's as the loop it repeats.
-fn written_forms(
-    program: &ProfileProgram,
-    pre: &ProfilePre,
-) -> Vec<(sweep::LoopForm, Option<usize>)> {
-    use crate::program::LoopProgram as L;
-    fn form<S>(program: &L<S>) -> sweep::LoopForm {
-        match program {
-            L::Circle { .. } => sweep::LoopForm::Circle,
-            L::CircleSplit { .. } => sweep::LoopForm::SplitCircle,
-            // A section with an ellipse refuses before its vertices are
-            // counted, so no sentence reads its form.
-            L::Ellipse { .. } => sweep::LoopForm::Unsaid,
-            L::Rectangle { .. } => sweep::LoopForm::Rectangle,
-            L::Chain(_) => sweep::LoopForm::Path,
-            L::Each { body, .. } => form(body),
-        }
-    }
-    pre.naming
-        .loops
-        .iter()
-        .map(|anchor| {
-            let written = pre
-                .written
-                .loop_(anchor.kernel_loop as usize)
-                .map(|at| at.loop_() as usize);
-            match written.and_then(|at| Some((at, program.loops.get(at)?))) {
-                Some((at, program_loop)) => {
-                    (form(program_loop), (program.loops.len() > 1).then_some(at))
-                }
-                None => unreachable!(
-                    "kernel loop {} has no written loop: the anchor names a loop the program \
-                     drew",
-                    anchor.kernel_loop
-                ),
-            }
-        })
-        .collect()
 }
 
 /// **The per-edge radius expressions, in the sweep's own indexing** —
@@ -2652,8 +2702,8 @@ fn edge_radii(program: &ProfileProgram, pre: &ProfilePre) -> Vec<Vec<Option<crat
 /// # What it writes
 ///
 /// The body and the name table (profile refs in canonical numbering).
-/// The body stands in the profile's frame, `lift` along the profile's
-/// `z` where it is lifted ([`super::ProfileValue::lifted`]).
+/// The body stands in the profile's frame, moved by `lift` there where
+/// it is lifted ([`super::ProfileValue::lifted`]).
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a lowering at the boolean lane's
 // header, ratified for the sweep's BVH brackets; a caller spelling the verb's header, reading no
 // bound of its own
@@ -2664,7 +2714,7 @@ fn wire_swept<T: crate::mate::SolveScalar + geom_core::Bounds + topo::AtRestPoli
     profile: RecipeNodeId,
     results: &View<'_, T>,
     tol: Tol,
-    lift: Option<T>,
+    lift: Option<Vec3<T>>,
 ) -> OpResult<T> {
     let vp = operand(results, profile, super::family::PROFILE, |v| {
         match &v.payload {
@@ -2677,7 +2727,7 @@ fn wire_swept<T: crate::mate::SolveScalar + geom_core::Bounds + topo::AtRestPoli
     // Eager N4 emission, BEFORE the structural handoff is taken apart.
     let out = (verb.read)(id, bundle, &vp.pieces)?;
     let body = Arc::new(out.body);
-    // A lifted sweep stands `by` along its profile's `z`, a placement
+    // A lifted sweep stands `by` from its profile, a placement
     // of its own, so it asks where it stands as a placed copy does.
     let framed = match lift {
         None => vp.framed(body, id, tol)?,
@@ -2688,13 +2738,14 @@ fn wire_swept<T: crate::mate::SolveScalar + geom_core::Bounds + topo::AtRestPoli
     Ok(OpOut::plain(ValuePayload::Body(framed), out.table))
 }
 
-/// **Extrudes a profile along its own normal by a signed depth**
-/// (`Node::Extrude`) — the distance slot read, and the generic lowering
-/// from there. The sweep takes a size and refuses one that is not
-/// definitely positive; on its verdict that the depth `d` is definitely
-/// negative, the extrude is the sweep of `|d|` whose start cap sits `d`
-/// along the profile's `z`. Its zero and its band are the sweep's to
-/// refuse.
+/// **Extrudes a profile by a signed depth, leaning by its slides**
+/// (`Node::Extrude`) — the translation its slots come to
+/// ([`slots::translation`]), and the generic lowering from there. The
+/// sweep takes a depth that is a size and refuses one that is not
+/// definitely positive; on its verdict that the depth is definitely
+/// negative, the extrude is the sweep back up from its far end: by the
+/// translation reversed, from a start cap standing the whole translation
+/// from the profile. Its zero and its band are the sweep's to refuse.
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a lowering at the boolean lane's
 // header, ratified for the sweep's BVH brackets; a caller spelling the verb's header, reading no
 // bound of its own
@@ -2705,21 +2756,12 @@ fn wire_extrude<T: crate::mate::SolveScalar + geom_core::Bounds + topo::AtRestPo
     vals: &SlotValues<T>,
     tol: Tol,
 ) -> OpResult<T> {
-    let distance = slot_scalar(vals, SlotId::Distance);
+    let by = declared(slots::translation(vals), SlotId::Distance);
     let verb = crate::verbs::sweep::extrude();
-    let along = sweep::ExtrudeSide::Along;
-    match wire_swept(&verb, (distance, along), id, profile, results, tol, None) {
+    match wire_swept(&verb, by, id, profile, results, tol, None) {
         Err(NodeErrorKind::Extrude(sweep::ExtrudeError::NegativeDepth { .. })) => {
-            let size = T::zero() - distance;
-            wire_swept(
-                &verb,
-                (size, along),
-                id,
-                profile,
-                results,
-                tol,
-                Some(distance),
-            )
+            let back = Vec3::zero() - by;
+            wire_swept(&verb, back, id, profile, results, tol, Some(by))
         }
         swept => swept,
     }
@@ -4394,29 +4436,6 @@ fn wire_mirror<T: Decide + topo::AtRestPolicy>(
     )?))
 }
 
-/// **The place among `count` bodies of `of` the count in `slot`
-/// picks**: a piece's family's members in index order. A negative index
-/// and one past the end refuse alike
-/// ([`NodeErrorKind::MemberOutOfRange`]). A list past u32 is its
-/// minting op's own emission bug, refused before any index is judged
-/// against it.
-fn instance_of(
-    of: RecipeNodeId,
-    count: usize,
-    vals: &SlotValues<impl Decide>,
-    slot: SlotId,
-) -> Result<u32, NodeErrorKind> {
-    let index = slots::count(vals, slot).ok_or(NodeErrorKind::MissingSlot { slot })?;
-    let count = names::narrow(count, names::Numbered::OutputBody).map_err(NodeErrorKind::Naming)?;
-    u32::try_from(index)
-        .ok()
-        .filter(|i| *i < count)
-        .ok_or(NodeErrorKind::MemberOutOfRange {
-            input: of,
-            at: vec![index],
-        })
-}
-
 /// **The index values a node's indexed read at `seat` writes**: its
 /// `rank` index slots, in order.
 fn seat_indices<T>(
@@ -4607,7 +4626,7 @@ fn member_read<T: Decide>(
 /// the operation it reads: a split's port is that half (FORK-1: a
 /// split defines two bodies); an indexed read at a body seat
 /// ([`crate::BodyRead`], DM3) is the family's member its index picks
-/// ([`instance_of`]). Either is the body alone with the operation's
+/// ([`member_at`]). Either is the body alone with the operation's
 /// part count: a half with its own output's table (N1, the scope), a
 /// member with the family's table projected onto it
 /// ([`NameTable::project`]), so an indexed read and the `Part` spelling
@@ -4638,7 +4657,7 @@ fn reads_projected<'r, T: topo::AtRestPolicy + Decide>(
             let indexed = node
                 .body_read(seat)
                 .is_some_and(crate::BodyRead::is_indexed);
-            let (at, _, value) = pick_of((var, &path), placement, indexed, seat, (results, vals))?;
+            let (at, _, value) = pick_of((var, &path), placement, indexed, results)?;
             replaced.push(reads::Replacement {
                 at,
                 value,
@@ -4711,16 +4730,15 @@ pub(crate) fn projected_table<T: topo::AtRestPolicy + Decide>(
 /// **One piece of a copy, read by its pick** ([`crate::VarDef::Pick`]):
 /// the copy's pieces walked by the pick's path, the piece reached where
 /// its holder stands, with its own names, and what it carries as a copy
-/// carries it ([`super::Carry::copied`]), its source the piece's read;
-/// for a piece that is a family, the member at the read's index. A path
-/// naming no piece, and a read at the other shape, refuse typed: which
-/// pieces a copy holds is this evaluation's to answer.
+/// carries it ([`super::Carry::copied`]), its source the piece's read. A
+/// path naming no piece, and a piece that is a family, refuse typed:
+/// which pieces a copy holds is this evaluation's to answer. No door
+/// admits an index at a pick, which reads one body.
 fn pick_of<T: topo::AtRestPolicy + Decide>(
     (var, path): (crate::VarId, &[crate::VarId]),
     placement: RecipeNodeId,
     indexed: bool,
-    seat: crate::OperandSlot,
-    (results, vals): (&View<'_, T>, &SlotValues<T>),
+    results: &View<'_, T>,
 ) -> Result<(RecipeNodeId, u32, super::NodeValue<T>), NodeErrorKind> {
     let value = value_as(results, placement, super::family::BODY)?;
     let mut pieces = value.carry.pieces.as_ref();
@@ -4735,29 +4753,18 @@ fn pick_of<T: topo::AtRestPolicy + Decide>(
     let Some(piece) = reached else {
         return Err(NodeErrorKind::NoSuchPiece { pick: var, at: 0 });
     };
-    if piece.family != indexed {
+    if piece.family || indexed {
         return Err(NodeErrorKind::PieceShape {
             pick: var,
             family: piece.family,
         });
     }
-    let bodies = &piece.bodies;
-    let (body, table, member_carry) = if indexed {
-        let index = instance_of(placement, bodies.len(), vals, SlotId::Index { seat, k: 0 })?;
-        let body = bodies[index as usize].clone();
-        let table = piece
-            .table
-            .project(index)
-            .map_err(|dup| NodeErrorKind::Naming(names::NamingError::from(dup)))?;
-        (body, table, piece.carry.member(index as usize))
-    } else {
-        let [body] = &bodies[..] else {
-            unreachable!("a piece that is a body holds one place")
-        };
-        (body.clone(), piece.table.as_ref().clone(), &piece.carry)
+    let [body] = &piece.bodies[..] else {
+        unreachable!("a piece that is a body holds one place")
     };
+    let (body, table) = (body.clone(), piece.table.as_ref().clone());
     // The piece already stands where its holder stands.
-    let carry = member_carry.copied(
+    let carry = piece.carry.copied(
         super::carry::Stands::Still,
         &crate::coincide::CitedInput::Read(piece.read),
     )?;
@@ -5444,7 +5451,7 @@ fn wire_combine<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     (op, node, bodies): (
         BooleanOp,
         &Node<ProfileProgram>,
-        &crate::Bodies<crate::BodyRead<crate::VarId>>,
+        &crate::Bodies<crate::VarId>,
     ),
     id: RecipeNodeId,
     (results, vals, params): (&Reads<'_, T>, &SlotValues<T>, &crate::expr::VarEnv<T>),
@@ -5493,7 +5500,7 @@ fn member_reads<T: Decide + topo::AtRestPolicy>(
     (op, node, bodies, seats): (
         BooleanOp,
         &Node<ProfileProgram>,
-        &crate::Bodies<crate::BodyRead<crate::VarId>>,
+        &crate::Bodies<crate::VarId>,
         crate::operand::Seats,
     ),
     id: RecipeNodeId,
@@ -5503,37 +5510,39 @@ fn member_reads<T: Decide + topo::AtRestPolicy>(
 ) -> Result<MemberReads<T>, NodeErrorKind> {
     use crate::OperandSlot as O;
     let mut met_empty = false;
-    // Each member of a family of bodies read whole (the one door,
-    // [`super::FamilyResult::bodies`]), in index order, each named as the
-    // family names it at its place, that member alone
-    // ([`names::name_member`]).
+    // Each member of the family of bodies read at `slot` (the one door,
+    // [`super::FamilyResult::bodies`]) that the splice does not leave out
+    // ([`family_less`]), in index order, each named as the family names
+    // it, that member alone ([`names::name_member`]).
     // Each takes the places from `first` on, one per member, ∅ or not.
-    let whole = |read: crate::VarId, at: RecipeNodeId, results: &View<'_, T>, first: usize| {
-        let bodies = family_read(results, at, port_of(doc, read, at))?;
-        let held = spliced_bodies(bodies)
-            .map(|(i, body, place)| {
-                let table = names::name_member(
-                    at,
-                    &bodies.member_at(i),
-                    place.names.table(),
-                    Some(body.body()),
-                )
-                .map_err(NodeErrorKind::Naming)?;
-                Ok(MemberRead {
-                    read,
-                    place: spelled_place(first + i)?,
-                    node: at,
-                    framed: body.clone(),
-                    table,
-                    // Each member's own, its records keyed in its arena.
-                    carry: place.carry.kept(doc, tol),
-                    pieces: None,
+    let whole =
+        |slot: O, read: crate::VarId, at: RecipeNodeId, results: &View<'_, T>, first: usize| {
+            let less = left_out_values(vals, slot, node.family_read(slot).unwrap_or_default())?;
+            let bodies = family_less(at, family_read(results, at, port_of(doc, read, at))?, &less)?;
+            let held = spliced_bodies(&bodies)
+                .map(|(i, body, place)| {
+                    let table = names::name_member(
+                        at,
+                        &bodies.member_at(i),
+                        place.names.table(),
+                        Some(body.body()),
+                    )
+                    .map_err(NodeErrorKind::Naming)?;
+                    Ok(MemberRead {
+                        read,
+                        place: spelled_place(first + i)?,
+                        node: at,
+                        framed: body.clone(),
+                        table,
+                        // Each member's own, its records keyed in its arena.
+                        carry: place.carry.kept(doc, tol),
+                        pieces: None,
+                    })
                 })
-            })
-            .collect::<Result<Vec<_>, NodeErrorKind>>()?;
-        let met_empty = bodies.places.iter().any(|p| p.body.is_none());
-        Ok::<_, NodeErrorKind>((held, met_empty, bodies.places.len()))
-    };
+                .collect::<Result<Vec<_>, NodeErrorKind>>()?;
+            let met_empty = bodies.places.iter().any(|p| p.body.is_none());
+            Ok::<_, NodeErrorKind>((held, met_empty, bodies.places.len()))
+        };
     // The next member's place as spelled.
     let mut next = 0;
     let mut members = Vec::new();
@@ -5550,7 +5559,7 @@ fn member_reads<T: Decide + topo::AtRestPolicy>(
             }
             let slot = seats.of(O::Members);
             let at = super::read_at(doc, slot, family.read)?;
-            let (held, empty, _) = whole(family.read, at, &reads.view(slot), next)?;
+            let (held, empty, _) = whole(slot, family.read, at, &reads.view(slot), next)?;
             members.extend(held);
             met_empty |= empty;
         }
@@ -5563,13 +5572,13 @@ fn member_reads<T: Decide + topo::AtRestPolicy>(
                 let view = reads.view(slot);
                 let projected = reads_projected(node, &[(slot, read)], doc, (&view, vals, params))?;
                 let results = projected.as_ref().unwrap_or(&view);
-                // A splice, `…xs`, is the family's every member (D10
-                // `[repetition]`); a member read is the member its index
+                // A splice, `…xs`, is the family's every member it does not
+                // leave out (D10 `[repetition]`); a member read is the member its index
                 // takes out of the family, projected above; any other read
                 // inside a binder is of the member at the reader's own
                 // values.
                 if entry.is_splice() {
-                    let (held, empty, width) = whole(read, at, results, next)?;
+                    let (held, empty, width) = whole(slot, read, at, results, next)?;
                     members.extend(held);
                     met_empty |= empty;
                     next += width;
@@ -6427,6 +6436,16 @@ fn wire_place<T: Decide + topo::AtRestPolicy>(
     copy_of(id, (body, &table), &value.carry, map, &cites, tol)
 }
 
+/// **One operand of an assemble, read**: its operation, its read, its
+/// view, and, where it is a family, the bodies of it the list takes
+/// ([`family_less`]).
+type AssembleRead<'v, T> = (
+    RecipeNodeId,
+    crate::VarId,
+    &'v View<'v, T>,
+    Option<Cow<'v, super::FamilyBodies<T>>>,
+);
+
 /// **The assemble** (`⊔`, D10 `[operations.operators]`): each member
 /// grafted beside the others as a piece of one body, in member order,
 /// none decided against another. Its names are each member's keyed by
@@ -6437,20 +6456,20 @@ fn wire_place<T: Decide + topo::AtRestPolicy>(
 /// each member's records keyed in its own arena.
 fn wire_assemble<T: Decide + topo::AtRestPolicy>(
     id: RecipeNodeId,
-    members: &[(RecipeNodeId, crate::VarId, &View<'_, T>, Option<u8>)],
+    members: Vec<AssembleRead<'_, T>>,
     tol: Tol,
 ) -> OpResult<T> {
     let mut fused = topo::Assembled::new();
     // Each operand's bodies, read once, with its table and what it
-    // carries: a yield is the family of bodies its port yields (the one
-    // door, [`super::FamilyResult::bodies`]), each at its place; any
+    // carries: a yield is the bodies of its family the list takes, each
+    // at its place; any
     // other read is one body. ∅ is the identity of `⊔`: an empty place,
     // or an operand that is ∅, holds no body and grafts nothing.
+    let count = members.len();
     let operands = members
-        .iter()
-        .map(|&(of, read, results, yielded)| {
-            if let Some(port) = yielded {
-                let bodies = family_read(results, of, port)?;
+        .into_iter()
+        .map(|(of, read, results, family)| {
+            if let Some(bodies) = family {
                 let held = bodies.places.iter().map(|p| p.body.clone()).collect();
                 return Ok((
                     read,
@@ -6491,9 +6510,9 @@ fn wire_assemble<T: Decide + topo::AtRestPolicy>(
             .flat_map(|(_, _, _, bodies, _)| bodies.iter().flatten()),
     )
     .map_or(super::Frame::Own, |first| first.frame().clone());
-    let mut named: Vec<names::AssembledMember> = Vec::with_capacity(members.len());
-    let mut pieces: Vec<super::Piece<T>> = Vec::with_capacity(members.len());
-    let mut citing: Vec<crate::coincide::CitedInput> = Vec::with_capacity(members.len());
+    let mut named: Vec<names::AssembledMember> = Vec::with_capacity(count);
+    let mut pieces: Vec<super::Piece<T>> = Vec::with_capacity(count);
+    let mut citing: Vec<crate::coincide::CitedInput> = Vec::with_capacity(count);
     let mut parts = 0;
     for (place, (read, table, carry, bodies, family)) in operands.into_iter().enumerate() {
         let input =
@@ -6734,11 +6753,13 @@ fn need_count(
 /// functions of them, and the structure is selected on the sections'
 /// value channel (`sweep::loft_profiles`). At `Interval` a section wider
 /// than a point lofts the family it spans.
+#[allow(clippy::too_many_arguments)]
 fn wire_loft<T: crate::mate::SolveScalar + topo::AtRestPolicy>(
     id: RecipeNodeId,
     profiles: &[RecipeNodeId],
     ids: &[crate::SectionId],
     stations: &[&[crate::node::StationMove]],
+    matching: &crate::LoftMatch,
     views: &[View<'_, T>],
     vals: &SlotValues<T>,
     tol: Tol,
@@ -6775,58 +6796,113 @@ fn wire_loft<T: crate::mate::SolveScalar + topo::AtRestPolicy>(
         sections.push(value.validated.clone().on_plane(plane));
     }
     let pieces: Vec<super::ProfilePieces> = values.iter().map(|v| v.pieces.clone()).collect();
+    let joined = kernel_match(matching, profiles, &pieces, vals)?;
     // Skin refusals keep their own node-error shape (the §2
     // compatibility contract); assembly refusals arrive as `Loft`.
-    let built = sweep::loft_profiles::<T>(&sections, v_degree, tol).map_err(|e| match e {
-        sweep::LoftError::Skin(error) => NodeErrorKind::Skin {
-            error: Box::new(as_written(error, &values)),
-            sections: profiles.to_vec(),
-        },
-        other => NodeErrorKind::Loft(other),
-    })?;
-    // Eager N4 emission, BEFORE the structural handoff is dropped. The
-    // skin pairs canonical segment `k` of every section into wall `k`,
-    // so wall `k` is named by one locator per section it spans, each
-    // with that section's id.
-    let table = names::name_loft(id, &built, &pieces, ids).map_err(NodeErrorKind::Naming)?;
+    let built =
+        sweep::loft_profiles::<T>(&sections, &joined, v_degree, tol).map_err(|e| match e {
+            sweep::LoftError::Skin(error) => NodeErrorKind::Skin {
+                error: Box::new(error),
+                sections: profiles
+                    .iter()
+                    .zip(&pieces)
+                    .map(|(&profile, pieces)| super::SkinSection {
+                        profile,
+                        pieces: pieces.clone(),
+                    })
+                    .collect(),
+            },
+            other => NodeErrorKind::Loft(other),
+        })?;
+    // Eager N4 emission, BEFORE the structural handoff is dropped. Wall
+    // `k` lies between struts `k` and `k + 1`, so it is named by the piece
+    // it lies on in each section it spans, with that section's id, and by
+    // the strut it starts at where that ends part way along one.
+    let struts: Vec<crate::StrutId> = matching
+        .struts()
+        .iter()
+        .map(|strut| {
+            strut.id.unwrap_or_else(|| {
+                unreachable!(
+                    "loft {id} reached evaluation with a strut that carries no id: every door \
+                     that writes one mints it and the load door refuses a strut without"
+                )
+            })
+        })
+        .collect();
+    let table =
+        names::name_loft(id, &built, &pieces, ids, &struts).map_err(NodeErrorKind::Naming)?;
     Ok(OpOut::plain(
         ValuePayload::Body(values[0].framed(Arc::new(built.body), id, tol)?),
         table,
     ))
 }
 
-/// `error`, its loops told as they are written ([`ProfileValue::forms`]),
-/// which the kernel does not hold (`circle` and `circle_split` in two are
-/// the same two arcs to it) and which decides the pair that is said.
-fn as_written<T: Decide>(
-    error: sweep::SkinError,
-    values: &[Arc<ProfileValue<T>>],
-) -> sweep::SkinError {
-    use sweep::{SectionMismatch, SkinError};
-    let SkinError::SectionShapeMismatch {
-        section,
-        mismatch: SectionMismatch::Vertices { loop_index, .. },
-    } = error
-    else {
-        return error;
+/// **A loft's match as the skin takes it**: each strut's end found in its
+/// section's profile, by the piece it is on. A loop is walked in its
+/// canonical sense, so a fraction along a piece of a loop drawn the other
+/// way is counted from the piece's far end.
+fn kernel_match<T: Decide>(
+    matching: &crate::LoftMatch,
+    profiles: &[RecipeNodeId],
+    pieces: &[super::ProfilePieces],
+    vals: &SlotValues<T>,
+) -> Result<sweep::LoftMatch<T>, NodeErrorKind> {
+    use crate::LoftStrutEnd as E;
+    let crate::LoftMatch::Struts(struts) = matching else {
+        return Ok(sweep::LoftMatch::InOrder);
     };
-    let outlines: Vec<sweep::LoopOutline> = values
+    let struts = struts
         .iter()
         .enumerate()
-        .map(|(section, value)| {
-            let (form, number) = value.forms[loop_index];
-            sweep::LoopOutline {
-                section,
-                vertices: value.validated.loops()[loop_index].vertices().len(),
-                form,
-                number,
+        .map(|(strut, listed)| {
+            let refused = |fault| NodeErrorKind::LoftStrut { strut, fault };
+            let mut ends = Vec::with_capacity(listed.ends.len());
+            let mut on: Option<usize> = None;
+            for (section, (end, drawn)) in listed.ends.iter().zip(pieces).enumerate() {
+                let found = match end {
+                    E::Vertex { piece } => drawn.vertex_at(piece),
+                    E::Along { piece, .. } => drawn.edge_at(piece),
+                };
+                let Some((loop_index, at)) = found else {
+                    return Err(refused(super::StrutFault::NotDrawn {
+                        section,
+                        profile: profiles[section],
+                        piece: end.piece().clone(),
+                    }));
+                };
+                if *on.get_or_insert(loop_index) != loop_index {
+                    return Err(refused(super::StrutFault::LoopsApart {
+                        profiles: [profiles[0], profiles[section]],
+                    }));
+                }
+                ends.push(match end {
+                    E::Vertex { .. } => sweep::StrutEnd::Vertex(at),
+                    E::Along { .. } => {
+                        let drawn_from =
+                            need_scalar(vals, SlotId::StrutFraction { strut, section })?;
+                        sweep::StrutEnd::Within {
+                            side: at,
+                            fraction: if drawn.reversed[loop_index] {
+                                T::one() - drawn_from
+                            } else {
+                                drawn_from
+                            },
+                        }
+                    }
+                });
             }
+            let Some(loop_index) = on else {
+                unreachable!(
+                    "a strut reached evaluation with no ends: every door that writes a loft \
+                     and the load door hold it to one a section \
+                     (`edit::loft_structure_fault`)"
+                )
+            };
+            Ok(sweep::Strut { loop_index, ends })
         })
-        .collect();
-    let Some(mismatch) = SectionMismatch::among(loop_index, &outlines) else {
-        unreachable!("the kernel refused loop {loop_index}'s counts, and they agree")
-    };
-    SkinError::SectionShapeMismatch { section, mismatch }
+        .collect::<Result<_, _>>()?;
+    Ok(sweep::LoftMatch::Struts(struts))
 }
 
 /// **Section `section`'s plane**: the first section's, carried by the

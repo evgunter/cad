@@ -119,6 +119,7 @@ use super::rational::{Int, Rat};
 use super::{INDET_PI, Session, SymOp};
 
 /// The largest `|k|` in `q = k / 2ᵐ` this rule folds.
+// work-bound: construction — a larger multiple of an arctangent is not folded; the symbolic question reads it, and what it leaves unproved is built by its other spelling
 pub(super) const MAX_MULTIPLE: i128 = 32;
 
 /// **Lowest terms leans on the halving being at LEAST one.** The normal
@@ -149,6 +150,7 @@ pub(super) const MAX_MULTIPLE: i128 = 32;
 /// spelled with a `sqrt` or a denominator inside `X` mints a different
 /// atom and the residual stays NUMERIC (never false: two atoms that
 /// are not the same node are two indeterminates).
+// work-bound: construction — a finer fraction of an arctangent is not folded; the symbolic question reads it, and what it leaves unproved is built by its other spelling
 pub(super) const MAX_HALVINGS: u32 = 2;
 
 /// The argument form read as `(k / 2ᵐ) · atan(X)`: `(k, m, X)`, or

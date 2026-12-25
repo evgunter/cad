@@ -796,6 +796,7 @@ fn node_act(kind: &NodeErrorKind) -> NodeAct {
         | K::MissingInput { .. }
         | K::UnresolvedRead { .. }
         | K::AxisPiece { .. }
+        | K::LoftStrut { .. }
         | K::SelectResolve { .. }
         | K::ParamBox { .. }
         | K::Seed { .. }
@@ -806,6 +807,7 @@ fn node_act(kind: &NodeErrorKind) -> NodeAct {
         | K::NotFinished { .. }
         | K::UnfinishedLeaf { .. }
         | K::MemberOutOfRange { .. }
+        | K::MemberLeftOut { .. }
         | K::TwoBinders { .. }
         | K::YieldsNothing { .. }
         | K::IndexCount { .. }

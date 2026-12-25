@@ -254,7 +254,10 @@ that would clear it, as the editor's menu does, and the path is edited where it 
 profile is.
 
 **Extrude** inserts its node at a default depth and selects it, so its
-values are edited in its rows.
+values are edited in its rows. It starts straight, its `slide x` and
+`slide y` reading 0. Once either is not zero, the picture draws the line
+that the extrude runs along, an arrow through its body, while it is
+selected (`marks::slant_line`).
 
 **Revolve…** asks for the line that the profile turns about, since no
 default is one that a person would keep. The picture offers the
@@ -1330,9 +1333,12 @@ member's frame.
 
 A seat that takes one body, handed a family, refuses. Where that would
 land, it offers **each member**, which writes the operation inside the
-family's own binder. *Not yet*: a combine cannot read one member of a
-family that a list shows whole or that something copies
-(`work/doors/a-combine-of-a-world-copied-familys-member-leaves-the-copy-drawing-it.md`).
+family's own binder.
+
+**A click on one drawn member of a family reads that member as the body a
+subtract keeps**, and every member at any other seat of the tool, which
+takes them all at once. A row under the pick chooses one member, or every
+one again. Neither depends on what shows the family or copies it.
 
 ## The picture
 
@@ -1586,13 +1592,15 @@ It is drawn clear of the rest by a display frame, which is nobody's work:
 when it goes, nothing is said, unless a person has moved the part since.
 
 - **A feature takes the place of exactly the bodies it reads, in the
-  lists that show them.** A list is a `⊔` or the product. An entry whose
-  bodies were all read gives way to the result, however it spells them,
-  and a family of which one member was read stays, less that member,
-  beside the result. Every other entry stays as it was written. *Not yet*
-  for one member of a family that a list shows whole
-  (`work/doors/a-combine-of-a-world-copied-familys-member-leaves-the-copy-drawing-it.md`):
-  the list stays as it is, and no member that was not read is dropped.
+  lists that show them.** A list is a `⊔` or the product. The entry
+  of a body that was read, or of a family that was read whole, gives way
+  to the result, however the list spells it. A family of which one member
+  was read stays, less that member, beside the result, and stays so when
+  each of its members has been read in turn: it then shows nothing, and a
+  member that a larger count adds is in the list. Every other entry stays
+  as it was written, and no member that was not read is dropped. A family
+  added to the product after a member of it was used joins less that
+  member too, so the order of the two does not matter.
   - **Where the result goes.** It takes the place of one operand, in every
     list that shows that body, and the other operands' entries go, since
     their material is in the result or is only the tool.
@@ -1626,10 +1634,19 @@ when it goes, nothing is said, unless a person has moved the part since.
     and only where nothing else reads it. Where something does, the press
     is refused and names the reader, which would lose the body too.
   - **An operation on each member** puts each result in its own member's
-    place. A list that shows none of the members it leaves alone, the
-    tool's entry included. A mirror's images are bodies beside the
-    family's, and take no place. *Not yet* for a split, whose halves are
-    not drawn (`work/doors/a-split-of-each-member-is-not-drawn.md`).
+    place, and brings in none that the list did not show, a member it
+    leaves out among them. A list that shows none of the members it leaves
+    alone, the tool's entry included. A mirror's images are bodies beside
+    the family's, and take no place. *Not yet* for a split, whose halves
+    are not drawn (`work/doors/a-split-of-each-member-is-not-drawn.md`).
+  - **A pattern of a family** brings into a list the copies of what that
+    list held, and no others: of the whole family, all of them; of a member
+    alone, that member's. A member that the list leaves out stays out with
+    its copies, but where another body stands for it, a fillet of it say:
+    then only the copy that would stand on that body does. The copies of
+    single members are written out, and the tool says so. *Not yet*: a
+    larger count typed later adds none of those
+    (`work/doors/a-list-entry-cannot-say-the-copies-of-one-member.md`).
 - **A feature on a copy is about that copy.** It takes over what read
   the copy, and leaves the other copies alone. The pane says so, with a
   button to the original body.

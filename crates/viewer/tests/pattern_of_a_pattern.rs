@@ -507,3 +507,114 @@ fn a_pattern_of_each_copy_cut_says_what_it_takes() {
     session.pump();
     assert_eq!(members(&session, grid).len(), 2, "what it says works");
 }
+
+/// The volume of the product, in cubic centimetres.
+fn product_volume(session: &DocSession, what: &str) -> f64 {
+    let tol = Tol::witness();
+    let (doc, eval) = session.landed_pair().expect("landed");
+    let body = pncad::document::product(doc, eval, tol)
+        .unwrap_or_else(|fault| panic!("{what}: the product gathers: {fault:?}"));
+    let body = topo::Built::of(pncad::topo::Body::clone(&body));
+    let body = pncad::topo::finish(body, tol)
+        .unwrap_or_else(|open| panic!("{what}: the product is at rest: {open:?}"));
+    1e6 * pncad::topo::test_support::pinned_volume(what, &body, tol).volume
+}
+
+/// **The grid brings into a list the copies of what the list held, and no
+/// others**: all of them for the whole row; for members written out, for one
+/// read through a source, and for a row less some, those of the members it
+/// held; and nothing for a member that only a feature of it stood for, whose
+/// place the member's first copy does not take. By volume, where the list is
+/// the product, stands in it, and is placed as a copy.
+///
+/// Red if the grid's entry is the whole grid whatever the list held, which
+/// puts a plain box over its own shell.
+#[test]
+fn a_grid_brings_a_list_the_copies_of_what_it_held() {
+    let tol = Tol::witness();
+    let (session, _, family) = a_row();
+    let doc = session.committed_doc();
+    let raw = viewer::world::original_of(doc, family);
+    let at = |i: i64| viewer::combine::member_read(family, &[i]);
+    let whole = || Spell::all(BodyRead::plain(Operand::from(family)));
+    let less = |i: i64| {
+        Spell::less(
+            BodyRead::plain(Operand::from(family)),
+            vec![vec![Formula::count(i)]],
+        )
+    };
+    let alone = |node: RecipeNodeId| Spell::One(BodyRead::plain(Operand::from(node)));
+    let (doc, shell) = common::inserted(doc, Node::shell(at(1), len(0.002), Vec::new()), tol);
+    let (doc, loose) = common::world_copy(&doc, raw, tol);
+    let doc = common::drawn::pinned(doc, loose, &common::drawn::translated([0.0, 0.3, 0.0]));
+    let one = 4.0;
+    let shelled = one - 1.6 * 1.6 * 0.6;
+    let source = Spell::One(BodyRead::plain(Operand::source(at(1))));
+    let cases = [
+        ("the row", vec![whole(), alone(loose)], 4.0 * one, 7.0 * one),
+        (
+            "two members",
+            vec![Spell::One(at(1)), Spell::One(at(2)), alone(loose)],
+            3.0 * one,
+            5.0 * one,
+        ),
+        (
+            "a source of one",
+            vec![source, alone(loose)],
+            2.0 * one,
+            3.0 * one,
+        ),
+        (
+            "two and a shell of the third",
+            vec![Spell::One(at(0)), alone(shell), Spell::One(at(2))],
+            2.0 * one + shelled,
+            4.0 * one + shelled,
+        ),
+        (
+            "the row less one",
+            vec![less(1), alone(loose)],
+            3.0 * one,
+            5.0 * one,
+        ),
+        (
+            "the row less one, and its shell",
+            vec![less(1), alone(shell)],
+            2.0 * one + shelled,
+            5.0 * one + shelled,
+        ),
+    ];
+    for (what, entries, was, want) in cases {
+        let listing = |doc: &Doc<ProfileProgram>, entries| {
+            let members = Bodies::Spelled(entries);
+            common::inserted(doc, Node::Assemble { members }, tol)
+        };
+        let (doc, list) = listing(&doc, entries);
+        let (grouped, group) = listing(&doc, vec![alone(list)]);
+        let (placed, copy) = common::world_copy(&doc, list, tol);
+        let placed =
+            common::drawn::pinned(placed, copy, &common::drawn::translated([0.0, 0.0, 0.3]));
+        let ways = [
+            ("in the slot", doc, list),
+            ("in a group", grouped, group),
+            ("in a placed copy", placed, copy),
+        ];
+        for (way, doc, product) in ways {
+            let what = format!("{what}, {way}");
+            let product = pncad::document::DocEdit::SetProduct {
+                product: Some(product.into()),
+            };
+            let doc = pncad::document::apply(&doc, &product, tol).expect("a product");
+            let mut session = common::inline_without_door(doc.doc, tol);
+            session.pump();
+            let before = session.committed_doc().clone();
+            let stood = product_volume(&session, &what);
+            assert!(near(stood, was), "{what}: the premise, {stood} not {was}");
+            session_insert(&mut session, row(family, TargetAxis::Y, 2, ALONG_Y));
+            session.pump();
+            let got = product_volume(&session, &what);
+            assert!(near(got, want), "{what}: {got}, not {want}");
+            assert!(session.perform(SessionOp::Undo).refusal.is_none());
+            assert!(session.committed_doc().bit_eq(&before), "{what}: one undo");
+        }
+    }
+}
