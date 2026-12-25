@@ -3870,3 +3870,9 @@ build and takes ten seconds.
 ### 2026-12-25 13:43Z: the held readings' check is slow (SCALAR orchestrator)
 
 - PR 11092's lane found that main's check of held readings (`replay_or_derive`, test builds alone) makes a donut's slow Boolean row take over 23 minutes where it took 26 s. Filed with ATTEMPTS (`the-check-behind-a-held-reading-makes-slow-boolean-rows-many-times-slower`). Our lanes that run slow Boolean rows may switch the check off locally, uncommitted, and say so.
+
+### 2026-12-25 13:54Z: PR 11121 in review (SCALAR orchestrator)
+
+- **PR 11121**, the rest of a closed surface (P1), is in its FULL review (single tier: about 80 lines, but a rule that a wrong sign would turn round silently), frozen at `266f793cb0c`. The merge of PR 11092 waits for it.
+- Its lane counts, over `sweep`'s and `topo`'s fast sets, the pairs that refuse `RestOfSurface`, and the real ones that refuse `SeamBranch` since PR 11058.
+- The standing rules were read again; nothing in them has changed.
