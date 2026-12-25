@@ -4505,6 +4505,25 @@ fn near_passage<N: geom_core::decision::Names, T: Decide>(
     Reach::of(read.map_err(N::erase)).within()
 }
 
+/// Whether the crossing at `at` lies within the band of `edge`, inside its
+/// span: no face can place it there, whichever side of the edge it is on.
+fn near_edge<N: geom_core::decision::Names, T: geom::StoresFoot>(
+    body: &Body<T>,
+    edge: crate::entity::EdgeKey,
+    at: Point3<T>,
+    band: Band,
+    rows: RayRows<N>,
+) -> bool {
+    let Some(span) = crate::census::edge_span(body, edge, band) else {
+        return false;
+    };
+    let floor = span.carrier().clearance(at).unwrap_or_else(T::zero);
+    let gap = span.span().foot(at, span.middle(), band).gap();
+    let read = Reach::of_line([floor, gap], rows, band).within();
+    if std::env::var("ZZT").is_ok() { eprintln!("ZZT near edge {read} floor {floor:?} gap {gap:?}"); }
+    read
+}
+
 /// **Whether the ray reaches a root of `face`'s carrier at advance
 /// `root` from where it passes the met edge `m`, in band of the
 /// carrier**: whether [`reach_margin`] decides Negative or Zero.
@@ -4852,7 +4871,15 @@ pub(crate) fn ray_crossings<N: geom_core::decision::Names, T: geom_brep::ScalarL
             // carrier past that edge, outside the face.
             if stands && !every_edge_read(body, f, &meets.whole) {
                 let off = (span.0 - t).max(t - span.1).max(zero);
-                let near = near_passage(off, band, rows);
+                let near = near_passage(off, band, rows)
+                    || (std::env::var("ZZE").is_ok() && {
+                        let at = match (c, plane) {
+                            (Cross::Plane, Some(p)) => Some(p.p),
+                            (Cross::Root(k), _) => roots[k].solved.map(|(t, _)| q + d.get() * t),
+                            _ => None,
+                        };
+                        at.is_some_and(|at| near_edge(body, m.edge, at, band, rows))
+                    });
                 let held = match (c, plane) {
                     _ if near => Ok(Some(true)),
                     (Cross::Plane, Some(p)) => {

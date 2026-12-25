@@ -263,7 +263,6 @@ pub(super) fn read<N: geom_core::decision::Names, T: geom::StoresFoot>(
                     meets.clear.insert(e);
                 }
             }
-            if std::env::var("ZZT").is_ok() && !found.is_empty() { eprintln!("ZZT fold {} {}", found.len(), match fold(&found, ray, band, rows) { Folded::Nothing => "nothing".to_string(), Folded::AtStart => "start".into(), Folded::Grazes(_) => "grazes".into(), Folded::SetAside(d) => format!("aside {d:?}"), Folded::Meets { .. } => "meets".into() }); }
             let (at, (lo, hi), gap) = match fold(&found, ray, band, rows) {
                 Folded::Nothing => continue,
                 Folded::AtStart => return Err(RayFault::Unsettled),
@@ -463,21 +462,12 @@ fn passes<T: geom::StoresFoot>(
     }
     }
     let s = if std::env::var("ZZW").is_ok() {
-        let top = |x: T| x.structure_ends().map_or(f64::INFINITY, geom_core::Ends::hi);
-        let stood = |t: T, at: Point3<T>| top((carrier.eval(t) - at).norm());
-        // the feet taken over the box: near square to the edge they narrow it
-        let (mut fed, mut on) = (span.middle(), seed);
-        for _ in 0..FEET {
-            fed = span.span().foot(on, fed, band).seed();
-            on = ray.foot(carrier.eval(fed));
-        }
-        if stood(fed, on) < stood(near, r) { near = fed; r = on; }
-        // where each member's own nearest place lies: one step more, over the box
+        // where each member's own closest approach lies: one step more, over the box
         let (p, tau, d) = (carrier.eval(near), carrier.deriv(near), ray.dir.get());
         let (a, b) = (tau.dot(tau), tau.dot(d));
         let step = (T::zero() - tau.dot(p - r)) / (a - b * b);
-        let s = ray.param(r) + b * step;
-        if s.structure_ends().is_some() { s } else { ray.param(r) }
+        let moved = ray.param(r) + b * step;
+        if moved.structure_ends().is_some() { moved } else { ray.param(r) }
     } else { ray.param(r) };
     use geom_brep::curve_pair::{Reading, SpanRefusal};
     let (read, run) = geom_core::k_stats::detached(|| span.span().read(r, near, band));

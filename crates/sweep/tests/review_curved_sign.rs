@@ -17,7 +17,7 @@ use geom_core::{Band, Interval, Point2, Point3, Real, Sign, Tol, Vec3};
 use sweep::test_support::{finished, prism, prism_on, revolved_about_y_at, sketch_from_axes};
 use topo::Body;
 
-const BODIES: [&str; 11] = [
+const BODIES: [&str; 15] = [
     "cylinder",
     "rounded block",
     "concave wall",
@@ -29,6 +29,10 @@ const BODIES: [&str; 11] = [
     "cylinder cut at 70°",
     "cylinder cut at 40°",
     "bore",
+    "tube 25ε",
+    "tube 12ε",
+    "thin lens",
+    "lens to a point",
 ];
 
 /// The body `which`, its height and its radius scaled by `h` and `r`.
@@ -106,6 +110,12 @@ where
             topo::FinishedBody::into_body(cut.body().expect("a body").body.clone())
         }
         10 => revolved_about_y_at(vec![v(c(0.3), z, 0.0), v(r, z, 0.0), v(r, h, 0.0), v(c(0.3), h, 0.0)], full, tol),
+        11 | 12 => {
+            let wall = c(if which == 11 { 25.0 } else { 12.0 } * tol.eps());
+            revolved_about_y_at(vec![v(r, z, 0.0), v(r + wall, z, 0.0), v(r + wall, h, 0.0), v(r, h, 0.0)], full, tol)
+        }
+        13 => prism(vec![v(z, z, 0.02), v(r, z, 0.02)], h, tol),
+        14 => prism(vec![v(z, z, 0.5), v(r, z, -0.49)], h, tol),
         5 => revolved_about_y_at(vec![v(z, z, 0.0), v(r, z, 0.3), v(z, h, 0.0)], full, tol),
         _ => revolved_about_y_at(
             vec![
@@ -502,4 +512,39 @@ fn zz_whole_review_curved_sign() {
         println!("ZW {back:e} box    {}", say(&boxed, Point3::new(iv(c.x), iv(c.y), iv(c.z)) + k(into) * Interval::from_bounds(-half, half), band, tol));
         for g in [0.0, -1.0, -0.9, 1.0] { println!("ZW {back:e} {g:4} {}", say(&at, c + into * (g * half), band, tol)); }
     }
+}
+
+/// Every pose's answer at f64, a letter each, to `ZZOUT`: a valid solid is
+/// outside at infinity, so `I` is a wrong side whatever the pose.
+#[test]
+fn zz_truth_review_curved_sign() {
+    let tol = Tol::witness(); let band = Band::linear(tol).unwrap(); let eps = tol.eps();
+    let draws = env("REVIEW_DRAWS", 20000);
+    let lines: Vec<String> = std::thread::scope(|s| {
+        let jobs: Vec<_> = (0..BODIES.len()).map(|which| s.spawn(move || {
+            let mut x = 0x9E37_79B9_7F4A_7C15u64 ^ (which as u64 * 104_729 + 7);
+            let mut rnd = move || { x ^= x << 13; x ^= x >> 7; x ^= x << 17; (x >> 11) as f64 / (1u64 << 53) as f64 };
+            let Some(at) = body::<f64>(which, 1.0, 1.0, tol) else { return format!("{} nobody", BODIES[which]); };
+            let mut out = String::new();
+            for _ in 0..draws {
+                let frames = topo::test_support::edge_frames(&at, &[rnd()], band);
+                let f = &frames[(rnd() * frames.len() as f64) as usize];
+                // a face's crossing at a distance about 1 or 10 bands from the edge, or
+                // anywhere between, and the ray at an angle to the edge from 1e-6 to 1
+                let mut far = || { let k = match (rnd() * 4.0) as usize { 0 => 1.0 + 0.4 * (rnd() - 0.5), 1 => 10.0 + 2.0 * (rnd() - 0.5), 2 => 14.0 * rnd(), _ => 40.0 * rnd() }; (if rnd() < 0.5 { -k } else { k }) * eps };
+                let (a, b) = (far(), far());
+                let mut slope = || 10f64.powf(-6.0 * rnd()) * if rnd() < 0.5 { -1.0 } else { 1.0 };
+                let (sa, sb) = (slope(), slope());
+                let tau = f.normal.cross(f.into);
+                let n = (tau + f.normal * sa + f.into * sb).normalize();
+                let q = f.point + f.normal * a + f.into * b;
+                let r = read(&at, f.face, q, n, band);
+                out.push(match r.side { Some(true) => 'I', Some(false) => 'O', None => 'R' });
+            }
+            format!("{} {out}", BODIES[which].replace(' ', "_"))
+        })).collect();
+        jobs.into_iter().map(|j| j.join().unwrap()).collect()
+    });
+    for l in &lines { let (name, o) = l.split_once(' ').unwrap(); println!("ZT {name} O {} I {} R {}", o.matches('O').count(), o.matches('I').count(), o.matches('R').count()); }
+    if let Ok(p) = std::env::var("ZZOUT") { std::fs::write(p, lines.join("\n")).unwrap(); }
 }
