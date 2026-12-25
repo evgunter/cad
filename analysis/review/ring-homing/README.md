@@ -2,6 +2,7 @@
 
 `./run.sh c159f8d28 mn a1` builds the probe and runs scene files. `mn` is the
 minimal shapes (B2, B3, A8, A9 build on `7884bf2fa` and refuse on `c159f8d28`);
+`lost.txt` holds the 24 scenes that main builds and `c159f8d28` refuses;
 `a1` to `a6` are random walls with holes and a tool, `nr` a tool's side within
 the tolerance of the seam, `pn` round pins (minutes each).
 
