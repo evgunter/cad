@@ -1,0 +1,91 @@
+"""run.py <seed> <n> <jobs> <out>: random scenes; each with its feature and without, judged by orc.py"""
+import sys,os,time,collections,re
+sys.path[:0]=['/tmp/w','/tmp/w/br']
+from sp import *
+from gen import *
+def prof(doc,V):
+    p=Open.at((L(V[0][0]),L(V[0][1]))); n=len(V)
+    for i in range(n):
+        q=V[(i+1)%n]; T=Start if i==n-1 else (L(q[0]),L(q[1])); b=V[i][2]
+        p=p.line_to(T) if b==0 else p.arc_to(Bulge(T,b))
+    return doc.insert(Node.profile(p))
+def build(s,feat=True):
+    H=1.0; r=s['r']; doc=Doc()
+    if s.get('pocket'):
+        host=poly(doc,[(-4,-4),(4,-4),(4,4),(-4,4)],3); tool=doc.insert(Node.extrude(prof(doc,s['V']),L(3))); b=sub(doc,host,at(doc,tool,host,z=1.0)); z=1.0; end='"Start"'
+    else: tool=b=doc.insert(Node.extrude(prof(doc,s['V']),L(H))); z=H; end='"End"'
+    t0=str(tool)
+    if feat:
+        f=s['foot']; k=s['kind']
+        if k=='through': b=sub(doc,b,at(doc,poly(doc,f,4),b,z=-2))
+        elif k in('leanhole','leanpost'):
+            fr=placing.axes_at(s['fr'][0],s['fr'][1],s['fr'][2]); g=s['w']/2; c=doc.insert(Node.extrude(doc.insert(Node.polygon([(Formula.length_in(x,m),Formula.length_in(y,m)) for x,y in((-g,-g),(g,-g),(g,g),(-g,g))])),L(6 if k=='leanhole' else 1.2)))
+            t_=doc.place(c,doc.space(b),Placed.unmated(placing.moves(doc,fr))); b=sub(doc,b,t_) if k=='leanhole' else doc.insert(Node.union([b,t_]))
+        elif k=='post': b=doc.insert(Node.union([b,at(doc,poly(doc,f,1.0+.5),b,z=z-.5)]))
+        elif k=='blind': b=sub(doc,b,at(doc,poly(doc,f,2-s['t1']),b,z=H-2))
+        else: b=sub(doc,b,at(doc,poly(doc,f,s['t2']-s['t1']),b,z=H-s['t2']))
+    ev=evaluate(doc); B=ev.value(b).body(); B.validate()
+    E=[e for e in ev.all_edges(b) if re.search(r'"node": ?"%s[^"]*","path": ?\[\{"RimEdge": ?\[%s'%(re.escape(ID(tool)),end),e if isinstance(e,str) else json.dumps(e))]
+    return doc,b,ev,B,E,z
+def ID(n): return re.search(r'([0-9a-f]{12})',repr(n))[1] if False else NODEID(n)
+def NODEID(n):
+    m_=re.search(r'\d*:?([0-9a-f]{8,16})',str(n)); return m_[0] if m_ else str(n)
+def lean(s,R):
+    """turns a scene's feature into a square prism that leans: through the plate, or standing in its top"""
+    c=sum(complex(*p) for p in s['foot'])/4; w=min(max(abs(complex(*s['foot'][0])-c)*math.sqrt(2),.004),.25); tl=R.uniform(.1,.9); az=R.uniform(0,2*math.pi)
+    W=(math.sin(tl)*math.cos(az),math.sin(tl)*math.sin(az),math.cos(tl)); a=(-math.sin(az),math.cos(az),0); b=(W[1]*a[2]-W[2]*a[1],W[2]*a[0]-W[0]*a[2],W[0]*a[1]-W[1]*a[0])
+    s['kind']=R.choice(['leanhole','leanhole','leanpost']); s['pocket']=False; s['w']=w; s['tl']=tl; q=3 if s['kind']=='leanhole' else .6
+    o=(c.real-q*W[0],c.imag-q*W[1],1-q*W[2]); s['fr']=(o,a,b); s['W']=W; s['ab']=(a,b); s['c']=c; s['t1']=0.0
+def section(s,t):
+    a,b=s['ab']; W=s['W']; g=s['w']/2; out=[]
+    for x,y in((-g,-g),(g,-g),(g,g),(-g,g)):
+        p=[s['c'].real+x*a[0]+y*b[0],s['c'].imag+x*a[1]+y*b[1],x*a[2]+y*b[2]]; k=(-t-p[2])/W[2]; out.append((p[0]+k*W[0],p[1]+k*W[1]))
+    return out
+def judge(s):
+    S,ch=chain(s['V'],s['r']); r=s['r']; k=s['kind']
+    if k[:4]=='lean':
+        T=[0.0] if k=='leanpost' else [r*i/24 for i in range(25)]
+        lo=min(margin(s['V'],S,ch,section(s,t),t,r,s['verb'])[0] for t in T)
+        return ('clear' if lo>.002 else 'crosses' if lo<-.002 else 'near'),lo
+    lo,hi=margin(s['V'],S,ch,s['foot'],s['t1'],r,s['verb'])
+    if k=='void':
+        lo2,hi2=margin(s['V'],S,ch,s['foot'],s['t2'],r,s['verb'])
+        if hi2<-.002: return 'swallowed',hi2
+    if lo>.002: return 'clear',lo
+    if lo<-.002: return 'crosses',lo
+    return 'near',lo
+def blend(s,feat):
+    doc,b,ev,B,E,z=build(s,feat)
+    if len(E)!=len(s['V']) : return 'EDGES%d/%d'%(len(E),len(s['V'])),None,None
+    v0=vol(B); n=doc.insert((Node.fillet if s['verb']=='fillet' else Node.chamfer)(b,L(s['r']),E)); ev=evaluate(doc)
+    try: O=ev.value(n).body()
+    except Exception as e: return 'REF',re.sub(r'^\w+ \w+ failed: ','',str(e)),None
+    try: O.validate()
+    except Exception as e: return 'INVALID',str(e)[:200],None
+    try: q=meshcheck(O,.02,''); q='ok' if q!='OPEN' and not any(q[1:]) else str(q)
+    except Exception as e: q='NOMESH '+str(e)[:100]
+    return 'OK',vol(O)-v0,q
+def job(sd):
+    R=random.Random(sd); s=scene(R); s['seed']=sd
+    s['t2']=s['t1']+R.uniform(.05,.9)*s['r'] if s['kind']=='void' else None
+    if os.environ.get('LEAN'):
+        for _ in range(60):
+            q=dict(s); lean(q,R); S,ch=chain(q['V'],q['r'])
+            ts=[0.0,1.0] if q['kind']=='leanhole' else [0.0,.25,.6]     # stays inside the walls
+            if all(min(ch[0].dist(complex(*p)) for p in section(q,t))>.004 for t in ts): s=q; break
+        else: return s,'?',0,'NOLEAN',0.0
+    try:
+        S,ch=chain(s['V'],s['r']); T=taken(s['V'],S,ch,s['r'],s['verb'])*(1 if s['pocket'] else -1)
+        j,mg=judge(s); base=blend(s,False)
+        if base[0]!='OK': return s,j,mg,'BASE '+str(base[:2])[:260],T
+        if abs(base[1]-T)>1e-6: return s,j,mg,'BASEVOL %.8f %.8f'%(base[1],T),T
+        if base[2]!='ok': return s,j,mg,'BASEMESH '+base[2],T
+        w=blend(s,True)
+        if w[0]!='OK': return s,j,mg,w[0]+' '+str(w[1])[:330],T
+        return s,j,mg,('OK' if abs(w[1]-T)<1e-6 else 'VOL %.8f %.8f'%(w[1],T))+('' if w[2]=='ok' else ' MESH '+w[2]),T
+    except Exception as e: return s,'?',0,'EXC '+type(e).__name__+' '+str(e)[:260],0
+if __name__=='__main__':
+    from concurrent.futures import ProcessPoolExecutor as X
+    a,n,j=map(int,sys.argv[1:4]); 
+    with X(j) as x, open(sys.argv[4],'w') as f:
+        for q in x.map(job,range(a,a+n)): f.write(repr(q)+'\n'); f.flush()
