@@ -7,9 +7,10 @@ use super::{
     Checked, Reach, Unadmitted, Unreached, decide_admit, decide_lengthened, decide_reaching,
     decide_reaching_signed,
 };
+use crate::real::Real as _;
 use crate::test_support::RawEnds as _;
 use crate::test_support::{Stated, enclosure};
-use crate::{Band, Interval, Margin, Real as _, Sign, Tol};
+use crate::{Band, Decide, ErrorTextReading, Interval, Margin, Sign, Tol};
 
 crate::decisions! {
     /// What this file's rows decide.
@@ -161,6 +162,69 @@ fn a_distance_is_decided_for_every_candidate_within_the_reach() {
         matches!(near, Err(d) if d.predicate == Some(SolvedAsked::SolvedRow.erased())),
         "past the band at the point, in its gap at the nearest candidate: {near:?}"
     );
+}
+
+/// **A distance lengthened by a reach is past the band only where the
+/// nearest candidate is**, with one record for the one question: a reading
+/// whose far end alone is past is undecided, and with no reach it is read
+/// at its point. Red where the far end's sign is the answer.
+#[test]
+fn a_lengthened_distance_is_past_only_at_the_nearest_candidate() {
+    let (zero, escalate) = (band().zero(), band().escalate());
+    let read = |length: f64, reach: Option<f64>| {
+        let reach = reach.map(Reach::metres);
+        let (got, run) = crate::k_stats::detached(|| {
+            decide_lengthened(SolvedAsked::SolvedRow, Margin::of(length), reach, band())
+                .map(|d| d.sign)
+                .map_err(|e| e.erased())
+        });
+        let r = run.recorded();
+        assert_eq!(r.verdicts.len() + r.escalations.len(), 1, "one record");
+        got
+    };
+    assert_eq!(read(0.25 * zero, Some(0.5 * zero)), Ok(Sign::Zero));
+    assert_eq!(read(3.0 * escalate, Some(escalate)), Ok(Sign::Positive));
+    assert!(read(0.25 * zero, Some(2.0 * escalate)).is_err());
+    assert!(read(1.5 * escalate, Some(escalate)).is_err());
+    assert_eq!(read(1.5 * escalate, None), Ok(Sign::Positive));
+}
+
+/// **An undecided distance is said from zero up**, however far its reach
+/// passes it: no candidate stands at a negative distance. Red where the
+/// nearer end is the length less the reach unfloored.
+#[test]
+fn an_undecided_distance_is_never_said_to_be_negative() {
+    fn rows<T: Decide>(at: impl Fn(f64) -> T) {
+        let escalate = band().escalate();
+        for (length, reach, nearest) in [
+            (0.25 * escalate, 3.0 * escalate, 0.0),
+            (0.0, 3.0 * escalate, 0.0),
+            (1.5 * escalate, escalate, 0.5 * escalate),
+        ] {
+            let refused = decide_lengthened(
+                SolvedAsked::SolvedRow,
+                Margin::of(at(length)),
+                Some(Reach::metres(reach)),
+                band(),
+            )
+            .map(|d| d.sign)
+            .map_err(|e| e.erased())
+            .expect_err("the candidates do not agree");
+            println!("{refused}");
+            let ErrorTextReading::Enclosure { lo, hi } =
+                refused.margin.diagnostic_f64_for_error_text()
+            else {
+                unreachable!("two ends: {refused:?}");
+            };
+            assert!(
+                (lo - nearest).abs() <= 1e-6 * escalate && lo >= 0.0,
+                "{length:e} within {reach:e}: said from {lo:e}"
+            );
+            assert!((hi - (length + reach)).abs() <= 1e-6 * escalate, "{hi:e}");
+        }
+    }
+    rows::<f64>(|x| x);
+    rows::<Interval>(Interval::from_f64);
 }
 
 /// **A signed length is decided where both bounds agree**: a sign at
@@ -374,11 +438,7 @@ fn finality(length: f64, reach: Option<f64>, band: Band) -> [Option<bool>; 3] {
 #[test]
 fn a_refusal_under_a_reach_is_final_only_where_the_length_alone_is_in_the_band() {
     let band = Band::new(1e-9, 1e-8).expect("a band");
-    // The lengthened reading of 13.1 nm is past the band, and decides.
-    assert_eq!(
-        finality(1.31e-8, Some(1e-8), band),
-        [Some(false), None, Some(false)]
-    );
+    assert_eq!(finality(1.31e-8, Some(1e-8), band), [Some(false); 3]);
     assert_eq!(finality(5e-10, Some(4e-9), band), [Some(false); 3]);
     assert_eq!(finality(5e-9, Some(1e-9), band), [Some(true); 3]);
     assert_eq!(finality(5e-9, None, band), [Some(true); 3]);

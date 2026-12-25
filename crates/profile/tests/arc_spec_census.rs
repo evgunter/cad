@@ -241,12 +241,19 @@ fn no_verb_that_takes_a_bearing_has_a_row_at_a_leg_end() {
 
 /// **A record's bearing-taking step at a leg end is refused at that
 /// step**, as one the state does not take, in a sentence that lists
-/// what it takes; with `Tangent` before it, it replays.
+/// what it takes and names the step that gives a direction; with
+/// `Tangent` before it, it replays.
 #[test]
 fn a_bearing_taking_step_off_a_leg_end_is_refused_at_that_step() {
     let radius = spec(ArcMode::Radius, None);
     let leg_end = prefix(TipState::DirectedPoint);
+    let arc_to = |mode| Step::ArcTo(spec(mode, None));
     for step in [
+        Step::ArcTo(ArcData::End {
+            target: Target::Point(Point2::new(3.0, 4.0)),
+        }),
+        arc_to(ArcMode::Sweep),
+        arc_to(ArcMode::ArcLen),
         Step::Line(1.0),
         Step::Fillet { radius: 1.0 },
         Step::FilletArc {
@@ -279,8 +286,14 @@ fn a_bearing_taking_step_off_a_leg_end_is_refused_at_that_step() {
         // A fused verb has a row there, so its refusal lists the specs
         // that row takes.
         let no_row = matches!(step.verb(), Verb::Line | Verb::Fillet | Verb::FilletArc);
-        let named = if no_row { "Tangent" } else { "Center(Point)" };
-        assert!(refused.to_string().contains(named), "{refused}");
+        let named: &[&str] = if no_row {
+            &["Tangent"]
+        } else {
+            &["first continue smoothly (`tangent`)", "Center(Point"]
+        };
+        for named in named {
+            assert!(refused.to_string().contains(named), "{refused}");
+        }
         let declared = [leg_end.clone(), vec![Step::Tangent, step]].concat();
         reached(&declared, "the step after `Tangent`");
     }

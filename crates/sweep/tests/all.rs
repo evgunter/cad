@@ -418,6 +418,8 @@ mod a_wall_seam_takes_the_column_it_lies_on;
 mod a_wrap_tip_reads_its_full_turn_in_the_boolean;
 #[path = "a_wrap_tip_sits_on_its_faces_chart_singularity.rs"]
 mod a_wrap_tip_sits_on_its_faces_chart_singularity;
+#[path = "a_wrapped_loft_is_the_hull_of_its_sections.rs"]
+mod a_wrapped_loft_is_the_hull_of_its_sections;
 #[path = "an_annular_tube_through_a_plate.rs"]
 mod an_annular_tube_through_a_plate;
 #[path = "an_apex_lying_in_a_partners_face.rs"]
@@ -1860,6 +1862,10 @@ mod a_rods_wall_at_a_node_is_read_as_a_notch;
 mod a_slid_extrude_is_its_prism;
 #[path = "a_station_frame_is_minted_to_its_floor.rs"]
 mod a_station_frame_is_minted_to_its_floor;
+#[path = "a_wrap_is_held_to_a_minkowski_oracle.rs"]
+mod a_wrap_is_held_to_a_minkowski_oracle;
+#[path = "a_wrapped_loft_over_random_outlines.rs"]
+mod a_wrapped_loft_over_random_outlines;
 #[path = "band_mixed_chain_across_a_cut.rs"]
 mod band_mixed_chain_across_a_cut;
 #[path = "check_1_reads_no_frame_on_a_turned_disc.rs"]
