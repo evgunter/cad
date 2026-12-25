@@ -723,3 +723,20 @@ fn rv_a_window_that_holds_says_positive() {
     );
     assert!(held.iter().all(|v| v.contains("Positive")), "{held:?}");
 }
+
+/// What an `f64` answer that stands leaves open, by row.
+#[test]
+fn rv_what_an_answer_leaves_open() {
+    let mut r = Rng::from_seed(env("RV_SEED", 1));
+    let mut left: BTreeMap<String, usize> = BTreeMap::new();
+    for _ in 0..env("RV_COUNT", 4000) {
+        let (a, b, m) = pair_draw(&mut r);
+        let (class, rec, _) = met::<f64>(&a, &b, m, 0.0);
+        if class != "refused" {
+            for e in rec.1 {
+                *left.entry(e).or_default() += 1;
+            }
+        }
+    }
+    println!("left open: {left:?}");
+}
