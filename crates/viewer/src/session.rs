@@ -793,6 +793,9 @@ pub struct DocSession {
     /// **Why each copy asked of has no space of its own to go to**
     /// ([`DocSession::own_space_held`]), per moment.
     own_spaces: RunMemo<RecipeNodeId, Option<std::borrow::Cow<'static, str>>>,
+    /// What a press bends at each corner asked of ([`Current::bend`]), per
+    /// moment.
+    bends: RunMemo<crate::recourse::BendAsked, Option<crate::recourse::Bend>>,
     /// What the act that brings the product into the world is called, or
     /// its steps, per moment.
     into_world: RunMemo<(), Result<String, String>>,
@@ -1174,18 +1177,6 @@ impl<'a> Current<'a> {
     /// it, each name within the run's tables.
     pub fn speaker(self) -> pncad::document::Speaker<'a> {
         pncad::document::Speaker::of(self.doc()).within(&*self.run.evaluation)
-    }
-
-    /// [`crate::sketch::bends_at_corner`] of this run.
-    pub(crate) fn bends_at(self, corner: (RecipeNodeId, usize)) -> Vec<crate::sketch::CornerBend> {
-        crate::sketch::bends_at_corner(
-            self.doc(),
-            &self.run.evaluation,
-            corner,
-            self.session.notation(),
-            self.session.tol(),
-        )
-        .unwrap_or_default()
     }
 
     /// The run's standing ([`DocSession::run_standing`]).
@@ -1744,6 +1735,7 @@ impl DocSession {
             trial_bench: None,
             product_acts: RunMemo::default(),
             own_spaces: RunMemo::default(),
+            bends: RunMemo::default(),
             into_world: RunMemo::default(),
             drawn_alike: KeyedMemo::default(),
             axis_lines: KeyedMemo::default(),
@@ -10220,6 +10212,7 @@ impl core::fmt::Debug for DocSession {
             trial_bench: _,
             product_acts: _,
             own_spaces: _,
+            bends: _,
             into_world: _,
             drawn_alike: _,
             axis_lines: _,
