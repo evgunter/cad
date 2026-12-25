@@ -322,7 +322,11 @@ fn cylinders<T: Decide + CertifiedPolicy + CertifiedBounds>(seed: u64, n: usize,
 /// `z` under the plane, times a factor about one.
 fn back(g: &mut Rng, rho: f64, th: f64, z: f64) -> f64 {
     let c = rho * th.sin();
-    let k = if g.b() { g.r(0.3, 1.5) } else { g.log(0.1, 30.0) };
+    let k = if g.b() {
+        g.r(0.3, 1.5)
+    } else {
+        g.log(0.1, 30.0)
+    };
     k * (c + (c * c + 2.0 * rho * z).sqrt())
 }
 
@@ -358,7 +362,13 @@ fn returning(g: &mut Rng, z: f64) -> (Sec, Sec) {
         }
     };
     let d = g.log(1e-6, 1.0);
-    let cut = |g: &mut Rng| if g.b() { 0.0 } else { g.r(0.0, 0.45) * (w1 + w2) };
+    let cut = |g: &mut Rng| {
+        if g.b() {
+            0.0
+        } else {
+            g.r(0.0, 0.45) * (w1 + w2)
+        }
+    };
     let b: Sec = vec![
         (-w1, 0.0, 0.0),
         (-w1 + cut(&mut *g), -d, 0.0),
@@ -530,24 +540,33 @@ fn cylinders_from<T: Decide + CertifiedPolicy + CertifiedBounds>(
                 if whole.max(through) < z {
                     t.bad += 1;
                     if t.bad < 6 {
-                        println!("BAD CROSSING whole {whole:e} through {through:e} own {own} a {a:?} b {b:?} {each:?}");
+                        println!(
+                            "BAD CROSSING whole {whole:e} through {through:e} own {own} a {a:?} b {b:?} {each:?}"
+                        );
                     }
                 }
             } else {
                 t.unread += 1;
                 // One arc's own point, at the crossing's reach, decidedly
                 // behind the top.
-                let own_point = [(0usize, 1usize, 0usize), (n - 1, n - 1, 1)].iter().any(|&(i, e, w)| {
-                    if a[i].2 == 0.0 {
-                        return false;
-                    }
-                    let ar = arc((a[i].0, a[i].1), (a[(i + 1) % n].0, a[(i + 1) % n].1), a[i].2);
-                    let l = 0.5 * ar.r.min(a[e].0.hypot(a[e].1)).min(0.25).min(w1).min(w2);
-                    walls[w]
+                let own_point =
+                    [(0usize, 1usize, 0usize), (n - 1, n - 1, 1)]
                         .iter()
-                        .rfind(|q| q.0.hypot(q.1) <= 0.98 * l)
-                        .is_some_and(|q| q.1 < -2.0 * kz)
-                });
+                        .any(|&(i, e, w)| {
+                            if a[i].2 == 0.0 {
+                                return false;
+                            }
+                            let ar = arc(
+                                (a[i].0, a[i].1),
+                                (a[(i + 1) % n].0, a[(i + 1) % n].1),
+                                a[i].2,
+                            );
+                            let l = 0.5 * ar.r.min(a[e].0.hypot(a[e].1)).min(0.25).min(w1).min(w2);
+                            walls[w]
+                                .iter()
+                                .rfind(|q| q.0.hypot(q.1) <= 0.98 * l)
+                                .is_some_and(|q| q.1 < -2.0 * kz)
+                        });
                 one_wall += u32::from(own_point);
                 if own_point && one_wall <= 3 {
                     println!("ONE WALL {v} {each:?} a {a:?} b {b:?}");
@@ -602,7 +621,9 @@ fn cylinders_from<T: Decide + CertifiedPolicy + CertifiedBounds>(
         }
     }
     let _ = std::panic::take_hook();
-    println!("recorded: finished, of which overlapping {recorded:?}; crossings in a feather thinner than the band {feathers}; unread though one arc's point is decidedly behind {one_wall}");
+    println!(
+        "recorded: finished, of which overlapping {recorded:?}; crossings in a feather thinner than the band {feathers}; unread though one arc's point is decidedly behind {one_wall}"
+    );
     println!(
         "built {built}/{tries} rest {} cross {} unread {} bad {} missed {} smallest crossing {smallest:e} (z {z:e} Kz {kz:e})",
         t.rest, t.cross, t.unread, t.bad, t.missed
@@ -620,7 +641,10 @@ fn fuzz_cylinders() {
     cylinders::<f64>(s, count(6000), false)
 }
 fn seed(d: u64) -> u64 {
-    std::env::var("RV_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or(d)
+    std::env::var("RV_SEED")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(d)
 }
 #[test]
 fn directed_cylinders() {
@@ -760,7 +784,12 @@ fn cones_from<T: Decide + CertifiedPolicy + CertifiedBounds>(seed: u64, n: usize
             };
             let (w1, w2) = (w(), w());
             let d = g.log(1e-6, 1.0);
-            b2 = vec![(-w1, 0.0, 0.0), (-w1, -d, 0.0), (w2, -d, 0.0), (w2, 0.0, 0.0)];
+            b2 = vec![
+                (-w1, 0.0, 0.0),
+                (-w1, -d, 0.0),
+                (w2, -d, 0.0),
+                (w2, 0.0, 0.0),
+            ];
         }
         let (w1, w2) = (-b2[0].0, b2[3].0);
         // The frame of the block's top.
@@ -1013,17 +1042,35 @@ fn plans_from(seed: u64, n: usize, directed: bool) {
             let far = a.iter().map(|v| v.0.abs()).fold(0.0, f64::max);
             let end = |g: &mut Rng, w: f64| if g.b() { far + 0.1 } else { w * g.r(1.05, 4.0) };
             let right = g.b();
-            let (x0, x1) = if right { (hi, end(&mut g, hi)) } else { (-end(&mut g, -lo), lo) };
+            let (x0, x1) = if right {
+                (hi, end(&mut g, hi))
+            } else {
+                (-end(&mut g, -lo), lo)
+            };
             let (o0, o1) = if right {
                 (lo, x1.max(far) + 0.5)
             } else {
                 (x0.min(-far) - 0.5, hi)
             };
-            let (y0, y1) = if g.b() { (-1.2, 0.2) } else { (-g.r(0.55, 0.9), -g.r(0.1, 0.45)) };
+            let (y0, y1) = if g.b() {
+                (-1.2, 0.2)
+            } else {
+                (-g.r(0.55, 0.9), -g.r(0.1, 0.45))
+            };
             (
                 a,
-                vec![(o0, -1.5, 0.0), (o1, -1.5, 0.0), (o1, 0.5, 0.0), (o0, 0.5, 0.0)],
-                Some(vec![(x0, y0, 0.0), (x0, y1, 0.0), (x1, y1, 0.0), (x1, y0, 0.0)]),
+                vec![
+                    (o0, -1.5, 0.0),
+                    (o1, -1.5, 0.0),
+                    (o1, 0.5, 0.0),
+                    (o0, 0.5, 0.0),
+                ],
+                Some(vec![
+                    (x0, y0, 0.0),
+                    (x0, y1, 0.0),
+                    (x1, y1, 0.0),
+                    (x1, y0, 0.0),
+                ]),
                 g.log(1e-5, 1.0),
             )
         } else {
@@ -1681,7 +1728,11 @@ fn an_edge_in_both_faces_of_a_feather() {
     for bulge in [-0.18419906201360933, 0.0] {
         let a: Sec = vec![
             (0.0, 0.0, bulge),
-            if bulge == 0.0 { (1.0, 0.06, 0.0) } else { (1.056108427638367, -0.33303787228311993, 0.0) },
+            if bulge == 0.0 {
+                (1.0, 0.06, 0.0)
+            } else {
+                (1.056108427638367, -0.33303787228311993, 0.0)
+            },
             (1.056108427638367, h, 0.0),
             (-0.6891589109944495, h, 0.0),
             (-0.6891589109944495, 0.2, 0.0),
@@ -1704,9 +1755,15 @@ fn an_edge_in_both_faces_of_a_feather() {
             &prism_on(plane(-0.5), verts::<f64>(&b), 2.0, tol()),
             &prism_on(plane(0.0), verts::<f64>(&a), 1.0, tol()),
         );
-        println!("bulge {bulge}: {:?}", topo::test_support::review_touches(&m, tol()));
+        println!(
+            "bulge {bulge}: {:?}",
+            topo::test_support::review_touches(&m, tol())
+        );
         for e in found(&m) {
-            println!("   {}", format!("{e:?}").chars().take(220).collect::<String>());
+            println!(
+                "   {}",
+                format!("{e:?}").chars().take(220).collect::<String>()
+            );
         }
     }
 }
@@ -1732,11 +1789,20 @@ fn near_side_reach() {
                     let o = Point3::origin() + radial * rho + Vec3::new(0.0, 0.25, 0.0);
                     let up = round * turn.sin() - radial * turn.cos();
                     let al = Vec3::new(0.0, 1.0, 0.0);
-                    let (l, r) = if side > 0.0 { (w, 3.0 * rho) } else { (3.0 * rho, w) };
+                    let (l, r) = if side > 0.0 {
+                        (w, 3.0 * rho)
+                    } else {
+                        (3.0 * rho, w)
+                    };
                     let Some(b) = caught(|| {
                         prism_on(
                             sketch_from_axes(o, up.cross(al), up, tol()),
-                            corners::<f64>(&[(-l, -3.0 * rho), (r, -3.0 * rho), (r, 0.0), (-l, 0.0)]),
+                            corners::<f64>(&[
+                                (-l, -3.0 * rho),
+                                (r, -3.0 * rho),
+                                (r, 0.0),
+                                (-l, 0.0),
+                            ]),
                             0.5,
                             tol(),
                         )
@@ -1759,7 +1825,9 @@ fn near_side_reach() {
                         worst = worst.max(w);
                     }
                 }
-                println!("rho {rho} pi - {off} near side {side}: undecided up to {worst:e} (Kz {kz:e})");
+                println!(
+                    "rho {rho} pi - {off} near side {side}: undecided up to {worst:e} (Kz {kz:e})"
+                );
             }
         }
     }
@@ -1811,7 +1879,11 @@ fn a_turned_rod_near_the_end() {
                         .into_iter()
                         .map(|t| (t.1, t.2))
                         .collect::<Vec<_>>(),
-                    if hits.is_empty() { "UNDECIDED".into() } else { format!("{hits:?}") }
+                    if hits.is_empty() {
+                        "UNDECIDED".into()
+                    } else {
+                        format!("{hits:?}")
+                    }
                 );
             }
         }
@@ -1864,7 +1936,11 @@ fn a_sunk_rod_in_a_thin_plate() {
                         .into_iter()
                         .map(|t| (t.1, t.2))
                         .collect::<Vec<_>>(),
-                    if hits.is_empty() { "UNDECIDED".into() } else { format!("{hits:?}") }
+                    if hits.is_empty() {
+                        "UNDECIDED".into()
+                    } else {
+                        format!("{hits:?}")
+                    }
                 );
             }
         }
