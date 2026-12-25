@@ -1953,8 +1953,9 @@ pub(crate) fn step_rows_ui(
         .flatten();
     let no_bend = waits.map(str::to_owned).or_else(|| match tip {
         None => Some(NO_END_TO_BEND.to_owned()),
-        Some(tip) => (sketch::admits_at(Some(tip), Verb::Tangent).err())
-            .map(|tip| sketch::not_here(ADD_BEND, tip)),
+        Some(tip) => {
+            (sketch::admits_at(Some(tip), Verb::Tangent).err()).map(|_| ADD_A_LEG_FIRST.to_owned())
+        }
     });
     let foot = super::hold::block(ui, (salt, "foot"), |ui| {
         own_row(ui, (salt, "foot"), |ui| {
@@ -2350,6 +2351,10 @@ pub(crate) const ADD_BEND: &str = "Add bend";
 
 /// What [`ADD_BEND`] says on hover.
 const ADD_BEND_HOVER: &str = "goes on smoothly from the last leg into an arc of a quarter turn";
+
+/// Why [`ADD_BEND`] is not live where the path does not end at the end of
+/// a leg.
+const ADD_A_LEG_FIRST: &str = "add a leg first";
 
 /// Why [`ADD_BEND`] is not live where the rows do not say where the path
 /// ends.

@@ -7704,7 +7704,11 @@ pub(crate) fn offer_controls_on_a_line(
             continue;
         };
         let room = (room - (ui.cursor().left() - begun)).max(OFFER_FLOOR);
-        if cut_button(ui, label, took.is_none(), room) && taken.is_none() {
+        let says = match offer {
+            Offer::Commit(commit) => commit.hover,
+            _ => None,
+        };
+        if cut_button(ui, (label, says), took.is_none(), room) && taken.is_none() {
             taken = took;
         }
     }
@@ -7712,9 +7716,14 @@ pub(crate) fn offer_controls_on_a_line(
 }
 
 /// A button no wider than `room`, its label whole on hover where it is
-/// cut; greyed with why while its act is being `checked`. Whether it was
+/// cut, and what it `says` beside that; greyed with why while its act is being `checked`. Whether it was
 /// clicked.
-fn cut_button(ui: &mut egui::Ui, label: &str, checked: bool, room: f32) -> bool {
+fn cut_button(
+    ui: &mut egui::Ui,
+    (label, says): (&str, Option<&str>),
+    checked: bool,
+    room: f32,
+) -> bool {
     let font = egui::TextStyle::Button.resolve(ui.style());
     let wide = ui
         .painter()
@@ -7729,7 +7738,9 @@ fn cut_button(ui: &mut egui::Ui, label: &str, checked: bool, room: f32) -> bool 
         (true, false) => Some(why.to_owned()),
         (true, true) => Some(format!("{label}\n{why}")),
     };
-    let live = cut.then_some(label);
+    let hover: Vec<&str> = cut.then_some(label).into_iter().chain(says).collect();
+    let hover = (!hover.is_empty()).then(|| hover.join("\n"));
+    let live = hover.as_deref();
     if !cut {
         return gated_button(ui, egui::Button::new(label), blocked.as_deref(), live);
     }
@@ -7834,7 +7845,15 @@ fn offer_labelled(
         })
     };
     match offer {
-        Offer::Commit(commit) => button(ui)?.clicked().then(|| Taken::Op(commit.op.clone())),
+        Offer::Commit(commit) => {
+            let button = button(ui)?;
+            match commit.hover {
+                Some(says) => button.on_hover_text(says),
+                None => button,
+            }
+            .clicked()
+            .then(|| Taken::Op(commit.op.clone()))
+        }
         Offer::Lead(lead) => {
             let button = button(ui)?;
             match loses(lead) {
