@@ -841,10 +841,7 @@ pub struct DocSession {
     /// ([`DocSession::relating`]), kept per landed generation and draft:
     /// the panel draws it every frame, and each act is a scratch solve. What
     /// they used is held beside it, for the press.
-    relating: crate::generation::GenerationMemo<
-        crate::placement::ProposalInputs,
-        Option<(Arc<Relating>, KeptResults<f64>)>,
-    >,
+    relating: crate::generation::GenerationMemo<crate::placement::ProposalInputs, Option<Related>>,
     /// **The last `SetBundle` committed**, with where the door's scratch
     /// solve of it stands each copy ([`DocSession::bundle_landing`]).
     landing: Option<BundleLanding>,
@@ -895,6 +892,14 @@ impl PartialEq for Stood {
         } = self;
         *copies == other.copies && Arc::ptr_eq(evaluation, &other.evaluation)
     }
+}
+
+/// A draft's [`Relating`], and a hold on what trying its acts used, for the
+/// press.
+#[derive(Clone)]
+struct Related {
+    acts: Arc<Relating>,
+    _tried: KeptResults<f64>,
 }
 
 /// **The acts that would relate the two spaces a draft is held between**
@@ -7963,10 +7968,13 @@ impl DocSession {
                     self.try_into(tool, space, &kept, &mut relating);
                 }
                 self.try_here(tool, &kept, &mut relating);
-                (Arc::new(relating), kept)
+                Related {
+                    acts: Arc::new(relating),
+                    _tried: kept,
+                }
             })
         });
-        related.map(|(relating, _)| relating)
+        related.map(|related| related.acts)
     }
 
     /// **[`Self::relating`] as the panel shows it**: the answer, and
@@ -7980,7 +7988,7 @@ impl DocSession {
         if self.busy() || tool.landing().is_some() {
             let placement = tool.proposal_inputs().placement();
             let last = self.relating.last(|of| of.placement() == placement)?;
-            return Some((last?.0, false));
+            return Some((last?.acts, false));
         }
         Some((self.relating(tool)?, true))
     }
