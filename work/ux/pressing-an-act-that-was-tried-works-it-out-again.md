@@ -2,8 +2,10 @@
 id: pressing-an-act-that-was-tried-works-it-out-again
 kind: issue
 title: Pressing an act that was tried works it out again
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-25
+pr: 11044
 priority: P2
 ---
 
@@ -29,3 +31,10 @@ dropped.
 move nothing of what the store of kept results never drops
 (`crates/editor-core/src/eval/kept.rs`), and may take none of the two places
 that a node's versions have at once.
+
+## Closed (2026-12-25)
+
+A trial is a run of a kind of its own over the document's kept results
+(`RunOf::Trial`), so what it made serves the press. It stays as long as whoever
+offers the act holds on to it (`KeptResults::trying`), and is no state of the
+document. PR 11044.
