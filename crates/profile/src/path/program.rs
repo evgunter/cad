@@ -1513,30 +1513,7 @@ transition_table! {
         }
     }
 
-    #[doc = " Spelled `tangent_arc_to(target)`: the unique tangent arc to the target."]
-    verb TangentArcTo(Target<T>) = "tangent_arc_to"
-        means "Draws the arc that leaves along the bound heading and ends at a point."
-        bind (target) rows {
-        row {
-            /// The unique arc tangent to the bound departure through the
-            /// target: `tangent_arc_to(p)` continues to a directed point;
-            /// `tangent_arc_to(Start)` is the tangent-seam close (the seam's
-            /// junction check runs at `Start` with both directions known).
-            on [T: Decide, F: Flavor] PartialPath<T, HasPos<F>, HasAng>;
-            fn tangent_arc_to [
-                <Tgt: super::TangentArcTarget<T, F>>(mut self, target: Tgt, tol: Tol) -> Tgt::Out
-            ] {
-                self.core.record(Step::TangentArcTo(super::TangentArcTarget::to_wire(&target)));
-                <Tgt as super::TangentArcTarget<T, F>>::tangent_arc_from(self, target, tol)
-            }
-            arms {
-                DirectedPlain(p0) => do_tangent_arc_to(p0, target, tol),
-                DirectedIncoming(p0) => do_tangent_arc_to(p0, target, tol),
-            }
-        }
-    }
-
-    #[doc = " Spelled `arc_onto(target)`: `tangent_arc_to`'s mirror."]
+    #[doc = " Spelled `arc_onto(target)`: the mirror of `arc_to(End { p })`."]
     verb ArcOnto(Target<T>) = "arc_onto"
         means "Draws the arc to a point whose arrival direction is the director written next."
         bind (target) rows {
@@ -1552,8 +1529,8 @@ transition_table! {
             /// chord — and on a leg end it is junction-checked like any arc
             /// leg's start tangent: a tangent departure refuses
             /// [`PathError::JunctionTurnWithinTolerance`], whose spelling is
-            /// `.tangent().tangent_arc_to(p)`. The degeneracies are
-            /// `tangent_arc_to`'s: an arrival along the chord ahead is a
+            /// `.tangent().arc_to(End { p })`. The degeneracies are
+            /// [`End`](super::End)'s: an arrival along the chord ahead is a
             /// straight segment, behind it or at the tip
             /// [`PathError::DegenerateArcChord`]. On a fillet arrival's
             /// bare anchor it refuses [`PathError::ArcLegOnOpenFillet`].
@@ -2369,7 +2346,6 @@ impl<T: Real> Step<T> {
                 winding,
                 target: target.fixture_at(&f),
             },
-            Step::TangentArcTo(t) => Step::TangentArcTo(t.fixture_at(&f)),
             Step::ArcOnto(t) => Step::ArcOnto(t.fixture_at(&f)),
             Step::Fillet { radius } => Step::Fillet { radius: f(radius) },
             Step::FilletArc { radius, spec } => Step::FilletArc {
@@ -3104,22 +3080,6 @@ fn do_continue_to<T: Decide>(
         Target::Start => Ok(Applied::Closed(p.continue_to(Start, tol)?)),
         Target::StartArriving => Ok(Applied::Closed(
             p.continue_to(Start.arrives_tangent(), tol)?,
-        )),
-    }
-}
-
-fn do_tangent_arc_to<T: Decide, F: Flavor>(
-    p: PartialPath<T, HasPos<F>, HasAng>,
-    t: Target<T>,
-    tol: Tol,
-) -> Applying<T> {
-    match t {
-        Target::Point(q) => Ok(Applied::Tip(DynTip::DirectedPoint(
-            p.tangent_arc_to(q, tol)?,
-        ))),
-        Target::Start => Ok(Applied::Closed(p.tangent_arc_to(Start, tol)?)),
-        Target::StartArriving => Ok(Applied::Closed(
-            p.tangent_arc_to(Start.arrives_tangent(), tol)?,
         )),
     }
 }

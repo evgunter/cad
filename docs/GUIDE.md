@@ -590,7 +590,7 @@ the path's length:
 ```python
 import math
 
-from pncad import Doc, EvaluationError, Node, Open, Settle, deg, evaluate, m
+from pncad import Doc, End, EvaluationError, Node, Open, Settle, deg, evaluate, m
 
 doc = Doc()
 h, r = 0.25, 2.0
@@ -598,9 +598,9 @@ square = doc.insert(Node.polygon([(x * m, y * m) for x, y in ((-h, -h), (h, -h),
 s = (
     Open.at((0 * m, 0 * m))
     .angle(0 * deg)
-    .tangent_arc_to((r * m, r * m))          # a quarter turn left
+    .arc_to(End((r * m, r * m)))          # a quarter turn left
     .tangent()
-    .tangent_arc_to((2 * r * m, 2 * r * m))  # and a quarter turn right
+    .arc_to(End((2 * r * m, 2 * r * m)))  # and a quarter turn right
     .end()
 )
 duct = doc.insert(Node.sweep(square, doc.insert(Node.path(s)), 0 * deg))
@@ -1072,7 +1072,10 @@ Two things differ from the Rust walk:
   that was one upstream. Its `capped` is set when the node ran out of
   allowed work while its search was still narrowing: run again with a
   larger `work_factor=`, which multiplies every such limit and never
-  changes an answer.
+  changes an answer. The document does not record the factor;
+  `needed_work_factor()` is the least one that gives every answer the
+  run holds. Below it a node refuses, and `capped` may then be unset, so
+  that the refusal names no factor.
 - **You write the mesh cross-check yourself**, over the mesh's own
   triangles. The kernel's helpers are not bound, and a sum of your own
   is the better evidence.
@@ -1302,6 +1305,7 @@ from pncad import (
     Coord,
     CurveKind,
     Doc,
+    End,
     EntityKind,
     Formula,
     GeomPred,
@@ -1340,7 +1344,7 @@ half = (
     Open.at((0 * m, -R * m))
     .arc_to(Bulge((R * m, 0 * m), math.tan(math.pi / 8)))
     .tangent()
-    .tangent_arc_to((0 * m, R * m))
+    .arc_to(End((0 * m, R * m)))
     .line_to(Start)
 )
 # The axis of revolution is a line in the profile's own coordinates, so

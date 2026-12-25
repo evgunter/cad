@@ -14,12 +14,12 @@ cost: M
 `geom_brep::chart_singularity::locate` reads a sphere pole's or cone
 apex's distance to an edge on a sampled carrier (anything but a line or
 a circle) by refining the edge's samples against the carrier's speed
-bound (`chart_singularity.rs:532`, `sampled_near`). Where that settles
+bound (`chart_singularity.rs:1070`, `sampled_near`). Where that settles
 neither on nor off, it answers `Unread::Carrier`, and tier 3's
-chart-singularity arm exempts the face (`crates/topo/src/validate.rs:8223`;
+chart-singularity arm exempts the face (`crates/topo/src/validate.rs:10310`;
 the not-yet-checked list names it). Two causes remain after PR 6054:
 
-- **the budget**: `SAMPLED_BUDGET` bisections (`chart_singularity.rs:512`)
+- **the budget**: `SAMPLED_CUTS` bisections (`chart_singularity.rs:1040`)
   run out before the band-wide stretch at the point resolves, which
   takes a speed bound far above the carrier's speed there (the slow end
   of a long ellipse; a spline whose control net is much wider than the
