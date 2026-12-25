@@ -1712,7 +1712,9 @@ impl crate::spline::SpanLocate for Interval {
 /// - `lo ≥ escalate` — every enclosed value has full clearance —
 ///   [`Sign::Positive`]; mirrored for [`Sign::Negative`];
 /// - of what is left, against a claim's band ([`Against`]),
-///   `lo ≥ −zero` — no enclosed value is past the bound — [`Sign::Zero`];
+///   `lo ≥ −zero` — no enclosed value is past the bound — [`Sign::Zero`],
+///   and asked whether it lies past the band, `−escalate < lo` and `hi < escalate` — no
+///   enclosed value is past the band — [`Sign::Zero`];
 /// - anything else is [`Indeterminate`] with
 ///   [`MarginKind::Enclosure`](crate::MarginKind::Enclosure) carrying the exact bounds.
 ///
@@ -1770,7 +1772,7 @@ impl Decide for Interval {
             Sign::Positive
         } else if hi <= -band.escalate() {
             Sign::Negative
-        } else if against.holds_from(lo) {
+        } else if against.answered_over(lo, hi) {
             Sign::Zero
         } else {
             // The curability verdict: wholly inside one open sliver

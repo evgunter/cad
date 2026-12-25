@@ -477,7 +477,7 @@ fn a_point_of_an_in_box_ellipse_is_admitted_at_a_picometre_band() {
         geom_core::Vec3::unit_x(),
     )
     .unwrap();
-    let reach = geom_core::Tol::witness().rounding_reach();
+    let reach = geom_core::Tol::witness().rounding_reach().get();
     for zero in [1e-9, 1e-12] {
         let band = Band::new(zero, 10.0 * zero).unwrap();
         for t in [0.3, 1.2, 2.9, 5.0, 6.1] {

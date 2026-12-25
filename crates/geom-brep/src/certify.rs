@@ -7346,9 +7346,8 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
     // each wall's certificate of its own row image, limbs 1 and 2 on
     // that chart (C2), and the row's contact class over the whole row:
     // the walls cross or touch along all of it, read by the one reader
-    // of an edge's contact (`row_contact`). Two spline walls whose rows
-    // that reader does not reach (an arc rim whose two copies are not one
-    // row number for number) are read as a crease only, by the chart
+    // of an edge's contact (`row_contact`). Two spline walls whose class
+    // that reader leaves undecided are read as a crease only, by the chart
     // speeds' turn bound. No limb 3: the row is the curve. ----
     if let Resolved::SharedRow { walls } = &resolved {
         let walls = &**walls;
