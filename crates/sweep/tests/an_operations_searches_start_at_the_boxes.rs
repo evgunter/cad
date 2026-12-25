@@ -31,9 +31,8 @@ use profile::ProfileLoop;
 use profile::test_support::bulge_loop;
 use sweep::test_support::{at_rest, ball_poled_z_at, bowl_at, extruded, sketch_at};
 use test_utils::fuzz;
-use topo::test_support::{
-    doors_pairs, face_covers_during, reach_both_ways, searched_both_ways, section_report,
-};
+use topo::boolean::levers::doors_pairs;
+use topo::test_support::{face_covers_during, reach_both_ways, searched_both_ways, section_report};
 use topo::{AtRestPolicy, Body, BooleanOp};
 
 use crate::common::cert_corpus;
