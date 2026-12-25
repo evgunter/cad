@@ -479,11 +479,20 @@ pub enum Results {
 /// **What the lists that show an operation's reads become**: the one rule
 /// of a takeover (`crates/viewer/README.md`, *Where a new body lands*).
 ///
-/// The result takes the place of the first operand that the product shows,
-/// the body cut counted first; where the product shows none, of the first
-/// operand that any list shows. It does so in every list that shows that
-/// one body, and the other operands' entries go. The product shows what its
-/// value holds, down its lists, copies and features ([`in_the_product`]).
+/// The result takes the place of one operand, in every list that shows that
+/// body, and the other operands' entries go. [`Planning::rank`] says which:
+/// the body cut, wherever the product holds it, and for a union or an
+/// intersection an operand that the product lists itself before one that it
+/// shows otherwise. The product shows a body where it holds all of it
+/// ([`holding`]). A list outside the product that shows the body cut takes
+/// the result in its place too.
+///
+/// **A list that shapes the product** ([`shaping`]), as a cut's tool does,
+/// gives no body up without the result in its place ([`Why::Shapes`]). It
+/// takes no result where it shapes another operand, which would shape
+/// itself ([`Why::ShapesItself`]). It keeps a body that is only the tool of
+/// the press: the body goes on cutting there, and can be the tool of
+/// another press.
 ///
 /// **An operation on each member** puts each result in the place of the
 /// member it changed. A list that shows none of the members it leaves
@@ -548,12 +557,29 @@ pub enum Why {
     Cuts,
     /// This node reads the list too, and would lose the operand by it.
     ReadBy(RecipeNodeId),
+    /// The list shapes this cut or intersection, which the operand going out
+    /// of it would change.
+    Shapes(RecipeNodeId),
+    /// The result would stand in the list, and so shape this cut or
+    /// intersection of the operand, which it is made of.
+    ShapesItself(RecipeNodeId),
     /// The product reads the list too.
     ReadByTheProduct,
     /// The list is an operand, and every body it lists is another.
     Emptied,
     /// Every body of the list to be cut is a tool.
     CutAway,
+}
+
+/// How the lists show an operand.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Seen {
+    /// The product lists it itself, in a `⊔` at any depth.
+    Itself,
+    /// The product holds it in a copy, a piece, or what a feature made.
+    Within,
+    /// Only a list outside the product shows it.
+    Outside,
 }
 
 /// One body: a node, and its place in the node's value. `None` for the
@@ -575,8 +601,8 @@ fn bodies(doc: &Doc<ProfileProgram>, read: &ReadBody) -> Vec<Body> {
 /// An entry of a list, and what is [`left`] of it, `None` where it stays.
 type Read = (Entry, Option<Vec<Written>>);
 
-/// Whether the reads `taken` hold all that `shown` shows.
-fn hold(doc: &Doc<ProfileProgram>, taken: &[ReadBody], shown: &ReadBody) -> bool {
+/// Whether the reads `taken` read all that `shown` shows.
+fn read_all(doc: &Doc<ProfileProgram>, taken: &[ReadBody], shown: &ReadBody) -> bool {
     let of_it = || taken.iter().filter(|taken| taken.node == shown.node);
     if shown.piece.is_some() && of_it().any(|taken| taken.piece == shown.piece) {
         return true;
@@ -635,13 +661,13 @@ fn left(
                                 let of_it = bodies_of_member(doc, shown.node, member);
                                 of_it.iter().any(|body| read_of.contains(body))
                             })
-                            && hold(doc, core::slice::from_ref(read), &shown)
+                            && read_all(doc, core::slice::from_ref(read), &shown)
                     }
                 }
         })
     };
     if whole {
-        return hold(doc, taken, &shown).then(Vec::new);
+        return read_all(doc, taken, &shown).then(Vec::new);
     }
     less_met(doc, &shown, &entry.written.kept, taken).map(|rest| vec![rest])
 }
@@ -659,7 +685,7 @@ fn less_met(
         let bodies: BTreeSet<u32> = of_it.filter(|&body| shown.covers.covers(body)).collect();
         let covers = Covers::Only(bodies);
         covers != Covers::Only(BTreeSet::new())
-            && hold(
+            && read_all(
                 doc,
                 met,
                 &ReadBody {
@@ -705,7 +731,7 @@ pub fn unmet(
     written: &Written,
     met: &[ReadBody],
 ) -> Unmet {
-    if holds_a_body(doc, shown) && hold(doc, met, shown) {
+    if holds_a_body(doc, shown) && read_all(doc, met, shown) {
         return Unmet::Nothing;
     }
     let family = written.is_splice() && shown.piece.is_none();
@@ -715,25 +741,65 @@ pub fn unmet(
     }
 }
 
-/// The nodes that `from` and what it is made of come to
-/// ([`crate::world::made_of`]), going on from each that `through` admits. A
-/// piece of a copy is that piece, so nothing of what the copy copies is
-/// reached by it.
+/// How a body takes what it reads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum By {
+    /// Its material is in the body.
+    Holding,
+    /// What it shares with the other operands is.
+    Sharing,
+    /// It is cut away.
+    Cutting,
+}
+
+/// **What `read` leads to, one step down**, and how each is taken: the one
+/// step of every walk here. A read of one piece of a copy leads to that
+/// piece, and to nothing else of what the copy copies.
+fn leads_to(doc: &Doc<ProfileProgram>, read: &ReadBody) -> Vec<(ReadBody, By)> {
+    if let Some(pick) = &read.piece {
+        let piece = pick.of.last().into_iter();
+        return piece
+            .filter_map(|&var| crate::world::shown_by(doc, RecipeNodeId::WORLD, var, &[]))
+            .map(|piece| (piece, By::Holding))
+            .collect();
+    }
+    let by = match doc.node(read.node) {
+        Some(Node::Intersect { .. }) => By::Sharing,
+        _ => By::Holding,
+    };
+    let made = crate::world::made_of(doc, read.node).into_iter();
+    let cut = crate::world::cut_by(doc, read.node).into_iter();
+    made.map(|read| (read, by))
+        .chain(cut.map(|read| (read, By::Cutting)))
+        // A family less all its members shows none of what they are made of.
+        .filter(|(read, _)| holds_a_body(doc, read))
+        .collect()
+}
+
+/// The nodes whose values `from` and what they lead to read whole, going on
+/// from each read by the steps that `through` admits.
 fn down(
     doc: &Doc<ProfileProgram>,
-    from: RecipeNodeId,
-    through: impl Fn(&Node<ProfileProgram>) -> bool,
+    from: Vec<ReadBody>,
+    through: impl Fn(&ReadBody, By) -> bool,
 ) -> BTreeSet<RecipeNodeId> {
     let mut found = BTreeSet::new();
-    let mut next = vec![from];
-    while let Some(at) = next.pop() {
-        if doc.node(at).is_some_and(&through) && found.insert(at) {
-            let held = crate::world::made_of(doc, at).into_iter();
-            next.extend(
-                held.filter(|read| read.piece.is_none())
-                    .map(|read| read.node),
-            );
+    let mut seen: Vec<ReadBody> = Vec::new();
+    let mut next = from;
+    while let Some(read) = next.pop() {
+        if seen.contains(&read) {
+            continue;
         }
+        if read.piece.is_none() {
+            found.insert(read.node);
+        }
+        let steps = leads_to(doc, &read).into_iter();
+        next.extend(
+            steps
+                .filter(|(_, by)| through(&read, *by))
+                .map(|(read, _)| read),
+        );
+        seen.push(read);
     }
     found
 }
@@ -741,17 +807,122 @@ fn down(
 /// The `⊔`s that `node` is, or lists at any depth, each as itself and not
 /// as a copy.
 fn nest(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> BTreeSet<RecipeNodeId> {
-    down(doc, node, |node| matches!(node, Node::Assemble { .. }))
+    let list = |node| matches!(doc.node(node), Some(Node::Assemble { .. }));
+    let mut found = down(doc, vec![ReadBody::whole(node)], |read, _| {
+        read.piece.is_none() && list(read.node)
+    });
+    found.retain(|&node| list(node));
+    found
 }
 
-/// The nodes that the product's value holds, through its lists, their
-/// copies, and what a feature made of one.
-fn in_the_product(doc: &Doc<ProfileProgram>) -> BTreeSet<RecipeNodeId> {
-    let slot = doc.product().map(|var| Entry::of(doc, var));
-    slot.and_then(|slot| shows(doc, RecipeNodeId::WORLD, &slot.reads))
+/// **What the product shows**: what its slot reads, or, where it reads
+/// nothing, each body that nothing else reads.
+fn product_shows(doc: &Doc<ProfileProgram>) -> Vec<ReadBody> {
+    if let Some(var) = doc.product() {
+        let slot = Entry::of(doc, var);
+        return shows(doc, RecipeNodeId::WORLD, &slot.reads)
+            .into_iter()
+            .collect();
+    }
+    let ids = doc.ids().into_iter();
+    let read: BTreeSet<RecipeNodeId> = (ids.clone())
+        .flat_map(|id| crate::world::takes(doc, id))
+        .map(|(node, _)| node)
+        .collect();
+    ids.filter(|id| !read.contains(id))
+        .filter(|&id| doc.node(id).is_some_and(crate::world::builds_a_body))
+        .map(ReadBody::whole)
+        .collect()
+}
+
+/// The `⊔`s that the product lists itself, at any depth, and not as a copy.
+fn listed_itself(doc: &Doc<ProfileProgram>) -> BTreeSet<RecipeNodeId> {
+    let whole = product_shows(doc).into_iter();
+    whole
         .filter(|read| read.piece.is_none())
-        .map(|read| down(doc, read.node, |_| true))
-        .unwrap_or_default()
+        .flat_map(|read| nest(doc, read.node))
+        .collect()
+}
+
+/// Whether the material of `body` is in what `reads` read.
+fn material_in(doc: &Doc<ProfileProgram>, reads: Vec<ReadBody>, body: &Body) -> bool {
+    let mut seen: Vec<ReadBody> = Vec::new();
+    let mut next = reads;
+    while let Some(read) = next.pop() {
+        if bodies(doc, &read).contains(body) {
+            return true;
+        }
+        if !seen.contains(&read) {
+            let steps = leads_to(doc, &read).into_iter();
+            next.extend(
+                steps
+                    .filter(|(_, by)| *by != By::Cutting)
+                    .map(|(read, _)| read),
+            );
+            seen.push(read);
+        }
+    }
+    false
+}
+
+/// **The nodes through which the product holds all of `body`**, or of what
+/// takes its place: down its lists, their copies and pieces, and what a
+/// feature made of one. An intersection holds only what it shares, and a cut
+/// whose tool holds the body too takes it away again.
+fn holding(doc: &Doc<ProfileProgram>, body: &Body) -> BTreeSet<RecipeNodeId> {
+    down(doc, product_shows(doc), |read, by| {
+        by == By::Holding
+            && (read.piece.is_some()
+                || !material_in(doc, crate::world::cut_by(doc, read.node), body))
+    })
+}
+
+/// The cuts and the intersections that a node shapes.
+#[derive(Debug, Clone)]
+struct Shaped {
+    /// The outermost on a path to the node, which the product shows changed.
+    outermost: RecipeNodeId,
+    /// Every one, on every path.
+    every: BTreeSet<RecipeNodeId>,
+}
+
+/// **The nodes that shape what the product holds**: what a cut's tool or an
+/// operand of an intersection reads, at any depth, each with what it
+/// [`Shaped`]. A body that goes from one changes the product in another way
+/// than by going from it.
+fn shaping(doc: &Doc<ProfileProgram>) -> BTreeMap<RecipeNodeId, Shaped> {
+    let mut found: BTreeMap<RecipeNodeId, Shaped> = BTreeMap::new();
+    // Each read with all that it was found to shape, gone on from again only
+    // where that grows.
+    let mut seen: Vec<(ReadBody, BTreeSet<RecipeNodeId>)> = Vec::new();
+    let mut next: Vec<(ReadBody, Option<Shaped>)> = (product_shows(doc).into_iter())
+        .map(|read| (read, None))
+        .collect();
+    while let Some((read, shaped)) = next.pop() {
+        let every = shaped.as_ref().map(|shaped| shaped.every.clone());
+        let every = every.unwrap_or_default();
+        match seen.iter_mut().find(|(at, _)| *at == read) {
+            Some((_, had)) if every.is_subset(had) => continue,
+            Some((_, had)) => had.extend(every),
+            None => seen.push((read.clone(), every)),
+        }
+        if let Some(shaped) = shaped.as_ref().filter(|_| read.piece.is_none()) {
+            let held = found.entry(read.node).or_insert_with(|| shaped.clone());
+            held.every.extend(&shaped.every);
+        }
+        next.extend(leads_to(doc, &read).into_iter().map(|(to, by)| {
+            if by == By::Holding {
+                return (to, shaped.clone());
+            }
+            let mut shaped = shaped.clone().unwrap_or(Shaped {
+                outermost: read.node,
+                every: BTreeSet::new(),
+            });
+            shaped.every.insert(read.node);
+            (to, Some(shaped))
+        }));
+    }
+    found
 }
 
 /// The nodes that read `node` themselves.
@@ -759,36 +930,6 @@ fn readers(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> Vec<RecipeNodeId> {
     let mut ids = doc.ids().to_vec();
     ids.retain(|&id| doc.upstream(id).contains(&node));
     ids
-}
-
-/// The node that `list` is a tool of, or an operand of an intersection of,
-/// itself or in a list, a union or a copy: one that a body going out of the list
-/// would change in another way than by losing it.
-fn shapes(doc: &Doc<ProfileProgram>, list: RecipeNodeId) -> Option<RecipeNodeId> {
-    let mut seen = BTreeSet::new();
-    let mut next = vec![list];
-    while let Some(at) = next.pop() {
-        if !seen.insert(at) {
-            continue;
-        }
-        for reader in readers(doc, at) {
-            let held = crate::world::made_of(doc, reader);
-            match doc.node(reader) {
-                Some(Node::Intersect { .. }) => return Some(reader),
-                Some(Node::Subtract { .. }) if held.iter().all(|read| read.node != at) => {
-                    return Some(reader);
-                }
-                Some(node)
-                    if matches!(node, Node::Assemble { .. } | Node::Union { .. })
-                        || node.makes_a_copy() =>
-                {
-                    next.push(reader);
-                }
-                _ => {}
-            }
-        }
-    }
-    None
 }
 
 /// What an operation reads, and what is in the lists it touches.
@@ -799,6 +940,8 @@ struct Planning<'d> {
     first: Vec<ReadBody>,
     /// Every read.
     taken: Vec<ReadBody>,
+    /// The lists that shape the product, each with what they shape.
+    shaping: BTreeMap<RecipeNodeId, Shaped>,
     /// The `⊔`s that are operands or are listed by one.
     nested: BTreeSet<RecipeNodeId>,
     /// Those that are tools, or are listed by one.
@@ -815,6 +958,7 @@ impl<'d> Planning<'d> {
         Self {
             doc,
             makes,
+            shaping: shaping(doc),
             first: reads.first().cloned().flatten().into_iter().collect(),
             nested: nests(&reads),
             tools: nests(reads.get(1..).filter(|_| cuts).unwrap_or_default()),
@@ -822,12 +966,16 @@ impl<'d> Planning<'d> {
         }
     }
 
-    /// Each entry of `list` with what is left of it: of a list that a tool
-    /// is or lists, the body cut stays, since it is cut away there.
+    /// Each entry of `list` with what is left of it. Of a list that a tool
+    /// is or lists, the body cut stays, since it is cut away there. Of one
+    /// that shapes the product, the tools stay.
     fn read(&self, list: RecipeNodeId) -> Vec<Read> {
-        let others = &self.taken[self.first.len().min(self.taken.len())..];
+        let (first, others) = (self.taken).split_at(self.first.len().min(self.taken.len()));
+        let cuts = matches!(self.makes, Makes::Cut | Makes::EachMember);
         let taken = if self.tools.contains(&list) {
             others
+        } else if cuts && !self.nested.contains(&list) && self.shaping.contains_key(&list) {
+            first
         } else {
             &self.taken[..]
         };
@@ -878,7 +1026,7 @@ impl<'d> Planning<'d> {
                 .iter()
                 .filter_map(|entry| shows(self.doc, list, &entry.reads))
                 .collect();
-            let whole = |first: &ReadBody| hold(self.doc, &shown, first);
+            let whole = |first: &ReadBody| read_all(self.doc, &shown, first);
             let entry = entries.iter().find(|entry| {
                 shows(self.doc, list, &entry.reads)
                     .is_some_and(|read| self.first.iter().any(|first| first.node == read.node))
@@ -980,13 +1128,12 @@ impl Planning<'_> {
         changes: &BTreeMap<RecipeNodeId, Vec<Read>>,
         slot: Option<&Entry>,
     ) -> Option<Body> {
-        let product = in_the_product(self.doc);
         let slot = slot.map(|entry| self.shown(RecipeNodeId::WORLD, entry));
-        let shown = |body: &Body, only_product: bool| {
+        let shown = |body: &Body, within: Option<&BTreeSet<RecipeNodeId>>| {
             slot.as_ref().is_some_and(|slot| slot.contains(body))
                 || changes.iter().any(|(&list, entries)| {
                     !self.nested.contains(&list)
-                        && (!only_product || product.contains(&list))
+                        && within.is_none_or(|lists| lists.contains(&list))
                         && entries.iter().any(|(entry, left)| {
                             left.is_some() && self.shown(list, entry).contains(body)
                         })
@@ -995,9 +1142,64 @@ impl Planning<'_> {
         let every: Vec<Body> = (self.taken.iter())
             .flat_map(|read| bodies(self.doc, read))
             .collect();
-        [true, false]
-            .into_iter()
-            .find_map(|only| every.iter().find(|body| shown(body, only)).copied())
+        let itself = listed_itself(self.doc);
+        let seen = |body: &Body| {
+            if shown(body, Some(&itself)) {
+                Some(Seen::Itself)
+            } else if shown(body, Some(&holding(self.doc, body))) {
+                Some(Seen::Within)
+            } else {
+                shown(body, None).then_some(Seen::Outside)
+            }
+        };
+        let ranked = every
+            .iter()
+            .filter_map(|body| Some((self.rank(seen(body)?), *body)));
+        // The first of those that rank alike.
+        ranked.min_by_key(|(rank, _)| *rank).map(|(_, body)| body)
+    }
+
+    /// **Which operand's place the result takes**, the least first, and of
+    /// two alike the first picked, the body cut before its tools. A union or
+    /// an intersection has no first operand, so one that the product lists
+    /// itself gives its place; what is cut is the body cut, however the
+    /// product shows it.
+    fn rank(&self, seen: Seen) -> u8 {
+        match (self.makes, seen) {
+            (Makes::Joined | Makes::Shared, Seen::Itself) => 0,
+            (_, Seen::Itself | Seen::Within) => 1,
+            (_, Seen::Outside) => 2,
+        }
+    }
+
+    /// A cut or an intersection that `list` shapes, and an operand that is
+    /// material of it, other than `placed`, the bodies whose place the result
+    /// takes in `list`: the result would shape what it is made of.
+    fn shapes_an_operand(
+        &self,
+        list: RecipeNodeId,
+        placed: &[Body],
+    ) -> Option<(RecipeNodeId, Body)> {
+        let doc = self.doc;
+        // Each member's result is made of that member and the tools.
+        let made_of = if self.makes == Makes::EachMember {
+            &self.taken[self.first.len()..]
+        } else {
+            &self.taken[..]
+        };
+        let others: Vec<Body> = (made_of.iter())
+            .flat_map(|read| bodies(doc, read))
+            .filter(|body| !placed.contains(body))
+            .collect();
+        self.shaping.get(&list)?.every.iter().find_map(|&cut| {
+            let mut made = crate::world::made_of(doc, cut);
+            // An intersection's operand that reads the list is what shapes it.
+            if matches!(doc.node(cut), Some(Node::Intersect { .. })) {
+                made.retain(|read| !down(doc, vec![read.clone()], |_, _| true).contains(&list));
+            }
+            let cut_there = |body: &&Body| material_in(doc, made.clone(), body);
+            others.iter().find(cut_there).map(|body| (cut, *body))
+        })
     }
 
     fn written(&self) -> Result<Plan, Held> {
@@ -1051,27 +1253,55 @@ impl Planning<'_> {
                 let of_family = || Piece::Family(entry.written.afresh.left_out().to_vec());
                 return vec![member_of(doc, list, entry).map_or_else(of_family, Piece::Member)];
             }
+            let shown = self.shown(list, entry);
+            // The body cut gives way to the result in every list, those
+            // outside the product too.
+            let is_cut = || {
+                let mut cut = self.first.iter().flat_map(|read| bodies(doc, read));
+                self.makes == Makes::Cut && cut.any(|body| shown.contains(&body))
+            };
             let here = self.makes != Makes::EachMember
-                && stands.is_some_and(|body| self.shown(list, entry).contains(&body));
+                && (stands.is_some_and(|body| shown.contains(&body)) || is_cut());
             if here && !core::mem::replace(given, true) {
                 vec![Piece::Result]
             } else {
                 Vec::new()
             }
         };
-        let pieces = |list, entries: &[Read]| -> (Vec<Piece>, bool) {
+        // The bodies that a result stands for by itself.
+        let replaced = |body: &Body| {
+            let mut first = self.first.iter().flat_map(|read| bodies(doc, read));
+            match self.makes {
+                Makes::Joined | Makes::Shared => stands == Some(*body),
+                Makes::Cut | Makes::EachMember => first.any(|first| first == *body),
+            }
+        };
+        // What a list becomes, and the bodies in it that give way to a result.
+        let pieces = |list, entries: &[Read]| -> (Vec<Piece>, Vec<Body>) {
             let mut given = false;
+            let mut placed = Vec::new();
             let mut pieces = Vec::new();
             for (entry, left) in entries {
                 match left {
                     None => pieces.push(Piece::Kept(entry.written.kept.clone())),
                     Some(left) => {
                         pieces.extend(left.iter().cloned().map(Piece::Kept));
-                        pieces.extend(becomes(list, entry, &mut given));
+                        let results = becomes(list, entry, &mut given);
+                        if !results.is_empty() {
+                            let mut gives = self.shown(list, entry);
+                            // An entry that stays gives a place for the body
+                            // that the result stands for, and for no other
+                            // that went from it.
+                            if !left.is_empty() {
+                                gives.retain(|body| replaced(body));
+                            }
+                            placed.extend(gives);
+                        }
+                        pieces.extend(results);
                     }
                 }
             }
-            (pieces, given)
+            (pieces, placed)
         };
         // A list left with nothing goes out of each that lists it, which
         // may leave that one with nothing.
@@ -1096,11 +1326,19 @@ impl Planning<'_> {
         }
         let mut lists: Vec<Rewrite> = Vec::new();
         for (&list, entries) in &changes {
-            let (pieces, given) = pieces(list, entries);
-            // A body that goes with no result in its place.
-            let lost = !self.nested.contains(&list) && !given && self.makes != Makes::EachMember;
-            if let Some(reader) = lost.then(|| shapes(doc, list)).flatten() {
-                return Err(self.held(&changes, list, Why::ReadBy(reader)));
+            let (pieces, placed) = pieces(list, entries);
+            if placed.is_empty() {
+                // A body that goes with no result in its place.
+                let shaped = self.shaping.get(&list);
+                if let Some(shaped) = shaped.filter(|_| !self.nested.contains(&list)) {
+                    return Err(self.held(&changes, list, Why::Shapes(shaped.outermost)));
+                }
+            } else if let Some((cut, (operand, _))) = self.shapes_an_operand(list, &placed) {
+                return Err(Held {
+                    read: doc.output(operand, 0).unwrap_or(VarId::WORLD),
+                    list,
+                    why: Why::ShapesItself(cut),
+                });
             }
             let gone = entries.iter().filter(|(_, left)| left.is_some());
             lists.push(Rewrite {

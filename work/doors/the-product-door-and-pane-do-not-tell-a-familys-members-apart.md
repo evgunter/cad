@@ -27,3 +27,9 @@ Found by the unit `doors/lists-keep-their-entries`. The product lists `P[1]` and
 **A family taken out a member at a time keeps its entry**, less them all, while the list shows another body, as one used up by features does, so the order of the two does not matter. A list that would show nothing goes.
 
 **Taking the left-out member out empties the product** (review of PR 10573, m5). Combine member 0 and delete the combine: the product lists the family less member 0. Now **Take out of the product** on member 0 takes the whole entry, members 1 and 2 with it. The refusal above is only for members written out. *Answered*: `lists::without_member` takes out the member asked for, and refuses one that the list does not show.
+
+**A family used up by combines that were deleted cannot be added back** (second review of PR 10573, probe `y1` on `doors/one-member-of-a-listed-family-review`). Unite each of the three boxes of a pattern in the product with a body of its own, and delete the three unions, in any order. The product lists `[…xs less xs[0], xs[1], xs[2]]` and gathers to nothing, and the boxes are drawn outside it. **Add to the product**, on the family or on a member, is refused as in the product already. "Take out of the product" and then "Add" is the way back. The door should ask what the entry holds, and not whether the family is named (`Door::of`, `crates/viewer/src/session/product.rs`). *Answered*: `absent` in that file asks which members the list shows before the door does.
+
+**Two entries of one family that leave out different members** show a new member twice (the same review, by inspection): `[…xs less xs[0], …xs less xs[1], xs[2]]`, whose count is raised.
+
+**Done when** a member goes in and out by itself, and, after the three deletes, adding the family brings all three back, and adding a member brings that one.

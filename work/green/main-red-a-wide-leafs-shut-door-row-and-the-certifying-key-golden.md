@@ -2,8 +2,10 @@
 id: main-red-a-wide-leafs-shut-door-row-and-the-certifying-key-golden
 kind: issue
 title: Main red: the wide leaf's row finds no undecided pair with the read door shut, and the certification keys' golden moved
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-24
+pr: 10827
 ---
 
 Two `editor-core` rows are red on main at `650c963295` (2026-12-24, found by
@@ -41,3 +43,7 @@ after it moved them again.
 
 **Done** when each is green on main, with the cause named: for the first,
 which reading decides the pair now, and that every member decides it alike.
+
+## Closed (BOXFINISH, PR 10827)
+
+PR 10267 moved both. The keys hash how many candidates a node names, which is a new part of a row; no verdict moved. The leaf in which the shut door leaves a pair undecided is wider now, `[-0.40, -0.30]`. PR 10827 has the reasons in full.

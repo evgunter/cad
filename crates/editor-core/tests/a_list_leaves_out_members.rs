@@ -424,9 +424,9 @@ fn a_key_moved_between_two_splices_rebuilds_the_list() {
 
 /// **An edit that changes a family's rank asks again for the members left
 /// out of it**: the family's index nested under another, every key left out
-/// of it names too few indices. The edit is refused, so what the document
-/// saves opens. Red if a list that leaves one member out, or two, is passed
-/// over.
+/// of it names too few indices. The edit is refused, so the document can
+/// still be saved. Red if a list that leaves one member out, or two, is
+/// passed over.
 #[test]
 fn a_family_whose_rank_changes_refuses_the_keys_left_out_of_it() {
     let nested = |doc: &ProfileDoc, k: VarId| {
@@ -512,7 +512,10 @@ fn a_refused_key_says_that_it_is_left_out() {
         key: 1,
         k: 0,
     };
-    assert_eq!(slot.label(), "entry 1's left-out member (2)");
+    assert_eq!(
+        slot.label(profile::ReadAs::default()),
+        "entry 1's left-out member (2)"
+    );
 }
 
 /// **A pick of the family through a copy of the list holds the members

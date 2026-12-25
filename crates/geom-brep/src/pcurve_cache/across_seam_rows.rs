@@ -162,7 +162,7 @@ fn an_image_breaks_on_the_seam_and_is_placed_by_its_middle() {
                     "{name}, {tilt:?}: the break at {t}, u = {u}, is where the carrier crosses"
                 );
             }
-            let rest = chart_image(&carrier, span, (&wall, None), band(), |_, _| Ok(())).unwrap();
+            let rest = chart_image(&carrier, span, (&wall, None), band()).unwrap();
             assert!(
                 rest.control().len() == image.control().len()
                     && (rest.control().iter().zip(image.control())).all(|(a, b)| a.same_bits(*b)),
