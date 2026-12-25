@@ -1370,6 +1370,8 @@ pub(crate) struct Cone<T: Real, R = Point3<T>> {
     /// The index of the first whole plane [`Cone::gathered`] took
     /// (`inside`); the cone's length where it took none.
     inside: usize,
+    /// Whether it is gathered of several vertices ([`Cone::of_several`]).
+    several: bool,
 }
 
 /// **One face's corner at a point of a cone, as a fan of rays**: rays
@@ -1468,6 +1470,38 @@ impl Answer for Material {
             beside: [along.map(|sign| (LinkRead::Along.erased(), sign)), None],
         }
     }
+}
+
+/// Where a direction stands against a cone's sectors ([`Cone::stands`]).
+enum Stands<T> {
+    /// On one of them, or read off the face it lies in.
+    At(Material),
+    /// Off every one: its class is a parity arc's to read.
+    Off(Sides<T>),
+}
+
+/// A direction off every sector, sector by sector.
+struct Sides<T> {
+    /// Its strict side of the sector's plane; `None` where it lies on the
+    /// plane, or in band of it, outside the sector.
+    sides: Vec<Option<Sign>>,
+    /// How far it may stand off such a plane.
+    reach: Vec<Option<T>>,
+    /// Whether the cone's own reading decided the side, so that the sector
+    /// gives references.
+    own: Vec<bool>,
+    /// Whether some plane left it no reference, in band.
+    in_band: bool,
+}
+
+/// A parity arc's reference: a direction of sector `on`, whose plane has the
+/// probe on its `side`, the arc read at `arc`.
+#[derive(Clone, Copy)]
+struct Reference<R> {
+    arc: ArcReach,
+    on: usize,
+    side: Sign,
+    w: R,
 }
 
 /// The attempts of [`Cone::reads_tied`]'s question.
@@ -2533,6 +2567,13 @@ impl<T: Decide> Cone<T, Dir<T>> {
         })
     }
 
+    /// **This cone, gathered of several vertices where `several`**, a face
+    /// that the point lies inside counted as one: its corners may be of
+    /// several solids ([`Cone::reads_tied`]).
+    pub(crate) fn of_several(self, several: bool) -> Self {
+        Self { several, ..self }
+    }
+
     /// **The reading a side of sector `k`'s face is given on**
     /// ([`Cone::reads_given`]), read for a bound leaving the cone's point:
     /// the run band, over the distance between that point and the sector's
@@ -2559,50 +2600,32 @@ impl<T: Decide> Cone<T, Dir<T>> {
     /// refuse a cone the parity reads. A debug build checks it: a cone
     /// [`Cone::closes`] decides open panics there.
     ///
-    /// **One question of the reader door** (`LinkRead::Material`), its
-    /// answer recorded whole ([`Material`]), the sector it names included.
-    /// None of its readings is on the record: not a sector's plane or rays,
-    /// nor which reference the parity was taken by.
+    /// **One question of the reader door** (`LinkRead::Material`): the
+    /// record holds the answer whole ([`Material`]), and not which reference
+    /// it was read by. That rests on this:
     ///
-    /// **Which reference answers changes no answer.** The bounds of a
-    /// gathered cone's sectors pair up, so the sectors part the directions
-    /// into two kinds that alternate across each of them, and along an arc
-    /// between two directions the crossings tell whether their kinds are
-    /// one. A reference stands on its own sector's plane, just behind it on
-    /// the material's side, and every sector has the material behind it
-    /// where the corners gathered hold no material in common: those of one
-    /// embedded solid do not. So a direction reads one class by every
-    /// reference that reads, and a leaf that passes over the reference its
-    /// witness answered by rests on what the witness does.
+    /// **Every reference of a cone at one vertex reads one class.** The
+    /// cone's sectors part the directions into two kinds that alternate
+    /// across each of them, and an arc's crossings tell whether its ends are
+    /// of one kind. A reference stands on its own sector, just behind it, and
+    /// has material there where no two corners share any. One solid's corners
+    /// share none past the band (DESIGN `[topology.tiers]`), and two sheets
+    /// within the band are read as one ([`Picture::as_far_as`]).
     /// `boolean::cone_fuzz` holds each reference against an exact reading.
+    /// *Not yet*: the gate does not ask whether a solid's boundary is
+    /// embedded (`work/embedgate/the-at-rest-gate-certifies-embedding.md`).
+    /// Where the premise fails, nothing here refuses; a box that answers
+    /// otherwise than its witness parts from it.
     ///
-    /// **What holds the corners apart is upstream of here.** The operands
-    /// are finished bodies, and DESIGN `[topology.tiers]` has each solid's
-    /// boundary embedded off its ties. The rule is up to the band: the
-    /// embedding question concedes a crossing within ε
-    /// (`crates/topo/README.md`, "The embedding question"), so corners that
-    /// share less than that are valid here. Every reference reads one class
-    /// of those too, over an extent far past the band
-    /// (`link::on_record_rows`). *Not yet*: the gate does not ask the
-    /// question (`work/embedgate/the-at-rest-gate-certifies-embedding.md`),
-    /// so nothing refuses an operand whose corners share more.
-    ///
-    /// **Where that fails** (such an operand, or a cone left open, which
-    /// only a debug build sees), nothing here refuses. A point answers by
-    /// the first reference that reads, wrongly or not, and a box by the
-    /// first that reads over it. If the two classes differ, the recorded
-    /// sign has turned, and the leaf parts from its witness. What is left
-    /// unseen is a leaf that agrees with its witness and not with another
-    /// member, which takes a reference lost to the box's width whose own
-    /// class turns inside it.
+    /// **A cone of several vertices** ([`Cone::of_several`]) may be of
+    /// several solids, and those of a `⊔` may share material by any depth.
+    /// Its references may then differ, so each step stays on the record, and
+    /// a leaf that answers by another reference than its witness parts.
     ///
     /// **Where none reads, an escalation stands**, on the first margin left
-    /// undecided, or on none. An enclosure can lose every reference on no
-    /// margin (a crossing whose place on its arc has no bound), where each
-    /// member reads. And `k_stats::unanswered` is a verdict, for a question
-    /// whose caller then refuses: `vtxfac::cone_classes`' goes on with the
-    /// vertex unread, so a leaf and a witness that both left it would hold
-    /// one record over a member that reads.
+    /// undecided or on none (`AttemptEnd::on_no_margin`): an enclosure can
+    /// lose every reference where each member reads, and
+    /// `vtxfac::cone_classes`' caller builds on with the vertex unread.
     ///
     /// The sides of the sectors `departed` are given by their bounds'
     /// departures ([`Cone::reads_given`]), and the sectors `unreferenced`
@@ -2615,7 +2638,9 @@ impl<T: Decide> Cone<T, Dir<T>> {
         band: Band,
     ) -> Result<Material, Unread<T>> {
         let material = self.asked_tied(q, given, (departed, unreferenced), band, |m| m)?;
-        if let Material::On(k) = material {
+        if let Material::On(k) = material
+            && !self.several && std::env::var_os("LINK_OLD").is_none()
+        {
             for j in 0..=k {
                 let here = if j == k { Sign::Positive } else { Sign::Zero };
                 k_stats::answered(LinkRead::Sheet, here);
@@ -2635,23 +2660,23 @@ impl<T: Decide> Cone<T, Dir<T>> {
         self.reads_tied(q, given, (&[], &[]), band)
     }
 
-    /// **What each reference reads of `q`**, from the second one that
-    /// reads: nothing where the class is read off no reference.
+    /// **What each reference that reads says of `q`**, in the order they are
+    /// read: nothing where the class is read off no reference.
     #[cfg(test)]
-    pub(crate) fn by_later_references(
+    pub(crate) fn by_each_reference(
         &self,
         q: Dir<T>,
         given: &[(usize, Sign)],
         band: Band,
     ) -> Vec<Material> {
-        let past = |skip| {
-            let rd = ConeReading::ByApexes(band);
-            self.reads_given_past(skip, q, given, (&[], &[]), rd).ok()
-        };
-        if past(usize::MAX).is_some() {
-            return Vec::new();
+        let rd = ConeReading::ByApexes(band);
+        match self.stands(q, given, (&[], &[]), rd) {
+            Ok(Stands::Off(sides)) => self
+                .references(q, &sides)
+                .filter_map(|w| self.by_reference(q, &sides, w, rd).ok())
+                .collect(),
+            _ => Vec::new(),
         }
-        (1..).map_while(past).collect()
     }
 
     /// [`Cone::reads_tied`] for a caller that asks no more than `q`'s side
@@ -2676,6 +2701,11 @@ impl<T: Decide> Cone<T, Dir<T>> {
         tell: impl Fn(Material) -> A,
     ) -> Result<A, Unread<T>> {
         let rd = ConeReading::ByApexes(band);
+        if self.several || std::env::var_os("LINK_OLD").is_some() {
+            return self
+                .reads_given_departed(q, given, (departed, unreferenced), rd)
+                .map(tell);
+        }
         let read = k_stats::read_in_turn_with(
             LinkRead::Material,
             [Asked::Cone, Asked::Nothing],
@@ -2706,12 +2736,7 @@ impl<T: Decide> Cone<T, Dir<T>> {
                             ending: if on_a_margin {
                                 AttemptEnd::Unread
                             } else {
-                                AttemptEnd::Undecided(Indeterminate {
-                                    margin: geom_core::MarginDiag::INVALID,
-                                    band,
-                                    predicate: None,
-                                    terminal_sliver: false,
-                                })
+                                AttemptEnd::on_no_margin(band)
                             },
                             report: None,
                         })
@@ -2750,6 +2775,7 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
             sectors,
             tie,
             inside,
+            several: false,
         })
     }
 
@@ -2979,20 +3005,52 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
         (departed, unreferenced): (&[usize], &[usize]),
         rd: R::On,
     ) -> Result<Material, Unread<T>> {
-        self.reads_given_past(0, q, given, (departed, unreferenced), rd)
+        let sides = match self.stands(q, given, (departed, unreferenced), rd)? {
+            Stands::At(material) => return Ok(material),
+            Stands::Off(sides) => sides,
+        };
+        // Any reference that reads answers alike ([`Cone::reads_tied`]), so
+        // the ladder climbs under [`Answering::First`]: a reference refused
+        // ahead of the answer stays live on the record. Every reference is
+        // read at `q`'s distance first; only where none answers there is
+        // each read again out at its wedge's reach ([`ArcReach::Out`]). A
+        // reference refused at `q`'s distance is kept by its standing
+        // ([`Unread::refusal`]) and ranked ([`Evidence`]); one refused out
+        // at its reach passes, so a refusal names a reading at `q`'s
+        // distance.
+        //
+        // Whether a tighter band may give a reference where none read: a
+        // plane `q` reads in band of, a side the cone's own reading did not
+        // decide, or a reference refused out at its reach.
+        let mut in_band = sides.in_band;
+        let climbed = climb(Answering::First, self.references(q, &sides), |w| match self
+            .by_reference(q, &sides, w, rd)
+        {
+            Ok(material) => Rung::Answers(Ok(material)),
+            Err(why) => match w.arc {
+                ArcReach::Near => Rung::refused(why, Unread::refusal, Err),
+                ArcReach::Out => {
+                    in_band = true;
+                    Rung::Passes
+                }
+            },
+        });
+        match climbed {
+            Climb::Answered { answer, .. } => answer,
+            Climb::Undecided(why) => Err(why),
+            Climb::Passed if in_band => Err(Unread::ReferenceInBand),
+            Climb::Passed => Err(Unread::NoReference),
+        }
     }
 
-    /// [`Cone::reads_given_departed`], its first `skip` references passed
-    /// over unread: the rows that hold every reference to one class read
-    /// each alone so.
-    pub(crate) fn reads_given_past(
+    /// `q` against every sector, ahead of any parity arc.
+    fn stands(
         &self,
-        skip: usize,
         q: R,
         given: &[(usize, Sign)],
         (departed, unreferenced): (&[usize], &[usize]),
         rd: R::On,
-    ) -> Result<Material, Unread<T>> {
+    ) -> Result<Stands<T>, Unread<T>> {
         let p = self.p;
         // Every sector is read before any answer is taken, so the answer
         // does not depend on the sectors' order; each with whether the
@@ -3053,15 +3111,19 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
         if let &[(k, behind)] = face.as_slice()
             && (0..certified.len()).all(|j| j == k || certified[j])
         {
-            return Ok(if behind { Material::In } else { Material::Out });
+            return Ok(Stands::At(if behind {
+                Material::In
+            } else {
+                Material::Out
+            }));
         }
         let mut on = against
             .iter()
             .enumerate()
             .filter(|(_, a)| matches!(a, Against::Inside | Against::Bound));
         match (on.next(), on.next()) {
-            (Some((k, Against::Inside)), None) => return Ok(Material::On(k)),
-            (Some(_), _) => return Ok(Material::Boundary),
+            (Some((k, Against::Inside)), None) => return Ok(Stands::At(Material::On(k))),
+            (Some(_), _) => return Ok(Stands::At(Material::Boundary)),
             (None, _) => {}
         }
         // `q`'s strict side of each plane; `None` for a plane `q` lies
@@ -3075,30 +3137,30 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
                 Against::Inside | Against::Bound => (None, None),
             })
             .unzip();
-        // Every reference reads one material where the cone closes, so any
-        // reference that reads would answer alike. That is a premise about
-        // the input, not a theorem of the rule
-        // (`work/honeone/a-cones-parity-reference-is-off-its-sectors-plane-by-the-tie.md`
-        // shows it failing), so the ladder climbs under
-        // [`Answering::First`]: a reference refused ahead of the answer
-        // stays live on the record. Every reference is read at
-        // `q`'s distance first; only where none answers there is each read
-        // again out at its wedge's reach ([`ArcReach::Out`]). A reference
-        // refused at `q`'s distance is kept by its standing
-        // ([`Unread::refusal`]) and ranked ([`Evidence`]); one refused out
-        // at its reach passes, so a refusal names a reading at `q`'s
-        // distance.
-        let (sides_at, own_at) = (&sides, &own);
-        let references = R::REACHES
+        let in_band = (0..against.len()).any(|t| !own[t] || matches!(against[t], Against::Off(_)));
+        Ok(Stands::Off(Sides {
+            sides,
+            reach,
+            own,
+            in_band,
+        }))
+    }
+
+    /// **The parity references for `q`**, in the order they are read: each
+    /// sector whose side the cone's own reading decided, by each of its
+    /// wedges, at `q`'s distance and then out at the wedge's reach.
+    fn references(&self, q: R, at: &Sides<T>) -> impl Iterator<Item = Reference<R>> {
+        let p = self.p;
+        R::REACHES
             .iter()
             .copied()
-            .flat_map(|arc| {
-                self.sectors.iter().enumerate().filter_map(move |(t, s0)| {
-                    let base = sides_at[t].filter(|_| own_at[t])?;
-                    Some((arc, t, base, s0))
+            .flat_map(move |arc| {
+                self.sectors.iter().enumerate().filter_map(move |(on, s)| {
+                    let side = at.sides[on].filter(|_| at.own[on])?;
+                    Some((arc, on, side, s))
                 })
             })
-            .flat_map(|(arc, t, base, s0)| {
+            .flat_map(move |(arc, on, side, s)| {
                 // Each wedge's centroid, then its rays' bisector: a needle
                 // wedge's centroid lies along its long ray, within the band
                 // of the sector across it. Premise, not asserted: neither sum
@@ -3106,54 +3168,35 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
                 // constructors), and each ray's point stands at its reach off
                 // `p`. Were it to fail, the reference would be NaN, and its
                 // clearance refuses in band, not answers.
-                s0.wedges.iter().flat_map(move |&(a, b)| {
+                s.wedges.iter().flat_map(move |&(a, b)| {
                     a.references(b, p, q, arc)
                         .into_iter()
                         .flatten()
-                        .map(move |w| (arc, t, base, w))
+                        .map(move |w| Reference { arc, on, side, w })
                 })
             })
-            .skip(skip);
-        // Whether a tighter band may give a reference where none read: a
-        // plane `q` reads in band of, a side the cone's own reading did not
-        // decide, or a reference refused out at its reach.
-        let mut in_band =
-            (0..against.len()).any(|t| !own[t] || matches!(against[t], Against::Off(_)));
-        let climbed = climb(Answering::First, references, |(arc, t, base, w)| {
-            let mut refused = |why: Unread<T>| match arc {
-                ArcReach::Near => Rung::refused(why, Unread::refusal, Err),
-                ArcReach::Out => {
-                    in_band = true;
-                    Rung::Passes
-                }
-            };
-            if let Err(why) = q.clears(p, w, arc, rd) {
-                return refused(Unread::Arc { sector: None, why });
-            }
-            let mut held = base == Sign::Negative;
-            for (k, s) in self.sectors.iter().enumerate() {
-                if k == t {
-                    continue;
-                }
-                let near = w.as_far_as(&self.sectors[t], s);
-                match self.crossing_to(s, sides[k], q, (w, near), reach[k], rd) {
-                    Ok(crossed) => held ^= crossed != 0,
-                    Err(why) => {
-                        return refused(Unread::Arc {
-                            sector: Some(k),
-                            why,
-                        });
-                    }
-                }
-            }
-            Rung::Answers(Ok(if held { Material::In } else { Material::Out }))
-        });
-        match climbed {
-            Climb::Answered { answer, .. } => answer,
-            Climb::Undecided(why) => Err(why),
-            Climb::Passed if in_band => Err(Unread::ReferenceInBand),
-            Climb::Passed => Err(Unread::NoReference),
+    }
+
+    /// `q`'s class by one reference: the side behind its sector there, and
+    /// each crossing of the arc from it to `q`.
+    fn by_reference(
+        &self,
+        q: R,
+        at: &Sides<T>,
+        Reference { arc, on, side, w }: Reference<R>,
+        rd: R::On,
+    ) -> Result<Material, Unread<T>> {
+        let unread = |sector| move |why| Unread::Arc { sector, why };
+        q.clears(self.p, w, arc, rd).map_err(unread(None))?;
+        let mut held = side == Sign::Negative;
+        for (k, s) in self.sectors.iter().enumerate().filter(|&(k, _)| k != on) {
+            let near = w.as_far_as(&self.sectors[on], s);
+            held ^= self
+                .crossing_to(s, at.sides[k], q, (w, near), at.reach[k], rd)
+                .map_err(unread(Some(k)))?
+                != 0;
         }
+        Ok(if held { Material::In } else { Material::Out })
     }
 
     /// **The arc from `w` to `q` against sector `s`**, as the winding it
@@ -3648,6 +3691,7 @@ impl<T: Decide> Link<T, Dir<T>> {
                     sectors: Vec::new(),
                     tie: tied,
                     inside: 0,
+                    several: false,
                 },
                 faces: Vec::new(),
                 horns,
