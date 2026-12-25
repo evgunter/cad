@@ -2119,7 +2119,7 @@ pub(crate) fn arc_crossings<T: geom_brep::ScalarLanes>(
         // Tangent to the carrier where a root can reach the arc, or the
         // arc wholly in the ray's square plane (an arc stood on edge, only
         // on the projected read): a graze.
-        Ok(CoSurface::Touch | CoSurface::InPlane) => return Ok(None),
+        Ok(CoSurface::Touch(_) | CoSurface::InPlane) => return Ok(None),
         // A count needs every root: a stretch of the arc the reading
         // could not read sets the ray aside, on its margin where it was
         // read in band, else as a graze. A fault among the windows is a

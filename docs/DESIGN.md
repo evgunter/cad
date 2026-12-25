@@ -866,8 +866,8 @@ tiers".
   that ([topology.census]). *Not yet:* the search misses such a point in
   some thin loops, which are then refused
   (`work/scalar/the-search-for-a-loops-point-misses-pockets-and-moves-with-the-first-edge.md`),
-  and on a spline face's chart the turn is read off the loop's mean width
-  (`work/scalar/a-mean-width-or-thickness-is-not-a-distance-margin.md`).
+  and on a spline face it misses one in some loops of over a thousand edges
+  (`work/scalar/the-search-for-a-spline-faces-point-is-not-proved-to-find-one.md`).
 
 **Validity tiers.** `[topology.tiers]` Each tier is what a body at it
 promises, and holds the tier before it.
@@ -1341,7 +1341,7 @@ people state the same thing in more than one natural way, the recipe may
 hold a family of forms for it: one enum whose variants each keep exactly
 the numbers the person wrote, all lowering through one reading that
 every consumer goes through. A sketch arc is the pattern: `arc_to` takes
-a `Bulge`, `Via` (through a point), `Center`, `Sweep` or `ArcLen` spec,
+a `Bulge`, `Via` (through a point), `Center`, `Sweep`, `ArcLen` or `End` spec,
 the program stores the spec as written, and each lowers to the one
 `Segment::Arc` (carrier and sweep) that every reader of a profile reads
 (PATHS-DESIGN). That is how an exact authored value and a single

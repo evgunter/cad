@@ -615,7 +615,12 @@ where
                 tol,
             ))
         }
-        Node::Loft { first, then, .. } => {
+        Node::Loft {
+            first,
+            then,
+            matching,
+            ..
+        } => {
             let sections = core::iter::once(*first)
                 .chain(then.iter().map(|section| section.profile))
                 .enumerate()
@@ -637,7 +642,9 @@ where
             let views = (0..sections.len())
                 .map(|i| seat_view(O::Section(i)))
                 .collect::<Result<Vec<_>, _>>()?;
-            constructed(wire_loft(id, &sections, &ids, &stations, &views, vals, tol))
+            constructed(wire_loft(
+                id, &sections, &ids, &stations, matching, &views, vals, tol,
+            ))
         }
         Node::Sweep { profile, path, .. } => {
             let operands = (at(O::Profile, *profile)?, at(O::Path, *path)?);
@@ -2057,7 +2064,7 @@ pub(crate) fn prepare_profile(
     resolved: &crate::ResolvedProgram<f64>,
     ids: &[Vec<crate::node::StepId>],
     tol: Tol,
-) -> Result<ProfilePre, Box<ProfileRefused>> {
+) -> Result<ProfilePre, Box<StepsRefused>> {
     let plane = profile::SketchPlane::xy();
     let (elaborated, recording) = geom_core::k_stats::detached(|| {
         // The first loop that is wrong, and the first only unfinished,
@@ -2101,7 +2108,7 @@ pub(crate) fn prepare_profile(
             });
             return match validated {
                 Ok((validated_f64, canonical)) => Ok((records, emitted, validated_f64, canonical)),
-                Err(kind) => Err(Box::new(ProfileRefused {
+                Err(kind) => Err(Box::new(StepsRefused {
                     kind,
                     stop: None,
                     loops: (replayed.into_parts().1.into_iter())
@@ -2134,7 +2141,7 @@ pub(crate) fn prepare_profile(
             ),
             (None, Ok(_), _) => unreachable!("the loop at {stop} is one that did not close"),
         };
-        Err(Box::new(ProfileRefused {
+        Err(Box::new(StepsRefused {
             kind,
             stop,
             loops: (read.into_iter().zip(&resolved.loops))
@@ -2161,8 +2168,9 @@ pub(crate) fn prepare_profile(
     })
 }
 
-/// **A profile's program refused by its f64 pass** ([`prepare_profile`]).
-pub(crate) struct ProfileRefused {
+/// **A profile's or a path's program refused by its f64 pass**
+/// ([`prepare_profile`], [`prepare_path`]).
+pub(crate) struct StepsRefused {
     /// The refusal.
     pub kind: NodeErrorKind,
     /// The kernel loop a replay's refusal is about.
@@ -2171,10 +2179,10 @@ pub(crate) struct ProfileRefused {
     loops: Vec<super::WrittenLoop>,
 }
 
-impl ProfileRefused {
+impl StepsRefused {
     /// **A program some loop of which did not resolve**, `kind`: each
     /// loop of `loops` read on its own, one that did not resolve (`Err`)
-    /// as no leg at the place it names as far as that resolves
+    /// as the steps before the one that stops it draw
     /// ([`super::WrittenLoop::Unresolved`]). Read aside, since the
     /// refusal decided none of them.
     #[expect(
@@ -2190,7 +2198,15 @@ impl ProfileRefused {
             (loops.into_iter())
                 .map(|steps| match steps {
                     Ok(steps) => super::WrittenLoop::of(read_loop(&steps, tol), &steps),
-                    Err(anchor) => super::WrittenLoop::Unresolved { anchor },
+                    Err(short) => super::WrittenLoop::Unresolved {
+                        drawn: profile::path::prefix::drawable_prefix(
+                            &short.steps,
+                            short.steps.len(),
+                            tol,
+                        )
+                        .prefix,
+                        anchor: short.anchor,
+                    },
                 })
                 .collect()
         });
@@ -2271,11 +2287,11 @@ fn written_reach(loops: &[super::WrittenLoop]) -> f64 {
         super::WrittenLoop::Closed(lp) => {
             of(lp.vertices(), profile::path::prefix::leaving_arcs(lp))
         }
-        super::WrittenLoop::Cut { drawn, anchor } => (drawn.iter())
+        super::WrittenLoop::Cut { drawn, anchor }
+        | super::WrittenLoop::Unresolved { drawn, anchor } => (drawn.iter())
             .map(|p| of(&p.drawn.vertices(), p.drawn.arcs()))
             .chain(anchor.map(point))
             .fold(0.0, f64::max),
-        super::WrittenLoop::Unresolved { anchor } => anchor.map_or(0.0, point),
     };
     loops.iter().map(reach).fold(0.0, f64::max)
 }
@@ -2359,16 +2375,25 @@ fn unpinned(all: &geom_core::k_stats::Recorded) -> geom_core::k_stats::Recorded 
 pub(crate) fn prepare_path(
     resolved: &crate::ResolvedProgram<f64>,
     tol: Tol,
-) -> Result<PathPre, NodeErrorKind> {
+) -> Result<PathPre, Box<StepsRefused>> {
     let steps = one_chain(&resolved.loops);
     let [written] = resolved.written.loops() else {
         unreachable!("a path's one chain lowers to one kernel loop")
     };
     let (replayed, recording) = geom_core::k_stats::detached(|| {
-        read_path(steps, tol).map_err(|short| NodeErrorKind::ProfileReplay {
-            loop_: 0,
-            member: Box::default(),
-            error: short.refused,
+        read_path(steps, tol).map_err(|short| {
+            Box::new(StepsRefused {
+                kind: NodeErrorKind::ProfileReplay {
+                    loop_: 0,
+                    member: Box::default(),
+                    error: short.refused,
+                },
+                stop: Some(0),
+                loops: vec![super::WrittenLoop::Cut {
+                    drawn: short.prefix,
+                    anchor: profile::path::prefix::loop_anchor(steps),
+                }],
+            })
         })
     });
     let decided = unpinned(recording.recorded());
@@ -2514,51 +2539,9 @@ fn wire_profile<T: crate::mate::SolveScalar + geom_core::Bounds + super::Profile
         pieces: pre.pieces.clone(),
         lines,
         edge_radii: edge_radii(program, pre),
-        forms: written_forms(program, pre),
         frame,
         frame_datum,
     }))
-}
-
-/// **How each canonical loop is written** ([`ProfileValue::forms`]), a
-/// block's as the loop it repeats.
-fn written_forms(
-    program: &ProfileProgram,
-    pre: &ProfilePre,
-) -> Vec<(sweep::LoopForm, Option<usize>)> {
-    use crate::program::LoopProgram as L;
-    fn form<S>(program: &L<S>) -> sweep::LoopForm {
-        match program {
-            L::Circle { .. } => sweep::LoopForm::Circle,
-            L::CircleSplit { .. } => sweep::LoopForm::SplitCircle,
-            // A section with an ellipse refuses before its vertices are
-            // counted, so no sentence reads its form.
-            L::Ellipse { .. } => sweep::LoopForm::Unsaid,
-            L::Rectangle { .. } => sweep::LoopForm::Rectangle,
-            L::Chain(_) => sweep::LoopForm::Path,
-            L::Each { body, .. } => form(body),
-        }
-    }
-    pre.naming
-        .loops
-        .iter()
-        .map(|anchor| {
-            let written = pre
-                .written
-                .loop_(anchor.kernel_loop as usize)
-                .map(|at| at.loop_() as usize);
-            match written.and_then(|at| Some((at, program.loops.get(at)?))) {
-                Some((at, program_loop)) => {
-                    (form(program_loop), (program.loops.len() > 1).then_some(at))
-                }
-                None => unreachable!(
-                    "kernel loop {} has no written loop: the anchor names a loop the program \
-                     drew",
-                    anchor.kernel_loop
-                ),
-            }
-        })
-        .collect()
 }
 
 /// **The per-edge radius expressions, in the sweep's own indexing** —
@@ -6716,11 +6699,13 @@ fn need_count(
 /// functions of them, and the structure is selected on the sections'
 /// value channel (`sweep::loft_profiles`). At `Interval` a section wider
 /// than a point lofts the family it spans.
+#[allow(clippy::too_many_arguments)]
 fn wire_loft<T: crate::mate::SolveScalar + topo::AtRestPolicy>(
     id: RecipeNodeId,
     profiles: &[RecipeNodeId],
     ids: &[crate::SectionId],
     stations: &[&[crate::node::StationMove]],
+    matching: &crate::LoftMatch,
     views: &[View<'_, T>],
     vals: &SlotValues<T>,
     tol: Tol,
@@ -6757,58 +6742,113 @@ fn wire_loft<T: crate::mate::SolveScalar + topo::AtRestPolicy>(
         sections.push(value.validated.clone().on_plane(plane));
     }
     let pieces: Vec<super::ProfilePieces> = values.iter().map(|v| v.pieces.clone()).collect();
+    let joined = kernel_match(matching, profiles, &pieces, vals)?;
     // Skin refusals keep their own node-error shape (the §2
     // compatibility contract); assembly refusals arrive as `Loft`.
-    let built = sweep::loft_profiles::<T>(&sections, v_degree, tol).map_err(|e| match e {
-        sweep::LoftError::Skin(error) => NodeErrorKind::Skin {
-            error: Box::new(as_written(error, &values)),
-            sections: profiles.to_vec(),
-        },
-        other => NodeErrorKind::Loft(other),
-    })?;
-    // Eager N4 emission, BEFORE the structural handoff is dropped. The
-    // skin pairs canonical segment `k` of every section into wall `k`,
-    // so wall `k` is named by one locator per section it spans, each
-    // with that section's id.
-    let table = names::name_loft(id, &built, &pieces, ids).map_err(NodeErrorKind::Naming)?;
+    let built =
+        sweep::loft_profiles::<T>(&sections, &joined, v_degree, tol).map_err(|e| match e {
+            sweep::LoftError::Skin(error) => NodeErrorKind::Skin {
+                error: Box::new(error),
+                sections: profiles
+                    .iter()
+                    .zip(&pieces)
+                    .map(|(&profile, pieces)| super::SkinSection {
+                        profile,
+                        pieces: pieces.clone(),
+                    })
+                    .collect(),
+            },
+            other => NodeErrorKind::Loft(other),
+        })?;
+    // Eager N4 emission, BEFORE the structural handoff is dropped. Wall
+    // `k` lies between struts `k` and `k + 1`, so it is named by the piece
+    // it lies on in each section it spans, with that section's id, and by
+    // the strut it starts at where that ends part way along one.
+    let struts: Vec<crate::StrutId> = matching
+        .struts()
+        .iter()
+        .map(|strut| {
+            strut.id.unwrap_or_else(|| {
+                unreachable!(
+                    "loft {id} reached evaluation with a strut that carries no id: every door \
+                     that writes one mints it and the load door refuses a strut without"
+                )
+            })
+        })
+        .collect();
+    let table =
+        names::name_loft(id, &built, &pieces, ids, &struts).map_err(NodeErrorKind::Naming)?;
     Ok(OpOut::plain(
         ValuePayload::Body(values[0].framed(Arc::new(built.body), id, tol)?),
         table,
     ))
 }
 
-/// `error`, its loops told as they are written ([`ProfileValue::forms`]),
-/// which the kernel does not hold (`circle` and `circle_split` in two are
-/// the same two arcs to it) and which decides the pair that is said.
-fn as_written<T: Decide>(
-    error: sweep::SkinError,
-    values: &[Arc<ProfileValue<T>>],
-) -> sweep::SkinError {
-    use sweep::{SectionMismatch, SkinError};
-    let SkinError::SectionShapeMismatch {
-        section,
-        mismatch: SectionMismatch::Vertices { loop_index, .. },
-    } = error
-    else {
-        return error;
+/// **A loft's match as the skin takes it**: each strut's end found in its
+/// section's profile, by the piece it is on. A loop is walked in its
+/// canonical sense, so a fraction along a piece of a loop drawn the other
+/// way is counted from the piece's far end.
+fn kernel_match<T: Decide>(
+    matching: &crate::LoftMatch,
+    profiles: &[RecipeNodeId],
+    pieces: &[super::ProfilePieces],
+    vals: &SlotValues<T>,
+) -> Result<sweep::LoftMatch<T>, NodeErrorKind> {
+    use crate::LoftStrutEnd as E;
+    let crate::LoftMatch::Struts(struts) = matching else {
+        return Ok(sweep::LoftMatch::InOrder);
     };
-    let outlines: Vec<sweep::LoopOutline> = values
+    let struts = struts
         .iter()
         .enumerate()
-        .map(|(section, value)| {
-            let (form, number) = value.forms[loop_index];
-            sweep::LoopOutline {
-                section,
-                vertices: value.validated.loops()[loop_index].vertices().len(),
-                form,
-                number,
+        .map(|(strut, listed)| {
+            let refused = |fault| NodeErrorKind::LoftStrut { strut, fault };
+            let mut ends = Vec::with_capacity(listed.ends.len());
+            let mut on: Option<usize> = None;
+            for (section, (end, drawn)) in listed.ends.iter().zip(pieces).enumerate() {
+                let found = match end {
+                    E::Vertex { piece } => drawn.vertex_at(piece),
+                    E::Along { piece, .. } => drawn.edge_at(piece),
+                };
+                let Some((loop_index, at)) = found else {
+                    return Err(refused(super::StrutFault::NotDrawn {
+                        section,
+                        profile: profiles[section],
+                        piece: end.piece().clone(),
+                    }));
+                };
+                if *on.get_or_insert(loop_index) != loop_index {
+                    return Err(refused(super::StrutFault::LoopsApart {
+                        profiles: [profiles[0], profiles[section]],
+                    }));
+                }
+                ends.push(match end {
+                    E::Vertex { .. } => sweep::StrutEnd::Vertex(at),
+                    E::Along { .. } => {
+                        let drawn_from =
+                            need_scalar(vals, SlotId::StrutFraction { strut, section })?;
+                        sweep::StrutEnd::Within {
+                            side: at,
+                            fraction: if drawn.reversed[loop_index] {
+                                T::one() - drawn_from
+                            } else {
+                                drawn_from
+                            },
+                        }
+                    }
+                });
             }
+            let Some(loop_index) = on else {
+                unreachable!(
+                    "a strut reached evaluation with no ends: every door that writes a loft \
+                     and the load door hold it to one a section \
+                     (`edit::loft_structure_fault`)"
+                )
+            };
+            Ok(sweep::Strut { loop_index, ends })
         })
-        .collect();
-    let Some(mismatch) = SectionMismatch::among(loop_index, &outlines) else {
-        unreachable!("the kernel refused loop {loop_index}'s counts, and they agree")
-    };
-    SkinError::SectionShapeMismatch { section, mismatch }
+        .collect::<Result<_, _>>()?;
+    Ok(sweep::LoftMatch::Struts(struts))
 }
 
 /// **Section `section`'s plane**: the first section's, carried by the
@@ -6873,8 +6913,9 @@ fn wire_sweep<T: crate::mate::SolveScalar + topo::AtRestPolicy>(
     let chain = path_value(path_view, path)?;
     let (legs, places) =
         path_legs(&chain, heading(vals, SlotId::Heading)).map_err(NodeErrorKind::PathSweep)?;
-    let built = sweep::path_sweep::<T>(&section.validated, &legs, tol)
-        .map_err(|e| NodeErrorKind::PathSweep(path_refusal(e, &places)))?;
+    let built = sweep::path_sweep::<T>(&section.validated, &legs, tol).map_err(|e| {
+        NodeErrorKind::PathSweep(path_refusal(e, &places, (&section.validated, &legs)))
+    })?;
     // Eager N4 emission, before the body is handed to its frame.
     let table =
         names::name_path_sweep(id, &built, &section.pieces).map_err(NodeErrorKind::Naming)?;
@@ -6886,30 +6927,86 @@ fn wire_sweep<T: crate::mate::SolveScalar + topo::AtRestPolicy>(
 
 /// **The chain sweep's refusal placed on the author's path**: a refusal
 /// naming a leg is placed at the drawn leg or corner `places` holds for
-/// it, and one that finds the section not wholly outside a corner's bend
+/// it, and one that finds the section not wholly outside a bend
 /// (reaching across or touching its axis, or wholly inside the bend) is
-/// the corner's own refusal, whose recourse is a fillet.
-fn path_refusal(e: sweep::PathSweepError, places: &[super::PathPlace]) -> super::PathSweepRefusal {
+/// the corner's own refusal, whose recourse is to round it, or the arc's,
+/// whose recourse is its radius: `section` against `legs`, the ones the
+/// sweep was handed.
+fn path_refusal<T: Decide>(
+    e: sweep::PathSweepError,
+    places: &[super::PathPlace],
+    (section, legs): (&profile::ValidatedProfile<T>, &[sweep::PathLeg<T>]),
+) -> super::PathSweepRefusal {
     use super::{PathPlace, PathSweepRefusal};
-    let place = e.leg().and_then(|k| places.get(k).copied());
-    let outside_the_bend = matches!(
+    use geom_core::{Dimension, Told};
+    let place = e
+        .leg()
+        .and_then(|k| Some((places.get(k).copied()?, legs.get(k)?)));
+    let not_outside_the_bend = matches!(
         e,
         sweep::PathSweepError::Turn {
-            source: sweep::RevolveError::VertexCrossesAxis { .. },
+            source: sweep::RevolveError::VertexCrossesAxis { .. }
+                | sweep::RevolveError::ArcCrossesAxis { .. },
             ..
         } | sweep::PathSweepError::TouchesAxis { .. }
             | sweep::PathSweepError::TurnsBack { .. }
     );
     match place {
-        Some(PathPlace::CornerAfter { after }) if outside_the_bend => PathSweepRefusal::Corner {
-            after,
-            source: Arc::new(e),
-        },
+        Some((PathPlace::CornerAfter { after }, _)) if not_outside_the_bend => {
+            PathSweepRefusal::Corner {
+                after,
+                source: Arc::new(e),
+            }
+        }
+        // The axis stands at the arc's centre, seen from where the path
+        // runs through the section.
+        Some((PathPlace::Leg { leg }, sweep::PathLeg::Turn { axis, .. }))
+            if not_outside_the_bend =>
+        {
+            let centre = axis.origin - Point2::origin();
+            PathSweepRefusal::Bend {
+                leg,
+                radius: Told::about(&centre.norm(), Dimension::Length, 3),
+                reach: Told::at_least(&section_reach(section, centre), Dimension::Length),
+                source: Arc::new(e),
+            }
+        }
         place => PathSweepRefusal::Build {
-            place,
+            place: place.map(|(place, _)| place),
             source: Arc::new(e),
         },
     }
+}
+
+/// **How far `section` reaches from its origin along `toward`**, for a
+/// sentence: the farthest of its vertices and of points close along each
+/// curved segment.
+fn section_reach<T: Decide>(section: &profile::ValidatedProfile<T>, toward: Vec2<T>) -> T {
+    /// Points along a segment: a chord between two sags under a
+    /// thousandth of the radius, below the figures the sentence spells.
+    const ALONG: u32 = 128;
+    let along = |p: Point2<T>| (p - Point2::origin()).dot(toward) / toward.norm();
+    let mut reach: Option<T> = None;
+    let mut take = |p: Point2<T>| {
+        let here = along(p);
+        reach = Some(reach.map_or(here, |most| most.max(here)));
+    };
+    for lp in section.loops() {
+        for (&from, segment) in lp.vertices().iter().zip(lp.segments()) {
+            take(from);
+            for k in 1..ALONG {
+                let at = T::integer(k) / T::integer(ALONG);
+                match segment.kind {
+                    profile::SegmentKind::Line { .. } => break,
+                    profile::SegmentKind::Arc { arc, .. } => take(arc.point_from(from, at)),
+                    profile::SegmentKind::Ellipse { ellipse, .. } => {
+                        take(ellipse.point_from(from, at));
+                    }
+                }
+            }
+        }
+    }
+    reach.unwrap_or_else(T::zero)
 }
 
 /// **A path's legs in its sweep's section coordinates** (DESIGN
@@ -7016,7 +7113,7 @@ mod loop_coordinates_tests {
 mod written_loops_tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-    use super::{NodeErrorKind, ProfileRefused};
+    use super::{NodeErrorKind, StepsRefused};
     use geom_core::{Point2, RigidMotion, Tol, k_stats::Bracket};
     use profile::{Step, Target};
 
@@ -7047,7 +7144,7 @@ mod written_loops_tests {
         );
         let frame = Bracket::open();
         let kind = NodeErrorKind::Profile(profile::ProfileError::PlaneNotFinite);
-        let refused = ProfileRefused::unresolved(kind, vec![Ok(square(0.0)), Ok(square(0.5))], tol);
+        let refused = StepsRefused::unresolved(kind, vec![Ok(square(0.0)), Ok(square(0.5))], tol);
         let (_, kept) = refused.written::<f64>(None, tol, |m: &RigidMotion<f64>| Some(*m));
         let recorded = frame.finish();
         assert_eq!(kept.map(|k| k.loops.len()), Some(2), "both loops are kept");
