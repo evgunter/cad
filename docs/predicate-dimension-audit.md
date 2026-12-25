@@ -3747,6 +3747,29 @@ Notes (verified honest, kept for the design conversation):
   `topo` `a_trace_reads_a_piece_against_its_carrier`, and `editor-core`
   `intent_s6_c_trace::a_trace_that_is_read_asks_no_miss`.
 
+- **F91** (added by BOXFINISH's aim unit)
+  `topo::DepthGapRead::Nearer` — `topo/src/census/depth_gap.rs` `toward`:
+  which of two boundary segments of a face is nearer an axis or a centre
+  that the other face proposes, a difference of two distances (metres).
+  It picks the segment that a direction is aimed at.
+
+  **Kind: search.** The aim only proposes a direction. The gap along it is
+  decided on its own for every member, whichever segment that member would
+  have aimed at. What the record says beside it, `DepthGapRead::Toward`, is
+  asked of every distance as one question and not of the kept one's, so it
+  is true of the member's own nearest segment too.
+
+  On the run's band, and segments within it of equally near keep the first
+  at every scalar. On the least band a last place would choose at `f64`
+  where a box is tied, and the two would read along two directions.
+  Logged, a tie over a box would leave an escalation beside a pair that is
+  read along the other directions. **Carried as
+  `k_stats::steer_at(.., "F91", band)`**. Not a `decide_flagged` site;
+  `LEDGER_FLAGGED_SITES` does not move. Rows: `topo`
+  `census::depth_gap::tests::a_tie_between_segments_aims_at_the_first_at_every_scalar`,
+  `a_box_logs_an_aim_only_where_every_member_has_one` and
+  `a_segment_on_the_axis_by_identity_leaves_its_zero_beside_an_undecided_one`.
+
 - **F93** (added by BOXFINISH's ray walk) `topo/src/ray_walk.rs`
   `Crossings::closest`: which crossing of a ray is asked whether it is the
   closest, by the order of two crossings' places along the ray, a length in
