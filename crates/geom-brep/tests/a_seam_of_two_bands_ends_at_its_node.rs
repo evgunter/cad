@@ -117,7 +117,7 @@ impl Seam {
     /// bends within a short stretch.
     fn carrier(&self, lo: f64, hi: f64) -> NurbsCurve3<f64> {
         fitted(
-            |t| self.point(lo + (hi - lo) * t * (t + 1.0) / 2.0),
+            |t| self.point(lo + (hi - lo) * t * (4.0 * t + 1.0) / 5.0),
             &grades(),
         )
     }
@@ -192,7 +192,7 @@ fn a_seam_certifies_up_to_its_node() {
 /// anywhere but at the chain's end.
 #[test]
 fn a_carrier_through_the_node_refuses() {
-    const REACH: f64 = 0.2;
+    const REACH: f64 = 0.1;
     for (what, seam) in seams() {
         let c = fitted(|t| seam.point(REACH * (2.0 * t - 1.0)), &[]);
         let bands = seam.bands();
