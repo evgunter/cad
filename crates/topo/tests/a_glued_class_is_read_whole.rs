@@ -126,7 +126,7 @@ fn refused(y: &[f64], first: usize) -> (ClassUnheld, String, Vec<FaceKey>) {
 /// How far the refusal's worst cell stands off the record it names, in ε.
 fn off_in_eps(refusal: &ClassUnheld) -> f64 {
     let margin = match refusal.reading {
-        ClassReading::InBand(diag) => diag.margin,
+        ClassReading::InBand(diag) | ClassReading::Bounded(diag) => diag.margin,
         ClassReading::Definite(margin) => margin,
         ClassReading::Unread(why) => panic!("a plane reads its cells, not {why:?}"),
     };
