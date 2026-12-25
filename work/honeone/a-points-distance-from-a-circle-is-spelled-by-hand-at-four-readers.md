@@ -26,6 +26,8 @@ Each reads the home, with an agreement test (`work/honeone/program.md`). A verdi
 
 - `on_rim` and `junction_end_held` ask whether a point is on the rim's circle. `on_rim` reads `Curve3::on_carrier`, and `junction_end_held` reads `on_rim`.
 - `locus_gap`'s two callers in check 9 ask the same of an edge's carrier. They read `on_carrier`, and `locus_gap` is deleted. A line's arm goes with the circle's.
-- `is_the_circle` is deleted. Its caller, `junction_end_boundary_clear`, asks whether an edge of the face is the rim's, and reads `rim_wedge::circle_is_rim`, the identity the glue found the rim by. `geom_core::Circles` compares coplanar circles and has no tilt.
+- `is_the_circle` is deleted. Its caller, `junction_end_boundary_clear`, asks whether an edge of the face is the rim's, and reads `rim_wedge::circle_is_rim`, the ladder the glue found the rim by (its reading to second order, with the pair the other way round). `geom_core::Circles` compares coplanar circles and has no tilt.
 
-`on_carrier` used to decide On on the foot's gap alone. On a circle over a box that gap goes through an angle and back, and was undecided where the distance is shown zero, so it now reads On off the exact distance too, on a line and a circle, where the foot is the nearest point. The verdicts that moved are in the PR.
+`on_carrier` used to decide On on the foot's gap alone. On a circle over a box that gap goes through an angle and back, and was undecided where the distance is shown zero, so on a line and a circle, where the foot is the nearest point, it now reads On off the exact distance too, over an enclosure of the gap that reaches the zero (`Indeterminate::encloses_a_zero`). The verdicts that moved are in the PR.
+
+A fifth reader, `Places::passes` (`crates/topo/src/region.rs`), was written on 2026-12-24 with `locus_gap`'s two arms, and reads `on_carrier` too.

@@ -3325,8 +3325,8 @@ const NEAR_PIECE: f64 = 1.25;
 /// edge's side within the spread.
 ///
 /// - An edge of `face` whose circle is decided the rim
-///   ([`crate::rim_wedge::circle_is_rim`], the identity the glue found the
-///   rim by) is the rim's: the side margin already charges the rim's
+///   ([`crate::rim_wedge::circle_is_rim`], to second order the reading
+///   the glue found the rim by) is the rim's: the side margin already charges the rim's
 ///   offset. One in band is not, and is read as any other edge.
 /// - An edge leaving the end (one of its ends decided at it,
 ///   `ReduceUnraisedRead::JunctionBoundaryAtEnd`) is read in two pieces, by its
@@ -12304,6 +12304,124 @@ mod junction_end_rows {
         assert!(matches!(last, Ok(Some(_))), "past the rim: {last:?}");
         let first = read(SpanEnd::Start);
         assert!(matches!(first, Ok(None)), "off the rim: {first:?}");
+    }
+
+    /// **An end in band of the rim refuses on whether it is on it**: the
+    /// drum's seam against a rim raised off its last vertex by half the
+    /// band's gap, whose reading is [`BooleanDecision::JunctionEndOnRim`],
+    /// not the side's, which is not reached.
+    #[test]
+    fn an_end_in_band_of_the_rim_refuses_on_whether_it_is_on_it() {
+        let tol = Tol::witness();
+        let b = band();
+        let drum = crate::test_support_fixtures::seamed_drum::<f64>(1.0, 1.0, tol);
+        let (key, edge, carrier, span) = drum
+            .edges()
+            .find_map(|(k, e)| match drum.get_curve_geom(e.curve) {
+                Some(crate::null::CurveGeom::Certified(c))
+                    if matches!(c.carrier(), geom::Curve3::Line(_)) =>
+                {
+                    Some((k, e.clone(), c.carrier().clone(), c.params()))
+                }
+                _ => None,
+            })
+            .expect("the seam");
+        let wall = drum.face_of_half_edge(edge.he_plus).expect("the wall");
+        let raised = 1.0 + f64::midpoint(b.zero(), b.escalate());
+        let rim = rim(Point3::new(0.0, 0.0, raised), 1.0);
+        let whole = crate::rim_wedge::Stretch::Whole;
+        let mut declared = super::super::GluedPairs::<f64>::default();
+        declared.verified.junction.insert(
+            (wall, wall),
+            super::super::JunctionCert {
+                kinds: (geom::SurfaceKind::Cylinder, geom::SurfaceKind::Sphere),
+                rim: Some(rim),
+                touch: crate::rim_wedge::Touch::of(rim, whole, Sign::Negative),
+            },
+        );
+        let ball = geom::Surface::Sphere {
+            frame: geom::Frame::new(rim.center(), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(1.0, tol),
+        };
+        let got = junction_window(
+            (&drum, Operand::A, key, &edge),
+            (&drum, wall),
+            &ball,
+            &carrier,
+            span,
+            SpanEnd::Stop,
+            &declared,
+            b,
+        );
+        assert!(
+            matches!(
+                got,
+                Err(BooleanError::CurvedPierceEscalated {
+                    decision: BooleanDecision::JunctionEndOnRim,
+                    ..
+                })
+            ),
+            "{got:?}"
+        );
+    }
+
+    /// **An edge of the face is the rim's only where its circle is decided
+    /// the rim**: a drum's top cap, whose one edge is the circle about
+    /// `(0, 0, 1)`, read about a point of it. It leaves the end along the
+    /// rim and comes round to it, so nothing else clears it. The cap is
+    /// clear of the end where that circle is the rim, or half a zero off
+    /// it; not where it is in band of it, and not where the rim is another
+    /// circle through the point.
+    #[test]
+    fn a_faces_circle_is_the_rims_only_where_it_is_decided_the_rim() {
+        let tol = Tol::witness();
+        let b = band();
+        let drum = crate::test_support_fixtures::seamed_drum::<f64>(1.0, 1.0, tol);
+        let cap = drum
+            .faces()
+            .map(|(f, _)| f)
+            .find(|&f| {
+                matches!(
+                    drum.proven_face(f).expect_described(),
+                    geom::Surface::Plane { frame } if frame.origin().z == 1.0
+                )
+            })
+            .expect("the top cap");
+        let seam = geom::Curve3::Line(geom::Line {
+            origin: Point3::new(1.0, 0.0, 0.0),
+            dir: geom_core::UnitVec3::exact_z(),
+        });
+        let ball = geom::Surface::Sphere {
+            frame: geom::Frame::new(Point3::new(0.0, 0.0, 1.0), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(1.0, tol),
+        };
+        let clear = |rim| {
+            let q = JunctionEnd {
+                carrier: &seam,
+                span: (0.0, 1.0),
+                end: SpanEnd::Stop,
+                p: Point3::new(1.0, 0.0, 1.0),
+                surface: &ball,
+                rim,
+                normal: Vec3::unit_x(),
+                rides: Sign::Negative,
+            };
+            junction_end_boundary_clear(&drum, cap, &q, 0.02, b)
+        };
+        let raised = |by: f64| rim(Point3::new(0.0, 0.0, 1.0 + by), 1.0);
+        let in_band = f64::midpoint(b.zero(), b.escalate());
+        for (what, rim, want) in [
+            ("the rim", raised(0.0), true),
+            ("half a zero off the rim", raised(0.5 * b.zero()), true),
+            ("in band of the rim", raised(in_band), false),
+            (
+                "another circle through the end",
+                rim(Point3::new(0.5, 0.0, 1.0), 0.5),
+                false,
+            ),
+        ] {
+            assert_eq!(clear(rim).unwrap(), want, "{what}");
+        }
     }
 
     /// **A closed circle through the rim leaves it on both sides**: the

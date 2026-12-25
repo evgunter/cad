@@ -2445,6 +2445,74 @@ fn a_circle_reads_a_point_as_its_distance_spelled_by_hand_does() {
     }
 }
 
+/// **Over an interval box a tenth of the zero wide, a point on by its
+/// distance is on by the circle's reading**, though the gap at its foot is
+/// a wider enclosure and often leaves it undecided. The gap's enclosure
+/// holds every member's distance, so it reaches the zero wherever the
+/// distance is in it.
+#[test]
+fn a_point_on_by_its_distance_over_a_box_is_on_where_its_foots_gap_is_undecided() {
+    use geom_core::{Interval, Margin, Real as _, Sign, k_stats::decide};
+    let about = |x: f64| Interval::from_bounds(x - 0.1 * ZERO, x + 0.1 * ZERO);
+    let point = |p: Point3<f64>| Point3::new(about(p.x), about(p.y), about(p.z));
+    let exact = |d: Vec3<f64>| d.map(Interval::from_f64);
+    let axis = Vec3::new(0.3, -0.5, 0.8).normalize();
+    let u = axis.cross(Vec3::unit_x()).normalize();
+    let mut by_the_distance = 0;
+    for r in [1e-3, 1.0, 1e2] {
+        let o = Point3::new(0.3 * r, -0.2 * r, 0.7 * r);
+        let of = |s| Curve3::circle(o, axis, geom_core::Size::fixture(s), u);
+        let datum = (point(o), exact(axis), Interval::from_f64(r));
+        let size = geom_core::Size::fixture(datum.2);
+        let boxed = Curve3::circle(datum.0, datum.1, size, exact(u));
+        for k in 0..64 {
+            let turn = f64::from(k) * 0.1;
+            for zeros in [0.0, 0.3, 0.5] {
+                let q = point(of(r + zeros * ZERO).eval(turn));
+                let at = format!("r {r}, turn {turn}, {zeros} zeros off");
+                let near = Interval::from_f64(0.0);
+                let gap = boxed.foot(q, near, band()).gap();
+                let by_gap = decide(CarrierRead::Gap, Margin::of(gap), band());
+                let by_distance = hand_reads(datum, q, false) == "on";
+                let read = name(boxed.on_carrier(q, near, band()));
+                let on = by_distance || matches!(by_gap, Ok(Sign::Zero));
+                assert_eq!(read, if on { "on" } else { "escalated" }, "{at}");
+                by_the_distance += usize::from(by_distance && by_gap.is_err());
+            }
+        }
+    }
+    assert!(by_the_distance > 100, "{by_the_distance}");
+}
+
+/// **A parameter answers only where its own point is on**: a seed so far
+/// off that its foot's rounding puts the foot's point past the zero (a few
+/// zeros at `r = 1` and 1e8), or whose foot is no number (1e12 and the two
+/// that are none), answers nothing, though the point is on the circle.
+#[test]
+fn a_circles_point_is_not_on_at_a_parameter_that_misses_it() {
+    let mut on_past_the_zero = Vec::new();
+    for r in [1.0, 1e2, 1e3] {
+        let c = Curve3::circle(
+            Point3::origin(),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(r),
+            Vec3::unit_x(),
+        );
+        let q = c.eval(0.7);
+        assert_eq!(name(c.on_carrier(q, 0.0, band())), "on", "r {r}");
+        for seed in [1e8, 1e12, f64::NAN, f64::INFINITY] {
+            let gap = c.foot(q, seed, band()).gap();
+            let missed = gap.is_nan() || gap > ZERO;
+            assert!(missed, "r {r}, seed {seed:e}: the gap is {gap:e}");
+            let read = name(c.on_carrier(q, seed, band()));
+            if read != "escalated" {
+                on_past_the_zero.push(format!("r {r}, seed {seed:e}, gap {gap:e}: {read}"));
+            }
+        }
+    }
+    assert!(on_past_the_zero.is_empty(), "{on_past_the_zero:#?}");
+}
+
 /// **Over a box of real width, a circle's reading answers wherever its
 /// distance does, and past it**: a point that rolls along a fixed circle,
 /// by its angle or by `√(r² − x²)`, is on by the distance, which its foot

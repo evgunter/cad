@@ -113,4 +113,4 @@ which refuse on this row's gap.
 
 ## The distance is read too (2026-12-25, `honeone/circle-distance`)
 
-`Curve3::on_carrier` now decides On off `Curve3::clearance` where the foot's gap is undecided and the foot is the nearest point. The table's last two cases read on through it (a point rolling by its angle, and by its root, about a circle of radius 0.5, ±1e-4 and ±1e-2). The first does not: with the radius boxed and the point at angle 0.7, both are undecided. The composition above, and `EndpointEnd`'s reading, are as they were.
+`Curve3::on_carrier` now decides On off `Curve3::clearance` where the foot's gap is an undecided enclosure that reaches the zero and the foot is the nearest point. The table's last two cases read on through it (a point rolling by its angle, and by its root, about a circle of radius 0.5, ±1e-4 and ±1e-2). The first does not: with the radius boxed and the point at angle 0.7, both are undecided. The composition above, and `EndpointEnd`'s reading, are as they were.

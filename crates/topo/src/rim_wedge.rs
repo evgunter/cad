@@ -1437,7 +1437,10 @@ pub(crate) fn on_rim<T: geom::StoresFoot>(
 /// Whether `circle` is `rim`, decided on the identity ladder the rim
 /// itself was found by ([`same_circle`]): the junction's reader asks it
 /// of the edge behind a sector bound, which rides the rim only where it
-/// IS the rim's edge.
+/// IS the rim's edge. The rim is `A`'s circle and the tilt is levered from
+/// the first circle's centre, so the reading of `B`'s own circle here is
+/// the glue's to second order: the two levers differ by at most the
+/// centres' gap, which moves the tilt by its product with the angle.
 ///
 /// # Errors
 ///
@@ -1984,12 +1987,15 @@ mod redfirst {
     }
 
     /// Whether three points of `c`, a third of a turn apart, each lie on
-    /// `rim`: the other way to ask whether `c` is `rim`, three points
-    /// fixing a circle.
+    /// `rim`, by a height and a radial defect spelled out here: the other
+    /// way to ask whether `c` is `rim`, three points fixing a circle.
     fn three_points_on(c: &Rim<f64>, rim: &Rim<f64>, band: Band) -> bool {
         (0..3).all(|k| {
             let p = c.point_at(f64::from(k) * core::f64::consts::TAU / 3.0);
-            on_rim(*rim, p, band) == Ok(true)
+            let (w, axis) = (p - rim.center(), rim.axis().get());
+            let height = w.dot(axis);
+            let radial = (w - axis * height).norm() - rim.radius();
+            height.hypot(radial) <= band.zero()
         })
     }
 
