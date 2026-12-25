@@ -2864,9 +2864,9 @@ fn ring_clearance_pass<T: Decide + Bounds>(
                             crease: l.edge(),
                             face,
                             ring,
-                            depth: deep,
                             on: RingOn::Strip,
                         },
+                        deep,
                         BlendError::WhollyInside {
                             at: EntityId::Loop(ring),
                             chain: o.convexity(),
@@ -3008,9 +3008,9 @@ fn ring_clearance_pass<T: Decide + Bounds>(
                                 crease,
                                 face: s.cap,
                                 ring: lp,
-                                depth: deep,
                                 on: RingOn::Cap { convex: s.convex() },
                             },
+                            deep,
                             refusal,
                         ),
                         SliverOrigin::Overrun => unclear.unconsumed_inside(deep, refusal),
@@ -4026,6 +4026,7 @@ impl<'a, T: Real> Clippable<'a, T> {
 /// How many layers about a wedge [`StripLevel::missed`] reads, each
 /// half the width of the last: the last is `2⁻⁷` of the strip's width,
 /// so a piece passing the wedge closer than that reads its level there.
+// work-bound: cap — the margin stands looser, and a piece not shown clear is refused
 const MISSED_LAYERS: u32 = 8;
 
 /// The lesser of `a`, where there is one, and `m`.

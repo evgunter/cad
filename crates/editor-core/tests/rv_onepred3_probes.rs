@@ -49,6 +49,7 @@ fn patterned() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, _, row) = crate::fixture::linear(doc, extrude, [1.0, 0.0, 0.0], 3.0, 3);
