@@ -28,10 +28,10 @@ geom_core::decisions! {
         ChartMotion,
         /// An edge keeps the turn it had.
         KeepTurn,
-        /// An edge is still in its record's sketch plane.
-        ReauthorLift,
-        /// The edge's two ends stand in one plane along that one.
-        ReauthorTilt,
+        /// A segment's start is on its sketch plane.
+        ReauthorSegmentStart,
+        /// A segment's end is on its sketch plane.
+        ReauthorSegmentEnd,
         /// A recorded extrusion has a rise.
         ReauthorRise,
         /// An extrusion's start is where it was recorded.
@@ -245,14 +245,15 @@ pub(crate) fn beside_moving(
 }
 
 /// **The sketch record of an edge an offset transported onto `carrier`
-/// over `(t0, t1)`**: moved bodily where the transport is the rigid shift
-/// `delta`, and re-authored between the edge's ends where it is none, or
-/// where the record is a rotation, which a shift of its placement does not
-/// carry.
+/// over `(t0, t1)`**: moved bodily under the rigid shift `delta`, and,
+/// where the transport is none, a revolved point's drawn again between the
+/// edge's ends: its circle stays about its own axis.
 ///
 /// # Errors
 ///
-/// As [`reauthor`].
+/// [`ReplaceFaceError::CarrierLaneUnsupported`] for a revolved point under
+/// a shift, and for any other record under a transport that is none; and
+/// as [`reauthor`].
 pub(crate) fn carried_record<T: Decide>(
     mapped: MappedCurve<T>,
     delta: Option<Vec3<T>>,
@@ -260,15 +261,45 @@ pub(crate) fn carried_record<T: Decide>(
     edge: EdgeKey,
     band: Band,
 ) -> Result<MappedCurve<T>, ReplaceFaceError<T>> {
-    match delta.and_then(|delta| translate_mapped(mapped, delta)) {
-        Some(shifted) => Ok(shifted),
-        None => reauthor(
-            mapped,
-            carrier,
-            (carrier.eval(t0), carrier.eval(t1)),
+    let refuse = |what| ReplaceFaceError::CarrierLaneUnsupported { edge, what };
+    match (delta, mapped.source) {
+        (Some(delta), _) => translate_mapped(mapped, delta).ok_or(refuse(
+            "it was swept by a rotation, and its sweep does not shift with the face",
+        )),
+        (None, geom_brep::MappedSource::RevolvedPoint { .. }) => {
+            let ends = (carrier.eval(t0), carrier.eval(t1));
+            reauthor(mapped, carrier, ends, edge, band)
+        }
+        (None, _) => Err(refuse(
+            "its declared sketch record cannot follow the face, whose offset is not a rigid shift",
+        )),
+    }
+}
+
+/// **The sketch record of an edge whose carrier stayed and whose ends
+/// moved to `ends`**, drawn again between them.
+///
+/// # Errors
+///
+/// [`ReplaceFaceError::CarrierLaneUnsupported`] for a sketch arc and a
+/// sketch ellipse; and as [`reauthor`].
+pub(crate) fn record_between<T: Decide>(
+    mapped: MappedCurve<T>,
+    carrier: &Curve3<T>,
+    ends: (Point3<T>, Point3<T>),
+    edge: EdgeKey,
+    band: Band,
+) -> Result<MappedCurve<T>, ReplaceFaceError<T>> {
+    match mapped.source {
+        geom_brep::MappedSource::PlacedSegment {
+            segment: geom_brep::SketchSegment::Arc { .. } | geom_brep::SketchSegment::Ellipse { .. },
+            ..
+        } => Err(ReplaceFaceError::CarrierLaneUnsupported {
             edge,
-            band,
-        ),
+            what: "it is drawn from a sketch arc, which the offset cannot redraw between its \
+                   moved ends",
+        }),
+        _ => reauthor(mapped, carrier, ends, edge, band),
     }
 }
 
@@ -305,10 +336,8 @@ fn translate_mapped<T: Real>(
 /// A mapped description re-authored in its own sketch plane from the
 /// two points the moved edge runs between.
 ///
-/// A SEGMENT is written afresh, whole, between the two points, in its own
-/// sketch plane or, where the edge left it, in the plane shifted along its
-/// normal to the start: a LINE
-/// takes them, and an ARC takes them, the moved carrier itself (its
+/// A SEGMENT is written afresh, whole, between the two points, each
+/// decided on its sketch plane: a LINE takes them, and an ARC takes them, the moved carrier itself (its
 /// centre and radius), and the included angle the points subtend at
 /// that centre — the offset of a meridian arc is concentric, so the
 /// centre is the datum that does not move and the sweep is what the
@@ -319,8 +348,8 @@ fn translate_mapped<T: Real>(
 /// trajectory — extruded along a vector, or revolved about an axis —
 /// is the same trajectory of the moved point: the vector and the axis
 /// are the operand's own conventional data and are carried. A revolved
-/// point's axis is this door's axis, so its rotation of the moved
-/// corner IS the moved latitude circle; what an offset can move is
+/// point's edge stays a circle about that axis, so the rotation of the
+/// moved corner IS the moved latitude circle; what an offset can move is
 /// where on that circle each end stands. A moved meridian cap stops
 /// containing the axis and turns the corner on it out of its old
 /// sketch plane, so each end's out-of-plane coordinate — a length — is
@@ -343,30 +372,29 @@ pub(crate) fn reauthor<T: Decide>(
     let range = mapped.range;
     Ok(match mapped.source {
         geom_brep::MappedSource::PlacedSegment { segment, place } => {
-            // How far `p` stands off `place`'s sketch plane, where that is
-            // decided and not zero.
-            let off = |place: Affine3<T>, p: Point3<T>, name: OffsetRestateRead| {
-                let height = place.inverse().transform_point(p).z;
-                match decide(name, Margin::of(height), band) {
-                    Ok(Sign::Zero) => Ok(None),
-                    Ok(_) => Ok(Some(height)),
-                    Err(source) => Err(ReplaceFaceError::Escalated {
-                        source: source.erased(),
-                    }),
-                }
-            };
-            let place = match off(place, p_start, OffsetRestateRead::ReauthorLift)? {
-                None => place,
-                Some(by) => {
-                    Affine3::from_parts(place.linear, place.translation + place.linear.c2 * by)
-                }
-            };
-            if off(place, p_end, OffsetRestateRead::ReauthorTilt)?.is_some() {
-                return Err(refuse(
-                    "its sketch record is drawn in a plane that the moved edge is tilted out of",
-                ));
-            }
             let inv = place.inverse();
+            for (name, p, what) in [
+                (
+                    OffsetRestateRead::ReauthorSegmentStart,
+                    p_start,
+                    "its moved start stands off the plane its sketch record is drawn in",
+                ),
+                (
+                    OffsetRestateRead::ReauthorSegmentEnd,
+                    p_end,
+                    "its moved end stands off the plane its sketch record is drawn in",
+                ),
+            ] {
+                match decide(name, Margin::of(inv.transform_point(p).z), band) {
+                    Ok(Sign::Zero) => {}
+                    Ok(_) => return Err(refuse(what)),
+                    Err(source) => {
+                        return Err(ReplaceFaceError::Escalated {
+                            source: source.erased(),
+                        });
+                    }
+                }
+            }
             let flat = |p: Point3<T>| {
                 let q = inv.transform_point(p);
                 geom_core::Point2::new(q.x, q.y)
@@ -1119,10 +1147,8 @@ mod reauthor_rows {
     }
 
     /// **A segment's record ends where the moved edge ends**, whole, off
-    /// a part of its sketch chord: along its own plane, and shifted with
-    /// the edge along the plane's normal. An edge with one end off that
-    /// shifted plane is refused, no line of the record's family being
-    /// drawn there.
+    /// a part of its sketch chord. An end off the sketch plane refuses,
+    /// and the refusal names it.
     #[test]
     fn a_segment_re_authors_between_its_moved_ends() {
         let chord = geom_brep::MappedCurve::whole(geom_brep::MappedSource::PlacedSegment {
@@ -1143,7 +1169,6 @@ mod reauthor_rows {
         for (label, ends) in [
             ("the start moved", (Point3::new(1.5, 2.75, 3.0), q)),
             ("the end moved", (p, Point3::new(4.5, 3.25, 3.0))),
-            ("both off the plane", (p + up, q + up)),
         ] {
             let moved = at(ends).expect(label);
             assert!(moved.range.is_whole(), "{label}");
@@ -1154,13 +1179,12 @@ mod reauthor_rows {
                 );
             }
         }
-        assert!(
-            matches!(
-                at((p, q + up)),
-                Err(ReplaceFaceError::CarrierLaneUnsupported { .. })
-            ),
-            "one end off the plane"
-        );
+        for (named, ends) in [("moved start", (p + up, q)), ("moved end", (p, q + up))] {
+            let Err(ReplaceFaceError::CarrierLaneUnsupported { what, .. }) = at(ends) else {
+                panic!("an end off the plane refuses")
+            };
+            assert!(what.contains(named), "{what}");
+        }
     }
 
     /// **An extruded point's record keeps to the part of its strut that
