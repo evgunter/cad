@@ -40,7 +40,9 @@ A and B grow as the square of the holes, about `0.72 n²` together. The rest is 
 
 - **A**: the window of a divider's section (`boolean::sectors::section_span`), read on every face and used
   on a cylinder and a cone alone. The plate's cut face is a plane. Read only where it is used, the cut of
-  36 holes makes 21% fewer nodes. A patch for it, apart from PR 11199, was in review when this was written.
+  36 holes makes 21% fewer nodes (2,314 to 1,818 of the units above, on main `590ae90d2c4`) in 39 s for
+  61 s, and holds the same 3.05 GB at its end; its peak rises from 3.25 to 3.71 GB. At 49 holes it spares a
+  doubling, and the peak falls from 5.91 to 3.29 GB. It is a patch of its own, apart from PR 11199.
 - **B**: `chord_join::ring_side` asks each ring's side of each new loop, and each ask reads the loop's whole
   reach (`containment::extent_from`), a fact of the loop. Open, after the unit that makes `ring_side` one
   reader (`loop_side`).

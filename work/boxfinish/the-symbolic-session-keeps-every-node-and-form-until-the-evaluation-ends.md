@@ -35,6 +35,9 @@ of 4,096, by the call stack at every 4,096th new one:
   (`geom_brep::certify::run_checks`, 347).
 - An entry of `nodes` is 81 bytes and the table doubles as it fills. The forms and what is read of them are
   about 40 MB a hole.
+- **The peak may be the doubling itself**, which holds the old table and the new one at once: with fewer
+  nodes and the same memory at its end, a cut of 36 or 64 holes peaked higher. A hypothesis, which nobody
+  has checked.
 - **So at 196 holes this part alone comes to about 13 GB, with the table's doubling** (an estimate, from
   the fit). It is what stays when both `n²` readings are cured.
 
