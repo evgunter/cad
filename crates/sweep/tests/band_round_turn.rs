@@ -874,11 +874,121 @@ fn a_void_past_an_inward_corner_is_read() {
     }
 }
 
+/// **What two bands take past an inward corner is read to its edge, and no
+/// further**: a small void just inside it refuses, and one just outside is
+/// carried through. Past the corner the bands take what stands nearer both
+/// walls, run on, than they have moved in, so the void stands by three of the
+/// corners of that: where the trims cross, and where each trim crosses the
+/// other wall run on. At a right corner, at one a circle runs into at 20°,
+/// where the last two stand far past the first, and at one of 130°.
+#[test]
+fn a_void_at_the_edge_of_an_inward_corner_is_read() {
+    const H: f64 = 0.002;
+    // How far off the edge the void's middle stands, past its own corners.
+    const OFF: f64 = 0.005;
+    let size: f64 = 0.1;
+    // The bump's arc comes after the block's third side, so its first corner
+    // is the outline's fourth vertex.
+    for degrees in [40.0, 180.0, 260.0] {
+        let o = notched(vec![(0.7, 0.0, arc(degrees)), (-0.7, 0.0, 0.0)]);
+        let plate = at_rest(&prism::<f64>(&o, at_height(0.0), 1.0), tol());
+        let walls = [Side::of(&o, 2), Side::of(&o, 3)];
+        for verb in VERBS {
+            let deep = 0.03;
+            let moved = match verb {
+                Fillet => size - (size * size - (size - deep) * (size - deep)).sqrt(),
+                Chamfer => size - deep,
+            };
+            let (near, past) = (moved - OFF, moved + OFF);
+            for (at, gone) in [
+                ([near, near], true),
+                ([near, OFF], true),
+                ([OFF, near], true),
+                ([past, past], false),
+                ([past, OFF], false),
+                ([OFF, past], false),
+            ] {
+                let (x, y) = walls[0]
+                    .inset(at[0])
+                    .meet(walls[1].inset(at[1]), (0.7, 0.0));
+                let cube = vec![
+                    (x - H, y - H, 0.0),
+                    (x + H, y - H, 0.0),
+                    (x + H, y + H, 0.0),
+                    (x - H, y + H, 0.0),
+                ];
+                let cube = at_rest(
+                    &prism::<f64>(&cube, at_height(1.0 - deep - H), 2.0 * H),
+                    tol(),
+                );
+                let hollow = topo::boolean::subtract(&plate, &cube, tol()).unwrap();
+                let body = at_rest(&hollow.body().expect("a body").body, tol());
+                let rim = edges_where(&body, |p| (p.z - 1.0).abs() < 1e-9);
+                let what = format!("{degrees}°, {verb:?}, {at:?} off the walls");
+                if !gone {
+                    let truth = verb.moves(&o, size, 1.0);
+                    holds::<f64>(&what, &body, &rim, (verb, size), truth);
+                    continue;
+                }
+                let got = verb.apply::<f64>(&body, &rim, size);
+                assert!(
+                    matches!(
+                        got,
+                        Err(BlendError::FaceClearance { .. }
+                            | BlendError::FaceClearanceUncertified { .. }
+                            | BlendError::WhollyInside { .. })
+                    ),
+                    "{what}: {:?}",
+                    got.map(|_| "built")
+                );
+            }
+        }
+    }
+}
+
+/// **A hole beside an inward corner is clear of the bands**: an L whose one
+/// arm ends in an arc, bulging out or biting in, its whole top rim, and a
+/// round hole of three tenths of the size on the corner's diagonal, its near
+/// side 1.7 sizes from the vertex, where the trims cross at 1.6 at most.
+#[test]
+fn a_hole_beside_an_inward_corner_builds() {
+    let size = 0.2;
+    for degrees in [40.0, -40.0] {
+        let o = vec![
+            (0.0, 0.0, 0.0),
+            (3.0, 0.0, 0.0),
+            (3.0, 1.5, 0.0),
+            (1.5, 1.5, arc(degrees)),
+            (1.5, 3.0, 0.0),
+            (0.0, 3.0, 0.0),
+        ];
+        let plate = at_rest(&prism::<f64>(&o, at_height(0.0), 1.0), tol());
+        let r = 0.3 * size;
+        let at = 1.5 - (1.7 * size + r) * 0.5_f64.sqrt();
+        let hole = vec![(at - r, at, 1.0), (at + r, at, 1.0)];
+        let hole = at_rest(&prism::<f64>(&hole, at_height(-0.5), 2.0), tol());
+        let drilled = topo::boolean::subtract(&plate, &hole, tol()).unwrap();
+        let body = at_rest(&drilled.body().expect("a body").body, tol());
+        let mut rim = edges_where(&body, |p| (p.z - 1.0).abs() < 1e-9);
+        rim.retain(|&e| {
+            let (s, t) = body.edge_vertices(e).unwrap();
+            [s, t]
+                .into_iter()
+                .all(|v| (point(&body, v).x - at).hypot(point(&body, v).y - at) > 1.1 * r)
+        });
+        assert_eq!(rim.len(), 6, "FIXTURE: the L's rim");
+        for verb in VERBS {
+            let what = format!("an L with an arc of {degrees}°");
+            holds::<f64>(&what, &body, &rim, (verb, size), verb.moves(&o, size, 1.0));
+        }
+    }
+}
+
 /// **A corner whose third edge is a curve refuses.** Rounding the rim a
 /// bevel left: the bevel's two walls lean alike, so its bands would end at
 /// one point, on the parabola between the walls. A split there has no
 /// closed-form place
-/// (`work/band/a-round-corner-over-equally-leaning-walls-refuses-at-its-curved-third-edge.md`).
+/// (`work/band/a-round-corner-over-walls-that-lean-refuses.md`).
 #[test]
 fn a_corner_on_a_curved_third_edge_refuses() {
     let o = outline("half disc");

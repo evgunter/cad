@@ -1,7 +1,7 @@
 ---
 id: a-round-corners-fillet-refuses-where-its-bands-cross-at-a-small-angle
 kind: issue
-title: "blend: at a corner with a round rim a fillet refuses where its two bands cross at a small angle: a rim within about 2° of tangent there, a size just under the largest, or a coarse tolerance"
+title: "blend: at a corner with a round rim a fillet refuses where its two bands cross at a small angle: a rim near tangent there, a size close under the largest, or scattered sizes at any angle, more of them at a coarse tolerance"
 status: open
 opened: 2026-12-25
 priority: P1
@@ -47,13 +47,18 @@ square to its arc, the half disc's, built at every size tried from 0.001 to
 **A corner that is nearly tangent.** An arc drawn, or imported, a degree or
 two off tangent to its line refuses the fillet:
 
-| ε | builds at every size from | refuses at every size up to |
+| ε | built at each of the eight sizes from | refused at each of them up to |
 |---|---|---|
 | 1e-9 | 0.035 rad (2°) off tangent | 0.02 rad (1.1°) |
 | 2e-12 | 0.04 rad (2.3°) | 0.025 rad (1.4°) |
 
 Within ε of touching, neither verb reads a crossing, and both refuse
 `NearlyTangent`.
+
+The eight sizes are a sample, and between them others refuse. PR 11084's
+review found, at 1e-9, refusals 3° off tangent at 0.02 and 0.04, 5° off at
+0.0005, 12° off at 0.01, 20° off in one pose at 0.006, and a 60° segment at
+0.9999 of its largest, which the last table has as built in another pose.
 
 **A size just under the largest.** The size where the bands come apart is
 known in closed form (½ on the half disc of radius 1). Whole top rim:
@@ -91,7 +96,13 @@ Which corners refuse at a coarse ε turns on where the boxes fall beside the
 node, so on the knots that the fit is given toward it (`SEAM_GRADE`). Of 96
 corners 0.2 rad or more off tangent, at 1e-6, a knot at 0.85 of the last
 leaves 11 refused, 0.75 leaves 24, 0.5 leaves 30 and 0.9 leaves 20. No share
-cures it, and none moves the largest size's strip.
+cures it, and none moves the largest size's strip. Over the review's 104
+fillets, at 1e-6 and at 1e-9, 0.75 refuses 19 and 5, 0.85 refuses 24 and 5,
+and 0.9 refuses 18 and 8, so which is best turns on the sample.
+
+**What gets a person through.** Of 19 fillets that refuse at 1e-6, the
+chamfer builds all, a tolerance of 1e-9 builds all, and half the size builds
+5. So the refusal offers the first two, and no smaller size.
 
 **A way round it, where the upright may be rounded too**: with all three
 edges of the corner asked for, the bands meet a patch and not each other, no

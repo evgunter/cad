@@ -6,8 +6,9 @@
 //! ball's `r·sin θ` at the depth `r(1 − cos θ)`, a chamfer's in proportion
 //! to the depth. So over the face the seam is the curve along which the
 //! two rims' offsets agree: a line between two lines, which is the mitre
-//! plane's trace, a parabola between a line and a circle, and an ellipse
-//! or a hyperbola between two circles. This module states it at an offset
+//! plane's trace, a parabola between a line and a circle, and between two
+//! circles an ellipse or a hyperbola, or a line where they have one radius
+//! and their offsets grow alike. This module states it at an offset
 //! ([`Seam::end`]); two lines keep the closed forms of their mitre plane
 //! (`battery::turn_reading`).
 //!
@@ -315,6 +316,29 @@ impl<T: Real> Seam<T> {
         self.over(T::zero())
     }
 
+    /// **How far over the shared face from the vertex the seam goes**, a
+    /// bound from above.
+    ///
+    /// Along the line through a crossing's foot the crossing moves with the
+    /// offset, so no farther there than at the trims. Its height over that
+    /// line is `√(less·more)`, each factor between its two ends' or, for two
+    /// circles, a product of lengths that are; so the height stays between
+    /// the roots of the least two and of the greatest two. Between two lines
+    /// the seam is straight, and ends at the trims' crossing.
+    pub(super) fn past(&self) -> T {
+        let ends = (self.crossing(T::zero()), self.crossing(self.ends[0].out));
+        let (Some(trims), Some(rims)) = ends else {
+            return (self.start() - self.vertex).norm();
+        };
+        let along = |c: &Crossing<T>| (c.more - c.less) / T::from_f64(2.0);
+        let height = (rims.less * rims.more).sqrt();
+        let low = (trims.less.min(rims.less) * trims.more.min(rims.more)).sqrt();
+        let high = (trims.less.max(rims.less) * trims.more.max(rims.more)).sqrt();
+        let rise = (high - height).max(height - low);
+        let run = along(&trims) - along(&rims);
+        (run.powi(2) + rise.powi(2)).sqrt()
+    }
+
     /// The seam's point where a band ending at `end` stops.
     pub(super) fn end(&self, end: SeamEnd<T>) -> Point3<T> {
         self.over(end.out) + self.down * end.depth
@@ -330,8 +354,9 @@ const SEAM_POINTS: [usize; 5] = [16, 32, 64, 128, 256];
 const SEAM_DEGREE: usize = 5;
 /// Each knot's share of the one before it toward the shared face, where the
 /// certificate's boxes have to shrink with the distance from the point the
-/// two bands touch at. Of the shares tried (½ to 0.9) this one leaves the
-/// fewest seams unread at a coarse `ε`.
+/// two bands touch at. No share leaves none unread: of 104 fillets at
+/// corners of every angle, at `ε` 1e-6 and at 1e-9, this one refuses 24 and
+/// 5, ¾ refuses 19 and 5, and 0.9 refuses 18 and 8.
 const SEAM_GRADE: f64 = 0.85;
 /// How many such knots, down to a hundred-millionth of the seam.
 // work-bound: construction — more knots split the same curve further toward its start
@@ -428,7 +453,8 @@ impl<T: Decide + Bounds> Seam<T> {
     /// band is found. A chamfer's is its conic ([`Self::conic`]).
     ///
     /// The ball's seam is no curve kind the kernel stores, so it is fitted
-    /// through its own points at even ball angles, which the certificate
+    /// through its own points, at even ball angles or crowded toward its
+    /// start ([`Self::crowd`]), whichever fits first, which the certificate
     /// then holds to both bands (C2). How many points is chosen on the
     /// `f64` image of the seam and moves the carrier within the band alone.
     /// Its knots are graded toward the shared face, where the two bands
