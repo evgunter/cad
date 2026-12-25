@@ -5506,15 +5506,18 @@ pub fn side_row<T: Real>(wall: &Surface<T>, image: &Pcurve<T>) -> Option<crate::
     crate::description::domain_side(wall.spline_chart()?, image)
 }
 
+/// A curve over its span with its image on a chart
+/// ([`chart_side_curve`]).
+pub type SideCurve<T> = (Curve3<T>, (T, T), Pcurve<T>);
+
 /// **The whole of `wall`'s chart side `side`**: the wall's own curve along
 /// it, a row of the net, over its domain, with the image of that curve on
 /// the chart, which is the side's own line. `None` where `wall` is no
 /// spline chart, or the row does not build.
-#[allow(clippy::type_complexity)]
-pub fn whole_side<T: SpanLocate>(
+pub fn chart_side_curve<T: SpanLocate>(
     wall: &Surface<T>,
     side: crate::ssi::ChartSide,
-) -> Option<(Curve3<T>, (T, T), Pcurve<T>)> {
+) -> Option<SideCurve<T>> {
     use crate::ssi::{ChartAxis, ChartEnd};
     let chart = wall.spline_chart()?;
     let high = side.end == ChartEnd::High;

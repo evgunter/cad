@@ -138,10 +138,11 @@ fn a_sheath_on_its_blade_stops_where_its_walls_touch_on_the_rim() {
         // after this union's first refusal certify their sections too:
         // 34 more, measured by stopping the walk again (66)
         // (`work/topo/the-interior-loop-guards-section-walk-reads-every-pair-past-the-first-refusal.md`).
-        // A loft's junctions minted as shared rows add 4 to the 52
-        // (`work/embedsmooth/a-lofts-shared-row-junctions-read-an-arc-rims-iso-checks-again-since-pr-9677.md`),
-        // and the guard certifies a side that two walls share once,
-        // whole, and none of the edges along it: 12 fewer.
+        // Four of them are a loft's shared-row junctions reading a rim's
+        // checks again
+        // (`work/embedsmooth/a-lofts-shared-row-junctions-read-an-arc-rims-iso-checks-again-since-pr-9677.md`).
+        // The guard reads a side that two walls share once, whole, and
+        // none of the edges along it.
         assert_eq!(
             read.recorded()
                 .verdicts

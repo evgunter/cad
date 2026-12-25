@@ -7,16 +7,7 @@
 //!   the other wall too, over the whole of it or part. Each face's edges
 //!   are asked: a side two solids share may be an edge of either, or part
 //!   of it one's and part the other's, as where a wall was cut across. An
-//!   edge that both have is one row. **A side that both walls hold over
-//!   its whole length is one row** ([`whole_side`]), whatever part of it
-//!   the edges cover: the pair's reading is over the two whole charts, and
-//!   past a cut a side is an edge of neither face. It is certified on both
-//!   walls as an edge's image is, over that length. Its ends are corners of
-//!   the charts, where neither face need have a vertex, and nothing is
-//!   taken of them: past an end the reading certifies a cell from the
-//!   walls' Jacobian there (`geom_brep::ssi`), and an end it does not read
-//!   is left in the section, which refuses. The edges along a side are
-//!   asked only where it is not held whole. Where an edge runs along the other
+//!   edge that both have is one row. Where an edge runs along the other
 //!   wall's side for a stretch only, and past its end, as where one round
 //!   loft stands turned on another, neither edge is the shared run: an
 //!   edge that shows no row as a whole is cut at the ends of the other
@@ -30,10 +21,24 @@
 //!   wall's own chart, the side pick shows it, stated on the same carrier
 //!   parameter ([`crate::pcurves::side_image_of`]). Each image is
 //!   certified on its own wall ([`geom_brep::certify_side_row`]), so
-//!   the two trace one curve, each on its own wall; a picked row's refusal
-//!   is the boolean's finding ([`BooleanError::KnownRowUncertified`]),
-//!   never a row left out. The reading admits only a row on a side of each
-//!   chart ([`geom_brep::ssi::PairRow`]).
+//!   the two trace one curve, each on its own wall; the refusal of an
+//!   edge's picked row is the boolean's finding
+//!   ([`BooleanError::KnownRowUncertified`]), never a row left out. The
+//!   reading admits only a row on a side of each chart
+//!   ([`geom_brep::ssi::PairRow`]).
+//! - **A side that both walls hold over its whole length is one row**
+//!   ([`whole_side`]), whatever part of it the edges cover, or none: the
+//!   pair's reading is over the two whole charts, and past a cut a side is
+//!   an edge of neither face. It is asked before the edges, and certified
+//!   on both walls as an edge's image is, over that length. The edges along
+//!   it are part of that row and are not asked, so nothing is read here of
+//!   how they stand to it: that an edge lies on its face is its body's
+//!   certificate. A side not so certified is not held whole, which is no
+//!   finding, and its edges are asked. The row's ends are corners of the
+//!   charts, where neither face need have a vertex, and nothing is taken of
+//!   them: past an end the reading certifies a cell from the walls'
+//!   Jacobian there (`geom_brep::ssi`), and an end it does not read is left
+//!   in the section, which refuses.
 //! - **A shared corner** is a vertex of `F` at a corner of its wall's
 //!   rectangle (a joint of its loop's lift whose chart point is exactly
 //!   two domain ends: where a row held at one meets a column held at
@@ -101,7 +106,7 @@ pub(crate) fn shared<T: Decide + AtRestPolicy>(
     // Each found row's side of `G`'s chart, with its curve's ends.
     let mut found: Vec<(ChartSide, [Point3<T>; 2])> = Vec::new();
     let (rows_f, rows_g) = (images(a, f, band), images(b, g, band));
-    let whole = whole_sides([(sf, &rows_f), (sg, &rows_g)], band);
+    let whole = whole_sides([sf, sg], band);
     known.rows.extend(whole.rows);
     let mut from = |x: Operand, (body, face, own): (&Body<T>, FaceKey, &Surface<T>), other| {
         let (mine, theirs) = match x {
@@ -196,12 +201,6 @@ pub(crate) fn shared<T: Decide + AtRestPolicy>(
     Ok(known)
 }
 
-/// A wall with its face's edges' images on it ([`images`]).
-type WallImages<'a, T> = (
-    &'a Surface<T>,
-    &'a [(HalfEdgeKey, geom_brep::ChartImage<T>)],
-);
-
 /// The sides of two charts handed in whole ([`whole_sides`]).
 struct WholeSides<T: AtRestPolicy> {
     rows: Vec<geom_brep::KnownRow<T>>,
@@ -210,29 +209,28 @@ struct WholeSides<T: AtRestPolicy> {
     sides: [Vec<ChartSide>; 2],
 }
 
-/// **Each side that an edge of either face runs along and both walls hold
-/// over its whole length** ([`whole_side`]), once each. `walls` is `F`'s
-/// wall and `G`'s, each with its face's [`images`].
-fn whole_sides<T: Decide + AtRestPolicy>(
-    walls: [WallImages<'_, T>; 2],
-    band: Band,
-) -> WholeSides<T> {
+/// **Each side of either chart that both walls hold over its whole
+/// length** ([`whole_side`]), once each. `walls` is `F`'s and `G`'s. The
+/// faces' edges are not read: a shared side that is an edge of neither is
+/// in the pair's reading as any other is.
+fn whole_sides<T: Decide + AtRestPolicy>(walls: [&Surface<T>; 2], band: Band) -> WholeSides<T> {
+    use geom_brep::ssi::{ChartAxis, ChartEnd};
     let mut whole = WholeSides {
         rows: Vec::new(),
         sides: [Vec::new(), Vec::new()],
     };
     for x in [0, 1] {
-        let ((own, edges), (other, _)) = (walls[x], walls[1 - x]);
-        let mut asked = whole.sides[x].clone();
-        for (_, image) in edges {
-            let Some(side) = geom_brep::side_row(own, image.pcurve()) else {
-                continue;
-            };
-            if asked.contains(&side) {
-                continue;
-            }
-            asked.push(side);
-            if let Some((theirs, [on_own, on_other])) = whole_side(own, side, other, band) {
+        for fixed in [ChartAxis::U, ChartAxis::V] {
+            for end in [ChartEnd::Low, ChartEnd::High] {
+                let side = ChartSide { fixed, end };
+                if whole.sides[x].contains(&side) {
+                    continue;
+                }
+                let Some((theirs, [on_own, on_other])) =
+                    whole_side(walls[x], side, walls[1 - x], band)
+                else {
+                    continue;
+                };
                 whole.sides[x].push(side);
                 whole.sides[1 - x].push(theirs);
                 let images = if x == 0 {
@@ -260,7 +258,7 @@ fn whole_side<T: Decide>(
     other: &Surface<T>,
     band: Band,
 ) -> Option<(ChartSide, [geom_brep::PcurveCache<T>; 2])> {
-    let (curve, (t0, t1), on_own) = geom_brep::whole_side(own, side)?;
+    let (curve, (t0, t1), on_own) = geom_brep::chart_side_curve(own, side)?;
     let on_other = crate::pcurves::side_image_of(&curve, (t0, t1), other, band)?;
     let theirs = geom_brep::side_row(other, &on_other)?;
     let certify = |wall: &Surface<T>, pcurve| {
@@ -456,8 +454,8 @@ fn corners<T: Decide + AtRestPolicy>(
     out
 }
 /// The known row's certificate refusing, on the bent ring of
-/// `tests/a_circle_no_row_holds_ends_alike_in_every_form.rs`: a picked
-/// row whose image does not certify on either wall is the boolean's
+/// `tests/a_circle_no_row_holds_ends_alike_in_every_form.rs`: an edge's
+/// picked row whose image does not certify on either wall is the boolean's
 /// finding, never a row left out.
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -749,22 +747,24 @@ mod known_row_rows {
 
     /// **A side that two walls share is one row over its whole length**,
     /// where the faces' edges cover a part of it, one face's alone or part
-    /// each, and where the other wall runs the other way and stands half of
-    /// ε off. So it is whichever face is asked first, and at every point of
-    /// the row the two images are one point of the walls to that ε.
+    /// each, or none of it, and where the other wall runs the other way and
+    /// stands half of ε off. So it is whichever face is asked first, and at
+    /// every point of the row the two images are one point of the walls to
+    /// that ε.
     #[test]
     fn a_side_two_walls_share_is_handed_in_whole_whatever_its_edges_cover() {
         let low = ring_over(0.0, 0.0, (0.0, 1.0));
         let high = ring_over(0.0, 0.0, (1.0, 2.0));
         let off = 0.5 * band().zero();
         let back = scaled(&high, true, 1.0 + off);
-        for (what, wall, top) in [
-            ("part each", &high, 1.0),
-            ("one face's alone", &high, 0.5),
-            ("run backwards", &back, 1.0),
+        for (what, wall, top, foot) in [
+            ("part each", &high, 1.0, 1.0),
+            ("one face's alone", &high, 0.5, 1.0),
+            ("neither's", &high, 0.5, 1.5),
+            ("run backwards", &back, 1.0, 1.0),
         ] {
             let (a, f, sf) = sheet_on(low.clone(), (0.0, 0.4), (0.0, top));
-            let (b, g, sg) = sheet_on(wall.clone(), (0.4, 0.8), (1.0, 2.0));
+            let (b, g, sg) = sheet_on(wall.clone(), (0.4, 0.8), (foot, 2.0));
             let (fa, gb) = ((&a, f, &sf), (&b, g, &sg));
             for (first, second) in [(fa, gb), (gb, fa)] {
                 let known = super::shared(first, second, &[], band()).expect("shared");
@@ -815,9 +815,20 @@ mod known_row_rows {
                 assert_eq!(whole(scaled(&high, back, 1.0 + k * zero)), held, "{k} ε");
             }
         }
-        let turned = moved(&ring_from(0.3, 0.0), false, |p| {
-            Point3::new(p.x, p.y, p.z + 1.0)
-        });
+        // A wall bent off the side between the pick's points, so that the
+        // certificate alone refuses it.
+        let up = |p: Point3<f64>| Point3::new(p.x, p.y, p.z + 1.0);
+        let (curve, span, _) = geom_brep::chart_side_curve(&sf, side).unwrap();
+        for push in [in_band_push(), 1e-3] {
+            let bent = moved(&ring(push), false, up);
+            let wall = Surface::Nurbs(Arc::new(bent.clone()));
+            assert!(
+                crate::pcurves::side_image_of(&curve, span, &wall, band()).is_some(),
+                "bent by {push:e}: the pick shows the side"
+            );
+            assert!(!whole(bent), "bent by {push:e}");
+        }
+        let turned = moved(&ring_from(0.3, 0.0), false, up);
         assert!(!whole(turned.clone()), "part of the side");
         let (a, f, sf) = sheet_on(low, (0.0, 0.4), (0.0, 1.0));
         let (b, g, sg) = sheet_on(turned, (0.8, 1.2), (1.0, 2.0));
@@ -899,7 +910,15 @@ mod known_row_rows {
             let met = meets_below(&wall);
             assert!(!met.is_empty(), "{what}: the walls meet");
             assert_eq!(what == "past the faces", met.iter().all(|&a| a > 0.6));
-            assert!(read(&wall).is_err(), "{what}: cleared");
+            let refused = read(&wall).err();
+            assert!(
+                matches!(
+                    refused,
+                    Some(geom_brep::SectionError::Pinched { predicate })
+                        if predicate == geom_brep::PairTangency::Boundary.erased()
+                ),
+                "{what}: {refused:?}"
+            );
         }
     }
 
