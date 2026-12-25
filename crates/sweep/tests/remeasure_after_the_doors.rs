@@ -80,14 +80,7 @@ fn remeasure_door_slab_each_aim_per_face() {
             let profile = Profile::new(SketchPlane::<Boxed>::xy(), vec![bulge_loop(square)])
                 .validate(tol)
                 .unwrap();
-            let built = extrude(
-                &profile,
-                Extrusion::Distance {
-                    depth: h,
-                    side: ExtrudeSide::Along,
-                },
-                tol,
-            );
+            let built = extrude(&profile, Extrusion::straight(h, ExtrudeSide::Along), tol);
             let body = match built {
                 Ok(b) => b.body.into_body(),
                 Err(e) => {
@@ -187,10 +180,7 @@ fn remeasure_filleted_rectangle_wall_u_ref() {
             };
             let body = match extrude(
                 &profile,
-                Extrusion::Distance {
-                    depth: c(1.0),
-                    side: ExtrudeSide::Along,
-                },
+                Extrusion::straight(c(1.0), ExtrudeSide::Along),
                 tol,
             ) {
                 Ok(b) => b.body.into_body(),

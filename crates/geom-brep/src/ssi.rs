@@ -180,6 +180,7 @@ pub type TracedTriple = (NurbsCurve3<f64>, NurbsCurve2<f64>, NurbsCurve2<f64>);
 
 /// The degree of a fitted rung-3 carrier (C1 rung 3 / C11): cubic, the
 /// standard choice for a curve that must carry curvature and torsion.
+// work-bound: unspendable — no loop: a degree
 pub const SSI_FIT_DEGREE: usize = 3;
 
 /// The steps one branch may hold: the gaps between its samples,
@@ -188,7 +189,8 @@ pub const SSI_FIT_DEGREE: usize = 3;
 /// it is a typed refusal ([`SsiError::StepBudget`] in the march,
 /// [`RefineStop::StepBudget`] in refinement), never a truncated branch.
 ///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// It is part of the construction, and no factor may reach it
+/// (`docs/DESIGN.md` `[failure]`):
 /// - a seed of a closed loop, or of an arc between nodes, whose march or
 ///   refinement spends it gives way to a later seed on the same arc
 ///   (`handle::Banked::closed_loops`), whose carrier is the one stored. So a
@@ -205,6 +207,7 @@ pub const SSI_FIT_DEGREE: usize = 3;
 /// envelope of largest model, curvature and finest ε. A fitted carrier's
 /// samples go as `L·κ^{3/4}·ε^{−1/4}`, so the wall is where that
 /// envelope ends.
+// work-bound: construction — a later seed on the same arc gives the carrier, or the last refused triple is returned; everywhere else it refuses
 pub const SSI_MAX_STEPS: usize = 20_000;
 
 /// An operand of a rung-3 intersection, tagged by which certificate
@@ -266,9 +269,9 @@ impl PointLever {
 /// reach `κ·E`, which names the lever ([`PointLever::of`]). Every SSI
 /// point decision reads its arm here: the march's states, the Hermite's
 /// ends, refinement's chord midpoint ([`march::decide_transversality`])
-/// and the at-rest spline lanes' samples ([`crate::plane_nurbs_limbs`],
-/// [`crate::curved_nurbs_limbs`], [`crate::nurbs_pair_limbs`]), as
-/// does [`crate::dihedral_side()`]'s spline face. A seam's spline face
+/// and an edge's crossing angle on a spline wall
+/// (`edge_nurbs::spline_crossing`), as does
+/// [`crate::dihedral_side()`]'s spline face. A seam's spline face
 /// ([`crate::classify_seam`]) brackets its arm instead, between a
 /// certified lower bound read off curvature bounds near the point
 /// ([`crate::NurbsLane::chart_arm`]) and the reach.
@@ -820,8 +823,8 @@ pub enum SsiError {
     /// off its wall is located instead, at every parameter it stands off
     /// at: `certify::located_image_refusal`.)
     WallImage(crate::WallImageStop),
-    /// The pair's closed-form section, which seeds the march and counts
-    /// its branches, ran out of a cap of the kernel's
+    /// The pair's pose, or its closed-form section, which seeds the march
+    /// and counts its branches, ran out of a cap of the kernel's
     /// ([`crate::SectionError::Spent`]). It reads the pair's region and
     /// never the caller's domain, so no knob of the door moves it, as the
     /// seeding subdivision's ([`Self::CellBudget`]) does.
@@ -1512,7 +1515,8 @@ impl SsiError {
     }
 
     /// The march's refusal of a torus `pair`'s pose that was not
-    /// decided: two tori decided one, or a pose question in the band.
+    /// decided: two tori decided one, a pose question in the band, or the
+    /// gap's sweep out of the cells it may read.
     #[must_use]
     pub fn of_torus_pose(pair: TorusPair, refusal: crate::TorusPoseRefusal) -> Self {
         use crate::{TorusPoseRefusal, TorusQuestion};
@@ -1532,13 +1536,14 @@ impl SsiError {
                 question: TorusQuestion::Gap,
                 diag,
             } => pair.tangent().decision().escalated(diag),
+            TorusPoseRefusal::Spent(cap) => Self::SectionSpent(cap),
         }
     }
 
     /// The march's refusal of a cone × torus pose that was not decided
     /// ([`crate::ConeTorusRefusal`]): a cone at an end of its convention, a
-    /// ruling in the torus's tangent plane at the apex, or a pose question
-    /// in the band.
+    /// ruling in the torus's tangent plane at the apex, a pose question in
+    /// the band, or the gap's sweep out of the cells it may read.
     #[must_use]
     pub fn of_cone_torus_pose(refusal: crate::ConeTorusRefusal) -> Self {
         use crate::{ConeTorusRefusal, KtQuestion};
@@ -1554,6 +1559,7 @@ impl SsiError {
                 KtQuestion::Gap => TraceDecision::ConeTorusTangency,
             }
             .escalated(diag),
+            ConeTorusRefusal::Spent(cap) => Self::SectionSpent(cap),
         }
     }
 
@@ -1637,17 +1643,41 @@ impl SsiError {
         self.end(reading).render(reading)
     }
 
-    /// **The cap this refusal stands on**, where it is one no knob of a
-    /// door moves and no margin reads: a wall image's work, or the pair's
-    /// section's. For a reader that tells such a cap from the refusals it
-    /// takes together.
+    /// **The cap this refusal stands on to a reader of a section**, who
+    /// names no domain: a wall image's work, the pair's section's, or the
+    /// search's cells ([`Self::CellBudget`]) or face pieces
+    /// ([`PairBoundaryCause::Budget`]), a lever only to the caller of the
+    /// SSI door, whose words name one ([`Self::as_section`]).
     #[must_use]
     pub const fn ran_out(&self) -> Option<geom_core::work::RanOut> {
         match self {
             Self::WallImage(crate::WallImageStop::Spent(out)) | Self::SectionSpent(out) => {
                 Some(*out)
             }
+            Self::CellBudget { budget } => Some(
+                geom_core::work::Allowed::fixed(geom_core::work::Cap::new(&SEARCH_CELLS, *budget))
+                    .ran_out(*budget),
+            ),
+            Self::PairBoundaryUnresolved {
+                pieces,
+                cause: PairBoundaryCause::Budget,
+            } => Some(
+                geom_core::work::Allowed::fixed(geom_core::work::Cap::new(&FACE_PIECES, *pieces))
+                    .ran_out(*pieces),
+            ),
             _ => None,
+        }
+    }
+
+    /// **This refusal in the words of a section's reader**: the search's
+    /// cells or face pieces spent are the kernel's limit there, as
+    /// [`Self::ran_out`] says, and no lever on a domain.
+    pub(crate) fn as_section(&self) -> std::borrow::Cow<'_, Self> {
+        match (self, self.ran_out()) {
+            (Self::CellBudget { .. } | Self::PairBoundaryUnresolved { .. }, Some(out)) => {
+                std::borrow::Cow::Owned(Self::SectionSpent(out))
+            }
+            _ => std::borrow::Cow::Borrowed(self),
         }
     }
 
@@ -2624,6 +2654,20 @@ const SHORT_TRACE: SizedDecision = short_branch(
 /// seeding floor the feature extent sets, or a near-tangency.
 const EXHAUSTIVENESS_RECOURSE: &str = "Recourse: lower the floor scale, name a feature extent \
      near the size of any small loop, or move the surfaces to cross clearly or stay clearly apart";
+
+/// What the search's subdivision counts ([`SSI_MAX_CELLS`] of them at the
+/// most), as [`SsiError::ran_out`] names it.
+const SEARCH_CELLS: geom_core::work::Counted = geom_core::work::Counted {
+    name: "section_search_cells",
+    unit: "cells of the section's search",
+};
+
+/// What the boundary pass of two spline walls counts, as
+/// [`SsiError::ran_out`] names it.
+const FACE_PIECES: geom_core::work::Counted = geom_core::work::Counted {
+    name: "pair_boundary_pieces",
+    unit: "face pieces of the two charts' boundary pass",
+};
 
 /// [`SsiError::CellBudget`]'s ending: the cell count grows with the
 /// domain against the floors, the seeding floor is the feature
@@ -6814,7 +6858,7 @@ mod budget_tests {
     /// The Bernstein coefficients on `[0, 1]` of degree `n` of the
     /// polynomial `Σ c[k]·tᵏ`, of at most that degree.
     fn bernstein(c: &[f64], n: usize) -> Vec<f64> {
-        let binom = geom_core::spline::pieces::binomial;
+        let binom = geom_core::spline::pieces::binomial_rounded;
         (0..=n)
             .map(|i| {
                 (0..=i.min(c.len() - 1))

@@ -174,9 +174,18 @@ impl<T: Real> Default for WallRuns<T> {
 }
 
 impl<T: Real> WallRuns<T> {
-    /// Every half on a spline wall with the half that ends its arc.
-    pub(super) fn partners(&self) -> impl Iterator<Item = (HalfEdgeKey, HalfEdgeKey)> + '_ {
-        self.runs.iter().map(|(he, run)| (he, run.partner))
+    /// The arcs with both ends among `halves`, a spline face's, each once,
+    /// in the order `halves` first reaches them.
+    pub(super) fn pairs_of(&self, halves: &[HalfEdgeKey]) -> Vec<(HalfEdgeKey, HalfEdgeKey)> {
+        let at = |he| halves.iter().position(|&h| h == he);
+        halves
+            .iter()
+            .enumerate()
+            .filter_map(|(k, &he)| {
+                let end = self.runs.get(he)?.partner;
+                (at(end)? > k).then_some((he, end))
+            })
+            .collect()
     }
 
     /// The component the arc between `a` and `b` runs along; `None` where
