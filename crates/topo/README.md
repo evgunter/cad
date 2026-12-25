@@ -132,9 +132,10 @@ Two copies can overlap in one place and rest on each other in another.
 The census then says both: it records a touch where it reads the two
 materials apart beside it, and leaves the overlap a finding.
 
-Inside one solid, two cells that meet are the embedding question's to refuse
-([topology.tiers]). *Not yet*: until the gate asks it, the census looks
-there for a few kinds only (`census.rs`, "Discovered within one solid").
+Inside one solid, two cells that meet are the embedding question's to
+refuse ([topology.tiers]). *Not yet*: until the gate asks it, the census
+looks there for a few kinds only (`census.rs`, "Discovered within one
+solid").
 
 **C1 — How two boundaries can touch at a point.** Take a point inside a
 face of each. Write each boundary as a height over its tangent plane,
