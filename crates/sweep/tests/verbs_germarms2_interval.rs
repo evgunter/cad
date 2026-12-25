@@ -294,8 +294,11 @@ fn the_meeting_axes_pose_builds_at_the_certified_scalar() {
             .expect("interval props");
         let bracket = m.enclosure.volume_bracket();
         let (lo, hi) = (bracket.lo(), bracket.hi());
-        // The closed-form faces' sum to rounding, and the quadrature's
-        // share to the resolution that was asked for.
+        // The closed-form faces' sum to rounding. The quadrature's share is
+        // allowed what the question allows: a resolution is a length, the
+        // mean displacement of the surface that the volume may be out by,
+        // so its half-width is that length times the area. A walk that
+        // stops short of its resolution is red here.
         let closed = m.enclosure.closed.volume;
         let asked = topo::test_support::pinned_len(tol) * m.enclosure.surface_area;
         assert!(

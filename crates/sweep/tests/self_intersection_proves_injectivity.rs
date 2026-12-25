@@ -6562,8 +6562,11 @@ fn a_cylinder_cylinder_tee_builds_and_its_injectivity_holds_where_two_arcs_of_it
             // The same body as the `f64` lane's: as many faces, edges and
             // vertices, and a volume bracket that holds the `f64` body's
             // pinned volume. Its closed-form faces' sum is no wider than
-            // 1e-9 of that; its quadrature faces' share is as wide as the
-            // resolution that was asked for lets it be.
+            // 1e-9 of that. Its quadrature faces' share is allowed what the
+            // question allows: a resolution is a length, the mean
+            // displacement of the surface that the volume may be out by, so
+            // the half-width is that length times the area. A walk that
+            // stops short of its resolution is red here.
             use geom_core::test_support::RawEnds as _;
             fn counts<T: Real>(b: &Body<T>) -> (usize, usize, usize) {
                 (b.faces().count(), b.edges().count(), b.vertices().count())
