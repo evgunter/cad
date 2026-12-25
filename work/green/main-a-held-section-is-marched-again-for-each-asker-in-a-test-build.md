@@ -4,7 +4,7 @@ kind: issue
 title: A test build marches a held section again for each frame that asks for it, and one slow row went from 38 s to over 20 minutes
 status: open
 opened: 2026-12-25
-priority: P2
+priority: P1
 ---
 
 `topo::kept_reading::Kept::get` (PR 10503) hands a held reading to a later
@@ -20,6 +20,16 @@ mends; with that mend it had run 31 minutes without an answer when stopped.
 The machine was loaded in both of the later runs. Three stack samples, a few
 seconds apart, were all inside one re-derivation: `germ_section` > `carried` >
 `trial` > `PairSection::carry` > `march_torus_torus`.
+
+**The slow set may not finish.** All of `sweep` with its slow set, at
+`35b858f5c` and the default ε, had finished 7 of its 5,270 rows after 28
+minutes, when it was stopped.
+`cylinder_sphere_frame::a_ball_across_a_cylinder_wall_in_two_loops` took
+1,169 s of them. Another build and its rows ran beside it on the four cores. PR
+10503 merged at 11:26 UTC on 2026-12-25, after that night's nightly, so the
+next nightly is the first to meet it.
+
+That the check is the cause of that row's time is not measured yet.
 
 By reading and by those samples: the asks were not counted, and nobody
 bisected the 38 s against PR 10503.
