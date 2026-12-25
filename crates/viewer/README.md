@@ -236,11 +236,14 @@ open**: a chain of straight and curved legs that a sweep carries a
 profile along. **New path** inserts one with its start written, which
 is of no account: a sweep reads its legs and its turns, and not where it
 is drawn. So **Add step** is the first thing to press. Pressed again, it
-goes on along the heading by a length. **Add bend**, beside it, goes on
-smoothly into a quarter turn of radius 20 mm, which clears a default
-profile: two steps, `continue smoothly` and an arc, in one edit. It is
-live wherever the path ends at the end of a leg, a bend's own included.
-None of these ends at a point of its own, so an edit of an earlier leg
+goes straight on along the heading by a length: two steps, `continue
+smoothly` and a line of that length, in one edit, so one undo takes both
+back. **Add bend**, beside it, goes on smoothly into a quarter turn of
+radius 20 mm, which clears a default profile: `continue smoothly` and an
+arc, in one edit too. It is live wherever the path ends at the end of a
+leg, a bend's own included. After a `continue smoothly` that its author
+wrote, **Add step** writes the arc alone. Of the legs these write, only
+the first ends at a point of its own, so an edit of an earlier leg
 carries the later ones along. An `arc` given by its end alone does
 end at one, and its form says so. A path turns a corner only where its author does,
 since a section about its own origin is refused there. It is unfinished
@@ -1156,6 +1159,23 @@ press stages the act again before it is recorded.
 - **No frame waits for a trial**, since it has a worker of its own. A
   browser has no threads, so there it runs in the frame. A control that
   has no answer yet is greyed, and says that it is being checked.
+- **The press takes what its trial made, for as long as the act is offered.**
+  Both run over the document's kept results (`crates/editor-core/README.md`,
+  "Results that outlive a run"), so an act that was run is worked out once. The
+  session holds on to what the trials used beside their answers: that of the
+  acts offered on the landed state, however many, until another state lands
+  (`DocSession::trying`), and that of a placement draft until the next draft
+  is judged (`Stood`, `DocSession::relating`).
+- **What is run is less than what is offered.** A trial runs what a finding or
+  a fault offers to bring into the product or the world, a variable's value, a
+  copy's own space and a path's bend. "Add" in Properties is only checked, so its
+  press is served where a finding offered the same act on that landing. An act
+  that no control tries, such as a combine or taking a body out of the
+  product, is worked out at the press.
+- **A press that is judged on the window's thread waits for no other act's
+  trial.** A placement and a takeover are run on a scratch copy there, before
+  they are recorded. Where a trial is making the very result that the press
+  needs, the press waits for it, for no longer than making it would take.
 - **The faults compared** are a node's own failure, the product's, and a
   body that nothing uses. An at-rest finding between bodies that the
   product did not hold together before is not among them.
@@ -1751,6 +1771,35 @@ the words of a combine's commit ("Place Extrude 1 into the world and add
 to the product"), wherever the button is drawn. It names the bodies that
 the press puts there and no other: a body that stands there already is
 said to be added, and alone it has the short label.
+
+**A member of a family goes in and out by itself.** A click on one member
+in the picture is about that member. The control names it, says whether
+the product has it, and takes out or adds that one and no other, also where
+the product lists none of its family. Only a group brings more (below). The
+family clicked in the graph is about all of it, and its control names the
+family: taking it out takes every member, and adding it brings in each member
+that nothing else in the product stands for. So a member that a deleted
+combine left outside is one press from being back. An add of a member that a
+feature still uses, or of a family that a feature reads whole, says what it
+will stand beside. A copy of one member in the world is that member, and is
+no copy of the family. A pattern of a family has each member of it once where
+the member stands: a member that the product has that way is in already.
+
+**An add of a family lists the family, and not its members one by one**, so
+the product follows its count. Members that the list has by themselves go into
+that one entry.
+
+**A group comes in as its list has it.** Where the member asked for is one
+that the list of a group leaves out, and the product does not have that group,
+the member goes into the list and the whole group comes in. The button names
+what comes. A list that shows one member and nothing else is that member, and
+no group. An add of a member that the group in the product shows already is
+held, and leaves each member of the family as the list has it.
+
+**A family that a person takes out a member at a time is out.** Its entry
+goes with the last of them, whatever else the list shows, so a larger count
+adds nothing to the product. While a feature still uses a member, the entry
+stays, since the feature's result stands for that one in the list.
 
 **Bodies mated together in one space enter another together, as one body
 placed once.** Their mates already say how they stand against each

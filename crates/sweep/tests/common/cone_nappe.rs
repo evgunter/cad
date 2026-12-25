@@ -134,7 +134,7 @@ pub fn stations(body: &Body<f64>, face: FaceKey) -> Vec<f64> {
 pub fn reanchor_cone(body: &mut Body<f64>, group: &[FaceKey], apex_y: f64) -> Surface<f64> {
     let Surface::Cone {
         frame: carrier_frame,
-        half_angle,
+        slope,
         ..
     } = surface_of(body, group[0])
     else {
@@ -143,7 +143,7 @@ pub fn reanchor_cone(body: &mut Body<f64>, group: &[FaceKey], apex_y: f64) -> Su
     let (axis, u_ref) = (carrier_frame.axis(), carrier_frame.u_ref());
     let moved = Surface::Cone {
         frame: geom::Frame::new(Point3::new(0.0, apex_y, 0.0), axis, u_ref),
-        half_angle,
+        slope,
     };
     // Lifts RechartStrandsDescriptions: the re-anchored cone is geometric nonsense on purpose.
     let key = body
