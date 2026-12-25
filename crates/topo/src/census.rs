@@ -17390,8 +17390,10 @@ fn two_solids(
 /// `None` for every other finding, an unread face pair's that hides no
 /// overlap included ([`Undecidable::ThinInBand`]: an opposed pair in
 /// band, any overlap it hides thinner than the band, or an aligned one
-/// sharing no area thicker than it). [`record_at_rest`] records no touch between such a pair,
-/// since the census reads the pair's overlap off those touches.
+/// sharing no area thicker than it). [`record_at_rest`] records nothing
+/// between two left undecided, since a later reading may take the overlap
+/// off the touches; between two decided to overlap it records each touch
+/// that is a rest.
 #[must_use]
 pub fn census_uncleared_solids<T: Real>(
     body: &Body<T>,
@@ -20491,11 +20493,11 @@ mod tests {
     /// localizes interference only where the census decided it:
     /// [`census_interference_solids`] reads an instance's vertex in the
     /// other's material, a pierce, a `SameSide` crossing and two
-    /// solids' wedges overlapping on one line. The door records no touch
-    /// wherever the census did not clear the pair:
-    /// [`census_uncleared_solids`] reads those, plus an `Undecided`
-    /// crossing, two solids' wedges unread, and a pair it cannot look
-    /// at, whose entities may be edges or vertices. A touch, a crossing
+    /// solids' wedges overlapping on one line. The door records nothing
+    /// between a pair the census left undecided:
+    /// [`census_uncleared_solids`] reads the decided ones, plus an
+    /// `Undecided` crossing, two solids' wedges unread, and a pair it
+    /// cannot look at, whose entities may be edges or vertices. A touch, a crossing
     /// read `OppositeSides`, and one solid's own wedges, are neither. Red if either reading drops a finding it owes, or if
     /// the decided reading takes in something the census left
     /// undecided.

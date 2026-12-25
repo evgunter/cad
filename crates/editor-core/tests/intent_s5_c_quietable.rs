@@ -367,9 +367,11 @@ fn a_coaxial_press_fit_is_quietable() {
 }
 
 /// **A headed press fit is not quietable, and refuses at no severity.**
-/// The head's underside rests on the plate's top, a touch that rides the
-/// pair's evidence and that no assertion over the overlap speaks for
-/// (`localize`'s `covered`), so no holding `Gap` quiets it.
+/// The head's underside rests on the plate's top. Both faces are bounded by
+/// curved edges, which the census does not read there, so the pair is left
+/// undecided and the touches at the rims' vertices are not recorded: they
+/// ride the pair's evidence, no assertion over the overlap speaks for them
+/// (`localize`'s `covered`), and no holding `Gap` quiets it.
 #[test]
 fn a_headed_press_fit_is_not_quietable() {
     let doc = ProfileDoc::empty_derived("s5c-q-headed", Tol::witness());
@@ -757,17 +759,11 @@ fn rests_beside(label: &str, doc: &ProfileDoc) -> Vec<topo::Relation> {
         carried(label, doc).is_some(),
         "{label}: a contact of its own keeps no overlap loud"
     );
-    report(doc)
-        .findings
-        .iter()
-        .filter_map(|f| match &f.evidence {
-            editor_core::CheckEvidence::UnprovenCoincidence { row, .. }
-                if row.site == topo::DecisionSite::CensusAtRest =>
-            {
-                assert_eq!(f.quiet, None, "{label}: nothing speaks for the contact");
-                Some(row.relation)
-            }
-            _ => None,
+    crate::fixture::rests_said(&report(doc))
+        .into_iter()
+        .map(|(f, row)| {
+            assert_eq!(f.quiet, None, "{label}: nothing speaks for the contact");
+            row.relation
         })
         .collect()
 }
@@ -789,6 +785,9 @@ fn rests_unsaid_today(label: &str, doc: &ProfileDoc) {
     );
     assert!(finding.is_loud(), "{label}: {finding:?}");
     assert!(finding.quieting.is_none(), "{label}: {finding:?}");
+    let checks = report(doc);
+    let said = crate::fixture::rests_said(&checks);
+    assert!(said.is_empty(), "{label}: no contact is said: {said:?}");
 }
 
 /// Whether `found` holds, among its evidence, two edges that cross.
@@ -1290,7 +1289,7 @@ fn a_wedge_resting_beside_a_sunk_foot_is_a_contact_of_its_own() {
             continue;
         }
         let contacts = rests_beside(&label, &doc);
-        assert!(!contacts.is_empty(), "{label}: the wedge rests on the top");
+        assert_eq!(contacts, [], "{label}: the wedge rests on the top");
     }
 }
 
@@ -1383,7 +1382,7 @@ fn a_corner_resting_beside_a_sunk_block_is_a_contact_of_its_own() {
             continue;
         }
         let contacts = rests_beside(&label, &doc);
-        assert!(!contacts.is_empty(), "{label}: the corner rests on the top");
+        assert_eq!(contacts, [], "{label}: the corner rests on the top");
     }
 }
 

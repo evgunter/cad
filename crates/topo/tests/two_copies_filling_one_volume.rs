@@ -59,8 +59,8 @@ const SQ: [(f64, f64); 4] = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
 /// vertex of either lies strictly inside the other and nothing pierces,
 /// so each overlap shows only on its coincident faces. Each pair is one
 /// `SameSideInterference`, decided and never undecidable, and the
-/// at-rest door partitions it as interference. No row is recorded or
-/// flush. Red if the face-pair arm stops reading aligned pairs, or arm 2
+/// at-rest door partitions it as interference. The two rest nowhere, so no
+/// row is recorded or flush. Red if the face-pair arm stops reading aligned pairs, or arm 2
 /// reports the pair undecidable beside its decided overlap.
 #[test]
 fn copies_whose_material_coincides_are_one_interference() {
@@ -96,7 +96,7 @@ fn copies_whose_material_coincides_are_one_interference() {
         );
         assert!(
             recorded.rows.is_empty() && flush.rows.is_empty() && flush.findings.is_empty(),
-            "{label}: an overlapping pair records nothing: {:?} {flush:?}",
+            "{label}: the two rest nowhere, so nothing is recorded: {:?} {flush:?}",
             recorded.rows
         );
     }

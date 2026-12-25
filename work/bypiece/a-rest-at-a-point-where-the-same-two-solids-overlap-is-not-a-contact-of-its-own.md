@@ -12,11 +12,15 @@ cost: M
 
 The census records a touch between two overlapping pieces where it reads
 their materials apart beside it (`record_at_rest`,
-`crates/topo/src/census.rs`). That reading (`read_touch`) takes the whole
-of both solids at the point, one verdict for every touch there. So where
-one solid is pinched, and one of its parts sinks into the other solid at
-the very point or line where its other part rests on it, the verdict is the
-overlap's, and the rest is not recorded.
+`crates/topo/src/census.rs`). That reading (`read_touch`) goes by the kind of
+touch. Along a line it reads the wedges of the two cells that touch, so a
+solid pinched along a line rests there with one wedge while the other is sunk
+(`a_solid_pinched_on_a_blocks_edge_rests_there_with_one_wedge`,
+`crates/topo/tests/census_records_what_it_decides.rs`). At a vertex it takes
+all of both solids that the touches tie to the point, one verdict for every
+touch there. So where one solid is pinched, and one of its parts sinks into
+the other solid at the very vertex where its other part rests on it, the
+verdict is the overlap's, and that rest is not recorded.
 
 It is not silent: the touch stays evidence of the overlap, and keeps it
 loud, so a `Gap` over the overlap does not quiet it. What is missing is the

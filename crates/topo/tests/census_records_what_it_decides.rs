@@ -21,6 +21,11 @@ use topo::{Backing, Body, Cited, Cites, Contact, ContactRecords, SolidKey, Valid
 trait Scalar: geom_core::CertifiedBounds + topo::CertifiedPolicy {}
 impl<T: geom_core::CertifiedBounds + topo::CertifiedPolicy> Scalar for T {}
 
+/// The linear band at the witness tolerance, which [`census`] decides with.
+fn witness_band() -> geom_core::Band {
+    geom_core::Band::linear(Tol::witness()).expect("the witness band")
+}
+
 fn census<T: Scalar>(body: &Body<T>) -> impl FnMut(&ContactRecords) -> Vec<ValidationError> + '_ {
     |records| {
         topo::validate_pseudomanifold(body, records, Tol::witness())
@@ -54,7 +59,7 @@ fn a_touch_between_two_groups_is_a_row_and_a_record_citing_it() {
         &ContactRecords::default(),
         census(&seat.body),
         &|s| groups.get(&s).copied(),
-        geom_core::Band::linear(geom_core::Tol::witness()).expect("the witness band"),
+        witness_band(),
     );
     assert!(recorded.findings.is_empty(), "{:?}", recorded.findings);
     assert!(!recorded.rows.is_empty());
@@ -107,7 +112,7 @@ fn a_touch_inside_one_group_stays_a_finding() {
         &ContactRecords::default(),
         census(&seat.body),
         &|_| Some(0),
-        geom_core::Band::linear(geom_core::Tol::witness()).expect("the witness band"),
+        witness_band(),
     );
     assert!(recorded.rows.is_empty() && recorded.records.is_empty());
     assert_eq!(recorded.findings, bare);
@@ -158,7 +163,7 @@ fn an_overlap_with_flush_sides_records_nothing_and_stays_loud() {
             bare(records)
         },
         &|s| groups.get(&s).copied(),
-        geom_core::Band::linear(geom_core::Tol::witness()).expect("the witness band"),
+        witness_band(),
     );
     assert_eq!(runs, 1, "nothing is recorded, so nothing is read again");
     assert!(
@@ -191,7 +196,7 @@ fn stacked_blocks_certify_with_their_touches_recorded() {
         &ContactRecords::default(),
         census(&body),
         &|s| groups.get(&s).copied(),
-        geom_core::Band::linear(geom_core::Tol::witness()).expect("the witness band"),
+        witness_band(),
     );
     assert!(recorded.findings.is_empty(), "{:?}", recorded.findings);
     assert!(!recorded.records.is_empty());
@@ -260,7 +265,7 @@ fn the_census_runs_again_exactly_where_a_pass_records_or_drops() {
                 script.next().expect("a pass the script does not hold")
             },
             &|s| groups.get(&s).copied(),
-            geom_core::Band::linear(geom_core::Tol::witness()).expect("the witness band"),
+            witness_band(),
         );
         assert!(script.next().is_none(), "every pass of the script ran");
         (recorded, read)
@@ -329,7 +334,7 @@ fn a_touch_found_on_every_pass(
             vec![touch.clone()]
         },
         &|s| groups.get(&s).copied(),
-        geom_core::Band::linear(geom_core::Tol::witness()).expect("the witness band"),
+        witness_band(),
     );
     (recorded, touch, passes)
 }
@@ -391,7 +396,7 @@ fn a_pierce_between_two_groups_stays_a_finding() {
         &ContactRecords::default(),
         census(&body),
         &|s| groups.get(&s).copied(),
-        geom_core::Band::linear(geom_core::Tol::witness()).expect("the witness band"),
+        witness_band(),
     );
     let pierces: Vec<(topo::Cell, topo::Cell)> = recorded
         .findings
@@ -417,15 +422,22 @@ fn a_pierce_between_two_groups_stays_a_finding() {
 /// (`record_at_rest`), and the flush pairs between them
 /// (`AtRestPolicy::flush_at_rest`).
 fn at_rest<T: Scalar>(body: &Body<T>) -> (topo::RecordedAtRest, topo::FlushAtRest) {
-    let groups = by_solid(body);
+    at_rest_in(body, &by_solid(body))
+}
+
+/// [`at_rest`], each solid in its group of `groups`.
+fn at_rest_in<T: Scalar>(
+    body: &Body<T>,
+    groups: &BTreeMap<SolidKey, u32>,
+) -> (topo::RecordedAtRest, topo::FlushAtRest) {
     let recorded = topo::record_at_rest(
         body,
         &ContactRecords::default(),
         census(body),
         &|s| groups.get(&s).copied(),
-        geom_core::Band::linear(geom_core::Tol::witness()).expect("the witness band"),
+        witness_band(),
     );
-    let band = geom_core::Band::linear(Tol::witness()).unwrap();
+    let band = witness_band();
     let flush = <T as topo::AtRestPolicy>::flush_at_rest(
         body,
         &|s| groups.get(&s).copied(),
@@ -527,6 +539,177 @@ fn a_head_round_a_shank<T: Scalar>() {
         assert_eq!(row.relation, topo::Relation::SameOpposite);
         assert!(faces_of(row).is_some(), "{row:?}");
     }
+}
+
+/// A prism on `ring` from `z0` to `z1`, its ring in the `(x, y)` plane, or,
+/// `along_x`, in the `(y, z)` plane and its length along x.
+fn prism_at(along_x: bool, ring: &[(f64, f64)], z0: f64, z1: f64) -> topo::AtRestBody<f64> {
+    let tol = Tol::witness();
+    let up = common::prism_z::<f64>(ring, z0, z1, tol).body;
+    let up = topo::finish(topo::Built::of(up), tol).unwrap();
+    if !along_x {
+        return up;
+    }
+    let turn = geom_core::RigidMotion::axes_yz(geom_core::Point3::new(0.0, 0.0, 0.0));
+    topo::FinishedBody::moved_by(&up, &topo::Isometry::Proper(turn), tol).unwrap()
+}
+
+/// The box over `x`, `y` and `z`.
+fn boxed(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> topo::AtRestBody<f64> {
+    let ring = [(x.0, y.0), (x.1, y.0), (x.1, y.1), (x.0, y.1)];
+    prism_at(false, &ring, z.0, z.1)
+}
+
+/// `parts` as one body, united.
+fn united(parts: &[topo::AtRestBody<f64>]) -> topo::AtRestBody<f64> {
+    let mut whole = parts[0].clone();
+    for part in &parts[1..] {
+        let united = topo::union(&whole, part, Tol::witness());
+        let topo::BooleanResult::Body(built) = united.unwrap() else {
+            panic!("a union of two bodies is not empty");
+        };
+        whole = built.body;
+    }
+    whole
+}
+
+/// `body` with `other` grafted in, and each solid's group: 0 for `body`'s,
+/// 1 for `other`'s.
+fn with(body: &Body<f64>, other: &Body<f64>) -> (Body<f64>, BTreeMap<SolidKey, u32>) {
+    let mut both = body.clone();
+    let mine: std::collections::BTreeSet<SolidKey> = both.solids().map(|(s, _)| s).collect();
+    topo::graft_disjoint_all_keyed(&mut both, other).unwrap();
+    let groups = both
+        .solids()
+        .map(|(s, _)| (s, u32::from(!mine.contains(&s))))
+        .collect();
+    (both, groups)
+}
+
+/// The kinds of cell of each touch `recorded` records, in its order.
+fn recorded_kinds(recorded: &topo::RecordedAtRest) -> Vec<&'static str> {
+    let kind = |row: &topo::OwnRow| match row.cells {
+        [topo::Cell::Vertex(_), topo::Cell::Vertex(_)] => "vertex on vertex",
+        [topo::Cell::Vertex(_), topo::Cell::Edge(_)] => "vertex on edge",
+        [topo::Cell::Vertex(_), topo::Cell::Face(_)] => "vertex on face",
+        [topo::Cell::Edge(_), topo::Cell::Edge(_)] => "edge on edge",
+        [topo::Cell::Edge(_), topo::Cell::Face(_)] => "edge on face",
+        [topo::Cell::Face(_), topo::Cell::Face(_)] => "face on face",
+        _ => "out of order",
+    };
+    recorded.rows.iter().map(kind).collect()
+}
+
+/// **A touch beside an overlap is said once, by its record.** A keel rests
+/// its edge on a plate's top and runs into a post that is sunk in the plate,
+/// keel and post one solid. At the edge's end on the post the two solids
+/// overlap, so nothing backs that end of the stretch and the census finds
+/// the edge in the face again beside its record. The end has a finding of
+/// its own, and the overlap has its. Red where the recorded touch is said as
+/// a finding too, which keeps the overlap loud for a touch that is no part
+/// of it.
+#[test]
+fn a_touch_recorded_beside_an_overlap_is_no_finding_too() {
+    let plate = boxed((-1.0, 3.0), (-1.0, 2.0), (0.0, 1.0));
+    let keel = prism_at(true, &[(0.5, 1.0), (1.0, 1.5), (0.0, 1.5)], 0.0, 1.0);
+    let post = boxed((1.0, 2.0), (0.0, 1.0), (0.5, 2.0));
+    let part = united(&[keel, post]);
+    assert_eq!(part.solids().count(), 1, "the premise: one solid");
+    let (body, groups) = with(&plate, &part);
+    let (recorded, _) = at_rest_in(&body, &groups);
+    assert!(says_an_overlap(&body, &recorded), "{:?}", recorded.findings);
+    assert_eq!(
+        recorded_kinds(&recorded),
+        ["vertex on face", "edge on face"],
+        "{:?}",
+        recorded.findings
+    );
+    let edge_on_face = recorded.rows[1].cells;
+    let again = census(&body)(&recorded.records);
+    let of = |found: &[ValidationError], cells| {
+        let said = |f| topo::census_contact_row(f).is_some_and(|row| row.cells == cells);
+        found.iter().filter(|&f| said(f)).count()
+    };
+    assert_eq!(of(&again, edge_on_face), 1, "the premise: found again");
+    assert_eq!(of(&recorded.findings, edge_on_face), 0, "said once");
+    let ends = recorded.findings.iter().filter(|f| {
+        topo::census_contact_row(f)
+            .is_some_and(|row| matches!(row.cells, [topo::Cell::Vertex(_), topo::Cell::Face(_)]))
+    });
+    assert_eq!(ends.count(), 1, "the end on the post is its own finding");
+}
+
+/// **Two edges that cross inside an overlap are read where they cross**, and
+/// not along a line they do not share. A wedge's upright edge crosses a
+/// box's top edge, the wedge sunk in the box beside it. Red where a crossing
+/// of two edges is read as two edges on one line, which takes it for a rest.
+#[test]
+fn a_crossing_inside_an_overlap_is_not_recorded() {
+    let wedge = prism_at(false, &[(1.5, 3.0), (0.0, 2.5), (1.5, 0.0)], 2.0, 3.0);
+    let (body, groups) = with(&wedge, &boxed((1.0, 2.0), (2.0, 3.0), (0.0, 2.5)));
+    let bare = census(&body)(&ContactRecords::default());
+    let crosses = |f: &ValidationError| {
+        matches!(
+            f,
+            ValidationError::UnrecordedContact {
+                contact: topo::CensusContact::EdgeEdgeCross { .. },
+                ..
+            }
+        )
+    };
+    assert!(bare.iter().any(crosses), "the premise: {bare:?}");
+    let (recorded, _) = at_rest_in(&body, &groups);
+    assert!(says_an_overlap(&body, &recorded), "{:?}", recorded.findings);
+    assert!(recorded.rows.is_empty(), "{:?}", recorded.rows);
+}
+
+/// **A crossing recorded beside an overlap is read as a crossing on every
+/// pass.** One piece is two prisms: the first is sunk in the other piece,
+/// and the end face of the second rests on it along an upright edge, which
+/// crosses that face's boundary. Red where the pass after the one that
+/// recorded the crossing reads its two edges as on one line, and drops it.
+#[test]
+fn a_crossing_recorded_beside_an_overlap_keeps_its_record() {
+    let sunk = prism_at(true, &[(2.0, 1.5), (0.5, 3.0), (0.5, 1.5)], 1.0, 2.0);
+    let rests = prism_at(true, &[(0.5, 3.0), (1.5, 1.5), (3.0, 2.5)], 2.5, 3.0);
+    let other = prism_at(false, &[(2.0, 0.5), (2.5, 1.0), (0.5, 2.5)], 2.5, 3.0);
+    let (piece, _) = with(&sunk, &rests);
+    let (body, mut groups) = with(&other, &piece);
+    let (recorded, _) = at_rest_in(&body, &groups);
+    assert!(says_an_overlap(&body, &recorded), "{:?}", recorded.findings);
+    let kinds = ["vertex on face", "edge on face", "edge on edge"];
+    assert_eq!(recorded_kinds(&recorded), kinds, "{:?}", recorded.findings);
+    // Each prism its own group: the rest alone, with no overlap of its pair.
+    groups = by_solid(&body);
+    let (alone, _) = at_rest_in(&body, &groups);
+    assert_eq!(alone.rows, recorded.rows);
+}
+
+/// **One solid pinched along a line rests with one of its wedges and is sunk
+/// with the other.** The line is a block's own top edge: one part of the
+/// solid is inside the block below it, another stands clear past the block's
+/// side, and a bridge joins them. A touch along a line is read by the wedges
+/// of its own two edges, so the part standing clear is recorded resting
+/// along the line and at the block's corner on it, and the overlap is said.
+/// Red where the overlap of the one wedge silences the rest of the other.
+#[test]
+fn a_solid_pinched_on_a_blocks_edge_rests_there_with_one_wedge() {
+    let block = boxed((0.0, 4.0), (0.0, 4.0), (0.0, 2.0));
+    let part = united(&[
+        boxed((4.0, 5.0), (1.0, 6.0), (2.0, 3.0)),
+        boxed((3.0, 4.0), (1.0, 6.0), (1.0, 2.0)),
+        boxed((3.0, 5.0), (5.0, 6.0), (1.0, 3.0)),
+    ]);
+    assert_eq!(part.solids().count(), 1, "the premise: one solid");
+    let (body, groups) = with(&block, &part);
+    let (recorded, _) = at_rest_in(&body, &groups);
+    assert!(says_an_overlap(&body, &recorded), "{:?}", recorded.findings);
+    assert_eq!(
+        recorded_kinds(&recorded),
+        ["vertex on edge", "edge on edge"],
+        "{:?}",
+        recorded.findings
+    );
 }
 
 /// **An overlap's own shadow is not recorded.** Two prisms with one corner
@@ -696,7 +879,7 @@ fn coplanar_faces_meeting_only_along_a_line_are_no_face_pair() {
 /// recorded.
 #[test]
 fn a_near_flush_side_is_its_pairs_finding_and_the_seat_is_one_pair() {
-    let band = geom_core::Band::linear(Tol::witness()).unwrap();
+    let band = witness_band();
     let off = 0.5 * (band.zero() + band.escalate());
     let body = two_blocks(
         ((0.0, 2.0), (0.0, 2.0), (0.0, 1.0)),
@@ -757,7 +940,7 @@ fn a_near_flush_side_is_its_pairs_finding_and_the_seat_is_one_pair() {
 /// touch between the blocks is recorded.
 #[test]
 fn an_overlap_whose_aligned_faces_are_in_band_is_never_cleared() {
-    let band = geom_core::Band::linear(Tol::witness()).unwrap();
+    let band = witness_band();
     let off = 0.5 * (band.zero() + band.escalate());
     let base = ((0.0, 2.0), (0.0, 2.0), (0.0, 1.0));
     for (name, top, unread) in [
@@ -810,7 +993,7 @@ fn an_overlap_whose_aligned_faces_are_in_band_is_never_cleared() {
 /// of the base's top, from y = off to y = keel_y1. Its end face at
 /// y = off stands in band of the base's front, both facing −y.
 fn keel_over_a_base(base_y1: f64, keel_y1: f64) -> Body<f64> {
-    let band = geom_core::Band::linear(Tol::witness()).unwrap();
+    let band = witness_band();
     let off = 0.5 * (band.zero() + band.escalate());
     let mut body = common::prism_z::<f64>(
         &[(0.0, 0.0), (3.0, 0.0), (3.0, base_y1), (0.0, base_y1)],
@@ -859,7 +1042,7 @@ fn escalated(findings: &[ValidationError], predicate: geom_core::Predicate) -> u
 /// touch is recorded.
 #[test]
 fn an_edge_in_band_along_a_face_stands_beside_the_unread_ends() {
-    let band = geom_core::Band::linear(Tol::witness()).unwrap();
+    let band = witness_band();
     let off = 0.5 * (band.zero() + band.escalate());
     for (name, base_y1, keel_y1) in [
         ("between two in-band ends", 1.0, 1.0 - off),
@@ -903,7 +1086,7 @@ fn the_keel_with_no_unread_pair_escalates_on_its_edge_alone() {
         Tol::witness(),
     )
     .body;
-    let band = geom_core::Band::linear(Tol::witness()).unwrap();
+    let band = witness_band();
     let off = 0.5 * (band.zero() + band.escalate());
     let mut kb = Body::<f64>::new();
     common::prism_ops(

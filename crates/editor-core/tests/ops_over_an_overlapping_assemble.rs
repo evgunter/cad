@@ -385,17 +385,9 @@ fn touches(doc: &ProfileDoc, id: RecipeNodeId) -> (Vec<topo::Relation>, usize, u
         Tol::witness(),
     )
     .unwrap_or_else(|e| panic!("the checks run: {e}"));
-    let rows = report
-        .findings
-        .iter()
-        .filter_map(|f| match &f.evidence {
-            editor_core::CheckEvidence::UnprovenCoincidence { row, .. }
-                if row.site == topo::DecisionSite::CensusAtRest =>
-            {
-                Some(row.relation)
-            }
-            _ => None,
-        })
+    let rows = fixture::rests_said(&report)
+        .into_iter()
+        .map(|(_, row)| row.relation)
         .collect();
     let interval = crate::corpus::eval::<Interval>(&doc);
     (rows, records_taken(&ev, id), records_taken(&interval, id))
@@ -405,9 +397,10 @@ fn touches(doc: &ProfileDoc, id: RecipeNodeId) -> (Vec<topo::Relation>, usize, u
 /// (`[assertions]`: no outcome of the census is silence). A bridge over a
 /// slab, one foot sunk into it and the other resting on it: one
 /// interference finding, and one contact with its record, at f64 and at
-/// Interval. The crossed bars overlap and touch nowhere else, so they
-/// report no contact and hold no record. Red if the overlap silences the
-/// rest, or an overlap's own shadow is said as a contact.
+/// Interval. The crossed bars overlap and touch nowhere, so they report no
+/// contact and hold no record. Red if the overlap silences the rest. A
+/// touch that is the overlap's own shadow is
+/// `census_records_what_it_decides::a_corner_line_inside_an_overlap_is_not_recorded`'s.
 #[test]
 fn a_foot_at_rest_beside_a_foot_that_sank_is_one_contact_and_one_interference() {
     let doc = ProfileDoc::empty_derived("a-foot-beside-an-overlap", Tol::witness());
