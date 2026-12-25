@@ -2930,3 +2930,15 @@ The bounds' gate, settled at its first stop: its subject is the integer constant
 **PR 10892**: 1,225 digests at `f64` are the same on base and head, which its body could not say. Its lane starts the cone pair's closed form meanwhile.
 
 **PR 10927** (merged 01:42Z): `from-computed-sites` now and then called a listed entry missing, by a pipe into `grep -q` under `pipefail`; it and three gates like it ask in bash. Found by PR 10894's lane.
+
+## 2026-12-25 01:51Z: PR 10894 merged; three `sweep` rows for the first bound unit
+
+**PR 10894** (the blend's reach reads its cells on the value channel) merged 01:51Z at `62b8bc499ba`, on `sweep` + `geom-core` 4,787 of 4,787 and a clean workspace clippy, with main merged in and type-checked. Read afterwards by its lane: the doc gate, `editor-core`, `geom-brep`, the doctests, demo clippy, the slow blend rows. It filed the ruling sweep's row (P1) and the cone pair's (P2), both in work with PR 10892's lane.
+
+**The first bound unit owes three rows in `sweep`.** PR 10923 carries its commits and reads `a_row_restated_a_whole_period_over_is_no_row`, `a_loop_moved_a_period_over_is_no_rows` and `a_tampered_branch_is_refused_at_rest` as undecided where they expect a definite refusal. It is the case that unit filed for `topo` (`a-wrong-stated-image-is-undecided-where-a-measured-point-would-show-the-miss`), and it had not run `sweep`. It re-states them, and says in that row what a caller at `f64` is told to do about a refusal that no tolerance mends.
+
+**The cone pair's closed form** has a better pair of conditions than its row gives: the shared plane holds a direction that the partner states, which is never nearer than α to the cone's axis, so near parallel axes nothing need refuse. Its choice between the two rulings became a decision that refuses in band; the lane shows first that no body that builds today is lost by it.
+
+**Lesson:** to a lane, "end your runs" read as "stop them", and the parity rows of PR 10923 were not run. Say "let them finish".
+
+**The account is at its limit of sessions** (SECT's orchestrator, 01:48Z): a lane messaged at 00:35Z found no machine and sat idle an hour. From here a review that mostly reads is an agent in a session that already runs, and a finished session is archived at once.
