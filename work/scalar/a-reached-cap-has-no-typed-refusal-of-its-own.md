@@ -837,7 +837,8 @@ integer), 5 `unsettled` and 1 `floor`.
 - **Classed otherwise than in this row above:** `IMAGE_ROUNDS`, `IMAGE_KNOTS`,
   `GAP_CELLS` and `GAP_FINEST` were not settled, and are construction, since one
   route goes on where they are spent and what it answers is stored or told.
-  They are `Cap`s still, so the type does not say that no factor may reach them.
+  The first three are `Cap`s still, so the type does not say that no factor may
+  reach them.
 - **Split:** `line_patch.rs` `NARROW_DEPTH` from `CELL_DEPTH`, at the same value.
 - **`GAP_FINEST` is no floor as its doc said.** At 50 halvings a cell is still
   some six ulps of the angle wide, so a further halving does read a new place.
