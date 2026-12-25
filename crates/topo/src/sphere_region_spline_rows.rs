@@ -49,6 +49,7 @@ fn circle() -> SphereFaceRegion<f64> {
             turn: crate::region::fixture_turn(0.0, TAU),
             forward: true,
             slit: false,
+            covered: Default::default(),
         }],
     )
 }
@@ -99,6 +100,7 @@ fn halves() -> SphereFaceRegion<f64> {
             turn: None,
             forward: true,
             slit: false,
+            covered: Default::default(),
         })
         .collect();
     SphereFaceRegion::on(sphere(), geom_brep::FaceSense::ALONG, edges)
@@ -292,6 +294,7 @@ fn a_spline_rim_reads_at_a_dual_as_its_base_build() {
                 turn: None,
                 forward: e.forward,
                 slit: false,
+                covered: Default::default(),
             })
             .collect(),
     );

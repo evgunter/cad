@@ -29,7 +29,7 @@ use editor_core::{
 
 fn env_with(var: VarId, v: ParamValue<f64>) -> VarEnv<f64> {
     let mut env = VarEnv::default();
-    env.bindings.insert(var, v);
+    env.bind(var, v);
     env
 }
 
@@ -201,7 +201,7 @@ mod interval_lane {
     fn interval_var_env_embeds_exactly() {
         let depth = Formula::var(VarId::new(0, 3), Dimension::Length);
         let mut env: VarEnv<Interval> = VarEnv::default();
-        env.bindings.insert(
+        env.bind(
             VarId::new(0, 3),
             ParamValue::Continuous {
                 dim: Dimension::Length,
