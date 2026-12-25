@@ -10,22 +10,40 @@ use editor_core::{
 };
 use geom_core::Tol;
 
-fn hole(doc: ProfileDoc, plate: RecipeNodeId, from: RecipeNodeId, x: f64) -> (ProfileDoc, RecipeNodeId) {
+fn hole(
+    doc: ProfileDoc,
+    plate: RecipeNodeId,
+    from: RecipeNodeId,
+    x: f64,
+) -> (ProfileDoc, RecipeNodeId) {
     let (doc, profile) = fixture::insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Circle { centre: [len(x), len(2.0)], radius: len(0.2) }],
+            loops: vec![LoopProgram::Circle {
+                centre: [len(x), len(2.0)],
+                radius: len(0.2),
+            }],
             ids: Vec::new(),
             on: None,
         }),
     );
     let (doc, ext) = fixture::insert(
         doc,
-        Node::Extrude { profile: profile.into(), distance: len(3.0), slide: editor_core::straight() },
+        Node::Extrude {
+            profile: profile.into(),
+            distance: len(3.0),
+            slide: editor_core::straight(),
+        },
     );
     let (doc, placed) = fixture::slid(doc, plate, ext, [0.0, 0.0, -1.0]);
     let read = |n: RecipeNodeId| BodyRead::plain(Operand::Node(n));
-    fixture::insert(doc, Node::Subtract { from: read(from), tool: Bodies::spelled(vec![read(placed)]) })
+    fixture::insert(
+        doc,
+        Node::Subtract {
+            from: read(from),
+            tool: Bodies::spelled(vec![read(placed)]),
+        },
+    )
 }
 
 #[inline(never)]
@@ -35,7 +53,10 @@ fn r2_measured_last_cut(doc: &ProfileDoc, prior: &Evaluation<f64>) -> Evaluation
 
 #[test]
 fn r2_perf_last_cut() {
-    let Some(n) = std::env::var("R2_HOLES").ok().and_then(|s| s.parse::<u32>().ok()) else {
+    let Some(n) = std::env::var("R2_HOLES")
+        .ok()
+        .and_then(|s| s.parse::<u32>().ok())
+    else {
         return;
     };
     let doc = ProfileDoc::empty_derived("r2-perf", Tol::witness());

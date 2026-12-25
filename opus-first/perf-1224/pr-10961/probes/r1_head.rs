@@ -296,4 +296,3 @@ fn placed() -> (Run, RecipeNodeId, EvalOptions, PartStore) {
     };
     (run, own, with_resolver(store.clone()), store)
 }
-
