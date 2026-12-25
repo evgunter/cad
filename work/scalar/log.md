@@ -3932,3 +3932,13 @@ build and takes ten seconds.
 - **The curved seat** has a lane, stacked on PR 11129. By its reading, `census::door_one` calls two spline faces whose nets do not match "two carriers", which would have let a spline seat pass as a crack: it parts that answer. Its measure: an operand that `validate_pseudomanifold` passes never refuses at the gate, since the gate asks of two faces what the census asks while their pieces are two solids.
 - **Check 6's cylinders, cones and spheres** (17 faces that a sound body has and nothing reads, 2 more on spheres, then the refusal) go to a lane of their own, stacked on PR 11092. The torus's lane keeps the census and the loops of arcs.
 - **A correction**: PR 11105 mended only the false red of a held value. Slow Boolean rows stay slow in test builds (ATTEMPTS' row).
+
+### 2026-12-25 15:57Z: PR 11106's review is in, and two donut rows are not ours (SCALAR orchestrator)
+
+- **PR 11106** (a rest whose area is not read, P0): APPROVE-WITH-FIXES at `72577d7ddc9` (`briefs/reports/review-pr-11106.md`; fix list `briefs/fix-a-rest-whose-area-is-not-read.md` on `scalar/briefs`). No new silent wrong answer. On a round seat the census no longer named the joints, whose records are still what clears the round wall. The rule for the mend: what the census names, recorded, clears a sound body. The other way, that the pair's record clears the wall by itself, is filed and not built, since operators mint pairs and nothing reads whether the wall comes back through the plane. Whether that passes today with the joints recorded is being probed.
+- **PR 11092** (the torus is claimed once): the arithmetic is settled on paper. The remainder of the members' areas is the claim of the region's boundary, so the boundary is not walked. Each area carries its own images' residual, so an imperfect cancelling of the inner edges widens the remainder and cannot make it wrong.
+- **PR 11126**: no dual reaches `cut_middle` or `turned_span` in the fast sets, and `held_param` hands one only places that a halving chose. 17,985 fast tests pass with `Cell::chosen` stubbed. It waits for PR 11127.
+- **PR 11127**: main is taken in on its fixes branch; 12,108 of 12,217 rows decide the same to the bit, and the rest run again at a fixed seed.
+- **PR 11080's slow runs** found two donut-in-ball rows red. Run at four commits: PR 10527 (BORDERS) did it, and the row is on their slate.
+- **The curved seat** (P0) has a first build. A loose spline-walled peg in a round hole refuses: the at-rest census reports that operand already, so the gate says nothing new of it.
+- Lesson for briefs: a change that lets one record answer for others asks what each of those others was still needed for.
