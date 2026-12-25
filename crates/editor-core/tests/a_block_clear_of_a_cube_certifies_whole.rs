@@ -407,8 +407,11 @@ fn a_box_is_divided_where_a_part_shows_a_post_apart() {
     fused(&mut r, [half, post], false);
     let v = driven(&r, 3);
     let certified = v.accounting().certified.clone().expect("a measure");
-    println!("ZZ cut {:?} {certified}", v.receipt());
-    assert!(certified > 0.4, "{certified}: {:?}", v.receipt());
+    assert!(
+        (certified - 0.5).abs() < 1e-9,
+        "{certified}: {:?}",
+        v.receipt()
+    );
 }
 
 /// Red where a pair that is clear leaves its record in the run that decides

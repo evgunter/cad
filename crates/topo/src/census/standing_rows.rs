@@ -3,6 +3,7 @@
 //! with the names its search leaves written out.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use crate::separating::SeparatingRead;
 use std::collections::BTreeMap;
 
 use geom_core::k_stats::{Bracket, CandidateRead, MarkItem};
@@ -401,7 +402,7 @@ fn a_curved_pair_that_a_direction_parts_leaves_nothing_undecided() {
 #[test]
 fn a_curved_pair_that_nothing_parts_keeps_its_gap_undecided() {
     let under = [(-0.5, -0.5), (0.5, -0.5), (0.5, 0.5), (-0.5, 0.5)];
-    let apart = Some(super::SeparatingRead::Apart.erased());
+    let apart = Some(SeparatingRead::Apart.erased());
     let left = left_under_a_drum(&under);
     assert!(left.contains(&apart), "{left:?}");
 }

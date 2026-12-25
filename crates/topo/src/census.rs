@@ -31088,6 +31088,7 @@ mod interiors_ranking {
 mod decided_meeting_rows {
     use std::collections::BTreeSet;
 
+    use crate::separating::SeparatingRead;
     use geom_core::{Band, Tol, k_stats};
 
     use super::{Undecided, ValidationError};
@@ -31227,7 +31228,7 @@ mod decided_meeting_rows {
 
     /// How many of the search's gaps, along a direction or in depth, `work`
     /// decides or leaves in band, with its answers for whole pairs
-    /// ([`super::SeparatingRead::Apart`]), which is all that the census leaves of one.
+    /// ([`SeparatingRead::Apart`]), which is all that the census leaves of one.
     fn gaps_read(work: impl FnOnce()) -> usize {
         let bracket = k_stats::Bracket::open();
         work();
@@ -31235,8 +31236,8 @@ mod decided_meeting_rows {
         let gap = |name: geom_core::Predicate| {
             [
                 super::depth_gap::DepthGapRead::Gap.erased(),
-                super::SeparatingRead::Gap.erased(),
-                super::SeparatingRead::Apart.erased(),
+                SeparatingRead::Gap.erased(),
+                SeparatingRead::Apart.erased(),
             ]
             .contains(&name)
         };
