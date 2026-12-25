@@ -167,7 +167,9 @@
 //!   meetings in one order, so which is taken is off the log
 //!   (`EdgePairPose::Across`, `k_stats::steer`, ledger row
 //!   F33, at [`Band::least`]), and a tie or an undecided difference
-//!   reads the first. **What is order-free**: the route (apart, level,
+//!   reads the first. Their own margins differ, so the log holds the
+//!   meetings alone, and where the one picked refuses the other is read
+//!   (`curve_pair::by_either_way`). **What is order-free**: the route (apart, level,
 //!   across, escalation) depends only on the pair, and across planes
 //!   the harmonic read is the same in either order wherever the choice
 //!   decides. In one plane the arms below parametrize the first conic
@@ -3465,7 +3467,9 @@ fn conic_conic<T: geom::StoresFoot>(
         // Which conic to read across the other's plane steers the search
         // (ledger row F33): each reading decides or escalates on its own
         // rows, the window certifies a tangent pair's touch either way, and
-        // both list the meetings in one order ([`across_other`]). **At a tie
+        // both list the meetings in one order ([`across_other`]). The
+        // question they answer records the meetings and neither's rows
+        // ([`super::by_either_way`]). **At a tie
         // the first is read**: the difference is antisymmetric bit for bit,
         // so at `f64` only an exact zero reads by argument order.
         let across_b = match steer(EdgePairPose::Across, Margin::of(by_b), "F33") {

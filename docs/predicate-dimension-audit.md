@@ -1798,15 +1798,19 @@ Flagged, NOT fixed here (dispositions):
   (`curve_pair::order_rows::conics_tangent_at_a_shared_end_meet_once_in_either_order`).
   Logged, every undecided pick at `Interval` would hand the driver an
   escalation for a choice that decides nothing.
-  *Not yet*: the two readings do not leave one record. Where the two
-  conics cross alike, `f64` picks by rounding and a box reads the first, so
-  a box may part from its members with nothing open
-  (`work/boxfinish/which-conic-is-read-across-the-other-parts-a-box-from-its-members.md`).
 
   **Kind: search.** Either reading finds the pair's meetings, each
   decided on both spans, and `across_other` puts the second reading's
   crossings in the first's order, so no member lists them another way
-  round.
+  round. Each reads margins of its own on the way. So the pair is one
+  question (`curve_pair::by_either_way`, `MeetRead::Meets`), whose record
+  is the meetings and neither reading's margins: a box read one way and
+  a member read the other leave the same one. Where the picked reading
+  refuses, the other is read. What an answering reading left undecided
+  stays on the record beside the answer, but for two tests that would
+  only have answered sooner, `EdgePairPose::PlaneApart` and the window's
+  (`PairWindowRead`), which go with an answer and stay with a refusal
+  (`Way::passes`).
 
   **Carried as `k_stats::steer(.., "F33")`**, its tie reading the
   first conic. Its K samples still reach the sink under

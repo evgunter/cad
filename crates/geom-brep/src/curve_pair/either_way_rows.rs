@@ -191,16 +191,19 @@ fn rim_and_meridian(rng: &mut fuzz::Rng, rim_first: bool) -> Pair {
 /// across.** The two cross each other's planes alike, so which is picked is
 /// rounding's at `f64` and the first over a box. Each frame is read by the
 /// pick and with the pick turned over, its box against its middle: they
-/// answer alike, with nothing open. Red where the readings of the way that
-/// answered are on the record.
+/// answer alike, with nothing open, and say where they meet: at the start of
+/// both. Red where the readings of the way that answered are on the record.
 #[test]
 fn a_turned_rim_and_its_meridian_leave_one_record_by_either_way() {
     let mut rng = fuzz::pinned_sweep("turned_rim_and_meridian", 0x5eed);
-    for case in 0..fuzz::scaled(12) {
+    for case in 0..fuzz::scaled(60) {
         let pair = rim_and_meridian(&mut rng, case % 2 == 0);
         let point = pair.read::<f64>(0.0, By::Meet);
         assert_eq!(point.answer, Some((false, 1)), "{pair:?}");
         assert!(point.open.is_empty(), "{pair:?}: {:?}", point.open);
+        let said = ["Meets:Zero", "OnFirst:Negative", "OnSecond:Negative"]
+            .map(|it| format!("geom_brep::MeetRead::{it}"));
+        assert!(point.verdicts.ends_with(&said), "{:?}", point.verdicts);
         assert_eq!(pair.read::<f64>(0.0, By::OtherFirst), point, "{pair:?}");
         for how in [By::Meet, By::OtherFirst] {
             assert_eq!(pair.over(1e-10, how), point, "{how:?} over a box, {pair:?}");
