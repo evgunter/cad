@@ -1311,7 +1311,7 @@ fn a_planted_laundering_is_seen_and_from_computed_is_opaque() {
         [
             x - Sym::from_f64(x.value()),
             x - at(d) * at(d),
-            x - Sym::from_computed(x.value()),
+            x - Sym::<f64>::from_computed(x.value()),
         ]
     };
     let p1: Vec<Decision> = session(|| {
@@ -1578,7 +1578,7 @@ fn a_laundering_past_a_turned_step_is_counted_unread() {
                 let _ = decide(Asked::ReaderTie, Sym::param(w, d) - Sym::from_f64(0.25));
                 let _ = decide(Asked::Step, x);
                 let _ = decide(Asked::StepLaundered, xx - Sym::from_f64(xx.value()));
-                let _ = decide(Asked::OffLast, Sym::from_computed(xx.value()));
+                let _ = decide(Asked::OffLast, Sym::<f64>::from_computed(xx.value()));
             });
         })
         .1

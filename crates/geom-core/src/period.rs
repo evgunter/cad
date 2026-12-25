@@ -903,6 +903,12 @@ pub enum NotForward<E = Indeterminate> {
 }
 
 impl<T: Real> Extent<T> {
+    /// The extent on the value channel, where its sign was decided.
+    #[must_use]
+    pub fn without_tangent(self) -> Extent<T::Value> {
+        Extent(self.0.without_tangent())
+    }
+
     /// The width of the hull of `values`: their greatest less their
     /// least, folded here so that no caller hands in a pair in the wrong
     /// order. `None` for no values. Poison propagates

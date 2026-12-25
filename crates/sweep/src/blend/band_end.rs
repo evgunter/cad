@@ -13,6 +13,7 @@ use geom::Curve3;
 use geom_core::{Point3, Real, Vec3};
 use topo::{EdgeKey, FaceKey, VertexKey};
 
+use super::seam::Seam;
 use super::trihedron::Trihedron;
 
 /// **What a band's plane end face cuts from it**: a chord from a plane
@@ -114,6 +115,9 @@ pub struct TurnMeet<T: Real> {
     pub out: [Vec3<T>; 2],
     /// Where the two bands' trimlines on `shared` cross.
     pub crossing: Point3<T>,
+    /// The bands' seam where a band goes about a circular rim, `None`
+    /// where both are straight and the mitre lies in a plane.
+    pub seam: Option<Seam<T>>,
 }
 
 /// **How a turn's mitre meets its third edge** ([`Turn::run_out`]).
