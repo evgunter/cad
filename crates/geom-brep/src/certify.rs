@@ -3681,10 +3681,13 @@ type SplineDoor<T> = fn(
 
 /// **A chart's curvature-arm reader** ([`NurbsLane::chart_arm`]), as a
 /// value a walk holds ([`crate::WedgeWalk::bounded_by`]) to bound a spline
-/// face's arm over an edge: the chart's cells, built once, and how a
-/// coordinate at `T` is read where the arm is read
+/// face's arm over an edge: the chart's cells at the cut asked, built once,
+/// and how a coordinate at `T` is read where the arm is read
 /// ([`crate::ChartArmCells::arm`]).
-pub type ArmReader<T> = fn(&geom::NurbsSurface<T>) -> Result<ArmCells<T>, crate::ChartArmRefusal>;
+pub type ArmReader<T> = fn(
+    &geom::NurbsSurface<T>,
+    crate::CellResolution,
+) -> Result<ArmCells<T>, crate::ChartArmRefusal>;
 
 /// `x`'s certified bracket's two ends, NaN at both where it has none: for
 /// a key, and for a reader that refuses on NaN. A reader that can refuse
@@ -3750,14 +3753,19 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
         crate::stopped_foot::nearest_foot(surface.project(point), band, StoredRootRead::NurbsFoot)
     }
 
-    /// [`Self::certified_chart_arm`]'s chart read once: its cells at its
-    /// knot spans, bounded once per chart ([`crate::ChartArmCells::spans`]),
-    /// with the read of a number at `T` as its bracket's ends.
+    /// [`Self::certified_chart_arm`]'s chart read once for an edge: its cells
+    /// at `cut`, bounded once per chart
+    /// ([`crate::ChartArmCells::beside_edge`]), with the read of a number at
+    /// `T` as its bracket's ends.
     fn certified_chart_arm_cells(
         chart: &geom::NurbsSurface<T>,
+        cut: crate::CellResolution,
     ) -> Result<ArmCells<T>, crate::ChartArmRefusal> {
         Ok((
-            crate::ChartArmCells::spans(&geom_core::scalar_map::Reads::read_brackets(chart))?,
+            crate::ChartArmCells::beside_edge(
+                &geom_core::scalar_map::Reads::read_brackets(chart),
+                cut,
+            )?,
             T::ends,
         ))
     }
@@ -7338,9 +7346,8 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
     // each wall's certificate of its own row image, limbs 1 and 2 on
     // that chart (C2), and the row's contact class over the whole row:
     // the walls cross or touch along all of it, read by the one reader
-    // of an edge's contact (`row_contact`). Two spline walls whose rows
-    // that reader does not reach (an arc rim whose two copies are not one
-    // row number for number) are read as a crease only, by the chart
+    // of an edge's contact (`row_contact`). Two spline walls whose class
+    // that reader leaves undecided are read as a crease only, by the chart
     // speeds' turn bound. No limb 3: the row is the curve. ----
     if let Resolved::SharedRow { walls } = &resolved {
         let walls = &**walls;
