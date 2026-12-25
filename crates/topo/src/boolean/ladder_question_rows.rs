@@ -202,6 +202,7 @@ fn partner_side_records_what_every_member_records() {
     // A bound's side in the band's gap, on the partner's own distance, is
     // read on beside its escalation.
     tally.holds_beside("partner_side", 1000);
+    assert!(tally.beside > 0, "then `holds` is the claim: {tally:?}");
 }
 
 /// The corners' ladder, over corners of `z = 0` about one point and the

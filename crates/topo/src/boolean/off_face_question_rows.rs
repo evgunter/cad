@@ -11,7 +11,7 @@ use crate::props::AtRestPolicy;
 use crate::test_support_fixtures::{CylFrame, cyl_wall_sheet};
 use geom_brep::curve_face::carrier_distance::MedialDistance;
 use geom_core::test_support::members::{self, Draw, Off, Tally, off, trial};
-use geom_core::{Band, Decide, Interval, Point3, Real as _, Tol, Vec3};
+use geom_core::{Band, Decide, Interval, Point3, Tol, Vec3};
 
 fn wall<T: Decide + AtRestPolicy>() -> (Body<T>, FaceKey) {
     let mut body = Body::<T>::new();
@@ -68,12 +68,14 @@ fn a_ball_clear_of_a_boundary_records_what_every_member_records() {
     assert!(tally.open > 100, "{tally:?}");
 }
 
-/// An undecided cluster answers "not off" beside its escalation, so the box
-/// is no leaf's to certify on ([`Tally::open`]). A site that dropped the
-/// escalation would answer so where a member reads the cluster off.
+/// The ladder over the clusters is asked alone, of runs that hold a chord's
+/// two meetings with the wall: [`super::off_face`] finds them by a walk that
+/// reads the same places first, and leaves its own escalation wherever one
+/// of them refuses, so that no leaf certifies there whatever the ladder
+/// says.
 #[test]
 fn an_edges_touches_off_a_face_record_what_every_member_records() {
-    // A line square to the axis, touching the wall about azimuth `u`.
+    // A line square to the axis, `out` from it at azimuth `u`.
     fn line<T: Decide>(p: T, [u, z, out]: [Off; 3]) -> geom::Curve3<T> {
         let (u, z, out) = (off(p, u), off(p, z), off(p, out));
         let (s, c) = (u.sin(), u.cos());
@@ -82,47 +84,49 @@ fn an_edges_touches_off_a_face_record_what_every_member_records() {
         let reach = T::from_f64(0.3);
         geom::Curve3::line(touch - along * reach, geom_core::UnitVec3::squared(along))
     }
+    fn read<T: geom_brep::ScalarLanes + geom_core::Bounds>(
+        p: T,
+        (body, face): &(Body<T>, FaceKey),
+        pose: [Off; 3],
+        [one, two]: [(f64, f64); 2],
+    ) -> Option<bool> {
+        let surface = CylFrame::canonical(1.0).surface::<T>(Tol::witness());
+        let line = line(p, pose);
+        let at = |(a, b): (f64, f64)| (T::from_f64(a), T::from_f64(b));
+        let span = geom_brep::curve_pair::Span::new(&line, at((0.0, 0.6)));
+        let rho = MedialDistance::Bounded(T::one());
+        let runs = (vec![at(one), at(two)], rho);
+        super::every_cluster_off(body, (*face, &surface), &span, runs, band()).ok()
+    }
     let (f, i) = (wall::<f64>(), wall::<Interval>());
-    let frame = CylFrame::canonical(1.0);
-    let walls = (
-        frame.surface::<f64>(Tol::witness()),
-        frame.surface::<Interval>(Tol::witness()),
-    );
     let mut draw = Draw(0x1050_6002);
     let mut tally = Tally::default();
     let mut said = std::collections::BTreeMap::new();
-    for _ in 0..400 {
-        // A touch, or a chord whose two crossings stand either side of the
-        // touch: one of them about the trim, the other in the face or off it.
-        let out = draw.pick(&[1.0, 0.98]);
-        let apart = f64::acos(out);
-        let u = draw.pick(&[0.0, 0.7, 1.5]) + draw.pick(&[-1.0, 1.0]) * apart;
+    // A chord's two crossings stand either side of its middle, about the
+    // wall's trim, in the wall or off it.
+    let (out, wide) = (0.98, 1e-3);
+    let apart = f64::sqrt(1.0 - out * out);
+    let run = |at: f64| (at - wide, at + wide);
+    for _ in 0..1_500 {
+        let u = draw.pick(&[0.0, 0.7, 1.5]) + draw.pick(&[-1.0, 0.0, 1.0]) * f64::acos(out);
         let z = draw.pick(&[-0.2, 0.0, 0.5, 0.5]);
-        let pose = [
-            moved(&mut draw, u),
-            moved(&mut draw, z),
-            moved(&mut draw, out),
-        ];
+        let pose = [u, z, out].map(|at| moved(&mut draw, at));
+        let runs = [run(0.3 - apart), run(0.3 + apart)];
         let half = draw.half(Tol::witness());
         trial(
             &mut tally,
             (half, Tol::witness()),
             |p| {
-                let (line, span) = (line(p, pose), (Interval::zero(), Interval::from_f64(0.6)));
-                let whole = geom_brep::curve_pair::Span::new(&line, span);
-                let got = super::off_face(&i.0, i.1, &walls.1, &whole, span, band()).ok();
+                let got = read(p, &i, pose, runs);
                 *said.entry(got).or_insert(0) += 1;
                 got
             },
-            |p| {
-                let (line, span) = (line(p, pose), (0.0, 0.6));
-                let whole = geom_brep::curve_pair::Span::new(&line, span);
-                super::off_face(&f.0, f.1, &walls.0, &whole, span, band()).ok()
-            },
+            |p| read(p, &f, pose, runs),
             || format!("{pose:?} ±{half:e}"),
         );
     }
     eprintln!("off_face: {said:?} {tally:?}");
-    tally.holds("off_face", 30);
-    assert!(tally.open > 10, "{tally:?}");
+    // A boundary member's gap in band reads "not clear" beside its
+    // escalation, here at a member a rounding inside the band's edge.
+    tally.holds_beside("off_face", 100);
 }

@@ -3803,7 +3803,7 @@ failure-output = "immediate-final"
 #    0.8 s  topo boolean::reduce::piece_held_rows::piece_held_records_what_every_member_records
 # and of the sites moved after them (one 4-vCPU container, alone):
 #    0.3 s  topo boolean::carrier_touch::off_face_question_rows::a_ball_clear_of_a_boundary_records_what_every_member_records
-#    7.5 s  topo boolean::carrier_touch::off_face_question_rows::an_edges_touches_off_a_face_record_what_every_member_records
+#    1.7 s  topo boolean::carrier_touch::off_face_question_rows::an_edges_touches_off_a_face_record_what_every_member_records
 #    0.8 s  topo boolean::sectors::sector_overlap_rows::a_corner_overlap_records_what_every_member_records
 #    0.5 s  topo boolean::sectors::sector_overlap_rows::a_crescent_records_what_every_member_records
 #    0.3 s  topo ladder_site_rows::a_loops_one_circle_records_what_every_member_records

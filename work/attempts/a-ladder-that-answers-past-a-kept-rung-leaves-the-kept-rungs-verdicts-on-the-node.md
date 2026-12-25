@@ -196,12 +196,14 @@ register lowers as each goes. (BOXFINISH reader-door lane)
   the boundary pre-passes `ray_walk::any_segment` and
   `Region::on_boundary`. Each has a row that draws boxes and reads every
   member (`geom_core::test_support::members`), and each row is red where the
-  door leaves its route on the record. For the rest:
+  door leaves its route on the record **and where a fault is planted at the
+  site itself** (a reading in band dropped and read as one that decided),
+  which is what every later group's row owes too. For the rest:
   - **An agreement is no theorem over a box.** `group_nappe` answered past a
     face it had not decided, since the faces of a chart agree. A member may
     read that face across the apex and refuse, so a leaf certified past
-    it (460 of 1,994 boxes that answered). It now keeps only a face shown
-    in band. The other readers of `climb_agreeing` and `climb_differing`
+    it (460 of 1,994 boxes that answered). PR 10913 cured it by itself:
+    every face decides, or none answers. The other readers of `climb_agreeing` and `climb_differing`
     owe the same question, whether a member can disagree but by a fault:
     `unanimous_rim_side`, `loop_side`, `stands::ladder_agreeing`,
     `seam_germ_side`, `tangent_lump`, `chord_join`'s, `second_order`'s and
@@ -209,7 +211,11 @@ register lowers as each goes. (BOXFINISH reader-door lane)
   - **A row has to pose the kept rung.** Five of them were green under a
     broken door until their poses held a reading in band ahead of one that
     answers, so run each new row against such a door.
-  - `point_in_solid_faces`' pre-pass hands each face's geometry to the rays
+  - **A row asks its site alone.** Read through a larger question, a fault
+    at the site was hidden by what the larger one read after it (a ray, a
+    region's interior), so `before_rays` is a function of its own and the
+    wall's row calls `Region::on_boundary`.
+  - `point_in_solid_faces`' pre-pass (`before_rays`) hands each face's geometry to the rays
     that follow, so what building it decided is held and recorded after the
     answer where the rays go on from it, and let go where a face holds the
     point.

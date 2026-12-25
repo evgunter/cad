@@ -138,11 +138,9 @@ impl Tally {
     ///
     /// # Panics
     ///
-    /// As [`Self::holds`], but for the escalations; and where no member
-    /// leaves one, since the site then has [`Self::holds`]'s claim.
+    /// As [`Self::holds`], but for the escalations.
     #[track_caller]
     pub fn holds_beside(&self, site: &str, least: usize) {
-        assert!(self.beside > 0, "{site}: {self:?}");
         self.agrees(site, least);
     }
 

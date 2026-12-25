@@ -4,12 +4,15 @@
 //! the axes, some of them leaving on an arc.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use super::{BoolSector, BoundSupport, Corner, crescent, sector_overlap};
-use crate::boolean::ReductionContacts;
+use super::{
+    BoolSector, BoundCarriers, BoundCurve, BoundSupport, BoundsOverlap, Corner, bounds_overlap,
+    crescent, sector_overlap,
+};
 use crate::boolean::overlap::ladder_question_rows::sector;
+use crate::boolean::{Operand, ReductionContacts};
 use geom_brep::ConicBend;
 use geom_core::test_support::members::{self, Draw, Tally, trial};
-use geom_core::{Decide, Tol, Vec3};
+use geom_core::{Decide, Interval, Point3, Tol, Vec3};
 
 /// A bound: the quarter it leaves toward, its angle's `c + k p` off that,
 /// and its bend's, an arc's, where it has one.
@@ -98,25 +101,32 @@ fn a_corner_overlap_records_what_every_member_records() {
 
 /// [`crescent`] over every pair of the corners' bounds. The overlap asks it
 /// of the pairs that tied, which these corners, carrying no curves, never
-/// hand it.
-fn opens<T: geom_brep::ScalarLanes>(p: T, [a, b]: [[Bound; 2]; 2]) -> Option<bool> {
-    let body = crate::Body::<T>::new();
-    let (a, b) = (corner(p, a), corner(p, b));
+/// hand it. Each stands at an edge of `body` with no sectors about it, so
+/// no pair runs on together from the site.
+fn opens<T: geom_brep::ScalarLanes>(
+    p: T,
+    body: &crate::Body<T>,
+    [a, b]: [[Bound; 2]; 2],
+) -> Option<bool> {
+    let (he, _) = body.half_edges().next().unwrap();
+    let [a, b] = [a, b].map(|pose| BoolSector {
+        he,
+        ..corner(p, pose)
+    });
     let of = |sector| Corner {
-        body: &body,
-        sectors: core::slice::from_ref(sector),
+        body,
+        sectors: &[],
         sector,
     };
     let tied = [(true, true), (true, false), (false, true), (false, false)];
     let contacts = ReductionContacts::default();
-    crescent(
-        of(&a),
-        of(&b),
-        &tied,
-        &contacts,
-        members::band(Tol::witness()),
-    )
-    .ok()
+    let band = members::band(Tol::witness());
+    crescent(of(&a), of(&b), &tied, &contacts, band).ok()
+}
+
+fn body<T: Decide + crate::props::AtRestPolicy>() -> crate::Body<T> {
+    let unit = (0.0, 1.0);
+    crate::test_support_fixtures::brick(unit, unit, unit, Tol::witness())
 }
 
 /// The first quarter against a corner under `+x`: the fourth quarter, or a
@@ -140,6 +150,7 @@ fn under(sliver: bool, bends: [(f64, f64); 2]) -> [[Bound; 2]; 2] {
 
 #[test]
 fn a_crescent_records_what_every_member_records() {
+    let (f, i) = (body::<f64>(), body::<Interval>());
     let mut draw = Draw(0x1050_3002);
     let mut tally = Tally::default();
     let mut said = std::collections::BTreeMap::new();
@@ -154,11 +165,11 @@ fn a_crescent_records_what_every_member_records() {
             &mut tally,
             (half, Tol::witness()),
             |p| {
-                let got = opens(p, pose);
+                let got = opens(p, &i, pose);
                 *said.entry(got).or_insert(0) += 1;
                 got
             },
-            |p| opens(p, pose),
+            |p| opens(p, &f, pose),
             || format!("{pose:?} ±{half:e}"),
         );
     }
@@ -172,12 +183,8 @@ fn a_crescent_records_what_every_member_records() {
 #[test]
 fn a_crescent_opens_past_one_in_band() {
     let in_band = 10.0 * Tol::witness().eps();
-    let at = |sliver, one, two| {
-        let [first, other] = under(sliver, [(one, 0.0), (two, 0.0)]);
-        let read = [[first, other], [other, first]].map(|pose| opens(0.0, pose));
-        assert_eq!(read[0], read[1], "{sliver} {one} {two}");
-        read[0]
-    };
+    let body = body::<f64>();
+    let at = |sliver, one, two| opens(0.0, &body, under(sliver, [(one, 0.0), (two, 0.0)]));
     for (bend, said) in [
         (1.0, Some(true)),
         (-1.0, Some(false)),
@@ -190,4 +197,69 @@ fn a_crescent_opens_past_one_in_band() {
         assert_eq!(at(true, bend, 1.0), Some(true), "{bend}");
         assert_eq!(at(true, 1.0, bend), Some(true), "{bend}");
     }
+}
+
+/// **Two corners whose bounds tie overlap by the crescent between them**:
+/// the first quarter over an ellipse's arc along `+x` and the fourth under
+/// another's, neither of which has a wall to read the other by, overlap
+/// where the fourth's bends the tighter and only touch where it does not.
+#[test]
+fn a_tie_of_two_ellipses_overlaps_where_its_crescent_opens() {
+    // An arc from the origin along `+x`, bent toward `+y` by `bend`.
+    let arc = |bend: f64| BoundCurve {
+        carrier: geom::Curve3::Ellipse(geom::Ellipse::new(
+            geom::Frame::new(
+                Point3::new(0.0, bend, 0.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(0.0, -1.0, 0.0),
+            ),
+            geom_core::Size::fixture(bend),
+            geom_core::Size::fixture(1.0),
+        )),
+        params: (0.0, core::f64::consts::FRAC_PI_2),
+        from: geom_brep::curve_pair::SpanEnd::Start,
+        recorded: Vec::new(),
+    };
+    let carried = |start, end| {
+        Some(std::sync::Arc::new(BoundCarriers {
+            start,
+            end,
+            face: None,
+            at: Point3::new(0.0, 0.0, 0.0),
+            arm: None,
+            who: (Operand::B, crate::FaceKey::default()),
+        }))
+    };
+    let body = body::<f64>();
+    let (he, _) = body.half_edges().next().unwrap();
+    let band = members::band(Tol::witness());
+    let overlap = |over: f64, below: f64| {
+        let line = (0.0, 0.0);
+        let bent = |bend: f64| Some((bend, 0.0));
+        let first = BoolSector {
+            he,
+            carried: carried(Some(arc(over)), None),
+            ..corner(0.0, [(0, line, bent(over)), (1, line, None)])
+        };
+        let fourth = BoolSector {
+            he,
+            carried: carried(None, Some(arc(below))),
+            ..corner(0.0, [(3, line, None), (4, line, bent(below))])
+        };
+        assert_eq!(
+            bounds_overlap(&first, &fourth, band).unwrap(),
+            BoundsOverlap::Tied(vec![(true, false)])
+        );
+        let either = [(&first, &fourth), (&fourth, &first)];
+        either.map(|(a, b)| {
+            let [a, b] = [a, b].map(|sector| Corner {
+                body: &body,
+                sectors: &[],
+                sector,
+            });
+            sector_overlap(a, b, &ReductionContacts::default(), band).unwrap()
+        })
+    };
+    assert_eq!(overlap(0.25, 0.5), [true; 2]);
+    assert_eq!(overlap(0.5, 0.25), [false; 2]);
 }

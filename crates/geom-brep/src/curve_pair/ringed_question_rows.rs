@@ -37,4 +37,5 @@ fn a_ringed_point_records_what_every_member_records() {
     eprintln!("ringed_by: {tally:?}");
     // A distance in the gap, or an open ring, answers beside its escalation.
     tally.holds_beside("ringed_by", 1000);
+    assert!(tally.beside > 0, "then `holds` is the claim: {tally:?}");
 }
