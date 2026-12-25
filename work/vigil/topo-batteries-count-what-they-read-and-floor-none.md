@@ -1,7 +1,7 @@
 ---
 id: topo-batteries-count-what-they-read-and-floor-none
 kind: issue
-title: Three topo batteries count what they read, print it and set no floor, so a kernel that refuses everything passes
+title: Topo batteries count what they read, or skip what they cannot, and set no floor, so a kernel that refuses everything passes
 status: open
 opened: 2026-12-25
 priority: P3
@@ -55,6 +55,9 @@ rows assert plenty else and one named claim is unfloored:
   the six orders' bodies have one vertex, edge and face count, "for each
   span (16, 24 and 12)", and asserts only that the six agree. The counts
   belong in the assertion.
+
+`classes_hold` (`crates/topo/tests/a_vertex_read_by_two_sector_passes.rs:302`)
+is `assert_classes` over again: the same two skips, and no count.
 
 And one in `crates/topo/tests/a_keel_on_the_floor_subtracts_as_a_slit.rs`:
 `a_fate_edge_touching_a_corner_of_its_faces_division_builds` (`:1751`)

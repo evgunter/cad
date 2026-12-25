@@ -1,7 +1,7 @@
 ---
 id: the-builds-worklist-is-read-whole-again-for-every-free-vertex
 kind: issue
-title: step-import: the vertex worklist reads every edge and every unbuilt vertex again for each free vertex, so a build's cost grows as the square of them
+title: "step-import: the vertex worklist and the edge insertion loop each read everything left again for every step, so a part's import grows as the square of its edges"
 status: open
 opened: 2026-12-25
 priority: P4
@@ -27,11 +27,25 @@ not (a graze or a definite no-root leaves the vertex free), `rooted` solves
 the same roots, span feet included, at every pass, and answers the same
 each time unless a carrier around the vertex was built since.
 
+The insertion loop has the same shape (`Builder::run`,
+`crates/step-import/src/assemble.rs`): for every edge it inserts it reads
+`remaining` from the front for an edge that grows the tree, then again for a
+chord, then again for a self-loop, and removes the one it takes from the
+middle of the vector. Once the tree is grown, every chord first reads all
+that remain to learn that none grows it. `verify` looks each loop up in a
+list of those already seen.
+
+`one_record` (`crates/step-import/src/one_record.rs`) reads every pair of the
+shell's plane and round records for a link, each face of the two placed on
+the other's record: the same growth, in records.
+
 ## What would close it
 
 Ask a vertex again only when a carrier ending at it was built since its last
 answer, and look for ready deferred carriers among the edges at the vertices
 just placed. The order that placements are made in is the answer's (a free
 vertex is footed in id order, after everything fixed), and must not change.
-Time a plate with some thousands of holes first: if it is not seen there,
+For the insertion loop, a
+ready set for each pass keyed by edge id, filled as a vertex is built, takes
+the same edge the scan does. Time a plate with some thousands of holes first: if it is not seen there,
 close this.
