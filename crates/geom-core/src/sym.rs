@@ -211,14 +211,15 @@
 //!
 //! # The form-level algebra (M10-10)
 //!
-//! **Rule D — trig of `atan`, exact** ([`SymRules::trig_of_atan`],
+//! **Rule D — trig of `atan` and `asin`, exact** ([`SymRules::trig_of_atan`],
 //! `trig`): in the early walk a `sin`/`cos` node whose argument form is
 //! `q · atan(X)`, `q = k/2ᵐ`, rewrites to its closed form in `X` and the
 //! atom `sqrt(1 + X²)` — `cos φ = 1/S`, `sin φ = X/S`, halves on the
 //! positive branch (a theorem of `atan`'s RANGE: `φ/2ʲ ∈ (−π/4, π/4)`
 //! has a positive cosine, so `cos(θ/2) = +sqrt((1 + cos θ)/2)` and
 //! `sin(θ/2) = sin θ/(2·cos(θ/2))`, no sign read), multiples by angle
-//! addition; and, under the same dial (amendment A1), `atan2(Z, N)` of
+//! addition, and the same of `q · asin(X)` over `sqrt(1 − X²)`, which
+//! is also taken out of a sum; and, under the same dial (amendment A1), `atan2(Z, N)` of
 //! the zero form over a form non-negative BY SYNTAX (`sqrt`/`abs`
 //! atoms, even powers, positive coefficients, perfect squares, and
 //! their products, quotients and sums — `manifest::nonneg`) is
@@ -1708,11 +1709,12 @@ pub struct SymRules {
     /// content-hash id like every form, and skipped outright on a form
     /// past the size cap.
     pub early_ab: bool,
-    /// **D — trig of `atan`, exact**: a `sin`/`cos` node in the early
+    /// **D — trig of `atan` and `asin`, exact**: a `sin`/`cos` node in the early
     /// walk whose argument form is `q · atan(X)`, `q` dyadic, rewrites
     /// to its closed form in `X` and the atom `sqrt(1 + X²)` — integer
     /// multiples by angle addition, halves on the positive branch,
     /// which the RANGE of `atan` fixes ([`trig`] carries the argument).
+    /// `q · asin(X)` likewise, over `sqrt(1 − X²)`, and as a term of a sum.
     /// Unconditional: no value is read, and a zero reached through it
     /// is a theorem. Nothing folds at any other argument shape. Needs
     /// `early`; the `sqrt` atoms it mints are rule A's shape, so it
@@ -8257,6 +8259,109 @@ mod tests {
             assert!(
                 rows.iter().all(|r| *r == ("proven", "proven")),
                 "a parameter bulge at {bv}, turn {sigma}: {rows:?}"
+            );
+        }
+    }
+
+    /// `asin X` at a point `x`, `X` a parameter.
+    fn asin_of(x: f64) -> (Sym<f64>, Sym<f64>) {
+        let x = p("sine", x);
+        (x, x.asin())
+    }
+
+    /// The closed forms of `sin` and `cos` at `k·asin x`, `k = 1..=4`, and at
+    /// its half, by hand.
+    fn asin_forms<T: Real>(x: T) -> [(f64, T, T); 5] {
+        let n = T::from_f64;
+        let one = T::one();
+        let c = (one - x * x).sqrt();
+        let half = ((one + c) / n(2.0)).sqrt();
+        [
+            (1.0, x, c),
+            (2.0, n(2.0) * x * c, one - n(2.0) * x * x),
+            (
+                3.0,
+                n(3.0) * x - n(4.0) * x * x * x,
+                (one - n(4.0) * x * x) * c,
+            ),
+            (
+                4.0,
+                n(4.0) * x * c * (one - n(2.0) * x * x),
+                one - n(8.0) * x * x * (one - x * x),
+            ),
+            (0.5, x / (n(2.0) * half), half),
+        ]
+    }
+
+    /// **Rule D decides `sin` and `cos` of a multiple of `asin X`** against
+    /// the closed forms, at drawn `X` and at both ends of the domain, and the
+    /// forms are the functions at `f64`. At an `X` past an end the angle has
+    /// no value and nothing is proven of it.
+    #[test]
+    fn rule_d_decides_the_multiples_of_an_arcsine() {
+        let mut rng = test_utils::fuzz::Rng::from_seed(0x0a5c_517e);
+        let drawn = (0..40).map(|_| 2.0 * rng.unit() - 1.0);
+        for xv in [1.0, -1.0, 0.0, 0.6, -0.35].into_iter().chain(drawn) {
+            for (k, sin, cos) in asin_forms(xv) {
+                let (s, c) = (k * xv.asin()).sin_cos();
+                assert!(
+                    (s - sin).abs() < 1e-14 && (c - cos).abs() < 1e-14,
+                    "{k} · asin {xv}: ({s}, {c}) against ({sin}, {cos})"
+                );
+            }
+            let (rows, counts) = with_session(budget(), || {
+                let (x, phi) = asin_of(xv);
+                asin_forms(x).map(|(k, sin, cos)| {
+                    let (s, c) = (Sym::from_f64(k) * phi).sin_cos();
+                    [how(s - sin), how(c - cos)]
+                })
+            });
+            assert_eq!(rows, [["proven"; 2]; 5], "at X = {xv}: {counts:?}");
+        }
+        for past in [1.0 + 1e-9, -1.5] {
+            let (rows, counts) = with_session(budget(), || {
+                let (x, phi) = asin_of(past);
+                let (s, c) = (Sym::from_f64(2.0) * phi).sin_cos();
+                let one = Sym::from_f64(1.0);
+                [
+                    how(phi.sin_cos().0 - x),
+                    how(c - (one - Sym::from_f64(2.0) * x * x)),
+                    how(s - s),
+                ]
+            });
+            assert_eq!(rows, ["numeric"; 3], "at X = {past}: {counts:?}");
+        }
+    }
+
+    /// **A circle's point where it meets a plane is on the plane**: with the
+    /// height `h + r·cos θ` and the root `θ = φ ± 2·asin √ρ`,
+    /// `ρ = (h + r)/(2r)`, the crest at `φ`, the height there is zero, and
+    /// the point's place along the plane is the half chord `√(r² − h²)`, with
+    /// `φ` a parameter's `atan2` and with it no angle at all.
+    #[test]
+    fn rule_d_puts_a_circles_root_on_its_plane() {
+        for (rv, hv) in [(0.5, 0.2), (0.5, -0.2), (2.0, 0.0), (1.0, 0.999)] {
+            let (rows, counts) = with_session(budget(), || {
+                let (r, h) = (p("r", rv), p("h", hv));
+                let two = Sym::from_f64(2.0);
+                let past = two * ((h + r) / (two * r)).sqrt().asin();
+                let about = p("y", 0.3).atan2(p("x", 0.7));
+                let (sb, cb) = about.sin_cos();
+                let mut rows = Vec::new();
+                for side in [1.0, -1.0] {
+                    // The trough's angle and the crest's: the height is
+                    // `h − r·cos` about the one it is measured from.
+                    let bare = (Sym::from_f64(side) * past).sin_cos();
+                    rows.push(how(h + r * bare.1));
+                    let (s, c) = (about + Sym::from_f64(side) * past).sin_cos();
+                    // The same point about the crest's own direction.
+                    rows.push(how(h + r * (c * cb + s * sb)));
+                }
+                rows
+            });
+            assert!(
+                rows.iter().all(|r| *r == "proven"),
+                "r = {rv}, h = {hv}: {rows:?} {counts:?}"
             );
         }
     }

@@ -249,6 +249,32 @@ pub(super) fn settle(f: &Form, sess: &Session) -> Option<Form> {
     )
 }
 
+/// `sin`/`cos` of a symbolic angle with an arcsine's multiple among its
+/// terms ([`split`](super::trig::split)), by angle addition: the
+/// arcsine's part in closed form, the rest asked as an angle of its own.
+/// `None` where it has no such term or the sum does not fit the budget.
+///
+/// It ends, since the rest has a term fewer. The closed form holds no
+/// `sin` or `cos` atom, so the product rewrite finds no pair in it and
+/// does not put the sum together again.
+fn by_parts(sess: &mut Session, op: SymOp, omega: &Form) -> Option<Form> {
+    let (rest, part) = super::trig::split(omega, sess)?;
+    let (sp, cp) = (
+        super::trig::fold(SymOp::Sin, &part, sess)?,
+        super::trig::fold(SymOp::Cos, &part, sess)?,
+    );
+    let (sr, cr) = (
+        symbolic(sess, SymOp::Sin, &rest)?,
+        symbolic(sess, SymOp::Cos, &rest)?,
+    );
+    let cx = sess.cx(true);
+    let sum = match op {
+        SymOp::Sin => sr.mul(&cp, cx)?.add(&cr.mul(&sp, cx)?, cx),
+        _ => cr.mul(&cp, cx)?.add(&sr.mul(&sp, cx)?.neg()?, cx),
+    }?;
+    super::form::within(sess.budget, &sum).then_some(sum)
+}
+
 /// `sin`/`cos` of a symbolic angle `ω` (no rational-turn part), its
 /// sign normalised, rule D's closed form asked first.
 fn symbolic(sess: &mut Session, op: SymOp, omega: &Form) -> Option<Form> {
@@ -263,6 +289,10 @@ fn symbolic(sess: &mut Session, op: SymOp, omega: &Form) -> Option<Form> {
     };
     let f = if sess.rules.trig_of_atan
         && let Some(f) = super::trig::fold(op, &arg, sess)
+    {
+        f
+    } else if sess.rules.trig_of_atan
+        && let Some(f) = by_parts(sess, op, &arg)
     {
         f
     } else {
