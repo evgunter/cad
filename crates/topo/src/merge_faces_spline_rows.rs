@@ -1274,7 +1274,9 @@ fn a_refusing_gate_sets_aside_its_class_and_no_other() {
 /// notch's second record exchanges the channels and names the cut, the
 /// other's runs alike, and the four faces are one class. Both merge, and
 /// each group comes out in its run's place, whichever notch is first in
-/// the arena and whichever face is listed first.
+/// the arena and whichever face is listed first. The class rests on the
+/// record of the face listed first, so there is one body where that is the
+/// exchanged net and one where it is not, each of two domed cubes' volume.
 ///
 /// Red where a class's runs are staged one by one, each settled on its own
 /// trial: the edges of the run not yet staged are asked to rest, and the
@@ -1289,7 +1291,7 @@ fn a_classs_runs_merge_together_whichever_is_first() {
         body
     };
     let (crossed, alike) = (notch((Copied::Exchanged, 1)), notch((Copied::Alike, 0)));
-    let mut ends = Vec::new();
+    let (mut on_the_exchanged, mut on_the_other) = (Vec::new(), Vec::new());
     for (first, parts) in [
         ("exchanged", [crossed.clone(), alike.clone()]),
         ("alike", [alike, crossed]),
@@ -1313,10 +1315,33 @@ fn a_classs_runs_merge_together_whichever_is_first() {
                 assert!(wall.contains(&group.kept), "{pose}: {group:?}");
                 assert_eq!(group.killed_edges.len(), 3, "{pose}: {group:?}");
             }
+            let kept = [one, two].map(|g| body.get_face(g.kept).unwrap());
+            assert_eq!(kept[0].surface, kept[1].surface, "{pose}: one record");
+            // The exchanged net faces the other way under the same solid.
+            let ends = if kept[0].sense.same_sense() {
+                &mut on_the_other
+            } else {
+                &mut on_the_exchanged
+            };
+            let mut joined = body.clone();
+            joined.merge_coplanar_faces(tol).expect("nothing to merge");
+            let joined = crate::finish(crate::Built::of(joined), tol)
+                .unwrap_or_else(|e| panic!("{pose}: at rest: {e:?}"));
+            let read = crate::test_support::volume_at(&pose, &joined, tol, 1e-4);
+            let two_domes = 2.0 * (1.0 + 1.6 / 36.0);
+            crate::test_support::assert_volume_near(
+                &pose,
+                read.volume,
+                read.volume_pad,
+                two_domes,
+                1e-9,
+            );
             ends.push((pose, body));
         }
     }
-    one_body(&ends);
+    assert_eq!([on_the_exchanged.len(), on_the_other.len()], [2, 6]);
+    one_body(&on_the_exchanged);
+    one_body(&on_the_other);
 }
 
 /// **Two classes that each withhold edges end each as it would alone.** An
@@ -1330,12 +1355,14 @@ fn a_classs_runs_merge_together_whichever_is_first() {
 #[test]
 fn two_classes_that_withhold_edges_are_each_staged_alone() {
     let tol = Tol::witness();
-    let two = |mut body: Body<f64>| {
+    let two = |mut body: Body<f64>, x| {
         let faces = side_by_side(std::slice::from_ref(&body)).1[0];
         on_two_records(&mut body, faces, (Copied::Alike, 1), tol);
-        body
+        // Apart, so that no reading takes the two walls for one.
+        let along = geom_core::RigidMotion::translation(geom_core::Vec3::new(x, 0.0, 0.0));
+        crate::transform_rigid(&body, &along.unwrap()).unwrap()
     };
-    let (island, notch) = (two(islanded(tol)), two(notched_dome(tol).0));
+    let (island, notch) = (two(islanded(tol), 0.0), two(notched_dome(tol).0, 3.0));
     let mut ends = Vec::new();
     for at in [0, 1] {
         let mut parts = vec![notch.clone()];
