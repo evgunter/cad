@@ -399,6 +399,7 @@ fn cylinders_from<T: Decide + CertifiedPolicy + CertifiedBounds>(
     let (mut tries, mut built, mut smallest) = (0, 0, f64::MAX);
     let mut recorded = (0, 0);
     let mut feathers = 0;
+    let mut one_wall = 0;
     std::panic::set_hook(Box::new(|_| {}));
     while tries < n {
         tries += 1;
@@ -534,6 +535,23 @@ fn cylinders_from<T: Decide + CertifiedPolicy + CertifiedBounds>(
                 }
             } else {
                 t.unread += 1;
+                // One arc's own point, at the crossing's reach, decidedly
+                // behind the top.
+                let own_point = [(0usize, 1usize, 0usize), (n - 1, n - 1, 1)].iter().any(|&(i, e, w)| {
+                    if a[i].2 == 0.0 {
+                        return false;
+                    }
+                    let ar = arc((a[i].0, a[i].1), (a[(i + 1) % n].0, a[(i + 1) % n].1), a[i].2);
+                    let l = 0.5 * ar.r.min(a[e].0.hypot(a[e].1)).min(0.25).min(w1).min(w2);
+                    walls[w]
+                        .iter()
+                        .rfind(|q| q.0.hypot(q.1) <= 0.98 * l)
+                        .is_some_and(|q| q.1 < -2.0 * kz)
+                });
+                one_wall += u32::from(own_point);
+                if own_point && one_wall <= 3 {
+                    println!("ONE WALL {v} {each:?} a {a:?} b {b:?}");
+                }
                 if near > 30.0 * kz {
                     t.missed += 1;
                     if t.missed <= 4 {
@@ -584,7 +602,7 @@ fn cylinders_from<T: Decide + CertifiedPolicy + CertifiedBounds>(
         }
     }
     let _ = std::panic::take_hook();
-    println!("recorded: finished, of which overlapping {recorded:?}; crossings in a feather thinner than the band {feathers}");
+    println!("recorded: finished, of which overlapping {recorded:?}; crossings in a feather thinner than the band {feathers}; unread though one arc's point is decidedly behind {one_wall}");
     println!(
         "built {built}/{tries} rest {} cross {} unread {} bad {} missed {} smallest crossing {smallest:e} (z {z:e} Kz {kz:e})",
         t.rest, t.cross, t.unread, t.bad, t.missed
