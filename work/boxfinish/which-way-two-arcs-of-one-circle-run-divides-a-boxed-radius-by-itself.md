@@ -4,7 +4,7 @@ kind: issue
 title: A hole whose radius is boxed from 1 cm to 49 cm is refused, because which way its two arcs run divides the radius by itself
 status: open
 opened: 2026-12-25
-priority: P3
+priority: P2
 cost: E
 ---
 
