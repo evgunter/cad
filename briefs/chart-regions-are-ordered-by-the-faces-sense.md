@@ -29,3 +29,14 @@ The polygon's order is known: the face's sense and its loops' roles say which wa
 - What moved: the verdicts of the census over the fast suites of `topo`, `sweep` and `editor-core`, before and after, at ε 1e-9 and 1e-6, compared through to the finding. Each one that moved is named.
 - `ChartRegionRead::Orientation` and `DegenerateLoop`, if nothing asks them any more, go with their roster rows and their Python tags. Search the tools that read source text as well (`tools/k-lint/tests/predicate_roster.rs`): no workspace run compiles them.
 - The row's end: unit 5 done, unit 6 stands and what it waits on.
+
+## Added 2026-12-25 09:55Z: a loop round a hole, on a chart that is closed both ways
+
+On a torus (and on a spline chart closed in both channels) a loop that winds neither channel bounds a disc and the rest of the surface, and both are regions. A face that is the rest of it has its loop run the other way about its material, and it is **sound**: check 6's lane built one, a donut less a cap (`briefs/the-torus-is-claimed-once.md`). So on those charts:
+
+- a turn against the sense is not `SenseInverted`, and "a body that check 6 accepts holds no such face" is not true there;
+- the loop's polygon is the **hole**, and not the face. The door on main takes it as the face whichever way it runs, so two faces that share an area outside the disc may read `Empty`. The reviewer of PR 11058 is asked to show whether they do.
+
+With the sense in hand the door can tell the two apart. The least that is right is a typed refusal that says the face is the rest of the surface round its loop, for every reading that takes the polygon as the region. A reading that answers there (an area shared with a rest is never empty but where the other face lies in the hole) is welcome if it is short.
+
+Rows: a torus face with a four-sided patch cut out (two arcs along each channel, so that the trims are straight in the chart) against a face elsewhere on that torus, against one inside the hole, and against one across its edge.
