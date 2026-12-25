@@ -12785,9 +12785,12 @@ fn self_touch_verdict<T: geom_brep::ScalarLanes>(
 
 /// **One solid's whole link at `at`, its faces holding it as `holds` say,
 /// read for one material** ([`rest::one_material`]): the link of the faces'
-/// sectors where every face reads one ([`Germ::of_holds`]), and where a
-/// curved face or edge takes part, the link of their tangent cones
-/// ([`Link::tangent_of`]). What the tangent cones leave unread is
+/// pieces where every face reads one ([`Germ::of_holds`]), and where a
+/// curved face or edge takes part, or a flat face's piece is in band, the
+/// link of their tangent cones ([`Link::tangent_of`]). A piece places every
+/// other edge of its face about the point, which the touch does not need; a
+/// flat face's cone is the face itself about the point, and reads the edges
+/// at the point alone. What the tangent cones leave unread is
 /// [`TouchVerdict::Unread`] with the reading's cause.
 fn self_link_verdict<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
@@ -12798,10 +12801,11 @@ fn self_link_verdict<T: geom_brep::ScalarLanes>(
 ) -> TouchVerdict {
     match Link::planar_of(body, geo, holds, at, band) {
         Ok(link) => rest::one_material(&link, band),
-        Err(why) if why.curved_unread() => Link::tangent_of(body, geo, holds, at, band)
-            .map_or_else(TouchVerdict::from, |link| {
+        Err(why) if why.curved_unread() || why == TouchUnread::PieceInBand => {
+            Link::tangent_of(body, geo, holds, at, band).map_or_else(TouchVerdict::from, |link| {
                 rest::one_material_tangent(&link, band)
-            }),
+            })
+        }
         Err(why) => why.into(),
     }
 }
