@@ -3816,19 +3816,22 @@ impl<T: geom_brep::ScalarLanes> geom_core::BracketHalf<T::Value> for CellReading
     }
 }
 
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
+// meter, deciding only the meter's own question, on the value channel of `band_reach`'s scalar
 fn read_cells<T: geom_brep::ScalarLanes>(
-    CellReadings {
+    cells: CellReadings<'_, T>,
+) -> Result<Option<Consumed<T::Value>>, BlendError>
+where
+    T::Value: Bounds,
+{
+    let CellReadings {
         body,
         request: (chains, contacts),
         reaches,
         boxes,
         unclear,
         band,
-    }: CellReadings<'_, T>,
-) -> Result<Option<Consumed<T::Value>>, BlendError>
-where
-    T::Value: Bounds,
-{
+    } = cells;
     // A face's cover is read off the body, so its sheet axis stays the
     // body's.
     let sheets: Vec<Option<geom::Line<T>>> = reaches.iter().map(|r| r.sheet).collect();

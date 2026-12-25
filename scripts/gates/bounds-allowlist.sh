@@ -832,6 +832,11 @@ gate_bound_reader() {
       cnt = 0
       for (k in brk)
         if (brk[k] > 0 && brk[k] + oth[k] >= 2) cnt += brk[k]
+        else if (brk[k] > 0 && k ~ /::Value$/) {
+          # a scalar that decides, its value channel bracketed beside it
+          own = k; sub(/::Value$/, "", own)
+          if (oth[own] > 0) cnt += brk[k]
+        }
       if (cnt == 0 && isdecl == 0) next
       if (MODE == "names") { if (isdecl) print path " " name; next }
       if (MODE == "count") { print (cnt > 0 ? cnt : 1); next }
