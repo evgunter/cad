@@ -1,10 +1,10 @@
 ---
 id: a-rulings-end-is-read-off-its-carrier-and-has-no-order-over-a-boxed-length
 kind: issue
-title: A ruling whose length is boxed has no order at its end, since the end's point is read off the carrier and not its vertex
+title: A ruling whose length is boxed has no order at its end at plain Interval, since the end's point is read off the carrier and not its vertex
 status: open
 opened: 2026-12-25
-priority: P1
+priority: P3
 cost: M
 ---
 
@@ -21,9 +21,15 @@ elbow's against its bend. Radii and angles boxed, the length exact, and the othe
 | 1e-8 | 0 of 1,200 refuse | 809 of 1,200 refuse at `Order` |
 | 1e-6 | 11 of 1,200 refuse, at `Spread` | 1,146 of 1,200 refuse at `Order` |
 
-So a rod whose length is a parameter, with a flare on its end, will refuse here at any box as
-wide as the band. Read from the door and not driven by a document.
+**No document driven hits it.** A drive replays at `Sym<Interval>`, where the end's `−L + L` is
+zero by its form. A rod whose length `L = 2` is a free variable, with a 60° flare of tube radius
+0.5 on its cap, was replayed on 2026-12-25 over `L ± h`: the union builds at `h` = 1e-10, 1e-8,
+1e-6, 1e-3 and 0.1. At `h` = 1 it refuses, on another reading (`JunctionEndUnread`,
+`NearBoundary`). So the fault is met by a caller of the door at plain `Interval`, rows among
+them. A placement whose terms the symbolic scalar can't cancel was not tried.
 
-**Owed.** The end's point handed in from its vertex: `topo`'s `junction_window` has it.
+**Owed, if a document is found.** The end's point handed in from its vertex. The certificate
+holds the vertex and the carrier's end together within the band only, so the form's slope
+there would owe a charge for that difference, which the door does not take today.
 
 **Closes when** the right-hand column reads as the left.
