@@ -208,9 +208,10 @@ fn a_union_that_joins_two_bars_at_rest_refuses_their_seat() {
     }
 }
 
-/// **The pieces are known through a cut-in**: a ball of the tool pokes out
-/// of the block with no edge crossing it, so the op re-enters on operands
-/// whose faces it cut, and still tells the two bars apart.
+/// **The pieces are known where the op cuts a face in**: a ball of the tool
+/// pokes out of the block with no edge crossing it, so the op re-enters on a
+/// tool whose ball it cut, and still tells the two bars apart. The seat's own
+/// faces are not cut in, since only a sphere's are.
 #[test]
 fn an_op_that_cuts_a_ball_in_still_refuses_the_seat() {
     let block = finished(prism::<f64>(BLOCK, -0.5, 3.0));
