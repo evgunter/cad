@@ -11950,11 +11950,11 @@ mod junction_end_rows {
             super::super::JunctionCert {
                 kinds: (geom::SurfaceKind::Cylinder, geom::SurfaceKind::Sphere),
                 rim: Some(rim),
-                touch: crate::rim_wedge::Touch::of(vec![(
-                    0.0,
-                    core::f64::consts::TAU,
+                touch: crate::rim_wedge::Touch::of(
+                    rim,
+                    crate::rim_wedge::Stretch::Whole,
                     Sign::Negative,
-                )]),
+                ),
             },
         );
         let read = |end| {
