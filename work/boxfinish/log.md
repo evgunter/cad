@@ -6475,3 +6475,6 @@ distance measured from an end that slides counts the box twice.
 - 2026-12-25 02:54Z — **PR 10925 (arc rim) is at review** at c3fe4302dca. Two rows of PR 10606 are red on main at 1e-6 and 1.37e-12, since their box widths are fixed numbers; a row goes to EMBEDSMOOTH with this PR.
 
 - 2026-12-25 03:02Z — **PR 10924 merged** (a0c5b500e3f): the search for an end root's window leaves nothing open that its answer does not rest on. A rod with a flared bell still does not certify: its next stop is `EdgeFacePose::Clearance`, PR 10942's cure. What stays open is `EndRootRead::Whole`, a question about the search and not the edge (P1, design); its author writes a view first.
+
+- 2026-12-25 03:03Z — **PR 10884 merged** (019939a496e): a pick kept off the record holds for every member, whichever candidate that member takes. A box could certify over a member that took the other one. Next from its author: `stretches`, the one pick inside `unlogged` that does not hold.
+- 2026-12-25 03:03Z — **The switch deletion refuses no leaf of its own** in topo's, sweep's and editor-core's sets (reds compared with main by name). The hole of radius 0.01 to 0.49 is refused past ±0.235 on both trees, by the finish; main's leaf never asked it. To be shown yet: the same plate driven on both, in leaves and mass. Before its last merge of main it waits for PRs 10922, 10942 and 10929.
