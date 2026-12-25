@@ -5,6 +5,8 @@
 //! whether a side runs through a face it is not on, and whether any point
 //! near them is wound other than none or once.
 
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
 use std::collections::BTreeMap;
 
 use geom_core::{Point3, Tol, Vec3};
