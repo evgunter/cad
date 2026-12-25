@@ -29,15 +29,18 @@ test_utils::gated_to![
     "crates/geom-brep/src/curve_face/cross.rs",
 ];
 
-/// How the span reads a meeting, and the parameters that hold its root.
+/// How the span reads a meeting, the parameters that hold its root, and how
+/// far apart two places of one meeting may stand.
 #[derive(Clone, Debug)]
-struct Met(&'static str, (f64, f64));
+struct Met(&'static str, (f64, f64), f64);
 
-/// The same reading of one root: a member's stands where the box says.
+/// The same reading of one root: a member's stands where the box says. A
+/// root that the band joins to an end may stand at the root or at the end,
+/// so there the two agree within the band.
 impl PartialEq for Met {
     fn eq(&self, other: &Self) -> bool {
         let (a, b) = (self.1, other.1);
-        self.0 == other.0 && a.0 <= b.1 + 1e-12 && b.0 <= a.1 + 1e-12
+        self.0 == other.0 && a.0 <= b.1 + self.2 && b.0 <= a.1 + self.2
     }
 }
 
@@ -77,7 +80,13 @@ fn met<T: crate::ScalarLanes>(
             .iter()
             .map(|m| {
                 let (lo, hi) = ends(&m.place);
-                Met(on(&m.on_span), outer(lo, hi))
+                let on = on(&m.on_span);
+                let apart = if on == "inside" {
+                    1e-12
+                } else {
+                    band.escalate()
+                };
+                Met(on, outer(lo, hi), apart)
             })
             .collect(),
     )
