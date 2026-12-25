@@ -1,0 +1,161 @@
+diff --git a/crates/editor-core/src/names/borders.rs b/crates/editor-core/src/names/borders.rs
+index eb76369677b..3903108b19b 100644
+--- a/crates/editor-core/src/names/borders.rs
++++ b/crates/editor-core/src/names/borders.rs
+@@ -327,6 +327,7 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
+                         } else if let Some(e) = naming.stretch_through_joins(body, (u, w))
+                             && (!seam_only || seam_edges.contains(&e))
+                         {
++                            if topo::zz_fault(15) { continue; }
+                             along.push((e, edge));
+                         }
+                     }
+@@ -484,7 +485,7 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
+         let on_plane = holders
+             .first()
+             .is_some_and(|&f| matches!(body.face_surface(f), Ok(topo::Surface::Plane { .. })));
+-        if on_plane {
++        if on_plane && !topo::zz_fault(8) {
+             self.plane_walls(body, held, &boundaries, band, wall)
+         } else {
+             self.walls(body, held, &boundaries, holders.len(), None, wall)
+@@ -550,6 +551,7 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
+                 let mut failed = Ok(());
+                 self.made_of(body, edge, |up| {
+                     for &(i, own) in stretches.get(&up).into_iter().flatten() {
++                        if topo::zz_fault(17) && beside.values().any(|&s| s) { continue; }
+                         if beside.get(&i) == Some(&true) {
+                             continue;
+                         }
+@@ -559,6 +561,7 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
+                             }
+                             Ok(false) => {}
+                             Err(e @ NamingError::Escalated { .. }) => {
++                                if topo::zz_fault(7) { continue; }
+                                 beside.insert(i, false);
+                                 open.get_or_insert(e);
+                             }
+@@ -579,9 +582,11 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
+                 if link.root(i) == link.root(j) {
+                     continue;
+                 }
++                if topo::zz_fault(16) && mine.range(j + 1..i).next().is_some() { continue; }
++                if topo::zz_fault(2) { continue; }
+                 let [a, b] = [i, j].map(|i| self.discards[i].region.region());
+                 match topo::region_meeting(a, b, band)
+-                    .and_then(|met| met.at_least(topo::RegionMeets::Points))
++                    .and_then(|met| met.at_least(if topo::zz_fault(3) { topo::RegionMeets::Edges } else { topo::RegionMeets::Points }))
+                 {
+                     Ok(true) => link.join(i, j),
+                     Ok(false) => {}
+@@ -601,7 +606,8 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
+         for &(i, j, _) in &maybe {
+             link.join(i, j);
+         }
+-        if read(&link, true)? == least {
++        if topo::zz_fault(5) && (open.is_some() || !maybe.is_empty()) { return Err(bug("fault 5")); }
++        if topo::zz_fault(4) || read(&link, true)? == least {
+             return Ok(least);
+         }
+         let unread = |(_, _, refusal)| NamingError::LostRegionsUnread(refusal);
+@@ -634,7 +640,7 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
+                 if !seen.insert(up) {
+                     return true;
+                 }
+-                todo.extend(self.joined_from.get(&up).into_iter().flatten());
++                if !topo::zz_fault(6) { todo.extend(self.joined_from.get(&up).into_iter().flatten()); }
+                 stop(up)
+             });
+         }
+@@ -868,6 +874,7 @@ fn runs_beside<T: Decide>(
+     own: EdgeKey,
+     band: Band,
+ ) -> Result<bool, NamingError> {
++    if topo::zz_fault(1) { return Ok(true); }
+     let own = carrier_arc(lost, own);
+     match EdgeCarrier::of_edge(body, edge)? {
+         EdgeCarrier::Straight(edge) => edge.runs_beside_as(&own, NameRead::BesideLost, band),
+diff --git a/crates/editor-core/src/names/emit_topo.rs b/crates/editor-core/src/names/emit_topo.rs
+index fb0fbfea675..8f9c56e36a2 100644
+--- a/crates/editor-core/src/names/emit_topo.rs
++++ b/crates/editor-core/src/names/emit_topo.rs
+@@ -3974,7 +3974,7 @@ impl<T: Decide> Segment<T> {
+         bnd: geom_core::Band,
+     ) -> Result<bool, NamingError> {
+         let ahead = |p, q| Ok::<_, NamingError>(self.ahead_as(p, q, read, bnd)? == Sign::Positive);
+-        let (lo, hi) = if ahead(stretch.p0, stretch.p1)? {
++        let (lo, hi) = if !topo::zz_fault(12) && ahead(stretch.p0, stretch.p1)? {
+             (stretch.p1, stretch.p0)
+         } else {
+             (stretch.p0, stretch.p1)
+@@ -4300,7 +4300,7 @@ impl<T: Decide> Track<T> {
+     ) -> Result<bool, NamingError> {
+         // A closed edge or stretch is the whole carrier.
+         if self.closed || stretch.closed {
+-            return Ok(true);
++            return Ok(!topo::zz_fault(14));
+         }
+         let anchor = match self.period {
+             Some(per) => self.t0 + per * T::from_f64(0.5),
+@@ -4328,6 +4328,7 @@ impl<T: Decide> Track<T> {
+     fn each_turn(&self, (lo, hi): (T, T)) -> Vec<(T, T)> {
+         match self.period {
+             None => vec![(lo, hi)],
++            Some(_) if topo::zz_fault(13) => vec![(lo, hi)],
+             Some(per) => vec![(lo, hi), (lo - per, hi - per)],
+         }
+     }
+diff --git a/crates/topo/src/boolean/discard.rs b/crates/topo/src/boolean/discard.rs
+index 408beaaaa54..d0840e161ce 100644
+--- a/crates/topo/src/boolean/discard.rs
++++ b/crates/topo/src/boolean/discard.rs
+@@ -95,7 +95,7 @@ pub(super) fn lost_regions<T: geom_core::Real>(
+             LostRegion {
+                 body: Arc::clone(body),
+                 cell: RegionCell::Face(row.face),
+-                turned: op.holds_turned(row.operand),
++                turned: !crate::zz_fault(9) && op.holds_turned(row.operand),
+             }
+         })
+         .collect()
+diff --git a/crates/topo/src/boolean/nary.rs b/crates/topo/src/boolean/nary.rs
+index 64b287db798..597bf46722a 100644
+--- a/crates/topo/src/boolean/nary.rs
++++ b/crates/topo/src/boolean/nary.rs
+@@ -1231,7 +1231,7 @@ fn lift<T: Decide + crate::AtRestPolicy>(
+                 Ok(c) => {
+                     let how = match lost.region().cell() {
+                         RegionCell::Face(_) => RegionMeets::Area,
+-                        RegionCell::Line(_) => RegionMeets::Points,
++                        RegionCell::Line(_) => if crate::zz_fault(10) { RegionMeets::Area } else { RegionMeets::Points },
+                     };
+                     read(c, (lost.region(), how))
+                 }
+diff --git a/crates/topo/src/boolean/ops.rs b/crates/topo/src/boolean/ops.rs
+index 121a949f0f7..0161d7954c4 100644
+--- a/crates/topo/src/boolean/ops.rs
++++ b/crates/topo/src/boolean/ops.rs
+@@ -1519,7 +1519,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
+     let mut discards = fin.discards;
+     let clones = [fin.clone_a, fin.clone_b].map(Arc::new);
+     let mut lost = super::discard::lost_regions(op, &discards, clones.each_ref().map(Some));
+-    lost.extend(lines_lost(&parted, lines));
++    if !crate::zz_fault(11) { lost.extend(lines_lost(&parted, lines)); }
+     name_parted(
+         &parted,
+         &mut graft_faces,
+diff --git a/crates/topo/src/lib.rs b/crates/topo/src/lib.rs
+index 0cdd9503801..3a1bbc1933e 100644
+--- a/crates/topo/src/lib.rs
++++ b/crates/topo/src/lib.rs
+@@ -2101,3 +2101,10 @@ mod revolved_notch_bodies;
+ mod share_nothing_rows;
+ #[cfg(test)]
+ mod stand_rows;
++
++/// Review probe: whether planted fault `n` is on (`FAULT=n`).
++#[must_use]
++pub fn zz_fault(n: u32) -> bool {
++    static F: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
++    *F.get_or_init(|| std::env::var("FAULT").ok().and_then(|f| f.parse().ok()).unwrap_or(0)) == n
++}
