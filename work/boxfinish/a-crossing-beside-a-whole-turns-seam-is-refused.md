@@ -2,11 +2,13 @@
 id: a-crossing-beside-a-whole-turns-seam-is-refused
 kind: issue
 title: A conic whose span is a whole turn is refused against a curve that crosses it beside its seam
-status: open
+status: closed
 opened: 2026-12-25
 priority: P1
 cost: E
 refs: [which-conic-is-read-across-the-other-parts-a-box-from-its-members]
+closed: 2026-12-25
+pr: 11154
 ---
 
 
