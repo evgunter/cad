@@ -844,9 +844,8 @@ pub(crate) fn uncovered<T: Decide>(edge: &RegionEdge<T>) -> RegionEdge<T> {
 /// and the offset is read over all of it, so the stretch is taken from
 /// outside.
 ///
-/// An offset is exact, so it bounds itself: either definite sign of it is
-/// used, and a zero says nothing here. It is decided as a bound
-/// ([`Margin::hull_bound`]), and at `Sym` no proof of the zero is asked.
+/// Either definite sign of an offset is used, and a zero says nothing here, so
+/// at `Sym` no proof of one is asked ([`Margin::zero_as_read`]).
 fn one_side_along<N: geom_core::Names, T: Decide>(
     offset: [T; 2],
     place: [T; 2],
@@ -858,7 +857,7 @@ fn one_side_along<N: geom_core::Names, T: Decide>(
     // length the reading allows past each end of the leg
     let past = T::from_f64(band.escalate());
     let far = end.unwrap_or(place[0].max(place[1])) + past;
-    let side = |offset| decide(row, Margin::of(offset).hull_bound(), band);
+    let side = |offset| decide(row, Margin::of(offset).zero_as_read(), band);
     let one_side = |[a, b]: [T; 2]| {
         let first = side(a)?;
         Ok::<_, N::Escalation>(first != Sign::Zero && side(b)? == first)
@@ -916,10 +915,11 @@ fn decided_clear(clear: impl FnOnce() -> bool) -> bool {
 /// (`work/inside/the-solid-doors-take-a-band-beside-the-tolerance-it-comes-from.md`).
 ///
 /// **`apart` bounds the distance from below**, and its positive sign alone is
-/// used, so it is decided as a bound ([`Margin::hull_bound`]): at `Sym` no
-/// reading of it asks for a proof. A floor that reads zero says nothing, and
-/// costs the crossing it would have saved and no more, where the proof of
-/// that zero expands a hull's maxima and roots to show only that.
+/// used, so at `Sym` no proof of a zero is asked ([`Margin::zero_as_read`]). A
+/// floor that reads zero says nothing, and costs the crossing it would have
+/// saved and no more, where the proof of that zero expands a hull's maxima and
+/// roots to show only that. An undecided floor is asked in full, so that the
+/// record over a box is the one its members leave wherever a proof can say so.
 ///
 /// **Which edges are passed over is on no record.** Every edge is asked under
 /// one name, so the signs do not say which one was shown clear. They need not:
@@ -930,7 +930,7 @@ fn past_twice_the_band<N: geom_core::Names, V: Decide>(apart: V, row: N, band: B
     let Ok(padded) = band.padded(band.escalate()) else {
         return false;
     };
-    let apart = Margin::of(apart).hull_bound();
+    let apart = Margin::of(apart).zero_as_read();
     decided_clear(|| matches!(decide(row, apart, padded), Ok(Sign::Positive)))
 }
 
@@ -2824,15 +2824,14 @@ mod tests {
 
     /// **A clearance read by distance builds no normal form at a symbolic
     /// scalar**, whatever it reads: a parallel and a ruling of a cylinder whose
-    /// radius and station are parameters, beside circles and splines that lie
-    /// on the leg, in the band, and clear of it. A line edge beside a ruling
-    /// is not asked here: its side of the leg ([`one_side_along`]) is decided
-    /// as a value. Each answers as at `f64`. What a cover's distance costs to
+    /// radius and station are parameters, beside circles, splines and a line
+    /// edge that lie on the leg, in the band, and clear of it. Each answers as
+    /// at `f64`. What a cover's distance costs to
     /// prove zero grows with the cover, and the answer is a crossing spared at
     /// most.
     ///
-    /// Mutant: the clearance decided as a value, whose zeros and undecided
-    /// readings each ask the identity test.
+    /// Mutant: the clearance, or an edge's side of a ruling, decided as a value,
+    /// whose zeros each ask the identity test.
     #[test]
     fn a_clearance_builds_no_normal_form_at_a_symbolic_scalar() {
         use geom_core::sym::{ParamSymbol, SymBudget, profile, with_session};

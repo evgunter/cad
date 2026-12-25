@@ -19,17 +19,3 @@ crates/geom-brep/src/contact.rs 5
 # reach.rs: a `Levered` its caller made with `first_hull_bound`, at the
 # lever; the bound is the caller's, registered there.
 crates/geom-brep/src/reach.rs 1
-# pose.rs, two spans apart (`spans_apart`): each a lower bound on their
-#   distance, off their covers; a positive sign. A zero says nothing.
-crates/geom-brep/src/curve_pair/pose.rs 1
-# window.rs, one side of a sufficient condition (`positive`): exact, or a
-#   lower bound over a piece; a positive sign. A zero says nothing.
-crates/geom-brep/src/curve_pair/pose/window.rs 1
-# region.rs, each only ever sparing a path a crossing:
-#   an edge apart from a leg (`past_twice_the_band`): the least distance of
-#     the edge's cover, or of its whole circle, from the leg, so bounded from
-#     below; a positive sign past twice the band. A zero says nothing.
-#   an edge's side of a ruling (`one_side_along`): its offset from the
-#     ruling's plane at one place, exact; a definite sign, the same at two
-#     places. A zero says nothing.
-crates/topo/src/region.rs 2

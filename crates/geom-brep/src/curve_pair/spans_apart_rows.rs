@@ -865,8 +865,8 @@ fn each_kind_of_direction_parts_a_pair_the_other_does_not() {
 /// **A pair that meets asks for no proof of what does not part it**, at a
 /// symbolic scalar: two arcs that cross, on circles whose radii and places
 /// are parameters. The stage's bounds, the windows' conditions and the
-/// pair's floor are each read for a positive sign alone, so the first two are
-/// decided as bounds and the floor with its zero as read. Red where any
+/// pair's floor are each read for a positive sign alone, so each is decided
+/// with its zero as read. Red where any
 /// of the three is decided as a value: with the frame turned by two
 /// parameters more, the first alone took over a minute.
 #[test]
@@ -893,17 +893,14 @@ fn a_pair_that_meets_asks_for_no_proof_of_what_does_not_part_it() {
     })
     .0;
     assert_eq!(met.unwrap().points.len(), 1);
-    for (row, asks) in [
-        (EdgePairPose::SpanClear.erased(), Asks::HullBound),
-        (EdgePairPose::Closest.erased(), Asks::ZeroAsRead),
-        (
-            super::pose::PairWindowRead::Recedes.erased(),
-            Asks::HullBound,
-        ),
+    for row in [
+        EdgePairPose::SpanClear.erased(),
+        EdgePairPose::Closest.erased(),
+        super::pose::PairWindowRead::Recedes.erased(),
     ] {
         let of: Vec<_> = decisions.iter().filter(|d| d.predicate == row).collect();
         assert!(!of.is_empty(), "{row:?}: not asked");
-        assert!(of.iter().all(|d| d.asks == asks), "{row:?}");
+        assert!(of.iter().all(|d| d.asks == Asks::ZeroAsRead), "{row:?}");
         let short = |d: &&revalue::Decision| d.sign != Some(Sign::Positive);
         assert!(row != EdgePairPose::SpanClear.erased() || of.iter().any(short));
     }
@@ -915,7 +912,8 @@ fn a_pair_that_meets_asks_for_no_proof_of_what_does_not_part_it() {
 /// leaves undecided. A drive reads an escalation as the reason to split the
 /// box. With none there, a member whose window holds would make that Zero a
 /// turned answer, and the box would be refused for good. Red where an
-/// undecided condition is kept off the record.
+/// undecided condition is kept off the record. It is one way's own record that
+/// is read, since the pair's says only where they meet.
 #[test]
 fn a_window_that_does_not_hold_leaves_what_was_open() {
     use super::pose::PairWindowRead;
@@ -932,7 +930,11 @@ fn a_window_that_does_not_hold_leaves_what_was_open() {
     let other = Curve3::circle(o + aside * (r + s), across, Size::fixture(s), -aside);
     let span = (c(-0.5), c(1.0));
     let bracket = Bracket::open();
-    let _ = meet(&Span::new(&one, span), &Span::new(&other, span), band());
+    let _ = super::either_way_rows::by_the_picks_way(
+        &Span::new(&one, span),
+        &Span::new(&other, span),
+        band(),
+    );
     let left = bracket.finish();
     let holds = PairWindowRead::HoldsOnly.erased();
     assert!(

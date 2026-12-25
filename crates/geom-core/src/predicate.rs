@@ -1960,14 +1960,7 @@ impl<T: crate::real::Real> Margin<T> {
     ///
     /// **What the caller owes**: that the reading is a bound of its form
     /// over the whole stretch, on the side its verdict uses. An exact
-    /// value is one on both sides.
-    ///
-    /// **When not to use it**: over a box this leaves undecided some margins
-    /// that [`Decide::sign_within`] decides. So it is not for a margin whose
-    /// zero is itself an answer, nor for one whose undecided reading is
-    /// handed on or stays on a node's record, where a drive takes it as the
-    /// reason to split the box. Such a margin, where only the proof of its
-    /// zero is unwanted, is [`Margin::zero_as_read`]. The mark
+    /// value is one on both sides. The mark
     /// gives up the proof of a `Zero` and the contradiction instrument's
     /// question, so its sites are a list
     /// (`scripts/gates/hull-bound-allowlist.sh`).
@@ -1989,8 +1982,9 @@ impl<T: crate::real::Real> Margin<T> {
     /// that the zero is told as asked for no proof.
     ///
     /// **What the caller owes**: that nothing it does tells a proven zero from
-    /// one read. A margin that the reader may leave undecided at no cost, its
-    /// record dropped with it, is a [`Margin::hull_bound`], which asks less.
+    /// one read. A [`Margin::hull_bound`] asks less, and may leave undecided
+    /// what this decides over a box, so that a leaf's record parts from its
+    /// witness's.
     pub fn zero_as_read(self) -> Margin<T, ZeroAsRead> {
         Margin {
             reading: self.reading,
