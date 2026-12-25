@@ -1556,8 +1556,8 @@ pub(crate) enum Bracket<T> {
     /// ends were read.
     Crossing(Bisected<T>, Closing),
     /// A span end, the meeting. Its bracket is the end alone
-    /// ([`Self::length`] zero, as the span's end rule and the storing
-    /// door read it).
+    /// (no [`Self::length`], as the span's end rule and the storing door
+    /// read it).
     End {
         /// The end's parameter.
         at: T,
@@ -1580,11 +1580,12 @@ impl<T: geom_core::Real> Bracket<T> {
         }
     }
 
-    /// An upper bound on the carrier's length between them.
-    pub(crate) fn length(&self) -> T {
+    /// An upper bound on the carrier's length between them; `None` for an
+    /// end, one parameter with no other candidate.
+    pub(crate) fn length(&self) -> Option<T> {
         match self {
-            Self::Crossing(bisected, _) => bisected.length(),
-            Self::End { .. } => T::zero(),
+            Self::Crossing(bisected, _) => Some(bisected.length()),
+            Self::End { .. } => None,
         }
     }
 
@@ -2160,7 +2161,7 @@ fn settle<T: Decide>(
         // window carries.
         let along = match proposal {
             Ok((bracket, _)) => Held::Composite(bracket).along(),
-            Err(_) => Along::whole(T::zero(), (t, t)),
+            Err(_) => Along::whole(None, (t, t)),
         };
         let (p, on) = off(t);
         for &crease in &creases {

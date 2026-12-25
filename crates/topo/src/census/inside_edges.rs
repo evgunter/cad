@@ -6,12 +6,12 @@ use geom_core::{Band, Margin, Point3, Real};
 
 use super::{
     CensusRead, ContactKind, ContactRecords, Declared, EdgesMeeting, EdgesUnread, Geo, Held,
-    Magnitude, MeetingAsked, TouchSite, TouchUnread, TouchVerdict, ValidationError,
+    Magnitude, MeetingAsked, PairFindings, TouchSite, TouchUnread, TouchVerdict, ValidationError,
     census_entity_solid, census_fault, curved, edges_meet, ee_cross_point, planar_face, point,
     self_link_verdict, witness,
 };
 use crate::body::Body;
-use crate::entity::{EdgeKey, FaceKey};
+use crate::entity::{EdgeKey, EntityId, FaceKey};
 use crate::live::NAMES_ONLY_LIVE;
 
 /// **One point where a solid touches itself**: every face known to hold it,
@@ -143,7 +143,13 @@ pub(super) fn touches_inside_edges<T: geom_brep::ScalarLanes>(
             TouchSite::EdgeAtFace(e, f) => {
                 along(e);
                 holds.entry(f).or_default().push(Held::Inside);
-                let at = point::edge_touch(body, e, f, band, &mut Vec::new());
+                let at = point::edge_touch(
+                    body,
+                    e,
+                    f,
+                    band,
+                    &mut PairFindings::of(EntityId::Edge(e), EntityId::Face(f)),
+                );
                 (e, at.into_iter().collect())
             }
             TouchSite::VertexVertex(..)
@@ -190,7 +196,15 @@ pub(super) fn vouch_edge_face_points<T: geom_brep::ScalarLanes>(
         {
             continue;
         }
-        if point::edge_touch(body, e, f, band, &mut Vec::new()).is_ok() {
+        if point::edge_touch(
+            body,
+            e,
+            f,
+            band,
+            &mut PairFindings::of(EntityId::Edge(e), EntityId::Face(f)),
+        )
+        .is_ok()
+        {
             declared.vouch(TouchSite::EdgeAtFace(e, f), (&[], &[]));
         }
     }
@@ -235,13 +249,17 @@ fn crossing_points<T: geom_brep::ScalarLanes>(
     if let (Some(ea), Some(eb)) = (geo.line_edge(a), geo.line_edge(b)) {
         return vec![ee_cross_point(ea, eb)];
     }
-    curved::interior_meetings(body, (a, b), MeetingAsked::Whole, band, &mut Vec::new()).map_or_else(
-        Vec::new,
-        |(all, _)| {
-            all.into_iter()
-                .filter(|m| !m.overlap)
-                .map(|m| m.point)
-                .collect()
-        },
+    curved::interior_meetings(
+        body,
+        (a, b),
+        MeetingAsked::Whole,
+        band,
+        &mut PairFindings::of(EntityId::Edge(a), EntityId::Edge(b)),
     )
+    .map_or_else(Vec::new, |(all, _)| {
+        all.into_iter()
+            .filter(|m| !m.overlap)
+            .map(|m| m.point)
+            .collect()
+    })
 }

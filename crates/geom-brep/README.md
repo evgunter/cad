@@ -904,6 +904,12 @@ transcendental: a residual is a polynomial in the stored data, de Boor's
 algorithm is ring arithmetic, and hull bounds are facts about convexity.
 So certification arithmetic itself never relies on a library's sine.
 
+- **A cone stores its opening as its slope `k = tan α`**
+  (`geom::ConeSlope`), so its form is `ρ² − k²h²`, and the one irrational
+  in reading it in metres is `√(1 + k²)`: `cos α = 1/√(1 + k²)` and
+  `sin α = k/√(1 + k²)`. A producer states the ratio it has. An angle
+  comes in through one conversion and goes out through one, for a file or
+  a person that states or wants one.
 - **It runs on `geom_core::Interval`**, the same type as the evaluation
   scalar. It is always compiled, and no build has a copyleft dependency.
 - **A bracket that may not certify still has ordinary endpoints.** So the
@@ -1116,11 +1122,12 @@ span, and each vertex's one stored point.
   as a pad. A form may carry the boundary to the surface other than by
   its feet if it reads the strip of its own carrying and that carrying
   is never more oblique than 45° to the normal: the two then differ only
-  at second order. *Not yet* (the sphere's row joins when PR 10193 lands): the
+  at second order. *Not yet*: the
   plane (`work/nearpoint/a-planar-face-off-its-plane-reads-no-strip.md`),
   the cylinder (`work/nearpoint/a-cylinder-face-off-its-surface-reads-no-strip.md`),
-  the cone (`work/nearpoint/a-cone-face-off-its-surface-reads-its-slant-without-a-strip.md`)
-  and the torus (`work/nearpoint/a-torus-face-off-its-surface-reads-each-loop-without-a-strip.md`).
+  the cone (`work/nearpoint/a-cone-face-off-its-surface-reads-its-slant-without-a-strip.md`),
+  the torus (`work/nearpoint/a-torus-face-off-its-surface-reads-each-loop-without-a-strip.md`)
+  and the sphere (`work/nearpoint/a-sphere-face-whose-boundary-stands-off-its-sphere-has-two-readings.md`).
 - **`[geom-brep.face-anchored.datum]` Coincidence moves the datum to the
   face.** Two records of one cylinder can have origins far apart on the
   axis. `extent::anchored_at` slides a datum, along the freedom that its
@@ -1375,8 +1382,8 @@ tight as the tighter of the two (`line_through`; `topo::straight_edge` holds
 the planes' side). Neither is chosen over the other, no carrier is built from
 it, and at a point scalar the line is the chord alone.
 
-*Not yet*: some readers still draw the bare chord or read the stored carrier
-(`work/boxfinish/a-straight-edge-is-read-on-its-bare-chord-outside-its-door.md`).
+*Not yet*: three readers still take the stored line
+(`work/boxfinish/three-readers-take-a-straight-edges-stored-line-beside-its-course.md`).
 
 **The margin of a crossing is the angle** between the normals. Where
 they are independent, the implicit function theorem makes the section
