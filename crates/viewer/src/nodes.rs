@@ -1265,12 +1265,14 @@ pub fn listed_sentences(mut said: Vec<pncad::document::Sentence>) -> pncad::docu
 }
 
 /// **A body of `node` as the viewer names it**, `body` its index: a
-/// split's by its half, any other as the node ([`called`]).
+/// split's by its half, whichever member's it is, any other as the node
+/// ([`called`]).
 pub fn spelled_body(doc: &Doc<ProfileProgram>, node: RecipeNodeId, body: u32) -> String {
     let name = name_of(doc, node);
-    match SplitHalf::of_output_body(body) {
-        Some(half) if matches!(doc.node(node), Some(Node::Split { .. })) => half_of(half, &name),
-        _ => name,
+    if matches!(doc.node(node), Some(Node::Split { .. })) {
+        half_of(SplitHalf::of_member_body(body).1, &name)
+    } else {
+        name
     }
 }
 
@@ -2616,6 +2618,16 @@ pub fn cause_row(id: RecipeNodeId, evaluation: &Evaluation<f64>) -> Option<Recip
         | Standing::Unfinished(_)
         | Standing::Unevaluated => None,
     }
+}
+
+/// **A count in a sentence**: a word up to ten, digits past it.
+pub(crate) fn number_word(count: usize) -> String {
+    const WORDS: [&str; 11] = [
+        "no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+    ];
+    WORDS
+        .get(count)
+        .map_or_else(|| count.to_string(), |word| (*word).to_owned())
 }
 
 /// **`id`'s own failure, as its row reads it**: `Some` exactly when

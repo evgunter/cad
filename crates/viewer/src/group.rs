@@ -1225,7 +1225,8 @@ fn takers(
                 .filter(|&(at, _)| at == node)
                 .filter_map(move |(_, covers)| match covers {
                     covers if split => {
-                        crate::world::covers_half(&covers, port).then_some((id, None))
+                        let taken = crate::world::halves_covered(&covers, port, family)?;
+                        Some((id, taken))
                     }
                     covers => {
                         let some = family.filter(|_| covers != Covers::all());

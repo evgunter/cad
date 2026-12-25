@@ -241,8 +241,8 @@ smoothly into a quarter turn of radius 20 mm, which clears a default
 profile: two steps, `continue smoothly` and an arc, in one edit. It is
 live wherever the path ends at the end of a leg, a bend's own included.
 None of these ends at a point of its own, so an edit of an earlier leg
-carries the later ones along. `tangent arc to` does end at one, and says
-so. A path turns a corner only where its author does,
+carries the later ones along. An `arc` given by its end alone does
+end at one, and its form says so. A path turns a corner only where its author does,
 since a section about its own origin is refused there. It is unfinished
 until a step ends a leg. A step or an end that would close it
 is greyed.
@@ -256,9 +256,13 @@ outside every corner: where one is refused, the reason names the steps
 that would clear it, as the editor's menu does, and the path is edited
 where it stands, as a profile is. Where an arc written straight after a
 leg makes the corner, the refusal offers **bend smoothly there**: the arc
-goes on smoothly instead, with its own radius, side and turn, written to six figures. Where that
-radius is too tight for the section, the bend's is 20 mm, and the button
-says so. Where a later leg is refused next, it says that too.
+goes on smoothly instead, with its own radius, side and turn, written to
+six figures. One press bends every later corner that an arc makes too,
+each as it was drawn. A bend that turns out too tight for the section is
+made 20 mm, and where that is no help, it and the arcs after it keep the
+steps they are written in. Such an arc still ends at its point, so its
+shape changes with its start. The button says how many corners it bends, how many at 20 mm,
+and what is still refused after it.
 
 **Extrude** inserts its node at a default depth and selects it, so its
 values are edited in its rows. It starts straight, its `slide x` and
@@ -1686,17 +1690,18 @@ when it goes, nothing is said, unless a person has moved the part since.
   - **An operation on each member** puts each result in its own member's
     place, and brings in none that the list did not show, a member it
     leaves out among them. A list that shows none of the members it leaves
-    alone, the tool's entry included. A mirror's images are bodies beside
-    the family's, and take no place. *Not yet* for a split, whose halves
-    are not drawn (`work/doors/a-split-of-each-member-is-not-drawn.md`).
+    alone, the tool's entry included. A split puts both halves of a member
+    there. A mirror's images are bodies beside the family's, and take no
+    place.
   - **A pattern of a family** brings into a list the copies of what that
     list held, and no others: of the whole family, all of them; of a member
     alone, that member's. A member that the list leaves out stays out with
     its copies, but where another body stands for it, a fillet of it say:
-    then only the copy that would stand on that body does. The copies of
-    single members are written out, and the tool says so. *Not yet*: a
-    larger count typed later adds none of those
-    (`work/doors/a-list-entry-cannot-say-the-copies-of-one-member.md`).
+    then only the copy that would stand on that body does. *Not yet*, for a
+    count typed later at the pattern: where a list has single members, a
+    larger one adds none of their copies, and where it leaves some out, a
+    larger one brings copies of those in. The tool says which before the
+    press (`work/doors/a-list-entry-cannot-say-the-copies-of-one-member.md`).
 - **A feature on a copy is about that copy.** It takes over what read
   the copy, and leaves the other copies alone. The pane says so, with a
   button to the original body.

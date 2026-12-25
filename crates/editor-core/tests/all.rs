@@ -395,6 +395,8 @@ mod review_10171;
 mod review_10194;
 #[path = "review_10277_b_scenes.rs"]
 mod review_10277_b_scenes;
+#[path = "review_10879.rs"]
+mod review_10879;
 #[path = "review_9816.rs"]
 mod review_9816;
 #[path = "review_9816_delta.rs"]
@@ -1183,6 +1185,8 @@ mod review_gather_records;
 #[path = "crossing_review_a.rs"]
 mod crossing_review_a;
 
+#[path = "a_block_clear_of_a_cube_certifies_whole.rs"]
+mod a_block_clear_of_a_cube_certifies_whole;
 #[path = "review_10701_b.rs"]
 mod review_10701_b;
 #[path = "review_10701_b_time.rs"]

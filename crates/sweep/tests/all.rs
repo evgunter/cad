@@ -116,6 +116,8 @@ mod a_cone_on_a_torus_meridian_in_every_order;
 mod a_cone_with_a_ball_or_a_cone_in_every_order;
 #[path = "a_conical_ended_football_revolves.rs"]
 mod a_conical_ended_football_revolves;
+#[path = "a_contact_is_placed_by_every_point_it_holds.rs"]
+mod a_contact_is_placed_by_every_point_it_holds;
 #[path = "a_continuation_spends_its_budget_past_the_gates_rounds.rs"]
 mod a_continuation_spends_its_budget_past_the_gates_rounds;
 #[path = "a_corner_between_ellipse_arcs_is_held.rs"]
@@ -530,6 +532,8 @@ mod curved_trims_build_at_their_volumes;
 mod cylinder_sphere_frame;
 #[path = "degree1_loft_slabs.rs"]
 mod degree1_loft_slabs;
+#[path = "edges_that_run_together_keep_their_sheets_apart.rs"]
+mod edges_that_run_together_keep_their_sheets_apart;
 #[path = "finishing_a_finished_body_again.rs"]
 mod finishing_a_finished_body_again;
 #[path = "four_crossings_on_one_section_circle.rs"]

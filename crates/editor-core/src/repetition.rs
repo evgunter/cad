@@ -676,6 +676,28 @@ impl<P: crate::program::ProfilePayload> Doc<P> {
         self.kept.reaches.get_or_init(|| Reaches::of(self))
     }
 
+    /// **The definitions reaching the index `index`**, each with its
+    /// place in the document's definition order, in that order: what a
+    /// member binds again ([`Doc::bind_member`]). Kept, so a member costs
+    /// what its own index reaches, and not the document.
+    pub(crate) fn definitions_reaching(&self, index: VarId) -> &[(usize, VarId)] {
+        let reaching = self.kept.reaching.get_or_init(|| {
+            crate::kept::derived();
+            let reaches = &self.kept_reaches().vars;
+            let mut reaching: BTreeMap<VarId, Vec<(usize, VarId)>> = BTreeMap::new();
+            for (place, id) in self.definition_order().into_iter().enumerate() {
+                if self.var(id).and_then(|v| v.def().defined()).is_none() {
+                    continue;
+                }
+                for &index in reaches.get(&id).into_iter().flatten() {
+                    reaching.entry(index).or_default().push((place, id));
+                }
+            }
+            reaching
+        });
+        reaching.get(&index).map_or(&[], Vec::as_slice)
+    }
+
     /// **The indices `expr` reaches**, ordered outermost first: those the
     /// variables it reads reach, a yield's excepted.
     #[must_use]
@@ -707,9 +729,18 @@ impl<P: crate::program::ProfilePayload> Doc<P> {
         &'a self,
         chain: &'a [VarId],
     ) -> impl Iterator<Item = Result<MemberEnv<T>, MemberCountFault>> + 'a {
+        self.members_over(self.var_env::<T>(), chain)
+    }
+
+    /// [`Self::member_envs`] over `env`, the document's own.
+    fn members_over<'a, T: geom_core::Decide + 'a>(
+        &'a self,
+        env: crate::VarEnv<T>,
+        chain: &'a [VarId],
+    ) -> impl Iterator<Item = Result<MemberEnv<T>, MemberCountFault>> + 'a {
         crate::eval::members::members(
             self,
-            self.var_env::<T>(),
+            env,
             chain,
             |env: &crate::VarEnv<T>| env,
             |env: &mut crate::VarEnv<T>, at| self.bind_member(env, at),
@@ -745,7 +776,7 @@ impl<P: crate::program::ProfilePayload> Doc<P> {
                 })
                 .collect();
             let count = |env: &crate::VarEnv<f64>, var| crate::eval_var_count(var, env).ok();
-            self.member_envs::<f64>(chain)
+            self.members_over(self.nominal_env().clone(), chain)
                 .map(|member| {
                     let MemberEnv { at, env } = member.ok()?;
                     let counts = counts.iter().map(|&var| (var, count(&env, var))).collect();

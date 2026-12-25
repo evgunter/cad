@@ -618,3 +618,127 @@ fn an_instance_mated_to_two_members_of_one_family_of_splits_evaluates() {
         ev.stand(instance)
     );
 }
+
+/// **A family of splits answers a body address**, as the picks and the
+/// picture ask it: `(split, 2·member + port)` is that member's half, drawn
+/// with its own shape and picked by its own names; and an empty half has
+/// no address and shifts no other's. A row along x holds both halves of
+/// all three, and one stacked along z above the plane the upper half of
+/// each and the lower half of the first.
+///
+/// *Breaks if* the family of splits draws nothing, if two halves share an
+/// address, or if a half is picked by another's names.
+#[test]
+fn a_family_of_splits_draws_and_picks_each_half() {
+    let tol = Tol::witness();
+    let cases = [
+        (TargetAxis::X, vec![0, 1, 2, 3, 4, 5]),
+        (TargetAxis::Z, vec![0, 1, 2, 4]),
+    ];
+    for (axis, held) in cases {
+        let (doc, halves, k) = split_each_along(axis);
+        let split = doc.operation_of(halves[0]).expect("the split");
+        let ev = fixture::run(&doc, &Default::default());
+        let picks = editor_core::NodePick::build_all(&ev, split, 1e-3, tol)
+            .unwrap_or_else(|e| panic!("{axis:?}: each half is drawn: {e}"));
+        let bodies: Vec<u32> = picks.iter().map(editor_core::NodePick::body).collect();
+        assert_eq!(bodies, held, "{axis:?}: the halves held, in order");
+        for pick in &picks {
+            let what = format!("{axis:?}: body {}", pick.body());
+            let (member, half) = SplitHalf::of_member_body(pick.body());
+            assert_eq!(half.member_body(member), pick.body(), "{what}: an inverse");
+            let (var, at) = ev.body_read_of(split, pick.body()).expect("a read");
+            assert_eq!(
+                (var, at),
+                (halves[usize::from(half.port())], member),
+                "{what}"
+            );
+            let framed = ev.read_body(var, at).expect("it stands").expect("a body");
+            let points: Vec<[f64; 3]> = fixture::in_space(framed)
+                .points()
+                .map(|(_, p)| p.to_array())
+                .collect();
+            let least = |i: usize| points.iter().map(|p| p[i]).fold(f64::INFINITY, f64::min);
+            let most = |i: usize| {
+                points
+                    .iter()
+                    .map(|p| p[i])
+                    .fold(f64::NEG_INFINITY, f64::max)
+            };
+            let step = 2.0 * f64::from(member);
+            let want = match (axis, half) {
+                (TargetAxis::X, SplitHalf::Above) => [step, 0.25, 1.0],
+                (TargetAxis::X, SplitHalf::Below) => [step, 0.0, 0.25],
+                (_, SplitHalf::Above) => [0.0, if member == 0 { 0.25 } else { step }, step + 1.0],
+                (_, SplitHalf::Below) => [0.0, 0.0, 0.25],
+            };
+            for (got, want) in [least(0), least(2), most(2)].into_iter().zip(want) {
+                assert!((got - want).abs() < 1e-9, "{what}: {got}, not {want}");
+            }
+            let names = pick.patch_names(&ev).expect("the names are read");
+            assert_eq!(names.len(), 6, "{what}: a box");
+            for name in names {
+                let name = name.unwrap_or_else(|e| panic!("{what}: each face is named: {e}"));
+                assert!(
+                    matches!(name.path.as_slice(),
+                        [editor_core::RoleSeg::Member { at, .. }] if *at == vec![(k, member)]),
+                    "{what}: named in its own member: {name:?}"
+                );
+                assert!(
+                    ev.table(var).expect("a table").lookup(&name).is_some(),
+                    "{what}"
+                );
+            }
+        }
+    }
+}
+
+/// **A clearance refuses a face of another half by the half it is on**: a
+/// selection of member 1's upper half given a face of member 2's says body
+/// 4 of the split, the index a selection of that half is made by.
+///
+/// *Breaks if* the refusal says the member's place in its port's family.
+#[test]
+fn a_clearance_names_another_members_half_by_its_index() {
+    use editor_core::clearance::{
+        ClearanceBound, ClearanceRefusal, ClearanceVerdict, FaceScope, Selection, SelectionRefusal,
+    };
+    let (doc, halves) = split_each();
+    let split = doc.operation_of(halves[0]).expect("the split");
+    let ev = fixture::run(&doc, &Default::default());
+    let other = SplitHalf::Above.member_body(2);
+    let elsewhere = ev
+        .table(halves[0])
+        .expect("the upper halves are named")
+        .iter()
+        .find_map(|(name, entry)| match entry {
+            editor_core::names::Entry::Unique(ent)
+                if name.kind == editor_core::EntityKind::Face && ent.body == 2 =>
+            {
+                Some(name.clone())
+            }
+            _ => None,
+        })
+        .expect("member 2's faces are named");
+    let scope = Selection {
+        at: split,
+        body: SplitHalf::Above.member_body(1),
+        faces: FaceScope::Named(vec![elsewhere.clone()]),
+    };
+    let report = fixture::dials_clearance(
+        &doc,
+        &editor_core::analysis::ParamBox::from_axes(Default::default()),
+        &scope,
+        &Selection::body_of(split),
+        ClearanceBound::at_least(0.1),
+        Tol::witness(),
+    );
+    let ClearanceVerdict::Refused(ClearanceRefusal::Selection(refusal)) = report.verdict() else {
+        panic!("a selection refusal: {:?}", report.verdict());
+    };
+    let named = SelectionRefusal::OtherBody {
+        name: Box::new(elsewhere),
+        body: other,
+    };
+    assert_eq!(*refusal, named);
+}

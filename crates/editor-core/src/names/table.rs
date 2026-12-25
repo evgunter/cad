@@ -20,9 +20,12 @@ use topo::{EdgeKey, FaceKey, VertexKey};
 use super::role::{EntityKind, NameRef, StableName, next_epoch};
 
 /// One named entity: which output body of the node, and what in it.
-/// (`body` indexes the node's output bodies — 0 for single-body ops; a
-/// split's halves by [`crate::names::SplitHalf::output_body`]; a
-/// family's members by member index.)
+/// (In a table, `body` indexes the bodies of the one read the table is
+/// of — 0 for a single body; a family's by member index. In a pick,
+/// `body` indexes the node's output bodies — a split's halves by
+/// [`crate::names::SplitHalf::output_body`], a family's bodies by
+/// [`crate::eval::FamilyResult::read_at`] — and
+/// [`crate::Evaluation::entity_read`] takes one to the other.)
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct EntityRef {
     /// Output-body index within the node's value.
@@ -36,7 +39,8 @@ pub struct EntityRef {
 /// N4; they never leave editor-core, G1).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum EntityKey {
-    /// The whole body.
+    /// The whole body. First, so that a body's entities are ordered from
+    /// it ([`NameTable::of_body`]).
     Body,
     /// A face.
     Face(FaceKey),
@@ -545,6 +549,18 @@ impl NameTable {
     /// `defer::CarriedRows`), since it keeps each entity's candidate.
     pub(super) fn rows(&self) -> impl Iterator<Item = (&NameRef, &Row)> {
         self.forward.iter()
+    }
+
+    /// Every entity of the output body `body` that the table names, and
+    /// its name: those rows alone, however many bodies the table names.
+    pub(super) fn of_body(&self, body: u32) -> impl Iterator<Item = (&EntityRef, &NameRef)> {
+        let first = EntityRef {
+            body,
+            key: EntityKey::Body,
+        };
+        self.reverse
+            .range(first..)
+            .take_while(move |(ent, _)| ent.body == body)
     }
 
     /// The shared handle naming `ent` — [`NameTable::name_of`]'s hot

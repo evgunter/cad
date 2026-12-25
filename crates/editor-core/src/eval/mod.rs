@@ -31,6 +31,7 @@ pub mod measure;
 pub mod members;
 mod memo;
 pub(crate) mod parts;
+mod ports;
 
 use crate::say;
 use crate::sentence;
@@ -62,6 +63,7 @@ pub use counters::EvalCounters;
 pub(crate) use framed::{Frame, GraftIn};
 pub use framed::{Framed, Held};
 pub use memo::{ContentBits, ContentKey, KeyHasher, NamingKey};
+pub(crate) use ports::{NodePorts, OutputPorts};
 pub use site::{NaryAt, NotNamed, Site, SiteEntry, SiteName, SiteOn, SiteOperand};
 pub(crate) use topo::Seat;
 use underway::Left;
@@ -198,7 +200,7 @@ pub struct Evaluation<T: topo::AtRestPolicy + Decide> {
     pub env: crate::expr::VarEnv<T>,
     /// Each output variable of the evaluated document and the port that
     /// defines it: what [`Self::table`] reads a variable through.
-    reads: Arc<BTreeMap<crate::VarId, (RecipeNodeId, u8)>>,
+    reads: Arc<OutputPorts>,
     /// Each source of the evaluated document reading an output whole, and
     /// that output's port ([`crate::Doc::source_ports`]): a source's table
     /// is its body's.
@@ -372,9 +374,10 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
     /// document.
     pub fn output_var(&self, node: RecipeNodeId, port: u8) -> Option<crate::VarId> {
         self.reads
+            .of_node(node)
             .iter()
-            .find(|(_, at)| **at == (node, port))
-            .map(|(&var, _)| var)
+            .find(|(at, _)| *at == port)
+            .map(|&(_, var)| var)
     }
 
     /// **The variables of `node` that carry names**, in port order: one
@@ -382,14 +385,12 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
     /// each port its members hold bodies at, the family of bodies its
     /// read gathers there ([`FamilyResult::bodies`]).
     pub fn named_outputs(&self, node: RecipeNodeId) -> Vec<crate::VarId> {
-        let mut ports: Vec<(u8, crate::VarId)> = self
-            .reads
+        self.reads
+            .of_node(node)
             .iter()
-            .filter(|&(&var, &(at, _))| at == node && self.output_names(var).is_some())
-            .map(|(&var, &(_, port))| (port, var))
-            .collect();
-        ports.sort_unstable();
-        ports.into_iter().map(|(_, var)| var).collect()
+            .map(|&(_, var)| var)
+            .filter(|&var| self.output_names(var).is_some())
+            .collect()
     }
 
     /// **The variable `at` names**: a read as it is; a node named alone
@@ -468,14 +469,15 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
 
     /// **The read body `body` of `node`'s value is in, and its index
     /// in that read's table**: a split's body `i` is its half at port
-    /// `i`, body 0 there; a family of bodies' body `i` is its member
-    /// `i`'s, at place `i` of its one read; any other node's body is
-    /// its one named output's at the same index. `None` for a family of
-    /// anything else, which is no one value.
+    /// `i`, body 0 there; a family's body is at its member's place in the
+    /// read of the port it is at ([`FamilyResult::read_at`]); any other
+    /// node's body is its one named output's at the same index. `None`
+    /// for a family whose members hold no body.
     pub fn body_read_of(&self, node: RecipeNodeId, body: u32) -> Option<(crate::VarId, u32)> {
         let payload = match self.result(node)? {
-            NodeResult::Members(family) if family.of_bodies() => {
-                return Some((self.at_var(node)?, body));
+            NodeResult::Members(family) => {
+                let (port, place) = family.read_at(body)?;
+                return Some((self.output_var(node, port)?, place));
             }
             result => &result.value()?.payload,
         };
@@ -485,6 +487,19 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
             }
             _ => Some((self.at_var(node)?, body)),
         }
+    }
+
+    /// **The output-body index of the body `body` of `var`'s table**, in
+    /// the node `var` reads: [`Self::body_read_of`]'s inverse.
+    pub(crate) fn output_index(&self, var: crate::VarId, body: u32) -> Option<u32> {
+        let (node, port) = self.read_port(var)?;
+        Some(match self.result(node)? {
+            NodeResult::Members(family) => family.index_of(port, body),
+            result => match &result.value()?.payload {
+                ValuePayload::Split { .. } => u32::from(port),
+                _ => body,
+            },
+        })
     }
 
     fn output_names(&self, var: crate::VarId) -> Option<&OutputNames> {
@@ -1262,9 +1277,9 @@ impl<T: topo::AtRestPolicy + Decide> FamilyResult<T> {
 
     /// **Its bodies, as a family of bodies**: [`Self::bodies`] at port 0,
     /// where each member is one body ([`Self::of_bodies`]). The door a
-    /// reader takes that addresses a family's bodies by place alone — a
-    /// `(node, index)` body address, a node's sources — which a family of
-    /// splits, two halves at two ports, does not answer.
+    /// reader takes that wants one body per member, which a family of
+    /// splits, two halves at two ports, does not answer: a `(node, index)`
+    /// body address reads that through [`Self::body_at`].
     ///
     /// # Errors
     ///
@@ -1275,7 +1290,68 @@ impl<T: topo::AtRestPolicy + Decide> FamilyResult<T> {
         }
         self.bodies(0)
     }
+
+    /// **The port and the place that output body `index` of this family is
+    /// at**, the index a `(node, index)` body address carries: a family of
+    /// bodies' at place `index` of port 0, a family of splits' at its
+    /// member's place of its half's port, the members in index order and
+    /// each member's two halves in turn
+    /// ([`crate::names::SplitHalf::of_member_body`]). `None` for a family
+    /// whose members hold no body. A place past the family's is answered
+    /// here and holds none in [`FamilyBodies::body_at`].
+    pub fn read_at(&self, index: u32) -> Option<(u8, u32)> {
+        match self.ports() {
+            [] => None,
+            [port] => Some((*port, index)),
+            _ => {
+                let (member, half) = crate::names::SplitHalf::of_member_body(index);
+                Some((half.port(), member))
+            }
+        }
+    }
+
+    /// **The output body at place `place` of port `port`**: the inverse of
+    /// [`Self::read_at`].
+    pub fn index_of(&self, port: u8, place: u32) -> u32 {
+        match crate::names::SplitHalf::of_output_body(u32::from(port)) {
+            Some(half) if self.ports().len() > 1 => half.member_body(place),
+            _ => place,
+        }
+    }
+
+    /// **Every body it holds, with its output-body index**
+    /// ([`Self::index_of`]), in index order: an empty place holds none and
+    /// shifts no other's index. `None` for a family whose members hold no
+    /// body.
+    pub(crate) fn indexed(&self) -> Option<Vec<IndexedBody<'_, T>>> {
+        let ports = self.ports();
+        if ports.is_empty() {
+            return None;
+        }
+        let mut held: Vec<_> = ports
+            .iter()
+            .flat_map(|&port| {
+                let bodies = self
+                    .bodies(port)
+                    .unwrap_or_else(|_| unreachable!("a family holds bodies at each of its ports"));
+                bodies
+                    .places
+                    .iter()
+                    .zip(0_u32..)
+                    .map(move |(place, at)| (port, at, place))
+            })
+            .filter_map(|(port, at, place)| {
+                Some((self.index_of(port, at), place.body.as_ref()?, &place.carry))
+            })
+            .collect();
+        held.sort_unstable_by_key(|&(index, ..)| index);
+        Some(held)
+    }
 }
+
+/// **One body of a family with its output-body index**, and what it
+/// carries ([`FamilyResult::indexed`]).
+pub(crate) type IndexedBody<'a, T> = (u32, &'a Framed<T>, &'a Carry<T>);
 
 /// **One place of a family of bodies** ([`FamilyBodies`]).
 #[derive(Debug, Clone)]
@@ -1755,10 +1831,12 @@ impl Evaluation<f64> {
             .into_iter()
             .map(|(id, value)| (id, Arc::new(NodeResult::Ok(value))))
             .collect();
-        let reads = nodes
-            .keys()
-            .map(|&node| (Self::hand_read(node), (node, 0)))
-            .collect();
+        let reads = OutputPorts::hand_built(
+            nodes
+                .keys()
+                .map(|&node| (Self::hand_read(node), (node, 0)))
+                .collect(),
+        );
         Self {
             epoch: crate::eval::Epoch::mint(),
             document,
@@ -4340,9 +4418,10 @@ impl NodeErrorKind {
     ///
     /// Two arms carry one. A part whose product failed carries the failed
     /// node's refusal, and one whose product was poisoned carries the refusal of
-    /// the node that poisoned it, in the REFERENCED document's id space; a mate whose
-    /// placer's own row cannot state its refusal carries the placer's,
-    /// in the mate's document. A refusal that quotes one of the two
+    /// the node that poisoned it, in the REFERENCED document's id space; a
+    /// placement of which a mate's pose, or what a value reads, did not
+    /// evaluate carries that refusal, in its own document
+    /// ([`crate::MateFault::carried`]). A refusal that quotes one of the two
     /// ([`Self::raised`], a family of instances at one member) carries
     /// what it carries. One step only: a surface reads the whole
     /// chain through [`NodeErrorKind::carried_chain`].
@@ -4451,20 +4530,26 @@ pub struct CarriedLevel<'a> {
     pub refusal: &'a NodeRefusal,
 }
 
-impl CarriedLevel<'_> {
+impl<'a> CarriedLevel<'a> {
+    /// What says the level's nodes, `here` being the speaker for the
+    /// document the outermost refusal was raised in: a part's nodes are
+    /// said as its fault holds them, never from `here`, which may hold the
+    /// same id as another node.
+    pub(crate) fn speaker(&self, here: crate::spoken::Speaker<'a>) -> crate::spoken::Speaker<'a> {
+        match self.document {
+            CarriedIn::ThisDocument => here,
+            CarriedIn::Part { held, .. } => crate::spoken::Speaker::held(held),
+        }
+    }
+
     /// The level as its node's own tree draws it
     /// ([`NodeRefusal::line_at`]), its nodes said by `here`, the speaker
     /// for the document the outermost refusal was raised in, when the
-    /// level is in it. A level in a part says its nodes as the part's fault holds
-    /// them, never from `here`: ids are not document-scoped, so `here`
-    /// may hold the same id as another node.
+    /// level is in it, and as the part's fault holds them when it is in a
+    /// part.
     #[must_use]
-    pub fn line_in(&self, here: crate::spoken::Speaker<'_>) -> crate::Sentence {
-        let by = match self.document {
-            CarriedIn::ThisDocument => here,
-            CarriedIn::Part { held, .. } => crate::spoken::Speaker::held(held),
-        };
-        self.refusal.line_at(self.node, by)
+    pub fn line_in(&self, here: crate::spoken::Speaker<'a>) -> crate::Sentence {
+        self.refusal.line_at(self.node, self.speaker(here))
     }
 
     /// The level where no document is at hand: a node of the outermost
@@ -5285,6 +5370,18 @@ pub trait ProfileLane: profile_lane::Sealed {
         None
     }
 
+    /// **`nominal`, sharing what it holds with `env`** where the two bind
+    /// alike ([`crate::shared_map::SharedMap`]), so that each node asks
+    /// whether they do ([`Self::is_first_pass`]) of what its member bound,
+    /// and not of the document's variables. `nominal` as it is on every
+    /// scalar that is never the first pass.
+    fn nominal_env(
+        _env: &crate::expr::VarEnv<Self>,
+        nominal: crate::expr::VarEnv<f64>,
+    ) -> crate::expr::VarEnv<f64> {
+        nominal
+    }
+
     /// **This lane's results as the nominal document's**, where this
     /// lane is the first pass ([`Self::pass_one`]'s condition): what a
     /// profile reading a trace resolves its first pass off
@@ -5344,6 +5441,17 @@ impl ProfileLane for f64 {
         binds_nominal(params, nominal).then_some(chain)
     }
 
+    fn nominal_env(
+        env: &crate::expr::VarEnv<f64>,
+        nominal: crate::expr::VarEnv<f64>,
+    ) -> crate::expr::VarEnv<f64> {
+        if binds_nominal(env, &nominal) {
+            env.clone()
+        } else {
+            nominal
+        }
+    }
+
     #[allow(private_interfaces)] // the trait's own
     fn nominal_results<'r>(
         results: &'r results::Results<'_, f64>,
@@ -5368,14 +5476,9 @@ fn binds_nominal(params: &crate::expr::VarEnv<f64>, nominal: &crate::expr::VarEn
         (ParamValue::Count(n), ParamValue::Count(m)) => n == m,
         _ => false,
     };
-    params.bindings.len() == nominal.bindings.len()
-        && params
-            .bindings
-            .iter()
-            .zip(&nominal.bindings)
-            .all(|((v, a), (w, b))| v == w && same(a, b))
-        && params.refused == nominal.refused
-        && params.written == nominal.written
+    params.bindings.same_by(&nominal.bindings, same)
+        && params.refused.same_by(&nominal.refused, |a, b| a == b)
+        && params.written.same_by(&nominal.written, |(), ()| true)
 }
 
 /// `f64` wearing a counter, and a lane of its own: its second pass
@@ -7038,7 +7141,7 @@ where
     // The NOMINAL environment, built beside the lane one and carried
     // with it as `wire::LaneEnv::nominal` — what it is and who reads
     // it is stated there; why the key owes it, at `tag::slot`.
-    let nominal_env = doc.var_env::<f64>();
+    let nominal_env = T::nominal_env(&env, doc.var_env::<f64>());
     // A profile reading a face's trace resolves its first pass off the
     // nominal document's bodies (`wire::trace`), as every program
     // expression resolves off the nominal environment: a lane that is
@@ -7288,7 +7391,7 @@ where
                 .collect(),
             order,
             env: env.clone(),
-            reads: Arc::new(doc.output_ports()),
+            reads: Arc::new(OutputPorts::of(doc)),
             sourced: Arc::new(doc.source_ports()),
             spaces: Arc::new(doc.spaces()),
             sym_table: geom_core::sym::table(),
@@ -7728,7 +7831,7 @@ where
         part_evaluations: 0,
         appearance: resolved_appearance,
         env: doc.var_env::<T>(),
-        reads: Arc::new(doc.output_ports()),
+        reads: Arc::new(OutputPorts::of(doc)),
         sourced: Arc::new(doc.source_ports()),
         spaces: Arc::new(doc.spaces()),
         parts_sym: Vec::new(),
@@ -10291,7 +10394,6 @@ fn verb_tag(verb: profile::Verb) -> u8 {
         V::ContinueTo => 42,
         V::ArcTo => 18,
         V::EllipseTo => 45,
-        V::TangentArcTo => 21,
         V::ArcOnto => 43,
         V::Fillet => 22,
         V::FarEndTo => 23,
@@ -10306,13 +10408,14 @@ fn verb_tag(verb: profile::Verb) -> u8 {
     }
 }
 
-/// The tag numbers [`verb_tag`] may not use: retired by the §2c
-/// re-spell along with the verbs that held them, and dead for good.
+/// The tag numbers [`verb_tag`] may not use: retired with the verbs
+/// that held them, and dead for good.
 #[cfg(test)]
 const RETIRED_VERB_TAGS: &[(u8, &str)] = &[
     (11, "AtOn"),
     (19, "ArcVia"),
     (20, "ArcCenter"),
+    (21, "TangentArcTo"),
     (25, "CloseToOn"),
     (28, "ArcContinue"),
     (29, "AtToward"),
@@ -10483,9 +10586,7 @@ fn feed_step(h: &mut KeyHasher, step: &profile::Step<f64>) {
         Step::Tangent | Step::Cusp | Step::CloseTo => {}
         Step::Turn(delta) => f(h, *delta),
         Step::Line(len) => f(h, *len),
-        Step::LineTo(t) | Step::ContinueTo(t) | Step::TangentArcTo(t) | Step::ArcOnto(t) => {
-            target(h, t)
-        }
+        Step::LineTo(t) | Step::ContinueTo(t) | Step::ArcOnto(t) => target(h, t),
         Step::ArcTo(data) => spec(h, data),
         Step::EllipseTo {
             c,
@@ -10634,9 +10735,7 @@ fn feed_lane_step<T: ContentBits>(h: &mut KeyHasher, step: &profile::Step<T>) {
             f(h, dy);
         }
         Step::Tangent | Step::Cusp | Step::CloseTo => {}
-        Step::LineTo(t) | Step::ContinueTo(t) | Step::TangentArcTo(t) | Step::ArcOnto(t) => {
-            target(h, t)
-        }
+        Step::LineTo(t) | Step::ContinueTo(t) | Step::ArcOnto(t) => target(h, t),
         Step::ArcTo(s) => spec(h, s),
         Step::EllipseTo {
             c,

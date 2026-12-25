@@ -404,13 +404,15 @@ fn row_of(
 /// one member of `family` by `at(index)`, standing where it stands.
 fn reads_by_index(
     doc: Doc<ProfileProgram>,
-    family: RecipeNodeId,
+    family: impl Into<pncad::document::Operand>,
     name: &str,
     count: i64,
     at: impl Fn(VarId) -> pncad::document::Formula,
 ) -> (Doc<ProfileProgram>, RecipeNodeId) {
     let (doc, k) = crate::fixture::index(doc, name, count);
-    let space = crate::fixture::space(&doc, family);
+    let family = family.into();
+    let (node, _) = world::read_output(&doc, &family).expect("an operation's output");
+    let space = crate::fixture::space(&doc, node);
     let (doc, reads) = crate::fixture::insert(
         doc,
         Node::place(
@@ -508,6 +510,105 @@ fn a_split_half_read_alone_leaves_the_other_half_drawn() {
         members_drawn(&index, split, 2),
         vec![SplitHalf::Above.output_body()],
         "the half nothing reads stays drawn"
+    );
+}
+
+/// **A split of each member draws every half, each picked as itself**: a
+/// ray from above meets each member's upper half and one from below its
+/// lower, by the split and that half's own index; the pick is said by its
+/// side, is read in its own half's names, and seats its own member. A copy
+/// of one half copies that half: of one member's lower half, and of every
+/// member's.
+///
+/// *Breaks if* the viewport says the split is not drawn, if a pick on one
+/// half answers another's body, or if a copy of a half is read as another.
+#[test]
+fn a_split_of_each_member_is_drawn_and_picked_half_by_half() {
+    use pncad::document::{BodyRead, Dimension, Formula, Operand};
+    use pncad::select::At;
+    let tol = Tol::witness();
+    let (doc, body) = extrude(&Doc::empty_derived("picture-split-each", tol), 0.0, tol);
+    let (doc, xs) = row_of(doc, body, "k", 3);
+    let mut session = landed(doc, tol);
+    let plane = common::cut_across(&session, body, DEPTH / 4.0);
+    let split = common::session_insert(
+        &mut session,
+        SessionOp::EachMember(viewer::session::EachMember::Split {
+            target: xs.into(),
+            plane,
+        }),
+    );
+    session.pump();
+    let index = common::plate_index(&session);
+    assert!(index.undrawn().is_empty(), "{:?}", index.undrawn());
+    assert_eq!(members_drawn(&index, split, 8), vec![0, 1, 2, 3, 4, 5]);
+    assert!(
+        members_drawn(&index, xs, 3).is_empty(),
+        "the split reads it"
+    );
+    let doc = session.committed_doc();
+    let (_, eval) = session.landed_pair().expect("landed");
+    for member in 0..3_u32 {
+        let x = 2.0 * SIDE * f64::from(member) + SIDE / 4.0;
+        let from = [common::down_at(x, SIDE / 2.0), common::up_at(x, SIDE / 2.0)];
+        for (port, ray) in (0_u8..).zip(from) {
+            let what = format!("member {member}, port {port}");
+            let met = common::displayed_face_at(&session, &index, &ray);
+            assert_eq!(met.node, split, "{what}");
+            assert_eq!(met.body, world::half_body(member, port), "{what}");
+            let said = viewer::nodes::spelled_body(doc, met.node, met.body);
+            let side = ["above", "below"][usize::from(port)];
+            assert!(said.contains(side), "{what}: {said}");
+            assert_eq!(
+                world::seat_read(doc, split, Some(met.body)),
+                (split, Some(port))
+            );
+            let seat = world::seat_member(doc, split, met.body);
+            assert_eq!(seat, Some((split, vec![i64::from(member)])), "{what}");
+            let on = viewer::nodes::DrawnBody::new(split, met.body);
+            let at = viewer::marks::named_at(eval, on).expect("a half is read by its port");
+            assert_eq!(
+                at,
+                At::Read(doc.output(split, port).expect("a port")),
+                "{what}"
+            );
+            let table = eval.table_at(at).expect("its names");
+            assert!(table.lookup(&met.name).is_some(), "{what}: its own names");
+            let stands = viewer::nodes::pick_resolution(doc, eval, met.node, met.body, &met.name);
+            assert!(
+                matches!(stands, pncad::select::Resolution::Resolved(_)),
+                "{what}: the panel resolves the pick: {stands:?}"
+            );
+        }
+    }
+
+    let below = Operand::output(split, 1);
+    let copied = |doc: &Doc<ProfileProgram>, copy, body| {
+        world::copy_source(doc, copy, body).map(|source| (source.operation, source.body))
+    };
+    let (every, copies) = reads_by_index(doc.clone(), below.clone(), "j", 3, |k| {
+        Formula::var(k, Dimension::Count)
+    });
+    let (one, copy) = common::inserted(
+        doc,
+        Node::place(
+            BodyRead::indexed(below, vec![Formula::count(1)]),
+            Operand::Var(VarId::WORLD),
+            pncad::document::stand().bundle(),
+        ),
+        tol,
+    );
+    for member in 0..3 {
+        let half = world::half_body(member, 1);
+        assert_eq!(copied(&every, copies, member), Some((split, half)), "every");
+    }
+    let half = world::half_body(1, 1);
+    assert_eq!(copied(&one, copy, 0), Some((split, half)), "member 1's");
+    let index = common::plate_index(&landed(one, tol));
+    assert_eq!(
+        members_drawn(&index, split, 6),
+        vec![0, 1, 2, 4, 5],
+        "and is drawn by its copy alone"
     );
 }
 

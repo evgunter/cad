@@ -794,6 +794,9 @@ pub struct DocSession {
     /// **Why each copy asked of has no space of its own to go to**
     /// ([`DocSession::own_space_held`]), per moment.
     own_spaces: RunMemo<RecipeNodeId, Option<std::borrow::Cow<'static, str>>>,
+    /// What a press bends at each corner asked of ([`Current::bend`]), per
+    /// moment.
+    bends: RunMemo<crate::recourse::BendAsked, Option<crate::recourse::Bend>>,
     /// What the act that brings the product into the world is called, or
     /// its steps, per moment.
     into_world: RunMemo<(), Result<String, String>>,
@@ -1177,18 +1180,6 @@ impl<'a> Current<'a> {
         pncad::document::Speaker::of(self.doc()).within(&*self.run.evaluation)
     }
 
-    /// [`crate::sketch::bends_at_corner`] of this run.
-    pub(crate) fn bends_at(self, corner: (RecipeNodeId, usize)) -> Vec<crate::sketch::CornerBend> {
-        crate::sketch::bends_at_corner(
-            self.doc(),
-            &self.run.evaluation,
-            corner,
-            self.session.notation(),
-            self.session.tol(),
-        )
-        .unwrap_or_default()
-    }
-
     /// The run's standing ([`DocSession::run_standing`]).
     pub fn run_standing(self) -> &'a crate::world::RunStanding {
         &self.run.standing
@@ -1554,7 +1545,7 @@ pub struct Witnessed<'a> {
 /// findings over the landed product and every `⊔` beside it, counted
 /// (`CheckId::AtRest` in the landing's checks report). Nothing at rest
 /// refuses, so the badge says what the check found: overlaps between
-/// copies, loud and quiet, and the findings the census could not look at.
+/// copies, loud and quiet, and the findings the check could not look at.
 ///
 /// Taken wherever the product gathered and the checks ran, whatever
 /// the document instantiates: the census is each `⊔`'s, and a `⊔` of
@@ -1568,7 +1559,7 @@ pub struct AtRestBadge {
     pub loud: usize,
     /// The interference findings an assertion quiets.
     pub quiet: usize,
-    /// The findings the census could not look at, which nothing quiets.
+    /// The findings the check could not look at, which nothing quiets.
     pub could_not_look: usize,
 }
 
@@ -1745,6 +1736,7 @@ impl DocSession {
             trial_bench: None,
             product_acts: RunMemo::default(),
             own_spaces: RunMemo::default(),
+            bends: RunMemo::default(),
             into_world: RunMemo::default(),
             drawn_alike: KeyedMemo::default(),
             axis_lines: KeyedMemo::default(),
@@ -6095,11 +6087,10 @@ impl DocSession {
     /// for each member and so the family's own keys, where a pattern of a
     /// pattern has several for each: its keys have one index more, and a
     /// binder's yields all have the binder's keys, so it is in a binder of
-    /// its own ([`Self::add_pattern`]). A subtract takes each member over
-    /// where a list shows it ([`Takeover`]). A mirror's image is a body
-    /// beside the one it is of, so it takes nothing over; nor does a split,
-    /// whose halves the viewport cannot draw
-    /// (`work/doors/a-split-of-each-member-is-not-drawn.md`).
+    /// its own ([`Self::add_pattern`]). A subtract and a split take
+    /// each member over where a list shows it ([`Takeover`]), a split with
+    /// its two halves. A mirror's image is a body beside the one it is of,
+    /// so it takes nothing over.
     fn each_member(&self, each: EachMember) -> Result<Creating, Refusal> {
         let doc = self.committed_doc();
         let family = as_body(doc, each.family().clone());
@@ -6127,7 +6118,7 @@ impl DocSession {
                     target: member,
                     tool: self.committed_plane(&plane)?,
                 },
-                Takeover::nothing(),
+                self.takeover_of(&[family_read.into()], Makes::EachMember)?,
             ),
             EachMember::Mirror { plane, .. } => (
                 Node::Mirror {
@@ -6377,37 +6368,84 @@ impl DocSession {
         }))
     }
 
-    /// **What a pattern of the family `read` brings into a list that shows
-    /// some of its members alone**, said before the press; `None` where no
-    /// list does.
-    pub fn copies_written_out(&self, read: &Operand) -> Option<String> {
+    /// **What a pattern of the family `read` brings into the lists that do
+    /// not show it whole**, said before the press: which copies, and what a
+    /// count changed later does there. `None` where every list that shows
+    /// any of it shows all, as the family.
+    pub fn pattern_in_lists(&self, read: &Operand, output: PatternOutputChoice) -> Option<String> {
         let doc = self.committed_doc();
         let read = as_body(doc, read.clone());
         family_binder(doc, &read)?;
+        let var = crate::world::read_var(doc, &read)?;
         let (family, _) = crate::world::read_output(doc, &read)?;
+        let of = crate::nodes::name_of(doc, family);
         let plan = Takeover::of(doc, [&read.into()], Makes::Copies).plan;
         let own = crate::world::products_own_list(doc);
-        let lists: BTreeSet<String> = (plan.written_out().into_iter())
-            .map(|list| {
-                if list == RecipeNodeId::WORLD || own == Some(list) {
-                    "The product".to_owned()
-                } else {
-                    crate::nodes::name_of(doc, list)
-                }
-            })
-            .collect();
-        let lists: Vec<String> = lists.into_iter().collect();
-        let (show, get) = match lists.len() {
-            0 => return None,
-            1 => ("shows", "gets"),
-            _ => ("show", "get"),
+        let the_product = |list| list == RecipeNodeId::WORLD || own == Some(list);
+        // The lists' names, the product's first, and whether they are several.
+        let named = |lists: Vec<RecipeNodeId>| -> Option<(String, bool)> {
+            let product = lists.iter().any(|&list| the_product(list));
+            let others: BTreeSet<String> = (lists.iter())
+                .filter(|&&list| !the_product(list))
+                .map(|&list| crate::nodes::name_of(doc, list))
+                .collect();
+            let names: Vec<String> = product
+                .then(|| "the product".to_owned())
+                .into_iter()
+                .chain(others)
+                .collect();
+            (!names.is_empty()).then(|| (crate::nodes::listed(&names), names.len() > 1))
         };
-        Some(format!(
-            "{} {show} some of {} and {get} the copies of those alone, written out one by \
-             one: a count changed later adds none there.",
-            crate::nodes::listed(&lists),
-            crate::nodes::name_of(doc, family),
-        ))
+        let said = match output {
+            PatternOutputChoice::Instances => {
+                let written = named(plan.written_out()).map(|(lists, several)| {
+                    let (lists_it, gets) = if several {
+                        ("list", "get")
+                    } else {
+                        ("lists", "gets")
+                    };
+                    format!(
+                        "{lists} {lists_it} members of {of} one by one and {gets} the copies of \
+                         those, one by one: a larger count typed later adds none there."
+                    )
+                });
+                let out = named(plan.left_out()).map(|(lists, several)| {
+                    let leaves = if several { "leave" } else { "leaves" };
+                    format!(
+                        "{lists} {leaves} out members of {of}, and now their copies: a larger \
+                         count typed later adds copies of those too."
+                    )
+                });
+                written.into_iter().chain(out).collect::<Vec<_>>()
+            }
+            PatternOutputChoice::Fused => {
+                let source = |var| doc.through_sources(var).read;
+                let is_it = |read| source(read) == source(var);
+                let lacks = |&list: &RecipeNodeId| {
+                    let entries = if the_product(list) {
+                        crate::lists::of_the_product(doc)
+                    } else {
+                        crate::lists::entries(doc, list)
+                    };
+                    crate::lists::members_shown(doc, (list, &entries), var, &is_it)
+                        .is_some_and(|(count, shown)| u32::try_from(shown.len()) != Ok(count))
+                };
+                let mut lists = plan.of_the_family();
+                lists.retain(lacks);
+                let lists = named(lists).map(|(lists, several)| {
+                    let does = if several { "do" } else { "does" };
+                    format!(
+                        "the fused body holds the copies of every member of {of}, those that \
+                         {lists} {does} not show too."
+                    )
+                });
+                lists.into_iter().collect()
+            }
+        };
+        (!said.is_empty()).then(|| {
+            let said: Vec<String> = said.iter().map(|said| capitalised(said)).collect();
+            said.join(" ")
+        })
     }
 
     /// **The read a pattern's picked geometry is, and the direction it
@@ -6555,8 +6593,9 @@ impl DocSession {
     ///
     /// # Errors
     ///
-    /// [`Refusal::WrongNodeKind`] for a read that is no body, and
-    /// [`Refusal::StepClear`] where the run landed is not the committed
+    /// [`Refusal::WrongNodeKind`] for a read that is no body,
+    /// [`Refusal::SeveralBodies`] for a family that is no pattern's copies,
+    /// and [`Refusal::StepClear`] where the run landed is not the committed
     /// document's ([`Self::current`]) or the body has no width to
     /// measure.
     pub fn step_clear_of(&self, input: &Operand) -> Result<f64, Arc<Refusal>> {
@@ -9073,6 +9112,15 @@ fn family_binder(doc: &Doc<ProfileProgram>, read: &Operand) -> Option<(VarId, Ve
     Some((binder, doc.binder_indices(binder)))
 }
 
+/// `said` with a capital, to begin a sentence.
+fn capitalised(said: &str) -> String {
+    let mut letters = said.chars();
+    match letters.next() {
+        Some(first) => first.to_uppercase().chain(letters).collect(),
+        None => String::new(),
+    }
+}
+
 /// The edit that gives `var` the value `value`: an index's count is
 /// redefined, and a free variable's value written.
 fn value_edit(doc: &Doc<ProfileProgram>, var: VarId, value: SlotValue) -> DocEdit<ProfileProgram> {
@@ -9915,9 +9963,8 @@ pub(crate) fn read_selection(
         (true, true) => None,
         (false, _) => {
             let body = crate::combine::drawn_member(doc, reader, read, at)?;
-            let member = crate::world::members_of(doc, body.node())?
-                .into_iter()
-                .nth(usize::try_from(body.body()).ok()?)?
+            let (_, at) = crate::world::seat_member(doc, body.node(), body.body())?;
+            let member = at
                 .into_iter()
                 .map(|value| u32::try_from(value).ok())
                 .collect::<Option<Vec<u32>>>()?;
@@ -10297,6 +10344,7 @@ impl core::fmt::Debug for DocSession {
             trial_bench: _,
             product_acts: _,
             own_spaces: _,
+            bends: _,
             into_world: _,
             drawn_alike: _,
             axis_lines: _,
