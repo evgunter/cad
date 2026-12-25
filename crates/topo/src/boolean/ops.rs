@@ -262,6 +262,12 @@ pub struct BooleanBody<T: AtRestPolicy> {
     /// row ([`super::LostRegions::of`]). An n-ary run's pairwise judgement
     /// keeps none ([`super::NaryJudgement`]).
     pub lost: super::LostRegions<T>,
+    /// The point of each vertex the output stage took out, result keys:
+    /// one a glue left inside a face, or a join inside an edge
+    /// ([`BooleanNaming::substitutions`]). An operand edge crossed the
+    /// other operand there all the same, so its
+    /// [`BooleanNaming::edge_classes`] rows hold at the point.
+    pub dissolved: BTreeMap<VertexKey, Point3<T>>,
 }
 
 impl<T: AtRestPolicy> BooleanBody<T> {
@@ -1469,6 +1475,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
         band,
     )?;
     let OutputStage {
+        points,
         closed,
         merged,
         slivers,
@@ -1580,6 +1587,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
     Ok(BooleanResult::Body(BooleanBody {
         holdings: Holdings::unread(),
         lost,
+        dissolved: dissolved(points, &body),
         body,
         kind: BooleanResultKind::Seamed,
         naming,
@@ -2575,7 +2583,7 @@ fn has_lone_vertex<T: Real>(body: &Body<T>, face: FaceKey) -> bool {
 /// its two carriers to within the band (a near-tangent pair's witness
 /// lies in band of a sphere's), so it is held in band
 /// ([`crate::held::Held::in_band`]) and placed with no on-plane decision
-/// ([`crate::contain::placement_on_carrier`]). `None` is no verdict: a
+/// ([`crate::contain::on_carrier_by_value`]). `None` is no verdict: a
 /// curved trim the door does not read, or the door's own refusal.
 ///
 /// # Errors
@@ -2587,11 +2595,11 @@ fn has_lone_vertex<T: Real>(body: &Body<T>, face: FaceKey) -> bool {
 pub(crate) fn place_witness<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
-    p: Point3<T>,
+    p: Point3<T::Value>,
     band: Band,
 ) -> Result<Option<FaceContainment>, BooleanError> {
     let held = crate::held::Held::in_band(p);
-    witness_reads(crate::contain::placement_on_carrier(body, face, held, band).map(|(at, ..)| at))
+    witness_reads(crate::contain::on_carrier_by_value(body, face, held, band).map(|(at, ..)| at))
 }
 
 /// [`place_witness`]'s reading of the door: a trim's verdict, or none; a
@@ -2868,6 +2876,8 @@ fn surfaces_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 })
         },
         |p, band| {
+            #[cfg(any(test, feature = "test-support"))]
+            crate::contain::witnesses::note();
             witness_pair(
                 [
                     place_witness(a, fa.face, p, band),
@@ -3822,7 +3832,9 @@ pub(super) fn output_substitutions(
 }
 
 /// What [`finish_output`] made.
-pub(super) struct OutputStage {
+pub(super) struct OutputStage<T: Real> {
+    /// Each vertex's point as the stage found it.
+    points: BTreeMap<VertexKey, Point3<T>>,
     /// The struts closed away ([`super::slit::close_struts`]).
     pub(super) closed: Vec<super::slit::ClosedStrut>,
     /// The merge of coplanar faces.
@@ -3868,7 +3880,11 @@ pub(super) fn finish_output<T: Decide + crate::props::AtRestPolicy>(
     recorded: &BTreeSet<VertexKey>,
     band: Band,
     tol: Tol,
-) -> Result<OutputStage, BooleanError> {
+) -> Result<OutputStage<T>, BooleanError> {
+    let points = body
+        .vertices()
+        .map(|(v, data)| (v, body.point_of(v, data)))
+        .collect();
     #[cfg(feature = "sweep-testing")]
     OUTPUT_STAGE_POINTS.with(|s| {
         if let Some(stages) = s.borrow_mut().as_mut() {
@@ -3964,6 +3980,7 @@ pub(super) fn finish_output<T: Decide + crate::props::AtRestPolicy>(
         tol,
     )?;
     Ok(OutputStage {
+        points,
         closed,
         merged,
         slivers,
@@ -3971,6 +3988,16 @@ pub(super) fn finish_output<T: Decide + crate::props::AtRestPolicy>(
         killed_lineage,
         class_zeros,
     })
+}
+
+/// The vertices of `points` that `body` no longer holds
+/// ([`BooleanBody::dissolved`]).
+fn dissolved<T: Real>(
+    mut points: BTreeMap<VertexKey, Point3<T>>,
+    body: &Body<T>,
+) -> BTreeMap<VertexKey, Point3<T>> {
+    points.retain(|&v, _| body.get_vertex(v).is_none());
+    points
 }
 
 /// One output stage's vertices, each with its point rendered
@@ -9662,6 +9689,7 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 band,
             )?;
             let OutputStage {
+                points,
                 closed,
                 merged,
                 slivers,
@@ -9786,6 +9814,7 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
             Ok(BooleanResult::Body(BooleanBody {
                 holdings: Holdings::unread(),
                 lost,
+                dissolved: dissolved(points, &body),
                 body,
                 kind,
                 naming,
@@ -10051,6 +10080,7 @@ fn finish_fallback<T: Decide + Bounds + AtRestPolicy>(
         band,
     )?;
     let OutputStage {
+        points,
         closed,
         merged,
         slivers,
@@ -10153,6 +10183,7 @@ fn finish_fallback<T: Decide + Bounds + AtRestPolicy>(
     Ok(BooleanResult::Body(BooleanBody {
         holdings: Holdings::unread(),
         lost,
+        dissolved: dissolved(points, &body),
         body,
         kind,
         naming,

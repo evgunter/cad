@@ -1099,6 +1099,9 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::OpposedSink | R::OpposedSinkCorner => {
                 "how deep a flat face of the body sinks into a part it faces on near one plane"
             }
+            R::CornerOffPlane => {
+                "how far a corner of a flat face of the body lies off the plane of another"
+            }
             R::UnreadSlab => {
                 "whether two flat faces of the body on near one plane share area thicker than the \
              tolerance"

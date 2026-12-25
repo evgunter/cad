@@ -83,6 +83,8 @@ mod a_check_carries_the_assertion_that_quiets_it;
 mod a_containment_ray_set_aside_over_a_box_leaves_no_record;
 #[path = "a_document_sweeps_along_its_path.rs"]
 mod a_document_sweeps_along_its_path;
+#[path = "a_door_reads_what_it_made.rs"]
+mod a_door_reads_what_it_made;
 #[path = "a_driven_leaf_holds_its_members_wall_normals.rs"]
 mod a_driven_leaf_holds_its_members_wall_normals;
 #[path = "a_dual_builds_gate_refuses_where_its_record_does.rs"]
@@ -1008,6 +1010,8 @@ mod a_ring_through_a_wall_unites_and_names;
 mod a_sketch_whose_walls_draw_level_certifies_over_a_box;
 #[path = "a_space_other_than_the_world_is_checked.rs"]
 mod a_space_other_than_the_world_is_checked;
+#[path = "a_split_that_touches_a_rim_is_named.rs"]
+mod a_split_that_touches_a_rim_is_named;
 #[path = "a_stated_bound_is_a_size_that_builds.rs"]
 mod a_stated_bound_is_a_size_that_builds;
 #[path = "a_subtract_cuts_by_every_tool.rs"]

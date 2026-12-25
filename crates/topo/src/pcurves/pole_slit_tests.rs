@@ -1714,12 +1714,16 @@ fn a_slit_pairs_after_a_general_turn() {
         .unwrap();
     let marks = |body: &Body<f64>| {
         let cap = body.face_of_half_edge(down).unwrap();
-        crate::region::boundary(body, cap, &[geom::CurveKind::Circle])
-            .unwrap()
-            .unwrap()
-            .iter()
-            .map(|e| (e.edge, e.slit))
-            .collect::<Vec<_>>()
+        crate::region::boundary::<crate::read_as::AsStored, _>(
+            body,
+            cap,
+            &[geom::CurveKind::Circle],
+        )
+        .unwrap()
+        .unwrap()
+        .iter()
+        .map(|e| (e.edge, e.slit))
+        .collect::<Vec<_>>()
     };
     let want = marks(&body);
     let slits: Vec<_> = want.iter().filter(|e| e.1).map(|e| e.0).collect();
