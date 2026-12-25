@@ -237,8 +237,8 @@ pub(crate) fn about<T: geom::StoresFoot>(a: &Course<T>, b: &Course<T>, band: Ban
 /// or both are in the zero, so the lesser gap answers and neither end has to
 /// be found first. An end is in the arc where its run from the point is proved
 /// shorter than the way out of it ([`Parting::ends`]); the two are clear there.
-/// The point is in it on both curves where it is on one: it is on both to within
-/// the zero, and the arc's ends on each are clear of the other.
+/// The point is asked to be in it on that curve too, since it can be on the other
+/// alone ([`holding`]). From just outside the way to the arc's end goes round.
 /// **An edge that runs on past that has parted**, and its own end is not asked:
 /// it may come back to the other carrier at their next meeting.
 ///
@@ -271,7 +271,7 @@ fn parts<T: geom::StoresFoot>(
         if shown(run - out) {
             continue;
         }
-        if !shown(out - run) {
+        if !shown(out - run) || !shown(parting.inside_first_by(on.at, on.curve.period())) {
             return Err(None);
         }
         let end = on.curve.eval(on.end(ahead));
