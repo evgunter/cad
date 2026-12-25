@@ -843,13 +843,23 @@ fn a_question_is_in_band_where_each_of_its_attempts_is() {
 
 /// **The rule reads the door's enclosure at `Sym`**: a reading that is one
 /// length at every member and wide as an interval is final where it is in
-/// the band with and without its bound, on each side and for a reach added.
+/// the band with and without its reach, on each side and for one added.
 #[test]
 fn the_rule_reads_the_doors_enclosure_at_sym() {
-    let read =
-        |c: f64, b: f64| with_session(budget(), || verdict_of(Margin::of(settled(c)).less(b))).0;
+    let read = |c: f64, b: f64| {
+        let reach = Reach::metres(b.abs());
+        let under = || {
+            let at = Margin::of(settled(c));
+            verdict_of(if b < 0.0 {
+                at.plus_reach(reach)
+            } else {
+                at.less_reach(reach)
+            })
+        };
+        with_session(budget(), under).0
+    };
     for (c, b, last, what) in [
-        (5e-9, 2e-9, true, "less"),
+        (5e-9, 2e-9, true, "a reach less"),
         (3e-9, -2e-9, true, "a reach added"),
         (-3e-9, 2e-9, true, "below"),
         (5e-8, 4.5e-8, false, "past at zero"),
