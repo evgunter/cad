@@ -206,3 +206,112 @@ fn a_turned_triangle_and_every_edge_close_alike() {
         }
     }
 }
+
+/// **One side alone can run out**: a triangle with a blunt corner, whose
+/// short side the two bands beside it take whole while the rest of the face
+/// is wide open. Each end takes the size times the tangent of half the turn
+/// there. Past that nothing builds; what says so may be the reach first,
+/// which refuses the two bands across the short side from two thirds of it up
+/// (`work/band/a-rim-with-a-short-side-refuses-at-a-third-of-the-size-that-fits.md`).
+#[test]
+fn a_blunt_corners_short_side_runs_out() {
+    let (a, b) = ((0.9_f64, 0.0_f64), (1.0_f64, 0.15_f64));
+    let o = vec![
+        (0.0, 0.0, 0.0),
+        (a.0, a.1, 0.0),
+        (b.0, b.1, 0.0),
+        (0.0, 1.0, 0.0),
+    ];
+    let way = |p: (f64, f64), q: (f64, f64)| (q.1 - p.1).atan2(q.0 - p.0);
+    let (into, along, out) = (0.0, way(a, b), way(b, (0.0, 1.0)));
+    let taken = (0.5 * (along - into)).tan() + (0.5 * (out - along)).tan();
+    let limit = (b.0 - a.0).hypot(b.1 - a.1) / taken;
+    let (body, rim) = plate(&o);
+    for verb in VERBS {
+        holds("a blunt triangle", (&body, &rim), verb, 0.6 * limit, &o);
+        for share in [1.001, 1.1, 1.5, 2.0] {
+            let got = verb.apply::<f64>(&body, &rim, share * limit);
+            assert!(
+                matches!(
+                    got,
+                    Err(BlendError::UnbuiltEnd(UnbuiltEnd::FaceCloses { .. })
+                        | BlendError::FaceClearance { .. }
+                        | BlendError::FaceClearanceUncertified { .. })
+                ),
+                "{verb:?} at {share} of the limit: {:?}",
+                got.map(|_| "built")
+            );
+        }
+    }
+}
+
+/// **At the very size, neither verb builds**: the trims meet in one point,
+/// which the band cannot tell from a face. A ten-thousandth under it they
+/// build.
+#[test]
+fn at_the_size_itself_nothing_builds() {
+    let o = vec![(0.0, 0.0, 0.0), (4.0, 0.0, 0.0), (0.0, 3.0, 0.0)];
+    let (body, rim) = plate(&o);
+    let eps = tol().eps();
+    for verb in VERBS {
+        holds("a 3-4-5", (&body, &rim), verb, 1.0 - 1e-4, &o);
+        for size in [1.0 - 0.1 * eps, 1.0, 1.0 + 0.1 * eps, 1.0 + 1e-4] {
+            let got = verb.apply::<f64>(&body, &rim, size);
+            assert!(
+                matches!(
+                    got,
+                    Err(BlendError::UnbuiltEnd(UnbuiltEnd::FaceCloses { .. })
+                        | BlendError::Escalated {
+                            decision: BlendDecision::FaceTrims,
+                            ..
+                        })
+                ),
+                "{verb:?} {size}: {:?}",
+                got.map(|_| "built")
+            );
+        }
+    }
+}
+
+/// **A pocket closes on its floor, and not at its mouth**: the floor's rim
+/// runs into the pocket as a plate's does into the plate, and closes at the
+/// same size; the mouth's runs out over the block, which it leaves whole.
+#[test]
+fn a_pockets_floor_closes_and_its_mouth_does_not() {
+    let square = vec![
+        (-9.0, -9.0, 0.0),
+        (9.0, -9.0, 0.0),
+        (9.0, 9.0, 0.0),
+        (-9.0, 9.0, 0.0),
+    ];
+    let o = vec![
+        (0.0, 0.0, 0.0),
+        (1.0, 0.0, 0.0),
+        (0.5, 0.75_f64.sqrt(), 0.0),
+    ];
+    let limit = 0.75_f64.sqrt() / 3.0;
+    let block = at_rest(&prism::<f64>(&square, at_height(0.0), 6.0), tol());
+    let tool = at_rest(&prism::<f64>(&o, at_height(3.0), 6.0), tol());
+    let made = topo::boolean::subtract(&block, &tool, tol()).unwrap();
+    let body = at_rest(&made.body().expect("a body").body, tol());
+    let rim = |z: f64| edges_where(&body, |p| (p.z - z).abs() < 1e-9 && p.x.abs() < 8.0);
+    let (floor, mouth) = (rim(3.0), rim(6.0));
+    assert_eq!(
+        (floor.len(), mouth.len()),
+        (3, 3),
+        "FIXTURE: the pocket's rims"
+    );
+    let meshes = |verb: Verb, edges: &[EdgeKey], size: f64| {
+        let out = verb
+            .apply::<f64>(&body, edges, size)
+            .unwrap_or_else(|e| panic!("{verb:?} {size}: {e}"));
+        mesh::tessellate(&out.body, 0.01, tol()).unwrap_or_else(|e| panic!("{verb:?}: {e:?}"));
+    };
+    for verb in VERBS {
+        meshes(verb, &floor, 0.98 * limit);
+        meshes(verb, &mouth, 1.0);
+        let (below, _) =
+            closes(verb.apply::<f64>(&body, &floor, 1.02 * limit)).expect("the floor closes");
+        assert!((below - limit).abs() < 2e-9, "{verb:?}: {below}");
+    }
+}
