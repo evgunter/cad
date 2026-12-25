@@ -477,8 +477,9 @@ class TestTheRefusalsShape(unittest.TestCase):
 
         A cylinder resting on a slab, gathered by `product`, is the
         smallest scene that reaches two: the flat seat under the
-        cylinder is an unrecorded contact, and the curved face within
-        reach of the slab's is a candidate the census can neither
+        cylinder is an unrecorded contact, as one patch and as the
+        vertices of its rim, which the wall stands on. The curved face
+        within reach of the slab's is a candidate the census can neither
         examine nor definitely clear, refused as undecidable rather
         than silently not looked at. Before this the two differed only
         in prose.
@@ -498,13 +499,20 @@ class TestTheRefusalsShape(unittest.TestCase):
             {f.variant for f in refusal.findings},
             {"unrecorded_contact", "census_undecidable"},
         )
+        self.assertEqual(
+            {
+                f.contact_kind
+                for f in refusal.findings
+                if f.variant == "unrecorded_contact"
+            },
+            {"conformal_patch", "vertex_on_face"},
+        )
         # The payload rides only where the arm carries one. The pair left
         # undecided is the two walls near each other, or the two parts.
         undecided = {("face", "face"), ("solid", "solid")}
         for finding in refusal.findings:
             with self.subTest(variant=finding.variant):
                 if finding.variant == "unrecorded_contact":
-                    self.assertEqual(finding.contact_kind, "vertex_on_face")
                     self.assertIsNone(finding.pair_kinds)
                 else:
                     self.assertIsNone(finding.contact_kind)
