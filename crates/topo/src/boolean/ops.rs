@@ -1566,7 +1566,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
     let (parted, contacts) = super::slit::part_riders(
         &mut body,
         &contacts,
-        (&mut coincidences, &mut read_back),
+        (&mut coincidences, &mut read_back, [a, b]),
         band,
         tol,
     )?;
@@ -9790,7 +9790,7 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
             let (parted, contacts) = super::slit::part_riders(
                 &mut body,
                 &contacts,
-                (&mut coincidences, &mut read_back),
+                (&mut coincidences, &mut read_back, [a_pristine, b_pristine]),
                 band,
                 tol,
             )?;

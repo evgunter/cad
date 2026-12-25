@@ -246,8 +246,13 @@ fn builds_by_the_rule(what: &str, verb: BooleanOp, a: &[Brick], b: &[Brick]) {
 
 /// The right prism over `profile` from z = 0 to 1.
 fn prism(profile: &[(f64, f64)]) -> AtRestBody<f64> {
+    prism_over(profile, (0.0, 1.0))
+}
+
+/// The right prism over `profile` across `z`.
+fn prism_over(profile: &[(f64, f64)], z: (f64, f64)) -> AtRestBody<f64> {
     let tol = Tol::witness();
-    let body = common::prism_z::<f64>(profile, 0.0, 1.0, tol).body;
+    let body = common::prism_z::<f64>(profile, z.0, z.1, tol).body;
     topo::finish(Built::of(body), tol).expect("a prism finishes")
 }
 
@@ -1277,6 +1282,72 @@ fn a_touch_that_a_cut_by_solid_makes_is_recorded_as_its_own() {
         "{records:?}"
     );
     assert!(runs.unread.is_empty(), "{:?}", runs.unread);
+}
+
+/// **An edge of one piece in a face of another that it overlaps stays one
+/// edge**, where a third piece's records tie the two at a point: a wedge `p`,
+/// a prism `q` across its nose, and a prism `s` that rests on `p` at a corner
+/// and on `q` along an edge. A cut of any one of them leaves the others, run
+/// solid by solid or, clear of the overlap, in one run. Red where the parting
+/// reads the edge of `q` against the face of `p`.
+#[test]
+fn a_cut_of_one_of_three_pieces_a_record_ties_together_builds() {
+    let turned = |profile: &[(f64, f64)], x: (f64, f64)| {
+        // (y, z) and x, from (x, y) and z.
+        let mut turn = geom_core::Affine3::identity();
+        turn.linear = geom_core::Mat3::from_cols(
+            geom_core::Vec3::unit_y(),
+            geom_core::Vec3::unit_z(),
+            geom_core::Vec3::unit_x(),
+        );
+        let map = geom_core::test_support::rigid(&turn, Tol::witness());
+        let body = topo::transform_rigid(&prism_over(profile, x), &map).expect("it turns");
+        topo::finish(Built::of(body), Tol::witness()).expect("a prism finishes")
+    };
+    let p = prism(&[(0.0, 0.0), (2.0, -1.0), (2.0, 1.0)]);
+    let q = turned(&[(0.0, 1.0), (1.0, 0.0), (1.0, 2.0)], (-1.0, 1.0));
+    let s = turned(&[(0.0, 1.0), (-1.0, 2.0), (-1.0, 0.0)], (-1.0, 0.0));
+    let all = assembled(&[p, q, s]);
+    for (what, cutter, less) in [
+        (
+            "p",
+            [(1.5, 3.0), (-2.0, -0.5), (-1.0, 0.5)],
+            [0.09375, 0.0, 0.0],
+        ),
+        (
+            "q",
+            [(-2.0, -0.5), (0.5, 3.0), (-1.0, 0.9)],
+            [0.0, 0.1625, 0.0],
+        ),
+        (
+            "s",
+            [(-2.0, -0.5), (-3.0, -0.5), (-1.0, 0.9)],
+            [0.0, 0.0, 0.1625],
+        ),
+    ] {
+        let mut want: Vec<(f64, usize)> = [2.0, 2.0, 1.0]
+            .iter()
+            .zip(less)
+            .map(|(v, l)| (v - l, 1))
+            .collect();
+        want.sort_by(|x, y| x.0.total_cmp(&y.0));
+        let cutter = brick(&cutter);
+        let runs = by_solid(BooleanOp::Subtract, &all, &cutter)
+            .unwrap_or_else(|e| panic!("{what}: refused {e:?}"));
+        cites_what_it_holds(what, &runs, [&all, &cutter]);
+        let left = runs.assembled.as_ref().expect("a body");
+        assert!(same(&volumes(left), &want), "{what}: {:?}", volumes(left));
+        let held = |body: &AtRestBody<f64>| topo::FinishedBody::records(body).rows().len();
+        assert_eq!(held(left), held(&all), "{what}: each touch is carried");
+        assert!(runs.rows.is_empty(), "{what}: {:?}", runs.rows);
+        assert!(runs.unread.is_empty(), "{what}: {:?}", runs.unread);
+        match op(BooleanOp::Subtract, &all, &cutter) {
+            Ok(BooleanResult::Body(out)) => {
+                assert!(same(&volumes(&out.body), &want), "{what}, in one run")
+            }
+            other => panic!("{what}: in one run {:?}", other.map(|r| measured(&r))),
+        }
+    }
 }
 
 /// The rule's `⊔ a ∪ ⊔ b`: a volume and shells per solid, sorted, or `None` where it

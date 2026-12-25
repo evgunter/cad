@@ -502,29 +502,32 @@ result with each. One run holds it once. So:
   stopped the reading. To take it for a touch could keep the shared
   material once.
 
-*Not yet:* a run for each solid
-(`work/bypiece/a-boolean-of-a-body-whose-solids-overlap-refuses.md`).
+`[topo.by-solid]` is the door that answers there.
 
 **A Boolean of overlapping solids is a run for each.** `[topo.by-solid]`
-Every operator but a union acts on an assembly piece by piece
-([operations.operators]): `(p ⊔ q) − t` is `(p − t) ⊔ (q − t)`. One run
-of the Boolean holds each cell of an operand once. A wall of `t` inside
-both `p` and `q` belongs to the result twice, once with each, so no one
-run can state it. Today's means is `boolean_by_solid`:
+`(p ⊔ q) − t` is `(p − t) ⊔ (q − t)` ([operations.operators]), and one run
+cannot state it where `p` and `q` overlap (`[topo.one-run]`). Today's means
+is `boolean_by_solid`:
 
-- where no two solids of an operand may overlap, that operand is read
-  whole, with the records between its solids. Where two may, each of its
-  solids is a run of its own; a meet runs for each pair. A cut's tool is
-  always read whole, as its material;
-- two solids may overlap where no record is between them and they are not
-  certified apart. The test may say so of two that do not: single runs
-  are right either way;
+- a solid that overlaps another of its operand, or that no reading at rest
+  shows to hold nothing in common with another, is a run of its own. The
+  others are read in one run. A solid run by itself is right either way, so
+  a pair that is not decided needs no decision. A cut's tool is always read
+  whole, as its material;
 - each run is published with the solids that it read, and its naming is
-  about the operands as the caller holds them. So the result says which
-  solid of an operand each of its solids came of;
-- a contact recorded between two solids of an operand that two runs read
-  is carried by neither. The census of the assembled result reads it
-  again. An overlap of two results is a finding there, and not a refusal;
+  about the operands as the caller holds them;
+- the result says which solids of each operand each of its solids descends
+  from, in one form for one run or many (`SolidRuns::from`). It reads the
+  faces, so a solid of a meet that one of the other operand's holds inside
+  it descends from none of that operand's;
+- a contact recorded between two solids of an operand that two runs read is
+  carried onto what the runs left of it, by the one carry of records, and
+  cites the operand's record ([coincidence.booleans]). One that lands
+  nowhere went with the material that a run removed;
+- what two runs' results do to each other where a run made a cell of one is
+  read once, by the gate that every door has for what it made
+  ([topology.tiers]). A touch there is the operation's own record. An
+  overlap is the operand's, and is not said again;
 - a union joins two solids of its two operands where their own union is
   one solid, and leaves every other solid standing. One that would so
   fuse two overlapping solids of one operand refuses `SolidsOverlap`.
