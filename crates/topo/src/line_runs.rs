@@ -385,25 +385,41 @@ pub(crate) struct EndCell<T> {
 /// its answer turns on it.
 ///
 /// `overlap` is what the two faces' extents share, so a boundary that ends
-/// the touch may meet the locus at its very end or in band of it. A line is
-/// read a little past it ([`past_extents`]), where no boundary is.
+/// the touch may meet the locus at its very end or in band of it, which the
+/// boundary pass does not decide. A line is then read a little past it
+/// ([`past_extents`]), at one end or both, where the two may be told apart. A
+/// boundary that leaves the end at a shallow angle is decided only by the
+/// reading that stops there. Each reading is of a stretch that holds every
+/// end of the touch and is sound alone, so the first that reads answers.
 ///
 /// # Errors
 ///
 /// As [`line_runs_through_faces`] with every run asked for. Also where a
 /// member of a face's boundary is unread over a run, which may end there.
+/// Both of `overlap` itself, where no stretch past it reads either.
 pub(crate) fn touch_ends<T: geom_brep::ScalarLanes, E>(
     faces: [(&Body<T>, FaceKey); 2],
     (locus, overlap, closed): (&geom::Curve3<T>, (T, T), bool),
     band: Band,
     unread: impl Fn(usize, FaceUnread, &mut Vec<E>),
 ) -> Result<Vec<RunEnd<T>>, Vec<E>> {
-    let over = if closed {
-        overlap
-    } else {
-        past_extents(overlap, band)
-    };
-    let (runs, read) = read_runs(faces, locus, over, (band, true), &unread)?;
+    let read = |over| ends_over(faces, (locus, over, closed), band, &unread);
+    read(overlap).or_else(|why| {
+        let (lo, hi) = past_extents(overlap, band);
+        let past = [(lo, hi), (lo, overlap.1), (overlap.0, hi)];
+        let mut past = past.into_iter().filter(|_| !closed);
+        past.find_map(|over| read(over).ok()).ok_or(why)
+    })
+}
+
+/// [`touch_ends`] read over the stretch `over` of the locus.
+fn ends_over<T: geom_brep::ScalarLanes, E>(
+    faces: [(&Body<T>, FaceKey); 2],
+    (locus, over, closed): (&geom::Curve3<T>, (T, T), bool),
+    band: Band,
+    unread: &impl Fn(usize, FaceUnread, &mut Vec<E>),
+) -> Result<Vec<RunEnd<T>>, Vec<E>> {
+    let (runs, read) = read_runs(faces, locus, over, (band, true), unread)?;
     let runs: Vec<_> = runs.iter().filter(|run| run.interior).collect();
     let swept = geom_brep::curve_pair::Span::new(locus, over);
     let mut along = Vec::with_capacity(2);
@@ -713,22 +729,30 @@ mod rows {
         }
     }
 
-    /// [`super::touch_ends`] of the tops of two plates `z < 0` along `y = 0`
-    /// over `x` in `[-1, 1]`, or whether a face's boundary refused.
-    fn ends_on(outlines: [&[(f64, f64)]; 2]) -> Result<Vec<super::RunEnd<f64>>, Vec<bool>> {
+    /// The ends of the touch of two faces along `y = 0`, or for each refusal
+    /// whether it is of a face's boundary.
+    type Ends = Result<Vec<super::RunEnd<f64>>, Vec<bool>>;
+
+    /// The tops of two plates `z < 0`, read along `y = 0` over `over`: by
+    /// [`super::touch_ends`], and by [`super::ends_over`] that stretch alone.
+    fn ends_on(outlines: [&[(f64, f64)]; 2], over: (f64, f64)) -> [Ends; 2] {
         let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
         let plates =
             outlines.map(|o| crate::test_support_fixtures::prism_z::<f64>(o, -1.0, 0.0, tol));
         let line = Curve3::Line(geom::Line {
             origin: Point3::origin(),
             dir: geom_core::UnitVec3::exact_x(),
         });
-        super::touch_ends(
-            [0, 1].map(|i| (&plates[i].body, plates[i].top_face)),
-            (&line, (-1.0, 1.0), false),
-            Band::linear(tol).unwrap(),
-            |_, why, out: &mut Vec<bool>| out.push(matches!(why, super::FaceUnread::Boundary(_))),
-        )
+        let faces = [0, 1].map(|i| (&plates[i].body, plates[i].top_face));
+        let unread = |_, why, out: &mut Vec<bool>| {
+            out.push(matches!(why, super::FaceUnread::Boundary(_)));
+        };
+        let locus = (&line, over, false);
+        [
+            super::touch_ends(faces, locus, band, unread),
+            super::ends_over(faces, locus, band, &unread),
+        ]
     }
 
     /// A square past the line's stretch on every side.
@@ -750,51 +774,69 @@ mod rows {
             (-0.25, 1.0),
             (-1.0, 1.0),
         ];
-        let ends = ends_on([&notched, &WIDE]).expect("read");
+        let [ends, _] = ends_on([&notched, &WIDE], (-1.0, 1.0));
+        let ends = ends.expect("read");
         let at: Vec<f64> = ends.iter().map(|end| end.point.x).collect();
         assert_eq!(at, [-1.0, -0.25, 0.25, 1.0]);
         assert!(ends.iter().all(|end| end.is_end && end.in_band.is_none()));
     }
 
-    /// **A touch past a corner in band of it is unread**: a notch's corner
-    /// comes within the band of the line and does not reach the zero band, so
-    /// whether the touch ends there is not decided.
+    /// **A boundary left undecided beside a stretch may end it**: the line
+    /// leaves a plate by a side that stands steep to it, in band of where the
+    /// plate's extent stops at the side's corner. Read as far as the corner,
+    /// that side is undecided along a stretch whose middle is well inside the
+    /// plate, and the reading refuses. Read past the corner, the side ends
+    /// the touch.
     ///
-    /// Mutant: what the boundary left undecided over a piece passed by, red.
+    /// Mutants, each red: what the boundary leaves undecided over a run
+    /// passed by; the line read no further than the faces' extents.
     #[test]
-    fn a_touch_past_a_corner_in_band_of_it_is_unread() {
-        let tip = 5.0 * Tol::witness().eps();
-        let notched = |tip| {
-            [
-                (-1.0, -1.0),
-                (1.0, -1.0),
-                (1.0, 1.0),
-                (0.25, 1.0),
-                (0.0, tip),
-                (-0.25, 1.0),
-                (-1.0, 1.0),
-            ]
-        };
-        let clear = ends_on([&notched(0.25), &WIDE]).map(|ends| ends.len());
-        assert_eq!(clear, Ok(2));
-        let read = ends_on([&notched(tip), &WIDE]).map(|ends| ends.len());
-        assert_eq!(read, Err(vec![true]));
+    fn a_side_steep_to_the_line_ends_a_touch_only_read_past_its_corner() {
+        let tip = 20.0 * Tol::witness().eps();
+        let pointed = [
+            (-1.0, -0.5),
+            (0.1, -0.5),
+            (0.2, -tip),
+            (0.1, 0.5),
+            (-1.0, 0.5),
+        ];
+        let [ends, short] = ends_on([&pointed, &WIDE], (-1.0, 0.2));
+        assert_eq!(short.map(|ends| ends.len()), Err(vec![true]));
+        let ends = ends.expect("read past the corner");
+        assert_eq!(ends.len(), 2);
+        assert!(ends.iter().all(|end| end.is_end && end.in_band.is_none()));
     }
 
-    /// **A cell in band of an end is one that may stand there**: one plate
-    /// stops a little short of the other, by less than the band decides.
+    /// **A cell in band of an end is one that may stand there.** The band
+    /// takes three cuts as one, each in the zero band of the next: the two
+    /// sides of a slot in one plate, and past it the side of the other, which
+    /// is in band of the first.
     ///
     /// Mutant: an in-band cell read as elsewhere, red.
     #[test]
     fn a_boundary_in_band_of_an_end_may_stand_there() {
-        let by = 5.0 * Tol::witness().eps();
-        let square = |x| [(-1.0, -1.0), (x, -1.0), (x, 1.0), (-1.0, 1.0)];
-        let ends = ends_on([&square(1.0), &square(1.0 + by)]).expect("read");
-        let last = ends.iter().find(|end| end.point.x == 1.0).expect("the end");
+        let step = 0.9 * Tol::witness().eps();
+        let slotted = [
+            (-2.0, -2.0),
+            (2.0, -2.0),
+            (2.0, 2.0),
+            // The slot's sides meet a tenth below the line, `step` apart on
+            // it, and are clear of the band by the plate's side.
+            (1.0 + 21.0 * step, 2.0),
+            (1.0, -0.1),
+            (1.0, 2.0),
+            (-2.0, 2.0),
+        ];
+        let by = 1.0 + 2.0 * step;
+        let square = [(-1.0, -1.0), (by, -1.0), (by, 1.0), (-1.0, 1.0)];
+        let [ends, _] = ends_on([&slotted, &square], (-1.0, by));
+        let ends = ends.expect("read");
+        let [start, last] = &ends[..] else {
+            panic!("{} ends", ends.len())
+        };
+        assert!(start.is_end && start.in_band.is_none());
         assert!(last.is_end && last.in_band.is_some());
         assert_eq!(last.cells[0].readings.len(), 1);
         assert_eq!(last.cells[1].readings.len(), 2);
-        let start = ends.first().expect("the start");
-        assert!(start.is_end && start.in_band.is_none());
     }
 }

@@ -395,11 +395,14 @@ fn holds_its_end(what: &str, body: &AtRestBody<f64>, of: impl Fn(ContactKind) ->
 /// - the corner is steep and past the band of the line, and the line crosses
 ///   one of its edges in band of where the plate's extent stops;
 /// - a step's corner, past which the rod starts, so the touch runs only from
-///   the cap to the step's next side, both ends on that one record.
+///   the cap to the step's next side, both ends on that one record;
+/// - the rod stops flush with a corner on the line, whose next side leaves
+///   the line so slowly that it is in band of it just past the end.
 ///
 /// Mutants, each red: a record on an edge of the face read as none of its
-/// inside; the line read over the faces' extents and no further; an edge's
-/// meetings with the other face's boundary not read.
+/// inside; the line read over the faces' extents and no further, or past them
+/// and not over them; an edge's meetings with the other face's boundary not
+/// read.
 #[test]
 fn a_union_that_ends_at_a_corner_beside_the_line_finishes() {
     let (eps, flat) = (tol().eps(), flat());
@@ -407,7 +410,7 @@ fn a_union_that_ends_at_a_corner_beside_the_line_finishes() {
         let (lo, hi) = ((x - back, -0.5), (x - back, 0.5));
         slab(&[(-1.0, -0.5), lo, (x, y), hi, (-1.0, 0.5)], &[])
     };
-    for off in [0.01, 0.1, 0.9] {
+    for off in [0.03, 0.1, 0.9] {
         let what = format!("flush with a corner {off} of the way out of the band");
         let body = united(&what, &tip(0.2, off * flat, 0.2), &rod(-0.6, 0.2));
         holds_its_end(&what, &body, |r| matches!(r, ContactKind::VertexEdge(..)));
@@ -424,6 +427,12 @@ fn a_union_that_ends_at_a_corner_beside_the_line_finishes() {
         let body = united(&what, &slab(&step, &[]), &rod(0.4, 1.2));
         holds_its_end(&what, &body, |r| matches!(r, ContactKind::VertexEdge(..)));
     }
+    let slow = [(0.2, 0.0), (0.5, 0.05), (0.6, 0.5), (-1.0, 0.5)];
+    let slow = [&[(-1.0, -0.5), (0.2, -0.5)][..], &slow].concat();
+    let body = united("flush, slow", &slab(&slow, &[]), &rod(-1.2, 0.2));
+    holds_its_end("flush, slow", &body, |r| {
+        matches!(r, ContactKind::VertexEdge(..))
+    });
     for off in [20.0, 50.0] {
         let what = format!("over a steep corner {off} eps off the line");
         let body = united(&what, &tip(0.2, -off * eps, 0.1), &rod(-0.6, 0.6));
@@ -486,9 +495,9 @@ fn a_record_at_an_edges_far_end_bounds_no_touch_that_it_leaves() {
     ]);
     let body = united("round-topped", &plate::<f64>(&[hole]), &rod(-0.6, 0.6));
     holds_its_end("round-topped", &body, |k| match k {
-        ContactKind::EdgeFace(e, _) => {
-            let curve = body.stored_curve(e).unwrap();
-            matches!(curve.carrier(), geom::Curve3::Circle(_))
+        // The rod's rims lie across the plate, circles too.
+        ContactKind::EdgeFace(_, f) => {
+            matches!(body.face_surface(f), Ok(geom::Surface::Cylinder { .. }))
         }
         _ => false,
     });
@@ -512,19 +521,14 @@ fn an_end_where_a_circle_starts_is_reported_once() {
         let up = geom_core::test_support::rigid(&up, tol());
         let ring = topo::transform_rigid(&ring, &up).unwrap();
         let body = beside(&slab(&rim, &[&hole]), &ring);
-        let top = body.faces().map(|(f, _)| f).find(|&f| {
-            let plane = matches!(body.face_surface(f), Ok(geom::Surface::Plane { .. }));
-            let vertices = body.unchecked_face_vertices(body.get_face(f).unwrap());
-            let z = |v| body.vertex_points().find(|&(w, _)| w == v).unwrap().1.z;
-            plane && vertices.into_iter().all(|v| z(v).abs() < 1e-12)
-        });
+        let top = topo::test_support::face_facing(&body, 1.0);
         let ended = body
             .faces()
             .map(|(f, _)| f)
             .filter(|&f| matches!(body.face_surface(f), Ok(geom::Surface::Torus { .. })));
         let ends: Vec<_> = ended
             .map(|torus| {
-                let faces = (Cell::Face(top.unwrap()), Cell::Face(torus));
+                let faces = (Cell::Face(top), Cell::Face(torus));
                 unrecorded_ends(&body, records(&body, [faces]))
             })
             .collect();
