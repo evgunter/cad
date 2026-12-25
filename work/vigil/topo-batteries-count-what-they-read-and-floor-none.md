@@ -42,6 +42,28 @@ A smaller one of the same kind:
 both outcomes to mean anything" and floors `closed` at one of forty
 cells; `refused` is only printed.
 
+Two in `crates/topo/tests/union_flush_onto_edge_contact.rs`, where the
+rows assert plenty else and one named claim is unfloored:
+
+- `assert_classes` (`:96`) is the only reader there of
+  `naming.edge_classes`, and skips a row whose vertex the operand does
+  not hold (`continue`, twice). It returns nothing, so an op that writes
+  no class row, or only rows it skips, passes the check whose doc says
+  "red where a pair's rows are kept apart". It should return the count it
+  read, and each caller whose op meets a vertex pair should floor it.
+- `joined_folds_certify_and_build_one_body_in_every_order` (`:270`) says
+  the six orders' bodies have one vertex, edge and face count, "for each
+  span (16, 24 and 12)", and asserts only that the six agree. The counts
+  belong in the assertion.
+
+And one in `crates/topo/tests/a_keel_on_the_floor_subtracts_as_a_slit.rs`:
+`a_fate_edge_touching_a_corner_of_its_faces_division_builds` (`:1751`)
+says 9 of its 18 cells reach the arm it is named for, and nothing reads
+whether any does: `builds_against` is handed no corners, so its count is
+always zero. Its sibling
+`a_fate_corner_inside_an_edge_of_its_faces_division_builds` asserts
+`read > 0` on exactly the cells its doc names, which is the shape to copy.
+
 ## What a unit here owes
 
 A floor per tally, through `test_utils::vacuity::Exposure`, set from a
