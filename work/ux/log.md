@@ -5142,3 +5142,16 @@ the landing before it cost a frame.
   every frame, the dragged block has 11 pictures a second where it had 14: the
   next edit comes sooner, and gives the run up. `ux/a-drags-run-ends` is asked to
   measure that drag, since its rule should cure it.
+
+**2026-12-25 20:00Z. A mate's row keeps what it knew of a body that is
+worked out again** (PR 11216, read by the orchestrator; about thirty lines).
+
+- **Two features that merge within the hour are read together afterwards.**
+  PR 11086 (a flag and a pivot) and PR 10950 (a run lands as far as it has got)
+  passed every test together, on the merge of the two. Reading the one for reads
+  of a run found that corners of other bodies were offered for a pivot; the lane,
+  looking through the rest in the same way, found a worse one.
+- **PR 10950 had missed a reader, and three reviews with it**: a pick made while
+  a body is worked out read the whole row again, and forgot which way that body's
+  face looks (`MateRow::read_carriers`). It needs no pivot; any kind of mate had
+  it.

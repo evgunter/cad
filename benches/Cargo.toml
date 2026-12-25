@@ -57,7 +57,7 @@ name = "pncad-bench"
 version = "0.0.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
-rust-version = "1.97.0"
+rust-version = "1.97.1"
 publish = false
 
 # The authoring façade, exactly as a library consumer would take it: the
