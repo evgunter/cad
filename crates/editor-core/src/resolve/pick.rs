@@ -1203,11 +1203,11 @@ impl PickMemo {
             naming_key: stand.naming_key(),
         };
         (sources.into_iter())
-            .filter(|(body, held, _, _)| {
+            .filter(|(body, held, _)| {
                 !(self.nodes.get(&(node, *body)))
                     .is_some_and(|entry| entry.answers(eval, held.holding(), &keys, delta, tol))
             })
-            .map(|(body, held, _, _)| (body, held.holding().at_f64().faces().count()))
+            .map(|(body, held, _)| (body, held.holding().at_f64().faces().count()))
             .collect()
     }
 
@@ -1353,7 +1353,7 @@ impl NodePick {
             return Vec::new();
         };
         (sources.into_iter())
-            .map(|(body, held, _, _)| (body, Arc::clone(held.holding().arc())))
+            .map(|(body, held, _)| (body, Arc::clone(held.holding().arc())))
             .collect()
     }
 
