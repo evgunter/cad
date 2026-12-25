@@ -441,9 +441,9 @@ fn a_filleted_boxs_top_reads_eight_stored_tangents_over_its_box() {
     );
 }
 
-/// **A drawn cusp is no tangent joint**: the lune's kiss stores a
-/// tangency (the two walls are tangent cylinders), and the fold decides
-/// an end there, so the read refuses it as a cusp, at every lane.
+/// **A drawn cusp is no tangent joint**: the lune's walls are tangent
+/// cylinders on the ruling they share, and the fold decides an end there,
+/// so the read refuses it as a cusp, at every lane.
 #[test]
 fn a_lunes_drawn_cusp_refuses_as_a_cusp_at_f64_interval_and_in_the_replay() {
     let f = a_lune();

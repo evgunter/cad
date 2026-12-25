@@ -11,13 +11,13 @@
 //! surface record, a seam by identity (`edge_wedge`'s
 //! `one_surface_seam`), no margin read; then the whole-edge fold
 //! ([`crate::edge_wedge()`]), whose class must be a decided crease or
-//! seam. Only a stored tangency (`TangentIntersection`) stands in for a
-//! class the fold leaves undecided: it is a seam or an end, and an end is
-//! a cusp of the loop, no tangent joint, so the fold must not decide an
-//! end ([`LoopJointRefusal::Cusp`]) and must have a reach to read over
-//! ([`LoopJointRefusal::Unread`]). A stored `Intersection` states where
-//! the edge lies and not how the walls meet along it, so it answers
-//! nothing here.
+//! seam. A decided end is a cusp of the loop, whatever the edge stores,
+//! and no tangent joint ([`LoopJointRefusal::Cusp`]). Only a stored
+//! tangency (`TangentIntersection`) stands in for a class the fold leaves
+//! undecided: it is a seam or an end, so the fold must have a reach to
+//! read over ([`LoopJointRefusal::Unread`]). A stored `Intersection`
+//! states where the edge lies and not how the walls meet along it, so it
+//! answers nothing here.
 
 use geom_core::Band;
 
@@ -129,9 +129,8 @@ pub enum LoopJointRefusal {
         /// The fold's class.
         class: geom_brep::WedgeClass,
     },
-    /// The edge between the walls states a tangency and the fold
-    /// decides an end there: the walls turn back on each other, a cusp
-    /// of the loop, no tangent joint.
+    /// The fold decides an end at the edge between the walls: they turn
+    /// back on each other, a cusp of the loop, no tangent joint.
     Cusp {
         /// The vertex.
         vertex: VertexKey,
@@ -218,8 +217,7 @@ impl core::fmt::Display for LoopJointRefusal {
             } => write!(
                 f,
                 "{vertex}, where {arriving} meets {leaving}: the edge between their walls, \
-                 {between}, states a tangency where the walls turn back on each other, a cusp: \
-                 no tangent joint"
+                 {between}, is where the walls turn back on each other, a cusp: no tangent joint"
             ),
             Self::Unread {
                 vertex,
@@ -371,14 +369,12 @@ fn wedge_of<T: crate::props::AtRestPolicy>(
     let class =
         crate::edge_wedge::edge_wedge_fold_class(body, edge, band).ok_or(NoJoint::Unread)?;
     match (stored, class) {
-        (true, C::End { .. }) => Err(NoJoint::Cusp),
+        (_, C::End { .. }) => Err(NoJoint::Cusp),
         (true, C::Lamina) => Err(NoJoint::Undecided(class)),
         (true, _) => Ok((LoopJointKind::Tangent, JointRead::Stored)),
         (false, C::Crease) => Ok((LoopJointKind::Corner, JointRead::Fold(class))),
         (false, C::Seam { .. }) => Ok((LoopJointKind::Tangent, JointRead::Fold(class))),
-        (false, C::End { .. } | C::Lamina | C::Mixed(_) | C::InBand(_)) => {
-            Err(NoJoint::Undecided(class))
-        }
+        (false, C::Lamina | C::Mixed(_) | C::InBand(_)) => Err(NoJoint::Undecided(class)),
     }
 }
 

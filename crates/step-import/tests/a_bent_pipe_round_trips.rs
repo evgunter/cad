@@ -770,7 +770,8 @@ fn a_taper_off_the_section_circle_refuses_in_band() {
 
 /// **A ball on a bend's end round-trips on the circle it meets it at**: a
 /// ball wider than the pipe, united with it, whose centre stands behind the
-/// end on the pipe's own line.
+/// end on the pipe's own line. The union states the circle by a point on it,
+/// and the import by the row it is of both walls.
 #[test]
 fn a_ball_on_a_bends_end_comes_back_on_its_circle() {
     let (behind, radius) = (0.1, TUBE.hypot(0.1));
@@ -797,6 +798,11 @@ fn a_ball_on_a_bends_end_comes_back_on_its_circle() {
     let cap = radius - behind;
     let want =
         PI * TUBE * TUBE + PI * (4.0 * radius.powi(3) - cap * cap * (3.0 * radius - cap)) / 3.0;
-    let back = round_trip("knob", &knob, want);
-    assert_eq!(made_of(&back), made_of(&knob));
+    let back = made_of(&round_trip("knob", &knob, want));
+    let mut sent = made_of(&knob);
+    let rows = back.get("edge structural").copied().unwrap_or(0);
+    assert_eq!(rows, 2, "the circle's two halves: {back:?}");
+    *sent.get_mut("edge witness").expect("the union's circle") -= rows;
+    assert_eq!(sent.insert("edge structural".to_owned(), rows), None);
+    assert_eq!(back, sent);
 }

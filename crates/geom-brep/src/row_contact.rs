@@ -55,9 +55,6 @@ pub fn analytic_shared_row<T: Decide>(
 ) -> Option<crate::CurveSelector<T>> {
     let [(ka, wa), (kb, wb)] = walls;
     let [ia, ib] = analytic_row_images([wa, wb], carrier, (t0, t1), band)?;
-    for (key, wall, image) in [(ka, wa, &ia), (kb, wb, &ib)] {
-        row_clear_of_singularities(key, wall, image, (t0, t1), band).ok()?;
-    }
     let row = crate::SharedRow::new(pair, (ka, ia), (kb, ib))?;
     Some(crate::CurveSelector::Structural(
         crate::Structural::SharedRow(row),
@@ -103,8 +100,9 @@ pub fn row_on_its_walls<T: Decide>(
 }
 
 /// The two walls' images of `carrier` over `(t0, t1)` where each is a row
-/// of its wall's analytic chart, [`analytic_shared_row`]'s pick for a reader
-/// that holds the two surfaces and no key of theirs.
+/// of its wall's analytic chart, clear of the chart's singular points:
+/// [`analytic_shared_row`]'s pick for a reader that holds the two surfaces
+/// and no key of theirs.
 pub fn analytic_row_images<T: Decide>(
     [wa, wb]: [&Surface<T>; 2],
     carrier: &Curve3<T>,
@@ -116,7 +114,14 @@ pub fn analytic_row_images<T: Decide>(
     };
     let (ia, ib) = (image(wa)?, image(wb)?);
     let rows = crate::certify::pair_rows([(wa, &ia), (wb, &ib)], (t0, t1), band);
-    (rows == Some([WallRow::Analytic, WallRow::Analytic])).then_some([ia, ib])
+    if rows != Some([WallRow::Analytic, WallRow::Analytic]) {
+        return None;
+    }
+    for (wall, image) in [(wa, &ia), (wb, &ib)] {
+        // The key names the wall in a refusal, and none is told here.
+        row_clear_of_singularities(SurfaceKey::default(), wall, image, (t0, t1), band).ok()?;
+    }
+    Some([ia, ib])
 }
 
 /// **A row of `wall` keeps clear of its chart's singular points over
