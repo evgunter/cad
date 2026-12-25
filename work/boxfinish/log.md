@@ -7322,3 +7322,30 @@ answers at `f64` at the least tolerance, against main.
   leaves it undecided. Units of ours that ask through it are measured again: the ring trio (PRs 11156, 11167 and the third)
   and the edge's end near a rim (`off_the_rim`). The deletion counts from a main that has it.
 - **main is on rustc 1.97.1** (BORDERS, PR 11223): 1.97.0 could answer a comparison wrongly in an optimised build.
+
+## 2026-12-25 21:40Z — PRs 11138, 11240 and 11242 merged; a chain of cuts that main has lost
+
+- **main did not compile** from 20:57Z to 21:06Z: PRs 11053 and 11225 were each green alone. SCALAR's PR 11239 named the
+  missing type, and with that a cover's points were read by a ladder again that stops at the first point in the band.
+  **PR 11240** (498ad5c4e59) gives back what 11225 gained: the points are read under a certificate (one closed side holds
+  them all, so one that decides speaks for every member).
+- **PR 11138 merged** (03d01438f6a): a line beside a cylinder's wall, and a spiric beside a plane, are asked first whether
+  they stand clear.
+- **PR 11242 merged** (f1e847bd103): three slow torus rows hold, per run, which paths a ring's side is read off, and no
+  longer a total of verdicts that every change to a reader moves.
+- **A regression on main, being traced**: two steps in chains of cuts (`chain/50` step 11, `chain/70` step 9) build at
+  838908d89da and refuse at fd87bd8bc9d with `CarryRefused { refusal: Unread }`, at `f64`. P0 until shown otherwise.
+- **PR 11227's review: approve with fixes, no MAJOR.** About one draw in a hundred pays three to five times its cost; the
+  fix pass bounds what an attempt hands on.
+- **PR 11235's review: not mergeable, one MAJOR**: two lines are not asked, before their overlap's length, whether they
+  meet at one point, as two arcs are. Its author also counted main's own answers on short tilted pairs that a box and its
+  member give differently (106 at 1e-9); first question of the fix pass is whether a body can hold such a pose.
+- **PR 11247 opened** (a separating test that did not part a pair leaves nothing where the pair itself is answered): the
+  bell at ±1 mm leaves nothing open. Read and right but for one place: the directions proposed to all pairs were read
+  inside the first pair's test, so a direction left undecided was lost with it. **What several candidates share is asked
+  outside any one candidate's scope that may be dropped.**
+- **The arcsine unit's cost is found**: the retries with fewer atoms ran with the folds on, on four asks of one reading
+  (`SphereFaceRead::LoopCusp`) that never prove anything. Those asks are already four fifths of what main spends on a die
+  with pips, so they are looked at first.
+- **Far origins**: a section's height is read from the run's own start in the quarter ball's PR. Main's other readers of
+  that shape are held by the scaled session box (geom-core README, "Stored lengths").
