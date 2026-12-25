@@ -75,10 +75,12 @@ pub struct RationalSpanQ {
 /// terms cancel, so its rounding grows about threefold per degree and no
 /// piece count removes it: at this degree it leaves a unit quarter arc's
 /// area `2·10⁻¹¹` wide, at 16 `6·10⁻⁹` and at 29 `9·10⁻³`.
+// work-bound: construction — a span past it is read in Bernstein form, with other bits
 const POWER_DEGREE_MAX: usize = 11;
 
 /// The degree each cut piece of a [`SpanForms::Bernstein`] span is as
 /// narrow as ([`RationalEdgeQ::cut`]).
+// work-bound: unspendable — no loop: divides a degree into cuts
 const CUT_DEGREE: usize = 7;
 
 /// How a span's four channels, `B`'s three and `w`, are held.
