@@ -1745,7 +1745,10 @@ pub enum ValidationError {
     /// the winding round a point whose clearance is a distance in space
     /// (`SplineSideRead::Clearance`). Posture inherited
     /// from check 7: only a DEFINITE disagreement refuses; an
-    /// escalated/degenerate/out-of-inventory derivation is exempt.
+    /// escalated/degenerate/out-of-inventory derivation is exempt. A spline
+    /// face's side refuses where it is not read, and the other kinds' passes:
+    /// whether it should refuse too is open
+    /// (`work/scalar/check-6-passes-an-analytic-curved-face-whose-side-it-does-not-read.md`).
     ///
     /// **What is exempt, in full**:
     ///
@@ -1782,29 +1785,10 @@ pub enum ValidationError {
     ///   no closed form parses, a refusal or an escalation of the lane).
     ///   A cylinder or sphere face whose trims no closed form parses (a
     ///   section curve, an ellipse) is otherwise read through the lane;
-    /// * a spline face whose loops read no side, each cause a
-    ///   variant of `crate::spline_trim::ChartSideUnread`, which
-    ///   `crate::spline_trim::chart_side`'s `# Errors` cites: a pending
-    ///   face; a chart decided closed in a channel it states no period
-    ///   for, or another; an outer loop that lifts to no row, or loops
-    ///   that wind a closed channel by windings that do not sum to zero
-    ///   along one channel; loops that wind one channel of a chart closed in
-    ///   both, whose traversal describes either of the two bands between
-    ///   them and so encodes no side (`Unencoded`); a
-    ///   loop whose rows do not lift (a row unstored, a joint element
-    ///   missing); a row moved by a period the chart does not decide
-    ///   closed, or onto the twin sheet; an image of a kind the trim reads
-    ///   no pieces of; a weight not shown positive or a coordinate with no
-    ///   finite bracket; a chart whose Bézier cells do not cut, where a
-    ///   joint is closed by a segment; no point found that the loops wind
-    ///   round and that stands clear of them (`NotFound`); loops that bound
-    ///   no one region, since they cross, run alike, or lie outside each
-    ///   other (`NoOneRegion`); and a reading that reached its cap
-    ///   (`RanOut`). *Not yet:* each of the last three is a side that the
-    ///   tolerance or the work leaves open, and is to refuse
-    ///   (`work/scalar/a-mean-width-or-thickness-is-not-a-distance-margin.md`);
-    ///   windings that do not sum to zero are RESTFRONT's
-    ///   `a-wrong-sense-spline-wall-whose-windings-the-strip-form-does-not-read-passes-check-6`.
+    /// * a spline face whose loops encode no side: they wind one channel of
+    ///   a chart closed in both, and bound two bands of it, the one under
+    ///   either bit. A spline face whose side is not read for any other
+    ///   cause refuses ([`Self::SplineSideUnread`]).
     ///
     /// S11's honest `sense: false` faces (a washer's bore, a die's
     /// dimples) PASS: their traversals already place the material on
@@ -1814,6 +1798,21 @@ pub enum ValidationError {
         /// The inside-out face: its `sense` bit contradicts the
         /// material side its boundary traversal encodes.
         face: FaceKey,
+    },
+    /// Tier 3 (check 6, curved arm): **which side of a spline face its loops
+    /// bound is not read** (`crate::spline_trim::chart_side`), so whether
+    /// the face is inside-out is undecided. An outline that is one point, or
+    /// that holds a self-loop with no curve yet, is tier 2's, and a face
+    /// with no surface yet check 1's.
+    ///
+    /// The search for the point that a side is read at is not proved to find
+    /// one, so a sound face can refuse as [`crate::SplineSideWhy::NotFound`]
+    /// (`work/scalar/the-search-for-a-spline-faces-point-is-not-proved-to-find-one.md`).
+    SplineSideUnread {
+        /// The face.
+        face: FaceKey,
+        /// Why.
+        why: crate::SplineSideWhy,
     },
     /// Tier 3, check 6 — **a sphere seam region's faces overlap**: under
     /// their sense bits its members claim the region `times` times
@@ -5858,6 +5857,7 @@ impl ValidationError {
                  swapped, or the face is inside-out){defect}"
             ),
             Self::LoopTurnUndecided { unread, .. } => write!(f, "{}", unread.written(None, at)),
+            Self::SplineSideUnread { why, .. } => write!(f, "{}", why.written(at)),
             Self::LoopTurnUncertified { .. } => write!(
                 f,
                 "which way a loop of a flat face turns cannot be read: the area beside one of \
@@ -6693,6 +6693,7 @@ impl ValidationError {
             Self::LoopTurnUndecided { unread, .. } => {
                 unread.why.end(&unread.gap, None).standing(rest)
             }
+            Self::SplineSideUnread { why, .. } => why.end().standing(rest),
             Self::RingContactEscalated { source, .. } => {
                 hole_inside_end(&source.margin).standing(rest)
             }
@@ -7462,7 +7463,9 @@ pub(crate) fn closed_by_tier<T: Real>(
 ///    the loop is a slit whose touches go to the at-rest gate) and a
 ///    curved face's
 ///    stored `sense` bit against the material side its own boundary
-///    traversal encodes ([`ValidationError::CurvedSenseInverted`]).
+///    traversal encodes ([`ValidationError::CurvedSenseInverted`], and on a
+///    spline face [`ValidationError::SplineSideUnread`] where that is not
+///    read).
 ///    Beside them, **chart singularities as vertices**: every chart
 ///    singularity in a face's closure is a vertex of it, so a sphere's
 ///    pole or a cone's apex in a face's interior or inside one of its
@@ -9903,8 +9906,11 @@ pub(crate) fn tier3_local_checks_marked<
     // keeps its POSITIVE volume (this arm refuses their walls; the
     // planar arm above, their arc-bounded caps).
     //
-    // Posture inherited (check 7): only a DEFINITE disagreement
-    // refuses. A failed derivation (escalated classification,
+    // Posture inherited (check 7), on the analytic kinds: only a DEFINITE
+    // disagreement refuses, and whether an unread side should is open
+    // (`work/scalar/check-6-passes-an-analytic-curved-face-whose-side-it-does-not-read.md`).
+    // A spline face whose side is not read refuses as that
+    // (`SplineSideUnread`). A failed derivation (escalated classification,
     // degenerate/out-of-inventory boundary, an uncertifiable loop) is
     // EXEMPT here — corrupt structure is tier 1/2's job, an
     // uncomputable volume is check 7's. A cylinder or sphere face whose
@@ -9960,13 +9966,22 @@ pub(crate) fn tier3_local_checks_marked<
             // A spline face's side is the sign of its loops' winding in
             // its chart round a point that stands clear of every edge
             // (`crate::spline_trim::chart_side`), held against the bit as
-            // the analytic kinds' is. A face whose side does
-            // not read is exempt, its cause typed and not kept (the
-            // posture above; the classes listed on `CurvedSenseInverted`).
-            if let Ok(side) = crate::spline_trim::chart_side(body, face_key, band)
-                && (side == Sign::Positive) != face.sense.same_sense()
-            {
-                errors.push(ValidationError::CurvedSenseInverted { face: face_key });
+            // the analytic kinds' is. A side that is not read refuses, unless
+            // another tier or check says why, or the loops encode none
+            // (`crate::spline_trim::ChartSideUnread::refused`).
+            match crate::spline_trim::chart_side(body, face_key, band) {
+                Ok(side) if (side == Sign::Positive) == face.sense.same_sense() => {}
+                Ok(_) => errors.push(ValidationError::CurvedSenseInverted { face: face_key }),
+                Err(unread) => {
+                    errors.extend(
+                        unread
+                            .refused()
+                            .map(|why| ValidationError::SplineSideUnread {
+                                face: face_key,
+                                why,
+                            }),
+                    )
+                }
             }
             // A spline face with a collapsed side is kept for the
             // chart-singularity arm below, which reads its loops alone.
@@ -11020,7 +11035,9 @@ fn one_way_from_a_corner<T: Real>(body: &Body<T>, a: HalfEdgeKey, b: HalfEdgeKey
 /// (`LoopRoleInverted`, `CurvedSenseInverted`), in report order: a face
 /// whose loops or sense say its region is the other side, which a reading
 /// of its region would refuse again under another name. Pinch corners and
-/// the region arm read past them.
+/// the region arm read past them. A face whose side is not read
+/// (`SplineSideUnread`) is not one of these: the region arm often names the
+/// loop at fault, which that finding does not, so both are kept.
 fn orientation_refused(errors: &[ValidationError]) -> impl Iterator<Item = FaceKey> + '_ {
     errors.iter().filter_map(|e| match e {
         ValidationError::LoopRoleInverted { face, .. }

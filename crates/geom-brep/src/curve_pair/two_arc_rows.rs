@@ -83,6 +83,44 @@ fn a_shared_vertex_reads_alike_over_a_box_on_the_radius() {
     }
 }
 
+/// **The two halves of a circle are read over a box of its radius as at its
+/// middle**: a radius of 0.25 m, and 0.25 ± 0.24 m, either way round, and the
+/// second half drawn from the other side, which turns its axis over. They
+/// run alike or opposite by their axes, and the radius is a length either
+/// has. Red where the sense is read off the axis times the radius twice,
+/// normalized: over the box the radius is then divided by itself, and the
+/// cosine's low end is in the band.
+#[test]
+fn two_halves_of_a_circle_are_read_over_a_wide_box_of_its_radius() {
+    let budget = SymBudget {
+        max_terms: 4096,
+        max_degree: 128,
+    };
+    fn halves<T: StoresFoot>(r: T, down: bool) -> (Option<(bool, usize)>, bool) {
+        let (c, d) = (rim(r, 0.0, false), rim(r, 0.0, down));
+        let at = |(lo, hi): (f64, f64)| (T::from_f64(lo), T::from_f64(hi));
+        let second = if down { (-TAU, -PI) } else { (PI, TAU) };
+        let (a, b) = (Span::new(&c, at((0.0, PI))), Span::new(&d, at(second)));
+        let bracket = geom_core::k_stats::Bracket::open();
+        let met = [meet(&a, &b, band()), meet(&b, &a, band())];
+        let open = !bracket.finish().escalations.is_empty();
+        let [ab, ba] = met.map(|m| m.ok().map(|m| (m.shares_a_run(), m.points.len())));
+        assert_eq!(ab, ba, "the two orders");
+        (ab, open)
+    }
+    for down in [false, true] {
+        let point = halves::<f64>(0.25, down);
+        assert_eq!(point, (Some((false, 2)), false), "f64, turned over: {down}");
+        let (lo, hi) = (0.01, 0.49);
+        let over = || {
+            let r = Interval::from_bounds(lo, hi);
+            halves::<Sym<Interval>>(Sym::param_over(ParamSymbol::new(1), r, lo, hi), down)
+        };
+        let over = with_session_retry(budget, SymRules::shipped(), SymRetry::kept_atom(), over).0;
+        assert_eq!(over, point, "over the box, turned over: {down}");
+    }
+}
+
 /// **Two arcs of one circle are a run where they overlap and none where they
 /// do not**: half and whole turns, arcs past half a turn, two shared
 /// stretches, an end opposite the other's middle, either sense and either

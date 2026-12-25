@@ -267,6 +267,7 @@ fn copies<T: StoresFoot>(
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod rows {
     use super::{Common, Span, end_along, run_of};
     use geom_core::test_support::RawEnds as _;
