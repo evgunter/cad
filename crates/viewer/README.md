@@ -1714,8 +1714,39 @@ decisions are:
 - **A turn that no mate fixes is the least turn**, so that a mate moves
   the copy no more than it must.
 - **A new row with an empty seat is not part of the placement yet**, and
-  stops nothing. A row that was loaded and lost its pick holds the
-  draft, because leaving it out would delete the mate.
+  stops nothing. But a pick that is wrong holds the draft until it is
+  replaced or its row removed: one that the row's kind does not read, or
+  two on one side that make no pose together. A row that was loaded and
+  lost its pick holds the draft too, because leaving it out would delete
+  the mate.
+- **A flag is a flat face and a line in it, a pivot an axis and a point
+  on it**, each picked on each part. The line is an edge of the face, or a
+  second flat face, which is how "this side level with that side" is
+  said: of two faces, the first is the one that rests. A further face
+  starts the side again, since a line goes with its face, but where the
+  line held is an edge of some other face, it takes that edge's place. A
+  rim, a cone or a ring is a pivot by itself; otherwise it is a flat face
+  and then one of its corners, and only those corners are offered. What is
+  drawn is the pose that the two make, by the kernel's own read
+  (`pncad::select::entity_pose_beside`): the line the way it runs, or the
+  axis with its point. Two that make none are refused as they are picked.
+- **Two faces picked to meet open opposed, whatever the kind.** The
+  outward normals of a part's bottom and a plate's top are read opposite
+  ways, so mated as read the part stands inside the plate, and no check
+  refuses that. A plane and a flag open opposed. A pivot opens in the
+  sense that sets its flat faces against each other: a face picked, or the
+  one that a rim bounds, whichever way the rim's own axis runs. Where a
+  side has no such face, as a cone has not, it opens as an axis does. *Not
+  yet* by which side of a cone the material is on
+  (`work/ux/a-cones-pivot-opens-by-its-axis-and-may-land-head-down.md`).
+- **A row holds one sense**, wherever the bundle wrote its flips, so a
+  seat picked again leaves the copy the way up it was. A pivot keeps how
+  its sides' flat faces look at each other, since another rim's axis may
+  run the other way. The sides are written as they were until something on
+  them changes.
+- **An offset runs out of the target's face**, or along a pivot's axis the
+  way that its arrow points. It is offered only where the direction can be
+  named: not on a flag that is itself a variable.
 - **A new row opens in the sense that agrees with a mate before it**,
   whatever their kinds and whichever side was picked first. The mates
   that stay are asked in turn, then the landed ones being removed, and
