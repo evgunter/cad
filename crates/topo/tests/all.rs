@@ -571,4 +571,5 @@ mod the_placed_boolean_door_is_the_pair_door;
 mod three_solids_on_one_line;
 #[path = "two_copies_filling_one_volume.rs"]
 mod two_copies_filling_one_volume;
+#[path = "zz_names_pair_probe.rs"]
 mod zz_names_pair_probe;

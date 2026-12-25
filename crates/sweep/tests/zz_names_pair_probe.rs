@@ -205,3 +205,75 @@ fn a_curved_pairs_verdict_in_a_crowd_is_its_verdict_alone() {
     }
     assert!(bad.is_empty(), "{} rows", bad.len());
 }
+
+/// Runs this binary's rows under a mutant and prints what goes red.
+fn zz_under(m: &str) {
+    let exe = std::env::current_exe().unwrap();
+    let out = std::process::Command::new(exe)
+        .args([
+            "census",
+            "at_rest",
+            "escalat",
+            "interfer",
+            "apart",
+            "overlap",
+            "wedge",
+            "touch",
+            "seam",
+            "undecided",
+            "crossing",
+            "finding",
+        ])
+        .args(["--skip", "zz_"])
+        .env("MUT", m)
+        .env_remove("NEXTEST")
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&out.stdout);
+    for l in text.lines() {
+        if l.ends_with("... FAILED") || l.starts_with("test result") {
+            println!("MUT {m}: {l}");
+        }
+    }
+    panic!("shown");
+}
+#[test]
+fn zz_mut_none() {
+    zz_under("none");
+}
+#[test]
+fn zz_mut_main_reach() {
+    zz_under("main_reach");
+}
+#[test]
+fn zz_mut_same_solid_none() {
+    zz_under("same_solid_none");
+}
+#[test]
+fn zz_mut_cell_one() {
+    zz_under("cell_one");
+}
+#[test]
+fn zz_mut_unread_meets() {
+    zz_under("unread_meets");
+}
+#[test]
+fn zz_mut_between_none() {
+    zz_under("between_none");
+}
+#[test]
+fn zz_mut_place_cell() {
+    zz_under("place_cell");
+}
+#[test]
+fn zz_mut_place_none() {
+    zz_under("place_none");
+}
+#[test]
+fn zz_mut_esc_none() {
+    zz_under("esc_none");
+}
+#[test]
+fn zz_mut_no_retain() {
+    zz_under("no_retain");
+}
