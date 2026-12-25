@@ -18,8 +18,8 @@ test, which expands the floor's maxima, minima and roots into a normal form
 to show that it is zero, and the caller asked only whether it is positive.
 In `region.rs` one such question took 33 s, and another was still running
 minutes later when it was stopped.
-`region.rs` now decides its three as bounds (`Margin::hull_bound`):
-`past_twice_the_band`, `one_side_along` and `Places::passes`.
+`region.rs` now decides two readings as bounds (`Margin::hull_bound`):
+`past_twice_the_band` and `Places::passes`.
 
 **These ask the same kind of question at the caller's scalar, as a value:**
 
@@ -31,6 +31,9 @@ minutes later when it was stopped.
   another;
 - `ReachRead::FoldBinds` (`crates/geom-brep/src/reach.rs:225`), which asks
   only whether a difference of two lengths is positive;
+- `region::one_side_along` (`crates/topo/src/region.rs`), which reads a line
+  edge's offsets from a ruling's plane and gives up on a zero. Marked, its
+  walks go (2 beside a ruling edge on the leg, on commit `7f8c849e8`);
 - `validate::definitely_positive` (`crates/topo/src/validate.rs:525`), the
   door through which `depth_gap.rs` and others ask for a positive alone.
 
