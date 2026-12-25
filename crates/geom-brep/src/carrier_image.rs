@@ -529,14 +529,16 @@ impl<'a, T: Decide + Bounds> Wall<'a, T> {
         core::array::from_fn(|k| self.laps[k].map_or(uv[k], |l| l.lifted(uv[k], n[k])))
     }
 
-    /// The wall's point at a chart point of the path.
-    fn point(&self, uv: Point2<f64>) -> Point3<T> {
+    /// The wall's point at a chart point of the path, a foot or a foot put
+    /// on a seam's line: read for how far apart two such points stand, in
+    /// `f64`, to place the image its certificate then decides.
+    fn point(&self, uv: Point2<f64>) -> Point3<T>
+    where
+        T: geom_core::CertifiedEnclosure,
+    {
         let uv = [uv.x, uv.y];
         let [u, v] = self.base(uv, self.lap(uv));
-        // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — Wall::point: a
-        //   chart point of the wall image's foot path, read as a place of the wall; the image is
-        //   evidence its certificate decides
-        self.net.eval(T::from_computed(u), T::from_computed(v))
+        self.net.eval_at(u, v)
     }
 
     /// The sides the path is held to: the wall's rectangle, less the sides
@@ -1078,7 +1080,11 @@ where
 // bounds: edge-lane — PR 6532 and PR 7032 under the M7-8 / C2 precedent, retroactive Ev review: the
 // path's stretches within the image's share of a seam, the wall read at middles, at carrier_image's
 // bound; decides on no bracket
-fn settled_on_seams<T: Decide + Bounds>(wall: &Wall<'_, T>, feet: &mut [Foot], within: f64) {
+fn settled_on_seams<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
+    wall: &Wall<'_, T>,
+    feet: &mut [Foot],
+    within: f64,
+) {
     for axis in 0..2 {
         let Some(laps) = wall.laps[axis] else {
             continue;
