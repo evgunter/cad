@@ -19,6 +19,8 @@ Beside the ones in the PR's body. Say of each: held or broken, and how you tried
 7. **A run that is given up finishes its placements and begins nothing else.** What does that cost in a document of many placements, when edits come faster than runs end?
 8. **Nothing small got slower**: a one-block document, the corpus, a script through Python, a drive.
 
+9. **A window that never settled.** The lane's frame measurement met this and did not find why: three cuts of 25 holes each, an evaluator of 3 threads, and the window had not settled in 3,000 frames before the drag began, twice. With 4 threads it settled. Find out why, or find that it is the measuring driver and not the program. A run that never lands, a seat that is never given back, a wake that is lost and a thread count that a machine with 2 or 3 cores has by default are all MAJOR if they are so. Try 1, 2 and 3 threads, natively, and what the browser build does with one.
+
 ## What I would like your judgement on
 
 - Whether this store and a drive's (`eval/store.rs`) should be one, given what the README says keeps them apart. The same for the memo that a run takes from a prior `Evaluation`: are there now two ways for a run to be served, and does each still earn its place?
