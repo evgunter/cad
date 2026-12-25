@@ -59,6 +59,9 @@ fn beside(
     fixture::slid(doc, of, body, [0.0, 0.0, z])
 }
 
+/// A section, and its extent along z.
+type Prism = (Vec<(f64, f64)>, [f64; 2]);
+
 /// The section of a box of these extents along x and y.
 fn oblong([x0, x1]: [f64; 2], [y0, y1]: [f64; 2]) -> Vec<(f64, f64)> {
     vec![(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
@@ -752,12 +755,7 @@ impl Fused {
         Self::of_prisms(label, parts, prism(from))
     }
 
-    /// `parts` and `from`, each by its section and its extent along z.
-    fn of_prisms(
-        label: &str,
-        parts: Vec<(Vec<(f64, f64)>, [f64; 2])>,
-        from: (Vec<(f64, f64)>, [f64; 2]),
-    ) -> Self {
+    fn of_prisms(label: &str, parts: Vec<Prism>, from: Prism) -> Self {
         let (mut doc, frame) = block(doc(label), [0.0; 2], 1.0, 1.0);
         let mut laid = Vec::new();
         for (section, z) in parts.into_iter().chain([from]) {
