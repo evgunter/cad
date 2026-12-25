@@ -4120,3 +4120,582 @@ fn boxes_of(
     }
     found
 }
+
+mod zz_11193 {
+    #![allow(clippy::all, clippy::pedantic, missing_docs)]
+    use super::*;
+    use std::panic::{AssertUnwindSafe, catch_unwind};
+    use std::sync::atomic::Ordering;
+    use viewer::lists::{Makes, PLANTED, Piece, Plan};
+
+    struct R(u64);
+    impl R {
+        fn below(&mut self, n: usize) -> usize {
+            self.0 ^= self.0 << 13;
+            self.0 ^= self.0 >> 7;
+            self.0 ^= self.0 << 17;
+            ((self.0 >> 20) % n as u64) as usize
+        }
+    }
+    fn try_in(doc: &Doc<ProfileProgram>, node: pncad::document::AuthoredNode) -> Option<(Doc<ProfileProgram>, RecipeNodeId)> {
+        catch_unwind(AssertUnwindSafe(|| common::inserted(doc, node, Tol::witness()))).ok()
+    }
+    fn perms(n: usize) -> Vec<Vec<usize>> {
+        if n == 0 {
+            return vec![vec![]];
+        }
+        let mut out = vec![];
+        for p in perms(n - 1) {
+            for at in 0..=p.len() {
+                let mut q = p.clone();
+                q.insert(at, n - 1);
+                out.push(q);
+            }
+        }
+        out
+    }
+    fn plan(doc: &Doc<ProfileProgram>, ops: &[BodyRead<Formula>], makes: Makes, plant: u8) -> Plan {
+        PLANTED.store(plant, Ordering::Relaxed);
+        let plan = Plan::of(doc, ops, makes);
+        PLANTED.store(0, Ordering::Relaxed);
+        plan
+    }
+    fn key(p: &Plan) -> String {
+        format!("{:?} {:?} {}", p.lists, p.slot, p.held.is_some())
+    }
+    fn is_result(p: &Piece) -> bool {
+        matches!(p, Piece::Result)
+    }
+    /// How often the product shows a result, by its lists.
+    fn stands_in(doc: &Doc<ProfileProgram>, p: &Plan) -> usize {
+        let times = common::times_in_the_product(doc, |_| true);
+        let lists = p.lists.iter().filter(|l| l.pieces.iter().any(is_result));
+        lists.map(|l| times.get(&(l.list, 0)).copied().unwrap_or(0)).sum::<usize>()
+            + usize::from(p.slot.as_ref().is_some_and(|s| s.iter().any(is_result)))
+    }
+
+    struct Made {
+        doc: Doc<ProfileProgram>,
+        picks: Vec<BodyRead<Formula>>,
+        cuts: Vec<(RecipeNodeId, RecipeNodeId, RecipeNodeId)>,
+        text: String,
+        family: RecipeNodeId,
+    }
+
+    fn base() -> (Doc<ProfileProgram>, [RecipeNodeId; 6]) {
+        let tol = Tol::witness();
+        let st = stage();
+        let mut session = common::inline_without_door(st.doc.clone(), tol);
+        let mut more = vec![];
+        for up in [0.3, 0.4, 0.5] {
+            let made = common::xy_box_in(&mut session, D);
+            let (doc, copy) = common::world_copy(session.committed_doc(), made, tol);
+            let doc = drawn::pinned(doc, copy, &drawn::translated([0.0, up, 0.0]));
+            session = common::inline_without_door(doc, tol);
+            more.push(copy);
+        }
+        session.pump();
+        // A row and its grid, and a split of each member of a second row.
+        let r2 = session_insert(&mut session, row(more[1].into(), TargetAxis::X, 2, 0.05));
+        session.pump();
+        let grid = session_insert(&mut session, row(r2.into(), TargetAxis::Y, 2, 0.02));
+        session.pump();
+        let r3 = session_insert(&mut session, row(more[2].into(), TargetAxis::X, 2, 0.05));
+        session.pump();
+        let plane = common::cut_across(&session, more[2], D[2] / 2.0);
+        let halves = session_insert(&mut session, SessionOp::EachMember(EachMember::Split { target: r3.into(), plane }));
+        session.pump();
+        (session.committed_doc().clone(), [st.b, st.beside, more[0], st.family, grid, halves])
+    }
+
+    fn random(base: &Doc<ProfileProgram>, [b, d, c, p, g, h]: [RecipeNodeId; 6], rng: &mut R) -> Option<Made> {
+        let n = Formula::count;
+        let at = |read: Operand, key: &[i64]| BodyRead::indexed(read, key.iter().map(|&k| Formula::count(k)).collect());
+        let up = |port| Operand::output(h, port);
+        let mut doc = base.clone();
+        let mut text = String::new();
+        let mut lists: Vec<RecipeNodeId> = vec![];
+        let mut others: Vec<RecipeNodeId> = vec![];
+        let mut cuts = vec![];
+        let atom = |rng: &mut R| -> Entry {
+            match rng.below(16) {
+                0 | 1 => one(b),
+                2 | 3 => one(d),
+                4 | 5 => one(c),
+                6 => all(p),
+                7 | 8 => Spell::One(member(p, rng.below(3) as i64)),
+                9 => Spell::less(BodyRead::plain(p), vec![vec![n(rng.below(3) as i64)]]),
+                10 => all(g),
+                11 => Spell::all(at(g.into(), &[rng.below(2) as i64])),
+                12 => Spell::One(at(g.into(), &[rng.below(2) as i64, rng.below(2) as i64])),
+                13 => all(up(rng.below(2) as u32 as _)),
+                14 => Spell::One(at(up(rng.below(2) as u32 as _), &[rng.below(2) as i64])),
+                _ => Spell::less(at(g.into(), &[1]), vec![vec![n(1), n(0)]]),
+            }
+        };
+        for step in 0..3 + rng.below(4) {
+            let made = match rng.below(9) {
+                0..=3 => None,
+                4 | 5 if !lists.is_empty() => {
+                    let of = lists[rng.below(lists.len())];
+                    let (doc2, copy) = try_in(&doc, common::world_place(of.into()))?;
+                    text += &format!("copy {copy:?} of {of:?}; ");
+                    Some((doc2, copy))
+                }
+                6 | 7 if !lists.is_empty() => {
+                    let l = lists[rng.below(lists.len())];
+                    let from = [b, d, c][rng.below(3)];
+                    let node = Node::Subtract { from: BodyRead::plain(from), tool: Bodies::Spelled(vec![one(l)]) };
+                    let (doc2, x) = try_in(&doc, node)?;
+                    cuts.push((x, l, from));
+                    text += &format!("cut {x:?} = {from:?} - {l:?}; ");
+                    Some((doc2, x))
+                }
+                8 if lists.len() > 1 => {
+                    let (l, m) = (lists[0], lists[lists.len() - 1]);
+                    let (doc2, x) = try_in(&doc, Node::Intersect { members: Bodies::Spelled(vec![one(l), one(m)]) })?;
+                    text += &format!("meet {x:?} = {l:?} & {m:?}; ");
+                    Some((doc2, x))
+                }
+                _ => None,
+            };
+            if let Some((next, x)) = made {
+                doc = next;
+                others.push(x);
+                continue;
+            }
+            let _ = step;
+            let mut entries: Vec<Entry> = (0..1 + rng.below(3)).map(|_| atom(rng)).collect();
+            if rng.below(3) == 0 && !lists.is_empty() {
+                entries.push(one(lists[rng.below(lists.len())]));
+            }
+            let mut seen: Vec<String> = vec![];
+            entries.retain(|e| {
+                let k = format!("{e:?}");
+                let new = !seen.contains(&k);
+                seen.push(k);
+                new
+            });
+            let shown = format!("{entries:?}");
+            let (next, l) = try_in(&doc, Node::Assemble { members: Bodies::Spelled(entries) })?;
+            doc = next;
+            text += &format!("list {l:?} = {shown}; ");
+            lists.push(l);
+        }
+        // The product: a list of several of what was made.
+        let mut top: Vec<RecipeNodeId> = vec![];
+        for _ in 0..1 + rng.below(4) {
+            let pool = if rng.below(2) == 0 && !others.is_empty() { &others } else { &lists };
+            let x = pool[rng.below(pool.len())];
+            if !top.contains(&x) {
+                top.push(x);
+            }
+        }
+        let mut entries: Vec<Entry> = top.iter().map(|&x| one(x)).collect();
+        if rng.below(2) == 0 {
+            entries.push(atom(rng));
+        }
+        let shown = format!("{entries:?}");
+        let (next, mut slot) = try_in(&doc, Node::Assemble { members: Bodies::Spelled(entries) })?;
+        doc = next;
+        text += &format!("top {slot:?} = {shown}; ");
+        if rng.below(4) == 0 {
+            let (next, copy) = try_in(&doc, common::world_place(slot.into()))?;
+            (doc, slot) = (next, copy);
+            text += "top placed; ";
+        }
+        let edit = DocEdit::SetProduct { product: Some(slot.into()) };
+        doc = pncad::document::apply(&doc, &edit, Tol::witness()).ok()?.doc;
+        let mut picks: Vec<BodyRead<Formula>> = vec![];
+        for _ in 0..2 + rng.below(3) {
+            let pick = match rng.below(14) {
+                0 | 1 => b.into(),
+                2 | 3 => d.into(),
+                4 | 5 => c.into(),
+                6 => p.into(),
+                7 | 8 => member(p, rng.below(3) as i64),
+                9 => at(g.into(), &[rng.below(2) as i64, rng.below(2) as i64]),
+                10 => BodyRead::plain(up(rng.below(2) as u32 as _)),
+                11 => at(up(rng.below(2) as u32 as _), &[rng.below(2) as i64]),
+                12 => lists[rng.below(lists.len())].into(),
+                _ => g.into(),
+            };
+            if !picks.iter().any(|q| format!("{q:?}") == format!("{pick:?}")) {
+                picks.push(pick);
+            }
+        }
+        (picks.len() > 1).then_some(Made { doc, picks, cuts, text, family: p })
+    }
+
+    #[test]
+    fn plans() {
+        std::panic::set_hook(Box::new(|_| {}));
+        let (doc, ids) = base();
+        let mut rng = R(0x9E37_79B9_7F4A_7C15);
+        let rounds: usize = std::env::var("ROUNDS").ok().and_then(|v| v.parse().ok()).unwrap_or(1500);
+        let mut n: BTreeMap<&str, usize> = BTreeMap::new();
+        let mut say = |what: &'static str, line: String| {
+            let c = n.entry(what).or_default();
+            *c += 1;
+            if *c <= 3 && !line.is_empty() {
+                println!("## {what}: {line}");
+            }
+        };
+        for round in 0..rounds {
+            let Some(m) = random(&doc, ids, &mut rng) else {
+                say("no doc", String::new());
+                continue;
+            };
+            for makes in [Makes::Joined, Makes::Shared, Makes::Cut] {
+                let all = perms(m.picks.len());
+                let run = |plant| -> Vec<Plan> {
+                    all.iter()
+                        .map(|p| {
+                            let ops: Vec<_> = p.iter().map(|&i| m.picks[i].clone()).collect();
+                            plan(&m.doc, &ops, makes, plant)
+                        })
+                        .collect()
+                };
+                let (new, old) = (run(0), run(1));
+                let about = || format!("round {round} {makes:?} picks {:?} || {}", m.picks, m.text);
+                if makes == Makes::Cut {
+                    let same = new.iter().zip(&old).all(|(a, b)| format!("{a:?}") == format!("{b:?}"));
+                    say(if same { "cut same" } else { "CUT CHANGED" }, if same { String::new() } else { about() });
+                    continue;
+                }
+                let keys: BTreeSet<String> = new.iter().map(key).collect();
+                let olds: BTreeSet<String> = old.iter().map(key).collect();
+                say("cases", String::new());
+                if olds.len() > 1 {
+                    say("old turned on order", String::new());
+                }
+                if keys.len() > 1 {
+                    say("ORDER", format!("{} || {keys:?}", about()));
+                }
+                let words: BTreeSet<String> = new.iter().map(|p| format!("{:?}", p.held)).collect();
+                if words.len() > 1 {
+                    say("REFUSAL WORDS", format!("{} || {words:?}", about()));
+                }
+                let lands = new[0].held.is_none();
+                say(if lands { "lands" } else { "held" }, String::new());
+                if !lands && old.iter().any(|p| p.held.is_none()) {
+                    say("OLD LANDED, NEW HELD", about());
+                }
+                if lands && old.iter().all(|p| p.held.is_some()) {
+                    say("only new lands", String::new());
+                }
+                if lands && olds.len() == 1 && old[0].held.is_none() && keys != olds {
+                    say("OLD ONE ANSWER, NEW ANOTHER", format!("{} || {olds:?} || {keys:?}", about()));
+                }
+                if lands {
+                    let here = stands_in(&m.doc, &new[0]);
+                    let best = old.iter().filter(|p| p.held.is_none()).map(|p| stands_in(&m.doc, p)).max();
+                    if best.is_some_and(|best| best > here) {
+                        say("STANDS FEWER TIMES", format!("{here} < {best:?} {}", about()));
+                    }
+                    for (x, l, from) in &m.cuts {
+                        let shown = common::times_in_the_product(&m.doc, |_| true).contains_key(&(*x, 0));
+                        let operand = |at: RecipeNodeId| m.picks.iter().any(|p| matches!(&p.read, Operand::Node(o) if *o == at));
+                        if let Some(rewrite) = new[0].lists.iter().find(|r| r.list == *l) {
+                            let result = rewrite.pieces.iter().any(is_result);
+                            if shown && !result && !operand(*l) {
+                                say("SHAPER LOSES A BODY", about());
+                            }
+                            if shown && result && operand(*from) {
+                                say("RESULT SHAPES ITS OPERAND?", about());
+                            }
+                        }
+                    }
+                }
+                // The family's members picked one by one, for the family.
+                let whole = |p: &BodyRead<Formula>| !p.is_indexed() && matches!(&p.read, Operand::Node(o) if *o == m.family);
+                if m.picks.iter().any(whole) {
+                    let ops: Vec<_> = m.picks.iter().filter(|p| !whole(p)).cloned()
+                        .chain((0..3).map(|i| member(m.family, i))).collect();
+                    let by_member = plan(&m.doc, &ops, makes, 0);
+                    if by_member.held.is_none() && !lands {
+                        say("WHOLE HELD, MEMBERS LAND", format!("{:?} {}", new[0].held, about()));
+                    }
+                }
+            }
+        }
+        println!("COUNTS {n:?}");
+    }
+
+    fn outcome(session: &mut DocSession, spec: BooleanSpec, lists: &[RecipeNodeId]) -> String {
+        let offer = session.combine_offer(&spec);
+        let op = match offer.op {
+            Ok(op) => op,
+            Err(held) => return format!("HELD {held:?}").chars().take(170).collect(),
+        };
+        let relates = format!("{op:?}").chars().take(0).collect::<String>();
+        let out = session.perform(op);
+        if let Some(r) = out.refusal {
+            return format!("REFUSED {r:?}").chars().take(170).collect();
+        }
+        session.pump();
+        let doc = session.committed_doc().clone();
+        let made = out.made.expect("made");
+        let reads: Vec<String> = lists.iter().map(|&l| {
+            let e = viewer::lists::entries(&doc, l);
+            let e: Vec<String> = e.iter().map(|e| match doc.operation_of(e.var()) {
+                Some(n) if n == made => "RESULT".into(),
+                n => format!("{n:?}{:?}", e.reads.read().at.len()),
+            }).collect();
+            e.join(",")
+        }).collect();
+        let tol = Tol::witness();
+        let volume = session.landed_pair().and_then(|(doc, ev)| pncad::document::product(doc, ev, tol).ok().map(|b| {
+            let b = pncad::topo::finish(topo::Built::of(pncad::topo::Body::clone(&b)), tol);
+            b.map(|b| pncad::topo::test_support::pinned_volume("m", &b, tol).volume * 1e6).unwrap_or(-1.0)
+        }));
+        let space = doc.node_space(made);
+        session.perform(SessionOp::Undo);
+        session.pump();
+        format!("lists {reads:?} space {space:?} volume {volume:.3?}{relates}")
+    }
+
+    /// Two operands in two spaces.
+    #[test]
+    fn spaces() {
+        let tol = Tol::witness();
+        for b_first in [false, true] {
+            for stuck in [0, 1, 2] {
+                let mut session = common::inline_without_door(Doc::empty_derived("two", tol), tol);
+                let homes = [0, 1].map(|_| {
+                    let home = common::xy_box_in(&mut session, D);
+                    session.committed_doc().node_space(home).expect("a space")
+                });
+                let put = |session: &mut DocSession, size, at, space| {
+                    let made = common::xy_box_in(session, size);
+                    let place = Node::place(BodyRead::plain(Operand::Node(made)), Operand::Var(space), pncad::document::stand().bundle());
+                    let (doc, copy) = common::inserted(session.committed_doc(), place, tol);
+                    let doc = drawn::pinned(doc, copy, &drawn::translated(at));
+                    *session = common::inline_without_door(doc, tol);
+                    copy
+                };
+                let (a, b);
+                if b_first {
+                    b = put(&mut session, B, [0.0; 3], homes[1]);
+                    a = put(&mut session, A, [0.0; 3], homes[0]);
+                } else {
+                    a = put(&mut session, A, [0.0; 3], homes[0]);
+                    b = put(&mut session, B, [0.0; 3], homes[1]);
+                }
+                let k = put(&mut session, D, [0.0, 0.2, 0.0], homes[0]);
+                let d = put(&mut session, D, [0.0, 0.1, 0.0], homes[1]);
+                let mut doc = session.committed_doc().clone();
+                let mut first = vec![one(a)];
+                if stuck == 1 {
+                    let (next, x) = common::inserted(&doc, Node::Subtract { from: BodyRead::plain(k), tool: Bodies::Spelled(vec![one(a)]) }, tol);
+                    doc = next;
+                    first.push(one(x));
+                } else {
+                    first.push(one(k));
+                }
+                let (doc, l1) = listing(&doc, Bodies::Spelled(first));
+                let (doc, l2) = listing(&doc, Bodies::Spelled(vec![one(b), one(d)]));
+                let (doc, c1) = placed(&doc, l1, [0.0; 3]);
+                let (doc, c2) = placed(&doc, l2, [0.3, 0.0, 0.0]);
+                let top = if stuck == 2 { vec![one(c1)] } else { vec![one(c1), one(c2)] };
+                let (doc, top) = listing(&doc, Bodies::Spelled(top));
+                let mut session = making(&doc, top.into());
+                println!("== b_first {b_first} stuck {stuck} homes {homes:?}");
+                for plant in [0, 1] {
+                    for of in [[a, b], [b, a]] {
+                        PLANTED.store(plant, Ordering::Relaxed);
+                        // The offer is kept by document and spec: ask a fresh session.
+                        let mut fresh = making(&doc, top.into());
+                        let out = outcome(&mut fresh, joined(&of), &[l1, l2]);
+                        PLANTED.store(0, Ordering::Relaxed);
+                        println!("{} {}: {out}", ["new", "old"][plant as usize], if of[0] == a { "a∪b" } else { "b∪a" });
+                    }
+                }
+                let _ = &mut session;
+            }
+        }
+    }
+
+    /// Two pieces of one copy, each in a list of its own.
+    #[test]
+    fn pieces() {
+        let tol = Tol::witness();
+        let stage = stage();
+        let (doc, pair) = listing(&stage.doc, Bodies::Spelled(vec![one(stage.b), one(stage.beside)]));
+        let (doc, copy) = placed(&doc, pair, [0.0, 0.3, 0.0]);
+        let piece = |of: RecipeNodeId, doc: &Doc<ProfileProgram>| Operand::pick(copy, vec![doc.output(of, 0).expect("x")]);
+        let (doc, l1) = listing(&doc, Bodies::Spelled(vec![one(piece(stage.b, &doc))]));
+        let (doc, l2) = listing(&doc, Bodies::Spelled(vec![one(piece(stage.beside, &doc)), all(stage.family)]));
+        let (doc, top) = listing(&doc, Bodies::Spelled(vec![one(l1), one(l2)]));
+        let _ = tol;
+        for plant in [0, 1] {
+            for flip in [false, true] {
+                let mut picks = vec![BodyRead::plain(piece(stage.b, &doc)), BodyRead::plain(piece(stage.beside, &doc))];
+                if flip {
+                    picks.reverse();
+                }
+                PLANTED.store(plant, Ordering::Relaxed);
+                let mut session = making(&doc, top.into());
+                let out = outcome(&mut session, BooleanSpec::Union(picks), &[l1, l2, top]);
+                PLANTED.store(0, Ordering::Relaxed);
+                println!("plant {plant} flip {flip}: {out}");
+            }
+        }
+    }
+
+    /// The session's whole answer over a sample, in two orders, and after a delete.
+    #[test]
+    fn sessions() {
+        std::panic::set_hook(Box::new(|_| {}));
+        let (doc, ids) = base();
+        let mut rng = R(0xD1B5_4A32_D192_ED03);
+        let mut n: BTreeMap<&str, usize> = BTreeMap::new();
+        let want: usize = std::env::var("ROUNDS").ok().and_then(|v| v.parse().ok()).unwrap_or(40);
+        for _ in 0..want {
+            let Some(m) = random(&doc, ids, &mut rng) else { continue };
+            if plan(&m.doc, &m.picks, Makes::Joined, 0).held.is_some() {
+                continue;
+            }
+            let lists: Vec<RecipeNodeId> = m.doc.ids().into_iter().filter(|&at| matches!(m.doc.node(at), Some(Node::Assemble { .. }))).collect();
+            let mut back = m.picks.clone();
+            back.reverse();
+            let mut turned = m.picks.clone();
+            turned.rotate_left(1);
+            let outs: Vec<String> = [m.picks.clone(), back, turned].into_iter().map(|picks| {
+                let session = common::inline_without_door(m.doc.clone(), Tol::witness());
+                let mut session = session;
+                session.pump();
+                catch_unwind(AssertUnwindSafe(|| outcome(&mut session, BooleanSpec::Union(picks), &lists))).unwrap_or("PANIC".into())
+            }).collect();
+            let kind = if outs[0].starts_with("lists") { "landed" } else if outs[0] == "PANIC" { "panic" } else { "held by the session" };
+            *n.entry(kind).or_default() += 1;
+            if outs[0] != outs[1] || outs[0] != outs[2] {
+                *n.entry("DIFFER").or_default() += 1;
+                println!("## picks {:?} || {} ||\n   {outs:#?}", m.picks, m.text);
+            }
+        }
+        println!("COUNTS {n:?}");
+    }
+
+    fn put(session: &mut DocSession, size: [f64; 3], at: [f64; 3], space: VarId) -> RecipeNodeId {
+        let tol = Tol::witness();
+        let made = common::xy_box_in(session, size);
+        let place = Node::place(BodyRead::plain(Operand::Node(made)), Operand::Var(space), pncad::document::stand().bundle());
+        let (doc, copy) = common::inserted(session.committed_doc(), place, tol);
+        let doc = drawn::pinned(doc, copy, &drawn::translated(at));
+        *session = common::inline_without_door(doc, tol);
+        copy
+    }
+    fn said(doc: &Doc<ProfileProgram>, top: Option<RecipeNodeId>, spec: BooleanSpec, names: &[(&str, RecipeNodeId)], lists: &[RecipeNodeId], plant: u8) -> String {
+        let doc = match top {
+            Some(top) => pncad::document::apply(doc, &DocEdit::SetProduct { product: Some(top.into()) }, Tol::witness()).expect("slot").doc,
+            None => doc.clone(),
+        };
+        PLANTED.store(plant, Ordering::Relaxed);
+        let mut session = common::inline_without_door(doc, Tol::witness());
+        session.pump();
+        let held = session.combine_offer(&spec).op.err().map(|h| format!("{h:?}"));
+        let mut out = held.map(|h| format!("HELD {h}")).unwrap_or_else(|| outcome(&mut session, spec, lists));
+        PLANTED.store(0, Ordering::Relaxed);
+        for (name, at) in names {
+            out = out.replace(&format!("{at:?}"), name);
+        }
+        out.chars().take(520).collect()
+    }
+
+    #[test]
+    fn more() {
+        let tol = Tol::witness();
+        let st = stage();
+        let (p, b, d) = (st.family, st.b, st.beside);
+        // d - [P[1]] beside the family.
+        let (doc, l) = listing(&st.doc, Bodies::Spelled(vec![Spell::One(member(p, 1))]));
+        let (doc, x) = common::inserted(&doc, Node::Subtract { from: BodyRead::plain(d), tool: Bodies::Spelled(vec![one(l)]) }, tol);
+        let (doc, top) = listing(&doc, Bodies::Spelled(vec![all(p), one(x)]));
+        let names = [("P", p), ("b", b), ("d", d), ("l", l), ("x", x), ("top", top)];
+        let m = |i| member(p, i);
+        for (what, picks) in [
+            ("P,b", vec![p.into(), b.into()]),
+            ("b,P", vec![b.into(), p.into()]),
+            ("P0,P1,P2,b", vec![m(0), m(1), m(2), b.into()]),
+            ("b,P2,P1,P0", vec![b.into(), m(2), m(1), m(0)]),
+        ] {
+            for plant in [0, 1] {
+                println!("DEDUP plant {plant} {what}: {}", said(&doc, Some(top), BooleanSpec::Union(picks.clone()), &names, &[l, top], plant));
+            }
+        }
+        // a's list placed once, b's twice.
+        let (doc, [a, b, c, d]) = four();
+        let (doc, l1) = listing(&doc, Bodies::Spelled(vec![one(a), one(c)]));
+        let (doc, l2) = listing(&doc, Bodies::Spelled(vec![one(b), one(d)]));
+        let (doc, c1) = placed(&doc, l1, [0.0; 3]);
+        let (doc, c2) = placed(&doc, l2, [0.3, 0.0, 0.0]);
+        let (doc, c3) = placed(&doc, l2, [0.6, 0.0, 0.0]);
+        let (doc, top) = listing(&doc, Bodies::Spelled(vec![one(c1), one(c2), one(c3)]));
+        let names = [("a", a), ("b", b), ("c", c), ("d", d)];
+        for of in [[a, b], [b, a]] {
+            for plant in [0, 1] {
+                println!("COPIES plant {plant} a first {}: {}", of[0] == a, said(&doc, Some(top), joined(&of), &names, &[l1, l2], plant));
+            }
+        }
+        // Several spaces.
+        for made in ["ab", "ba"] {
+            for case in ["both stuck", "three", "a listed itself in the world, b loose", "loose, empty product", "loose, c the product", "shared stuck a"] {
+                let mut session = common::inline_without_door(Doc::empty_derived("two", tol), tol);
+                let homes = [0, 1, 2].map(|_| {
+                    let home = common::xy_box_in(&mut session, D);
+                    session.committed_doc().node_space(home).expect("a space")
+                });
+                let world = case.starts_with("a listed");
+                let sa = if world { VarId::WORLD } else { homes[0] };
+                let (a, b);
+                if made == "ab" {
+                    a = put(&mut session, A, [0.0; 3], sa);
+                    b = put(&mut session, B, [0.0; 3], homes[1]);
+                } else {
+                    b = put(&mut session, B, [0.0; 3], homes[1]);
+                    a = put(&mut session, A, [0.0; 3], sa);
+                }
+                let e = put(&mut session, D, [0.0; 3], homes[2]);
+                let k = put(&mut session, D, [0.0, 0.2, 0.0], sa);
+                let d = put(&mut session, D, [0.0, 0.1, 0.0], homes[1]);
+                let w = put(&mut session, D, [0.0, 0.6, 0.0], VarId::WORLD);
+                let mut doc = session.committed_doc().clone();
+                let minus = |doc: &Doc<ProfileProgram>, from, tool| common::inserted(doc, Node::Subtract { from: BodyRead::plain(from), tool: Bodies::Spelled(vec![one(tool)]) }, tol);
+                let mut lists = vec![];
+                let top = match case {
+                    "both stuck" | "three" | "shared stuck a" => {
+                        let (next, x) = minus(&doc, k, a);
+                        let (next, y) = if case == "shared stuck a" { (next, d) } else { minus(&next, d, b) };
+                        let (next, l1) = listing(&next, Bodies::Spelled(vec![one(a), one(x)]));
+                        let (next, l2) = listing(&next, Bodies::Spelled(vec![one(b), one(y)]));
+                        let (next, c1) = placed(&next, l1, [0.0; 3]);
+                        let (next, c2) = placed(&next, l2, [0.3, 0.0, 0.0]);
+                        let (next, top) = listing(&next, Bodies::Spelled(vec![one(c1), one(c2)]));
+                        doc = next;
+                        lists.extend([l1, l2]);
+                        Some(top)
+                    }
+                    "a listed itself in the world, b loose" => {
+                        let (next, top) = listing(&doc, Bodies::Spelled(vec![one(a), one(w)]));
+                        doc = next;
+                        lists.push(top);
+                        Some(top)
+                    }
+                    "loose, c the product" => Some(w),
+                    _ => None,
+                };
+                let names = [("<a>", a), ("<b>", b), ("<e>", e)];
+                let orders: Vec<Vec<RecipeNodeId>> = if case == "three" { vec![vec![a, b, e], vec![b, a, e], vec![e, a, b], vec![e, b, a]] } else { vec![vec![a, b], vec![b, a]] };
+                println!("== {case}, made {made}, homes {:?}", homes.map(|h| format!("{h:?}").chars().filter(char::is_ascii_digit).take(3).collect::<String>()));
+                for of in orders {
+                    let spec = if case.starts_with("shared") { BooleanSpec::Intersect(of.iter().map(|&n| n.into()).collect()) } else { joined(&of) };
+                    let order: String = of.iter().map(|n| if *n == a { 'a' } else if *n == b { 'b' } else { 'e' }).collect();
+                    for plant in [0, 1] {
+                        println!("  {order} plant {plant}: {}", said(&doc, top, spec.clone(), &names, &lists, plant));
+                    }
+                }
+            }
+        }
+    }
+}

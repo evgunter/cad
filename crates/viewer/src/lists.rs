@@ -1438,6 +1438,12 @@ impl Planning<'_> {
             .map(|(_, body, lists)| (body, lists))
             .collect();
         match self.makes {
+            Makes::Joined | Makes::Shared if plant() == 1 => places.truncate(1),
+            Makes::Joined | Makes::Shared if plant() == 2 => {}
+            Makes::Joined | Makes::Shared if plant() == 4 => {
+                places.sort_by_key(|(body, _)| *body);
+                places.truncate(1);
+            }
             Makes::Joined | Makes::Shared => places.sort_by_key(|(body, _)| *body),
             Makes::Cut | Makes::EachMember | Makes::Copies => places.truncate(1),
         }
@@ -1544,7 +1550,7 @@ impl Planning<'_> {
         }
         let widest = plans.iter().position(|(lists, _)| {
             let wider = |other: &BTreeSet<_>| other.is_superset(lists) && other != *lists;
-            !plans.iter().any(|(other, _)| wider(other))
+            plant() == 3 || !plans.iter().any(|(other, _)| wider(other))
         });
         match (widest, refused) {
             (Some(at), _) => Ok(plans.swap_remove(at).1),
@@ -1858,4 +1864,12 @@ pub fn set_list(
         members: Bodies::Spelled(members),
     })
     .map(drop)
+}
+
+/// REVIEW ONLY: a planted fault, by `PLANT` or set by a probe.
+pub static PLANTED: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+fn plant() -> u8 {
+    static ENV: std::sync::OnceLock<u8> = std::sync::OnceLock::new();
+    let env = *ENV.get_or_init(|| std::env::var("PLANT").ok().and_then(|v| v.parse().ok()).unwrap_or(0));
+    env.max(PLANTED.load(std::sync::atomic::Ordering::Relaxed))
 }
