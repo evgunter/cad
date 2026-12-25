@@ -8,8 +8,8 @@
 //!
 //! A shape-1 counterexample search: random tubes, surfaces, patches,
 //! walls, frustums and segments of every pose against random axes,
-//! centres, core circles and cones' lines, a carrier's on a frame skewed off unit and
-//! orthogonal, as its evaluator reads one, horn tori (`|R| = |r|`
+//! centres, core circles and cones' lines, a carrier's on a frame skewed
+//! off unit and orthogonal, as its evaluator reads one, horn tori (`|R| = |r|`
 //! exactly) among them, and its depth half the time the site it is
 //! measured about ([`Cover::about`]), where on a level the bounds are
 //! tight; half the rings
@@ -563,19 +563,22 @@ fn carrier(
 #[test]
 fn no_sampled_depth_lies_past_its_bounds() {
     let mut r = test_utils::fuzz::start("census_depth_gap_bounds");
-    let (mut over, mut under) = (f64::NEG_INFINITY, f64::NEG_INFINITY);
-    let mut sampled = f64::NEG_INFINITY;
-    for i in 0..test_utils::fuzz::scaled(600) {
-        let (depth, piece, samples, scale) = draw(&mut r, i);
-        let (idepth, ipiece) = (lift_depth(depth), lift_piece(piece));
-        // Off a cone's two lines as well: of a cone about the drawn depth's
-        // axis where it has one, coaxial with half the rings, and else
-        // about a fresh one; and of the piece's own cone, where it is one.
+    hold_every_sample(&mut r, |_, depth, _| vec![(depth, lift_depth(depth))]);
+}
+
+/// Off a cone's two lines as well, and over the piece's own sites: of a
+/// cone about the drawn depth's axis where it has one, coaxial with half
+/// the rings, and else about a fresh one; and of the piece's own cone,
+/// where it is one.
+#[test]
+fn no_sampled_depth_off_a_cone_lies_past_its_bounds() {
+    let mut r = test_utils::fuzz::start("census_depth_gap_cone_bounds");
+    hold_every_sample(&mut r, |r, depth, piece| {
         let axis = match depth {
             Around::Line(axis) | Around::Circle(Core { axis, .. }) => axis,
             Around::Point(origin) => geom::Line {
                 origin,
-                dir: geom_core::UnitVec3::squared(unit(&mut r)),
+                dir: geom_core::UnitVec3::squared(unit(r)),
             },
             Around::Cone(_) => unreachable!("no draw's depth"),
         };
@@ -583,9 +586,25 @@ fn no_sampled_depth_lies_past_its_bounds() {
         let of_cones = cone_sites(axis.origin, axis.dir, slope).into_iter();
         let of_icones = cone_sites(ip(axis.origin), axis.dir.fixture_at(iv), iv(slope));
         let own = cover_of(piece).about().into_iter();
-        let depths = core::iter::once((depth, idepth))
-            .chain(of_cones.zip(of_icones))
-            .chain(own.zip(cover_of(ipiece).about()));
+        of_cones
+            .zip(of_icones)
+            .chain(own.zip(cover_of(lift_piece(piece)).about()))
+            .collect()
+    });
+}
+
+/// Every sample of every draw stands within its bounds on each of the
+/// depths `depths_of` reads the draw about, given at both scalars.
+fn hold_every_sample(
+    r: &mut Rng,
+    depths_of: impl Fn(&mut Rng, Around<f64>, Piece<f64>) -> Vec<(Around<f64>, Around<Interval>)>,
+) {
+    let (mut over, mut under) = (f64::NEG_INFINITY, f64::NEG_INFINITY);
+    let mut sampled = f64::NEG_INFINITY;
+    for i in 0..test_utils::fuzz::scaled(600) {
+        let (depth, piece, samples, scale) = draw(r, i);
+        let ipiece = lift_piece(piece);
+        let depths = depths_of(r, depth, piece).into_iter();
         let bounds = depths.map(|(depth, idepth)| {
             let of_f64 = cover_of(piece).range_about(&depth);
             (depth, idepth, of_f64, cover_of(ipiece).range_about(&idepth))
