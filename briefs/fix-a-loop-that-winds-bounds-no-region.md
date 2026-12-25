@@ -19,7 +19,7 @@ Then the head to me. The reviewer runs the tables again on it and reads the seam
 - The closed spline wall reads no wrong answer at plain cuts: 20 pairs `ChartDivergence`, 5 `NonPlanarTrim`. The gate still names the kind, as closed.
 - Against the mend: `h_ring` and the `a_`, `a2_`, `a3_`, `a4_`, `b_` tables. `h_ring` only prints, so its counts are read.
 
-## Added 2026-12-25 10:45Z: the last pass, from the review of `175d14e5763`
+## Added 2026-12-25 10:41Z: the last pass, from the review of `175d14e5763`
 
 Reports: `briefs/reports/review-pr-11058-delta-1.md` and `-2.md`; rows on `scalar/review-loop-that-winds` @ `a427dc73005`. The gate held against everything that the reviewer tried. What is owed before the merge:
 
