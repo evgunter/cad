@@ -216,3 +216,8 @@ as of PR 10528:
 
 So one pair of fitted section curves that the operation does not reach costs
 each later operation over a second. (SECT orchestrator)
+
+**2026-12-25: a point's side reads what is near it (PR 10657, merged).**
+One more hole costs 380M instructions at 24 holes, 1,440M at 99 and
+2,878M at 199, which is 15% less at each. So it still grows with the
+holes. Next is `an-operations-other-searches-box-every-face-again`.

@@ -917,7 +917,9 @@ mod driven {
                     &["Body 1", "Near 1"],
                     &["Body 1", "Far 1"],
                 ),
-                ("Pattern tool…", "Commit pattern", &["Body 1"], &["Row 1"]),
+                ("Pattern tool…", "Commit pattern", &["Body 1"], &[]),
+                // The tool says more over a pattern, under the commit.
+                ("Pattern tool…", "Commit pattern", &["Row 1"], &[]),
                 (
                     "Projection tool…",
                     "Commit projection",

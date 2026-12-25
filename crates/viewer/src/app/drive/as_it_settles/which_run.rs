@@ -82,7 +82,7 @@ fn a_cancel_at_once_leaves_the_older_picture() {
         let seam: Box<dyn crate::evalseam::EvalService> = match kind {
             "paced" => Box::new(bench.paced.clone()),
             "inline" => Box::new(crate::evalseam::InlineEvaluator::new()),
-            _ => Box::new(crate::evalseam::ThreadEvaluator::spawn().expect("spawns")),
+            _ => Box::new(crate::evalseam::ThreadEvaluator::new()),
         };
         if kind != "paced" {
             bench.driver.app.session = DocSession::new(doc, Tol::witness(), seam);

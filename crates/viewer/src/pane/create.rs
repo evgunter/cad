@@ -4167,6 +4167,19 @@ impl ViewerBehavior<'_> {
         );
         let work = self.judged(self.pattern_op(&tool));
         self.tool_commit_row(ui, ToolKind::Pattern, None, work);
+        // Under the commit, which stands where it did whatever is picked.
+        let doc = self.session.committed_doc();
+        let Ok(read) = tool.read() else {
+            return;
+        };
+        let keys = crate::session::keys_of(doc, &read).ok();
+        let shared = keys.and_then(|keys| keys.said(doc));
+        let output = self.drafts.pattern_output;
+        let lists = self.session.pattern_in_lists(&read, output);
+        let said: Vec<String> = shared.into_iter().chain(lists).collect();
+        if !said.is_empty() {
+            crate::widgets::message(ui, said.join(" "));
+        }
     }
 
     /// **The pattern `tool`'s commit inserts**, at the defaults the code

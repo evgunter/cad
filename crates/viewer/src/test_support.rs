@@ -1156,18 +1156,20 @@ pub fn fused_entry_then(last: Step<f64>) -> Vec<Step<f64>> {
     ]
 }
 
-/// **Every unclosable tip state** — one an unfinished chain can end on
-/// that no `line_to` leaves, so a close is ill-typed there — read off
-/// the lattice table over the kernel's census of states
-/// (`profile::test_support`). `Closed` refuses `line_to` too, and is
-/// finished.
+/// **Every tip state a straight close cannot be aimed from** — one an
+/// unfinished chain can end on that no leg back to the start leaves
+/// freely — read off the lattice table over the kernel's census of states
+/// (`profile::test_support`): no `line_to` leaves it, or the one that
+/// does runs only along a direction already bound. `Closed` refuses
+/// `line_to` too, and is finished.
 #[cfg(test)]
-pub fn unclosable_tips() -> Vec<TipState> {
+pub fn tips_no_close_is_aimed_from() -> Vec<TipState> {
     ::profile::test_support::every_state()
         .into_iter()
         .filter(|&state| {
             state != TipState::Closed
-                && crate::sketch::admits_at(Some(state), Verb::LineTo).is_err()
+                && (matches!(state, TipState::DirectedPlain | TipState::DirectedIncoming)
+                    || crate::sketch::admits_at(Some(state), Verb::LineTo).is_err())
         })
         .collect()
 }
@@ -1389,9 +1391,6 @@ struct Paced {
     hold: Option<RecipeNodeId>,
     asked: Option<crate::evalseam::EvalRequest>,
     states: std::collections::VecDeque<crate::evalseam::EvalSeen>,
-    /// What the run in hand started from.
-    before: Option<crate::evalseam::Ran>,
-    prior: Option<crate::evalseam::Ran>,
     stopped: bool,
     /// The held node, once the state in which it runs has been handed out.
     stands_at: Option<RecipeNodeId>,
@@ -1406,12 +1405,16 @@ struct Paced {
 
 #[cfg(test)]
 impl Paced {
-    /// The request's run from what it started from, stopped where the held
-    /// node begins if `stop`.
+    /// The request's run from what is kept, stopped where the held node
+    /// begins if `stop`. What one that is not stopped works out is kept once
+    /// its last word is taken ([`Self::keeps`]).
     fn run(&mut self, stop: bool) {
-        let Some(request) = self.asked.clone() else {
+        let Some(mut request) = self.asked.clone() else {
             return;
         };
+        if !stop {
+            request.kept.0 = request.kept.0.forked();
+        }
         let state = |word| crate::evalseam::EvalSeen {
             generation: request.generation,
             doc: std::sync::Arc::clone(&request.doc),
@@ -1420,7 +1423,6 @@ impl Paced {
         let (cancel, hold) = (pncad::document::CancelToken::new(), self.hold);
         let finishes = self.finishes;
         let states = std::sync::Mutex::new(Vec::new());
-        let mut prior = self.before.clone();
         let tell = |run: &pncad::document::Underway<f64>| {
             let word = crate::evalseam::Word::OnTheWay(run.clone());
             states.lock().expect("unpoisoned").push(state(word));
@@ -1430,19 +1432,37 @@ impl Paced {
                 Some(Owed::Queued) => !finishes,
                 _ => false,
             };
-            if stop && stops {
-                cancel.cancel();
+            // From another thread: a cancel wakes who waits in the run, which
+            // goes no further until this returns.
+            if stop && stops && !cancel.is_canceled() {
+                let stops = cancel.clone();
+                std::thread::spawn(move || stops.cancel());
+                while !cancel.is_canceled() {
+                    std::thread::yield_now();
+                }
             }
         };
         let watch = pncad::document::RunWatch::telling(&tell);
         let one = rayon::ThreadPoolBuilder::new().num_threads(1).build();
         let ran = one
             .expect("a pool of one thread")
-            .install(|| crate::evalseam::run_once(&request, &mut prior, &cancel, &watch));
-        self.prior = prior;
+            .install(|| crate::evalseam::run_once(&request, &cancel, &watch));
         self.stands_at = None;
         self.states = states.into_inner().expect("unpoisoned").into();
         (self.states).push_back(state(crate::evalseam::Word::Last(ran)));
+    }
+
+    /// The run in hand is over: what it worked out is there for the next.
+    fn keeps(&mut self) {
+        if let Some(request) = self.asked.take()
+            && !self.stopped
+        {
+            let (cancel, watch) = (
+                pncad::document::CancelToken::new(),
+                pncad::document::RunWatch::new(),
+            );
+            drop(crate::evalseam::run_once(&request, &cancel, &watch));
+        }
     }
 }
 
@@ -1496,7 +1516,6 @@ impl crate::evalseam::EvalService for PacedEvaluator {
                 paced.replaced.extend(last);
             }
         }
-        paced.before = paced.prior.clone();
         paced.asked = Some(request);
         paced.stopped = false;
         paced.run(false);
@@ -1537,7 +1556,7 @@ impl crate::evalseam::EvalService for PacedEvaluator {
             }
         }
         if paced.states.is_empty() {
-            paced.asked = None;
+            paced.keeps();
         }
         Some(next)
     }

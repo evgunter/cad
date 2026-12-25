@@ -70,6 +70,8 @@ merge brought it. In the range above `mate/solve.rs` did not change, and
 `geom-core/src/linalg/rigid_motion.rs` changed a lot (PR 9031): a first
 guess, untested.
 
+**64 MB does not help either**: `RUST_MIN_STACK=67108864 cargo build -j 2 --release -p viewer --features app --example drive` ends in the same overflow in LLVM (2026-12-24, on `doors/a-pattern-of-a-pattern` with main of that evening merged in).
+
 **Done when** the command above finishes on main, and something red says so
 the next time for `drive` and for the app: a scheduled job that builds both
 in release would do, since a build takes half an hour to an hour.

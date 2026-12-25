@@ -232,11 +232,11 @@ pub fn same_drawing(
         return false;
     }
     let reads = a.slot_reads(profile);
-    let (was, is) = (&a.nominal_env().bindings, &b.nominal_env().bindings);
+    let (was, is) = (a.nominal_env(), b.nominal_env());
     reads == b.slot_reads(profile)
         && (reads.iter()).all(|(_, var)| {
-            let value = was.get(var);
-            value.is_some() && value == is.get(var)
+            let value = was.binding(*var);
+            value.is_ok() && value == is.binding(*var)
         })
 }
 
