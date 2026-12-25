@@ -2917,3 +2917,15 @@ PR 10877's fix pass (`8e326a68d5c`, `85566d63e73`, `1ee1547f995`) is read whole 
 **PR 10894** (the blend's reach): the fix pass is read whole at `461094001b7` and accepted. It merges once `sweep` and clippy have run on it.
 
 The bounds' gate, settled at its first stop: its subject is the integer constant in production code and not the loop; a marker says what happens when it is spent, by one of `cap`, `construction`, `floor`, `unspendable`, `unsettled`, the last naming an open row; no type is exempt; three PRs, by crate. `mesh`'s 21 moved digests are PR 10790's (bisected; none is off at the merge before it), so GREEN has a row and nothing of it is ours.
+
+## 2026-12-25 01:43Z: PR 10817 merged; PR 10899's review is in; two bound units in review
+
+**PR 10817** merged 01:39Z at `77224b86117`, its experiment row last: a spline face's side is read at a point its loops wind round. After the merge of PR 10869's reader, 306 rows of the spline, chain-parity, region and winding modules pass, and the crates that stand on `topo` type-check. The lane is on check 6's half.
+
+**PR 10899** (the factor an evaluation needed): NOT-MERGEABLE-AS-IS, for one finding, taken. An instance holds findings that are read off its part's whole run, and its need was the product's alone. In this PR the need becomes the whole run's. The other half stood before it and is a unit of its own, P1: where a cap refused a node beside a part's product, the part's findings fall silent, so an answer moves with the factor under one key (`[failure]`, "whether, never which"). Fix brief `briefs/fix-an-evaluation-reports-the-factor-it-needed.md`; reviewer archived.
+
+**PRs 10920** (a volume is a sum beside an enclosure, frozen `746009445e5`) **and 10923** (check 4's envelope is an `f64`, frozen `7c28d94db99`) are open, each with a single full review since 01:41Z. Both stand on the first two bound units, so those go to main first; the two conflict in `validate.rs`. Settled on the way: check 4 decides an envelope while it is `Held`, since twenty records that are zero by identity at `Sym` have a bracket of 0.012 and more.
+
+**PR 10892**: 1,225 digests at `f64` are the same on base and head, which its body could not say. Its lane starts the cone pair's closed form meanwhile.
+
+**PR 10927** (merged 01:42Z): `from-computed-sites` now and then called a listed entry missing, by a pipe into `grep -q` under `pipefail`; it and three gates like it ask in bash. Found by PR 10894's lane.
