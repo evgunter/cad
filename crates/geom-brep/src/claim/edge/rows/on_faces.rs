@@ -889,6 +889,32 @@ fn cuts_read_their_side(pairs: &[(f64, f64, f64)]) {
     }
 }
 
+/// How far the point known stands from its foot, the nearest point of the
+/// other of two rims, to the side answered: across that rim there, along
+/// the wall whose normal `normal` gives.
+fn beside_its_foot(
+    clear: &Clear<f64>,
+    [x, y]: [&EdgeRun<f64>; 2],
+    normal: impl Fn(Point3<f64>) -> Vec3<f64>,
+) -> f64 {
+    let q = clear.known().point().point();
+    let against = clear.known().against();
+    let reads_first = (against.carrier.eval(0.0) - y.carrier.eval(0.0)).norm() < 1e-12;
+    let other = if reads_first { y } else { x };
+    let mut t = other.outward().0;
+    for _ in 0..60 {
+        let heading = other.carrier.deriv(t);
+        t += (q - other.carrier.eval(t)).dot(heading) / heading.dot(heading);
+    }
+    let foot = other.carrier.eval(t);
+    let beside = (q - foot).dot(normal(foot).cross(other.heading(t)));
+    if (clear.side() == NonzeroSign::Positive) == reads_first {
+        beside
+    } else {
+        -beside
+    }
+}
+
 /// The rims of two shafts that touch along a line, of each two `radii` and
 /// cut at each two of `slopes`: the cuts cross on the line, and the rims
 /// leave it on either shaft's wall with the steeper on its own side,
@@ -941,6 +967,10 @@ fn rims_part_as_they_slope(radii: &[(f64, f64)], slopes: &[f64]) {
                             match read_on(&wall, Vec3::unit_x(), x, y) {
                                 Ok(EdgeSide::Clear(clear)) => {
                                     assert_eq!(clear.side(), want, "{what}");
+                                    let stood = beside_its_foot(&clear, [x, y], |p| {
+                                        Vec3::new(p.x - (touch.x - r), p.y, 0.0) * r.recip()
+                                    });
+                                    assert!(stood > 0.0, "{what}: known {stood} beside");
                                 }
                                 // 60° or more apart, the directions order
                                 // them.
