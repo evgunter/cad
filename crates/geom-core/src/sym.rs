@@ -823,54 +823,15 @@
 //! Phase 1 tables are in the unit's PR). A retry is paid ONLY on a
 //! decision every rung of the first attempt refused, so the cost is a
 //! second walk per refusal and nothing at all where there are none.
-//! **At the nominal, two of the five documents measured there refuse
-//! nothing the tier is asked** — the two-hole plate and R1's annulus,
-//! whose whole `numeric` column is the numeric channel certifying a
-//! non-zero sign, where the tier is never consulted; R1's segment boss
-//! refuses one decision; R2's filleted bracket refuses 74 of 2,021 and
-//! R2's link 107 of 1,102.
+//! **What it costs is measured on the drive's ladder**, on the
+//! affordability line's documents, on the corpus's dearest and on random
+//! splits and booleans: `editor_core::drive::DEFAULT_SYM_RETRY` carries the
+//! tables. On the line's documents a leaf refuses 12 to 24 decisions, no
+//! attempt answers one, and none was stopped by the coefficient bound, so
+//! its ring attempt walks nothing there ([`rungs`]).
 //!
-//! **On the affordability line's instrument** — one whole-box leaf
-//! (`m10_10_leaf_cost_with_and_without_the_algebra`), release, the
-//! fastest of three takes — the shipped rules at one attempt per rung
-//! against the same rules with `SymRetry::kept_atom`: plate at `1e2·ε`
-//! 0.35 → 0.35 s, annulus 0.37 → 0.38, bracket 2.86 → 3.88, link
-//! 17.28 → 19.71, pad at `1e2·ε` 131.3 → 147.7. The line is 1.6 s. The
-//! bracket, the link and the pad are over it at the first attempt, and
-//! the ladder takes no document from under it to over it; it adds 36 %,
-//! 14 % and 12.5 % on those three, and it recovers six decisions on the
-//! bracket (the rule-A attempt), twelve on the link (the rule-G
-//! attempt) and nothing on the pad. **It
-//! SHIPS ON ACROSS THE LINE as a disclosed trade, as rule E did** (the
-//! rule-E section above): the shipped rules alone put those three over
-//! the line — the bracket at 10× and the link at 75× their M10-9 leaf —
-//! the ladder adds 1.0 s, 2.4 s and 16 s there and changes no
-//! certification, and the rule-G attempt returns exactly the ten
-//! decisions the default rule G costs the link's `geom_brep::CertifyRead::OnSurface2`.
-//! The rule-A attempt ships for its reach — the bracket's six decisions
-//! out of `numeric`, for about 0.4 s of the bracket's 1.0 s — on the
-//! same balance, named. `editor_core::drive::DEFAULT_SYM_RETRY` carries
-//! the table per mask, the reads-off reading that says the decision read
-//! is not what the ladder costs, and the argument.
-//!
-//! **What a ladder holds**, per attempt, as a session ends
-//! (`profile::SymProfile::retry_forms`), at the nominal: the segment
-//! boss 80 forms an attempt against a DAG of 12,638 nodes, the bracket
-//! 2,716 against 28,996, the link 5,259 against 19,564; the plate and the
-//! annulus none, because no attempt is made. [`RETRY_FORMS`] is set
-//! against those numbers.
-//!
-//! **The freeze causes under the refusals** are what the ladder's
-//! shapes were chosen against, and the instrument is the per-decision
-//! attribution ([`profile::DecisionRecord`], `rung_table`). On the
-//! bracket's 74 refused decisions their own walks froze 204 nodes on
-//! the coefficient bound, 161 on degree and 35 on terms; on the link's
-//! 107, 90 / 154 / 152. The ring is a leading cause on both, and a
-//! 512-bit ring retry recovers, predicate by predicate, no more than the
-//! kept-atom attempts do (the bracket's same six, eight of the link's
-//! twelve) at 4.50× the bracket's nominal replay where the kept-atom
-//! ladder is 1.47× — so the freeze cause is not the shape the retry
-//! that recovers it takes.
+//! **What a ladder holds** is per attempt and per node
+//! (`profile::SymProfile::retry_forms`); [`RETRY_FORMS`] is its guard.
 //!
 //! # The census: which identity-shaped predicates this tier reaches
 //!
@@ -2201,11 +2162,27 @@ impl SymRules {
 /// answered. The plain rung is left out for COST: it applies no rule a
 /// mask can shut (A0 only), so a masked attempt would re-walk it to the
 /// same answer. A wider-ring attempt could reach past a freeze the
-/// first plain walk hit; no shipped ladder makes one, and that reach is
+/// first plain walk hit; what the early walk leaves of that reach is
 /// unmeasured. The top-residual rung is IN, because its residual is the plain form — unchanged on
 /// every attempt — and what an attempt changes there is only the rules
 /// the reduction applies and the ring it runs at, so a zero it reaches
 /// is a theorem exactly as the first attempt's would be.
+///
+/// **A wider ring is asked only what the bound stopped.** Its rules are the
+/// first attempt's, so work that the coefficient bound stopped nowhere
+/// ([`form::ring_stops`]) comes out the same at every wider bound. A rung
+/// whose work met no stop is not asked again, and a node with no stop at it
+/// or under it hands the attempt its first form. A stop is carried to every
+/// node built over it, also where nothing froze and the final form holds no
+/// trace of it: a rewrite or a gcd that the bound refused leaves a form that
+/// a wider ring brings to zero. This is about reach alone: a rung skipped
+/// wrongly would lose a proof and could never make one.
+///
+/// **The attempt's own forms are held to fewer terms** (`attempt_budget`),
+/// so its dearest product costs what the first attempt's does. A form handed
+/// to it keeps the size it has, which may be past that: it is built and paid
+/// for, and it is the form the wider ring would build at the session's terms.
+/// What the attempt builds over it is held to its own bound.
 ///
 /// **Why a retry rather than a wider tier.** Widening the ring, or
 /// turning a rule on, is not monotone in what the tier discharges
@@ -2253,7 +2230,8 @@ impl SymRules {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SymRetry {
     /// **The WIDER RING one retry runs at**, in bits — `None` for no
-    /// ring retry. The FIRST attempt's bound is
+    /// ring retry. The attempt runs last, asks only what the narrower bound
+    /// stopped, and under fewer terms (type docs). The FIRST attempt's bound is
     /// [`rational::COEFF_BITS`] and this never moves it: the readings
     /// that set that constant stand, and this ladder adds attempts
     /// rather than widening the one everything else is measured at.
@@ -2323,12 +2301,9 @@ impl SymRetry {
 
     /// **The kept-atom ladder SYM-9 measured**: two attempts, one with
     /// rule G shut and then one with rule A's `sqrt(X)² = X` shut, and no
-    /// wider-ring attempt. It is the drive's default ladder;
-    /// `editor_core::drive::DEFAULT_SYM_RETRY`
-    /// carries the measurement that chose the shapes, the order (a tie
-    /// on reach and inside the takes' spread on cost, so either would
-    /// do; rule G's attempt goes first as SYM-9 shipped it) and the cost
-    /// against the 1.6 s line it ships across.
+    /// wider-ring attempt. The drive's default ladder is these two and one
+    /// at a wider ring; `editor_core::drive::DEFAULT_SYM_RETRY` carries what
+    /// it proves and costs. The order is a tie on both.
     ///
     /// The rule-G mask spells rule G's conjunct dials (`abs_square`,
     /// `root_magnitude`, `root_quotient`) shut with it, as every constructor that shuts
@@ -3320,9 +3295,12 @@ impl RetryMemo {
 /// link 5,259 against 19,564 and R2's bracket 2,716 against 28,996 (the
 /// nominal), R1's segment boss 80; the plate and the annulus none. And
 /// an attempt holds at most one form per node id in each of its two
-/// memos — about 65,000 on the pad. The cap sits above both, so no measured
-/// document reaches it, and a document that does degrades into missed
-/// cancellations rather than into memory.
+/// memos — about 65,000 on the pad. The cap sits above both, so none of
+/// these documents reaches it, and one that does degrades into missed
+/// cancellations rather than into memory. The corpus's `die_composed`
+/// reached it with a ring attempt that walked every refused decision
+/// from the leaves up, and does not with the one that asks what the
+/// bound stopped.
 ///
 /// **The check is before the walk** (`ladder`), so an attempt admitted
 /// just under the cap can add one walk's worth past it: the bound on an
@@ -5079,10 +5057,9 @@ impl Drop for WalkScope<'_> {
 /// session's, its terms fewer by the square of what the ring is wider.
 /// A product of two coefficients costs the square of their width, so the
 /// dearest form an attempt may build costs what the first attempt's does.
-/// An ask that no width answers is what this bounds: on the corpus's
-/// `die_composed` two decisions of one hundred stopped forms took 29 s of
-/// a leaf's 52 at the session's own terms, and 6 s here, and no measured
-/// ask is proved at the one and not at the other.
+/// An ask that no width answers is what this bounds
+/// (`editor_core::drive::DEFAULT_SYM_RETRY` has one's price), and no
+/// measured ask is proved at the session's own terms and not at these.
 fn attempt_budget(budget: SymBudget, bits: u64) -> SymBudget {
     if bits <= rational::COEFF_BITS {
         return budget;
