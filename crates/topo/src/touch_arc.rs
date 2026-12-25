@@ -111,12 +111,12 @@ impl<T: geom::StoresFoot> Course<T> {
     /// no certified curve.
     pub(crate) fn of_edge(body: &Body<T>, e: EdgeKey, q: Point3<T>, band: Band) -> Option<Self> {
         let curve = body.edge(e)?.certified()?;
-        let (curve, span) = crate::straight_edge::carrier_read(body, e, curve);
-        let near = geom::mid_param(span.0, span.1);
-        let at = Span::new(&curve, span).foot(q, near, band).seed();
+        let read = crate::straight_edge::carrier_read(body, e, curve);
+        let near = geom::mid_param(read.params.0, read.params.1);
+        let at = read.span().foot(q, near, band).seed();
         Some(Self {
-            curve,
-            span,
+            curve: read.curve,
+            span: read.params,
             at,
             stops: true,
         })
