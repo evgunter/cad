@@ -31,6 +31,9 @@ The twins at the five-station lofts were run on the three-station outline
 alone. What the table asks for is the plain touch: four of its rows have a
 twin that answers "all on one side".
 
+The first line has its own row,
+`sectarms/a-plane-on-a-lofts-narrowest-ring-cannot-order-its-germs-by-bend`.
+
 Neighbours: the degree-2 touches are
 `splice/an-edge-that-touches-a-spline-face-or-a-spline-edge-that-touches-a-plane-refuses`;
 the `SliverSector` pair holds a flat wall in the plane, as in
