@@ -251,6 +251,14 @@ fn one_solid_in_two_face_orders_carries_nearly_one_pad() {
 /// (`Stop::Floor`, at 1e-12 on the two tori's bar) is read as the bracket
 /// it states, not refused as a number unmet.
 fn pads_over_rotations(body: &topo::Body<f64>) -> Vec<f64> {
+    volumes_over_rotations(body)
+        .into_iter()
+        .map(|(_, pad)| pad)
+        .collect()
+}
+
+/// [`pads_over_rotations`], each with the volume it is the pad of.
+fn volumes_over_rotations(body: &topo::Body<f64>) -> Vec<(f64, f64)> {
     let tol = Tol::witness();
     let n = *topo::test_support::rotate_shell_faces(&mut body.clone(), 0)
         .iter()
@@ -260,14 +268,14 @@ fn pads_over_rotations(body: &topo::Body<f64>) -> Vec<f64> {
         .map(|k| {
             let mut b = body.clone();
             topo::test_support::rotate_shell_faces(&mut b, k);
-            topo::mass_properties(
+            let enclosure = topo::mass_properties(
                 &topo::test_support::finished("the measured body", topo::Body::clone(&b), tol),
                 tol,
                 topo::test_support::pinned_resolution(tol),
             )
             .expect("the measured body")
-            .enclosure
-            .volume_pad
+            .enclosure;
+            (enclosure.volume, enclosure.volume_pad)
         })
         .collect()
 }
@@ -503,32 +511,26 @@ fn a_torus_astride_the_end_edge_and_one_far_on_top() -> topo::Body<f64> {
     ])
 }
 
-/// **The faces a circle joins stay regions of their own** (review of PR
-/// 5801's B5). A torus astride the bar's end edge cuts the end cap and the
-/// top face, and the home torus's walls meet each other along circles. A
-/// region joined across those circles too spans the bar with the far
-/// torus's: pads 186× apart across the 16 rotations at 1e-6. Joined only
-/// across what `loop_vector_area` does not read, the pads are 2.52×,
-/// 2.52× and 10.5× apart at 1e-6, 1e-9 and 1e-12, the widest 8.55e-5,
-/// 8.55e-5 and 1.01e-5. What is left is the end-edge torus's long top
-/// face read about a point off its plane
-/// (`work/spiricarm/a-long-plane-face-cut-by-a-torus-reads-a-wide-pad-about-a-point-off-its-plane.md`).
-/// Pinned within 1.1× of both.
+/// **A torus whose wall touches two planes joins no other torus to its
+/// own** (review of PR 5801's B5). A torus astride the bar's end edge
+/// cuts the end cap and the top face, and its one wall face meets each
+/// along a spiric, which `loop_vector_area` does not read. Joined across
+/// those, the home torus in the end cap and the far one in the top face
+/// are one region spanning the bar, and the pads were 186× apart across
+/// the rotations, the widest 6.31e-3. Cut along the spirics, each piece
+/// read about a point on the planes it is cut along (`topo::props`'
+/// `References`), they are within 1.00001× at 1e-6, 1e-9 and the least ε,
+/// each 3.39e-5. Pinned within 1.1×, and below 1.1× that.
 ///
-/// The 1e-9 and 1e-12 readings are PR 7884's. The pinned resolution is
-/// read over the whole measured surface, the bar's planar faces included
-/// (about 4.4e4 m²), where it was read per curved face. Its promise,
-/// `len·A/2`, is then about 2.2e-2 at 1e-9 and 2.2e-5 at 1e-12. At 1e-9
-/// the pads are now the 1e-6 row's to within 0.2%, and at 1e-12 the
-/// narrowest rotations, which read per face refined their tori furthest,
-/// read with the rest. Read per face, these rows were 2.83× and 80.8×
-/// apart, the widest 3.35e-5 and 8.53e-7.
+/// Before PR 10527 merged the coincident faces of one wall, the end-edge
+/// torus's wall was two faces, one to a plane, meeting along circles. The
+/// tori were then two regions with no cut, and the pads 2.52× apart, the
+/// widest 8.55e-5: the long top face was read about a point off its plane.
 #[test]
 fn a_shell_whose_tori_meet_along_circles_keeps_each_torus_a_region() {
     let tol = Tol::witness();
-    let (apart, widest) = match test_utils::eps_row(tol.eps()).as_str() {
-        "1e-6" | "1e-9" => (2.52, 8.55e-5),
-        "least" => (10.5, 1.01e-5),
+    let widest = match test_utils::eps_row(tol.eps()).as_str() {
+        "1e-6" | "1e-9" | "least" => 3.39e-5,
         _ => {
             test_utils::vacuity::stood_down(
                 "non-matrix eps",
@@ -541,9 +543,123 @@ fn a_shell_whose_tori_meet_along_circles_keeps_each_torus_a_region() {
     let max = pads.iter().copied().fold(0.0, f64::max);
     let ratio = max / pads.iter().copied().fold(f64::INFINITY, f64::min);
     assert!(
-        ratio <= 1.1 * apart && max <= 1.1 * widest,
-        "B5: pads {pads:?}, {ratio}× apart (pinned {apart}×), widest {max:e} (pinned {widest:e})"
+        ratio <= 1.1 && max <= 1.1 * widest,
+        "B5: pads {pads:?}, {ratio}× apart, widest {max:e} (measured {widest:e})"
     );
+}
+
+/// B5 with the end-edge torus at `(−1, 0, 4.95)`, where the edge runs
+/// through its tube rather than its hole: its spirics end on the edge, so
+/// they are arcs with chords and its wall and the two planes share the
+/// vertices between them.
+fn a_torus_pierced_by_the_end_edge_and_one_far_on_top() -> topo::Body<f64> {
+    tori_on_the_bar(&[
+        (2.0, 0.5, Vec3::new(0.0, 0.0, 0.0)),
+        (2.0, 0.5, Vec3::new(-1.0, 0.0, 4.95)),
+        (2.0, 0.5, Vec3::new(-895.0, 0.0, 5.7)),
+    ])
+}
+
+/// **A region read in pieces holds its volume, whichever point its shell
+/// is read about.** Each rotation of the stored face list moves the
+/// shell's point, up to the bar's length, and with it every piece's carry.
+/// Each volume holds the body's exact one within its own pad, no wider
+/// than 1e-4 against a bar of 1.3e5: the bar's `900.6 × 12 × 12`, and each
+/// torus's part outside it, `∫ 2√(r² − (s − R)²) · s · θ(s) ds` over its
+/// tube, `θ(s)` the angle about its axis at which the circle of radius `s`
+/// lies outside the bar, read by composite Gauss–Legendre in `f64` and
+/// good to about 1e-10. A chord read with the wrong sign, a carry about
+/// another point than its piece's, or one piece's carry dropped moves the
+/// volume past that (the second body's spirics have chords, the first's
+/// are whole ovals).
+#[test]
+fn a_region_read_in_pieces_holds_its_volume_about_every_point() {
+    for (what, body, exact) in [
+        (
+            "the edge through the torus's hole",
+            a_torus_astride_the_end_edge_and_one_far_on_top(),
+            129_701.075_470_365_51,
+        ),
+        (
+            "the edge through its tube",
+            a_torus_pierced_by_the_end_edge_and_one_far_on_top(),
+            129_700.720_479_277_41,
+        ),
+    ] {
+        let regions = topo::test_support::region_carries_of(&body);
+        let [(_, regions)] = &regions[..] else {
+            panic!("{what}: one shell: {regions:?}");
+        };
+        assert!(
+            regions.len() >= 8 && regions.iter().all(|(_, carry)| carry.is_some()),
+            "{what}: the one region is read in pieces: {regions:?}"
+        );
+        for (k, (volume, pad)) in volumes_over_rotations(&body).into_iter().enumerate() {
+            assert!(
+                (volume - exact).abs() <= pad && pad <= 1e-4,
+                "{what}, rotation {k}: {volume} ± {pad:e} against the exact {exact}"
+            );
+        }
+    }
+}
+
+/// A long slab `0.6` thick, bored near each end by a torus about `y`
+/// whose hole it runs through, so that each bore's wall meets both of the
+/// slab's faces.
+fn a_slab_bored_through_at_both_ends() -> topo::Body<f64> {
+    let tol = Tol::witness();
+    let mut slab = finished(
+        "the slab",
+        sweep::test_support::brick::<f64>((-0.3, 0.3), (-6.0, 6.0), (-906.0, 6.0), tol),
+        tol,
+    );
+    for z in [0.0, -900.0] {
+        let motion =
+            geom_core::test_support::rigid(&Affine3::translation(Vec3::new(0.0, 0.0, z)), tol);
+        let at = finished(
+            "a torus through the slab",
+            topo::transform_rigid(&torus(2.0, 0.5), &motion).unwrap(),
+            tol,
+        );
+        slab = topo::subtract(&slab, &at, tol)
+            .unwrap()
+            .body()
+            .unwrap()
+            .body
+            .clone();
+    }
+    slab.into_body()
+}
+
+/// **A wall between two parallel planes keeps its region whole.** Each
+/// bore's walls meet both faces of the slab along spirics, no point lies
+/// on both planes, and the region spans the slab: it is read about the
+/// shell's one point, uncarried, as every region was before regions were
+/// cut. A cut that read such a wall about a point of one plane would
+/// leave the other's spirics unread by the slab's thickness.
+#[test]
+fn a_wall_between_two_parallel_planes_keeps_its_region_whole() {
+    let body = a_slab_bored_through_at_both_ends();
+    let regions = topo::test_support::region_carries_of(&body);
+    let [(_, regions)] = &regions[..] else {
+        panic!("the slab is one shell: {regions:?}");
+    };
+    let [(faces, None)] = &regions[..] else {
+        panic!("one region, read about the shell's point: {regions:?}");
+    };
+    let planes = faces
+        .iter()
+        .filter(|&&f| matches!(body.face_surface(f).unwrap(), geom::Surface::Plane { .. }))
+        .count();
+    assert_eq!(planes, 2, "it holds both of the slab's faces");
+    // The slab's 0.6 × 12 × 912 less what the two tori take of it.
+    let exact = 6564.507540758485;
+    for (k, (volume, pad)) in volumes_over_rotations(&body).into_iter().enumerate() {
+        assert!(
+            (volume - exact).abs() <= pad,
+            "rotation {k}: {volume} ± {pad:e} against the exact {exact}"
+        );
+    }
 }
 
 /// The two tori on a bar's one shell, its two quadrature regions, and the

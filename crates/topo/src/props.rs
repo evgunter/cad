@@ -5680,7 +5680,8 @@ pub enum DoorOutcome {
 /// order, with each carried region's point and carry
 /// ([`References`]; `None` for one that is not carried), read through the scalar's own
 /// certified lane ([`AtRestPolicy::quad_lane`]; none carried at a scalar
-/// with none). Test vocabulary.
+/// with none). A region read in pieces ([`carried_in_pieces`]) is listed
+/// as its pieces, their one carry on the first. Test vocabulary.
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
 #[must_use]
@@ -5700,12 +5701,17 @@ pub fn region_carries_of<T: AtRestPolicy>(
             });
             let regions = quadrature
                 .into_iter()
-                .map(|faces| {
-                    let carry = carried
+                .flat_map(|faces| {
+                    let held: Vec<_> = carried
                         .iter()
-                        .find(|r| r.faces == faces)
-                        .map(|r| (r.point, r.carry));
-                    (faces, carry)
+                        .filter(|r| faces.contains(&r.faces[0]))
+                        .map(|r| (r.faces.clone(), Some((r.point, r.carry))))
+                        .collect();
+                    if held.is_empty() {
+                        vec![(faces, None)]
+                    } else {
+                        held
+                    }
                 })
                 .collect();
             (shell, regions)
@@ -6637,18 +6643,31 @@ fn quadrature_regions<T: Decide>(body: &Body<T>, shell: ShellKey) -> Vec<Vec<Fac
         .iter()
         .filter_map(|&key| quadrature_loops(body, key).map(|loops| (key, loops)))
         .collect();
-    let index: std::collections::BTreeMap<FaceKey, usize> = quadrature
+    joined_faces(body, &quadrature, |carrier| {
+        !geom_brep::props::vector_area_reads(carrier)
+    })
+}
+
+/// `faces`, each with its flattened loops, grouped by sharing an edge
+/// whose carrier `joins`: each group in the order `faces` has, and the
+/// groups in the order of their first faces.
+fn joined_faces<T: Decide>(
+    body: &Body<T>,
+    faces: &[(FaceKey, Vec<FlatLoop<T>>)],
+    joins: impl Fn(&geom::Curve3<T>) -> bool,
+) -> Vec<Vec<FaceKey>> {
+    let index: std::collections::BTreeMap<FaceKey, usize> = faces
         .iter()
         .enumerate()
         .map(|(i, (key, _))| (*key, i))
         .collect();
     // Over the faces' indices in stored order: a class is rooted at its
-    // least index, so each region's first face is its root.
+    // least index, so each group's first face is its root.
     let mut roots = crate::boolean::zip::Roots::new();
-    for (i, (_, loops)) in quadrature.iter().enumerate() {
+    for (i, (_, loops)) in faces.iter().enumerate() {
         let edges = loops.iter().flat_map(|(edges, hes)| edges.iter().zip(hes));
         for (e, &he) in edges {
-            if geom_brep::props::vector_area_reads(&e.carrier) {
+            if !joins(&e.carrier) {
                 continue;
             }
             if let Some(&j) = body
@@ -6660,12 +6679,12 @@ fn quadrature_regions<T: Decide>(body: &Body<T>, shell: ShellKey) -> Vec<Vec<Fac
             }
         }
     }
-    let mut regions: std::collections::BTreeMap<usize, Vec<FaceKey>> =
+    let mut groups: std::collections::BTreeMap<usize, Vec<FaceKey>> =
         std::collections::BTreeMap::new();
-    for (i, (face, _)) in quadrature.iter().enumerate() {
-        regions.entry(roots.find(i)).or_default().push(*face);
+    for (i, (face, _)) in faces.iter().enumerate() {
+        groups.entry(roots.find(i)).or_default().push(*face);
     }
-    regions.into_values().collect()
+    groups.into_values().collect()
 }
 
 /// **The point a shell's faces are read about** — its reference, and its
@@ -6768,13 +6787,44 @@ fn reference_of<T: Decide>(body: &Body<T>, shell: ShellKey, regions: &[Vec<FaceK
 /// within their pins too. The first, in the shell's stored order, is taken
 /// so that the point is a function of that order alone.
 ///
-/// **The first region is read about `c`**, the start of its first face,
-/// which may be a long plane's. That rests on measurement, not on an
+/// **The first region is read about `c`** unless it is cut (below), the
+/// start of its first face, which may be a long plane's. That rests on measurement, not on an
 /// argument: read about its own point and carried, the first region pads
 /// the same as about `c` to six digits across every rotation of a torus on
 /// a bar's top face, one midway on it, and one astride the bar's end edge
 /// (whose rims lie on two planes, the end cap's and the top face's), at
 /// each ε.
+///
+/// # Cut where an edge states its plane
+///
+/// A spiric's vector area does not read, but the plane it lies in is
+/// stated, and its area about any point of that plane is along the plane's
+/// normal: `β·n`, `β` unread. Two faces that meet along it traverse it in
+/// opposite senses, so read about `c_g` and `c_h` they leave
+/// `β·(c_g − c_h)·n` unread between them, and that is nothing where both
+/// points lie in the plane. So a region is cut along its spirics into
+/// **pieces**, the faces an edge with no stated plane still joins, and
+/// each piece is read about a point on every plane it is cut along: its
+/// own ([`region_point`]) moved onto them ([`point_on_planes`]). The
+/// pieces' carries sum to
+/// `Σ_g (c_g − c)·A⃗(∂g)`, each spiric read as its chord's triangle about
+/// each side's point, and what is left of it, rounding times an area no
+/// greater than half its length squared, enclosed
+/// ([`planar_edge_area`](geom_brep::props::planar_edge_area)).
+///
+/// Uncut, a wall that touches two planes joined everything both planes
+/// touch: a torus astride a bar's end edge has one wall face that meets
+/// the end cap and the long top face each along a spiric, so the home
+/// torus in the cap and a torus 895 m down the top face were one region,
+/// the first, and read pads 186× apart across rotations. (Before
+/// coincident faces of one wall merged, the same wall was two faces, one
+/// to a plane, meeting along a circle.)
+///
+/// A region is cut only where reading it whole leaves it wide: it is the
+/// first or not far enough from `c` to carry whole, and its greatest lever
+/// from `c` is at least [`CARRY_REACH`] times the greatest any piece has
+/// from its own point ([`carried_in_pieces`]). A region that lies together
+/// is read as before.
 ///
 /// # Only where it narrows
 ///
@@ -6791,8 +6841,8 @@ fn reference_of<T: Decide>(body: &Body<T>, shell: ShellKey, regions: &[Vec<FaceK
 /// tori 900 apart on one bar read about 53. Every door reads the same
 /// [`References`], so all of them carry the same regions.
 ///
-/// A region is read about `c`, uncarried, where it is the first, where it
-/// is not that far, where the door does not hold every face of it or
+/// A region is read about `c`, uncarried, where it is not cut and is the
+/// first or not that far, where the door does not hold every face of it or
 /// holds no quadrature lane (a carry stands for the whole region, and only
 /// a lane encloses it), where its boundary does not resolve, and where
 /// its boundary's vector area does not read or its carry does not certify
@@ -6811,7 +6861,9 @@ const CARRY_REACH: f64 = 16.0;
 
 /// One carried quadrature region of a shell: its faces, its point `c_g`,
 /// and its carry `(c_g − c)·A⃗(∂g)` to the shell's point `c`
-/// ([`References`]).
+/// ([`References`]). A piece of a region read in pieces is one too, and
+/// the pieces' carries are one sum, on the first
+/// ([`carried_in_pieces`]).
 struct RegionCarry<T: Decide> {
     faces: Vec<FaceKey>,
     point: Point3<T>,
@@ -6930,10 +6982,10 @@ impl<T: Real> ReadAbout<T> {
 }
 
 /// The carried regions among a shell's quadrature regions `quadrature`
-/// ([`References`]): each region after the first whose every face is
-/// `held` and that lies far from the shell's point `c` ([`far_from`]),
-/// with its point ([`region_point`]) and its carry to `c`, read through
-/// `lane`.
+/// ([`References`]), read through `lane`: of each region whose every face
+/// is `held`, the region whole where it is not the first and lies far from
+/// the shell's point `c` ([`carried_whole`]), else its pieces where it is
+/// worth cutting ([`carried_in_pieces`]).
 fn region_carries<T: geom_core::Certifies>(
     body: &Body<T>,
     c: Point3<T>,
@@ -6941,35 +6993,206 @@ fn region_carries<T: geom_core::Certifies>(
     held: &std::collections::BTreeSet<FaceKey>,
     lane: QuadLane<T>,
 ) -> Vec<RegionCarry<T>> {
-    let lift = |p: Point3<T>| Point3::new(lane.lift(p.x), lane.lift(p.y), lane.lift(p.z));
-    let lift_edge = |e: &LoopEdge<T>| lane.lift_edge(e);
     let mut out = Vec::new();
-    for faces in quadrature.into_iter().skip(1) {
+    for (i, faces) in quadrature.into_iter().enumerate() {
         if !faces.iter().all(|f| held.contains(f)) {
             continue;
         }
-        let Some((boundary, every)) = region_edges(body, &faces) else {
-            continue;
-        };
-        let point = region_point(body, &faces);
-        let every: Vec<(LoopEdge<Interval>, Option<geom_core::Vec3<Interval>>)> = every
-            .iter()
-            .map(|(e, plane)| (lift_edge(e), plane.map(|n| n.map(|x| lane.lift(x)))))
-            .collect();
-        if !far_from(&every, lift(point), lift(c)) {
-            continue;
+        let whole = (i > 0).then(|| carried_whole(body, c, &faces, lane));
+        match whole.flatten() {
+            Some(region) => out.push(region),
+            None => out.extend(carried_in_pieces(body, c, &faces, lane).unwrap_or_default()),
         }
-        let boundary: Vec<LoopEdge<Interval>> = boundary.iter().map(lift_edge).collect();
-        let Some(carry) = carry_of(&boundary, lift(point), lift(c)) else {
-            continue;
-        };
-        out.push(RegionCarry {
-            faces,
-            point,
-            carry,
-        });
     }
     out
+}
+
+/// A region carried whole: its point ([`region_point`]) and its carry to
+/// `c`, where it lies far from `c` ([`far_from`]) and its boundary's
+/// vector area reads ([`carry_of`]).
+fn carried_whole<T: geom_core::Certifies>(
+    body: &Body<T>,
+    c: Point3<T>,
+    faces: &[FaceKey],
+    lane: QuadLane<T>,
+) -> Option<RegionCarry<T>> {
+    let (boundary, every) = region_edges(body, faces)?;
+    let point = region_point(body, faces);
+    let (about, to) = (lift_point(lane, point), lift_point(lane, c));
+    if !far_from(&lift_samples(lane, &every), about, to) {
+        return None;
+    }
+    let boundary: Vec<LoopEdge<Interval>> =
+        boundary.iter().map(|(e, _)| lane.lift_edge(e)).collect();
+    Some(RegionCarry {
+        faces: faces.to_vec(),
+        point,
+        carry: carry_of(&boundary, about, to)?,
+    })
+}
+
+/// A stored point lifted to the interval holding it.
+fn lift_point<T: geom_core::Certifies>(lane: QuadLane<T>, p: Point3<T>) -> Point3<Interval> {
+    Point3::new(lane.lift(p.x), lane.lift(p.y), lane.lift(p.z))
+}
+
+/// A region's edges, each with its plane face's normal ([`region_edges`]),
+/// lifted.
+fn lift_samples<T: geom_core::Certifies>(
+    lane: QuadLane<T>,
+    every: &[(LoopEdge<T>, Option<geom_core::Vec3<T>>)],
+) -> Vec<(LoopEdge<Interval>, Option<geom_core::Vec3<Interval>>)> {
+    every
+        .iter()
+        .map(|(e, plane)| (lane.lift_edge(e), plane.map(|n| n.map(|x| lane.lift(x)))))
+        .collect()
+}
+
+/// **A region cut along its plane edges**, each piece read about a point
+/// of its own ([`References`], "Cut where an edge states its plane"):
+/// `None`, so that the region is read as one, where
+///
+/// - it has one piece;
+/// - an edge that does not read leaves the region;
+/// - a piece has no point on every plane it is cut along
+///   ([`point_on_planes`], [`ON_PLANE`]);
+/// - its greatest lever from `c` is not [`CARRY_REACH`] times the
+///   greatest any piece has from its own point, over the samples
+///   [`far_from`] reads;
+/// - or the carry does not certify.
+///
+/// The pieces' carries are one sum, which is on the first piece; the
+/// others' are zero.
+fn carried_in_pieces<T: geom_core::Certifies>(
+    body: &Body<T>,
+    c: Point3<T>,
+    faces: &[FaceKey],
+    lane: QuadLane<T>,
+) -> Option<Vec<RegionCarry<T>>> {
+    use geom_brep::props::{planar_edge_area, stated_plane, vector_area_reads};
+    let loops: Vec<(FaceKey, Vec<FlatLoop<T>>)> = faces
+        .iter()
+        .map(|&face| quadrature_loops(body, face).map(|loops| (face, loops)))
+        .collect::<Option<_>>()?;
+    let pieces = joined_faces(body, &loops, |carrier| {
+        !vector_area_reads(carrier) && stated_plane(carrier).is_none()
+    });
+    if pieces.len() < 2 {
+        return None;
+    }
+    let to = lift_point(lane, c);
+    let mut points = Vec::new();
+    let mut boundaries = Vec::new();
+    let (mut greatest, mut extent) = (0.0_f64, 0.0_f64);
+    for piece in &pieces {
+        let (boundary, every) = region_edges(body, piece)?;
+        let planes: Vec<_> = boundary
+            .iter()
+            .filter_map(|(e, _)| stated_plane(&e.carrier))
+            .collect();
+        let point = point_on_planes(region_point(body, piece), &planes, lane);
+        let about = lift_point(lane, point);
+        let levers = levers(&lift_samples(lane, &every), about, to)?;
+        extent = extent.max(levers.extent);
+        if levers.curved {
+            greatest = greatest.max(levers.greatest);
+        }
+        points.push((point, about));
+        boundaries.push(boundary);
+    }
+    if greatest < CARRY_REACH * CARRY_REACH * extent {
+        return None;
+    }
+    let mut sum = Interval::zero();
+    for (i, boundary) in boundaries.iter().enumerate() {
+        let about = points[i].1;
+        let mut area = geom_core::Vec3::zero();
+        let mut reads = Vec::new();
+        for (e, mate) in boundary {
+            let e = lane.lift_edge(e);
+            if vector_area_reads(&e.carrier) {
+                reads.push(e);
+                continue;
+            }
+            let planar = planar_edge_area(&e, about)?;
+            area = area + planar.chord;
+            let j = pieces.iter().position(|piece| piece.contains(mate))?;
+            // Each such edge is met from both its sides, and what is left
+            // of the two is one term.
+            if i < j {
+                let apart = (about - points[j].1).dot(planar.normal);
+                let size = [about, points[j].1]
+                    .map(|p| certified_hi(p.distance_squared(Point3::origin())))
+                    .into_iter()
+                    .fold(1.0, f64::max);
+                // A poisoned reading compares false and is refused with
+                // the rest.
+                let on = certified_hi(apart.powi(2)) <= ON_PLANE * ON_PLANE * size;
+                if !on {
+                    return None;
+                }
+                sum = sum + planar.bulge * apart;
+            }
+        }
+        area = area + geom_brep::props::loop_vector_area(&reads, about).ok()?;
+        sum = sum + (about - to).dot(area);
+    }
+    if !sum.is_certified() {
+        return None;
+    }
+    let carries = core::iter::once(sum).chain(core::iter::repeat(Interval::zero()));
+    Some(
+        pieces
+            .into_iter()
+            .zip(points)
+            .zip(carries)
+            .map(|((faces, (point, _)), carry)| RegionCarry {
+                faces,
+                point,
+                carry,
+            })
+            .collect(),
+    )
+}
+
+/// How far off an edge's plane the points two pieces are read about may
+/// stand from each other, over their distance from the world origin (at
+/// least 1 m), for a region to be cut along the edge: 64 units in the last
+/// place of a coordinate that size, which is what projecting a point and
+/// reading it back rounds by. Past it the edge's unread area would add a
+/// width that is no rounding ([`carried_in_pieces`]).
+const ON_PLANE: f64 = 64.0 * f64::EPSILON;
+
+/// The least squared sine at which a plane counts as crossing those
+/// before it, for [`point_on_planes`] to move a point along it: a sixteenth, a point
+/// on both planes of a sharper wedge lying past sixteen times as far off.
+const CROSSING: f64 = 1.0 / 256.0;
+
+/// **The point of `planes` nearest `p`, plane by plane**: `p` moved onto
+/// each in turn, along the part of its normal square to those before it,
+/// so it stays on them. A plane that crosses those before it by no more
+/// than [`CROSSING`] moves nothing, whether it is one of them again or no
+/// point near lies on them all: which of the two is the caller's to read
+/// ([`ON_PLANE`]).
+fn point_on_planes<T: geom_core::Certifies>(
+    mut p: Point3<T>,
+    planes: &[geom_brep::props::StatedPlane<T>],
+    lane: QuadLane<T>,
+) -> Point3<T> {
+    let mut crossed: Vec<(geom_core::Vec3<T>, T)> = Vec::new();
+    for plane in planes {
+        let along = crossed
+            .iter()
+            .fold(plane.normal, |v, &(d, square)| v - d * (v.dot(d) / square));
+        let square = along.norm_squared();
+        // A poisoned square is not a crossing.
+        let crosses = certified_lo(lane.lift(square)) > CROSSING;
+        if crosses {
+            p = p + along * ((plane.point - p).dot(plane.normal) / square);
+            crossed.push((along, square));
+        }
+    }
+    p
 }
 
 /// **The point a region is read about** ([`References`]): the reference
@@ -7007,12 +7230,41 @@ fn far_from(
     c_g: Point3<Interval>,
     c: Point3<Interval>,
 ) -> bool {
+    levers(every, c_g, c)
+        .is_some_and(|levers| levers.least >= CARRY_REACH * CARRY_REACH * levers.extent)
+}
+
+/// The squared levers a region's samples have ([`far_from`]), each read at
+/// the end of its interval that makes a region hardest to carry.
+struct Levers {
+    /// The least from the shell's point, over its curved faces' samples
+    /// where it has any, else over its planes'.
+    least: f64,
+    /// The greatest from the shell's point, over the same samples.
+    greatest: f64,
+    /// The greatest from its own point, over every sample.
+    extent: f64,
+    /// Whether any face of it is curved.
+    curved: bool,
+}
+
+/// The levers of the edges `every` from a region's point `c_g` and its
+/// shell's `c`; `None` where a sample does not read.
+fn levers(
+    every: &[(LoopEdge<Interval>, Option<geom_core::Vec3<Interval>>)],
+    c_g: Point3<Interval>,
+    c: Point3<Interval>,
+) -> Option<Levers> {
     let lever =
         |p: Point3<Interval>, x: Point3<Interval>, plane: Option<geom_core::Vec3<Interval>>| {
             plane.map_or_else(|| p.distance_squared(x), |n| (p - x).dot(n).powi(2))
         };
-    let curved = every.iter().any(|(_, plane)| plane.is_none());
-    let (mut near, mut extent) = (f64::INFINITY, 0.0_f64);
+    let mut out = Levers {
+        least: f64::INFINITY,
+        greatest: 0.0,
+        extent: 0.0,
+        curved: every.iter().any(|(_, plane)| plane.is_none()),
+    };
     for (e, plane) in every {
         let mid = geom::mid_param(e.t0, e.t1);
         for t in [e.t0, mid, e.t1] {
@@ -7021,17 +7273,17 @@ fn far_from(
                 certified_lo(lever(p, c, *plane)),
                 certified_hi(lever(p, c_g, *plane)),
             );
-            // A sample that does not read leaves the region near.
             if to_c.is_nan() || to_g.is_nan() {
-                return false;
+                return None;
             }
-            if plane.is_none() || !curved {
-                near = near.min(to_c);
+            if plane.is_none() || !out.curved {
+                out.least = out.least.min(to_c);
+                out.greatest = out.greatest.max(to_c);
             }
-            extent = extent.max(to_g);
+            out.extent = out.extent.max(to_g);
         }
     }
-    near >= CARRY_REACH * CARRY_REACH * extent
+    Some(out)
 }
 
 /// **A region's carry** `(c_g − c)·A⃗(∂g)` over its lifted boundary
@@ -7050,7 +7302,7 @@ fn carry_of(
 
 /// A region's edges: its boundary `∂g`, the loop edges of its faces whose
 /// half-edge's mate lies on a face outside it, each in its own face's
-/// traversal sense ([`References`]), and every loop edge of its faces,
+/// traversal sense and with that other face ([`References`]), and every loop edge of its faces,
 /// each with its face's unit normal where the face is a plane
 /// ([`far_from`]). `None` where a face's loops do not flatten or a mate
 /// does not resolve.
@@ -7059,7 +7311,7 @@ fn region_edges<T: Decide>(
     body: &Body<T>,
     faces: &[FaceKey],
 ) -> Option<(
-    Vec<LoopEdge<T>>,
+    Vec<(LoopEdge<T>, FaceKey)>,
     Vec<(LoopEdge<T>, Option<geom_core::Vec3<T>>)>,
 )> {
     let (mut boundary, mut every) = (Vec::new(), Vec::new());
@@ -7077,7 +7329,7 @@ fn region_edges<T: Decide>(
             for (e, he) in edges.into_iter().zip(hes) {
                 let mate_face = body.mate(he).and_then(|m| body.face_of_half_edge(m))?;
                 if !faces.contains(&mate_face) {
-                    boundary.push(e.clone());
+                    boundary.push((e.clone(), mate_face));
                 }
                 every.push((e, plane));
             }
