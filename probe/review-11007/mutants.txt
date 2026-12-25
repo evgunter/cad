@@ -1,0 +1,29 @@
+# geom-core, whole lib
+both-larger: test result: ok. 1144 passed; 0 failed; 1 ignored; 0 measure
+lengthened-shortens: test result: FAILED. 1143 passed; 1 failed; 1 ignored; 0 mea
+none: test result: ok. 1144 passed; 0 failed; 1 ignored; 0 measure
+room-forgets-reach: test result: ok. 1144 passed; 0 failed; 1 ignored; 0 measure
+room-nearest: test result: ok. 1144 passed; 0 failed; 1 ignored; 0 measure
+sym-any-node: test result: ok. 1144 passed; 0 failed; 1 ignored; 0 measure
+sym-own-number: test result: FAILED. 1143 passed; 1 failed; 1 ignored; 0 mea
+unfloored: test result: FAILED. 1137 passed; 7 failed; 1 ignored; 0 mea
+# geom-brep, filtered
+clear-of-past-without-along [pair_section::wiring]: test result: ok. 37 passed; 0 failed; 0 ignored; 0 measured; :: 
+clear-of-no-witness [pair_section::wiring]: test result: FAILED. 36 passed; 1 failed; 0 ignored; 0 measu :: pair_section::wiring::a_site_past_an_arcs_end_is_excluded_only_past_the_witness_reach 
+room-forgets-reach [pair_section::wiring]: test result: FAILED. 35 passed; 2 failed; 0 ignored; 0 measu :: pair_section::wiring::a_polished_foot_is_taken_only_where_its_window_holds_its_reach pair_section::wiring::a_polished_foot_is_taken_only_where_its_window_holds_its_seeds_reach 
+room-nearest [pair_section::wiring]: test result: ok. 37 passed; 0 failed; 0 ignored; 0 measured; :: 
+place-unmetered [curve_pair::]: test result: ok. 548 passed; 0 failed; 0 ignored; 0 measured :: 
+place-no-pi [curve_pair::]: test result: FAILED. 545 passed; 3 failed; 0 ignored; 0 meas :: curve_pair::on_surface::tests::a_point_in_band_of_an_edges_end_for_its_reach_is_not_final curve_pair::on_surface::tests::a_point_whose_reach_holds_an_edges_end_has_no_place curve_pair::stand_rows::a_leant_parallel_edge_is_met_by_no_parallel_leg 
+both-larger [pair_section::wiring curve_face::spline_face]: test result: FAILED. 109 passed; 1 failed; 0 ignored; 0 meas :: pair_section::wiring::a_polished_foot_is_taken_only_where_its_window_holds_its_seeds_reach 
+with-one [curve_face::cross curve_face::door_reach curve_face::composite curve_face::rows]: test result: ok. 129 passed; 0 failed; 0 ignored; 0 measured :: 
+every-no-reach [curve_face::cross curve_face::door_reach curve_face::composite curve_face::rows]: test result: FAILED. 126 passed; 3 failed; 0 ignored; 0 meas :: curve_face::composite::crossing_parameter_rows::at_interval_the_readers_answer_as_at_f64_or_refuse curve_face::composite::enclosure_rows::the_shallow_fixtures_hold_the_models_root curve_face::composite::rows::two_crossings_are_parted_for_every_candidate_or_refuse 
+apart-one-reach [curve_face::spline_face]: test result: ok. 73 passed; 0 failed; 0 ignored; 0 measured; :: 
+# topo, filtered
+closest-no-reach [ray_walk:: region::]: test result: FAILED. 377 passed; 5 failed; 0 ignored; 0 meas :: ray_walk::tests::an_asymmetric_span_is_ordered_by_its_larger_side ray_walk::tests::two_crossings_are_ordered_on_their_spans ruled_region::ruled_region_rows::an_unread_meeting_past_the_closest_crossing_decides_nothing ruled_region::ruled_region_rows::two_crossings_whose_spans_overlap_on_a_path_are_in_band 
+closest-one-reach [ray_walk:: region:: sphere_region ruled_region torus_region]: test result: FAILED. 383 passed; 2 failed; 0 ignored; 0 meas :: ray_walk::tests::an_asymmetric_span_is_ordered_by_its_larger_side ruled_region::ruled_region_rows::two_crossings_whose_spans_overlap_on_a_path_are_in_band 
+corner-one-reach [replace_face::]: test result: FAILED. 66 passed; 1 failed; 0 ignored; 0 measu :: replace_face::corner_rows::a_pair_is_read_for_every_candidate_within_its_reach 
+ends-no-reach [replace_face::]: test result: ok. 67 passed; 0 failed; 0 ignored; 0 measured; :: 
+slack-negative-unmoved [link:: bound_side::]: test result: FAILED. 216 passed; 15 failed; 0 ignored; 0 mea :: bound_side::tests::a_slack_ties_descent_counts_its_rise link::apart_rows::a_turn_across_two_points_is_right_at_the_end_of_the_common_run link::apex_rows::a_nappe_is_read_at_its_shortest_ruling_about_its_apexs_tie_f64 link::apex_rows::a_nappe_is_read_at_its_shortest_ruling_about_its_apexs_tie_interval 
+none [ray_walk:: link:: region:: replace_face:: bound_side:: boolean::face_reading]: test result: ok. 722 passed; 0 failed; 0 ignored; 0 measured :: 
+box-no-pad [boolean::face_reading]: test result: ok. 42 passed; 0 failed; 0 ignored; 0 measured; :: 
+open-end-near [region:: off_leg_rows ruled_region sphere_region torus_region]: test result: ok. 359 passed; 0 failed; 0 ignored; 0 measured :: 
