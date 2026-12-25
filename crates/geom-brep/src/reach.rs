@@ -217,6 +217,10 @@ impl<T: Decide> ReachBounds<'_, T> {
     /// read. Where the arm is short of the points' reach
     /// (`ReachRead::FoldBinds`) the arm is the reach and no cover is read.
     /// `None` where neither bounds the reach.
+    ///
+    /// Only a definite `FoldBinds` is used, and any other reading reads the
+    /// cover, so it is decided as a bound ([`Margin::hull_bound`]; the
+    /// difference is exact, and bounds itself).
     #[must_use]
     #[expect(
         clippy::disallowed_methods,
@@ -237,7 +241,7 @@ impl<T: Decide> ReachBounds<'_, T> {
         let (binds, log) = geom_core::k_stats::detached(|| {
             geom_core::k_stats::decide_reported(
                 ReachRead::FoldBinds,
-                Margin::of(self.points.length() - cap.length()),
+                Margin::of(self.points.length() - cap.length()).hull_bound(),
                 band,
             )
         });

@@ -7,7 +7,8 @@
 # asked of the margin, and the contradiction instrument does not ask about a definite
 # sign (`geom_core::sym::contradiction`, `Report::hull_bounds`). It is
 # right only for an end of a hull that no point of the stretch passes, on
-# the side the verdict uses, which no type can check. So the sites are a
+# the side the verdict uses, or for an exact value, which bounds itself, where
+# the proof of its zero is not wanted. No type can check either. So the sites are a
 # list a reviewer reads, each file's entry saying what its bounds bound.
 #
 # NO FILE IS EXEMPT. A definition is no call, and `reach.rs`'s one call,
@@ -39,7 +40,7 @@ gate() {
   diff=$(diff <(printf '%s\n' "$live" | sed '/^$/d' | sort) <(printf '%s\n' "$want" | sed '/^$/d') || true)
   if [ -n "$diff" ]; then
     printf '%s\n' "$diff"
-    gate_error "margins marked as hull bounds differ from $REGISTER ('<' is the tree, '>' the register): show there that the reading is an end of a hull no point of the stretch passes, on the side its verdict uses, or decide it as a value"
+    gate_error "margins marked as hull bounds differ from $REGISTER ('<' is the tree, '>' the register): show there that the reading is an end of a hull no point of the stretch passes, on the side its verdict uses, or an exact value whose zero needs no proof, or decide it as a value"
     exit 1
   fi
   gate_ok "every margin marked a hull bound is registered"

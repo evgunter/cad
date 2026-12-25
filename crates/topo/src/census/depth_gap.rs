@@ -267,8 +267,13 @@ fn gap<T: Decide>(hi: T, lo: T, band: Band) -> T {
     lo - hi - sweep_pad_width(band).times(geom_core::lit!(2.0)).at::<T>()
 }
 
-/// Whether a gap is definitely positive.
+/// Whether a gap is definitely positive. A gap is a floor on how far two
+/// faces' depths stand apart, and one that is not positive says nothing: the
+/// next is read, and then the faces are. So it is decided as a bound
+/// ([`geom_core::Margin::hull_bound`]), and at `Sym` no proof of a zero is
+/// asked.
 fn clears<T: Decide>(gap: T, band: Band) -> bool {
+    let gap = geom_core::Margin::of(gap).hull_bound();
     crate::validate::definitely_positive(DepthGapRead::Gap, gap, band)
 }
 

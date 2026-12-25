@@ -526,7 +526,10 @@ pub(crate) fn inward<T: Decide>(normal: Vec3<T>, t: Vec3<T>) -> Vec3<T> {
 /// the line's first exit from the face, so its candidate is inside the
 /// face however thin the face is; the others are hints the certifier
 /// may refuse. A meeting not finite (a parallel line) or not decided
-/// beyond the band proposes nothing. Spiric and spline carriers yield
+/// beyond the band proposes nothing, an edge's own carrier at `s = 0` among
+/// them: `s` is exact, its zero says nothing, and it is decided as a bound
+/// ([`geom_core::Margin::hull_bound`]), so that at `Sym` no proof of that
+/// zero is asked. Spiric and spline carriers yield
 /// no meetings, so a face whose nearest boundary along every such line
 /// is one of them offers none; so does an edge with no certified
 /// carrier, or with no direction at its midpoint.
@@ -563,8 +566,9 @@ fn across_edges<T: Decide>(
     for &line @ geom::Line { origin: m, dir: w } in &inward_lines {
         for c in &carriers {
             for s in line_meetings(c, normal, line) {
+                let ahead = geom_core::Margin::of(s).hull_bound();
                 if geom_core::is_finite_length(s)
-                    && crate::validate::definitely_positive(StandsRead::AcrossMeeting, s, band)
+                    && crate::validate::definitely_positive(StandsRead::AcrossMeeting, ahead, band)
                 {
                     out.push(m + w.get() * (s * half));
                 }

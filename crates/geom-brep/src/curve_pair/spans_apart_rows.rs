@@ -860,3 +860,46 @@ fn each_kind_of_direction_parts_a_pair_the_other_does_not() {
         Ok((0, false)),
     );
 }
+
+/// **A pair that meets asks for no proof of what does not part it**, at a
+/// symbolic scalar: two arcs that cross, on circles whose radii and places
+/// are parameters. The stage's bounds, the windows' conditions and the
+/// pair's floor are each read for a positive sign alone, so each is decided
+/// as a bound. Red where any of the three is decided as a value: with the
+/// frame turned by two parameters more, the first alone took over a minute.
+#[test]
+fn a_pair_that_meets_asks_for_no_proof_of_what_does_not_part_it() {
+    use geom_core::sym::{Asks, ParamSymbol, SymBudget, revalue, with_session};
+    use geom_core::{Sign, Sym};
+    type S = Sym<Interval>;
+    let budget = SymBudget {
+        max_terms: 256,
+        max_degree: 32,
+    };
+    let (met, decisions) = with_session(budget, || {
+        let over = |id, x: f64| S::param_over(ParamSymbol::new(id), Interval::from_f64(x), x, x);
+        let c = geom_core::test_support::fixture::<S>;
+        let (r, s, x) = (over(1, 1.25), over(2, 0.75), over(3, 0.3));
+        let v = |x, y, z| Vec3::new(c(x), c(y), c(z));
+        let o = Point3::new(x, c(0.0), c(0.0));
+        let aside = v(1.0, 0.0, 0.0);
+        let one = Curve3::circle(o, v(0.0, 0.0, 1.0), Size::fixture(r), aside);
+        let across = v(0.0, 0.8, 0.6);
+        let other = Curve3::circle(o + aside * (r + s), across, Size::fixture(s), -aside);
+        let span = (c(-0.5), c(1.0));
+        revalue::record(|| meet(&Span::new(&one, span), &Span::new(&other, span), band()))
+    })
+    .0;
+    assert_eq!(met.unwrap().points.len(), 1);
+    for row in [
+        EdgePairPose::SpanClear.erased(),
+        EdgePairPose::Closest.erased(),
+        super::pose::PairWindowRead::Recedes.erased(),
+    ] {
+        let of: Vec<_> = decisions.iter().filter(|d| d.predicate == row).collect();
+        assert!(!of.is_empty(), "{row:?}: not asked");
+        assert!(of.iter().all(|d| d.asks == Asks::HullBound), "{row:?}");
+        let short = |d: &&revalue::Decision| d.sign != Some(Sign::Positive);
+        assert!(row != EdgePairPose::SpanClear.erased() || of.iter().any(|d| short(d)));
+    }
+}

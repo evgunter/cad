@@ -742,6 +742,10 @@ pub(crate) fn uncovered<T: Decide>(edge: &RegionEdge<T>) -> RegionEdge<T> {
 /// leg, so either answer is true. At `Interval` each cut is an enclosure,
 /// and the offset is read over all of it, so the stretch is taken from
 /// outside.
+///
+/// An offset is exact, so it bounds itself, and a zero of it says nothing
+/// here: it is decided as a bound ([`Margin::hull_bound`]), and at `Sym` no
+/// proof of the zero is asked.
 fn one_side_along<N: geom_core::Names, T: Decide>(
     offset: [T; 2],
     place: [T; 2],
@@ -753,9 +757,10 @@ fn one_side_along<N: geom_core::Names, T: Decide>(
     // length the reading allows past each end of the leg
     let past = T::from_f64(band.escalate());
     let far = end.unwrap_or(place[0].max(place[1])) + past;
+    let side = |offset| decide(row, Margin::of(offset).hull_bound(), band);
     let one_side = |[a, b]: [T; 2]| {
-        let first = decide(row, Margin::of(a), band)?;
-        Ok::<_, N::Escalation>(first != Sign::Zero && decide(row, Margin::of(b), band)? == first)
+        let first = side(a)?;
+        Ok::<_, N::Escalation>(first != Sign::Zero && side(b)? == first)
     };
     // The offset where the edge is at `place`, or at its end nearer there.
     let at = |s: T| {
@@ -2691,7 +2696,7 @@ mod tests {
     /// Mutant: the clearance decided as a value, whose zeros and undecided
     /// readings each ask the identity test.
     #[test]
-    fn a_clearance_by_distance_builds_no_normal_form_at_a_symbolic_scalar() {
+    fn a_clearance_builds_no_normal_form_at_a_symbolic_scalar() {
         use geom_core::sym::{ParamSymbol, SymBudget, profile, with_session};
         use geom_core::{Interval, Real, Sym};
 
@@ -2736,6 +2741,9 @@ mod tests {
                     geom_core::Size::fixture(radius),
                     aside,
                 );
+                // Beside the ruling, as far as the rim is over the parallel.
+                let beside = Point3::new(radius, c(k * b().escalate()), z);
+                let ruling = geom::Curve3::line(beside, geom_core::UnitVec3::exact_z());
                 // Tangent to the rim at its middle.
                 let spline = geom::Curve3::Nurbs(std::sync::Arc::new(
                     geom::NurbsCurve3::new(
@@ -2750,6 +2758,7 @@ mod tests {
                 for (what, edge) in [
                     ("rim", on(rim, (-0.5, 0.5))),
                     ("spline", on(spline, (0.0, 1.0))),
+                    ("ruling", on(ruling, (-1.0, 2.0))),
                 ] {
                     let round = leg_of(round).clear_of(&edge, AT, b());
                     answers.push((what, k, round));
@@ -2766,7 +2775,7 @@ mod tests {
 
         let plain = asked(1.25_f64, 0.5);
         for clear in [true, false] {
-            for what in ["rim", "spline"] {
+            for what in ["rim", "spline", "ruling"] {
                 let mut of = plain.iter().filter(|(of, ..)| *of == what);
                 assert!(of.any(|(.., got)| *got == clear), "{what}: none is {clear}");
             }
@@ -2789,7 +2798,7 @@ mod tests {
         assert_eq!(
             profile.walk_ledger(),
             "",
-            "a clearance by distance asked for a normal form"
+            "a clearance asked for a normal form"
         );
     }
 

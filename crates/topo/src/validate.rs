@@ -522,10 +522,10 @@ pub(crate) fn decide<T: Decide, A: geom_core::MarginTerms, N: geom_core::decisio
 /// read as "not definitely positive" by a caller with a fallback.
 pub(crate) fn definitely_positive<N: geom_core::decision::Names, T: Decide>(
     name: N,
-    margin: T,
+    margin: Margin<T, geom_core::HullBound>,
     band: Band,
 ) -> bool {
-    matches!(decide(name, Margin::of(margin), band), Ok(Sign::Positive))
+    matches!(decide(name, margin, band), Ok(Sign::Positive))
 }
 
 /// [`decide`] gated on a definitely positive margin

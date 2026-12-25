@@ -2589,7 +2589,15 @@ pub(crate) fn minted_face_cover<T: Decide>(
 /// half-ulps of `|p| + far`, about `1.8e-15 · (|p| + far)`: at ε 1e-12 it
 /// passes ε from about 560 units out, and is about 3ε at the session
 /// box's corner.
-/// That reading decides nothing, so its escalation is not logged
+///
+/// **Asked as a bound first** ([`geom_core::Margin::hull_bound`]): a floor
+/// that reads zero over the whole box holds the point by its number, and at
+/// `Sym` no proof is asked that it vanishes. Only a floor that this leaves
+/// undecided is asked as a value, since a point is taken as held there: over
+/// a box the normal form's enclosure may still show the cover off the point.
+/// The first asking leaves nothing on the record where the second is made.
+///
+/// An undecided reading decides nothing, so its escalation is not logged
 /// ([`geom_core::k_stats::splice_superseded`]); its verdicts are.
 ///
 /// For a cover read off a surface alone against a face's stored
@@ -2606,13 +2614,17 @@ pub(crate) fn holds_points<T: Decide>(cover: &Cover<T>, points: &[Point3<T>], ba
         let scale = (p - Point3::origin()).norm() + far;
         // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         let near = geom_core::running::distance_toward_zero(near, scale);
-        let (read, log) = geom_core::k_stats::detached(|| {
-            geom_core::k_stats::decide_reported(
-                CoverRead::HoldsPoint,
-                geom_core::Margin::of(near),
-                band,
-            )
+        let near = geom_core::Margin::of(near);
+        let as_bound = geom_core::k_stats::detached(|| {
+            geom_core::k_stats::decide_reported(CoverRead::HoldsPoint, near.hull_bound(), band)
         });
+        let (read, log) = if as_bound.0.is_ok() {
+            as_bound
+        } else {
+            geom_core::k_stats::detached(|| {
+                geom_core::k_stats::decide_reported(CoverRead::HoldsPoint, near, band)
+            })
+        };
         // This verdict is the answer's only record: a splice that dropped
         // it would let two runs answer differently unseen.
         geom_core::k_stats::splice_superseded(log);

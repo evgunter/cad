@@ -213,9 +213,12 @@ fn bent<T: Decide>(a: T, b: T, k: T, w: T) -> T {
 }
 
 /// Whether `x` is definitely positive, read exactly
-/// ([`super::super::compare`]).
+/// ([`super::super::told`]). Each `x` is one side of a sufficient
+/// condition, a bound or an exact value, and one not shown positive leaves
+/// its piece to be halved or the arc unread. So it is decided as a bound
+/// ([`Margin::hull_bound`]), and at `Sym` no proof of a zero is asked.
 fn positive<N: geom_core::decision::Names, T: Decide>(row: N, x: T) -> bool {
-    super::super::compare(row, x, T::zero()) == Some(Sign::Positive)
+    super::super::told(row, Margin::of(x).hull_bound()) == Some(Sign::Positive)
 }
 
 /// Whether the width `x` is not decided empty: positive, or an

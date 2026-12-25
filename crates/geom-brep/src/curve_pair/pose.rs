@@ -3272,7 +3272,9 @@ pub(super) fn apart_bounds<T: geom::StoresFoot>(
 /// (`EdgePairPose::SpanClear`; module docs, "Two spans apart"): some
 /// [`apart_bounds`] decided past the band, the one `SpanClear` reading on
 /// the log. Any other reading says nothing and leaves nothing there, and
-/// the carriers' readings answer.
+/// the carriers' readings answer. So each is decided as a bound
+/// ([`Margin::hull_bound`]): at `Sym` no proof of a zero gap is asked, which
+/// would expand both covers to show that the stage has nothing to say.
 pub(super) fn spans_apart<T: geom::StoresFoot>(
     a: (&Span<'_, T>, Vec3<T>),
     b: (&Span<'_, T>, Vec3<T>),
@@ -3281,7 +3283,7 @@ pub(super) fn spans_apart<T: geom::StoresFoot>(
 ) -> bool {
     apart_bounds(a, b, ends).into_iter().any(|gap| {
         first_road(Sign::Positive, || {
-            decide(EdgePairPose::SpanClear, Margin::of(gap), band)
+            decide(EdgePairPose::SpanClear, Margin::of(gap).hull_bound(), band)
                 .map_err(geom_core::Escalation::erased)
         })
     })

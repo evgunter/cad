@@ -18,9 +18,36 @@
 crates/geom-brep/src/contact.rs 5
 # reach.rs: a `Levered` its caller made with `first_hull_bound`, at the
 # lever; the bound is the caller's, registered there.
-crates/geom-brep/src/reach.rs 1
-# region.rs, only ever sparing a path a crossing:
+crates/geom-brep/src/reach.rs 2
+# reach.rs's other: whether a fold's arm is short of the points' reach
+#   (`FoldBinds`), a difference of two lengths, exact; a positive sign.
+#   Anything else reads the cover.
+# pose.rs, two spans apart (`spans_apart`): each a lower bound on their
+#   distance, off their covers; a positive sign. A zero says nothing.
+crates/geom-brep/src/curve_pair/pose.rs 1
+# curve_pair.rs, a polished pair's window (`Closest`): a lower bound on the
+#   gap over it; a positive sign past the band. Any other reads the pair.
+crates/geom-brep/src/curve_pair.rs 1
+# window.rs, a sufficient condition over a piece (`positive`): each side of
+#   it a bound on the side that the condition needs, or exact; a positive
+#   sign. Any other halves the piece, or leaves the arc unread.
+crates/geom-brep/src/curve_pair/pose/window.rs 1
+# depth_gap.rs, two faces apart in depth (`clears`): the least depth of one
+#   less the greatest of the other, so bounded from below; a positive sign.
+crates/topo/src/census/depth_gap.rs 1
+# cover.rs, a cover off a point (`holds_points`): the cover's least distance,
+#   moved toward zero by its rounding, so bounded from below. A positive sign
+#   says the point is not held. A zero takes it as held, as its number is
+#   within the band over the whole box; an undecided one is asked as a value.
+crates/topo/src/cover.rs 1
+# region.rs, each only ever sparing a path a crossing:
 #   an edge apart from a leg (`past_twice_the_band`): the least distance of
 #     the edge's cover, or of its whole circle, from the leg, so bounded from
 #     below; a positive sign past twice the band. A zero says nothing.
-crates/topo/src/region.rs 1
+#   an edge's side of a ruling (`one_side_along`): its offset from the
+#     ruling's plane at one place, exact; a definite sign, the same at two
+#     places. A zero says nothing.
+crates/topo/src/region.rs 2
+# stands.rs, a meeting ahead along a line (`AcrossMeeting`): its parameter,
+#   exact; a positive sign. Any other proposes no candidate.
+crates/topo/src/stands.rs 1
