@@ -1204,22 +1204,22 @@ fn a_point_on_a_circles_axis_is_read_at_a_chosen_parameter_alike_at_every_scalar
     }
 }
 
-/// **At a dual the gap at a chosen parameter carries the whole
-/// derivative**, the choice's zero tangent costing it nothing: a point
-/// on the circle's axis moving along it, read over intervals, against
-/// `z/gap`, which no choice of the parameter enters. The parameter is
-/// claimed for nobody's (`Foot::nearest` is `None`).
+/// **At a dual the gap at a chosen parameter carries the distance's
+/// derivative where the point moves along the axis**, the one motion that
+/// has one there: read over intervals against `z/gap`, which no choice of
+/// the parameter enters. Across the axis it does not
+/// ([`at_a_dual_a_chosen_parameters_rate_across_the_axis_is_the_choices`]).
+/// The parameter is claimed for nobody's (`Foot::nearest` is `None`).
 #[test]
-fn at_a_dual_a_chosen_parameters_gap_carries_its_derivative() {
+fn at_a_dual_a_chosen_parameters_gap_carries_the_rate_along_the_axis() {
     use geom_core::test_support::RawEnds as _;
     use geom_core::{DualInterval, Interval, Real};
-    // The row's own circle, built at the dual: a framed one has no lift
-    // to it.
+    let l = DualInterval::from_f64;
     let c = Curve3::circle(
-        Point3::from_array([0.0, 0.0, 1.0].map(DualInterval::from_f64)),
-        geom_core::Vec3::unit_z(),
-        geom_core::Size::fixture(DualInterval::from_f64(2.0)),
-        geom_core::Vec3::unit_x(),
+        Point3::new(l(0.0), l(0.0), l(1.0)),
+        Vec3::unit_z(),
+        geom_core::Size::fixture(l(2.0)),
+        Vec3::unit_x(),
     );
     let near = Interval::from_bounds(-1e-12, 1e-12);
     let still = Interval::from_f64(0.0);
@@ -1238,6 +1238,37 @@ fn at_a_dual_a_chosen_parameters_gap_carries_its_derivative() {
             "{what}: {got:?}, want {want}"
         );
     }
+}
+
+/// **At a dual a chosen parameter's gap carries no derivative of the
+/// distance where the point moves across the axis**: the gap is one
+/// number at two choices, and its rate is a different one at each, of
+/// either sign (`-r cos t / gap`). So a reader takes the gap's value.
+#[test]
+fn at_a_dual_a_chosen_parameters_rate_across_the_axis_is_the_choices() {
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{DualInterval, Interval, Real};
+    let l = DualInterval::from_f64;
+    let c = Curve3::circle(
+        Point3::new(l(0.0), l(0.0), l(1.0)),
+        Vec3::unit_z(),
+        geom_core::Size::fixture(l(2.0)),
+        Vec3::unit_x(),
+    );
+    let near = Interval::from_bounds(-1e-12, 1e-12);
+    let (still, moves) = (Interval::from_f64(0.0), Interval::from_f64(1.0));
+    let q = Point3::new(
+        DualInterval::new(near, moves),
+        DualInterval::new(near, still),
+        DualInterval::from_f64(2.5),
+    );
+    let gap = |t: f64| c.foot(q, l(t), band()).gap();
+    let (a, b) = (gap(0.4), gap(2.4));
+    for g in [a, b] {
+        assert!(g.value.lo() <= 2.5 && 2.5 <= g.value.hi(), "{g:?}");
+    }
+    assert!(a.deriv.hi() < -0.5, "at t = 0.4: {:?}", a.deriv);
+    assert!(b.deriv.lo() > 0.5, "at t = 2.4: {:?}", b.deriv);
 }
 
 /// **A point on a circle's axis names no nearest parameter, at every

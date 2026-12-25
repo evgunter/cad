@@ -1626,7 +1626,7 @@ mod r2_ellipse_rows {
 
     use super::{Section, line_row};
     use crate::ssi::{BranchEnd, SsiDomain, SsiError};
-    use geom_core::spline::pieces::binomial;
+    use geom_core::spline::pieces::binomial_rounded as binomial;
 
     /// `z = Σ c[m][n] u^m y^n` over `x = x0 + l·u`, `u ∈ [0, 1]`, and
     /// `y ∈ [0, s]` (`v = y / s`), exactly: a biquadratic in `u` by cubic

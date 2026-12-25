@@ -93,10 +93,11 @@ geom_core::decisions! {
 pub(crate) const SHIFTS: usize = 9;
 /// The piece visits one reading may make: a work bound, read as `Near`.
 pub(crate) const PIECE_VISITS: usize = 1 << 14;
-/// How many times the window round a point is halved for its arms: a
-/// work bound, read as `Near` where no window's arms gate positive.
+/// How many windows round a point are tried, each half the next wider: a
+/// work bound, read as `Near` where none has arms that gate positive and a
+/// way out past the band.
 pub(crate) const HALVINGS: u32 = 6;
-/// The first window round a point is this share of the reach in each
+/// The widest window round a point is this share of the reach in each
 /// channel.
 pub(crate) const WINDOW_SHARE: f64 = 16.0;
 
@@ -841,7 +842,8 @@ impl<'a, T: Decide> Outer<'a, T> {
     /// the band. A window round `q` is taken whose chart arms gate
     /// definitely positive, halved until they do; every way out of it is
     /// decided past the band, so a piece's gap inside it, metered by the
-    /// window's arms, lower-bounds the way to the piece. The arms are
+    /// window's arms, lower-bounds the way to the piece. The widest window is
+    /// tried first (`spline_trim`'s `Trim::windows` says why). The arms are
     /// read at `q`'s copy within half a `v` period of 0: a deck
     /// translation is an isometry of the chart.
     fn side(&self, q: Point2<T::Value>, band: Band) -> Side {
