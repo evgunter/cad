@@ -14,12 +14,9 @@ Cut from `a-round-edge-has-no-lane-against-an-elliptic-cylinder` on
 2026-12-25.
 
 `geom_brep::curve_face::pose` answers a circle's or an ellipse's span against
-an elliptic cylinder as clear of it, or refuses the stretch that is not
-(`crates/geom-brep/src/curve_face/conic_elliptic.rs`,
-`ROUND_SPAN_NOT_CLEAR_OF_AN_ELLIPTIC_WALL`). Its roots, a touch, and a span
-that lies on the wall are not read. The Boolean's reading of a conic run along
-the wall (`conic_or_line_on`, `crates/topo/src/boolean/slit.rs`) answers
-`CarrierUnread` for the same want.
+an elliptic cylinder as clear of it or lying on it, or refuses the stretch that
+is neither (`crates/geom-brep/src/curve_face/conic_elliptic.rs`,
+`ROUND_SPAN_NOT_CLEAR_OF_AN_ELLIPTIC_WALL`). Its roots and a touch are not read.
 
 **No Boolean reaches this alone.** Two planes meet in a line, so a round edge
 always bounds a curved face. Where the edge meets the elliptic face, so does
@@ -43,7 +40,7 @@ one, and metres come from the form's slope at the root.
 ## Done when
 
 Every root of a dense family of conics against the wall is found, against a
-sampled oracle, at ratios of the semi-axes from 1 to 100, with the touches and
-the spans that lie on the wall named as such; and a plate with a round hole
+sampled oracle, at ratios of the semi-axes from 1 to 100, with the touches named
+as such; and a plate with a round hole
 touching and across a leaned post is united with it and cut by it, against
 closed forms.

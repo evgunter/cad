@@ -26,7 +26,8 @@ Along a conic the wall's form and the square of its gradient are
 trigonometric polynomials of degree two, so over a piece of the edge the least
 of the one and the greatest of the other are closed-form, and the two bound
 the distance from below in metres. The piece is halved until that is past the
-band, or it is named in the refusal.
+band, or it is named in the refusal. A span that lies on the wall is read by
+the within-band reader.
 
 ## Done when
 

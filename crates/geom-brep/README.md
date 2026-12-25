@@ -591,7 +591,7 @@ The fourth has one question and one answer, for every reader:
   spheroid face
   (`work/ovoid/a-plane-cuts-a-spheroid-by-pulling-the-plane-back-through-the-stretch.md`),
   and against an elliptic cylinder's face the roots and touches of a circle
-  or an ellipse, which is shown clear of it or refused
+  or an ellipse, which is read as clear of it or lying on it, or refused
   (`work/lathe/a-round-edge-that-meets-an-elliptic-cylinder-has-no-roots.md`),
   and any span of a general curve
   (`work/lathe/a-general-curve-on-an-elliptic-cylinder-has-no-lane.md`);
