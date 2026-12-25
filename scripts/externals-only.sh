@@ -38,7 +38,9 @@ touch "$work/refused"
 EXTERNALS_ONLY_LOG="$work/refused" RUSTC_WORKSPACE_WRAPPER="$self" "$@" 2>&1 | tee "$work/log" \
   | grep -vE '^(error: could not compile|Caused by:|  process didn)' || true
 members=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[].name' | sort -u)
-failed=$(sed -n 's/.*could not compile `\([^`]*\)`.*/\1/p' "$work/log" | sort -u)
+# An external's build script that fails is reported in words of its own.
+failed=$(sed -n -e 's/.*could not compile `\([^`]*\)`.*/\1/p' \
+  -e 's/.*failed to run custom build command for `\([^ `]*\).*/\1/p' "$work/log" | sort -u)
 bad=$(comm -13 <(printf '%s\n' "$members") <(printf '%s\n' "$failed" | sed '/^$/d'))
 if [ -n "$bad" ]; then
   echo "externals-only: an external crate did not compile: $(echo "$bad" | xargs)" >&2

@@ -315,7 +315,7 @@ pub enum StepArg {
     /// That point's y.
     PointY,
     /// A leg target's x (`line_to`, `arc_to`'s modes with an endpoint,
-    /// `ellipse_to`, `tangent_arc_to`, `arc_onto` — the `Point` target
+    /// `ellipse_to`, `arc_onto` — the `Point` target
     /// form).
     TargetX,
     /// That target's y.
@@ -1154,7 +1154,7 @@ pub struct LoftSection<R = crate::VarId, S = crate::VarId> {
 /// it is the rule that is stored and not the points it gives: an edit to
 /// a profile moves them.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-#[serde(deny_unknown_fields, rename_all = "snake_case")]
+#[serde(rename_all = "snake_case")]
 pub enum LoftMatch<S = crate::VarId> {
     /// Vertex `k` of every section's loop on one strut, counted from each
     /// loop's written start. Every section needs as many.

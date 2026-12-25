@@ -1467,7 +1467,8 @@ pub struct SymBudget {
     pub max_degree: u32,
 }
 
-/// The work bound per term of reach ([`SymBudget::max_work`]). Measured
+/// The term pairs one product may spend, per term of reach
+/// ([`SymBudget::max_work`]). Measured
 /// on the box mitre, the form that sets the door's budget: its largest
 /// product is 30 810 term pairs for forms held at 395 terms, a ratio of
 /// 78; 128 is that rounded up to a power of two, so the door's 512
@@ -3016,6 +3017,20 @@ fn with_work(mut a: SymCounts, b: SymCounts) -> SymCounts {
 struct NodeGuard {
     /// The depth of `Session::outer` with this scope open.
     depth: usize,
+    /// What the enclosing scope is left.
+    leaves: Leaves,
+}
+
+/// **What a node scope leaves the scope it was opened inside** as it
+/// closes ([`node_scope`]).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Leaves {
+    /// Its record, absorbed: the scope it is inside made it.
+    Its,
+    /// Nothing of its record, which goes where the result goes
+    /// ([`MintScope::kept`]). The `frozen` work column alone stays, which
+    /// is on no record.
+    Nothing,
 }
 
 impl NodeGuard {
@@ -3071,6 +3086,10 @@ impl NodeGuard {
                     )
                 }
             };
+            if self.leaves == Leaves::Nothing {
+                sess.node.counts.frozen += inner.counts.frozen;
+                return Some(record);
+            }
             // The enclosing scope absorbs the record: its counts and its
             // roots, and where that scope is a node's, what the record
             // registered, bracketed and was built over. What a scope
@@ -3169,16 +3188,27 @@ impl Drop for NodeGuard {
 /// replay is on a record some reader of its result receives. What the
 /// unit reads, it reads inside `work` ([`reads`]).
 pub fn apart<R>(work: impl FnOnce() -> R) -> (R, NodeRecord) {
-    node_scope([], work)
+    node_scope([], Leaves::Its, work)
+}
+
+/// **The open scope rests on `held`**, the record of a result that is
+/// kept ([`MintScope::kept`]): it absorbs the record as it would that of
+/// a scope opened inside it, so each scope that rests on a kept result
+/// leaves what it would leave having made it. A scope that builds on the
+/// result, whose decisions are entered elsewhere, reads the record
+/// instead ([`reads`]) and holds its registrations alone.
+pub fn rest_on(held: &Arc<NodeRecord>) {
+    let ((), _) = apart(|| serve(held));
 }
 
 /// [`MintScope::node`]'s session half: `work` in a node scope of its
 /// own, opened over `upstream`'s registrations in the order given and
 /// over nothing of the scope it is opened inside, and the record it
-/// leaves. Outside
+/// leaves, which the scope around it is left as `leaves` says. Outside
 /// a session there is no state to scope and the record is empty.
 pub(crate) fn node_scope<'a, R>(
     upstream: impl IntoIterator<Item = &'a NodeRecord>,
+    leaves: Leaves,
     work: impl FnOnce() -> R,
 ) -> (R, NodeRecord) {
     let opened = SESSION.with(|s| {
@@ -3193,6 +3223,7 @@ pub(crate) fn node_scope<'a, R>(
         }
         Some(NodeGuard {
             depth: sess.outer.len(),
+            leaves,
         })
     });
     let out = work();
@@ -3222,11 +3253,11 @@ struct Reduction {
     out: Option<Arc<Form>>,
 }
 
-/// **The per-node reduction memo's cap** ([`Session::reductions`]):
+/// **The per-node reduction memo's size** ([`Session::reductions`]):
 /// past this many entries a session stops inserting, and a reduction
 /// it would have kept is computed on every ask, as it was before the
 /// memo. The memo is a pure cache — an entry answers exactly what the
-/// reduction would build ([`reduce_per_node`]) — so the cap moves no
+/// reduction would build ([`reduce_per_node`]) — so its size moves no
 /// form and no decision, only the time a leaf past it takes.
 ///
 /// **Measured**, the most entries one whole-box leaf's session holds
@@ -3235,8 +3266,8 @@ struct Reduction {
 /// ladder; R2's link 1,270 and 2,376 at `1e1·ε`; R2's bracket 575 and
 /// 1,289. An entry is kept only for a form carrying a squared atom, at
 /// most one per distinct form per rule set and ring bound, and a form
-/// the walk reduces is under `EARLY_AB_TERMS` terms. The cap sits more
-/// than ten times above the pad with its ladder, so no measured
+/// the walk reduces is under `EARLY_AB_TERMS` terms. The size is more
+/// than ten times the pad's with its ladder, so no measured
 /// document reaches it, and one that does degrades into the time the
 /// reduction cost before the memo, not into memory.
 // work-bound: unspendable — no loop: the size of a memo, past which the same form is built again
@@ -5846,6 +5877,10 @@ impl<T: Real> Real for Sym<T> {
         half_angle: Self,
     ) -> crate::ConeFoot<Self> {
         Self::posed_cone_foot(at, by, apex, k, half_angle)
+    }
+
+    fn sphere_offset(at: [Self; 3], o: [Self; 3], r: Self) -> Self {
+        Self::posed_sphere_offset(at, o, r)
     }
 
     fn tube_stand(
@@ -8789,6 +8824,13 @@ mod reading_rows {
                     proven_zero(
                         Sym::harmonic_belly(curve, o, n)
                             - crate::real::plain_harmonic_belly(curve, o, n),
+                    ),
+                ),
+                (
+                    "sphere_offset",
+                    proven_zero(
+                        Sym::sphere_offset(q, o, n[0])
+                            - crate::real::plain_sphere_offset(q, o, n[0]),
                     ),
                 ),
                 ("quartic_disc", proven_zero(disc - plain_disc)),

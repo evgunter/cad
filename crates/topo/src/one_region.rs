@@ -38,7 +38,9 @@
 //!   a ring, one of whose loops winds the chart, has no lift, is open or
 //!   has no edge; one whose chart, or whose loops' images, the trim does
 //!   not read; and a face check 6 refused for its orientation, which is
-//!   reported there.
+//!   reported there. Check 6 refuses a face whose rows do not lift, whose
+//!   chart or images are not read, or whose windings do not sum to zero
+//!   ([`ValidationError::SplineSideUnread`]).
 //! - **What is exempt off one** (validate's not-yet-checked list): a face
 //!   no door reads (an edge of a kind its door does not admit, the doors'
 //!   `admits`), a torus face one of whose cycles has no stored
@@ -1243,7 +1245,7 @@ mod tests {
         .erased();
         let in_band = ChainSideUnread::InBand(margin);
         let blank = ChainSideUnread::Stopped(ChainSideStop::Within);
-        let no_side = crate::spline_trim::ChartSideUnread::NoOneRegion;
+        let no_side = crate::spline_trim::SplineSideWhy::NoOneRegion;
 
         let undecided = |ring, against| V::CycleSideUndecided {
             face,

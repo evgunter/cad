@@ -264,10 +264,11 @@ pub fn plain_difference_dot<T: Real>(q: [T; 3], o: [T; 3], n: [T; 3]) -> T {
     (q[0] - o[0]) * n[0] + (q[1] - o[1]) * n[1] + (q[2] - o[2]) * n[2]
 }
 
-/// Whether every nonzero input to [`Real::axis_foot`] or
-/// [`Real::tube_stand`] is within `2^±100` and finite: their exact
-/// expansions' products, of four inputs at most, then neither overflow
-/// nor lose a residual below the normal range.
+/// Whether every nonzero input to [`Real::axis_foot`],
+/// [`Real::sphere_offset`] or [`Real::tube_stand`] is within `2^±100` and
+/// finite: their exact expansions' products, of four inputs at most (the
+/// sphere's of two), then neither overflow nor lose a residual below the
+/// normal range.
 #[must_use]
 pub(crate) fn axis_foot_in_range<const N: usize>(points: [[f64; 3]; N], r: f64) -> bool {
     let ok = |x: f64| x == 0.0 || (2f64.powi(-100)..=2f64.powi(100)).contains(&x.abs());
@@ -367,6 +368,15 @@ pub fn plain_cone_foot<T: Real>(
         height,
         offset: rho * cos_a - height.abs() * sin_a,
     }
+}
+
+/// **The plain formula for [`Real::sphere_offset`]**: the length of
+/// `at − o` rounded, less the radius ([`radius_gap`]): the reading a
+/// scalar falls back to where its posed one does not apply.
+#[must_use]
+pub fn plain_sphere_offset<T: Real>(at: [T; 3], o: [T; 3], r: T) -> T {
+    let w: [T; 3] = core::array::from_fn(|i| at[i] - o[i]);
+    radius_gap((w[0] * w[0] + w[1] * w[1] + w[2] * w[2]).sqrt(), r)
 }
 
 /// **The plain formula for [`Real::tube_stand`]**: `√((ρ − R)² + h²) − r`
@@ -732,9 +742,8 @@ pub trait Real:
     /// here would read as a constant of the box.
     fn from_place(x: f64) -> Self;
 
-    /// Embeds **a margin's bound** for the decision that reads it, which
-    /// forms the margin in `T` and drops it
-    /// ([`HeldBound`](crate::predicate::HeldBound), DL5.2). It is one
+    /// Embeds **a margin's bound** in what only its decision reads, which
+    /// drops it ([`HeldBound`](crate::predicate::HeldBound), DL5.2). It is one
     /// number for the whole box. Its value is [`Real::from_f64`]'s; at a
     /// dual it is a constant, and at [`crate::Sym`] a node of its own
     /// carrying the number: a read over the box takes it at that number,
@@ -742,8 +751,9 @@ pub trait Real:
     /// over it. It is no place ([`Real::from_place`]): the code did not
     /// choose where to evaluate, and no other choice was open.
     ///
-    /// Only a margin's decision holds a [`HeldBound`](crate::predicate::HeldBound),
-    /// so nothing else can call it. Declared, never defaulted, like
+    /// Only a margin's decision and [`Held`](crate::Held), which leaves as a
+    /// margin, make a [`HeldBound`](crate::predicate::HeldBound), so nothing
+    /// else can call it. Declared, never defaulted, like
     /// [`Real::from_computed`].
     fn from_bound(b: crate::predicate::HeldBound) -> Self;
 
@@ -1046,6 +1056,24 @@ pub trait Real:
         k: [Self; 3],
         half_angle: Self,
     ) -> ConeFoot<Self>;
+
+    /// **The standing of the point `at` off the sphere of radius `r` about
+    /// `o`, `|at − o| − r`, posed so its digits are its own**: positive
+    /// outside. Formed as written it subtracts `r` from a length of the
+    /// sphere's size and keeps a rounding of that size, however near the
+    /// sphere `at` stands.
+    ///
+    /// **At a value scalar** it is `(|at − o|² − r²)/(|at − o| + r)`, the
+    /// numerator an exact expansion ([`crate::exact::sphere_offset`])
+    /// rounded once, so it is within a few `u` of itself where every
+    /// nonzero input is within `2^±100`; outside that range the plain
+    /// formula ([`plain_sphere_offset`]). **At an enclosure** stated at
+    /// points the same expansion is enclosed; anywhere else, the plain
+    /// enclosure, which is sound. A scalar that carries `T`'s value
+    /// channel computes it through `T`'s own. There is no default, as for
+    /// [`Real::difference_dot`].
+    #[must_use]
+    fn sphere_offset(at: [Self; 3], o: [Self; 3], r: Self) -> Self;
 
     /// **How far a circle about an axis stands off a torus about it, posed
     /// so its digits are its own**: the circle at distance `rho` from the
@@ -3518,6 +3546,21 @@ impl Real for f64 {
             .flatten()
             .filter(|foot| foot.offset.is_finite() && foot.radial.iter().all(|x| x.is_finite()))
             .unwrap_or_else(|| plain_cone_foot(at, by, apex, k, half_angle))
+    }
+
+    /// The exact expansion rounded once, where every nonzero input is
+    /// within `2^±100`; the plain formula elsewhere (the trait's docs).
+    fn sphere_offset(at: [Self; 3], o: [Self; 3], r: Self) -> Self {
+        let plain = || plain_sphere_offset(at, o, r);
+        if !axis_foot_in_range([at, o, [0.0; 3], [0.0; 3]], r) {
+            return plain();
+        }
+        let Some(stand) = crate::exact::sphere_offset(at, o, r) else {
+            return plain();
+        };
+        let w: [Self; 3] = core::array::from_fn(|i| at[i] - o[i]);
+        let rho = (w[0] * w[0] + w[1] * w[1] + w[2] * w[2]).sqrt();
+        stand.estimate() / (rho + r)
     }
 
     /// The exact expansions, each rounded once, where every nonzero input

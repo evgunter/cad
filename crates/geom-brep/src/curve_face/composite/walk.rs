@@ -109,7 +109,7 @@ use crate::pcurve_cache::projected::Meters;
 use std::sync::Arc;
 
 use geom::{NurbsCurve3, Surface};
-use geom_core::bisect::{Budget, PIECE_BUDGET, Step, bisect_within};
+use geom_core::bisect::{Budget, Step, bisect_within};
 use geom_core::decision::Escalation;
 use geom_core::k_stats::{decide, prove};
 use geom_core::work::{Allowed, Cap, Counted};
@@ -124,8 +124,8 @@ use crate::piece::Side;
 use crate::roots::{Unsettled, touch_or_tangency};
 use geom_core::ladder::{Answering, Rung, climb};
 
-/// What the walk of a span counts: [`PIECE_BUDGET`] past
-/// those it starts from is its cap.
+/// What the walk of a span counts: [`Budget::past`] those it starts from
+/// is its cap.
 const RING_PIECES: Counted = Counted {
     name: "ring_pieces",
     unit: "pieces of a spline's span",
@@ -486,10 +486,7 @@ fn read<T: crate::ScalarLanes>(
     // piece is settled on its own closed interval, so the meetings
     // outside the windows are exactly the ones found.
     let mut windows: Vec<((T, T), CompositeRefusal)> = Vec::new();
-    let cap = Allowed::fixed(Cap::new(
-        &RING_PIECES,
-        PIECE_BUDGET.saturating_add(pieces.len()),
-    ));
+    let cap = Allowed::fixed(Cap::new(&RING_PIECES, Budget::past(pieces.len()).left()));
     let mut budget = Budget::new(cap.limit());
     let walked = bisect_within(pieces, &mut budget, |piece: Piece<T>| {
         // Whether the piece before is open at this piece's start. One this
@@ -803,11 +800,9 @@ fn read<T: crate::ScalarLanes>(
         owned
     };
     let mut walked = settle(net, shadow, band, meetings, &off);
-    walked.windows.extend(
-        windows
-            .into_iter()
-            .map(|(window, refusal)| (window, owned(window, refusal).into())),
-    );
+    for (window, refusal) in windows {
+        walked.push_window((window, owned(window, refusal).into()));
+    }
     Ok(walked)
 }
 
@@ -2155,7 +2150,7 @@ fn settle<T: Decide>(
             }
             Meeting::Touch(t, run, refusal) => (t, run, Err(refusal)),
             Meeting::Stretch(window, refusal) => {
-                walked.windows.push((window, refusal.into()));
+                walked.push_window((window, refusal.into()));
                 continue;
             }
             Meeting::Past => continue,
@@ -2187,13 +2182,13 @@ fn settle<T: Decide>(
                 };
             // An end's meeting at a crease is refused over its run; no row
             // reaches that case, which review PR 9249's census never did.
-            walked.windows.push((held, refusal.into()));
+            walked.push_window((held, refusal.into()));
             continue 'meetings;
         }
         let (bracket, end) = match proposal {
             Ok(found) => found,
             Err(refusal) => {
-                walked.windows.push((held, refusal.into()));
+                walked.push_window((held, refusal.into()));
                 continue;
             }
         };
@@ -2204,17 +2199,17 @@ fn settle<T: Decide>(
                 let refusal = CompositeRefusal::from(Unsettled::Meter {
                     row: CompositeRead::RootOn.erased(),
                 });
-                walked.windows.push((held, refusal.into()));
+                walked.push_window((held, refusal.into()));
             }
             // An end's point in the gap: the end's own meeting is
             // undecided, over the run that holds it.
             (Err(diag), Some(end)) => {
                 let refusal = CompositeRefusal::EndInGap(end, diag.erased());
-                walked.windows.push((held, refusal.into()));
+                walked.push_window((held, refusal.into()));
             }
             (Err(diag), None) => {
                 let refusal = CompositeRefusal::Escalated(diag.erased());
-                walked.windows.push((held, refusal.into()));
+                walked.push_window((held, refusal.into()));
             }
         }
     }

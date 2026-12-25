@@ -42,9 +42,9 @@ use crate::node::RecipeNodeId;
 /// 4. A MISSING RULE: [`Self::UnsupportedSeamVertex`],
 ///    [`Self::UnsupportedCrossingSenses`], [`Self::UnsupportedSeamSides`],
 ///    [`Self::UnsupportedJoin`], [`Self::UnsupportedUnionName`],
-///    [`Self::HoldingsUnread`], [`Self::SeamVertexPartners`], [`Self::SharedRim`],
-///    [`Self::ChordOffRim`], [`Self::MemberEdgeTied`],
-///    [`Self::ClosedCarrierUnread`] and
+///    [`Self::HoldingsUnread`], [`Self::LostRegionsUnread`],
+///    [`Self::SeamVertexPartners`], [`Self::SharedRim`],
+///    [`Self::ChordOffRim`], [`Self::MemberEdgeTied`] and
 ///    [`Self::CarrierUnplaced`], reached from recipes nothing is wrong
 ///    with,
 ///    where the emitter has no rule for a construction the recipe
@@ -274,18 +274,6 @@ pub enum NamingError {
         /// That face, in the operand's body.
         face: FaceKey,
     },
-    /// A **closed joined edge on a carrier with no period**: the flush
-    /// rule reads a closed edge over its carrier's whole period
-    /// (`names/README.md`, "Flush edges"), and a carrier with none (a
-    /// spline closed on itself) gives it no span to read. The join
-    /// refuses to close one (`topo::BooleanError::JoinCarrierUnsupported`),
-    /// so no body reaches here today.
-    ClosedCarrierUnread {
-        /// The joined edge.
-        edge: EdgeKey,
-        /// Its carrier's kind.
-        carrier: geom::CurveKind,
-    },
     /// A **point the flush reading cannot place along a curved edge**:
     /// whether edge `edge` holds a point is read at the point's
     /// parameter on the edge's certified carrier (`names/README.md`,
@@ -342,6 +330,11 @@ pub enum NamingError {
         /// The kernel's reason.
         refusal: topo::HeldRefusal,
     },
+    /// Whether two regions a boolean lost from one face touch, which the
+    /// kernel could not read (`topo::region_meeting`) and which decides the walls
+    /// a piece of the face borders (`names/README.md`, N2: `Borders`). An
+    /// unread touch that decides no wall refuses nothing.
+    LostRegionsUnread(topo::OverlapRefusal),
     /// A boolean crossing whose senses no rule reads: the edge piece
     /// classes at the vertex fit no one sense per edge name
     /// ([`CrossingSensesShape`]). The boolean's classes are its own
@@ -879,12 +872,6 @@ impl crate::spoken::Say for NamingError {
                 ),
                 "), and no rule chooses which one names it"
             ),
-            Self::ClosedCarrierUnread { edge, carrier } => write!(
-                f,
-                "{UNRULED_FRAMING}: joined edge {edge} is closed on its {} carrier, which has \
-                 no period to read the operand edges it lies along over",
-                carrier.name()
-            ),
             Self::CarrierUnplaced { edge, carrier } => write!(
                 f,
                 "{UNRULED_FRAMING}: edge {edge} runs on a {} carrier, which gives no \
@@ -926,6 +913,14 @@ impl crate::spoken::Say for NamingError {
                     None => "a region the boolean discarded",
                 },
                 held_refusal_text(refusal)
+            ),
+            Self::LostRegionsUnread(refusal) => write!(
+                f,
+                "{UNRULED_FRAMING}: whether two regions the boolean discarded from one face \
+                 touch could not be read, and it decides which walls a piece of the face is \
+                 named by ({})",
+                // reads-at: build — the regions are the Boolean's, read at the build that names it
+                refusal.render(geom_brep::recourse::Reading::Build)
             ),
             Self::Band(error) => write!(
                 f,
@@ -1025,14 +1020,14 @@ impl NamingError {
             | Self::SeamVertexPartners { .. }
             | Self::SharedRim { .. }
             | Self::ChordOffRim { .. }
-            | Self::ClosedCarrierUnread { .. }
             | Self::CarrierUnplaced { .. }
             | Self::MemberEdgeTied { .. }
             | Self::UnsupportedCrossingSenses { .. }
             | Self::UnsupportedSeamSides { .. }
             | Self::UnsupportedJoin { .. }
             | Self::UnsupportedUnionName { .. }
-            | Self::HoldingsUnread { .. } => Some(Category::Unruled),
+            | Self::HoldingsUnread { .. }
+            | Self::LostRegionsUnread(_) => Some(Category::Unruled),
             Self::WayInZeroBand { .. }
             | Self::JoinedPieceOffRoot { .. }
             | Self::BandVerdictsDisagree { .. }
@@ -2129,15 +2124,16 @@ mod display_tests {
             "node category kept: {sa}"
         );
 
-        // `crate::py::typed_err` (pncad-py) asserts `reads_as_prose` on
-        // every raise, live under release, and its fingerprint is the
-        // field brace. A payload rendered through a derived `Debug` is
-        // how that assertion gets broken, and this refusal carries one.
+        // This sentence spells no braced call, so a brace in it is a
+        // payload rendered through a derived `Debug`, and it carries one.
+        // A brace with a field after it fails `reads_as_prose`, which
+        // `crate::py::typed_err` (pncad-py) asserts on every raise, live
+        // under release.
         for s in [&sa, &sb] {
             assert!(
                 !s.contains(" { "),
-                "a braced payload panics the Python binding at the arm \
-                 meant to refuse gracefully: {s}"
+                "a payload rendered through `Debug` panics the Python \
+                 binding once a field follows its brace: {s}"
             );
         }
     }
@@ -2316,13 +2312,6 @@ mod display_tests {
                 ],
             ),
             (
-                NamingError::ClosedCarrierUnread {
-                    edge: EdgeKey::default(),
-                    carrier: geom::CurveKind::Nurbs,
-                },
-                vec!["closed on its", "no period"],
-            ),
-            (
                 NamingError::CarrierUnplaced {
                     edge: EdgeKey::default(),
                     carrier: geom::CurveKind::Nurbs,
@@ -2449,6 +2438,14 @@ mod display_tests {
                     "lost outside its kept faces",
                 ],
             ),
+            (
+                NamingError::LostRegionsUnread(topo::OverlapRefusal::OppositeSenses),
+                vec![
+                    "whether two regions the boolean discarded from one face touch",
+                    "could not be read",
+                    "the two faces face opposite ways",
+                ],
+            ),
         ];
         // The category is `NamingError::category`'s, which also chooses
         // the ending. Which framing each arm's `Display` interpolates is
@@ -2474,7 +2471,6 @@ mod display_tests {
                 NamingError::SeamVertexPartners { .. } => 8,
                 NamingError::Band(_) => 9,
                 NamingError::MemberEdgeTied { .. } => 10,
-                NamingError::ClosedCarrierUnread { .. } => 11,
                 NamingError::Settle(_) => 12,
                 NamingError::CarrierUnplaced { .. } => 13,
                 NamingError::PartnerUnread { .. } => 14,
@@ -2490,7 +2486,8 @@ mod display_tests {
                 NamingError::BandVerdictsDisagree { .. } => 24,
                 NamingError::JoinedPieceOffRoot { .. } => 25,
                 NamingError::PastWidth { .. } => 26,
-                NamingError::HoldingsUnread { .. } => 27,
+                NamingError::HoldingsUnread { .. } => 11,
+                NamingError::LostRegionsUnread(_) => 27,
             }
         };
         let covered: std::collections::BTreeSet<usize> =
@@ -2615,17 +2612,17 @@ mod display_tests {
                     "{err:?} ends in another category's ending: {shown}"
                 );
             }
-            // `crate::py::typed_err` (pncad-py) asserts `reads_as_prose`
-            // on every raise, live under release, and its fingerprint is
-            // the field brace. A payload rendered through a derived
-            // `Debug` is how that assertion gets broken, and several of
-            // these refusals carry one. Asserted here for EVERY variant
-            // rather than hand-spelled per row, which is how the rewrite
-            // of one row dropped it.
+            // No sentence here spells a braced call, so a brace is a
+            // payload rendered through a derived `Debug`, and several of
+            // these refusals carry one. A brace with a field after it
+            // fails `reads_as_prose`, which `crate::py::typed_err`
+            // (pncad-py) asserts on every raise, live under release.
+            // Asserted here for EVERY variant rather than hand-spelled
+            // per row, which is how the rewrite of one row dropped it.
             assert!(
                 !shown.contains(" { "),
-                "{err:?} renders a braced payload — that panics the Python \
-                 binding at the arm meant to refuse gracefully: {shown}"
+                "{err:?} renders a payload through `Debug`, which panics the \
+                 Python binding once a field follows the brace: {shown}"
             );
             // The defect a `contains(CONST)` cannot see: a literal that
             // a line continuation padded. Every sentence here is prose
@@ -2720,8 +2717,8 @@ mod display_tests {
         for s in [&sa, &sb] {
             assert!(
                 !s.contains(" { "),
-                "a braced payload panics the Python binding at the arm \
-                 meant to refuse gracefully: {s}"
+                "a payload rendered through `Debug` panics the Python \
+                 binding once a field follows its brace: {s}"
             );
         }
     }
