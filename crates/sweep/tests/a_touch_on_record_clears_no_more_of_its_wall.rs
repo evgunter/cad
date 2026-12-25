@@ -399,7 +399,8 @@ fn a_second_touch_is_not_sound_for_the_corner_on_record() {
 fn a_wall_that_dips_beside_its_foot_is_never_sound() {
     let eps = tol().get().eps;
     // Nearer than this a sketch does not tell the arc from one along the foot.
-    for dip in [1e-3, 1e-5, 100.0 * eps] {
+    let least = 100.0 * eps;
+    for dip in [1e-3_f64.max(least), 1e-5_f64.max(least), least] {
         never_sound(&format!("a dip of {dip:e}"), &dipping_ring(dip));
     }
 }

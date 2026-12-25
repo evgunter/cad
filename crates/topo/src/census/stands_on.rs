@@ -93,14 +93,14 @@ const MOST_CELLS: usize = 4096;
 
 /// **What is on record of `W`'s touches with `F`.**
 #[derive(Default)]
-pub(super) struct Held {
+pub(crate) struct Held {
     /// The vertices of `W` recorded on `F`.
-    pub(super) vertices: BTreeSet<VertexKey>,
+    pub(crate) vertices: BTreeSet<VertexKey>,
     /// The edges of `W` lying in a face that a confirmed pair holds against
     /// `F`: each lies in the plane.
-    pub(super) seats: BTreeSet<EdgeKey>,
+    pub(crate) seats: BTreeSet<EdgeKey>,
     /// The edges of `W` recorded against `F`.
-    pub(super) edges: BTreeSet<EdgeKey>,
+    pub(crate) edges: BTreeSet<EdgeKey>,
 }
 
 impl Held {
@@ -111,7 +111,7 @@ impl Held {
 }
 
 /// **Why a face is not shown to stand on a plane as recorded.**
-pub(super) enum Unshown {
+pub(crate) enum Unshown {
     /// A touch off the record, a part below the plane, or a kind that is not
     /// read.
     No,
@@ -179,9 +179,16 @@ struct OnPlane<T: Real> {
     vertices: BTreeMap<VertexKey, Point3<T>>,
     edges: BTreeSet<EdgeKey>,
     troughs: Vec<Point3<T>>,
+    /// A height that no point of the boundary read so far is below.
+    least: Option<T::Value>,
 }
 
 impl<T: Decide> OnPlane<T> {
+    /// Takes in a part of the boundary that is nowhere below `height`.
+    fn lowers_to(&mut self, height: T::Value) {
+        self.least = Some(self.least.map_or(height, |least| least.min(height)));
+    }
+
     fn points(&self) -> Vec<Point3<T>> {
         (self.vertices.values().copied())
             .chain(self.troughs.iter().copied())
@@ -210,7 +217,7 @@ impl<T: Decide> OnPlane<T> {
 /// # Errors
 ///
 /// [`Unshown`], where that is not proven.
-pub(super) fn touches_as_recorded<T: geom_brep::ScalarLanes>(
+pub(crate) fn touches_as_recorded<T: geom_brep::ScalarLanes>(
     (x, w): (&Body<T>, FaceKey),
     (y, f): (&Body<T>, FaceKey),
     held: &Held,
@@ -240,7 +247,10 @@ pub(super) fn touches_as_recorded<T: geom_brep::ScalarLanes>(
             crests_held(x, w, over, band)?;
             circle_between(x, w, surface, over, &on, band)
         }
-        Surface::Nurbs(chart) => inside_rises(x, w, chart, over.values(), band),
+        Surface::Nurbs(chart) => {
+            let least = on.least.ok_or(Unshown::No)?;
+            inside_rises(x, w, chart, (over.values(), least), band)
+        }
         Surface::Approx(_) => Err(Unshown::No),
     }
 }
@@ -259,6 +269,7 @@ fn boundary<T: geom_brep::ScalarLanes>(
         vertices: BTreeMap::new(),
         edges: BTreeSet::new(),
         troughs: Vec::new(),
+        least: None,
     };
     let mut edges = BTreeSet::new();
     let mut lone = Vec::new();
@@ -276,6 +287,9 @@ fn boundary<T: geom_brep::ScalarLanes>(
     for &e in edges.intersection(&held.seats) {
         on.edges.insert(e);
         on.vertices.extend(ends(body, e));
+        // cover-reader: refuses — a seat's edge is no lower than its cover's support: a looser cover lowers what the inside may fall to and leaves the pair refused
+        let cover = edge_cover(body, e).map_err(|_| Unshown::No)?;
+        on.lowers_to(cover.range_along(over.origin, over.up).0.without_tangent());
     }
     let mut rises = false;
     for &e in edges.difference(&held.seats) {
@@ -305,6 +319,7 @@ fn vertex_held<T: Decide>(
     on: &mut OnPlane<T>,
     band: Band,
 ) -> Shown<bool> {
+    on.lowers_to(over.height(p).without_tangent());
     match over.sign(p, band)? {
         Sign::Positive => Ok(true),
         Sign::Zero if on.vertices.contains_key(&v) || held.vertices.contains(&v) => {
@@ -333,7 +348,10 @@ fn edge_held<T: geom_brep::ScalarLanes>(
         // The curve's own cells say more than its cover, which goes below a
         // plane that the curve stands on.
         let mut above = false;
+        let mut least = None;
         for end in both {
+            let height = over.height(end.1).without_tangent();
+            least = Some(least.map_or(height, |l: T::Value| l.min(height)));
             above |= vertex_held(end, over, held, on, band)?;
         }
         let cells = curve_cells(
@@ -348,12 +366,15 @@ fn edge_held<T: geom_brep::ScalarLanes>(
             on.edges.insert(e);
             return Ok(false);
         }
-        show(rises(cells, over.values(), band))?;
+        let least = least.ok_or(Unshown::No)?;
+        let least = rises(cells, (over.values(), least), band).ok_or(Unshown::No)?;
+        on.lowers_to(least);
         return Ok(true);
     }
     // cover-reader: refuses — an edge's cover's support must lie off the plane, or its whole range on it: a looser cover asks more of the edge and leaves the pair refused
     let cover = edge_cover(body, e).map_err(|_| Unshown::No)?;
     let (lo, hi) = cover.range_along(over.origin, over.up);
+    on.lowers_to(lo.without_tangent());
     match decide(StandsOnRead::EdgeLeast, Margin::of(lo), band)? {
         Sign::Positive => return Ok(true),
         Sign::Zero => {}
@@ -521,7 +542,7 @@ fn inside_rises<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
     chart: &geom::NurbsSurface<T>,
-    over: Over<T::Value>,
+    over: (Over<T::Value>, T::Value),
     band: Band,
 ) -> Shown {
     let values = chart.value_view();
@@ -574,7 +595,7 @@ fn inside_rises<T: Decide>(
             patch,
         })
     });
-    show(rises(cells.collect(), over, band))
+    show(rises(cells.collect(), over, band).is_some())
 }
 
 /// **What a side of a cell is to the inside of the curve or the face.**
@@ -640,45 +661,66 @@ pub(crate) fn sides_along<T: Decide>(
     at.windows(2).map(|w| [w[0], w[1]]).collect()
 }
 
-/// **Whether the height has no least point at or below the plane inside a
-/// spline**, a chart or a curve (a cell of degree nought along `v`), over
-/// its Bézier `cells`.
+/// **The least height inside a spline**, a chart or a curve (a cell of
+/// degree nought along `v`), over its Bézier `cells`, where its [`Side::End`]s
+/// are nowhere below `ends`: a height that no point is below, itself no more
+/// than the band's zero below the plane, and `None` where that is not shown,
+/// or where an inner point may touch the plane off the ends.
 ///
-/// A cell answers for its inner points in one of two ways:
+/// A cell answers for its inner points in one of three ways ([`Cell::least`]):
 ///
-/// - its control heights are none below the plane, and enough of them above
-///   it that the height is nought on its [`Side::End`]s alone;
-/// - the height's rise along one channel keeps one sign, and is nought on
-///   the ends alone, so no point has a level tangent. That holds across a
-///   [`Side::Smooth`] side. On a crease only the rise along it is read,
-///   which both cells share.
+/// - **High**: its control heights are none below the plane, and enough of
+///   them above it that the height is nought on its ends alone.
+/// - **Passed through**: the height rises strictly along one channel, all over
+///   the cell, so no point of it is a least one. That holds across a
+///   [`Side::Smooth`] side; on a [`Side::Crease`] only the rise along it is
+///   read, which both cells share.
+/// - **Down to an end**: the height rises along one channel from an end, but
+///   for falls that the band takes for nought. A point of it is no lower than
+///   the end is, less the whole of the fall.
 ///
-/// Each is a Bernstein form with no coefficient past nought the wrong way:
-/// inside the cell it is above nought where one coefficient is, and on a side
-/// or at a corner where one there is. "Past nought" is the band's: a
-/// coefficient read Zero may be below nought by less than the band, and the
-/// height with it. A cell that neither answers for is
-/// halved, down to the band and up to [`MOST_CELLS`].
-fn rises<T: Decide<Value = T>>(mut open: Vec<Cell<T>>, over: Over<T>, band: Band) -> bool {
+/// **One allowance for the whole wall.** Only the last way allows a fall, and
+/// it is the last cell of any way down: the least point of the wall is in a
+/// high cell, or in a cell at an end, or on an end. So what is read against
+/// the band is one height, the end's less one cell's fall, however many cells
+/// there are.
+///
+/// A cell that none answers for is halved, down to the band and up to
+/// [`MOST_CELLS`].
+fn rises<T: Decide<Value = T>>(
+    mut open: Vec<Cell<T>>,
+    (over, ends): (Over<T>, T),
+    band: Band,
+) -> Option<T> {
     let mut visits = 0;
     let mut wanting = Wanting::default();
+    let why =
+        "a spline whose ends are not shown on the plane or above it is not shown to stand on it";
+    let ground = one_sided(StandsOnRead::Rise, Margin::of(ends), band, why);
+    if !matches!(ground.shows(), Some(Sign::Zero | Sign::Positive)) {
+        wanting.note(&ground);
+        wanting.rests();
+        return None;
+    }
+    let mut least = ends;
     while let Some(cell) = open.pop() {
         visits += 1;
         if visits > MOST_CELLS {
             wanting.rests();
-            return false;
+            return None;
         }
-        if cell.is_clear(over, band, &mut wanting) {
+        if let Some(height) = cell.least((over, ends), band, &mut wanting) {
+            least = least.min(height);
             continue;
         }
         let extent = cell.patch.extent();
         if extent.is_nan() || extent <= band.escalate() {
             wanting.rests();
-            return false;
+            return None;
         }
         open.extend(cell.halved());
     }
-    true
+    Some(least)
 }
 
 impl<T: Decide<Value = T>> Cell<T> {
@@ -690,41 +732,53 @@ impl<T: Decide<Value = T>> Cell<T> {
         })
     }
 
-    fn is_clear(&self, over: Over<T>, band: Band, wanting: &mut Wanting) -> bool {
+    /// A height that no point of the cell is below, but for points with a
+    /// lower one in the cell next to it, where the cell answers for its inner
+    /// points ([`rises`]).
+    fn least(&self, (over, ends): (Over<T>, T), band: Band, wanting: &mut Wanting) -> Option<T> {
         let (pu, pv) = (self.patch.pu, self.patch.pv);
         let net = Heights::of(&self.patch, over);
         let [ulo, uhi, vlo, vhi] = self.sides;
-        let crease = |a: Side, b: Side| a == Side::Crease || b == Side::Crease;
-        let mut keeps = |form: &[T], (n, m): (usize, usize), either: bool| {
-            let read = |&x: &T| {
-                let read = one_sided(
-                    StandsOnRead::Rise,
-                    Margin::of(x),
-                    band,
-                    "a cell not shown clear by its height or its rise is halved",
-                );
-                wanting.note(&read);
-                read.shows()
-            };
-            let signs: Vec<Option<Sign>> = form.iter().map(read).collect();
-            self.one_way(&signs, (n, m), Sign::Positive)
-                || (either && self.one_way(&signs, (n, m), Sign::Negative))
+        let mut sign = |x: T| {
+            let why = "a cell not shown clear by its height or its rise is halved";
+            let read = one_sided(StandsOnRead::Rise, Margin::of(x), band, why);
+            wanting.note(&read);
+            read.shows()
         };
-        keeps(&net.heights(), (pu + 1, pv + 1), false)
-            || (pu > 0 && !crease(ulo, uhi) && {
-                let (form, size) = net.rise(true);
-                keeps(&form, size, true)
-            })
-            || (pv > 0 && !crease(vlo, vhi) && {
-                let (form, size) = net.rise(false);
-                keeps(&form, size, true)
-            })
+        let heights = net.heights();
+        let signs: Vec<_> = heights.iter().map(|&h| sign(h)).collect();
+        if self.one_way(&signs, (pu + 1, pv + 1)) {
+            return heights.into_iter().reduce(T::min);
+        }
+        for (along_u, degree, [low, high]) in [(true, pu, [ulo, uhi]), (false, pv, [vlo, vhi])] {
+            if degree == 0 || low == Side::Crease || high == Side::Crease {
+                continue;
+            }
+            let (form, size) = net.rise(along_u);
+            for (from, up) in [(low, true), (high, false)] {
+                let form = form.iter().map(|&x| if up { x } else { -x });
+                let climbs: Vec<T> = form.map(|x| net.climb(x)).collect();
+                let signs: Vec<_> = climbs.iter().map(|&x| sign(x)).collect();
+                if signs.iter().all(|&s| s == Some(Sign::Positive)) {
+                    return Some(ends);
+                }
+                if from != Side::End || !self.one_way(&signs, size) {
+                    continue;
+                }
+                let fall = climbs.into_iter().fold(T::zero(), |fall, x| fall.max(-x));
+                if matches!(sign(ends - fall), Some(Sign::Zero | Sign::Positive)) {
+                    return Some(ends - fall);
+                }
+            }
+        }
+        None
     }
 
     /// Whether the Bernstein form of `signs`, `n` by `m` and row-major in
-    /// `u`, is of sign `way` at every point of the cell off its
-    /// [`Side::End`]s.
-    fn one_way(&self, signs: &[Option<Sign>], (n, m): (usize, usize), way: Sign) -> bool {
+    /// `u`, is above nought at every point of the cell off its
+    /// [`Side::End`]s, a coefficient read Zero taken for nought.
+    fn one_way(&self, signs: &[Option<Sign>], (n, m): (usize, usize)) -> bool {
+        let way = Sign::Positive;
         let at = |i: usize, j: usize| signs[i * m + j];
         if signs
             .iter()
@@ -821,6 +875,19 @@ impl<T: Decide<Value = T>> Heights<T> {
         (self.up.iter().zip(&self.weights))
             .map(|(&h, &w)| h / w)
             .collect()
+    }
+
+    /// **A coefficient of [`Self::rise`] as a height**: no more than the rise
+    /// it stands for where it is above nought, and no less than the fall where
+    /// it is below. The form is the rise times the squared weight, so it is
+    /// over the greatest weight squared, or the least: the rise across the
+    /// whole cell, or the fall, is what the coefficients bound.
+    fn climb(&self, coefficient: T) -> T {
+        let of = |pick: fn(T, T) -> T| {
+            let w = (self.weights.iter().copied()).fold(self.weights[0], pick);
+            coefficient / w.powi(2)
+        };
+        of(T::max).min(of(T::min))
     }
 
     /// **The height's rise across the cell along `u` or `v`**, times the

@@ -35,7 +35,18 @@ fn curve(breaks: &[f64], inner: usize, heights: &[f64], weights: &[f64]) -> Nurb
 }
 
 fn clears(c: &NurbsCurve3<f64>, span: (f64, f64)) -> bool {
-    rises(curve_cells(c, span).unwrap(), floor(), band())
+    clears_from(
+        curve_cells(c, span).unwrap(),
+        c.eval(span.0).z.min(c.eval(span.1).z),
+    )
+}
+
+/// Whether the cells clear, their ends nowhere below `ends`, and what they
+/// say no point is below is within the band's zero.
+fn clears_from(cells: Vec<Cell<f64>>, ends: f64) -> bool {
+    let least = rises(cells, (floor(), ends), band());
+    assert!(least.is_none_or(|h| h >= -band().zero()), "{least:?}");
+    least.is_some()
 }
 
 /// The least height a curve can have off its ends is above the plane, or it
@@ -143,5 +154,151 @@ fn a_rational_rise_is_the_heights_derivative() {
         let slope = (height(t + step) - height(t - step)) / (2.0 * step);
         let told = bernstein(&form, t) / bernstein(&weights, t).powi(2);
         assert!((told - slope).abs() < 1e-8, "at {t}: {told} for {slope}");
+    }
+}
+
+/// The least of `c`'s height over a fine sample of `[0, 1]`.
+fn sampled(c: &NurbsCurve3<f64>) -> f64 {
+    (0..=100_000)
+        .map(|k| c.eval(f64::from(k) / 1e5).z)
+        .fold(f64::INFINITY, f64::min)
+}
+
+/// A curve of `cells` cubic cells that goes down by `fall` over each but the
+/// last, and up to 0.3 over that.
+fn stair(cells: usize, fall: f64, weight: f64) -> NurbsCurve3<f64> {
+    let breaks: Vec<f64> = (0..=cells).map(|k| k as f64 / cells as f64).collect();
+    let n = cells + 3;
+    // Greville points: the control heights of a line are its heights there.
+    let at = |i: usize| {
+        let knot = |k: usize| breaks[k.saturating_sub(3).min(cells)];
+        (knot(i + 1) + knot(i + 2) + knot(i + 3)) / 3.0
+    };
+    let heights: Vec<f64> = (0..n)
+        .map(|i| {
+            if i + 1 == n {
+                0.3
+            } else {
+                -fall * cells as f64 * at(i)
+            }
+        })
+        .collect();
+    let weights: Vec<f64> = (0..n).map(|i| if i == 0 { 1.0 } else { weight }).collect();
+    curve(&breaks, 1, &heights, &weights)
+}
+
+/// **A rise is read as a height, whatever the weights**: small weights scale
+/// the rise's form down by their square, and a fall of many bands does not
+/// pass for none.
+#[test]
+fn small_weights_hide_no_dip() {
+    let z = band().zero();
+    for weight in [0.3, 0.1, 0.05, 0.01] {
+        for dip in [2.0, 10.0, 200.0] {
+            let down = stair(2, dip * z, weight);
+            let low = sampled(&down);
+            assert!(low < -1.5 * z, "the premise: {:e}", low / z);
+            assert!(
+                !clears(&down, (0.0, 1.0)),
+                "weight {weight}: {:e} zeros down",
+                low / z
+            );
+        }
+        assert!(
+            clears(&stair(2, -1e-4, weight), (0.0, 1.0)),
+            "weight {weight}: rising"
+        );
+    }
+}
+
+/// **The whole curve has one allowance**: a fall that each cell by itself
+/// keeps within the band adds up over the cells, and is no clear.
+#[test]
+fn falls_within_the_band_do_not_add_up() {
+    let z = band().zero();
+    for cells in [4, 10, 50, 200] {
+        for weight in [1.0, 0.05] {
+            let down = stair(cells, 0.9 * z, weight);
+            let low = sampled(&down);
+            assert!(low < -1.5 * z, "the premise: {:e}", low / z);
+            assert!(
+                !clears(&down, (0.0, 1.0)),
+                "{cells} cells of weight {weight}: {:e} zeros down",
+                low / z
+            );
+            assert!(
+                clears(&stair(cells, -1e-4, weight), (0.0, 1.0)),
+                "{cells} cells of weight {weight} that rise"
+            );
+        }
+    }
+}
+
+/// A fall beside an end is read from the height of that end.
+#[test]
+fn a_fall_is_read_from_where_its_end_is() {
+    let z = band().zero();
+    let falls = curve(&[0.0, 1.0], 1, &[0.0, -0.1 * z, 0.1, 0.3], &[1.0; 4]);
+    let cells = || curve_cells(&falls, (0.0, 1.0)).unwrap();
+    assert!(clears_from(cells(), 0.0), "a part of the band");
+    assert!(
+        !clears_from(cells(), -2.0 * z),
+        "from an end below the band"
+    );
+}
+
+/// A cubic chart of `cells` by `cells` cells with an open edge all round,
+/// `height` at its control points' places.
+fn net(cells: usize, height: impl Fn(f64, f64) -> f64) -> Vec<Cell<f64>> {
+    let breaks: Vec<f64> = (0..=cells).map(|k| k as f64 / cells as f64).collect();
+    let knots = || {
+        let last = breaks.len() - 1;
+        let knots = (breaks.iter().enumerate())
+            .flat_map(|(i, &k)| std::iter::repeat_n(k, if i == 0 || i == last { 4 } else { 1 }))
+            .collect();
+        KnotVector::clamped(knots, 3).unwrap()
+    };
+    let n = cells + 3;
+    let at = |i: usize| {
+        let knot = |k: usize| breaks[k.saturating_sub(3).min(cells)];
+        (knot(i + 1) + knot(i + 2) + knot(i + 3)) / 3.0
+    };
+    let control = (0..n * n)
+        .map(|k| {
+            let (u, v) = (at(k / n), at(k % n));
+            Point3::new(u, v, height(u, v))
+        })
+        .collect();
+    let chart = geom::NurbsSurface::new(knots(), knots(), control, vec![1.0; n * n]).unwrap();
+    let patches = bezier_cells(&chart).unwrap();
+    let along = |k: usize| {
+        let side = |end: bool| if end { Side::End } else { Side::Smooth };
+        [side(k == 0), side(k + 1 == cells)]
+    };
+    (patches.into_iter().enumerate())
+        .map(|(k, patch)| {
+            let ([ulo, uhi], [vlo, vhi]) = (along(k / cells), along(k % cells));
+            Cell {
+                patch,
+                sides: [ulo, uhi, vlo, vhi],
+            }
+        })
+        .collect()
+}
+
+/// **A fine net costs a wall nothing**: one that leaves the plane level at
+/// its foot and rises throughout clears, though each cell beside the foot
+/// rises by little; and one that falls by a part of the band over each cell
+/// does not.
+#[test]
+fn a_fine_net_that_rises_from_a_level_foot_clears() {
+    let z = band().zero();
+    for cells in [2, 10, 50, 60] {
+        let rise = net(cells, |u, _| 0.3 * u * u);
+        assert!(clears_from(rise, 0.0), "{cells} cells along each side");
+        let rise = net(cells, |u, v| 0.3 * v * v * (1.0 + u));
+        assert!(clears_from(rise, 0.0), "{cells} cells, along the other");
+        let falls = net(cells, |u, _| if u > 0.99 { 0.3 } else { -4.0 * z * u });
+        assert!(!clears_from(falls, 0.0), "{cells} cells that fall");
     }
 }

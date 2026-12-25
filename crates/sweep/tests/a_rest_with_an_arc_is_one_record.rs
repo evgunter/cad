@@ -146,7 +146,7 @@ fn a_recorded_pair_that_stays_unread_is_not_called_stale() {
         (0.0, 4.0, 0.0),
     ];
     let mut body = prism(square, 0.0);
-    let (x, r) = (4.0 + 0.5 - 5e-9, 0.5);
+    let (x, r) = (4.0 + 0.5 - 5.0 * tol().get().eps, 0.5);
     let round = bulge_loop(vec![
         (Point2::new(x, 2.0 - r), 1.0),
         (Point2::new(x, 2.0 + r), 1.0),
