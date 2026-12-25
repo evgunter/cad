@@ -806,6 +806,7 @@ impl<'w, T: Real> Window<'w, T> {
 /// is the old per-pair count kept as the new per-cell one; what it buys
 /// is measured (EMBEDCONE's `a-cells-depth-floor-is-read-off-its-own-area-not-one-count-per-pair`),
 /// not derived.
+// work-bound: construction — a walk that finds a violation reports the first that it meets, and which that is turns on how far the cells are cut; one that finds none refuses as `EngineRefusal::Budget`, at `CellBudget::Depth`
 pub const DEFAULT_MAX_CELL_DEPTH: u32 = 40;
 
 /// **How fine the injectivity question reads past the depth budget**, in
@@ -833,6 +834,7 @@ const FINE_CELL: f64 = 16.0;
 ///
 /// Nearly three times the most a certificate was measured to need, 720
 /// (`work/embedgate/the-injectivity-question-reads-a-short-corner-edge-past-the-depth-floor`).
+// work-bound: cap — the refusal at the depth budget stands
 const FINE_SPLITS: usize = 2048;
 
 /// **How deep a touching pair whose faces' outward normals read opposed
@@ -855,6 +857,7 @@ const FINE_SPLITS: usize = 2048;
 /// (the kiss row's 213) rather than by budget exhaustion. A deeper dial
 /// reaches smaller violations beside a cusp at an exponential cost in
 /// pairs. A recorded run dial.
+// work-bound: cap — refuses as `EngineRefusal::Uncertified`, at the second-order arm
 pub const CUSP_DEPTH: u32 = 10;
 
 /// The whole-query cell-pair budget of ONE [`min_separation`] query.
@@ -862,6 +865,7 @@ pub const CUSP_DEPTH: u32 = 10;
 /// A recorded run dial. The bracket a budget buys is honest at any
 /// width ([`MinSeparation`]), so the dial trades tightness for time and
 /// never truth.
+// work-bound: cap — the bracket reached is the answer, and it is wider than more pairs would leave it
 pub const DEFAULT_MAX_MIN_SEP_PAIRS: usize = 512;
 
 /// **Which question the engine is answering**: a clearance bounded
@@ -4808,9 +4812,9 @@ where
 
 /// The Gauss–Newton steps [`coincidence`] takes at most.
 ///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
-/// the last iterate is offered as a point the two cells share, and one that
+/// The last iterate is offered as a point the two cells share, and one that
 /// is confirmed is where a coincidence is reported.
+// work-bound: construction — the last iterate is offered as the point the two cells share, and a coincidence is reported there
 const COINCIDENCE_STEPS: usize = 32;
 
 /// **A common point of two cells, sought**: Gauss–Newton on
@@ -5994,6 +5998,7 @@ fn poisoned(sep: Interval) -> bool {
 /// A constant and not a field of [`Budgets`]: those are the walk's two
 /// dials, which callers set by struct literal at about a hundred sites
 /// across the crates, and the bracket's budget is not the walk's.
+// work-bound: cap — refuses as `EngineRefusal::BracketBudget`
 pub const DEFAULT_MAX_BRACKET_PAIRS: usize = 4_096;
 
 /// What the least distance of two faces that share nothing, refined
@@ -8060,6 +8065,7 @@ struct Past {
 
 /// How many times [`past_line`] may halve a row's span: to a rounding of a
 /// parameter of the span's size.
+// work-bound: cap — the row's extent is wider than more would leave it, which can only withhold a certificate
 const HALVINGS: i32 = 52;
 
 /// **A row that ends past the line `line` on `axis`, read up to it**: `row`
@@ -8995,9 +9001,9 @@ fn piece_off_cell(surface: &Surface<Interval>, cell: Cell, piece: &PieceHull) ->
 /// The most steps [`nearest_apart`] takes, each of which adds one point to a
 /// simplex of at most four, so that no cycle of rounding runs on.
 ///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
-/// the direction it stops at is the one a gap is read along, and a piece or
+/// The direction it stops at is the one a gap is read along, and a piece or
 /// a cell is cut next by it (`part_distance::bend_in_the_way`).
+// work-bound: construction — the direction reached is the one a gap is read along, and a piece or a cell is cut next by it
 const NEAREST_STEPS: usize = 32;
 
 /// [`nearest_apart`] stops where no difference lies nearer the origin than
@@ -9236,6 +9242,7 @@ fn further(p: (Vec3<f64>, Interval), q: (Vec3<f64>, Interval)) -> (Vec3<f64>, In
 /// a pair at the budget asks up to three times in [`Bound::pair`] (the
 /// lower bound read whole and on its plane parts, and the upper bound),
 /// so at most 288 directions per pair.
+// work-bound: cap — the best lower bound found by then stands, and it can only be lower
 const SEARCH_ROUNDS: usize = 12;
 
 /// **[`searched_separation`]'s first step**, in radians: past the

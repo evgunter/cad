@@ -996,7 +996,7 @@ jobs:
         run: |
           scripts/full-suite-coverage.py "$RUNNER_TEMP/test-list.json" "$RUNNER_TEMP/junit" \
             default-1of3 default-2of3 default-3of3 1E-06-1of2 1E-06-2of2 \
-            1E-12-1of5 1E-12-2of5 1E-12-3of5 1E-12-4of5 1E-12-5of5
+            least-1of5 least-2of5 least-3of5 least-4of5 least-5of5
   # Names the merge that turned each test red at an eps row where the last
   # scheduled main nightly to report it had it green. Scheduled runs only:
   # their baselines are scheduled main runs, and a dispatched nightly may be
