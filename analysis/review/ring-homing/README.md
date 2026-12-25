@@ -14,3 +14,5 @@ the tolerance of the seam, `pn` round pins (minutes each).
 - `instrument.patch`, against `c159f8d28`: with `ZZ=1` the old reading is asked
   beside the new one and single paths against each other; `CURE=1` asks the old
   reading where the new one is silent; `FAULT=1` to `5` are planted faults.
+
+`k1` splits drilled walls by planes (`gensp.py`, compared by `cmpk.py`).

@@ -54,6 +54,15 @@ fn one(l: &str) -> String {
     let pose = |s: Solid| match f[2] { "m" => { let r = topo::Reflection::across(Point3::new(0.1, -0.2, 0.4), Vec3::new(1., 2., 3.), tol()).unwrap(); at_rest(&topo::mirror_body(&s, &r, tol()).unwrap(), tol()) }, _ => s };
     let mut w = pose(wall(f[1])); let mut out = String::new();
     for h in f[3].split_whitespace() { match op(BooleanOp::Subtract, &w, &pose(tool(h))) { Ok(b) => w = b, Err(e) => return format!("holes={e}") } }
+    if let Some(k) = f[4].strip_prefix("k:") {
+        let k: Vec<f64> = k.split(',').map(|x| x.parse().unwrap()).collect(); let n = Vec3::new(k[0], k[1], k[2]).normalize();
+        out += &format!("holes={}", meas(Ok(w.clone())));
+        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match topo::split(&w, &topo::test_support::split_plane(Point3::new(0., 1., 0.) + n * k[3], n, tol()), tol()) {
+            Ok(r) => [&r.above, &r.below].map(|p| match p { topo::SplitPart::Body(b) => meas(Ok(b.clone())), _ => "EMPTY".into() }),
+            Err(e) => { let d = format!("REFUSED {}", format!("{e:?}").replace('\n', " ").replace('|', "/").chars().take(230).collect::<String>()); [d.clone(), d] } }));
+        let [a, b] = r.unwrap_or_else(|_| ["PANIC".into(), "PANIC".into()]);
+        return out + &format!(" | A={a} | B={b}");
+    }
     let t = pose(tool(f[4]));
     out += &format!("holes={}", meas(Ok(w.clone())));
     for o in f[5].split_whitespace() {
