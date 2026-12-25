@@ -1518,9 +1518,9 @@ impl OneSign {
         }
     }
 
-    /// Whether one reading answers, `true` for the sign asked for. The sides
-    /// of the band meet only on that sign's side of zero: a reading in band on
-    /// the other side is not of it, at any member.
+    /// Whether one reading answers, `true` for the sign asked for. One that is
+    /// refused in the band on the other side of zero does: it is not of that
+    /// sign, at any member.
     fn answered(self, read: &Result<Decided, Indeterminate>, band: Band) -> Option<bool> {
         match read {
             Ok(decided) => Some(decided.sign == self.sign()),
@@ -1539,9 +1539,9 @@ impl OneSign {
 impl<T: Decide> Margin<T> {
     /// **Whether this length is of the sign `asked`, for every candidate
     /// within `reach` of it**: [`crate::k_stats::decide_whether_negative`]'s
-    /// and [`crate::k_stats::decide_whether_positive`]'s reading. The sign is `asked` or, for the two others, `Zero`: the answer
-    /// and not the end that it was read at, so a box leaves what its members
-    /// leave.
+    /// and [`crate::k_stats::decide_whether_positive`]'s reading. The sign is
+    /// `asked` or, for the two others, `Zero`: the answer, and not the sign of
+    /// the end that it was read at, so a box leaves what its members leave.
     ///
     /// **A refusal is final exactly where the length alone lies in a side of
     /// the band whose two edges answer differently**, which is the side of

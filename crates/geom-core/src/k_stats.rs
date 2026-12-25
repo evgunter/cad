@@ -2600,8 +2600,8 @@ pub fn decide_whether_negative<T: Decide, N: Names>(
 
 /// **Whether a signed length is positive, for every candidate within `reach`
 /// of the one it was read at**, against zero and negative together:
-/// [`decide_whether_negative`]'s mirror. [`decide_positive`] is a gate, which refuses
-/// what is not positive; here that is an answer.
+/// [`decide_whether_negative`]'s mirror. [`decide_positive`] is a gate, which
+/// refuses what is not positive; here that is an answer.
 ///
 /// # Errors
 ///
