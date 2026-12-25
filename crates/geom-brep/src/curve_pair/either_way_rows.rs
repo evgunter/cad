@@ -547,13 +547,13 @@ fn an_answer_over_an_open_reading_stays_open() {
     }
 }
 
-/// **A closed box holds no member that refuses**: two pairs of conics nearly
-/// in one plane that cross twice, one curve's seam beside a crossing. Both
-/// boxes answer with their windows open, and each member read answers as its box
-/// does. Red where a polish is held at the seam that its crossing runs past
-/// ([`Span::search_run`]): the middles then refuse by both ways.
+/// **A crossing whose polish runs past a seam answers over a box and at its
+/// members**: two pairs of conics nearly in one plane that cross twice, one
+/// curve's seam beside a crossing. Each member read answers as its box does,
+/// which leaves its windows open. Red where the polish is held at the seam
+/// ([`Span::search_run`]): the members then refuse by both ways.
 #[test]
-fn a_closed_box_holds_no_member_that_refuses() {
+fn a_crossing_whose_polish_runs_past_a_seam_answers_at_every_member() {
     let v = Vec3::new;
     let short_across_thin = Pair {
         arcs: [
