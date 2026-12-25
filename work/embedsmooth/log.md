@@ -769,6 +769,7 @@ the door (`Decide::free_identity`): only a zero that the identity test
 proves may settle such a margin. The class: a margin whose number and
 expression are two different reals must never reach the read door.
 Expected order: wide-touch lands before crease-ends.
+- 2026-12-24: PR 10606 (`embedsmooth/wide-touch`): the contact reader asks a touch's identity once, of the sine's numerator at a free point, so a curved touch over a wide box reads in under 2 s and 90 MB where it took a minute and 1.2 GB. No part through the public API reaches that read yet: `a-revolved-drawn-fillet-refuses-its-tangent-circle-over-any-box`.
 - 2026-12-24 (from BOXFINISH, PR 10533): `CreaseCloses` says whether a crease's faces close at each end, and no longer at which order; `CloseOrder`, added on 2026-12-23 (`3c4a092471`), is gone. The order is how the reader proved its sign and no fact of the edge: a box may halve an end piece that its member reads whole, and the slope halves with it, so the two answered at two orders. Only tests read it. A reader that needs the order at the vertex has to decide it there.
 
 ## 2026-12-24 — revalue-red in review (PR 10642); the order of landing
