@@ -71,6 +71,8 @@ mod a_plane_direction_crosses_a_records_map_as_lifted_does;
 mod a_point_reads_its_foot_on_a_cone_to_its_own_digits;
 #[path = "a_point_reads_its_foot_on_an_axis_to_its_own_digits.rs"]
 mod a_point_reads_its_foot_on_an_axis_to_its_own_digits;
+#[path = "a_point_reads_its_standing_off_a_sphere_to_its_own_digits.rs"]
+mod a_point_reads_its_standing_off_a_sphere_to_its_own_digits;
 #[path = "a_remainder_is_known_only_to_its_bound.rs"]
 mod a_remainder_is_known_only_to_its_bound;
 #[path = "a_two_sided_reading_is_the_bands_alone.rs"]
