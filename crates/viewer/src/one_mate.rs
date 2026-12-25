@@ -544,15 +544,17 @@ impl Asked {
 }
 
 /// **The directions a mate's sense turns round**, of one of its poses: a
-/// plane's normal, an axis's or a direction's own, and a frame's normal
-/// and `y`, which its half turn about `x` runs the other way. None of a
-/// point.
+/// plane's normal, an axis's, a pivot's or a direction's own, a flag's
+/// normal and line, which its half turn runs the other way, and a frame's
+/// normal and `y`, which its half turn about `x` does. None of a point.
 fn turned_directions(pose: &PoseValue<f64>) -> Vec<UnitVec3<f64>> {
     match pose {
         PoseValue::Point { .. } => Vec::new(),
         PoseValue::Direction { dir } => vec![*dir],
         PoseValue::Axis(line) => vec![line.dir()],
         PoseValue::Plane { normal, .. } => vec![*normal],
+        PoseValue::Pivot { dir, .. } => vec![*dir],
+        PoseValue::Flag(flag) => vec![flag.normal(), flag.line().dir()],
         PoseValue::Frame(at) => vec![at.w(), at.v()],
     }
 }

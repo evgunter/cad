@@ -1753,3 +1753,48 @@ fn an_order_that_a_box_leaves_open_is_never_taken_for_one() {
         }
     }
 }
+
+/// **A meeting at a whole circle's seam is asked against the same neighbours
+/// at either of its two parameters**: the circle has no end there, so the
+/// last meeting is next to the first across it. Two meetings, one at the
+/// seam, part the circle into two arcs, and a curve through the middle of
+/// either leaves the two undecided. Red where only neighbours along the
+/// span are asked, and where the arc across the seam is halved off it.
+#[test]
+fn a_meeting_at_a_whole_circles_seam_reads_the_same_at_either_end() {
+    use super::{MeetingKind, stretches};
+    let c = circle([0.0; 3], [0.0, 0.0, 1.0], 1.0);
+    let a = Span::new(&c, (-PI, PI)).endless();
+    let on = |t| Hit::On {
+        t,
+        margin: geom_core::MarginDiag::value(0.0),
+    };
+    let other = 1.0;
+    // Where the other curve crosses the circle, and whether the two meetings
+    // are then told apart: the middle of each arc between them, and neither.
+    for (through, parted) in [
+        ((other + PI) / 2.0, false),
+        ((other - PI) / 2.0, false),
+        (0.3, true),
+    ] {
+        let out = c.eval(through);
+        let ray = Curve3::line(out, geom_core::UnitVec3::checked(out - Point3::origin()));
+        let b = Span::new(&ray, (-0.5, 0.5));
+        for seam in [-PI, PI] {
+            for places in [[seam, other], [other, seam]] {
+                let points = places.map(|t| Meeting {
+                    point: c.eval(t),
+                    on_a: on(t),
+                    on_b: on(0.0),
+                    kind: MeetingKind::Crossing,
+                });
+                let got = stretches(&a, &b, (&points, &[0, 1]), band());
+                assert_eq!(
+                    got.is_ok(),
+                    parted,
+                    "{places:?}, through {through}: {got:?}"
+                );
+            }
+        }
+    }
+}

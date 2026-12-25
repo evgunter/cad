@@ -258,7 +258,7 @@ test per document, 11 of 38 listed with their rows) and the tour's
 protocol (`drive::tests`); no drive replays a zero-width box, and
 `boss_union`, which parts there, bisects at every positive width it
 was driven at. A parting through the public door is driven by
-`a_tilted_cut_with_a_pocket_parts_and_is_never_a_flip` (the review's
+`a_tilted_cut_with_a_pocket_parts_nowhere` (the review's
 row): 32 of 64 leaves `Parted`, each one replay, `containment false`,
 where the merge base said `flip_crossing unnamed` and
 `containment true`. The two-tree differential: every leaf certified on main

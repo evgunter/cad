@@ -3,7 +3,7 @@
 
 Reads the JSON lines `a_cone_face_reads_no_datum_at_a_lever.rs`'s
 `dump_for_the_mpmath_oracle` writes, one record per line: the stored cone
-(`apex`, `k`, `alpha`), its loops' stored edges (a line's origin and
+(`apex`, `k`, `slope`, the tangent of its half-angle `alpha`), its loops' stored edges (a line's origin and
 direction, a conic's centre, axis, first axis and semi-axes, each with its
 span and traversal), the face's anchor (`a = lever + offset`, read
 exactly), and the code's `f64` and interval readings.
@@ -123,8 +123,9 @@ class Edge:
 def references(d):
     """Flux, area and shape at 60 digits, and the shape as the code's own
     arrangement reads the stored record."""
-    apex, axis, alpha = vec(d["apex"]), unit(vec(d["k"])), mpf(d["alpha"])
-    sa, ca = sin(alpha), cos(alpha)
+    apex, axis, slope = vec(d["apex"]), unit(vec(d["k"])), mpf(d["slope"])
+    ca = 1 / sqrt(1 + slope * slope)
+    sa = slope * ca
     lever, offset = vec(d["lever"]), vec(d["offset"])
     a = add(lever, offset)
     from_apex = sub(a, apex)

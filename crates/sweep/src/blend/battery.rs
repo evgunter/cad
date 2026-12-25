@@ -324,7 +324,7 @@ impl<T: Decide, S: LinkSite> Link<T, Regulated<T>, S> {
         self.try_map_blend(|blend| {
             blend.mint().map_err(|miss| match miss {
                 Unminted::Size(refusal) => refused_at(at)(refusal),
-                Unminted::HalfAngle(_) => {
+                Unminted::Slope(_) => {
                     invariant_broken(at, super::arms::FRUSTUM_OFF_ITS_EIGHTH_TURN)
                 }
             })
