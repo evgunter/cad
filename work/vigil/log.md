@@ -97,3 +97,12 @@ document holds a datum, P3 M (a node kind no corpus row reads).
 - 2026-12-25 — **The slow set job leaves the tests it does not run out of its build** (`vigil/leave-tests-out`; the daily speed-up session, its numbers on `analysis/speed/daily`). `scripts/leave-tests-out.py` edits the job's checkout, as `cut-self-edges.py` does: a test the selection does not name starts with a panic, so what it calls is type-checked and generates nothing. The measured selection's build goes from 13m14 to 10m11, and its 144 tests give the same results in both builds.
   - **Tier: single, FULL**: an edit that reached a selected test would be a red, but one that reached a shared fixture could change what a selected test reads. Nothing a gate rests on moves: the test job builds every test of the same packages.
   - **Tried and dropped:** the same for the whole slow set in the test jobs' builds. It gave 7% of a kernel build, and a slow test that no longer instantiates would then be found by the slow job alone, or on main.
+
+## 2026-12-25: the daily check, 18:23Z
+
+- **Nightly 51731502766** (main `977a256b55`): night 3 of 3, and the two P1 rows on its legs close. `full suite coverage` was red with every test reported; it now passes over nextest's setup script.
+- **The gate's wait** reads 16.3 minutes at the median (p90 26.1, 145 runs) from 00:30Z to 18:25Z, a quiet day. The three P0 rows wait for the nightly of 12-26, the first whose 24 hours all follow the label.
+- **Taken as the day's test improvement:** the nightly's `all-features` suite, whose build has lost its runner on every night with a log since 12-15 (GREEN's row, closed here). Letter **S**, tier **single, FULL**: it moves the shared build's step, and a mistake there costs a night. Review (PR 11196): approve with fixes, all taken. `memory.high` goes from both builds (`the-nightly-builds-memory-high-can-stall-it-short-of-its-kill`).
+- The other nightly reds have rows: GREEN's on the font readers' doc link and the wasm32 check, CIW's on the square gate's self-test. The code-quality scan of 12-25 filed 18 P3 rows here.
+- CIW is `active`, with nothing for this session.
+- **Main's reds in PR 11196's run:** a Python row and a slow `sweep` row, filed on GREEN (`main-red-a-python-row-reads-conformal-patch-and-a-donut-row-is-slow-on-12-25`); the impeller's digest and two `sweep` rows at 1e-6 have rows already.
