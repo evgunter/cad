@@ -75,8 +75,10 @@
 //! (`work/boxfinish/a-tie-between-two-feet-hands-on-one-branchs-parameter-with-a-reach-that-misses-the-other.md`).
 //!
 //! **On the carrier** is decided on the foot's gap, zero in the band
-//! (`CarrierRead::Gap`). **Off the carrier** is decided only on a lower
-//! bound on the point's distance from the whole carrier, past the band
+//! (`CarrierRead::Gap`), for every candidate the foot's check admits, and
+//! undecided where the nearest and the farthest do not agree. **Off the
+//! carrier** is decided only on a lower bound on the point's distance from
+//! the whole carrier, past the band
 //! (`CarrierRead::Clear`), so a poor foot can cost an escalation but
 //! never a wrong `Off`. The lower bound, per kind:
 //!
@@ -676,7 +678,9 @@ pub enum CarrierRefusal {
 /// How the band escalated a carrier reading ([`CarrierRefusal::Escalated`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum CarrierEscalation {
-    /// The point's gap at its foot fell in the band (`CarrierRead::Gap`).
+    /// The point's gap at its foot was not decided (`CarrierRead::Gap`): it
+    /// fell in the band, or the candidates the foot's check admits do not
+    /// agree on it, the margin then running from the nearest to the farthest.
     Gap(Indeterminate),
     /// Any other decision the answer rests on fell in the band's gap.
     InBand(Indeterminate),
