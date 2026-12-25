@@ -689,6 +689,45 @@ fn one_press_bends_every_corner_that_an_arc_makes() {
         &[(0.03, -PI / 6.0)],
         Some(2),
     );
+    // Bent too, the second arc would leave its run's typed point off the
+    // run's line, and the path itself would refuse.
+    let mut straight = cornered(&[(0.03, left)]);
+    let Some(Step::ArcTo(ArcData::Bulge {
+        target: Target::Point(first),
+        ..
+    })) = straight.get(2).copied()
+    else {
+        unreachable!("the arc")
+    };
+    straight.truncate(3);
+    let typed = [first.x + 0.03, first.y + 0.05];
+    let run = libm::atan2(0.05, 0.03);
+    let chord = 2.0 * 0.04 * libm::sin(left / 2.0);
+    let (leaves, arrives) = (run + PI / 9.0, run + PI / 9.0 + left);
+    let end = [
+        typed[0] + chord * libm::cos(leaves + left / 2.0),
+        typed[1] + chord * libm::sin(leaves + left / 2.0),
+    ];
+    straight.extend([
+        line_to(typed[0], typed[1]),
+        Step::ArcTo(ArcData::Bulge {
+            target: Target::Point(Point2::new(end[0], end[1])),
+            b: libm::tan(left / 4.0),
+        }),
+        Step::ContinueTo(Target::Point(Point2::new(
+            end[0] + 0.05 * libm::cos(arrives),
+            end[1] + 0.05 * libm::sin(arrives),
+        ))),
+    ]);
+    case(
+        "a later one whose bend breaks the path",
+        &straight,
+        0.0,
+        None,
+        "bend smoothly there: another stays refused",
+        &[(0.03, left), (0.04, left)],
+        Some(2),
+    );
     // Nothing helps the first.
     let reached = cornered(&[(0.004, left), (0.05, left)]);
     assert!(bent_by_one_press(&reached, 0.02, None).is_none());

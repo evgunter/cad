@@ -379,7 +379,8 @@ pub const BEND_HERE: &str = "bend smoothly there";
 
 /// What [`BEND_HERE`] says on hover.
 const BEND_MOVES_THE_END: &str = "Each arc leaves along the leg before it and keeps its turn, so its end moves. A \
-     later step that ends at a point keeps the point and changes shape.";
+     later step that ends at a point, an arc that is not bent too, keeps the point and changes \
+     shape.";
 
 /// The label of the control that re-evaluates after a cancel.
 pub const REEVALUATE: &str = "Re-evaluate";
@@ -518,7 +519,9 @@ pub struct Bend {
 pub(crate) enum BendLeaves {
     /// A corner that was refused before the press.
     Corner,
-    /// This drawn leg, or the corner into it, which was not.
+    /// This drawn leg, or the corner into it: a corner that was clear as
+    /// drawn, or an arc that the press does not bend and that is too tight,
+    /// as drawn or since.
     Leg(usize),
 }
 

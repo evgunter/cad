@@ -29,6 +29,13 @@ wherever the arc ends, by a corner of its own.
 `continue smoothly` and `arc`. Followed by hand, they meet the path's
 refusal next.
 
+**An arc past help stops the bends after it** (the same review). Where a
+bend is too tight for the section at 20 mm too, `Bench::bend` leaves that
+arc's step and those of every arc after it. They still end at their
+points, and their starts have moved, so they are redrawn: of arcs drawn at
+50, 4 and 30 mm, one press leaves 50, 50.6 and 72.5. It would be better to
+bend the arcs beyond the one past help as they were drawn.
+
 **The question**: a point that somebody typed stays where they typed it
 (DOORS, on PR 10981), so the step cannot keep both the point and the
 straight run. Either the press writes that one step as a `line of length`,
@@ -36,4 +43,5 @@ as long as it is drawn, and its label says that the typed point goes; or
 nothing is offered, and the refusal says why.
 
 **Done when** the corner before such a step has an offer that builds, or
-says what stands in its way.
+says what stands in its way; and an arc after one past help keeps the
+radius it was drawn with.

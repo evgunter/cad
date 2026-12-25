@@ -819,27 +819,35 @@ impl Bench {
     /// **What a press bends at a swept path's refused corner**: every arc
     /// from it on that leaves a leg at a corner ([`crate::sketch::corner_arcs`]),
     /// as drawn. Where the sweep then finds one too tight, that one is
-    /// widened, and where it is wide already, it and those after it are
-    /// left as they were. So each try widens one or leaves one, and a later
-    /// arc that nothing helps takes no bend from those before it. `None`
-    /// where the first cannot be bent, or a press raises another failure.
+    /// widened, and where it is wide already, it and those after it keep the
+    /// steps they are written in. Where the press raises another failure, or
+    /// one that names no place on the path, the last arc does. So each try
+    /// widens one or drops one, and a later arc that nothing helps takes no
+    /// bend from those before it. An arc that keeps its step keeps the point
+    /// it ends at, and its shape changes where its start has moved. `None`
+    /// where the first cannot be bent.
     fn bend(&self, (sweep, after, notation): BendAsked, press: Press<'_>) -> Option<Bend> {
         let ran = self.evaluation.as_deref()?;
         let corner = (sweep, after);
         let arcs = crate::sketch::corner_arcs(&self.doc, ran, corner, notation, self.tol)?;
+        // One for each arc that the try bends: the first of them, by its length.
         let mut wide = vec![false; arcs.arcs.len()];
         while !wide.is_empty() {
             let op = arcs.bent(&wide)?;
             let tried = self.tried(&op, press).ok()??;
             if !tried.raised.is_empty() {
-                return None;
+                wide.pop();
+                continue;
             }
             // failure-read: admitted — judges what a trial leaves refused by its place, and draws no
             // words of it
             let left = tried.after.node_error(sweep);
             let leaves = match left.map(|error| refused_leg(&error.kind)) {
                 None => None,
-                Some(None) => return None,
+                Some(None) => {
+                    wide.pop();
+                    continue;
+                }
                 Some(Some(leg)) => {
                     let ours = (arcs.arcs.iter().take(wide.len())).position(|arc| arc.leg == leg);
                     match ours {

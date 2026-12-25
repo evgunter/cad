@@ -259,8 +259,9 @@ leg makes the corner, the refusal offers **bend smoothly there**: the arc
 goes on smoothly instead, with its own radius, side and turn, written to
 six figures. One press bends every later corner that an arc makes too,
 each as it was drawn. A bend that turns out too tight for the section is
-made 20 mm, and where that is no help, it and the arcs after it stay as
-they were. The button says how many corners it bends, how many at 20 mm,
+made 20 mm, and where that is no help, it and the arcs after it keep the
+steps they are written in. Such an arc still ends at its point, so its
+shape changes with its start. The button says how many corners it bends, how many at 20 mm,
 and what is still refused after it.
 
 **Extrude** inserts its node at a default depth and selects it, so its
