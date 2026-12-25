@@ -1,0 +1,16 @@
+[package]
+name = "probe-head"
+version = "0.0.0"
+edition = "2024"
+publish = false
+[workspace]
+[profile.dev]
+opt-level = 1
+debug = 0
+[dependencies]
+topo = { path = "../../../crates/topo", features = ["test-support"] }
+sweep = { path = "../../../crates/sweep", features = ["test-support"] }
+geom = { path = "../../../crates/geom" }
+geom-core = { path = "../../../crates/geom-core", features = ["test-support"] }
+geom-brep = { path = "../../../crates/geom-brep" }
+profile = { path = "../../../crates/profile" }
