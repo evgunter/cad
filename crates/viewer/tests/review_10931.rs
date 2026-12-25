@@ -317,17 +317,35 @@ fn what_one_press_makes_of_several() {
     let to = on(mid, h + 45.0, 0.04);
     steps.extend([line(mid[0], mid[1]), line(to[0], to[1])]);
     all_of("right arc, then two clear left lines", &steps, None, -0.01);
-    // Arcs with line-to points between, all lines drawn as tangent.
-    for sign in [1.0, -1.0] {
-        let mut steps = vec![Step::At(at(0.0, 0.0)), line(0.1, 0.0)];
-        let (mut from, mut h) = ([0.1, 0.0], 0.0);
-        for _ in 0..2 {
-            let (a, end) = arc(from, h + sign * 10.0, 0.03, sign * 40.0);
-            h += sign * 50.0;
-            from = on(end, h, 0.1);
-            steps.extend([a, line(from[0], from[1])]);
-        }
-        all_of("arcs with typed points between", &steps, None, 0.0);
+    // Each arc is followed by a straight to a typed point on its heading.
+    for (what, turn) in [("left", 1.0), ("right", -1.0)] {
+        let (a, end) = arc([0.1, 0.0], turn * 10.0, 0.03, turn * 40.0);
+        let on_it = on(end, turn * 50.0, 0.1);
+        let steps = [
+            Step::At(at(0.0, 0.0)),
+            line(0.1, 0.0),
+            a,
+            Step::ContinueTo(Target::Point(at(on_it[0], on_it[1]))),
+        ];
+        all_of(
+            &format!("arc {what}, then on to a typed point"),
+            &steps,
+            None,
+            0.0,
+        );
+        let steps = [
+            Step::At(at(0.0, 0.0)),
+            line(0.1, 0.0),
+            a,
+            Step::Tangent,
+            Step::TangentArcTo(Target::Point(at(on_it[0], on_it[1] + 0.02))),
+        ];
+        all_of(
+            &format!("arc {what}, then a tangent arc to a point"),
+            &steps,
+            None,
+            0.0,
+        );
     }
     // An arc on from an arc.
     let (a, e) = arc([0.06, 0.0], 20.0, 0.03, 40.0);
