@@ -11,7 +11,7 @@ use crate::common;
 use pncad::document::{Doc, Operand, ProfileProgram, RecipeNodeId, VarId};
 use pncad::geom_core::Tol;
 use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
-use viewer::generation::{Settled, Waits};
+use viewer::nodes::{Settled, Waits};
 use viewer::recourse::ProductAct;
 use viewer::session::{DocSession, SessionOp};
 
@@ -118,7 +118,7 @@ fn leave_of(
 /// labels, and the findings after each press.
 fn pressed(session: &mut DocSession) -> Vec<(String, Vec<String>, usize)> {
     session
-        .tried_out(|session| viewer::test_support::product_commits(session.current()))
+        .tried_out(|session| viewer::test_support::product_commits(session.whole_run()))
         .into_iter()
         .enumerate()
         .map(|(at, viewer::recourse::Commit { label, op, .. })| {
@@ -789,6 +789,13 @@ fn a_family_with_a_member_cut_joins_as_what_is_drawn() {
     for now in [family, split] {
         assert!(held.contains(&said(&session, now)), "{held}");
     }
+    let act = act_on(&mut session, family, None).answer.expect("a press");
+    let but = format!("{0} but {0}[1]", said(&session, family));
+    assert!(
+        act.label.contains(&but),
+        "the member cut stays: {}",
+        act.label
+    );
     for (node, body) in [(family, None), (split, Some(0)), (split, Some(1))] {
         did(&mut session, SessionOp::AddToProduct { node, body });
     }
@@ -1600,7 +1607,7 @@ fn joining_a_group_placed_twice_names_both_placements() {
     assert_eq!(members.seated().len(), 3);
     let washer_read = doc.output(washer, 0).expect("a body");
     assert_eq!(
-        viewer::group::take_out_label(doc, washer_read),
+        viewer::group::take_out_label(doc, washer_read, None),
         format!("Take {} out of the product{both}", said(&session, washer))
     );
     assert!(session.product_fault().is_none());
@@ -1878,7 +1885,7 @@ fn a_fault_no_press_answers_says_the_steps() {
     assert!(session.product_fault().is_some(), "the premise");
     let ask = |session: &DocSession| {
         let ran = session
-            .current()
+            .whole_run()
             .and_then(viewer::session::Current::gather_refusal)
             .expect("a fault");
         viewer::recourse::offers(viewer::recourse::Failure::Run(ran)).drawn

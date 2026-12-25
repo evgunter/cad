@@ -1358,11 +1358,11 @@ fn listed(
             point: f.point,
             normal: f.normal,
             lines: f.lines,
-            above: if f.wall_above {
+            above: Some(if f.wall_above {
                 pose.wall_side()
             } else {
                 pose.wall_side().other()
-            },
+            }),
         })
         .collect();
     // Each node's arc ends: the component, whether it is the start, and
