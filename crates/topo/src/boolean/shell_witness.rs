@@ -125,9 +125,9 @@ pub(super) enum Against {
     /// complex offers lies on the boundary; it may offer none (a closed
     /// curved face), or a face of it none (a curved one, or a flat one where
     /// no point tried is certified in it: [`crate::stands`]). A point tried
-    /// and left undecided is said beside the answer ([`complex_side`]). So it is no claim that the complex lies on the
-    /// boundary: a caller that needs that asks it
-    /// ([`on_verdict`]).
+    /// and left undecided is said beside the answer ([`complex_side`]). So it
+    /// is no claim that the complex lies on the boundary: a caller that needs
+    /// that asks it ([`on_verdict`]).
     NoSide,
     /// No witness found a side, and one was refused.
     Undecided(Box<crate::stands::Tally>),
