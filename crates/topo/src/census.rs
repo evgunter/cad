@@ -9137,9 +9137,12 @@ fn one_side<T: geom_brep::ScalarLanes>(
 ///   a margin decided Zero, and which way the senses lie.
 /// - **Opposed**, the material on either side of the carrier: Door 2,
 ///   the declared-pair overlap door on Door 1's premise
-///   ([`crate::RegionLane::declared_overlap`], in either frame order as
-///   [`pair_verified`] reads it), decides a definitely positive area,
-///   and the pair is a rest.
+///   ([`crate::RegionLane::declared_overlap`], in either frame order), or
+///   where it refuses a point certified inside both faces, decides a
+///   definitely positive area, and the pair is a rest
+///   ([`rests_over_area`]). A pair that neither decides, and that the
+///   faces' own reading does not prove apart, is its own one finding,
+///   carrying the region door's refusal ([`report_unread_rests`]).
 /// - **Aligned**, the material on one side: the faces share interior
 ///   ([`same_side_overlap`]), and the pair is an overlap of the two
 ///   solids. Each face has its solid's material on its inner side, so
@@ -9187,8 +9190,7 @@ fn one_side<T: geom_brep::ScalarLanes>(
 /// ([`curved_same_side_pairs`]), which the census runs beside it.
 ///
 /// Any other pair the doors do not decide is not this arm's: a definite
-/// apart, a shared line and no area (the region door's
-/// `TouchingBoundary` with no interior witness), or any pair of a pass
+/// apart, a shared line and no area, or any pair of a pass
 /// holding no region door, which runs no part of this arm. Its cells' meetings are read
 /// by the sweeps like any others, so it is never silent.
 ///

@@ -190,8 +190,8 @@ fn a_touching_curved_assembly_validates_declared_and_refuses_undeclared() {
         .into_iter()
         .map(|v| one(topo::Cell::Vertex(v), topo::Cell::Face(top)))
         .collect();
-    let validate = |records: &[topo::Cited]| {
-        let records: topo::ContactRecords = records.iter().copied().collect();
+    let validate = |records: &[topo::Cited<topo::Contact>]| {
+        let records: topo::ContactRecords = records.iter().cloned().collect();
         topo::validate_pseudomanifold(&body, &records, Tol::witness())
     };
     assert_eq!(
@@ -226,7 +226,7 @@ fn a_touching_curved_assembly_validates_declared_and_refuses_undeclared() {
                     a: topo::EntityId::Face(a),
                     b: topo::EntityId::Face(b),
                     ..
-                } if [*a, *b].contains(&top)
+                } if a == &top || b == &top
             )
         })
         .count();
