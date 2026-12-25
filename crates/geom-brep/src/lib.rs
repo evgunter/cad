@@ -184,8 +184,8 @@ pub use certify::{
     ArmCells, ArmReader, CERT_SAMPLES, CertCheck, Certificate, CertifyError, DraftedIntersection,
     EdgeCurve, EdgeCurveSpec, ForwardReading, IntersectionDraft, Kept, NurbsLane, NurbsLaneOf,
     RowRefusal, SpanTurn, SplineFoot, SplineFootAt, SplineFootOf, StatedImage, StatedSpan,
-    StraightEdge, WindingReading, WindowReader, certify_side_row, folded_parallelism, is_side_row,
-    line_through, sample_param, schedule_param, side_row,
+    StraightEdge, WindingReading, WindowReader, certify_side_row, is_side_row, line_through,
+    sample_param, schedule_param, side_row,
 };
 pub use certify::{CertifyRead, IntervalSpan, SharedRowRead, StoredRootRead};
 pub use chart_cover::repeated::{ChartOver, chart_over};
@@ -220,9 +220,9 @@ pub use dihedral::{
     MustCarryDescription, MustCarryEscalation, MustCarryRefusal, MustCarryRung, MustCarryVerdict,
     PairRefusal, RestLocus, SeamEscalation, SeamFace, SecondOrder, SmoothJoin, SpanCap, Station,
     Tangency, WedgeEnd, WedgeEscalation, WedgeRung, classify_dihedral, classify_dihedral_reported,
-    classify_seam, folded_lever, folded_lever_arm, gradient_alignment, material_kappa_rel,
-    must_carry_description, must_carry_over_edge, must_carry_reads, reask_chart, reask_pair,
-    rest_locus, tangent_second_order,
+    classify_seam, folded_lever, folded_lever_arm, gradient_alignment, must_carry_description,
+    must_carry_over_edge, must_carry_reads, reask_chart, reask_pair, rest_locus,
+    tangent_second_order,
 };
 pub use dihedral_side::{
     ChartPointRefusal, CreaseReading, EdgeHalf, EdgeWalk, FaceSide, SideEscalation, SideFace,

@@ -2,10 +2,11 @@
 id: contact-verify-spells-the-orientation-and-second-order-margins-beside-their-homes
 kind: issue
 title: contact_verify spells the second-order margin and the parallelism lever choice beside certify's and dihedral's homes
-status: open
+status: dispatched
 opened: 2026-10-25
 priority: P1
 cost: M
+branch: honeone/contact-verify-margins
 ---
 
 Cut from `lever-arm-fold-six-hand-rolled-siblings` by the PRED

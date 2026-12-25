@@ -320,15 +320,21 @@ impl<T: Real> Levered<T> {
 
     /// The margin at `lever`, not yet marked a bound where it is one
     /// ([`Levered::decide`] marks it).
-    fn at(self, lever: Lever<T>) -> Margin<T> {
+    pub(crate) fn at(self, lever: Lever<T>) -> Margin<T> {
         match self.order {
             Order::First => Margin::levered(self.coefficient, lever),
             Order::Second => Margin::sagitta(self.coefficient, lever),
         }
     }
 
-    /// The reading decided at `lever` under `name`.
-    fn decide<N: Names>(
+    /// The reading decided at `lever`, a length known exactly, under
+    /// `name`. A lever known only from below is a reach, and a reading
+    /// levered at one is decided through [`decide_at_reach`].
+    ///
+    /// # Errors
+    ///
+    /// The reading's escalation.
+    pub fn decide<N: Names>(
         self,
         name: N,
         lever: Lever<T>,

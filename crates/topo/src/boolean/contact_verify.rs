@@ -226,7 +226,7 @@ pub fn tangent_pair_relation<T: Decide + crate::props::AtRestPolicy>(
 ///
 /// A CONTACT claims two materials touching along the locus, so where
 /// `κ_rel` is definitely nonzero its sign is read against the material
-/// sides too ([`geom_brep::material_kappa_rel`]): the two sheets must
+/// sides too ([`geom_brep::TangentJet::material_bend`]): the two sheets must
 /// leave the locus apart, the gap between them void, never crossing so
 /// that their materials overlap (an internal tangency whose senses put
 /// both materials in the crescent between the walls). A definite
@@ -405,7 +405,9 @@ fn table_extent<T: Decide>(
 /// (`ContactVerifyRead::SecondOrder`), and on the certification schedule over `[t0, t1]`
 /// the signed relative curvature `κ_rel` reads definitely positive at one
 /// sample and definitely negative at another ([`signs_both_ways`]), each
-/// levered as the table levers it.
+/// levered as the table levers it. Only a change of sign is asked, so
+/// `κ_rel` is read against the first surface's gradient and in no face's
+/// material frame ([`geom_brep::TangentJet::material_bend`]).
 ///
 /// **The tangency is the caller's premise**, not this reading's: the
 /// table stops at its first refusing sample, so it has not read the
@@ -850,32 +852,18 @@ fn tangent_pass<T: Decide>(
             SecondArm::Sliver(diag) => Some(Err(diag)),
             SecondArm::LocusOnly => None,
             SecondArm::Beside(_) => sag_arm.map(|sag_arm| {
-                let so = Margin::sagitta(jet.kappa_rel.abs() - drift, sag_arm);
-                crate::validate::decide_reported(ContactVerifyRead::SecondOrder, so, band)
+                jet.separation_past(drift)
+                    .decide(ContactVerifyRead::SecondOrder, sag_arm, band)
                     .map_err(TangentInBand::Read)
             }),
         });
-        let positive = matches!(
-            second_order,
-            Some(Ok(Decided {
-                sign: Sign::Positive,
-                ..
-            }))
-        );
-        // (3) First-order tangency. With a definitely positive κ_rel
-        // (an exact zero is the #175 neutral point: definite, and NOT a
-        // usable lever) the lever is C7's own 1/κ_rel (`levered_inv`, verbatim what the edge
-        // certifier uses). Without one the derived angle is unbounded,
-        // which would make the test vacuous, so the margin falls back
-        // to the folded arm (`geom_brep::folded_parallelism`, the one
-        // spelling the edge certifier's namings read too). Here it is
-        // the first-order verdict itself, so an in-band reading
-        // escalates; there it only names a refusal already made.
-        let parallel = if positive {
-            Margin::levered_inv(jet.sin_theta, jet.kappa_rel.abs())
-        } else {
-            geom_brep::folded_parallelism(jet.sin_theta, arm)
-        };
+        let second_sign = second_order.and_then(Result::ok).map(|d| d.sign);
+        // (3) First-order tangency, the edge certifier's own margin
+        // (`TangentJet::parallelism`). Without a definitely positive
+        // second order it is still the first-order verdict here, so an
+        // in-band reading escalates; there it only names a refusal
+        // already made.
+        let parallel = jet.parallelism(second_sign, arm);
         let (first_order, first_order_log) = geom_core::k_stats::detached(|| {
             crate::validate::decide_reported(ContactVerifyRead::Parallel, parallel, band)
         });
@@ -894,21 +882,24 @@ fn tangent_pass<T: Decide>(
         // drift bound between samples keeping the margin from deciding,
         // the second order is the schedule's to settle (its run kept with
         // the drift's).
-        let deferred = !positive
+        let deferred = second_sign != Some(Sign::Positive)
             && first_zero
             && second_order.is_some()
             && sag_arm.is_some_and(|sag_arm| {
                 let (at, log) = geom_core::k_stats::detached(|| {
-                    crate::validate::decide(
-                        ContactVerifyUnraisedRead::SecondOrderAt,
-                        Margin::sagitta(jet.kappa_rel.abs(), sag_arm),
-                        band,
-                    )
+                    jet.separation()
+                        .decide(ContactVerifyUnraisedRead::SecondOrderAt, sag_arm, band)
                 });
                 // This verdict is the answer's only record: a splice that dropped
                 // it would let two runs answer differently unseen.
                 geom_core::k_stats::splice_superseded(log);
-                matches!(at, Ok(Sign::Positive))
+                matches!(
+                    at,
+                    Ok(Decided {
+                        sign: Sign::Positive,
+                        ..
+                    })
+                )
             });
         if deferred {
             sag_logs.push(second_order_log);
@@ -974,14 +965,8 @@ fn tangent_pass<T: Decide>(
                 let Some(sag_arm) = sag_arm else {
                     unreachable!("a definite second order was levered at a run")
                 };
-                let crescent = Margin::sagitta(
-                    geom_brep::material_kappa_rel(
-                        jet.kappa_rel,
-                        geom_brep::FaceSense::of_same_sense(sense1),
-                    ),
-                    sag_arm,
-                );
-                match crate::validate::decide_reported(ContactVerifyRead::Overlap, crescent, band) {
+                let crescent = jet.material_bend(geom_brep::FaceSense::of_same_sense(sense1));
+                match crescent.decide(ContactVerifyRead::Overlap, sag_arm, band) {
                     Ok(Decided {
                         sign: Sign::Negative,
                         ..
@@ -1616,6 +1601,249 @@ mod tests {
             vec![diag.diag()],
             "the refusal is the log's escalation"
         );
+    }
+
+    /// What a tangency's two readers answer at second and first order,
+    /// each refusal with the reading it quotes.
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum JetAnswer {
+        Passes,
+        SecondOrder(geom_core::ErrorTextReading),
+        Parallel(geom_core::ErrorTextReading),
+    }
+
+    type Pair = (Surface<f64>, Surface<f64>, geom::Curve3<f64>, (f64, f64));
+
+    /// The edge certificate's answer for `pair`, over the locus's extent
+    /// as the table with no reach reads it.
+    fn certificate_answer((s1, s2, carrier, (t0, t1)): &Pair) -> JetAnswer {
+        use geom_brep::recourse::{Classified, Refused};
+        use geom_brep::{CertCheck, CertifyError, EdgeCurve, EdgeCurveSpec, EdgeDescriptionSpec};
+        let mut surfaces = slotmap::SlotMap::<geom_brep::SurfaceKey, _>::with_key();
+        let (k1, k2) = (surfaces.insert(s1.clone()), surfaces.insert(s2.clone()));
+        let spec = EdgeCurveSpec {
+            description: EdgeDescriptionSpec::TangentIntersection {
+                pair: geom_brep::SurfacePair::new(k1, k2),
+                witness: carrier.eval(geom_core::mid_param(*t0, *t1)),
+            },
+            carrier: carrier.clone(),
+            param_start: *t0,
+            param_end: *t1,
+        };
+        let refusal = match EdgeCurve::certify(
+            spec,
+            carrier.eval(*t0),
+            carrier.eval(*t1),
+            |k| {
+                surfaces
+                    .get(k)
+                    .cloned()
+                    .ok_or(geom_brep::SurfaceMiss::Stale)
+            },
+            geom_brep::ReachBounds::exact(geom_brep::edge_extent_sup(carrier, *t0, *t1)),
+            band(),
+            geom_brep::NurbsLane::certified(),
+        ) {
+            Ok(_) => return JetAnswer::Passes,
+            Err(refusal) => refusal,
+        };
+        match refusal {
+            CertifyError::NotSecondOrderSeparated {
+                verdict: Refused::Zero(Classified { margin, .. }) | Refused::Negative { margin },
+                ..
+            } => JetAnswer::SecondOrder(margin.diagnostic_f64_for_error_text()),
+            CertifyError::Escalated {
+                check: CertCheck::TangentSecondOrder,
+                cause,
+                ..
+            } => JetAnswer::SecondOrder(cause.margin.diagnostic_f64_for_error_text()),
+            CertifyError::ResidualExceeded {
+                check: CertCheck::TangentParallel,
+                margin,
+                ..
+            } => JetAnswer::Parallel(margin.diagnostic_f64_for_error_text()),
+            CertifyError::Escalated {
+                check: CertCheck::TangentParallel,
+                cause,
+                ..
+            } => JetAnswer::Parallel(cause.margin.diagnostic_f64_for_error_text()),
+            other => panic!("the certificate refuses on neither order: {other:?}"),
+        }
+    }
+
+    /// The table's answer for `pair`, claiming nothing of the materials.
+    fn table_answer((s1, s2, carrier, params): &Pair) -> JetAnswer {
+        match tangency_reading(s1, true, s2, true, carrier, *params, None, band()) {
+            TangentVerdict::Touch(_) => JetAnswer::Passes,
+            TangentVerdict::Ruled(TangentRuling::Row {
+                row: TangentRow::Parallel,
+                by,
+            }) => JetAnswer::Parallel(by.margin.diagnostic_f64_for_error_text()),
+            TangentVerdict::InBand(TangentInBand::Read(why)) => match why.decision() {
+                ContactVerifyRead::SecondOrder => {
+                    JetAnswer::SecondOrder(why.erased().margin.diagnostic_f64_for_error_text())
+                }
+                ContactVerifyRead::Parallel => {
+                    JetAnswer::Parallel(why.erased().margin.diagnostic_f64_for_error_text())
+                }
+                other => panic!("the table reads neither order in band: {other:?}"),
+            },
+            other => panic!("the table refuses on neither order: {other:?}"),
+        }
+    }
+
+    /// **The table and the edge certificate read one separation and one
+    /// parallelism** (`geom_brep::TangentJet`): on pairs whose second
+    /// order is definite, in band and zero, each crossed at angles the
+    /// parallelism reads zero, in band and past the band, the two answer
+    /// on the same order and quote the same margin. The third row stands
+    /// between the parallelism's two levers: its defect is in band at
+    /// `1/|κ_rel| = 2` and zero at the folded arm, the pin's radius `1`.
+    ///
+    /// One case is left out, where the two act apart on one reading: with
+    /// no definite second order, a defect in band at the folded arm is
+    /// the table's refusal, while the certificate only names a refusal by
+    /// a definite one and refuses on the second order.
+    #[test]
+    fn the_table_and_the_edge_certificate_read_one_separation_and_one_parallelism() {
+        let eps = band().zero();
+        // `κ_rel = ½` off a separation of `¼`, in units of ε.
+        let apart = 0.25 / eps;
+        let crossed = |so: f64, sine: f64| -> Pair {
+            let (pin, bore, along) = pin_in_bore(so, sine.asin());
+            (pin, bore, along, (-1.0, 1.0))
+        };
+        // A torus's outer equator against the cylinder round it.
+        let z = |radius: f64| Surface::Cylinder {
+            frame: geom::Frame::new(
+                Point3::origin(),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
+        };
+        let torus = Surface::Torus {
+            frame: geom::Frame::new(
+                Point3::origin(),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
+        };
+        let equator = geom::Curve3::circle(
+            Point3::origin(),
+            Vec3::new(0.0, 0.0, 1.0),
+            geom_core::Size::fixture(2.5),
+            Vec3::new(1.0, 0.0, 0.0),
+        );
+        let (pass, second, parallel) = ("passes", "second order", "parallel");
+        for (what, pair, expected) in [
+            ("apart, touching", crossed(apart, 0.0), pass),
+            ("apart, a zero defect", crossed(apart, 0.2 * eps), pass),
+            (
+                "apart, between the levers",
+                crossed(apart, 0.7 * eps),
+                parallel,
+            ),
+            (
+                "apart, a definite defect",
+                crossed(apart, 1e3 * eps),
+                parallel,
+            ),
+            (
+                "apart, along a rim",
+                (z(2.5), torus, equator, (0.0, 0.5)),
+                pass,
+            ),
+            ("in band, touching", crossed(3.0, 0.0), second),
+            (
+                "in band, a definite defect",
+                crossed(3.0, 1e3 * eps),
+                parallel,
+            ),
+            ("osculating, touching", crossed(0.3, 0.0), second),
+            (
+                "osculating, a definite defect",
+                crossed(0.3, 1e3 * eps),
+                parallel,
+            ),
+        ] {
+            let (table, certificate) = (table_answer(&pair), certificate_answer(&pair));
+            assert_eq!(
+                table, certificate,
+                "{what}: the table, then the certificate"
+            );
+            let read = match table {
+                JetAnswer::Passes => pass,
+                JetAnswer::SecondOrder(_) => second,
+                JetAnswer::Parallel(_) => parallel,
+            };
+            assert_eq!(read, expected, "{what}: {table:?}");
+        }
+    }
+
+    /// **The contact table and the wedge walk read one crescent**
+    /// (`geom_brep::TangentJet::material_bend`): two opposed walls whose
+    /// materials share the crescent are the walk's cusp and the table's
+    /// overlap on one margin, and two whose crescent is void are its slit
+    /// and a touch, whichever wall comes first.
+    #[test]
+    fn the_contact_table_and_the_wedge_walk_read_one_crescent() {
+        let cyl = |cx: f64, radius: f64| Surface::Cylinder {
+            frame: geom::Frame::new(
+                Point3::new(cx, 0.0, 0.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
+        };
+        let at = |x: f64| line([x, 0.0, 0.0], [0.0, 0.0, 1.0]);
+        let bored = [(cyl(0.0, 2.0), true), (cyl(1.0, 1.0), false)];
+        let kissing = [(cyl(0.0, 1.0), true), (cyl(2.0, 1.0), true)];
+        for (what, [a, b], along, shared) in [
+            ("a bore in a disc", bored, at(2.0), true),
+            ("two discs kissing", kissing, at(1.0), false),
+        ] {
+            for [(s1, sense1), (s2, sense2)] in [[&a, &b], [&b, &a]] {
+                let table =
+                    tangent_locus_relation(s1, *sense1, s2, *sense2, &along, 0.0, 1.0, band());
+                let side = |surface, sense| geom_brep::SideFace {
+                    surface,
+                    sense: geom_brep::FaceSense::of_same_sense(sense),
+                };
+                let walk = geom_brep::edge_wedge_over(
+                    &geom_brep::WedgeWalk::along_edge(
+                        side(s1, *sense1),
+                        side(s2, *sense2),
+                        &along,
+                        0.0,
+                        1.0,
+                    ),
+                    geom_brep::ReachBounds::exact(geom_brep::edge_extent_sup(&along, 0.0, 1.0)),
+                    band(),
+                );
+                let geom_brep::WedgeVerdict::End { end, margin, .. } = walk else {
+                    panic!("{what}: opposed faces part at an end: {walk:?}");
+                };
+                if shared {
+                    assert_eq!(end, geom_brep::WedgeEnd::Cusp, "{what}");
+                    let TangentVerdict::Ruled(TangentRuling::Row {
+                        row: TangentRow::Overlap,
+                        by,
+                    }) = table
+                    else {
+                        panic!("{what}: a shared crescent is an overlap: {table:?}");
+                    };
+                    assert_eq!(by.margin, margin, "{what}: one margin");
+                } else {
+                    assert_eq!(end, geom_brep::WedgeEnd::Slit, "{what}");
+                    assert!(
+                        matches!(table, TangentVerdict::Touch(_)),
+                        "{what}: {table:?}"
+                    );
+                }
+            }
+        }
     }
 
     /// **The glue door's tangency claims neither sense nor crescent**:

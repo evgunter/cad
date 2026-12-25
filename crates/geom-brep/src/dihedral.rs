@@ -37,8 +37,8 @@
 //! [`Tangency::pairing`]: aligned normals mean one material
 //! side and the legal π seam; opposed normals mean the wedge is one of
 //! the two ends. Which end is a SECOND-order fact, and
-//! [`material_kappa_rel`] is the discriminant — the jet's κ_rel signed
-//! into the plus face's outward frame. The whole-edge fold
+//! [`crate::TangentJet::material_bend`] is the discriminant — the jet's
+//! κ_rel signed into the plus face's outward frame. The whole-edge fold
 //! ([`crate::edge_wedge_over`]) composes them over an edge's stations
 //! into the table's one enum, [`crate::WedgeVerdict`], and its readers
 //! decide legality from that verdict.
@@ -1691,12 +1691,10 @@ pub fn folded_lever<T: Real>(
 /// ([`crate::edge_wedge_over`], which tier 3's check 4 and the boolean's
 /// shared-rim routing read) read their stations through the one
 /// [`second_order_walk`]. `Intersection`-tangency certification folds
-/// this reading into a walk of its own. One
-/// hand-rolled sibling remains, issue 1439's work:
-/// `topo::boolean::contact_verify`'s, which meters
-/// `Margin::sagitta(|κ_rel| − drift, arm)` under its own predicate
-/// (`topo::ContactVerifyRead::SecondOrder`). A new site spelling its own is a
-/// silent non-comparability.
+/// this reading into a walk of its own, and `topo`'s contact table
+/// decides the jet's same separation
+/// ([`crate::TangentJet::separation_past`]) under its own name. A new
+/// site spelling its own is a silent non-comparability.
 ///
 /// The [`SecondOrder`] return carries the jet and the arm beside the
 /// verdict, because the two callers that fold this into a longer walk
@@ -1728,13 +1726,8 @@ fn second_order_verdict<T: Decide>(
     arm: ReachBounds<'_, T>,
     band: Band,
 ) -> Result<Decided, Indeterminate> {
-    decide_at_reach(
-        TANGENT_SECOND_ORDER_ROWS,
-        Levered::second(jet.kappa_rel.abs()),
-        arm,
-        band,
-    )
-    .map_err(Escalation::erased)
+    decide_at_reach(TANGENT_SECOND_ORDER_ROWS, jet.separation(), arm, band)
+        .map_err(Escalation::erased)
 }
 
 /// **The edge-level stations**: the certification schedule's interior
@@ -1901,7 +1894,7 @@ pub(crate) fn tube_separation<T: Decide>(
 ) -> Result<Decided, Indeterminate> {
     decide_at_reach(
         TANGENT_TUBE_MARGIN_ROWS,
-        Levered::second(kappa_min - drift),
+        crate::tangent::separation_past(kappa_min, drift),
         arm,
         band,
     )
@@ -3152,7 +3145,7 @@ fn pairing_at_wedge<T: Decide>(
 /// between them ([`WedgeEnd::Cusp`]); negative ⇒ that crescent is
 /// the void and the material is everything else
 /// ([`WedgeEnd::Slit`]).
-pub fn material_kappa_rel<T: Real>(kappa_rel: T, sense_plus: crate::FaceSense) -> T {
+pub(crate) fn material_kappa_rel<T: Real>(kappa_rel: T, sense_plus: crate::FaceSense) -> T {
     (!sense_plus).signed(kappa_rel)
 }
 
