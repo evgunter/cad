@@ -2,10 +2,11 @@
 id: a-cut-by-a-body-whose-solids-overlap-keeps-what-one-of-them-holds
 kind: issue
 title: The kernel Boolean cuts nothing away with a tool of two overlapping solids where the target lies inside one of them
-status: open
+status: dispatched
 opened: 2026-12-25
 priority: P0
 cost: H
+branch: bypiece/boolean-per-solid
 ---
 
 
@@ -57,7 +58,7 @@ readings at the shared line were not looked at.
 
 - `work/bypiece/a-boolean-of-a-body-whose-solids-overlap-refuses.md`: found no
   silent wrong answer in its poses. This is one.
-- `work/seal/a-cut-by-a-tool-whose-pieces-overlap-is-cut-as-it-stands.md`
+- `work/bypiece/a-cut-by-a-tool-whose-pieces-overlap-is-cut-as-it-stands.md`
   left unchecked whether the kernel's cut classes rightly against an operand
   whose solids overlap. It does not.
 - Not run: the editor, which distributes a cut over a `⊔` target's pieces, and

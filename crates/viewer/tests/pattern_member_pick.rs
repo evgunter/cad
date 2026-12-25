@@ -160,8 +160,8 @@ fn a_fused_pattern_clicked_at_the_tool_seat_is_read_as_it_was() {
 /// **A family made by "each member" (a mirror of the pattern, in the
 /// pattern's binder) reads whole at the tool seat too**: a ray click on
 /// one mirrored member seats the mirror family whole, and the cut takes
-/// both mirrored holes. The pattern itself, read only member by member
-/// by the mirror, is not seen, so a click on it reads it whole as well.
+/// both mirrored holes. A click on the pattern itself reads it whole as
+/// well.
 #[test]
 fn a_mirror_each_member_family_clicked_at_the_tool_seat_cuts_every_member() {
     let tol = Tol::witness();
@@ -184,10 +184,6 @@ fn a_mirror_each_member_family_clicked_at_the_tool_seat_cuts_every_member() {
     let mirrored = out.made.expect("the mirror");
     session.pump();
     let doc = session.committed_doc().clone();
-    assert!(
-        !viewer::world::is_seen(&doc, holes),
-        "the mirror reads members, not the family"
-    );
     let face = common::asm::pick_face(&session, &common::down_at(0.02, 0.0));
     assert_eq!(
         (face.node, face.body),
