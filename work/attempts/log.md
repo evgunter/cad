@@ -572,3 +572,7 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 2026-12-25, 17:52Z
 
 - **PR 11172** (the loft wall's cell, P1), frozen at b6ab3ed79e: out for its single full review, in a session of its own. Over a box a point near a loft's wall is placed now; `f64` does not move. The driven cut lofts gain nothing by it alone.
+
+2026-12-25, 17:52Z
+
+- **PR 11165 is merged**: the check on a held value tells apart two Zeros that defer different proofs. The check once per held value is built (`attempts/kept-checked-once`) and is being timed.
