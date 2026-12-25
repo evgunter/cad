@@ -30,6 +30,6 @@ and none is known.
 
 ## Owed
 
-A site for the lane's pair of cells whatever the lane read. A valid seat's
-corners read in band there today and pass, so measure first which of them a
-strict reading would refuse.
+A site for the lane's pair of cells whatever the lane read. The page lets a
+valid seat's corner read in band there and pass, so measure first which
+bodies a strict reading would refuse.
