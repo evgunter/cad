@@ -20,22 +20,25 @@ use topo::splitting::{SplitError, SplitResult, split};
 use topo::{AtRestBody, AtRestPolicy, SplitReduceError};
 
 /// The unit disc, as two arcs that meet at `(±1, 0)`.
-const DISC: Bulges = &[(1.0, 0.0, 1.0), (-1.0, 0.0, 1.0)];
+pub(crate) const DISC: Bulges = &[(1.0, 0.0, 1.0), (-1.0, 0.0, 1.0)];
 
-const LEAN: [f64; 3] = [0.7, -0.4, 2.0];
-const SHALLOW: [f64; 3] = [-3.0, 2.0, -0.65];
+pub(crate) const LEAN: [f64; 3] = [0.7, -0.4, 2.0];
+pub(crate) const SHALLOW: [f64; 3] = [-3.0, 2.0, -0.65];
 
-fn tol() -> Tol {
+pub(crate) fn tol() -> Tol {
     Tol::witness()
 }
 
 /// `loops` along `v`, and the upright twin.
-fn both<T: Decide + AtRestPolicy>(loops: &[Bulges], v: [f64; 3]) -> [Arc<T::Finished>; 2] {
+pub(crate) fn both<T: Decide + AtRestPolicy>(
+    loops: &[Bulges],
+    v: [f64; 3],
+) -> [Arc<T::Finished>; 2] {
     twins(&profile::<T>(SketchPlane::xy(), loops), v, tol())
 }
 
 /// The body's volume and its pad.
-fn volume(what: &str, body: &AtRestBody<f64>) -> (f64, f64) {
+pub(crate) fn volume(what: &str, body: &AtRestBody<f64>) -> (f64, f64) {
     let m = topo::test_support::pinned_volume(what, body, tol());
     (m.volume, m.volume_pad)
 }
@@ -65,7 +68,7 @@ fn cells(cut: &SplitResult<f64>) -> [(usize, usize, usize); 2] {
     })
 }
 
-fn same(what: &str, (a, pad): (f64, f64), (b, more): (f64, f64)) {
+pub(crate) fn same(what: &str, (a, pad): (f64, f64), (b, more): (f64, f64)) {
     assert!(
         (a - b).abs() <= pad + more + 1e-12,
         "{what}: {a} ± {pad:e} against {b} ± {more:e}"
@@ -73,7 +76,7 @@ fn same(what: &str, (a, pad): (f64, f64), (b, more): (f64, f64)) {
 }
 
 /// How many walls are elliptic; a round one fails.
-fn elliptic_walls(body: &AtRestBody<f64>) -> usize {
+pub(crate) fn elliptic_walls(body: &AtRestBody<f64>) -> usize {
     body.faces()
         .filter(|(f, _)| match body.face_surface(*f).unwrap() {
             geom::Surface::EllipticCylinder { .. } => true,
@@ -85,7 +88,7 @@ fn elliptic_walls(body: &AtRestBody<f64>) -> usize {
 
 /// The normal of the plane along `v` that cuts the sketch along the
 /// direction at the angle `a`.
-fn axial(v: [f64; 3], a: f64) -> [f64; 3] {
+pub(crate) fn axial(v: [f64; 3], a: f64) -> [f64; 3] {
     let (y, x) = a.sin_cos();
     let n = [y * v[2], -x * v[2], x * v[1] - y * v[0]];
     let len = n[0].hypot(n[1]).hypot(n[2]);
@@ -375,7 +378,7 @@ fn a_wedge_and_its_shear_hold_one_volume() {
         ("the wedge", wedge.to_vec()),
         ("its shear", Shear::uprighting(LEAN).planes(&wedge)),
     ] {
-        let body = body_of_planes(&planes, within, tol());
+        let body = body_of_planes::<f64>(&planes, within, tol());
         same(what, volume(what, &body), (0.5, 0.0));
     }
 }

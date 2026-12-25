@@ -596,9 +596,7 @@ fn elliptic_walls_locus<T: geom::StoresFoot>(
     match (touch, crossed) {
         // Neither wall lies on one side of the other, which the lane's
         // contract promises of every line that it states.
-        (Some(_), Some(_)) => {
-            unread("two walls that touch along one line and cross along others")
-        }
+        (Some(_), Some(_)) => unread("two walls that touch along one line and cross along others"),
         (Some((origin, gap)), None) => Ok(TangentLocus::Line {
             line: geom::Line {
                 origin,

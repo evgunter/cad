@@ -146,14 +146,17 @@ const NEAREST_MOVES: usize = 4;
 /// circle that the section bends as there, to the foot on that circle.
 /// Whatever wall point `e` that ends at, `|q − e|` is no less than the
 /// distance and [`crate::implicit::elliptic_distance_floor`] no more, so at
-/// an enclosure the distance is their hull. At a point scalar it is `q − e`
-/// along the normal, which is the distance to rounding for a point within
-/// the wall's reach ([`SectionAxes::sharpest`]). Past it, inside, two wall
-/// points may be near one point, and this is the distance from one of them.
+/// an enclosure the distance is their hull. A move that is undefined
+/// somewhere in the enclosure is not made, which leaves the last wall point
+/// good. At a point scalar the distance is `q − e` along the normal, which
+/// is the distance to rounding for a point within the wall's reach
+/// ([`SectionAxes::sharpest`]). Past it, inside, two wall points may be near
+/// one point, and this is the distance from one of them.
 ///
-/// On the axis, where no ray names a side, the distance is the floor, which
-/// is the shorter semi-axis there, and the wall point and the normal are
-/// poison.
+/// On the axis no ray names a side, so the wall point and the normal are
+/// poison. The distance is there the floor, which is the shorter semi-axis,
+/// and at an enclosure the hull of the floor and the point's ray with the
+/// longer semi-axis, which no wall point is beyond.
 pub(crate) fn nearest<T: Decide>(
     frame: &Frame<T>,
     section: SectionAxes<T>,
@@ -162,17 +165,19 @@ pub(crate) fn nearest<T: Decide>(
     let (a, b) = (section.semi_u(), section.semi_v());
     let from = q - frame.origin();
     let (x, y) = (from.dot(frame.u_ref()), from.dot(frame.v_ref()));
-    // A wall point as its direction in the section's unit coordinates.
+    let divides = |by: T| (T::one() / by).is_bounded();
+    // A wall point as its direction in the section's unit coordinates, and
+    // whether it is one all over an enclosure.
     let unit = |(s, t): (T, T)| {
         let len = (s.powi(2) + t.powi(2)).sqrt();
-        (s / len, t / len)
+        ((s / len, t / len), divides(len))
     };
     let normal = |(s, t): (T, T)| {
         let (n, m) = (s / a, t / b);
         let len = (n.powi(2) + m.powi(2)).sqrt();
         ((n / len, m / len), len)
     };
-    let mut at = unit((x / a, y / b));
+    let (mut at, off_axis) = unit((x / a, y / b));
     for _ in 0..NEAREST_MOVES {
         let ((n, m), len) = normal(at);
         let bend = (a * b).powi(2) * len.powi(3);
@@ -181,24 +186,30 @@ pub(crate) fn nearest<T: Decide>(
         let (dx, dy) = (x - at.0 * a, y - at.1 * b);
         let (out, along) = (dx * n + dy * m, dy * n - dx * m);
         let step = bend * along / (bend + out);
-        at = unit((at.0 - m * step / a, at.1 + n * step / b));
+        let (next, is_one) = unit((at.0 - m * step / a, at.1 + n * step / b));
+        if !(divides(bend + out) && is_one && divides(normal(next).1)) {
+            break;
+        }
+        at = next;
     }
     let ((n, m), _) = normal(at);
     let (dx, dy) = (x - at.0 * a, y - at.1 * b);
     let foot = q - (frame.u_ref() * dx + frame.v_ref() * dy);
-    let wall = Surface::EllipticCylinder {
-        frame: *frame,
-        section,
+    let far = if off_axis {
+        (dx.powi(2) + dy.powi(2)).sqrt()
+    } else {
+        (x.powi(2) + y.powi(2)).sqrt() + a.max(b)
     };
-    let side = crate::implicit_residual(&wall, q);
+    let side = (x / a).powi(2) + (y / b).powi(2) - T::one();
     let signed = |miss: T| side.select_le_zero(-miss, miss);
     let floor = crate::implicit::elliptic_distance_floor(*frame, section, q);
-    let far = (dx.powi(2) + dy.powi(2)).sqrt();
-    let held = signed(floor).enclosure_hull(signed(far));
-    let dist = match (held.is_poison(), far.is_poison()) {
-        (false, _) => held,
-        (true, false) => dx * n + dy * m,
-        (true, true) => signed(floor),
+    let held = signed(floor).enclosure_hull(signed(far.max(floor)));
+    let dist = if !held.is_poison() {
+        held
+    } else if off_axis {
+        dx * n + dy * m
+    } else {
+        signed(floor)
     };
     (dist, foot, frame.u_ref() * n + frame.v_ref() * m)
 }

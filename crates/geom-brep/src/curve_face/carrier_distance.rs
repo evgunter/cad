@@ -542,24 +542,21 @@ impl<T: Decide> ConvexLine<T> {
             }
             // Where the line's distance is least is no closed form, so the
             // run is held up by its ends' tangents ([`Stretch::read`]). Its
-            // point nearest the wall's own quadratic's least, where that is
-            // off the wall, is a point off it.
+            // point nearest the least of the wall's own quadratic is off
+            // the wall where the floor on its distance is decided. The
+            // floor is read and not the distance, which is undefined over
+            // an enclosure that holds the axis.
             Self::Elliptic {
                 line,
                 frame,
                 section,
             } => {
                 let near = |t| crate::elliptic_wall::nearest(&frame, section, point(line, t));
-                let (centred, _) =
-                    elliptic_quadratic(line, (&frame, section), run.ascending());
                 let (lo, hi) = run.ascending();
-                let low = centred.shift.max(lo).min(hi);
-                if low.is_bounded()
-                    && matches!(
-                        run_point(near(low).0, band),
-                        Ok(Sign::Positive | Sign::Negative)
-                    )
-                {
+                let (centred, _) = elliptic_quadratic(line, (&frame, section), (lo, hi));
+                let low = point(line, centred.shift.max(lo).min(hi));
+                let floor = crate::implicit::elliptic_distance_floor(frame, section, low);
+                if run_point(floor, band) == Ok(Sign::Positive) {
                     return Between::Leaves;
                 }
                 Stretch {
