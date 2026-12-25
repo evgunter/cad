@@ -1,6 +1,6 @@
 //! **A run clear of a face says that alone, whichever way it leans**
-//! (`EdgeFacePose::Clearance`): a line against a cylinder wall, and a spiric
-//! section against a plane. Each is asked first whether it stands clear, so
+//! (`EdgeFacePose::Clearance`): a line against a cylinder wall, and a conic
+//! or a spiric section against a plane. Each is asked first whether it stands clear, so
 //! a box that is parallel to the face at its nominal and at no other member
 //! leaves nothing open.
 
@@ -111,6 +111,83 @@ fn beside_the_plane<T: crate::ScalarLanes>((off, lean): (T, T)) -> Said<T> {
         ),
     };
     read((&oval, (t(-3.0), t(3.0))), &plane)
+}
+
+/// A quarter of the unit circle about the origin in the plane `z = 0`, from
+/// `+x` to `+y`, against the plane `y = depth`.
+fn a_quarter_over<T: crate::ScalarLanes>(depth: T) -> Said<T> {
+    let circle = Curve3::circle(
+        Point3::origin(),
+        Vec3::unit_z(),
+        geom_core::Size::fixture(T::one()),
+        Vec3::unit_x(),
+    );
+    let plane = Surface::Plane {
+        frame: geom::Frame::new(
+            Point3::new(T::zero(), depth, T::zero()),
+            Vec3::unit_y(),
+            Vec3::unit_x(),
+        ),
+    };
+    let quarter = T::pi() / T::from_f64(2.0);
+    read((&circle, (T::zero(), quarter)), &plane)
+}
+
+/// **An arc clear of a plane says that alone, wherever the rest of its circle
+/// is**: a quarter circle over a plane that its circle crosses, grazes or
+/// misses, off the quarter, and one under a plane past its top; then boxes of
+/// each. A box about the graze is the one that a rod two long and a quarter
+/// ball on its cap put to a test ray. Red where the whole circle is asked
+/// first: the box about the graze leaves its belly open, and a member that
+/// crosses says other things than one that misses.
+#[test]
+fn an_arc_clear_of_a_plane_says_that_alone_wherever_its_circle_goes() {
+    for depth in [-0.5, -1.0, -1.5, 1.5] {
+        for off in [0.0, gap(), -gap(), 1e-3, -1e-3] {
+            let said = a_quarter_over(depth + off);
+            assert!(
+                said.clear_alone(),
+                "{depth} and {off}: {:?} {:?}",
+                said.got,
+                said.record
+            );
+        }
+        for half in [3e-6, 1e-3] {
+            let said = a_quarter_over(at(depth - half, depth + half));
+            assert!(
+                said.clear_alone(),
+                "{depth} within {half}: {:?} {:?}",
+                said.got,
+                said.record
+            );
+        }
+    }
+}
+
+/// **An arc that comes to the plane keeps its questions**: a quarter circle
+/// that crosses has its one meeting and says nothing of a clearance; one whose
+/// top stands in the band's gap under the plane refuses, and leaves the
+/// clearance open beside the belly; and so does a box about its top. Red where
+/// such an arc is answered clear.
+#[test]
+fn an_arc_that_comes_to_a_plane_keeps_its_questions() {
+    let clearance = EdgeFacePose::Clearance.erased();
+    let crosses = a_quarter_over(0.5);
+    assert_eq!(crosses.meetings(), Some(1), "{:?}", crosses.got);
+    assert!(crosses.record.iter().all(|&(row, _)| row != clearance));
+    let near = a_quarter_over(1.0 + gap());
+    let about = a_quarter_over(at(1.0 - 3e-6, 1.0 + 3e-6));
+    for (what, refused, open) in [
+        ("in the gap", near.got.is_err(), near.open),
+        ("about the top", about.got.is_err(), about.open),
+    ] {
+        assert!(refused, "{what}");
+        assert!(open.contains(&Some(clearance)), "{what}: {open:?}");
+        assert!(
+            open.contains(&Some(EdgeFacePose::BellyGraze.erased())),
+            "{what}: {open:?}"
+        );
+    }
 }
 
 /// **A line clear of a wall says that alone**: half a metre outside it and

@@ -513,7 +513,8 @@ pub(super) fn clear_first<T: ScalarLanes, R>(
 
 /// **Whether the run stands clear of the surface, by a bound that holds
 /// whichever way it leans** (`EdgeFacePose::Clearance`), read off the record:
-/// a conic's by its ball ([`culled`]), a line's from a wall ([`off_the_wall`]),
+/// a conic's by its ball ([`culled`]), and from a plane by its run's own
+/// heights ([`arc_off_the_plane`]); a line's from a wall ([`off_the_wall`]);
 /// a spiric's from a plane ([`off_the_plane`]). `None` where the arm has no
 /// such bound.
 fn off_the_surface<T: Decide>(
@@ -545,6 +546,7 @@ fn off_the_surface<T: Decide>(
             _ => None,
         },
         Door::SpiricPlane => off_the_plane(span, surface, band),
+        Door::PlaneCrossing => arc_off_the_plane(span, surface, band),
         _ => None,
     }
 }
@@ -633,6 +635,27 @@ fn off_the_plane<T: Decide>(
     let foot = frame.origin() + u * offset;
     let (height, levered) = height_and_tilt(span, (foot, u), (plane.origin(), plane.axis()))?;
     Some(stands_off(height.abs() - levered, band))
+}
+
+/// **Whether a conic's run stands clear of a plane** ([`off_the_surface`]):
+/// how far the lower or the higher of its heights over the plane stands from
+/// it, read over the run alone ([`geom::Conic::extent_along`]). The rest of
+/// the turn is no part of it: a circle that grazes the plane or crosses it
+/// off the run leaves the run clear. `None` for a line, whose run the arm
+/// reads by its two ends.
+fn arc_off_the_plane<T: Decide>(
+    span: &Span<'_, T>,
+    surface: &geom::Surface<T>,
+    band: Band,
+) -> Option<geom_core::k_stats::OneSided> {
+    let &geom::Surface::Plane { frame, .. } = surface else {
+        return None;
+    };
+    let (t0, t1) = span.params();
+    let window = geom::curves::boxes::ArcWindow::new(t0, t1);
+    let conic = span.carrier().conic()?;
+    let (low, high) = conic.extent_along(&window, frame.origin(), frame.axis());
+    Some(stands_off(low.max(-high), band))
 }
 
 /// The arm [`route`] names, read by its rungs.
