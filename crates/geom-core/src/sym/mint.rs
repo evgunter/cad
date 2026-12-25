@@ -74,7 +74,9 @@ use core::cell::Cell;
 use core::marker::PhantomData;
 use core::sync::atomic::{AtomicU64, Ordering};
 
-use super::{Hash128, NodeRecord, SESSION};
+use std::sync::Arc;
+
+use super::{Hash128, Leaves, NodeRecord, SESSION};
 
 /// The scope [`MintScope::current`] answers where none is open: the
 /// empty child slot's bits, which [`Hash128::finish`] never answers, so
@@ -85,6 +87,11 @@ const NONE: u128 = 0;
 /// A session's root scope: a fixed name, the same in every session.
 // work-bound: unspendable — no loop: a name
 const SESSION_ROOT: u128 = 0x5345_5353_494f_4e5f_524f_4f54_5f5f_5f5f;
+
+/// The word that keeps [`MintScope::owed`]'s names off every other
+/// child's.
+// work-bound: unspendable — no loop: a word in a name
+const OWED: u64 = u64::from_be_bytes(*b"owed run");
 
 /// The next thread token: a thread takes one at its first mint outside
 /// a session.
@@ -130,6 +137,17 @@ impl MintScope {
         Self(named.finish())
     }
 
+    /// **A scope of its own inside the one open on this thread**, named by
+    /// the open one and the ordinal its next mint would take, which it
+    /// takes: two asked for in turn are two scopes. For work that is
+    /// named where it is owed and run later, wherever it is first asked
+    /// for: what it mints is named by its owner and not by its asker.
+    #[must_use]
+    pub fn owed() -> Self {
+        let (scope, ordinal) = take();
+        Self(scope).child(&[OWED, ordinal])
+    }
+
     /// **Runs `work` as the node this scope names**: the scope open
     /// for its mints, and in the installed session a node state of its
     /// own (the registry, the counts, the retry memos and their guard),
@@ -148,7 +166,19 @@ impl MintScope {
         work: impl FnOnce() -> R,
     ) -> (R, NodeRecord) {
         let _named = self.enter();
-        super::node_scope(upstream, work)
+        super::node_scope(upstream, Leaves::Its, work)
+    }
+
+    /// **[`Self::node`] over no identity, for a result that is kept** for
+    /// every reader that asks for it: the scope it is made in is left
+    /// nothing of its record, which goes with the result. Each reader,
+    /// the first as any other, then rests on the record
+    /// ([`super::rest_on`]) or reads it ([`super::reads`]), so what a
+    /// reader leaves does not say who made the result.
+    pub fn kept<R>(self, work: impl FnOnce() -> R) -> (R, Arc<NodeRecord>) {
+        let _named = self.enter();
+        let (out, record) = super::node_scope([], Leaves::Nothing, work);
+        (out, Arc::new(record))
     }
 
     /// Opens this scope on the calling thread until the guard drops,

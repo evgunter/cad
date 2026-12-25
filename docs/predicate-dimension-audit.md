@@ -1494,7 +1494,7 @@ Flagged, NOT fixed here (dispositions):
   the one decided least-turn mint (fork 270, `[placement.values]`,
   PR 6964): `RigidMotion::least_turn` decides the chord from the pole,
   `|a + b|`, levered over the arm the turn is consumed over
-  (`Margin::levered`, a length), and its conditioning, the lever
+  (`Margin::levered_between`, a length), and its conditioning, the lever
   `2·arm/|a + b|` against the run's rounding reach, on its enclosure
   (`Band::enclosure_sign`). No `decide_flagged` site remains here; the
   row's text below records what it was.
