@@ -2396,8 +2396,8 @@ fn settle_in_face<T: crate::props::AtRestPolicy>(
 }
 
 /// [`settle_in_face`] of the pieces of one fragment: whether the face
-/// holds any, unread where it is not seen to and a piece's carrier was not
-/// read against the face's.
+/// holds any, unread where any piece's carrier was not read against the
+/// face's, whatever the others say.
 ///
 /// # Errors
 ///
@@ -2519,9 +2519,11 @@ fn settle_pieces<T: crate::props::AtRestPolicy>(
             cites,
         );
     }
+    // An unread piece may leave nothing else on the record, so one the face
+    // holds beside it does not speak for it.
     Ok(match (any, unread) {
-        (true, _) => CandidateRead::Stands,
-        (false, true) => CandidateRead::Unread,
+        (_, true) => CandidateRead::Unread,
+        (true, false) => CandidateRead::Stands,
         (false, false) => CandidateRead::Clear,
     })
 }
@@ -10679,29 +10681,31 @@ mod settle_in_face_rows {
             tol,
         );
         let at = |(a, z): (f64, f64)| Point3::new(a.cos(), a.sin(), z);
-        settled((&y, face), at(from), at(to))
+        settled((&y, face), &[[at(from), at(to)]])
     }
 
-    /// [`recorded`] of the line from `from` to `to` against `y`'s `face`.
+    /// [`recorded`] against `y`'s `face` of a fragment whose pieces are the
+    /// `lines`, each from its first point to its second. They are read one at
+    /// a time, so they need not follow one another.
     fn settled(
         (y, face): (&crate::body::Body<f64>, crate::entity::FaceKey),
-        from: Point3<f64>,
-        to: Point3<f64>,
+        lines: &[[Point3<f64>; 2]],
     ) -> (usize, Option<CandidateRead>) {
         let tol = Tol::witness();
         let mut x = crate::body::Body::<f64>::new();
-        let seed = x.mvfs(from, geom_brep::FaceSense::ALONG).unwrap();
-        let line = x
-            .mev_line(
-                crate::construction::MevSite::Lone {
+        let pieces: Vec<_> = lines
+            .iter()
+            .map(|&[from, to]| {
+                let seed = x.mvfs(from, geom_brep::FaceSense::ALONG).unwrap();
+                let site = crate::construction::MevSite::Lone {
                     r#loop: seed.r#loop,
-                },
-                to,
-                tol,
-            )
-            .unwrap();
+                };
+                let line = x.mev_line(site, to, tol).unwrap();
+                (line.edge, [seed.vertex, line.vertex])
+            })
+            .collect();
         let mut acc = ContactAcc::default();
-        for vertex in [seed.vertex, line.vertex] {
+        for vertex in pieces.iter().flat_map(|p| p.1) {
             let on = Some(geom_core::MarginDiag::value(0.0));
             let cells = [
                 (Operand::A, Cell::Vertex(vertex)),
@@ -10717,16 +10721,26 @@ mod settle_in_face_rows {
         acc.in_face.push(InFace {
             place: [0, 0],
             x_is: Operand::A,
-            fragment: line.edge,
+            fragment: pieces[0].0,
             mark,
             face,
         });
+        for &(child, [vertex, _]) in &pieces[1..] {
+            let split = crate::boolean::EdgeSplit {
+                operand: Operand::A,
+                parent: pieces[0].0,
+                vertex,
+                child,
+                by: Cell::Face(face),
+            };
+            acc.splits.push(split).unwrap();
+        }
         let bracket = Bracket::open();
         settle_in_face([&x, y], &mut acc, Band::linear(tol).unwrap()).unwrap();
         let record = bracket.finish();
         assert!(record.escalations.is_empty(), "the name alone says it");
         let named = record.marks.iter().find_map(Mark::candidate);
-        let rows = acc.finish().unwrap().0.rows().count() - 2;
+        let rows = acc.finish().unwrap().0.rows().count() - 2 * lines.len();
         (rows, named.map(|(read, _)| read))
     }
 
@@ -10743,8 +10757,9 @@ mod settle_in_face_rows {
     /// is not passed by as one off it: a line past a cone's apex, a thousandth
     /// of a radian off a ruling, whose two roots spread there past the band
     /// (`PoseRefusal::Meter`). It leaves no escalation, so its name is all
-    /// that keeps a leaf from certifying past it. Red where the search answers
-    /// the pair clear.
+    /// that keeps a leaf from certifying past it. A piece beside it that the
+    /// face holds is recorded, and does not speak for it. Red where the search
+    /// answers the pair clear, or lets the held piece name it.
     #[test]
     fn a_piece_no_reading_places_is_unread() {
         let half = core::f64::consts::FRAC_PI_4;
@@ -10754,10 +10769,22 @@ mod settle_in_face_rows {
         };
         let (y, face) = super::spline_face_rows::sheet_on(cone, (0.2, 1.4));
         let beside = 0.9 * Band::linear(Tol::witness()).unwrap().zero();
-        let (sin, cos) = (half + 1e-3).sin_cos();
-        let at = |s: f64| Point3::new(s * sin + beside * cos, 0.0, s * cos - beside * sin);
+        let at = |turn: f64, off: f64, s: f64| {
+            let (sin, cos) = (half + turn).sin_cos();
+            Point3::new(s * sin + off * cos, 0.0, s * cos - off * sin)
+        };
+        let ruling = [at(0.0, 0.0, 0.25), at(0.0, 0.0, 0.75)];
+        let off = [at(1e-3, beside, 0.0), at(1e-3, beside, 1.0)];
+        let settled = |lines: &[_]| settled((&y, face), lines);
+        assert_eq!(
+            settled(&[ruling]),
+            (1, Some(CandidateRead::Stands)),
+            "a ruling"
+        );
         let unread = Some(CandidateRead::Unread);
-        assert_eq!(settled((&y, face), at(0.0), at(1.0)), (0, unread));
+        assert_eq!(settled(&[off]), (0, unread), "off it");
+        assert_eq!(settled(&[ruling, off]), (1, unread), "one of each");
+        assert_eq!(settled(&[off, ruling]), (1, unread), "in either order");
     }
 }
 
