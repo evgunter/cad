@@ -2091,7 +2091,8 @@ const CREASE_LEVER: f64 = f64::MIN_POSITIVE;
 /// charged for the larger curvature either carrier has over its span
 /// ([`geom::carrier_speed::curvature_hi_over`]), as [`charged_read`]
 /// charges a face's. A verdict the charge clears stands; one it does not
-/// clear refuses ([`BooleanError::CurvedSectorSideUnsupported`]). A
+/// clear is undecided, the curvature being a bound
+/// ([`BooleanDecision::PierceCurvature`]). A
 /// carrier whose curvature has no finite bound (a crease) clears no
 /// charge. A first-order tie (the curve leaving along the bound) is
 /// `Zero`, not descended: along the bound, [`runs_into`] reads it one
@@ -3535,7 +3536,9 @@ fn cut_above(codes: SidePair) -> bool {
 /// within the band and `other`'s face's curvature charge at its reach
 /// (`L²/R`, [`charge_lever`]), its sine off the line levered at the
 /// reach, and then its cosine against the line, levered too, is
-/// decided. Both read the line by its lean, `m` unnormalized
+/// decided. A lever that is a bound (a spline chart's certified arm) charges
+/// at least what the face bends, so past the band it shows only a bound off
+/// the line: any other is undecided, and names no ray. Both read the line by its lean, `m` unnormalized
 /// (`|m| = sin φ`), as [`rays_within`] reads it: the bound lies in its own
 /// sector's plane, so its sine off the leaned line is its departure from
 /// `other`'s plane, where the unit line would divide it by `sin φ` and
@@ -3581,8 +3584,10 @@ fn cut_ray<T: Decide>(
     let arm = reach.lever();
     let sine = d.cross(m).norm();
     // Along the line within the band: the bound's sine off it at its reach
-    // decided zero. Past the band, within the charge too: the charge
-    // `L/R` less the sine, at the reach, not negative.
+    // decided zero. Past the band, within the charge too: the sine less the
+    // charge `L/R`, at the reach, not positive. At a lever that is a bound
+    // the charge is one from above, so the difference shows a bound off the
+    // line and never one along it.
     let along = recorded_on(s, which, other)
         || k_stats::decide_reported(SectorPairRead::CutOnRay, Margin::levered(sine, arm), band)
             .is_ok_and(|read| read.sign == Sign::Zero);
@@ -3591,15 +3596,16 @@ fn cut_ray<T: Decide>(
         let charge = Held::read(arm.length()) / charge_lever(other, arm.length())?.held();
         let off = k_stats::decide_reported(
             SectorPairRead::CutOnRay,
-            Margin::held_levered(charge - Held::read(sine.without_tangent()), arm.held_read()),
+            Margin::held_levered(Held::read(sine.without_tangent()) - charge, arm.held_read())
+                .lower_bound(),
             band,
         )?;
-        if off.sign == Sign::Negative {
+        if off.sign == Sign::Positive {
             return Err(k_stats::gate_rejection(
                 SectorPairRead::CutOnRay,
                 off,
                 band,
-                SizedPass::NonNegative,
+                SizedPass::Zero,
             )
             .into());
         }
@@ -7726,8 +7732,9 @@ mod spline_charge_rows {
     use geom_core::{Band, Point3, Tol, Vec3};
 
     use super::{
-        BoolSector, BooleanError, BoundCarriers, ChartLever, FaceBend, FaceKey, Operand,
-        OutwardNormal, PartnerFace, SideCode, StarFace, Which, bound_code, hand_sector,
+        BoolSector, BooleanDecision, BooleanError, BoundCarriers, ChartLever, Coincide, FaceBend,
+        FaceKey, Operand, OutwardNormal, PartnerFace, SideCode, StarFace, Which, bound_code,
+        cut_ray, hand_sector,
     };
 
     fn band() -> Band {
@@ -7819,19 +7826,92 @@ mod spline_charge_rows {
 
     /// The charge is read at the arm, whatever the bound's reach: a bound
     /// rising `θ` with `θ²·arm/4` a ninth of the zero band (the arm at
-    /// most the reach, 0.1) is a first-order side the charge ties, and
-    /// refuses, though its rise over the reach (`θ·0.1`) clears the band.
-    /// A lever larger than the arm would read it `Out`.
+    /// most the reach, 0.1) is a first-order side that the charge leaves
+    /// undecided, though its rise over the reach (`θ·0.1`) clears the band.
+    /// A lever larger than the arm would read it `Out`. The arm is a bound,
+    /// so its charge within the zero is no tie: the face may bend less.
     #[test]
-    fn a_bound_the_arms_charge_ties_refuses_though_its_rise_clears_the_band() {
+    fn a_bound_the_arms_charge_does_not_clear_is_undecided_though_its_rise_clears_the_band() {
         let b = band();
         let theta = (b.zero() / 0.025).sqrt() / 3.0;
         assert!(theta * 0.1 > 10.0 * b.escalate());
         let face = on_the_bump(lever());
-        let got = bound_code(&rising_at(theta), Which::Start, &face, None, b);
+        let got = bound_code(&rising_at(theta), Which::Start, &face, None, b).unwrap_err();
         assert!(
-            matches!(got, Err(BooleanError::CurvedSectorSideUnsupported { .. })),
+            matches!(
+                got,
+                BooleanError::Escalated {
+                    decision: BooleanDecision::PierceCurvature,
+                    ..
+                }
+            ),
             "{got:?}"
+        );
+        let text = got.render(geom_brep::recourse::Reading::Build);
+        assert!(
+            text.contains("leaves a curved face steeply enough against its bend")
+                && text.contains("make the edge leave the face more steeply")
+                && !text.contains("too close to tangent"),
+            "{text}"
+        );
+    }
+
+    /// **A spline face's charge names no ray**: a bound read `On` it whose
+    /// sine off the line is past the band and within the charge at the
+    /// chart's arm. The face may bend less than the arm says, so the bound
+    /// is not shown along the line. Red where the charge's other side is an
+    /// answer.
+    #[test]
+    fn a_bound_within_a_spline_faces_charge_names_no_ray() {
+        let (x, y, z) = (Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z());
+        let wall = |bend| hand_sector((x, y), z, 0.1, 1, bend);
+        // The bound a hundredth off the line of the faces, `±x`.
+        let off = Vec3::new(1.0, 0.0, 0.01).normalize();
+        let leaving = hand_sector((off, z), -y, 0.1, 2, FaceBend::Plane);
+        let ray = |other: &BoolSector<f64>, carried| {
+            let other = BoolSector {
+                carried,
+                ..other.clone()
+            };
+            cut_ray(
+                &leaving,
+                &other,
+                (SideCode::On, SideCode::Out),
+                x,
+                true,
+                band(),
+            )
+        };
+        let spline = on_the_bump(lever());
+        let got = ray(&spline, spline.carried.clone()).unwrap_err();
+        assert!(
+            matches!(
+                got,
+                BooleanError::Escalated {
+                    decision: BooleanDecision::Coincidence(Coincide::Sectors, _),
+                    diag,
+                } if diag.margin.rejected_sign().is_none()
+            ),
+            "{got:?}"
+        );
+        // Against a ball of the arm's radius, whose bend is read, the same
+        // bound is within the charge and names the ray.
+        let ball = geom::Surface::Sphere {
+            frame: geom::Frame::new(Point3::new(0.0, 0.0, -0.1), z, x),
+            radius: geom::Radius::fixture(0.1, Tol::witness()),
+        };
+        let read = BoundCarriers {
+            start: None,
+            end: None,
+            face: Some(ball),
+            at: Point3::origin(),
+            arm: None,
+            who: (Operand::B, FaceKey::default()),
+        };
+        let round = wall(FaceBend::ball(z, 0.1));
+        assert_eq!(
+            ray(&round, Some(std::sync::Arc::new(read))).ok(),
+            Some(true)
         );
     }
 }
@@ -7941,7 +8021,7 @@ mod spline_charge_dual_rows {
     /// base build does** (DUAL-DESIGN DL1): the charge lever's arm is read on
     /// the chart's value view ([`ChartLever::arm`]), so at `Dual64` the side
     /// is the `f64` build's and at `Dual<Interval>` the `Interval` build's,
-    /// payload and all, over a rise that reads out, one the charge ties, one
+    /// payload and all, over a rise that reads out, one the charge hides, one
     /// that falls, a shallow one and a flat one. The dual bodies carry the
     /// tangent `1e3·(0.37 − x)·(0.9 + x)` on every number `x`. Red where a
     /// dual refuses where its base answers, or answers otherwise.

@@ -700,8 +700,8 @@ pub(crate) enum Hidden {
 pub(crate) enum TiedBy {
     /// The band read the first order Zero.
     Band,
-    /// The band decided a side whose curvature charge it read Zero
-    /// ([`read`]): the bound leaves the face so near tangent that the
+    /// The band decided a side whose curvature charge, at a lever that is
+    /// read, it read Zero ([`read`]): the bound leaves the face so near tangent that the
     /// face's bend could bring it back within the band, so its side is
     /// second order. The tie's Zero is the charge's.
     Charge,
@@ -818,7 +818,8 @@ pub(crate) enum BoundSideFault<T: geom_core::Real> {
     /// bound, [`TiedBy::Charge`], and the tie's descent refuses what it
     /// leaves unresolved, [`ReadFault::Charge`].)
     Charge(Refused),
-    /// The curvature charge lies in the band.
+    /// The curvature charge lies in the band, or is not past it at a lever
+    /// that is a bound, which shows nothing else.
     ChargeEscalated(Escalation<BoundSideRead>),
 }
 
@@ -973,7 +974,10 @@ fn first_order_as<T: Decide>(
 /// radians of tangent (or with a reach too short to witness its slope)
 /// has a side that is second order: a charge decided Zero ties it
 /// ([`TiedBy::Charge`]), and its descent reads the side by the jet, and
-/// a charge in the band escalates.
+/// a charge in the band escalates. That Zero is a state of the face only at
+/// a lever that is read. One that is a bound ([`ChargeLever::Formed`],
+/// [`ChargeLever::Bound`]) charges at least what the face bends, so a charge
+/// not past the band shows nothing, and escalates without a tie.
 ///
 /// The charge is direction-agnostic on purpose, which is sound for
 /// either bend. A plane's lever is infinite, the sagitta underflows to
@@ -1631,6 +1635,45 @@ mod tests {
             "formed"
         );
         assert_eq!(refused(ChargeLever::Bound(1.0)), (true, false), "a bound");
+    }
+
+    /// **A charge within the zero ties only at a lever that is read**: at
+    /// one that is a bound the face may bend less, so the side is undecided
+    /// there and nothing is read one order down. Red where a bound's Zero
+    /// is taken for the threshold.
+    #[test]
+    fn a_charge_within_the_zero_ties_only_where_its_lever_is_read() {
+        let b = band();
+        let slope = (2.0 * b.zero()).sqrt();
+        let up = Vec3::new((1.0 - slope * slope).sqrt(), 0.0, slope);
+        let z = Vec3::new(0.0, 0.0, 1.0);
+        let bound = BoundSupport::Chord {
+            base: Point3::origin(),
+            far: Point3::origin() + up,
+        };
+        let at = |lever| {
+            let normal = OutwardNormal::from_chart(z, geom_brep::FaceSense::ALONG);
+            let face = FaceDatum::of_face(normal, FaceBend::ball(z, 1.0), lever);
+            read(up, bound, face, Reading::plain(b))
+        };
+        assert!(
+            matches!(
+                at(ChargeLever::Read(1.0)),
+                Ok(FirstOrder::Tied(Tie {
+                    by: TiedBy::Charge,
+                    ..
+                }))
+            ),
+            "read"
+        );
+        for lever in [ChargeLever::Formed(1.0), ChargeLever::Bound(1.0)] {
+            let Err(BoundSideFault::ChargeEscalated(why)) = at(lever) else {
+                unreachable!("{lever:?}: a bound's charge within the zero is undecided")
+            };
+            let why = why.erased();
+            assert!(!why.terminal_sliver, "{why:?}");
+            assert_eq!(why.margin.rejected_sign(), None, "{why:?}");
+        }
     }
 
     /// **A tie is kept whole at first order and descended on asking**: a

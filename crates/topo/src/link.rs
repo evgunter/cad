@@ -669,7 +669,10 @@ pub(crate) mod metric {
         d: Held<T>,
         r: Reading<T>,
     ) -> Result<Decided, Refusal<N::Escalation>> {
-        let got = decided_as(name, d, r.band).map_err(Refusal::InBand)?;
+        // A length with a bound in it is a charge at a lever that is one: a
+        // bound from below, so it is past the band or nothing is decided.
+        let got = crate::validate::decide_reported(name, margin(d).lower_bound(), r.band)
+            .map_err(Refusal::InBand)?;
         // The slack may shrink with the box, so it goes in as a bound: a
         // distance that it moves into the band was decided, and a smaller
         // slack leaves it so. A slack that no split shrinks (two points that

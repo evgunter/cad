@@ -4945,6 +4945,50 @@ mod tests {
         }
     }
 
+    /// **At an arm that is a bound, a sign is never decided against**: the
+    /// factor's own arm may be longer, so what a read arm rejects past the
+    /// band, over the piece and one order down at an end, is left open
+    /// there. Red where either door reads the side its bound does not show.
+    #[test]
+    fn a_bound_arm_decides_no_sign_against() {
+        let one = geom_core::test_support::fixture_lever(1.0);
+        let norms = Norms {
+            least: 1.0,
+            most: 1.0,
+        };
+        for bound in [false, true] {
+            let held = if bound {
+                one.held_bound()
+            } else {
+                one.held_read()
+            };
+            let (cell, get) = (core::cell::OnceCell::new(), || Some(held));
+            let factor = |ends: (f64, f64)| Factor {
+                form: Bern::line(ends.0, ends.1),
+                crossing: CrossingArm::Folded(LazyArm::new(&cell, &get), None),
+                touching: crate::ReachBounds::exact(one),
+                closes: Closes::EitherEnd,
+                vanishing: None,
+            };
+            let turns = factor((-0.5, 1.0));
+            for sign in [NonzeroSign::Positive, NonzeroSign::Negative] {
+                let got = factor_crosses(&turns, sign, norms, band());
+                assert_eq!(got.is_err(), bound, "{sign:?}: {got:?}");
+                assert!(!matches!(got, Ok(true)), "{sign:?}: {got:?}");
+            }
+            let cause = crossing_sign(&[turns], norms, band()).expect_err("the sine turns");
+            let rejected = (!bound).then_some(Sign::Negative);
+            assert_eq!(cause.margin.rejected_sign(), rejected, "{cause:?}");
+            assert!(!cause.terminal_sliver, "{cause:?}");
+            // The shown side answers at either arm.
+            let runs = factor((0.5, 1.0));
+            assert_eq!(
+                crossing_sign(&[runs], norms, band()),
+                Ok(NonzeroSign::Positive)
+            );
+        }
+    }
+
     /// [`contact_over`] on analytic faces in a frame of its own, at a reach
     /// of one: what it answers, and the escalations its log holds.
     #[allow(clippy::type_complexity)]
