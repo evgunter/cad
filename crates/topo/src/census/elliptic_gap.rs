@@ -297,7 +297,6 @@ fn in_slabs<T: Decide>(
     reader: &mut Reader<T>,
 ) -> bool {
     let (x, y) = walls;
-    // cover-reader: refuses — how far two faces run along one axis, cut into slabs that hold what both reach: a looser cover adds slabs, each to be parted
     let along = |cover: &Cover<T>| cover.range_along(line.0, line.1);
     let ((xl, xh), (yl, yh)) = (along(x.1), along(y.1));
     if reader.clears((yl - xh).max(xl - yh)) {
@@ -320,7 +319,6 @@ fn in_slabs<T: Decide>(
             let ends = |w: &Wall<T>| w.section(line, lo).zip(w.section(line, hi));
             let (ex, ey) = (ends(x.0), ends(y.0));
             let reach = |ends: &Option<(Rim<T>, Rim<T>)>, cover: &Cover<T>, from, e| {
-                // cover-reader: refuses — a face's reach in a slab about the other's wall: a looser cover reaches farther, so it leaves a slab, never clears one
                 let whole = cover.support_from(from, e);
                 ends.as_ref().map_or(whole, |(a, b)| {
                     a.support(from, e).max(b.support(from, e)).min(whole)
@@ -328,7 +326,6 @@ fn in_slabs<T: Decide>(
             };
             let of_x = |from, e| reach(&ex, x.1, from, e);
             let of_y = |from, e| reach(&ey, y.1, from, e);
-            // cover-reader: refuses — how far a face runs from a wall's axis, which drops a piece of the turn: a looser cover drops fewer, and none is cleared by it
             let far = |w: &Wall<T>, cover: &Cover<T>| {
                 cover.farthest_about(&Around::Line(w.frame.axis_line()))
             };
@@ -361,9 +358,7 @@ pub(super) fn apart_from_a_wall<T: Decide>(
     let elliptic = |s: &Surface<T>| s.kind() == geom::SurfaceKind::EllipticCylinder;
     let walls = (Wall::of(a), Wall::of(b));
     let read = |wall: &Wall<T>, other: &Cover<T>, reader: &mut Reader<T>| {
-        // cover-reader: refuses — a face's reach about the wall it is inside or off: a looser cover reaches farther, so it leaves a pair, never clears one
         let reach = |from, e| other.support_from(from, e);
-        // cover-reader: refuses — how far a face runs from a wall's axis, which drops a piece of the turn: a looser cover drops fewer, and none is cleared by it
         let far = other.farthest_about(&Around::Line(wall.frame.axis_line()));
         wall.holds(&reach, reader) || wall.misses(&reach, far, reader)
     };
