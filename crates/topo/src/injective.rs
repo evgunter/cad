@@ -5163,6 +5163,9 @@ struct Along {
     /// across their common vertex ([`present_plane`]), or it starts at its
     /// one edge's vertex and ends short of the other ([`wedge_on_edge`]).
     on_edges: bool,
+    /// The wedge whose side is this side's own edge, where the side is not
+    /// on its edges and a line corner has one ([`Presented::on_its_edge`]).
+    wedge: Option<Box<Wedge>>,
     /// The ends of the side's one edge at which a line of the other axis
     /// whose own edge ends there clips the rectangle ([`corners`]), or
     /// the vertex a curve or a wall read alone through a corner is read
@@ -5173,6 +5176,17 @@ struct Along {
     /// The side is open ([`Clip::open`]): past its edges it runs into the
     /// face's interior, so its points there are not on the shared cell.
     open: bool,
+}
+
+/// **A second cover of the face's part of a line corner's cell**
+/// ([`wedge_on_edge`]): the parallelogram `x × y` under `map` in the same
+/// chart, its low `y` side the line's edge from the vertex on.
+#[derive(Clone, Debug)]
+struct Wedge {
+    map: Map,
+    x: (f64, f64),
+    y: (f64, f64),
+    cache: Cache,
 }
 
 /// How far the parameters `(a, b)` reach past the piece `(lo, hi)`, the
@@ -5268,6 +5282,7 @@ impl Along {
             whole: analytic && rims.len() == edges.len() && rims.iter().all(own),
             params: None,
             on_edges: false,
+            wedge: None,
             stops: Vec::new(),
             open: false,
         }
@@ -5290,6 +5305,7 @@ impl Along {
             whole: true,
             params: None,
             on_edges: false,
+            wedge: None,
             stops: Vec::new(),
             open: false,
         }
@@ -5740,6 +5756,12 @@ struct Origin {
 #[derive(Clone, Default)]
 struct Cache(std::rc::Rc<CacheCells>);
 
+impl core::fmt::Debug for Cache {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str("Cache")
+    }
+}
+
 impl core::ops::Deref for Cache {
     type Target = CacheCells;
 
@@ -5904,6 +5926,46 @@ impl<'a> Presented<'a> {
             cache: Cache::default(),
             origin: None,
         }
+    }
+
+    /// **The face's part of the cell as a separator through the shared cell
+    /// reads it**, where that is not this rectangle: the wedge whose side is
+    /// the edge itself ([`wedge_on_edge`]).
+    ///
+    /// The wedge and the rectangle each hold the face's part of the cell, so
+    /// a pair parted under either is parted, and which one a separator reads
+    /// is by what it needs:
+    /// - **a plane or a graph through the shared cell** vanishes on the edge
+    ///   and on nothing past it, so it needs a side that is the edge. This
+    ///   rectangle's side runs on past the vertex and is not said to lie on
+    ///   its edge, so [`sign_on`] signs it under none of them, and nothing is
+    ///   lost by their reading the wedge instead;
+    /// - **every other reader** measures its own separator on the side it is
+    ///   given, or asks for the chart's own coordinates (a carrier, the
+    ///   second-order arms, the quadric between two splines). It reads this
+    ///   rectangle, and never a wedge.
+    fn on_its_edge(&self) -> Option<Self> {
+        let Zero::Side(_, along) = &self.zero else {
+            return None;
+        };
+        let wedge = along.wedge.as_deref()?;
+        Some(Self {
+            surface: self.surface,
+            map: wedge.map,
+            x: wedge.x,
+            y: wedge.y,
+            zero: Zero::Side(
+                Side::YLo,
+                Along {
+                    on_edges: true,
+                    wedge: None,
+                    ..along.clone()
+                },
+            ),
+            corner: self.corner,
+            cache: wedge.cache.clone(),
+            origin: None,
+        })
     }
 
     /// **The side read by its chart curve's enclosures alone**
@@ -14165,6 +14227,7 @@ fn present_curved_as<'a>(
                                     lap_width: None,
                                 }),
                                 on_edges: false,
+                                wedge: None,
                                 stops: Vec::new(),
                                 open: false,
                             },
@@ -14240,6 +14303,7 @@ fn present_curved_as<'a>(
                             whole: is_conic(carrier),
                             params: Some(Params::of_curve(t, carrier, (t0, t1), continued)),
                             on_edges: false,
+                            wedge: None,
                             stops: ends_at.into_iter().collect(),
                             open: false,
                         }),
@@ -15442,6 +15506,7 @@ fn present_wall<'a>(
                         lap_width: None,
                     }),
                     on_edges: false,
+                    wedge: None,
                     stops: stops.into_iter().collect(),
                     open: false,
                 },
@@ -15654,6 +15719,7 @@ fn present_walls<'a>(
                         lap_width: None,
                     }),
                     on_edges: false,
+                    wedge: None,
                     stops: Vec::new(),
                     open: false,
                 },
@@ -18099,9 +18165,10 @@ fn curve_onward(
 /// line; the vertices in reach are [`corner_reach`]'s.
 ///
 /// Where the line's edge is shared and the side is not read past it (a
-/// spline chart's, [`Along::whole`]), `R` gives way to the wedge at the
-/// vertex whose side is that edge ([`wedge_on_edge`]). With a wall beside or
-/// a second corner in reach there is no wedge, which a smaller cell may have.
+/// spline chart's, [`Along::whole`]), the side carries the wedge at the
+/// vertex whose side is that edge ([`wedge_on_edge`]), for the separators
+/// that need one ([`Presented::on_its_edge`]). With a wall beside or a second
+/// corner in reach there is no wedge, which a smaller cell may have.
 fn present_line_corner<'a>(
     piece: &Piece<'a>,
     c: Corner,
@@ -18280,26 +18347,23 @@ fn present_line_corner<'a>(
             return Err(Unpresented::Local(None));
         }
     }
-    let zero = Along::over(surface, b, c.read, false, || iso_params(surface, e, along));
+    let mut zero = Along::over(surface, b, c.read, false, || iso_params(surface, e, along));
     if c.on == OnShared::Read
         && !zero.whole
         && beside.is_empty()
         && second.is_none()
         && let Some(away) = line_away
-        && let Some(read) = wedge_on_edge(
-            surface,
-            (
-                h,
-                *span,
-                End::of(o, c.vertex).ok_or(Unpresented::Local(None))?,
-            ),
-            (point(vm), held, sigma),
-            (away, vm_far - vm, along),
-            (wx, wy),
-            &zero,
-        )
     {
-        return Ok(Presentation::Of(Box::new(read)));
+        let line = FromVertex {
+            v: point(vm),
+            held,
+            sigma,
+            away,
+            run: vm_far - vm,
+            along,
+        };
+        let end = End::of(o, c.vertex).ok_or(Unpresented::Local(None))?;
+        zero.wedge = wedge_on_edge(surface, line, (h, *span, end), (wx, wy)).map(Box::new);
     }
     Ok(Presentation::Of(Box::new(Presented {
         surface,
@@ -18311,6 +18375,24 @@ fn present_line_corner<'a>(
         cache: Cache::default(),
         origin: None,
     })))
+}
+
+/// **A line corner's line, as it leaves the corner's vertex `V`**
+/// ([`wedge_on_edge`]).
+#[derive(Clone, Copy, Debug)]
+struct FromVertex {
+    /// `V`'s chart point.
+    v: [Interval; 2],
+    /// The axis the line holds.
+    held: Axis,
+    /// The face's side of the line on that axis, `1` or `-1`.
+    sigma: f64,
+    /// The way the edge runs from `V` along the line.
+    away: Sign,
+    /// From `V` to the edge's far end, along the line.
+    run: Interval,
+    /// The reach's range along the line.
+    along: (f64, f64),
 }
 
 /// **A line corner's reach as the wedge at its vertex `V` whose side is the
@@ -18337,19 +18419,22 @@ fn present_line_corner<'a>(
 /// most `k` times `r`'s height farther. `O`'s start is conceded within the
 /// band of `V` ([`on_vertex`]), as [`present_plane_corner`]'s wedge has it.
 ///
-/// `h` is `O`'s path over its span with its end at `V`; `v` is `V`'s chart
-/// point, the axis the line holds and the face's side of it; `away` the
-/// line's way from `V`, with the edge's run to its far end and `R`'s range,
-/// both along the line. A chart with a periodic axis is not read: `h` here
-/// is one copy.
-fn wedge_on_edge<'a>(
-    surface: &'a Surface<Interval>,
+/// `h` is `O`'s path over its span with its end at `V`. A chart with a
+/// periodic axis is not read: `h` here is one copy.
+fn wedge_on_edge(
+    surface: &Surface<Interval>,
+    line: FromVertex,
     (h, span, end): (&ChartCurve, (f64, f64), End),
-    (v, held, sigma): ([Interval; 2], Axis, f64),
-    (away, run, along): (Sign, Interval, (f64, f64)),
     r: ChartRect,
-    zero: &Along,
-) -> Option<Presented<'a>> {
+) -> Option<Wedge> {
+    let FromVertex {
+        v,
+        held,
+        sigma,
+        away,
+        run,
+        along,
+    } = line;
     if periodic_axes(surface) != [false; 2] {
         return None;
     }
@@ -18385,7 +18470,7 @@ fn wedge_on_edge<'a>(
             Axis::V => [on, up],
         }
     };
-    Some(Presented {
+    Some(Wedge {
         map: Map::Affine {
             o: v,
             a: chart(0.0, 1.0),
@@ -18393,14 +18478,7 @@ fn wedge_on_edge<'a>(
         },
         x: (0.0, reach),
         y: (0.0, height),
-        zero: Zero::Side(
-            Side::YLo,
-            Along {
-                on_edges: true,
-                ..zero.clone()
-            },
-        ),
-        ..Presented::corner_rect(surface, Map::Chart, r)
+        cache: Cache::default(),
     })
 }
 
@@ -25854,8 +25932,12 @@ fn pieces_parted(
     qy: &Presented<'_>,
     band: Band,
 ) -> Depth {
-    if planes_in_turn(x, y, near, qx, qy).any(|sep| read_apart(qx, qy, sep, band))
-        || graphs_part(x, y, near, qx, qy, band)
+    // The separators through the shared cell read a side that is its edge
+    // ([`Presented::on_its_edge`]); the tie reads the pieces as presented.
+    let (own_x, own_y) = (qx.on_its_edge(), qy.on_its_edge());
+    let (ex, ey) = (own_x.as_ref().unwrap_or(qx), own_y.as_ref().unwrap_or(qy));
+    if planes_in_turn(x, y, near, ex, ey).any(|sep| read_apart(ex, ey, sep, band))
+        || graphs_part(x, y, near, ex, ey, band)
     {
         return Depth::Within;
     }
@@ -42025,6 +42107,7 @@ mod presentation_rows {
                         lap_width: None,
                     }),
                     on_edges: true,
+                    wedge: None,
                     stops: vec![vertex(1)],
                     open: false,
                 },
@@ -44000,9 +44083,11 @@ mod presentation_rows {
     /// The corner at `(0.6, 0.5)` of [`skewed_net`] at `θ = 0.3`: the iso
     /// `u = 0.6` (edge 1) runs up to it from `(0.6, 0.1)`, the face on its
     /// `u < 0.6` side, and a general row (edge 0), the quadratic of control
-    /// points `row`, leaves it. Presented in the cell `0.02` either way.
+    /// points `row`, leaves it. Presented in the cell `0.02` either way
+    /// across the iso and `v` along it.
     fn at_an_isos_corner<R>(
         row: [(f64, f64); 3],
+        v: (f64, f64),
         read: impl FnOnce(Result<Presentation<'_>, Unpresented>) -> R,
     ) -> R {
         let s = skewed_net(0.3);
@@ -44089,7 +44174,7 @@ mod presentation_rows {
             whole: false,
             boundary: &b,
             u: (0.58, 0.62),
-            v: (0.48, 0.52),
+            v,
             local: &local,
             ball: Ball::holding(origin(), origin()),
         };
@@ -44097,26 +44182,41 @@ mod presentation_rows {
     }
 
     /// **A spline chart's iso line corner is read where convex, by a side
-    /// that is the iso's edge alone** ([`wedge_on_edge`]): the cell reaches
-    /// `0.02` past the vertex `(0.6, 0.5)`, and the side, said to lie on its
-    /// edge and so read zero under the edge's graph, stops at it. The wedge
-    /// holds the face's part of the cell, whether the other edge leans on
-    /// past the vertex or back beside the iso.
+    /// that is the iso's edge alone** ([`Presented::on_its_edge`]): the cell
+    /// reaches past the vertex `(0.6, 0.5)`, by `0.02` and by `0.002`, and the
+    /// side, said to lie on its edge and so read zero under the edge's graph,
+    /// stops at it. The wedge holds the face's part of the cell, whether the
+    /// other edge leans on past the vertex or back beside the iso.
     ///
     /// Red if the side runs on past the vertex by any length, or past the
     /// iso's other end, and red if the wedge drops a point of the face under
-    /// a row that leans past the vertex (a wedge leaning by no slope).
+    /// a row that leans past the vertex: near the row, in a wedge leaning by
+    /// no slope; and at the cell's far corner, in one whose side is no longer
+    /// than the cell, where the cell reaches `0.002` past.
     #[test]
     fn a_spline_charts_line_corner_is_read_by_its_edges_own_side() {
-        for (what, row) in [
+        let rows = [
             ("leaning past", [(0.6, 0.5), (0.35, 0.55), (0.1, 0.9)]),
             ("level at first", [(0.6, 0.5), (0.35, 0.5), (0.1, 0.9)]),
             ("leaning back", [(0.6, 0.5), (0.35, 0.45), (0.1, 0.2)]),
-        ] {
-            at_an_isos_corner(row, |got| {
-                let Ok(Presentation::Of(q)) = &got else {
+        ];
+        let cells = [(0.48, 0.52), (0.46, 0.502)];
+        for ((what, row), cell) in rows.into_iter().flat_map(|r| cells.map(|c| (r, c))) {
+            at_an_isos_corner(row, cell, |got| {
+                let Ok(Presentation::Of(whole)) = &got else {
                     panic!("{what}: the convex corner is presented: {:?}", got.err());
                 };
+                // Every reader but the separators through the shared cell
+                // has the chart's own rectangle, its side not said to lie on
+                // its edge.
+                assert!(
+                    matches!(whole.map, Map::Chart)
+                        && matches!(&whole.zero, Zero::Side(Side::XHi, a) if !a.on_edges),
+                    "{what}: {:?} {:?}",
+                    whole.map,
+                    whole.zero
+                );
+                let q = whole.on_its_edge().expect("a wedge at the vertex");
                 let Zero::Side(side, along) = &q.zero else {
                     panic!("{what}: by the iso's side: {:?}", q.zero);
                 };
@@ -44147,7 +44247,7 @@ mod presentation_rows {
                         + 2.0 * t * (1.0 - t) * row[1].1
                         + t * t * row[2].1;
                     past |= top > 0.5 + 1e-6;
-                    for v in [0.48, 0.49, top.min(0.52)] {
+                    for v in [cell.0, 0.49, top.min(cell.1)] {
                         let w = [u - o[0], v - o[1]];
                         let (x, y) = (
                             (w[0] * b[1] - w[1] * b[0]) / det,
@@ -44171,7 +44271,8 @@ mod presentation_rows {
     /// **The wedge's side ends short of its edge's far end or is not taken**
     /// ([`wedge_on_edge`]): the corner of [`at_an_isos_corner`] with an iso
     /// `run` long, over a rectangle reaching `0.02` along it and as far past
-    /// the vertex. Red if a side longer than its edge is said to lie on it.
+    /// the vertex. Red if a side longer than its edge is said to lie on it, and
+    /// red if one is that may be longer, by the far end's enclosure.
     #[test]
     fn a_wedges_side_longer_than_its_edge_is_not_taken() {
         let s = skewed_net(0.3);
@@ -44181,23 +44282,28 @@ mod presentation_rows {
             pb: [iv0(0.0); 2],
             pl: [iv0(-1.0), iv0(0.0)],
         });
-        let zero = Along {
-            edges: vec![edge(31)],
-            ..Along::default()
+        let read = |run: Interval| {
+            let line = FromVertex {
+                v: [iv0(0.6), iv0(0.5)],
+                held: Axis::U,
+                sigma: -1.0,
+                away: Sign::Negative,
+                run,
+                along: (0.48, 0.52),
+            };
+            let row = (&h, (0.0, 0.5), End::Start);
+            wedge_on_edge(&s, line, row, ((0.58, 0.62), (0.48, 0.52)))
         };
-        let read = |run: f64| {
-            wedge_on_edge(
-                &s,
-                (&h, (0.0, 0.5), End::Start),
-                ([iv0(0.6), iv0(0.5)], Axis::U, -1.0),
-                (Sign::Negative, iv0(-run), (0.48, 0.52)),
-                ((0.58, 0.62), (0.48, 0.52)),
-                &zero,
-            )
-        };
-        let side = read(0.05).expect("an edge longer than the side");
-        assert!(side.x.1 < 0.05, "{:?}", side.x);
-        assert!(read(0.03).is_none(), "an edge the side would run past");
+        let side = read(iv0(-0.05)).expect("an edge longer than the side");
+        assert!((0.04..0.041).contains(&side.x.1), "{:?}", side.x);
+        assert!(
+            read(iv0(-0.03)).is_none(),
+            "an edge the side would run past"
+        );
+        assert!(
+            read(iv((-0.05, -0.03))).is_none(),
+            "an edge the side may run past"
+        );
     }
 
     /// **A spline chart's iso line corner is refused where reflex**
@@ -44207,7 +44313,7 @@ mod presentation_rows {
     /// the walk decides reflex is presented.
     #[test]
     fn a_spline_charts_reflex_line_corner_is_refused_at_its_vertex() {
-        at_an_isos_corner([(0.6, 0.5), (0.85, 0.5), (1.1, 0.9)], |got| {
+        at_an_isos_corner([(0.6, 0.5), (0.85, 0.5), (1.1, 0.9)], (0.48, 0.52), |got| {
             assert_eq!(
                 got.err(),
                 Some(Unpresented::Structural(Stuck::at(vertex(1)))),
@@ -44959,6 +45065,7 @@ mod presentation_rows {
                         lap_width: None,
                     }),
                     on_edges: true,
+                    wedge: None,
                     stops,
                     open: false,
                 },
@@ -57440,6 +57547,7 @@ mod presentation_rows {
             whole: true,
             params: None,
             on_edges: false,
+            wedge: None,
             stops: Vec::new(),
             open: false,
         };
@@ -58026,6 +58134,7 @@ mod presentation_rows {
                 whole: false,
                 params: None,
                 on_edges: true,
+                wedge: None,
                 stops: Vec::new(),
                 open: false,
             },
@@ -65488,6 +65597,7 @@ mod presentation_rows {
                         lap_width: None,
                     }),
                     on_edges: true,
+                    wedge: None,
                     stops: Vec::new(),
                     open: false,
                 },
@@ -65584,6 +65694,7 @@ mod presentation_rows {
                         lap_width: None,
                     }),
                     on_edges: true,
+                    wedge: None,
                     stops: Vec::new(),
                     open: false,
                 },
@@ -65717,6 +65828,7 @@ mod presentation_rows {
                         lap_width: None,
                     }),
                     on_edges: true,
+                    wedge: None,
                     stops: Vec::new(),
                     open: false,
                 },
@@ -65827,6 +65939,7 @@ mod presentation_rows {
                         lap_width: None,
                     }),
                     on_edges: true,
+                    wedge: None,
                     stops: vec![vertex(1)],
                     open: false,
                 },
@@ -66298,6 +66411,7 @@ mod presentation_rows {
                         lap_width: None,
                     }),
                     on_edges: true,
+                    wedge: None,
                     stops: Vec::new(),
                     open: false,
                 },
@@ -66703,6 +66817,7 @@ mod presentation_rows {
                             lap_width: None,
                         }),
                         on_edges: true,
+                        wedge: None,
                         stops: Vec::new(),
                         open: false,
                     },
@@ -66762,6 +66877,7 @@ mod presentation_rows {
                             lap_width: None,
                         }),
                         on_edges: true,
+                        wedge: None,
                         stops: vec![vertex(1)],
                         open: false,
                     },
@@ -71615,6 +71731,7 @@ mod margin_rows {
             whole: true,
             params: None,
             on_edges: true,
+            wedge: None,
             open: false,
         }
     }

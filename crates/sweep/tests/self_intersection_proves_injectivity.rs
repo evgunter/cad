@@ -13320,10 +13320,17 @@ fn cut_loft(
         .iter()
         .map(|&h| SketchPlane::xy_at(Point3::new(0.0, 0.0, h)))
         .collect();
-    let loft = sweep::loft_body::<f64>(sections, &places, v_degree, tol())
-        .expect("the sections loft")
-        .body;
-    let r = 4.0 * at;
+    let loft = sweep::loft_body::<f64>(
+        sections,
+        &places,
+        &sweep::LoftMatch::InOrder,
+        v_degree,
+        tol(),
+    )
+    .expect("the sections loft")
+    .body;
+    // A brick wider than the sections of every loft cut here.
+    let r = 8.0 * heights.iter().copied().fold(0.0, f64::max);
     let under = sweep::test_support::brick::<f64>((-r, r), (-r, r), (-r, 0.0), tol());
     let place = geom_core::Affine3::translation(geom_core::Vec3::new(0.0, 0.0, at))
         * geom_core::Affine3::rotation_about_axis(
@@ -13353,6 +13360,54 @@ fn four_corners(r: f64, turn: f64, round: bool) -> ProfileLoop<f64> {
             })
             .collect(),
     )
+}
+
+/// **A wedge-0 kiss between two spline walls holds at a corner the cut
+/// makes**: the loft of
+/// [`a_lofted_wedge_0_kiss_holds_by_the_quadric_between_its_walls`], its
+/// [`lune`]'s sections equal, cut across the kiss level and leaning. The
+/// quadric between the two walls reads each in its chart's own coordinates,
+/// and beside the kiss's new end each wall is read at a corner. Every pair of
+/// spline walls that meet is asked alone, in the part of each cut whose cells
+/// first hold that end at a corner, and one whole body is.
+///
+/// Red if a wall is presented there as the wedge alone (`injective.rs`'s
+/// `Presented::on_its_edge`), which is no rectangle of the chart: the two
+/// walls refuse `SecondOrder` across the kiss. Red with no wedge too: two
+/// walls refuse `Departure` across each other seam.
+#[test]
+fn a_lofted_kiss_cut_across_holds_by_the_quadric_at_its_end() {
+    let sections = [vec![lune()], vec![lune()]];
+    let mut wrong = Vec::new();
+    for (at, lean, part, whole) in [
+        (0.4, 0.0, "above", true),
+        (0.3, 0.1, "above", false),
+        (0.6, 0.0, "below", false),
+        (0.7, 0.2, "below", false),
+    ] {
+        let what = format!("cut at {at} leaning {lean}, {part}");
+        let (_, body) = cut_loft(&sections, &[0.0, 1.0], 1, (at, lean))
+            .into_iter()
+            .find(|(name, _)| *name == part)
+            .expect("the part is built");
+        let pairs = adjacent(&body, false);
+        assert_eq!(pairs.len(), 5, "{what}: the walls' seams");
+        for (a, b) in pairs {
+            let report = pair_report(&body, a, b, BUDGET);
+            println!("[kiss] {what}: {:?} {:?}", report.verdict, report.receipt);
+            if !matches!(report.verdict, BoundVerdict::Holds) {
+                wrong.push(format!("{what}, {a:?} {b:?}: {:?}", report.verdict));
+            }
+        }
+        if whole {
+            let report = embedding(&body);
+            println!("[kiss] {what}: {:?} {:?}", report.verdict, report.receipt);
+            if !matches!(report.verdict, topo::clearance::Embedding::Embedded) {
+                wrong.push(format!("{what}: {:?}", report.verdict));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 /// Each of `bodies` is embedded, as built and moved half a metre.
