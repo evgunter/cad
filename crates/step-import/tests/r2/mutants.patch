@@ -1,0 +1,221 @@
+diff --git a/crates/editor-core/Cargo.toml b/crates/editor-core/Cargo.toml
+index 20f0b66cd..18ec2c673 100644
+--- a/crates/editor-core/Cargo.toml
++++ b/crates/editor-core/Cargo.toml
+@@ -192,3 +192,7 @@ geom-core = { path = "../geom-core", features = [
+ [[test]]
+ name = "all"
+ path = "tests/all.rs"
++
++[[test]]
++name = "r2_names"
++path = "tests/r2_names.rs"
+diff --git a/crates/sweep/Cargo.toml b/crates/sweep/Cargo.toml
+index 17cbfa93a..ebb3b48c8 100644
+--- a/crates/sweep/Cargo.toml
++++ b/crates/sweep/Cargo.toml
+@@ -128,3 +128,7 @@ rayon = { workspace = true }
+ [[test]]
+ name = "all"
+ path = "tests/all.rs"
++
++[[test]]
++name = "shells"
++path = "tests/shells.rs"
+diff --git a/crates/topo/src/shell.rs b/crates/topo/src/shell.rs
+index b5536251b..3c45d2f0a 100644
+--- a/crates/topo/src/shell.rs
++++ b/crates/topo/src/shell.rs
+@@ -2026,7 +2026,8 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
+                 _ => None,
+             };
+             match findings.as_slice().iter().find_map(crossed) {
+-                Some(rim) => rim::ends_meet(rim.sources[0]),
++                Some(rim) if crate::square_end::mutant() != 18 => rim::ends_meet(rim.sources[0]),
++                Some(_) => ShellError::NotValid { findings },
+                 None => ShellError::NotValid { findings },
+             }
+         })?;
+@@ -2066,6 +2067,7 @@ fn rims_clear<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
+     band: Band,
+ ) -> Result<(), ShellError<T>> {
+     use crate::clearance::{Budgets, Embedding, embedded};
++    if crate::square_end::mutant() == 6 { return Ok(()); }
+     let body = of.body();
+     let pad = crate::boxes::sweep_pad(band);
+     let boxes: Vec<(FaceKey, _)> = body
+@@ -2119,7 +2121,7 @@ fn rims_clear<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
+                     // Another solid may rest on the opening, as it did on
+                     // the opened face, with a record that says so.
+                     let rests = matches!(crossing, crate::clearance::Crossing::Coincidence { .. });
+-                    if rests && solid_of(*other) != solid_of(end) {
++                    if crate::square_end::mutant() != 21 && rests && solid_of(*other) != solid_of(end) {
+                         continue;
+                     }
+                     return Err(ShellError::RimCrosses {
+@@ -3876,6 +3878,7 @@ fn opening_depths<T: Decide>(
+                             let wall = (wall.expect_described(), wall.record().sense);
+                             crate::square_end::steepest(wall, curve.carrier().eval(mid), up)
+                         })
++                        .filter(|_| crate::square_end::mutant() != 19)
+                         .and_then(|at| curve.carrier().param_near(at, mid))
+                         // Past an end, the edge's nearest place is the end.
+                         .map(|t| t.max(t0).min(t1));
+@@ -3895,6 +3898,7 @@ fn opening_depths<T: Decide>(
+                 Ok(true)
+             )
+             .then_some(thickness * lean);
++            let depth = match crate::square_end::mutant() { 13 => None, 14 => Some(thickness), _ => depth };
+             depths.push((group.to_vec(), depth));
+         }
+     }
+diff --git a/crates/topo/src/shell/rim.rs b/crates/topo/src/shell/rim.rs
+index 88df42e04..d7a709bae 100644
+--- a/crates/topo/src/shell/rim.rs
++++ b/crates/topo/src/shell/rim.rs
+@@ -493,7 +493,7 @@ fn corner<T: Decide + crate::props::AtRestPolicy>(
+         let (_, curve, here, starts) = under(edge);
+         let runs = curve.carrier().deriv(here).normalize();
+         let leaves = if starts { runs } else { -runs };
+-        if sign(ShellRead::WallRises, out.dot(leaves) * site.thickness, site)? == Sign::Positive {
++        if crate::square_end::mutant() != 11 && sign(ShellRead::WallRises, out.dot(leaves) * site.thickness, site)? == Sign::Positive {
+             return Err(Barred::WallRises.at(site.named));
+         }
+     }
+@@ -581,6 +581,10 @@ fn corner<T: Decide + crate::props::AtRestPolicy>(
+     // Into the walls, away from the opening.
+     let from = point(body, start(body, edge));
+     let to = point(body, start(body, mate_of(body, edge)));
++    let m = crate::square_end::mutant();
++    if m == 1 {
++        return Ok(Corner::One { at: p, along: vec![along], parts });
++    }
+     let deeper = decide(
+         ShellRead::DeeperEnd,
+         Margin::of((q - p).dot((to - from).normalize())),
+@@ -589,11 +593,16 @@ fn corner<T: Decide + crate::props::AtRestPolicy>(
+     .map_err(|source| ShellError::Escalated {
+         source: source.erased(),
+     })?;
++    let high = deeper == Sign::Positive;
++    let (mut p, mut q) = (p, q);
++    if m == 2 {
++        if high { p = p + (q - p) * T::from_f64(0.1) } else { q = q + (p - q) * T::from_f64(0.1) }
++    }
+     Ok(Corner::Step {
+         before: p,
+         after: q,
+         along,
+-        before_is_high: deeper == Sign::Positive,
++        before_is_high: if m == 12 { !high } else { high },
+     })
+ }
+ 
+@@ -628,6 +637,9 @@ fn one_surface<T: Decide>(
+     if core::ptr::eq(a, b) {
+         return Ok(true);
+     }
++    let m = crate::square_end::mutant();
++    if m == 4 { return Ok(false); }
++    if m == 5 && a.end.swept.is_none() && b.end.swept.is_none() { return Ok(true); }
+     if a.end.swept.is_some() || b.end.swept.is_some() {
+         return Ok(false);
+     }
+@@ -636,13 +648,14 @@ fn one_surface<T: Decide>(
+             .unwrap_or_else(|| unreachable!("a square end is a plane, a cylinder or a cone"))
+     };
+     let ball = ball_of([a, b]);
+-    geom_brep::carrier_eq(
++    let read = geom_brep::carrier_eq(
+         &desc(&a.end),
+         &desc(&b.end),
+         &geom_brep::ConsumedExtent::new(ball),
+         site.band,
+-    )
+-    .map(|relation| relation == geom_brep::CarrierRelation::SameOriented)
++    );
++    if m == 9 && read.is_err() { return Ok(true); }
++    read.map(|relation| relation == geom_brep::CarrierRelation::SameOriented)
+     .map_err(|error| match error {
+         geom_brep::CarrierEqError::Escalated { diag, .. } => ShellError::Escalated { source: diag },
+         _ => cannot(
+@@ -799,7 +812,7 @@ fn place<T: Decide + crate::props::AtRestPolicy>(
+             body.set_edge_curve(r.twin, spec, site.tol).map_err(&rim)?;
+             // At a corner that turns into the opening a patch runs on past
+             // its edge, to where the inner walls meet.
+-            if let Some(Swept::Cylinder(swept)) = &r.end.swept {
++            if crate::square_end::mutant() != 20 && let Some(Swept::Cylinder(swept)) = &r.end.swept {
+                 let past = |over: T| {
+                     let over = over * r.carried.deriv(from).norm();
+                     sign(ShellRead::RimRuns, over, site).map(|s| s == Sign::Positive)
+@@ -1037,7 +1050,8 @@ fn step<T: Decide>(body: &Body<T>, face: FaceKey) -> SquareEnd<T> {
+     let hes = body.proven_face(face).half_edges();
+     let at = |i: usize| point(body, start(body, hes[i]));
+     let (a, b, c) = (at(0), at(1), at(2));
+-    crate::square_end::flat(a, (b - a).cross(c - a), b - a)
++    let n = (b - a).cross(c - a);
++    crate::square_end::flat(a, if crate::square_end::mutant() == 3 { -n } else { n }, b - a)
+ }
+ 
+ /// Whether the opened side of a rim whose end is one plane holds the
+@@ -1087,6 +1101,7 @@ fn across<T: Decide + crate::props::AtRestPolicy>(
+         // A cone's patch ends at a corner only by one of its rulings.
+         return Ok(straight);
+     }
++    if crate::square_end::mutant() == 17 { return Ok(straight); }
+     if let Some(Swept::Cylinder(swept)) = swept {
+         // It is a ruling where either place is the other's, carried in.
+         let rules = |outer: Point3<T>, inner: Point3<T>| {
+diff --git a/crates/topo/src/square_end.rs b/crates/topo/src/square_end.rs
+index 916f554a4..d5fa537c7 100644
+--- a/crates/topo/src/square_end.rs
++++ b/crates/topo/src/square_end.rs
+@@ -257,18 +257,25 @@ fn patch<T: Decide>(
+     Some(SquareEnd {
+         surface: swept.surface(edge.span, band)?,
+         // The chart's normal is `forward × −normal`.
+-        sense: FaceSense::of_same_sense(!edge.along),
++        sense: FaceSense::of_same_sense(if mutant() == 16 { edge.along } else { !edge.along }),
+         swept: Some(Swept::Cylinder(swept)),
+     })
+ }
+ 
++/// Which mutant runs (review only).
++pub(crate) fn mutant() -> u32 {
++    static M: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
++    *M.get_or_init(|| std::env::var("R2_MUT").ok().and_then(|v| v.parse().ok()).unwrap_or(0))
++}
++
+ impl<T: Decide> SweptCylinder<T> {
+     /// `p`, a point of the wall's face, on the wall's inner side.
+     pub(crate) fn inward(&self, p: Point3<T>) -> Point3<T> {
+         let axis = self.frame.axis();
+         let from = p - self.frame.origin();
+         let along = axis * from.dot(axis);
+-        self.frame.origin() + along + (from - along) * self.kept
++        let kept = if mutant() == 7 { self.kept * T::from_f64(1.002) } else { self.kept };
++        self.frame.origin() + along + (from - along) * kept
+     }
+ 
+     /// The plane the inner side of the end is in.
+@@ -518,7 +525,7 @@ fn cone_patch<T: Decide>(
+         Sign::Negative => (-square, -k),
+         Sign::Zero => return Err(NoSquareEnd::NoKind),
+     };
+-    let carry = sense.signed(thickness);
++    let carry = sense.signed(if mutant() == 8 { thickness * T::from_f64(0.98) } else { thickness });
+     // The certificate of an edge on the patch reads its normals piece by
+     // piece, and a cone's turn by more within one than a cylinder's.
+     let arcs = unit_arc(turn, 7, radius, band);
+@@ -642,8 +649,9 @@ impl<T: Decide> Turn<'_, T> {
+     }
+ 
+     fn sign(&self, read: SquareEndRead, length: T) -> Result<Sign, NoSquareEnd> {
+-        decide(read, Margin::of(length), self.band)
+-            .map_err(|source| NoSquareEnd::Undecided(source.erased()))
++        let read = decide(read, Margin::of(length), self.band);
++        if mutant() == 10 && read.is_err() { return Ok(Sign::Zero); }
++        read.map_err(|source| NoSquareEnd::Undecided(source.erased()))
+     }
+ 
+     /// The sense of an end whose chart normal at `q` is `chart`.
