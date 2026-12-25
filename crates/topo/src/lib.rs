@@ -404,6 +404,11 @@ mod node_lens;
     reason = "test fixtures state their frames and circles raw (clippy.toml, the frame mints)"
 )]
 mod test_support_fixtures;
+// A corner stood in the band's gap of a face, shared by the split's rows
+// and the Boolean's.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod gap_end_fixtures;
 // The holes-meeting-at-a-vertex fixture geometry and its corner check,
 // shared with editor-core's rows over the same bodies.
 #[cfg(any(test, feature = "test-support"))]
@@ -1573,11 +1578,12 @@ pub mod test_support {
         (key, defect)
     }
 
-    /// A decision's [`offer_key`]: a coincidence's drops what its door
-    /// read of the declaration.
+    /// The key [`offer_key`] gives a decision: a coincidence's drops what
+    /// its door read of the declaration, and an edge end's which end it is.
     fn decision_key(d: crate::BooleanDecision) -> String {
         match d {
             crate::BooleanDecision::Coincidence(which, _) => format!("Coincidence({which:?})"),
+            crate::BooleanDecision::EdgeEnd(end) => format!("EdgeEnd({:?})", end.question()),
             other => format!("{other:?}"),
         }
     }
@@ -1587,13 +1593,12 @@ pub mod test_support {
     /// question to that reading), each pair derived from the map the
     /// raisers route by (`LeverArm::reading`).
     pub fn offer_same_decision(a: &str, b: &str) -> bool {
-        use crate::{BooleanDecision, DeclarationRead, LeverArm};
         let key = decision_key;
         a == b
-            || LeverArm::ALL.into_iter().any(|gate| {
+            || crate::LeverArm::ALL.into_iter().any(|gate| {
                 let (g, r) = (
-                    key(BooleanDecision::LeverArm(gate)),
-                    key(gate.reading(DeclarationRead::Moot)),
+                    key(crate::BooleanDecision::LeverArm(gate)),
+                    key(gate.reading(crate::DeclarationRead::Moot)),
                 );
                 (a, b) == (g.as_str(), r.as_str()) || (a, b) == (r.as_str(), g.as_str())
             })
@@ -1789,11 +1794,11 @@ pub use boolean::{
     BooleanResult, BooleanResultKind, CarriedRecord, CarrierRegion, CarryRefusal, Cell, Coincide,
     CompletedPolygonPair, Contact, ContactKind, ContactPairError, ContactRecords, DeclarationRead,
     DiscardRow, EdgeCarrierSite, EdgeInBand, EdgeInFaceGap, EdgeJoin, EdgePieceClass, EeContact,
-    EfContact, FaceDescent, FaceSource, Fusions, GlueVerdict, Held, HeldRefusal, Holdings,
-    JOIN_LEVER, JOIN_SUBJECT, JoinReading, JoinRefusal, JoinUndecided, JudgedRow, JunctionEndGap,
-    LeverArm, LineUnread, LineWedgeFault, LostRegion, LostRegions, LostStretch, MemberFace,
-    NaryEnd, NaryJudgement, NaryMember, NaryOp, NaryPlaced, NaryPlacedRun, NaryRefusal, NaryRun,
-    NarySide, NaryStep, NaryTaken, NodeWhy, NullEdgePairRecord, Operand, OperandKeys,
+    EfContact, EndAtFace, FaceDescent, FaceSource, Fusions, GlueVerdict, Held, HeldRefusal,
+    Holdings, JOIN_LEVER, JOIN_SUBJECT, JoinReading, JoinRefusal, JoinUndecided, JudgedRow,
+    JunctionEndGap, LeverArm, LineUnread, LineWedgeFault, LostRegion, LostRegions, LostStretch,
+    MemberFace, NaryEnd, NaryJudgement, NaryMember, NaryOp, NaryPlaced, NaryPlacedRun, NaryRefusal,
+    NaryRun, NarySide, NaryStep, NaryTaken, NodeWhy, NullEdgePairRecord, Operand, OperandKeys,
     OperandRecords, OverlapRefusal, PairRefusalSite, PairSite, PairTaken, PairUnread,
     PierceRingRecord, Placed, PlacedBooleanError, PoisonedDatum, ReductionContacts, RefusedRow,
     RegionCell, RegionMeeting, RegionMeets, SectionUnbuilt, SectorRead, SectorRung, SelfCheck,
