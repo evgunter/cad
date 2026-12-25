@@ -27,7 +27,7 @@ Taken on `main` at `c0ebea16df` and again with PR 9707 (`15ca9d2c42`) merged. Ev
 |---|---|---|
 | `degree1_loft_slabs`, the arc refined at non-uniform breaks at v-degree 2 | `ContactTurns` ×3, `ContactUndecided` ×2 | refused `MixedDihedral` |
 | `self_intersection_proves_injectivity`, the carvetail (2 rows, `f64` and `Interval`) | `ContactTurns` ×5 | only constructed, never finished; the rows read it as crossing itself |
-| `a_loft_refusal_asks_for_what_the_loop_can_take`, a circle split in 4 against a rectangle, either way up | `ContactTurns` ×4 | refused `MixedDihedral` |
+| `a_loft_refusal_asks_for_what_the_loop_can_take` (left the tree; `git show f89a44d0aeb:crates/editor-core/tests/<it>.rs`), a circle split in 4 against a rectangle, either way up | `ContactTurns` ×4 | refused `MixedDihedral` |
 | the same file, a round of 2 arcs (circle, split circle, semicircles) against the keyhole, either way up | `NotTransverse` ×2 | builds, but its walls cross each other between the sections, so it is no valid body (`the-at-rest-gate-certifies-embedding`) |
 
 The demo tour's 33 lofts (skinned, klein, project box, teapot, lily) state every junction as a shared row, on both trees.

@@ -329,7 +329,8 @@ fn targets<S>(step: &ProgramStep<S>) -> Vec<&ProgramTarget<S>> {
         match spec {
             ProgramArcData::Bulge { target, .. }
             | ProgramArcData::Via { target, .. }
-            | ProgramArcData::Center { target, .. } => Some(target),
+            | ProgramArcData::Center { target, .. }
+            | ProgramArcData::End { target } => Some(target),
             ProgramArcData::Radius { .. }
             | ProgramArcData::Sweep { .. }
             | ProgramArcData::ArcLen { .. } => None,

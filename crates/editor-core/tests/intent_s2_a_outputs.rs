@@ -475,6 +475,7 @@ fn every_node_shape_states_its_signature() {
         "Tube -> [body:Body, space:Space]",
         "HollowTube -> [body:Body, space:Space]",
         "Loft -> [body:Body, space:Space]",
+        "Loft -> [body:Body, space:Space]",
         "Sweep -> [body:Body, space:Space]",
         "Fillet -> [body:Body]",
         "Chamfer -> [body:Body]",
