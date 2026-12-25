@@ -100,8 +100,8 @@ enum Mem {
     Prism(Vec<Vec<(f64, f64)>>, f64, f64),
     /// A profile in the xz plane at y = y1, extruded toward −y by dy.
     Side(Vec<(f64, f64)>, f64, f64),
-    /// A rod about the z axis, up from z = 0: its radius and its height.
-    Rod(f64, f64),
+    /// A rod about the z axis: its radius, its foot's z and its height.
+    Rod(f64, f64, f64),
     /// A profile in the yz plane at x = x0, extruded toward +x by dx.
     Along(Vec<(f64, f64)>, f64, f64),
 }
@@ -123,7 +123,7 @@ fn add(doc: ProfileDoc, root: Option<RecipeNodeId>, m: &Mem) -> (ProfileDoc, Rec
                 axes_at([0.0, 0.0, *z0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
             )
         }
-        Mem::Rod(r, dz) => {
+        Mem::Rod(r, z0, dz) => {
             let square = vec![(0.0, 0.0), (1.0, 0.0), (1.0, 1.0)];
             let mut profile = crate::fixture::desc(vec![square]);
             profile.loops = vec![LoopProgram::Circle {
@@ -133,7 +133,7 @@ fn add(doc: ProfileDoc, root: Option<RecipeNodeId>, m: &Mem) -> (ProfileDoc, Rec
             let (doc, p) = insert(doc, Node::Profile(profile));
             (
                 extrude(doc, p, *dz),
-                axes_at([0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
+                axes_at([0.0, 0.0, *z0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
             )
         }
         Mem::Along(pts, x0, dx) => {
@@ -3565,6 +3565,26 @@ fn a_resting_tools_lost_bottom_is_cited_across_the_rim() {
     );
 }
 
+/// A prism whose edge lies on the wall of a rod of radius 3, from inside, at
+/// `degrees` about its axis, and runs past both its ends.
+fn wedge_in_a_rod(degrees: f64) -> Mem {
+    let (y, x) = degrees.to_radians().sin_cos();
+    let at = |u: f64, v: f64| (3.0 * x + u * x - v * y, 3.0 * y + u * y + v * x);
+    let tri = vec![at(0.0, 0.0), at(-1.0, 0.5), at(-1.0, -0.5)];
+    Mem::Prism(vec![tri], -1.0, 6.0)
+}
+
+/// The cells of each row of `node` that says that an edge lies on a wall, with
+/// what it says of the two.
+fn edges_on_walls(doc: &ProfileDoc, node: RecipeNodeId) -> Vec<(topo::Relation, Vec<NamedCell>)> {
+    let ev = run(doc);
+    let rows = ev.stand(node).ok().unwrap().coincidences().to_vec();
+    let on_wall =
+        |row: &&editor_core::NamedCoincidence| row.site == topo::DecisionSite::LineOnCurvedFace;
+    let rows = rows.iter().filter(on_wall);
+    rows.map(|row| (row.relation, row.cells.clone())).collect()
+}
+
 /// **A rod's wall that tools part along a ruling each is named alike in every
 /// order, and each tool's edge is said to lie in the half that it lies in.** The
 /// tools reach the wall from inside, along a line and no more. The first cut
@@ -3572,30 +3592,19 @@ fn a_resting_tools_lost_bottom_is_cited_across_the_rim() {
 /// its edge and the half, as the tool's own judgement against the rod says.
 #[test]
 fn a_tools_edge_on_a_rods_wall_is_in_the_half_that_holds_it() {
-    let wedge = |degrees: f64| {
-        let (y, x) = degrees.to_radians().sin_cos();
-        let at = |u: f64, v: f64| (3.0 * x + u * x - v * y, 3.0 * y + u * y + v * x);
-        let tri = vec![at(0.0, 0.0), at(-1.0, 0.5), at(-1.0, -0.5)];
-        Mem::Prism(vec![tri], -1.0, 6.0)
-    };
     // The halves part at 0 and 180 degrees.
     for degrees in [&[90.0, 270.0][..], &[60.0, 120.0], &[30.0, 100.0, 250.0]] {
-        let mut members = vec![("p", Mem::Rod(3.0, 4.0))];
-        members.extend(
-            ["a", "b", "c"]
-                .into_iter()
-                .zip(degrees.iter().map(|&d| wedge(d))),
-        );
+        let wedges = degrees.iter().map(|&d| wedge_in_a_rod(d));
+        let mut members = vec![("p", Mem::Rod(3.0, 0.0, 4.0))];
+        members.extend(["a", "b", "c"].into_iter().zip(wedges));
         let at = labelled("a_rod_parted_along_rulings", members);
         let read = cut_by_order(&at);
         let first = read[0].1.as_ref().unwrap();
         let walls = first.iter().filter(|(of, _)| of.starts_with("p:curved"));
         let pieces: usize = walls.map(|(_, pieces)| pieces.len()).sum();
         assert_eq!(pieces, degrees.len(), "{first:?}");
-        assert!(
-            read.iter().all(|(_, got)| got.as_ref().ok() == Some(first)),
-            "{read:?}"
-        );
+        let alike = |got: &SplitsRead| got.as_ref().ok() == Some(first);
+        assert!(read.iter().all(|(_, got)| alike(got)), "{read:?}");
         for tools in permutations(&(1..at.1.len()).collect::<Vec<_>>()) {
             let (doc, ids, _) = &at;
             let tool = tools.iter().map(|&i| ids[i].into()).collect();
@@ -3606,31 +3615,54 @@ fn a_tools_edge_on_a_rods_wall_is_in_the_half_that_holds_it() {
                     tool: editor_core::Bodies::spelled(tool),
                 },
             );
-            let ev = run(&doc);
-            let rows = ev.stand(node).ok().unwrap().coincidences().to_vec();
-            let lies = rows
-                .iter()
-                .filter(|row| row.site == topo::DecisionSite::LineOnCurvedFace);
-            for row in lies {
-                assert_eq!(
-                    row.relation,
-                    topo::Relation::OnCarrier,
-                    "{tools:?}: {row:?}"
-                );
+            for (relation, cells) in edges_on_walls(&doc, node) {
+                let two = (relation, cells.len()) == (topo::Relation::OnCarrier, 2);
+                assert!(two, "{tools:?}: {relation:?} {cells:?}");
             }
-            let halves = rows.iter().filter(|row| {
-                let of_rod = |cell: &&NamedCell| {
-                    matches!(cell, NamedCell::Entity { input, .. }
-                    if doc.defined_by(*input).map(|(node, _)| node) == Some(ids[0]))
-                };
-                row.cells.iter().filter(of_rod).count() > 1
-            });
-            assert_eq!(
-                halves.count(),
-                0,
-                "{tools:?}: a row that names both halves: {rows:?}"
-            );
         }
+    }
+}
+
+/// **An edge that two of a wall's cells hold is said to lie in both, and in no
+/// other.** Two rods stacked end on end have a wall of four quarters, two at
+/// each side, which the first cut leaves one face. The second tool's edge runs
+/// up two of them.
+#[test]
+fn a_tools_edge_up_two_rods_walls_is_in_the_two_quarters_that_hold_it() {
+    let members = vec![
+        ("p", Mem::Rod(3.0, 0.0, 2.0)),
+        ("q", Mem::Rod(3.0, 2.0, 2.0)),
+        ("a", wedge_in_a_rod(90.0)),
+        ("b", wedge_in_a_rod(250.0)),
+    ];
+    let (doc, ids, _) = labelled("two_rods_parted_along_rulings", members);
+    let (doc, rods) = crate::fixture::union_over(doc, &ids[..2]);
+    for tools in [[2, 3], [3, 2]] {
+        let (doc, node) = insert(
+            doc.clone(),
+            Node::Subtract {
+                from: rods.into(),
+                tool: editor_core::Bodies::spelled(tools.map(|i| ids[i].into()).to_vec()),
+            },
+        );
+        let rows = edges_on_walls(&doc, node);
+        let meets: Vec<_> = rows
+            .iter()
+            .filter(|(relation, _)| *relation == topo::Relation::Meet)
+            .collect();
+        let [(_, meet)] = meets.as_slice() else {
+            panic!("{tools:?}: one row of the second tool's edge: {rows:?}")
+        };
+        assert_eq!(
+            meet.len(),
+            3,
+            "{tools:?}: the edge and two quarters: {meet:?}"
+        );
+        // Each pair of the row's edge and a quarter is a judged row's.
+        let judged = rows.iter().filter(|(relation, cells)| {
+            *relation == topo::Relation::OnCarrier && cells.iter().all(|c| meet.contains(c))
+        });
+        assert_eq!(judged.count(), 2, "{tools:?}: {rows:?}");
     }
 }
 
