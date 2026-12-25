@@ -512,7 +512,7 @@ mod driven {
             ("a refused step", |d| {
                 let at = verb_of(d, 2);
                 pick(d, at, "continue smoothly");
-                assert!(d.shows("refused at step"), "premise: {}", d.dump());
+                assert!(d.shows("FAILED"), "premise: {}", d.dump());
             }),
             ("a row with no verb", |d| {
                 let at = handle(d, 2);
