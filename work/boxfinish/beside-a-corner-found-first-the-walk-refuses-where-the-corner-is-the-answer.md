@@ -2,11 +2,13 @@
 id: beside-a-corner-found-first-the-walk-refuses-where-the-corner-is-the-answer
 kind: issue
 title: Beside a meeting it has already found, the curve-pair walk refuses pieces that hold that meeting alone, at f64 and over a box
-status: review
+status: closed
 opened: 2026-12-25
 priority: P2
 cost: M
 branch: boxfinish/a-boxed-lofts-copies-census-as-the-nominal
+closed: 2026-12-25
+pr: 11002
 ---
 
 **Tier: DUAL, letter M** (the BOXFINISH orchestrator): the walk is under every Boolean and every census
@@ -37,5 +39,5 @@ joined to it within the band, so the pieces are settled and nothing beside it is
 
 ## What is left
 
-A bent rail at a corner whose side moves by a fifth of its length (`± 0.1` on `0.5`) still spends the
-budget in some shapes at `Sym<Interval>`, and in more at bare `Interval`.
+Of 60 shapes of a corner whose side is `0.5` m long, all answer at `Sym<Interval>` over `± 0.01`, and 53
+over `± 0.05`. The other seven refuse there, which nothing was traced for. No document is known to need them.
