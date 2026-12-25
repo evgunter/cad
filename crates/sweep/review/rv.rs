@@ -156,6 +156,18 @@ fn overlap(a: &dyn Fn(P2) -> f64, b: &dyn Fn(P2) -> f64, walls: &[Vec<P2>], with
     best
 }
 
+/// How far the origin stands from the section's sides that do not end there.
+fn rest_of(s: &Sec) -> f64 {
+    (1..s.len() - 1)
+        .map(|i| {
+            let ((x, y, _), (u, v, _)) = (s[i], s[i + 1]);
+            let (ex, ey) = (u - x, v - y);
+            let t = (-(x * ex + y * ey) / (ex * ex + ey * ey)).clamp(0.0, 1.0);
+            (x + t * ex).hypot(y + t * ey)
+        })
+        .fold(f64::MAX, f64::min)
+}
+
 /// The points of the section's arc leaving vertex `i` near the origin.
 fn along(p: P2, q: P2, b: f64, from_p: bool) -> Vec<P2> {
     if b == 0.0 {
@@ -368,7 +380,12 @@ fn cylinders<T: Decide + CertifiedPolicy + CertifiedBounds>(seed: u64, n: usize,
             }
         }
         let whole = overlap(&da, &db, &walls, f64::MAX);
-        let near = overlap(&da, &db, &walls, 0.98 * own.min(w1).min(w2));
+        let near = overlap(
+            &da,
+            &db,
+            &walls,
+            0.98 * own.min(w1).min(w2).min(rest_of(&a)),
+        );
         for (p, v, each) in topo::test_support::review_touches(&m, tol()) {
             let _ = p;
             if v.starts_with("Rest") {
@@ -828,7 +845,7 @@ fn plans(seed: u64, n: usize) {
             let whole = overlap(&da, &db, &walls, f64::MAX);
             let w = (0.0, -p.z);
             let fill = depth(&plan, w).min(hole.as_ref().map_or(f64::MAX, |h| -depth(h, w)));
-            let near = overlap(&da, &db, &walls, 0.98 * own.min(fill));
+            let near = overlap(&da, &db, &walls, 0.98 * own.min(fill).min(rest_of(&a)));
             let wrong = if v.starts_with("Rest") {
                 rest += 1;
                 near > z
