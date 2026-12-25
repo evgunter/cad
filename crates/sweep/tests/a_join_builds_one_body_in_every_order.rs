@@ -43,9 +43,6 @@ pub(crate) struct Shape {
     contacts: usize,
 }
 
-<<<<<<< HEAD
-pub(crate) fn shape(result: &topo::BooleanBody<f64>) -> Shape {
-=======
 /// Where a point stands, finer than the least length any of these bodies
 /// holds.
 fn place(p: Point3<f64>) -> String {
@@ -53,8 +50,7 @@ fn place(p: Point3<f64>) -> String {
     format!("{} {} {}", on(p.x), on(p.y), on(p.z))
 }
 
-fn shape(result: &topo::BooleanBody<f64>) -> Shape {
->>>>>>> boxfinish/a-round-hole-that-grows-certifies-once-cut
+pub(crate) fn shape(result: &topo::BooleanBody<f64>) -> Shape {
     let body = &result.body;
     let at = |v: VertexKey| {
         let p = body.get_point(body.get_vertex(v).unwrap().point).unwrap();
