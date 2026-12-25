@@ -5446,7 +5446,6 @@ fn ef_overlap_lane<T: crate::props::AtRestPolicy>(
                 margin,
             });
         } else if !in_one_solid(body, e.key, f.key) {
-            declared.vouch(TouchSite::EdgeInFace(e.key, f.key));
         } else {
             errors.extend(edge_in_own_face(
                 body,
