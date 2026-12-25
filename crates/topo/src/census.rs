@@ -16155,9 +16155,10 @@ pub struct RecordedAtRest {
     /// them ([`crate::DecisionSite::CensusAtRest`]).
     pub rows: Vec<crate::OwnRow>,
     /// Every other finding, in the census's order: a touch inside one
-    /// group (that group's defect, D1 (iii)), every touch between two
-    /// groups the census found interpenetrating, and whatever else the
-    /// census refuses.
+    /// group (that group's defect, D1 (iii)), an overlap of two groups and
+    /// each touch between them that is not a rest, every touch between two
+    /// groups the census could not clear, and whatever else the census
+    /// refuses.
     pub findings: Vec<ValidationError>,
 }
 
@@ -16181,96 +16182,229 @@ type GroupPair = (u32, u32);
 /// group, and no touch of it is recorded. Where everything is one group
 /// nothing is recorded, and the census is an op's finished-body gate.
 ///
-/// **Two groups that interpenetrate have nothing recorded.** Where the
-/// census finds the pair's material overlapping, or cannot clear it —
-/// an instance's vertex inside the other's material, an edge piercing
-/// a face, a crossing whose side test reads `SameSide` or does not
-/// decide, a cross-solid pair it cannot look at — every touch between
-/// the two stays a finding: the census reads an overlap off those
-/// touches, and a record would erase the evidence. A touch inside one
-/// group stays a finding too.
+/// **Between two groups whose materials overlap, a touch is recorded
+/// where it is a rest**: where the census's own reading of the touch
+/// ([`read_touch`]) decides the two materials apart beside it. Two pieces
+/// can overlap in one place and rest on each other in another, and both are
+/// said. Every other touch between them is the overlap's shadow, or does
+/// not read, and stays a finding. A record can answer for the touches an
+/// overlap was read off: where the last pass says no overlap of a pair that
+/// an earlier one decided, that earlier pass's findings of it are said.
+///
+/// **A touch is said once.** Its record is minted once, and what the census
+/// still finds of the same two cells is left out beside it: a stretch of an
+/// edge in a face stands until each of its ends is backed too
+/// ([`ef_bound_backed`]), and an end that is not is an event of its own,
+/// with its own finding. The materials stand alike all along one pair of
+/// cells, so the record answers for every stretch. Where nothing else is
+/// said of the pair, no finding says what stands, and the touch stays one.
+///
+/// **Two groups the census cannot clear have nothing recorded**: beside a
+/// crossing whose side test does not decide, or a cross-solid pair it
+/// cannot look at, with no overlap decided between the two, every touch
+/// stays a finding, since a later reading may take the overlap off it. A
+/// touch inside one group stays a finding too.
 ///
 /// `census` is the caller's door to the tier-3′ pass over `body` with
 /// the records it is handed (its at-rest policy, or the certificate
-/// form an import keeps): this door decides nothing of its own, and
-/// what it records is only what that pass found. **It must answer the
+/// form an import keeps), and `band` must be the band that door decides
+/// with, since the touches it finds are read for sides at it. What
+/// is recorded is only what that pass found. **It must answer the
 /// same for the same body and records**: the loop ends on a pass that
 /// changed nothing because another would find what it found.
-pub fn record_at_rest<T: Real>(
+pub fn record_at_rest<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     contacts: &ContactRecords,
     mut census: impl FnMut(&ContactRecords) -> Vec<ValidationError>,
     group: &dyn Fn(crate::SolidKey) -> Option<u32>,
+    band: Band,
 ) -> RecordedAtRest {
     let groups = |x: crate::SolidKey, y: crate::SolidKey| -> Option<GroupPair> {
         let (gx, gy) = (group(x)?, group(y)?);
         (gx != gy).then_some((gx.min(gy), gx.max(gy)))
     };
-    let mut minted: Vec<(GroupPair, crate::OwnRow, crate::Contact)> = Vec::new();
-    let mut overlapping: std::collections::BTreeSet<GroupPair> = std::collections::BTreeSet::new();
+    let pair_of =
+        |solids: Option<(crate::SolidKey, crate::SolidKey)>| solids.and_then(|(x, y)| groups(x, y));
+    let mut minted: Vec<Minted> = Vec::new();
+    // Each pair decided to overlap, with the findings that decided it.
+    let mut overlaps: std::collections::BTreeMap<GroupPair, Vec<ValidationError>> =
+        std::collections::BTreeMap::new();
+    let mut uncleared: BTreeSet<GroupPair> = BTreeSet::new();
     let mut pass = 0;
     loop {
         pass += 1;
         let read = minted.len();
-        let mut findings = census(&cite_minted(contacts, &minted));
-        overlapping.extend(
-            findings
-                .iter()
-                .filter_map(|f| census_uncleared_solids(body, f))
-                .filter_map(|(x, y)| groups(x, y)),
-        );
-        minted.retain(|(pair, ..)| !overlapping.contains(pair));
-        let held = minted.len();
-        if pass <= MINTING_PASSES {
-            findings.retain(|finding| {
-                let touch = recordable(body, finding, &groups)
-                    .filter(|(pair, ..)| !overlapping.contains(pair));
-                let kept = touch.is_none();
-                minted.extend(touch);
-                kept
-            });
+        let held = cite_minted(contacts, &minted);
+        let found = census(&held);
+        let mut decided: std::collections::BTreeMap<GroupPair, Vec<ValidationError>> =
+            std::collections::BTreeMap::new();
+        for finding in &found {
+            if let Some(pair) = pair_of(census_interference_solids(body, finding)) {
+                decided.entry(pair).or_default().push(finding.clone());
+            }
+            uncleared.extend(pair_of(census_uncleared_solids(body, finding)));
+        }
+        for (pair, findings) in decided {
+            overlaps.entry(pair).or_insert(findings);
+        }
+        let reader = std::cell::OnceCell::new();
+        // A touch recorded before its pair's overlap was found is held to
+        // the same reading as one found beside it.
+        let stands = |touch: &Minted| {
+            if overlaps.contains_key(&touch.pair) {
+                reader
+                    .get_or_init(|| RestReader::of(body, &held, &found, band))
+                    .rests(touch.site)
+            } else {
+                !uncleared.contains(&touch.pair)
+            }
+        };
+        minted.retain(|touch| stands(touch));
+        let kept = minted.len();
+        // Each finding not recorded, with the touch it is where it is one
+        // between two groups.
+        let mut left: Vec<(ValidationError, Option<Minted>)> = Vec::new();
+        for finding in &found {
+            let touch = recordable(body, finding, &groups);
+            match touch {
+                Some(touch)
+                    if pass <= MINTING_PASSES
+                        && !minted.iter().any(|held| held.contact == touch.contact)
+                        && stands(&touch) =>
+                {
+                    minted.push(touch);
+                }
+                touch => left.push((finding.clone(), touch)),
+            }
         }
         // The passes end: past the last that mints, each one that another
         // follows dropped a touch.
-        let (dropped, recorded) = (held < read, held < minted.len());
-        if !dropped && !recorded {
-            return RecordedAtRest {
-                records: cite_minted(&ContactRecords::default(), &minted),
-                rows: minted.into_iter().map(|(_, row, _)| row).collect(),
-                findings,
-            };
+        let (dropped, recorded) = (kept < read, kept < minted.len());
+        if dropped || recorded {
+            continue;
         }
+        // Whether a finding is of a touch that is recorded.
+        let held = |touch: &Option<Minted>| {
+            let touch = touch.as_ref()?;
+            let held = minted.iter().any(|held| held.contact == touch.contact);
+            held.then_some(touch.pair)
+        };
+        let others: BTreeSet<GroupPair> = left
+            .iter()
+            .filter(|(_, touch)| held(touch).is_none())
+            .filter_map(|(finding, _)| pair_of(census_finding_solids(body, finding)))
+            .collect();
+        let mut findings: Vec<ValidationError> = left
+            .iter()
+            .filter(|(_, touch)| held(touch).is_none_or(|pair| !others.contains(&pair)))
+            .map(|(finding, _)| finding.clone())
+            .collect();
+        for (pair, decided) in overlaps {
+            let said = findings
+                .iter()
+                .any(|f| pair_of(census_interference_solids(body, f)) == Some(pair));
+            if !said {
+                findings.extend(decided);
+            }
+        }
+        return RecordedAtRest {
+            records: cite_minted(&ContactRecords::default(), &minted),
+            rows: minted.into_iter().map(|touch| touch.row).collect(),
+            findings,
+        };
+    }
+}
+
+/// A touch between two groups that [`record_at_rest`] records.
+struct Minted {
+    pair: GroupPair,
+    row: crate::OwnRow,
+    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+    contact: crate::Contact,
+    /// Where the finding puts it, which the record's two cells do not say of
+    /// two edges: whether they cross or lie along each other. `None` for two
+    /// faces on one plane, opposed.
+    site: Option<TouchSite>,
+}
+
+/// **Whether a touch between two solids is a rest**, over one pass of the
+/// census: the materials of the two decided apart beside it
+/// ([`read_touch`]), read with what the pass's records and findings tie to
+/// its point.
+struct RestReader<'a, T: Real> {
+    body: &'a Body<T>,
+    geo: Geo<T>,
+    ties: Ties,
+    read: core::cell::RefCell<std::collections::BTreeMap<TouchUnit, Option<Unrest<T>>>>,
+    band: Band,
+}
+
+impl<'a, T: geom_brep::ScalarLanes> RestReader<'a, T> {
+    /// The reader over the pass that read `contacts` and found `findings`.
+    fn of(
+        body: &'a Body<T>,
+        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+        contacts: &ContactRecords,
+        findings: &[ValidationError],
+        band: Band,
+    ) -> Self {
+        let geo = snapshot(body);
+        let ties = Ties::of(&Declared::index(&geo, contacts), findings);
+        Self {
+            body,
+            geo,
+            ties,
+            read: core::cell::RefCell::default(),
+            band,
+        }
+    }
+
+    /// Whether the touch at `site` is a rest. Two faces on one plane,
+    /// opposed and sharing area (`None`), are one: each has its own material
+    /// behind it, on its own side of the plane.
+    fn rests(&self, site: Option<TouchSite>) -> bool {
+        site.is_none_or(|site| {
+            read_touch(
+                self.body, &self.geo, &self.ties, &self.read, site, self.band,
+            )
+            .is_none()
+        })
     }
 }
 
 /// `contacts`, then each of `minted` citing its row, numbered from 0.
-fn cite_minted(
-    contacts: &ContactRecords,
-    minted: &[(GroupPair, crate::OwnRow, crate::Contact)],
-) -> ContactRecords {
+fn cite_minted(contacts: &ContactRecords, minted: &[Minted]) -> ContactRecords {
     let mut records = contacts.clone();
     records.extend(
         minted
             .iter()
             .zip(0u32..)
-            .map(|((_, _, contact), row)| crate::Cited::new(*contact, crate::Cites::decided(row))),
+            .map(|(touch, row)| crate::Cited::new(touch.contact, crate::Cites::decided(row))),
     );
     records
 }
 
-/// A finding's touch between two groups, as the row recording it and
-/// the record of its pair: `None` for any finding but a coincidence
+/// A finding's touch between two groups, as the row recording it, the
+/// record of its pair and its site: `None` for any finding but a coincidence
 /// [`census_contact_row`] reads, and for a touch not between two groups.
 fn recordable(
     body: &Body<impl Real>,
     finding: &ValidationError,
     groups: &dyn Fn(crate::SolidKey, crate::SolidKey) -> Option<GroupPair>,
-) -> Option<(GroupPair, crate::OwnRow, crate::Contact)> {
+) -> Option<Minted> {
     let row = census_contact_row(finding)?;
     let [x, y] = row.cells;
-    let pair = groups(census_cell_solid(body, x)?, census_cell_solid(body, y)?)?;
-    let contact = crate::Contact::new(body, x, y).ok()?;
-    Some((pair, row, contact))
+    let site = match finding {
+        ValidationError::UnrecordedContact { contact, .. } => TouchSite::of(contact),
+        _ => None,
+    };
+    Some(Minted {
+        pair: groups(census_cell_solid(body, x)?, census_cell_solid(body, y)?)?,
+        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+        contact: crate::Contact::new(body, x, y).ok()?,
+        row,
+        site,
+    })
 }
 
 /// **The flush pairs between groups of a body at rest**
@@ -17293,8 +17427,10 @@ fn two_solids(
 /// `None` for every other finding, an unread face pair's that hides no
 /// overlap included ([`Undecidable::ThinInBand`]: an opposed pair in
 /// band, any overlap it hides thinner than the band, or an aligned one
-/// sharing no area thicker than it). [`record_at_rest`] records no touch between such a pair,
-/// since the census reads the pair's overlap off those touches.
+/// sharing no area thicker than it). [`record_at_rest`] records nothing
+/// between two left undecided, since a later reading may take the overlap
+/// off the touches; between two decided to overlap it records each touch
+/// that is a rest.
 #[must_use]
 pub fn census_uncleared_solids<T: Real>(
     body: &Body<T>,
@@ -20558,11 +20694,11 @@ mod tests {
     /// localizes interference only where the census decided it:
     /// [`census_interference_solids`] reads an instance's vertex in the
     /// other's material, a pierce, a `SameSide` crossing and two
-    /// solids' wedges overlapping on one line. The door records no touch
-    /// wherever the census did not clear the pair:
-    /// [`census_uncleared_solids`] reads those, plus an `Undecided`
-    /// crossing, two solids' wedges unread, and a pair it cannot look
-    /// at, whose entities may be edges or vertices. A touch, a crossing
+    /// solids' wedges overlapping on one line. The door records nothing
+    /// between a pair the census left undecided:
+    /// [`census_uncleared_solids`] reads the decided ones, plus an
+    /// `Undecided` crossing, two solids' wedges unread, and a pair it
+    /// cannot look at, whose entities may be edges or vertices. A touch, a crossing
     /// read `OppositeSides`, and one solid's own wedges, are neither. Red if either reading drops a finding it owes, or if
     /// the decided reading takes in something the census left
     /// undecided.
