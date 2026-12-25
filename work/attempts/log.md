@@ -472,3 +472,8 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 - It turned up that a lean of 0.9 ε over 0.5 makes a face of height 20 a plane of its own to the assembly, by one ball round both faces: to CENSUSREAD, P1, unless a row says it.
 - **PR 10503**: no document lost a leaf to the reader door's last change (664 variables of 30 corpus documents, one leaf each, and 16 pinned drives: no name carried at all). It merges when its merge with da1eed6f35 has passed here.
 - **PR 11018** is under its full review at 28d7d49cc8. BOXFINISH's poses are with its lane, which first sees whether the gap row still holds on today's main.
+
+2026-12-25, 11:16Z
+
+- **The gap row is held by PR 10525** (its lane's measure over BOXFINISH's 53 star plates): main at da1eed6f35 leaves 30 open for a gap that is asked of an edge and then dropped by its span, and with the gap asked last all 53 certify; at 10525's head none is open for it. So no code of its own: the row is parked on 10525, which gains a row for an edge passed beyond its end, and closes when the 53 certify. *Not taken:* the reorder alone on main now, which rewrites the same lines and gives 10525 one more conflict.
+- **The cell size of a moving loft wall** goes from the loft lane to the curved-edge lane (`attempts/loft-wall-cell`, P1), so that it does not wait on 10525.

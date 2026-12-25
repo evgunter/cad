@@ -2,10 +2,11 @@
 id: a-ray-asks-the-gap-of-an-edge-its-start-or-its-span-then-drops
 kind: issue
 title: a ray asks the gap of an edge that its start or its span then drops
-status: open
+status: parked
 opened: 2026-12-24
 priority: P1
 cost: E
+blocked_on: [10525]
 ---
 
 
