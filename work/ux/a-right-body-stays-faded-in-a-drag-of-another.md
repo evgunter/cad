@@ -44,3 +44,9 @@ old body plain, which is worse than this.
 
 **Why P3.** The mark says too much and never too little, and only in a drag of
 another body with an edit in every frame.
+
+## Closed (2026-12-25)
+
+A frame takes the newest run's state first, and what an older run finished
+beside it (`EvalSeen::older`). The landed run is then the document's own and says
+itself what it owes, so the other body is not marked.
