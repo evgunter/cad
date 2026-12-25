@@ -62,6 +62,14 @@ the mate's where the two readings are one as polynomials, and a wall square
 at today's value alone is a finding. The rows are in
 `crates/editor-core/tests/flag_and_pivot_structural.rs`.
 
+**Two departures from what is owed above.** A flag cut from two planes states
+the *first* plane one with the other flag's, and not the second: the second
+says where the line and the side are, and a wall on it is read against the
+flag like any other. And a flag or a pivot that two mates each write for
+themselves, by one definition of the same cells of one copy, is one pose,
+which the row did not ask for: without it two blocks on one edge are two
+flags, and nothing of them is one but by the base.
+
 **The bolt is quiet in a union and not at rest.** The census has no lane for
 a curved seat (`work/atrest/the-census-cannot-record-a-curved-seat-between-two-solids.md`)
 and reports that it could not look, so there is no coincidence there for the

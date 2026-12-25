@@ -80,3 +80,16 @@ faces wound against their senses: three cuts of a torus, two of a ball, an
 oblique cut of a cylinder, and `sweep::test_support`'s dome, lentil, lantern,
 spool, bowl and domed cavity. Check 6 refuses all but the torus's, whose
 volume is positive.
+
+## A sound torus face is refused too (2026-12-25)
+
+PR 11058's reviewer built a donut with a notch by hand: its torus face is the
+rest of the torus round the notch's four-sided rim. Check 6 refuses it as
+`CurvedSenseInverted`, taking the loop as the side of its disc. The same in 120
+of 120 random four-sided holes and 60 of 60 L-shaped ones. The spiric loops of
+the section above have no closed form, so those faces pass unread; a loop of
+arcs has one, and it reads a side that the loop does not state.
+
+So the census's PR also takes the torus's non-winding loops off that reading.
+`the-region-door-reads-the-rest-of-a-torus-as-its-hole` goes first, since such a
+face then reaches that door.
