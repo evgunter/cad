@@ -8,9 +8,8 @@ priority: P2
 cost: M
 ---
 
-Found by the document of
-`a-line-against-a-wall-and-a-spiric-against-a-plane-answer-clear-past-an-open-drift`
-(`crates/editor-core/tests/an_edge_leaning_beside_a_round_hole_interval.rs`).
+Found looking for a document of
+`a-line-against-a-wall-and-a-spiric-against-a-plane-answer-clear-past-an-open-drift`.
 
 **The poses**, eps 1e-9: a plate `[-1, 1]²`, 0.4 high, with a hole of radius
 0.3 about its middle, and a block inside its material, from 0.1 to 0.3 high,

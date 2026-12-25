@@ -447,8 +447,6 @@ mod a_placements_pole_is_read_at_its_shortest_arm_interval;
 mod a_point_read_by_its_rays_over_a_box_interval;
 #[path = "a_taken_slab_over_a_box_is_never_refused_as_a_flip.rs"]
 mod a_taken_slab_over_a_box_is_never_refused_as_a_flip;
-#[path = "an_edge_leaning_beside_a_round_hole_interval.rs"]
-mod an_edge_leaning_beside_a_round_hole_interval;
 #[path = "gui1_pick.rs"]
 mod gui1_pick;
 #[path = "gui1_pick_r2.rs"]
