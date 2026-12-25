@@ -59,3 +59,13 @@ that branch; the lift re-words them.
 ruling, with only one rim's vertex on that ruling. That operand's wrap
 edge lies along the other's wall, and the op keeping both walls refuses
 `EdgeInFace { gap: CurvedFace }`; the pin goes red when the gap retires.
+
+## A slit of the outline builds (SPLICE, 2026-12-25)
+
+`EdgeInFaceGap::CurvedFace` now refuses a zero-area ring, and a slit of a
+hole, and no more: a slit of the face's outline is measured and meshes, as
+`a_wall_slit_along_a_block_edge_meshes`
+(`crates/sweep/tests/a_block_edge_ending_at_a_cones_wall_beside_its_rim.rs`)
+shows on a cylinder. The Boolean's parting mints the parted end on the end's
+own point record, which the paragraph above left unmeasured. What is left here
+is the ring.

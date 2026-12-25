@@ -144,7 +144,10 @@ fn overlap(at: Stand) -> f64 {
 
 /// `A ∪ B`, `A ∖ B`, `B ∖ A` and `A ∩ B`, each its volume or the refusal.
 fn volumes(at: Stand, tol: Tol) -> [Result<f64, BooleanError>; 4] {
-    let [a, b] = operands(at, tol);
+    volumes_of(operands(at, tol), tol)
+}
+
+fn volumes_of([a, b]: [AtRestBody<f64>; 2], tol: Tol) -> [Result<f64, BooleanError>; 4] {
     let volume = |got: Result<BooleanResult<f64>, BooleanError>| {
         got.map(|got| match got {
             BooleanResult::Body(got) => {
@@ -289,5 +292,240 @@ fn a_rim_between_the_crossing_and_the_edges_end_is_met() {
                 }
             }
         }
+    }
+}
+
+/// [`operands`] for an edge ending high on the wall, the wall's own seam turned
+/// under it: the edge passes over the seam `part` times as far from its end as
+/// its line crosses the wall.
+fn over_the_seam(at: Stand, part: f64, tol: Tol) -> [AtRestBody<f64>; 2] {
+    let (_, _, d, end) = placed(at);
+    let run = 0.5 * Band::linear(tol).unwrap().zero() / at.sine;
+    let seam = end - d * (part * run);
+    let corners = [
+        (0.0, 0.0),
+        (1.0, 0.0),
+        (radius(at.lean, 1.0), 1.0),
+        (0.0, 1.0),
+    ]
+    .map(|(x, y)| (Point2::new(x, y), 0.0));
+    let wall = revolved_about_y(corners.to_vec(), Revolution::Full, tol);
+    let turn =
+        Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), (-seam.z).atan2(seam.x));
+    let wall = topo::transform_rigid(&wall, &geom_core::test_support::rigid(&turn, tol)).unwrap();
+    let [_, block] = operands(at, tol);
+    [finished("the frustum", wall, tol), block]
+}
+
+/// What the four operations over the seam give: each what it owes, or, away
+/// from ε 1e-9, that or a typed refusal.
+fn builds_over_the_seam(poses: &[(f64, f64, f64, f64, f64, u8)]) {
+    let tol = Tol::witness();
+    let settled = test_utils::eps_row(Band::linear(tol).unwrap().zero()) == "1e-9";
+    for &(lean, sine, yaw, over, part, turn) in poses {
+        let at = Stand {
+            lean,
+            past: -400.0,
+            sine,
+            yaw,
+            over,
+            turn,
+        };
+        let got = volumes_of(over_the_seam(at, part, tol), tol);
+        for ((op, got), owed) in ["A+B", "A-B", "B-A", "A.B"].iter().zip(got).zip(owed(at)) {
+            match got {
+                Ok(got) => assert!(
+                    (got - owed).abs() < 1e-6,
+                    "{at:?}, {part}, {op}: {got}, not {owed}"
+                ),
+                Err(
+                    BooleanError::CurvedPierceUnsupported { .. }
+                    | BooleanError::CurvedPierceEscalated { .. },
+                ) if !settled => {}
+                Err(why) => panic!("{at:?}, {part}, {op}: {why:?}"),
+            }
+        }
+    }
+}
+
+/// **An edge that lies in a wall from its end to the wall's seam is in the face
+/// for that stretch, and its one edge goes on off it** (C5): the four operations
+/// build. The seam stands between the end and the crossing, or at the crossing.
+///
+/// Red (`A ∪ B`, the first; `A ∖ B`, the second) where a record of the edge in
+/// the wall is confirmed over the whole edge alone; and red (`A ∖ B`,
+/// `A ∩ B`, the third) where the piece, `50ε` long, is placed in the wall by its
+/// middle alone.
+#[test]
+fn a_block_edge_that_lies_in_a_wall_as_far_as_its_seam_builds() {
+    builds_over_the_seam(&[
+        (0.2, 1e-3, 0.3, -0.5, 0.5, 3),
+        (0.2, 1e-2, -0.3, -0.5, 1.0, 3),
+        (0.0, 1e-2, 0.3, -0.5, 1.0, 1),
+    ]);
+}
+
+/// **Where the block is cut from the wall along such an edge, the wall is slit
+/// there**: the material about the edge is two wedges, each between the wall and
+/// one of the edge's faces, and the volume is what it was.
+///
+/// Red (`A ∖ B`) where a curved face takes no slit; the first where a side that
+/// one bound decides refuses on the other's; the second and third where only a
+/// whole edge is divided where it leaves the wall; the second where a corner
+/// within the band of a half turn refuses a side both its bounds agree on; and
+/// the third where a cone's straight sides have to be generators.
+#[test]
+fn a_block_cut_from_a_wall_along_an_edge_that_lies_in_it_slits_the_wall() {
+    builds_over_the_seam(&[
+        (0.0, 1e-3, 0.3, -0.5, 0.5, 1),
+        (0.0, 1e-3, 0.3, 0.5, 0.5, 1),
+        (0.2, 1e-2, 1.2, 0.5, 1.0, 1),
+        (0.0, 1e-2, 0.3, 0.5, 1.0, 1),
+    ]);
+}
+
+/// **The slit wall meshes**: the mesh closes and holds the body's volume.
+#[test]
+fn a_wall_slit_along_a_block_edge_meshes() {
+    let tol = Tol::witness();
+    let at = Stand {
+        lean: 0.0,
+        past: -400.0,
+        sine: 1e-2,
+        yaw: 0.3,
+        over: -0.5,
+        turn: 1,
+    };
+    let [a, b] = over_the_seam(at, 1.0, tol);
+    let BooleanResult::Body(cut) = topo::subtract(&a, &b, tol).unwrap() else {
+        panic!("a block no larger than the wall leaves some of it");
+    };
+    let delta = 5e-3;
+    let mesh = mesh::tessellate(&cut.body, delta, tol).expect("the slit wall meshes");
+    mesh::validate::check_mesh(&mesh).expect("the mesh closes");
+    let area = topo::mass_properties(&cut.body, tol, topo::test_support::resolution(1e-6))
+        .unwrap()
+        .met()
+        .unwrap()
+        .surface_area;
+    mesh::validate::check_volume(&mesh, owed(at)[1], area, delta)
+        .expect("the mesh holds the body's volume");
+}
+
+/// Whether the census confirms that the wall holds the block's edge, asked
+/// alone, of the two in one body. The edge comes down the wall as [`placed`]
+/// says, and runs on `past` metres beyond the end that `at` gives it; `seam`
+/// turns the wall's seam, in radians from the edge's end.
+fn wall_holds_the_edge(
+    at: Stand,
+    (past, seam): (f64, f64),
+    tol: Tol,
+) -> Result<bool, topo::ValidationError> {
+    let corners = [
+        (0.0, 0.0),
+        (1.0, 0.0),
+        (radius(at.lean, 1.0), 1.0),
+        (0.0, 1.0),
+    ]
+    .map(|(x, y)| (Point2::new(x, y), 0.0));
+    let wall = revolved_about_y(corners.to_vec(), Revolution::Full, tol);
+    let (u, v, d, end) = placed(at);
+    let turn = Affine3::rotation_about_axis(
+        Point3::origin(),
+        Vec3::unit_y(),
+        (-end.z).atan2(end.x) + seam,
+    );
+    let section =
+        [(0.0, 0.0), (0.01, 0.0), (0.01, 0.01), (0.0, 0.01)].map(|(x, y)| (Point2::new(x, y), 0.0));
+    let block = prism_at(section.to_vec(), -0.2, 0.2 + past, tol);
+    let stand = Affine3 {
+        linear: Mat3::from_cols(u, v, d),
+        translation: end - Point3::origin(),
+    };
+    let moved = |body, by: Affine3<f64>| {
+        topo::transform_rigid(&body, &geom_core::test_support::rigid(&by, tol)).unwrap()
+    };
+    let mut both = moved(wall, turn);
+    topo::graft_disjoint_all(&mut both, &moved(block, stand)).unwrap();
+    let point = |v| {
+        both.get_vertex(v)
+            .and_then(|v| both.get_point(v.point))
+            .unwrap()
+    };
+    let ends = [end - d * 0.2, end + d * past];
+    let (edge, _) = both
+        .edges()
+        .find(|&(e, _)| {
+            let (a, b) = both.edge_vertices(e).unwrap();
+            let near = |p: Point3<f64>, q: Point3<f64>| (p - q).norm() < 1e-12;
+            let (a, b) = (*point(a), *point(b));
+            near(a, ends[0]) && near(b, ends[1]) || near(a, ends[1]) && near(b, ends[0])
+        })
+        .expect("the block's edge");
+    let (wall, _) = both
+        .faces()
+        .find(|&(_, f)| {
+            matches!(
+                both.get_surface(f.surface).ok(),
+                Some(geom::Surface::Cylinder { .. } | geom::Surface::Cone { .. })
+            )
+        })
+        .expect("the wall");
+    topo::test_support::edge_face_record_confirms(&both, (edge, wall), &[], tol)
+}
+
+/// **A record that a curved face holds an edge is read over the stretch of the
+/// edge on the face's surface, and what the edge does past it is asked too**, on
+/// a cylinder and on a cone:
+///
+/// - it comes from outside and ends half a zero band beneath the wall: held;
+/// - it goes on beneath the wall, a centimetre and more: not held, though it is
+///   on the wall for as long;
+/// - it leaves over the bottom rim before it goes beneath: held;
+/// - it goes on beneath past the wall's own seam, which stands before its
+///   crossing: held short of the seam, for the parting to divide it there;
+/// - it ends in the band's gap beneath the wall: refused in band.
+///
+/// Red, the first, where only a whole edge on the surface is held; the second
+/// where the stretch alone answers; and the last where the far end's side is
+/// not decided.
+#[test]
+fn a_wall_holds_an_edge_over_a_stretch_unless_the_edge_goes_in() {
+    let tol = Tol::witness();
+    let zero = Band::linear(tol).unwrap().zero();
+    for lean in [0.0, 0.2] {
+        let at = |past, over: f64, sine| Stand {
+            lean,
+            past,
+            sine,
+            yaw: 0.3,
+            over,
+            turn: 3,
+        };
+        let high = |over| at(-0.3 * 1e-2 / (0.5 * zero), over, 1e-2);
+        let away = 0.9;
+        let read = |at, on| wall_holds_the_edge(at, on, tol);
+        assert_eq!(read(high(-0.5), (0.0, away)), Ok(true), "{lean}: it rests");
+        assert_eq!(
+            read(high(-0.5), (0.05, away)),
+            Ok(false),
+            "{lean}: it goes in"
+        );
+        assert_eq!(
+            read(at(0.0, -0.5, 1e-2), (0.05, away)),
+            Ok(true),
+            "{lean}: over the rim"
+        );
+        let before = 100.0 * zero * 0.3_f64.sin();
+        assert_eq!(
+            read(high(-0.5), (0.05, before)),
+            Ok(true),
+            "{lean}: past the seam"
+        );
+        let band = read(high(-5.0), (0.0, away));
+        assert!(
+            matches!(band, Err(topo::ValidationError::CensusEscalated { .. })),
+            "{lean}: in band beneath: {band:?}"
+        );
     }
 }

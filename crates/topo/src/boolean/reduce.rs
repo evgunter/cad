@@ -4845,9 +4845,10 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
         // chord between two pierces, or any edge whose two ends sit on
         // the carrier. The verdict decides which of two edges it is:
         //
-        // - **`NoInterior` / `Elsewhere`: not an on-carrier edge.** Those
-        //   are reached only through a certified root count with
-        //   distinct roots. For a LINE: the lines that lie on a wall are
+        // - **`NoInterior` / `Elsewhere`: not an on-carrier edge.** The
+        //   pose read the span off the carrier somewhere, so it does not lie
+        //   on it, and they are reached only through a certified root count
+        //   with distinct roots. For a whole LINE: the lines that lie on a wall are
         //   its rulings, which answer `Constant`, and no line lies on a
         //   sphere or a torus. For a CIRCLE against a sphere: a circle
         //   lying on it is centred on its axis, answered `LiesOn`. For a
@@ -4866,9 +4867,8 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
         //   decide under the same rule. Neither end can place on this face
         //   against the verdict (the mixed-sign arm above says why).
         // - **`LiesOn`: a circle or ellipse arc lying on the carrier**,
-        //   exactly on by the conic root doors; **`Constant`: a ruling
-        //   lying on a wall**, its residual decided Zero at both ends and
-        //   its distance from the axis constant over the span. Either is an ON event (C4's
+        //   exactly on by the conic root doors, **a ruling lying on a wall**,
+        //   or any span too short to leave the band. Each is an ON event (C4's
         //   one-sided cover, narrowed to touches) when every surface of a
         //   face it bounds is decided distinct from `face`'s
         //   ([`parents_distinct_from`]): the edge is then a curve where two different
@@ -4879,14 +4879,15 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
         //   ([`lying_on`]).
         //
         // - **A crossing on the face's boundary**: a member that the span
-        //   meets on the run that joins a root to one of its ends
-        //   (`face_reading::on_the_run`).
+        //   meets on the stretch by which one of its ends is on the carrier
+        //   (`face_reading::on_the_stretch`).
         //
         // Every other answer keeps the door: the undeclared cosurface
         // question (CONTACT-DESIGN C2/C4), a parent not decided distinct,
         // a tangency, a trim with no verdict, and a crossing inside the
-        // face that runs on the carrier join to both ends
-        // (`work/splice/a-short-span-within-the-band-from-end-to-end-is-answered-as-a-meeting-not-as-lying-on-the-surface.md`).
+        // face that runs on the carrier join to both ends, where whether the
+        // span lies on it was not certified
+        // (`work/splice/a-span-on-the-surface-near-the-least-eps-is-certified-by-one-reading-and-not-the-other.md`).
         (Sign::Zero, Sign::Zero) => {
             let (t0, t1) = curve.params();
             // An end on a junction's rim gives its window up to the root

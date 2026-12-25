@@ -91,7 +91,8 @@
 //! cusp per edge, whose reading on a line of coincident edges is not
 //! built ([`EdgeInFaceGap::Tangent`]). On a curved face the partings
 //! build where, all made, they divide it, each edge's two copies
-//! bounding two of its faces; one that leaves a slit or a zero-area ring
+//! bounding two of its faces, or leave a slit of its outline
+//! ([`slits`]); one that leaves a zero-area ring
 //! there, which is not measured, refuses ([`EdgeInFaceGap::CurvedFace`]),
 //! as does a division into two pieces of the result that touch only
 //! along it, whose curved faces the census does not read
@@ -245,8 +246,10 @@ pub enum EdgeInFaceGap {
     /// is not built.
     Tangent,
     /// The face is no plane, and the partings in it, all made, leave a
-    /// slit or a zero-area ring there rather than divide it: the edge's
-    /// two copies bound one face. A slit meshes (the chart lane takes a
+    /// zero-area ring there, or a slit of one of its holes, rather than
+    /// divide it or slit its outline ([`slits`]): the edge's
+    /// two copies bound one face. A slit of the outline is measured and
+    /// meshes (the chart lane takes a
     /// face that passes one point at two vertices); a zero-area ring is
     /// not measured by the curved mass-properties lane
     /// (`work/nearpoint/a-zero-area-ring-in-a-cylinder-face-measures-degenerate.md`).
@@ -393,8 +396,8 @@ impl EdgeInFaceGap {
                  not cover"
             }
             Self::CurvedFace => {
-                "the parting would leave a slit or a zero-area ring in the curved face rather than \
-                 divide it, and a zero-area ring in a curved face is not measured \
+                "the parting would leave a zero-area ring in the curved face, or a slit of a hole of \
+                 it, and a zero-area ring in a curved face is not measured \
                  (`work/nearpoint/a-zero-area-ring-in-a-cylinder-face-measures-degenerate.md`)"
             }
             Self::DiscSide => {
@@ -740,10 +743,11 @@ where
         }
         parted.push(p.parted);
     }
-    // A slit or a zero-area ring in a curved face is not measured
+    // A zero-area ring in a curved face is not measured
     // (`work/nearpoint/a-zero-area-ring-in-a-cylinder-face-measures-degenerate.md`):
     // the partings there build only where, all made, the two edges of
-    // each bound two faces of its surface, which the face is divided into.
+    // each bound two faces of its surface, which the face is divided into,
+    // or are a slit of the one face's outline.
     let twinned: BTreeSet<EdgeKey> = parted.iter().flat_map(|p| [p.kept, p.minted]).collect();
     for &(kept, minted, surface) in &curved {
         let [a, b] = floors(body, [kept, minted], surface);
