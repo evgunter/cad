@@ -492,7 +492,7 @@ fn a_bound_that_loosens_with_the_box_is_refined_where_every_sixteenth_decides() 
         with_session(budget(), || {
             let y = Interval::from_bounds(lo, hi);
             let past = (Interval::from_f64(s) * y * (Interval::from_f64(1.0) - y)).hi();
-            verdict_of(Margin::of(settled(1.31e-8)).less(past))
+            verdict_of(Margin::of(settled(1.31e-8)).less_reach(Reach::metres(past)))
         })
         .0
     };
@@ -661,34 +661,34 @@ fn a_bounds_refusal_is_terminal_only_where_every_smaller_bound_is_in_band() {
     for (got, terminal, what) in [
         (verdict_of(Margin::of(at(5e-9))), true, "no bound"),
         (
+            verdict_of(Margin::of(at(5e-9)).less_reach(Reach::metres(2e-9))),
+            true,
+            "a reach: in band at zero too",
+        ),
+        (
+            verdict_of(Margin::of(at(-3e-9)).less_reach(Reach::metres(2e-9))),
+            true,
+            "a reach: the same, below",
+        ),
+        (
+            verdict_of(Margin::of(at(5e-8)).less_reach(Reach::metres(4.5e-8))),
+            false,
+            "a reach: past the band at zero",
+        ),
+        (
+            verdict_of(Margin::of(at(0.0)).plus_reach(Reach::metres(5e-9))),
+            false,
+            "a reach: in the zero at zero",
+        ),
+        (
+            verdict_of(Margin::of(at(-5e-9)).plus_reach(Reach::metres(1e-8))),
+            false,
+            "a reach: across the zero from it",
+        ),
+        (
             verdict_of(Margin::of(at(5e-9)).less(2e-9)),
-            true,
-            "less: in band at zero too",
-        ),
-        (
-            verdict_of(Margin::of(at(-3e-9)).less(2e-9)),
-            true,
-            "less: the same, below",
-        ),
-        (
-            verdict_of(Margin::of(at(5e-8)).less(4.5e-8)),
             false,
-            "less: past the band at zero",
-        ),
-        (
-            verdict_of(Margin::of(at(0.0)).less(-5e-9)),
-            false,
-            "less: in the zero at zero",
-        ),
-        (
-            verdict_of(Margin::of(at(-5e-9)).less(-1e-8)),
-            false,
-            "less: across the zero from it",
-        ),
-        (
-            verdict_of(Margin::of(at(5e-9)).less_unsettled(2e-9)),
-            false,
-            "a bound that can grow: in band at zero too, and past it at a larger one",
+            "a bare bound: in band at zero too, and past it at a larger one",
         ),
         (
             verdict_of(Margin::of(at(5e-9)).less_reach_floored(Reach::metres(2e-9))),
@@ -760,7 +760,7 @@ fn a_reading_at_the_bands_edge_is_final_under_no_bound() {
     for r in margins() {
         let alone = verdict_of(Margin::of(Interval::from_f64(r)));
         for b in (0..200).map(|i| f64::from(i) * 4.9e-11) {
-            let under = verdict_of(Margin::of(Interval::from_f64(r)).less(b));
+            let under = verdict_of(Margin::of(Interval::from_f64(r)).less_reach(Reach::metres(b)));
             if under == "undecided(terminal true)" {
                 assert_eq!(alone, under, "{r:e} less {b:e}");
                 finals += 1;
@@ -782,16 +782,20 @@ fn a_ladder_keeps_a_margin_in_band_under_a_bound_at_every_scalar() {
             .erased()
     }
     let kept = |e: &Indeterminate| crate::ladder::in_band(e);
-    assert!(kept(&read(Margin::of(5e-8).less(4.5e-8))), "f64");
+    assert!(
+        kept(&read(Margin::of(5e-8).less_reach(Reach::metres(4.5e-8)))),
+        "f64"
+    );
     let at = Interval::from_f64;
-    let boxed = read(Margin::of(at(5e-8)).less(4.5e-8));
+    let boxed = read(Margin::of(at(5e-8)).less_reach(Reach::metres(4.5e-8)));
     assert!(
         kept(&boxed) && !boxed.terminal_sliver,
         "over a box: {boxed:?}"
     );
     let plain = read(Margin::of(at(5e-9)));
     assert!(kept(&plain) && plain.terminal_sliver, "no bound: {plain:?}");
-    let straddle = read(Margin::of(Interval::from_bounds(4.6e-8, 6e-8)).less(4.5e-8));
+    let straddle =
+        read(Margin::of(Interval::from_bounds(4.6e-8, 6e-8)).less_reach(Reach::metres(4.5e-8)));
     assert!(!kept(&straddle), "{straddle:?}");
     assert!(!kept(&boxed.beside_unsettled()), "beside one unsettled");
 }
@@ -817,7 +821,7 @@ fn a_question_is_in_band_where_each_of_its_attempts_is() {
                 Ok::<_, core::convert::Infallible>(
                     k_stats::decide(
                         crate::test_support::StandIn::Reading,
-                        Margin::of(r).less(b),
+                        Margin::of(r).less_reach(Reach::metres(b)),
                         band(),
                     )
                     .map_err(|e| k_stats::Ended {

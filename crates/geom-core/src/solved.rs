@@ -163,7 +163,7 @@ impl CandidateBound {
 /// number, and a margin under it reads no sign.
 ///
 /// **It may shrink with the box**, so a refusal that rests on it is not
-/// final ([`Margin::less`]). One that has a floor, as a shallow crossing's
+/// final where a smaller one could decide it. One that has a floor, as a shallow crossing's
 /// bracket has, costs the splits down to the budget and no wrong answer.
 ///
 /// A meeting's reach in `geom_brep` (`curve_pair::on_surface::MeetingReach`)

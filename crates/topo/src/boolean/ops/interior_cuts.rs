@@ -704,8 +704,7 @@ pub(super) fn height_against_tube<T: Decide>(
     common_side(heights, |end| {
         decide(
             InteriorCutRead::LoopHeight,
-            // A position, which a smaller box may move either way.
-            Margin::of(height).less_unsettled(end),
+            Margin::of(height).less(end),
             band,
         )
     })

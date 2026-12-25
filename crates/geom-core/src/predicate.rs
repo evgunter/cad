@@ -1243,23 +1243,23 @@ pub struct Margin<T, A = ()> {
 /// an arm holds in the direction it decides (one no shorter than a member's
 /// settles that member's zero, and only one no longer settles its sign).
 ///
-/// **And which way the bound goes on a smaller box**, which says whether a
-/// refusal under it can be final. One that may shrink there, down to zero,
-/// and never grows (a pad, a supremum, a reach) goes in by [`Margin::less`]
-/// or a reach's own doors, and [`Allowance::no_smaller_bound_decides`] reads
-/// it. One that may move either way (an enclosure's lower end, a position, a number a
-/// certificate drew) goes in by [`Margin::less_unsettled`], under which no
-/// refusal is final.
+/// **Whether a refusal under a bound can be final is said by the bound's
+/// type.** A bare `f64` says nothing of what a smaller box does to it (an
+/// enclosure's lower end or a position can grow there), so none is under one
+/// ([`Margin::less`]). A [`Reach`](crate::solved::Reach) only shrinks, and its
+/// doors read [`Allowance::no_smaller_bound_decides`]. A bound that shrinks
+/// or stands still and has to end a leaf needs a type that says so.
 #[derive(Debug, Clone, Copy)]
 pub struct Allowance(Term);
 
 /// What a bound does to the margin's reading.
 #[derive(Debug, Clone, Copy)]
 enum Term {
-    /// `reading − bound`.
-    Less(f64),
     /// `reading − bound`, the bound one a smaller box may move either way.
-    LessUnsettled(f64),
+    Less(f64),
+    /// `reading − bound`, the bound a reach, which a smaller box may shrink,
+    /// down to none, and never grows.
+    LessReach(f64),
     /// `reading − bound`, where only the part `reach` of the bound may
     /// shrink with the box, and the rest is a room that it leaves.
     LessInRoom {
@@ -1311,7 +1311,7 @@ impl Allowance {
     fn apply<T: crate::real::Real>(self, reading: T) -> T {
         let lift = |b| T::from_bound(HeldBound(b));
         match self.0 {
-            Term::Less(bound) | Term::LessUnsettled(bound) | Term::LessInRoom { bound, .. } => {
+            Term::Less(bound) | Term::LessReach(bound) | Term::LessInRoom { bound, .. } => {
                 reading - lift(bound)
             }
             Term::LessFloored(b) => (reading - lift(b)).max(T::zero()),
@@ -1348,8 +1348,8 @@ impl Allowance {
         };
         // What may go to zero with the box, which a room does not.
         let b = match self.0 {
-            Term::Less(b) | Term::LessFloored(b) | Term::LessInRoom { reach: b, .. } => b,
-            Term::LessUnsettled(_) | Term::Scale(_) | Term::Floor(_) => return false,
+            Term::LessReach(b) | Term::LessFloored(b) | Term::LessInRoom { reach: b, .. } => b,
+            Term::Less(_) | Term::Scale(_) | Term::Floor(_) => return false,
         };
         let (lo0, hi0) = (lo + b, hi + b);
         if lo > 0.0 {
@@ -2041,36 +2041,24 @@ impl<T: crate::real::Real> Margin<T> {
     }
 
     /// **This margin less an `f64` bound**: `self − less`, the bound
-    /// carried as the margin's [`Allowance`] (a rounding pad, a
-    /// supremum; negative where one is added). The bound may shrink with
-    /// the box, down to zero, and does not grow; one that may do either is
-    /// [`Margin::less_unsettled`]'s.
+    /// carried as the margin's [`Allowance`] (a rounding pad, a supremum, a
+    /// position; negative where one is added). **Never final** where it is
+    /// refused: a bare number does not say that a smaller box leaves it no
+    /// larger, and the bound over a piece of the box may be the one that
+    /// decides.
     pub fn less(self, less: f64) -> Margin<T, Allowance> {
         Self::with(self.reading, Term::Less(less))
-    }
-
-    /// **This margin less an `f64` bound that a smaller box may move
-    /// either way**: `self − less`, decided as [`Margin::less`] decides it,
-    /// and never final, since the bound over a piece of the box may be the
-    /// one that decides.
-    ///
-    /// **Its caller owes it** wherever a smaller box may leave the bound
-    /// larger: an enclosure's lower end or a position
-    /// (both can grow), or a number whose way on a smaller box is not
-    /// known.
-    pub fn less_unsettled(self, less: f64) -> Margin<T, Allowance> {
-        Self::with(self.reading, Term::LessUnsettled(less))
     }
 
     /// **This margin at the nearest candidate**: `self − reach`
     /// ([`Reach`](crate::solved::Reach)).
     pub fn less_reach(self, reach: crate::solved::Reach) -> Margin<T, Allowance> {
-        self.less(reach.get())
+        Self::with(self.reading, Term::LessReach(reach.get()))
     }
 
     /// **This margin at the farthest candidate**: `self + reach`.
     pub fn plus_reach(self, reach: crate::solved::Reach) -> Margin<T, Allowance> {
-        self.less(-reach.get())
+        Self::with(self.reading, Term::LessReach(-reach.get()))
     }
 
     /// [`Margin::less_reach`] of a distance, floored at zero: a reach that
@@ -4027,9 +4015,9 @@ pub struct Indeterminate {
     /// mirror, and no smaller box could decide it (DESIGN Q1: such an
     /// enclosure is *terminal* for the driver). Interval enclosures shrink
     /// monotonically, so a sub-box's stays inside the band its parent's
-    /// was inside. A margin carrying a bound ([`Margin::less`]) can leave
-    /// it, since a bound read off an enclosure shrinks with the box; that
-    /// it is in band at every smaller bound too is how a final one is told
+    /// was inside. A margin carrying a bound ([`Allowance`]) can leave
+    /// it, since a smaller box may move the bound; under a reach, that it
+    /// is in band at every smaller one too is how a final one is told
     /// today. `false` for every other escalation: a straddling enclosure,
     /// a point margin, a poisoned one, and every escalation minted outside
     /// the classifier. The driver reads this, never the margin.

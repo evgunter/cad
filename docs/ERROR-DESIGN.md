@@ -189,7 +189,7 @@ which is a rule of the kernel, held by a test.
   leaf could decide its question.** Under a bound that may shrink with the
   box (a reach, a pad) that is only where the reading alone lies in the band, and
   under one that a smaller box may move either way it is nowhere
-  (`geom_core::Margin::less`, `less_unsettled`).
+  (`geom_core::Allowance`: the bound's type says which).
 - **A spent budget refuses**, naming the node it stopped on.
 
 **A reader that tries several sufficient readings owns its attempts.**
