@@ -3429,22 +3429,24 @@ fn carried_node_ends(
 /// - **the tube**, the widest rung's chain: the cover the march's
 ///   exhaustiveness accounts the section to. Every point of the section
 ///   in it is on this arc, but in a node's cube at an end (C2's node
-///   end), where the node's other arcs meet it, so its boxes are the runs
-///   a site's foot is sought over ([`CarriedComponent::runs`]);
+///   end), where the node's other arcs meet it. Its boxes are as long as
+///   the carrier's spans, so no reader takes them for where the arc is;
 /// - **the narrow chain**, the narrowest proving rung's: the same arc,
 ///   a piece of it in every box, from one end of the carrier to the
 ///   other. The witness's reach ([`CarriedComponent::reach`]) is read
 ///   off it, its boxes are the winding's pieces ([`winds`]), which read
-///   a loop whose boxes meet only their neighbours, and the pad
-///   ([`CarriedComponent::pad`]) is read off it and, on an open arc,
-///   off the tube's two end boxes with it.
+///   a loop whose boxes meet only their neighbours. It and, on an open
+///   arc, the tube's two end boxes with it hold every point of the
+///   component: the pad ([`CarriedComponent::pad`]) is read off them, and
+///   they are the runs a site's foot is sought over
+///   ([`CarriedComponent::runs`]).
 struct Tube {
     /// The narrow chain, the winding's pieces.
     narrow: Vec<winds::Piece>,
     pad: f64,
     reach: f64,
-    /// The tube's boxes with the carrier's span over each
-    /// ([`CarriedComponent::runs`]).
+    /// The boxes that hold the component, with the carrier's span over
+    /// each ([`CarriedComponent::runs`]).
     runs: Vec<TubeRun>,
 }
 
@@ -3493,16 +3495,17 @@ impl Tube {
             )
         };
         let narrow = winds::of_chain(narrow.as_deref().unwrap_or(&chain));
-        let ends = match (closed, chain.first(), chain.last()) {
-            (false, Some(&(first, _, from)), Some(&(last, _, to))) => {
-                vec![(first, from), (last, to)]
-            }
-            _ => Vec::new(),
+        let end = |b: Option<&(crate::ssi::enclose::Box3, _, (f64, f64))>| {
+            b.filter(|_| !closed).map(|&(b, _, span)| (b, span))
         };
-        let pieces: Vec<TubePiece> = narrow
+        let held: Vec<_> = end(chain.first())
+            .into_iter()
+            .chain(narrow.iter().map(|&(b, _, span)| (b, span)))
+            .chain(end(chain.last()))
+            .collect();
+        let pieces: Vec<TubePiece> = held
             .iter()
-            .map(|&(b, _, span)| (b, span))
-            .chain(ends)
+            .copied()
             .map(|(b, span)| TubePiece {
                 boxes: vec![b],
                 span,
@@ -3510,9 +3513,9 @@ impl Tube {
             })
             .collect();
         let TubeRead { pad, reach } = pad_and_reach(net, &pieces, certificate.hull_sup, at)?;
-        let runs = chain
+        let runs = held
             .iter()
-            .map(|&(b, _, span)| TubeRun::of(b, span))
+            .map(|&(b, span)| TubeRun::of(b, span))
             .collect::<Option<Vec<_>>>()
             .ok_or(CarryError::Refused(CarryRefusal::TubeUnread(
                 LoopTubeRefusal::NotFinite,
@@ -4117,7 +4120,8 @@ pub struct CarriedComponent<T: Real> {
     /// [`Self::pad`] is the widest of them.
     pub boxes: Vec<PadBox>,
     /// **The tube's pieces with the carrier's run over each** (C2 limb
-    /// 3), in the tube's order; empty for a closed form, whose foot is
+    /// 3), in the carrier's order: a marched branch's narrow chain, with
+    /// an open arc's two end boxes of the tube; empty for a closed form, whose foot is
     /// found in closed form. A site's foot is read over the run of every
     /// piece it lies in, the least gap kept, and a site in none is not on
     /// the component ([`Self::witness`]), so its parameter is the

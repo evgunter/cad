@@ -2804,7 +2804,7 @@ impl Fitted {
         let add = ends::node_grades(
             (from, to),
             level,
-            self.net.domain(),
+            &self.net.knot_values().breakpoints().collect::<Vec<_>>(),
             (
                 [(a1 - a0).norm().max(deep), (b1 - b0).norm().max(deep)],
                 length,

@@ -328,9 +328,18 @@ impl Schedule {
 /// schedule's round 0 ([`Schedule`]) and its turn ([`entry_turn`]).
 const MOST_SPAN_PIECES: usize = 1024;
 
+/// **How many times finer than [`PIECE_TURN`] a spline carrier's pieces
+/// are at round 0**: 256 to a full turn. A fitted carrier's spans are as
+/// long as its shape lets a high-degree polynomial be (`crate::ssi`), so
+/// they cut the rule no finer than its schedule does, and at a sixteenth
+/// of a turn the round that meets a target meets it narrowly. A conic's
+/// or a line's pieces are not cut so.
+const NET_PIECES: f64 = 16.0;
+
 /// **A projected edge's schedule**: per span or cut interval, the fewest
 /// pieces ([`pieces_where`], at most [`MOST_SPAN_PIECES`]) on each of
-/// which the azimuth turns through at most [`PIECE_TURN`], read as
+/// which the azimuth turns through at most [`PIECE_TURN`], or a net's
+/// through a [`NET_PIECES`]th of it, read as
 /// `sup|u′|·h` over the piece. The azimuth rate's reciprocal reads the
 /// chart's axis or a pole: a piece that sweeps past it reads no rate
 /// (and fits nowhere), and one that turns fast by it reads a wide
@@ -357,9 +366,9 @@ fn span_schedule(p: &ProjectedEdgeQ, chart: RotationalChartQ) -> Schedule {
             }
     }
     Schedule(match &p.carrier {
-        FramedQ::Net(net) => {
-            rational_span_pieces::<1>(net, MOST_SPAN_PIECES, |j, h| fits(chart, &net_rate(j), h))
-        }
+        FramedQ::Net(net) => rational_span_pieces::<1>(net, MOST_SPAN_PIECES, |j, h| {
+            fits(chart, &net_rate(j), NET_PIECES * h)
+        }),
         FramedQ::Conic { cuts, .. } | FramedQ::Line { cuts, .. } => cuts
             .windows(2)
             .map(|w| {
@@ -387,7 +396,8 @@ fn piece_reach(chart: RotationalChartQ) -> f64 {
 
 /// **A rational chart term's schedule**: per span, the fewest pieces on
 /// each of which the carrier `B/w` certifies and its length,
-/// `Σ|B′w − Bw′|/w²` read over the piece, is at most `reach`.
+/// `Σ|B′w − Bw′|/w²` read over the piece, is at most a [`NET_PIECES`]th
+/// of `reach`.
 fn term_schedule(e: &RationalEdgeQ, reach: f64) -> Schedule {
     Schedule(rational_span_pieces::<2>(e, MOST_SPAN_PIECES, |j, h| {
         let (b, db) = (j.b, j.db);
@@ -395,7 +405,7 @@ fn term_schedule(e: &RationalEdgeQ, reach: f64) -> Schedule {
         let speed = (0..3).fold(Interval::zero(), |acc, c| {
             acc + ((db[c].0[0] * w0 - b[c].0[0] * dw) / w0.sqr()).abs_enclosure()
         });
-        certified_hi(speed) * h <= reach
+        certified_hi(speed) * NET_PIECES * h <= reach
     }))
 }
 

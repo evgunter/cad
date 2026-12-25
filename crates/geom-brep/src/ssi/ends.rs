@@ -887,7 +887,7 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
         let add = node_grades(
             (from, to),
             level,
-            carrier.domain(),
+            &carrier.knot_values().breakpoints().collect::<Vec<_>>(),
             ([chord(&a0, &a1), chord(&b0, &b1)], length),
             (NODE_GRADES, carrier.degree()),
         );
@@ -1053,26 +1053,31 @@ pub(crate) const HERMITE_IMAGE_ENDS: &str =
 
 /// **The knots that grade a carrier toward its node ends**, at grade
 /// `level` ([`Ends::graded`]'s rule, on any lane): at `t_n ± L·rᵏ` from
-/// each node end `t_n` of the domain `(t0, t1)`, `L` its length and
+/// each node end `t_n` of the domain `breaks` cut, `L` its length and
 /// `r = 1 − 1/(3·2^level)`, [`NODE_GRADE_FINE`] grades finer within
 /// [`NODE_FINE_CHORDS`] of the last chord of the node, until the span at
 /// the end is no longer against the domain than that chord, of the
-/// states' two end chords `last`, is against the arc's `length`, at most
+/// states' two end chords `last`, is against the arc's `length`, nor than
+/// the spline's own span there, at most
 /// `most` knots toward each end. Sorted, strictly inside the domain;
 /// empty with no node end.
 ///
-/// The knot nearest the node is laid as often as leaves a spline of
-/// `degree` C² there, and every other once. The span beyond it has a
+/// The knot nearest the node, one of `breaks` or a graded one, is laid as
+/// often as leaves a spline of `degree` C² there, and every other once
+/// (each of `breaks` is a simple knot already). The span beyond it has a
 /// control point at the mean of the `degree` knots after its own, which
 /// are the node's end but for these: with one, a quintic's hull there
 /// would reach four fifths of the way from that knot to the node.
 pub(crate) fn node_grades(
     (from, to): (BranchTip, BranchTip),
     level: u32,
-    (t0, t1): (f64, f64),
+    breaks: &[f64],
     (last, length): ([f64; 2], f64),
     (most, degree): (usize, usize),
 ) -> Vec<f64> {
+    let (Some(&t0), Some(&t1)) = (breaks.first(), breaks.last()) else {
+        return Vec::new();
+    };
     let ratio_at = |level: u32| 1.0 - 1.0 / (3.0 * f64::from(1_u32 << level.min(16)));
     let (coarse, fine) = (ratio_at(level), ratio_at(level + NODE_GRADE_FINE));
     let mut add: Vec<f64> = Vec::new();
@@ -1081,10 +1086,20 @@ pub(crate) fn node_grades(
         if !matches!(tip, BranchTip::Node(_)) || !(last > 0.0 && length > last) {
             continue;
         }
+        // The spline's own break nearest the end.
+        let own = if sense > 0.0 {
+            breaks.get(1)
+        } else {
+            breaks.get(breaks.len().wrapping_sub(2))
+        };
+        let own = own.filter(|t| t0 < **t && **t < t1);
+        let off = |t: &f64| (t - t_end).abs();
         // Spans shrink by `ratio` toward the end until their share of
         // the domain is the last chord's, from the sample nearest the
-        // node to the node, of the arc's.
-        let floor = last / length;
+        // node to the node, of the arc's, or the spline's own end span's
+        // where that is less: its breaks halve toward the end, and a
+        // hull over spans that double holds points far apart in scale.
+        let floor = own.map_or(last / length, |t| (last / length).min(off(t) / (t1 - t0)));
         let near = NODE_FINE_CHORDS * floor;
         let mut share = coarse;
         for _ in 0..most {
@@ -1094,10 +1109,15 @@ pub(crate) fn node_grades(
             add.push(t_end + sense * (t1 - t0) * share);
             share *= if share > near { coarse } else { fine };
         }
-        nearest.extend(add.last());
+        nearest.extend(
+            own.into_iter()
+                .chain(add.last())
+                .min_by(|a, b| off(a).total_cmp(&off(b))),
+        );
     }
     add.sort_by(f64::total_cmp);
     add.dedup();
+    add.retain(|t| !breaks.contains(t));
     nearest.dedup();
     for t in nearest {
         add.extend(core::iter::repeat_n(t, degree.saturating_sub(3)));
@@ -1129,14 +1149,17 @@ mod tests {
     /// **The knot nearest a node is laid `degree − 2` times and every
     /// other once**, so a graded spline stays C² there: a cubic's grading
     /// is simple, and a quintic's is the cubic's with that one knot three
-    /// times. An end that is no node is not graded.
+    /// times. Where the spline has a break of its own nearer, the grades
+    /// reach down to it and it is the one repeated. An end that is no node
+    /// is not graded.
     #[test]
     fn a_grading_repeats_the_knot_nearest_the_node_alone() {
         use crate::ssi::BranchTip;
-        let grades = |to, degree| {
+        let graded = |to, breaks: &[f64], degree| {
             let tips = (BranchTip::Node(0), to);
-            node_grades(tips, 0, (0.0, 1.0), ([1e-3; 2], 1.0), (NODE_GRADES, degree))
+            node_grades(tips, 0, breaks, ([1e-3; 2], 1.0), (NODE_GRADES, degree))
         };
+        let grades = |to, degree| graded(to, &[0.0, 0.5, 1.0], degree);
         let cubic = grades(BranchTip::Cut, 3);
         assert!(
             cubic.len() > 4 && cubic.windows(2).all(|w| w[0] < w[1]),
@@ -1146,6 +1169,14 @@ mod tests {
         assert_eq!(quintic[..3], [cubic[0]; 3]);
         quintic.drain(..2);
         assert_eq!(quintic, cubic);
+        let own = graded(BranchTip::Cut, &[0.0, 1e-4, 0.5, 1.0], 5);
+        assert_eq!(own[..2], [1e-4; 2]);
+        assert!(own[2] > 1e-4 && own[2] < 2e-4, "{own:?}");
+        assert!(
+            own[2..]
+                .windows(2)
+                .all(|w| w[0] < w[1] && w[1] <= 1.6 * w[0])
+        );
         let both = grades(BranchTip::Node(1), 5);
         assert_eq!(both[both.len() - 3..], [both[both.len() - 1]; 3]);
     }
