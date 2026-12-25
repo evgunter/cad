@@ -2,8 +2,10 @@
 id: a-cut-renames-every-face-it-keeps
 kind: issue
 title: a cut, a fillet, a chamfer and a shell rename every face and edge that they keep
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-25
+pr: 10961
 priority: P1
 cost: H
 ---
