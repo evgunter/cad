@@ -1899,7 +1899,7 @@ fn a_held_box_is_moved_outward_by_a_bracketed_start() {
         hi.fold(f64::NEG_INFINITY, f64::max),
     );
     assert!(
-        lo <= 1.1 && lo > 1.09 && hi >= 2.3 && hi < 2.31,
+        lo <= 1.1 && lo > 1.09 && (2.3..2.31).contains(&hi),
         "{lo}, {hi}"
     );
 }
