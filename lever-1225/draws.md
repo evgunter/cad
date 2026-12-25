@@ -35,3 +35,5 @@ Harness, round 3: B 351,717 (74 s), C 272,684 (1,828 s in all rounds since the f
 A, round 3: moved to the enclosure at the headroom, after re-posing the pen from the last written coordinate; dropped double-double and the reach. By message, cumulative: {'claude-opus-5-6'} {'input_tokens': 74, 'cache_creation_input_tokens': 936018, 'cache_read_input_tokens': 6796999, 'output_tokens': 68582} 2026-12-25T20:23:00.368Z 2026-12-25T21:08:53.257Z
 
 Round 4 sent: one text to sign (`shallow-legs/round-4-prompt.md`), A's of round 3.
+
+A, round 4: signs, with a sentence added (a trace leg is asked for what its own path adds; an Interval run of the document accounts for the rest); asks that the class be measured on the crate with stage 2 in place before the PR. Harness 318,516. By message, cumulative: {'claude-opus-5-6'} {'input_tokens': 80, 'cache_creation_input_tokens': 944643, 'cache_read_input_tokens': 7431155, 'output_tokens': 70552} 2026-12-25T20:23:00.368Z 2026-12-25T21:09:33.963Z
