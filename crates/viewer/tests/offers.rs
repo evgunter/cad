@@ -17,7 +17,7 @@
 use crate::common;
 use pncad::document::{
     AssertionRelation, CarriedAssertion, CheckEvidence, CheckFinding, Doc, Node, PairMeasure,
-    ProfileProgram, RecipeNodeId, Speaker,
+    ProfileProgram, ProgramArcData, RecipeNodeId, Speaker,
 };
 use pncad::geom_core::Tol;
 use viewer::combine::AssertionTool;
@@ -854,7 +854,9 @@ fn a_cusp_is_offered_only_where_declaring_it_clears_the_failure() {
     };
     let (mut session, profile, offers) = drawn(vec![
         ProgramStep::Turn(Formula::turn_over(2).expect("a half turn")),
-        ProgramStep::TangentArcTo(ProgramTarget::Point(p(5.0, 5.0))),
+        ProgramStep::ArcTo(ProgramArcData::End {
+            target: ProgramTarget::Point(p(5.0, 5.0)),
+        }),
     ]);
     let commit = offers
         .iter()

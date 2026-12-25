@@ -95,7 +95,7 @@ fn interval_evaluation_of_a_boolean_doc_brackets_the_oracle() {
     .expect("the measured body")
     .met()
     .expect("the measured body")
-    .volume;
+    .volume_bracket();
     let oracle = 8.0 - 0.25 * 0.25 * 0.125;
     assert!(
         vol.lo() <= oracle && oracle <= vol.hi(),
@@ -138,7 +138,7 @@ fn the_die_evaluates_at_interval_and_brackets_the_oracle() {
     .expect("the measured body")
     .met()
     .expect("the measured body")
-    .volume;
+    .volume_bracket();
     assert!(
         vol.lo() <= fixture::DIE_VOLUME && fixture::DIE_VOLUME <= vol.hi(),
         "enclosure [{}, {}] must bracket the oracle",

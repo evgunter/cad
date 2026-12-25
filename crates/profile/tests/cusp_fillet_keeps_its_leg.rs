@@ -17,7 +17,7 @@
 use geom_core::test_support::RawEnds as _;
 use geom_core::{Interval, Point2, Tol};
 use profile::{
-    ArcSweep, Center, ClosedLoop, ConstructedProfile, PathError, ProfileError, Segment,
+    ArcSweep, Center, ClosedLoop, ConstructedProfile, End, PathError, ProfileError, Segment,
     SketchPlane, Start, ValidatedProfile, replay_recording,
 };
 
@@ -279,7 +279,12 @@ fn a_cusp_off_an_arc_leaves_on_a_line() {
         .at(Point2::new(0.0, 0.0))
         .angle(0.0, t)
         .unwrap()
-        .tangent_arc_to(Point2::new(2.0, 2.0), t)
+        .arc_to(
+            End {
+                p: Point2::new(2.0, 2.0),
+            },
+            t,
+        )
         .unwrap()
         .cusp()
         .line(1.0, t)
