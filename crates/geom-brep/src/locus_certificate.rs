@@ -65,6 +65,7 @@
 use std::sync::Arc;
 
 use geom::{Curve3, NurbsCurve3, NurbsSurface, Surface};
+use geom_core::interval::certified_hi;
 use geom_core::k_stats::{self, Replayable};
 use geom_core::predicate::Band;
 use geom_core::{CertifiedBounds, Certifies, Lever, Real, Witness};
@@ -98,6 +99,9 @@ struct Proof<T: Real> {
     /// The span first proved.
     span: (T, T),
     pair: [Surface<T>; 2],
+    /// The plane the limbs read, where `pair`'s first side states the same
+    /// one from another origin ([`LocusCertificate::naming`]).
+    read_at: Option<Surface<T>>,
     band: Band,
     /// What proved it, with what that proof reads past its support.
     by: Prover<T>,
@@ -172,6 +176,8 @@ impl<T: Real> LocusCertificate<T> {
         n(&ours.carrier) == n(&theirs.carrier)
             && n(&ours.span) == n(&theirs.span)
             && n(&ours.pair) == n(&theirs.pair)
+            && format!("{:?}", ours.read_at.as_ref().map(n))
+                == format!("{:?}", theirs.read_at.as_ref().map(n))
             && ours.band == theirs.band
             && format!("{:?}", self.limbs()) == format!("{:?}", other.limbs())
             && format!("{:?}", self.images()) == format!("{:?}", other.images())
@@ -192,6 +198,7 @@ impl<T: Real> LocusCertificate<T> {
             carrier,
             span,
             pair,
+            read_at: None,
             band,
             by,
             recorded,
@@ -243,6 +250,13 @@ impl<T: Real> LocusCertificate<T> {
         &self.0.pair
     }
 
+    /// The pair as the limbs read it: [`Self::pair`], its plane at the
+    /// origin they read it from.
+    fn read_pair(&self) -> [&Surface<T>; 2] {
+        let [a, b] = &self.0.pair;
+        [self.0.read_at.as_ref().unwrap_or(a), b]
+    }
+
     /// Whether a march proved it against a whole double cone, which is
     /// more than the nappe the edge door's limb 2 reads between two
     /// analytic surfaces: such an edge owes the nearer claim, so it reads
@@ -270,6 +284,18 @@ fn one_surface<T: Real>(a: &Surface<T>, b: &Surface<T>) -> bool {
     }
 }
 
+/// Whether `b` is the plane `a` run back: its frame
+/// [`geom::Frame::reversed`], by content.
+fn one_plane_back<T: Real>(a: &Surface<T>, b: &Surface<T>) -> bool {
+    let (Surface::Plane { frame }, Surface::Plane { .. }) = (a, b) else {
+        return false;
+    };
+    let back = Surface::Plane {
+        frame: frame.reversed(),
+    };
+    back.shares_content_by(b, T::same_value)
+}
+
 impl<T: CertifiedBounds> LocusCertificate<T> {
     /// **Whether this certificate proves an edge's locus**: `carrier` over
     /// `params` between `pair` at `band`. Its curve is `carrier` bit for
@@ -277,6 +303,16 @@ impl<T: CertifiedBounds> LocusCertificate<T> {
     /// ([`Self::covers_curve`]); the two surfaces are its pair, in either
     /// order, since what it proves of them names no first; and the band is
     /// its own exactly.
+    ///
+    /// **On a spline wall a plane is itself run back**, as a subtraction
+    /// turns its tool's faces. A plane's stored frame and that frame reversed
+    /// have one polar factor but for the signs of two columns, so the two
+    /// are one set of points, and what the limbs prove is of that set: how
+    /// far the carrier stands from it, and that the wall meets it in one arc
+    /// of the tube. What a proof holds for a reader keeps no sign of the
+    /// normal either: the residuals are distances, the clearance is a
+    /// magnitude, the images and the tube are the wall's own, and each
+    /// recorded decision is of one of those.
     ///
     /// A march's certificate against a cone answers no: its limb 2 reads
     /// the double cone, and the edge door's the one nappe its face lies on.
@@ -289,7 +325,9 @@ impl<T: CertifiedBounds> LocusCertificate<T> {
         band: Band,
     ) -> bool {
         let [h1, h2] = &self.0.pair;
-        let same = one_surface;
+        let charts = matches!(self.0.by, Prover::Charts { .. });
+        let same =
+            |a: &Surface<T>, b: &Surface<T>| one_surface(a, b) || charts && one_plane_back(a, b);
         self.0.band == band
             && !self.reads_both_nappes()
             && self.covers_curve(carrier, params)
@@ -436,7 +474,7 @@ impl<T: Certifies + CertifiedBounds> LocusCertificate<T> {
                 .err()
                 .map(|e| format!("{e:?}")),
             Prover::Charts { images, extent, .. } => lane
-                .spline_limbs(read, *span, sides(pair), images, *extent, *band)
+                .spline_limbs(read, *span, sides(self.read_pair()), images, *extent, *band)
                 .err()
                 .map(|e| format!("{e:?}")),
         }
@@ -494,8 +532,8 @@ impl<T: Certifies + CertifiedBounds> LocusCertificate<T> {
 
 /// The pair of a proof its limbs read through chart images: a spline side
 /// is what makes one.
-fn sides<T: Real>([a, b]: &[Surface<T>; 2]) -> SplinePair<'_, T> {
-    SplinePair::of([a, b]).unwrap_or_else(|| unreachable!("a chart proof's pair has a chart"))
+fn sides<T: Real>(pair: [&Surface<T>; 2]) -> SplinePair<'_, T> {
+    SplinePair::of(pair).unwrap_or_else(|| unreachable!("a chart proof's pair has a chart"))
 }
 
 // bounds: limbs — C2, a certificate's constructors run the limbs on the curve they hold
@@ -532,7 +570,11 @@ impl<T: Certifies + CertifiedBounds> LocusCertificate<T> {
             held.iter()
                 .filter(|c| c.covers(stored, params, pair, band))
                 .filter_map(|c| {
-                    let read = (sides(&c.0.pair), c.images()?, c.run_of(stored, params)?);
+                    let read = (
+                        sides(c.0.pair.each_ref()),
+                        c.images()?,
+                        c.run_of(stored, params)?,
+                    );
                     Some((Held::locus(c), read))
                 }),
         );
@@ -680,6 +722,54 @@ impl LocusCertificate<f64> {
             by.clone(),
             recorded.clone(),
         ))
+    }
+
+    /// **This proof naming `stated`, the plane it was asked of**, where the
+    /// limbs read that plane from another origin (a search reads it at its
+    /// pivot, `SplineImplicitPose::pivot`). The two are one plane where they
+    /// have one stored frame but for the origin, and the origin read stands
+    /// on the stated plane exactly: its certified height over it is zero,
+    /// read here and not taken on a caller's word. The proof is then the
+    /// stated plane's, at the band it was made at, and the pin runs it again
+    /// as it was read.
+    ///
+    /// `None` where the origin read is off the stated plane, by a rounding or
+    /// by more, and for a proof whose first side is no plane.
+    pub(crate) fn naming(&self, stated: &Surface<f64>) -> Option<Self> {
+        let Proof {
+            carrier,
+            span,
+            pair: [read, wall],
+            read_at: None,
+            band,
+            by: by @ Prover::Charts { .. },
+            recorded,
+            ..
+        } = &*self.0
+        else {
+            return None;
+        };
+        let (Surface::Plane { frame: at }, Surface::Plane { frame }) = (read, stated) else {
+            return None;
+        };
+        let there = Surface::Plane {
+            frame: frame.with_origin(at.origin()),
+        };
+        let height = crate::ssi::residual::stored_height(frame, at.origin());
+        if !(there.shares_content_by(read, f64::same_value) && certified_hi(height.abs()) == 0.0) {
+            return None;
+        }
+        Some(Self(Arc::new(Proof {
+            carrier: carrier.clone(),
+            span: *span,
+            pair: [stated.clone(), wall.clone()],
+            read_at: Some(read.clone()),
+            band: *band,
+            by: by.clone(),
+            recorded: recorded.clone(),
+            #[cfg(any(test, feature = "read-pins-testing"))]
+            proved_again: std::sync::OnceLock::new(),
+        })))
     }
 
     /// The clamped net the limbs were proved on: the carrier over its
@@ -1662,7 +1752,7 @@ mod tests {
             ] {
                 let extent = crate::edge_extent_inf(&cut, 0.0, 1.0);
                 let images = whole.images().unwrap();
-                let pair = sides(&whole.0.pair);
+                let pair = sides(whole.0.pair.each_ref());
                 let got = NurbsLane::certified()
                     .spline_crossing((params, run), pair, images, extent, band())
                     .unwrap();
@@ -1726,6 +1816,147 @@ mod tests {
         assert_eq!(count, (1, 0));
     }
 
+    /// The plane `y = c` stored from `origin`, and its cut of
+    /// [`saddle`]`(0)`, with the certificate a search in the chart's lane
+    /// makes of it.
+    fn searched_cut(
+        c: f64,
+        origin: Point3<f64>,
+    ) -> (Surface<f64>, Curve3<f64>, LocusCertificate<f64>) {
+        let plane = Surface::Plane {
+            frame: geom::Frame::new(origin, Vec3::unit_y(), Vec3::unit_x()),
+        };
+        let cut = segment(Point3::new(0.0, c, 0.0), Point3::new(1.0, c, 2.0 * c));
+        let searched = searched_against(&plane, &cut);
+        (plane, cut, searched)
+    }
+
+    /// The certificate of `cut` a search against `plane` on
+    /// [`saddle`]`(0)` makes.
+    fn searched_against(plane: &Surface<f64>, cut: &Curve3<f64>) -> LocusCertificate<f64> {
+        let wall = saddle(0.0);
+        let chart = wall.spline_chart().unwrap();
+        let image = crate::carrier_image::carrier_image(cut, (0.0, 1.0), chart, band());
+        let image = image.map_err(|_| "no image").unwrap();
+        let SsiOperand::Nurbs(charted) = SsiOperand::nurbs(chart).unwrap() else {
+            panic!("a chart operand");
+        };
+        let lane = Lane::Chart {
+            partner: plane,
+            wall: charted,
+            pcurve: &image,
+        };
+        LocusCertificate::searched(cut.clone(), lane, 0.5, band())
+            .map_err(|refused| refused.error)
+            .unwrap()
+    }
+
+    /// `plane` run back.
+    fn run_back(plane: &Surface<f64>) -> Surface<f64> {
+        let Surface::Plane { frame } = plane else {
+            panic!("a plane");
+        };
+        Surface::Plane {
+            frame: frame.reversed(),
+        }
+    }
+
+    /// **A plane and the plane run back are one support on a spline wall**:
+    /// proved against either, a cut leaves the same numbers, the same tube
+    /// and the same recorded decisions, and the proof against one is read by
+    /// an edge that asks with the other, nothing proved again. A plane run
+    /// back and moved off by an ulp, or its normal turned by one, is another
+    /// plane; and between two analytic surfaces a certificate keeps to the
+    /// plane it names. Red under a plane compared without its flip, and under
+    /// a flip that forgets the origin or the axis.
+    #[test]
+    fn a_plane_run_back_is_one_support_on_a_spline_wall() {
+        let wall = saddle(0.0);
+        for c in [0.5, 0.3, 0.7] {
+            let (plane, cut, forth) = searched_cut(c, Point3::new(0.1, c, -0.2));
+            let flipped = run_back(&plane);
+            let back = searched_against(&flipped, &cut);
+            assert_eq!(
+                format!("{:?}", forth.limbs()),
+                format!("{:?}", back.limbs()),
+                "the limbs' numbers"
+            );
+            assert!(
+                forth.0.recorded == back.0.recorded,
+                "the recorded decisions"
+            );
+            let (got, count) =
+                asked(|| at_the_door(&[&forth], &cut, (0.25, 0.5), [&flipped, &wall], band()));
+            got.unwrap();
+            assert_eq!(count, (1, 0), "y = {c}");
+            let Surface::Plane { frame } = &flipped else {
+                panic!("a plane");
+            };
+            let off = Surface::Plane {
+                frame: frame.with_origin(Point3::new(0.1, c.next_up(), -0.2)),
+            };
+            let turned = Surface::Plane {
+                frame: geom::Frame::new(
+                    frame.origin(),
+                    Vec3::new(f64::EPSILON, -1.0, 0.0),
+                    Vec3::unit_z(),
+                ),
+            };
+            for other in [&off, &turned] {
+                assert!(!forth.covers(&cut, (0.0, 1.0), [other, &wall], band()));
+            }
+        }
+        let (p, c) = (plane(0.0), cylinder(1.0));
+        let held = LocusCertificate::stand_in(net(), (0.0, 1.0), [&p, &c], band(), None);
+        assert!(!held.covers(&net(), (0.0, 1.0), [&run_back(&p), &c], band()));
+    }
+
+    /// **A proof names the plane it was asked of where the plane was read
+    /// from an origin exactly on it**, and from no other: read at another
+    /// origin of `y = 1/2` it is read by an edge that states the plane from
+    /// far away, either way round, and still proves again as it was read. An
+    /// origin an ulp off, a normal turned by one, a seam turned, and a plane
+    /// named a second time are refused. Red where the height is not asked,
+    /// and where the axes are not.
+    #[test]
+    fn a_proof_names_the_stated_plane_from_an_origin_on_it_alone() {
+        let wall = saddle(0.0);
+        let (read, cut, searched) = searched_cut(0.5, Point3::new(0.4, 0.5, 0.7));
+        let stated = |y: f64, normal: Vec3<f64>, seam: Vec3<f64>| Surface::Plane {
+            frame: geom::Frame::new(Point3::new(12.3, y, -4.1), normal, seam),
+        };
+        let own = stated(0.5, Vec3::unit_y(), Vec3::unit_x());
+        assert!(!searched.covers(&cut, (0.0, 1.0), [&own, &wall], band()));
+        let named = searched.naming(&own).expect("the origin read is on it");
+        for asks in [&own, &run_back(&own)] {
+            let (got, count) =
+                asked(|| at_the_door(&[&named], &cut, (0.25, 0.5), [asks, &wall], band()));
+            got.unwrap();
+            assert_eq!(count, (1, 0));
+        }
+        assert!(!named.covers(&cut, (0.0, 1.0), [&read, &wall], band()));
+        assert!(named.prove_again(NurbsLane::certified()).is_none());
+        assert!(named.naming(&own).is_none(), "named once");
+        for (why, other) in [
+            (
+                "an ulp above",
+                stated(0.5f64.next_up(), Vec3::unit_y(), Vec3::unit_x()),
+            ),
+            (
+                "an ulp below",
+                stated(0.5f64.next_down(), Vec3::unit_y(), Vec3::unit_x()),
+            ),
+            (
+                "turned",
+                stated(0.5, Vec3::new(f64::EPSILON, 1.0, 0.0), Vec3::unit_z()),
+            ),
+            ("another seam", stated(0.5, Vec3::unit_y(), Vec3::unit_z())),
+            ("no plane", cylinder(1.0)),
+        ] {
+            assert!(searched.naming(&other).is_none(), "{why}");
+        }
+    }
+
     /// **An edge past its loop's base turn reads a proof through images,
     /// each foot a turn back**: the image runs along the sheet
     /// `(u, v, 2uv + v)`, whose angle with `y = 1/2` closes along it, so
@@ -1774,7 +2005,7 @@ mod tests {
             let got = NurbsLane::certified()
                 .spline_crossing(
                     (params, run),
-                    sides(&held.0.pair),
+                    sides(held.0.pair.each_ref()),
                     held.images().unwrap(),
                     crate::edge_extent_inf(&cut(), 0.0, 1.0),
                     band(),

@@ -54,3 +54,44 @@ fn two_chords_of_one_section_on_a_spline_wall_join_into_one_edge() {
     let body = &made.body().expect("one body").body;
     assert_eq!((body.faces().count(), body.edges().count()), (4, 6));
 }
+
+/// Three circles of radii 1, 1.3 and 0.9 lofted through at degree 2, each
+/// two arcs.
+fn vase(tol: Tol) -> <f64 as topo::AtRestPolicy>::Finished {
+    let sections: Vec<_> = [1.0, 1.3, 0.9]
+        .iter()
+        .map(|&r| {
+            let ends = [(Point2::new(r, 0.0), 1.0), (Point2::new(-r, 0.0), 1.0)];
+            vec![profile::test_support::bulge_loop(ends.to_vec())]
+        })
+        .collect();
+    let places = sweep::test_support::stacked_at(&[0.0, 1.0, 2.0]);
+    let loft = sweep::loft_body::<f64>(&sections, &places, &sweep::LoftMatch::InOrder, 2, tol);
+    finished("the vase", loft.expect("it lofts").body.into_body(), tol)
+}
+
+#[test]
+fn scratch_counts() {
+    let tol = Tol::witness();
+    let wall = vase(tol);
+    for (name, turn) in [("level", 0.0), ("tilted", 0.13)] {
+        let frame = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), turn);
+        let tool = sweep::test_support::brick::<f64>((0.5, 3.0), (-0.21, 0.17), (1.6, 2.5), tol);
+        let tool = finished("the box", tool, tol);
+        let frame = geom_core::test_support::rigid(&frame, tol);
+        let tool = finished(
+            "the box",
+            topo::transform_rigid(&tool, &frame).unwrap(),
+            tol,
+        );
+        let (r0, d0) = counts::of(Certified::Locus);
+        let made = topo::boolean::subtract(&wall, &tool, tol).expect("the difference");
+        let (r1, d1) = counts::of(Certified::Locus);
+        eprintln!(
+            "COUNT {name} body {} reads {} derived {}",
+            made.body().is_some(),
+            r1 - r0,
+            d1 - d0
+        );
+    }
+}

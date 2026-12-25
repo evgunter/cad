@@ -159,6 +159,16 @@ pub(crate) fn certified_frame(frame: &geom::Frame<f64>) -> (Vec3<Interval>, [Vec
     )
 }
 
+/// **`foot`'s certified height over a stored plane**, the plane read as
+/// every certified partner read takes a stored frame: its polar
+/// enclosure ([`certified_frame`]), whose normal is
+/// a unit, so the height is the dot along it.
+pub(crate) fn stored_height(plane: &geom::Frame<f64>, foot: geom_core::Point3<f64>) -> Interval {
+    let (o, [_, _, m]) = certified_frame(plane);
+    let a = foot.map(Interval::from_certified);
+    (a.x - o.x) * m.x + (a.y - o.y) * m.y + (a.z - o.z) * m.z
+}
+
 /// The coordinate axes, as a frame's columns.
 fn coordinate_axes() -> [Vec3<Interval>; 3] {
     let (o, i) = (Interval::point(0.0), Interval::point(1.0));

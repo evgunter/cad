@@ -2504,6 +2504,25 @@ impl PairSection<f64> {
             ..self
         })
     }
+
+    /// **The section with each carried proof naming `plane`**, the plane it
+    /// was asked of, where the search read it from another origin exactly on
+    /// it ([`LocusCertificate::naming`]); a proof that cannot is kept as it
+    /// is, and covers what it read.
+    pub(super) fn naming(mut self, plane: &Surface<f64>) -> Self {
+        if let Components::Counted(listed) = &mut self.components {
+            for component in listed {
+                if let ClassCarrier::Fitted(fitted) = &mut component.carrier
+                    && let Ok(carried) = &mut **fitted
+                    && let Some(named) =
+                        (carried.certificate.as_ref()).and_then(|c| c.naming(plane))
+                {
+                    carried.certificate = Some(named);
+                }
+            }
+        }
+        self
+    }
 }
 
 impl<T: Decide> PairSection<T> {

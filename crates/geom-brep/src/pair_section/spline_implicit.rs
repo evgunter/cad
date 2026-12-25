@@ -572,7 +572,7 @@ impl SplineImplicitPose<f64> {
             plane: Surface::Plane {
                 frame: carrier_frame.with_origin(foot),
             },
-            lift: stored_height(&carrier_frame, foot),
+            lift: crate::ssi::residual::stored_height(&carrier_frame, foot),
         }
     }
 
@@ -587,16 +587,6 @@ impl SplineImplicitPose<f64> {
         let ball = self.ball();
         super::domain_about(ball.center(), ball.radius(), ball.radius() * 2.0)
     }
-}
-
-/// **`foot`'s certified height over a stored plane**, the plane read as
-/// every certified partner read takes a stored frame: its polar
-/// enclosure ([`crate::ssi::residual::certified_frame`]), whose normal is
-/// a unit, so the height is the dot along it.
-fn stored_height(plane: &geom::Frame<f64>, foot: Point3<f64>) -> Interval {
-    let (o, [_, _, m]) = crate::ssi::residual::certified_frame(plane);
-    let a = foot.map(Interval::from_certified);
-    (a.x - o.x) * m.x + (a.y - o.y) * m.y + (a.z - o.z) * m.z
 }
 
 /// **The plane read at its pivot** (`SplineImplicitPose::pivot`).
@@ -895,17 +885,19 @@ pub(super) fn section(
     pose: SplineImplicitPose<f64>,
     band: Band,
 ) -> Result<PairSection<f64>, SectionError> {
-    match pose.posed() {
+    let partner = pose.partner.clone();
+    let read = match pose.posed() {
         Some(posed) => {
             let (grid, pair) = (posed.grid, pose.searched_pair(&posed));
             section_read(posed, band)?.written_back(
                 PairPose::SplineImplicit(Box::new(pose)),
                 &pair,
                 grid,
-            )
+            )?
         }
-        None => section_read(pose, band),
-    }
+        None => section_read(pose, band)?,
+    };
+    Ok(read.naming(&partner))
 }
 
 /// [`section`] on the pose as it is read: about its anchor, or the
@@ -1197,14 +1189,15 @@ pub(super) fn whole(
     pose: &SplineImplicitPose<f64>,
     band: Band,
 ) -> Result<PairSection<f64>, SectionError> {
-    match pose.posed() {
+    let read = match pose.posed() {
         Some(posed) => whole_read(&posed, band)?.written_back(
             PairPose::SplineImplicit(Box::new(pose.clone())),
             &pose.searched_pair(&posed),
             posed.grid,
-        ),
-        None => whole_read(pose, band),
-    }
+        )?,
+        None => whole_read(pose, band)?,
+    };
+    Ok(read.naming(&pose.partner))
 }
 
 /// [`whole`] on the pose as it is read: about its anchor, or the
@@ -1792,7 +1785,7 @@ mod tests {
     fn a_pivots_lift_reads_its_stored_plane_on_the_polar_factor() {
         use crate::ssi::residual::polar_truth::{height, holds, poses};
         for (n, (frame, foot)) in poses(4096, 1e4).into_iter().enumerate() {
-            let lift = super::stored_height(&frame, foot);
+            let lift = crate::ssi::residual::stored_height(&frame, foot);
             assert!(
                 holds(lift, height(&frame, foot)),
                 "draw {n}: {lift:?} misses the polar truth"
