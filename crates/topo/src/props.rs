@@ -130,7 +130,10 @@ impl<T: AtRestPolicy> MassProperties<T> {
     /// The volume's bracket: the closed sum's own reading and the
     /// quadrature's enclosure, added outward.
     pub(crate) fn volume_bracket(&self) -> Interval {
-        beside(T::reported(self.closed.volume), self.quadrature.map(|q| q.volume))
+        beside(
+            T::reported(self.closed.volume),
+            self.quadrature.map(|q| q.volume),
+        )
     }
 
     /// The area's bracket, as [`Self::volume_bracket`].
@@ -2204,101 +2207,80 @@ fn past_the_closed_sum(quadrature: Option<Interval>) -> (f64, f64) {
     })
 }
 
-/// A role read that decided no role: the two ends' decisions (one and
-/// the same for an exact volume).
+/// A role read that decided no role: the one decision, zero or
+/// escalated.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct RoleUnread {
-    lo: Result<Decided, Indeterminate>,
-    hi: Result<Decided, Indeterminate>,
-}
+pub(crate) struct RoleUnread(Result<Classified, Indeterminate>);
 
 impl RoleUnread {
-    /// The escalation either end hit, the high end's first.
+    /// The escalation the read hit.
     pub(crate) fn escalation(&self) -> Option<Indeterminate> {
-        self.hi.err().or(self.lo.err())
+        self.0.err()
     }
 
-    /// Whether an end's margin was poisoned (a NaN): no enclosure decides
-    /// it.
+    /// Whether the margin was poisoned (a NaN): no enclosure decides it.
     pub(crate) fn poisoned(&self) -> bool {
         self.escalation()
             .is_some_and(|cause| cause.margin.is_invalid())
     }
 
-    /// Whether this read is a zero volume, a verdict: both its ends
-    /// decided zero. The ends are the certified reading's
-    /// ([`Round::certify`]). The true volume lies between the ends, so
-    /// only two zero ends make it zero; an end decided off
-    /// zero with no role read (a bracket straddling zero, or reaching from
-    /// zero to one side) is a volume left unmeasured, not a zero one.
+    /// Whether this read is a zero volume, a verdict: the volume and both
+    /// ends of any quadrature beside it read zero. A bracket with an end
+    /// off zero and no role is a volume left unmeasured, and escalates.
     pub(crate) fn reads_zero(&self) -> bool {
-        let zero = |end: Result<Decided, Indeterminate>| end.is_ok_and(|d| d.sign == Sign::Zero);
-        zero(self.lo) && zero(self.hi)
+        self.0.is_ok()
     }
 
-    /// `shell`'s refusal for this read, its ends picking the words
-    /// ([`shell_role_refusal`]).
+    /// `shell`'s refusal for this read.
     pub(crate) fn refusal(self, shell: ShellKey) -> ShellClassifyError {
-        shell_role_refusal(shell, self.lo, self.hi)
+        match self.0 {
+            Ok(verdict) => ShellClassifyError::ZeroVolume { shell, verdict },
+            Err(source) => ShellClassifyError::Escalated { shell, source },
+        }
     }
 }
 
-/// **The bandless sign read** (D10): `reading`'s ends read for their
-/// sign alone ([`Margin::sign_of`] against [`Band::enclosure_sign`]), the
-/// high end first, the low end only where it decides nothing
-/// ([`ShellRole::decided_at`]). No length is held against a tolerance:
-/// a certified enclosure on one side of zero is that role however thin
-/// the body. The margins it records are the volume's own.
+/// **The bandless sign read** (D10): `reading`'s sign alone
+/// ([`Margin::sign_of`] against [`Band::enclosure_sign`]), in **one
+/// decision**. A quadrature beside the closed sum is read at both its ends
+/// ([`Margin::less_between`]), so a sign is the one that both ends give:
+/// where they give none, one escalation over the bracket, which a narrower
+/// box may decide. No length is held against a tolerance: a certified
+/// enclosure on one side of zero is that role however thin the body. The
+/// margin it records is the volume's own.
 pub(crate) fn read_sign<U: Decide>(
     reading: SignReading<U>,
     name: geom_core::Predicate,
 ) -> RoleRead {
-    let signed = |volume, past: f64| {
-        crate::validate::decide_reported(
-            geom_core::Handed(name),
-            Margin::sign_of(volume).less(-past),
-            Band::enclosure_sign(),
-        )
-    };
-    let role_at = |end, decided: Result<Decided, Indeterminate>| {
-        decided
-            .ok()
-            .and_then(|decided| ShellRole::decided_at(end, decided.sign))
-    };
-    let read = |role: Option<ShellRole>, unread| match role {
-        Some(role) => RoleRead::Decided(role),
-        None => RoleRead::Unread(unread),
-    };
-    match reading {
+    let name = geom_core::Handed(name);
+    let band = Band::enclosure_sign();
+    let decided = match reading {
         SignReading::Exact(volume) => {
-            let one = crate::validate::decide_reported(
-                geom_core::Handed(name),
-                Margin::sign_of(volume),
-                Band::enclosure_sign(),
-            );
-            read(
-                role_at(BracketEnd::Low, one).or_else(|| role_at(BracketEnd::High, one)),
-                RoleUnread { lo: one, hi: one },
-            )
+            crate::validate::decide_reported(name, Margin::sign_of(volume), band)
         }
         SignReading::Beside(closed, quadrature) => {
-            let past = past_the_closed_sum(Some(quadrature));
-            let hi = signed(closed, past.1);
-            if let Some(role) = role_at(BracketEnd::High, hi) {
-                return RoleRead::Decided(role);
-            }
-            let lo = signed(closed, past.0);
-            read(role_at(BracketEnd::Low, lo), RoleUnread { lo, hi })
+            // The volume is the closed sum less what lies past it, negated.
+            let (lo, hi) = past_the_closed_sum(Some(quadrature));
+            let volume = Margin::sign_of(closed).less_between(-hi, -lo);
+            crate::validate::decide_reported(name, volume, band)
         }
+    };
+    match decided {
+        Ok(Decided { sign, margin }) => match sign {
+            Sign::Positive => RoleRead::Decided(ShellRole::Outer),
+            Sign::Negative => RoleRead::Decided(ShellRole::Void),
+            Sign::Zero => RoleRead::Unread(RoleUnread(Ok(Classified { margin, band }))),
+        },
+        Err(source) => RoleRead::Unread(RoleUnread(Err(source))),
     }
 }
 
 /// What [`read_sign`] read.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum RoleRead {
-    /// An end decided the role.
+    /// The sign decided the role.
     Decided(ShellRole),
-    /// No end did.
+    /// It did not.
     Unread(RoleUnread),
 }
 
@@ -2317,7 +2299,7 @@ pub(crate) enum Certified {
     Unresolved(RoleUnread, SignLimit),
     /// The interval re-derivation refused a face.
     Refused(MassPropsError),
-    /// No role: an end's margin was poisoned ([`RoleUnread::poisoned`]),
+    /// No role: the margin was poisoned ([`RoleUnread::poisoned`]),
     /// which no enclosure decides.
     Poisoned(RoleUnread),
 }
@@ -7566,12 +7548,9 @@ fn face_flux_about<T: Decide>(
         // No loop bounds area: the empty rule's one dispatch reads the
         // face whole, or refuses it on a surface that is not closed or
         // has no closed form (`geom_brep::props::whole_surface`).
-        _ if loops.is_empty() => {
-            FaceFlux::Closed(
-                geom_brep::props::curved_face_loops(surface, &[], face.sense(), band)
-                    .map_err(wrap)?,
-            )
-        }
+        _ if loops.is_empty() => FaceFlux::Closed(
+            geom_brep::props::curved_face_loops(surface, &[], face.sense(), band).map_err(wrap)?,
+        ),
         Some(loops) if !takes_quadrature(surface, loops.iter().flatten().map(|e| &e.carrier)) => {
             FaceFlux::Closed(
                 closed_form_about(surface, &loops, &held, face.sense(), band, about)
@@ -8086,15 +8065,6 @@ pub enum ShellRole {
     Void,
 }
 
-/// Which end of a volume bracket a sign was read at.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum BracketEnd {
-    /// The bracket's lower end.
-    Low,
-    /// The bracket's upper end.
-    High,
-}
-
 impl ShellRole {
     /// **The role as its word**: its variant's name in snake case, the
     /// one spelling every surface that names a role reads (Python's
@@ -8104,28 +8074,6 @@ impl ShellRole {
         match self {
             Self::Outer => "outer",
             Self::Void => "void",
-        }
-    }
-}
-
-impl ShellRole {
-    /// **The enclosure-to-role reading**: the one place a decided end
-    /// of a volume bracket becomes a role.
-    ///
-    /// Every bracket contains the true volume, so a LOW end definitely
-    /// positive makes the boundary `Outer` and a HIGH end definitely
-    /// negative makes it `Void`, and no finer bracket can say otherwise.
-    /// Any other sign decides nothing at that end. An exact volume is a
-    /// bracket whose two ends coincide, so its one sign is read at both.
-    ///
-    /// Which end is read first, under which predicate name, and what a
-    /// bracket that neither end decides costs (a refinement, an
-    /// "undecided", a typed refusal) belong to the caller.
-    pub(crate) fn decided_at(end: BracketEnd, sign: Sign) -> Option<Self> {
-        match (end, sign) {
-            (BracketEnd::Low, Sign::Positive) => Some(Self::Outer),
-            (BracketEnd::High, Sign::Negative) => Some(Self::Void),
-            _ => None,
         }
     }
 }
@@ -8183,23 +8131,12 @@ pub enum ShellClassifyError {
         /// The named escalation from the funnel.
         source: Indeterminate,
     },
-    /// An end of the shell's certified volume enclosure read as zero, and
-    /// no end read to a side.
+    /// The shell's certified volume read as zero.
     ZeroVolume {
         /// The unclassifiable shell.
         shell: ShellKey,
-        /// The zero end's verdict, with its reporting margin.
+        /// The zero verdict, with its reporting margin.
         verdict: Classified,
-    },
-    /// The shell's certified volume bracket straddles zero: its low end
-    /// reads on the void side and its high end on the outer side.
-    Straddles {
-        /// The unclassifiable shell.
-        shell: ShellKey,
-        /// The low end's reading.
-        low: geom_core::MarginDiag,
-        /// The high end's reading.
-        high: geom_core::MarginDiag,
     },
     /// The sign of the shell's volume is unresolved by a limit of how it
     /// was measured, not by the body ([`SignLimit`]): a capability limit.
@@ -8275,21 +8212,6 @@ impl fmt::Display for EnclosureWords {
     }
 }
 
-/// One end of a volume bracket, in words: `reads {v} m³`, or that it
-/// could not be read.
-#[derive(Clone, Copy, Debug)]
-struct VolumeEnd(geom_core::MarginDiag);
-
-impl fmt::Display for VolumeEnd {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self.0.kind() {
-            geom_core::MarginKind::Invalid => f.write_str("could not be read"),
-            geom_core::MarginKind::Enclosure => write!(f, "lies in {:e} m³", self.0),
-            geom_core::MarginKind::Value => write!(f, "reads {:e} m³", self.0),
-        }
-    }
-}
-
 /// What a [`ShellClassifyError`] found, without the shell's key, a
 /// stage label or an ending: the one text its payload `Display` and a
 /// document-level finding both write.
@@ -8310,13 +8232,6 @@ impl fmt::Display for ShellClassifyPayload<'_> {
                 f,
                 "a shell's certified volume reads zero: {}",
                 EnclosureWords(verdict.margin)
-            ),
-            ShellClassifyError::Straddles { low, high, .. } => write!(
-                f,
-                "a shell's certified volume bracket holds zero: its low end {} and its high \
-                 end {}",
-                VolumeEnd(*low),
-                VolumeEnd(*high)
             ),
             ShellClassifyError::SignUnresolved { limit, .. } => write!(
                 f,
@@ -8350,7 +8265,6 @@ impl crate::ray_walk::AttemptRefusal for ShellClassifyError {
     fn ending(&self) -> geom_core::k_stats::AttemptEnd {
         use geom_core::k_stats::AttemptEnd;
         match self {
-            Self::Straddles { .. } => AttemptEnd::Unsettled,
             other => match other.arm() {
                 Some(RefusedArm::Undecided(source)) => AttemptEnd::Undecided(*source),
                 Some(RefusedArm::Straddle) => AttemptEnd::Unsettled,
@@ -8390,7 +8304,7 @@ impl ShellClassifyError {
     ///
     /// A pair's gap is band-decided, its arm the gap. The volume's sign is
     /// read off its certified enclosure alone (D10), so an enclosure
-    /// holding zero, an end at zero and a straddle are each the kernel's,
+    /// holding zero and a volume read as zero are each the kernel's,
     /// which no tolerance reads otherwise ([`Self::recourse`]).
     #[must_use]
     pub fn arm(&self) -> Option<RefusedArm<'_>> {
@@ -8399,7 +8313,6 @@ impl ShellClassifyError {
             Self::RayInBand { pair, .. } => Some(RefusedArm::Undecided(&pair.gap)),
             Self::Corner { volume, .. } => volume.arm(),
             Self::ZeroVolume { verdict, .. } => Some(RefusedArm::Zero(*verdict)),
-            Self::Straddles { .. } => Some(RefusedArm::SignCertain(None)),
             Self::Props { .. }
             | Self::Band { .. }
             | Self::Ray { .. }
@@ -8432,7 +8345,6 @@ impl ShellClassifyError {
             Self::Corner { volume, .. } => volume.end()?,
             Self::Escalated { .. }
             | Self::ZeroVolume { .. }
-            | Self::Straddles { .. }
             | Self::Props { .. }
             | Self::Band { .. }
             | Self::Ray { .. }
@@ -8453,7 +8365,6 @@ impl ShellClassifyError {
             Self::Band { .. } => write!(f, "the shells cannot be classified: {}", self.payload()),
             Self::Escalated { .. }
             | Self::ZeroVolume { .. }
-            | Self::Straddles { .. }
             | Self::SignUnresolved { .. }
             | Self::RayInBand { .. }
             | Self::Corner { .. } => write!(f, "{}", self.payload()),
@@ -8773,12 +8684,12 @@ pub(crate) enum RoleWalkRefusal {
     /// undecided on a face a later round refused outright
     /// ([`Walked::Exhausted`]).
     Refused(MassPropsError),
-    /// An end's margin was poisoned at the last reading
+    /// The margin was poisoned at the last reading
     /// ([`Certified::Poisoned`]): no enclosure decides it.
     Poisoned(Box<RoleUnread>),
     /// The sign is undecided at the last reading.
     Unread {
-        /// The last round's two ends.
+        /// The last round's read.
         last: Box<RoleUnread>,
         /// What left that round's sign unresolved, where it is a limit of
         /// the measurement ([`Certified::Unresolved`]); `None` where the
@@ -8786,7 +8697,7 @@ pub(crate) enum RoleWalkRefusal {
         /// ([`Certified::Open`]).
         limit: Option<SignLimit>,
         /// Whether the walk stopped because the reading lies wholly in the
-        /// sign's band (both ends read zero, [`RoleUnread::reads_zero`]),
+        /// sign's band (it reads zero, [`RoleUnread::reads_zero`]),
         /// where no narrower enclosure decides it, rather than because
         /// no face could refine.
         in_band: bool,
@@ -8867,8 +8778,8 @@ pub(crate) fn role_walk<'b, T: AtRestPolicy>(
 ///
 /// The sign is read through its funnel band, [`Band::enclosure_sign`]
 /// ([`read_sign`]): a member settles where its enclosure lies on one side
-/// of zero, refines while it straddles, and stops at once where both
-/// ends read zero, wholly in the band ([`RoleWalkRefusal::Unread`]'s
+/// of zero, refines while it straddles, and stops at once where it
+/// reads zero, wholly in the band ([`RoleWalkRefusal::Unread`]'s
 /// `in_band`). A poisoned margin stops it too, typed
 /// ([`RoleWalkRefusal::Poisoned`]), as does the interval re-derivation's
 /// refusal. A member the walk runs out on with a face a later round
@@ -9082,38 +8993,6 @@ pub(crate) fn role_at_base<T: AtRestPolicy>(
         unreachable!("the base reads one role per selection it is handed")
     };
     Some(role)
-}
-
-/// The refusal of a shell whose bracket `[lo, hi]` classified to neither
-/// side (`lo` not outer, `hi` not void), read from the decided signs:
-/// an escalated end is the refusal (the high end's first), ends decided
-/// to opposite sides straddle zero, and otherwise an end is zero (the
-/// low end's first), carried with its reporting margin.
-fn shell_role_refusal(
-    shell: ShellKey,
-    lo: Result<Decided, Indeterminate>,
-    hi: Result<Decided, Indeterminate>,
-) -> ShellClassifyError {
-    match (lo, hi) {
-        (_, Err(source)) | (Err(source), _) => ShellClassifyError::Escalated { shell, source },
-        (Ok(lo), Ok(hi)) => match (lo.sign, hi.sign) {
-            (Sign::Negative, Sign::Positive) => ShellClassifyError::Straddles {
-                shell,
-                low: lo.margin,
-                high: hi.margin,
-            },
-            _ => {
-                let zero = if lo.sign == Sign::Zero { lo } else { hi };
-                ShellClassifyError::ZeroVolume {
-                    shell,
-                    verdict: Classified {
-                        margin: zero.margin,
-                        band: Band::enclosure_sign(),
-                    },
-                }
-            }
-        },
-    }
 }
 
 // SHELL-TOLERANCE-CHAIN BEGIN — the sentinel
@@ -11674,13 +11553,11 @@ where
 #[cfg(test)]
 pub(crate) mod role_unread_rows {
     #![allow(clippy::expect_used, clippy::panic)]
-    //! A role read that decided nothing is a zero volume only where both
-    //! ends of the reading that decides it read zero. A bracket with an
-    //! end off zero leaves the volume unmeasured.
+    //! A role read that decided nothing is a zero volume only where the
+    //! volume, and both ends of a quadrature beside it, read zero. A
+    //! bracket with an end off zero and no role is one escalation over it.
 
-    use super::{
-        Certified, RoleRead, RoleUnread, SignReading, certify_role, read_sign,
-    };
+    use super::{Certified, RoleRead, RoleUnread, SignReading, certify_role, read_sign};
     use geom_core::{Band, Interval, Tol};
 
     /// The witness band the rows read at.
@@ -11738,8 +11615,6 @@ pub(crate) mod role_unread_rows {
         /// The certificate holds zero across it: its enclosure is the
         /// reading's escalation, which the refusal reports.
         HoldsZero,
-        /// Neither: the volume is unmeasured.
-        Unmeasured,
     }
 
     /// One row: its name, what it is read off, and what the read is.
@@ -11759,22 +11634,22 @@ pub(crate) mod role_unread_rows {
             (
                 "a bracket reaching across zero, no band to hold it",
                 Off::Sum(bracket(-1e-15, 1e-15)),
-                Read::Unmeasured,
+                Read::HoldsZero,
             ),
             (
                 "a bracket straddling zero",
                 Off::Sum(bracket(-1.0, 1.0)),
-                Read::Unmeasured,
+                Read::HoldsZero,
             ),
             (
                 "a bracket from zero up",
                 Off::Sum(bracket(0.0, 1.0)),
-                Read::Unmeasured,
+                Read::HoldsZero,
             ),
             (
                 "a bracket from below up to zero",
                 Off::Sum(bracket(-1.0, 0.0)),
-                Read::Unmeasured,
+                Read::HoldsZero,
             ),
             (
                 "a certificate of zero",
@@ -11803,6 +11678,18 @@ pub(crate) mod role_unread_rows {
                 unread.escalation().is_some(),
                 read == Read::HoldsZero,
                 "{what}: the enclosure's escalation"
+            );
+            let refusal = unread.refusal(super::ShellKey::default());
+            assert!(
+                match read {
+                    Read::Zero => matches!(refusal, super::ShellClassifyError::ZeroVolume { .. }),
+                    Read::HoldsZero => matches!(
+                        refusal,
+                        super::ShellClassifyError::Escalated { source, .. }
+                            if !source.margin.is_invalid()
+                    ),
+                },
+                "{what}: {refusal:?}"
             );
         }
     }
@@ -11892,6 +11779,55 @@ pub(crate) mod role_unread_rows {
                 "{limit:?}: {read:?}"
             );
         }
+    }
+
+    /// **A closed sum beside a quadrature is one decision over both its
+    /// ends**: a sign that both give is the role, one that they do not is
+    /// one escalation spanning the bracket, never final, and a refused
+    /// quadrature poisons it. One record is left whichever it is. Red with
+    /// one end's sign taken alone.
+    #[test]
+    fn a_sum_beside_a_quadrature_is_decided_once_over_both_its_ends() {
+        use super::ShellRole;
+        let name = geom_core::test_support::StandIn::Reading.erased();
+        let read = |closed: f64, lo: f64, hi: f64| {
+            let (read, log) = geom_core::k_stats::detached(|| {
+                read_sign(
+                    SignReading::Beside(closed, Interval::from_bounds(lo, hi)),
+                    name,
+                )
+            });
+            let recorded = log.recorded();
+            assert_eq!(
+                recorded.verdicts.len() + recorded.escalations.len(),
+                1,
+                "{closed} + [{lo}, {hi}]: one record"
+            );
+            read
+        };
+        for (closed, lo, hi, role) in [
+            (3.0, -2.0, -1.0, ShellRole::Outer),
+            (-3.0, 1.0, 2.0, ShellRole::Void),
+            (0.0, 1e-30, 2e-30, ShellRole::Outer),
+        ] {
+            assert!(
+                matches!(read(closed, lo, hi), RoleRead::Decided(got) if got == role),
+                "{closed} + [{lo}, {hi}] is {role:?}"
+            );
+        }
+        let RoleRead::Unread(open) = read(1.5, -2.0, -1.0) else {
+            panic!("ends either side of zero decide nothing");
+        };
+        let cause = open.escalation().expect("an escalation");
+        assert!(
+            !cause.terminal_sliver,
+            "a narrower box may decide it: {cause:?}"
+        );
+        assert_eq!(cause.margin, geom_core::MarginDiag::enclosure(-0.5, 0.5));
+        let RoleRead::Unread(refused) = read(1.0, f64::NAN, f64::NAN) else {
+            panic!("a refused quadrature decides nothing");
+        };
+        assert!(refused.poisoned(), "{refused:?}");
     }
 
     /// A certificate wholly on one side of zero is that role, however
@@ -12572,125 +12508,6 @@ mod face_list_door_tests {
             let one = mass_properties_closed_form_of(pair, &faces, band, tol).unwrap();
             // Both prisms of the pair are unit cubes.
             assert_eq!(one.volume.to_bits(), 0x3ff0_0000_0000_0000, "{solid:?}");
-        }
-    }
-}
-
-#[cfg(test)]
-#[allow(clippy::expect_used)]
-mod shell_role_refusal_tests {
-    use super::*;
-    use geom_core::MarginDiag;
-
-    /// Every bracket that classifies to neither side, as `(lo, hi)`
-    /// reads, and the refusal it takes, read from decided signs: any
-    /// escalated end is the refusal (the high end's first, whatever its
-    /// margin says), ends decided to opposite sides straddle, and
-    /// otherwise an end is zero and its reporting margin rides along.
-    #[test]
-    fn a_bracket_refuses_by_its_decided_ends() {
-        let shell = ShellKey::default();
-        let band = Band::new(1e-9, 1e-8).expect("a band");
-        let diag = |margin| Indeterminate {
-            margin,
-            band,
-            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
-            terminal_sliver: false,
-        };
-        let esc = |margin| Err(diag(margin));
-        let escalated = |margin| ShellClassifyError::Escalated {
-            shell,
-            source: diag(margin),
-        };
-        let v = MarginDiag::value;
-        let ok = |sign, m| Ok(Decided { sign, margin: v(m) });
-        let across = MarginDiag::enclosure(-2e-9, 3e-9);
-        let straddles = ShellClassifyError::Straddles {
-            shell,
-            low: v(-1.0),
-            high: v(1.0),
-        };
-        // The zero end's verdict rides the refusal, the low end's first.
-        let zero = |m| ShellClassifyError::ZeroVolume {
-            shell,
-            verdict: Classified {
-                margin: v(m),
-                band: Band::enclosure_sign(),
-            },
-        };
-        let rows = [
-            // Closed form: one read for both ends.
-            (
-                "in band, outer",
-                esc(v(5e-9)),
-                esc(v(5e-9)),
-                escalated(v(5e-9)),
-            ),
-            (
-                "in band, void",
-                esc(v(-5e-9)),
-                esc(v(-5e-9)),
-                escalated(v(-5e-9)),
-            ),
-            (
-                "enclosure across zero",
-                esc(across),
-                esc(across),
-                escalated(across),
-            ),
-            (
-                "unreadable",
-                esc(MarginDiag::INVALID),
-                esc(MarginDiag::INVALID),
-                escalated(MarginDiag::INVALID),
-            ),
-            ("zero", ok(Sign::Zero, 0.0), ok(Sign::Zero, 0.0), zero(0.0)),
-            // Padded: the high end's escalation first, else the low end's.
-            (
-                "both ends in band",
-                esc(v(-2e-9)),
-                esc(v(3e-9)),
-                escalated(v(3e-9)),
-            ),
-            (
-                "high end in band",
-                ok(Sign::Negative, -1.0),
-                esc(v(3e-9)),
-                escalated(v(3e-9)),
-            ),
-            (
-                "low end in band",
-                esc(v(-2e-9)),
-                ok(Sign::Positive, 1.0),
-                escalated(v(-2e-9)),
-            ),
-            (
-                "low end in band, high zero",
-                esc(v(2e-9)),
-                ok(Sign::Zero, 0.0),
-                escalated(v(2e-9)),
-            ),
-            (
-                "decided straddle",
-                ok(Sign::Negative, -1.0),
-                ok(Sign::Positive, 1.0),
-                straddles,
-            ),
-            (
-                "zero low, high outer",
-                ok(Sign::Zero, 5e-10),
-                ok(Sign::Positive, 1.0),
-                zero(5e-10),
-            ),
-            (
-                "void low, zero high",
-                ok(Sign::Negative, -1.0),
-                ok(Sign::Zero, -5e-10),
-                zero(-5e-10),
-            ),
-        ];
-        for (name, lo, hi, want) in rows {
-            assert_eq!(shell_role_refusal(shell, lo, hi), want, "{name}");
         }
     }
 }

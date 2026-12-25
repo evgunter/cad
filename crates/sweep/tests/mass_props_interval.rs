@@ -53,8 +53,16 @@ fn check(body: &Body<Interval>, what: &str, volume: f64, area: f64) {
         topo::test_support::pinned_resolution(Tol::witness()),
     )
     .expect("interval mass properties must compute");
-    assert_encloses(&format!("{what} volume"), props.enclosure.closed.volume, volume);
-    assert_encloses(&format!("{what} area"), props.enclosure.closed.surface_area, area);
+    assert_encloses(
+        &format!("{what} volume"),
+        props.enclosure.closed.volume,
+        volume,
+    );
+    assert_encloses(
+        &format!("{what} area"),
+        props.enclosure.closed.surface_area,
+        area,
+    );
 }
 
 #[test]

@@ -175,7 +175,8 @@ fn a_lofted_lens_blade_certifies_its_sign_and_its_number() {
         topo::Stop::Met => {
             assert!(
                 enclosure.volume.expect("a certified volume").lo() <= measured.enclosure.volume
-                    && measured.enclosure.volume <= enclosure.volume.expect("a certified volume").hi(),
+                    && measured.enclosure.volume
+                        <= enclosure.volume.expect("a certified volume").hi(),
                 "the blade's number {} sits in the gate's bracket {enclosure:?}",
                 measured.enclosure.volume
             );
@@ -247,7 +248,11 @@ fn a_round_tube_certifies_its_sign_while_its_number_is_open() {
     // never reads a wider answer.
     let b = continued.enclosure.enclosure();
     assert!(
-        b.volume.expect("a certified volume").lo() > 0.0 && b.volume.expect("a certified volume").hi() - b.volume.expect("a certified volume").lo() < enclosure.volume.expect("a certified volume").hi() - enclosure.volume.expect("a certified volume").lo(),
+        b.volume.expect("a certified volume").lo() > 0.0
+            && b.volume.expect("a certified volume").hi()
+                - b.volume.expect("a certified volume").lo()
+                < enclosure.volume.expect("a certified volume").hi()
+                    - enclosure.volume.expect("a certified volume").lo(),
         "the continuation's bracket [{}, {}] is narrower than the gate's [{}, {}]",
         b.volume.expect("a certified volume").lo(),
         b.volume.expect("a certified volume").hi(),

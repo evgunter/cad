@@ -2902,13 +2902,22 @@ fn matches_f64(cd: &crate::corpus::CorpusDoc, iv: &editor_core::NodeValue<geom_c
     let m = topo::mass_properties(&i, tol, topo::test_support::pinned_resolution(tol))
         .expect("interval props");
     let (lo, hi) = (
-        m.enclosure.enclosure().volume.expect("a certified volume").lo(),
-        m.enclosure.enclosure().volume.expect("a certified volume").hi(),
+        m.enclosure
+            .enclosure()
+            .volume
+            .expect("a certified volume")
+            .lo(),
+        m.enclosure
+            .enclosure()
+            .volume
+            .expect("a certified volume")
+            .hi(),
     );
     assert!(
         lo <= want
             && want <= hi
-            && m.enclosure.closed.volume.hi() - m.enclosure.closed.volume.lo() <= 1e-9 * want.abs().max(1.0),
+            && m.enclosure.closed.volume.hi() - m.enclosure.closed.volume.lo()
+                <= 1e-9 * want.abs().max(1.0),
         "{}: Interval volume [{lo}, {hi}] against f64 {want}, its enclosure less the pad no wider than 1e-9 of it",
         cd.name
     );

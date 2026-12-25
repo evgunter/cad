@@ -273,7 +273,13 @@ fn an_undecided_sign_with_the_schedule_run_out_refuses() {
             // does not use, and its run-out is the measurement's own refusal.
             match topo::test_support::measure_unvalidated(&body, tol, asked) {
                 Ok(measured) => assert!(
-                    measured.enclosure.enclosure().volume.expect("a certified volume").lo() > 0.0,
+                    measured
+                        .enclosure
+                        .enclosure()
+                        .volume
+                        .expect("a certified volume")
+                        .lo()
+                        > 0.0,
                     "{label}: a sign the question settles is decided: {measured:?}"
                 ),
                 Err(topo::MassPropsError::Undecided {
@@ -359,7 +365,8 @@ fn the_gate_certifies_a_sign_and_the_continuation_certifies_the_number() {
         // the claim; there is no volume field to misread as one.
         let enclosure = gated.enclosure();
         assert!(
-            enclosure.volume.expect("a certified volume").lo() <= enclosure.volume.expect("a certified volume").hi(),
+            enclosure.volume.expect("a certified volume").lo()
+                <= enclosure.volume.expect("a certified volume").hi(),
             "LEVEL {label}: a bracket runs low to high, got [{}, {}]",
             enclosure.volume.expect("a certified volume").lo(),
             enclosure.volume.expect("a certified volume").hi()
@@ -728,7 +735,11 @@ fn a_claim_refines_a_quadrature_face_and_settles_or_is_undetermined() {
         let measured =
             measured.unwrap_or_else(|refusal| panic!("the door measures the loft: {refusal}"));
         let e = measured.enclosure.enclosure();
-        (measured.stop, e.volume.expect("a certified volume").hi() - e.volume.expect("a certified volume").lo(), asked)
+        (
+            measured.stop,
+            e.volume.expect("a certified volume").hi() - e.volume.expect("a certified volume").lo(),
+            asked,
+        )
     };
     let (stop, round_zero, asked_once) = ask(10.0 * v, 0.0);
     assert_eq!(

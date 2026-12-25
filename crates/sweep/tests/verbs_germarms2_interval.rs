@@ -296,13 +296,22 @@ fn the_meeting_axes_pose_builds_at_the_certified_scalar() {
         let m = topo::mass_properties(&out.body, tol, topo::test_support::pinned_resolution(tol))
             .expect("interval props");
         let (lo, hi) = (
-            m.enclosure.enclosure().volume.expect("a certified volume").lo(),
-            m.enclosure.enclosure().volume.expect("a certified volume").hi(),
+            m.enclosure
+                .enclosure()
+                .volume
+                .expect("a certified volume")
+                .lo(),
+            m.enclosure
+                .enclosure()
+                .volume
+                .expect("a certified volume")
+                .hi(),
         );
         assert!(
             lo <= want
                 && want <= hi
-                && m.enclosure.closed.volume.hi() - m.enclosure.closed.volume.lo() <= 1e-9 * want.abs().max(1.0),
+                && m.enclosure.closed.volume.hi() - m.enclosure.closed.volume.lo()
+                    <= 1e-9 * want.abs().max(1.0),
             "{what}: volume {:?} ± {} brackets {want}, its enclosure (less the pad) no wider than 1e-9 of it",
             m.enclosure.volume,
             m.enclosure.volume_pad
@@ -414,8 +423,16 @@ fn the_steinmetz_pose_builds_at_the_certified_scalar() {
         let m = topo::mass_properties(&out.body, tol, topo::test_support::pinned_resolution(tol))
             .expect("interval props");
         let (lo, hi) = (
-            m.enclosure.enclosure().volume.expect("a certified volume").lo(),
-            m.enclosure.enclosure().volume.expect("a certified volume").hi(),
+            m.enclosure
+                .enclosure()
+                .volume
+                .expect("a certified volume")
+                .lo(),
+            m.enclosure
+                .enclosure()
+                .volume
+                .expect("a certified volume")
+                .hi(),
         );
         assert!(
             lo <= want && want <= hi,

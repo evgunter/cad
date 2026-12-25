@@ -690,8 +690,10 @@ fn a_multi_solid_certificate_split_across_rounds_continues_to_the_measurement() 
                 // budget.
                 {
                     let (before, after) = (
-                        gated_bracket.volume.expect("a certified volume").hi() - gated_bracket.volume.expect("a certified volume").lo(),
-                        bracket.volume.expect("a certified volume").hi() - bracket.volume.expect("a certified volume").lo(),
+                        gated_bracket.volume.expect("a certified volume").hi()
+                            - gated_bracket.volume.expect("a certified volume").lo(),
+                        bracket.volume.expect("a certified volume").hi()
+                            - bracket.volume.expect("a certified volume").lo(),
                     );
                     assert!(
                         after < before,
@@ -702,8 +704,16 @@ fn a_multi_solid_certificate_split_across_rounds_continues_to_the_measurement() 
                     // Both are sound brackets of the one volume, so
                     // they meet.
                     assert!(
-                        bracket.volume.expect("a certified volume").lo().max(gated_bracket.volume.expect("a certified volume").lo())
-                            <= bracket.volume.expect("a certified volume").hi().min(gated_bracket.volume.expect("a certified volume").hi()),
+                        bracket
+                            .volume
+                            .expect("a certified volume")
+                            .lo()
+                            .max(gated_bracket.volume.expect("a certified volume").lo())
+                            <= bracket
+                                .volume
+                                .expect("a certified volume")
+                                .hi()
+                                .min(gated_bracket.volume.expect("a certified volume").hi()),
                         "CONTINUATION BRACKET {label}: [{}, {}] and the certificate's \
                          [{}, {}] are disjoint, so one of them does not hold the volume",
                         bracket.volume.expect("a certified volume").lo(),
@@ -715,7 +725,8 @@ fn a_multi_solid_certificate_split_across_rounds_continues_to_the_measurement() 
                     // arc prisms, translation leaving each volume alone.
                     let truth = arc_prism_volume(FINE * unit) + arc_prism_volume(EXHAUSTING * unit);
                     assert!(
-                        bracket.volume.expect("a certified volume").lo() <= truth && truth <= bracket.volume.expect("a certified volume").hi(),
+                        bracket.volume.expect("a certified volume").lo() <= truth
+                            && truth <= bracket.volume.expect("a certified volume").hi(),
                         "CONTINUATION BRACKET {label}: the closed-form volume {truth} lies \
                          outside the bracket [{}, {}]",
                         bracket.volume.expect("a certified volume").lo(),

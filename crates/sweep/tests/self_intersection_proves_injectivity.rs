@@ -6567,8 +6567,16 @@ fn a_cylinder_cylinder_tee_builds_and_its_injectivity_holds_where_two_arcs_of_it
             )
             .expect("interval props");
             let (lo, hi) = (
-                m.enclosure.enclosure().volume.expect("a certified volume").lo(),
-                m.enclosure.enclosure().volume.expect("a certified volume").hi(),
+                m.enclosure
+                    .enclosure()
+                    .volume
+                    .expect("a certified volume")
+                    .lo(),
+                m.enclosure
+                    .enclosure()
+                    .volume
+                    .expect("a certified volume")
+                    .hi(),
             );
             assert!(
                 lo <= want

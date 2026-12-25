@@ -151,7 +151,10 @@ pub(crate) fn volume_enclosure<
     let len = (0.5 * midpoint_tol().min(pad_ceiling()) / area).max(tol().eps());
     let p = topo::mass_properties(&finished, tol(), topo::test_support::resolution(len))
         .expect("certified props");
-    let (lo, hi) = (p.enclosure.closed.volume.lo(), p.enclosure.closed.volume.hi());
+    let (lo, hi) = (
+        p.enclosure.closed.volume.lo(),
+        p.enclosure.closed.volume.hi(),
+    );
     (0.5 * (lo + hi), 0.5 * (hi - lo) + p.enclosure.volume_pad)
 }
 

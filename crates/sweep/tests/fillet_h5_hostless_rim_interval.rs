@@ -123,7 +123,11 @@ fn the_hostless_rim_carves_at_the_certified_scalar_on_both_material_sides() {
             p0.enclosure.closed.volume.hi() - p0.enclosure.closed.volume.lo() < 1e-12,
             "{name}: the source's own enclosure is a point"
         );
-        assert_brackets(p1.enclosure.closed.volume, p0.enclosure.closed.volume.lo() + delta, name);
+        assert_brackets(
+            p1.enclosure.closed.volume,
+            p0.enclosure.closed.volume.lo() + delta,
+            name,
+        );
         // And the SIGN is DEFINITE on whichever side this fixture is —
         // the two directions need different comparisons, and asserting
         // only the adding one would let a straddle pass on the removing

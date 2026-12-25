@@ -65,8 +65,16 @@ fn interval_lane_quadrature_brackets_the_closed_form() {
         )
         .unwrap_or_else(|e| panic!("{label}: interval quadrature computes: {e:?}"));
         let (lo, hi) = (
-            m.enclosure.enclosure().volume.expect("a certified volume").lo(),
-            m.enclosure.enclosure().volume.expect("a certified volume").hi(),
+            m.enclosure
+                .enclosure()
+                .volume
+                .expect("a certified volume")
+                .lo(),
+            m.enclosure
+                .enclosure()
+                .volume
+                .expect("a certified volume")
+                .hi(),
         );
         assert!(
             lo <= half_exact && half_exact <= hi,

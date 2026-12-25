@@ -56,7 +56,10 @@ fn taken_volume(middle: Interval) -> (f64, f64) {
     )
     .expect("the finished loft measures")
     .enclosure;
-    (m.enclosure().volume.expect("a certified volume").lo(), m.enclosure().volume.expect("a certified volume").hi())
+    (
+        m.enclosure().volume.expect("a certified volume").lo(),
+        m.enclosure().volume.expect("a certified volume").hi(),
+    )
 }
 
 /// **A point-interval loft finishes at its taker**, and the volume check

@@ -255,7 +255,8 @@ fn row3_swept_loop() {
                             let e = cert.enclosure();
                             let gate = format!(
                                 "decides, width {:.3e} [{cert:?}]",
-                                e.volume.expect("a certified volume").hi() - e.volume.expect("a certified volume").lo()
+                                e.volume.expect("a certified volume").hi()
+                                    - e.volume.expect("a certified volume").lo()
                             );
                             if env("ROW3_MEASURE", "1") == "0" {
                                 return gate;

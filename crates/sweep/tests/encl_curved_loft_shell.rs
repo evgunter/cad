@@ -679,8 +679,16 @@ fn shelling_the_vase_refuses_at_a_walls_fit_and_its_cap_moves_alone_onto_a_wall_
     };
     let turned = core::f64::consts::PI * (antiderivative(2.0) - antiderivative(z));
     let (lo, hi) = (
-        measured.enclosure().volume.expect("a certified volume").lo(),
-        measured.enclosure().volume.expect("a certified volume").hi(),
+        measured
+            .enclosure()
+            .volume
+            .expect("a certified volume")
+            .lo(),
+        measured
+            .enclosure()
+            .volume
+            .expect("a certified volume")
+            .hi(),
     );
     assert!(
         lo <= turned && turned <= hi,
