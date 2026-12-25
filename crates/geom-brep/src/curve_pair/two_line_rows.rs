@@ -158,7 +158,8 @@ fn an_overlap_beside_an_end_that_moves_is_measured_from_the_other() {
 
 /// **A length that its rounding leaves on either side of the escalation
 /// refuses**, though the ends answer: a span of the escalation's own length
-/// inside the other. Red where it is read as no run.
+/// inside the other. Red where it is read as no run, and where the refusal is
+/// the lower bound's own, which is final.
 #[test]
 fn an_overlap_at_the_escalation_refuses() {
     for band in bands() {
@@ -173,6 +174,22 @@ fn an_overlap_at_the_escalation_refuses() {
             };
             let met = pair.read(Moves::Both, 0.0, band);
             assert_eq!(met, [None; 2], "flip {flip}, {band:?}");
+            // Over an interval the refusal is not final: its length lies in
+            // the band from below alone.
+            let k = |x: f64| Interval::from_bounds(x, x);
+            let line = Curve3::line(Point3::new(k(3.0), k(0.0), k(0.0)), UnitVec3::exact_x());
+            let (lo, hi) = pair.second;
+            let (long, short) = (
+                Span::new(&line, (k(0.0), k(pair.long))),
+                Span::new(&line, (k(lo), k(hi))),
+            );
+            for (p, q) in [(&long, &short), (&short, &long)] {
+                let fault = meet(p, q, band).unwrap_err().fault;
+                let super::MeetFault::Escalated(open) = fault else {
+                    panic!("{fault:?}")
+                };
+                assert!(!open.terminal_sliver, "{band:?}: {open:?}");
+            }
         }
     }
 }

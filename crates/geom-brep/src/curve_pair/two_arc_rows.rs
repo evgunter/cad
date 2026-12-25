@@ -612,6 +612,28 @@ fn a_length_on_an_ellipse_is_bounded_all_along_it() {
     }
 }
 
+/// **Arcs whose length lies in the band from below and past it from above
+/// refuse, and not finally**
+/// (`geom_core::Indeterminate::terminal_sliver`): the pose above over
+/// intervals, each a point. Red where the refusal is the lower bound's own.
+#[test]
+fn arcs_whose_length_straddles_the_escalation_are_not_refused_finally() {
+    let band = Band::new(0.1, 1.0).unwrap();
+    let c = conic::<Interval>(0.5, true);
+    let k = |x: f64| Interval::from_bounds(x, x);
+    let (at, h) = (0.5 * PI, 0.3425);
+    let long = Span::new(&c, (k(at - 1.5), k(at + 1.5)));
+    let short = Span::new(&c, (k(at - h), k(at + h)));
+    for (met, _) in both_ways(&long, &short, band) {
+        let fault = met.unwrap_err().fault;
+        let MeetFault::Escalated(open) = fault else {
+            panic!("{fault:?}")
+        };
+        assert_eq!(open.predicate, Some(EdgePairPose::Overlap.erased()));
+        assert!(!open.terminal_sliver, "{open:?}");
+    }
+}
+
 /// **Two arcs that cross each other's plane leave nothing open.** Half a
 /// meridian of a unit ball runs into the ball's rim at its end. Each circle
 /// reaches a metre to either side of the other's plane, two decided ends, so

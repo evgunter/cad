@@ -159,7 +159,7 @@ impl<T: StoresFoot> Common<T> {
 /// # Errors
 ///
 /// No copy past the band's escalation at every member of a box, and one not
-/// short of it at every member.
+/// short of it at every member. A smaller box may decide it.
 pub(super) fn run_of<T: Decide>(
     lengths: &[Length<T>],
     band: Band,
@@ -195,10 +195,13 @@ pub(super) fn run_of<T: Decide>(
             if past(above) == Ok(false) {
                 continue;
             }
+            // Never final: the length from above reaches past the escalation,
+            // or it would be short, and either bound may move on a smaller box.
             return Err(match (below(length), above) {
                 (Err(open), _) | (_, Err(open)) => open,
                 (Ok(below), Ok(above)) => straddle(row, below, above, band).erased(),
-            });
+            }
+            .a_split_may_decide());
         }
         Ok(Answered::bare(Shares::Ends))
     };
@@ -372,7 +375,7 @@ fn copies<T: StoresFoot>(
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod rows {
-    use super::{Common, Off, Span, end_along, run_of};
+    use super::{Common, Length, Off, Span, end_along, run_of};
     use geom_core::solved::Reach;
     use geom_core::test_support::RawEnds as _;
     use geom_core::{Band, Interval, Margin, Point3, Size, Vec3};
@@ -466,6 +469,30 @@ mod rows {
         );
         assert!(place.hi() - place.lo() < 2.0 * pi + 1e-9, "{place:?}");
         assert!(off.charge.hi() == 0.0 && off.reach.is_none(), "{off:?}");
+    }
+
+    /// **A length in the band from below and past it from above is refused, and
+    /// not finally**: a smaller box can raise the one out of the band, or lower
+    /// the other into it. One in the band from both sides is short of the
+    /// escalation at every member, which is no run and no refusal. Red where
+    /// the bound from below is handed on as it was refused, which alone is
+    /// final.
+    #[test]
+    fn a_length_past_the_band_from_above_alone_is_not_refused_finally() {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let eps = |lo: f64, hi: f64| Interval::from_bounds(lo * 1e-9, hi * 1e-9);
+        let read = |below, above| {
+            let length = Length {
+                below,
+                above,
+                reach: None,
+            };
+            run_of(&[length], band).map(|run| run.is_some())
+        };
+        let refusal = read(eps(8.0, 9.0), eps(11.0, 14.0)).unwrap_err();
+        assert!(!refusal.terminal_sliver && refusal.in_band(), "{refusal:?}");
+        assert_eq!(read(eps(3.0, 4.0), eps(8.0, 9.0)), Ok(false));
+        assert_eq!(read(eps(11.0, 12.0), eps(13.0, 14.0)), Ok(true));
     }
 
     /// The unit circle, or the ellipse `1.5` by `0.5`, over intervals.
