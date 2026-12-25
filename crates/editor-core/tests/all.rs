@@ -1199,3 +1199,6 @@ mod a_block_clear_of_a_cube_certifies_whole;
 mod review_10701_b;
 #[path = "review_10701_b_time.rs"]
 mod review_10701_b_time;
+
+#[path = "probe_11073.rs"]
+mod probe_11073;
