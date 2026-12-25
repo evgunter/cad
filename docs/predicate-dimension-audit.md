@@ -2015,12 +2015,17 @@ Flagged, NOT fixed here (dispositions):
 
 - **F39** (added by ONECOPY's main-reds unit) `edge_join_carried_far`
   — `topo/src/boolean/edge_join.rs` `carried_far`: whether the piece
-  `gone`, lying on `kept`'s very carrier (`Curve3::same_content`) and
-  standing at `kept`'s parameter `tw` at the vertex, ends past `tw`
-  away from `kept` (`gx − tw`, or `tw − gx` backward). Positive takes
+  `gone`, a piece of the curve that `kept` states
+  (`geom_brep::StatedCurve`), ends past `kept`'s parameter `tw` at the
+  vertex, away from `kept` (`gx − tw`, or `tw − gx` backward, `gx` named
+  as `kept` reads the curve; on a spline, once the arc between the two
+  names of the vertex is decided within the band, `EdgeJoinRead::OnePlace`,
+  on the record). Positive takes
   `gx` as the joined edge's far parameter; otherwise the far end is read
   off the carrier (`joined_spec`: the foot of the last of `gone`'s stations,
-  walked from `tw`). What keeps it off the logged
+  walked from `tw`). `carried_by_bits` asks the same under this row of
+  a piece stated apart whose numbers are equal (`Curve3::same_content`),
+  which only a scalar of plain constants can tell. What keeps it off the logged
   doors is that **both outcomes name one parameter**: on the carrier
   `gone` lies on, the reading off the carrier returns `gx` up to
   rounding, on a clamped spline within its domain, which `gone` lies in.
@@ -2032,8 +2037,9 @@ Flagged, NOT fixed here (dispositions):
   `JoinCarrierUnsupported` by its own arm.
 
   **Kind: spelling.** Both name the far end's one parameter on the
-  carrier. It is asked of plain constants alone, so no box wider than a
-  point reaches it.
+  carrier, at every member of a box. Where a box leaves the pick open, a
+  `gone` shorter than the box is wide, the far end is walked, and what the
+  walk reads is on the record.
 
   **Carried as `k_stats::respell(.., "F39")`**, its tie taking the
   reading off the carrier. Its K samples reach the sink under
