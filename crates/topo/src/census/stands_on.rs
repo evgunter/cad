@@ -644,8 +644,8 @@ fn inside_rises<T: Decide>(
 /// Positive is above it.
 ///
 /// - **High**: its control heights are none below the plane, and along one
-///   channel they are Zero from an [`Side::End`], then Positive to the far
-///   side ([`stops`]). The signs of the height less `z` change once at most
+///   channel they are Zero from an [`Side::End`], one line across it mixed at
+///   most, then Positive to the far side ([`stops`]). The signs of the height less `z` change once at most
 ///   on every line along that channel, so what is within `z` there is one run
 ///   from the end, and it stops inside the cell. All Positive, there is none,
 ///   which is the one way for a cell with no end.
@@ -733,10 +733,12 @@ impl<T: Decide<Value = T>> Cell<T> {
         };
         let heights = net.heights();
         let signs: Vec<_> = heights.iter().map(|&h| sign(h)).collect();
-        let stands = |s: &Option<Sign>| matches!(s, Some(Sign::Zero | Sign::Positive));
+        let lowest = heights.into_iter().reduce(T::min)?;
         let (rows, columns) = lines(&signs, pv + 1);
-        if signs.iter().all(stands) && (stops(&rows, [ulo, uhi]) || stops(&columns, [vlo, vhi])) {
-            return heights.into_iter().reduce(T::min);
+        if matches!(sign(lowest), Some(Sign::Zero | Sign::Positive))
+            && (stops(&rows, [ulo, uhi]) || stops(&columns, [vlo, vhi]))
+        {
+            return Some(lowest);
         }
         for (along_u, degree, [low, high]) in [(true, pu, [ulo, uhi]), (false, pv, [vlo, vhi])] {
             if degree == 0 || low == Side::Crease || high == Side::Crease {
@@ -756,14 +758,13 @@ impl<T: Decide<Value = T>> Cell<T> {
                     false => vec![line[0]],
                 });
                 let ends_across = if along_u { [vlo, vhi] } else { [ulo, uhi] };
-                if from != Side::End
-                    || !rising.iter().all(stands)
-                    || !stops(&far.collect::<Vec<_>>(), ends_across)
-                {
+                if from != Side::End || !stops(&far.collect::<Vec<_>>(), ends_across) {
                     continue;
                 }
                 let fall = climbs.into_iter().fold(T::zero(), |fall, x| fall.max(-x));
-                if matches!(sign(ends - fall), Some(Sign::Zero | Sign::Positive)) {
+                if sign(fall) == Some(Sign::Zero)
+                    && matches!(sign(ends - fall), Some(Sign::Zero | Sign::Positive))
+                {
                     return Some(ends - fall);
                 }
             }
