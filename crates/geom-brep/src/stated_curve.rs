@@ -14,9 +14,10 @@
 //! reader sees is derived from the two in one place ([`StatedCurve::read`]),
 //! so a carrier whose curve disagrees with its statement cannot be
 //! written. Sharing is by construction alone: [`StatedCurve::new`] states a
-//! curve of its own, and [`Clone`], [`StatedCurve::reversed`] and
-//! [`StatedCurve::half_turned`] are the ways to a second carrier of one
-//! statement. Two carriers of equal numbers that were stated apart are
+//! curve of its own, and [`Clone`], [`StatedCurve::reversed`],
+//! [`StatedCurve::half_turned`] and [`Restated::image`], which gives two
+//! carriers of one statement one image, are the ways to a second carrier
+//! of one statement. Two carriers of equal numbers that were stated apart are
 //! two statements ([`StatedCurve::param_of`] answers `None`).
 //!
 //! **Where the fact ends, it ends at every scalar.** Whether two carriers
