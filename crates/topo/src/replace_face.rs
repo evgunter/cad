@@ -5278,6 +5278,10 @@ impl<S> Rooting<S> {
     }
 }
 
+/// The point between two moves ([`corner_between`]), or why the first move
+/// alone has none.
+type Between<T> = Result<Point3<T>, crate::offset_derive::CornerVerdict<T>>;
+
 /// **The corner between two moves**, where two planes at it move and one
 /// surface holds. No curve holds both the old corner and the new one, so the
 /// two moves are read one after the other. As the first plane moves, the
@@ -5296,8 +5300,7 @@ fn corner_between<T: geom_brep::ScalarLanes>(
     group: &[VertexKey],
     (inc, second): (&Incident<T>, SurfaceKey),
     rooting: &Rooting<impl crate::SectionLaneOf<T>>,
-) -> Result<Option<Result<Point3<T>, crate::offset_derive::CornerVerdict<T>>>, ReplaceFaceError<T>>
-{
+) -> Result<Option<Between<T>>, ReplaceFaceError<T>> {
     use crate::offset_derive::CornerVerdict;
     let is_plane = |c: &MovedChart<'_, T>| {
         matches!(c.old_surface, Surface::Plane { .. })

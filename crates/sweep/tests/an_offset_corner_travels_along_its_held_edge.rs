@@ -11,7 +11,6 @@
 use geom_core::{Point2, Point3, Tol};
 use profile::{ProfileLoop, RawLoop, SketchPlane};
 use sweep::test_support::{brick, finished, loft_body_construction, prism_at};
-use topo::construction::Construct;
 use topo::{AtRestBody, Body, FaceKey, ReplaceFaceError};
 
 use crate::common::oracles::volume_slack;
