@@ -74,7 +74,7 @@ fn driven(loops: &[LoopProgram<Formula>], half: f64) -> ParamBoxVerdict {
         &doc,
         &analyzed_box(&doc, &AnalysisPolicy::default()),
         &DriveConfig {
-            max_leaves: 32,
+            max_leaves: 16,
             ..DriveConfig::default()
         },
         &editor_core::Stop::default(),
