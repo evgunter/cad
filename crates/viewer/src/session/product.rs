@@ -753,10 +753,10 @@ impl Bench {
         Ok(match answers {
             Answers::Node(node) => raised.is_empty() && !now.nodes.contains(&node),
             Answers::Corner(sweep, corner) => {
-                raised.is_empty()
-                    && after
-                        .node_error(sweep)
-                        .is_some_and(|error| refused_past(&error.kind, corner))
+                // failure-read: admitted — judges what a trial leaves refused by its kind, and draws
+                // no words of it
+                let left = after.node_error(sweep);
+                raised.is_empty() && left.is_some_and(|error| refused_past(&error.kind, corner))
             }
             Answers::Unused(node) => raised.is_empty() && !now.unused.contains(&node),
             Answers::Probe => raised.is_empty(),
