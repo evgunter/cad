@@ -524,10 +524,7 @@ fn two_united_crossing_rods_read_back() {
             }),
         )]);
         let profile = Profile::new(plane, vec![circle]).validate(tol()).unwrap();
-        let along = Extrusion::Distance {
-            depth: h,
-            side: ExtrudeSide::Along,
-        };
+        let along = Extrusion::straight(h, ExtrudeSide::Along);
         at_rest(&extrude(&profile, along, tol()).unwrap().body)
     };
     let run = SketchPlane::xy_at(Point3::new(0.0, 0.0, -0.040));

@@ -4311,6 +4311,10 @@ impl Bounds for Probe {
     fn ends(self) -> Option<crate::Ends> {
         Bounds::ends(self.0)
     }
+
+    fn on_value<H: crate::BracketHalf<Self>>(half: H) -> H::Out {
+        half.run()
+    }
 }
 
 /// `Probe` certifies exactly as `f64` does, and for the same reason: it

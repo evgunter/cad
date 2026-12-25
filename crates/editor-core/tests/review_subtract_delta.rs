@@ -61,6 +61,7 @@ fn disc(
         Node::Extrude {
             profile: p.into(),
             distance: len(dz),
+            slide: editor_core::straight(),
         },
     );
     slid(doc, plate, d, [0.0, 0.0, z0])

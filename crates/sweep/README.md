@@ -17,7 +17,7 @@ The six predicates of the battery are CURVED-DESIGN C8, in
 
 | Concern | Module |
 |---|---|
-| Extrude: translational sweep along the sketch normal, or along a vector that leans off it as far as the profile lets it (`Extrusion::Vector`); caps, walls, hole rings, rim upgrades | `crates/sweep/src/extrude.rs` |
+| Extrude: translational sweep along the sketch normal, or leaning off it as far as the profile lets it, by a slide of its far end (`Extrusion::Distance`) or along a vector (`Extrusion::Vector`); caps, walls, hole rings, rim upgrades | `crates/sweep/src/extrude.rs` |
 | Revolve: axis and angle conventions, partial wedge and full ring, seam meridians, the `tube_along_arc` torus door, a path sweep's turn leg | `crates/sweep/src/revolve/` (`mod.rs`, `axis.rs`, `partial.rs`, `full.rs`, `leg.rs`, `surfaces.rs`, `upgrade.rs`, `tube.rs`) |
 | The exact path sweep: a profile carried along a planar chain of line and turn legs, one body of extrude and revolve walls | `crates/sweep/src/path_sweep.rs` |
 | Loft and station sweep bodies (`sweep_body`): extrude's topology over NURBS walls, slab by slab at v-degree 1 | `crates/sweep/src/loft.rs` (`loft_body`, `loft_profiles`, `sweep_body`), `crates/sweep/src/skin.rs` (`body_walls`) |
@@ -108,9 +108,17 @@ Today's means are three matches.
 - `struts`: the author's own list. Each end is a vertex, a station, or a
   side and a fraction along it by arc length.
 
-What is not built: a loft holds no match yet. It pairs the sections'
-pieces in written order and refuses unequal counts
-(`work/loftmatch/plan.md`).
+A strut's end within a side cuts the section's own curve there, so the
+rims of the walls on both sides of it are pieces of that curve and not
+approximations of it. A list of struts is a set: its order moves nothing.
+
+*Not yet:* `wrap`
+(`work/loftmatch/a-wrapped-loft-needs-walls-whose-rim-is-one-point.md`),
+and two struts through one point of a section, which refuse. A station
+counts as a vertex
+(`work/lathe/loft-corresponds-sections-by-segment-not-by-run.md`), and so
+does each joint of the two arcs that a `circle` is drawn as
+(`work/profile/circle-lowers-to-one-segment.md`).
 
 ### What a loft's wall is
 
