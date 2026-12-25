@@ -568,6 +568,35 @@ fn a_boxs_foot_stands_for_every_members() {
     }
 }
 
+/// **At a scalar that is a point, a foot beside a gap that is no number
+/// keeps its own reach**: there is one member, and the foot is its own. Red
+/// where the gap's own value is asked whether the scalar is a point, since a
+/// gap that is no number has none.
+#[test]
+fn a_point_scalars_foot_beside_no_number_keeps_its_reach() {
+    let c = ellipse(3.0, 0.5);
+    let q = c.eval(1.1);
+    let found = c.foot_within(q, (0.7, 1.5), 1.0, band());
+    let lost = super::Foot {
+        gap: f64::NAN,
+        held: super::Held::Seed(None),
+        ..c.foot_at(q, 1.3)
+    };
+    let kept = found.least(lost);
+    assert_eq!(kept.held.reach(), found.held.reach());
+    let on = kept.on_carrier(band());
+    assert!(
+        matches!(
+            on,
+            Ok(OnCarrier::On {
+                t: super::FootParam::Own(_),
+                ..
+            })
+        ),
+        "{on:?}"
+    );
+}
+
 /// **A tie at one place stays on**: between the two ends of a whole turn,
 /// which are one point, and between two pieces that both hold the foot. The
 /// box is on there, as its members are. Red where the way to the other foot
