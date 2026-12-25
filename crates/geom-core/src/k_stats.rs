@@ -2742,9 +2742,16 @@ pub fn steer<T: Decide, A: MarginTerms>(
     pick_off_the_record(name, margin, ledger_row, Band::least())
 }
 
-/// [`steer`] on a band the caller names, for an order that is read on
-/// another than the least (`geom-brep`'s `chart_singularity` order of two
-/// distances, F53, on [`Band::enclosure_sign`]).
+/// [`steer`] on a band the caller names. Two uses:
+///
+/// - an order that is read on another band than the least (`geom-brep`'s
+///   `chart_singularity` order of two distances, F53, on
+///   [`Band::enclosure_sign`]);
+/// - which of two true wordings an answer already settled is given in,
+///   where one of them claims more, and claims it only past the caller's
+///   band (`topo`'s `plane_misses`, F90: a step that takes no crossing is
+///   refused either way, and says that there is no trace only where a miss
+///   is shown).
 pub fn steer_at<T: Decide, A: MarginTerms>(
     name: impl Names,
     margin: Margin<T, A>,
