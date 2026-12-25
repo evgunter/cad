@@ -361,6 +361,7 @@ impl<T: KinkJacobian> sealed::Sealed<T> for T {}
 
 /// One slot: the derivative is a `T`.
 impl<T: KinkJacobian> Tangent<T> for T {
+    // work-bound: unspendable — no loop: how many tangents a number carries
     const SLOTS: usize = 1;
 
     fn splat(x: T) -> Self {
@@ -420,6 +421,7 @@ impl<T: KinkJacobian, const K: usize> Tangent<T> for Slots<T, K>
 where
     SlotCount<K>: CompiledSlotCount,
 {
+    // work-bound: unspendable — no loop: how many tangents a number carries
     const SLOTS: usize = K;
 
     fn splat(x: T) -> Self {

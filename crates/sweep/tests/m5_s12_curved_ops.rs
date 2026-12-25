@@ -88,10 +88,7 @@ fn plate() -> Body<f64> {
         .unwrap();
     extrude(
         &profile,
-        Extrusion::Distance {
-            depth: 0.8,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(0.8, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap()
@@ -118,10 +115,7 @@ fn notched() -> Body<f64> {
         .unwrap();
     extrude(
         &profile,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap()
@@ -404,10 +398,7 @@ fn a_boolean_that_splits_a_reversed_wall_inherits_the_parent_bit() {
         .unwrap();
     let b = extrude(
         &sp,
-        Extrusion::Distance {
-            depth: 0.4,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(0.4, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap()
@@ -473,10 +464,7 @@ fn the_die_pip_sphere_shape_now_cuts_at_the_opened_door() {
         .unwrap();
     let a = extrude(
         &slab,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap()
@@ -563,10 +551,7 @@ fn finding_row_flipped_containment_fallback_now_sees_the_curved_extent() {
         .unwrap();
     let a = extrude(
         &slab,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap()

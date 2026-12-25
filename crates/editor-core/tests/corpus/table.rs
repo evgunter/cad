@@ -62,6 +62,7 @@ pub fn document() -> CorpusDoc {
     let top = r.insert(Node::Extrude {
         profile: top_profile.into(),
         distance: len(0.25),
+        slide: editor_core::straight(),
     });
 
     let mut acc = top;
@@ -76,6 +77,7 @@ pub fn document() -> CorpusDoc {
         let ext = r.insert(Node::Extrude {
             profile: prof.into(),
             distance: len(1.125),
+            slide: editor_core::straight(),
         });
         if i == 0 {
             first_leg = ext;
