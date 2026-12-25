@@ -375,6 +375,7 @@ impl ViewerBehavior<'_> {
                 if let Some(unheld) = unheld {
                     crate::widgets::message_toned(ui, unheld, &self.theme, Tone::Actionable);
                 }
+                self.match_row_ui(ui, node);
                 let flip = self.axis_row_ui(ui, node);
                 self.slot_rows_ui(ui, node, &rows);
                 // After the rows, whose fields enter what was typed in

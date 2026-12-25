@@ -1,15 +1,50 @@
 ---
 id: a-cut-by-a-curved-seat-keeps-its-two-faces-held-apart-by-the-record
 kind: issue
-title: A cut whose tool's seat is curved, crossed by faces alone, keeps the seat's two faces inside one shell held apart by the record: a silent wrong body
+title: An op that joins two pieces seated along a curved face builds the seat in as a crack, and returns it as sound
 status: open
 opened: 2026-11-09
-priority: P2
+priority: P0
 cost: M
-design: true
-refs: [a-declared-wall-is-read-only-by-a-vertex-crossing-it, a-cut-across-its-tools-seat-leaves-a-sliver-between-the-seats-two-sections]
+refs: [a-declared-wall-is-read-only-by-a-vertex-crossing-it, a-cut-across-its-tools-seat-leaves-a-sliver-between-the-seats-two-sections, the-census-cannot-record-a-curved-seat-between-two-solids, a-seat-held-apart-across-two-shells-of-one-solid-passes-the-gate]
 ---
 
+## It is live, through public doors (2026-12-25)
+
+A pin of its bore's own radius stands in a bored block: one operand of two
+solids, finished with no record handed in. A clamp round the outside, clear of
+the bore, unites the two. Measured on main at `da1eed6f35`, in both operand
+orders:
+
+| Pin | The operand, by `validate_pseudomanifold` | The union | The result, by `validate_pseudomanifold` |
+|---|---|---|---|
+| of the bore's radius | 2 solids, no record, 20 findings | `Ok`, 1 solid, 1 shell | **9 findings** |
+| the same, with a square head on the block's top | 2 solids, no record, 40 findings | `Ok`, 1 solid, 1 shell | **29 findings** |
+| short of the bore by 1e-6 | 2 solids, valid | `Ok`, 1 solid | valid |
+| loose, 0.3 in 0.4 | 2 solids, valid | `Ok`, 1 solid | valid |
+
+So this is `an-op-does-not-see-an-operands-unread-contact` for a curved seat.
+The result gate reads the flat pairs of two pieces that an op joins
+(`crates/topo/src/boolean/ops.rs`, `Held::joined`, PR 11129), and passes over
+the curved ones.
+
+## What decides it
+
+**The contact is read from the two faces, as the census reads it**, and not
+from a class that the record carries. `[topology.records]` says so: a record
+has no stored granularity, and whether a contact is a point, a curve or a patch
+is read from its two cells' geometry. The gate already does this for a flat
+pair. So the question below is answered by its option 2, and no class is
+stored.
+
+## Done when
+
+An op that joins two pieces of one operand whose curved faces lie on one
+carrier, facing each other, refuses typed unless the two are certified to share
+no area. A pin that touches its bore along a line, one short of it, and one
+seated elsewhere on the same carrier still build. A row pins each.
+
+## History, as SEAL filed and narrowed it
 
 Filed by SEAL's lane on PR 6613's fix pass, from R2's review (by
 inspection, not executed: the lane did not build a coaxial fixture).

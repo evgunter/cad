@@ -1368,13 +1368,14 @@ impl Allowance {
 pub struct HullBound(());
 
 mod arm_ends;
-pub use arm_ends::ArmEnds;
+pub use arm_ends::{ArmEnds, SupSpeedEnds};
 mod held;
 pub use held::{Arithmetic, Held, HeldHullBound, HeldLowerBound, HeldTerms};
 
 /// **The two ends of one quantity, of which a decision holds bounds**
 /// ([`Margin::at_most`], [`Margin::at_least`], [`Margin::between`],
-/// [`Margin::less_between`], [`Margin::levered_between`]). A bound answers
+/// [`Margin::less_between`], [`Margin::levered_between`],
+/// [`Margin::metered_sup_between`]). A bound answers
 /// only on the side that it bounds, so the answer is the sign on which both
 /// ends agree. Where they do not agree the decision is undecided over the
 /// ends
@@ -1390,6 +1391,10 @@ enum EndTerm {
     Bare { lo: f64, hi: f64 },
     /// The reading less a quantity between two `f64` bounds.
     Less { lo: f64, hi: f64 },
+    /// The reading at one candidate, for every candidate within `reach` of
+    /// it ([`Reach`](crate::solved::Reach)); never negative where it is a
+    /// `distance`.
+    Reach { reach: f64, distance: bool },
     /// The reading levered at an arm between two `f64` bounds.
     Scale { lo: f64, hi: f64 },
     /// [`EndTerm::Bare`]'s quantity with an identity attached: the reading
@@ -1444,12 +1449,50 @@ impl TwoEnds {
             let upper = end(lo);
             match (&lower, &upper) {
                 (_, Ok(u)) if u.sign == Sign::Negative => return (1, upper),
-                (Ok(l), Ok(u)) if l.sign == u.sign => return (0, lower),
+                // The end that the agreed sign rests on: a `Zero` on the
+                // farther from zero.
+                (Ok(l), Ok(u)) if l.sign == u.sign => {
+                    return if u.margin.farthest() >= l.margin.farthest() {
+                        (1, upper)
+                    } else {
+                        (0, lower)
+                    };
+                }
                 _ => {}
             }
             let ends = seen(&lower).hull(seen(&upper));
             let ends = ends.unwrap_or(MarginDiag::INVALID);
             (0, Err(Indeterminate::over_ends(ends, against, T::WITNESS)))
+        })
+    }
+
+    /// [`EndTerm::Reach`]'s decision: [`Self::less`] of the reach each way.
+    ///
+    /// **Its refusal is final where the reading alone lies in one side of the
+    /// band**, however far the reach carries its ends: no smaller reach then
+    /// takes the nearer end past the band or the farther one into its zero.
+    /// Anywhere else a reach of zero decides some member. The reading is the
+    /// ends with the reach put back, and the sums round to nearest as
+    /// [`Allowance::no_smaller_bound_decides`]'s do.
+    fn reaching<T: Decide>(
+        reading: T,
+        reach: f64,
+        distance: bool,
+        against: Against,
+    ) -> Result<Decided, Indeterminate> {
+        Self::less(reading, (-reach, reach), against).map_err(|e| {
+            let alone = e.margin.ends().is_some_and(|(lo, hi)| {
+                MarginDiag::enclosure(lo + reach, hi - reach).in_one_sliver(against.band())
+            });
+            Indeterminate {
+                margin: if distance {
+                    e.margin.floored()
+                } else {
+                    e.margin
+                },
+                terminal_sliver: alone,
+                ..e
+            }
         })
     }
 }
@@ -1614,6 +1657,9 @@ mod sealed {
             match self.0 {
                 EndTerm::Bare { lo, hi } => Self::bare::<T>((lo, hi), against),
                 EndTerm::Less { lo, hi } => Self::less(reading, (lo, hi), against),
+                EndTerm::Reach { reach, distance } => {
+                    Self::reaching(reading, reach, distance, against)
+                }
                 EndTerm::Scale { lo, hi } => Self::scaled(reading, (lo, hi), against),
                 // A point scalar holds no hull, and no identity with it.
                 EndTerm::Identity { lo, hi } => match T::WITNESS {
@@ -1923,10 +1969,11 @@ impl<T: crate::real::Real> Margin<T> {
         self.less(-reach.get())
     }
 
-    /// [`Margin::less_reach`] of a distance, floored at zero as
-    /// [`Margin::less_floored`] floors one.
+    /// [`Margin::less_reach`] of a distance, floored at zero: a reach that
+    /// takes it past zero leaves it saying nothing (zero), never a negative
+    /// distance.
     pub fn less_reach_floored(self, reach: crate::solved::Reach) -> Margin<T, Allowance> {
-        self.less_floored(reach.get())
+        Self::with(self.reading, Term::LessFloored(reach.get()))
     }
 
     /// **The room a window leaves at the farthest candidate**:
@@ -1960,14 +2007,6 @@ impl<T: crate::real::Real> Margin<T> {
                 reach: -reach,
             },
         )
-    }
-
-    /// **A floor less an `f64` bound**: `max(self − less, 0)`, for a
-    /// lower bound on a distance charged a rounding bound. A charge that
-    /// takes it past zero leaves it saying nothing (zero), never a
-    /// negative distance.
-    pub fn less_floored(self, less: f64) -> Margin<T, Allowance> {
-        Self::with(self.reading, Term::LessFloored(less))
     }
 
     /// Door: **a magnitude at most `x`**, an `f64` length: a supremum with
@@ -2025,6 +2064,32 @@ impl<T: crate::real::Real> Margin<T> {
         Margin {
             reading: self.reading,
             terms: TwoEnds(EndTerm::Less { lo, hi }),
+        }
+    }
+
+    /// **This signed length, read at one candidate, for every candidate
+    /// within `reach` of it**: decided where `self − reach` and
+    /// `self + reach` give one sign. Its refusal is final only where this
+    /// length alone lies in one side of the band, since the reach may
+    /// shrink with the box, down to none.
+    pub fn either_way(self, reach: crate::solved::Reach) -> Margin<T, TwoEnds> {
+        self.at_every_candidate(reach, false)
+    }
+
+    /// **This distance, read at one candidate, for every candidate within
+    /// `reach` of it**: [`Margin::either_way`], its refusal said from zero
+    /// up, since no distance is negative.
+    pub fn within(self, reach: crate::solved::Reach) -> Margin<T, TwoEnds> {
+        self.at_every_candidate(reach, true)
+    }
+
+    fn at_every_candidate(self, reach: crate::solved::Reach, distance: bool) -> Margin<T, TwoEnds> {
+        Margin {
+            reading: self.reading,
+            terms: TwoEnds(EndTerm::Reach {
+                reach: reach.get(),
+                distance,
+            }),
         }
     }
 
@@ -3168,6 +3233,12 @@ impl MarginDiag {
             .is_some_and(|(lo, hi)| (zero < lo && hi < escalate) || (-escalate < lo && hi < -zero))
     }
 
+    /// How far from zero the reading goes; NaN where it is poisoned.
+    fn farthest(self) -> f64 {
+        self.ends()
+            .map_or(f64::NAN, |(lo, hi)| lo.abs().max(hi.abs()))
+    }
+
     /// The least and the greatest value of the reading.
     fn ends(self) -> Option<(f64, f64)> {
         match self.0 {
@@ -3380,6 +3451,18 @@ impl MarginDiag {
     pub(crate) fn open_above(self) -> Self {
         self.hull(Self::value(f64::INFINITY))
             .unwrap_or(Self::INVALID)
+    }
+
+    /// **The ends of a distance that this reading is of**: none of it is
+    /// below zero. A reading wholly below is no distance's, and stays.
+    pub(crate) fn floored(mut self) -> Self {
+        if let Reading::Enclosure { lo, hi, .. } = &mut self.0
+            && *lo < 0.0
+            && *hi >= 0.0
+        {
+            *lo = 0.0;
+        }
+        self
     }
 
     /// Whether `sign` is a verdict classification can have reached on this

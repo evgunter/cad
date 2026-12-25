@@ -200,7 +200,7 @@ fn a_real_turn_on_a_short_leg_names_its_factors_at_junction_and_seam() {
                     (true, PathError::SeamTurnWithinTolerance { turn }) => {
                         assert_names_its_factors(&row, turn, &shown, want, 1e-3);
                         assert!(
-                            shown.contains("DECLARE it with Start.arrives_tangent() on the target"),
+                            shown.contains("ending the last step at Start, arriving tangent (`arrives_tangent`)"),
                             "{row}: the seam's declaration is offered: {shown}"
                         );
                     }
@@ -245,14 +245,15 @@ fn the_same_turn_escalates_at_three_eps_and_builds_at_fifty() {
             if seam {
                 assert_eq!(*site, EscalatedAt::Seam, "{spelling}");
                 assert!(
-                    shown.contains("DECLARE it with Start.arrives_tangent() on the target")
-                        && !shown.contains(".tangent()"),
+                    shown.contains(
+                        "ending the last step at Start, arriving tangent (`arrives_tangent`)"
+                    ) && !shown.contains("`tangent`"),
                     "{spelling}: the seam's ending offers the seam's declaration: {shown}"
                 );
             } else {
                 assert_eq!(*site, EscalatedAt::Door, "{spelling}");
                 assert!(
-                    shown.contains("if smooth, declare .tangent()")
+                    shown.contains("if smooth, continue smoothly (`tangent`)")
                         && !shown.contains("arrives_tangent"),
                     "{spelling}: the junction's ending offers the junction's declarations: {shown}"
                 );
@@ -339,6 +340,10 @@ fn a_near_zero_turn_on_a_long_leg_is_refused_with_a_recourse_that_fits() {
                 leg.clone().line_to(target(first, second), tol).map(|_| ()),
             ),
             ("arc_to", leg.clone().arc_to(arc, tol).map(|_| ())),
+            (
+                "arc_fillet",
+                leg.clone().arc_fillet(arc, second / 8.0, tol).map(|_| ()),
+            ),
         ] {
             let err = outcome.expect_err(spelling);
             match &err {
@@ -351,9 +356,9 @@ fn a_near_zero_turn_on_a_long_leg_is_refused_with_a_recourse_that_fits() {
             let shown = err.to_string();
             for offered in [
                 "lengthen the shorter leg",
-                "declare .tangent() in place of the director",
-                ".tangent().line(len)",
-                ".tangent().arc_to(End { p })",
+                "continue smoothly (`tangent`) instead of a direction, into",
+                "a line of length (`line`)",
+                "arc by its end (`End`)",
             ] {
                 assert!(
                     shown.contains(offered),
@@ -371,9 +376,13 @@ fn a_near_zero_turn_on_a_long_leg_is_refused_with_a_recourse_that_fits() {
                 .expect_err("the same end, asked of the ray, is off it");
         }
         declared.line(second, tol).expect("the straight leg");
-        leg.tangent()
+        leg.clone()
+            .tangent()
             .arc_to(End { p: arc_end }, tol)
             .expect("the arc by its end");
+        leg.tangent()
+            .arc_fillet(End { p: arc_end }, second / 8.0, tol)
+            .expect("the fused verb's arc by its end");
         // The same angle, taken for real, on legs long enough to say it.
         let long = 1e3 / k;
         after(long)
@@ -416,7 +425,7 @@ fn a_near_zero_turn_on_a_long_leg_is_refused_with_a_recourse_that_fits() {
     let shown = err.to_string();
     assert_names_its_factors("seam", turn, &shown, [0.0, 1.0, 1.0], 1e-9);
     assert!(
-        shown.contains("DECLARE it with Start.arrives_tangent() on the target"),
+        shown.contains("ending the last step at Start, arriving tangent (`arrives_tangent`)"),
         "the seam's declaration is offered: {shown}"
     );
     tip.line_to(Start.arrives_tangent(), tol)
