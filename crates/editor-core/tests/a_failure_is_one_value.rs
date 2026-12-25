@@ -67,6 +67,7 @@ fn plate(radius: f64) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: mm(10.0),
+            slide: editor_core::straight(),
         },
     );
     let ev = eval(&doc);
@@ -249,6 +250,7 @@ fn parallelogram() -> (ProfileDoc, RecipeNodeId, Vec<editor_core::StableName>) {
         Node::Extrude {
             profile: profile.into(),
             distance: mm(10.0),
+            slide: editor_core::straight(),
         },
     );
     let ev = eval(&doc);
@@ -340,6 +342,7 @@ fn review_solid(
         Node::Extrude {
             profile: profile.into(),
             distance: mm(height),
+            slide: editor_core::straight(),
         },
     );
     let ev = eval(&doc);

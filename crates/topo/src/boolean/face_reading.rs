@@ -61,12 +61,11 @@ pub(super) use geom_brep::curve_face::carrier_distance::{
 use super::BooleanDecision;
 use super::BooleanError;
 use super::TrimUnread;
-use super::carrier_cross::MetMember;
 use super::carrier_touch::{edge_clear_of_ball, gap_clears};
 use super::stretch_reading::RunOutcome;
 use crate::body::Body;
 use crate::contain::{ContainError, CurvedPlacement, FaceContainment};
-use crate::entity::FaceKey;
+use crate::entity::{EdgeKey, FaceKey};
 use crate::live::BoundaryMember;
 use crate::validate::decide;
 use geom_brep::curve_face::BoundaryRefusal;
@@ -200,11 +199,18 @@ pub(super) fn face_crossings<T: geom_brep::ScalarLanes + StoresCrossing + Bounds
         // every root: by the span's end rule, its run read on the surface.
         // A run that joins it to an end is carried as one, so the trim's
         // guard below reads it like any other.
-        use geom_brep::curve_pair::{RootPlace, RootUnplaced};
+        use geom_brep::curve_pair::{RootGap, RootPlace, RootUnplaced};
         let on = |_, run| {
             geom_brep::curve_face::carrier_distance::run_reading(surface, carrier, run, band)
         };
         let (t0, t1) = span.params();
+        let refused = |(lo, hi): (T, T), gap| {
+            let door = geom_brep::curve_face::route(carrier.kind(), surface.kind()).door;
+            Ok(FaceCrossings::Refused(Undecided {
+                window: (lo.without_tangent(), hi.without_tangent()),
+                why: CrossWhy::unplaced(door, gap),
+            }))
+        };
         let on_span: Vec<_> = match span.place_root(apex.at, on, band) {
             Ok(RootPlace::Inside) => vec![OnSpan::Inside],
             Ok(RootPlace::End(end)) => vec![OnSpan::End(end)],
@@ -219,16 +225,13 @@ pub(super) fn face_crossings<T: geom_brep::ScalarLanes + StoresCrossing + Bounds
             Ok(RootPlace::Past) => Vec::new(),
             // The apex's place turns on a run read neither on nor off:
             // a window over the run, as `cross` refuses such a root.
-            Err(RootUnplaced::Run(diag, run)) => {
-                return Ok(FaceCrossings::Refused(Undecided {
-                    window: (run.0.without_tangent(), run.1.without_tangent()),
-                    why: CrossWhy::Method {
-                        door: geom_brep::curve_face::route(carrier.kind(), surface.kind()).door,
-                        fault: geom_brep::curve_face::carrier_distance::uncertified_fault(diag),
-                    },
-                }));
+            Err(RootUnplaced::Run(gap, run)) => return refused(run, gap),
+            // Its chord to an end in the gap beside that end's own point
+            // there: the end's refusal.
+            Err(RootUnplaced::Band(gap @ RootGap::End(..))) => {
+                return refused((apex.at, apex.at), Some(gap));
             }
-            Err(RootUnplaced::Band(diag)) => {
+            Err(RootUnplaced::Band(RootGap::Root(diag))) => {
                 return Err(BooleanError::Escalated {
                     decision: BooleanDecision::Crossing(
                         geom_brep::edge_crossing::CrossingDecision::OnEdge,
@@ -478,15 +481,27 @@ enum OnTheTrim<T: Real> {
 }
 
 /// A point of a crossing's span on a face's boundary: its parameter, the
-/// point, the cell it is placed on, and the member a search put it beside.
+/// point, the cell it is placed on, and where a search put it.
 struct OnMember<T: Real> {
     t: T,
     p: Point3<T>,
     placed: super::reduce::Placed,
     /// `None` at a meeting of the boundary pass, which has the tangent of
-    /// what it solves (`geom_brep::curve_pair::Meeting`); a search's own
-    /// iterate ([`Span::beside`]) has none at a dual over an enclosure.
-    beside: Option<MetMember<T>>,
+    /// what it solves (`geom_brep::curve_pair::Meeting`). A search's own
+    /// pair ([`Span::beside`]) is a selection: `t` and `p` are read and not
+    /// stored, and what is stored comes from here
+    /// ([`super::carrier_cross::stored_at`]).
+    beside: Option<Beside<T>>,
+}
+
+/// A search's closest pair of a crossing's span and a boundary edge.
+struct Beside<T: Real> {
+    /// The parameter on the span.
+    t: T::Value,
+    /// The edge.
+    edge: EdgeKey,
+    /// The parameter on it.
+    u: T::Value,
 }
 
 /// **The boundary member of `face` the crossing `stored` is one meeting
@@ -599,7 +614,8 @@ fn on_the_trim<T: geom_brep::ScalarLanes + StoresCrossing + Bounds>(
     if unread.is_some() {
         for member in &boundary.edges {
             let edge = Span::new(member.curve.carrier(), member.curve.params());
-            let (t, u) = part.beside(&edge, stored.at(), band);
+            let pair = part.beside(&edge, stored.at(), band);
+            let [t, u] = geom_brep::curve_pair::placed(pair);
             let p = span.carrier().eval(t);
             if !matches!(span.place_param(t, band), Ok(Place::Inside)) {
                 continue;
@@ -620,7 +636,11 @@ fn on_the_trim<T: geom_brep::ScalarLanes + StoresCrossing + Bounds>(
                     t,
                     p,
                     placed,
-                    beside: Some(MetMember::on(member, u)),
+                    beside: Some(Beside {
+                        t: pair[0],
+                        edge: member.key,
+                        u: pair[1],
+                    }),
                 }),
             }
         }
@@ -645,7 +665,7 @@ fn on_the_trim<T: geom_brep::ScalarLanes + StoresCrossing + Bounds>(
         beside,
     }) = places.into_iter().next()
     {
-        let Some(met) = beside else {
+        let Some(Beside { t, edge, u }) = beside else {
             return Ok(OnTheTrim::At(t, p, placed));
         };
         // The body stores this parameter, so it leaves with the tangent of
@@ -654,7 +674,7 @@ fn on_the_trim<T: geom_brep::ScalarLanes + StoresCrossing + Bounds>(
             return Err(super::reduce::disagree());
         };
         return Ok(
-            match super::carrier_cross::stored_at(y, span, (t, at), met)? {
+            match super::carrier_cross::stored_at(y, span, (t, at), (edge, u))? {
                 Ok(t) => OnTheTrim::At(t, span.carrier().eval(t), placed),
                 Err(why) => OnTheTrim::Unstored(why),
             },

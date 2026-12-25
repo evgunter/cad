@@ -1124,7 +1124,9 @@ impl SymId {
 struct Hash128(u128);
 
 impl Hash128 {
+    // work-bound: unspendable — no loop: a hash's start
     const OFFSET: u128 = 0x6c62_272e_07bb_0142_62b8_2175_6295_c58d;
+    // work-bound: unspendable — no loop: a hash's factor
     const PRIME: u128 = 0x0000_0000_0100_0000_0000_0000_0000_013b;
 
     fn new() -> Self {
@@ -1470,6 +1472,7 @@ pub struct SymBudget {
 /// product is 30 810 term pairs for forms held at 395 terms, a ratio of
 /// 78; 128 is that rounded up to a power of two, so the door's 512
 /// terms afford 65 536 pairs.
+// work-bound: construction — a product that needs more term pairs is frozen; the symbolic question reads it, and what it leaves unproved is built by its other spelling
 const WORK_PER_TERM: usize = 128;
 
 impl SymBudget {
@@ -2293,6 +2296,7 @@ pub struct SymRetry {
 /// is what SYM-9's measurement chose and an array is what keeps
 /// [`SymRetry`] `Copy`; a third shape wants a measurement of its own
 /// before it wants a slot.
+// work-bound: unspendable — no loop: the size of an array, every slot of which is offered
 pub const MASKS: usize = 2;
 
 impl Default for SymRetry {
@@ -3235,6 +3239,7 @@ struct Reduction {
 /// than ten times above the pad with its ladder, so no measured
 /// document reaches it, and one that does degrades into the time the
 /// reduction cost before the memo, not into memory.
+// work-bound: unspendable — no loop: the size of a memo, past which the same form is built again
 const REDUCTION_FORMS: usize = 50_000;
 
 /// **One retry attempt's two memos** — the early walk's and the door
@@ -3279,6 +3284,7 @@ impl RetryMemo {
 /// just under the cap can add one walk's worth past it: the bound on an
 /// attempt's memos is this plus two forms per node id. The row that
 /// reaches it is `the_growth_guard_withholds_an_attempt_at_its_cap`.
+// work-bound: cap — the attempt is not offered again, and the decision is left to the readings after it
 const RETRY_FORMS: usize = 200_000;
 
 impl Session {
@@ -3436,6 +3442,7 @@ impl Session {
 /// How far [`Session::alias`] follows the registry before it gives up.
 /// A registration chain is at most as long as the registrations one
 /// leaf makes, which is a handful per arc.
+// work-bound: unsettled — a longer chain of registrations is followed no further, and whether following it can lose a proof is not known (work/scalar/a-reached-cap-has-no-typed-refusal-of-its-own)
 const ALIAS_DEPTH: usize = 64;
 
 /// The door's typed answer lives with the trait method that returns it
@@ -3888,6 +3895,7 @@ fn intern(node: SymNode) -> SymId {
 
 /// The indeterminate π enters the form as: a fixed key, so `τ − 2π`
 /// cancels while nothing reads a value of π anywhere.
+// work-bound: unspendable — no loop: a name
 const INDET_PI: u128 = 0x5049_5f49_4e44_4554_5f5f_5f5f_5f5f_5f5f;
 
 /// The indeterminate ONE OPAQUE VALUE enters the form as, keyed by the
@@ -3904,6 +3912,7 @@ fn indet_opaque(scope: u128, ordinal: u64) -> u128 {
 /// The indeterminate a limb identity's free parameter enters the form
 /// as ([`SymOp::Free`]): keyed apart from every parameter symbol and
 /// opaque value, and recorded in no session's brackets.
+// work-bound: unspendable — no loop: a name
 const INDET_FREE: u128 = 0x4652_4545_5f50_4152_414d_5f5f_5f5f_5f5f;
 
 /// The indeterminate a parameter symbol enters the form as.
@@ -4850,6 +4859,7 @@ fn plain_form(sess: &mut Session, root: SymId) -> Arc<Form> {
 /// One step clears every even power of ONE `sin` atom across the whole
 /// form. Rule A is not in this pass: the walk's product applies
 /// `sqrt(X)² = X` as it forms a product ([`form`]).
+// work-bound: construction — the node is given its un-reduced form back; the symbolic question reads it, and what it leaves unproved is built by its other spelling
 const EARLY_STEPS: usize = 64;
 
 /// The largest form (numerator terms plus denominator terms) rule B's
@@ -4857,6 +4867,7 @@ const EARLY_STEPS: usize = 64;
 /// the reduction is linear in the form but a substituted `1 − cos²`
 /// multiplies into every term. A cost wall for rule B alone; rule A's
 /// squares are cleared by the product at any size the budget holds.
+// work-bound: construction — a larger form keeps the squares of its sines; the symbolic question reads it, and what it leaves unproved is built by its other spelling
 const EARLY_AB_TERMS: usize = 512;
 
 /// The early-reduced form of `root` (`SymRules::early`), memoized in
@@ -5944,6 +5955,10 @@ impl<T: Bounds> Bounds for Sym<T> {
     fn ends(self) -> Option<crate::Ends> {
         self.own_number().ends()
     }
+
+    fn on_value<H: crate::BracketHalf<Self::Value>>(half: H) -> H::Out {
+        T::on_value(crate::bracket_half::UnderTheTier(half))
+    }
 }
 
 /// Certification delegates: whether the computation was defined on the
@@ -6058,7 +6073,7 @@ pub enum Asks {
     /// A value of the construction: asked wherever its number reads no
     /// definite sign, a `Zero` included, which it may prove.
     Value,
-    /// A bound over a stretch: asked last ([`Decide::hull_bound_within`]).
+    /// A bound over a stretch: never asked ([`Decide::hull_bound_within`]).
     HullBound,
 }
 
@@ -6069,6 +6084,19 @@ impl<T: LaneBox> Sym<T> {
     fn over_its_box(self) -> Option<crate::Interval> {
         (!self.bounds_another_real()).then(|| self.own_number().over_a_box())?
     }
+}
+
+/// The session's note of a quantity whose two `f64` bounds leave it
+/// undecided: one decision its numbers did not settle, with no expression.
+fn note_undecided_between(
+    ends: (f64, f64),
+    witness: crate::Witness,
+    undecided: Indeterminate,
+) -> Indeterminate {
+    note_witness(witness);
+    count_decision(false);
+    report::record(&Err(undecided), false, None, Some(ends));
+    undecided
 }
 
 impl<T: Decide> Sym<T> {
@@ -6102,25 +6130,22 @@ impl<T: Decide> Sym<T> {
             (Ok(_), Asks::HullBound) => true,
             (Ok(decided), Asks::Value) => decided.sign != Sign::Zero,
         };
-        // A bound's own order, and why it moves no verdict:
-        // `Decide::hull_bound_within`.
-        let unasked = |d: Decided| match (asks, d.sign) {
-            (Asks::HullBound, Sign::Zero) => Decided {
-                margin: d.margin.as_unasked(),
-                ..d
-            },
-            _ => d,
-        };
-        let settled = if stands {
-            numeric.ok()
-        } else if asks == Asks::HullBound {
-            self.over_its_box()
-                .and_then(|over| read::read_first_order(self.node(), over, against))
-        } else {
-            None
-        };
-        if let Some(decided) = settled {
-            let decided = Ok(unasked(decided));
+        if stands || asks == Asks::HullBound {
+            // A bound is read by the first-order enclosure at most, and a
+            // zero of it asks for no proof: `Decide::hull_bound_within`.
+            let read = if stands {
+                None
+            } else {
+                self.over_its_box()
+                    .and_then(|over| read::read_first_order(self.node(), over, against))
+            };
+            let decided = read.unwrap_or(numeric).map(|d| match (asks, d.sign) {
+                (Asks::HullBound, Sign::Zero) => Decided {
+                    margin: d.margin.as_unasked(),
+                    ..d
+                },
+                _ => d,
+            });
             count_decision(false);
             report::record(&decided, false, None, self.own_number().enclosure_probe());
             return decided;
@@ -6166,7 +6191,6 @@ impl<T: Decide> Sym<T> {
             && let Some(over) = self.over_its_box()
             && let Some(read) = read::read(self.node(), over, against)
         {
-            let read = read.map(unasked);
             if read.is_ok() {
                 report::record(&read, false, None, self.own_number().enclosure_probe());
                 return read;
