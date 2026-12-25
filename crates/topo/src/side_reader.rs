@@ -1373,9 +1373,11 @@ mod pre_filter_tests {
 
     /// **A ray aimed at some faces reads the edges of those faces, and no
     /// other edge of the body**: beside a brick, another whose every edge
-    /// names a curve that is gone, which a read of the edge panics on.
-    /// Red for a pass over the body's edges, which costs a body of many
-    /// solids the square of them.
+    /// names a curve that is gone, which a read of it panics on, and
+    /// claims the two sides of one of the first brick's edges. Red for a
+    /// pass over the body's edges, which costs a body of many solids the
+    /// square of them: one that reads each edge, and one that passes over
+    /// those whose sides the ray does not cross.
     #[test]
     fn an_aimed_ray_reads_no_edge_off_its_selection() {
         let tol = Tol::witness();
@@ -1383,10 +1385,13 @@ mod pre_filter_tests {
         let (mut body, faces) = brick_and_faces(tol);
         let beside = brick::<f64>((5.0, 6.0), (0.0, 1.0), (0.0, 1.0), tol);
         let grafted = crate::graft_disjoint_all_keyed(&mut body, &beside).expect("grafts");
-        for (edge, _) in beside.edges() {
+        let own: Vec<_> = body.edges().map(|(_, e)| (e.he_plus, e.he_minus)).collect();
+        for ((edge, _), (he_plus, he_minus)) in beside.edges().zip(own) {
             let edge = grafted.edge(edge).expect("a graft maps every edge");
             let record = body.get_edge_mut(edge).expect("the edge resolves");
             record.curve = crate::geometry::CurveKey::default();
+            record.he_plus = he_plus;
+            record.he_minus = he_minus;
         }
         let sel = SolidFaces::select(&body, faces).expect("the faces select");
         let read = side_at_infinity(&sel, band, || Err::<Strict, _>(VolumeUnasked));

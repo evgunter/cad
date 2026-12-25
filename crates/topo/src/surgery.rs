@@ -101,7 +101,8 @@
 //!
 //! - **A guarded scope cannot be left open**: the borrow is released
 //!   only by dropping the guard or consuming it in a close, and both
-//!   decrement. That is every scope in the tree but two.
+//!   decrement. That is every scope in the tree but
+//!   the three guardless sites'.
 //! - **A lexical read** — `scripts/gates/mutation-doors.sh` — reds on
 //!   a door that opens a scope and closes nothing. Its population is the `pub fn … &mut self` doors of `topo/src`, so it
 //!   covers none of `sweep`, `step-import` or `editor-core`, and it
@@ -110,7 +111,8 @@
 //! - **A runtime read** — [`Body::open_surgery_scopes`], which any
 //!   crate can call — is what the guardless sites have, in the
 //!   shape of a `debug_assert` at the next phase boundary
-//!   (`boolean::finish`, `splitting::finish`) plus
+//!   (`boolean::finish`, `splitting::finish`, `Assembled::completed`)
+//!   plus
 //!   `surgery::tests::every_door_returns_with_its_scopes_closed`.
 //!
 //! **What none of them sees** is a DELETED SWEEP, as opposed to a

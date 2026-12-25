@@ -1,6 +1,8 @@
 //! **Review of PR 10879**: a shared map against plain maps, over random
 //! writes to random copies of copies, any of them dropped between.
 
+#![allow(clippy::expect_used)]
+
 use std::collections::BTreeMap;
 
 use test_utils::fuzz::Rng;

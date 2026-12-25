@@ -16,8 +16,8 @@ pub(crate) struct SharedMap<K, V> {
     /// The entries shared with the map's copies.
     shared: Arc<BTreeMap<K, V>>,
     /// What this map holds in place of `shared`'s entry: a value, or none
-    /// where it was removed. Empty while `shared` has no other holder,
-    /// which writes in place.
+    /// where it was removed. A write goes to `shared` itself while this is
+    /// empty and `shared` has no other holder, and here otherwise.
     apart: BTreeMap<K, Option<V>>,
 }
 

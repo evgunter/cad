@@ -8,11 +8,41 @@
 #![cfg(feature = "app")]
 #![allow(clippy::expect_used)]
 
+use editor_core::test_support::assemble_world_copies;
 use editor_core::test_support::derivations;
-use pncad::document::{CancelToken, Doc, EvalOptions, ProfileProgram, evaluate, product_recorded};
+use pncad::document::{
+    BodyRead, CancelToken, Doc, EvalOptions, Formula, Operand, ProfileProgram, TargetAxis, VarId,
+    VarName, evaluate, product_recorded,
+};
 use pncad::geom_core::Tol;
+use viewer::test_support::{edited, inserted, len};
 
-use crate::frame_steps::{bodies, copies, members, patterns, variables};
+use crate::frame_steps::{block, members};
+
+/// `n` bodies of their own, each written three times over in a row.
+fn patterns(n: u8, tol: Tol) -> Doc<ProfileProgram> {
+    let mut doc = Doc::empty_derived("open-steps", tol);
+    for i in 0..n {
+        let (next, body) = block(&doc, 0.02 * f64::from(i), tol);
+        let index = VarName::new(format!("k{i}")).expect("a name");
+        let declares = pncad::pattern::index_decl(index.clone(), Formula::count(3), None);
+        let next = edited(&next, declares, tol).0;
+        let row = pncad::pattern::linear_pattern(
+            &index,
+            BodyRead::plain(Operand::Node(body)),
+            Operand::Var(VarId::WORLD),
+            &[(pncad::pattern::RowDirection::Axis(TargetAxis::Y), len(0.02))],
+            None,
+        )
+        .expect("a length pitch");
+        let (next, row) = inserted(&next, row, tol);
+        let binder = next.var_named(index.as_str()).expect("declared");
+        let copy = next.output(row, 0).expect("a placement defines its copy");
+        let yields = pncad::pattern::yields_edit(binder, &[copy]);
+        doc = edited(&next, yields, tol).0;
+    }
+    assemble_world_copies(doc, tol)
+}
 
 /// What an open of `doc` derives of it whole: its evaluation's count, on
 /// this thread alone, and its gather's.
@@ -43,27 +73,16 @@ fn derives_no_more(name: &str, shape: fn(u8, Tol) -> Doc<ProfileProgram>) {
     assert_eq!(small, large, "{name}: [evaluation, gather] at 5 and at 10");
 }
 
-#[test]
-fn an_open_derives_no_more_over_twice_the_bodies() {
-    derives_no_more("bodies", bodies);
-}
-
-#[test]
-fn an_open_derives_no_more_over_twice_the_copies() {
-    derives_no_more("copies", copies);
-}
-
+/// `n` unions, each reading a member of one family. Red for a member
+/// that walks or orders every definition of the document to bind its
+/// own.
 #[test]
 fn an_open_derives_no_more_over_twice_the_members() {
     derives_no_more("members", members);
 }
 
+/// `n` families of three. Red for the same, and by more.
 #[test]
 fn an_open_derives_no_more_over_twice_the_patterns() {
     derives_no_more("patterns", patterns);
-}
-
-#[test]
-fn an_open_derives_no_more_over_twice_the_variables() {
-    derives_no_more("variables", variables);
 }

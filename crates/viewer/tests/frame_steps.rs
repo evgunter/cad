@@ -46,7 +46,11 @@ fn copied(
 }
 
 /// A square block drawn at `x`.
-fn block(doc: &Doc<ProfileProgram>, x: f64, tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeId) {
+pub(crate) fn block(
+    doc: &Doc<ProfileProgram>,
+    x: f64,
+    tol: Tol,
+) -> (Doc<ProfileProgram>, RecipeNodeId) {
     let (doc, profile) = inserted(doc, rectangle([x, 0.0], 0.01, 0.01), tol);
     let extrude = Node::Extrude {
         profile: profile.into(),
@@ -56,7 +60,7 @@ fn block(doc: &Doc<ProfileProgram>, x: f64, tol: Tol) -> (Doc<ProfileProgram>, R
 }
 
 /// `n` bodies of their own, each placed once.
-pub(crate) fn bodies(n: u8, tol: Tol) -> Doc<ProfileProgram> {
+fn bodies(n: u8, tol: Tol) -> Doc<ProfileProgram> {
     let mut doc = Doc::empty_derived("frame-steps", tol);
     for i in 0..n {
         let (next, body) = block(&doc, 0.02 * f64::from(i), tol);
@@ -66,7 +70,7 @@ pub(crate) fn bodies(n: u8, tol: Tol) -> Doc<ProfileProgram> {
 }
 
 /// One body placed `n` times.
-pub(crate) fn copies(n: u8, tol: Tol) -> Doc<ProfileProgram> {
+fn copies(n: u8, tol: Tol) -> Doc<ProfileProgram> {
     let (doc, body) = block(&Doc::empty_derived("frame-steps", tol), 0.0, tol);
     // A body placed again is read by its source's name.
     let part = DocEdit::DeclareVar {
@@ -96,33 +100,8 @@ pub(crate) fn members(n: u8, tol: Tol) -> Doc<ProfileProgram> {
     assemble_world_copies(doc, tol)
 }
 
-/// `n` bodies of their own, each written three times over in a row.
-pub(crate) fn patterns(n: u8, tol: Tol) -> Doc<ProfileProgram> {
-    let mut doc = Doc::empty_derived("frame-steps", tol);
-    for i in 0..n {
-        let (next, body) = block(&doc, 0.02 * f64::from(i), tol);
-        let index = VarName::new(format!("k{i}")).expect("a name");
-        let declares = pncad::pattern::index_decl(index.clone(), Formula::count(3), None);
-        let next = edited(&next, declares, tol).0;
-        let row = pncad::pattern::linear_pattern(
-            &index,
-            BodyRead::plain(Operand::Node(body)),
-            Operand::Var(VarId::WORLD),
-            &[(pncad::pattern::RowDirection::Axis(TargetAxis::Y), len(0.02))],
-            None,
-        )
-        .expect("a length pitch");
-        let (next, row) = inserted(&next, row, tol);
-        let binder = next.var_named(index.as_str()).expect("declared");
-        let copy = next.output(row, 0).expect("a placement defines its copy");
-        let yields = pncad::pattern::yields_edit(binder, &[copy]);
-        doc = edited(&next, yields, tol).0;
-    }
-    assemble_world_copies(doc, tol)
-}
-
 /// One body, and `n` variables each defined from the one before.
-pub(crate) fn variables(n: u8, tol: Tol) -> Doc<ProfileProgram> {
+fn variables(n: u8, tol: Tol) -> Doc<ProfileProgram> {
     let (doc, body) = block(&Doc::empty_derived("frame-steps", tol), 0.0, tol);
     let mut doc = placed(&doc, body, tol).0;
     let mut before = None;
@@ -203,11 +182,6 @@ fn derives_nothing(name: &str, shape: fn(u8, Tol) -> Doc<ProfileProgram>) {
 #[test]
 fn a_frame_derives_nothing_over_many_bodies() {
     derives_nothing("bodies", bodies);
-}
-
-#[test]
-fn a_frame_derives_nothing_over_many_patterns() {
-    derives_nothing("patterns", patterns);
 }
 
 #[test]

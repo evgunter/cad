@@ -419,6 +419,7 @@ impl<T: AtRestPolicy> CompletedAssembled<T> {
 /// (`[topology.operators]`), and not once an arrival: a sweep reads the
 /// whole body, so a sweep at each arrival costs the square of them.
 #[derive(Debug)]
+#[must_use = "a graft dropped unclosed is swept by nothing: close it"]
 pub struct Assembling<T: AtRestPolicy> {
     /// Its body is in a surgery scope from [`Self::new`] to
     /// [`Self::close`]. A graft that refuses leaves the scope open on a
@@ -428,7 +429,6 @@ pub struct Assembling<T: AtRestPolicy> {
 
 impl<T: AtRestPolicy> Assembling<T> {
     /// No arrival yet.
-    #[must_use]
     #[allow(clippy::new_without_default)] // one spelling: `new`
     pub fn new() -> Self {
         let mut into = Assembled::new();
@@ -564,6 +564,15 @@ impl<T: geom_core::Decide + AtRestPolicy> Assembled<T> {
         mut self,
         tol: Tol,
     ) -> Result<(CompletedAssembled<T>, Vec<ValidationError>), NotFinished> {
+        // The phase boundary, asserted: the graft's scope is opened and
+        // closed by the guardless pair in [`Assembling`], which the
+        // compiler does not check.
+        debug_assert_eq!(
+            self.body.open_surgery_scopes(),
+            0,
+            "a graft arrived at its gate with a surgery scope still open, so every operator run \
+             on it from here on skips the tier-1 postcondition"
+        );
         let refused = complete_in_place(&mut self.body, tol)?;
         Ok((CompletedAssembled { assembled: self }, refused))
     }
@@ -3406,6 +3415,10 @@ pub(crate) mod standing_tests {
         (
             "ChordScale",
             "a chord past the reading's scale; shorter edges avoid it",
+        ),
+        (
+            "WallCostly",
+            "a spline face whose measure takes too long; a lower degree avoids it",
         ),
         (
             "CensusUnsupported/ChartRegion/ArmUnbounded",

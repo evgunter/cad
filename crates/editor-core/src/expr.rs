@@ -1944,8 +1944,11 @@ impl<T> VarEnv<T> {
 
 impl<T: Clone> VarEnv<T> {
     /// Bind `var` to `value` in place of what it is bound to. What reads
-    /// `var` keeps the value it has.
+    /// `var` keeps the value it has. An angle bound here turns by its
+    /// value, whatever fraction of a turn its definition is.
     pub fn bind(&mut self, var: VarId, value: ParamValue<T>) {
+        self.refused.remove(&var);
+        self.turns.remove(&var);
         self.bindings.insert(var, value);
     }
 }

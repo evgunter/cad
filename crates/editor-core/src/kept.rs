@@ -18,6 +18,7 @@ use std::sync::{Arc, OnceLock};
 
 use crate::copies::CopyIndex;
 use crate::doc::{Doc, ReadIndex, VarName};
+use crate::eval::NodePorts;
 use crate::expr::VarEnv;
 use crate::label::Label;
 use crate::node::{Node, RecipeNodeId, SlotId};
@@ -76,7 +77,7 @@ pub(crate) struct Kept<P> {
     /// What each placement copies ([`Doc::copy_index`]).
     pub(crate) copies: OnceLock<CopyIndex>,
     /// The variables each node defines ([`Doc::outputs`]), by port.
-    pub(crate) outputs: OnceLock<BTreeMap<RecipeNodeId, Vec<(u8, VarId)>>>,
+    pub(crate) outputs: OnceLock<Arc<NodePorts>>,
     /// The binders ([`Doc::binders`]).
     pub(crate) binders: OnceLock<Binders>,
     /// The indices each variable and each operation reaches
@@ -171,20 +172,15 @@ impl<P> Doc<P> {
 
     /// The variables `node` defines, each with its port, in port order.
     pub(crate) fn ports_of(&self, node: RecipeNodeId) -> &[(u8, VarId)] {
-        let outputs = self.kept.outputs.get_or_init(|| {
+        self.node_ports().of_node(node)
+    }
+
+    /// The variables that every node defines, to share.
+    pub(crate) fn node_ports(&self) -> &Arc<NodePorts> {
+        self.kept.outputs.get_or_init(|| {
             derived();
-            let mut outputs: BTreeMap<RecipeNodeId, Vec<(u8, VarId)>> = BTreeMap::new();
-            for (&id, var) in self.vars.iter() {
-                if let Some((node, port)) = var.def().output() {
-                    outputs.entry(node).or_default().push((port, id));
-                }
-            }
-            for ports in outputs.values_mut() {
-                ports.sort_unstable();
-            }
-            outputs
-        });
-        outputs.get(&node).map_or(&[], Vec::as_slice)
+            Arc::new(NodePorts::of(&self.output_ports()))
+        })
     }
 }
 

@@ -3399,10 +3399,12 @@ impl<P> Doc<P> {
     /// **What reads `node`**, for one question: each node with an operand
     /// seat whose read reaches it ([`Self::operand_reads`]), with that
     /// seat — what [`ReadIndex::read_by`] answers for every node at once.
+    /// It walks the document, so a caller asking of many nodes asks that.
     pub fn read_by(&self, node: RecipeNodeId) -> Vec<(RecipeNodeId, crate::OperandSlot)>
     where
         P: crate::program::ProfilePayload,
     {
+        crate::kept::derived();
         self.nodes
             .keys()
             .flat_map(|&reader| {
@@ -3606,7 +3608,7 @@ impl<P> Doc<P> {
 
     /// **Every output variable and the port that defines it**, the map
     /// an evaluation answers [`crate::Evaluation::table`] through.
-    pub(crate) fn output_ports(&self) -> crate::eval::OutputPorts {
+    pub(crate) fn output_ports(&self) -> BTreeMap<VarId, (RecipeNodeId, u8)> {
         self.vars
             .iter()
             .filter_map(|(&id, var)| Some((id, var.def().output()?)))
@@ -4003,6 +4005,21 @@ impl<P> Doc<P> {
             self.slot_rows(held)
                 .into_iter()
                 .map(|(slot, _)| slot)
+                .collect()
+        })
+    }
+
+    /// **[`Self::slots`] of `node`, each with the variable it reads**: a
+    /// reader of all of them asks this, and not [`Self::slot`] of each,
+    /// which walks the node again.
+    pub fn slot_reads(&self, node: RecipeNodeId) -> Vec<(SlotId, VarId)>
+    where
+        P: crate::program::ProfilePayload,
+    {
+        self.nodes.get(&node).map_or_else(Vec::new, |held| {
+            self.slot_rows(held)
+                .into_iter()
+                .map(|(slot, &var)| (slot, var))
                 .collect()
         })
     }

@@ -332,7 +332,7 @@ pub(crate) type NodeState<'a> = Result<Vec<(u32, &'a NameTable)>, NodeStanding>;
 /// ([`crate::Doc::feeds`]).
 pub(crate) struct Reads {
     /// Each output read and the port that defines it.
-    pub(crate) ports: crate::eval::OutputPorts,
+    pub(crate) ports: BTreeMap<crate::VarId, (RecipeNodeId, u8)>,
     /// Each read and the output reads of the operations that read it.
     pub(crate) feeds: BTreeMap<crate::VarId, Vec<crate::VarId>>,
     /// The keys whose name is a part's where it is read, spelled in the

@@ -2870,6 +2870,10 @@ fn edge_meets<N: geom_core::decision::Names, T: Decide>(
     let geom::Line { origin: q, dir: d } = ray.line();
     let crossed: std::collections::BTreeSet<FaceKey> = planes.iter().map(|c| c.face).collect();
     let top = reach * T::from_f64(2.0);
+    // The face walk answers a loop that does not close, or a record that
+    // does not resolve, with a panic. No such body gets here: tier 1 is
+    // swept at every public door, and each of these faces' loops was
+    // walked by its own boundary reading before the ray was cast.
     let edges = edges_between(body, &crossed);
     let passes = crate::census::line_passes(body, (q, d, top), edges);
     let mut meets = EdgeMeets {
