@@ -40,10 +40,7 @@ fn plate(loops: Vec<ProfileLoop<f64>>) -> topo::AtRestBody<f64> {
     let vp = Profile::new(SketchPlane::xy(), loops)
         .validate(Tol::witness())
         .expect("the plate validates");
-    let extrusion = sweep::Extrusion::Distance {
-        depth: 0.1,
-        side: sweep::ExtrudeSide::Along,
-    };
+    let extrusion = sweep::Extrusion::straight(0.1, sweep::ExtrudeSide::Along);
     sweep::extrude(&vp, extrusion, Tol::witness())
         .expect("the plate extrudes")
         .body
@@ -291,10 +288,7 @@ fn small_holes_far_from_the_planar_charts_origin_mesh() {
         let vp = Profile::new(SketchPlane::xy(), vec![square(), hole(650.0, 600.0, r)])
             .validate(Tol::witness())
             .expect("the plate validates");
-        let extrusion = sweep::Extrusion::Distance {
-            depth: 1.0,
-            side: sweep::ExtrudeSide::Along,
-        };
+        let extrusion = sweep::Extrusion::straight(1.0, sweep::ExtrudeSide::Along);
         let body = sweep::extrude(&vp, extrusion, Tol::witness())
             .expect("the plate extrudes")
             .body;

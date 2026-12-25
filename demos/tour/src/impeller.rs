@@ -210,6 +210,7 @@ fn build_doc(tol: Tol) -> Recipe {
         Box::new(Node::Extrude {
             profile: hub_p.into(),
             distance: len(HUB_H),
+            slide: pncad::document::straight(),
         }),
     );
 
@@ -226,6 +227,7 @@ fn build_doc(tol: Tol) -> Recipe {
         Box::new(Node::Extrude {
             profile: blade_p.into(),
             distance: len(BLADE_H),
+            slide: pncad::document::straight(),
         }),
     );
 
