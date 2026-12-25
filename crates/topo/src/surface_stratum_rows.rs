@@ -197,7 +197,7 @@ impl Patch {
             },
             Kind::Cone(a) => Surface::Cone {
                 frame,
-                half_angle: geom::HalfAngle::fixture(f(a)),
+                slope: geom::ConeSlope::fixture_half_angle(f(a)),
             },
             Kind::Cylinder(r) => Surface::Cylinder {
                 frame,
