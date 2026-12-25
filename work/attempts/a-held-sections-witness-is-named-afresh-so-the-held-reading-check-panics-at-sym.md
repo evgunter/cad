@@ -32,10 +32,18 @@ its own derivation gave it. So by reading no reader there gets another answer.
 - At `Sym` a place is an unknown of its own, named by the mint scope that is
   open and its number there (`crates/geom-core/src/sym/scalar.rs:496`).
 - The check derives again in a scope of its own, `sym::trial(&[PIN])`
-  (`crates/geom-core/src/k_stats.rs:4357`), so every place that it enters has
+  (`crates/geom-core/src/k_stats.rs:4364`), so every place that it enters has
   another name, always.
-- `Kept::get` compares by `Debug` text (`crates/topo/src/kept_reading.rs:63`),
+- `Kept::get` compares by `Debug` text (`crates/topo/src/kept_reading.rs:113`),
   and a node's text is its name.
+
+The two texts of the wedge and the rod with its place over a box part first at
+the witness's `x`, and again at its `y` and `z`:
+
+```text
+held or fresh  x: Sym { value: Interval(DInterval { lo: 0.8104656718402431, hi: 0.8108889899653138, dec: Def }), node: SymId(213256185629309362431893944157004639174), ..
+the other      x: Sym { value: Interval(DInterval { lo: 0.8104656718402431, hi: 0.8108889899653138, dec: Def }), node: SymId(73507976073187261379770490374299102897), ..
+```
 
 The panic comes out of `SectionTable`'s read in `boolean::glue::section_door`
 (`crates/topo/src/boolean/glue.rs:770`), on a second ask for the pair.
@@ -46,8 +54,9 @@ PRs 11163 and 11165 a deferred zero's number. Neither touches a place's name.
 ## Seen on
 
 Subtract and intersect alike, on main at `e8039386cb8` and on PR 11127's head
-`226b0216a92`, so that PR did not bring it. Not run on a main that holds PR
-11165, which by reading does not mend it.
+`226b0216a92`, so that PR did not bring it. Not run on a main that holds PRs
+11165 and 11182. By reading neither mends it: the second checks a held reading
+once, at the first later ask, where before each ask checked it.
 
 | Pair | `Sym<f64>` | `Sym<Interval>` |
 |---|---|---|
@@ -67,15 +76,33 @@ The first run took minutes to build and seconds to run.
 
 The merge that turned them is not named.
 
+## A form for the mend, not designed
+
+The SCALAR orchestrator's proposal: the comparison holds **up to a renaming of
+what each derivation minted**. A name that was there before the derivation has
+to be the same one. A minted one has to stand at the same places in both, with
+one partner throughout. That would serve a deferred zero's number as well.
+
+Read against the code, and not built:
+
+- **The renaming has to be at the leaves.** What the witness holds is an
+  expression over the minted place, and a node's id is a hash of its operands'
+  (`SymNode::id`, `crates/geom-core/src/sym.rs`), so every node above a minted
+  name has another id too. Pairing the ids that the texts print, one partner
+  throughout, would pass two different expressions that each stand once, as an
+  expression over another place. The comparison would walk both nodes down to
+  their minted leaves in the session's table and pair those.
+- **A name minted twice in one derivation does not arise in a session**: a
+  session mints no name twice (`crates/geom-core/src/sym/mint.rs`, module docs).
+  A scope opened again counts on, so a second check has other ordinals than the
+  first, and the pairing must not ask for equal ones.
+- **Outside a session** no node is stored, so there is nothing to walk. The
+  check would need an answer there.
+
 ## Done when
 
 The check passes where the two derivations agree up to the names that each
-minted, and still fails where they part otherwise: two places at one number
-swapped, or an expression over another place. Leaving every name out of the
-text would pass over those. Two ways, neither tried: derive again under the
-names that the first derivation had, or compare up to a renaming of what each
-minted, one partner to a name throughout. A fast row subtracts two crossing rods at `Sym<f64>`.
-
-Filed by SCALAR, from PR 11127's lane. PR 11182, which checks a held value once
-and not at each ask, leaves this as it is: the first check is the one that
-panics.
+minted, and fails where they part otherwise: two places at one number swapped,
+or an expression over another place. A row holds each of the two. A fast row
+subtracts and intersects two crossing rods at `Sym<f64>`; it is red until the
+mend, so it goes in with it.
