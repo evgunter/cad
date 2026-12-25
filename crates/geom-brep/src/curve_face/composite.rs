@@ -113,7 +113,7 @@ impl CompositeRefusal {
     ///   a kernel fault every reader fails loud on (a classification
     ///   invariant at the Boolean, a fault at the split).
     #[must_use]
-    pub(super) fn whose<T>(self) -> super::cross::WindowOf<T> {
+    pub(super) fn whose<T: geom_core::Certifies>(self) -> super::cross::WindowOf<T> {
         use crate::curve_pair::MeetFault;
         super::cross::WindowOf::Stretch(match self {
             Self::EndInGap(end, diag) => return super::cross::WindowOf::End(end, diag),

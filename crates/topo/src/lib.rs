@@ -1580,11 +1580,10 @@ pub mod test_support {
 
     /// The key [`offer_key`] gives a decision: a coincidence's drops what
     /// its door read of the declaration, and an edge end's which end it is.
-    fn decision_key(decision: crate::BooleanDecision) -> String {
-        use crate::BooleanDecision;
-        match decision {
-            BooleanDecision::Coincidence(which, _) => format!("Coincidence({which:?})"),
-            BooleanDecision::EdgeEnd(end) => format!("EdgeEnd({:?})", end.question()),
+    fn decision_key(d: crate::BooleanDecision) -> String {
+        match d {
+            crate::BooleanDecision::Coincidence(which, _) => format!("Coincidence({which:?})"),
+            crate::BooleanDecision::EdgeEnd(end) => format!("EdgeEnd({:?})", end.question()),
             other => format!("{other:?}"),
         }
     }
