@@ -322,7 +322,7 @@ fn known([a, b]: [f64; 2], d: f64) -> Vec<Known> {
         (
             "a rim in a plane along the axis, outside",
             [[0.0, b + d, 0.0], y, x],
-            [r; 2],
+            [0.7 * a; 2],
             TURN,
         ),
         (

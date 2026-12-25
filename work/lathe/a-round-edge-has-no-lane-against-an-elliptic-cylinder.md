@@ -1,36 +1,36 @@
 ---
 id: a-round-edge-has-no-lane-against-an-elliptic-cylinder
 kind: issue
-title: A circle's or an ellipse's edge has no lane against an elliptic cylinder's face, so a plate with a hole cuts no leaned post
-status: open
+title: A circle's or an ellipse's edge that stands clear of an elliptic cylinder's wall is not read as clear, so a leaned post combines with no round base
+status: closed
 opened: 2026-12-24
+closed: 2026-12-25
 priority: P1
 cost: M
-refs: [a-boolean-cuts-no-elliptic-cylinder-wall]
+refs: [a-boolean-cuts-no-elliptic-cylinder-wall, a-round-edge-that-meets-an-elliptic-cylinder-has-no-roots, a-round-wall-clear-of-an-elliptic-one-refuses-at-the-gate]
 ---
 
 Cut from `a-boolean-cuts-no-elliptic-cylinder-wall` on 2026-12-24.
 
-`geom_brep::curve_face::route` (`crates/geom-brep/src/curve_face.rs`) has no
-lane for a circle or an ellipse against an elliptic cylinder's face
-(`Door::EllipticCylinder`). Once the Boolean takes the wall, a body with a
-round edge near it refuses there: a plate that has a hole, wherever the
-hole's rim comes within reach of a leaned post, or two leaned posts by their
-rims.
+`geom_brep::curve_face::route` (`crates/geom-brep/src/curve_face.rs`) had no
+lane for a circle or an ellipse against an elliptic cylinder's face. A body
+with a round edge within reach of a leaned post refused there, though the edge
+met no part of it: a post on a round base, a plate that has a hole round the
+post or beside it.
 
-Pulled back through the stretch of the section (`geom_brep::RoundWall`) the
-wall is round, and the meeting is the round wall's own lane's
-(`Door::ConicQuadric`, a trigonometric polynomial of degree two). Two things
-are missing. `RoundWall::curve` maps a curve of the wall alone, and an edge
-beside it is any conic: its image is the conic on the mapped semi-diameters,
-whose principal axes are read back as `Surface::swept_from_conic` reads a
-shadow's. And a margin read on the image is a length on the stretched wall,
-which may be longer than the wall's own by the ratio of the semi-axes, so it
-is mapped back before it is decided.
+This row is the edge that stands clear. The edge that meets the wall is
+`a-round-edge-that-meets-an-elliptic-cylinder-has-no-roots`.
+
+**What reads it** (`crates/geom-brep/src/curve_face/conic_elliptic.rs`).
+Along a conic the wall's form and the square of its gradient are
+trigonometric polynomials of degree two, so over a piece of the edge the least
+of the one and the greatest of the other are closed-form, and the two bound
+the distance from below in metres. The piece is halved until that is past the
+band, or it is named in the refusal.
 
 ## Done when
 
-A plate with a round hole beside, touching and across a leaned post is
-united with it and cut by it, against closed forms, at ratios of the
-semi-axes from 1 to 100; and every root of a dense family of conics against
-the wall is found, against a sampled oracle.
+A circle's or an ellipse's span is read as clear of the wall wherever it
+stands past the band's escalation, against a sampled oracle, at ratios of the
+semi-axes from 1 to 100; and a leaned post is united with a round base, a
+round plate and a holed plate, and cut by them, against closed forms.

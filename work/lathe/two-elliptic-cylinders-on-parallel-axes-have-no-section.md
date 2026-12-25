@@ -6,7 +6,7 @@ status: open
 opened: 2026-12-24
 priority: P2
 cost: M
-refs: [a-round-edge-has-no-lane-against-an-elliptic-cylinder, an-elliptic-cylinder-has-no-section-with-a-curved-surface]
+refs: [a-round-edge-that-meets-an-elliptic-cylinder-has-no-roots, an-elliptic-cylinder-has-no-section-with-a-curved-surface]
 ---
 
 Cut from `a-boolean-cuts-no-elliptic-cylinder-wall` and
@@ -19,7 +19,7 @@ section plane, four at most. `geom_brep::intersect::route`
 (`crates/geom-brep/src/pair_section.rs`) refuse the pair as not built. It is
 two posts leaned one way that overlap, and a post in a wider hole along its
 own vector. Where the walls touch, `tangent_locus` reads the ruling. The
-posts' rims need `a-round-edge-has-no-lane-against-an-elliptic-cylinder`
+posts' rims need `a-round-edge-that-meets-an-elliptic-cylinder-has-no-roots`
 first.
 
 ## Done when
