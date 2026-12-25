@@ -9,7 +9,7 @@
 use core::f64::consts::PI;
 
 use geom_core::interval::Interval;
-use geom_core::{Band, Bounds, Decide, Point2, Point3, Tol, Vec3};
+use geom_core::{Affine3, Band, Bounds, Decide, Point2, Point3, Tol, Vec3};
 use profile::test_support::bulge_loop;
 use profile::{ProfileLoop, SketchPlane};
 use sweep::Revolution;
@@ -93,9 +93,9 @@ fn unrecorded_ends<T: Lane>(
 /// record but one, each body refuses on the one end that lost its record,
 /// and with the faces' record alone on every end.
 ///
-/// Mutants, each red: the ends not asked, every pose; an end asked only
-/// where the whole touch ends, the holes; a cell of one face read and not
-/// the other's, the flush rod and the corners.
+/// Mutants, each red: the ends not asked; an end asked only where the whole
+/// touch ends, over a hole; the cells of one face alone read; an end that
+/// two pieces share asked twice, past a hole's corner.
 fn each_end_of_a_rods_touch_needs_its_record<T: Lane>() {
     let square = |pts: &[(f64, f64)]| vec![bulge_loop(corners::<T>(pts))];
     let across = square(&[(-0.2, -0.15), (0.2, -0.15), (0.2, 0.2), (-0.2, 0.2)]);
@@ -184,20 +184,26 @@ fn mid_at<T: Lane>(body: &Body<T>, p: [f64; 3]) -> EdgeKey {
 /// **A touch round a whole circle has no end, and round part of one it has
 /// two.** A ball in the bore of a tube of its own radius touches it round
 /// its equator. The whole tube's seam crosses the circle and bounds
-/// nothing, so the faces' record finishes alone. A half tube's bore ends at
+/// nothing, nor does the ball's, on the tube's or turned from it, so the
+/// faces' record finishes alone. A half tube's bore ends at
 /// two rulings, each touching the ball where it crosses the circle, one of
 /// them on the ball's own seam: the faces' record alone refuses on both
 /// ends, and finishes with the records of the one ruling with the seam and
 /// the other with the ball.
 ///
-/// Mutants, each red: the circle's start read as an end; the seam read as
-/// one; a circle taken to close whatever the faces hold.
+/// Mutants, each red: a seam read as an end, with the ball turned; a circle
+/// taken to close whatever the faces hold, half a tube.
 fn a_ball_in_a_tube_is_bounded_where_the_bore_ends<T: Lane>() {
-    let ball = ball_poled_y(T::from_f64(0.2), Vec3::zero(), tol());
-    for (what, turn, ends) in [
-        ("a whole tube", Revolution::Full, 0),
-        ("half a tube", Revolution::Partial(T::from_f64(PI)), 2),
+    for (what, turn, spin, ends) in [
+        ("a whole tube", Revolution::Full, 0.0, 0),
+        ("a whole tube, the ball turned", Revolution::Full, 0.9, 0),
+        ("half a tube", Revolution::Partial(T::from_f64(PI)), 0.0, 2),
     ] {
+        let ball = ball_poled_y(T::from_f64(0.2), Vec3::zero(), tol());
+        let spin =
+            Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), T::from_f64(spin));
+        let ball = topo::transform_rigid(&ball, &geom_core::test_support::rigid(&spin, tol()));
+        let ball = ball.unwrap();
         let wall = corners::<T>(&[(0.2, -1.0), (0.5, -1.0), (0.5, 0.5), (0.2, 0.5)]);
         let body = beside(&revolved_about_y_at(wall, turn, tol()), &ball);
         let sphere = face_of(&body, |s| matches!(s, geom::Surface::Sphere { .. }));
@@ -224,7 +230,7 @@ fn a_ball_in_a_tube_is_bounded_where_the_bore_ends<T: Lane>() {
 /// band, so where the touch ends, at the side or at the rod's cap, is in
 /// band.
 ///
-/// Mutant: a cut in band of another read as the same end, red.
+/// Mutant: two cuts in band of each other read as one, red.
 fn an_end_in_band_refuses_undecided<T: Lane>() {
     let past = 3.0 * Band::linear(tol()).unwrap().zero();
     let body = beside(&plate::<T>(&[]), &rod(-0.6, 1.0 + past));

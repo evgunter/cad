@@ -597,4 +597,39 @@ mod rows {
         );
         assert_eq!(read, Err(vec![true]), "refused on its boundary");
     }
+
+    /// **Where a closed locus starts is no end**, though nothing of either
+    /// face is there: a circle round the middle of a drum's wall, which has
+    /// no ruling in its boundary. Read as a locus that does not close, it
+    /// ends twice, with only the faces there.
+    ///
+    /// Mutant: the start of a closed locus read as an end, red.
+    #[test]
+    fn a_circle_round_a_seamless_wall_has_no_end() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let body = crate::test_support_fixtures::seamless_drum::<f64>(1.0, 2.0, tol);
+        let wall = body
+            .faces()
+            .map(|(f, _)| f)
+            .find(|&f| matches!(body.face_surface(f), Ok(geom::Surface::Cylinder { .. })))
+            .unwrap();
+        let geom::Curve3::Circle(foot) =
+            crate::test_support_fixtures::unit_circle_from(Point3::new(-1.0, 0.0, 1.0)).carrier
+        else {
+            unreachable!("a circle")
+        };
+        let turn = foot.period().length();
+        let round = Curve3::Circle(foot);
+        for (closed, ends) in [(true, 0), (false, 2)] {
+            let faces = [(&body, wall); 2];
+            let read = super::touch_ends(
+                faces,
+                (&round, (0.0, turn), closed),
+                band,
+                |_, _, out: &mut Vec<()>| out.push(()),
+            );
+            assert_eq!(read.map(|ends| ends.len()), Ok(ends), "closed: {closed}");
+        }
+    }
 }
