@@ -2,10 +2,9 @@
 //! read out of the wedge's wall at a dual as at `f64`.** A rod with a
 //! sector of `120°` taken out, and a thinner rod that crosses the gap
 //! touching nothing: the two walls' carriers meet in one loop, which winds
-//! about neither axis and lies wholly over the gap. No claim of the
-//! certificate's clears it but its witness, placed against the wedge's
-//! face, so the row is one where a dual places a witness, on a ruling the
-//! sweep chose.
+//! about neither axis and lies wholly over the gap. At a dual nothing
+//! clears it but its witness, a point on a ruling the sweep chose, placed
+//! on both walls. At `f64` the pair is answered without it too.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -121,8 +120,7 @@ fn cut<T: Decide + Bounds + topo::AtRestPolicy>() -> Result<usize, String> {
     .map_err(|e| format!("{e:?}"))
 }
 
-/// Red where a dual's witness is placed anywhere but over the gap, or not
-/// at all: the pair then refuses undecided.
+/// Red where a dual's witness is not placed: the pair then refuses.
 #[test]
 fn a_rod_through_a_wedges_gap_leaves_the_wedge_at_a_dual_as_at_f64() {
     let plain = cut::<f64>();

@@ -790,11 +790,11 @@ fn bisector_nodes<T: Decide>(
             point,
             normal: n_hat,
             lines: [u1, if i == 0 { u2 } else { -u2 }],
-            above: if i == 0 {
+            above: Some(if i == 0 {
                 PairSide::First
             } else {
                 PairSide::Second
-            },
+            }),
         });
     }
     let end = |i: usize, line, sense| index[i].map(|node| NodeEnd { node, line, sense });

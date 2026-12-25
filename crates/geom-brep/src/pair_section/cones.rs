@@ -1280,7 +1280,7 @@ impl<T: Decide> Nodes<T> {
                         point: x.point,
                         normal: x.normal,
                         lines: [x.lines[0], l1],
-                        above,
+                        above: Some(above),
                     });
                     out.keys.push((Some(phi), x.lines, flip));
                 }
@@ -1288,14 +1288,12 @@ impl<T: Decide> Nodes<T> {
             Found::Apex { normal, rulings } => {
                 if passes.count() > 0 {
                     let (flip, l1) = turned(rulings, normal)?;
-                    // The apex is the pierce's, not the node pass's (`topo` `NodePair::mints`),
-                    // and no surface is above there (`SectionNode::above`).
-                    let above = pose.ruled_side();
+                    // The apex is the pierce's, not the node pass's (`topo` `NodePair::mints`).
                     out.listed.push(SectionNode {
                         point: pose.ruled.apex,
                         normal,
                         lines: [rulings[0], l1],
-                        above,
+                        above: None,
                     });
                     out.keys.push((None, rulings, flip));
                 }

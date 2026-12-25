@@ -153,19 +153,18 @@ pub(crate) fn read<T: Decide + Bounds + CertifiedEnclosure>(
     // included, since those are its cause. The symbolic scalar's own
     // decision tables (`Sym`'s session counts) are not this log: they
     // count every decision each stage took, answering or not.
-    let (answer, recorded) = match (carrier, surface) {
+    let reading = match (carrier, surface) {
         (Curve3::Line(line), Surface::Plane { frame }) => line_on_plane(line, params, frame, band),
         _ => {
-            let (answer, recorded) =
-                geom_core::k_stats::detached(|| stages(carrier, params, surface, locus, band));
-            (answer, Some(recorded))
+            let answer =
+                geom_core::k_stats::sealed(|| stages(carrier, params, surface, locus, band));
+            if answer.look().is_err() {
+                answer.splice()
+            } else {
+                answer.dropped_under("F85")
+            }
         }
-    };
-    let reading = answer.inspect_err(|_| {
-        if let Some(its_recording) = recorded {
-            geom_core::k_stats::splice(its_recording);
-        }
-    })?;
+    }?;
     geom_core::k_stats::answered(
         WithinBandRead::Within,
         match reading {
@@ -362,12 +361,9 @@ fn line_on_plane<T: Decide + Bounds + CertifiedEnclosure>(
     (t0, t1): (T, T),
     frame: &geom::Frame<T>,
     band: Band,
-) -> (
-    Result<BandReading, BandRefusal>,
-    Option<geom_core::k_stats::Detached>,
-) {
-    let [(start, at_start), (stop, at_stop)] = [t0, t1].map(|t| {
-        geom_core::k_stats::detached(|| match T::WITNESS {
+) -> Result<BandReading, BandRefusal> {
+    let [start, stop] = [t0, t1].map(|t| {
+        geom_core::k_stats::sealed(|| match T::WITNESS {
             geom_core::Witness::Exact => {
                 let at = [line.origin - frame.origin(), line.dir.get(), frame.axis()];
                 End::read(line_height(at, t), band)
@@ -404,11 +400,16 @@ fn line_on_plane<T: Decide + Bounds + CertifiedEnclosure>(
             BandRefusal::Gap(cause)
         }
     };
-    match rests_on([start, stop]) {
-        RestsOn::Answer(reading) => (Ok(reading), None),
-        RestsOn::Start(cause) => (Err(refuse(cause)), Some(at_start)),
-        RestsOn::Stop(cause) => (Err(refuse(cause)), Some(at_stop)),
-    }
+    let (cause, by, other) = match rests_on([*start.look(), *stop.look()]) {
+        RestsOn::Answer(reading) => {
+            let _ends = (start.dropped_under("F85"), stop.dropped_under("F85"));
+            return Ok(reading);
+        }
+        RestsOn::Start(cause) => (cause, start, stop),
+        RestsOn::Stop(cause) => (cause, stop, start),
+    };
+    let _ends = (by.splice(), other.dropped_under("F85"));
+    Err(refuse(cause))
 }
 
 /// **What one end of a line reads against a plane** ([`line_on_plane`]).

@@ -782,9 +782,7 @@ fn one_side_along<N: geom_core::Names, T: Decide>(
     reason = "reader door, superseded: the crossing reading past an edge not decided clear"
 )]
 fn decided_clear(clear: impl FnOnce() -> bool) -> bool {
-    let (clear, log) = geom_core::k_stats::detached(clear);
-    geom_core::k_stats::splice_superseded(log);
-    clear
+    geom_core::k_stats::sealed(clear).superseded()
 }
 
 /// **Whether an edge `apart` metres or farther from a leg is decided clear of

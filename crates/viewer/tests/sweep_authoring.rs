@@ -358,7 +358,7 @@ fn a_sweep_the_path_cannot_carry_refuses_in_the_kernels_words() {
         error
             .kind
             .to_string()
-            .contains("\"continue smoothly\" and \"arc\""),
+            .contains("\"continue smoothly\" (`tangent`) and \"arc\" (`arc_to`)"),
         "{}",
         error.kind
     );
