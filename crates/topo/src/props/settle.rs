@@ -277,12 +277,10 @@ pub struct MassMeasurement<T: Real> {
 impl<T: Real> MassMeasurement<T> {
     /// **The enclosure as a number**: where the measurement met its
     /// resolution ([`Stop::Met`]), the enclosure the measured surface met
-    /// it at;
-    /// otherwise the stop it reached instead. A reader taking
+    /// it at; otherwise the stop it reached instead. A reader taking
     /// [`MassProperties::volume`] as THE volume reads it through this, so
-    /// a bracket that
-    /// stopped short is never read as a number met. Python's
-    /// `MassMeasurement.met()` is this.
+    /// a bracket that stopped short is never read as a number met.
+    /// Python's `MassMeasurement.met()` is this.
     ///
     /// # Errors
     ///

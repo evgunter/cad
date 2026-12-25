@@ -97,8 +97,9 @@ pub struct Mass<T> {
 ///
 /// **The rule for a reader:** at a scalar that rounds, a decision on a
 /// closed sum re-derives it (`certify_role`: the body's interval
-/// re-derivation), or decides on an enclosure of it. At a scalar whose sums are enclosures the value
-/// is itself an enclosure, and is read as one ([`Round::certify`]).
+/// re-derivation), or decides on an enclosure of it. At a scalar whose
+/// sums are enclosures the value is itself an enclosure, and is read as
+/// one ([`Round::certify`]).
 #[derive(Clone, Copy, Debug)]
 pub struct MassProperties<T: Real> {
     /// The closed-form faces' sum, at the scalar. With no quadrature face
