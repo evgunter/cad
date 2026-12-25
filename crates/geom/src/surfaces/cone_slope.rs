@@ -210,22 +210,6 @@ enum End {
     Past,
 }
 
-/// **`(sin α, cos α)` at the slope `k = tan α`**, `k` and `1` over
-/// `√(1 + k²)`: the one home of that algebra. A reader that holds
-/// a [`ConeSlope`] asks it; this is for one that has crossed the slope's
-/// number into certification arithmetic, where a refused crossing is
-/// poison and no slope.
-///
-/// The cosine is the root of the reciprocal and not the reciprocal of
-/// the root. On a needle it multiplies a height as long as the apex is
-/// far, and the root halves both roundings before it: it is then within
-/// one rounding of `cos α`, where the other order is within three.
-#[must_use]
-pub fn slope_sin_cos<T: Real>(slope: T) -> (T, T) {
-    let square = T::one() + slope.powi(2);
-    (slope / square.sqrt(), (T::one() / square).sqrt())
-}
-
 impl<T: Real> ConeSlope<T> {
     /// **The one mint, at a computed value**: `slope`, which the kernel
     /// derived, told on the grid ([`SizeRole::Computed`]).
@@ -371,10 +355,10 @@ impl<T: Real> ConeSlope<T> {
         self.0.atan()
     }
 
-    /// `(sin α, cos α)` ([`slope_sin_cos`]).
+    /// `(sin α, cos α)` ([`Real::slope_sin_cos`]).
     #[must_use]
     pub fn sin_cos(self) -> (T, T) {
-        slope_sin_cos(self.0)
+        self.0.slope_sin_cos()
     }
 
     /// `sin α = k/√(1 + k²)`.
@@ -397,9 +381,10 @@ impl<T: Real> ConeSlope<T> {
         (square * cos, cos)
     }
 
-    /// [`ConeSlope::cos`] with a first-order bound on its rounding, of
-    /// four operations off the exact slope: a square, a sum and a quotient
-    /// under the root, and the root, within `3u` of itself.
+    /// [`ConeSlope::cos`] with a first-order bound on its rounding, `3u`
+    /// of itself: an ulp where the pair is posed ([`Real::slope_sin_cos`]),
+    /// and past its range the four operations of the plain formula, a
+    /// square, a sum and a quotient under the root, and the root.
     #[must_use]
     pub fn running_cos(self) -> Rounded<T> {
         let cos = self.cos();
@@ -632,7 +617,8 @@ mod tests {
     /// where the wall's rounding puts it. Below `k = 1e-5` the exact
     /// cosine is `1 − k²/2` to a tenth of a rounding.
     ///
-    /// Mutant: the reciprocal of the root, which stands a rounding off at some.
+    /// Mutant: the pair read as the reciprocal of a rounded root, which stands a
+    /// rounding off at some.
     #[test]
     fn a_needles_cosine_is_the_exact_ones_nearest() {
         for i in 1..=2000 {

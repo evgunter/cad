@@ -5837,6 +5837,10 @@ impl<T: Real> Real for Sym<T> {
         Self::posed_cone_foot(at, by, apex, k, slope)
     }
 
+    fn slope_sin_cos(self) -> (Self, Self) {
+        self.posed_slope_sin_cos()
+    }
+
     fn tube_stand(
         rho: Self,
         at: [Self; 3],

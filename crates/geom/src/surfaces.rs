@@ -82,7 +82,7 @@ pub use approx::{
     ApproxSurface, ApproxWindow, OffsetCertificate, OffsetClassification, SurfaceDescription,
     SurfaceSpec,
 };
-pub use cone_slope::{ConeSlope, ConeSlopeRefusal, HalfAngleRefusal, slope_sin_cos};
+pub use cone_slope::{ConeSlope, ConeSlopeRefusal, HalfAngleRefusal};
 pub use inversion::{
     INVERT_DEPTH, INVERT_FLOOR, INVERT_MAX_CELLS, INVERT_SAME_FOOT, SurfaceInversion,
     SurfaceInversionRefusal,

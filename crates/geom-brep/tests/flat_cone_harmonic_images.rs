@@ -197,13 +197,13 @@ fn a_ruling_off_a_cone_images_at_its_distance() {
 /// difference of two length-sized vectors (`x − (x·ĝ)·ĝ`), whose
 /// enclosure is twice as wide on a narrow cone. The ruling's direction
 /// reaches `Interval` as its polar unit enclosure (a line's direction is
-/// a `UnitVec3`, lifted as one), and the chart's sine and cosine are
-/// each enclosed through the four roundings that read them off the
-/// slope: together the `α = 0.5` ruling reads `26.7·u` wide.
+/// a `UnitVec3`, lifted as one), whose `η` widens the `α = 0.5` ruling
+/// from `24·u` to `25.2·u` of its size; its entries lifted as points
+/// read within `24·u`.
 #[test]
 fn a_ruling_on_a_narrow_cone_encloses_its_envelope_tightly() {
     // The ceiling, in units of `u·size`.
-    const CEILING_ULPS: f64 = 28.0;
+    const CEILING_ULPS: f64 = 26.0;
     let mut wrong = Vec::new();
     for alpha in [0.1, 0.5] {
         for span in [(1.0, 100.0), (-1.0, -100.0)] {

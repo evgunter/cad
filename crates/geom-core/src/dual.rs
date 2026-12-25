@@ -1022,6 +1022,23 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
         }
     }
 
+    /// The value `T`'s ([`Real::slope_sin_cos`]); the derivative the plain
+    /// formulas' chain rule.
+    fn slope_sin_cos(self) -> (Self, Self) {
+        let (sin, cos) = self.value.slope_sin_cos();
+        let plain = crate::real::plain_slope_sin_cos(self);
+        (
+            Self {
+                value: sin,
+                ..plain.0
+            },
+            Self {
+                value: cos,
+                ..plain.1
+            },
+        )
+    }
+
     /// The value `T`'s ([`Real::tube_stand`]); the derivative the plain
     /// formula's chain rule.
     fn tube_stand(

@@ -380,6 +380,15 @@ pub fn plain_cone_foot<T: Real>(
     }
 }
 
+/// **The plain formulas for [`Real::slope_sin_cos`]**: `k/√(1 + k²)` and
+/// `√(1/(1 + k²))`, the reading a scalar falls back to where its posed one
+/// does not apply.
+#[must_use]
+pub fn plain_slope_sin_cos<T: Real>(slope: T) -> (T, T) {
+    let square = T::one() + slope.powi(2);
+    (slope / square.sqrt(), (T::one() / square).sqrt())
+}
+
 /// **The plain formula for [`Real::tube_stand`]**: `√((ρ − R)² + h²) − r`
 /// ([`radius_gap`]), `h` the height of `at` over `o` along `k`: the reading
 /// a scalar falls back to where its posed one does not apply.
@@ -1057,6 +1066,23 @@ pub trait Real:
         k: [Self; 3],
         slope: Self,
     ) -> ConeFoot<Self>;
+
+    /// **The sine and cosine of the angle whose tangent is `self`**,
+    /// `k/√(1 + k²)` and `1/√(1 + k²)`, posed so each is its own nearest
+    /// reading. A cone's section, chart and residual multiply them by
+    /// heights as long as its apex is far, so a rounding spent here is
+    /// spent at that length.
+    ///
+    /// **At a value scalar** each is the double-double quotient rounded
+    /// once ([`crate::exact::slope_sin_cos`]) where `|k|` is within
+    /// `2^±500`, so within an ulp of itself; past that the plain formulas
+    /// ([`plain_slope_sin_cos`]), a few ulps. **At an enclosure** both are
+    /// monotone in `|k|`, so each is read at the ends of `k` alone: at a
+    /// point it lies between the `f64`s beside its value, and over a box
+    /// it is no wider than the slope makes it. The other scalars, and the lack of a default, as
+    /// [`Real::axis_foot`].
+    #[must_use]
+    fn slope_sin_cos(self) -> (Self, Self);
 
     /// **How far a circle about an axis stands off a torus about it, posed
     /// so its digits are its own**: the circle at distance `rho` from the
@@ -3500,6 +3526,15 @@ impl Real for f64 {
             .flatten()
             .filter(|foot| foot.offset.is_finite() && foot.radial.iter().all(|x| x.is_finite()))
             .unwrap_or_else(|| plain_cone_foot(at, by, apex, k, slope))
+    }
+
+    /// The double-double pair, each rounded once, where the slope is
+    /// within `2^±500`; the plain formulas elsewhere (the trait's docs).
+    fn slope_sin_cos(self) -> (Self, Self) {
+        crate::exact::slope_sin_cos(self).map_or_else(
+            || plain_slope_sin_cos(self),
+            |(sin, cos)| (sin.hi(), cos.hi()),
+        )
     }
 
     /// The exact expansions, each rounded once, where every nonzero input

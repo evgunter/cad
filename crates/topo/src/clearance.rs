@@ -3029,13 +3029,15 @@ impl<T: Decide + CertifiedBounds> Candidate<'_, '_, T> {
         }
         let mut a = admitted(&mut *self.region, false, self.ia, self.x, self.ca);
         let mut b = admitted(&mut *self.region, true, self.ib, self.y, self.cb);
-        if matches!(self.ask, Ask::Below { strict: true, .. })
-            && let Some((p, q)) = coincidence(self.x, self.ca, &a, self.y, self.cb, &b)
-            && Self::placed(&mut *self.region, false, self.ia, self.x, p)
-            && Self::placed(&mut *self.region, true, self.ib, self.y, q)
-        {
-            a.push(p);
-            b.push(q);
+        if matches!(self.ask, Ask::Below { strict: true, .. }) {
+            for (p, q) in coincidence(self.x, self.ca, &a, self.y, self.cb, &b) {
+                if Self::placed(&mut *self.region, false, self.ia, self.x, p)
+                    && Self::placed(&mut *self.region, true, self.ib, self.y, q)
+                {
+                    a.push(p);
+                    b.push(q);
+                }
+            }
         }
         (a, b)
     }
@@ -4735,13 +4737,21 @@ where
 /// is confirmed is where a coincidence is reported.
 const COINCIDENCE_STEPS: usize = 32;
 
-/// **A common point of two cells, sought**: Gauss–Newton on
+/// How much farther than the closest pair of stations another stands,
+/// as a share of its distance, and is still one [`coincidence`] starts
+/// from. Two pairs that mirror each other are apart by their rounding
+/// alone. A heuristic's reach: it chooses starts and decides nothing.
+const TIED_STARTS: f64 = 1e-9;
+
+/// **The common points of two cells, sought**: Gauss–Newton on
 /// `S_a(p) − S_b(q)` from the closest pair of the two station lattices,
-/// each step the least-norm one (`J` is 3×4) with a vanishing damping
-/// term, every iterate clamped into its cell. `None` where there is no
-/// lattice or the search ends no closer than it began. It chooses a
-/// candidate and decides nothing: the `f64` reading of the carriers'
-/// enclosures it walks on is a heuristic's.
+/// and from every pair tied with it ([`TIED_STARTS`]), since rounding
+/// alone would choose among them and one may end on a face where its
+/// mirror ends off it. Each step is the least-norm one (`J` is 3×4) with
+/// a vanishing damping term, every iterate clamped into its cell. Empty
+/// where there is no lattice; a search that ends no closer than it began
+/// gives nothing. It chooses candidates and decides nothing: the `f64`
+/// reading of the carriers' enclosures it walks on is a heuristic's.
 fn coincidence<T: Real>(
     x: &Window<'_, T>,
     ca: Cell,
@@ -4749,30 +4759,41 @@ fn coincidence<T: Real>(
     y: &Window<'_, T>,
     cb: Cell,
     sb: &[(f64, f64)],
+) -> Vec<((f64, f64), (f64, f64))> {
+    let point = |s: &Surface<Interval>, uv| station_jet(s, uv).0;
+    // Every pair of stations with its distance.
+    let pa: Vec<_> = sa.iter().map(|&p| (p, point(&x.surface, p))).collect();
+    let qb: Vec<_> = sb.iter().map(|&q| (q, point(&y.surface, q))).collect();
+    let pairs: Vec<_> = pa
+        .iter()
+        .flat_map(|&(p, at)| qb.iter().map(move |&(q, to)| ((at - to).norm(), p, q)))
+        .collect();
+    let least = pairs.iter().fold(f64::INFINITY, |d, pair| d.min(pair.0));
+    pairs
+        .into_iter()
+        .filter(|&(d, _, _)| d <= least * (1.0 + TIED_STARTS))
+        .filter_map(|start| coincidence_from((x, ca), (y, cb), start))
+        .collect()
+}
+
+/// A carrier's point and its two chart derivatives at a station, read at
+/// their enclosures' middles.
+fn station_jet(s: &Surface<Interval>, (u, v): (f64, f64)) -> (Point3<f64>, Vec3<f64>, Vec3<f64>) {
+    let j = s.point_jet(u, v);
+    (j.point.map(mid_of), j.du.map(mid_of), j.dv.map(mid_of))
+}
+
+/// [`coincidence`]'s search from one pair of stations, `start` apart.
+fn coincidence_from<T: Real>(
+    (x, ca): (&Window<'_, T>, Cell),
+    (y, cb): (&Window<'_, T>, Cell),
+    (start, mut p, mut q): (f64, (f64, f64), (f64, f64)),
 ) -> Option<((f64, f64), (f64, f64))> {
-    let jet = |s: &Surface<Interval>, (u, v): (f64, f64)| {
-        let j = s.point_jet(u, v);
-        (j.point.map(mid_of), j.du.map(mid_of), j.dv.map(mid_of))
-    };
-    let point = |s: &Surface<Interval>, uv| jet(s, uv).0;
-    // The closest pair so far: its distance and its two stations.
-    type Pair = (f64, (f64, f64), (f64, f64));
-    let mut best: Option<Pair> = None;
-    for &p in sa {
-        let pa = point(&x.surface, p);
-        for &q in sb {
-            let d = (pa - point(&y.surface, q)).norm();
-            if best.is_none_or(|(e, _, _)| d < e) {
-                best = Some((d, p, q));
-            }
-        }
-    }
-    let (start, mut p, mut q) = best?;
     let clamp = |(u, v): (f64, f64), c: Cell| (u.clamp(c.u.0, c.u.1), v.clamp(c.v.0, c.v.1));
     let mut gap = start;
     for _ in 0..COINCIDENCE_STEPS {
-        let (pa, au, av) = jet(&x.surface, p);
-        let (pb, bu, bv) = jet(&y.surface, q);
+        let (pa, au, av) = station_jet(&x.surface, p);
+        let (pb, bu, bv) = station_jet(&y.surface, q);
         let f = pa - pb;
         gap = f.norm();
         if !gap.is_finite() || gap == 0.0 {
@@ -4801,8 +4822,8 @@ fn coincidence<T: Real>(
         p = clamp((p.0 + step(au), p.1 + step(av)), ca);
         q = clamp((q.0 - step(bu), q.1 - step(bv)), cb);
     }
-    let (pa, _, _) = jet(&x.surface, p);
-    let (pb, _, _) = jet(&y.surface, q);
+    let (pa, _, _) = station_jet(&x.surface, p);
+    let (pb, _, _) = station_jet(&y.surface, q);
     gap = gap.min((pa - pb).norm());
     ((pa - pb).norm() < start && gap.is_finite()).then_some((p, q))
 }

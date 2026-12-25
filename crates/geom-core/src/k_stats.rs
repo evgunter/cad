@@ -4046,6 +4046,11 @@ impl Real for Probe {
         }
     }
 
+    fn slope_sin_cos(self) -> (Self, Self) {
+        let (sin, cos) = self.0.slope_sin_cos();
+        (Self(sin), Self(cos))
+    }
+
     fn tube_stand(
         rho: Self,
         at: [Self; 3],

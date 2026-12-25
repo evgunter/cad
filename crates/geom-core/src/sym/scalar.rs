@@ -134,11 +134,15 @@ pub(super) enum Posed {
     /// the first's payload, the others the eight after it, column by
     /// column.
     NearestRotation = 23,
+    /// [`Real::slope_sin_cos`]'s sine, over the slope.
+    SlopeSin = 32,
+    /// [`Real::slope_sin_cos`]'s cosine, over the slope.
+    SlopeCos = 33,
 }
 
 impl Posed {
     /// Every reading, in the order of their payloads.
-    const ALL: [Self; 17] = [
+    const ALL: [Self; 19] = [
         Self::DifferenceDot,
         Self::HarmonicBelly,
         Self::QuarticDisc,
@@ -156,6 +160,8 @@ impl Posed {
         Self::TubeStand,
         Self::NearestUnit,
         Self::NearestRotation,
+        Self::SlopeSin,
+        Self::SlopeCos,
     ];
 
     /// The reading `payload` names, and which of its entries.
@@ -185,7 +191,9 @@ impl Posed {
             | Self::ConeRadialZ
             | Self::ConeHeight
             | Self::ConeOffset
-            | Self::TubeStand => 1,
+            | Self::TubeStand
+            | Self::SlopeSin
+            | Self::SlopeCos => 1,
         }
     }
 }
@@ -295,6 +303,8 @@ pub(super) fn number<T: Real>(op: SymOp, payload: u64, x: &[T]) -> Option<T> {
                 let (at, o, k) = dot_of(x);
                 T::tube_stand(x[9], at, o, k, x[10], x[11])
             }
+            (Posed::SlopeSin, _) => x[0].slope_sin_cos().0,
+            (Posed::SlopeCos, _) => x[0].slope_sin_cos().1,
         },
     })
 }
@@ -777,6 +787,24 @@ impl<T: Real> Sym<T> {
             height: read(Posed::ConeHeight, plain.height, values.height),
             offset: read(Posed::ConeOffset, plain.offset, values.offset),
         }
+    }
+
+    /// [`Real::slope_sin_cos`]: two readings over the plain formulas,
+    /// both numbered by one call.
+    pub(super) fn posed_slope_sin_cos(self) -> (Self, Self) {
+        let plain = crate::real::plain_slope_sin_cos(self);
+        let values = self.value.slope_sin_cos();
+        let read = |posed: Posed, plain: Self, value: T| {
+            Self::minted(
+                Self::reading_node(posed as u64, plain, &[self]),
+                value,
+                &[self],
+            )
+        };
+        (
+            read(Posed::SlopeSin, plain.0, values.0),
+            read(Posed::SlopeCos, plain.1, values.1),
+        )
     }
 
     /// [`Real::tube_stand`]: a reading over the plain formula.

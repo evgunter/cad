@@ -1059,6 +1059,27 @@ impl Real for Interval {
         stated().unwrap_or_else(|| crate::real::plain_cone_foot(at, by, apex, k, slope))
     }
 
+    /// The sine rises with the slope and the cosine falls with its size,
+    /// so each is read at the ends alone ([`slope_end`]); the plain
+    /// enclosure where an end is past the double-double's range. The
+    /// decoration is the plain enclosure's.
+    fn slope_sin_cos(self) -> (Self, Self) {
+        let (sin, cos) = crate::real::plain_slope_sin_cos(self);
+        let (lo, hi) = (self.0.lo(), self.0.hi());
+        let least = if lo > 0.0 { lo } else { (-hi).max(0.0) };
+        let read = |plain: Self, ends: Option<(f64, f64)>| {
+            ends.map_or(plain, |(lo, hi)| {
+                Self(cap_decoration(
+                    DInterval::from_bounds(lo, hi),
+                    plain.0.decoration(),
+                ))
+            })
+        };
+        let sines = || Some((slope_end(lo)?.0.0, slope_end(hi)?.0.1));
+        let cosines = || Some((slope_end(hi.max(-lo))?.1.0, slope_end(least)?.1.1));
+        (read(sin, sines()), read(cos, cosines()))
+    }
+
     /// The exact expansions enclosed, and divided in interval arithmetic,
     /// where every input is a stated point within `2^±100`
     /// ([`crate::exact::tube_stand`]); the plain enclosure elsewhere,
@@ -2097,6 +2118,31 @@ fn stated_axis_foot([at, by, o, k]: [[f64; 3]; 4], r: f64) -> Option<crate::Axis
         radial,
         offset: enclose_expansion(&stand, 0.0) / (big_k * (rho + r)),
     })
+}
+
+/// The lower and upper ends of the sine and of the cosine at the slope
+/// `k` ([`crate::exact::slope_sin_cos`]), each its double-double's head
+/// and the `f64` beside it on the side its tail and the double-double's
+/// error reach. `None` where the double-double does not answer; zero is
+/// exact.
+fn slope_end(k: f64) -> Option<((f64, f64), (f64, f64))> {
+    if k == 0.0 {
+        return Some(((0.0, 0.0), (1.0, 1.0)));
+    }
+    let ends = |x: crate::exact::Dd| {
+        let slack = x.hi().abs() * crate::exact::SLOPE_ERROR;
+        let (down, up) = (x.lo() - slack < 0.0, x.lo() + slack > 0.0);
+        (
+            if down { x.hi().next_down() } else { x.hi() },
+            if up {
+                x.hi().next_up().min(1.0)
+            } else {
+                x.hi()
+            },
+        )
+    };
+    let (sin, cos) = crate::exact::slope_sin_cos(k)?;
+    Some((ends(sin), ends(cos)))
 }
 
 /// An exact expansion's value, widened by `±slack`, enclosed: every

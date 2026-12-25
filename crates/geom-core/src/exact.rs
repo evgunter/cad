@@ -703,6 +703,27 @@ pub(crate) fn cone_foot<S: crate::Real>(
     })
 }
 
+/// **The sine and cosine of the angle whose tangent is `k`**, as
+/// double-doubles: `k/√(1 + k²)` and `1/√(1 + k²)`
+/// ([`crate::Real::slope_sin_cos`]). `None` unless `|k|` is within
+/// `2^±500`, where no step leaves the normal range.
+///
+/// Each is within [`SLOPE_ERROR`] of itself: `k²` is exact, the sum errs
+/// by `3u²` of itself and the root by `25/8·u²`, which with half the sum's
+/// is under `5u²`, and the quotient by `15u²` more ([`Dd`]'s bounds).
+#[must_use]
+pub fn slope_sin_cos(k: f64) -> Option<(Dd, Dd)> {
+    if !(2f64.powi(-500)..=2f64.powi(500)).contains(&k.abs()) {
+        return None;
+    }
+    let secant = (Dd::of(1.0) + Dd::product(k, k)).sqrt();
+    Some((Dd::of(k) / secant, Dd::of(1.0) / secant))
+}
+
+/// [`slope_sin_cos`]'s error relative to its answer, `32u²`: its steps'
+/// `20u²` and the terms of higher order.
+pub const SLOPE_ERROR: f64 = crate::pow2(-101);
+
 /// **What a circle about an axis stands off a torus about it by, exactly**:
 /// the circle at distance `rho` from the line through `o` along `k` and at
 /// the height of `at`, against the tube of radius `minor` about the core

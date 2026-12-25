@@ -211,5 +211,5 @@ pub use surfaces::{
     SpindleSheet, SpineMiss, SpineRegular, Surface, SurfaceData, SurfaceDatum, SurfaceDescription,
     SurfaceInversion, SurfaceInversionRefusal, SurfaceJet, SurfaceJet3, SurfaceKind,
     SurfacePairing, SurfaceProjection, SurfaceProjectionRun, SurfaceSpec, SurfaceWindow,
-    meridian_side, sheet_apex, sheet_distance, slope_sin_cos,
+    meridian_side, sheet_apex, sheet_distance,
 };

@@ -142,7 +142,7 @@ pub fn cone_offset<T: Real>(rho: T, s: T, sin_a: T, cos_a: T) -> T {
 
 /// **A cone's `(sin α, cos α)` at the scalar its slope is crossed
 /// into**: the stored slope crossed by `cross` first, and the pair taken
-/// at the crossed scalar ([`geom::slope_sin_cos`]). At an enclosure
+/// at the crossed scalar ([`Real::slope_sin_cos`]). At an enclosure
 /// scalar they then enclose the stored slope's, where crossing the
 /// lane's own pair would read its rounded values as exact points. The
 /// one spelling for every reader that carries a cone into certification
@@ -151,7 +151,7 @@ pub fn cone_sin_cos<U: Real, S: Real>(
     slope: geom::ConeSlope<U>,
     cross: impl FnOnce(U) -> S,
 ) -> (S, S) {
-    geom::slope_sin_cos(cross(slope.get()))
+    cross(slope.get()).slope_sin_cos()
 }
 
 /// The linearized implicit residual of `p` against `s`, in meters (the
