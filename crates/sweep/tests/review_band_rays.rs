@@ -137,7 +137,7 @@ fn review_a_box_that_answers_holds_its_members() {
         .ok()
         .and_then(|s| s.parse().ok())
         .unwrap_or(400);
-    let results: Vec<(String, [usize; 6], Vec<String>)> = std::thread::scope(|s| {
+    let results: Vec<(String, Tally, Vec<String>)> = std::thread::scope(|s| {
         let jobs: Vec<_> = polys
             .iter()
             .enumerate()
@@ -313,7 +313,7 @@ fn review_a_box_that_answers_holds_its_members_curved_and_symbolic() {
         .unwrap_or(200);
     let polys = polys(eps);
     let mut wrong = 0;
-    let lines: Vec<(String, [usize; 5], Vec<String>)> = std::thread::scope(|s| {
+    let lines: Vec<(String, Tally, Vec<String>)> = std::thread::scope(|s| {
         let jobs: Vec<_> = (0..5 + polys.len())
             .map(|which| {
                 let polys = &polys;
