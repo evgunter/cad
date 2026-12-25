@@ -1475,3 +1475,56 @@ fn a_record_carried_past_a_leaning_riser_refuses_no_union() {
         assert!((volume - 12.7238).abs() < 1e-5, "{volume}");
     }
 }
+
+/// **An edge that only ends on a face's corner, at a slight angle, is not
+/// recorded as lying in that face**: a prism lies by an edge on the lower front
+/// of two adjoining ramps of 5 degrees, a bar of the same lean goes through all
+/// three, and a block stands at the ramps' foot. A block over half the prism is
+/// then joined to the result, cut from it and met with it.
+///
+/// Red, `CarryRefused`, where the prism's edge beneath the ramps, which is
+/// within the zero of their bottom's plane for some `11ε` before it ends at a
+/// corner of that bottom, takes a record that it lies there: the next operation
+/// refuses on it.
+#[test]
+fn an_edge_that_ends_on_a_faces_corner_leaves_no_record_that_it_lies_there() {
+    let tol = Tol::witness();
+    let lean = 1.0 / 5.0_f64.to_radians().tan();
+    let solid = |plan: &[(f64, f64)], z: (f64, f64), lean: f64| {
+        use crate::test_support_fixtures as fixtures;
+        let mut body = Body::<f64>::new();
+        let place = |x, y, z| Point3::new(x, y + lean * (z - 1.0), z);
+        let faces = fixtures::FaceGeometry::Certified;
+        fixtures::prism_ops(&mut body, plan, z, place, faces, tol);
+        fixtures::describe_as_intersections(&mut body, tol);
+        crate::finish(crate::Built::of(body), tol).expect("finished")
+    };
+    let block = |x: (f64, f64), y: (f64, f64), z, lean| {
+        let plan = [(x.0, y.0), (x.1, y.0), (x.1, y.1), (x.0, y.1)];
+        solid(&plan, z, lean)
+    };
+    let prism = [(1.2, 0.2), (1.35, 0.0), (1.5, 0.2), (1.35, 0.4)];
+    let mut at = solid(&prism, (0.45, 1.15), lean);
+    for member in [
+        block((1.2, 2.4), (-0.6, 0.0), (0.5, 1.6), lean),
+        block((1.2, 1.9), (-0.6, 0.0), (0.5, 1.6), lean),
+        block((1.0, 1.5), (-1.3, 1.4), (0.5, 1.5), lean),
+        block((0.0, 3.0), (0.0, 2.0), (0.0, 1.0), 0.0),
+    ] {
+        at = match crate::union(&at, &member, tol) {
+            Ok(crate::BooleanResult::Body(got)) => got.body,
+            got => panic!("{:?}", got.err()),
+        };
+    }
+    let volume = |body: &crate::AtRestBody<f64>| {
+        let read = crate::mass_properties(body, tol, crate::test_support::resolution(1e-6));
+        read.unwrap().met().unwrap().volume
+    };
+    let tool = block((1.35, 1.6), (-6.4, -5.6), (0.3, 0.9), 0.0);
+    let both = volume(&at) + volume(&tool);
+    let joined = held(crate::union(&at, &tool, tol)).expect("the union");
+    let common = held(crate::intersect(&at, &tool, tol)).expect("the common part");
+    let less = held(crate::subtract(&at, &tool, tol)).expect("the rest");
+    assert!((joined + common - both).abs() < 1e-5, "{joined} {common}");
+    assert!((less + common - volume(&at)).abs() < 1e-5, "{less}");
+}
