@@ -3931,10 +3931,11 @@ impl<T: Decide> FaceSector<T> {
     ///
     /// A face on another carrier, an edge off the carrier's ruling
     /// through `p`, or a cone's apex decidedly inside the edge, is
-    /// [`crate::CurvedUnread::Unreadable`]; a reading in band, or an arc decided
-    /// to cross the plane short of `q`, [`TouchUnread::InBand`]; the arc
-    /// lying in the plane to `q`, [`TouchUnread::Degenerate`]; a lever that
-    /// is not a positive number, [`TouchUnread::ChordScale`].
+    /// [`crate::CurvedUnread::Unreadable`]; a reading in band, or an arc
+    /// decided to cross the plane short of `q`, but for one read for a
+    /// crossing that ends behind it, [`TouchUnread::InBand`]; the arc lying
+    /// in the plane to `q`, [`TouchUnread::Degenerate`]; a lever that is not
+    /// a positive number, [`TouchUnread::ChordScale`].
     pub(crate) fn chord<R: ChordReach<T>>(
         face: &Ruled<T>,
         p: Point3<T>,

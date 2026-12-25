@@ -175,12 +175,13 @@ edge in a planar face of the other solid is read, though a wall of it is a
 cylinder or cone**: the wall is read as its chord (`src/link/README.md`).
 So a rod that is sunk in a block by more than the band is found to overlap
 it where its seam lies in the block's top, whatever the turn between the
-two. *Not yet* where the seam is near the top's end
-(`work/censusread/an-edge-near-a-faces-end-reads-its-far-side-no-farther.md`).
-A rest there is the edge's alone, and the wall and the plane still refuse as a pair, since
-they may meet again farther on. Elsewhere the touch is refused as unread
-(`TouchUnread::Curved`). *Not yet*: such an edge along or across an edge
-of the other solid
+two. *Not yet* where the top ends near the point read, across the seam or
+along it (as a thin plate's does), or where a second wall of the edge does
+not read (`work/censusread/a-ruled-edges-crossing-is-read-only-near-it-where-the-face-is-short.md`).
+A rest there is the edge's alone, and the wall and the plane still
+refuse as a pair, since they may meet again farther on. Elsewhere the
+touch is refused as unread (`TouchUnread::Curved`). *Not yet*: such an
+edge along or across an edge of the other solid
 (`work/censusread/two-ruled-sheets-meeting-along-or-across-an-edge-read-no-side.md`).
 
 **An unread curved touch does not hide an overlap.** Two solids that cross
