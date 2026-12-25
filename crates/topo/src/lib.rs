@@ -287,6 +287,7 @@ pub(crate) mod loop_crossing;
 pub mod loop_points;
 pub(crate) mod loop_side;
 pub(crate) mod loop_winding;
+mod made;
 pub(crate) mod meeting;
 pub mod merge_faces;
 pub mod mirror;
@@ -314,7 +315,9 @@ pub(crate) mod policy_lane;
 pub mod props;
 pub mod provenance;
 pub mod query;
+pub(crate) mod ray_order;
 pub(crate) mod ray_walk;
+pub(crate) mod read_as;
 pub mod readback;
 pub mod replace_face;
 #[cfg(test)]
@@ -1072,8 +1075,8 @@ pub mod test_support {
 
     /// Every crossing of `ray` with the solid holding `face`,
     /// its faces in an order turned left by `turn` and reversed where
-    /// asked, as `(from, to, count, sideless)` (`side_reader`): the probes
-    /// read a whole ray's count off it.
+    /// asked, as `(from, to, count, sideless)` (`side_reader`). Every place
+    /// along the ray is read, where a count reads only those it reaches.
     pub fn ray_counts(
         body: &Body<f64>,
         face: crate::FaceKey,
@@ -1700,23 +1703,15 @@ pub mod test_support {
     ///
     /// # Errors
     ///
-    /// The census's own findings for the read, as above.
+    /// The census's own findings for the read, as above, on the face
+    /// against itself: a point is no cell.
     pub fn face_holds<T: geom_brep::ScalarLanes>(
         body: &Body<T>,
         face: crate::FaceKey,
         p: geom_core::Point3<T>,
         band: geom_core::Band,
     ) -> Result<Option<crate::FaceContainment>, Vec<crate::ValidationError>> {
-        let mut errors = Vec::new();
-        crate::census::face_holds(
-            body,
-            face,
-            p,
-            band,
-            crate::census::CensusRead::ConfirmVertexFace,
-            &mut errors,
-        )
-        .ok_or(errors)
+        crate::census::face_holds_point(body, face, p, band)
     }
 
     /// [`crate::point_in_solid`] over `body` read as given, asked twice:
@@ -1781,6 +1776,13 @@ pub mod test_support {
         PointReads::during(work)
     }
     pub use crate::solid_contain::PointReads;
+
+    /// How many points of a pair's section a boolean placed on the two faces
+    /// to clear them, while `work` ran on this thread: a row about such a
+    /// placement states with it that one was asked for.
+    pub fn witnesses_placed_during<R>(work: impl FnOnce() -> R) -> (usize, R) {
+        crate::contain::witnesses::during(work)
+    }
 
     /// [`crate::point_in_solid`] over finished `body`, as a boolean asks its
     /// operand: of a selection that reads what is near.
@@ -2103,6 +2105,7 @@ pub use geom_core::Reflection;
 pub use held::HeldRead;
 pub use injective::InjectiveRead;
 pub use link::LinkRead;
+pub use made::{FinishedMade, Made, MadeRead, SolidDescent};
 pub use mirror::mirror_body;
 pub use offset_axial::OffsetAxialRead;
 pub use offset_derive::OffsetDeriveRead;
@@ -2119,8 +2122,7 @@ pub use readback::{
 };
 pub use replace_face::ReplaceFaceRead;
 pub use replace_face::{
-    EndGap, MovedEdgeCause, OffsetOutcome, ReplaceFaceError, replace_face_offset,
-    replace_faces_offset,
+    MovedEdgeCause, OffsetOutcome, ReplaceFaceError, replace_face_offset, replace_faces_offset,
 };
 #[cfg(any(feature = "test-support", feature = "sweep-testing"))]
 #[doc(hidden)]

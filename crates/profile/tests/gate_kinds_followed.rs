@@ -390,7 +390,7 @@ const DRIVEN: &[Driven] = &[
     Driven {
         id: "a junction's turn",
         gate: Gate::PathJunctionTurn,
-        lever: "if smooth, declare .tangent()",
+        lever: "if smooth, continue smoothly (`tangent`)",
         offers: false,
         run: |e| {
             path(
@@ -502,7 +502,7 @@ const DRIVEN: &[Driven] = &[
     Driven {
         id: "a stretch near a circle",
         gate: Gate::PathStretchRound,
-        lever: "write `arc_to` for a circular arc",
+        lever: "write an arc (`arc_to`) for a circular one",
         offers: true,
         run: |e| {
             stretched_arc(
@@ -635,6 +635,15 @@ const NOT_DRIVEN: &[(Gate, &str)] = &[
          `recorded_directions`' `the_axis_is_signed_by_one_reading_and_an_undecided_sign_refuses`)",
     ),
     (Gate::SegmentGap, NO_FIXTURE),
+    (
+        Gate::SegmentsMeet,
+        "the question a pair of segments is asked: its refusal carries the gate of the reading \
+         that was left undecided",
+    ),
+    (
+        Gate::SegmentsMeetHow,
+        "said beside the pair's answer, never read against a margin",
+    ),
 ];
 
 const EXACT: &str = "classified against the exact-order band, which no f64 margin lies inside";

@@ -235,7 +235,8 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
         // that is B alone holds none of A's region, so none of it
         // borders anything after, and its keys name another arena.
         // What this step itself lost of A is read in A's keys, so by the record
-        // that went, kept in `gone`.
+        // that went, kept in `gone`. No row holds that: no shape is known whose
+        // names tell it from reading A's keys as B's.
         let of_members = |line: &Line| matches!(line, Line::Member(..));
         let mut gone = None;
         match (naming.a_keys, naming.b_keys) {
@@ -445,9 +446,9 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
             rows.map(|c| (c.chord, c.edge)).collect::<BTreeMap<_, _>>()
         });
         let [on_a, on_b] = chords;
-        let of_a = gone.as_mut().unwrap_or(self);
+        let holds_a = gone.as_mut().unwrap_or(self);
         for (chord, edge) in on_a {
-            of_a.alongside.entry(chord).or_default().push(edge);
+            holds_a.alongside.entry(chord).or_default().push(edge);
         }
         // The joining member's edges that one of its clone's lies along: the
         // clone's split lineage, through what a section edge was minted along.
@@ -461,7 +462,7 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
             let came_of = std::iter::successors(Some(own), up);
             came_of.map(|e| Line::Member(joined, e)).collect()
         };
-        let of_a = |region: &Body<T>, own| match &gone {
+        let lines_of_a = |region: &Body<T>, own| match &gone {
             None => self.lines_of(region, own),
             Some(gone) => {
                 let mut lines = gone.lines_of(region, own);
@@ -474,7 +475,7 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
             .map(|r| {
                 let region = lost.of(r.row);
                 sides_of(&region, r, |own| match r.row.operand {
-                    topo::Operand::A => of_a(region.body(), own),
+                    topo::Operand::A => lines_of_a(region.body(), own),
                     topo::Operand::B => of_joined(own, Some(region.body())),
                 })
             })
@@ -783,8 +784,10 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
     /// area, one part may hold the other inside it, which no outline shows, and
     /// they are taken to touch.
     ///
-    /// *Not yet:* the parts that several of the parent's faces hold of one region
-    /// are read as one, though they can stand apart
+    /// *Not yet:* that is wrong where the area they share is held by other
+    /// parents' faces alone, and the two parts stand apart. And the parts that
+    /// several of the parent's faces hold of one region are read as one, though
+    /// they can stand apart
     /// (`work/borders/two-parts-of-one-lost-region-that-stand-apart-are-one-divider.md`).
     fn touch(&self, of: [(usize, Option<&Part<T>>); 2], band: Band) -> Result<bool, OverlapRefusal>
     where
@@ -1208,8 +1211,10 @@ fn edge_and_across<T: Real>(body: &Body<T>, he: topo::HalfEdgeKey) -> (EdgeKey, 
 /// says that the two run along one.
 ///
 /// Which side of the line the region lies on is not asked. A region that a
-/// face lost and a piece of the same face have no area in common, so where
-/// both lie along one length of a line they lie on either side of it.
+/// face lost and a piece of the same face have no area in common: a fold only
+/// adds material or only takes it, so where one step took a face off the
+/// boundary no later one puts it back. So where both lie along one length of a
+/// line they lie on either side of it.
 ///
 /// How far off the carrier a stretch stands is not asked: the lineage says
 /// they are one boundary, and a shallow wall can carry a height inside the

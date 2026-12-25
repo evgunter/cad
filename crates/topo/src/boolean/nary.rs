@@ -1315,11 +1315,12 @@ const JUDGED_PAIRS: SearchSite = SearchSite::new(
 
 /// **Whether a judgement found its two members meeting**: it is clear
 /// where the two stand apart, so that the fold takes nothing from it. It
-/// glues no pair, records no coincidence and classifies no edge of either
-/// member, and what it built is the two side by side, or the kept body
-/// whole. A member inside the other is no such pair. It is the judgement
-/// that [`nary_boolean_apart`] leaves out for a pair certified apart, whose
-/// run is the same without it.
+/// glues no pair, records no coincidence, classifies no edge of either
+/// member and lists no vertex whose partner it could not read, and what it
+/// built is the two side by side, or the kept body whole. A member inside
+/// the other is no such pair. It is the judgement that
+/// [`nary_boolean_apart`] leaves out for a pair certified apart, whose run
+/// is the same without it.
 fn judged_read<T: AtRestPolicy>(op: BooleanOp, body: &super::BooleanBody<T>) -> CandidateRead {
     use super::BooleanResultKind as Kind;
     // Whole, so that a field to come is weighed here. The body and its
@@ -1333,6 +1334,9 @@ fn judged_read<T: AtRestPolicy>(op: BooleanOp, body: &super::BooleanBody<T>) -> 
         verdicts,
         holdings: _,
         lost: _,
+        // Asked for only at the vertex of an edge class or of an unread
+        // partner, and a pair apart has neither.
+        dissolved: _,
     } = body;
     let side_by_side = match op {
         BooleanOp::Union => *kind == Kind::Assembly,
@@ -1342,7 +1346,8 @@ fn judged_read<T: AtRestPolicy>(op: BooleanOp, body: &super::BooleanBody<T>) -> 
     let apart = side_by_side
         && verdicts.is_empty()
         && coincidences.is_empty()
-        && naming.edge_classes.is_empty();
+        && naming.edge_classes.is_empty()
+        && naming.unread_partners.is_empty();
     CandidateRead::of(!apart)
 }
 
@@ -1975,6 +1980,7 @@ mod tests {
                         .unwrap_or_default()
                 },
                 &|s| groups.get(&s).copied(),
+                geom_core::Band::linear(geom_core::Tol::witness()).expect("the witness band"),
             );
             assert_eq!(
                 recorded.records.face_face().count(),
