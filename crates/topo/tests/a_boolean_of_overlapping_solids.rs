@@ -878,9 +878,11 @@ fn overlap(pieces: &[Brick]) -> bool {
 
 /// The refusals that bricks with flush faces and shared corners meet, one
 /// solid a side as well as several: a vertex on two faces or beside a partner,
-/// edges and faces met along each other, a tool whose record or whose own
-/// union says less than the cut needs.
-const FLUSH_REFUSALS: [BooleanErrorKind; 11] = [
+/// edges and faces met along each other, a solid whose whole boundary lies on
+/// the other's, a tool whose record or whose own union says less than the cut
+/// needs.
+const FLUSH_REFUSALS: [BooleanErrorKind; 12] = [
+    BooleanErrorKind::CoincidentShell,
     BooleanErrorKind::VertexReadTwice,
     BooleanErrorKind::PartnerAlongFace,
     BooleanErrorKind::LineWedges,
