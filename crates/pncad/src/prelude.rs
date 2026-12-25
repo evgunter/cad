@@ -195,7 +195,7 @@ pub use ::profile::{
 // program form) and the
 // §2c spec modes the one `arc_to(spec)` leg and the fused fillet
 // family dispatch through (`Bulge`/`Via`/`Center`/`Radius`/`Sweep`/
-// `ArcLen` + the `ArcSide` bit), with the states an arc arrival can
+// `ArcLen`/`End` + the `ArcSide` bit), with the states an arc arrival can
 // leave the chain in.
 // `ClosedLoop` and `circle_split` belong to this group because a
 // closing verb RETURNS a `ClosedLoop`, so a prelude user could hold
@@ -207,9 +207,9 @@ pub use ::profile::{
 // `rectangle` are the other complete-loop forms, beside them.
 pub use ::profile::{
     ArcLen, ArcSide, ArrivesTangent, Bulge, Center, ClosedLoop, ContinueTarget, CornerReason,
-    CornerRefusal, CornerWindow, LineTarget, OntoTarget, Open, OpenPath, PartialPath, PathError,
-    PathNoCornerReason, Radius, Start, Sweep, TangentArcTarget, Via, circle, circle_split, ellipse,
-    rectangle,
+    CornerRefusal, CornerWindow, End, LineTarget, OntoTarget, Open, OpenPath, PartialPath,
+    PathError, PathNoCornerReason, Radius, Start, Sweep, TangentArcTarget, Via, circle,
+    circle_split, ellipse, rectangle,
 };
 // **The profile refusals' own payload vocabulary**, carried beside
 // the refusals for the reason the blend four ride in group 3: a

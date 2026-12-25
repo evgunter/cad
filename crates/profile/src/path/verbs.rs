@@ -50,7 +50,7 @@
 //!
 //! # The spec family (§2c rounds 5–9): `ArcData` as standalone types
 //!
-//! The six modes are standalone value types so that admissibility is a
+//! The modes are standalone value types so that admissibility is a
 //! TRAIT MATRIX: an inadmissible (state, mode) pair is a missing impl —
 //! unrepresentable, not refused. The matrix (DOF-derived, state-keyed)
 //! is documented at each impl; the wire records the one unified
@@ -61,7 +61,7 @@ use geom_core::k_stats::decide;
 use geom_core::period::{Exact, Extent, NotForward, Period, TurnRows};
 use geom_core::{Band, Decide, InfSpeed, Margin, Point2, Real, Sign, Tol, Told, Vec2};
 
-use super::arc_fillet::{ArcFilletTrims, FilletSide, SideCarrier};
+use super::arc_fillet::{ArcFilletTrims, FilletSide, IncomingSide, SideCarrier};
 use super::{PathError, UnitVec2, unit_from_components};
 use crate::sugar::ArcSweep;
 
@@ -81,7 +81,7 @@ use crate::sugar::ArcSweep;
 pub(crate) type ArcResolver<T> = fn(
     &mut crate::structure::Guide<T>,
     usize,
-    FilletSide<T>,
+    IncomingSide<T>,
     FilletSide<T>,
     T,
     Tol,
@@ -101,74 +101,104 @@ pub struct DirectedPoint<T: Real> {
     pub dir: super::UnitVec2<T>,
 }
 
-/// An opened fillet whose incoming side is the tangent RAY of the
-/// directed point it consumed (§2c round 10: bare `fillet` ⇔ ray
-/// extension, uniform across incomings). **No carrier field exists**:
-/// the old carrier-keyed wall (a spelling refusal at resolution) is
-/// unwritable against this type.
+/// **Where a fillet's incoming side starts**: the tip its run leaves,
+/// and the side's own point ahead of that tip, where its verb has one
+/// (the `p` it was written with, or the end it derives).
+///
+/// Every reader derives from these two what it needs: where the side is
+/// anchored, whether its run is drawn on an exact fit, and whether the
+/// trimmed run holds that point
+/// ([`IncomingSide::run_short_of_full`](super::arc_fillet::IncomingSide::run_short_of_full)).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct SideStart<T: Real> {
+    /// The tip the side's run leaves.
+    pub tip: Point2<T>,
+    /// The side's own point, which its run passes or ends at.
+    pub ahead: Option<Point2<T>>,
+}
+
+impl<T: Real> SideStart<T> {
+    /// A side with no point of its own: it is anchored at the tip.
+    pub(crate) fn at_tip(tip: Point2<T>) -> Self {
+        Self { tip, ahead: None }
+    }
+
+    /// A side whose run must pass `point`, or end there.
+    pub(crate) fn passing(tip: Point2<T>, point: Point2<T>) -> Self {
+        Self {
+            tip,
+            ahead: Some(point),
+        }
+    }
+
+    /// The point the fillet may not trim.
+    pub(crate) fn anchor(&self) -> Point2<T> {
+        self.ahead.unwrap_or(self.tip)
+    }
+}
+
+/// An incoming side that is a RAY: a bare fillet's, which extends the
+/// tip's direction, or a fused `End`'s whose target is ahead on it.
+#[doc(hidden)]
+#[derive(Clone, Copy, Debug)]
+pub struct RaySide<T: Real> {
+    pub(crate) start: SideStart<T>,
+    /// The ray's direction.
+    pub(crate) dir: UnitVec2<T>,
+}
+
+impl<T: Real> RaySide<T> {
+    /// Whether an arc verb authored the side, so that its run is an arc
+    /// verb's leg drawn straight: a bare fillet's side has no point of
+    /// its own, and a fused `End`'s has its target.
+    pub(crate) fn is_an_arc_verbs(&self) -> bool {
+        self.start.ahead.is_some()
+    }
+}
+
+/// An incoming side that is an ARC its fused verb authored: the carrier
+/// is the verb's own argument data, not knowledge about a neighbour.
+#[doc(hidden)]
+#[derive(Clone, Copy, Debug)]
+pub struct ArcSideRun<T: Real> {
+    pub(crate) start: SideStart<T>,
+    /// The authored carrier centre.
+    pub(crate) centre: Point2<T>,
+    /// The authored travel sense.
+    pub(crate) winding: ArcSweep,
+    /// The side circle's radius as its mode spells it: the authored
+    /// radius where the mode authors one (`Radius`, `Sweep`, `ArcLen`),
+    /// the built arc's for `End`, and otherwise the distance from
+    /// `centre` to the anchor.
+    pub(crate) radius: T,
+    /// Whether the chain head the side's run leaves lies on the side's
+    /// circle (about `centre` through its anchor) by the incoming mode's
+    /// own algebra ([`crate::Held::ByConstruction`]), or only to its
+    /// `Center` equidistance decision ([`crate::Held::ByDecision`]).
+    pub(crate) head_on_circle: crate::Held,
+    /// The authored point the side's circle passes through that its
+    /// run does not keep: a `Via` incoming's `q`.
+    pub(crate) through: Option<Point2<T>>,
+}
+
+/// An opened fillet whose incoming side is a ray.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct PendingRay<T: Real> {
-    /// The ray's origin (the consumed directed point).
-    pub origin: Point2<T>,
-    /// The ray's direction.
-    pub dir: UnitVec2<T>,
+    pub side: RaySide<T>,
     /// The fillet radius.
     pub radius: T,
 }
 
 /// An opened fillet whose incoming side is an ARC the fused verb
 /// AUTHORED (§2c: a fillet that needs an arc carrier cannot LEARN it —
-/// so it authors it). The carrier here is the verb's own argument
-/// data, not knowledge about a neighbour.
+/// so it authors it).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct PendingArc<T: Real> {
-    /// The incoming side's anchoring on-path point.
-    pub anchor: Point2<T>,
-    /// The authored carrier centre.
-    pub centre: Point2<T>,
-    /// The authored travel sense.
-    pub winding: ArcSweep,
+    pub side: ArcSideRun<T>,
     /// The fillet radius.
     pub radius: T,
     /// The captured resolution machinery (see [`ArcResolver`]).
     pub resolver: ArcResolver<T>,
-    /// The side circle's radius as its mode spells it: the authored
-    /// radius where the mode authors one (`Radius`, `Sweep`, `ArcLen`),
-    /// and otherwise the distance from `centre` to `anchor`.
-    pub circle_radius: T,
-    /// Whether the chain head the side's run leaves lies on the side's
-    /// circle (about `centre` through `anchor`) by the incoming mode's
-    /// own algebra ([`crate::Held::ByConstruction`]), or only to its
-    /// `Center` equidistance decision ([`crate::Held::ByDecision`]).
-    pub head_on_circle: crate::Held,
-    /// The authored point the side's circle passes through that its
-    /// run does not keep: a `Via` incoming's `q`.
-    pub through: Option<Point2<T>>,
-}
-
-/// An arc side's circle run, as [`Pending::run`] reads it.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct SideRun<T: Real> {
-    /// The side circle's radius ([`PendingArc::circle_radius`]).
-    pub radius: T,
-    /// [`PendingArc::head_on_circle`].
-    pub head_on_circle: crate::Held,
-    /// [`PendingArc::through`].
-    pub through: Option<Point2<T>>,
-}
-
-impl<T: Real> Pending<T> {
-    /// The incoming side's circle run, for an arc side.
-    pub(crate) fn run(&self) -> Option<SideRun<T>> {
-        match self {
-            Pending::Ray(_) => None,
-            Pending::Arc(p) => Some(SideRun {
-                radius: p.circle_radius,
-                head_on_circle: p.head_on_circle,
-                through: p.through,
-            }),
-        }
-    }
 }
 
 /// An opened fillet: the arrival-side state value. The variant is the
@@ -176,7 +206,8 @@ impl<T: Real> Pending<T> {
 /// the verb's output state — never read back from the chain.
 #[derive(Clone, Debug)]
 pub(crate) enum Pending<T: Real> {
-    /// `fillet(r)` / `fillet_arc(r, …)` — line incoming (the ray).
+    /// A straight incoming side: `fillet(r)` / `fillet_arc(r, …)`, and a
+    /// fused `End` whose target is ahead on the heading.
     Ray(PendingRay<T>),
     /// `arc_fillet(…, r)` / `arc_fillet_arc(…, r, …)` — authored arc
     /// incoming.
@@ -193,17 +224,17 @@ impl<T: Real> Pending<T> {
     }
 
     /// The incoming side as the resolution machinery's value.
-    pub(crate) fn side(&self) -> FilletSide<T> {
+    pub(crate) fn side(&self) -> IncomingSide<T> {
         match self {
-            Pending::Ray(p) => FilletSide {
-                anchor: p.origin,
-                carrier: SideCarrier::Ray(p.dir),
+            Pending::Ray(p) => IncomingSide {
+                start: p.side.start,
+                carrier: SideCarrier::Ray(p.side.dir),
             },
-            Pending::Arc(p) => FilletSide {
-                anchor: p.anchor,
+            Pending::Arc(p) => IncomingSide {
+                start: p.side.start,
                 carrier: SideCarrier::Circle {
-                    centre: p.centre,
-                    winding: p.winding,
+                    centre: p.side.centre,
+                    winding: p.side.winding,
                 },
             },
         }
@@ -243,9 +274,11 @@ impl ArcSide {
     }
 }
 
-/// Arrival mode `Radius { r, side }`: a tangent circle at a directed
-/// point has one free length + a side bit, so the centre is DERIVED —
-/// never authored (§2c "arrival halves").
+/// Mode `Radius { r, side }`: a tangent circle at a directed point has
+/// one free length + a side bit, so the centre is DERIVED — never
+/// authored. It names a carrier and no end, so it is a fillet's side and
+/// no leg: the arrival's, at its anchor (§2c "arrival halves"), or the
+/// incoming one, tangent to the heading at the tip.
 #[derive(Clone, Copy, Debug)]
 pub struct Radius<T> {
     /// The carrier radius.
@@ -339,6 +372,17 @@ pub struct ArcLen<T> {
     pub side: ArcSide,
     /// The arc length, meters (definitely positive).
     pub len: T,
+}
+
+/// Leg / fused-incoming mode `End { p }`: the one arc that leaves the tip
+/// along its bound heading and ends at `p`, its end direction derived
+/// ([`PartialPath::arc_to`](super::PartialPath::arc_to) from a directed
+/// tip). As a fillet's incoming side it runs on along its circle past
+/// `p`, which is a point of the side and not the corner.
+#[derive(Clone, Copy, Debug)]
+pub struct End<Tgt> {
+    /// The authored endpoint (or [`Start`](super::Start) to close).
+    pub p: Tgt,
 }
 
 // ------------------------------------------------------------------
