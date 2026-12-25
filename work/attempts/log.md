@@ -404,3 +404,10 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 
 - **PR 10980's review: NOT-MERGEABLE-AS-IS** (single, full; rows on `attempts/review-meet-answer`). A box can answer `meet` with nothing left open while some of its members REFUSE: over the box the posed pair's polish lands in a found end's ring and is dropped, and at those members it finds a crossing beside the end. Of 35,718 closed boxes drawn near such a pose 114 had a refusing member; 90 of the 112 that would certify do so on main today. Sent back, with a drive of it through a document first: P0 if a leaf certifies.
 - **A check of a box against its members must fail on a member that refuses.** The lane's own check, some 2 million readings with "none differ", skipped them, and so did its reviewer at first. A box that answers closed owes that every member answers, and the same. To be asked of every box row of the program.
+
+2026-12-25, 06:22Z
+
+- **PR 10991** (a tie read at the corner's reach) is frozen at f9c76b9ef1 and with its one full reviewer. An edge that runs out between the two sheets was driven through a document: 226 of 396 poses build, none misnamed. Found on the way, P2 with its own row: a union that builds in one order of its members and refuses in the other.
+- **PR 11018**, draft: a met curved edge leaves one verdict. On PR 10504's branch; its runs wait for that PR's merge with SCALAR's change.
+- **PR 10980's fault is found and its cure is on the strayed pair's branch**: a box's polished pair and its member's can lie as far apart as the gap over the sine, and the ring was asked about the box's alone. With the distance added, 0 of 5,600 closed boxes had a refusing member, against 23 of 6,054.
+- Asked BOXFINISH, on PR 11002, for the unrounded pose of the gap row.
