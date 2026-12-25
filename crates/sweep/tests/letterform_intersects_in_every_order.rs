@@ -38,10 +38,7 @@ fn letter(
     let profile = Profile::new(plane, loops).validate(tol()).unwrap();
     let body = extrude(
         &profile,
-        Extrusion::Distance {
-            depth,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(depth, ExtrudeSide::Along),
         tol(),
     )
     .unwrap()

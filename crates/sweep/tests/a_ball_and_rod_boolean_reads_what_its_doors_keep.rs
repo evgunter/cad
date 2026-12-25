@@ -39,10 +39,7 @@ fn cylinder((x, y): (f64, f64), r: f64, (z, depth): (f64, f64), tol: Tol) -> top
     let profile = Profile::new(plane, vec![lp.into()]).validate(tol).unwrap();
     let body = extrude(
         &profile,
-        Extrusion::Distance {
-            depth,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(depth, ExtrudeSide::Along),
         tol,
     )
     .unwrap()

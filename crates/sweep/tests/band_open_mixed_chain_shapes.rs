@@ -633,11 +633,11 @@ fn an_open_mixed_runs_naming_does_not_depend_on_the_request_order() {
     assert_eq!(forward, rows(&rotated), "rotated");
 }
 
-/// **A curved mate carrying a ring refuses with its own sentence**: a
-/// tunnel along `x` through the L-plate below the band, piercing the
-/// arc's cylinder wall.
+/// **A curved mate keeps a ring clear of the strip**: with a tunnel along
+/// `x` through the L-plate below the band, piercing the arc's cylinder
+/// wall, both verbs remove what they remove from the plate without it.
 #[test]
-fn a_curved_mate_with_a_ring_refuses_naming_it() {
+fn a_curved_mate_with_a_ring_below_the_strip_blends() {
     use topo::boolean::{BooleanOp, SweepStrategy, boolean_op_with};
     let plate = l_plate::<f64>();
     let (y0, z0, hr) = (0.15, 0.2, 0.04);
@@ -665,12 +665,24 @@ fn a_curved_mate_with_a_ring_refuses_naming_it() {
     .into_body();
     let run = l_run(&body, 0.5);
     assert_eq!(run.len(), 3, "the run");
-    let got = fillet_edges(&at_rest(&body, tol()), &run, 0.1, tol()).map_err(|r| r.error);
-    assert!(
-        matches!(&got, Err(BlendError::UnsupportedGeometry { detail, .. })
-            if detail.contains("curved support carries a ring")),
-        "a ringed curved mate refuses with its own sentence, got {got:?}"
-    );
+    let whole = l_plate::<f64>();
+    let whole_run = l_run(&whole, 0.5);
+    for (verb, blend) in [
+        ("fillet", fillet_edges as fn(&_, &[_], _, _) -> _),
+        ("chamfer", sweep::blend::chamfer_edges),
+    ] {
+        let removed = |body: &Body<f64>, run: &[EdgeKey]| {
+            let out = blend(&at_rest(body, tol()), run, 0.1, tol())
+                .unwrap_or_else(|r| panic!("{verb}: {:?}", r.error));
+            let ((v0, w0), (v1, w1)) = (volume(body), volume(&out.body.into_body()));
+            (v0 - v1, w0 + w1)
+        };
+        let ((pierced, w0), (sound, w1)) = (removed(&body, &run), removed(&whole, &whole_run));
+        assert!(
+            sound > 1e-3 && (pierced - sound).abs() <= w0 + w1 + 1e-11,
+            "{verb}: removes {pierced} beside the tunnel, {sound} without it"
+        );
+    }
 }
 
 /// **A kink at the junctions refuses `ChainNotG1`**: the L-plate's arc
