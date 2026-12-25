@@ -2,11 +2,13 @@
 id: a-newton-toward-a-touch-reads-a-crossing-at-a-tight-tolerance
 kind: issue
 title: A cup 600 mm long with leaning rounded corners often cannot be shelled, and one 2 m long never, because a touch of two moved faces is read as a crossing short of the corner
-status: open
+status: closed
 opened: 2026-12-24
 priority: P1
 cost: M
 refs: [a-box-with-rounded-bottom-edges-cannot-be-shelled-open]
+closed: 2026-12-25
+pr: 10829
 ---
 
 
@@ -94,3 +96,7 @@ A carrier that touches a surface is read as touching it at every tolerance
 the kernel takes, where `pose` has a closed form for the pair, and the 24
 prisms and the table's cups build at 1.37e-12. A step that no longer shrinks
 faster than by half is the sign of a double root that the Newton could read.
+
+## Closed
+
+PR 10829: a touch is read as a touch, so the cup shells from 60 mm to 60 m. The cup with one sharp corner and a rounded floor is `an-ellipse-that-touches-a-round-it-ends-on-is-read-as-a-crossing`.
