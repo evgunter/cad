@@ -51,13 +51,14 @@ leaf took 128 s of wall time under it.
 **Measured** on the same document and build kind, one leaf at a half-width of 1e-6. Two
 askers took most of it, and neither could use what the identity test says: the scan that
 picks a ray's closest crossing (PR 11079: a pick is asked for no proof) and the cull that
-asks whether an edge is clear of a ray's leg (PR 11112: 6 asks, 107 s).
+asks whether an edge is clear of a ray's leg (6 asks, 107 s; PR 11078 reads it as a
+bound, which is asked for none).
 
 | | one leaf |
 |---|---|
 | both asked with a proof | 268 s |
 | the pick without | 114 s |
-| the cull without as well | 12.5 s |
+| the cull without as well | 11 s |
 
 What is left is 3,584 asks of the identity test in 10.9 s, none over 0.6 s. By asker,
 the seconds and asks of the five largest: `EndRunRead::At` 4.4 s in 481,
