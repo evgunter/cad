@@ -113,7 +113,7 @@ fn a_unions_searches_name_the_candidates_that_stand() {
         (
             "touching",
             unit(),
-            ball(0.5, (0.5, 0.5, 1.5)),
+            ball(0.25, (0.5, 0.5, 1.25)),
             &[
                 ("bool_point_touch_pairs", &[[0, 0]]),
                 ("bool_reduce_edge_faces", &[[0, 0]]),
@@ -218,11 +218,11 @@ fn a_unions_searches_name_the_candidates_that_stand() {
         });
         let stand: BTreeMap<_, _> = stand.iter().map(|(s, p)| (*s, p.to_vec())).collect();
         assert_eq!(names, stand, "{label}");
-        // The ball's meridian touches the face at its end, which its own
-        // pair defers; and two cylinders whose axes cross have no reading of
-        // a tangency.
+        // Two cylinders whose axes cross have no reading of a tangency. The
+        // ball is narrower than the block: one as wide touches the planes of
+        // its walls, over them, and how such a touch is read ends on a margin
+        // of ε itself, in band or not as it rounds.
         let open: Named = match *label {
-            "touching" => Named::from([("bool_reduce_edge_faces", vec![[0, 3]])]),
             "rods" => Named::from([("bool_glue_pairs", vec![[2, 2], [2, 3], [3, 2], [3, 3]])]),
             _ => Named::new(),
         };

@@ -1215,7 +1215,7 @@ const UNSUPPORTED_PAIRS: SearchSite = SearchSite::new(
 /// hold the end: the node pass, its one reader, asks it of a cap that
 /// holds the vertex. Nor is an edge read lying on the carrier of a face
 /// that holds neither end: what of it the face holds is asked later, each
-/// time through [`read_candidate`], where a split mints a vertex on it
+/// time through [`try_candidate`], where a split mints a vertex on it
 /// ([`REDUCE_LYING_IN`]) and once every split is made
 /// ([`SETTLE_IN_FACE`]), and a face the boxes passed by would there be
 /// clear.
