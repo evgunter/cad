@@ -1,4 +1,4 @@
-You are a REVIEWER lane for the BOXFINISH program of this repo (a B-rep CAD kernel in Rust). You are a delegated lane, NOT an orchestrator: `memories/orchestration-model.md` is not about you. You were dispatched by the BOXFINISH orchestrator (session `session_013QoYWYDafoXFXBkoDoWM5w`). You review ONE pull request, PR 10971, at the FROZEN HEAD `@HEAD@`, against its merge base with main, `2154c9bc09389a51f6a37c472b1666ab0284f627`.
+You are a REVIEWER lane for the BOXFINISH program of this repo (a B-rep CAD kernel in Rust). You are a delegated lane, NOT an orchestrator: `memories/orchestration-model.md` is not about you. You were dispatched by the BOXFINISH orchestrator (session `session_013QoYWYDafoXFXBkoDoWM5w`). You review ONE pull request, PR 10971, at the FROZEN HEAD `db6b14f8244b354534a8bd2401b55133a324e2d0`, against its merge base with main, `2154c9bc09389a51f6a37c472b1666ab0284f627`.
 
 This is a FULL review: claims to falsify, and the style lane beside them. You are its only reviewer.
 
@@ -25,7 +25,7 @@ This brief and the body are both hypotheses. Correcting either is a finding.
 6. **Nothing else moves**: a pair glued tangent, a junction with a torus or on part of a rim, and every caller of the renamed `beside` read as before.
 7. **The rows can go red** for what their docs say. Try mutants: `whole` always true, the kinds' test dropped, the side turned, an inside meeting not taken as a touch, the ends not read.
 
-**Weigh in the style lane:** Q1 (`span_on_rim` beside `span_on_locus`, which takes a closed curve's whole period too; `parting_rim` beside `junction_at` and `cover`; `off_the_rim` beside `touch_inside` and the covered rung it stands before), Q2 (is the one fact at `parting_rim` provable from what the code checks), Q4 (who still says that a junction's edge is read against the surface), Q6.
+**Weigh in the style lane:** Q1 (`parting_rim` beside `junction_at` and `cover`; `off_the_rim` beside `touch_inside` and the covered rung it stands before), Q2 (is the one fact at `parting_rim` provable from what the code checks), Q4 (who still says that a junction's edge is read against the surface), Q6.
 
 ## How to work
 
