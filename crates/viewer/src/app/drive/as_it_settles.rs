@@ -236,7 +236,7 @@ fn a_block_is_drawn_and_picked_while_the_cut_beside_it_is_worked_out() {
 ///
 /// *Red if* a node with no result yet is drawn as its inputs, or marked at
 /// once, or loses the shade of a body outside the product, or if the
-/// caption of the space it stands in goes while it is awaited.
+/// caption of the space it stands in goes in any frame.
 #[test]
 fn a_quick_edit_shows_no_mark_and_never_an_input() {
     let mut bench = Bench::at_rest();

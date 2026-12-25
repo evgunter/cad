@@ -2782,7 +2782,7 @@ impl ViewerBehavior<'_> {
         // What a caption stands clear of, read only where one is drawn;
         // not what a hover marks, which comes and goes with the pointer.
         let captioned = self
-            .index
+            .pictured
             .is_some_and(|index| super::captions::any(index, &display, self.marked));
         let outlines = if captioned {
             [
@@ -2942,7 +2942,7 @@ impl ViewerBehavior<'_> {
             *self.notation,
         );
         let steps = self.step_overlay(ui, rect, viewport, pixels_per_point);
-        let index = self.index.filter(|_| captioned);
+        let index = self.pictured.filter(|_| captioned);
         let stand_ins = index.map_or_else(BTreeSet::new, |index| {
             super::captions::standing(index, &display, self.marked)
         });

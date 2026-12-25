@@ -4157,6 +4157,7 @@ impl eframe::App for ViewerApp {
                     budget_delta: self.derived.budget_delta,
                     scene: &self.scene,
                     index: self.picks.index(),
+                    pictured: self.drawn.index().map(|index| &**index),
                     marked: &self.scene_faded,
                     scene_key: self.drawn.key(),
                     indexing: self.picks.index_seam(self.fit.as_ref()),
@@ -4380,6 +4381,9 @@ pub(crate) struct ViewerBehavior<'a> {
     pub(crate) budget_delta: Option<crate::scene::FittedDelta>,
     pub(crate) scene: &'a Arc<SceneMesh>,
     pub(crate) index: Option<&'a PickIndex>,
+    /// The index the picture is made of, there also while none is held for
+    /// the landed run: what the captions, which are about the picture, read.
+    pub(crate) pictured: Option<&'a PickIndex>,
     /// The nodes whose last body the picture draws faded, each captioned as
     /// a body from before.
     pub(crate) marked: &'a BTreeSet<pncad::document::RecipeNodeId>,
