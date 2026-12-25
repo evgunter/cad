@@ -73,6 +73,12 @@ the double report ends: `intent_part_census_seam`'s
 `an_escalation_in_a_part_is_reported_once_as_the_parts` pins it on a cube
 standing on a corner in the band of a block's top.
 
+The host discards by arrival, which is `crates/editor-core/ASSEMBLY.md`'s
+rule, and compares nothing with what the part reported. So an escalation
+that only the placed copy has (the turn rounds a margin into the band) is
+discarded too, as every other finding inside one arrival is: the part's own
+census decided its insides.
+
 The finding's sentence says the two cells by kind. Which two they are, in
 the document's names, is
 `work/atrest/a-could-not-look-finding-says-the-kinds-of-its-cells-and-not-which.md`.

@@ -14,8 +14,8 @@ A census finding about a pair names its two cells by key
 `CensusSubject::FacePair` and `CellOfPair`). The at-rest check keeps the
 finding whole in `AtRestEvidence::NoLane` and speaks it with the kernel's
 own sentence (`crates/editor-core/src/checks/at_rest.rs`, `AtRestEvidence`'s
-`say`), which says each cell by its kind alone: "whether a vertex and a
-face of the body touch is undecided". The keys are of the gathered body,
+`say`), which says each cell by its kind alone: "how a vertex and a face of
+the body lie against each other is undecided". The keys are of the gathered body,
 which the author has no handle on, so on a product of several copies the
 reader learns the kinds of the two cells and neither which copies they are
 of nor which cells of them. An interference between the same two copies says

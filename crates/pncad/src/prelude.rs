@@ -605,7 +605,7 @@ pub use topo::{
 // All four cross to Python as well, and this list is what made that
 // spellable. `ValidationError.findings` carries one word per failure —
 // the arm, plus `CensusContact` as `contact_kind`, `CensusSubject` as
-// `subject_kind` with the entity's kind beside it, `StaleDeclaration`
+// `subject_kind` with the entity's and the pair's kinds beside it, `StaleDeclaration`
 // as `stale_kind` and `RingContact` as `ring_contact_kind` — so the
 // asymmetry these entries were written under, a Rust caller matching
 // the arm while a Python caller read the sentence, is closed for every
