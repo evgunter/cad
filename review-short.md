@@ -35,8 +35,8 @@ About 3 000 bodies at each ε, 12 shapes that hold arcs, leaned from 0.1 to
   radius 144 m rising 68 ε, `Adoption`.
 - All typed, and still nanometres of lean. IMPORTGATE's table says that from
   4 ε on such a body imports; it wants this window.
-- "None at 1e-6" holds of that probe's sizes. The 28 are arcs of radius past
-  60 m.
+- "None at 1e-6" holds of that probe's sizes. The 28 are arcs of radius
+  89 m and more.
 - **No body is answered wrongly**: every import held its closed-form volume.
 - **Every upright body imports**, 0 refused.
 - 120 upright depths at each ε, against PR 10460's `e8609419cb`: body,
