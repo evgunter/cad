@@ -87,8 +87,7 @@ fn least(body: &Body<f64>, e: EdgeKey) -> f64 {
 }
 
 fn ends(body: &Body<f64>, e: EdgeKey) -> [VertexKey; 2] {
-    let edge = body.get_edge(e).unwrap();
-    [edge.he_plus, edge.he_minus].map(|he| body.get_half_edge(he).unwrap().start)
+    body.edge_vertices(e).unwrap().into()
 }
 
 /// A circle of three arcs, from azimuth `from`.

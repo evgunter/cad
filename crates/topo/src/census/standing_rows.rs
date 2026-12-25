@@ -440,14 +440,10 @@ fn a_recorded_touch_with_heights_in_band_is_one_question_and_one_finding() {
         matches!(s, geom::Surface::Plane { frame }
             if frame.origin().z.abs() < 1e-12 && frame.axis().x == 0.0 && frame.axis().z > 0.9)
     });
-    let foot = (body.vertex_points())
-        .find(|(_, p)| (*p - Point3::new(0.12, 0.0, 0.0)).norm() < 1e-12)
-        .unwrap()
-        .0;
-    let mut held = crate::ContactRecords::default();
-    let corner = crate::Contact::new(&body, crate::Cell::Vertex(foot), crate::Cell::Face(top));
-    held.extend([crate::Cited::new(corner.unwrap(), crate::Cites::decided(0))]);
     let region = Some(<f64 as crate::AtRestPolicy>::RegionLane::certified());
+    let bare = super::census_and_certify(&body, &Default::default(), band(), tol, region);
+    let held = super::self_touch::recorded(&bare);
+    assert_eq!(held.vertex_face().count(), 1, "its one corner: {bare:?}");
     let bracket = Bracket::open();
     let found = super::census_and_certify(&body, &held, band(), tol, region);
     let left = bracket.finish().escalations;

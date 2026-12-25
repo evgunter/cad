@@ -12276,6 +12276,8 @@ mod run_sheets;
 #[cfg(test)]
 mod standing_rows;
 pub(crate) mod stands_on;
+#[cfg(test)]
+mod stands_on_fuzz;
 
 /// The predicates `errors` escalated, for the census's test rows.
 #[cfg(test)]

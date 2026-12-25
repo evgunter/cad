@@ -4,10 +4,10 @@
 //! fine sample. A point within a zero of the plane has a way to an end of the
 //! curve that stays within three, and no point is more than a zero below. The
 //! cells that each way of clearing is met by are written out in
-//! `super::rows`.
+//! `super::stands_on::rows`.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use super::rows::{band, bezier, clears};
+use super::stands_on::rows::{band, bezier, clears};
 
 test_utils::gated_to![
     "crates/topo/src/census/stands_on.rs",

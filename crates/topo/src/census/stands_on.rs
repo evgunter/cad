@@ -399,14 +399,13 @@ fn edge_held<T: geom_brep::ScalarLanes>(
     if let Some(Trough::Spline(curve, (t0, t1))) = trough {
         // The curve's own cells say more than its cover, which goes below a
         // plane that the curve stands on.
-        let mut least = None;
+        let least = both.map(|end| over.height(end.1).without_tangent());
         for end in both {
-            let height = over.height(end.1).without_tangent();
-            least = Some(least.map_or(height, |l: T::Value| l.min(height)));
             vertex_held(end, over, held, on, band)?;
         }
         let span = (t0.value_channel(), t1.value_channel());
         let cells = curve_cells(&curve.value_view(), span).ok_or(Unshown::No)?;
+        let least = least.into_iter().reduce(T::Value::min);
         let least = least.ok_or(Unshown::No)?;
         let least = rises(cells, (over.values(), least), band).ok_or(Unshown::No)?;
         on.lowers_to(least);
@@ -688,7 +687,7 @@ fn rises<T: Decide<Value = T>>(
         wanting.rests();
         return None;
     }
-    let mut least = ends;
+    let mut lows = vec![ends];
     while let Some(cell) = open.pop() {
         visits += 1;
         if visits > MOST_CELLS {
@@ -696,7 +695,7 @@ fn rises<T: Decide<Value = T>>(
             return None;
         }
         if let Some(height) = cell.least((over, ends), band, &mut wanting) {
-            least = least.min(height);
+            lows.push(height);
             continue;
         }
         let extent = cell.patch.extent();
@@ -706,7 +705,7 @@ fn rises<T: Decide<Value = T>>(
         }
         open.extend(cell.halved());
     }
-    Some(least)
+    lows.into_iter().reduce(T::min)
 }
 
 impl<T: Decide<Value = T>> Cell<T> {
@@ -950,8 +949,5 @@ impl<T: Decide<Value = T>> Heights<T> {
 }
 
 #[cfg(test)]
-#[path = "stands_on_fuzz.rs"]
-mod fuzz;
-#[cfg(test)]
 #[path = "stands_on_rows.rs"]
-mod rows;
+pub(super) mod rows;

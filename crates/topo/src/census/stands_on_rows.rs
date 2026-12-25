@@ -5,7 +5,7 @@ use geom::NurbsCurve3;
 use geom_core::Tol;
 use geom_core::spline::KnotVector;
 
-pub(super) fn band() -> Band {
+pub(in crate::census) fn band() -> Band {
     Band::linear(Tol::witness()).unwrap()
 }
 
@@ -34,7 +34,7 @@ fn curve(breaks: &[f64], inner: usize, heights: &[f64], weights: &[f64]) -> Nurb
     .unwrap()
 }
 
-pub(super) fn clears(c: &NurbsCurve3<f64>, span: (f64, f64)) -> bool {
+pub(in crate::census) fn clears(c: &NurbsCurve3<f64>, span: (f64, f64)) -> bool {
     clears_from(
         curve_cells(c, span).unwrap(),
         c.eval(span.0).z.min(c.eval(span.1).z),
@@ -376,7 +376,7 @@ fn a_descent_shared_among_cells_is_no_clear() {
 
 /// One Bézier cell of any degree with an end at either side, its heights in
 /// zeros of the band.
-pub(super) fn bezier(zeros: &[f64]) -> NurbsCurve3<f64> {
+pub(in crate::census) fn bezier(zeros: &[f64]) -> NurbsCurve3<f64> {
     let p = zeros.len() - 1;
     let knots = [vec![0.0; p + 1], vec![1.0; p + 1]].concat();
     let control = (zeros.iter().enumerate())
