@@ -10,7 +10,7 @@ use geom_core::work::{Cap, Counted};
 use geom_core::{Band, Decide, Interval, Point3, Real, Sign, Tol, Vec3};
 
 use super::super::{Channel, ChartSideUnread, CurvedSideWhy, Node, Piece, Rect, chart_side};
-use super::{Edge, Loop, Row, Sheet, SideUnread};
+use super::{Edge, Loop, Net, Row, Sheet, SideUnread};
 use crate::pcurves::SplineTrimGap;
 use crate::{Body, FaceKey, ValidationError};
 
@@ -2046,8 +2046,8 @@ fn a_moved_point_reaches_twice_eps_up_the_normal() {
 
 // ---- What check 6 says ----
 
-/// Check 6's findings on the spline faces of `body`.
-fn check_6(body: &Body<f64>) -> Vec<ValidationError> {
+/// Check 6's findings on the curved faces of `body`.
+pub(super) fn check_6(body: &Body<f64>) -> Vec<ValidationError> {
     let errors = crate::validate_geometric(body, Tol::witness()).err();
     errors
         .into_iter()
@@ -2064,7 +2064,7 @@ fn check_6(body: &Body<f64>) -> Vec<ValidationError> {
 
 /// Whether check 6 refuses every face of `body` as unread, each for a cause
 /// that `why` takes, whichever way the first face's bit says.
-fn both_faces_refuse(body: &Body<f64>, why: impl Fn(&CurvedSideWhy) -> bool) -> bool {
+pub(super) fn both_faces_refuse(body: &Body<f64>, why: impl Fn(&CurvedSideWhy) -> bool) -> bool {
     let faces: Vec<_> = body.faces().map(|(f, _)| f).collect();
     let flipped = body
         .flipped_face_sense_for_tests(faces[0], Tol::witness())

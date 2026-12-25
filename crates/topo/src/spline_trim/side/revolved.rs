@@ -252,3 +252,7 @@ impl<S: Decide<Value = S>> Chart<S> for Revolved<'_, S> {
         Some(corners.collect())
     }
 }
+
+#[cfg(test)]
+#[path = "revolved_rows.rs"]
+mod revolved_rows;
