@@ -103,7 +103,7 @@
 use std::cell::{Cell, RefCell};
 
 use geom_core::bisect::{Budget, Exhausted, Step, bisect_within};
-use geom_core::k_stats::{Wanting, decide_reported, gate_rejection, one_sided};
+use geom_core::k_stats::{Wanting, decide_reported, gate_rejection};
 use geom_core::{Band, Interval, Margin, Sign, SizedPass, Vec3};
 
 use crate::ssi::SsiError;
@@ -200,6 +200,16 @@ pub(super) enum Declined {
     /// point: a march entering the overlap would enter both, so neither
     /// is a node end the reading can name.
     Overlap((f64, f64)),
+}
+
+impl Declined {
+    /// Puts back on the record what the sweep declined on in band at a floor
+    /// cell, for a pose that refuses beside it.
+    pub(super) fn rests(self) {
+        if let Self::Floor(_, Some((_, read))) = self {
+            let _ = read.rests();
+        }
+    }
 }
 
 /// A cell no point of a loop lies in: excluded, on the side of the plane
@@ -575,20 +585,16 @@ fn value(boxes: &NurbsBoxes<'_, f64>, phi: Phi<'_>, cell: UvRect) -> Result<Inte
     certified_metres(ChartPhi(phi).metres(boxes, cell.window()))
 }
 
-/// The sign `margin` is shown to have, on the record where it is. An
+/// The sign `margin` is shown to have ([`geom_core::k_stats::shown`]). An
 /// undecided cell is halved, or read for a critical point, and what the
-/// sweep answers rests on the cells it settles, so an undecided reading
-/// leaves nothing.
+/// sweep answers rests on the cells it settles.
 fn shown(name: CellRead, margin: Margin<Interval>, band: Band) -> Option<Sign> {
-    let read = one_sided(
+    geom_core::k_stats::shown(
         name,
         margin,
         band,
         "a cell not settled is halved, or read for a critical point",
-    );
-    let sign = read.shows()?;
-    let _ = read.rests();
-    Some(sign)
+    )
 }
 
 /// Whether `margin` is decided off zero.

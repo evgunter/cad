@@ -3733,12 +3733,23 @@ pub fn proved<T: Decide, A: MarginTerms, N: Names>(
     margin: Margin<T, A>,
     why: &'static str,
 ) -> bool {
-    let read = prove_one_sided(name, margin, why);
-    let shown = read.shows_positive();
-    if read.undecided().is_none() {
-        let _ = read.rests();
-    }
-    shown
+    shown(name, margin, Band::least(), why) == Some(Sign::Positive)
+}
+
+/// **The sign `margin` is shown to have**, on the record where it is, and
+/// `None`, leaving nothing, where it is undecided: for a search whose answer
+/// is read off the signs shown, and which goes on past one that is not.
+/// `why` is [`one_sided`]'s, and what the caller owes is that door's.
+pub fn shown<T: Decide, A: MarginTerms, N: Names>(
+    name: N,
+    margin: Margin<T, A>,
+    band: Band,
+    why: &'static str,
+) -> Option<Sign> {
+    let read = one_sided(name, margin, band, why);
+    let sign = read.shows()?;
+    let _ = read.rests();
+    Some(sign)
 }
 
 /// **Appends a recording's channels to this thread's open frame**, for

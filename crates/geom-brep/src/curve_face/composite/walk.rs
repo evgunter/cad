@@ -34,9 +34,10 @@
 //!
 //! **The pose** ([`posed`]): the monotone verdict and each crossing's
 //! place are read as real numbers (DESIGN `[simple.conditioned]`) only
-//! where their lever is within the session box, at a rounded scalar
-//! (`f64`, a dual's value channel; an enclosure's proved sign holds its
-//! own rounding). A piece whose slope is not one-signed, or not posed at its
+//! where their lever is within the session box. An enclosure's proved sign
+//! holds its own rounding, and is asked the pose all the same: a box takes
+//! the road its members take, and leaves the record they leave. A piece
+//! whose slope is not one-signed, or not posed at its
 //! least coefficient, on its own rows or its knot span's ([`way`]), is cut
 //! while its greatest coefficient is posed ([`slope_levers`]), and is a
 //! window where that one is not either (`CompositeRead::Posed`); so is every
@@ -457,12 +458,8 @@ fn read<T: crate::ScalarLanes>(
         _ => return Err(CompositeRefusal::Unread("the span holds no piece")),
     };
     let floor = (shadow.1 - shadow.0) * FLOOR_SHARE;
-    let read = |v: T| match decide(CompositeRead::PastTheBand, Margin::of(v / divisor), band) {
-        Ok(s @ (Sign::Positive | Sign::Negative)) => Reading::Past(s),
-        Ok(Sign::Zero) => Reading::Near(None),
-        Err(diag) => Reading::Near(Some(diag.erased())),
-    };
-    // The same reading as a prune ([`clear`]).
+    // The value `v` against the band: as a prune ([`clear`]), and on the
+    // record.
     let test = |v: T| {
         one_sided(
             CompositeRead::PastTheBand,
@@ -470,6 +467,11 @@ fn read<T: crate::ScalarLanes>(
             band,
             "a piece not shown clear is read by its slope, or cut",
         )
+    };
+    let read = |v: T| match test(v).rests().map(|decided| decided.sign) {
+        Ok(s @ (Sign::Positive | Sign::Negative)) => Reading::Past(s),
+        Ok(Sign::Zero) => Reading::Near(None),
+        Err(diag) => Reading::Near(Some(diag)),
     };
     // A continuation's side ([`outward`]): the value `v` on the part
     // `beyond` of it, whose rounding is `growth` times a piece's, proved
@@ -729,6 +731,7 @@ fn read<T: crate::ScalarLanes>(
             Ok(Step::Settled)
         };
         match visit() {
+            Ok(Step::Halve(halves)) => Step::HalveWanting(halves, wanting),
             Ok(step) => step,
             // A fault is the reading's, never a stretch's.
             Err(refusal @ CompositeRefusal::Contradiction(_)) => Step::Stop(refusal),

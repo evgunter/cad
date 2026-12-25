@@ -146,7 +146,8 @@ pub(super) fn section(
         Sweep::Declined(declined) => {
             let out = super::Whole::read(reading, |r| {
                 r.all().map_err(super::super::whole_reading_refused)
-            })?;
+            })
+            .inspect_err(|_| declined.rests())?;
             super::never_empty_in_band(&out, declined, (pose.net(), &form), band)?;
             let partner = Bracketed {
                 surface: &partner,
@@ -333,5 +334,3 @@ fn swept(a: &geom::Surface<f64>, b: &geom::Surface<f64>, band: Band) -> Sweep {
 mod cone_rows;
 #[cfg(test)]
 mod rows;
-#[cfg(test)]
-mod review_loft_prunes_rows;

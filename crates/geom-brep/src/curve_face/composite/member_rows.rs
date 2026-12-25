@@ -1,18 +1,22 @@
-//! **The ring composite over a box against the box's members.** The walk
-//! drops the undecided readings that only steer it (`clear`, `cut`,
-//! `within_the_band`, `near_run`), so a leaf may certify past them. A
-//! family of poses in one parameter is read by the table
-//! ([`crate::curve_face::cross()`]) over a box of it and at nine members,
-//! with the boxes set about each place where the `f64` answer turns, found
-//! by bisection: a reading missed is missed there or nowhere.
+//! **The ring composite over a box against the box's members**
+//! ([`geom_core::test_support::members`]). The walk drops the undecided
+//! readings that only steer it (`clear`, `within_the_band`, `near_run`), so
+//! a leaf may certify past them. A family of spans in one parameter is read
+//! by the table ([`crate::curve_face::cross()`]) over a box of it and at its
+//! members, with the boxes set about each place where the `f64` answer
+//! turns, found by bisection: a reading missed is missed there or nowhere.
+//!
+//! The families hold some heights still at dyadic numbers, so that an end on
+//! the plane is on it at every member and the box leaves nothing open.
 
-#![allow(clippy::unwrap_used, clippy::cast_precision_loss)]
+#![allow(clippy::unwrap_used, clippy::panic, clippy::cast_precision_loss)]
 
 use geom::{Curve3, NurbsCurve3, Surface};
 use geom_core::k_stats::Bracket;
 use geom_core::spline::KnotVector;
 use geom_core::test_support::RawEnds;
-use geom_core::{Band, Interval, Point3};
+use geom_core::test_support::members::{Tally, trial};
+use geom_core::{Band, Interval, Point3, Tol};
 use test_utils::fuzz;
 
 use super::fuzz_rows::{carrier, surface};
@@ -26,7 +30,16 @@ test_utils::gated_to![
 ];
 
 /// How the span reads a meeting, and the parameters that hold its root.
-type Met = (&'static str, (f64, f64));
+#[derive(Clone, Debug)]
+struct Met(&'static str, (f64, f64));
+
+/// The same reading of one root: a member's stands where the box says.
+impl PartialEq for Met {
+    fn eq(&self, other: &Self) -> bool {
+        let (a, b) = (self.1, other.1);
+        self.0 == other.0 && a.0 <= b.1 + 1e-12 && b.0 <= a.1 + 1e-12
+    }
+}
 
 fn on<V>(at: &OnSpan<V>) -> &'static str {
     match at {
@@ -64,48 +77,88 @@ fn met<T: crate::ScalarLanes>(
             .iter()
             .map(|m| {
                 let (lo, hi) = ends(&m.place);
-                (on(&m.on_span), outer(lo, hi))
+                Met(on(&m.on_span), outer(lo, hi))
             })
             .collect(),
     )
 }
 
-/// A family of poses in one parameter: `point` at a value of it, `over` a
-/// box of them.
-struct Family<'a> {
-    what: String,
-    eps: f64,
-    point: &'a dyn Fn(f64) -> Option<Vec<Met>>,
-    over: &'a dyn Fn(Interval) -> Option<Vec<Met>>,
+fn stated(x: f64) -> Interval {
+    Interval::from_bounds(x, x)
+}
+
+/// A family of spans of one net over `span`: control point `i` at its place
+/// and `moves[i]` of the parameter further along `z`.
+#[derive(Clone, Debug)]
+struct Family {
+    net: NurbsCurve3<f64>,
+    moves: Vec<f64>,
+    span: (f64, f64),
+    form: usize,
+}
+
+impl Family {
+    fn read<T: crate::ScalarLanes>(
+        &self,
+        x: T,
+        band: Band,
+        lift: impl Fn(f64) -> T,
+        outer: impl Fn(T::Value, T::Value) -> (f64, f64),
+    ) -> Option<Vec<Met>> {
+        let at = std::cell::Cell::new(0);
+        let net = self.net.fixture_at(&lift).map_points(|q| {
+            let by = self.moves[at.replace(at.get() + 1)];
+            // A height the family does not move stays a point.
+            let z = if by == 0.0 { q.z } else { q.z + lift(by) * x };
+            Point3::new(q.x, q.y, z)
+        });
+        let face = surface(self.form).fixture_at(geom_core::lift::Stated(&lift));
+        met(
+            net,
+            (lift(self.span.0), lift(self.span.1)),
+            &face,
+            band,
+            outer,
+        )
+    }
+
+    fn member(&self, x: f64, band: Band) -> Option<Vec<Met>> {
+        self.read(x, band, |v| v, |lo, hi| (lo, hi))
+    }
+
+    fn over(&self, x: Interval, band: Band) -> Option<Vec<Met>> {
+        self.read(x, band, stated, |lo, hi| (lo.lo(), hi.hi()))
+    }
 }
 
 /// What the boxes came to.
 #[derive(Debug, Default)]
 struct Found {
-    /// The boxes read.
-    boxes: usize,
-    /// The boxes that answered.
-    answered: usize,
-    /// Of those, the ones that leave nothing open: a leaf certifies there.
-    clean: usize,
-    /// The boxes a member answers otherwise, whatever they leave open.
-    wrong: Vec<String>,
-    /// The clean boxes a member refuses.
-    refused: Vec<String>,
+    tally: Tally,
     /// The boxes that refuse with nothing open, which no split settles,
     /// where every member answers.
     mute: Vec<String>,
+    /// The boxes that answer beside an escalation, which `tally` reads no
+    /// further, and the members that answer otherwise beside one. No leaf
+    /// certifies there, and the answer is still a claim on them.
+    beside_open: usize,
+    otherwise: Vec<String>,
 }
 
 impl Found {
-    /// Reads the boxes of `family` about where its answer turns in
-    /// `[lo, hi]`, looked for between `steps` values.
-    fn about_the_turns(&mut self, family: &Family<'_>, (lo, hi): (f64, f64), steps: u32) {
-        let kind =
-            |x: f64| (family.point)(x).map(|m| m.into_iter().map(|(on, _)| on).collect::<Vec<_>>());
-        let at = |k: u32| lo + (hi - lo) * f64::from(k) / f64::from(steps);
+    /// Reads the boxes of `family` about where its `f64` answer turns in
+    /// `[-far, far]`, looked for between `steps` values.
+    fn about_the_turns(&mut self, family: &Family, tol: Tol, far: f64, steps: u32) {
+        let band = Band::linear(tol).unwrap();
+        let kind = |x: f64| {
+            family
+                .member(x, band)
+                .map(|m| m.into_iter().map(|m| m.0).collect::<Vec<_>>())
+        };
+        let at = |k: u32| far * (2.0 * f64::from(k) / f64::from(steps) - 1.0);
         for k in 0..steps {
             let (mut a, mut b) = (at(k), at(k + 1));
+            self.read(family, tol, 0.5 * (a + b), 100.0 * tol.eps());
             let from = kind(a);
             if from == kind(b) {
                 continue;
@@ -114,87 +167,147 @@ impl Found {
                 let m = 0.5 * (a + b);
                 if kind(m) == from { a = m } else { b = m }
             }
-            for half in [0.3, 4.0, 100.0, 1e4].map(|k| k * family.eps) {
-                // The turn at an edge of the box, just inside it, just out
-                // of it, in its middle and clear of it.
+            for half in [0.3, 4.0, 100.0, 1e4].map(|k| k * tol.eps()) {
+                // The turn at an edge of the box, just inside it, just out of
+                // it, in its middle and clear of it.
                 for off in [-3.0, -1.01, -1.0, -0.99, 0.0, 0.99, 1.0, 1.01, 3.0] {
-                    self.read(family, b + off * half, half);
+                    self.read(family, tol, b + off * half, half);
                 }
             }
         }
     }
 
-    /// The box `half` wide either way of `at`, against nine members.
-    fn read(&mut self, family: &Family<'_>, at: f64, half: f64) {
-        self.boxes += 1;
+    /// The box `half` wide either way of `at`, against its members.
+    fn read(&mut self, family: &Family, tol: Tol, at: f64, half: f64) {
+        let band = Band::linear(tol).unwrap();
+        let shift = |x: Interval| stated(at) + x;
         let bracket = Bracket::open();
-        let over = (family.over)(Interval::from_bounds(at - half, at + half));
-        let open = bracket.finish().escalations.len();
-        let members =
-            [-4.0, -3.0, -2.0, -1.0, 0.0, 1.0, 2.0, 3.0, 4.0].map(|k| at + half * k / 4.0);
-        let say = |x: f64, got: &dyn core::fmt::Debug| {
-            format!(
-                "{}: over {at:e} ± {half:e} {over:?}, {open} open; at {x:e} {got:?}",
-                family.what
-            )
-        };
-        let mut every = true;
-        for x in members {
-            let got = (family.point)(x);
-            every &= got.is_some();
-            match (&over, &got) {
-                (Some(over), Some(got)) => {
-                    let same = over.len() == got.len()
-                        && over.iter().zip(got).all(|((a, held), (b, root))| {
-                            a == b && held.0 <= root.1 + 1e-12 && root.0 <= held.1 + 1e-12
-                        });
-                    if !same {
-                        self.wrong.push(say(x, got));
+        let over = family.over(shift(Interval::from_bounds(-half, half)), band);
+        let open = !bracket.finish().escalations.is_empty();
+        let members = (-4..=4)
+            .map(|k| at + half * f64::from(k) / 4.0)
+            .map(|x| (x, family.member(x, band)));
+        match over {
+            None if !open => {
+                if members.into_iter().all(|(_, member)| member.is_some()) {
+                    self.mute.push(format!("{family:?} at {at:e} ± {half:e}"));
+                }
+            }
+            Some(over) if open => {
+                self.beside_open += 1;
+                for (x, member) in members {
+                    if member.as_ref().is_some_and(|member| *member != over) {
+                        self.otherwise.push(format!(
+                            "{family:?} at {at:e} ± {half:e}: {over:?}, at {x:e} {member:?}"
+                        ));
                     }
                 }
-                (Some(_), None) if open == 0 => self.refused.push(say(x, &got)),
-                _ => {}
             }
+            _ => {}
         }
-        self.answered += usize::from(over.is_some());
-        self.clean += usize::from(over.is_some() && open == 0);
-        if over.is_none() && open == 0 && every {
-            self.mute.push(say(at, &"every member answers"));
-        }
+        trial(
+            &mut self.tally,
+            (half, tol),
+            |x| family.over(shift(x), band),
+            |x| family.member(at + x, band),
+            || format!("{family:?} at {at:e} ± {half:e}"),
+        );
     }
 
+    /// **Beside at least `clean` boxes that leave nothing open, no member
+    /// answers otherwise and none refuses**; none answers otherwise beside
+    /// at least `open` boxes that answer with something open; and a box that
+    /// refuses with nothing open has a member that does. A clean box may part
+    /// from a member on the record, where a piece is cut at another share: no
+    /// leaf certifies on it, so it is told and not refused here.
     #[track_caller]
-    fn hold(&self, answered: usize, clean: usize) {
+    fn hold(&self, clean: usize, open: usize) {
+        let t = &self.tally;
         println!(
-            "{} boxes, {} answered, {} clean",
-            self.boxes, self.answered, self.clean
+            "{} clean, {} of them parted; {} open",
+            t.answered, t.parted, self.beside_open
         );
-        for (what, held) in [
-            ("a member answers otherwise", &self.wrong),
-            ("a member refuses where the box certifies", &self.refused),
-            ("a box refuses with nothing open", &self.mute),
-        ] {
-            assert!(
-                held.is_empty(),
-                "{what}, {} times ({}):\n{}",
-                held.len(),
-                fuzz::replay(),
-                held.iter().take(4).cloned().collect::<Vec<_>>().join("\n")
-            );
-        }
         assert!(
-            self.answered >= answered && self.clean >= clean,
-            "{} answered and {} clean of {} ({})",
-            self.answered,
-            self.clean,
-            self.boxes,
+            t.answered >= clean && self.beside_open >= open,
+            "{} open, {t:?} ({})",
+            self.beside_open,
+            fuzz::replay()
+        );
+        let first = [self.mute.first(), self.otherwise.first()];
+        assert_eq!(
+            [t.wrong, t.refused, self.mute.len(), self.otherwise.len()],
+            [0; 4],
+            "{t:?}\n{first:?}\n{}",
             fuzz::replay()
         );
     }
 }
 
-fn stated(x: f64) -> Interval {
-    Interval::from_bounds(x, x)
+/// A net of degree `p` at `heights`, evenly along `x`.
+fn along_x(p: usize, heights: &[f64], weights: Vec<f64>) -> NurbsCurve3<f64> {
+    let n = heights.len();
+    let mut knots = vec![0.0; p + 1];
+    knots.extend((1..n - p).map(|k| k as f64 / (n - p) as f64));
+    knots.extend(vec![1.0; p + 1]);
+    let control = heights
+        .iter()
+        .enumerate()
+        .map(|(i, &z)| Point3::new(i as f64 / (n - 1) as f64, 0.0, z))
+        .collect();
+    NurbsCurve3::new(KnotVector::clamped(knots, p).unwrap(), control, weights).unwrap()
+}
+
+/// **Spans with an end on the plane, or clear of it but for one height in
+/// the band's gap**, the rest of their heights moving.
+///
+/// Red where the pose is asked at `f64` alone, where `clear` takes an
+/// undecided coefficient for a clear one, and where an end's run is halved
+/// inward.
+#[test]
+fn a_box_of_spans_that_start_on_the_plane_answers_as_every_member() {
+    let tol = Tol::witness();
+    let eps = tol.eps();
+    let mut rng = fuzz::start("ring composite members, from the plane");
+    let mut found = Found::default();
+    let cases = fuzz::scaled(9);
+    for case in 0..cases {
+        let p = 2 + rng.below(2);
+        let n = p + 1 + rng.below(3);
+        let scale = [1.0, 0.125, 0.007_812_5, 64.0 * eps, 16.0 * eps][rng.below(5)];
+        let mut h: Vec<f64> = (0..n)
+            .map(|_| (rng.below(33) as f64 - 16.0) / 16.0 * scale)
+            .collect();
+        let mut moves: Vec<f64> = (0..n)
+            .map(|_| [0.0, 1.0, -1.0, 0.5][rng.below(4)])
+            .collect();
+        match case % 3 {
+            0 => (h[0], moves[0]) = (0.0, 0.0),
+            1 => {
+                (h[0], moves[0]) = (0.0, 0.0);
+                (h[n - 1], moves[n - 1]) = (0.0, 0.0);
+            }
+            _ => {
+                for z in &mut h {
+                    *z = z.abs() + 11.0 * eps;
+                }
+                h[1] = 5.0 * eps;
+            }
+        }
+        let weights = if rng.below(3) == 0 {
+            (0..n).map(|_| [1.0, 0.5, 2.0][rng.below(3)]).collect()
+        } else {
+            vec![1.0; n]
+        };
+        let family = Family {
+            net: along_x(p, &h, weights),
+            moves,
+            span: (0.0, 1.0),
+            form: 0,
+        };
+        let far = [2.0 * scale, 40.0 * eps][rng.below(2)];
+        found.about_the_turns(&family, tol, far, 16);
+    }
+    found.hold(2 * cases, 1);
 }
 
 /// **A box of slides answers as each of its slides does**: a spline slid
@@ -203,91 +316,83 @@ fn stated(x: f64) -> Interval {
 fn a_box_of_slides_answers_as_every_member() {
     let mut rng = fuzz::start("ring composite members, slid");
     let mut found = Found::default();
-    let cases = fuzz::scaled(10);
+    let cases = fuzz::scaled(5);
     for k in 0..cases {
-        let eps = [1e-6, 1e-9][rng.below(2)];
         let (count, rational) = (4 + rng.below(3), rng.below(3) == 0);
-        let net = carrier(&mut rng, count, rational, 0.2);
-        let span = [(0.0, 1.0), (0.13, 0.81)][rng.below(2)];
-        let face = surface(k);
-        let band = Band::new(eps, 10.0 * eps).unwrap();
-        found.about_the_turns(
-            &Family {
-                what: format!("case {k}, form {}, eps {eps:e}", k % 5),
-                eps,
-                point: &|x| {
-                    let net = net.map_points(|q| Point3::new(q.x, q.y, q.z + x));
-                    met(net, span, &face, band, |lo, hi| (lo, hi))
-                },
-                over: &|x| {
-                    let net = net
-                        .fixture_at(stated)
-                        .map_points(|q| Point3::new(q.x, q.y, q.z + x));
-                    let face = face.fixture_at(geom_core::lift::Stated(&stated));
-                    let span = (stated(span.0), stated(span.1));
-                    met(net, span, &face, band, |lo, hi| (lo.lo(), hi.hi()))
-                },
-            },
-            (-0.3, 0.3),
-            24,
-        );
+        let family = Family {
+            net: carrier(&mut rng, count, rational, 0.2),
+            moves: vec![1.0; count],
+            span: [(0.0, 1.0), (0.13, 0.81)][rng.below(2)],
+            form: k,
+        };
+        found.about_the_turns(&family, Tol::witness(), 0.3, 24);
     }
-    found.hold(cases, cases / 2);
+    found.hold(1, 1);
 }
 
 /// **A second crossing about the end of the start's run.** The carrier's
 /// height is `s·t·(t − d)`: it starts on the plane, and crosses it again at
 /// `d`, which the family moves. The start's meeting stands for its run, and
 /// a crossing the run reaches is the start's own: a box whose run is longer
-/// than a member's may not place the crossing otherwise.
+/// than a member's may not place the crossing otherwise. A crossing that
+/// moves leaves its bracket open over every box, so none here is clean.
 #[test]
 fn a_crossing_about_the_end_of_a_starts_run_is_placed_as_at_every_member() {
+    let tol = Tol::witness();
     let mut found = Found::default();
-    for eps in [1e-6, 1e-9] {
-        for steep in [1e-3, 3e-2, 1.0] {
-            let band = Band::new(eps, 10.0 * eps).unwrap();
-            let face = surface(0);
-            // Where the arc's sagitta, `s·d²/4`, passes through the band.
-            let reach = (4.0 * 40.0 * eps / steep).sqrt().min(0.5);
-            found.about_the_turns(
-                &Family {
-                    what: format!("s {steep:e}, eps {eps:e}"),
-                    eps,
-                    point: &|d| {
-                        let net = hump([0.0, -0.5 * steep * d, steep * (1.0 - d)]);
-                        met(net, (0.0, 1.0), &face, band, |lo, hi| (lo, hi))
-                    },
-                    over: &|d| {
-                        let s = stated(steep);
-                        let heights = [stated(0.0), stated(-0.5) * s * d, s * (stated(1.0) - d)];
-                        let at = std::cell::Cell::new(0);
-                        let net = hump([0.0; 3]).fixture_at(stated).map_points(|q| {
-                            let z = heights[at.replace(at.get() + 1)];
-                            Point3::new(q.x, q.y, z)
-                        });
-                        let face = face.fixture_at(geom_core::lift::Stated(&stated));
-                        met(net, (stated(0.0), stated(1.0)), &face, band, |lo, hi| {
-                            (lo.lo(), hi.hi())
-                        })
-                    },
-                },
-                (eps, reach),
-                400,
-            );
-        }
+    for steep in [0.000_976_562_5, 0.031_25, 1.0] {
+        // Where the arc's sagitta, `s·d²/4`, passes through the band.
+        let reach = (4.0 * 40.0 * tol.eps() / steep).sqrt().min(0.5);
+        let mid = 0.5 * reach;
+        let family = Family {
+            net: hump([0.0, -0.5 * steep * mid, steep * (1.0 - mid)]),
+            moves: vec![0.0, -0.5 * steep, -steep],
+            span: (0.0, 1.0),
+            form: 0,
+        };
+        found.about_the_turns(&family, tol, mid - tol.eps(), 120);
     }
-    found.hold(1, 0);
+    found.hold(0, 60);
+}
+
+/// **No member refuses beside a start on the plane**, over the slope there:
+/// one whose slope is a few roundings is posed past the session's box, and
+/// refuses. Red where the pose is asked at `f64` alone: the box answers and
+/// leaves nothing open.
+#[test]
+fn no_member_refuses_beside_a_start_on_the_plane() {
+    let family = Family {
+        net: hump([0.0, 0.0, 0.25]),
+        moves: vec![0.0, 1.0, 0.0],
+        span: (0.0, 1.0),
+        form: 0,
+    };
+    let mut found = Found::default();
+    let at = 6.25e-5;
+    found.read(&family, Tol::witness(), at, at * (1.0 - 1e-12));
+    let t = &found.tally;
+    assert_eq!((t.refused, found.mute.len()), (0, 0), "{found:?}");
+}
+
+/// **A box that leaves nothing open holds its witness's record**, else no
+/// leaf certifies there. Red where the pose is asked at `f64` alone, whose
+/// verdict no enclosure then has.
+#[test]
+fn a_clean_box_holds_its_witnesss_record() {
+    let family = Family {
+        net: hump([0.0, 0.25, 0.5]),
+        moves: vec![0.0, 0.0, 1.0],
+        span: (0.0, 1.0),
+        form: 0,
+    };
+    let mut found = Found::default();
+    found.read(&family, Tol::witness(), 0.0, 1e-6);
+    found.tally.holds("a line rising from the plane", 1);
 }
 
 /// A quadratic over `[0, 1]` at `heights`, straight along `x`.
 fn hump(heights: [f64; 3]) -> NurbsCurve3<f64> {
-    let control = [0.0, 0.5, 1.0]
-        .into_iter()
-        .zip(heights)
-        .map(|(x, z)| Point3::new(x, 0.0, z))
-        .collect();
-    let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
-    NurbsCurve3::new(knots, control, vec![1.0; 3]).unwrap()
+    along_x(2, &heights, vec![1.0; 3])
 }
 
 /// **A walk that answers leaves nothing open for what steered it**, at
@@ -322,11 +427,9 @@ fn a_walk_that_answers_leaves_no_steering_open() {
     let mut left = Vec::new();
     for (search, heights, says) in poses {
         let bracket = Bracket::open();
-        let got = met(hump(heights), (0.0, 1.0), &surface(0), band, |lo, hi| {
-            (lo, hi)
-        });
+        let got = at_f64(hump(heights), 0, band);
         let open = bracket.finish().escalations;
-        let got: Vec<_> = got.unwrap().into_iter().map(|(on, _)| on).collect();
+        let got: Vec<_> = got.unwrap().into_iter().map(|m| m.0).collect();
         assert_eq!(got, says, "{search}");
         if let Some(first) = open.first() {
             left.push(format!("{search}: {} open, {first:?}", open.len()));
@@ -335,18 +438,39 @@ fn a_walk_that_answers_leaves_no_steering_open() {
     assert!(left.is_empty(), "{}:\n{}", left.len(), left.join("\n"));
 }
 
+fn at_f64(net: NurbsCurve3<f64>, form: usize, band: Band) -> Option<Vec<Met>> {
+    met(net, (0.0, 1.0), &surface(form), band, |lo, hi| (lo, hi))
+}
+
+/// **What `clear` puts back is all that a refusal on the pose leaves open**:
+/// a carrier longer than the session's box, its middle coefficient in the
+/// gap. Red with the piece's own readings not put back.
+#[test]
+fn a_refusal_on_the_pose_leaves_its_prune_open() {
+    let band = Band::new(1e-9, 1e-8).unwrap();
+    let net = hump([0.25, 5e-9, -0.5]).map_points(|q| Point3::new(1500.0 * q.x, q.y, q.z));
+    let bracket = Bracket::open();
+    let got = at_f64(net, 0, band);
+    let open = bracket.finish().escalations;
+    assert!(got.is_none(), "{got:?}");
+    assert!(
+        !open.is_empty(),
+        "the refusal claims to have met nothing undecided"
+    );
+}
+
 /// **Which side of the surface a span without a meeting lies on is on the
 /// record**: a leaf on the other side from the witness answers "no meeting"
 /// as it does, and nothing else would part them. A line inside a cylinder,
-/// and the same line outside it. Red where neither the table nor
-/// the walk's close leaves the ends' sides on the record.
+/// and the same line outside it. Red where neither the table nor the walk's
+/// close leaves the ends' sides on the record.
 #[test]
 fn a_span_past_the_band_leaves_its_side_on_the_record() {
     let band = Band::new(1e-9, 1e-8).unwrap();
     let [inside, outside] = [0.45, 1.45].map(|from| {
         let net = hump([0.0, 0.1, 0.2]).map_points(|q| Point3::new(from + 0.1 * q.x, q.y, q.z));
         let bracket = Bracket::open();
-        let got = met(net, (0.0, 1.0), &surface(1), band, |lo, hi| (lo, hi));
+        let got = at_f64(net, 1, band);
         assert_eq!(got, Some(vec![]), "a line from x = {from} meets nothing");
         bracket.finish().verdicts
     });

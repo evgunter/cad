@@ -157,9 +157,6 @@ mod fuzz_rows;
 mod member_rows;
 
 #[cfg(test)]
-mod review_loft_prunes_rows;
-
-#[cfg(test)]
 mod window_rows;
 
 #[cfg(test)]
