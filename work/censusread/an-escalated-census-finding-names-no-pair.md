@@ -8,6 +8,7 @@ priority: P1
 cost: M
 closed: 2026-12-25
 branch: censusread/a-finding-names-its-pair
+pr: 11042
 ---
 
 An at-rest face pair the census reads in the sliver band escalates as
