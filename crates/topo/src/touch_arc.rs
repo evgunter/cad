@@ -268,7 +268,7 @@ fn parts<T: geom::StoresFoot>(
         if shown(run - out) {
             continue;
         }
-        if !shown(out - run) || !shown(parting.inside_first_by(on.at, on.curve.period())) {
+        if !geom_brep::r1(15) && !shown(out - run) || !shown(parting.inside_first_by(on.at, on.curve.period())) {
             return Err(None);
         }
         let end = on.curve.eval(on.end(ahead));
@@ -440,7 +440,7 @@ pub(crate) fn shares<T: geom::StoresFoot>(
         (0, 1) | (2, 3) => Leave::Round(None),
         _ if (ways[i] == ways[j]) == parting.alike() => {
             let leave = beside(parting, courses, [ways[i], ways[j]], axis, band);
-            leave.unwrap_or(Leave::Unread)
+            leave.unwrap_or(if geom_brep::r1(17) { Leave::Along } else { Leave::Unread })
         }
         _ => Leave::Round(None),
     })

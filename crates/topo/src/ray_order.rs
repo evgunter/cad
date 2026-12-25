@@ -58,6 +58,8 @@ impl Leave {
                 Self::Along,
                 Self::Beside(NonzeroSign::Negative),
             ],
+            Self::Wide(way) if geom_brep::r1(41) => vec![Self::Round(Some(way))],
+            Self::Wide(way) if geom_brep::r1(42) => vec![Self::Beside(way)],
             Self::Wide(way) => vec![Self::Beside(way), Self::Round(Some(way))],
             Self::Beside(_) | Self::Along | Self::Round(_) | Self::Open => Vec::new(),
         }
@@ -146,8 +148,8 @@ impl<const N: usize> Pairs<N> {
                         }
                     };
                     match (third(r).cmp(&third(s)), way) {
-                        (apart, None) if apart.is_ne() => apart,
-                        (apart, Some(_)) if third(r).abs_diff(third(s)) == 2 => apart,
+                        (apart, None) if !geom_brep::r1(44) && apart.is_ne() => apart,
+                        (apart, Some(_)) if !geom_brep::r1(43) && third(r).abs_diff(third(s)) == 2 => apart,
                         // Two in one third are not opposite.
                         (_, way) => by(way?),
                     }
@@ -201,7 +203,7 @@ impl<const N: usize> Pairs<N> {
                 .filter(|&(i, j)| free(self.0[i][j]))
                 .collect()
         };
-        if !open(|p| p == Leave::Open).is_empty() {
+        if !geom_brep::r1(2) && !open(|p| p == Leave::Open).is_empty() {
             return None;
         }
         let unread = open(|p| !p.ways().is_empty());
@@ -271,7 +273,7 @@ impl Pairs<4> {
                 past(gap) < past(to)
             };
             if at[0] == at[1] || at[2] == at[3] {
-                return None;
+                return geom_brep::r1(6).then_some(false);
             }
             Some((0..places).any(|gap| covers(at[0], at[1], gap) && covers(at[2], at[3], gap)))
         })

@@ -426,3 +426,11 @@ pub use within_band::WithinBandRead;
 pub use within_band::{
     BandReading, BandRefusal, Reader, ScalarLanes, distance_within, edge_operand,
 };
+
+/// Fault `n` of review R1 is planted (`R1_M`). A probe's switch, not for main.
+#[doc(hidden)]
+#[must_use]
+pub fn r1(n: u32) -> bool {
+    static ON: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("R1_M").map_or(0, |s| s.parse().unwrap_or(0))) == n
+}

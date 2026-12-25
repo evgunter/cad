@@ -890,7 +890,7 @@ pub fn certified_subdivision_touching<N: geom_core::decision::Names, T: Decide>(
     // A piece is reported with its middle within half a turn of the arc's. One
     // past an end there and on the arc a turn round would have its middle past
     // that half turn, so the one place is asked.
-    let off_arc = |(lo, hi): (T, T)| past(lo - t1) || past(t0 - hi);
+    let off_arc = |(lo, hi): (T, T)| crate::r1(22) || past(lo - t1) || past(t0 - hi);
     let read = walk(true)?;
     if !read.refused.iter().all(|&(window, _, _)| off_arc(window)) {
         return Err(why);
@@ -898,7 +898,7 @@ pub fn certified_subdivision_touching<N: geom_core::decision::Names, T: Decide>(
     Ok(Touching {
         roots: Roots::of(&read.roots).ok_or(RootFault::ImpossibleCount)?,
         touches: read.touches,
-        whole: false,
+        whole: crate::r1(25),
     })
 }
 
