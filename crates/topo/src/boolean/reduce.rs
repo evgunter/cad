@@ -3201,7 +3201,7 @@ fn off_the_rim<T: Decide + crate::props::AtRestPolicy>(
         Err(fault) => Rung::Aborts(Err(fault)),
     };
     // any-climb: pin — a_face_whose_side_is_unread_leaves_the_edge_to_the_other
-    let side = match climb_agreeing(
+    let side = match climb_agreeing::<T, _, _, _>(
         rims,
         clear_of,
         |one, other| matches!((one, other), (Ok(one), Ok(other)) if one == other),
