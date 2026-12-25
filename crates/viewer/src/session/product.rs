@@ -707,8 +707,17 @@ impl Bench {
         let doc = &*self.doc;
         let read = read_of(doc, node, body).ok()?;
         if absent(doc, &self.standing, read, body).is_some() {
-            let of = group::member_said(doc, read, body)
-                .unwrap_or_else(|| format!("the rest of {}", group::named(doc, &[read])));
+            // Of a family used up, the list names it and shows none of it.
+            let some =
+                world::product_holds(doc, read, None) || group::holds_in_product(doc, read, None);
+            let of = group::member_said(doc, read, body).unwrap_or_else(|| {
+                let family = group::named(doc, &[read]);
+                if some {
+                    format!("the rest of {family}")
+                } else {
+                    family
+                }
+            });
             let held = self.recordable(&SessionOp::AddToProduct { node, body }, press);
             return Some(ProductAct {
                 label: format!("Add {of} to the product"),

@@ -978,7 +978,8 @@ fn a_family_used_up_by_hand_and_by_a_combine_takes_a_new_member() {
 /// **The way back from a combine that was deleted**: its member stands
 /// outside the product, an add brings that one back, and the slot reads
 /// the family as before. An add of the family brings back every member
-/// that no feature has. Red if either is "in the product already".
+/// that no feature has. The button is live, and names what it brings. Red
+/// if either is "in the product already", or the button says so.
 #[test]
 fn a_member_a_deleted_combine_left_out_is_added_back() {
     let stage = stage();
@@ -999,14 +1000,18 @@ fn a_member_a_deleted_combine_left_out_is_added_back() {
             "the union has member 0: {:?}",
             whole_family.refusal
         );
-        for op in [
-            SessionOp::DeleteNode { node: made },
-            SessionOp::AddToProduct { node: family, body },
-        ] {
+        let does = |session: &mut DocSession, op| {
             let out = session.perform(op);
             assert!(out.refusal.is_none(), "{body:?}: {:?}", out.refusal);
             session.pump();
-        }
+        };
+        does(&mut session, SessionOp::DeleteNode { node: made });
+        let act = session.tried_out(|session| session.product_act(family, body));
+        let act = act.answer.expect("the button");
+        assert_eq!(act.held, None, "{body:?}: the button is live");
+        let names = if body.is_some() { "[0]" } else { "the rest of" };
+        assert!(act.label.contains(names), "{body:?}: {}", act.label);
+        does(&mut session, SessionOp::AddToProduct { node: family, body });
         assert_eq!(session.committed_doc().product(), slot, "{body:?}");
         assert_eq!(listed(session.committed_doc()), [whole(family)]);
         assert!(near(
@@ -1057,7 +1062,10 @@ fn a_family_used_up_by_deleted_combines_is_added_back() {
             session.pump();
             let act = session.tried_out(|session| session.product_act(family, body));
             let act = act.answer.expect("the button");
-            assert!(act.label.starts_with("Add "), "{body:?}: {}", act.label);
+            assert_eq!(act.held, None, "{body:?}: the button is live");
+            let one = act.label.contains("[1]");
+            assert_eq!(one, body.is_some(), "it names what comes: {}", act.label);
+            assert!(!act.label.contains("rest"), "none is in: {}", act.label);
             let add = SessionOp::AddToProduct { node: family, body };
             let out = session.perform(add);
             assert!(out.refusal.is_none(), "{body:?}: {:?}", out.refusal);
