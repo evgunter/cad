@@ -45,7 +45,7 @@ included) vouch for a bound formed elsewhere.
 
 What closes it is a design: a bound that leaves the home as a type whose
 arithmetic the home owns (a margin's door that takes the `Rounded`, as
-topo's `Margin::less_floored` takes a cut; a sum or difference of
+topo's `Margin::less` takes a cut; a sum or difference of
 bounds charged by the home), and `Rounded`'s fields private to the home,
 with the vouchers through a named constructor. It binds every caller of
 `running` and the `Margin` doors, so it is weighed as a design fork

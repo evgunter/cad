@@ -175,7 +175,7 @@ fn root(f: impl Fn(f64) -> f64, (mut lo, mut hi): (f64, f64)) -> f64 {
 /// A wall of the cylinder of `radius` about `z` through the origin over
 /// azimuths `seam + [0, width]` and heights `zs`, and its face, the
 /// patch; its lamina twin is the rest of the cylinder.
-fn wall(radius: f64, seam: f64, width: f64, zs: (f64, f64)) -> (Body<f64>, FaceKey) {
+pub(super) fn wall(radius: f64, seam: f64, width: f64, zs: (f64, f64)) -> (Body<f64>, FaceKey) {
     wall_at(radius, seam, width, zs)
 }
 

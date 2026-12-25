@@ -168,7 +168,9 @@ fn roots_and_turns(p: &[Dd]) -> (Vec<Dd>, Vec<Dd>) {
         if sa * sb >= 0 {
             continue;
         }
-        for _ in 0..400 {
+        // work-bound: construction — the middle reached is the root: adjacent values come first, save about a root at zero
+        const HALVINGS: u32 = 400;
+        for _ in 0..HALVINGS {
             let m = mid(a, b);
             if m == a || m == b {
                 break;
@@ -310,6 +312,16 @@ fn sixteenth(j: usize) -> (Dd, Dd) {
     }
 }
 
+/// `(sin α, cos α)` of a cone at its stored slope `k = tan α`, the
+/// oracle's own arithmetic. It does not call `geom_core`'s
+/// (`exact::slope_sin_cos`): the readers under test read their pair
+/// there, and an oracle that shared it would share its faults.
+pub(super) fn slope_sin_cos(slope: f64) -> (Dd, Dd) {
+    let k = Dd::of(slope);
+    let cos = Dd::of(1.0) / root(Dd::of(1.0) + k * k);
+    (k * cos, cos)
+}
+
 /// `(sin θ, cos θ)` in double-double: `θ` reduced by the nearest
 /// multiple of `π/8`, the remainder's Taylor series, and the reduction
 /// undone by the sixteenth turn's exact half-angle values.
@@ -406,16 +418,17 @@ pub fn truth(carrier: &geom::Curve3<f64>, surface: &geom::Surface<f64>) -> Truth
                 },
             )
         }
-        geom::Surface::Cone {
-            frame, half_angle, ..
-        } => (
-            frame.origin(),
-            Form::Cone {
-                axis: polar(&frame)[2],
-                cos: Dd::of(half_angle.cos()),
-                sin: Dd::of(half_angle.sin()),
-            },
-        ),
+        geom::Surface::Cone { frame, slope, .. } => {
+            let (sin, cos) = slope_sin_cos(slope.get());
+            (
+                frame.origin(),
+                Form::Cone {
+                    axis: polar(&frame)[2],
+                    cos,
+                    sin,
+                },
+            )
+        }
         _ => panic!("the exact oracle reads spheres, walls, cones and tori"),
     };
     let [u, v, _] = polar(&carrier_frame);

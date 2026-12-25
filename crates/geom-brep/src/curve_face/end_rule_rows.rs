@@ -204,8 +204,8 @@ fn an_end_the_object_stands_off_owns_no_root_in_its_chords_gap() {
     let placed = place(&span, &[(k() - 0.5) * eps()], &[], &on, band());
     assert!(placed.meetings.is_empty(), "{:?}", placed.meetings);
     assert!(
-        matches!(placed.refused[..], [(_, PlaceWhy::End(d))]
-            if d.predicate == Some(SpanRead::EndChord.erased())),
+        matches!(placed.refused[..], [(_, PlaceWhy::End(d), _)]
+            if d.diag().predicate == Some(SpanRead::EndChord.erased())),
         "{:?}",
         placed.refused
     );
@@ -474,7 +474,7 @@ fn a_run_is_on_the_surface_only_where_its_whole_length_is_in_band() {
     );
     let cone = Surface::Cone {
         frame: frame(),
-        half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+        slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
     };
     let rim = Curve3::circle(
         Point3::new(0.0, 0.0, 1.0),
@@ -738,7 +738,7 @@ fn two_open_ends_escalate_once() {
         assert!(
             matches!(
                 read,
-                super::carrier_distance::RunReading::Uncertified(Some(diag))
+                super::carrier_distance::RunReading::EndInGap(diag)
                     if diag.predicate == Some(super::carrier_distance::EndRunRead::Off.erased())
             ),
             "root {root}: {read:?}"
@@ -855,7 +855,7 @@ fn a_circle_touching_a_cone_is_not_read_as_staying_on_it() {
     use super::carrier_distance::{Between, between};
     let cone = Surface::Cone {
         frame: frame(),
-        half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+        slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
     };
     let ruling = Vec3::new(1.0, 0.0, 1.0) * core::f64::consts::FRAC_1_SQRT_2;
     let circle = Curve3::circle(

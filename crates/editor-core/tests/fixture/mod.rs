@@ -66,6 +66,25 @@ use geom_core::{Point3, Tol};
 use std::collections::HashSet;
 use topo::{Body, EdgeKey, FaceKey, LoopBoundary, VertexKey};
 
+/// Each contact `report` says the census found between two pieces, with
+/// its finding.
+pub fn rests_said(
+    report: &editor_core::ChecksReport,
+) -> Vec<(&editor_core::CheckFinding, &editor_core::NamedCoincidence)> {
+    report
+        .findings
+        .iter()
+        .filter_map(|f| match &f.evidence {
+            editor_core::CheckEvidence::UnprovenCoincidence { row, .. }
+                if row.site == topo::DecisionSite::CensusAtRest =>
+            {
+                Some((f, &**row))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
 /// **The evaluation, through the ordinary door** — `evaluate` at
 /// `f64` with a fresh cancel token and the witness tolerance, which
 /// is what every suite here wants and what none of them should spell
@@ -2102,7 +2121,7 @@ pub fn union_of_families(doc: ProfileDoc, families: &[RecipeNodeId]) -> (Profile
                 operand_var(&doc, &read).is_some_and(|var| doc.yielding(var).is_some()),
                 "union_of_families splices families; {family:?} is no yield"
             );
-            editor_core::Spell::All(editor_core::BodyRead::plain(read))
+            editor_core::Spell::all(editor_core::BodyRead::plain(read))
         })
         .collect();
     insert(
@@ -4111,8 +4130,9 @@ fn embedded_names(seg: &RoleSeg) -> Vec<&StableName> {
         | RoleSeg::LoftSeam(_)
         | RoleSeg::LoftSectionEdge(..)
         | RoleSeg::LoftSectionVertex(..)
-        | RoleSeg::PastStrut(_)
-        | RoleSeg::AtStrut(_) => Vec::new(),
+        | RoleSeg::AtStrut(_)
+        | RoleSeg::Between(..)
+        | RoleSeg::AtFacing(..) => Vec::new(),
     }
 }
 

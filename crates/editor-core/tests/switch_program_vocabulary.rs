@@ -228,7 +228,6 @@ fn chain_steps() -> Vec<ProgramStep<Formula>> {
         ProgramStep::Cusp,
         ProgramStep::Turn(ang(0.1)),
         ProgramStep::Line(len(1.0)),
-        ProgramStep::ContinueTo(point(2.0, 0.0)),
     ];
     // Every target form, once each, on the verb that takes one. This
     // is the FORM side of the corpus and it is generated from
@@ -260,7 +259,9 @@ fn chain_steps() -> Vec<ProgramStep<Formula>> {
             }),
     );
     steps.extend([
-        ProgramStep::TangentArcTo(ProgramTarget::Start),
+        ProgramStep::ArcTo(ProgramArcData::End {
+            target: ProgramTarget::Start,
+        }),
         ProgramStep::ArcOnto(ProgramTarget::Start),
         ProgramStep::Fillet(len(0.2)),
     ]);
@@ -330,7 +331,8 @@ fn traced_steps() -> Vec<ProgramStep<Formula>> {
             sense: TraceSense::With,
         },
         ProgramStep::LineTo(ProgramTarget::AtX(len(3.0))),
-        ProgramStep::ContinueTo(ProgramTarget::AtY(len(4.0))),
+        ProgramStep::Tangent,
+        ProgramStep::LineTo(ProgramTarget::AtY(len(4.0))),
         ProgramStep::ArcTo(ProgramArcData::Center {
             c: len2([1.0, 4.0]),
             winding: profile::ArcSweep::Cw,
@@ -471,9 +473,7 @@ fn step_members<S: std::fmt::Debug>(step: &ProgramStep<S>) -> StepMembers {
             (vec![spec_entry(spec), spec_entry(spec2)], vec![])
         }
         ProgramStep::LineTo(target)
-        | ProgramStep::ContinueTo(target)
         | ProgramStep::EllipseTo { target, .. }
-        | ProgramStep::TangentArcTo(target)
         | ProgramStep::ArcOnto(target) => (vec![], vec![variant_name(&format!("{target:?}"))]),
         ProgramStep::At(_)
         | ProgramStep::Angle(_)
@@ -602,9 +602,8 @@ fn every_table_verb_is_a_document_program() {
     assert!(
         missing.is_empty(),
         "the document step vocabulary is short of the transition table: {missing:?} — \
-         spell them in `ProgramStep`. There is no exception list: the one entry this \
-         census ever carried (`ContinueTo`, waiting on a format change) landed with the \
-         seam's declared arrival, and an empty escape hatch is a hatch that will be used"
+         spell them in `ProgramStep`. There is no exception list: an empty \
+         escape hatch is a hatch that will be used"
     );
 }
 
@@ -685,9 +684,7 @@ fn every_target_form_is_a_document_program() {
     .flat_map(|loop_| loop_.iter())
     .flat_map(|step| match step {
         profile::Step::LineTo(t)
-        | profile::Step::ContinueTo(t)
         | profile::Step::EllipseTo { target: t, .. }
-        | profile::Step::TangentArcTo(t)
         | profile::Step::ArcOnto(t) => vec![t.kind()],
         profile::Step::ArcTo(spec)
         | profile::Step::FilletArc { spec, .. }
@@ -801,9 +798,7 @@ fn every_arc_mode_is_a_document_program() {
         | profile::Step::Turn(_)
         | profile::Step::Line(_)
         | profile::Step::LineTo(_)
-        | profile::Step::ContinueTo(_)
         | profile::Step::EllipseTo { .. }
-        | profile::Step::TangentArcTo(_)
         | profile::Step::ArcOnto(_)
         | profile::Step::Fillet { .. }
         | profile::Step::FarEndTo(_)
@@ -1259,7 +1254,7 @@ fn every_enumerated_slot_addresses_a_distinct_expression() {
         let SlotId::Profile { arg, .. } = slot else {
             panic!("a profile payload enumerated a non-profile slot: {slot:?}");
         };
-        let dim = env.bindings[var].dim();
+        let dim = env.binding(*var).expect("bound").dim();
         assert_eq!(
             dim,
             arg.dimension(),
@@ -1380,10 +1375,9 @@ fn field_named(step: &profile::Step<f64>, arg: StepArg) -> Option<f64> {
         (S::Angle(v), A::AngleVal) | (S::Turn(v), A::TurnVal) | (S::Line(v), A::Length) => Some(*v),
         (S::Toward { dx, .. }, A::DirX) => Some(*dx),
         (S::Toward { dy, .. }, A::DirY) => Some(*dy),
-        (
-            S::LineTo(t) | S::ContinueTo(t) | S::TangentArcTo(t) | S::EllipseTo { target: t, .. },
-            A::TargetX | A::TargetY,
-        ) => target(t, arg == A::TargetX),
+        (S::LineTo(t) | S::EllipseTo { target: t, .. }, A::TargetX | A::TargetY) => {
+            target(t, arg == A::TargetX)
+        }
         (S::EllipseTo { c, .. }, A::CenterX) => Some(c.x),
         (S::EllipseTo { c, .. }, A::CenterY) => Some(c.y),
         (S::EllipseTo { along, .. }, A::DirX) => Some(along.x),
@@ -1460,7 +1454,7 @@ fn every_enumerated_slot_resolves_into_the_field_its_role_names() {
         });
         *expr = probed;
         let mut env = env.clone();
-        env.bindings.insert(
+        env.bind(
             probed,
             editor_core::expr::ParamValue::Continuous {
                 dim: arg.dimension(),
@@ -1604,7 +1598,6 @@ const PERSISTED_SPELLING: &[&str] = &[
     "ArcTo",
     "At",
     "CloseTo",
-    "ContinueTo",
     "Cusp",
     "FarEndTo",
     "Fillet",
@@ -1613,7 +1606,6 @@ const PERSISTED_SPELLING: &[&str] = &[
     "LineTo",
     "Tangent",
     "EllipseTo",
-    "TangentArcTo",
     "Toward",
     "Turn",
     "dx",

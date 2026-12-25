@@ -1391,7 +1391,13 @@ impl NurbsCellGrid {
     ///
     /// For a box inside ONE cell this is exactly that cell's own
     /// certificate.
+    ///
+    /// NaN, which certifies at no δ, where a corner is not finite: the
+    /// box's `min` and `max` would drop a NaN corner.
     pub(crate) fn cert(&self, uv: [[f64; 2]; 3]) -> f64 {
+        if !uv.iter().flatten().all(|x| x.is_finite()) {
+            return f64::NAN;
+        }
         let u_lo = min3(uv[0][0], uv[1][0], uv[2][0]);
         let u_hi = max3(uv[0][0], uv[1][0], uv[2][0]);
         let v_lo = min3(uv[0][1], uv[1][1], uv[2][1]);
@@ -1420,6 +1426,63 @@ impl NurbsCellGrid {
             }
         }
         m.cert(uv)
+    }
+
+    /// **The certificate of a triangle on a cone over a curve**: a patch
+    /// affine in `v` whose row `v = apex` is one point `P`, so that
+    /// `S(u, v) = P + r·(C(u) − P)` with `r` the share of the way from
+    /// `apex` to the chart's other end.
+    ///
+    /// The flat triangle's point of barycentric weights `λ` is
+    /// `P + R·(Σ βᵢ·C(uᵢ) − P)`, `R = Σ λᵢrᵢ` and `βᵢ = λᵢrᵢ/R`: at the
+    /// share `R` of the flat combination of `C`'s points. The surface's
+    /// point at `(ū, R)`, `ū = Σ βᵢuᵢ`, is on the triangle's own chart
+    /// span, and the two are `R·|Σ βᵢC(uᵢ) − C(ū)|` apart, at most
+    /// `R·M·a²/8`: Taylor about `ū`, `M = sup‖C″‖`, and a spread of
+    /// weights over a span `a` has a second moment of at most `a²/4`. So
+    /// it reads how far round the triangle reaches and how far out, and
+    /// charges nothing for its reach along the rulings, which
+    /// [`Self::cert`]'s chart box does.
+    ///
+    /// A corner at the apex has `β = 0`, so its `u` is not read. `M` is a
+    /// cell's own bound on `‖S_uu‖ = r·‖C″‖` over the greatest `r` the
+    /// cell holds.
+    pub(crate) fn cert_about(&self, uv: [[f64; 2]; 3], apex: f64) -> f64 {
+        let (Some(&first), Some(&last)) = (self.v_cuts.first(), self.v_cuts.last()) else {
+            return f64::NAN;
+        };
+        let whole = (first - apex).abs().max((last - apex).abs());
+        let (mut lo, mut hi, mut reach) = (f64::INFINITY, f64::NEG_INFINITY, 0.0f64);
+        for [u, v] in uv {
+            if !(u.is_finite() && v.is_finite()) {
+                return f64::NAN;
+            }
+            let r = (v - apex).abs() / whole;
+            if r > 0.0 {
+                (lo, hi, reach) = (lo.min(u), hi.max(u), reach.max(r));
+            }
+        }
+        if reach == 0.0 {
+            return 0.0;
+        }
+        if self.creases_u.iter().any(|&c| lo < c && c < hi) {
+            return f64::INFINITY;
+        }
+        let ci0 = Self::cell_lo(&self.u_cuts, lo);
+        let ci1 = Self::cell_hi(&self.u_cuts, hi).max(ci0);
+        let curvature = (ci0..=ci1)
+            .map(|ci| {
+                self.v_cuts
+                    .windows(2)
+                    .enumerate()
+                    .map(|(ri, v)| {
+                        let r = (v[0] - apex).abs().max((v[1] - apex).abs()) / whole;
+                        self.bound(ci, ri).muu / r
+                    })
+                    .fold(f64::INFINITY, f64::min)
+            })
+            .fold(0.0, f64::max);
+        0.125 * reach * curvature * (hi - lo).powi(2)
     }
 }
 
@@ -1718,6 +1781,34 @@ pub(crate) mod tests {
         let across = [[0.9, 0.0], [1.1, 0.0], [1.0, 0.5]];
         assert!(laid.cert(across).is_infinite(), "the seam is a crease");
     }
+
+    /// A triangle with a corner that is not finite has no bound: the
+    /// certificate is NaN, whichever corner and coordinate it is.
+    #[test]
+    fn a_corner_that_is_not_finite_has_no_certificate() {
+        let knots = || KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let net = [(0.0, 0.0), (0.0, 1.0), (1.0, 0.0), (1.0, 1.0)];
+        let chart = NurbsSurface::new(
+            knots(),
+            knots(),
+            net.map(|(x, y)| Point3::new(x, y, x * y)).to_vec(),
+            vec![1.0; 4],
+        )
+        .unwrap();
+        let grid = nurbs_cell_grid(&chart, None, FaceKey::default()).unwrap();
+        let finite = [[0.0, 0.0], [0.5, 0.0], [0.0, 0.5]];
+        assert!(grid.cert(finite).is_finite());
+        for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            for corner in 0..3 {
+                for axis in 0..2 {
+                    let mut uv = finite;
+                    uv[corner][axis] = bad;
+                    assert!(grid.cert(uv).is_nan(), "{uv:?}");
+                }
+            }
+        }
+    }
+
     /// The message is the deliverable, so it is pinned on the case that
     /// needs it most: the SMALLEST escape this row can report, one just
     /// outside the sampler's allowance, in one component of three. At

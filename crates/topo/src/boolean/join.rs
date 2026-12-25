@@ -186,6 +186,7 @@ use crate::chord_join::{
     ChordJoiner, CutOutcome, Datum, JoinError, JoinLane, JoinPlan, Leave, SegmentCurve, SegmentEdge,
 };
 use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, LoopBoundary, LoopKey, VertexKey};
+use crate::face_boxes::Indexed;
 use crate::face_normal::{NoNormalAt, NormalAtError, face_outward_normal};
 use crate::geometry::PointKey;
 use crate::loop_winding::{LoopWinding, RunClosing, RunMissesEnd, Unwound};
@@ -1429,8 +1430,8 @@ pub(super) struct Connected {
 /// completion order, with [`NullFacePair::Boolean`] records set.
 pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
     red: &mut BooleanReduction<T>,
-    a_pristine: &Body<T>,
-    b_pristine: &Body<T>,
+    a_pristine: &Indexed<'_, T>,
+    b_pristine: &Indexed<'_, T>,
     band: Band,
     tol: Tol,
 ) -> Result<Connected, BooleanError> {
@@ -3091,12 +3092,12 @@ fn cone_apex_plane<T: Decide>(
     let (
         &geom::Surface::Cone {
             frame: cone_frame_2,
-            half_angle: h1,
+            slope: h1,
             ..
         },
         &geom::Surface::Cone {
             frame: cone_frame,
-            half_angle: h2,
+            slope: h2,
             ..
         },
     ) = (one, two)
@@ -3140,7 +3141,7 @@ fn cone_apex_plane<T: Decide>(
             ));
         }
     };
-    let m = geom_brep::cone_cone_apex_meeting(axes, (h1.get(), h2.get()));
+    let m = geom_brep::cone_cone_apex_meeting(axes, (h1, h2));
     UnitVec3::levered(
         m.base.cross(m.across),
         GermJoinUnraisedRead::ConeApexPlane,
@@ -5293,6 +5294,7 @@ fn capture_rank<T: Decide>(
         .get_half_edge(h1)
         .ok_or(desync("role arc start no longer resolves"))?
         .next;
+    let bound = body.half_edges().count();
     let mut steps = 0usize;
     while he != h2 {
         if loose.contains_key(he) {
@@ -5303,7 +5305,7 @@ fn capture_rank<T: Decide>(
             .ok_or(desync("role arc left the loop"))?
             .next;
         steps += 1;
-        if steps > body.half_edges().count() {
+        if steps > bound {
             return Err(desync("role arc did not close"));
         }
     }
@@ -5443,7 +5445,7 @@ fn cut_pair<T: crate::props::AtRestPolicy>(
 fn resolve_roles_geometric<T: Decide + crate::props::AtRestPolicy>(
     red: &BooleanReduction<T>,
     side: Operand,
-    other_pristine: &Body<T>,
+    other_pristine: &Indexed<'_, T>,
     face: FaceKey,
     (outer, ring): (LoopKey, LoopKey),
     band: Band,
@@ -7094,12 +7096,13 @@ mod self_check_rows {
 #[allow(clippy::unwrap_used)]
 fn over(body: &Body<f64>) -> BooleanReduction<f64> {
     let tol = Tol::witness();
+    let band = Band::linear(tol).unwrap();
     let brick =
         |z| crate::test_support_fixtures::brick::<f64>((0.0, 4.0), (0.0, 4.0), (z, z + 1.0), tol);
     let mut red = super::boolean_reduce_declared_strategy(
         super::BooleanOp::Union,
-        &brick(0.0),
-        &brick(5.0),
+        &Indexed::fresh(&brick(0.0), band),
+        &Indexed::fresh(&brick(5.0), band),
         &super::Glue::none(),
         super::SweepStrategy::Realized,
         tol,
@@ -8604,7 +8607,7 @@ mod frame_dispatch_tests {
     fn a_cone_pair_read_elsewhere_is_held_through_its_door_so_a_straight_ask_desyncs() {
         let cone = |apex: Point3<f64>| geom::Surface::Cone {
             frame: geom::Frame::new(apex, Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0)),
-            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_6),
+            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_6),
         };
         let ball = |centre: Point3<f64>, radius: f64| geom::Surface::Sphere {
             frame: geom::Frame::new(centre, Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0)),
@@ -8653,7 +8656,7 @@ mod frame_dispatch_tests {
                 Vec3::new(1.0, 0.0, 1.0).normalize(),
                 Vec3::new(0.0, 1.0, 0.0),
             ),
-            half_angle: geom::HalfAngle::fixture(0.3),
+            slope: geom::ConeSlope::fixture_half_angle(0.3),
         };
         for (what, other) in [
             (
@@ -9824,7 +9827,7 @@ mod apex_plane_rows {
     fn cone(axis: Vec3<f64>) -> geom::Surface<f64> {
         geom::Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), axis, Vec3::new(1.0, 0.0, 0.0)),
-            half_angle: geom::HalfAngle::fixture(0.5),
+            slope: geom::ConeSlope::fixture_half_angle(0.5),
         }
     }
 
@@ -10124,7 +10127,7 @@ mod cone_apex_plane_interval_rows {
     fn cone(axis: Vec3<f64>, h: f64) -> geom::Surface<Interval> {
         geom::Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), axis, Vec3::new(0.0, 0.0, 1.0)),
-            half_angle: geom::HalfAngle::fixture(h),
+            slope: geom::ConeSlope::fixture_half_angle(h),
         }
         .fixture_at(geom_core::lift::Stated(|x: f64| {
             Interval::from_bounds(x, x)

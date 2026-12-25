@@ -175,7 +175,7 @@ pub(crate) enum Quadric<T: Real> {
     /// `axis` from the apex.
     Cone {
         axis: geom::Line<T>,
-        half_angle: T,
+        slope: geom::ConeSlope<T>,
     },
     /// `axis` from the centre.
     Torus {
@@ -201,9 +201,9 @@ impl<T: Decide> Quadric<T> {
                     arm: geom_brep::uniform_curvature_arm(surface),
                 })
             }
-            geom::Surface::Cone { half_angle, .. } => Some(Self::Cone {
+            geom::Surface::Cone { slope, .. } => Some(Self::Cone {
                 axis: surface.axis_line()?,
-                half_angle: half_angle.get(),
+                slope,
             }),
             geom::Surface::Torus { ring, .. } => {
                 let major_radius = ring.major_radius();
@@ -240,10 +240,10 @@ impl<T: Decide> Quadric<T> {
             Self::Sphere { centre, radius, .. } => (p - centre) / radius,
             Self::Cone {
                 axis: line @ geom::Line { dir: axis, .. },
-                half_angle,
+                slope,
             } => {
                 let (h, w) = line.param_and_offset(p);
-                let (s, c) = half_angle.sin_cos();
+                let (s, c) = slope.sin_cos();
                 w.normalize() * c - axis.get() * h.select_le_zero(-s, s)
             }
             Self::Torus { axis, major, .. } => {
@@ -2647,6 +2647,7 @@ fn refused(why: geom_brep::curve_face::CrossWhy) -> Refused {
         CrossWhy::Pose(refusal @ PoseRefusal::Unbuilt(_)) => {
             unreachable!("a circle against a plane raised {refusal:?}, a kernel fault")
         }
+        CrossWhy::End { diag, .. } => Refused::Escalated(diag),
         CrossWhy::Method { fault, .. } => match fault {
             MeetFault::Escalated(diag) | MeetFault::Touch(diag) => Refused::Escalated(diag),
             // A touch or a run read in the zero band.

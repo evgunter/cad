@@ -261,10 +261,11 @@
           "LineTo": "Start"
         },
         {
-          "ContinueTo": "Start"
-        },
-        {
-          "TangentArcTo": "Start"
+          "ArcTo": {
+            "End": {
+              "target": "Start"
+            }
+          }
         },
         {
           "ArcOnto": "Start"
@@ -273,10 +274,11 @@
           "LineTo": "StartArriving"
         },
         {
-          "ContinueTo": "StartArriving"
-        },
-        {
-          "TangentArcTo": "StartArriving"
+          "ArcTo": {
+            "End": {
+              "target": "StartArriving"
+            }
+          }
         },
         {
           "ArcOnto": "StartArriving"
@@ -302,43 +304,27 @@
           }
         },
         {
-          "ContinueTo": {
-            "Point": [
-              {
-                "Quantity": {
-                  "value": 3.0,
-                  "dim": "Length",
-                  "unit": "m"
-                }
-              },
-              {
-                "Quantity": {
-                  "value": 0.0,
-                  "dim": "Length",
-                  "unit": "m"
-                }
+          "ArcTo": {
+            "End": {
+              "target": {
+                "Point": [
+                  {
+                    "Quantity": {
+                      "value": 3.0,
+                      "dim": "Length",
+                      "unit": "m"
+                    }
+                  },
+                  {
+                    "Quantity": {
+                      "value": 0.0,
+                      "dim": "Length",
+                      "unit": "m"
+                    }
+                  }
+                ]
               }
-            ]
-          }
-        },
-        {
-          "TangentArcTo": {
-            "Point": [
-              {
-                "Quantity": {
-                  "value": 3.0,
-                  "dim": "Length",
-                  "unit": "m"
-                }
-              },
-              {
-                "Quantity": {
-                  "value": 0.0,
-                  "dim": "Length",
-                  "unit": "m"
-                }
-              }
-            ]
+            }
           }
         },
         {

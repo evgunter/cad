@@ -575,6 +575,32 @@ spout = doc.insert(
 assert evaluate(doc).succeeded(spout)
 ```
 
+**`LoftMatch.wrap()` joins the points that face the same way**, as a
+sheet pulled taut over both profiles would touch them. A side meets a
+parallel side or a point, and a corner fans over the part of the other
+profile that faces as it does. Between two profiles the body is their
+convex hull. It does not matter where each profile starts, so nothing
+has to be listed. Every profile has to be convex and parallel to the
+first. A wall that comes to a corner needs degree 1, as here. At degree 1
+two holes that would meet on the way are refused, and at a higher degree
+nothing checks that holes keep clear.
+
+```python
+import math
+
+from pncad import Doc, Formula, LoftMatch, Node, Settle, StationMove, circle, evaluate, m, rectangle
+
+doc = Doc()
+base = doc.insert(Node.profile(rectangle((0 * m, 0 * m), 20 * m, 10 * m)))
+neck = doc.insert(Node.profile(circle((3 * m, 0 * m), 4 * m)))
+up = [StationMove.slide("z", 6 * m)]
+hood = doc.insert(Node.loft(base, [(neck, up)], LoftMatch.wrap(), Formula.count(1)))
+props = evaluate(doc).value(hood).body().mass_properties(Settle.resolution(1e-6 * m).within(4096.0)).met()
+# The hull of an outline of area A and perimeter P and a circle of radius r.
+hull = 6 * (200 / 3 + 60 * 4 / 6 + math.pi * 4**2 / 3)
+assert abs(props.volume - hull) <= props.volume_pad + 1e-9 * hull
+```
+
 **A profile carried along a path is a sweep.** A path is a chain that
 ends open: `.end()` gives the chain, and `Node.path` makes it a node.
 `Node.sweep(profile, path, heading)` carries the profile along it
@@ -590,7 +616,7 @@ the path's length:
 ```python
 import math
 
-from pncad import Doc, EvaluationError, Node, Open, Settle, deg, evaluate, m
+from pncad import Doc, End, EvaluationError, Node, Open, Settle, deg, evaluate, m
 
 doc = Doc()
 h, r = 0.25, 2.0
@@ -598,9 +624,9 @@ square = doc.insert(Node.polygon([(x * m, y * m) for x, y in ((-h, -h), (h, -h),
 s = (
     Open.at((0 * m, 0 * m))
     .angle(0 * deg)
-    .tangent_arc_to((r * m, r * m))          # a quarter turn left
+    .arc_to(End((r * m, r * m)))          # a quarter turn left
     .tangent()
-    .tangent_arc_to((2 * r * m, 2 * r * m))  # and a quarter turn right
+    .arc_to(End((2 * r * m, 2 * r * m)))  # and a quarter turn right
     .end()
 )
 duct = doc.insert(Node.sweep(square, doc.insert(Node.path(s)), 0 * deg))
@@ -1305,6 +1331,7 @@ from pncad import (
     Coord,
     CurveKind,
     Doc,
+    End,
     EntityKind,
     Formula,
     GeomPred,
@@ -1343,7 +1370,7 @@ half = (
     Open.at((0 * m, -R * m))
     .arc_to(Bulge((R * m, 0 * m), math.tan(math.pi / 8)))
     .tangent()
-    .tangent_arc_to((0 * m, R * m))
+    .arc_to(End((0 * m, R * m)))
     .line_to(Start)
 )
 # The axis of revolution is a line in the profile's own coordinates, so

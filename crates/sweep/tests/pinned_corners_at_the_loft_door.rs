@@ -115,7 +115,7 @@ fn a_full_turns_pinned_vertex_builds() {
     assert_eq!(lofted.side_faces[0][0].len(), 4, "four quarter walls");
     assert_eq!(
         lofted.seam_edges[0][0],
-        [None],
+        [sweep::Seam::Pinned],
         "no strut at the pinned vertex"
     );
     assert_eq!(topo::validate_closed(&lofted.body), Ok(()), "tier 2");
@@ -218,11 +218,11 @@ fn a_joint_pinned_in_one_slab_only_refuses_at_degree_two_and_builds_at_one() {
         .unwrap_or_else(|e| panic!("at v-degree 1 each slab is its own wall: {e:?}"));
     assert_eq!(
         lofted.joint_edges[0][1][0],
-        [None, lofted.joint_edges[0][1][0][1]],
+        [sweep::Seam::Pinned, lofted.joint_edges[0][1][0][1]],
         "no strut at the joint in the pinning slab"
     );
     assert!(
-        lofted.joint_edges[0][1][0][1].is_some(),
+        lofted.joint_edges[0][1][0][1].own().is_some(),
         "and a strut in the moving one"
     );
     assert_eq!(topo::validate_closed(&lofted.body), Ok(()), "tier 2");
@@ -914,13 +914,13 @@ fn a_circle_elbows_pinched_wall_is_embedded() {
 /// a cap along its rim (probed at 1.001: `(n_cap × n_wall)·τ̂` from +0.41
 /// through −0.26), and every spelling refuses it `MixedDihedral`. Turned
 /// 0.4 about the axis at 1.001 the crease turns too, to −0.048 between
-/// 0.02 and 0.1 rad from the point nearest the axis: the least band
-/// decides that turn and every spelling refuses, and at a wider band it
-/// stays undecided and every spelling builds, its edge unmarked.
+/// 0.02 and 0.1 rad from the point nearest the axis: at ε = 1e-9 and
+/// under it that turn is decided and every spelling refuses, and at a wider
+/// band it stays undecided and every spelling builds, its edge unmarked.
 #[test]
 fn an_elbow_reads_alike_from_every_spelling() {
     let tol = Tol::witness();
-    let fine = tol.eps() <= test_utils::least_eps();
+    let fine = tol.eps() <= 1e-9;
     for tilt in [0.0f64, 0.3] {
         for off in [1.001, 1.02, 1.05, 1.2] {
             for angle in [0.1, 0.4, 1.2] {

@@ -80,8 +80,9 @@
 //! **What is read on a value view is not the scalar** (DL5.3: code a
 //! dual reaches through its value view returns no `T`). A view's
 //! geometry is held at `T::Value`, which code generic over `T` cannot
-//! turn back into a `T`: `Real` has no function from one to the other,
-//! and an `f64` read off it re-enters only through `from_computed` or
+//! turn back into a `T`: `Real` has no function from one to the other
+//! (a solved root's door, [`crate::StoresFoot::found`], takes the root's
+//! tangent with it), and an `f64` read off it re-enters only through `from_computed` or
 //! `from_f64`, each of which a gate lists site by site
 //! (`scripts/gates/from-computed-sites.sh`, `from-f64-allowlist.sh`). So
 //! a point read there cannot be returned as the build's own, and a
@@ -120,7 +121,7 @@ use geom_core::scalar_map::MapScalar;
 use geom_core::spline::SpanLocate;
 use geom_core::{CertifiedBounds, Point2, Point3, Real, Vec2, Vec3};
 
-use crate::curves::{Curve3, CurveWindow2, CurveWindow3, NurbsCurve2, NurbsCurve3};
+use crate::curves::{Curve3, CurveWindow2, CurveWindow3, NurbsCurve2, NurbsCurve3, PeriodicNurbs3};
 use crate::surfaces::{NurbsSurface, Surface, SurfaceJet, SurfaceProjectionRun, SurfaceWindow};
 
 /// **The step from a place to the scalar**, at a scalar that carries no
@@ -331,6 +332,18 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
     #[must_use]
     pub fn project_at(&self, p: Point3<f64>) -> SurfaceProjectionRun<T> {
         self.project(p.map(at_place))
+    }
+}
+
+impl<T: CertifiedBounds> PeriodicNurbs3<T> {
+    /// **The whole turn from the place `start`** on, as its clamped view
+    /// ([`PeriodicNurbs3::clamped_view`]): `None` where the period is no
+    /// single number, and where the loop has no view there. The turn is
+    /// the period on from its start, which is what a view admits.
+    pub(crate) fn turn_from(&self, start: f64) -> Option<NurbsCurve3<T>> {
+        let period = self.period().point_value()?;
+        let ends = (at_place(start), at_place(start + period));
+        self.clamped_view(ends).ok()
     }
 }
 

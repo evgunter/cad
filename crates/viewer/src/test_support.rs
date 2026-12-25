@@ -1088,13 +1088,13 @@ pub fn geometry_refused_closes() -> Vec<RefusedClose> {
 /// the vertex a refused step after it is crossed at:
 ///
 /// - a close that would run straight on from the last leg
-///   (`continue_to Start`): back along a leg to `(0.01, 0)`, and
+///   (`.tangent()` and `line_to Start`): back along a leg to `(0.01, 0)`, and
 ///   half way back toward the start from [`two_legs`];
 /// - a close that would arrive continuing the entry's first side
 ///   (`line_to` the start declared tangent): [`two_legs`], then a leg
 ///   to `(-0.01, 0)`;
-/// - a close that would do both (`continue_to` the start declared
-///   tangent): round a rectangle back to `(-0.01, 0)` on the line of
+/// - a close that would do both (`.tangent()` and `line_to` the start
+///   declared tangent): round a rectangle back to `(-0.01, 0)` on the line of
 ///   the first side, heading along it.
 #[cfg(test)]
 pub fn tangent_closes() -> Vec<(Vec<Step<f64>>, [f64; 2])> {
@@ -1152,18 +1152,20 @@ pub fn fused_entry_then(last: Step<f64>) -> Vec<Step<f64>> {
     ]
 }
 
-/// **Every unclosable tip state** — one an unfinished chain can end on
-/// that no `line_to` leaves, so a close is ill-typed there — read off
-/// the lattice table over the kernel's census of states
-/// (`profile::test_support`). `Closed` refuses `line_to` too, and is
-/// finished.
+/// **Every tip state a straight close cannot be aimed from** — one an
+/// unfinished chain can end on that no leg back to the start leaves
+/// freely — read off the lattice table over the kernel's census of states
+/// (`profile::test_support`): no `line_to` leaves it, or the one that
+/// does runs only along a direction already bound. `Closed` refuses
+/// `line_to` too, and is finished.
 #[cfg(test)]
-pub fn unclosable_tips() -> Vec<TipState> {
+pub fn tips_no_close_is_aimed_from() -> Vec<TipState> {
     ::profile::test_support::every_state()
         .into_iter()
         .filter(|&state| {
             state != TipState::Closed
-                && crate::sketch::admits_at(Some(state), Verb::LineTo).is_err()
+                && (matches!(state, TipState::DirectedPlain | TipState::DirectedIncoming)
+                    || crate::sketch::admits_at(Some(state), Verb::LineTo).is_err())
         })
         .collect()
 }
