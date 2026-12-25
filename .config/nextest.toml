@@ -2786,6 +2786,8 @@ failure-output = "immediate-final"
 # to the median runner):
 #   1.06 s  editor-core::all a_gather_records_its_gate_once_at_every_taker::a_wide_leaf_keeps_the_witness_record_past_the_pairs_its_boxes_let_through
 #   0.87 s  editor-core::all review_10503_poses_interval::a_union_whose_first_two_members_stand_apart_holds_its_record
+#   0.71 s  editor-core::all a_gather_records_its_gate_once_at_every_taker::two_blocks_carried_together_certify_whole
+#   0.31 s  editor-core::all a_gather_records_its_gate_once_at_every_taker::a_pin_resting_on_another_block_does_not_read_as_its_witness
 #      18 s  editor-core::all a_drive_serves_a_node_result_once::a_drive_over_a_door_is_the_same_with_its_store_on_or_off
 #   0.36 s  editor-core::all a_readers_log_follows_from_what_it_reads::a_counting_that_refuses_is_every_readers
 #    8.8 s  editor-core::all review_door_readers::review_unions_of_unions_copies_and_a_door_read_twice
@@ -4379,6 +4381,8 @@ not (
   (binary_id(editor-core::all) & test(=review_10874::a_mirrored_unions_readers_over_forced_duplicates)) |
   (binary_id(editor-core::all) & test(=a_gather_records_its_gate_once_at_every_taker::a_wide_leaf_keeps_the_witness_record_past_the_pairs_its_boxes_let_through)) |
   (binary_id(editor-core::all) & test(=review_10503_poses_interval::a_union_whose_first_two_members_stand_apart_holds_its_record)) |
+  (binary_id(editor-core::all) & test(=a_gather_records_its_gate_once_at_every_taker::two_blocks_carried_together_certify_whole)) |
+  (binary_id(editor-core::all) & test(=a_gather_records_its_gate_once_at_every_taker::a_pin_resting_on_another_block_does_not_read_as_its_witness)) |
   (binary_id(editor-core::all) & test(=review_10874::a_mirrored_unions_readers_cylinders)) |
   (binary_id(editor-core::all) & test(=review_10874::a_mirrored_unions_readers_blocks)) |
   (binary_id(editor-core::all) & test(=review_10874::a_drives_leaves_count_a_gate_once_per_taker)) |

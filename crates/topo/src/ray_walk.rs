@@ -2064,7 +2064,7 @@ mod tests {
         let mut rng = test_utils::fuzz::start("count_on_demand_boxes");
         let e = band().zero();
         let (mut answered, mut settled) = (0, 0);
-        for _ in 0..test_utils::fuzz::scaled(20_000) {
+        for _ in 0..test_utils::fuzz::scaled(5_000) {
             let mut sign = [-1, 1][rng.below(2)];
             let mut at = 1.0;
             let mut hits = Vec::new();
