@@ -145,10 +145,10 @@ mod driven {
             .collect();
         assert_eq!(
             headline,
-            "a loft joins its sections vertex by vertex, in order from where each outline \
-             starts, but Profile 1 has 4 vertices and Profile 2 is a circle, with no vertices \
-             of its own to join them to. Recourse: write Profile 2 as a split circle of 4 \
-             arcs, turned to start where it should join the start of Profile 1"
+            "the match `in_order` joins the vertices of a loft's sections one to one, but \
+             Profile 1 has 4 vertices and Profile 2 (a circle, read as two arcs) has 2. \
+             Recourse: match them with `struts`, one through every vertex of each, ending part \
+             way along a side where the other has no vertex to join"
         );
         // The viewport's card paints the same sentence, so each surface
         // is told by where it stands.
@@ -156,7 +156,7 @@ mod driven {
         let sentences: Vec<(bool, &str)> = driver
             .screen()
             .iter()
-            .filter(|landed| landed.text.contains("vertex by vertex"))
+            .filter(|landed| landed.text.contains("one to one"))
             .map(|landed| {
                 let at = landed.visible().expect("the sentence is on screen");
                 (viewport.contains_rect(at), landed.text.as_str())

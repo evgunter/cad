@@ -2420,6 +2420,21 @@ impl<S> LoopProgram<S> {
         }
     }
 
+    /// **Whether this loop is written as one circle**, a block's as the
+    /// loop it repeats: a `circle_split` in two draws the same two arcs,
+    /// and they are its author's.
+    #[must_use]
+    pub fn draws_a_circle(&self) -> bool {
+        match self {
+            LoopProgram::Circle { .. } => true,
+            LoopProgram::Each { body, .. } => body.draws_a_circle(),
+            LoopProgram::Chain(_)
+            | LoopProgram::CircleSplit { .. }
+            | LoopProgram::Ellipse { .. }
+            | LoopProgram::Rectangle { .. } => false,
+        }
+    }
+
     /// **How many authored steps this loop has** — the length of the
     /// step axis of `SlotId::Profile { loop_, step, .. }`.
     ///
@@ -3407,10 +3422,9 @@ impl ProfileProgram {
     ///
     /// Every verb that consumes a profile iterates its canonical
     /// positions, and the canonical form keeps the author's start and
-    /// hole order. A loft's sections are the case this settles: the
-    /// skin pairs canonical segment `k` of every section into one wall,
-    /// and this door answers any section through that section's own
-    /// anchor.
+    /// hole order. A loft's sections are the case this settles: its
+    /// struts are found on each section's canonical segments, and this
+    /// door answers any section through that section's own anchor.
     ///
     /// Not persisted, and not a cache: it is rebuilt from the record
     /// beside the geometry it describes.
