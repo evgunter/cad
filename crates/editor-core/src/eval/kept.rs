@@ -61,15 +61,27 @@ struct Version<K, V> {
     key: Arc<K>,
     value: Arc<V>,
     holds: Vec<(usize, usize)>,
-    /// The last run that used it.
-    used: u64,
-    /// The last committed run that did.
+    uses: Uses,
+}
+
+/// Which runs used a result.
+#[derive(Clone, Copy)]
+struct Uses {
+    /// The last that did.
+    last: u64,
+    /// The last committed one.
     committed: Option<u64>,
 }
 
+/// A result being worked out, by its key, and who will use it: the run
+/// whose step makes it, and those that wait for it.
+struct AtWork<K> {
+    key: Arc<K>,
+    uses: Uses,
+}
+
 struct Node<K, V> {
-    /// The keys being worked out.
-    working: Vec<Arc<K>>,
+    working: Vec<AtWork<K>>,
     held: Vec<Version<K, V>>,
     waiting: Vec<Arc<dyn Wake>>,
 }
@@ -135,8 +147,6 @@ pub(crate) struct Claim<N: Ord + Clone, K: Eq, V> {
     kept: Kept<N, K, V>,
     node: N,
     key: Arc<K>,
-    at: u64,
-    state: RunOf,
 }
 
 impl<N: Ord + Clone, K: Eq, V> Kept<N, K, V> {
@@ -203,7 +213,7 @@ impl<N: Ord, K, V> Store<N, K, V> {
         let mut going: Vec<(Option<u64>, u64, &[(usize, usize)])> = (self.nodes.values())
             .flat_map(|node| &node.held)
             .filter(|v| !v.stays(newest, before))
-            .map(|v| (v.committed, v.used, &*v.holds))
+            .map(|v| (v.uses.committed, v.uses.last, &*v.holds))
             .collect();
         going.sort_unstable();
         // Whole runs go: what one run used is used together.
@@ -225,7 +235,7 @@ impl<N: Ord, K, V> Store<N, K, V> {
         let Some(past) = past else { return };
         for node in self.nodes.values_mut() {
             node.held
-                .retain(|v| v.stays(newest, before) || (v.committed, v.used) > past);
+                .retain(|v| v.stays(newest, before) || (v.uses.committed, v.uses.last) > past);
         }
         self.nodes
             .retain(|_, node| !node.held.is_empty() || !node.working.is_empty());
@@ -250,7 +260,7 @@ impl<K: Eq, V> Node<K, V> {
     ) -> Option<Arc<V>> {
         let version = (self.held.iter_mut())
             .find(|version| *version.key == *key && serves(&version.value))?;
-        version.use_by(at, state);
+        version.uses.by(at, state);
         Some(Arc::clone(&version.value))
     }
 }
@@ -258,11 +268,20 @@ impl<K: Eq, V> Node<K, V> {
 impl<K, V> Version<K, V> {
     /// Whether it never goes.
     fn stays(&self, newest: u64, before: Option<u64>) -> bool {
-        self.used == newest || (before.is_some() && self.committed >= before)
+        self.uses.last == newest || (before.is_some() && self.uses.committed >= before)
+    }
+}
+
+impl Uses {
+    fn of(at: u64, state: RunOf) -> Self {
+        Self {
+            last: at,
+            committed: (state == RunOf::Committed).then_some(at),
+        }
     }
 
-    fn use_by(&mut self, at: u64, state: RunOf) {
-        self.used = self.used.max(at);
+    fn by(&mut self, at: u64, state: RunOf) {
+        self.last = self.last.max(at);
         if state == RunOf::Committed {
             self.committed = self.committed.max(Some(at));
         }
@@ -287,23 +306,24 @@ impl<N: Ord + Clone, K: Eq, V> Run<N, K, V> {
         if let Some(value) = slot.serve(&key, serves, (self.at, self.state)) {
             return Asked::Held(value);
         }
-        let on_it = slot.working.iter().any(|of| **of == key);
-        if on_it || slot.working.len() >= AT_ONCE {
+        if let Some(work) = slot.working.iter_mut().find(|work| *work.key == key) {
+            work.uses.by(self.at, self.state);
             slot.waiting.push(Arc::clone(wake));
-            return Asked::Wait(if on_it {
-                Working::OnIt
-            } else {
-                Working::OnOthers
-            });
+            return Asked::Wait(Working::OnIt);
+        }
+        if slot.working.len() >= AT_ONCE {
+            slot.waiting.push(Arc::clone(wake));
+            return Asked::Wait(Working::OnOthers);
         }
         let key = Arc::new(key);
-        slot.working.push(Arc::clone(&key));
+        slot.working.push(AtWork {
+            key: Arc::clone(&key),
+            uses: Uses::of(self.at, self.state),
+        });
         Asked::Start(Claim {
             kept: self.kept.clone(),
             node: node.clone(),
             key,
-            at: self.at,
-            state: self.state,
         })
     }
 }
@@ -322,8 +342,7 @@ impl<N: Ord + Clone, K: Eq, V> Run<N, K, V> {
             key: Arc::new(key),
             holds: (self.kept.weigh)(&value),
             value: Arc::clone(&value),
-            used: self.at,
-            committed: (self.state == RunOf::Committed).then_some(self.at),
+            uses: Uses::of(self.at, self.state),
         });
         value
     }
@@ -345,17 +364,19 @@ impl<N: Ord + Clone, K: Eq, V> Drop for Run<N, K, V> {
 }
 
 impl<N: Ord + Clone, K: Eq, V> Claim<N, K, V> {
-    /// Holds `value`, which the step made, and wakes who waits.
+    /// Holds `value`, which the step made, as used by who waits for it too,
+    /// and wakes them.
     pub(crate) fn publish(self, value: Arc<V>) {
         let holds = (self.kept.weigh)(&value);
         let mut store = self.kept.lock();
-        if let Some(slot) = store.nodes.get_mut(&self.node) {
+        if let Some(slot) = store.nodes.get_mut(&self.node)
+            && let Some(work) = (slot.working.iter()).find(|work| Arc::ptr_eq(&work.key, &self.key))
+        {
             slot.held.push(Version {
                 key: Arc::clone(&self.key),
                 value,
                 holds,
-                used: self.at,
-                committed: (self.state == RunOf::Committed).then_some(self.at),
+                uses: work.uses,
             });
         }
         // The claim's own drop frees its place and wakes who waits.
@@ -369,7 +390,8 @@ impl<N: Ord + Clone, K: Eq, V> Drop for Claim<N, K, V> {
             let Some(slot) = store.nodes.get_mut(&self.node) else {
                 return;
             };
-            slot.working.retain(|key| !Arc::ptr_eq(key, &self.key));
+            slot.working
+                .retain(|work| !Arc::ptr_eq(&work.key, &self.key));
             std::mem::take(&mut slot.waiting)
         };
         for wake in waiting {
@@ -564,6 +586,25 @@ mod tests {
         assert_eq!(kept.held(), 200, "the older run's alone went");
         drop(older);
         assert_eq!(kept.held(), 200);
+    }
+
+    /// **What the newest run waits for is there when it asks again**, though
+    /// the run that made it ends first, and the store is past its bound.
+    /// Red if the result is the older run's alone: it goes as that run ends,
+    /// and the newest makes it again.
+    #[test]
+    fn a_result_that_is_waited_for_is_kept_for_who_waits() {
+        let kept = holding(1);
+        let older = kept.run(RunOf::Preview);
+        let Asked::Start(claim) = older.ask(&"cut", 1, |_| true, &nobody()) else {
+            panic!("nothing holds it")
+        };
+        let newest = kept.run(RunOf::Preview);
+        let asked = newest.ask(&"cut", 1, |_| true, &nobody());
+        assert!(matches!(asked, Asked::Wait(Working::OnIt)));
+        claim.publish(Arc::new(100));
+        drop(older);
+        assert!(!makes(&newest, "cut", 1, 100));
     }
 
     /// What two results share is counted once, and goes with the later of
