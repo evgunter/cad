@@ -50,3 +50,10 @@ traced.
 ## Merged from `the-general-pose-cone-fuzz-row-fails-at-seed-0xadc3f60beda619bb`
 
 A third seed of the same row, `0xadc3f60beda619bb`, failed at the default ε in slow-set probe run 49717612990 (2026-12-16, PR 9448's lane), as a mismatch against the traced section. Not traced: whether it is this straddle is open. Whoever takes this row replays all three seeds.
+
+## 2026-12-25 — a seed at 1e-9 (LEVER, PR 10639's slow rows)
+
+`CAD_FUZZ_SEED=0xe66a7fe93666b83b` at ε = 1e-9 fails the same row with one
+refusal, `DiscriminantStraddle`, on a cone near its apex. It fails the same
+way on `oneround/ev-definite-sign` at `35ae273702b`, before that PR. It was
+not tried on main and is not traced.
