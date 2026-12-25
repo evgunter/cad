@@ -3027,3 +3027,11 @@ Next in that lane: the P1 row `a-parts-findings-fall-silent-where-a-cap-refused-
 
 - **PR 10934**: no more majors than the pole. Every decision of 1,170 tests was compared by name, sign, margin and finality, and none moved at `f64` but by a random seed. Two sites of `edge_wedge.rs` can drop a bound's mark with nothing red; each gets a row. Fix brief `briefs/fix-held-is-arithmetic-over-a-bound.md` (`fc44d463854`). Not taken: a rename of `Held` (PR 10923 is built on it).
 - **PR 10905**: I accepted its fix pass on a read, and its head does not build `topo`: a type change missed two places. The type-check of the merge found it before anything merged. Its lane has the two lines, and the rest is being checked with them patched in. **Lesson:** a lane that says "suites are running at that head" has not built it yet. Ask for the build before the read.
+
+## 2026-12-25 02:57Z: PR 10933's review is in
+
+APPROVE-WITH-FIXES at `56eac22340f`. The rule holds: no refusal lost, no definite answer on a lone bound. One MAJOR, in the record: `closed_bound::verdict` decides the bound before it reads the grid, so an escalation stands ahead of the miss that the grid shows, and the drive reads a node's first escalation. Fix brief `briefs/fix-a-bound-answers-the-side-it-bounds.md` (`006cdd6c574`).
+
+**Decided.** The bound and the measured miss are the two ends of one quantity, so they are one decision, with the measured end read only where the bound has not answered. `off_placement` and any fidelity term with a measured point go through it, which may close `a-wrong-stated-image-is-undecided-…`. An escalation over two ends is final where both lie in one sliver: a split narrows the ends, and the quantity stays in the sliver at every member. No new recourse words.
+
+All four units of the bound fork are reviewed and in their fix passes. Order of merging: 10933, 10934, then 10923 and 10920. **Lesson:** a review of a change to a verdict compares the *log* between the trees, and not only the answers. Two of the four majors of these reviews were in the record.
