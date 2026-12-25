@@ -27,10 +27,15 @@ it is no number, where a box too wide to decide would read otherwise. The fillet
 refuses, so nothing wrong is built. The row's `f64` bodies come before this
 one in the test and pass.
 
-A lead, and not a finding: the last change seen at that read is `03a9dfd53f`
-(2026-12-24, "A sphere face's areas are read about their own loops"). It came
-to main with PR 10193 (NEARPOINT), merged 2026-12-25 09:49Z, so main as of
-that merge's first parent is the commit to try.
+**PR 10193's merge turned it** (NEARPOINT, `ecf6893136`, 2026-12-25): the row is
+red there and green on that merge's first parent, `f8039c9d37`. The merge
+brought `03a9dfd53f` ("A sphere face's areas are read about their own loops").
 
-Not traced: which merge turned it, what makes the area no number, and whether
-a fillet of fewer edges or another radius meets it.
+A second slow row meets the same refusal at the same read, and so a second
+body: `ring_carry_through_by_piece::interval_lane::a_polygonal_ring_decides_at_interval`
+(`crates/sweep/tests/ring_carry_through_by_piece.rs:513`), a box with a ring in it,
+the outer twelve edges filleted at 0.15. It was seen red on `b0ff1ef8da`, a
+branch that held PR 10193's merge. It was not run on the merge's first parent.
+
+Not traced: what makes the area no number, and whether a fillet of fewer edges
+or another radius meets it.

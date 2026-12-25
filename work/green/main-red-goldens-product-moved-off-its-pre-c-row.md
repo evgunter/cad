@@ -29,3 +29,8 @@ Reproduce:
 Done when the merge that moved it is named, and the row is re-cut because the
 move is judged right (the count of words is the same, as an order-only move's
 is) or the move is undone.
+
+**Bracket.** It passes on main at `f78e733a564` (PR 10656's merge), and
+`46bfed604e9` is red. What moved it merged between those two.
+`main-red-the-golden-files-migrated-world-digest-moved.md` is the same red.
+(REACHHOLD, 2026-12-25; run locally at the default ε, `opt-level` 1.)

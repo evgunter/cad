@@ -127,6 +127,45 @@ fn the_stretch_arm_carries_a_uniform_scale() {
     );
 }
 
+/// **A box says no gap for good where a member closes.** The column
+/// `u = 1` runs `w` metres along `v`, and the predecessor's exit is half the
+/// band's zero short in `v`.
+#[test]
+fn a_joint_whose_members_part_is_undecided_over_their_box() {
+    use super::{ChartPeriods, PinMiss, decide_plain_joint};
+    use geom_core::{Decide, Interval, Point2};
+
+    fn joint<T: Decide>(w: T) -> &'static str {
+        let k = || {
+            geom_core::spline::Knots::from(KnotVector::unit_segment(core::num::NonZeroUsize::MIN))
+                .fixture_at(T::from_f64)
+        };
+        let (z, o) = (T::zero(), T::one());
+        let control = [(z, z), (z, o), (o, z), (o, w)].map(|(x, y)| Point3::new(x, z, y));
+        let surface = Surface::Nurbs(Arc::new(
+            NurbsSurface::new(k(), k(), control.to_vec(), vec![o; 4]).unwrap(),
+        ));
+        let image = geom_brep::Pcurve::iso_line_for_tests([0.0, 0.0], [1.0, 0.0]).unwrap();
+        match decide_plain_joint(
+            DescribedChart::of(&surface),
+            &image,
+            z,
+            Point2::new(z, T::from_f64(0.5e-9)),
+            Point3::new(z, z, z),
+            ChartPeriods::of(&surface, band()),
+            band(),
+        ) {
+            Ok(_) => "closes",
+            Err(PinMiss::Discontinuity) => "a gap",
+            Err(PinMiss::Escalated(cause)) if !cause.terminal_sliver => "undecided",
+            Err(_) => "another refusal",
+        }
+    }
+    assert_eq!(joint(1.0), "closes");
+    assert_eq!(joint(100.0), "a gap");
+    assert_eq!(joint(Interval::from_bounds(1.0, 100.0)), "undecided");
+}
+
 /// **The plane arm is 1 by construction, not by default**, and
 /// stays bit-identical: a plane chart's u and v ARE metres.
 #[test]

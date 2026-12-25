@@ -2774,16 +2774,15 @@ fn pair_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
     }
     let asked = core::cell::OnceCell::new();
     let clears = || *asked.get_or_init(clears);
-    let (read, log) = geom_core::k_stats::detached(|| {
+    let read = geom_core::k_stats::sealed(|| {
         surfaces_verdict((a, fa), (b, fb), held, band, evented, charts, &clears)
     });
     // A certified loop is one the two faces hold, so they are not asked.
-    if matches!(read, Ok(Err(why)) if why != SectionRefusal::Loop) && clears() {
-        geom_core::k_stats::splice_superseded(log);
+    if matches!(read.look(), Ok(Err(why)) if *why != SectionRefusal::Loop) && clears() {
+        let _refused = read.superseded();
         return faces();
     }
-    geom_core::k_stats::splice(log);
-    read
+    read.splice()
 }
 
 /// [`pair_verdict`] by the two surfaces' section, `clears` whether the two
@@ -7412,11 +7411,11 @@ fn minted_meeting<T: geom::StoresFoot>(
                     "the census confirms a minted vertex inside a minted edge that the door \
                      reads off it",
                 )),
-                Err(crate::ValidationError::CensusEscalated { .. }) => Err(desync(
+                Err(crate::census::EdgeUnread::Undecided(_)) => Err(desync(
                     "the census confirms a minted vertex inside a minted edge that the door \
                      reads in band",
                 )),
-                Err(_) => Err(desync(
+                Err(crate::census::EdgeUnread::Refused(..)) => Err(desync(
                     "the census confirms a minted vertex inside a minted edge whose edge the \
                      door does not read",
                 )),
@@ -9392,7 +9391,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                     pair: geom_brep::SurfacePair::new(sphere, plane),
                     selector: geom_brep::CurveSelector::Witness(carrier.mid_point(T::zero(), span)),
                 },
-                carrier,
+                carrier: geom_brep::StatedCurve::new(carrier),
                 param_start: T::zero(),
                 param_end: span,
             },
