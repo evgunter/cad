@@ -231,3 +231,14 @@ register lowers as each goes. (BOXFINISH reader-door lane)
   (`a-flush-unions-record-parts-where-an-edges-end-moves-along-its-own-line`).
   That pair's overlap is decided on its bare length since, and no longer shows it. The answer
   that an undecided overlap gives is still left out of the record. (BOXFINISH)
+- 2026-12-25 — **`stands::ladder` as `shell_witness::complex_side` reads it is
+  one question** (BOXFINISH, `ShellWitnessRead::Side`): the parting measured
+  above, of 2026-12-24. Its answer is `In`, `Out`, or that every witness lies
+  on the boundary, which its callers go on from. With a witness left
+  undecided and none that reads a side it stands unanswered. The points tried
+  for a face's interior are superseded with it (`stands::PointRead`). Rows:
+  `boolean/complex_side_rows.rs`. Left as they are: `stands::witness_insides`,
+  the ladder's other reader, and `ladder_agreeing`, whose search for a point
+  keeps what it left undecided, since that ladder checks the premise. A face
+  none of whose points certifies, with one undecided, still leaves that
+  escalation where a later face answers, so such a leaf splits. (BOXFINISH)

@@ -46,6 +46,8 @@ side of it. No body differs.
 `round hole slides` and `square hole, level with a notch` certify because the
 first point tried clears the hole at every member.
 
-**Done** when the document certifies, and a face whose edges are lines and
-circle arcs has its witness by evaluation alone, as the side reader's aim has
-(`side_reader::loop_aim`).
+**The cure.** The side is one question, and the points tried are steps of its
+route: the same reader and the same cure as
+`a-section-loops-side-leaves-the-witnesses-it-passed-on-the-record-so-a-round-hole-that-grows-parts`.
+
+**Done** when the document certifies whole.
