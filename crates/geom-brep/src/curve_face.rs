@@ -358,6 +358,9 @@ pub struct WithEdge<T: geom_core::Real> {
     pub settled: bool,
     /// Whether the two read as one curve ([`BoundaryReading::shared`]).
     pub one_curve: bool,
+    /// Whether they share a run of positive length
+    /// ([`BoundaryReading::shared`]).
+    pub shares_a_run: bool,
 }
 
 /// **The boundary pass**: `span` read against a face's boundary, given
@@ -443,6 +446,7 @@ impl<T: Decide> Located<T> {
             kinds: self.reading.meetings.iter().filter_map(of_edge).collect(),
             settled: !self.unsettled.contains(&edge),
             one_curve: self.reading.shared.iter().any(|&(i, _)| i == edge),
+            shares_a_run: self.reading.shared.contains(&(edge, true)),
         }
     }
 
