@@ -20,7 +20,7 @@ use core::f64::consts::{FRAC_PI_2, PI, TAU};
 use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
 use profile::test_support::bulge_loop;
 use profile::{ProfileLoop, RawLoop};
-use sweep::test_support::{finished, rigid_places, turn_about};
+use sweep::test_support::{rigid_places, turn_about};
 use sweep::{LoftMatch, Revolution, loft_body, revolve};
 use topo::{AtRestBody, BooleanError};
 
