@@ -391,22 +391,22 @@ fn which_edges_a_path_passed_over_is_on_no_record() {
         .iter()
         .flat_map(|u| [(*u, 0.6), (*u, 1.0), (*u, 1.4)])
     {
-        let foot = || THIN.foot(&region, at);
+        let foot = THIN.foot(&region, at);
         let bracket = Bracket::open();
-        let inside = region::walk(&region, foot(), &[], band()).unwrap();
+        let inside = region::walk(&region, foot, &[], band()).unwrap();
         let record = bracket.finish();
         assert!(record.escalations.is_empty(), "{at:?}: {record:?}");
         let [side] = &record.verdicts[..] else {
             panic!("{at:?}: the side, and nothing else: {record:?}");
         };
-        assert_eq!(side.sign == Sign::Positive, inside, "{at:?}");
+        assert_eq!(side.sign == Sign::Negative, inside, "{at:?}");
         assert_eq!(side.predicate, TorusRegionRead::Read.erased(), "{at:?}");
         sides.push(inside);
         // The path that answered, its own record: where among its readings an
         // edge is shown clear.
         let route = region::schedule(&region).find_map(|path| {
             let bracket = Bracket::open();
-            let read = region::read_path(&region, foot(), path, band());
+            let read = region::read_path(&region, foot, path, band());
             let route = bracket.finish().verdicts;
             let clear = |v: &geom_core::k_stats::Verdict| {
                 v.predicate == TorusRegionRead::Component.erased() && v.sign == Sign::Positive
