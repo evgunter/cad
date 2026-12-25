@@ -31104,7 +31104,7 @@ mod edges_meet_rows {
         };
         assert!(width(met.point) < eps(), "as read: {}", width(met.point));
         let (ea, eb) = (geo.line_edge(a).unwrap(), geo.line_edge(b).unwrap());
-        let placed = curved::segments_meeting(&body, ea, eb, band(), &mut Vec::new());
+        let placed = super::curved::segments_meeting(&body, ea, eb, band(), &mut Vec::new());
         let at = |p: Point3<Interval>| [p.x, p.y, p.z].map(|c| (c.lo(), c.hi()));
         assert_eq!(at(met.point), at(placed.unwrap().unwrap().point));
         assert_ne!(at(met.point), at(super::ee_cross_point(ea, eb)));
