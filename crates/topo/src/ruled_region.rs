@@ -812,11 +812,11 @@ impl<T: geom::StoresFoot> Paths<T> for RuledFaceRegion<T> {
     ) -> Result<(LegShape<T>, End<T>, impl FnOnce() -> Result<Leg<T>, Fault>), Fault> {
         let surface = self.charted.surface();
         let opening = self.opening(p, band)?;
-        let target = QueryFoot::read(surface, target, band);
-        let ((up, vp), (ut, vt)) = ((p.uv().x, p.uv().y), (target.uv().x, target.uv().y));
+        let (up, vp) = (p.uv().x, p.uv().y);
         // Both corners lie on `p`'s nappe, so the path does too, wherever
         // the target lies: it only steers.
         let (leg, end, corner) = if first == LegFamily::Parallels {
+            let ut = QueryFoot::read(surface, target, band).uv().x;
             let corner = QueryFoot::of_chart(surface, geom_core::Point2::new(ut, vp));
             let LegShape::Parallel(round) = self.parallel(p, first_forward)?.course else {
                 unreachable!("a parallel leg is round")
@@ -826,6 +826,7 @@ impl<T: geom::StoresFoot> Paths<T> for RuledFaceRegion<T> {
             // Along `p`'s ruling to `target`'s parallel: the side it lies
             // is decided, and a target on `p`'s own parallel is the
             // parallel's to read.
+            let vt = region::level(surface, target, band);
             let (v, gap) = match self.surface {
                 Ruled::Cylinder { .. } => (vt, vt - vp),
                 Ruled::Cone { .. } => {

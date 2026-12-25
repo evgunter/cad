@@ -511,17 +511,22 @@ impl<T: geom::StoresFoot> Paths<T> for TorusFaceRegion<T> {
         band: Band,
     ) -> Result<(Round<T>, End<T>, impl FnOnce() -> Result<Leg<T>, Fault>), Fault> {
         let surface = self.charted.surface();
-        let target = QueryFoot::read(surface, target, band);
-        let ((up, vp), (ut, vt)) = ((p.uv().x, p.uv().y), (target.uv().x, target.uv().y));
+        let (up, vp) = (p.uv().x, p.uv().y);
         let (leg, corner) = match first {
-            LegFamily::Parallels => (
-                self.parallel(p, first_forward)?,
-                QueryFoot::of_chart(surface, geom_core::Point2::new(ut, vp)),
-            ),
-            LegFamily::Crossing => (
-                self.meridian(p, first_forward)?,
-                QueryFoot::of_chart(surface, geom_core::Point2::new(up, vt)),
-            ),
+            LegFamily::Parallels => {
+                let ut = QueryFoot::read(surface, target, band).uv().x;
+                (
+                    self.parallel(p, first_forward)?,
+                    QueryFoot::of_chart(surface, geom_core::Point2::new(ut, vp)),
+                )
+            }
+            LegFamily::Crossing => {
+                let vt = region::level(surface, target, band);
+                (
+                    self.meridian(p, first_forward)?,
+                    QueryFoot::of_chart(surface, geom_core::Point2::new(up, vt)),
+                )
+            }
         };
         let end = End {
             place: leg.course.arc(corner.at()),

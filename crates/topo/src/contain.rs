@@ -1294,12 +1294,21 @@ fn sphere_face_containment<T: geom_brep::ScalarLanes>(
         Ok(Sign::Positive | Sign::Negative) => return Ok(CurvedPlacement::OffCarrier),
         Err(diag) => return Err(ContainError::on(ContainDecision::Carrier, diag.erased())),
     }
-    let region = match crate::sphere_region::sphere_face_region(body, face) {
-        Ok(Some(region)) => region,
-        Ok(None) => return Ok(CurvedPlacement::Trim(None)),
-        Err(e) => return Err(solid_err(e)),
-    };
-    region_placement(face, region.contains(q, band))
+    trimmed(body, face, q, band)
+}
+
+/// The region's side of `q`, a point on `face`'s carrier: the last step of
+/// each analytic arm, through the region its kind has ([`FaceRegion::of`]).
+fn trimmed<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    q: Point3<T>,
+    band: Band,
+) -> Result<CurvedPlacement, ContainError> {
+    match FaceRegion::of(body, face).map_err(solid_err)? {
+        Some(region) => region_placement(face, region.contains_beside(q, &[], band)),
+        None => Ok(CurvedPlacement::Trim(None)),
+    }
 }
 
 /// A region reading's verdict ([`crate::sphere_region`],
@@ -1424,12 +1433,7 @@ fn torus_face_containment<T: geom_brep::ScalarLanes>(
         Ok(Sign::Positive | Sign::Negative) => return Ok(CurvedPlacement::OffCarrier),
         Err(diag) => return Err(ContainError::on(ContainDecision::Carrier, diag.erased())),
     }
-    let region = match crate::torus_region::torus_face_region(body, face) {
-        Ok(Some(region)) => region,
-        Ok(None) => return Ok(CurvedPlacement::Trim(None)),
-        Err(e) => return Err(solid_err(e)),
-    };
-    region_placement(face, region.contains(q, band))
+    trimmed(body, face, q, band)
 }
 
 /// The CYLINDER and CONE arm of [`curved_face_containment`], reached
@@ -1458,12 +1462,7 @@ fn ruled_face_containment<T: geom_brep::ScalarLanes>(
         Ok(Sign::Positive | Sign::Negative) => return Ok(CurvedPlacement::OffCarrier),
         Err(diag) => return Err(ContainError::on(ContainDecision::Carrier, diag.erased())),
     }
-    let region = match crate::ruled_region::ruled_face_region(body, face) {
-        Ok(Some(region)) => region,
-        Ok(None) => return Ok(CurvedPlacement::Trim(None)),
-        Err(e) => return Err(solid_err(e)),
-    };
-    region_placement(face, region.contains(q, band))
+    trimmed(body, face, q, band)
 }
 
 /// **A curved face's region, to read cut to some of its surface cycles**:
@@ -1495,34 +1494,81 @@ enum FaceRegion<T: geom_core::Real> {
     Ruled(crate::ruled_region::RuledFaceRegion<T>),
 }
 
-impl<T: geom_brep::ScalarLanes> CycleSides<T> {
-    /// `face`'s region, every surface cycle of it kept. `None` where no door
-    /// reads one: a plane, a spline chart, or an edge of a kind the face's
-    /// door does not admit.
+impl<T: geom_brep::ScalarLanes> FaceRegion<T> {
+    /// `face`'s region by its surface's kind, the one choice of it for a
+    /// reading in the face. `None` where no door reads one: a plane, a spline
+    /// chart, or an edge of a kind the face's door does not admit.
     ///
     /// # Errors
     ///
-    /// The region's builder refusing.
-    pub(crate) fn of(body: &Body<T>, face: FaceKey) -> Result<Option<Self>, ContainError> {
+    /// A face with no surface yet, or the region's builder refusing.
+    fn of(
+        body: &Body<T>,
+        face: FaceKey,
+    ) -> Result<Option<Self>, crate::solid_contain::PointInSolidError> {
         use crate::{ruled_region, sphere_region, torus_region};
-        let surface = body.proven_face(face).surface().map_err(|_| {
-            ContainError::Curved(crate::solid_contain::PointInSolidError::PendingFace { face })
-        })?;
-        let region = match surface {
+        let surface = body
+            .proven_face(face)
+            .surface()
+            .map_err(|_| crate::solid_contain::PointInSolidError::PendingFace { face })?;
+        Ok(match surface {
             geom::Surface::Cylinder { .. } | geom::Surface::Cone { .. } => {
-                ruled_region::ruled_face_region(body, face).map(|r| r.map(FaceRegion::Ruled))
+                ruled_region::ruled_face_region(body, face)?.map(Self::Ruled)
             }
             geom::Surface::Sphere { .. } => {
-                sphere_region::sphere_face_region(body, face).map(|r| r.map(FaceRegion::Sphere))
+                sphere_region::sphere_face_region(body, face)?.map(Self::Sphere)
             }
             geom::Surface::Torus { .. } | geom::Surface::Spindle { .. } => {
-                torus_region::torus_face_region(body, face).map(|r| r.map(FaceRegion::Torus))
+                torus_region::torus_face_region(body, face)?.map(Self::Torus)
             }
             geom::Surface::Plane { .. } | geom::Surface::Nurbs(_) | geom::Surface::Approx(_) => {
-                Ok(None)
+                None
             }
-        };
-        Ok(region.map_err(solid_err)?.map(|region| Self {
+        })
+    }
+
+    /// The door's reading of `q` beside the points `placed`.
+    fn contains_beside(
+        &self,
+        q: Point3<T>,
+        placed: &[Placed<T>],
+        band: Band,
+    ) -> Result<Option<bool>, RegionRefusal> {
+        match self {
+            Self::Sphere(region) => region.contains_beside(q, placed, band),
+            Self::Torus(region) => region.contains_beside(q, placed, band),
+            Self::Ruled(region) => region.contains_beside(q, placed, band),
+        }
+    }
+}
+
+#[cfg(test)]
+impl CycleSides<f64> {
+    /// A ruled region built by hand, no point placed.
+    pub(crate) fn fixture(region: crate::ruled_region::RuledFaceRegion<f64>) -> Self {
+        Self {
+            face: FaceKey::default(),
+            region: FaceRegion::Ruled(region),
+            placed: Vec::new(),
+        }
+    }
+
+    /// The points kept.
+    pub(crate) fn placed(&self) -> &[Placed<f64>] {
+        &self.placed
+    }
+}
+
+impl<T: geom_brep::ScalarLanes> CycleSides<T> {
+    /// `face`'s region, every surface cycle of it kept, or `None`
+    /// ([`FaceRegion::of`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`FaceRegion::of`]'s.
+    pub(crate) fn of(body: &Body<T>, face: FaceKey) -> Result<Option<Self>, ContainError> {
+        let region = FaceRegion::of(body, face).map_err(solid_err)?;
+        Ok(region.map(|region| Self {
             face,
             region,
             placed: Vec::new(),
@@ -1562,12 +1608,7 @@ impl<T: geom_brep::ScalarLanes> CycleSides<T> {
         q: Point3<T>,
         band: Band,
     ) -> Result<CurvedPlacement, ContainError> {
-        let placed = &self.placed;
-        let reading = match &self.region {
-            FaceRegion::Sphere(region) => region.contains_beside(q, placed, band),
-            FaceRegion::Torus(region) => region.contains_beside(q, placed, band),
-            FaceRegion::Ruled(region) => region.contains_beside(q, placed, band),
-        };
+        let reading = self.region.contains_beside(q, &self.placed, band);
         if let Ok(Some(inside)) = reading {
             if self.placed.len() == PLACED {
                 self.placed.remove(0);

@@ -405,6 +405,21 @@ impl<T: Decide> QueryFoot<T> {
     }
 }
 
+/// **The parallel a path aims at through `target`**, by `target`'s second
+/// chart coordinate alone ([`geom::Surface::chart_second`]): a corner on the
+/// query's own crossing leg takes nothing else of it, so an azimuth of
+/// `target`'s that is in band is not on the path's record.
+///
+/// # Panics
+///
+/// As [`QueryFoot::read`].
+pub(crate) fn level<T: Decide>(surface: &geom::Surface<T>, target: Point3<T>, band: Band) -> T {
+    let Ok(v) = surface.chart_second(target, band) else {
+        unreachable!("a region door reads an analytic surface")
+    };
+    v
+}
+
 /// **Where `leg` meets `edge`**: each meeting's point and its reach, the
 /// edge's parameter there, and whether it lies within the band of an end
 /// of the edge ([`Landing`]): the co-surface arm's reading of the pair
@@ -781,6 +796,13 @@ fn decided_clear(clear: impl FnOnce() -> bool) -> bool {
 /// stand less than the band to its own side, and it is at most the band off
 /// the surface: less than twice the band from the leg, and whatever bounds
 /// its distance from below says so. No such edge is called clear.
+///
+/// **What it assumes**: the edge stands at most this band off the surface,
+/// so the band is no finer than the one the body was built at, as one
+/// tolerance a run gives (`docs/DESIGN.md` `[tolerance.epsilon]`). Crossing
+/// the edge assumes nothing of the kind, since it reads the edge's foot. At
+/// a finer band an edge that bounds the face can be cleared of a leg that
+/// crosses its foot, and the side read is wrong.
 fn past_twice_the_band<N: geom_core::Names, V: Decide>(apart: V, row: N, band: Band) -> bool {
     let Ok(padded) = band.padded(band.escalate()) else {
         return false;
@@ -1218,7 +1240,8 @@ pub(crate) trait Course<T: Decide>: Placing<T> {
 
     /// **Whether `edge` is decided clear of the leg along the course to
     /// `end`** (without one, its whole run), on `row`: no point of it is on
-    /// the leg or within the band of it. `false` where that is not decided,
+    /// the leg or within the band of it, and on a round course within twice
+    /// the band ([`past_twice_the_band`]). `false` where that is not decided,
     /// and for a course that has no such reading: the crossing is then read.
     fn clear_of<N: geom_core::Names>(
         &self,
@@ -1470,7 +1493,9 @@ pub(crate) enum Path<T: geom_core::Real> {
     /// the parallel passes the point ([`Places::passes`]: a cone's corner is
     /// on `p`'s nappe, wherever the point is) and every edge is decided clear
     /// of both legs ([`Leg::clear_of`]), and the path reads nothing
-    /// otherwise. No edge is crossed for it.
+    /// otherwise. No edge is crossed for it. Which points are placed decides
+    /// which path answers, so whether `p` is answered or refused, and what a
+    /// refusal names, can depend on them; the side of an answer does not.
     Joined(Placed<T>),
     /// `p`'s leg of the `family`, run `forward` or back.
     Single { family: LegFamily, forward: bool },

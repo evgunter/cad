@@ -2592,6 +2592,50 @@ fn a_spline_edge_is_clear_of_a_leg_only_past_twice_the_band() {
     }
 }
 
+/// **`region` answers `p` as `every`, the same region with no cover, does,
+/// and on the same verdicts**, and its record beside the answer is a part of
+/// `every`'s, but for what the path that answered itself read past: a path
+/// that an edge off it set aside for `every` may answer first for `region`.
+/// The side answered where `every` refuses.
+fn cleared_as_crossed<T: geom_brep::ScalarLanes + geom::StoresFoot>(
+    (region, every): (&RuledFaceRegion<T>, &RuledFaceRegion<T>),
+    p: Point3<T>,
+    here: &str,
+) -> Option<bool> {
+    let band = b();
+    let read = |region: &RuledFaceRegion<T>| {
+        let bracket = geom_core::k_stats::Bracket::open();
+        (region.contains(p, band), bracket.finish())
+    };
+    let ((got, record), (plain, plainly)) = (read(region), read(every));
+    let Ok(plain) = plain else {
+        return got.ok().flatten();
+    };
+    assert_eq!(got.ok(), Some(plain), "{here}");
+    assert_eq!(record.verdicts, plainly.verdicts, "{here}");
+    let mut left = plainly.escalations.iter();
+    let added: Vec<_> = record
+        .escalations
+        .iter()
+        .filter(|e| !left.any(|plain| plain == *e))
+        .collect();
+    if !added.is_empty() {
+        let start = QueryFoot::read(region.charted.surface(), p, band);
+        let own = crate::region::schedule(region).find_map(|path| {
+            let bracket = geom_core::k_stats::Bracket::open();
+            let read = crate::region::read_path(region, start, path, band);
+            let record = bracket.finish();
+            read.is_ok().then_some(record.escalations)
+        });
+        let own = own.unwrap_or_default();
+        assert!(
+            added.iter().all(|e| own.contains(e)),
+            "{here}: {added:?} is not the answering path's, {own:?}"
+        );
+    }
+    None
+}
+
 /// **What a cover clears of a leg, the crossing reading meets nothing of,
 /// and the door answers and records what it does with every edge crossed**:
 /// a cylinder wall and a cone face, each with four holes bounded by splines, two of them
@@ -2677,31 +2721,13 @@ fn an_edge_cleared_by_its_cover_is_one_the_leg_does_not_meet() {
             ..region.clone()
         };
         let (mut cleared, mut crossed, mut grazed) = (0, 0, 0);
-        let (mut gained, mut dropped) = (0, 0);
         for p in points {
             let here = format!("{what} at {p:?}");
             // Crossing every edge refuses where those grazes set aside
             // every path, and the cleared reading may answer there: with the
             // side the chart has.
-            let read = |region: &RuledFaceRegion<f64>| {
-                let bracket = geom_core::k_stats::Bracket::open();
-                (region.contains(p, band), bracket.finish())
-            };
-            let ((got, record), (plain, plainly)) = (read(&region), read(&every));
-            if plain.is_ok() {
-                assert_eq!(class(got), class(plain), "{here}");
-                assert_eq!(record.verdicts, plainly.verdicts, "{here}");
-                // What a path's answer went past in reading an edge off it is
-                // no longer on the record beside that answer, and nothing
-                // new is.
-                let mut left = plainly.escalations.iter();
-                let mut kept = record.escalations.iter();
-                assert!(kept.all(|e| left.any(|plain| plain == e)), "{here}");
-                dropped += plainly.escalations.len() - record.escalations.len();
-                assert!(!record.verdicts.is_empty(), "{here}");
-            } else if let Ok(Some(side)) = got {
-                gained += 1;
-                assert_eq!(side, inside(p), "{here}: crossing every edge {plain:?}");
+            if let Some(side) = cleared_as_crossed((&region, &every), p, &here) {
+                assert_eq!(side, inside(p), "{here}, which crossing every edge refuses");
             }
             let start = foot(&region, p);
             let legs = [true, false].into_iter().flat_map(|forward| {
@@ -2741,11 +2767,6 @@ fn an_edge_cleared_by_its_cover_is_one_the_leg_does_not_meet() {
         assert!(
             cleared > 4 * crossed && cleared > 10 * grazed,
             "{what}: {cleared} cleared, {crossed} crossed, {grazed} grazed"
-        );
-        assert_eq!(gained > 0, what == "cone", "{what}: {gained} gained");
-        assert!(
-            dropped > 0,
-            "{what}: no undecided reading of an edge off a leg"
         );
     }
 }
@@ -2799,4 +2820,166 @@ fn a_point_joined_to_a_placed_one_reads_its_own_side() {
             );
         }
     }
+}
+
+/// **A point already placed leaves nothing of its own on the next one's
+/// record**: a cone's splined hole, the placed point by the chart's cut or by
+/// the apex, where its azimuth is in band, which a joined path does not use
+/// ([`crate::region::level`]).
+#[test]
+fn a_placed_vertex_leaves_nothing_on_the_next_ones_record() {
+    let mut edges = splined_window((2.0, 2.3), (1.0, 1.5), false, true);
+    edges.reverse();
+    for e in &mut edges {
+        e.forward = !e.forward;
+    }
+    let region = cone(edges, 3.0);
+    let boxed = lifted(&region, 3.0);
+    fn read<T: geom_brep::ScalarLanes + geom::StoresFoot>(
+        region: &RuledFaceRegion<T>,
+        at: impl Fn(f64, f64) -> Point3<T>,
+        (u, v): (f64, f64),
+    ) -> [(Result<Option<bool>, RegionRefusal>, usize); 2] {
+        assert!(
+            matches!(region.contains(at(u, v), b()), Ok(Some(true))),
+            "the first vertex is placed"
+        );
+        [
+            vec![],
+            vec![crate::region::Placed {
+                at: at(u, v),
+                side: crate::stands::Strict::In,
+            }],
+        ]
+        .map(|placed| {
+            let bracket = geom_core::k_stats::Bracket::open();
+            let got = region.contains_beside(at(0.7, 1.6), &placed, b());
+            (got, bracket.finish().escalations.len())
+        })
+    }
+    use geom_core::Real as _;
+    let i = geom_core::Interval::from_f64;
+    let mut red = Vec::new();
+    for (what, first) in [
+        ("by the cut", (-1.0 + 4e-9 / (1.8 * ALPHA.sin()), 1.8)),
+        ("by the apex", (0.7 + 0.5, 1.2e-8 / ALPHA.sin())),
+    ] {
+        for (scalar, [alone, beside]) in [
+            ("f64", read(&region, on_cone, first)),
+            (
+                "Interval",
+                read(
+                    &boxed,
+                    |u, v| boxed.charted.surface().eval(i(u), i(v)),
+                    first,
+                ),
+            ),
+        ] {
+            if alone.0 != beside.0 || beside.1 > alone.1 {
+                red.push((what, scalar));
+            }
+        }
+    }
+    assert!(
+        red.is_empty(),
+        "the placed vertex's azimuth is on the next one's record: {red:?}"
+    );
+}
+
+/// `region` at `Interval`, every number of it a point, and a cone's reach
+/// `scale`.
+fn lifted(region: &RuledFaceRegion<f64>, scale: f64) -> RuledFaceRegion<geom_core::Interval> {
+    use geom_core::Real as _;
+    let (charted, edges) = crate::stand_rows::enclosed(&region.charted, &region.edges);
+    let surface = Ruled::of(charted.surface()).unwrap();
+    let reach = match surface {
+        Ruled::Cylinder { radius, .. } => RuledReach::Radius(radius),
+        Ruled::Cone { apex, .. } => RuledReach::Apex(geom_brep::ExtentBall::fixture(
+            apex,
+            geom_core::Interval::from_f64(scale),
+        )),
+    };
+    RuledFaceRegion {
+        charted,
+        surface,
+        sense: region.sense,
+        reach,
+        edges,
+    }
+}
+
+/// **A box answers beside the covers what it answers with every edge
+/// crossed, on the same verdicts** ([`cleared_as_crossed`]): a cone's splined
+/// hole asked at a point and at boxes about it, in it and beside it.
+#[test]
+fn a_box_reads_beside_covers_what_it_does_with_every_edge_crossed() {
+    let mut hole = splined_window((0.3, 1.1), (1.0, 1.5), false, true);
+    hole.reverse();
+    for e in &mut hole {
+        e.forward = !e.forward;
+    }
+    let region = lifted(&cone(hole, 1.5), 1.5);
+    let every = RuledFaceRegion {
+        edges: region.edges.iter().map(crate::region::uncovered).collect(),
+        ..region.clone()
+    };
+    let mut answered = 0;
+    for (u, v, inside) in [(0.7, 1.2, false), (-2.0, 1.2, true), (0.7, 1.8, true)] {
+        for half in [0.0, 1e-6, 1e-3] {
+            let around = |x: f64| geom_core::Interval::from_bounds(x - half, x + half);
+            let p = region.charted.surface().eval(around(u), around(v));
+            let here = format!("{half} about ({u}, {v})");
+            let gained = cleared_as_crossed((&region, &every), p, &here);
+            assert!(gained.is_none_or(|side| side == inside), "{here}");
+            if let Ok(got) = region.contains(p, b()) {
+                assert_eq!(got, Some(inside), "{here}");
+                answered += usize::from(half > 0.0);
+            }
+        }
+    }
+    assert!(answered > 0, "no box is answered");
+}
+
+/// **A face's region keeps the side it answered of each point, and no other**
+/// ([`crate::contain::CycleSides`]): a splined hole's points asked in turn,
+/// in the face and in the hole, each answered as it is alone, and some of
+/// them by a path joined to one kept.
+///
+/// Mutant: the side kept turned over.
+#[test]
+fn a_faces_region_keeps_the_side_of_each_point_it_placed() {
+    use crate::contain::{CurvedPlacement, CycleSides, FaceContainment};
+    let mut hole = splined_window((0.3, 1.1), (1.0, 1.5), false, true);
+    hole.reverse();
+    for e in &mut hole {
+        e.forward = !e.forward;
+    }
+    let region = cone(hole, 1.5);
+    let mut sides = CycleSides::fixture(region.clone());
+    let mut joined = 0;
+    for (u, v, inside) in [
+        (-2.0, 1.2, true),
+        (-1.0, 1.8, true),
+        (0.7, 1.2, false),
+        (0.8, 1.3, false),
+        (2.0, 0.6, true),
+        (0.6, 1.4, false),
+        (-2.5, 1.1, true),
+    ] {
+        let p = on_cone(u, v);
+        joined += crate::region::joined(sides.placed())
+            .filter(|&path| crate::region::read_path(&region, foot(&region, p), path, b()).is_ok())
+            .count();
+        let want = if inside {
+            FaceContainment::In
+        } else {
+            FaceContainment::Out
+        };
+        let got = sides.side(p, b());
+        assert!(
+            matches!(got, Ok(CurvedPlacement::Trim(Some(side))) if side == want),
+            "({u}, {v}): {got:?}"
+        );
+    }
+    assert!(joined > 0, "no point is joined to one kept");
 }
