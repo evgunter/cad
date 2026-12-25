@@ -2,8 +2,9 @@
 id: a-parts-findings-fall-silent-where-a-cap-refused-what-they-are-read-off
 kind: issue
 title: Where a cap refuses a node beside a part's product, the instance reports no finding and does not say that it could not look
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-25
 priority: P1
 cost: M
 ---
@@ -66,3 +67,17 @@ content key, though, and different findings under it.
 
 `an_evaluation_reports_the_factor_it_needed::an_instance_at_its_need_carries_the_findings_that_it_carried`
 has the document.
+
+## Resolution (2026-12-25)
+
+Each node of a part that a cap refused crosses the seam as a could-not-look
+finding, `AtRestEvidence::CapReached` (`checks::at_rest::cap_readings`), with
+the node, the cap and the factor that did not do. It goes the way of the
+part's other findings, so every host up the route says it once. In Python it
+is `cap_reached`, inside a `carried`.
+
+It is one for each refused node, and not one for each `⊔` that the refusal
+poisoned: the rows of the coincidence door and the verdicts of the part's
+assertions are read off the other nodes too. That covers a quieting that a
+cap took away: the overlap is loud, and the finding beside it names the cap.
+The document is not told which overlap it is.

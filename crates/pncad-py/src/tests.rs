@@ -3849,7 +3849,7 @@ fn every_check_evidence_arm_projects_the_payload_it_carries() {
         );
     }
     let capped = at_rest(A::CapReached {
-        node: pncad::document::RecipeNodeId::default(),
+        node: box_doc("capped").2,
         capped: geom_core::test_support::sample_capped_for_a_refusals_text(
             pncad::geom_brep::offset_fit::OFFSET_FIT_SAMPLE_CAP,
             1,
