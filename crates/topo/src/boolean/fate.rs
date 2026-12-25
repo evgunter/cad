@@ -323,9 +323,10 @@ pub(super) fn border_fates<T: geom_core::Real>(
 /// **The cut's placement limits**: the poses where the rules here
 /// cannot place a chord or a ring in the dropped face as the face stands.
 /// Each is a pose the cut has no rule for, not a defect: a key that does
-/// not resolve is [`BooleanError::JoinDesync`], a reading in band is
-/// [`BooleanError::Escalated`], and an Euler operator's refusal is its
-/// own; none of those is one.
+/// not resolve is [`BooleanError::JoinDesync`], and an Euler operator's
+/// refusal is its own; neither is one. A reading in band is
+/// [`BooleanError::Escalated`] and none either, but for the middle of an
+/// edge that would have placed a ring ([`CutError::Open`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Limit {
     /// A chord's end reads in no corner of the dropped face.
@@ -364,7 +365,8 @@ impl Limit {
                 "a fate cut's end on an edge of its face's division is held by no one piece beside it"
             }
             Self::RingUnplaced => {
-                "a ring of a face a fate cut divides is placed at none of its vertices"
+                "no vertex or edge of a ring says which piece of a face that a fate cut divides holds it, \
+                 or two edges say two"
             }
             Self::ClosedAtOneVertex => {
                 "a fate cut along a closed kept edge has both ends at one vertex of the dropped face"
@@ -384,7 +386,10 @@ pub(super) enum CutError {
     Limit(Limit),
     /// A placement limit met because a reading was left open. The section
     /// path refuses with the reading, which a smaller box may close; a
-    /// containment fallback leaves the face uncut, as at any limit.
+    /// containment fallback leaves the face uncut, as at any limit. The
+    /// reading stays on the record there, since a member that decides it
+    /// divides the face and names its pieces: over a box all in band no leaf
+    /// certifies.
     Open(Limit, BooleanError),
     /// Any other refusal.
     Refused(BooleanError),
@@ -1271,12 +1276,6 @@ struct Run<T: Decide> {
     curve: geom_brep::EdgeCurve<T>,
 }
 
-/// A point inside `curve`.
-fn middle<T: Decide>(curve: &geom_brep::EdgeCurve<T>) -> Point3<T> {
-    let (t0, t1) = curve.params();
-    curve.carrier().mid_point(t0, t1)
-}
-
 /// Moves each ring of `old` that the division's new face `new` holds
 /// into it (Mäntylä's `laringmv`): a lone vertex minted for a later cut,
 /// or a cut's dangling run; the division's own `remainder`, where it
@@ -1287,24 +1286,24 @@ fn middle<T: Decide>(curve: &geom_brep::EdgeCurve<T>) -> Point3<T> {
 ///
 /// **A ring whose every vertex lies on `new`'s boundary is read by the
 /// edges at them**, at the middle of each: its own, and the chords the cut
-/// has still to draw from it (`owed`), which a lone vertex is there for. A
-/// vertex minted at one kept corner stands so where another kept face,
-/// divided off first, has an edge through the corner: two wedges may touch
-/// along a line and share no vertex there.
+/// has still to draw from it (`owed`), which a lone vertex is there for.
+/// Two wedges may touch along a line and share no vertex on it, so that a
+/// corner of the one stands inside an edge of the other, divided off first.
 ///
-/// None of them crosses the division, since each runs along an edge of the
-/// kept copy, and so does the division, and two edges of one valid body
-/// touch and never cross. So a middle that is strictly inside or outside speaks for
-/// its whole edge. A middle on the boundary says nothing, whether its edge
-/// runs along the division or only touches it there: where no other middle
-/// decides, that is a typed refusal and never a wrong home. Every
-/// middle is asked, and they must agree: a vertex that several kept corners share can
-/// hold chords on both sides, and then no one piece is the ring's
+/// One decided point speaks for a whole edge, as for a whole ring, under the
+/// one premise: the division does not cross it (`chord_join::paths_rung`).
+/// It does not here, since each edge and the division itself run along the
+/// kept copy's edges, and two edges of one valid body never cross. **Under
+/// that premise no ring is given a wrong home**: a middle on the boundary
+/// says nothing, and where no other decides the refusal is typed. Without it
+/// a completed ring put on the wrong piece is not always loud. Every middle
+/// is asked and they must agree, since a vertex that several kept corners
+/// share can hold chords on both sides, and no one piece is then the ring's
 /// ([`Limit::RingUnplaced`]).
 ///
 /// One that nothing decides refuses, as the reading's escalation where one
-/// read in band. A ring moves through `ring_move_minting`, which mints the rows `new`
-/// owes where the ring's own rows do not stand on it.
+/// read in band. A ring moves through `ring_move_minting`, which mints the
+/// rows `new` owes where the ring's own rows do not stand on it.
 fn rehome<T: geom_brep::ScalarLanes>(
     body: &mut Body<T>,
     (old, remainder): (FaceKey, LoopKey),
@@ -1380,7 +1379,7 @@ fn rehome<T: geom_brep::ScalarLanes>(
                             .and_then(|h| body.edge(h.edge))
                             .ok_or_else(|| desync("a ring's edge no longer resolves"))?;
                         // A null edge has no curve, and no inside.
-                        middles.extend(edge.certified().map(middle));
+                        middles.extend(edge.certified().map(geom_brep::EdgeCurve::mid_point));
                     }
                 }
                 middles.extend(
@@ -1748,7 +1747,8 @@ fn face_of_he<T: geom_core::Real>(
 /// The Euler operators' refusals; a cut that cannot be placed (an end in
 /// no one piece or corner of the dropped face) or would leave a slit;
 /// [`BooleanError::Escalated`] where a placement reads in band (a ring
-/// of a divided face no vertex of which is clear of the chord); and any
+/// of a divided face that no vertex and no edge at one places, one of them
+/// left open); and any
 /// refusal past the cuts (a corner's kept face, a key that no longer
 /// resolves).
 pub(super) fn cut<T: Decide + crate::props::AtRestPolicy>(
@@ -1964,7 +1964,7 @@ pub(super) fn cut<T: Decide + crate::props::AtRestPolicy>(
             across,
             owed: Owed {
                 ends: [at(x0)?, at(x1)?],
-                middle: middle(&curve),
+                middle: curve.mid_point(),
             },
             kept_ends: [x0, x1],
             leaving: [r0, r1],
@@ -2800,6 +2800,57 @@ mod owed_rows {
             ] {
                 assert!(matches!(low(&middles, true), Ok(l) if l == side));
             }
+        }
+    }
+
+    /// **A finished ring whose vertices are both on the division is read by
+    /// its own edge**: an arc from one point of the diagonal to another,
+    /// bulging to either side of it, with no chord owed.
+    ///
+    /// Red where the ring's own edges are not asked.
+    #[test]
+    fn a_ring_with_its_vertices_on_the_new_pieces_edge_goes_with_its_own_edge() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        for side in [1.0, -1.0] {
+            let mut body =
+                crate::test_support_fixtures::brick::<f64>((0.0, 2.0), (0.0, 2.0), (0.0, 1.0), tol);
+            let top = body
+                .faces()
+                .map(|(f, _)| f)
+                .find(|&f| {
+                    crate::face_normal::face_outward_normal(&body, f)
+                        .is_some_and(|n| n.vec().z > 0.5)
+                })
+                .unwrap();
+            let (from, to) = (Point3::new(0.7, 0.7, 1.0), Point3::new(1.3, 1.3, 1.0));
+            let ring = lone_ring(&mut body, top, from, tol);
+            // The half circle on the chord, which a quarter turn from its start
+            // takes to `(1, -1)`'s side of the diagonal, or the other.
+            let circle = geom::Curve3::circle(
+                Point3::new(1.0, 1.0, 1.0),
+                geom_core::Vec3::new(0.0, 0.0, side),
+                geom_core::Size::fixture(0.3 * 2f64.sqrt()),
+                geom_core::Vec3::new(-1.0, -1.0, 0.0).normalize(),
+            );
+            let arc = geom_brep::EdgeCurveSpec::arc_of_circle(circle, 0.0, core::f64::consts::PI)
+                .unwrap();
+            let site = crate::euler::MevSite::Lone { r#loop: ring };
+            body.mev(site, to, arc, tol).unwrap();
+            let (he1, he2) = (
+                outer_from(&body, top, (0.0, 0.0)),
+                outer_from(&body, top, (2.0, 2.0)),
+            );
+            let made = body.mef_chord(MefSite::Chords { he1, he2 }, tol).unwrap();
+            let remainder = body.get_half_edge(he2).unwrap().parent_loop;
+            rehome(&mut body, (top, remainder), made.face, &[], (band, tol)).unwrap();
+            let home = body.get_loop(ring).unwrap().face;
+            let corner = Point3::new(1.0 + side, 1.0 - side, 1.0);
+            let outer = body.get_face(home).unwrap().outer;
+            assert!(body.loop_vertices(outer).unwrap().into_iter().any(|v| {
+                let p = body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+                (*p - corner).norm() < 0.1
+            }));
         }
     }
 
