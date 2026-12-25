@@ -160,7 +160,7 @@ fn less(bars: &[[(f64, f64); 3]]) -> topo::AtRestBody<f64> {
 /// side with nothing taken out of it the drum's own slice.
 ///
 /// Red where any arc in the plane stands in for the section
-/// (`SegmentEdge::is` without `runs_as_paired`): every pose refuses.
+/// (`SegmentEdge::is` without `runs_as_paired`).
 #[test]
 fn a_cut_level_with_a_pockets_floor_runs_round_the_wall() {
     let out = (-3.0, -0.5);
