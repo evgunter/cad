@@ -469,7 +469,10 @@ impl Bench {
                 let door = Door::of(run.doc(), &self.standing, &reads_of(&product), read)?;
                 let places = matches!(door, Door::Add(_) | Door::Place(_));
                 let of_members = |entry: &Entry| entry.var() == read && entry.is_member();
-                product = if places && product.iter().any(of_members) {
+                // A row of it comes in as the same row of the family's copy,
+                // and its single members with it.
+                let rows = |entry: &Entry| entry.var() == read && entry.is_row();
+                product = if places && product.iter().any(of_members) && !product.iter().any(rows) {
                     members_placed(run, product, of_members)?
                 } else {
                     self.write_door(run, door, read, product, press, (&mut moved, &mut seed))?
@@ -551,11 +554,16 @@ impl Bench {
             Door::Group(group) => self.write_group(run, (&group, read), press, (moved, seed))?,
         };
         // One entry of the copy, where the first replaced stood.
-        let mut brought = Some(Entry::of(run.doc(), copy));
+        let of_copy = Entry::of(run.doc(), copy);
+        let mut brought = Some(of_copy.clone());
         let mut product: Vec<Entry> = Vec::new();
         for entry in was {
             if replaced.contains(&entry.var()) || entry.is_whole(copy) {
-                product.extend(brought.take().map(|copy| copy.leaving_out_as(&entry)));
+                // Each row or member of a family is the copy's own.
+                let first = brought.take();
+                let some = entry.reads.read().is_indexed() && of_copy.reads.is_splice();
+                let copy = first.or_else(|| some.then(|| of_copy.clone()));
+                product.extend(copy.map(|copy| copy.of_the_members_of(&entry)));
             } else {
                 product.push(entry);
             }

@@ -1697,11 +1697,9 @@ when it goes, nothing is said, unless a person has moved the part since.
     list held, and no others: of the whole family, all of them; of a member
     alone, that member's. A member that the list leaves out stays out with
     its copies, but where another body stands for it, a fillet of it say:
-    then only the copy that would stand on that body does. *Not yet*, for a
-    count typed later at the pattern: where a list has single members, a
-    larger one adds none of their copies, and where it leaves some out, a
-    larger one brings copies of those in. The tool says which before the
-    press (`work/doors/a-list-entry-cannot-say-the-copies-of-one-member.md`).
+    then only the copy that would stand on that body does. A list says a
+    member's copies as one row of the pattern, so a count changed later
+    brings in or takes out the copies of what it holds, and of nothing else.
 - **A feature on a copy is about that copy.** It takes over what read
   the copy, and leaves the other copies alone. The pane says so, with a
   button to the original body.

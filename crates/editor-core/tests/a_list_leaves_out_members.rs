@@ -841,7 +841,7 @@ fn a_row_is_refused_where_a_member_is() {
 /// other.
 #[test]
 fn a_row_is_saved_and_a_list_written_out_stays_so() {
-    let (doc, _, grid, [_, j]) = grid_of(2);
+    let (doc, block, grid, [_, j]) = grid_of(2);
     let (doc, row) = insert(doc, assemble(vec![cells(grid, &[1], &[&[1, 0]])]));
     let one = |j| BodyRead::indexed(Operand::Node(grid), vec![count(1), count(j)]);
     let out = vec![Spell::One(one(0)), Spell::One(one(1))];
@@ -851,8 +851,6 @@ fn a_row_is_saved_and_a_list_written_out_stays_so() {
     assert!(loaded.bit_eq(&doc), "the same document");
     assert_eq!(text.matches("\"All\"").count(), 1, "one splice: {text}");
     let ev = run(&fixture::recount(loaded, j, count(3)));
-    let block = doc.ids().into_iter().find(|&id| ev.value(id).is_some());
-    let block = block.expect("the block");
     assert_eq!(held(&ev, row, block), [[1, 1], [1, 2]], "the row follows");
     assert_eq!(
         held(&ev, written, block),

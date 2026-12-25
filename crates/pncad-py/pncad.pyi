@@ -2213,14 +2213,24 @@ class IndexedRead:
     takes one; reading a node that is not a family refuses
     `slot_var_kind` at `Doc.insert`, and an index outside the family
     refuses `member_out_of_range` at `evaluate`. The index is a
-    structural slot of the reading node (slot word `index`)."""
+    structural slot of the reading node (slot word `index`).
 
+    Fewer counts than the family has indices name a row of it, `g[i]`
+    of a grid, which a list takes as `g[i].less()`."""
+
+    def less(self, *keys: _CountArg | tuple[_CountArg, ...]) -> SplicedRead:
+        """The row this read names, as one entry of a list, less the
+        members at `keys`, each written as the family's own key:
+        `g[1].less((1, 0))`."""
     def __repr__(self) -> str: ...
 
 class SplicedRead:
     """A family as one entry of a list: `xs.less(k)` is every member of
     the family `xs` but the one at `k`, in index order, each keeping its
-    own index and names. A grid's key is a tuple, `xs.less((i, j))`.
+    own index and names. A grid's key is a tuple, `g.less((i, j))`.
+    A shorter key is a prefix, outermost index first, and names every
+    member under it: `g.less(i)` leaves a whole row out, and
+    `g[i].less()` is one row and no other. Both follow the inner count.
     Every list seat takes one, alone or beside other reads:
     `Doc.assemble([bosses.less(3), result])` shows the result in place
     of boss 3, and members a larger count adds join the list. A key
