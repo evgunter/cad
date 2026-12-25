@@ -289,7 +289,7 @@ fn the_off_ray_message_names_the_line_and_the_miss() {
     assert!(msg.contains("this straight leg's target"), "{msg}");
     assert!(msg.contains("not on its run's line"), "{msg}");
     assert!(msg.contains("across the line"), "{msg}");
-    assert!(msg.contains("line_to"), "{msg}");
+    assert!(msg.contains("\"line to\""), "{msg}");
     // A definite arm names no tolerance lever (D4 ¶1 (i)).
     assert!(!msg.contains("tolerance"), "{msg}");
 }

@@ -450,11 +450,29 @@ pub use verbs::{DirectedPoint, TangentArcLeg};
 // markers; the position marker carries the plain-vs-directed flavor).
 // ------------------------------------------------------------------
 
+use sealed::SeamArrival;
+
 mod sealed {
     /// Seals the lattice-marker and closure-target traits: the four
     /// states and the two target kinds are the whole lattice — foreign
     /// impls would mint off-lattice states.
     pub trait Sealed {}
+
+    /// What a closing leg's TARGET says about the seam's joint.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub enum SeamArrival {
+        /// `Start`: the seam is classified as every junction is, and a
+        /// zero turn refuses `PathError::SeamTurnWithinTolerance`.
+        Undeclared,
+        /// `Start::arrives_tangent` on a leg whose data fix its end
+        /// direction: the arriving direction is CHECKED
+        /// (`seam_arrival_check`) and the joint constructed.
+        Checked,
+        /// `Start::arrives_tangent` on a leg whose end direction the
+        /// token SUPPLIED (`arc_onto`, the `Via` arrival): the joint is
+        /// tangent by construction, and nothing is checked.
+        Supplied,
+    }
 
     /// **The straight leg a tip draws to a target**, by whether its type
     /// says a direction is bound: aimed at the target where none is, and
@@ -473,7 +491,7 @@ mod sealed {
         /// The leg closing at the entry.
         fn leg_to_start(
             self,
-            seam: super::SeamArrival,
+            seam: SeamArrival,
             tol: super::Tol,
         ) -> Result<super::ClosedLoop<T>, super::PathError<T>>;
     }
@@ -2680,7 +2698,7 @@ impl<T: Real> Tell for PathError<T> {
                 "this junction reverses onto the incoming direction at any precision you \
                  could care about (turn margin {margin} on a {arm} arm): an undeclared \
                  cusp. Recourse: if intended, declare a cusp (`cusp`) at an interior junction; \
-                 otherwise move the geometry. At the seam the closing leg arrives REVERSED: \
+                 otherwise move the geometry. Where this is a loop\'s closing leg, it arrives REVERSED: \
                  rotate the loop\'s authoring origin, or cut the seam at a corner",
                 margin = margin.told_in(notation),
                 arm = arm.told_in(notation)
@@ -2725,7 +2743,8 @@ impl<T: Real> Tell for PathError<T> {
                 "this straight leg\'s target is not on its run\'s line (the line bound where the \
                  run\'s direction was bound): it misses by {across} across the line, {along} \
                  along it from the departing point. Recourse: move the target onto the run\'s \
-                 line; if a TURN was meant, use line_to with no direction bound before it",
+                 line; if a TURN was meant, use \"{line_to}\" with no direction bound before it",
+                line_to = program::Verb::LineTo.phrase(),
                 across = across.told_in(notation),
                 along = along.told_in(notation)
             ),
@@ -4966,22 +4985,6 @@ fn junction_check<T: Decide>(
         Ok(_) => Ok(()),
         Err(source) => Err(escalate(source)),
     }
-}
-
-/// What a closing leg's TARGET says about the seam's joint.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum SeamArrival {
-    /// [`Start`]: the seam is classified as every junction is, and a
-    /// zero turn refuses [`PathError::SeamTurnWithinTolerance`].
-    Undeclared,
-    /// [`Start::arrives_tangent`] on a leg whose data fix its end
-    /// direction: the arriving direction is CHECKED
-    /// ([`seam_arrival_check`]) and the joint constructed.
-    Checked,
-    /// [`Start::arrives_tangent`] on a leg whose end direction the
-    /// token SUPPLIED (`arc_onto`, the `Via` arrival): the joint is
-    /// tangent by construction, and nothing is checked.
-    Supplied,
 }
 
 /// Classifies the seam's joint as the target said ([`SeamArrival`]).
