@@ -2583,7 +2583,7 @@ fn has_lone_vertex<T: Real>(body: &Body<T>, face: FaceKey) -> bool {
 /// its two carriers to within the band (a near-tangent pair's witness
 /// lies in band of a sphere's), so it is held in band
 /// ([`crate::held::Held::in_band`]) and placed with no on-plane decision
-/// ([`crate::contain::placement_on_carrier`]). `None` is no verdict: a
+/// ([`crate::contain::on_carrier_by_value`]). `None` is no verdict: a
 /// curved trim the door does not read, or the door's own refusal.
 ///
 /// # Errors
@@ -2595,11 +2595,11 @@ fn has_lone_vertex<T: Real>(body: &Body<T>, face: FaceKey) -> bool {
 pub(crate) fn place_witness<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
-    p: Point3<T>,
+    p: Point3<T::Value>,
     band: Band,
 ) -> Result<Option<FaceContainment>, BooleanError> {
     let held = crate::held::Held::in_band(p);
-    witness_reads(crate::contain::placement_on_carrier(body, face, held, band).map(|(at, ..)| at))
+    witness_reads(crate::contain::on_carrier_by_value(body, face, held, band).map(|(at, ..)| at))
 }
 
 /// [`place_witness`]'s reading of the door: a trim's verdict, or none; a
@@ -2876,6 +2876,8 @@ fn surfaces_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 })
         },
         |p, band| {
+            #[cfg(any(test, feature = "test-support"))]
+            crate::contain::witnesses::note();
             witness_pair(
                 [
                     place_witness(a, fa.face, p, band),

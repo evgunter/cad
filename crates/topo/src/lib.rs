@@ -317,6 +317,7 @@ pub mod provenance;
 pub mod query;
 pub(crate) mod ray_order;
 pub(crate) mod ray_walk;
+pub(crate) mod read_as;
 pub mod readback;
 pub mod replace_face;
 #[cfg(test)]
@@ -1775,6 +1776,13 @@ pub mod test_support {
         PointReads::during(work)
     }
     pub use crate::solid_contain::PointReads;
+
+    /// How many points of a pair's section a boolean placed on the two faces
+    /// to clear them, while `work` ran on this thread: a row about such a
+    /// placement states with it that one was asked for.
+    pub fn witnesses_placed_during<R>(work: impl FnOnce() -> R) -> (usize, R) {
+        crate::contain::witnesses::during(work)
+    }
 
     /// [`crate::point_in_solid`] over finished `body`, as a boolean asks its
     /// operand: of a selection that reads what is near.
