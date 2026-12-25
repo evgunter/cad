@@ -393,6 +393,9 @@ as one copy, and its own censuses decided its insides.
   through, however often the part is placed. An instance that no `⊔`,
   boolean or product reads reports them all the same
   (`carried_findings`).
+- What a cap kept a part from looking at is not known, and the host says
+  so (DESIGN `[failure]`). Today: one could-not-look finding for each node
+  that a cap refused, `AtRestEvidence::CapReached`.
 - They are quiet only as the part's own assertions quiet them. A host's
   `Gap` quiets none, since a finding belongs to the door that decided
   it. A loud unproven row still takes the host's severity.

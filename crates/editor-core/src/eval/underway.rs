@@ -182,7 +182,7 @@ pub(super) struct Of<T: topo::AtRestPolicy + Decide> {
     /// Where the member budget ran out, and the nodes it leaves unrun.
     pub(super) exhausted: Option<(Halted, BTreeSet<RecipeNodeId>)>,
     pub(super) env: crate::expr::VarEnv<T>,
-    pub(super) reads: Arc<BTreeMap<crate::VarId, (RecipeNodeId, u8)>>,
+    pub(super) reads: Arc<super::OutputPorts>,
     pub(super) sourced: Arc<BTreeMap<crate::VarId, (RecipeNodeId, u8)>>,
     pub(super) spaces: Arc<BTreeMap<RecipeNodeId, crate::VarId>>,
     pub(super) sym_table: Option<u64>,
@@ -467,7 +467,7 @@ impl<T: topo::AtRestPolicy + Decide> Underway<T> {
             .filter(|(id, _)| nodes.contains_key(id))
             .map(|(&id, loops)| (id, Arc::clone(loops)))
             .collect();
-        Ok(ReadEvaluation(run.evaluation(nodes, written)))
+        Ok(ReadEvaluation(run.evaluation(nodes, written), None))
     }
 
     /// **The nodes that settled, as an evaluation of a document that
@@ -487,7 +487,7 @@ impl<T: topo::AtRestPolicy + Decide> Underway<T> {
     #[must_use]
     pub fn reads_settled(&self) -> ReadEvaluation<T> {
         let run = &*self.0;
-        ReadEvaluation(run.evaluation(run.nodes.clone(), run.written.clone()))
+        ReadEvaluation(run.evaluation(run.nodes.clone(), run.written.clone()), None)
     }
 
     /// The operation and the port the run read `var` at
@@ -810,7 +810,10 @@ impl<T: topo::AtRestPolicy + Decide> sealed::Leaves<T> for Evaluation<T> {
 
 impl<T: topo::AtRestPolicy + Decide> sealed::Leaves<T> for ReadEvaluation<T> {
     fn left(&self) -> Left<'_, T> {
-        self.0.left()
+        Left {
+            unreached: self.1.as_deref(),
+            ..self.0.left()
+        }
     }
 }
 
@@ -866,7 +869,11 @@ impl<'a, T: topo::AtRestPolicy + Decide> Left<'a, T> {
     /// `None` where the two hold different builds of one part, since an
     /// instance's keys name its part by reference alone and a row could
     /// then answer for a value built over the other.
-    fn unreached_by(self, nodes: &Settled<T>, parts: &Carried<T>) -> Option<Unreached<T>> {
+    pub(super) fn unreached_by(
+        self,
+        nodes: &Settled<T>,
+        parts: &Carried<T>,
+    ) -> Option<Unreached<T>> {
         let parts = parts.beside(self.parts())?;
         let Some(before) = self.unreached else {
             return Some(Unreached {
