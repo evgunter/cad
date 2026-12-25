@@ -79,7 +79,7 @@ use crate::offset_nappe::NappeRefusal;
 use crate::sector_shape::SlitTips;
 use crate::separating::Item;
 use crate::sweep_trace::SweepPairs;
-use crate::tangent_line::{LocusMeetings, span_on_locus, span_on_rim};
+use crate::tangent_line::{LocusMeetings, span_on_locus, whole_turn, window};
 use crate::validate::decide;
 use crate::vertex_section::{Offset, SectionPlane, VertexRefusal};
 use geom_brep::PlaneDesc;
@@ -2712,11 +2712,9 @@ fn touch_on_glued_locus<T: Decide + crate::props::AtRestPolicy>(
         // A meeting at an end is the end's own incidence, which the arms
         // read: the deferral stands, and the interior meetings read beside
         // it are dropped with it.
-        LocusMeetings::Points {
-            inside,
-            at_an_end: false,
-            ..
-        } if !inside.is_empty() => first_landing((y, face), inside, band),
+        LocusMeetings::Points { inside, ends } if ends.is_empty() && !inside.is_empty() => {
+            first_landing((y, face), inside, band)
+        }
         LocusMeetings::Points { .. } | LocusMeetings::Along | LocusMeetings::Unread => Ok(None),
     }
 }
@@ -2750,7 +2748,7 @@ fn locus_meetings<T: Decide + crate::props::AtRestPolicy>(
     let curve = certified(view)?;
     let span = geom_brep::curve_pair::Span::new(curve.carrier(), curve.params());
     Ok((
-        span_on_locus(&span, (x, view), &locus, band)?,
+        span_on_locus(&span, (&locus, window(&locus, x, view)), band)?,
         one_approach_a_meeting(curve.carrier(), on, &locus),
     ))
 }
@@ -2905,7 +2903,10 @@ fn off_the_rim<T: Decide + crate::props::AtRestPolicy>(
     };
     let curve = certified(x.proven_edge(edge_key))?;
     let span = geom_brep::curve_pair::Span::new(curve.carrier(), curve.params());
-    let LocusMeetings::Points { inside, .. } = span_on_rim(&span, &rim.circle(), band)? else {
+    let rim = rim.circle();
+    let LocusMeetings::Points { inside, .. } =
+        span_on_locus(&span, (&rim, whole_turn(&rim)), band)?
+    else {
         return Ok(None);
     };
     match first_landing((y, face), inside, band)? {

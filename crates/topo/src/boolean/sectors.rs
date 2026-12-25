@@ -3946,10 +3946,12 @@ pub(super) enum GluedBeside<T: geom_core::Real> {
 /// own face's carrier, which touches the other's along the rim and is on
 /// `side` of it everywhere else. So an edge that meets the rim at the vertex
 /// and does not run along it leaves to that side, and nothing is measured of
-/// how far off it gets. Whether it runs along it is read of the two curves
-/// ([`crate::tangent_line::span_on_rim`]), on the record. `None` where it
-/// does, or that is not read, or the bound is no edge: the bound then reads
-/// its departure.
+/// how far off it gets. Both are read of the two curves
+/// ([`crate::tangent_line::span_on_locus`]), on the record: whether it runs
+/// along the rim, and whether its end at this vertex is on it (its other end
+/// says nothing of how it leaves here). `None` where it runs along it, that
+/// end is not read on it, or the bound is no edge: the bound then reads its
+/// departure.
 ///
 /// # Errors
 ///
@@ -3962,7 +3964,7 @@ fn leaves_the_rim<T: geom_brep::ScalarLanes>(
     (rim, side): (crate::rim_wedge::Rim<T>, Sign),
     band: Band,
 ) -> Result<Option<SideCode>, BooleanError> {
-    use crate::tangent_line::{LocusMeetings, span_on_rim};
+    use crate::tangent_line::{LocusMeetings, span_on_locus, whole_turn};
     use geom_brep::curve_face::carrier_distance::Leaves;
     let leaves = match side {
         Sign::Positive => Leaves::Above,
@@ -3973,17 +3975,14 @@ fn leaves_the_rim<T: geom_brep::ScalarLanes>(
         return Ok(None);
     };
     let span = geom_brep::curve_pair::Span::new(&edge.carrier, edge.params);
-    match span_on_rim(&span, &rim.circle(), band)
+    let rim = rim.circle();
+    match span_on_locus(&span, (&rim, whole_turn(&rim)), band)
         .map_err(|fault| BooleanError::ClassificationInvariant { what: fault.what })?
     {
-        LocusMeetings::Points {
-            at_an_end: true, ..
-        } => carrier_side_code(edge, surface, normal, leaves, band),
-        LocusMeetings::Points {
-            at_an_end: false, ..
+        LocusMeetings::Points { ends, .. } if ends.contains(&edge.from) => {
+            carrier_side_code(edge, surface, normal, leaves, band)
         }
-        | LocusMeetings::Along
-        | LocusMeetings::Unread => Ok(None),
+        LocusMeetings::Points { .. } | LocusMeetings::Along | LocusMeetings::Unread => Ok(None),
     }
 }
 

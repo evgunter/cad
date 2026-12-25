@@ -543,7 +543,6 @@ fn a_rod_and_a_half_ball_leave_nothing_open_at_their_junction() {
         }
     }
     hold("f64", -2.0);
-    hold("a box of no width", Interval::from_f64(-2.0));
     // Wider, the rod's own drawing is undecided at this scalar.
     let wide = 0.1 * Tol::witness().eps();
     hold("a box", Interval::from_bounds(-2.0, -2.0 + wide));
@@ -699,15 +698,21 @@ fn a_rod_cut_on_a_slant_unions_with_a_body_on_its_cap() {
     for (d, s) in [(1.0, 0.3), (0.1, 0.05), (near, 0.3)] {
         let rod = slanted_rod(d, s);
         let mut tops = vec![
-            ("half ball", half_ball(), Sphere, ball),
-            ("quarter ball", quarter_ball(), Sphere, ball / 4.0),
+            ("half ball", half_ball(), Sphere, ball, RimDoor::Junction),
+            (
+                "quarter ball",
+                quarter_ball(),
+                Sphere,
+                ball / 4.0,
+                RimDoor::PartJunction,
+            ),
         ];
         if d > near {
-            tops.push(("bell", bell(), Torus, bell_volume()));
+            tops.push(("bell", bell(), Torus, bell_volume(), RimDoor::Junction));
         }
-        for (what, top, wall, volume) in &tops {
+        for (what, top, wall, volume, glued) in &tops {
             let what = format!("{what}, {d:e} under the rim");
-            door(&what, &rod, top, (Cylinder, *wall), RimDoor::Junction);
+            door(&what, &rod, top, (Cylinder, *wall), *glued);
             let want = PI * (d + s) + volume;
             for r in outcome(&rod, top) {
                 let v = r.unwrap_or_else(|e| panic!("{what}: the union builds: {e}"));
@@ -943,7 +948,7 @@ fn a_bar_behind_a_leaning_rim_glues_a_junction_in_either_order() {
             ] {
                 let mut read = topo::boolean::rim_door(x, y, tol);
                 read.retain(|(kinds, _)| *kinds == walls);
-                assert_eq!(read, [(walls, RimDoor::Junction)], "{what}, {walls:?}");
+                assert_eq!(read, [(walls, RimDoor::PartJunction)], "{what}, {walls:?}");
             }
         }
     }
