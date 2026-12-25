@@ -1,0 +1,295 @@
+//! **What a walk round the turn leaves on the record**
+//! (`crate::half_angle`'s `subdivision`, read through [`super::cross()`] and
+//! [`super::carrier_distance::departure`]): nothing where it answers, and on a
+//! refusal everything left undecided on the way to the window it refuses.
+#![allow(clippy::panic, clippy::unwrap_used)]
+
+use core::cell::Cell;
+use core::f64::consts::{FRAC_PI_3, PI, TAU};
+
+use geom::{Curve3, Surface};
+use geom_core::k_stats::{Bracket, Recorded};
+use geom_core::{Band, Interval, Point3, Rounded, Size, Tol, Vec3};
+
+use super::carrier_distance::{Leaves, departure};
+use super::{CrossRefusal, Crossings, cross};
+use crate::curve_pair::{Span, SpanEnd};
+use crate::half_angle::{
+    Fourth, Local, LocalJet, ReadPast, Refused, SubdivisionFrame, Terms, certified_subdivision_past,
+};
+use crate::roots::{RootRefusal, Unsettled};
+
+fn band() -> Band {
+    Band::linear(Tol::witness()).unwrap()
+}
+
+/// The names of what `log` leaves open.
+fn open(log: &Recorded) -> Vec<String> {
+    let open = log.escalations.iter();
+    open.map(|e| e.predicate().to_string()).collect()
+}
+
+/// A flare's arc and the rod it starts on: the arc of a circle of radius 0.5
+/// about `(1.5, 0, 0)`, in a plane through the wall's axis `z`, that touches the
+/// wall of radius `1 + d` from outside at the parameter `π/3` where `d` is 0,
+/// and crosses it twice about there where `d` is positive.
+fn flare<T: crate::ScalarLanes>(d: T) -> (Curve3<T>, Surface<T>) {
+    let k = T::from_f64;
+    let (s, c) = FRAC_PI_3.sin_cos();
+    let v = |x: f64, y: f64, z: f64| Vec3::new(k(x), k(y), k(z));
+    (
+        Curve3::circle(
+            Point3::new(k(1.5), k(0.0), k(0.0)),
+            v(0.0, 1.0, 0.0),
+            Size::fixture(k(0.5)),
+            v(-c, 0.0, -s),
+        ),
+        Surface::Cylinder {
+            frame: geom::Frame::new(Point3::origin(), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
+            radius: geom::Radius::fixture(k(1.0) + d, Tol::witness()),
+        },
+    )
+}
+
+/// What `read` answers of the flare's arc over `span` against its wall, and
+/// what it leaves on the record.
+fn of_flare<T: crate::ScalarLanes, R>(
+    d: T,
+    span: (f64, f64),
+    read: impl FnOnce(&Span<'_, T>, &Surface<T>) -> R,
+) -> (R, Recorded) {
+    let (arc, wall) = flare(d);
+    let span = Span::new(&arc, (T::from_f64(span.0), T::from_f64(span.1)));
+    let log = Bracket::open();
+    let got = read(&span, &wall);
+    (got, log.finish())
+}
+
+type Crossed<T> = Result<Crossings<T>, CrossRefusal<T>>;
+
+/// The walk's own names on `log`, and its window's place's, decided or open.
+fn walks(log: &Recorded) -> Vec<String> {
+    let said = log.verdicts.iter().map(|v| v.predicate.to_string());
+    said.chain(open(log))
+        .filter(|name| name.contains("::Sub") || name.contains("WindowRead::Gap"))
+        .collect()
+}
+
+/// **An answer leaves nothing of the walk**, in both lanes, though the walk
+/// tried cuts in the band's gap about the touch:
+///
+/// - the span stops short of the touch, and the window about it is off the
+///   span: no meeting;
+/// - the span ends at the touch, and its departure from that end is read past
+///   the window: the side the arc leaves the wall to.
+///
+/// Red where a decided reading of the walk stays, where a window off the span
+/// is put to rest, and where a departure that answers puts its windows to rest.
+#[test]
+fn an_answer_beside_a_touch_leaves_nothing_of_the_walk() {
+    fn hold<T: crate::ScalarLanes>(lane: &str) {
+        let zero = T::from_f64(0.0);
+        let (got, log): (Crossed<T>, _) =
+            of_flare(zero, (0.0, 0.485), |span, wall| cross(span, wall, band()));
+        assert!(got.is_ok_and(|c| c.meetings.is_empty()), "{lane}: a miss");
+        assert_eq!(
+            walks(&log),
+            Vec::<String>::new(),
+            "{lane}: short of the touch"
+        );
+
+        let (got, log) = of_flare(zero, (0.0, FRAC_PI_3), |span, wall| {
+            departure(super::CrossRead::Apart, span, SpanEnd::Stop, wall, band())
+        });
+        assert!(
+            matches!(got, Ok(Leaves::Above)),
+            "{lane}: the arc leaves outward"
+        );
+        assert_eq!(walks(&log), Vec::<String>::new(), "{lane}: from the touch");
+    }
+    hold::<f64>("f64");
+    hold::<Interval>("Interval");
+}
+
+/// **A refusal on the window leaves what the walk went without**, one reading
+/// for its one window. The same span read whole: the touch is on it. Red where
+/// a refusal drops its window's readings, and where each cut tried is its own.
+#[test]
+fn a_refusal_on_the_window_rests_on_the_walk() {
+    fn hold<T: crate::ScalarLanes>(lane: &str) {
+        let (got, log): (Crossed<T>, _) =
+            of_flare(T::from_f64(0.0), (0.0, FRAC_PI_3), |span, wall| {
+                cross(span, wall, band())
+            });
+        assert!(
+            got.is_err_and(|r| r.windows.len() == 1),
+            "{lane}: one window"
+        );
+        assert_eq!(walks(&log).len(), 1, "{lane}: {:?}", walks(&log));
+    }
+    hold::<f64>("f64");
+    hold::<Interval>("Interval");
+}
+
+/// **A departure that refuses rests on the windows as `cross` does**: asked
+/// from the arc's far end, which is off the wall, it has no meeting to leave
+/// from. Red where reading past the windows drops them whatever comes of it.
+#[test]
+fn a_departure_that_refuses_rests_on_the_walk() {
+    let (got, log) = of_flare(0.0, (0.0, FRAC_PI_3), |span, wall| {
+        departure(super::CrossRead::Apart, span, SpanEnd::Start, wall, band())
+    });
+    assert!(got.is_err(), "no meeting at the start: {got:?}");
+    assert_eq!(walks(&log).len(), 1, "{:?}", walks(&log));
+}
+
+/// **Not a tangency: a box whose members cross the wall is left open, and a
+/// split may decide it.** The wall's radius is `1.1 ± 1e-6`, and the arc runs
+/// through it. No reading of the box decides the crossing's place to the band,
+/// and each member has a root on the span, so a refusal that left nothing would
+/// hold the members to no crossing. Red where the window's readings are dropped.
+#[test]
+fn a_box_of_crossings_is_left_open() {
+    let wide = Interval::from_bounds(0.1 - 1e-6, 0.1 + 1e-6);
+    let span = (0.0, FRAC_PI_3);
+    let (got, log): (Crossed<Interval>, _) =
+        of_flare(wide, span, |span, wall| cross(span, wall, band()));
+    assert!(got.is_err(), "the box refuses");
+    let left = &log.escalations;
+    assert!(
+        left.iter().any(|e| !e.source.terminal_sliver),
+        "a narrower box may decide one: {left:?}"
+    );
+    for d in [0.1 - 1e-6, 0.1, 0.1 + 1e-6] {
+        let (got, _): (Crossed<f64>, _) = of_flare(d, span, |span, wall| cross(span, wall, band()));
+        assert_eq!(
+            got.unwrap().meetings.len(),
+            1,
+            "the member at {d} crosses once"
+        );
+    }
+}
+
+/// What a window of [`touching`]'s walk holds: why it was refused, and the
+/// first reading it went without.
+type Held = (RootRefusal, Option<geom_core::Indeterminate>);
+
+/// **The walk of `1 − cos k(θ − at)`, which touches zero `k` times a turn**,
+/// read past what it refuses, on the residual that a row states. The windows,
+/// in the walk's order, and the record.
+fn touching(
+    k: f64,
+    at: f64,
+    residual: &dyn Fn(f64) -> f64,
+) -> (Result<Vec<Held>, RootRefusal>, Recorded) {
+    let jet = |t: f64| {
+        let (s, c) = (k * (t - at)).sin_cos();
+        [1.0 - c, k * s, k.powi(2) * c, -k.powi(3) * s].map(Rounded::exact)
+    };
+    let local = Local {
+        at: LocalJet::Charged(&jet),
+        fourth: Fourth::Everywhere {
+            bound: k.powi(4),
+            per_metre: None,
+        },
+        degree: 2,
+    };
+    let frame = SubdivisionFrame {
+        t0: 0.0,
+        t1: TAU,
+        speed_hi: 1.0,
+        f_per_metre: 1.0,
+        f_per_metre_hi: 1.0,
+        residual_reach: None,
+    };
+    let log = Bracket::open();
+    let got = certified_subdivision_past(
+        Terms::Local(local),
+        &residual,
+        &frame,
+        crate::rows::CONIC_QUADRIC_LADDER.verify(),
+        None,
+        band(),
+    );
+    let log = log.finish();
+    let held = |walk: ReadPast<f64>| {
+        let parts = walk.refused.into_iter().map(Refused::parts);
+        parts
+            .map(|(_, why, _, open)| (why, open.undecided()))
+            .collect()
+    };
+    (got.map(held), log)
+}
+
+/// A length in the band's gap.
+fn in_the_gap() -> f64 {
+    3.0 * band().zero()
+}
+
+/// **A window holds what was left undecided anywhere on the way to it**, and
+/// nothing is on the record until a reader refuses. The residual reads zero
+/// within 0.009 of the touch and in the gap for the thousandth past it, so in
+/// some placings every cut of the last piece reads zero and only a wider piece
+/// tried one in the gap. A member may cut there and settle the piece. Red where
+/// a window holds its own piece's readings alone.
+#[test]
+fn a_window_holds_what_the_wider_pieces_went_without() {
+    let mut from_a_wider_piece = 0;
+    for n in 0..200 {
+        let at = 3.0 + f64::from(n) * 0.003;
+        let met = Cell::new(false);
+        let residual = |t: f64| match geom_core::period::Period::angle().near(t - at, 0.0).abs() {
+            off if off < 0.009 => 0.0,
+            off if off < 0.01 => {
+                met.set(true);
+                in_the_gap()
+            }
+            off => 1.0 - off.cos(),
+        };
+        let (got, log) = touching(1.0, at, &residual);
+        let [(why, open)] = got.unwrap()[..] else {
+            panic!("one window at {at}")
+        };
+        assert_eq!(open.is_some(), met.get(), "at {at}: {why:?}");
+        assert!(
+            log.escalations.is_empty() && log.verdicts.is_empty(),
+            "{log:?}"
+        );
+        let zero = matches!(why, RootRefusal::Unsettled(Unsettled::Tangency));
+        from_a_wider_piece += usize::from(zero && open.is_some());
+    }
+    assert!(from_a_wider_piece > 0, "no placing asks the question");
+}
+
+/// **A window holds nothing of another's.** Two touches half a turn apart,
+/// the residual in the gap about the first and zero about the second: no box
+/// splits the second's reading. Red where each window holds all that the walk
+/// left undecided.
+#[test]
+fn a_window_holds_nothing_of_another() {
+    let at = 1.3;
+    let residual = |t: f64| {
+        let off = |a: f64| geom_core::period::Period::angle().near(t - a, 0.0).abs();
+        match (off(at) < 0.01, off(at + PI) < 0.01) {
+            (true, _) => in_the_gap(),
+            (_, true) => 0.0,
+            _ => 1.0 - (2.0 * (t - at)).cos(),
+        }
+    };
+    let (got, _) = touching(2.0, at, &residual);
+    let held = got.unwrap();
+    assert_eq!(held.len(), 2, "{held:?}");
+    for (why, open) in held {
+        let gap = matches!(why, RootRefusal::Touch(_));
+        assert_eq!(open.is_some(), gap, "{why:?}");
+    }
+}
+
+/// **A refusal of the whole turn rests on the walk**: every cut reads in the
+/// gap, and one escalation says so. Red where it leaves nothing.
+#[test]
+fn a_refusal_of_the_turn_leaves_the_walk_open() {
+    let (got, log) = touching(1.0, 1.3, &|_| in_the_gap());
+    assert!(matches!(got, Err(RootRefusal::Touch(_))), "{got:?}");
+    assert_eq!(open(&log).len(), 1, "{log:?}");
+}

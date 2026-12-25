@@ -429,14 +429,27 @@ impl Held {
     }
 }
 
+/// Whether a member refuses, and leaves nothing open but its own walk's cuts and
+/// where the window they left stands.
+fn refused_by_its_own_walk(member: &Read) -> bool {
+    let walks = |name: &String| name.contains("::Sub") || name.contains("WindowRead::Gap");
+    member.0.starts_with("refused") && !member.2.is_empty() && member.2.iter().all(walks)
+}
+
 /// The draw of `seed` against a surface of `kind` (sphere, wall, cone, torus).
+///
+/// **What it does not hold of:** a member that refuses by its own walk
+/// ([`refused_by_its_own_walk`]). A walk refuses the piece that it could not
+/// settle, and a member that cuts elsewhere refuses another. The box's stands
+/// clear of the span, and no member has a meeting on it; a member's own may
+/// reach the span's end.
 fn face_case(kind: usize, seed: u64) -> Option<String> {
     let mut r = Rng::from_seed(seed);
     let (k, f, m) = face_draw(&mut r, kind);
     held(&mut r, k.a.min(k.b.unwrap_or(k.a))).first_wrong(
         |d| crossed(&k, &f, m, d),
         |d| crossed(&k, &f, m, d),
-        |whole, one| whole != one,
+        |whole, one| whole != one && !refused_by_its_own_walk(one),
     )
 }
 /// The draw of `seed`, two conics.
@@ -487,6 +500,15 @@ fn a_box_is_left_open_where_a_member_rests_on_the_window() {
     for n in [11, 83, 194] {
         assert_eq!(pair_case(written(n)), None, "draw {n}");
     }
+}
+
+/// **Past the span a box may refuse a window where a member finds roots**, and
+/// neither says so: the walk goes round the whole turn, and the span has no
+/// meeting there. A cone, beside a draw whose box and member part only there.
+/// Red where a root's own readings, or its place past the span, stay on the record.
+#[test]
+fn a_root_past_the_span_leaves_nothing() {
+    assert_eq!(face_case(2, 0x0314_6625_8413_0a79), None);
 }
 
 #[test]
