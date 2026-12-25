@@ -564,6 +564,8 @@ fn a_line_or_an_area_on_the_plane_is_no_clear() {
     assert!(!clears_from(valley, 0.0), "a line");
     for cells in [1, 2, 3] {
         assert!(!clears_from(net(cells, |_, _| 0.0), 0.0), "{cells}, level");
+    }
+}
 
 /// A coefficient that the band takes for nought is not nought: a cell whose
 /// two sides are high and whose middle is on the plane touches it there.
