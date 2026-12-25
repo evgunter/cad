@@ -6,7 +6,7 @@ fn main() {
     let go = |what: String, st: Vec<Step<f64>>| {
         let lp = match replay(&st, tol) { Ok(l) => l, Err(e) => { println!("{what}: replay {e}"); return } };
         let v = match ConstructedProfile::new(SketchPlane::xy(), vec![lp]).validate(tol) { Ok(v) => v, Err(e) => { println!("{what}: validate {}", e.to_string().chars().take(160).collect::<String>()); return } };
-        match sweep::extrude(&v, sweep::Extrusion::Distance(1.0), tol) {
+        match sweep::extrude(&v, sweep::Extrusion::Distance { depth: 1.0, side: sweep::ExtrudeSide::Along }, tol) {
             Ok(b) => { let body = topo::test_support::finished(&what, b.body.clone(), tol); println!("{what}: BUILT faces {} edges {}", body.faces().count(), body.edges().count()); }
             Err(e) => println!("{what}: extrude refuses {}", e.to_string().chars().take(200).collect::<String>()) }
     };
