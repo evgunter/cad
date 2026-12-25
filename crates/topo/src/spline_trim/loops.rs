@@ -34,12 +34,13 @@ use crate::pcurves::{
 use crate::validate::decide_positive;
 
 /// How many pairs of pieces, or of runs of them, one pair of loops may
-/// have read. A cap: loops that spend it are not shown apart, which
-/// refuses ([`LoopsApart::decided`]).
+/// have read ([`LoopsApart::decided`]).
+// work-bound: cap — the loops are not shown apart: tier 3 refuses as `ValidationError::LoopsNotShownApart`, and the volume refuses
 const PAIR_VISITS: usize = 1 << 16;
 
 /// What a window's arms cost in those pairs, one reading over the chart's
 /// cells: a price on [`PAIR_VISITS`], and no bound of its own.
+// work-bound: unspendable — no loop: a price on `PAIR_VISITS`
 const WINDOW_VISITS: usize = 1 << 6;
 
 /// Why a face's loops were not shown to bound one region. A loop is named
