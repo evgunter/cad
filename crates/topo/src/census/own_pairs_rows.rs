@@ -60,7 +60,7 @@ fn passes(graft: &Assembled<f64>, passes: usize) -> Vec<(Vec<ValidationError>, u
                 f64::region_lane(),
                 CensusStrategy::Realized,
                 None,
-                Some(&mut own),
+                super::Asked::Arrivals(&mut own),
                 Some(&mut trace),
             );
             let CensusTrace {

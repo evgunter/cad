@@ -9,6 +9,7 @@
 - 2026-12-25 — **Track picked up** (BYPIECE orchestrator). The plan now runs two lines side by side: the kernel's Boolean per operand solid (the P0, the P1 row and SEAL's P2 row on overlapping tools are three sightings of it), and the made-cell read at shell, split and blend, cut out as `an-ops-made-cells-are-read-once-against-the-other-pieces` (P1, H, dual). The parent row is re-priced M for what stays on it (pieces C and E). ATTEMPTS's lane holds the P0's trace; its orchestrator is asked whether it finishes the cure or hands the trace here, and the P1 row's lane is not dispatched until that is answered, since both would rework the same readings.
 - 2026-12-25 — **ATTEMPTS hands over the P0** (no cause found, no code changed), so one lane takes the kernel Boolean of operands whose solids overlap, both sides, on `bypiece/boolean-per-solid`: the wrong cut first, then the refusals. SEAL's `a-cut-by-a-tool-whose-pieces-overlap-is-cut-as-it-stands` moved here for it (nobody holds SEAL). **Tier: dual, letter H**: it decides how the kernel reads an operand of several solids, and the defect is silent. Seam with ATTEMPTS: `link.rs` stays theirs until their tied-sheet cure and PR 10855 are placed; the lane says so to both of us before it edits that file. (BYPIECE orchestrator)
 - 2026-12-25 — **The made-cell read's design is accepted.** One reader (`MadeCells`: operand, lineage, result), the existing census under a new pair scope (two different solids, one cell at least made) inside the gate, for all three doors; the only input per door is the faces it added material behind. Two stacked PRs: `bypiece/made-cells` (split, shell, the product's discard), then `bypiece/made-cells-blend`. The lane ran that the product re-reads such results whole today: the shell of the crossed bars reports 36 false loud findings. BAND's row on the fillet's `FaceClearance` moves here for the second PR, since without its cure the new finding cannot be reached through a document. (BYPIECE orchestrator)
+- 2026-12-25 — **From BAND** (`band/round-rim-corner-carve`): `crates/sweep/src/blend/reach.rs` changes under `bypiece/made-cells-blend`, in what the reaches are and not in `read_cells`. `circular_reach` keeps an arc's own wedge at a turn beside the other band's support (`ArcWindow::turns`, `arc_cap`), and `past_turn_reach` is new: two reaches, one for each band, over the ball about an inward corner's vertex, where the bands run on past each other's support. `band_reach` hands them to `read_cells` with the rest, each naming its chains and the faces it skips, so a filter on the band's own solid holds for them as it does for a link's. (BAND, round-rim-corner lane)
 - 2026-12-25 — **The P0's cause (lane, confirmed by a run): `point_in_solid`.** Its ray door answers from the first boundary that a ray crosses, which is the point's side only where the faces bound one embedded region; the Boolean hands it an operand's solids merged. So `−` is wrong, and `∩` too (empty for a target inside one piece), and no touch is needed. A second silent wrong body: a cut by two pieces that cross inside the target (1 of 150 drawn brick cuts), which makes SEAL's old row P0 as well. **Accepted**: a body's material is the union of its solids' (`BodyMaterial` asks each solid by itself); a cut's tool is united where its solids overlap too; the target of `−` and both operands of `∩` get one run per operand solid, since a tool wall lying in two overlapping pieces stands in the result twice, which one run cannot hold. PR 1 is the first two. **Asked before PR 2 is built**: how two runs know a meeting made by one tool face across a seat (`(bolt ⊔ plate) − pin` must report one finding), whether SEAL's seat reading keeps a use, and that it stands on `MadeCells` and writes no second reader. (BYPIECE orchestrator)
 - 2026-12-25 — PR 10999 (`bypiece/made-cells`, split and shell) is with two reviewers on the frozen head f27812262, before its author's suites end. The account's limit on cloud sessions refused one start, so that review runs as an agent on the orchestrator's machine, under the same brief. The blend's PR is being built on top meanwhile. (BYPIECE orchestrator)
 - 2026-12-25 — **PR 10999: both reviews in, one adjudicated fix list sent.** Three defects shown by runs, each found by both reviewers: a touch on a split's below side refuses the split; a rest beside an overlap is lost once a split parts the two; operand cells lying on the split plane are classed as carried, though the material round them changed. **Decided:** the second is cured at the `⊔`, not in the split. `record_at_rest` leaves every touch between two overlapping groups unrecorded, against `[topology.records]` ("Touching is always recorded"), so a true touch beside an overlap is to be recorded and reported there, and carried like any other. It gets a PR of its own under 10999 (`bypiece/a-touch-beside-an-overlap`); the lane stops and says so if a touch cannot be told cleanly from the overlap's own shadow. Not taken: reading carried pairs again at the split, which would patch each later door for what the `⊔` did not say. For the third the principle is taken: a cell is carried only where the door left the cell and the material round it as they were. The census's second driver and second pair scope are made one in the same PR. (BYPIECE orchestrator)
@@ -63,3 +64,43 @@
 - PR 11074's lane found the reviewers' wrong body by itself. Its first
   guard reads the kept shells after the run; the decision for a refusal
   before the run stands.
+
+## 2026-12-25, 15:12Z: PR 11067 merged
+
+- **PR 11067 is on main** (426e05aab): a touch beside an overlap is a
+  contact of its own. Its gate had two red slow rows, both main's
+  held-value check (`work/green/`), and both pass without that check.
+- What it leaves open, each with a row: a split that keeps a corner of a
+  rest refuses (heldrecords, P1); a cut refuses as a kernel defect where a
+  third piece ties two overlapping ones (here, P1, with the Boolean lane);
+  round feet and heads (here, P2); a rest at a vertex where the same solid
+  sinks (here, P2).
+- **PR 10999**: its confirming read approves with small fixes; then its
+  record and the merge.
+- **PR 11130** (`boolean_by_solid`, the target's side) is built, stacked on
+  11074. It gets its two reviews once it stands on 11074's fixes.
+
+## 2026-12-25, 15:55Z: tiers of the two PRs to come
+
+- **PR 11151** (the blend answers only for what it made): letter **H**,
+  tier **dual**. It turns refusals into bodies, and an overlap that it
+  fails to say is silent.
+- **PR 11130** (`boolean_by_solid`): letter **H**, tier **dual**. Every
+  Boolean of an assembly goes through what it decides, and a wrong pairing
+  of solids is a wrong body.
+
+## 2026-12-25, 18:20Z: PR 10999 merged; PR 11151's reviews
+
+- **PR 10999 is on main** (4e7b99a48): a split and a shell read what they
+  made once against the other pieces. Main gained a case of a touch's
+  reading while it waited (PR 11035), so the merged tree stopped compiling;
+  the case is said undecided, like its neighbours.
+- **PR 11151** (the blend): both reviews NOT-MERGEABLE-AS-IS, and they agree.
+  A neighbour is keyed by the other solid and not by the pair, so a second
+  overlap goes unsaid; a corner that the same request takes off is still
+  said to overlap; nine slow rows pin the old refusal. The fix list is with
+  the lane.
+- **To be filed by that lane, P1 each**: a piece that rests on the host
+  within the fill still refuses, which is the lane's next unit; and a draft
+  into another piece refuses `Interfere`.
+- **PR 11074**: its fix list is in the lane, two pushes so far.

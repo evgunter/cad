@@ -1755,7 +1755,7 @@ where
 mod run_on_curve_rows {
     use super::{Run, run_on_curve};
     use geom::Curve3;
-    use geom_core::{Band, Interval, Point3, Real, Size, Tol, UnitVec3, Vec3};
+    use geom_core::{Band, Interval, Point3, Size, Tol, UnitVec3, Vec3};
 
     fn band() -> Band {
         Band::linear(Tol::witness()).unwrap()
