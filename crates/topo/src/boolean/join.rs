@@ -813,7 +813,7 @@ fn in_one_face<T: Decide>(
         if he_face(body, x)? == he_face(body, y)? {
             let middle = if straight {
                 let (p, q) = (at(x)?, at(y)?);
-                Some(p.lerp(q, geom_core::Real::from_f64(0.5)))
+                Some(p.mid(q))
             } else {
                 None
             };

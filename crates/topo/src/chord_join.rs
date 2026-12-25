@@ -6377,6 +6377,7 @@ impl ChordJoiner {
                 let mut silent = Vec::new();
                 for (ring, side, partners) in left {
                     let held = match side {
+                        // question-mark: not-a-search — each ring's own reading, and every one is owed.
                         RingSide::Undecided => ring_in_face(body, ring, newf, self.band)?,
                         RingSide::In | RingSide::Out | RingSide::OnRun => None,
                     };
@@ -6563,7 +6564,7 @@ impl ChordJoiner {
                 RingSaid::Side(true) => newf,
                 RingSaid::Side(false) => oldf,
                 RingSaid::OnDivision | RingSaid::Open(_) => continue,
-                RingSaid::Crossed | RingSaid::Apart => {
+                RingSaid::Crossed | RingSaid::Parted => {
                     return Err(JoinError::SectionInvariant {
                         face: newf,
                         what: RING_CROSSED,
@@ -6745,7 +6746,7 @@ fn ring_in_face<T: geom_brep::ScalarLanes>(
     match loop_side::side_of_an_uncrossed_ring::<T, _, _>(vertices, || middles, read, margin) {
         RingSaid::Side(side) => Ok(Some(side)),
         RingSaid::OnDivision => Ok(None),
-        RingSaid::Crossed | RingSaid::Apart => Err(invariant(RING_CROSSED)),
+        RingSaid::Crossed | RingSaid::Parted => Err(invariant(RING_CROSSED)),
         RingSaid::Open(e) | RingSaid::Refused(e) => Err(e),
     }
 }
@@ -6794,8 +6795,7 @@ pub(crate) mod ring_readings {
         if planar || !matches!(side, RingSide::In | RingSide::Out) {
             return;
         }
-        let (door, _) = geom_core::k_stats::detached(|| ring_in_face(body, ring, newf, band));
-        match door {
+        match ring_in_face(body, ring, newf, band) {
             Ok(Some(held)) if held == (side == RingSide::In) => count.alike += 1,
             Ok(Some(_)) => count.apart += 1,
             Ok(None) | Err(_) => count.path_alone += 1,
@@ -6853,7 +6853,7 @@ fn ring_side<T: geom_brep::ScalarLanes>(
         RingSaid::Side(true) => Ok(RingSide::In),
         RingSaid::Side(false) => Ok(RingSide::Out),
         RingSaid::OnDivision => Ok(RingSide::OnRun),
-        RingSaid::Crossed | RingSaid::Apart => Err(JoinError::SectionInvariant {
+        RingSaid::Crossed | RingSaid::Parted => Err(JoinError::SectionInvariant {
             face: body.get_loop(run).ok_or_else(|| corrupt_loop(run))?.face,
             what: RING_CROSSED,
         }),
@@ -6884,12 +6884,12 @@ const RING_CROSSED: &str = "a ring's points read on two sides of a run that does
 
 /// The middles of `ring`'s edges, each edge once ([`edge_midpoints`]).
 fn ring_middles<T: Decide>(body: &Body<T>, ring: LoopKey) -> Result<Vec<Point3<T>>, JoinError> {
+    // loop-discard: audited — the discarded variant is a lone vertex, which has no edge
     let LoopBoundary::Cycle { first } = body
         .get_loop(ring)
         .ok_or_else(|| corrupt_loop(ring))?
         .boundary
     else {
-        // loop-discard: audited — the discarded variant is a lone vertex, which has no edge
         return Ok(Vec::new());
     };
     let mut edges = Vec::new();

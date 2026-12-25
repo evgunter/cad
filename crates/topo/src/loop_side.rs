@@ -188,7 +188,7 @@ pub(crate) enum RingSaid<E> {
     /// Two vertices say two sides: the division crosses the ring.
     Crossed,
     /// Two middles say two sides.
-    Apart,
+    Parted,
     /// No point placed it, or one was left open that a member may decide: the
     /// reading left open.
     Open(E),
@@ -301,7 +301,7 @@ pub(crate) fn side_of_an_uncrossed_ring<T: geom_core::Decide, P, E>(
                 },
                 Ok(Climb::Undecided(open)) => Ok(Err(left(Some(open)))),
                 Ok(Climb::Passed) => Ok(Err(left(None))),
-                Err(_) => Err(RingSaid::Apart),
+                Err(_) => Err(RingSaid::Parted),
             }
         },
     );
@@ -360,7 +360,7 @@ mod tests {
                 RingSaid::Side(side) => Some(RingSaid::Side(side)),
                 RingSaid::OnDivision => Some(RingSaid::OnDivision),
                 RingSaid::Crossed => Some(RingSaid::Crossed),
-                RingSaid::Apart => Some(RingSaid::Apart),
+                RingSaid::Parted => Some(RingSaid::Parted),
                 RingSaid::Open(_) => None,
                 RingSaid::Refused(e) => panic!("no point refuses the question: {e:?}"),
             };
@@ -374,7 +374,7 @@ mod tests {
             assert_eq!(said(&[0.0, near, at], &[-at]), (side, 3));
             assert_eq!(said(&[0.0], &[0.0, near, at]), (side, 4));
             assert_eq!(said(&[near], &[at]), (side, 2));
-            assert_eq!(said(&[0.0], &[at, -at]).0, Some(RingSaid::Apart));
+            assert_eq!(said(&[0.0], &[at, -at]).0, Some(RingSaid::Parted));
             let crossed = said(&[at, -at], &[]).0;
             assert_eq!(crossed, Some(RingSaid::Crossed), "a planted wrong vertex");
         }
