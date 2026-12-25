@@ -2,10 +2,11 @@
 id: a-face-edge-is-read-against-a-rim-that-leans-out-of-its-plane
 kind: issue
 title: A face's straight edge is read against the other face's rim circle, which can lean out of its plane by the zero, and a junction is then refused in one order
-status: open
+status: closed
 opened: 2026-12-24
 priority: P2
 cost: E
+closed: 2026-12-24
 ---
 
 Found and demonstrated by PR 10733's review (branch `review/rim-crossings`,
@@ -39,3 +40,8 @@ face itself ends on. Only the places where they cut the rim are carried to one r
 where the two faces' cuts are compared. The half collar reads `Junction` in both orders,
 at each bar. The first unit of `a-union-on-a-shared-rim-never-certifies-over-a-box`
 settles that reference, and tries this.
+
+## Closed (2026-12-24, `boxfinish/a-rims-cuts-have-an-order`)
+
+`rim_wedge::reach_as` reads a face's edges against the circle of the face's own first edge
+that rides the rim. Row: `a_bar_behind_a_leaning_rim_glues_a_junction_in_either_order`.
