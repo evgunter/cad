@@ -516,20 +516,20 @@ pub(super) fn past_a_clearance<R>(
         let _ = clearance.rests();
         return clear();
     }
-    let (read, record) = geom_core::k_stats::detached(read);
-    let says = says(&read);
-    if matches!(says, Answers::Nowhere) && record.recorded().escalations.is_empty() {
+    let read = geom_core::k_stats::sealed(read);
+    let says = says(read.look());
+    if matches!(says, Answers::Nowhere) && read.recorded().escalations.is_empty() {
         // Spliced under a step and not dropped, so that the K samples still
         // reach the sink.
-        geom_core::k_stats::step(
+        let read = geom_core::k_stats::step(
             "the run meets the surface nowhere, which the record says once",
-            || geom_core::k_stats::splice(record),
-            |()| true,
+            || read.splice(),
+            |_| true,
         );
         geom_core::k_stats::answered(EdgeFacePose::Clearance, Sign::Positive);
         return read;
     }
-    geom_core::k_stats::splice(record);
+    let read = read.splice();
     if !matches!(says, Answers::Meets) && clearance.undecided().is_some() {
         let _ = clearance.rests();
     }
