@@ -840,6 +840,9 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
         use crate::touch_arc::TouchArcRead as R;
         return Some(match read {
             R::InArc => "whether a point of an edge of the body is within the arc of a touch",
+            R::StopsInArc => "whether an edge of the body stops within the arc of a touch",
+            R::Parts => "how far apart two edges of the body get that touch where they start",
+            R::BendsSlowly => "whether two edges of the body bend slowly by the tolerance",
             R::Normal => {
                 "whether a face of the body faces the way the plane of a touch on it is read about"
             }
@@ -1098,18 +1101,13 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
                 "whether two flat faces of the body on near one plane share area thicker than the \
              tolerance"
             }
-            R::OverlapCornerAfterLeaving
-            | R::OverlapCornerBeforeArriving
-            | R::OverlapCornerTurn
-            | R::OverlapCornerStraight
-            | R::OverlapCornerStraddle
-            | R::OverlapCornerBend
-            | R::OverlapCornerBendStraddle => {
+            R::OverlapCornerAfterLeaving | R::OverlapCornerStraddle => {
                 "how the corners of two faces of the body on one carrier overlap where they meet"
             }
             R::AlignedAxialOverlap => {
                 "whether two faces of the body on one cylinder overlap along its axis"
             }
+            R::RaysNear | R::RaysRound => "how two edges of the body leave a point",
             R::ConfirmVertices => "whether two vertices a contact record names lie at one point",
             R::ConfirmVertexFace => "whether a vertex a contact record names lies inside its face",
             R::ConfirmEdgeFace => {
