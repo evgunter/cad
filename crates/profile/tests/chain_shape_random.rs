@@ -1860,13 +1860,13 @@ fn each_chain_the_search_found_is_compared_alike() {
         (
             "0x752091cd9381dd7a",
             End::Path,
-            on_the_tip(p(0.0, -1.0), &[Step::Line(0.70)]),
+            on_the_tip(p(0.0, -1.0), &[Step::Tangent, Step::Line(0.70)]),
             leg(1),
         ),
         (
             "0xabe4cee9020d1dd1",
             End::Path,
-            on_the_tip(p(2.0, -5.0), &[Step::Line(2.87)]),
+            on_the_tip(p(2.0, -5.0), &[Step::Tangent, Step::Line(2.87)]),
             leg(1),
         ),
         (
@@ -1899,6 +1899,7 @@ fn each_chain_the_search_found_is_compared_alike() {
             vec![
                 Step::At(p(0.0, 0.0)),
                 bulge(0.5, p(0.0, 0.0)),
+                Step::Tangent,
                 Step::Line(1.0),
             ],
             Err((1, PathErrorKind::DegenerateArcChord)),

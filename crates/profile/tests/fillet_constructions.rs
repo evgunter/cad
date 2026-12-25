@@ -370,7 +370,7 @@ fn a_replays_drawing_agrees_with_the_replay_over_generated_chains() {
     let states = profile::test_support::every_state();
     let mut out = Vec::new();
     let (mut fillets, mut overruns) = (0, 0);
-    for _ in 0..test_utils::fuzz::scaled(6_000) {
+    for _ in 0..test_utils::fuzz::scaled(9_000) {
         let state = pick(&mut rng, &states);
         let mut steps = if state == TipState::Closed {
             Vec::new()
