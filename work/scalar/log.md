@@ -4067,3 +4067,15 @@ build and takes ten seconds.
   each one's callers hand the other's function.
 - In review: PR 11204 (check 6 on a cylinder, a cone and a sphere, P1) and PR
   11189 (the bound fork's second PR). Next to merge: PR 11126 and PR 11129.
+
+### 2026-12-25 19:41Z: PR 11126 on main, the arcs of a torus, and a review with one answer in it (SCALAR orchestrator)
+
+**Merged:** PR 11126 (19:23Z, `590ae90d2c4`), which closes `from-computed-claims-a-zero-tangent-at-a-dual` (P1): a value that comes back from a computation enters as a value, and no door gives it a tangent of nought that nobody proved. The fast sets of four crates pass on the merged tree. Its slow sets were not run.
+
+**A row of ours is red at ε 1.37e-12 alone:** `a_recorded_pair_that_stays_unread_is_not_called_stale` (PR 11106). Its lens is 5e-9 deep at every ε, so at the least one the pair reads. The fault is the row's, and its lane mends it.
+
+**A face of arcs on a torus** (`a-loop-of-arcs-on-a-torus-is-read-for-a-side`, P1). No arc says which side of its loop is the face, so the reader answers by the stored bit. The lane then turned that bit on one face of three part-turn bodies, and two that cross themselves passed tiers 3 and 3′, which main refuses. Main refuses them by the wrong reading that this unit takes away. So a torus face of arcs whose loops all bound discs, and whose bit says that it is all the rest of the torus, is refused by name as a limit until EMBEDGATE's gate (`the-at-rest-gate-certifies-embedding`) reads embedding at rest. The measure is mended now.
+
+**For briefs: a unit that takes a refusal away is asked what else that refusal caught by accident**, and builds the wrong bodies as well as the sound ones it means to admit.
+
+**PR 11189 (held margins) is reviewed:** approve with fixes. A distance decided against a *bound* and then moved back by the slack between two vertices was handed on as "on the face", where a better bound reads it off. That is a bound picking which answer comes. It escalates now, in the same PR.
