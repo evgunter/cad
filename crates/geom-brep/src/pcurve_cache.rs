@@ -12188,6 +12188,13 @@ fn iso_arc_envelope<T: Decide>(
 /// construction off a boundary), so each call site owns its own text.
 /// Escalations escalate. Shared by the iso-line and iso-arc classes.
 ///
+/// **What a definite verdict shows is of the parameter**: `arm` bounds
+/// the metres from above, so one past the band shows `w` off that end,
+/// and not the chart's row at `w` past the band from the boundary row.
+/// The refusals that follow from it ([`IsoImageRead::Domain`]'s and an
+/// arc rim's knots' too, metered alike) name a parameter and a lane that
+/// is not built, never a body in error.
+///
 /// **The drift.** An iso line's held channel is its [`ChartLine`]'s one
 /// value, which does not move by structure, so the iso-line classes pass
 /// a zero drift and the slack is the snap to the boundary alone. The
