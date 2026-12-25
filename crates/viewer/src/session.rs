@@ -7807,7 +7807,7 @@ impl DocSession {
         {
             return (relates, Ok(()));
         }
-        let refusal = self.in_the_way(operands, makes, &relates, refusal);
+        let refusal = self.in_the_way(operands, &relates, refusal);
         (relates, Err(refusal))
     }
 
@@ -7815,12 +7815,11 @@ impl DocSession {
     /// refused it: something the picture is seen through, the product or
     /// a `⊔`, reads an operand `relates` brings elsewhere, and the
     /// combine's result, which takes that operand's place there, would
-    /// stand in another space. Of several, the operand made first in the
-    /// document, and of a cut the first. Any other refusal as it is.
+    /// stand in another space. Of several, the first that `relates` brings,
+    /// the one made first in the document. Any other refusal as it is.
     fn in_the_way(
         &self,
         operands: &[pncad::document::BodyRead<Formula>],
-        makes: Makes,
         relates: &[Relation],
         refusal: Refusal,
     ) -> Refusal {
@@ -7831,22 +7830,21 @@ impl DocSession {
         let node = |operand: &pncad::document::BodyRead<Formula>| {
             crate::world::read_output(doc, &operand.read).map(|(node, _)| node)
         };
-        let mut whole: Vec<_> = (operands.iter())
-            .filter(|operand| !operand.is_indexed())
-            .collect();
-        if matches!(makes, Makes::Joined | Makes::Shared) {
-            whole.sort_by_key(|operand| node(operand));
-        }
-        whole
-            .into_iter()
-            .find_map(|operand| {
-                let node = node(operand)?;
-                let (placement, into) = relates.iter().find_map(|relation| match relation {
-                    Relation::Move { placement, into } => {
-                        (*placement == node).then_some((Some(*placement), *into))
+        relates
+            .iter()
+            .find_map(|relation| {
+                let mut whole = operands.iter().filter(|operand| !operand.is_indexed());
+                let (operand, placement, into) = match relation {
+                    Relation::Move { placement, into } => (
+                        whole.find(|operand| node(operand) == Some(*placement))?,
+                        Some(*placement),
+                        *into,
+                    ),
+                    Relation::Place { body, into } => {
+                        (whole.find(|operand| *operand == body)?, None, *into)
                     }
-                    Relation::Place { body, into } => (body == operand).then_some((None, *into)),
-                })?;
+                };
+                let node = node(operand)?;
                 let read = Takeover::of(doc, [operand], Makes::Joined, None).plan;
                 let reader = if read.slot.is_some() {
                     in_the_product(doc, node)
@@ -10282,8 +10280,10 @@ fn family_operands(
 /// `home`** (D10 `[placement.spaces]`): each copy or family standing in
 /// another space moved there, then each other operand still standing
 /// elsewhere placed there — after the moves, since a body built on a
-/// moved copy goes with it. An operand spelled twice is related once. An
-/// operand in no space is left as it is, for the edit door to refuse.
+/// moved copy goes with it. They are written in the order the operands were
+/// made in, not picked, so that a refusal names the same one whatever the
+/// picks. An operand spelled twice is related once. An operand in no space
+/// is left as it is, for the edit door to refuse.
 ///
 /// The one reading of what a press writes: the control names these and
 /// the door writes these.
@@ -10297,9 +10297,12 @@ fn relations(
         doc.operand_space(&operand.read)
             .is_some_and(|space| space != home)
     };
+    let mut operands: Vec<_> = operands.iter().collect();
+    operands
+        .sort_by_key(|operand| crate::world::read_output(doc, &operand.read).map(|(node, _)| node));
     let mut relates: Vec<Relation> = Vec::new();
     let mut moved = Recording::start(doc, tol);
-    for operand in operands.iter().filter(|operand| elsewhere(doc, operand)) {
+    for &operand in operands.iter().filter(|operand| elsewhere(doc, operand)) {
         if let Combined::Moves(placement) = combined(doc, operand) {
             let relation = Relation::Move {
                 placement,
@@ -10312,7 +10315,7 @@ fn relations(
             }
         }
     }
-    for operand in operands
+    for &operand in operands
         .iter()
         .filter(|operand| elsewhere(moved.doc(), operand))
     {

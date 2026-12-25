@@ -3928,36 +3928,106 @@ fn two_bodies_in_no_list_meet_in_the_space_of_the_one_made_first() {
     }
 }
 
-/// **Where no space will do, the refusal is one**: each of `a` and `b` is read
-/// by a cut in its own space, so neither can leave it. Both orders are refused
-/// for the one made first. Red if the first pick says which.
+/// **A place that a list holds back in one space gives way to one in
+/// another**: `b`, made first, stands in a plain placed list, and `a` in one of
+/// another space that cuts a third body. In `b`'s place `a` would leave the
+/// cut, so in either order the result takes `a`'s and goes on cutting. Red if
+/// a list's refusal in the first space is taken for the whole press's.
 #[test]
-fn two_bodies_that_cannot_meet_are_refused_alike_in_both_orders() {
+fn a_place_held_back_in_one_space_gives_way_to_one_in_another() {
     let tol = Tol::witness();
-    let (doc, [b, a, k, d], _) = in_spaces([
+    let (doc, [b, a, k, e, d], spaces) = in_spaces([
         (B, [0.0; 3], 1),
         (A, [0.0; 3], 0),
         (D, [0.0, 0.2, 0.0], 0),
+        (D, [0.0, 0.3, 0.0], 0),
         (D, [0.0, 0.1, 0.0], 1),
     ]);
-    let held_by_a_cut = |doc: &Doc<ProfileProgram>, from: RecipeNodeId, tool: RecipeNodeId| {
+    let (doc, cuts) = listing(&doc, Bodies::Spelled(vec![one(a), one(e)]));
+    let minus = Node::Subtract {
+        from: BodyRead::plain(Operand::Node(k)),
+        tool: Bodies::Spelled(vec![one(cuts)]),
+    };
+    let (doc, x) = common::inserted(&doc, minus, tol);
+    let (doc, near_list) = listing(&doc, Bodies::Spelled(vec![one(x), one(cuts)]));
+    let (doc, plain) = listing(&doc, Bodies::Spelled(vec![one(b), one(d)]));
+    let (doc, c1) = placed(&doc, near_list, [0.0; 3]);
+    let (doc, c2) = placed(&doc, plain, [0.3, 0.0, 0.0]);
+    let (doc, top) = listing(&doc, Bodies::Spelled(vec![one(c1), one(c2)]));
+    for of in [[a, b], [b, a]] {
+        let mut session = making(&doc, top.into());
+        let (read, made, _) = tried(&mut session, joined(&of), [cuts, plain]);
+        assert_eq!(read, [vec![made, e], vec![d]], "{of:?}");
+        let (space, _) = space_of(&mut session, joined(&of));
+        assert_eq!(space, Some(spaces[0]), "{of:?}");
+    }
+}
+
+/// **Where no space will do, the refusal is one**: each of three bodies is
+/// read by a cut in its own space, so none can leave it. Every order is
+/// refused for the same body, the one made first of those that would have to
+/// move. Red if the picks say which.
+#[test]
+fn bodies_that_cannot_meet_are_refused_alike_in_every_order() {
+    let tol = Tol::witness();
+    let (doc, [b, a, c, k, d, e], _) = in_spaces([
+        (B, [0.0; 3], 1),
+        (A, [0.0; 3], 0),
+        (A, [0.0; 3], 2),
+        (D, [0.0, 0.2, 0.0], 0),
+        (D, [0.0, 0.1, 0.0], 1),
+        (D, [0.0, 0.3, 0.0], 2),
+    ]);
+    let mut doc = doc;
+    let mut shown = Vec::new();
+    for (from, tool) in [(k, a), (d, b), (e, c)] {
         let minus = Node::Subtract {
             from: BodyRead::plain(Operand::Node(from)),
             tool: Bodies::Spelled(vec![one(tool)]),
         };
-        let (doc, x) = common::inserted(doc, minus, tol);
-        let (doc, list) = listing(&doc, Bodies::Spelled(vec![one(tool), one(x)]));
-        placed(&doc, list, [0.0; 3])
-    };
-    let (doc, c1) = held_by_a_cut(&doc, k, a);
-    let (doc, c2) = held_by_a_cut(&doc, d, b);
-    let (doc, top) = listing(&doc, Bodies::Spelled(vec![one(c1), one(c2)]));
-    let [one_way, other] = [[a, b], [b, a]].map(|of| {
+        let (next, x) = common::inserted(&doc, minus, tol);
+        let (next, list) = listing(&next, Bodies::Spelled(vec![one(tool), one(x)]));
+        let (next, copy) = placed(&next, list, [0.0; 3]);
+        doc = next;
+        shown.push(one(copy));
+    }
+    let (doc, top) = listing(&doc, Bodies::Spelled(shown));
+    let said = [[a, b, c], [c, b, a], [b, c, a], [c, a, b]].map(|of| {
         let session = making(&doc, top.into());
         let offer = session.combine_offer(&joined(&of));
         format!("{:?}", offer.op.expect_err("nowhere to meet"))
     });
-    assert_eq!(one_way, other);
+    for other in &said {
+        assert_eq!(*other, said[0]);
+    }
+}
+
+/// **A result that would shape itself is refused for one body whatever the
+/// picks**: `l` cuts a list that holds `a` and `b`, and shows `c`, made first.
+/// The union of the three would stand in `c`'s place and cut both, so it is
+/// refused for `a`, made before `b`. Red if the first of them picked is named.
+#[test]
+fn a_result_that_would_shape_itself_is_refused_alike_in_every_order() {
+    let tol = Tol::witness();
+    let (doc, [c, a, b, d]) = four();
+    let (doc, both) = listing(&doc, Bodies::Spelled(vec![one(a), one(b), one(d)]));
+    let (doc, l) = listing(&doc, Bodies::Spelled(vec![one(c)]));
+    let minus = Node::Subtract {
+        from: BodyRead::plain(Operand::Node(both)),
+        tool: Bodies::Spelled(vec![one(l)]),
+    };
+    let (doc, x) = common::inserted(&doc, minus, tol);
+    let (doc, top) = listing(&doc, Bodies::Spelled(vec![one(x), one(l)]));
+    let (doc, copy) = placed(&doc, top, [0.0; 3]);
+    for of in [[a, b, c], [b, a, c], [c, b, a]] {
+        let session = making(&doc, copy.into());
+        let offer = session.combine_offer(&joined(&of));
+        let why = offer.op.expect_err("it would shape itself");
+        assert!(
+            matches!(&*why, Refusal::ListedInOperand { held, why: Listed::ShapesItself(_), .. } if held.id() == a),
+            "{of:?}: {why:?}"
+        );
+    }
 }
 
 /// **A pattern picked whole takes the place that a member of it can give**: a
