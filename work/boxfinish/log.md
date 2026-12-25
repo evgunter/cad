@@ -6907,3 +6907,35 @@ differ in whose finality speaks. That is the lane's next PR.
 - The rod with a bell certifies in one leaf at 1e-10, 1e-8 and 1e-6 with the which-conic branch merged
   in; at 1e-3 the separating gap alone is open.
 - Friction: a lane built locally for two hours on a small unit. Lanes are told to run their sets hosted.
+
+## 2026-12-25 ~12:25Z — the turned union's row was wrong; four things found on the way
+
+- **A union turned by an angle certifies.** The row
+  `a-flush-union-turned-off-the-axes-certifies-over-no-box` rests on a
+  document whose corners were typed as rounded coordinates. Turned by an
+  angle, as a user turns it, the same pair certifies in one leaf at ±1e-3 on
+  main. The lane closes the row with its table and a test, and files the two
+  widths that are real: a sine and a cosine typed apart (a ring retry at 384
+  bits cures it), and rounded coordinates. *The class:* a harness that types
+  what a user's angle would give measures its own rounding.
+- **An extruded sketch over a box never comes to the third tier.** It runs
+  when a taker takes the body, so a check of the sketch that is said to have
+  "stopped none" was not asked. Such a claim needs a document that cuts the
+  body.
+- **A lane's commit had lost its own fix**: a red run had put main's file in
+  the worktree, and the next commit took it. The merge base's diff stat showed
+  it. So the source is looked for in the diff before a head is believed.
+- **The bell on a rod certifies with the which-conic branch**, in one leaf at
+  1e-10, 1e-8 and 1e-6. At 1e-4 and 1e-3 the separating gap of a pair is open
+  (`a-separating-gap-left-open-splits-a-rod-and-half-balls-box`): GO given to
+  the bell's lane, as one question, "what does this pair hold?".
+- **Which conic is read**: the branch is read whole and right in shape. Asked
+  before its review: how many closed boxes have an `f64` member that refuses,
+  against main.
+- **PR 11024 is held**: 13 of editor-core's 514 slow rows are red on its head,
+  7 on the head before. The same rows run on plain main, to be compared by
+  message.
+- **The naming reads which way a closed edge runs and drops the answer**
+  (`Track::stretches_as`), which holds up the quarter bell and quarter ball.
+  The junction's lane takes it as its own PR; borders' two open PRs on the
+  file do not touch that function.
