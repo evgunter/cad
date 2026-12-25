@@ -1,3 +1,74 @@
+# Delta review of PR 11222 at 2788ed5469
+
+**Verdict: APPROVE-WITH-FIXES**, for the text and a merge. The code is right,
+and simpler. The first review follows below.
+
+## Does the argument close for the stated plane alone?
+
+Yes. What is claimed is limb 3 of the stated plane, and that is now what is
+read: the form is the stated plane's own, so nothing about the way between the
+two planes is needed. The pads were chosen under the wider band, and that costs
+nothing: they fix a region of the wall, and what is shown is that this region
+holds one arc of the stated plane's section from end to end, at the run's band.
+A region that is too small, too large, or that the section leaves is refused and
+not assumed. The clearance is of the normal and the wall's slopes over the same
+windows, so the recorded one stands, and the escalation it cleared is asked to
+be no less than the run's. Limb 2 plus the shift carries the distances, as the
+doc now says. The wall is read on its own cells and then on `wall_grid`, the
+grid that `certificate_grid` gives.
+
+One thing to know: the stated origin may lie far from the wall, where the form
+is as wide as that origin's rounding. That can refuse a name and never grant
+one. It cost nothing here: on the 102 cuts that both heads ran, reads and
+derivations are the same number for number.
+
+## Findings
+
+**e1, MINOR, sure. This head does not build.** It merged main at 9d48d247a4,
+where `topo/src/boolean/mod.rs:3035` fails (E0283). Main mended it in 1cd43bf64,
+which the head lacks. Merge main again. I applied that one commit to both sides
+for the runs below.
+
+**e2, MINOR, sure. The PR's body describes the code before the change**, and it
+is what Ev reads. The table's limb 3 row still has the widened origin and
+`ImplicitForm::across`; the table's first row still calls both limbs' numbers the
+greatest distance; "Tried to break" still lists "the origin widened to the
+other side" and says that a plane half a band off is refused.
+
+**e3, MINOR, sure. O5's new list leaves out covers that the code has**, though it
+reads "Today these do" and "everywhere else a certificate is derived again":
+- a curve run back over the negated span (`run_of`);
+- a loop's proof over its whole turn, read by a view past that turn (`proved_over`);
+- a proof moved with its support by a translation that rounds nothing
+  (`chart_proof_moved`).
+
+All three are on main already, so they are not this PR's to justify. But the
+question to Ev is what covers what, and the list is the answer's text. Either
+name them or say that the list is of examples. The rest of O5 matches the code.
+
+m2, n1, n2, n3, S1, S2 of the first review: mended. `one_arc` has a row of its
+own, and it is a good one.
+
+## What was run
+
+- **Plane sweep**, four seeds, 0 to 2 bands, sizes 1e-3 to 1e3, the three ε: 442
+  named, the farthest 0.99 of a band off, every one proved afresh with the same
+  record. None that a fresh proof takes was refused (31 in three seeds before).
+  Planes turned by an ulp: 1380, none named and none covered, either way round.
+- **Edge campaign**: 114 random cuts, 3429 reads, 0 refused afresh. 12 bodies cut
+  again by a slid tool and after a motion (36 operations): 1190 reads, 0 refused.
+  All 150 operations are main's, in volume, pad, counts and refusal text, bit
+  for bit; the 114 in area and vertices too.
+- **Faults**, fast rows: one-arc not asked, the escalations not compared, the
+  search's band kept (green before), the tube not asked, the tube read of the
+  plane that was read, the bound without the shift, the sum held to the padded
+  band. All seven are red.
+
+**Not run:** the full suites, and the hosted tests at this head (draft, skipped);
+the CPU table again; a mirrored body.
+
+---
+
 # Review of PR 11222 at 8c7e73c30b (correctness and style)
 
 **Verdict: APPROVE-WITH-FIXES.** I found no proof read for a plane that it does

@@ -1,0 +1,194 @@
+diff --git a/crates/geom-brep/src/locus_certificate.rs b/crates/geom-brep/src/locus_certificate.rs
+index 9538df4c0..87e89b63d 100644
+--- a/crates/geom-brep/src/locus_certificate.rs
++++ b/crates/geom-brep/src/locus_certificate.rs
+@@ -294,6 +294,11 @@ fn one_surface<T: Real>(a: &Surface<T>, b: &Surface<T>) -> bool {
+     }
+ }
+ 
++/// REVIEW: the planted fault `k`.
++pub(crate) fn rv(k: &str) -> bool {
++    std::env::var("RV_FAULT").is_ok_and(|v| v == k)
++}
++
+ /// Whether `b` is the plane `a` run back: its frame
+ /// [`geom::Frame::reversed`], by content.
+ fn one_plane_back<T: Real>(a: &Surface<T>, b: &Surface<T>) -> bool {
+@@ -603,13 +608,7 @@ impl<T: Certifies + CertifiedBounds> LocusCertificate<T> {
+                     Some((Held::locus(c), read))
+                 }),
+         );
+-        if let Some((.., (sides, images, run))) = found {
+-            lane.spline_crossing((params, run), sides, images, extent, band)?;
+-        }
+-        read_or_derive(
+-            Certified::Locus,
+-            found.map(|(held, ..)| held),
+-            || {
++        let derive = || {
+                 let [a, b] = pair;
+                 let sides = SplinePair::of([a, b]).ok_or(PlaneNurbsRefusal::WrongLane {
+                     expected: "a pair with a spline side",
+@@ -630,7 +629,23 @@ impl<T: Certifies + CertifiedBounds> LocusCertificate<T> {
+                 };
+                 let pair = pair.map(Surface::clone);
+                 Ok(Self::of(stored.clone(), span, pair, band, by, recorded))
+-            },
++            };
++        if let Some((.., (sides, images, run))) = found {
++            lane.spline_crossing((params, run), sides, images, extent, band)?;
++        }
++        if std::env::var_os("RV_ORACLE").is_some() && let Some((held, ..)) = &found {
++            let (fresh, _) = k_stats::detached(derive);
++            let [h, _] = held.certificate.pair();
++            let kind = if pair.iter().any(|p| one_surface(h, p)) { "as-held" } else { "run-back" };
++            match fresh {
++                Err(e) => println!("ORACLE {kind} REFUSED {:.200}", format!("{e:?}")),
++                Ok(f) => println!("ORACLE {kind} ok record {} .", f.0.recorded == held.certificate.0.recorded),
++            }
++        }
++        read_or_derive(
++            Certified::Locus,
++            found.map(|(held, ..)| held),
++            derive,
+             |held| held.prove_again(lane),
+         )
+     }
+@@ -812,6 +827,9 @@ impl LocusCertificate<f64> {
+         };
+         let height = height_between(read, stated)?;
+         let shift = certified_hi(height.abs());
++        if std::env::var_os("RV_ORACLE").is_some() {
++            println!("NAMING shift {shift:e} band {:e} sup {:e}", band.zero(), limbs.hull_sup);
++        }
+         let limbs = if shift == 0.0 && *proved_at == band {
+             *limbs
+         } else {
+@@ -820,17 +838,17 @@ impl LocusCertificate<f64> {
+             };
+             let limbs = SsiCertificate {
+                 on_locus_max: moved(limbs.on_locus_max),
+-                hull_sup: moved(limbs.hull_sup),
++                hull_sup: if rv("hull_unmoved") { limbs.hull_sup } else { moved(limbs.hull_sup) },
+                 ..*limbs
+             };
+-            let within = |x: f64| x <= band.zero();
++            let within = |x: f64| x <= if rv("within_padded") { proved_at.zero() } else { band.zero() };
+             let (Some(chart), [pcurve]) = (wall.spline_chart(), &images[..]) else {
+                 return None;
+             };
+-            let form = ImplicitForm::of(stated).ok()?;
++            let form = ImplicitForm::of(if rv("tube_of_read") { read } else { stated }).ok()?;
+             if !(within(limbs.on_locus_max)
+                 && within(limbs.hull_sup)
+-                && band.escalate() <= proved_at.escalate()
++                && (rv("no_escalate") || band.escalate() <= proved_at.escalate())
+                 && chart_tube_holds(&self.net(), (chart, pcurve), &form, &limbs.tube, band))
+             {
+                 return None;
+@@ -846,7 +864,7 @@ impl LocusCertificate<f64> {
+             carrier.clone(),
+             *span,
+             [stated.clone(), wall.clone()],
+-            band,
++            if rv("band_kept") { *proved_at } else { band },
+             by,
+             recorded.clone(),
+         ))
+@@ -2257,4 +2275,80 @@ mod tests {
+         assert!(!read, "Sym reads its own support");
+         assert!(!0.0_f64.same_value(-0.0), "f64 compares bits");
+     }
++
++    /// Reviewer's sweep: a plane through a ruling of a scaled saddle, turned
++    /// about it, read at one origin and stated from another that stands off it
++    /// by nothing up to two bands: whatever is named is proved afresh on the
++    /// stated plane, at the run's band, with the same record, either way round.
++    #[test]
++    fn review_a_named_plane_is_proved_afresh() {
++        let mut ulps = 0;
++        let (mut named, mut refused, mut fresh_only, mut near) = (0, 0, 0, 0.0f64);
++        let seed = std::env::var("RV_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or(1u64);
++        let mut state = seed;
++        let mut unit = || {
++            state = state.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
++            (state >> 33) as f64 / (1u64 << 31) as f64
++        };
++        for n in 0..240 {
++            let eps = [1e-9, 1e-6, 1.37e-12][n % 3];
++            let band = Band::new(eps, 10.0 * eps).unwrap();
++            let size = [1.0, 1e-2, 1e2, 1e-3, 1e3][n / 3 % 5];
++            if eps > 1e-7 && size < 0.1 || eps < 1e-10 && size > 10.0 { continue; }
++            let base = saddle(0.0);
++            let chart = base.spline_chart().unwrap().map_points(|p| Point3::new(p.x * size, p.y * size, p.z * size));
++            let wall = Surface::Nurbs(Arc::new(chart.clone()));
++            let c = 0.2 + 0.6 * unit();
++            let cut = segment(Point3::new(0.0, c * size, 0.0), Point3::new(size, c * size, 2.0 * c * size));
++            let along = Vec3::new(1.0, 0.0, 2.0 * c).normalize();
++            let side = Vec3::unit_y().cross(along).normalize();
++            let turn = 1.2 * (unit() - 0.5);
++            let normal = (Vec3::unit_y() * turn.cos() + side * turn.sin()).normalize();
++            let on = |a: f64, b: f64, off: f64| {
++                let across = normal.cross(along);
++                Point3::new(0.0, c * size, 0.0) + along * (a * size) + across * (b * size) + normal * off
++            };
++            let plane = |origin| Surface::Plane { frame: geom::Frame::new(origin, normal, along) };
++            let search = |plane: &Surface<f64>, band| {
++                let image = crate::carrier_image::carrier_image(&cut, (0.0, 1.0), &chart, band).map_err(|_| "no image".to_owned())?;
++                let SsiOperand::Nurbs(charted) = SsiOperand::nurbs(&chart).unwrap() else { panic!() };
++                LocusCertificate::searched(cut.clone(), Lane::Chart { partner: plane, wall: charted, pcurve: &image }, 0.5 * size, band).map_err(|e| format!("{:?}", e.error))
++            };
++            let read = plane(on(unit(), unit(), 0.0));
++            let k = [0.0, 0.0, 1e-7, 1e-3, 0.03, 0.1, 0.3, 0.7, 0.99, 1.0, 1.01, 2.0][(unit() * 12.0) as usize];
++            let off = k * eps * if unit() < 0.5 { 1.0 } else { -1.0 };
++            let stated = plane(on(4.0 * unit() - 2.0, 4.0 * unit() - 2.0, off));
++            for (k, turned) in [(0, Vec3::new(normal.x.next_up(), normal.y, normal.z)), (1, Vec3::new(normal.x, normal.y.next_down(), normal.z))] {
++                let Surface::Plane { frame } = &stated else { panic!() };
++                let turned = Surface::Plane { frame: geom::Frame::new(frame.origin(), turned, along) };
++                if let Ok(held) = search(&read, band)
++                    && !turned.shares_content_by(&stated, |a: f64, b: f64| a.to_bits() == b.to_bits())
++                {
++                    ulps += 1;
++                    assert!(held.naming(&turned, band).is_none(), "{n}: a plane turned by an ulp is named, {k}");
++                    assert!(!held.covers(&cut, (0.0, 1.0), [&turned, &wall], band) && !held.covers(&cut, (0.0, 1.0), [&run_back(&turned), &wall], band));
++                }
++            }
++            let height = super::height_between(&read, &stated).unwrap();
++            let Ok(padded) = band.padded(super::certified_hi(height.abs())) else { continue };
++            let Ok(held) = search(&read, padded) else { refused += 1; continue };
++            let fresh = search(&stated, band);
++            match (held.naming(&stated, band), fresh) {
++                (Some(got), Ok(own)) => {
++                    named += 1;
++                    near = near.max(super::certified_hi(height.abs()) / eps);
++                    assert!(got.0.recorded == own.0.recorded, "{n}: another record at {k}");
++                    let back = search(&run_back(&stated), band).unwrap();
++                    assert_eq!(format!("{:?}", own.limbs()), format!("{:?}", back.limbs()), "{n}: run back");
++                    assert!(own.0.recorded == back.0.recorded);
++                    assert!(got.covers(&cut, (0.0, 1.0), [&run_back(&stated), &wall], band));
++                }
++                (Some(_), Err(e)) => panic!("{n}: named at {k} bands, and proved afresh refuses: {e}"),
++                (None, Ok(_)) => fresh_only += 1,
++                (None, Err(_)) => refused += 1,
++            }
++        }
++        println!("seed {seed}: turned {ulps}, named {named}, farthest {near} bands; fresh alone {fresh_only}; neither {refused}");
++        assert!(named > 20);
++    }
+ }
+diff --git a/crates/geom-brep/src/ssi/certify.rs b/crates/geom-brep/src/ssi/certify.rs
+index c5d85bb05..cddd1580c 100644
+--- a/crates/geom-brep/src/ssi/certify.rs
++++ b/crates/geom-brep/src/ssi/certify.rs
+@@ -5065,9 +5065,9 @@ pub(crate) fn chart_tube_holds(
+                 ChainRead::ToRefusal,
+             )
+         });
+-        matches!(probed, Ok(Some(rung)) if rung.proved())
++        matches!(probed, Ok(Some(rung)) if rung.proved() || crate::locus_certificate::rv("graph_enough") && is_graph(rung.clearance))
+     };
+-    holds(&NurbsBoxes::new(wall))
++    crate::locus_certificate::rv("tube_unasked") || holds(&NurbsBoxes::new(wall))
+         || crate::edge_nurbs::wall_grid(wall)
+             .is_some_and(|grid| holds(&NurbsBoxes::on_grid(wall, &grid)))
+ }
