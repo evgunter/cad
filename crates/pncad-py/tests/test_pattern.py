@@ -21,9 +21,11 @@ from pncad import (
     DocEdit,
     EditError,
     EntityKind,
+    EvaluationError,
     Formula,
     Frame,
     FreeVar,
+    MeasurePrimitive,
     NamePat,
     Node,
     PoseDef,
@@ -159,6 +161,21 @@ class TestTheRowIsAFamily(unittest.TestCase):
         self.assertEqual(value.kind, "family")
         self.assertEqual(len(value.members()), COUNT)
         self.assertEqual(value.bodies(), [])
+
+    def test_a_family_that_is_no_one_value_answers_its_coincidences(self):
+        """`{k: solids(row[k])}`: a family of measures is no one value, so
+        `value` raises, and its coincidences are its members': none."""
+        doc = Doc()
+        family = row_of(doc, box(doc))
+        counts = doc.each(
+            family, lambda k: doc.insert(Node.measure(MeasurePrimitive.solids(family[k])))
+        )
+        ev = evaluate(doc)
+        self.assertTrue(ev.succeeded(counts))
+        with self.assertRaises(EvaluationError) as caught:
+            ev.value(counts)
+        self.assertEqual(caught.exception.reason, "node_members")
+        self.assertEqual(ev.coincidences(counts), [])
 
     def test_each_member_weighs_what_the_row_says_it_weighs(self):
         doc = Doc()

@@ -764,11 +764,6 @@ impl IndexedRead {
         Ok((self.read.at(), member))
     }
 
-    /// The family's read, a node or a variable.
-    pub(crate) fn family(&self) -> AtArg {
-        self.read
-    }
-
     /// The authored read.
     pub(crate) fn body(&self) -> d::BodyRead<d::Formula> {
         d::BodyRead::indexed(self.read.read(), self.at.clone())
