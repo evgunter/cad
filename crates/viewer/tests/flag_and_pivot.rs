@@ -6,6 +6,8 @@
 // Panicking is a test's failure mechanism (workspace lint note).
 #![allow(clippy::expect_used)]
 #![allow(clippy::panic)]
+// The door's refusal is the session's, as the panel hands it on.
+#![allow(clippy::result_large_err)]
 
 use pncad::document::pose::{PoseDef, PoseValue, RoleRead};
 use pncad::document::{
@@ -398,11 +400,22 @@ fn two_faces_on_each_part_are_a_flag_cut_from_two_planes() {
     flush_on_the_plate(&scene, "two faces");
     let (mate, values) = scene.one_mate();
     assert_eq!(values, [Coord::Slide(None)]);
-    let on = mate.on.read;
+    let on = &mate.on.read;
     assert!(
-        matches!(&on, Operand::Pose(def) if matches!(**def, PoseDef::Cut { .. })),
+        matches!(on, Operand::Pose(def) if matches!(**def, PoseDef::Cut { .. })),
         "{on:?}"
     );
+
+    // One seat of a landed side picked again, by an edge: the face it was
+    // written beside stays.
+    let mut tool = scene.editor();
+    tool.focus(0);
+    scene.give(&mut tool, vec![scene.front_edge(LEFT, TOP)]);
+    scene.lands(&mut tool);
+    flush_on_the_plate(&scene, "its line picked again");
+    let (again, _) = scene.one_mate();
+    assert_eq!(again.on, mate.on, "the copy's side is as it was");
+    assert_ne!(again.to, mate.to, "and the target's reads the edge");
 }
 
 /// **The one slide a flag leaves is typed as any value is**, along the
@@ -634,7 +647,8 @@ fn a_mate_of_either_kind_is_loaded_and_written_unchanged() {
         orient: pncad::document::Orientation::IDENTITY,
     });
     type Sides = (PoseDef<Operand, Formula>, PoseDef<Operand, Formula>);
-    let cases: [(&str, &dyn Fn(&Scene) -> Sides, bool); 5] = [
+    type Case<'a> = (&'a str, &'a dyn Fn(&Scene) -> Sides, bool);
+    let cases: [Case<'_>; 5] = [
         ("an edge", &|s| (on(s).0, flipped(to(s).0)), false),
         ("two planes", &|s| (on(s).1, flipped(to(s).1)), false),
         ("one of each", &|s| (on(s).1, flipped(to(s).0)), false),
