@@ -6606,3 +6606,13 @@ more places than its proof covered and charges no rounding, and an overlap measu
   used.** `Unrested::past` took both together, and a sentence at the call stood in for the proof.
 - 64,000 clean draws of the closed-box search said nothing of the one reader that drops readings on an
   answer, since it was never drawn.
+
+### 2026-12-25 06:38Z — PR 11017: a point that is named twice may be taken a turn back
+
+An early MAJOR from its review, and I had read past it. `Period::near` puts a name on the copy nearest a
+reference, and asked again of its own answer it can move that a whole turn: at an exact half turn the
+rounded copy stands an ulp past the mark. The PR's readers name a point once by `near` and again by
+`beside`, so on a half circle an arc's window runs the other way round at `f64`, on 6 draws in 100.
+**Class: "it keeps `near`'s bits" was claimed of the function and has to be asked of the site, where the
+argument is itself `near`'s answer.** Two merges of ours this week use `near` on names (10884, 10993):
+the lane is to say whether either names a point twice.
