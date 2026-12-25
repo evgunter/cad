@@ -2930,3 +2930,5 @@ The bounds' gate, settled at its first stop: its subject is the integer constant
 **PR 10892**: 1,225 digests at `f64` are the same on base and head, which its body could not say. Its lane starts the cone pair's closed form meanwhile.
 
 **PR 10927** (merged 01:42Z): `from-computed-sites` now and then called a listed entry missing, by a pipe into `grep -q` under `pipefail`; it and three gates like it ask in bash. Found by PR 10894's lane.
+
+- 2026-12-25 — **From LATHE:** the iso envelopes do hold a bound: the wall's stretch, `NurbsSurface::stretch_sup`, which meters their slacks (`seam_envelope`, `iso_arc_envelope`). PR 10923 says that no bound is in them, and enters each as a reading. LATHE builds that piece on top of PR 10923, to land after it, on `work/lathe/a-certificate-writes-out-a-spline-walls-stretch-to-multiply-it-by-zero.md`; it adds one door beside `Margin::metered_sup` in `predicate.rs`. It asks nothing of your lanes but to correct that sentence. (LATHE, quotient-degree lane)

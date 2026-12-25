@@ -56,6 +56,7 @@ const MISS_FALL: f64 = 0.5;
 /// The spans a loop's placement starts from (D9): enough for a periodic
 /// quintic to stand on, and halved wherever they miss. A branch with ends
 /// starts from one.
+// work-bound: unspendable — no loop's end: where a loop's placement starts
 const LOOP_SPANS: u32 = 8;
 
 /// How long a span at a cut end stays, as a share of the branch (D9). The
@@ -131,13 +132,7 @@ impl Followed {
         let points: Vec<_> = points.into_iter().map(|p| p - place).collect();
         let chords = NurbsCurve3::<f64>::chord_parameters(&points)?;
         let first = dense(&points, &chords, closed)?;
-        let tangents: Vec<Vec3<f64>> = chords
-            .iter()
-            .map(|&t| {
-                let d = first.deriv(t);
-                d * (1.0 / d.norm())
-            })
-            .collect();
+        let tangents: Vec<Vec3<f64>> = chords.iter().map(|&t| first.deriv(t).normalize()).collect();
         // The arc between two samples from their chord `c` and the angle
         // `θ` between their tangents: `c(1 + θ²/24)`, to the fourth order.
         let arcs = points.windows(2).zip(tangents.windows(2)).map(|(p, t)| {

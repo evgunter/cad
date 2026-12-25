@@ -249,11 +249,13 @@ use geom_core::spline::{Derived, TensorCoeffs};
 /// structure, never data-dependent tuning). Bicubic is the
 /// lowest degree that reproduces an offset's curvature variation
 /// without the fit's own wiggle dominating the residual.
+// work-bound: unspendable — no loop: a degree
 pub const OFFSET_FIT_DEGREE: usize = 3;
 
 /// How many equal pieces each nonempty span of the base is cut into
 /// to seed the sample parameters, per direction, before the first
 /// fit. A CONSTANT (D9).
+// work-bound: unspendable — every span is cut into as many, and the first grid, so the fit, turns on it
 pub const OFFSET_FIT_SEED_PER_SPAN: usize = 3;
 
 /// The cap on every sample grid the fit interpolates: the product of
@@ -277,6 +279,7 @@ pub const OFFSET_FIT_SEED_PER_SPAN: usize = 3;
 /// asked of the seed and of each next round's schedule. What a fit it
 /// stops refuses with is [`OffsetFitError`]'s to say. Never an
 /// uncertified return.
+// work-bound: cap — refuses as `OffsetFitError`, and takes the call's factor
 pub const OFFSET_FIT_SAMPLE_CAP: Cap = Cap::new(
     &Counted {
         name: "offset_fit_sample_cap",
@@ -302,6 +305,7 @@ pub const OFFSET_FIT_SAMPLE_CAP: Cap = Cap::new(
 ///
 /// It is multiplied by the call's factor as the sample cap is, and stops
 /// the loop with the same refusals ([`OffsetFitError`]).
+// work-bound: cap — refuses as `OffsetFitError`, and takes the call's factor
 pub const OFFSET_FIT_WORK: Cap = Cap::new(
     &Counted {
         name: "offset_fit_work",
@@ -312,6 +316,7 @@ pub const OFFSET_FIT_WORK: Cap = Cap::new(
 
 /// The per-direction on-locus sample count inside each certificate
 /// cell (limb 1's fixed schedule, D9).
+// work-bound: unspendable — every sample is read, and what the on-locus residual can miss turns on how many
 pub const OFFSET_CERT_SAMPLES: usize = 3;
 
 /// Which limb of the certificate refused — so a consumer (and the

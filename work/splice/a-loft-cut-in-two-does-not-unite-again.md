@@ -130,9 +130,11 @@ meet 14. Halves that don't match were not run:
 16. **Two lofts built apart that share a wall**, in the join
     (`EulerOpError::DescriptionUncertified` on a minted edge,
     `CertifyError::Row` with `RowRefusal::Image`): the row that states the
-    edge on its two walls is not the edge on one of them. The two lofts of
-    `sweep`'s `lofts_sharing_a_wall_subtract_and_do_not_overlap` meet it,
-    without 1. No cut loft has met it. Not looked into.
+    edge on its two walls is not the edge on them. The two lofts of
+    `sweep`'s `lofts_sharing_a_wall_unite_subtract_and_do_not_overlap` met
+    it, without 1. No cut loft has met it. The join copies each side edge of
+    the wall, the second copy run back, and kept the row on the parameter
+    the edge had.
 
 2 and 3 are answered, and 6, 7 and 9: `sectors::one_run`,
 `join::ends_facing`, and `spline_region::none_within`, by which a spline
@@ -152,7 +154,9 @@ it, 1, comes after PR 10440. 10 looks answerable by showing that the merge
 dissolves the edge. 12 is answered by reading the wall's period off its
 net's two sides (`topo::merge_faces`, `simply_connected`), and had not been
 met on a cut loft outside the prototype before the measurement below, which
-has it in. 13 is answered by PR 10458. 14, 15 and 16 have no answer yet. The
+has it in. 13 is answered by PR 10458. 16 is answered by `geom_brep::Pcurve::run_back`,
+which restates the row with the edge (`chord_join::run_back`). 14 and 15
+have no answer yet. The
 answers to 6, 7, 9 and 12 are on main. All of 4 and on are met only once 1 is
 answered.
 

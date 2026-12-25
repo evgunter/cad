@@ -73,10 +73,12 @@ use super::{BranchBound, Fitted, SsiError, fit};
 use geom_core::ladder::{Answering, Climb, Rung, climb};
 
 /// The fewest samples a branch's fit is measured on ([`fit_minimum`]).
+// work-bound: unspendable — a floor every branch is brought up to, and no loop's end
 pub(crate) const FEWEST_SAMPLES: usize = 4;
 
 /// The gaps between samples a refused span is halved on without new ones
 /// (D9; module docs): each half then still has two.
+// work-bound: unspendable — no loop: says which spans take new samples
 const SPAN_GAPS: usize = 4;
 
 /// A followed branch, as refinement takes it.
@@ -130,7 +132,7 @@ pub enum RefineStop {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ResidualTrend {
     /// It stopped falling: both rounds undecided in the band, or both
-    /// definite with the later bound no smaller.
+    /// past it with the later bound no smaller.
     Stalled,
     /// It fell, or no earlier round shows it did not: the branch's size.
     Falling,
@@ -156,9 +158,9 @@ pub struct RefusedRound {
 /// refusal's report only ([`MarginDiag`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum RoundMargin {
-    /// A definite refusal: limb 2's bound over the whole carrier or its
-    /// value at a break, or limb 1's residual at the first sample that
-    /// refused.
+    /// Past the band: a miss measured by limb 1 at the first sample that
+    /// refused or by limb 2 at a break, or limb 2's bound over the whole
+    /// carrier, which shows none.
     Over(MarginDiag),
     /// Undecided: inside the band.
     InBand(MarginDiag),
@@ -170,9 +172,9 @@ pub enum RoundMargin {
 /// round's report is its [`RoundMargin`], which takes its arm from here.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum RefusedResidual {
-    /// A definite refusal: the upper end of the limb's residual
-    /// enclosure, in metres — limb 2's bound over the whole carrier, or
-    /// limb 1's foot distance at the first sample that refused.
+    /// Past the band: the upper end of the limb's residual enclosure, in
+    /// metres — limb 2's bound over the whole carrier, or limb 1's foot
+    /// distance at the first sample that refused.
     Over(f64),
     /// A definite refusal on a measured miss — limb 1's at a sample, or
     /// limb 2's value at a break of its composite: the LOWER end of the
@@ -184,7 +186,7 @@ pub(crate) enum RefusedResidual {
 }
 
 /// Whether the refused residual stopped falling over two consecutive
-/// rounds: both in the band, or both definite of one kind with the later
+/// rounds: both in the band, or both past it of one kind with the later
 /// no smaller. A round whose residual changed kind has not shown it. It
 /// decides when refinement asks limb 3 of the carrier, and the step
 /// budget's [`ResidualTrend`].
@@ -229,9 +231,9 @@ where
     let mut before: Option<RefusedResidual> = None;
     let mut tube_asked = false;
     loop {
-        // question-mark: not-a-search — a branch its samples do not order, or whose spline does
-        //   not form, has no carrier at any refinement.
         let followed = fit::Followed::of(sys, &states, end)?;
+        // question-mark: not-a-search — a spline that does not form on these breaks forms on no
+        //   finer ones.
         let (fitted, placed) = followed.place(breaks, band.zero())?;
         let points = followed.points();
         let mut certify = |limbs| {
@@ -293,13 +295,16 @@ where
             }
         }
         // question-mark: not-a-search — each round's read is the next one's premise.
-        let Halved {
-            finer,
-            breaks: halved,
-            in_band,
-            unsettled,
-            off_domain,
-        } = halve_spans(sys, (&states, &followed), &placed, &at.spans, (ctx, band))?;
+        let round = halve_spans(sys, (&states, &followed), &placed, &at.spans, (ctx, band))?;
+        let (
+            Halved {
+                finer,
+                in_band,
+                unsettled,
+                off_domain,
+            },
+            halved,
+        ) = round;
         let stop = if finer.len() == states.len() && halved.len() == placed.len() {
             Some(RefineStop::NothingToHalve {
                 in_band,
@@ -364,17 +369,16 @@ fn halved_on_samples(followed: &fit::Followed, breaks: &[f64]) -> Option<Vec<f64
     (finer.len() > breaks.len()).then_some(finer)
 }
 
-/// A branch's samples and breaks after a round ([`halve_spans`]), and what
+/// A branch's samples after a round ([`halve_spans`]), and what
 /// each selected gap's midpoint did.
 struct Halved<const N: usize> {
     finer: Vec<[f64; N]>,
-    breaks: Vec<f64>,
     in_band: usize,
     unsettled: usize,
     off_domain: usize,
 }
 
-/// **The spans between `breaks` that `refused` meets, halved** ([`Halved`]),
+/// **The spans between `breaks` that `refused` meets, halved**,
 /// and with them the gaps between samples of a span that holds fewer than
 /// [`SPAN_GAPS`]. Such a span is halved only where one of its gaps was: a
 /// span no new sample stands in would be fitted to what refused it. A
@@ -390,7 +394,7 @@ fn halve_spans<const M: usize, const N: usize, S>(
     breaks: &[f64],
     refused: &[RefusedSpan],
     (ctx, band): (&MarchContext<N>, Band),
-) -> Result<Halved<N>, SsiError>
+) -> Result<(Halved<N>, Vec<f64>), SsiError>
 where
     S: LocalSystem<M, N> + TransversalityData<N>,
 {
@@ -438,13 +442,13 @@ where
             .clone()
             .is_some_and(|gaps| gaps.is_empty() || settled[gaps].contains(&true))
     });
-    Ok(Halved {
+    let round = Halved {
         finer,
-        breaks,
         in_band,
         unsettled,
         off_domain,
-    })
+    };
+    Ok((round, breaks))
 }
 
 /// **The fit's minimum** (C3): `states` given [`FEWEST_SAMPLES`]

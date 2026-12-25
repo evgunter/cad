@@ -184,6 +184,7 @@ pub type TracedTriple = (NurbsCurve3<f64>, NurbsCurve2<f64>, NurbsCurve2<f64>);
 /// (`fit::Shape`). A spline of degree `p` holds the branch within a share
 /// of ε on about `ε^{−1/(p+1)}` spans, and every reader of the edge walks
 /// them.
+// work-bound: unspendable — no loop: a degree
 pub const SSI_FIT_DEGREE: usize = 5;
 
 /// The steps one branch may hold: the gaps between its samples,
@@ -192,7 +193,8 @@ pub const SSI_FIT_DEGREE: usize = 5;
 /// it is a typed refusal ([`SsiError::StepBudget`] in the march,
 /// [`RefineStop::StepBudget`] in refinement), never a truncated branch.
 ///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// It is part of the construction, and no factor may reach it
+/// (`docs/DESIGN.md` `[failure]`):
 /// - a seed of a closed loop, or of an arc between nodes, whose march or
 ///   refinement spends it gives way to a later seed on the same arc
 ///   (`handle::Banked::closed_loops`), whose carrier is the one stored. So a
@@ -209,6 +211,7 @@ pub const SSI_FIT_DEGREE: usize = 5;
 /// envelope of largest model, curvature and finest ε. A fitted carrier's
 /// samples go as `L·κ^{3/4}·ε^{−1/4}`, so the wall is where that
 /// envelope ends.
+// work-bound: construction — a later seed on the same arc gives the carrier, or the last refused triple is returned; everywhere else it refuses
 pub const SSI_MAX_STEPS: usize = 20_000;
 
 /// An operand of a rung-3 intersection, tagged by which certificate
