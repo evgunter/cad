@@ -6785,3 +6785,18 @@ differ in whose finality speaks. That is the lane's next PR.
   this shown positive on this band", which proves nothing and logs the positive alone; `proved` becomes that door at
   the least band. Own PR of the half ball's lane, after its first.
 - **PR 10984's fix read whole, right.** Its search with a varying seed also held a floor on what it drew: asked apart.
+
+### 2026-12-25 09:59Z — check-in; PR 11065 reviewed; PR 10984 back with its reviewer
+
+- **PR 11065 reviewed at `ca79d5c2e81`: approved with fixes.** 308 open joins over 165 seeds were carried by statement,
+  and no `f64` answer got worse. A split spline edge joins at `f64` and refuses over a box, since the join asked
+  whether two parameters are equal numbers. Class: "is it the same place on the curve" is a length, the parameters'
+  difference at the curve's speed, decided on the band. Exact equality fails over a box, and equality of form
+  parts from `f64` by an ulp (a periodic cubic named a turn on: exactly zero at 273 of 1,000 values).
+- **PR 10984 frozen at `719dd0c2148`**, read, and with the reviewer whose MAJOR it cures.
+- **PR 11024 was reported ready twice without its review's fixes**; its lane has read all messages since 09:45Z.
+- **The junction round one axis** is built (6,661 of 6,661 in `topo`'s fast set; of 210 notch poses none is wrong and 98
+  are right, where 62 were).
+- **ATTEMPTS has the star plates' generator and seeds** (`boxfinish/probe-star-plates`). The traced draw 1:43 was open on
+  main alone, not on both trees as our entry in their row says; they were told on PR 11002.
+- All lanes are at work, none quiet for an hour. RESTFRONT's PRs 10868 and 10099 have not moved; nothing waits on them.
