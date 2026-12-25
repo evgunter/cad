@@ -71,8 +71,7 @@ geom_core::decisions! {
         /// Whether the residual's slope at an admitted foot is off zero, for
         /// a dual's tangent.
         LiftSlope,
-        /// Which of two sound feet of one point is kept: a heuristic's
-        /// choice (ledger row F32).
+        /// Which of two feet of one point is kept (ledger row F32).
         Nearer,
     }
 }
