@@ -133,6 +133,7 @@ pub mod loft;
 pub mod path_sweep;
 pub mod revolve;
 pub mod skin;
+pub mod strut;
 // The lowering the sweep verbs share (its own docs say what is in it
 // and what deliberately is not); crate-internal, so not `pub`.
 mod swept;
@@ -158,8 +159,8 @@ pub use extrude::{
     ExtrudeError, ExtrudeSide, Extruded, Extrusion, ExtrusionRead, SideWall, extrude,
 };
 pub use loft::{
-    LoftError, LoftRead, Lofted, LoopSegment, OneWall, PinnedSite, loft_body, loft_profiles,
-    sweep_body,
+    LoftError, LoftRead, Lofted, LoopSegment, OneWall, PinnedSite, decision_words, loft_body,
+    loft_profiles, sweep_body,
 };
 pub use path_sweep::{PathLeg, PathSlab, PathSweepError, PathSwept, PathWall, path_sweep};
 pub use revolve::tube::{
@@ -181,12 +182,12 @@ pub use revolve::{
 pub use geom_brep::{ChordRefusal, SketchLine, SketchSegment};
 pub use profile::{ConstructedLoop, ProfileLoop};
 pub use skin::{
-    ArcSweepDecision, LoftGeometry, LoopForm, LoopOutline, PathCarryRead, PathDecision,
-    ProfileRefusal, Section, SectionLoop, SectionMismatch, SegmentError, SkinError, loft_geometry,
-    loft_parameters, make_compatible, segment_curve, skin, skin_on, skin_parameters,
-    sweep_geometry, sweep_places,
+    ArcSweepDecision, LoftGeometry, PathCarryRead, PathDecision, ProfileRefusal, Section,
+    SectionLoop, SegmentError, SkinError, loft_geometry, loft_parameters, make_compatible,
+    segment_curve, skin, skin_on, skin_parameters, sweep_geometry, sweep_places,
 };
 
+pub use strut::{LoftMatch, MatchError, MatchSite, Rim, Round, Strut, StrutEnd, StrutRead, Struts};
 pub use swept::CosurfaceRead;
 
 pub mod blend;

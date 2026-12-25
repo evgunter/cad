@@ -107,16 +107,15 @@ fn a_ring_cleared_of_the_outer_loop_is_read_so_at_every_member() {
             let half = draw.pick(&[0.01, 0.04]) * eps;
             trial(
                 &mut tally,
-                half,
+                (half, Tol::witness()),
                 |p| read(p, corners, whole),
                 |p| read(p, corners, whole),
                 || format!("{corners:?} ±{half:e}"),
             );
         }
         eprintln!("ring, contact arms {whole}: {tally:?}");
-        if whole {
-            assert!(tally.answered > 100, "{tally:?}");
-            assert_eq!((tally.wrong, tally.refused), (0, 0), "{:?}", tally.shown);
-        }
+        assert!(tally.answered > 100, "{tally:?}");
+        // The verdicts are the readings' own, which no question asks yet.
+        assert_eq!((tally.wrong, tally.refused), (0, 0), "{:?}", tally.shown);
     }
 }

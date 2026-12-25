@@ -188,6 +188,7 @@ pub fn floor(
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, space) = insert(doc, Node::Space);
@@ -2040,6 +2041,7 @@ pub fn unplaced_world(id: &str) -> (ProfileDoc, EvalOptions) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (part_ref, _) = store.insert_part((part, body), Tol::witness());
@@ -2100,7 +2102,7 @@ pub fn union_of_families(doc: ProfileDoc, families: &[RecipeNodeId]) -> (Profile
                 operand_var(&doc, &read).is_some_and(|var| doc.yielding(var).is_some()),
                 "union_of_families splices families; {family:?} is no yield"
             );
-            editor_core::Spell::All(editor_core::BodyRead::plain(read))
+            editor_core::Spell::all(editor_core::BodyRead::plain(read))
         })
         .collect();
     insert(
@@ -2278,6 +2280,7 @@ pub fn wall_row(id: &str, loops: Vec<LoopProgram<Formula>>) -> Swept {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let ev = run(&doc, &EvalOptions::default());
@@ -2530,6 +2533,7 @@ impl Recorder {
         let cube = self.insert(Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         });
         // The copy slid `param` along the cube's own x: a plane mate of
         // its start cap to the cube's, the slide a value.
@@ -3213,6 +3217,7 @@ pub fn die() -> Die {
     let cube = r.insert(Node::Extrude {
         profile: cube_profile.into(),
         distance: len(2.0),
+        slide: editor_core::straight(),
     });
 
     // Per-face masters: a pip profile centered at its own origin,
@@ -3228,6 +3233,7 @@ pub fn die() -> Die {
         let ext = r.insert(Node::Extrude {
             profile: prof.into(),
             distance: Formula::named(VarName::from_static("pip_depth"), Dimension::Length),
+            slide: editor_core::straight(),
         });
         masters.push((ext, o, u, v, pips));
     }
@@ -3343,6 +3349,7 @@ pub fn prism(doc: ProfileDoc, pts: Vec<(f64, f64)>, dz: f64) -> (ProfileDoc, Rec
         Node::Extrude {
             profile: profile.into(),
             distance: len(dz),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -3388,6 +3395,7 @@ pub fn u_cutter_tie(doc: ProfileDoc) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: block_profile.into(),
             distance: len(4.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, cutter) = u_cutter(doc);
@@ -4102,7 +4110,9 @@ fn embedded_names(seg: &RoleSeg) -> Vec<&StableName> {
         | RoleSeg::LoftWall(_)
         | RoleSeg::LoftSeam(_)
         | RoleSeg::LoftSectionEdge(..)
-        | RoleSeg::LoftSectionVertex(..) => Vec::new(),
+        | RoleSeg::LoftSectionVertex(..)
+        | RoleSeg::PastStrut(_)
+        | RoleSeg::AtStrut(_) => Vec::new(),
     }
 }
 
@@ -4148,6 +4158,7 @@ pub fn two_blocks_and_their_union(label: &str) -> (ProfileDoc, RecipeNodeId) {
         r.insert(Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         })
     };
     let a = block(&mut r, [0.0, 0.0]);
@@ -4323,6 +4334,7 @@ fn glued_block(
         Node::Extrude {
             profile: p.into(),
             distance: len(dz),
+            slide: editor_core::straight(),
         },
     )
 }

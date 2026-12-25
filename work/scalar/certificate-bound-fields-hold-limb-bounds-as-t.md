@@ -35,7 +35,8 @@ Re-type the bound fields of `SsiCertificate` and `PlaneNurbsLimbs` to `f64` (the
 
 Every field of `SsiCertificate`, `SsiTube` and `NarrowRung` is a bound, a
 rung or a count, `f64` at every scalar, and none of them has a type
-parameter. Limb 2 decides through `Margin::bound` and limb 3 through
+parameter. Limb 2 decides through the bound doors (`Margin::at_most` for
+its supremum, `Margin::floor` for its value at a break) and limb 3 through
 `Margin::bound_levered`. An edge's `Certificate` has two fields where it
 had one: `max_residual: T` is measured and `limb_sup: f64` is certified,
 and `topo`'s `EdgeErrors::of` takes the greater.

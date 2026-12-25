@@ -44,7 +44,7 @@ use crate::dihedral::{decide, decide_reported};
 use crate::implicit::cone_offset;
 use crate::pcurve_cache::{BranchMiss, IsoFamily, Period, Ruling, ruling_miss};
 use geom_core::NonzeroSign;
-use geom_core::ladder::{Answering, Climb, Differing, Rung, climb, climb_differing};
+use geom_core::ladder::{Answering, Climb, Rung, climb, climb_agreeing};
 
 geom_core::decisions! {
     /// What a torus face's closed form reads of its boundary.
@@ -1021,12 +1021,14 @@ fn off_surface_or<T: Decide>(
     class: PropsError,
     band: Band,
 ) -> PropsError {
-    // Nine points of the span, `t0` and eight steps of an eighth of it,
-    // stepped in `T`.
-    let step = (e.t1 - e.t0) / T::from_f64(8.0);
+    // Nine points of the span, `t0` and eight equal steps from it, stepped
+    // in `T`.
+    // work-bound: unspendable — every point is read, and whether a miss is said as the refusal turns on how many
+    const STEPS: u32 = 8;
+    let step = (e.t1 - e.t0) / T::integer(STEPS);
     let mut t = e.t0;
     let mut miss = T::zero();
-    for _ in 0..=8 {
+    for _ in 0..=STEPS {
         miss = miss.max(distance(e.carrier.eval(t)));
         t = t + step;
     }
@@ -1933,26 +1935,26 @@ fn unanimous_rim_side<T: Decide, L: RimLevel<T>>(
 ) -> Result<Option<Sign>, PropsError> {
     require_rims_at_extremes(&b.rims, ends, b.arms, band)?;
     let (lo, hi) = (ends.0.primary(), ends.1.primary());
-    // Every rim's side, and the face's only where every one is decided
-    // ([`climb_differing`]). Agreement is symmetric, so "every rim agrees
+    // Every rim's side, read as one ladder that checks its answers agree
+    // ([`climb_agreeing`]). Agreement is symmetric, so "every rim agrees
     // with some rim" is one statement about the SET and does not depend
-    // on which rim the walk hands over first. Whether they agree is what
-    // is asked, so a rim left undecided leaves it open, unless two others
-    // differ; a degenerate face stops the read.
+    // on which rim the walk hands over first. A rim read in band is
+    // kept, and refuses only where no other rim decides; a degenerate
+    // face stops the read.
     // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
-    let climbed = climb_differing(
+    let climbed = climb_agreeing(
         &b.rims,
         |rim| match rim_side(rim, lo, hi, b.arms, band) {
             Ok(s) => Rung::Answers(Ok(s)),
             Err(e) => Rung::refused(e, PropsError::refusal, Err),
         },
-        |a, b| matches!((a, b), (Ok(x), Ok(y)) if x != y),
+        |a, b| matches!((a, b), (Ok(x), Ok(y)) if x == y),
     );
     match climbed {
-        Differing::Agreed(all) => all.into_iter().next().transpose(),
-        Differing::Aborted(answer) => answer.map(Some),
-        Differing::Undecided(e) => Err(e),
-        Differing::Differ(_) => Err(PropsError::NotIsoRectangle {
+        Ok(Climb::Answered { answer, .. }) => answer.map(Some),
+        Ok(Climb::Passed) => Ok(None),
+        Ok(Climb::Undecided(e)) => Err(e),
+        Err(_) => Err(PropsError::NotIsoRectangle {
             what: RimRead::Side.key(),
         }),
     }
@@ -9580,7 +9582,8 @@ mod rim_member_rows {
     }
 
     /// **A box whose rims answer holds no member that answers otherwise or
-    /// refuses.** 53 of 4,446 did while an undecided rim was passed over.
+    /// refuses.** 53 of 4,446 did while a rim undecided at some members alone
+    /// was passed over ([`geom_core::ladder::climb_agreeing`]).
     #[test]
     fn rims_read_over_a_box_are_read_so_at_every_member() {
         let eps = Tol::witness().eps();
@@ -9596,7 +9599,7 @@ mod rim_member_rows {
             let half = draw.pick(&[0.05, 0.3, 1.0, 4.0]) * eps;
             trial(
                 &mut tally,
-                half,
+                (half, Tol::witness()),
                 |p| read(p, ups, level, near),
                 |p| read(p, ups, level, near),
                 || format!("{ups:?} {level:?} {near:e} ±{half:e}"),
@@ -9604,6 +9607,7 @@ mod rim_member_rows {
         }
         eprintln!("unanimous rims: {tally:?}");
         assert!(tally.answered > 1000, "{tally:?}");
+        // The verdicts are the reading's own, which no question asks yet.
         assert_eq!((tally.wrong, tally.refused), (0, 0), "{:?}", tally.shown);
     }
 }

@@ -46,6 +46,7 @@ fn cube(doc: ProfileDoc, x0: f64) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -481,6 +482,7 @@ fn a_union_and_a_set_members_replay_bit_identically() {
         let b = r.insert(Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         });
         boxes.push(match boxes.first() {
             None => b,
@@ -968,6 +970,7 @@ fn boxed(doc: ProfileDoc, x: (f64, f64), y: (f64, f64), h: f64) -> (ProfileDoc, 
         Node::Extrude {
             profile: p.into(),
             distance: len(h),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -1057,6 +1060,7 @@ fn loft_doc() -> (ProfileDoc, RecipeNodeId, Vec<RecipeNodeId>) {
                     }],
                 })
                 .collect(),
+            matching: editor_core::LoftMatch::InOrder,
             v_degree: editor_core::Formula::count(2),
             first_id: None,
         },
@@ -1096,6 +1100,7 @@ fn a_snapshot_carrying_a_loft_the_doors_refuse_loads() {
                     by: len(1.0),
                 }],
             }],
+            matching: editor_core::LoftMatch::InOrder,
             v_degree: editor_core::Formula::named(skin, editor_core::Dimension::Count),
             first_id: None,
         },
@@ -1204,18 +1209,25 @@ fn list_input_and_set_list_input_agree_on_every_node_kind() {
 /// with no list. The test-side twin of the retired `Node::list_input`.
 fn list_input(
     node: &editor_core::Node<editor_core::ProfileProgram>,
-) -> Option<editor_core::Bodies<editor_core::BodyRead<editor_core::Formula>>> {
+) -> Option<editor_core::Bodies<editor_core::Formula>> {
     match node {
         Node::Union { members, .. }
         | Node::Intersect { members, .. }
         | Node::Assemble { members }
-        | Node::Subtract { tool: members, .. } => Some(
-            members
-                .try_map(|_, m| {
-                    Ok::<_, std::convert::Infallible>(editor_core::BodyRead::plain(m.read))
-                })
-                .unwrap_or_else(|never| match never {}),
-        ),
+        | Node::Subtract { tool: members, .. } => {
+            let plain = |m: &editor_core::BodyRead<editor_core::VarId>| {
+                editor_core::BodyRead::plain(m.read)
+            };
+            Some(match members {
+                editor_core::Bodies::Family(family) => editor_core::Bodies::Family(plain(family)),
+                editor_core::Bodies::Spelled(entries) => editor_core::Bodies::Spelled(
+                    entries
+                        .iter()
+                        .map(|entry| editor_core::Spell::of(plain(entry.read()), entry.is_splice()))
+                        .collect(),
+                ),
+            })
+        }
         Node::Loft { first, then, .. } => Some(editor_core::Bodies::spelled(
             std::iter::once(*first)
                 .chain(then.iter().map(|s| s.profile))

@@ -135,6 +135,8 @@ mod a_zero_width_replay_of_the_slowest_witnesses_records_alike_interval;
 mod a_zero_width_replay_records_alike_with_the_read_door_open_or_shut_interval;
 #[path = "aligned_overlap_quiets.rs"]
 mod aligned_overlap_quiets;
+#[path = "an_evaluation_reports_the_factor_it_needed.rs"]
+mod an_evaluation_reports_the_factor_it_needed;
 #[path = "asm1_identity_pins.rs"]
 mod asm1_identity_pins;
 #[path = "asm2a_instantiate.rs"]
@@ -393,6 +395,10 @@ mod review_10171;
 mod review_10194;
 #[path = "review_10277_b_scenes.rs"]
 mod review_10277_b_scenes;
+#[path = "review_10874.rs"]
+mod review_10874;
+#[path = "review_10879.rs"]
+mod review_10879;
 #[path = "review_9816.rs"]
 mod review_9816;
 #[path = "review_9816_delta.rs"]
@@ -419,10 +425,14 @@ mod two_caps_flush_on_one_plane;
 #[path = "rv_matehead_probes.rs"]
 mod rv_matehead_probes;
 
+#[path = "a_body_cut_twice_certifies_over_its_box.rs"]
+mod a_body_cut_twice_certifies_over_its_box;
 #[path = "a_boxed_rectangle_certifies_over_its_box.rs"]
 mod a_boxed_rectangle_certifies_over_its_box;
 #[path = "a_pipe_unions_with_its_elbow.rs"]
 mod a_pipe_unions_with_its_elbow;
+#[path = "a_placements_pole_is_read_at_its_shortest_arm_interval.rs"]
+mod a_placements_pole_is_read_at_its_shortest_arm_interval;
 #[path = "a_point_read_by_its_rays_over_a_box_interval.rs"]
 mod a_point_read_by_its_rays_over_a_box_interval;
 #[path = "a_taken_slab_over_a_box_is_never_refused_as_a_flip.rs"]
@@ -536,8 +546,8 @@ mod outline_held_random;
 #[path = "rv_payloadrefs_probes.rs"]
 mod rv_payloadrefs_probes;
 
-#[path = "a_loft_refusal_asks_for_what_the_loop_can_take.rs"]
-mod a_loft_refusal_asks_for_what_the_loop_can_take;
+#[path = "a_documents_loft_holds_its_match.rs"]
+mod a_documents_loft_holds_its_match;
 #[path = "expr_nesting_bound.rs"]
 mod expr_nesting_bound;
 #[path = "m10_4_r2_probes_interval.rs"]
@@ -962,8 +972,12 @@ mod a_faces_loop_reads_each_joint_off_the_body;
 mod a_fillets_spine_token_reads_alike_at_every_scalar;
 #[path = "a_finding_names_an_edit_it_checked.rs"]
 mod a_finding_names_an_edit_it_checked;
+#[path = "a_host_reports_as_many_findings_as_its_part.rs"]
+mod a_host_reports_as_many_findings_as_its_part;
 #[path = "a_keel_ring_names_its_two_edges.rs"]
 mod a_keel_ring_names_its_two_edges;
+#[path = "a_list_leaves_out_members.rs"]
+mod a_list_leaves_out_members;
 #[path = "a_mate_on_a_full_turn_bore_names.rs"]
 mod a_mate_on_a_full_turn_bore_names;
 #[path = "a_mirror_is_a_construction.rs"]
@@ -974,6 +988,8 @@ mod a_range_stated_is_a_range_that_builds;
 mod a_refusals_record_is_its_own_sizes;
 #[path = "a_revolve_turns_about_a_line_of_its_profile.rs"]
 mod a_revolve_turns_about_a_line_of_its_profile;
+#[path = "a_space_other_than_the_world_is_checked.rs"]
+mod a_space_other_than_the_world_is_checked;
 #[path = "a_stated_bound_is_a_size_that_builds.rs"]
 mod a_stated_bound_is_a_size_that_builds;
 #[path = "a_subtract_cuts_by_every_tool.rs"]
@@ -1143,10 +1159,14 @@ mod vessel_cavity_interval;
 
 #[path = "a_claim_is_in_doubt_only_past_its_bound_interval.rs"]
 mod a_claim_is_in_doubt_only_past_its_bound_interval;
+#[path = "a_leaning_extrude.rs"]
+mod a_leaning_extrude;
 #[path = "a_pick_is_placed_by_every_copy_it_stands_in.rs"]
 mod a_pick_is_placed_by_every_copy_it_stands_in;
 #[path = "a_read_through_a_pick_reaches_its_copy_however_spelled.rs"]
 mod a_read_through_a_pick_reaches_its_copy_however_spelled;
+#[path = "kept_proofs.rs"]
+mod kept_proofs;
 #[path = "range_over_a_boolean_stack.rs"]
 mod range_over_a_boolean_stack;
 #[path = "review_10254_unread.rs"]
@@ -1155,6 +1175,8 @@ mod review_10254_unread;
 mod review_10323;
 #[path = "review_10479.rs"]
 mod review_10479;
+#[path = "review_10773_a.rs"]
+mod review_10773_a;
 #[path = "review_binders_delta.rs"]
 mod review_binders_delta;
 #[path = "review_delta_dump.rs"]
@@ -1167,6 +1189,8 @@ mod review_gather_records;
 #[path = "crossing_review_a.rs"]
 mod crossing_review_a;
 
+#[path = "a_block_clear_of_a_cube_certifies_whole.rs"]
+mod a_block_clear_of_a_cube_certifies_whole;
 #[path = "review_10701_b.rs"]
 mod review_10701_b;
 #[path = "review_10701_b_time.rs"]

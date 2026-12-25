@@ -416,8 +416,6 @@ pub(crate) fn ladder_agreeing<T: geom_brep::ScalarLanes, S, E: From<LadderRefusa
     for rung in by_rung {
         // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
         let climbed = geom_core::ladder::climb_agreeing(
-            // The census refuses two shells that cross.
-            geom_core::ladder::OneFact::CrossingRefused,
             rung,
             |cell| witness_rung(witness(cell), &mut probe, (&mut 0, &mut 0)),
             |a, b| match (a, b) {

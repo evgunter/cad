@@ -882,6 +882,16 @@ impl<E> Held<E> {
         answer
     }
 
+    /// Whether every reading that a kept rung left undecided is in band at
+    /// every member ([`climb_agreeing`]).
+    fn in_band_throughout(&self) -> bool {
+        self.runs
+            .iter()
+            .filter(|(_, kept)| *kept)
+            .flat_map(|(run, _)| &run.recorded().escalations)
+            .all(|left| left.source.in_band())
+    }
+
     /// Splices every held run in rung order, a kept one superseded where
     /// `supersede` (the answer does not rest on it), and hands back what
     /// was kept.
@@ -910,51 +920,41 @@ pub struct Disagree<A> {
     pub other: A,
 }
 
-/// **Why the rungs of an agreeing ladder read one fact**
-/// ([`climb_agreeing`]), so that a rung left undecided has no other answer
-/// to give, at a point or at any member of a box. A reader that none of
-/// these holds for asks whether its rungs agree, and an undecided one is
-/// the question left open: it reads by [`climb_differing`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum OneFact {
-    /// The geometry gives every rung one sign: two rungs decided apart are
-    /// a fault of the kernel's.
-    OneSigned,
-    /// The rungs are places of one connected thing, and a reading ahead of
-    /// the ladder decided it clear of the boundary they are read against.
-    Cleared,
-    /// The rungs are places of one connected thing, which could cross the
-    /// boundary they are read against, and another reading of the same
-    /// check or build refuses the crossing itself. What this ladder answers
-    /// then is not relied on.
-    CrossingRefused,
-}
-
-/// **The ladder that reads every rung of one fact**: each answering rung
-/// gives the fact, for the reason `why` says ([`OneFact`]), and the decided
-/// ones are read against each other as a check of it: `agree` says whether
-/// two answers are one. Every rung is read (an abort still stops it). Where
-/// every decided answer agrees, that answer, past any rung kept beside it.
-/// The kept rung is spliced superseded: its own answer is unread, and `why`
-/// is what says that it could be no other. Where none answers, the kept
-/// readings ranked ([`Evidence`]) or [`Climb::Passed`].
+/// **The ladder that reads every rung and checks its answers agree**:
+/// [`Answering::Any`]'s premise, every answering rung gives one answer,
+/// read rather than assumed: `agree` says whether two answers are one.
+/// Every rung is read (an abort still stops it). Where every decided
+/// answer agrees, that answer. A rung kept beside it is spliced superseded:
+/// the agreement was checked among the decided rungs only, and the kept
+/// rung's own answer is unread, so the record says the answer does not rest
+/// on it, not that it agreed. Where none answers, the kept readings ranked
+/// ([`Evidence`]) or [`Climb::Passed`].
+///
+/// **A kept rung is answered past only where every member leaves it
+/// undecided too**: every reading it left undecided is in band throughout
+/// ([`Indeterminate::in_band`]), so each member keeps the same rungs and
+/// answers off the same others. A rung in band at some members of a box and
+/// decided at others may be decided there against the rest, which is that
+/// member's [`Disagree`]; a leaf that answered past it would certify past
+/// that member. So the ladder is undecided there, every run live, and the
+/// box is split. A point's margin is in band throughout, and nothing turns
+/// on the box there but a poisoned margin, which refuses. A rung kept on no
+/// margin (a limit, a reading that did not settle) shows nothing either way
+/// and is answered past.
 ///
 /// # Errors
 ///
 /// [`Disagree`] where two decided answers differ, with every run read
 /// spliced live. What a disagreement means is the caller's: a fault where
 /// the answers are readings of one fact (`seam_germ_side`, `tangent_lump`,
-/// which map it to `ClassificationInvariant`), or a finding about the
-/// thing read (a ring that leaves its face).
+/// which map it to `ClassificationInvariant`), or a valid answer of its
+/// own where two answers differing is the answer (a mixed departure).
 #[cfg_attr(any_first_mutant, track_caller)]
 pub fn climb_agreeing<I, A, E>(
-    why: OneFact,
     rungs: impl IntoIterator<Item = I>,
     mut read: impl FnMut(I) -> Rung<A, E>,
     agree: impl Fn(&A, &A) -> bool,
 ) -> Result<Climb<A, E>, Disagree<A>> {
-    // Read by whoever checks the site: no arm of it changes the climb.
-    let _ = why;
     #[cfg(any_first_mutant)]
     let caller = std::panic::Location::caller();
     let mut held = Held::default();
@@ -993,8 +993,11 @@ pub fn climb_agreeing<I, A, E>(
     }
     Ok(match first {
         Some((at, answer)) => {
-            held.splice_all(true);
-            Climb::Answered { at, answer }
+            let past = held.in_band_throughout();
+            match held.splice_all(past).refusal() {
+                Some(open) if !past => Climb::Undecided(open),
+                _ => Climb::Answered { at, answer },
+            }
         }
         None => held
             .splice_all(false)
@@ -1033,8 +1036,9 @@ pub enum Differing<A, E> {
 /// pair it gives is the earliest later answer with the earliest earlier
 /// one it differs from.
 ///
-/// [`climb_agreeing`] reads rungs of one fact ([`OneFact`]), whose decided
-/// agreement answers past a kept rung; here the disagreement is
+/// [`climb_agreeing`] reads the same rungs where a disagreement is the
+/// caller's to judge (a fault, or an answer it maps itself) and the
+/// decided agreement answers past a kept rung; here the disagreement is
 /// the answer and the agreement does not answer past one.
 ///
 /// Recording: a difference supersedes every kept rung's run (the answer
@@ -1852,17 +1856,48 @@ mod tests {
         assert_eq!(unsettled.into_rung::<()>(), Rung::Unsettled("unsettled"));
     }
 
+    /// **An agreeing ladder answers past a rung that every member leaves
+    /// undecided, and past no other** ([`super::climb_agreeing`]): beside one
+    /// reading on the line, a second in band throughout, one in band at some
+    /// members and past it at others, and one that is no number.
+    #[test]
+    fn an_agreeing_ladder_answers_past_a_rung_in_band_throughout() {
+        use super::climb_agreeing;
+        use crate::{Decide, Interval};
+        type Read = Result<Climb<crate::Sign, crate::Escalation<LadderAsked>>, ()>;
+        fn read<T: Decide>(second: T) -> (Read, usize) {
+            let (got, _, left) = recorded(|| {
+                climb_agreeing(
+                    [(LadderAsked::A, T::zero()), (LadderAsked::B, second)],
+                    |(name, at)| Rung::asked(name, crate::Margin::of(at), band(), |d| Some(d.sign)),
+                    |a, b| a == b,
+                )
+                .map_err(|_| ())
+            });
+            (got, left.len())
+        }
+        let boxed = |lo, hi| read(Interval::from_bounds(lo, hi));
+        let answered = |read: &(Read, usize)| matches!(read.0, Ok(Climb::Answered { .. }));
+        for past in [read(5e-9), boxed(4e-9, 6e-9)] {
+            assert!(answered(&past) && past.1 == 0, "{past:?}");
+        }
+        let split = boxed(5e-9, 2e-8);
+        assert!(matches!(split, (Ok(Climb::Undecided(_)), 1)), "{split:?}");
+        assert!(read(2e-8).0.is_err(), "a member of it disagrees");
+        let none = read(f64::NAN);
+        assert!(matches!(none, (Ok(Climb::Undecided(_)), 1)), "{none:?}");
+    }
+
     /// **An agreeing ladder reads every rung**: answers that agree give
     /// that answer, with the kept readings beside them superseded on the
     /// record; two that differ disagree; an abort stops it; and with no
     /// answer, the kept readings rank as any ladder's do.
     #[test]
     fn an_agreeing_ladder_reads_every_rung_and_checks_its_answers() {
-        use super::{Disagree, OneFact, climb_agreeing};
+        use super::{Disagree, climb_agreeing};
         let rung = |r: Rung<&'static str, &'static str>| r;
         assert_eq!(
             climb_agreeing(
-                OneFact::OneSigned,
                 [
                     Rung::InBand("kept"),
                     Rung::Answers("in"),
@@ -1880,7 +1915,6 @@ mod tests {
         );
         assert_eq!(
             climb_agreeing(
-                OneFact::OneSigned,
                 [
                     Rung::Answers("in"),
                     Rung::InBand("kept"),
@@ -1897,7 +1931,6 @@ mod tests {
         );
         assert_eq!(
             climb_agreeing(
-                OneFact::OneSigned,
                 [
                     Rung::Answers("in"),
                     Rung::Aborts("corrupt"),
@@ -1914,7 +1947,6 @@ mod tests {
         );
         assert_eq!(
             climb_agreeing(
-                OneFact::OneSigned,
                 [
                     Rung::InBand("in band"),
                     Rung::Blocked("limit"),
@@ -1928,7 +1960,6 @@ mod tests {
         );
         let (got, verdicts, escalations) = recorded(|| {
             climb_agreeing(
-                OneFact::OneSigned,
                 [
                     (LadderAsked::A, 5e-9),
                     (LadderAsked::B, 0.0),

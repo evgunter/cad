@@ -139,7 +139,7 @@ use crate::curve_face::spline_face::SplineFaceRead;
 use geom::NurbsSurface;
 use geom_core::decision::Escalation;
 use geom_core::k_stats::{OneSided, Wanting, decide, one_sided, prove_one_sided};
-use geom_core::spline::pieces::binomial;
+use geom_core::spline::pieces::{binomial_pairs, binomials};
 use geom_core::work::{Allowed, Cap, Counted};
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, Vec3};
 
@@ -167,36 +167,44 @@ geom_core::decisions! {
     }
 }
 
-/// How many times a cell is halved at most.
+/// How many times an undecided cell is halved at most.
 ///
-/// **On an undecided cell, a cap**, whose spending refuses: a chart's
-/// parameters are told apart some twenty halvings further each way, so a
-/// patch more than about 2³² floors across comes here with its cells still
-/// narrowing. **On a found crossing (`narrowed`), part of the construction,
-/// and no cap**: the cell reached holds the crossing and is the rectangle
-/// placed against the trim, and the band ends the narrowing first, at
-/// about 40. The chart's cell walks'
-/// knobs differ by what each walk asks: this one halves until a crossing
-/// reads or a region is within the band, and narrows a found one to the
-/// band's escalation, about forty halvings below a metre-sized cell at
-/// ε 1e-9, before it closes on it ([`CLOSE_DEPTH`]); `spline_incidence`'s (96, with 4096 visits) halves toward one
-/// sample's foot, past the band's zero with headroom; `topo`'s spline
-/// face placement's (48 quarterings, 8192 visits) quarters, each level
-/// two halvings.
+/// Spending it refuses: a chart's parameters are told apart some twenty
+/// halvings further each way, so a patch more than about 2³² floors across
+/// comes here with its cells still narrowing. A crossing once found is
+/// narrowed under a number of its own ([`NARROW_DEPTH`]). The chart's cell
+/// walks' knobs differ by what each walk asks: this one halves until a
+/// crossing reads or a region is within the band; `spline_incidence`'s (96,
+/// with 4096 visits) halves toward one sample's foot, past the band's zero
+/// with headroom; `topo`'s spline face placement's (48 quarterings, 8192
+/// visits) quarters, each level two halvings.
+// work-bound: cap — the cell is left undecided as `Unsettled::Spent`, and a boolean refuses on the stretch
 pub const CELL_DEPTH: usize = 64;
-/// How many times a found crossing's cell is halved at most, on proved
-/// signs (the walk's `closed`): past an `f64`'s resolution of a cell each
-/// way, so the scalar's own resolution stops it first.
+
+/// How many times a found crossing's cell is halved at most toward the
+/// band's escalation (the walk's `narrowed`). The band ends the narrowing
+/// first, about forty halvings below a metre-sized cell at ε 1e-9.
 ///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
-/// every region returned holds the crossing, and the parameter stored for it
+/// The cell reached holds the crossing, and is the rectangle placed against
+/// the trim.
+// work-bound: construction — the cell reached is the rectangle placed against the trim
+const NARROW_DEPTH: usize = 64;
+
+/// How many times a found crossing's cell is halved at most, on proved
+/// signs (the walk's `closed`): 64 each way, past an `f64`'s resolution of
+/// a cell, so the scalar's own resolution stops it first.
+///
+/// Every region returned holds the crossing, and the parameter stored for it
 /// is read off the region where the closing stopped.
-const CLOSE_DEPTH: usize = 2 * CELL_DEPTH;
+// work-bound: construction — the parameter stored is read off the region reached
+const CLOSE_DEPTH: usize = 2 * 64;
 /// The cells one reading may visit: a refusal's cost on a grazing line,
 /// which visits the cells along its touch. Measured on the spout's walls
 /// at tilts of 1e-3 rad, a reading that answers visits up to ~12 000.
+// work-bound: cap — the reading stops as `Unsettled::Spent`, and a boolean refuses on the stretch
 pub const CELL_VISITS: usize = 1 << 14;
 /// [`CELL_DEPTH`], as the refusal that spends it holds it.
+// work-bound: cap — `CELL_DEPTH`, as its refusal holds it
 const DEPTH_CAP: Cap = Cap::new(
     &Counted {
         name: "patch_halvings",
@@ -205,6 +213,7 @@ const DEPTH_CAP: Cap = Cap::new(
     CELL_DEPTH,
 );
 /// [`CELL_VISITS`], as the refusal that spends it holds it.
+// work-bound: cap — `CELL_VISITS`, as its refusal holds it
 const VISITS_CAP: Cap = Cap::new(
     &Counted {
         name: "patch_cells",
@@ -224,10 +233,10 @@ const CUTS: [(Fraction, bool); 4] = [
 
 /// How many times a boundary row is halved at most.
 ///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
-/// a row not read there leaves its cell to another ray or to be halved, and
+/// A row not read there leaves its cell to another ray or to be halved, and
 /// the region that a crossing is then found in, whose rectangle is placed
 /// against the face's trim, is another.
+// work-bound: construction — the crossing is found by another ray or in a halved cell, whose region is the one placed
 const ROW_DEPTH: usize = 48;
 
 /// **One crossing of the line with the chart** ([`read`]).
@@ -478,34 +487,31 @@ impl<T: Real> Form<T> {
 
     /// The product's coefficients, of the degrees' sums: each the sum of
     /// the factors' products weighted by binomials, over the product's.
+    /// Each binomial enters as the integer or its enclosure
+    /// ([`binomial_pairs`]), so at an enclosure scalar the coefficients
+    /// enclose the exact ones at every degree.
     fn times(&self, other: &Self) -> Self {
         let (du, dv) = (self.du + other.du, self.dv + other.dv);
+        let (wu, wv): (Vec<T>, Vec<T>) = (
+            binomial_pairs(self.du, other.du),
+            binomial_pairs(self.dv, other.dv),
+        );
         let mut c = vec![T::zero(); (du + 1) * (dv + 1)];
         for i in 0..=self.du {
             for j in 0..=self.dv {
                 for k in 0..=other.du {
                     for l in 0..=other.dv {
-                        let w = binomial(self.du, i)
-                            * binomial(other.du, k)
-                            * binomial(self.dv, j)
-                            * binomial(other.dv, l);
+                        let w = wu[i * (other.du + 1) + k] * wv[j * (other.dv + 1) + l];
                         let at = (i + k) * (dv + 1) + (j + l);
-                        // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a
-                        //   constant (a count held as f64): a product of four binomial
-                        //   coefficients, an exact small integer
-                        c[at] = c[at] + T::from_f64(w) * self.at(i, j) * other.at(k, l);
+                        c[at] = c[at] + w * self.at(i, j) * other.at(k, l);
                     }
                 }
             }
         }
-        for i in 0..=du {
-            for j in 0..=dv {
-                let at = i * (dv + 1) + j;
-                let over = binomial(du, i) * binomial(dv, j);
-                // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a constant (a
-                //   count held as f64): a product of two binomial coefficients, an exact small
-                //   integer
-                c[at] = c[at] / T::from_f64(over);
+        let (ou, ov): (Vec<T>, Vec<T>) = (binomials(du), binomials(dv));
+        for (line, u) in c.chunks_exact_mut(dv + 1).zip(&ou) {
+            for (x, v) in line.iter_mut().zip(&ov) {
+                *x = *x / (*u * *v);
             }
         }
         Self { du, dv, c }
@@ -877,7 +883,7 @@ impl<T: Decide> Walk<T> {
                 "a region cut no further holds the crossing still",
             );
             pending.route.note(&wide);
-            if !wide.shows_positive() || region.depth() >= CELL_DEPTH {
+            if !wide.shows_positive() || region.depth() >= NARROW_DEPTH {
                 return Ok(region);
             }
             let mut next = None;
@@ -1646,6 +1652,63 @@ mod rows {
         let h = core::f64::consts::FRAC_1_SQRT_2;
         let weights = vec![1.0, 1.0, h, h, 1.0, 1.0];
         NurbsSurface::new(knots(2), knots(1), control, weights).unwrap()
+    }
+
+    /// **A form's product encloses the exact one past the binomials an
+    /// `f64` holds.** Two terms that nearly cancel: `u`-rows with a one at
+    /// `i` and `i + 1`, and with a one at `k − i` and a minus one at
+    /// `k − i − 1`, whose product's coefficient `k` is
+    /// `(C(m, i)·C(n, k−i) − C(m, i+1)·C(n, k−i−1))/C(m+n, k)`. A
+    /// lattice of such coefficients is held against the exact ones, at the
+    /// degrees a patch of degree 30 reads its gradient at and past row 56
+    /// in one factor. The terms' own outward rounding is wider than half
+    /// an ulp, so this row does not see a weight that was rounded: the row
+    /// on the weights does (`geom_core::spline::pieces`,
+    /// `a_pair_of_binomials_encloses_its_integer`).
+    #[test]
+    fn a_forms_product_encloses_at_every_degree() {
+        use crate::exact_q::Q;
+        use geom_core::Interval;
+        use geom_core::test_support::RawEnds as _;
+        // Pascal's rows in exact integers.
+        let row = |n: usize| -> Vec<Q> {
+            let one = || num_bigint::BigInt::from(1);
+            let mut row = vec![one()];
+            for _ in 0..n {
+                let mut next = vec![one()];
+                next.extend(row.windows(2).map(|w| &w[0] + &w[1]));
+                next.push(one());
+                row = next;
+            }
+            row.into_iter().map(Q::whole).collect()
+        };
+        let bump = |n: usize, at: usize, second: f64| Form::<Interval> {
+            du: n,
+            dv: 0,
+            c: (0..=n)
+                .map(|i| match i {
+                    _ if i == at => 1.0,
+                    _ if i == at + 1 => second,
+                    _ => 0.0,
+                })
+                .map(|x| Interval::from_bounds(x, x))
+                .collect(),
+        };
+        for (m, n) in [(30, 29), (57, 6)] {
+            let (a, b, over) = (row(m), row(n), row(m + n));
+            for i in (0..m).step_by(3) {
+                for j in (0..n).step_by(5) {
+                    let held = bump(m, i, 1.0).times(&bump(n, j, -1.0));
+                    let k = i + j + 1;
+                    let exact = a[i + 1].mul(&b[j]).sub(&a[i].mul(&b[j + 1])).div(&over[k]);
+                    let x = held.c[k];
+                    assert!(
+                        exact.within(x.lo(), x.hi()),
+                        "({m}, {n}) at ({i}, {j}): {x:?}"
+                    );
+                }
+            }
+        }
     }
 
     #[test]

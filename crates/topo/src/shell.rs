@@ -373,11 +373,11 @@ use geom_core::UnitVec3;
 use geom_core::decision::Escalation;
 use geom_core::k_stats::{decide, gate_measured};
 use geom_core::ladder::{
-    Answering, Climb, FreeOf, Refusal, Rung, Undecided, argmin_decided, climb,
+    Answering, Climb, FreeOf, Refusal, Rung, Undecided, argmin_decided, climb, climb_any,
 };
 use geom_core::{
     Band, BandError, Decide, Indeterminate, KERNEL_DEFECT_ENDING, Margin, NOT_YET_ENDING, Real,
-    Sign, Tol, WorkAllowance,
+    Sign, Tol, WorkAllowance, WorkNeed,
 };
 use slotmap::SecondaryMap;
 
@@ -401,6 +401,12 @@ geom_core::decisions! {
         ChartLever,
         /// A boundary winds once round the chart.
         ChartWinds,
+        /// How a slit's two sides turn about the chart's axis, asked of
+        /// both together: Positive where each winds once, Negative where
+        /// either comes back, Zero where one has no turn.
+        SidesTurn,
+        /// Some vertex of a cycle is on the chart's axis.
+        MeetsAxis,
         /// A band's two boundaries are in order.
         BandCornersOrdered,
         /// A seam has a length.
@@ -989,9 +995,10 @@ pub(crate) fn embedding_refusal_said(
         R::WitnessUnverified { .. } => {
             "a crossing the interval pass found was not confirmed".into()
         }
-        R::Uncertified { arm, .. } => format!(
-            "two walls touch where the {} certificate does not discharge them",
-            arm.name()
+        R::Uncertified { arm, spent, .. } => format!(
+            "two walls touch where the {} certificate does not discharge them{}",
+            arm.name(),
+            spent.map_or("", |_| ", with the search's budget spent")
         )
         .into(),
         R::TangentContact { radius, failed, .. } => format!(
@@ -1040,8 +1047,9 @@ pub(crate) fn embedding_refusal_ending(
         | R::Budget { .. }
         | R::Floor { .. }
         | R::WitnessUnverified { .. }
-        | R::TangentContact { .. } => format!("Recourse: {lever}").into(),
-        R::Unsupported { .. } | R::Uncertified { .. } | R::CollapsedChart { .. } => {
+        | R::TangentContact { .. }
+        | R::Uncertified { spent: Some(_), .. } => format!("Recourse: {lever}").into(),
+        R::Unsupported { .. } | R::Uncertified { spent: None, .. } | R::CollapsedChart { .. } => {
             NOT_YET_ENDING.into()
         }
         // An embedding is the strict question, which has no upper bound
@@ -1245,6 +1253,9 @@ pub struct Shelled<T: crate::props::AtRestPolicy> {
     pub body: T::Finished,
     /// The mint-time naming facts of the construction that built it.
     pub naming: ShellNaming,
+    /// The least work factor at which the shell would have been built
+    /// ([`WorkNeed`]).
+    pub need: WorkNeed,
 }
 
 impl<T: crate::props::AtRestPolicy> Shelled<T> {
@@ -1953,6 +1964,7 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
     // by dropping it.
     let mut cavity_body = body.clone();
     let mut cavity = cavity_body.begin_surgery();
+    let mut need = WorkNeed::ONE;
     // **Every solid moves SIMULTANEOUSLY**: every chart at once, each
     // edge the section of its two moved surfaces and each corner a root
     // of the moved surfaces meeting it (`offset_surfaces_together`).
@@ -2010,14 +2022,16 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
                 band,
                 tol,
                 false,
-            ),
+            )
+            .map(crate::replace_face::StagedMove::asking_nothing_of_the_factor),
             OffsetDoor::Planar => crate::offset_together::offset_planes_together_staged(
                 &mut cavity,
                 &moves,
                 band,
                 tol,
                 false,
-            ),
+            )
+            .map(crate::replace_face::StagedMove::asking_nothing_of_the_factor),
             OffsetDoor::General => crate::offset_general::offset_surfaces_together_staged(
                 &mut cavity,
                 &moves,
@@ -2027,10 +2041,11 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
                 false,
             ),
         };
-        outcome.map_err(|error| ShellError::Face {
+        let moved = outcome.map_err(|error| ShellError::Face {
             face: offending_face(&cavity, &error).unwrap_or(fallback),
             error: Box::new(error),
         })?;
+        need = need.and(moved.need);
     }
 
     // The questions below read the cavity's stored rows on its curved
@@ -2556,7 +2571,7 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
         .map_err(|refusal| ShellError::Carry { refusal })?;
     let body = T::finish(crate::Built::of(out_body).recording(carried), tol)
         .map_err(|findings| ShellError::NotValid { findings })?;
-    Ok(Shelled { body, naming })
+    Ok(Shelled { body, naming, need })
 }
 
 /// **Every key the record names is rooted, and every retired key is
@@ -3006,6 +3021,19 @@ fn sides_turn<T: Decide>(
         return Ok(Turn::Back);
     };
     let read = (chart, &read);
+    geom_core::k_stats::asked_bare(ShellRead::SidesTurn, || {
+        read_sides_turn(body, read, sides, band)
+    })
+    .map_err(ShellError::from)
+}
+
+/// [`sides_turn`]'s reading, on a chart that has a closed-form read.
+fn read_sides_turn<T: Decide>(
+    body: &Body<T>,
+    read: (&geom::Surface<T>, &crate::chart::Chart<T>),
+    sides: [&[HeKey]; 2],
+    band: Band,
+) -> Result<Turn, TurnUnread> {
     // Both sides wind once, an identity: any side that comes back answers,
     // whatever the other read ([`climb`], [`Answering::Any`]); a side read
     // in band is kept, refusing only where the other does not come back.
@@ -3023,7 +3051,6 @@ fn sides_turn<T: Decide>(
         Climb::Passed => Ok(Turn::Once),
         Climb::Undecided(unread) => Err(unread),
     }
-    .map_err(ShellError::from)
 }
 
 /// How a closed cycle turns about its chart's axis ([`turn_of`]).
@@ -3037,6 +3064,17 @@ enum Turn {
     /// through a pole of a sphere, an apex, and either side of it may be
     /// the one it goes round.
     MeetsAxis,
+}
+
+impl geom_core::k_stats::Answer for Turn {
+    fn says(self) -> geom_core::k_stats::Says {
+        match self {
+            Self::Once => Sign::Positive,
+            Self::Back => Sign::Negative,
+            Self::MeetsAxis => Sign::Zero,
+        }
+        .says()
+    }
 }
 
 /// Why a cycle's turn about its chart's axis was not read
@@ -3118,12 +3156,16 @@ fn edge_turn<T: Decide>(
 fn meets_axis<T: Decide>(levers: &[T], band: Band) -> Result<bool, Indeterminate> {
     // Any vertex on the axis answers, whatever another read.
     // any-climb: pin — a_vertex_on_the_axis_answers_past_one_in_band_of_it
-    let on_axis = climb(Answering::Any, levers, |&lever| {
-        let sign =
-            decide(ShellRead::ChartLever, Margin::of(lever), band).map_err(Escalation::erased);
-        Rung::of_reading(sign.map(|sign| (sign != Sign::Positive).then_some(())))
-    });
-    Ok(on_axis.into_reading()?.is_some())
+    climb_any(
+        ShellRead::MeetsAxis,
+        levers,
+        |&lever| {
+            decide(ShellRead::ChartLever, Margin::of(lever), band)
+                .map(|sign| sign != Sign::Positive)
+                .map_err(Escalation::erased)
+        },
+        |cause| Ok(Refusal::Margin(*cause)),
+    )
 }
 
 /// How the closed run of half-edges `cycle` turns about `chart`'s axis.
@@ -4215,6 +4257,10 @@ mod rim_seam_rows {
 #[cfg(test)]
 #[path = "shell_edge_turn_rows.rs"]
 mod edge_turn_rows;
+
+#[cfg(test)]
+#[path = "shell_side_turn_rows.rs"]
+mod side_turn_rows;
 
 #[cfg(test)]
 mod pcurve_finding_endings {
@@ -7326,6 +7372,29 @@ mod tests {
             });
             assert!(said.contains(phrase), "{failed:?}: {said}");
             assert_eq!(said.contains("ε"), failed == T::Deep, "{failed:?}: {said}");
+        }
+    }
+
+    /// **The cavity's sentence for a touching pair the certificate did not
+    /// discharge says whether the search's budget stopped it**, and then ends
+    /// on the op's lever, as every spent budget does. Red where the budget is
+    /// said of a pair no budget stopped, or of neither, or a spent one ends as
+    /// not yet built.
+    #[test]
+    fn a_touching_pairs_cavity_sentence_says_a_spent_budget() {
+        use crate::clearance::{CertificateArm, EngineRefusal, SharedCell};
+        for spent in [None, Some(40)] {
+            let refusal = EngineRefusal::Uncertified {
+                a: crate::FaceKey::default(),
+                b: crate::FaceKey::default(),
+                shared: SharedCell::Vertex(crate::VertexKey::default()),
+                arm: CertificateArm::Departure,
+                spent,
+            };
+            let said = embedding_refusal_said(&refusal);
+            assert_eq!(said.contains("budget"), spent.is_some(), "{said}");
+            let ending = super::embedding_refusal_ending(&refusal, "the lever");
+            assert_eq!(ending.contains("the lever"), spent.is_some(), "{ending}");
         }
     }
 }

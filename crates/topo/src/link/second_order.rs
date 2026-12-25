@@ -30,7 +30,7 @@ use crate::entity::EdgeKey;
 use crate::link::LinkRead;
 use geom_brep::LeverBounds;
 use geom_core::UnitVec3;
-use geom_core::ladder::{Differing, Rung, climb_differing};
+use geom_core::ladder::{Climb, Rung, climb_agreeing};
 
 /// A sector's fan: its wedges, each its two rays.
 type Wedges<T> = Vec<(Dir<T>, Dir<T>)>;
@@ -208,13 +208,13 @@ pub(super) fn thorns<T: Decide>(
                 .map(move |j| (i, j))
         });
         // Every vertex off a side on one side of that side's face
-        // ([`climb_differing`]): two that differ, or one that does not
+        // ([`climb_agreeing`]): two that differ, or one that does not
         // read, leave the polygon unread. A pair that does not read aborts
         // rather than being kept: the polygon's convexity needs every
         // pair, so an agreement read past an unread pair would claim a
         // convexity no reading showed.
         // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
-        let side = match climb_differing(
+        let side = match climb_agreeing(
             pairs,
             |(i, j)| {
                 let (ta, a) = vertex(i);
@@ -223,11 +223,10 @@ pub(super) fn thorns<T: Decide>(
                     Err(why) => Rung::Aborts(Err(why)),
                 }
             },
-            |x: &Result<Sign, TouchUnread>, y: &Result<Sign, TouchUnread>| x != y,
+            |x: &Result<Sign, TouchUnread>, y: &Result<Sign, TouchUnread>| x == y,
         ) {
-            Differing::Agreed(all) => all.into_iter().next().ok_or(unread)??,
-            Differing::Aborted(answer) => answer?,
-            Differing::Undecided(()) | Differing::Differ(_) => return Err(unread),
+            Ok(Climb::Answered { answer, .. }) => answer?,
+            Ok(Climb::Passed | Climb::Undecided(())) | Err(_) => return Err(unread),
         };
         let ray = Dir::cycle_ray(
             horns[start].ends[0].0.unit(),
