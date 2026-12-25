@@ -74,6 +74,14 @@ every waiting place read at the first cluster. With the door open
 at ± 0.2, 0 leaves certify and 2 part, the same with every place read at
 once, and 3 certify and 2 part with the gap asked first.
 
+Two more documents certify wider leaves for the same reason, and not for
+the waiting: with every waiting place read at once both drives have the same
+receipts and shares. At ε = 1e-9 the tilted cut with a pocket, read door
+shut, certifies 0.161 of its 0.4 box in 15 leaves, where main at
+`8a9c9927d6` certifies 0.113 in 18. The slab sliding across an angle's leg
+(`a_slab_sliding_across_an_angles_leg_certifies_past_the_angles_reach`)
+certifies its whole slide in 1 leaf, where main leaves 1 of 16 open.
+
 **No document measured here gains from the waiting.** It is still right: a
 count's answer does not rest on a vertex past its turn, so an escalation
 read there would be on the answer's record without being part of its reason

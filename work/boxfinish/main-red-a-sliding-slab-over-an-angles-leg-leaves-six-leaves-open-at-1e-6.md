@@ -2,7 +2,8 @@
 id: main-red-a-sliding-slab-over-an-angles-leg-leaves-six-leaves-open-at-1e-6
 kind: issue
 title: Main red at ε 1e-6: a slab sliding across an angle's leg leaves six leaves refused
-status: open
+status: closed
+closed: 2026-12-25
 opened: 2026-12-24
 priority: P1
 ---
@@ -22,3 +23,13 @@ for that ε or a leaf that should certify does not.
 
 **Done** when it is green on main at all three ε, with the cause named. (Filed
 by the LOFTMATCH orchestrator)
+
+## Closed (2026-12-25, PR 10525)
+
+Green at all three ε. The cause: the leaves left open were refused on
+`topo::SolidPointRead::Edge`, about the slide where the slab's end stands
+level with the angle's point. A containment ray asked an edge its gap before
+asking where along it the ray passes, so an edge the ray does not meet left
+its gap in band. The order is now the other way, and the slide certifies in
+one leaf. The row builds members about that slide and holds each to the
+witness's part. Which merge turned the row red at 1e-6 was not traced.

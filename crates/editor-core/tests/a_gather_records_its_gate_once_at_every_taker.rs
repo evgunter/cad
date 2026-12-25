@@ -659,12 +659,17 @@ const OUT_OF_THE_NOTCH: (f64, f64) = (0.0085, 0.011);
 /// The other leg comes to a point, the slab's far end is cut aslant, and it
 /// stands out past the angle to the side, so that no corner of either solid
 /// passes a wall's plane or a reach of the other on the way: there a reading
-/// of the solids' own turns, and rightly. The leaves on both sides of the
-/// reach certify, and the one about the slide where the end stands level with
-/// the angle's point is left open, a reading there being in band.
+/// of the solids' own turns, and rightly. The whole slide certifies in one
+/// leaf, on both sides of the reach. Where the slab's end stands level with
+/// the angle's point, a containment ray's gap to the line of some edge is in
+/// band; that edge is shown off the ray by where along it the ray passes, so
+/// its gap is not asked. Members about that slide are built here one by one.
 ///
 /// Red with such a pair named as one that stands: the leaves past the reach
-/// are refused as a turn, though nothing touches there in either run.
+/// are refused as a turn, though nothing touches there in either run. Red
+/// too where a ray asks an edge its gap before where along it the ray
+/// passes (`topo::SolidPointRead::Edge`): a leaf about the level slide is
+/// then left open.
 #[test]
 fn a_slab_sliding_across_an_angles_leg_certifies_past_the_angles_reach() {
     let pointed = vec![
@@ -676,7 +681,8 @@ fn a_slab_sliding_across_an_angles_leg_certifies_past_the_angles_reach() {
     ];
     let slab = vec![(0.0, 0.0), (0.012, 0.0), (0.012, 0.0196), (0.0, 0.034)];
     let parts = [(pointed, 0.01, [0.0; 3]), (slab, 0.01, [0.022, 0.0, 0.01])];
-    let (doc, _) = slid(&parts, TargetAxis::Y, -0.0095, (0.0, 0.0085));
+    let (from, width) = (-0.0095, 0.0085);
+    let (doc, _) = slid(&parts, TargetAxis::Y, from, (0.0, width));
     let config = DriveConfig {
         max_leaves: 16,
         ..DriveConfig::default()
@@ -685,15 +691,24 @@ fn a_slab_sliding_across_an_angles_leg_certifies_past_the_angles_reach() {
     let stop = editor_core::Stop::default();
     let verdict = drive(&doc, &analyzed, &config, &stop, Tol::witness()).expect("it builds");
     let said = verdict.serialize();
-    assert_eq!(verdict.receipt().certified, 15, "{said}");
-    for leaf in verdict.refused() {
-        let open = matches!(
-            leaf.reason,
-            editor_core::drive::RefusalReason::Budget { .. }
+    let receipt = verdict.receipt();
+    assert_eq!((receipt.certified, receipt.refused), (1, 0), "{said}");
+
+    // The slide where the slab's end stands level with the angle's point.
+    let level = 0.0055;
+    let eps = Tol::witness().eps();
+    let about = [-3.0, -1.0, -0.5, 0.0, 0.5, 1.0, 3.0].map(|k| level + k * eps);
+    for at in about.into_iter().chain([0.0, 0.5 * width, width]) {
+        let (member, _) = slid(&parts, TargetAxis::Y, from + at, (0.0, width));
+        let ev = crate::blocks::run(&member);
+        assert_eq!(
+            editor_core::drive::certifying_vector(&member, &ev)
+                .expect("the evaluation is of the document")
+                .key(),
+            verdict.witness_vector().key(),
+            "the member at slide offset {at} builds another part"
         );
-        assert!(open, "a leaf is refused as decided: {said}");
     }
-    assert!(said.contains("containment false"), "{said}");
 }
 
 /// **Two blocks resting on each other certify over the slide that carries
