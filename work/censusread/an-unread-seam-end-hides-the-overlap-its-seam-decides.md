@@ -56,3 +56,12 @@ top unread.
 
 `crates/sweep/tests/a_ruled_edge_in_another_solids_face.rs` pins the
 refusal for the shorter rod and the overlap for the longer one.
+
+**Measured with the change made** (branch
+`censusread/ruled-edge-sides-curved-waits`, at `cb5081906b2`, default ε): the
+shorter rod is found to overlap at every sunk pose of that file, a cylinder
+and a cone, at `f64` and `Interval`. Over topo, sweep and editor-core
+without the slow set, no other verdict that a test reads moves. The one
+test of the ruling, in `census::blocked_rows`, is rewritten there: a fault
+still ends the reading at once, and a curved touch waits. The slow set was
+not run on it.
