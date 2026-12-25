@@ -36,16 +36,28 @@ ATTEMPTS' `attempts/pair-walk` (PR 10503) changes this file.
 rim, leaves nothing open at `f64`, nor over the box at `h` = 1e-10, 1e-8 and 1e-6. At 1e-3 it leaves
 `SeparatingRead::Gap` open twice, over the box alone.
 
-**Who asks, on the bell.** At `h` = 1e-3 the two are asked by two callers of `separating::apart`:
+**PR 10503 does not close this.** Measured with its head `3c6d6e4bbba` merged onto PR 11083: the union,
+one leaf at `Sym<Interval>`. The reading is named `SeparatingRead::Apart` there, and nothing is open at
+`f64`.
 
-| caller | along | gap over the box |
-|---|---|---|
-| `reduce::sweep_direction`, an edge or a face it lies on against a curved face | an oblique direction | `[-7.6e-4, 4.2e-4]` |
-| `ops::walk_pairs`, two faces | the operands' common axis | `[-1.5e-3, 1.5e-3]` |
+| document | `h` | who asks | the pair |
+|---|---|---|---|
+| bell | 1e-3 | `reduce::examine_pair` | an edge and the rod's wall |
+| bell | 1e-3 | `ops::walk_pairs` | the rod's wall and a plane |
+| half ball | 1e-4 | `ops::walk_pairs` | the rod's wall and a plane |
+| half ball | 1e-2 | `ops::walk_pairs`, and `reduce::examine_pair` | the same, and an edge and the ball |
 
-At 1e-4 only the second is open. Both times the next direction read is the plane's normal, and there
-the gap decides at every member (not apart, −2.4e-8 at the middle: the two pads and no more). No
-direction parts the pair, the caller reads it whole, and nothing else in the union is left open.
+At 1e-6 the bell leaves nothing open there.
+
+The half ball leaves 120 more readings open at each `h`, 1e-6 too: the rays that check the result, which
+`a-union-on-a-shared-rim-never-certifies-over-a-box` lists. So the table at the top, from before they
+came, no longer holds: no leaf certifies.
+
+**Why it is open.** For the wall and the plane the gap is the two pads and no more, −2.4e-8, whatever the
+length is: they end on one rim. Along the plane's normal the symbolic rung decides that. Along the axis
+between the two anchors, which is the same direction, it does not: that axis is a vector as long as the
+rod's half-length, divided by its norm, and it reads `[0.999, 1.001]` at 1e-3. So a wide box reads the
+gap within 1.5e-3 either way. No direction parts the pair, one is undecided, and the question stays open.
 
 **A design, not built.** The narrow phase spares a reading that would find nothing, so the undecided gap
 matters only by what that reading comes to:
@@ -56,5 +68,9 @@ matters only by what that reading comes to:
 
 That is `curve_face::pose::Cull` with one more case. The first case also needs the records to agree, since
 a parted member never takes the pair's readings. PR 10503 gives that for a clear pair
-(`k_stats::read_candidate` drops all that it read). It does not close this row by itself: a candidate with
-an escalation in it is kept whole. Both callers and `separating.rs` change there, so build on it.
+(`k_stats::read_candidate` drops all that it read), but it keeps a candidate whole where an escalation is
+in it. Both callers and `separating.rs` change there, so build on it.
+
+A narrower cure is to drop the anchors' axis where it is a direction already proposed
+(`SeparatingRead::SameAxis`). It would serve the wall and the plane, not the edge pairs, whose axis is
+oblique.
