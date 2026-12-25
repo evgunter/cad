@@ -635,7 +635,10 @@ fn across_edges<'a, T: Decide>(
     });
     Ok(
         meetings.filter_map(move |(geom::Line { origin: m, dir: w }, s)| {
-            // A meeting that is no length is decided nowhere.
+            // A meeting that is no length is one a box leaves open, whether the
+            // lines are parallel or where they meet: `line_meetings` leaves out
+            // what is parallel at every member. Poison decides nothing, so the
+            // one door says it as it says a meeting in band.
             let past = if geom_core::is_finite_length(s) {
                 s
             } else {
@@ -682,6 +685,8 @@ fn line_meetings<T: Decide>(
     match *c {
         geom::Curve3::Line(geom::Line { origin, dir }) => {
             let across = w.get().cross(dir.get()).dot(normal);
+            // Parallel, at a point and at every member of a box alike: a
+            // denominator that only encloses zero is no such fact.
             if across.point_value() == Some(0.0) {
                 return Vec::new();
             }
