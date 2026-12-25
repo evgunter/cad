@@ -3010,3 +3010,9 @@ APPROVE-WITH-FIXES at `d96dcd13ae3`; no fault in `Held<T>`, so PR 10923 stands o
 
 - **PR 10899** waits: main's extrude has a new field, and one of its rows did not build. The fix is one line and merged in; the merge is being type-checked.
 - **PR 10920**: one slow `sweep` row was red by the PR's own edit to the row (it read the closed sum for the whole volume at `Sym`). Its lane has the fix.
+
+## 2026-12-25 02:53Z: PR 10905's fix pass is read and accepted
+
+Head `17dcd4150a4`. `closest_pair` and `Span::beside` answer on the value channel, the storing door moves the member's place by its foot, and the gate lists the six callers of `StoresFoot::found`. Three places still need the pair at `T` before its equation is known (`Candidate`'s parameters, `WindowBound`, `topo`'s `on_the_trim`); it enters there through `curve_pair::placed` with a tangent that is not real. A stored crossing at a shallow angle is wider at `Dual<Interval>` than before, by rounding over the squared sine: the earlier tight figure rested on a tangent that was not true. No value moved. It merges when its lane's fast sets, gates and doc gate are in.
+
+PR 10934's lane builds the arm's two ends (`ArmEnds`); its product becomes a variant of PR 10933's `TwoEnds` when that is on main. The coset's angle verdict takes the same, so `work/onehome/a-cosets-angle-verdict-…` closes with it. An escalation is final where every member's margin lies in one sliver, for both terms.
