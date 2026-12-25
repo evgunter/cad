@@ -1,0 +1,162 @@
+diff --git a/crates/sweep/Cargo.toml b/crates/sweep/Cargo.toml
+index 17cbfa93af4..077bc807059 100644
+--- a/crates/sweep/Cargo.toml
++++ b/crates/sweep/Cargo.toml
+@@ -128,3 +128,11 @@ rayon = { workspace = true }
+ [[test]]
+ name = "all"
+ path = "tests/all.rs"
++
++[[test]]
++name = "half_ball_probe"
++path = "tests/half_ball_probe.rs"
++
++[[test]]
++name = "rimrows"
++path = "tests/a_body_on_a_rods_cap_glues_as_its_rim_reads.rs"
+diff --git a/crates/topo/src/boolean/mod.rs b/crates/topo/src/boolean/mod.rs
+index 5fc1f4228b4..a590c3fc902 100644
+--- a/crates/topo/src/boolean/mod.rs
++++ b/crates/topo/src/boolean/mod.rs
+@@ -3420,7 +3420,8 @@ impl<T: crate::props::AtRestPolicy> GluedPairs<T> {
+         let key = Self::key(o1, f1, o2, f2)?;
+         let cert = self.verified.junction.get(&key)?;
+         let parts = matches!(cert.kinds, (Sphere, Cylinder) | (Cylinder, Sphere));
+-        (parts && cert.touch.is_the_whole_rim())
++        let parts = parts || crate::rv("kinds");
++        (parts && (crate::rv("whole") || cert.touch.is_the_whole_rim()))
+             .then_some(cert.rim)
+             .flatten()
+     }
+diff --git a/crates/topo/src/boolean/reduce.rs b/crates/topo/src/boolean/reduce.rs
+index 318df96d7e9..0ad52603476 100644
+--- a/crates/topo/src/boolean/reduce.rs
++++ b/crates/topo/src/boolean/reduce.rs
+@@ -2896,6 +2896,7 @@ fn off_the_rim<T: Decide + crate::props::AtRestPolicy>(
+     (band, tol): (Band, Tol),
+     frontier: impl Fn() -> BooleanError,
+ ) -> Result<Option<CurvedEvent<T>>, BooleanError> {
++    if crate::rv("norim") { return Ok(None); }
+     let parted = covering_parents(x, x_is, edge, face, declared)
+         .find_map(|(f, side)| Some((declared.parting_rim(x_is, f, x_is.other(), face)?, side)));
+     let Some((rim, cover)) = parted else {
+@@ -2907,14 +2908,19 @@ fn off_the_rim<T: Decide + crate::props::AtRestPolicy>(
+     let LocusMeetings::Points { inside, .. } =
+         span_on_locus(&span, (&rim, whole_turn(&rim)), band)?
+     else {
++        if crate::rv("log") { eprintln!("OFFRIM {edge_key:?} none"); }
+         return Ok(None);
+     };
++    if crate::rv("log") { eprintln!("OFFRIM {edge_key:?} inside {}", inside.len()); }
++    if !crate::rv("noinside") {
+     match first_landing((y, face), inside, band)? {
+         Some(CurvedEvent::None) => {}
+         Some(touch) => return Ok(Some(touch)),
+         None => return Err(frontier()),
+     }
++    }
+     let mut placed = [None, None];
++    if crate::rv("noends") { return Ok(Some(CurvedEvent::None)); }
+     for (slot, (w, p)) in placed.iter_mut().zip(ends) {
+         let side = geom_core::k_stats::decide_reported(
+             VertexFaceRead::Covered,
+diff --git a/crates/topo/src/boolean/sectors.rs b/crates/topo/src/boolean/sectors.rs
+index b14985964f7..26f9b15ab1c 100644
+--- a/crates/topo/src/boolean/sectors.rs
++++ b/crates/topo/src/boolean/sectors.rs
+@@ -3915,7 +3915,12 @@ pub(super) fn touch_or_departure<T: geom_brep::ScalarLanes>(
+             TouchSide::Untied => InBandDeparture::Refuses,
+         },
+         Some(GluedBeside::Rim { rim, side }) => {
+-            if let Some(code) = leaves_the_rim(s, which, other, (rim, side), band)? {
++            let lr = leaves_the_rim(s, which, other, (rim, side), band)?;
++            if crate::rv("log") {
++                let k = |s: &BoolSector<T>| s.carried.as_deref().and_then(|c| c.face.as_ref()).map(|f| f.kind());
++                eprintln!("LEAVES {:?} against {:?} side {side:?}: {lr:?}, by departure {:?}", k(s), k(other), departure_side(s, which, other, InBandDeparture::Refuses, band).map_err(|_| "refused"));
++            }
++            if let Some(code) = lr {
+                 return Ok(Departed::Curve(Some(code)));
+             }
+             InBandDeparture::Refuses
+@@ -3966,7 +3971,11 @@ fn leaves_the_rim<T: geom_brep::ScalarLanes>(
+ ) -> Result<Option<SideCode>, BooleanError> {
+     use crate::tangent_line::{LocusMeetings, span_on_locus, whole_turn};
+     use geom_brep::curve_face::carrier_distance::Leaves;
++    if crate::rv("nodep") { return Ok(None); }
++    let turn = crate::rv("turn");
+     let leaves = match side {
++        Sign::Positive if turn => Leaves::Below,
++        Sign::Negative if turn => Leaves::Above,
+         Sign::Positive => Leaves::Above,
+         Sign::Negative => Leaves::Below,
+         Sign::Zero => return Ok(None),
+@@ -3979,7 +3988,7 @@ fn leaves_the_rim<T: geom_brep::ScalarLanes>(
+     match span_on_locus(&span, (&rim, whole_turn(&rim)), band)
+         .map_err(|fault| BooleanError::ClassificationInvariant { what: fault.what })?
+     {
+-        LocusMeetings::Points { ends, .. } if ends.contains(&edge.from) => {
++        LocusMeetings::Points { ends, .. } if (if crate::rv("anyend") { !ends.is_empty() } else { crate::rv("noend") || ends.contains(&edge.from) }) => {
+             carrier_side_code(edge, surface, normal, leaves, band)
+         }
+         LocusMeetings::Points { .. } | LocusMeetings::Along | LocusMeetings::Unread => Ok(None),
+@@ -4228,9 +4237,23 @@ pub(super) fn pair_codes<T: geom_brep::ScalarLanes>(
+     band: Band,
+ ) -> Result<(SidePair, SidePair), BooleanError> {
+     let code = |s, which, other| bound_code(s, which, other, touch, band);
++    let flipped = match touch {
++        Some(GluedBeside::Rim { rim, side }) => Some(GluedBeside::Rim { rim, side: match side { Sign::Positive => Sign::Negative, Sign::Negative => Sign::Positive, Sign::Zero => Sign::Zero } }),
++        t => t,
++    };
++    let back = |s, which, other| bound_code(s, which, other, if crate::rv("fixdir") { flipped } else { touch }, band);
++    if crate::rv("log") && matches!(touch, Some(GluedBeside::Rim { .. })) {
++        let cd = |s: &BoolSector<T>, w, o: &BoolSector<T>, t| bound_code(s, w, o, t, band).map_err(|_| "refused");
++        let k = |s: &BoolSector<T>| s.carried.as_deref().and_then(|c| c.face.as_ref()).map(|f| f.kind());
++        eprintln!("PAIRCODES {:?} x {:?} a: {:?} b as-is: {:?} b flipped: {:?} b by departure: {:?}", k(sa), k(sb),
++            [cd(sa, Which::Start, sb, touch), cd(sa, Which::End, sb, touch)],
++            [cd(sb, Which::Start, sa, touch), cd(sb, Which::End, sa, touch)],
++            [cd(sb, Which::Start, sa, flipped), cd(sb, Which::End, sa, flipped)],
++            [cd(sb, Which::Start, sa, None), cd(sb, Which::End, sa, None)]);
++    }
+     Ok((
+         (code(sa, Which::Start, sb)?, code(sa, Which::End, sb)?),
+-        (code(sb, Which::Start, sa)?, code(sb, Which::End, sa)?),
++        (back(sb, Which::Start, sa)?, back(sb, Which::End, sa)?),
+     ))
+ }
+ 
+@@ -4284,12 +4307,16 @@ pub(super) fn pair_search<T: geom_brep::ScalarLanes>(
+             // consulted — a far bound reading off would
+             // make the record half a crossing, which no germ pairing
+             // closes. Two fans of one cone are the same coincidence.
++            if crate::rv("log") && matches!(touch(sa.face, sb.face), Some(GluedBeside::Rim { .. })) { eprintln!("PAIR"); let _ = pair_codes(sa, sb, touch(sa.face, sb.face), band); }
+             let meeting = super::fan::meeting(
+                 (Operand::A, site(0), sa),
+                 (Operand::B, site(1), sb),
+                 glued(sa.face, sb.face),
+                 band,
+             )?;
++            if crate::rv("log") && matches!(touch(sa.face, sb.face), Some(GluedBeside::Rim { .. })) {
++                eprintln!("MEETING {}", match &meeting { super::fan::Meeting::Coincident(_) => "coincident", super::fan::Meeting::Parallel(_) => "parallel", super::fan::Meeting::Rays(_) => "rays" });
++            }
+             let rays = match meeting {
+                 super::fan::Meeting::Coincident(by) => {
+                     let overlap = if sa.apex().is_some() {
+@@ -4306,6 +4333,7 @@ pub(super) fn pair_search<T: geom_brep::ScalarLanes>(
+                     if sector_overlap(corner(0, sa), corner(1, sb), contacts, band)? {
+                         return Err(super::fan::unglued_parallel(zero, band));
+                     }
++                    if crate::rv("log") { let _ = pair_codes(sa, sb, touch(sa.face, sb.face), band); }
+                     continue;
+                 }
+                 super::fan::Meeting::Rays(rays) => rays,
+diff --git a/crates/topo/src/lib.rs b/crates/topo/src/lib.rs
+index 78333dbf57e..6336be91d96 100644
+--- a/crates/topo/src/lib.rs
++++ b/crates/topo/src/lib.rs
+@@ -2102,3 +2102,6 @@ mod revolved_notch_bodies;
+ mod share_nothing_rows;
+ #[cfg(test)]
+ mod stand_rows;
++
++/// probe switch
++pub fn rv(k: &str) -> bool { std::env::var("RV").is_ok_and(|v| v.split(',').any(|x| x == k)) }
