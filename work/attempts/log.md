@@ -607,3 +607,7 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 
 - **The one-sided door comes in two PRs**: first the door with every `one_sided` site, then `first_road` and its callers. One site alone turns to `answers`, `walk_kept`'s reach. Owed before the first freezes: a draw at `edge_gap::start`, the leaves on documents, the audit table as it stands now. Then one full review.
 - Its search found `census.rs`'s `wall_comes_back`, where an undecided reading comes back as an answer with nothing on the record: a P1 row, by reading; a draw follows.
+
+2026-12-25, 18:35Z
+
+- **PR 11053** pushed at cd06986c078 with the second review's fixes and main; I read the delta and take it. It merges on the lane's full checks and drives, and the hosted run. Main brought two new callers of the agreeing ladder, which now stay open over a box where a rung is in band on no margin; the drives say what that costs.
