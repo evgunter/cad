@@ -533,6 +533,16 @@ impl Shown {
     }
 }
 
+/// **Whether `run`, a run as far as it has got, has no result for `node`
+/// yet.** Never of a whole run, which holds one for every node.
+pub fn is_owed(run: &Evaluation<f64>, node: RecipeNodeId) -> bool {
+    // Asks only whether the run got to the node, never why it has no value
+    matches!(
+        run.stand(node),
+        Err(pncad::document::NodeStanding::NotAsked { .. })
+    )
+}
+
 /// **The landed run's standing, as the picture reads it**: the nodes
 /// in that run's order it leaves without a value — failed, poisoned
 /// through a failure, or never reached. A node added since the run is
@@ -543,8 +553,16 @@ impl Shown {
 /// run's generation ([`crate::pickindex::PictureKey`]), names it too.
 /// Shared, so a session hands it to every reader of the picture
 /// cheaply.
+///
+/// A node with no value because it is still being worked out is told from
+/// one that has none and will get none ([`Self::awaits`]): what stands in
+/// the place of the first is no sign of a failure.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct RunStanding(std::sync::Arc<BTreeSet<RecipeNodeId>>);
+pub struct RunStanding {
+    lacking: std::sync::Arc<BTreeSet<RecipeNodeId>>,
+    /// Those of `lacking` that are being worked out, or wait to be.
+    awaited: std::sync::Arc<BTreeSet<RecipeNodeId>>,
+}
 
 impl RunStanding {
     /// No node without a value: what the picture reads before any run
@@ -555,7 +573,7 @@ impl RunStanding {
 
     /// The standing `run` reports.
     pub fn of(run: &Evaluation<f64>) -> Self {
-        Self(std::sync::Arc::new(
+        let lacking = std::sync::Arc::new(
             run.order
                 .iter()
                 .copied()
@@ -567,17 +585,67 @@ impl RunStanding {
                 // a stand-in names its reader as the document says it
                 .filter(|&node| run.built(node).is_err())
                 .collect(),
-        ))
+        );
+        Self {
+            lacking,
+            ..Self::default()
+        }
     }
 
-    /// Whether the run leaves `node` without a value.
+    /// **The standing of a run of `doc` that goes on**, `run` its settled
+    /// nodes. A node with no result yet lacks no value where the picture
+    /// draws the last body it finished (`pictured`), which is what its
+    /// readers read meanwhile; nor where it draws that of a node that takes
+    /// this one, directly or through others, whose place that is; nor does a
+    /// `⊔`, which is drawn as what it holds, whether it is worked out or
+    /// not. Any other is awaited.
+    pub fn in_part(
+        doc: &Doc<ProfileProgram>,
+        run: &Evaluation<f64>,
+        pictured: impl Fn(RecipeNodeId) -> bool,
+    ) -> Self {
+        let mut standing = Self::of(run);
+        let mut stood: BTreeSet<RecipeNodeId> = BTreeSet::new();
+        // What takes a node comes after it.
+        for &node in run.order.iter().rev().filter(|&&node| is_owed(run, node)) {
+            if stood.contains(&node) || pictured(node) {
+                stood.insert(node);
+                stood.extend(takes(doc, node).into_iter().map(|(taken, _)| taken));
+            } else if matches!(doc.node(node), Some(Node::Assemble { .. })) {
+                stood.insert(node);
+            }
+        }
+        std::sync::Arc::make_mut(&mut standing.lacking)
+            .retain(|node| !(is_owed(run, *node) && stood.contains(node)));
+        let awaited = (standing.lacking.iter().copied()).filter(|&node| is_owed(run, node));
+        standing.awaited = std::sync::Arc::new(awaited.collect());
+        standing
+    }
+
+    /// This, with each of `nodes` awaited as well.
+    #[must_use]
+    pub fn awaiting(mut self, nodes: impl IntoIterator<Item = RecipeNodeId>) -> Self {
+        for node in nodes {
+            std::sync::Arc::make_mut(&mut self.lacking).insert(node);
+            std::sync::Arc::make_mut(&mut self.awaited).insert(node);
+        }
+        self
+    }
+
+    /// Whether the run leaves `node` without a value, for now or for good.
     pub fn lacks(&self, node: RecipeNodeId) -> bool {
-        self.0.contains(&node)
+        self.lacking.contains(&node)
+    }
+
+    /// Whether `node` has no value yet, and is being worked out.
+    pub fn awaits(&self, node: RecipeNodeId) -> bool {
+        self.awaited.contains(&node)
     }
 }
 
 /// **A stand-in** (module docs): body `covers` of `node`, drawn because
-/// `reader`, which has no value, reads it as a body.
+/// `reader`, which has no value, reads it as a body. One whose reader is
+/// being worked out is no stand-in ([`Picture::awaited`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StandIn {
     /// The node whose value is drawn.
@@ -606,6 +674,10 @@ pub struct Picture {
     /// order: a drawn body one covers is a stand-in, and the picture
     /// marks it so.
     pub stand_ins: Vec<StandIn>,
+    /// Every read as a body by a reader that has no value yet
+    /// ([`RunStanding::awaits`]): a drawn body one covers stands until the
+    /// reader's own comes, and is marked as nothing that failed.
+    pub awaited: Vec<StandIn>,
 }
 
 impl Picture {
@@ -648,6 +720,7 @@ impl Picture {
         let mut taken: BTreeMap<RecipeNodeId, Option<BTreeSet<u32>>> = BTreeMap::new();
         let mut freed: BTreeMap<RecipeNodeId, Option<BTreeSet<u32>>> = BTreeMap::new();
         let mut stand_ins = Vec::new();
+        let mut awaited = Vec::new();
         for id in doc.ids() {
             let valued = !standing.lacks(id);
             let away = copy_away(id);
@@ -672,7 +745,12 @@ impl Picture {
                     _ => *entry = None,
                 }
                 if !valued {
-                    stand_ins.push(StandIn {
+                    let of = if standing.awaits(id) {
+                        &mut awaited
+                    } else {
+                        &mut stand_ins
+                    };
+                    of.push(StandIn {
                         node: at,
                         covers,
                         reader: id,
@@ -713,6 +791,7 @@ impl Picture {
             drawn,
             product: Vec::new(),
             stand_ins,
+            awaited,
         };
         // The product slot's body is in the picture whatever reads it.
         picture.draw(product.iter().cloned());
@@ -792,8 +871,23 @@ impl Picture {
     }
 
     /// Whether body `body` of `node` is drawn and the product does not
-    /// reach it.
+    /// reach it, nor will, through a reader that has no value yet: such a
+    /// body keeps the shade of what it is drawn for.
     pub fn is_outside(&self, node: RecipeNodeId, body: u32) -> bool {
+        let mut seen = BTreeSet::new();
+        let mut next: Vec<RecipeNodeId> = self.awaited_by(node, body);
+        while let Some(reader) = next.pop() {
+            if self.product.iter().any(|piece| piece.of_node(reader)) {
+                return false;
+            }
+            if seen.insert(reader) {
+                next.extend(
+                    (self.awaited.iter())
+                        .filter(|read| read.node == reader)
+                        .map(|read| read.reader),
+                );
+            }
+        }
         !self.product.iter().any(|piece| piece.draws(node, body))
     }
 
@@ -801,16 +895,13 @@ impl Picture {
     /// in document order, each once; empty for a body no such reader
     /// reads.
     pub fn stands_in_for(&self, node: RecipeNodeId, body: u32) -> Vec<RecipeNodeId> {
-        let mut readers = Vec::new();
-        for stand_in in &self.stand_ins {
-            if stand_in.node == node
-                && stand_in.covers.covers(body)
-                && !readers.contains(&stand_in.reader)
-            {
-                readers.push(stand_in.reader);
-            }
-        }
-        readers
+        readers_of(&self.stand_ins, node, body)
+    }
+
+    /// **The readers with no value yet that body `body` of `node` is drawn
+    /// for** ([`Self::awaited`]), as [`Self::stands_in_for`].
+    pub fn awaited_by(&self, node: RecipeNodeId, body: u32) -> Vec<RecipeNodeId> {
+        readers_of(&self.awaited, node, body)
     }
 
     /// **Which bodies of `node` the drawings cover**, by body index, or
@@ -835,6 +926,17 @@ impl Picture {
         }
         Some(indices.into_iter().collect())
     }
+}
+
+/// The readers in `reads` of body `body` of `node`, each once.
+fn readers_of(reads: &[StandIn], node: RecipeNodeId, body: u32) -> Vec<RecipeNodeId> {
+    let mut readers = Vec::new();
+    for read in reads {
+        if read.node == node && read.covers.covers(body) && !readers.contains(&read.reader) {
+            readers.push(read.reader);
+        }
+    }
+    readers
 }
 
 /// **The bodies the picture draws** ([`Picture::of`]'s drawings).
