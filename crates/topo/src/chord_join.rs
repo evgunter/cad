@@ -4603,16 +4603,21 @@ impl<T: Decide> IslandReading<T> {
             .iter()
             .find(on)
             .ok_or(invariant("a face a chord walls off is not bounded by it"))?;
-        let at = Self::along(body, he)?
+        let at = Self::along(body, he, None)?
             .ok_or(invariant("a closed loop's edge carries no certified curve"))?;
         let arcs = run_loop_arcs(body, face, (surface, &carrier), &cycle, band)?;
         let on = Self::arcs_before(body, &cycle, he);
         Self::arriving(body, face, (carrier, arcs.into(), on), at, band)
     }
 
-    /// The midpoint of `he`'s edge and the loop's direction of travel
-    /// there; `None` for an edge with no certified curve.
-    fn along(body: &Body<T>, he: HalfEdgeKey) -> Result<Option<(Point3<T>, Vec3<T>)>, JoinError> {
+    /// The point of `he`'s edge at `share` of its span, its midpoint for
+    /// `None`, and the loop's direction of travel there; `None` for an edge
+    /// with no certified curve.
+    fn along(
+        body: &Body<T>,
+        he: HalfEdgeKey,
+        share: Option<f64>,
+    ) -> Result<Option<(Point3<T>, Vec3<T>)>, JoinError> {
         let h = body.get_half_edge(he).ok_or_else(|| corrupt_he(he))?;
         let edge = body.linked_edge(h.edge, EntityId::HalfEdge(he), "edge");
         let Some(curve) = edge.certified() else {
@@ -4624,8 +4629,15 @@ impl<T: Decide> IslandReading<T> {
         } else {
             -T::one()
         };
-        let travel = curve.carrier().deriv(geom::mid_param(t0, t1)) * ((t1 - t0) * forward);
-        Ok(Some((curve.carrier().mid_point(t0, t1), travel)))
+        let (t, q) = match share {
+            None => (geom::mid_param(t0, t1), curve.carrier().mid_point(t0, t1)),
+            Some(share) => {
+                let t = t0 + (t1 - t0) * T::from_f64(share);
+                (t, curve.carrier().eval(t))
+            }
+        };
+        let travel = curve.carrier().deriv(t) * ((t1 - t0) * forward);
+        Ok(Some((q, travel)))
     }
 
     /// The place of `he`'s arc among [`run_loop_arcs`]' of `cycle`, which
@@ -4643,15 +4655,16 @@ impl<T: Decide> IslandReading<T> {
     }
 
     /// **Every reading of `face`'s outer loop as an island closed by
-    /// itself** ([`Self::of_closed_loop`]): one for each edge that bounds
-    /// the face on one side alone. An edge with the face on both sides has
-    /// no side to tell. Each is an escalation where its midpoint is not
-    /// decided off a cone's apex or a torus's axis.
+    /// itself** ([`Self::of_closed_loop`]): one at the
+    /// midpoint of each edge that bounds the face on one side alone, then one
+    /// at each of [`OFF_THE_MIDDLE`] on each. An edge with the face on both
+    /// sides has no side to tell. Each is an escalation where its point is
+    /// not decided off a cone's apex or a torus's axis.
     ///
     /// # Errors
     ///
     /// [`JoinError::RingIslandUnread`] on a face or a loop the lane does not
-    /// read, and where no edge's midpoint has a foot on a spline wall;
+    /// read, and where no edge's point has a foot on a spline wall;
     /// [`JoinError::SectionInvariant`] where no cycle bounds the face.
     fn of_each_edge(
         body: &Body<T>,
@@ -4669,13 +4682,17 @@ impl<T: Decide> IslandReading<T> {
             .iter()
             .map(|&he| Ok(body.get_half_edge(he).ok_or_else(|| corrupt_he(he))?.edge))
             .collect::<Result<Vec<_>, JoinError>>()?;
-        let mut readings = Vec::with_capacity(cycle.len());
+        let once: Vec<HalfEdgeKey> = cycle
+            .iter()
+            .zip(&edges)
+            .filter(|(_, edge)| edges.iter().filter(|e| e == edge).count() == 1)
+            .map(|(&he, _)| he)
+            .collect();
+        let shares = [None].into_iter().chain(OFF_THE_MIDDLE.map(Some));
+        let mut readings = Vec::with_capacity(3 * once.len());
         let mut unread = None;
-        for (&he, edge) in cycle.iter().zip(&edges) {
-            if edges.iter().filter(|e| *e == edge).count() != 1 {
-                continue;
-            }
-            let Some(at) = Self::along(body, he)? else {
+        for (share, he) in shares.flat_map(|share| once.iter().map(move |&he| (share, he))) {
+            let Some(at) = Self::along(body, he, share)? else {
                 continue;
             };
             let on = Self::arcs_before(body, &cycle, he);
@@ -4810,6 +4827,14 @@ impl<T: Decide> IslandReading<T> {
     }
 }
 
+/// **Where on an edge a path arrives when its midpoint says nothing**, as
+/// shares of the edge's span. A drawn hole is symmetric: from the middle of
+/// the opening across the axis, every path to the midpoint of a round hole's
+/// half grazes the hole's top or runs through its corners. These points lie on
+/// no symmetry of an edge, and neither is the other's mirror. Which they are
+/// changes no answer ([`paths_rung`]'s premise).
+const OFF_THE_MIDDLE: [f64; 2] = [0.3, 0.63];
+
 /// The paths offered between two points ([`Carrier::paths`], or a
 /// detour's [`Carrier::detours`]), read by `read` as one rung of a
 /// **side ladder**: the first path that decides answers
@@ -4917,8 +4942,8 @@ impl PathRefusal {
 /// [`ring_side`] on a cylinder, a sphere, a cone, a torus or a spline
 /// face, without a chart: whether `ring` lies inside `newf`'s outer loop
 /// (the run a `mef` just walled off), read off that loop alone. A path
-/// ([`Carrier::paths`]) from a ring vertex to the midpoint of one of the
-/// loop's edges says which side of the loop the vertex lies on, by the side
+/// ([`Carrier::paths`]) from a ring vertex to a point of one of the
+/// loop's edges, its midpoint first, says which side of the loop the vertex lies on, by the side
 /// it arrives from and its parity across the loop on the way
 /// ([`IslandReading::read`]), and the face lies on the loop's left under
 /// its outward normal (S10, tier 3's check 6).
@@ -4935,7 +4960,7 @@ impl PathRefusal {
 ///
 /// After every pair, each pair's detours are asked
 /// ([`Carrier::detours`]), steered by the midpoint of each run edge with
-/// a certified curve: where the ring's vertices and the loop's midpoints
+/// a certified curve: where the ring's vertices and the loop's points
 /// share every azimuth and height with run vertices, as on coaxial
 /// revolves' walls, every plain path runs through one. The decided readings
 /// agree because the ring does not cross the run ([`paths_rung`]'s
