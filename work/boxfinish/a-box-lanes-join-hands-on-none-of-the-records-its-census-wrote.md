@@ -2,8 +2,9 @@
 id: a-box-lanes-join-hands-on-none-of-the-records-its-census-wrote
 kind: issue
 title: An assembly inside an assembly: at a box scalar the outer one never sees the contacts the inner one recorded
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-25
 priority: P2
 cost: M
 ---
@@ -30,3 +31,9 @@ under a union of the one member, which hands the leaf on. A subtract that
 cuts one piece finishes its result at every lane, and there they agree.
 The two lines above are main's, and that PR does not change them; it was
 not run on main, and no drive was tried.
+
+## Closed by the leaf switch's deletion (2026-12-25)
+
+A `⊔` finishes at its own node at every scalar, so its body holds the records its census wrote. Held by `editor-core::all`
+`a_gather_records_its_gate_at_its_door::a_gather_of_a_gather_confirms_the_inner_ones_records_at_every_lane`, at `f64`,
+`Interval` and `Sym<Interval>`; red where a box scalar's `⊔` drops the records its own census wrote.
