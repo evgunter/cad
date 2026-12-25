@@ -1222,7 +1222,11 @@ fn countersunk_cut_volume(theta: f64, shift: f64) -> f64 {
 /// ([`pair_miss`]), and every op builds in both orders against the
 /// oracle, which reads no kernel code: volume (sliced, good to `1e-9`
 /// relative and the shift's slab), tier 3 and `point_in_solid` on a
-/// grid. Two poses: the axes, and an oblique turn with the plate moved.
+/// grid. The volume is read at a resolution of ε, its bracket charged:
+/// the pinned reading's bracket (`1024·ε` of mean boundary displacement)
+/// is wider than that band, `6.7e-6` on the union at `w = 0.3`, where it
+/// reads `1.2e-7` under the oracle and the reading at ε `1.8e-11`. Two
+/// poses: the axes, and an oblique turn with the plate moved.
 #[test]
 fn a_section_plane_through_a_countersunk_holes_virtual_apex_builds_every_op() {
     let tol = Tol::witness();
@@ -1366,10 +1370,29 @@ fn a_section_plane_through_a_countersunk_holes_virtual_apex_builds_every_op() {
                 ),
             ];
             for (op, got, v, truth) in ops {
+                let what = format!("{label} (start {:.3}·ε), {op}", far / eps);
+                let band = 1e-9 * v.max(1.0) + slack;
+                // The volume read at ε, its bracket charged; the pinned
+                // reading's own bracket is wider than the band, so the
+                // pinned check is held to it.
+                let pinned_pad = match &got {
+                    Ok(topo::BooleanResult::Body(b)) => {
+                        let sharp = topo::test_support::volume_at(&what, &b.body, tol, eps);
+                        topo::test_support::assert_volume_near(
+                            &what,
+                            sharp.volume,
+                            sharp.volume_pad,
+                            v,
+                            band,
+                        );
+                        topo::test_support::pinned_volume(&what, &b.body, tol).volume_pad
+                    }
+                    _ => 0.0,
+                };
                 solid_truth::assert_is(
-                    &format!("{label} (start {:.3}·ε), {op}", far / eps),
+                    &what,
                     &got,
-                    Want::Body(v, 1e-9 * v.max(1.0) + slack),
+                    Want::Body(v, band + pinned_pad),
                     truth,
                     &[],
                     &points,
