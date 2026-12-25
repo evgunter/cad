@@ -51,6 +51,7 @@ fn solid(
     let solid = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: len(by),
+        slide: editor_core::straight(),
     });
     let quarter = Formula::turn_over(4).expect("a right angle");
     let turns = [(TargetAxis::X, quarter)];
