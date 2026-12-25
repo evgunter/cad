@@ -37,3 +37,13 @@ Checked numerically outside the tree, on about 19 000 random tangent pairs of ea
 - *It moves `f64` values*, since the point is formed another way, so goldens on cone-pair nodes are re-read.
 
 Cost M.
+
+## Measured by the unit, and what it corrects above (2026-12-25)
+
+**Another pair of conditions, better than the two normal conditions.** The shared tangent plane holds a direction `w` that the partner states: a cylinder's axis, or the line through two cones' apexes. `n·w = 0` with the cone's own `n·a = −sin α` gives the ruling, and the point is where the two rulings meet in the plane (`RuledCone::crossing_azimuth` and `RuledCone::crossing`, `crates/geom-brep/src/pair_section/ruling.rs`). `w` stands `α` or more off the cone's axis, so nothing divides by the angle between the axes.
+
+- *Near parallel*, "a form that keeps its digits, or a refusal" is neither what was found nor what is owed. The point still loses digits as the inverse square of `ω`, the angle between the two rulings: about `1e-17/ω²` at the median and a hundred times that at worst, some 36 times fewer than the form above, in 4 000 random pairs at each `ω`. What is lost slides the point along both surfaces and moves it off neither, so no refusal is owed.
+- *The found angle's accuracy there* cannot be read: the sweep refuses every pair near parallel before it has an angle (`work/sectcone/a-narrow-cones-crossing-escalates-its-ruling-tangency-at-the-widest-band.md`). Where it answers, on two pairs with `ω` 0.9, the angle was right to 3e-14 rad.
+- *Off tangency, within the band*, the point stays on the ruled cone and misses the partner by the gap between them. Against a cylinder it is the ruling whose distance from the axis is critical, tangent or not.
+- *A sphere partner* never reaches the closed form: its tangencies are decided at the pose, and a crossing one refuses there.
+- *The found angle picks one of two signs*, decided (`ruling_crossing_ruling`). The two rulings meet where `w` is itself a ruling: a cylinder's axis parallel to one, or a partner's apex on the ruled cone. Walked toward both, 272 poses at each of ε 1e-6, 1e-9 and 1e-12, main and the unit answer alike and the pick never refuses, since an older reading refuses first.
