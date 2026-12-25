@@ -12,8 +12,8 @@
 //!
 //! What faces a direction is read off the outline's tangents, which are
 //! its normals turned a quarter ([`outline`]). Which directions, points
-//! and vertices are one is [`alike`]'s to say, which holds the match to
-//! one answer however its sections are written.
+//! and vertices are one is [`mod@alike`]'s to say, which holds the match
+//! to one answer however its sections are written.
 
 mod alike;
 mod holes;
