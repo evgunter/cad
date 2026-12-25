@@ -1302,10 +1302,13 @@ pattern, loft, sweep, assertion), `placement.rs`, and for tubes and datums
   the kernel's refusal under the row. *Match points* takes a point on each
   section for each strut: a corner, or a round part of the way along a
   side. The sections are drawn where the loft will stand them, with the
-  struts between them and a mark on each corner that no strut reaches. The
-  commit is withheld while the match shown is not one the kernel takes. A
-  refusal of anything else is said and may be committed, since the loft's
-  own values answer it. The *match* row of a loft opens the same tool on
+  struts between them and a mark on each corner that no strut reaches. A
+  refused loft may be committed only where its own values answer the
+  refusal, the match having been read: where its sections stand, the
+  degree, a seam that turns between them. The match's refusals withhold
+  the commit, and so does every other one (a section that no loft takes, a
+  profile that failed), told by its own account and not as a match that
+  fails. The *match* row of a loft opens the same tool on
   that loft. *Not yet*: *Wrap*
   (`work/loftmatch/a-wrapped-loft-needs-walls-whose-rim-is-one-point.md`).
 - **Each choice in a tool says on hover what a person would use it for**,

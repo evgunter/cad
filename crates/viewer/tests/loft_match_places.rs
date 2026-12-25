@@ -43,14 +43,21 @@ fn d_shape(s: f64, turned: bool) -> LoopProgram<Formula> {
     crate::common::shape(&steps)
 }
 
-/// A loft of two holed Ds in order, the first on the world or on a turned
-/// datum, the second slid and spun: the document, its profiles, the loft.
+/// [`holed_on`] with the second section free, the first on the world or on
+/// the turned datum.
 fn holed(on_datum: bool) -> (Doc<ProfileProgram>, [RecipeNodeId; 2], RecipeNodeId) {
+    holed_on([on_datum, false])
+}
+
+/// A loft of two holed Ds in order, each free or, where `on_datum` says so,
+/// drawn on a turned datum, the second slid and spun: the document, its
+/// profiles, the loft.
+fn holed_on(on_datum: [bool; 2]) -> (Doc<ProfileProgram>, [RecipeNodeId; 2], RecipeNodeId) {
     let tol = pncad::tolerance::witness();
     let mut doc = Doc::<ProfileProgram>::empty_derived("loft-match-places", tol);
     let turn = |a: f64| Formula::literal(a, Dimension::Angle).expect("an angle");
     let mut on = None;
-    if on_datum {
+    if on_datum.contains(&true) {
         use pncad::document::{Coord, Placed, TargetAxis, VarId};
         let values = vec![
             (Coord::Spin(Some(TargetAxis::X)), turn(0.5)),
@@ -78,12 +85,18 @@ fn holed(on_datum: bool) -> (Doc<ProfileProgram>, [RecipeNodeId; 2], RecipeNodeI
     };
     let (doc, a) = inserted(
         &doc,
-        profile(vec![d_shape(0.02, false), hole(0.006)], on),
+        profile(
+            vec![d_shape(0.02, false), hole(0.006)],
+            on.clone().filter(|_| on_datum[0]),
+        ),
         tol,
     );
     let (doc, b) = inserted(
         &doc,
-        profile(vec![d_shape(0.015, true), hole(0.004)], None),
+        profile(
+            vec![d_shape(0.015, true), hole(0.004)],
+            on.filter(|_| on_datum[1]),
+        ),
         tol,
     );
     let station = vec![
@@ -296,7 +309,9 @@ fn an_end_on_a_piece_its_step_dropped_is_not_said_as_one_that_stands() {
             member: Vec::new(),
         },
     };
-    let said = |piece| viewer::loftmatch::end_said(&doc, &end(piece), ring);
+    let mut session = DocSession::inline(doc.clone(), tol);
+    session.pump();
+    let said = |piece| viewer::loftmatch::end_said(&doc, session.evaluation(), &end(piece), ring);
     assert_eq!(said(3), "start of piece 3 of step 0");
     assert!(
         said(5).contains("no longer") || said(5).contains("not draw"),
@@ -360,4 +375,62 @@ fn a_corner_in_view_is_picked_with_the_rest_of_its_side_behind_the_eye() {
         missed.is_empty(),
         "in the middle of the view, and not picked: {missed:?}"
     );
+}
+
+/// **The tool stands the sections that evaluation stands**: a later
+/// section drawn on a datum stands there, and at no station.
+///
+/// *Red if* the picture offers points on a section that the loft refuses
+/// before it reads the match.
+#[test]
+fn a_section_the_loft_cannot_stand_is_stood_nowhere() {
+    use pncad::document::NodeErrorKind;
+    for (on, stands) in [([true, false], true), ([false, true], false)] {
+        let (doc, _, loft) = holed_on(on);
+        let mut session = DocSession::inline(doc, pncad::tolerance::witness());
+        session.pump();
+        let planes = editor_core::eval::loft_section_planes(session.committed_doc(), loft);
+        assert_eq!(planes.is_some(), stands, "{on:?}");
+        let run = session.evaluation().expect("a run");
+        // failure-read: admitted — whether the loft refused a section outright
+        let failed = run.node_error(loft).map(|error| &error.kind);
+        let refused = matches!(failed, Some(NodeErrorKind::WrongOperand { .. }));
+        assert_eq!(refused, !stands, "{on:?}: {failed:?}");
+    }
+}
+
+/// **The struts drawn for `In order` are the seams of the loft it
+/// builds**, one for each vertex of a section.
+///
+/// *Red if* a strut is drawn from one section's vertex to another's than
+/// the one the loft joins it to.
+#[test]
+fn the_struts_drawn_in_order_are_the_lofts_own_seams() {
+    let (doc, profiles, loft) = holed(false);
+    let mut session = DocSession::inline(doc, pncad::tolerance::witness());
+    session.pump();
+    let planes = editor_core::eval::loft_section_planes(session.committed_doc(), loft)
+        .expect("both sections stand");
+    let (doc, evaluation) = session.landed_pair().expect("landed");
+    let view = DisplayView::none();
+    let sections = viewer::sketch::loft_sections(doc, evaluation, &profiles, &planes, &view, 1e-5)
+        .expect("both sections are drawn");
+    let struts = viewer::loftmatch::in_order(&sections).expect("as many of each");
+    assert_eq!(struts.len(), sections[0].len());
+    let index = crate::common::index_of(&session, crate::common::asm::delta());
+    let seams: Vec<[Point3<f64>; 2]> = (index.edges_in(loft, 0).iter())
+        .filter_map(|&edge| {
+            let line = index.edge_polyline_for(edge, &view);
+            Some([*line.first()?, *line.last()?])
+        })
+        .collect();
+    let near = |a: Point3<f64>, b: Point3<f64>| (a - b).norm() < 2e-6;
+    for strut in &struts {
+        let &[a, b] = &strut[..] else {
+            panic!("a strut of two sections: {strut:?}")
+        };
+        let built =
+            |&[p, q]: &[Point3<f64>; 2]| (near(p, a) && near(q, b)) || (near(p, b) && near(q, a));
+        assert!(seams.iter().any(built), "no seam runs {a:?} to {b:?}");
+    }
 }

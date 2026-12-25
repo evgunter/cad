@@ -779,6 +779,30 @@ mod tests {
         assert!(draft.stated(None).is_ok());
     }
 
+    /// **A seam that turns is answered by the loft's heights**, and a
+    /// refusal from before the match was read by nothing here.
+    ///
+    /// *Red if* an unfinished body withholds the commit, or a section by
+    /// itself is said to match.
+    #[test]
+    fn a_seam_that_turns_is_the_values_to_answer_and_a_section_by_itself_is_not() {
+        let turning = topo::NotFinished::for_tests(vec![topo::ValidationError::MixedDihedral {
+            edge: topo::EdgeKey::default(),
+            stations: geom_brep::MixedStations::Sign {
+                convex: 7,
+                concave: 6,
+            },
+        }]);
+        let turning = LoftError::NotFinished { findings: turning };
+        assert_eq!(Blames::of(&NodeErrorKind::Loft(turning)), Blames::Values);
+        let alone = SkinError::Section {
+            section: 1,
+            source: pncad::sweep::ProfileRefusal::Empty,
+        };
+        let alone = NodeErrorKind::Loft(LoftError::Skin(alone));
+        assert_eq!(Blames::of(&alone), Blames::Another);
+    }
+
     /// *Red if* the row fills in a choice whose trial does not build, or
     /// puts the filled one over the person's own.
     #[test]

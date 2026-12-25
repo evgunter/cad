@@ -3877,6 +3877,68 @@ mod loft_match {
         let shown = driver.dump();
         assert!(shown.contains("ellipse"), "the kernel's account: {shown}");
         assert!(!shown.contains("the sections match"), "{shown}");
+        assert!(!shown.contains("the sections do not match"), "{shown}");
+        assert!(driver.click("Commit loft", 0).is_err(), "{shown}");
+    }
+
+    /// **A loft that is not reached is not committed, and not said to
+    /// match or not to**: one of its sections is two rings that cross.
+    ///
+    /// *Red if* what stands in a loft's way before it is tried lets it be
+    /// committed, or is told as a fault of the match.
+    #[test]
+    fn a_loft_that_is_not_reached_is_withheld_by_what_stands_in_its_way() {
+        let (mut driver, made) = picking(&[rectangle(0.04, 0.03), rectangle(0.02, 0.02)]);
+        let ring = |x| LoopProgram::circle(x, 0.0, 0.008).expect("a circle");
+        driver.app.tools.close();
+        driver.app.perform_batch(vec![SessionOp::AddProfile {
+            loops: vec![ring(0.0), ring(0.008)],
+        }]);
+        driver.settle().expect("settles");
+        driver.click("Fit", 0).expect("the whole graph in view");
+        driver.app.tools.open(crate::tools::ToolKind::Loft);
+        pick(&mut driver, "Profile", 0);
+        pick(&mut driver, "Profile", made.len());
+        click(&mut driver, "In order");
+        let shown = driver.dump();
+        assert!(driver.click("Commit loft", 0).is_err(), "{shown}");
+        assert!(shown.contains("the loft cannot be made"), "{shown}");
+        assert!(!shown.contains("the sections match"), "{shown}");
+        assert!(!shown.contains("the sections do not match"), "{shown}");
+        click(&mut driver, "Match points");
+        let shown = driver.dump();
+        assert!(shown.contains("there is no point to click"), "{shown}");
+    }
+
+    /// **A match is committed under a refusal that the loft's own values
+    /// answer**: its sections stand at one height, which is a row of the
+    /// loft's and no fault of the match.
+    ///
+    /// *Red if* every refusal withholds the commit, so that such a loft's
+    /// match cannot be written until it builds.
+    #[test]
+    fn a_refusal_the_lofts_values_answer_withholds_no_match() {
+        use pncad::document::SlotId;
+        let mut driver = five_struts_reopened();
+        click(&mut driver, "Cancel");
+        let node = loft(&driver);
+        driver.app.perform_batch(vec![SessionOp::SetSlotExpression {
+            node,
+            slot: SlotId::StationSlide {
+                section: 1,
+                step: 0,
+            },
+            text: "0 mm".to_owned(),
+        }]);
+        driver.settle().expect("settles");
+        assert!(!builds(&driver), "two sections in one plane");
+        click(&mut driver, crate::pane::loft::EDIT_MATCH);
+        click(&mut driver, "In order");
+        let shown = driver.dump();
+        assert!(shown.contains("the sections match"), "{shown}");
+        click(&mut driver, crate::pane::loft::COMMIT_MATCH);
+        assert_eq!(written(&driver), LoftMatch::InOrder);
+        assert!(!builds(&driver), "its height is still to be answered");
     }
 
     /// **A match filled in is of the document as it stands**: the second
@@ -3985,6 +4047,7 @@ mod loft_match {
         let on = driver.find("Commit loft", 0).expect("the commit");
         assert!(driver.disabled_at(on), "{}", driver.dump());
     }
+
     /// **A fraction kept reads what it read**, and a match committed as it
     /// was is no step.
     ///
