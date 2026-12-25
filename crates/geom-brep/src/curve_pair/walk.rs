@@ -447,7 +447,7 @@ fn surely<N: geom_core::decision::Names, T: Decide>(
 /// the ring of another already found**, which takes it unread
 /// (`Found::read_with`), and there this bound is what holds the place near
 /// the pieces it was polished from
-/// (`work/cpair/a-polished-pair-in-a-found-meetings-ring-is-dropped-unread.md`).
+/// (`work/shell/a-polished-pair-in-a-found-meetings-ring-is-dropped-unread.md`).
 ///
 /// A heuristic's choice ([`geom_core::k_stats::choose`], ledger row F35),
 /// not a `<`, because an enclosure that straddles it is neither taken nor
