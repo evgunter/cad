@@ -3604,3 +3604,22 @@ build and takes ten seconds.
   `the-region-door-reads-the-rest-of-a-torus-as-its-hole`, P1.
 - **The order**: unit 5 mends the door, and then the torus's cover census may
   land, since that is what lets such a face through check 6.
+
+### 2026-12-25 10:42Z: the region door's review is in, and the ruling sweep is up (SCALAR orchestrator)
+
+- **PR 11058**: the reviewer could not break the seam gate (nine walls, 432 rings,
+  six mutants). Owed before the merge: the donut row's pose; `SeamBranch`'s
+  advice, which is false for a tube's seam; the body; and CHARTTAIL's row for the
+  pairs that refuse now, which goes to P1 for two everyday poses.
+- **A false record between two tori finishes a body.** That is HELDRECORDS' open
+  row (a record that no lane reads is held on its citation), and I added the
+  pose to it.
+- **PR 11077**, the ruling sweep on the value channel, is up on top of PR 11072
+  and in review. A dual cannot be swept any more, by type. One mark is left: a
+  section's witness, which a reader places on a face at `T`. It has a row (P1),
+  and the same lane takes it next. With the loop views' ends it is the last place
+  that a dual reaches with `from_computed`.
+- **The torus's cover census** is built: 561 censuses in `sweep`'s fast set, none
+  unresolved. It merges after the region door reads the rest of a torus.
+- **The P0 rest** is written. The confirming run: of 13,703 tests, one is newly
+  red, the round boss that is declared by three vertices.

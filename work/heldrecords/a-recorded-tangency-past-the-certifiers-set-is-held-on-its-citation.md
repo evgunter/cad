@@ -183,3 +183,16 @@ and cylinders. Where the wall or the face is a cone the record is held on
 its citation and the body stands at tier 3:
 `sweep a_recorded_line_in_a_face_is_confirmed_with_its_sides::a_line_along_a_cones_ruling_reads_its_walls_lean`.
 A cone lane in the table answers both.
+
+## 2026-12-25: a false record between two tori, on an everyday body (SCALAR)
+
+Found by the reviewer of PR 11058. A pad is cut to the tube of a one-face
+donut, then lifted 1 mm clear of it, and the pad's hollow and the tube are
+recorded as touching. `finish` returns a finished body. The same on a donut
+with a notch and on one of two faces. Lifted by 0.5 or by 5 the record is
+refused as `StaleContactDeclaration`. The row is `c8_` on
+`scalar/review-loop-that-winds` @ `a427dc73005`.
+
+By inspection it is this row's second kind: the two faces lie on two tori off
+their coaxial circle, which no lane reads, and no axis of `decided_apart` parts
+a hollow from the tube that it surrounds.
