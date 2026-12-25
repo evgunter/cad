@@ -12,6 +12,10 @@
 //! as polynomials in the symbols, every placement that seats one pose on
 //! the other lays the two carriers on each other, whatever its values.
 //!
+//! Cells about a flag or a pivot are read so. A frame leaves no freedom,
+//! and the fold of its mate is read as it stands; no cell about a pose of
+//! another kind is read against it.
+//!
 //! No copy's placement is read, so what a value slides or spins the copy
 //! by is in no form, and neither is where the parts stand.
 
@@ -83,7 +87,7 @@ pub(super) fn of(
             continue;
         }
         for (kind, pose) in held_on(doc, copy, tol) {
-            if !matches!(kind, VarKind::Flag | VarKind::Pivot | VarKind::Frame) {
+            if !matches!(kind, VarKind::Flag | VarKind::Pivot) {
                 continue;
             }
             let Some(own) = beside(doc, cells[i], &pose, tol) else {
@@ -294,7 +298,7 @@ struct Plane {
     /// Its normal along each direction of the pose, and whether turning
     /// the pose over reverses that direction.
     leans: Vec<(Lane, bool)>,
-    /// How far it stands off the pose's line, point or origin, along its
+    /// How far it stands off the flag's line or the pivot's point, along its
     /// own normal.
     off: Lane,
 }
@@ -302,7 +306,7 @@ struct Plane {
 /// The plane through `origin` whose normal is `normal`, as `pose` sees
 /// it. A flag is kept by every slide along its line, so a plane it sees
 /// holds that direction; a pivot by every spin, so one it sees is across
-/// its axis; a frame by nothing else. `None` for a pose of any other kind.
+/// its axis. `None` for a pose of any other kind.
 fn plane((origin, normal): (Point3<Lane>, Vec3<Lane>), pose: &PoseValue<Lane>) -> Option<Plane> {
     let off = |from: Point3<Lane>| normal.dot(origin - from);
     Some(match pose {
@@ -322,19 +326,11 @@ fn plane((origin, normal): (Point3<Lane>, Vec3<Lane>), pose: &PoseValue<Lane>) -
             leans: vec![(normal.dot(dir.get()), true)],
             off: off(*point),
         },
-        PoseValue::Frame(at) => Plane {
-            across: Vec::new(),
-            leans: vec![
-                (normal.dot(at.u().get()), false),
-                (normal.dot(at.v().get()), true),
-                (normal.dot(at.w().get()), true),
-            ],
-            off: off(at.origin()),
-        },
         PoseValue::Point { .. }
         | PoseValue::Direction { .. }
         | PoseValue::Axis(_)
-        | PoseValue::Plane { .. } => return None,
+        | PoseValue::Plane { .. }
+        | PoseValue::Frame(_) => return None,
     })
 }
 
