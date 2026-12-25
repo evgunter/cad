@@ -3117,6 +3117,61 @@ pub fn loft_body_construction<T: geom_core::Decide + topo::AtRestPolicy>(
         .map(|lofted| completed_loft(lofted, tol))
 }
 
+/// **A 20 × 10 rectangle at `z = 0` under a centred circle of radius
+/// `r` at `z = h`**, both about the axis, with the struts of the walls
+/// their convex hull has ([`vertex_struts`]): a triangle on each side of
+/// the rectangle, its tip where the circle faces as the side does, and a
+/// piece of a cone from each corner to the quarter of the circle between
+/// two tips.
+#[must_use]
+pub fn rectangle_to_circle(
+    r: f64,
+    h: f64,
+) -> (Vec<Section>, Vec<SketchPlane<f64>>, crate::LoftMatch<f64>) {
+    use geom_core::Point2;
+    use profile::RawLoop;
+    let rectangle = ProfileLoop::polygon(
+        [(-10.0, -5.0), (10.0, -5.0), (10.0, 5.0), (-10.0, 5.0)].map(|(x, y)| Point2::new(x, y)),
+    );
+    // East, north, west, south, each side a quarter turn.
+    let quarter = geom_core::Real::tan(core::f64::consts::PI / 8.0);
+    let circle = profile::test_support::bulge_loop(
+        [(r, 0.0), (0.0, r), (-r, 0.0), (0.0, -r)]
+            .map(|(x, y)| (Point2::new(x, y), quarter))
+            .to_vec(),
+    );
+    (
+        vec![vec![rectangle], vec![circle]],
+        stacked_at(&[0.0, h]),
+        vertex_struts(&[&[
+            (4, &[0, 0, 1, 1, 2, 2, 3, 3]),
+            (4, &[2, 3, 3, 4, 4, 5, 5, 6]),
+        ]]),
+    )
+}
+
+/// **Struts through vertices** ([`crate::LoftMatch::Struts`]),
+/// `[loop][section]`: a section's vertex count and the vertex each strut
+/// passes through there, counted on past the loop's end.
+#[must_use]
+pub fn vertex_struts<T: Real>(loops: &[&[(usize, &[usize])]]) -> crate::LoftMatch<T> {
+    crate::LoftMatch::Struts(
+        loops
+            .iter()
+            .enumerate()
+            .flat_map(|(loop_index, sections)| {
+                (0..sections[0].1.len()).map(move |k| crate::Strut {
+                    loop_index,
+                    ends: sections
+                        .iter()
+                        .map(|&(n, at)| crate::StrutEnd::Vertex(at[k] % n))
+                        .collect(),
+                })
+            })
+            .collect(),
+    )
+}
+
 /// `lofted` with its body's rows completed.
 #[allow(clippy::panic)]
 fn completed_loft<T: topo::AtRestPolicy>(
