@@ -1,7 +1,7 @@
 ---
 id: a-half-pinched-at-a-touched-bores-rim-does-not-tessellate
 kind: issue
-title: The half of a split that touches a bore's rim from outside is valid and named, and no tolerance meshes it
+title: The half of a split that holds a bore's rim, pinched where the plane touches it, is valid and named, and no tolerance meshes it
 status: open
 opened: 2026-12-25
 priority: P1
@@ -13,7 +13,7 @@ cost: M
 A block x and y from -2 to 2, z from 0 to 1, less a cylinder of radius 0.5
 about the z axis, extruded. A `Split` by the plane that holds the bottom rim's
 tangent at azimuth 0.4 and leans off the wall's tangent plane by 0.3, into the
-bore. The half that does not hold the rim (`split()[1]`) validates and has a
+bore. The half that holds the rim (`split()[1]`) validates and has a
 volume, and `tessellate` refuses it. Through Python, `f64`, ε 1e-9:
 
 | Lean | δ from 0.1 down to 0.0002 (m) |
@@ -35,9 +35,13 @@ its mesh is refused the same way.
 
 The mesh refuses, and the body reads as sound: it validates, and the volumes of
 the two halves add up to the block's to 1e-4 at every pose of a through bore
-(3 bores, 5 leans, 3 azimuths). Which face refuses is not traced. At the touch, the plane's section of the bore's wall is tangent to
-the plane's line along the block's bottom. So the section face comes to two
-cusps at one vertex, between that line and the curve.
+(3 bores, 5 leans, 3 azimuths). The half is
+pinched at the touch, so it holds two vertices at one position, and its faces
+there pass both. Read and not yet run: `crates/mesh/src/lens.rs` skips a chord's
+own end by its identity, a topology vertex. So it reads the *other* vertex at
+that position against the chord, where the foot can land a rounding inside the
+arc. No cut clears that point, and each one adds a chord point beside it. The
+other half has one vertex there, and meshes.
 
 ## Done
 

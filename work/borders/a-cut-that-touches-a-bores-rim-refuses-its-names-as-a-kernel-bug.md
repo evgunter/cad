@@ -74,7 +74,7 @@ record by `a_split_touch_is_said_only_where_one_half_holds_both_pieces`.
 
 What a user meets next, each a row of its own:
 
-- the half that touches the rim from outside does not tessellate
+- the half that holds the rim does not tessellate
   (`work/tesslane/a-half-pinched-at-a-touched-bores-rim-does-not-tessellate.md`);
 - that half united with a block on its top refuses its names
   (`work/refs/a-pinch-carried-through-a-later-fold-step-refuses-naming.md`);
