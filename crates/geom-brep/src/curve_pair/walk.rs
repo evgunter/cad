@@ -1676,6 +1676,8 @@ fn walked<T: geom::StoresFoot>(
             if stop_a && stop_b {
                 let (ma, mb) = (pa.mid(), pb.mid());
                 let slack = (ra.curve().eval(ma) - rb.curve().eval(mb)).norm() + reach_a + reach_b;
+                // To the ends of a whole turn too: a pair past its seam is in the
+                // piece at the other end, which stops there on its own.
                 let hold = |span: &Span<'_, T>| span.ended().then(|| span.params());
                 let slack = slack.without_tangent();
                 let polished = super::tangent::closest_pair(

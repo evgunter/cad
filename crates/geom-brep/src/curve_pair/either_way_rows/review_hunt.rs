@@ -5,6 +5,26 @@
 use super::*;
 use std::time::Instant;
 
+/// What the member `d` leaves open at its ends, before the question, and
+/// whether all it leaves open in the whole is that and the refusal's own.
+fn carve_out(pair: &Pair, d: f64, member: &Left) -> String {
+    let still = Vec3::new(0.0, 0.0, 0.0);
+    let [a, b] = pair.arcs;
+    let (ca, cb) = (a.at(pair.way, d), b.at(still, 0.0));
+    let (a, b) = (Span::new(&ca, a.span), Span::new(&cb, b.span));
+    let bracket = geom_core::k_stats::Bracket::open();
+    let _ = ends_read((&a, &b), band());
+    let ends = bracket.finish().escalations.len();
+    if ends == 0 {
+        return "ENDS DECIDED".into();
+    }
+    let own = &member.open[ends.min(member.open.len())..];
+    let (_, why) = said(pair, d, By::Meet);
+    let row = why.split("predicate: Some(").nth(1).map_or(why.as_str(), |r| r.split(')').next().unwrap()).to_string();
+    let far = pair.arcs[0].a.max(pair.arcs[1].a);
+    format!("ends open, then the question's own {:?} on {row}, radius {}", rows(&own.to_vec()), if far > 600.0 { "past 600" } else { "SHORT" })
+}
+
 const Z: f64 = 1e-9;
 const E: f64 = 1e-8;
 
@@ -209,10 +229,7 @@ fn said(pair: &Pair, by: f64, how: By) -> (Said, String) {
             by_either_way(arm, (&a, &b), [true, false], (&found, &ends), band())
         }
         By::Alone { other } => {
-            let way = Way::asked(other);
-            let met = read_alone((&a, &b), &way, band());
-            way.settle(false);
-            met
+            read_alone((&a, &b), &Way::new(other), band())
         }
     };
     let hit = |h: &Hit<f64>| match h {
@@ -681,6 +698,7 @@ fn hunt_refusing() {
                 "open"
             }
         };
+        let row = format!("{row} ({})", carve_out(&pair, 0.0, &pair.read::<f64>(0.0, By::Meet)));
         // A member beside it that answers, for a witness.
         let answers = (0..20)
             .filter(|_| {
@@ -711,7 +729,7 @@ fn hunt_refusing() {
 /// alone leaves the window's readings open, and the member at the middle
 /// refuses by both ways on `MeetRead::Window`. Red on the reviewed head.
 #[test]
-#[ignore = "review probe: red on the reviewed head"]
+#[ignore = "review probe: red at 30805170926"]
 fn a_closed_box_holds_no_member_that_refuses() {
     let arcs = [
         Arc {

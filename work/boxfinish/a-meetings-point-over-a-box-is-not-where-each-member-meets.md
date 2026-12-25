@@ -42,6 +42,12 @@ two differ by 5.5e-11 m at most.
 decides at the point over the box, and a member's own crossing would be decided
 otherwise.
 
+**One reading that disagrees by itself.** `touch_on_glued_locus`
+(`crates/topo/src/boolean/reduce.rs`), driven alone at the point of a crossing beside the face's
+edge, answers one way over a closed box and another at a member: no landing against one
+inside, and the reverse. Its caller, `curved_face_arm`, asks the face's boundary first, and
+there box and members answered alike in 65 of 65 poses. So no certificate was wrong by it.
+
 **First step:** the list of readers that decide at a meeting's point or parameter at an
 enclosing scalar; for each, whether a member's own crossing would be read the same; and
 one drive aimed at the worst of them. A leaf found to certify with a member built

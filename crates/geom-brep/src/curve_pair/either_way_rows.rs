@@ -16,9 +16,9 @@ use test_utils::fuzz;
 
 use super::pose::{Coplanarity, EdgePairPose, Way, end_candidates};
 use super::{
-    Arm, Candidate, Flank, Found, Hit, MeetRefusal, Meeting, MeetingKind, Meetings, Method,
-    PairWindowRead, Parting, Span, SpanEnd, by_either_way, meet, method, posed_meetings,
-    says_meetings,
+    Arm, Candidate, Flank, Found, Hit, MeetFault, MeetRefusal, Meeting, MeetingKind, Meetings,
+    Method, PairWindowRead, Parting, Span, SpanEnd, by_either_way, meet, method, posed_meetings,
+    says_meetings, says_refused,
 };
 
 fn band() -> Band {
@@ -68,7 +68,7 @@ pub(super) fn by_the_picks_way<T: StoresFoot>(
     b: &Span<'_, T>,
     band: Band,
 ) -> Result<Meetings<T>, MeetRefusal<T>> {
-    read_alone((a, b), &Way::alone(), band)
+    read_alone((a, b), &Way::new(false), band)
 }
 
 /// The meetings by one `way`, its ends read first as [`meet`] reads them.
@@ -140,10 +140,9 @@ impl Pair {
                 by_either_way(arm, (&a, &b), [true, false], (&found, &ends), band())
             }
             By::Alone { other } => {
-                let way = Way::asked(other);
+                let way = Way::new(other);
                 let met = read_alone((&a, &b), &way, band());
                 picked = way.reached();
-                way.settle(false);
                 met
             }
         };
@@ -165,6 +164,18 @@ impl Pair {
             last: settled && (record.escalations.iter()).all(|e| e.source.terminal_sliver),
             picked,
         }
+    }
+
+    /// Whether the member `d` leaves a reading of its spans' ends open, which
+    /// come before the question.
+    fn ends_open(&self, d: f64) -> bool {
+        let still = Vec3::new(0.0, 0.0, 0.0);
+        let [a, b] = self.arcs;
+        let (ca, cb) = (a.at(self.way, d), b.at(still, 0.0));
+        let (a, b) = (Span::new(&ca, a.span), Span::new(&cb, b.span));
+        let bracket = geom_core::k_stats::Bracket::open();
+        let _ = ends_read((&a, &b), band());
+        !bracket.finish().escalations.is_empty()
     }
 
     /// [`Self::read`] over the symbolic box of `±w`, as the drive reads a leaf.
@@ -297,36 +308,107 @@ fn drawn(rng: &mut fuzz::Rng) -> Pair {
     }
 }
 
-/// Whether an open reading is a test's that the question lets go with its
-/// answer: the planes' ([`Way::passes`] in `conic_conic`), or the window's.
-fn let_go(open: &str) -> bool {
-    let window = [
-        PairWindowRead::Off,
-        PairWindowRead::OffSpan,
-        PairWindowRead::On,
-        PairWindowRead::Recedes,
-        PairWindowRead::Ring,
-        PairWindowRead::Width,
-    ];
-    open == EdgePairPose::PlaneApart.erased().to_string()
-        || window.iter().any(|w| open == w.erased().to_string())
+/// The parameter of `p`, which stands on `arc`'s conic.
+fn param(arc: &Arc, p: Vec3<f64>) -> f64 {
+    let (v, w) = (arc.n.cross(arc.u), p - arc.c);
+    (w.dot(v) / arc.b.unwrap_or(arc.a)).atan2(w.dot(arc.u) / arc.a)
+}
+
+/// A conic in the plane of normal `n` through `q + d·h`, and through `q − d·h`
+/// too where one of its axes is along `d`: a circle, or an ellipse as thin as
+/// one in ten thousand. Its zero direction is at neither point, but by the
+/// draw, and its span starts, ends or runs on at one of them.
+fn through(rng: &mut fuzz::Rng, (q, d, n): (Vec3<f64>, Vec3<f64>, Vec3<f64>), h: f64) -> Arc {
+    let a = rng.log_uniform(1e-3, 10.0).max(2.0 * h);
+    let b = [a, a * rng.range(0.2, 0.999), a * rng.log_uniform(1e-4, 0.3)][rng.below(3)];
+    let out = n.cross(d) * [1.0, -1.0][rng.below(2)];
+    let turned = |phi: f64| out * phi.cos() + n.cross(out) * phi.sin();
+    let (phi, t) = (rng.range(-PI, PI), rng.range(-PI, PI));
+    let (c, u) = match rng.below(3) {
+        // The minor axis along the chord, the major, and neither.
+        0 if h < 0.9 * b => (q - out * (a * (1.0 - (h / b).powi(2)).sqrt()), out),
+        1 => (q - out * (b * (1.0 - (h / a).powi(2)).sqrt()), d),
+        _ => {
+            let u = turned(phi);
+            (
+                q + d * h - u * (a * t.cos()) - n.cross(u) * (b * t.sin()),
+                u,
+            )
+        }
+    };
+    let mut arc = Arc {
+        c,
+        n,
+        u,
+        a,
+        b: (b < a).then_some(b),
+        span: (0.0, 0.0),
+    };
+    let (at, other) = (param(&arc, q + d * h), param(&arc, q - d * h));
+    let run = [rng.range(0.05, 3.0), rng.log_uniform(1e-4, 3.0)][rng.below(2)];
+    arc.span = [
+        (at, at + run),
+        (at - run, at),
+        (at - run, at + rng.range(0.05, 3.0)),
+        (at, at + TAU),
+        (-PI, PI),
+        (other, other + run),
+    ][rng.below(6)];
+    arc
+}
+
+/// Two conics through two common points, or one, on the line where their
+/// planes meet. The planes stand square, at any angle, or within a hair of
+/// one, and the chord between the points is of any length, or so short that
+/// each conic rises over the other's plane by about the band.
+fn drawn_through_a_chord(rng: &mut fuzz::Rng) -> Pair {
+    let (z, e) = (band().zero(), band().escalate());
+    let (q, na) = (unit(rng) * rng.log_uniform(0.01, 10.0), unit(rng));
+    let d = na.orthonormal_basis().0;
+    let tilt = [
+        PI / 2.0,
+        rng.log_uniform(1e-7, 1.0),
+        rng.range(0.05, PI - 0.05),
+    ][rng.below(3)];
+    let nb = na * tilt.cos() + d.cross(na) * tilt.sin();
+    let h = [
+        (rng.log_uniform(1e-4 * z, e) / tilt.sin()).sqrt().min(1.0),
+        rng.log_uniform(1e-9, 1.0),
+        rng.range(0.0, 1.0),
+    ][rng.below(3)];
+    let (mut a, b) = (through(rng, (q, d, na), h), through(rng, (q, d, nb), h));
+    let off = [na, d, unit(rng)][rng.below(3)];
+    a.c = a.c + off * [0.0, rng.range(0.0, 2.0) * e, rng.log_uniform(e, 1e-3)][rng.below(3)];
+    let arcs = if rng.below(2) == 0 { [a, b] } else { [b, a] };
+    Pair {
+        arcs,
+        way: [off, unit(rng)][rng.below(2)],
+    }
 }
 
 /// **A box with nothing open answers and records as each member does, read
 /// either way, and one whose road left a reading open says so.** Drawn pairs,
 /// each over a box of up to a thousand times the band against its ends, its
-/// middle and two members between. Red where the readings of either way are
-/// on the record, and red where an answer drops a reading its own way left
-/// open but the two tests its sites give a reason for.
+/// middle and two members between; none of them refuses, and none is open by
+/// its own pick. A member left open by its ends is passed: they are read before
+/// the question, and `f64` can bound a foot far out less closely than a box
+/// does (`work/boxfinish/an-end-far-out-reads-in-the-gap-at-f64-where-its-box-decides-it.md`).
+/// Red where the readings of either way are on the record, and where an answer
+/// drops a reading its own way left open.
 #[test]
 fn a_box_with_nothing_open_records_as_its_members_by_either_way() {
     let mut rng = fuzz::start("a_box_with_nothing_open_records_as_its_members_by_either_way");
-    let (mut closed, mut kept, mut gone, mut refused) = (0, 0, 0, 0);
+    let (mut closed, mut kept, mut refused) = (0, 0, 0);
     let mut wrong: BTreeMap<&str, Vec<String>> = BTreeMap::new();
-    for _ in 0..fuzz::scaled(400) {
-        let pair = drawn(&mut rng);
-        let least = pair.arcs[0].a.min(pair.arcs[1].a);
-        let w = (rng.log_uniform(1e-4, 1e3) * band().escalate()).min(0.05 * least);
+    for case in 0..fuzz::scaled(600) {
+        let pair = if case % 2 == 0 {
+            drawn(&mut rng)
+        } else {
+            drawn_through_a_chord(&mut rng)
+        };
+        let least =
+            (pair.arcs.iter()).fold(f64::MAX, |least, arc| least.min(arc.b.unwrap_or(arc.a)));
+        let w = (rng.log_uniform(1e-5, 1e3) * band().escalate()).min(0.05 * least);
         let over = Interval::from_bounds(-w, w);
         let (left, bare) = (
             pair.read(over, By::Meet),
@@ -334,7 +416,7 @@ fn a_box_with_nothing_open_records_as_its_members_by_either_way() {
         );
         if left.answer.is_none() {
             // Refused by both ways, the question's one escalation is a split's
-            // to decide where any reading of either is, the tests' among them.
+            // to decide where any reading of either is.
             let other = bare
                 .picked
                 .then(|| pair.read(over, By::Alone { other: true }));
@@ -348,42 +430,44 @@ fn a_box_with_nothing_open_records_as_its_members_by_either_way() {
             refused += 1;
             continue;
         }
-        if bare.answer.is_some() {
-            let (test, own): (Vec<_>, Vec<_>) = bare.open.iter().partition(|o| let_go(o));
-            gone += usize::from(!test.is_empty());
-            kept += usize::from(!own.is_empty());
-            if left.open.iter().ne(own) {
-                wrong
-                    .entry("an open reading")
-                    .or_default()
-                    .push(format!("{pair:?} by {w:e}: {bare:?} and {left:?}"));
-            }
+        if bare.answer.is_some() && left.open != bare.open {
+            wrong
+                .entry("an open reading")
+                .or_default()
+                .push(format!("{pair:?} by {w:e}: {bare:?} and {left:?}"));
         }
         if !left.open.is_empty() {
+            kept += 1;
             continue;
         }
         closed += 1;
         for d in [-w, w, 0.0, rng.range(-w, w), rng.range(-w, w)] {
+            if pair.ends_open(d) {
+                continue;
+            }
             for how in [By::Meet, By::OtherFirst] {
                 let member = pair.read::<f64>(d, how);
-                // A member that refuses, or is open itself, is no claim
-                // of the box's that it is read otherwise.
-                if member.answer.is_none() || !member.open.is_empty() {
+                let what = if member.answer.is_none() {
+                    "a member that refuses"
+                } else if !member.open.is_empty() {
+                    // The way the member's own pick passes is not its record.
+                    if how == By::OtherFirst {
+                        continue;
+                    }
+                    "a member left open"
+                } else if (member.answer, &member.verdicts) != (left.answer, &left.verdicts) {
+                    "a member"
+                } else {
                     continue;
-                }
-                if (member.answer, &member.verdicts) != (left.answer, &left.verdicts) {
-                    wrong
-                        .entry("a member")
-                        .or_default()
-                        .push(format!("{pair:?} by {w:e} at {d:e}, {how:?}: {member:?}"));
-                }
+                };
+                let pose = format!("{pair:?} by {w:e} at {d:e}, {how:?}: {member:?}");
+                wrong.entry(what).or_default().push(pose);
             }
         }
     }
-    assert!(wrong.is_empty(), "{wrong:#?}; {}", fuzz::replay());
-    println!(
-        "{closed} closed, {kept} with a reading kept, {gone} with a test let go, {refused} refused"
-    );
+    let count: BTreeMap<_, _> = wrong.iter().map(|(what, all)| (what, all.len())).collect();
+    assert!(wrong.is_empty(), "{count:?} {wrong:#?}; {}", fuzz::replay());
+    println!("{closed} closed, {kept} with a reading kept, {refused} refused");
 }
 
 /// The unit circle about the origin, `ends` its span, and a circle of radius
@@ -438,42 +522,95 @@ fn rows(open: &[String]) -> Vec<&str> {
     rows
 }
 
-/// **A test that would have answered and did not goes with the answer**: the
-/// planes' over a box that moves the first across the reading, on arcs that
-/// meet at the first's end, and the window's on circles that cross square.
-/// Red where either stays on the record beside the meeting found.
+/// **An answer keeps what its way left open**, a test's that could only have
+/// answered sooner too: the planes' over a box that moves the first across the
+/// reading, on arcs that meet at the first's end; the window's on circles that
+/// cross square; and the height's extreme, over a box that carries it across
+/// the band. They meet once all the same, and no box is closed. Red where an
+/// answer drops an open reading of its way.
 #[test]
-fn a_test_passed_leaves_nothing_beside_the_answer() {
+fn an_answer_over_an_open_reading_stays_open() {
     let end = (-1.0, 0.0);
-    let past = (-1.0, 0.7);
     let planes = through_a_point((1.0, 3e-7, 1.5), false, end);
-    let window = through_a_point((1.0, PI / 2.0, 0.1), true, past);
-    for (pair, test) in [
+    let window = through_a_point((1.0, PI / 2.0, 0.1), true, (-1.0, 0.7));
+    let extreme = through_a_point((1.0, 1e-6, 0.1), true, end);
+    for (pair, row) in [
         (planes, EdgePairPose::PlaneApart.erased().to_string()),
         (window, PairWindowRead::Recedes.erased().to_string()),
+        (extreme, EdgePairPose::Extreme.erased().to_string()),
     ] {
         let (left, [first, _]) = over_a_box(&pair);
-        assert_eq!(rows(&first.open), [test.as_str()], "the way's own record");
-        assert_eq!(left.answer, Some((false, 1)), "{test}");
-        assert!(left.open.is_empty(), "{test}: {:?}", left.open);
-        let member = pair.read::<f64>(0.0, By::Meet);
-        assert_eq!(left.verdicts, member.verdicts, "{test}: box and member");
+        assert_eq!(left.answer, Some((false, 1)), "{row}");
+        assert_eq!(first.answer, left.answer, "{row}");
+        assert!(rows(&left.open).contains(&row.as_str()), "{left:?}");
+        assert_eq!(left.open, first.open, "{row}");
     }
 }
 
-/// **An answer keeps what else its way left open**: the height's extreme,
-/// over a box that carries it across the band. They meet once all the same,
-/// and the box is not closed. Red where an answer drops the open readings of
-/// its way.
+/// **A crossing whose polish runs past a seam answers over a box and at its
+/// members**: two pairs of conics nearly in one plane that cross twice, one
+/// curve's seam beside a crossing. Each member read answers as its box does,
+/// which leaves its windows open. Red where the polish is held at the seam
+/// ([`Span::search_run`]): the members then refuse by both ways.
 #[test]
-fn an_answer_over_an_open_reading_stays_open() {
-    let pair = through_a_point((1.0, 1e-6, 0.1), true, (-1.0, 0.0));
-    let (left, [first, _]) = over_a_box(&pair);
-    assert_eq!(left.answer, Some((false, 1)));
-    assert_eq!(first.answer, left.answer);
-    let extreme = EdgePairPose::Extreme.erased().to_string();
-    assert!(rows(&first.open).contains(&extreme.as_str()), "{first:?}");
-    assert_eq!(rows(&left.open), [extreme.as_str()], "{left:?}");
+fn a_crossing_whose_polish_runs_past_a_seam_answers_at_every_member() {
+    let v = Vec3::new;
+    let short_across_thin = Pair {
+        arcs: [
+            Arc {
+                c: v(-0.1442547905504722, -2.234041668363041, -0.5449885913890745),
+                n: v(0.17860791334896411, -0.8295492716837116, 0.5291003866357996),
+                u: v(0.26532086067744054, 0.5584335285860115, 0.7859750855086685),
+                a: 1.717869030866675,
+                b: None,
+                span: (-0.001945831873176381, 0.0019458318741764134),
+            },
+            Arc {
+                c: v(0.47104520390127425, -1.3353278190825262, 0.6562188122185199),
+                n: v(0.1784352594289361, -0.8299124095401647, 0.5285889241024317),
+                u: v(0.3347281995544026, -0.4539711794788114, -0.8257525056732709),
+                a: 0.23606725811855256,
+                b: Some(0.18531753745335303),
+                span: (-2.5976390404089194, 3.685546266770667),
+            },
+        ],
+        way: v(0.22420326508306715, -0.6314098196071213, -0.742330476021155),
+    };
+    let two_rims = Pair {
+        arcs: [
+            Arc {
+                c: v(1.51005766023029, -0.10632119649189603, 3.315492880836738),
+                n: v(0.874427048674593, 0.27205215200422894, -0.40170258044492174),
+                u: v(-0.297074698028431, 0.9548542421706658, 0.0),
+                a: 3.417086288844676,
+                b: None,
+                span: (-1.3536853284144332, 4.929499978765153),
+            },
+            Arc {
+                c: v(-1.04977150280115, -0.9027369039898331, -2.79611096936256),
+                n: v(0.8744266544042049, 0.2720520293386416, -0.4017035217672307),
+                u: v(0.48485821953599795, -0.5191213125848968, 0.703864738261916),
+                a: 3.417086288844676,
+                b: None,
+                span: (-0.9112505040606298, 5.371934803118957),
+            },
+        ],
+        way: v(-0.297074698028431, 0.9548542421706658, 0.0),
+    };
+    for (pair, w) in [
+        (short_across_thin, 1.8540992104219978e-12),
+        (two_rims, 1e-12),
+    ] {
+        let left = pair.over(w, By::Meet);
+        assert!(left.answer.is_some(), "{left:?}");
+        for d in [-w, -0.3 * w, 0.0, 0.3 * w, w] {
+            assert_eq!(
+                pair.read::<f64>(d, By::Meet).answer,
+                left.answer,
+                "at {d:e}"
+            );
+        }
+    }
 }
 
 /// **Where the first way refuses, the other answers, and its answer is all
@@ -557,6 +694,41 @@ fn every_difference_between_two_meetings_is_said() {
         for (j, other) in said.iter().enumerate().skip(i + 1) {
             assert_ne!(one, other, "{:?} and {:?}", lists[i], lists[j]);
         }
+    }
+}
+
+/// **A refusal on no margin says what was found before it**, which a reader
+/// may ask for: whether a meeting is, where on each span, its kind, and one
+/// that has no place. Red where the record says only that it was refused.
+#[test]
+fn a_refusal_on_no_margin_says_what_was_found() {
+    let said = |found: Vec<Meeting<f64>>, unplaced| {
+        let refusal = MeetRefusal {
+            found,
+            unplaced,
+            ..MeetRefusal::from(MeetFault::Desync)
+        };
+        let bracket = geom_core::k_stats::Bracket::open();
+        says_refused(&refusal);
+        let verdicts = bracket.finish().verdicts;
+        (verdicts.iter().map(|v| (v.predicate, v.sign))).collect::<Vec<_>>()
+    };
+    let at = |on_a, on_b| Meeting {
+        point: Point3::new(0.0, 0.0, 0.0),
+        on_a: Hit::End(on_a),
+        on_b: Hit::End(on_b),
+        kind: MeetingKind::AtEnd,
+    };
+    let (start, stop) = (SpanEnd::Start, SpanEnd::Stop);
+    let all = [
+        said(vec![], false),
+        said(vec![], true),
+        said(vec![at(start, start)], false),
+        said(vec![at(start, stop)], false),
+        said(vec![at(start, start)], true),
+    ];
+    for (i, one) in all.iter().enumerate() {
+        assert!(all[..i].iter().all(|other| other != one), "{one:?}");
     }
 }
 

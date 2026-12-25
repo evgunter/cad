@@ -483,7 +483,7 @@ pub(crate) fn cone_patch_turned(turn: f64) -> Result<Body<f64>, super::PcurveMin
                         Vec3::unit_z(),
                         Vec3::new(turn.cos(), turn.sin(), 0.0),
                     ),
-                    half_angle: geom::HalfAngle::fixture(alpha),
+                    slope: geom::ConeSlope::fixture_half_angle(alpha),
                 },
                 sense: geom_brep::FaceSense::ALONG,
             },
@@ -1229,10 +1229,14 @@ fn a_sphere_patch_anywhere_in_latitude_reads_in_the_charts_region() {
         for (f, _) in body.faces() {
             let o =
                 crate::glued_pair_overlap(&body, f, &body, f, crate::CarrierPremise::Decided, band);
-            assert!(
-                matches!(o, Ok(crate::ChartOverlap::PositiveArea)),
-                "{label}, {f:?}: {o:?}"
-            );
+            // The other face is the rest of the sphere, which the region door
+            // does not read.
+            let want = if f == seed.face {
+                Ok(crate::ChartOverlap::PositiveArea)
+            } else {
+                Err(crate::ChartRegionError::RestOfSurface { face: f })
+            };
+            assert_eq!(o, want, "{label}, {f:?}");
         }
     }
 }

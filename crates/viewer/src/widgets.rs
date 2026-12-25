@@ -3202,7 +3202,7 @@ pub(crate) fn path_step_fields(
         }
         Step::Line(length) => number_arg(ui, args, row, StepArg::Length, "length", length),
         Step::Fillet { radius } => number_arg(ui, args, row, StepArg::Radius, "fillet r", radius),
-        Step::LineTo(target) | Step::ContinueTo(target) | Step::ArcOnto(target) => {
+        Step::LineTo(target) | Step::ArcOnto(target) => {
             target_fields(ui, salt, (args, row, false), None, target);
         }
         Step::ArcTo(spec) => arc_fields(ui, salt, "", (args, row, false), at(0), spec),
@@ -3697,19 +3697,14 @@ pub(crate) fn doors_list(ui: &mut egui::Ui, doors: &ValueDoors) -> Option<DoorPi
 /// **The words a trial leaves where no one press does an act**: greyed,
 /// as [`gated_button`] is, while they are the last run's and this one's
 /// answer `waits`, which their hover says.
-pub(crate) fn trial_words(
-    ui: &mut egui::Ui,
-    words: &str,
-    waits: Option<crate::generation::Waits>,
-    theme: &Theme,
-) {
+pub(crate) fn trial_words(ui: &mut egui::Ui, words: &str, waits: Option<String>, theme: &Theme) {
     let said = ui
         .add_enabled_ui(waits.is_none(), |ui| {
             message_toned(ui, words, theme, crate::frame::Tone::Advisory)
         })
         .inner;
     if let Some(waits) = waits {
-        said.on_disabled_hover_text(waits.words());
+        said.on_disabled_hover_text(waits);
     }
 }
 
@@ -4068,6 +4063,7 @@ mod roster_tests {
                 "app.rs",
                 "app/leave.rs",
                 "pane/create.rs",
+                "pane/loft.rs",
                 "pane/profile.rs",
                 "pane/properties.rs",
                 "pane/status.rs",
@@ -7732,7 +7728,7 @@ fn cut_button(
         .x
         + 2.0 * ui.spacing().button_padding.x;
     let cut = wide > room;
-    let why = crate::generation::Waits::Trial.words();
+    let why = crate::nodes::Waits::TRIAL;
     let blocked = match (checked, cut) {
         (false, _) => None,
         (true, false) => Some(why.to_owned()),
@@ -7865,12 +7861,7 @@ fn offer_labelled(
         }
         Offer::Checking(label) => {
             let button = egui::Button::new(label.as_str()).wrap();
-            gated_button(
-                ui,
-                button,
-                Some(crate::generation::Waits::Trial.words()),
-                None,
-            );
+            gated_button(ui, button, Some(crate::nodes::Waits::TRIAL), None);
             None
         }
         Offer::Unoffered(act) => {
@@ -7881,7 +7872,7 @@ fn offer_labelled(
             trial_words(
                 ui,
                 act.words(),
-                Some(crate::generation::Waits::Trial),
+                Some(crate::nodes::Waits::TRIAL.to_owned()),
                 theme,
             );
             None
