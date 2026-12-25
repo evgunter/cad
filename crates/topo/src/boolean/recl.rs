@@ -3540,12 +3540,12 @@ mod tests {
 
     /// A's wedge about `+z` from `a.0` to `a.1` rad against B's from
     /// `b.0` to `b.1`, each convex and counterclockwise and starting at
-    /// its wall, both walls on the plane `y = 0`. The tangent of A's
-    /// wall's edge stands `tilt` rad past the plane, and so does A's wall
-    /// where the record does not put it on B's.
+    /// its wall, both walls on the plane `y = 0`. The tangents of A's
+    /// wall's edge and B's stand `tilts` rad past the plane, and so does
+    /// A's wall where the record does not put its edge on B's.
     fn recorded_wall_edge(
         a: (f64, f64),
-        tilt: f64,
+        tilts: [f64; 2],
         b: (f64, f64),
         record: OnRecord,
     ) -> Result<(EdgeEdge, FlankRead), BooleanError> {
@@ -3593,12 +3593,14 @@ mod tests {
         // off it.
         let stands = match record {
             OnRecord::TheWall => a.0,
-            OnRecord::AnotherFace | OnRecord::Nothing => a.0 + tilt,
+            OnRecord::AnotherFace | OnRecord::Nothing => a.0 + tilts[0],
         };
         let mut sa = wedge((stands, a.1), &pa, wall_a, pa.side_faces[2]);
         let mut sb = wedge(b, &pb, wall_b, pb.side_faces[2]);
-        sa[1].start = ray(a.0 + tilt);
-        sa[1].start_reach = chord(sa[1].start);
+        for (wall, dir) in [(&mut sa[1], a.0 + tilts[0]), (&mut sb[1], b.0 + tilts[1])] {
+            wall.start = ray(dir);
+            wall.start_reach = chord(wall.start);
+        }
         let (on_b, on_a) = match record {
             OnRecord::TheWall => (vec![(Operand::B, wall_b)], vec![(Operand::A, wall_a)]),
             OnRecord::AnotherFace => (vec![(Operand::B, pb.top_face)], Vec::new()),
@@ -3661,23 +3663,21 @@ mod tests {
         let band = Band::linear(geom_core::Tol::witness()).unwrap();
         let tilt = 2.9 * band.escalate();
         let (a, b) = ((0.0, 1.0), (0.0, 1.5));
-        let on = recorded_wall_edge(a, 0.0, b, OnRecord::TheWall).expect("the exact edge reads");
-        let mut sides = Vec::new();
+        let on =
+            recorded_wall_edge(a, [0.0; 2], b, OnRecord::TheWall).expect("the exact edge reads");
         for t in [tilt, -tilt] {
-            let got = recorded_wall_edge(a, t, b, OnRecord::TheWall).expect("on the wall");
+            let got = recorded_wall_edge(a, [t, 0.0], b, OnRecord::TheWall).expect("on the wall");
             assert_eq!(
                 format!("{got:?}"),
                 format!("{on:?}"),
                 "tilted {t:e} and recorded on the wall"
             );
             for record in [OnRecord::AnotherFace, OnRecord::Nothing] {
-                let (_, [a_in, _]) = recorded_wall_edge(a, t, b, record)
+                let (_, [a_in, _]) = recorded_wall_edge(a, [t, 0.0], b, record)
                     .unwrap_or_else(|e| panic!("{record:?} at {t:e} is measured: {e:?}"));
                 assert_eq!(a_in[1], t > 0.0, "{record:?} at {t:e}: the side it is on");
-                sides.push(a_in[1]);
             }
         }
-        assert!(sides.contains(&true) && sides.contains(&false), "{sides:?}");
     }
 
     /// **A recorded edge is not ordered against a sheet nearer its wall
@@ -3692,7 +3692,7 @@ mod tests {
         let band = Band::linear(geom_core::Tol::witness()).unwrap();
         let (short, tilt) = (2.5 * band.escalate(), 6.0 * band.escalate());
         let b = (0.0, PI - short);
-        let read = |t: f64, record| recorded_wall_edge((PI, PI + 1.0), t, b, record);
+        let read = |t: f64, record| recorded_wall_edge((PI, PI + 1.0), [t, 0.0], b, record);
         let (_, [a_in, _]) = read(0.0, OnRecord::TheWall).expect("the exact edge reads");
         assert!(!a_in[1], "on the plane, past B's far face");
         let (_, [a_in, _]) = read(-tilt, OnRecord::Nothing).expect("the tilted edge is measured");
@@ -3704,10 +3704,63 @@ mod tests {
             "its side of the far face straddles, its tangent's error allowed: {got:?}"
         );
         // The same error with the face well clear of it decides.
-        let (_, [a_in, _]) =
-            recorded_wall_edge((PI, PI + 1.0), -tilt, (0.0, PI - 0.5), OnRecord::TheWall)
-                .expect("clear of its tangent's error");
+        let (_, [a_in, _]) = recorded_wall_edge(
+            (PI, PI + 1.0),
+            [-tilt, 0.0],
+            (0.0, PI - 0.5),
+            OnRecord::TheWall,
+        )
+        .expect("clear of its tangent's error");
         assert!(!a_in[1], "outside B");
+    }
+
+    /// **Two recorded edges off their wall are read as on it wherever they
+    /// are read**, the bound of its own solid's wall as the direction
+    /// ordered: wherever the site answers, it answers as the edges on the
+    /// wall do, and where those refuse it refuses, and never finds the two
+    /// solids at odds. The tangents stand `±29 ε` off, one or both, each way,
+    /// and the far faces `12 ε` or `60 ε` off the wall's plane or clear of it:
+    /// at `12 ε` a tangent as it measures crosses the other solid's face.
+    #[test]
+    fn two_recorded_edges_off_their_wall_answer_as_on_it() {
+        use std::f64::consts::PI;
+        let band = Band::linear(geom_core::Tol::witness()).unwrap();
+        let (tilt, near, clear) = (
+            2.9 * band.escalate(),
+            1.2 * band.escalate(),
+            6.0 * band.escalate(),
+        );
+        let (mut answered, mut refused) = (0, 0);
+        for a in [1.0, near, PI - near, PI + near] {
+            for b in [2.0 * PI - near, PI - near, PI + near, PI - clear, 1.5] {
+                let read = |tilts| recorded_wall_edge((0.0, a), tilts, (0.0, b), OnRecord::TheWall);
+                let on = read([0.0; 2]);
+                for (ta, tb) in [
+                    (1.0, -1.0),
+                    (-1.0, 1.0),
+                    (0.0, 1.0),
+                    (0.0, -1.0),
+                    (1.0, 0.0),
+                ] {
+                    let at = format!("A to {a}, B to {b}, tilted {ta} and {tb}");
+                    match (read([ta * tilt, tb * tilt]), &on) {
+                        (Ok(got), Ok(on)) => {
+                            assert_eq!(format!("{got:?}"), format!("{on:?}"), "{at}");
+                            answered += 1;
+                        }
+                        (Err(why), _) => {
+                            assert!(
+                                !matches!(why, BooleanError::ClassificationInvariant { .. }),
+                                "{at}: {why:?}"
+                            );
+                            refused += 1;
+                        }
+                        (Ok(got), Err(why)) => panic!("{at}: {got:?}, on the wall {why:?}"),
+                    }
+                }
+            }
+        }
+        assert!(answered > 0 && refused > 0, "{answered}, {refused}");
     }
 
     fn rec(a: usize, b: usize, sa: (SideCode, SideCode), sb: (SideCode, SideCode)) -> PairRecord {

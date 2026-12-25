@@ -117,7 +117,7 @@ meet 14. Halves that don't match were not run:
     reads on one side of the partner's face along its extent and on the
     other at its point. Traced on the twist at 1e-9, with every other stop
     answered: the glue's record puts a cut edge on the partner's wall
-    (`sectors::Departed::Rides`), and the line cone measures the same edge
+    (`sectors::Departed::Recorded`), and the line cone measures the same edge
     again (`link::Cone::reads_given_departed`). The edge is a fit whose end
     tangent leaves the wall's tangent plane by 2.9e-8 over the edge's
     length, so the cone decides it off and the two are read as a
@@ -125,7 +125,8 @@ meet 14. Halves that don't match were not run:
     Each such edge is certified within ε of the wall. Answered: the cone
     takes what the edge's tangent stands off a wall that the record puts it
     on as the tangent's error, and charges it to every reading of that edge
-    (`link::Cone::recorded_off`).
+    (`link::Cone::recorded_off`), and lays the edge in its own face's plane
+    where it bounds that face (`sectors::line_fans`).
 15. **A loft cut twice**, in the interior-loop guard again
     (`CurvedPairUnsupported`, two splines), with PR 10458 in: the barrel and
     the twist, cut at two heights into three pieces

@@ -20,13 +20,18 @@ On the notch cuts of a loft that stands up to 29 ε off a face that the edge
 is certified within ε of.
 
 Where the glue's record puts the edge on a face of the corner, the line
-cone knows that error and charges it to every reading of the edge
-(`link::Cone::recorded_off`). Nothing else does:
+cone knows that error. It charges it to every reading of the edge
+(`link::Cone::recorded_off`), and lays the edge in its own face's plane
+where it bounds that face (`sectors::line_fans`). Nothing else does:
 
 - the line cone, where no face of the other solid is recorded with the edge;
 - the sector pairs of a corner, which read a recorded edge `On` its own
   face (`boolean::sectors::side_read`), but order it against the other faces
-  by its bare tangent (`sectors::within_signs`, `sectors::bound_read`).
+  by its bare tangent (`sectors::within_signs`, `sectors::bound_read`);
+- the cone of a vertex (`sectors::fans`, read in `boolean::vtxfac`), whose
+  corners hold each edge's bare tangent as a bound. The line cone's did so
+  too, and answered wrongly by it on hand-built wedges where another face
+  stood about 12 ε off the recorded one and the tangents 29 ε off it.
 
 So a face that leaves the edge at an angle below that error could be put on
 the wrong side of it. Read off the code. No body is known that shows it: it
