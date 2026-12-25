@@ -5,6 +5,7 @@ title: A list entry cannot say this member's copies in a grid, so a count typed 
 status: closed
 opened: 2026-12-25
 closed: 2026-12-25
+pr: 11073
 priority: P1
 cost: H
 ---
