@@ -3916,3 +3916,12 @@ build and takes ten seconds.
 
 - **PR 11129** (P0, draft, stacked on PR 11106's fixes): the result gate reads each opposed flat pair of two pieces that an op made one solid of. Main returns the crack as `Ok` in eight of the table's poses, and here each refuses. I read the gate and the lineage behind it (`CameFrom`), and they are what was ruled. The fast sets come next, then a FULL review.
 - **A curved seat is the same defect, and may be live**: a pin of its bore's own radius, clamped to its block round the outside, comes back as one solid with a crack. SEAL's row (`a-cut-by-a-curved-seat-…`, P2) holds that only a hand-made record reaches it. The lane measures it on main first. If main builds it, the row is a P0, comes to SCALAR, and is a unit of its own.
+
+### 2026-12-25 15:06Z: PR 11066 merged, PR 11092's review in, and a curved seat is a P0 (SCALAR orchestrator)
+
+- **PR 11066 merged** (`1669d975848`). On its merge with main: clippy over the workspace and every gate. The row stays open for the seven `Held` sites, whose lane goes on.
+- **PR 11092** (the torus is claimed once): NOT-MERGEABLE-AS-IS (`briefs/reports/review-pr-11092.md`). A ring with an everyday slot is refused at ε 1e-6 where main passes it, because the gap is metered over every member's rim, seams included. The mend is the ratified text's own arithmetic, the members' claims less the claim of the region's boundary, which my brief had pointed at and I had not compared with what was built. The loop of arcs becomes a PR of its own, so the census no longer waits for PR 11121.
+- **A curved seat is live on main**: a pin of its bore's own radius, joined to its block by a clamp, comes back as one solid with a crack, `Ok`. SEAL's row is moved here as a P0. Its open question is settled by `[topology.records]` and by what PR 11129 does for flat faces: the contact is read from the two faces, and no class is stored.
+- PR 11105 (SECT) mended the held value's red, and with it the slow Booleans under the derivation check.
+- **PR 11137** is unit 5 (a draft, stacked on PR 11121).
+- Lesson for briefs: where a brief says "as X does it", the reader of the built head opens X beside it, before the review does.
