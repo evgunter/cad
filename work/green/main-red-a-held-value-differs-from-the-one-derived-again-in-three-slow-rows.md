@@ -66,3 +66,10 @@ run on main itself.** That PR touches no held value. All are
 - `open_on_selection_review::driven::review_a_pan_by_hand_outlives_the_pan_that_waited`
 - `open_on_selection_review::driven::review_an_open_tool_joins_a_boss_by_the_keyboard`
 - `open_on_selection_review::driven::review_the_strip_around_the_selection_waits_for_the_pointer_too`
+
+## More sightings (2026-12-25)
+
+Two `editor-core` slow rows take the same panic in PR 11067's gate:
+`intent_s5_c_quietable::a_headed_press_fit_is_not_quietable` and
+`intent_s5_c_quietable::an_overlap_past_a_spheres_carrier_is_loud`. Both
+pass with the check switched off.
