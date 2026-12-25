@@ -3799,6 +3799,46 @@ fn a_knobs_walls_and_their_turn_about_its_axis_are_one_cone_and_one_torus() {
     );
 }
 
+/// **Two knobs of one shape by value are not one cone and one torus.** The
+/// knob and a second one, drawn by variables of its own that hold the same
+/// numbers, turned beside it: each round wall and its twin part at another
+/// value of a variable the two do not share, so neither pair is proven.
+/// Where the second shares all but one, the wall that variable shapes is
+/// the unproven one.
+#[test]
+fn two_knobs_equal_by_value_alone_are_not_proven_one() {
+    use crate::corpus::octant_turned_about_its_corner::knob_beside_another;
+    let unproven = |own: &[&'static str]| {
+        let (_, lines) = door_lines(&knob_beside_another(own));
+        let walls: Vec<_> = lines
+            .into_iter()
+            .filter(|l| l.contains("CarrierLadder"))
+            .collect();
+        assert_eq!(walls.len(), 2, "{own:?}: {walls:?}");
+        walls.iter().filter(|l| l.contains("unproven")).count()
+    };
+    assert_eq!(unproven(&[]), 0, "one set of variables");
+    for (own, want) in [("tube", 2), ("neck", 1)] {
+        assert_eq!(unproven(&[own]), want, "the second's own {own}");
+    }
+}
+
+/// **The knob unites with its turn at the bare box scalar as at `f64`**.
+/// Red on `oneround/ev-definite-sign`, whose build refuses
+/// `CurvedPierceUnsupported`; green on main.
+#[test]
+fn a_knob_unites_with_its_turn_at_the_box_scalar() {
+    certifies_at_interval(&crate::corpus::octant_turned_about_its_corner::knob_beside_its_turn());
+}
+
+/// **The octant unites with its turn at the bare box scalar as at `f64`**,
+/// every carrier known only to a rounding.
+#[test]
+fn an_octant_unites_with_its_turn_at_the_box_scalar() {
+    use crate::corpus::octant_turned_about_its_corner::{REACH, swept_at};
+    certifies_at_interval(&swept_at("reach", REACH).0);
+}
+
 /// **A revolve that meets nothing reports nothing.** A ring typed by
 /// literals reads each of its legs as a cylinder or a plane on a Zero of
 /// two of them, and claims no coincidence until something meets it.

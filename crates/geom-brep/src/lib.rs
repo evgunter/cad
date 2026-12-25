@@ -58,6 +58,8 @@
 mod admission_family_rows;
 pub mod boundary_move;
 pub mod carrier_eq;
+#[cfg(test)]
+mod carrier_eq_symbol_rows;
 mod carrier_image;
 pub use carrier_image::{AMBIGUOUS_BRANCH_ENDING, WallImageStop};
 mod carrier_net;

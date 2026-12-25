@@ -2067,3 +2067,25 @@ fn a_turned_slabs_planes_keep_their_unit_relations_as_identities() {
 fn about_by(id: u64, centre: f64, half: f64) -> S {
     boxed(id, centre - half, centre + half)
 }
+
+/// **The partial washer's neighbouring plane faces are parted by a point
+/// known on one of them**: six points are read, four past the band and two
+/// on the other face's plane, each a margin of its own, and no pair of
+/// planes is asked whether it is parallel.
+#[test]
+fn a_partial_washers_planes_are_parted_by_a_point_and_not_by_their_normals() {
+    let (_, decisions) = geom_core::sym::revalue::record(|| washer_counts(false));
+    let of = |name| decisions.iter().filter(move |d| d.predicate == name);
+    let points: Vec<_> = of(topo::CarrierPairRead::SomePoint.erased())
+        .map(|d| (d.sign, d.proven, d.node))
+        .collect();
+    let zero = points
+        .iter()
+        .filter(|(sign, ..)| *sign == Some(geom_core::Sign::Zero))
+        .count();
+    let parallel = of(geom_brep::PlaneEqRead::Parallel.erased()).count();
+    assert_eq!((points.len(), zero, parallel), (6, 2, 0), "{points:?}");
+    let nodes: std::collections::BTreeSet<_> =
+        points.iter().map(|(.., n)| format!("{n:?}")).collect();
+    assert_eq!(nodes.len(), 6, "one margin asked twice: {points:?}");
+}
