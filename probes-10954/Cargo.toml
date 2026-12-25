@@ -1,0 +1,36 @@
+[package]
+name = "probes-10954"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+geom-brep = { path = "../crates/geom-brep" }
+geom-core = { path = "../crates/geom-core", features = ["test-support"] }
+geom = { path = "../crates/geom", features = ["test-support"] }
+profile = { path = "../crates/profile", features = ["test-support"] }
+sweep = { path = "../crates/sweep", features = ["test-support"] }
+topo = { path = "../crates/topo", features = ["sweep-testing", "test-support"] }
+mesh = { path = "../crates/mesh" }
+step-export = { path = "../crates/step-export" }
+step-import = { path = "../crates/step-import" }
+
+[profile.release]
+opt-level = 1
+codegen-units = 64
+incremental = true
+debug-assertions = true
+debug = "line-tables-only"
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "zoo"
+path = "src/zoo.rs"
+
+[[bin]]
+name = "united"
+path = "src/united.rs"
