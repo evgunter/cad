@@ -6,7 +6,8 @@
 //! Every decision the kernel makes goes through one funnel, [`decide`]:
 //! it notes the predicate's static name in a thread-local, classifies
 //! the margin through [`Decide`] (`sign_within`, or `hull_bound_within`
-//! for a margin marked [`HullBound`](crate::HullBound)),
+//! for a margin marked [`HullBound`](crate::HullBound), or `pick_within`
+//! for a pick off the record),
 //! and attaches the name to any indeterminate outcome. Each deciding
 //! crate re-exports or wraps this funnel as its single greppable
 //! `sign_within` call site (the `geom-brep` funnel pattern), so a
@@ -19,7 +20,7 @@
 //! the one-sided doors ([`decide_bound`], [`decide_bound_flagged`]), and
 //! the least-band doors [`prove`] (a proof's inequality, logged) and
 //! [`respell`] and [`steer`] (a pick off the record, unlogged) —
-//! delegates to one private `classify`. The name write and the verdict
+//! delegates to one private body, `classify_as`. The name write and the verdict
 //! push therefore happen in exactly one place, so no door can carry one
 //! channel and miss the other, and the doors classify identically
 //! because they are the same code and not because several bodies are
@@ -2287,7 +2288,8 @@ pub enum Pick {
     Positive,
     /// The margin is decided negative.
     Negative,
-    /// The margin is decided zero, or straddles zero undecided. The door
+    /// The margin reads zero, or straddles zero undecided. The two are one
+    /// answer, so no proof tells them apart ([`Decide::pick_within`]). The door
     /// picks nothing here: the caller names its own tie rule at its site,
     /// and a rule that reads one candidate at a tie whatever the order
     /// is the caller's to argue (a difference of two readings is
@@ -2305,6 +2307,10 @@ pub enum Pick {
 /// and outside the log under `ledger_row`: no outcome is a reading, and
 /// one that escalated would hand the driver a cue no box answers. Its K
 /// samples still reach the sink under `name`.
+///
+/// At [`crate::Sym`] the margin is asked for no proof
+/// ([`Decide::pick_within`]): a zero is a [`Pick::Tie`] whether or not it
+/// is proven, and so is a margin left undecided.
 pub fn respell<T: Decide, A: MarginTerms>(
     name: impl Names,
     margin: Margin<T, A>,
@@ -2319,12 +2325,16 @@ pub fn respell<T: Decide, A: MarginTerms>(
 /// on its own, so it holds at every member whichever way the search went
 /// ([`Pick`], the condition).
 ///
-/// Read as [`respell`] is, on the sign alone and outside the log.
+/// Read as [`respell`] is, on the sign alone, outside the log and with no
+/// proof asked for.
 ///
 /// A choice made inside a reader that decides several margins against a
 /// band it is passed (F31's `Period::near` mark walk and
 /// `Azimuth::near`'s cut side) is the compound form: that reader runs
-/// inside [`unlogged`] under its row, at [`Band::least`].
+/// inside [`unlogged`] under its row, at [`Band::least`]. Its margins are
+/// that reader's decisions and are asked as decisions are, proof and all:
+/// the door sees none of them, and what the reader does at a zero is the
+/// reader's own.
 pub fn steer<T: Decide, A: MarginTerms>(
     name: impl Names,
     margin: Margin<T, A>,
@@ -2357,7 +2367,7 @@ fn pick_off_the_record<T: Decide, A: MarginTerms>(
     band: Band,
 ) -> Pick {
     let key = name.predicate();
-    match unlogged(row, || classify(key, margin, band)).map(|d| d.sign) {
+    match unlogged(row, || classify_as(key, || margin.pick_within(band), |e| e)).map(|d| d.sign) {
         Ok(Sign::Positive) => Pick::Positive,
         Ok(Sign::Negative) => Pick::Negative,
         Ok(Sign::Zero) | Err(_) => Pick::Tie,
@@ -3547,23 +3557,49 @@ pub fn prove_one_sided<T: Decide, A: MarginTerms, N: Names>(
     one_sided(name, margin, Band::least(), why)
 }
 
-/// **Whether `margin` is proved positive** ([`prove`]), for a question of
+/// **Whether `margin` is shown positive on `band`**, for an answer that
+/// rests on it where it is shown and goes on to another reading where it is
+/// not: an edge shown clear of a ray is passed over, and any other is
+/// crossed. The sign is on the record where it is shown, and nothing else
+/// ever is. A margin read zero, one read negative and one left undecided are
+/// one answer here, "not shown", and `why` says what is asked then.
+///
+/// So at [`crate::Sym`] the margin is asked for no proof
+/// ([`Decide::pick_within`]): the identity test shows a zero, and never a
+/// positive sign.
+///
+/// A test that only prunes a search, on whose outcome no answer rests, is
+/// [`one_sided`]. A site to which a zero or a negative sign says more than
+/// "not shown" is one for [`decide`].
+pub fn shown<T: Decide, A: MarginTerms, N: Names>(
+    name: N,
+    margin: Margin<T, A>,
+    band: Band,
+    why: &'static str,
+) -> bool {
+    let _ = why;
+    let frame = Bracket::open();
+    let read = classify_as(name.predicate(), || margin.pick_within(band), |e| e);
+    let recorded = frame.finish();
+    let shown = matches!(read, Ok(decided) if decided.sign == Sign::Positive);
+    if shown {
+        relog(&recorded);
+    }
+    shown
+}
+
+/// **Whether `margin` is proved positive** ([`shown`], at the least band, as
+/// [`prove`] reads a proof's inequality), for a question of
 /// two ways that is asked one way and then the other: which way two curves
-/// run, which side of an arc a point is on. The sign shown is on the record,
-/// since the answer is read off it, and an undecided one is not: "not
-/// proved" either way is the caller's to say, and `why` says what is asked
-/// then. A test that only prunes a search is [`prove_one_sided`].
+/// run, which side of an arc a point is on. "Not proved" either way is the
+/// caller's to say, and `why` says what is asked then. A test that only
+/// prunes a search is [`prove_one_sided`].
 pub fn proved<T: Decide, A: MarginTerms, N: Names>(
     name: N,
     margin: Margin<T, A>,
     why: &'static str,
 ) -> bool {
-    let read = prove_one_sided(name, margin, why);
-    let shown = read.shows_positive();
-    if read.undecided().is_none() {
-        let _ = read.rests();
-    }
-    shown
+    shown(name, margin, Band::least(), why)
 }
 
 /// **Appends a recording's channels to this thread's open frame**, for

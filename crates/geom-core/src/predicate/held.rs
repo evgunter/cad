@@ -2,8 +2,7 @@
 //! number a decision reads where a bound meets more than one reading.
 
 use super::{
-    Against, Decide, Decided, HeldBound, HullBound, Indeterminate, Lever, Margin, MarginTerms,
-    sealed,
+    Asked, Decide, Decided, HeldBound, HullBound, Indeterminate, Lever, Margin, MarginTerms, sealed,
 };
 use crate::real::Real;
 use core::ops::{Add, Div, Mul, Neg, Sub};
@@ -303,8 +302,8 @@ impl HeldTerms {
 }
 
 impl sealed::Sealed for HeldTerms {
-    fn sign_of<T: Decide>(self, reading: T, against: Against) -> Result<Decided, Indeterminate> {
-        self.settle(sealed::Sealed::sign_of((), reading, against))
+    fn sign_of<T: Decide>(self, reading: T, asked: Asked) -> Result<Decided, Indeterminate> {
+        self.settle(sealed::Sealed::sign_of((), reading, asked))
     }
 }
 
@@ -316,8 +315,8 @@ impl MarginTerms for HeldTerms {}
 pub struct HeldHullBound(HeldTerms, HullBound);
 
 impl sealed::Sealed for HeldHullBound {
-    fn sign_of<T: Decide>(self, reading: T, against: Against) -> Result<Decided, Indeterminate> {
-        self.0.settle(self.1.sign_of(reading, against))
+    fn sign_of<T: Decide>(self, reading: T, asked: Asked) -> Result<Decided, Indeterminate> {
+        self.0.settle(self.1.sign_of(reading, asked))
     }
 }
 

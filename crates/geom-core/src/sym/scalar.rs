@@ -983,7 +983,8 @@ impl<T: Decide> Sym<T> {
 ///
 /// **A bound over a stretch is asked less**: its number, then its
 /// expression's first-order enclosure, and no proof
-/// ([`Decide::hull_bound_within`]).
+/// ([`Decide::hull_bound_within`]). **So is a pick off the record**: its
+/// number, then the whole read door, and no proof ([`Decide::pick_within`]).
 ///
 /// **A margin whose number bounds another real than its node's**
 /// ([`NumberOf`]) is read by its number, and past that by the identity
@@ -998,6 +999,10 @@ impl<T: Decide> Decide for Sym<T> {
 
     fn hull_bound_within(self, against: impl Into<Against>) -> Result<Decided, Indeterminate> {
         self.decide_noted(super::Asks::HullBound, against.into())
+    }
+
+    fn pick_within(self, against: impl Into<Against>) -> Result<Decided, Indeterminate> {
+        self.decide_noted(super::Asks::Pick, against.into())
     }
 
     fn undecided_between(ends: (f64, f64), against: Against) -> Indeterminate {
