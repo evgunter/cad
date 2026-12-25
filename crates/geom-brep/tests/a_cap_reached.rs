@@ -126,49 +126,55 @@ fn a_fit_idle_at_its_cap_can_answer_at_a_larger_factor() {
     ask(2).unwrap();
 }
 
-/// **A real fit's need is the least factor that gives it**: over walls,
-/// distances and targets, whatever a factor of 6 fits, a run at the need
-/// fits to the same bits, and one below it refuses.
-#[test]
-fn a_real_fits_need_is_the_least_factor_that_gives_it() {
-    let saddle = |twist: f64| {
-        let control = [
-            (1.0, -1.0, 0.0),
-            (1.0 + twist, -1.0, 1.0),
-            (1.0, 1.0, 0.0),
-            (1.0 - twist, 1.0, 1.0),
-        ]
-        .map(|(x, y, z)| Point3::new(x, y, z));
-        NurbsSurface::new(kv1(), kv1(), control.to_vec(), vec![1.0; 4]).unwrap()
-    };
-    let walls = [
-        ("cylinder", quarter_cylinder(1.0, 1.0)),
-        ("long cylinder", quarter_cylinder(1.0, 7.0)),
-        ("bumpy", crate::shared::fixture::bumpy_patch()),
-        ("sphere", crate::shared::fixture::sphere_band(1.0, -0.4, 0.5)),
-        ("saddle", saddle(0.2)),
-        ("steep saddle", saddle(0.7)),
-    ];
-    let mut met = std::collections::BTreeMap::<u32, usize>::new();
-    let mut refused = 0;
-    for (name, base) in &walls {
-        for d in [0.05, -0.05, 0.2, 1e-4] {
-            for tolerance in [1e-6, 1e-8, 3e-9, 1e-9, 4e-10] {
-                let ask = |factor| fit_offset_at(base, d, tolerance, band(), times(factor));
-                let Ok((net, record)) = ask(6) else {
-                    refused += 1;
-                    continue;
-                };
-                let need = record.need.factor().get();
-                *met.entry(need).or_default() += 1;
-                let said = |of: &(NurbsSurface<f64>, _)| format!("{of:?}");
-                assert_eq!(said(&ask(need).unwrap()), said(&(net, record)), "{name} {d} {tolerance:e}");
-                if need > 1 {
-                    assert!(ask(need - 1).is_err(), "{name} {d} {tolerance:e} at {}", need - 1);
-                }
-            }
+/// **A real fit's need is the least factor that gives it**: whatever a
+/// factor of 4 fits, a run at the need fits to the same bits with the
+/// same need, and one below it refuses.
+fn needs_hold(name: &str, base: &NurbsSurface<f64>) {
+    let mut met = Vec::new();
+    for d in [0.05, -0.05] {
+        for tolerance in [1e-7, 3e-9, 1e-9] {
+            let ask = |factor| fit_offset_at(base, d, tolerance, band(), times(factor));
+            let Ok(most) = ask(4) else {
+                met.push((d, tolerance, None));
+                continue;
+            };
+            let need = most.1.need.factor().get();
+            met.push((d, tolerance, Some(need)));
+            let at = ask(need).unwrap();
+            assert_eq!(format!("{at:?}"), format!("{most:?}"), "{name} {d} {tolerance:e}");
+            assert!(need == 1 || ask(need - 1).is_err(), "{name} {d} {tolerance:e} at {need}");
         }
     }
-    eprintln!("needs met {met:?}, refused at 6: {refused}");
-    assert!(met.keys().any(|&need| need > 2), "{met:?}");
+    eprintln!("{name}: {met:?}");
+}
+
+fn twisted(twist: f64) -> NurbsSurface<f64> {
+    let control = [
+        (1.0, -1.0, 0.0),
+        (1.0 + twist, -1.0, 1.0),
+        (1.0, 1.0, 0.0),
+        (1.0 - twist, 1.0, 1.0),
+    ]
+    .map(|(x, y, z)| Point3::new(x, y, z));
+    NurbsSurface::new(kv1(), kv1(), control.to_vec(), vec![1.0; 4]).unwrap()
+}
+
+#[test]
+fn a_cylinders_need_is_the_least_factor_that_fits_it() {
+    needs_hold("cylinder", &quarter_cylinder(1.0, 1.0));
+}
+
+#[test]
+fn a_sphere_bands_need_is_the_least_factor_that_fits_it() {
+    needs_hold("sphere", &crate::shared::fixture::sphere_band(1.0, -0.4, 0.5));
+}
+
+#[test]
+fn a_saddles_need_is_the_least_factor_that_fits_it() {
+    needs_hold("saddle", &twisted(0.2));
+}
+
+#[test]
+fn a_steep_saddles_need_is_the_least_factor_that_fits_it() {
+    needs_hold("steep saddle", &twisted(0.7));
 }

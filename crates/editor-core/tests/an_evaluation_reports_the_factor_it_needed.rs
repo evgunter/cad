@@ -244,8 +244,10 @@ fn carried(ev: &Evaluation<f64>, instance: RecipeNodeId) -> (usize, usize) {
 fn an_instance_at_its_need_carries_the_findings_that_it_carried() {
     let tol = Tol::witness();
     let (part, needs_2, needs_1) = two_shells();
-    let blocks = part.upstream(needs_1);
-    let (part, over) = crate::fixture::slid(part, needs_2, blocks[0], [0.0; 3]);
+    // Stood against the shell's operand, whose space the shell is in and
+    // which has a value at 1.
+    let (bowed, block) = (part.upstream(needs_2)[0], part.upstream(needs_1)[0]);
+    let (part, over) = crate::fixture::slid(part, bowed, block, [0.0; 3]);
     let (part, beside) = insert(
         part,
         Node::Assemble {
@@ -302,4 +304,28 @@ fn an_instance_of_an_instance_needs_what_the_innermost_needed() {
         &EvalOptions { resolver: resolved.resolver.clone(), ..times(3) },
     );
     assert_eq!(needs(&ev, [instance]), (2, [2]));
+}
+
+/// **A shell of a body of two solids needs the larger of their needs**,
+/// whichever solid is moved first: the shell moves each solid by a door of
+/// its own.
+///
+/// Mutant: `need = moved.need` in the shell's walk over the solids keeps
+/// the last one's.
+#[test]
+fn a_shell_of_two_solids_needs_the_larger() {
+    let (r, bowed, block) = two_solids();
+    let (doc, apart) = crate::fixture::slid(r.doc, bowed, block, [0.0, 3.0 * scale(), 0.0]);
+    let shell = |members: [RecipeNodeId; 2]| {
+        let (doc, both) = insert(
+            doc.clone(),
+            Node::Union {
+                members: Bodies::spelled(members.map(Into::into).to_vec()),
+            },
+        );
+        let (doc, shell) = insert(doc, shell_of(both));
+        needs(&run(&doc, None, &times(2)), [shell])
+    };
+    let (first, last) = (shell([bowed, apart]), shell([apart, bowed]));
+    assert_eq!([first, last], [(2, [2]); 2]);
 }
