@@ -691,6 +691,42 @@ fn a_union_that_joins_two_pieces_with_no_curved_area_between_them_builds() {
     }
 }
 
+/// **What the refusal offers works**: `kind` of `other` and `pieces`, which
+/// refuses with both as one operand, is one valid solid with one at a time,
+/// in either order.
+fn builds_in_turn(what: &str, kind: BooleanOp, other: &AtRestBody<f64>, pieces: [Body<f64>; 2]) {
+    let refused = op(kind, other, &assembled(pieces.clone()))
+        .map(|_| ())
+        .unwrap_err();
+    assert!(
+        matches!(
+            refused.kind(),
+            BooleanErrorKind::TouchesItself | BooleanErrorKind::JoinedRestUnread
+        ),
+        "{what}: {refused}"
+    );
+    let [a, b] = pieces.map(finished);
+    for (first, second) in [(&a, &b), (&b, &a)] {
+        let one = built(what, op(kind, other, first));
+        let out = built(what, op(kind, &one, second));
+        assert_eq!(out.solids().count(), 1, "{what}");
+        topo::validate_pseudomanifold(&out, out.records(), tol()).unwrap();
+    }
+}
+
+#[test]
+fn an_op_that_refuses_two_resting_pieces_builds_with_one_at_a_time() {
+    use BooleanOp::{Subtract, Union};
+    let (_, a, b) = SEATS[1];
+    let flat = || [prism::<f64>(a, 0.0, 1.0), prism::<f64>(b, 1.0, 1.0)];
+    let u = finished(prism::<f64>(U, 0.5, 1.0));
+    let block = finished(prism::<f64>(BLOCK, -0.5, 3.0));
+    builds_in_turn("a flat seat", Union, &u, flat());
+    builds_in_turn("a flat seat, cut", Subtract, &block, flat());
+    let seated = [bored(), pin(0.4, 1.0, -0.5, 1.5)];
+    builds_in_turn("a seated pin", Union, &clamp(), seated);
+}
+
 /// A seated pin that stays a solid of its own is not asked about.
 #[test]
 fn a_seated_pin_that_stays_a_second_solid_builds() {
@@ -708,7 +744,7 @@ fn a_seated_pin_that_stays_a_second_solid_builds() {
 /// **A spline wall in a round bore is refused, seated or loose**: no door
 /// reads a spline against another kind, and the loose peg's wall crosses the
 /// plane of the block's top, so nothing proves the two apart. The loose one
-/// is sound.
+/// is sound, and joins with one piece at a time.
 /// *Not yet*: `work/atrest/a-loose-spline-peg-in-a-round-bore-is-not-certified-apart.md`.
 #[test]
 fn a_spline_peg_joined_to_its_bored_block_refuses_as_unread() {
@@ -729,6 +765,9 @@ fn a_spline_peg_joined_to_its_bored_block_refuses_as_unread() {
         .unwrap()
         .body
         .into_body();
+        if r < 0.4 {
+            builds_in_turn("loose", BooleanOp::Union, &clamp(), [bored(), peg.clone()]);
+        }
         let two = assembled([bored(), peg]);
         let refused = op(BooleanOp::Union, &two, &clamp())
             .map(|_| ())
