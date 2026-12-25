@@ -26,6 +26,9 @@
 //!   boundary, which the edges answer for.
 //! - **A spline's inside**, by [`rises`].
 //!
+//! A planar `W` has neither: its height is least on its boundary, and it
+//! lies in `P` whole where no edge of it rises, which is refused.
+//!
 //! Two sets are critical along a curve and not at a point: the lowest
 //! ruling of a cylinder or a cone lying on `P`, and the lowest circle of a
 //! torus whose axis is square to `P`. Such a set crosses `W` between two
@@ -36,18 +39,19 @@
 //!
 //! **What it does not read.** The height is over the whole of `P`, so a wall
 //! that goes below it beside `F` is not cleared, and neither is a wall on an
-//! approximating surface, or an edge of a kind with no trough read that is
-//! not above `P` or on record. `false` says only that: arm 1 refuses the
+//! approximating surface, an edge of a kind with no trough read that is not
+//! above `P` or on record, or a spline edge on record that touches `P` inside
+//! itself and does not lie in it. `false` says only that: arm 1 refuses the
 //! pair unless something else parts it.
 
-use geom::{Curve3, Surface};
-use geom_core::k_stats::{Wanting, one_sided};
-use geom_core::{Band, Decide, Margin, Point3, Real, Sign, Vec3};
+use geom::Surface;
+use geom_core::k_stats::{AttemptEnd, Wanting, one_sided};
+use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, Vec3};
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::body::Body;
 use crate::contain::FaceContainment;
-use crate::cover::{edge_cover, edge_end_point};
+use crate::cover::{Trough, edge_cover, edge_end_point, trough_along};
 use crate::entity::{EdgeKey, EntityId, FaceKey, VertexKey};
 use crate::live::{BoundaryMember, proven};
 use crate::separating::planar_axis;
@@ -57,6 +61,9 @@ use crate::validate::decide;
 geom_core::decisions! {
     /// Where a face touches another's plane.
     pub enum StandsOnRead {
+        /// The face stands on the plane's outward side and touches it on
+        /// record alone.
+        Stands,
         /// The height of a point of the face over the plane.
         Height,
         /// Whether a crest is on a spindle's sheet at all.
@@ -103,6 +110,39 @@ impl Held {
     }
 }
 
+/// **Why a face is not shown to stand on a plane as recorded.**
+pub(super) enum Unshown {
+    /// A touch off the record, a part below the plane, or a kind that is not
+    /// read.
+    No,
+    /// A reading in band.
+    Undecided(Indeterminate),
+}
+
+impl From<geom_core::Escalation<StandsOnRead>> for Unshown {
+    fn from(cause: geom_core::Escalation<StandsOnRead>) -> Self {
+        Self::Undecided(cause.erased())
+    }
+}
+
+impl Unshown {
+    /// How an attempt that met this ends.
+    pub(super) fn ending(self) -> AttemptEnd {
+        match self {
+            Self::No => AttemptEnd::Unread,
+            Self::Undecided(cause) => cause.into(),
+        }
+    }
+}
+
+/// What is shown, or why it is not.
+type Shown<X = ()> = Result<X, Unshown>;
+
+/// `shown`, or [`Unshown::No`].
+fn show(shown: bool) -> Shown {
+    if shown { Ok(()) } else { Err(Unshown::No) }
+}
+
 /// The plane read against: a point of it, and `F`'s outward unit normal.
 #[derive(Clone, Copy)]
 struct Over<T: Real> {
@@ -124,8 +164,12 @@ impl<T: Decide> Over<T> {
         }
     }
 
-    fn sign(&self, p: Point3<T>, band: Band) -> Option<Sign> {
-        decide(StandsOnRead::Height, Margin::of(self.height(p)), band).ok()
+    fn sign(&self, p: Point3<T>, band: Band) -> Shown<Sign> {
+        Ok(decide(
+            StandsOnRead::Height,
+            Margin::of(self.height(p)),
+            band,
+        )?)
     }
 }
 
@@ -146,67 +190,71 @@ impl<T: Decide> OnPlane<T> {
 
     /// Whether `p`, a point of `W`'s carrier on the plane, is off the face or
     /// on an edge or a vertex of it that is on record.
-    fn answers_for(&self, body: &Body<T>, face: FaceKey, p: Point3<T>, band: Band) -> bool
+    fn answers_for(&self, body: &Body<T>, face: FaceKey, p: Point3<T>, band: Band) -> Shown
     where
         T: geom_brep::ScalarLanes,
     {
-        match crate::cover::placed(body, face, p, band) {
+        // cover-reader: namesake — a point's placement in the face, and no cover
+        show(match crate::cover::placement_in_face(body, face, p, band) {
             Some(FaceContainment::Out) => true,
             Some(FaceContainment::OnEdge(e)) => self.edges.contains(&e),
             Some(FaceContainment::OnVertex(v)) => self.vertices.contains_key(&v),
             Some(FaceContainment::In) | None => false,
-        }
+        })
     }
 }
 
-/// **Whether `w` stands on the outward side of the planar face `f`'s plane
-/// and touches it only where `held` says** (module docs). `false` where that
-/// is not proven.
+/// **That `w` stands on the outward side of the planar face `f`'s plane and
+/// touches it only where `held` says** (module docs).
+///
+/// # Errors
+///
+/// [`Unshown`], where that is not proven.
 pub(super) fn touches_as_recorded<T: geom_brep::ScalarLanes>(
     (x, w): (&Body<T>, FaceKey),
     (y, f): (&Body<T>, FaceKey),
     held: &Held,
     band: Band,
-) -> bool {
+) -> Shown {
     let Ok(&Surface::Plane { frame }) = y.proven_face(f).surface() else {
-        return false;
+        return Err(Unshown::No);
     };
-    let Some(up) = planar_axis(y, f, band) else {
-        return false;
-    };
+    let up = planar_axis(y, f, band).ok_or(Unshown::No)?.get();
     let over = Over {
         origin: frame.origin(),
-        up: up.get(),
+        up,
     };
-    let Some(on) = boundary(x, w, over, held, band) else {
-        return false;
-    };
+    let (on, rises) = boundary(x, w, over, held, band)?;
     let Ok(surface) = x.proven_face(w).surface() else {
-        return false;
+        return Err(Unshown::No);
     };
     match surface {
-        Surface::Plane { .. } | Surface::Sphere { .. } => crests_held(x, w, over, band),
+        // Its height is least on its boundary, and level where that is.
+        Surface::Plane { .. } => show(rises),
+        Surface::Sphere { .. } => crests_held(x, w, over, band),
         Surface::Cylinder { .. } | Surface::Cone { .. } => {
-            crests_held(x, w, over, band) && ruling_between(x, w, surface, &on, band)
+            crests_held(x, w, over, band)?;
+            ruling_between(x, w, surface, &on, band)
         }
         Surface::Torus { .. } | Surface::Spindle { .. } => {
-            crests_held(x, w, over, band) && circle_between(x, w, surface, over, &on, band)
+            crests_held(x, w, over, band)?;
+            circle_between(x, w, surface, over, &on, band)
         }
         Surface::Nurbs(chart) => inside_rises(x, w, chart, over.values(), band),
-        Surface::Approx(_) => false,
+        Surface::Approx(_) => Err(Unshown::No),
     }
 }
 
-/// `face`'s boundary read against the plane: `None` where a part of it that
-/// is not on record is on the plane or below it, or does not read. A planar
-/// face lying in the plane whole is `None` too: its inside is no boundary's.
+/// `face`'s boundary read against the plane, refused where a part of it that
+/// is not on record is on the plane or below it, or does not read; and whether
+/// any of it is above.
 fn boundary<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     over: Over<T>,
     held: &Held,
     band: Band,
-) -> Option<OnPlane<T>> {
+) -> Shown<(OnPlane<T>, bool)> {
     let mut on = OnPlane {
         vertices: BTreeMap::new(),
         edges: BTreeSet::new(),
@@ -236,7 +284,7 @@ fn boundary<T: geom_brep::ScalarLanes>(
     for (v, p) in lone {
         rises |= vertex_held((v, p), over, held, &mut on, band)?;
     }
-    rises.then_some(on)
+    Ok((on, rises))
 }
 
 /// An edge's two ends, each vertex with its point.
@@ -248,28 +296,28 @@ fn ends<T: Real>(body: &Body<T>, e: EdgeKey) -> [(VertexKey, Point3<T>); 2] {
     })
 }
 
-/// Whether the vertex is decided above the plane; `None` where it is not,
-/// and not on record.
+/// Whether the vertex is decided above the plane, refused where it is not and
+/// is not on record.
 fn vertex_held<T: Decide>(
     (v, p): (VertexKey, Point3<T>),
     over: Over<T>,
     held: &Held,
     on: &mut OnPlane<T>,
     band: Band,
-) -> Option<bool> {
+) -> Shown<bool> {
     match over.sign(p, band)? {
-        Sign::Positive => Some(true),
+        Sign::Positive => Ok(true),
         Sign::Zero if on.vertices.contains_key(&v) || held.vertices.contains(&v) => {
             on.vertices.insert(v, p);
-            Some(false)
+            Ok(false)
         }
-        Sign::Zero | Sign::Negative => None,
+        Sign::Zero | Sign::Negative => Err(Unshown::No),
     }
 }
 
-/// **An edge that is no seat, read against the plane**: `Some(true)` where a
-/// point of it is above and every least point of it is above or on record,
-/// `Some(false)` where it lies in the plane on record, `None` otherwise.
+/// **An edge that is no seat, read against the plane**: `true` where a point
+/// of it is above and every least point of it is above or on record, `false`
+/// where it lies in the plane on record, and refused otherwise.
 fn edge_held<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     e: EdgeKey,
@@ -277,138 +325,123 @@ fn edge_held<T: geom_brep::ScalarLanes>(
     held: &Held,
     on: &mut OnPlane<T>,
     band: Band,
-) -> Option<bool> {
-    // cover-reader: refuses — an edge's cover's support must lie off the plane, or its whole range on it: a looser cover asks more of the edge and leaves the pair refused
-    let (lo, hi) = edge_cover(body, e).ok()?.range_along(over.origin, over.up);
-    let certified = body.edge(e)?.certified()?;
-    let carrier = certified.carrier();
-    let least = decide(StandsOnRead::EdgeLeast, Margin::of(lo), band);
-    if matches!(least, Ok(Sign::Positive)) {
-        return Some(true);
-    }
-    let spline = matches!(carrier, Curve3::Nurbs(_)) && super::edge_line(body, e).is_none();
-    // A conic's or a line's range is its own, so one that goes below is no
-    // cover's looseness; a spline's may be.
-    if !spline && !matches!(least, Ok(Sign::Zero)) {
-        return None;
-    }
+) -> Shown<bool> {
+    // cover-reader: namesake — the critical points of an edge's height, and no cover
+    let trough = trough_along(body, e, over.up);
     let both = ends(body, e);
-    if matches!(least, Ok(Sign::Zero)) {
-        match decide(StandsOnRead::EdgeMost, Margin::of(hi), band) {
-            Ok(Sign::Zero) => {
-                if !held.edges.contains(&e) {
-                    return None;
-                }
-                on.edges.insert(e);
-                on.vertices.extend(both);
-                return Some(false);
-            }
-            Ok(Sign::Positive) => {}
-            Ok(Sign::Negative) | Err(_) => return None,
+    if let Some(Trough::Spline(curve, (t0, t1))) = trough {
+        // The curve's own cells say more than its cover, which goes below a
+        // plane that the curve stands on.
+        let mut above = false;
+        for end in both {
+            above |= vertex_held(end, over, held, on, band)?;
         }
+        let cells = curve_cells(
+            &curve.value_view(),
+            (t0.value_channel(), t1.value_channel()),
+        );
+        let level = |cells: &Vec<Cell<T::Value>>| {
+            held.edges.contains(&e) && cells.iter().all(|c| c.is_level(over.values(), band))
+        };
+        let cells = cells.ok_or(Unshown::No)?;
+        if !above && level(&cells) {
+            on.edges.insert(e);
+            return Ok(false);
+        }
+        show(rises(cells, over.values(), band))?;
+        return Ok(true);
+    }
+    // cover-reader: refuses — an edge's cover's support must lie off the plane, or its whole range on it: a looser cover asks more of the edge and leaves the pair refused
+    let cover = edge_cover(body, e).map_err(|_| Unshown::No)?;
+    let (lo, hi) = cover.range_along(over.origin, over.up);
+    match decide(StandsOnRead::EdgeLeast, Margin::of(lo), band)? {
+        Sign::Positive => return Ok(true),
+        Sign::Zero => {}
+        Sign::Negative => return Err(Unshown::No),
+    }
+    match decide(StandsOnRead::EdgeMost, Margin::of(hi), band)? {
+        Sign::Zero => {
+            show(held.edges.contains(&e))?;
+            on.edges.insert(e);
+            on.vertices.extend(both);
+            return Ok(false);
+        }
+        Sign::Positive => {}
+        Sign::Negative => return Err(Unshown::No),
     }
     for end in both {
         vertex_held(end, over, held, on, band)?;
     }
-    let clear = match carrier {
-        _ if super::edge_line(body, e).is_some() => true,
-        Curve3::Nurbs(curve) => {
-            let (t0, t1) = certified.params();
-            curve_cells(
-                &curve.value_view(),
-                (t0.value_channel(), t1.value_channel()),
-            )
-            .is_some_and(|cells| rises(cells, over.values(), band))
-        }
-        Curve3::Circle(c) => {
-            let (frame, r) = (c.frame(), c.radius());
-            let basis = ((frame.u_ref(), r), (frame.v_ref(), r));
-            trough_held(body, e, (frame.origin(), basis), over, held, on, band)?
-        }
-        Curve3::Ellipse(c) => {
-            let ((u, v), (a, b)) = (c.plane_basis(), c.semi_axes());
-            let basis = ((u, a), (v, b));
-            trough_held(
-                body,
-                e,
-                (c.centre().coordinates(), basis),
-                over,
-                held,
-                on,
-                band,
-            )?
-        }
-        _ => return None,
-    };
-    clear.then_some(true)
+    if let Trough::At(trough) = trough.ok_or(Unshown::No)? {
+        trough_held(body, e, trough, over, held, on, band)?;
+    }
+    Ok(true)
 }
 
-/// Whether the trough of a conic edge, the one inner point its height can be
+/// That the trough of a conic edge, the one inner point its height can be
 /// least at, is no touch off the record: below the plane, where the edge's
 /// own least height puts it off the edge; at an end, whose vertex answers for
 /// it; off the edge; or a touch of an edge on record.
 fn trough_held<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     e: EdgeKey,
-    (centre, ((u, a), (v, b))): (Point3<T>, ((Vec3<T>, T), (Vec3<T>, T))),
+    trough: Point3<T>,
     over: Over<T>,
     held: &Held,
     on: &mut OnPlane<T>,
     band: Band,
-) -> Option<bool> {
-    let (p, q) = (a * u.dot(over.up), b * v.dot(over.up));
-    let swing = (p.powi(2) + q.powi(2)).sqrt();
-    let trough = centre - (u * (a * p) + v * (b * q)) / swing;
-    match over.sign(trough, band)? {
-        Sign::Positive | Sign::Negative => return Some(true),
-        Sign::Zero => {}
+) -> Shown {
+    if over.sign(trough, band)? != Sign::Zero {
+        return Ok(());
     }
-    let at = |p: Point3<T>| decide(StandsOnRead::Trough, Margin::norm3(trough - p), band);
-    let ends = ends(body, e);
-    if (ends.iter()).any(|&(v, p)| on.vertices.contains_key(&v) && at(p) == Ok(Sign::Zero)) {
-        return Some(true);
+    for (v, p) in ends(body, e) {
+        let from = Margin::norm3(trough - p);
+        // question-mark: which — an end in band of the trough may be the one that holds it
+        let at_end = decide(StandsOnRead::Trough, from, band)? == Sign::Zero;
+        if at_end && on.vertices.contains_key(&v) {
+            return Ok(());
+        }
     }
     if held.edges.contains(&e) {
         on.troughs.push(trough);
-        return Some(true);
+        return Ok(());
     }
     // cover-reader: refuses — the trough must lie off the edge's cover: a looser cover holds more of the carrier and leaves the pair refused
-    let off = edge_cover(body, e)
-        .ok()?
-        .nearest_from(&geom::cover::Site::Point(trough));
-    Some(decide(StandsOnRead::Trough, Margin::of(off), band) == Ok(Sign::Positive))
+    let cover = edge_cover(body, e).map_err(|_| Unshown::No)?;
+    let off = cover.nearest_from(&geom::cover::Site::Point(trough));
+    show(decide(StandsOnRead::Trough, Margin::of(off), band)? == Sign::Positive)
 }
 
-/// Whether every crest of `face`'s carrier toward the plane is above it, off
+/// That every crest of `face`'s carrier toward the plane is above it, off
 /// the face, or on its boundary, which the edges answer for.
 fn crests_held<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     over: Over<T>,
     band: Band,
-) -> bool {
-    let Some(crests) = crate::cover::crests_toward(body, face, -over.up) else {
-        return false;
-    };
-    crests.into_iter().all(|(crest, off_axis)| {
-        match off_axis.map(|rho| decide(StandsOnRead::Sheet, Margin::of(rho), band)) {
-            Some(Ok(Sign::Negative)) => return true,
-            None | Some(Ok(Sign::Positive)) => {}
-            Some(Ok(Sign::Zero) | Err(_)) => return false,
+) -> Shown {
+    // cover-reader: namesake — the carrier's critical points, and no cover
+    let crests = crate::cover::crests_toward(body, face, -over.up).ok_or(Unshown::No)?;
+    for (crest, off_axis) in crests {
+        if let Some(rho) = off_axis {
+            // question-mark: not-a-search — every crest has to stand
+            match decide(StandsOnRead::Sheet, Margin::of(rho), band)? {
+                Sign::Negative => continue,
+                Sign::Positive => {}
+                Sign::Zero => return Err(Unshown::No),
+            }
         }
-        over.sign(crest, band) == Some(Sign::Positive)
-            || matches!(
-                crate::cover::placed(body, face, crest, band),
-                Some(
-                    FaceContainment::Out
-                        | FaceContainment::OnEdge(_)
-                        | FaceContainment::OnVertex(_)
-                )
-            )
-    })
+        // cover-reader: namesake — a point's placement in the face, and no cover
+        let inside = match crate::cover::placement_in_face(body, face, crest, band) {
+            Some(FaceContainment::In) | None => true,
+            Some(_) => false,
+        };
+        show(!inside || over.sign(crest, band)? == Sign::Positive)?;
+    }
+    Ok(())
 }
 
-/// Whether no ruling of a cylinder or a cone runs through the face between
+/// That no ruling of a cylinder or a cone runs through the face between
 /// two points of its boundary on the plane: a chord of either lies on it
 /// only along a ruling, so its middle is off the carrier, or
 /// [`OnPlane::answers_for`] it.
@@ -418,20 +451,20 @@ fn ruling_between<T: geom_brep::ScalarLanes>(
     surface: &Surface<T>,
     on: &OnPlane<T>,
     band: Band,
-) -> bool {
+) -> Shown {
     let points = on.points();
-    pairs(&points).all(|(p, q)| {
-        let middle = p + (q - p) * T::from_f64(0.5);
+    for (p, q) in pairs(&points) {
+        let middle = p.mid(q);
         let off = geom_brep::implicit_residual(surface, middle);
-        match decide(StandsOnRead::Ruling, Margin::of(off), band) {
-            Ok(Sign::Positive | Sign::Negative) => true,
-            Ok(Sign::Zero) => on.answers_for(body, face, middle, band),
-            Err(_) => false,
+        // question-mark: not-a-search — every two points have to be read
+        if decide(StandsOnRead::Ruling, Margin::of(off), band)? == Sign::Zero {
+            on.answers_for(body, face, middle, band)?;
         }
-    })
+    }
+    Ok(())
 }
 
-/// Whether no arc of a torus's lowest circle runs through the face between
+/// That no arc of a torus's lowest circle runs through the face between
 /// two points of its boundary on the plane, where that circle lies in it:
 /// the middles of both arcs between every two are [`OnPlane::answers_for`]ed,
 /// and the point opposite one that is alone.
@@ -442,46 +475,38 @@ fn circle_between<T: geom_brep::ScalarLanes>(
     over: Over<T>,
     on: &OnPlane<T>,
     band: Band,
-) -> bool {
+) -> Shown {
     let (Surface::Torus { frame, .. } | Surface::Spindle { frame, .. }) = surface else {
-        return false;
+        return Err(Unshown::No);
     };
     let (major, minor) = surface.revolved_radii();
     let lean = frame.axis().cross(over.up).norm() * major.abs().max(minor.abs());
-    match decide(StandsOnRead::Lean, Margin::of(lean), band) {
-        Ok(Sign::Positive) => return true,
-        Ok(Sign::Zero) => {}
-        Ok(Sign::Negative) | Err(_) => return false,
-    }
     let centre = frame.origin() - over.up * minor;
-    match over.sign(centre, band) {
-        // Above the plane, or below it, where the crests and the edges read
-        // what of the face holds it.
-        Some(Sign::Positive | Sign::Negative) => return true,
-        Some(Sign::Zero) => {}
-        None => return false,
+    // Where it is above the plane or below it, the crests and the edges read
+    // what the face has of it.
+    if decide(StandsOnRead::Lean, Margin::of(lean), band)? != Sign::Zero
+        || over.sign(centre, band)? != Sign::Zero
+    {
+        return Ok(());
     }
-    if matches!(surface, Surface::Spindle { .. }) {
-        return false;
-    }
+    show(!matches!(surface, Surface::Spindle { .. }))?;
     let points = on.points();
-    let answered = |toward: Vec3<T>| {
-        [toward, -toward]
-            .into_iter()
-            .all(|d| on.answers_for(body, face, centre + d.normalize() * major, band))
-    };
+    let answered = |d: Vec3<T>| on.answers_for(body, face, centre + d.normalize() * major, band);
     if let [p] = points[..] {
-        return on.answers_for(body, face, centre + (centre - p).normalize() * major, band);
+        return answered(centre - p);
     }
-    pairs(&points).all(|(p, q)| {
+    for (p, q) in pairs(&points) {
         let between = (p - centre) + (q - centre);
-        match decide(StandsOnRead::Trough, Margin::norm3(between), band) {
-            Ok(Sign::Positive) => answered(between),
-            // Opposite each other: the two middles are square to them.
-            Ok(Sign::Zero) => answered(over.up.cross(p - centre)),
-            Ok(Sign::Negative) | Err(_) => false,
-        }
-    })
+        // Opposite each other, the two middles are square to them.
+        // question-mark: not-a-search — every two points have to be read
+        let toward = match decide(StandsOnRead::Trough, Margin::norm3(between), band)? {
+            Sign::Zero => over.up.cross(p - centre),
+            Sign::Positive | Sign::Negative => between,
+        };
+        answered(toward)?;
+        answered(-toward)?;
+    }
+    Ok(())
 }
 
 /// Every two of `points`.
@@ -489,7 +514,7 @@ fn pairs<T: Real>(points: &[Point3<T>]) -> impl Iterator<Item = (Point3<T>, Poin
     (points.iter().enumerate()).flat_map(|(i, &p)| points[i + 1..].iter().map(move |&q| (p, q)))
 }
 
-/// Whether the height has no least point inside a face on a spline chart
+/// That the height has no least point inside a face on a spline chart
 /// ([`rises`]), read over the window its trim lies in; over the whole chart
 /// where the trim does not read.
 fn inside_rises<T: Decide>(
@@ -498,10 +523,10 @@ fn inside_rises<T: Decide>(
     chart: &geom::NurbsSurface<T>,
     over: Over<T::Value>,
     band: Band,
-) -> bool {
+) -> Shown {
     let values = chart.value_view();
     let Some(patches) = bezier_cells(&values) else {
-        return false;
+        return Err(Unshown::No);
     };
     let (ku, kv) = (values.knot_values_u(), values.knot_values_v());
     let (nu, nv) = values.control_counts();
@@ -516,7 +541,7 @@ fn inside_rises<T: Decide>(
     let ends_v = chart_ends(&row(0, false), &row(nv - 1, false), band);
     let (su, sv) = (sides_along(ku, ends_u), sides_along(kv, ends_v));
     if patches.len() != su.len() * sv.len() {
-        return false;
+        return Err(Unshown::No);
     }
     let window = Trim::of(
         body,
@@ -549,7 +574,7 @@ fn inside_rises<T: Decide>(
             patch,
         })
     });
-    rises(cells.collect(), over, band)
+    show(rises(cells.collect(), over, band))
 }
 
 /// **What a side of a cell is to the inside of the curve or the face.**
@@ -630,7 +655,9 @@ pub(crate) fn sides_along<T: Decide>(
 ///
 /// Each is a Bernstein form with no coefficient past nought the wrong way:
 /// inside the cell it is above nought where one coefficient is, and on a side
-/// or at a corner where one there is. A cell that neither answers for is
+/// or at a corner where one there is. "Past nought" is the band's: a
+/// coefficient read Zero may be below nought by less than the band, and the
+/// height with it. A cell that neither answers for is
 /// halved, down to the band and up to [`MOST_CELLS`].
 fn rises<T: Decide<Value = T>>(mut open: Vec<Cell<T>>, over: Over<T>, band: Band) -> bool {
     let mut visits = 0;
@@ -655,6 +682,14 @@ fn rises<T: Decide<Value = T>>(mut open: Vec<Cell<T>>, over: Over<T>, band: Band
 }
 
 impl<T: Decide<Value = T>> Cell<T> {
+    /// Whether every control height is on the plane.
+    fn is_level(&self, over: Over<T>, band: Band) -> bool {
+        Heights::of(&self.patch, over).heights().iter().all(|&h| {
+            let why = "an edge on record that is not shown level is read for its rise";
+            one_sided(StandsOnRead::Rise, Margin::of(h), band, why).shows() == Some(Sign::Zero)
+        })
+    }
+
     fn is_clear(&self, over: Over<T>, band: Band, wanting: &mut Wanting) -> bool {
         let (pu, pv) = (self.patch.pu, self.patch.pv);
         let net = Heights::of(&self.patch, over);
@@ -748,7 +783,7 @@ impl<T: Decide<Value = T>> Cell<T> {
 
 /// A whole number as a constant.
 fn count<T: Real>(n: usize) -> T {
-    T::from_f64(n as f64)
+    T::integer(n)
 }
 
 /// A cell's height as a rational Bernstein form: `up` its control heights

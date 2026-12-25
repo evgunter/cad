@@ -14,7 +14,7 @@ use geom_core::{Affine3, Point2, Point3, RigidMotion, Tol, Vec3};
 use profile::SketchPlane;
 use profile::test_support::bulge_loop;
 use sweep::test_support::{
-    brick, extruded, lofted_cylinder, revolved_about_y, sketch_at, turn_about,
+    ball_poled, brick, extruded, finished, lofted_cylinder, revolved_about_y, sketch_at, turn_about,
 };
 use topo::{
     Body, Cell, Cited, Cites, Contact, ContactRecords, ValidationError, validate_pseudomanifold,
@@ -292,6 +292,61 @@ fn corner_and_tangent() -> Body<f64> {
         (0.9, 1.8, 0.0),
         (0.0, 1.8, 0.0),
     ])
+}
+
+/// The part of a ball of radius 0.5 about height `z` between the heights of
+/// `kept`, its poles cut away with the rest: its round wall is one face, and
+/// its rim the whole of that face's boundary.
+fn cap(z: f64, kept: (f64, f64)) -> Body<f64> {
+    let (centre, pole) = (Vec3::new(0.0, 0.0, z), Vec3::new(1.0, 0.0, 0.0));
+    let ball = finished("the ball", ball_poled(0.5, centre, pole, tol()), tol());
+    let part = brick::<f64>((-2.0, 2.0), (-2.0, 2.0), kept, tol());
+    let part = finished("the part kept", part, tol());
+    match topo::intersect(&ball, &part, tol()) {
+        Ok(topo::BooleanResult::Body(b)) => b.body.into_body(),
+        other => panic!("the cap: {:?}", other.map(|_| "empty")),
+    }
+}
+
+/// Half a torus on its two rims at the plate's top, `up` from it or down.
+fn half_torus(up: bool) -> Body<f64> {
+    let outline = [(0.4, 1.0, 0.0), (1.0, 1.0, 1.0)];
+    let under = [(0.4, 1.0, 1.0), (1.0, 1.0, 0.0)];
+    revolved(if up { &outline } else { &under })
+}
+
+/// How many of the body's vertices, a pole that is one included, are off the
+/// plate's top.
+fn off_the_top(body: &Body<f64>) -> usize {
+    let on = |p: Point3<f64>| (p.z - 1.0).abs() < 1e-9;
+    (body.vertex_points()).filter(|&(_, p)| !on(p)).count()
+}
+
+#[test]
+fn a_wall_on_the_plate_by_its_whole_boundary_is_sound() {
+    for (what, post) in [
+        ("a dome on its rim", cap(0.8, (1.0, 3.0))),
+        ("half a torus on its two rims", half_torus(true)),
+    ] {
+        assert_eq!(off_the_top(&post), 0, "{what}: its boundary is on the top");
+        sound(what, &post);
+    }
+    let up = Vec3::new(0.0, 0.0, 1.0);
+    sound(
+        "a ball on its pole",
+        &ball_poled(0.5, Vec3::new(0.0, 0.0, 1.5), up, tol()),
+    );
+}
+
+#[test]
+fn a_wall_below_the_plate_by_its_whole_boundary_is_never_sound() {
+    for (what, post) in [
+        ("a bowl below its rim", cap(1.2, (-1.0, 1.0))),
+        ("half a torus below its two rims", half_torus(false)),
+    ] {
+        assert_eq!(off_the_top(&post), 0, "{what}: its boundary is on the top");
+        never_sound(what, &post);
+    }
 }
 
 #[test]

@@ -230,9 +230,10 @@ fn face_vertices(body: &Body<f64>, f: FaceKey) -> Vec<topo::VertexKey> {
 }
 
 /// **The walls of a round post stand on its seat and nowhere else**, so the
-/// one finding is the seat, with a corner of the foot on record and without:
-/// the record names that corner, and adds no wall to the findings and takes
-/// none from them.
+/// one pair of faces that a finding names is the seat, with a corner of the
+/// foot on record and without: the record names that corner, and adds no wall
+/// to the findings and takes none from them. (The corner without its seat
+/// leaves the two solids unplaced, which no wall is party to.)
 #[test]
 fn a_corner_on_record_says_nothing_of_the_walls() {
     let body = assembly(&brick(0.0, 1.0), &cylinder(1.0, 0.0));
@@ -266,15 +267,18 @@ fn a_corner_on_record_says_nothing_of_the_walls() {
             .expect_err("an undeclared rest must be reported");
         let found = rests(&errors);
         assert!(
-            errors.iter().all(|e| matches!(
-                e,
+            errors.iter().all(|e| match e {
                 ValidationError::UnrecordedContact {
                     contact: topo::CensusContact::ConformalPatch { .. },
                     ..
+                } => true,
+                ValidationError::CensusUndecidable { a, b, .. } => {
+                    matches!((a, b), (EntityId::Solid(_), EntityId::Solid(_)))
                 }
-            )) && found.len() == 1
+                _ => false,
+            }) && found.len() == 1
                 && names_pair(&found, (brick_top, cap)),
-            "{held} on record: the seat is the one finding: {errors:?}"
+            "{held} on record: the seat is the one pair of faces: {errors:?}"
         );
     }
 }

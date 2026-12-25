@@ -14347,10 +14347,12 @@ fn backstop_face_proximity<T: Decide + crate::props::AtRestPolicy + Bounds>(
     // nowhere else. The pair is clear where every touch of theirs is on
     // record ([`stands_on::touches_as_recorded`]), either side the plane.
     let held = |a: &ProximityFace<T>, b: &ProximityFace<T>| {
-        [(a, b), (b, a)].map(|(w, f)| {
-            let held = (f.planar).then(|| declared.held_on(body, w.face, f.face))?;
-            (!held.is_empty()).then_some((w.face, f.face, held))
-        })
+        [(a, b), (b, a)]
+            .into_iter()
+            .filter(|(_, f)| f.planar)
+            .map(|(w, f)| (w.face, f.face, declared.held_on(body, w.face, f.face)))
+            .filter(|(.., held)| !held.is_empty())
+            .collect::<Vec<_>>()
     };
     // The pre-filter over the reach boxes themselves (`Trees` docs): a
     // pair whose padded reach boxes are disjoint on an axis is one the
@@ -14459,12 +14461,28 @@ fn backstop_face_proximity<T: Decide + crate::props::AtRestPolicy + Bounds>(
                 // unread.
                 let on_record = held(a, b);
                 let meets = met.contains(&(a.face, b.face));
-                let clear = (!meets || on_record.iter().any(Option::is_some))
+                let clear = (!meets || !on_record.is_empty())
                     && read_candidate(BACKSTOP_REACHES, [i, j], || {
-                        let as_recorded = |(w, f, held): &(FK, FK, stands_on::Held)| {
-                            stands_on::touches_as_recorded((body, *w), (body, *f), held, band)
-                        };
-                        if on_record.iter().flatten().any(as_recorded) {
+                        let stands = k_stats::read_in_turn(
+                            StandsOnRead::Stands,
+                            &on_record,
+                            |(w, f, held)| {
+                                let shown = stands_on::touches_as_recorded(
+                                    (body, *w),
+                                    (body, *f),
+                                    held,
+                                    band,
+                                );
+                                Ok::<_, core::convert::Infallible>(match shown {
+                                    Ok(()) => Ok(Sign::Positive),
+                                    Err(why) => Err(Ended {
+                                        ending: why.ending(),
+                                        report: (),
+                                    }),
+                                })
+                            },
+                        );
+                        if matches!(stands, Ok(Ok(_))) {
                             return (CandidateRead::Clear, true);
                         }
                         if meets {
