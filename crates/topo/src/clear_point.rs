@@ -48,7 +48,7 @@ use core::ops::Range;
 /// From how many places on the edges a disc is grown at one level, and from
 /// how many corners between them, from as many on their pieces, and beside
 /// how many edges a point is looked at.
-// work-bound: unsettled — as `LEVELS`: loops of more edges are looked at from this many places (work/scalar/a-mean-width-or-thickness-is-not-a-distance-margin)
+// work-bound: construction — where the search looks: another number finds another point, or none, or sees a second lobe of a loop that crosses itself; the side is certified at whichever is found
 const LOOKED: usize = 256;
 
 /// Beside how many places of a loop a point is looked at, at the least,
@@ -60,7 +60,7 @@ const LOOKED_BESIDE: usize = 4;
 /// The levels: the first grows discs at the edges' middles, and each
 /// after it half way between the places before, and at the corners that
 /// those before it passed over.
-// work-bound: unsettled — no point is found, the side is left unread, and check 6 passes the face without a word (work/scalar/a-mean-width-or-thickness-is-not-a-distance-margin)
+// work-bound: construction — as `LOOKED`: past the last level no point is found, and the side is left unread
 const LEVELS: u32 = 4;
 
 /// How often a disc's radius is bisected at most, and the factor between
@@ -82,7 +82,7 @@ const FAN: [f64; 3] = [0.5, 0.2, 0.8];
 
 /// From how many of the best places the widest disc is moved along its
 /// edge, and how often the step is halved.
-// work-bound: unsettled — as `LEVELS`: the places past it are not moved from (work/scalar/a-mean-width-or-thickness-is-not-a-distance-margin)
+// work-bound: construction — as `LOOKED`: the places past it are not moved from
 const MOVED: usize = 4;
 /// See [`MOVED`].
 // work-bound: unspendable — every step is taken, and how wide the disc comes turns on how many

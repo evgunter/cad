@@ -129,7 +129,7 @@ const PIECES: Cap = Cap::new(
 
 /// How often a piece of a chain is halved before a point beside it is
 /// given up: the bits of its coordinates.
-// work-bound: unsettled — the point is passed over, and with no other the side is left unread, which check 6 passes without a word (work/scalar/a-mean-width-or-thickness-is-not-a-distance-margin)
+// work-bound: floor — the bits of a coordinate: a piece halved this often halves no further, and the point is passed over
 const HALVED: usize = 60;
 
 /// The most periods that a point is moved by: a chart that takes more has
@@ -155,7 +155,7 @@ const RUNS_ON: f64 = 1.0 - 1e-4;
 const CHORDS: usize = 16;
 
 /// How often the search moves a parameter towards an edge's nearest point.
-// work-bound: unsettled — a point's clearance reads greater than it is, and a side not found is passed by check 6 without a word (work/scalar/a-mean-width-or-thickness-is-not-a-distance-margin)
+// work-bound: construction — a point's clearance reads greater than it is, so another point may be tried first; the side is certified at whichever is found
 const FOOT_STEPS: usize = 6;
 
 /// **An edge of a loop in space**: its carrier over its span, and the

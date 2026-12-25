@@ -817,13 +817,14 @@ header what it cannot see.
 - **A site that is `unsettled` names this row**, and the gate reds when the row
   closes: whoever closes it settles them, or gives them a row of their own.
 - **`topo` (2026-12-25)**, 95 constants, four of which name a loop's bare number:
-  39 `cap` (all still a bare integer), 29 `unspendable`, 20 `construction`, 6
-  `unsettled` and 1 `floor` (`MOST_PIECES`).
+  39 `cap` (all still a bare integer), 29 `unspendable`, 24 `construction`, 1
+  `unsettled` and 2 `floor` (`MOST_PIECES`, `HALVED`).
   - *`unsettled`, on `work/scalar/a-mean-width-or-thickness-is-not-a-distance-margin.md`:*
-    what ends the search for a point off a spline face's loops
-    (`clear_point.rs` `LOOKED`, `LEVELS`, `MOVED`; `spline_trim/side.rs`
-    `PIECES`, `HALVED`, `FOOT_STEPS`). Check 6 passes a face whose side they
-    leave unread, and that row is to make it refuse.
+    `spline_trim/side.rs` `PIECES`. Check 6 passes a face whose side it leaves
+    unread. Once check 6 refuses that as a bound that ran out, it is a cap.
+  - *The search for a point off a spline face's loops* (`clear_point.rs`
+    `LOOKED`, `LEVELS`, `MOVED`; `side.rs` `FOOT_STEPS`) is construction, as the
+    module says: another number is another search. No refusal names one of them.
   - *One route of two:* `PIECE_DEPTH`, `SHIFTS`, `PIECE_VISITS` and `HALVINGS`
     refuse for a ring. For a point on a spline face another cell answers, and the
     chart point handed back is that cell's, so they are construction.
