@@ -1413,7 +1413,8 @@ impl<T: Decide> Body<T> {
     }
 
     /// **The rows a kill owes the loops it releases**: where the killed
-    /// edge is a null edge, the site mint over each face of `read` — the
+    /// edge has no carrier (a null edge, or one the merge withholds the
+    /// curve of), the site mint over each face of `read` — the
     /// faces its halves are on that the kill keeps — that a loop it
     /// releases leaves with a gap ([`crate::pcurves::releases_a_gap`]),
     /// `site` describing the face as the kill leaves it, its rewired

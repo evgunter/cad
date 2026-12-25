@@ -235,9 +235,7 @@ impl<T: Decide> Body<T> {
             .collect();
         let mut reaper = self.orphan_reaper(&released);
         for &edge in &edges {
-            let none = self.curves.insert(crate::null::CurveGeom::NoCarrier(
-                crate::null::NoCarrier::Withheld,
-            ));
+            let none = self.add_withheld_curve();
             let Some(e) = self.get_edge_mut(edge) else {
                 unreachable!("{edge:?} is a boundary edge of a face the plan walked")
             };
@@ -1743,7 +1741,7 @@ impl<T: Decide> Body<T> {
 
     /// Whether [`Body::description_rows`] plans `face` for `edge`: one
     /// of `edge`'s halves is on it, and it is off a spline or pending chart unless
-    /// `edge` is null. The one home of that decision: the
+    /// `edge` has no carrier. The one home of that decision: the
     /// description plans a half's face by it, and
     /// [`Body::kev_describing`](crate::construction::Construct::kev_describing)'s released-loop plan leaves such a face
     /// to the description's. `edge` and `face` are ones the caller

@@ -113,7 +113,8 @@ impl StoredRows {
     /// The loops of the face a null edge holds open ([`held_open`]), in
     /// walk order. Empty, with nothing read, on a face that misses no
     /// row: a null half never stores one, since every row derives from
-    /// its half's carrier and a null edge has none.
+    /// its half's carrier and a null edge has none. An edge the merge
+    /// withholds the curve of holds its loops open as a null edge does.
     #[track_caller]
     pub(crate) fn open_loops<T: Decide>(&self, body: &Body<T>) -> Vec<LoopKey> {
         if self.gaps.is_empty() {

@@ -2601,6 +2601,7 @@ fn wrong_key(&self, he: K, other: K, from: F) -> Result<Live, E> {
             // re-stated, or every entry walked.
             ("topo/src/body.rs", "add_curve"),
             ("topo/src/body.rs", "add_null_curve"),
+            ("topo/src/body.rs", "add_withheld_curve"),
             ("topo/src/body.rs", "remove_curve_if_orphaned"),
             ("topo/src/body.rs", "remove_surface_if_orphaned"),
             ("topo/src/body.rs", "release_curve"),

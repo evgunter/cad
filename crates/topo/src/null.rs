@@ -241,7 +241,7 @@ impl<T: Real> CurveGeom<T> {
 
     /// **What an edge on this entry is to a boundary that runs along
     /// it** ([`EdgeExtent`]), `one_point` whether its two ends sit on one
-    /// point: the one predicate, read by [`crate::live`]'s classification
+    /// point: the predicate read by [`crate::live`]'s classification
     /// of a loop and by [`is_placeholder`].
     pub(crate) fn extent(&self, one_point: impl FnOnce() -> bool) -> EdgeExtent {
         match self {
@@ -281,7 +281,9 @@ impl<T: Real> CurveGeom<T> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum EdgeExtent {
     /// It goes somewhere: a carrier, a withheld edge, or a null edge or
-    /// joint whose ends have parted. The last two are gaps in the boundary.
+    /// joint whose ends have parted. A parted null edge or joint is a gap in
+    /// the boundary. A withheld edge is not, so a reader that takes a gap
+    /// for its chord is not to run while the merge withholds one.
     Extent,
     /// A null edge or a null joint whose two ends sit on one point: a
     /// zero-length copy of a vertex.

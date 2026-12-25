@@ -1269,6 +1269,109 @@ fn a_refusing_gate_sets_aside_its_class_and_no_other() {
     one_body(&whole);
 }
 
+/// **The runs of one class end alike wherever each stands in the arena**,
+/// though the act withholds edges of one that rest on neither record. One
+/// notch's second record exchanges the channels and names the cut, the
+/// other's runs alike, and the four faces are one class. Both merge, and
+/// each group comes out in its run's place, whichever notch is first in
+/// the arena and whichever face is listed first.
+///
+/// Red where a class's runs are staged one by one, each settled on its own
+/// trial: the edges of the run not yet staged are asked to rest, and the
+/// exchanged notch's miss.
+#[test]
+fn a_classs_runs_merge_together_whichever_is_first() {
+    let tol = Tol::witness();
+    let notch = |how| {
+        let mut body = notched_dome(tol).0;
+        let faces = side_by_side(std::slice::from_ref(&body)).1[0];
+        on_two_records(&mut body, faces, how, tol);
+        body
+    };
+    let (crossed, alike) = (notch((Copied::Exchanged, 1)), notch((Copied::Alike, 0)));
+    let mut ends = Vec::new();
+    for (first, parts) in [
+        ("exchanged", [crossed.clone(), alike.clone()]),
+        ("alike", [alike, crossed]),
+    ] {
+        let (found, walls) = side_by_side(&parts);
+        let faces = [walls[0][0], walls[0][1], walls[1][0], walls[1][1]];
+        for listed in 0..4 {
+            let pose = format!("{first} first in the arena, listed {listed}");
+            let mut order = faces;
+            order.rotate_left(listed);
+            let mut body = found.clone();
+            let class = faces_as_one_class(&body, order);
+            let outcome = body
+                .merge_coplanar_faces_glued_unjoined(&[class], tol)
+                .unwrap_or_else(|e| panic!("{pose}: {e:?}"));
+            assert!(outcome.skipped.is_empty(), "{pose}: {outcome:?}");
+            let [one, two] = &outcome.groups[..] else {
+                panic!("{pose}: {outcome:?}")
+            };
+            for (group, wall) in [one, two].into_iter().zip(&walls) {
+                assert!(wall.contains(&group.kept), "{pose}: {group:?}");
+                assert_eq!(group.killed_edges.len(), 3, "{pose}: {group:?}");
+            }
+            ends.push((pose, body));
+        }
+    }
+    one_body(&ends);
+}
+
+/// **Two classes that each withhold edges end each as it would alone.** An
+/// island whose rim outlives its run and a notch that merges, each on two
+/// records and each a class of its own: the notch merges and the island is
+/// skipped for its closure, whichever is first in the arena, whichever
+/// class is listed first and whichever of its faces.
+///
+/// Red where a class's stage takes in another class's runs: their act has
+/// not run yet.
+#[test]
+fn two_classes_that_withhold_edges_are_each_staged_alone() {
+    let tol = Tol::witness();
+    let two = |mut body: Body<f64>| {
+        let faces = side_by_side(std::slice::from_ref(&body)).1[0];
+        on_two_records(&mut body, faces, (Copied::Alike, 1), tol);
+        body
+    };
+    let (island, notch) = (two(islanded(tol)), two(notched_dome(tol).0));
+    let mut ends = Vec::new();
+    for at in [0, 1] {
+        let mut parts = vec![notch.clone()];
+        parts.insert(at, island.clone());
+        let (found, walls) = side_by_side(&parts);
+        let rim = between(&found, walls[at]);
+        for (listed, turned) in [(0, false), (0, true), (1, false), (1, true)] {
+            let pose = format!("the island {at} in the arena, listed {listed}, {turned}");
+            let mut body = found.clone();
+            let mut classes: Vec<_> = walls
+                .iter()
+                .map(|w| faces_as_one_class(&body, [w[listed], w[1 - listed]]))
+                .collect();
+            if turned {
+                classes.reverse();
+            }
+            let outcome = body
+                .merge_coplanar_faces_glued_unjoined(&classes, tol)
+                .unwrap_or_else(|e| panic!("{pose}: {e:?}"));
+            let ([group], [skip]) = (&outcome.groups[..], &outcome.skipped[..]) else {
+                panic!("{pose}: {outcome:?}")
+            };
+            assert!(walls[1 - at].contains(&group.kept), "{pose}: {group:?}");
+            assert_eq!(group.killed_edges.len(), 3, "{pose}: {group:?}");
+            assert!(
+                matches!(skip.reason, MergeCoplanarError::PeriodClosure { .. })
+                    && skip.faces.iter().all(|f| walls[at].contains(f)),
+                "{pose}: {skip:?}"
+            );
+            rests_where_it_runs(&body, &rim, tol);
+            ends.push((pose, body));
+        }
+    }
+    one_body(&ends);
+}
+
 /// The unit cube whose flat top is a spline, with a round island in it: a
 /// smooth loop about the top's middle, one closed edge at one vertex.
 fn round_islanded(tol: Tol) -> (Body<f64>, [FaceKey; 2]) {

@@ -518,9 +518,10 @@ pub enum MergeCoplanarError {
         /// The tier-1/2 failures of the abandoned attempt.
         errors: Vec<ValidationError>,
     },
-    /// ONE group's staged trial failed tier 2, so that group is not
-    /// adopted. Scope is the single group, named by the record that
-    /// carries this ([`SkippedMerge::faces`]); the run continues and
+    /// ONE staged trial failed tier 2, so what it staged is not adopted:
+    /// a single group, or every group of a class whose act withheld an
+    /// edge, each named by a record that carries this
+    /// ([`SkippedMerge::faces`]); the run continues and
     /// `work` is exactly as it was before the trial. The kernel
     /// raises it only under [`GroupRegime::RecordsASkip`] — the
     /// refusing regime runs no sub-stage gate — so it never appears
@@ -2345,10 +2346,13 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     /// group forms, for the reason [`MergeKind`] gives.
     ///
     /// The recording side is bounded the same way the refusing side
-    /// is: each such group is refused before any write, or staged on its
-    /// own clone behind its own tier-2 gate, so a recorded skip leaves the run exactly as it
-    /// was — never a partial commit, and the unglued curved adjacency
-    /// persists in the cut-carrying form the operands already carried.
+    /// is: each such group is refused before any write, or staged on a
+    /// clone behind a tier-2 gate, its own or its class's where the act
+    /// withheld an edge. So a recorded skip is never a partial commit: the
+    /// run keeps every face, edge and vertex it had, in the cut-carrying
+    /// form the operands already carried. A run of a class that was moved
+    /// onto one record stays on it, its cut described there and its cut's
+    /// rows left to the finish.
     ///
     /// The door ends with the join ([`Body::join_edges`](crate::construction::Construct::join_edges), recorded in
     /// [`MergeCoplanarOutcome::joins`]), so the body it leaves has
@@ -2635,8 +2639,10 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         // refusals and an arena fault escapes it under both regimes.
         // The recording arm additionally clones a trial and runs its
         // own tier-2 gate, for every group not read beforehand as closing
-        // its period: the price of letting the rest of the run commit. A pending run has no regime and no
-        // surgery: it is set aside here, its faces already named.
+        // its period: the price of letting the rest of the run commit. The
+        // groups of a class whose act withheld an edge share one trial and
+        // one gate. A pending run has no regime and no surgery: it is set
+        // aside here, its faces already named.
         //
         // One surgery scope over `work` for the whole run: the ring
         // surgery inside every `merge_group` is this door's, and the
@@ -2703,6 +2709,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                     let description = surgery.kept_description(&group);
                     surgery.rechart_survivor(rep, description);
                     merged_at.insert(g, surgery.merge_group(rep, &rest, kind, tol)?);
+                    // Empty on a plane, whose edges need no withholding.
                     settle(&mut surgery, withheld)?;
                 }
                 GroupRegime::RecordsASkip => {
