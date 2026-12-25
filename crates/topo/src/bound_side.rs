@@ -1762,7 +1762,7 @@ mod tests {
         );
         let cone = geom::Surface::Cone {
             frame: geom::Frame::new(o, z, x),
-            half_angle: geom::HalfAngle::fixture(0.5),
+            slope: geom::ConeSlope::fixture_half_angle(0.5),
         };
         let apex = FaceDatum::of_face(
             OutwardNormal::from_chart(
@@ -2043,7 +2043,7 @@ mod tests {
                 "cone",
                 geom::Surface::Cone {
                     frame: geom::Frame::new(o, a, u),
-                    half_angle: geom::HalfAngle::fixture(0.5),
+                    slope: geom::ConeSlope::fixture_half_angle(0.5),
                 },
             ),
             (
@@ -2358,7 +2358,7 @@ mod tests {
         );
         let cone = geom::Surface::Cone {
             frame: geom::Frame::new(o, z, x),
-            half_angle: geom::HalfAngle::fixture(q),
+            slope: geom::ConeSlope::fixture_half_angle(q),
         };
         let p = pt(1.0, 0.0, 1.0);
         let n = v(1.0, 0.0, -1.0).normalize();

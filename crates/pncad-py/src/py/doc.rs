@@ -4303,7 +4303,7 @@ impl Var {
     /// **What the variable holds** (VR3, D10), fixed at minting: a
     /// scalar's dimension word (`"length"`, `"angle"`, `"scalar"`,
     /// `"count"`), a pose's (`"point"`, `"direction"`, `"axis"`,
-    /// `"plane"`, `"frame"`) or a shape's (`"body"`, `"bodies"`,
+    /// `"plane"`, `"pivot"`, `"flag"`, `"frame"`) or a shape's (`"body"`, `"bodies"`,
     /// `"profile"`). `None` for a handle read where the document held
     /// no such variable.
     #[getter]

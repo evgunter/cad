@@ -197,7 +197,7 @@ fn what_the_faces_do_not_say_is_not_read() {
     );
     let cone = Surface::Cone {
         frame: Frame::new(P::origin(), V::unit_z(), V::unit_x()),
-        half_angle: geom::HalfAngle::fixture(0.5),
+        slope: geom::ConeSlope::fixture_half_angle(0.5),
     };
     let ruling = V::new(0.5_f64.sin(), 0.0, 0.5_f64.cos());
     let from_apex = straight(P::origin(), P::origin() + ruling);
