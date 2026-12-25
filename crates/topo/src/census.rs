@@ -2420,7 +2420,8 @@ impl<T: geom::StoresFoot> Leaving<'_, T> {
     ///   the point is moves that angle's sign, and it says nothing.
     ///
     /// [`Leave::Unread`] where a sign escalated, or no reading decided whether
-    /// a touch holds the point.
+    /// a touch holds the point, and [`Leave::Open`] where none did of two that
+    /// leave further round by a bend too tight to order them.
     fn of(&self, x: Ray<T>, y: Ray<T>) -> Leave {
         let (dx, dy) = (x.side.dir().get(), y.side.dir().get());
         let past = |read: CensusRead, by: T| {
