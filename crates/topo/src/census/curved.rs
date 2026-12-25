@@ -1498,9 +1498,9 @@ mod tests {
     /// it is read as where they meet.** `y = x²/2r` and `z = x²/2r` touch at
     /// the origin and lie within the band's zero of each other for some way
     /// either side, so the two orders read it at points up to `11ε` apart
-    /// (`geom_brep::curve_pair::MeetRefusal::unplaced`). At `r = 320ε` the
-    /// walk's budget refuses, and at the others the spread. Each is pushed
-    /// on both edges.
+    /// (`geom_brep::curve_pair::MeetRefusal::unplaced`). At `r = 320ε` a
+    /// decision of the walk's falls in the band, one escalation; at the others
+    /// the spread refuses, pushed on both edges.
     ///
     /// Red where the refusal lists the meeting among those found: each order
     /// reads its own point, with nothing pushed.
@@ -1528,14 +1528,14 @@ mod tests {
                 }),
             )
         };
-        for radii in [32.0, 100.0, 320.0] {
+        for (radii, pushed) in [(32.0, 2), (100.0, 2), (320.0, 1)] {
             let r = radii * Tol::witness().eps();
             let x = parabola(r, -r, r, Vec3::unit_y());
             let y = parabola(r, -0.83 * r, 0.9 * r, Vec3::unit_z());
             for (a, b) in [(&x, &y), (&y, &x)] {
                 let (met, errors) = meet(a, b);
                 assert!(
-                    met.is_none() && errors.len() == 2,
+                    met.is_none() && errors.len() == pushed,
                     "radius {radii}ε: {met:?}, {errors:?}"
                 );
             }
