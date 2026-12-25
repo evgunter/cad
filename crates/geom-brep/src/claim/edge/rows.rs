@@ -690,6 +690,68 @@ fn two_splines_in_no_common_plane_refuse() {
     );
 }
 
+/// A cubic beside a helix of the unit cylinder, from `(1, 0, 0)` at the angle `slope` over its rim.
+fn on_the_shaft(slope: f64, length: f64) -> Edge {
+    let (turn, rise) = (length * slope.cos(), length * slope.sin());
+    let (s, c) = turn.sin_cos();
+    let start = Point3::new(1.0, 0.0, 0.0);
+    let end = Point3::new(c, s, rise);
+    let leaves = Vec3::new(0.0, turn, rise) / 3.0;
+    let arrives = Vec3::new(-s * turn, c * turn, rise) / 3.0;
+    let knots = vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0];
+    net(knots, vec![start, start + leaves, end - arrives, end])
+}
+
+/// **Two fitted curves of a turning face that leave at an angle read the
+/// side they leave on**, in no common plane and with no wall: about their
+/// common point they stand clear of each other before either turns off the
+/// face's plane there. Seams of a rod crossing a cone's side are two.
+#[test]
+fn two_splines_of_a_shaft_at_an_angle_read_the_side_they_leave_on() {
+    let (cylinder, n) = (unit_cylinder(), Vec3::unit_x());
+    for (slope, length) in [(0.02, 0.5), (0.3, 0.1), (0.3, 1.0), (-0.9, 0.5), (0.9, 2.0)] {
+        for turned in [0.0, 0.7] {
+            let (first, second) = (
+                on_the_shaft(turned + slope, length),
+                on_the_shaft(turned, 0.4),
+            );
+            for (a, b, left) in [
+                (&first, &second, slope > 0.0),
+                (&second, &first, slope < 0.0),
+            ] {
+                let name = format!("{slope} over {length}, from {turned}");
+                let Ok(EdgeSide::Clear(clear)) = read_on(&cylinder, n, a, b) else {
+                    panic!("{name}: {:?}", read_on(&cylinder, n, a, b));
+                };
+                assert_eq!(clear.side() == NonzeroSign::Positive, left, "{name}");
+            }
+        }
+    }
+}
+
+/// **An edge that comes back beside the point is not read by how it
+/// leaves**: what is read about the point is a side of the whole edge only
+/// where the rest of it stays away.
+#[test]
+fn an_edge_that_comes_back_beside_the_point_has_no_side_by_how_it_leaves() {
+    let first = on_the_shaft(0.3, 1e-5);
+    let start = Point3::new(1.0, 0.0, 0.0);
+    let loops_to = |z: f64| {
+        let knots = vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0];
+        let out = start + Vec3::new(0.0, 1.0, 0.0);
+        let round = start + Vec3::new(-1.0, 0.0, 1.0);
+        net(
+            knots,
+            vec![start, out, round, start + Vec3::new(0.0, 0.0, z)],
+        )
+    };
+    let read = |z| read_on(&unit_cylinder(), Vec3::unit_x(), &first, &loops_to(z));
+    let away = read(1e-2);
+    assert!(matches!(away, Ok(EdgeSide::Clear(_))), "{away:?}");
+    let back = read(3e-6);
+    assert!(matches!(back, Err(EdgeSideRefusal::Unread(_))), "{back:?}");
+}
+
 /// **The claims a side holds**: the part runs from the point to the known
 /// point, on the shorter edge, and the known point stands past the band
 /// off the other.
