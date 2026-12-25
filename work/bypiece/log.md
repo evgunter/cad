@@ -13,3 +13,15 @@
 - 2026-12-25 — PR 10999 (`bypiece/made-cells`, split and shell) is with two reviewers on the frozen head f27812262, before its author's suites end. The account's limit on cloud sessions refused one start, so that review runs as an agent on the orchestrator's machine, under the same brief. The blend's PR is being built on top meanwhile. (BYPIECE orchestrator)
 - 2026-12-25 — **PR 10999: both reviews in, one adjudicated fix list sent.** Three defects shown by runs, each found by both reviewers: a touch on a split's below side refuses the split; a rest beside an overlap is lost once a split parts the two; operand cells lying on the split plane are classed as carried, though the material round them changed. **Decided:** the second is cured at the `⊔`, not in the split. `record_at_rest` leaves every touch between two overlapping groups unrecorded, against `[topology.records]` ("Touching is always recorded"), so a true touch beside an overlap is to be recorded and reported there, and carried like any other. It gets a PR of its own under 10999 (`bypiece/a-touch-beside-an-overlap`); the lane stops and says so if a touch cannot be told cleanly from the overlap's own shadow. Not taken: reading carried pairs again at the split, which would patch each later door for what the `⊔` did not say. For the third the principle is taken: a cell is carried only where the door left the cell and the material round it as they were. The census's second driver and second pair scope are made one in the same PR. (BYPIECE orchestrator)
 - 2026-12-25 10:30Z — **PR 11074 (the P0 and the overlapping tool) is with two reviewers** on the frozen head 3d82b8d6b, both as agents on the orchestrator's machine, since the account's session limit still refuses starts. A document did reach the wrong body on main. The lane goes on with the target's side: one run per solid where solids overlap, the rest in one run, so a declared seat stays inside one run. PR 10999's fixes are pushed on top of PR 11067 (a touch beside an overlap is recorded at the `⊔`), and their suites are running. (BYPIECE orchestrator)
+
+## 2026-12-25, 11:52Z: PR 11067 in review; the disk filled
+
+- **PR 11067** (a touch beside an overlap) is with one reviewer, a full
+  review at 5515e3451. Tier single: one function of the census, with the
+  claims stated and random comparison with the merge base asked for.
+- The account still refuses new sessions, so the review runs on the
+  orchestrator's machine beside PR 11074's two.
+- That machine's disk filled at 11:47Z during PR 11074's reviews (81 MB
+  left, one lane's target directory at 36 GB). Both reviewers were told
+  to free space and to run again whatever failed in those minutes. Their
+  method is unchanged.
