@@ -1453,7 +1453,7 @@ pub(crate) struct BoundCarriers<T: geom_core::Real, W> {
 /// **A spline face's charge lever at a vertex, read when a charge first
 /// asks**: its chart's certified arm at the vertex over the farthest
 /// reach of the vertex's own bounds, on the value channel
-/// ([`geom_brep::ScalarLanes::chart_arm`], as a pierce of a spline face
+/// ([`geom_brep::ValueLanes::chart_arm`], as a pierce of a spline face
 /// reads it), or why none is read. A
 /// spline's least radius of curvature is poison, so this is the only
 /// lever it has. `who` names the face to a refusal.
@@ -1471,12 +1471,12 @@ pub(crate) struct ChartLever<T: geom_core::Real, W> {
     chart: SplineChart<T>,
     at: Point3<T>,
     reach: Option<T>,
-    /// The scalar's reader of the arm ([`geom_brep::ScalarLanes::chart_arm`]).
+    /// The scalar's reader of the arm ([`geom_brep::ValueLanes::chart_arm`]).
     arm_of: ChartArm<T>,
     read: std::sync::OnceLock<Result<f64, geom_brep::ChartArmRefusal>>,
 }
 
-/// [`geom_brep::ScalarLanes::chart_arm`] at `T`.
+/// [`geom_brep::ValueLanes::chart_arm`] at `T`.
 type ChartArm<T> = fn(
     &geom::NurbsSurface<<T as geom_core::Real>::Value>,
     Point3<<T as geom_core::Real>::Value>,
