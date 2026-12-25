@@ -5456,6 +5456,63 @@ mod seam_rows {
         }
     }
 
+    /// **On each side of a line the edge is still the chart's row where it is
+    /// stated as one**: the cornered wall over a stretch a thousand bands
+    /// long, its copy of the edge climbing 0.8 of the band, meets the floor
+    /// smoothly about the edge. Its stored tangent leans past the band, and
+    /// with no row stated it is not read smooth.
+    ///
+    /// *Breaks if* a side's jet is read as the chart's own.
+    #[test]
+    fn an_edge_along_a_line_is_read_about_the_row_it_is() {
+        let e = band().zero();
+        let len = 1e3 * e;
+        let wall = cornered();
+        let net = wall.control();
+        let rows = net.len() / 2;
+        let climbing = NurbsSurface::new(
+            wall.knot_values_u().clone(),
+            wall.knot_values_v().clone(),
+            net.iter()
+                .enumerate()
+                .map(|(i, p)| {
+                    let (x, climb) = if i < rows { (0.0, -0.4) } else { (len, 0.4) };
+                    Point3::new(x, p.y, p.z + climb * e)
+                })
+                .collect(),
+            wall.weights().to_vec(),
+        )
+        .unwrap();
+        let edge = geom::Curve3::line(ORIGIN, geom_core::UnitVec3::chord(X).0);
+        let floor = plane(Vec3::new(0.0, 0.0, 1.0));
+        let t = 0.5 * len;
+        let station = Station::on(&edge, t);
+        let read = |stated: bool| {
+            let image = crate::Pcurve::iso_row(0.0, (0.0, 1.0), (0.0, len));
+            let face = SeamFace::Spline {
+                chart: &climbing,
+                uv: (0.5, 0.0),
+                allowance: None,
+                row: crate::EdgeOnRow::at(&image, &edge, t).filter(|_| stated),
+                walk: Some(SeamWalk {
+                    station,
+                    sense: crate::FaceSense::ALONG,
+                    with_tangent: true,
+                }),
+            };
+            classify_seam(
+                [face, SeamFace::Analytic(&floor)],
+                station.point(),
+                Some(station.tangent()),
+                ReachBounds::exact(fixture_lever(0.1)),
+                Some(crate::NurbsLane::<f64>::certified()),
+                band(),
+            )
+        };
+        assert_eq!(read(true), Ok(DihedralClass::Smooth));
+        assert_ne!(read(false), Ok(DihedralClass::Smooth));
+    }
+
     /// **No curvature is read across a crease within the reach**: the
     /// crease of a rational degree-2 chart (an interior knot of
     /// multiplicity two) a unit from the seam bounds the cells the unit
