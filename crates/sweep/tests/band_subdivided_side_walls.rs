@@ -406,7 +406,14 @@ fn lofted_continuation_walls_carry_one_key_per_segment() {
         .iter()
         .map(|z| SketchPlane::xy_at(Point3::new(0.0, 0.0, *z)))
         .collect();
-    let l = loft_body::<f64>(&[vec![lp.clone()], vec![lp]], &places, 1, t).unwrap();
+    let l = loft_body::<f64>(
+        &[vec![lp.clone()], vec![lp]],
+        &places,
+        &sweep::LoftMatch::InOrder,
+        1,
+        t,
+    )
+    .unwrap();
     let (w0, w1) = (
         l.side_faces[0][0][0][0].unwrap(),
         l.side_faces[0][1][0][0].unwrap(),
