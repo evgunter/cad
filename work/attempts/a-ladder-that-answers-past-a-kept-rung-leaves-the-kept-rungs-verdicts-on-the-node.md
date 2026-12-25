@@ -233,13 +233,11 @@ register lowers as each goes. (BOXFINISH reader-door lane)
   that an undecided overlap gives is still left out of the record. (BOXFINISH)
 - 2026-12-25 — **`stands::ladder` as `shell_witness::complex_side` reads it is
   one question** (BOXFINISH, `ShellWitnessRead::Side`): the parting measured
-  above, of 2026-12-24. Its answer is `In`, `Out`, or that every witness lies
-  on the boundary, which its callers go on from. With a witness left
-  undecided and none that reads a side it stands unanswered. The points tried
-  for a face's interior are superseded with it (`stands::PointRead`). Rows:
-  `boolean/complex_side_rows.rs`. `stands::witness_insides`, the
-  ladder's other reader, shares that search and still records its route. Left
-  as it is: `ladder_agreeing`, whose search for a point
-  keeps what it left undecided, since that ladder checks the premise. A face
-  none of whose points certifies, with one undecided, is a rung set aside like
-  any other (`stands::Offered::Open`). (BOXFINISH)
+  above, of 2026-12-24. Its answer is a side, or that no witness found one,
+  which its callers go on from; with a witness refused and none that finds a
+  side it stands unanswered. **What the search for a face's point left undecided
+  goes only where that point reads a side** (`stands::Route::Dropped`): the
+  premise is about the points off the boundary, so a point that lies on it
+  answers for no other. Rows: `boolean/shell_witness/complex_side_rows.rs`. Left as they are:
+  `stands::witness_insides`, which asks no one question and keeps its route
+  (`Route::Kept`), and `ladder_agreeing`, which checks the premise. (BOXFINISH)

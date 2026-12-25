@@ -70,7 +70,6 @@ use crate::props::ShellRole;
 use crate::solid_contain::PointInSolidError;
 use crate::solid_contain::SolidContainment;
 use crate::solid_contain::{SolidFaces, point_in_face, point_in_solid_faces};
-use crate::validate::decide;
 use geom_core::ladder::{Answering, Climb, Disagree, Ranked, Rung, climb_evidence};
 
 geom_core::decisions! {
@@ -634,29 +633,37 @@ fn across_edges<'a, T: Decide>(
         });
         met.collect::<Vec<_>>()
     });
+    // Each reading stays on the record, undecided or not: the candidates
+    // rest on it.
+    let shown = move |name: StandsRead, margin: Margin<T>| {
+        let test = k_stats::one_sided(
+            name,
+            margin,
+            band,
+            "a meeting not shown past the band proposes nothing, or is handed on as undecided",
+        );
+        let sign = test.shows();
+        let _on_record = test.rests();
+        sign
+    };
     Ok(meetings.filter_map(move |(line, met, reach)| {
         let geom::Line { origin: m, dir: w } = line;
         let Meeting { s, sine } = met;
-        let read = if geom_core::is_finite_length(s) {
-            decide(StandsRead::AcrossMeeting, Margin::of(s), band)
+        let past = if geom_core::is_finite_length(s) {
+            s
         } else {
-            let sine = Margin::levered(sine, reach);
-            match decide(StandsRead::AcrossParallel, sine, band) {
-                Ok(Sign::Zero) => return None,
+            match shown(StandsRead::AcrossParallel, Margin::levered(sine, reach)) {
+                Some(Sign::Zero) => return None,
+                None => return Some(None),
                 // The lines meet, and where is no number: poison, which
                 // decides nothing.
-                Ok(_) => decide(
-                    StandsRead::AcrossMeeting,
-                    Margin::of(geom_core::width(s)),
-                    band,
-                ),
-                undecided => undecided,
+                Some(_) => geom_core::width(s),
             }
         };
-        match read {
-            Ok(Sign::Positive) => Some(Some(m + w.get() * (s * half))),
-            Ok(Sign::Zero | Sign::Negative) => None,
-            Err(_) => Some(None),
+        match shown(StandsRead::AcrossMeeting, Margin::of(past)) {
+            Some(Sign::Positive) => Some(Some(m + w.get() * (s * half))),
+            Some(Sign::Zero | Sign::Negative) => None,
+            None => Some(None),
         }
     }))
 }

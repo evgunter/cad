@@ -665,5 +665,4 @@ mod tally_rows {
 }
 
 #[cfg(test)]
-#[path = "complex_side_rows.rs"]
 mod complex_side_rows;
