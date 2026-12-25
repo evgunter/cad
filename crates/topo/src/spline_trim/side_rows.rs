@@ -2068,6 +2068,22 @@ fn an_unread_side_refuses_unless_another_says_why() {
     assert_eq!(SplineSideWhy::Unlifted.end().standing(at_rest), limit);
 }
 
+/// **A reached cap is refused, and as work that ran out**: a sound face of
+/// more edges than the cap has pieces meets it, so its refusal is neither a
+/// defect of the body nor a side that no version reads.
+///
+/// *Breaks if* a reached cap passes check 6, or is told as a defect or as a
+/// form that is not read.
+#[test]
+fn a_reached_cap_is_refused_as_work_that_ran_out() {
+    let out = geom_core::work::Allowed::fixed(super::PIECES).ran_out(super::PIECES.size());
+    let why = ChartSideUnread::RanOut(out).refused();
+    assert_eq!(why, Some(SplineSideWhy::RanOut(out)));
+    let at_rest = geom_brep::recourse::ReadAt::Run(geom_brep::recourse::Reading::AtRest);
+    let standing = why.unwrap().end().standing(at_rest);
+    assert_eq!(standing, Ok(geom_core::ladder::Refusal::Unsettled));
+}
+
 /// **A point that the search misses is refused as not found**: the spot
 /// where four corridors meet, whose walls are cut into 2,004 edges, stated
 /// from a corner such that none of the four that touch it is looked from
