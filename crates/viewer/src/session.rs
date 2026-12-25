@@ -6071,8 +6071,11 @@ impl DocSession {
     /// `{k in xs: op(xs[k])}`, the creation inserted with its seat for
     /// one body reading the member at the indices of the binder the
     /// family is yielded from, and every output it defines added to
-    /// that binder's yields ([`DocEdit::yielding_more`], as the pattern
-    /// tool's pattern of a pattern). A subtract takes each member over
+    /// that binder's yields ([`DocEdit::yielding_more`]). It has one result
+    /// for each member and so the family's own keys, where a pattern of a
+    /// pattern has several for each: its keys have one index more, and a
+    /// binder's yields all have the binder's keys, so it is in a binder of
+    /// its own ([`Self::add_pattern`]). A subtract takes each member over
     /// where a list shows it ([`Takeover`]). A mirror's image is a body
     /// beside the one it is of, so it takes nothing over; nor does a split,
     /// whose halves the viewport cannot draw
@@ -6251,8 +6254,8 @@ impl DocSession {
         let target = self.home_space(&input)?;
         // A pattern of a pattern places each member of it, `{i in 0..N, k
         // in 0..M: place(xs[i])}`, in a binder of its own
-        // ([`combine::KeysOf`]).
-        let combine::KeysOf {
+        // ([`combine::KeyBinder`]).
+        let combine::KeyBinder {
             edits: keys,
             indices,
             next: index,
@@ -9001,14 +9004,14 @@ fn family_binder(doc: &Doc<ProfileProgram>, read: &Operand) -> Option<(VarId, Ve
     Some((binder, doc.binder_indices(binder)))
 }
 
-/// **The binder a pattern of `read` repeats in** ([`combine::KeysOf`]): over
+/// **The binder a pattern of `read` repeats in** ([`combine::KeyBinder`]): over
 /// the keys of the family that `read` reads, and over none for one body.
 pub(crate) fn keys_of(
     doc: &Doc<ProfileProgram>,
     read: &Operand,
-) -> Result<combine::KeysOf, pncad::document::DimensionError> {
+) -> Result<combine::KeyBinder, pncad::document::DimensionError> {
     let indices = family_binder(doc, read).map(|(_, indices)| indices);
-    combine::KeysOf::family(doc, &indices.unwrap_or_default())
+    combine::KeyBinder::family(doc, &indices.unwrap_or_default())
 }
 
 /// **`read` at the member its binder's own `indices` name**, `xs[k]`;
@@ -9971,10 +9974,14 @@ fn space_evaluation<'a>(derived: &'a Derived, history: &History) -> Option<&'a E
 fn placeable(doc: &Doc<ProfileProgram>, read: &Operand) -> Result<(), Refusal> {
     let copies =
         crate::world::read_output(doc, read).is_some_and(|(node, _)| moves_copies(doc, node));
-    if copies && admits_read(doc, read, NodeKindWanted::Instances) {
-        return Ok(());
+    let family = admits_read(doc, read, NodeKindWanted::Instances);
+    match crate::world::read_output(doc, read) {
+        _ if copies && family => Ok(()),
+        Some((node, _)) if family => Err(Refusal::SeveralBodies {
+            node: doc.spoken(node),
+        }),
+        _ => required_read(doc, read, NodeKindWanted::Body),
     }
-    required_read(doc, read, NodeKindWanted::Body)
 }
 
 /// **Whether `node`'s value is a placement's copy**: a placement or

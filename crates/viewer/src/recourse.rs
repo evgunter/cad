@@ -880,6 +880,7 @@ pub fn failure_offers(
             {
                 offers.extend(strays_in_the_list(current));
             }
+            offers.extend(count_set(current, failure.node, kind));
             offers.extend(kind_offers(kind));
         }
         None => offers.extend(node_words(kind).into_iter().map(Offer::Unoffered)),
@@ -921,6 +922,49 @@ fn lever_offer(
             ))),
         FailureLever::Words(words) => Offer::Unoffered(Unoffered::Said(words)),
     }
+}
+
+/// **The count that a pattern of a pattern reads, set to the number of
+/// copies there are**, where the placement `node` reads a member that the
+/// pattern `kind` names does not have: the pattern's own count was typed
+/// over and is smaller than the one the grid reads
+/// ([`crate::combine::KeyBinder`]).
+fn count_set(current: Current<'_>, node: RecipeNodeId, kind: &NodeErrorKind) -> Option<Offer> {
+    let doc = current.doc();
+    let NodeErrorKind::MemberOutOfRange { input, at } = kind.raised() else {
+        return None;
+    };
+    let Some(pncad::document::Node::Place { source, .. }) = doc.node(node) else {
+        return None;
+    };
+    let members = crate::world::members_of(doc, *input)?;
+    (source.at.iter().zip(at))
+        .enumerate()
+        .find_map(|(place, (&index, &read))| {
+            // The copies there are along this index.
+            let last = members.iter().filter_map(|member| member.get(place)).max();
+            let there = last.map_or(0, |last| last + 1);
+            if read < there {
+                return None;
+            }
+            let count = &doc.var(index)?.def().index()?.count;
+            // One variable that the count is, or the index's own number.
+            let var = match count.as_var() {
+                Some(var) => var,
+                None => count.as_integer().map(|_| index)?,
+            };
+            let called = crate::nodes::spelled_var(&doc.spoken_var(var));
+            let of = if var == index { "the count of " } else { "" };
+            cleared(
+                current,
+                Answers::Node(node),
+                format!("Set {of}{called} to {there}"),
+                SessionOp::SetVariable {
+                    var,
+                    value: crate::props::SlotValue::Count(there),
+                },
+            )
+        })
 }
 
 /// **The offers a node's failure `kind` makes** apart from its levers.
@@ -1037,6 +1081,7 @@ fn refusal_offers(refusal: &Refusal) -> Offers {
         | Refusal::WrongNodeKind { each: None, .. }
         | Refusal::NotABodyRead { .. }
         | Refusal::PickedMember { .. }
+        | Refusal::SeveralBodies { .. }
         | Refusal::StepClear(_)
         | Refusal::Frame(_)
         | Refusal::Edit(_)

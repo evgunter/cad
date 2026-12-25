@@ -1,7 +1,7 @@
 //! **A pattern of a pattern is a grid**, made by the window's own op: its
 //! members stand where `pncad::pattern::grid` puts them, in its order; the
 //! family it repeats stays what it was, with all that reads it; and the
-//! family's count is stated once, for both.
+//! family's count becomes a variable that both read.
 
 #![allow(clippy::expect_used)]
 #![allow(clippy::panic)]
@@ -314,8 +314,7 @@ fn the_grid_takes_the_place_of_the_row() {
     }
 }
 
-/// **The row's count is stated once**: the press names it `copies`, which
-/// both patterns read, so the variable's own row changes both. A number
+/// **Both patterns read one count**: the press names it `copies`, so the variable's own row changes both. A number
 /// typed at the row's count replaces what stood there, as at every row, and
 /// parts the two: the grid stays at `copies`, says which member it misses
 /// where the row has fewer, and an undo brings them together. A count that
@@ -324,7 +323,7 @@ fn the_grid_takes_the_place_of_the_row() {
 /// Red if a count is copied as a number, or if the grid misses a member in
 /// silence.
 #[test]
-fn the_rows_count_is_stated_once() {
+fn both_patterns_read_one_count() {
     let (mut session, _, family) = a_row();
     let index = common::family_index(session.committed_doc(), family);
     let grid = session_insert(&mut session, row(family, TargetAxis::Y, 2, ALONG_Y));
@@ -378,6 +377,19 @@ fn the_rows_count_is_stated_once() {
         .map(ToString::to_string);
     let error = error.expect("the grid reads a member that the row has not");
     assert!(error.contains("has no member at [2]"), "{error}");
+    // The panel says which variable brings them together, and at what.
+    let offers = session.node_rows();
+    let offers = &common::row_of(&offers, grid).offers;
+    let [viewer::recourse::Offer::Commit(offer)] = &offers[..] else {
+        panic!("one press: {offers:?}")
+    };
+    assert_eq!(offer.label, "Set copies to 2");
+    let set_to = session.perform(offer.op.clone());
+    assert!(set_to.refusal.is_none(), "{:?}", set_to.refusal);
+    session.pump();
+    assert_eq!(sizes(&session), [Some(2), Some(4)]);
+    assert_eq!(members(&session, grid).len(), 4, "it stands again");
+    assert!(session.perform(SessionOp::Undo).refusal.is_none());
 
     // A second pattern of the same row names nothing more.
     assert!(session.perform(SessionOp::Undo).refusal.is_none());
@@ -403,13 +415,13 @@ fn the_tool_presses_a_row_of_a_row() {
     tool.pick(doc, family);
     let read = tool.read().expect("the row is picked");
     let index = common::family_index(doc, family);
-    let keys = viewer::combine::KeysOf::family(doc, &[index]).expect("its keys");
+    let keys = viewer::combine::KeyBinder::family(doc, &[index]).expect("its keys");
     assert_eq!(
         keys.said(doc).expect("one count is written out"),
         "The count of k becomes the variable copies, which both patterns read."
     );
     assert!(
-        viewer::combine::KeysOf::family(doc, &[])
+        viewer::combine::KeyBinder::family(doc, &[])
             .expect("no keys")
             .said(doc)
             .is_none(),
@@ -430,4 +442,68 @@ fn the_tool_presses_a_row_of_a_row() {
     assert_eq!(at.len(), 12);
     let apart = at.windows(2).all(|two| two[1] - two[0] > SIZE[0]);
     assert!(apart, "no two boxes meet: {at:?}");
+}
+
+/// **A count that was typed as arithmetic is the variable's definition, as
+/// it was typed**, and a bare number its value. Red if the press works it
+/// out and writes the number.
+#[test]
+fn a_count_typed_as_arithmetic_is_kept_as_typed() {
+    let (mut session, _, family) = a_row();
+    let index = common::family_index(session.committed_doc(), family);
+    let text = "2 * 3".to_owned();
+    let typed = session.perform(SessionOp::SetVariableText { var: index, text });
+    assert!(typed.refusal.is_none(), "{:?}", typed.refusal);
+    session.pump();
+    let grid = session_insert(&mut session, row(family, TargetAxis::Y, 2, ALONG_Y));
+    session.pump();
+    assert_eq!(members(&session, grid).len(), 12);
+    let doc = session.committed_doc();
+    let copies = common::var_of(doc, "copies");
+    let rows = viewer::props::defined_rows(doc);
+    let row = rows.iter().find(|row| row.var == copies);
+    let kept = &row.expect("a definition").definition.formula;
+    assert_eq!(kept, "2 * 3");
+}
+
+/// **A pattern of each copy cut says that it is several bodies**, and that
+/// one body of them is what it takes; and their union is patterned. Red if
+/// the refusal says that a cut is no body.
+#[test]
+fn a_pattern_of_each_copy_cut_says_what_it_takes() {
+    let (mut session, _, family) = a_row();
+    let plane = {
+        let doc = session.committed_doc();
+        let raw = viewer::world::original_of(doc, family);
+        let copy = viewer::world::copy_source(doc, family, 0).expect("a copy");
+        assert_ne!(raw, copy.operation);
+        common::cut_across(&session, copy.operation, SIZE[2] / 2.0)
+    };
+    let mirror = SessionOp::EachMember(viewer::session::EachMember::Mirror {
+        body: family.into(),
+        plane,
+    });
+    let images = session_insert(&mut session, mirror);
+    session.pump();
+    let refused = session.perform(row(images, TargetAxis::Y, 2, ALONG_Y));
+    let refusal = refused.refusal.expect("it is no pattern's copies");
+    let by = pncad::document::Speaker::of(session.committed_doc());
+    let said = viewer::nodes::said_in(session.committed_doc(), &refusal.said(by, None));
+    assert!(
+        said.contains("is several bodies, one for each copy")
+            && said.contains("unite them into one body first"),
+        "{said}"
+    );
+    let (doc, union) = common::inserted(
+        session.committed_doc(),
+        Node::Union {
+            members: Bodies::Spelled(vec![Spell::All(BodyRead::plain(Operand::from(images)))]),
+        },
+        Tol::witness(),
+    );
+    let mut session = common::inline_without_door(doc, Tol::witness());
+    session.pump();
+    let grid = session_insert(&mut session, row(union, TargetAxis::Y, 2, ALONG_Y));
+    session.pump();
+    assert_eq!(members(&session, grid).len(), 2, "what it says works");
 }

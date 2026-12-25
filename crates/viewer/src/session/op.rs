@@ -1192,8 +1192,8 @@ pub enum SessionOp {
     ///
     /// A pattern of a pattern is a grid, a family of its own keyed by the
     /// repeated one's keys and its own index; the repeated one keeps its
-    /// keys, and its count is stated once for both
-    /// ([`crate::combine::KeysOf`]).
+    /// keys, and both read one variable for its count
+    /// ([`crate::combine::KeyBinder`]).
     AddPattern {
         /// The body replicated.
         input: Operand,
