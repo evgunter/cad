@@ -162,7 +162,7 @@ const WILD_REFUSALS: [(&str, Class); 12] = [
     // `an-imported-tangency-with-no-closed-form-locus-refuses`.
     (
         "openbot/glue_connector_bottom.step",
-        Says("a tangency of its plane and its cone with no closed-form locus"),
+        Says("a tangency of its cone and its plane with no closed-form locus"),
     ),
     // `degenerate-toroidal-surface-imports-as-a-spindle-sheet`.
     (

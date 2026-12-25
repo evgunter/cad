@@ -1018,7 +1018,7 @@ const CORPUS: &[(&str, Disposition)] = &[
     ),
     (
         "tests/fixtures/wild/openbot/glue_connector_bottom.step",
-        Refused("a tangency of its plane and its cone with no closed-form locus"),
+        Refused("a tangency of its cone and its plane with no closed-form locus"),
     ),
     (
         "tests/fixtures/wild/openbot/glue_connector_top_A.step",
