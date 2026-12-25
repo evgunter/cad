@@ -83,6 +83,8 @@ mod a_check_carries_the_assertion_that_quiets_it;
 mod a_containment_ray_set_aside_over_a_box_leaves_no_record;
 #[path = "a_document_sweeps_along_its_path.rs"]
 mod a_document_sweeps_along_its_path;
+#[path = "a_door_reads_what_it_made.rs"]
+mod a_door_reads_what_it_made;
 #[path = "a_driven_leaf_holds_its_members_wall_normals.rs"]
 mod a_driven_leaf_holds_its_members_wall_normals;
 #[path = "a_dual_builds_gate_refuses_where_its_record_does.rs"]
@@ -103,6 +105,8 @@ mod a_flush_union_certifies_over_a_corner_moving_along_its_edge_interval;
 mod a_gather_carries_its_finished_members;
 #[path = "a_gather_records_its_gate_once_at_every_taker.rs"]
 mod a_gather_records_its_gate_once_at_every_taker;
+#[path = "a_half_ball_on_a_rod_certifies_interval.rs"]
+mod a_half_ball_on_a_rod_certifies_interval;
 #[path = "a_keel_on_the_floor_names_its_two_edges.rs"]
 mod a_keel_on_the_floor_names_its_two_edges;
 #[path = "a_node_failure_carries_its_site.rs"]
@@ -349,6 +353,8 @@ mod fix_loop_polygon_expr;
 mod fix_pattern_mate_crossing;
 #[path = "flag_and_pivot_mates.rs"]
 mod flag_and_pivot_mates;
+#[path = "flag_and_pivot_structural.rs"]
+mod flag_and_pivot_structural;
 #[path = "fork7_shared_is_named.rs"]
 mod fork7_shared_is_named;
 #[path = "g_family_of_booleans.rs"]
@@ -441,6 +447,8 @@ mod rv_matehead_probes;
 mod a_body_cut_twice_certifies_over_its_box;
 #[path = "a_boxed_rectangle_certifies_over_its_box.rs"]
 mod a_boxed_rectangle_certifies_over_its_box;
+#[path = "a_hole_that_moves_or_grows_certifies_once_the_plate_is_cut.rs"]
+mod a_hole_that_moves_or_grows_certifies_once_the_plate_is_cut;
 #[path = "a_pipe_unions_with_its_elbow.rs"]
 mod a_pipe_unions_with_its_elbow;
 #[path = "a_placements_pole_is_read_at_its_shortest_arm_interval.rs"]
@@ -1006,6 +1014,8 @@ mod a_ring_through_a_wall_unites_and_names;
 mod a_sketch_whose_walls_draw_level_certifies_over_a_box;
 #[path = "a_space_other_than_the_world_is_checked.rs"]
 mod a_space_other_than_the_world_is_checked;
+#[path = "a_split_that_touches_a_rim_is_named.rs"]
+mod a_split_that_touches_a_rim_is_named;
 #[path = "a_stated_bound_is_a_size_that_builds.rs"]
 mod a_stated_bound_is_a_size_that_builds;
 #[path = "a_subtract_cuts_by_every_tool.rs"]

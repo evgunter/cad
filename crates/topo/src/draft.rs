@@ -1464,7 +1464,7 @@ impl<T: geom_brep::ScalarLanes + crate::props::AtRestPolicy> Plan<T> {
                 edge,
                 Redescription::TakesCurve(EdgeCurveSpec {
                     description,
-                    carrier,
+                    carrier: geom_brep::StatedCurve::new(carrier),
                     param_start: span.0,
                     param_end: span.1,
                 }),

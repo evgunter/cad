@@ -1573,7 +1573,8 @@ mod tests {
                     r#loop: born.r#loop,
                 },
                 c.eval(t1),
-                EdgeCurveSpec::arc_of_circle(c.clone(), t0, t1).unwrap(),
+                EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(c.clone()), t0, t1)
+                    .unwrap(),
                 tol,
             )
             .unwrap()
@@ -1636,7 +1637,12 @@ mod tests {
                     r#loop: born.r#loop,
                 },
                 flat.eval(quarter),
-                EdgeCurveSpec::arc_of_circle(flat.clone(), turn, quarter).unwrap(),
+                EdgeCurveSpec::arc_of_circle(
+                    geom_brep::StatedCurve::new(flat.clone()),
+                    turn,
+                    quarter,
+                )
+                .unwrap(),
                 tol,
             )
             .unwrap()
@@ -1649,7 +1655,8 @@ mod tests {
                     he2: at_v,
                 },
                 up.eval(quarter),
-                EdgeCurveSpec::arc_of_circle(up.clone(), 0.0, quarter).unwrap(),
+                EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(up.clone()), 0.0, quarter)
+                    .unwrap(),
                 tol,
             )
             .unwrap()
@@ -1701,7 +1708,8 @@ mod tests {
                     r#loop: born.r#loop,
                 },
                 c.eval(t1),
-                EdgeCurveSpec::arc_of_circle(c.clone(), t0, t1).unwrap(),
+                EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(c.clone()), t0, t1)
+                    .unwrap(),
                 tol,
             )
             .unwrap()
@@ -2168,7 +2176,8 @@ mod tests {
                         r#loop: born.r#loop,
                     },
                     c.eval(t1),
-                    EdgeCurveSpec::arc_of_circle(c.clone(), t0, t1).unwrap(),
+                    EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(c.clone()), t0, t1)
+                        .unwrap(),
                     tol,
                 )
                 .unwrap()
@@ -2411,7 +2420,12 @@ mod tests {
                     r#loop: born.r#loop,
                 },
                 circle.eval(quarter),
-                EdgeCurveSpec::arc_of_circle(circle.clone(), T::zero(), quarter).unwrap(),
+                EdgeCurveSpec::arc_of_circle(
+                    geom_brep::StatedCurve::new(circle.clone()),
+                    T::zero(),
+                    quarter,
+                )
+                .unwrap(),
                 tol,
             )
             .unwrap()
@@ -2424,7 +2438,12 @@ mod tests {
                     he2: at_v,
                 },
                 back.eval(quarter),
-                EdgeCurveSpec::arc_of_circle(back.clone(), T::zero(), quarter).unwrap(),
+                EdgeCurveSpec::arc_of_circle(
+                    geom_brep::StatedCurve::new(back.clone()),
+                    T::zero(),
+                    quarter,
+                )
+                .unwrap(),
                 tol,
             )
             .unwrap()
