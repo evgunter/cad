@@ -5,7 +5,7 @@ title: main red: the row of a post beside its hole's wall reads no answer where 
 status: open
 opened: 2026-12-25
 priority: P1
-cost: L
+cost: M
 ---
 
 Found by `atrest/undecided-pair-off-the-overlap` (PR 11075) when it merged
