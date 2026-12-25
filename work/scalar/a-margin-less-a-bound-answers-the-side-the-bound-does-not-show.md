@@ -26,9 +26,9 @@ ends in turn and, where they disagree, adds a straddle by hand. They are
   the reach, then plus it.
 - `crates/topo/src/boolean/edge_join.rs:1200`, `:1204` (`past`): the same.
 - `crates/topo/src/replace_face.rs:5056` (`within_eps_along`): the same.
-- `crates/geom-brep/src/pair_section.rs:5100` (`within_span`): less
+- `crates/geom-brep/src/pair_section.rs:5136` (`within_span`): less
   `along`, then plus it, but only to refuse.
-- `crates/geom-brep/src/pair_section.rs:5410`, `:5416` (`clear_of`): less
+- `crates/geom-brep/src/pair_section.rs:5446`, `:5452` (`clear_of`): less
   `along`, then plus it and twice the zero, at two meters.
 - `crates/topo/src/props/settle.rs:598`, `:605` (`relation_step`): holds at
   the worst end less the change, fails at the best end plus it.
@@ -59,7 +59,7 @@ are answers.
 
 - `crates/topo/src/boolean/ops/interior_cuts.rs` (`height_against_tube`):
   a height against each end of an extent, both ends asked.
-- `crates/geom-brep/src/pair_section.rs:4964` (`SiteFootWindow`) and
+- `crates/geom-brep/src/pair_section.rs:5000` (`SiteFootWindow`) and
   `crates/geom/src/curves/on_carrier.rs:1842` (`farther`): a heuristic's
   choice between sound candidates.
 
