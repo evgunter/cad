@@ -440,5 +440,8 @@ fn a_mixed_corner_with_a_round_rim_says_so() {
         Fillet
             .apply::<f64>(&body, &rim, 0.1)
             .unwrap_or_else(|e| panic!("{what}, the rim alone: {e}"));
+        Fillet
+            .apply::<f64>(&body, &odds, 0.1)
+            .unwrap_or_else(|e| panic!("{what}, the uprights alone: {e}"));
     }
 }

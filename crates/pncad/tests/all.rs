@@ -376,6 +376,15 @@ fn unbuilt_end_is_matchable(end: UnbuiltEnd) -> &'static str {
             named::<ClassifiedMargin>(margin);
             "walls_lean_apart"
         }
+        UnbuiltEnd::RoundMixedCorner {
+            vertex,
+            odd: OddEdge { edge, convexity },
+        } => {
+            named::<VertexKey>(vertex);
+            named::<EdgeKey>(edge);
+            named::<Convexity>(convexity);
+            "round_mixed_corner"
+        }
         UnbuiltEnd::FeetCross { edge, margin } => {
             named::<EdgeKey>(edge);
             named::<ClassifiedMargin>(margin);

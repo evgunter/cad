@@ -5,11 +5,12 @@
 //! a replay names every entity alike, and so does the document after an
 //! edit of the size, whose body is the one the kernel builds at that size.
 //! An edit past the size where the two bands come apart refuses at the
-//! node, and an edit back builds again.
+//! node, and an edit back builds again. Then every edge of the plate, whose
+//! corners each take a patch.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use core::f64::consts::FRAC_PI_2;
+use core::f64::consts::{FRAC_PI_2, PI};
 
 use crate::fixture::{insert, len, scl, table};
 use editor_core::test_support::evaluate;
@@ -88,9 +89,9 @@ fn kept(chamfer: bool, size: f64) -> f64 {
     section(0.0) * (1.0 - size) + (f(0.0) + inner + f(b)) * h / 3.0
 }
 
-#[test]
-fn a_half_discs_corners_are_named_and_keep_their_names_across_an_edit() {
-    let doc = ProfileDoc::empty_derived("band_round_turn_names", Tol::witness());
+/// The document of a half-disc plate of radius 1, 1 high, and its extrude.
+fn plate(name: &'static str) -> (ProfileDoc, RecipeNodeId) {
+    let doc = ProfileDoc::empty_derived(name, Tol::witness());
     let outline = LoopProgram::Chain(vec![
         ProgramStep::At([len(-1.0), len(0.0)]),
         ProgramStep::LineTo(ProgramTarget::Point([len(1.0), len(0.0)])),
@@ -107,14 +108,35 @@ fn a_half_discs_corners_are_named_and_keep_their_names_across_an_edit() {
             on: None,
         }),
     );
-    let (doc, plate) = insert(
+    insert(
         doc,
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
             slide: editor_core::straight(),
         },
-    );
+    )
+}
+
+/// `doc` with the size of its `blend` set to `size`.
+fn resized(doc: &ProfileDoc, (blend, slot): (RecipeNodeId, SlotId), size: f64) -> ProfileDoc {
+    apply(
+        doc,
+        &DocEdit::SetParam {
+            node: blend,
+            slot,
+            value: len(size).into(),
+            fresh: Vec::new(),
+        },
+        Tol::witness(),
+    )
+    .expect("the size edit applies")
+    .doc
+}
+
+#[test]
+fn a_half_discs_corners_are_named_and_keep_their_names_across_an_edit() {
+    let (doc, plate) = plate("band_round_turn_names");
     let rim: Vec<StableName> = table(&run(&doc), plate)
         .iter()
         .filter(|(n, _)| {
@@ -150,24 +172,12 @@ fn a_half_discs_corners_are_named_and_keep_their_names_across_an_edit() {
         assert_eq!(all, named(&run(&doc), blend, |_| true), "a replay's names");
         holds("as first built", &ev, blend, kept(chamfer, 0.1));
 
-        let resized = |doc: &ProfileDoc, size: f64| {
-            apply(
-                doc,
-                &DocEdit::SetParam {
-                    node: blend,
-                    slot: if chamfer {
-                        SlotId::ChamferDistance
-                    } else {
-                        SlotId::Radius
-                    },
-                    value: len(size).into(),
-                    fresh: Vec::new(),
-                },
-                Tol::witness(),
-            )
-            .expect("the size edit applies")
-            .doc
+        let slot = if chamfer {
+            SlotId::ChamferDistance
+        } else {
+            SlotId::Radius
         };
+        let resized = |doc: &ProfileDoc, size: f64| resized(doc, (blend, slot), size);
         let grown = resized(&doc, 0.3);
         let ev = run(&grown);
         assert_eq!(
@@ -183,4 +193,53 @@ fn a_half_discs_corners_are_named_and_keep_their_names_across_an_edit() {
         let back = run(&resized(&past, 0.1));
         assert_eq!(all, named(&back, blend, |_| true), "the names, back at 0.1");
     }
+}
+
+/// What the plate keeps with every edge rounded at `r`: the ball moved about
+/// inside it, so the prism `r` deep grown by `r`, whose section, a segment
+/// of the disc of radius `1 − r`, has area `a` and length `p` (Steiner).
+fn rounded(r: f64) -> f64 {
+    let a = section(r);
+    let half = (r / (1.0 - r)).acos();
+    let p = 2.0 * (1.0 - r) * (half + half.sin());
+    let h = 1.0 - 2.0 * r;
+    a * h + (2.0 * a + p * h) * r + PI * (h + p / 2.0) * r * r + 4.0 * PI / 3.0 * r.powi(3)
+}
+
+/// **Every edge of a half disc, rounded by name**: six bands and a patch at
+/// each of the four corners, one `CornerFace` each. A replay and an edit of
+/// the radius keep every name, an edit past the largest ball refuses at the
+/// node, and an edit back builds again.
+#[test]
+fn every_edge_of_a_half_disc_rounds_and_keeps_its_names_across_an_edit() {
+    let (doc, plate) = plate("band_round_patch_names");
+    let edges: Vec<StableName> = table(&run(&doc), plate)
+        .iter()
+        .filter(|(n, _)| n.kind == EntityKind::Edge)
+        .map(|(n, _)| n.clone())
+        .collect();
+    assert_eq!(edges.len(), 6, "every edge: {edges:?}");
+    let (doc, blend) = insert(doc, Node::fillet(plate, len(0.1), edges));
+    let ev = run(&doc);
+    let mut patches = named(&ev, blend, |s| matches!(s, RoleSeg::CornerFace(_)));
+    patches.dedup();
+    assert_eq!(patches.len(), 4, "a patch a corner");
+    let all = named(&ev, blend, |_| true);
+    assert_eq!(all, named(&run(&doc), blend, |_| true), "a replay's names");
+    holds("as first built", &ev, blend, rounded(0.1));
+
+    let at = (blend, SlotId::Radius);
+    let grown = resized(&doc, at, 0.3);
+    let ev = run(&grown);
+    assert_eq!(all, named(&ev, blend, |_| true), "the names after the edit");
+    holds("after the radius edit", &ev, blend, rounded(0.3));
+
+    let past = resized(&grown, at, 0.6);
+    let refused = format!("{:?}", run(&past).node_error(blend));
+    assert!(
+        refused.contains("BallDoesNotFit"),
+        "0.6 at R = 1: {refused}"
+    );
+    let back = run(&resized(&past, at, 0.1));
+    assert_eq!(all, named(&back, blend, |_| true), "the names, back at 0.1");
 }

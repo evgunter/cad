@@ -2819,54 +2819,7 @@ fn apart_before_it_folds<T: Decide + Bounds>(
             }
         }
     }
-    // A corner whose third edge is requested as well breaks the chain, so it
-    // is no junction of one.
-    let mut ends: Vec<VertexKey> = chains
-        .iter()
-        .flat_map(Chain::links)
-        .flat_map(|l| [l.start(), l.end()])
-        .collect();
-    ends.sort_unstable();
-    ends.dedup();
-    for v in ends {
-        let here: Vec<_> = chains
-            .iter()
-            .flat_map(Chain::links)
-            .filter(|l| l.start() == v || l.end() == v)
-            .collect();
-        let Some(rims) = rims_at(body, &here)? else {
-            continue;
-        };
-        if let Err(e @ BlendError::UnbuiltEnd(UnbuiltEnd::BandsApart { below, .. })) =
-            round_turn_at(body, v, rims, size, band, kind)
-            && below <= folds * (1.0 + 1e-12)
-            && first.as_ref().is_none_or(|(least, _)| below < *least)
-        {
-            first = Some((below, e));
-        }
-    }
     Ok(first.map(|(_, e)| e))
-}
-
-/// **The two rims of a corner all three of whose edges are requested, a
-/// circular one among them**: the two links of `here` beside a ruled one,
-/// where they make a turn that is built ([`turns_built`]). `None` at any
-/// other vertex.
-///
-/// # Errors
-///
-/// [`turns_built`]'s.
-fn rims_at<'a, T: Decide, B>(
-    body: &Body<T>,
-    here: &[&'a Link<T, B>],
-) -> Result<Option<[&'a Link<T, B>; 2]>, BlendError> {
-    let (ruled, rims): (Vec<&'a Link<T, B>>, Vec<&'a Link<T, B>>) =
-        here.iter().copied().partition(|l| l.arm.is_ruled());
-    let ([_], [a, b]) = (&ruled[..], &rims[..]) else {
-        return Ok(None);
-    };
-    let round = a.arm.is_coaxial() || b.arm.is_coaxial();
-    Ok((round && turns_built(body, a, b)?).then_some([*a, *b]))
 }
 
 /// **A corner with a round rim, all three of its edges requested**
@@ -2875,8 +2828,9 @@ fn rims_at<'a, T: Decide, B>(
 /// rest touches the face they share. The third edge is ruled, so it is
 /// square to that face, and so are both walls.
 ///
-/// `None` where the vertex is no such corner: no rim is circular, or the
-/// third edge is not ruled.
+/// `None` where the vertex is no such corner: no rim is circular, the third
+/// edge is not ruled, or the rims make no turn that is built
+/// ([`turns_built`]).
 ///
 /// # Errors
 ///
@@ -2893,6 +2847,14 @@ fn round_corner_at<T: topo::AtRestPolicy + Bounds>(
     band: Band,
     kind: BlendKind,
 ) -> Result<Option<RoundCorner<T>>, BlendError> {
+    // Read before any link is: a corner of straight edges is none of these.
+    let mut circular = false;
+    for &e in edges {
+        circular |= matches!(carrier_of(body, e)?.0, Curve3::Circle(_));
+    }
+    if !circular {
+        return Ok(None);
+    }
     let mut links = Vec::with_capacity(3);
     for &e in edges {
         match resolve_link(body, e, size, band, kind)? {
@@ -2900,20 +2862,21 @@ fn round_corner_at<T: topo::AtRestPolicy + Bounds>(
             Resolved::Smooth(..) => return Ok(None),
         }
     }
-    let here: Vec<_> = links.iter().collect();
-    let Some(rims) = rims_at(body, &here)? else {
+    let (third, rims): (Vec<_>, Vec<_>) = links.iter().partition(|l| l.arm.is_ruled());
+    let ([third], [a, b]) = (&third[..], &rims[..]) else {
         return Ok(None);
     };
+    let rims = [*a, *b];
+    if !rims.iter().any(|l| l.arm.is_coaxial()) || !turns_built(body, a, b)? {
+        return Ok(None);
+    }
     // The rims round alike ([`turns_built`]), so the odd one is the third.
-    let third = links
-        .iter()
-        .find(|l| rims.iter().all(|r| r.edge() != l.edge()));
-    if let Some(odd) = third.filter(|l| l.convexity != rims[0].convexity) {
+    if third.convexity != rims[0].convexity {
         return Err(unbuilt_end(UnbuiltEnd::RoundMixedCorner {
             vertex,
             odd: OddEdge {
-                edge: odd.edge(),
-                convexity: odd.convexity,
+                edge: third.edge(),
+                convexity: third.convexity,
             },
         }));
     }

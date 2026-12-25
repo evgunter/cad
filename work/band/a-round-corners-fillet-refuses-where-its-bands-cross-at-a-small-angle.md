@@ -93,6 +93,12 @@ corners 0.2 rad or more off tangent, at 1e-6, a knot at 0.85 of the last
 leaves 11 refused, 0.75 leaves 24, 0.5 leaves 30 and 0.9 leaves 20. No share
 cures it, and none moves the largest size's strip.
 
+**A way round it, where the upright may be rounded too**: with all three
+edges of the corner asked for, the bands meet a patch and not each other, no
+seam is read, and the fillet builds from 1e-3 rad off tangent at ε 1e-9
+(`band_round_patch::a_nearly_tangent_corner_takes_a_patch`). The refusal does
+not offer it: at a corner whose upright rounds the other way it refuses.
+
 **The cure is in the certificate.** Beside a node it would have to take a
 box's pad from the angle that the node's own reading finds between its two
 arcs, where it takes a fixed share of the distance today; or read a torus's
