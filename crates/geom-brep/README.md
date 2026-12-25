@@ -562,9 +562,11 @@ The fourth has one question and one answer, for every reader:
   to lie outside the face.
 - **How a span was cut is no fact about it** (`[verdicts.consumers]`), so
   an answer leaves nothing on the record of the cuts that found it. A
-  window holds what was left undecided on the way to it. A reader that
-  refuses on the window puts that on the record, and one that answers
-  from outside it does not. A window off the span leaves nothing. *Not
+  window holds what was left undecided on the way to it, and an answer
+  that rests on the window puts that on the record. A refusal does. So
+  does a side read past the window, since a member of the box may turn
+  inside it, unless the window shows that the curve keeps to that side
+  there. An answer from short of the window does not. *Not
   yet* in the ring composite's walk
   (`work/boxfinish/a-ring-composites-walk-leaves-its-cuts-on-the-record.md`).
 - **The end rule: an end owns what is joined to it.** A root that is

@@ -21,6 +21,9 @@ clear and cut again stays open though its halves settled.
 answer. A window holds what was left undecided on the way to it (`k_stats::Wanting`), and
 `curve_face::cross::Standing` carries it to the refusal.
 
+`line_patch.rs` and `spline_face.rs` keep windows beside what they went without in types of their own. One
+type for the three walks would let a window be handed on in one way.
+
 **Not measured:** a document that stops on it.
 
 **Closes when** a closed box of a spline edge against a face records as its members do, by a row like

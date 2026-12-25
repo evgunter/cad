@@ -32,9 +32,11 @@ root, or at a touch.
 The wall is the rod's cylinder each time, and the arc is tangent to it at `π/3`. The walk goes round the
 whole turn, so walk 1 meets that tangency although its span stops short of it.
 
-**The answer rests on none of the 28.** Each piece outside the window is settled by a bound on the
-residual over the piece, which holds for every member, wherever the cuts fell. Inside it the walk claims
-nothing, and neither reader above reads anything there.
+**Does the answer rest on them?** Each piece outside the window is settled by a bound on the residual
+over the piece, which holds for every member, wherever the cuts fell. So walk 1's answer rests on none.
+Walks 2 and 3 are stepped over, and that answer does rest on the window: a member that tells the window's
+roots apart reads its own first stretch inside it, and may leave to the other side. Here none can. The arc
+goes nowhere past the band's zero to the wall's other side, and the window shows it.
 
 **A refusal does rest on them.** `Touch` carries the first reading in the gap, and a reader that refuses
 on a window refuses on that reading. The first cut finding no definite share
@@ -60,7 +62,8 @@ walk's window still puts what the walk left undecided to rest.
 
 The walk leaves nothing of an answer on the record, decided readings among them. A refused window holds
 what was left undecided on the way to it, from the first cut to its own piece, and that comes to rest
-where a reader refuses on it (`curve_face::cross::Unrested`). The document leaves no `SubSide` and no
+where a reader refuses on it, or steps over it without its showing that the curve keeps to the side
+answered (`curve_face::cross::Unrested`). The document leaves no `SubSide` and no
 `SubClear` open at `h` = 1e-10, 1e-6 and 1e-3, and its union records 5,619 verdicts where it had
 6,182. It certifies no leaf yet, on the readings listed above.
 
@@ -70,4 +73,4 @@ those roots' readings nor their places are the span's. The row found it in 16 dr
 
 **One thing it does not hold.** A member that cuts elsewhere may refuse a wider piece than the box did,
 and one that reaches the span's end. The box then answers that there is no meeting, which is so of every
-member, and that member alone refuses. One draw in some 32,000 near the band.
+member, and that member alone refuses. Three draws in 64,000 near the band.
