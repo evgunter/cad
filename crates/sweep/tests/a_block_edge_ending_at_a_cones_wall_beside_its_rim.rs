@@ -528,15 +528,15 @@ fn a_wall_holds_an_edge_over_a_stretch_unless_the_edge_goes_in() {
                 && lean > 0.0
                 && tol.eps() < 1e-10
         };
-        let answers = |got: Result<bool, topo::ValidationError>, want: bool, what: &str| {
+        let answers = |got: Result<bool, Box<topo::ValidationError>>, want: bool, what: &str| {
             assert!(
-                got == Ok(want) || got.as_ref().is_err_and(unread),
+                got.as_ref().ok() == Some(&want) || got.as_ref().is_err_and(|e| unread(e)),
                 "{what}: {got:?}"
             );
         };
         let read = |at, on| {
             let (body, pair) = beside_a_wall(at, on, tol);
-            topo::test_support::edge_face_record_confirms(&body, pair, &[], tol)
+            topo::test_support::edge_face_record_confirms(&body, pair, &[], tol).map_err(Box::new)
         };
         answers(
             read(high(-0.5), (0.0, away)),
@@ -573,7 +573,7 @@ fn a_wall_holds_an_edge_over_a_stretch_unless_the_edge_goes_in() {
         );
         let band = read(high(-5.0), (0.0, away));
         assert!(
-            matches!(&band, Err(e) if unread(e) || matches!(e, topo::ValidationError::CensusEscalated { .. })),
+            matches!(&band, Err(e) if unread(e) || matches!(**e, topo::ValidationError::CensusEscalated { .. })),
             "{lean}: in band beneath: {band:?}"
         );
     }

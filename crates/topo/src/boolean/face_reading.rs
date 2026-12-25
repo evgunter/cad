@@ -520,9 +520,6 @@ fn past_an_end<T: geom_brep::ScalarLanes + StoresCrossing + Bounds>(
     };
     let closed = !gap_clears((point(end) - point(other)).norm(), T::zero(), band);
     for end in [Some(end), closed.then_some(other)].into_iter().flatten() {
-        if leaves_at_the_end(surface, span, &from(end), band) {
-            continue;
-        }
         // question-mark: which — the end the span was listed at, then its twin: the one point's
         // stretches, either of which may hold the event.
         let read = on_the_stretch(y, (face_is, face), surface, span, end, band)?;
@@ -538,7 +535,8 @@ fn past_an_end<T: geom_brep::ScalarLanes + StoresCrossing + Bounds>(
 /// point decided apart from the end stands: the end's stretch then holds no
 /// such point, and no member of a boundary is met on it. So for every end
 /// that the span leaves the surface from at more than a shallow angle, and no
-/// member is asked. Where it is not proved so, the stretch is read.
+/// member is asked. Where it is not proved so, the stretch is read, and what was
+/// not proved is superseded by its answer ([`decided_past`]).
 ///
 /// The distance along the span is metred at the end's own speed; a span with
 /// none there is read.
@@ -556,16 +554,16 @@ fn leaves_at_the_end<T: Decide>(
     // One of the two is past the span, and is held to the end itself.
     [from.at() - step, from.at() + step].into_iter().any(|s| {
         let at = span.carrier().eval(s.max(t0).min(t1));
-        foot(surface, at).is_some_and(|(off, _, _)| {
-            geom_core::k_stats::one_sided(
-                FaceReadingRead::EndLeft,
-                Margin::of(off.abs() - band.zero_width().at::<T>()),
-                Band::least(),
-                "the stretch is read against the boundary",
-            )
-            .shows_positive()
-        })
+        foot(surface, at)
+            .is_some_and(|(off, _, _)| past_the_zero(off.abs(), band) == Ok(Sign::Positive))
     })
+}
+
+/// How a distance `off` a surface stands to the band's zero, read exactly.
+fn past_the_zero<T: Decide>(off: T, band: Band) -> Result<Sign, Indeterminate> {
+    let past = Margin::of(off - band.zero_width().at::<T>());
+    geom_core::k_stats::prove(FaceReadingRead::EndLeft, past)
+        .map_err(geom_core::decision::Escalation::erased)
 }
 
 /// **The nearest place to `end` where `span` meets `face`'s boundary on the
@@ -610,6 +608,9 @@ fn on_the_stretch<T: geom_brep::ScalarLanes + StoresCrossing + Bounds>(
 ) -> Result<OnTheTrim<T>, BooleanError> {
     let from = Stored::at_end(span, end);
     decided_past(|| {
+        if leaves_at_the_end(surface, span, &from, band) {
+            return Ok(OnTheTrim::Apart);
+        }
         let stretch = from.part_about(span, surface, band);
         let Some(beside) = Beside::of(y, (face_is, face), surface, (span, &from, stretch), band)?
         else {
