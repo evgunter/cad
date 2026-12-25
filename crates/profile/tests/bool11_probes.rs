@@ -266,7 +266,7 @@ fn the_on_ray_check_is_banded_on_both_sides() {
     );
     let refused = attempt(100.0 * eps_input);
     match refused {
-        Err(PathError::ContinuationTargetOffRay { across, along }) => {
+        Err(PathError::ContinuationTargetOffRay { across, along, .. }) => {
             let (across, along) = (crate::common::told(&across), crate::common::told(&along));
             assert!((across - 100.0 * eps_input).abs() <= f64::EPSILON * across.abs().max(1.0));
             assert!(
@@ -297,7 +297,7 @@ fn the_off_ray_message_names_the_line_and_the_miss() {
     assert!(msg.contains("this straight leg's target"), "{msg}");
     assert!(msg.contains("not on its run's line"), "{msg}");
     assert!(msg.contains("across the line"), "{msg}");
-    assert!(msg.contains("\"line to\""), "{msg}");
+    assert!(msg.contains("\"line to\" (`line_to`)"), "{msg}");
     // A definite arm names no tolerance lever (D4 ¶1 (i)).
     assert!(!msg.contains("tolerance"), "{msg}");
 }
@@ -372,7 +372,7 @@ fn a_target_behind_the_departure_is_a_nonpositive_leg() {
         .tangent()
         .line_to(Point2::new(0.5, 0.0), t);
     match behind {
-        Err(PathError::NonpositiveLeg { length }) => {
+        Err(PathError::NonpositiveLeg { length, .. }) => {
             assert!(crate::common::told(&length) < 0.0);
         }
         other => panic!("a target behind the departure must refuse: {other:?}"),

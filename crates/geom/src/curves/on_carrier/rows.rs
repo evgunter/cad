@@ -414,8 +414,8 @@ fn a_box_reads_on_from_a_knot_spans_sample() {
 /// for the run's rounding reach `R` with, and its foot is posed shallow
 /// (`geom::one_foot`'s `steep`). A shallow bracket's ends are decided past
 /// the band, so its reach is about twice the escalation along the
-/// carrier, and a point half a zero off reads not `On` but the straddle
-/// of its gap and reach against the lower bound. The answer is
+/// carrier, and a point half a zero off reads not `On` but undecided: its
+/// gap for every candidate within that reach is no one sign. The answer is
 /// conservative, not wrong: posed against the run's `R` (about 5e6 m at
 /// the default ε) the foot is steep and the point is `On`. `R` is owed to
 /// this path (`work/scalar/the-run-s-rounding-reach-reaches-the-band-only-foot-readers.md`).
@@ -428,7 +428,7 @@ fn a_carrier_past_the_box_reads_a_point_on_it_conservatively() {
     assert!(
         matches!(
             got,
-            Err(CarrierRefusal::Escalated(CarrierEscalation::Straddle(_)))
+            Err(CarrierRefusal::Escalated(CarrierEscalation::Gap(_)))
         ),
         "past the box, half a zero off: {got:?}"
     );

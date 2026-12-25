@@ -829,6 +829,11 @@ pub struct DocSession {
     /// **What each offered act was found to do** ([`DocSession::lands`],
     /// [`DocSession::clears`]), per moment.
     asked: RunMemo<crate::recourse::ActAsked, bool>,
+    /// **What trying each loft the loft tool drafts said**
+    /// ([`DocSession::loft_tried`]), per moment. A draft changes by a
+    /// click, and two are asked each frame (the match in order, and the one
+    /// shown), which one slot would answer in turn for ever.
+    lofts: RunMemo<Box<SessionOp>, crate::loftmatch::Tried>,
     /// **The way out of the editor's refused pair**
     /// ([`DocSession::way_out`]), kept as [`Self::proposals`] is, with
     /// whether the draft is held over a refusal: finding it solves the
@@ -1771,6 +1776,7 @@ impl DocSession {
             drawn_alike: KeyedMemo::default(),
             axis_lines: KeyedMemo::default(),
             asked: RunMemo::default(),
+            lofts: RunMemo::default(),
             ways_out: crate::generation::GenerationMemo::default(),
             relating: crate::generation::GenerationMemo::default(),
             landing: None,
@@ -3897,6 +3903,12 @@ impl DocSession {
                 outcome
             }
             SessionOp::AcceptPartVersion { id } => self.accept_part_version(id),
+            SessionOp::SetLoftMatch { node, matching } => {
+                match loft_match_edit(self.committed_doc(), node, matching) {
+                    Ok(edit) => self.commit_written(edit),
+                    Err(refusal) => OpOutcome::refused(refusal),
+                }
+            }
             SessionOp::SetBoundShape { node, shape } => {
                 self.commit_written(DocEdit::SetBoundShape { node, shape })
             }
@@ -3963,8 +3975,9 @@ impl DocSession {
             SessionOp::AddLoft {
                 first,
                 then,
+                matching,
                 v_degree,
-            } => self.add_loft(first, then, v_degree),
+            } => self.add_loft(first, then, matching, v_degree),
             SessionOp::AddSweep {
                 profile,
                 path,
@@ -5741,26 +5754,14 @@ impl DocSession {
         &self,
         first: RecipeNodeId,
         then: Vec<(RecipeNodeId, Vec<pncad::document::StationMove<Formula>>)>,
+        matching: pncad::document::LoftMatch<Formula>,
         v_degree: Formula,
     ) -> Result<Creating, Refusal> {
         self.require_kind(first, NodeKindWanted::Profile)?;
         for (profile, _) in &then {
             self.require_kind(*profile, NodeKindWanted::Profile)?;
         }
-        let node = Node::Loft {
-            first: first.into(),
-            first_id: None,
-            then: then
-                .into_iter()
-                .map(|(profile, station)| pncad::document::LoftSection {
-                    id: None,
-                    profile: profile.into(),
-                    station,
-                })
-                .collect(),
-            matching: pncad::document::LoftMatch::InOrder,
-            v_degree,
-        };
+        let node = loft_node(first, then, matching, v_degree);
         Ok(creating(move |run| run.insert(node)))
     }
 
@@ -7301,6 +7302,16 @@ impl DocSession {
                 doc.node(*node),
                 Some(Node::Assertion(claim)) if claim.shape() == *shape
             ),
+            // The match row's choice, against the match the loft has: the
+            // sections are the loft's own ([`loft_match_edit`]).
+            DocEdit::SetLoftSections {
+                node,
+                first,
+                then,
+                matching,
+                fresh,
+                ..
+            } => fresh.is_empty() && loft_stands(doc, *node, first, then, matching),
             // Every other edit submits. The structure of the recipe and
             // the shape of the product: a node inserted, deleted,
             // re-parented or re-pointed has no standing value of its
@@ -7308,7 +7319,6 @@ impl DocSession {
             DocEdit::InsertNode { .. }
             | DocEdit::DeleteNode { .. }
             | DocEdit::SetMembers { .. }
-            | DocEdit::SetLoftSections { .. }
             | DocEdit::SetDrawnOn { .. }
             // What the document makes: structure, not a panel field.
             | DocEdit::SetProduct { .. }
@@ -9758,6 +9768,99 @@ pub(crate) fn retarget(
     Ok(())
 }
 
+/// The loft [`SessionOp::AddLoft`] inserts.
+fn loft_node(
+    first: RecipeNodeId,
+    then: Vec<(RecipeNodeId, Vec<pncad::document::StationMove<Formula>>)>,
+    matching: pncad::document::LoftMatch<Formula>,
+    v_degree: Formula,
+) -> Node<ProfileProgram<Formula>, Formula> {
+    Node::Loft {
+        first: first.into(),
+        first_id: None,
+        then: then
+            .into_iter()
+            .map(|(profile, station)| pncad::document::LoftSection {
+                id: None,
+                profile: profile.into(),
+                station,
+            })
+            .collect(),
+        matching,
+        v_degree,
+    }
+}
+
+/// **The loft `node` re-stated with `matching`**
+/// ([`SessionOp::SetLoftMatch`]): each section and station as it is, by
+/// the variables it reads.
+///
+/// # Errors
+///
+/// The edit door's own, for a node that is no loft.
+fn loft_match_edit(
+    doc: &Doc<ProfileProgram>,
+    node: RecipeNodeId,
+    matching: pncad::document::LoftMatch<Formula>,
+) -> Result<DocEdit<ProfileProgram>, Refusal> {
+    use pncad::document::StationMove as M;
+    let Some(Node::Loft {
+        first,
+        first_id,
+        then,
+        ..
+    }) = doc.node(node)
+    else {
+        let node = doc.spoken(node);
+        let error = pncad::document::EditError::SetLoftSectionsOnNonLoft { node };
+        return Err(Refusal::Edit(Box::new(error)));
+    };
+    let then = then
+        .iter()
+        .map(|section| pncad::document::LoftSection {
+            id: section.id,
+            profile: Operand::Var(section.profile),
+            station: (section.station.iter())
+                .map(|step| match *step {
+                    M::Slide { along, by } => M::Slide {
+                        along,
+                        by: Formula::var(by, Dimension::Length),
+                    },
+                    M::Spin { about, by } => M::Spin {
+                        about,
+                        by: Formula::var(by, Dimension::Angle),
+                    },
+                })
+                .collect(),
+        })
+        .collect();
+    Ok(DocEdit::SetLoftSections {
+        node,
+        first: Operand::Var(*first),
+        first_id: *first_id,
+        then,
+        matching,
+        fresh: Vec::new(),
+    })
+}
+
+/// Whether the loft `node` is as [`loft_match_edit`] re-stated it: the
+/// match it has, under the sections it has.
+fn loft_stands(
+    doc: &Doc<ProfileProgram>,
+    node: RecipeNodeId,
+    first: &Operand,
+    then: &[pncad::document::LoftSection<Operand, Formula>],
+    matching: &pncad::document::LoftMatch<Formula>,
+) -> bool {
+    let has = crate::loftmatch::MatchDraft::of(doc, node).and_then(|has| has.stated(None).ok());
+    has.as_ref() == Some(matching)
+        && loft_match_edit(doc, node, matching.clone()).is_ok_and(|as_is| {
+            matches!(as_is, DocEdit::SetLoftSections { first: f, then: t, .. }
+                if f == *first && t == then)
+        })
+}
+
 /// Whether the history could hold `doc`, a scratch document, as the commit of
 /// what is tried on it asks.
 ///
@@ -10425,6 +10528,7 @@ impl core::fmt::Debug for DocSession {
             trial_bench: _,
             product_acts: _,
             own_spaces: _,
+            lofts: _,
             bends: _,
             into_world: _,
             drawn_alike: _,
