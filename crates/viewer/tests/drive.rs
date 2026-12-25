@@ -77,80 +77,50 @@ mod driven {
         );
     }
 
-    /// **A rectangle lofted to a circle refuses in its author's words**:
-    /// Properties and the pane's own reads rows name the two profiles
-    /// alike, the circle is given no vertices to count, and nothing is
-    /// offered that would build a twisted loft. Red where a section is
-    /// said by the kernel's index, or the circle's two arcs are counted.
+    /// **A rectangle and a circle do not match in order, and the loft tool
+    /// says so where that is chosen**, naming the two profiles as their
+    /// author does. Red where the refusing match can be committed, or a
+    /// section is said by the kernel's index.
     #[test]
     fn a_rectangle_lofted_to_a_circle_refuses_by_the_profiles_names() {
-        let mut driver = Driver::start(
-            common::tempdir("drive-loft-mismatch").join("prefs.toml"),
-            pncad::tolerance::witness(),
-        )
-        .expect("the app starts");
-        driver.resize(egui::vec2(2400.0, 1600.0));
-        for shape in ["Add rectangle loop", "Add circle loop"] {
-            driver.click("Add", 0).expect("the menu opens");
-            driver
-                .click("New profile", 0)
-                .expect("the profile is added");
-            driver.settle().expect("settles");
-            driver.click(shape, 0).expect("the loop is added");
-            driver.settle().expect("settles");
-        }
-        driver.click("Add", 0).expect("the menu opens");
-        driver.click("Loft tool…", 0).expect("the tool opens");
+        let mut driver = lofting("drive-loft-mismatch", "Add circle loop");
+        let nodes = driver.session().node_rows().len();
+        driver.click("In order", 0).expect("the match row");
         driver.settle().expect("settles");
-        let boxes: Vec<egui::Pos2> = ["Profile 1", "Profile 2"]
-            .into_iter()
-            .map(|label| {
-                driver
-                    .screen()
-                    .iter()
-                    .filter(|landed| landed.text == label)
-                    .find_map(|landed| landed.visible().map(|rect| rect.center()))
-                    .expect("the profile's graph box is on screen")
-            })
-            .collect();
-        for at in boxes {
-            driver
-                .click_at(at, egui::PointerButton::Primary, egui::Modifiers::NONE, 1)
-                .expect("the profile is picked");
-            driver.settle().expect("settles");
-        }
-        driver.click("Commit loft", 0).expect("the loft lands");
-        driver.settle().expect("settles");
-        let session = driver.session();
-        let Selection::Node(loft) = session.selection() else {
-            panic!("the loft is selected: {:?}", session.selection())
-        };
-        let evaluation = session.evaluation().expect("a landed run");
-        let error = evaluation.node_error(*loft).expect("the loft refuses");
-        let doc = session.doc();
-        let headline: String = error
-            .failure(doc, pncad::document::Speaker::of(doc))
-            .headline(pncad::geom_core::Notation::CANONICAL)
-            .runs()
+        let withheld = driver.click("Commit loft", 0);
+        assert!(withheld.is_err(), "they do not match so");
+        assert_eq!(driver.session().node_rows().len(), nodes);
+        let sentences: Vec<&str> = driver
+            .screen()
             .iter()
-            .map(|run| match run {
-                pncad::document::Run::Mention(mention) => mention
-                    .node()
-                    .and_then(|node| node.label())
-                    .expect("a labelled profile")
-                    .to_string(),
-                pncad::document::Run::Words(words) => words.clone(),
-                other => panic!("a run by tag or told: {other:?}"),
-            })
+            .filter(|landed| landed.text.contains("one to one"))
+            .map(|landed| landed.text.as_str())
             .collect();
         assert_eq!(
-            headline,
-            "the match `in_order` joins the vertices of a loft's sections one to one, but \
-             Profile 1 has 4 vertices and Profile 2 (a circle, read as two arcs) has 2. \
-             Recourse: match them with `wrap`, where they face the same way, or with `struts`, \
-             one through every vertex of each, ending part way along a side where the other has \
-             no vertex to join"
+            sentences,
+            [MISMATCHED],
+            "the kernel's account, under the match row"
         );
+    }
+
+    /// **A loft whose section is drawn again refuses in its author's
+    /// words**: Properties and the viewport's card name the two profiles
+    /// alike. Red where either says a section by the kernel's index.
+    #[test]
+    fn a_loft_whose_section_became_a_circle_names_its_profiles_where_it_is_read() {
+        let mut driver = lofting("drive-loft-replaced", "Add rectangle loop");
+        driver.click("Commit loft", 0).expect("the loft lands");
+        driver.settle().expect("settles");
+        let Selection::Node(loft) = driver.session().selection().clone() else {
+            panic!("the loft is selected")
+        };
+        in_the_graph(&mut driver, "Profile 2");
+        for press in ["Remove loop", "Add circle loop"] {
+            driver.click(press, 0).expect("the profile's editor");
+            driver.settle().expect("settles");
+        }
+        driver.select(loft).expect("selected");
+        driver.settle().expect("settles");
         // The viewport's card paints the same sentence, so each surface
         // is told by where it stands.
         let viewport = driver.viewport().expect("the viewport is drawn");
@@ -163,12 +133,59 @@ mod driven {
                 (viewport.contains_rect(at), landed.text.as_str())
             })
             .collect();
-        let in_properties = format!("Loft 1 failed: {headline}");
+        let in_properties = format!("Loft 1 failed: {MISMATCHED}");
         assert_eq!(
             sentences,
-            [(false, in_properties.as_str()), (true, headline.as_str())],
+            [(false, in_properties.as_str()), (true, MISMATCHED)],
             "Properties, then the card"
         );
+    }
+
+    /// What a loft of a rectangle, `Profile 1`, to a circle, `Profile 2`,
+    /// matched in order is refused with.
+    const MISMATCHED: &str = "the match `in_order` joins the vertices of a loft's sections one to \
+         one, but Profile 1 has 4 vertices and Profile 2 (a circle, read as two arcs) has 2. \
+         Recourse: match them with `wrap`, where they face the same way, or with `struts`, one \
+         through every vertex of each, ending part way along a side where the other has no \
+         vertex to join";
+
+    /// The loft tool on a rectangle and then the profile `second` adds,
+    /// both picked in the graph.
+    fn lofting(name: &str, second: &str) -> Driver {
+        let mut driver = Driver::start(
+            common::tempdir(name).join("prefs.toml"),
+            pncad::tolerance::witness(),
+        )
+        .expect("the app starts");
+        driver.resize(egui::vec2(2400.0, 1600.0));
+        for shape in ["Add rectangle loop", second] {
+            driver.click("Add", 0).expect("the menu opens");
+            driver
+                .click("New profile", 0)
+                .expect("the profile is added");
+            driver.settle().expect("settles");
+            driver.click(shape, 0).expect("the loop is added");
+            driver.settle().expect("settles");
+        }
+        driver.click("Add", 0).expect("the menu opens");
+        driver.click("Loft tool…", 0).expect("the tool opens");
+        driver.settle().expect("settles");
+        for profile in ["Profile 1", "Profile 2"] {
+            in_the_graph(&mut driver, profile);
+        }
+        driver
+    }
+
+    /// The recipe graph's box labelled `label`, clicked.
+    fn in_the_graph(driver: &mut Driver, label: &str) {
+        let at = (driver.screen().iter())
+            .filter(|landed| landed.text == label)
+            .find_map(|landed| landed.visible().map(|rect| rect.center()))
+            .expect("the box is on screen");
+        driver
+            .click_at(at, egui::PointerButton::Primary, egui::Modifiers::NONE, 1)
+            .expect("clicked");
+        driver.settle().expect("settles");
     }
 
     /// **A failed feature takes away its own picture and no other's**

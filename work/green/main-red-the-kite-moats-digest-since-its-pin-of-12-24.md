@@ -15,3 +15,7 @@ alone at the default eps.
 reads 426598058748309287 against the pin 13253610302128117418
 (`0xb7ee_4859_61cd_d6aa`), which `3b5b31833d` wrote on 2026-12-24. The
 cause is not traced. The branch reads the same value as its base.
+
+**Bracket.** It passes on main at `3335d8fe489` (PR 10779's merge, 2026-12-24
+21:41Z), and `badbd17afa` is red. What moved it merged between those two.
+(REACHHOLD, 2026-12-25; run locally at the default ε, `opt-level` 1.)

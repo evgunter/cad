@@ -2008,25 +2008,25 @@ Flagged, NOT fixed here (dispositions):
   implicit form). Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES`
   does not move.
 
+  **Kind: aside.** It decides nothing that a build hands on.
+
 - **F39** (added by ONECOPY's main-reds unit) `edge_join_carried_far`
   — `topo/src/boolean/edge_join.rs` `carried_far`: whether the piece
   `gone`, lying on `kept`'s very carrier (`Curve3::same_content`) and
   standing at `kept`'s parameter `tw` at the vertex, ends past `tw`
   away from `kept` (`gx − tw`, or `tw − gx` backward). Positive takes
   `gx` as the joined edge's far parameter; otherwise the far end is read
-  off the carrier (`read_far`: the parameter of `gone`'s middle near
-  `tw`, then of the far point near that). What keeps it off the logged
+  off the carrier (`joined_spec`: the foot of the last of `gone`'s stations,
+  walked from `tw`). What keeps it off the logged
   doors is that **both outcomes name one parameter**: on the carrier
   `gone` lies on, the reading off the carrier returns `gx` up to
-  rounding, wherever it reads one (a NURBS carrier it does not read,
-  and there the carry is the only spelling). Pinned by
+  rounding, on a clamped spline within its domain, which `gone` lies in.
+  Pinned by
   `edge_join::carry::the_carried_far_parameter_is_the_one_the_carrier_reads`
-  on a line, circle, ellipse and spiric, forward and backward, at three
-  pieces each. F31's shape: a renaming between spellings of one value.
-  On a NURBS carrier the tie or negative arm of an open join takes
-  `read_far`, which is `None` there, so the join ends in
-  `JoinCarrierUnsupported` (a closed join on NURBS ends there by its own
-  arm); that arm is unreachable short of a zero-length `gone` piece.
+  on a line, circle, ellipse, spiric and spline, forward and backward.
+  F31's shape: a renaming between spellings of one value.
+  A closed join on a spline that does not carry ends in
+  `JoinCarrierUnsupported` by its own arm.
 
   **Kind: spelling.** Both name the far end's one parameter on the
   carrier. It is asked of plain constants alone, so no box wider than a
@@ -2121,6 +2121,10 @@ Flagged, NOT fixed here (dispositions):
   entry point. Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does
   not move.
 
+  **Kind: answer.** The engine answers a clearance, a sliver or a budget,
+  and a bracket; each is true to the band at every member whatever cells
+  its own sweep reads.
+
 - **F42** (added by ONEHOME's skin-turn unit, PR 6949)
   `sweep/src/skin.rs` `still`, under `sweep_station_still`: each
   component of `tᵢ − tᵢ₋₁`, for `tᵢ` and `tᵢ₋₁` two stations' path
@@ -2169,6 +2173,9 @@ Flagged, NOT fixed here (dispositions):
   lowering, is no pick: its two senses are two arcs, so it is decided on the
   log (`turn_of_bulge`, `path_arc_bulge`, `k_stats::prove`). Not a
   `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.
+
+  **Kind: spelling.** The axis and the quotient are one direction, and a
+  sign left open refuses.
 
 - **F44** (added by ONECOPY's param-difference unit)
   `iso_row_runs_against` — `topo/src/replace_face.rs`, the iso-row lane:
@@ -2255,6 +2262,9 @@ Flagged, NOT fixed here (dispositions):
   `fitted_defects`, runs both ways). **Carried as
   `k_stats::unlogged("F47", ..)`**. Not a `decide_flagged` site;
   `LEDGER_FLAGGED_SITES` does not move.
+
+  **Kind: search.** It words a refusal that is made either way.
+
 - **F48** (added by BOXFINISH's witness-premises unit, PR 7716) every
   `props_*` premise and classification of a closed-form face asked a
   second time — `topo/src/props.rs` `lifted_closed_form`, whose whole
@@ -2304,6 +2314,10 @@ Flagged, NOT fixed here (dispositions):
   **Carried as `k_stats::unlogged("F48", ..)`**. Not a `decide_flagged`
   site; `LEDGER_FLAGGED_SITES` does not move. Rows:
   `topo` `props::lifted_pass_rows`.
+
+  **Kind: answer.** The face's enclosure, or its refusal, is what the pass
+  hands on, and either is every member's; what is decided on the enclosure
+  is on the log.
 
 - **F49** (added by ATREST's curved-count unit)
   `conic_anchored_root_side` — `geom/src/curves/conic.rs`
@@ -2663,6 +2677,10 @@ Flagged, NOT fixed here (dispositions):
   `geom-core` `k_stats::tests::a_route_scope_forwards_a_refusals_escalations_and_drops_its_verdicts`;
   `editor-core` `witness_premises_rows`.
 
+  **Kind: answer.** What the route comes to is handed on, and not the way
+  there: a meeting is every member's, and one left open hands on its
+  escalations.
+
 - **F55** (added by HELDRECORDS' one-foot-parity unit, on SCALAR's
   ground) every verdict the one foot's search takes:
   `geom/src/curves/one_foot.rs` `search`, its bracket read under
@@ -2749,6 +2767,11 @@ Flagged, NOT fixed here (dispositions):
   and `curves::on_carrier::rows::a_foot_sought_as_a_place_records_nothing_and_one_asked_for_that_it_was_found`;
   `editor-core` `witness_premises_rows`.
 
+  **Kind: search.** The place is one to read from, and whether the point
+  stands on the carrier there is its caller's question.
+  *Not yet* of two feet that a box ties, which can lie on different
+  branches (F32).
+
 - **F56** (added by SECTARMS' one image function, PR 7537)
   `geom-brep/src/ssi/certify.rs` `image_miss`, under
   `ssi_wall_image_miss`: a wall image's largest miss of its foot path,
@@ -2829,6 +2852,10 @@ Flagged, NOT fixed here (dispositions):
   an escalation on a ring that was placed. **Carried as `k_stats::unlogged("F59", ..)`**. Not a
   `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Row:
   `topo` `pcurves::rings::tests::picking_a_rings_point_leaves_nothing_on_the_log`.
+
+  **Kind: search.** Any point of the ring serves, and the ring is placed
+  by it on the log.
+
 - **F60** (added by EMBED's square-surface units) `OnSurfaceRead::SquareArm`:
   `geom-brep/src/curve_pair/on_surface.rs` `SurfaceCurve::square`, a
   `k_stats::steer`: which surface along a parallel an edge is read
@@ -2884,7 +2911,7 @@ Flagged, NOT fixed here (dispositions):
     a leaf may escalate or part by where an end lands, and no side moves
     (`work/scalar/a-crossings-record-turns-on-how-far-its-edge-runs.md`).
 
-  **Carried as `k_stats::trial`**, which drops all five of the node's
+  **Carried as `k_stats::trial(.., "F77", ..)`**, which drops all five of the node's
   records: `k_stats::detached` inside it the verdicts, the escalations, the
   marks and the K samples, and `sym::trial` the symbolic layer's, its
   decision logs among them, which `detached` alone leaves standing. Only
@@ -2898,6 +2925,9 @@ Flagged, NOT fixed here (dispositions):
   `curve_face::rows::choosing_a_crossings_part_leaves_no_record`, and over
   documents `editor-core`'s `revalue_corpus::revalue_boss_union` and
   `revalue_plate_param` (slow set).
+
+  **Kind: search.** How long the part is steers what is read of the trim,
+  and each reading of it is on the log.
 
 - **F61** (added by BOXES' axis-key unit) `topo/src/separating.rs`
   `face_axes`, under `bool_pair_same_axis`: the sine between two
@@ -2932,6 +2962,10 @@ Flagged, NOT fixed here (dispositions):
   `the_merge_reads_the_tilt_at_the_reach_against_the_kept_axes`,
   `a_leafs_box_of_turns_reads_the_axes_its_witness_does` and
   `a_wide_box_keeps_axes_its_witness_merges`.
+
+  **Kind: answer.** The axes are the answer, and a pair is parted along one
+  by a gap decided on the log. An axis is left out only where it is decided
+  one direction with another that is kept.
 
 - **F62** (added by REACHHOLD's line in a curved wall)
   `pm_census_ef_wall_over` — `topo/src/census.rs` `wall_beside`: which
@@ -2979,6 +3013,9 @@ Flagged, NOT fixed here (dispositions):
   `k_stats::unlogged("F63", ..)`**. Not a `decide_flagged` site;
   `LEDGER_FLAGGED_SITES` does not move. Row: `topo`
   `props::settle::tests::what_steers_the_walk_leaves_nothing_on_the_log`.
+
+  **Kind: search.** The claim is settled by the two readings on the log.
+
 - **F64** (added by the reading of two spline faces)
   `geom_brep::OneNetRead::Support` — `geom-brep/src/one_net.rs`
   `hull_clearance`: which control point of a patch bounds the direction a
@@ -3082,6 +3119,9 @@ Flagged, NOT fixed here (dispositions):
   `geom-brep` `a_witness_is_taken_from_a_foot_inside_its_span` and
   `an_overlap_a_box_leaves_open_refuses_and_is_not_read_as_none`.
 
+  **Kind: search.** Each point is read on both spans on the log, and a
+  place left open hands on its escalation.
+
 - **F68** (added by SECTARMS' cut beside a loft's knot)
   `contact_row_span_kept` — `geom-brep/src/contact.rs` `kept`: whether a
   stretch of a knot span at an end of a shared row's edge is read for
@@ -3134,6 +3174,10 @@ Flagged, NOT fixed here (dispositions):
   `topo` `census::own_pairs_rows::the_gates_log_is_one_at_f64_and_interval`,
   its twin at `Sym`, and
   `editor-core/tests/onehome_switch_parity_interval.rs`.
+
+  **Kind: answer.** That an arrival is clean is the answer, and it is given
+  only where every pair in it is decided clear, which holds at each
+  member. Any other arrival is read in place, on the log.
 
 - **F70** (added by ONEROUND's cone run) `EndRunRead::Apex` —
   `geom-brep/src/curve_face/carrier_distance.rs` `ConeLine::run`: the
@@ -3233,6 +3277,10 @@ Flagged, NOT fixed here (dispositions):
   sweep reading every pair leaves the record of the sweep reading the
   tree's).
 
+  **Kind: answer.** That a pair is clear is decided at every member. One
+  that is not decided clear is no finding either: its name says so, and the
+  record of the pair is kept.
+
 - **F72** (added by ONECOPY's easy-rows unit)
   `geom_brep::SectionChoice` — `geom-brep/src/pair_section.rs`: what
   steers the listing of a closed-form section's components against the
@@ -3268,12 +3316,24 @@ Flagged, NOT fixed here (dispositions):
   `first_by_coordinates`: which of two stored points comes first by its
   coordinates in turn, each difference read for its sign alone. It picks
   the vertex that a shell is read about and the point that a torus loop
-  is read from, and either candidate gives the same volume. An order an
-  enclosure leaves open is handed back as `None`, and the reader then
-  picks by its own rule. Logged, it would leave an escalation there
-  beside a volume that does not rest on it. **Carried as
+  is read from. An order an enclosure leaves open is handed back as `None`,
+  and the reader then picks by its own rule. Logged, it would leave an
+  escalation there beside a volume.
+  - *A shell's vertex.* Either gives one volume: every loop is closed
+    through its vertices' stored points, so a closed shell's vector areas
+    sum to zero (`crates/geom-brep/README.md`
+    `[geom-brep.face-anchored.closed]`).
+  - *A torus loop's point.* Either gives one number on a loop on its torus.
+    *Not yet* off it: there the two part by about the stand-off times the
+    area, until the face reads its strip
+    (`work/nearpoint/a-torus-face-off-its-surface-reads-each-loop-without-a-strip.md`).
+
+  **Carried as
   `k_stats::unlogged("F73", ..)`**, F31's compound form. Not a
   `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.
+
+  **Kind: search.** Either point gives the one number, but for the loop
+  above, and an order left open is said to be.
 
 - **F74** (added by SCALAR's spline side reader)
   `topo/src/spline_trim/side.rs`, one choice: whether a piece of an edge
@@ -3320,6 +3380,9 @@ Flagged, NOT fixed here (dispositions):
   `topo` `solid_contain::near_rows`:
   `a_box_that_reaches_a_faces_box_records_as_its_point` and
   `a_boundary_answer_is_recorded_and_a_refused_pass_keeps_its_escalations`.
+
+  **Kind: answer.** Whether the point is on a face is the answer, logged
+  once; a pass that refuses hands on its escalations.
 
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a
@@ -3487,6 +3550,8 @@ Notes (verified honest, kept for the design conversation):
   face that holds the point. Not a `decide_flagged` site;
   `LEDGER_FLAGGED_SITES` does not move.
 
+  **Kind: search.** It words a refusal that is made either way.
+
 - **F76** (parted from F31 by BOXFINISH's picks off the record)
   `geom_core::Period::start_is_nearer` (`PeriodRow::NearerEnd`): which end of
   a span a parameter in its gap is nearer, for `curve_pair::Span::past_side`
@@ -3499,7 +3564,7 @@ Notes (verified honest, kept for the design conversation):
   `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.
 
 - **F79** (added by LOFTMATCH's `wrap`)
-  `sweep/src/wrap.rs` `steer`: the order in which the sections' directions
+  `sweep/src/wrap.rs` `picks`: the order in which the sections' directions
   and the points along an arc or a straight run are met (`WrapRead::First`),
   whether two directions are within a quarter turn, or within a step of a
   walk, whose cosine is past 0.7 (`WrapRead::Near`), and whether two things
@@ -3525,3 +3590,119 @@ Notes (verified honest, kept for the design conversation):
   **Carried as `k_stats::steer(.., "F79")`**, at `Band::least()`, and
   `k_stats::steer_at(.., "F79", ..)`. Not a `decide_flagged` site;
   `LEDGER_FLAGGED_SITES` does not move.
+
+- **F80** (added with `k_stats::Sealed`) `topo/src/cell_region.rs`
+  `lies_within`: whether an edge's carrier, over its span, lies within the
+  band of a face's surface, read at the interval scalar.
+
+  **Kind: answer.** `Within` is certified over the whole span, so it holds of
+  every member. Anything else gives the caller no bound, as an edge that was
+  never read does; logged, the two would part.
+
+  **Carried as `k_stats::Sealed::dropped_under("F80")`.**
+
+- **F81** (added with `k_stats::Sealed`) `topo/src/spline_stops.rs`: the error
+  of a trim's joint, read again (`edge_error`), and whether the chart closes
+  (`ChartPeriods::of`), each as the trim's own reading decided it.
+
+  **Kind: answer.** The error handed on is a bound that holds at every
+  member, and a row that gives none leaves the band. The closures pick
+  between copies of a chart point a period apart, which are one point.
+
+  **Carried as `k_stats::Sealed::dropped_under("F81")`.**
+
+- **F82** (added with `k_stats::Sealed`) `geom-brep/src/locus.rs`
+  `carriers_crossed`: whether a pair that the tangent lane reads no locus for
+  crosses, by the closed form's own rows of the pair.
+
+  **Kind: answer.** Only a definite crossing is said, which every member then
+  has. Any other reading answers that there is no locus, the same as for a
+  pair with no closed form.
+
+  **Carried as `k_stats::Sealed::dropped_under("F82")`.**
+
+- **F83** (added with `k_stats::Sealed`) runs that no kernel answer comes from:
+  the evaluation's `f64` runs beside a box (`editor-core/src/eval/mod.rs`),
+  the pictures of a wire and of a path as it is drawn (`eval/wire.rs`,
+  `profile/src/path/prefix.rs`), the fixtures' mints
+  (`geom/src/surfaces/radius.rs`, `ring.rs`, `sheet.rs`) and a debug
+  assertion (`topo/src/pcurves/site.rs`).
+
+  **Kind: aside.** A run belongs here where nothing that a leaf hands on,
+  certifies or refuses by reads it.
+
+  **Carried as `k_stats::Sealed::dropped_under("F83")`.**
+
+- **F84** (added with `k_stats::Sealed`) a reading that is not taken, another
+  taken in its place: a magnitude whose identity is proved
+  (`geom-brep/src/contact.rs` `bound_or_identity`), a contact that the turn
+  bound reads instead (`contact_over`), a shorter road that does not answer
+  (`curve_pair/pose.rs` `first_road`), the one-curve reading of a pair of
+  conics that is parted or not in one plane (`conic_conic`), and a gap that
+  refutes nothing (`locus.rs` `definite_over_in_band`).
+
+  **Kind: answer.** The answer is the reading's that is taken, by its own
+  record. The one left was undecided, or does not bear on it. That rests on
+  another being taken, in each of these: every caller of `first_road` goes
+  on to a longer reading, and whatever is read after a contact not taken is
+  recorded by itself.
+
+  **Carried as `k_stats::Sealed::dropped_under("F84")`.**
+
+- **F85** (added with `k_stats::Sealed`) a run whose answer is recorded once,
+  under its own name, by `k_stats::answered`: the critical gap
+  (`geom-brep/src/pair_section/gap.rs` `critical_gap`) and the within-band
+  reader's stages and ends (`within_band.rs`).
+
+  **Kind: answer.** Each step decides only what it proves, and how many
+  there are is the scalar's. A run that refuses is spliced whole.
+
+  **Carried as `k_stats::Sealed::dropped_under("F85")`.**
+
+- **F86** (added with `k_stats::Sealed`) how a contact's cover is cut, and what
+  its pieces read, `geom-brep/src/contact.rs`: a piece's reading and its
+  ends' (`classify`, `end_read`), whether halving it could settle it
+  (`unread_throughout`), which factor touches (`factor_touch`), and one
+  decision of all the pieces that does not decide (`take_all`).
+
+  **Kind: search.** The pieces that are kept are decided again in the
+  caller's frame, in their own order (`record`), and one left undecided is
+  the refusal. The one decision of them all is dropped only since the first
+  piece's reading is recorded in its place.
+
+  **Carried as `k_stats::Sealed::dropped_under("F86")`.**
+
+- **F87** (added with `k_stats::trial`'s row) `sweep/src/blend/build.rs`
+  `what_builds`: the sizes, orders and splits of a refused blend that are
+  tried for its refusal to name, and how far across the supports are.
+
+  **Kind: search.** It words a refusal that is made either way: a size it
+  names was built, and one it does not name is not said to fail.
+
+  **Carried as `k_stats::trial(.., "F87", ..)`**, which drops the symbolic
+  record as well.
+
+- **F88** (added with `k_stats::Sealed`) `geom-brep/src/pcurve_cache.rs`
+  `naming`: which check a refused envelope is told at, its terms read again
+  against zero.
+
+  **Kind: search.** It words a refusal that is made already.
+
+  **Carried as `k_stats::Sealed::dropped_under("F88")`.**
+
+- **F89** (added with `k_stats::Sealed`) the choices of a projected image and
+  of its readings, `geom-brep/src/pcurve_cache/projected.rs`: which quarter
+  turn a piece's azimuth and its tube are centred on (`choose_quarters`,
+  `ProjectedRead::Sector`), whether a piece lies outside the edge
+  (`outside`, `ProjectedRead::Outside`), which piece a refusal names
+  (`ProjectedRead::FloorPick`), whether a lever's spread halves a piece again
+  (`ProjectedRead::LeverSpreadRatio`), and the first envelope, read at one
+  part a turn. Each keeps its own dimension. Logged, a choice would leave a
+  verdict, or an escalation, beside the verdict that answers.
+
+  **Kind: search.** A quarter chosen is then decided as the piece's sector
+  (`piece_sector`). A piece not proved outside is read as inside, which only
+  reads more. A piece left wide gives a wider bound. A first envelope that
+  refuses is read again whole, and one that answers is spliced.
+
+  **Carried as `k_stats::Sealed::dropped_under("F89")`.**
