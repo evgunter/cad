@@ -21,7 +21,9 @@ your prompt) says what to build. This file says how.
   command that waits for it: the container sleeps between turns, and a
   detached job that nothing tracks dies with it.
 - **Builds.** The container is yours alone (4 vCPU). Use
-  `CARGO_TARGET_DIR=/home/user/lane-target`, outside the checkout, and
+  `CARGO_TARGET_DIR=/home/user/lane-target`, outside the checkout (a
+  second worktree gets a second directory: cargo names the artifacts of
+  both alike, and one then runs the other's binary), and
   read `git status` before every `git add` (never `-A` unattended). When
   you change a public signature, run
   `(cd demos/tour && cargo clippy --all-targets -- -D warnings)` and the

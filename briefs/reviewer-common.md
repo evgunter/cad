@@ -24,7 +24,9 @@ file named in your prompt). You run in a cloud session of your own.
    correcting the dispatcher is a working lane, not a malfunction.
 2. **The style lane**, as `reviewer-style-lane.md` sets it.
 3. **Execute, do not only read.** Build the frozen head
-   (`CARGO_TARGET_DIR=/home/user/review-target`, outside the checkout)
+   (`CARGO_TARGET_DIR=/home/user/review-target`, outside the checkout; the
+   base's worktree gets a directory of its own, since cargo names the
+   artifacts of both alike, and one then runs the other's binary)
    and run what bears on the claims: the PR's rows, the suites it moves,
    probes, and mutants (break the change one way at a time and see which
    row goes red; a guarantee whose mutant stays green is unpinned). Run
