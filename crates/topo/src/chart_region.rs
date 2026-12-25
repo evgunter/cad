@@ -6713,8 +6713,8 @@ mod tests {
 mod inf_arms {
     use super::tests::{band, rect, sheet, uv, xy_plane};
     use super::{
-        ChartOverlap, ChartRegionError, SeamChannel, arm_values, certified_arms, overlap_of_uv,
-        pair_window, seam_gate,
+        ChartOverlap, ChartRegionError, LoopSides, SeamChannel, arm_values, certified_arms,
+        overlap_of_uv, pair_window, seam_gate,
     };
     use crate::body::Body;
     use crate::euler::FaceSurface;
