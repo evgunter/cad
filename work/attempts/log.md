@@ -370,3 +370,9 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 2026-12-25, 02:31Z
 
 - PR 10503's lane answered all that was asked beside its review: each `leave_once` row is red under its own fault, and the boxed loft's findings are byte-identical with main's. Its review and `cut_cylinder` are out.
+
+2026-12-25, 02:51Z
+
+- **The review of PR 10503's fix pass: APPROVE-WITH-FIXES, no MAJOR** (107 minutes). No wrong body or record over 230 certified leaves of 170 drawn documents; `leave_once` held over 60,000 drawn programs; nothing changed at `f64` over 335 documents. Left: screens that say `Stands` where something was unread (a turn where a split would do, never a wrong certificate), and three searches whose answer no row pins. One list to the lane, then the orchestrator's read, the dual row and the merge. Rows and faults: `attempts/review-pair-walk-fixes`.
+- The lofts' prunes: the row's trace blamed the wrong site; the open readings come from the walk's halvings. Two PRs: composite and the sweep, then `spline_region`.
+- The sub-ε lean under PR 10855's review gives no wrong body in 4,500 comparisons; whether it gives a wrong persistent name is being run.
