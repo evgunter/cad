@@ -213,12 +213,6 @@ struct Piece<T> {
     /// span read cut it: what a piece too short for its own rows is read
     /// off ([`way`], [`top_speed`], [`outward`]).
     whole: Option<Arc<Self>>,
-    /// What the piece, and those it was cut from, went without: the
-    /// undecided readings for want of which it was not shown [`clear`], or
-    /// was cut at another share ([`cut`]). A narrower box that decides one
-    /// may settle the piece, so its window rests on them, and no answer
-    /// does.
-    wanting: Wanting,
 }
 
 /// An end of a piece, read: definitely past the band on a side, or not,
@@ -495,7 +489,7 @@ fn read<T: crate::ScalarLanes>(
         PIECE_BUDGET.saturating_add(pieces.len()),
     ));
     let mut budget = Budget::new(cap.limit());
-    let walked = bisect_within(pieces, &mut budget, |mut piece: Piece<T>| {
+    let walked = bisect_within(pieces, &mut budget, |piece: Piece<T>| {
         // Whether the piece before is open at this piece's start. One this
         // piece does not read stays open, and is a window where the next
         // piece opens or the walk ends.
@@ -503,11 +497,9 @@ fn read<T: crate::ScalarLanes>(
         // The window a refusal holds: the piece, or the stretch of the
         // pieces an arm read with it.
         let window = std::cell::Cell::new((piece.a, piece.b));
-        let Err(unread) = clear(&piece, &test) else {
+        let Err(wanting) = clear(&piece, &test) else {
             return Step::Settled;
         };
-        piece.wanting = piece.wanting.then(unread);
-        let wanting = piece.wanting;
         let visit = || -> Result<Step<Piece<T>, CompositeRefusal>, CompositeRefusal> {
             let Some(slope) = slope_row(&piece.num, &piece.den) else {
                 return cut(piece, floor, &read).map(Step::Halve);
@@ -733,6 +725,10 @@ fn read<T: crate::ScalarLanes>(
             // A fault is the reading's, never a stretch's.
             Err(refusal @ CompositeRefusal::Contradiction(_)) => Step::Stop(refusal),
             Err(refusal) => {
+                // The piece's own readings are all it went without: its
+                // coefficients are means of those of the pieces it was cut
+                // from, so where one of its own is decided not past the
+                // band no member shows any of those clear.
                 let _ = wanting.rests();
                 windows.push((window.get(), refusal.fault()));
                 Step::Settled
@@ -890,7 +886,6 @@ fn pieces<T: Decide>(
                 terms,
                 carrier: rows,
                 whole: None,
-                wanting: Wanting::default(),
             })
         };
         let mut piece = composed(a, b, shadow, rows).ok_or(unread(PAST_THE_RANGE))?;
@@ -964,29 +959,24 @@ fn finite<'a, T: Decide + 'a>(values: impl IntoIterator<Item = &'a T>) -> bool {
 }
 
 /// Whether every coefficient ratio of the piece is decided past the band
-/// on one side. The rows are finite ([`pieces`]). The side is on the
-/// record where it is shown, the only trace of which side of the surface a
-/// piece that holds no meeting lies on. Where it is not, the piece is read
-/// by its slope or cut, and what was undecided is handed back.
+/// on one side. The rows are finite ([`pieces`]). Its readings are off the
+/// record: which side a span that answers lies on is its ends', which the
+/// table reads against the surface
+/// ([`owed_ends`](crate::curve_face::cross)), and how many pieces it was
+/// shown clear in is route. Where it is not clear, what was undecided is
+/// handed back.
 fn clear<T: Decide>(piece: &Piece<T>, test: &impl Fn(T) -> OneSided) -> Result<(), Wanting> {
     let mut wanting = Wanting::default();
-    let mut shown: Vec<OneSided> = Vec::with_capacity(piece.num.len());
+    let mut side = None;
     for (&n, &d) in piece.num.iter().zip(&piece.den) {
         let read = test(n / d);
         wanting.note(&read);
-        let side = read.shows().filter(|s| *s != Sign::Zero);
-        if side.is_none() || shown.last().is_some_and(|held| held.shows() != side) {
-            return Err(wanting);
+        match read.shows() {
+            Some(s) if s != Sign::Zero && side.is_none_or(|held| held == s) => side = Some(s),
+            _ => return Err(wanting),
         }
-        shown.push(read);
     }
-    if shown.is_empty() {
-        return Err(wanting);
-    }
-    for read in shown {
-        let _ = read.rests();
-    }
-    Ok(())
+    side.map(|_| ()).ok_or(wanting)
 }
 
 /// The sign every coefficient of the slope row `row` (`N′D − ND′`) is
@@ -1114,7 +1104,6 @@ fn split<T: Decide>(piece: &Piece<T>, k: geom_core::Lit) -> [Piece<T>; 2] {
             terms: piece.terms,
             carrier: halves.clone().map(|h| h.0),
             whole: piece.whole.clone(),
-            wanting: piece.wanting,
         },
         Piece {
             a: c,
@@ -1125,7 +1114,6 @@ fn split<T: Decide>(piece: &Piece<T>, k: geom_core::Lit) -> [Piece<T>; 2] {
             terms: piece.terms,
             carrier: halves.map(|h| h.1),
             whole: piece.whole.clone(),
-            wanting: piece.wanting,
         },
     ]
 }
@@ -1153,7 +1141,7 @@ fn value_at<T: Decide>(piece: &Piece<T>, s: T) -> T {
 /// A piece not settled by its readings, cut at the first of [`SPLITS`]
 /// where `f` is definitely past the band, its parts in walk order.
 fn cut<T: Decide>(
-    mut piece: Piece<T>,
+    piece: Piece<T>,
     floor: f64,
     read: &impl Fn(T) -> Reading,
 ) -> Result<[Piece<T>; 2], CompositeRefusal> {
@@ -1165,30 +1153,22 @@ fn cut<T: Decide>(
     // band answers, and which one answers is where the piece is cut. A
     // piece within the band at every share runs along the surface here,
     // or crosses it twice within the band.
-    let (cut_at, passed) = Wanting::reading("a piece may be cut at any share", || {
-        climb(Answering::First, SPLITS, |k| {
-            let c = a + (b - a) * k.get();
-            if !(a < c && c < b) {
-                return Rung::Passes;
-            }
-            match read(value_at(&piece, T::lit(k))) {
-                Reading::Past(_) => Rung::Answers(k),
-                Reading::Near(Some(diag)) => Rung::kept(diag),
-                Reading::Near(None) => Rung::Passes,
-            }
-        })
-        .into_reading()
-    });
-    match cut_at {
-        Ok(Some(k)) => {
-            piece.wanting = piece.wanting.then(passed);
-            Ok(split(&piece, k))
+    let cut_at = climb(Answering::First, SPLITS, |k| {
+        let c = a + (b - a) * k.get();
+        if !(a < c && c < b) {
+            return Rung::Passes;
         }
+        match read(value_at(&piece, T::lit(k))) {
+            Reading::Past(_) => Rung::Answers(k),
+            Reading::Near(Some(diag)) => Rung::kept(diag),
+            Reading::Near(None) => Rung::Passes,
+        }
+    })
+    .into_reading();
+    match cut_at {
+        Ok(Some(k)) => Ok(split(&piece, k)),
         Ok(None) => Err(touch_or_tangency(None, CompositeRefusal::Escalated)),
-        Err(diag) => Err(touch_or_tangency(
-            Some(passed.rests().unwrap_or(diag)),
-            CompositeRefusal::Escalated,
-        )),
+        Err(diag) => Err(touch_or_tangency(Some(diag), CompositeRefusal::Escalated)),
     }
 }
 
@@ -1980,7 +1960,6 @@ fn outward_on_span<T: Decide>(
         terms: span.terms,
         carrier: span.carrier.each_ref().map(|r| part(r)),
         whole: None,
-        wanting: Wanting::default(),
     };
     let length = sup_speed(span)? * (rest.b - rest.a);
     let half = T::lit(HALF);
@@ -2030,7 +2009,6 @@ fn continued<T: Decide>(piece: &Piece<T>, at_start: bool, kk: T) -> Piece<T> {
         terms: piece.terms,
         carrier: piece.carrier.each_ref().map(|r| rows(r)),
         whole: None,
-        wanting: Wanting::default(),
     }
 }
 
