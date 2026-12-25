@@ -125,3 +125,19 @@ fn a_closed_wall_with_a_pocket_across_a_seam_keeps_both_pieces() {
     let pocket = block([(0.5, 2.0), (-0.2, 0.2), (0.5, 1.5)]);
     assert_eq!(walls(&less(&rod(), &pocket)), 2);
 }
+
+/// **A wall of two bands that each close on themselves keeps both**: a groove
+/// that a ring cuts in a block's face is the ring's two bands, each with the
+/// ring's seam in it and the ring's circle between them. That circle is the
+/// author's, and no hole is anywhere near. *Breaks if* a run is glued round
+/// its faces' own seams.
+#[test]
+fn a_ring_groove_keeps_its_two_bands() {
+    let slab = block([(-3.0, 3.0), (0.1, 1.0), (-3.0, 3.0)]);
+    let groove = less(&slab, &torus(1.0, 0.3));
+    let bands = groove
+        .faces()
+        .filter(|&(f, _)| matches!(groove.face_surface(f), Ok(geom::Surface::Torus { .. })))
+        .count();
+    assert_eq!(bands, 2);
+}

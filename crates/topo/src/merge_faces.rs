@@ -2781,11 +2781,15 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                     // A run refused for the cut that keeps its period open
                     // may have none to keep: the last edge round a hole
                     // reads the same until the loops it would leave are
-                    // placed in the chart ([`Doubled::RoundAHole`]).
+                    // placed in the chart ([`Doubled::RoundAHole`]). One
+                    // with a face that closes on itself is a wall that
+                    // winds, and the cuts between its pieces stay as an
+                    // author's.
                     let whole = match whole {
                         Err(MergeCoplanarError::PeriodClosure { .. })
                             if faces.len() > 1
                                 && surgery.prunes(faces[0])
+                                && surgery.own_seams(&faces).is_empty()
                                 && !surgery.a_rim_winds(&faces) =>
                         {
                             surgery.adopt_part(&faces, &neighbors, kind, tol)?.or(whole)
@@ -2921,16 +2925,20 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         T: crate::props::AtRestPolicy,
     {
         let (rep, rest) = self.survivor_of(faces, neighbors);
-        let doubled = Doubled::RoundAHole(
-            self.edges()
-                .filter(|&(e, edge)| {
-                    let (plus, minus) = self.edge_halves(e, edge);
-                    plus.face == minus.face && faces.contains(&plus.face)
-                })
-                .map(|(e, _)| e)
-                .collect(),
-        );
+        let doubled = Doubled::RoundAHole(self.own_seams(faces));
         self.adopt_group((rep, &rest), kind, &doubled, tol)
+    }
+
+    /// The edges a face of `faces` closes on itself across.
+    fn own_seams(&self, faces: &[FaceKey]) -> BTreeSet<EdgeKey> {
+        let of = |&f: &FaceKey| {
+            self.proven_face(f)
+                .half_edges()
+                .filter(|&h| self.mate(h).and_then(|m| self.face_of_half_edge(m)) == Some(f))
+                .map(|h| proven(&self.half_edges, h, EntityId::HalfEdge).edge)
+                .collect::<Vec<_>>()
+        };
+        faces.iter().flat_map(of).collect()
     }
 
     /// The faces of a run as its survivor and the rest
