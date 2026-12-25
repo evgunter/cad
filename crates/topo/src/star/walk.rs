@@ -71,11 +71,11 @@ pub(crate) struct Divider<T: Real> {
     /// whose far side the walk cannot bound
     /// ([`crate::bound_side::NoReach`]).
     reach: DividerReach<T>,
-    /// How far the face itself runs along the divider: along a straight or
-    /// a reflex corner's, which its edges say nothing of, its first exit
+    /// How far the face itself runs along the divider: along a corner's,
+    /// which its edges say nothing of, its first exit
     /// ([`super::run::face_run`]); along a cut, as the runs of its piece's
-    /// two bounds bound it. `None` where that is not known: a whole turn's
-    /// quarters, and a face `face_run` does not read.
+    /// two bounds bound it. `None` where that is not known: a face
+    /// `face_run` does not read, and a cone's apex.
     run: Option<geom_brep::LeverBounds<T>>,
 }
 
@@ -380,7 +380,8 @@ impl<T: Decide> Orbit<T> {
                     }
                     CornerShape::FullTurn(turn) => {
                         for q in turn.quarters(TurnOrder::FromOwn) {
-                            divide(q, Some(normal.vec()), None, at);
+                            let run = face_run(body, (face, normal.vec()), vertex, q);
+                            divide(q, Some(normal.vec()), run, at);
                         }
                     }
                 }
