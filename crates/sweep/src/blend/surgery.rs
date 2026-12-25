@@ -1297,19 +1297,30 @@ fn added_material<T: Decide + topo::AtRestPolicy>(
                 "a band that adds material is a face of its own",
             )
         })?;
-        let gone = |what| disagrees(EntityId::Solid(n.solid), what);
-        let own = blended
-            .solid_of_face(added)
-            .ok_or_else(|| gone("a band's face is of a solid of the result"))?;
-        let other =
-            now(n.solid).ok_or_else(|| gone("a solid beside a band keeps a face of its own"))?;
+        let own = blended.solid_of_face(added).ok_or_else(|| {
+            disagrees(
+                EntityId::Solid(n.solid),
+                "a band's face is of a solid of the result",
+            )
+        })?;
+        let other = now(n.solid).ok_or_else(|| {
+            disagrees(
+                EntityId::Solid(n.solid),
+                "a solid beside a band keeps a face of its own",
+            )
+        })?;
         // The request may have taken the face the reach met.
         let left = |face: FaceKey| blended.solid_of_face(face) == Some(other);
         let reached = [n.face]
             .into_iter()
             .chain(source.faces_of_solid(n.solid).unwrap_or_default())
             .find(|&face| left(face))
-            .ok_or_else(|| gone("a solid beside a band keeps a face of its own"))?;
+            .ok_or_else(|| {
+                disagrees(
+                    EntityId::Solid(n.solid),
+                    "a solid beside a band keeps a face of its own",
+                )
+            })?;
         let found = if n.overlaps {
             None
         } else {

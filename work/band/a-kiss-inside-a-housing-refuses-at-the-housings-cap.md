@@ -2,8 +2,9 @@
 id: a-kiss-inside-a-housing-refuses-at-the-housings-cap
 kind: issue
 title: a line contact kissing inside a housing it does not touch refuses FaceClearance at the housing's coplanar cap
-status: open
+status: closed
 opened: 2026-12-14
+closed: 2026-12-25
 priority: P2
 cost: M
 ---
@@ -18,3 +19,11 @@ Two rods kissing inside a bore they each rest on show it too, on the body as the
 **Why.** Likely the same reading as `work/band/a-contacts-foot-past-its-support-reports-the-box-pad-as-its-margin.md`. The band's window along the line is widened by twice the pad past its ends (`crates/sweep/src/blend/reach.rs`, `straight_reach`, the slab). A face lying in the cap's plane, as the housing's cap does, has cells inside that slab, so its least bound is the pad. The housing's cap meets the band nowhere but in that plane.
 
 **What it would take.** Screen a face coplanar with a contact's cap as the cap itself is screened: the band ends there, and a face in that plane touches its end section, not its interior.
+
+## Closed
+
+By BYPIECE's PR 11151. A blend acts on an assembly piece by piece, so a housing
+that is a solid of its own refuses nothing. A band that adds material reads the
+housing's cap against the band's own end plane, which it lies in, so nothing is
+said of it either. `two_rods_in_one_bore_build_their_bore_contacts_in_either_order`
+pins that the kiss builds and says nothing.

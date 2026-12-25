@@ -7828,7 +7828,7 @@ test_utils::f6_variants! {
 test_utils::f6_variants! {
     /// `AtRestEvidence`'s arms, for the `Check/AtRest(…)` rows.
     const AT_REST_EVIDENCE: AtRestEvidence = [
-        NoLane, Malformed, InsideArrival, NotGathered, CapReached, Carried,
+        NoLane, AddedUndecided, Malformed, InsideArrival, NotGathered, CapReached, Carried,
     ];
 }
 

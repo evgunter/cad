@@ -28,3 +28,6 @@ Per the reviews, islands about 3% clear of the real change also refuse.
 **What the fix needs.** A region of the change alone. That is the torus section less the cut-back fill, which is not an intersection of 1-Lipschitz bounds. It could be read as two stretches, one each side of the walls' half-spaces. The odd band's prism also has to stop below the centre's plane, or be met with the torus's outside, without leaving the fill above the torus uncovered. The containment argument has to be re-made for both.
 
 P2: refusing is sound, and the features are unusual (an island in the corner's air or a void in its boss within `2r`).
+
+**Since PR 11151** an island there is a solid of its own and refuses nothing: the
+blend builds and says the island undecided. The voids refuse as before.

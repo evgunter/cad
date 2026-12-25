@@ -48,6 +48,7 @@
 //! ([`crate::eval::DecidedPairs`]).
 
 use crate::say;
+use crate::sentence;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 

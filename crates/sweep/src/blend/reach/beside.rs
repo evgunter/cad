@@ -7,7 +7,12 @@
 //!   corners, so where every corner is within the band's tube, or no corner
 //!   is left, the face comes no deeper than the band's zero width: it
 //!   touches the material at most, and the reading of the cells the blend
-//!   made says so.
+//!   made says so. A face with a window, or a notch, round the material is
+//!   read by its edges instead, each clipped so. Where none comes deeper, the
+//!   face covers each part of its plane's section of the material whole or
+//!   not at all. A part is the section less the tube, which is convex, so
+//!   each has a corner of the section, and where every such corner is out of
+//!   the solid the face covers none.
 //! - [`point_within`]: the other way, a point of the other solid that is
 //!   certainly in the material. The places it looks at are only a choice;
 //!   each is decided where it is read. Of a flat face with straight edges it
@@ -16,7 +21,7 @@
 //!   section of the material, a region bounded by the tube alone being
 //!   outside it.
 
-use geom::{Curve3, Surface};
+use geom::{Curve3, Frame, Surface};
 use geom_core::interval::{certified_hi, certified_lo};
 use geom_core::k_stats::{TestSite, mark_outcome};
 use geom_core::scalar_map::MapScalar;
@@ -36,6 +41,14 @@ const PLACE_WITHIN: TestSite = TestSite::new(
     "blend::reach::place_within",
     "whether a place read for another piece is in a band's material",
 );
+
+/// The frame of a plane `face`.
+fn flat<T: Decide>(body: &Body<T>, face: FaceKey) -> Result<Option<Frame<T::Value>>, BlendError> {
+    Ok(match surface_of(body, face)?.projected() {
+        Surface::Plane { frame, .. } => Some(frame),
+        _ => None,
+    })
+}
 
 /// One edge of `face`: its straight run, or the places read along it.
 enum Side<T: Real> {
@@ -116,64 +129,115 @@ fn cut<T: Bounds>(polygon: &[Point3<T>], g: &Bound<T>, set: T) -> Vec<Point3<T>>
     kept
 }
 
-/// **Whether `face`, of another piece, comes no deeper into `reach` than the
-/// band's zero width** (module docs). `false` says nothing.
+/// The corners of the section of `reach`'s flat `bounds`, each cut in by
+/// `set`, by the plane of `frame`, in order: cut from a square that holds the
+/// reach's box.
+// sole-bounds: selection — `cut`'s own reading, of a square that holds the reach's box
+fn section<T: Bounds>(
+    frame: &Frame<T>,
+    reach: &Stretch<T>,
+    bounds: &[&Bound<T>],
+    set: T,
+) -> Vec<Point3<T>> {
+    let middle = reach.lo.mid(reach.hi);
+    let half = (reach.hi - reach.lo).norm();
+    let n = frame.axis();
+    let at = middle - n * (middle - frame.origin()).dot(n);
+    let (u, v) = (frame.u_ref() * half, frame.v_ref() * half);
+    cut_by_all(
+        vec![at + u + v, at - u + v, at - u - v, at + u - v],
+        bounds,
+        set,
+    )
+}
+
+/// `polygon` cut by each flat bound of `bounds` ([`cut`]).
+// sole-bounds: selection — `cut`'s own reading, bound by bound
+fn cut_by_all<T: Bounds>(polygon: Vec<Point3<T>>, bounds: &[&Bound<T>], set: T) -> Vec<Point3<T>> {
+    let flat = bounds.iter().filter(|g| matches!(g, Bound::Affine { .. }));
+    flat.fold(polygon, |polygon, g| cut(&polygon, g, set))
+}
+
+/// Whether a bound's far side is convex: a tube's or a ball's outside.
+fn hollow<T: Real>(g: &Bound<T>) -> bool {
+    matches!(
+        g,
+        Bound::Tube { inside: false, .. } | Bound::OutsideBall { .. }
+    )
+}
+
+/// **Whether `face` of `solid`, another piece, comes no deeper into `reach`
+/// than the band's zero width** (module docs). `false` says nothing.
 ///
 /// # Errors
 ///
 /// [`BlendError::BodyNotIntact`] for a face whose boundary does not read.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
 // meter, deciding only the meter's own question
-pub(super) fn no_deeper<T: Decide>(
+pub(super) fn no_deeper<T: Decide + topo::AtRestPolicy>(
     body: &Body<T>,
-    face: FaceKey,
+    (solid, face): (SolidKey, FaceKey),
     reach: &Stretch<T::Value>,
-    band: Band,
+    (band, tol): (Band, Tol),
 ) -> Result<bool, BlendError>
 where
     T::Value: Bounds,
 {
-    if !matches!(surface_of(body, face)?, Surface::Plane { .. }) {
-        return Ok(false);
-    }
-    let corners: Option<Vec<Point3<T::Value>>> = sides(body, face)?
-        .into_iter()
-        .next()
-        .into_iter()
-        .flatten()
-        .map(|side| match side {
-            Side::Straight(a, _) => Some(a),
-            Side::Bent(_) => None,
-        })
-        .collect();
-    let Some(mut corners) = corners.filter(|c| !c.is_empty()) else {
+    let Some(frame) = flat(body, face)? else {
         return Ok(false);
     };
-    // The reach's bounds enclose the material, and are it where the core is
-    // empty for want of a curved support.
+    let straight: Option<Vec<Vec<_>>> = sides(body, face)?
+        .into_iter()
+        .map(|cycle| {
+            let runs = cycle.into_iter().map(|side| match side {
+                Side::Straight(a, b) => Some((a, b)),
+                Side::Bent(_) => None,
+            });
+            runs.collect()
+        })
+        .collect();
+    let Some(cycles) = straight else {
+        return Ok(false);
+    };
+    // The reach's bounds enclose the material, where a curved support leaves
+    // it no core.
     let bounds: Vec<&Bound<T::Value>> = if reach.core.is_empty() {
         reach.bounds.iter().map(|(_, b)| b).collect()
     } else {
         reach.core.iter().collect()
     };
     let zero = band.zero_width().at::<T::Value>();
-    for g in &bounds {
-        if matches!(g, Bound::Affine { .. }) {
-            corners = cut(&corners, g, zero);
-        }
-    }
-    // Where a bound's far side is convex, a hull whose corners are all on it
-    // is on it whole.
-    let within = |g: &&Bound<T::Value>| {
-        matches!(
-            g,
-            Bound::Tube { inside: false, .. } | Bound::OutsideBall { .. }
-        ) && corners.iter().all(|&x| certified_lo(g.at(x) + zero) >= 0.0)
+    // Within a convex far side, to the zero width.
+    let past = |g: &Bound<T::Value>, x| certified_lo(g.at(x) + zero) >= 0.0;
+    let round: Vec<&Bound<T::Value>> = bounds.iter().copied().filter(|g| hollow(g)).collect();
+    let hull_is_out = |corners: Vec<Point3<T::Value>>| {
+        let left = cut_by_all(corners, &bounds, zero);
+        left.is_empty() || round.iter().any(|g| left.iter().all(|&x| past(g, x)))
+    };
+    let outer = cycles.first().into_iter().flatten().map(|(a, _)| *a);
+    let by_edges = || {
+        let mut edges = cycles.iter().flatten();
+        round.len() <= 1
+            && edges.all(|&(a, b)| hull_is_out(vec![a, b]))
+            && section(&frame, reach, &bounds, zero).into_iter().all(|x| {
+                let out = || {
+                    let at = box_corner(middle(x));
+                    topo::point_in_solid_of(body, solid, at, band, tol)
+                };
+                round.iter().any(|g| past(g, x)) || out() == Ok(topo::SolidContainment::Out)
+            })
     };
     Ok(mark_outcome(
         NO_DEEPER,
-        corners.is_empty() || bounds.iter().any(within),
+        hull_is_out(outer.collect()) || by_edges(),
     ))
+}
+
+/// A place at the middle of `x`'s brackets.
+// sole-bounds: selection — the middle of a bracket, which picks a place to read
+fn middle<T: Bounds>(x: Point3<T>) -> [f64; 3] {
+    let mid = |x: T| bracket_mid((certified_lo(x), certified_hi(x)));
+    x.to_array().map(mid)
 }
 
 /// The parameters of `[0, 1]` along `a → b`, as runs, where every flat or
@@ -188,10 +252,10 @@ fn runs<T: Bounds>(core: &[Bound<T>], a: Point3<T>, b: Point3<T>, set: f64) -> V
     let chord = |p: Vec3<T>, q: Vec3<T>, r: f64| {
         let d = q - p;
         let (dd, pd, pp) = (mid(d.dot(d)), mid(p.dot(d)), mid(p.dot(p)));
-        let disc = pd * pd - dd * (pp - r * r);
+        let disc = pd.powi(2) - dd * (pp - r.powi(2));
         (dd > 0.0 && disc > 0.0 && r > 0.0)
             .then(|| ((-pd - disc.sqrt()) / dd, (-pd + disc.sqrt()) / dd))
-            .or_else(|| (dd <= 0.0 && pp < r * r).then_some((f64::NEG_INFINITY, f64::INFINITY)))
+            .or_else(|| (dd <= 0.0 && pp < r.powi(2)).then_some((f64::NEG_INFINITY, f64::INFINITY)))
     };
     let keep = |runs: Vec<(f64, f64)>, (lo, hi): (f64, f64)| -> Vec<(f64, f64)> {
         runs.into_iter()
@@ -243,7 +307,6 @@ fn runs<T: Bounds>(core: &[Bound<T>], a: Point3<T>, b: Point3<T>, set: f64) -> V
 /// side of the face's boundary whole where no straight edge enters the
 /// material, so one place reads either; the others are for a curved edge that
 /// crosses it.
-// work-bound: unspendable — each place is read until one is within
 const ALONG: [f64; 3] = [0.5, 0.25, 0.75];
 
 /// **Whether a point of `solid`, another piece, is certainly in the material
@@ -269,67 +332,52 @@ where
     if reach.core.is_empty() {
         return Ok(false);
     }
-    // Twice what a place has to be in by, so that rounding costs none.
-    let set = 2.0 * band.escalate();
+    // What a place is looked for in by, over the `escalate` that it is decided
+    // at, and less than the section is cut in by, whose edges are then in.
+    let set = 1.5 * band.escalate();
     let mut segments = Vec::new();
-    let mut places: Vec<Point3<T::Value>> = Vec::new();
+    let mut places: Vec<[f64; 3]> = Vec::new();
     for side in sides(body, face)?.into_iter().flatten() {
         match side {
             Side::Straight(a, b) => segments.push((a, b)),
-            Side::Bent(read) => places.extend(read),
+            Side::Bent(read) => places.extend(read.into_iter().map(middle)),
         }
     }
-    if let Surface::Plane { frame, .. } = surface_of(body, face)?.projected() {
-        // The plane's section of the core's flat bounds, cut from a square
-        // that holds the reach's box.
-        let middle = reach.lo.mid(reach.hi);
-        let half = (reach.hi - reach.lo).norm();
-        let n = frame.axis();
-        let at = middle - n * (middle - frame.origin()).dot(n);
-        let (u, v) = (frame.u_ref() * half, frame.v_ref() * half);
-        let mut section = vec![at + u + v, at - u + v, at - u - v, at + u - v];
+    if let Some(frame) = flat(body, face)? {
+        let core: Vec<&Bound<T::Value>> = reach.core.iter().collect();
         let inner = band.escalate_width().times(geom_core::lit!(2.0)).at();
-        for g in reach
-            .core
-            .iter()
-            .filter(|g| matches!(g, Bound::Affine { .. }))
-        {
-            section = cut(&section, g, inner);
-        }
-        let next = section.iter().cycle().skip(1);
-        segments.extend(section.iter().copied().zip(next.copied()));
+        let corners = section(&frame, reach, &core, inner);
+        let next = corners.iter().cycle().skip(1);
+        segments.extend(corners.iter().copied().zip(next.copied()));
     }
     for (a, b) in segments {
+        let (from, to) = (middle(a), middle(b));
         for (lo, hi) in runs(&reach.core, a, b, set) {
-            places.extend(ALONG.map(|s| a + (b - a) * T::Value::from_f64(lo + (hi - lo) * s)));
+            places.extend(ALONG.map(|s| {
+                let t = lo + (hi - lo) * s;
+                core::array::from_fn(|k| from[k] + (to[k] - from[k]) * t)
+            }));
         }
     }
-    for place in places {
-        if within(body, solid, place, (reach, request), (band, tol)) {
-            return Ok(true);
-        }
-    }
-    Ok(false)
+    let read = |at| within(body, solid, at, (reach, request), (band, tol));
+    Ok(places.into_iter().any(read))
 }
 
-/// Whether the place at the middle of `near` is certainly in the material
+/// Whether the place `at` is certainly in the material
 /// `reach` adds, and in `solid` as the request leaves it. A place on the
 /// solid's boundary has its material beside it, nearer than the place is deep.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
 // meter, deciding only the meter's own question
-pub(super) fn within<T: Decide + topo::AtRestPolicy>(
+fn within<T: Decide + topo::AtRestPolicy>(
     body: &Body<T>,
     solid: SolidKey,
-    near: Point3<T::Value>,
+    at: [f64; 3],
     (reach, request): (&Stretch<T::Value>, AmongPieces<'_, T::Value>),
     (band, tol): (Band, Tol),
 ) -> bool
 where
     T::Value: Bounds,
 {
-    let at = near
-        .to_array()
-        .map(|x| bracket_mid((certified_lo(x), certified_hi(x))));
     let place: Point3<T::Value> = box_corner(at);
     let deepest = reach.core.iter().map(|g| g.at_strict(place));
     let Some(depth) = deepest.reduce(|m, g| m.max(g)) else {

@@ -4025,13 +4025,14 @@ impl<T: Real> Clone for AmongPieces<'_, T> {
 
 impl<T: Real> Copy for AmongPieces<'_, T> {}
 
+// sole-bounds: selection — `leaves` reads the certified ends of two boxes, which say whether they may
+// meet, and `keeps` whether a place is certainly out of a region. Where either does not certify, a
+// certain overlap loses its certainty, never the other way
 impl<T: Bounds> AmongPieces<'_, T> {
     /// **Whether the request leaves what `solid` has in the box `at` as it
     /// is**: a band changes its own piece within its reach alone, so nothing
     /// that no reach on that piece comes to is changed, whichever of the
     /// piece's faces and features it is of.
-    // sole-bounds: selection — the certified ends of two boxes, which say whether they may meet; one
-    // that may costs a certain overlap its certainty, never the other way
     fn leaves(&self, solid: SolidKey, (lo, hi): &Corners) -> bool {
         let piece = self.pieces.of(solid);
         let on_it = |r: &&Stretch<T>| self.pieces.own(r.chain) == piece;
@@ -4044,8 +4045,6 @@ impl<T: Bounds> AmongPieces<'_, T> {
     /// **Whether no reach takes back what chain `ci`'s band adds at `x`**: at a
     /// mixed corner the patch cuts the band's fill back, and the result there
     /// is as it was.
-    // sole-bounds: selection — whether a place is certainly out of a region; one that is not is no
-    // witness, which costs a certain overlap its certainty
     fn keeps(&self, ci: usize, x: Point3<T>) -> bool {
         let piece = self.pieces.own(ci);
         let mut taking = self.reaches.iter().zip(self.takes).filter(|(_, t)| **t);
@@ -4680,7 +4679,7 @@ fn face_beside<T: geom_brep::ScalarLanes + topo::AtRestPolicy>(
 where
     T::Value: Bounds,
 {
-    if beside::no_deeper(body, face, reach, band)? {
+    if beside::no_deeper(body, (solid, face), reach, (band, tol))? {
         return Ok(None);
     }
     if beside::point_within(body, (solid, face), reach, request, (band, tol))? {

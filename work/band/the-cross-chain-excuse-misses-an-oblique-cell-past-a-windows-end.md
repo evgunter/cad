@@ -47,3 +47,9 @@ widen the end where nothing of the face lies there. Then change the
 witness row's `1.1` pose to build.
 
 Moved from BANDREACH to BAND on 2026-11-20, by `git mv`, when BANDREACH merged into BAND: BANDREACH held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one BAND carries.
+
+**Since PR 11151** the witness's island is a solid of its own, which refuses
+nothing, so the row builds at every pose. At the `1.1` pose the blend says that
+whether its material reaches the island was not decided, which is this finding in
+its milder form. Within one solid the excuse is read as before, and still
+refuses.

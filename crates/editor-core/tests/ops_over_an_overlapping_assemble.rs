@@ -1338,7 +1338,9 @@ fn a_fillet_round_a_curved_foot_says_what_it_reaches() {
 /// pieces it says it could not read that material against, at `T`.
 fn told_of<T>(doc: &ProfileDoc, ev: &editor_core::Evaluation<T>, f: RecipeNodeId) -> (usize, usize)
 where
-    T: geom_core::Decide + topo::AtRestPolicy + editor_core::checks::at_rest::LocalizeLane,
+    T: topo::CertifiedPolicy
+        + editor_core::checks::at_rest::LocalizeLane
+        + geom_core::CertifiedBounds,
 {
     if let Some(why) = refusal(ev, f) {
         panic!("refused: {why}");
@@ -1468,7 +1470,11 @@ fn each_member_of_a_family_says_its_own_overlap() {
     let radius = editor_core::Formula::add(len(0.2), step).expect("a length");
     let selection = Operand::select(asm, vec![corner]);
     let (doc, f) = insert(doc, Node::Fillet { radius, selection });
+    let doc = fixture::yielded(doc, f);
     let ev = crate::blocks::run(&doc);
+    if let Some(why) = refusal(&ev, f) {
+        panic!("refused: {why}");
+    }
     let own = doc.output(f, 0).expect("the fillets' output");
     let mut members = Vec::new();
     for (_, finding) in at_rest_findings(&doc, &ev) {
