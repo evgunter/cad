@@ -93,13 +93,13 @@ fn overlaps(x: &[(f64, f64)], y: &[(f64, f64)]) -> Result<bool, OverlapRefusal> 
 /// along an edge, at a point, or not at all.
 #[test]
 fn a_meeting_is_in_area_along_an_edge_at_a_point_or_none() {
-    let is = |how: RegionMeets, what: &str, x: Vec<(f64, f64)>, y: Vec<(f64, f64)>| {
+    let is = |how: Option<RegionMeets>, what: &str, x: Vec<(f64, f64)>, y: Vec<(f64, f64)>| {
         let ((bx, fx), (by, fy)) = (at_one(&x, true), at_one(&y, true));
         let met = meets(CarrierRegion::face(&bx, fx), CarrierRegion::face(&by, fy));
         assert_eq!(met.least, how, "{what}");
         assert!(met.undecided.is_none(), "{what}: {met:?}");
     };
-    let yes = |what: &str, x, y| is(RegionMeets::Area, what, x, y);
+    let yes = |what: &str, x, y| is(Some(RegionMeets::Area), what, x, y);
     yes(
         "a vertex strictly inside",
         rect((0.0, 2.0), (0.0, 2.0)),
@@ -131,31 +131,31 @@ fn a_meeting_is_in_area_along_an_edge_at_a_point_or_none() {
         rect((0.0, 1.0), (0.0, 1.0)),
     );
     is(
-        RegionMeets::Apart,
+        None,
         "apart",
         rect((0.0, 1.0), (0.0, 1.0)),
         rect((2.0, 3.0), (0.0, 1.0)),
     );
     is(
-        RegionMeets::Points,
+        Some(RegionMeets::Points),
         "touching at a corner",
         rect((0.0, 1.0), (0.0, 1.0)),
         rect((1.0, 2.0), (1.0, 2.0)),
     );
     is(
-        RegionMeets::Edges,
+        Some(RegionMeets::Edges),
         "sharing an edge from either side",
         rect((0.0, 1.0), (0.0, 1.0)),
         rect((1.0, 2.0), (0.0, 1.0)),
     );
     is(
-        RegionMeets::Points,
+        Some(RegionMeets::Points),
         "a vertex on the other's edge, from outside",
         rect((0.0, 1.0), (0.0, 1.0)),
         vec![(1.0, 0.5), (2.0, 0.0), (2.0, 1.0)],
     );
     is(
-        RegionMeets::Edges,
+        Some(RegionMeets::Edges),
         "sharing part of an edge",
         rect((0.0, 1.0), (0.0, 1.0)),
         rect((1.0, 2.0), (0.5, 3.0)),
@@ -176,7 +176,7 @@ fn edge_at_one(body: &Body<f64>, ends: [(f64, f64); 2]) -> EdgeKey {
 }
 
 /// **A line is a region of no area**: it meets a face along itself, at a
-/// point, or not at all, and another line at a point.
+/// point, or not at all, and another line likewise.
 #[test]
 fn a_line_meets_a_region_along_itself_or_at_a_point() {
     let (square, top) = at_one(&rect((0.0, 1.0), (0.0, 1.0)), true);
@@ -189,12 +189,12 @@ fn a_line_meets_a_region_along_itself_or_at_a_point() {
         (body, edge)
     };
     for (how, p, q) in [
-        (RegionMeets::Edges, (0.2, 0.5), (0.8, 0.5)),
-        (RegionMeets::Edges, (0.5, 0.5), (2.0, 0.5)),
-        (RegionMeets::Edges, (0.0, 0.0), (1.0, 0.0)),
-        (RegionMeets::Points, (1.0, 0.5), (2.0, 0.5)),
-        (RegionMeets::Points, (0.0, 2.0), (2.0, 0.0)),
-        (RegionMeets::Apart, (1.5, 0.5), (2.0, 0.5)),
+        (Some(RegionMeets::Edges), (0.2, 0.5), (0.8, 0.5)),
+        (Some(RegionMeets::Edges), (0.5, 0.5), (2.0, 0.5)),
+        (Some(RegionMeets::Edges), (0.0, 0.0), (1.0, 0.0)),
+        (Some(RegionMeets::Points), (1.0, 0.5), (2.0, 0.5)),
+        (Some(RegionMeets::Points), (0.0, 2.0), (2.0, 0.0)),
+        (None, (1.5, 0.5), (2.0, 0.5)),
     ] {
         let (body, edge) = line(p, q);
         let met = meets(
@@ -205,18 +205,33 @@ fn a_line_meets_a_region_along_itself_or_at_a_point() {
         assert!(met.undecided.is_none(), "{p:?} to {q:?}: {met:?}");
     }
     for (how, p, q) in [
-        (RegionMeets::Points, (0.5, 0.0), (0.5, 1.0)),
-        (RegionMeets::Points, (0.8, 0.5), (0.8, 1.0)),
-        (RegionMeets::Apart, (0.9, 0.0), (0.9, 1.0)),
+        // On one line: one line twice, end to end at either end, one
+        // running past an end of the other or within it, and clear.
+        (Some(RegionMeets::Edges), (0.2, 0.5), (0.8, 0.5)),
+        (Some(RegionMeets::Edges), (0.8, 0.5), (0.2, 0.5)),
+        (Some(RegionMeets::Points), (0.8, 0.5), (1.4, 0.5)),
+        (Some(RegionMeets::Points), (1.4, 0.5), (0.8, 0.5)),
+        (Some(RegionMeets::Points), (-0.4, 0.5), (0.2, 0.5)),
+        (Some(RegionMeets::Points), (0.2, 0.5), (-0.4, 0.5)),
+        (Some(RegionMeets::Edges), (0.5, 0.5), (1.1, 0.5)),
+        (Some(RegionMeets::Edges), (1.1, 0.5), (0.5, 0.5)),
+        (Some(RegionMeets::Edges), (0.3, 0.5), (0.5, 0.5)),
+        (Some(RegionMeets::Edges), (0.2, 0.5), (0.5, 0.5)),
+        (None, (0.9, 0.5), (1.5, 0.5)),
+        (None, (1.5, 0.5), (0.9, 0.5)),
+        // Across it, and with an end on it, either end.
+        (Some(RegionMeets::Points), (0.5, 0.0), (0.5, 1.0)),
+        (Some(RegionMeets::Points), (0.5, 0.5), (0.5, 1.0)),
+        (Some(RegionMeets::Points), (0.5, 1.0), (0.5, 0.5)),
+        (Some(RegionMeets::Points), (0.8, 0.5), (0.8, 1.0)),
+        (None, (0.9, 0.0), (0.9, 1.0)),
     ] {
         let ((bx, ex), (by, ey)) = (line((0.2, 0.5), (0.8, 0.5)), line(p, q));
         let [x, y] =
             [(&bx, ex), (&by, ey)].map(|(b, e)| CarrierRegion::new(b, RegionCell::Line(e), false));
-        assert_eq!(
-            meets(x, y).least,
-            how,
-            "two lines, the second from {p:?} to {q:?}"
-        );
+        let met = meets(x, y);
+        assert_eq!(met.least, how, "two lines, the second {p:?} to {q:?}");
+        assert!(met.undecided.is_none(), "{p:?} to {q:?}: {met:?}");
     }
 }
 
@@ -235,7 +250,7 @@ fn a_turned_face_is_read_in_its_other_sense() {
             CarrierRegion::face(&bx, fx),
             CarrierRegion::new(&by, RegionCell::Face(fy), true),
         );
-        assert_eq!(met.least, how, "{y:?}");
+        assert_eq!(met.least, Some(how), "{y:?}");
     }
 }
 
@@ -258,7 +273,7 @@ fn a_decided_touch_stands_beside_a_reading_in_band() {
     ];
     let (by, fy) = at_one(&teeth, true);
     let met = meets(CarrierRegion::face(&bx, fx), CarrierRegion::face(&by, fy));
-    assert_eq!(met.least, RegionMeets::Points, "{met:?}");
+    assert_eq!(met.least, Some(RegionMeets::Points), "{met:?}");
     assert!(met.clone().at_least(RegionMeets::Points).unwrap());
     assert!(met.at_least(RegionMeets::Area).is_err());
 }

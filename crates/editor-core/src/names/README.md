@@ -351,6 +351,11 @@ and mostly in some member orders only. It happens
   region lost across it was the other operand's, so that no step saw the two
   side by side. The wall there is missed, and in some poses in every order
   (`work/borders/a-piece-that-arrives-after-the-region-beside-it-was-lost-misses-its-wall.md`);
+- where several tools together divide a face along a line, each touching the
+  face there without taking area from it. Only the cut that completes the
+  division records the line, so the pieces cite that tool's walls alone, and
+  the tools' order decides which tool that is
+  (`work/borders/a-face-divided-along-a-line-by-several-parts-cites-the-last-ones-walls-only.md`);
 - where tops a fraction of ε apart stand under a leaning wall, since the
   finished body itself then differs by member order
   (`work/borders/near-coplanar-tops-under-a-shallow-wall-refuse-their-names-in-some-orders.md`).

@@ -234,7 +234,11 @@ fn no_witness_beside_a_window(gaps: &[f64], poses: &[(Option<f64>, f64)]) {
                 for (x, y) in [(on_disc, lobes), (lobes, on_disc), (on_disc, turned)] {
                     let met = region_meeting(x, y, band);
                     if let (true, None, Ok(met)) = (outer, vertex, &met) {
-                        assert_eq!(met.least, RegionMeets::Points, "{what}: a touch, no length");
+                        assert_eq!(
+                            met.least,
+                            Some(RegionMeets::Points),
+                            "{what}: a touch, no length"
+                        );
                     }
                     let read = met.and_then(|met| met.at_least(RegionMeets::Area));
                     if outer {

@@ -2814,6 +2814,73 @@ fn a_corner_on_the_far_half_of_a_seam_joined_twice_is_not_cited() {
     );
 }
 
+/// **An edge that runs along two lost regions meets both of them.** The
+/// plate's piece south of `y = 3` borders `b`'s lost region, which divides
+/// the top, and east of the notch `a`'s, which borders that piece alone.
+/// Their walls are one, `a:y=3 + b:y=3`, so the piece's side there is one
+/// edge. Reading that edge's borders at `a`'s region alone leaves the piece
+/// no divider.
+#[test]
+fn an_edge_along_two_lost_regions_meets_both() {
+    let notched = vec![
+        (0.0, 0.0),
+        (6.0, 0.0),
+        (6.0, 6.0),
+        (5.0, 6.0),
+        (5.0, 3.0),
+        (4.0, 3.0),
+        (4.0, 6.0),
+        (0.0, 6.0),
+    ];
+    right_in_every_order(
+        "one edge, two lost regions",
+        &labelled(
+            "one_edge_two_regions",
+            vec![
+                ("p", Mem::Prism(vec![notched], 0.0, 2.0)),
+                ("a", b((4.0, 7.0), (3.0, 6.0), (1.0, 4.0))),
+                ("b", b((0.0, 4.0), (3.0, 4.0), (-1.0, 5.0))),
+            ],
+        ),
+        &[(
+            "p:z=2.00",
+            vec![w(&["a:y=3.00+b:y=3.00"]), w(&["b:y=4.00"])],
+        )],
+    );
+}
+
+/// **An edge along two lost regions that cross**: `a` stands on an L and
+/// `b` runs through it and out of the L's foot, their walls at `x = 2` one.
+#[test]
+fn an_edge_along_two_lost_regions_that_cross_meets_both() {
+    let ell = vec![
+        (0.0, 0.0),
+        (6.0, 0.0),
+        (6.0, 3.0),
+        (4.0, 3.0),
+        (4.0, 4.0),
+        (0.0, 4.0),
+    ];
+    right_in_every_order(
+        "one edge, two crossing regions",
+        &labelled(
+            "one_edge_two_crossing",
+            vec![
+                ("p", Mem::Prism(vec![ell], 0.0, 2.0)),
+                ("a", b((2.0, 3.0), (0.0, 3.0), (2.0, 5.0))),
+                ("b", b((2.0, 8.0), (1.0, 2.0), (1.0, 3.0))),
+            ],
+        ),
+        &[(
+            "p:z=2.00",
+            vec![
+                w(&["a:x=3.00", "b:y=1.00"]),
+                w(&["a:x=2.00+b:x=2.00", "a:x=3.00", "a:y=3.00", "b:y=2.00"]),
+            ],
+        )],
+    );
+}
+
 /// `members`, the first the root, each labelled.
 fn labelled(label: &'static str, members: Vec<(&'static str, Mem)>) -> Members {
     let (doc, ids) = placed(ProfileDoc::empty_derived(label, Tol::witness()), &members);

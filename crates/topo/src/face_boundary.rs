@@ -54,7 +54,8 @@ pub(crate) struct BoundaryEdge<'a, T: geom_core::Real> {
 }
 
 /// `face`'s boundary as the pass reads it: its edges in walk order and
-/// its lone vertices.
+/// its lone vertices. Of an edge read as a boundary of its own
+/// ([`edge_boundary`]), the edge, and the vertex it ends at.
 pub(crate) struct FaceBoundary<'a, T: geom_core::Real> {
     pub(crate) edges: Vec<BoundaryEdge<'a, T>>,
     pub(crate) lone: Vec<(VertexKey, Point3<T>)>,
@@ -165,16 +166,19 @@ fn boundary_edge<'a, T: Decide>(
 }
 
 /// Live edge `key` of `y` read as a boundary of its own; `None` where it has
-/// no certified curve.
+/// no certified curve. The pass reads the vertex each edge starts at, and no
+/// next edge starts at the one this ends at, so that one is lone, unless the
+/// edge closes on its start.
 pub(crate) fn edge_boundary<T: Decide>(y: &Body<T>, key: EdgeKey) -> Option<FaceBoundary<'_, T>> {
     let CurveGeom::Certified(curve) = y.edge(key)?.curve() else {
         return None;
     };
-    let (from, _) = crate::query::edge_ends(y, key);
+    let (from, to) = crate::query::edge_ends(y, key);
     let start = y.linked_vertex_point(from, EntityId::Edge(key), "start");
+    let end = y.linked_vertex_point(to, EntityId::Edge(key), "end");
     Some(FaceBoundary {
         edges: vec![boundary_edge(y, key, (from, start), curve)],
-        lone: Vec::new(),
+        lone: (to != from).then_some((to, end)).into_iter().collect(),
     })
 }
 
