@@ -1255,7 +1255,12 @@ pub fn chart_normal_beside<T: Decide>(
     // reflex or undecided corner may sweep across a line its bounds both
     // lie beside, so it holds every side.
     if let ([bu], [bv]) = (of_u.as_slice(), of_v.as_slice()) {
-        let side = normal_of_jet(&jet_beside(chart, (u, v), &lines, (*bu, *bv)), sense, reach, band)?;
+        let side = normal_of_jet(
+            &jet_beside(chart, (u, v), &lines, (*bu, *bv)),
+            sense,
+            reach,
+            band,
+        )?;
         if let Ok(shape) = crate::sector_shape::sector_shape((own, next), arm, side.0, false, band)
             && shape.bisector.is_none()
         {
@@ -2124,7 +2129,10 @@ mod tests {
         let wall = looped((1.0, 0.0), (1.0, 0.0));
         let cut = plane(Point3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 1.0), X);
         let cut = || face(&cut, crate::FaceSense::ALONG);
-        for (sense, walk) in [(crate::FaceSense::ALONG, X), (crate::FaceSense::AGAINST, -X)] {
+        for (sense, walk) in [
+            (crate::FaceSense::ALONG, X),
+            (crate::FaceSense::AGAINST, -X),
+        ] {
             let got = side(face(&wall, sense), cut(), ON_EDGE, walk);
             assert_eq!(got, Ok(FaceSide::Outside), "{sense:?}");
         }
@@ -2220,9 +2228,8 @@ mod tests {
     fn a_corner_of_two_seams_reads_all_four_spans() {
         let knots = || KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0], 2).unwrap();
         let net = |a: [(f64, f64); 2], b: [(f64, f64); 2]| {
-            let legs = |[out, back]: [(f64, f64); 2]| {
-                [(0.0, 0.0), out, (-back.0, -back.1), (0.0, 0.0)]
-            };
+            let legs =
+                |[out, back]: [(f64, f64); 2]| [(0.0, 0.0), out, (-back.0, -back.1), (0.0, 0.0)];
             let control = legs(a)
                 .iter()
                 .flat_map(|p| legs(b).map(|q| Point3::new(p.0 + q.0, p.1 + q.1, 0.0)))

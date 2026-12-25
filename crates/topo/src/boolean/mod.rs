@@ -4531,7 +4531,8 @@ pub enum BooleanError {
     /// pierced face's normal at, sits within the band of a crease or an
     /// irregular point of a spline face of `operand`: a line its
     /// chart's normal is not continuous across (an interior knot run of
-    /// multiplicity at least the degree, a closed chart's seam), where
+    /// multiplicity at least the degree, a closed chart's seam its two
+    /// ends' normals are not decided one at), where
     /// the face has a normal on each side and the sector's side of the
     /// line is not read, or a point where `S_u × S_v` vanishes (a pole),
     /// where it has none. A vertex decided on the line or point and one

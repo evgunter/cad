@@ -108,14 +108,8 @@ fn a_half_space_beside_the_seam_leaves_its_closed_form() {
 #[test]
 fn a_notch_across_the_seam_leaves_its_volume() {
     let taken = 0.027_614_388_455_888;
-    let rod = sweep::test_support::cylinder_of_arcs_at(
-        3,
-        0.3,
-        Point2::new(1.2, 0.03),
-        -1.0,
-        3.0,
-        tol(),
-    );
+    let rod =
+        sweep::test_support::cylinder_of_arcs_at(3, 0.3, Point2::new(1.2, 0.03), -1.0, 3.0, tol());
     let (left, pad) = left_by(APART, rod);
     let want = barrel_section() - taken;
     let off = (left - want).abs();

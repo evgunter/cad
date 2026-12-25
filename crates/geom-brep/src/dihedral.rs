@@ -5261,7 +5261,10 @@ mod seam_rows {
                 "against the wall at {v}"
             );
             let got = near(at(&drop, v), at(&floor, 0.0));
-            assert!(matches!(got, Err(SeamEscalation::Crease(_))), "{v}: {got:?}");
+            assert!(
+                matches!(got, Err(SeamEscalation::Crease(_))),
+                "{v}: {got:?}"
+            );
         }
     }
 
