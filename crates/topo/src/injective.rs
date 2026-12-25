@@ -58232,6 +58232,7 @@ mod presentation_rows {
                 whole: false,
                 params: None,
                 on_edges,
+                wedge: None,
                 stops: Vec::new(),
                 open: false,
             };
