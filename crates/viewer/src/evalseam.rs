@@ -1767,12 +1767,11 @@ mod threaded {
         /// Spawn the worker and return the handle on it.
         ///
         /// `answer` is the seam's own work, run on the worker thread
-        /// over `state` — the previous run, completed or not, an evaluation
-        /// worker primes its memo from, the [`PickMemo`] an index
-        /// worker keeps between builds, `()` for a seam with nothing to
-        /// carry. **That state lives on the worker thread for the
-        /// thread's life, which is the seam's**, so nothing above the
-        /// seam holds it in order to hand it back.
+        /// over `state`: the [`PickMemo`](super::PickMemo) an index worker
+        /// keeps between builds, `()` for a seam with nothing to carry.
+        /// **That state lives on the worker thread for the thread's life,
+        /// which is the seam's**, so nothing above the seam holds it in
+        /// order to hand it back.
         ///
         /// # Errors
         ///
