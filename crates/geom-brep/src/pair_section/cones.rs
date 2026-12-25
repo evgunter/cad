@@ -1032,9 +1032,7 @@ pub(crate) fn cone_ruled<T: Decide>(
         _ => None,
     };
     let unclaimed;
-    // Each arc with its witness as the listing holds it, at `T`
-    // ([`ruling::Chosen::on`]).
-    let (arcs, found): (Vec<(Swept<T::Value>, Point3<T>)>, _) = match pose.stance {
+    let (arcs, found): (Vec<Witnessed<T>>, _) = match pose.stance {
         // The coaxial circles, winding about both axes.
         ConeStance::Sheets if let Some(circles) = &pose.wall_circles => {
             for circle in circles {
@@ -1204,6 +1202,10 @@ pub(crate) fn cone_ruled<T: Decide>(
         pose,
     })
 }
+
+/// An arc or a loop with its witness as the listing holds it, at `T`
+/// ([`ruling::Chosen::on`]).
+type Witnessed<T> = (Swept<<T as Real>::Value>, Point3<T>);
 
 /// What the sweep's passes through nodes pass: crossing tangencies, or
 /// the apex with its two rulings in the partner's tangent plane (each
