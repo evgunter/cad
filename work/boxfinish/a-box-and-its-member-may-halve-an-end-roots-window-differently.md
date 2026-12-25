@@ -20,6 +20,10 @@ Along the azimuth it switches at 0.841 and 2.301. For a fillet in a wall of radi
 at radius 0.50 and 1.50. One predicate with two signs is a turned decision, so a leaf across the
 switch is refused at once (`FlipCrossing`), and is not split.
 
+**A document meets it.** A rod of radius 1 with a 60° flare of tube radius 0.5 on its cap,
+evaluated at `f64` at lengths 1.5 to 3 by 0.05: the union's records agree but between 1.70 and
+1.75, where the first difference is `Whole`, Zero and then Positive.
+
 **A box and its member differ**, near an elbow's neutral point. The same elbow, the seam's
 azimuth log-spaced off that point, the box about each pose against its middle (the review's
 probe, `review/end-window`, `rev_10924.rs`):

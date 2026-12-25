@@ -26,7 +26,9 @@ zero by its form. A rod whose length `L = 2` is a free variable, with a 60° fla
 0.5 on its cap, was replayed on 2026-12-25 over `L ± h`: the union builds at `h` = 1e-10, 1e-8,
 1e-6, 1e-3 and 0.1. At `h` = 1 it refuses, on another reading (`JunctionEndUnread`,
 `NearBoundary`). So the fault is met by a caller of the door at plain `Interval`, rows among
-them. A placement whose terms the symbolic scalar can't cancel was not tried.
+them. Turned by 0.3 rad about an axis across it,
+it builds too, at `h` = 1e-6 and 1e-3. With the radius free by 1e-6 in place of the length no
+`Order` is open either; that union refuses later, at `CertifyRead::TangentGapHullSup`.
 
 **Owed, if a document is found.** The end's point handed in from its vertex. The certificate
 holds the vertex and the carrier's end together within the band only, so the form's slope
