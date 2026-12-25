@@ -3,8 +3,8 @@
 //! A profile on `z = 0` extruded along `v` is the shear
 //! `(x, y, z) → (x + lₓz, y + l_yz, z)`, `l = (vₓ, v_y)/v_z`, of the same
 //! profile extruded straight up by `v_z`. The shear's inverse
-//! ([`Shear::point`]) keeps every volume, and takes a plane to a plane with
-//! its two sides kept ([`Shear::plane`]). So a leaned body cut by a plane, or
+//! ([`Shear::point`](crate::test_support::shear::Shear::point)) keeps every volume, and takes a plane to a plane with
+//! its two sides kept ([`Shear::plane`](crate::test_support::shear::Shear::plane)). So a leaned body cut by a plane, or
 //! by a body of plane faces, holds the volume of the upright one cut by the
 //! sheared plane or body, whose walls are round and whose lanes share no
 //! elliptic arm with the leaned one's.
