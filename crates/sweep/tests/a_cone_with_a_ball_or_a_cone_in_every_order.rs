@@ -128,8 +128,20 @@ fn volume(body: &AtRestBody<f64>, tol: Tol, floor: f64) -> (f64, f64) {
     (m.volume, m.volume_pad)
 }
 
+/// A valid mesh of `body`, enclosing the volume it measures.
+fn meshes(what: &str, body: &AtRestBody<f64>, tol: Tol) {
+    let mesh =
+        mesh::tessellate(body, 5e-3, tol).unwrap_or_else(|e| panic!("{what}: meshes: {e:?}"));
+    mesh::validate::check_mesh(&mesh).unwrap_or_else(|e| panic!("{what}: {e:?}"));
+    let measured = topo::mass_properties(body, tol, topo::test_support::resolution(1e-3))
+        .unwrap_or_else(|e| panic!("{what}: measures: {e:?}"))
+        .enclosure;
+    mesh::validate::check_volume(&mesh, measured.volume, measured.surface_area, 5e-3)
+        .unwrap_or_else(|e| panic!("{what}: {e:?}"));
+}
+
 /// A run's outcome: its measured volume and pad (zero for an empty
-/// result) and `built`, the body valid at tier 3, or the refusal whole
+/// result) and `built`, the body valid at tier 3 and meshed, or the refusal whole
 /// (its operand, face and kind). A desync, a broken invariant or an
 /// invalid body is a defect, and red.
 fn outcome(
@@ -143,6 +155,7 @@ fn outcome(
             Some(got.body().map_or((0.0, 0.0), |b| {
                 topo::validate_geometric(&b.body, tol)
                     .unwrap_or_else(|e| panic!("{label}: the built body is invalid: {e:?}"));
+                meshes(label, &b.body, tol);
                 volume(&b.body, tol, floor)
             })),
             "built".to_owned(),

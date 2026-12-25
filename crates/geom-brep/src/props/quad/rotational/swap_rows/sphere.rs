@@ -100,7 +100,14 @@ struct Arc {
     rho: f64,
     phi: (f64, f64),
     forward: bool,
+    /// Whether both ends are on the sphere's pole: the net is then refined
+    /// toward each, as a marched section's is, and its ends are stated.
+    pole_ends: bool,
 }
+
+/// The knots a net with pole ends is refined at, from each end: the first
+/// span is `10⁻⁶` of the edge.
+const BY_THE_POLE: [f64; 2] = [1e-6, 1e-2];
 
 impl Arc {
     fn at(self, phi: f64) -> Point3<f64> {
@@ -116,6 +123,7 @@ impl Arc {
             rho: ball.r * level.cos(),
             phi: (a, b),
             forward,
+            pole_ends: false,
         }
     }
 
@@ -129,6 +137,7 @@ impl Arc {
             rho: ball.r,
             phi: (a, b),
             forward,
+            pole_ends: false,
         }
     }
 
@@ -146,12 +155,31 @@ impl Arc {
             rho: ball.r * theta.sin(),
             phi: (0.0, TAU),
             forward,
+            pole_ends: false,
+        }
+    }
+
+    /// The whole circle at angular radius `theta` through the north pole,
+    /// its centre on the meridian `u`, from the pole round to the pole.
+    fn through_the_pole(ball: Ball, u: f64, theta: f64, forward: bool) -> Self {
+        let d = ball.dir(u, core::f64::consts::FRAC_PI_2 - theta);
+        let e1 = (ball.axis - d * theta.cos()) / theta.sin();
+        Self {
+            e1,
+            e2: d.cross(e1),
+            pole_ends: true,
+            ..Self::tilted(
+                ball,
+                (u, core::f64::consts::FRAC_PI_2 - theta),
+                theta,
+                forward,
+            )
         }
     }
 
     /// The circle as an exact rational quadratic on `[0, 1]`, in its own
     /// parameter's direction, one segment per third of a turn or less,
-    /// and at least [`ARC_SEGMENTS`].
+    /// and at least [`ARC_SEGMENTS`], raised to degree [`ARC_DEGREE`].
     fn net(self) -> NurbsCurve3<f64> {
         let (a, b) = self.phi;
         #[allow(clippy::cast_precision_loss)]
@@ -178,7 +206,15 @@ impl Arc {
             }
         }
         knots.extend([1.0; 3]);
-        net(knots, 2, control, weights)
+        let net = raised(
+            net(knots, 2, control, weights),
+            ARC_DEGREE.with(std::cell::Cell::get),
+        );
+        if !self.pole_ends {
+            return net;
+        }
+        let [a, b] = BY_THE_POLE;
+        net.refine_knots(&[a, b, 1.0 - b, 1.0 - a]).unwrap()
     }
 
     /// The arc's length.
@@ -205,6 +241,40 @@ impl Arc {
         let va = sum * (h / 3.0);
         if self.forward { va } else { -va }
     }
+}
+
+/// The quadratic `arc`, its knots each twice, as the same map at `degree`.
+fn raised(arc: NurbsCurve3<f64>, degree: usize) -> NurbsCurve3<f64> {
+    if degree == 2 {
+        return arc;
+    }
+    let factor = vec![1.0; degree - 1];
+    let (mut control, mut weights) = (Vec::new(), Vec::new());
+    for first in (0..arc.control().len() - 1).step_by(2) {
+        let row = |of: &dyn Fn(usize) -> f64| {
+            let row: Vec<f64> = (first..first + 3).map(of).collect();
+            geom_core::spline::derivative::row_product(&row, &factor).unwrap()
+        };
+        let (p, w) = (arc.control(), arc.weights());
+        let [x, y, z] = [
+            row(&|i| p[i].x * w[i]),
+            row(&|i| p[i].y * w[i]),
+            row(&|i| p[i].z * w[i]),
+        ];
+        let w = row(&|i| w[i]);
+        // A segment's first point is the last of the one before.
+        for i in usize::from(first > 0)..=degree {
+            control.push(Point3::new(x[i] / w[i], y[i] / w[i], z[i] / w[i]));
+            weights.push(w[i]);
+        }
+    }
+    let mut breaks = arc.knot_values().values().to_vec();
+    breaks.dedup();
+    let last = breaks.len() - 1;
+    let knots = (breaks.iter().enumerate())
+        .flat_map(|(i, &t)| vec![t; degree + usize::from(i == 0 || i == last)])
+        .collect();
+    net(knots, degree, control, weights)
 }
 
 /// One edge of a sphere fixture: its arc, its harmonic image where it
@@ -300,13 +370,16 @@ fn sphere_face(
             }
             let n = e.arc.net();
             let carrier = Curve3::Nurbs(std::sync::Arc::new(n.clone()));
-            // A circle through a pole mints no image (the chart's mint
-            // refuses there), which a row reads as a refusal.
-            let image = chart_pcurve_over(&carrier, 0.0, 1.0, &surface, band).map_err(|_| {
-                PropsError::QuadratureUnsupported {
+            // A circle through a pole with no end stated there mints no
+            // image, which a row reads as a refusal.
+            let ends = crate::SingularEnds {
+                start: e.arc.pole_ends,
+                end: e.arc.pole_ends,
+            };
+            let image = crate::chart_pcurve_over_ends(&carrier, 0.0, 1.0, ends, &surface, band)
+                .map_err(|_| PropsError::QuadratureUnsupported {
                     what: "the fixture's carrier mints no image on the sphere",
-                }
-            })?;
+                })?;
             let env = PcurveCache::certify_projected(
                 image.projected().unwrap().clone(),
                 0.0,
@@ -1271,6 +1344,17 @@ thread_local! {
     /// a row can put the same circle on a net of many spans. One unless a
     /// row sets it, on its own thread, and sets it back.
     static ARC_SEGMENTS: std::cell::Cell<usize> = const { std::cell::Cell::new(1) };
+    /// The degree an arc's net is raised to ([`raised`]): two unless a row
+    /// sets it, as [`ARC_SEGMENTS`] is set.
+    static ARC_DEGREE: std::cell::Cell<usize> = const { std::cell::Cell::new(2) };
+}
+
+/// `run` with every arc's net raised to `degree`.
+fn with_arc_degree<R>(degree: usize, run: impl FnOnce() -> R) -> R {
+    ARC_DEGREE.with(|c| c.set(degree));
+    let out = run();
+    ARC_DEGREE.with(|c| c.set(2));
+    out
 }
 
 /// `run` with every arc's net written in at least `segments`.
@@ -1325,6 +1409,97 @@ fn a_disc_by_the_pole_measures_at_every_round_on_one_span_or_many() {
                 });
                 assert!(held, "{tag}: measures to the target");
             }
+        }
+    }
+}
+
+/// **A disc whose circle ends on the pole holds its closed forms**: the
+/// circle through the north pole, from the pole round to the pole, its
+/// net refined toward it as a marched section's is, with those ends
+/// stated; the disc and its complement, a small disc and one past the
+/// equator, in either sense, under both names.
+/// On the circle's own quadratic, and at the degrees where the span is read
+/// as Bernstein rows and its reduced radial, a degree lower, as power forms
+/// (12), and where both are rows (14).
+///
+/// Red where the azimuth's rate reads the carrier's own radial at a pole
+/// end (its turn reads no enclosure), and where the span past an end span
+/// is read in equal pieces: it runs from `10⁻⁶` of the edge out to `10⁻²`
+/// ([`crate::props::rational_rim::RationalEdgeQ::graded_off_the_axis`]).
+#[test]
+fn a_disc_whose_circle_ends_on_the_pole_holds_its_closed_forms() {
+    let ball = Ball::tilted(Point3::new(0.4, -0.2, 0.3), 0.7);
+    let about = Point3::new(0.1, 0.5, -0.2);
+    for theta in [0.4, 1.9] {
+        for (inside, area) in [
+            (true, ball.cap(theta)),
+            (false, ball.sphere_area() - ball.cap(theta)),
+        ] {
+            let edge = || SphereEdge {
+                arc: Arc::through_the_pole(ball, 0.7, theta, inside),
+                harmonic: None,
+                swap: true,
+                env: None,
+            };
+            for degree in [2, 12, 14] {
+                with_arc_degree(degree, || {
+                    sphere_holds(
+                        &format!("degree {degree}, radius {theta}, inside {inside}"),
+                        ball,
+                        true,
+                        &[vec![edge()]],
+                        area,
+                        about,
+                    );
+                });
+            }
+        }
+    }
+}
+
+/// **A disc by the pole reads its area closely at round 0**, which a caller
+/// that reads one round takes the area's side from: to a fiftieth of it, the
+/// disc missing the pole by `1e-3` and by `1e-4` on quadratic nets of 1, 64
+/// and 512 spans, and on one of degree 14, whose spans are read as Bernstein
+/// rows.
+///
+/// Red where only the spans that move furthest against their distance from
+/// the pole are cut: a net of short spans keeps those just under that share,
+/// and reads the area to an eighth of it or worse
+/// ([`crate::props::rational_rim::RationalEdgeQ::graded_off_the_axis`]).
+#[test]
+fn a_disc_by_the_pole_reads_its_area_closely_at_round_0() {
+    let ball = Ball::tilted(Point3::new(0.4, -0.2, 0.3), 0.7);
+    let theta = 0.4;
+    let band = Band::linear(Tol::witness()).unwrap();
+    for (degree, segments) in [(2, 1), (2, 64), (2, 512), (14, 1)] {
+        for miss in [1e-3, 1e-4] {
+            let what = format!("degree {degree}, {segments} segments, miss {miss}");
+            let loops = [vec![tilted(
+                ball,
+                (0.7, FRAC_PI_2 - theta - miss),
+                theta,
+                true,
+            )]];
+            let read = with_arc_degree(degree, || {
+                with_arc_segments(segments, || {
+                    sphere_face(ball, true, &loops, ball.c, Name::Own).and_then(|f| {
+                        rotational_cut_face_rounds::<f64>(
+                            &f,
+                            band,
+                            RoundWindow::at(0),
+                            &mut to_target(1e6),
+                        )
+                    })
+                })
+            });
+            let area = read.unwrap_or_else(|e| panic!("{what}: {e:?}")).bounds.area;
+            encloses(area, ball.cap(theta), &what);
+            assert!(
+                area.width() <= 0.02 * ball.cap(theta),
+                "{what}: the area's width {}",
+                area.width()
+            );
         }
     }
 }

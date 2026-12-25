@@ -458,7 +458,7 @@ fn the_pole_term_bounds_the_azimuths_move_off_the_carriers_radial() {
 /// cone at rest and turned off every axis with its apex moved: its first
 /// span leaves the apex and its last arrives, so the knot they share is
 /// the far end of each, where `G` points along the carrier's own radial
-/// (`ApexEnds::of`). The image certifies at `f64` and at `Interval`, its
+/// (`NetEnds::of`). The image certifies at `f64` and at `Interval`, its
 /// azimuth is continuous through the knot, and sampled densely there and
 /// toward both ends `S(P)` stays within the envelope of `C`. Red under
 /// the reading the PR 9745 review found (mutant `two-span-both`: a point

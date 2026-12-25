@@ -112,13 +112,22 @@ impl ProjectedEdgeQ {
             cuts
         };
         let carrier = match image.carrier() {
-            FramedCarrier::Net(net) => FramedQ::Net(rational_edge_q_split(
-                &geom_core::scalar_map::Reads::read_brackets(&**net),
-                (t0, t1),
-                true,
-                geom_core::Point3::origin(),
-                breaks,
-            )?),
+            FramedCarrier::Net(net) => {
+                let edge = rational_edge_q_split(
+                    &geom_core::scalar_map::Reads::read_brackets(&**net),
+                    (t0, t1),
+                    true,
+                    geom_core::Point3::origin(),
+                    breaks,
+                )?;
+                let edge = edge.with_radials(image.reduced_radials(&iv));
+                // Only a sphere's face reaches its chart's axis, at a pole.
+                FramedQ::Net(if sphere {
+                    edge.graded_off_the_axis()
+                } else {
+                    edge
+                })
+            }
             FramedCarrier::Conic {
                 centre,
                 a,
