@@ -786,6 +786,18 @@ fn decided_clear(clear: impl FnOnce() -> bool) -> bool {
     clear
 }
 
+/// Whether `bound` is decided to be `sign` on `row`, an undecided reading
+/// superseded ([`decided_clear`]). What the bound is of, and why `sign` may
+/// be read off it, is said where the caller marks it.
+fn decided_as<N: geom_core::Names, V: Decide>(
+    bound: Margin<V, geom_core::HullBound>,
+    sign: Sign,
+    row: N,
+    band: Band,
+) -> bool {
+    decided_clear(|| matches!(decide(row, bound, band), Ok(read) if read == sign))
+}
+
 /// **Whether an edge `apart` metres or farther from a leg is decided clear of
 /// it**: past twice the band. The distance is the margin, and the band is
 /// padded by its own top ([`Band::padded`]), so the margin scales with the
@@ -821,7 +833,7 @@ fn past_twice_the_band<N: geom_core::Names, V: Decide>(apart: V, row: N, band: B
         return false;
     };
     let apart = Margin::of(apart).hull_bound();
-    decided_clear(|| matches!(decide(row, apart, padded), Ok(Sign::Positive)))
+    decided_as(apart, Sign::Positive, row, padded)
 }
 
 /// **Whether a point, every point within `reach` of it alike, is decided
@@ -1977,7 +1989,7 @@ impl<T: Decide> Places<T> {
             Self::Line(line) => line.distance(y),
         };
         let off = Margin::of(off).hull_bound();
-        decided_clear(|| matches!(decide(at, off, band), Ok(Sign::Zero)))
+        decided_as(off, Sign::Zero, at, band)
     }
 
     /// **How far the region `cover` stands from the leg along this course**,
