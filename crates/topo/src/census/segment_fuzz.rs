@@ -404,6 +404,79 @@ fn four_say(a: (V, V), b: (V, V), band: Band) -> [Said; 4] {
     ]
 }
 
+/// Two segments in every order and each run either way.
+fn every_way((a0, a1): Segment, (b0, b1): Segment) -> [(Segment, Segment); 8] {
+    let ways = [(a0, a1), (a1, a0)].map(|a| [(b0, b1), (b1, b0)].map(|b| (a, b)));
+    let [[p, q], [u, v]] = ways;
+    let turned = [p, q, u, v].map(|(a, b)| (b, a));
+    let [w, x, y, z] = turned;
+    [p, q, u, v, w, x, y, z]
+}
+
+/// **The distances that the chain decides a crossing from**
+/// ([`crossing_run`]), in exact arithmetic and in metres.
+#[derive(Debug)]
+struct Deciding {
+    /// Each end's, from the other segment's line.
+    ends: [f64; 4],
+    /// Each segment's least, from the other's line.
+    least: [f64; 2],
+    /// How far one lies past the other's end, along the other: the greatest.
+    beside: f64,
+}
+
+impl Deciding {
+    fn of(a: Segment, b: Segment) -> Self {
+        let exact = Exact::of(a, b);
+        let inside = exact.fractions().map(|[from, to]| from > 0.0 && to > 0.0);
+        // `x`'s two ends off `y`'s line, and how far past `y`'s start and its
+        // stop, each measured from there.
+        let read = |x: Segment, y: Segment| {
+            let d = big_sub(y.1, y.0);
+            let dd = big_dot(&d, &d);
+            let len = ratio(&dd, &(BigInt::from(1) << 2148)).sqrt();
+            let off = |p: V| {
+                let c = big_cross(&big_sub(p, y.0), &d);
+                ratio(&big_dot(&c, &c), &(&dd << 2148)).sqrt()
+            };
+            let along = |p: V, from: V| ratio(&big_dot(&big_sub(p, from), &d), &dd) * len;
+            let before = along(x.0, y.0).max(along(x.1, y.0));
+            let after = along(x.0, y.1).min(along(x.1, y.1));
+            ([off(x.0), off(x.1)], after.max(-before))
+        };
+        let (([a0, a1], a_past), ([b0, b1], b_past)) = (read(a, b), read(b, a));
+        let least = |crosses, p: f64, q: f64| if crosses { exact.gap() } else { p.min(q) };
+        Self {
+            ends: [a0, a1, b0, b1],
+            least: [least(inside[0], a0, a1), least(inside[1], b0, b1)],
+            beside: a_past.max(b_past),
+        }
+    }
+
+    /// **Whether the chain may answer `read`**: a crossing with every end past
+    /// `Kε` and each least distance within `ε`; none with an end within `ε`, or
+    /// one of the others past `Kε`; and undecided with neither. `slack` is how
+    /// near an edge of the band a distance settles nothing.
+    fn admits(&self, read: Said, eps: f64, slack: f64) -> bool {
+        // Whether the band can read a distance so, and whether it must.
+        let zero = |d: &f64| [*d <= eps + slack, *d < eps - slack];
+        let past = |d: &f64| [*d >= K * eps - slack, *d > K * eps + slack];
+        let [may, must] = [0, 1].map(|k| {
+            let cross =
+                self.ends.iter().all(|d| past(d)[k]) && self.least.iter().all(|d| zero(d)[k]);
+            let apart = self.ends.iter().any(|d| zero(d)[k])
+                || self.least.iter().chain([&self.beside]).any(|d| past(d)[k]);
+            [cross, apart]
+        });
+        match read {
+            Said::Cross => may[0],
+            Said::Apart => may[1],
+            Said::Undecided => must == [false; 2],
+            Said::Run => false,
+        }
+    }
+}
+
 /// **Where two segments stand, in exact arithmetic**: how far each end lies
 /// from the other segment, how far apart the two pass, both in metres, and
 /// whether their lines come closest inside both.
@@ -470,26 +543,17 @@ impl Stands {
             _ => None,
         }
     }
-
-    /// Whether a distance between the two is in the band's gap or beside it,
-    /// so that an undecided reading of them says something.
-    fn in_the_gap(&self, eps: f64) -> bool {
-        self.ends
-            .into_iter()
-            .chain([self.apart])
-            .any(|d| d > 0.99 * eps && d < 1.5 * K * eps)
-    }
 }
 
 /// One pair as [`the_ends_places_decide_a_crossing_across_the_box`] draws it:
 /// `b` starts a drawn share along it off `a`, square to both or in their
-/// plane, at an angle down to three bands over the shorter length, every end
-/// rounded where it lies, up to `far` out.
-fn a_pair_far_out(r: &mut Rng, eps: f64, far: f64) -> ((V, V), (V, V)) {
+/// plane, at an angle down to three bands over the shorter length, each up to
+/// `long` and run either way, every end rounded where it lies, up to `far` out.
+fn a_pair_far_out(r: &mut Rng, eps: f64, far: f64, long: f64) -> (Segment, Segment) {
     let x = [0, 1, 2].map(|_| r.range(-far, far));
     let a = unit(r);
-    let la = r.log_uniform(1e-3, 1.0);
-    let lb = r.log_uniform(1e-3, 1.0);
+    let la = r.log_uniform(1e-3, long);
+    let lb = r.log_uniform(1e-3, long);
     let phi = r.log_uniform(3.0 * K * eps / la.min(lb), 1.0);
     let b = turned(r, a, phi);
     let up = cross(a, b).map(|v| v / phi.sin());
@@ -507,9 +571,10 @@ fn a_pair_far_out(r: &mut Rng, eps: f64, far: f64) -> ((V, V), (V, V)) {
         r.log_uniform(1e-2, 1e2) * eps
     };
     let xb = add(x, up, g);
+    let mut either = |(p, q): Segment| if r.unit() < 0.5 { (p, q) } else { (q, p) };
     (
-        (add(x, a, -sa), add(x, a, la - sa)),
-        (add(xb, b, -sb), add(xb, b, lb - sb)),
+        either((add(x, a, -sa), add(x, a, la - sa))),
+        either((add(xb, b, -sb), add(xb, b, lb - sb))),
     )
 }
 
@@ -526,47 +591,60 @@ fn place_says(a: (V, V), b: (V, V), eps: f64) -> bool {
 /// **Whether two edges cross is decided from their ends' places, wherever
 /// they stand and however small their angle.** Pairs up to 900 m out and down
 /// to three bands of tilt over the shorter one, touching at an end, near one,
-/// or neither, against the distances of the stored ends in exact arithmetic
-/// ([`Stands`]). Neither reader calls a touch a crossing, nor misses one, at
-/// either scalar; and the chain leaves a pair undecided only where a distance
-/// between the two is in the band.
+/// or neither, against the stored ends in exact arithmetic. Neither reader
+/// calls a touch a crossing, nor misses one, at either scalar ([`Stands`]).
+/// The chain answers what its deciding distances say and nothing else
+/// ([`Deciding`]): so never with one of them in the band, and undecided only
+/// then.
+///
+/// The chain reads differences of the stored ends, so its rounding is of the
+/// edges' lengths. The table reads points of the carriers, at the size of a
+/// coordinate: 900 m out at ε 1e-12 that is most of a zero, and its touches
+/// are held there only to a fifth of one.
 #[test]
 fn the_ends_places_decide_a_crossing_across_the_box() {
     let label = "census_segment_places";
     let mut r = test_utils::fuzz::start(label);
     let mut bad = Vec::new();
-    for (eps, far) in [
-        (1e-6, 900.0),
-        (1e-9, 30.0),
-        (1e-9, 900.0),
-        (1e-12, 1.0),
-        (1e-12, 30.0),
-        (1e-12, 900.0),
+    for (eps, far, long) in [
+        (1e-6, 900.0, 1.0),
+        (1e-6, 600.0, 300.0),
+        (1e-9, 30.0, 1.0),
+        (1e-9, 900.0, 1.0),
+        (1e-9, 600.0, 300.0),
+        (1e-12, 1.0, 1.0),
+        (1e-12, 30.0, 30.0),
+        (1e-12, 900.0, 1.0),
     ] {
         let band = Band::new(eps, K * eps).unwrap();
-        // The rounding of a point read off a carrier `far` out.
-        let slack = 1e-2 * eps + 8.0 * f64::EPSILON * far;
+        let slack = |size: f64| 1e-2 * eps + 4.0 * f64::EPSILON * size;
+        let (chain, table) = (slack(long), slack(far));
         // Per reader and scalar: crossings, runs, none, undecided.
         let mut said = [[0usize; 4]; 4];
         for _ in 0..test_utils::fuzz::scaled(150) {
-            let (ea, eb) = a_pair_far_out(&mut r, eps, far);
-            let stands = Stands::of(ea, eb);
+            let (ea, eb) = a_pair_far_out(&mut r, eps, far, long);
+            let (stands, deciding) = (Stands::of(ea, eb), Deciding::of(ea, eb));
             for (p, q) in [(ea, eb), (eb, ea)] {
                 for (k, read) in four_say(p, q, band).into_iter().enumerate() {
                     said[k][read as usize] += 1;
-                    let idle = k < 2 && read == Said::Undecided && !stands.in_the_gap(eps);
+                    let of_the_chain = k < 2;
+                    let slack = if of_the_chain { chain } else { table };
+                    let odd = of_the_chain && !deciding.admits(read, eps, slack);
                     let why = stands
                         .refutes(&read, eps, slack)
-                        .or(idle.then_some("undecided with nothing in the band"));
+                        .or(odd.then_some("not what its distances say"));
                     if let Some(why) = why {
-                        bad.push(format!("{k} ε {eps:e} far {far}: {why}: a {p:?}, b {q:?}"));
+                        bad.push(format!(
+                            "{k} ε {eps:e} far {far} long {long}: {why}: {read:?} of {deciding:?}: \
+                             a {p:?}, b {q:?}"
+                        ));
                     }
                 }
             }
         }
         println!(
-            "[fuzz] {label} at ε {eps:e}, {far} m out: [cross, run, none, undecided] by the \
-             chain at f64 and Interval, and the table: {said:?}"
+            "[fuzz] {label} at ε {eps:e}, {far} m out, up to {long} m: [cross, run, none, \
+             undecided] by the chain at f64 and Interval, and the table: {said:?}"
         );
         for chain in &said[..2] {
             let [cross, _, none, undecided] = *chain;
@@ -585,16 +663,65 @@ fn the_ends_places_decide_a_crossing_across_the_box() {
     );
 }
 
+/// **A distance in the band leaves the chain undecided**, written down: an
+/// end `3ε` off the other's line where the two cross square, two square
+/// segments passing `3ε` apart, and a corner whose ends stand `3ε` short of
+/// it. Red where the readings held are not asked before a crossing is
+/// answered.
+#[test]
+fn a_distance_in_the_band_leaves_the_chain_undecided() {
+    for eps in EPS {
+        let band = Band::new(eps, K * eps).unwrap();
+        let along = ([-1.0, 0.0, 0.0], [1.0, 0.0, 0.0]);
+        let pairs: [Segment; 3] = [
+            ([0.0, -3.0 * eps, 0.0], [0.0, 1.0, 0.0]),
+            ([0.0, -1.0, 3.0 * eps], [0.0, 1.0, 3.0 * eps]),
+            (
+                [1.0 + 3.0 * eps, 3.0 * eps, 0.0],
+                [1.0 + 3.0 * eps, 1.0, 0.0],
+            ),
+        ];
+        for other in pairs {
+            for (p, q) in every_way(along, other) {
+                let [chain, boxed, ..] = four_say(p, q, band);
+                assert_eq!([chain, boxed], [Said::Undecided; 2], "ε {eps:e}: {other:?}");
+            }
+        }
+    }
+}
+
+/// **An edge beyond the other's end does not cross it, though the two stand
+/// nearly on one line**: a second edge starts a hundred zeros past the first's
+/// stop and `3ε` off its line, rising a thousand over its metre. That start is
+/// in the band of the first's line, and the first's stop of the second's, so
+/// nothing but how far the one lies past the other says that they are apart.
+/// Red where that is not asked (`CensusRead::EdgesBeside`).
+#[test]
+fn an_edge_beyond_the_others_end_is_no_crossing() {
+    for eps in EPS {
+        let band = Band::new(eps, K * eps).unwrap();
+        let first = ([0.0; 3], [1.0, 0.0, 0.0]);
+        let second = ([1.0 + 100.0 * eps, 3.0 * eps, 0.0], [2.0, 1e3 * eps, 0.0]);
+        for (p, q) in every_way(first, second) {
+            let [chain, boxed, ..] = four_say(p, q, band);
+            assert_eq!([chain, boxed], [Said::Apart; 2], "ε {eps:e}");
+        }
+    }
+}
+
 /// **A T contact is no crossing**: `a` starts on `b`'s interior, to its
 /// coordinates' rounding, which over the sine of their angle puts the lines'
 /// closest point past `Kε` inside `a`. By [`ee_lines_closest`] in the first
-/// five, asserted, and by the table's candidate in the others. Red where the
-/// place of the closest point answers, and at the others where the run from
-/// it to the end is read on a plane through both lines.
+/// five, asserted, and by the table's candidate in the others. The last starts
+/// half a zero off a hundred-metre `b`, at an angle whose sine is a number
+/// under `Kε`, and crosses it a tenth of a metre along. Red where the place of
+/// the closest point answers, and at the others where the run from it to the
+/// end is read on a plane through both lines, or not where the bare sine is in
+/// the band.
 #[test]
 fn a_t_contact_at_a_small_angle_is_no_crossing() {
     #[rustfmt::skip]
-    let pairs: [(f64, Segment, Segment); 7] = [
+    let pairs: [(f64, Segment, Segment); 8] = [
         (1e-9, ([503.87739484656026, -658.5847163455471, 743.7376405381068], [503.31210238371966, -659.0453430677045, 743.3475265873207]), ([504.1684239279191, -658.347571873152, 743.9384826824482], [503.8043016522087, -658.6442761906637, 743.6871981774266])),
         (1e-9, ([581.6650681761931, 655.5905459352433, 459.84864145567764], [581.7727207508267, 656.112203148739, 459.4885914772115]), ([581.6551591674107, 655.5425303951631, 459.88178205808634], [581.6726243188109, 655.6271603208683, 459.8233699957627])),
         (1e-12, ([0.9384660867529598, 0.8583265678575037, 0.7627570708659155], [0.9367466918686981, 0.859087119092452, 0.7620379190738504]), ([0.9391270586274053, 0.8580341943706422, 0.7630335287574317], [0.9369656616602854, 0.8589902640495507, 0.7621295035313044])),
@@ -602,6 +729,7 @@ fn a_t_contact_at_a_small_angle_is_no_crossing() {
         (1e-12, ([-750.0802423532859, 867.4925420673285, 458.59018844539463], [-750.4460774655633, 867.4416220406558, 458.1023575771398]), ([-750.0645406252765, 867.4947288339532, 458.6111289187191], [-750.0910008219596, 867.4910437443277, 458.5758405069933])),
         (1e-12, ([-0.09967849437455624, -0.6342883415717596, 0.40891919485891765], [-0.12829037106237706, -0.6439432571384256, 0.39900179859899876]), ([-0.08990795455761214, -0.6309913282911912, 0.412305841421294], [-0.10279082512490736, -0.63533857994238, 0.407840404491739])),
         (1e-12, ([-0.9878331027553754, 0.6974973155081073, -0.23272243709604276], [-0.9905902650328327, 0.6958052716965684, -0.2312241955731448]), ([-0.9853260970852921, 0.699035840723172, -0.23408474361297796], [-0.9917589797033014, 0.6950880426661259, -0.23058911613284463])),
+        (1e-6, ([0.0, -5e-7, 0.0], [100.0, 5e-4, 0.0]), ([-50.0, 0.0, 0.0], [50.0, 0.0, 0.0])),
     ];
     for (i, (eps, a, b)) in pairs.into_iter().enumerate() {
         let band = Band::new(eps, K * eps).unwrap();
@@ -610,7 +738,7 @@ fn a_t_contact_at_a_small_angle_is_no_crossing() {
         if i < 5 {
             assert!(place_says(a, b, eps), "pair {i}: the place says a crossing");
         }
-        for (p, q) in [(a, b), (b, a)] {
+        for (p, q) in every_way(a, b) {
             let [chain, chain_boxed, table, table_boxed] = four_say(p, q, band);
             assert_eq!([chain, chain_boxed, table], [Said::Apart; 3], "pair {i}");
             assert_ne!(table_boxed, Said::Cross, "pair {i}");

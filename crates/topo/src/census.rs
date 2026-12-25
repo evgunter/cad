@@ -7225,7 +7225,7 @@ fn meetings<T: geom::StoresFoot>(
 /// **Whether two ends are one stored point**: both read from a point
 /// key, the same one, so one point by topology (`[verdicts.closeness]`)
 /// and read without a coordinate. The census's one test of it:
-/// [`shares_an_end`], the curved readers' joint ([`curved::joined`]),
+/// [`shares_an_end`], [`shared_end`], the curved readers' joint ([`curved::joined`]),
 /// and [`span_cmp`]'s first arm. Past it, `span_cmp` orders two distinct
 /// ends by their projections along the axis, which is how the line
 /// census places two ends in band of each other; a joint takes topology
@@ -7981,7 +7981,9 @@ fn both_enclose<T: Real>([lo_a, hi_a]: [T; 2], [lo_b, hi_b]: [T; 2]) -> [T; 2] {
     [lo_a.max(lo_b), hi_a.min(hi_b)]
 }
 
-/// Which end of each edge is one point key the two share, where they do.
+/// Which end of each edge is one point key the two share, where they do: of
+/// two edges read already, whose ends say their keys. [`shares_an_end`] asks
+/// the body of an edge named by its key.
 fn shared_end<T: Real>(ea: &EdgeGeo<T>, eb: &EdgeGeo<T>) -> Option<(usize, usize)> {
     [(0, 0), (0, 1), (1, 0), (1, 1)]
         .into_iter()
@@ -8099,33 +8101,27 @@ fn crossing_reading<T: Decide>(
 }
 
 /// The readings of [`crossing_reading`]'s question, or what escalated in
-/// them. **None says where along an edge the two lines come closest**,
-/// which is a quotient by the sine of their angle: over a small one the
-/// rounding of a vertex's own place moves that point past the band. Each is
-/// a distance that moves no further than the vertices do (DL5.2, "What is
-/// decided from an admitted value"):
+/// them: never empty, since with every reading decided one of the first two
+/// answers. **None says where along an edge the two lines come closest**, a
+/// quotient by the sine of their angle that a vertex's own rounding moves past
+/// the band over a small one (DL5.2, "What is decided from an admitted
+/// value"). Each is a distance, moved by the edges' rounding and never by that
+/// over the sine:
 ///
 /// - **An end within the zero of the other's line**
 ///   (`CensusRead::EdgesSpan`): no crossing. What one edge has within `ε` of
 ///   a line it is not parallel to is one stretch, here one that reaches its
-///   end. So wherever the two meet, that end's touch holds it, or the touch of
-///   an end of the other edge that stops inside the stretch.
+///   end. So the meeting is that end's touch, or the touch of an end of the
+///   other edge that stops inside the stretch.
 /// - **An edge past `Kε` from the other's line all along**
 ///   (`CensusRead::EdgesGap`): no crossing.
-/// - **An edge past `Kε` beyond an end of the other**
-///   (`CensusRead::EdgesBeside`): no crossing. Asked only where the others
-///   left the pair undecided, as two edges nearly on one line and apart
-///   along it do.
 /// - **Every end past `Kε` from the other's line, and each edge within `ε`
 ///   of it somewhere**: a crossing. Each comes nearest the other's line
-///   between its ends, so at the lines' own closest point, which is then
-///   inside both.
-///
-/// The directions' own rounding is levered by how far a point stands from
-/// the closest one, and the parallel screen passed only a sine past `Kε` over
-/// the shorter edge, so it moves an end's distance by a share `u·|p|/(Kε)` of
-/// itself, and an edge's least distance where they cross by no more than
-/// the vertices move.
+///   between its ends, so at the lines' own closest point, inside both.
+/// - **An edge past `Kε` beyond an end of the other**
+///   (`CensusRead::EdgesBeside`): no crossing. Asked only where the others
+///   left the pair undecided, as two edges nearly on one line and apart along
+///   it do.
 fn crossing_run<T: Decide>(
     ea: &Span<T>,
     eb: &Span<T>,
@@ -8150,6 +8146,8 @@ fn crossing_run<T: Decide>(
             None => {}
         }
     }
+    // With nothing held, each edge's least distance was Zero: two entries, the
+    // first `ea`'s.
     if held.is_empty()
         && let [at, _] = meets[..]
     {
@@ -8179,9 +8177,11 @@ fn off_axis<T: Real>(w: Vec3<T>, y: &Span<T>) -> Vec3<T> {
 /// Where `x`'s points from `lo` along its axis, over `run`, come nearest
 /// `y`'s line: how far along, and that point's offset from the line. The
 /// offset is a straight run between the two ends', and the nearest is its
-/// foot from the line, clipped to them. So however small the two lines'
-/// angle, a foot moved along `x` by the angle's rounding moves the offset by
-/// that much times the angle.
+/// foot from the line, clipped to them.
+///
+/// How far along is a quotient by the angle's sine, and the offset is not: a
+/// rounding over the sine moves the foot along `x`, and that much along `x`
+/// moves the offset by it times the sine, the rounding again.
 fn nearest_to_line<T: Real>(x: &Span<T>, y: &Span<T>, (lo, run): (T, T)) -> (T, Vec3<T>) {
     let start = off_axis(x.p0 + x.dir.get() * lo - y.p0, y);
     let turn = off_axis(x.dir.get(), y);
@@ -31067,7 +31067,9 @@ mod edges_meet_rows {
     /// **A crossing is where the reading placed it.** Two lone edges
     /// at `0.03` radians, each coordinate a box `3ε/1000` wide: the point a
     /// record's reading names is the one the table gives, narrower than the
-    /// zero.
+    /// zero. The point of the one edge nearest the other's line, computed again
+    /// from the two, is another box, asserted, so the row is red where a reader
+    /// computes its own.
     #[test]
     fn a_crossing_is_where_the_reading_placed_it() {
         use geom_core::{Interval, test_support::RawEnds as _};
@@ -31101,6 +31103,11 @@ mod edges_meet_rows {
             panic!("the two cross at a point");
         };
         assert!(width(met.point) < eps(), "as read: {}", width(met.point));
+        let (ea, eb) = (geo.line_edge(a).unwrap(), geo.line_edge(b).unwrap());
+        let placed = curved::segments_meeting(&body, ea, eb, band(), &mut Vec::new());
+        let at = |p: Point3<Interval>| [p.x, p.y, p.z].map(|c| (c.lo(), c.hi()));
+        assert_eq!(at(met.point), at(placed.unwrap().unwrap().point));
+        assert_ne!(at(met.point), at(super::ee_cross_point(ea, eb)));
     }
 
     /// **The confirm and the carry read a pair through [`edges_meet`]
