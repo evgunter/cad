@@ -297,7 +297,8 @@ impl Channel {
             return false;
         };
         let point = Vec3::new(lift(toward.x), lift(toward.y), lift(toward.z));
-        let [x, y] = in_plane(&frame, point).map(|c| c.ends().map(|c| 0.5 * (c.lo() + c.hi())));
+        let [x, y] =
+            in_plane(&frame, point).map(|c| c.ends().map(|c| geom::mid_param(c.lo(), c.hi())));
         let (Some(x), Some(y)) = (x, y) else {
             return false;
         };

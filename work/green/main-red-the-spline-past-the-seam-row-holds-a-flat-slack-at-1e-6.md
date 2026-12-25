@@ -29,24 +29,6 @@ Reproduce: `CAD_TOLERANCE_EPS=1e-6 cargo nextest run -p sweep --test all
 The slack is stated from what the fit is held to at the run's ε, or the
 row says why the overshoot is bounded apart from it.
 
-## 2026-12-25: red at 1e-9 too, and its subject is mostly gone
-
-Read on `sect/fitted-spans` and on the main it merged (`da1eed6f35`), both
-at ε 1e-9:
-
-- Main fails `lines.contains`: one face's v is read from
-  -1.5707963267952705, which is 3.7e-13 off -π/2. The row that ended past the
-  line is read up to it, and another spline of the face stands a little past
-  it, so the face's bound is that one's and not the line's.
-- On `sect/fitted-spans` the same check fails by 4.8e-11 on v. No bound on u
-  is read at a line there any more, and at ε 1e-6 none on either axis is, so
-  the count `past == [2, 2]` has nothing to hold. Every pair of torus faces
-  is still `Embedded`, in 353 splits.
-
-So stating the slack in ε is not enough. The row needs a pose where a spline
-certainly ends past the seam, whatever the fit does (a planted carrier, as
-the unit row beside `past_line` has).
-
 ## 2026-12-25 (GREEN, lane B, PR 11093)
 
 Born red: run locally at PR 10207's merge `99f141d9926`, which landed the row, it
