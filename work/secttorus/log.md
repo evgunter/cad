@@ -49,3 +49,7 @@ SECTCONE's `sectcone/tangent-circle-clear` (PR 10843) touches this program's gro
 A coaxial pose's tangent parallel, the plane's cap circle and cone × torus's tangent component are now listed, with their tangency among the verdicts, only where the region is not decided clear of their ball (`pair_section::locus_listed`). With no region each arm reads as before, and the poses' rows are still read over the torus's ball.
 
 Filed on SECTCONE's slate, on this program's ground: `a-torus-pairs-tangent-loop-with-no-carrier-is-listed-whatever-the-region` (P3, E). The tangent loops with no carrier (torus × torus, cylinder × torus square or general, sphere × torus apart, plane × torus at a saddle) still list whatever the region.
+
+## 2026-12-25 — seam note from SECTCONE (PR 10843's fix pass)
+
+In `torus.rs`, `plane_torus.rs` and `cone_torus.rs`, each arm's match now answers `(components, listed)` through `pair_section::listed_locus`, in place of a `let mut listed = true` flag; `tangent_parallel_component` answers the listing and its flag together. The readings are unchanged.

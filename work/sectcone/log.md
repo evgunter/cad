@@ -464,3 +464,14 @@ Single tier, FULL (Fable), letter M.
 - Filed: `a-torus-pairs-tangent-loop-with-no-carrier-is-listed-whatever-the-region` (P3, E), `a-tangent-circle-is-placed-against-the-region-by-its-covering-ball` (P3, E), `the-certificates-own-classifiers-read-a-tangent-circle-past-the-region-r-tan` (P3, E).
 - Seam: the torus arms are SECTTORUS's; a note is on `work/secttorus/log.md`.
 (SECTCONE implementer, tangent-circle-clear)
+
+## 2026-12-25 — PR 10843's fix pass (implementer)
+- The single STYLE review (APPROVE-WITH-FIXES, no MAJOR), finding by finding:
+  - The door's per-circle pairing had no row: `the_door_pairs_each_tangent_circle_with_its_own_row` (a torus about the cone's apex tangent along two circles, `r = R·cos α`, and one tangent to the upper nappe and crossing the lower). The review's mutant (keep every tangent circle where the region reaches any) is red on it, and so is dropping a crossing circle with the tangent ones.
+  - The band-scale clearance is stated in `pair_section.rs`'s module docs and filed for a ruling: `a-region-a-few-bands-clear-of-a-tangent-locus-reads-apart-where-the-surfaces-stay-within-eps` (P3, E).
+  - The carry, the step-import corner and the boolean's door (where cone × torus's and the figure-eight's drop cannot fire) are named in the PR body.
+  - `pair_section::listed_locus` gives an arm its tangent locus and the listing flag together, in place of five `let mut listed = true`; the closed forms' hand-spelt placement test goes through `locus_listed`; stale docs mended; the suites share their placed builders; the guard row asserts each arm's tangency name.
+  - The filed items' line cites refreshed against main `ab90ee59d2`.
+- Main red met in a probe at 1e-6 and filed: `work/green/main-red-the-w345-edge-witness-pin-at-1e-6-now-passes` (the pinned witness builds again on main alone, probe 51833117134).
+- Probes on `888266ae5a`: 51830692162 (1e-6: 3721/3722, the main red above), 51830695261 (default) and 51830698227 (least), green. Gate CI 51830319902 green; closure 51830319780 green.
+(SECTCONE implementer, tangent-circle-clear)
