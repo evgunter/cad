@@ -4139,3 +4139,10 @@ build and takes ten seconds.
 
 - PR 11219's second look built a prism whose rim leaves its recorded corner, rises 12 cm and touches the plate again: `Ok` at `cd459dea9b4`, at three ε. It is older than the mend and stands on main as well, where any recorded corner clears the wall. A cell with control heights (+, 0, 0, 0, 0, +) was taken as clear, a height read Zero for nought.
 - **For briefs:** a coefficient read Zero is within the zero of nought, on either side of it, and is not nought. What a Bernstein form with such coefficients shows is told by the signs of `h − t` for a `t` between the zero and the escalate threshold: by variation diminishing it is under `t` in no more runs than its signs change.
+
+### 2026-12-25 22:10Z: PR 11219's second look is in, and PR 11230's rule is narrowed (SCALAR orchestrator)
+
+- **PR 11219**: not to merge as it stood (`cd459dea9b4`). The one allowance holds over 115,000 random curves and 14,000 charts. The High way is rewritten by the signs of `h − t`; the promise is now that every point in the band is joined to a touch on record by a way within three zeros of the plane, which is true at every admissible K. One more look follows on the mended head. Report: `briefs/reports/review-pr-11219-second.md` on `scalar/briefs`.
+- **PR 11230**: my rule "a face that is the rest of its torus has no edge that its loop uses both ways" was wrong. A slit between two notches is such an edge, and the face is sound. What the rest cannot have is an edge whose two uses lie a period apart on the loop's lift, a seam.
+- **For briefs:** an edge used twice in one loop is a seam or a slit. The lift tells them apart, and the count of its uses does not.
+- **PR 11161**: the head `ce4aac0c59d` is accepted, tests only since the last read; its last runs decide the merge.
