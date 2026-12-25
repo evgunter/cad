@@ -55,3 +55,18 @@ The row is SECT's to settle: compare the steps on the two sides of the merge,
 then set the pins with that sentence. The other two `revalue` rows that
 `main-red-three-tilted-cut-rows-and-two-revalue-rows-moved-on-12-24` names were
 pinned again since, and this is the later move of one of them.
+
+## Moved again, and a third row (2026-12-25)
+
+On main `da1eed6f35`, at the default ε, each row run there by itself (ATTEMPTS,
+while checking PR 11050, whose tree reads the same numbers):
+
+| row | pinned | read |
+|---|---|---|
+| `revalue_boss_union_apart_to_its_parting` | [2524, 3926, 2970, 3915] | [2524, 3924, 2982, 3969] |
+| `revalue_plate_param_apart_to_its_parting` | [3986, 7298, 2522, 2477] | [3986, 7290, 2550, 2580] |
+| `revalue_cut_cylinder`, steps unread under `SideAtInfinityRead::Side` | 10 | 8 |
+
+So `boss_union` now moves in its checks and its steps before the parting too,
+and `plate_param` is red as well. Which merge moved them is not bisected. None
+is laundered and none has drifted.
