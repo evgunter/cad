@@ -2198,7 +2198,7 @@ fn piece<P: crate::program::ProfilePayload>(
             }
             match node {
                 crate::Node::Assemble { members }
-                    if members.rows().iter().any(|(_, member)| member.read == step) =>
+                    if members.reads().any(|member| member.read == step) =>
                 {
                     break;
                 }
