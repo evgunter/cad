@@ -3917,3 +3917,50 @@ fn the_plane_door_reads_a_plane_grazing_an_arc_held_ellipse() {
         }
     }
 }
+
+/// R1's probe: at the two poses that moved to `FOOT_REACH`, what the pose
+/// finds, how far it is from the Newton solve, and what the far ellipse says
+/// of that solve's own point, which no subdivision placed.
+#[test]
+fn r1_the_small_ellipses_refusal() {
+    use super::{Pose, pose};
+    let band = band();
+    for f in poses().iter().filter(|f| f.a > 1e8 && f.b < 0.1 * f.a) {
+        let centre = f.p + f.tan * (1.2 * f.r);
+        let (u, w) = (-f.tan, f.n.cross(-f.tan));
+        let small = |lift: f64| {
+            Curve3::Ellipse(Ellipse::new(
+                geom::Frame::new(centre + f.n * lift, f.n, -f.tan),
+                geom_core::Size::fixture(2.0 * f.r),
+                geom_core::Size::fixture(f.r),
+            ))
+        };
+        let level = |q: Point3<f64>| {
+            let r = q - centre;
+            ((r.dot(u) / 2.0).powi(2) + r.dot(w).powi(2)).sqrt() - f.r
+        };
+        let at = f.crossing(level, f.theta - 0.8 * f.r / f.b);
+        let c = small(0.0);
+        let (x, y) = (Span::new(&c, (-1.0, 1.0)), Span::new(&f.carrier, f.span));
+        println!("POSE s {} r {:.3e} ellipse span {:?}", f.s, f.r, f.span);
+        match pose(&x, &y, band) {
+            Ok(Pose::Generic(cs)) => {
+                for k in cs {
+                    println!("  candidate ta {:.6} tb {:.6e} off the solve {:.3e} eps", k.ta, k.tb, (k.point - at).norm() / band.zero());
+                }
+            }
+            other => println!("  pose {other:?}"),
+        }
+        println!("  meet {:?}", meet(&x, &y, band).map(|m| m.points.len()).map_err(|r| r.fault));
+        let near = geom::mid_param(f.span.0, f.span.1);
+        println!("  the solve's own point on the far ellipse: {:?}", f.carrier.on_carrier(at, near, band));
+        println!("  the solve's own point on the small one: {:?}", c.on_carrier(at, 0.0, band));
+        println!("  the anchor's point on the far one: {:?}", f.carrier.on_carrier(f.p, near, band));
+        let (rf, ri) = read(&c, (-1.0, 1.0), &f.carrier, f.span);
+        for (lane, r) in [("f64", rf), ("Interval", ri)] {
+            println!("  {lane}: {:?}", r.map(|p| p.iter().map(|q| (*q - at).norm() / band.zero()).collect::<Vec<_>>()).map_err(|f| brief(&f)));
+        }
+        let (rf, ri) = read(&small(30.0 * band.zero()), (-1.0, 1.0), &f.carrier, f.span);
+        println!("  30 eps apart: f64 {:?} Interval {:?}", rf.map_err(|f| brief(&f)), ri.map_err(|f| brief(&f)));
+    }
+}

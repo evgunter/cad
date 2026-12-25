@@ -1027,6 +1027,12 @@ pub fn certified_subdivision_touching<N: geom_core::decision::Names, T: Decide>(
     // that half turn, so the one place is asked.
     let off_arc = |(lo, hi): (T, T)| past(lo - t1) || past(t0 - hi);
     let read = walk(true)?;
+    if std::env::var("R1_WALK").is_ok() {
+        println!("  WALK arc ({t0:?}, {t1:?}) roots {:?} why {why:?}", read.roots);
+        for piece in &read.refused {
+            println!("    refused {:?} off {} {:?}", piece.window, off_arc(piece.window), piece.why);
+        }
+    }
     if !read.refused.iter().all(|piece| off_arc(piece.window)) {
         let _ = open.rests();
         return Err(why);
