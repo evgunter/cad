@@ -1348,6 +1348,10 @@ fn claim_walk<T: AtRestPolicy>(
     }
 }
 
+/// How many ε [`undetermined`] reads.
+// work-bound: cap — the refusal names no ε that decides the claim
+const EPS_READS: usize = 2;
+
 /// **The refusal of a claim no narrower enclosure could decide**, told off
 /// the round `at`: what it would hold at ([`Claim::holds_at`]), and an ε
 /// that decides it as it stands, where one is found. The volume has to be
@@ -1370,7 +1374,7 @@ fn undetermined(
         // from_f64: concrete — an f64 bound, as its point
         let point = Interval::from_f64;
         let (mut finer, mut change) = (eps, at.read.change);
-        for _ in 0..2 {
+        for _ in 0..EPS_READS {
             finer = certified_lo(point(finer) * point(clear) / point(change));
             if !(finer < eps && finer > geom_core::tolerance::eps_min(band.k())) {
                 return None;
@@ -5775,6 +5779,11 @@ pub fn face_reading_structural(
     face_reading_with(body, face, tol, None, resolution)
 }
 
+/// The most rounds [`face_reading_with`] reads.
+#[cfg(any(test, feature = "test-support"))]
+// work-bound: unspendable — a lane's own schedule ends first, and the reading asserts that it did
+const ROUNDS_READ: usize = 64;
+
 #[cfg(any(test, feature = "test-support"))]
 fn face_reading_with(
     body: &Body<f64>,
@@ -5809,7 +5818,7 @@ fn face_reading_with(
         // did not would read here as a bound reached, not a round met.
         let mut ended = false;
         let mut round = Some(0);
-        for _ in 0..64 {
+        for _ in 0..ROUNDS_READ {
             let Some(at) = round else {
                 ended = true;
                 break;
@@ -5822,7 +5831,7 @@ fn face_reading_with(
             }
             round = run.next_round();
         }
-        assert!(ended, "a face's schedule ran past 64 rounds");
+        assert!(ended, "a face's schedule ran past {ROUNDS_READ} rounds");
     }
     let c = run.terms().told();
     Ok(FaceReading {
@@ -6504,12 +6513,40 @@ fn closed_form_about<U: Decide>(
     {
         return read;
     }
-    let (moved, carried) = quad_lane::moved_by(surface, loops, about).ok_or_else(unmoved)?;
+    carried_closed_form(surface, loops, held, sense, band, about).ok_or_else(unmoved)?
+}
+
+/// **A closed-form face carried by `−about` and read there**, for a kind
+/// that is not read about a point as stored (a plane's own way, or
+/// [`geom_brep::props::curved_face_about`]), at the walk's scalar ([`closed_form_about`]) and at
+/// the interval scalar ([`quad_lane::closed_form`]) alike. A sphere's
+/// anchor offset is read from its record as stored, before the carry, as
+/// a plane's is: the offset does not move with the point, and the carried
+/// centre rounds at its own distance from it, a radius off. `None` for a
+/// kind with no analytic datum to move ([`quad_lane::moved_by`]).
+fn carried_closed_form<U: Decide>(
+    surface: &Surface<U>,
+    loops: &[Vec<LoopEdge<U>>],
+    held: &[Point3<U>],
+    sense: geom_brep::FaceSense,
+    band: Band,
+    about: Point3<U>,
+) -> Option<Result<FaceContribution<U>, PropsError>> {
+    let (moved, moved_loops) = quad_lane::moved_by(surface, loops, about)?;
     let held: Vec<Point3<U>> = held
         .iter()
         .map(|&p| quad_lane::moved_point(p, about))
         .collect();
-    closed_form_of(&moved, &carried, &held, sense, band)
+    if let Surface::Sphere { frame, radius } = surface
+        && let Some(anchor) = geom_brep::props::loops_anchor(loops)
+    {
+        let offset = geom_brep::props::sphere_offset(&anchor, frame.origin(), radius.get());
+        let loops: Vec<&[LoopEdge<U>]> = moved_loops.iter().map(Vec::as_slice).collect();
+        return Some(geom_brep::props::sphere_face_at_offset(
+            &moved, &loops, &held, offset, sense, band,
+        ));
+    }
+    Some(closed_form_of(&moved, &moved_loops, &held, sense, band))
 }
 
 /// **The vertex a shell or region is read about**, on the face `face`:

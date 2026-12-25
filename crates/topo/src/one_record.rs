@@ -715,8 +715,7 @@ impl<T: geom_brep::ScalarLanes> geom_core::CertifyHalf<T> for SplineCells<'_, T>
                 } else if named.keys().any(|k| k == record) {
                     (gap, certified)
                 } else if let Some(row) = body.pcurve(he) {
-                    let (sampled, between) = row.certificate().limbs();
-                    (gap, (sampled.max(between), 0.0))
+                    (gap, row.certificate().limbs())
                 } else {
                     return unread(EntityId::Edge(edge), ClassUnread::EdgeUnread);
                 };
