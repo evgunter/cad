@@ -6567,3 +6567,11 @@ members stopped before it.
 
 Reading it I asked of each site whether its run is the shorter way round by meaning. Two were not: a
 corner on a shell's seam, and an offset's moved end, both of which are names within a span. Single FULL.
+
+### 2026-12-25 06:27Z — PR 10925 (the arc rim): fix pass read, back with its reviewer
+
+A cut on an edge now says which stretches are read and moves no wall. Each wall is read at its own
+place there, so the touch that F1 turned into a crossing is a touch again, along lines, splines and
+arcs. One exception stays: inside a run of several knots of one curve within ε the walls' spans are
+still laid on each other. The reviewer is asked whether that can give a WRONG class and not only none.
+The least ε loses a sliding touch over a box of ±1e-9 (P3 row filed).
