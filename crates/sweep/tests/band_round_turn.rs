@@ -260,7 +260,7 @@ pub(super) enum Verb {
 }
 use Verb::{Chamfer, Fillet};
 
-const VERBS: [Verb; 2] = [Fillet, Chamfer];
+pub(super) const VERBS: [Verb; 2] = [Fillet, Chamfer];
 
 impl Verb {
     pub(super) fn apply<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
