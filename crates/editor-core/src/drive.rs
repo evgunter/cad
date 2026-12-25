@@ -4161,9 +4161,18 @@ mod tests {
     fn a_candidate_the_leaf_leaves_unread_is_split_and_one_it_answers_turns() {
         use geom_core::k_stats::CandidateRead::{self, Clear, Stands, Undecided, Unread};
         const ALL: [CandidateRead; 4] = [Clear, Stands, Unread, Undecided];
+        // The two runs are built once and their block's record put back, but for
+        // a leaf that a planted failure replaces.
+        let (slab, analyzed, mut witness, mut leaf) = slab_and_a_leaf();
+        let built = block_record(&mut witness, slab.block).clone();
+        let over = block_record(&mut leaf, slab.block).clone();
         for (at_witness, over_leaf) in ALL.into_iter().flat_map(|w| ALL.map(|l| (w, l))) {
             for fails in [false, true] {
-                let (slab, analyzed, mut witness, mut leaf) = slab_and_a_leaf();
+                *block_record(&mut witness, slab.block) = built.clone();
+                if leaf.value(slab.block).is_none() {
+                    leaf = slab_and_a_leaf().3;
+                }
+                *block_record(&mut leaf, slab.block) = over.clone();
                 plant_candidate(block_record(&mut witness, slab.block), at_witness, [1, 2]);
                 plant_candidate(block_record(&mut leaf, slab.block), over_leaf, [1, 2]);
                 if fails {

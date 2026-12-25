@@ -410,8 +410,9 @@ pub(crate) fn ladder_agreeing<T: geom_brep::ScalarLanes, S, E: From<LadderRefusa
     // next rung is read only where this one placed nothing, which keeps a
     // valid body from probing every edge midpoint and face interior once its
     // vertices agree. Over a box it is read too where one witness left this
-    // rung open: that is on the record, so no leaf certifies on the next one's
-    // answer, and the cost is that of a box about to be split.
+    // rung open, which is on the record. *Not yet* where the box's own witness
+    // leaves the same one open: the leaf then certifies on the next rung's
+    // answer (`work/attempts/two-ladders-in-a-row-certify-past-a-rung-that-the-box-and-its-witness-both-leave-open.md`).
     let mut by_rung: [Vec<Cell>; 3] = [Vec::new(), Vec::new(), Vec::new()];
     for cell in cells {
         by_rung[cell.rung()].push(cell);

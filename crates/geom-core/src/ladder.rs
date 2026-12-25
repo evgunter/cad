@@ -3,7 +3,7 @@
 //!
 //! The rule, stated once: **any definite reading answers; one the band
 //! does not decide is kept, and refuses only where no later reading
-//! answers.** A ladder that returned on its first undecided reading would
+//! answers** (but for the two ladders below that read every rung). A ladder that returned on its first undecided reading would
 //! escalate where a reading it had not yet read already answers, and the
 //! refusal would name a tolerance that cannot change the answer.
 //!
@@ -58,13 +58,18 @@
 //! answered first. An agreeing ladder's answer and a differing ladder's
 //! difference supersede as `Any` does; a disagreement of the first, an
 //! abort, and an outcome that is no answer keep every escalation.
+//!
+//! **Two ladders hold the rule less far.** An answer of [`climb_agreeing`] rests
+//! on every rung agreeing, so over a box it goes past a kept rung only where no
+//! member could decide that rung. An agreement of [`climb_differing`] goes past
+//! none.
 
 use crate::decision::{Decision, Escalation, Names};
 use crate::descent::Capped;
 use crate::k_stats::{
     Answered, AttemptEnd, CandidateRead, Detached, Magnitude, SearchSite, ask,
     decide_magnitude_reported, decide_reported, detached, note_unsettled, read_candidate, splice,
-    splice_superseded,
+    splice_superseded, unshown_in,
 };
 use crate::predicate::{Decided, Indeterminate};
 use crate::{Band, Decide, Margin, MarginDiag, MarginKind, Sign};
@@ -840,8 +845,8 @@ struct Held<E> {
     kept: Evidence<E>,
     /// Each run read since the first kept one.
     runs: Vec<Run>,
-    /// How many rungs were read.
-    read: usize,
+    /// The place of the rung read last, one past it where none was.
+    next: usize,
 }
 
 /// One rung's run, held.
@@ -857,42 +862,26 @@ struct Run {
 enum Left {
     /// Nothing: it answered or passed.
     Decided,
-    /// It was kept in band ([`Rung::InBand`]).
+    /// It was kept in band ([`Rung::InBand`]), and its record shows all that
+    /// it left undecided.
     InBand,
-    /// It was kept on anything else: a limit, a cap, a reading that did not
-    /// settle.
+    /// It was kept on anything else, or beside it: a limit, a cap, a reading
+    /// that did not settle.
     Limit,
 }
 
-/// Whether an agreeing ladder may answer past a rung ([`climb_agreeing`]).
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Passed {
-    /// Every member leaves it undecided too, or it decided.
-    Yes,
-    /// Some member may decide it, and an escalation says so.
-    Open,
-    /// Some member may decide it, and nothing on its record says so.
-    Unread,
-}
-
 impl Run {
-    /// Whether the ladder may answer past this rung, read at a point or over
-    /// a box.
-    fn passed(&self, at_a_point: bool) -> Passed {
-        let escalations = &self.log.recorded().escalations;
-        let every_member = |left: &crate::k_stats::Escalation| {
-            if at_a_point {
-                left.source.margin.kind() != MarginKind::Invalid
-            } else {
-                left.source.terminal_sliver
-            }
-        };
+    /// Whether an agreeing ladder may answer past this rung
+    /// ([`climb_agreeing`]).
+    fn passed(&self, at_a_point: bool) -> bool {
+        let left = &self.log.recorded().escalations;
         match self.left {
-            Left::Decided => Passed::Yes,
-            _ if escalations.is_empty() && !at_a_point => Passed::Unread,
-            Left::Limit if !at_a_point => Passed::Open,
-            Left::Limit | Left::InBand if escalations.iter().all(every_member) => Passed::Yes,
-            Left::Limit | Left::InBand => Passed::Open,
+            Left::Decided => true,
+            Left::InBand | Left::Limit if at_a_point => {
+                (left.iter()).all(|left| left.source.margin.kind() != MarginKind::Invalid)
+            }
+            Left::InBand => !left.is_empty() && left.iter().all(|left| left.source.terminal_sliver),
+            Left::Limit => false,
         }
     }
 }
@@ -902,7 +891,7 @@ impl<E> Default for Held<E> {
         Self {
             kept: Evidence::default(),
             runs: Vec::new(),
-            read: 0,
+            next: 0,
         }
     }
 }
@@ -912,8 +901,8 @@ impl<E> Held<E> {
     /// held (a pass ahead of every kept one spliced at once), an answer
     /// or an abort is held live and handed back, with whether it aborts.
     fn take<A>(&mut self, got: Rung<A, E>, log: Detached) -> Option<(A, bool)> {
-        let at = self.read;
-        self.read += 1;
+        let at = self.next;
+        self.next += 1;
         let (left, answer) = match got {
             Rung::Answers(answer) => (Left::Decided, Some((answer, false))),
             Rung::Aborts(answer) => (Left::Decided, Some((answer, true))),
@@ -972,9 +961,9 @@ impl<E> Held<E> {
                     .iter()
                     .flat_map(|run| &run.log.recorded().escalations))
                 .all(|left| !left.source.margin.over_a_box()),
-            "an agreeing ladder's scalar is the one its rungs read at, and one read a box"
+            "a point ladder's rung left a reading over a box (climb_agreeing says what T owes)"
         );
-        let open = (self.runs.iter()).any(|run| run.passed(at_a_point) != Passed::Yes);
+        let open = !self.runs.iter().all(|run| run.passed(at_a_point));
         if answered && !open {
             self.splice_all(true);
             return None;
@@ -1038,17 +1027,25 @@ pub struct Disagree<A> {
 /// it undecided too.** A member may otherwise decide it against the rest,
 /// which is that member's [`Disagree`], and a leaf that answered would certify
 /// past it. Over an enclosing scalar `T` the rung's own record shows it, where
-/// the rung was kept in band and every reading it left is a terminal sliver
+/// the rung was kept in band and all it left undecided are terminal slivers
 /// ([`Indeterminate::terminal_sliver`]). At a point there are no other
 /// members, and only a poisoned margin is not answered past.
+///
+/// `T` is the scalar that the rungs read at. A debug assertion refuses a point
+/// `T` whose rung left a reading over a box; the other way round is not
+/// checked. A reader that decides over boxes of its own in a point run would
+/// meet it: `geom_brep`'s spline-face search and `within_band`'s floor do, and
+/// no agreeing ladder reads them today.
 ///
 /// **Otherwise the ladder is undecided, and a split may decide it**: every run
 /// is live, and none of its readings is final, since the driver refuses a
 /// leaf outright at a reading that no smaller box decides
 /// (`editor_core::drive`). A rung open on no margin is named on the record as
-/// a search's candidate left unread ([`CandidateRead::Unread`]), which the
-/// driver splits on too, and which a question asked around the ladder keeps
-/// where its caller answers by another reading.
+/// a search's candidate left unread ([`CandidateRead::Unread`]), and the
+/// driver splits where the witness has not the same name. *Not yet* where it
+/// has: a caller that goes on to another ladder then answers over a member
+/// that decides this one otherwise
+/// (`work/attempts/two-ladders-in-a-row-certify-past-a-rung-that-the-box-and-its-witness-both-leave-open.md`).
 ///
 /// # Errors
 ///
@@ -1068,11 +1065,18 @@ pub fn climb_agreeing<T: Decide, I, A, E>(
     let mut held = Held::default();
     let mut first: Option<(usize, A)> = None;
     let mut rungs = rungs.into_iter();
-    let mut next_at = 0;
-    while let Some((got, log)) = next_rung(&mut rungs, &mut read) {
-        let at = next_at;
-        next_at += 1;
-        let Some((answer, aborts)) = held.take(got, log) else {
+    while let (Some((got, log)), unshown) = unshown_in(|| next_rung(&mut rungs, &mut read)) {
+        let at = held.next;
+        let taken = held.take(got, log);
+        // A rung kept in band that left something its record does not show.
+        if let Some(run) = held.runs.last_mut()
+            && unshown
+            && run.at == at
+            && run.left == Left::InBand
+        {
+            run.left = Left::Limit;
+        }
+        let Some((answer, aborts)) = taken else {
             // The first-refusal mutant (`climb_evidence`'s).
             #[cfg(any_first_mutant)]
             if mutant_fires(caller) && !held.kept.is_empty() {
@@ -1139,8 +1143,9 @@ pub enum Differing<A, E> {
 ///
 /// [`climb_agreeing`] reads the same rungs where a disagreement is the
 /// caller's to judge (a fault, or an answer it maps itself) and the
-/// decided agreement answers past a kept rung; here the disagreement is
-/// the answer and the agreement does not answer past one.
+/// decided agreement answers past a kept rung, over a box only one that no
+/// member decides; here the disagreement is the answer and the agreement does
+/// not answer past one.
 ///
 /// Recording: a difference supersedes every kept rung's run (the answer
 /// rests on the two decided rungs alone); an agreement has none kept; an
@@ -3247,6 +3252,61 @@ mod agreeing_rows {
         );
         let log = bracket.finish();
         assert!(unread(&log.marks), "nothing for the driver to split on");
+    }
+
+    /// The verdicts and marks of `rungs`' ladder at `T`.
+    fn record<T: Decide>(
+        rungs: impl IntoIterator<Item = Rung<Sign, &'static str>>,
+    ) -> (Vec<crate::k_stats::Verdict>, Vec<Mark>) {
+        let bracket = Bracket::open();
+        let _ = climb_agreeing::<T, _, _, _>(rungs, |rung| rung, |a, b| a == b);
+        let log = bracket.finish();
+        (log.verdicts, log.marks)
+    }
+
+    /// **A box and its witness that stand on one limit leave one record**, so
+    /// that a leaf whose every member stands on it still certifies; and the name
+    /// says which rung it is, so that two that stand on different rungs part.
+    #[test]
+    fn a_rung_open_on_no_margin_is_named_by_its_place_at_a_point_too() {
+        let second = || [Rung::Passes, Rung::Blocked("limit")];
+        let first = [Rung::Blocked("limit"), Rung::Passes];
+        let point = record::<f64>(second());
+        assert!(unread(&point.1), "{point:?}");
+        assert_eq!(point, record::<Interval>(second()));
+        assert_ne!(point, record::<Interval>(first));
+    }
+
+    /// **A question asked around a ladder that did not settle** beside a rung in
+    /// band leaves no reading in the band: a narrower box may settle the other.
+    #[test]
+    fn a_question_around_a_ladder_that_did_not_settle_is_not_in_band() {
+        let bracket = Bracket::open();
+        let asked = crate::k_stats::asked(Asked::B, || {
+            let at = Interval::from_bounds(4e-9, 6e-9);
+            let climbed = climb_agreeing::<Interval, _, _, _>(
+                [Some(at), None],
+                |rung| match rung {
+                    Some(at) => Rung::asked(Asked::A, Margin::of(at), band(), |d| Some(d.sign))
+                        .map_kept(|_| "in band"),
+                    None => Rung::Unsettled("unsettled"),
+                },
+                |a, b| a == b,
+            );
+            match climbed {
+                Ok(Climb::Undecided(why)) => Err(why),
+                other => Ok(crate::k_stats::Answered::<bool, ()>::bare(other.is_ok())),
+            }
+        });
+        assert!(asked.is_err());
+        let left = bracket.finish().escalations;
+        let [left] = left.as_slice() else {
+            panic!("one question, one escalation: {left:?}")
+        };
+        assert!(
+            !left.source.in_band() && !left.source.terminal_sliver,
+            "{left:?}"
+        );
     }
 
     /// **At a point nothing turns on a box**: a reading held between two ends

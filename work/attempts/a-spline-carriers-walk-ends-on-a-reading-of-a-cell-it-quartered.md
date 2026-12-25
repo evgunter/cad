@@ -39,6 +39,14 @@ Two things are needed:
 
 `attempts/loft-prunes` (PR 11030) does not touch it: tried on a merge.
 
+**The same loss, wider than this walk** (the second review of PR 11053, by
+reading): a rung kept on a limit at every scalar beside one that answers keeps
+the box open at every width too. `boolean/join.rs`'s `seam_germ_side` has it
+where a chord bounds a region on a spline sheet (`HoldingUnread::Spline`, always
+a limit), which
+`work/cleavetail/a-section-chord-on-a-spline-region-reads-no-region-normal.md`
+is to cure.
+
 - 2026-12-25 — Both changes are in `spline_region` and `spline_trim`, where
   `attempts/loft-wall-cell` works next (a wall's extent as an enclosure, and a
   cell that stops once it is no more than twice its widest enclosure): the row
