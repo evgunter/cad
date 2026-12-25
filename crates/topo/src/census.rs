@@ -6159,12 +6159,11 @@ fn touch_reading<T: geom_brep::ScalarLanes>(
                 return own;
             }
             let filled = b.filled();
-            let crosses = [ChordReach::Over(filled), ChordReach::Level(filled)]
+            let crosses = [ChordReach::Over(filled)]
                 .into_iter()
                 .any(|reach| read(reach) == TouchVerdict::Crossing);
             match own {
                 _ if crosses => TouchVerdict::Crossing,
-                TouchVerdict::Crossing => TouchVerdict::Unread(TouchUnread::InBand),
                 unread => unread,
             }
         }
