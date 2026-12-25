@@ -576,3 +576,9 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 2026-12-25, 17:52Z
 
 - **PR 11165 is merged**: the check on a held value tells apart two Zeros that defer different proofs. The check once per held value is built (`attempts/kept-checked-once`) and is being timed.
+
+2026-12-25, 18:11Z
+
+- **The torus ring counts are not ours**: the ladders lane traced them to BOXFINISH's PR 11011, by a build at each merge and a histogram by predicate. BOXFINISH is told; the tables go into main's row with PR 11053.
+- **PR 11053**: the second review's findings are cured or filed; 0 false certificates of 211,320 in the nested draw. The push follows.
+- **PR 11030** waits for a timing of one slow row against its base; PR 10503's check on held values is the likely cause, mended on `attempts/kept-checked-once`.
