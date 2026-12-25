@@ -15,6 +15,10 @@ Answers the report of 2026-12-25 09:46Z. It replaces what `briefs/check-6-ruling
 - `SeamRegionOvercovered`, `SeamRegionCoverUnresolved` and `PropsError`'s two say "sphere" in their docs and words. Widen them. No new variant.
 - **The measurement door asks the same question** (`props.rs`, `read_seam_regions`). It answers a turned pair with 2T − P today. It takes the census too, in this PR.
 
+## The design page
+
+`crates/geom-brep/README.md`, C12 item 7, "Which side of its loop a sphere's face lies on", is ratified, and its rule holds as it is: "A region has to be claimed exactly once." Do not change what it says of the sphere. The torus gets its own two or three sentences beside it, which describe what this PR does and why (closed both ways, no singular point, so no loop says a side). Say in the PR body that nothing decided there moves. `props.rs` and `validate.rs` are MEASUREDOOR's files, a program that is not running: name the seam in the body.
+
 ## What it does not read
 
 Two regions of one torus that share no edge, each turned. The sphere has the same gap. File it, one row for both surfaces, with a body that passes (two small caps of one donut on one bar, both turned). An idea for the row, not for this PR: the faces of one solid on one surface cannot claim more than the whole of it between them.
