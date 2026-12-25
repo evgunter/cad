@@ -30,8 +30,9 @@ of 4,096, by the call stack at every 4,096th new one:
 - The two that grow as `n²` are defects of their own, in
   `a-plate-of-196-holes-cut-over-a-box-runs-out-of-14-gb`.
 - **The rest fits `39.5 n`**, within 2% from 9 holes up: about 160,000 nodes a hole. The largest parts at 36
-  holes are the uncut plate (337), the finish (241) and the cut's own readings (841), spread over dozens of
-  readers of a few percent each.
+  holes are the uncut plate (337), the finish (241) and the cut's own readings (841). Across
+  all three, the largest single reader is the check of an edge's description
+  (`geom_brep::certify::run_checks`, 347).
 - An entry of `nodes` is 81 bytes and the table doubles as it fills. The forms and what is read of them are
   about 40 MB a hole.
 - **So at 196 holes this part alone comes to about 13 GB, with the table's doubling** (an estimate, from
