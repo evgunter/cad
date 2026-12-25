@@ -41,7 +41,7 @@ edge crosses the seam.
 
 The edge's sense is `Inside` where it is `Leaves`.
 
-**Through the kernel**, over the same blocks whole and some thousands of drawn
+**Through the kernel**, over the same blocks whole and over a thousand drawn
 tools: the classes differ in about a quarter of the pairs that build, none
 of them with a tool of length 1. No volume and no count of cells differs.
 
