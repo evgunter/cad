@@ -348,10 +348,7 @@ pub(crate) mod nurbs_bodies {
 /// module docs for what moving one means.
 const GOLDEN: &[(&str, [u64; 2])] = &[
     // Re-taken after PR 10790 (every frame a rotation): positions identical (the swept elbow's within one rounding, 1.1e-16 m), triangles re-chosen or re-ordered.
-    (
-        "l_prism",
-        [0x8da6_dbde_0924_37f4, 0x8da6_dbde_0924_37f4],
-    ),
+    ("l_prism", [0x8da6_dbde_0924_37f4, 0x8da6_dbde_0924_37f4]),
     // Re-taken after PR 10790: positions identical (the swept elbow's within one rounding, 1.1e-16 m), triangles re-chosen or re-ordered.
     (
         "holed_prism",
@@ -373,10 +370,7 @@ const GOLDEN: &[(&str, [u64; 2])] = &[
     ("cone_wedge", [0x71ec_6787_8f4c_ac2d, 0x71ec_6787_8f4c_ac2d]),
     ("donut", [0x646e_6ee7_efb7_df63, 0x7549_10a4_dc07_d306]),
     // Re-taken after δ 0.05 re-taken after PR 10790: positions identical, triangles re-ordered.
-    (
-        "washer",
-        [0xe61a_1e9b_ea84_cac5, 0x2965_b1fc_027c_1db5],
-    ),
+    ("washer", [0xe61a_1e9b_ea84_cac5, 0x2965_b1fc_027c_1db5]),
     // Re-taken after PR 10682 (a split pairs its crossings face by face): the same positions and triangles, renumbered, its faces keyed otherwise.
     (
         "tilted_above",
@@ -402,10 +396,7 @@ const GOLDEN: &[(&str, [u64; 2])] = &[
         [0x1db3_e932_f2c5_847b, 0xe7b0_9df8_c210_8a33],
     ),
     // Re-taken after PR 10790: positions identical, triangles re-chosen or re-ordered.
-    (
-        "loft_prism",
-        [0x734b_4113_6deb_4d66, 0x2083_bf81_d429_20e9],
-    ),
+    ("loft_prism", [0x734b_4113_6deb_4d66, 0x2083_bf81_d429_20e9]),
     // δ 0.01 re-taken after PR 9006's cross form: positions identical, triangles re-chosen.
     // Re-taken after PR 10790: positions identical, triangles re-chosen.
     (
