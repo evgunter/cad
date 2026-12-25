@@ -100,3 +100,11 @@ its seam a period back. A reader of one chart point does not know the other
 face's reach, and levers the turn at the chart's own (`dihedral_side`'s
 module docs). The describer still drops the margin of a turn in the band:
 `the-describer-drops-a-crease-readings-margin`.
+
+Hosted CI then found a vertex on a wall pinched to a point answered a normal
+at ε 1e-6. A chart's two ends also meet where the whole line between them has
+shrunk to a point, closed chart or not, and the regularity reach there can be
+rounding over rounding. Main refused it as any seam; read by its two jets it
+agreed on what rounding left. `dihedral_side`'s `pinched` tells the two apart
+by a point of the line decided off the foot, and refuses the pinch, for a
+corner of the sector walk too, which main answered.
