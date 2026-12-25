@@ -3427,7 +3427,7 @@ build and takes ten seconds.
   on its full run.
 - **The nightly** `51731502766`: five of ten full shards are in. No red in them
   is new and ours. Six that no row names are on GREEN's slate
-  (`main-red-six-slow-sweep-rows-no-row-holds-at-977a256b55`); in one, a pose
+  (`main-red-ten-slow-sweep-rows-no-row-holds-at-977a256b55`); in one, a pose
   that refused now builds a body that nobody has read.
 
 ### 2026-12-25 09:06Z: the ball through the apex is right, and three rows of ours are red off the default ε (SCALAR orchestrator)
@@ -3461,3 +3461,21 @@ build and takes ten seconds.
   rest of the torus as its face, round one contractible oval. That oval winds
   round its hole −1 times, so the sign of the winding would call a sound face
   inside-out. Brief `briefs/check-6-ruling-on-the-survey.md`.
+
+### 2026-12-25 09:41Z: check-in (SCALAR orchestrator)
+
+- **PR 10923**: the correction is read (`93896aedd3c`). The iso, focal and
+  spiric envelopes all enter as bounds, and each comment says which bound. It
+  merges on geom-brep's fast set, clippy and the gates.
+- **PR 11066**, the first half of
+  `a-margin-less-a-bound-answers-the-side-the-bound-does-not-show`: read, and
+  right as far as I can see. 87 readings in `sweep` and `topo` go from past to
+  undecided, and none turns. It adds the door that PR 10923 adds, so it takes
+  that one in first; then a single review.
+- **PR 11058** (P0): my message of 08:57Z had not reached its lane, which was
+  in one turn from before it. Sent again with an interrupt. **For the
+  orchestrator: a lane that waits on a long run in the foreground hears nothing.
+  A message without an answer after half an hour is looked into.**
+- **The nightly** `51731502766` is read whole: ten reds on no row, all in
+  GREEN's
+  `main-red-ten-slow-sweep-rows-no-row-holds-at-977a256b55`.
