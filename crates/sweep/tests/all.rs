@@ -392,6 +392,8 @@ mod a_wall_ending_in_band_past_the_vertex_is_known_there;
 mod a_wall_row_read_in_band_takes_the_lane_a_miss_takes;
 #[path = "a_wall_seam_takes_the_column_it_lies_on.rs"]
 mod a_wall_seam_takes_the_column_it_lies_on;
+#[path = "a_shallow_pits_ruling_too_short_to_place_a_point_is_unread.rs"]
+mod a_shallow_pits_ruling_too_short_to_place_a_point_is_unread;
 #[path = "a_wall_with_a_short_and_a_long_ruling.rs"]
 mod a_wall_with_a_short_and_a_long_ruling;
 #[path = "a_wrap_tip_reads_its_full_turn_in_the_boolean.rs"]
