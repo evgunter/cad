@@ -4971,6 +4971,21 @@ struct Member<T: topo::AtRestPolicy + Decide> {
 }
 
 impl<T: Decide + topo::AtRestPolicy> MemberRead<T> {
+    /// `whole` at `place`, met piece by piece where the node
+    /// `distributes` over it. The one read of it serves both: a door's
+    /// census is asked for once, and is on the node's log once.
+    fn whole(whole: distribute::Operand<T>, place: u32, distributes: bool) -> Self {
+        Self {
+            read: whole.read,
+            place,
+            node: whole.node,
+            framed: whole.body.clone(),
+            table: Arc::clone(&whole.table),
+            carry: whole.carry.clone(),
+            pieces: distributes.then(|| Arc::new(whole)),
+        }
+    }
+
     /// **This member taken** as the Boolean takes it
     /// ([`super::Held::finished`]), in its own frame: the fold places it
     /// in its computing frame and the n-ary door moves it there
@@ -5066,21 +5081,8 @@ fn wire_subtract<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
             )
         }
         Err(tools) => {
-            let pieces = match from.carry.pieces {
-                Some(_) => Some(Arc::new(distribute::Operand::read(
-                    results, from_at, from_read, doc, tol,
-                )?)),
-                None => None,
-            };
-            let first = MemberRead {
-                read: from.read,
-                place: 0,
-                node: from.node,
-                framed: from.body.clone(),
-                table: Arc::clone(&from.table),
-                carry: from.carry.clone(),
-                pieces,
-            };
+            let distributes = from.carry.pieces.is_some();
+            let first = MemberRead::whole(from, 0, distributes);
             // The kept body is place 0, so each tool's place is one on.
             let tools = tools.into_iter().map(|tool| MemberRead {
                 place: tool.place + 1,
@@ -5607,21 +5609,9 @@ fn member_reads<T: Decide + topo::AtRestPolicy>(
                     met_empty = true;
                     continue;
                 }
-                let pieces = match op {
-                    BooleanOp::Intersect if value.carry.pieces.is_some() => Some(Arc::new(
-                        distribute::Operand::read(results, at, read, doc, tol)?,
-                    )),
-                    _ => None,
-                };
-                members.push(MemberRead {
-                    read,
-                    place,
-                    node: at,
-                    framed: read_body(results, at)?,
-                    table: read_table(value),
-                    carry: value.carry.kept(doc, tol),
-                    pieces,
-                });
+                let whole = distribute::Operand::read(results, at, read, doc, tol)?;
+                let distributes = op == BooleanOp::Intersect && whole.carry.pieces.is_some();
+                members.push(MemberRead::whole(whole, place, distributes));
             }
         }
     }

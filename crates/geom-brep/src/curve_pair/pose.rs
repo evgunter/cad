@@ -3312,16 +3312,13 @@ fn conics_in_one_plane<T: geom::StoresFoot>(
     known: &[Candidate<T>],
     band: Band,
 ) -> Result<Pose<T>, MeetFault> {
-    let oriented = |k: &dyn Conic<T>| k.axis() * (k.semi_axes().0 * k.semi_axes().1);
     geom_core::k_stats::splice(record);
     if one? {
         let (foot_a, foot_b) = (|q| foot(a, q, band), |q| foot(b, q, band));
         return Ok(Pose::Coincident {
-            sense: sense(
-                oriented(ka).normalize().dot(oriented(kb).normalize()),
-                arm,
-                band,
-            )?,
+            // Which way each runs is its axis alone: a semi-axis is a `Size`,
+            // positive at every member, so it turns nothing.
+            sense: sense(ka.axis_unit().get().dot(kb.axis_unit().get()), arm, band)?,
             witnesses: witnesses(a, b, &foot_a, &foot_b, band),
         });
     }

@@ -4347,9 +4347,10 @@ impl NodeErrorKind {
     ///
     /// Two arms carry one. A part whose product failed carries the failed
     /// node's refusal, and one whose product was poisoned carries the refusal of
-    /// the node that poisoned it, in the REFERENCED document's id space; a mate whose
-    /// placer's own row cannot state its refusal carries the placer's,
-    /// in the mate's document. A refusal that quotes one of the two
+    /// the node that poisoned it, in the REFERENCED document's id space; a
+    /// placement of which a mate's pose, or what a value reads, did not
+    /// evaluate carries that refusal, in its own document
+    /// ([`crate::MateFault::carried`]). A refusal that quotes one of the two
     /// ([`Self::raised`], a family of instances at one member) carries
     /// what it carries. One step only: a surface reads the whole
     /// chain through [`NodeErrorKind::carried_chain`].
@@ -4458,20 +4459,26 @@ pub struct CarriedLevel<'a> {
     pub refusal: &'a NodeRefusal,
 }
 
-impl CarriedLevel<'_> {
+impl<'a> CarriedLevel<'a> {
+    /// What says the level's nodes, `here` being the speaker for the
+    /// document the outermost refusal was raised in: a part's nodes are
+    /// said as its fault holds them, never from `here`, which may hold the
+    /// same id as another node.
+    pub(crate) fn speaker(&self, here: crate::spoken::Speaker<'a>) -> crate::spoken::Speaker<'a> {
+        match self.document {
+            CarriedIn::ThisDocument => here,
+            CarriedIn::Part { held, .. } => crate::spoken::Speaker::held(held),
+        }
+    }
+
     /// The level as its node's own tree draws it
     /// ([`NodeRefusal::line_at`]), its nodes said by `here`, the speaker
     /// for the document the outermost refusal was raised in, when the
-    /// level is in it. A level in a part says its nodes as the part's fault holds
-    /// them, never from `here`: ids are not document-scoped, so `here`
-    /// may hold the same id as another node.
+    /// level is in it, and as the part's fault holds them when it is in a
+    /// part.
     #[must_use]
-    pub fn line_in(&self, here: crate::spoken::Speaker<'_>) -> crate::Sentence {
-        let by = match self.document {
-            CarriedIn::ThisDocument => here,
-            CarriedIn::Part { held, .. } => crate::spoken::Speaker::held(held),
-        };
-        self.refusal.line_at(self.node, by)
+    pub fn line_in(&self, here: crate::spoken::Speaker<'a>) -> crate::Sentence {
+        self.refusal.line_at(self.node, self.speaker(here))
     }
 
     /// The level where no document is at hand: a node of the outermost
@@ -8578,6 +8585,11 @@ fn recorded<T: topo::AtRestPolicy + Decide>(
         NodeResult::Ok(value) => {
             value.sym = Arc::new(record);
             value.carry.door_closed(id, &value.sym);
+            // A leaf the node made that is no door's: an image of one
+            // (a mirror's), whose gate is its own.
+            if let ValuePayload::Body(body) = &value.payload {
+                body.holding().door_closed(&value.sym);
+            }
         }
         NodeResult::Members(family) => fresh(family).sym = Arc::new(record),
         NodeResult::Failed(error) => error.sym = Arc::new(record),
@@ -9147,16 +9159,6 @@ where
             .filter(|v| stood(v))
             .find(|v| v.content_key == content_key && v.naming_key == naming_key)
             .map(|v| NodeResult::Ok(v.clone())),
-        // A reader of a door's census is built in every leaf
-        // (`store::bars_the_store`).
-        NodePrior::Store(..)
-            if store::bars_the_store(stands.values().map(|stand| match stand {
-                Stand::Value(v) => &v.carry,
-                Stand::Family(family) => &family.carry,
-            })) =>
-        {
-            None
-        }
         NodePrior::Store(store, box_) => match store.take(id, content_key, naming_key, box_) {
             store::Taken::Held(result) => Some(result),
             store::Taken::Pending(pending) => {
