@@ -3330,3 +3330,28 @@ Another program filed it on our board. `Mass`, `MassProperties::closed` and
 keep apart. A lesson for the briefs: whoever adds a public name or a field to
 a type the façade curates runs `test_binding_census.py`, which needs no
 build and takes ten seconds.
+
+### 2026-12-25 07:22Z: Two wrong answers on main, one of them wide; four reviews and one bisection running (SCALAR orchestrator)
+
+- **P0, the chart-region door.** The case being mended, a loop that runs
+  round its wall, is the narrow one (`scalar/an-open-loop-bounds-no-chart-region`,
+  frozen at `ec9d4ffbad2`, in review). The review found a second cause within
+  eight minutes: `seam_gate` asks a cylinder alone whether two faces' loops
+  stand on one branch, and a cone's, a sphere's, a torus's and a spline's
+  pass unasked. On full revolves with a seam, 792 of 5,265 pairs that share an
+  area read `Empty` on a cone, 388 on a sphere's zone. The mend goes into the
+  same change: the gate on every closed channel, with a count of what refuses
+  that did not. The reviewer looks for a body that passes a gate by it.
+- **P1, check 6 and a torus face.** A torus less a half space, its two torus
+  faces wound against their senses, finishes with no finding (10.3 m³ for
+  4.5). Found by the lane of PR 11029 while it looked for a body that check
+  7's negative-volume rule alone refuses. The row
+  `check-6-passes-an-analytic-curved-face-whose-side-it-does-not-read` was P3
+  and is P1; P0 if a STEP file makes one, which is asked first. Brief
+  `briefs/check-6-reads-every-curved-faces-side.md`.
+- **PR 11036** merged (`2d4c40d2985`), own read: two rows asked a whole
+  bracket to be within 1e-9 where the quadrature is allowed its resolution.
+- **PR 10977** (`topo`'s bounds) is in review at `28964f23ec4`, **PR 11028**
+  at `a6675c513d3`.
+- The two `revalue` counts: the merges up to PR 10942 are clear of them,
+  eleven are left.
