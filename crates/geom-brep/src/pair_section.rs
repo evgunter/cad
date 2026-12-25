@@ -110,7 +110,7 @@
 pub use cone_torus::ConeTorusRead;
 pub use gap::GapSweepRead;
 use geom::{Curve3, NurbsCurve3, Surface, SurfaceKind};
-use geom_core::k_stats::{Pick, choose, choose_at};
+use geom_core::k_stats::{Pick, steer, steer_at};
 use geom_core::scalar_map::MapScalar as _;
 use geom_core::{
     Band, Decide, Decided, Indeterminate, Margin, MarginDiag, Point3, Real, Sign, Vec3,
@@ -154,7 +154,9 @@ pub use plane_torus::{
     PlaneTorusMeridian, PlaneTorusPose, PtCut, PtPinch, PtStance, plane_torus_closed_form,
 };
 pub use ruling::RulingRead;
-pub use spline_implicit::{FaceEnds, FacesDeclined, FacesRead, RingAngles, SplineImplicitPose};
+pub use spline_implicit::{
+    FaceChart, FaceEnds, FacesDeclined, FacesRead, ImplicitFace, RingAngles, SplineImplicitPose,
+};
 pub use spline_pair::{KnownPair, KnownRow, SplinePairPose};
 pub use torus::{
     AxisPose, CtStance, CylinderTorusPose, Ring, SphereTorusPose, StStance, TorusGap,
@@ -204,8 +206,9 @@ geom_core::decisions! {
 }
 
 geom_core::decisions! {
-    /// **What a section's reading picks between sound candidates**: no
-    /// answer rests on a pick, so each is read off the log (ledger row F72
+    /// **What steers a section's listing**: a component listed past the
+    /// region is on both surfaces all the same, and one is left out only
+    /// where it is shown clear, so each is read off the log (ledger row F72
     /// in `docs/predicate-dimension-audit.md`).
     pub enum SectionChoice {
         /// Which side of a region an occupant stands on, so which listing
@@ -215,27 +218,20 @@ geom_core::decisions! {
         GeneratorSpan,
         /// Whether a cone × cylinder circle is clear of the region.
         CircleReach,
-        /// Which way an apex's second ruling is turned to stand
-        /// counterclockwise of its first.
-        ApexTurn,
-        /// Which surface an apex node says is above in its sector 0.
-        ApexAbove,
-        /// Which of an apex's two rulings an arc's azimuth is nearer.
-        ApexRuling,
-        /// Which nappe an arc through an apex lies on.
-        ApexNappe,
     }
 }
 
 impl SectionChoice {
     /// The pick by a length against `band`.
     pub(crate) fn by_length<T: Decide>(self, length: T, band: Band) -> Pick {
-        choose_at(self, Margin::of(length), "F72", band)
+        steer_at(self, Margin::of(length), "F72", band)
     }
 
-    /// The pick by the sign of a quantity that is no length.
-    fn by_sign<T: Decide>(self, quantity: T) -> Pick {
-        choose(self, Margin::sign_of(quantity), "F72")
+    /// Whether some member may hold more of `length` than the band's
+    /// escalation: `false` only where none does.
+    fn held_past<T: Decide>(self, length: T, band: Band) -> bool {
+        let past = Margin::of(length).less(band.escalate());
+        steer(self, past, "F72") != Pick::Negative
     }
 }
 
@@ -864,15 +860,13 @@ pub struct SectionNode<T: Real> {
     /// counterclockwise about `normal` by less than a half turn.
     pub lines: [Vec3<T>; 2],
     /// The surface lying on `normal`'s side of the other in sector 0,
-    /// from `+lines[0]` to `+lines[1]`. At a cone's apex, where the cone
-    /// has no tangent plane and lies on both sides of the partner's over
-    /// a sector it holds, it is read as a smooth pair's is, by the
-    /// residual's sign: the cone where the partner runs inside the cone's
-    /// solid on sector 0, the partner otherwise. `topo`'s vertex faces
-    /// (`vtxfac`, `above_in`) decide on it: an equal cylinder pair's node
-    /// and a cone pair's crossing tangency, where the value decided it
-    /// (`RulingRead::CrossingSide`); no apex node reaches them, and the
-    /// apex's is a label no reader decides on.
+    /// from `+lines[0]` to `+lines[1]`. `topo`'s vertex faces (`vtxfac`,
+    /// `above_in`) decide on it: an equal cylinder pair's node and a cone
+    /// pair's crossing tangency, where the value decided it
+    /// (`RulingRead::CrossingSide`). At a cone's apex the cone has no tangent
+    /// plane and lies on both sides of the partner's over a sector it holds,
+    /// so there is no such surface: the field holds the cone, and says
+    /// nothing. No apex node reaches a reader of it.
     pub above: PairSide,
 }
 
@@ -3208,9 +3202,15 @@ pub struct SsiLane<T: geom_core::Certifies> {
     /// Whether a closed loop of a spline wall and an implicit surface's
     /// section can lie inside both faces ([`FacesRead`]).
     faces: fn(&SplineImplicitPose<T>, &FaceEnds<T>, Band) -> FacesRead,
+    /// [`Self::faces`] of two implicit surfaces' faces.
+    implicit_faces: fn(TwoFaces<'_, T>, Band) -> FacesRead,
     /// How far a tube's boxes reach along a direction.
     extents_along: ExtentsAlong<T>,
 }
+
+/// Two faces on implicit surfaces, as [`SsiLaneOf::implicit_faces`] reads
+/// them.
+type TwoFaces<'a, T> = [(&'a geom::Surface<T>, &'a ImplicitFace<T>); 2];
 
 /// [`SsiLaneOf::extents_along`]'s body.
 type ExtentsAlong<T> = fn((Point3<T>, Vec3<T>), &[TubeBox]) -> Vec<(f64, f64)>;
@@ -3232,6 +3232,7 @@ impl SsiLane<f64> {
             whole: spline_implicit::whole,
             spline_pair: spline_pair::section,
             faces: spline_implicit::faces_read,
+            implicit_faces: spline_implicit::implicit_faces_read,
             extents_along,
         }
     }
@@ -3270,7 +3271,7 @@ fn extents_along((from, along): (Point3<f64>, Vec3<f64>), boxes: &[TubeBox]) -> 
 ///
 /// ```compile_fail,E0277
 /// use geom_brep::{
-///     CarryError, FaceEnds, FacesRead, FittedCarrier, PairSection, SectionError,
+///     CarryError, FaceEnds, FacesRead, FittedCarrier, ImplicitFace, PairSection, SectionError,
 ///     SplineImplicitPose, SplinePairPose,
 /// };
 /// use geom_core::Band;
@@ -3290,6 +3291,9 @@ fn extents_along((from, along): (Point3<f64>, Vec3<f64>), boxes: &[TubeBox]) -> 
 ///         unimplemented!()
 ///     }
 ///     fn faces(self, _p: &SplineImplicitPose<f64>, _f: &FaceEnds<f64>, _b: Band) -> FacesRead {
+///         unimplemented!()
+///     }
+///     fn implicit_faces(self, _p: [(&geom::Surface<f64>, &ImplicitFace<f64>); 2], _b: Band) -> FacesRead {
 ///         unimplemented!()
 ///     }
 ///     fn extents_along(
@@ -3348,6 +3352,14 @@ pub trait SsiLaneOf<T: Real>:
     /// inside both faces, `face` the implicit one's ends.
     fn faces(self, pose: &SplineImplicitPose<T>, face: &FaceEnds<T>, band: Band) -> FacesRead;
 
+    /// Whether a closed loop of two implicit surfaces' section can lie
+    /// inside both faces.
+    fn implicit_faces(
+        self,
+        pair: [(&geom::Surface<T>, &ImplicitFace<T>); 2],
+        band: Band,
+    ) -> FacesRead;
+
     /// **How far each box of a tube the march found reaches** along the
     /// direction `along.1` from the point `along.0`: certified bounds on
     /// `along.1·(q − along.0)` over the box's points `q`, to decide
@@ -3393,6 +3405,14 @@ impl<T: geom_core::Certifies> SsiLaneOf<T> for SsiLane<T> {
         (self.faces)(pose, face, band)
     }
 
+    fn implicit_faces(
+        self,
+        pair: [(&geom::Surface<T>, &ImplicitFace<T>); 2],
+        band: Band,
+    ) -> FacesRead {
+        (self.implicit_faces)(pair, band)
+    }
+
     fn extents_along(self, along: (Point3<T>, Vec3<T>), boxes: &[TubeBox]) -> Vec<(f64, f64)> {
         (self.extents_along)(along, boxes)
     }
@@ -3432,6 +3452,14 @@ impl<T: Real> SsiLaneOf<T> for geom_core::NoLane {
     }
 
     fn faces(self, _pose: &SplineImplicitPose<T>, _face: &FaceEnds<T>, _band: Band) -> FacesRead {
+        match self {}
+    }
+
+    fn implicit_faces(
+        self,
+        _pair: [(&geom::Surface<T>, &ImplicitFace<T>); 2],
+        _band: Band,
+    ) -> FacesRead {
         match self {}
     }
 
@@ -4731,7 +4759,7 @@ impl<T: Decide> CarriedComponent<T> {
             .padded(pad)
             .map_err(|_| SiteRefusal::Desync(TUBE_PADS_NO_BAND))?;
         // The foot over each tube piece `p` lies in, the least gap kept
-        // (`geom::Foot::least`, a heuristic's choice between sound places).
+        // (`geom::Foot::least`, ledger row F32).
         let mut foot: Option<geom::Foot<'_, T>> = None;
         for r in &self.runs {
             if !r.holds(p, band.escalate())? {
@@ -4959,7 +4987,7 @@ impl<T: Decide> CarriedComponent<T> {
         // Either place is read by `foot_along`, so which one is no reading.
         let pick = foot.read_by(|at, along| {
             let moved = (self.carrier.eval(at) - self.carrier.eval(t)).norm();
-            geom_core::k_stats::choose(
+            geom_core::k_stats::steer(
                 SectionSiteRead::SiteFootWindow,
                 Margin::of(-moved).less(if geom::one_foot::mutant("window-without-reach") {
                     -window
@@ -5736,6 +5764,12 @@ mod wiring {
             super::spline_implicit::faces_read as fn(_, _, _) -> _,
         ) {
             return Err("faces is not `spline_implicit::faces_read`");
+        }
+        if !std::ptr::fn_addr_eq(
+            SsiLane::marched().implicit_faces,
+            super::spline_implicit::implicit_faces_read as fn(_, _) -> _,
+        ) {
+            return Err("implicit_faces is not `spline_implicit::implicit_faces_read`");
         }
         Ok(())
     }

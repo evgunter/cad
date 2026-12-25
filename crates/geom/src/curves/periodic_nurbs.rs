@@ -73,10 +73,12 @@ use super::fit::FitError;
 use super::nurbs::NurbsCurve3;
 
 /// The periodic form's degree.
+// work-bound: unspendable — no loop: a degree
 pub const PERIODIC_DEGREE: usize = 3;
 
 /// The fewest knots a turn holds: fewer, and a clamped view's end
 /// formulas would read one control point twice.
+// work-bound: unspendable — no loop: the fewest knots a turn may have
 pub const PERIODIC_MIN_KNOTS: usize = 3;
 
 /// The most turns [`PeriodicNurbs3::length_upper_bound`] sums over; a
@@ -84,6 +86,7 @@ pub const PERIODIC_MIN_KNOTS: usize = 3;
 /// refuses nothing a reader asks for: an edge spans at most one period,
 /// so its stretch meets two turns, or three with a bracket astride an
 /// end.
+// work-bound: cap — the length reads as poison, which no decision admits
 const MOST_TURNS: i64 = 32;
 
 /// Why periodic data is not a periodic cubic.

@@ -636,8 +636,7 @@ fn analytic_limbs<T: Decide + Bounds + CertifiedEnclosure>(
     // refused sample. Limb 1 is owed by every carrier (C2), so an operand
     // the meter cannot read refuses it by name rather than passing
     // unread. A station's floor is never `None` on geometry: a point is a
-    // degree-0 piece, whose rows' products are degree 0, under
-    // `QUOTIENT_MAX_DEGREE`, and never empty, and no form but the torus
+    // degree-0 piece, whose rows' products are never empty, and no form but the torus
     // reads a pose, which is a choice of expansion and not a branch. A
     // point where the form degenerates (a cone's apex, an uncertified
     // lift) reads a floor of zero, no miss, and limb 2 decides there. So
@@ -4823,12 +4822,9 @@ pub(crate) fn certify_branch<T: Decide + Bounds + CertifiedEnclosure>(
     // The extent levers the clearance; its upper end is the ladder's
     // widest rung.
     let widest = extent.ends().map_or(f64::NAN, Ends::hi);
-    // The carrier's point where an image is cut at a seam.
-    let at_cut = |t: f64| {
-        // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — certify_branch: a
-        //   parameter the image was cut at, read as a place of the carrier
-        Box3::point_of(carrier.eval(T::from_computed(t)))
-    };
+    // The carrier's point where an image is cut at a seam: an end both
+    // pieces' tubes are held to, wherever the cut had been.
+    let at_cut = |t: f64| Box3::point_of(carrier.eval_at(t));
     let tube = |a: &SsiOperand<'_, T>, b: &SsiOperand<'_, T>| -> Result<_, SsiError> {
         Ok(match (a, b) {
             (SsiOperand::Analytic(s1), SsiOperand::Analytic(s2)) => {
