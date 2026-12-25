@@ -80,9 +80,12 @@ use super::emit::{NamingError, edge_ends, face_half_edges};
 use super::emit_topo::{CarrierArc, EdgeCarrier, carrier_arc};
 use super::least_root::LeastRoot;
 
+/// A part of a lost region, or why it could not be read.
+type Part<T> = Result<HeldPart<T>, OverlapRefusal>;
+
 /// The part of one lost region that each member face holds
 /// (`topo::NaryStep::parts`).
-pub(crate) type LostParts<K, T> = BTreeMap<K, Result<HeldPart<T>, OverlapRefusal>>;
+pub(crate) type LostParts<K, T> = BTreeMap<K, Part<T>>;
 
 /// One discarded face, resolved into the result of its step.
 struct Discard<K, T: Real> {
@@ -783,11 +786,7 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
     /// *Not yet:* the parts that several of the parent's faces hold of one region
     /// are read as one, though they can stand apart
     /// (`work/borders/two-parts-of-one-lost-region-that-stand-apart-are-one-divider.md`).
-    fn touch(
-        &self,
-        of: [(usize, Option<&Result<HeldPart<T>, OverlapRefusal>>); 2],
-        band: Band,
-    ) -> Result<bool, OverlapRefusal>
+    fn touch(&self, of: [(usize, Option<&Part<T>>); 2], band: Band) -> Result<bool, OverlapRefusal>
     where
         T: geom_brep::ScalarLanes,
     {
@@ -811,11 +810,7 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
     /// # Errors
     ///
     /// Of a part, the refusal that left it unread.
-    fn part_of(
-        &self,
-        i: usize,
-        parent: &BTreeSet<K>,
-    ) -> Option<Result<HeldPart<T>, OverlapRefusal>> {
+    fn part_of(&self, i: usize, parent: &BTreeSet<K>) -> Option<Part<T>> {
         let parts = &self.discards[i].parts;
         if parts.keys().all(|k| parent.contains(k)) {
             return None;

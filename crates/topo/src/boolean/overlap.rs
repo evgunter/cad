@@ -539,8 +539,6 @@ impl<T: geom_brep::ScalarLanes> HeldPart<T> {
             }
             let mut held = Vec::new();
             let (mut least, mut kept) = (None, Evidence::default());
-            // question-mark: not-a-search — read_boundary's `?` carries only refusals of the whole
-            // query; its kept ones are in Evidence.
             read_boundary(x, y, band, &mut least, &mut kept, Some(&mut held))?;
             if let Some(refusal) = kept.refusal() {
                 return Err(refusal);
@@ -573,18 +571,28 @@ impl<T: geom_brep::ScalarLanes> HeldPart<T> {
             .stretches
             .iter()
             .flat_map(|a| other.stretches.iter().map(move |b| (a, b)));
-        climb_any(
-            OverlapRead::PartsMeet,
-            pairs,
-            |(a, b)| {
-                let [a, b] = [a, b].map(|s| Span::new(&s.carrier, s.span));
-                geom_brep::curve_pair::meet(&a, &b, band)
-                    .map(|met| met.shared.is_some() || !met.points.is_empty())
-                    .map_err(|r| OverlapRefusal::Meeting(BoundaryRefusal::of(r.fault)))
-            },
-            OverlapRefusal::refusal,
-        )
+        any_stretches_meet(pairs, |(a, b)| {
+            let [a, b] = [a, b].map(|s| Span::new(&s.carrier, s.span));
+            geom_brep::curve_pair::meet(&a, &b, band)
+                .map(|met| met.shared.is_some() || !met.points.is_empty())
+                .map_err(|r| OverlapRefusal::Meeting(BoundaryRefusal::of(r.fault)))
+        })
     }
+}
+
+/// Whether some pair of `pairs`, a stretch of each of two parts, meets, as
+/// `meets` reads each: the first yes answers, past a pair that gave no verdict.
+fn any_stretches_meet<P>(
+    pairs: impl IntoIterator<Item = P>,
+    meets: impl FnMut(P) -> Result<bool, OverlapRefusal>,
+) -> Result<bool, OverlapRefusal> {
+    // any-climb: pin — two_stretches_that_meet_answer_past_two_in_band
+    climb_any(
+        OverlapRead::PartsMeet,
+        pairs,
+        meets,
+        OverlapRefusal::refusal,
+    )
 }
 
 /// The middle of `a`'s first boundary edge, and a's and b's outward
@@ -1230,6 +1238,22 @@ mod piece_ranking {
         assert!(
             keep_piece_refusal(&mut Evidence::default(), contradiction).is_err(),
             "two readings that contradict stop the search"
+        );
+    }
+
+    /// **Two stretches that meet answer past two read in band**, where two
+    /// parts of lost regions are asked whether they touch
+    /// ([`super::HeldPart::touches`]).
+    #[test]
+    fn two_stretches_that_meet_answer_past_two_in_band() {
+        let read = |r: Vec<Result<bool, OverlapRefusal>>| super::any_stretches_meet(r, |r| r);
+        assert!(matches!(read(vec![Err(in_band()), Ok(true)]), Ok(true)));
+        assert!(
+            matches!(
+                read(vec![Err(in_band()), Ok(false)]),
+                Err(OverlapRefusal::Placement(_))
+            ),
+            "with no two that meet, the two in band refuse"
         );
     }
 
