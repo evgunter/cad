@@ -107,6 +107,33 @@ fn step(rng: &mut Rng) -> Step<f64> {
     }
 }
 
+/// One drawn step onto `steps`, behind a `Tangent` where it takes a bearing
+/// and they end at a leg's end, which has none until one is written. One
+/// time in eight it goes on bare, to be refused.
+fn draw_onto(steps: &mut Vec<Step<f64>>, rng: &mut Rng, tol: Tol) {
+    let step = step(rng);
+    let takes_a_bearing = match step {
+        Step::Line(_) | Step::Fillet { .. } | Step::FilletArc { .. } => true,
+        Step::ArcTo(spec) | Step::ArcFillet { spec, .. } | Step::ArcFilletArc { spec, .. } => {
+            matches!(spec, ArcData::Radius { .. } | ArcData::Sweep { .. })
+        }
+        _ => false,
+    };
+    let at_a_leg_end = || {
+        matches!(
+            replay(steps, tol),
+            Err(e) if matches!(
+                e.kind,
+                ReplayErrorKind::Transition { state: TipState::DirectedPoint, verb: None }
+            )
+        )
+    };
+    if takes_a_bearing && at_a_leg_end() && rng.below(8) > 0 {
+        steps.push(Step::Tangent);
+    }
+    steps.push(step);
+}
+
 fn is_fillet(step: &Step<f64>) -> bool {
     matches!(
         step,
@@ -361,8 +388,8 @@ fn check_overruns(
 }
 
 /// **Counterexample search** over generated chains: each from a prefix
-/// that puts the tip in some lattice state, then a few steps, half of
-/// them closed straight to the start.
+/// that puts the tip in some lattice state, then a few steps ([`draw_onto`]),
+/// half of them closed straight to the start.
 #[test]
 fn a_replays_drawing_agrees_with_the_replay_over_generated_chains() {
     let tol = Tol::witness();
@@ -378,7 +405,7 @@ fn a_replays_drawing_agrees_with_the_replay_over_generated_chains() {
             profile::test_support::prefix(state)
         };
         for _ in 0..=rng.below(3) {
-            steps.push(step(&mut rng));
+            draw_onto(&mut steps, &mut rng, tol);
         }
         if rng.below(2) == 0 {
             steps.push(Step::LineTo(Target::Start));
