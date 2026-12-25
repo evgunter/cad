@@ -322,7 +322,7 @@ pub(crate) fn volume<T: Scalar + topo::CertifiedPolicy>(body: &Body<T>) -> (f64,
         topo::test_support::pinned_resolution(tol()),
     )
     .expect("certified props");
-    let (lo, hi) = (p.enclosure.volume.lo(), p.enclosure.volume.hi());
+    let (lo, hi) = (p.enclosure.closed.volume.lo(), p.enclosure.closed.volume.hi());
     (0.5 * (lo + hi), 0.5 * (hi - lo) + p.enclosure.volume_pad)
 }
 

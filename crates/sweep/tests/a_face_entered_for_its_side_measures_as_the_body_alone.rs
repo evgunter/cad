@@ -36,8 +36,8 @@ fn reads_as_alone(what: &str, body: &Body<f64>, tol: Tol) {
     let coarse = topo::test_support::resolution(1.0);
     // Raw door: tier 3 passes this body (above), and the measurement of it alone is the subject.
     let alone = topo::test_support::measure_unvalidated(body, tol, coarse).unwrap();
-    let ends = |e: topo::VolumeEnclosure<f64>| {
-        [e.volume_lo, e.volume_hi, e.surface_area].map(f64::to_bits)
+    let ends = |e: topo::VolumeEnclosure| {
+        [e.volume.expect("a certified volume").lo(), e.volume.expect("a certified volume").hi(), e.surface_area].map(f64::to_bits)
     };
     assert_eq!(
         ends(kept.enclosure()),

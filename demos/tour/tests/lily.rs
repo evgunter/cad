@@ -871,7 +871,7 @@ mod review_probes {
                 })
                 .enclosure
                 .enclosure();
-            let (lo, hi) = (e.volume_lo, e.volume_hi);
+            let (lo, hi) = (e.volume.expect("a certified volume").lo(), e.volume.expect("a certified volume").hi());
             assert!(
                 lo <= skin_v - skin_err && skin_v + skin_err <= hi,
                 "{name}: the skin's own V = {skin_v} (± {skin_err:e}) outside the certified \

@@ -190,18 +190,17 @@ where
     let body = segment::<T>(&wall((p, q), factor)).finished(&at, tol());
     let m = topo::mass_properties(&body, tol(), topo::test_support::pinned_resolution(tol()))
         .unwrap_or_else(|e| panic!("{at}: {e}"));
-    let volume = Interval::from_certified(m.enclosure.volume);
+    let volume = m.enclosure.enclosure().volume.expect("a certified volume");
     let want = (core::f64::consts::FRAC_PI_4 - 0.5) * H;
-    let pad = m.enclosure.volume_pad;
     // The net's points and weights are rounded, a few ulps of a metre.
     let rounding = 1e-13;
     assert!(
-        volume.lo() - pad - rounding <= want && want <= volume.hi() + pad + rounding,
-        "{at}: {volume:?} ± {pad:e} misses {want}"
+        volume.lo() - rounding <= want && want <= volume.hi() + rounding,
+        "{at}: {volume:?} misses {want}"
     );
     assert!(
-        volume.hi() - volume.lo() + 2.0 * pad < 1e-5,
-        "{at}: {volume:?} ± {pad:e} is no reading"
+        volume.hi() - volume.lo() < 1e-5,
+        "{at}: {volume:?} is no reading"
     );
 }
 

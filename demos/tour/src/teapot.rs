@@ -2641,20 +2641,20 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
             // so the bracket is the gate's or a narrower one, and never
             // wider.
             assert!(
-                b.volume_hi - b.volume_lo <= spout_gated.volume_hi - spout_gated.volume_lo,
+                b.volume.expect("a certified volume").hi() - b.volume.expect("a certified volume").lo() <= spout_gated.volume.expect("a certified volume").hi() - spout_gated.volume.expect("a certified volume").lo(),
                 "the spout's bracket [{}, {}] is wider than the gate's [{}, {}]",
-                b.volume_lo,
-                b.volume_hi,
-                spout_gated.volume_lo,
-                spout_gated.volume_hi,
+                b.volume.expect("a certified volume").lo(),
+                b.volume.expect("a certified volume").hi(),
+                spout_gated.volume.expect("a certified volume").lo(),
+                spout_gated.volume.expect("a certified volume").hi(),
             );
-            let half = 0.5 * (b.volume_hi - b.volume_lo);
+            let half = 0.5 * (b.volume.expect("a certified volume").hi() - b.volume.expect("a certified volume").lo());
             assert!(
-                b.volume_lo <= v_skin - v_err && v_skin + v_err <= b.volume_hi,
+                b.volume.expect("a certified volume").lo() <= v_skin - v_err && v_skin + v_err <= b.volume.expect("a certified volume").hi(),
                 "the skin's own V = {v_skin} (± {v_err:e}) lies OUTSIDE the canal's certified \
                  bracket [{}, {}]",
-                b.volume_lo,
-                b.volume_hi
+                b.volume.expect("a certified volume").lo(),
+                b.volume.expect("a certified volume").hi()
             );
             format!(
                 "the measurement stopped at its {stop:?} short of the printed precision, so \
@@ -2666,9 +2666,9 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                  V = {v_skin:.9}. The straightened frustum's V = {v_spout:.9} sits {v_fit:.1e} \
                  of itself off the skin's, which is the loft FIT, inside the cubic's \
                  {fit_scale:.1e}",
-                b.volume_lo,
-                b.volume_hi,
-                b.volume_lo / half,
+                b.volume.expect("a certified volume").lo(),
+                b.volume.expect("a certified volume").hi(),
+                b.volume.expect("a certified volume").lo() / half,
             )
         }
         stop => unreachable!("a resolution decides nothing: {stop:?}"),

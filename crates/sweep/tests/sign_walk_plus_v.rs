@@ -273,7 +273,7 @@ fn an_undecided_sign_with_the_schedule_run_out_refuses() {
             // does not use, and its run-out is the measurement's own refusal.
             match topo::test_support::measure_unvalidated(&body, tol, asked) {
                 Ok(measured) => assert!(
-                    measured.enclosure.enclosure().volume_lo > 0.0,
+                    measured.enclosure.enclosure().volume.expect("a certified volume").lo() > 0.0,
                     "{label}: a sign the question settles is decided: {measured:?}"
                 ),
                 Err(topo::MassPropsError::Undecided {
@@ -320,11 +320,11 @@ fn an_undecided_sign_with_the_schedule_run_out_refuses() {
                  measured: {measured:?}"
             );
             assert!(
-                e.volume_lo > 0.0,
+                e.volume.expect("a certified volume").lo() > 0.0,
                 "{label}: tier 3 admitted a body whose number is open and whose volume \
                  enclosure [{}, {}] does not exclude zero — an undecided sign is not a pass",
-                e.volume_lo,
-                e.volume_hi
+                e.volume.expect("a certified volume").lo(),
+                e.volume.expect("a certified volume").hi()
             );
             admitted += 1;
         }
@@ -359,17 +359,17 @@ fn the_gate_certifies_a_sign_and_the_continuation_certifies_the_number() {
         // the claim; there is no volume field to misread as one.
         let enclosure = gated.enclosure();
         assert!(
-            enclosure.volume_lo <= enclosure.volume_hi,
+            enclosure.volume.expect("a certified volume").lo() <= enclosure.volume.expect("a certified volume").hi(),
             "LEVEL {label}: a bracket runs low to high, got [{}, {}]",
-            enclosure.volume_lo,
-            enclosure.volume_hi
+            enclosure.volume.expect("a certified volume").lo(),
+            enclosure.volume.expect("a certified volume").hi()
         );
         assert!(
-            enclosure.volume_lo > 0.0,
+            enclosure.volume.expect("a certified volume").lo() > 0.0,
             "LEVEL {label}: tier 3 admitted it, so its volume enclosure excludes zero from \
              above: [{}, {}]",
-            enclosure.volume_lo,
-            enclosure.volume_hi
+            enclosure.volume.expect("a certified volume").lo(),
+            enclosure.volume.expect("a certified volume").hi()
         );
 
         // The continuation, and the measurement door beside it.
@@ -469,12 +469,12 @@ fn the_gate_certifies_a_sign_and_the_continuation_certifies_the_number() {
                 // round its sign became certain, contains the value
                 // the reporting door eventually computed.
                 assert!(
-                    enclosure.volume_lo <= m.enclosure.volume
-                        && m.enclosure.volume <= enclosure.volume_hi,
+                    enclosure.volume.expect("a certified volume").lo() <= m.enclosure.volume
+                        && m.enclosure.volume <= enclosure.volume.expect("a certified volume").hi(),
                     "AGREEMENT {label}: the sign-level bracket [{}, {}] must contain the \
                      reported volume {}",
-                    enclosure.volume_lo,
-                    enclosure.volume_hi,
+                    enclosure.volume.expect("a certified volume").lo(),
+                    enclosure.volume.expect("a certified volume").hi(),
                     m.enclosure.volume
                 );
                 assert!(
@@ -728,7 +728,7 @@ fn a_claim_refines_a_quadrature_face_and_settles_or_is_undetermined() {
         let measured =
             measured.unwrap_or_else(|refusal| panic!("the door measures the loft: {refusal}"));
         let e = measured.enclosure.enclosure();
-        (measured.stop, e.volume_hi - e.volume_lo, asked)
+        (measured.stop, e.volume.expect("a certified volume").hi() - e.volume.expect("a certified volume").lo(), asked)
     };
     let (stop, round_zero, asked_once) = ask(10.0 * v, 0.0);
     assert_eq!(

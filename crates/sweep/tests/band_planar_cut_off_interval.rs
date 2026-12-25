@@ -55,6 +55,7 @@ fn the_box_rows_carve_at_the_certified_scalar_and_bracket_their_closed_forms() {
         .expect("interval props")
         .met()
         .expect("the pinned resolution is met")
+        .closed
         .volume;
     let chamfer = (D * D / 2.0, 2.0 / 3.0 * D.powi(3));
     let fillet = (
@@ -96,7 +97,7 @@ fn the_box_rows_carve_at_the_certified_scalar_and_bracket_their_closed_forms() {
                 p.enclosure.volume_pad, 0.0,
                 "{what}: a closed-form inventory"
             );
-            let removed = v0 - p.enclosure.volume;
+            let removed = v0 - p.enclosure.closed.volume;
             let truth = section * length - corner * corners as f64;
             assert!(
                 removed.lo() <= truth + 1e-15 && truth - 1e-15 <= removed.hi(),
@@ -195,6 +196,7 @@ fn a_feature_across_a_requested_edges_line_is_clear_at_the_certified_scalar() {
                 .expect("interval props")
                 .met()
                 .expect("the pinned resolution is met")
+                .closed
                 .volume;
             for (round, section) in [(false, D * D / 2.0), (true, (1.0 - PI / 4.0) * D * D)] {
                 let out = if round {
@@ -217,6 +219,7 @@ fn a_feature_across_a_requested_edges_line_is_clear_at_the_certified_scalar() {
                     .expect("interval props")
                     .met()
                     .expect("interval props")
+                    .closed
                     .volume;
                 let truth = if convex { section } else { -section };
                 assert!(
@@ -297,6 +300,7 @@ fn a_fillet_foot_on_atan2s_cut_at_an_oblique_end_carves_at_the_certified_scalar(
                 .expect("props")
                 .met()
                 .expect("the pinned resolution is met")
+                .closed
                 .volume;
             let iv0 = mass_properties(&ibody, tol, topo::test_support::pinned_resolution(tol))
                 .expect("interval props");
@@ -317,6 +321,7 @@ fn a_fillet_foot_on_atan2s_cut_at_an_oblique_end_carves_at_the_certified_scalar(
                     .expect("props")
                     .met()
                     .expect("props")
+                    .closed
                     .volume;
                 let out = if round {
                     fillet_edges(&ibody, &[iedge], iv(D), tol)
@@ -335,7 +340,7 @@ fn a_fillet_foot_on_atan2s_cut_at_an_oblique_end_carves_at_the_certified_scalar(
                     topo::test_support::pinned_resolution(tol),
                 )
                 .expect("interval props");
-                let removed = iv0.enclosure.volume - p.enclosure.volume;
+                let removed = iv0.enclosure.closed.volume - p.enclosure.closed.volume;
                 let pad = iv0.enclosure.volume_pad.hi() + p.enclosure.volume_pad.hi();
                 assert!(
                     removed.lo() - pad <= want && want <= removed.hi() + pad,

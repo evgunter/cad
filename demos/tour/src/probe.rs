@@ -115,7 +115,7 @@ fn sweep<F: FnOnce() -> Vec<ProbeBody>>(
         let e = reading.enclosure.enclosure();
         eprintln!(
             "k_probe(demo)\tvolume\t{scene}\t{label}\t{kind}\t{:e}\t{:e}",
-            e.volume_lo.0, e.volume_hi.0
+            e.volume.expect("a certified volume").lo(), e.volume.expect("a certified volume").hi()
         );
     }
     let samples = k_stats::take_samples();

@@ -6567,13 +6567,13 @@ fn a_cylinder_cylinder_tee_builds_and_its_injectivity_holds_where_two_arcs_of_it
             )
             .expect("interval props");
             let (lo, hi) = (
-                m.enclosure.volume.lo() - m.enclosure.volume_pad,
-                m.enclosure.volume.hi() + m.enclosure.volume_pad,
+                m.enclosure.enclosure().volume.expect("a certified volume").lo(),
+                m.enclosure.enclosure().volume.expect("a certified volume").hi(),
             );
             assert!(
                 lo <= want
                     && want <= hi
-                    && m.enclosure.volume.hi() - m.enclosure.volume.lo()
+                    && m.enclosure.closed.volume.hi() - m.enclosure.closed.volume.lo()
                         <= 1e-9 * want.abs().max(1.0),
                 "the tee: Interval volume [{lo}, {hi}] against f64 {want}, its enclosure less the pad no wider than 1e-9 of it"
             );

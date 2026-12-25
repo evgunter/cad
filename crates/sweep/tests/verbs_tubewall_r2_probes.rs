@@ -822,19 +822,19 @@ mod certified {
             )
             .expect("props");
             encloses(
-                m.enclosure.volume,
+                m.enclosure.closed.volume,
                 m.enclosure.volume_pad,
                 theta * major * area_sec,
                 &what,
             );
             encloses(
-                m.enclosure.volume,
+                m.enclosure.closed.volume,
                 m.enclosure.volume_pad,
                 theta * major * area_sec,
                 &what,
             );
             encloses(
-                m.enclosure.surface_area,
+                m.enclosure.closed.surface_area,
                 m.enclosure.area_pad,
                 theta * major * 2.0 * PI * (minor + inner) + caps,
                 &what,

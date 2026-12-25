@@ -3700,13 +3700,10 @@ mod face_walk_composition_tests {
     fn silent_run() -> FaceRun<f64> {
         FaceRun {
             face: FaceKey::null(),
-            contribution: FaceFlux {
+            contribution: FaceFlux::Closed(FaceContribution {
                 flux: 0.0,
                 area: 0.0,
-                flux_pad: 0.0,
-                area_pad: 0.0,
-                enclosure: None,
-            },
+            }),
             state: FaceState::Closed,
             about: ReadAbout::Shell(Point3::origin()),
         }
@@ -3753,13 +3750,7 @@ mod face_walk_composition_tests {
         let area = Interval::from_bounds(3.0, 3.0);
         FaceRun {
             face: FaceKey::null(),
-            contribution: FaceFlux {
-                flux: 10.0,
-                area: 3.0,
-                flux_pad: 0.5 * w,
-                area_pad: 0.0,
-                enclosure: Some((flux, area)),
-            },
+            contribution: FaceFlux::Quadrature { flux, area },
             state: FaceState::Quad {
                 taken: round,
                 ran: round,
@@ -3788,7 +3779,7 @@ mod face_walk_composition_tests {
     fn width(run: &FaceRun<f64>) -> f64 {
         use geom_core::interval::certification::Certification;
         run.contribution
-            .enclosure
+            .enclosure()
             .expect("a quadrature face")
             .0
             .width()
@@ -3968,14 +3959,12 @@ mod fold_pad_rows {
     use super::*;
 
     fn run_with(pad: f64) -> FaceRun<f64> {
+        let about_zero = Interval::from_bounds(-pad, pad);
         FaceRun {
             face: FaceKey::null(),
-            contribution: FaceFlux {
-                flux: 0.0,
-                area: 0.0,
-                flux_pad: pad,
-                area_pad: pad,
-                enclosure: None,
+            contribution: FaceFlux::Quadrature {
+                flux: about_zero,
+                area: about_zero,
             },
             state: FaceState::Closed,
             about: ReadAbout::Shell(Point3::origin()),
@@ -4388,15 +4377,9 @@ mod continuation_refusal_order_tests {
     fn run_of(face: FaceKey, stop: LaneStop) -> FaceRun<f64> {
         FaceRun {
             face,
-            contribution: FaceFlux {
-                flux: 0.0,
-                area: 1.0,
-                flux_pad: 1.5,
-                area_pad: 0.0,
-                enclosure: Some((
-                    Interval::from_bounds(-1.5, 1.5),
-                    Interval::from_bounds(1.0, 1.0),
-                )),
+            contribution: FaceFlux::Quadrature {
+                flux: Interval::from_bounds(-1.5, 1.5),
+                area: Interval::from_bounds(1.0, 1.0),
             },
             state: FaceState::Quad {
                 taken: 0,
@@ -4564,8 +4547,8 @@ mod continuation_refusal_order_tests {
             .face;
         let held = run_of(skeletal, LaneStop::Refinable);
         let width = |c: &SignCertificate<'_, f64>| {
-            let e = c.props().enclosure();
-            e.volume_hi - e.volume_lo
+            let ends = c.props().enclosure().volume.expect("a certified volume");
+            ends.hi() - ends.lo()
         };
 
         let mut decided = certificate(&body, vec![held.clone()]);
@@ -4587,8 +4570,8 @@ mod continuation_refusal_order_tests {
             "asked at round 0, and again on what the face held"
         );
         assert_eq!(
-            at.volume_hi - at.volume_lo,
-            before,
+            at.volume.map(|ends| ends.hi() - ends.lo()),
+            Some(before),
             "the face keeps the enclosure it held"
         );
         assert!(
@@ -11696,7 +11679,7 @@ pub(crate) mod role_unread_rows {
     //! end off zero leaves the volume unmeasured.
 
     use super::{
-        Certified, RoleRead, RoleUnread, SignReading, VolumeEnclosure, certify_role, read_sign,
+        Certified, RoleRead, RoleUnread, SignReading, certify_role, read_sign,
     };
     use geom_core::{Band, Interval, Tol};
 
@@ -11735,12 +11718,9 @@ pub(crate) mod role_unread_rows {
         Ok((SignReading::Exact(Interval::from_bounds(lo, hi)), None))
     }
 
-    fn bracket(volume_lo: f64, volume_hi: f64) -> SignReading<f64> {
-        SignReading::Bracket(VolumeEnclosure {
-            volume_lo,
-            volume_hi,
-            surface_area: 1.0,
-        })
+    /// A quadrature's `[lo, hi]` beside no closed sum.
+    fn bracket(lo: f64, hi: f64) -> SignReading<f64> {
+        SignReading::Beside(0.0, Interval::from_bounds(lo, hi))
     }
 
     /// An interval wholly inside the band's sliver range.
@@ -12347,7 +12327,7 @@ mod face_list_door_tests {
             );
             slide_plane_records(&mut dual, slide);
             let runs = walked_runs(&dual, tol);
-            let dual_volume = fold_runs(&runs).volume.value;
+            let dual_volume = fold_runs(&runs).closed.volume.value;
             assert_eq!(
                 dual_volume.to_bits(),
                 volume.to_bits(),
@@ -12528,9 +12508,9 @@ mod face_list_door_tests {
                     .unwrap();
                     let positive = matches!(
                         walk_set(&mut [&mut part], |r: &[Round<'_, '_, f64>]| {
-                            let positive = match r[0].reading() {
+                            let positive = match r[0].props().reading() {
                                 SignReading::Exact(volume) => volume > 0.0,
-                                SignReading::Bracket(e) => e.volume_lo > 0.0,
+                                SignReading::Beside(closed, q) => closed + certified_lo(q) > 0.0,
                             };
                             if positive {
                                 Ask::Decided(())
@@ -12716,55 +12696,43 @@ mod shell_role_refusal_tests {
 }
 
 #[cfg(test)]
-mod from_computed_rows {
-    use super::{MassProperties, quadrature_contribution};
+mod closed_sum_rows {
+    use super::*;
     use crate::revalue_pin::{Revalued, S, revalued};
-    use geom_core::Real;
-    use geom_core::interval::Interval;
 
-    /// The bracket's ends take the quadrature's pad as a computed value:
-    /// built at `Sym<f64>` with the volume a function of the parameter
-    /// and the pad the `f64` the quadrature computed from it, neither end
-    /// re-values to the pad `p0` measured.
+    /// **One quadrature face leaves the closed forms' sum its
+    /// expression**: at `Sym<f64>`, a body with a closed-form face whose
+    /// flux the parameter moves and a quadrature face beside it sums to a
+    /// closed volume and area that are functions of the parameter, with no
+    /// unknown in them, and the enclosure stands beside.
     #[test]
-    fn the_volume_bracket_takes_its_pad_as_computed() {
+    fn a_quadrature_face_leaves_the_closed_sum_its_expression() {
         let found = revalued([1.0, 1.0 + 1.0e-3], |p, x| {
-            let props = MassProperties {
-                volume: x * x * x,
-                surface_area: S::from_f64(6.0) * x * x,
-                volume_pad: 1.0e-6 * p * p,
-                area_pad: 0.0,
+            let at = |contribution| FaceRun::<S> {
+                face: FaceKey::null(),
+                contribution,
+                state: FaceState::Closed,
+                about: ReadAbout::Shell(Point3::origin()),
             };
-            let e = props.enclosure();
-            vec![e.volume_lo, e.volume_hi]
+            let measured = Interval::from_f64(p);
+            let props = fold_runs(&[
+                at(FaceFlux::Closed(FaceContribution {
+                    flux: x * x * x,
+                    area: x * x,
+                })),
+                at(FaceFlux::Quadrature {
+                    flux: measured * measured,
+                    area: measured,
+                }),
+            ]);
+            assert!(props.quadrature.is_some(), "the enclosure stands beside");
+            vec![props.closed.volume, props.closed.surface_area]
         });
         assert_eq!(
             found,
             Revalued {
-                kept: 0,
-                opaque: 2,
-                laundered: 0,
-            },
-            "each end is the volume's expression and one unknown for the pad"
-        );
-    }
-
-    /// The quadrature's midpoints enter as computed values: built at
-    /// `Sym<f64>` from enclosures the lane would measure off geometry
-    /// the parameter moves, neither re-values to the midpoint `p0`
-    /// measured.
-    #[test]
-    fn the_quadrature_midpoints_enter_as_computed() {
-        let found = revalued([1.0, 1.0 + 1.0e-3], |p, _| {
-            let x = Interval::from_f64(p);
-            let (at, _, _) = quadrature_contribution::<S>(x * x * x, x * x);
-            vec![at.flux, at.area]
-        });
-        assert_eq!(
-            found,
-            Revalued {
-                kept: 0,
-                opaque: 2,
+                kept: 2,
+                opaque: 0,
                 laundered: 0,
             }
         );
@@ -13111,7 +13079,7 @@ mod shell_reference_rows {
         })
         .unwrap();
         assert!(
-            runs.iter().all(|r| r.contribution.enclosure.is_none()),
+            runs.iter().all(|r| r.contribution.enclosure().is_none()),
             "every face of the row's bodies has a closed form"
         );
         fold_runs(&runs).volume
@@ -13594,22 +13562,16 @@ mod own_sum_limit_rows {
 
     use super::*;
 
-    /// One face run at the interval scalar: flux `flux` with half-width
-    /// `pad` (a quadrature face's where `pad > 0`), a unit area.
-    fn run(flux: Interval, pad: f64) -> FaceRun<Interval> {
+    /// One face run at the interval scalar, a unit area: closed form with
+    /// flux `flux`, or a quadrature face's enclosure of it.
+    fn run(flux: Interval, quadrature: bool) -> FaceRun<Interval> {
+        let area = Interval::from_bounds(1.0, 1.0);
         FaceRun {
             face: FaceKey::null(),
-            contribution: FaceFlux {
-                flux,
-                area: Interval::from_bounds(1.0, 1.0),
-                flux_pad: pad,
-                area_pad: 0.0,
-                enclosure: (pad > 0.0).then(|| {
-                    (
-                        Interval::from_bounds(-pad, pad),
-                        Interval::from_bounds(1.0, 1.0),
-                    )
-                }),
+            contribution: if quadrature {
+                FaceFlux::Quadrature { flux, area }
+            } else {
+                FaceFlux::Closed(FaceContribution { flux, area })
             },
             state: FaceState::Closed,
             about: ReadAbout::Shell(Point3::new(
@@ -13632,23 +13594,23 @@ mod own_sum_limit_rows {
     }
 
     /// **At an enclosing scalar a straddle the quadrature leaves is
-    /// unresolved at its limit, and one with no pad is the body's own**
+    /// unresolved at its limit, and a closed sum's is the body's own**
     /// ([failure.taxonomy]): check 7 reads the walk's own sum there
-    /// ([`VolumeSignRead::OwnSum`]), and a sum carrying a quadrature pad
-    /// that straddles zero answers `Unresolved(_, Quadrature)`, which
-    /// refuses as `VolumeSignUnresolved`; a padless sum that straddles
+    /// ([`VolumeSignRead::OwnSum`]), and a sum with a quadrature beside
+    /// it that straddles zero answers `Unresolved(_, Quadrature)`, which
+    /// refuses as `VolumeSignUnresolved`; a closed sum that straddles
     /// answers `Open`. Red where the own-sum read maps every straddle to
     /// `Open`.
     #[test]
     fn an_interval_walks_quadrature_straddle_reads_its_quadrature_limit() {
         assert!(matches!(volume_sign::<Interval>(), VolumeSignRead::OwnSum));
-        match certified(&[run(Interval::from_bounds(0.0, 0.0), 1.0)]) {
+        match certified(&[run(Interval::from_bounds(-1.0, 1.0), true)]) {
             Certified::Unresolved(_, SignLimit::Quadrature) => {}
             other => panic!("a quadrature straddle read {other:?}"),
         }
-        match certified(&[run(Interval::from_bounds(-1.0, 1.0), 0.0)]) {
+        match certified(&[run(Interval::from_bounds(-1.0, 1.0), false)]) {
             Certified::Open(_) => {}
-            other => panic!("a padless straddle read {other:?}"),
+            other => panic!("a closed straddle read {other:?}"),
         }
     }
 }

@@ -105,7 +105,7 @@ fn a_thin_plate_off_a_lofted_wall_settles_its_questions() {
             let (stop, bracket) = topo::test_support::measure_to(&body, settle, tol).unwrap();
             assert_eq!(stop, answer, "h {h:e}, {what}: {bracket:?}");
             assert!(
-                bracket.volume_lo <= truth && truth <= bracket.volume_hi,
+                bracket.volume.expect("a certified volume").lo() <= truth && truth <= bracket.volume.expect("a certified volume").hi(),
                 "h {h:e}, {what}: {truth:e} outside {bracket:?}"
             );
         }

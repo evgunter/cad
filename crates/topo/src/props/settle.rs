@@ -756,14 +756,14 @@ mod tests {
     use geom_core::Real;
     use geom_core::interval::Interval;
 
-    use super::{Claim, ClaimReading, HoldsAt, Open, Settle, Step};
+    use super::{Claim, ClaimEnd, ClaimReading, HoldsAt, Open, Settle, Step};
 
     /// The enclosure `[lo, hi]` of a body whose volume a move changes by
     /// at most `change` at this round and by `least` at the finest.
     fn e(lo: f64, hi: f64, (change, least): (f64, f64)) -> ClaimReading<f64> {
         ClaimReading {
-            lo,
-            hi,
+            lo: ClaimEnd::new(lo, 0.0),
+            hi: ClaimEnd::new(hi, 0.0),
             change,
             least_change: least,
         }
@@ -805,13 +805,21 @@ mod tests {
     fn step(claim: Claim<f64>, reading: ClaimReading<f64>) -> Step {
         let at = Interval::from_f64;
         let lifted = claim.read_by(at).step(ClaimReading {
-            lo: at(reading.lo),
-            hi: at(reading.hi),
+            lo: ClaimEnd::new(at(reading.lo.at), reading.lo.past),
+            hi: ClaimEnd::new(at(reading.hi.at), reading.hi.past),
             change: reading.change,
             least_change: reading.least_change,
         });
         let plain = claim.step(reading);
         assert_eq!(plain, lifted, "f64 and Interval");
+        // The same ends held as a quadrature's beside half the volume.
+        let beside = |end: ClaimEnd<f64>| ClaimEnd::new(0.5, end.at - 0.5);
+        let held = claim.step(ClaimReading {
+            lo: beside(reading.lo),
+            hi: beside(reading.hi),
+            ..reading
+        });
+        assert_eq!(plain, held, "the end as a bound past a closed sum");
         plain
     }
 

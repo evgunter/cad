@@ -685,11 +685,11 @@ fn run_body(
             let enclosure = measured.enclosure.enclosure();
             let slack = delta * mesh_area(&mesh);
             assert!(
-                v_mesh > enclosure.volume_lo - slack && v_mesh < enclosure.volume_hi + slack,
+                v_mesh > enclosure.volume.expect("a certified volume").lo() - slack && v_mesh < enclosure.volume.expect("a certified volume").hi() + slack,
                 "{label}: mesh signed volume {v_mesh} is outside the certified bracket \
                  [{}, {}] widened by the chordal slack {slack:e}",
-                enclosure.volume_lo,
-                enclosure.volume_hi
+                enclosure.volume.expect("a certified volume").lo(),
+                enclosure.volume.expect("a certified volume").hi()
             );
             println!(
                 "   [{label}] exact: V in [{:.6e}, {:.6e}] m^3, certified bracket \
@@ -697,8 +697,8 @@ fn run_body(
                  body's quadrature stops at, so it has no volume NUMBER to print), \
                  A = {:.6} m^2; mesh (delta = {:.0e}): {} triangles, \
                  V_mesh = {v_mesh:.6e} (inside the bracket, chordal slack ±{slack:.1e})",
-                enclosure.volume_lo,
-                enclosure.volume_hi,
+                enclosure.volume.expect("a certified volume").lo(),
+                enclosure.volume.expect("a certified volume").hi(),
                 enclosure.surface_area,
                 delta,
                 triangle_count(&mesh),

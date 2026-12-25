@@ -156,8 +156,8 @@ fn measure<T: Scalar>(body: &AtRestBody<T>) -> ((f64, f64), (f64, f64)) {
     let e = p.enclosure;
     let half = |x: T| 0.5 * (x.hi() - x.lo());
     (
-        (mid(e.volume), half(e.volume) + e.volume_pad),
-        (mid(e.surface_area), half(e.surface_area) + e.area_pad),
+        (mid(e.closed.volume), half(e.closed.volume) + e.volume_pad),
+        (mid(e.closed.surface_area), half(e.closed.surface_area) + e.area_pad),
     )
 }
 
