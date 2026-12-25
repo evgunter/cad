@@ -2,9 +2,11 @@
 id: a-door-that-states-one-curve-twice-leaves-a-box-walking-a-join-its-witness-carries
 kind: issue
 title: A door that states one curve twice leaves a box walking a join that its witness carries by equal numbers
-status: open
+status: closed
 opened: 2026-12-25
 priority: P1
+branch: boxfinish/a-foots-reading-is-recorded-once
+closed: 2026-12-25
 ---
 
 
@@ -76,3 +78,14 @@ the two records run alike as far as they were compared (eight verdicts). By read
 joined edge's far parameter is the gone edge's own at `f64`, and its far point's foot over the box. So
 this is the one thing between that pair of rods and a certificate at those widths. Which door
 states the curve twice there was not traced.
+
+## Closed (2026-12-25)
+
+`carried_by_bits` is deleted. The eight turned slivers split at `f64` without
+it, since a plane split now holds one conic for all the faces of a wall. Two
+edges stated apart are walked at every scalar, so a box and its witness part
+nowhere there. That the pair of rods above now runs alike past verdict 7529 is
+expected and not run: it needs the prototypes named there. What still states a
+curve twice, and so walks, is in
+`a-boolean-reads-a-plane-pairs-section-once-for-each-chord` and
+`an-offset-and-a-blend-state-one-curve-once-for-each-edge`.

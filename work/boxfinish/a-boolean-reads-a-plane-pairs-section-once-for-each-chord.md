@@ -15,12 +15,12 @@ chord reads the pair's section for itself: in the plane face through
 `chord_join::bool_planar_chord_spec`, in the wall through `chord_join::chord_spec`
 with `SectionSource::OfChord` (`crates/topo/src/boolean/join.rs`,
 `split_curve`). Two arcs of one circle that meet at a vertex then hold two
-statements of it (`geom_brep::StatedCurve`), so a join of the two compares their
-numbers at `f64` (`carried_by_bits`) and walks over a box, and the two records
-part there.
+statements of it (`geom_brep::StatedCurve`), so a join of the two
+walks one onto the other at every scalar, which costs time and which a wide box
+can leave undecided.
 
-**How often.** Of the 66 joins of sweep's fast suite that equal numbers carry and
-a statement does not, 27 circles are the Boolean's: 22 from the plane face's
+**How often.** Of the 66 joins of sweep's fast suite whose edges had equal
+numbers and no statement in common, 27 circles are the Boolean's: 22 from the plane face's
 chord and 5 from the wall's (the counts are in
 `a-door-that-states-one-curve-twice-leaves-a-box-walking-a-join-its-witness-carries`).
 Traced to the two functions; that all 27 come by the pairs the table does not
@@ -36,5 +36,4 @@ fact of the pair, not of which chord asks first. The type can say it: a chord
 that is handed a reading has nothing to make one from, and with this row built
 `SectionSource::OfChord` goes.
 
-**Done** when the 27 circles join by their statement at `f64`, and a Boolean
-over a box that joins two of them leaves its witness's record.
+**Done** when the 27 circles join by their statement.

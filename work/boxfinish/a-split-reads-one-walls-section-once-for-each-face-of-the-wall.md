@@ -2,9 +2,11 @@
 id: a-split-reads-one-walls-section-once-for-each-face-of-the-wall
 kind: issue
 title: A plane split reads one wall's section once for each face of the wall, so two arcs that meet on a seam are two curves
-status: open
+status: closed
 opened: 2026-12-25
 priority: P1
+branch: boxfinish/a-foots-reading-is-recorded-once
+closed: 2026-12-25
 ---
 
 
@@ -54,3 +56,16 @@ that the plane cuts on that surface.
 
 It also clears the way to delete the join by equal numbers
 (`a-door-that-states-one-curve-twice-leaves-a-box-walking-a-join-its-witness-carries`).
+
+## Closed (2026-12-25)
+
+A split holds one conic for a wall, whatever face or chord asks
+(`chord_join::CutFace`). At (0.7, 0.4) and (0.1, 0.4) the arcs join by their
+statement at `f64`, and (0.7, 0.4) leaves equal records with the height over
++-1e-6.
+
+One reading for the whole wall does not say what each face is cut in. On two
+short stretches of one cylinder 39 apart, a plane that leans by about the band
+runs along the rulings of each, and a reading over both reads an ellipse `1e9`
+long, or nothing. So each face reads that over its own reach, and only the conic
+is the wall's.
