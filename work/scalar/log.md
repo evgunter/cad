@@ -3898,3 +3898,9 @@ build and takes ten seconds.
 
 - **PR 11126** (the last unit of the P1 parent `from-computed-claims-a-zero-tangent-at-a-dual`) is a draft, in a STYLE review (single tier: a signature, and the compiler says who is hit). It waits for the witness unit, whose one call keeps `geom-brep` from compiling there. With that call stubbed the workspace compiles, and four crates' fast sets pass, 10586.
 - PR 11080's slow rows: 29 of 164 done, no failure.
+
+### 2026-12-25 14:29Z: PR 11126's review is in (SCALAR orchestrator)
+
+- **APPROVE-WITH-FIXES, no MAJOR** (`briefs/reports/review-pr-11126.md` on `scalar/briefs`; the fix list beside it). The type is right. The README's new principle goes: DL5.2 has the rule already (the door adds the tangent of the equation solved, or refuses), and Ev's words on PR 9223 are why no zero stands in its place.
+- **What stays open beside it**: a dual gets a false zero from `T::from_f64` of a computed number, which a gate lists and no type refuses. The lane traces whether a dual runs through the two such sites that the review could not settle (`held_param`, and the near run's cutter).
+- A slip in my fix list, caught before it was sent: I had answered a finding from memory, without reading the function that it names.
