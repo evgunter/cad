@@ -6768,3 +6768,20 @@ differ in whose finality speaks. That is the lane's next PR.
   same had cost PR 11007's lane two hours. From now, review decisions go with `priority: next`, and a report is
   first compared with what was last asked. PR 11024 stays held: a crossing reads clear at `f64` from a radius of
   about 1e5 m.
+
+### 2026-12-25 09:42Z — PR 11011 merged; a pick over a tie; one door for "is it shown positive"
+
+- **PR 11011 merged** (`dc204bac288`), the merged tree compiled first: a walk that finds its answer leaves none of its cuts
+  on the record, and `departure` from a closed edge's far end answers the right side at `f64` (560 of 3,647 drawn
+  readings were wrong on main; no solid was found that asks it). The bell keeps three `Clearance` readings open, the
+  lane's next unit.
+- **The deletion's branch holds main** (`6eef550e4db`), and the tour's chain has its cause: `depth_gap::toward` aims a
+  search at the nearest boundary segment by a select. Over a tie `f64`'s rounding picks one, and a box hulls the
+  two offsets into one with no direction, so a pair that stands leaves two records. Ruled: a search's aim is a pick
+  off the record (`k_stats::steer_at`) on the run's band, a tie keeps the first at every scalar; own PR on main ahead
+  of the deletion. What a standing pair's aims leave on the record is a class, measured before it is filed, and PR
+  11047's lane has it.
+- **A leaf of 107 s was six identity tests of one cull** whose answer is positive or nothing. Ruled: one door for "is
+  this shown positive on this band", which proves nothing and logs the positive alone; `proved` becomes that door at
+  the least band. Own PR of the half ball's lane, after its first.
+- **PR 10984's fix read whole, right.** Its search with a varying seed also held a floor on what it drew: asked apart.
