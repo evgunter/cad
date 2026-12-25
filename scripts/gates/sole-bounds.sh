@@ -101,6 +101,8 @@ sys.path.insert(0, os.environ["GATE_LIB_DIR"])
 import rust_strip  # noqa: E402
 
 sites_path, lines_path, files_path = sys.argv[1:4]
+NAME = re.compile(r"\s*([A-Za-z0-9_]*)")
+LIST_OR_BODY = re.compile(r"[<{;(]")
 KW = re.compile(r"(?<![A-Za-z0-9_])(fn|impl|struct|trait|enum|type)(?![A-Za-z0-9_])")
 
 
@@ -144,8 +146,12 @@ def top_level_params(inner):
     return out
 
 
-def where_clause(after_list):
-    head = after_list.split("{", 1)[0]
+def up_to_brace(code, at):
+    end = code.find("{", at)
+    return code[at:] if end < 0 else code[at:end]
+
+
+def where_clause(head):
     at = head.find("where")
     if at < 0:
         return None
@@ -160,29 +166,26 @@ def where_clause(after_list):
 def subject_of(code, keyword, kw_at, list_end):
     if keyword == "impl":
         head = " ".join(code[kw_at:list_end + 1].split())
-        tail = code[list_end + 1:].split("{", 1)[0].split("where", 1)[0]
+        tail = up_to_brace(code, list_end + 1).split("where", 1)[0]
         tail = " ".join(tail.split())
         return f"{head} {tail}".strip()
-    rest = code[kw_at + len(keyword):].lstrip()
-    m = re.match(r"[A-Za-z0-9_]*", rest)
-    return m.group(0)
+    return NAME.match(code, kw_at + len(keyword)).group(1)
 
 
 def sites(path, code):
     """(offset of the keyword, keyword, subject) of each sole-bound item."""
     for m in KW.finditer(code):
         kw_at, keyword = m.start(), m.group(1)
-        after = code[m.end():]
-        rel = re.search(r"[<{;(]", after)
-        if not rel or after[rel.start()] != "<":
+        opener = LIST_OR_BODY.search(code, m.end())
+        if not opener or opener.group() != "<":
             continue
-        open_at = m.end() + rel.start()
+        open_at = opener.start()
         end = angle_end(code, open_at)
         if end is None:
             raise SystemExit(f"UNREAD {path}:{code.count(chr(10), 0, open_at) + 1}: a generic parameter list does not close before its item's body")
         hit = any(is_sole_bracket(p.split(":", 1)[1]) for p in top_level_params(code[open_at + 1:end]) if ":" in p)
         if not hit:
-            clause = where_clause(code[end:])
+            clause = where_clause(up_to_brace(code, end))
             if clause is not None:
                 hit = any(is_sole_bracket(p.split(":", 1)[1]) for p in top_level_params(clause) if ":" in p)
         if hit:
@@ -195,9 +198,7 @@ with open(sites_path, "w", encoding="utf-8") as out, open(lines_path, "w", encod
         with open(path, encoding="utf-8") as fh:
             code = rust_strip.blank(fh.read())
         rows = code.split("\n")
-        for n, row in enumerate(rows, 1):
-            if row.strip():
-                view.write(f"{path}:{n}:{row}\n")
+        before = total
         for kw_at, keyword, subject in sites(path, code):
             # A site as `site_markers.py` reads it: the file, the item
             # keyword's line, the keyword, its ordinal on the line, the
@@ -207,6 +208,8 @@ with open(sites_path, "w", encoding="utf-8") as out, open(lines_path, "w", encod
             ordinal = len(re.findall(r"(?<![A-Za-z0-9_])" + keyword + r"(?![A-Za-z0-9_])", code[row_start:kw_at + len(keyword)]))
             out.write(f"{path}\t{n}\t{keyword}\t{ordinal}\t{subject}\t{rows[n - 1].replace(chr(9), ' ')}\n")
             total += 1
+        if total > before:
+            view.write(rust_strip.records(path, rows))
 with open(files_path, "w", encoding="utf-8") as fh:
     fh.write("\n".join(files) + "\n")
 print(total)
