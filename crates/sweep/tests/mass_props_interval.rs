@@ -55,14 +55,10 @@ fn check(body: &Body<Interval>, what: &str, volume: f64, area: f64) {
     .expect("interval mass properties must compute");
     assert_encloses(
         &format!("{what} volume"),
-        props.enclosure.closed.volume,
+        props.enclosure.held_volume(),
         volume,
     );
-    assert_encloses(
-        &format!("{what} area"),
-        props.enclosure.closed.surface_area,
-        area,
-    );
+    assert_encloses(&format!("{what} area"), props.enclosure.held_area(), area);
 }
 
 #[test]
@@ -171,8 +167,7 @@ fn f64_value_within_interval_enclosure() {
     .expect("the measured body")
     .met()
     .expect("the measured body")
-    .closed
-    .volume;
+    .held_volume();
 
     let lp_f = bulge_loop(vec![
         (Point2::new(0.0, -1.0), 1.0),
@@ -199,7 +194,6 @@ fn f64_value_within_interval_enclosure() {
     .expect("the measured body")
     .met()
     .expect("the measured body")
-    .closed
     .volume;
     // The `Interval` enclosure must CONTAIN the f64 value, and be
     // narrow. Widening the admitted band by the enclosure's own width

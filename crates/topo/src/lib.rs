@@ -1943,7 +1943,7 @@ pub fn mint_pcurves_of<T: AtRestPolicy>(
     pcurves::mint_pcurves_of(body, faces, tol)
 }
 pub use props::{
-    AtRestPolicy, Budget, CertifiedPolicy, DraftDoor, DraftDoorOf, HoldsAt, MassMeasurement,
+    AtRestPolicy, Budget, CertifiedPolicy, DraftDoor, DraftDoorOf, HoldsAt, Mass, MassMeasurement,
     MassProperties, MassPropsError, QuadLane, QuadLaneOf, Question, Settle, SettleVerdict,
     ShellClassification, ShellClassifyError, ShellClassifyPayload, ShellDoor, ShellDoorOf,
     ShellRole, SignCertificate, SignLimit, Stop, Unmet, VolumeEnclosure, classify_shells,

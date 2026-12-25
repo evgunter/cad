@@ -68,9 +68,9 @@ fn the_rod_carves_at_the_certified_scalar_and_brackets_the_prism_closed_form() {
         .expect("interval props");
     assert_eq!(p0.enclosure.volume_pad, 0.0, "the source is closed-form");
     assert!(
-        p0.enclosure.closed.volume.hi() - p0.enclosure.closed.volume.lo() < 1e-12,
+        p0.enclosure.held_volume().hi() - p0.enclosure.held_volume().lo() < 1e-12,
         "the source's own enclosure is a claim: width {}",
-        p0.enclosure.closed.volume.hi() - p0.enclosure.closed.volume.lo()
+        p0.enclosure.held_volume().hi() - p0.enclosure.held_volume().lo()
     );
 
     let bracket = Bracket::open();
@@ -173,14 +173,14 @@ fn the_rod_carves_at_the_certified_scalar_and_brackets_the_prism_closed_form() {
         "closed-form inventory at the certified scalar too"
     );
     let cut = 2.0 * rod_section_cut(ROD_R, ROD_FLAT, r) * ROD_L;
-    let v0 = 0.5 * (p0.enclosure.closed.volume.lo() + p0.enclosure.closed.volume.hi());
+    let v0 = 0.5 * (p0.enclosure.held_volume().lo() + p0.enclosure.held_volume().hi());
     assert_brackets(
-        p1.enclosure.closed.volume,
+        p1.enclosure.held_volume(),
         v0 - cut,
         "the carved body against the prism closed form",
     );
     assert!(
-        p1.enclosure.closed.volume.hi() < p0.enclosure.closed.volume.lo(),
+        p1.enclosure.held_volume().hi() < p0.enclosure.held_volume().lo(),
         "a convex band removes material, definitely: {:?} below {:?}",
         p1.enclosure.volume,
         p0.enclosure.volume

@@ -71,8 +71,8 @@ fn interval_offset_planes_together_box() {
     )
     .expect("interval props");
     let (lo, hi) = (
-        props.enclosure.closed.volume.lo(),
-        props.enclosure.closed.volume.hi(),
+        props.enclosure.held_volume().lo(),
+        props.enclosure.held_volume().hi(),
     );
     println!("[r2a-interval] box inset volume enclosure [{lo}, {hi}]");
     assert!(
@@ -124,8 +124,8 @@ fn interval_offset_planes_together_hexagon() {
             )
             .expect("interval props");
             let (lo, hi) = (
-                props.enclosure.closed.volume.lo(),
-                props.enclosure.closed.volume.hi(),
+                props.enclosure.held_volume().lo(),
+                props.enclosure.held_volume().hi(),
             );
             println!("[r2a-interval] hexagon inset volume enclosure [{lo}, {hi}]");
             // The inset solid: hexagon of circumradius r − 2t/√3 over

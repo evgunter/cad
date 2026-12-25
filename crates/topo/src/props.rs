@@ -144,6 +144,21 @@ impl<T: AtRestPolicy> MassProperties<T> {
         )
     }
 
+    /// The volume's bracket as a test reads it at any scalar: closed forms
+    /// and quadrature, whichever the faces took.
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub fn held_volume(&self) -> Interval {
+        self.volume_bracket()
+    }
+
+    /// The area's bracket, as [`Self::held_volume`].
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub fn held_area(&self) -> Interval {
+        self.area_bracket()
+    }
+
     /// This certificate's volume BRACKET, and the surface area beside it
     /// ([`VolumeEnclosure`]), for a report. What the ends are worth depends
     /// on the scalar's sums.

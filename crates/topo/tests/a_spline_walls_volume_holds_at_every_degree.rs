@@ -22,7 +22,6 @@ use geom_brep::{
 use geom_core::lift::Embed;
 use geom_core::spline::KnotVector;
 use geom_core::spline::derivative::row_product;
-use geom_core::test_support::RawEnds as _;
 use geom_core::{CertifiedBounds, Decide, Interval, Point3, Real, Tol, Vec3};
 use topo::construction::{Construct, FaceSurface, MefSite, MevSite, Rechart};
 use topo::test_support::Finishing as _;

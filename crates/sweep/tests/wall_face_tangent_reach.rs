@@ -153,7 +153,7 @@ fn a_tangent_rest_on_a_face_interior_records_its_union_at_interval() {
         .expect("the measured body")
         .met()
         .expect("the measured body")
-        .volume;
+        .held_volume();
         (v.lo(), v.hi())
     });
 }

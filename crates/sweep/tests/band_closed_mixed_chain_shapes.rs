@@ -311,11 +311,9 @@ pub(crate) fn volume<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolic
         topo::test_support::pinned_resolution(tol()),
     )
     .expect("certified props");
-    let (lo, hi) = (
-        p.enclosure.closed.volume.lo(),
-        p.enclosure.closed.volume.hi(),
-    );
-    (0.5 * (lo + hi), 0.5 * (hi - lo) + p.enclosure.volume_pad)
+    let held = p.enclosure.held_volume();
+    let (lo, hi) = (held.lo(), held.hi());
+    (0.5 * (lo + hi), 0.5 * (hi - lo))
 }
 
 fn counts<T: Decide>(body: &Body<T>) -> (usize, usize, usize) {

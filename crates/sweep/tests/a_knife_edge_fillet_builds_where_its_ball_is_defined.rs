@@ -691,7 +691,7 @@ fn the_valley_fills_at_interval() {
         .expect("the measured body")
         .met()
         .expect("the measured body")
-        .volume;
+        .held_volume();
     let want = valley_area() + valley_fill(r).area;
     assert!(
         vol.lo() <= want && want <= vol.hi(),

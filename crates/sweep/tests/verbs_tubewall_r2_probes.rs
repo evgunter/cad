@@ -769,9 +769,9 @@ mod certified {
         )
     }
 
-    fn encloses(v: Interval, pad: f64, exact: f64, what: &str) {
-        let lo = geom_core::test_support::RawEnds::lo(v) - pad;
-        let hi = geom_core::test_support::RawEnds::hi(v) + pad;
+    fn encloses(v: Interval, exact: f64, what: &str) {
+        let lo = geom_core::test_support::RawEnds::lo(v);
+        let hi = geom_core::test_support::RawEnds::hi(v);
         assert!(
             lo <= exact && exact <= hi,
             "{what}: {exact} not in [{lo}, {hi}]"
@@ -821,21 +821,10 @@ mod certified {
                 topo::test_support::pinned_resolution(Tol::witness()),
             )
             .expect("props");
+            encloses(m.enclosure.held_volume(), theta * major * area_sec, &what);
+            encloses(m.enclosure.held_volume(), theta * major * area_sec, &what);
             encloses(
-                m.enclosure.closed.volume,
-                m.enclosure.volume_pad,
-                theta * major * area_sec,
-                &what,
-            );
-            encloses(
-                m.enclosure.closed.volume,
-                m.enclosure.volume_pad,
-                theta * major * area_sec,
-                &what,
-            );
-            encloses(
-                m.enclosure.closed.surface_area,
-                m.enclosure.area_pad,
+                m.enclosure.held_area(),
                 theta * major * 2.0 * PI * (minor + inner) + caps,
                 &what,
             );

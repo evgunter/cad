@@ -147,15 +147,13 @@ pub(crate) fn volume_enclosure<
         topo::test_support::pinned_resolution(tol()),
     )
     .expect("certified props");
-    let area = pinned.enclosure.closed.surface_area.hi();
+    let area = pinned.enclosure.held_area().hi();
     let len = (0.5 * midpoint_tol().min(pad_ceiling()) / area).max(tol().eps());
     let p = topo::mass_properties(&finished, tol(), topo::test_support::resolution(len))
         .expect("certified props");
-    let (lo, hi) = (
-        p.enclosure.closed.volume.lo(),
-        p.enclosure.closed.volume.hi(),
-    );
-    (0.5 * (lo + hi), 0.5 * (hi - lo) + p.enclosure.volume_pad)
+    let held = p.enclosure.held_volume();
+    let (lo, hi) = (held.lo(), held.hi());
+    (0.5 * (lo + hi), 0.5 * (hi - lo))
 }
 
 /// The edge of `body` between the two points, either way round, at any

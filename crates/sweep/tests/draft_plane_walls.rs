@@ -131,7 +131,7 @@ fn volume_is<T: Lane>(body: &Done<T>, want: f64) {
     let v = topo::mass_properties(body, tol(), topo::test_support::pinned_resolution(tol()))
         .expect("the drafted body measures")
         .enclosure
-        .volume;
+        .held_volume();
     let slack = 1e-10;
     assert!(
         v.lo() - slack <= want && want <= v.hi() + slack && v.hi() - v.lo() <= 1e-6,

@@ -182,8 +182,7 @@ mod certified {
             .unwrap()
             .met()
             .expect("the pinned resolution is met")
-            .closed
-            .volume,
+            .held_volume(),
             16.0 + 2.0 * cap(1.0, 0.5),
             "the poking union",
         );
@@ -208,8 +207,7 @@ mod certified {
         .unwrap()
         .met()
         .expect("the pinned resolution is met")
-        .closed
-        .volume;
+        .held_volume();
         encloses(v_cut, 16.0 - cap(r, h), "the pip cavity");
 
         let met = topo::intersect(&a, &b, Tol::witness()).expect("the cap decides at Interval");
@@ -223,8 +221,7 @@ mod certified {
         .unwrap()
         .met()
         .expect("the pinned resolution is met")
-        .closed
-        .volume;
+        .held_volume();
         encloses(v_met, cap(r, h), "the cap");
 
         encloses(v_cut + v_met, 16.0, "∖/∩ additivity");
