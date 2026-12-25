@@ -184,18 +184,33 @@ impl Acted {
 /// is true of the document as it stands, or says what of it is not, and once
 /// nothing runs nothing waits.**
 ///
+/// It draws one short stream of acts. A larger sweep, of ten sequences for
+/// each of seeds 1 to 12 and about a minute a seed, is run with
+/// `ACTS_SEEDS=12`, in front of
+/// `cargo nextest run -p viewer --features app --ignore-default-filter -E 'test(every_frame_of_drawn_acts)'`.
+///
 /// *Red if* some sequence of acts leaves a body of an older document plain,
 /// a blank picture, a shade with no words, or a wait that nothing ends.
 #[test]
 fn every_frame_of_drawn_acts_says_what_is_not_up_to_date() {
-    let mut drawn = 0x2545_f491_4f6c_dd1d_u64;
+    let swept = std::env::var("ACTS_SEEDS").map(|to| to.parse().expect("a number of seeds"));
+    match swept {
+        Ok(to) => (1..=to).for_each(|seed| acts_drawn_from(seed, 10)),
+        Err(_) => acts_drawn_from(0, 4),
+    }
+}
+
+/// Holds every frame of `sequences` sequences of acts, drawn from `seed`, to
+/// what the picture owes.
+fn acts_drawn_from(seed: u64, sequences: usize) {
+    let mut drawn = 0x2545_f491_4f6c_dd1d_u64 ^ (seed << 20);
     let mut draw = |below: usize| {
         drawn ^= drawn << 13;
         drawn ^= drawn >> 7;
         drawn ^= drawn << 17;
         usize::try_from(drawn >> 33).expect("31 bits") % below
     };
-    for sequence in 0..4 {
+    for sequence in 0..sequences {
         let bench = Bench::at_rest();
         bench.paced.finishes();
         let truth = Truth::of(bench.driver.session().committed_doc());
@@ -208,7 +223,7 @@ fn every_frame_of_drawn_acts_says_what_is_not_up_to_date() {
             since: 2 * A_GLANCE,
             pictured: true,
             heights: [20.0, 10.0],
-            log: Vec::new(),
+            log: vec![format!("seed {seed}, sequence {sequence}")],
         };
         for _ in 0..6 {
             let act = Act::ALL[draw(Act::ALL.len())];
