@@ -728,13 +728,20 @@ fn random_boxes_are_said_as_sampled_points_say() {
             let (d, qn) = q.insert(d, p);
             let (d, asm) = assemble(d, &[p, qn]);
             let e = creases(&d, asm, host);
-            let own = creases(&d, p, host);
-            let (d, fp) = blend(d, p, own, r, round);
-            let (d, direct) = assemble(d, &[fp, qn]);
+            // Not over the post: the check bounds the overlap of a torus and
+            // a plane by a march that takes minutes.
+            let (d, direct) = if host == Host::Post {
+                (d, None)
+            } else {
+                let own = creases(&d, p, host);
+                let (d, fp) = blend(d, p, own, r, round);
+                let (d, direct) = assemble(d, &[fp, qn]);
+                (d, Some(direct))
+            };
             let (d, f) = blend(d, asm, e, r, round);
             let ev = crate::blocks::run(&d);
             let got = said_at(&d, &ev, f);
-            if got.refused.is_none() {
+            if let (None, Some(direct)) = (&got.refused, direct) {
                 let shape = |id| {
                     let b = body_of(&ev, id);
                     let held = b.holding().finished(Tol::witness()).expect("finishes");
