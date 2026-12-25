@@ -454,7 +454,7 @@ fn cylinders<T: Decide + CertifiedPolicy + CertifiedBounds>(seed: u64, n: usize,
                 .collect();
             if only && !pairs.is_empty() {
                 let records = topo::test_support::records(&m, pairs);
-                if topo::finish(Built::of(m).recording(records), tol()).is_ok() {
+                if topo::validate_pseudomanifold(&m, &records, tol()).is_ok() {
                     recorded.0 += 1;
                     if whole > 10.0 * kz {
                         recorded.1 += 1;
@@ -1104,4 +1104,102 @@ fn a_wall_that_comes_back_within_the_top_is_no_rest() {
             .collect::<Vec<_>>()
     );
     assert!(read.iter().all(|r| !r.1.starts_with("Rest")));
+}
+
+/// A round wall resting along its edge on a block's step, and deep in the
+/// step's riser: with the touch's own records, does the gate finish it?
+#[test]
+fn a_recorded_rest_beside_a_riser() {
+    let round: Sec = vec![
+        (0.0, 0.0, 1.2124673914317583),
+        (-0.0606461807919662, 0.30659863620071487, 0.0),
+        (
+            -0.0054436506299163625,
+            0.00174438746698527,
+            -0.006983290862646808,
+        ),
+    ];
+    let half: Sec = vec![(0.0, 0.0, 1.0), (0.0, 0.3, 0.0)];
+    let step: Sec = vec![
+        (-0.05541353591114487, 0.0, 0.0),
+        (-0.02786551217703295, -0.07104988115991219, 0.0),
+        (0.35405146228531814, -0.07104988115991219, 0.0),
+        (0.35405146228531814, 0.6734903329939059, 0.0),
+        (0.019735065244867577, 0.6734903329939059, 0.0),
+        (0.0008069206890835328, 0.0, 0.0),
+    ];
+    let upright: Sec = vec![
+        (-0.1, 0.0, 0.0),
+        (-0.1, -0.1, 0.0),
+        (0.4, -0.1, 0.0),
+        (0.4, 0.6, 0.0),
+        (0.05, 0.6, 0.0),
+        (0.05, 0.0, 0.0),
+    ];
+    let plane = |z: f64| {
+        sketch_from_axes(
+            Point3::new(0.0, 0.0, z),
+            Vec3::new(1.0, 0.0, 0.0),
+            Vec3::new(0.0, 1.0, 0.0),
+            tol(),
+        )
+    };
+    for (what, a, b) in [
+        ("found", &round, &step),
+        ("a half round", &half, &upright),
+        ("a half round, leaning riser", &half, &step),
+        ("round, upright", &round, &upright),
+    ] {
+        for (z0, h) in [(-0.5, 2.0), (0.25, 0.5)] {
+            let m = graft(
+                &prism_on(plane(z0), verts::<f64>(b), h, tol()),
+                &prism_on(plane(0.0), verts::<f64>(a), 1.0, tol()),
+            );
+            let f = found(&m);
+            let mut skipped = 0;
+            let pairs: Vec<_> = f
+                .iter()
+                .filter_map(|e| match e {
+                    ValidationError::UnrecordedContact { contact, .. } => match *contact {
+                        CensusContact::EdgeFaceOverlap { edge, face } => {
+                            Some((Cell::Edge(edge), Cell::Face(face)))
+                        }
+                        CensusContact::VertexOnFace { vertex, face } => {
+                            Some((Cell::Vertex(vertex), Cell::Face(face)))
+                        }
+                        _ => {
+                            skipped += 1;
+                            None
+                        }
+                    },
+                    _ => None,
+                })
+                .collect();
+            println!(
+                "{what} z0 {z0}: overlap {:e}",
+                overlap(&|q| depth(a, q), &|q| depth(b, q), &[], 1.0)
+            );
+            for e in &f {
+                println!(
+                    "   {}",
+                    format!("{e:?}").chars().take(230).collect::<String>()
+                );
+            }
+            let n = pairs.len();
+            let records = topo::test_support::records(&m, pairs);
+            println!(
+                "   the census with them: {:?}",
+                topo::validate_pseudomanifold(&m, &records, tol())
+                    .err()
+                    .map(|v| v.len())
+            );
+            match topo::finish(Built::of(m).recording(records), tol()) {
+                Ok(_) => println!("   with {n} records ({skipped} not taken): FINISHED"),
+                Err(e) => println!(
+                    "   with {n} records ({skipped} not taken): {}",
+                    format!("{e:?}").chars().take(600).collect::<String>()
+                ),
+            }
+        }
+    }
 }
