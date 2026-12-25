@@ -29,3 +29,11 @@ PR 10816 as well. No volume was wrong. The probe is
 **A way in**: the carry consumes a record whose edge no longer rests by
 the rule where the side that ended the rest was merged away. The at-rest
 gate has to read the result the same way.
+
+**Beside it**, with that rule and without: in 16 of the unions of this
+fixture that build at 1e-9, where the ridge descends into the second
+brick, the whole census of the finished body says
+`BoundaryCrossesItselfUndecided { PieceInBand }`, at the ridge's start
+half an ε over the top. The volume is right. The body is finished, and
+its own census cannot decide it. Main before PR 10816 said the same on
+the 4 of the 16 that it built.
