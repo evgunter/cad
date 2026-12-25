@@ -1741,25 +1741,41 @@ fn one_meeting_holds_one_end<T: Decide>(
 /// ([`joined_to_ends`]). Two that one stands for are in one stretch, and the
 /// halfway point is asked between the stretches' own edges.
 ///
-/// Only neighbours are asked, so two stretches whose order a box leaves open
-/// escalate (`MeetRead::Order`).
+/// Only neighbours are asked, so every two meetings of different stretches
+/// are put in a decided order: one that a box leaves open escalates
+/// (`MeetRead::Order`). Two of one stretch may stay in an open order, but not
+/// listed against a meeting of another that is decided to lie between them.
 fn stretches<T: geom::StoresFoot>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
     (points, of): (&[Meeting<T>], &[usize]),
     band: Band,
 ) -> Result<(), MeetFault> {
+    use geom_core::k_stats::param_order;
     let mut order: Vec<(&Meeting<T>, usize)> = Vec::with_capacity(points.len());
     for (m, &of) in points.iter().zip(of) {
         let t = a.at(m.on_a);
         let mut at = order.len();
-        for (k, &(o, stands)) in order.iter().enumerate().rev() {
-            match geom_core::k_stats::param_order(MeetRead::Order, t, a.at(o.on_a)) {
-                Ok(geom_core::Sign::Negative) => at = k,
-                Ok(geom_core::Sign::Zero | geom_core::Sign::Positive) => break,
+        for (k, &(o, stands)) in order.iter().enumerate() {
+            let s = a.at(o.on_a);
+            match param_order(MeetRead::Order, t, s) {
+                Ok(geom_core::Sign::Negative) => at = at.min(k),
+                // `t` lies past this one and before the one at `at`, which is
+                // listed first.
+                Ok(geom_core::Sign::Zero | geom_core::Sign::Positive) if at < k => {
+                    return Err(
+                        match param_order(MeetRead::Order, a.at(order[at].0.on_a), s) {
+                            Err(open) => MeetFault::Escalated(open.erased()),
+                            Ok(_) => MeetFault::Contradiction {
+                                readings: "three meetings read in no one order",
+                            },
+                        },
+                    );
+                }
                 // Of one stretch: no point is asked between them.
                 Err(_) if stands == of => {}
                 Err(open) => return Err(MeetFault::Escalated(open.erased())),
+                Ok(_) => {}
             }
         }
         order.insert(at, (m, of));

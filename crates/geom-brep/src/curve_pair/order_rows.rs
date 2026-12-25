@@ -1689,60 +1689,67 @@ fn two_conics_crossings_come_in_one_order_on_either_side_of_the_tie() {
     println!("which is the steeper, by draw: {sides:?}");
 }
 
-/// **Two meetings whose order a box leaves open escalate**, in whichever
-/// order the three are listed. Along the `x` axis one stands in `[1.1, 1.6]`,
-/// one in `[1, 1.2]` and one at 5, and the other curve can be halfway from the
-/// first to the third alone. Those two are next to each other where the
-/// second comes first, and that pair is asked only in some lists. Red where
-/// two in an open order are put in either.
+/// **Two stretches whose order a box leaves open escalate**, in whichever
+/// order the meetings are listed. Three stand along the `x` axis, and the
+/// other curve can be halfway between two of them alone:
+/// - in `[1.1, 1.6]`, in `[1, 1.2]` and at 5, of three stretches, the first
+///   and the third asked. They are next to each other where the second comes
+///   first. Red where two in an open order are put in either;
+/// - in `[1, 5]`, in `[2, 3]` and at 4, the first two of one stretch, the
+///   first and the third asked. The first can stand past the third, which the
+///   second never does. Red where a meeting is not asked against each one
+///   before it.
 #[test]
 fn an_order_that_a_box_leaves_open_is_never_taken_for_one() {
     use super::{MeetingKind, stretches};
     use geom_core::{Interval, Real as _, UnitVec3};
     let at = Interval::from_f64;
     let from = |x: f64| Point3::new(at(x), at(0.0), at(0.0));
-    let axis = Curve3::line(from(0.0), UnitVec3::exact_x());
-    let other = Curve3::line(from(3.22), UnitVec3::exact_y());
-    let (a, b) = (
-        Span::new(&axis, (at(0.0), at(10.0))),
-        Span::new(&other, (at(-1.0), at(1.0))),
-    );
     let on = |t| Hit::On {
         t,
         margin: geom_core::MarginDiag::value(0.0),
     };
-    let places = [(1.1, 1.6), (1.0, 1.2), (5.0, 5.0)];
-    let points = places.map(|(lo, hi)| {
-        let t = Interval::from_bounds(lo, hi);
-        Meeting {
-            point: axis.eval(t),
-            on_a: on(t),
-            on_b: on(at(0.0)),
-            kind: MeetingKind::Crossing,
-        }
-    });
-    let asked = |list: &[usize]| {
-        let listed: Vec<_> = list.iter().map(|&k| points[k]).collect();
-        let own: Vec<_> = (0..list.len()).collect();
-        stretches(&a, &b, (&listed, &own), band())
-    };
-    assert!(
-        asked(&[1, 2]).is_ok(),
-        "the second and the third are parted"
-    );
-    assert!(asked(&[0, 2]).is_err(), "the first and the third are not");
-    for list in [
-        [0, 1, 2],
-        [0, 2, 1],
-        [1, 0, 2],
-        [1, 2, 0],
-        [2, 0, 1],
-        [2, 1, 0],
+    let axis = Curve3::line(from(0.0), UnitVec3::exact_x());
+    let a = Span::new(&axis, (at(0.0), at(10.0)));
+    for (places, of, crossed) in [
+        ([(1.1, 1.6), (1.0, 1.2), (5.0, 5.0)], [0, 1, 2], 3.22),
+        ([(1.0, 5.0), (2.0, 3.0), (4.0, 4.0)], [0, 0, 2], 4.3),
     ] {
-        let got = asked(&list);
+        let other = Curve3::line(from(crossed), UnitVec3::exact_y());
+        let b = Span::new(&other, (at(-1.0), at(1.0)));
+        let points = places.map(|(lo, hi)| {
+            let t = Interval::from_bounds(lo, hi);
+            Meeting {
+                point: axis.eval(t),
+                on_a: on(t),
+                on_b: on(at(0.0)),
+                kind: MeetingKind::Crossing,
+            }
+        });
+        let asked = |list: &[usize]| {
+            let listed: Vec<_> = list.iter().map(|&k| points[k]).collect();
+            let first = |&k: &usize| list.iter().position(|&l| of[l] == of[k]).unwrap();
+            let stands: Vec<_> = list.iter().map(first).collect();
+            stretches(&a, &b, (&listed, &stands), band())
+        };
         assert!(
-            matches!(got, Err(MeetFault::Escalated(d)) if d.predicate == Some(super::MeetRead::Order.erased())),
-            "{list:?}: {got:?}"
+            asked(&[1, 2]).is_ok(),
+            "the second and the third are parted"
         );
+        assert!(asked(&[0, 2]).is_err(), "the first and the third are not");
+        for list in [
+            [0, 1, 2],
+            [0, 2, 1],
+            [1, 0, 2],
+            [1, 2, 0],
+            [2, 0, 1],
+            [2, 1, 0],
+        ] {
+            let got = asked(&list);
+            assert!(
+                matches!(got, Err(MeetFault::Escalated(d)) if d.predicate == Some(super::MeetRead::Order.erased())),
+                "{places:?} in {list:?}: {got:?}"
+            );
+        }
     }
 }
