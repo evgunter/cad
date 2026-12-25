@@ -429,11 +429,17 @@ impl Held {
     }
 }
 
-/// Whether a member refuses, and leaves nothing open but its own walk's cuts and
-/// where the window they left stands.
-fn refused_by_its_own_walk(member: &Read) -> bool {
+/// Whether a member refuses about no meeting of its box: it finds as many
+/// meetings outside its windows as the box answers, and leaves nothing open but
+/// its own walk's cuts and where the window they left stands.
+fn refused_by_its_own_walk(whole: &Read, member: &Read) -> bool {
+    let found = |read: &Read| read.0.rsplit(' ').next().map(str::to_owned);
     let walks = |name: &String| name.contains("::Sub") || name.contains("WindowRead::Gap");
-    member.0.starts_with("refused") && !member.2.is_empty() && member.2.iter().all(walks)
+    !whole.0.starts_with("refused")
+        && found(whole) == found(member)
+        && member.0.starts_with("refused")
+        && !member.2.is_empty()
+        && member.2.iter().all(walks)
 }
 
 /// The draw of `seed` against a surface of `kind` (sphere, wall, cone, torus).
@@ -441,15 +447,15 @@ fn refused_by_its_own_walk(member: &Read) -> bool {
 /// **What it does not hold of:** a member that refuses by its own walk
 /// ([`refused_by_its_own_walk`]). A walk refuses the piece that it could not
 /// settle, and a member that cuts elsewhere refuses another. The box's stands
-/// clear of the span, and no member has a meeting on it; a member's own may
-/// reach the span's end.
+/// clear of the span, so every meeting that a member has is one that the box
+/// answers; a member's own may reach the span's end, where it has none.
 fn face_case(kind: usize, seed: u64) -> Option<String> {
     let mut r = Rng::from_seed(seed);
     let (k, f, m) = face_draw(&mut r, kind);
     held(&mut r, k.a.min(k.b.unwrap_or(k.a))).first_wrong(
         |d| crossed(&k, &f, m, d),
         |d| crossed(&k, &f, m, d),
-        |whole, one| whole != one && !refused_by_its_own_walk(one),
+        |whole, one| whole != one && !refused_by_its_own_walk(whole, one),
     )
 }
 /// The draw of `seed`, two conics.

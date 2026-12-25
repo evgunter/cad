@@ -913,6 +913,13 @@ const ROUTE: &str = "each piece settled is settled at every member by a bound ov
 /// root does. Nor is it the span's: the walk goes round the whole turn, and
 /// past the span a member may read a root where the box refuses a window.
 ///
+/// A touch parts from no member as roots or as nothing. Over its piece
+/// `±F` is convex and its residual nowhere past the zero band below, at every
+/// member, so no member cuts there on the other side and none has a sign
+/// change. A member's piece that holds the extremum is not monotone, its
+/// slope being zero inside, and not clear, its residual there being in the
+/// zero band. So the member places the touch too, or refuses.
+///
 /// **What a refusal rests on.** A piece refused keeps what was left
 /// undecided on the way to it: at the cuts that made it, in every piece it
 /// was cut from, and in it. Read past, that goes with its window
