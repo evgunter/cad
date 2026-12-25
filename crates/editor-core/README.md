@@ -238,11 +238,20 @@ served from it and adds to it (`src/eval/resident.rs`, over the slots of
 - **An equal key is an equal result, with its record.** What an operation
   reads and no key says is held beside the result, and asked before it is
   served; `src/eval/resident.rs` lists it.
-- **At most two versions of one node run at once.** The newest starts
-  beside at most one that it replaced, and otherwise waits for one of them
-  to end; those asked for between are never started. An operation cannot
-  be stopped part-way, so ten edits to what a slow one reads start it
-  three times at most.
+- **At most two versions of one node run at once for the document's runs.**
+  The newest starts beside at most one that it replaced, and otherwise waits
+  for one of them to end; those asked for between are never started. An
+  operation cannot be stopped part-way, so ten edits to what a slow one reads
+  start it three times at most.
+- **A trial is beside the document's runs, and none of them**
+  (`RunOf::Trial`): an act tried on a scratch copy before it is pressed, or
+  a round of a takeover. What the document's runs made serves it, and what it
+  made serves them, so an act that was tried is pressed for nothing. It
+  moves none of the states below, and its operations are not counted among
+  the two versions above, so that nobody waits for one that it does not itself
+  need, another trial neither. What bounds them is who runs them: a thread
+  that runs trials has one at a time, since a stopped run is over once its
+  operation is.
 - **A run that is given up for a newer one finishes what it has running and
   places it** (`Place`, `InstantiatePart`), so that a window has a body to
   draw, and begins nothing else. It places one body, never a family of
@@ -259,7 +268,9 @@ served from it and adds to it (`src/eval/resident.rs`, over the slots of
 - **What is kept is the last three committed runs' states** (two in a
   browser's page), **and one version more of each node**, and nothing is
   weighed. So a drag leaves nothing behind it, and an undo runs nothing, nor
-  does the one after it. The rule is written once (`src/eval/kept.rs`).
+  does the one after it. What a trial used stays as long as its caller holds
+  on to it (`KeptResults::trying`), which is while the act can be pressed. The
+  rule is written once (`src/eval/kept.rs`).
 - **A refusal is kept as an answer is**, but for a family's own: its members
   are kept each, and what refuses the family is asked again.
 - **What can serve no other run is not kept**: that a part was not found, or

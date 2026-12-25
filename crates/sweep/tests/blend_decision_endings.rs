@@ -118,6 +118,10 @@ const PAIRING: &[(BlendDecision, &str)] = &[
         BlendDecision::CarrierFrame,
         sweep::blend::FILLET3_CARRIER_FRAME_RECOURSE,
     ),
+    (
+        BlendDecision::EdgeRun,
+        sweep::blend::FILLET3_EDGE_RUN_RECOURSE,
+    ),
 ];
 
 /// Whether `text` ends by offering to tighten below `exact`, the
@@ -216,8 +220,9 @@ fn in_band_readings() -> Vec<(MarginDiag, bool)> {
 /// (i)), the contact edge's first-order wedge among them; the contact
 /// edge's arm, whose deciding tolerance decides the wedge it meters
 /// transverse unless that wedge reads zero; the contact edge's span, a
-/// limit of the kernel no tolerance moves; and the mitre's section,
-/// which relays three readings, two passing only at zero.
+/// limit of the kernel no tolerance moves; the mitre's section, which
+/// relays three readings, two passing only at zero; and a new edge's run,
+/// which a box holds both ways round at any tolerance.
 const NO_TOLERANCE: &[BlendDecision] = &[
     BlendDecision::ChainG1,
     BlendDecision::SupportCoaxiality,
@@ -230,6 +235,7 @@ const NO_TOLERANCE: &[BlendDecision] = &[
     BlendDecision::TurnOverrunChord,
     BlendDecision::TurnFeet,
     BlendDecision::MitreSection,
+    BlendDecision::EdgeRun,
 ];
 
 /// The decisions that pass on a negative sign as well as a positive one:
