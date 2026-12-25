@@ -1375,7 +1375,8 @@ BOUND_AS = {
     # `UnrecordedContact`'s payload and its arm is `contact_kind`;
     # `CensusSubject` is what `CensusUnsupported` and
     # `CensusLaneUnsupported` are ABOUT and its arm is `subject_kind`,
-    # with `entity_kind` beside it for the `Entity` arm's carrier.
+    # with `entity_kind` beside it for the carrier that did not read and
+    # `pair_kinds` for the two cells of the pair it was read for.
     # Each is minted by an exhaustive match in `src/tags.rs`, so a
     # kernel arm added without a word stops the bindings compiling.
     #
