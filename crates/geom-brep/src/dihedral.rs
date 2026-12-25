@@ -2303,7 +2303,8 @@ fn bracket<R: Copy + PartialEq>(reads: &[(u32, R)], is: impl Fn(R) -> bool) -> O
 
 impl MixedStations {
     /// The first disagreeing class bracket (`true` = transverse).
-    pub(crate) fn class(reads: &[(u32, bool)]) -> Option<Self> {
+    #[must_use]
+    pub fn class(reads: &[(u32, bool)]) -> Option<Self> {
         bracket(reads, |t| t).map(|(transverse, smooth)| Self::Class { transverse, smooth })
     }
 
