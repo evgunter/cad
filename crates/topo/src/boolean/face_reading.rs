@@ -51,6 +51,7 @@ use geom_brep::curve_face::{
 };
 use geom_brep::curve_pair::Span;
 use geom_core::interval::certified_hi;
+use geom_core::k_stats::{SearchSite, mark_search, screen_candidate};
 use geom_core::ladder::{Answering, Climb, Rung, climb, climb_every};
 use geom_core::{Band, Bounds, Decide, Indeterminate, Margin, Point3, Real, Sign};
 
@@ -717,18 +718,20 @@ fn boundary_near<'y, T: Decide + Bounds>(
     let centre = carrier.eval(geom::mid_param(run.0, run.1));
     let radius = geom_core::bisect::reach(speed, run);
     let (mut edges, mut lone) = (Vec::new(), Vec::new());
-    for member in y.proven_face(face).boundary() {
-        match member {
-            BoundaryMember::Isolated { vertex, point } => {
-                if !gap_clears((point - centre).norm(), radius, band) {
-                    lone.push(vertex);
-                }
+    mark_search(BALL_BOUNDARY);
+    for (at, member) in y.proven_face(face).boundary().enumerate() {
+        let clear = read_member(at, || match &member {
+            BoundaryMember::Isolated { point, .. } => {
+                Ok(Some(gap_clears((*point - centre).norm(), radius, band)))
             }
             BoundaryMember::Edge { edge, .. } => {
-                if !edge_clear_of_ball(y, edge.key(), centre, radius, band)? {
-                    edges.push(edge.key());
-                }
+                edge_clear_of_ball(y, edge.key(), centre, radius, band)
             }
+        })?;
+        match member {
+            _ if clear => {}
+            BoundaryMember::Isolated { vertex, .. } => lone.push(vertex),
+            BoundaryMember::Edge { edge, .. } => edges.push(edge.key()),
         }
     }
     if edges.is_empty() && lone.is_empty() {
@@ -916,6 +919,29 @@ pub(super) fn ball_off_face<T: geom_brep::ScalarLanes + Bounds>(
     }
 }
 
+/// The search of a face's boundary for the members a ball reaches
+/// ([`ball_clear_of_boundary`], [`boundary_near`]).
+const BALL_BOUNDARY: SearchSite = SearchSite::new(
+    "bool_ball_boundary",
+    "a face's boundary members that a ball reaches",
+);
+
+/// **Whether the `at`-th boundary member is clear of the ball**, as
+/// `clear` reads it. An edge whose box misses the ball's is clear unread,
+/// and one read clear on its floor is the same answer, so neither leaves
+/// anything on the record ([`screen_candidate`]). `clear`'s `None` is a
+/// member that no reading was taken of, which is not clear either.
+fn read_member(
+    at: usize,
+    clear: impl FnOnce() -> Result<Option<bool>, BooleanError>,
+) -> Result<bool, BooleanError> {
+    screen_candidate(BALL_BOUNDARY, [0, at], || {
+        let clear = clear();
+        let read = clear.as_ref().ok().copied().flatten();
+        (read, clear.map(|clear| clear == Some(true)))
+    })
+}
+
 /// **Whether the ball of `radius` about `foot`, on the carrier, meets
 /// the carrier in one disc that no boundary member of `face` reaches**
 /// (module docs): the radius decided below the carrier's reach
@@ -953,7 +979,7 @@ fn ball_clear_at<T: Decide, S: Decide>(
     y: &Body<T>,
     face: FaceKey,
     (foot, radius, rho): (Point3<S>, S, MedialDistance<S>),
-    clear_of: impl Fn(crate::entity::EdgeKey) -> Result<bool, BooleanError>,
+    clear_of: impl Fn(crate::entity::EdgeKey) -> Result<Option<bool>, BooleanError>,
     at: impl Fn(Point3<T>) -> Point3<S>,
     band: Band,
 ) -> Result<bool, BooleanError> {
@@ -966,18 +992,24 @@ fn ball_clear_at<T: Decide, S: Decide>(
         return Ok(false);
     }
     let f = y.proven_face(face);
+    mark_search(BALL_BOUNDARY);
     // Every boundary member clear of the ball, an identity: any member not
     // clear answers `false`, whatever an earlier member read; a member in
     // band is kept by its standing.
     // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
+    // The question holds the answer and not the member's name, but a member
+    // left unread keeps it there ([`k_stats::read_in_turn_with`]): its "not
+    // clear" is no reading.
     climb_every(
         FaceReadingRead::BallClear,
-        f.boundary(),
-        |member| match member {
-            BoundaryMember::Isolated { point, .. } => {
-                Ok(gap_clears((at(point) - foot).norm(), radius, band))
-            }
-            BoundaryMember::Edge { edge, .. } => clear_of(edge.key()),
+        f.boundary().enumerate(),
+        |(k, member)| {
+            read_member(k, || match member {
+                BoundaryMember::Isolated { point, .. } => {
+                    Ok(Some(gap_clears((at(point) - foot).norm(), radius, band)))
+                }
+                BoundaryMember::Edge { edge, .. } => clear_of(edge.key()),
+            })
         },
         BooleanError::refusal,
     )
@@ -1054,7 +1086,7 @@ fn run_clear_of_boundary<T: Decide>(
             || apart(-(foot.y + radius), -b.min_y)
             || apart(-(foot.z + radius), -b.min_z);
         if off_box {
-            return Ok(true);
+            return Ok(Some(true));
         }
         let curve = super::reduce::certified(y.proven_edge(edge))?;
         let (t0, t1) = curve.params();
