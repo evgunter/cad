@@ -9,7 +9,7 @@ use geom_core::{Point2, Tol};
 use profile::test_support::bulge_loop;
 use profile::{ProfileLoop, RawLoop, Segment};
 use sweep::test_support::stacked_at;
-use sweep::{LoftMatch, Rim, SkinError, StrutEnd, Struts, loft_body, loft_geometry};
+use sweep::{LoftMatch, MatchError, Rim, SkinError, StrutEnd, Struts, loft_body, loft_geometry};
 use test_utils::fuzz;
 
 /// Each corner with the bulge of the side that leaves it, counterclockwise.
@@ -254,12 +254,35 @@ fn outline(r: &mut fuzz::Rng) -> Outline {
     from(&o, k)
 }
 
+/// Whether a match is in the band: two directions or points of the drawn
+/// outlines lie nearer than ten ε and no nearer than one. At 1e-6 a random
+/// draw does by chance, and to refuse it is right. A row passes over
+/// [`NEAR`] of them at most.
+fn in_the_band(e: &SkinError) -> bool {
+    matches!(
+        e,
+        SkinError::Match(
+            MatchError::FacingUndecided {
+                source: Some(_),
+                ..
+            } | MatchError::StationUndecided {
+                source: Some(_),
+                ..
+            }
+        )
+    )
+}
+
+/// How many draws of one run may lie in the band.
+const NEAR: usize = 3;
+
 /// **Every slab's slice is the hull's**, two sections and three, wherever
 /// the outlines stand and start.
 #[test]
 fn a_random_loft_slices_as_its_hull_does() {
     test_utils::gated_to!("crates/sweep/src/wrap.rs", "crates/sweep/src/wrap/");
     let mut r = fuzz::start("sweep::wrap_slices");
+    let mut near = 0;
     for i in 0..60 * fuzz::effort() {
         let n = 2 + (i as usize % 2);
         // A double 1e4 away is rounded by 1e-12, more than the least ε.
@@ -272,7 +295,14 @@ fn a_random_loft_slices_as_its_hull_does() {
             .map(|_| moved(&outline(&mut r), (far, -far)))
             .collect();
         let s: Vec<&Outline> = o.iter().collect();
-        let struts = matched(&s).unwrap_or_else(|e| panic!("{e}\n{o:?}\n{}", fuzz::replay()));
+        let struts = match matched(&s) {
+            Ok(struts) => struts,
+            Err(e) if in_the_band(&e) && near < NEAR => {
+                near += 1;
+                continue;
+            }
+            Err(e) => panic!("{e}\n{o:?}\n{}", fuzz::replay()),
+        };
         let off = off_the_hull(&struts, &s);
         assert!(off < 2e-5, "off by {off:e}\n{o:?}\n{}", fuzz::replay());
     }

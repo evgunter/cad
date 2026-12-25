@@ -211,6 +211,13 @@ fn holds_small_and_far() -> bool {
     tol().eps() > 1e-11
 }
 
+/// Whether a finished body may have sides of a few millimetres on faces
+/// that curve by metres. What it reads of an edge between them is near a
+/// side squared, 4e-6 for one of 2 mm, and that is in the band at 1e-6.
+fn takes_small_sides() -> bool {
+    tol().eps() < 1e-7
+}
+
 fn random_outline(rng: &mut Rng) -> Outline {
     let base = match rng.below(5) {
         0 => random_polygon(rng),
@@ -222,7 +229,7 @@ fn random_outline(rng: &mut Rng) -> Outline {
         3 => random_d(rng),
         _ => rect(rng.range(1.0, 9.0), rng.range(1.0, 9.0)),
     };
-    let scale = if rng.unit() < 0.2 && holds_small_and_far() {
+    let scale = if rng.unit() < 0.2 && holds_small_and_far() && takes_small_sides() {
         0.02
     } else {
         1.0
@@ -247,6 +254,43 @@ fn random_outline(rng: &mut Rng) -> Outline {
     let n = o.len();
     o.rotate_left(rng.below(n));
     o
+}
+
+/// Whether a match is in the band: two directions or points of the drawn
+/// outlines lie nearer than ten ε and no nearer than one. At 1e-6 a random
+/// draw does by chance, and to refuse it is right. A row passes over
+/// [`NEAR`] of them at most.
+fn in_the_band(e: &SkinError) -> bool {
+    matches!(
+        e,
+        SkinError::Match(
+            MatchError::FacingUndecided {
+                source: Some(_),
+                ..
+            } | MatchError::StationUndecided {
+                source: Some(_),
+                ..
+            }
+        )
+    )
+}
+
+/// How many draws of one run may lie in the band.
+const NEAR: usize = 3;
+
+/// `n` random outlines whose match is not [`in_the_band`].
+fn random_sections(rng: &mut Rng, n: usize) -> Vec<Outline> {
+    for _ in 0..=NEAR {
+        let all: Vec<Outline> = (0..n).map(|_| random_outline(rng)).collect();
+        let near = walls(&all.iter().collect::<Vec<_>>())
+            .err()
+            .filter(in_the_band);
+        match near {
+            None => return all,
+            Some(e) => println!("drawn again: {e}"),
+        }
+    }
+    panic!("over {NEAR} draws in the band, {}", fuzz::replay())
 }
 
 /// The body over `outlines`, each at its height, all moved by one rigid
@@ -311,7 +355,7 @@ fn hold(rng: &mut Rng, what: &str, outlines: &[Outline]) {
 fn two_random_outlines_are_their_hull() {
     let mut rng = fuzz::start("two_random_outlines_are_their_hull");
     for i in 0..fuzz::scaled(4) {
-        let two = [random_outline(&mut rng), random_outline(&mut rng)];
+        let two = random_sections(&mut rng, 2);
         hold(&mut rng, &format!("pair {i}"), &two);
     }
 }
@@ -322,7 +366,7 @@ fn random_stacks_are_their_hulls() {
     let mut rng = fuzz::start("random_stacks_are_their_hulls");
     for i in 0..fuzz::scaled(3) {
         let n = 3 + rng.below(2);
-        let all: Vec<Outline> = (0..n).map(|_| random_outline(&mut rng)).collect();
+        let all = random_sections(&mut rng, n);
         hold(&mut rng, &format!("stack {i}"), &all);
     }
 }
@@ -524,6 +568,7 @@ fn slots_well_apart_build_however_little_one_moves() {
 #[test]
 fn random_holes_part_as_their_slices_do() {
     let mut rng = fuzz::start("random_holes_part_as_their_slices_do");
+    let mut near = 0;
     let support = |p: &[P], n: P| {
         p.iter()
             .map(|q| q[0] * n[0] + q[1] * n[1])
@@ -570,6 +615,10 @@ fn random_holes_part_as_their_slices_do() {
         let got = holed(holes.clone());
         let ok = match &got {
             Ok(()) => least > 0.0,
+            Err(e) if in_the_band(e) => {
+                near += 1;
+                near <= NEAR
+            }
             Err(SkinError::Match(MatchError::HolesCross { .. })) => least < 0.0,
             Err(_) => false,
         };
