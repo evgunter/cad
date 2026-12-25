@@ -7998,6 +7998,18 @@ where
     )
 }
 
+/// `operand`'s working clone, every shell under one solid: the reduction,
+/// the join and the finish carve and keep shells (`ops` module docs). The
+/// operand itself keeps its solids, which the readings of its material
+/// ask one by one ([`crate::BodyMaterial`]).
+fn one_solid<T: Decide>(operand: &Body<T>) -> Result<Body<T>, BooleanError> {
+    let mut flat = operand.clone();
+    if operand.solids().nth(1).is_some() {
+        flat.merge_all_solids()?;
+    }
+    Ok(flat)
+}
+
 /// The differential suite's sweep-level door (PERF-PLAN §4.4 / C10,
 /// pins i and iii): clones the operands, runs the gates and BOTH
 /// reduction sweep directions under `strategy`, and returns the
@@ -8432,8 +8444,8 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
     // split a slit's two edges apart from its tip
     // ([`crate::sector_shape::SlitTips`]).
     let tips = crate::sector_shape::SlitTips::of_operands(a_operand, b_operand);
-    let mut carved_a = a_operand.clone();
-    let mut carved_b = b_operand.clone();
+    let mut carved_a = one_solid(a_operand)?;
+    let mut carved_b = one_solid(b_operand)?;
     let mut a = carved_a.begin_surgery();
     let mut b = carved_b.begin_surgery();
 

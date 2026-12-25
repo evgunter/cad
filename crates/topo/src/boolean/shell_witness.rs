@@ -90,9 +90,7 @@ use super::CarrierUse;
 use super::{BooleanError, BooleanOp, Operand, ReductionContacts, SettledPair, SideCode};
 use crate::body::Body;
 use crate::entity::{FaceKey, ShellKey, VertexKey};
-use crate::solid_contain::{
-    PointInSolidError, SolidContainment, operand_faces, point_in_solid, point_in_solid_faces,
-};
+use crate::solid_contain::{BodyMaterial, PointInSolidError, SolidContainment, point_in_solid};
 use crate::stands::{LadderRefusal, Strict, Witness, ladder};
 use geom_core::ladder::Ranked;
 
@@ -112,8 +110,8 @@ impl From<LadderRefusal> for BooleanError {
 /// The side of `other` the cell complex `faces` of `body` lies on,
 /// read off its first decisive witness ([`crate::stands::ladder`]).
 /// `other` is the operand `other_operand` as its caller handed it in,
-/// read as given ([`crate::solid_contain::operand_faces`]), selected
-/// once for every witness.
+/// read as given ([`BodyMaterial::as_given`]), its solids selected once
+/// for every witness.
 ///
 /// # Errors
 ///
@@ -129,12 +127,12 @@ pub(super) fn complex_side<T: Decide + crate::props::AtRestPolicy>(
     band: Band,
     tol: Tol,
 ) -> Result<Reading, BooleanError> {
-    let sel = operand_faces(other);
+    let material = BodyMaterial::as_given(other);
     ladder(body, faces, band, |q| {
-        let read = sel
+        let read = material
             .as_ref()
             .map_err(Clone::clone)
-            .and_then(|sel| point_in_solid_faces(sel, q, band, tol));
+            .and_then(|material| material.place(q, band, tol));
         Ok(
             match Witness::of(read).map_err(|e| match e {
                 PointInSolidError::InsideOut => {

@@ -34,9 +34,10 @@
 //!
 //! **Bodies in, bodies out** (`docs/DESIGN.md`, "A solid is one piece
 //! of material"). An operand may hold any number of solids: the
-//! pipeline reads each operand as one multi-shell solid
-//! ([`Body::merge_all_solids`] on a clone), since it classifies, keeps and
-//! grafts shells, and every result leaves [`boolean_op_with`] sorted
+//! pipeline works on a clone of each with every shell under one solid
+//! ([`Body::merge_all_solids`]), since it classifies, keeps and grafts
+//! shells, and places a point in an operand solid by solid
+//! ([`crate::BodyMaterial`]); every result leaves [`boolean_op_with`] sorted
 //! into pieces ([`crate::pieces`]) — one `Outer` per solid, each `Void`
 //! under the piece whose material surrounds it.
 //!
@@ -1096,8 +1097,7 @@ fn boolean_door<T: Decide + Bounds + crate::props::AtRestPolicy>(
     strategy: SweepStrategy,
     tol: Tol,
 ) -> Result<BooleanResult<T>, BooleanError> {
-    let (a, b) = (one_solid(a)?, one_solid(b)?);
-    boolean_pipeline(op, &a, &b, decls, strategy, Pass::First, tol)
+    boolean_pipeline(op, a, b, decls, strategy, Pass::First, tol)
 }
 
 /// **∖'s check on an operand part it reverts and nothing joins
@@ -1231,18 +1231,6 @@ impl super::refusal_routes::OneQuestion for crate::census::LineWedgeRead {
             | Self::BendStraddle => BooleanDecision::LineWedges,
         }
     }
-}
-
-/// `body` as the pipeline reads an operand: as is when it holds at most
-/// one solid, else a clone with every shell under one solid (module
-/// docs, "Bodies in, bodies out").
-fn one_solid<T: Decide>(body: &Body<T>) -> Result<std::borrow::Cow<'_, Body<T>>, BooleanError> {
-    if body.solids().nth(1).is_none() {
-        return Ok(std::borrow::Cow::Borrowed(body));
-    }
-    let mut flat = body.clone();
-    flat.merge_all_solids()?;
-    Ok(std::borrow::Cow::Owned(flat))
 }
 
 /// The seam edges surviving a boolean's zips, each once, in the order

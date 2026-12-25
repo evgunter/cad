@@ -45,8 +45,14 @@
 //! the `A∖B ≡ A∩revert(B)` oracle (Problem 15.9) feeds reverted
 //! operands through this very fallback. The signed count
 //! answers "is `q` in the material?" uniformly for ordinary bodies,
-//! multi-shell bodies with voids, and complements; for an ordinary
+//! multi-shell solids with voids, and complements; for an ordinary
 //! embedded boundary it agrees with parity.
+//!
+//! **The faces a ray is counted over bound one embedded region.** The
+//! count stops at the first boundary the ray leaves or enters, so the
+//! faces of two solids that overlap, counted together, answer `Out` from
+//! inside one where the ray enters the other first. A body of several
+//! solids is asked solid by solid ([`BodyMaterial`]).
 //!
 //! # Grazing and the retry schedule
 //!
@@ -1647,15 +1653,13 @@ pub(crate) fn no_outline(no: crate::NoOutline) -> PointInSolidError {
 }
 
 /// Trilean containment of `q` in `body`'s material (module docs).
-/// Every face of every shell participates (multi-shell bodies and
-/// complements answer correctly by the signed count).
+/// The body's material is its solids' materials together
+/// ([`BodyMaterial`]): each solid is asked by itself, over all of its
+/// shells, so solids that touch, nest or overlap are read rightly, and a
+/// complement answers by the signed count.
 ///
-/// One of the door's two entries over the one counting core
-/// ([`point_in_solid_faces`]): this one hands the core every face of the
-/// body in arena order; [`point_in_solid_of`] hands it one solid's. A
-/// caller probing one body at many points holds
-/// [`SolidFaces::of_body`] and asks [`point_in_solid_faces`], so the
-/// body's side at infinity is read once.
+/// A caller probing one body at many points holds the [`BodyMaterial`],
+/// so each solid's side at infinity is read once.
 ///
 /// # Errors
 ///
@@ -1667,22 +1671,113 @@ pub fn point_in_solid<T: Decide + crate::props::AtRestPolicy>(
     band: Band,
     tol: Tol,
 ) -> Result<SolidContainment, PointInSolidError> {
-    point_in_solid_faces(&SolidFaces::of_body(body)?, q, band, tol)
+    BodyMaterial::of(body)?.place(q, band, tol)
 }
 
-/// [`point_in_solid`]'s selection read as given ([`SolidFaces::read_as_given`]):
-/// an operand a caller handed in, whose side at infinity reading `In`
-/// refuses [`PointInSolidError::InsideOut`]. Selected once and probed at
-/// every point through [`point_in_solid_faces`].
+/// **The material of a whole body**: the union of its solids' materials,
+/// each solid's faces selected by themselves.
 ///
-/// # Errors
-///
-/// [`PointInSolidError::CorruptFace`] for a face whose chart does not
-/// group.
-pub(crate) fn operand_faces<T: Decide>(
-    body: &Body<T>,
-) -> Result<SolidFaces<'_, T>, PointInSolidError> {
-    Ok(SolidFaces::of_body(body)?.read_as_given())
+/// The ray door reads a side off the first boundary a ray leaves, which is
+/// the side of `q` only where the faces it is handed bound one embedded
+/// region. The solids of a body need not bound one together: the pieces
+/// of a `⊔` may overlap (`docs/DESIGN.md`, `[topology.tiers]`), and a ray
+/// from inside one piece alone may enter another before it leaves the
+/// first. So no selection holds the faces of two solids of a body.
+#[derive(Clone, Debug)]
+pub struct BodyMaterial<'b, T: geom_core::Real> {
+    solids: Vec<SolidFaces<'b, T>>,
+}
+
+impl<'b, T: Decide> BodyMaterial<'b, T> {
+    /// Each solid of `body`, in the body's order.
+    ///
+    /// # Errors
+    ///
+    /// [`PointInSolidError::CorruptFace`] for a face whose chart does not
+    /// group.
+    pub fn of(body: &'b Body<T>) -> Result<Self, PointInSolidError> {
+        Ok(Self {
+            solids: body
+                .solids()
+                .map(|(solid, _)| SolidFaces::of(body, solid))
+                .collect::<Result<_, _>>()?,
+        })
+    }
+
+    /// The material of a body a caller handed in: a query of a solid
+    /// whose side at infinity reads `In` refuses
+    /// [`PointInSolidError::InsideOut`] ([`SolidFaces::read_as_given`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::of`].
+    pub(crate) fn as_given(body: &'b Body<T>) -> Result<Self, PointInSolidError> {
+        let mut material = Self::of(body)?;
+        material.solids = material
+            .solids
+            .into_iter()
+            .map(SolidFaces::read_as_given)
+            .collect();
+        Ok(material)
+    }
+}
+
+impl<T: Decide + crate::props::AtRestPolicy> BodyMaterial<'_, T> {
+    /// Trilean containment of `q`: `In` where any solid holds it, else
+    /// `OnBoundary` where it is on any solid's boundary, else `Out`.
+    ///
+    /// A solid that refuses `q` is passed over where another holds it.
+    /// One that reads `q` in band is passed over beside a solid whose
+    /// boundary holds `q` as well: `q` is then no deeper than the band in
+    /// the first, which is `OnBoundary` still.
+    ///
+    /// # Errors
+    ///
+    /// [`point_in_solid_faces`]'s, and [`PointInSolidError::ZeroVolumeBody`]
+    /// for a body with no solid.
+    pub fn place(
+        &self,
+        q: Point3<T>,
+        band: Band,
+        tol: Tol,
+    ) -> Result<SolidContainment, PointInSolidError> {
+        match &self.solids[..] {
+            [] => return Err(PointInSolidError::ZeroVolumeBody),
+            [one] => return point_in_solid_faces(one, q, band, tol),
+            _ => {}
+        }
+        let (mut on, mut only_in_band) = (false, true);
+        // The rung after the solids says `OnBoundary` where one of them
+        // did and nothing refused past the band.
+        let rungs = self.solids.iter().map(Some).chain([None]);
+        // any-climb: pin — a_solid_that_holds_the_point_answers_past_one_that_refuses_it
+        let climbed = climb(Answering::Any, rungs, |solid| {
+            let Some(solid) = solid else {
+                return if on && only_in_band {
+                    Rung::Answers(Ok(SolidContainment::OnBoundary))
+                } else {
+                    Rung::Passes
+                };
+            };
+            match point_in_solid_faces(solid, q, band, tol) {
+                Ok(SolidContainment::In) => Rung::Answers(Ok(SolidContainment::In)),
+                Ok(SolidContainment::OnBoundary) => {
+                    on = true;
+                    Rung::Passes
+                }
+                Ok(SolidContainment::Out) => Rung::Passes,
+                Err(e) => {
+                    only_in_band &= e.in_band();
+                    Rung::refused(e, PointInSolidError::refusal, Err)
+                }
+            }
+        });
+        match climbed {
+            Climb::Answered { answer, .. } => answer,
+            Climb::Undecided(e) => Err(e),
+            Climb::Passed => Ok(SolidContainment::Out),
+        }
+    }
 }
 
 /// Trilean containment of `q` in the material of ONE solid of a
@@ -1759,17 +1854,14 @@ impl<'b, T: Decide> SolidFaces<'b, T> {
         Self::select(body, faces)
     }
 
-    /// Every face of the body in face-arena order: [`point_in_solid`]'s
-    /// selection, for a caller probing the whole body at many points
-    /// through [`point_in_solid_faces`], which reads the body's side at
-    /// infinity once for all of them.
-    ///
-    /// # Errors
-    ///
-    /// [`PointInSolidError::CorruptFace`] for a face whose chart does not
-    /// group.
-    pub fn of_body(body: &'b Body<T>) -> Result<Self, PointInSolidError> {
-        Self::select(body, body.faces().map(|(k, _)| k).collect())
+    /// The one solid of `body`: a row's fixture.
+    #[cfg(test)]
+    pub(crate) fn of_body(body: &'b Body<T>) -> Result<Self, PointInSolidError> {
+        let mut solids = body.solids();
+        match (solids.next(), solids.next()) {
+            (Some((solid, _)), None) => Self::of(body, solid),
+            _ => panic!("the fixture holds one solid"),
+        }
     }
 
     /// One SHELL's faces in face-arena order — selected by the faces' own `shell`
@@ -1855,8 +1947,9 @@ pub(crate) type FaceGeos<T> = Vec<(FaceKey, FaceGeo<T>)>;
 
 /// Trilean containment of `q` in the material the selection's faces
 /// bound — [`point_in_solid_of`] with the selection made once, and the
-/// one counting core behind both entries: the boundary pre-pass and the
-/// schedule sweep over exactly those faces (module docs).
+/// one counting core behind every entry: the boundary pre-pass and the
+/// schedule sweep over exactly those faces (module docs). The faces bound
+/// one embedded region; a body of several solids is [`BodyMaterial`]'s.
 /// An empty selection answers [`PointInSolidError::ZeroVolumeBody`]
 /// before any predicate runs, and it is the same state that variant
 /// names: no face means no enclosure, and the at-infinity fold would
@@ -4966,12 +5059,10 @@ fn refuse_inside_out(as_given: bool, side: Strict) -> Result<Strict, RayFault<Po
 /// one. The sign is read off the volume's certified enclosure alone, at
 /// no tolerance ([`crate::props::read_sign`]).
 ///
-/// The volume is the SELECTION's, not the body's: for
-/// [`point_in_solid`] the two coincide (the arena list), and for
-/// [`point_in_solid_of`] a no-hit ray's side is the queried solid's
-/// orientation — the body's total would read the other instances'
-/// volumes into this solid's side, and would refuse this solid for a
-/// neighbour's uncertifiable face.
+/// The volume is the SELECTION's, not the body's: a no-hit ray's side is
+/// the queried solid's orientation — the body's total would read the
+/// other instances' volumes into this solid's side, and would refuse this
+/// solid for a neighbour's uncertifiable face.
 fn at_infinity_side<T: Decide + crate::props::AtRestPolicy>(
     body: &Body<T>,
     faces: &[FaceKey],

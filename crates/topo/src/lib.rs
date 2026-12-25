@@ -1820,8 +1820,8 @@ pub use lineage::{
 };
 pub use side_reader::{SetAside, SetAsideWhy};
 pub use solid_contain::{
-    PointInSolidError, SolidContainment, SolidFaces, point_in_solid, point_in_solid_faces,
-    point_in_solid_of,
+    BodyMaterial, PointInSolidError, SolidContainment, SolidFaces, point_in_solid,
+    point_in_solid_faces, point_in_solid_of,
 };
 // The contact vocabulary (C3/C4), defined once at the lowest crate
 // that can hold it: upward layers RE-EXPORT these, never redefine.

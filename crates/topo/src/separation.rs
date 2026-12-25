@@ -156,7 +156,9 @@ use crate::census::faces_apart;
 use crate::entity::{FaceKey, ShellKey, SolidKey};
 use crate::live::BoundaryMember;
 use crate::props::AtRestPolicy;
-use crate::solid_contain::{SolidContainment, SolidFaces, point_in_solid_faces};
+use crate::solid_contain::{
+    BodyMaterial, PointInSolidError, SolidContainment, SolidFaces, point_in_solid_faces,
+};
 
 /// [`Separation`]'s query, a placed instance's faces against another's.
 const PLACED_FACES: geom_core::k_stats::QuerySite = geom_core::k_stats::QuerySite::new(
@@ -213,25 +215,20 @@ fn shell_points<T: Decide>(
         .collect()
 }
 
-/// Whether every one of `points` lies definitely outside the material
-/// `sel` selects: `outside_hull` holds of it, a box test the
+/// Whether every one of `points` lies definitely outside a material:
+/// `outside_hull` holds of it, a box test the
 /// caller reads off the hull of that material's boundary boxes (the
 /// material lies in the hull of its boundary), or it is placed
-/// ([`point_in_solid_faces`]) and a point on the boundary, in the
+/// by `place` and a point on the boundary, in the
 /// material, or one the door refuses, answers no.
-fn all_out<T: Decide + AtRestPolicy>(
-    sel: &SolidFaces<'_, T>,
+fn all_out<T: Decide>(
+    place: impl Fn(Point3<T>) -> Result<SolidContainment, PointInSolidError>,
     outside_hull: impl Fn(Point3<T>) -> bool,
     points: impl IntoIterator<Item = Point3<T>>,
-    (band, tol): (Band, Tol),
 ) -> bool {
-    points.into_iter().all(|p| {
-        outside_hull(p)
-            || matches!(
-                point_in_solid_faces(sel, p, band, tol),
-                Ok(SolidContainment::Out)
-            )
-    })
+    points
+        .into_iter()
+        .all(|p| outside_hull(p) || matches!(place(p), Ok(SolidContainment::Out)))
 }
 
 /// Whether `p`'s box misses `hull`.
@@ -258,7 +255,7 @@ pub struct Separation<'b, T: geom_core::Real> {
     tol: Tol,
     /// The prototype's whole material, for the containment read; `None`
     /// where the selection refuses, which no pair certifies past.
-    material: Option<SolidFaces<'b, T>>,
+    material: Option<BodyMaterial<'b, T>>,
     /// One boundary point of each of the prototype's shells; `None` where
     /// a shell has none.
     points: Option<Vec<Point3<T>>>,
@@ -316,7 +313,7 @@ impl<'b, T: Decide + Bounds + AtRestPolicy> Separation<'b, T> {
             proto,
             band,
             tol,
-            material: SolidFaces::of_body(proto).ok(),
+            material: BodyMaterial::of(proto).ok(),
             points,
             boxes,
             faces,
@@ -406,10 +403,9 @@ impl<'b, T: Decide + Bounds + AtRestPolicy> Separation<'b, T> {
         };
         [rel, &back].into_iter().all(|m| {
             all_out(
-                material,
+                |p| material.place(p, self.band, self.tol),
                 |p| misses(&self.hull, p),
                 points.iter().map(|&p| m.transform_point(p)),
-                (self.band, self.tol),
             )
         })
     }
@@ -716,10 +712,9 @@ impl<'b, T: Decide + Bounds + AtRestPolicy> SolidSeparation<'b, T> {
                 .zip(m.material.as_ref())
                 .is_some_and(|(points, material)| {
                     all_out(
-                        material,
+                        |p| point_in_solid_faces(material, p, self.band, self.tol),
                         |p| misses(&m.hull, p),
                         points.iter().copied(),
-                        (self.band, self.tol),
                     )
                 })
         };
