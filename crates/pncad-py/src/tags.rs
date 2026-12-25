@@ -3911,6 +3911,7 @@ pub fn pose_fault_tag(fault: &pncad::document::pose::PoseFault) -> &'static str 
     use pncad::document::pose::PoseFault as F;
     match fault {
         F::ReadKind { .. } => "read_kind",
+        F::NoCut { .. } => "no_cut",
         F::DoubleFlip => "double_flip",
         F::Role { .. } => "role",
         F::Unminted { .. } => "unminted",

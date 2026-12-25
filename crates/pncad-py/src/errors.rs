@@ -155,7 +155,9 @@ pub const fn slot_kind_tag(kind: pncad::document::SlotKind) -> &'static str {
 /// `carrier` (a face or an edge, an axis is read off), `centre` (a
 /// face, an edge or a vertex, a point is read off), `sensed` (a pose
 /// with a sense), `slid` (a pose with a position to slide), `heading`
-/// (a direction or an axis, what a slide is along) or `any` (any pose:
+/// (a direction or an axis, what a slide is along), `cut` (a plane, an
+/// axis or a flag, what a cut cuts), `cutter` (a plane or an axis, what it
+/// cuts by) or `any` (any pose:
 /// what a copy carries and a spin turns).
 pub const fn pose_admits_tag(admits: pncad::document::pose::PoseAdmits) -> &'static str {
     use pncad::document::pose::PoseAdmits as A;
@@ -165,6 +167,8 @@ pub const fn pose_admits_tag(admits: pncad::document::pose::PoseAdmits) -> &'sta
         A::Sensed => "sensed",
         A::Slid => "slid",
         A::Heading => "heading",
+        A::Cut => "cut",
+        A::Cutter => "cutter",
         A::Any => "any",
     }
 }

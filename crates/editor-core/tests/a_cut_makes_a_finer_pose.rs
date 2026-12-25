@@ -770,101 +770,62 @@ fn each_cut_encloses_each_member_of_a_box() {
     .encloses_its_members();
 }
 
-/// **The line of a plane cut by a plane is the axis the two meet in**: two
-/// copies on it, one by `Meet` and one by the cut's line, stand alike at a
-/// value, by its tangents and over a box, wherever the second plane is
-/// turned; and the two refuse at the same margin.
+/// **The axis two planes meet in is the line of their cut**: along the
+/// cross of their normals and in both, wherever the second is turned, and
+/// enclosed over a box of it by little more than its members reach.
 #[test]
-fn a_cuts_line_is_the_meet_of_its_planes() {
-    let (doc, base, stood) = stood_base(empty("meet_line"));
-    let _ = stood;
-    let at = Base::of(&doc, base);
-    let eps = Tol::witness().eps();
-    let line = |by: f64| {
-        let second = spun(plane(base, &at.top), axis(base, &at.end), ang(by));
-        let first = || plane(base, &at.top);
-        [
-            (
-                pose(PoseDef::Meet {
-                    a: first().into(),
-                    b: second.clone().into(),
-                }),
-                PoseRole::Direction,
-            ),
-            (cut(first(), second), PoseRole::Line),
-        ]
-    };
-    let steps = [0.0, 0.5, 3.0, 5.0, 9.0, 11.0, 20.0, -5.0, -11.0];
-    let mut angles: Vec<f64> = steps.iter().map(|by| by * eps).collect();
-    let mut at_random = 0.37_f64;
-    angles.extend((0..40).map(|_| {
-        at_random = (at_random * 997.13).fract();
-        (at_random - 0.5) * 6.0
-    }));
-    let asked: Vec<_> = angles.iter().flat_map(|&by| line(by)).collect();
-    let read = values(&doc, base, &asked);
-    for (by, pair) in angles.iter().zip(read.chunks(2)) {
-        match pair {
-            [Ok(PoseValue::Axis(meet)), Ok(PoseValue::Flag(flag))] => {
-                assert!(
-                    close(meet.dir().get(), flag.line().dir().get())
-                        && close(
-                            meet.foot() - Point3::origin(),
-                            flag.line().foot() - Point3::origin()
-                        ),
-                    "{by}"
-                );
-            }
+fn a_cuts_line_is_the_axis_its_planes_meet_in() {
+    let (doc, body) = prism(empty("meet_line"), &BASE, 1.0);
+    let at = Base::of(&doc, body);
+    let second = |by| spun(plane(body, &at.front), axis(body, &at.end), ang(by));
+    let turns = [0.02, 0.4, -1.1, 2.9];
+    let asked: Vec<_> = turns
+        .into_iter()
+        .flat_map(|by| {
             [
-                Err(NodeErrorKind::PoseDegenerate { .. }),
-                Err(NodeErrorKind::PoseDegenerate { .. }),
-            ] => {}
-            [Err(a), Err(b)] => assert_eq!(format!("{a:?}"), format!("{b:?}"), "{by}"),
-            other => panic!("{by}: {other:?}"),
-        }
+                (second(by), PoseRole::Normal),
+                (cut(plane(body, &at.top), second(by)), PoseRole::Line),
+            ]
+        })
+        .collect();
+    for pair in values(&doc, body, &asked).chunks(2) {
+        let [
+            Ok(PoseValue::Plane { normal, offset }),
+            Ok(PoseValue::Flag(flag)),
+        ] = pair
+        else {
+            panic!("{pair:?}")
+        };
+        let across = v([0.0, 0.0, 1.0]).cross(normal.get());
+        let line = flag.line();
+        assert!(close(line.dir().get() * across.norm(), across));
+        let foot = line.foot() - Point3::origin();
+        assert!((foot.z - 1.0).abs() < 1e-12 && (foot.dot(normal.get()) - offset).abs() < 1e-12);
     }
 
-    // Tangents and a box: the second plane turning beside the first.
-    use editor_core::Dimension;
-    for dimension in [Dimension::Angle, Dimension::Length] {
-        use crate::flag_and_pivot_mates::named;
-        let (doc, q) = named(empty("meet_lanes"), "q", dimension, 0.0);
-        let (doc, _) = named(doc, "s", Dimension::Length, 0.8);
-        let (doc, _) = named(doc, "t", Dimension::Angle, 0.4);
-        let (doc, base) = prism(doc, &BASE, 1.0);
-        let (doc, stood) = copy_of(doc, base);
-        let values = vec![
-            (Coord::spin(TargetAxis::Z), ang(0.37)),
-            (Coord::spin(TargetAxis::Y), ang(-0.8)),
-        ];
-        let (doc, _) =
-            fixture::write_bundle(doc, stood, editor_core::Placed::unmated(values).bundle());
-        let at = Base::of(&doc, base);
-        let (doc, body, first) = block(doc);
-        let (doc, second) = copy_of(doc, body);
-        let edge = Cells::of(&doc, body).edge([0.0; 3], [1.0, 0.0, 0.0]);
-        let front = || plane(stood, &at.front);
-        let by = || match dimension {
-            Dimension::Angle => spun(front(), axis(stood, &at.back), q.clone()),
-            _ => pose(PoseDef::Slide {
-                pose: spun(front(), axis(stood, &at.back), ang(0.3)).into(),
-                along: RoleRead::through(front(), PoseRole::Normal),
-                by: q.clone(),
-            }),
-        };
-        let top = || plane(stood, &at.top);
-        let to = [
-            RoleRead::plain(pose(PoseDef::Meet {
-                a: top().into(),
-                b: by().into(),
-            })),
-            RoleRead::through(cut(top(), by()), PoseRole::Line),
-        ];
-        let copies = [first, second];
-        let doc = to.into_iter().zip(copies).fold(doc, |doc, (to, copy)| {
-            fixture::mated(doc, copy, fixture::same(axis(body, &edge), to), &[]).0
-        });
-        let driven = Driven { doc, copies };
-        driven.meets_alike(dimension == Dimension::Angle);
-    }
+    use crate::flag_and_pivot_mates::named;
+    use editor_core::Dimension::{Angle, Length};
+    let (doc, q) = named(empty("meet_box"), "q", Length, 0.0);
+    let (doc, _) = named(doc, "s", Length, 0.8);
+    let (doc, _) = named(doc, "t", Angle, 0.4);
+    let (doc, base) = prism(doc, &BASE, 1.0);
+    let (doc, stood) = copy_of(doc, base);
+    let at = Base::of(&doc, base);
+    let (doc, body, copy) = block(doc);
+    let edge = Cells::of(&doc, body).edge([0.0; 3], [1.0, 0.0, 0.0]);
+    let front = || plane(stood, &at.front);
+    let by = pose(PoseDef::Slide {
+        pose: spun(front(), axis(stood, &at.back), ang(0.3)).into(),
+        along: RoleRead::through(front(), PoseRole::Normal),
+        by: q,
+    });
+    let line = RoleRead::through(cut(plane(stood, &at.top), by), PoseRole::Line);
+    let mate = fixture::same(axis(body, &edge), line);
+    let (doc, _) = fixture::mated(doc, copy, mate, &[]);
+    let driven = Driven {
+        doc,
+        copies: [copy],
+    };
+    let reach = driven.boxed_over_members();
+    assert!(reach < 2.0, "{reach} times what its members reach");
 }

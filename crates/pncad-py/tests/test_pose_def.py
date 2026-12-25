@@ -291,6 +291,71 @@ class TestAFlagAndAPivot(unittest.TestCase):
             self.assertIsNone(solve_document(self.doc).fault(copy))
             self.assertEqual(self.box(copy), [(0.25, 0.0, 1.0), (1.25, 1.0, 2.0)])
 
+    def test_three_pairs_of_faces_place_a_cube_with_no_value_left(self):
+        """Bottom on top, and two sides level: refused as three mates,
+        naming the one mate that says them, which `finer_mate` writes as
+        the cuts written by hand do."""
+        top, bottom, front, right = (
+            self.face(n) for n in ((0, 0, 1), (0, 0, -1), (0, -1, 0), (1, 0, 0))
+        )
+        plane = PoseDef.plane
+        rest = Mate(plane(self.body, bottom), plane(self.base, top), sense=MateSense.Opposed)
+        level = [
+            Mate(plane(self.body, f), plane(self.base, f), sense=MateSense.Same)
+            for f in (front, right)
+        ]
+        with self.assertRaises(pncad.EditError) as caught:
+            self.doc.place(self.body, self.doc.world, [rest, *level])
+        fault = caught.exception.fault
+        self.assertEqual((fault.variant, fault.finer_kind), ("mate_overconstrained", "frame"))
+        self.assertEqual(fault.finer_order, fault.constraints)
+
+        flush = self.doc.finer_mate(rest, level[0])
+        assert flush is not None
+        one = self.doc.finer_mate(flush, level[1])
+        assert one is not None
+        by_hand = Mate(
+            PoseDef.cut(
+                PoseDef.cut(plane(self.body, bottom), plane(self.body, front)),
+                plane(self.body, right),
+            ),
+            PoseDef.cut(
+                PoseDef.cut(PoseDef.flip(plane(self.base, top)), plane(self.base, front)),
+                plane(self.base, right),
+            ),
+        )
+        for mate in (one, by_hand):
+            copy = self.doc.place(self.body, self.doc.world, [mate])
+            self.assertIsNone(solve_document(self.doc).fault(copy))
+            self.assertEqual(self.box(copy), [(0.0, 0.0, 1.0), (1.0, 1.0, 2.0)])
+        self.assertIsNone(self.doc.finer_mate(one, rest), "a frame leaves nothing")
+
+    def test_a_pivot_is_a_plane_cut_by_an_axis_or_an_axis_by_a_plane(self):
+        top = self.face((0, 0, 1))
+        upright = next(
+            e
+            for e in self.ev.all_edges(self.body)
+            if abs(abs(self.ev.edge_frame(self.body, e).axis[2]) - 1) < 1e-12
+        )
+        for swap in (False, True):
+
+            def seat(body, swap=swap):
+                pair = (PoseDef.plane(body, top), PoseDef.axis(body, upright))
+                return PoseDef.cut(*(reversed(pair) if swap else pair))
+
+            mate = Mate(seat(self.body), seat(self.base), sense=MateSense.Same)
+            copy = self.doc.place(self.body, self.doc.world, [mate, MateValue(Coord.spin(), 0)])
+            self.assertIsNone(solve_document(self.doc).fault(copy))
+            self.assertEqual(self.box(copy), [(0.0, 0.0, 0.0), (1.0, 1.0, 1.0)])
+        with self.assertRaises(pncad.EditError) as caught:
+            line = PoseDef.axis(self.base, upright)
+            self.doc.place(
+                self.body,
+                self.doc.world,
+                [Mate(seat(self.body), PoseDef.cut(line, line), sense=MateSense.Same)],
+            )
+        self.assertEqual(caught.exception.variant, "pose_shape")
+
     def test_a_pivot_puts_a_corner_on_a_corner_and_leaves_the_spin(self):
         top = self.face((0, 0, 1))
         near, far = self.corner(0, 0, 1), self.corner(1, 0, 1)

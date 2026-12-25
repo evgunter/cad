@@ -437,7 +437,9 @@ pub enum PoseDef<R = crate::VarId, S = crate::VarId> {
     /// - a plane cut by a plane is a **flag**: the line the two meet in,
     ///   and the side of it that lies behind the cutting plane, where the
     ///   material of a face read as that plane is. So a cut by a plane
-    ///   flipped keeps the other side. The two need share no edge;
+    ///   flipped keeps the other side. The two need share no edge. Its
+    ///   line, read through [`PoseRole::Line`], is the axis the two
+    ///   planes meet in, along the cross of their normals;
     /// - a plane cut by an axis is a **pivot**: the plane's normal,
     ///   through the point the axis crosses it at;
     /// - an axis cut by a plane is a **pivot**: the axis, with the point
@@ -505,15 +507,6 @@ pub enum PoseDef<R = crate::VarId, S = crate::VarId> {
         axis: RoleRead<R>,
         /// The point, a `Point` read.
         point: RoleRead<R>,
-    },
-    /// **The axis two planes meet in** (FORK-1b), along `a.n × b.n`,
-    /// through the line's point nearest the origin. Parallel planes
-    /// refuse typed at evaluation.
-    Meet {
-        /// The first plane.
-        a: RoleRead<R>,
-        /// The second plane.
-        b: RoleRead<R>,
     },
     /// **The opposite sense** of a direction, axis, plane, pivot, flag
     /// or frame (a frame turned a half-turn about its `x`, a flag about
@@ -957,10 +950,6 @@ pub enum PoseRead {
     Axis,
     /// [`PoseDef::Through`]'s point.
     Point,
-    /// [`PoseDef::Meet`]'s first plane.
-    A,
-    /// [`PoseDef::Meet`]'s second plane.
-    B,
     /// What a move, a flip or a carried pose moves, and a cut cuts.
     Pose,
     /// The pose a [`PoseDef::Cut`] cuts by.
@@ -984,8 +973,6 @@ impl PoseRead {
             Self::Of => "source",
             Self::Axis => "axis",
             Self::Point => "point",
-            Self::A => "first plane",
-            Self::B => "second plane",
             Self::Pose => "pose",
             Self::By => "cutting pose",
             Self::Along => "direction",
@@ -1254,7 +1241,7 @@ impl<R, S> PoseDef<R, S> {
         use crate::VarKind as K;
         Some(match self {
             Self::Plane { .. } => K::Plane,
-            Self::Axis { .. } | Self::Meet { .. } => K::Axis,
+            Self::Axis { .. } => K::Axis,
             Self::Flag { .. } => K::Flag,
             Self::Pivot { .. } | Self::PivotAt { .. } => K::Pivot,
             Self::Point { .. } => K::Point,
@@ -1300,7 +1287,6 @@ impl<R, S> PoseDef<R, S> {
             | Self::Pivot { .. }
             | Self::PivotAt { .. }
             | Self::Through { .. }
-            | Self::Meet { .. }
             | Self::FaceChart { .. } => None,
         }
     }
@@ -1391,10 +1377,6 @@ impl<R, S> PoseDef<R, S> {
                 at(PoseRead::Axis, axis, Is(K::Axis)),
                 at(PoseRead::Point, point, Is(K::Point)),
             ],
-            Self::Meet { a, b } => vec![
-                at(PoseRead::A, a, Is(K::Plane)),
-                at(PoseRead::B, b, Is(K::Plane)),
-            ],
             Self::Flip { pose } => vec![at(PoseRead::Pose, pose, Pose(PoseAdmits::Sensed))],
             Self::Carried { copy, pose } => vec![
                 (PoseRead::Copy, copy, None, crate::SlotKind::Placeable),
@@ -1427,7 +1409,6 @@ impl<R, S> PoseDef<R, S> {
             | Self::Pivot { .. }
             | Self::PivotAt { .. }
             | Self::Through { .. }
-            | Self::Meet { .. }
             | Self::Flip { .. }
             | Self::Carried { .. } => Vec::new(),
         }
@@ -1491,10 +1472,6 @@ impl<R, S> PoseDef<R, S> {
             Self::Through { axis, point } => PoseDef::Through {
                 axis: at(read, PoseRead::Axis, axis)?,
                 point: at(read, PoseRead::Point, point)?,
-            },
-            Self::Meet { a, b } => PoseDef::Meet {
-                a: at(read, PoseRead::A, a)?,
-                b: at(read, PoseRead::B, b)?,
             },
             Self::Flip { pose } => PoseDef::Flip {
                 pose: at(read, PoseRead::Pose, pose)?,
@@ -1742,8 +1719,6 @@ impl core::fmt::Display for PoseReadFault {
 pub enum PoseConstruction {
     /// [`PoseDef::Through`]: the point lies on the axis.
     Through,
-    /// [`PoseDef::Meet`]: the planes are parallel.
-    Meet,
     /// [`PoseDef::Cut`]: the two do not cross.
     Cut {
         /// The kind cut.
@@ -1788,10 +1763,6 @@ impl crate::Say for PoseConstruction {
             Self::Through => {
                 "the frame through an axis and a point has no x direction: the point lies on \
                  the axis. Recourse: read a point off the axis"
-            }
-            Self::Meet => {
-                "the planes are parallel, so they meet in no line. Recourse: read two planes \
-                 that cross"
             }
             Self::Cut { pose, by } => match (pose, by) {
                 (crate::VarKind::Plane, crate::VarKind::Axis) => {

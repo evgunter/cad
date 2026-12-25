@@ -6,7 +6,7 @@
 #![allow(clippy::expect_used, clippy::panic)]
 
 use crate::fixture;
-use editor_core::pose::{PoseDef, RoleRead};
+use editor_core::pose::{PoseDef, PoseRole, RoleRead};
 use editor_core::{Node, Operand};
 use fixture::{Recorder, len};
 use geom_core::Tol;
@@ -31,20 +31,35 @@ fn placed_on_a_meet(held_z: f64, angle: f64) -> [f64; 3] {
         slide: editor_core::straight(),
     });
     let top = fixture::plane_on(&r.doc, block, [0.0, 0.0, 1.0], [0.0, 0.0, 1.0]);
-    let held = fixture::plane_on(&r.doc, block, [0.0, 0.0, held_z], [0.0, 0.0, 1.0]);
+    // The lid or the floor, as it looks out.
+    let up = if held_z > 0.0 { 1.0 } else { -1.0 };
+    let held = fixture::plane_on(&r.doc, block, [0.0, 0.0, held_z], [0.0, 0.0, up]);
     let edge = fixture::axis_on(&r.doc, block, [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
     let spun = RoleRead::plain(Operand::Pose(Box::new(PoseDef::Spin {
         pose: top,
         about: edge.clone(),
         by: fixture::ang(angle),
     })));
-    let meet = Operand::Pose(Box::new(PoseDef::Meet { a: held, b: spun }));
+    let cut = PoseDef::Cut {
+        pose: held,
+        by: spun,
+    };
+    let meet = RoleRead::through(Operand::Pose(Box::new(cut)), PoseRole::Line);
+    // The same edge off the two faces as they look out, which runs down x.
+    let wall = fixture::plane_on(&r.doc, block, [0.0, 0.0, 1.0], [0.0, -1.0, 0.0]);
+    let lid = fixture::plane_on(&r.doc, block, [0.0, 0.0, 1.0], [0.0, 0.0, 1.0]);
+    let own = PoseDef::Cut {
+        pose: wall,
+        by: lid,
+    };
+    let own = RoleRead::through(Operand::Pose(Box::new(own)), PoseRole::Line);
     let target = fixture::space(&r.doc, block);
-    let placed = editor_core::Placed::of(
-        &r.doc,
-        vec![fixture::same(edge.read.clone(), meet)],
-        Vec::new(),
-    );
+    let mate = if up > 0.0 {
+        fixture::opposed(own, meet)
+    } else {
+        fixture::same(own, meet)
+    };
+    let placed = editor_core::Placed::of(&r.doc, vec![mate], Vec::new());
     let copy = r.insert(Node::place(
         editor_core::BodyRead::plain(Operand::Node(block)),
         Operand::Var(target),

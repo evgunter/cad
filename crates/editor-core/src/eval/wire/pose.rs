@@ -595,26 +595,6 @@ fn definition<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
                 .map_err(|e| degenerate(e.error, PoseConstruction::Through))?,
             )
         }
-        PoseDef::Meet { a, b: second } => {
-            let of_first = pose(a)?;
-            let frame = of_first.frame;
-            let (
-                PoseValue::Plane {
-                    normal: na,
-                    offset: ca,
-                },
-                PoseValue::Plane {
-                    normal: nb,
-                    offset: cb,
-                },
-            ) = (of_first.value, pose(second)?.read_into(&frame, b)?)
-            else {
-                unreachable!("the door admits two planes at a meeting line")
-            };
-            let (first, second) = ((*a, (na, ca)), (*second, (nb, cb)));
-            let line = meet(first, second, &frame, PoseConstruction::Meet)?;
-            in_frame(frame, PoseValue::Axis(line))
-        }
         PoseDef::Cut { pose: cut, by } => {
             let held = pose(cut)?;
             let frame = held.frame;
@@ -1454,7 +1434,6 @@ fn walk<T: Decide>(
                 PoseDef::Slide { .. } => arm::SLIDE,
                 PoseDef::Spin { .. } => arm::SPIN,
                 PoseDef::Through { .. } => arm::THROUGH,
-                PoseDef::Meet { .. } => arm::MEET,
                 PoseDef::Flip { .. } => arm::FLIP,
                 PoseDef::Carried { .. } => arm::CARRIED,
                 PoseDef::FaceChart { .. } => arm::FACE_CHART,

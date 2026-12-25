@@ -240,6 +240,8 @@ fn pose_admits_tags_are_stable() {
         (A::Sensed, "sensed"),
         (A::Slid, "slid"),
         (A::Heading, "heading"),
+        (A::Cut, "cut"),
+        (A::Cutter, "cutter"),
         (A::Any, "any"),
     ] {
         assert_eq!(crate::errors::pose_admits_tag(admits), word);

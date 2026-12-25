@@ -2149,7 +2149,10 @@ fn own_arms() -> Vec<(String, NodeErrorKind)> {
         row(
             "PoseDegenerate",
             NodeErrorKind::PoseDegenerate {
-                construction: editor_core::pose::PoseConstruction::Meet,
+                construction: editor_core::pose::PoseConstruction::Cut {
+                    pose: editor_core::VarKind::Plane,
+                    by: editor_core::VarKind::Plane,
+                },
             },
         ),
         row(

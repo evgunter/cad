@@ -1250,29 +1250,13 @@ impl<const N: usize> Driven<N> {
         }
     }
 
-    /// The first two copies' motions agree at a dual or over a box.
-    pub(crate) fn meets_alike(&self, tangents: bool) {
-        if tangents {
-            for q in [0.0, 0.2, -0.4] {
-                let seeded = EvalOptions {
-                    seeding: editor_core::Seeding::one(self.var("q")),
-                    ..EvalOptions::default()
-                };
-                let doc = self.at([q, 0.8, 0.4]);
-                let at = lane::<N, geom_core::Dual64>(&doc, self.copies, &seeded);
-                for (a, b) in at[0].iter().zip(&at[1]) {
-                    assert!(
-                        (a.value - b.value).abs() < 1e-12 && (a.deriv - b.deriv).abs() < 1e-11,
-                        "{a:?} {b:?}"
-                    );
-                }
-                assert!(at[0].iter().any(|a| a.deriv.abs() > 0.1), "premise");
-            }
-            return;
-        }
+    /// The width of the first copy's placement over a box of `q`, beside
+    /// what its two ends reach: the greatest ratio of an entry that moves.
+    pub(crate) fn boxed_over_members(&self) -> f64 {
+        let half = 0.01;
         let varying = editor_core::BoxAxis::Varying {
-            lo: -0.01,
-            hi: 0.01,
+            lo: -half,
+            hi: half,
         };
         let boxed = EvalOptions {
             param_box: Some(std::sync::Arc::new(editor_core::ParamBox::from_axes(
@@ -1280,15 +1264,17 @@ impl<const N: usize> Driven<N> {
             ))),
             ..EvalOptions::default()
         };
-        let at = self.held(&boxed);
-        for (a, b) in at[0].iter().zip(&at[1]) {
-            eprintln!("{a:?} {b:?}");
-            assert!(
-                (a.lo() - b.lo()).abs() < 1e-12 && (a.hi() - b.hi()).abs() < 1e-12,
-                "{a:?} {b:?}"
-            );
-        }
-        assert!(at[0].iter().any(|a| a.hi() - a.lo() > 1e-3), "premise");
+        let held = self.held(&boxed);
+        let [lo, hi] = [-half, half].map(|q| {
+            let doc = self.at([q, 0.8, 0.4]);
+            lane::<N, f64>(&doc, self.copies, &EvalOptions::default())
+        });
+        let over = held[0].iter().zip(lo[0].iter().zip(&hi[0]));
+        let ratios = over.filter_map(|(held, (lo, hi))| {
+            let reach = (hi - lo).abs();
+            (reach > 1e-6).then(|| (held.hi() - held.lo()) / reach)
+        });
+        ratios.reduce(f64::max).expect("an entry that moves")
     }
 
     /// The document with each variable set.
