@@ -41,3 +41,5 @@ against a plane is asked at its two ends. Boss: `HullSup` `[8, 0]` to
 `[2, 0]`, and a new `geom_brep::WithinBandRead::LineEnd` `[12, 0]`. Both
 tabs: `[18, 2]` to `[0, 2]`, and `[36, 0]`. The rows stay red for the
 causes above.
+
+2026-12-25 (LATHE): the boss's table also misses `profile::Gate::PathArcChord [0, 1]`, at c1fc8c4d34, 5d48996db2 and b0cdf9520a. Not bisected.
