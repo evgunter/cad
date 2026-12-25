@@ -324,7 +324,7 @@ pub fn line_wall_roots<T: Decide>(
     span: T,
     band: Band,
 ) -> Result<WallRoots<T>, WallRootFault> {
-    use super::pose::{Answers, EdgeFacePose, LineQuadric};
+    use super::pose::{Answers, LineQuadric};
     // The window that the roots are read in, `span` either side of the datum.
     let window = (T::zero() - span, span);
     let wall = (wall, radius);
@@ -342,25 +342,14 @@ pub fn line_wall_roots<T: Decide>(
             diag,
         }),
     };
-    // Whether a root is in the window: a length either way, since the line's
-    // direction is a unit one.
-    let in_the_window = |[a, b]: [T; 2]| {
-        let depth = |t: T| span - t.abs();
-        geom_core::k_stats::one_sided(
-            EdgeFacePose::Clearance,
-            Margin::of(depth(a).max(depth(b))),
-            band,
-            "a root not shown in the window says nothing of it",
-        )
-        .shows_positive()
-    };
     super::pose::past_a_clearance(
         super::pose::off_the_wall(line, wall, window, band),
         || Ok(WallRoots::Miss),
         read,
+        // A root in the window refutes the clearance by its own bound, which is
+        // then decided not clear: at the root the window is on the wall.
         |read| match *read {
             Ok(WallRoots::Miss) => Answers::Nowhere,
-            Ok(WallRoots::Two(roots)) if in_the_window(roots) => Answers::Meets,
             _ => Answers::Unsaid,
         },
     )

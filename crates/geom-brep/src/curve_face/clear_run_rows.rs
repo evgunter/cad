@@ -185,6 +185,45 @@ fn a_spiric_clear_of_a_plane_says_that_alone_however_it_leans() {
     }
 }
 
+/// **A line a hair inside `Kε` of a far wall is not said clear**: lines along the
+/// axis at ε = 1e-12, hundreds of metres from the origin and off the wall by
+/// within a thousandth of `Kε`, each told from `Kε` by the exact squares of its
+/// stored numbers. Red where the bound is asked with no room for its rounding.
+#[test]
+fn a_far_line_inside_the_escalation_is_not_said_clear() {
+    use geom_core::exact::Dd;
+    let band = Band::new(1e-12, 1e-11).unwrap();
+    let mut rng = test_utils::fuzz::start("clear-run-far-line");
+    let mut inside = 0;
+    for _ in 0..test_utils::fuzz::scaled(2000) {
+        let [cx, cy] = [0, 1].map(|_| rng.range(-900.0, 900.0));
+        let (r, turn) = (rng.log_uniform(1e-2, 90.0), rng.range(0.0, 6.3));
+        let from = r + band.escalate() * rng.range(0.999, 1.001);
+        let (x, y) = (cx + from * turn.cos(), cy + from * turn.sin());
+        let [dx, dy] = [(x, cx), (y, cy)].map(|(a, b)| Dd::of(a) - Dd::of(b));
+        let edge = Dd::of(r) + Dd::of(band.escalate());
+        if (dx * dx + dy * dy - edge * edge).hi() >= 0.0 {
+            continue;
+        }
+        inside += 1;
+        let line = Curve3::line(Point3::new(x, y, 0.0), geom_core::UnitVec3::exact_z());
+        let wall = Surface::Cylinder {
+            frame: geom::Frame::new(Point3::new(cx, cy, 0.0), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(r, Tol::witness()),
+        };
+        let bracket = geom_core::k_stats::Bracket::open();
+        let _ = cross(&Span::new(&line, (0.0, 1.0)), &wall, band);
+        let clear = (EdgeFacePose::Clearance.erased(), Sign::Positive);
+        let log = bracket.finish();
+        assert!(
+            log.verdicts.iter().all(|v| (v.predicate, v.sign) != clear),
+            "({x}, {y}) off the wall of {r} about ({cx}, {cy}); {}",
+            test_utils::fuzz::replay()
+        );
+    }
+    assert!(inside > 100, "{inside} drawn inside");
+}
+
 /// **A ray clear of a wall says that alone, over a box and at each member**:
 /// rays along the axis at the nominal and at no other member, half a metre off
 /// the wall on either side. Each answers a miss, and the whole records are one:
