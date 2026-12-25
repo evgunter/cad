@@ -392,8 +392,15 @@ fn a_try_that_fails_is_charged() {
             panic!("weights that move are a rational chart");
         };
         let rule = OuterRule::Rational(Box::new(q.integrand()));
-        rule.along((ku, kv), &Chord::between((0.0, 0.6), (1.0, 0.6)).unwrap())
+        let chord = TrimChord {
+            a: (pt(0.0), pt(0.6)),
+            b: (pt(1.0), pt(0.6)),
+            piece: None,
+            forward: true,
+            env: Interval::zero(),
+        };
+        Along::of_trim(&rule, (ku, kv), &[chord])
     });
-    assert!(read.0.is_some() && tried.0.is_none(), "{read:?} {tried:?}");
-    assert!(tried.1 >= read.1 && read.1 > 0, "{read:?} {tried:?}");
+    assert_eq!((read.left, tried.left), (0, 1));
+    assert!(tried.work >= read.work && read.work > 0);
 }
