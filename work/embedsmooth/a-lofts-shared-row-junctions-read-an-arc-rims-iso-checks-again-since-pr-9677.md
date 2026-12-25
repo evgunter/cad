@@ -27,6 +27,15 @@ PR 9677 states each strut and interior line rim as a shared row. Its edge certif
 
 At main bd8aaf0daa the pinned row `a_lofted_arc_wall_is_a_function_of_the_sections_bulge` fails its pin: it stops at the assertion before the pinned one, every bulge-dependent rim theorem read `(build 1, winding 0)`. The loop-winding walk's iso-boundary margins are now a gap times the wall's stretch as a bound (`stretch_ends`), one number with no bulge in it, so the row's filter (`revalue` with no parameter is `None`) keeps none of them. What the row counts is no longer in the walk, so it needs another count rather than another pin. (Found by LATHE's loft-exact-wall lane, 2026-12-25, on main and on its branch alike.)
 
+## The second row is a build now
+
+`a_sheath_on_its_blade_stops_where_its_walls_touch_on_the_rim` is
+`..._turns_where_its_walls_touch_on_the_rim` since LATHE's loft-exact-wall: the
+union cuts the rim where its crease turns, and builds. It counts no checks any
+more. On main `bd8aaf0daa` it already read 40, not the pinned 56; on that
+branch the whole build reads 248. So whether each rim is certified once is held
+by the first row alone, and a count for it wants a body of one shared rim.
+
 ## Fix
 
 Find the new reads. If a shared row's certificate re-derives a check that another reader of the same rim already certified, read it once, as the sheath's history asks ("the rim is certified once, in the reader"). Then lift the two pins, whose counts are still 1 extra and 52. If the reads are the shared row's own and cannot be shared, say so on the two rows and close this.
