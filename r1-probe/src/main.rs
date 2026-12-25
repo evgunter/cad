@@ -249,6 +249,7 @@ pub fn in_cup(p: V3, w: [f64; 4], k: [f64; 4], h: f64, r: f64, t: f64) -> Option
 mod attack;
 mod cost;
 mod cups;
+mod patch;
 mod script;
 mod survey;
 fn main() {

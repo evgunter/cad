@@ -46,6 +46,8 @@ pub fn main() {
                 }
             },
             "sub" => boolean(0), "uni" => boolean(1), "int" => boolean(2),
+            // patch <any> <opened> <operand> t px py pz nx ny nz
+            "patch" => { if let (Some(c), Some(b)) = (m.get(rest[0]), m.get(rest[1])) { let v = nums(&rest[2..]); patch::check(name, c, b, v[0], [v[1], v[2], v[3]], [v[4], v[5], v[6]]); } continue }
             // wind <any> <body> then `x,y,z` points: the winding number of the body's mesh at each
             "wind" => {
                 let Some(b) = m.get(rest[0]) else { println!("{}", missing()); continue };

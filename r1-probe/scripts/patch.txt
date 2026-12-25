@@ -1,0 +1,20 @@
+frustum d 20 18 14 15 0.1 -0.05 0.2 0 20
+fillet f d 4 upright 0
+open fo f 2 p 0 0 20 0 0 1
+patch fo fo f 2 0 0 20 0 0 1
+frustum g 20 18 14 15 0.5 0.5 -0.4 -0.4 12
+fillet gf g 5 upright 0
+open go gf 3 p 0 0 12 0 0 1
+patch go go gf 3 0 0 12 0 0 1
+open gb gf 1.5 p 0 0 12 0 0 1 p 0 0 0 0 0 1
+patch gb gb gf 1.5 0 0 12 0 0 1
+patch gb gb gf 1.5 0 0 0 0 0 1
+rev c 0 0,0 12,0 18,40 0,40
+frustum s 60 60 60 60 0 0 0 0 30
+move sm s 1 0 0.3 -1.3 0 -10 0
+int cs c sm
+info cs
+open co cs 2 p 0 20 0 0 1 0
+rev y 0 0,0 12,0 12,40 0,40
+int ys y sm
+info ys
