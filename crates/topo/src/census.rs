@@ -1892,10 +1892,9 @@ impl Declared {
     /// recorded on `f`, and what `w` shares with a face confirmed against `f`
     /// ([`Self::confirm`]). Where the two rest over an area, their shared edge
     /// lies in `f`'s plane, a seat. Where they are tangent, the pair's record
-    /// is of the line or the point that the two carriers meet at, and any
-    /// touch of the shared edge is on that: the edge and its ends are on
-    /// record where they touch, and are read as any other for what they do
-    /// elsewhere. A pair found and not recorded counts too: it is a finding of
+    /// is of all that the two carriers meet at, and any touch of the shared
+    /// edge is on that: the edge and its ends are on record where they touch,
+    /// and the edge is still read for what lies below the plane. A pair found and not recorded counts too: it is a finding of
     /// its own.
     fn held_on<T: Real>(&self, body: &Body<T>, w: FaceKey, f: FaceKey) -> stands_on::Held {
         let mut held = stands_on::Held::default();

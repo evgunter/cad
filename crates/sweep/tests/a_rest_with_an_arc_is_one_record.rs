@@ -83,7 +83,7 @@ fn a_recorded_pair_that_stays_unread_is_not_called_stale() {
         (4.0, 4.0, 0.0),
         (0.0, 4.0, 0.0),
     ];
-    let mut body = prism(square, 0.0);
+    let mut body = prism::<f64>(square, 0.0, 1.0);
     let (x, r) = (4.0 + 0.5 - 5.0 * tol().get().eps, 0.5);
     let round = bulge_loop(vec![
         (Point2::new(x, 2.0 - r), 1.0),
@@ -118,19 +118,6 @@ fn a_recorded_pair_that_stays_unread_is_not_called_stale() {
             .any(|e| matches!(e, topo::ValidationError::StaleContactDeclaration { .. })),
         "{refused:?}"
     );
-}
-
-/// The faces of `body` in the plane `z = 1`.
-fn at_the_seat(body: &Body<f64>) -> Vec<topo::FaceKey> {
-    body.faces()
-        .filter(|&(f, _)| match body.face_surface(f) {
-            Ok(geom::Surface::Plane { frame, .. }) => {
-                (frame.origin().z - 1.0).abs() < 1e-9 && frame.axis().z.abs() > 0.5
-            }
-            _ => false,
-        })
-        .map(|(f, _)| f)
-        .collect()
 }
 
 /// **A body at rest is clean once its seat's faces are on record**, the one
@@ -199,12 +186,12 @@ fn a_seat_with_an_arc_is_clean_with_its_pair_on_record() {
         ),
     ];
     for (what, below, above) in seats {
-        let mut body = prism(below, 0.0);
-        topo::graft_disjoint(&mut body, &prism(above, 1.0)).unwrap();
+        let mut body = prism::<f64>(below, 0.0, 1.0);
+        topo::graft_disjoint(&mut body, &prism(above, 1.0, 1.0)).unwrap();
         let validate =
             |records: &topo::ContactRecords| topo::validate_pseudomanifold(&body, records, tol());
         let left = validate(&topo::ContactRecords::default()).unwrap_err();
-        let [x, y] = at_the_seat(&body)[..] else {
+        let [x, y] = at_height(&body, 1.0)[..] else {
             panic!("{what}: two faces at the seat")
         };
         let (x, y) = (topo::Cell::Face(x), topo::Cell::Face(y));
