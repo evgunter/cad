@@ -211,17 +211,25 @@ there: a hull's bound never becomes a `T`.
 ### Check 4 at `Sym<Interval>` over a box of width `w`
 
 The quarter and the bulge of `by_turn_rows`, at the band `1e-3 / 1e-2`.
-At rest the quarter's envelope is `2.794061325e-4` and the bulge's
-`4.846765660e-5`.
+At rest the quarter's envelope is `2.794e-4` and the bulge's `4.847e-5`.
+*Before* is `38d2e339d`, which has neither this change nor
+`a-bound-answers-the-side-it-bounds`.
 
-| what moves by `w` | `w` | the answer |
-| --- | --- | --- |
-| the carrier, along the chart's axis | `1e-6` to `1e-1` | both certify, and the stored end is the resting one to `1e-9` of itself |
-| the carrier and the chart together, across the axis | `1e-6`, `1e-5`, `1e-4` | both certify: the quarter at `2.80e-4`, `2.89e-4`, `3.74e-4`, the bulge at `4.95e-5`, `5.84e-5`, `1.47e-4` |
-| the same | `1e-3` | both escalate, and not as final |
-| the same | `1e-2`, `1e-1` | `ResidualExceeded` |
+| what moves by `w` | `w` | before: quarter, bulge | now: quarter, bulge |
+| --- | --- | --- | --- |
+| the carrier, along the chart's axis | `1e-6` | `2.804e-4`, `4.947e-5` | at rest's, to `1e-9` of it |
+| | `1e-5` | `2.894e-4`, `5.847e-5` | the same |
+| | `1e-4` | `3.794e-4`, `1.485e-4` | the same |
+| | `1e-3`, `1e-2`, `1e-1` | undecided | the same |
+| the carrier and the chart together, across the axis | `1e-6` | `2.814e-4`, `5.046e-5` | `2.80e-4`, `4.95e-5` |
+| | `1e-5` | `2.989e-4`, `6.837e-5` | `2.89e-4`, `5.84e-5` |
+| | `1e-4` | `4.741e-4`, `2.475e-4` | `3.74e-4`, `1.47e-4` |
+| | `1e-3` | undecided, and told as final | undecided, and a split may settle it |
+| | `1e-2`, `1e-1` | `ResidualExceeded` | undecided, and a split may settle it |
 
-The first row is the case that the design's probe measured, and
-`a_record_holds_the_end_its_check_decided_on` holds it. In the rest the
+The first block is the case that the design's probe measured, and
+`a_record_holds_the_end_its_check_decided_on` holds it. In the second the
 width is the hull's own: `projected_hull_lane` reads a control's plain
 bracket before check 4 has a term to compute.
+`a_pair_translated_over_a_box_is_never_refused_as_a_miss` holds its last
+two lines, by the two changes together.
