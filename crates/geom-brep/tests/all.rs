@@ -127,6 +127,8 @@ mod closed_form_limb2;
 #[path = "cone_torus_pose.rs"]
 mod cone_torus_pose;
 
+#[path = "a_closed_box_reads_as_its_members.rs"]
+mod a_closed_box_reads_as_its_members;
 #[path = "a_cone_face_reads_no_datum_at_a_lever.rs"]
 mod a_cone_face_reads_no_datum_at_a_lever;
 #[path = "a_cylinder_face_reads_no_datum_at_a_lever.rs"]

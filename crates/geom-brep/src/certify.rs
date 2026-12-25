@@ -4280,6 +4280,14 @@ where
     ) -> Result<(Self, crate::curve_face::Candidates), crate::curve_face::StoreRefusal> {
         NurbsLane::<Self>::admit_stored(found, carrier, surface, band)
     }
+
+    fn lifted(
+        at: Self,
+        _residual: impl Fn(Self) -> Self,
+        _slope: impl Fn(Self) -> Self,
+    ) -> Result<Self, crate::curve_face::StoreRefusal> {
+        Ok(at)
+    }
 }
 
 /// **A [`NurbsLane`] as a pass that runs at every scalar holds it**: the

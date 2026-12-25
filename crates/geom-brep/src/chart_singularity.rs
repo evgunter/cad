@@ -2104,11 +2104,14 @@ mod corner_rows {
         Band::linear(Tol::witness()).unwrap()
     }
 
+    /// Where a point lies on the loops, or what is left unread.
+    type Place<T> = Result<Option<Lies<T>>, Unread<T>>;
+
     /// Where the origin lies on a right-angled triangle whose corner stands
     /// at `(p, 0)`, its two legs a unit long and leaving it away from the
     /// origin, the corner itself listed last (`2`); and how often a corner
     /// is read on the log, and whether anything is left open there.
-    fn placed<T: StoresFoot>(p: T) -> (Result<Option<Lies<T>>, Unread<T>>, usize, bool) {
+    fn placed<T: StoresFoot>(p: T) -> (Place<T>, usize, bool) {
         let (o, h) = (T::zero(), T::from_f64(core::f64::consts::FRAC_1_SQRT_2));
         let at = |x: T, y: T| Point3::new(p + x, y, o);
         let (c, d, b) = (at(h, h), at(h, -h), at(o, o));
