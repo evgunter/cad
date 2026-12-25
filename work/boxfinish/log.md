@@ -7277,3 +7277,16 @@ answers at `f64` at the least tolerance, against main.
   longer cancel (rows, PR 11221).
 - **A corner that a round leaves**: the cure (the sine between a line in and another edge asked before the meeting
   that divides by it) is read and right, on my own reading. It goes to its own PR.
+
+## 2026-12-25 20:39Z — PR 11225 merged; PR 11199 back from review; PR 11227 in review
+
+- **PR 11225 merged** (1cbb585ac27): which side a section's cover lies on is asked of every point, and all that
+  decide must agree. One point in the band no longer silences the others.
+- **PR 11199's review: approve with fixes, two MAJORs, both taken.** Two pins of whole records in editor-core's slow
+  set had moved unseen by the hosted fast set. And the arm for two whole circles was chosen on a reading whose open
+  answer was then dropped. **Where a reading replaces another, every crate's tests are searched for a pin that names
+  it, slow set included. What is left open beside an answer stands, unless the place that goes past it says why.**
+- **PR 11227 is in a single FULL review** at 8dea99871d8: the drive's ladder ends with an attempt at a 1024-bit ring,
+  asked only what the 256-bit bound stopped. By its author's count 1,462 of 1,600 random operations certify, where
+  1,350 did, none is lost, and the documents measured cost the same.
+- **The quarter ball's cure** is written, stacked on PR 11138: against a plane, a conic arc is bounded over its own run.
