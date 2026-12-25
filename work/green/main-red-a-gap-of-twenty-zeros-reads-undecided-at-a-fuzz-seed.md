@@ -20,3 +20,7 @@ PR 10545's CI (run 51564480022, `test (kernel)`) met it. The seed replays red lo
 ## Done when
 
 The row is green at that seed, or the row's sampling avoids the pose class with a stated reason. Either way, the seed replays green.
+
+2026-12-25: a torus and a cone read undecided too, at ε 1e-6 in the row, on the
+seed `0x9f6a0e069eb1232d` at effort 1 (pose 20, kind 2, 0 m out), on main
+`0c655141f8` and on PR 10814's `673b9dbd67`. So it is not the cylinder's alone.
