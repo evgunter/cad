@@ -11946,13 +11946,14 @@ pub(crate) fn wedge_holds_tied<N: geom_core::decision::Names, T: Decide>(
     a: WedgeSide<T>,
     b: WedgeSide<T>,
     d: WedgeSide<T>,
-    TiedPairs {
+    tied: TiedPairs,
+    band: Band,
+) -> Result<bool, N::Escalation> {
+    let TiedPairs {
         turn,
         after,
         before,
-    }: TiedPairs,
-    band: Band,
-) -> Result<bool, N::Escalation> {
+    } = tied;
     let off = |x: WedgeSide<T>| move |y: WedgeSide<T>| n.dot(x.dir.get().cross(y.dir.get()));
     let read = |name: N, x: WedgeSide<T>, y: WedgeSide<T>| {
         y.decide(x, (name, names.straddle()), off(x)(y), band)

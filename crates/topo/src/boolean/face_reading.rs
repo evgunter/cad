@@ -523,6 +523,8 @@ fn past_an_end<T: geom_brep::ScalarLanes + StoresCrossing + Bounds>(
         if leaves_at_the_end(surface, span, &from(end), band) {
             continue;
         }
+        // question-mark: which — the end the span was listed at, then its twin: the one point's
+        // stretches, either of which may hold the event.
         let read = on_the_stretch(y, (face_is, face), surface, span, end, band)?;
         if !matches!(read, OnTheTrim::Apart) {
             return Ok(read);
@@ -555,8 +557,13 @@ fn leaves_at_the_end<T: Decide>(
     [from.at() - step, from.at() + step].into_iter().any(|s| {
         let at = span.carrier().eval(s.max(t0).min(t1));
         foot(surface, at).is_some_and(|(off, _, _)| {
-            let past = Margin::of(off.abs() - band.zero_width().at::<T>());
-            geom_core::k_stats::prove(FaceReadingRead::EndLeft, past) == Ok(Sign::Positive)
+            geom_core::k_stats::one_sided(
+                FaceReadingRead::EndLeft,
+                Margin::of(off.abs() - band.zero_width().at::<T>()),
+                Band::least(),
+                "the stretch is read against the boundary",
+            )
+            .shows_positive()
         })
     })
 }

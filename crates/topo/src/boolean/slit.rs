@@ -3014,9 +3014,10 @@ fn walls_inside<T: geom_brep::ScalarLanes>(
                 let back = turns_back(
                     (surface(wall), surface(f)),
                     curve.carrier().value_view().eval(at.without_tangent()),
-                    (into, normal, floor),
+                    [into, normal, floor, dir.map(Real::without_tangent)],
                     arm.below().length(),
                     band,
+                    refused,
                 )?;
                 (leans == Sign::Negative) != back
             }
@@ -3208,25 +3209,25 @@ const RIDER_WALL_SIDE_ROWS: geom_brep::ReachRows<SlitRead, geom_brep::EverySign>
 /// wall is on the side that it bends to.
 ///
 /// Square to the edge the wall parts from the floor as `lean·r + bend·r²/2` at
-/// `r` off it, to second order ([`geom_brep::implicit_graph_acceleration`]). It
-/// is across at its reach where that is decided so (`SlitRead::RiderWallTurns`),
-/// and how far it goes before, `lean²/(2·|bend|)` at `|lean/bend|`, is decided
-/// against the band (`SlitRead::RiderWallDips`). `into` is the wall's unit
-/// direction off the line, `normal` and `floor` the two outward normals at `p`.
+/// `r` off it, to second order ([`geom_brep::implicit_graph_acceleration`]). The
+/// farthest it goes to the lean's side within its reach is decided against the
+/// band (`SlitRead::RiderWallDips`), as the census reads the same wall beside a
+/// touch, and where that is Zero so is how far across it is at its reach
+/// (`SlitRead::RiderWallTurns`). `into` is the wall's unit direction off the
+/// line, `normal` and `floor` the two outward normals at `p`, and `line` the
+/// edge's direction. A spline has no such bend here, and its lean answers.
 ///
 /// # Errors
 ///
-/// That distance in the band's gap.
+/// Either distance in the band's gap; `refused(Tangent)` for a wall that is on
+/// neither side by more than the band.
 fn turns_back<T: Decide>(
     (wall, floor_is): (&geom::Surface<T>, &geom::Surface<T>),
     p: Point3<T::Value>,
-    (into, normal, floor): (
-        geom_core::Vec3<T::Value>,
-        geom_core::Vec3<T::Value>,
-        geom_core::Vec3<T::Value>,
-    ),
+    [into, normal, floor, line]: [geom_core::Vec3<T::Value>; 4],
     below: T::Value,
     band: Band,
+    refused: impl Fn(EdgeInFaceGap) -> BooleanError,
 ) -> Result<bool, BooleanError> {
     if [wall, floor_is].iter().any(|s| s.spline_chart().is_some()) {
         return Ok(false);
@@ -3236,22 +3237,22 @@ fn turns_back<T: Decide>(
     };
     let half = <T::Value as Real>::from_f64(0.5);
     let lean = into.dot(floor);
-    let along = (into - floor * lean).normalize();
-    let away = bend(wall, into, normal) * normal.dot(floor)
+    let along = floor.cross(line).normalize();
+    let bend = bend(wall, into, normal) * normal.dot(floor)
         - bend(floor_is, along, floor) * along.dot(into).powi(2);
-    let out = geom_core::k_stats::one_sided(
-        SlitRead::RiderWallTurns,
-        Margin::of(-(lean * below + away * below.powi(2) * half) * lean / lean.abs()),
-        band,
-        "the wall is not across at its reach, and its side is the first order's",
-    );
-    if !out.shows_positive() {
+    // The bend that turns the wall back from the lean's side.
+    let steep = lean.abs();
+    let back = (-(bend * lean / steep)).max(T::Value::zero());
+    let r = steep * below / steep.max(back * below);
+    let dips = Margin::of(r * (steep - back * r * half));
+    if crate::validate::decide(SlitRead::RiderWallDips, dips, band)? != Sign::Zero {
         return Ok(false);
     }
-    let dips = Margin::of(lean.powi(2) * half / away.abs());
-    crate::validate::decide(SlitRead::RiderWallDips, dips, band)
-        .map(|dip| dip == Sign::Zero)
-        .map_err(BooleanError::from)
+    let across = Margin::of(below * (back * below * half - steep));
+    match crate::validate::decide(SlitRead::RiderWallTurns, across, band)? {
+        Sign::Positive => Ok(true),
+        Sign::Zero | Sign::Negative => Err(refused(EdgeInFaceGap::Tangent)),
+    }
 }
 
 /// **Whether a wall lying on the floor's own sheet along the line goes
