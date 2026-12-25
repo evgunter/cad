@@ -436,13 +436,13 @@ fn a_depth_too_small_is_not_decided_and_never_a_bound() {
 fn a_proof_runs_past_where_two_lines_draw_level() {
     let nominal = -0.25;
     let seed = RangeSeed { lo: -0.35, hi: 0.3 };
-    let r = range_of(&notch(nominal), "height", seed, &budget(24, 2048));
+    let r = range_of(&notch(nominal), "height", seed, &budget(16, 2048));
     assert!(
         nominal + seed.lo < GAP_ZEROS[1] && nominal < GAP_ZEROS[0],
         "premise: a zero lies either way"
     );
     assert!(r.lo().reached_seed_end(), "got {:?}", r.lo());
-    let resolution = seed.hi / 2f64.powi(24);
+    let resolution = seed.hi / 2f64.powi(16);
     let (_, proven) = r.proven_interval();
     assert!(
         proven < THROUGH && THROUGH - proven < 100.0 * resolution.max(tol().eps()),

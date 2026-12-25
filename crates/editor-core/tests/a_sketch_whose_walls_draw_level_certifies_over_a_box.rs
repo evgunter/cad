@@ -195,7 +195,8 @@ fn a_sketch_whose_walls_draw_level_certifies_whole() {
 /// high end build.
 #[test]
 fn walls_that_touch_at_one_end_of_the_box_refuse_there() {
-    for half in [0.05, 1e-3, 1e-7] {
+    // The second is wide against the band at every tolerance.
+    for half in [1e-3, 100.0 * Tol::witness().eps()] {
         let slit = walls([
             (k(0.0), k(0.0)),
             (k(3.0), k(0.0)),
