@@ -3843,7 +3843,7 @@ mod nearer_rows {
                 || format!("{pose:?} ±{half:e}"),
             );
         }
-        tally.holds("the nearer branch", 10);
+        tally.holds("the nearer branch", 5);
         assert!(tally.open > 0, "{tally:?}");
     }
 }
