@@ -448,19 +448,21 @@ pub(crate) fn cylinder_patch_turned(
             tol,
         )
         .unwrap();
-    body.mef(
-        MefSite::Chords {
-            he1: top.he_minus,
-            he2: bottom.he_plus,
-        },
-        EdgeCurveSpec::line_between(p(0.0, 1.0), p(0.0, 0.0)),
-        FaceSurface::Shared {
-            key: cylinder,
-            sense: geom_brep::FaceSense::AGAINST,
-        },
-        tol,
-    )
-    .unwrap();
+    let back = body
+        .mef(
+            MefSite::Chords {
+                he1: top.he_minus,
+                he2: bottom.he_plus,
+            },
+            EdgeCurveSpec::line_between(p(0.0, 1.0), p(0.0, 0.0)),
+            FaceSurface::Inherit,
+            tol,
+        )
+        .unwrap()
+        .face;
+    // The far side of the sheet, whose loop runs the other way round.
+    body.set_face_sense(back, geom_brep::FaceSense::AGAINST)
+        .unwrap();
     crate::mint_pcurves(&mut body, tol)?;
     Ok(body)
 }
@@ -552,16 +554,21 @@ pub(crate) fn cone_patch_turned(turn: f64) -> Result<Body<f64>, super::PcurveMin
             tol,
         )
         .unwrap();
-    body.mef(
-        MefSite::Chords {
-            he1: top.he_minus,
-            he2: bottom.he_plus,
-        },
-        EdgeCurveSpec::line_between(p(0.0, z1), p(0.0, z0)),
-        FaceSurface::Inherit,
-        tol,
-    )
-    .unwrap();
+    let back = body
+        .mef(
+            MefSite::Chords {
+                he1: top.he_minus,
+                he2: bottom.he_plus,
+            },
+            EdgeCurveSpec::line_between(p(0.0, z1), p(0.0, z0)),
+            FaceSurface::Inherit,
+            tol,
+        )
+        .unwrap()
+        .face;
+    // The far side of the sheet, whose loop runs the other way round.
+    body.set_face_sense(back, geom_brep::FaceSense::AGAINST)
+        .unwrap();
     crate::mint_pcurves(&mut body, tol)?;
     Ok(body)
 }
@@ -1209,19 +1216,21 @@ fn a_sphere_patch_anywhere_in_latitude_reads_in_the_charts_region() {
             -va + sh,
         )
         .unwrap();
-        body.mef(
-            MefSite::Chords {
-                he1: tp.he_minus,
-                he2: b.he_plus,
-            },
-            left,
-            FaceSurface::Shared {
-                key: sphere,
-                sense: geom_brep::FaceSense::AGAINST,
-            },
-            tol,
-        )
-        .unwrap();
+        let back = body
+            .mef(
+                MefSite::Chords {
+                    he1: tp.he_minus,
+                    he2: b.he_plus,
+                },
+                left,
+                FaceSurface::Inherit,
+                tol,
+            )
+            .unwrap()
+            .face;
+        // The far side of the sheet, whose loop runs the other way round.
+        body.set_face_sense(back, geom_brep::FaceSense::AGAINST)
+            .unwrap();
         super::mint_pcurves(&mut body, tol).unwrap();
         let label = format!("far {far} [{va}, {vb}]");
         assert_eq!(super::validate_pcurves(&body, band), vec![], "{label}");

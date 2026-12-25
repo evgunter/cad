@@ -27,7 +27,7 @@ use topo::construction::Construct;
 use geom::Surface;
 use geom_core::{Band, Point3, Tol, Vec3};
 use topo::construction::FaceSurface;
-use topo::test_support::{CylFrame, cyl_wall_sheet};
+use topo::test_support::{CylFrame, cyl_wall_sheet, set_sheet_sense};
 use topo::{Body, ChartOverlap, ChartRegionError, FaceKey, glued_pair_overlap};
 
 fn band() -> Band {
@@ -659,6 +659,8 @@ fn tie_pair<T: geom_core::Decide + topo::AtRestPolicy + geom_core::real::Certifi
         (0.0, 1.0),
         Tol::witness(),
     );
+    let sense = geom_brep::FaceSense::AGAINST;
+    set_sheet_sense(&mut body_a, fa, sense, Tol::witness());
     let mut body_b = Body::<T>::new();
     let fb = cyl_wall_sheet(
         &mut body_b,
@@ -670,6 +672,7 @@ fn tie_pair<T: geom_core::Decide + topo::AtRestPolicy + geom_core::real::Certifi
         (-0.3, 0.3),
         Tol::witness(),
     );
+    set_sheet_sense(&mut body_b, fb, sense, Tol::witness());
     glued_pair_overlap(
         &body_a,
         fa,
