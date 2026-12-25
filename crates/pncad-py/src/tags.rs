@@ -533,6 +533,7 @@ pub fn slot_id_tag(slot: &SlotId) -> &'static str {
         SlotId::Profile { .. } => "program",
         SlotId::Operand(operand) => operand_slot_tag(operand),
         SlotId::Index { .. } => "index",
+        SlotId::LeftOut { .. } => "left_out",
         SlotId::ValueSlide { .. } => "value_slide",
         SlotId::ValueSpin { .. } => "value_spin",
         SlotId::StationSlide { .. } => "station_slide",
@@ -621,6 +622,8 @@ pub fn input_fault_tag(fault: &pncad::document::InputFault) -> &'static str {
     match fault {
         F::IndexedFamily => "indexed_family",
         F::IndexRank { .. } => "index_rank",
+        F::LeftOutRank { .. } => "left_out_rank",
+        F::LeftOutTwice { .. } => "left_out_twice",
     }
 }
 
@@ -1085,6 +1088,7 @@ pub fn node_error_tag(class: NodeErrorClass) -> &'static str {
         // order, and an index whose count did not evaluate or evaluated
         // outside the counts an index holds.
         C::MemberOutOfRange => "member_out_of_range",
+        C::MemberLeftOut => "member_left_out",
         C::MemberRefused => "member_refused",
         C::TwoBinders => "two_binders",
         C::YieldsNothing => "yields_nothing",
@@ -1225,6 +1229,7 @@ pub fn node_inner_kind_tag(kind: &NodeErrorKind) -> Option<&'static str> {
         NodeErrorKind::PastSessionBox { .. } => None,
         NodeErrorKind::UnfinishedLeaf { .. } => None,
         NodeErrorKind::MemberOutOfRange { .. } => None,
+        NodeErrorKind::MemberLeftOut { .. } => None,
         // The member's own refusal crosses in the message.
         NodeErrorKind::MemberRefused { .. } => None,
         NodeErrorKind::TwoBinders { .. } => None,

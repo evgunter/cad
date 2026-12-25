@@ -183,14 +183,15 @@ const FLOOR_SHARE: f64 = 1.0 / 1_099_511_627_776.0;
 /// the sooner). A crossing's own bracket is closed by the residual's
 /// bisection ([`closed`]), which halves to adjacent scalars.
 ///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
-/// a joined bracket's candidate is the middle it reached, and the span's end
+/// A joined bracket's candidate is the middle it reached, and the span's end
 /// where none read on.
+// work-bound: construction — the middle reached is a joined bracket's candidate, and the span's end where none reads on
 const BISECTIONS: u32 = 64;
 
 /// The most steps a shallow bracket's undecided end takes outward within
 /// its monotone stretch ([`closed`]), each doubling the bracket: from a
 /// float step, past the stretch's whole length.
+// work-bound: unspendable — the doublings pass the stretch's whole length first
 const WIDENINGS: usize = 1100;
 
 /// One piece of the composite: its parameter's ends at the scalar, their
@@ -1818,6 +1819,7 @@ fn near_end<T: Decide>(
 /// The doublings [`outward`] takes to its longest continuation, the
 /// piece's whole width, from its shortest, and the halvings that then
 /// bring its reach in: a bound needs no closer a stop.
+// work-bound: unspendable — every start is tried until one reads across, and every halving runs: how near a stop bounds the reach turns on it
 const DOUBLINGS: u32 = 20;
 
 /// The halving's share.

@@ -238,6 +238,8 @@ mod one_reader_review;
 mod open_on_selection;
 #[path = "open_on_selection_review.rs"]
 mod open_on_selection_review;
+#[path = "open_steps.rs"]
+mod open_steps;
 #[path = "outline_held.rs"]
 mod outline_held;
 #[path = "panel_display.rs"]
