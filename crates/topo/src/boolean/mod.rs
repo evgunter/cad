@@ -1068,12 +1068,13 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
                 "how far an end of an edge of the body lies off the plane of a face of it"
             }
             R::EdgeFaceSide => "which side of a face's plane an end of an edge lies on",
-            R::EdgesGap | R::EdgesGapStraddle => {
-                "how far apart two straight edges of the body pass where they come closest"
+            R::EdgesCross => "whether two straight edges of the body cross clear of their ends",
+            R::EdgesGap => "how near a straight edge of the body comes to the line of another",
+            R::EdgesSpan => {
+                "how far an end of a straight edge of the body stands from the line of another"
             }
-            R::EdgesSpan | R::EdgesSpanStraddle => {
-                "whether the point where two straight edges of the body come closest lies inside \
-             both"
+            R::EdgesBeside => {
+                "whether a straight edge of the body lies beyond an end of another along it"
             }
             R::BoundEnd => "whether a point on an edge of the body lies at one of its ends",
             R::BoundVertex => "whether a vertex of a face lies at a point on an edge of the body",
@@ -3031,7 +3032,7 @@ fn side_of_all<T: Decide>(
         BooleanSiteRead::CoverSide,
         || {
             // any-climb: pin — a_decided_corner_names_the_side_past_one_in_band
-            match climb_agreeing(residuals, side_of, |one, other| one == other) {
+            match climb_agreeing::<T, _, _, _>(residuals, side_of, |one, other| one == other) {
                 Ok(Climb::Answered { answer, .. }) => Ok(Answered::<Sign, ()>::bare(answer)),
                 Ok(Climb::Passed) => Ok(Answered::bare(Sign::Zero)),
                 Ok(Climb::Undecided(first)) => Err(Some(by_width.get().unwrap_or(first))),
