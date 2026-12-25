@@ -11433,7 +11433,7 @@ fn seg_content_tag(tag: SegTag) -> u8 {
         S::BandSection => 58,
         S::HostFoot => 59,
         S::ConventionalVertex => 60,
-        S::Copy => 67,
+        S::Copy => 69,
         S::BandFace => 34,
         S::BandTrim => 35,
         S::BandFoot => 36,
