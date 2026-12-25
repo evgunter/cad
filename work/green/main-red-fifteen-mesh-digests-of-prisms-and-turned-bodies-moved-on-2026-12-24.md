@@ -38,3 +38,15 @@ re-takes them. The other fifteen read the same on main and on the PR:
 
 Which merge moved them, and what in the meshes moved (positions, triangles or
 their order). Look at that before the digests are taken again.
+
+**On plain main at `da49fa7410` (2026-12-25)** nineteen pairs of bodies that are not re-taken lofts are off. The table's
+stand but for `wide_tilted_above`, which moved again, and the two `tilted` bodies joined:
+
+| body | δ | now | committed |
+|---|---|---|---|
+| `tilted_above` | 0.1 | `892f8bc019d132d2` | `469c91a01a6fea5a` |
+| `tilted_above` | 0.01 | `2082326ee73f1280` | `36fed5b3683a54f8` |
+| `tilted_below` | 0.1 | `97271c5faf1455c0` | `8c4ab323baac74d0` |
+| `tilted_below` | 0.01 | `be83fb6cd7891a98` | `677271a2b4520588` |
+| `wide_tilted_above` | 0.0393 | `20a503cbdb7ad812` | `92024bf579cf0cd2` |
+| `wide_tilted_above` | 1 | `5385884ca13ab1fe` | `f7bf3ffc3d099d94` |
