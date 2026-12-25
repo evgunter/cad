@@ -296,7 +296,7 @@ pub(crate) fn the_control_tongue_is_embedded_in_each_pose_that_builds() {
 /// pair is `Embedded` at `y0` of `1e-2`, `1e-3` and `1e-4`: the cells off
 /// `S` that distance does not clear go to the angle reading, on the
 /// strip or on their own cells. While distance read them it refused the
-/// last two at the depth floor. With
+/// last two at the depth budget. With
 /// `T` starting at `S`'s end (`xt = 1`) at `y0 = 1e-3` the pair is
 /// refused at their edge, not pinned here.
 #[test]
@@ -1008,7 +1008,7 @@ fn a_thin_wedge_whose_hinge_ends_at_an_obtuse_corner_is_embedded() {
 /// quadrant on the hinge whose sine is the wedge's whole `phi`.
 /// The row reads `A`, `B` alone: the wall `c4–c0–d4` is a needle
 /// `0.03·phi` across, which `B` against it leaves `Uncertified` at the
-/// depth floor at `Interval` at a tight ε, a reading this row is not
+/// depth budget at `Interval` at a tight ε, a reading this row is not
 /// about. At 1e-12 the hinge mirrored did not build (refused at
 /// `carrier_on_surface`); at every leg measured, the least ε included,
 /// both poses build and are read.

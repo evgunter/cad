@@ -8,7 +8,7 @@ priority: P1
 cost: M
 ---
 
-`path_legs` (`crates/editor-core/src/eval/wire.rs:7022`) emits nothing at a
+`path_legs` (`crates/editor-core/src/eval/wire.rs:7047`) emits nothing at a
 `JointKind::Tangent`, taking the leaving leg to depart exactly along the
 arriving one. Some doors declare a joint tangent after a check at the
 tolerance `ε` over the leg's own arm. A leg of length `a` may then tilt by
@@ -21,19 +21,19 @@ and "off" is its end cap's centre against the path's own end:
 
 | the 1 mm leg | off |
 |---|---|
-| `tangent_arc_to` or `arc_to(End)`, its target 9e-10 off the ray | 1.8e-5 m |
+| `arc_to(End)`, its target 9e-10 off the ray | 1.8e-5 m |
 | `arc_to(Bulge)`, tilted 9e-7 rad | 9.0e-6 m |
 | `arc_to(Center)`, tilted 9e-7 rad | 9.0e-6 m |
 | `continue_to`, its target 9e-10 off the line | 9e-10 m |
 
 - **The straight case of a tangent arc** (`tangent_arc_geom`,
-  `crates/profile/src/path.rs:4798`) draws the chord as a line when the
+  `crates/profile/src/path.rs:4853`) draws the chord as a line when the
   target reads on the departure line, and then gives the departure
   reflected across that chord as the end tangent, which is twice the tilt.
   It needs no arc mode checked from a bound direction.
 - **An arc whose own data fix its departure** (`Bulge`, `Via`, `Center`
   after `.tangent()`) keeps its own tangent at both ends.
-- `continue_to` is not affected: the leg after it leaves along the carrier
+- `continue_to`, and `line_to` after `.tangent()`, are not affected: the leg after leaves along the carrier
   that both share, not along the short chord.
 
 Two fixes that would each hold the whole path within a few `ε`: the

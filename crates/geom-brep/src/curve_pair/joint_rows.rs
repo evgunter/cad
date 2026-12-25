@@ -13,7 +13,7 @@
 //! find** a wild place leaves a refusal, or the meetings the pair has.
 //! With two it may lose one: a place in the ring of a meeting already found
 //! is taken for that meeting, unread
-//! (`work/cpair/a-polished-pair-in-a-found-meetings-ring-is-dropped-unread.md`).
+//! (`work/shell/a-polished-pair-in-a-found-meetings-ring-is-dropped-unread.md`).
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 

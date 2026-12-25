@@ -208,8 +208,8 @@ pub use ::profile::{
 pub use ::profile::{
     ArcLen, ArcSide, ArrivesTangent, Bulge, Center, ClosedLoop, ContinueTarget, CornerReason,
     CornerRefusal, CornerWindow, End, LineTarget, OntoTarget, Open, OpenPath, PartialPath,
-    PathError, PathNoCornerReason, Radius, Start, Sweep, TangentArcTarget, Via, circle,
-    circle_split, ellipse, rectangle,
+    PathError, PathNoCornerReason, Radius, Start, Sweep, Via, circle, circle_split, ellipse,
+    rectangle,
 };
 // **The profile refusals' own payload vocabulary**, carried beside
 // the refusals for the reason the blend four ride in group 3: a

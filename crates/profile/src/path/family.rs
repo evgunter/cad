@@ -144,8 +144,8 @@ use super::verbs::{
 };
 use super::{
     Core, Curve, Drawn, Emitted, Flavor, HasAng, HasPos, Incoming, NoAng, NoPos, Open, PAIRED,
-    PartialPath, PathError, Plain, SeamArrival, Start, TangentArcTarget, Tip, UnitVec2,
-    WithIncoming, in_state, leg_end_tip, linear_band, seam_joint,
+    PartialPath, PathError, Plain, SeamArrival, Start, Tip, UnitVec2, WithIncoming, in_state,
+    leg_end_tip, linear_band, seam_joint,
 };
 
 // ------------------------------------------------------------------
@@ -2051,14 +2051,32 @@ impl<T: ArcCarrierScalar, F: Flavor> ArcLeg<T, F, HasAng> for ArcLen<T> {
     }
 }
 
-impl<T: ArcCarrierScalar, F: Flavor, Tgt: TangentArcTarget<T, F>> ArcLeg<T, F, HasAng>
-    for End<Tgt>
-{
-    type Out = Tgt::Out;
+impl<T: ArcCarrierScalar, F: Flavor> ArcLeg<T, F, HasAng> for End<Point2<T>> {
+    type Out = Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T>>;
     fn leg_from(mut path: PartialPath<T, HasPos<F>, HasAng>, spec: Self, tol: Tol) -> Self::Out {
         path.core.record(Step::ArcTo(ArcData::End {
-            target: spec.p.to_wire(),
+            target: Target::Point(spec.p),
         }));
-        Tgt::tangent_arc_from(path, spec.p, tol)
+        path.arc_end_at_point(spec.p, tol)
+    }
+}
+
+impl<T: ArcCarrierScalar, F: Flavor> ArcLeg<T, F, HasAng> for End<Start> {
+    type Out = Result<ClosedLoop<T>, PathError<T>>;
+    fn leg_from(mut path: PartialPath<T, HasPos<F>, HasAng>, _spec: Self, tol: Tol) -> Self::Out {
+        path.core.record(Step::ArcTo(ArcData::End {
+            target: Target::Start,
+        }));
+        path.arc_end_at_start(SeamArrival::Undeclared, tol)
+    }
+}
+
+impl<T: ArcCarrierScalar, F: Flavor> ArcLeg<T, F, HasAng> for End<super::ArrivesTangent> {
+    type Out = Result<ClosedLoop<T>, PathError<T>>;
+    fn leg_from(mut path: PartialPath<T, HasPos<F>, HasAng>, _spec: Self, tol: Tol) -> Self::Out {
+        path.core.record(Step::ArcTo(ArcData::End {
+            target: Target::StartArriving,
+        }));
+        path.arc_end_at_start(SeamArrival::Checked, tol)
     }
 }

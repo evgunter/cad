@@ -4,6 +4,7 @@ kind: issue
 title: Main red at ε 1e-6: a_section_edge_imports_in_either_sense asks a volume pad of 1e-6 of the volume, and reads 1.8e-4
 status: open
 opened: 2026-12-24
+priority: P2
 ---
 
 Found by `exch/printed-on-built` running the `step-import` suite at each ε

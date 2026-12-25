@@ -285,8 +285,6 @@ pub enum ProgramStep<S = crate::VarId> {
         /// The authored endpoint (`Start` closes).
         target: ProgramTarget<S>,
     },
-    /// `tangent_arc_to(target)`.
-    TangentArcTo(ProgramTarget<S>),
     /// `arc_onto(target)` — the arc whose END tangent the following
     /// director names; `Start.arrives_tangent()` closes at the verb.
     ArcOnto(ProgramTarget<S>),
@@ -2188,7 +2186,7 @@ macro_rules! step_roles {
             P::Tangent | P::Cusp | P::CloseTo | P::AlongTrace { .. } => {}
             P::Turn(e) => $out.push((A::TurnVal, e)),
             P::Line(e) => $out.push((A::Length, e)),
-            P::LineTo(t) | P::ContinueTo(t) | P::TangentArcTo(t) | P::ArcOnto(t) => {
+            P::LineTo(t) | P::ContinueTo(t) | P::ArcOnto(t) => {
                 target_roles!(t, false, $out)
             }
             P::ArcTo(spec) => spec_roles!(spec, false, $out),
@@ -2417,6 +2415,21 @@ impl<S> LoopProgram<S> {
             | LoopProgram::CircleSplit { .. }
             | LoopProgram::Ellipse { .. }
             | LoopProgram::Rectangle { .. } => None,
+        }
+    }
+
+    /// **Whether this loop is written as one circle**, a block's as the
+    /// loop it repeats: a `circle_split` in two draws the same two arcs,
+    /// and they are its author's.
+    #[must_use]
+    pub fn draws_a_circle(&self) -> bool {
+        match self {
+            LoopProgram::Circle { .. } => true,
+            LoopProgram::Each { body, .. } => body.draws_a_circle(),
+            LoopProgram::Chain(_)
+            | LoopProgram::CircleSplit { .. }
+            | LoopProgram::Ellipse { .. }
+            | LoopProgram::Rectangle { .. } => false,
         }
     }
 
@@ -2656,7 +2669,6 @@ where
             winding: *winding,
             target: res_target(target, res)?,
         },
-        ProgramStep::TangentArcTo(t) => Step::TangentArcTo(res_target(t, res)?),
         ProgramStep::ArcOnto(t) => Step::ArcOnto(res_target(t, res)?),
         ProgramStep::Fillet(e) => Step::Fillet { radius: res(e)? },
         ProgramStep::FilletArc { radius, spec } => Step::FilletArc {
@@ -3407,10 +3419,9 @@ impl ProfileProgram {
     ///
     /// Every verb that consumes a profile iterates its canonical
     /// positions, and the canonical form keeps the author's start and
-    /// hole order. A loft's sections are the case this settles: the
-    /// skin pairs canonical segment `k` of every section into one wall,
-    /// and this door answers any section through that section's own
-    /// anchor.
+    /// hole order. A loft's sections are the case this settles: its
+    /// struts are found on each section's canonical segments, and this
+    /// door answers any section through that section's own anchor.
     ///
     /// Not persisted, and not a cache: it is rebuilt from the record
     /// beside the geometry it describes.
@@ -4318,7 +4329,6 @@ fn step_bit_eq<L: crate::expr::LeafSet>(
         (P::AlongTrace { sense: a }, P::AlongTrace { sense: b }) => a == b,
         (P::LineTo(x), P::LineTo(y))
         | (P::ContinueTo(x), P::ContinueTo(y))
-        | (P::TangentArcTo(x), P::TangentArcTo(y))
         | (P::ArcOnto(x), P::ArcOnto(y)) => target_bit_eq(x, y),
         (P::ArcTo(x), P::ArcTo(y)) => spec_bit_eq(x, y),
         (
@@ -4387,7 +4397,6 @@ fn step_bit_eq<L: crate::expr::LeafSet>(
             | P::ContinueTo(_)
             | P::ArcTo(_)
             | P::EllipseTo { .. }
-            | P::TangentArcTo(_)
             | P::ArcOnto(_)
             | P::Fillet(_)
             | P::FilletArc { .. }
@@ -4630,7 +4639,6 @@ impl<S> ProgramStep<S> {
                 winding: *winding,
                 target: target.try_map_slots(f)?,
             },
-            ProgramStep::TangentArcTo(t) => ProgramStep::TangentArcTo(t.try_map_slots(f)?),
             ProgramStep::ArcOnto(t) => ProgramStep::ArcOnto(t.try_map_slots(f)?),
             ProgramStep::Fillet(r) => ProgramStep::Fillet(f(r)?),
             ProgramStep::FilletArc { radius, spec } => ProgramStep::FilletArc {
@@ -5388,7 +5396,6 @@ impl LoopProgram<Formula> {
                     winding: *winding,
                     target: target_lit(target)?,
                 },
-                Step::TangentArcTo(t) => ProgramStep::TangentArcTo(target_lit(t)?),
                 Step::ArcOnto(t) => ProgramStep::ArcOnto(target_lit(t)?),
                 Step::Fillet { radius } => ProgramStep::Fillet(len_lit(*radius)?),
                 Step::FilletArc { radius, spec } => ProgramStep::FilletArc {

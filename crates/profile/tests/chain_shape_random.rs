@@ -64,7 +64,7 @@ const ORDER: [PathErrorKind; 6] = [
     PathErrorKind::FarEndAnchorWithoutFillet,
     PathErrorKind::SeamRetrimsArcFirstSide,
     PathErrorKind::CircleSplitCount,
-    PathErrorKind::UnderdeterminedLeg,
+    PathErrorKind::ClosesWithNothingDrawn,
 ];
 
 /// A point on a coarse grid, so coincidences happen.
@@ -179,10 +179,6 @@ fn step(r: &mut Rng, verb: Verb, state: TipState) -> Step<f64> {
             let (winding, k) = (either_way(r), anyk(r));
             ellipse_step(r, winding, k)
         }
-        Verb::TangentArcTo => {
-            let k = anyk(r);
-            Step::TangentArcTo(tgt(r, k))
-        }
         Verb::ArcOnto => {
             let k = anyk(r);
             Step::ArcOnto(tgt(r, k))
@@ -276,7 +272,6 @@ fn redrawn(r: &mut Rng, step: &Step<f64>) -> Step<f64> {
         StepForm::ContinueTo(k) => Step::ContinueTo(tgt(r, k)),
         StepForm::ArcTo(a) => Step::ArcTo(spec_of(r, a)),
         StepForm::EllipseTo(winding, k) => ellipse_step(r, winding, k),
-        StepForm::TangentArcTo(k) => Step::TangentArcTo(tgt(r, k)),
         StepForm::ArcOnto(k) => Step::ArcOnto(tgt(r, k)),
         StepForm::Fillet => Step::Fillet {
             radius: r.range(0.2, 1.5),
@@ -1273,7 +1268,13 @@ fn each_order_refusal_refuses_at_the_replay_and_the_shape_alike() {
             "a line to the start from the entry itself",
             vec![Step::At(p(1.0, 2.0)), Step::LineTo(Target::Start)],
             1,
-            PathErrorKind::UnderdeterminedLeg,
+            PathErrorKind::ClosesWithNothingDrawn,
+        ),
+        (
+            "a line along a heading to the start from the entry itself",
+            vec![Step::At(p(1.0, 2.0)), east, Step::LineTo(Target::Start)],
+            2,
+            PathErrorKind::ClosesWithNothingDrawn,
         ),
         (
             "a far-end anchor with no fillet open",
@@ -1319,10 +1320,10 @@ fn each_order_refusal_refuses_at_the_replay_and_the_shape_alike() {
 /// shape's `continues` on chains that reach each row of it, held
 /// against the replay's own construction ([`joint_agrees`]). A
 /// straight piece departing along a straight piece's own ray continues
-/// it (a line off a leg end, `.tangent()` then a line, `continue_to`,
-/// a fillet's run in off its leg), and so does a straight close
-/// declared to arrive tangent, onto a straight first piece; a
-/// direction bound by a `turn`, a director or a `line_to`'s target is
+/// it (a line off a leg end, `.tangent()` then a line to a length or a
+/// point, `continue_to`, a fillet's run in off its leg), and so does a
+/// straight close declared to arrive tangent, onto a straight first
+/// piece; a direction bound by a `turn`, a director or a `line_to`'s target is
 /// a corner, as is a line leaving an arc; every station of a circle
 /// continues it, as both joints of a lone arc closed by a tangent arc
 /// off its own tangent do.
@@ -1358,6 +1359,23 @@ fn each_continuation_the_shape_reads_is_the_replays_construction() {
             "a tangent kept",
             side(&[Step::Tangent, Step::Line(1.0)]),
             vec![false, true, false, false, false],
+        ),
+        (
+            "a tangent kept to a point",
+            side(&[Step::Tangent, Step::LineTo(Target::Point(p(2.0, 0.0)))]),
+            vec![false, true, false, false, false],
+        ),
+        (
+            "a heading written along the side, to a point",
+            vec![
+                Step::At(p(0.0, 0.0)),
+                east,
+                Step::LineTo(Target::Point(p(1.0, 0.0))),
+                north,
+                Step::LineTo(Target::Point(p(1.0, 2.0))),
+                Step::LineTo(Target::Start),
+            ],
+            vec![false; 3],
         ),
         (
             "a line_to's end continued",
@@ -1500,7 +1518,9 @@ fn each_continuation_the_shape_reads_is_the_replays_construction() {
                     angle: core::f64::consts::FRAC_PI_2,
                 }),
                 Step::Tangent,
-                Step::TangentArcTo(Target::StartArriving),
+                Step::ArcTo(ArcData::End {
+                    target: Target::StartArriving,
+                }),
             ],
             vec![true; 2],
         ),
@@ -1707,7 +1727,6 @@ fn legs_named(steps: &[Step<f64>], shape: &profile::ChainShape) -> Result<usize,
                 | StepForm::ContinueTo(_)
                 | StepForm::ArcTo(_)
                 | StepForm::EllipseTo(..)
-                | StepForm::TangentArcTo(_)
                 | StepForm::ArcOnto(_)
                 | StepForm::FarEndTo
         );
@@ -1899,7 +1918,9 @@ fn each_chain_the_search_found_is_compared_alike() {
                 Step::Toward { dx: -1.0, dy: 0.5 },
                 Step::Line(0.873_674_174_975_456_9),
                 Step::Angle(core::f64::consts::FRAC_PI_4),
-                Step::TangentArcTo(Target::Point(p(2.0, -5.0))),
+                Step::ArcTo(ArcData::End {
+                    target: Target::Point(p(2.0, -5.0)),
+                }),
                 Step::LineTo(Target::StartArriving),
             ],
             Ok(vec![true, false, false]),

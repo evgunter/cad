@@ -66,14 +66,14 @@ fn refusal_of(
             beside_ends: Vec::new(),
         }),
     };
-    let escalated = |diag| panic!("no reading in band: {diag:?}");
+    let escalated = |_, diag| panic!("no reading in band: {diag:?}");
     match super::spline_verdict(
         edge,
         (y, face, surface),
-        (&carrier, net.domain()),
+        (&carrier, net.domain(), super::EdgeEnds::unnamed()),
         answer,
         band,
-        (&escalated, &escalated),
+        (&escalated, crate::boolean::BooleanDecision::ConeRoots),
     ) {
         Ok(read) => read.refusal,
         Err(e) => Some(e),
