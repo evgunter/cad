@@ -13,9 +13,8 @@ use crate::common;
 use common::{tol, try_replay_at};
 use geom_core::{Interval, Point2, Real};
 use profile::{
-    ArcData, ConstructedLoop, ConstructedProfile, DirectionBoundBy, PathError,
-    PathErrorKind, ReplayError, ReplayErrorKind, Segment, ShapeFaultKind, SketchPlane, Step,
-    Target, chain_shape,
+    ArcData, ConstructedLoop, ConstructedProfile, DirectionBoundBy, PathError, PathErrorKind,
+    ReplayError, ReplayErrorKind, Segment, ShapeFaultKind, SketchPlane, Step, Target, chain_shape,
 };
 
 fn pt(x: f64, y: f64) -> Point2<f64> {
