@@ -1,3 +1,18 @@
+//! Rows of `sweep`'s own suite that are red at the reviewed head and green at
+//! its merge base, each on the nightly-only list of `.config/nextest.toml`, each
+//! pinning a refusal beside another solid that this change turns into a build
+//! (run from `crates/sweep` against the `all` test binary):
+//!
+//! - `blend_band_reach::a_circular_band_meters_a_washer_through_its_ring_round_or_square`
+//! - `blend_band_reach_rows::a_concave_boss_foot_refuses_a_hovering_wall_in_its_reach`
+//! - `blend_per_shell_carry::the_sealed_island_request_builds_at_every_pose`
+//! - `a_blend_names_a_line_contact_as_its_site::a_block_in_a_crescent_refuses_at_the_reach`
+//! - `a_line_contact_fuses_its_caps_whatever_rings_they_hold::two_rods_in_one_bore_build_their_bore_contacts_in_either_order`
+//! - `band_concave_bar::shapes_the_carve_does_not_build_refuse_conservatively`
+//! - `band_mixed_corner_reach::a_feature_in_what_the_patch_leaves_as_it_was_refuses_as_a_bound`
+//! - `band_mixed_corner_reach::an_island_entering_the_inset_corners_patch_refuses_and_one_clear_of_it_builds`
+//! - `band_mixed_corner_reach::an_island_entering_the_inset_patch_at_a_non_right_plan_angle_refuses`
+//!
 //! Review probes for PR 11151: scenes through the document, with what the
 //! fillet of the assembly says beside what the assembly of the fillet says.
 #![allow(clippy::all, clippy::pedantic, clippy::restriction, dead_code)]
