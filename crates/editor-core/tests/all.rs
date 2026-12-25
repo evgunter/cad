@@ -1208,7 +1208,7 @@ fn zz_pick_tally() {
             .flatten()
             .filter_map(|e| e.metadata().ok()?.modified().ok())
             .max();
-        if newest.is_none_or(|t| t.elapsed().is_ok_and(|e| e.as_secs() > 60)) {
+        if newest.is_none_or(|t| t.elapsed().is_ok_and(|e| e.as_secs() > 600)) {
             break;
         }
     }
