@@ -1,0 +1,140 @@
+diff --git a/crates/geom-brep/src/locus_certificate.rs b/crates/geom-brep/src/locus_certificate.rs
+index 23e70d0db..84cbd1de2 100644
+--- a/crates/geom-brep/src/locus_certificate.rs
++++ b/crates/geom-brep/src/locus_certificate.rs
+@@ -603,13 +603,7 @@ impl<T: Certifies + CertifiedBounds> LocusCertificate<T> {
+                     Some((Held::locus(c), read))
+                 }),
+         );
+-        if let Some((.., (sides, images, run))) = found {
+-            lane.spline_crossing((params, run), sides, images, extent, band)?;
+-        }
+-        read_or_derive(
+-            Certified::Locus,
+-            found.map(|(held, ..)| held),
+-            || {
++        let derive = || {
+                 let [a, b] = pair;
+                 let sides = SplinePair::of([a, b]).ok_or(PlaneNurbsRefusal::WrongLane {
+                     expected: "a pair with a spline side",
+@@ -630,7 +624,40 @@ impl<T: Certifies + CertifiedBounds> LocusCertificate<T> {
+                 };
+                 let pair = pair.map(Surface::clone);
+                 Ok(Self::of(stored.clone(), span, pair, band, by, recorded))
+-            },
++            };
++        if let Some((.., (sides, images, run))) = found {
++            lane.spline_crossing((params, run), sides, images, extent, band)?;
++        }
++        if std::env::var_os("RV_ORACLE").is_some()
++            && let Some((held, ..)) = &found
++        {
++            let (fresh, _) = k_stats::detached(derive);
++            let same = |a: &Surface<T>, b: &Surface<T>| one_surface(a, b);
++            let [h, _] = held.certificate.pair();
++            let kind = if pair.iter().any(|p| same(h, p)) { "as-held" } else { "run-back" };
++            match fresh {
++                Err(e) => println!("ORACLE {kind} REFUSED {:.200}", format!("{e:?}")),
++                Ok(f) => {
++                    let rec = f.0.recorded == held.certificate.0.recorded;
++                    if !rec {
++                        let names = |r: &Replayable| {
++                            let mut h = std::collections::BTreeMap::<String, i64>::new();
++                            for v in format!("{r:?}").split("Verdict {").skip(1) {
++                                *h.entry(v.split(", ").take(2).collect::<Vec<_>>().join(",").chars().take(110).collect()).or_default() += 1;
++                            }
++                            h
++                        };
++                        let (a, b) = (names(&held.certificate.0.recorded), names(&f.0.recorded));
++                        println!("RECDIFF held {a:?} fresh {b:?}");
++                    }
++                    println!("ORACLE {kind} ok record {rec} held {:?} fresh {:?}", held.certificate.limbs().map(|l| l.hull_sup), f.limbs().map(|l| l.hull_sup));
++                }
++            }
++        }
++        read_or_derive(
++            Certified::Locus,
++            found.map(|(held, ..)| held),
++            derive,
+             |held| held.prove_again(lane),
+         )
+     }
+@@ -801,6 +828,9 @@ impl LocusCertificate<f64> {
+         };
+         let height = height_between(read, stated)?;
+         let shift = certified_hi(height.abs());
++        if std::env::var_os("RV_ORACLE").is_some() {
++            println!("NAMING shift {shift:e} band {:e} sup {:e}", band.zero(), limbs.hull_sup);
++        }
+         let limbs = if shift == 0.0 && *proved_at == band {
+             *limbs
+         } else {
+@@ -2193,4 +2223,68 @@ mod tests {
+         assert!(!read, "Sym reads its own support");
+         assert!(!0.0_f64.same_value(-0.0), "f64 compares bits");
+     }
++
++    /// Reviewer's sweep: a plane through a ruling of a scaled saddle, turned
++    /// about it, read at one origin and stated from another that stands off it
++    /// by nothing up to two bands: whatever is named is proved afresh on the
++    /// stated plane, at the run's band, with the same record, either way round.
++    #[test]
++    fn review_a_named_plane_is_proved_afresh() {
++        let (mut named, mut refused, mut fresh_only, mut near) = (0, 0, 0, 0.0f64);
++        let seed = std::env::var("RV_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or(1u64);
++        let mut state = seed;
++        let mut unit = || {
++            state = state.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
++            (state >> 33) as f64 / (1u64 << 31) as f64
++        };
++        for n in 0..240 {
++            let eps = [1e-9, 1e-6, 1.37e-12][n % 3];
++            let band = Band::new(eps, 10.0 * eps).unwrap();
++            let size = [1.0, 1e-2, 1e2, 1e-3, 1e3][n / 3 % 5];
++            if eps > 1e-7 && size < 0.1 || eps < 1e-10 && size > 10.0 { continue; }
++            let base = saddle(0.0);
++            let chart = base.spline_chart().unwrap().map_points(|p| Point3::new(p.x * size, p.y * size, p.z * size));
++            let wall = Surface::Nurbs(Arc::new(chart.clone()));
++            let c = 0.2 + 0.6 * unit();
++            let cut = segment(Point3::new(0.0, c * size, 0.0), Point3::new(size, c * size, 2.0 * c * size));
++            let along = Vec3::new(1.0, 0.0, 2.0 * c).normalize();
++            let side = Vec3::unit_y().cross(along).normalize();
++            let turn = 1.2 * (unit() - 0.5);
++            let normal = (Vec3::unit_y() * turn.cos() + side * turn.sin()).normalize();
++            let on = |a: f64, b: f64, off: f64| {
++                let across = normal.cross(along);
++                Point3::new(0.0, c * size, 0.0) + along * (a * size) + across * (b * size) + normal * off
++            };
++            let plane = |origin| Surface::Plane { frame: geom::Frame::new(origin, normal, along) };
++            let search = |plane: &Surface<f64>, band| {
++                let image = crate::carrier_image::carrier_image(&cut, (0.0, 1.0), &chart, band).map_err(|_| "no image".to_owned())?;
++                let SsiOperand::Nurbs(charted) = SsiOperand::nurbs(&chart).unwrap() else { panic!() };
++                LocusCertificate::searched(cut.clone(), Lane::Chart { partner: plane, wall: charted, pcurve: &image }, 0.5 * size, band).map_err(|e| format!("{:?}", e.error))
++            };
++            let read = plane(on(unit(), unit(), 0.0));
++            let k = [0.0, 0.0, 1e-7, 1e-3, 0.03, 0.1, 0.3, 0.7, 0.99, 1.0, 1.01, 2.0][(unit() * 12.0) as usize];
++            let off = k * eps * if unit() < 0.5 { 1.0 } else { -1.0 };
++            let stated = plane(on(4.0 * unit() - 2.0, 4.0 * unit() - 2.0, off));
++            let height = super::height_between(&read, &stated).unwrap();
++            let Ok(padded) = band.padded(super::certified_hi(height.abs())) else { continue };
++            let Ok(held) = search(&read, padded) else { refused += 1; continue };
++            let fresh = search(&stated, band);
++            match (held.naming(&stated, band), fresh) {
++                (Some(got), Ok(own)) => {
++                    named += 1;
++                    near = near.max(super::certified_hi(height.abs()) / eps);
++                    assert!(got.0.recorded == own.0.recorded, "{n}: another record at {k}");
++                    let back = search(&run_back(&stated), band).unwrap();
++                    assert_eq!(format!("{:?}", own.limbs()), format!("{:?}", back.limbs()), "{n}: run back");
++                    assert!(own.0.recorded == back.0.recorded);
++                    assert!(got.covers(&cut, (0.0, 1.0), [&run_back(&stated), &wall], band));
++                }
++                (Some(_), Err(e)) => panic!("{n}: named at {k} bands, and proved afresh refuses: {e}"),
++                (None, Ok(_)) => fresh_only += 1,
++                (None, Err(_)) => refused += 1,
++            }
++        }
++        println!("seed {seed}: named {named}, farthest {near} bands; fresh alone {fresh_only}; neither {refused}");
++        assert!(named > 20);
++    }
+ }
