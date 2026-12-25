@@ -5,7 +5,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::{Band, Decide, Dual64, Point3, Real, Vec3};
+use geom_core::{Band, Decide, Dual64, Point3, Vec3};
 
 use super::{Form, RuledCone, RulingRead};
 use crate::{ExtentBall, SectionError};
@@ -92,7 +92,7 @@ fn pair<T: Decide>(pair: Pair, p: T) -> (RuledCone<T>, Point3<T>, f64) {
         m: axis.cross(seam),
         sc: (sin, cos),
         partner,
-        lever: ExtentBall::new(x, of(3.0)).lever_from(apex),
+        lever: ExtentBall::fixture(x, of(3.0)).lever_from(apex),
     };
     (ruled, x, core::f64::consts::TAU - 0.8)
 }
@@ -229,4 +229,25 @@ fn a_found_angle_between_the_two_rulings_refuses() {
         ),
         "{refused:?}"
     );
+}
+
+#[test]
+fn zz_temp_measure() {
+    for partner in [Partner::Cylinder, Partner::Cone] {
+        for between in [0.9, 1e-1, 3e-2, 1e-2, 3e-3, 1e-3, 1e-4] {
+            for side in [1.0, -1.0] {
+                for gap in [0.0, 3e-10] {
+                    let (ruled, x, phi) = pair(Pair { partner, between, side, gap }, 0.0);
+                    let out = super::sweep_about(&ruled, ExtentBall::fixture(x, 3.0), band(), None);
+                    match out {
+                        Ok(out) => for t in &out.touches {
+                            let new = ruled.crossing(t.phi, band());
+                            println!("ZZ {partner:?} w={between:e} side={side} gap={gap:e} crossing={} dphi={:.1e} old={:.1e} new={}", t.crossing, t.phi - phi, (t.at - x).norm(), new.map_or_else(|e| format!("{e:?}"), |n| format!("{:.1e}", (n.point - x).norm())));
+                        },
+                        Err(e) => println!("ZZ {partner:?} w={between:e} side={side} gap={gap:e} REFUSED {}", format!("{e:?}").chars().take(160).collect::<String>()),
+                    }
+                }
+            }
+        }
+    }
 }
