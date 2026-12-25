@@ -829,6 +829,8 @@ mod blend_dual_tangent;
 mod blend_margin_payload_interval;
 #[path = "blend_operand_gate.rs"]
 mod blend_operand_gate;
+#[path = "blend_partial_revolve_rims.rs"]
+mod blend_partial_revolve_rims;
 #[path = "blend_seam_split_rim.rs"]
 mod blend_seam_split_rim;
 #[path = "blend_tworims.rs"]
@@ -1564,6 +1566,8 @@ mod shell8_r1_probes;
 #[path = "shell8_r2_probes.rs"]
 mod shell8_r2_probes;
 
+#[path = "a_ball_on_a_round_lofts_axis_is_inside_it.rs"]
+mod a_ball_on_a_round_lofts_axis_is_inside_it;
 #[path = "a_lone_flipped_spline_face_is_refused_at_it.rs"]
 mod a_lone_flipped_spline_face_is_refused_at_it;
 #[path = "shell7_seam_corner.rs"]
