@@ -93,7 +93,7 @@ use core::ops::Range;
 
 use geom::{Curve3, NurbsSurface};
 use geom_core::interval::{certified_hi, certified_lo};
-use geom_core::k_stats::{Pick, choose};
+use geom_core::k_stats::{Pick, steer};
 use geom_core::work::{Allowed, Cap, Counted, Counter, RanOut};
 use geom_core::{
     Band, Decide, Indeterminate, Interval, Margin, Point3, Real, Sign, SizedPass, Vec3, lit,
@@ -115,10 +115,6 @@ geom_core::decisions! {
         Piece,
     }
 }
-
-/// The ledger row of the reader's one choice, on which no answer rests
-/// (`docs/predicate-dimension-audit.md`).
-const CHOICES: &str = "F74";
 
 /// How many pieces one face's reading may measure off the points it is
 /// asked about.
@@ -305,8 +301,8 @@ fn mid_point<S: Decide>(p: Point3<S>) -> Point3<f64> {
 
 /// A coordinate that the search chose, entered at the scalar to read the
 /// chart at and never held.
-fn at_place<S: Decide<Value = S>>(x: f64) -> S {
-    // from_computed: found — side::at_place: a point the search chose, read at and never held
+fn at_a_searched_point<S: Decide<Value = S>>(x: f64) -> S {
+    // from_computed: found — side::at_a_searched_point: a point the search chose, never held
     S::from_computed(x)
 }
 
@@ -584,7 +580,7 @@ impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
     }
 
     fn jet(&self, at: [f64; 2]) -> geom::SurfaceJet<S> {
-        let [u, v] = at.map(at_place);
+        let [u, v] = at.map(at_a_searched_point);
         self.chart.ders(u, v)
     }
 
@@ -666,7 +662,7 @@ impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
         let mut copies: [Vec<(f64, f64)>; 2] = [Vec::new(), Vec::new()];
         let reach = [self.reach.u, self.reach.v];
         for k in 0..2 {
-            let x = at_place::<S>(at[k]) - self.start[k];
+            let x = at_a_searched_point::<S>(at[k]) - self.start[k];
             held[k] = x.structure_ends()?.pair();
             match self.periods[k] {
                 None => copies[k].push(held[k]),
@@ -738,7 +734,7 @@ impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
         let finest: S = band.zero_width().times(FINEST_PIECE).at();
         let mut clearances: Vec<S> = Vec::new();
         let positive =
-            |x: S| choose(SplineSideRead::Piece, Margin::sign_of(x), CHOICES) == Pick::Positive;
+            |x: S| steer(SplineSideRead::Piece, Margin::sign_of(x), "F74") == Pick::Positive;
         let off = |a: Point3<S>, b: Point3<S>, length: S| {
             let (a, b) = (a - spot.point, b - spot.point);
             let sideways = spot
@@ -845,7 +841,7 @@ impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
         spent: &mut Counter,
     ) -> Result<Option<S>, SideUnread> {
         let positive =
-            |x: S| choose(SplineSideRead::Piece, Margin::sign_of(x), CHOICES) == Pick::Positive;
+            |x: S| steer(SplineSideRead::Piece, Margin::sign_of(x), "F74") == Pick::Positive;
         let mut least: Option<S> = None;
         let mut pieces = vec![(1_u64, piece.clone())];
         while let Some((n, piece)) = pieces.pop() {
@@ -999,10 +995,11 @@ impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
     }
 }
 
-/// The distance `d` as a refusal quotes it.
+/// The distance `d`, measured at the one point found, as a refusal quotes
+/// it: no bound of a longer one, so both ends are `d`.
 fn gap<S: Decide>(d: f64, band: Band) -> Indeterminate {
     let read =
-        geom_core::k_stats::decide_reported(SplineSideRead::Gap, Margin::<S>::bound(d), band);
+        geom_core::k_stats::decide_reported(SplineSideRead::Gap, Margin::<S>::between(d, d), band);
     match read {
         Ok(decided) => {
             let passes = match decided.sign {

@@ -393,9 +393,10 @@ fn a_unions_rows_follow_its_member_order() {
 }
 
 /// **A family's members are placed apart.** The walk reads each
-/// member's placement off its `Member` segment, so member 1's top and
-/// member 2's are two constructions even though one extrude minted
-/// both, while one member's top read twice is one.
+/// member's placement off its `Member` segment, so member 1's side
+/// and member 2's are two constructions even though one extrude minted
+/// both, while one member's top read twice is one. Their tops are two as
+/// well, and the replay shows them one plane.
 #[test]
 fn a_familys_members_are_two_constructions_of_one_minted_face() {
     let doc = ProfileDoc::empty_derived("coincide-pattern", Tol::witness());
@@ -426,9 +427,19 @@ fn a_familys_members_are_two_constructions_of_one_minted_face() {
         Proof::Structural(Rung::SameConstruction),
         "one member read twice"
     );
-    let two = row([
+    let tops = row([
         entity(out(&doc, first), &top_at(first, 3.5)),
         entity(out(&doc, second), &top_at(second, 6.5)),
+    ]);
+    assert_eq!(
+        proof(&doc, second, &tops),
+        Proof::Structural(Rung::CarrierVerdict),
+        "one plane at any spacing along it, though no node decided the row"
+    );
+    let side_at = |node, x: f64| face_on(&ev, node, [x, 0.5, 0.5], [1.0, 0.0, 0.0]);
+    let two = row([
+        entity(out(&doc, first), &side_at(first, 4.0)),
+        entity(out(&doc, second), &side_at(second, 7.0)),
     ]);
     let Proof::Unproven { residual, .. } = proof(&doc, second, &two) else {
         panic!("two members are two placements")
@@ -436,7 +447,7 @@ fn a_familys_members_are_two_constructions_of_one_minted_face() {
     let [Ok(a), Ok(b)] = residual.constructions.as_slice() else {
         panic!("both cells walk to the box: {residual:?}")
     };
-    assert_eq!(a.origin, b.origin, "one extrude minted both tops");
+    assert_eq!(a.origin, b.origin, "one extrude minted both sides");
     assert_ne!(a.maps, b.maps, "placed by two members");
     assert_eq!(
         residual.to_string(),
@@ -571,6 +582,7 @@ fn a_supplementary_chamfer_turn_is_recorded_unproven() {
     let extrude = |profile: RecipeNodeId| Node::Extrude {
         profile: profile.into(),
         distance: len(5.0),
+        slide: editor_core::straight(),
     };
     let (doc, y) = insert(doc, extrude(along_y));
     let (doc, x) = insert(doc, extrude(along_x));
@@ -630,6 +642,7 @@ fn split_prism(
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let tool = crate::fixture::plane_on_frame(&doc, prism, [0.0, at, 0.0], [0.0, 1.0, 0.0]);
@@ -750,6 +763,7 @@ fn a_pinch_rows_tool_cell_is_the_tool_read_for_every_pose_tool() {
             Node::Extrude {
                 profile: p.into(),
                 distance: len(1.0),
+                slide: editor_core::straight(),
             },
         );
         let tool = if shape == "frame" {
@@ -1180,6 +1194,7 @@ fn an_arc_crossed_twice_reunites_by_construction() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, wall) = block_on(doc, disc, (-1.0, 1.0), (-1.0, 0.2), 0.0, 1.0);
@@ -1529,6 +1544,7 @@ fn a_filleted_disc_records_its_coaxial_supports_and_tangent_joints() {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let ev = run(&doc);
@@ -1752,6 +1768,7 @@ fn measure_the_filleted_disc_at_sym() {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let ev = run(&doc);
@@ -1794,8 +1811,8 @@ fn two_variables_typed_equal_are_one_constant_to_the_analysis_lane_and_two_symbo
     let metres = [heights[0], floors[0]];
     let band = Band::linear(Tol::witness()).expect("a band");
     let difference = |env: &editor_core::VarEnv<Sym<f64>>| {
-        let value = |id| match env.bindings.get(id) {
-            Some(ParamValue::Continuous { value, .. }) => *value,
+        let value = |&id: &VarId| match env.binding(id) {
+            Ok(ParamValue::Continuous { value, .. }) => *value,
             other => panic!("{id:?} binds {other:?}"),
         };
         let decided = (value(&metres[0]) + value(&metres[1]))
@@ -2317,8 +2334,8 @@ fn two_documents_variables_are_two_symbols() {
             var_env_symbolic::<Sym<f64>, _>(&a).expect("every variable binds"),
             var_env_symbolic::<Sym<f64>, _>(&b).expect("every variable binds"),
         );
-        let value = |env: &editor_core::VarEnv<Sym<f64>>, id| match env.bindings.get(id) {
-            Some(ParamValue::Continuous { value, .. }) => *value,
+        let value = |env: &editor_core::VarEnv<Sym<f64>>, &id: &VarId| match env.binding(id) {
+            Ok(ParamValue::Continuous { value, .. }) => *value,
             other => panic!("{id:?} binds {other:?}"),
         };
         let proven = |x: Sym<f64>| {
@@ -2508,8 +2525,12 @@ fn a_report_settled_at_rest_is_the_synchronous_report() {
     );
     let job = job.expect("a row asks for the door");
     at_rest.settle(
-        job.run(&doc, &editor_core::Stop::default())
-            .expect("an uncanceled door"),
+        job.run(
+            &doc,
+            &editor_core::Stop::default(),
+            &editor_core::coincide::KeptProofs::default(),
+        )
+        .expect("an uncanceled door"),
     );
     assert_eq!(at_rest, sync);
 }
@@ -2593,6 +2614,7 @@ fn a_ring_serving_two_pierces_records_their_fusion_unproven() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(6.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, slab) = crate::fixture::against(
@@ -4785,6 +4807,7 @@ fn a_rectangles_walls_are_four_carriers_and_a_circles_two_are_one() {
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(1.0),
+                slide: editor_core::straight(),
             },
         );
         let Some(Node::Profile(program)) = doc.node(profile) else {
@@ -4856,6 +4879,7 @@ fn a_parts_wall_names_are_not_read_against_the_hosts_circle() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, instance) = insert(
@@ -4940,6 +4964,7 @@ fn a_wall_swept_by_two_arcs_is_one_cylinder_only_where_their_radii_are_one() {
             r.insert(Node::Extrude {
                 profile: p.into(),
                 distance: len(h),
+                slide: editor_core::straight(),
             })
         };
         let pin = swept(
@@ -5209,6 +5234,7 @@ fn a_trace_on_a_wall_of_two_arcs_states_it_and_refuses_two_walls() {
     let pin = r.insert(Node::Extrude {
         profile: pin.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     let body = Operand::output(pin, 0);
     let ev = run(&r.doc);
@@ -5239,6 +5265,7 @@ fn a_trace_on_a_wall_of_two_arcs_states_it_and_refuses_two_walls() {
     let boss = r.insert(Node::Extrude {
         profile: foot.into(),
         distance: len(0.5),
+        slide: editor_core::straight(),
     });
     let union = r.insert(Node::Union {
         members: editor_core::Bodies::spelled(vec![

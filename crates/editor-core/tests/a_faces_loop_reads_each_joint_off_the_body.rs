@@ -29,8 +29,8 @@ use editor_core::names::{EntityKey, Entry};
 use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, CapEnd, Dimension, DocEdit, EntityKind, EvalOptions, Evaluation, Formula, FreeVar,
-    LoopProgram, Node, NodeStanding, ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg, StableName,
-    VarDecl, VarName,
+    LoopProgram, Node, NodeStanding, ProfileDoc, ProfileProgram, ProgramArcData, RecipeNodeId,
+    RoleSeg, StableName, VarDecl, VarName,
 };
 use geom_core::{Band, Interval, Sym, SymRules, Tol};
 use topo::{JointRead, LoopJointKind, LoopRole};
@@ -76,6 +76,7 @@ fn extruded(
         Node::Extrude {
             profile: profile.into(),
             distance,
+            slide: editor_core::straight(),
         },
     )
 }
@@ -150,11 +151,15 @@ fn a_stadium() -> Fixture {
         S::Angle(ang(0.0)),
         S::Line(long.clone()),
         S::Tangent,
-        S::TangentArcTo(ProgramTarget::Point([long.clone(), wide])),
+        S::ArcTo(ProgramArcData::End {
+            target: ProgramTarget::Point([long.clone(), wide]),
+        }),
         S::Tangent,
         S::Line(long),
         S::Tangent,
-        S::TangentArcTo(ProgramTarget::StartArriving),
+        S::ArcTo(ProgramArcData::End {
+            target: ProgramTarget::StartArriving,
+        }),
     ]);
     let (doc, node) = extruded(doc, vec![chain], len(1.0));
     Fixture {
@@ -175,9 +180,13 @@ fn a_lune() -> Fixture {
         S::Angle(ang(-FRAC_PI_2)),
         S::Line(len(2.0)),
         S::Turn(ang(FRAC_PI_2)),
-        S::TangentArcTo(ProgramTarget::Point([len(0.0), len(0.0)])),
+        S::ArcTo(ProgramArcData::End {
+            target: ProgramTarget::Point([len(0.0), len(0.0)]),
+        }),
         S::Cusp,
-        S::TangentArcTo(ProgramTarget::Start),
+        S::ArcTo(ProgramArcData::End {
+            target: ProgramTarget::Start,
+        }),
     ]);
     let doc = ProfileDoc::empty_derived("joint-lune", Tol::witness());
     let (doc, node) = extruded(doc, vec![chain], len(1.0));

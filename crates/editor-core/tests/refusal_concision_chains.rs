@@ -712,7 +712,7 @@ test_utils::f6_variants! {
         Expr, Profile, RepeatedProfile, ProfileReplay, ProfileLaneReplay, Trace, Extrude, Revolve, Tube, Split, ContactCarry, Blend,
         Boolean, Transform, Mirror, Motion, Skin, Loft, PathSweep, MissingInput, UnresolvedRead, AxisPiece, LoftStrut, SelectResolve,
         ToleranceConflict, ParamBox, Seed, RecordRefused, RecordMispaired, WrongOperand, EmptyOperand,
-        NotFinished, PastSessionBox, UnfinishedLeaf, MemberOutOfRange, MemberRefused, TwoBinders,
+        NotFinished, PastSessionBox, UnfinishedLeaf, MemberOutOfRange, MemberLeftOut, MemberRefused, TwoBinders,
         YieldsNothing,
         IndexCount, IndexCountOutOfRange, NoSuchPiece, PieceShape,
         DegenerateDirection, NonFiniteDirection, UnderflowedDirection, Band, MissingSlot,
@@ -787,14 +787,14 @@ mod kernel {
         /// `MatchError`'s arms, for the `Skin/Match/` rows.
         pub(super) const MATCH_ERROR: MatchError = [
             LoopCounts, VertexCounts, VertexWithoutStrut, EndCount, NoSuchLoop, NoSuchEnd,
-            EndNotWithin, EndUndecided, EndsShared, EndsUndecided, StrutsCross,
+            EndNotWithin, EndUndecided, StrutTwice, WallsUndecided, EndsUndecided, StrutsCross,
         ];
     }
 
     test_utils::f6_variants! {
         /// `SkinError`'s arms, for the `Skin/` rows.
         pub(super) const SKIN_ERROR: SkinError = [
-            TooFewSections, Match, PlacementCount, NotCompatible, Section, Profile, DomainNotUnit,
+            TooFewSections, Match, StrutsShareASlab, CornerRimDegree, PlacementCount, NotCompatible, Section, Profile, DomainNotUnit,
             NoParameterStep, BadDegree, PathTangentVanishes,
             PathStationsCoincide, PathFoldsBack, PathRollAlongTangent, PathUndecided,
             StationNotFinite, Band,
@@ -823,7 +823,7 @@ mod kernel {
             SectionRim, SectionNotFinite, PlacementNotFinite, ReversedStacking, DegenerateStacking,
             PinnedCorner, CornerEscalated, JointEscalated, SectionsTouch,
             ClearanceUndecided, ClearanceFault, FarSectionNotForward, FarStackingEscalated,
-            StackingEscalated, NotFinished,
+            StackingEscalated, NotFinished, CornerRimFlat,
         ];
     }
 
@@ -1196,6 +1196,8 @@ fn forward(kind: &NodeErrorKind) -> Forward {
                 }
                 E::Match(source) => levels.push(level("MatchError", source)),
                 E::TooFewSections { .. }
+                | E::StrutsShareASlab { .. }
+                | E::CornerRimDegree { .. }
                 | E::PlacementCount { .. }
                 | E::NotCompatible { .. }
                 | E::DomainNotUnit { .. }
@@ -1306,6 +1308,7 @@ fn forward(kind: &NodeErrorKind) -> Forward {
         | NodeErrorKind::EmptyOperand { .. }
         | NodeErrorKind::ContactCarry { .. }
         | NodeErrorKind::MemberOutOfRange { .. }
+        | NodeErrorKind::MemberLeftOut { .. }
         | NodeErrorKind::TwoBinders { .. }
         | NodeErrorKind::YieldsNothing { .. }
         | NodeErrorKind::NoSuchPiece { .. }
@@ -1979,6 +1982,14 @@ fn own_arms() -> Vec<(String, NodeErrorKind)> {
             NodeErrorKind::MemberOutOfRange {
                 input: RecipeNodeId::new(0, tagged(3)),
                 at: vec![7, 2],
+            },
+        ),
+        row(
+            "MemberLeftOut",
+            NodeErrorKind::MemberLeftOut {
+                input: RecipeNodeId::new(0, tagged(3)),
+                at: vec![7, 2],
+                fault: editor_core::LeftOutFault::NoSuchMember,
             },
         ),
         row(
@@ -4074,12 +4085,19 @@ fn skin_arms() -> Vec<(&'static str, sweep::SkinError)> {
                 side: 3,
             },
         ),
+        tried("Match/StrutTwice", M::StrutTwice { struts: [1, 2] }),
         tried(
-            "Match/EndsShared",
-            M::EndsShared {
-                struts: [1, 2],
-                section: 2,
+            "Match/WallsUndecided",
+            M::WallsUndecided {
                 loop_index: 0,
+                one_point: None,
+            },
+        ),
+        tried(
+            "Match/WallsUndecided(one vertex)",
+            M::WallsUndecided {
+                loop_index: 0,
+                one_point: Some(1),
             },
         ),
         tried(
@@ -4088,6 +4106,22 @@ fn skin_arms() -> Vec<(&'static str, sweep::SkinError)> {
                 struts: [1, 2],
                 section: 2,
                 loop_index: 0,
+            },
+        ),
+        (
+            "StrutsShareASlab",
+            E::StrutsShareASlab {
+                loop_index: 1,
+                wall: 12,
+                slab: 10,
+            },
+        ),
+        (
+            "CornerRimDegree",
+            E::CornerRimDegree {
+                loop_index: 1,
+                wall: 12,
+                section: 10,
             },
         ),
         (
@@ -4268,6 +4302,14 @@ fn loft() -> Vec<(String, NodeErrorKind)> {
                 at: sweep::PinnedSite::Segment(12),
                 slab: 10,
                 moving: 11,
+            },
+        ),
+        (
+            "CornerRimFlat",
+            E::CornerRimFlat {
+                loop_index: 1,
+                wall: 12,
+                slab: 10,
             },
         ),
         (
@@ -5365,7 +5407,7 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
                     step: 1,
                     role: profile::PieceRole::Leg,
                 },
-                verb: profile::Verb::TangentArcTo,
+                verb: profile::Verb::ArcTo,
                 read: profile::ArcRead::Landing,
                 point: Point2::new(-2.7, 2.7e-4),
                 miss: l(3.4e-8),
@@ -6670,6 +6712,7 @@ fn part_products() -> Vec<(String, NodeErrorKind)> {
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(1.0),
+                slide: editor_core::straight(),
             },
         );
         // The product reads the placement's copy, and the placement
@@ -6920,6 +6963,7 @@ fn shell() -> Vec<(String, NodeErrorKind)> {
                         b: other,
                         shared: topo::clearance::SharedCell::Edge(topo::EdgeKey::default()),
                         arm: topo::clearance::CertificateArm::Departure,
+                        spent: None,
                     },
                 },
             ),
@@ -7143,6 +7187,7 @@ fn draft() -> Vec<(String, NodeErrorKind)> {
                         b: other,
                         shared: topo::clearance::SharedCell::Edge(edge),
                         arm: topo::clearance::CertificateArm::Departure,
+                        spent: None,
                     },
                 },
             ),

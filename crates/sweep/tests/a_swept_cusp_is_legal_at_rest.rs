@@ -16,7 +16,7 @@
 
 use geom_core::{Point2, Point3, Tol, Vec2};
 use profile::test_support::bulge_loop;
-use profile::{Open, Profile, ProfileLoop, SketchPlane, Start, ValidatedProfile};
+use profile::{End, Open, Profile, ProfileLoop, SketchPlane, Start, ValidatedProfile};
 use sweep::ExtrudeSide;
 use sweep::{Extrusion, Revolution, RevolveAxis, extrude, loft_body, revolve};
 use topo::{Body, ContactMark, EdgeKey};
@@ -32,10 +32,15 @@ fn lune() -> ProfileLoop<f64> {
         .unwrap()
         .turn(std::f64::consts::FRAC_PI_2, tol)
         .unwrap()
-        .tangent_arc_to(Point2::new(0.0, 0.0), tol)
+        .arc_to(
+            End {
+                p: Point2::new(0.0, 0.0),
+            },
+            tol,
+        )
         .unwrap()
         .cusp()
-        .tangent_arc_to(Start, tol)
+        .arc_to(End { p: Start }, tol)
         .unwrap()
         .into()
 }
@@ -51,7 +56,12 @@ fn sphere_cone_crescent() -> ProfileLoop<f64> {
     Open.at(Point2::new(1.0, 0.0))
         .angle(std::f64::consts::FRAC_PI_2, tol)
         .unwrap()
-        .tangent_arc_to(Point2::new(h, h), tol)
+        .arc_to(
+            End {
+                p: Point2::new(h, h),
+            },
+            tol,
+        )
         .unwrap()
         .cusp()
         .line(1.0, tol)
@@ -76,7 +86,7 @@ fn sphere_cone_on_axis() -> ProfileLoop<f64> {
         .line(1.0, tol)
         .unwrap()
         .cusp()
-        .tangent_arc_to(Start, tol)
+        .arc_to(End { p: Start }, tol)
         .unwrap()
         .into()
 }
@@ -160,10 +170,7 @@ fn a_hole_cusp_extrudes_to_a_legal_slit() {
     let profile = validated(vec![plate, lune()]);
     let built = extrude(
         &profile,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap();
