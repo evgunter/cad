@@ -794,7 +794,7 @@ fn posts(over: Over, read: Read) -> Posts {
     let (doc, with) = match read {
         Read::Whole => {
             let all = editor_core::BodyRead::plain(Operand::Node(copies));
-            (fixture::yielded(doc, copies), editor_core::Spell::All(all))
+            (fixture::yielded(doc, copies), editor_core::Spell::all(all))
         }
         Read::Member => {
             let place = indices.iter().map(|_| Formula::count(0)).collect();
@@ -919,6 +919,84 @@ fn an_index_elsewhere_in_the_binder_asks_again_the_rows_of_its_yield() {
     let mut last = Asked::of(&twice);
     rests(&mut last, 1);
     assert_eq!(asked_after(&after, &last), last.all(), "its count");
+}
+
+/// **A list that leaves a member out is another list** to a row that
+/// reads what is made of it: a block standing on the slab, beside the
+/// copies, united with the slab and the copies less one. The copy left
+/// out, by a number or by a variable, another left out in its place, and
+/// that variable set, each ask the row again, and it is proved as on the
+/// whole document. The copy put back, nothing is asked. Red if a left-out
+/// key is compared by nothing, or its variable is not in the cut.
+#[test]
+fn a_member_left_out_of_a_list_asks_again_the_rows_of_its_union() {
+    let over = Over {
+        inner: None,
+        reads: (true, false),
+    };
+    let posts = posts(over, Read::Whole);
+    let beside = [len(6.0), len(6.0), named("h")];
+    let (doc, stands) = by_values(posts.doc.clone(), posts.post, posts.slab, beside);
+    let (doc, outer) = united(doc, &[posts.union, stands]);
+    let doc = edited(
+        &doc,
+        DocEdit::DeclareVar {
+            name: name("out"),
+            def: VarDecl::Free(FreeVar::Count { value: 0 }),
+        },
+    );
+    let one = |node| editor_core::BodyRead::plain(Operand::Node(node));
+    let less = |doc: &ProfileDoc, keys: Vec<Vec<Formula>>| {
+        let copies = editor_core::Spell::less(one(posts.copies), keys);
+        let members = vec![editor_core::Spell::One(one(posts.slab)), copies];
+        let members = Bodies::Spelled(members);
+        edited(
+            doc,
+            DocEdit::SetMembers {
+                node: posts.union,
+                members,
+            },
+        )
+    };
+    let by_a_number = |at| less(&doc, vec![vec![Formula::count(at)]]);
+    let by_a_variable = less(
+        &doc,
+        vec![vec![Formula::named(name("out"), Dimension::Count)]],
+    );
+    let set = edited(
+        &by_a_variable,
+        DocEdit::SetVarValue {
+            var: name("out").into(),
+            value: FreeValue::Count(1),
+        },
+    );
+    let steps = [
+        ("left out", &doc, &by_a_number(0)),
+        ("the other", &by_a_number(0), &by_a_number(1)),
+        ("by a variable", &by_a_number(0), &by_a_variable),
+        ("the variable set", &by_a_variable, &set),
+    ];
+    let asked = |doc| {
+        let mut asked = Asked::of(doc);
+        asked.rows.retain(|(node, _)| *node == outer);
+        rests(&mut asked, 1);
+        assert_eq!(asked.all().len(), 1, "the premise: it stands on the slab");
+        asked
+    };
+    for (what, before, after) in steps {
+        let (before, after) = (asked(before), asked(after));
+        assert_eq!(asked_after(&before, &after), after.all(), "{what}");
+        let whole = after.proved(&KeptProofs::uncut());
+        assert!(matches!(whole[0][0], Proof::Structural(_)), "{what}");
+        assert_eq!(after.proved(&KeptProofs::default()), whole, "{what}");
+    }
+    // Put back, the list is the one that was proved.
+    let kept = KeptProofs::default();
+    asked(&doc).proved(&kept);
+    let out = by_a_number(0);
+    asked(&out).proved(&kept);
+    let back = less(&out, Vec::new());
+    assert_eq!(asked(&back).unkept(&kept), vec![], "put back");
 }
 
 /// A disc of radius a half and one deep in `r`: its profile, the body and
@@ -1413,9 +1491,10 @@ fn about_the_binder(rng: &mut Rng, posts: &Posts, doc: &ProfileDoc) -> ProfileDo
             }
         }
         5 => {
-            let place = indices.iter().map(|_| Formula::count(0)).collect();
+            let place: Vec<Formula> = indices.iter().map(|_| Formula::count(0)).collect();
             let with = [
-                editor_core::Spell::All(one(posts.copies)),
+                editor_core::Spell::all(one(posts.copies)),
+                editor_core::Spell::less(one(posts.copies), vec![place.clone()]),
                 editor_core::Spell::One(editor_core::BodyRead::indexed(
                     Operand::Node(posts.copies),
                     place,

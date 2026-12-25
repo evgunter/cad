@@ -362,6 +362,45 @@ impl<T: Decide> ChartInverse<T> {
         let (x, y, h) = self.frame.local(p);
         let off_as =
             |name, length: T| !matches!(decide(name, Margin::of(length), band), Ok(Sign::Positive));
+        let (channels, nappe_decided) = self.channels(h, band);
+        let mut tube = None;
+        let read = channels.read((x, y, h), |angle, direction| {
+            if matches!(angle, ChartAngle::Tube | ChartAngle::SheetTube) {
+                tube = Some(direction);
+            }
+            direction.principal_in(angle.window(), band)
+        });
+        let on_axis = || {
+            read.rho
+                .is_some_and(|rho| off_as(ChartPointRead::OnAxis, rho))
+        };
+        let on_tube_circle =
+            || tube.is_some_and(|tube| off_as(ChartPointRead::OnTubeCircle, tube.length()));
+        let singular = !nappe_decided || on_axis() || on_tube_circle();
+        ChartPoint {
+            uv: read.uv,
+            singular,
+        }
+    }
+
+    /// **`p`'s second coordinate alone** ([`Self::point`]'s `v`), for a
+    /// reader that uses no first one: `p`'s azimuth, which a point beside
+    /// the axis or the chart's cut reads in band, is not read.
+    pub fn second(&self, p: Point3<T>, band: Band) -> T {
+        let local = self.frame.local(p);
+        let (channels, _) = self.channels(local.2, band);
+        let read = channels.read(local, |angle, direction| match angle {
+            ChartAngle::Azimuth => T::zero(),
+            ChartAngle::Latitude | ChartAngle::Tube | ChartAngle::SheetTube => {
+                direction.principal_in(angle.window(), band)
+            }
+        });
+        read.uv.y
+    }
+
+    /// The chart's channels at a point `h` above its frame's origin, and
+    /// whether the point's nappe is decided, which off a cone it is.
+    fn channels(&self, h: T, band: Band) -> (ChartChannels<T>, bool) {
         // The cone's nappe: the nearer of the two generators in the
         // point's half-plane pair, the `+radial` one where `h > 0`, the
         // mirror one where `h < 0`. Within the band of `h = 0` both
@@ -384,24 +423,7 @@ impl<T: Decide> ChartInverse<T> {
             ChartArm::Torus { major, .. } => ChartChannels::Torus { major },
             ChartArm::Spindle { major, .. } => ChartChannels::Spindle { major },
         };
-        let mut tube = None;
-        let read = channels.read((x, y, h), |angle, direction| {
-            if matches!(angle, ChartAngle::Tube | ChartAngle::SheetTube) {
-                tube = Some(direction);
-            }
-            direction.principal_in(angle.window(), band)
-        });
-        let on_axis = || {
-            read.rho
-                .is_some_and(|rho| off_as(ChartPointRead::OnAxis, rho))
-        };
-        let on_tube_circle =
-            || tube.is_some_and(|tube| off_as(ChartPointRead::OnTubeCircle, tube.length()));
-        let singular = !nappe_decided || on_axis() || on_tube_circle();
-        ChartPoint {
-            uv: read.uv,
-            singular,
-        }
+        (channels, nappe_decided)
     }
 }
 
@@ -414,6 +436,15 @@ impl<T: Decide> Surface<T> {
     /// [`NoClosedInverse`] for a spline net or a fitted stand-in.
     pub fn chart_point(&self, p: Point3<T>, band: Band) -> Result<ChartPoint<T>, NoClosedInverse> {
         ChartInverse::of(self).map(|inverse| inverse.point(p, band))
+    }
+
+    /// **A point's second chart coordinate alone** ([`ChartInverse::second`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::chart_point`]'s.
+    pub fn chart_second(&self, p: Point3<T>, band: Band) -> Result<T, NoClosedInverse> {
+        ChartInverse::of(self).map(|inverse| inverse.second(p, band))
     }
 
     /// **`p`'s foot on this surface, in closed form and on no chart**:

@@ -4,7 +4,7 @@
 //! leaves into pieces, each holding area of both half-cylinders, which
 //! no fold step glued by itself; a second bar over both seams cuts each
 //! piece again, so each holds one half-cylinder (`topo::Holdings`,
-//! `topo::overlap`).
+//! `topo::region_meeting`).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -91,7 +91,7 @@ fn a_bar_over_a_sunk_boss_holds_both_wall_halves_in_every_order() {
 /// **A second bar over both seams leaves each wall piece holding one
 /// half-cylinder, in every member order**: where the fold glues the
 /// halves before a bar cuts them, each piece of the glued wall is read
-/// against each half (`topo::overlap`), and holds only the half it lies
+/// against each half (`topo::region_meeting`), and holds only the half it lies
 /// on.
 #[test]
 fn two_bars_over_a_sunk_boss_leave_each_wall_piece_one_half_in_every_order() {
@@ -182,7 +182,14 @@ fn overlap_reads_wall_pieces_of_one_cylinder_by_their_spans() {
                 let within = |s: u32, w: f64| (x - f64::from(s)).rem_euclid(360.0) < w;
                 within(sh, 180.0) && within(sk, 120.0)
             });
-            let got = topo::overlap((&halves, h), (&thirds, k), band).unwrap();
+            let got = topo::region_meeting(
+                topo::CarrierRegion::face(&halves, h),
+                topo::CarrierRegion::face(&thirds, k),
+                band,
+            )
+            .unwrap()
+            .at_least(topo::RegionMeets::Area)
+            .unwrap();
             assert_eq!(
                 got, meets,
                 "the half from {sh} degrees and the third from {sk} meet in area: {meets}"
