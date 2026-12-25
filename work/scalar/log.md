@@ -3950,3 +3950,9 @@ build and takes ten seconds.
 - **The curved seat** (P0): built and counted. No operand that is clean at rest refuses, over 185 pairs in the fast sets of `sweep` and `editor-core`. The recourse on main ("unite the resting pieces first") is false for loose pieces, and "one piece at a time" is being probed in its place.
 - **Check 6 on cylinder, cone and sphere sides**: the spline's reader is made general over a chart, and no third one is written. Asked first: both halves of a ball cut by a plane through its pole share one circle, so such a loop may say no side.
 - Lesson for the slate: a row that says "unmeasured, argued" of a verdict that may be silent and wrong is measured when it is filed. This one waited ten weeks at P3.
+
+### 2026-12-25 16:17Z: PR 11129's review is in (SCALAR orchestrator)
+
+- **PR 11129** (an op joins two pieces that may lie on each other, flat): APPROVE-WITH-FIXES at `4701258a466` (`briefs/reports/review-pr-11129.md`). No joined flat rest came out cracked over about 4,200 cases. One class of sound result newly refuses: two pins apart sideways with their planes opposed and in band. Two arms ask whether a pair shares an area, and only one goes on to the faces' own reading. One function for both is the mend.
+- **The curved seat's lane takes PR 11129 over**, since it rewrites that function. The order of the merges stays: PR 11106, PR 11129, the curved seat.
+- Lesson for briefs: where one question has a decided and an undecided arm, the brief asks that both go through the same readings. The review found the difference by a row of gaps in multiples of ε.
