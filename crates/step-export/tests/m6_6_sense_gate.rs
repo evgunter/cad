@@ -11,7 +11,8 @@
 //! it examines loops of line and circle carriers now, so those caps
 //! refuse too). These rows pin the closure: per kind and per direction where the
 //! corpus offers them, the hand-flipped body now refuses with
-//! `CurvedSenseInverted` naming the flipped face — and every HONEST
+//! `CurvedSenseInverted` naming the flipped face, a torus band excepted,
+//! whose loops say no side (the donut's rows say what refuses it) — and every HONEST
 //! body, including the S11 `sense: false` faces (a washer's bore, a
 //! die's dimples, a countersink's conical bore), still certifies
 //! green. The rimless sphere band is pinned AS the documented
@@ -220,7 +221,9 @@ fn die_pips_dimple_flip_refuses() {
     assert_flip_refuses(&body, k, "die dimple F->T");
 }
 
-/// Torus T→F: both of the donut's half-band faces.
+/// Torus T→F: both of the donut's half-band faces. A torus's loops say no
+/// side, so what refuses the flip is what the face then does: it folds onto
+/// its neighbour at the edges they share, and crosses itself at its rims.
 #[test]
 fn donut_torus_flips_refuse() {
     let body = donut();
@@ -232,7 +235,19 @@ fn donut_torus_flips_refuse() {
     assert_eq!(bands.len(), 2, "donut: two torus half-bands");
     for (k, sense) in bands {
         assert!(sense, "donut band is sense true");
-        assert_flip_refuses(&body, k, "donut torus T->F");
+        let flipped = body
+            .flipped_face_sense_for_tests(k, geom_core::Tol::witness())
+            .expect("live face key");
+        let errs = validate_geometric(&flipped, Tol::witness())
+            .expect_err("a sense-flipped torus band must refuse");
+        let folds = |e: &ValidationError| matches!(e, ValidationError::LaminaWedge { .. });
+        let crosses = |e: &ValidationError| matches!(e, ValidationError::PinchCornerCrossed { face, .. } if *face == k);
+        assert!(
+            errs.iter().any(folds)
+                && errs.iter().any(crosses)
+                && errs.iter().all(|e| folds(e) || crosses(e)),
+            "donut torus T->F: {errs:?}"
+        );
     }
 }
 
@@ -278,7 +293,8 @@ fn ball_half_flip_is_caught_at_the_shared_edge() {
 /// The HEADLINE pins: whole-body inversions that certified GREEN with
 /// positive, bit-identical volume before the curved arm (the volume is
 /// traversal-derived, blind to the bits) refuse with
-/// `CurvedSenseInverted` on every rim-bearing curved face.
+/// `CurvedSenseInverted` on every rim-bearing curved face, and the donut,
+/// whose loops say no side, where each band crosses itself at its rims.
 #[test]
 fn whole_body_inversions_refuse() {
     for (label, body) in [
@@ -290,11 +306,11 @@ fn whole_body_inversions_refuse() {
         let inverted = flip_all(&body);
         let errs = validate_geometric(&inverted, Tol::witness())
             .expect_err(&format!("{label}: whole-body inversion must refuse"));
-        assert!(
-            errs.iter()
-                .any(|e| matches!(e, ValidationError::CurvedSenseInverted { .. })),
-            "{label}: expected CurvedSenseInverted, got {errs:?}"
-        );
+        let named = |e: &ValidationError| match label {
+            "donut" => matches!(e, ValidationError::PinchCornerCrossed { .. }),
+            _ => matches!(e, ValidationError::CurvedSenseInverted { .. }),
+        };
+        assert!(errs.iter().any(named), "{label}: {errs:?}");
     }
 }
 
